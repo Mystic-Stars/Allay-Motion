@@ -1,0 +1,265 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.voxel-pop-cut",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "方爆跳切",
+    "en": "Voxel pop cut"
+  },
+  "description": {
+    "zh-CN": "灰白像素烟团从中心膨胀，裂成月牙和细小的方粒。",
+    "en": "Pixel smoke swells into gray crescents and drifts apart in tiny squares."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": [
+    "transition",
+    "minecraft:explosion",
+    "minecraft:particle/explosion_0…15"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "particles",
+      "type": "integer",
+      "label": {
+        "zh-CN": "烟团数",
+        "en": "Puffs"
+      },
+      "group": "look",
+      "default": 16,
+      "min": 4,
+      "max": 36
+    },
+    {
+      "key": "radius",
+      "type": "integer",
+      "label": {
+        "zh-CN": "扩散半径",
+        "en": "Radius"
+      },
+      "group": "look",
+      "default": 94,
+      "min": 40,
+      "max": 160
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Backing"
+      },
+      "group": "look",
+      "default": "#0B0B0B"
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "种子",
+        "en": "Seed"
+      },
+      "group": "look",
+      "default": 16
+    },
+    {
+      "key": "showBlock",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示起始方块",
+        "en": "Show initial block"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "block",
+      "type": "block",
+      "label": {
+        "zh-CN": "方块",
+        "en": "Block"
+      },
+      "group": "content",
+      "default": "minecraft:stone"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.3333333333333333,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.06666666666666667,
+      "min": 0.06666666666666667,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 1.2833333333333334,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "绽开",
+        "en": "Burst"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.generic.explode"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "绽开音量",
+        "en": "Burst volume"
+      },
+      "group": "sound",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "tailSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "余响",
+        "en": "Echo"
+      },
+      "group": "sound",
+      "default": "minecraft:block.gravel.break"
+    },
+    {
+      "key": "tailVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "余响音量",
+        "en": "Echo volume"
+      },
+      "group": "sound",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "四片跳切",
+        "en": "Four fragments"
+      },
+      "params": {
+        "particles": 4,
+        "radius": 60
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
