@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { requiredTextures } from '../../packages/assets/src/index';
 import { catalogJarEntries, makeCatalogGame } from '../unit/helpers/resource-fixtures';
-import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, ROOT } from './helpers';
+import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, rendererOf, ROOT } from './helpers';
+import { isSoftwareRenderer } from '../engine/software';
 
 // M4 界面的验收测试（docs/06-ui-design.md 6.10、07-allay-mascot.md 7.10）：T-UI-1 至 T-UI-5、T-UI-7，T-ALY-2、T-ALY-5，
 // 以及工程的保存和打开。T-UI-6、T-UI-8 在 layout.spec.ts、titlebar.spec.ts。
@@ -364,7 +365,12 @@ test('T-UI-7 持续拖动一个滑块 3 秒：主线程没有超过 50 ms 的长
     await upToDate(page);
     const moves = i;
     const longTasks = await page.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks);
-    expect(moves).toBeGreaterThan(60);
+    // 移动次数：软件渲染（CI 的 WARP）下只记不判，同 T-ANIM-32 的先例（docs/decisions.md“v0.4.0：T-UI-7、T-EXP-8 的判定”）；有显卡时照判
+    const gpu = await rendererOf(page);
+    const software = isSoftwareRenderer(gpu);
+    test.info().annotations.push({ type: 'T-UI-7 moves', description: software ? `${moves}; ${gpu}（软件渲染：只记不判）` : String(moves) });
+    console.log(`[T-UI-7] moves ${moves}${software ? `（软件渲染 ${gpu}：只记不判）` : ''}`);
+    if (!software) expect(moves).toBeGreaterThan(60);
     expect(longTasks, `长任务（ms）：${longTasks.join(', ')}`).toEqual([]);
     // 整个拖动只算一步
     await expect.poll(async () => (await page.evaluate(() => window.__allayTest!.history())).past).toBe(1);
