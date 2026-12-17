@@ -1,0 +1,367 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.relic-label",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "珍藏展签",
+    "en": "Relic Label"
+  },
+  "description": {
+    "zh-CN": "绿光下的展品随右侧展签一同滑入。",
+    "en": "Slide a green-lit relic and its museum label into view."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": true
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": false
+      }
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Showpiece"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "lens",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "使用蓝色放大镜",
+        "en": "Use blue magnifier"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "badgeIcon",
+      "type": "item",
+      "label": {
+        "zh-CN": "标签图标",
+        "en": "Label icon"
+      },
+      "group": "content",
+      "default": "minecraft:spyglass"
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称",
+        "en": "Name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "MedBlade",
+        "en": "MedBlade"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "badge",
+      "type": "text",
+      "label": {
+        "zh-CN": "品级",
+        "en": "Rarity"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "LEGENDARY",
+        "en": "LEGENDARY"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "serial",
+      "type": "integer",
+      "label": {
+        "zh-CN": "编号",
+        "en": "Serial"
+      },
+      "group": "content",
+      "default": 12,
+      "min": 1,
+      "max": 999
+    },
+    {
+      "key": "showSerial",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示编号",
+        "en": "Show serial"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "origin",
+      "type": "text",
+      "label": {
+        "zh-CN": "来历",
+        "en": "Origin"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Built with Studio, the best editor\nfor creators.",
+        "en": "Built with Studio, the best editor\nfor creators."
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "note2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明二",
+        "en": "Second note"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Customize animations and export\nwith minimal effort & time.",
+        "en": "Customize animations and export\nwith minimal effort & time."
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "note3",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明三",
+        "en": "Third note"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Explore over 300 ready-to-use\nanimations built for creators like\nyou.",
+        "en": "Explore over 300 ready-to-use\nanimations built for creators like\nyou."
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "footer",
+      "type": "text",
+      "label": {
+        "zh-CN": "页脚",
+        "en": "Footer"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Studio = The best tool for content creators.",
+        "en": "Studio = The best tool for content creators."
+      },
+      "maxLength": 96
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.7333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.6,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "提示音量",
+        "en": "Cue volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "高号藏品",
+        "en": "Late accession"
+      },
+      "params": {
+        "serial": 708
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

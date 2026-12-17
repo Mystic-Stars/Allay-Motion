@@ -1,0 +1,526 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.selector-meter-bank",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "切换读数台",
+    "en": "Selector Meter Bank"
+  },
+  "description": {
+    "zh-CN": "轮播卡片，展开选中项与两条读数。",
+    "en": "Open the selected card to show two readings."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "select",
+      "type": "integer",
+      "label": {
+        "zh-CN": "选定格",
+        "en": "Selected slot"
+      },
+      "group": "content",
+      "default": 2,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "key": "meters",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示量尺",
+        "en": "Show meters"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "runes",
+      "type": "text",
+      "label": {
+        "zh-CN": "符文",
+        "en": "Runes"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "runes",
+        "en": "runes"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "runesFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt",
+        "bold": false,
+        "shadow": true
+      }
+    },
+    {
+      "key": "labelA",
+      "type": "text",
+      "label": {
+        "zh-CN": "属性 A",
+        "en": "Label A"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 1",
+        "en": "Description 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "labelB",
+      "type": "text",
+      "label": {
+        "zh-CN": "属性 B",
+        "en": "Label B"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 2",
+        "en": "Description 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_sword"
+    },
+    {
+      "key": "icon1",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 1",
+        "en": "Icon 1"
+      },
+      "group": "content",
+      "default": "minecraft:lapis_lazuli"
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 1",
+        "en": "Card 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "CARD 3",
+        "en": "CARD 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "statA1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性甲 1",
+        "en": "Stat A 1"
+      },
+      "group": "content",
+      "default": 40,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "statB1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性乙 1",
+        "en": "Stat B 1"
+      },
+      "group": "content",
+      "default": 70,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 2",
+        "en": "Item 2"
+      },
+      "group": "content",
+      "default": "minecraft:blaze_rod"
+    },
+    {
+      "key": "crest",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "默认图标 2 显示金章",
+        "en": "Use gold crest for default icon 2"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "icon2",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 2",
+        "en": "Icon 2"
+      },
+      "group": "content",
+      "default": "minecraft:glowstone_dust"
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 2",
+        "en": "Card 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "CARD 1",
+        "en": "CARD 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "statA2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性甲 2",
+        "en": "Stat A 2"
+      },
+      "group": "content",
+      "default": 40,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "statB2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性乙 2",
+        "en": "Stat B 2"
+      },
+      "group": "content",
+      "default": 70,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 3",
+        "en": "Item 3"
+      },
+      "group": "content",
+      "default": "minecraft:iron_sword"
+    },
+    {
+      "key": "icon3",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 3",
+        "en": "Icon 3"
+      },
+      "group": "content",
+      "default": "minecraft:ender_pearl"
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 3",
+        "en": "Card 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "CARD 2",
+        "en": "CARD 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "statA3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性甲 3",
+        "en": "Stat A 3"
+      },
+      "group": "content",
+      "default": 40,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "statB3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性乙 3",
+        "en": "Stat B 3"
+      },
+      "group": "content",
+      "default": 70,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 4",
+        "en": "Item 4"
+      },
+      "group": "content",
+      "default": "minecraft:trident"
+    },
+    {
+      "key": "icon4",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 4",
+        "en": "Icon 4"
+      },
+      "group": "content",
+      "default": "minecraft:emerald"
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 4",
+        "en": "Card 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "CARD 4",
+        "en": "CARD 4"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.9166666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.716666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.8,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "选卡音效",
+        "en": "Select sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "选卡音量",
+        "en": "Select volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "末格偏置",
+        "en": "Third slot"
+      },
+      "params": {
+        "select": 3,
+        "statA3": 15,
+        "statB3": 92
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
