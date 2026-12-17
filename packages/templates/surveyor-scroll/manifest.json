@@ -1,0 +1,394 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.surveyor-scroll",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "测绘长卷",
+    "en": "Surveyor scroll"
+  },
+  "description": {
+    "zh-CN": "木板落下，双轴长卷展开，八面小旗依次标出地名。",
+    "en": "A wooden board drops into place. Eight flags mark the locations as the scroll opens."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "map"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "map",
+      "type": "texture",
+      "label": {
+        "zh-CN": "地图",
+        "en": "Map"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "wood",
+      "type": "texture",
+      "label": {
+        "zh-CN": "木板",
+        "en": "Planks"
+      },
+      "group": "content",
+      "default": "minecraft:block/spruce_planks",
+      "allowFile": true
+    },
+    {
+      "key": "region",
+      "type": "text",
+      "label": {
+        "zh-CN": "地区",
+        "en": "Region"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Samurai Scroll",
+        "en": "Samurai Scroll"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "roll",
+      "type": "integer",
+      "label": {
+        "zh-CN": "卷轴半径",
+        "en": "Roll radius"
+      },
+      "group": "look",
+      "default": 18,
+      "min": 8,
+      "max": 32
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 1",
+        "en": "Location 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 1",
+        "en": "Location 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 2",
+        "en": "Location 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 2",
+        "en": "Location 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 3",
+        "en": "Location 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 3",
+        "en": "Location 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 4",
+        "en": "Location 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 4",
+        "en": "Location 4"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "name5",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 5",
+        "en": "Location 5"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 5",
+        "en": "Location 5"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "name6",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 6",
+        "en": "Location 6"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 6",
+        "en": "Location 6"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "name7",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 7",
+        "en": "Location 7"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 7",
+        "en": "Location 7"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "name8",
+      "type": "text",
+      "label": {
+        "zh-CN": "地点 8",
+        "en": "Location 8"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Location 8",
+        "en": "Location 8"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 1.2666666666666666,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.95,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.85,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "送入",
+        "en": "Enter"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "送入音量",
+        "en": "Enter volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "markSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "展卷",
+        "en": "Unroll"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "markVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "展卷音量",
+        "en": "Unroll volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "lastSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "收起",
+        "en": "Leave"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "lastVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "收起音量",
+        "en": "Leave volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "加粗卷轴",
+        "en": "Wide rollers"
+      },
+      "params": {
+        "roll": 25
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
