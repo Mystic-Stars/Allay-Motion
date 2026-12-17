@@ -1,6 +1,6 @@
 // 离屏合成（tests/engine/compositor.spec.ts，docs/02-engine.md 2.12）的测试函数：模板源码由 spec 从
 // tests/fixtures/templates/compositor.js 读出后传进来，按 scenario 参数选场景。像素在页面里算好统计量再交回。
-import { EngineHost } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
+import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
 import { FAKE_STAMP, fakeResolveResource } from './fake-resources';
 import { diagnosticOf, TemplateManifestSchema, type FrameQuality, type OutputSettings } from '../../../packages/template-sdk/src/index';
 
@@ -42,8 +42,8 @@ export const compositorHarness = {
    * before 里的场景先在同一个引擎上装载（失败也接着来），用来确认异常释放之后引擎仍然可用。出错时带上诊断；
    * keepGoing 时某帧出错只记下错误（hash 为空）、接着渲染后面的帧
    */
-  async compFrames(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, indices: number[], points: [number, number][], before: string[] = [], keepGoing = false) {
-    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true });
+  async compFrames(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, indices: number[], points: [number, number][], before: string[] = [], keepGoing = false, timeouts?: Partial<WatchdogTimeouts>) {
+    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true, timeouts });
     const frames: { index: number; hash: string; pixels: number[][]; error?: string }[] = [];
     const earlier: (ReturnType<typeof failure> | null)[] = [];
     try {
