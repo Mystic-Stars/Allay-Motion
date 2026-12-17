@@ -97,6 +97,15 @@ describe('FFmpeg 命令行（5.3）', () => {
     expect(() => ffmpegArgs({ ...base, preset: 'greenscreen-mp4', output: 'o.mp4.partial' })).toThrow();
   });
 
+  it('④ 绿幕 MP4 给了总帧数时末帧编成关键帧，加在编码器参数之后；其他预设不加', () => {
+    const args = ffmpegArgs({ ...base, preset: 'greenscreen-mp4', output: 'o.mp4.partial', h264Encoder: 'libopenh264', totalFrames: 67 });
+    expect(args.join(' ')).toContain('-c:v libopenh264 -b:v 20000000 -force_key_frames expr:eq(n,66) -bsf:v');
+    expect(ffmpegArgs({ ...base, preset: 'greenscreen-mp4', output: 'o.mp4.partial', h264Encoder: 'libopenh264', totalFrames: 1 })).not.toContain('-force_key_frames');
+    for (const preset of EXPORT_PRESETS.filter((p) => p !== 'greenscreen-mp4')) {
+      expect(ffmpegArgs({ ...base, preset, output: 'x', h264Encoder: 'h264_mf', totalFrames: 67 })).not.toContain('-force_key_frames');
+    }
+  });
+
   it('叠加层（没有剪辑点）不写 comment', () => {
     for (const preset of EXPORT_PRESETS) {
       const args = ffmpegArgs({ ...base, cutFrame: null, preset, output: 'x', h264Encoder: 'h264_mf' });

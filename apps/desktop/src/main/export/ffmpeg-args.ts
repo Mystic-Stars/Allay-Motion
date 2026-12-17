@@ -56,6 +56,17 @@ export interface FfmpegJobSpec {
   audio?: string | null;
   /** 绿幕 MP4 用的 H.264 编码器（探测结果） */
   h264Encoder?: string | null;
+  /** 总帧数：绿幕 MP4 把最后一帧编成关键帧（lastKeyframeArgs） */
+  totalFrames?: number;
+}
+
+/**
+ * 绿幕 MP4 的末帧强制编成关键帧（docs/decisions.md“绿幕 MP4 末帧编成关键帧”）：转场的末帧是纯底色、紧跟在运动之后，
+ * 编成 P 帧时有的编码器留着上一帧的残影（libopenh264 在 T1 1080p60 上末帧最大误差 75）；编成 I 帧就是一张干净的纯色。
+ * 首帧本来就是关键帧。只有一帧时不用加。
+ */
+export function lastKeyframeArgs(totalFrames: number | undefined): string[] {
+  return totalFrames !== undefined && totalFrames > 1 ? ['-force_key_frames', `expr:eq(n,${totalFrames - 1})`] : [];
 }
 
 /** 所有预设共用的输入部分：原始 RGBA 帧从 stdin 进来，有音频时再加一个输入 */
@@ -119,6 +130,7 @@ export function ffmpegArgs(spec: FfmpegJobSpec): string[] {
         '-c:v',
         encoder,
         ...h264EncoderArgs(encoder, spec.width, spec.height, spec.fps),
+        ...lastKeyframeArgs(spec.totalFrames),
         '-bsf:v',
         H264_METADATA_BSF,
         '-movflags',
