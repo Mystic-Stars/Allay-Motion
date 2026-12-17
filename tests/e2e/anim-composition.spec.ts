@@ -274,8 +274,9 @@ test('T-ANIM-46 时间轴多选、对齐、裁切、缓动快捷键与单步撤�
     await page.getByTestId('anim-view-graph').click();
     const plot = page.getByTestId('anim-graph-plot');
     const key = page.getByTestId('anim-graph-key').first();
-    const box = (await key.boundingBox())!;
-    const width = (await plot.boundingBox())!.width;
+    // 切到曲线视图后先等布局落定：CI 上慢，按过渡中的位置按下会落空，关键帧一动不动
+    const width = (await settledBox(plot)).width;
+    const box = await settledBox(key);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + width / 10, box.y + box.height / 2, { steps: 5 });
@@ -1310,7 +1311,7 @@ test('T-ANIM-71 明暗主题的模糊、投影、对比度和不透明度曲线�
       const colors = await paths.evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).stroke));
       expect(new Set(colors).size).toBe(4);
       expect(colors).not.toContain('none');
-      await page.getByTestId('anim-graph').screenshot({ path: test.info().outputPath(`curves-${theme}.png`), animations: 'disabled' });
+      await clipShot(page, page.getByTestId('anim-graph'), test.info().outputPath(`curves-${theme}.png`));
     }
   });
 });
@@ -1367,7 +1368,7 @@ test('T-ANIM-73 轨道和标记颜色、改名、清除、撤销和工程重开'
     await expect(track).not.toHaveAttribute('data-tag');
     await dispatch(page, 'undo');
     await expect(track).toHaveAttribute('data-tag', 'violet');
-    await page.getByTestId('anim-timeline').screenshot({ path: test.info().outputPath('labels.png'), animations: 'disabled' });
+    await clipShot(page, page.getByTestId('anim-timeline'), test.info().outputPath('labels.png'));
     await reopenGroup(page, 'tags');
     await expect(track).toHaveAttribute('data-tag', 'violet');
     await expect(marker).toHaveAttribute('data-tag', 'rose');
@@ -1512,7 +1513,7 @@ test('T-ANIM-77 帧数输入、工具列键盘导航、曲线录制提示与多�
     await page.getByTestId('anim-view-graph').click();
     await expect(record).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('anim-graph-playhead')).toHaveAttribute('stroke', 'var(--danger)');
-    await page.getByTestId('anim-timeline').screenshot({ path: test.info().outputPath('recording.png'), animations: 'disabled' });
+    await clipShot(page, page.getByTestId('anim-timeline'), test.info().outputPath('recording.png'));
     await record.click();
     await page.getByTestId('anim-view-keys').click();
     const second = await dispatch(page, 'animAddLayer', { type: 'rect' });
@@ -1842,7 +1843,8 @@ function rolePack(dir: string) {
     files[`assets/minecraft/items/${id}.json`] = JSON.stringify({ model: { type: 'minecraft:model', model: `minecraft:item/${id}` } });
   }
   writeFiles(pack, files);
-  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true }, resources: {
+  // 界面语言定成中文：断言里有中文提示，不能跟着系统语言走（CI 是英文系统）
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, language: 'zh-CN' }, resources: {
     vanilla: { consent: false, enabled: true, dir: null },
     packs: [{ id: 'folder:6b6b6b6b-0000-4000-8000-000000000001', name: 'role', source: { kind: 'folder', path: pack }, enabled: true }],
   } }));
@@ -1895,6 +1897,31 @@ async function roleOption(page: Page, id: string, name: RegExp) {
     await list.getByRole('option', { name }).click();
     await expect(field).toHaveText(name);
   }
+}
+
+/**
+ * 只留档、不判定的局部截图：整页截图再裁到元素的方框。软件渲染（CI 的 WARP）下，带模糊、投影的合成预览占着 GPU 进程，
+ * 截图要等的新一帧可能 30 秒都出不来（本机 WARP 偶发复现，显卡上没有）。留档不该让测试失败：截不到就记一条注释
+ */
+async function clipShot(page: Page, el: Locator, path: string) {
+  const box = (await el.boundingBox())!;
+  await page.screenshot({ path, clip: box, animations: 'disabled', timeout: 15_000 }).catch((error: unknown) => {
+    test.info().annotations.push({ type: 'screenshot skipped', description: `${path}: ${(error as Error).message.split('\n')[0]}` });
+  });
+}
+
+/** 元素的位置连续两次读取相同（布局落定）后返回方框：拖动前用，避免按过渡中的位置算起点 */
+async function settledBox(el: Locator) {
+  let last = '';
+  let box: Awaited<ReturnType<Locator['boundingBox']>> = null;
+  await expect.poll(async () => {
+    box = await el.boundingBox();
+    const now = JSON.stringify(box);
+    const same = box !== null && now === last;
+    last = now;
+    return same;
+  }, { intervals: [100] }).toBe(true);
+  return box!;
 }
 
 async function roleShot(page: Page, name: string) {
