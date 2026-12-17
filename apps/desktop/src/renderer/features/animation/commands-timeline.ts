@@ -3,20 +3,22 @@
 // Shift+M 在播放头处加标记；B / N 把工作区的开头 / 结尾设在播放头；
 // J / K 跳到上一个 / 下一个关键帧（选中的图层的，没选时是全部图层），Shift+J / Shift+K 跳到上一个 / 下一个标记；
 // 上一帧 / 下一帧（方向键，Shift 十帧）也有命令，可以在命令面板里找到。
+import { editDuration, editTime, seekEditTime, timelineDoc } from './composition';
 import i18next from 'i18next';
 import { z } from 'zod';
-import { addMarker, adjacentTime, moveMarker, removeMarker, renameMarker, setWorkArea } from '../../../shared/animation/markers';
-import { layerKeyTimes, setKeysEase } from '../../../shared/animation/edit';
-import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
-import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { addMarker, adjacentTime, moveMarker, removeMarker, renameMarker, setTagColor, setWorkArea } from '../../../shared/animation/markers';
+import { closeLoop, layerKeyTimes, setKeysEase } from '../../../shared/animation/edit';
+import { docDuration } from '../../../shared/animation/resolve';
+import { MAX_ANIMATION_DURATION, MAX_LAYERS, AnimEasingSchema, TAG_COLORS, ANIM_PROPS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
+import { useUiStore } from '../../stores/uiStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { stepFrames } from '../commands/commands';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
 import { useAnimationUi } from './uiState';
 
 const MarkerId = z.string().regex(LAYER_ID_RE);
-const Time = z.number().min(0).max(30);
+const Time = z.number().min(0).max(MAX_ANIMATION_DURATION);
 
 function apply(fn: (doc: AnimationDoc) => AnimationDoc | null): boolean {
   const cur = currentAnimation();
@@ -40,25 +42,69 @@ function keyTimes(): number[] {
   if (!cur) return [];
   const sel = useAnimationUi.getState().layers;
   const out = new Set<number>();
-  for (const l of resolveDoc(cur.doc).layers) if (sel.length === 0 || sel.includes(l.id)) for (const t of layerKeyTimes(l)) out.add(t);
+  for (const l of timelineDoc(cur.doc, useAnimationUi.getState().inside).layers) {
+    if (sel.length && !sel.includes(l.id)) continue;
+    for (const t of layerKeyTimes(l)) out.add(t);
+    if (l.type === 'group' && l.remap) for (const k of l.remap.keys) out.add(k.t);
+  }
   return [...out];
 }
 
-function jump(times: number[], dir: 1 | -1): boolean {
-  const t = adjacentTime(times, playhead(), dir);
+function jump(times: number[], dir: 1 | -1, local = false): boolean {
+  const t = adjacentTime(times, local ? editTime() : playhead(), dir);
   if (t === null) return false;
   useTransportStore.getState().setPlaying(false);
-  useTransportStore.getState().setTime(t);
+  if (local) seekEditTime(t);
+  else useTransportStore.getState().setTime(t);
   return true;
 }
 
 export const TIMELINE_COMMANDS: AnyCommand[] = [
-  defineCommand({ id: 'animPrevKey', titleKey: 'anim.commands.prevKey', shortcut: 'J', category: 'playback', effect: 'read', enabled: isAnimationActive, output: z.boolean(), run: () => jump(keyTimes(), -1) }),
-  defineCommand({ id: 'animNextKey', titleKey: 'anim.commands.nextKey', shortcut: 'K', category: 'playback', effect: 'read', enabled: isAnimationActive, output: z.boolean(), run: () => jump(keyTimes(), 1) }),
+  defineCommand({
+    id: 'animToggleRecord', titleKey: 'anim.commands.toggleRecord', category: 'edit', effect: 'read', enabled: isAnimationActive,
+    run: () => useAnimationUi.setState((s) => ({ recording: !s.recording })),
+  }),
+  defineCommand({
+    id: 'animToggleFrames', titleKey: 'anim.commands.toggleFrames', category: 'view', effect: 'read', enabled: isAnimationActive,
+    run: () => {
+      const ui = useUiStore.getState();
+      ui.setEditor({ showFrames: !ui.settings.editor.showFrames });
+    },
+  }),
+  defineCommand({ id: 'animPrevKey', titleKey: 'anim.commands.prevKey', shortcut: 'J', category: 'playback', effect: 'read', enabled: isAnimationActive, output: z.boolean(), run: () => jump(keyTimes(), -1, true) }),
+  defineCommand({ id: 'animNextKey', titleKey: 'anim.commands.nextKey', shortcut: 'K', category: 'playback', effect: 'read', enabled: isAnimationActive, output: z.boolean(), run: () => jump(keyTimes(), 1, true) }),
   defineCommand({ id: 'animPrevMarker', titleKey: 'anim.commands.prevMarker', shortcut: 'Shift+J', category: 'playback', effect: 'read', enabled: hasMarkers, output: z.boolean(), run: () => jump((currentAnimation()?.doc.markers ?? []).map((m) => m.t), -1) }),
   defineCommand({ id: 'animNextMarker', titleKey: 'anim.commands.nextMarker', shortcut: 'Shift+K', category: 'playback', effect: 'read', enabled: hasMarkers, output: z.boolean(), run: () => jump((currentAnimation()?.doc.markers ?? []).map((m) => m.t), 1) }),
   defineCommand({ id: 'animStepBack', titleKey: 'anim.commands.stepBack', category: 'playback', effect: 'read', enabled: isAnimationActive, run: () => stepFrames(-1) }),
   defineCommand({ id: 'animStepForward', titleKey: 'anim.commands.stepForward', category: 'playback', effect: 'read', enabled: isAnimationActive, run: () => stepFrames(1) }),
+  defineCommand({
+    id: 'animSmoothKeys',
+    titleKey: 'anim.menu.eases.smooth',
+    category: 'edit',
+    shortcut: 'F9',
+    effect: 'write',
+    enabled: () => isAnimationActive() && useAnimationUi.getState().keys.length > 0,
+    output: z.boolean(),
+    run: () => apply((doc) => setKeysEase(doc, useAnimationUi.getState().keys.filter((key) => !doc.layers.find((l) => l.id === key.layer)?.locked), 'cubicInOut')),
+  }),
+  defineCommand({
+    id: 'animCloseLoop',
+    titleKey: 'anim.quick.loop',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS) }),
+    output: z.boolean(),
+    run: ({ layer, prop }) => apply((doc) => {
+      const next = structuredClone(doc);
+      const target = next.layers.find((l) => l.id === layer);
+      if (!target || target.locked || target.links?.[prop]) return null;
+      const track = closeLoop(target.props[prop], editDuration(doc));
+      if (!track) return null;
+      target.props[prop] = track;
+      return next;
+    }),
+  }),
   defineCommand({
     id: 'animSetKeysEase',
     titleKey: 'anim.commands.setKeysEase',
@@ -94,6 +140,19 @@ export const TIMELINE_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ id: MarkerId, t: Time }),
     output: z.boolean(),
     run: ({ id, t }) => apply((doc) => moveMarker(doc, id, Math.min(t, docDuration(doc)))),
+  }),
+  defineCommand({
+    id: 'animTagColor',
+    titleKey: 'anim.tag.title',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('marker'), id: MarkerId, color: z.enum(TAG_COLORS).nullable() }),
+      z.strictObject({ kind: z.literal('layer'), id: MarkerId, color: z.enum(TAG_COLORS).nullable(), layers: z.array(MarkerId).max(MAX_LAYERS).optional() }),
+    ]),
+    output: z.boolean(),
+    run: (input) => apply((doc) => setTagColor(doc, input.kind, input.id, input.color, input.kind === 'layer' ? input.layers : undefined)),
   }),
   defineCommand({
     id: 'animRenameMarker',

@@ -16,7 +16,7 @@ export const FPS_OPTIONS = [24, 25, 30, 50, 60] as const;
 export function OutputSettingsForm() {
   const { t } = useTranslation();
   const output = useProjectStore((s) => s.output);
-  const resKey = RESOLUTIONS.find((r) => r.width === output.width && r.height === output.height)?.key ?? '1080p';
+  const resKey = RESOLUTIONS.find((r) => r.width === output.width && r.height === output.height)?.key ?? 'custom';
   return (
     <div className="flex flex-col gap-3" data-testid="output-settings">
       <label className="flex items-center justify-between gap-3">
@@ -29,7 +29,7 @@ export function OutputSettingsForm() {
           }}
         >
           <SelectTrigger className="w-44" aria-label={t('output.resolution')} data-testid="output-resolution">
-            <SelectValue>{(v: unknown) => t(`output.resolutions.${String(v)}`)}</SelectValue>
+            <SelectValue>{(v: unknown) => v === 'custom' ? `${output.width} × ${output.height}` : t(`output.resolutions.${String(v)}`)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {RESOLUTIONS.map((r) => (

@@ -198,6 +198,13 @@
       ]
     },
     {
+      "name": "compositions",
+      "kind": "property",
+      "optional": false,
+      "signature": "compositions: CompositionApi;",
+      "doc": "离屏合成（预合成、轨道遮罩；docs/02-engine.md 2.12）：一组子对象先画进引擎管的离屏缓冲，再作为一个平面显示，\n整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建"
+    },
+    {
       "name": "random",
       "kind": "method",
       "optional": false,
@@ -1440,6 +1447,276 @@
         }
       ]
     },
+    "CompositionLimits": {
+      "doc": "离屏合成的上限（docs/02-engine.md 2.12）",
+      "members": [
+        {
+          "name": "maxCount",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly maxCount: number;",
+          "doc": "一个模板实例同时存在的合成数"
+        },
+        {
+          "name": "maxDepth",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly maxDepth: number;",
+          "doc": "嵌套层数：显示在 ctx.scene 里的合成是第 1 层，它的 scene 里的合成是第 2 层，依此类推；\n遮罩源和用它的合成算同一层。渲染时超过就是 update 诊断 composition-depth"
+        },
+        {
+          "name": "maxArea",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly maxArea: number;",
+          "doc": "所有合成的面积（width × height）之和最多是舞台面积的几倍"
+        },
+        {
+          "name": "maxSide",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly maxSide: number;",
+          "doc": "一个合成的宽、高最多是舞台对应边的几倍"
+        },
+        {
+          "name": "maxPixels",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly maxPixels: number;",
+          "doc": "同一个子帧里画到的合成，缓冲像素（含 2 × 2 超采样）之和的上限。一个合成在导出时约占\nround(width × pixelScale × 2) × round(height × pixelScale × 2) 个像素（每像素 12 字节：RGBA16F 加深度），\n所以能同时画几个舞台大小的合成取决于输出分辨率（1080p 约 11 个，4K 2 个）。超出时不降低分辨率，\n那一帧是 update 诊断 composition-memory；setup 后估算全部合成都画时超出的，装载结果里有一条警告"
+        }
+      ]
+    },
+    "CompositionOptions": {
+      "doc": "ctx.compositions.create 的选项",
+      "members": [
+        {
+          "name": "width",
+          "kind": "property",
+          "optional": true,
+          "signature": "width?: number;",
+          "doc": "合成画面的宽、高（设计单位），默认舞台的宽、高"
+        },
+        {
+          "name": "height",
+          "kind": "property",
+          "optional": true,
+          "signature": "height?: number;",
+          "doc": ""
+        },
+        {
+          "name": "camera",
+          "kind": "property",
+          "optional": true,
+          "signature": "camera?: 'ortho' | { fov: number };",
+          "doc": "合成的相机：'ortho'（默认）是刚好覆盖 width × height 的正交相机，原点在合成中心、+y 向上，和舞台的默认相机同一种放法；\n{ fov } 是透视相机，同 ctx.createStageCamera，使 z = 0 平面恰好填满合成"
+        }
+      ]
+    },
+    "CompositionEffects": {
+      "doc": "合成画面上的效果，长度是合成的设计单位，0 或不写是关。顺序固定：先模糊，再在模糊后的画面上加发光。\nblur：高斯模糊半径（≈ 2σ，0–512）。glow：发光强度（0–8），把画面按 glowRadius（0–512，缺省 24）模糊后乘以强度加回去。\n缓冲外当作透明；效果在遮罩之后、整体不透明度之前做",
+      "members": [
+        {
+          "name": "blur",
+          "kind": "property",
+          "optional": true,
+          "signature": "blur?: number;",
+          "doc": ""
+        },
+        {
+          "name": "glow",
+          "kind": "property",
+          "optional": true,
+          "signature": "glow?: number;",
+          "doc": ""
+        },
+        {
+          "name": "glowRadius",
+          "kind": "property",
+          "optional": true,
+          "signature": "glowRadius?: number;",
+          "doc": ""
+        },
+        {
+          "name": "brightness",
+          "kind": "property",
+          "optional": true,
+          "signature": "brightness?: number;",
+          "doc": "调色（在 sRGB 编码上算，显示时做，不另占缓冲）：亮度、对比度 −1–1，色相 −180–180 度，饱和度 −1–1（−1 是灰度）"
+        },
+        {
+          "name": "contrast",
+          "kind": "property",
+          "optional": true,
+          "signature": "contrast?: number;",
+          "doc": ""
+        },
+        {
+          "name": "hue",
+          "kind": "property",
+          "optional": true,
+          "signature": "hue?: number;",
+          "doc": ""
+        },
+        {
+          "name": "saturation",
+          "kind": "property",
+          "optional": true,
+          "signature": "saturation?: number;",
+          "doc": ""
+        },
+        {
+          "name": "tint",
+          "kind": "property",
+          "optional": true,
+          "signature": "tint?: number;",
+          "doc": "着色强度 0–1：按亮度映射到 tintColor（0xRRGGBB，sRGB，缺省白色）"
+        },
+        {
+          "name": "tintColor",
+          "kind": "property",
+          "optional": true,
+          "signature": "tintColor?: number;",
+          "doc": ""
+        },
+        {
+          "name": "shadow",
+          "kind": "property",
+          "optional": true,
+          "signature": "shadow?: number;",
+          "doc": "投影不透明度 0–1；shadowColor 0xRRGGBB（缺省黑色）；shadowX、shadowY 偏移（设计单位，±1000，+y 向上）；shadowRadius 模糊半径（0–512，缺省 12）"
+        },
+        {
+          "name": "shadowColor",
+          "kind": "property",
+          "optional": true,
+          "signature": "shadowColor?: number;",
+          "doc": ""
+        },
+        {
+          "name": "shadowX",
+          "kind": "property",
+          "optional": true,
+          "signature": "shadowX?: number;",
+          "doc": ""
+        },
+        {
+          "name": "shadowY",
+          "kind": "property",
+          "optional": true,
+          "signature": "shadowY?: number;",
+          "doc": ""
+        },
+        {
+          "name": "shadowRadius",
+          "kind": "property",
+          "optional": true,
+          "signature": "shadowRadius?: number;",
+          "doc": ""
+        }
+      ]
+    },
+    "Composition": {
+      "doc": "一个离屏合成。每个子帧在 update(t) 之后，引擎从 ctx.scene 出发，把可见（自己和祖先都 visible）、不透明度大于 0 的合成\n和它们的遮罩源画进各自的缓冲（先画里层），同一个子帧里只画一次；画面只取决于 t。缓冲是线性、预乘 alpha 的，\n每个设计单位的像素数和主画面相同：舞台大小、正交相机的合成放在原位显示时，和直接画在 ctx.scene 里逐像素一样。",
+      "members": [
+        {
+          "name": "width",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly width: number;",
+          "doc": "设计单位"
+        },
+        {
+          "name": "height",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly height: number;",
+          "doc": ""
+        },
+        {
+          "name": "scene",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly scene: THREE.Scene;",
+          "doc": "合成自己的场景：子对象放在这里，坐标同舞台（原点在合成中心）"
+        },
+        {
+          "name": "camera",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly camera: THREE.Camera;",
+          "doc": "渲染这个合成用的相机；setCamera 换掉后取最新的"
+        },
+        {
+          "name": "setCamera",
+          "kind": "method",
+          "optional": false,
+          "signature": "setCamera(camera: THREE.Camera): void;",
+          "doc": ""
+        },
+        {
+          "name": "object",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly object: THREE.Object3D;",
+          "doc": "显示合成画面的平面：width × height，中心在原点，正面朝 +z（背面也画）。加进 ctx.scene，或者加进另一个合成的 scene（嵌套）。\n位置、旋转、缩放、matrix、renderOrder、visible 由模板设；不要改它的材质和几何体"
+        },
+        {
+          "name": "setOpacity",
+          "kind": "method",
+          "optional": false,
+          "signature": "setOpacity(opacity: number): void;",
+          "doc": "整体不透明度（0–1），乘在压平之后的画面上：重叠的不透明子对象整体变成均匀的半透明"
+        },
+        {
+          "name": "setBlend",
+          "kind": "method",
+          "optional": false,
+          "signature": "setBlend(mode: CompositionBlend): void;",
+          "doc": ""
+        },
+        {
+          "name": "setMatte",
+          "kind": "method",
+          "optional": false,
+          "signature": "setMatte(source: Composition | null, mode?: MatteMode): void;",
+          "doc": "轨道遮罩：本合成的画面逐像素乘上 source 最终画面（含 source 自己的遮罩）的 alpha × source 的不透明度\n（'alphaInverted' 乘 1 减它），按本合成的 UV 对齐，所以两者应当同尺寸、同相机。\n遮罩源自己不显示（即使它的 object 在场景里）；它的 object 可不可见、在不在场景里都不影响它当遮罩。\n一个遮罩源可以给多个合成用，也可以再有遮罩（链式）；null 去掉遮罩。\n每个子帧 update(t) 结束后检查环（自遮罩、A↔B 互为遮罩、遮罩源的场景里有以它为遮罩的合成），与可见性无关，\n有环时这一帧是 update 诊断 composition-cycle；update 里切换来源的中间态不检查"
+        },
+        {
+          "name": "setEffects",
+          "kind": "method",
+          "optional": false,
+          "signature": "setEffects(effects: CompositionEffects): void;",
+          "doc": "设置效果（见 CompositionEffects），每个子帧可以改；取值超出范围时钳住，非有限数当 0。\n开着效果时这个合成另要一到两个同尺寸的缓冲，计入 limits.maxPixels"
+        },
+        {
+          "name": "dispose",
+          "kind": "method",
+          "optional": false,
+          "signature": "dispose(): void;",
+          "doc": "释放缓冲、显示用的材质和几何体，以及 scene 里的几何体和材质（贴图归引擎或模板自己管），并把 object 从父对象上摘下；\n用它当遮罩的合成随之去掉遮罩。之后再调用它的方法会抛错。不调也行：实例销毁时引擎释放所有合成"
+        }
+      ]
+    },
+    "CompositionApi": {
+      "doc": "",
+      "members": [
+        {
+          "name": "limits",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly limits: CompositionLimits;",
+          "doc": ""
+        },
+        {
+          "name": "create",
+          "kind": "method",
+          "optional": false,
+          "signature": "create(opts?: CompositionOptions): Composition;",
+          "doc": "只能在 setup 里调用；超出数量、面积或单边的上限时抛 RangeError"
+        }
+      ]
+    },
     "TemplateInstance": {
       "doc": "",
       "members": [
@@ -1538,6 +1815,14 @@
     "ArmorPiece": {
       "doc": "一件盔甲：材质名，或带染色、附魔的写法（color 是 #RRGGBB，只对皮革有效，默认 #A06540；enchanted 为真时有附魔光效）",
       "text": "ArmorMaterial | { material: ArmorMaterial; color?: string; enchanted?: boolean }"
+    },
+    "CompositionBlend": {
+      "doc": "合成显示时的混合方式，在线性、预乘 alpha 的画面上算：相加 src + dst，相乘 src·dst + dst·(1 − a)，滤色 src·(1 − dst) + dst；叠加、柔光、差值按 W3C 的可分离混合公式，另用一张背景缓冲；alpha 一律按普通叠加",
+      "text": "'normal' | 'add' | 'multiply' | 'screen' | 'overlay' | 'softLight' | 'difference'"
+    },
+    "MatteMode": {
+      "doc": "轨道遮罩：'alpha' 保留遮罩源不透明的地方，'alphaInverted' 保留透明的地方",
+      "text": "'alpha' | 'alphaInverted'"
     }
   },
   "easings": [

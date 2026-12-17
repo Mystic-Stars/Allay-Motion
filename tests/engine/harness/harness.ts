@@ -25,6 +25,7 @@ import { ANIM_COLORS, FAKE_STAMP, fakeColor, fakeResolveResource, setFakeMissing
 import { animationManifest, animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { frameCount } from '../../../packages/engine/src/frames';
+import { compositorHarness } from './compositor-harness';
 import { diagnosticOf, TemplateManifestSchema, type AudioCue, type FrameQuality, type TemplateDiagnostic, type OutputSettings, type ParamValues, type TemplateManifest } from '../../../packages/template-sdk/src/index';
 
 const fixture = (params: unknown[] = []) =>
@@ -180,6 +181,8 @@ interface RtProbeResult {
 
 const harness = {
   frameCount,
+  // 离屏合成（compositor.spec.ts）
+  ...compositorHarness,
   /** 内置模板的 id 与 manifest */
   builtins: () => Object.fromEntries(Object.entries(builtins).map(([id, b]) => [id, b.manifest])),
 

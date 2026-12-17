@@ -28,6 +28,8 @@ export const LoadRequestSchema = z.strictObject({
   params: ParamValuesSchema,
   output: OutputSettingsSchema,
   resourceStamp: z.string().max(256),
+  /** 仅动画编辑器的预览实例开启，导出和独立回读忽略。 */
+  cachePreview: z.boolean().optional(),
   /** text 参数缺值时按这个语言取默认值（4.4）；缺省英文 */
   locale: z.string().max(16).optional(),
 });
@@ -152,7 +154,7 @@ export type FrameQuality = z.infer<typeof FrameQualitySchema>;
 export const OpaqueSchema = z.strictObject({ key: z.string().regex(/^#[0-9a-fA-F]{6}$/) });
 export type Opaque = z.infer<typeof OpaqueSchema>;
 
-export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number() });
+export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional() });
 export type FrameStats = z.infer<typeof FrameStatsSchema>;
 
 export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model']);

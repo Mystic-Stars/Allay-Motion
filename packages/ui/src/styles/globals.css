@@ -50,6 +50,12 @@
   --stage-foreground: #F0F0F1;
   --cue: #49B382;
   --amethyst: #9B85E8;
+  --curve-contrast: #ED639C;
+  --tag-green: #80AE34;
+  --tag-blue: #608EF6;
+  --tag-amber: #E17930;
+  --tag-violet: #B280E6;
+  --tag-rose: #F05A96;
   --success: #4CC38A;
   --warning: #E8C547;
   --danger: #F26B6B;
@@ -94,6 +100,12 @@
   --stage-foreground: #FFFFFF;
   --cue: #278556;
   --amethyst: #6F55C8;
+  --curve-contrast: #B42C6D;
+  --tag-green: #548004;
+  --tag-blue: #315BD4;
+  --tag-amber: #B44B05;
+  --tag-violet: #8345B8;
+  --tag-rose: #BF246D;
   --success: #1D7A4E;
   --warning: #806200;
   --danger: #C2362F;

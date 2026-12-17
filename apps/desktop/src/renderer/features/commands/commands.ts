@@ -1,6 +1,7 @@
 // 应用的核心命令表：快捷键（6.7）、命令面板（6.4，Ctrl+K）和顶栏菜单都从注册表读，这张表在启动时注册进去（app/core.tsx）。
 // 命令的形状见 app/registry.ts（docs/code-editing-and-mcp-plan.md H2）：带参数的命令声明 input 的 zod schema，
 // 执行一律经 dispatch（先校验参数）。
+import { editTime, seekEditTime } from '../animation/composition';
 import { nextCue, prevCue, randomSeed } from '@allay/ui/editor';
 import {
   ArrowUUpLeft,
@@ -64,7 +65,7 @@ export function stepFrames(n: number): void {
   const s = useTransportStore.getState();
   const fps = useProjectStore.getState().output.fps;
   s.setPlaying(false);
-  s.setTime(Math.round((s.time + n / fps) * fps) / fps);
+  seekEditTime(Math.round((editTime() + n / fps) * fps) / fps);
 }
 
 /** 预览的音效 cue（秒）；预览没就绪时为空 */

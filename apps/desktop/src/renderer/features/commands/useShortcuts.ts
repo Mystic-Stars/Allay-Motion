@@ -25,7 +25,7 @@ function isActivatable(el: Element | null): boolean {
 
 /** 弹层或对话框开着时，单键快捷键不生效（它们有自己的键盘操作） */
 function inOverlay(el: Element | null): boolean {
-  return !!el?.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]');
+  return !!el?.closest('[role="dialog"], [role="menu"], [role="listbox"]:not([data-anim-layers]), [data-slot="popover-content"]');
 }
 
 export function useShortcuts(): void {
@@ -40,6 +40,15 @@ export function useShortcuts(): void {
       if (!ctrl && !e.altKey) {
         // 单键：文本框里、弹层里不生效
         if (isTextInput(target) || inOverlay(target)) return;
+        // Esc 和退格只在子合成里返回上一级，保留输入框、弹层和拖动自己的取消行为。
+        if (!e.shiftKey && (e.key === 'Escape' || e.key === 'Backspace')) {
+          const exit = getCommand('animExitComposition');
+          if (exit && commandEnabled(exit)) {
+            e.preventDefault();
+            if (!e.repeat) trigger(exit.id);
+            return;
+          }
+        }
         if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
           if (isActivatable(target) && target?.getAttribute('role') === 'slider') return;
           e.preventDefault();

@@ -21,7 +21,7 @@ function sameStructure(a: TemplateSource | null, b: TemplateSource | null): bool
 }
 
 // projectStore（1.7）：当前模板、参数、输出设置、工程名、是否有未保存改动。
-// 撤销用 zundo，只记录模板和参数。一次连续操作（拖滑块、拖数字、拖时间轴上的分界线）只算一步：
+// 撤销用 zundo，记录模板、参数和动画工程的画布。一次连续操作（拖滑块、拖数字、拖时间轴上的分界线）只算一步：
 // 指针按下时暂停记录（先记下按下前的状态），松开时恢复记录并补一条。
 // 参数始终是完整的一组：换模板、改参数时都经 template-sdk 的校验函数清洗（4.4），text 的多语言默认值按界面语言取一次。
 
@@ -105,7 +105,16 @@ interface ProjectState {
 export const DEFAULT_OUTPUT: OutputSettings = { width: 1920, height: 1080, fps: 60 };
 export const DEFAULT_EXPORT: ExportSettings = { preset: 'prores4444', quality: 'standard', shutterAngle: 180, key: '#00FF00' };
 
-type Tracked = Pick<ProjectState, 'template' | 'params' | 'origin'>;
+type Tracked = Pick<ProjectState, 'template' | 'params' | 'origin'> & { output?: OutputSettings };
+
+// 普通模板不写入 output 字段，恢复快照时保留当前输出设置。
+function snapshot(s: ProjectState): Tracked {
+  return { template: s.template, params: s.params, origin: s.origin, ...(s.template?.animation && { output: s.output }) };
+}
+
+function sameSnapshot(a: Tracked, b: Tracked): boolean {
+  return a.template === b.template && a.params === b.params && a.output === b.output;
+}
 
 export const useProjectStore = create<ProjectState>()(
   temporal(
@@ -144,7 +153,10 @@ export const useProjectStore = create<ProjectState>()(
           if (Object.keys(params).every((k) => sameValue(params[k], s.params[k]))) return {};
           return { params, revision: s.revision + 1, origin: originFor('history.params') };
         }),
-      setOutput: (output) => set((s) => ({ output, revision: s.revision + 1, structureRevision: s.structureRevision + 1 })),
+      setOutput: (output) => set((s) => {
+        if (s.output.width === output.width && s.output.height === output.height && s.output.fps === output.fps) return s;
+        return { output, revision: s.revision + 1, structureRevision: s.structureRevision + 1, ...(s.template?.animation && { origin: originFor('anim.commands.canvas') }) };
+      }),
       setExportSettings: (patch) => set((s) => ({ exportSettings: { ...s.exportSettings, ...patch } })),
       setFileName: (ref, name) => set((s) => ({ fileNames: { ...s.fileNames, [ref]: name } })),
       reset: ({ template, params = {}, output = DEFAULT_OUTPUT, exportSettings = DEFAULT_EXPORT, name, handle, locale = 'en' }) =>
@@ -166,8 +178,8 @@ export const useProjectStore = create<ProjectState>()(
       markSaved: (name, handle) => set((s) => ({ name, handle, savedRevision: s.revision })),
     }),
     {
-      partialize: (s): Tracked => ({ template: s.template, params: s.params, origin: s.origin }),
-      equality: (a, b) => a.template === b.template && a.params === b.params,
+      partialize: snapshot,
+      equality: sameSnapshot,
       limit: 200,
     },
   ),
@@ -177,7 +189,7 @@ export function isDirty(s: Pick<ProjectState, 'revision' | 'savedRevision'>): bo
   return s.revision !== s.savedRevision;
 }
 
-// ---- 撤销重做（只记录模板和参数）----
+// ---- 撤销重做（记录模板、参数和动画工程的画布）----
 
 let gestureDepth = 0;
 let gestureBefore: Tracked | null = null;
@@ -186,7 +198,7 @@ let gestureBefore: Tracked | null = null;
 export function beginGesture(): void {
   if (gestureDepth++ > 0) return;
   const s = useProjectStore.getState();
-  gestureBefore = { template: s.template, params: s.params, origin: s.origin };
+  gestureBefore = snapshot(s);
   useProjectStore.temporal.getState().pause();
 }
 
@@ -198,21 +210,21 @@ export function endGesture(): void {
   const before = gestureBefore;
   gestureBefore = null;
   const s = useProjectStore.getState();
-  if (!before || (before.template === s.template && before.params === s.params)) return;
+  if (!before || sameSnapshot(before, snapshot(s))) return;
   t.setState((ts) => ({ pastStates: [...ts.pastStates, before].slice(-200), futureStates: [] }));
 }
 
-function afterHistoryJump(prevTemplate: TemplateSource | null): void {
+function afterHistoryJump(prev: ProjectState): void {
   useProjectStore.setState((s) => ({
     revision: s.revision + 1,
-    structureRevision: sameStructure(s.template, prevTemplate) ? s.structureRevision : s.structureRevision + 1,
+    structureRevision: s.output === prev.output && sameStructure(s.template, prev.template) ? s.structureRevision : s.structureRevision + 1,
   }));
 }
 
 export function undo(): void {
   const t = useProjectStore.temporal.getState();
   if (gestureDepth > 0 || t.pastStates.length === 0) return;
-  const prev = useProjectStore.getState().template;
+  const prev = useProjectStore.getState();
   t.undo();
   afterHistoryJump(prev);
 }
@@ -220,7 +232,7 @@ export function undo(): void {
 export function redo(): void {
   const t = useProjectStore.temporal.getState();
   if (gestureDepth > 0 || t.futureStates.length === 0) return;
-  const prev = useProjectStore.getState().template;
+  const prev = useProjectStore.getState();
   t.redo();
   afterHistoryJump(prev);
 }

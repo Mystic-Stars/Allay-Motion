@@ -5,6 +5,7 @@ import { Toaster } from '@allay/ui/components/sonner';
 import { TooltipProvider } from '@allay/ui/components/tooltip';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CompositionDialog } from '../features/animation/CompositionDialog';
 import { CommandPalette } from '../features/commands/CommandPalette';
 import { useShortcuts } from '../features/commands/useShortcuts';
 import { ExportDialog } from '../features/export/ExportDialog';
@@ -136,6 +137,7 @@ export function App() {
           </ErrorBoundary>
           {dialog && (
             <ErrorBoundary scope={`dialog.${dialog}`} variant="overlay" onClose={closeDialog} resetKey={dialog}>
+              {(dialog === 'newAnimation' || dialog === 'animationCanvas') && <CompositionDialog creating={dialog === 'newAnimation'} onClose={closeDialog} />}
               {dialog === 'export' && <ExportDialog onClose={closeDialog} />}
               {dialog === 'settings' && <SettingsDialog />}
               {dialog === 'palette' && <CommandPalette />}
