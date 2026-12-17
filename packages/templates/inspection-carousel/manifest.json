@@ -1,0 +1,363 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.inspection-carousel",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "检物转盘",
+    "en": "Inspection Carousel"
+  },
+  "description": {
+    "zh-CN": "两次切换物品，让中央的卡片放大。",
+    "en": "Browse a row of items in two steps and enlarge the selected card."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "count",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数量",
+        "en": "Count"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 2,
+      "max": 5
+    },
+    {
+      "key": "stopAt",
+      "type": "integer",
+      "label": {
+        "zh-CN": "止动位",
+        "en": "Stop at"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 1,
+      "max": 5
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": false
+      }
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:bow"
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 1",
+        "en": "Name 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 1",
+        "en": "Item 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 2",
+        "en": "Item 2"
+      },
+      "group": "content",
+      "hint": {
+        "zh-CN": "此槽中的钻石胸甲展示全套钻石盔甲。",
+        "en": "A diamond chestplate in this slot displays the full diamond set."
+      },
+      "default": "minecraft:diamond_chestplate"
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 2",
+        "en": "Name 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 2",
+        "en": "Item 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 3",
+        "en": "Item 3"
+      },
+      "group": "content",
+      "default": "minecraft:iron_sword"
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 3",
+        "en": "Name 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 3",
+        "en": "Item 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 4",
+        "en": "Item 4"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 4",
+        "en": "Name 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 4",
+        "en": "Item 4"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot5",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 5",
+        "en": "Item 5"
+      },
+      "group": "content",
+      "default": "minecraft:emerald"
+    },
+    {
+      "key": "name5",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 5",
+        "en": "Name 5"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 5",
+        "en": "Item 5"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.7333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 5.216666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "切换音效",
+        "en": "Switch sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "切换音量",
+        "en": "Switch volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "双件对照",
+        "en": "Pair review"
+      },
+      "params": {
+        "count": 2,
+        "stopAt": 2
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

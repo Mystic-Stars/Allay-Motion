@@ -1,0 +1,504 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.indexed-turntable",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "分面读盘",
+    "en": "Indexed Turntable"
+  },
+  "description": {
+    "zh-CN": "绿林前的展品依次转过三个朝向。可以展示三行说明，或用固定指针读取当前切面。",
+    "en": "An item rotates before a green forest. Show three notes or read the current facet at a fixed pointer."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Display item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "rarity",
+      "type": "text",
+      "label": {
+        "zh-CN": "稀有度",
+        "en": "Rarity"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "稀有度",
+        "en": "RARITY"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "title1",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称首行",
+        "en": "Name line 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "title2",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称次行",
+        "en": "Name line 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "名称",
+        "en": "Name"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "stepAngle",
+      "type": "integer",
+      "label": {
+        "zh-CN": "分度角（度）",
+        "en": "Step angle (degrees)"
+      },
+      "group": "content",
+      "default": 55,
+      "min": 25,
+      "max": 90,
+      "ui": "field"
+    },
+    {
+      "key": "display",
+      "type": "enum",
+      "label": {
+        "zh-CN": "读数方式",
+        "en": "Readout"
+      },
+      "group": "content",
+      "default": "auto",
+      "hint": {
+        "zh-CN": "自动模式默认展示三行说明。调整分度角或切面文字后，改为只显示指针对准的切面。",
+        "en": "Auto shows all three notes until you edit the step angle or facet text. It then shows only the facet at the pointer."
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh-CN": "自动",
+            "en": "Auto"
+          }
+        },
+        {
+          "value": "notes",
+          "label": {
+            "zh-CN": "三行说明",
+            "en": "Three notes"
+          }
+        },
+        {
+          "value": "indexed",
+          "label": {
+            "zh-CN": "指针读数",
+            "en": "Indexed readout"
+          }
+        }
+      ]
+    },
+    {
+      "key": "label1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 1",
+        "en": "Label 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "说明 1",
+        "en": "Description 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "label2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 2",
+        "en": "Label 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "说明 2",
+        "en": "Description 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "label3",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 3",
+        "en": "Label 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "说明 3",
+        "en": "Description 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "stat1",
+      "type": "text",
+      "label": {
+        "zh-CN": "切面 1",
+        "en": "Facet 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "切面 1",
+        "en": "Facet 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "stat2",
+      "type": "text",
+      "label": {
+        "zh-CN": "切面 2",
+        "en": "Facet 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "切面 2",
+        "en": "Facet 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "stat3",
+      "type": "text",
+      "label": {
+        "zh-CN": "切面 3",
+        "en": "Facet 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "切面 3",
+        "en": "Facet 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "rarityFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "稀有度字体",
+        "en": "Rarity font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "titleFont1",
+      "type": "font",
+      "label": {
+        "zh-CN": "名称首行字体",
+        "en": "Name line 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "titleFont2",
+      "type": "font",
+      "label": {
+        "zh-CN": "名称次行字体",
+        "en": "Name line 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "labelFont1",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体 1",
+        "en": "Label font 1"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "labelFont2",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体 2",
+        "en": "Label font 2"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "labelFont3",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体 3",
+        "en": "Label font 3"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "statFont1",
+      "type": "font",
+      "label": {
+        "zh-CN": "切面字体 1",
+        "en": "Facet 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "statFont2",
+      "type": "font",
+      "label": {
+        "zh-CN": "切面字体 2",
+        "en": "Facet 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "statFont3",
+      "type": "font",
+      "label": {
+        "zh-CN": "切面字体 3",
+        "en": "Facet 3 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.4833333333333334,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.8333333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "说明或止动提示音",
+        "en": "Note or detent sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "提示音量",
+        "en": "Cue volume"
+      },
+      "group": "sound",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "entrySound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "三行说明入场音",
+        "en": "Three-note entrance sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "entryVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入场音量",
+        "en": "Entrance volume"
+      },
+      "group": "sound",
+      "default": 0.26,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "wide",
+      "name": {
+        "zh-CN": "宽分度",
+        "en": "Wide detents"
+      },
+      "params": {
+        "stepAngle": 78
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
