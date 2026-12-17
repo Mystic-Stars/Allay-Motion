@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.carry-drum",
+  "version": "1.0.0",
+  "name": {"zh-CN": "进位滚轮", "en": "Carry Drum"},
+  "description": {"zh-CN": "紫色圆角计数牌上浮，数字逐位弹出，跨位时整帧换字。可加固定前缀。", "en": "A violet counter rises as its digits pop into view. The reading changes on whole frames, with an optional fixed prefix."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["numbers"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "内容", "en": "Content"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}},
+    {"key": "layout", "label": {"zh-CN": "位置", "en": "Layout"}},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "start", "type": "integer", "label": {"zh-CN": "初值", "en": "Start value"}, "group": "content", "default": 0, "min": 0, "max": 9999},
+    {"key": "end", "type": "integer", "label": {"zh-CN": "终值", "en": "End value"}, "hint": {"zh-CN": "可以比初值小，读数会往下数", "en": "May be lower than the start; the reading then counts down"}, "group": "content", "default": 100, "min": 0, "max": 9999},
+    {"key": "prefix", "type": "text", "label": {"zh-CN": "前缀", "en": "Prefix"}, "group": "content", "default": "", "maxLength": 40},
+    {"key": "prefixFont", "type": "font", "label": {"zh-CN": "前缀字体", "en": "Prefix font"}, "group": "content", "default": {"family": "embedded:default"}},
+    {"key": "digitColor", "type": "color", "label": {"zh-CN": "数字颜色", "en": "Digit color"}, "group": "look", "default": "#F947FF"},
+    {"key": "dropColor", "type": "color", "label": {"zh-CN": "底影颜色", "en": "Under-shade color"}, "group": "look", "default": "#8C1B90"},
+    {"key": "drop", "type": "number", "label": {"zh-CN": "底影", "en": "Under-shade"}, "hint": {"zh-CN": "每个像素正下方的深色条，单位是字体像素；0 为不画", "en": "A darker strip straight below each pixel, in font pixels; 0 turns it off"}, "group": "look", "default": 0.55, "min": 0, "max": 1, "step": 0.05, "ui": "slider"},
+    {"key": "borderColor", "type": "color", "label": {"zh-CN": "边框颜色", "en": "Border color"}, "group": "look", "default": "#E412EC"},
+    {"key": "panelColor", "type": "color", "label": {"zh-CN": "框底颜色", "en": "Box color"}, "group": "look", "default": "#300B39E0", "alpha": true},
+    {"key": "glow", "type": "number", "label": {"zh-CN": "辉光", "en": "Glow"}, "hint": {"zh-CN": "框外一圈淡淡的发光", "en": "A faint glow around the box"}, "group": "look", "default": 0.2, "min": 0, "max": 1, "step": 0.05, "ui": "slider"},
+    {"key": "digitFont", "type": "font", "label": {"zh-CN": "数字字体", "en": "Digit font"}, "hint": {"zh-CN": "默认用游戏字体（常规粗细）；没有原版素材时用内嵌的像素字体", "en": "Uses the game font (regular weight) by default, or the embedded pixel font without vanilla assets"}, "group": "look", "default": {"family": "embedded:default"}},
+    {"key": "anchor", "type": "enum", "label": {"zh-CN": "位置", "en": "Position"}, "group": "layout", "default": "center", "options": [{"value": "topLeft", "label": {"zh-CN": "左上", "en": "Top left"}}, {"value": "top", "label": {"zh-CN": "上", "en": "Top"}}, {"value": "topRight", "label": {"zh-CN": "右上", "en": "Top right"}}, {"value": "left", "label": {"zh-CN": "左", "en": "Left"}}, {"value": "center", "label": {"zh-CN": "居中", "en": "Center"}}, {"value": "right", "label": {"zh-CN": "右", "en": "Right"}}, {"value": "bottomLeft", "label": {"zh-CN": "左下", "en": "Bottom left"}}, {"value": "bottom", "label": {"zh-CN": "下", "en": "Bottom"}}, {"value": "bottomRight", "label": {"zh-CN": "右下", "en": "Bottom right"}}]},
+    {"key": "scale", "type": "number", "label": {"zh-CN": "大小", "en": "Scale"}, "hint": {"zh-CN": "放不下时自动缩小", "en": "Shrinks automatically when it does not fit"}, "group": "layout", "default": 1, "min": 0.3, "max": 1.5, "step": 0.05, "ui": "slider"},
+    {"key": "margin", "type": "integer", "label": {"zh-CN": "边距", "en": "Margin"}, "group": "layout", "default": 48, "min": 12, "max": 96},
+    {"key": "easing", "type": "easing", "label": {"zh-CN": "计数缓动", "en": "Count easing"}, "group": "timing", "default": "linear"},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "group": "timing", "default": 0.65, "min": 0.2, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "hint": {"zh-CN": "计数在停留段的前半段结束。", "en": "Counting finishes in the first half of the hold."}, "group": "timing", "default": 1.73333, "min": 0.2, "max": 12},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.31667, "min": 0.1, "max": 3},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "计数音效", "en": "Counting sound"}, "hint": {"zh-CN": "计数节拍轻响，终值重拍。", "en": "Soft ticks with an accent on the final beat."}, "group": "sound", "default": "minecraft:ui.button.click"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.22, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {"segments": [{"param": "inDuration", "label": {"zh-CN": "进入", "en": "In"}}, {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}}, {"param": "outDuration", "label": {"zh-CN": "退出", "en": "Out"}}]},
+  "presets": [
+    {"key": "standard", "name": {"zh-CN": "标准演示", "en": "Standard take"}, "params": {}},
+    {"key": "borrow-down", "name": {"zh-CN": "借位倒数", "en": "Borrow down"}, "params": {"start": 103, "end": 97, "prefix": {"zh-CN": "收集", "en": "Found"}}},
+    {"key": "cross-hundred", "name": {"zh-CN": "跨过一百", "en": "Cross a hundred"}, "params": {"start": 98, "end": 105, "prefix": {"zh-CN": "收集", "en": "Found"}}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

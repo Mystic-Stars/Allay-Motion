@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.notched-tally",
+  "version": "1.0.0",
+  "name": {"zh-CN":"刻痕计数签","en":"Notched Tally"},
+  "description": {"zh-CN":"羽毛弹出，数量签向右展开。可按每五件一组显示余刻。","en":"A feather pops up and a count slides out to the right. Optional notches track groups of five."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["numbers"],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"item","type":"item","label":{"zh-CN":"物品","en":"Item"},"group":"content","default":"minecraft:feather"},
+    {"key":"start","type":"integer","label":{"zh-CN":"初值","en":"Start"},"group":"content","default":18,"min":0,"max":999},
+    {"key":"end","type":"integer","label":{"zh-CN":"终值","en":"End"},"group":"content","default":18,"min":0,"max":999},
+    {"key":"showNotches","type":"boolean","label":{"zh-CN":"显示刻痕","en":"Show notches"},"group":"content","default":false},
+    {"key":"digitColor","type":"color","label":{"zh-CN":"读数颜色","en":"Number color"},"group":"look","default":"#FFFFFF"},
+    {"key":"panelColor","type":"color","label":{"zh-CN":"底板颜色","en":"Panel color"},"group":"look","alpha":true,"default":"#000000CC"},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.6,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":1.45,"min":0.1,"max":12},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.16666666,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示声","en":"Cue"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.25,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"fifth-notch","name":{"zh-CN":"逢五归组","en":"Fifth notch"},"params":{"start":4,"end":10,"showNotches":true}},
+    {"key":"gold","name":{"zh-CN":"金锭计数","en":"Gold tally"},"params":{"start":3,"end":12,"item":"minecraft:gold_ingot","showNotches":true}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}
