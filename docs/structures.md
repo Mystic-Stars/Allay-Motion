@@ -423,6 +423,20 @@ interface BakedBlock {
 
 ### 6.2 运行时接口
 
+模板可在 `setup` 中直接用稠密网格搭建结构。以下两格的 x 坐标分别为 0 和 1，原点在结构最小角。返回的 `StructureHandle` 和导入结构一样支持 `block(i)`、`mesh()`、`setBlock` 和 `commit`。
+
+```ts
+const handle = await ctx.resources.buildStructure({
+  size: [2, 1, 1],
+  palette: ['air', 'oak_stairs[facing=east,half=bottom,shape=straight]', 'stone_slab[type=top]'],
+  blocks: [1, 2],
+}, { cutaway: true });
+const mesh = handle.mesh();
+ctx.scene.add(mesh.object);
+```
+
+`size` 依次为 X、Y、Z，每轴最多 1024，体积最多 256³。`palette` 最多 65,535 项，第一项为空气。`blocks` 接受数组或类型化数组等 `ArrayLike<number>`，长度必须等于体积，按 `(y * Z + z) * X + x` 存放非负安全整数。可选的 `blockEntities` 使用第 3 节的 `{ index, data }` 白名单，每个非空气格至多一条。重复、越界、无效数据、非法尺寸或数组长度均在请求模型前拒绝。越界调色板下标、无法解析的状态或缺失模型以黑紫方块显示，并通过 `warnings` 报告。超过 200 万个三角形或 256 次绘制调用时装载失败。`update` 中发起构造会同步抛错。
+
 ```ts
 // SetupContext.resources 里加：
 structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;

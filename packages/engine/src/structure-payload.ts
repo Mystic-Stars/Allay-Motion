@@ -15,11 +15,15 @@ export interface LoadedStructure {
 /** Worker 不信任宿主之外的任何东西，宿主也不信任主进程之外的：两边都校验 */
 export function parseStructurePayload(raw: { data: unknown; baked: unknown; warnings: readonly string[] }): LoadedStructure {
   const data = StructureDataSchema.parse(raw.data);
-  // 方块实体（宿主给空的部件）换成实体模型摊成的面
-  const baked = withBlockEntities(BakedBlocksSchema.parse(raw.baked));
+  return prepareStructure(data, BakedBlocksSchema.parse(raw.baked), raw.warnings);
+}
+
+/** 导入和即时结构都在状态与烘焙结果分别校验后补齐方块实体。 */
+export function prepareStructure(data: StructureData, models: (BakedBlock | null)[], warnings: readonly string[]): LoadedStructure {
+  const baked = withBlockEntities(models);
   if (baked.length !== data.palette.length) throw new TypeError('baked blocks do not match the palette');
   const cells = blockEntityCells(data, baked, data.blockEntities ?? []);
-  return { data, baked, cells, warnings: [...raw.warnings] };
+  return { data, baked, cells, warnings: [...warnings] };
 }
 
 /** 网格规划按（结构、选项）缓存在 EngineResources 的分代里，改参数重新 setup 时不重算 */

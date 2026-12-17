@@ -103,7 +103,13 @@ const resourceId = z.string().max(256).refine(isResourceId, 'must be a resource 
 
 const NumberParam = z.looseObject({ ...base, type: z.literal('number'), default: finite, min: finite, max: finite, step: finite.optional(), unit: z.string().max(16).optional(), ui: uiMode });
 const IntegerParam = z.looseObject({ ...base, type: z.literal('integer'), default: z.int(), min: z.int(), max: z.int(), ui: uiMode });
-const BooleanParam = z.looseObject({ ...base, type: z.literal('boolean'), default: z.boolean() });
+const BooleanParam = z.looseObject({
+  ...base,
+  type: z.literal('boolean'),
+  default: z.boolean(),
+  /** 显式绑定引擎快门，参数名由模板决定。 */
+  controlsMotionBlur: z.literal(true).optional(),
+});
 /** 图案预览：4×4 格，按行从左上到右下，每格 0–1 表示这一格出现的先后（0 最先）。只给界面画小格用（4.4） */
 export const ENUM_PATTERN_CELLS = 16;
 const EnumPattern = z.array(z.number().min(0).max(1)).length(ENUM_PATTERN_CELLS);
@@ -174,7 +180,11 @@ export const FontDefaultSchema = z.strictObject({
   shadow: z.boolean().optional(),
   outline: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'outline must be #RRGGBB').nullable().optional(),
 });
-const FontParam = z.looseObject({ ...base, type: z.literal('font'), default: FontDefaultSchema });
+const FontParam = z.looseObject({
+  ...base, type: z.literal('font'), default: FontDefaultSchema,
+  // 只选宿主已核实的说明，不接受模板指定的下载地址或授权条款。
+  referenceFont: z.literal('minecraft-five-bold').optional(),
+});
 
 /** 用户皮肤的 ID 是原始 PNG 字节的完整 SHA-256。 */
 export const SkinIdSchema = z.string().length(64).regex(/^[0-9a-f]{64}$/);
@@ -300,9 +310,16 @@ function defaultProblem(def: ParamDef): string | null {
 export const TemplateManifestSchema = ManifestShape.superRefine((m, ctx) => {
   const params = m.params ?? [];
   const keys = new Map<string, ParamDef>();
+  let hasBlurControl = false;
   params.forEach((p, i) => {
     if (keys.has(p.key)) ctx.addIssue({ code: 'custom', path: ['params', i, 'key'], message: `duplicate param key "${p.key}"` });
     keys.set(p.key, p);
+    if (p.controlsMotionBlur !== undefined) {
+      if (p.type !== 'boolean' || hasBlurControl) {
+        ctx.addIssue({ code: 'custom', path: ['params', i, 'controlsMotionBlur'], message: 'only one boolean may control motion blur' });
+      }
+      hasBlurControl = true;
+    }
     const problem = defaultProblem(p);
     if (problem) ctx.addIssue({ code: 'custom', path: ['params', i, 'default'], message: problem });
   });

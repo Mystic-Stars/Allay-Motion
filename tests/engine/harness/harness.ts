@@ -37,6 +37,13 @@ const SOURCES = {
   blockWipe: { code: builtins[T1_ID]!.code, manifest: TemplateManifestSchema.parse(builtins[T1_ID]!.manifest) },
   alphaRects: { code: alphaRects, manifest: fixture() },
   movingRect: { code: movingRect, manifest: fixture() },
+  blurRect: {
+    code: movingRect,
+    manifest: fixture([
+      { key: 'exposure', type: 'boolean', label: '曝光', default: true, controlsMotionBlur: true },
+      { key: 'motionBlur', type: 'boolean', label: '未绑定', default: false },
+    ]),
+  },
   randomInUpdate: { code: randomInUpdate, manifest: fixture() },
   hangUpdate: { code: hangUpdate, manifest: fixture() },
   usesImport: { code: usesImport, manifest: fixture() },
@@ -341,6 +348,19 @@ const harness = {
       host.dispose();
     }
   },
+  /** 同一 Worker、同一资源栈，先绘制带材质效果的模板，再换到共用物品的模板。 */
+  async tplAfter(first: TemplateKey, next: TemplateKey, output: OutputSettings, quality: FrameQuality,
+    params: ParamValues, before: number, after: number) {
+    const { host, loaded } = await exportEngine(first, output, params);
+    try {
+      const firstFrame = toBase64(await host.renderFrame(before, quality));
+      const second = await host.load({ ...sourceOf(next), params: {}, output, resourceStamp: FAKE_STAMP });
+      const secondFrame = toBase64(await host.renderFrame(after, quality));
+      return { firstFrame, secondFrame, warnings: [...loaded.warnings, ...second.warnings] };
+    } finally {
+      host.dispose();
+    }
+  },
   fakeColor,
   animColors: () => ANIM_COLORS,
   setFakeVanillaFont,
@@ -459,6 +479,28 @@ const harness = {
     }
   },
 
+  /** 同一实例按开、关、开切换，另取不同快门和单次采样作对照。 */
+  async blurSwitch(output: OutputSettings, index: number) {
+    const { host } = await exportEngine('blurRect', output);
+    const take = async (subframes: number, shutterAngle: number) => {
+      const pixels = await host.renderFrame(index, { subframes, shutterAngle });
+      const start = Math.floor(output.height / 2) * output.width * 4;
+      return [...pixels.subarray(start, start + output.width * 4)].filter((_, i) => i % 4 === 3);
+    };
+    try {
+      const on = await take(8, 180);
+      const single = await take(1, 180);
+      const zero = await take(8, 0);
+      const wide = await take(8, 360);
+      await host.setParams({ exposure: false, motionBlur: true });
+      const off = await take(8, 180);
+      await host.setParams({ exposure: true });
+      return { on, single, zero, wide, off, restored: await take(8, 180) };
+    } finally {
+      host.dispose();
+    }
+  },
+
   /** 一行的 alpha（T-ENG-3） */
   async rowAlpha(name: TemplateKey, output: OutputSettings, index: number, quality: FrameQuality, y: number) {
     const { host } = await exportEngine(name, output);
@@ -496,20 +538,20 @@ const harness = {
    * T-ENG-4：同一 t、同一分辨率、N = 1，预览画布读回（预乘 alpha）换算成直通 alpha，与 renderFrame 比较。
    * 返回 alpha 的最大差、按 alpha 分档的颜色最大差，以及预乘域里的最大差。
    */
-  async previewVsExport(name: TemplateKey, output: OutputSettings, indices: number[]) {
+  async previewVsExport(name: TemplateKey, output: OutputSettings, indices: number[], subframes = 1, params: ParamValues = {}) {
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
     const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
-    const { host } = await exportEngine(name, output);
+    const { host } = await exportEngine(name, output, params);
     try {
       await preview.resize(output.width, output.height);
       const src = sourceOf(name);
-      await preview.load({ manifest: src.manifest, code: src.code, params: {}, output, resourceStamp: FAKE_STAMP });
+      await preview.load({ manifest: src.manifest, code: src.code, params, output, resourceStamp: FAKE_STAMP });
       const results = [];
       for (const index of indices) {
         const t = index / output.fps;
         const p = await preview.readPreview(t);
-        const e = await host.renderFrame(index, { subframes: 1, shutterAngle: 180 });
+        const e = await host.renderFrame(index, { subframes, shutterAngle: 180 });
         let alpha = 0;
         let colorOpaque = 0; // alpha = 255
         let colorHigh = 0; // alpha ≥ 128

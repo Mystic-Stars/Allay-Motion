@@ -4,8 +4,9 @@
 // 逐方块变换：一张 RGBA32F 的数据贴图，每个方块两个像素：(dx, dy, dz, scale)、(cx, cy, cz, opacity)，
 // 顶点着色器按顶点的 blockId 取（texelFetch）。不透明度 < 1 用有序抖动丢片元（4×4 Bayer，阈值按屏幕像素和方块序号定，确定），
 // 不改成半透明混合，整个结构不用排序。没调过 setBlock / setOpacity 的网格不建这张贴图（零开销）。
-import { PLACEHOLDER_TEXTURE } from '@allay/assets';
-import type { StructureHandle, StructureMesh, StructureOptions } from '@allay/template-sdk';
+import { missingBlockModel, PLACEHOLDER_TEXTURE, structureFromGrid, type BakedBlock } from '@allay/assets';
+import { BuildStructureOptionsSchema, StructureInputSchema, type SetupContext, type StructureHandle, type StructureMesh, type StructureOptions } from '@allay/template-sdk';
+import { prepareStructure, type LoadedStructure, type PlannedStructure } from './structure-payload';
 import * as THREE from 'three';
 import type { EngineResources, Warn } from './resources';
 import { buildStructureObject, planStructureMesh, StructureBudgetError, textureRenderClass } from './structure-mesh';
@@ -18,7 +19,6 @@ function keyHash(key: string): string {
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
   return h.toString(16).padStart(8, '0');
 }
-import type { PlannedStructure } from './structure-payload';
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
@@ -85,46 +85,98 @@ export async function createStructureHandle(resources: EngineResources, id: stri
   const hide = opts?.hide ?? [];
   if (!Array.isArray(hide) || hide.length > 1024 || !hide.every((h) => typeof h === 'string')) throw new TypeError('structure hide must be an array of block names');
   const optional = opts?.optional === true;
-  const fail = (message: string): null => {
-    if (optional) return null;
-    throw new Error(message);
-  };
   const loaded = await resources.structure(id);
-  if (!loaded) return fail(`structure ${id} is not available`);
+  if (!loaded) {
+    if (optional) return null;
+    throw new Error(`structure ${id} is not available`);
+  }
+  try {
+    return await makeHandle(resources, id, loaded, opts, warn, own, true, optional);
+  } catch (error) {
+    if (error instanceof StructureBudgetError) {
+      if (optional) return null;
+      throw new Error(`structure ${id} is too large to draw: ${error.message}`, { cause: error });
+    }
+    throw error;
+  }
+}
+
+/** 仅在 setup 期间开放。同步检查阶段，避免 update 丢掉未等待的 Promise。 */
+export function createStructureBuilder(resources: EngineResources, warn: Warn, own: (t: THREE.Texture) => void, done: () => boolean): SetupContext['resources']['buildStructure'] {
+  let next = 0;
+  return (input, opts) => {
+    if (done()) throw new Error('buildStructure() may only be called during setup()');
+    const pending = build(`template:${next++}`, input, opts);
+    // 模板漏掉 await 时，setup 结束后取消的请求也有拒绝处理器。等待者仍收到原始错误。
+    void pending.catch(() => undefined);
+    return pending;
+  };
+
+  async function build(id: string, input: unknown, options: unknown) {
+    const opts = BuildStructureOptionsSchema.parse(options ?? {});
+    const data = structureFromGrid(StructureInputSchema.parse(input), id);
+    const models: (BakedBlock | null)[] = [null];
+    // 按调色板顺序收集诊断，限制同时在途的单状态请求。空气不需要请求。
+    for (let i = 1; i < data.palette.length; i += 64) {
+      const batch = data.palette.slice(i, i + 64);
+      const baked = await Promise.all(batch.map(state => state === PLACEHOLDER_TEXTURE ? null : resources.blockModel(state)));
+      if (done()) throw new Error('buildStructure() must be awaited during setup()');
+      for (const [j, state] of batch.entries()) {
+        const model = baked[j] ?? missingBlockModel(state);
+        if (model.fallback === 'placeholder' && data.warnings.length < 100) data.warnings.push(`缺少方块模型，显示占位方块：${state.slice(0, 440)}`);
+        models.push(model);
+      }
+    }
+    const loaded = prepareStructure(data, models, data.warnings);
+    const handle = await makeHandle(resources, id, loaded, opts, warn, (texture) => {
+      if (done()) texture.dispose();
+      else own(texture);
+    }, false, false);
+    if (done()) throw new Error('buildStructure() must be awaited during setup()');
+    return handle;
+  }
+}
+
+async function makeHandle(resources: EngineResources, id: string, loaded: LoadedStructure, opts: StructureOptions | undefined, warn: Warn, own: (t: THREE.Texture) => void, cache: boolean, optional: boolean): Promise<StructureHandle> {
+  const hide = opts?.hide ?? [];
   const shading = opts?.shading !== false;
   const cutaway = opts?.cutaway === true;
   const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}`;
-  let planned: PlannedStructure;
-  try {
-    planned = await resources.structurePlan(key, async () => {
-      // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
-      const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn);
-      // 营火、宝库上摆的物品：加在那一格后面
-      for (const [i, b] of await blockEntityItemCells(resources, loaded.data, loaded.baked, loaded.data.blockEntities, signs.cells, warn)) signs.cells.set(i, b);
-      // 贴图：烘焙结果里出现的每一张；缺的汇总成一条警告（不逐张刷屏）
-      const ids = new Set<string>();
-      for (const b of [...loaded.baked, ...new Set(signs.cells.values())]) if (b) for (const p of b.parts) for (const c of p.choices) for (const q of c.quads) ids.add(q.texture);
-      const textures = new Map<string, THREE.Texture>();
-      const missing: string[] = [];
-      await Promise.all(
-        [...ids].map(async (t) => {
-          if (t === PLACEHOLDER_TEXTURE) {
-            textures.set(t, resources.placeholderTexture());
-            return;
-          }
-          const tex = await resources.texture(t, warn, true);
-          if (!tex) missing.push(t);
-          textures.set(t, tex ?? resources.placeholderTexture());
-        }),
-      );
-      if (missing.length > 0) warn(`structure ${id}: ${missing.length} textures are missing (${missing.sort().slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}); placeholders are used`);
-      const plan = planStructureMesh(loaded.data, loaded.baked, { shading, hide, renderOf: (t) => textureRenderClass(textures.get(t)!), keepInterior: cutaway, cells: signs.cells });
-      return { plan, textures };
-    });
-  } catch (error) {
-    if (error instanceof StructureBudgetError) return fail(`structure ${id} is too large to draw: ${error.message}`);
-    throw error;
-  }
+  const compute = async (): Promise<PlannedStructure> => {
+    // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
+    const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn, cache ? undefined : own);
+    // 营火、宝库上摆的物品：加在那一格后面
+    for (const [i, b] of await blockEntityItemCells(resources, loaded.data, loaded.baked, loaded.data.blockEntities, signs.cells, warn)) signs.cells.set(i, b);
+    // 贴图：烘焙结果里出现的每一张；缺的汇总成一条警告（不逐张刷屏）
+    const ids = new Set<string>();
+    for (const b of [...loaded.baked, ...new Set(signs.cells.values())]) if (b) for (const p of b.parts) for (const c of p.choices) for (const q of c.quads) ids.add(q.texture);
+    const textures = new Map<string, THREE.Texture>();
+    const missing: string[] = [];
+    await Promise.all(
+      [...ids].map(async (t) => {
+        if (signs.texture && t === `allay:generated/sign-text/${keyHash(key)}`) {
+          textures.set(t, signs.texture);
+          return;
+        }
+        if (t === PLACEHOLDER_TEXTURE) {
+          textures.set(t, resources.placeholderTexture());
+          return;
+        }
+        const tex = await resources.texture(t, warn, true);
+        if (!tex) missing.push(t);
+        textures.set(t, tex ?? resources.placeholderTexture());
+      }),
+    );
+    if (missing.length > 0) {
+      const message = `${missing.length} textures are missing (${missing.sort().slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}); placeholders are used`;
+      if (cache) warn(`structure ${id}: ${message}`);
+      else loaded.warnings.push(message.slice(0, 500));
+    }
+    const plan = planStructureMesh(loaded.data, loaded.baked, { shading, hide, renderOf: (t) => textureRenderClass(textures.get(t)!), keepInterior: cutaway, cells: signs.cells });
+    return { plan, textures };
+  };
+  // 即时结构的序号只在本次 setup 内有效，不能当作资源分代的缓存键。
+  const planned = await (cache ? resources.structurePlan(key, compute) : compute());
   if (!optional) for (const w of loaded.warnings.slice(0, 20)) warn(`structure ${id}: ${w}`);
   const { plan, textures } = planned;
   const shared = new Set(textures.values());
@@ -138,13 +190,7 @@ export async function createStructureHandle(resources: EngineResources, id: stri
     return built.object;
   };
   // 先建一份：绘制调用超预算时在这里就失败
-  let first: THREE.Group | null;
-  try {
-    first = build();
-  } catch (error) {
-    if (error instanceof StructureBudgetError) return fail(`structure ${id} is too large to draw: ${error.message}`);
-    throw error;
-  }
+  let first: THREE.Group | null = build();
   const { size, palette, blocks, order } = loaded.data;
   const [X, , Z] = size;
 

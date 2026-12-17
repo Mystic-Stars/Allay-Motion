@@ -95,6 +95,13 @@ export function placeholderPixels(): Uint8Array {
   return data;
 }
 
+/** 生成贴图本身不进入资源缓存，即时结构可把生命周期限定在本次 setup。 */
+export function generatedTexture(id: string, pixels: Uint8Array, width: number, height: number): THREE.Texture {
+  const tex = makeDataTexture(width, height, pixels);
+  attachInfo(tex, { id, pixels, width, height, frameWidth: width, frameHeight: height, animation: null, nineSlice: null, missing: false });
+  return tex;
+}
+
 function attachInfo(tex: THREE.Texture, info: TextureInfo): void {
   (tex.userData as { allay?: TextureInfo }).allay = info;
 }
@@ -360,8 +367,7 @@ export class EngineResources {
    * 像素是 RGBA、第一行是顶部；同一个 ID 再放一次时换掉旧的
    */
   adoptTexture(id: string, pixels: Uint8Array, width: number, height: number): THREE.Texture {
-    const tex = makeDataTexture(width, height, pixels);
-    attachInfo(tex, { id, pixels, width, height, frameWidth: width, frameHeight: height, animation: null, nineSlice: null, missing: false });
+    const tex = generatedTexture(id, pixels, width, height);
     const old = this.textures.get(id);
     if (old) void old.then((t) => t !== this.placeholder && t.dispose(), () => undefined);
     this.textures.set(id, Promise.resolve(tex));

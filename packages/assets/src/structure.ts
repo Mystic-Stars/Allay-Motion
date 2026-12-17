@@ -292,6 +292,52 @@ class Builder {
   }
 }
 
+/** 和写出后重新导入 NBT 一样，按格子首次使用的顺序编号。带权模型用这个编号选择变体。 */
+export function structureFromGrid(input: {
+  size: [number, number, number]; palette: string[]; blocks: ArrayLike<number>; blockEntities?: unknown;
+}, id: string): StructureData {
+  const { size, palette, blocks } = input;
+  checkSize(size);
+  if (blocks.length !== size[0] * size[1] * size[2]) throw new RangeError('invalid blocks length');
+  if (palette.length > MAX_STRUCTURE_PALETTE || parseBlockState(palette[0] ?? '')?.name !== AIR) throw new RangeError('invalid palette size or palette[0] is not air');
+  const b = new Builder(size);
+  const remap = new Map<number, number>([[0, 0]]);
+  const hidden = new Map<number, string>();
+  const missing = { name: 'allay:missing', props: {} };
+  let bad = 0;
+  for (let i = 0; i < b.volume; i++) {
+    const p = blocks[i];
+    if (p === undefined || !Number.isSafeInteger(p) || p < 0) throw new RangeError(`invalid blocks[${i}]`);
+    if (p >= palette.length) {
+      if (++bad <= 5) b.warn(`blocks[${i}] = ${p} 超出调色板范围，显示占位方块`);
+      b.blocks[i] = b.stateIndex(missing);
+      continue;
+    }
+    let index = remap.get(p);
+    if (index === undefined) {
+      const state = parseBlockState(palette[p]!);
+      if (!state || canonicalBlockState(state).length > 4096) {
+        b.warn(`palette[${p}] 的状态无效或过长，显示占位方块`);
+        index = b.stateIndex(missing);
+      } else {
+        index = b.stateIndex(state);
+        if (!index && state.name !== AIR) hidden.set(p, state.name);
+      }
+      remap.set(p, index);
+    } else if (!index && p !== 0) {
+      const name = hidden.get(p);
+      if (name) b.hidden.add(name);
+    }
+    b.blocks[i] = index;
+  }
+  if (bad > 5) b.warn(`共 ${bad} 格超出调色板范围`);
+  for (const { index, data } of BlockEntitiesSchema.parse(input.blockEntities ?? [])) {
+    if (index >= b.volume || !b.blocks[index] || b.entities.has(index)) throw new RangeError(`invalid or duplicate block entity index: ${index}`);
+    b.entities.set(index, data);
+  }
+  return b.finish({ id, name: id, format: 'nbt', dataVersion: null });
+}
+
 function checkSize(size: readonly number[]): void {
   for (const n of size) {
     if (!Number.isInteger(n) || n < 1) throw new StructureError('corrupt', `尺寸不对：${size.join(' × ')}`);
