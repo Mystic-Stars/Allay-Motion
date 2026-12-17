@@ -138,14 +138,14 @@ const BUNDLE_FILES: Record<string, unknown> = Object.fromEntries(
 
 /**
  * 物品模型（F4，T-ITM-MDL-ENG）：test:layered 是两层的平面物品（第二层是左半透明的“钻石”，乘 #808080）；
- * test:gizmo 物品栏里是带元素的立方体、拿在手里是 special（借物品栏的）；test:only_special 只有 special
+ * test:gizmo 物品栏里是带元素的立方体、拿在手里是 special（借物品栏的）；test:only_special 只有引擎不画的 special（三叉戟；床等已由实体模型画）
  */
 const ITEM_FILES: Record<string, unknown> = {
   'assets/minecraft/models/item/generated.json': { parent: 'builtin/generated' },
   'assets/test/items/layered.json': { model: { type: 'minecraft:model', model: 'test:item/layered', tints: [{ type: 'minecraft:constant', value: -1 }, { type: 'minecraft:constant', value: -8355712 }] } },
   'assets/test/models/item/layered.json': { parent: 'minecraft:item/generated', textures: { layer0: 'test:item/base', layer1: 'minecraft:item/diamond' } },
   'assets/test/items/gizmo.json': { model: { type: 'minecraft:select', property: 'minecraft:display_context', cases: [{ when: 'gui', model: { type: 'minecraft:model', model: 'test:block/cube_a' } }], fallback: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:chest' } } } },
-  'assets/test/items/only_special.json': { model: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:bed' } } },
+  'assets/test/items/only_special.json': { model: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:trident' } } },
   ...BUNDLE_FILES,
   ...STRUCTURE_FILES,
 };
