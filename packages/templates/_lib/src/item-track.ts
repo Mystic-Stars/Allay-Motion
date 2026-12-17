@@ -89,23 +89,25 @@ export function trackedItem(ctx: SetupContext, handle: ItemHandle, opts: Tracked
     scene.add(root);
     return { root, turn, item };
   };
+  // 保持几何分组和材质槽一一对应。没有色图的附魔层只隐藏本槽，其他槽仍然参与投影和扫光。
+  const effect = (object: Object3D, create: (map: InstanceType<Three['Texture']>) => Material) => {
+    const replace = (source: Material) => {
+      const map = source instanceof THREE.MeshBasicMaterial ? source.map : null;
+      const m = map ? create(map) : new THREE.MeshBasicMaterial();
+      m.visible = source.visible && !!map;
+      m.side = source.side;
+      own.push(m);
+      return m;
+    };
+    object.traverse((o: Object3D) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.material = Array.isArray(o.material) ? o.material.map(replace) : replace(o.material);
+    });
+  };
   const shadow = opts.shadow > 0 ? make() : null;
   if (shadow) {
     shadow.root.position.z = (opts.z ?? 0) - 1;
-    shadow.item.traverse((o: Object3D) => {
-      // 打包后类型断言没了，用 instanceof 收窄（复制出去的模板按公开类型面做 checkJs）
-      if (!(o instanceof THREE.Mesh)) return;
-      const first = Array.isArray(o.material) ? o.material[0] : o.material;
-      const src = { map: first instanceof THREE.MeshBasicMaterial ? first.map : null };
-      // 没有贴图的层（附魔光效这类叠加层）不投影：不然投影是一整块方的
-      if (!src.map) {
-        o.visible = false;
-        return;
-      }
-      const m = new THREE.MeshBasicMaterial({ color: 0x000000, map: src.map, transparent: true, opacity: opts.shadow, alphaTest: 0.1, depthWrite: false });
-      own.push(m);
-      o.material = m;
-    });
+    effect(shadow.item, (map) => new THREE.MeshBasicMaterial({ color: 0x000000, map, transparent: true, opacity: opts.shadow, alphaTest: 0.1, depthWrite: false }));
   }
   const main = make();
   main.root.position.z = opts.z ?? 0;
@@ -120,23 +122,15 @@ export function trackedItem(ctx: SetupContext, handle: ItemHandle, opts: Tracked
     // 贴图坐标里物品长轴的方向（竖直往上顺时针转 spriteTilt）
     const uni = { uDir: { value: new THREE.Vector2(Math.sin(t), Math.cos(t)) }, uCenter: { value: 0 }, uWidth: { value: 0.18 }, uStrength: { value: 0.85 } };
     sheenUniforms = uni;
-    obj.traverse((o: Object3D) => {
-      // 打包后类型断言没了，用 instanceof 收窄（复制出去的模板按公开类型面做 checkJs）
-      if (!(o instanceof THREE.Mesh)) return;
-      const first = Array.isArray(o.material) ? o.material[0] : o.material;
-      const src = { map: first instanceof THREE.MeshBasicMaterial ? first.map : null };
-      const m = new THREE.ShaderMaterial({
-        uniforms: { map: { value: src.map ?? null }, ...uni },
-        vertexShader: SHEEN_VERTEX,
-        fragmentShader: SHEEN_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-      });
-      own.push(m);
-      o.material = m;
-      o.renderOrder = 1;
-    });
+    effect(obj, (map) => new THREE.ShaderMaterial({
+      uniforms: { map: { value: map }, ...uni },
+      vertexShader: SHEEN_VERTEX,
+      fragmentShader: SHEEN_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    }));
+    obj.traverse((o: Object3D) => { if (o instanceof THREE.Mesh) o.renderOrder = 1; });
     main.turn.add(obj);
     sheenObj = obj;
   }
