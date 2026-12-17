@@ -1,0 +1,292 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.picture-burst",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "散点照片",
+    "en": "Picture Burst"
+  },
+  "description": {
+    "zh-CN": "图像向上弹起、闪烁并横向膨胀，像素白环从中央冲出。",
+    "en": "A rising picture flickers and swells sideways as a white pixel ring bursts out."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "image"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "image",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片",
+        "en": "Image"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "block",
+      "type": "block",
+      "label": {
+        "zh-CN": "默认方块",
+        "en": "Default block"
+      },
+      "default": "minecraft:tnt",
+      "group": "content"
+    },
+    {
+      "key": "blank",
+      "type": "color",
+      "label": {
+        "zh-CN": "占位色",
+        "en": "Fill"
+      },
+      "group": "look",
+      "default": "#CE4234"
+    },
+    {
+      "key": "flash",
+      "type": "color",
+      "label": {
+        "zh-CN": "闪光色",
+        "en": "Flash"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "grid",
+      "type": "integer",
+      "label": {
+        "zh-CN": "网格数",
+        "en": "Grid"
+      },
+      "group": "look",
+      "default": 5,
+      "min": 3,
+      "max": 10
+    },
+    {
+      "key": "force",
+      "type": "integer",
+      "label": {
+        "zh-CN": "外扩距离",
+        "en": "Expansion"
+      },
+      "group": "look",
+      "default": 64,
+      "min": 20,
+      "max": 110
+    },
+    {
+      "key": "spin",
+      "type": "integer",
+      "label": {
+        "zh-CN": "旋幅",
+        "en": "Spin"
+      },
+      "group": "look",
+      "default": 18,
+      "min": 0,
+      "max": 32
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.1333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.8833333333333333,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.7,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "burstSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "爆开声",
+        "en": "Burst"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.generic.explode"
+    },
+    {
+      "key": "burstVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "爆开声音量",
+        "en": "Burst volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "大块散图",
+        "en": "Large pieces"
+      },
+      "params": {
+        "grid": 3,
+        "force": 95
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
