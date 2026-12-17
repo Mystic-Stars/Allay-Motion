@@ -542,9 +542,10 @@ const BASELINE_SIZES = [
 ] as const;
 
 test('T-TPL-5 每个内置模板 0%、25%、cutTime、75%、100% 五帧与基准图比较：平均绝对误差 ≤ 1.5/255（软件渲染 4/255）', async () => {
-  test.setTimeout(300_000);
   const gpu = await call('gpu');
   const software = isSoftwareRenderer(gpu);
+  // 和 T-TPL-3/4 一样按这一份选中的模板数给时限：原来写死 300 秒，模板到三百个左右时整份跑不完（docs/decisions.md“v0.4.0 发版的范围”）
+  test.setTimeout(software ? perTemplateTimeout(900_000, 30_000) : perTemplateTimeout(300_000, 10_000));
   const limit = software ? 4 : 1.5;
   test.info().annotations.push({ type: 'renderer', description: `${gpu}（判定 ≤ ${limit}/255）` });
   for (const id of Object.keys(builtins)) {
