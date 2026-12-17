@@ -28,7 +28,9 @@ varying vec2 vP;
 // 太阳在圆窗外也画（开场先只有太阳）。
 const BACKDROP = /* glsl */ `
 ${CIRCLES}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// 散列按浮点数的位模式做整数运算（lowbias32）：sin 的精度随显卡不同，软件渲染上整片噪声会变样
+uint hashBits(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
+float hash(vec2 p) { uvec2 b = floatBitsToUint(p + 0.0); return float(hashBits(b.x ^ hashBits(b.y)) >> 8u) * (1.0 / 16777216.0); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
@@ -190,7 +192,9 @@ uniform float uClipTop;
 uniform float uClipBottom;
 varying vec2 vUv;
 varying float vWorldY;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// 散列按浮点数的位模式做整数运算（lowbias32）：sin 的精度随显卡不同，软件渲染上整片噪声会变样
+uint hashBits(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
+float hash(vec2 p) { uvec2 b = floatBitsToUint(p + 0.0); return float(hashBits(b.x ^ hashBits(b.y)) >> 8u) * (1.0 / 16777216.0); }
 void main() {
   if (vWorldY > uClipTop || vWorldY < uClipBottom) discard;
   float x = vUv.x * uCells;
