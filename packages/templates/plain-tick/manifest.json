@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.plain-tick",
+  "version": "1.0.0",
+  "name": {"zh-CN": "素面计数", "en": "Plain Tick"},
+  "description": {"zh-CN": "深色半透明底板配白色像素字，数到终值后短暂停留，再淡出。", "en": "White digits count on a translucent dark panel, hold briefly and fade out."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["numbers"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "内容", "en": "Content"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}},
+    {"key": "layout", "label": {"zh-CN": "位置", "en": "Layout"}},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "start", "type": "integer", "label": {"zh-CN": "初值", "en": "Start"}, "group": "content", "default": 0, "min": 0, "max": 999},
+    {"key": "end", "type": "integer", "label": {"zh-CN": "终值", "en": "End"}, "group": "content", "default": 100, "min": 0, "max": 999},
+    {"key": "unit", "type": "text", "label": {"zh-CN": "单位", "en": "Unit"}, "group": "content", "default": "", "maxLength": 40},
+    {"key": "unitFont", "type": "font", "label": {"zh-CN": "单位字体", "en": "Unit font"}, "group": "content", "default": {"family": "embedded:default"}},
+    {"key": "align", "type": "enum", "label": {"zh-CN": "读数对齐", "en": "Number alignment"}, "group": "content", "default": "center", "options": [{"value": "left", "label": {"zh-CN": "左对齐", "en": "Left"}}, {"value": "center", "label": {"zh-CN": "居中", "en": "Center"}}, {"value": "right", "label": {"zh-CN": "右对齐", "en": "Right"}}]},
+    {"key": "digitColor", "type": "color", "label": {"zh-CN": "数字颜色", "en": "Digit color"}, "group": "look", "default": "#FFFFFF"},
+    {"key": "panelColor", "type": "color", "label": {"zh-CN": "底板颜色", "en": "Panel color"}, "group": "look", "default": "#000000A3", "alpha": true},
+    {"key": "digitFont", "type": "font", "label": {"zh-CN": "数字字体", "en": "Digit font"}, "hint": {"zh-CN": "默认用游戏字体（常规粗细）；没有原版素材时用内嵌的像素字体", "en": "Uses the game font (regular weight) by default, or the embedded pixel font without vanilla assets"}, "group": "look", "default": {"family": "embedded:default"}},
+    {"key": "scale", "type": "number", "label": {"zh-CN": "大小", "en": "Scale"}, "hint": {"zh-CN": "放不下时自动缩小", "en": "Shrinks automatically when it does not fit"}, "group": "layout", "default": 1, "min": 0.3, "max": 1.5, "step": 0.05, "ui": "slider"},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "group": "timing", "default": 0.25, "min": 0.1, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 1.88333333, "min": 0.1, "max": 12},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.31666667, "min": 0.1, "max": 3},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "计数声", "en": "Counting sound"}, "group": "sound", "default": "minecraft:ui.button.click"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.3, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {"segments": [{"param": "inDuration", "label": {"zh-CN": "进入", "en": "In"}}, {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}}, {"param": "outDuration", "label": {"zh-CN": "退出", "en": "Out"}}]},
+  "presets": [
+    {"key": "standard", "name": {"zh-CN": "标准演示", "en": "Standard take"}, "params": {}},
+    {"key": "descending", "name": {"zh-CN": "逆向倒点", "en": "Descending"}, "params": {"start": 15, "end": 3, "unit": {"zh-CN": "个", "en": "units"}, "align": "right"}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

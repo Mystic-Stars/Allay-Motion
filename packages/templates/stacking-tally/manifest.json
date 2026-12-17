@@ -1,0 +1,36 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.stacking-tally",
+  "version": "1.0.0",
+  "name": {"zh-CN": "拾物累加", "en": "Stacking Tally"},
+  "description": {"zh-CN": "物品弹出后轻轻浮动，右下角数量逐帧增加，收尾一起缩小。", "en": "An item bobs as its count climbs in the lower right. Both shrink away together."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["numbers"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "内容", "en": "Content"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}},
+    {"key": "layout", "label": {"zh-CN": "位置", "en": "Layout"}},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "start", "type": "integer", "label": {"zh-CN": "初值", "en": "Start"}, "group": "content", "default": 0, "min": 0, "max": 99},
+    {"key": "pieces", "type": "integer", "label": {"zh-CN": "增加件数", "en": "Items gained"}, "group": "content", "default": 64, "min": 1, "max": 99},
+    {"key": "item", "type": "item", "label": {"zh-CN": "物品", "en": "Item"}, "group": "content", "default": "minecraft:emerald"},
+    {"key": "font", "type": "font", "label": {"zh-CN": "数量字体", "en": "Count font"}, "group": "look", "default": {"family": "embedded:default", "shadow": true}},
+    {"key": "scale", "type": "number", "label": {"zh-CN": "大小", "en": "Scale"}, "hint": {"zh-CN": "放不下时自动缩小", "en": "Shrinks automatically when it does not fit"}, "group": "layout", "default": 1, "min": 0.3, "max": 1.5, "step": 0.05, "ui": "slider"},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "group": "timing", "default": 0.18333, "min": 0.1, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 1.51667, "min": 0.1, "max": 12},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.25, "min": 0.1, "max": 3},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "拾取声", "en": "Pickup"}, "group": "sound", "default": "minecraft:entity.item.pickup"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.25, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {"segments": [{"param": "inDuration", "label": {"zh-CN": "进入", "en": "In"}}, {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}}, {"param": "outDuration", "label": {"zh-CN": "退出", "en": "Out"}}]},
+  "presets": [
+    {"key": "standard", "name": {"zh-CN": "标准演示", "en": "Standard take"}, "params": {}},
+    {"key": "two-catches", "name": {"zh-CN": "快速两拾", "en": "Two catches"}, "params": {"start": 10, "pieces": 2}},
+    {"key": "four-apples", "name": {"zh-CN": "拾取四个苹果", "en": "Four apples"}, "params": {"item": "minecraft:apple", "start": 2, "pieces": 4}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

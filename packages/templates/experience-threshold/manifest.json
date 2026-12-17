@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.experience-threshold",
+  "version": "1.0.0",
+  "name": {"zh-CN":"经验越级条","en":"Experience Threshold"},
+  "description": {"zh-CN":"粉紫色分段条从晶体后展开，可显示每次升级后的剩余经验。","en":"A segmented bar unfolds behind a gem and can track experience across levels."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "numbers"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"levels","type":"boolean","label":{"zh-CN":"显示等级和余量","en":"Show level and remainder"},"group":"content","default":false},
+    {"key":"level","type":"integer","label":{"zh-CN":"等级","en":"Level"},"group":"content","default":4,"min":0,"max":99},
+    {"key":"carry","type":"integer","label":{"zh-CN":"初始经验","en":"Starting XP"},"group":"content","default":80,"min":0,"max":99},
+    {"key":"gain","type":"integer","label":{"zh-CN":"获得经验","en":"XP gained"},"group":"content","default":50,"min":0,"max":350},
+    {"key":"unit","type":"integer","label":{"zh-CN":"每级经验","en":"XP per level"},"group":"content","default":100,"min":10,"max":100},
+    {"key":"label","type":"text","label":{"zh-CN":"标题","en":"Title"},"group":"content","default":{"zh-CN":"文字","en":"Text"},"maxLength":40},
+    {"key":"item","type":"item","label":{"zh-CN":"徽章物品","en":"Badge item"},"group":"content","default":"minecraft:diamond"},
+    {"key":"fill","type":"color","label":{"zh-CN":"填充色","en":"Fill"},"group":"look","default":"#FA29E7"},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.8166666666666667,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":2.5166666666666666,"min":0.1,"max":12},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.65,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:entity.player.levelup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"three-levels","name":{"zh-CN":"跨三级","en":"Three levels"},"params":{"levels":true,"carry":0,"gain":320,"unit":100}},
+    {"key":"one-level","name":{"zh-CN":"跨一级","en":"One level"},"params":{"levels":true}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}
