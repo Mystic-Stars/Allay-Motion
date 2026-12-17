@@ -1,0 +1,328 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.lacquer-inscription",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "漆木双行铭文",
+    "en": "Lacquer inscription"
+  },
+  "description": {
+    "zh-CN": "洋红立体字缓缓推近，浅粉高光从左向右扫过，说明中的双引号短语以金黄标出。",
+    "en": "A pink highlight sweeps across raised magenta lettering. Double-quoted phrases in the caption appear in gold."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "plaque",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "漆木匾与竖签",
+        "en": "Lacquer plaque and tag"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "headline",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "最高の店",
+        "en": "最高の店"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "headlineFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "主标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "headlineTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题顶部",
+        "en": "Title top"
+      },
+      "group": "look",
+      "default": "#F68CFC"
+    },
+    {
+      "key": "headlineBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题底部",
+        "en": "Title bottom"
+      },
+      "group": "look",
+      "default": "#ED0BF4"
+    },
+    {
+      "key": "headlineSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题侧面",
+        "en": "Title sides"
+      },
+      "group": "look",
+      "default": "#922896"
+    },
+    {
+      "key": "detail",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Description"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Means \"Best Store\" in Japanese",
+        "en": "Means \"Best Store\" in Japanese"
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "detailFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体",
+        "en": "Description font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "depth",
+      "type": "integer",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Depth"
+      },
+      "group": "look",
+      "default": 8,
+      "min": 2,
+      "max": 18
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.8333333333333334,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.95,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.4,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入场",
+        "en": "Enter"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入场音量",
+        "en": "Enter volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "secondSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "弹起",
+        "en": "Pop"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "secondVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "弹起音量",
+        "en": "Pop volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "退场",
+        "en": "Exit"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "退场音量",
+        "en": "Exit volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "薄匾",
+        "en": "Thin plaque"
+      },
+      "params": {
+        "depth": 3
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

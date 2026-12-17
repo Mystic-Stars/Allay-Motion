@@ -1,0 +1,415 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.guild-foundry",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "公会铸牌",
+    "en": "Guild foundry"
+  },
+  "description": {
+    "zh-CN": "红蓝两层公会牌依次展开，居中点亮标语。",
+    "en": "A red and blue guild emblem unfolds around a centered tagline."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "guild",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "UNBROKEN",
+        "en": "UNBROKEN"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "guildFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "主标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "guildTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题顶部",
+        "en": "Title top"
+      },
+      "group": "look",
+      "default": "#EF0072"
+    },
+    {
+      "key": "guildBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题底部",
+        "en": "Title bottom"
+      },
+      "group": "look",
+      "default": "#F32C9B"
+    },
+    {
+      "key": "guildSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题侧面",
+        "en": "Title sides"
+      },
+      "group": "look",
+      "default": "#340017"
+    },
+    {
+      "key": "suffix",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "RUN",
+        "en": "RUN"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "suffixFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "副标题字体",
+        "en": "Subtitle font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "suffixTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题顶部",
+        "en": "Subtitle top"
+      },
+      "group": "look",
+      "default": "#7FFFFB"
+    },
+    {
+      "key": "suffixBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题底部",
+        "en": "Subtitle bottom"
+      },
+      "group": "look",
+      "default": "#0A36F6"
+    },
+    {
+      "key": "suffixSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题侧面",
+        "en": "Subtitle sides"
+      },
+      "group": "look",
+      "default": "#09152D"
+    },
+    {
+      "key": "tagline",
+      "type": "text",
+      "label": {
+        "zh-CN": "小字",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "OFFICIAL",
+        "en": "OFFICIAL"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "taglineFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "小字字体",
+        "en": "Caption font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "taglineTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "小字顶部",
+        "en": "Caption top"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "taglineBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "小字底部",
+        "en": "Caption bottom"
+      },
+      "group": "look",
+      "default": "#E9E9E9"
+    },
+    {
+      "key": "taglineSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "小字侧面",
+        "en": "Caption sides"
+      },
+      "group": "look",
+      "default": "#121212"
+    },
+    {
+      "key": "badge",
+      "type": "texture",
+      "label": {
+        "zh-CN": "徽记",
+        "en": "Badge"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "depth",
+      "type": "integer",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Depth"
+      },
+      "group": "look",
+      "default": 9,
+      "min": 2,
+      "max": 22
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.9333333333333333,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.3833333333333333,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.6666666666666666,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入场",
+        "en": "Enter"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入场音量",
+        "en": "Enter volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "secondSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "弹起",
+        "en": "Pop"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "secondVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "弹起音量",
+        "en": "Pop volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "退场",
+        "en": "Exit"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "退场音量",
+        "en": "Exit volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "浅印公会",
+        "en": "Shallow imprint"
+      },
+      "params": {
+        "depth": 3
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
