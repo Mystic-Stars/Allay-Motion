@@ -1,0 +1,245 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.two-state-skillet",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "由生到熟",
+    "en": "Two State Skillet"
+  },
+  "description": {
+    "zh-CN": "生料逐渐放大，热气腾起，熟物轻弹后淡出。",
+    "en": "An ingredient grows into view, cooks in a puff of steam, bounces and fades."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "raw",
+      "type": "item",
+      "label": {
+        "zh-CN": "生料",
+        "en": "Raw ingredient"
+      },
+      "group": "content",
+      "default": "minecraft:salmon"
+    },
+    {
+      "key": "cooked",
+      "type": "item",
+      "label": {
+        "zh-CN": "熟物",
+        "en": "Cooked item"
+      },
+      "group": "content",
+      "default": "minecraft:cooked_salmon"
+    },
+    {
+      "key": "steam",
+      "type": "integer",
+      "label": {
+        "zh-CN": "热气簇数",
+        "en": "Steam clusters"
+      },
+      "group": "look",
+      "default": 4,
+      "min": 0,
+      "max": 9,
+      "ui": "field"
+    },
+    {
+      "key": "heat",
+      "type": "color",
+      "label": {
+        "zh-CN": "热气底色",
+        "en": "Steam tint"
+      },
+      "group": "look",
+      "default": "#CB9057",
+      "alpha": false
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.85,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.25,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "熟制音效",
+        "en": "Cooking sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.firecharge.use"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "熟制音量",
+        "en": "Cooking volume"
+      },
+      "group": "sound",
+      "default": 0.16,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入场音效",
+        "en": "Entrance sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入场音量",
+        "en": "Entrance volume"
+      },
+      "group": "sound",
+      "default": 0.28,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "dry",
+      "name": {
+        "zh-CN": "无蒸汽烤制",
+        "en": "Dry cook"
+      },
+      "params": {
+        "steam": 0
+      }
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

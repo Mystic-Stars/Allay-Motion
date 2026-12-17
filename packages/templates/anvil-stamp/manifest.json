@@ -1,0 +1,334 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.anvil-stamp",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "铁砧落印",
+    "en": "Anvil Stamp"
+  },
+  "description": {
+    "zh-CN": "铁砧界面从下面升上来，两件原料弹进格子，按下按钮的同时名字栏写上新名字、成品出现。",
+    "en": "An anvil screen rises in; two inputs pop into their slots, and pressing the button stamps the new name and reveals the result."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "新名字",
+        "en": "New name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "自定义物品",
+        "en": "Custom Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "nameFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "名字字体",
+        "en": "Name font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "input1",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 1",
+        "en": "Input 1"
+      },
+      "group": "content",
+      "default": "minecraft:totem_of_undying"
+    },
+    {
+      "key": "input2",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 2",
+        "en": "Input 2"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_pickaxe"
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "label": {
+        "zh-CN": "成品",
+        "en": "Result"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "action",
+      "type": "text",
+      "label": {
+        "zh-CN": "按钮文字",
+        "en": "Button text"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "合并",
+        "en": "Combine"
+      },
+      "maxLength": 24
+    },
+    {
+      "key": "actionFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "按钮字体",
+        "en": "Button font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "background",
+      "type": "color",
+      "alpha": true,
+      "label": {
+        "zh-CN": "背景",
+        "en": "Background"
+      },
+      "group": "look",
+      "default": "#C4C4C4FF"
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "名字栏颜色",
+        "en": "Name bar colour"
+      },
+      "group": "look",
+      "default": "#9E8F70"
+    },
+    {
+      "key": "buttonColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "按钮颜色",
+        "en": "Button colour"
+      },
+      "group": "look",
+      "default": "#00C226"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.3333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.15,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.5333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "落印音效",
+        "en": "Stamp sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.anvil.use"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放入音效",
+        "en": "Place sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放入音量",
+        "en": "Place volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "rename",
+      "name": {
+        "zh-CN": "命名牌改名",
+        "en": "Name tag rename"
+      },
+      "params": {
+        "input1": "minecraft:name_tag",
+        "input2": "minecraft:iron_sword",
+        "result": "minecraft:iron_sword",
+        "name": {
+          "zh-CN": "桥头印",
+          "en": "Bridge stamp"
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

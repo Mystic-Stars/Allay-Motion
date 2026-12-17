@@ -1,0 +1,353 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.bench-test-report",
+  "version": "1.0.0",
+  "name": { "zh-CN": "工艺与测值对照", "en": "Bench Test Report" },
+  "description": { "zh-CN": "紫色林间展示成品。九格配方依次填入，滑出后分两行显示说明与可选读数。", "en": "Show an item against a violet forest. Nine ingredients appear in sequence before the grid slides away to reveal two notes and optional readings." },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": { "zh-CN": "内容", "en": "Content" }
+    },
+    {
+      "key": "recipe",
+      "label": { "zh-CN": "九格配方", "en": "Recipe grid" },
+      "collapsed": true
+    },
+    {
+      "key": "look",
+      "label": { "zh-CN": "外观", "en": "Look" }
+    },
+    {
+      "key": "timing",
+      "label": { "zh-CN": "时间", "en": "Timing" }
+    },
+    {
+      "key": "sound",
+      "label": { "zh-CN": "音效", "en": "Sound" },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "result",
+      "type": "item",
+      "label": { "zh-CN": "展示物品", "en": "Display item" },
+      "group": "content",
+      "default": "minecraft:bow"
+    },
+    {
+      "key": "tag",
+      "type": "text",
+      "label": { "zh-CN": "类别", "en": "Category" },
+      "group": "content",
+      "default": { "zh-CN": "传说", "en": "LEGENDARY" },
+      "maxLength": 40
+    },
+    {
+      "key": "title1",
+      "type": "text",
+      "label": { "zh-CN": "标题上行", "en": "Title, top line" },
+      "group": "content",
+      "default": { "zh-CN": "物品", "en": "ITEM" },
+      "maxLength": 40
+    },
+    {
+      "key": "title2",
+      "type": "text",
+      "label": { "zh-CN": "标题下行", "en": "Title, bottom line" },
+      "group": "content",
+      "default": { "zh-CN": "名称", "en": "NAME" },
+      "maxLength": 40
+    },
+    {
+      "key": "readings",
+      "type": "enum",
+      "label": { "zh-CN": "显示测值", "en": "Show readings" },
+      "group": "content",
+      "default": "auto",
+      "hint": { "zh-CN": "自动模式下，任一测值改为 60 以外的值就显示两项数字。", "en": "Auto shows both readings when either value differs from 60." },
+      "options": [
+        {
+          "value": "auto",
+          "label": { "zh-CN": "自动", "en": "Auto" }
+        },
+        {
+          "value": "always",
+          "label": { "zh-CN": "始终", "en": "Always" }
+        },
+        {
+          "value": "never",
+          "label": { "zh-CN": "隐藏", "en": "Never" }
+        }
+      ]
+    },
+    {
+      "key": "label1",
+      "type": "text",
+      "label": { "zh-CN": "说明 1", "en": "Note 1" },
+      "group": "content",
+      "default": { "zh-CN": "说明 1", "en": "Description 1" },
+      "maxLength": 40
+    },
+    {
+      "key": "icon1",
+      "type": "item",
+      "label": { "zh-CN": "说明图标 1", "en": "Note icon 1" },
+      "group": "content",
+      "default": "minecraft:blaze_powder"
+    },
+    {
+      "key": "value1",
+      "type": "integer",
+      "label": { "zh-CN": "测值 1", "en": "Reading 1" },
+      "group": "content",
+      "default": 60,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "label2",
+      "type": "text",
+      "label": { "zh-CN": "说明 2", "en": "Note 2" },
+      "group": "content",
+      "default": { "zh-CN": "说明 2", "en": "Description 2" },
+      "maxLength": 40
+    },
+    {
+      "key": "icon2",
+      "type": "item",
+      "label": { "zh-CN": "说明图标 2", "en": "Note icon 2" },
+      "group": "content",
+      "default": "minecraft:ender_eye"
+    },
+    {
+      "key": "value2",
+      "type": "integer",
+      "label": { "zh-CN": "测值 2", "en": "Reading 2" },
+      "group": "content",
+      "default": 60,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "part1",
+      "type": "item",
+      "label": { "zh-CN": "材料 1", "en": "Ingredient 1" },
+      "group": "recipe",
+      "default": "minecraft:white_dye"
+    },
+    {
+      "key": "part2",
+      "type": "item",
+      "label": { "zh-CN": "材料 2", "en": "Ingredient 2" },
+      "group": "recipe",
+      "default": "minecraft:black_dye"
+    },
+    {
+      "key": "part3",
+      "type": "item",
+      "label": { "zh-CN": "材料 3", "en": "Ingredient 3" },
+      "group": "recipe",
+      "default": "minecraft:magenta_dye"
+    },
+    {
+      "key": "part4",
+      "type": "item",
+      "label": { "zh-CN": "材料 4", "en": "Ingredient 4" },
+      "group": "recipe",
+      "default": "minecraft:purple_dye"
+    },
+    {
+      "key": "part5",
+      "type": "item",
+      "label": { "zh-CN": "材料 5", "en": "Ingredient 5" },
+      "group": "recipe",
+      "default": "minecraft:blue_dye"
+    },
+    {
+      "key": "part6",
+      "type": "item",
+      "label": { "zh-CN": "材料 6", "en": "Ingredient 6" },
+      "group": "recipe",
+      "default": "minecraft:light_blue_dye"
+    },
+    {
+      "key": "part7",
+      "type": "item",
+      "label": { "zh-CN": "材料 7", "en": "Ingredient 7" },
+      "group": "recipe",
+      "default": "minecraft:cyan_dye"
+    },
+    {
+      "key": "part8",
+      "type": "item",
+      "label": { "zh-CN": "材料 8", "en": "Ingredient 8" },
+      "group": "recipe",
+      "default": "minecraft:green_dye"
+    },
+    {
+      "key": "part9",
+      "type": "item",
+      "label": { "zh-CN": "材料 9", "en": "Ingredient 9" },
+      "group": "recipe",
+      "default": "minecraft:lime_dye"
+    },
+    {
+      "key": "tagFont",
+      "type": "font",
+      "label": { "zh-CN": "类别字体", "en": "Category font" },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": { "zh-CN": "标题字体", "en": "Title font" },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "labelFont1",
+      "type": "font",
+      "label": { "zh-CN": "说明字体 1", "en": "Note font 1" },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "labelFont2",
+      "type": "font",
+      "label": { "zh-CN": "说明字体 2", "en": "Note font 2" },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": { "zh-CN": "动态模糊", "en": "Motion blur" },
+      "hint": { "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。", "en": "For export, use Standard quality or higher and a shutter angle above 0°." },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": { "zh-CN": "进入", "en": "In" },
+      "group": "timing",
+      "default": 0.4166666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": { "zh-CN": "停留", "en": "Hold" },
+      "group": "timing",
+      "default": 6.2,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": { "zh-CN": "退出", "en": "Out" },
+      "group": "timing",
+      "default": 0.36666666666666664,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": { "zh-CN": "显示说明音效", "en": "Note sound" },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": { "zh-CN": "显示说明音量", "en": "Note volume" },
+      "group": "sound",
+      "default": 0.08,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": { "zh-CN": "进退场音效", "en": "Slide sound" },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": { "zh-CN": "进退场音量", "en": "Slide volume" },
+      "group": "sound",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": { "zh-CN": "进入", "en": "In" }
+      },
+      {
+        "param": "hold",
+        "label": { "zh-CN": "停留", "en": "Hold" }
+      },
+      {
+        "param": "outDuration",
+        "label": { "zh-CN": "退出", "en": "Out" }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": { "zh-CN": "标准演示", "en": "Standard take" },
+      "params": {}
+    },
+    {
+      "key": "contrast",
+      "name": { "zh-CN": "强弱读数", "en": "Contrasting readings" },
+      "params": {
+        "value1": 20,
+        "value2": 85
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

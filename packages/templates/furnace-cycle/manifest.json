@@ -1,0 +1,414 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.furnace-cycle",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "炉火一周",
+    "en": "Furnace Cycle"
+  },
+  "description": {
+    "zh-CN": "煤炭与原料依次入炉。火焰逐渐熄灭，白色箭头走到尽头，成品在右槽弹出。",
+    "en": "Fuel and material pop in. The flame dies down as the arrow fills, then the result appears in the large slot."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "熔炉",
+        "en": "Furnace"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "feed",
+      "type": "item",
+      "group": "content",
+      "label": {
+        "zh-CN": "原料",
+        "en": "Input"
+      },
+      "default": "minecraft:raw_gold"
+    },
+    {
+      "key": "feedCount",
+      "type": "integer",
+      "group": "content",
+      "label": {
+        "zh-CN": "原料数量",
+        "en": "Input count"
+      },
+      "hint": {
+        "zh-CN": "设为 0 隐藏数字。",
+        "en": "Set to 0 to hide the count."
+      },
+      "default": 1,
+      "min": 0,
+      "max": 99,
+      "ui": "field"
+    },
+    {
+      "key": "fuel",
+      "type": "item",
+      "group": "content",
+      "label": {
+        "zh-CN": "燃料",
+        "en": "Fuel"
+      },
+      "default": "minecraft:coal"
+    },
+    {
+      "key": "fuelCount",
+      "type": "integer",
+      "group": "content",
+      "label": {
+        "zh-CN": "燃料数量",
+        "en": "Fuel count"
+      },
+      "hint": {
+        "zh-CN": "设为 0 隐藏数字。",
+        "en": "Set to 0 to hide the count."
+      },
+      "default": 2,
+      "min": 0,
+      "max": 99,
+      "ui": "field"
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "group": "content",
+      "label": {
+        "zh-CN": "成品",
+        "en": "Result"
+      },
+      "default": "minecraft:gold_ingot"
+    },
+    {
+      "key": "resultCount",
+      "type": "integer",
+      "group": "content",
+      "label": {
+        "zh-CN": "成品数量",
+        "en": "Result count"
+      },
+      "hint": {
+        "zh-CN": "设为 0 隐藏数字。",
+        "en": "Set to 0 to hide the count."
+      },
+      "default": 64,
+      "min": 0,
+      "max": 99,
+      "ui": "field"
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "countFont",
+      "type": "font",
+      "group": "look",
+      "label": {
+        "zh-CN": "数量字体",
+        "en": "Count font"
+      },
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题颜色",
+        "en": "Title colour"
+      },
+      "group": "look",
+      "default": "#3F3F3F"
+    },
+    {
+      "key": "heat",
+      "type": "color",
+      "group": "look",
+      "label": {
+        "zh-CN": "火焰染色",
+        "en": "Flame tint"
+      },
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "background",
+      "type": "color",
+      "label": {
+        "zh-CN": "背景",
+        "en": "Background"
+      },
+      "group": "look",
+      "default": "#C5C5C5"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.3,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.48333333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.183333333333333,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.43333333333333335,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "点火音效",
+        "en": "Ignition sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.firecharge.use"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "点火音量",
+        "en": "Ignition volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放入音效",
+        "en": "Placement sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放入音量",
+        "en": "Placement volume"
+      },
+      "group": "sound",
+      "default": 0.18,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "doneSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "完成音效",
+        "en": "Completion sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "doneVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "完成音量",
+        "en": "Completion volume"
+      },
+      "group": "sound",
+      "default": 0.28,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "进退场音效",
+        "en": "Slide sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "进退场音量",
+        "en": "Slide volume"
+      },
+      "group": "sound",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "copper",
+      "name": {
+        "zh-CN": "铜料熔炼",
+        "en": "Copper batch"
+      },
+      "params": {
+        "feed": "minecraft:raw_copper",
+        "result": "minecraft:copper_ingot"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

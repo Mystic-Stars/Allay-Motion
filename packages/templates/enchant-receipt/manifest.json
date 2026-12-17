@@ -1,0 +1,451 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.enchant-receipt",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "附能小票",
+    "en": "Enchant Receipt"
+  },
+  "description": {
+    "zh-CN": "青金石和物品先后落入槽中。翻书，选中第三行，物品获得附魔光效。可在空出的中行显示附能小票。",
+    "en": "Lapis and an item pop into place. The book opens and the third offer adds an enchantment glint. Optionally show a receipt in the cleared middle row."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "附魔",
+        "en": "Enchant"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "待附能物",
+        "en": "Item to enchant"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_chestplate"
+    },
+    {
+      "key": "material",
+      "type": "item",
+      "label": {
+        "zh-CN": "材料",
+        "en": "Material"
+      },
+      "group": "content",
+      "default": "minecraft:lapis_lazuli"
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "label": {
+        "zh-CN": "附能结果",
+        "en": "Enchanted result"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_chestplate"
+    },
+    {
+      "key": "receipt",
+      "type": "enum",
+      "label": {
+        "zh-CN": "显示小票",
+        "en": "Show receipt"
+      },
+      "group": "content",
+      "default": "auto",
+      "hint": {
+        "zh-CN": "自动模式下，改动连接长或将默认效果名改成其他文字或留空，即显示小票。",
+        "en": "Auto shows the receipt if you change the link length or edit or clear the default effect name."
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh-CN": "自动",
+            "en": "Auto"
+          }
+        },
+        {
+          "value": "always",
+          "label": {
+            "zh-CN": "始终",
+            "en": "Always"
+          }
+        },
+        {
+          "value": "never",
+          "label": {
+            "zh-CN": "隐藏",
+            "en": "Never"
+          }
+        }
+      ]
+    },
+    {
+      "key": "effect",
+      "type": "text",
+      "label": {
+        "zh-CN": "附能名称",
+        "en": "Effect"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "回声",
+        "en": "Echo"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "link",
+      "type": "integer",
+      "label": {
+        "zh-CN": "连接长",
+        "en": "Link length"
+      },
+      "group": "content",
+      "default": 30,
+      "min": 12,
+      "max": 55,
+      "ui": "field"
+    },
+    {
+      "key": "rune1",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 1 档符文",
+        "en": "Offer 1 runes"
+      },
+      "group": "content",
+      "default": "actif kalac act",
+      "maxLength": 60
+    },
+    {
+      "key": "rune2",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 2 档符文",
+        "en": "Offer 2 runes"
+      },
+      "group": "content",
+      "default": "quell outcast",
+      "maxLength": 60
+    },
+    {
+      "key": "rune3",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 3 档符文",
+        "en": "Offer 3 runes"
+      },
+      "group": "content",
+      "default": "white stitch",
+      "maxLength": 60
+    },
+    {
+      "key": "level1",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 1 档等级",
+        "en": "Offer 1 level"
+      },
+      "group": "content",
+      "default": "15",
+      "maxLength": 8
+    },
+    {
+      "key": "level2",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 2 档等级",
+        "en": "Offer 2 level"
+      },
+      "group": "content",
+      "default": "26",
+      "maxLength": 8
+    },
+    {
+      "key": "level3",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 3 档等级",
+        "en": "Offer 3 level"
+      },
+      "group": "content",
+      "default": "39",
+      "maxLength": 8
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "effectFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "附能名称字体",
+        "en": "Effect font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "runeFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt"
+      },
+      "hint": {
+        "zh-CN": "默认使用游戏资源中的附魔符文。缺少符文图集时回退至内嵌字体。",
+        "en": "Uses the game’s enchanting runes by default. Falls back to the embedded font when the rune atlas is missing."
+      }
+    },
+    {
+      "key": "levelFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "等级字体",
+        "en": "Level font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.9833333333333334,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.5833333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "成交音效",
+        "en": "Enchant sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.enchantment_table.use"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放入音效",
+        "en": "Place sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放入音量",
+        "en": "Place volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "进退场音效",
+        "en": "Slide sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "进退场音量",
+        "en": "Slide volume"
+      },
+      "group": "sound",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "compact",
+      "name": {
+        "zh-CN": "短接小票",
+        "en": "Compact receipt"
+      },
+      "params": {
+        "link": 14
+      }
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
