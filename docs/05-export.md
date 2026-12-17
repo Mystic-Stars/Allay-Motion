@@ -87,6 +87,7 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 ```
   -vf "{CS:yuv420p}"
   -c:v {encoder} {encoderArgs}
+  -force_key_frames "expr:eq(n,{总帧数 − 1})"
   -bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0
   -movflags +faststart
   [-c:a aac -b:a 192k]
@@ -123,6 +124,7 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 2. **必须显式指定 BT.709 矩阵。** FFmpeg 把 RGB 转成 YUV 时默认用 BT.601，高清素材在剪辑软件里会按 709 解读，颜色就偏了。
 3. **色彩标记用 `setparams` 滤镜写。** 在 8.1.2 上，把 `-color_primaries`、`-color_trc` 写成输出选项时，ProRes 流里这两项仍是 unknown；用滤镜写则三项都正确。
 4. H.264 一律加 `h264_metadata` 比特流滤镜，保证无论哪个编码器都带上色彩标记。
+   末帧强制编成关键帧（`-force_key_frames`，只有一帧时不加）：转场末帧是纯底色、紧跟在运动之后，编成 P 帧时 libopenh264 等编码器会留下上一帧的残影（docs/decisions.md“绿幕 MP4 末帧编成关键帧”）。
 5. 不做任何伽马转换。标记写 bt709，像素保持 sRGB 编码，这是图形素材的通行做法。
 6. `yuv420p` 要求宽高为偶数。
 
