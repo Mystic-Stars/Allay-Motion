@@ -1,0 +1,61 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.annotated-formula",
+  "version": "1.0.0",
+  "name": {"zh-CN":"带注工艺单","en":"Annotated Formula"},
+  "description": {"zh-CN":"九格淡去，成品左移，右侧展开名称和说明。","en":"The recipe fades as the result slides left to reveal a name and description."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"heading","type":"text","label":{"zh-CN":"标题","en":"Heading"},"group":"content","default":{"zh-CN":"合成","en":"Crafting"},"maxLength":40},
+    {"key":"headingFont","type":"font","label":{"zh-CN":"标题字体","en":"Heading font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"part1","type":"item","label":{"zh-CN":"原料 1","en":"Ingredient 1"},"group":"content","default":"minecraft:diamond"},
+    {"key":"part2","type":"item","label":{"zh-CN":"原料 2","en":"Ingredient 2"},"group":"content","default":"minecraft:golden_apple"},
+    {"key":"part3","type":"item","label":{"zh-CN":"原料 3","en":"Ingredient 3"},"group":"content","default":"minecraft:diamond"},
+    {"key":"part4","type":"item","label":{"zh-CN":"原料 4","en":"Ingredient 4"},"group":"content","default":"minecraft:lapis_lazuli"},
+    {"key":"part5","type":"item","label":{"zh-CN":"原料 5","en":"Ingredient 5"},"group":"content","default":"minecraft:dragon_breath"},
+    {"key":"part6","type":"item","label":{"zh-CN":"原料 6","en":"Ingredient 6"},"group":"content","default":"minecraft:lapis_lazuli"},
+    {"key":"part7","type":"item","label":{"zh-CN":"原料 7","en":"Ingredient 7"},"group":"content","default":"minecraft:diamond"},
+    {"key":"part8","type":"item","label":{"zh-CN":"原料 8","en":"Ingredient 8"},"group":"content","default":"minecraft:golden_apple"},
+    {"key":"part9","type":"item","label":{"zh-CN":"原料 9","en":"Ingredient 9"},"group":"content","default":"minecraft:diamond"},
+    {"key":"result","type":"item","label":{"zh-CN":"成品","en":"Result"},"group":"content","default":"minecraft:crossbow"},
+    {"key":"quantity","type":"integer","label":{"zh-CN":"成品数量","en":"Result count"},"group":"content","default":64,"min":1,"max":99},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"出入音效","en":"Entrance and exit sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"出入音量","en":"Entrance and exit volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01},
+    {"key":"fillSound","type":"sound","label":{"zh-CN":"放料声","en":"Ingredient sound"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"fillVolume","type":"number","label":{"zh-CN":"放料音量","en":"Ingredient volume"},"group":"sound","default":0.08,"min":0,"max":1,"step":0.01},
+    {"key":"caption","type":"text","label":{"zh-CN":"名称","en":"Name"},"group":"content","default":{"zh-CN":"物品名称","en":"Item Name Goes Here"},"maxLength":40},
+    {"key":"captionFont","type":"font","label":{"zh-CN":"名称字体","en":"Name font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"detail","type":"text","label":{"zh-CN":"说明","en":"Description"},"group":"content","default":{"zh-CN":"在这里填写物品说明。","en":"Your item description\ngoes right here."},"maxLength":120},
+    {"key":"detailFont","type":"font","label":{"zh-CN":"说明字体","en":"Description font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"pointAt","type":"integer","label":{"zh-CN":"指向位置","en":"Annotation target"},"group":"content","default":4,"min":1,"max":4},
+    {"key":"leader","type":"boolean","label":{"zh-CN":"显示引线","en":"Show leader"},"group":"content","default":false},
+    {"key":"noteSound","type":"sound","label":{"zh-CN":"说明音效","en":"Note sound"},"group":"sound","default":"minecraft:item.book.page_turn"},
+    {"key":"noteVolume","type":"number","label":{"zh-CN":"说明音量","en":"Note volume"},"group":"sound","default":0.25,"min":0,"max":1,"step":0.01},
+    {"key":"font","type":"font","label":{"zh-CN":"数字字体","en":"Number font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.4666666666666667,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":4.516666666666667,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.4166666666666667,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"result","name":{"zh-CN":"成品旁注","en":"Result annotation"},"params":{"pointAt":4,"leader":true}},
+    {"key":"part","name":{"zh-CN":"原料旁注","en":"Ingredient annotation"},"params":{"pointAt":2,"leader":true}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

@@ -1,0 +1,709 @@
+{
+ "formatVersion": 1,
+ "id": "allay.builtin.blade-component-plan",
+ "version": "1.0.0",
+ "name": {
+  "zh-CN": "武器部件制法",
+  "en": "Blade Component Plan"
+ },
+ "description": {
+  "zh-CN": "紫色虚化底从中心一格一格地圆形展开，武器带着展示框和星级出场，两行标题逐字长出，四个描述框逐字打出；随后描述淡去、整组右移，左边弹出合成台并逐格放入材料，最后褪色、缩回中心。",
+  "en": "A blurred purple backdrop opens from the centre as a pixelated circle; a weapon appears in a display frame with a star rating, a two-line title grows in, and four description boxes type out. Then the descriptions fade, everything slides right, a crafting grid pops in on the left and fills slot by slot, and the scene drains to grey and closes to the centre."
+ },
+ "license": "MIT",
+ "category": "overlay",
+ "tags": [
+  "ui"
+ ],
+ "groups": [
+  {
+   "key": "content",
+   "label": {
+    "zh-CN": "内容",
+    "en": "Content"
+   }
+  },
+  {
+   "key": "recipe",
+   "label": {
+    "zh-CN": "配方",
+    "en": "Recipe"
+   },
+   "collapsed": true
+  },
+  {
+   "key": "look",
+   "label": {
+    "zh-CN": "外观",
+    "en": "Look"
+   }
+  },
+  {
+   "key": "layout",
+   "label": {
+    "zh-CN": "位置",
+    "en": "Layout"
+   }
+  },
+  {
+   "key": "timing",
+   "label": {
+    "zh-CN": "时间",
+    "en": "Timing"
+   }
+  },
+  {
+   "key": "sound",
+   "label": {
+    "zh-CN": "音效",
+    "en": "Sound"
+   },
+   "collapsed": true
+  }
+ ],
+ "params": [
+  {
+   "key": "motionBlur",
+   "type": "boolean",
+   "controlsMotionBlur": true,
+   "label": {
+    "zh-CN": "动态模糊",
+    "en": "Motion blur"
+   },
+   "hint": {
+    "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+    "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+   },
+   "group": "look",
+   "default": true
+  },
+  {
+   "key": "subtitle",
+   "type": "text",
+   "label": {
+    "zh-CN": "小标题",
+    "en": "Subtitle"
+   },
+   "hint": {
+    "zh-CN": "可留空",
+    "en": "Can be empty"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "紫晶",
+    "en": "AMETHYST"
+   },
+   "maxLength": 40
+  },
+  {
+   "key": "subtitleFont",
+   "type": "font",
+   "label": {
+    "zh-CN": "小标题字体",
+    "en": "Subtitle font"
+   },
+   "group": "look",
+   "default": {
+    "family": "embedded:default"
+   }
+  },
+  {
+   "key": "title",
+   "type": "text",
+   "label": {
+    "zh-CN": "标题",
+    "en": "Title"
+   },
+   "hint": {
+    "zh-CN": "可留空",
+    "en": "Can be empty"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "长弓",
+    "en": "LONGBOW"
+   },
+   "maxLength": 40
+  },
+  {
+   "key": "titleFont",
+   "type": "font",
+   "label": {
+    "zh-CN": "标题字体",
+    "en": "Title font"
+   },
+   "group": "look",
+   "default": {
+    "family": "embedded:default"
+   }
+  },
+  {
+   "key": "result",
+   "type": "item",
+   "label": {
+    "zh-CN": "展示物品",
+    "en": "Showcased item"
+   },
+   "group": "content",
+   "default": "minecraft:bow"
+  },
+  {
+   "key": "stars",
+   "type": "number",
+   "label": {
+    "zh-CN": "星级",
+    "en": "Stars"
+   },
+   "hint": {
+    "zh-CN": "0–5，可以是半颗",
+    "en": "0–5, halves allowed"
+   },
+   "group": "content",
+   "default": 4.5,
+   "min": 0,
+   "max": 5,
+   "step": 0.5
+  },
+  {
+   "key": "desc1",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 1（左上）",
+    "en": "Description 1 (Top left)"
+   },
+   "hint": {
+    "zh-CN": "可留空；和强调词都空时这个框不出",
+    "en": "Can be empty; the box is skipped when this and the highlight are both empty"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "描述一：在天空神殿里",
+    "en": "Description 1: Found in an air"
+   },
+   "maxLength": 60
+  },
+  {
+   "key": "desc1Accent",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 1 强调词",
+    "en": "Description 1 highlight"
+   },
+   "hint": {
+    "zh-CN": "接在描述后面，用强调色",
+    "en": "Follows the description in the highlight colour"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "找到。",
+    "en": "temple."
+   },
+   "maxLength": 24
+  },
+  {
+   "key": "desc1Color",
+   "type": "color",
+   "label": {
+    "zh-CN": "描述 1 强调色",
+    "en": "Description 1 highlight colour"
+   },
+   "group": "look",
+   "default": "#5FE6E6"
+  },
+  {
+   "key": "desc2",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 2（左下）",
+    "en": "Description 2 (Bottom left)"
+   },
+   "hint": {
+    "zh-CN": "可留空；和强调词都空时这个框不出",
+    "en": "Can be empty; the box is skipped when this and the highlight are both empty"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "描述二：在天空神殿里",
+    "en": "Description 2: Found in an air"
+   },
+   "maxLength": 60
+  },
+  {
+   "key": "desc2Accent",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 2 强调词",
+    "en": "Description 2 highlight"
+   },
+   "hint": {
+    "zh-CN": "接在描述后面，用强调色",
+    "en": "Follows the description in the highlight colour"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "找到。",
+    "en": "temple."
+   },
+   "maxLength": 24
+  },
+  {
+   "key": "desc2Color",
+   "type": "color",
+   "label": {
+    "zh-CN": "描述 2 强调色",
+    "en": "Description 2 highlight colour"
+   },
+   "group": "look",
+   "default": "#E65FE6"
+  },
+  {
+   "key": "desc3",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 3（右上）",
+    "en": "Description 3 (Top right)"
+   },
+   "hint": {
+    "zh-CN": "可留空；和强调词都空时这个框不出",
+    "en": "Can be empty; the box is skipped when this and the highlight are both empty"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "描述三：在天空神殿里",
+    "en": "Description 3: Found in an air"
+   },
+   "maxLength": 60
+  },
+  {
+   "key": "desc3Accent",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 3 强调词",
+    "en": "Description 3 highlight"
+   },
+   "hint": {
+    "zh-CN": "接在描述后面，用强调色",
+    "en": "Follows the description in the highlight colour"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "找到。",
+    "en": "temple."
+   },
+   "maxLength": 24
+  },
+  {
+   "key": "desc3Color",
+   "type": "color",
+   "label": {
+    "zh-CN": "描述 3 强调色",
+    "en": "Description 3 highlight colour"
+   },
+   "group": "look",
+   "default": "#8FA8FF"
+  },
+  {
+   "key": "desc4",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 4（右下）",
+    "en": "Description 4 (Bottom right)"
+   },
+   "hint": {
+    "zh-CN": "可留空；和强调词都空时这个框不出",
+    "en": "Can be empty; the box is skipped when this and the highlight are both empty"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "描述四：在天空神殿里",
+    "en": "Description 4: Found in an air"
+   },
+   "maxLength": 60
+  },
+  {
+   "key": "desc4Accent",
+   "type": "text",
+   "label": {
+    "zh-CN": "描述 4 强调词",
+    "en": "Description 4 highlight"
+   },
+   "hint": {
+    "zh-CN": "接在描述后面，用强调色",
+    "en": "Follows the description in the highlight colour"
+   },
+   "group": "content",
+   "default": {
+    "zh-CN": "找到。",
+    "en": "temple."
+   },
+   "maxLength": 24
+  },
+  {
+   "key": "desc4Color",
+   "type": "color",
+   "label": {
+    "zh-CN": "描述 4 强调色",
+    "en": "Description 4 highlight colour"
+   },
+   "group": "look",
+   "default": "#FFE45F"
+  },
+  {
+   "key": "descFont",
+   "type": "font",
+   "label": {
+    "zh-CN": "描述字体",
+    "en": "Description font"
+   },
+   "group": "look",
+   "default": {
+    "family": "embedded:default"
+   }
+  },
+  {
+   "key": "tableLabel",
+   "type": "text",
+   "label": {
+    "zh-CN": "合成台标题",
+    "en": "Crafting grid label"
+   },
+   "hint": {
+    "zh-CN": "可留空",
+    "en": "Can be empty"
+   },
+   "group": "recipe",
+   "default": {
+    "zh-CN": "合成",
+    "en": "Crafting"
+   },
+   "maxLength": 24
+  },
+  {
+   "key": "slot1",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 1 格",
+    "en": "Slot 1"
+   },
+   "group": "recipe",
+   "default": "minecraft:diamond"
+  },
+  {
+   "key": "slot2",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 2 格",
+    "en": "Slot 2"
+   },
+   "group": "recipe",
+   "default": "minecraft:golden_apple"
+  },
+  {
+   "key": "slot3",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 3 格",
+    "en": "Slot 3"
+   },
+   "group": "recipe",
+   "default": "minecraft:diamond"
+  },
+  {
+   "key": "slot4",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 4 格",
+    "en": "Slot 4"
+   },
+   "group": "recipe",
+   "default": "minecraft:lapis_lazuli"
+  },
+  {
+   "key": "slot5",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 5 格",
+    "en": "Slot 5"
+   },
+   "group": "recipe",
+   "default": "minecraft:amethyst_shard"
+  },
+  {
+   "key": "slot6",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 6 格",
+    "en": "Slot 6"
+   },
+   "group": "recipe",
+   "default": "minecraft:lapis_lazuli"
+  },
+  {
+   "key": "slot7",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 7 格",
+    "en": "Slot 7"
+   },
+   "group": "recipe",
+   "default": "minecraft:diamond"
+  },
+  {
+   "key": "slot8",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 8 格",
+    "en": "Slot 8"
+   },
+   "group": "recipe",
+   "default": "minecraft:golden_apple"
+  },
+  {
+   "key": "slot9",
+   "type": "item",
+   "label": {
+    "zh-CN": "第 9 格",
+    "en": "Slot 9"
+   },
+   "group": "recipe",
+   "default": "minecraft:diamond"
+  },
+  {
+   "key": "subtitleColor",
+   "type": "color",
+   "label": {
+    "zh-CN": "小标题颜色",
+    "en": "Subtitle colour"
+   },
+   "group": "look",
+   "default": "#F070F0"
+  },
+  {
+   "key": "titleColor",
+   "type": "color",
+   "label": {
+    "zh-CN": "标题颜色",
+    "en": "Title colour"
+   },
+   "group": "look",
+   "default": "#E9C98A"
+  },
+  {
+   "key": "fadeStrength",
+   "type": "number",
+   "label": {
+    "zh-CN": "褪色强度",
+    "en": "Fade strength"
+   },
+   "hint": {
+    "zh-CN": "控制收尾的褪色程度。设为 0 保留原色，设为 1 完整褪色。",
+    "en": "Set to 0 to keep the original colours or 1 for the full colour fade at the end."
+   },
+   "group": "look",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "ui": "slider"
+  },
+  {
+   "key": "fadeColor",
+   "type": "color",
+   "label": {
+    "zh-CN": "褪色目标色",
+    "en": "Fade colour"
+   },
+   "hint": {
+    "zh-CN": "灰色保留明暗，其他颜色按画面亮度染色。透明度为 0 时关闭效果。",
+    "en": "Grey preserves shading. Other colours tint the scene by luminance. Set opacity to 0 to turn the effect off."
+   },
+   "group": "look",
+   "default": "#808080FF",
+   "alpha": true
+  },
+  {
+   "key": "backdrop",
+   "type": "color",
+   "label": {
+    "zh-CN": "底色",
+    "en": "Backdrop colour"
+   },
+   "group": "look",
+   "default": "#5C3075"
+  },
+  {
+   "key": "scale",
+   "type": "number",
+   "label": {
+    "zh-CN": "大小",
+    "en": "Scale"
+   },
+   "hint": {
+    "zh-CN": "放不下时自动缩小",
+    "en": "Shrinks automatically when it does not fit"
+   },
+   "group": "layout",
+   "default": 1,
+   "min": 0.3,
+   "max": 1.5,
+   "step": 0.05,
+   "ui": "slider"
+  },
+  {
+   "key": "inDuration",
+   "type": "duration",
+   "label": {
+    "zh-CN": "进入",
+    "en": "In"
+   },
+   "group": "timing",
+   "default": 1.8333333333333333,
+   "min": 0.1,
+   "max": 4
+  },
+  {
+   "key": "hold",
+   "type": "duration",
+   "label": {
+    "zh-CN": "停留",
+    "en": "Hold"
+   },
+   "group": "timing",
+   "default": 5.333333333333333,
+   "min": 0.1,
+   "max": 20
+  },
+  {
+   "key": "outDuration",
+   "type": "duration",
+   "label": {
+    "zh-CN": "退出",
+    "en": "Out"
+   },
+   "group": "timing",
+   "default": 0.65,
+   "min": 0.1,
+   "max": 3
+  },
+  {
+   "key": "sound",
+   "type": "sound",
+   "label": {
+    "zh-CN": "合成台音效",
+    "en": "Crafting grid sound"
+   },
+   "group": "sound",
+   "default": "minecraft:entity.item.pickup"
+  },
+  {
+   "key": "volume",
+   "type": "number",
+   "label": {
+    "zh-CN": "合成台音量",
+    "en": "Crafting grid volume"
+   },
+   "group": "sound",
+   "default": 0.3,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "ui": "slider"
+  },
+  {
+   "key": "popSound",
+   "type": "sound",
+   "label": {
+    "zh-CN": "星与描述音效",
+    "en": "Star and description sound"
+   },
+   "group": "sound",
+   "default": "minecraft:ui.button.click"
+  },
+  {
+   "key": "popVolume",
+   "type": "number",
+   "label": {
+    "zh-CN": "星与描述音量",
+    "en": "Star and description volume"
+   },
+   "group": "sound",
+   "default": 0.08,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "key": "moveSound",
+   "type": "sound",
+   "label": {
+    "zh-CN": "出入音效",
+    "en": "Entrance and exit sound"
+   },
+   "group": "sound",
+   "default": "minecraft:entity.player.attack.sweep"
+  },
+  {
+   "key": "moveVolume",
+   "type": "number",
+   "label": {
+    "zh-CN": "出入音量",
+    "en": "Entrance and exit volume"
+   },
+   "group": "sound",
+   "default": 0.15,
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  }
+ ],
+ "timeline": {
+  "segments": [
+   {
+    "param": "inDuration",
+    "label": {
+     "zh-CN": "进入",
+     "en": "In"
+    }
+   },
+   {
+    "param": "hold",
+    "label": {
+     "zh-CN": "停留",
+     "en": "Hold"
+    }
+   },
+   {
+    "param": "outDuration",
+    "label": {
+     "zh-CN": "退出",
+     "en": "Out"
+    }
+   }
+  ]
+ },
+ "presets": [
+  {
+   "key": "standard",
+   "name": {
+    "zh-CN": "标准演示",
+    "en": "Standard take"
+   },
+   "params": {}
+  },
+  {
+   "key": "alternate",
+   "name": {
+    "zh-CN": "替用展品",
+    "en": "Alternate exhibit"
+   },
+   "params": {
+    "result": "minecraft:diamond_pickaxe"
+   }
+  }
+ ],
+ "defaultOutput": {
+  "width": 1920,
+  "height": 1080,
+  "fps": 60
+ }
+}
