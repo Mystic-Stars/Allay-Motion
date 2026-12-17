@@ -1,0 +1,364 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.guardian-dossier",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "守关者档案",
+    "en": "Guardian Dossier"
+  },
+  "description": {
+    "zh-CN": "暗红烟云自中心向两侧展开，守关者在逆光下现身，底部浮出两行名号。",
+    "en": "A vertical slit opens into a smoky red backdrop, framing a guardian above a two-line title."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "entity",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "guardian",
+      "type": "enum",
+      "label": {
+        "zh-CN": "生物",
+        "en": "Creature"
+      },
+      "default": "none",
+      "group": "content",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "留空",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        }
+      ]
+    },
+    {
+      "key": "portrait",
+      "type": "texture",
+      "label": {
+        "zh-CN": "替代立绘",
+        "en": "Custom portrait"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "称号",
+        "en": "Title"
+      },
+      "default": "FALLEN",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名字",
+        "en": "Name"
+      },
+      "default": "DEFENDER",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "left",
+      "type": "text",
+      "label": {
+        "zh-CN": "左上导航",
+        "en": "Upper left"
+      },
+      "default": "TEAMMATES    INVENTORY    SKILL TREE",
+      "group": "content",
+      "maxLength": 60
+    },
+    {
+      "key": "right",
+      "type": "text",
+      "label": {
+        "zh-CN": "右上导航",
+        "en": "Upper right"
+      },
+      "default": "CLASS    QUEST    WORLD EVENTS",
+      "group": "content",
+      "maxLength": 60
+    },
+    {
+      "key": "footer",
+      "group": "content",
+      "type": "text",
+      "label": {
+        "zh-CN": "底部小字",
+        "en": "Footer"
+      },
+      "default": "The world remembers those who stood guard.",
+      "maxLength": 72
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:sans"
+      },
+      "group": "look"
+    },
+    {
+      "key": "mist",
+      "type": "color",
+      "label": {
+        "zh-CN": "烟色",
+        "en": "Smoke"
+      },
+      "default": "#AB3220",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "字色",
+        "en": "Text"
+      },
+      "default": "#FFF6EE",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.7833333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.4,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.8666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:entity.warden.emerge",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.beacon.activate",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:block.beacon.deactivate",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:block.portal.travel",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "铁傀儡",
+        "en": "Iron golem"
+      },
+      "params": {
+        "guardian": "minecraft:iron_golem",
+        "name": {
+          "zh-CN": "铁傀儡",
+          "en": "GOLEM"
+        },
+        "mist": "#394886"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
