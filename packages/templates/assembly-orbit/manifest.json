@@ -1,0 +1,408 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.assembly-orbit",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "环台装配",
+    "en": "Assembly Orbit"
+  },
+  "description": {
+    "zh-CN": "暖光下的立体工作台上，原料一件件放上台面，收向中心合成，成品平躺着长出来，标题逐字弹出。",
+    "en": "Ingredients land one by one on a warmly lit 3D crafting table, swirl into the centre and merge; the result rises flat on the top while the title pops in letter by letter."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "blocks"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "王者之剑",
+        "en": "Excalibur"
+      },
+      "maxLength": 24
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 1",
+        "en": "Ingredient 1"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 2",
+        "en": "Ingredient 2"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_shard"
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 3",
+        "en": "Ingredient 3"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_shard"
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 4",
+        "en": "Ingredient 4"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "slot5",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 5",
+        "en": "Ingredient 5"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_shard"
+    },
+    {
+      "key": "slot6",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 6",
+        "en": "Ingredient 6"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_shard"
+    },
+    {
+      "key": "slot7",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 7",
+        "en": "Ingredient 7"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "slot8",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 8",
+        "en": "Ingredient 8"
+      },
+      "group": "content",
+      "default": "minecraft:stick"
+    },
+    {
+      "key": "slot9",
+      "type": "item",
+      "label": {
+        "zh-CN": "原料 9",
+        "en": "Ingredient 9"
+      },
+      "group": "content",
+      "default": "minecraft:stick"
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "label": {
+        "zh-CN": "成品",
+        "en": "Result"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "table",
+      "type": "block",
+      "label": {
+        "zh-CN": "工作台",
+        "en": "Table block"
+      },
+      "group": "content",
+      "default": "minecraft:crafting_table"
+    },
+    {
+      "key": "arc",
+      "type": "integer",
+      "label": {
+        "zh-CN": "收拢弧度",
+        "en": "Gather arc"
+      },
+      "hint": {
+        "zh-CN": "合成时原料绕中心转过的角度（度），也决定收拢时抬起的高度。",
+        "en": "How far the ingredients swirl around the centre while merging (degrees); also sets how high they lift."
+      },
+      "group": "look",
+      "default": 58,
+      "min": 18,
+      "max": 90
+    },
+    {
+      "key": "lightColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "灯光颜色",
+        "en": "Light colour"
+      },
+      "group": "look",
+      "default": "#FF5A3C"
+    },
+    {
+      "key": "titleLeft",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题左端颜色",
+        "en": "Title colour (left)"
+      },
+      "group": "look",
+      "default": "#A6F2FF"
+    },
+    {
+      "key": "titleRight",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题右端颜色",
+        "en": "Title colour (right)"
+      },
+      "group": "look",
+      "default": "#C8A0FF"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.26666666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.366666666666666,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.31666666666666665,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "成品音效",
+        "en": "Result sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放料音效",
+        "en": "Place sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.wood.place"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放料音量",
+        "en": "Place volume"
+      },
+      "group": "sound",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出入音效",
+        "en": "Entrance and exit sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.glass.break"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "出入音量",
+        "en": "Entrance and exit volume"
+      },
+      "group": "sound",
+      "default": 0.15,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "low",
+      "name": {
+        "zh-CN": "低弧装配",
+        "en": "Low assembly"
+      },
+      "params": {
+        "arc": 24
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

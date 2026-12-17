@@ -1,0 +1,391 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.repair-bay",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "全幅修复工位",
+    "en": "Repair Bay"
+  },
+  "description": {
+    "zh-CN": "整幅的铁砧修复界面推上来，受损的工具（带耐久条）、修补料和修好的工具先后弹进三格。",
+    "en": "A full-screen anvil repair screen slides up; the damaged tool with its durability bar, the repair material and the repaired tool pop into the slots in turn."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "修复与命名",
+        "en": "Repair & Name"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名字",
+        "en": "Name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "钻石胸甲",
+        "en": "Diamond Chestplate"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "nameFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "名字字体",
+        "en": "Name font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "tool",
+      "type": "item",
+      "label": {
+        "zh-CN": "受损的工具",
+        "en": "Damaged tool"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_chestplate"
+    },
+    {
+      "key": "material",
+      "type": "item",
+      "label": {
+        "zh-CN": "修补料",
+        "en": "Repair material"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "count",
+      "type": "integer",
+      "label": {
+        "zh-CN": "修补料数量",
+        "en": "Material count"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 1,
+      "max": 64
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "label": {
+        "zh-CN": "修好的工具",
+        "en": "Repaired tool"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_chestplate"
+    },
+    {
+      "key": "before",
+      "type": "integer",
+      "label": {
+        "zh-CN": "修前耐久（%）",
+        "en": "Durability before (%)"
+      },
+      "group": "content",
+      "default": 24,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "after",
+      "type": "integer",
+      "label": {
+        "zh-CN": "修后耐久（%）",
+        "en": "Durability after (%)"
+      },
+      "hint": {
+        "zh-CN": "低于修前时按修前算；100 时不画耐久条（和游戏一样）。",
+        "en": "Values below the starting durability are raised to it; at 100 no bar is drawn, as in the game."
+      },
+      "group": "content",
+      "default": 100,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "数量字体",
+        "en": "Count font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "background",
+      "type": "color",
+      "alpha": true,
+      "label": {
+        "zh-CN": "背景",
+        "en": "Background"
+      },
+      "group": "look",
+      "default": "#C5C5C5FF"
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题颜色",
+        "en": "Title colour"
+      },
+      "group": "look",
+      "default": "#3A3A3A"
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "名字颜色",
+        "en": "Name colour"
+      },
+      "group": "look",
+      "default": "#EE4AF0"
+    },
+    {
+      "key": "fieldColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "名字栏颜色",
+        "en": "Name field colour"
+      },
+      "group": "look",
+      "default": "#504230"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.48333333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.8,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6166666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "修好音效",
+        "en": "Repaired sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.anvil.use"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放入音效",
+        "en": "Place sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放入音量",
+        "en": "Place volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "near-broken",
+      "name": {
+        "zh-CN": "濒坏大修",
+        "en": "Near-broken overhaul"
+      },
+      "params": {
+        "before": 5,
+        "after": 95
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
