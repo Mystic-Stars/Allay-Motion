@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AnimationDocSchema } from '../../apps/desktop/src/shared/animation/schema';
 import { decodeAllRgba } from '../export/ffmpeg';
-import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
+import { launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, requirePinnedFfmpeg } from './helpers';
 
 const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate(), undefined, { timeout: 30000 });
 async function dispatch(page: Page, id: string, input?: unknown) {
@@ -496,7 +496,8 @@ async function reopenGroup(page: Page, name: string) {
   await expect(page.getByTestId('project-name')).toHaveText(name);
   await dispatch(page, 'newProject');
   await dispatch(page, 'openProject');
-  await expect(page.getByTestId('anim-layer')).toHaveCount(before.layers.length);
+  // 软件渲染（CI 的 WARP）下带效果的合成预览占着 GPU 进程，重新打开后图层列表出来得慢：等待时限按 M8 放宽，判定不变
+  await expect(page.getByTestId('anim-layer')).toHaveCount(before.layers.length, { timeout: await renderBoundTimeout(page, 5_000) });
   expect(await doc(page)).toEqual(before);
   await ready(page);
 }
