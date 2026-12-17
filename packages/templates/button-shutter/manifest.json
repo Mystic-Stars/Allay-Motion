@@ -1,0 +1,301 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.button-shutter",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "按键合幕",
+    "en": "Button shutter"
+  },
+  "description": {
+    "zh-CN": "左右箭头弹出，手指按亮右键。开启满幕实底可让幕布从右向左扫过。",
+    "en": "A hand presses the right arrow. Enable the solid backdrop to sweep a curtain across the cut."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": [
+    "transition"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "target",
+      "type": "text",
+      "label": {
+        "zh-CN": "目标值",
+        "en": "Target"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "keyGap",
+      "type": "integer",
+      "label": {
+        "zh-CN": "距边缘",
+        "en": "Edge inset"
+      },
+      "group": "look",
+      "default": 16,
+      "min": 8,
+      "max": 32
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "满幕实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "实底颜色",
+        "en": "Backdrop color"
+      },
+      "group": "look",
+      "default": "#929292",
+      "visibleWhen": {
+        "key": "solidBackdrop",
+        "equals": true
+      }
+    },
+    {
+      "key": "face",
+      "type": "color",
+      "label": {
+        "zh-CN": "按钮颜色",
+        "en": "Button face"
+      },
+      "group": "look",
+      "default": "#909090"
+    },
+    {
+      "key": "pointer",
+      "type": "color",
+      "label": {
+        "zh-CN": "手指颜色",
+        "en": "Pointer"
+      },
+      "group": "look",
+      "default": "#FDFDFD"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 1.1,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.08333333333333333,
+      "min": 0.08333333333333333,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.9,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "按下",
+        "en": "Press"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "按下音量",
+        "en": "Press volume"
+      },
+      "group": "sound",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "popSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "弹出",
+        "en": "Pop in"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "popVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "弹出音量",
+        "en": "Pop in volume"
+      },
+      "group": "sound",
+      "default": 0.16,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "收回",
+        "en": "Pop out"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "收回音量",
+        "en": "Pop out volume"
+      },
+      "group": "sound",
+      "default": 0.16,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "向内靠拢",
+        "en": "Inset arrows"
+      },
+      "params": {
+        "keyGap": 28
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

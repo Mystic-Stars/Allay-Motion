@@ -1,0 +1,256 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.skyburst-veil",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "烟花绽幕",
+    "en": "Skyburst veil"
+  },
+  "description": {
+    "zh-CN": "黄绿色的棋格星火从中心迸发，穿过深色底幕，逐渐散为细小十字。",
+    "en": "Lime sparks burst into a sphere, cross a dark curtain and scatter into tiny crosses."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": [
+    "transition"
+  ],
+  "groups": [
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "sparks",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示光点",
+        "en": "Show sparks"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "bursts",
+      "type": "integer",
+      "label": {
+        "zh-CN": "星束层数",
+        "en": "Shell layers"
+      },
+      "group": "look",
+      "default": 3,
+      "min": 1,
+      "max": 5
+    },
+    {
+      "key": "radius",
+      "type": "integer",
+      "label": {
+        "zh-CN": "扩散半径",
+        "en": "Bloom radius"
+      },
+      "group": "look",
+      "default": 160,
+      "min": 80,
+      "max": 260
+    },
+    {
+      "key": "hue",
+      "type": "color",
+      "label": {
+        "zh-CN": "星火色",
+        "en": "Sparks"
+      },
+      "group": "look",
+      "default": "#92FF0B"
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Backing"
+      },
+      "group": "look",
+      "default": "#081409"
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "种子",
+        "en": "Seed"
+      },
+      "group": "look",
+      "default": 12
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.06666666666666667,
+      "min": 0.06666666666666667,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.6666666666666666,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "绽开",
+        "en": "Burst"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.firework_rocket.blast"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "绽开音量",
+        "en": "Burst volume"
+      },
+      "group": "sound",
+      "default": 0.45,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "tailSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "余响",
+        "en": "Twinkle"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.firework_rocket.twinkle"
+    },
+    {
+      "key": "tailVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "余响音量",
+        "en": "Twinkle volume"
+      },
+      "group": "sound",
+      "default": 0.24,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "单束绽开",
+        "en": "Single bloom"
+      },
+      "params": {
+        "bursts": 1,
+        "radius": 220
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
