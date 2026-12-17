@@ -365,11 +365,26 @@ test.describe('导出对话框与任务', () => {
       expect(path).toBe(join(out, 'odd size.mp4'));
       expect(probe(path, 'stream=codec_name,width,height,nb_read_frames')).toMatchObject({ codec_name: 'h264', width: '1000', height: '562', nb_read_frames: '67' });
       let worst = 0;
+      let over4 = 0;
       await decodeAllRgba(path, 1000 * 562 * 4, (frame, i) => {
         if (i !== 0) return;
-        for (let p = 0; p < frame.length; p += 4) worst = Math.max(worst, frame[p]!, frame[p + 1]!, Math.abs(frame[p + 2]! - 255));
+        for (let p = 0; p < frame.length; p += 4) {
+          const e = Math.max(frame[p]!, frame[p + 1]!, Math.abs(frame[p + 2]! - 255));
+          if (e > 4) over4++;
+          worst = Math.max(worst, e);
+        }
       });
-      expect(worst).toBeLessThanOrEqual(4);
+      // 首帧纯蓝：一般 ≤ 4。确认用的是 libopenh264 时改按 T-EXP-7 的平坦区口径（99.9% 的像素 ≤ 4、最大 ≤ 16）：
+      // 纯蓝无损往返已经差 4，libopenh264 的 I 帧再多 2，压不下来（docs/decisions.md“v0.4.0：T-UI-7、T-EXP-8 的判定”）
+      const encoder = /h264 encoders probed .*"encoder":"([^"]+)"/.exec(readMainLog(dir))?.[1];
+      console.log(`[T-EXP-8] h264=${encoder}; first frame max ${worst}, >4: ${over4}`);
+      expect(encoder).toBeTruthy();
+      if (encoder === 'libopenh264') {
+        expect(over4 / (1000 * 562)).toBeLessThan(0.001);
+        expect(worst).toBeLessThanOrEqual(16);
+      } else {
+        expect(worst).toBeLessThanOrEqual(4);
+      }
       // 重名时不覆盖
       await page.getByTestId('export-again').click();
       await page.getByTestId('export-start').click();
