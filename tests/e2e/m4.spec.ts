@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { requiredTextures } from '../../packages/assets/src/index';
 import { catalogJarEntries, makeCatalogGame } from '../unit/helpers/resource-fixtures';
-import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, ROOT } from './helpers';
+import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, ROOT } from './helpers';
 
 // M4 界面的验收测试（docs/06-ui-design.md 6.10、07-allay-mascot.md 7.10）：T-UI-1 至 T-UI-5、T-UI-7，T-ALY-2、T-ALY-5，
 // 以及工程的保存和打开。T-UI-6、T-UI-8 在 layout.spec.ts、titlebar.spec.ts。
@@ -63,6 +63,9 @@ test('T-UI-1 依次选中每个内置模板，改一个参数：预览画布非�
   const ctx = await start();
   const { page } = ctx;
   try {
+    // 软件渲染（CI 的 WARP）下个别模板预览一帧超过引擎看门狗的 5 秒：只按 M8 的口径放宽看门狗时限，判定不变
+    const previewFrame = await renderBoundTimeout(page, 5_000);
+    if (previewFrame !== 5_000) await page.evaluate((ms) => window.__allayTest!.setPreviewTimeouts({ previewFrame: ms, load: ms * 2 }), previewFrame);
     const builtins = (await page.evaluate(() => window.__allayTest!.templates())).filter((e) => e.source === 'builtin' && !e.baseMissing);
     expect(builtins.length).toBeGreaterThan(0);
     extendTimeoutPerTemplate(builtins.length, 8_000);
