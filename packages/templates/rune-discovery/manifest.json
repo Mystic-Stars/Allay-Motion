@@ -1,0 +1,306 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.rune-discovery",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "符印发现",
+    "en": "Rune Discovery"
+  },
+  "description": {
+    "zh-CN": "细线从中心亮起，旋转的菱形让上下两行字逐片显现。",
+    "en": "A fine line expands from the centre while a spinning diamond reveals two lines of text in fragments."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "notification"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "notice",
+      "type": "text",
+      "label": {
+        "zh-CN": "发现提示",
+        "en": "Notice"
+      },
+      "default": "You Have Made A Discovery!",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "发现名称",
+        "en": "Discovery name"
+      },
+      "default": "NEW DISCOVERY NAME",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:default"
+      },
+      "group": "look"
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      },
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "符印颜色",
+        "en": "Rune colour"
+      },
+      "default": "#FF1DFA",
+      "group": "look"
+    },
+    {
+      "key": "line",
+      "type": "color",
+      "label": {
+        "zh-CN": "分隔线和小字",
+        "en": "Rule and label"
+      },
+      "default": "#FFFFFF",
+      "group": "look"
+    },
+    {
+      "key": "glow",
+      "type": "number",
+      "label": {
+        "zh-CN": "柔光",
+        "en": "Glow"
+      },
+      "default": 0.26,
+      "group": "look",
+      "min": 0,
+      "max": 0.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.4166666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.1166666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.9333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:block.amethyst_block.chime",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.enchantment_table.use",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:entity.player.levelup",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:entity.experience_orb.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "琥珀色",
+        "en": "Amber"
+      },
+      "params": {
+        "ink": "#FFC849",
+        "title": {
+          "zh-CN": "古老遗迹",
+          "en": "ANCIENT RUINS"
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
