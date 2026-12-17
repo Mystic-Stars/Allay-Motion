@@ -1,0 +1,65 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-artifact-cooldown",
+  "version": "1.0.0",
+  "name": { "zh-CN": "神器冷却", "en": "Artifact Cooldown" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：状态栏上的三个神器格和键位。用掉其中一个：格子白闪一下、变灰，一条白线从上往下扫过表示冷却，扫完整格白闪一下，又能用了。",
+    "en": "Minecraft Dungeons style: the three artifact slots and their keys on the status bar. Use one: the slot flashes, greys out, a white line sweeps down through the cooldown, and the slot flashes again when it is ready."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "hud", "artifact", "cooldown"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "神器", "en": "Artifacts" } },
+    { "key": "cooldown", "label": { "zh-CN": "使用和冷却", "en": "Use and cooldown" } },
+    { "key": "keys", "label": { "zh-CN": "键位", "en": "Keys" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "artifact1", "type": "item", "label": { "zh-CN": "第 1 格", "en": "Slot 1" }, "hint": { "zh-CN": "地下城的神器没有 Java 版的贴图，用一个物品的图标代替；方块不画", "en": "Dungeons artifacts have no Java Edition textures, so an item icon stands in; blocks are not drawn" }, "group": "content", "default": "minecraft:firework_rocket" },
+    { "key": "artifact2", "type": "item", "label": { "zh-CN": "第 2 格", "en": "Slot 2" }, "group": "content", "default": "minecraft:totem_of_undying" },
+    { "key": "artifact3", "type": "item", "label": { "zh-CN": "第 3 格", "en": "Slot 3" }, "group": "content", "default": "minecraft:golden_apple" },
+    { "key": "use", "type": "integer", "label": { "zh-CN": "用哪一格", "en": "Slot used" }, "group": "cooldown", "default": 1, "min": 1, "max": 3 },
+    { "key": "useAt", "type": "number", "label": { "zh-CN": "使用时刻", "en": "Use at" }, "hint": { "zh-CN": "从停留开始算的秒数", "en": "Seconds after the stay begins" }, "group": "cooldown", "default": 0.5, "min": 0, "max": 20, "step": 0.05 },
+    { "key": "cooldown", "type": "number", "label": { "zh-CN": "冷却时长", "en": "Cooldown" }, "hint": { "zh-CN": "白线从上扫到下用的秒数", "en": "Seconds for the white line to sweep down" }, "group": "cooldown", "default": 2, "min": 0.1, "max": 20, "step": 0.1 },
+    { "key": "keyStyle", "type": "enum", "label": { "zh-CN": "键位样式", "en": "Key style" }, "group": "keys", "default": "keyboard", "options": [
+      { "value": "keyboard", "label": { "zh-CN": "键盘（格子右下角的数字）", "en": "Keyboard (digit at the corner)" } },
+      { "value": "gamepad", "label": { "zh-CN": "手柄（右下角的小方块）", "en": "Gamepad (small key cap)" } },
+      { "value": "none", "label": { "zh-CN": "不显示", "en": "Hidden" } }
+    ] },
+    { "key": "keyLabels", "type": "text", "label": { "zh-CN": "键位文字", "en": "Key labels" }, "hint": { "zh-CN": "三格的键位，用空格隔开", "en": "The three keys, separated by spaces" }, "group": "keys", "default": "1 2 3", "maxLength": 20, "visibleWhen": { "key": "keyStyle", "not": "none" } },
+    { "key": "keyColor", "type": "color", "label": { "zh-CN": "键位颜色", "en": "Key color" }, "group": "keys", "default": "#FFFFFF", "visibleWhen": { "key": "keyStyle", "not": "none" } },
+    { "key": "keyFont", "type": "font", "label": { "zh-CN": "键位字体", "en": "Key font" }, "hint": { "zh-CN": "游戏里是粗的像素风白字带深色描边；默认用游戏字体加粗、描边近似", "en": "The game uses bold pixel-style white digits with a dark outline; the default approximates it with the game font" }, "group": "keys", "default": { "family": "embedded:default", "bold": true, "outline": "#1B1B1B" }, "visibleWhen": { "key": "keyStyle", "not": "none" } },
+    { "key": "position", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "game", "options": [
+      { "value": "game", "label": { "zh-CN": "照游戏（状态栏左边）", "en": "As in game (left part of the status bar)" } },
+      { "value": "bottom", "label": { "zh-CN": "底部居中", "en": "Bottom centre" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下角", "en": "Bottom left" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下角", "en": "Bottom right" } },
+      { "value": "topLeft", "label": { "zh-CN": "左上角", "en": "Top left" } },
+      { "value": "topRight", "label": { "zh-CN": "右上角", "en": "Top right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p、界面缩放 100% 时的大小；默认放大一半，封面里才看得清", "en": "1 is the in-game size at 1080p and 100% HUD scale; 1.5 by default so it reads in thumbnails" }, "group": "layout", "default": 1.5, "min": 0.3, "max": 4, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3.8, "min": 0.5, "max": 24 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "useSound", "type": "sound", "label": { "zh-CN": "使用音效", "en": "Use sound" }, "hint": { "zh-CN": "按下时播放；游戏里每种神器的声音不同，这里默认用烟花火箭发射声", "en": "Plays on use; each artifact sounds different in game, a firework launch by default" }, "group": "sound", "default": "minecraft:entity.firework_rocket.launch" },
+    { "key": "readySound", "type": "sound", "label": { "zh-CN": "就绪音效", "en": "Ready sound" }, "hint": { "zh-CN": "冷却完时播放（自建的短双音）", "en": "Plays when the cooldown ends (a bundled short two-tone)" }, "group": "sound", "default": "allay:dungeons.artifact_ready" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "quick", "name": { "zh-CN": "短冷却（第 1 格，2 秒）", "en": "Short cooldown (slot 1, 2 s)" }, "params": { "use": 1, "cooldown": 2 } },
+    { "key": "totem", "name": { "zh-CN": "长冷却（第 2 格，4 秒）", "en": "Long cooldown (slot 2, 4 s)" }, "params": { "use": 2, "cooldown": 4, "useAt": 0.3, "hold": 5.4, "useSound": "minecraft:item.totem.use" } },
+    { "key": "gamepad", "name": { "zh-CN": "手柄键位小方块", "en": "Gamepad key caps" }, "params": { "keyStyle": "gamepad", "keyLabels": "X Y B" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "keyFont": { "family": "embedded:uniform", "bold": true, "outline": "#1B1B1B" } } }
+  ]
+}

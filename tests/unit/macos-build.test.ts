@@ -84,9 +84,8 @@ describe('electron-builder 的 macOS 配置', () => {
     ])
       expect(yml).toContain(`  ${line}\n`);
   });
-  it('FFmpeg 按平台带上：Windows 是 win32-x64 的 ffmpeg.exe，macOS 是 darwin-<架构> 的 ffmpeg，都不带 ffprobe', () => {
-    expect(yml).toMatch(/- from: \.\.\/\.\.\/resources\/ffmpeg\/win32-x64\n\s+to: ffmpeg\/win32-x64\n\s+filter:\n\s+- ffmpeg\.exe\n/);
-    expect(yml).toMatch(/- from: \.\.\/\.\.\/resources\/ffmpeg\/darwin-\$\{arch\}\n\s+to: ffmpeg\/darwin-\$\{arch\}\n\s+filter:\n\s+- ffmpeg\n/);
-    expect(yml).not.toMatch(/^\s+- ffprobe/m);
+  it('Windows 和 macOS 都从对应平台的构建带上 ffmpeg 和 ffprobe', () => {
+    expect(yml).toMatch(/- from: \.\.\/\.\.\/resources\/ffmpeg\/win32-x64\n\s+to: ffmpeg\/win32-x64\n\s+filter:\n\s+- ffmpeg\.exe\n\s+- ffprobe\.exe\n/);
+    expect(yml).toMatch(/- from: \.\.\/\.\.\/resources\/ffmpeg\/darwin-\$\{arch\}\n\s+to: ffmpeg\/darwin-\$\{arch\}\n\s+filter:\n\s+- ffmpeg\n\s+- ffprobe\n/);
   });
 });

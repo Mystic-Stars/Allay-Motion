@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.anvil-rename",
+  "version": "1.0.0",
+  "name": { "zh-CN": "铁砧改名", "en": "Anvil Rename" },
+  "description": {
+    "zh-CN": "铁砧界面：物品放进去，输入框里删掉原来的名字、一个字一个字打出新名字，产物格出现改了名的物品和附魔花费，最后被拿走。也能做“过于昂贵！”。",
+    "en": "The anvil screen: an item goes in, its name is erased and a new one typed letter by letter, the renamed item and the enchantment cost appear, and the result is taken. Can also show “Too Expensive!”."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "anvil", "items", "container", "typing"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "group": "content", "default": "minecraft:diamond_sword" },
+    { "key": "originalName", "type": "text", "label": { "zh-CN": "原来的名字", "en": "Original name" }, "hint": { "zh-CN": "物品放进去时输入框里的名字，会先被一个字一个字删掉；留空则直接打新名字", "en": "The name shown when the item goes in; it is erased letter by letter first. Leave empty to start typing straight away" }, "group": "content", "default": { "zh-CN": "钻石剑", "en": "Diamond Sword" }, "maxLength": 50 },
+    { "key": "name", "type": "text", "label": { "zh-CN": "新名字", "en": "New name" }, "hint": { "zh-CN": "游戏里最长 50 个字；放不下时输入框只显示末尾", "en": "Up to 50 characters as in the game; the box shows only the end when it overflows" }, "group": "content", "default": { "zh-CN": "传说之剑", "en": "Legendary Blade" }, "maxLength": 50 },
+    { "key": "cost", "type": "integer", "label": { "zh-CN": "附魔花费", "en": "Enchantment cost" }, "hint": { "zh-CN": "经验等级；只改名一般是 1。40 及以上游戏里显示“过于昂贵！”，用下面的开关", "en": "In levels; a plain rename usually costs 1. At 40 and above the game shows “Too Expensive!”, use the switch below" }, "group": "content", "default": 1, "min": 1, "max": 39, "ui": "field", "visibleWhen": { "key": "tooExpensive", "equals": false } },
+    { "key": "tooExpensive", "type": "boolean", "label": { "zh-CN": "过于昂贵", "en": "Too expensive" }, "hint": { "zh-CN": "显示红字“过于昂贵！”和红叉，产物格是空的、拿不走", "en": "Shows the red “Too Expensive!” and the red cross; the result slot stays empty" }, "group": "content", "default": false },
+    { "key": "useSecond", "type": "boolean", "label": { "zh-CN": "放第二个物品", "en": "Second item" }, "hint": { "zh-CN": "右边的输入格（附魔书、修复材料）", "en": "The right input slot (an enchanted book or repair material)" }, "group": "content", "default": false },
+    { "key": "secondItem", "type": "item", "label": { "zh-CN": "第二个物品", "en": "Second item" }, "group": "content", "default": "minecraft:enchanted_book", "visibleWhen": { "key": "useSecond", "equals": true } },
+    { "key": "takeResult", "type": "boolean", "label": { "zh-CN": "拿走产物", "en": "Take the result" }, "hint": { "zh-CN": "结束前拿走产物，输入格清空", "en": "Takes the result before the end, emptying the inputs" }, "group": "content", "default": true, "visibleWhen": { "key": "tooExpensive", "equals": false } },
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "修复和命名", "en": "Repair & Name" }, "maxLength": 40 },
+    { "key": "inventoryLabel", "type": "text", "label": { "zh-CN": "物品栏标签", "en": "Inventory label" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "物品栏", "en": "Inventory" }, "maxLength": 40 },
+    { "key": "costLabel", "type": "text", "label": { "zh-CN": "花费文字", "en": "Cost text" }, "hint": { "zh-CN": "%1$s 换成花费；留空不显示", "en": "%1$s is replaced by the cost; leave empty to hide" }, "group": "content", "default": { "zh-CN": "附魔花费：%1$s", "en": "Enchantment Cost: %1$s" }, "maxLength": 60, "visibleWhen": { "key": "tooExpensive", "equals": false } },
+    { "key": "expensiveLabel", "type": "text", "label": { "zh-CN": "过于昂贵的文字", "en": "Too-expensive text" }, "group": "content", "default": { "zh-CN": "过于昂贵！", "en": "Too Expensive!" }, "maxLength": 60, "visibleWhen": { "key": "tooExpensive", "equals": true } },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "标签字体", "en": "Label font" }, "hint": { "zh-CN": "标题和“物品栏”；游戏里是深灰字、不带阴影", "en": "Title and “Inventory”; dark grey without a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": false } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "输入框字体", "en": "Name box font" }, "hint": { "zh-CN": "游戏里输入框是白字、带阴影", "en": "The name box is white with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "costFont", "type": "font", "label": { "zh-CN": "花费字体", "en": "Cost font" }, "hint": { "zh-CN": "游戏里花费是绿字（过于昂贵时红字）、带阴影", "en": "The cost is green (red when too expensive) with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "center", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "hint": { "zh-CN": "界面从上面落下来、弹两下并淡入（游戏里是直接打开的）", "en": "The screen drops in from above, bounces and fades in (it simply opens in the game)" }, "group": "timing", "default": 0.25, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "放物品、删字、打字、拿走都在这一段里；放不下时打字加快", "en": "Placing, erasing, typing and taking all happen here; typing speeds up to fit" }, "group": "timing", "default": 4, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.2, "min": 0.05, "max": 3 },
+    { "key": "typeSpeed", "type": "number", "label": { "zh-CN": "打字速度（字每秒）", "en": "Typing speed (characters per second)" }, "hint": { "zh-CN": "删原来的名字快一倍；中文按一个字算一个", "en": "Erasing the old name is twice as fast; each Chinese character counts as one" }, "group": "timing", "default": 10, "min": 1, "max": 40, "step": 1, "ui": "slider" },
+    { "key": "typeSound", "type": "sound", "label": { "zh-CN": "打字音效", "en": "Typing sound" }, "hint": { "zh-CN": "每打一个字一下（最多 12 下）；游戏里打字没有声音，默认不放", "en": "One per typed character (at most 12); typing is silent in the game, so none by default" }, "group": "sound", "default": null },
+    { "key": "typeVolume", "type": "number", "label": { "zh-CN": "打字音量", "en": "Typing volume" }, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "takeSound", "type": "sound", "label": { "zh-CN": "拿走音效", "en": "Take sound" }, "hint": { "zh-CN": "拿走产物时播放（游戏里铁砧用了一次的声音）", "en": "Plays when the result is taken (the anvil's use sound in the game)" }, "group": "sound", "default": "minecraft:block.anvil.use" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "拿走音量", "en": "Take volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "rename-sword", "name": { "zh-CN": "给剑改名", "en": "Rename a sword" }, "params": { "item": "minecraft:diamond_sword", "originalName": { "zh-CN": "钻石剑", "en": "Diamond Sword" }, "name": { "zh-CN": "传说之剑", "en": "Legendary Blade" }, "cost": 1 } },
+    { "key": "too-expensive", "name": { "zh-CN": "过于昂贵！", "en": "Too Expensive!" }, "params": { "item": "minecraft:netherite_sword", "originalName": { "zh-CN": "下界合金剑", "en": "Netherite Sword" }, "name": { "zh-CN": "终焉", "en": "Doombringer" }, "useSecond": true, "secondItem": "minecraft:enchanted_book", "tooExpensive": true, "hold": 3.5 } },
+    { "key": "name-tag", "name": { "zh-CN": "给命名牌起名", "en": "Name a name tag" }, "params": { "item": "minecraft:name_tag", "originalName": { "zh-CN": "命名牌", "en": "Name Tag" }, "name": { "zh-CN": "旺财", "en": "Buddy" }, "cost": 1, "hold": 3 } },
+    { "key": "repair-pickaxe", "name": { "zh-CN": "用钻石修镐并改名", "en": "Repair a pickaxe with a diamond and rename it" }, "params": { "item": "minecraft:diamond_pickaxe", "originalName": { "zh-CN": "钻石镐", "en": "Diamond Pickaxe" }, "name": { "zh-CN": "老伙计", "en": "Old Faithful" }, "useSecond": true, "secondItem": "minecraft:diamond", "cost": 5 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "labelFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": false, "outline": null }, "nameFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "costFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

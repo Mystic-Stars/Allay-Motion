@@ -95,3 +95,18 @@ export function isTrustedPageUrl(rawUrl: string, devOrigin: string | null): bool
     return false;
   }
 }
+
+/** 发起权限请求的是谁：是不是主窗口、是不是主框架、页面地址 */
+export interface PermissionRequester {
+  mainWindow: boolean;
+  mainFrame: boolean;
+  url: string;
+}
+
+/**
+ * 1.6 第 4 条拒绝一切权限请求，唯一的具名例外（用户 2026-12-01 同意）：主窗口主框架、自家页面发起的 `pointerLock`
+ * ——结构编辑器第一人称转视角要锁定鼠标。别的权限、子框架、别的窗口（代码窗口等）一律拒绝
+ */
+export function isPermissionAllowed(permission: string, from: PermissionRequester, devOrigin: string | null): boolean {
+  return permission === 'pointerLock' && from.mainWindow && from.mainFrame && isTrustedPageUrl(from.url, devOrigin);
+}

@@ -1,0 +1,70 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.hotbar-switch",
+  "version": "1.0.0",
+  "name": { "zh-CN": "快捷栏", "en": "Hotbar" },
+  "description": {
+    "zh-CN": "九格快捷栏：选中框从一格一格跳到另一格，上方浮出选中物品的名字，两秒后淡出。物品、名字、数量都可以改。",
+    "en": "The nine-slot hotbar: the selection frame steps from one slot to another and the selected item's name appears above it, fading after two seconds. Items, names and counts are editable."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "hud", "items"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "items", "label": { "zh-CN": "九格物品", "en": "Slot items" }, "collapsed": true },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "from", "type": "integer", "label": { "zh-CN": "起始格", "en": "Start slot" }, "hint": { "zh-CN": "开头选中第几格（1–9，从左数）", "en": "The slot selected at the start (1–9 from the left)" }, "group": "content", "default": 5, "min": 1, "max": 9, "ui": "slider" },
+    { "key": "to", "type": "integer", "label": { "zh-CN": "目标格", "en": "Target slot" }, "hint": { "zh-CN": "最后停在第几格", "en": "The slot it ends on" }, "group": "content", "default": 1, "min": 1, "max": 9, "ui": "slider" },
+    { "key": "steps", "type": "text", "label": { "zh-CN": "中间经过", "en": "Steps in between" }, "hint": { "zh-CN": "起始格和目标格之间依次停过的格子，空格隔开，例如“4 3 2”像滚轮一格一格滚过去；留空直接跳过去（像按数字键）", "en": "Slots visited between start and target, separated by spaces, e.g. “4 3 2” like scrolling the wheel; leave empty to jump straight there (like a number key)" }, "group": "content", "default": "4 3 2", "maxLength": 60 },
+    { "key": "names", "type": "text", "label": { "zh-CN": "物品名", "en": "Item names" }, "hint": { "zh-CN": "每行对应一格（第 1 行是第 1 格），换到这一格时显示；空行不显示名字。模板拿不到游戏的翻译，换了物品记得改这里。可以用 § 格式码：附魔的物品在游戏里是 §b（青色），稀有 §e、史诗 §d", "en": "One line per slot (line 1 is slot 1), shown when that slot is selected; an empty line shows no name. The template has no access to the game's translations, so update this when you change items. § format codes work: enchanted items are §b (aqua) in the game, uncommon §e, epic §d" }, "group": "content", "default": { "zh-CN": "§b钻石剑\n弓\n圆石\n金苹果\n牛排\n水桶\n火把\n末影珍珠\n", "en": "§bDiamond Sword\nBow\nCobblestone\nGolden Apple\nSteak\nWater Bucket\nTorch\nEnder Pearl\n" }, "maxLength": 600, "multiline": true },
+    { "key": "showName", "type": "boolean", "label": { "zh-CN": "显示物品名", "en": "Show item name" }, "hint": { "zh-CN": "换到别的物品时，快捷栏上方显示它的名字 2 秒，最后半秒淡出（游戏里的时长）", "en": "When a different item is selected its name shows above the hotbar for 2 seconds, fading over the last half second (the game's timing)" }, "group": "content", "default": true },
+    { "key": "nameRow", "type": "enum", "label": { "zh-CN": "物品名的高度", "en": "Item name height" }, "hint": { "zh-CN": "生存和冒险模式里名字在生命值、饥饿值上面；创造和旁观模式没有这两排，名字低 14 个界面像素", "en": "In Survival and Adventure the name sits above the health and hunger rows; Creative and Spectator have no such rows, so it is 14 GUI pixels lower" }, "group": "content", "default": "survival", "options": [{ "value": "survival", "label": { "zh-CN": "生存模式", "en": "Survival" } }, { "value": "creative", "label": { "zh-CN": "创造模式", "en": "Creative" } }], "visibleWhen": { "key": "showName", "equals": true } },
+    { "key": "counts", "type": "text", "label": { "zh-CN": "数量", "en": "Stack counts" }, "hint": { "zh-CN": "“格:数量”，空格隔开，例如“3:64 5:16”；没写的格子是 1（不显示数字）", "en": "“slot:count” separated by spaces, e.g. “3:64 5:16”; unlisted slots hold 1 (no number shown)" }, "group": "items", "default": "3:64 4:6 5:32 7:48 8:16", "maxLength": 120 },
+    { "key": "emptySlots", "type": "text", "label": { "zh-CN": "空格子", "en": "Empty slots" }, "hint": { "zh-CN": "哪几格是空的，空格隔开，例如“7 8 9”；这些格子下面选的物品不画", "en": "Which slots are empty, separated by spaces, e.g. “7 8 9”; the items chosen for them below are ignored" }, "group": "items", "default": "9", "maxLength": 40 },
+    { "key": "slot1", "type": "item", "label": { "zh-CN": "第 1 格", "en": "Slot 1" }, "group": "items", "default": "minecraft:diamond_sword" },
+    { "key": "slot2", "type": "item", "label": { "zh-CN": "第 2 格", "en": "Slot 2" }, "group": "items", "default": "minecraft:bow" },
+    { "key": "slot3", "type": "item", "label": { "zh-CN": "第 3 格", "en": "Slot 3" }, "group": "items", "default": "minecraft:cobblestone" },
+    { "key": "slot4", "type": "item", "label": { "zh-CN": "第 4 格", "en": "Slot 4" }, "group": "items", "default": "minecraft:golden_apple" },
+    { "key": "slot5", "type": "item", "label": { "zh-CN": "第 5 格", "en": "Slot 5" }, "group": "items", "default": "minecraft:cooked_beef" },
+    { "key": "slot6", "type": "item", "label": { "zh-CN": "第 6 格", "en": "Slot 6" }, "group": "items", "default": "minecraft:water_bucket" },
+    { "key": "slot7", "type": "item", "label": { "zh-CN": "第 7 格", "en": "Slot 7" }, "group": "items", "default": "minecraft:torch" },
+    { "key": "slot8", "type": "item", "label": { "zh-CN": "第 8 格", "en": "Slot 8" }, "group": "items", "default": "minecraft:ender_pearl" },
+    { "key": "slot9", "type": "item", "label": { "zh-CN": "第 9 格", "en": "Slot 9" }, "group": "items", "default": "minecraft:oak_log" },
+    { "key": "offhand", "type": "boolean", "label": { "zh-CN": "副手", "en": "Offhand" }, "hint": { "zh-CN": "快捷栏旁边多一格副手栏（游戏里副手拿着东西时才有）", "en": "Adds the offhand slot beside the hotbar (the game shows it only while the offhand holds something)" }, "group": "items", "default": false },
+    { "key": "offhandItem", "type": "item", "label": { "zh-CN": "副手物品", "en": "Offhand item" }, "group": "items", "default": "minecraft:totem_of_undying", "visibleWhen": { "key": "offhand", "equals": true } },
+    { "key": "offhandSide", "type": "enum", "label": { "zh-CN": "副手栏在哪边", "en": "Offhand side" }, "hint": { "zh-CN": "主手是右手（游戏默认）时副手栏在左边", "en": "With the right hand as main hand (the default) the offhand slot is on the left" }, "group": "items", "default": "left", "options": [{ "value": "left", "label": { "zh-CN": "左边", "en": "Left" } }, { "value": "right", "label": { "zh-CN": "右边", "en": "Right" } }], "visibleWhen": { "key": "offhand", "equals": true } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "物品名字体", "en": "Item name font" }, "hint": { "zh-CN": "游戏里物品名是带阴影的字", "en": "The item name has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "countFont", "type": "font", "label": { "zh-CN": "数量字体", "en": "Count font" }, "hint": { "zh-CN": "游戏里数量是白字、带阴影", "en": "Counts are white with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "hint": { "zh-CN": "游戏里快捷栏在底部正中", "en": "The game puts the hotbar at the bottom center" }, "group": "layout", "default": "bottom", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素。0 是游戏里的位置（贴着底边）", "en": "Distance from the edge of the frame, in GUI pixels. 0 matches the game (flush with the bottom)" }, "group": "layout", "default": 6, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 6, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "hint": { "zh-CN": "快捷栏滑入，物品从左到右依次弹出（游戏里快捷栏一直都在，这是这里加的）", "en": "The hotbar slides in and the items pop in left to right (the game's hotbar is always there; this is added here)" }, "group": "timing", "default": 0.35, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "hint": { "zh-CN": "物品从右到左收起，快捷栏滑出", "en": "The items shrink away right to left and the hotbar slides out" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "switchDelay", "type": "duration", "label": { "zh-CN": "第一次换格", "en": "First switch" }, "hint": { "zh-CN": "进入完成后多久开始换格", "en": "How long after entering the first switch happens" }, "group": "timing", "default": 0.5, "min": 0, "max": 10 },
+    { "key": "stepInterval", "type": "duration", "label": { "zh-CN": "每格间隔", "en": "Step interval" }, "hint": { "zh-CN": "经过中间格子时每一格停多久；停留放不下时自动压缩", "en": "How long each in-between slot stays selected; compressed automatically when the stay is too short" }, "group": "timing", "default": 0.15, "min": 0, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "换格音效", "en": "Switch sound" }, "hint": { "zh-CN": "每换一格放一次；游戏里换格没有声音，默认不放", "en": "Plays on every switch; switching slots is silent in the game, so there is none by default" }, "group": "sound", "default": null },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "pvp-sword", "name": { "zh-CN": "PVP：滚到剑", "en": "PvP: scroll to the sword" }, "params": { "from": 4, "to": 1, "steps": "3 2", "offhand": true, "offhandItem": "minecraft:totem_of_undying", "names": { "zh-CN": "§b下界合金剑\n弩\n箭\n金苹果\n烟花火箭\n末影珍珠\n熔岩桶\n水桶\n", "en": "§bNetherite Sword\nCrossbow\nArrow\nGolden Apple\nFirework Rocket\nEnder Pearl\nLava Bucket\nWater Bucket\n" }, "slot1": "minecraft:netherite_sword", "slot2": "minecraft:crossbow", "slot3": "minecraft:arrow", "slot4": "minecraft:golden_apple", "slot5": "minecraft:firework_rocket", "slot6": "minecraft:ender_pearl", "slot7": "minecraft:lava_bucket", "slot8": "minecraft:water_bucket", "emptySlots": "9", "counts": "3:64 4:12 5:32 6:16" } },
+    { "key": "build-block", "name": { "zh-CN": "建筑：一格格挑方块", "en": "Building: picking a block" }, "params": { "from": 1, "to": 6, "steps": "2 3 4 5", "stepInterval": 0.25, "names": { "zh-CN": "钻石镐\n橡木木板\n石砖\n玻璃\n白色羊毛\n红砖块\nTNT\n泥土\n石头", "en": "Diamond Pickaxe\nOak Planks\nStone Bricks\nGlass\nWhite Wool\nBricks\nTNT\nDirt\nStone" }, "slot1": "minecraft:diamond_pickaxe", "slot2": "minecraft:oak_planks", "slot3": "minecraft:stone_bricks", "slot4": "minecraft:glass", "slot5": "minecraft:white_wool", "slot6": "minecraft:bricks", "slot7": "minecraft:tnt", "slot8": "minecraft:dirt", "slot9": "minecraft:stone", "emptySlots": "", "counts": "2:64 3:64 4:48 5:64 6:64 7:5 8:64 9:64", "nameRow": "creative", "hold": 3.5 } },
+    { "key": "empty-to-full", "name": { "zh-CN": "从空手跳到满格", "en": "From an empty hand to a full stack" }, "params": { "from": 9, "to": 2, "steps": "", "emptySlots": "7 8 9", "names": { "zh-CN": "面包\n金胡萝卜\n火把\n打火石\n铁镐\n铁剑\n", "en": "Bread\nGolden Carrot\nTorch\nFlint and Steel\nIron Pickaxe\nIron Sword\n" }, "slot1": "minecraft:bread", "slot2": "minecraft:golden_carrot", "slot3": "minecraft:torch", "slot4": "minecraft:flint_and_steel", "slot5": "minecraft:iron_pickaxe", "slot6": "minecraft:iron_sword", "counts": "1:23 2:64 3:64", "switchDelay": 1 } },
+    { "key": "mace-combo", "name": { "zh-CN": "重锤连招（风弹 → 重锤）", "en": "Mace combo (wind charge → mace)" }, "params": { "from": 2, "to": 1, "steps": "", "switchDelay": 1.2, "names": { "zh-CN": "§d重锤\n风弹\n鞘翅\n烟花火箭\n金苹果\n", "en": "§dMace\nWind Charge\nElytra\nFirework Rocket\nGolden Apple\n" }, "slot1": "minecraft:mace", "slot2": "minecraft:wind_charge", "slot3": "minecraft:elytra", "slot4": "minecraft:firework_rocket", "slot5": "minecraft:golden_apple", "emptySlots": "6 7 8 9", "counts": "2:32 4:48 5:8", "hold": 2.5 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "nameFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "countFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

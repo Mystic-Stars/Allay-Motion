@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.vote-bars",
+  "version": "1.0.0",
+  "name": { "zh-CN": "投票条", "en": "Vote Bars" },
+  "description": {
+    "zh-CN": "上下两条 Boss 栏各代表一个选项，你追我赶地涨到各自的百分比，赢的那条闪几下。",
+    "en": "Two boss bars, one per option, race each other up to their percentages; the winning bar flashes."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["channel", "ui", "poll"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "optionA", "type": "text", "label": { "zh-CN": "选项 A", "en": "Option A" }, "group": "content", "default": { "zh-CN": "钻石剑", "en": "Diamond sword" }, "maxLength": 32 },
+    { "key": "percentA", "type": "number", "label": { "zh-CN": "A 的百分比", "en": "Percent A" }, "group": "content", "default": 62, "min": 0, "max": 100, "step": 1, "unit": "%", "ui": "slider" },
+    { "key": "optionB", "type": "text", "label": { "zh-CN": "选项 B", "en": "Option B" }, "group": "content", "default": { "zh-CN": "下界合金斧", "en": "Netherite axe" }, "maxLength": 32 },
+    { "key": "percentB", "type": "number", "label": { "zh-CN": "B 的百分比", "en": "Percent B" }, "group": "content", "default": 38, "min": 0, "max": 100, "step": 1, "unit": "%", "ui": "slider" },
+    { "key": "showPercent", "type": "boolean", "label": { "zh-CN": "显示百分比", "en": "Show percentages" }, "group": "content", "default": true },
+    { "key": "colorA", "type": "enum", "label": { "zh-CN": "A 的颜色", "en": "Color A" }, "group": "look", "default": "blue", "options": [{ "value": "pink", "label": { "zh-CN": "粉", "en": "Pink" } }, { "value": "blue", "label": { "zh-CN": "蓝", "en": "Blue" } }, { "value": "red", "label": { "zh-CN": "红", "en": "Red" } }, { "value": "green", "label": { "zh-CN": "绿", "en": "Green" } }, { "value": "yellow", "label": { "zh-CN": "黄", "en": "Yellow" } }, { "value": "purple", "label": { "zh-CN": "紫", "en": "Purple" } }, { "value": "white", "label": { "zh-CN": "白", "en": "White" } }] },
+    { "key": "colorB", "type": "enum", "label": { "zh-CN": "B 的颜色", "en": "Color B" }, "group": "look", "default": "red", "options": [{ "value": "pink", "label": { "zh-CN": "粉", "en": "Pink" } }, { "value": "blue", "label": { "zh-CN": "蓝", "en": "Blue" } }, { "value": "red", "label": { "zh-CN": "红", "en": "Red" } }, { "value": "green", "label": { "zh-CN": "绿", "en": "Green" } }, { "value": "yellow", "label": { "zh-CN": "黄", "en": "Yellow" } }, { "value": "purple", "label": { "zh-CN": "紫", "en": "Purple" } }, { "value": "white", "label": { "zh-CN": "白", "en": "White" } }] },
+    { "key": "race", "type": "number", "label": { "zh-CN": "你追我赶", "en": "Back and forth" }, "hint": { "zh-CN": "中途起伏的大小；0 是两条各自平稳地涨", "en": "How much they swing on the way; 0 rises smoothly" }, "group": "look", "default": 1, "min": 0, "max": 2, "step": 0.1, "ui": "slider" },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "hint": { "zh-CN": "顶上是游戏里 Boss 栏的位置", "en": "Top is where boss bars sit in the game" }, "group": "look", "default": "top", "options": [{ "value": "top", "label": { "zh-CN": "顶上", "en": "Top" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "bottom", "label": { "zh-CN": "底下", "en": "Bottom" } }] },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位；放不下时自动缩小", "en": "Design units per GUI pixel; shrinks automatically when it does not fit" }, "group": "look", "default": 8, "min": 1, "max": 12, "step": 1, "ui": "slider" },
+    { "key": "textColor", "type": "color", "label": { "zh-CN": "选项文字颜色", "en": "Option text color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "percentColor", "type": "color", "label": { "zh-CN": "百分比颜色", "en": "Percent color" }, "group": "text", "default": "#FFFF55", "palette": "chat" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "Boss 栏的名字带阴影", "en": "Boss bar names have a shadow" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.4, "min": 0.1, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "前 65% 里比完，然后赢的那条闪", "en": "The race takes the first 65%, then the winner flashes" }, "group": "timing", "default": 4, "min": 1, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.4, "min": 0.1, "max": 3 },
+    { "key": "tickSound", "type": "sound", "label": { "zh-CN": "比赛中的嗒嗒声", "en": "Race ticks" }, "hint": { "zh-CN": "每 0.25 秒一下、音调渐升；游戏里 Boss 栏本身没有声音", "en": "One every 0.25 s with rising pitch; boss bars themselves are silent in the game" }, "group": "sound", "default": "minecraft:block.note_block.hat" },
+    { "key": "tickVolume", "type": "number", "label": { "zh-CN": "嗒嗒声音量", "en": "Tick volume" }, "group": "sound", "default": 0.25, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "winSound", "type": "sound", "label": { "zh-CN": "赢了", "en": "Winner" }, "group": "sound", "default": "minecraft:entity.player.levelup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "赢了的音量", "en": "Winner volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "close-call", "name": { "zh-CN": "险胜（51 比 49）", "en": "Close call (51 to 49)" }, "params": { "percentA": 51, "percentB": 49, "race": 1.6, "colorA": "green", "colorB": "purple" } },
+    { "key": "landslide", "name": { "zh-CN": "一边倒（平稳地涨）", "en": "Landslide (smooth rise)" }, "params": { "percentA": 12, "percentB": 88, "race": 0, "colorA": "white", "colorB": "yellow" } },
+    { "key": "center-big", "name": { "zh-CN": "居中大号、没有嗒嗒声", "en": "Big and centered, no ticks" }, "params": { "anchor": "center", "guiScale": 10, "tickSound": null } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

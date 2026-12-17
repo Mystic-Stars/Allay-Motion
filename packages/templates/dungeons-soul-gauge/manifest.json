@@ -1,0 +1,62 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-soul-gauge",
+  "version": "1.0.0",
+  "name": { "zh-CN": "灵魂条", "en": "Soul Gauge" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：状态栏上的细灵魂条和左头的灵魂图标。青色的灵魂光点从画面里飞进条里，条一段段涨，涨满时亮一下；可以接着用掉，一下掉空。",
+    "en": "Minecraft Dungeons style: the thin soul bar on the status bar with the soul icon at its left. Cyan soul orbs fly in from the scene and the bar rises step by step, flashing when full; it can then be spent and drain at once."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "hud", "souls"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "灵魂", "en": "Souls" } },
+    { "key": "motion", "label": { "zh-CN": "飞来的光点", "en": "Flying orbs" } },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "soulsFrom", "type": "number", "label": { "zh-CN": "起始灵魂", "en": "Souls from" }, "group": "content", "default": 20, "min": 0, "max": 1000, "step": 1 },
+    { "key": "soulsTo", "type": "number", "label": { "zh-CN": "最后灵魂", "en": "Souls to" }, "hint": { "zh-CN": "最后一个光点到达后的灵魂数，超过上限按上限", "en": "Souls after the last orb arrives; capped at the maximum" }, "group": "content", "default": 100, "min": 0, "max": 1000, "step": 1 },
+    { "key": "max", "type": "number", "label": { "zh-CN": "上限", "en": "Maximum" }, "hint": { "zh-CN": "条满时的灵魂数", "en": "Souls when the bar is full" }, "group": "content", "default": 100, "min": 1, "max": 1000, "step": 1 },
+    { "key": "consume", "type": "boolean", "label": { "zh-CN": "最后用掉", "en": "Spend at the end" }, "hint": { "zh-CN": "用灵魂神器：条一下掉空", "en": "Use a soul artifact: the bar drains at once" }, "group": "content", "default": false },
+    { "key": "consumeAt", "type": "number", "label": { "zh-CN": "用掉的时刻", "en": "Spend at" }, "hint": { "zh-CN": "从停留开始算的秒数", "en": "Seconds after the stay begins" }, "group": "content", "default": 2.2, "min": 0, "max": 24, "step": 0.05, "visibleWhen": { "key": "consume", "equals": true } },
+    { "key": "orbs", "type": "number", "label": { "zh-CN": "飞来几个", "en": "Orbs" }, "group": "motion", "default": 8, "min": 1, "max": 40, "step": 1 },
+    { "key": "interval", "type": "number", "label": { "zh-CN": "间隔", "en": "Interval" }, "hint": { "zh-CN": "相邻两个光点飞出隔多少秒；停留时间排不下时自动压短", "en": "Seconds between orbs; shortened automatically when the stay is too short" }, "group": "motion", "default": 0.14, "min": 0, "max": 1, "step": 0.01 },
+    { "key": "origin", "type": "enum", "label": { "zh-CN": "从哪里飞来", "en": "Fly in from" }, "group": "motion", "default": "center", "options": [
+      { "value": "center", "label": { "zh-CN": "画面中间", "en": "Centre" } },
+      { "value": "left", "label": { "zh-CN": "左边", "en": "Left" } },
+      { "value": "right", "label": { "zh-CN": "右边", "en": "Right" } },
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } }
+    ] },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "group": "motion", "default": 1 },
+    { "key": "position", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "game", "options": [
+      { "value": "game", "label": { "zh-CN": "照游戏（状态栏左边几格下面）", "en": "As in game (under the left slots of the status bar)" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下角", "en": "Bottom left" } },
+      { "value": "topLeft", "label": { "zh-CN": "左上角", "en": "Top left" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下角", "en": "Bottom right" } },
+      { "value": "topRight", "label": { "zh-CN": "右上角", "en": "Top right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p、界面缩放 100% 时的大小（条只有 5 像素高）；默认放大到三倍，封面里才看得清", "en": "1 is the in-game size at 1080p and 100% HUD scale (the bar is only 5 px tall); tripled by default so it reads in thumbnails" }, "group": "layout", "default": 3, "min": 0.3, "max": 4, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3, "min": 0.5, "max": 24 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "pickupSound", "type": "sound", "label": { "zh-CN": "拾取音效", "en": "Pickup sound" }, "hint": { "zh-CN": "每个光点到达时播放（最多 12 次，多了均匀抽）；用 Java 版的灵魂逸散声代替", "en": "Plays as each orb arrives (at most 12 times, sampled evenly); a Java Edition stand-in" }, "group": "sound", "default": "minecraft:particle.soul_escape" },
+    { "key": "fullSound", "type": "sound", "label": { "zh-CN": "满了的音效", "en": "Full sound" }, "hint": { "zh-CN": "条涨满时播放（自建的上扫频音）", "en": "Plays when the bar fills up (a bundled rising sweep)" }, "group": "sound", "default": "allay:dungeons.souls_full" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "fill-up", "name": { "zh-CN": "攒满", "en": "Fill up" }, "params": { "soulsFrom": 20, "soulsTo": 100, "orbs": 8 } },
+    { "key": "fill-and-spend", "name": { "zh-CN": "攒满再用掉", "en": "Fill up, then spend" }, "params": { "soulsFrom": 40, "soulsTo": 100, "orbs": 6, "consume": true, "consumeAt": 2.2, "hold": 3.2 } },
+    { "key": "a-few", "name": { "zh-CN": "捡几个（没满）", "en": "A few souls (not full)" }, "params": { "soulsFrom": 10, "soulsTo": 45, "orbs": 4, "origin": "right" } }
+  ]
+}

@@ -177,9 +177,10 @@ describe('T-AST-VD 版本目录', () => {
     expect(state.layers.find((l) => l.kind === 'vanilla')).toMatchObject({ id: vanillaLayerId(source), name: '26.2', versionId: '26.2-Fabric 0.19.3', gameVersion: '26.2', source: 'local', gameDir: game });
     expect(state.vanilla.baseVersion).toBe('26.2');
     const c = svc.versions();
+    // 同一个游戏版本的纯原版排在加载器目录前面（T-AST-VD-12）
     expect(c.local.map((v) => [v.versionId, v.gameVersion ?? null, v.layerId])).toEqual([
-      ['26.2-Fabric 0.19.3', '26.2', vanillaLayerId(source)],
       ['26.2', null, null],
+      ['26.2-Fabric 0.19.3', '26.2', vanillaLayerId(source)],
     ]);
     svc.close();
   });
@@ -214,10 +215,11 @@ describe('T-AST-VD 版本目录', () => {
     const game = join(dir, 'g');
     makeFakeMinecraft(game, [{ id: '1.20.1', type: 'release', releaseTime: '2023-06-12T13:25:51+00:00', jar: true }]);
     addStubVersion(game, '1.20.1-OptiFine_HD_U_I6', '2024-01-01T00:00:00+00:00');
-    expect((await listVersions(game)).map((v) => v.versionId)).toEqual(['1.20.1-OptiFine_HD_U_I6', '1.20.1']);
+    // 加载器目录按它继承的原版的发布时间排、排在原版后面（T-AST-VD-12）
+    expect((await listVersions(game)).map((v) => v.versionId)).toEqual(['1.20.1', '1.20.1-OptiFine_HD_U_I6']);
     expect(await isClientJar(join(game, 'versions', '1.20.1-OptiFine_HD_U_I6', '1.20.1-OptiFine_HD_U_I6.jar'))).toBe(false);
     expect((await findLatestRelease(game))?.versionId).toBe('1.20.1');
-    await expect(openVanillaLayer((await listVersions(game))[0]!)).rejects.toBeInstanceOf(NotClientJarError);
+    await expect(openVanillaLayer((await listVersions(game)).find((v) => v.versionId === '1.20.1-OptiFine_HD_U_I6')!)).rejects.toBeInstanceOf(NotClientJarError);
 
     const userData = join(dir, 'userData');
     seed(userData, { vanilla: { consent: true, enabled: true, dir: game }, vanillaSources: [], packs: [] });
@@ -227,8 +229,8 @@ describe('T-AST-VD 版本目录', () => {
     expect(settings.resources.vanillaSources).toEqual(before);
     expect(s.layers.filter((l) => l.kind === 'vanilla').map((l) => l.versionId)).toEqual(['1.20.1']);
     expect(svc.versions().local.map((v) => [v.versionId, v.problem ?? null])).toEqual([
-      ['1.20.1-OptiFine_HD_U_I6', 'not-client'],
       ['1.20.1', null],
+      ['1.20.1-OptiFine_HD_U_I6', 'not-client'],
     ]);
     svc.close();
   });

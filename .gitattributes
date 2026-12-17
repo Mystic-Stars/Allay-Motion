@@ -2,3 +2,6 @@
 resources/fonts/** -text
 # 官网的原版素材必须与 jar 里的原始文件逐字节相同（check-provenance 按 SHA-256 核对，docs/decisions.md 官网 · 原版素材）
 apps/website/public/mc/assets/** -text
+# 内置层是生成脚本的产物，check:provenance 按字节比对（docs/decisions.md“地下城模板的素材”）
+resources/builtin-pack/** -text
+docs/review/dungeons/** -text

@@ -40,6 +40,16 @@ export function isResourceId(value: string): boolean {
     .split('/')
     .every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
+/**
+ * 结构 ID（docs/structures.md 6.1）：原版结构 minecraft:<路径>（用户游戏文件里 data/minecraft/structure/ 下的 .nbt），
+ * 或用户导入的 user:<sha256 前 32 位>。和 @allay/assets 的 StructureIdSchema 是同一条规则（这个包不依赖 assets，T-STR-PRM-1 核对两边一致）
+ */
+export const STRUCTURE_ID_RE = /^(?:minecraft:[a-z0-9_-]+(?:\/[a-z0-9_.-]+)*|user:[0-9a-f]{32})$/;
+export function isStructureId(value: string): boolean {
+  if (value.length > 256 || !STRUCTURE_ID_RE.test(value)) return false;
+  return !value.split('/').some((seg) => seg === '.' || seg === '..' || seg.startsWith('.'));
+}
+
 export const COLOR_RE = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 /** 模板包里 assets/ 下的相对路径：段名只含字母数字和 _ - .，不能是 . 或 ..，不能以 / 开头或结尾 */
 export function isSafeAssetPath(path: string): boolean {
@@ -133,7 +143,11 @@ const EasingParam = z.looseObject({
 });
 const DurationParam = z.looseObject({ ...base, type: z.literal('duration'), default: finite, min: finite, max: finite });
 const AngleParam = z.looseObject({ ...base, type: z.literal('angle'), default: finite, snap: z.number().positive().max(360).optional() });
+const StructureParam = z.looseObject({ ...base, type: z.literal('structure'), default: z.string().max(256).refine(isStructureId, 'must be a structure id like minecraft:village/plains/houses/plains_small_house_1'), allowImport: z.boolean().optional() });
 const SeedParam = z.looseObject({ ...base, type: z.literal('seed'), default: z.int() });
+/** 相机路径点（docs/structures.md 13.4）：默认值是清洗过的点（通常为空：用模板自己的镜头），max 是点数上限（≤ 16） */
+const CameraPathPointSchema = z.strictObject({ t: z.number().min(0).max(1), pos: z.tuple([finite, finite, finite]), look: z.tuple([finite, finite, finite]) });
+const CameraPathParam = z.looseObject({ ...base, type: z.literal('cameraPath'), default: z.array(CameraPathPointSchema).max(16), max: z.int().min(1).max(16).optional() });
 
 /**
  * 字体族的写法（font 参数的 family）：
@@ -146,7 +160,7 @@ const SeedParam = z.looseObject({ ...base, type: z.literal('seed'), default: z.i
  */
 export const USER_FONT_RE = /^user:[0-9a-f]{32}$/;
 export function isFontFamily(value: string): boolean {
-  if (value.startsWith('embedded:')) return value === 'embedded:default' || value === 'embedded:uniform';
+  if (value.startsWith('embedded:')) return value === 'embedded:default' || value === 'embedded:uniform' || value === 'embedded:sans';
   return USER_FONT_RE.test(value) || isResourceId(value);
 }
 const fontFamily = z.string().max(256).refine(isFontFamily, 'must be a font id like minecraft:default, embedded:default, system:sans or user:<hash>');
@@ -161,6 +175,21 @@ export const FontDefaultSchema = z.strictObject({
   outline: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'outline must be #RRGGBB').nullable().optional(),
 });
 const FontParam = z.looseObject({ ...base, type: z.literal('font'), default: FontDefaultSchema });
+
+/** 用户皮肤的 ID 是原始 PNG 字节的完整 SHA-256。 */
+export const SkinIdSchema = z.string().length(64).regex(/^[0-9a-f]{64}$/);
+export const SkinModelSchema = z.enum(['wide', 'slim']);
+export const SkinValueSchema = z.discriminatedUnion('source', [
+  z.strictObject({ source: z.literal('default'), model: SkinModelSchema }),
+  z.strictObject({ source: z.literal('user'), id: SkinIdSchema, model: SkinModelSchema }),
+]);
+export type SkinValue = z.infer<typeof SkinValueSchema>;
+const SkinParam = z.looseObject({ ...base, type: z.literal('skin'), default: SkinValueSchema });
+
+export const VideoIdSchema = z.string().length(64).regex(/^[0-9a-f]{64}$/);
+export const VideoValueSchema = z.strictObject({ id: VideoIdSchema, loop: z.boolean(), offset: finite, speed: finite }).nullable();
+export type VideoValue = z.infer<typeof VideoValueSchema>;
+const VideoParam = z.looseObject({ ...base, type: z.literal('video'), default: VideoValueSchema });
 
 export const ParamDefSchema = z.discriminatedUnion('type', [
   NumberParam,
@@ -179,14 +208,18 @@ export const ParamDefSchema = z.discriminatedUnion('type', [
   AngleParam,
   SeedParam,
   FontParam,
+  SkinParam,
+  VideoParam,
+  StructureParam,
+  CameraPathParam,
 ]);
 export type ParamDef = z.infer<typeof ParamDefSchema>;
 export type ParamType = ParamDef['type'];
 export type ParamDefOf<T extends ParamType> = Extract<ParamDef, { type: T }>;
 
-/** 16 种参数类型（4.4；font 是 2026-11 加的） */
+/** manifest 的参数类型（docs/04-templates.md 4.4）。 */
 export const PARAM_TYPES = [
-  'number', 'integer', 'boolean', 'enum', 'color', 'text', 'block', 'blockList', 'item', 'texture', 'sound', 'easing', 'duration', 'angle', 'seed', 'font',
+  'number', 'integer', 'boolean', 'enum', 'color', 'text', 'block', 'blockList', 'item', 'texture', 'sound', 'easing', 'duration', 'angle', 'seed', 'font', 'structure', 'cameraPath', 'skin', 'video',
 ] as const satisfies readonly ParamType[];
 
 // ---- manifest（4.3）----

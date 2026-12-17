@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.like-reminder",
+  "version": "1.0.0",
+  "name": { "zh-CN": "点赞提醒", "en": "Like Reminder" },
+  "description": {
+    "zh-CN": "一颗空的生命值心被一步步填满，满了以后跳一下、迸出几颗小爱心，旁边一行字。",
+    "en": "An empty health heart fills up step by step, then hops and bursts into a few small hearts, with a line of text beside it."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["channel", "reminder", "heart"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" }, "collapsed": true },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true },
+    { "key": "random", "label": { "zh-CN": "随机", "en": "Random" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "label", "type": "text", "label": { "zh-CN": "文字", "en": "Text" }, "hint": { "zh-CN": "心右边的一行字；留空则只有心", "en": "One line to the right of the heart; leave empty for the heart only" }, "group": "content", "default": { "zh-CN": "点赞", "en": "Like" }, "maxLength": 40 },
+    { "key": "heartStyle", "type": "enum", "label": { "zh-CN": "心的样子", "en": "Heart style" }, "group": "look", "default": "normal", "options": [{ "value": "normal", "label": { "zh-CN": "普通", "en": "Normal" } }, { "value": "hardcore", "label": { "zh-CN": "极限模式", "en": "Hardcore" } }, { "value": "absorbing", "label": { "zh-CN": "伤害吸收（金心）", "en": "Absorption (golden)" } }, { "value": "frozen", "label": { "zh-CN": "冰冻", "en": "Frozen" } }, { "value": "poisoned", "label": { "zh-CN": "中毒", "en": "Poisoned" } }, { "value": "withered", "label": { "zh-CN": "凋零", "en": "Withered" } }] },
+    { "key": "fillMode", "type": "enum", "label": { "zh-CN": "怎么填", "en": "Fill" }, "hint": { "zh-CN": "从下往上一行行填，或者游戏里回血那样先半颗再一颗", "en": "Row by row from the bottom, or half then whole as when healing in the game" }, "group": "look", "default": "rise", "options": [{ "value": "rise", "label": { "zh-CN": "从下往上", "en": "Rising" } }, { "value": "halves", "label": { "zh-CN": "半颗、一颗", "en": "Half, then whole" } }] },
+    { "key": "fillSteps", "type": "integer", "label": { "zh-CN": "填几步", "en": "Fill steps" }, "hint": { "zh-CN": "心一共 9 行像素", "en": "The heart is 9 pixel rows tall" }, "group": "look", "default": 3, "min": 1, "max": 9, "visibleWhen": { "key": "fillMode", "equals": "rise" } },
+    { "key": "burst", "type": "integer", "label": { "zh-CN": "迸出的小爱心", "en": "Burst hearts" }, "hint": { "zh-CN": "满了以后飞出来几颗；0 不迸发", "en": "How many fly out once full; 0 for none" }, "group": "look", "default": 7, "min": 0, "max": 12 },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "bottomLeft", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位；放不下时自动缩小", "en": "Design units per GUI pixel; shrinks automatically when it does not fit" }, "group": "layout", "default": 16, "min": 2, "max": 24, "step": 1, "ui": "slider" },
+    { "key": "labelColor", "type": "color", "label": { "zh-CN": "文字颜色", "en": "Text color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "界面上的字带阴影", "en": "HUD text has a shadow" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "前 60% 里填满，然后跳一下、迸发", "en": "Fills within the first 60%, then hops and bursts" }, "group": "timing", "default": 2.4, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.4, "min": 0.1, "max": 3 },
+    { "key": "fillSound", "type": "sound", "label": { "zh-CN": "每填一步", "en": "Fill step sound" }, "hint": { "zh-CN": "音调一步比一步高", "en": "Pitch rises with each step" }, "group": "sound", "default": "minecraft:entity.experience_orb.pickup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "burstSound", "type": "sound", "label": { "zh-CN": "满了的声音", "en": "Full sound" }, "group": "sound", "default": "minecraft:entity.player.levelup" },
+    { "key": "burstVolume", "type": "number", "label": { "zh-CN": "满了的音量", "en": "Full volume" }, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "hint": { "zh-CN": "小爱心飞出去的方向和快慢", "en": "Directions and speeds of the small hearts" }, "group": "random", "default": 81 }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "golden-heart", "name": { "zh-CN": "金心、居中大号", "en": "Golden heart, big and centered" }, "params": { "heartStyle": "absorbing", "anchor": "center", "guiScale": 24, "fillSteps": 9, "label": { "zh-CN": "点个赞吧", "en": "Leave a like" }, "labelColor": "#FFFF55" } },
+    { "key": "hardcore-heal", "name": { "zh-CN": "极限模式回血（半颗、一颗）", "en": "Hardcore heal (half, then whole)" }, "params": { "heartStyle": "hardcore", "fillMode": "halves", "burst": 4, "burstSound": "minecraft:entity.experience_orb.pickup" } },
+    { "key": "heart-only", "name": { "zh-CN": "只有心（右上角）", "en": "Heart only (top right)" }, "params": { "label": "", "anchor": "topRight", "guiScale": 12 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "labelFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

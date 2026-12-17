@@ -1,0 +1,143 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.painting-zoom",
+  "version": "1.0.0",
+  "name": { "zh-CN": "入画", "en": "Into the Painting" },
+  "description": {
+    "zh-CN": "方块墙上挂上一幅画，镜头从斜前方推进，直到画铺满画面；退出时从另一幅画里往后拉出来，露出墙再淡出。",
+    "en": "A painting is hung on a block wall and the camera pushes in from an angle until the painting fills the frame; on the way out it pulls back out of another painting, revealing the wall before fading away."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["items", "painting", "zoom"],
+  "groups": [
+    { "key": "painting", "label": { "zh-CN": "画", "en": "Painting" } },
+    { "key": "wall", "label": { "zh-CN": "墙", "en": "Wall" } },
+    { "key": "camera", "label": { "zh-CN": "镜头", "en": "Camera" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    {
+      "key": "painting",
+      "type": "enum",
+      "label": { "zh-CN": "进入的画", "en": "Painting in" },
+      "hint": { "zh-CN": "镜头推进去的那幅；括号里是尺寸（格）。画越接近画面的比例，铺满时裁掉的越少", "en": "The one the camera pushes into; the size in blocks is in brackets. The closer it is to the frame's shape, the less is cropped when it fills the frame" },
+      "group": "painting",
+      "default": "sunset",
+      "options": [
+        { "value": "kebab", "label": { "zh-CN": "kebab（1 × 1）", "en": "kebab (1 × 1)" } },
+        { "value": "aztec", "label": { "zh-CN": "aztec（1 × 1）", "en": "aztec (1 × 1)" } },
+        { "value": "alban", "label": { "zh-CN": "alban（1 × 1）", "en": "alban (1 × 1)" } },
+        { "value": "bomb", "label": { "zh-CN": "bomb（1 × 1）", "en": "bomb (1 × 1)" } },
+        { "value": "plant", "label": { "zh-CN": "plant（1 × 1）", "en": "plant (1 × 1)" } },
+        { "value": "wasteland", "label": { "zh-CN": "wasteland（1 × 1）", "en": "wasteland (1 × 1)" } },
+        { "value": "pool", "label": { "zh-CN": "pool（2 × 1）", "en": "pool (2 × 1)" } },
+        { "value": "courbet", "label": { "zh-CN": "courbet（2 × 1）", "en": "courbet (2 × 1)" } },
+        { "value": "sea", "label": { "zh-CN": "sea（2 × 1）", "en": "sea (2 × 1)" } },
+        { "value": "sunset", "label": { "zh-CN": "sunset（2 × 1）", "en": "sunset (2 × 1)" } },
+        { "value": "creebet", "label": { "zh-CN": "creebet（2 × 1）", "en": "creebet (2 × 1)" } },
+        { "value": "wanderer", "label": { "zh-CN": "wanderer（1 × 2）", "en": "wanderer (1 × 2)" } },
+        { "value": "graham", "label": { "zh-CN": "graham（1 × 2）", "en": "graham (1 × 2)" } },
+        { "value": "match", "label": { "zh-CN": "match（2 × 2）", "en": "match (2 × 2)" } },
+        { "value": "bust", "label": { "zh-CN": "bust（2 × 2）", "en": "bust (2 × 2)" } },
+        { "value": "stage", "label": { "zh-CN": "stage（2 × 2）", "en": "stage (2 × 2)" } },
+        { "value": "void", "label": { "zh-CN": "void（2 × 2）", "en": "void (2 × 2)" } },
+        { "value": "skull_and_roses", "label": { "zh-CN": "skull_and_roses（2 × 2）", "en": "skull_and_roses (2 × 2)" } },
+        { "value": "wither", "label": { "zh-CN": "wither（2 × 2）", "en": "wither (2 × 2)" } },
+        { "value": "fighters", "label": { "zh-CN": "fighters（4 × 2）", "en": "fighters (4 × 2)" } },
+        { "value": "changing", "label": { "zh-CN": "changing（4 × 2，1.21 起）", "en": "changing (4 × 2, 1.21+)" } },
+        { "value": "skeleton", "label": { "zh-CN": "skeleton（4 × 3）", "en": "skeleton (4 × 3)" } },
+        { "value": "donkey_kong", "label": { "zh-CN": "donkey_kong（4 × 3）", "en": "donkey_kong (4 × 3)" } },
+        { "value": "bouquet", "label": { "zh-CN": "bouquet（3 × 3，1.21 起）", "en": "bouquet (3 × 3, 1.21+)" } },
+        { "value": "sunflowers", "label": { "zh-CN": "sunflowers（3 × 3，1.21 起）", "en": "sunflowers (3 × 3, 1.21+)" } },
+        { "value": "backyard", "label": { "zh-CN": "backyard（3 × 4，1.21 起）", "en": "backyard (3 × 4, 1.21+)" } },
+        { "value": "pond", "label": { "zh-CN": "pond（3 × 4，1.21 起）", "en": "pond (3 × 4, 1.21+)" } },
+        { "value": "pointer", "label": { "zh-CN": "pointer（4 × 4）", "en": "pointer (4 × 4)" } },
+        { "value": "pigscene", "label": { "zh-CN": "pigscene（4 × 4）", "en": "pigscene (4 × 4)" } },
+        { "value": "burning_skull", "label": { "zh-CN": "burning_skull（4 × 4）", "en": "burning_skull (4 × 4)" } }
+      ]
+    },
+    {
+      "key": "paintingOut",
+      "type": "enum",
+      "label": { "zh-CN": "退出的画", "en": "Painting out" },
+      "hint": { "zh-CN": "剪辑点之后镜头从这幅画里退出来", "en": "After the cut the camera pulls back out of this one" },
+      "group": "painting",
+      "default": "fighters",
+      "options": [
+        { "value": "kebab", "label": { "zh-CN": "kebab（1 × 1）", "en": "kebab (1 × 1)" } },
+        { "value": "aztec", "label": { "zh-CN": "aztec（1 × 1）", "en": "aztec (1 × 1)" } },
+        { "value": "alban", "label": { "zh-CN": "alban（1 × 1）", "en": "alban (1 × 1)" } },
+        { "value": "bomb", "label": { "zh-CN": "bomb（1 × 1）", "en": "bomb (1 × 1)" } },
+        { "value": "plant", "label": { "zh-CN": "plant（1 × 1）", "en": "plant (1 × 1)" } },
+        { "value": "wasteland", "label": { "zh-CN": "wasteland（1 × 1）", "en": "wasteland (1 × 1)" } },
+        { "value": "pool", "label": { "zh-CN": "pool（2 × 1）", "en": "pool (2 × 1)" } },
+        { "value": "courbet", "label": { "zh-CN": "courbet（2 × 1）", "en": "courbet (2 × 1)" } },
+        { "value": "sea", "label": { "zh-CN": "sea（2 × 1）", "en": "sea (2 × 1)" } },
+        { "value": "sunset", "label": { "zh-CN": "sunset（2 × 1）", "en": "sunset (2 × 1)" } },
+        { "value": "creebet", "label": { "zh-CN": "creebet（2 × 1）", "en": "creebet (2 × 1)" } },
+        { "value": "wanderer", "label": { "zh-CN": "wanderer（1 × 2）", "en": "wanderer (1 × 2)" } },
+        { "value": "graham", "label": { "zh-CN": "graham（1 × 2）", "en": "graham (1 × 2)" } },
+        { "value": "match", "label": { "zh-CN": "match（2 × 2）", "en": "match (2 × 2)" } },
+        { "value": "bust", "label": { "zh-CN": "bust（2 × 2）", "en": "bust (2 × 2)" } },
+        { "value": "stage", "label": { "zh-CN": "stage（2 × 2）", "en": "stage (2 × 2)" } },
+        { "value": "void", "label": { "zh-CN": "void（2 × 2）", "en": "void (2 × 2)" } },
+        { "value": "skull_and_roses", "label": { "zh-CN": "skull_and_roses（2 × 2）", "en": "skull_and_roses (2 × 2)" } },
+        { "value": "wither", "label": { "zh-CN": "wither（2 × 2）", "en": "wither (2 × 2)" } },
+        { "value": "fighters", "label": { "zh-CN": "fighters（4 × 2）", "en": "fighters (4 × 2)" } },
+        { "value": "changing", "label": { "zh-CN": "changing（4 × 2，1.21 起）", "en": "changing (4 × 2, 1.21+)" } },
+        { "value": "skeleton", "label": { "zh-CN": "skeleton（4 × 3）", "en": "skeleton (4 × 3)" } },
+        { "value": "donkey_kong", "label": { "zh-CN": "donkey_kong（4 × 3）", "en": "donkey_kong (4 × 3)" } },
+        { "value": "bouquet", "label": { "zh-CN": "bouquet（3 × 3，1.21 起）", "en": "bouquet (3 × 3, 1.21+)" } },
+        { "value": "sunflowers", "label": { "zh-CN": "sunflowers（3 × 3，1.21 起）", "en": "sunflowers (3 × 3, 1.21+)" } },
+        { "value": "backyard", "label": { "zh-CN": "backyard（3 × 4，1.21 起）", "en": "backyard (3 × 4, 1.21+)" } },
+        { "value": "pond", "label": { "zh-CN": "pond（3 × 4，1.21 起）", "en": "pond (3 × 4, 1.21+)" } },
+        { "value": "pointer", "label": { "zh-CN": "pointer（4 × 4）", "en": "pointer (4 × 4)" } },
+        { "value": "pigscene", "label": { "zh-CN": "pigscene（4 × 4）", "en": "pigscene (4 × 4)" } },
+        { "value": "burning_skull", "label": { "zh-CN": "burning_skull（4 × 4）", "en": "burning_skull (4 × 4)" } }
+      ]
+    },
+    { "key": "image", "type": "texture", "label": { "zh-CN": "自己的图片", "en": "Your own image" }, "hint": { "zh-CN": "代替进入的那幅画（比如上一集的封面）；不选就用原版的画", "en": "Replaces the painting you push into (a thumbnail of the last episode, say); leave empty to use the vanilla painting" }, "group": "painting", "default": "", "allowFile": true },
+    {
+      "key": "imageShape",
+      "type": "enum",
+      "label": { "zh-CN": "图片的画框", "en": "Image frame" },
+      "hint": { "zh-CN": "自己的图片按这个比例挂上墙（格）", "en": "Your image hangs on the wall at this shape (in blocks)" },
+      "group": "painting",
+      "default": "16x9",
+      "visibleWhen": { "key": "image", "not": "" },
+      "options": [
+        { "value": "1x1", "label": { "zh-CN": "1 × 1", "en": "1 × 1" } },
+        { "value": "2x1", "label": { "zh-CN": "2 × 1", "en": "2 × 1" } },
+        { "value": "1x2", "label": { "zh-CN": "1 × 2", "en": "1 × 2" } },
+        { "value": "4x3", "label": { "zh-CN": "4 × 3", "en": "4 × 3" } },
+        { "value": "3x4", "label": { "zh-CN": "3 × 4", "en": "3 × 4" } },
+        { "value": "16x9", "label": { "zh-CN": "16 : 9（4 × 2.25）", "en": "16:9 (4 × 2.25)" } }
+      ]
+    },
+    { "key": "wall", "type": "block", "label": { "zh-CN": "墙的方块", "en": "Wall block" }, "hint": { "zh-CN": "平铺这个方块的正面；没有原版素材时是纯色的墙", "en": "Tiles the block's front face; a plain wall without vanilla assets" }, "group": "wall", "default": "minecraft:oak_planks" },
+    { "key": "startSize", "type": "number", "label": { "zh-CN": "起始大小", "en": "Starting size" }, "hint": { "zh-CN": "一开始画占画面的比例（较大的那个方向）", "en": "How much of the frame the painting takes up at first (along its larger side)" }, "group": "camera", "default": 0.4, "min": 0.15, "max": 0.8, "step": 0.01, "ui": "slider" },
+    { "key": "perspective", "type": "number", "label": { "zh-CN": "透视", "en": "Perspective" }, "hint": { "zh-CN": "相机的垂直视角；越大推进时越有纵深", "en": "Vertical field of view; larger angles give the push more depth" }, "group": "camera", "default": 40, "min": 20, "max": 70, "step": 1, "unit": "°" },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "推进缓动", "en": "Push easing" }, "hint": { "zh-CN": "推进的节奏（按距离的对数）；拉远时倒过来", "en": "Pace of the push (on the log of the distance); reversed for the pull-back" }, "group": "camera", "default": "quadIn" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.3, "min": 0.4, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 0.2, "min": 0, "max": 2 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 1, "min": 0.4, "max": 4 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "挂画音效", "en": "Hanging sound" }, "hint": { "zh-CN": "画挂上墙的那一刻", "en": "When the painting goes up on the wall" }, "group": "sound", "default": "minecraft:entity.painting.place" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "kebab-stone", "name": { "zh-CN": "石砖墙上的小画", "en": "Small painting on stone bricks" }, "params": { "painting": "kebab", "paintingOut": "aztec", "wall": "minecraft:stone_bricks", "startSize": 0.25 } },
+    { "key": "big-pointer", "name": { "zh-CN": "大画：Pointer 到 Pigscene", "en": "Big paintings: Pointer to Pigscene" }, "params": { "painting": "pointer", "paintingOut": "pigscene", "wall": "minecraft:dark_oak_planks", "startSize": 0.6 } },
+    { "key": "wanderer-quartz", "name": { "zh-CN": "竖画 Wanderer（石英墙）", "en": "Tall Wanderer (quartz wall)" }, "params": { "painting": "wanderer", "paintingOut": "graham", "wall": "minecraft:quartz_block" } },
+    { "key": "slow-gallery", "name": { "zh-CN": "慢慢走进画廊", "en": "Slow gallery walk" }, "params": { "painting": "skeleton", "paintingOut": "donkey_kong", "wall": "minecraft:white_wool", "inDuration": 2.6, "hold": 0.3, "outDuration": 2, "easing": "cubicInOut", "perspective": 55 } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

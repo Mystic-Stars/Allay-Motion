@@ -8,7 +8,7 @@
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { sampleIndices } from '../../_lib/src/cues';
 import { num } from '../../_lib/src/gui-kit';
-import { frameUniforms, GLSL_COMMON, linearColor, optionalTexture, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
+import { animatedFrame, GLSL_COMMON, linearColor, optionalTexture, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
 import { fitLife, particleBatch } from '../../_lib/src/shader-particles';
 import { eased, transitionWindows } from '../../_lib/src/timing';
 import { convertAt, LINGER, recedeAt, recedeThreshold, seedCells, spreadThreshold, spreadTimes } from './layout';
@@ -29,15 +29,21 @@ uniform float uPulse;
 uniform float uVeinWidth;
 uniform sampler2D uSculk;
 uniform vec2 uSculkOff;
+uniform vec2 uSculkNext;
 uniform vec2 uSculkRep;
+uniform float uSculkMix;
 uniform float uHasSculk;
 uniform sampler2D uVein;
 uniform vec2 uVeinOff;
+uniform vec2 uVeinNext;
 uniform vec2 uVeinRep;
+uniform float uVeinMix;
 uniform float uHasVein;
 uniform sampler2D uBloom;
 uniform vec2 uBloomOff;
+uniform vec2 uBloomNext;
 uniform vec2 uBloomRep;
+uniform float uBloomMix;
 uniform sampler2D uCatalyst;
 uniform float uHasCatalyst;
 uniform vec3 uBase;
@@ -54,9 +60,9 @@ float timeAt(ivec2 c) {
 vec3 sculkAt(vec2 g, ivec2 c, float s) {
   vec3 col;
   if (s < 1e-6 && uHasCatalyst > 0.5) {
-    col = uLeaving < 0.5 ? tileFrame(uBloom, uBloomOff, uBloomRep, g).rgb : texture2D(uCatalyst, fract(g)).rgb;
+    col = uLeaving < 0.5 ? tileFrameMix(uBloom, uBloomOff, uBloomNext, uBloomRep, uBloomMix, g).rgb : textureGrad(uCatalyst, fract(g), dFdx(g), dFdy(g)).rgb;
   } else if (uHasSculk > 0.5) {
-    col = tileFrame(uSculk, uSculkOff, uSculkRep, g).rgb;
+    col = tileFrameMix(uSculk, uSculkOff, uSculkNext, uSculkRep, uSculkMix, g).rgb;
   } else {
     col = uBase * (0.8 + 0.4 * rand2(c, uint(uSeed)));
     if (s < 1e-6) col = mix(col, uGlow, step(max(abs(fract(g.x) - 0.5), abs(fract(g.y) - 0.5)), 0.18) * 0.8);
@@ -110,7 +116,7 @@ void main() {
       if (d < uA && f.y < (uA - d) / uLead * uVeinWidth) reach = 1.0;
       if (u < uA && 1.0 - f.y < (uA - u) / uLead * uVeinWidth) reach = 1.0;
       if (reach > 0.5 && veinAt(g, c) > 0.5) {
-        col = uHasVein > 0.5 ? tileFrame(uVein, uVeinOff, uVeinRep, g).rgb : uGlow * 0.7;
+        col = uHasVein > 0.5 ? tileFrameMix(uVein, uVeinOff, uVeinNext, uVeinRep, uVeinMix, g).rgb : uGlow * 0.7;
         alpha = 1.0;
       }
     }
@@ -124,7 +130,7 @@ void main() {
       col *= 1.0 + pulse * (0.4 + 2.5 * luma(col));
       alpha = 1.0;
     } else if (uB - order < uLinger && veinAt(g, c) > 0.5) {
-      col = uHasVein > 0.5 ? tileFrame(uVein, uVeinOff, uVeinRep, g).rgb : uGlow * 0.7;
+      col = uHasVein > 0.5 ? tileFrameMix(uVein, uVeinOff, uVeinNext, uVeinRep, uVeinMix, g).rgb : uGlow * 0.7;
       alpha = 1.0 - (uB - order) / uLinger;
     }
   }
@@ -224,9 +230,9 @@ const template: TemplateModule = {
     const vein = await optionalTexture(ctx, ['minecraft:block/sculk_vein']);
     const bloom = await optionalTexture(ctx, ['minecraft:block/sculk_catalyst_top_bloom']);
     const catalyst = await optionalTexture(ctx, ['minecraft:block/sculk_catalyst_top']);
-    const fs = frameUniforms(ctx, sculk);
-    const fv = frameUniforms(ctx, vein);
-    const fb = frameUniforms(ctx, bloom);
+    const fs = animatedFrame(ctx, sculk);
+    const fv = animatedFrame(ctx, vein);
+    const fb = animatedFrame(ctx, bloom);
     const glow = linearColor(ctx, params.glowColor, '#29DFEB');
     const u = {
       uTimes: { value: timeTex },
@@ -244,15 +250,21 @@ const template: TemplateModule = {
       uVeinWidth: { value: num(params.veinWidth, 1) },
       uSculk: { value: sculk },
       uSculkOff: fs.off,
+      uSculkNext: fs.next,
       uSculkRep: fs.rep,
+      uSculkMix: fs.mix,
       uHasSculk: { value: sculk ? 1 : 0 },
       uVein: { value: vein },
       uVeinOff: fv.off,
+      uVeinNext: fv.next,
       uVeinRep: fv.rep,
+      uVeinMix: fv.mix,
       uHasVein: { value: vein ? 1 : 0 },
       uBloom: { value: bloom },
       uBloomOff: fb.off,
+      uBloomNext: fb.next,
       uBloomRep: fb.rep,
+      uBloomMix: fb.mix,
       uCatalyst: { value: catalyst },
       uHasCatalyst: { value: bloom && catalyst ? 1 : 0 },
       uBase: { value: linearColor(ctx, '#0B1E26', '#0B1E26') },
@@ -322,6 +334,9 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: win.cutTime,
       update(t: number) {
+        fs.update(t);
+        fv.update(t);
+        fb.update(t);
         const leaving = t > win.cutTime;
         u.uLeaving.value = leaving ? 1 : 0;
         u.uA.value = spreadThreshold(eased(t, win.in, ease));

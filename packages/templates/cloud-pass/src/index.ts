@@ -8,13 +8,14 @@ import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/temp
 import { num, str } from '../../_lib/src/gui-kit';
 import { GLSL_COMMON, linearColor, optionalTexture, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
 import { eased, transitionWindows } from '../../_lib/src/timing';
-import { approach, CLOUD_CELL, CLOUD_HEIGHT, DIRECTIONS, FOG_END, FOV, leave, PITCH, startDistance, whiteout } from './layout';
+import { approach, CLOUD_CELL, CLOUD_HEIGHT, CORE_SPAN, coreCells, DIRECTIONS, FOG_END, leave, mistLattice, PITCH, startDistance, verticalFov, whiteout } from './layout';
 
 const FRAGMENT = /* glsl */ `
 ${GLSL_COMMON}
 #define CELL ${CLOUD_CELL.toFixed(1)}
 #define SLAB ${CLOUD_HEIGHT.toFixed(1)}
 #define FOG_END ${FOG_END.toFixed(1)}
+#define CORE_SPAN ${CORE_SPAN}
 uniform vec3 uCam;
 uniform vec3 uFwd;
 uniform vec3 uUp;
@@ -28,16 +29,21 @@ uniform float uPresence;
 uniform float uScroll;
 uniform float uSeed;
 uniform float uTime;
+uniform sampler2D uCoreCells;
+uniform vec2 uCoreFrom;
+uniform sampler2D uMist;
+uniform vec2 uMistFrom;
 varying vec2 vUv;
 
-uniform vec2 uCore;
-bool cloudy(ivec2 c) {
-  // 镜头穿过的地方一定有一大团云（原版的云图上那里可能正好是空的）：半径三格多、边缘按噪声参差的一团
-  vec2 dc = vec2(c) + 0.5 - uCore;
-  if (length(dc) < 3.4 * (0.7 + 0.6 * vnoise(vec2(c) * 0.45, uint(uSeed) ^ 0x5cu))) return true;
-  vec2 size = vec2(textureSize(uMap, 0));
+/** size 是云图的尺寸（每个像素调一次 textureSize，不在每一步里调） */
+bool cloudy(ivec2 c, vec2 size) {
+  // 镜头穿过的地方一定有一大团云（原版的云图上那里可能正好是空的）：半径三格多、边缘按噪声参差的一团。
+  // 哪些格子在这一团里在 setup 里算好（layout.ts 的 coreCells）：原来每一步视线都算一个值噪声，是核显上的大头
+  ivec2 k = c - ivec2(uCoreFrom);
+  if (k.x >= 0 && k.y >= 0 && k.x < CORE_SPAN && k.y < CORE_SPAN && texelFetch(uCoreCells, k, 0).r > 0.5) return true;
   ivec2 m = ivec2(mod(vec2(c), size));
-  return texelFetch(uMap, m, 0).a > 0.5 && rand2(c, uint(uSeed)) < uDensity;
+  // 云量为 1 时每块都留（rand2 < 1 恒成立），不用算散列
+  return texelFetch(uMap, m, 0).a > 0.5 && (uDensity >= 1.0 || rand2(c, uint(uSeed)) < uDensity);
 }
 
 /** 视线碰到的第一块云：rgb 是颜色（已经乘了面的明暗），a 是不透明度（随距离淡进雾里） */
@@ -62,12 +68,13 @@ vec4 march(vec3 o, vec3 d) {
     tmax = t;
   }
   if (tmax < tmin) return vec4(0.0);
+  vec2 size = vec2(textureSize(uMap, 0));
   vec3 p = o + d * tmin;
   vec2 q = vec2(p.x + uScroll, p.z) / CELL;
   ivec2 c = ivec2(floor(q));
   float fog = 1.0 - smoothstep(FOG_END * 0.3, FOG_END, tmin);
   if (uFancy < 0.5) {
-    return cloudy(c) ? vec4(uColor * 0.95, 0.8 * fog) : vec4(0.0);
+    return cloudy(c, size) ? vec4(uColor * 0.95, 0.8 * fog) : vec4(0.0);
   }
   vec2 dq = d.xz / CELL;
   ivec2 st = ivec2(dq.x >= 0.0 ? 1 : -1, dq.y >= 0.0 ? 1 : -1);
@@ -81,7 +88,7 @@ vec4 march(vec3 o, vec3 d) {
   if (tmin <= 0.0) shade = 1.0;
   for (int i = 0; i < 48; i++) {
     if (t > tmax) break;
-    if (cloudy(c)) {
+    if (cloudy(c, size)) {
       float f = 1.0 - smoothstep(FOG_END * 0.3, FOG_END, t);
       return vec4(uColor * shade, 0.8 * f);
     }
@@ -100,6 +107,19 @@ vec4 march(vec3 o, vec3 d) {
   return vec4(0.0);
 }
 
+/** 在云里时的明暗：值噪声，格点值在 setup 里算好（layout.ts 的 mistLattice），插值同 vnoise */
+float mistAt(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  ivec2 c = ivec2(i - uMistFrom);
+  float a = texelFetch(uMist, c, 0).r;
+  float b = texelFetch(uMist, c + ivec2(1, 0), 0).r;
+  float d = texelFetch(uMist, c + ivec2(0, 1), 0).r;
+  float e = texelFetch(uMist, c + ivec2(1, 1), 0).r;
+  return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+}
+
 void main() {
   vec4 col = vec4(0.0);
   if (uWhite < 0.999) {
@@ -111,7 +131,7 @@ void main() {
   }
   // 在云里：整个画面白掉，带一点缓缓飘过的明暗
   if (uWhite > 0.0) {
-    float mist = vnoise(vec2(vUv.x * 3.0, vUv.y * 2.0 - uTime * 0.8), uint(uSeed) ^ 0x3du);
+    float mist = mistAt(vec2(vUv.x * 3.0, vUv.y * 2.0 - uTime * 0.8));
     col = over(pm(uColor * (0.93 + 0.07 * mist), uWhite), col);
   }
   if (col.a <= 0.0) discard;
@@ -152,17 +172,33 @@ const template: TemplateModule = {
     }
 
     const pitch = ((direction === 'down' ? -PITCH : PITCH) * Math.PI) / 180;
-    const distance = startDistance();
+    const vfov = verticalFov(stage.width / stage.height);
+    const distance = startDistance(vfov);
     const middle = CLOUD_HEIGHT / 2;
     const drift = num(params.speed, 1) * 12;
-    // 穿过的那一点（云图坐标，格子为单位）：剪辑点时镜头所在的位置
-    const core = [0.6 * win.cutTime, drift * win.cutTime];
+    // 穿过的那一点（云图坐标，以云块为单位）：剪辑点时镜头所在的位置。那一团云占哪些格、在云里时明暗的噪声格点在这里算好
+    const seed = shaderSeed(params.seed);
+    const core = coreCells((0.6 * win.cutTime) / CLOUD_CELL, (drift * win.cutTime) / CLOUD_CELL, seed);
+    const mist = mistLattice(win.duration, seed);
+    const floatTexture = (data: Float32Array, width: number, height: number) => {
+      const tex = new THREE.DataTexture(data, width, height, THREE.RedFormat, THREE.FloatType);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      return tex;
+    };
+    const coreTex = floatTexture(core.data, CORE_SPAN, CORE_SPAN);
+    const mistTex = floatTexture(mist.data, mist.cols, mist.rows);
     const u = {
-      uCore: { value: new THREE.Vector2(core[0]! / CLOUD_CELL, core[1]! / CLOUD_CELL) },
+      uCoreCells: { value: coreTex },
+      uCoreFrom: { value: new THREE.Vector2(core.x0, core.y0) },
+      uMist: { value: mistTex },
+      uMistFrom: { value: new THREE.Vector2(mist.x0, mist.y0) },
       uCam: { value: new THREE.Vector3() },
       uFwd: { value: new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)) },
       uUp: { value: new THREE.Vector3(0, Math.cos(pitch), -Math.sin(pitch)) },
-      uTanHalf: { value: Math.tan(((FOV / 2) * Math.PI) / 180) },
+      uTanHalf: { value: Math.tan(((vfov / 2) * Math.PI) / 180) },
       uMap: { value: map },
       uFancy: { value: fancy ? 1 : 0 },
       uDensity: { value: num(params.density, 1) },
@@ -170,7 +206,7 @@ const template: TemplateModule = {
       uWhite: { value: 0 },
       uPresence: { value: 1 },
       uScroll: { value: 0 },
-      uSeed: { value: shaderSeed(params.seed) },
+      uSeed: { value: seed },
       uTime: { value: 0 },
     };
     const quad = shaderQuad(ctx, { fragment: FRAGMENT, uniforms: u });
@@ -205,6 +241,8 @@ const template: TemplateModule = {
       dispose() {
         quad.dispose();
         own?.dispose();
+        coreTex.dispose();
+        mistTex.dispose();
       },
     };
   },

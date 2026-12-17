@@ -15,8 +15,8 @@ files:
   - package.json
   - "!node_modules{,/**/*}"
 asar: true
-# FFmpeg 作为独立的可执行文件随包分发（05-export.md 5.6、09-compliance.md 9.9），附 LGPL 许可全文和构建来源。
-# 来自 pnpm ffmpeg:fetch，按平台放在 win.extraResources、mac.extraResources 里；ffprobe 只给测试用，不进安装包。
+# ffmpeg 和视频库读取元数据用的 ffprobe 来自 pnpm ffmpeg:fetch 的同一构建。
+# 两者按平台随包分发，附 LGPL 许可全文和构建来源（05-export.md 5.6、09-compliance.md 9.9）。
 extraResources:
   # 内嵌的 GNU Unifont（OFL-1.1 与 GPLv2+ 双许可）：原样分发一份、附许可全文，所有模板共用（docs/decisions.md“内嵌 Unifont 与两种字体模式”）。
   # 放在顶层的 extraResources，Windows 和 macOS 都带
@@ -25,6 +25,12 @@ extraResources:
     filter:
       - unifont/unifont-18.0.01.otf
       - unifont/OFL.txt
+  # 内置层（docs/03-assets.md 3.2）：地下城模板的自建素材，pnpm dungeons:gen 的产物，提交在仓库里
+  # （用户 2026-11-30 批准的 M2a 破例，docs/decisions.md“地下城模板的素材：自建 + Java 原版替代”）
+  - from: ../../resources/builtin-pack
+    to: builtin-pack
+    filter:
+      - "**/*"
   # 内置模板包（pnpm templates:build 的产物，docs/04-templates.md 4.9）：应用把它当作只读的模板来源
   - from: ../../resources/templates
     to: templates
@@ -69,6 +75,7 @@ win:
       to: ffmpeg/win32-x64
       filter:
         - ffmpeg.exe
+        - ffprobe.exe
         - LICENSE.txt
         - build.json
   # 第三方许可的纯文本版（09-compliance.md 9.7），由 scripts/dist-extras.ts 生成，放在安装目录的根上（和 exe、LICENSES.chromium.html 在一起）
@@ -97,6 +104,7 @@ mac:
       to: ffmpeg/darwin-${arch}
       filter:
         - ffmpeg
+        - ffprobe
         - LICENSE.txt
         - build.json
     # 第三方许可：.app 里只能放进 Contents/Resources（Contents 下的散文件会破坏签名的封装），

@@ -1,0 +1,62 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.precipitation",
+  "version": "1.0.0",
+  "name": {"zh-CN": "雨雪", "en": "Rain & Snow"},
+  "description": {
+    "zh-CN": "原版的雨或雪一列列落满画面，远近几层，可以随风斜着下；下雨时底部的地面上溅起水花。",
+    "en": "Vanilla rain or snow falls across the screen in columns, in near and far layers, optionally slanted by wind; rain splashes up from the ground at the bottom."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["particles", "weather", "rain", "snow"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "天气", "en": "Weather"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {
+      "key": "kind",
+      "type": "enum",
+      "label": {"zh-CN": "天气", "en": "Weather"},
+      "group": "content",
+      "default": "rain",
+      "options": [
+        {"value": "rain", "label": {"zh-CN": "雨", "en": "Rain"}},
+        {"value": "snow", "label": {"zh-CN": "雪", "en": "Snow"}}
+      ]
+    },
+    {"key": "intensity", "type": "number", "label": {"zh-CN": "强度", "en": "Intensity"}, "hint": {"zh-CN": "有雨（雪）的列有多少、有多浓；也影响水花的多少", "en": "How many columns have rain (snow) and how dense it is; also scales the splashes"}, "group": "content", "default": 0.8, "min": 0.1, "max": 1, "step": 0.05, "ui": "slider"},
+    {"key": "wind", "type": "number", "label": {"zh-CN": "风", "en": "Wind"}, "hint": {"zh-CN": "雨丝往哪边斜：负数往左、正数往右，±1 是 30°。原版的雨是竖直落下的", "en": "Slant: negative leans left, positive right, ±1 is 30°. Vanilla rain falls straight down"}, "group": "content", "default": 0.15, "min": -1, "max": 1, "step": 0.05, "ui": "slider"},
+    {"key": "layers", "type": "integer", "label": {"zh-CN": "层数", "en": "Layers"}, "hint": {"zh-CN": "远近几层：远一层的列窄一半左右、更淡", "en": "Near-to-far layers; each farther layer is about half as wide and fainter"}, "group": "content", "default": 3, "min": 1, "max": 4, "ui": "slider"},
+    {"key": "splashes", "type": "number", "label": {"zh-CN": "水花", "en": "Splashes"}, "hint": {"zh-CN": "底部地面上溅起的水花有多少；0 是不要", "en": "How many splashes jump up from the ground; 0 for none"}, "group": "content", "default": 1, "min": 0, "max": 2, "step": 0.05, "ui": "slider", "visibleWhen": {"key": "kind", "equals": "rain"}},
+    {"key": "ground", "type": "number", "label": {"zh-CN": "地面高度", "en": "Ground height"}, "hint": {"zh-CN": "水花落在画面底部多高的一条里（占画面高度）", "en": "Height of the strip at the bottom where splashes land, as a share of the screen height"}, "group": "look", "default": 0.22, "min": 0.05, "max": 0.6, "step": 0.01, "ui": "slider", "visibleWhen": {"key": "kind", "equals": "rain"}},
+    {"key": "scale", "type": "number", "label": {"zh-CN": "大小", "en": "Size"}, "hint": {"zh-CN": "最近一层一列的宽度（占画面短边）；一列是一格宽", "en": "Width of one column in the nearest layer, as a share of the short side; a column is one block wide"}, "group": "look", "default": 0.45, "min": 0.05, "max": 0.6, "step": 0.01, "ui": "slider"},
+    {"key": "speed", "type": "number", "label": {"zh-CN": "速度", "en": "Speed"}, "hint": {"zh-CN": "相对游戏里的倍数（雪本来就慢，这里已经加快了约 4 倍）", "en": "Multiple of the game's (snow is already sped up about 4×, it is very slow in the game)"}, "group": "look", "default": 1, "min": 0.25, "max": 3, "step": 0.05, "ui": "slider"},
+    {"key": "tint", "type": "color", "label": {"zh-CN": "颜色", "en": "Tint"}, "hint": {"zh-CN": "乘在贴图上；白色是原样", "en": "Multiplied onto the texture; white keeps it as is"}, "group": "look", "default": "#FFFFFF", "palette": "dye"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "开始下", "en": "Start"}, "hint": {"zh-CN": "雨从顶上一列列落下来（雪一列列淡入）的时间", "en": "Time for the rain to fall in from the top column by column (snow fades in)"}, "group": "timing", "default": 0.6, "min": 0.1, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "下着", "en": "Falling"}, "group": "timing", "default": 3, "min": 0.1, "max": 20},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "停下", "en": "Stop"}, "hint": {"zh-CN": "雨停、最后一截雨丝落出画面（雪一列列淡出）的时间", "en": "Time for the rain to stop and the last streaks to fall out (snow fades out)"}, "group": "timing", "default": 0.8, "min": 0.1, "max": 3},
+    {"key": "easing", "type": "easing", "label": {"zh-CN": "缓动", "en": "Easing"}, "hint": {"zh-CN": "开始下、停下的快慢变化", "en": "Pace of the start and the stop"}, "group": "timing", "default": "linear"},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "雨声", "en": "Rain sound"}, "hint": {"zh-CN": "下着的时候每 0.9 秒放一次（最多 12 次），位置在画面底部；雪在游戏里没有声音，雪的预设留空", "en": "Plays every 0.9 s while it falls (at most 12 times), positioned at the bottom; snow is silent in the game, so the snow presets leave it empty"}, "group": "sound", "default": "minecraft:weather.rain"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "开始下", "en": "Start"}},
+      {"param": "hold", "label": {"zh-CN": "下着", "en": "Falling"}},
+      {"param": "outDuration", "label": {"zh-CN": "停下", "en": "Stop"}}
+    ]
+  },
+  "presets": [
+    {"key": "drizzle", "name": {"zh-CN": "小雨", "en": "Drizzle"}, "params": {"kind": "rain", "intensity": 0.35, "layers": 2, "wind": 0, "splashes": 0.6, "volume": 0.35}},
+    {"key": "storm", "name": {"zh-CN": "暴雨", "en": "Thunderstorm"}, "params": {"kind": "rain", "intensity": 1, "layers": 4, "wind": 0.45, "speed": 1.3, "splashes": 2, "volume": 0.8}},
+    {"key": "indoors", "name": {"zh-CN": "屋檐下听雨", "en": "Rain from under a roof"}, "params": {"kind": "rain", "intensity": 0.6, "layers": 3, "wind": 0, "splashes": 0, "sound": "minecraft:weather.rain.above", "volume": 0.6}},
+    {"key": "snow", "name": {"zh-CN": "下雪", "en": "Snowfall"}, "params": {"kind": "snow", "intensity": 0.8, "layers": 3, "wind": 0.1, "scale": 0.5, "sound": null, "inDuration": 1, "outDuration": 1}},
+    {"key": "blizzard", "name": {"zh-CN": "暴风雪", "en": "Blizzard"}, "params": {"kind": "snow", "intensity": 1, "layers": 4, "wind": 0.7, "speed": 2.2, "scale": 0.48, "sound": null, "inDuration": 0.8, "outDuration": 0.8}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

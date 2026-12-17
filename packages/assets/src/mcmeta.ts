@@ -124,6 +124,8 @@ export interface AnimationLayout {
   sequence: AnimationFrame[];
   /** 一个循环的总刻数 */
   cycleTicks: number;
+  /** .mcmeta 的 interpolate：两帧之间按游戏刻混合（见 animationStateAt） */
+  interpolate: boolean;
 }
 
 /**
@@ -150,7 +152,7 @@ export function layoutAnimation(meta: AnimationMeta, imageWidth: number, imageHe
   );
   if (sequence.length === 0) return null;
   const cycleTicks = sequence.reduce((sum, f) => sum + f.time, 0);
-  return { frameWidth: fw, frameHeight: fh, frameCount, sequence, cycleTicks };
+  return { frameWidth: fw, frameHeight: fh, frameCount, sequence, cycleTicks, interpolate: meta.interpolate };
 }
 
 /** 浮点误差的容差：0.3 × 20 这类乘积可能落在整数下方一点点 */
@@ -158,7 +160,7 @@ const TICK_EPSILON = 1e-9;
 
 /**
  * 时刻 t（秒）显示图里的第几帧。等价于 02-engine.md 2.8 的
- * `sequence[floor(t × 20 / frametime) mod length]`，并推广到每帧时长不同的情况。v1 忽略 interpolate。
+ * `sequence[floor(t × 20 / frametime) mod length]`，并推广到每帧时长不同的情况。两帧之间的混合（interpolate）见 animationStateAt。
  */
 export function animationFrameAt(layout: AnimationLayout, t: number): number {
   const first = layout.sequence[0];
@@ -170,6 +172,40 @@ export function animationFrameAt(layout: AnimationLayout, t: number): number {
     pos -= f.time;
   }
   return first.index;
+}
+
+/** t 时刻的动画状态（animationStateAt） */
+export interface AnimationState {
+  /** 显示的帧（图里的序号），同 animationFrameAt */
+  index: number;
+  /** interpolate 时是播放序列里的下一项（循环），否则同 index */
+  next: number;
+  /** next 的权重：interpolate 时是这一刻在当前帧里走过的刻数 ÷ 这一帧的刻数（0 ≤ mix < 1，每个游戏刻跳一次），否则 0 */
+  mix: number;
+}
+
+/**
+ * 时刻 t（秒）的动画状态，t 的纯函数。index 与 animationFrameAt 相同（同一套取整和容差）；interpolate 照游戏：
+ * 每个游戏刻把当前帧和下一帧按“已走过的刻数 ÷ 帧长”混合，帧内第 0 刻是纯的当前帧。
+ */
+export function animationStateAt(layout: AnimationLayout, t: number): AnimationState {
+  const first = layout.sequence[0];
+  if (first === undefined || !Number.isFinite(t)) {
+    const index = first?.index ?? 0;
+    return { index, next: index, mix: 0 };
+  }
+  const ticks = Math.floor(t * TICKS_PER_SECOND + TICK_EPSILON);
+  let pos = ((ticks % layout.cycleTicks) + layout.cycleTicks) % layout.cycleTicks;
+  for (let i = 0; i < layout.sequence.length; i++) {
+    const f = layout.sequence[i]!;
+    if (pos < f.time) {
+      if (!layout.interpolate) return { index: f.index, next: f.index, mix: 0 };
+      const next = layout.sequence[(i + 1) % layout.sequence.length]!.index;
+      return { index: f.index, next, mix: pos / f.time };
+    }
+    pos -= f.time;
+  }
+  return { index: first.index, next: first.index, mix: 0 };
 }
 
 /** 第 index 帧在整张图里的位置（像素，左上角为原点） */
@@ -190,6 +226,8 @@ export interface NineSlice {
   width: number;
   height: number;
   border: { left: number; top: number; right: number; bottom: number };
+  /** gui.scaling.stretch_inner：中间拉伸（游戏默认平铺）。只在 .mcmeta 写了 true 时出现 */
+  stretchInner?: true;
 }
 
 export function parseGuiNineSlice(text: string): NineSlice | null {
@@ -200,8 +238,9 @@ export function parseGuiNineSlice(text: string): NineSlice | null {
   const width = field(scaling, 'width', PositiveInt);
   const height = field(scaling, 'height', PositiveInt);
   if (width === undefined || height === undefined) return null;
+  const stretch = field(scaling, 'stretch_inner', z.boolean()) === true ? ({ stretchInner: true } as const) : {};
   const uniform = field(scaling, 'border', NonNegInt);
-  if (uniform !== undefined) return { width, height, border: { left: uniform, top: uniform, right: uniform, bottom: uniform } };
+  if (uniform !== undefined) return { width, height, border: { left: uniform, top: uniform, right: uniform, bottom: uniform }, ...stretch };
   const b = field(scaling, 'border', z.object({ left: NonNegInt, top: NonNegInt, right: NonNegInt, bottom: NonNegInt }));
-  return b ? { width, height, border: { left: b.left, top: b.top, right: b.right, bottom: b.bottom } } : null;
+  return b ? { width, height, border: { left: b.left, top: b.top, right: b.right, bottom: b.bottom }, ...stretch } : null;
 }

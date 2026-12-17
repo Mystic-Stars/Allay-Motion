@@ -81,7 +81,7 @@
 | 字体 `embedded:default`（普通模式）：ASCII 等用资源栈 `minecraft:default` 的位图字形（`assets/minecraft/font/default.json`），资源栈里没有的字形（中文等）用随应用内嵌的 GNU Unifont 18.0.01；预设“强制 Unicode 字体”用 `embedded:uniform`，全部用内嵌 Unifont | 有 | 有 | 有（按 1.20.1：`font/default.json`、`textures/font/ascii.png` 都在） | 没有原版素材时普通模式全部用内嵌 Unifont（字形和宽度与 Mojangles 不同），位置公式不变；按文字宽度定的尺寸用实际量出的宽度。模板不加载、不引用任何字体文件 |
 | `minecraft:gui/sprites/toast/now_playing` | 有 | 没有（1.21.6 加的） | 没有 | 面板画成同样大小的深灰纯色块（`#212121`，不是原版的样子） |
 | `minecraft:gui/sprites/icon/music_notes` | 有 | 没有（1.21.6 加的） | 没有 | 不画图标；文字左移到图标的位置（x = 8），面板窄 22 个界面像素，左边不留空位 |
-| 物品贴图 `item/music_disc_cat`（`icon` = `disc` 时） | 有 | 有 | 有 | 引擎的占位贴图 |
+| 物品贴图 `item/music_disc_cat`（`icon` = `disc` 时） | 有 | 有 | 有 | 用可选句柄去取：不画图标，和没有音符贴图时一样文字左移、面板变窄，不记警告 |
 
 动作栏文字样式不用任何贴图。默认不用音效。
 

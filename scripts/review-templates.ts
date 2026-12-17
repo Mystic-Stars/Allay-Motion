@@ -27,7 +27,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { findBdfGlyph, parseUnifontOtf, vanillaLayerId, type UnihexTables } from '../packages/assets/src/index';
 import { frameCount } from '../packages/engine/src/frames';
 import { localize, localizePresetParams, type ParamValues, type TemplateManifest } from '../packages/template-sdk/src/index';
-import { EMBEDDED_UNIFONT_FILE } from '../apps/desktop/src/main/resources/fonts';
+import { EMBEDDED_UNIFONT_FILE, UserFontStore } from '../apps/desktop/src/main/resources/fonts';
 import { checkClientJar, listVersions } from '../apps/desktop/src/main/resources/vanilla';
 import type { ReviewFrames } from '../apps/desktop/src/renderer/test-hooks';
 import type { ResourceState } from '../apps/desktop/src/shared/resources';
@@ -82,6 +82,8 @@ export interface ReviewOptions {
   lang: Lang;
   /** --set 给的参数：盖在每一组参数（默认参数、各个预设）和封面上，用来比较几个候选值 */
   set: Record<string, unknown>;
+  /** --font 给的本机字体文件：像应用的“导入字体”那样放进这次的临时数据目录，用 user:<哈希> 选它（文件不进仓库、不进输出） */
+  fonts: string[];
 }
 
 export class UsageError extends Error {
@@ -109,6 +111,7 @@ export function usage(): string {
     '                      默认 first,20%,40%,60%,80%,last，模板有剪辑点时再加 cut',
     '  --aspect <画幅,…>   16:9、9:16、1:1 或 all（默认 16:9）',
     '  --lang <zh-CN|en>   界面语言，文字参数的默认值跟着变（默认 zh-CN）',
+    '  --font <文件>       导入一个本机字体（ttf/otf/woff/woff2/bdf）到这次的临时数据目录，可以给多次；启动时打印它的 user:<哈希>，再用 --set 选它',
     '  --set <参数=值>     盖在每一组参数和封面上的参数，可以给多次，如 --set guiScale=7。值按 JSON 读（7、true、"文字"），读不成时当文字',
     '  模板名              packages/templates 下的目录名，如 boss-bar；不给就是全部有 manifest.json 的内置模板',
     '',
@@ -123,6 +126,7 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
   const flags = new Set<string>();
   const templates: string[] = [];
   const set: Record<string, unknown> = {};
+  const fonts: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     // pnpm 可能把 -- 原样传进来
@@ -145,6 +149,12 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
       const [key, parsed] = parseSet(value);
       if (Object.hasOwn(set, key)) throw new UsageError(`--set ${key} 只能给一次`);
       set[key] = parsed;
+      continue;
+    }
+    if (name === '--font') {
+      const value = eq > 0 ? arg.slice(eq + 1) : argv[++i];
+      if (value === undefined || value === '' || (eq < 0 && value.startsWith('--'))) throw new UsageError('--font 后面要跟一个字体文件');
+      fonts.push(resolve(value));
       continue;
     }
     if (!VALUE_OPTIONS.has(name)) throw new UsageError(`不认识的选项 ${name}`);
@@ -172,7 +182,7 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
     throw new UsageError('要么给 --game 和 --version（接本机游戏的某个版本），要么给 --no-assets');
   }
   const out = values.get('--out');
-  return { help, source, out: out === undefined ? null : resolve(out), templates, presets: flags.has('--presets'), cover: flags.has('--cover'), shots, aspects, lang, set };
+  return { help, source, out: out === undefined ? null : resolve(out), templates, presets: flags.has('--presets'), cover: flags.has('--cover'), shots, aspects, lang, set, fonts };
 }
 
 /** --set 的一项：“参数=值”。参数名的写法和 manifest 里的一样；值按 JSON 读，读不成时当文字（--set style=toast） */
@@ -1100,18 +1110,48 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
     ALLAY_E2E_MASCOT_DIR: join(userData, 'no-mascot'),
   });
   const executablePath = createRequire(join(DESKTOP, 'package.json'))('electron') as string;
-  const app = await electron.launch({ executablePath, args: [DESKTOP], env, cwd: DESKTOP });
-  const page = await app.firstWindow();
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.waitForFunction(() => window.__allayTest !== undefined, undefined, { timeout: 60_000 });
-  return { app, page };
+  // 每一步都有时限：卡住时报出卡在哪一步，不一直挂着
+  const app = await electron.launch({ executablePath, args: [DESKTOP], env, cwd: DESKTOP, timeout: 90_000 });
+  try {
+    const page = await app.firstWindow({ timeout: 60_000 });
+    await withTimeout(page.setViewportSize({ width: 1600, height: 1000 }), 30_000, '设置窗口大小');
+    await page.waitForFunction(() => window.__allayTest !== undefined, undefined, { timeout: 60_000 });
+    return { app, page };
+  } catch (error) {
+    await closeApp(app);
+    throw error;
+  }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const t = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}超过 ${ms / 1000} 秒没有完成`)), ms);
+  });
+  return Promise.race([p, t]).finally(() => clearTimeout(timer));
+}
+
+/** 结束一个进程和它的子进程（Windows 上 Electron 有 GPU、渲染等子进程，只杀主进程会留下占着文件的子进程） */
+function killTree(pid: number): void {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  else {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // 已经没了
+    }
+  }
 }
 
 async function closeApp(app: ElectronApplication): Promise<void> {
   const child = app.process();
   await Promise.race([app.close().catch(() => undefined), sleep(15_000)]);
-  // 关不掉就直接结束进程：不能留一个 Electron 占着显卡
-  if (child.exitCode === null && child.signalCode === null) child.kill();
+  // 关不掉就结束整个进程树：不能留一个 Electron 占着显卡和数据目录
+  if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
+    console.error(`${TAG} 应用 15 秒内没关掉，结束进程树（pid ${child.pid}）`);
+    killTree(child.pid);
+    await sleep(1000);
+  }
 }
 
 /** 资源栈里确实接上了要的那一层（或者确实什么都没接）；不是就抛错，不截一堆占位图还当成功 */
@@ -1367,7 +1407,19 @@ export async function main(argv: readonly string[]): Promise<number> {
   const cleanup = async () => {
     if (app) await closeApp(app);
     app = null;
-    rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    // 删不掉（文件还被占着）就留下目录、打印路径，不让清理的错误盖住原来的错误
+    for (let attempt = 1; ; attempt++) {
+      try {
+        rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+        return;
+      } catch (error) {
+        if (attempt >= 3) {
+          console.error(`${TAG} 临时数据目录删不掉，留在 ${userData}（${error instanceof Error ? error.message : String(error)}）`);
+          return;
+        }
+        await sleep(2000);
+      }
+    }
   };
   const onSignal = () => {
     void cleanup().finally(() => process.exit(130));
@@ -1376,12 +1428,24 @@ export async function main(argv: readonly string[]): Promise<number> {
   process.once('SIGTERM', onSignal);
 
   let failed = 0;
+  // 页面的警告和错误（出错时和原错误一起打印）
+  let sink: string[] = [];
   try {
+    // --font：和应用的“导入字体”走同一个存储，模板参数里用 user:<哈希> 选
+    const store = new UserFontStore(userData);
+    for (const file of opts.fonts) {
+      const r = await store.importFile(file);
+      if (!r.ok) {
+        console.error(`${TAG} 字体 ${file} 导入失败：${r.error}`);
+        return 2;
+      }
+      console.log(`${TAG} 字体 ${basename(file)} → ${r.font.id}`);
+    }
     console.log(`${TAG} 启动应用（窗口不显示，数据目录 ${userData}）`);
     const launched = await launch(userData);
     app = launched.app;
     const page = launched.page;
-    let sink: string[] = [];
+    console.log(`${TAG} 应用已启动，等资源栈检测完`);
     page.on('console', (m) => {
       if ((m.type() === 'warning' || m.type() === 'error') && sink.length < 100) sink.push(`${m.type()}: ${m.text().slice(0, 500)}`);
     });
@@ -1527,6 +1591,11 @@ export async function main(argv: readonly string[]): Promise<number> {
       ].join('\n'),
     );
     return failed > 0 ? 4 : 0;
+  } catch (error) {
+    // 先把原来的错误和页面日志打出来，再清理（清理再出错也盖不住它）
+    console.error(`${TAG} 出错：${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    if (sink.length > 0) console.error(`${TAG} 页面最近的警告和错误：\n${sink.map((l) => `  ${l}`).join('\n')}`);
+    throw error;
   } finally {
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);

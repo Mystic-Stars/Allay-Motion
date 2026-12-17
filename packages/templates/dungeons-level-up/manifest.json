@@ -1,0 +1,61 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-level-up",
+  "version": "1.0.0",
+  "name": { "zh-CN": "升级", "en": "Level Up" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：状态栏心形右下的等级和紫色经验条。经验条涨满，等级数字翻到下一级并放大回弹、金色光环扩散，附魔点图标带着“+1”飘起来。",
+    "en": "Minecraft Dungeons style: the level and purple XP bar beside the heart. The bar fills, the level number ticks up with a bounce and a golden ring, and an enchantment point icon floats up with “+1”."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "hud", "level"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "等级", "en": "Level" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "levelFrom", "type": "integer", "label": { "zh-CN": "起始等级", "en": "Level from" }, "group": "content", "default": 27, "min": 0, "max": 9999 },
+    { "key": "levels", "type": "integer", "label": { "zh-CN": "连升几级", "en": "Levels gained" }, "group": "content", "default": 1, "min": 1, "max": 10 },
+    { "key": "enchantPoints", "type": "integer", "label": { "zh-CN": "每级附魔点", "en": "Enchantment points per level" }, "hint": { "zh-CN": "飘起来的“+N”；0 是不显示", "en": "The floating “+N”; 0 hides it" }, "group": "content", "default": 1, "min": 0, "max": 9 },
+    { "key": "xpFrom", "type": "number", "label": { "zh-CN": "起始经验", "en": "XP from" }, "hint": { "zh-CN": "开始时经验条的比例", "en": "Fill of the XP bar at the start" }, "group": "content", "default": 0.55, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "xpTo", "type": "number", "label": { "zh-CN": "剩下的经验", "en": "XP left over" }, "hint": { "zh-CN": "升级后经验条最后涨到的比例", "en": "Fill the bar rises to after the level-up" }, "group": "content", "default": 0.15, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "label", "type": "text", "label": { "zh-CN": "等级前的字", "en": "Label" }, "group": "text", "default": "LV", "maxLength": 12 },
+    { "key": "labelColor", "type": "color", "label": { "zh-CN": "前缀颜色", "en": "Label color" }, "group": "text", "default": "#B4B4B4" },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "前缀字体", "en": "Label font" }, "hint": { "zh-CN": "游戏里“LV”是灰色小字，没有投影", "en": "In game “LV” is small grey text without a shadow" }, "group": "text", "default": { "family": "embedded:default", "shadow": false } },
+    { "key": "numberColor", "type": "color", "label": { "zh-CN": "数字颜色", "en": "Number color" }, "group": "text", "default": "#FFFFFF" },
+    { "key": "numberFont", "type": "font", "label": { "zh-CN": "数字字体", "en": "Number font" }, "hint": { "zh-CN": "游戏里是粗的像素风白字；默认用游戏字体加粗近似", "en": "The game uses bold pixel-style white digits; approximated with the game font in bold" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "shadow": false } },
+    { "key": "glowColor", "type": "color", "label": { "zh-CN": "光环颜色", "en": "Ring color" }, "group": "text", "default": "#FFD45A" },
+    { "key": "position", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "game", "options": [
+      { "value": "game", "label": { "zh-CN": "照游戏（心形右下）", "en": "As in game (beside the heart)" } },
+      { "value": "center", "label": { "zh-CN": "屏幕中间", "en": "Centre" } },
+      { "value": "bottom", "label": { "zh-CN": "底部居中", "en": "Bottom centre" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下角", "en": "Bottom left" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下角", "en": "Bottom right" } },
+      { "value": "topLeft", "label": { "zh-CN": "左上角", "en": "Top left" } },
+      { "value": "topRight", "label": { "zh-CN": "右上角", "en": "Top right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p、界面缩放 100% 时的大小；默认三倍，封面里才看得清", "en": "1 is the in-game size at 1080p and 100% HUD scale; tripled by default so it reads in thumbnails" }, "group": "layout", "default": 3, "min": 0.3, "max": 5, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3, "min": 0.5, "max": 24 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "升级音效", "en": "Level-up sound" }, "hint": { "zh-CN": "每升一级播放一次；用 Java 版的升级声代替", "en": "Plays at each level; the Java Edition level-up sound as a stand-in" }, "group": "sound", "default": "minecraft:entity.player.levelup" },
+    { "key": "pointSound", "type": "sound", "label": { "zh-CN": "附魔点音效", "en": "Enchantment point sound" }, "hint": { "zh-CN": "附魔点飘起时播放（自建的短闪音）", "en": "Plays as the point floats up (a bundled short chime)" }, "group": "sound", "default": "allay:dungeons.enchant_point" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "one-level", "name": { "zh-CN": "升一级", "en": "One level" }, "params": { "levelFrom": 27, "levels": 1 } },
+    { "key": "three-levels", "name": { "zh-CN": "连升三级（屏幕中间）", "en": "Three levels (centre)" }, "params": { "levelFrom": 9, "levels": 3, "position": "center", "scale": 3, "hold": 4.6, "xpFrom": 0.8 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "labelFont": { "family": "embedded:uniform", "shadow": false }, "numberFont": { "family": "embedded:uniform", "bold": true, "shadow": false } } }
+  ]
+}

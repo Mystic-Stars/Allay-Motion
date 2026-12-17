@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.checklist",
+  "version": "1.0.0",
+  "name": { "zh-CN": "任务清单", "en": "Checklist" },
+  "description": {
+    "zh-CN": "一块提示框样式的深紫面板，标题下面的条目一条条出现，再一条条打上勾、变灰、划掉。",
+    "en": "A dark purple tooltip-style panel whose items appear one by one under a title, then get ticked, grayed out and struck through one by one."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["text", "ui", "checklist"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "面板最上面的一行；留空则不显示", "en": "The top line of the panel; leave empty to hide" }, "group": "content", "default": { "zh-CN": "今日目标", "en": "Today's Goals" }, "maxLength": 40 },
+    { "key": "items", "type": "text", "label": { "zh-CN": "条目", "en": "Items" }, "hint": { "zh-CN": "一行一条，最多 10 条", "en": "One per line, up to 10" }, "group": "content", "default": { "zh-CN": "砍一棵树\n做一张工作台\n挖到铁矿\n击败末影龙", "en": "Punch a tree\nCraft a crafting table\nMine iron ore\nDefeat the Ender Dragon" }, "maxLength": 600, "multiline": true },
+    { "key": "checked", "type": "text", "label": { "zh-CN": "打勾的条目", "en": "Ticked items" }, "hint": { "zh-CN": "序号从 1 数，用逗号或空格分开，可以写范围（如“1,3”“1-3”）；“全部”是每一条；留空则都不打勾。按序号从小到大依次打勾", "en": "Numbers from 1, separated by commas or spaces; ranges work (“1,3”, “1-3”); “all” ticks every item; empty ticks none. Ticked in order from the smallest number" }, "group": "content", "default": "1-3", "maxLength": 60 },
+    { "key": "strike", "type": "boolean", "label": { "zh-CN": "划掉", "en": "Strike through" }, "hint": { "zh-CN": "打勾后画一道从左往右划过去的删除线；关掉时只变灰", "en": "Draws a strike line from left to right after the tick; when off the item only grays out" }, "group": "content", "default": true },
+    { "key": "titleColor", "type": "color", "label": { "zh-CN": "标题颜色", "en": "Title color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "textColor", "type": "color", "label": { "zh-CN": "条目颜色", "en": "Item color" }, "hint": { "zh-CN": "游戏里复选框旁边的文字是 #E0E0E0", "en": "Checkbox labels are #E0E0E0 in the game" }, "group": "text", "default": "#E0E0E0", "palette": "chat" },
+    { "key": "doneColor", "type": "color", "label": { "zh-CN": "完成后的颜色", "en": "Done color" }, "hint": { "zh-CN": "打勾后文字和删除线的颜色", "en": "Color of the text and the strike line after the tick" }, "group": "text", "default": "#808080", "palette": "chat" },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "hint": { "zh-CN": "提示框里的文字带阴影", "en": "Tooltip text has a shadow" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "itemFont", "type": "font", "label": { "zh-CN": "条目字体", "en": "Item font" }, "hint": { "zh-CN": "删除线也按这里的阴影设置画阴影", "en": "The strike line follows this shadow setting too" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "topLeft", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 10, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "hint": { "zh-CN": "面板落下，各条依次滑入", "en": "The panel drops in and the items slide in one after another" }, "group": "timing", "default": 1.2, "min": 0.1, "max": 5 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "在这段时间里依次打勾", "en": "The ticks happen during this time" }, "group": "timing", "default": 4.5, "min": 0.2, "max": 20 },
+    { "key": "checkInterval", "type": "duration", "label": { "zh-CN": "打勾间隔", "en": "Tick interval" }, "hint": { "zh-CN": "相邻两次打勾之间的时间；停留放不下时自动缩短", "en": "Time between two ticks; shortened automatically when the stay is too short" }, "group": "timing", "default": 0.8, "min": 0.05, "max": 5 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 5 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "打勾音效", "en": "Tick sound" }, "hint": { "zh-CN": "每次打勾播放一次；游戏里点复选框是按钮的点击声", "en": "Plays at each tick; clicking a checkbox in the game makes the button click" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "hold", "label": { "zh-CN": "停留（打勾）", "en": "Stay (ticks)" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "all-done", "name": { "zh-CN": "全部完成", "en": "All done" }, "params": { "title": { "zh-CN": "通关清单", "en": "Completion List" }, "items": { "zh-CN": "进入下界\n找到要塞\n点亮末地传送门\n击败末影龙", "en": "Enter the Nether\nFind a stronghold\nLight the End portal\nDefeat the Ender Dragon" }, "checked": "all", "checkInterval": 0.6, "titleColor": "#FFFF55" } },
+    { "key": "next-up", "name": { "zh-CN": "下一步计划（只打第一个勾，不划掉）", "en": "Next up (first tick only, no strike)" }, "params": { "title": { "zh-CN": "下期预告", "en": "Coming Up" }, "items": { "zh-CN": "盖一座仓库\n自动甘蔗机\n村民交易所", "en": "Build a storage room\nSugar cane farm\nVillager trading hall" }, "checked": "1", "strike": false, "anchor": "right", "titleColor": "#55FFFF" } },
+    { "key": "quick-three", "name": { "zh-CN": "三条快速打勾", "en": "Three quick ticks" }, "params": { "title": "", "items": { "zh-CN": "木镐\n石镐\n铁镐", "en": "Wooden pickaxe\nStone pickaxe\nIron pickaxe" }, "checked": "all", "inDuration": 0.6, "hold": 2, "checkInterval": 0.35, "anchor": "bottomLeft" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "itemFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

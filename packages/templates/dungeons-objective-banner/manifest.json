@@ -1,0 +1,62 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-objective-banner",
+  "version": "1.0.0",
+  "name": { "zh-CN": "目标提示", "en": "Objective Update" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：右上角白色粗字的当前目标和下面一行金色的任务名。目标一条接一条地从右边滑进来，完成时变金、亮一下再滑走；还可以滑进一块“新事件”面板。",
+    "en": "Minecraft Dungeons style: the current objective in bold white at the top right, with the mission name in gold below. Objectives slide in one after another, turn gold with a flash when done and slide away; a “New Event” panel can slide in too."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "hud", "objective"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "目标", "en": "Objectives" } },
+    { "key": "event", "label": { "zh-CN": "事件面板", "en": "Event panel" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "objectives", "type": "text", "label": { "zh-CN": "目标", "en": "Objectives" }, "hint": { "zh-CN": "一行一条，最多 6 条；按顺序出现，停留时间平分给各条", "en": "One per line, up to 6; shown in order, sharing the stay equally" }, "group": "content", "default": { "zh-CN": "找到村民\n解救村民\n前往出口", "en": "Find the villagers\nFree the villagers\nReach the exit" }, "maxLength": 300, "multiline": true },
+    { "key": "completeLast", "type": "boolean", "label": { "zh-CN": "最后一条也完成", "en": "Complete the last one" }, "hint": { "zh-CN": "关掉时最后一条留在画面上不变金", "en": "When off the last objective stays without turning gold" }, "group": "content", "default": true },
+    { "key": "mission", "type": "text", "label": { "zh-CN": "任务名", "en": "Mission" }, "hint": { "zh-CN": "目标下面那行金色的字；留空则不显示", "en": "The gold line under the objective; leave empty to hide" }, "group": "content", "default": { "zh-CN": "苦力怕森林", "en": "Creeper Woods" }, "maxLength": 60 },
+    { "key": "event", "type": "boolean", "label": { "zh-CN": "显示事件面板", "en": "Show event panel" }, "group": "event", "default": true },
+    { "key": "eventLabel", "type": "text", "label": { "zh-CN": "左边的字", "en": "Label" }, "group": "event", "default": { "zh-CN": "新事件", "en": "New Event" }, "maxLength": 30, "visibleWhen": { "key": "event", "equals": true } },
+    { "key": "eventName", "type": "text", "label": { "zh-CN": "右边的字", "en": "Name" }, "group": "event", "default": { "zh-CN": "竞技场战斗", "en": "Arena Battle" }, "maxLength": 30, "visibleWhen": { "key": "event", "equals": true } },
+    { "key": "eventAt", "type": "number", "label": { "zh-CN": "出现时刻", "en": "Appears at" }, "hint": { "zh-CN": "从开始算的秒数", "en": "Seconds from the start" }, "group": "event", "default": 0.8, "min": 0, "max": 24, "step": 0.05, "visibleWhen": { "key": "event", "equals": true } },
+    { "key": "eventColor", "type": "color", "label": { "zh-CN": "六边形颜色", "en": "Hexagon color" }, "group": "event", "default": "#FDD248", "visibleWhen": { "key": "event", "equals": true } },
+    { "key": "titleColor", "type": "color", "label": { "zh-CN": "目标颜色", "en": "Objective color" }, "group": "text", "default": "#FFFFFF" },
+    { "key": "doneColor", "type": "color", "label": { "zh-CN": "完成后的颜色", "en": "Done color" }, "group": "text", "default": "#FDD248" },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "目标字体", "en": "Objective font" }, "hint": { "zh-CN": "游戏里是粗的像素风大写字带深色投影；默认用游戏字体加粗近似", "en": "The game uses bold pixel-style capitals with a dark shadow; approximated with the game font in bold" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "missionColor", "type": "color", "label": { "zh-CN": "任务名颜色", "en": "Mission color" }, "group": "text", "default": "#FDD248" },
+    { "key": "missionFont", "type": "font", "label": { "zh-CN": "任务名字体", "en": "Mission font" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "eventFont", "type": "font", "label": { "zh-CN": "面板字体", "en": "Panel font" }, "hint": { "zh-CN": "游戏里面板上是无衬线字，左边加粗", "en": "The panel uses a sans-serif face, bold on the left" }, "group": "text", "default": { "family": "embedded:sans" } },
+    { "key": "position", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "game", "options": [
+      { "value": "game", "label": { "zh-CN": "照游戏（右上）", "en": "As in game (top right)" } },
+      { "value": "top", "label": { "zh-CN": "上方居中", "en": "Top centre" } },
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p 时的大小；默认放大一些，封面里才看得清", "en": "1 is the in-game size at 1080p; enlarged by default so it reads in thumbnails" }, "group": "layout", "default": 2, "min": 0.3, "max": 3, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.35, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "各条目标在这段时间里依次出现、完成", "en": "The objectives appear and complete during this time" }, "group": "timing", "default": 6, "min": 0.5, "max": 30 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "newSound", "type": "sound", "label": { "zh-CN": "新目标音效", "en": "New objective sound" }, "hint": { "zh-CN": "每条目标和事件面板出现时播放；用 Java 版的提示框滑入声代替", "en": "Plays as each objective and the event panel appear; a Java Edition stand-in (toast in)" }, "group": "sound", "default": "minecraft:ui.toast.in" },
+    { "key": "completeSound", "type": "sound", "label": { "zh-CN": "完成音效", "en": "Complete sound" }, "hint": { "zh-CN": "每条目标完成时播放", "en": "Plays as each objective completes" }, "group": "sound", "default": "minecraft:entity.experience_orb.pickup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "single", "name": { "zh-CN": "一条目标、不完成", "en": "One objective, open" }, "params": { "objectives": { "zh-CN": "击败腐化大锅", "en": "Smash the Cauldron" }, "mission": { "zh-CN": "危险的药剂", "en": "A Perilous Potion" }, "completeLast": false, "event": false, "hold": 3 } },
+    { "key": "arena", "name": { "zh-CN": "竞技场战斗", "en": "Arena battle" }, "params": { "objectives": { "zh-CN": "在攻击中存活", "en": "Survive the attack" }, "mission": { "zh-CN": "最后的炉火", "en": "The Last Hearth" }, "completeLast": true, "event": true, "eventAt": 0.4 } },
+    { "key": "top-center", "name": { "zh-CN": "上方居中、两条", "en": "Top centre, two objectives" }, "params": { "objectives": { "zh-CN": "找到钥匙\n打开大门", "en": "Find the key\nOpen the gate" }, "position": "top", "event": false } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "missionFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}

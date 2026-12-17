@@ -255,38 +255,35 @@ export interface RichText {
 }
 
 /**
- * 一行多色文字：每段一个文字对象，按宽度从左往右拼（文字接口还不支持一段里多种颜色，docs/template-catalog.md P6）。
+ * 一行多色文字：各段作为分段文字（TextSpan，04-templates.md 4.5）交给一个文字对象排版。
  * 原点在左边、垂直在中线（和 TextObject 的 align: 'left' 一样）。不换行。
+ * 宽度含行尾的空格（文字对象的宽度不含，按空格数补，每个空格的宽度按它那一段的字体、粗细量出来）。
  */
 export function richText(ctx: SetupContext, segments: readonly Segment[], size: number, font: FontStyle, shadow: boolean): RichText {
-  const group = new ctx.THREE.Object3D();
-  const parts: TextObject[] = [];
-  let x = 0;
-  let height = 0;
-  for (const s of segments) {
-    // 字体参数里打开的样式优先；格式码只能再加样式
-    const bold = font.bold === true || s.bold;
-    const t = ctx.text.create({
-      text: s.text,
-      size,
-      color: s.color,
-      align: 'left',
-      font: { ...font, bold, italic: font.italic === true || s.italic, underline: font.underline === true || s.underline, strikethrough: font.strikethrough === true || s.strikethrough, shadow: font.shadow ?? shadow },
-    });
-    t.object.position.x = x;
-    group.add(t.object);
-    parts.push(t);
-    // 只有空格的一段宽度也要算：文字对象的宽度不含行尾空格，按空格数补，每个空格的宽度按这一段的字体、粗细量出来
-    const trailing = s.text.length - s.text.replace(/ +$/, '').length;
-    x += (s.text.trim() === '' ? 0 : t.width) + (trailing > 0 ? trailing * spaceWidth(ctx, size, { ...font, bold }) : 0);
-    height = Math.max(height, t.height);
+  if (segments.length === 0) return { object: new ctx.THREE.Object3D(), width: 0, height: 0, setOpacity: () => undefined };
+  // 字体参数里打开的样式优先；格式码只能再加样式
+  const spans = segments.map((s) => ({
+    text: s.text,
+    color: s.color,
+    bold: font.bold === true || s.bold,
+    italic: font.italic === true || s.italic,
+    underline: font.underline === true || s.underline,
+    strikethrough: font.strikethrough === true || s.strikethrough,
+  }));
+  const t = ctx.text.create({ text: spans, size, align: 'left', font: { ...font, shadow: font.shadow ?? shadow } });
+  // 行尾的空格：从最后一段往前数，遇到别的字为止
+  let trailing = 0;
+  for (let i = spans.length - 1; i >= 0; i--) {
+    const sp = spans[i]!;
+    const n = sp.text.length - sp.text.replace(/ +$/, '').length;
+    if (n > 0) trailing += n * spaceWidth(ctx, size, { ...font, bold: sp.bold });
+    if (n < sp.text.length) break;
   }
+  const blank = spans.every((sp) => sp.text.trim() === '');
   return {
-    object: group,
-    width: x,
-    height,
-    setOpacity(a) {
-      for (const p of parts) p.setOpacity(a);
-    },
+    object: t.object,
+    width: (blank ? 0 : t.width) + trailing,
+    height: t.height,
+    setOpacity: (a) => t.setOpacity(a),
   };
 }

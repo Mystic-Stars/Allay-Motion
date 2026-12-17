@@ -37,12 +37,17 @@ export const GEOMETRY: Record<MaskKind, MaskGeometry> = {
 /**
  * 起始大小：中心附近的透空矩形（半宽 inner[0]·S、半高 inner[1]·S）装下整个画面，再留 5% 和 pad 的余量。
  * halfW、halfH 是画面中心到边的距离，cx、cy 是光圈中心相对画面中心的偏移（设计单位）。圆按外接圆算。
+ * pixel 是圆的像素化格子边长（0 = 不像素化）：着色器先把坐标吸附到格子中心，角上那一格的中心每个方向最多比角点远半格，
+ * 离光圈中心最多远 pixel·√2/2，外接圆要再大这么多（不然方形画幅、大格子时打开的最后几帧角上闪一块填充）。
  */
-export function startScale(kind: MaskKind, halfW: number, halfH: number, cx: number, cy: number, pad: number): number {
+export function startScale(kind: MaskKind, halfW: number, halfH: number, cx: number, cy: number, pad: number, pixel = 0): number {
   const g = GEOMETRY[kind];
   const dx = halfW + Math.abs(cx) + pad;
   const dy = halfH + Math.abs(cy) + pad;
-  if (kind === 'circle') return Math.hypot(dx, dy) * 1.02;
+  if (kind === 'circle') {
+    const r = Math.hypot(dx, dy);
+    return Math.max(r * 1.02, r + pixel * Math.SQRT1_2);
+  }
   return Math.max(dx / g.inner[0], dy / g.inner[1]) * 1.05;
 }
 

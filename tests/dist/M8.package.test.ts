@@ -55,6 +55,7 @@ describe.runIf(IS_WIN)('M8 安装包的内容', () => {
       'LICENSES.chromium.html',
       'LICENSE.electron.txt',
       'resources/ffmpeg/win32-x64/ffmpeg.exe',
+      'resources/ffmpeg/win32-x64/ffprobe.exe',
       'resources/ffmpeg/win32-x64/LICENSE.txt',
       'resources/ffmpeg/win32-x64/build.json',
     ])
@@ -62,8 +63,6 @@ describe.runIf(IS_WIN)('M8 安装包的内容', () => {
     // T-FNT-11 内嵌的 Unifont 有且只有一份（模板包里不带字体），旁边是许可全文；字体目录里没有别的
     expect(files.filter((f) => /\.(otf|ttf|woff2?|bdf|hex)$/i.test(f))).toEqual(['resources/fonts/unifont/unifont-18.0.01.otf']);
     expect(files.filter((f) => f.startsWith('resources/fonts/') && f !== 'resources/fonts/unifont').sort()).toEqual(['resources/fonts/unifont/OFL.txt', 'resources/fonts/unifont/unifont-18.0.01.otf']);
-    // ffprobe 只给测试用
-    expect(files.some((f) => /ffprobe/i.test(f))).toBe(false);
     const notices = readFileSync(join(UNPACKED, 'THIRD_PARTY_NOTICES.txt'), 'utf8');
     expect(notices).toContain(brandMessages.en.disclaimer);
     expect(notices).toContain('LGPL-3.0-or-later');
@@ -137,6 +136,7 @@ describe.runIf(IS_MAC)('M8 macOS 应用包的内容', () => {
       'LICENSES.chromium.html',
       'LICENSE.electron.txt',
       `ffmpeg/${FFMPEG_TARGET}/ffmpeg`,
+      `ffmpeg/${FFMPEG_TARGET}/ffprobe`,
       `ffmpeg/${FFMPEG_TARGET}/LICENSE.txt`,
       `ffmpeg/${FFMPEG_TARGET}/build.json`,
     ])
@@ -144,12 +144,11 @@ describe.runIf(IS_MAC)('M8 macOS 应用包的内容', () => {
     // T-FNT-11 内嵌的 Unifont 有且只有一份，旁边是许可全文
     expect(files.filter((f) => /\.(otf|ttf|woff2?|bdf|hex)$/i.test(f))).toEqual(['fonts/unifont/unifont-18.0.01.otf']);
     expect(files.filter((f) => f.startsWith('fonts/') && !f.endsWith('/')).sort()).toEqual(['fonts/unifont/OFL.txt', 'fonts/unifont/unifont-18.0.01.otf']);
-    // ffprobe 只给测试用
-    expect(files.some((f) => /ffprobe/i.test(f))).toBe(false);
     const notices = readFileSync(join(resources(), 'THIRD_PARTY_NOTICES.txt'), 'utf8');
     expect(notices).toContain(brandMessages.en.disclaimer);
     expect(notices).toContain('LGPL-3.0-or-later');
     expect(notices).toContain(`Contents/Resources/ffmpeg/${FFMPEG_TARGET}/ffmpeg`);
+    expect(notices).toContain(`Contents/Resources/ffmpeg/${FFMPEG_TARGET}/ffprobe`);
     const license = readFileSync(join(resources(), 'ffmpeg', FFMPEG_TARGET, 'LICENSE.txt'), 'utf8');
     expect(license).toContain('GNU LESSER GENERAL PUBLIC LICENSE');
     expect(license).toContain('GNU GENERAL PUBLIC LICENSE');
@@ -200,8 +199,10 @@ describe.runIf(IS_MAC)('M8 macOS 应用包的内容', () => {
     const info = run('codesign', ['-dv', '--verbose=4', app]);
     expect(info.stderr).toContain('Signature=adhoc');
     expect(info.stderr).not.toMatch(/flags=.*runtime/);
-    const ff = run('codesign', ['--verify', '--strict', join(resources(), 'ffmpeg', FFMPEG_TARGET, 'ffmpeg')]);
-    expect(ff.status, ff.stderr).toBe(0);
+    for (const tool of ['ffmpeg', 'ffprobe']) {
+      const signature = run('codesign', ['--verify', '--strict', join(resources(), 'ffmpeg', FFMPEG_TARGET, tool)]);
+      expect(signature.status, signature.stderr).toBe(0);
+    }
   });
 
   it('dmg 能通过校验；大小记一笔（不设上限）', () => {

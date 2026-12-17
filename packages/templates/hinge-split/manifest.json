@@ -1,0 +1,225 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.hinge-split",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "两半断件",
+    "en": "Hinge split"
+  },
+  "description": {
+    "zh-CN": "一件物品从下面升上来停在正中，沿锯齿裂缝断成两半，两半分开落出画面。",
+    "en": "An item rises into the centre, cracks along a jagged line into two halves, and the halves fall out of frame."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "group": "content",
+      "default": "minecraft:totem_of_undying",
+      "hint": {
+        "zh-CN": "按平面物品断开（方块这类不断开，整件落下去）",
+        "en": "Splits flat items (blocks fall whole)"
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "1 时物品约为画高的三分之一",
+        "en": "At 1 the item is about a third of the frame height"
+      }
+    },
+    {
+      "key": "edge",
+      "type": "number",
+      "label": {
+        "zh-CN": "断口白边",
+        "en": "Crack edge"
+      },
+      "group": "look",
+      "default": 0,
+      "min": 0,
+      "max": 0.1,
+      "step": 0.005,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "按物品宽度的比例；0 不描",
+        "en": "As a fraction of the item width; 0 for none"
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.792,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.317,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.908,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "breakSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "断开音效",
+        "en": "Break sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.break",
+      "hint": {
+        "zh-CN": "断开的那一刻响一次",
+        "en": "Plays once as it splits"
+      }
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "sword",
+      "name": {
+        "zh-CN": "剑",
+        "en": "Sword"
+      },
+      "params": {
+        "item": "minecraft:diamond_sword"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -3,6 +3,7 @@
 // Worker 自己不能读任何东西。解码结果按 resourceStamp 缓存；资源栈一变就清空。
 import { decodePng, type DecodedImage } from '@allay/assets';
 import {
+  EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
   MAX_TEXTURE_SIZE,
   type BitmapFontPayload,
@@ -13,8 +14,17 @@ import {
   type SoundMetaPayload,
   USER_FONT_RE,
   type VectorFontPayload,
+  type VectorFontSetPayload,
 } from '@allay/template-sdk';
+import { loadEmbeddedSans } from '@allay/ui/lib/embedded-sans';
 import { currentStamp, useResourceStore } from '../stores/resourceStore';
+import { bakeStatesForEditor, loadItemModelForEngine, loadStructureForEngine } from './structure-client';
+
+/** 结构（docs/structures.md 5.1）：StructureData 和烘焙好的方块，交给引擎再校验 */
+async function loadStructurePayload(id: string): Promise<ResourcePayload | null> {
+  const s = await loadStructureForEngine(id);
+  return s ? { kind: 'structure', data: s.data, baked: s.baked, warnings: s.warnings.slice(0, 200) } : null;
+}
 import { assetKey, type AssetSource } from '../templates/catalog';
 
 /** 浏览器自带的 zlib 解压，给 PNG 解码用（不需要 WebAssembly，CSP 不用放宽） */
@@ -33,6 +43,8 @@ const cache = new Map<string, Promise<ResourcePayload | null>>();
 const userFonts = new Map<string, Promise<BitmapFontPayload | VectorFontPayload | null>>();
 /** 内嵌 Unifont 的字形表：随应用分发，不随资源栈变，整个窗口只向主进程要一次 */
 let embeddedUnifont: Promise<BitmapFontPayload | null> | null = null;
+/** embedded:sans 的字体文件（界面样式表用的那一份，docs/template-catalog-dungeons.md P-D2）：整个窗口只读一次；失败不缓存 */
+let embeddedSans: Promise<VectorFontSetPayload | null> | null = null;
 
 async function loadEmbeddedUnifont(): Promise<BitmapFontPayload | null> {
   const t = await window.allay.fonts.embeddedUnifont();
@@ -71,10 +83,23 @@ async function decodeAnyImage(bytes: Uint8Array): Promise<DecodedImage> {
   }
 }
 
-/** 模板包 assets/ 里的图片（asset:路径）和用户选的图片（file:引用） */
+/** 皮肤库里的用户皮肤（引擎 player() 用的贴图 ID：skin: 加 64 位十六进制的皮肤 ID） */
+const USER_SKIN_RE = /^skin:[0-9a-f]{64}$/;
+let skinEvents = false;
+
+/** 模板包 assets/ 里的图片（asset:路径）、用户选的图片（file:引用）和皮肤库里的皮肤（skin:ID） */
 async function loadImageTexture(id: string, assets: AssetSource | null): Promise<ResourcePayload | null> {
   let bytes: Uint8Array | null = null;
-  if (id.startsWith('asset:')) {
+  if (USER_SKIN_RE.test(id)) {
+    // 皮肤被删、改名或重新导入时丢掉缓存（不在了的下次再试，引擎退回默认皮肤）
+    const skins = window.allay.skins;
+    if (!skins) return null;
+    if (!skinEvents) {
+      skinEvents = true;
+      skins.onChanged(([skinId]) => cache.delete(`texture:skin:${skinId}`));
+    }
+    bytes = await skins.read(id.slice('skin:'.length));
+  } else if (id.startsWith('asset:')) {
     if (!assets) return null;
     bytes = await window.allay.templates.readAsset(assets, id.slice('asset:'.length));
   } else if (id.startsWith('file:')) {
@@ -173,6 +198,16 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
   if (kind === 'font' && id === EMBEDDED_UNIFONT_RESOURCE_ID) {
     embeddedUnifont ??= loadEmbeddedUnifont().catch(() => null);
     p = embeddedUnifont;
+  } else if (kind === 'font' && id === EMBEDDED_SANS_FONT_ID) {
+    if (!embeddedSans) {
+      const loading = loadEmbeddedSans().catch((error: unknown) => {
+        console.warn(`[resources] embedded sans font failed: ${error instanceof Error ? error.message : String(error)}`);
+        embeddedSans = null;
+        return null;
+      });
+      embeddedSans = loading;
+    }
+    p = embeddedSans;
   } else if (kind === 'font' && USER_FONT_RE.test(id)) {
     let entry = userFonts.get(id);
     if (!entry) {
@@ -186,7 +221,7 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
     p = entry;
   } else {
     checkStamp();
-    const image = kind === 'texture' && /^(asset|file):/.test(id);
+    const image = kind === 'texture' && (/^(asset|file):/.test(id) || USER_SKIN_RE.test(id));
     // asset: 随模板变，键里带上模板
     const key = image && id.startsWith('asset:') ? `${kind}:${assetKey(assets)}:${id}` : `${kind}:${id}`;
     let entry = cache.get(key);
@@ -199,7 +234,13 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
             ? loadFont(id)
             : kind === 'sound-meta'
               ? loadSoundMeta(id)
-              : Promise.resolve(null);
+              : kind === 'structure'
+                ? loadStructurePayload(id)
+                : kind === 'item-model'
+                  ? loadItemModelForEngine(id).then((data) => (data ? { kind: 'item-model' as const, data } : null))
+                  : kind === 'block-model'
+                    ? bakeStatesForEditor([id]).then((r) => (r.baked[0] ? { kind: 'block-model' as const, data: r.baked[0] } : null))
+                    : Promise.resolve(null);
       // 失败（解码不了等）当作缺失，交给引擎用占位并报警告；不缓存失败
       entry = entry.catch((error: unknown) => {
         console.warn(`[resources] ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -207,6 +248,10 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
         return null;
       });
       cache.set(key, entry);
+      // 皮肤不在了不缓存：重新导入同一张以后能再取到
+      if (image && id.startsWith('skin:')) void entry.then((v) => {
+          if (v === null && cache.get(key) === entry) cache.delete(key);
+        });
     }
     p = entry;
   }

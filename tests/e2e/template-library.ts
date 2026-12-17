@@ -10,7 +10,8 @@ import { ROOT } from './helpers';
 // 复制品的画面和它的原件相同（代码不动），只有 manifest 的 id、name、tags、category 变了。标成“标题”的复制品都来自叠加层
 // （没有剪辑点，和标题类别的约定一致）。
 
-export const GROUP_TARGET: Readonly<Record<string, number>> = { blocks: 14, items: 15, ui: 27, particles: 11, text: 11, channel: 11, shader: 6, seasonal: 5 };
+// 地下城（docs/template-catalog-dungeons.md）只放原件，不复制（目标 0）
+export const GROUP_TARGET: Readonly<Record<string, number>> = { blocks: 14, items: 15, ui: 27, particles: 11, text: 11, channel: 11, shader: 6, seasonal: 5, dungeons: 0 };
 
 /** 每个组还缺的那些份，各用什么类别（总数凑成转场 39、叠加 53、标题 8） */
 const COPY_PLAN: Readonly<Record<string, readonly ['transition' | 'overlay' | 'title', number][]>> = {
@@ -37,6 +38,7 @@ const COPY_PLAN: Readonly<Record<string, readonly ['transition' | 'overlay' | 't
     ['transition', 3],
     ['overlay', 2],
   ],
+  dungeons: [],
 };
 
 interface Original {

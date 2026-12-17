@@ -1,0 +1,62 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-emerald-counter",
+  "version": "1.0.0",
+  "name": { "zh-CN": "绿宝石计数", "en": "Emerald Counter" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：状态栏右头的绿宝石方块和数字。绿宝石从画面里蹦出来，再一颗颗被吸进方块，每到一颗数字涨一次、图标弹一下。",
+    "en": "Minecraft Dungeons style: the emerald tile and count at the right end of the status bar. Emeralds pop out into the scene and get pulled into the tile one by one; each arrival bumps the count and the icon."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "hud", "emerald", "counter"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "数量", "en": "Count" } },
+    { "key": "motion", "label": { "zh-CN": "飞来的绿宝石", "en": "Flying emeralds" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "from", "type": "number", "label": { "zh-CN": "起始数量", "en": "Count from" }, "group": "content", "default": 1630, "min": 0, "max": 9999999, "step": 1 },
+    { "key": "to", "type": "number", "label": { "zh-CN": "最后数量", "en": "Count to" }, "hint": { "zh-CN": "最后一颗到达时显示的数；中间按颗数均分", "en": "Shown when the last emerald arrives; split evenly between arrivals" }, "group": "content", "default": 1637, "min": 0, "max": 9999999, "step": 1 },
+    { "key": "gems", "type": "number", "label": { "zh-CN": "飞来几颗", "en": "Emeralds" }, "group": "motion", "default": 7, "min": 1, "max": 40, "step": 1 },
+    { "key": "interval", "type": "number", "label": { "zh-CN": "间隔", "en": "Interval" }, "hint": { "zh-CN": "相邻两颗冒出来隔多少秒；停留时间排不下时自动压短", "en": "Seconds between emeralds; shortened automatically when the stay is too short" }, "group": "motion", "default": 0.12, "min": 0, "max": 1, "step": 0.01 },
+    { "key": "origin", "type": "enum", "label": { "zh-CN": "从哪里冒出", "en": "Pop out from" }, "group": "motion", "default": "center", "options": [
+      { "value": "center", "label": { "zh-CN": "画面中间", "en": "Centre" } },
+      { "value": "left", "label": { "zh-CN": "左边", "en": "Left" } },
+      { "value": "right", "label": { "zh-CN": "右边", "en": "Right" } },
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } }
+    ] },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "group": "motion", "default": 1 },
+    { "key": "numberColor", "type": "color", "label": { "zh-CN": "数字颜色", "en": "Number color" }, "group": "text", "default": "#FFFFFF" },
+    { "key": "numberFont", "type": "font", "label": { "zh-CN": "数字字体", "en": "Number font" }, "hint": { "zh-CN": "游戏里是粗的像素风白色数字，带深色投影；默认用游戏字体加粗近似", "en": "The game uses bold pixel-style white digits with a dark shadow; the default approximates it with the game font in bold" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "position", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "game", "options": [
+      { "value": "game", "label": { "zh-CN": "照游戏（状态栏右头）", "en": "As in game (right end of the status bar)" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下角", "en": "Bottom right" } },
+      { "value": "topRight", "label": { "zh-CN": "右上角", "en": "Top right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下角", "en": "Bottom left" } },
+      { "value": "topLeft", "label": { "zh-CN": "左上角", "en": "Top left" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p、界面缩放 100% 时的大小；默认放大到 2.5 倍，封面里才看得清；画幅放不下时自动缩小", "en": "1 is the in-game size at 1080p and 100% HUD scale; 2.5 by default so it reads in thumbnails; shrinks automatically when it does not fit" }, "group": "layout", "default": 2.5, "min": 0.3, "max": 3, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 2.8, "min": 0.5, "max": 24 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "pickupSound", "type": "sound", "label": { "zh-CN": "拾取音效", "en": "Pickup sound" }, "hint": { "zh-CN": "每颗到达时播放（同一种声音最多 12 次，多了均匀抽）；地下城的拾取声没有 Java 对应，用经验球拾取声代替", "en": "Plays as each emerald arrives (at most 12 times, sampled evenly); a Java Edition stand-in for the Dungeons pickup" }, "group": "sound", "default": "minecraft:entity.experience_orb.pickup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "small-pickup", "name": { "zh-CN": "捡了几颗", "en": "A few emeralds" }, "params": { "from": 1630, "to": 1637, "gems": 7 } },
+    { "key": "chest", "name": { "zh-CN": "开箱一大把（从左边冒出）", "en": "Big chest haul (from the left)" }, "params": { "from": 245, "to": 545, "gems": 20, "interval": 0.06, "origin": "left", "hold": 3.5 } },
+    { "key": "corner", "name": { "zh-CN": "放在右上角", "en": "Top-right corner" }, "params": { "position": "topRight", "origin": "center" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "numberFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}

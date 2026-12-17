@@ -1,0 +1,255 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.orbital-trio",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "三件环行",
+    "en": "Orbital trio"
+  },
+  "description": {
+    "zh-CN": "三个斜着看的方块一个接一个转着弹出来：先到的往左让，三个排成一行停着，最后从右往左先后收成一点。",
+    "en": "Three blocks seen at an angle spin in one after another, the earlier ones sliding left to make room; they hold in a row, then shrink away right to left."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "blocks"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "第一个方块",
+        "en": "First block"
+      },
+      "group": "content",
+      "default": "minecraft:fletching_table",
+      "hint": {
+        "zh-CN": "按方块画（立方体，带面明暗）",
+        "en": "Drawn as blocks (shaded cubes)"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "第二个方块",
+        "en": "Second block"
+      },
+      "group": "content",
+      "default": "minecraft:barrel"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "第三个方块",
+        "en": "Third block"
+      },
+      "group": "content",
+      "default": "minecraft:smithing_table"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时方块边长约为画高的 18%",
+        "en": "At 1 each block edge is about 18% of the frame height"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "thickness",
+      "type": "number",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Thickness"
+      },
+      "hint": {
+        "zh-CN": "按物品原来厚度的倍数",
+        "en": "As a multiple of the item's own thickness"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "label": {
+        "zh-CN": "投影",
+        "en": "Shadow"
+      },
+      "group": "look",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.725,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "三个排成一行停着的时间",
+        "en": "How long the row holds"
+      },
+      "group": "timing",
+      "default": 1.567,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.358,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "hint": {
+        "zh-CN": "每件出现时各响一次",
+        "en": "Plays once as each item appears"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "ores",
+      "name": {
+        "zh-CN": "矿石块",
+        "en": "Ore blocks"
+      },
+      "params": {
+        "item1": "minecraft:diamond_ore",
+        "item2": "minecraft:gold_ore",
+        "item3": "minecraft:emerald_ore"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

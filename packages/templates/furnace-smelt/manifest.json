@@ -1,0 +1,64 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.furnace-smelt",
+  "version": "1.0.0",
+  "name": { "zh-CN": "熔炼", "en": "Smelting" },
+  "description": {
+    "zh-CN": "熔炉界面：燃料点着，火焰随燃烧慢慢变矮，箭头从左走到右，产物一个个出来，输入一个个变少。可换成高炉、烟熏炉。",
+    "en": "The furnace screen: the fuel catches, the flame shrinks as it burns, the arrow fills left to right and the results come out one by one as the input runs down. Also works as a blast furnace or smoker."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "furnace", "items", "container"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "kind", "type": "enum", "label": { "zh-CN": "炉子", "en": "Furnace type" }, "hint": { "zh-CN": "换面板、火焰和箭头的贴图和标题", "en": "Changes the panel, flame and arrow textures and the title" }, "group": "content", "default": "furnace", "options": [{ "value": "furnace", "label": { "zh-CN": "熔炉", "en": "Furnace" } }, { "value": "blastFurnace", "label": { "zh-CN": "高炉", "en": "Blast furnace" } }, { "value": "smoker", "label": { "zh-CN": "烟熏炉", "en": "Smoker" } }] },
+    { "key": "input", "type": "item", "label": { "zh-CN": "输入", "en": "Input" }, "group": "content", "default": "minecraft:raw_iron" },
+    { "key": "inputCount", "type": "integer", "label": { "zh-CN": "输入数量", "en": "Input count" }, "group": "content", "default": 8, "min": 1, "max": 64, "ui": "field" },
+    { "key": "fuel", "type": "item", "label": { "zh-CN": "燃料", "en": "Fuel" }, "hint": { "zh-CN": "火焰变矮的快慢按游戏里这种燃料能烧多久算（煤一个熔 8 个）；不认识的物品按煤算", "en": "The flame shrinks according to how long this fuel burns in the game (one coal smelts 8 items); unknown items count as coal" }, "group": "content", "default": "minecraft:coal" },
+    { "key": "fuelCount", "type": "integer", "label": { "zh-CN": "燃料数量", "en": "Fuel count" }, "hint": { "zh-CN": "燃料不够时少熔几个", "en": "Fewer items are smelted when the fuel runs short" }, "group": "content", "default": 4, "min": 1, "max": 64, "ui": "field" },
+    { "key": "output", "type": "item", "label": { "zh-CN": "产物", "en": "Result" }, "group": "content", "default": "minecraft:iron_ingot" },
+    { "key": "loops", "type": "integer", "label": { "zh-CN": "熔几个", "en": "Items smelted" }, "hint": { "zh-CN": "产物一个个 +1、输入一个个 −1；不超过输入数量", "en": "The result goes up and the input down by one each time; at most the input count" }, "group": "content", "default": 3, "min": 1, "max": 16, "ui": "slider" },
+    { "key": "takeOutput", "type": "boolean", "label": { "zh-CN": "拿走产物", "en": "Take the result" }, "hint": { "zh-CN": "退出前把产物拿走", "en": "Takes the result out just before the end" }, "group": "content", "default": true },
+    { "key": "furnaceTitle", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "熔炉", "en": "Furnace" }, "maxLength": 40, "visibleWhen": { "key": "kind", "equals": "furnace" } },
+    { "key": "blastFurnaceTitle", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "高炉", "en": "Blast Furnace" }, "maxLength": 40, "visibleWhen": { "key": "kind", "equals": "blastFurnace" } },
+    { "key": "smokerTitle", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "烟熏炉", "en": "Smoker" }, "maxLength": 40, "visibleWhen": { "key": "kind", "equals": "smoker" } },
+    { "key": "inventoryLabel", "type": "text", "label": { "zh-CN": "物品栏标签", "en": "Inventory label" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "物品栏", "en": "Inventory" }, "maxLength": 40 },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "标签字体", "en": "Label font" }, "hint": { "zh-CN": "标题和“物品栏”；游戏里是深灰字、不带阴影", "en": "Title and “Inventory”; dark grey without a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": false } },
+    { "key": "countFont", "type": "font", "label": { "zh-CN": "数量字体", "en": "Count font" }, "hint": { "zh-CN": "游戏里物品数量是白字、带阴影", "en": "Item counts are white with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "recipeBook", "type": "boolean", "label": { "zh-CN": "配方书按钮", "en": "Recipe book button" }, "group": "layout", "default": true },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "center", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "hint": { "zh-CN": "界面从下面升上来并淡入（游戏里是直接打开的）", "en": "The screen rises from below and fades in (it simply opens in the game)" }, "group": "timing", "default": 0.2, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "点火、熔炼、拿走都在这一段里；熔不完时加快", "en": "Lighting, smelting and taking all happen here; smelting speeds up to fit" }, "group": "timing", "default": 4.5, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.2, "min": 0.05, "max": 3 },
+    { "key": "cookTime", "type": "duration", "label": { "zh-CN": "熔一个的时间", "en": "Time per item" }, "hint": { "zh-CN": "游戏里熔炉 10 秒一个，高炉、烟熏炉 5 秒；视频里一般加快。停留放不下时自动再加快", "en": "10 s per item in a furnace, 5 s in a blast furnace or smoker; usually faster for video. Speeds up further when the stay is too short" }, "group": "timing", "default": 1.2, "min": 0.2, "max": 10 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "点火音效", "en": "Fire sound" }, "hint": { "zh-CN": "点着的那一刻播放一次", "en": "Plays once when the fire catches" }, "group": "sound", "default": "minecraft:block.furnace.fire_crackle" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "点火音量", "en": "Fire volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "takeSound", "type": "sound", "label": { "zh-CN": "拿走音效", "en": "Take sound" }, "hint": { "zh-CN": "拿走产物时播放（游戏里拿产物会得到经验）", "en": "Plays when the result is taken (the game gives experience here)" }, "group": "sound", "default": "minecraft:entity.experience_orb.pickup", "visibleWhen": { "key": "takeOutput", "equals": true } },
+    { "key": "takeVolume", "type": "number", "label": { "zh-CN": "拿走音量", "en": "Take volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "takeOutput", "equals": true } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "iron-ore", "name": { "zh-CN": "铁矿石 → 铁锭（煤）", "en": "Iron ore → iron ingot (coal)" }, "params": { "kind": "furnace", "input": "minecraft:iron_ore", "output": "minecraft:iron_ingot", "fuel": "minecraft:coal" } },
+    { "key": "steak-smoker", "name": { "zh-CN": "烟熏炉烤牛排", "en": "Steak in a smoker" }, "params": { "kind": "smoker", "input": "minecraft:beef", "inputCount": 12, "output": "minecraft:cooked_beef", "fuel": "minecraft:charcoal", "fuelCount": 2, "loops": 4, "cookTime": 0.8 } },
+    { "key": "glass-planks", "name": { "zh-CN": "沙子烧玻璃（木板，火会续上）", "en": "Sand to glass (planks, the fire refuels)" }, "params": { "kind": "furnace", "input": "minecraft:sand", "inputCount": 16, "output": "minecraft:glass", "fuel": "minecraft:oak_planks", "fuelCount": 6, "loops": 4, "cookTime": 0.9 } },
+    { "key": "blast-gold", "name": { "zh-CN": "高炉炼金（岩浆桶，留下空桶）", "en": "Blast furnace gold (lava bucket, leaves the bucket)" }, "params": { "kind": "blastFurnace", "input": "minecraft:raw_gold", "inputCount": 10, "output": "minecraft:gold_ingot", "fuel": "minecraft:lava_bucket", "fuelCount": 1, "loops": 5, "cookTime": 0.6 } },
+    { "key": "game-speed", "name": { "zh-CN": "游戏原速（熔炉 10 秒一个）", "en": "Game speed (10 s per item)" }, "params": { "kind": "furnace", "cookTime": 10, "loops": 1, "hold": 11 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "labelFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": false, "outline": null }, "countFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

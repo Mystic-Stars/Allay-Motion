@@ -1,0 +1,67 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.particle-burst",
+  "version": "1.0.0",
+  "name": {"zh-CN": "粒子迸发", "en": "Particle Burst"},
+  "description": {
+    "zh-CN": "在画面的一个点上迸出一团原版粒子：暴击、魔法暴击、爱心、村民生气或高兴、音符、伤害爱心、旋风，可以连着迸几次。",
+    "en": "A burst of vanilla particles at one point on screen: critical hits, magic crits, hearts, angry or happy villagers, notes, damage hearts or wind gusts, optionally repeated."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["particles", "burst", "crit"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "粒子", "en": "Particles"}},
+    {"key": "place", "label": {"zh-CN": "位置", "en": "Placement"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {
+      "key": "kind",
+      "type": "enum",
+      "label": {"zh-CN": "粒子", "en": "Particle"},
+      "group": "content",
+      "default": "crit",
+      "options": [
+        {"value": "crit", "label": {"zh-CN": "暴击", "en": "Critical hit"}},
+        {"value": "magicCrit", "label": {"zh-CN": "魔法暴击", "en": "Magic critical hit"}},
+        {"value": "heart", "label": {"zh-CN": "爱心", "en": "Heart"}},
+        {"value": "angry", "label": {"zh-CN": "村民生气", "en": "Angry villager"}},
+        {"value": "happy", "label": {"zh-CN": "村民高兴", "en": "Happy villager"}},
+        {"value": "note", "label": {"zh-CN": "音符", "en": "Note"}},
+        {"value": "damage", "label": {"zh-CN": "伤害爱心", "en": "Damage indicator"}},
+        {"value": "gust", "label": {"zh-CN": "旋风", "en": "Gust"}}
+      ]
+    },
+    {"key": "count", "type": "integer", "label": {"zh-CN": "每次几颗", "en": "Per burst"}, "hint": {"zh-CN": "一次迸出的粒子数；总数 = 每次几颗 × 次数，最多 1600", "en": "Particles per burst; total = per burst × bursts, at most 1600"}, "group": "content", "default": 20, "min": 1, "max": 200, "ui": "slider"},
+    {"key": "repeat", "type": "integer", "label": {"zh-CN": "次数", "en": "Bursts"}, "hint": {"zh-CN": "在“迸发”那一段里均匀地迸几次", "en": "How many bursts, evenly spread over the burst segment"}, "group": "content", "default": 3, "min": 1, "max": 8, "ui": "slider"},
+    {"key": "originX", "type": "number", "label": {"zh-CN": "水平位置", "en": "Horizontal position"}, "hint": {"zh-CN": "0 是画面左边，1 是右边", "en": "0 is the left edge, 1 the right"}, "group": "place", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "originY", "type": "number", "label": {"zh-CN": "竖直位置", "en": "Vertical position"}, "hint": {"zh-CN": "0 是画面底边，1 是顶边", "en": "0 is the bottom edge, 1 the top"}, "group": "place", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "spread", "type": "number", "label": {"zh-CN": "散开范围", "en": "Spread"}, "hint": {"zh-CN": "粒子飞出去多远；1 约是画面短边的 18%", "en": "How far particles fly; 1 is about 18% of the short side"}, "group": "place", "default": 1, "min": 0.2, "max": 3, "step": 0.05, "ui": "slider"},
+    {"key": "size", "type": "number", "label": {"zh-CN": "大小", "en": "Size"}, "hint": {"zh-CN": "一颗粒子占画面短边的比例（爱心、音符再大 1.5 倍，旋风 3 倍）", "en": "One particle as a share of the short side (hearts and notes 1.5×, gusts 3×)"}, "group": "look", "default": 0.045, "min": 0.01, "max": 0.15, "step": 0.005, "ui": "slider"},
+    {"key": "gravity", "type": "number", "label": {"zh-CN": "重力", "en": "Gravity"}, "hint": {"zh-CN": "相对游戏里的倍数；只影响本来会落下的粒子（暴击、伤害爱心）", "en": "Multiple of the game's; only affects particles that fall (crits, damage hearts)"}, "group": "look", "default": 1, "min": 0, "max": 3, "step": 0.05, "ui": "slider"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "开始前", "en": "Lead-in"}, "hint": {"zh-CN": "第一次迸发之前空着的时间", "en": "Empty time before the first burst"}, "group": "timing", "default": 0.1, "min": 0.05, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "迸发", "en": "Bursts"}, "hint": {"zh-CN": "几次迸发均匀地排在这一段里", "en": "The bursts are spread evenly over this segment"}, "group": "timing", "default": 0.9, "min": 0.1, "max": 20},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "余下", "en": "Tail"}, "hint": {"zh-CN": "最后一次迸发之后留给粒子飞完的时间；太短时粒子提前淡掉", "en": "Time left for the last particles to finish; too short and they fade early"}, "group": "timing", "default": 0.6, "min": 0.1, "max": 5},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "hint": {"zh-CN": "每次迸发响一次；选音符盒的声音、粒子是音符时按音符的音高变调", "en": "Plays at every burst; a note block sound is pitched to the note when the particle is Note"}, "group": "sound", "default": "minecraft:entity.player.attack.crit"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "开始前", "en": "Lead-in"}},
+      {"param": "hold", "label": {"zh-CN": "迸发", "en": "Bursts"}},
+      {"param": "outDuration", "label": {"zh-CN": "余下", "en": "Tail"}}
+    ]
+  },
+  "presets": [
+    {"key": "crit", "name": {"zh-CN": "暴击", "en": "Critical hit"}, "params": {"kind": "crit", "count": 24, "repeat": 1, "hold": 0.3, "outDuration": 0.5, "sound": "minecraft:entity.player.attack.crit"}},
+    {"key": "hearts", "name": {"zh-CN": "爱心", "en": "Hearts"}, "params": {"kind": "heart", "count": 3, "repeat": 4, "hold": 1.2, "outDuration": 0.9, "originY": 0.45, "sound": null}},
+    {"key": "notes", "name": {"zh-CN": "音符", "en": "Notes"}, "params": {"kind": "note", "count": 1, "repeat": 8, "hold": 1.6, "outDuration": 0.4, "spread": 0.8, "sound": "minecraft:block.note_block.harp"}},
+    {"key": "gust", "name": {"zh-CN": "旋风", "en": "Gust"}, "params": {"kind": "gust", "count": 6, "repeat": 1, "hold": 0.3, "outDuration": 0.7, "sound": "minecraft:entity.wind_charge.wind_burst"}},
+    {"key": "villager-trade", "name": {"zh-CN": "村民高兴", "en": "Happy villager"}, "params": {"kind": "happy", "count": 12, "repeat": 2, "hold": 0.8, "outDuration": 1.0, "sound": "minecraft:entity.villager.yes"}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

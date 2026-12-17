@@ -1,0 +1,74 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.clock-wipe",
+  "version": "1.0.0",
+  "name": { "zh-CN": "时钟擦除", "en": "Clock Wipe" },
+  "description": {
+    "zh-CN": "画面中央弹出一个放大的时钟，表盘转一圈，扇形色板跟着从正上方扫满画面；退出时再转一圈把色板擦掉。也可以换成指南针。",
+    "en": "A giant clock pops up in the middle and its dial turns once while a pie-shaped panel sweeps from twelve o'clock to fill the frame; on the way out another turn wipes it away. A compass works too."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["items", "clock", "compass", "wipe"],
+  "groups": [
+    { "key": "item", "label": { "zh-CN": "物品", "en": "Item" } },
+    { "key": "fill", "label": { "zh-CN": "填充", "en": "Fill" } },
+    { "key": "motion", "label": { "zh-CN": "动画", "en": "Motion" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    {
+      "key": "item",
+      "type": "enum",
+      "label": { "zh-CN": "物品", "en": "Item" },
+      "hint": { "zh-CN": "时钟转的是表盘（太阳、月亮），指南针转的是指针；追溯指针要 1.19 起的原版素材", "en": "The clock turns its dial (sun and moon), a compass turns its needle; the recovery compass needs vanilla assets from 1.19 on" },
+      "group": "item",
+      "default": "clock",
+      "options": [
+        { "value": "clock", "label": { "zh-CN": "时钟", "en": "Clock" } },
+        { "value": "compass", "label": { "zh-CN": "指南针", "en": "Compass" } },
+        { "value": "recovery_compass", "label": { "zh-CN": "追溯指针", "en": "Recovery compass" } }
+      ]
+    },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "物品的边长占画面短边的比例", "en": "Item size as a share of the short side" }, "group": "item", "default": 0.3, "min": 0.15, "max": 0.6, "step": 0.01, "ui": "slider" },
+    { "key": "clockwise", "type": "boolean", "label": { "zh-CN": "顺时针", "en": "Clockwise" }, "hint": { "zh-CN": "游戏里时间往前走时表盘是顺时针转的；关掉时扇形和表盘都逆时针走", "en": "In the game the dial turns clockwise as time passes; when off, both the panel and the dial run counter-clockwise" }, "group": "motion", "default": true },
+    { "key": "turns", "type": "integer", "label": { "zh-CN": "表盘圈数", "en": "Dial turns" }, "hint": { "zh-CN": "扇形扫满一次的时间里表盘转几圈；1 圈时太阳（指针）正好跟着扇形的边走", "en": "How many times the dial turns while the panel sweeps once; at 1 the sun (or needle) rides the panel's edge" }, "group": "motion", "default": 1, "min": 1, "max": 4, "ui": "slider" },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "扫动缓动", "en": "Sweep easing" }, "group": "motion", "default": "cubicInOut" },
+    {
+      "key": "fill",
+      "type": "enum",
+      "label": { "zh-CN": "填充", "en": "Fill" },
+      "group": "fill",
+      "default": "color",
+      "options": [
+        { "value": "color", "label": { "zh-CN": "颜色", "en": "Color" } },
+        { "value": "block", "label": { "zh-CN": "方块", "en": "Block" } }
+      ]
+    },
+    { "key": "color", "type": "color", "label": { "zh-CN": "颜色", "en": "Color" }, "hint": { "zh-CN": "默认是时钟表盘夜空的深蓝", "en": "Defaults to the deep blue of the clock's night sky" }, "group": "fill", "default": "#1E2440", "palette": "dye", "visibleWhen": { "key": "fill", "equals": "color" } },
+    { "key": "block", "type": "block", "label": { "zh-CN": "方块", "en": "Block" }, "hint": { "zh-CN": "平铺这个方块的正面；没有原版素材时退回颜色", "en": "Tiles the block's front face; falls back to the color without vanilla assets" }, "group": "fill", "default": "minecraft:gold_block", "visibleWhen": { "key": "fill", "equals": "block" } },
+    { "key": "tiles", "type": "number", "label": { "zh-CN": "方块数", "en": "Blocks across" }, "hint": { "zh-CN": "画面短边上排几块方块", "en": "How many blocks fit across the short side" }, "group": "fill", "default": 8, "min": 2, "max": 32, "step": 1, "visibleWhen": { "key": "fill", "equals": "block" } },
+    { "key": "blockTint", "type": "color", "label": { "zh-CN": "方块染色", "en": "Block tint" }, "hint": { "zh-CN": "乘在方块贴图上；白色是原样", "en": "Multiplied onto the block texture; white leaves it unchanged" }, "group": "fill", "default": "#FFFFFF", "visibleWhen": { "key": "fill", "equals": "block" } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.9, "min": 0.3, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 0.2, "min": 0, "max": 2 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.8, "min": 0.3, "max": 3 },
+    { "key": "tickSound", "type": "sound", "label": { "zh-CN": "滴答声", "en": "Tick sound" }, "hint": { "zh-CN": "每扫过 1/12 圈响一下（游戏里时钟没有声音，这是给转场配的）；一次最多 12 下", "en": "Plays every twelfth of a turn (the in-game clock is silent; this is for the transition); at most 12 per clip" }, "group": "sound", "default": "minecraft:block.note_block.hat" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "compass", "name": { "zh-CN": "指南针", "en": "Compass" }, "params": { "item": "compass", "color": "#B02E26" } },
+    { "key": "recovery-compass", "name": { "zh-CN": "追溯指针（1.19 起）", "en": "Recovery compass (1.19+)" }, "params": { "item": "recovery_compass", "color": "#169C9C", "turns": 2 } },
+    { "key": "gold-block", "name": { "zh-CN": "金块填充", "en": "Gold block fill" }, "params": { "fill": "block", "block": "minecraft:gold_block", "tiles": 6 } },
+    { "key": "rewind", "name": { "zh-CN": "倒转（逆时针）", "en": "Rewind (counter-clockwise)" }, "params": { "clockwise": false, "turns": 3, "easing": "quadIn", "tickSound": "minecraft:ui.button.click" } },
+    { "key": "slow-day", "name": { "zh-CN": "慢慢过一天", "en": "A slow day" }, "params": { "inDuration": 2.4, "hold": 0.4, "outDuration": 2, "easing": "linear", "color": "#3AB3DA" } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

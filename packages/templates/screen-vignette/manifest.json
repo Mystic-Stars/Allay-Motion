@@ -1,0 +1,64 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.screen-vignette",
+  "version": "1.0.0",
+  "name": {"zh-CN": "视野叠层", "en": "Vision Overlay"},
+  "description": {
+    "zh-CN": "一张铺满画面的原版视野贴图出现、停留、退出：南瓜头、细雪结霜、暗角、望远镜或水下。",
+    "en": "A full-screen vanilla vision overlay appears, holds and leaves: the carved pumpkin, powder snow frost, the vignette, the spyglass or underwater."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["particles", "overlay", "vision"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "叠层", "en": "Overlay"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {
+      "key": "kind",
+      "type": "enum",
+      "label": {"zh-CN": "叠层", "en": "Overlay"},
+      "group": "content",
+      "default": "spyglass",
+      "options": [
+        {"value": "pumpkin", "label": {"zh-CN": "南瓜头", "en": "Carved pumpkin"}},
+        {"value": "powderSnow", "label": {"zh-CN": "细雪结霜", "en": "Powder snow frost"}},
+        {"value": "vignette", "label": {"zh-CN": "暗角", "en": "Vignette"}},
+        {"value": "spyglass", "label": {"zh-CN": "望远镜", "en": "Spyglass"}},
+        {"value": "underwater", "label": {"zh-CN": "水下", "en": "Underwater"}}
+      ]
+    },
+    {"key": "strength", "type": "number", "label": {"zh-CN": "强度", "en": "Strength"}, "hint": {"zh-CN": "整体的不透明度；暗角可以到 1.5（压得更暗）。水下的 1 比游戏里浓得多（游戏里主要靠雾，叠层做不出雾）", "en": "Overall opacity; the vignette goes up to 1.5 (darker). Underwater at 1 is much denser than the game, where fog does most of the work and an overlay cannot"}, "group": "content", "default": 1, "min": 0, "max": 1.5, "step": 0.05, "ui": "slider"},
+    {"key": "pulse", "type": "number", "label": {"zh-CN": "呼吸", "en": "Pulse"}, "hint": {"zh-CN": "强度一明一暗地起伏多少；0 是不动", "en": "How much the strength breathes in and out; 0 keeps it steady"}, "group": "content", "default": 0, "min": 0, "max": 1, "step": 0.05, "ui": "slider", "visibleWhen": {"key": "kind", "in": ["vignette", "powderSnow"]}},
+    {"key": "pulsePeriod", "type": "number", "label": {"zh-CN": "呼吸周期", "en": "Pulse period"}, "hint": {"zh-CN": "一呼一吸多少秒", "en": "Seconds per breath"}, "group": "content", "default": 2, "min": 0.3, "max": 6, "step": 0.1, "unit": "s", "ui": "slider", "visibleWhen": {"key": "kind", "in": ["vignette", "powderSnow"]}},
+    {"key": "scopeSize", "type": "number", "label": {"zh-CN": "视野框大小", "en": "Scope size"}, "hint": {"zh-CN": "正方形视野框的边长占画面短边的倍数；游戏里是 1.125（上下各切掉一点）", "en": "Side of the square scope as a multiple of the short side; 1.125 in the game (slightly cropped)"}, "group": "content", "default": 1.125, "min": 0.6, "max": 1.6, "step": 0.005, "ui": "slider", "visibleWhen": {"key": "kind", "equals": "spyglass"}},
+    {"key": "tint", "type": "color", "label": {"zh-CN": "颜色", "en": "Tint"}, "hint": {"zh-CN": "乘在贴图上；白色是原样", "en": "Multiplied onto the texture; white keeps it as is"}, "group": "look", "default": "#FFFFFF", "palette": "dye", "visibleWhen": {"key": "kind", "in": ["powderSnow", "spyglass", "underwater"]}},
+    {"key": "shade", "type": "color", "label": {"zh-CN": "暗处的颜色", "en": "Shade color"}, "hint": {"zh-CN": "南瓜头、暗角压暗用的颜色；游戏里是黑色（世界边界警告时暗角是红的）", "en": "Color used to darken for the pumpkin and vignette; black in the game (the vignette turns red near the world border)"}, "group": "look", "default": "#000000", "palette": "dye", "visibleWhen": {"key": "kind", "in": ["pumpkin", "vignette"]}},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "hint": {"zh-CN": "南瓜套下来、霜结起来、望远镜举起来、水面升上来的时间", "en": "Time for the pumpkin to drop on, the frost to form, the spyglass to rise or the water to come up"}, "group": "timing", "default": 0.3, "min": 0.05, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 2.5, "min": 0.1, "max": 20},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.4, "min": 0.05, "max": 3},
+    {"key": "easing", "type": "easing", "label": {"zh-CN": "缓动", "en": "Easing"}, "hint": {"zh-CN": "进入、退出动作的快慢变化（望远镜的视野框照游戏弹开，不受它影响）", "en": "Pace of the in and out motions (the spyglass scope springs open as in the game regardless)"}, "group": "timing", "default": "cubicOut"},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "进入的音效", "en": "In sound"}, "hint": {"zh-CN": "进入开始时放", "en": "Plays when it comes in"}, "group": "sound", "default": "minecraft:item.spyglass.use"},
+    {"key": "outSound", "type": "sound", "label": {"zh-CN": "退出的音效", "en": "Out sound"}, "hint": {"zh-CN": "退出开始时放", "en": "Plays when it goes out"}, "group": "sound", "default": "minecraft:item.spyglass.stop_using"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "进入", "en": "In"}},
+      {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}},
+      {"param": "outDuration", "label": {"zh-CN": "退出", "en": "Out"}}
+    ]
+  },
+  "presets": [
+    {"key": "pumpkin", "name": {"zh-CN": "南瓜头", "en": "Carved pumpkin"}, "params": {"kind": "pumpkin", "inDuration": 0.35, "outDuration": 0.35, "easing": "quadOut", "sound": "minecraft:item.armor.equip_generic", "outSound": null}},
+    {"key": "frost", "name": {"zh-CN": "结霜", "en": "Freezing"}, "params": {"kind": "powderSnow", "inDuration": 1.5, "outDuration": 1, "pulse": 0.15, "pulsePeriod": 1.6, "easing": "quadOut", "sound": "minecraft:block.powder_snow.step", "outSound": null}},
+    {"key": "vignette", "name": {"zh-CN": "暗角", "en": "Vignette"}, "params": {"kind": "vignette", "strength": 1.2, "inDuration": 0.8, "outDuration": 0.8, "pulse": 0.25, "pulsePeriod": 2.4, "sound": null, "outSound": null}},
+    {"key": "spyglass", "name": {"zh-CN": "望远镜", "en": "Spyglass"}, "params": {"kind": "spyglass", "inDuration": 0.25, "outDuration": 0.3, "sound": "minecraft:item.spyglass.use", "outSound": "minecraft:item.spyglass.stop_using"}},
+    {"key": "underwater", "name": {"zh-CN": "水下", "en": "Underwater"}, "params": {"kind": "underwater", "strength": 0.45, "inDuration": 0.6, "outDuration": 0.6, "easing": "quadInOut", "sound": "minecraft:ambient.underwater.enter", "outSound": "minecraft:ambient.underwater.exit"}},
+    {"key": "world-border", "name": {"zh-CN": "世界边界警告", "en": "World border warning"}, "params": {"kind": "vignette", "shade": "#B02E26", "strength": 1.2, "pulse": 0.4, "pulsePeriod": 1.2, "sound": null, "outSound": null}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

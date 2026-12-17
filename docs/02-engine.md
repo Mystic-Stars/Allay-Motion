@@ -151,11 +151,11 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 
 **精灵**
 
-- 贴图四边形，支持九宫格拉伸，用于 GUI 面板。
+- 贴图四边形，支持九宫格拉伸，用于 GUI 面板。九宫格的四边也可以照游戏的界面九宫格精灵平铺（`nineSliceFill: 'tile'`，中间按 `.mcmeta` 的 `stretch_inner`）。
 
 **动画贴图**
 
-- `.mcmeta` 动画贴图的当前帧是 `t` 的函数：`frame = sequence[floor(t × 20 / frametime) mod length]`。引擎在每个子帧更新 UV 偏移。v1 忽略 `interpolate`。
+- `.mcmeta` 动画贴图的当前帧是 `t` 的函数：`frame = sequence[floor(t × 20 / frametime) mod length]`。引擎在每个子帧更新 UV 偏移。`interpolate: true` 的贴图照游戏每个游戏刻把当前帧和下一帧按“帧内已走过的刻数 ÷ 帧长”混合：引擎自己的材质（精灵、方块、物品）显示一张一帧大小、在 CPU 上混好的贴图（RGB 在 8 位值上按游戏的算法取整，alpha 取当前帧）；模板拿到的贴图仍是整张图、各帧原样。模板在自己的着色器里取帧用 `ctx.resources.animation(texture)`（04 4.5）。
 
 ## 2.9 随机、噪声、缓动
 

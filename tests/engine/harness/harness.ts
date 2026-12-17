@@ -21,7 +21,7 @@ import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/ren
 import { mixOffline } from '../../../apps/desktop/src/renderer/audio/mix';
 import { SoundBank } from '../../../apps/desktop/src/renderer/audio/sound-bank';
 import { encodeWav } from '../../../apps/desktop/src/renderer/audio/wav';
-import { ANIM_COLORS, FAKE_STAMP, fakeColor, fakeResolveResource, setFakeVanillaFont } from './fake-resources';
+import { ANIM_COLORS, FAKE_STAMP, fakeColor, fakeResolveResource, setFakeMissingTextures, setFakeVanillaFont } from './fake-resources';
 import { animationManifest, animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { frameCount } from '../../../packages/engine/src/frames';
@@ -326,9 +326,25 @@ const harness = {
       host.dispose();
     }
   },
+  /**
+   * 候选片（tests/engine/candidate.spec.ts）：按帧号渲染连续的一段帧，返回原始 RGBA（直通 alpha）的 base64。
+   * 一次只取一段，免得整片像素一次序列化回 Node。
+   */
+  async tplFrames(name: TemplateKey, output: OutputSettings, quality: FrameQuality, params: ParamValues, from: number, count: number) {
+    const { host, loaded } = await exportEngine(name, output, params);
+    try {
+      const total = frameCount(loaded.duration, output.fps);
+      const frames: string[] = [];
+      for (let i = from; i < Math.min(total, from + count); i++) frames.push(toBase64(await host.renderFrame(i, quality)));
+      return { total, frames, warnings: loaded.warnings };
+    } finally {
+      host.dispose();
+    }
+  },
   fakeColor,
   animColors: () => ANIM_COLORS,
   setFakeVanillaFont,
+  setFakeMissingTextures,
 
   /** M2 的场景（方块、物品、文字、精灵、动画贴图、缺失资源）：取若干帧的若干像素，以及 warnings */
   async scenario(scenario: string, extra: ParamValues, output: OutputSettings, indices: number[], points: [number, number][]) {

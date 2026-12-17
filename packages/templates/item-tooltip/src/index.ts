@@ -140,7 +140,9 @@ const template: TemplateModule = {
 
     // 物品：16 × 16 个界面像素，是有厚度的模型，放在提示框后面
     // 物品的材质是引擎给的，模板不去改它的不透明度：淡入淡出时物品跟着从小放大、缩小到没有
-    const item = showItem ? (await ctx.resources.item(str(params.item, 'minecraft:diamond_sword'))).single() : null;
+    // 可选句柄（04-templates.md 4.5）：没有原版素材、或这个物品的贴图不全时不画物品，不用品红黑的占位图
+    const itemHandle = showItem ? await ctx.resources.item(str(params.item, 'minecraft:diamond_sword'), { optional: true }) : null;
+    const item = itemHandle ? itemHandle.single() : null;
     if (item) gui.put(item, cursorX, cursorY, -2 * G);
 
     // 移动：static 不动；drift 小幅摆动；follow 像鼠标在物品栏的格子之间移动

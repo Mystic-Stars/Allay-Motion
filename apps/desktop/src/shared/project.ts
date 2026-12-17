@@ -1,7 +1,7 @@
 // 工程文件 .allay（docs/01-product-architecture.md 1.9）与 project 命名空间的 IPC 数据。
 // 渲染进程看不到路径：打开、保存的工程用主进程签发的不透明句柄表示；texture 参数里用户选的图片是 file:<引用>，
 // 主进程保存时换成 files 里的本机路径，打开时再签发新的引用（1.6 第 6 条）。
-import { TemplateIdSchema } from '@allay/template-sdk';
+import { SkinValueSchema, VideoValueSchema, TemplateIdSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { AnimationDocSchema, LAYER_ID_RE } from './animation/schema';
 import { DEFAULT_KEY_COLOR, ExportPresetSchema, KeyColorSchema } from './export';
@@ -14,6 +14,13 @@ export const MAX_RECENTS = 10;
 
 const ParamKey = z.string().regex(/^[a-z][a-zA-Z0-9]*$/).max(64);
 const ParamsSchema = z.record(ParamKey, z.json()).refine((p) => Object.keys(p).length <= 128, 'too many params');
+
+// 普通模板工程只存参数值，没有 manifest。皮肤由 source 判别，视频由完整的播放参数形状判别，其余历史值仍按 JSON 原样往返。
+function validMediaRef(value: z.infer<typeof ParamsSchema>[string]): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return true;
+  if ('id' in value && 'loop' in value && 'offset' in value && 'speed' in value) return VideoValueSchema.safeParse(value).success;
+  return (value.source !== 'default' && value.source !== 'user') || SkinValueSchema.safeParse(value).success;
+}
 
 export const ProjectOutputSchema = z.strictObject({
   width: z.int().min(16).max(8192),
@@ -40,7 +47,7 @@ export const ProjectAudioSchema = z.strictObject({ spatial: z.boolean() });
 export const ProjectDataSchema = z.strictObject({
   name: z.string().trim().min(1).max(120),
   template: z.strictObject({ id: TemplateIdSchema, version: z.string().min(1).max(64) }),
-  params: ParamsSchema,
+  params: ParamsSchema.refine((params) => Object.values(params).every(validMediaRef), 'invalid media parameter'),
   output: ProjectOutputSchema,
   export: ProjectExportSchema,
   preview: ProjectPreviewSchema,
@@ -61,7 +68,7 @@ export const ProjectFileSchema = z.looseObject({
   appVersion: z.string().max(64).optional(),
   name: z.string().max(120).catch('').default(''),
   template: z.strictObject({ id: TemplateIdSchema, version: z.string().min(1).max(64) }),
-  params: ParamsSchema.catch({}).default({}),
+  params: ParamsSchema.catch({}).default({}).transform((params) => Object.fromEntries(Object.entries(params).filter(([, value]) => validMediaRef(value)))),
   output: ProjectOutputSchema.catch({ width: 1920, height: 1080, fps: 60 }).default({ width: 1920, height: 1080, fps: 60 }),
   export: ProjectExportSchema.catch({ preset: 'prores4444', quality: 'standard', shutterAngle: 180, key: DEFAULT_KEY_COLOR }).default({ preset: 'prores4444', quality: 'standard', shutterAngle: 180, key: DEFAULT_KEY_COLOR }),
   preview: ProjectPreviewSchema.catch({ background: 'checker' }).default({ background: 'checker' }),
@@ -89,6 +96,10 @@ export type ProjectOpenResult =
       data: ProjectData;
       /** 找不到的图片对应的参数 key：这些参数回到默认值并提示（1.9） */
       missingFiles: string[];
+      /** 工程参数或动画参数默认值引用的用户皮肤缺失；保留引用，重新导入后可恢复。 */
+      missingSkins: { key: string; id: string }[];
+      /** 工程参数或动画参数默认值引用的本机视频缺失。 */
+      missingVideos: { key: string; id: string }[];
     };
 
 export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' } | { canceled?: false; ok: true; handle: string; name: string };

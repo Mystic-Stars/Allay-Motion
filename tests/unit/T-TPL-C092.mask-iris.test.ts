@@ -84,6 +84,36 @@ describe('T-TPL-C092 图形光圈', () => {
     }
   });
 
+  it('T-TPL-C092-4b 起始大小：圆像素化时，吸附到格子中心以后角上那一格也在圆里（三种画幅、格子 2–60、中心偏移）', () => {
+    // 着色器里的 snapTo：(floor(p / s) + 0.5) * s
+    const snap = (v: number, s: number) => (Math.floor(v / s) + 0.5) * s;
+    for (const [hw, hh] of [
+      [960, 540],
+      [540, 960],
+      [540, 540],
+    ] as const) {
+      for (const [cx, cy] of [
+        [0, 0],
+        [0.4 * hw * 2, -0.3 * hh * 2],
+        [-0.13 * hw * 2, 0.21 * hh * 2],
+      ] as const) {
+        for (let pixel = 2; pixel <= 60; pixel++) {
+          const s0 = startScale('circle', hw, hh, cx, cy, 4, pixel);
+          // 画面四个角上的输出像素（中心在角点往里半个像素）
+          for (const sx of [-1, 1]) {
+            for (const sy of [-1, 1]) {
+              const x = snap(sx * (hw - 0.5), pixel) - cx;
+              const y = snap(sy * (hh - 0.5), pixel) - cy;
+              expect(Math.hypot(x, y) / s0).toBeLessThanOrEqual(1);
+            }
+          }
+        }
+        // 默认的格子（10）不改变起始大小：基准图不变
+        expect(startScale('circle', hw, hh, cx, cy, 4, 10)).toBe(startScale('circle', hw, hh, cx, cy, 4));
+      }
+    }
+  });
+
   it('T-TPL-C092-5 光圈大小：0 时最大、1 时为 0，一路不变大；有停顿时中间停在 sl', () => {
     const curve = { s0: 1200, sl: 160, lingerTime: 0.25 };
     expect(irisScale(0, curve)).toBe(1200);

@@ -6,7 +6,8 @@
 // 气泡（particle/bubble）是 GPU 上按闭式算位置的粒子，只在水面以下显示。贴图缺失时：水用底色加程序画的光纹，气泡画成圆圈。
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { num, str } from '../../_lib/src/gui-kit';
-import { frameUniforms, GLSL_COMMON, linearColor, optionalTexture, outputPixel, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
+import { animatedFrame, GLSL_COMMON, linearColor, optionalTexture, outputPixel, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
+import { rand2 } from '../../_lib/src/shader-hash';
 import { fitLife, particleBatch } from '../../_lib/src/shader-particles';
 import { eased, transitionWindows } from '../../_lib/src/timing';
 import { levelAt, levelRange, soundFor, SOURCES, surfaceWave, type WaveTerm } from './layout';
@@ -14,15 +15,10 @@ import { levelAt, levelRange, soundFor, SOURCES, surfaceWave, type WaveTerm } fr
 /** 水面、水位的公用 GLSL：舞台坐标 → 离来水一边的距离和沿边坐标，水面的起伏，某点在水面以下多深 */
 const GLSL_WATER = /* glsl */ `
 uniform float uSource;
-uniform float uLevel;
-uniform float uTail;
-uniform float uAmp;
-uniform vec4 uWk;
-uniform vec4 uWw;
-uniform vec4 uWp;
-uniform vec4 uWa;
 uniform float uTime;
 uniform float uTexel;
+uniform sampler2D uCols;
+uniform float uColFrom;
 vec2 fillSpace(vec2 p) {
   vec2 S = uStage * 0.5;
   if (uSource < 0.5) return vec2(p.y + S.y, p.x);
@@ -30,30 +26,42 @@ vec2 fillSpace(vec2 p) {
   if (uSource < 2.5) return vec2(p.x + S.x, p.y);
   return vec2(S.x - p.x, p.y);
 }
-float waveAt(float c, float t) {
-  vec4 s = uWa * sin(uWk * c + uWw * t + uWp);
-  return (s.x + s.y + s.z + s.w) / max(1e-4, dot(abs(uWa), vec4(1.0)));
-}
-/** 水面以下多深（设计单位，水面以上为负）；按贴图像素吸附，水面是方的台阶 */
+/**
+ * 水面以下多深（设计单位，水面以上为负）；按贴图像素吸附，水面是方的台阶。
+ * 水面沿边按贴图像素分成一列列，每一列的水面（R）和继续流走时后面那个水面（G）在 update 里按同一个式子算好
+ * （layout.ts 的 surfaceWave，已经吸附到像素），放在 uCols 里：每个像素不用再算八个正弦
+ */
 float depthAt(vec2 p) {
   vec2 q = fillSpace(p);
-  float c = snapTo(q.y, uTexel);
-  float level = floor((uLevel + uAmp * waveAt(c, uTime)) / uTexel) * uTexel;
-  float d = level - floor(q.x / uTexel) * uTexel;
-  // 继续流走：后面也有一个水面（来水那一边），它之后才是水
-  float tail = floor((uTail + uAmp * waveAt(c * 1.3 + 400.0, uTime * 1.2)) / uTexel) * uTexel;
-  return min(d, floor(q.x / uTexel) * uTexel - tail);
+  vec2 lv = texelFetch(uCols, ivec2(int(floor(q.y / uTexel) - uColFrom), 0), 0).rg;
+  float base = floor(q.x / uTexel) * uTexel;
+  return min(lv.r - base, base - lv.g);
 }
 `;
 
 const FRAGMENT = /* glsl */ `
 ${GLSL_COMMON}
 ${GLSL_WATER}
+uniform sampler2D uRay;
+uniform vec2 uRayFrom;
+/**
+ * 斜光的值噪声：格点上的值（已经沿纵向插值过）在 setup、update 里算好放在 uRay 的第 row 行，from 是第 0 格对应的格点，
+ * 这里只沿横向做同样的三次插值。和逐像素算 vnoise 一样（双线性的两个方向先后换一下），不用每个像素算散列
+ */
+float rayNoise(float x, int row, float from) {
+  float i = floor(x);
+  float f = x - i;
+  float u = f * f * (3.0 - 2.0 * f);
+  int k = int(i - from);
+  return mix(texelFetch(uRay, ivec2(k, row), 0).r, texelFetch(uRay, ivec2(k + 1, row), 0).r, u);
+}
 uniform float uTile;
 uniform float uLava;
 uniform sampler2D uTex;
 uniform vec2 uTexOff;
+uniform vec2 uTexNext;
 uniform vec2 uTexRep;
+uniform float uTexMix;
 uniform float uHasTex;
 uniform sampler2D uOverlay;
 uniform float uHasOverlay;
@@ -71,7 +79,7 @@ void main() {
   vec3 col = mix(uWater * 1.05, uDeep, k);
   if (uHasTex > 0.5) {
     vec2 p = vPos / uTile;
-    vec4 tx = tileFrame(uTex, uTexOff, uTexRep, p);
+    vec4 tx = tileFrameMix(uTex, uTexOff, uTexNext, uTexRep, uTexMix, p);
     if (uLava > 0.5) col = mix(tx.rgb, tx.rgb * uDeep * 2.2, k * 0.65);
     else col = mix(col, tx.rgb * uWater * 1.5, tx.a * (1.0 - 0.9 * k));
   } else {
@@ -87,7 +95,7 @@ void main() {
   // 水面下几格里斜着的几道光（游戏里没有，水下的感觉；越深越淡）
   if (uLava < 0.5) {
     float x = (vPos.x + vPos.y * 0.35) / (uTile * 0.9);
-    float ray = vnoise(vec2(x + uTime * 0.25, uTime * 0.08), uint(uSeed) ^ 0x5au) * vnoise(vec2(x * 2.3 - uTime * 0.18, 3.0), uint(uSeed) ^ 0xa5u);
+    float ray = rayNoise(x + uTime * 0.25, 0, uRayFrom.x) * rayNoise(x * 2.3 - uTime * 0.18, 1, uRayFrom.y);
     col += uCrest * smoothstep(0.35, 0.7, ray) * 0.07 * exp(-d / (uTile * 2.5));
   }
   // 整个画面没在水下时，叠一层游戏里水下的视野贴图（misc/underwater，很淡）
@@ -221,7 +229,6 @@ const template: TemplateModule = {
       phase: rng.next() * Math.PI * 2,
       amp: 1 / (i + 1),
     }));
-    const vec4 = (key: keyof WaveTerm) => new THREE.Vector4(terms[0]![key], terms[1]![key], terms[2]![key], terms[3]![key]);
     const surfaceWaveAt = (c: number, t: number) => surfaceWave(snap(c), t, terms);
     const snap = (c: number) => (Math.floor(c / texel) + 0.5) * texel;
 
@@ -229,20 +236,41 @@ const template: TemplateModule = {
     const texId = lava ? (source === 'bottom' ? 'lava_still' : 'lava_flow') : source === 'bottom' ? 'water_still' : 'water_flow';
     const tex = await optionalTexture(ctx, [`minecraft:block/${texId}`]);
     const overlay = lava ? null : await optionalTexture(ctx, ['minecraft:misc/underwater']);
-    const frame = frameUniforms(ctx, tex);
+    const frame = animatedFrame(ctx, tex);
 
+    // 每一列的水面（沿边按贴图像素分格）：update 里按 t 算好写进这张小贴图（最多约 6 KB）
+    const colFrom = Math.floor(-cross / 2 / texel) - 1;
+    const colCount = Math.floor(cross / 2 / texel) + 2 - colFrom;
+    const colData = new Float32Array(colCount * 2);
+    const colTex = new THREE.DataTexture(colData, colCount, 1, THREE.RGFormat, THREE.FloatType);
+    colTex.magFilter = THREE.NearestFilter;
+    colTex.minFilter = THREE.NearestFilter;
+    colTex.generateMipmaps = false;
     const shared = {
       uSource: { value: SOURCES.indexOf(source) },
-      uLevel: { value: range.from },
-      uTail: { value: -1e6 },
-      uAmp: { value: amp },
-      uWk: { value: vec4('k') },
-      uWw: { value: vec4('w') },
-      uWp: { value: vec4('phase') },
-      uWa: { value: vec4('amp') },
       uTime: { value: 0 },
       uTexel: { value: texel },
+      uCols: { value: colTex },
+      uColFrom: { value: colFrom },
     };
+    // 水下斜光的两个值噪声：格点上的值放进一张两行的小贴图（散列同着色器原来逐像素算的，shader-hash.ts）。
+    // 第二个噪声的纵坐标固定是 3，格点值在这里一次算好；第一个的纵坐标随时间走，在 update 里按 t 算这一刻沿纵向插值后的那一行
+    const seed = shaderSeed(params.seed);
+    const raySeed1 = (seed ^ 0x5a) >>> 0;
+    const raySeed2 = (seed ^ 0xa5) >>> 0;
+    const xMax = (W / 2 + (0.35 * H) / 2) / (tile * 0.9);
+    const ray1From = Math.floor(-xMax) - 1;
+    const ray1Count = Math.floor(xMax + 0.25 * win.duration) + 2 - ray1From;
+    const ray2From = Math.floor(-2.3 * xMax - 0.18 * win.duration) - 1;
+    const ray2Count = Math.floor(2.3 * xMax) + 2 - ray2From;
+    const rayWidth = Math.max(ray1Count, ray2Count);
+    const rayData = new Float32Array(rayWidth * 2);
+    for (let i = 0; i < ray2Count; i++) rayData[rayWidth + i] = rand2(ray2From + i, 3, raySeed2);
+    const rayTex = new THREE.DataTexture(rayData, rayWidth, 2, THREE.RedFormat, THREE.FloatType);
+    rayTex.magFilter = THREE.NearestFilter;
+    rayTex.minFilter = THREE.NearestFilter;
+    rayTex.generateMipmaps = false;
+    rayTex.needsUpdate = true;
     const water = lava ? linearColor(ctx, '#E8640C', '#E8640C') : linearColor(ctx, params.waterColor, '#3F76E4');
     const deep = lava ? linearColor(ctx, '#5C1404', '#5C1404') : linearColor(ctx, params.depthColor, '#0B1F57');
     const crest = lava ? linearColor(ctx, '#FFD25A', '#FFD25A') : linearColor(ctx, '#D8F0FF', '#D8F0FF');
@@ -254,7 +282,9 @@ const template: TemplateModule = {
         uLava: { value: lava ? 1 : 0 },
         uTex: { value: tex },
         uTexOff: frame.off,
+        uTexNext: frame.next,
         uTexRep: frame.rep,
+        uTexMix: frame.mix,
         uHasTex: { value: tex ? 1 : 0 },
         uOverlay: { value: overlay },
         uHasOverlay: { value: overlay ? 1 : 0 },
@@ -262,7 +292,9 @@ const template: TemplateModule = {
         uWater: { value: water },
         uDeep: { value: deep },
         uCrest: { value: crest },
-        uSeed: { value: shaderSeed(params.seed) },
+        uSeed: { value: seed },
+        uRay: { value: rayTex },
+        uRayFrom: { value: new THREE.Vector2(ray1From, ray2From) },
       },
     });
     const quadUniforms = quad.uniforms;
@@ -315,6 +347,7 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: win.cutTime,
       update(t: number) {
+        frame.update(t);
         const a = eased(t, win.in, ease);
         const b = eased(t, win.out, ease);
         let level: number;
@@ -325,16 +358,33 @@ const template: TemplateModule = {
           level = range.to + 1e6;
           tail = levelAt(b, range);
         } else level = levelAt(1 - b, range);
-        shared.uLevel.value = level;
-        shared.uTail.value = tail;
+        // 每一列的水面和后面那个水面，按像素吸附（式子同原来着色器里逐像素算的）
+        for (let i = 0; i < colCount; i++) {
+          const c = (colFrom + i + 0.5) * texel;
+          colData[i * 2] = Math.floor((level + amp * surfaceWave(c, t, terms)) / texel) * texel;
+          colData[i * 2 + 1] = Math.floor((tail + amp * surfaceWave(c * 1.3 + 400, t * 1.2, terms)) / texel) * texel;
+        }
+        colTex.needsUpdate = true;
         shared.uTime.value = t;
         popUniforms.uTime.value = t;
+        // 第一个斜光噪声这一刻的格点值（纵向已经插值好）
+        const ry = t * 0.08;
+        const iy = Math.floor(ry);
+        const fy = ry - iy;
+        const uy = fy * fy * (3 - 2 * fy);
+        for (let i = 0; i < ray1Count; i++) {
+          const a = rand2(ray1From + i, iy, raySeed1);
+          rayData[i] = a + (rand2(ray1From + i, iy + 1, raySeed1) - a) * uy;
+        }
+        rayTex.needsUpdate = true;
         // 水下的视野贴图：水面快到对边时淡入；继续流走时后面的水面一进画面就淡出
         const ramp = (x: number) => Math.min(1, Math.max(0, x));
         quadUniforms.uSubmerged!.value = tail > -1e5 ? 1 - ramp((tail + amp + pad) / (2 * tile)) : ramp((level - length + 2 * tile) / (2 * tile + amp));
       },
       dispose() {
         quad.dispose();
+        rayTex.dispose();
+        colTex.dispose();
         bubbles?.dispose();
         pops?.dispose();
       },

@@ -17,6 +17,9 @@ import {
   type LoadResult,
   type Opaque,
   type ParamValues,
+  type EntityOptions,
+  type PlayerOptions,
+  type PlayerSkin,
   type ResourceKind,
   type ResourcePayload,
   type SetupContext,
@@ -31,6 +34,11 @@ import {
 } from '@allay/template-sdk';
 import { pickSoundVariant } from '@allay/assets';
 import { createBlockHandle } from './blocks';
+import { bakedBlockObject } from './block-object';
+import { createEntityHandle } from './entity';
+import { createHeadItemObject, createHeldItemObject } from './held-item-object';
+import { createPlayerHandle } from './player-model';
+import { createStructureHandle } from './structures';
 import { describeThrown, diagnosticFromError } from './diagnostics';
 import { ease, math, segment } from './ease';
 import { frameTime, subframeTimes } from './frames';
@@ -39,7 +47,7 @@ import { createNoise2D, type Noise2D } from './noise';
 import { createItemHandle } from './items';
 import { FramePipeline } from './pipeline';
 import { createRng } from './random';
-import { EngineResources } from './resources';
+import { EngineResources, textureAnimation } from './resources';
 import { createSprite } from './sprite';
 import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
@@ -124,6 +132,8 @@ interface Active {
   scene: THREE.Scene;
   /** 这次 setup 自己建的贴图（文字），实例销毁时释放 */
   owned: THREE.Texture[];
+  /** 随 t 变的文字（乱码字）：每个子帧在 update(t) 之前调用 */
+  tickers: ((t: number) => void)[];
   /** setup 之后模板还可能经 setCamera 换相机：渲染时取最新的 */
   camera(): THREE.Camera;
   duration: number;
@@ -393,6 +403,8 @@ export class Engine implements EngineApi {
       update: (tk: number) => {
         // 动画贴图的帧是 t 的函数，每个子帧更新（2.8）
         this.resources!.applyAnimations(tk);
+        // 乱码字（§k）每个游戏刻换一次字形，也是 t 的函数
+        for (const tick of active.tickers) tick(tk);
         try {
           this.guard.run(() => active.instance.update(tk));
         } catch (error) {
@@ -449,6 +461,7 @@ export class Engine implements EngineApi {
     let setupDone = false;
     const resources = this.resources!;
     const owned: THREE.Texture[] = [];
+    const tickers: ((t: number) => void)[] = [];
     // text.create 是同步的，字体要在 setup 之前载好：默认字体、兜底字体和 font 参数里用到的字体族
     const fonts = await FontRegistry.load(resources, fontFamiliesIn(loaded.manifest.params, loaded.params));
 
@@ -473,12 +486,38 @@ export class Engine implements EngineApi {
       },
       createStageCamera: (opts) => createStageCamera(loaded.stage, opts.fov),
       resources: {
-        texture: ((id: string, opts?: { optional?: boolean }) => resources.texture(id, warn, opts?.optional === true)) as SetupContext['resources']['texture'],
-        block: (id, opts) => createBlockHandle(resources, id, opts, warn),
-        item: (id) => createItemHandle(resources, id, warn),
+        texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
+        block: ((id: string, opts?: { shading?: boolean; optional?: boolean }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+        item: ((id: string, opts?: { optional?: boolean }) => createItemHandle(resources, id, warn, opts?.optional === true)) as SetupContext['resources']['item'],
+        animation: (texture) => textureAnimation(texture),
+        structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
+        player: ((skin: PlayerSkin, opts?: PlayerOptions) => createPlayerHandle(
+            resources,
+            skin,
+            opts,
+            warn,
+            (item, hand) => createHeldItemObject(resources, item, hand, warn),
+            (item, t) => createHeadItemObject(resources, item, t, warn),
+          )) as SetupContext['resources']['player'],
+        entity: ((id: string, opts?: EntityOptions) =>
+          createEntityHandle(
+            resources,
+            id,
+            opts,
+            warn,
+            async (state) => {
+              const baked = await resources.blockModel(state);
+              return baked ? bakedBlockObject(resources, baked, warn) : null;
+            },
+            (item, hand) => createHeldItemObject(resources, item, hand, warn),
+            (item, t) => createHeadItemObject(resources, item, t, warn),
+          )) as SetupContext['resources']['entity'],
       },
-      text: { create: (opts) => fonts.create(opts, warn, owned, { pixelScale: loaded.stage.pixelScale }) },
-      sprite: { create: (texture, opts) => createSprite(texture, opts) },
+      text: {
+        create: (opts) => fonts.create(opts, warn, owned, { pixelScale: loaded.stage.pixelScale, seed, tickers }),
+        rasterize: (opts) => fonts.rasterize(opts, warn),
+      },
+      sprite: { create: (texture, opts) => createSprite(texture, opts, warn) },
       random: (key = '') => createRng(seed, String(key)),
       noise2D: (x, y, key = '') => {
         const k = String(key);
@@ -522,7 +561,7 @@ export class Engine implements EngineApi {
       setupDone = true;
     }
     const cutTime = instance.cutTime ?? null;
-    this.active = { instance, scene, owned, camera: () => camera, duration: instance.duration, cutTime };
+    this.active = { instance, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime };
     // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
     this.shaderWarn = warn;
     try {

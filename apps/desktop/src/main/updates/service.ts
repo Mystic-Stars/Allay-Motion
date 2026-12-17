@@ -283,18 +283,25 @@ export class UpdateService {
     this.set({ status: 'checking', error: null, progress: null });
     const preferred = resolveUpdateSource(this.o.prefs().source, this.o.timeZone);
     let firstError: UpdateError | null = null;
+    let best: FoundRelease | null = null;
+    // 首选源失败时换另一个源。首选的是 GitCode（镜像，可能停在旧版本上）且版本不比本机新时，再问上游 GitHub，取两边里较新的；
+    // GitHub 是上游，镜像不会比它新，GitHub 答复了就不再问 GitCode
     for (const source of [preferred, otherSource(preferred)]) {
       try {
         const found = await this.fetchRelease(source);
-        this.found = found;
-        const newer = compareVersions(found.release.version, this.o.currentVersion) > 0;
         this.o.log.info('updates', 'checked', { source, latest: found.release.version, current: this.o.currentVersion, manual });
-        return this.set({ status: newer ? 'available' : 'up-to-date', latest: found.release, checkedAt: Date.now() });
+        if (!best || compareVersions(found.release.version, best.release.version) > 0) best = found;
+        if (source === 'github' || compareVersions(best.release.version, this.o.currentVersion) > 0) break;
       } catch (error) {
         const e = error instanceof UpdateError ? error : new UpdateError('network', String(error));
         this.o.log.warn('updates', 'check failed', { source, code: e.code, message: e.message });
         firstError ??= e;
       }
+    }
+    if (best) {
+      this.found = best;
+      const newer = compareVersions(best.release.version, this.o.currentVersion) > 0;
+      return this.set({ status: newer ? 'available' : 'up-to-date', latest: best.release, checkedAt: Date.now() });
     }
     return this.set({ status: 'error', error: firstError?.code ?? 'network', checkedAt: Date.now() });
   }

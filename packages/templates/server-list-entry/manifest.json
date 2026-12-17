@@ -1,0 +1,60 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.server-list-entry",
+  "version": "1.0.0",
+  "name": { "zh-CN": "服务器条目", "en": "Server Entry" },
+  "description": {
+    "zh-CN": "多人游戏列表里的一条服务器：先显示“检测中…”，随后出现两行简介、在线人数和信号格；鼠标移上去图标变暗、出现加入箭头，点下去。",
+    "en": "One server in the multiplayer list: it shows “Pinging...” first, then its two-line description, player count and connection bars; the mouse moves over it, the icon dims behind a join arrow, and it is clicked."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "multiplayer", "server"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "name", "type": "text", "label": { "zh-CN": "服务器名", "en": "Server name" }, "hint": { "zh-CN": "白字；可以用 § 格式码", "en": "White; § format codes work" }, "group": "content", "default": { "zh-CN": "Minecraft服务器", "en": "Minecraft Server" }, "maxLength": 60 },
+    { "key": "motd", "type": "text", "label": { "zh-CN": "简介", "en": "Description (MOTD)" }, "hint": { "zh-CN": "最多两行，默认灰色；可以用 § 格式码（§a 绿、§e 黄、§l 粗体）", "en": "Up to two lines, gray by default; § format codes work (§a green, §e yellow, §l bold)" }, "group": "content", "default": "A Minecraft Server", "maxLength": 200, "multiline": true },
+    { "key": "icon", "type": "texture", "label": { "zh-CN": "图标", "en": "Icon" }, "hint": { "zh-CN": "服务器图标（游戏里是 64 × 64，画成 32 × 32）；不选时是游戏里没有图标的服务器的那张图", "en": "The server icon (64 × 64 in the game, drawn at 32 × 32); without one it shows the game's icon for servers that have none" }, "group": "content", "default": "", "allowFile": true },
+    { "key": "players", "type": "integer", "label": { "zh-CN": "在线人数", "en": "Players online" }, "group": "content", "default": 12, "min": 0, "max": 99999, "visibleWhen": { "key": "ping", "not": -1 } },
+    { "key": "maxPlayers", "type": "integer", "label": { "zh-CN": "人数上限", "en": "Max players" }, "group": "content", "default": 20, "min": 0, "max": 99999, "visibleWhen": { "key": "ping", "not": -1 } },
+    { "key": "ping", "type": "integer", "label": { "zh-CN": "延迟", "en": "Ping" }, "hint": { "zh-CN": "毫秒，决定信号格：150 以下 5 格、300 以下 4 格、600 以下 3 格、1000 以下 2 格，再高 1 格；−1 是连不上（红字“无法连接至服务器”、红叉）", "en": "Milliseconds, sets the bars: under 150 is 5, under 300 is 4, under 600 is 3, under 1000 is 2, otherwise 1; −1 means unreachable (red “Can't connect to server” and a red cross)" }, "group": "content", "default": 42, "min": -1, "max": 9999, "unit": "ms" },
+    { "key": "hover", "type": "boolean", "label": { "zh-CN": "鼠标移上去", "en": "Hover" }, "hint": { "zh-CN": "检测完后鼠标移到条目上：图标变暗，出现加入箭头", "en": "After the ping the mouse moves onto the entry: the icon dims behind a join arrow" }, "group": "content", "default": true },
+    { "key": "click", "type": "boolean", "label": { "zh-CN": "点击加入", "en": "Click to join" }, "hint": { "zh-CN": "结束前鼠标移到箭头上（箭头变亮）、点下去", "en": "Just before the end the mouse moves onto the arrow (it lights up) and clicks" }, "group": "content", "default": true, "visibleWhen": { "key": "hover", "equals": true } },
+    { "key": "select", "type": "enum", "label": { "zh-CN": "选中框", "en": "Selection frame" }, "hint": { "zh-CN": "选中的条目有一圈边框和黑底：列表有焦点时是白边，没有时灰边", "en": "A selected entry has a border and a black backing: white while the list has focus, gray otherwise" }, "group": "layout", "default": "focused", "options": [{ "value": "focused", "label": { "zh-CN": "白边（有焦点）", "en": "White (focused)" } }, { "value": "unfocused", "label": { "zh-CN": "灰边", "en": "Gray" } }, { "value": "none", "label": { "zh-CN": "没有", "en": "None" } }] },
+    { "key": "pingingText", "type": "text", "label": { "zh-CN": "检测中的文字", "en": "Pinging text" }, "group": "text", "default": { "zh-CN": "检测中…", "en": "Pinging..." }, "maxLength": 60 },
+    { "key": "cantConnectText", "type": "text", "label": { "zh-CN": "连不上的文字", "en": "Unreachable text" }, "group": "text", "default": { "zh-CN": "无法连接至服务器", "en": "Can't connect to server" }, "maxLength": 60, "visibleWhen": { "key": "ping", "equals": -1 } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "服务器名字体", "en": "Name font" }, "hint": { "zh-CN": "游戏里带阴影", "en": "Has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "motdFont", "type": "font", "label": { "zh-CN": "简介字体", "en": "Description font" }, "hint": { "zh-CN": "游戏里带阴影", "en": "Has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "countFont", "type": "font", "label": { "zh-CN": "人数字体", "en": "Player count font" }, "hint": { "zh-CN": "游戏里带阴影", "en": "Has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "center", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "hint": { "zh-CN": "从下面滑上来、淡入（这是这里加的）", "en": "Slides up and fades in (added here)" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3.5, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "hint": { "zh-CN": "往下滑、淡出", "en": "Slides down and fades" }, "group": "timing", "default": 0.25, "min": 0.05, "max": 3 },
+    { "key": "pingTime", "type": "duration", "label": { "zh-CN": "检测时长", "en": "Ping time" }, "hint": { "zh-CN": "进入完成后“检测中…”持续多久；不超过停留的 40%", "en": "How long “Pinging...” lasts after entering; at most 40% of the stay" }, "group": "timing", "default": 0.8, "min": 0, "max": 8 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "点击音效", "en": "Click sound" }, "hint": { "zh-CN": "点下加入箭头的那一刻", "en": "The moment the join arrow is clicked" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "survival-server", "name": { "zh-CN": "生存服", "en": "Survival server" }, "params": { "name": { "zh-CN": "我的生存服", "en": "My Survival Server" }, "motd": { "zh-CN": "§a纯净生存 §7| §e第 3 季开服啦\n§7白名单制，欢迎来玩", "en": "§aVanilla survival §7| §eSeason 3 is live\n§7Whitelisted, come and play" }, "players": 7, "maxPlayers": 20, "ping": 36 } },
+    { "key": "minigames", "name": { "zh-CN": "小游戏服", "en": "Minigame server" }, "params": { "name": { "zh-CN": "§6§l方块派对", "en": "§6§lBlock Party" }, "motd": { "zh-CN": "§b起床战争 §7· §d空岛战争 §7· §a跑酷\n§e新地图上线！", "en": "§bBed Wars §7· §dSky Wars §7· §aParkour\n§eNew maps out now!" }, "players": 1342, "maxPlayers": 5000, "ping": 128, "select": "unfocused" } },
+    { "key": "full-server", "name": { "zh-CN": "满人服（只看不点）", "en": "Full server (hover only)" }, "params": { "name": { "zh-CN": "热门服务器", "en": "Popular Server" }, "motd": { "zh-CN": "§c服务器已满\n§7请稍后再试", "en": "§cThe server is full\n§7Please try again later" }, "players": 100, "maxPlayers": 100, "ping": 260, "click": false } },
+    { "key": "offline", "name": { "zh-CN": "连不上", "en": "Unreachable" }, "params": { "ping": -1, "hover": false, "pingTime": 1.5, "select": "none" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "nameFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "motdFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "countFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

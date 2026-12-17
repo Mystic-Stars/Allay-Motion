@@ -174,6 +174,32 @@ export function blockTextureIds(): string[] {
   return [...set].sort();
 }
 
+/**
+ * 画出这个方块要用到的全部贴图 ID（按方块目录：六个面和侧面叠加层，去重、排序）。不在方块目录里时为 null。
+ * 引擎的可选方块句柄（ctx.resources.block(id, { optional: true })）按它判断资源栈里的贴图全不全。
+ */
+export function blockRequiredTextures(id: string): string[] | null {
+  const def = getBlock(id);
+  if (!def) return null;
+  const faces = resolveBlockFaces(def);
+  const set = new Set<string>(FACES.map((face) => faces.faces[face].texture));
+  if (faces.sideOverlay) set.add(faces.sideOverlay.texture);
+  return [...set].sort();
+}
+
+/**
+ * 画出这个物品要用到的全部贴图 ID：物品目录里的按它的贴图；不在物品目录里、但在方块目录里的按方块渲染，取方块的贴图（同引擎）。
+ * 两份目录里都没有时为 null。引擎的可选物品句柄（ctx.resources.item(id, { optional: true })）按它判断。
+ */
+export function itemRequiredTextures(id: string): string[] | null {
+  const def = getItem(id);
+  if (def) {
+    const tex = normalizeResourceId(def.tex);
+    return tex === null ? null : [tex];
+  }
+  return blockRequiredTextures(id);
+}
+
 /** 物品目录引用的全部贴图 ID（去重、排序） */
 export function itemTextureIds(): string[] {
   const set = new Set<string>();

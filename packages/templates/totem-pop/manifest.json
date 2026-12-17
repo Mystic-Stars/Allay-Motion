@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.totem-pop",
+  "version": "1.0.0",
+  "name": { "zh-CN": "图腾激活", "en": "Totem Pop" },
+  "description": {
+    "zh-CN": "照游戏里不死图腾生效时的动画：物品在镜头前放大、转着偏到一边再回来、缩回，身边喷出黄绿色的粒子。物品可以换成别的。",
+    "en": "The game's Totem of Undying activation: the item grows in front of the camera, spins off to one side and back, then shrinks, while yellow-green particles burst around. The item can be swapped for any other."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["items", "particles", "totem"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "particles", "label": { "zh-CN": "粒子", "en": "Particles" } },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "游戏里只有不死图腾会这样弹出来；方块按游戏里的一半大小。没有原版素材时画一块灰色的板", "en": "Only the Totem of Undying pops like this in the game; blocks are drawn at half size as in the game. A gray plate without vanilla assets" }, "group": "content", "default": "minecraft:totem_of_undying" },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "hint": { "zh-CN": "决定物品偏向哪一边、粒子怎么喷", "en": "Decides which way the item swings and how the particles burst" }, "group": "content", "default": 7 },
+    { "key": "particles", "type": "integer", "label": { "zh-CN": "粒子数", "en": "Particles" }, "hint": { "zh-CN": "游戏里是 30 刻、每刻 16 个，共 480 个；0 是不要粒子", "en": "The game emits 16 per tick for 30 ticks, 480 in all; 0 for none" }, "group": "particles", "default": 480, "min": 0, "max": 960, "ui": "slider" },
+    { "key": "particleColor", "type": "color", "label": { "zh-CN": "粒子颜色", "en": "Particle color" }, "hint": { "zh-CN": "大部分粒子的颜色，每个在它附近随机浮动", "en": "Color of most particles; each varies randomly around it" }, "group": "particles", "default": "#338C1A", "palette": "dye" },
+    { "key": "accentColor", "type": "color", "label": { "zh-CN": "点缀颜色", "en": "Accent color" }, "hint": { "zh-CN": "游戏里四分之一的粒子是这种黄色", "en": "A quarter of the particles are this yellow in the game" }, "group": "particles", "default": "#B3BF1A", "palette": "dye" },
+    { "key": "particleSize", "type": "number", "label": { "zh-CN": "粒子大小", "en": "Particle size" }, "hint": { "zh-CN": "相对游戏里的大小", "en": "Relative to the game's size" }, "group": "particles", "default": 1, "min": 0.3, "max": 3, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是 1080p 游戏窗口在“自动”界面缩放下的大小（物品最大时约占画面高度的八成）；放不下时自动缩小", "en": "1 matches a 1080p game window at Auto GUI scale (the item peaks at about 80% of the frame height); shrinks automatically when it does not fit" }, "group": "layout", "default": 1, "min": 0.2, "max": 1.5, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "hint": { "zh-CN": "游戏里在画面正中", "en": "Centered in the game" }, "group": "layout", "default": "center", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "物品最大时离画面边缘的距离", "en": "Distance from the frame edge when the item is at its largest" }, "group": "layout", "default": 40, "min": 0, "max": 400, "step": 1, "unit": "px", "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "弹出", "en": "Pop in" }, "hint": { "zh-CN": "游戏里物品是直接出现的，这里加了一下很短的弹出", "en": "The item simply appears in the game; a very short pop is added here" }, "group": "timing", "default": 0.08, "min": 0.03, "max": 1 },
+    { "key": "activation", "type": "duration", "label": { "zh-CN": "激活动画", "en": "Activation" }, "hint": { "zh-CN": "游戏里是 40 刻（2 秒）；改长是慢放，粒子一起放慢", "en": "40 ticks (2 s) in the game; longer is slow motion, particles included" }, "group": "timing", "default": 2, "min": 0.5, "max": 10 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "粒子散去", "en": "Particles fade" }, "hint": { "zh-CN": "物品在开头 0.15 秒里缩没，剩下的时间粒子飘落、淡出", "en": "The item shrinks away in the first 0.15 s; the particles drift down and fade during the rest" }, "group": "timing", "default": 0.8, "min": 0.05, "max": 4 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "hint": { "zh-CN": "物品出现时播放", "en": "Plays when the item appears" }, "group": "sound", "default": "minecraft:item.totem.use" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "弹出", "en": "Pop in" } },
+      { "param": "activation", "label": { "zh-CN": "激活动画", "en": "Activation" } },
+      { "param": "outDuration", "label": { "zh-CN": "粒子散去", "en": "Particles fade" } }
+    ]
+  },
+  "presets": [
+    { "key": "vanilla", "name": { "zh-CN": "原版：不死图腾（40 刻，2 秒）", "en": "Vanilla: Totem of Undying (40 ticks, 2 s)" }, "params": { "item": "minecraft:totem_of_undying", "inDuration": 0.03, "activation": 2, "outDuration": 0.05, "particles": 480, "particleColor": "#338C1A", "accentColor": "#B3BF1A", "scale": 1, "anchor": "center" } },
+    { "key": "golden-apple", "name": { "zh-CN": "换成附魔金苹果", "en": "Enchanted golden apple instead" }, "params": { "item": "minecraft:enchanted_golden_apple", "particleColor": "#E0B020", "accentColor": "#C060E0", "sound": "minecraft:entity.player.levelup" } },
+    { "key": "slow-motion", "name": { "zh-CN": "慢放（4 秒）", "en": "Slow motion (4 s)" }, "params": { "activation": 4, "outDuration": 1.2 } },
+    { "key": "corner-small", "name": { "zh-CN": "小一点，放在右下角", "en": "Smaller, in the bottom-right corner" }, "params": { "scale": 0.45, "anchor": "bottomRight", "margin": 40, "particles": 240, "particleSize": 0.6 } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

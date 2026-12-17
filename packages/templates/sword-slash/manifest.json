@@ -1,0 +1,60 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.sword-slash",
+  "version": "1.0.0",
+  "name": { "zh-CN": "剑斩", "en": "Sword Slash" },
+  "description": {
+    "zh-CN": "一把剑沿斜线挥过画面，留下斩痕和横扫粒子，两块色板从斩线两侧合上；停留后两块板沿斩线错开滑走。",
+    "en": "A sword swings across the frame along a diagonal, leaving a slash streak and sweep particles while two plates close in from either side of the cut; after the hold the plates slip apart and slide away along the cut."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["items", "sword", "slash"],
+  "groups": [
+    { "key": "sword", "label": { "zh-CN": "剑", "en": "Sword" } },
+    { "key": "fill", "label": { "zh-CN": "色板", "en": "Plates" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "挥过画面的物品；剑最像（原版剑的贴图剑身朝右上，模板按这个朝向挥）", "en": "The item that swings across; swords look best (vanilla sword textures point up-right and the swing assumes that)" }, "group": "sword", "default": "minecraft:diamond_sword" },
+    { "key": "angle", "type": "angle", "label": { "zh-CN": "斩的方向", "en": "Slash direction" }, "hint": { "zh-CN": "剑挥过去的方向：0° 从左往右、90° 从下往上、270° 从上往下；斩线穿过画面中心", "en": "Direction of the swing: 0° left to right, 90° bottom to top, 270° top to bottom; the cut runs through the center" }, "group": "sword", "default": 335, "snap": 5 },
+    { "key": "edgeColor", "type": "color", "alpha": true, "label": { "zh-CN": "斩痕", "en": "Slash streak" }, "hint": { "zh-CN": "剑身后留下、停在两块板接缝上的那道亮线；不透明度设成 0 就没有", "en": "The bright line left behind the blade and sitting on the seam; set opacity to 0 to remove it" }, "group": "sword", "default": "#FFFFFFFF" },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "hint": { "zh-CN": "横扫粒子的明暗和上下错位", "en": "Shade and jitter of the sweep particles" }, "group": "sword", "default": 1 },
+    {
+      "key": "fillMode",
+      "type": "enum",
+      "label": { "zh-CN": "填充", "en": "Fill" },
+      "group": "fill",
+      "default": "color",
+      "options": [
+        { "value": "color", "label": { "zh-CN": "颜色", "en": "Color" } },
+        { "value": "block", "label": { "zh-CN": "方块", "en": "Block" } }
+      ]
+    },
+    { "key": "fillColor", "type": "color", "label": { "zh-CN": "颜色", "en": "Color" }, "hint": { "zh-CN": "下面一块自动压暗一些，错开时看得出是两块；填方块时也垫在方块下面", "en": "The lower plate is shaded a little darker so the two halves read apart; also used under a block fill" }, "group": "fill", "default": "#1B1B22" },
+    { "key": "fillBlock", "type": "block", "label": { "zh-CN": "方块", "en": "Block" }, "hint": { "zh-CN": "用这个方块的贴图平铺两块板；没有原版素材时退回上面的颜色", "en": "Tiles both plates with this block's texture; falls back to the color above without vanilla assets" }, "group": "fill", "default": "minecraft:obsidian", "visibleWhen": { "key": "fillMode", "equals": "block" } },
+    { "key": "offset", "type": "number", "label": { "zh-CN": "错开", "en": "Slip" }, "hint": { "zh-CN": "退出时两块板先沿斩线错开的距离（画面短边的比例），之后再滑走", "en": "How far the plates first slip along the cut on exit (fraction of the short side) before sliding away" }, "group": "fill", "default": 0.08, "min": 0, "max": 0.3, "step": 0.01, "ui": "slider" },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "合上的缓动", "en": "Closing easing" }, "group": "timing", "default": "cubicOut" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.6, "min": 0.2, "max": 2 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 0.2, "min": 0, "max": 2 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.5, "min": 0.2, "max": 2 },
+    { "key": "sweepSound", "type": "sound", "label": { "zh-CN": "横扫音效", "en": "Sweep sound" }, "hint": { "zh-CN": "剑挥过画面中心时", "en": "When the blade passes the center" }, "group": "sound", "default": "minecraft:entity.player.attack.sweep" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "obsidian", "name": { "zh-CN": "黑曜石", "en": "Obsidian" }, "params": { "fillMode": "block", "fillBlock": "minecraft:obsidian", "fillColor": "#140E1E" } },
+    { "key": "netherite", "name": { "zh-CN": "下界合金", "en": "Netherite" }, "params": { "item": "minecraft:netherite_sword", "fillMode": "block", "fillBlock": "minecraft:netherite_block", "fillColor": "#2A2626", "edgeColor": "#F0D8C0FF" } },
+    { "key": "golden", "name": { "zh-CN": "金剑劈下", "en": "Golden downstroke" }, "params": { "item": "minecraft:golden_sword", "angle": 285, "fillColor": "#3A2A05", "edgeColor": "#FFF0A0FF", "offset": 0.14 } },
+    { "key": "crimson", "name": { "zh-CN": "血红一斩", "en": "Crimson cut" }, "params": { "item": "minecraft:iron_sword", "angle": 20, "fillColor": "#6E0E10", "offset": 0.2 } },
+    { "key": "quick", "name": { "zh-CN": "快斩", "en": "Quick slash" }, "params": { "item": "minecraft:wooden_sword", "inDuration": 0.35, "hold": 0.1, "outDuration": 0.35, "offset": 0.04 } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

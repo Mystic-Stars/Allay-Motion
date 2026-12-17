@@ -1,0 +1,617 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.element-milestones",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "元素里程槽",
+    "en": "Element milestones"
+  },
+  "description": {
+    "zh-CN": "深紫色的任务条从画面上边滑下来，挂着一面旗帜，任务名一个字一个字冒出来，经验进度条慢慢填满，最后滑回去。",
+    "en": "A dark purple quest bar slides down with a banner, types out its task name and slowly fills an EXP bar before sliding away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "progress"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "任务名",
+        "en": "Task name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "任务名称",
+        "en": "TASK NAME"
+      },
+      "maxLength": 24
+    },
+    {
+      "key": "task",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Description"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "在这里写任务",
+        "en": "TASK GOES HERE"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "barLabel",
+      "type": "text",
+      "label": {
+        "zh-CN": "进度条标签",
+        "en": "Bar label"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "经验",
+        "en": "EXP"
+      },
+      "maxLength": 8
+    },
+    {
+      "key": "runes",
+      "type": "text",
+      "label": {
+        "zh-CN": "右边的符文",
+        "en": "Runes"
+      },
+      "hint": {
+        "zh-CN": "用附魔台的标准银河字母显示，最多 3 行",
+        "en": "Shown in the enchanting table alphabet, up to 3 lines"
+      },
+      "group": "content",
+      "default": "quest log\nnew task",
+      "maxLength": 60,
+      "multiline": true
+    },
+    {
+      "key": "bannerColor",
+      "type": "enum",
+      "label": {
+        "zh-CN": "旗帜底色",
+        "en": "Banner color"
+      },
+      "group": "look",
+      "default": "purple",
+      "options": [
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "bannerPattern",
+      "type": "enum",
+      "label": {
+        "zh-CN": "旗帜图案",
+        "en": "Banner pattern"
+      },
+      "group": "look",
+      "default": "skull",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "无",
+            "en": "None"
+          }
+        },
+        {
+          "value": "skull",
+          "label": {
+            "zh-CN": "头颅",
+            "en": "Skull"
+          }
+        },
+        {
+          "value": "creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "flower",
+          "label": {
+            "zh-CN": "花朵",
+            "en": "Flower"
+          }
+        },
+        {
+          "value": "globe",
+          "label": {
+            "zh-CN": "地球",
+            "en": "Globe"
+          }
+        },
+        {
+          "value": "piglin",
+          "label": {
+            "zh-CN": "猪鼻",
+            "en": "Snout"
+          }
+        },
+        {
+          "value": "flow",
+          "label": {
+            "zh-CN": "涡流",
+            "en": "Flow"
+          }
+        },
+        {
+          "value": "guster",
+          "label": {
+            "zh-CN": "旋风",
+            "en": "Guster"
+          }
+        },
+        {
+          "value": "mojang",
+          "label": {
+            "zh-CN": "徽标",
+            "en": "Thing"
+          }
+        }
+      ]
+    },
+    {
+      "key": "patternColor",
+      "type": "enum",
+      "label": {
+        "zh-CN": "图案颜色",
+        "en": "Pattern color"
+      },
+      "group": "look",
+      "default": "white",
+      "options": [
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "taskIcon",
+      "type": "texture",
+      "label": {
+        "zh-CN": "说明前的图标",
+        "en": "Description icon"
+      },
+      "group": "look",
+      "default": "minecraft:block/torch",
+      "allowFile": true
+    },
+    {
+      "key": "expIcon",
+      "type": "texture",
+      "label": {
+        "zh-CN": "进度条前的图标",
+        "en": "Bar icon"
+      },
+      "group": "look",
+      "default": "minecraft:item/emerald",
+      "allowFile": true
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "runeFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "hint": {
+        "zh-CN": "参考片用的是原版的 minecraft:alt（附魔台的符文），“标准演示”预设里就是它；默认用内嵌字体，没有原版素材时也不缺字体",
+        "en": "The reference uses the vanilla minecraft:alt font (enchanting-table runes), as in the Standard take preset; the default is the embedded font, which is always available"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "任务名颜色",
+        "en": "Name color"
+      },
+      "group": "look",
+      "default": "#FA49FF",
+      "palette": "chat"
+    },
+    {
+      "key": "barColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标签颜色",
+        "en": "Label color"
+      },
+      "group": "look",
+      "default": "#80E731",
+      "palette": "chat"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.5,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.575,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "字冒出来、进度条填满都在这一段里，按比例伸缩",
+        "en": "Typing and the bar fill happen here and stretch with it"
+      },
+      "group": "timing",
+      "default": 12.55,
+      "min": 2,
+      "max": 24
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.667,
+      "min": 0.2,
+      "max": 3
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {
+        "runeFont": {
+          "family": "minecraft:alt"
+        }
+      }
+    },
+    {
+      "key": "quick-quest",
+      "name": {
+        "zh-CN": "短任务",
+        "en": "Quick quest"
+      },
+      "params": {
+        "name": {
+          "zh-CN": "击败末影龙",
+          "en": "SLAY THE DRAGON"
+        },
+        "task": {
+          "zh-CN": "前往末地",
+          "en": "ENTER THE END"
+        },
+        "bannerColor": "black",
+        "bannerPattern": "globe",
+        "patternColor": "magenta",
+        "hold": 4
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

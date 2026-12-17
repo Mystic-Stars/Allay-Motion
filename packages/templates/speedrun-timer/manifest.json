@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.speedrun-timer",
+  "version": "1.0.0",
+  "name": { "zh-CN": "速通计时", "en": "Speedrun Timer" },
+  "description": {
+    "zh-CN": "角落里的计时器从侧边滑进来，按真实时间走到终点时间停住，变色并弹一下，下面一行分段名；也可以一直走不停，用来拼接更长的片段。",
+    "en": "A corner timer slides in from the side, runs in real time up to the finish time, then stops, changes color and pops, with a split name below; it can also keep running for joining longer clips."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["text", "timer", "speedrun"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "mode", "type": "enum", "label": { "zh-CN": "计时方式", "en": "Mode" }, "hint": { "zh-CN": "走到终点停住：在“停住后停留”之前正好走到终点时间；一直走：从起始时间开始走，不停，用来把超过 30 秒的计时拆成几段拼接", "en": "Stop at finish: reaches the finish time just before “Stay after stop”. Keep running: runs from the start time without stopping, for splitting a timer longer than 30 s into clips" }, "group": "content", "default": "finish", "options": [{ "value": "finish", "label": { "zh-CN": "走到终点停住", "en": "Stop at finish" } }, { "value": "running", "label": { "zh-CN": "一直走", "en": "Keep running" } }] },
+    { "key": "startAt", "type": "text", "label": { "zh-CN": "起始时间", "en": "Start time" }, "hint": { "zh-CN": "写成 时:分:秒.小数，如 1:02:03.456、12:34.5、75；停留比走完全程还长时，计时器先停在这里等着", "en": "Written as h:mm:ss.fff, e.g. 1:02:03.456, 12:34.5 or 75; if the stay is longer than the run, the timer waits here first" }, "group": "content", "default": "12:30.000", "maxLength": 16 },
+    { "key": "stopAt", "type": "text", "label": { "zh-CN": "终点时间", "en": "Finish time" }, "hint": { "zh-CN": "停住时显示的时间，写法同起始时间；比起始时间小时按起始时间算", "en": "The time shown when it stops, written like the start time; treated as the start time if smaller" }, "group": "content", "default": "12:34.567", "maxLength": 16, "visibleWhen": { "key": "mode", "equals": "finish" } },
+    { "key": "format", "type": "enum", "label": { "zh-CN": "显示格式", "en": "Format" }, "hint": { "zh-CN": "不带小时的格式里分钟可以超过 59", "en": "Formats without hours let the minutes go past 59" }, "group": "content", "default": "m:ss.mmm", "options": [{ "value": "m:ss", "label": { "zh-CN": "分:秒", "en": "m:ss" } }, { "value": "m:ss.cc", "label": { "zh-CN": "分:秒.百分秒", "en": "m:ss.cc" } }, { "value": "m:ss.mmm", "label": { "zh-CN": "分:秒.毫秒", "en": "m:ss.mmm" } }, { "value": "h:mm:ss", "label": { "zh-CN": "时:分:秒", "en": "h:mm:ss" } }, { "value": "h:mm:ss.cc", "label": { "zh-CN": "时:分:秒.百分秒", "en": "h:mm:ss.cc" } }, { "value": "h:mm:ss.mmm", "label": { "zh-CN": "时:分:秒.毫秒", "en": "h:mm:ss.mmm" } }] },
+    { "key": "split", "type": "text", "label": { "zh-CN": "分段名", "en": "Split name" }, "hint": { "zh-CN": "计时数字下面的一行小字；留空则不显示", "en": "A small line under the timer; leave empty to hide" }, "group": "content", "default": { "zh-CN": "击败末影龙", "en": "Dragon defeated" }, "maxLength": 40 },
+    { "key": "color", "type": "color", "label": { "zh-CN": "走动时的颜色", "en": "Running color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "doneColor", "type": "color", "label": { "zh-CN": "停住后的颜色", "en": "Finished color" }, "hint": { "zh-CN": "停住的那一刻面板也闪一下这个颜色", "en": "The panel also flashes this color at the moment it stops" }, "group": "text", "default": "#55FF55", "palette": "chat", "visibleWhen": { "key": "mode", "equals": "finish" } },
+    { "key": "splitColor", "type": "color", "label": { "zh-CN": "分段名颜色", "en": "Split color" }, "group": "text", "default": "#AAAAAA", "palette": "chat" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "计时数字字体", "en": "Timer font" }, "hint": { "zh-CN": "每个数字占一样宽的格子，换字体不会让数字跳动", "en": "Every digit takes a cell of the same width, so changing digits never shift" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "splitFont", "type": "font", "label": { "zh-CN": "分段名字体", "en": "Split font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "topRight", "options": [{ "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，单位是界面像素", "en": "Distance from the frame edges, in GUI pixels" }, "group": "layout", "default": 8, "min": 0, "max": 60, "step": 1, "unit": "px" },
+    { "key": "bgOpacity", "type": "number", "label": { "zh-CN": "背景不透明度", "en": "Background opacity" }, "group": "layout", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位；计时数字是界面像素的 3 倍大，小数 2 倍", "en": "Design units per GUI pixel; the timer digits are three times the GUI pixel size, the decimals twice" }, "group": "layout", "default": 4, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "滑入", "en": "Slide in" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 2 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "计时器在画面里的时间；模板最长 30 秒，更长的计时用“一直走”拆成几段拼接", "en": "Time the timer is on screen; a template is at most 30 s, so split longer timings into clips with “Keep running”" }, "group": "timing", "default": 8, "min": 0.5, "max": 26 },
+    { "key": "doneHold", "type": "duration", "label": { "zh-CN": "停住后停留", "en": "Stay after stop" }, "hint": { "zh-CN": "停留结束前留多久给停住后的画面；比停留长时一出现就是停住的", "en": "How much of the stay is left after the stop; if longer than the stay, the timer appears already stopped" }, "group": "timing", "default": 2.5, "min": 0, "max": 26, "visibleWhen": { "key": "mode", "equals": "finish" } },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "滑出", "en": "Slide out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 2 },
+    { "key": "doneSound", "type": "sound", "label": { "zh-CN": "停住音效", "en": "Finish sound" }, "hint": { "zh-CN": "停住的那一刻播放", "en": "Plays at the moment the timer stops" }, "group": "sound", "default": "minecraft:entity.player.levelup", "visibleWhen": { "key": "mode", "equals": "finish" } },
+    { "key": "doneVolume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "mode", "equals": "finish" } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "滑入", "en": "Slide in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "滑出", "en": "Slide out" } }
+    ]
+  },
+  "presets": [
+    { "key": "personal-best", "name": { "zh-CN": "个人最佳（金色）", "en": "Personal best (gold)" }, "params": { "startAt": "14:55.000", "stopAt": "14:59.999", "doneColor": "#FFAA00", "split": { "zh-CN": "个人最佳！", "en": "Personal best!" }, "hold": 9, "doneHold": 3 } },
+    { "key": "from-zero", "name": { "zh-CN": "从零开始计时", "en": "Start from zero" }, "params": { "startAt": "0:00.000", "stopAt": "0:05.000", "split": { "zh-CN": "开始", "en": "Go" }, "doneHold": 1.5, "hold": 7, "anchor": "topLeft" } },
+    { "key": "long-run-segment", "name": { "zh-CN": "长计时的一段（一直走，带小时）", "en": "Segment of a long run (keeps running, hours)" }, "params": { "mode": "running", "startAt": "1:23:40", "format": "h:mm:ss.cc", "split": { "zh-CN": "要塞", "en": "Stronghold" }, "hold": 10 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "splitFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

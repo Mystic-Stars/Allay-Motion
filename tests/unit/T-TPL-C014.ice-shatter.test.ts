@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyPreset, defaultParams, localizePresetParams, parseManifest, sameValue, sanitizeParams, type ParamDef } from '../../packages/template-sdk/src/index';
 import { polygonArea, polygonCentroid, voronoiCells, type Point } from '../../packages/templates/ice-shatter/src/voronoi';
-import { BURST_START, CRACK_END, crackRadius, FREEZE_MARGIN, freezeThreshold, shardDelay, shardMesh, shardProgress, shardSites } from '../../packages/templates/ice-shatter/src/layout';
+import { BURST_START, CRACK_END, crackRadius, FREEZE_MARGIN, freezeField, freezeThreshold, shardDelay, shardMesh, shardProgress, shardSites } from '../../packages/templates/ice-shatter/src/layout';
 
 const manifest = (() => {
   const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/ice-shatter/manifest.json'), 'utf8')));
@@ -152,5 +152,31 @@ describe('T-TPL-C014 冰封碎裂', () => {
     expect(polygonCentroid(only!.polygon)).toEqual([50, 25]);
     // 退化的多边形取顶点平均
     expect(polygonCentroid([[0, 0], [2, 0], [4, 0]])).toEqual([2, 0]);
+  });
+
+  it('T-TPL-C014-8 结冰场：盖住整个画面（四边各多一格），边上先冻、正中最晚，都在 [0, 1] 里；闪点约 1.5% 的格子', () => {
+    const [hw, hh, texel] = [960, 540, 135 / 16];
+    const f = freezeField(hw, hh, texel, 1);
+    expect(f.x0 * texel).toBeLessThan(-hw);
+    expect((f.x0 + f.cols) * texel).toBeGreaterThan(hw);
+    expect(f.y0 * texel).toBeLessThan(-hh);
+    expect((f.y0 + f.rows) * texel).toBeGreaterThan(hh);
+    const at = (x: number, y: number) => {
+      const i = Math.floor(x / texel) - f.x0;
+      const j = Math.floor(y / texel) - f.y0;
+      return f.data[(j * f.cols + i) * 2]!;
+    };
+    let sparks = 0;
+    for (let k = 0; k < f.cols * f.rows; k++) {
+      const v = f.data[k * 2]!;
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+      sparks += f.data[k * 2 + 1]!;
+    }
+    expect(sparks / (f.cols * f.rows)).toBeGreaterThan(0.005);
+    expect(sparks / (f.cols * f.rows)).toBeLessThan(0.03);
+    // 边上：离边的那一项是 0，只剩噪声（≤ 0.18）；正中：0.82 加噪声
+    expect(at(-955, 0)).toBeLessThanOrEqual(0.19);
+    expect(at(0, 0)).toBeGreaterThan(0.82);
   });
 });

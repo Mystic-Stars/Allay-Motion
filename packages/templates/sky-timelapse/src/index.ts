@@ -8,7 +8,7 @@ import type { SetupContext, TemplateInstance, TemplateModule, TextObject } from 
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { GLSL_COMMON, optionalTexture, outputPixel, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
 import { eased, progress, transitionWindows } from '../../_lib/src/timing';
-import { celestialAngle, MOON_PHASES, moonPhaseRect, orbit, skyBrightness, starBrightness, sunriseGlow, timeSpan } from './layout';
+import { celestialAngle, MOON_PHASES, moonPhaseRect, orbit, skyBrightness, STAR_RADIUS, starBrightness, starField, sunriseGlow, timeSpan } from './layout';
 
 const FRAGMENT = /* glsl */ `
 ${GLSL_COMMON}
@@ -33,7 +33,9 @@ uniform float uStarA;
 uniform float uStarTurn;
 uniform vec2 uOrbit;
 uniform float uStarSize;
-uniform float uSeed;
+uniform float uStarReach;
+uniform sampler2D uStars;
+uniform int uStarRadius;
 varying vec2 vPos;
 
 /** 太阳、月亮：贴图在游戏里是加法混合的，这里亮度当覆盖率；没有贴图时画一个亮方块加一圈光晕 */
@@ -70,23 +72,28 @@ void main() {
   }
   // 星星：跟着天一起绕地平线中点转。在轨道椭圆归一化的坐标里转回星空自己的方向，按方格散列（每格最多一颗，密度均匀），
   // 再换回画面坐标画成方的一两个像素
-  if (uStarA > 0.0) {
+  // 地平线以下没有星星（下面的淡出为 0），不用算
+  if (uStarA > 0.0 && h > 0.0) {
     vec2 e = vec2(p.x / uOrbit.x, h / uOrbit.y);
     vec2 er = rot2(-uStarTurn) * e * 50.0;
     vec2 base = floor(er);
+    vec2 fr = er - base;
     float star = 0.0;
-    uint s = uint(uSeed);
     for (int j = -1; j <= 1; j++) {
       for (int i = -1; i <= 1; i++) {
+        // 邻格的星星最远只伸进来 uStarReach 格：离那条边更远就碰不到，不用看（结果不变）
+        if ((i < 0 && fr.x > uStarReach) || (i > 0 && fr.x < 1.0 - uStarReach) || (j < 0 && fr.y > uStarReach) || (j > 0 && fr.y < 1.0 - uStarReach)) continue;
         vec2 cell = base + vec2(float(i), float(j));
-        ivec2 ci = ivec2(cell);
-        if (rand2(ci, s) > 0.08) continue;
-        vec2 jit = vec2(rand2(ci, s ^ 0x1u), rand2(ci, s ^ 0x2u));
-        vec2 c = rot2(uStarTurn) * ((cell + jit) / 50.0);
+        // 这一格的星星（setup 里按原来的散列算好，layout.ts 的 starField）：x < 0 是没有星星
+        ivec2 ti = ivec2(cell) + uStarRadius;
+        if (any(lessThan(ti, ivec2(0))) || any(greaterThan(ti, ivec2(2 * uStarRadius)))) continue;
+        vec4 sd = texelFetch(uStars, ti, 0);
+        if (sd.x < 0.0) continue;
+        vec2 c = rot2(uStarTurn) * ((cell + sd.xy) / 50.0);
         vec2 cp = vec2(c.x * uOrbit.x, c.y * uOrbit.y + uHorizon);
         vec2 d = abs(p - cp);
-        float sz = uStarSize * (0.6 + 0.8 * rand2(ci, s ^ 0x3u));
-        if (max(d.x, d.y) < sz) star = max(star, 0.45 + 0.55 * rand2(ci, s ^ 0x4u));
+        float sz = uStarSize * (0.6 + 0.8 * sd.z);
+        if (max(d.x, d.y) < sz) star = max(star, 0.45 + 0.55 * sd.w);
       }
     }
     col = mix(col, vec3(1.0), star * uStarA * smoothstep(0.0, uStage.y * 0.12, h));
@@ -134,6 +141,13 @@ const template: TemplateModule = {
       const n = parseInt((typeof v === 'string' && /^#[0-9a-fA-F]{6}/.test(v) ? v : fallback).slice(1, 7), 16);
       return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
     };
+    // 星空：每格的星星在 setup 里算好（layout.ts 的 starField），着色器只读附近几格
+    const stars = starField(shaderSeed(params.seed));
+    const starTex = new THREE.DataTexture(stars.data, stars.size, stars.size, THREE.RGBAFormat, THREE.FloatType);
+    starTex.magFilter = THREE.NearestFilter;
+    starTex.minFilter = THREE.NearestFilter;
+    starTex.generateMipmaps = false;
+    starTex.needsUpdate = true;
     const skyColor = srgb(params.skyColor, '#78A7FF');
     const fogColor = srgb(params.fogColor, '#C0D8FF');
     const u = {
@@ -158,7 +172,10 @@ const template: TemplateModule = {
       uStarTurn: { value: 0 },
       uOrbit: { value: new THREE.Vector2(ax, ay) },
       uStarSize: { value: Math.max(1, short * 0.0014) },
-      uSeed: { value: shaderSeed(params.seed) },
+      // 一颗星（方块的半边最大 1.4 × uStarSize，画面上沿对角线 √2 倍）在星空格子里最远伸出多少格：画面上的距离换到格子里最多放大 50 / min(ax, ay)
+      uStarReach: { value: ((50 * Math.max(1, short * 0.0014) * 1.4 * Math.SQRT2) / Math.min(ax, ay)) * 1.05 + 1e-3 },
+      uStars: { value: starTex },
+      uStarRadius: { value: STAR_RADIUS },
     };
     const quad = shaderQuad(ctx, { fragment: FRAGMENT, uniforms: u });
 
@@ -209,6 +226,7 @@ const template: TemplateModule = {
       },
       dispose() {
         quad.dispose();
+        starTex.dispose();
       },
     };
   },

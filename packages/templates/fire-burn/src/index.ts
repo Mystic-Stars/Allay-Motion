@@ -6,7 +6,8 @@
 // 火星是 GPU 上按闭式算位置的粒子。贴图缺失时火苗用程序画的火舌代替。
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { num, str } from '../../_lib/src/gui-kit';
-import { frameUniforms, GLSL_COMMON, linearColor, optionalTexture, outputPixel, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
+import { animatedFrame, GLSL_COMMON, linearColor, optionalTexture, outputPixel, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
+import { rand2, vnoise } from '../../_lib/src/shader-hash';
 import { fitLife, particleBatch } from '../../_lib/src/shader-particles';
 import { eased, transitionWindows } from '../../_lib/src/timing';
 import { burnProgress, burnThreshold, frontAt, frontRange, normalize, type WaveTerm } from './layout';
@@ -33,10 +34,14 @@ uniform vec4 uWaveP;
 uniform vec4 uWaveA;
 uniform sampler2D uFire0;
 uniform vec2 uFire0Off;
+uniform vec2 uFire0Next;
 uniform vec2 uFire0Rep;
+uniform float uFire0Mix;
 uniform sampler2D uFire1;
 uniform vec2 uFire1Off;
+uniform vec2 uFire1Next;
 uniform vec2 uFire1Rep;
+uniform float uFire1Mix;
 uniform float uHasFire;
 uniform vec3 uChar;
 uniform vec3 uHot;
@@ -51,11 +56,10 @@ float waveAt(float x) {
   return (s.x + s.y + s.z + s.w) / max(1e-4, dot(abs(uWaveA), vec4(1.0)));
 }
 
-/** 焦黑的幕：按格子有深浅，零星的格子还在暗暗地烧着 */
-vec3 charAt(vec2 cell, uint seed) {
-  float n = vnoise(cell / 3.0, seed) * 0.6 + rand2(ivec2(cell), seed ^ 0x55u) * 0.4;
-  vec3 c = uChar * (0.72 + 0.56 * n);
-  float h = rand2(ivec2(cell), seed ^ 0xe1u);
+/** 焦黑的幕：按格子有深浅（cd.g），零星的格子（cd.b < 0.004）还在暗暗地烧着；每格的这两个数在 setup 里算好 */
+vec3 charAt(vec4 cd) {
+  vec3 c = uChar * (0.72 + 0.56 * cd.g);
+  float h = cd.b;
   if (h < 0.004) {
     float f = 0.5 + 0.5 * sin(uTime * (3.0 + h * 900.0) + h * 2600.0);
     c = mix(c, uDeep * 1.3, 0.25 + 0.3 * f);
@@ -75,6 +79,9 @@ void main() {
   vec2 g = (vPos - uOrigin) / uTexel;
   vec2 cell = floor(g);
   vec2 cc = (cell + 0.5) * uTexel + uOrigin;
+  // 这一格的数据（setup 里算好）：R 烧穿的先后，G 焦黑的深浅，B 余烬，A 发光的闪烁
+  ivec2 ci = ivec2(clamp(cell, vec2(0.0), uGrid - 1.0));
+  vec4 cd = texelFetch(uBurn, ci, 0);
   vec4 col = vec4(0.0);
   if (uLeaving < 0.5) {
     if (uIn <= 0.0) discard;
@@ -83,7 +90,7 @@ void main() {
     front = floor(front / uTexel) * uTexel;
     float d = (front - cc.y) / uTexel;
     if (d > 0.0) {
-      vec3 c = charAt(cell, seed);
+      vec3 c = charAt(cd);
       // 火线下面一窄条还红着
       float k = clamp((d - 0.5) / (5.0 * uGlow + 0.5), 0.0, 1.0);
       c = glowRamp(0.15 + 0.85 * k, c);
@@ -93,9 +100,10 @@ void main() {
       float h = (vPos.y - front) / uTile;
       if (h < 1.0) {
         float column = floor((vPos.x - uOrigin.x) / uTile);
-        vec2 f = vec2(fract((vPos.x - uOrigin.x) / uTile), h);
+        // 横向传连续坐标：tileFrame 自己取 fract，导数要用连续的（传 fract 过的值，每一格的接缝处导数跳到 1，会取到很小的一级 mipmap，出一道竖缝）
+        vec2 f = vec2((vPos.x - uOrigin.x) / uTile, h);
         if (uHasFire > 0.5) {
-          vec4 s = mod(column, 2.0) < 1.0 ? tileFrame(uFire0, uFire0Off, uFire0Rep, f) : tileFrame(uFire1, uFire1Off, uFire1Rep, f);
+          vec4 s = mod(column, 2.0) < 1.0 ? tileFrameMix(uFire0, uFire0Off, uFire0Next, uFire0Rep, uFire0Mix, f) : tileFrameMix(uFire1, uFire1Off, uFire1Next, uFire1Rep, uFire1Mix, f);
           col = pm(s.rgb, s.a);
         } else {
           float x = cc.x / uTexel;
@@ -108,13 +116,12 @@ void main() {
     }
   } else {
     // 烧穿：阈值低于 P 的格子烧没了；离 P 不到 uRim 的格子发光
-    ivec2 ci = ivec2(clamp(cell, vec2(0.0), uGrid - 1.0));
-    float hb = texelFetch(uBurn, ci, 0).r;
+    float hb = cd.r;
     if (hb < uP) discard;
-    vec3 c = charAt(cell, seed);
+    vec3 c = charAt(cd);
     float k = (hb - uP) / uRim;
     if (k < 1.0) {
-      float flicker = 0.85 + 0.15 * sin(uTime * 23.0 + rand2(ci, seed) * 40.0);
+      float flicker = 0.85 + 0.15 * sin(uTime * 23.0 + cd.a * 40.0);
       c = glowRamp(k / max(uGlow, 0.05), c) * flicker;
     }
     col = pm(c, 1.0);
@@ -184,8 +191,8 @@ const template: TemplateModule = {
     const prefix = soul ? 'minecraft:block/soul_fire_' : 'minecraft:block/fire_';
     const fire0 = await optionalTexture(ctx, [`${prefix}0`]);
     const fire1 = (await optionalTexture(ctx, [`${prefix}1`])) ?? fire0;
-    const f0 = frameUniforms(ctx, fire0);
-    const f1 = frameUniforms(ctx, fire1);
+    const f0 = animatedFrame(ctx, fire0);
+    const f1 = animatedFrame(ctx, fire1);
 
     // 格子：按火焰贴图的像素，行列向上取整、居中
     const cols = Math.ceil(W / texel) + 2;
@@ -216,7 +223,20 @@ const template: TemplateModule = {
       }
     }
     normalize(burn);
-    const burnTex = new THREE.DataTexture(burn, cols, rows, THREE.RedFormat, THREE.FloatType);
+    // 每格再存三个数（散列和噪声同原来的着色器，shader-hash.ts）：焦黑的深浅、余烬、发光的闪烁。着色器每个像素只读一次，
+    // 不用自己算一个值噪声加三个散列（核显上省下几毫秒）
+    const seed = shaderSeed(params.seed);
+    const cells = new Float32Array(cols * rows * 4);
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const k = (j * cols + i) * 4;
+        cells[k] = burn[j * cols + i]!;
+        cells[k + 1] = vnoise(i / 3, j / 3, seed) * 0.6 + rand2(i, j, (seed ^ 0x55) >>> 0) * 0.4;
+        cells[k + 2] = rand2(i, j, (seed ^ 0xe1) >>> 0);
+        cells[k + 3] = rand2(i, j, seed);
+      }
+    }
+    const burnTex = new THREE.DataTexture(cells, cols, rows, THREE.RGBAFormat, THREE.FloatType);
     burnTex.magFilter = THREE.NearestFilter;
     burnTex.minFilter = THREE.NearestFilter;
     burnTex.generateMipmaps = false;
@@ -243,10 +263,14 @@ const template: TemplateModule = {
       uWaveA: { value: new THREE.Vector4(terms[0]!.amp, terms[1]!.amp, terms[2]!.amp, terms[3]!.amp) },
       uFire0: { value: fire0 },
       uFire0Off: f0.off,
+      uFire0Next: f0.next,
       uFire0Rep: f0.rep,
+      uFire0Mix: f0.mix,
       uFire1: { value: fire1 },
       uFire1Off: f1.off,
+      uFire1Next: f1.next,
       uFire1Rep: f1.rep,
+      uFire1Mix: f1.mix,
       uHasFire: { value: fire0 ? 1 : 0 },
       // 灵魂火保持默认的焦黑时换成偏蓝的灰（灵魂沙土的颜色）
       uChar: { value: linearColor(ctx, soul && str(params.charColor, '#1A1311').toUpperCase() === '#1A1311' ? '#11161A' : params.charColor, '#1A1311') },
@@ -254,7 +278,7 @@ const template: TemplateModule = {
       uWarm: { value: warm },
       uDeep: { value: deep },
       uGlow: { value: glow },
-      uSeed: { value: shaderSeed(params.seed) },
+      uSeed: { value: seed },
     };
     const quad = shaderQuad(ctx, { fragment: FRAGMENT, uniforms: u });
 
@@ -323,6 +347,8 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: win.cutTime,
       update(t: number) {
+        f0.update(t);
+        f1.update(t);
         const leaving = t > win.cutTime;
         const a = eased(t, win.in, ease);
         const b = eased(t, win.out, ease);

@@ -6,9 +6,10 @@ import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { FontStyle, SetupContext, TextOptions } from '../../packages/template-sdk/src/index';
+import type { FontStyle, SetupContext, TextOptions, TextSpan } from '../../packages/template-sdk/src/index';
 import { filledWidth, fitUnit } from '../../packages/templates/_lib/src/bar';
 import { MAX_CUES, sampleCues, sampleIndices } from '../../packages/templates/_lib/src/cues';
+import { softRectAlpha } from '../../packages/templates/_lib/src/soft-texture';
 import { fadeInOut } from '../../packages/templates/_lib/src/fade';
 import { anchorTopLeft, fitScale, guiLayout } from '../../packages/templates/_lib/src/gui';
 import { alphaOf, bool, CHAT_COLORS, createGui, firstTexture, fontOf, linesOf, num, parseFormatted, plainText, rgbOf, richText, spaceWidth, str, type Quads } from '../../packages/templates/_lib/src/gui-kit';
@@ -192,6 +193,15 @@ describe('T-TPL-LIB-4 构建脚本：_lib 并进模板的产物，模板之间�
 });
 
 /** 假字体的文字对象：每个字 6 个字体像素宽、9 高；宽度不含行尾空格（和引擎的文字对象一样） */
+/** 假文字的宽度（字体像素 × size）：字 6、空格 space，粗体每个字多 1；行尾空格不算。分段时粗细按段，段里没写时按 font 对象 */
+function widthOf(opts: TextOptions, space: number): number {
+  const fontBold = typeof opts.font === 'object' && opts.font.bold === true;
+  const spans = typeof opts.text === 'string' ? [{ text: opts.text, bold: fontBold }] : opts.text;
+  const chars = spans.flatMap((sp) => [...sp.text].map((ch) => ({ ch, bold: sp.bold ?? fontBold })));
+  while (chars.length > 0 && chars[chars.length - 1]!.ch === ' ') chars.pop();
+  return chars.reduce((w, c) => w + (c.ch === ' ' ? space : 6) + (c.bold ? 1 : 0), 0) * opts.size;
+}
+
 interface FakeText {
   opts: TextOptions;
   object: InstanceType<Three['Object3D']>;
@@ -223,7 +233,7 @@ function fakeCtx(have: readonly string[] = [], space = 4) {
         const t: FakeText = {
           opts,
           object: new THREE.Object3D(),
-          width: [...opts.text.replace(/ +$/, '')].reduce((w, ch) => w + (ch === ' ' ? space : 6) + (typeof opts.font === 'object' && opts.font.bold ? 1 : 0), 0) * opts.size,
+          width: widthOf(opts, space),
           height: 9 * opts.size,
           opacity: 1,
           setOpacity: (a) => void (t.opacity = a),
@@ -375,73 +385,72 @@ describe('T-TPL-LIB-7 界面小工具：格式码', () => {
 });
 
 describe('T-TPL-LIB-8 界面小工具：多色文字的分段', () => {
-  it('每段一个左对齐的文字对象，从左往右按宽度拼；宽是总宽，高取最高的一段', () => {
+  const span = (text: string, color: string, bold = false) => ({ text, color, bold, italic: false, underline: false, strikethrough: false });
+  // 量空格用的两段文字不加进场景，只看 richText 返回的那一个
+  const placed = (f: ReturnType<typeof fakeCtx>, r: { object: unknown }) => f.texts.filter((t) => t.object === r.object);
+
+  it('各段交给一个左对齐的分段文字对象（TextSpan）；宽是总宽，高是这个对象的高', () => {
     const f = fakeCtx();
     const r = richText(f.ctx, parseFormatted('§cAB§aCDE', PLAIN), 2, DEFAULT_FONT, true);
-    expect(f.texts.map((t) => [t.opts.text, t.opts.color, t.opts.align, t.opts.size])).toEqual([
-      ['AB', '#FF5555', 'left', 2],
-      ['CDE', '#55FF55', 'left', 2],
-    ]);
-    expect(f.texts.map((t) => t.object.position.x)).toEqual([0, 24]);
-    expect(f.texts.every((t) => t.object.parent === r.object)).toBe(true);
+    const [t] = placed(f, r);
+    expect([t!.opts.text, t!.opts.align, t!.opts.size]).toEqual([[span('AB', '#FF5555'), span('CDE', '#55FF55')], 'left', 2]);
     expect([r.width, r.height]).toEqual([60, 18]);
   });
 
-  // 量空格用的两段文字不加进场景，只看加进去的
-  const placed = (f: ReturnType<typeof fakeCtx>, r: { object: unknown }) => f.texts.filter((t) => t.object.parent === r.object);
-
-  it('行尾空格按量出来的空格宽度补上（原版字体是 4 个字体像素）；只有空格的一段不算文字对象的宽度', () => {
+  it('行尾空格按量出来的空格宽度补上（原版字体是 4 个字体像素），可以跨几段；中间的空格由文字对象自己排', () => {
     const f = fakeCtx();
-    const r = richText(f.ctx, parseFormatted('A  §c  §aB', PLAIN), 1, DEFAULT_FONT, false);
-    // 'A  '：6 + 2 × 4；'  '：0 + 2 × 4；'B'：6
-    expect(placed(f, r).map((t) => t.object.position.x)).toEqual([0, 14, 22]);
-    expect(r.width).toBe(28);
-    // 同一种字体、大小、粗细只量一次：量了 “x x” 和 “xx” 两段，都不在场景里
-    expect(f.texts.filter((t) => t.object.parent !== r.object).map((t) => t.opts.text)).toEqual(['x x', 'xx']);
+    // 'A  ' + '  ' + 'B'：6 + 4 × 4 + 6
+    expect(richText(f.ctx, parseFormatted('A  §c  §aB', PLAIN), 1, DEFAULT_FONT, false).width).toBe(28);
+    // 'A  ' + '  '：6 + 行尾 4 个空格 × 4
+    const r = richText(f.ctx, parseFormatted('A  §c  ', PLAIN), 1, DEFAULT_FONT, false);
+    expect(r.width).toBe(22);
+    // 同一种字体、大小、粗细只量一次：量了 “x x” 和 “xx” 两段，都不是返回的对象
+    expect(f.texts.filter((t) => t.object !== r.object && typeof t.opts.text === 'string').map((t) => t.opts.text)).toEqual(['x x', 'xx']);
+    // 只有空格：只算空格
+    expect(richText(fakeCtx().ctx, parseFormatted('  ', PLAIN), 1, DEFAULT_FONT, false).width).toBe(8);
   });
 
   it('粗体段的行尾空格按粗体量（原版字体是 5：粗体的每个字多前进 1，和引擎排一整行粗体字时一样）', () => {
     const f = fakeCtx();
-    const r0 = richText(f.ctx, parseFormatted('§lA §rB', PLAIN), 1, DEFAULT_FONT, false);
-    // 'A '（粗体）：7 + 1 × 5
-    expect(placed(f, r0).map((t) => t.object.position.x)).toEqual([0, 12]);
+    // 'A '（粗体）+ 'B'：7 + 5 + 6；'A '（粗体）：7 + 行尾 1 × 5
+    expect(richText(f.ctx, parseFormatted('§lA §rB', PLAIN), 1, DEFAULT_FONT, false).width).toBe(18);
+    expect(richText(f.ctx, parseFormatted('§lA ', PLAIN), 1, DEFAULT_FONT, false).width).toBe(12);
     // 字体参数是粗体时整行都按粗体
     const g = fakeCtx();
-    const r = richText(g.ctx, parseFormatted('A  §c  §aB', PLAIN), 1, { family: 'minecraft:default', bold: true }, false);
-    expect(placed(g, r).map((t) => t.object.position.x)).toEqual([0, 17, 27]);
-    expect(r.width).toBe(34);
+    expect(richText(g.ctx, parseFormatted('A  §c  §aB', PLAIN), 1, { family: 'minecraft:default', bold: true }, false).width).toBe(34);
   });
 
   it('系统字体、用户导入的字体下，空格按那种字体自己的宽度补，不按原版字体的 4', () => {
     const f = fakeCtx([], 3);
-    const r = richText(f.ctx, parseFormatted('A  §c  §aB', PLAIN), 2, { family: 'system:sans' }, false);
-    // 'A  '：(6 + 2 × 3) × 2；'  '：2 × 3 × 2；'B'：6 × 2
-    expect(placed(f, r).map((t) => t.object.position.x)).toEqual([0, 24, 36]);
-    expect(r.width).toBe(48);
+    // ('A' + 4 个空格 + 'B')：(6 + 4 × 3 + 6) × 2；行尾 2 个空格：2 × 3 × 2
+    expect(richText(f.ctx, parseFormatted('A  §c  §aB', PLAIN), 2, { family: 'system:sans' }, false).width).toBe(48);
+    expect(richText(f.ctx, parseFormatted('A  §c  ', PLAIN), 2, { family: 'system:sans' }, false).width).toBe(12 + 24);
     expect(spaceWidth(f.ctx, 2, { family: 'system:sans' })).toBe(6);
     expect(spaceWidth(f.ctx, 2, { family: 'system:sans', bold: true })).toBe(8);
   });
 
   it('字体参数里打开的样式优先，格式码只能再加；阴影按字体参数，它没写时才用 shadow 参数', () => {
     const f = fakeCtx();
-    richText(f.ctx, parseFormatted('a§lb', PLAIN), 1, { family: 'embedded:default', italic: true, outline: '#000000' }, true);
-    const common = { family: 'embedded:default', italic: true, outline: '#000000', underline: false, strikethrough: false, shadow: true };
-    expect(f.texts.map((t) => t.opts.font)).toEqual([
-      { ...common, bold: false },
-      { ...common, bold: true },
+    const r = richText(f.ctx, parseFormatted('a§lb', PLAIN), 1, { family: 'embedded:default', italic: true, outline: '#000000' }, true);
+    const [t] = placed(f, r);
+    expect(t!.opts.font).toEqual({ family: 'embedded:default', italic: true, outline: '#000000', shadow: true });
+    expect((t!.opts.text as readonly TextSpan[]).map((sp) => [sp.bold, sp.italic])).toEqual([
+      [false, true],
+      [true, true],
     ]);
     const g = fakeCtx();
-    richText(g.ctx, parseFormatted('x', PLAIN), 1, { family: 'minecraft:default', bold: false, shadow: false }, true);
-    expect(g.texts[0]!.opts.font).toMatchObject({ bold: false, shadow: false });
+    const r2 = richText(g.ctx, parseFormatted('x', PLAIN), 1, { family: 'minecraft:default', bold: false, shadow: false }, true);
+    expect(placed(g, r2)[0]!.opts.font).toMatchObject({ bold: false, shadow: false });
   });
 
-  it('setOpacity 作用到每一段；没有段时宽高为 0', () => {
+  it('setOpacity 作用到文字对象；没有段时宽高为 0、什么都不画', () => {
     const f = fakeCtx();
     const r = richText(f.ctx, parseFormatted('§ca§bb', PLAIN), 1, DEFAULT_FONT, true);
     r.setOpacity(0.25);
-    expect(f.texts.map((t) => t.opacity)).toEqual([0.25, 0.25]);
-    const empty = richText(fakeCtx().ctx, [], 1, DEFAULT_FONT, true);
-    expect([empty.width, empty.height, empty.object.children.length]).toEqual([0, 0, 0]);
+    expect(placed(f, r).map((t) => t.opacity)).toEqual([0.25]);
+    const g = fakeCtx();
+    const empty = richText(g.ctx, [], 1, DEFAULT_FONT, true);
+    expect([empty.width, empty.height, empty.object.children.length, g.texts.length]).toEqual([0, 0, 0, 0]);
   });
 });
 
@@ -646,5 +655,19 @@ describe('T-TPL-LIB-12 音效抽样：同一种声音最多 12 个 cue', () => {
     expect(copy).toEqual(few);
     expect(copy).not.toBe(few);
     expect(sampleCues([])).toEqual([]);
+  });
+});
+
+describe('T-TPL-LIB-13 程序生成的柔光', () => {
+  it('柔光：中间实心区为 1，往外单调衰减，边缘接近 0，左右上下对称', () => {
+    expect(softRectAlpha(32, 32, 64, 0.5)).toBeCloseTo(1, 6);
+    expect(softRectAlpha(0, 32, 64, 0.5)).toBeLessThan(0.05);
+    let prev = 2;
+    for (let x = 32; x < 64; x++) {
+      const a = softRectAlpha(x, 32, 64, 0.5);
+      expect(a).toBeLessThanOrEqual(prev + 1e-12);
+      prev = a;
+    }
+    expect(softRectAlpha(10, 20, 64, 0.5)).toBeCloseTo(softRectAlpha(53, 43, 64, 0.5), 12);
   });
 });

@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.countdown",
+  "version": "1.0.0",
+  "name": { "zh-CN": "倒计时", "en": "Countdown" },
+  "description": {
+    "zh-CN": "屏幕中央的大数字 3、2、1 一个个从大砸下来，落定时扩出一圈方框波纹；最后一个词从小弹出来，停一下，放大淡出。",
+    "en": "Big numbers 3, 2, 1 slam down one by one in the middle of the screen, each sending out a square ripple as it lands; a final word pops up, stays a moment, then grows and fades."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": ["text", "countdown", "title"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "colors", "label": { "zh-CN": "颜色", "en": "Colors" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "from", "type": "integer", "label": { "zh-CN": "从几数起", "en": "Count from" }, "hint": { "zh-CN": "依次显示这个数到 1", "en": "Shows this number down to 1" }, "group": "content", "default": 3, "min": 1, "max": 10 },
+    { "key": "finalText", "type": "text", "label": { "zh-CN": "最后一个词", "en": "Final word" }, "hint": { "zh-CN": "数完之后弹出来的词；留空则数到 1 就结束", "en": "Pops up after the count; leave empty to end at 1" }, "group": "content", "default": { "zh-CN": "开始！", "en": "GO!" }, "maxLength": 24 },
+    { "key": "ring", "type": "boolean", "label": { "zh-CN": "方框波纹", "en": "Square ripple" }, "hint": { "zh-CN": "每个数字落定时从它的外框扩散出一圈方框", "en": "A square ring spreads out from each number as it lands" }, "group": "content", "default": true },
+    { "key": "colorHigh", "type": "color", "label": { "zh-CN": "4 及以上", "en": "4 and up" }, "group": "colors", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "color3", "type": "color", "label": { "zh-CN": "3", "en": "3" }, "group": "colors", "default": "#FF5555", "palette": "chat" },
+    { "key": "color2", "type": "color", "label": { "zh-CN": "2", "en": "2" }, "group": "colors", "default": "#FFAA00", "palette": "chat" },
+    { "key": "color1", "type": "color", "label": { "zh-CN": "1", "en": "1" }, "group": "colors", "default": "#FFFF55", "palette": "chat" },
+    { "key": "finalColor", "type": "color", "label": { "zh-CN": "最后一个词", "en": "Final word" }, "group": "colors", "default": "#55FF55", "palette": "chat" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "数字是界面像素的 4 倍大（同 /title 的标题），带阴影", "en": "Numbers are four times the GUI pixel size (like a /title title), with a shadow" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位；字放不下画面宽度时自动缩小", "en": "Design units per GUI pixel; text that does not fit the width shrinks" }, "group": "text", "default": 6, "min": 1, "max": 10, "step": 1, "ui": "slider" },
+    { "key": "interval", "type": "duration", "label": { "zh-CN": "每个数字", "en": "Per number" }, "hint": { "zh-CN": "每个数字占的时间；总时长 = 数字个数 × 这个 + 最后一个词停留 + 退出", "en": "Time per number; total = numbers × this + final word stay + exit" }, "group": "timing", "default": 0.9, "min": 0.3, "max": 2 },
+    { "key": "finalHold", "type": "duration", "label": { "zh-CN": "最后一个词停留", "en": "Final word stay" }, "group": "timing", "default": 1.2, "min": 0.3, "max": 5 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "hint": { "zh-CN": "最后一个词放大淡出", "en": "The final word grows and fades" }, "group": "timing", "default": 0.4, "min": 0.1, "max": 2 },
+    { "key": "tickSound", "type": "sound", "label": { "zh-CN": "数字音效", "en": "Tick sound" }, "hint": { "zh-CN": "每个数字出现时播放", "en": "Plays as each number appears" }, "group": "sound", "default": "minecraft:block.note_block.hat" },
+    { "key": "tickVolume", "type": "number", "label": { "zh-CN": "数字音量", "en": "Tick volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "goSound", "type": "sound", "label": { "zh-CN": "最后一个词音效", "en": "Final word sound" }, "hint": { "zh-CN": "最后一个词弹出时播放", "en": "Plays as the final word pops up" }, "group": "sound", "default": "minecraft:block.note_block.pling" },
+    { "key": "goVolume", "type": "number", "label": { "zh-CN": "最后一个词音量", "en": "Final word volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "presets": [
+    { "key": "new-year", "name": { "zh-CN": "新年倒计时（从 10 数起，金色）", "en": "New Year countdown (from 10, gold)" }, "params": { "from": 10, "finalText": { "zh-CN": "新年快乐！", "en": "Happy New Year!" }, "colorHigh": "#FFAA00", "color3": "#FFAA00", "color2": "#FFAA00", "color1": "#FFAA00", "finalColor": "#FFFF55", "interval": 1, "finalHold": 2.5, "outDuration": 0.6, "goSound": "minecraft:entity.firework_rocket.blast" } },
+    { "key": "quick-start", "name": { "zh-CN": "快速开局（每个数字 0.6 秒）", "en": "Quick start (0.6 s per number)" }, "params": { "from": 3, "finalText": { "zh-CN": "冲！", "en": "GO!" }, "interval": 0.6, "finalHold": 0.8, "outDuration": 0.3 } },
+    { "key": "five-white", "name": { "zh-CN": "五秒白字（无波纹）", "en": "Five seconds, white (no ripple)" }, "params": { "from": 5, "finalText": "", "ring": false, "color3": "#FFFFFF", "color2": "#FFFFFF", "color1": "#FF5555", "finalHold": 0.3, "outDuration": 0.1 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}
