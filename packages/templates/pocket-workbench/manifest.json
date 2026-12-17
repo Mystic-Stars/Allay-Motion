@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.pocket-workbench",
+  "version": "1.0.0",
+  "name": {"zh-CN":"随身四格工作台","en":"Pocket Workbench"},
+  "description": {"zh-CN":"四格合成台横穿画面，原料和角标错峰弹入，成品在箭头后放大。","en":"A two-by-two grid slides across the frame as ingredients, counts and the result pop into place."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"cell1","type":"item","label":{"zh-CN":"原料 1","en":"Ingredient 1"},"group":"content","default":"minecraft:wind_charge"},
+    {"key":"cell2","type":"item","label":{"zh-CN":"原料 2","en":"Ingredient 2"},"group":"content","default":"minecraft:trial_key"},
+    {"key":"cell3","type":"item","label":{"zh-CN":"原料 3","en":"Ingredient 3"},"group":"content","default":"minecraft:nether_wart"},
+    {"key":"cell4","type":"item","label":{"zh-CN":"原料 4","en":"Ingredient 4"},"group":"content","default":"minecraft:diamond_block"},
+    {"key":"result","type":"item","label":{"zh-CN":"成品","en":"Result"},"group":"content","default":"minecraft:slime_ball"},
+    {"key":"fillGap","type":"duration","label":{"zh-CN":"放料间隔","en":"Placement gap"},"group":"timing","default":0.09,"min":0,"max":0.25,"step":0.01},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"出入音效","en":"Entrance and exit sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"出入音量","en":"Entrance and exit volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01},
+    {"key":"fillSound","type":"sound","label":{"zh-CN":"放料声","en":"Ingredient sound"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"fillVolume","type":"number","label":{"zh-CN":"放料音量","en":"Ingredient volume"},"group":"sound","default":0.08,"min":0,"max":1,"step":0.01},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.5,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":0.9166666666666666,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.5166666666666667,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"quick","name":{"zh-CN":"连放成方","en":"Quick square"},"params":{"fillGap":0.03}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

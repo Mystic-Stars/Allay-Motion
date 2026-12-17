@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.bench-drawer",
+  "version": "1.0.0",
+  "name": {"zh-CN":"侧抽合成台","en":"Bench Drawer"},
+  "description": {"zh-CN":"九种方块在摇摆的工单里逐格就位。","en":"Nine blocks fill a gently tilting work order."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"heading","type":"text","label":{"zh-CN":"标题","en":"Heading"},"group":"content","default":{"zh-CN":"自定义","en":"Custom"},"maxLength":40},
+    {"key":"headingFont","type":"font","label":{"zh-CN":"标题字体","en":"Heading font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"part1","type":"item","label":{"zh-CN":"方块 1","en":"Block 1"},"group":"content","default":"minecraft:diamond_block"},
+    {"key":"part2","type":"item","label":{"zh-CN":"方块 2","en":"Block 2"},"group":"content","default":"minecraft:gold_block"},
+    {"key":"part3","type":"item","label":{"zh-CN":"方块 3","en":"Block 3"},"group":"content","default":"minecraft:redstone_block"},
+    {"key":"part4","type":"item","label":{"zh-CN":"方块 4","en":"Block 4"},"group":"content","default":"minecraft:emerald_block"},
+    {"key":"part5","type":"item","label":{"zh-CN":"方块 5","en":"Block 5"},"group":"content","default":"minecraft:iron_block"},
+    {"key":"part6","type":"item","label":{"zh-CN":"方块 6","en":"Block 6"},"group":"content","default":"minecraft:netherite_block"},
+    {"key":"part7","type":"item","label":{"zh-CN":"方块 7","en":"Block 7"},"group":"content","default":"minecraft:lapis_block"},
+    {"key":"part8","type":"item","label":{"zh-CN":"方块 8","en":"Block 8"},"group":"content","default":"minecraft:coal_block"},
+    {"key":"result","type":"item","label":{"zh-CN":"末格方块","en":"Final block"},"group":"content","default":"minecraft:amethyst_block"},
+    {"key":"drawer","type":"boolean","label":{"zh-CN":"侧抽模式","en":"Side drawer"},"group":"content","default":false},
+    {"key":"handleSide","type":"enum","label":{"zh-CN":"把手侧","en":"Handle side"},"group":"content","default":"left","options":[{"value":"left","label":{"zh-CN":"左","en":"Left"}},{"value":"right","label":{"zh-CN":"右","en":"Right"}}]},
+    {"key":"travel","type":"integer","label":{"zh-CN":"行程","en":"Travel"},"group":"content","default":68,"min":28,"max":110},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"出入音效","en":"Entrance and exit sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"出入音量","en":"Entrance and exit volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01},
+    {"key":"fillSound","type":"sound","label":{"zh-CN":"放料声","en":"Ingredient sound"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"fillVolume","type":"number","label":{"zh-CN":"放料音量","en":"Ingredient volume"},"group":"sound","default":0.08,"min":0,"max":1,"step":0.01},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.2833333333333333,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":2.3833333333333333,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":1.2666666666666666,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"right","name":{"zh-CN":"右侧工位","en":"Right drawer"},"params":{"drawer":true,"handleSide":"right","travel":84}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.rolling-recipe-index",
+  "version": "1.0.0",
+  "name": {"zh-CN":"滚动配方册","en":"Rolling Recipe Index"},
+  "description": {"zh-CN":"深色圆角卡片展开，九格配方逐个弹出、标题逐字升起；正中的物品被白圈扫过换成成品，再整页滚到成品页，显示名字和稀有度。","en":"A dark rounded card unfolds, nine recipe slots pop in and the title rises letter by letter; a white ring sweeps the centre item into the result, then the page rolls to a result page with its name and rarity."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"title","type":"text","label":{"zh-CN":"配方标题","en":"Recipe title"},"hint":{"zh-CN":"可留空","en":"Can be empty"},"group":"content","default":{"zh-CN":"激光眼","en":"Lazer Eyes"},"maxLength":40},
+    {"key":"titleFont","type":"font","label":{"zh-CN":"标题字体","en":"Title font"},"group":"look","default":{"family":"embedded:default","bold":true}},
+    {"key":"part","type":"item","label":{"zh-CN":"外圈用料","en":"Ring ingredient"},"hint":{"zh-CN":"放在正中以外的八格","en":"Fills the eight slots around the centre"},"group":"content","default":"minecraft:ender_eye"},
+    {"key":"core","type":"item","label":{"zh-CN":"正中用料","en":"Centre ingredient"},"group":"content","default":"minecraft:iron_sword"},
+    {"key":"result","type":"item","label":{"zh-CN":"成品","en":"Result"},"group":"content","default":"minecraft:diamond_sword"},
+    {"key":"name","type":"text","label":{"zh-CN":"成品名","en":"Result name"},"hint":{"zh-CN":"可留空","en":"Can be empty"},"group":"content","default":{"zh-CN":"天光棱镜","en":"skyprism"},"maxLength":40},
+    {"key":"nameFont","type":"font","label":{"zh-CN":"成品名字体","en":"Result name font"},"group":"look","default":{"family":"embedded:default","bold":true}},
+    {"key":"rarity","type":"text","label":{"zh-CN":"稀有度","en":"Rarity"},"hint":{"zh-CN":"可留空","en":"Can be empty"},"group":"content","default":{"zh-CN":"传说","en":"LEGENDARY"},"maxLength":40},
+    {"key":"rarityFont","type":"font","label":{"zh-CN":"稀有度字体","en":"Rarity font"},"group":"look","default":{"family":"embedded:default","bold":true}},
+    {"key":"titleColor","type":"color","label":{"zh-CN":"标题左端颜色","en":"Title colour (left)"},"group":"look","default":"#E900F4"},
+    {"key":"titleColor2","type":"color","label":{"zh-CN":"标题右端颜色","en":"Title colour (right)"},"group":"look","default":"#324CF1"},
+    {"key":"nameColor","type":"color","label":{"zh-CN":"成品名两端颜色","en":"Name colour (ends)"},"group":"look","default":"#E8242A"},
+    {"key":"nameColor2","type":"color","label":{"zh-CN":"成品名中间颜色","en":"Name colour (centre)"},"group":"look","default":"#FFA22C"},
+    {"key":"rarityColor","type":"color","label":{"zh-CN":"稀有度颜色","en":"Rarity colour"},"group":"look","default":"#FFC233"},
+    {"key":"discColor","type":"color","label":{"zh-CN":"圆盘颜色","en":"Disc colour"},"group":"look","default":"#930010"},
+    {"key":"cardColor","type":"color","label":{"zh-CN":"卡片颜色","en":"Card colour"},"group":"look","default":"#1D0E11"},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.8,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":4.666666666666667,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.4666666666666667,"min":0.1,"max":3},
+    {"key":"popSound","type":"sound","label":{"zh-CN":"弹出音效","en":"Pop sound"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"popVolume","type":"number","label":{"zh-CN":"弹出音量","en":"Pop volume"},"group":"sound","default":0.08,"min":0,"max":1,"step":0.01},
+    {"key":"swapSound","type":"sound","label":{"zh-CN":"换物音效","en":"Swap sound"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"swapVolume","type":"number","label":{"zh-CN":"换物音量","en":"Swap volume"},"group":"sound","default":0.2,"min":0,"max":1,"step":0.01},
+    {"key":"pageSound","type":"sound","label":{"zh-CN":"翻页音效","en":"Page sound"},"group":"sound","default":"minecraft:item.book.page_turn"},
+    {"key":"pageVolume","type":"number","label":{"zh-CN":"翻页音量","en":"Page volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"收起音效","en":"Close sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"收起音量","en":"Close volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"epic","name":{"zh-CN":"史诗成品","en":"Epic result"},"params":{"rarity":{"zh-CN":"史诗","en":"EPIC"},"rarityColor":"#C86BFF","discColor":"#4B1A8C","name":{"zh-CN":"虚空之刃","en":"voidblade"},"nameColor":"#9A5CFF","nameColor2":"#FF7BE6"}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}
