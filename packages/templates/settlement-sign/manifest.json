@@ -1,0 +1,347 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.settlement-sign",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "聚落门楣",
+    "en": "Settlement sign"
+  },
+  "description": {
+    "zh-CN": "紫色主标逐字展开，金色副标从下沿弹出。",
+    "en": "A purple sign unfolds and a gold motto springs out beneath it."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "world",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "青石聚落",
+        "en": "Slate"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "worldFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "主标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "worldTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题顶部",
+        "en": "Title top"
+      },
+      "group": "look",
+      "default": "#E000FB"
+    },
+    {
+      "key": "worldBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题底部",
+        "en": "Title bottom"
+      },
+      "group": "look",
+      "default": "#FC41FE"
+    },
+    {
+      "key": "worldSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题侧面",
+        "en": "Title sides"
+      },
+      "group": "look",
+      "default": "#54007B"
+    },
+    {
+      "key": "motto",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "共同建造",
+        "en": "SMP"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "mottoFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "副标题字体",
+        "en": "Subtitle font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "mottoTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题顶部",
+        "en": "Subtitle top"
+      },
+      "group": "look",
+      "default": "#FFFF42"
+    },
+    {
+      "key": "mottoBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题底部",
+        "en": "Subtitle bottom"
+      },
+      "group": "look",
+      "default": "#FFAF12"
+    },
+    {
+      "key": "mottoSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题侧面",
+        "en": "Subtitle sides"
+      },
+      "group": "look",
+      "default": "#521C06"
+    },
+    {
+      "key": "postWidth",
+      "type": "integer",
+      "label": {
+        "zh-CN": "柱宽",
+        "en": "Post width"
+      },
+      "group": "look",
+      "default": 24,
+      "min": 12,
+      "max": 45
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.7,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.0166666666666666,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.3333333333333333,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入场",
+        "en": "Enter"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入场音量",
+        "en": "Enter volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "secondSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "弹起",
+        "en": "Pop"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "secondVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "弹起音量",
+        "en": "Pop volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "退场",
+        "en": "Exit"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "退场音量",
+        "en": "Exit volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "细柱宽门",
+        "en": "Slender posts"
+      },
+      "params": {
+        "postWidth": 14
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
