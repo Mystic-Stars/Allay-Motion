@@ -49,7 +49,7 @@ describe('T-TPL-SHARD CI 的分片配置（.github/workflows/ci.yml）', () => {
   it('check 作业跑第 1 份，templates 作业的矩阵跑其余几份：合起来每一份正好一次', () => {
     const fixed = [...yml.matchAll(/ALLAY_TPL_SHARD:\s*(\d+)\/(\d+)/g)].map((m) => ({ index: Number(m[1]), total: Number(m[2]) }));
     const matrixTotal = /ALLAY_TPL_SHARD:\s*\$\{\{\s*matrix\.shard\s*\}\}\/(\d+)/.exec(yml);
-    const matrix = /shard:\s*\[([\d,\s]+)\]/.exec(yml);
+    const matrix = /^\s*shard:\s*\[([\d,\s]+)\]/m.exec(yml);
     expect(fixed).toHaveLength(1);
     expect(matrixTotal).not.toBeNull();
     expect(matrix).not.toBeNull();
