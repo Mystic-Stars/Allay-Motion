@@ -42,6 +42,7 @@
   --stage-exit: #6652A6;
   --stage-foreground: #F0F0F1;
   --cue: #49B382;
+  --curve-contrast: #ED639C;
   --tag-green: #80AE34;
   --tag-blue: #608EF6;
   --tag-amber: #E17930;
@@ -87,6 +88,7 @@
   --stage-exit: #6652A6;
   --stage-foreground: #FFFFFF;
   --cue: #278556;
+  --curve-contrast: #B42C6D;
   --tag-green: #548004;
   --tag-blue: #315BD4;
   --tag-amber: #B44B05;
@@ -109,7 +111,7 @@
 }
 ```
 
-各变量的用途：`background` 窗口底色（顶栏、状态栏直接坐在上面）；`surface-1` 面板；`surface-2` 次级面（弹层、菜单、对话框、悬浮工具条）；`well` 凹槽（时间轴轨道、分段控件底）；`control` 控件；`control-hi` 控件高亮与选中；`divider` 只用于面板内部分组之间的 1 px 分隔线；`viewer` 预览面板；`fg-muted` 次要文字；`fg-subtle` 第三级文字（读数、说明、刻度）；`fg-faint` 只给图标和装饰，不做文字；`primary-soft` 是强调色的 20% 透明版（数值填充、选中底）；`mark` 琥珀标记；`stage-*` 时间轴阶段色，`cue` 音效标记。
+各变量的用途：`background` 窗口底色（顶栏、状态栏直接坐在上面）；`surface-1` 面板；`surface-2` 次级面（弹层、菜单、对话框、悬浮工具条）；`well` 凹槽（时间轴轨道、分段控件底）；`control` 控件；`control-hi` 控件高亮与选中；`divider` 只用于面板内部分组之间的 1 px 分隔线；`viewer` 预览面板；`fg-muted` 次要文字；`fg-subtle` 第三级文字（读数、说明、刻度）；`fg-faint` 只给图标和装饰，不做文字；`primary-soft` 是强调色的 20% 透明版（数值填充、选中底）；`mark` 琥珀标记；`stage-*` 时间轴阶段色，`cue` 音效标记；`curve-contrast` 曲线编辑器里“对比度”效果参数的曲线色。
 
 时间轴标签使用独立的 `--tag-*` 五色，按绿、蓝、琥珀、紫、玫红排列。图层名旁显示方色块并在无障碍名称中读出颜色，出入点之间的横条同步着色。标记使用同组色。只作为非文字图形，选中行的 `control-hi` 是这组色在两套主题中对比度最低的底色。录制时播放头及时间码使用 `--danger`。
 
