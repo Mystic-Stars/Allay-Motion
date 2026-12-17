@@ -1,0 +1,268 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.edge-legend",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "名器轮廓签",
+    "en": "Edge Legend"
+  },
+  "description": {
+    "zh-CN": "墨绿小牌纵向伸展，两侧刻字保持直立。",
+    "en": "Unfold a deep green plaque with upright inscriptions on both sides."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "刻字字体",
+        "en": "Inscription font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Item"
+      },
+      "group": "content",
+      "hint": {
+        "zh-CN": "选择原版立体物品作为牌面展品，保留模型厚度和原版配色。",
+        "en": "Select a vanilla 3D item for the plaque while preserving its thickness and original colors."
+      },
+      "default": "minecraft:trident"
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "刻名",
+        "en": "Name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "渡风之铠",
+        "en": "WINDBEARER"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "epithet",
+      "type": "text",
+      "label": {
+        "zh-CN": "别称",
+        "en": "Epithet"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "远行者之具",
+        "en": "WANDERLUST"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "tilt",
+      "type": "integer",
+      "label": {
+        "zh-CN": "倾角",
+        "en": "Tilt"
+      },
+      "group": "content",
+      "default": 14,
+      "min": 0,
+      "max": 30
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.7,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.35,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.2166666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "提示音量",
+        "en": "Cue volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "正视",
+        "en": "Front view"
+      },
+      "params": {
+        "tilt": 0
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
