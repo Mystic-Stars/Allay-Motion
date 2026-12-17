@@ -1,8 +1,12 @@
 // C183 整物放大窗 allay.builtin.specimen-loupe 的验收测试（docs/templates/specimen-loupe.md）。
 // 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest 和每格按参考片帧号的节奏。
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { SetupContext } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/specimen-loupe/src/index';
 import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { cellScale, COLS, onFrame, outFrame, ROWS, SEG, TINTS } from '../../packages/templates/specimen-loupe/src/layout';
@@ -64,5 +68,63 @@ describe('T-TPL-C183 整物放大窗', () => {
         expect(cellScale(w.duration, w, n, 0.07)).toBe(0);
       }
     }
+  });
+
+  it('T-TPL-C183-5 每个材质组独立染色，附魔层和原材质贴图不被覆盖', async () => {
+    const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+    const THREE = (await import(pathToFileURL(resolve('three')).href)) as SetupContext['THREE'];
+    const scene = new THREE.Scene();
+    const maps = [new THREE.Texture(), new THREE.Texture()];
+    const source: [
+      InstanceType<typeof THREE.MeshBasicMaterial>,
+      InstanceType<typeof THREE.MeshBasicMaterial>,
+      InstanceType<typeof THREE.ShaderMaterial>,
+    ] = [
+      new THREE.MeshBasicMaterial({ map: maps[0], transparent: true }),
+      new THREE.MeshBasicMaterial({ map: maps[1], transparent: true }),
+      new THREE.ShaderMaterial(),
+    ];
+    const models: InstanceType<typeof THREE.Mesh>[] = [];
+    const instance = await template.setup({
+      THREE,
+      scene,
+      stage: { width: 1920, height: 1080, fps: 60 },
+      params: defaultParams(defs, { locale: 'en' }),
+      audio: { cue() {} },
+      resources: {
+        item: async () => ({
+          kind: 'item',
+          single() {
+            const model = new THREE.Mesh(new THREE.BoxGeometry(), source);
+            models.push(model);
+            return model;
+          },
+        }),
+      },
+    } as unknown as SetupContext);
+
+    expect(models).toHaveLength(COLS * ROWS);
+    const first = models[0]!.material;
+    expect(Array.isArray(first)).toBe(true);
+    if (!Array.isArray(first)) throw new Error('测试物品没有材质组');
+    expect(first).toHaveLength(3);
+    expect(first[0]).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(first[1]).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(first[2]).toBe(source[2]);
+    expect((first[0] as InstanceType<typeof THREE.ShaderMaterial>).uniforms.map?.value).toBe(maps[0]);
+    expect((first[1] as InstanceType<typeof THREE.ShaderMaterial>).uniforms.map?.value).toBe(maps[1]);
+    expect(first[0]).not.toBe(source[0]);
+    expect(first[1]).not.toBe(source[1]);
+
+    const tintMaterials = models.map(model => {
+      if (!Array.isArray(model.material)) throw new Error('测试物品材质组丢失');
+      return model.material.slice(0, 2);
+    });
+    expect(new Set(tintMaterials.flat()).size).toBe(COLS * ROWS * 2);
+    expect(source[0].map).toBe(maps[0]);
+    expect(source[1].map).toBe(maps[1]);
+    instance.dispose?.();
+    for (const m of source) m.dispose();
+    for (const map of maps) map.dispose();
   });
 });
