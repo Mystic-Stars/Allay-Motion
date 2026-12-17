@@ -1,0 +1,390 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.desk-photo-sort",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "桌面照片归叠",
+    "en": "Desk Photo Sort"
+  },
+  "description": {
+    "zh-CN": "从桌上一张照片拉远，六张图页逐张展开，随后整桌向下滑走。",
+    "en": "Pull back from a single print as six captioned photos open across the desk and slide down."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "image"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "image1",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片 1",
+        "en": "Print 1"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "note1",
+      "type": "text",
+      "label": {
+        "zh-CN": "图注 1",
+        "en": "Caption 1"
+      },
+      "group": "content",
+      "default": "1: Sample description text goes here.",
+      "maxLength": 70
+    },
+    {
+      "key": "image2",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片 2",
+        "en": "Print 2"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "note2",
+      "type": "text",
+      "label": {
+        "zh-CN": "图注 2",
+        "en": "Caption 2"
+      },
+      "group": "content",
+      "default": "2: Sample description text goes here.",
+      "maxLength": 70
+    },
+    {
+      "key": "image3",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片 3",
+        "en": "Print 3"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "note3",
+      "type": "text",
+      "label": {
+        "zh-CN": "图注 3",
+        "en": "Caption 3"
+      },
+      "group": "content",
+      "default": "3: Sample description text goes here.",
+      "maxLength": 70
+    },
+    {
+      "key": "image4",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片 4",
+        "en": "Print 4"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "note4",
+      "type": "text",
+      "label": {
+        "zh-CN": "图注 4",
+        "en": "Caption 4"
+      },
+      "group": "content",
+      "default": "4: Sample description text goes here.",
+      "maxLength": 70
+    },
+    {
+      "key": "image5",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片 5",
+        "en": "Print 5"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "note5",
+      "type": "text",
+      "label": {
+        "zh-CN": "图注 5",
+        "en": "Caption 5"
+      },
+      "group": "content",
+      "default": "5: Sample description text goes here.",
+      "maxLength": 70
+    },
+    {
+      "key": "image6",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片 6",
+        "en": "Print 6"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "note6",
+      "type": "text",
+      "label": {
+        "zh-CN": "图注 6",
+        "en": "Caption 6"
+      },
+      "group": "content",
+      "default": "6: Sample description text goes here.",
+      "maxLength": 70
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "wood",
+      "type": "texture",
+      "label": {
+        "zh-CN": "桌面贴图",
+        "en": "Wood texture"
+      },
+      "group": "content",
+      "default": "minecraft:block/warped_planks",
+      "allowFile": true
+    },
+    {
+      "key": "paper",
+      "type": "color",
+      "label": {
+        "zh-CN": "纸张",
+        "en": "Paper"
+      },
+      "group": "look",
+      "default": "#D3BC95"
+    },
+    {
+      "key": "blank",
+      "type": "color",
+      "label": {
+        "zh-CN": "空槽描边",
+        "en": "Empty outline"
+      },
+      "group": "look",
+      "default": "#334950"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 2.8333333333333335,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.5,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 2.6666666666666665,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "deskSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "桌面滑动",
+        "en": "Table slide"
+      },
+      "group": "sound",
+      "default": "minecraft:block.piston.extend"
+    },
+    {
+      "key": "deskVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "桌面滑动音量",
+        "en": "Table slide volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "暖木桌",
+        "en": "Warm wood"
+      },
+      "params": {
+        "wood": "minecraft:block/spruce_planks",
+        "blank": "#8B5234"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

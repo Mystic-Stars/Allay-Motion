@@ -1,0 +1,371 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.captioned-contact-sheet",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "图注索引",
+    "en": "Captioned Contact Sheet"
+  },
+  "description": {
+    "zh-CN": "相纸与双层标题升起，两张照片从左侧滑入，说明分三条展开，圆窗收拢。",
+    "en": "A print rises with a two-line title. Two prints slide in beside three notes before the iris closes."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "image"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "image1",
+      "type": "texture",
+      "label": {
+        "zh-CN": "主图",
+        "en": "Main photo"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "image2",
+      "type": "texture",
+      "label": {
+        "zh-CN": "后图",
+        "en": "Back photo"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "background",
+      "type": "texture",
+      "label": {
+        "zh-CN": "背景图",
+        "en": "Backdrop"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "blank1",
+      "type": "color",
+      "label": {
+        "zh-CN": "空槽描边1",
+        "en": "Empty outline1"
+      },
+      "group": "look",
+      "default": "#537F36"
+    },
+    {
+      "key": "blank2",
+      "type": "color",
+      "label": {
+        "zh-CN": "空槽描边2",
+        "en": "Empty outline2"
+      },
+      "group": "look",
+      "default": "#632875"
+    },
+    {
+      "key": "kicker",
+      "type": "text",
+      "label": {
+        "zh-CN": "小标题",
+        "en": "Kicker"
+      },
+      "group": "content",
+      "default": "THE ENDER",
+      "maxLength": 20
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "大标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": "GOLEM",
+      "maxLength": 20
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "首幕图注",
+        "en": "Opening caption"
+      },
+      "group": "content",
+      "default": "This boss can be found in the End near dragon spawners.",
+      "maxLength": 90
+    },
+    {
+      "key": "note1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 1",
+        "en": "Note 1"
+      },
+      "group": "content",
+      "default": "- This mob does 500%\nmore damage to players",
+      "maxLength": 90,
+      "multiline": true
+    },
+    {
+      "key": "note2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 2",
+        "en": "Note 2"
+      },
+      "group": "content",
+      "default": "- Very rare drop of\n420 emerald blocks",
+      "maxLength": 90,
+      "multiline": true
+    },
+    {
+      "key": "note3",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 3",
+        "en": "Note 3"
+      },
+      "group": "content",
+      "default": "- Heals all nearby players\nwhen defeated.",
+      "maxLength": 90,
+      "multiline": true
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#EF18ED"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.25,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.1,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "slideSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "滑入声",
+        "en": "Slide"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "slideVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "滑入声音量",
+        "en": "Slide volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "蓝色图集",
+        "en": "Blue album"
+      },
+      "params": {
+        "accent": "#61B3FF",
+        "blank1": "#235599"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
