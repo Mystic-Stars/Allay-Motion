@@ -184,3 +184,73 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 | 1080p60、2 秒、标准画质的导出 | ≤ 20 秒 |
 
 宿主把连续的参数变更节流到每个动画帧最多一次 `setParams`。
+
+## 2.12 离屏合成
+
+`ctx.compositions`（接口在 `packages/template-sdk/src/runtime.ts`）让模板把一组对象先画进离屏缓冲，再作为一个整体显示。它用来做预合成和 alpha 轨道遮罩。实现在 `packages/engine/src/compositor.ts`。模板拿到的只有合成的场景、相机和一个显示用的平面（`object`），拿不到渲染器、渲染目标和贴图。
+
+**接口**
+
+- `create({ width?, height?, camera? })` 只能在 `setup` 里调用。尺寸用设计单位，默认是舞台大小。相机默认是和舞台相机同样的正交相机（原点在中心，y 朝上）；传 `{ fov }` 时用透视相机，按 `createStageCamera` 的方式放置。
+- `object` 是一块 `width × height` 的平面，模板像普通对象一样把它加进 `ctx.scene` 或别的合成的场景，自己设置变换和 `visible`。它的材质归引擎，模板不要替换或改写这个材质。
+- `setOpacity`、`setBlend('normal' | 'add' | 'multiply' | 'screen' | 'overlay' | 'softLight' | 'difference')` 设置整体不透明度和混合方式。前四种沿用主场景的预乘混合因子。后三种在平面绘制前复制父缓冲，按 W3C 的可分离公式对直通线性色进行混合，按背景 alpha 插值后用预乘 source-over 叠回。每种父缓冲尺寸共享一张 RGBA16F 快照，计入 `maxPixels`。每次绘制前覆写，子帧结束后清除材质引用。
+- `setEffects({ blur?, glow?, glowRadius? })` 在合成自己的缓冲上做效果，遮罩之后、显示之前。`blur` 是高斯模糊半径（设计单位，0–512，σ = 半径 / 2，采样到 3σ）；`glow` 是发光强度（0–8），把按 `glowRadius`（缺省 24）模糊的画面乘强度、按预乘 alpha 相加叠回去；缓冲外当作透明。半径按设计单位换算成缓冲像素，所以输出分辨率和超采样不改变模糊程度；采样点上限 64 个，超出时加大间距。开着效果时多一个同尺寸缓冲，计入显存上限；全为 0 时不多画。超出范围的值钳住，非有限值当 0。关掉效果时额外缓冲立即释放。效果在每个子帧的合成里做（N = 8 时每个子帧各做一次），全在线性、预乘 alpha 的半浮点缓冲里处理，所以半透明边缘反预乘后仍是原色。
+- 同一个 `setEffects` 还有调色和投影：`brightness`、`contrast`（−1–1）、`hue`（−180–180 度）、`saturation`（−1–1）、`tint`（0–1）与 `tintColor`（0xRRGGBB，缺省白），以及 `shadow`（0–1）、`shadowColor`（缺省黑）、`shadowX` / `shadowY`（设计单位，±1000，+y 向上）、`shadowRadius`（0–512，缺省 12）。调色在显示材质里做：反预乘后换到 sRGB 编码，依次加亮度、按 0.5 拉对比、绕灰轴转色相、按 Rec. 709 亮度插值饱和度、按亮度乘着色，钳到 0–1 后换回线性再预乘，不另占缓冲。投影在模糊、发光之后取最终 alpha：半径大于 0 时按同一套高斯两遍写进第二个同尺寸缓冲（计入显存上限，关掉立即释放），半径为 0 时直接取合成自己的缓冲；显示时按偏移（换算成 uv）取 alpha，乘颜色和不透明度后按预乘垫在画面下面，取到缓冲外当作透明。投影的贴图和合成自己的缓冲一样只经冻结的 uniforms getter 交给渲染器，`unbind` 时清掉。调色和投影全关时显示着色器不进这两个分支。
+- 效果的代码全部在 `packages/engine/src/compositor.ts`（`Compositor.blurPasses`、`applyEffects`、`extra`、`freeScratch`）。`engine.ts` 没有为效果加任何代码，它对合成的接线只有：创建 `Compositor`、把 `api()` 放进 `ctx.compositions`、每个子帧 `update` 之后调用 `render`、主场景画完后 `unbind`、销毁时 `dispose`。模板拿不到渲染器和缓冲，效果只经 `setEffects` 设参数。
+- `setMatte(source | null, 'alpha' | 'alphaInverted')` 以另一个合成为遮罩。遮罩系数是 `source` 缓冲的 alpha × `source` 的不透明度（反相时取 1 减去它）。所以遮罩源作为遮罩时的透明度，和它自己显示时一样。
+- 被用作遮罩的合成在这一轮里不显示。它的 `object` 在不在场景里、`visible` 是什么，都不影响它作为遮罩。
+- `dispose()` 释放以下内容：缓冲、显示材质和几何体、合成场景里的几何体和材质。它还会把 `object` 从父节点上摘下，并去掉所有以它为遮罩的链接。实例销毁、`setup` 抛错和引擎销毁时，全部合成都会自动释放。
+
+**每个子帧怎么画**
+
+1. `update(t)` 之后、主管线画主场景之前，引擎从 `ctx.scene` 出发遍历。要画的合成必须同时满足三个条件：从根到它的整条链都可见；不透明度大于 0；不是遮罩源。画的时候先画里层：先画子合成，再画遮罩源，然后清空自己的缓冲、画自己的场景，最后用一次全屏通道把遮罩乘进去（混合 `ZERO, SRC_ALPHA`）。
+2. 每个合成一轮最多画一次。共用的遮罩源只画一次；链式遮罩（遮罩源自己也有遮罩）已经烘在遮罩源的缓冲里。
+3. 显示材质只有在这一轮画过之后才显示。没画到的合成不会采样到上一帧留下的缓冲。所以切换遮罩源、反相、隐藏、倒播、乱序渲染时都不会有残影。每一帧都只取决于 `t`。
+4. 缓冲格式和主管线的 sceneRT 相同：RGBA16F、线性、预乘 alpha，带深度。像素密度也和主画面相同：`缓冲宽 = round(合成宽 × 主画面宽 × 超采样 / 舞台宽)`，高同理。所以一个舞台大小、原位显示的正交合成，和直接画逐字节相同（T-ENG-COMP-2）。预览改尺寸后，下一次用到时按新的密度重新分配缓冲。
+5. 运动模糊的每个子帧都完整地画一遍合成。
+6. 共用的遮罩源一轮只画一次，但每次引用都按它这一轮用到的层数检查深度。所以从浅层先引用还是从深层先引用，报不报 `composition-depth` 都一样。
+7. 显示材质的贴图引用只在画完合成到这个子帧的主场景画完之间存在。主管线对每个子帧的 `update` 和主场景渲染套了 `try/finally`，结束后调用可选的 `afterScene`；引擎在这里清掉引用，正常结束、主场景渲染抛错、最后一个子帧都一样。实例 `dispose` 之前、合成出错时也会清掉。
+   - 显示材质的 `uniforms` 是冻结的，值只经 getter 读，所以模板换不掉条目，也截不到贴图。
+   - 模板换掉 `object.material` 时，引擎仍只写自己的材质。
+   - 限制：渲染期间 three.js 会调用对象的 `onBeforeRender` / `onAfterRender` 等回调，并把渲染器作为参数传进去。这是所有模板对象都有的既有出口，不是离屏合成新增的，这里没有处理。
+
+**上限与诊断**
+
+| 上限 | 值 | 超出时 |
+|---|---|---|
+| `maxCount` 合成个数 | 32 | `create` 抛 RangeError（装载失败，`setup-threw`） |
+| `maxSide` 单边 | 舞台对应边的 4 倍 | 同上 |
+| `maxArea` 总面积 | 8 个舞台面积 | 同上 |
+| `maxDepth` 嵌套层数（遮罩源与使用者算同一层） | 8 | 这一帧报 `composition-depth` |
+| 环：自遮罩、A↔B 互为遮罩、遮罩源的场景里有以它为遮罩的合成、互相包含 | — | 这一帧报 `composition-cycle` |
+| `maxPixels` 一轮同时占用的缓冲像素 | 9600 万 | 这一帧报 `composition-memory` |
+| 单个缓冲超过显卡的 `MAX_TEXTURE_SIZE` / `MAX_RENDERBUFFER_SIZE` | — | 这一帧报 `composition-size` |
+
+- 显存按每个缓冲像素 12 字节算（RGBA16F 8 字节加深度 4 字节），9600 万像素约 1.1 GiB。4K 输出时，主管线另占约 0.5 GiB。
+- 4K（超采样后 7680 × 4320）时，一个舞台大小的合成是 3318 万像素，同时能画 2 个；1080p 时同时能画 11 个。
+- 缓冲按需分配。不够时，先释放这一轮没画到的合成的缓冲；还不够就报错。所以一帧报不报错只取决于这一帧画到了哪些合成，和之前渲染过什么无关。
+- 引擎不会降低分辨率或超采样来凑预算。
+- 环在每个子帧 `update(t)` 结束之后检查一次，看的是那时全部合成的遮罩关系和包含关系，和可见性、不透明度、画不画得到都无关。所以隐藏的遮罩源也会明确报错，不会默默画出空白；`update` 里切换来源时的中间态不会误报。
+- 装载时，如果全部合成在当前输出下同时画会超过 `maxPixels`，`LoadResult.warnings` 里会加一条 “compositions need N buffer pixels at W × H …”。
+- 帧级的诊断都是 `kind: 'update'`、带 `t` 的 TemplateError。抛出后主场景不画，这一帧失败；下一帧照常。
+
+**验收**
+
+| 编号 | 内容 | 测试 |
+|---|---|---|
+| T-ENG-COMP-1 | 重叠的不透明子层先压平再整体 50%：重叠区是上层颜色、alpha 128；对照直接画时 alpha 191、颜色混合 | `tests/engine/compositor.spec.ts` |
+| T-ENG-COMP-2 | 舞台大小的合成原位显示，与直接画逐字节相同（N = 1、N = 8） | 同上 |
+| T-ENG-COMP-3 | 嵌套：50% 里套 50%，alpha 64 | 同上 |
+| T-ENG-COMP-4 | alpha 遮罩：半透明遮罩像素给 alpha 128，反相互补，遮罩源不显示，遮罩源的不透明度与它自己显示时一致 | 同上 |
+| T-ENG-COMP-5 | 链式与共用遮罩，遮罩源都不显示 | 同上 |
+| T-ENG-COMP-6 | 切换遮罩源、反相、隐藏，A→B→A 与倒播没有残影 | 同上 |
+| T-ENG-COMP-7 | 顺序、倒播、乱序渲染（N = 8）逐字节相同 | 同上 |
+| T-ENG-COMP-8 | 预览与导出在同一 t、同一分辨率下一致，含混合方式 | 同上 |
+| T-ENG-COMP-9 | 环（含自遮罩、A↔B、隐藏的遮罩源，切换来源的中间态不误报）、深度、显存、只能在 setup 里创建、数量与尺寸都有明确诊断；出错后同一个引擎照常可用 | 同上 |
+| T-ENG-COMP-10 | 创建的默认值与上限 | `tests/unit/T-ENG-COMP.compositor.test.ts` |
+| T-ENG-COMP-11 | 先画里层、共用遮罩每轮一次、遮罩源与没画到的合成不显示、环（与可见性无关、只看 update 结束时）与深度（共用遮罩按缓存的层数检查，与引用顺序无关） | 同上 |
+| T-ENG-COMP-12 | 显存按这一轮算、腾挪、`composition-memory`、`composition-size`、改尺寸后重新分配 | 同上 |
+| T-ENG-COMP-13 | 释放与参数校验；贴图引用在主场景画完或抛错后立即清掉（经主管线的 afterScene），合成出错时也清掉，uniforms 冻结 | 同上 |
+| T-ENG-COMP-15 | 效果：模糊按半径摊开边缘、缓冲外透明，发光叠在原画面外侧，乱序渲染逐像素一致；单元测试里校验、钳住、额外缓冲与遍数 | `tests/engine/compositor.spec.ts`、`tests/unit/T-ENG-COMP.compositor.test.ts` |
+| T-ENG-COMP-16 | 效果的边缘与分辨率：彩色方块模糊、发光后半透明边缘反预乘仍是原色（无黑边白边）；同一半径在 1080p 与 4K 下 alpha 相差不超过 4。T-ENG-COMP-7（N = 8 顺序、倒序、乱序逐字节相同）与 T-ENG-COMP-8（预览与导出一致）也包含模糊、发光场景；超出显存上限报 `composition-memory` 见单元测试 | `tests/engine/compositor.spec.ts`、`tests/unit/T-ENG-COMP.compositor.test.ts` |
+| T-ENG-COMP-14 | 模板代码读不到合成缓冲：每个子帧（含上一帧最后一个子帧之后、上一帧主场景渲染抛错之后）的 update 里贴图引用为空，换 uniforms 条目截不到 | `tests/engine/compositor.spec.ts` |

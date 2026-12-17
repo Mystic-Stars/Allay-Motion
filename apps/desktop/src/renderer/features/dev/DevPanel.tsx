@@ -91,7 +91,7 @@ export function DevPanel() {
       </Section>
       <Section title={t('devMode.panel.animation')}>
         <p className="text-xs leading-snug text-fg-subtle">{t('devMode.panel.animationHint')}</p>
-        <CommandButton id="animNew" icon={FilmSlate} label={t('anim.commands.new')} />
+        <CommandButton id="animNewComposition" icon={FilmSlate} label={t('anim.commands.new')} />
       </Section>
     </ScrollArea>
   );

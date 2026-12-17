@@ -1,3 +1,5 @@
+import { propLabel } from './InspectorFields';
+import { ROTATIONS } from '../../../shared/animation/roles';
 // 曲线视图（图表编辑器，docs/animation-editor.md 6.5）：时间轴的另一种视图。
 // 左侧列出选中图层（没选时是全部图层）有关键帧的属性，点一下显示或隐藏；右侧把显示的属性叠在同一张图上，
 // 每条属性一种颜色（只用设计变量里已有的颜色）。纵轴自动取显示的曲线的范围；“各自的纵轴”打开时每条曲线各用自己的
@@ -7,24 +9,28 @@
 //   弹性、回弹、保持这类不是一条三次贝塞尔的缓动不给手柄。
 // - 速度曲线：数值对时间的变化率（每秒），只看，不能拖。
 // 在空白处拖出框选；Shift / Ctrl 点击加选。选择与关键帧视图共用。
+import { ICON } from '@allay/ui/lib/icons';
+import { LinkBreak, LinkSimple } from '@phosphor-icons/react';
 import { cn } from '@allay/ui/lib/utils';
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { easeToBezier, KEY_EPSILON, keysOf, moveKeysAndValues, round, sameKey, sampleTrack, setSegmentBezier, trackSpeed, type KeyRef } from '../../../shared/animation/edit';
-import { resolveDoc } from '../../../shared/animation/resolve';
+import { easeToBezier, keysOf, moveKeysAndValues, round, sameKey, sampleTrack, editTimeHandle, SNAP_PX, snapTime, timelineSnapPoints, trackSpeed, type KeyRef } from '../../../shared/animation/edit';
 import { fracOf, viewRange } from '../../../shared/animation/time-view';
-import { ANIM_PROPS, isKeyed, PROP_DEFAULTS, type AnimProp } from '../../../shared/animation/schema';
+import { ANIM_PROPS, isKeyed, PROP_DEFAULTS, type AnimProp, type AnimEasing } from '../../../shared/animation/schema';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { easeEval } from './easeEval';
 import { currentAnimation, replaceDoc } from './source';
 import { trackPointer } from './pointer';
+import { TimelineTools } from './TimelineTools';
+import { useTimeUnits } from './TimeField';
+import { useEditDoc, useEditTime, seekEditTime, timelineDoc, editTime } from './composition';
 import { useAnimationUi } from './uiState';
 
 const NAME_W = 168;
 const PAD_Y = 14;
 const SAMPLES = 240;
-/** 每条属性的颜色：设计变量里已有的颜色（强调、阶段、音效、标记），不新增 */
+/** 各属性使用固定主题色，切换可见曲线时不改变原有配色。 */
 const COLORS: Record<AnimProp, string> = {
   x: 'var(--primary)',
   y: 'var(--cue)',
@@ -35,6 +41,17 @@ const COLORS: Record<AnimProp, string> = {
   scale: 'var(--warning)',
   opacity: 'var(--fg-muted)',
   progress: 'var(--stage-hold)',
+  draw: 'var(--primary-text)',
+  blur: 'var(--fg-subtle)',
+  glow: 'var(--mark)',
+  brightness: 'var(--warning)',
+  contrast: 'var(--curve-contrast)',
+  hue: 'var(--stage-enter)',
+  saturation: 'var(--cue)',
+  tint: 'var(--stage-exit)',
+  shadow: 'var(--amethyst)',
+  ...Object.fromEntries(ROTATIONS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : 'var(--danger)'])) as Record<typeof ROTATIONS[number], string>,
+  stride: 'var(--primary-text)',
 };
 
 interface Curve {
@@ -43,44 +60,52 @@ interface Curve {
   prop: AnimProp;
 }
 
+// 线性段用同一直线上的三等分点显示，避免手柄被两端的关键帧完全盖住。
+function handlePoints(ease: AnimEasing | undefined) {
+  return ease === undefined || ease === 'linear' ? [1 / 3, 1 / 3, 2 / 3, 2 / 3] as const : easeToBezier(ease);
+}
+
 export function GraphEditor() {
   const { t } = useTranslation();
-  const doc = useProjectStore((s) => s.template?.animation?.doc ?? null);
+  const doc = useEditDoc();
   const fps = useProjectStore((s) => s.output.fps);
-  const time = useTransportStore((s) => s.time);
+  const time = useEditTime();
+  const { format } = useTimeUnits();
+  const recording = useAnimationUi((s) => s.recording);
+  const inside = useAnimationUi((s) => s.inside);
   const selectedLayer = useAnimationUi((s) => s.layer);
   const selKeys = useAnimationUi((s) => s.keys);
   const mode = useAnimationUi((s) => s.graphMode);
   /** 每条曲线各自的纵轴（量程差很大的属性叠在一起时，小量程的不至于被压平） */
   const separate = useAnimationUi((s) => s.graphSeparate);
   const zoom = useAnimationUi((s) => s.zoom);
+  const [linkHandles, setLinkHandles] = useState(false);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const plotRef = useRef<SVGSVGElement>(null);
-  const resolved = useMemo(() => (doc ? resolveDoc(doc) : null), [doc]);
+  const resolved = useMemo(() => (doc ? timelineDoc(doc, inside) : null), [doc, inside]);
   const [size, setSize] = useState({ w: 600, h: 160 });
-  const sizeRef = useRef<HTMLDivElement>(null);
 
   const curves: Curve[] = useMemo(() => {
     if (!resolved) return [];
     const out: Curve[] = [];
     for (const l of resolved.layers) {
       if (selectedLayer && l.id !== selectedLayer) continue;
-      for (const p of ANIM_PROPS) if (keysOf(l.props[p]).length > 0) out.push({ layer: l.id, layerName: l.name, prop: p });
+      for (const p of ANIM_PROPS) if (!l.links?.[p] && keysOf(l.props[p]).length > 0) out.push({ layer: l.id, layerName: l.name, prop: p });
     }
     return out;
   }, [resolved, selectedLayer]);
 
   // 跟着容器的大小（SVG 用像素坐标，好算手柄）
-  const measure = (el: HTMLDivElement | null) => {
-    sizeRef.current = el;
+  const measure = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
       setSize((s) => (Math.abs(s.w - r.width) > 0.5 || Math.abs(s.h - r.height) > 0.5 ? { w: Math.max(50, r.width), h: Math.max(40, r.height) } : s));
     });
     ro.observe(el);
-  };
+    return () => ro.disconnect();
+  }, []);
 
   if (!doc || !resolved) return null;
   const duration = resolved.duration;
@@ -151,6 +176,8 @@ export function GraphEditor() {
     if (!already) ui.selectKeys([ref]);
     if (mode === 'speed') return;
     const group = useAnimationUi.getState().keys;
+    if (group.some((k) => resolved.layers.find((l) => l.id === k.layer)?.locked)) return;
+    const points = timelineSnapPoints(resolved, editTime(), group);
     const cur = currentAnimation();
     if (!cur) return;
     const base = cur.doc;
@@ -163,7 +190,9 @@ export function GraphEditor() {
         beginGesture();
         started = true;
       }
-      const dt = ev.shiftKey ? 0 : tOf(xOf(kt) + (p.x - p0.x)) - kt;
+      let to = tOf(xOf(kt) + (p.x - p0.x));
+      if (useAnimationUi.getState().snap && !ev.altKey) to = snapTime(to, points, SNAP_PX * (range.end - range.start) / w);
+      const dt = ev.shiftKey ? 0 : to - kt;
       const dv = ev.altKey ? 0 : vOf(c, p.y) - vOf(c, p0.y);
       const next = moveKeysAndValues(base, group, dt, dv, duration);
       if (next && replaceDoc(next.doc)) useAnimationUi.getState().selectKeys(next.refs);
@@ -173,7 +202,7 @@ export function GraphEditor() {
       else {
         // 点了一下（没拖）：只选它
         if (already) useAnimationUi.getState().selectKeys([ref]);
-        useTransportStore.getState().setTime(kt);
+        seekEditTime(kt);
       }
     };
     trackPointer(e, { move, up });
@@ -184,14 +213,14 @@ export function GraphEditor() {
     if (e.button !== 0) return;
     e.stopPropagation();
     const cur = currentAnimation();
-    if (!cur) return;
+    if (!cur || layerOf(c.layer).locked) return;
     const tr = layerOf(c.layer).props[c.prop];
     const keys = keysOf(tr);
-    const i = keys.findIndex((k) => Math.abs(k.t - segT) < KEY_EPSILON);
+    const i = keys.findIndex((k) => k.t === segT);
     const a = keys[i];
     const b = keys[i + 1];
     if (!a || !b) return;
-    const bez = easeToBezier(a.ease);
+    const bez = handlePoints(a.ease);
     if (!bez) return;
     const base = cur.doc;
     let started = false;
@@ -208,7 +237,7 @@ export function GraphEditor() {
       const l = draft.layers.find((x) => x.id === c.layer);
       const raw = l?.props[c.prop];
       if (!l || !isKeyed(raw)) return;
-      const r = setSegmentBezier(raw, i, next);
+      const r = editTimeHandle(raw, keys, i, which, next, linkHandles && !e.altKey && !ev.altKey);
       if (!r) return;
       l.props[c.prop] = r;
       replaceDoc(draft);
@@ -237,7 +266,7 @@ export function GraphEditor() {
       if (!moved) {
         if (!additive) useAnimationUi.getState().selectKeys([]);
         useTransportStore.getState().setPlaying(false);
-        useTransportStore.getState().setTime(tOf(p.x));
+        seekEditTime(tOf(p.x));
         return;
       }
       const [x0, x1] = [Math.min(p0.x, p.x), Math.max(p0.x, p.x)];
@@ -268,6 +297,17 @@ export function GraphEditor() {
   return (
     <div className="relative flex min-h-0 flex-1 px-3 pb-2" data-testid="anim-graph" data-mode={mode}>
       <ul className="flex shrink-0 flex-col gap-0.5 overflow-y-auto pr-2" style={{ width: NAME_W }} aria-label={t('anim.graph.curves')}>
+        <li className="sticky top-0 z-10 h-6 shrink-0 bg-surface-1"><TimelineTools /></li>
+        {mode === 'value' && curves.length > 0 && (
+          <li>
+            <button type="button" data-testid="anim-link-handles" aria-pressed={linkHandles} title={t('anim.quick.linkHint')}
+              className="flex h-6 w-full items-center gap-1.5 rounded-sm px-1 text-xs text-fg-muted hover:bg-control aria-pressed:bg-control-hi aria-pressed:text-foreground"
+              onClick={() => setLinkHandles(!linkHandles)}>
+              {linkHandles ? <LinkSimple size={ICON.xs} /> : <LinkBreak size={ICON.xs} />}
+              {t('anim.quick.link')}
+            </button>
+          </li>
+        )}
         {curves.length === 0 && <li className="text-xs leading-snug text-fg-subtle">{t('anim.graph.empty')}</li>}
         {curves.map((c) => {
           const id = `${c.layer}.${c.prop}`;
@@ -283,11 +323,12 @@ export function GraphEditor() {
                 data-curve={id}
               >
                 <span className="size-2 shrink-0 rounded-full" style={{ background: on ? COLORS[c.prop] : 'var(--control-hi)' }} />
-                <span className="min-w-0 truncate">{selectedLayer ? t(`anim.propNames.${c.prop}`) : `${c.layerName} · ${t(`anim.propNames.${c.prop}`)}`}</span>
+                <span className="min-w-0 truncate">{selectedLayer ? propLabel(t, layerOf(c.layer), c.prop) : `${c.layerName} · ${propLabel(t, layerOf(c.layer), c.prop)}`}</span>
               </button>
             </li>
           );
         })}
+        <li className="mt-auto px-1 pt-2 text-[11px] leading-snug text-fg-subtle" data-testid="anim-graph-hint">{t(mode === 'speed' ? 'anim.graph.speedHint' : 'anim.graph.valueHint')}</li>
       </ul>
       <div ref={measure} className="relative min-w-0 flex-1 overflow-hidden rounded-sm bg-well">
         <svg ref={plotRef} width={w} height={h} className="absolute inset-0 select-none" onPointerDown={startBox} data-testid="anim-graph-plot" role="img" aria-label={t(mode === 'speed' ? 'anim.graph.speed' : 'anim.graph.value')}>
@@ -311,7 +352,7 @@ export function GraphEditor() {
               return keys.slice(0, -1).flatMap((a, i) => {
                 const b = keys[i + 1]!;
                 const touching = isSel({ layer: c.layer, prop: c.prop, t: a.t }) || isSel({ layer: c.layer, prop: c.prop, t: b.t });
-                const bez = touching && Math.abs(b.v - a.v) > 1e-9 ? easeToBezier(a.ease) : null;
+                const bez = touching && Math.abs(b.v - a.v) > 1e-9 ? handlePoints(a.ease) : null;
                 if (!bez) return [];
                 const h1 = { x: xOf(a.t + bez[0] * (b.t - a.t)), y: yOf(c, a.v + bez[1] * (b.v - a.v)) };
                 const h2 = { x: xOf(a.t + bez[2] * (b.t - a.t)), y: yOf(c, a.v + bez[3] * (b.v - a.v)) };
@@ -347,16 +388,15 @@ export function GraphEditor() {
                   data-key-layer={c.layer}
                   data-key-prop={c.prop}
                   data-key-t={k.t}
-                  aria-label={t('anim.timeline.propKeyAt', { prop: t(`anim.propNames.${c.prop}`), t: k.t })}
+                  aria-label={t('anim.timeline.propKeyAt', { prop: propLabel(t, layerOf(c.layer), c.prop), t: format(k.t) })}
                 />
               );
             }),
           )}
-          <line x1={xOf(time)} x2={xOf(time)} y1={0} y2={h} stroke="var(--primary)" strokeWidth={1} pointerEvents="none" />
+          <line x1={xOf(time)} x2={xOf(time)} y1={0} y2={h} data-testid="anim-graph-playhead" stroke={recording ? 'var(--danger)' : 'var(--primary)'} strokeWidth={1} pointerEvents="none" />
           {box && <rect x={Math.min(box.x0, box.x1)} y={Math.min(box.y0, box.y1)} width={Math.abs(box.x1 - box.x0)} height={Math.abs(box.y1 - box.y0)} fill="var(--primary-soft)" pointerEvents="none" data-testid="anim-graph-box" />}
         </svg>
       </div>
-      <p className="pointer-events-none absolute right-5 bottom-3 text-[11px] text-fg-subtle">{t(mode === 'speed' ? 'anim.graph.speedHint' : 'anim.graph.valueHint')}</p>
     </div>
   );
 }

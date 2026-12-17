@@ -138,6 +138,11 @@ export interface SetupContext {
     rasterize(opts: TextRasterOptions): TextBitmap;
   };
   sprite: { create(texture: THREE.Texture, opts?: SpriteOptions): SpriteObject };
+  /**
+   * 离屏合成（预合成、轨道遮罩；docs/02-engine.md 2.12）：一组子对象先画进引擎管的离屏缓冲，再作为一个平面显示，
+   * 整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建
+   */
+  compositions: CompositionApi;
   random(key?: string): Rng;
   noise2D(x: number, y: number, key?: string): number;
   ease: EaseLibrary;
@@ -553,6 +558,120 @@ export interface SpriteObject {
   /** 设计单位 */
   setSize(width: number, height: number): void;
   setOpacity(opacity: number): void;
+}
+
+/** 离屏合成的上限（docs/02-engine.md 2.12） */
+export interface CompositionLimits {
+  /** 一个模板实例同时存在的合成数 */
+  readonly maxCount: number;
+  /**
+   * 嵌套层数：显示在 ctx.scene 里的合成是第 1 层，它的 scene 里的合成是第 2 层，依此类推；
+   * 遮罩源和用它的合成算同一层。渲染时超过就是 update 诊断 composition-depth
+   */
+  readonly maxDepth: number;
+  /** 所有合成的面积（width × height）之和最多是舞台面积的几倍 */
+  readonly maxArea: number;
+  /** 一个合成的宽、高最多是舞台对应边的几倍 */
+  readonly maxSide: number;
+  /**
+   * 同一个子帧里画到的合成，缓冲像素（含 2 × 2 超采样）之和的上限。一个合成在导出时约占
+   * round(width × pixelScale × 2) × round(height × pixelScale × 2) 个像素（每像素 12 字节：RGBA16F 加深度），
+   * 所以能同时画几个舞台大小的合成取决于输出分辨率（1080p 约 11 个，4K 2 个）。超出时不降低分辨率，
+   * 那一帧是 update 诊断 composition-memory；setup 后估算全部合成都画时超出的，装载结果里有一条警告
+   */
+  readonly maxPixels: number;
+}
+
+/** ctx.compositions.create 的选项 */
+export interface CompositionOptions {
+  /** 合成画面的宽、高（设计单位），默认舞台的宽、高 */
+  width?: number;
+  height?: number;
+  /**
+   * 合成的相机：'ortho'（默认）是刚好覆盖 width × height 的正交相机，原点在合成中心、+y 向上，和舞台的默认相机同一种放法；
+   * { fov } 是透视相机，同 ctx.createStageCamera，使 z = 0 平面恰好填满合成
+   */
+  camera?: 'ortho' | { fov: number };
+}
+
+/** 合成显示时的混合方式，在线性、预乘 alpha 的画面上算：相加 src + dst，相乘 src·dst + dst·(1 − a)，滤色 src·(1 − dst) + dst；叠加、柔光、差值按 W3C 的可分离混合公式，另用一张背景缓冲；alpha 一律按普通叠加 */
+export type CompositionBlend = 'normal' | 'add' | 'multiply' | 'screen' | 'overlay' | 'softLight' | 'difference';
+
+/**
+ * 合成画面上的效果，长度是合成的设计单位，0 或不写是关。顺序固定：先模糊，再在模糊后的画面上加发光。
+ * blur：高斯模糊半径（≈ 2σ，0–512）。glow：发光强度（0–8），把画面按 glowRadius（0–512，缺省 24）模糊后乘以强度加回去。
+ * 缓冲外当作透明；效果在遮罩之后、整体不透明度之前做
+ */
+export interface CompositionEffects {
+  blur?: number;
+  glow?: number;
+  glowRadius?: number;
+  /** 调色（在 sRGB 编码上算，显示时做，不另占缓冲）：亮度、对比度 −1–1，色相 −180–180 度，饱和度 −1–1（−1 是灰度） */
+  brightness?: number;
+  contrast?: number;
+  hue?: number;
+  saturation?: number;
+  /** 着色强度 0–1：按亮度映射到 tintColor（0xRRGGBB，sRGB，缺省白色） */
+  tint?: number;
+  tintColor?: number;
+  /** 投影不透明度 0–1；shadowColor 0xRRGGBB（缺省黑色）；shadowX、shadowY 偏移（设计单位，±1000，+y 向上）；shadowRadius 模糊半径（0–512，缺省 12） */
+  shadow?: number;
+  shadowColor?: number;
+  shadowX?: number;
+  shadowY?: number;
+  shadowRadius?: number;
+}
+
+/** 轨道遮罩：'alpha' 保留遮罩源不透明的地方，'alphaInverted' 保留透明的地方 */
+export type MatteMode = 'alpha' | 'alphaInverted';
+
+/**
+ * 一个离屏合成。每个子帧在 update(t) 之后，引擎从 ctx.scene 出发，把可见（自己和祖先都 visible）、不透明度大于 0 的合成
+ * 和它们的遮罩源画进各自的缓冲（先画里层），同一个子帧里只画一次；画面只取决于 t。缓冲是线性、预乘 alpha 的，
+ * 每个设计单位的像素数和主画面相同：舞台大小、正交相机的合成放在原位显示时，和直接画在 ctx.scene 里逐像素一样。
+ */
+export interface Composition {
+  /** 设计单位 */
+  readonly width: number;
+  readonly height: number;
+  /** 合成自己的场景：子对象放在这里，坐标同舞台（原点在合成中心） */
+  readonly scene: THREE.Scene;
+  /** 渲染这个合成用的相机；setCamera 换掉后取最新的 */
+  readonly camera: THREE.Camera;
+  setCamera(camera: THREE.Camera): void;
+  /**
+   * 显示合成画面的平面：width × height，中心在原点，正面朝 +z（背面也画）。加进 ctx.scene，或者加进另一个合成的 scene（嵌套）。
+   * 位置、旋转、缩放、matrix、renderOrder、visible 由模板设；不要改它的材质和几何体
+   */
+  readonly object: THREE.Object3D;
+  /** 整体不透明度（0–1），乘在压平之后的画面上：重叠的不透明子对象整体变成均匀的半透明 */
+  setOpacity(opacity: number): void;
+  setBlend(mode: CompositionBlend): void;
+  /**
+   * 轨道遮罩：本合成的画面逐像素乘上 source 最终画面（含 source 自己的遮罩）的 alpha × source 的不透明度
+   * （'alphaInverted' 乘 1 减它），按本合成的 UV 对齐，所以两者应当同尺寸、同相机。
+   * 遮罩源自己不显示（即使它的 object 在场景里）；它的 object 可不可见、在不在场景里都不影响它当遮罩。
+   * 一个遮罩源可以给多个合成用，也可以再有遮罩（链式）；null 去掉遮罩。
+   * 每个子帧 update(t) 结束后检查环（自遮罩、A↔B 互为遮罩、遮罩源的场景里有以它为遮罩的合成），与可见性无关，
+   * 有环时这一帧是 update 诊断 composition-cycle；update 里切换来源的中间态不检查
+   */
+  setMatte(source: Composition | null, mode?: MatteMode): void;
+  /**
+   * 设置效果（见 CompositionEffects），每个子帧可以改；取值超出范围时钳住，非有限数当 0。
+   * 开着效果时这个合成另要一到两个同尺寸的缓冲，计入 limits.maxPixels
+   */
+  setEffects(effects: CompositionEffects): void;
+  /**
+   * 释放缓冲、显示用的材质和几何体，以及 scene 里的几何体和材质（贴图归引擎或模板自己管），并把 object 从父对象上摘下；
+   * 用它当遮罩的合成随之去掉遮罩。之后再调用它的方法会抛错。不调也行：实例销毁时引擎释放所有合成
+   */
+  dispose(): void;
+}
+
+export interface CompositionApi {
+  readonly limits: CompositionLimits;
+  /** 只能在 setup 里调用；超出数量、面积或单边的上限时抛 RangeError */
+  create(opts?: CompositionOptions): Composition;
 }
 
 export interface TemplateInstance {

@@ -81,6 +81,7 @@ export interface AllayTestHooks {
   /** 让预览视口的加载编排假装在加载（T-ALY-2、T-ALY-5） */
   simulateLoading(on: boolean): void;
   /** 预览画布在 t 时刻的像素哈希（T-UI-1：改参数后画面变了） */
+  previewCacheHit(t: number): Promise<boolean>;
   previewHash(t: number): Promise<string>;
   /** 撤销历史的长度（T-UI-2：一次拖动只算一步） */
   history(): { past: number; future: number };
@@ -316,6 +317,7 @@ export function installTestHooks(): void {
     simulateLoading(on) {
       setDebugLoading(on);
     },
+    previewCacheHit: (t) => previewEngine.previewCacheHit(t),
     async previewHash(t) {
       const px = await previewEngine.readPreview(t);
       let h = 0x811c9dc5;

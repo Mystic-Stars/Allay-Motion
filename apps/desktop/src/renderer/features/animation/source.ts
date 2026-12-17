@@ -2,9 +2,11 @@
 // 动画文档放在工程当前模板（TemplateSource.animation）上：每次修改都是换一个新的 TemplateSource，
 // 所以撤销重做、“已修改”、保存、预览、导出全部沿用现有的机制（projectStore），不另起一套。
 // 可视化编辑：改文档对象 → 序列化成文本；代码编辑：改文本 → 解析得过就换文档。两边改的是同一份文本。
+import { useAnimationUi } from './uiState';
 import i18next from 'i18next';
 import { draftManifest, draftTemplateCode } from '../../../shared/animation/compile';
-import { AnimationDocSchema, DOC_PARAM, parseAnimation, serializeAnimation, type AnimationDoc } from '../../../shared/animation/schema';
+import { toLocalTime, toOuterTime } from '../../../shared/animation/composition-time';
+import { AnimationDocSchema, COMPOSITION_LIMIT_ERROR, DOC_PARAM, MAX_ANIMATION_CHARS, parseAnimation, serializeAnimation, type AnimationDoc } from '../../../shared/animation/schema';
 import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { AnimationPayload, TemplateSource } from '../../templates/catalog';
@@ -38,7 +40,7 @@ function commitSource(cur: TemplateSource, next: TemplateSource): void {
 
 export function currentAnimation(): (AnimationPayload & { source: TemplateSource }) | null {
   const t = useProjectStore.getState().template;
-  return t?.animation ? { ...t.animation, source: t } : null;
+  return t?.animation ? { ...t.animation, doc: toOuterTime(t.animation.doc, useAnimationUi.getState().inside), source: t } : null;
 }
 
 export function isAnimationActive(): boolean {
@@ -54,12 +56,19 @@ export function editDoc(mutate: (doc: AnimationDoc) => void): boolean {
   if (!cur) return false;
   const draft = structuredClone(cur.doc);
   mutate(draft);
-  const parsed = AnimationDocSchema.safeParse(draft);
+  const parsed = AnimationDocSchema.safeParse(toLocalTime(draft, cur.source.animation!.doc, useAnimationUi.getState().inside));
   if (!parsed.success) {
-    notify('error', i18next.t('anim.errors.invalidEdit', { reason: parsed.error.issues[0]?.message ?? '' }));
+    const reason = parsed.error.issues[0]?.message ?? '';
+    notify('error', reason === COMPOSITION_LIMIT_ERROR ? i18next.t('anim.errors.compositionLimit') : i18next.t('anim.errors.invalidEdit', { reason }));
     return false;
   }
-  const next = sourceFromDoc(cur.source.ref, parsed.data, undefined, undefined, cur.origin);
+  // 拆分会复制完整轨道。即使层数合法，也不能提交代码窗口和转模板读不回的文档。
+  const text = serializeAnimation(parsed.data);
+  if (text.length > MAX_ANIMATION_CHARS) {
+    notify('error', i18next.t('anim.errors.documentLimit'));
+    return false;
+  }
+  const next = sourceFromDoc(cur.source.ref, parsed.data, text, undefined, cur.origin);
   if (next.animation!.text === cur.text) return true;
   commitSource(cur.source, next);
   return true;

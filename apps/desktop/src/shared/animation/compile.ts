@@ -2,8 +2,13 @@
 // 预览、导出、“转为模板”都用这里的产物：template.js 是“文档常量 + 解释器原文 + 默认导出”，
 // 只用公开的模板接口，与内置模板、用户模板走同一条装载路径（硬性规则 5），在引擎 Worker 里运行（规则 3）。
 import { MANIFEST_FORMAT_VERSION, parseManifest, type TemplateManifest } from '@allay/template-sdk';
-import runtimeSource from './runtime.template.js?raw';
+import { ROLES, ROLE_DEFAULTS } from './roles';
+import interpreter from './runtime.template.js?raw';
+import cameraMath from './camera-math.js?raw';
 import { DOC_PARAM, isParamRef, serializeAnimation, type AnimationDoc, type AnimParam } from './schema';
+
+// 只把本地纯数学函数原文嵌入 Worker，编辑器直接导入同一模块。生成物不依赖外部模块。
+const runtimeSource = `const ROLES = ${JSON.stringify(ROLES)}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)};\n${cameraMath.replace(/^export function /gm, 'function ')}\n${interpreter}`;
 
 /** 生成的 template.js 第一行的标记：认出“这是从动画生成的” */
 export const GENERATED_MARKER = '// @allay-animation';
@@ -22,7 +27,7 @@ export function animationTemplateCode(doc: AnimationDoc): string {
     '',
     'export default {',
     '  setup(ctx) {',
-    '    return createAnimation(ctx, ANIMATION);',
+    '    return createAnimation(ctx, ANIMATION, cameraViewAt, ROLES, ROLE_DEFAULTS);',
     '  },',
     '};',
     '',
@@ -45,7 +50,7 @@ export function draftTemplateCode(): string {
     '  setup(ctx) {',
     `    const text = ctx.params[${JSON.stringify(DOC_PARAM)}];`,
     "    if (typeof text !== 'string' || text === '') throw new Error('no animation document');",
-    '    return createAnimation(ctx, JSON.parse(text));',
+    '    return createAnimation(ctx, JSON.parse(text), cameraViewAt, ROLES, ROLE_DEFAULTS);',
     '  },',
     '};',
     '',

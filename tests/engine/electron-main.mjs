@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { app, BrowserWindow, protocol, session } from 'electron';
 
-const ROOT = resolve(import.meta.dirname, 'out');
+// ALLAY_ENGINE_HARNESS_OUT 换一个构建目录（同一棵树里几路测试并行时各用各的产物），不设时是 tests/engine/out
+const ROOT = resolve(import.meta.dirname, process.env.ALLAY_ENGINE_HARNESS_OUT || 'out');
 const policySrc = readFileSync(resolve(import.meta.dirname, '../../apps/desktop/src/main/security-policy.ts'), 'utf8');
 // 取 CONTENT_SECURITY_POLICY = "..." + "..."; 里的字符串字面量拼起来
 const start = policySrc.indexOf('CONTENT_SECURITY_POLICY =');

@@ -1,12 +1,19 @@
 // 检查器里的修改的类型化命令（docs/animation-editor.md 第 7 节）：图层的内容字段（形状、图片、文字、逐字、混合……）、
 // 某一刻的属性值（预览里拖动变换用的也是它）、整段动画的设置。界面上的这些修改也走这几条命令，
 // 所以 agent / MCP 能做的和界面一样，撤销记录的名字也一样。改完的文档照常经 schema 校验，不合法的整条拒绝。
+import { useAnimationUi } from './uiState';
+import { editTime } from './composition';
 import { z } from 'zod';
 import { setPropValues } from '../../../shared/animation/params';
-import { ANIM_PROPS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { fitCreaturePatch } from '../../../shared/animation/roles';
+import { CameraSchema, MAX_ANIMATION_DURATION, ANIM_PROPS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
-import { useTransportStore } from '../../stores/transportStore';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
+
+/** 舞台手势从按下时的文档计算，对齐和检查器也使用同一录制状态。 */
+export function recordingContext(enabled = useAnimationUi.getState().recording) {
+  return enabled ? { inside: useAnimationUi.getState().inside } : undefined;
+}
 
 const LayerId = z.string().regex(LAYER_ID_RE);
 /** 不能经 animUpdateLayer 改的字段：标识、类型、属性轨道（用关键帧命令）、父级（animSetParent） */
@@ -35,15 +42,17 @@ export function updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<R
     if (v === null || v === undefined) delete l[k];
     else l[k] = structuredClone(v);
   }
+  const before = doc.layers[i]!;
+  if (before.type === 'entity') fitCreaturePatch(before, l, fields);
   return next;
 }
 
 const DocPatch = z.strictObject({
   name: z.string().trim().min(1).max(60).optional(),
   category: z.enum(['transition', 'overlay', 'title']).optional(),
-  duration: z.number().min(0.1).max(30).optional(),
-  cutTime: z.number().min(0).max(30).nullable().optional(),
-  camera: z.union([z.strictObject({ type: z.literal('ortho') }), z.strictObject({ type: z.literal('perspective'), fov: z.number().min(5).max(120) })]).optional(),
+  duration: z.number().min(0.1).max(MAX_ANIMATION_DURATION).optional(),
+  cutTime: z.number().min(0).max(MAX_ANIMATION_DURATION).nullable().optional(),
+  camera: CameraSchema.optional(),
 });
 
 /** 改整段动画的设置；分类改成转场又没有剪辑点时补一个在正中间（同检查器） */
@@ -83,9 +92,9 @@ export const EDIT_COMMANDS: AnyCommand[] = [
     hideInPalette: true,
     enabled: isAnimationActive,
     // 不给 t 时是播放头的时刻。有关键帧的属性在这一刻落关键帧，绑定到参数的改参数的默认值（同检查器和预览里的拖动）
-    input: z.strictObject({ layer: LayerId, values: z.partialRecord(z.enum(ANIM_PROPS), z.number().refine(Number.isFinite)), t: z.number().min(0).max(30).optional() }),
+    input: z.strictObject({ layer: LayerId, record: z.boolean().optional(), values: z.partialRecord(z.enum(ANIM_PROPS), z.number().refine(Number.isFinite)), t: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
     output: z.boolean(),
-    run: ({ layer, values, t }) => apply((doc) => setPropValues(doc, layer, values, t ?? useTransportStore.getState().time)),
+    run: ({ layer, values, t, record }) => apply((doc) => setPropValues(doc, layer, values, t ?? editTime(), recordingContext(record))),
   }),
   defineCommand({
     id: 'animUpdateDoc',

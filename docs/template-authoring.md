@@ -75,6 +75,7 @@ export default {
 | `ctx.text.rasterize` | `rasterize(opts: TextRasterOptions): TextBitmap` | 取字形的像素（同步）：和 create 同一套排版、字体和退回，返回内容框里每一格有没有墨（TextBitmap）。 只算正文：粗体、删除线算墨（下划线画在内容框下面，不在结果里）；阴影、描边不算；斜体不错切；乱码字按原字形。 用来拿文字拼方块、粒子这类效果 |
 | `ctx.sprite` | 对象 | 贴图四边形，可带九宫格 |
 | `ctx.sprite.create` | `create(texture: THREE.Texture, opts?: SpriteOptions): SpriteObject` | 用一张贴图建精灵；中心在原点 |
+| `ctx.compositions` | `compositions: CompositionApi` | 离屏合成（预合成、轨道遮罩；docs/02-engine.md 2.12）：一组子对象先画进引擎管的离屏缓冲，再作为一个平面显示， 整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建 |
 | `ctx.random` | `random(key?: string): Rng` | 带种子的随机数（种子取模板的 seed 参数）。同一个 key 总是给出同一串数，不同 key 互不影响。在 setup 里预先算好，update 里只查表 |
 | `ctx.noise2D` | `noise2D(x: number, y: number, key?: string): number` | 带种子的连续二维噪声（simplex），值约在 [-1, 1]；同样的输入总是同样的输出 |
 | `ctx.ease` | `ease: EaseLibrary` | 缓动函数：预设名（如 ease.cubicInOut）、bezier(x1, y1, x2, y2)、from(easing 参数的值) |

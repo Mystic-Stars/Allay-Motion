@@ -5,6 +5,7 @@ const themes = {
     foreground: '#F0F0F1', 'fg-muted': '#A2A2A6', 'fg-subtle': '#8B8B91', 'fg-faint': '#6D6D72',
     primary: '#3CB7F4', 'primary-hover': '#5CC4F6', 'primary-press': '#34A5DD', 'primary-foreground': '#04212F', 'primary-text': '#3CB7F4', ring: '#3CB7F4',
     mark: '#F2A93B', 'stage-enter': '#2B6C9B', 'stage-hold': '#47474B', 'stage-exit': '#6652A6', 'stage-foreground': '#F0F0F1', cue: '#49B382',
+    'tag-green': '#80AE34', 'tag-blue': '#608EF6', 'tag-amber': '#E17930', 'tag-violet': '#B280E6', 'tag-rose': '#F05A96',
     success: '#4CC38A', warning: '#E8C547', danger: '#F26B6B', amethyst: '#9B85E8',
   },
   light: {
@@ -12,6 +13,7 @@ const themes = {
     foreground: '#1B1B1D', 'fg-muted': '#46464C', 'fg-subtle': '#5C5C62', 'fg-faint': '#7B7B81',
     primary: '#0B6AA6', 'primary-hover': '#0A5F95', 'primary-press': '#095788', 'primary-foreground': '#FFFFFF', 'primary-text': '#095C90', ring: '#0B6AA6',
     mark: '#9A5800', 'stage-enter': '#2B6C9B', 'stage-hold': '#6B6B70', 'stage-exit': '#6652A6', 'stage-foreground': '#FFFFFF', cue: '#278556',
+    'tag-green': '#548004', 'tag-blue': '#315BD4', 'tag-amber': '#B44B05', 'tag-violet': '#8345B8', 'tag-rose': '#BF246D',
     success: '#1D7A4E', warning: '#806200', danger: '#C2362F', amethyst: '#6F55C8',
   },
 };
@@ -30,6 +32,8 @@ const pairs = [
   ['mark', 'surface-1', 3.0], ['mark', 'well', 4.5],
   ['stage-foreground', 'stage-enter', 4.5], ['stage-foreground', 'stage-hold', 4.5], ['stage-foreground', 'stage-exit', 4.5],
   ['cue', 'well', 3.0],
+  ...['green', 'blue', 'amber', 'violet', 'rose'].flatMap((name) =>
+    ['well', 'surface-1', 'control', 'control-hi'].map((bg) => [`tag-${name}`, bg, 3.0])),
   ['success', 'surface-1', 4.5], ['warning', 'surface-1', 4.5], ['danger', 'surface-1', 4.5], ['danger', 'surface-2', 4.5], ['amethyst', 'surface-1', 4.5],
 ];
 
