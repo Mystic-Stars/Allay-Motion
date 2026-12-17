@@ -1,0 +1,575 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.geode-reading",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "裂晶读数",
+    "en": "Geode Reading"
+  },
+  "description": {
+    "zh-CN": "彩晶碎裂后，紫晶在洞窟中显出两栏说明。也可开壳查看三项读数。",
+    "en": "Reveal a gem and two columns of lore in a glowing cave, or open the crystal to inspect three readings."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "display",
+      "type": "enum",
+      "label": {
+        "zh-CN": "展示内容",
+        "en": "Display"
+      },
+      "group": "content",
+      "default": "auto",
+      "hint": {
+        "zh-CN": "自动模式展示两栏说明。修改裂距、标签或数值后改为开壳读数。",
+        "en": "Auto shows two columns of notes. Changing the gap, labels or values opens the crystal for readings."
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh-CN": "自动",
+            "en": "Auto"
+          }
+        },
+        {
+          "value": "lore",
+          "label": {
+            "zh-CN": "双栏说明",
+            "en": "Two columns"
+          }
+        },
+        {
+          "value": "metrics",
+          "label": {
+            "zh-CN": "开壳读数",
+            "en": "Open crystal"
+          }
+        }
+      ]
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "晶体名称",
+        "en": "Gem name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "星辉晶石",
+        "en": "ASTER GEM"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "runes",
+      "type": "text",
+      "label": {
+        "zh-CN": "符文",
+        "en": "Runes"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "星辰之力",
+        "en": "ASTER GEM"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "description",
+      "type": "text",
+      "label": {
+        "zh-CN": "简介",
+        "en": "Description"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "一枚蕴藏星辉的晶石，\n随星辰的呼吸闪耀。",
+        "en": "A radiant shard of cosmic power,\npulsing with the essence of the stars."
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "leftTitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "左栏标题",
+        "en": "Left heading"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "能力",
+        "en": "POWERS"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "rightTitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "右栏标题",
+        "en": "Right heading"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "被动",
+        "en": "PASSIVES"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "leftText",
+      "type": "text",
+      "label": {
+        "zh-CN": "左栏说明",
+        "en": "Left notes"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "幻影飞刃 — 发出 5 道飞刃，\n每次命中造成 3 颗心的伤害，\n并使晶石失效 10 秒。\n\n星界投影 — 灵魂离体，\n可在半径 150 格内活动。\n左键惊吓，右键标记。\n受到攻击或点击空处时退出。",
+        "en": "Phantom Daggers - Fire 5 daggers;\neach hit deals 3 hearts and disables\nthe gem for 10s.\n\nAstral Projection  Leave your body\n(150-block radius). Spook with\nleft-click, tag with right-click. Exit if hit\nor clicking air."
+      },
+      "maxLength": 360,
+      "multiline": true
+    },
+    {
+      "key": "rightText",
+      "type": "text",
+      "label": {
+        "zh-CN": "右栏说明",
+        "en": "Right notes"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "无瑕 — 有 15% 的概率\n躲过攻击。\n\n灵魂吸收 — 从生物身上恢复\n2.5 颗心，从玩家身上恢复 5 颗心。\n\n灵魂收容 — 晶石可储存两只生物，\n按存入的相反顺序释放。",
+        "en": "Pristine - 15% chance to phase\nthrough attacks.\n\nSoul Absorption - Heal 2.5 hearts\nfrom mobs, 5 from players.\n\nSoul Capture - Store 2 mobs in your\ngem, releasing them in reverse order."
+      },
+      "maxLength": 360,
+      "multiline": true
+    },
+    {
+      "key": "split",
+      "type": "integer",
+      "label": {
+        "zh-CN": "额外裂距",
+        "en": "Extra gap"
+      },
+      "group": "content",
+      "default": 32,
+      "min": 8,
+      "max": 72,
+      "ui": "slider"
+    },
+    {
+      "key": "label1",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 1",
+        "en": "Label 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "晶相 1",
+        "en": "Facet 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 1",
+        "en": "Value 1"
+      },
+      "group": "content",
+      "default": 40,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "label2",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 2",
+        "en": "Label 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "晶相 2",
+        "en": "Facet 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 2",
+        "en": "Value 2"
+      },
+      "group": "content",
+      "default": 40,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "label3",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 3",
+        "en": "Label 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "晶相 3",
+        "en": "Facet 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 3",
+        "en": "Value 3"
+      },
+      "group": "content",
+      "default": 40,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "晶体名称字体",
+        "en": "Gem name font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": false
+      }
+    },
+    {
+      "key": "runesFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Runes font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt",
+        "bold": false,
+        "italic": false
+      }
+    },
+    {
+      "key": "descriptionFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "简介字体",
+        "en": "Description font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "italic": false
+      }
+    },
+    {
+      "key": "leftTitleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "左栏标题字体",
+        "en": "Left heading font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": false
+      }
+    },
+    {
+      "key": "rightTitleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "右栏标题字体",
+        "en": "Right heading font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": false
+      }
+    },
+    {
+      "key": "leftTextFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "左栏说明字体",
+        "en": "Left notes font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": true
+      }
+    },
+    {
+      "key": "rightTextFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "右栏说明字体",
+        "en": "Right notes font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": true
+      }
+    },
+    {
+      "key": "label1Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "标签 1字体",
+        "en": "Label 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": false
+      }
+    },
+    {
+      "key": "label2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "标签 2字体",
+        "en": "Label 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": false
+      }
+    },
+    {
+      "key": "label3Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "标签 3字体",
+        "en": "Label 3 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": false
+      }
+    },
+    {
+      "key": "valueFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "数值字体",
+        "en": "Value font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "随机种子",
+        "en": "Seed"
+      },
+      "group": "look",
+      "default": 33
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.55,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 6.3,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4166666666666667,
+      "min": 0.1,
+      "max": 4
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "碎裂音效",
+        "en": "Fracture sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.break"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "碎裂音量",
+        "en": "Fracture volume"
+      },
+      "group": "sound",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "open",
+      "name": {
+        "zh-CN": "开晶宽读",
+        "en": "Open geode"
+      },
+      "params": {
+        "split": 58,
+        "value1": 20,
+        "value2": 55,
+        "value3": 90
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1280,
+    "height": 720,
+    "fps": 60
+  }
+}

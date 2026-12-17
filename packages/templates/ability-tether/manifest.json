@@ -1,0 +1,434 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.ability-tether",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "附能牵线",
+    "en": "Ability Tether"
+  },
+  "description": {
+    "zh-CN": "金框展开，双菱形分别点亮两项能力。",
+    "en": "Unfold a gold frame and reveal two abilities in diamond settings."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "crystalArt",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "使用晶杖和能力纹章（更换对应物品后自动切换）",
+        "en": "Crystal staff and sigils (override by changing an item)"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Showpiece"
+      },
+      "group": "content",
+      "default": "minecraft:blaze_rod"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "The GEM STAFF",
+        "en": "The GEM STAFF"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "runes",
+      "type": "text",
+      "label": {
+        "zh-CN": "符文",
+        "en": "Runes"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "arcane power",
+        "en": "arcane power"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:sans",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "runesFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "icon",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 1",
+        "en": "Icon 1"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_shard"
+    },
+    {
+      "key": "ability",
+      "type": "text",
+      "label": {
+        "zh-CN": "能力 1",
+        "en": "Ability 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Unique Ability 1:",
+        "en": "Unique Ability 1:"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 1",
+        "en": "Detail 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 120
+    },
+    {
+      "key": "abilityFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "能力字体 1",
+        "en": "Ability font 1"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": true
+      }
+    },
+    {
+      "key": "detailFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体 1",
+        "en": "Detail font 1"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "icon2",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 2",
+        "en": "Icon 2"
+      },
+      "group": "content",
+      "default": "minecraft:soul_lantern"
+    },
+    {
+      "key": "ability2",
+      "type": "text",
+      "label": {
+        "zh-CN": "能力 2",
+        "en": "Ability 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Unique Ability 2:",
+        "en": "Unique Ability 2:"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 2",
+        "en": "Detail 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 120
+    },
+    {
+      "key": "ability2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "能力字体 2",
+        "en": "Ability font 2"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": true
+      }
+    },
+    {
+      "key": "detail2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体 2",
+        "en": "Detail font 2"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "pulse",
+      "type": "integer",
+      "label": {
+        "zh-CN": "脉冲长度",
+        "en": "Pulse length"
+      },
+      "group": "content",
+      "default": 12,
+      "min": 4,
+      "max": 28
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.1666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.3833333333333333,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.8833333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Iris sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Iris volume"
+      },
+      "group": "sound",
+      "default": 0.34,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "点亮音效",
+        "en": "Light up sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "点亮音量",
+        "en": "Light up volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "短脉冲",
+        "en": "Short pulse"
+      },
+      "params": {
+        "pulse": 5
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

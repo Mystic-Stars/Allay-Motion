@@ -1,0 +1,476 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.affinity-compass",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "元素罗盘",
+    "en": "Affinity Compass"
+  },
+  "description": {
+    "zh-CN": "八枚物品在砖墙前旋转，选中的物品亮起并显示说明。也可用径向刻度比较三至六项属性。",
+    "en": "Spin eight items against a brick wall and highlight one with a caption, or compare three to six values on a radial scale."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "display",
+      "type": "enum",
+      "label": {
+        "zh-CN": "展示内容",
+        "en": "Display"
+      },
+      "group": "content",
+      "default": "auto",
+      "hint": {
+        "zh-CN": "自动模式下，修改扇区数、选定项或数值时显示径向量尺。八框展示突出第一个物品。",
+        "en": "Auto shows the dial when the sector count, selection or values change. The wheel highlights the first item."
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh-CN": "自动",
+            "en": "Auto"
+          }
+        },
+        {
+          "value": "wheel",
+          "label": {
+            "zh-CN": "八框展示",
+            "en": "Item wheel"
+          }
+        },
+        {
+          "value": "meter",
+          "label": {
+            "zh-CN": "径向量尺",
+            "en": "Radial scale"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "盘心",
+        "en": "Center item"
+      },
+      "group": "content",
+      "default": "minecraft:gray_concrete"
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 1（高亮）",
+        "en": "Slot 1 (highlighted)"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 2",
+        "en": "Slot 2"
+      },
+      "group": "content",
+      "default": "minecraft:feather"
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 3",
+        "en": "Slot 3"
+      },
+      "group": "content",
+      "default": "minecraft:iron_ingot"
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 4",
+        "en": "Slot 4"
+      },
+      "group": "content",
+      "default": "minecraft:coal"
+    },
+    {
+      "key": "slot5",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 5",
+        "en": "Slot 5"
+      },
+      "group": "content",
+      "default": "minecraft:book"
+    },
+    {
+      "key": "slot6",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 6",
+        "en": "Slot 6"
+      },
+      "group": "content",
+      "default": "minecraft:glass_bottle"
+    },
+    {
+      "key": "slot7",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 7",
+        "en": "Slot 7"
+      },
+      "group": "content",
+      "default": "minecraft:flint"
+    },
+    {
+      "key": "slot8",
+      "type": "item",
+      "label": {
+        "zh-CN": "外框 8",
+        "en": "Slot 8"
+      },
+      "group": "content",
+      "default": "minecraft:compass"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称",
+        "en": "Item name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "物品名称",
+        "en": "Item Name"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "description",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Description"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "物品说明",
+        "en": "Description"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "sectors",
+      "type": "integer",
+      "label": {
+        "zh-CN": "扇区数",
+        "en": "Sector count"
+      },
+      "group": "content",
+      "default": 4,
+      "min": 3,
+      "max": 6,
+      "ui": "field"
+    },
+    {
+      "key": "selected",
+      "type": "integer",
+      "label": {
+        "zh-CN": "选定项",
+        "en": "Selected sector"
+      },
+      "group": "content",
+      "default": 2,
+      "min": 1,
+      "max": 6,
+      "ui": "field"
+    },
+    {
+      "key": "value1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 1",
+        "en": "Value 1"
+      },
+      "group": "content",
+      "default": 55,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "value2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 2",
+        "en": "Value 2"
+      },
+      "group": "content",
+      "default": 55,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "value3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 3",
+        "en": "Value 3"
+      },
+      "group": "content",
+      "default": 55,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "value4",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 4",
+        "en": "Value 4"
+      },
+      "group": "content",
+      "default": 55,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "value5",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 5",
+        "en": "Value 5"
+      },
+      "group": "content",
+      "default": 55,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "value6",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 6",
+        "en": "Value 6"
+      },
+      "group": "content",
+      "default": 55,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "名称字体",
+        "en": "Name font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "descriptionFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体",
+        "en": "Description font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "valueFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "读数字体",
+        "en": "Value font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.5666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.816666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "选定音效",
+        "en": "Selection sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "选定音量",
+        "en": "Selection volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "three",
+      "name": {
+        "zh-CN": "三向轮",
+        "en": "Three sectors"
+      },
+      "params": {
+        "sectors": 3,
+        "selected": 3
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

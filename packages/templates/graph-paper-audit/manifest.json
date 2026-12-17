@@ -1,0 +1,459 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.graph-paper-audit",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "方格属性表",
+    "en": "Graph Paper Audit"
+  },
+  "description": {
+    "zh-CN": "细线框中升起展品，三行说明依次落位。",
+    "en": "Lift an item inside a fine grid and reveal its attributes line by line."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Item"
+      },
+      "group": "content",
+      "default": "minecraft:iron_sword"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item Name",
+        "en": "Item Name"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": false
+      }
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "runes",
+      "type": "text",
+      "label": {
+        "zh-CN": "符文",
+        "en": "Runes"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "magic rune",
+        "en": "magic rune"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "runesFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "rows",
+      "type": "integer",
+      "label": {
+        "zh-CN": "行数",
+        "en": "Rows"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 1,
+      "max": 6
+    },
+    {
+      "key": "meters",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "强制显示量尺",
+        "en": "Always show meters"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "label1",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 1",
+        "en": "Label 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 1",
+        "en": "Description 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 1",
+        "en": "Value 1"
+      },
+      "group": "content",
+      "default": 30,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label2",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 2",
+        "en": "Label 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 2",
+        "en": "Description 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 2",
+        "en": "Value 2"
+      },
+      "group": "content",
+      "default": 30,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label3",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 3",
+        "en": "Label 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 3",
+        "en": "Description 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 3",
+        "en": "Value 3"
+      },
+      "group": "content",
+      "default": 30,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label4",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 4",
+        "en": "Label 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 4",
+        "en": "Description 4"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value4",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 4",
+        "en": "Value 4"
+      },
+      "group": "content",
+      "default": 30,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label5",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 5",
+        "en": "Label 5"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 5",
+        "en": "Description 5"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value5",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 5",
+        "en": "Value 5"
+      },
+      "group": "content",
+      "default": 30,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label6",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 6",
+        "en": "Label 6"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 6",
+        "en": "Description 6"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value6",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 6",
+        "en": "Value 6"
+      },
+      "group": "content",
+      "default": 30,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.6666666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.5,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.26666666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "录入音效",
+        "en": "Entry sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "录入音量",
+        "en": "Entry volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "单项审查",
+        "en": "One metric"
+      },
+      "params": {
+        "rows": 1,
+        "value1": 85
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

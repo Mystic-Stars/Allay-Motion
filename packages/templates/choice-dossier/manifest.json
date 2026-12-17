@@ -1,0 +1,482 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.choice-dossier",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "选卡展开档案",
+    "en": "Choice Dossier"
+  },
+  "description": {
+    "zh-CN": "依次切换四张卡，再显示所选物品的双栏档案。",
+    "en": "Cycle through four cards and open a two-column dossier."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "selected",
+      "type": "integer",
+      "label": {
+        "zh-CN": "选中",
+        "en": "Selection"
+      },
+      "group": "content",
+      "default": 2,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "key": "heading",
+      "type": "text",
+      "label": {
+        "zh-CN": "提示",
+        "en": "Prompt"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "SELECT YOUR ITEM",
+        "en": "SELECT YOUR ITEM"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "bodyFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "正文字体",
+        "en": "Body font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": true
+      }
+    },
+    {
+      "key": "caption1",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 1",
+        "en": "Card 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 4",
+        "en": "Item 4"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "caption2",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 2",
+        "en": "Card 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 1",
+        "en": "Item 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "caption3",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 3",
+        "en": "Card 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 2",
+        "en": "Item 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "caption4",
+      "type": "text",
+      "label": {
+        "zh-CN": "卡名 4",
+        "en": "Card 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Item 3",
+        "en": "Item 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:blaze_rod"
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题 1",
+        "en": "Title 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "BLAZE ROD",
+        "en": "BLAZE ROD"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 1",
+        "en": "Detail 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 120
+    },
+    {
+      "key": "icon1",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 1",
+        "en": "Icon 1"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "skill1",
+      "type": "text",
+      "label": {
+        "zh-CN": "能力 1",
+        "en": "Skill 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Unique Ability 1:",
+        "en": "Unique Ability 1:"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 2",
+        "en": "Item 2"
+      },
+      "group": "content",
+      "default": "minecraft:mace"
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题 2",
+        "en": "Title 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "THE MIGHTY HAMMER",
+        "en": "THE MIGHTY HAMMER"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 2",
+        "en": "Detail 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 120
+    },
+    {
+      "key": "icon2",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 2",
+        "en": "Icon 2"
+      },
+      "group": "content",
+      "default": "minecraft:crying_obsidian"
+    },
+    {
+      "key": "skill2",
+      "type": "text",
+      "label": {
+        "zh-CN": "能力 2",
+        "en": "Skill 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Unique Ability 2:",
+        "en": "Unique Ability 2:"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 3",
+        "en": "Item 3"
+      },
+      "group": "content",
+      "default": "minecraft:mace"
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题 3",
+        "en": "Title 3"
+      },
+      "group": "content",
+      "default": {
+        "en": "ICE HAMMER",
+        "zh-CN": "ICE HAMMER"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail3",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 3",
+        "en": "Detail 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 120
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 4",
+        "en": "Item 4"
+      },
+      "group": "content",
+      "default": "minecraft:iron_sword"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.1,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 7.316666666666666,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.55,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "换档音效",
+        "en": "Switch sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "换档音量",
+        "en": "Switch volume"
+      },
+      "group": "sound",
+      "default": 0.28,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "展开音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "展开音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "查看末卡",
+        "en": "Inspect last"
+      },
+      "params": {
+        "selected": 3
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
