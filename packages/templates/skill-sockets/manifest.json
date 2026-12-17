@@ -1,0 +1,380 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.skill-sockets",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "角色技能插槽",
+    "en": "Skill Sockets"
+  },
+  "description": {
+    "zh-CN": "角色翻转登场，两端引线点亮技能栏，立体字从画面下沿依次跃出。",
+    "en": "A player tumbles into the cavern. Two linked skill meters fill as a dimensional title rises letter by letter."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "player",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "角色标题",
+        "en": "Player title"
+      },
+      "group": "content",
+      "default": "WARDEN",
+      "maxLength": 15
+    },
+    {
+      "key": "ability1",
+      "type": "text",
+      "label": {
+        "zh-CN": "左侧名称",
+        "en": "Left label"
+      },
+      "group": "content",
+      "default": "SHIELD",
+      "maxLength": 20
+    },
+    {
+      "key": "ability2",
+      "type": "text",
+      "label": {
+        "zh-CN": "右侧名称",
+        "en": "Right label"
+      },
+      "group": "content",
+      "default": "ABILITY",
+      "maxLength": 20
+    },
+    {
+      "key": "active",
+      "type": "integer",
+      "label": {
+        "zh-CN": "重点技能",
+        "en": "Featured skill"
+      },
+      "group": "content",
+      "default": 2,
+      "min": 1,
+      "max": 2,
+      "step": 1
+    },
+    {
+      "key": "charge",
+      "type": "integer",
+      "label": {
+        "zh-CN": "重点技能充能",
+        "en": "Featured charge"
+      },
+      "group": "content",
+      "default": 100,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "key": "secondary",
+      "type": "integer",
+      "label": {
+        "zh-CN": "另一技能充能",
+        "en": "Other charge"
+      },
+      "group": "content",
+      "default": 82,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "key": "icon1",
+      "type": "item",
+      "label": {
+        "zh-CN": "左栏图标",
+        "en": "Left icon"
+      },
+      "group": "content",
+      "default": "minecraft:lapis_lazuli"
+    },
+    {
+      "key": "icon2",
+      "type": "item",
+      "label": {
+        "zh-CN": "右栏图标",
+        "en": "Right icon"
+      },
+      "group": "content",
+      "default": "minecraft:soul_lantern"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:sans",
+        "italic": true,
+        "bold": true
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "teal",
+      "type": "color",
+      "label": {
+        "zh-CN": "冷光",
+        "en": "Cold light"
+      },
+      "group": "look",
+      "default": "#6DFFFA"
+    },
+    {
+      "key": "cream",
+      "type": "color",
+      "label": {
+        "zh-CN": "暖光",
+        "en": "Warm light"
+      },
+      "group": "look",
+      "default": "#F8F6D9"
+    },
+    {
+      "key": "web",
+      "type": "texture",
+      "label": {
+        "zh-CN": "蛛网贴图",
+        "en": "Web texture"
+      },
+      "group": "look",
+      "default": "minecraft:block/cobweb",
+      "allowFile": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.5,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.583333333333333,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:block.stone.place"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.experience_orb.pickup"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "满格首技",
+        "en": "First skill ready"
+      },
+      "params": {
+        "active": 1,
+        "charge": 100
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
