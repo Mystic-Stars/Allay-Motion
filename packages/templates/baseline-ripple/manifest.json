@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.baseline-ripple",
+  "version": "1.0.0",
+  "name": {"zh-CN":"基线轻浪","en":"Baseline Ripple"},
+  "description": {"zh-CN":"立体红字依次弹出，轻轻摆动，一道亮光从右扫到左。","en":"Red letters pop in, rock gently and catch a moving highlight."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"line","type":"text","label":{"zh-CN":"文案","en":"Caption"},"group":"content","default":{"zh-CN":"自定义文字","en":"CUSTOM TEXT"},"maxLength":40},
+    {"key":"amplitude","type":"integer","label":{"zh-CN":"振幅","en":"Amplitude"},"group":"content","default":7,"min":0,"max":18},
+    {"key":"wavelength","type":"integer","label":{"zh-CN":"波长","en":"Wavelength"},"group":"content","default":5,"min":2,"max":14},
+    {"key":"color","type":"color","label":{"zh-CN":"字色","en":"Letter color"},"group":"look","default":"#ED0000"},
+    {"key":"gleam","type":"boolean","label":{"zh-CN":"扫光","en":"Moving highlight"},"group":"content","default":true},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.9333333333333333,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":12.583333333333334,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.9166666666666666,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:block.note_block.hat"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"long-swell","name":{"zh-CN":"慢长波","en":"Long swell"},"params":{"amplitude":12,"wavelength":9}},
+    {"key":"tide","name":{"zh-CN":"潮声经过","en":"The tide passes"},"params":{"line":{"zh-CN":"潮声经过","en":"The tide passes"}}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}
