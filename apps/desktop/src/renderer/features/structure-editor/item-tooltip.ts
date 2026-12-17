@@ -57,29 +57,29 @@ export function nameKey(stack: CreativeStack, lang: Lang): string {
 
 /** 药水效果的几行（游戏的 PotionContents.addPotionTooltip）：效果名、等级、时长，空一行“饮用后：”和属性的变化 */
 export function potionLines(effects: readonly { effect: string; duration: number; amplifier: number }[], scale: number, lang: Lang): TooltipLine[] {
-  const t = (k: string, ...a: string[]) => formatLang(lang(k) ?? k, a);
+  const gameText = (k: string, ...a: string[]) => formatLang(lang(k) ?? k, a);
   const out: TooltipLine[] = [];
   const mods: { attribute: string; amount: number; op: string }[] = [];
   for (const e of effects) {
     const def = MOB_EFFECTS[e.effect];
     for (const m of def?.mods ?? []) mods.push({ attribute: m.attribute, amount: m.amount * (e.amplifier + 1), op: m.op });
-    let line = t(`effect.minecraft.${e.effect}`);
-    if (e.amplifier > 0) line = t('potion.withAmplifier', line, t(`potion.potency.${e.amplifier}`));
+    let line = gameText(`effect.minecraft.${e.effect}`);
+    if (e.amplifier > 0) line = gameText('potion.withAmplifier', line, gameText(`potion.potency.${e.amplifier}`));
     // 20 刻以内结束的（瞬间效果）不写时长
-    if (e.duration > 20) line = t('potion.withDuration', line, formatTicks(Math.floor(e.duration * scale)));
+    if (e.duration > 20) line = gameText('potion.withDuration', line, formatTicks(Math.floor(e.duration * scale)));
     out.push({ text: line, color: def?.category === 'harmful' ? FORMAT.red : FORMAT.blue });
   }
-  if (effects.length === 0) out.push({ text: t('effect.none'), color: FORMAT.gray });
+  if (effects.length === 0) out.push({ text: gameText('effect.none'), color: FORMAT.gray });
   if (mods.length > 0) {
     out.push({ text: '', color: FORMAT.white });
-    out.push({ text: t('potion.whenDrank'), color: FORMAT.darkPurple });
+    out.push({ text: gameText('potion.whenDrank'), color: FORMAT.darkPurple });
     const opId: Record<string, number> = { ADD_VALUE: 0, ADD_MULTIPLIED_BASE: 1, ADD_MULTIPLIED_TOTAL: 2 };
     for (const m of mods) {
       const op = opId[m.op] ?? 0;
       const shown = op === 0 ? m.amount : m.amount * 100;
-      const name = t(`attribute.name.${m.attribute}`);
-      if (m.amount > 0) out.push({ text: t(`attribute.modifier.plus.${op}`, decimal(shown), name), color: FORMAT.blue });
-      else if (m.amount < 0) out.push({ text: t(`attribute.modifier.take.${op}`, decimal(-shown), name), color: FORMAT.red });
+      const name = gameText(`attribute.name.${m.attribute}`);
+      if (m.amount > 0) out.push({ text: gameText(`attribute.modifier.plus.${op}`, decimal(shown), name), color: FORMAT.blue });
+      else if (m.amount < 0) out.push({ text: gameText(`attribute.modifier.take.${op}`, decimal(-shown), name), color: FORMAT.red });
     }
   }
   return out;
@@ -96,22 +96,22 @@ const OP_ID: Record<string, number> = { add_value: 0, add_multiplied_base: 1, ad
  * 然后每条修饰一行。基础攻击伤害和速度加上玩家的基础值，深绿色、前面一个空格；别的正数蓝色、负数红色，击退抗性乘 10
  */
 export function attributeLines(id: string, lang: Lang): TooltipLine[] {
-  const t = (k: string, ...a: string[]) => formatLang(lang(k) ?? k, a);
+  const gameText = (k: string, ...a: string[]) => formatLang(lang(k) ?? k, a);
   const mods = itemAttributes(id);
   const out: TooltipLine[] = [];
   for (const slot of SLOT_GROUPS) {
     const list = mods.filter((m) => m.slot === slot);
     if (list.length === 0) continue;
     out.push({ text: '', color: FORMAT.white });
-    out.push({ text: t(`item.modifiers.${slot}`), color: FORMAT.gray });
+    out.push({ text: gameText(`item.modifiers.${slot}`), color: FORMAT.gray });
     for (const m of list) {
       const op = OP_ID[m.op] ?? 0;
       const amount = m.amount + (m.base ? (PLAYER_BASE[m.attribute] ?? 0) : 0);
       const shown = op !== 0 ? amount * 100 : m.attribute === 'knockback_resistance' ? amount * 10 : amount;
-      const name = t(`attribute.name.${m.attribute}`);
-      if (m.base) out.push({ text: ` ${t(`attribute.modifier.equals.${op}`, decimal(shown), name)}`, color: FORMAT.darkGreen });
-      else if (amount > 0) out.push({ text: t(`attribute.modifier.plus.${op}`, decimal(shown), name), color: FORMAT.blue });
-      else if (amount < 0) out.push({ text: t(`attribute.modifier.take.${op}`, decimal(-shown), name), color: FORMAT.red });
+      const name = gameText(`attribute.name.${m.attribute}`);
+      if (m.base) out.push({ text: ` ${gameText(`attribute.modifier.equals.${op}`, decimal(shown), name)}`, color: FORMAT.darkGreen });
+      else if (amount > 0) out.push({ text: gameText(`attribute.modifier.plus.${op}`, decimal(shown), name), color: FORMAT.blue });
+      else if (amount < 0) out.push({ text: gameText(`attribute.modifier.take.${op}`, decimal(-shown), name), color: FORMAT.red });
     }
   }
   return out;
@@ -130,7 +130,7 @@ export function tooltipLines(stack: CreativeStack, lang: Lang | null, fallbackNa
   const rarity = RARITY_COLOR[stackRarity(stack)];
   const cat = category ? [{ text: category, color: FORMAT.blue }] : [];
   if (!lang) return [{ text: fallbackName, color: rarity }, ...cat];
-  const t = (k: string, ...a: string[]) => formatLang(lang(k) ?? k, a);
+  const gameText = (k: string, ...a: string[]) => formatLang(lang(k) ?? k, a);
   const id = short(stack.id);
   const c = stack.components ?? {};
   const out: TooltipLine[] = [{ text: lang(nameKey(stack, lang)) ?? fallbackName, color: rarity }];
@@ -139,21 +139,21 @@ export function tooltipLines(stack: CreativeStack, lang: Lang | null, fallbackNa
     const v = c.paintingVariant;
     const size = v ? PAINTING_SIZES.get(v) : undefined;
     if (v && size) {
-      out.push({ text: t(`painting.minecraft.${v}.title`), color: FORMAT.yellow });
+      out.push({ text: gameText(`painting.minecraft.${v}.title`), color: FORMAT.yellow });
       const author = PAINTING_AUTHORS[v];
-      if (author) out.push({ text: t(author), color: FORMAT.gray });
-      out.push({ text: t('painting.dimensions', String(size.width), String(size.height)), color: FORMAT.white });
-    } else out.push({ text: t('painting.random'), color: FORMAT.gray });
+      if (author) out.push({ text: gameText(author), color: FORMAT.gray });
+      out.push({ text: gameText('painting.dimensions', String(size.width), String(size.height)), color: FORMAT.white });
+    } else out.push({ text: gameText('painting.random'), color: FORMAT.gray });
   }
-  if (c.instrument) out.push({ text: t(`instrument.minecraft.${c.instrument}`), color: FORMAT.gray });
-  if (c.flightDuration) out.push({ text: `${t('item.minecraft.firework_rocket.flight')} ${c.flightDuration}`, color: FORMAT.gray });
+  if (c.instrument) out.push({ text: gameText(`instrument.minecraft.${c.instrument}`), color: FORMAT.gray });
+  if (c.flightDuration) out.push({ text: `${gameText('item.minecraft.firework_rocket.flight')} ${c.flightDuration}`, color: FORMAT.gray });
   if (POTION_ITEMS.test(id)) out.push(...potionLines(POTIONS.get(c.potion ?? 'water') ?? [], potionScale(id), lang));
-  if (id.startsWith('music_disc_')) out.push({ text: t(`jukebox_song.minecraft.${id.slice('music_disc_'.length)}`), color: FORMAT.gray });
+  if (id.startsWith('music_disc_')) out.push({ text: gameText(`jukebox_song.minecraft.${id.slice('music_disc_'.length)}`), color: FORMAT.gray });
   for (const ench of [c.storedEnchantments, c.enchantments]) {
     if (!ench) continue;
     for (const [e, level] of Object.entries(ench)) {
-      let line = t(`enchantment.minecraft.${e}`);
-      if (level !== 1 || ENCHANTMENT_MAX_LEVEL[e] !== 1) line += ` ${t(`enchantment.level.${level}`)}`;
+      let line = gameText(`enchantment.minecraft.${e}`);
+      if (level !== 1 || ENCHANTMENT_MAX_LEVEL[e] !== 1) line += ` ${gameText(`enchantment.level.${level}`)}`;
       out.push({ text: line, color: CURSE_ENCHANTMENTS.has(e) ? FORMAT.red : FORMAT.gray });
     }
   }
