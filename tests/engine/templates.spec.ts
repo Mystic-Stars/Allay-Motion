@@ -92,7 +92,27 @@ function reportCut(where: string, width: number, height: number, cut: { min: num
   console.log(`[cut<255] ${where} ${width}x${height} below=${cut.below} min=${cut.min} samples(x,y,a)=${JSON.stringify(cut.samples)}`);
 }
 
-test('T-TPL-3 每个内置模板、三种画幅、默认参数：无警告，通过 T-ENG-1，首末帧全透明，剪辑点完全不透明', async () => {
+// 仅这五张转场按原片保留透明区域，见 docs/decisions.md「五张转场的可选实底」。
+const optionalBackdrops = new Set([
+  'allay.builtin.button-shutter', 'allay.builtin.dropweight-curtain', 'allay.builtin.sidecar-wipe',
+  'allay.builtin.conveyor-sweep', 'allay.builtin.single-block-slider',
+]);
+
+function checkCut(id: string, manifest: TemplateManifest, where: string, width: number, height: number,
+  cut: Awaited<ReturnType<Harness['tplCheck']>>['cut'], solidBackdrop: boolean) {
+  if (optionalBackdrops.has(id)) {
+    expect(manifest.category, where).toBe('transition');
+    if (!solidBackdrop) {
+      expect(cut?.min, `${where} transparent background`).toBe(0);
+      expect(cut?.max, `${where} visible foreground`).toBeGreaterThan(0);
+      return;
+    }
+  }
+  reportCut(where, width, height, cut);
+  if (manifest.category === 'transition') expect(cut?.min, `${where} cut frame`).toBe(255);
+}
+
+test('T-TPL-3 每个内置模板、三种画幅、默认参数：无警告，通过 T-ENG-1，首末帧全透明，剪辑点符合背景设置', async () => {
   const rules = await rendererRules();
   // 默认跑首末/剪辑点全分辨率检查 + 7 帧 1/4 尺度双 Worker 确定性抽样；设 ALLAY_TPL_STRESS=1 时恢复全帧全量压力扫一遍
   test.setTimeout(
@@ -132,11 +152,7 @@ test('T-TPL-3 每个内置模板、三种画幅、默认参数：无警告，通
       }
       expect(r.first.max, `${where} first frame`).toBe(0);
       expect(r.last.max, `${where} last frame`).toBe(0);
-      reportCut(where, a.width, a.height, r.cut);
-      if (manifest.category === 'transition') {
-        expect(r.cut, `${where} has a cut`).not.toBeNull();
-        expect(r.cut!.min, `${where} cut frame`).toBe(255);
-      }
+      checkCut(id, manifest, where, a.width, a.height, r.cut, false);
       test.info().annotations.push({ type: where, description: `duration ${r.duration}, cut ${r.cutTime}, ${r.total} frames (checked ${r.checkedFrames}), ${r.cues} cues` });
     }
   }
@@ -174,10 +190,348 @@ test('T-TPL-4 每个内置模板随机合法参数：不抛错，三条断言仍
       if (rt.stable) expect(res.deterministic, `${where} T-ENG-1 ${JSON.stringify(res.debug)}`).toBe(true);
       expect(res.first.max, `${where} first frame`).toBe(0);
       expect(res.last.max, `${where} last frame`).toBe(0);
-      reportCut(where, output.width, output.height, res.cut);
-      if (manifest.category === 'transition') expect(res.cut?.min, `${where} cut frame`).toBe(255);
+      checkCut(id, manifest, where, output.width, output.height, res.cut, params.solidBackdrop === true);
     }
   }
+});
+
+test('T-TPL-LIB-CLK-3 可选实底默认透明，开启后剪辑点及相邻帧完全覆盖，首尾仍透明', async () => {
+  for (const [id, manifest] of Object.entries(builtins)) {
+    if (!optionalBackdrops.has(id)) continue;
+    expect(manifest.params?.find(p => p.key === 'solidBackdrop'), id).toMatchObject({ type: 'boolean', default: false });
+    expect(manifest.params?.find(p => p.key === 'backdropColor'), id).toMatchObject({ type: 'color' });
+    for (const aspect of ASPECTS) for (const fps of [24, 30, 60] as const) {
+      const output = { width: aspect.width / 8, height: aspect.height / 8, fps };
+      const where = `${id} ${aspect.name} ${fps}fps`;
+      const params = { solidBackdrop: true, backdropColor: '#FF00FF' };
+      const r = await call('tplCheck', id, output, STANDARD, params, false);
+      expect(r.warnings, where).toEqual([]);
+      expect(r.first.max, where).toBe(0);
+      expect(r.last.max, where).toBe(0);
+      checkCut(id, manifest, where, output.width, output.height, r.cut, true);
+      const cut = r.cutIndex!;
+      const solid = await call('tplFrames', id, output, STANDARD, params, cut - 1, 3);
+      const transparent = await call('tplFrames', id, output, STANDARD, {}, cut, 1);
+      expect([...solid.warnings, ...transparent.warnings], where).toEqual([]);
+      expect(solid.frames, where).toHaveLength(3);
+      const pixels = solid.frames.map(data => Buffer.from(data, 'base64'));
+      for (const frame of pixels) {
+        expect(frame.length, where).toBe(output.width * output.height * 4);
+        expect(frame.every((value, i) => i % 4 !== 3 || value === 255), where).toBe(true);
+      }
+      const clear = Buffer.from(transparent.frames[0]!, 'base64');
+      const center = pixels[1]!;
+      let holes = 0, visible = 0, wrong = 0;
+      for (let i = 0; i < clear.length; i += 4) {
+        if (clear[i + 3] !== 0) { visible++; continue; }
+        holes++;
+        if (center[i] !== 255 || center[i + 1] !== 0 || center[i + 2] !== 255) wrong++;
+      }
+      expect(holes, where).toBeGreaterThan(0);
+      expect(visible, where).toBeGreaterThan(0);
+      expect(wrong, `${where} backdrop color`).toBe(0);
+    }
+  }
+});
+
+const blade = 'allay.builtin.blade-component-plan';
+const toneOutput = { width: 640, height: 360, fps: 60 };
+
+async function toneFrame(frame: number, params: Record<string, number | string>) {
+  const r = await call('tplFrames', blade, toneOutput, STANDARD, params, frame, 1);
+  expect(r.warnings).toEqual([]);
+  return Buffer.from(r.frames[0]!, 'base64');
+}
+
+test('T-TPL-C227-7 褪色后切换到同样使用钻石和浮冰的工作台，与全新 Worker 逐字节相同', async () => {
+  if (!(blade in builtins)) return;
+  const next = 'allay.builtin.custom-bench-plan';
+  const r = await call('tplAfter', blade, next, toneOutput, STANDARD, { slot2: 'minecraft:packed_ice', fadeColor: '#FF0000FF' }, 440, 200);
+  const fresh = await call('tplFrames', next, toneOutput, STANDARD, {}, 200, 1);
+  expect([...r.warnings, ...fresh.warnings]).toEqual([]);
+  expect(Buffer.from(r.firstFrame, 'base64').some(v => v > 0)).toBe(true);
+  expect(Buffer.from(r.secondFrame, 'base64').equals(Buffer.from(fresh.frames[0]!, 'base64'))).toBe(true);
+});
+
+test('T-TPL-C227-8 关闭强度与透明目标完全一致，换色不改变遮罩和亮度', async () => {
+  if (!(blade in builtins)) return;
+  const off = await toneFrame(440, { fadeStrength: 0, fadeColor: '#0000FFFF' });
+  const clear = await toneFrame(440, { fadeColor: '#FF000000' });
+  expect(off.equals(clear)).toBe(true);
+  // 褪色起点之前，带着色器的版本与完全没有材质补丁的版本必须相同。
+  expect((await toneFrame(400, {})).equals(await toneFrame(400, { fadeStrength: 0 }))).toBe(true);
+  const gray = await toneFrame(440, {});
+  const red = await toneFrame(440, { fadeColor: '#FF0000FF' });
+  expect(gray.equals(off)).toBe(false);
+  const linear = Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 3294.6 : ((i / 255 + .055) / 1.055) ** 2.4);
+  const y = (p: Buffer, i: number) => .2126 * linear[p[i]!]! + .7152 * linear[p[i + 1]!]! + .0722 * linear[p[i + 2]!]!;
+  let changed = 0, alphaDiff = 0, error = 0;
+  for (let i = 0; i < red.length; i += 4) {
+    if (red[i + 3] !== off[i + 3] || gray[i + 3] !== off[i + 3]) alphaDiff++;
+    if (red[i]! > gray[i]! + 10 && red[i + 1]! < gray[i + 1]!) changed++;
+    error += Math.abs(y(red, i) - y(off, i));
+  }
+  expect(alphaDiff).toBe(0);
+  expect(changed).toBeGreaterThan(toneOutput.width * toneOutput.height / 2);
+  expect(error / (red.length / 4)).toBeLessThan(.003);
+});
+
+test('T-TPL-C130-6 九格下沿的投影随面板平移，远离黑框后透明', async () => {
+  const id = 'allay.builtin.nine-cell-tracing';
+  if (!(id in builtins)) return;
+  const output = { width: 640, height: 360, fps: 60 };
+  for (const [frame, bottom] of [[52, 308], [98, 303], [140, 305]] as const) {
+    const r = await call('tplFrames', id, output, STANDARD, {}, frame, 1);
+    expect(r.warnings).toEqual([]);
+    const pixels = Buffer.from(r.frames[0]!, 'base64');
+    const alpha = (dy: number) => pixels[((bottom + dy) * output.width + 320) * 4 + 3]!;
+    expect(alpha(-2)).toBe(255);
+    expect(alpha(3)).toBeGreaterThan(44);
+    expect(alpha(3)).toBeLessThan(64);
+    expect(alpha(6)).toBeLessThan(alpha(3));
+    expect(alpha(10)).toBeLessThan(alpha(6));
+    expect(alpha(10)).toBeGreaterThan(10);
+    expect(alpha(24)).toBe(0);
+  }
+});
+
+test('T-TPL-C141-8 合书过脊时，快门前半段仍有右页，后半段露出封底', async () => {
+  const id = 'allay.builtin.ledger-spread';
+  if (!(id in builtins)) return;
+  const output = { width: 960, height: 540, fps: 60 };
+  const r = await call('tplFrames', id, output, STANDARD, {}, 642, 1);
+  expect(r.warnings).toEqual([]);
+  const pixels = Buffer.from(r.frames[0]!, 'base64');
+  // 书脊位于 x≈546。右页在快门前四次采样中从 x≈557 收至 548，背面翻到书脊左侧。
+  const alpha = (x: number) => pixels[(270 * output.width + x) * 4 + 3]!;
+  expect(alpha(540)).toBe(255);
+  expect(alpha(550)).toBeGreaterThan(0);
+  expect(alpha(550)).toBeLessThan(128);
+  expect(alpha(554)).toBeGreaterThan(0);
+  expect(alpha(558)).toBe(0);
+});
+
+test('T-TPL-C154-8 灰底按快门覆盖，关闭后保留硬边，改变帧率和退场时长仍跟随帧心', async () => {
+  const id = 'allay.builtin.recipe-chalkline';
+  if (!(id in builtins)) return;
+  async function column(frame: number, quality: FrameQuality, params = {}, fps = 60) {
+    const output = { width: 640, height: 360, fps };
+    const r = await call('tplFrames', id, output, quality, params, frame, 1);
+    expect(r.warnings).toEqual([]);
+    const pixels = Buffer.from(r.frames[0]!, 'base64');
+    return Array.from({ length: output.height }, (_, y) => pixels[(y * output.width + 44) * 4 + 3]!);
+  }
+  const edge = (a: number[], green: number) => a.findIndex(v => 40 + 156 * v / 255 > green);
+  const standard = await column(216, STANDARD);
+  const levels = [51, 80, 118, 160, 189];
+  const rows = [99, 113, 131, 148, 161];
+  levels.forEach((g, i) => expect(Math.abs(edge(standard, g) - rows[i]!)).toBeLessThanOrEqual(3));
+  expect(new Set(standard).size).toBeGreaterThan(55);
+  expect(standard.every((v, i) => i === 0 || v >= standard[i - 1]!)).toBe(true);
+  const still = await column(216, STANDARD, { motionBlur: false });
+  expect(still).toEqual(Array.from({ length: 360 }, (_, y) => y < 131 ? 0 : 255));
+  expect(await column(216, { subframes: 8, shutterAngle: 0 })).toEqual(still);
+  expect(await column(216, { subframes: 1, shutterAngle: 180 })).toEqual(still);
+  // 30 fps 时退场从输出第 106 帧开始，0.8 秒含一帧余量，仍是 23 个运动间隔。
+  expect(await column(110, STANDARD, { outDuration: .8 }, 30)).toEqual(standard);
+  const width = (a: number[]) => edge(a, 189) - edge(a, 51);
+  const slow = await column(220, STANDARD, { outDuration: 47 / 60 });
+  expect(Math.abs(width(slow) - width(standard) / 2)).toBeLessThanOrEqual(2);
+  for (const quality of [{ subframes: 4, shutterAngle: 180 }, { subframes: 8, shutterAngle: 90 }, { subframes: 8, shutterAngle: 360 }]) {
+    const pixels = await column(216, quality);
+    expect(new Set(pixels).size).toBeGreaterThan(quality.subframes + 1);
+    expect(Math.abs(width(pixels) - width(standard) * quality.shutterAngle / 180)).toBeLessThanOrEqual(8);
+  }
+  expect((await column(26, STANDARD)).some(a => a > 0)).toBe(true);
+  expect(Math.max(...await column(224, STANDARD))).toBe(0);
+});
+
+test('T-TPL-C184-9 工位上沿按快门覆盖，静止时三格左上压暗、右下提亮，箭肩与格线对齐', async () => {
+  const id = 'allay.builtin.repair-bay';
+  if (!(id in builtins)) return;
+  const output = { width: 640, height: 360, fps: 60 };
+  async function sample(frame: number, motionBlur = true) {
+    const r = await call('tplFrames', id, output, STANDARD, { motionBlur }, frame, 1);
+    expect(r.warnings).toEqual([]);
+    const rgba = Buffer.from(r.frames[0]!, 'base64');
+    const green = (x: number, y: number) => rgba[4 * (y * output.width + x) + 1]!;
+    const column = Array.from({ length: output.height }, (_, y) => rgba[4 * (y * output.width + 16) + 3]!);
+    const top = column.reduce((sum, a) => sum + (255 - a) / 255, 0);
+    return { green, column, top };
+  }
+  for (const [frame, expected] of [[1, 360], [2, 249.56], [10, 89.99], [220, 92.65], [230, 283.84], [231, 350.72], [232, 360]] as const) {
+    const { top, column } = await sample(frame);
+    expect(Math.abs(top - expected), `f${frame}`).toBeLessThanOrEqual(1);
+    if (expected === 360) expect(Math.max(...column)).toBe(0);
+    else expect(column.some(a => a > 0 && a < 255)).toBe(true);
+  }
+  const still = await sample(10, false);
+  expect(still.column).toEqual(Array.from({ length: 360 }, (_, y) => y < 90 ? 0 : 255));
+  const { green } = await sample(32);
+  for (const x of [125, 279, 462]) {
+    expect(green(x + 18, 194)).toBeLessThan(60);
+    expect(green(x + 1, 220)).toBeLessThan(60);
+    expect(green(x + 20, 220)).toBe(138);
+    expect(green(x + 55, 220)).toBe(255);
+    expect(green(x + 18, 247)).toBe(255);
+  }
+  expect(green(407, 203)).toBe(197);
+  expect(green(409, 203)).toBe(138);
+});
+
+test('T-TPL-C184-11 耐久条盖住胸甲附魔光，进度随修复量改变', async () => {
+  const id = 'allay.builtin.repair-bay';
+  if (!(id in builtins)) return;
+  const output = { width: 640, height: 360, fps: 60 };
+  async function sample(before: number) {
+    const r = await call('tplFrames', id, output, STANDARD, { before }, 170, 1);
+    expect(r.warnings).toEqual([]);
+    const rgba = Buffer.from(r.frames[0]!, 'base64');
+    return (x: number, y: number) => {
+      const i = 4 * (y * output.width + x);
+      return [...rgba.subarray(i, i + 3)];
+    };
+  }
+  const damaged = await sample(24), restored = await sample(75);
+  // 只取条面和黑底内部，避开斜面边缘。相同位置从木色底槽变为绿色进度。
+  for (const [x, expected] of [[139, [128, 101, 49]], [152, [46, 36, 23]]] as const) {
+    const actual = damaged(x, 239);
+    expected.forEach((v, c) => expect(Math.abs(actual[c]! - v)).toBeLessThanOrEqual(1));
+  }
+  expect(restored(152, 239)[1]).toBeGreaterThan(160);
+  for (const frame of [damaged, restored]) {
+    for (const x of [139, 152, 160, 167]) expect(frame(x, 242)).toEqual([0, 0, 0]);
+  }
+});
+
+test('T-TPL-C224-8 星条从第一颗右尖揭开，半星沿中线分色，零星和五星只改变星形内部', async () => {
+  const id = 'allay.builtin.relic-assembly-sheet';
+  if (!(id in builtins)) return;
+  const output = { width: 640, height: 360, fps: 60 };
+  async function sample(frame: number, stars = 3.5) {
+    const r = await call('tplFrames', id, output, STANDARD, { stars }, frame, 1);
+    expect(r.warnings).toEqual([]);
+    const pixels = Buffer.from(r.frames[0]!, 'base64');
+    return (x: number, y = 329) => pixels[(y * output.width + x) * 4 + 1]!;
+  }
+  // 只在原片的亮面内部取样，避开快门平均后的半透明边缘。
+  const first = await sample(63);
+  expect(first(175, 330)).toBeGreaterThan(203);
+  expect(first(170, 330)).toBeLessThan(100);
+  expect(first(163)).toBeLessThan(100);
+  const middle = await sample(70);
+  expect(middle(206)).toBeGreaterThan(203);
+  expect(middle(206, 335)).toBeLessThan(100);
+  expect(middle(220)).toBeLessThan(100);
+  // 原片第 75、76 帧左尖 G 为 29、147。中心附近到第 84 帧才从深色过渡到 117。
+  const beforeTip = await sample(75), tip = await sample(76), center = await sample(84);
+  expect(beforeTip(239)).toBeLessThan(70);
+  expect(tip(238)).toBeGreaterThan(110);
+  expect(tip(239)).toBeGreaterThan(110);
+  expect(tip(243)).toBeLessThan(70);
+  expect(center(243)).toBeGreaterThan(100);
+  // 第 82 帧半星右下仍留缺口，两帧后补齐。第五颗下方到第 100 帧才恢复底色。
+  const notch = await sample(82), residue = await sample(98), closed = await sample(100);
+  expect(notch(228, 332)).toBeLessThan(65);
+  expect(center(228, 332)).toBeGreaterThan(70);
+  expect(notch(233, 318)).toBeGreaterThan(85);
+  expect(notch(230, 340)).toBeGreaterThan(85);
+  expect(residue(244, 336)).toBeLessThan(75);
+  expect(closed(244, 336)).toBeGreaterThan(85);
+  const normal = await sample(200), empty = await sample(200, 0), full = await sample(200, 5);
+  expect(normal(190, 344)).toBeGreaterThan(normal(190, 348) + 15);
+  expect(normal(258)).toBeGreaterThan(normal(262) + 15);
+  for (const x of [162, 182, 202, 219, 224, 241]) {
+    expect(full(x)).toBeGreaterThan(230);
+    expect(empty(x)).toBeGreaterThan(145);
+    expect(empty(x)).toBeLessThan(190);
+    expect(normal(x)).toBe(x < 222 ? full(x) : empty(x));
+  }
+  for (const [x, y] of [[152, 317], [152, 329], [152, 341], [172, 329], [252, 329]] as const) {
+    expect(full(x, y)).toBe(empty(x, y));
+  }
+  expect(normal(152, 317)).toBeGreaterThan(normal(152) + 15);
+  expect(normal(152, 341)).toBeGreaterThan(normal(152) + 15);
+});
+
+test('T-TPL-C224-18 弧面进退、云纹明暗、首字起笔和字脚随快门正确显露', async () => {
+  const id = 'allay.builtin.relic-assembly-sheet';
+  if (!(id in builtins)) return;
+  const output = { width: 640, height: 360, fps: 60 };
+  async function sample(frame: number, count = 1) {
+    const r = await call('tplFrames', id, output, STANDARD, { title: 'CUSTOM TEXT', subtitle: 'RELICS' }, frame, count);
+    expect(r.warnings).toEqual([]);
+    expect(r.frames).toHaveLength(count);
+    const frames = r.frames.map(data => Buffer.from(data, 'base64'));
+    return (x: number, y: number, c = 0, i = 0) => frames[i]![4 * (y * output.width + x) + c]!;
+  }
+  // 取不受物品和格盘遮挡的列。八个子帧积分后在半透明边缘插值。
+  for (const [f, samples] of [
+    [10, [[60,321], [580,343.2]]], [35, [[0,64], [639,65.7]]],
+    [351, [[0,79.6], [639,81.9]]], [360, [[40,276.9], [600,290.4]]],
+  ] as const) {
+    const pixel = await sample(f);
+    for (const [x, expected] of samples) {
+      const col = Array.from({ length: output.height }, (_, y) => pixel(x, y, 3));
+      const i = col.findIndex(v => v >= 128);
+      expect(i).toBeGreaterThan(0);
+      const prev = col[i - 1]!;
+      const edge = i - .5 + (127.5 - prev) / (col[i]! - prev);
+      expect(Math.abs(edge - expected), `f${f} x${x} y${edge}`).toBeLessThanOrEqual(1);
+    }
+  }
+  const start = await sample(39, 5);
+  const peak = (i: number) => {
+    let r = 0;
+    for (let y = 61; y <= 70; y++) for (let x = 209; x < 217; x++) r = Math.max(r, start(x, y, 0, i));
+    return r;
+  };
+  expect(peak(0)).toBeLessThan(42);
+  expect(peak(1)).toBeGreaterThan(peak(0));
+  expect(peak(2)).toBeGreaterThan(peak(1));
+  expect(peak(3)).toBeGreaterThan(peak(2));
+  expect(peak(4)).toBeGreaterThan(peak(3));
+  const pixel = await sample(200);
+  for (const x of [0, 639]) expect(pixel(x, 0, 3)).toBe(255);
+  // 原片无水印的暗角、云团和明暗交界。保留三个通道，避免只看亮度漏掉色偏。
+  const samples = [
+    [20,42,8,3,4], [74,186,63,23,0], [106,66,43,16,2], [330,130,30,12,1], [340,154,49,18,2],
+    [406,330,58,19,0], [466,330,31,11,0], [510,18,44,17,2], [564,114,45,17,0], [622,342,7,2,4],
+  ] as const;
+  for (let c = 0; c < 3; c++) {
+    const error = samples.reduce((sum, p) => sum + Math.abs(pixel(p[0], p[1], c) - p[c + 2]!), 0);
+    expect(error / samples.length, `云纹通道 ${c}`).toBeLessThanOrEqual(3);
+  }
+  // C 的亮面约 y=55–80，字脚到 88。O 的字腔两侧都是亮笔画。
+  const rows = Array.from({ length: 50 }, (_, i) => i + 49).filter(y => pixel(210, y) > 200);
+  expect(Math.abs(rows[0]! - 55)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rows.at(-1)! - 80)).toBeLessThanOrEqual(1);
+  expect(pixel(210, 85)).toBeGreaterThan(85);
+  expect(pixel(210, 85)).toBeLessThan(130);
+  expect(pixel(210, 90)).toBeLessThan(55);
+  expect(pixel(300, 66)).toBeLessThan(130);
+  for (const x of [298, 303]) expect(pixel(x, 66)).toBeGreaterThan(220);
+});
+
+test('T-TPL-C241-6 工作台推近到最大时，九个原料格、箭头和成品槽都在面板前面', async () => {
+  const id = 'allay.builtin.custom-bench-plan';
+  if (!(id in builtins)) return;
+  const output = { width: 640, height: 360, fps: 60 };
+  const r = await call('tplFrames', id, output, STANDARD, {}, 60, 1);
+  expect(r.warnings).toEqual([]);
+  const pixels = Buffer.from(r.frames[0]!, 'base64');
+  const checkFace = (x: number, y: number, value: number) => {
+    const offset = (y * output.width + x) * 4;
+    for (const channel of [0, 1, 2]) {
+      expect(Math.abs(pixels[offset + channel]! - value), `f60 (${x}, ${y})`).toBeLessThanOrEqual(1);
+    }
+    expect(pixels[offset + 3]).toBe(255);
+  };
+  // 按参考片的格心取样。格盘、箭头、成品槽若被遮住，会读回面板的浅灰色。
+  for (const x of [178, 233, 288]) for (const y of [148, 203, 258]) checkFace(x, y, 139);
+  checkFace(341, 179, 139);
+  checkFace(432, 179, 139);
+  checkFace(130, 179, 203);
 });
 
 const KEY_FRAMES = ['p0', 'p25', 'cut', 'p75', 'p100'] as const;
@@ -216,5 +570,33 @@ test('T-TPL-5 每个内置模板 0%、25%、cutTime、75%、100% 五帧与基准
         expect(mae, `${id} ${size.name} ${key}`).toBeLessThanOrEqual(limit);
       }
     }
+  }
+});
+
+test('T-TPL-C238-6 档位滑钮停留帧（第 105–153 帧）：开模糊时彼此逐字节相同；开关模糊 alpha 逐字节相同、RGB 最大差 ≤ 2', async () => {
+  const id = 'allay.builtin.detent-slider';
+  test.skip(!(id in builtins), '这一份没选中 detent-slider');
+  test.setTimeout(300_000);
+  // 参考片 425 第 117–153 帧逐帧无差（docs/templates/detent-slider.md）。累积目标是 RGBA16F（docs/02-engine.md），
+  // 4–8 个 1/N 权重子帧与单个子帧的舍入不同，经 sRGB 编码后 RGB 允许 ±2；alpha 不经插值，必须逐字节相同
+  const output = { width: 480, height: 270, fps: 60 };
+  const from = 105, count = 49;
+  const render = async (motionBlur: boolean) => {
+    const r = await call('tplFrames', id, output, STANDARD, { motionBlur }, from, count);
+    expect(r.warnings).toEqual([]);
+    expect(r.frames).toHaveLength(count);
+    return r.frames.map((b64) => Buffer.from(b64, 'base64'));
+  };
+  const on = await render(true), off = await render(false);
+  for (let k = 1; k < count; k++) expect(on[k]!.equals(on[0]!), `blur on f${from + k} vs f${from}`).toBe(true);
+  for (let k = 0; k < count; k++) {
+    const a = on[k]!, b = off[k]!;
+    let alpha = 0, rgb = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i + 3] !== b[i + 3]) alpha++;
+      for (let c = 0; c < 3; c++) rgb = Math.max(rgb, Math.abs(a[i + c]! - b[i + c]!));
+    }
+    expect(alpha, `f${from + k} alpha`).toBe(0);
+    expect(rgb, `f${from + k} rgb`).toBeLessThanOrEqual(2);
   }
 });

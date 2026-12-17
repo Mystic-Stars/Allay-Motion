@@ -358,6 +358,15 @@ export declare namespace THREE {
     colorWrite: boolean;
     visible: boolean;
     needsUpdate: boolean;
+    /**
+     * 编译着色器之前调用：可以改内置材质的着色器源码、加 uniform（例如整幅褪色时在末尾混进灰度）。
+     * 改了它要同时改 customProgramCacheKey，否则改过和没改过的材质会共用同一个着色器程序
+     */
+    onBeforeCompile(shader: { uniforms: { [uniform: string]: IUniform }; vertexShader: string; fragmentShader: string }, renderer: unknown): void;
+    /** 复制材质。贴图仍共享，编译回调需要调用者显式保留。 */
+    clone(): this;
+    /** 着色器程序的缓存键，配合 onBeforeCompile 用 */
+    customProgramCacheKey(): string;
     dispose(): void;
   }
 

@@ -10,7 +10,7 @@
 // - 部件的转动：先移到枢轴，再按 Z、Y、X 的顺序转（角度为弧度时 rotation = Rz·Ry·Rx）。
 // - 整个人：缩放 0.9375，模型空间往上挪 1.501 格后翻转到 y 朝上（脚底在原点），身体朝向 0 时正面朝 +z（南）。
 // - 明暗：两个方向光，亮度 = min(1, (max(0, L0·n) + max(0, L1·n)) × 0.6 + 0.4)，在 sRGB 里乘；贴图透明度 < 0.1 的像素不画（外套的空处）。
-import type { HeldItems, PartRotation, PlayerArmor, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
+import type { PartRotation, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { attachArmor, poseElytra } from './player-armor';
 import { makeDataTexture, textureInfo } from './resources';
@@ -210,8 +210,12 @@ export const CROUCH = { bodyXRot: 0.5, armXRot: 0.4, legZ: 4, headY: 4.2, bodyY:
 
 /** 用一张皮肤贴图（64 × 64）建一个玩家模型 */
 export function createPlayerModel(texture: THREE.Texture, opts: { slim?: boolean } = {}): PlayerModel {
-  const slim = opts.slim ?? false;
-  const material = createEntityMaterial(texture);
+  return buildPlayerRig(texture, opts.slim ?? false);
+}
+
+// 单独展示装备时只建部件枢轴，装备仍由 attachArmor 挂到各自的枢轴上。
+function buildPlayerRig(texture: THREE.Texture | null, slim: boolean): PlayerModel {
+  const material = texture ? createEntityMaterial(texture) : null;
   const object = new THREE.Group();
   object.name = 'player';
   // 模型空间 → 世界：缩放 1/16（皮肤像素 → 格），往上挪 1.501 格，缩放 0.9375，绕 x 转半圈（y 朝下 → 朝上，正面 −z → +z）
@@ -233,9 +237,11 @@ export function createPlayerModel(texture: THREE.Texture, opts: { slim?: boolean
     g.name = name;
     g.position.set(...spec.pivot);
     g.rotation.order = 'ZYX';
-    const geom = partGeometry(spec, 64, 64);
-    geoms.push(geom);
-    g.add(new THREE.Mesh(geom, material));
+    if (material) {
+      const geom = partGeometry(spec, 64, 64);
+      geoms.push(geom);
+      g.add(new THREE.Mesh(geom, material));
+    }
     model.add(g);
     parts[name] = g;
   }
@@ -272,11 +278,11 @@ export function createPlayerModel(texture: THREE.Texture, opts: { slim?: boolean
       parts.head.rotation.y += rad(pose.headYaw ?? 0);
     },
     setLights(l0, l1) {
-      setEntityLights(material, l0, l1);
+      if (material) setEntityLights(material, l0, l1);
     },
     dispose() {
       for (const g of geoms) g.dispose();
-      material.dispose();
+      material?.dispose();
     },
   };
 }
@@ -397,14 +403,16 @@ export async function loadSkin(resources: TextureSource, skin: PlayerSkin, slimO
 export async function createPlayerHandle(
   resources: TextureSource,
   skin: PlayerSkin,
-  opts: { slim?: boolean; pose?: PlayerPose; optional?: boolean; armor?: PlayerArmor; items?: HeldItems } | undefined,
+  opts: (PlayerOptions & { optional?: boolean }) | undefined,
   warn: (m: string) => void,
   held?: HeldItemSource,
   headItems?: HeadItemSource,
 ): Promise<{ object: THREE.Group; setPose(pose: PlayerPose): void; idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation } } | null> {
-  const loaded = await loadSkin(resources, skin, opts?.slim, opts?.optional === true, warn);
+  const loaded = opts?.hideBody === true
+    ? { texture: null, slim: opts.slim ?? (typeof skin === 'object' && skin?.model === 'slim') }
+    : await loadSkin(resources, skin, opts?.slim, opts?.optional === true, warn);
   if (!loaded) return null;
-  const model = createPlayerModel(loaded.texture, { slim: loaded.slim });
+  const model = buildPlayerRig(loaded.texture, loaded.slim);
   model.setLights(LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
   // 头上戴的物品（armor.head 写 { item }，CustomHeadLayer 的 DEFAULT）；其余的照盔甲
   const { armor, headItem } = splitHeadItem(opts?.armor);

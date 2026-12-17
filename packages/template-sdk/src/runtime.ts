@@ -107,12 +107,14 @@ export interface SetupContext {
     structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;
     /** 结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因 */
     structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;
+    /** 仅在 setup 中 await。用资源栈的放置模型搭建结构，缺模型的格子显示黑紫占位并记入 warnings。 */
+    buildStructure(input: StructureInput, opts?: StructureOptions): Promise<StructureHandle>;
     /**
      * 玩家模型（皮肤的头、身体、手臂、腿和外套层，游戏实体的明暗）。skin 可以直接是 skin 参数的值（皮肤库里的用户皮肤或默认皮肤），
      * 也可以是贴图 ID；null 是粗手臂的默认皮肤。默认皮肤运行时从资源栈取（粗手臂 entity/player/wide/steve，细手臂 entity/player/slim/alex）。
      * 旧版 64 × 32 皮肤照游戏补成 64 × 64。细手臂默认跟着皮肤的 model，opts.slim 可以改。
      * 用户皮肤不在了（被删了）时用同一种手臂的默认皮肤并记一条警告（工程里的引用不动）；
-     * 默认皮肤或贴图取不到时：可选的返回 null、不记警告
+     * 默认皮肤或贴图取不到时，可选的返回 null、不记警告。opts.hideBody 为 true 时跳过皮肤读取，只显示装备。
      */
     player(skin: PlayerSkin, opts: PlayerOptions & { optional: true }): Promise<PlayerHandle | null>;
     /** 玩家模型；皮肤取不到时用占位贴图并记一条警告 */
@@ -241,6 +243,8 @@ export interface PlayerOptions {
   slim?: boolean;
   /** 一开始的姿势 */
   pose?: PlayerPose;
+  /** 只展示装备，保留姿势和脚底原点，不读取皮肤或创建身体网格。默认 false。 */
+  hideBody?: boolean;
   /** 盔甲（头盔、胸甲、护腿、靴子），贴图运行时从资源栈取；取不到的那件跳过并记一条警告 */
   armor?: PlayerArmor;
   /** 手里拿的东西（右手是主手）；拿着东西的那只手按游戏的 ITEM 姿势往前抬 18°（加在 pose.parts 上） */
@@ -331,7 +335,19 @@ export interface EntityHandle {
   setPose(pose: EntityPose): void;
 }
 
-/** ctx.resources.structure() 的选项 */
+/** 即时结构。使用与导入结构相同的尺寸、状态、方块实体和绘制预算。 */
+export interface StructureInput {
+  /** 格数 X、Y、Z。每轴 1–1024，体积不超过 256³。 */
+  size: readonly [number, number, number];
+  /** 第 0 项必须是空气。例：['air', 'oak_stairs[facing=east,half=bottom]']。 */
+  palette: readonly string[];
+  /** 恰好 X × Y × Z 个调色板下标，格 (x,y,z) 的下标为 (y * Z + z) * X + x。 */
+  blocks: ArrayLike<number>;
+  /** 每格至多一项，data 使用导入结构的方块实体白名单，例如 { kind: 'chest' }。 */
+  blockEntities?: readonly { index: number; data: Readonly<Record<string, unknown>> }[];
+}
+
+/** ctx.resources.structure() 和 buildStructure() 的选项 */
 export interface StructureOptions {
   /** 面明暗，默认 true */
   shading?: boolean;

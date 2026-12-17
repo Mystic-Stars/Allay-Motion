@@ -255,6 +255,16 @@ export interface BakedBlock {
 
 export const PLACEHOLDER_TEXTURE = 'allay:missing';
 
+/** 宿主没有返回模型时也使用与资源栈相同的六面占位方块。 */
+export function missingBlockModel(state: string): BakedBlock {
+  const quads = placeholderQuads();
+  return { state, name: state.split('[', 1)[0]!, parts: [{ choices: [{ weight: 1, quads }] }], fullFaces: computeFullFaces(quads), fluid: null, fallback: 'placeholder', render: 'opaque' };
+}
+
+function placeholderQuads(): BakedQuad[] {
+  return cubeQuads(Object.fromEntries(FACES.map((f) => [f, PLACEHOLDER_TEXTURE])) as Record<Face, string>, {});
+}
+
 // ---- 几何 ----
 
 /** 每个面的四个角（单位立方体上的 0/1 选择）：游戏的顺序，从面外看逆时针，角 0 是左上 */
@@ -781,7 +791,7 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
       return finish([{ choices: [{ weight: 1, quads: cat.quads }] }], 'catalog', cat.render);
     }
     note('placeholder', state.name);
-    return finish([{ choices: [{ weight: 1, quads: cubeQuads(Object.fromEntries(FACES.map((f) => [f, PLACEHOLDER_TEXTURE])) as Record<Face, string>, {}) }] }], 'placeholder', 'opaque');
+    return finish([{ choices: [{ weight: 1, quads: placeholderQuads() }] }], 'placeholder', 'opaque');
   };
 
   const blocks = await Promise.all(palette.map((s) => bakeOne(s).catch(() => null)));

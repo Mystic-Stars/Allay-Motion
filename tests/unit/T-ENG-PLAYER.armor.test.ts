@@ -52,6 +52,50 @@ describe('盔甲的长方体', () => {
 describe('挂到玩家上', () => {
   const tex = () => new THREE.DataTexture(new Uint8Array(4 * 64 * 32), 64, 32);
   const meshes = (g: InstanceType<typeof THREE.Group>) => g.children.filter((c) => c.name.startsWith('armor:'));
+  it('T-ENG-PLAYER-C150-1 单独展示四件装备时不读取皮肤，枢轴和穿在身上时一致', async () => {
+    const asked: string[] = [];
+    const resources = { texture: async (id: string) => {
+      asked.push(id);
+      return id.includes('/player/') ? new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64) : tex();
+    } };
+    const warn = (message: string) => { throw new Error(message); };
+    const pose = { bodyYaw: 27, parts: { rightArm: { x: 38 } } };
+    for (const [slot, count] of [['head', 1], ['chest', 3], ['legs', 3], ['feet', 2]] as const) {
+      const armor = { [slot]: 'iron' as const };
+      asked.length = 0;
+      const solo = (await createPlayerHandle(resources, null, { hideBody: true, armor, pose, optional: true }, warn))!;
+      expect(asked).toEqual([`minecraft:entity/equipment/${slot === 'legs' ? 'humanoid_leggings' : 'humanoid'}/iron`]);
+      const worn = (await createPlayerHandle(resources, null, { armor, pose }, warn))!;
+      expect(asked).toContain('minecraft:entity/player/wide/steve');
+      function matrices(root: InstanceType<typeof THREE.Group>, bodies: number) {
+        root.updateMatrixWorld(true);
+        const result: number[][] = [];
+        let bodyCount = 0;
+        root.traverseVisible((obj) => {
+          if (obj.type !== 'Mesh') return;
+          if (obj.name === `armor:${slot}`) result.push(obj.matrixWorld.toArray());
+          else bodyCount++;
+        });
+        expect(bodyCount).toBe(bodies);
+        expect(result).toHaveLength(count);
+        return result;
+      }
+      const initial = matrices(solo.object, 0);
+      expect(initial).toEqual(matrices(worn.object, 6));
+      solo.setPose({ crouch: true });
+      expect(matrices(solo.object, 0)).not.toEqual(initial);
+      solo.setPose(pose);
+      expect(matrices(solo.object, 0)).toEqual(initial);
+    }
+  });
+  it('T-ENG-PLAYER-C150-2 缺装备时只警告并留空，不回退到皮肤或物品栏图标', async () => {
+    const warnings: string[] = [];
+    const handle = await createPlayerHandle({ texture: async () => null }, null,
+      { hideBody: true, optional: true, armor: { head: 'iron' } }, (message) => warnings.push(message));
+    expect(warnings).toEqual(['armor texture missing: minecraft:entity/equipment/humanoid/iron']);
+    expect(handle).not.toBeNull();
+    handle!.object.traverse((node) => expect(node.type).not.toBe('Mesh'));
+  });
   it('一整套皮革：每件两层（染色的底层 + 花纹），花纹后画；染色在 sRGB 里', async () => {
     const asked: string[] = [];
     const model = createPlayerModel(new THREE.DataTexture(new Uint8Array(4 * 64 * 64), 64, 64));

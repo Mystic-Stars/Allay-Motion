@@ -5,7 +5,7 @@ import { DyeColorSchema, type BakedBlock, type BakedQuad, type BlockEntityData, 
 import * as THREE from 'three';
 import { signPlacement } from './block-entities';
 import { packAtlas } from './structure-mesh';
-import type { EngineResources } from './resources';
+import { generatedTexture, type EngineResources } from './resources';
 import { createGlyphSource, embeddedGlyphSource, layoutText, paintText, SUB, textRuns, type GlyphSource } from './text';
 
 type SignData = Extract<BlockEntityData, { kind: 'sign' }>;
@@ -247,6 +247,7 @@ export async function withSignText(
   entries: readonly { index: number; data: BlockEntityData }[] | undefined,
   cells: ReadonlyMap<number, BakedBlock>,
   warn: (m: string) => void,
+  own?: (texture: THREE.Texture) => void,
 ): Promise<{ cells: Map<number, BakedBlock>; texture: THREE.Texture | null }> {
   const merged = new Map(cells);
   if (!entries?.some((e) => e.data.kind === 'sign')) return { cells: merged, texture: null };
@@ -254,6 +255,9 @@ export async function withSignText(
   const layer = signTextLayer(grid, baked, entries, await signGlyphSource(resources), id);
   if (layer.dropped > 0) warn(`${layer.dropped} sign text lines do not fit in the text texture and are not drawn`);
   for (const [index, b] of layer.cells) merged.set(index, b);
-  const texture = layer.texture ? resources.adoptTexture(id, layer.texture.pixels, layer.texture.size, layer.texture.size) : null;
+  if (!layer.texture) return { cells: merged, texture: null };
+  const { pixels, size } = layer.texture;
+  const texture = own ? generatedTexture(id, pixels, size, size) : resources.adoptTexture(id, pixels, size, size);
+  own?.(texture);
   return { cells: merged, texture };
 }

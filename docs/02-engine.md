@@ -88,8 +88,8 @@ interface AudioCue { sound: string; at: number; gain: number; rate: number; pan:
 对输出帧 `i`，画质为 `N` 个子帧、快门角 `A` 度时：
 
 1. 子帧时间 `t_k = t_i + ((k + 0.5) / N − 0.5) × (A / 360) / fps`，并钳制到 `[0, duration]`。
-2. 对每个子帧：调用 `instance.update(t_k)`，把场景渲染进 `sceneRT`。`sceneRT` 是 RGBA16F、线性色彩、MSAA 4×，每次清成 `(0, 0, 0, 0)`。此时缓冲里是**预乘 alpha**。
-3. 把 `sceneRT × (1 / N)` 加法累积进 `accumRT`（RGBA16F）。`N = 1` 时跳过累积。
+2. 每个子帧调用 `instance.update(t_k)`，把场景渲染进 `sceneRT`。`sceneRT` 是 RGBA16F、线性色彩、2×2 超采样，每次清成 `(0, 0, 0, 0)`。此时缓冲里是**预乘 alpha**。
+3. 对这个子帧的最终结果做空间平均，乘 `1 / N` 加法累积进 `accumRT`（RGBA16F）。`N = 1` 也经过空间平均。
 4. 全屏 resolve 着色器输出到 8 位目标，三种模式：
    - **预览**：反预乘，线性转 sRGB，再预乘，画到 canvas。canvas 的上下文用 `alpha: true, premultipliedAlpha: true` 创建，由浏览器合成到棋盘格或示例素材上。
    - **导出（透明）**：反预乘 `rgb / max(a, 1e-5)`，线性转 sRGB，输出直通 alpha。

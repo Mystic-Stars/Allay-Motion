@@ -38,7 +38,7 @@ import { bakedBlockObject } from './block-object';
 import { createEntityHandle } from './entity';
 import { createHeadItemObject, createHeldItemObject } from './held-item-object';
 import { createPlayerHandle } from './player-model';
-import { createStructureHandle } from './structures';
+import { createStructureBuilder, createStructureHandle } from './structures';
 import { describeThrown, diagnosticFromError } from './diagnostics';
 import { ease, math, segment } from './ease';
 import { frameTime, subframeTimes } from './frames';
@@ -77,7 +77,7 @@ export interface EngineApi {
   renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer>;
   /** 方块、物品的缩略图（03-assets.md 3.10）；杂务和导出引擎可用 */
   renderThumbnail(req: ThumbRequest): Promise<ImageBitmap>;
-  /** 诊断与测试用：按 t 画一帧预览（N = 1），并读回 canvas 上的像素（预乘 alpha，第一行是顶部） */
+  /** 诊断与测试用：按 t 按默认预览画质画一帧，并读回 canvas 上的像素（预乘 alpha，第一行是顶部） */
   readPreview(t: number): Promise<ArrayBuffer>;
   /**
    * 确定性自检（2.4）：渲染 probe 帧，再依次渲染 others，再渲染一次 probe，逐字节比较。
@@ -113,6 +113,7 @@ function contractError(kind: 'load' | 'setup', code: string, message: string): T
 }
 
 const DEFAULT_QUALITY: FrameQuality = { subframes: 1, shutterAngle: 180 };
+const BLUR_PREVIEW: FrameQuality = { subframes: 4, shutterAngle: 180 };
 const MAX_WARNINGS = 50;
 
 interface Loaded {
@@ -128,6 +129,8 @@ interface Loaded {
 }
 
 interface Active {
+  /** 未绑定时沿用宿主画质。 */
+  motionBlur: boolean | undefined;
   instance: TemplateInstance;
   scene: THREE.Scene;
   /** 这次 setup 自己建的贴图（文字），实例销毁时释放 */
@@ -298,7 +301,7 @@ export class Engine implements EngineApi {
     this.pipeline!.setSize(w, h);
   }
 
-  async render(t: number, quality: FrameQuality = DEFAULT_QUALITY): Promise<FrameStats> {
+  async render(t: number, quality: FrameQuality = this.active?.motionBlur ? BLUR_PREVIEW : DEFAULT_QUALITY): Promise<FrameStats> {
     const q = FrameQualitySchema.parse(quality);
     if (this.mode !== 'preview') throw new Error('render() is only for the preview engine');
     const start = performance.now();
@@ -326,7 +329,7 @@ export class Engine implements EngineApi {
 
   async readPreview(t: number): Promise<ArrayBuffer> {
     if (this.mode !== 'preview') throw new Error('readPreview() is only for the preview engine');
-    await this.render(t, DEFAULT_QUALITY);
+    await this.render(t);
     // 同一个任务里读，画布还没被提交和清掉
     const gl = this.renderer!.getContext();
     const { width, height } = this.pipeline!.size;
@@ -399,7 +402,8 @@ export class Engine implements EngineApi {
     return {
       scene: active.scene,
       camera: active.camera(),
-      times: subframeTimes(t, q.subframes, q.shutterAngle, fps, active.duration, this.times),
+      // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
+      times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
       update: (tk: number) => {
         // 动画贴图的帧是 t 的函数，每个子帧更新（2.8）
         this.resources!.applyAnimations(tk);
@@ -490,8 +494,9 @@ export class Engine implements EngineApi {
         block: ((id: string, opts?: { shading?: boolean; optional?: boolean }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
         item: ((id: string, opts?: { optional?: boolean }) => createItemHandle(resources, id, warn, opts?.optional === true)) as SetupContext['resources']['item'],
         animation: (texture) => textureAnimation(texture),
+        buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
         structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
-        player: ((skin: PlayerSkin, opts?: PlayerOptions) => createPlayerHandle(
+        player: ((skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => createPlayerHandle(
             resources,
             skin,
             opts,
@@ -561,7 +566,9 @@ export class Engine implements EngineApi {
       setupDone = true;
     }
     const cutTime = instance.cutTime ?? null;
-    this.active = { instance, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime };
+    const control = loaded.manifest.params?.find((p) => p.type === 'boolean' && p.controlsMotionBlur);
+    const motionBlur = control ? loaded.params[control.key] === true : undefined;
+    this.active = { instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime };
     // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
     this.shaderWarn = warn;
     try {

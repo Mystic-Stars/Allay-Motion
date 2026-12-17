@@ -74,7 +74,7 @@ interface ParamBase {
 |---|---|---|---|
 | `number` | 数字 | `default` `min` `max` `step?` `unit?` `ui?: 'slider' \| 'field'` | 可拖拽数字框，可带滑块 |
 | `integer` | 整数 | `default` `min` `max` `ui?` | 同上 |
-| `boolean` | 布尔 | `default` | 开关 |
+| `boolean` | 布尔 | `default`，可选 `controlsMotionBlur: true` | 开关。每个模板至多一个布尔参数可绑定动态模糊，键名自定。关闭时只采样中心时刻，开启时普通预览用 4 子帧、高质量预览用 8 子帧，导出遵循所选子帧数和快门角。 |
 | `enum` | 字符串 | `default` `options: { value, label, pattern? }[]`，可选 `ui: 'pattern'` | 声明了 `ui: 'pattern'` 时用图案小格选择器（见下）；否则 4 项以内用分段控件，否则下拉 |
 | `color` | `#RRGGBB` 或 `#RRGGBBAA` | `default` `alpha?` `palette?: 'dye' \| 'chat'` | 色块 + 取色弹层 |
 | `text` | 字符串 | `default: LocalizedString` `maxLength?` `multiline?` | 文本框 |
@@ -89,7 +89,7 @@ interface ParamBase {
 | `seed` | 整数 | `default` | 数字框 + 骰子按钮 |
 | `structure` | 结构 ID：`minecraft:<路径>`（用户游戏文件里的原版结构）或 `user:<sha256 前 32 位>`（导入的 .litematic、.schem、.nbt） | `default` `allowImport?` | 结构选择器（原版分组、搜索、导入、删除；docs/structures.md 6） |
 | `cameraPath` | 相机路径点：最多 16 个 `{ t, pos, look }`（t 是整段时长里的位置 0–1，pos、look 以结构中心为原点、单位是格）；清洗时坏点丢掉、按 t 排序、t 相同只留第一个、坐标钳到 ±4096 | `default`（通常为空数组） `max?`（≤ 16） | 路径点列表：从结构编辑器的视角添加、改时间、删除、清空（docs/structures.md 13.4） |
-| `font` | `{ family, bold, italic, underline, strikethrough, shadow, outline }` | `default`（至少给 `family`） | 字体族下拉（游戏字体、内嵌字体、系统字体、导入的字体、“导入字体…”）+ 内嵌字体的“强制使用 Unicode 字体”开关 + 样式开关 + 描边颜色 |
+| `font` | `{ family, bold, italic, underline, strikethrough, shadow, outline }` | `default`（至少给 `family`）、`referenceFont?`（目前只接受 `minecraft-five-bold`，仅选择应用提供的授权说明，不传网址或字体文件） | 字体族下拉（游戏字体、内嵌字体、系统字体、导入的字体、“导入字体…”）+ 内嵌字体的“强制使用 Unicode 字体”开关 + 样式开关 + 描边颜色 |
 | `video` | `null` 或 `{ id, loop, offset, speed }`。`id` 是本机视频内容的 SHA-256，`offset` 是起始源时间（秒），`speed` 是倍率，可为负或零 | `default`（通常为 `null`） | 从本机视频库选择、导入、清空，设置循环、偏移和速度 |
 | `skin` | `{ source: 'default', model }` 或 `{ source: 'user', id, model }`。`model` 为 `wide` 或 `slim`，`id` 为原始 PNG 的 64 位小写十六进制 SHA-256 | `default`（例如 `{ "source": "default", "model": "wide" }`） | 默认皮肤、已导入的皮肤、导入 PNG；宽臂与细臂独立选择 |
 
@@ -139,6 +139,7 @@ export interface SetupContext {
     animation(texture: THREE.Texture): TextureAnimation | null;      // .mcmeta 动画贴图取帧（同步），见下
     structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;
     structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;   // 结构网格，见 docs/structures.md 6.2
+    buildStructure(input: StructureInput, opts?: StructureOptions): Promise<StructureHandle>;  // 仅在 setup 中 await，用放置状态即时搭建
     // 可选方块、物品：目录里没有，或者按目录它要的贴图（方块：六个面和侧面叠加层；物品：它那一张，方块 ID 按方块）
     // 在资源栈里不全时是 null、不记警告（没有原版素材时换一种画法）
   };
@@ -240,6 +241,8 @@ interface PlayerPose {
 盔甲：`player(skin, { armor: { head, chest, legs, feet } })`，每件写材质名，或 `{ material, color?, enchanted? }`（`color` 只对皮革有效；`enchanted: true` 时这一件有附魔光效，用盔甲的光效贴图，随 t 滚动）。
 头上戴的物品：`armor.head` 写 `{ item }`（物品 ID 或 `{ id, enchanted? }`）代替盔甲，头颅按头颅模型、别的物品按物品模型的 head 视角（游戏里头盔和头颅、南瓜是同一个槽），`entity()` 的人形怪、灾厄村民、村民和流浪商人也一样。
 手里拿的东西：`player(skin, { items: { mainHand, offHand } })`，每件写物品 ID 或 `{ id, enchanted? }`（主手在右手），按资源栈里的物品模型画、放法照游戏的第三人称；拿着东西的那只手往前抬 18°（游戏的 ITEM 姿势），加在 `pose.parts` 上。人形的怪和灾厄村民一家用 `entity(id, { items })`，写法相同，见 `EntityOptions.items`。
+
+单独展示装备可用 `player(null, { hideBody: true, armor: { chest: 'diamond' } })`。保留脚底原点、姿势和装备光照，省去皮肤读取与身体网格。需要各自转动时每件建一个句柄。缺少装备贴图时照常警告并跳过该件，没有装备时只留下空骨架。
 
 贴图 ID 的三种写法：`minecraft:block/stone` 走资源栈；`asset:logo.png` 取模板包 `assets/` 里的文件；`file:...` 是用户通过 `texture` 参数选的图片。`texture` 参数的值可以原样传给 `resources.texture()`。
 
@@ -531,7 +534,8 @@ packages/templates/_lib/
 |---|---|---|
 | T-TPL-1 | manifest 的合法和非法夹具各 10 个以上 | 合法的通过；非法的给出指向具体字段的错误 |
 | T-TPL-2 | 每种参数类型：默认值、越界值、错类型、缺失 | 行为符合 4.4 |
-| T-TPL-3 | 每个内置模板，三种画幅（1920×1080、1080×1920、1080×1080），默认参数 | 无警告；通过 T-ENG-1；首末帧最大 alpha 为 0；转场类在 `cutTime` 的最小 alpha 为 255 |
+| T-TPL-3 | 每个内置模板，三种画幅（1920×1080、1080×1920、1080×1080），默认参数 | 无警告，通过 T-ENG-1，首末帧最大 alpha 为 0。转场在 `cutTime` 的最小 alpha 为 255。只有 C151、C172、C211、C229、C320 关闭“满幕实底”时，剪辑帧须同时有透明背景（最小 alpha 为 0）和可见主体（最大 alpha 大于 0），见 `decisions.md`「五张转场的可选实底」 |
+| T-TPL-LIB-CLK-3 | 上述五张转场，横屏、竖屏、方屏各跑 24、30、60 fps，标准快门 | 默认关闭实底。开启后，剪辑点及相邻两帧的最小 alpha 均为 255，剪辑帧原来完全透明的像素变成指定底色，首末帧仍全透明 |
 | T-TPL-4 | 每个内置模板，每个模板 50 组随机合法参数 | 不抛错；T-TPL-3 的三条断言仍成立；`duration` 在规定范围内 |
 | T-TPL-5 | 每个内置模板取 0%、25%、`cutTime`、75%、100% 五帧与仓库里的基准图比较 | 平均绝对误差 ≤ 1.5/255。基准图在真实显卡上生成；软件渲染的 CI 上放宽到 4/255 |
 | T-TPL-6 | 安装校验：带 import 的脚本、路径穿越、超大包、冒用 `allay.` 前缀、基模板缺失 | 各自被拒绝并返回对应错误码 |

@@ -1,5 +1,5 @@
 // test:engine 的假资源栈：纯色色块和几张拼出来的测试图，只是测试数据，不是产品素材（docs/09-compliance.md 9.6）。
-// 原版字体用拼出来的测试字体（setFakeVanillaFont）；不打开时资源栈里没有字体，文字走系统字体。
+// minecraft:default 由 setFakeVanillaFont 控制，关闭时走系统字体。符文字体独立使用程序生成的测试点阵。
 import { bakeBlockStates, parseUnifontOtf, parseUnihex, resolveItemModel, type ReadJson } from '../../../packages/assets/src/index';
 import { EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFONT_RESOURCE_ID, type BitmapFontPayload, type ResourceKind, type ResourcePayload, type VectorFontSetPayload } from '../../../packages/template-sdk/src/index';
 // embedded:sans 同样用桌面版那份读法（应用界面带的 IBM Plex Sans、Noto Sans SC，OFL 1.1；docs/template-catalog-dungeons.md P-D2）
@@ -73,6 +73,27 @@ function testFont(): ResourcePayload {
       { type: 'space', advances: [[0x20, 4]] },
       { type: 'bitmap', ascent: 7, height: 8, rows: [[0x41, 0x42], [0x43, 0x44]], image: { width: 16, height: 16, data } },
       ...(vanillaFont === 'unihex' ? [{ type: 'glyphs' as const, ...parseUnihex([`${hexGlyph(0x4e2d, 1, 13, 1, 14)}\n${hexGlyph(0x56fd, 0, 14, 0, 15)}\n`]), oversample: 2 as const }] : []),
+    ],
+    skipped: [],
+  };
+}
+
+/** 符文测试字体用竖线和五个二进制标记区分字母。其余字符仍按宿主字体链回退。 */
+function testRunes(): ResourcePayload {
+  const rows = [65, 97].map(first => Array.from({ length: 26 }, (_, i) => first + i));
+  const width = 8 * rows[0]!.length, height = 8 * rows.length;
+  const data = image(width, height, (x, y) => {
+    const col = x & 7, row = y & 7;
+    const mark = (x >> 3) + 1;
+    const ink = row < 7 && (col === 0 || (col === 4 && row === 6) ||
+      (col > 0 && col < 4 && row < 5 && (mark & (1 << row)) !== 0));
+    return ink ? [255, 255, 255, 255] : [0, 0, 0, 0];
+  });
+  return {
+    kind: 'font',
+    providers: [
+      { type: 'space', advances: [[0x20, 4]] },
+      { type: 'bitmap', ascent: 7, height: 8, rows, image: { width, height, data } },
     ],
     skipped: [],
   };
@@ -163,6 +184,7 @@ export async function fakeResolveResource(kind: ResourceKind, id: string): Promi
   if (kind === 'font' && id === EMBEDDED_UNIFONT_RESOURCE_ID) return structuredClone(await embeddedUnifont());
   if (kind === 'font' && id === EMBEDDED_SANS_FONT_ID) return structuredClone(await (sans ??= loadEmbeddedSans()));
   if (kind === 'font') {
+    if (id === 'minecraft:alt') return testRunes();
     return vanillaFont && id === 'minecraft:default' ? testFont() : null;
   }
   if (kind === 'sound-meta') {
