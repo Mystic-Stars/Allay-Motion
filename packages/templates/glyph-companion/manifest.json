@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.glyph-companion",
+  "version": "1.0.0",
+  "name": {"zh-CN":"图文同行","en":"Glyph Companion"},
+  "description": {"zh-CN":"带物品图标的短句从左上方滑入，停留后沿原路退出。","en":"An item and a short caption slide down together, pause and retreat above the frame."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"icon","type":"item","label":{"zh-CN":"图标","en":"Icon"},"group":"content","default":"minecraft:diamond"},
+    {"key":"line","type":"text","label":{"zh-CN":"文案","en":"Caption"},"group":"content","default":{"zh-CN":"自定义文字","en":"Custom Text"},"maxLength":40},
+    {"key":"gap","type":"integer","label":{"zh-CN":"间距","en":"Gap"},"group":"content","default":10,"min":4,"max":24},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.43333333333333335,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":5.516666666666667,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.5333333333333333,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"spaced","name":{"zh-CN":"疏排图句","en":"Spaced caption"},"params":{"gap":22}},
+    {"key":"navigation","name":{"zh-CN":"导航已开","en":"Navigation on"},"params":{"icon":"minecraft:compass","line":{"zh-CN":"导航已开","en":"Navigation on"}}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}
