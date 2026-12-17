@@ -25,7 +25,7 @@
     { "key": "rightLabel", "type": "text", "label": { "zh-CN": "右按钮", "en": "Right button" }, "group": "content", "default": { "zh-CN": "右按钮", "en": "RIGHT BUTTON" }, "maxLength": 24 },
     { "key": "joinTitle", "type": "text", "label": { "zh-CN": "加入中标题", "en": "Joining title" }, "group": "content", "default": { "zh-CN": "正在加入活动", "en": "JOINING EVENT" }, "maxLength": 40 },
     { "key": "nameFont", "type": "font", "label": { "zh-CN": "名字字体", "en": "Name font" }, "hint": { "zh-CN": "默认用游戏字体（粗体、带阴影）", "en": "Uses the game font (bold, shadowed) by default" }, "group": "look", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
-    { "key": "uiFont", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "默认用游戏字体；没有原版素材时用内嵌的像素字体", "en": "Uses the game font by default, or the embedded pixel font without vanilla assets" }, "group": "look", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "uiFont", "type": "font", "referenceFont": "minecraft-five-bold", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "默认用游戏字体；没有原版素材时用内嵌的像素字体", "en": "Uses the game font by default, or the embedded pixel font without vanilla assets" }, "group": "look", "default": { "family": "embedded:default", "shadow": true } },
     { "key": "nameColor", "type": "color", "label": { "zh-CN": "名字颜色", "en": "Name color" }, "group": "look", "default": "#FC5AFF" },
     { "key": "selectColor", "type": "color", "label": { "zh-CN": "选中颜色", "en": "Selected color" }, "group": "look", "default": "#36FF4A" },
     { "key": "sparkle", "type": "color", "label": { "zh-CN": "闪光颜色", "en": "Sparkle color" }, "group": "look", "default": "#FF22F4" },
