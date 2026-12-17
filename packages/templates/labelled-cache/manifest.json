@@ -1,0 +1,288 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.labelled-cache",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "带签物堆",
+    "en": "Labelled cache"
+  },
+  "description": {
+    "zh-CN": "四件物品先后冒出来叠成一堆，堆下面展开一块黑牌子、字一个个弹出来，最后整堆压扁收没。",
+    "en": "Four items pop up into a pile, a dark label unfolds beneath it with its text popping in letter by letter, then the whole pile squashes away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "后面上方的物品",
+        "en": "Top back item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "左边的物品",
+        "en": "Left item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "右边的物品",
+        "en": "Right item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "item4",
+      "type": "item",
+      "label": {
+        "zh-CN": "前面中间的物品",
+        "en": "Front centre item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "label": {
+        "zh-CN": "牌子上的字",
+        "en": "Label text"
+      },
+      "group": "content",
+      "default": "250k",
+      "maxLength": 12,
+      "hint": {
+        "zh-CN": "最多 12 个字，一个个弹出来",
+        "en": "Up to 12 characters, popping in one by one"
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false,
+        "bold": true
+      }
+    },
+    {
+      "key": "textColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "字的颜色（上沿）",
+        "en": "Text colour (top)"
+      },
+      "group": "look",
+      "default": "#58E6DE"
+    },
+    {
+      "key": "textColorBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "字的颜色（下沿）",
+        "en": "Text colour (bottom)"
+      },
+      "group": "look",
+      "default": "#4CDDD3"
+    },
+    {
+      "key": "plateOpacity",
+      "type": "number",
+      "label": {
+        "zh-CN": "牌子不透明度",
+        "en": "Label opacity"
+      },
+      "group": "look",
+      "default": 0.62,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.742,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.9,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.325,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup",
+      "hint": {
+        "zh-CN": "每件物品出现时各响一次",
+        "en": "Plays as each item appears"
+      }
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "gold",
+      "name": {
+        "zh-CN": "金锭",
+        "en": "Gold"
+      },
+      "params": {
+        "item1": "minecraft:gold_ingot",
+        "item2": "minecraft:gold_ingot",
+        "item3": "minecraft:gold_ingot",
+        "item4": "minecraft:gold_ingot",
+        "label": "64",
+        "textColor": "#FFF6A0",
+        "textColorBottom": "#FCDB4A"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

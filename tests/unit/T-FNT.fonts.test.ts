@@ -8,7 +8,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseFontJson, parseUnihex, resolveFontProviders } from '../../packages/assets/src/index';
+import { parseFontJson, parseUnihex, resolveFontProviders, stripTrailingCommas } from '../../packages/assets/src/index';
 import { readHexEntries, sniffFontFormat, UserFontStore } from '../../apps/desktop/src/main/resources/fonts';
 import { createLogger } from '../../apps/desktop/src/main/logger';
 import { ResourceService } from '../../apps/desktop/src/main/resources/service';
@@ -62,6 +62,29 @@ describe('T-FNT-1 字体定义里的 unihex 和 filter', () => {
     const f = parseFontJson(JSON.stringify({ providers: [{ type: 'unihex', hex_file: 'minecraft:font/x.hex' }, { type: 'unihex' }] }));
     expect(f.providers).toEqual([]);
     expect(f.skipped).toEqual(['unihex(invalid)', 'unihex(invalid)']);
+  });
+
+  // 1.21.1 自带的 include/unifont.json 在一个说明用的数组末尾有尾逗号；这里是自己拼的同类文本，不是游戏文件
+  it('容忍对象和数组末尾的逗号，字符串里的逗号和转义不动', () => {
+    const text = [
+      '{',
+      '  "__ranges": ["Latin, \\"quoted,]\\"", "Hangul Syllables",],',
+      '  "providers": [',
+      '    { "type": "unihex", "hex_file": "minecraft:font/unifont.zip", "size_overrides": [{ "from": "、", "to": "ヿ", "left": 0, "right": 15, },], },',
+      '  ],',
+      '}',
+    ].join('\r\n');
+    const f = parseFontJson(text);
+    expect(f.skipped).toEqual([]);
+    expect(f.providers).toEqual([{ type: 'unihex', file: 'assets/minecraft/font/unifont.zip', overrides: [{ from: 0x3001, to: 0x30ff, left: 0, right: 15 }] }]);
+    expect(stripTrailingCommas('{"a": ",}", "b": "\\\\",}')).toBe('{"a": ",}", "b": "\\\\"}');
+    expect(stripTrailingCommas('[1, 2 ,\n]')).toBe('[1, 2 \n]');
+  });
+
+  it('尾逗号以外的不合法 JSON 仍然报 invalid-json', () => {
+    for (const bad of ['{"providers": [,]}', '{"providers": [1,,]}', '{,}', '{"providers": []', '{"providers": [] // 注释\n}', "{'providers': []}", '{"a": 1,, }', '[1,] x']) {
+      expect(parseFontJson(bad).skipped, bad).toEqual(['invalid-json']);
+    }
   });
 });
 

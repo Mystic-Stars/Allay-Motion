@@ -2,7 +2,7 @@
 // 可视化编辑和代码编辑改的都是它；预览、导出、“转为模板”都从它生成一份普通的模板代码（compile.ts），
 // 经与内置模板、用户模板同一条装载路径交给引擎 Worker（AGENTS.md 硬性规则 2、3、5）。
 // 文件、进程、线程边界都用这里的 zod schema 校验。
-import { EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, LocalizedStringSchema, PARAM_KEY_RE } from '@allay/template-sdk';
+import { EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, LocalizedStringSchema, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { PathSchema } from './path';
 
@@ -232,7 +232,7 @@ const paramBase = {
   label: LocalizedStringSchema,
   group: z.string().max(64).optional(),
 };
-export const ANIM_PARAM_TYPES = ['number', 'duration', 'block', 'item', 'text', 'color', 'font', 'sound', 'texture'] as const;
+export const ANIM_PARAM_TYPES = ['number', 'duration', 'block', 'item', 'text', 'color', 'font', 'sound', 'texture', 'skin', 'video'] as const;
 export type AnimParamType = (typeof ANIM_PARAM_TYPES)[number];
 export const AnimParamSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...paramBase, type: z.literal('number'), default: finite, min: finite, max: finite, step: finite.positive().optional(), unit: z.string().max(16).optional() }),
@@ -243,6 +243,8 @@ export const AnimParamSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...paramBase, type: z.literal('text'), default: z.string().min(1).max(500), multiline: z.boolean().optional() }),
   z.strictObject({ ...paramBase, type: z.literal('color'), default: hex }),
   z.strictObject({ ...paramBase, type: z.literal('font'), default: FontDefaultSchema }),
+  z.strictObject({ ...paramBase, type: z.literal('skin'), default: SkinValueSchema }),
+  z.strictObject({ ...paramBase, type: z.literal('video'), default: VideoValueSchema }),
   z.strictObject({ ...paramBase, type: z.literal('sound'), default: resourceId }),
   /** 贴图参数（第三轮，图片图层用）：转为模板后用户可以从资源栈选，或选本机图片（manifest 里 allowFile） */
   z.strictObject({ ...paramBase, type: z.literal('texture'), default: textureRef }),

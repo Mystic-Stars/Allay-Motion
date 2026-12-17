@@ -121,7 +121,8 @@ const template: TemplateModule = {
     const cy = num(params.centerY, 0) * stage.height;
     const px = outputPixel(stage);
     const short = Math.min(stage.width, stage.height);
-    const s0 = startScale(kind, stage.width / 2, stage.height / 2, cx, cy, 4 * px);
+    const pixel = bool(params.pixelate, true) ? Math.max(1, num(params.pixelSize, 10)) : 0;
+    const s0 = startScale(kind, stage.width / 2, stage.height / 2, cx, cy, 4 * px, pixel);
     // 停顿的大小：图形的名义大小占画面短边的 linger；不停时按 0.9 算（整个图形刚好进到画面里），再一路收完
     const linger = num(params.linger, 0.3);
     const curve = { s0, sl: ((linger > 0 ? linger : 0.9) * short) / geom.extent, lingerTime: linger > 0 ? num(params.lingerTime, 0.25) : 0 };
@@ -137,7 +138,7 @@ const template: TemplateModule = {
       uTex: { value: texture },
       uHasTex: { value: texture ? 1 : 0 },
       uAnchor: { value: new THREE.Vector2(geom.anchor[0], geom.anchor[1]) },
-      uPix: { value: bool(params.pixelate, true) ? Math.max(1, num(params.pixelSize, 10)) : 0 },
+      uPix: { value: pixel },
       uSmooth: { value: bool(params.pixelate, true) ? 0 : 1 },
       uFill: { value: linearColor(ctx, params.fillColor, '#000000') },
       uFillA: { value: 0 },

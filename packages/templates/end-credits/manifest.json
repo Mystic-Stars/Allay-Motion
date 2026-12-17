@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.end-credits",
+  "version": "1.0.0",
+  "name": { "zh-CN": "片尾滚动", "en": "Credits Roll" },
+  "description": {
+    "zh-CN": "通关后那种片尾名单：压暗的平铺背景慢慢往上走，多行文字从下往上滚，章节标题居中、条目分两栏，四周压暗角。",
+    "en": "The end-of-game credits: a dimmed tiled backdrop drifting upward, lines of text rolling from bottom to top, centered section titles and two-column entries, with a vignette around the edges."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": ["ui", "text", "credits", "outro"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } }
+  ],
+  "params": [
+    { "key": "style", "type": "enum", "label": { "zh-CN": "版本样式", "en": "Version style" }, "hint": { "zh-CN": "Java 版的片尾名单。基岩版没有做", "en": "The Java Edition credits. Bedrock is not implemented" }, "group": "layout", "default": "java", "options": [{ "value": "java", "label": { "zh-CN": "Java 版", "en": "Java Edition" } }] },
+    { "key": "text", "type": "text", "label": { "zh-CN": "名单", "en": "Credits" }, "hint": { "zh-CN": "每行一条，最多 200 行：“# ”开头是章节标题（黄色居中）；“职务 | 名字”分两栏（左灰右白）；其余居中；空行空一行", "en": "One entry per line, up to 200: lines starting with “# ” are section titles (yellow, centered); “Role | Name” makes two columns (gray, white); anything else is centered; blank lines add space" }, "group": "content", "default": { "zh-CN": "# 主演\nSteve\nAlex\n\n# 制作\n剪辑 | 你的名字\n拍摄 | 你的名字\n音乐 | 曲名 - 作者\n\n# 特别感谢\n每一位看到这里的你\n\n\n下期再见！", "en": "# Starring\nSteve\nAlex\n\n# Production\nEditing | Your Name\nFilming | Your Name\nMusic | Title - Artist\n\n# Special Thanks\nEveryone who watched this far\n\n\nSee you next time!" }, "maxLength": 8000, "multiline": true },
+    { "key": "logoImage", "type": "texture", "label": { "zh-CN": "标志图片", "en": "Logo image" }, "hint": { "zh-CN": "放在名单最前面（256 × 44 界面像素的区域）；默认没有", "en": "Shown before the credits (a 256 × 44 GUI-pixel area); none by default" }, "group": "content", "default": "", "allowFile": true },
+    { "key": "showLogo", "type": "boolean", "label": { "zh-CN": "显示游戏标志", "en": "Show the game logo" }, "hint": { "zh-CN": "没选标志图片时，用素材里的游戏标志。默认关", "en": "Uses the game logo from the assets when no logo image is chosen. Off by default" }, "group": "content", "default": false, "visibleWhen": { "key": "logoImage", "equals": "" } },
+    { "key": "font", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "游戏里片尾的字带阴影", "en": "Credits text has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "background", "type": "enum", "label": { "zh-CN": "背景", "en": "Backdrop" }, "hint": { "zh-CN": "泥土（1.20.4 及更早的菜单底，游戏里片尾就是它）、1.20.5 起的菜单底、全景图、自选方块，或纯黑", "en": "Dirt (the pre-1.20.5 menu backdrop the credits used), the 1.20.5+ menu backdrop, the panorama, a block of your choice, or plain black" }, "group": "layout", "default": "dirt", "options": [{ "value": "dirt", "label": { "zh-CN": "泥土", "en": "Dirt" } }, { "value": "menu", "label": { "zh-CN": "菜单底（1.20.5 起）", "en": "Menu backdrop (1.20.5+)" } }, { "value": "panorama", "label": { "zh-CN": "全景图", "en": "Panorama" } }, { "value": "block", "label": { "zh-CN": "自选方块", "en": "Custom block" } }, { "value": "none", "label": { "zh-CN": "纯黑", "en": "Black" } }] },
+    { "key": "backgroundBlock", "type": "block", "label": { "zh-CN": "背景方块", "en": "Backdrop block" }, "group": "layout", "default": "minecraft:stone", "visibleWhen": { "key": "background", "equals": "block" } },
+    { "key": "vignette", "type": "number", "label": { "zh-CN": "暗角", "en": "Vignette" }, "hint": { "zh-CN": "1 是游戏里的深浅，0 不压", "en": "1 matches the game, 0 turns it off" }, "group": "layout", "default": 1, "min": 0, "max": 1.5, "step": 0.05, "ui": "slider" },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；最宽的一行放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when the widest line does not fit" }, "group": "layout", "default": 6, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "fit", "type": "boolean", "label": { "zh-CN": "按时长滚完", "en": "Fit to duration" }, "hint": { "zh-CN": "打开时速度自动算：最后一行在结尾刚好滚出画面；关掉用下面的速度", "en": "When on, the speed is computed so the last line leaves the top right at the end; when off, the speed below is used" }, "group": "timing", "default": true },
+    { "key": "speed", "type": "number", "label": { "zh-CN": "滚动速度", "en": "Scroll speed" }, "hint": { "zh-CN": "界面像素每秒；游戏里是每刻 0.5，即 10", "en": "GUI pixels per second; the game scrolls 0.5 per tick, i.e. 10" }, "group": "timing", "default": 10, "min": 1, "max": 120, "step": 1, "unit": "px/s", "ui": "slider", "visibleWhen": { "key": "fit", "equals": false } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.8, "min": 0.05, "max": 2 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "滚动", "en": "Roll" }, "hint": { "zh-CN": "整段最长 30 秒，长名单请调快速度或分几段", "en": "The whole clip is at most 30 seconds; speed up or split long credits" }, "group": "timing", "default": 12, "min": 0.5, "max": 26 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.8, "min": 0.05, "max": 2 }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "滚动", "en": "Roll" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "episode-credits", "name": { "zh-CN": "一集的片尾名单", "en": "Episode credits" }, "params": { "background": "dirt" } },
+    { "key": "game-speed", "name": { "zh-CN": "游戏原速（每秒 10 界面像素）", "en": "Game speed (10 GUI pixels per second)" }, "params": { "fit": false, "speed": 10, "hold": 20 } },
+    { "key": "panorama-thanks", "name": { "zh-CN": "全景图上的致谢", "en": "Thanks over the panorama" }, "params": { "background": "panorama", "text": { "zh-CN": "# 感谢观看\n\n# 本期出场\nSteve\nAlex\n村民\n\n# 下期预告\n下界要塞探险", "en": "# Thanks for Watching\n\n# Featuring\nSteve\nAlex\nVillager\n\n# Next Time\nRaiding a Nether Fortress" }, "hold": 8 } },
+    { "key": "series-staff", "name": { "zh-CN": "系列制作人员（深板岩背景）", "en": "Series staff (deepslate backdrop)" }, "params": { "background": "block", "backgroundBlock": "minecraft:deepslate", "text": { "zh-CN": "# 制作人员\n策划 | 你的名字\n建筑 | 朋友 A\n红石 | 朋友 B\n剪辑 | 你的名字\n\n# 使用的音乐\n曲名 - 作者\n曲名 - 作者\n\n# 特别感谢\n服务器的所有玩家", "en": "# Staff\nPlanning | Your Name\nBuilding | Friend A\nRedstone | Friend B\nEditing | Your Name\n\n# Music\nTitle - Artist\nTitle - Artist\n\n# Special Thanks\nEveryone on the server" }, "hold": 14 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

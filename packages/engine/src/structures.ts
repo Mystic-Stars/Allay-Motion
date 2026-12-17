@@ -1,0 +1,232 @@
+// ctx.resources.structure()（docs/structures.md 6.2）：宿主给的 StructureData + 烘焙好的方块 → StructureHandle。
+// 网格的规划和建对象在 structure-mesh.ts；这里负责取贴图、按贴图推断渲染类型、逐方块的变换（setBlock）。
+//
+// 逐方块变换：一张 RGBA32F 的数据贴图，每个方块两个像素：(dx, dy, dz, scale)、(cx, cy, cz, opacity)，
+// 顶点着色器按顶点的 blockId 取（texelFetch）。不透明度 < 1 用有序抖动丢片元（4×4 Bayer，阈值按屏幕像素和方块序号定，确定），
+// 不改成半透明混合，整个结构不用排序。没调过 setBlock / setOpacity 的网格不建这张贴图（零开销）。
+import { PLACEHOLDER_TEXTURE } from '@allay/assets';
+import type { StructureHandle, StructureMesh, StructureOptions } from '@allay/template-sdk';
+import * as THREE from 'three';
+import type { EngineResources, Warn } from './resources';
+import { buildStructureObject, planStructureMesh, StructureBudgetError, textureRenderClass } from './structure-mesh';
+import { blockEntityItemCells } from './block-entity-items';
+import { withSignText } from './sign-text';
+
+/** 文字贴图 ID 用的短键（结构 ID 和选项的 FNV-1a） */
+function keyHash(key: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+import type { PlannedStructure } from './structure-payload';
+
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/** 给结构材质加逐方块变换的着色器修补（在方块材质原来的修补之后） */
+function patchStructureMaterial(base: THREE.Material, xform: THREE.DataTexture, width: number, opacity: { value: number }): THREE.Material {
+  const m = base.clone() as THREE.MeshBasicMaterial;
+  const prev = base.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    shader.uniforms.uBlockXform = { value: xform };
+    shader.uniforms.uStructOpacity = opacity;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute float blockId;
+uniform highp sampler2D uBlockXform;
+flat varying float vBlockOpacity;
+flat varying float vBlockId;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+{
+  int bi = int(blockId + 0.5) * 2;
+  vec4 a = texelFetch(uBlockXform, ivec2(bi % ${width}, bi / ${width}), 0);
+  vec4 b = texelFetch(uBlockXform, ivec2((bi + 1) % ${width}, (bi + 1) / ${width}), 0);
+  transformed = (transformed - b.xyz) * a.w + b.xyz + a.xyz;
+  vBlockOpacity = b.w;
+  vBlockId = blockId;
+}`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uStructOpacity;
+flat varying float vBlockOpacity;
+flat varying float vBlockId;
+const float BAYER4[16] = float[16](${BAYER4.map((v) => `${v}.0`).join(', ')});`,
+      )
+      .replace(
+        '#include <alphatest_fragment>',
+        `#include <alphatest_fragment>
+{
+  float k = vBlockOpacity * uStructOpacity;
+  if (k <= 0.0) discard;
+  if (k < 1.0) {
+    ivec2 p = ivec2(gl_FragCoord.xy) + ivec2(int(vBlockId) * 3, int(vBlockId) * 5);
+    float threshold = (BAYER4[(p.y % 4) * 4 + (p.x % 4)] + 0.5) / 16.0;
+    if (k < threshold) discard;
+  }
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => `${base.customProgramCacheKey()}|allay-structure-${width}`;
+  return m;
+}
+
+/** ctx.resources.structure(id, opts)（04-templates.md 4.5、docs/structures.md 6.2） */
+export async function createStructureHandle(resources: EngineResources, id: string, opts: (StructureOptions & { optional?: boolean }) | undefined, warn: Warn, own: (t: THREE.Texture) => void): Promise<StructureHandle | null> {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid structure id');
+  if (opts !== undefined && (typeof opts !== 'object' || opts === null)) throw new TypeError('structure options must be an object');
+  const hide = opts?.hide ?? [];
+  if (!Array.isArray(hide) || hide.length > 1024 || !hide.every((h) => typeof h === 'string')) throw new TypeError('structure hide must be an array of block names');
+  const optional = opts?.optional === true;
+  const fail = (message: string): null => {
+    if (optional) return null;
+    throw new Error(message);
+  };
+  const loaded = await resources.structure(id);
+  if (!loaded) return fail(`structure ${id} is not available`);
+  const shading = opts?.shading !== false;
+  const cutaway = opts?.cutaway === true;
+  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}`;
+  let planned: PlannedStructure;
+  try {
+    planned = await resources.structurePlan(key, async () => {
+      // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
+      const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn);
+      // 营火、宝库上摆的物品：加在那一格后面
+      for (const [i, b] of await blockEntityItemCells(resources, loaded.data, loaded.baked, loaded.data.blockEntities, signs.cells, warn)) signs.cells.set(i, b);
+      // 贴图：烘焙结果里出现的每一张；缺的汇总成一条警告（不逐张刷屏）
+      const ids = new Set<string>();
+      for (const b of [...loaded.baked, ...new Set(signs.cells.values())]) if (b) for (const p of b.parts) for (const c of p.choices) for (const q of c.quads) ids.add(q.texture);
+      const textures = new Map<string, THREE.Texture>();
+      const missing: string[] = [];
+      await Promise.all(
+        [...ids].map(async (t) => {
+          if (t === PLACEHOLDER_TEXTURE) {
+            textures.set(t, resources.placeholderTexture());
+            return;
+          }
+          const tex = await resources.texture(t, warn, true);
+          if (!tex) missing.push(t);
+          textures.set(t, tex ?? resources.placeholderTexture());
+        }),
+      );
+      if (missing.length > 0) warn(`structure ${id}: ${missing.length} textures are missing (${missing.sort().slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}); placeholders are used`);
+      const plan = planStructureMesh(loaded.data, loaded.baked, { shading, hide, renderOf: (t) => textureRenderClass(textures.get(t)!), keepInterior: cutaway, cells: signs.cells });
+      return { plan, textures };
+    });
+  } catch (error) {
+    if (error instanceof StructureBudgetError) return fail(`structure ${id} is too large to draw: ${error.message}`);
+    throw error;
+  }
+  if (!optional) for (const w of loaded.warnings.slice(0, 20)) warn(`structure ${id}: ${w}`);
+  const { plan, textures } = planned;
+  const shared = new Set(textures.values());
+  const build = (): THREE.Group => {
+    const built = buildStructureObject(plan, textures);
+    // 图集是这次建的，跟着这次 setup 释放；几何体、材质随场景释放（disposeScene）
+    built.object.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+      if (mat?.map && !shared.has(mat.map)) own(mat.map);
+    });
+    return built.object;
+  };
+  // 先建一份：绘制调用超预算时在这里就失败
+  let first: THREE.Group | null;
+  try {
+    first = build();
+  } catch (error) {
+    if (error instanceof StructureBudgetError) return fail(`structure ${id} is too large to draw: ${error.message}`);
+    throw error;
+  }
+  const { size, palette, blocks, order } = loaded.data;
+  const [X, , Z] = size;
+
+  return {
+    id,
+    size: [size[0], size[1], size[2]] as const,
+    blockCount: plan.blockCount,
+    warnings: Object.freeze([...loaded.warnings]),
+    block(i) {
+      if (!Number.isInteger(i) || i < 0 || i >= plan.blockCount) throw new RangeError(`block index out of range: ${i}`);
+      const cell = plan.blockCells[i]!;
+      const x = cell % X;
+      const z = Math.floor(cell / X) % Z;
+      const y = Math.floor(cell / (X * Z));
+      const state = palette[blocks[cell]!]!;
+      const bracket = state.indexOf('[');
+      return { x, y, z, name: bracket < 0 ? state : state.slice(0, bracket), step: order ? (order[cell] ?? 0) : 0 };
+    },
+    mesh(): StructureMesh {
+      // 第一次用先建好的那份，之后每次重建（几何体、材质各一份，引擎缓存里的贴图共享）
+      const object = first ?? build();
+      first = null;
+      const count = plan.blockCount;
+      let xform: THREE.DataTexture | null = null;
+      let data: Float32Array | null = null;
+      const structOpacity = { value: 1 };
+      const width = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count) * 2)));
+      const ensure = (): Float32Array => {
+        if (data) return data;
+        const height = Math.max(1, Math.ceil((count * 2) / width));
+        data = new Float32Array(width * height * 4);
+        for (let i = 0; i < count; i++) {
+          const cell = plan.blockCells[i]!;
+          data[i * 8 + 3] = 1; // scale
+          data[i * 8 + 4] = (cell % X) + 0.5;
+          data[i * 8 + 5] = Math.floor(cell / (X * Z)) + 0.5;
+          data[i * 8 + 6] = (Math.floor(cell / X) % Z) + 0.5;
+          data[i * 8 + 7] = 1; // opacity
+        }
+        xform = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
+        xform.magFilter = THREE.NearestFilter;
+        xform.minFilter = THREE.NearestFilter;
+        xform.needsUpdate = true;
+        object.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          const old = m.material as THREE.Material;
+          m.material = patchStructureMaterial(old, xform!, width, structOpacity);
+          old.dispose();
+          // 方块可能被移出几何体的包围球
+          m.frustumCulled = false;
+        });
+        return data;
+      };
+      let dirty = false;
+      return {
+        object,
+        setBlock(i, offset, scale, opacity = 1) {
+          if (!Number.isInteger(i) || i < 0 || i >= count) throw new RangeError(`block index out of range: ${i}`);
+          if (!Array.isArray(offset) || offset.length !== 3) throw new TypeError('offset must be [dx, dy, dz]');
+          const d = ensure();
+          const fin = (v: unknown, dflt: number) => (typeof v === 'number' && Number.isFinite(v) ? v : dflt);
+          d[i * 8] = fin(offset[0], 0);
+          d[i * 8 + 1] = fin(offset[1], 0);
+          d[i * 8 + 2] = fin(offset[2], 0);
+          d[i * 8 + 3] = Math.max(0, fin(scale, 1));
+          d[i * 8 + 7] = Math.min(1, Math.max(0, fin(opacity, 1)));
+          dirty = true;
+        },
+        setOpacity(a) {
+          ensure();
+          structOpacity.value = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 1));
+        },
+        commit() {
+          if (dirty && xform) xform.needsUpdate = true;
+          dirty = false;
+        },
+        dispose() {
+          xform?.dispose();
+          xform = null;
+        },
+      };
+    },
+  };
+}

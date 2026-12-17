@@ -1,0 +1,68 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.map-route",
+  "version": "1.0.0",
+  "name": { "zh-CN": "地图路线", "en": "Map Route" },
+  "description": {
+    "zh-CN": "一张地图滑进角落，玩家标记沿一条路线走到红叉处，身后画出虚线。",
+    "en": "A map slides into a corner and the player marker walks a route to a red X, drawing a dashed line behind it."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["items", "map"],
+  "groups": [
+    { "key": "route", "label": { "zh-CN": "路线", "en": "Route" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "layout", "label": { "zh-CN": "位置", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "points", "type": "text", "multiline": true, "maxLength": 600, "label": { "zh-CN": "路线", "en": "Route" }, "hint": { "zh-CN": "一行一个点“x, y”，地图像素：左上角 0, 0、右下角 128, 128；至少两个点，最多 32 个", "en": "One “x, y” point per line in map pixels: top left 0, 0, bottom right 128, 128; at least two points, up to 32" }, "group": "route", "default": "18, 108\n40, 88\n34, 58\n66, 44\n94, 66\n110, 28" },
+    { "key": "showTarget", "type": "boolean", "label": { "zh-CN": "终点红叉", "en": "Red X at the end" }, "group": "route", "default": true },
+    { "key": "image", "type": "texture", "allowFile": true, "label": { "zh-CN": "地图内容", "en": "Map content" }, "hint": { "zh-CN": "用自己的图当地图上的地形（铺满内容区 128 × 128）；留空就是空白的纸", "en": "Your own picture as the map's terrain (fills the 128 × 128 content area); empty leaves blank paper" }, "group": "look", "default": "" },
+    { "key": "mapTint", "type": "color", "label": { "zh-CN": "纸的颜色", "en": "Paper tint" }, "hint": { "zh-CN": "乘在地图纸面上；白色是原样", "en": "Multiplied onto the map paper; white keeps it as is" }, "group": "look", "default": "#FFFFFF" },
+    { "key": "routeColor", "type": "color", "label": { "zh-CN": "虚线颜色", "en": "Route color" }, "group": "look", "default": "#6B2B14" },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": { "zh-CN": "位置", "en": "Position" },
+      "hint": { "zh-CN": "地图从这一边滑进来", "en": "The map slides in from this side" },
+      "group": "layout",
+      "default": "topRight",
+      "options": [
+        { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+        { "value": "top", "label": { "zh-CN": "上", "en": "Top" } },
+        { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+        { "value": "left", "label": { "zh-CN": "左", "en": "Left" } },
+        { "value": "center", "label": { "zh-CN": "中间", "en": "Center" } },
+        { "value": "right", "label": { "zh-CN": "右", "en": "Right" } },
+        { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+        { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } },
+        { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+      ]
+    },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "一个地图像素对应的设计单位（整张纸 142 个地图像素）；放不下时自动缩小", "en": "Design units per map pixel (the whole sheet is 142 map pixels); shrinks automatically when it does not fit" }, "group": "layout", "default": 3.2, "min": 1, "max": 7, "step": 0.1, "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离（设计单位）", "en": "Distance from the frame edges (design units)" }, "group": "layout", "default": 40, "min": 0, "max": 200, "step": 1 },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "滑入的缓动", "en": "Slide-in easing" }, "group": "timing", "default": "backOut" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "走路线", "en": "Walk" }, "hint": { "zh-CN": "这一段里玩家标记匀速走完路线（前后各留一点停顿）", "en": "The marker walks the whole route at a steady pace during this segment (with a short pause at each end)" }, "group": "timing", "default": 3, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.4, "min": 0.1, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:ui.cartography_table.take_result" },
+    { "key": "arriveSound", "type": "sound", "label": { "zh-CN": "到达音效", "en": "Arrive sound" }, "hint": { "zh-CN": "走到红叉时；不显示红叉时不响", "en": "When the marker reaches the red X; silent when the X is hidden" }, "group": "sound", "default": "minecraft:block.note_block.pling" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "走路线", "en": "Walk" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "treasure", "name": { "zh-CN": "寻宝", "en": "Treasure hunt" }, "params": { "points": "12, 20\n30, 34\n22, 62\n50, 80\n78, 70\n90, 100\n114, 112", "mapTint": "#F2DDB0", "routeColor": "#AA0000" } },
+    { "key": "big-center", "name": { "zh-CN": "画面中间的大地图", "en": "Big map in the center" }, "params": { "anchor": "center", "scale": 6, "hold": 5 } },
+    { "key": "short-trip", "name": { "zh-CN": "短途（左下角、不带红叉）", "en": "Short trip (bottom left, no X)" }, "params": { "anchor": "bottomLeft", "points": "20, 100\n64, 64\n108, 70", "showTarget": false, "hold": 1.8 } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

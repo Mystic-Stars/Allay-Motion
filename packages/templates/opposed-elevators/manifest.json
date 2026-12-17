@@ -1,0 +1,255 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.opposed-elevators",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "对向升降",
+    "en": "Opposed elevators"
+  },
+  "description": {
+    "zh-CN": "三件物品从画面下边先后斜着升上来，到顶后一边摆正一边慢慢落下去，再先后沉出画面下边。",
+    "en": "Three items rise from the bottom edge one after another at a tilt, straighten as they slowly sink back, then drop out of frame in turn."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "左边的物品",
+        "en": "Left item"
+      },
+      "group": "content",
+      "default": "minecraft:gold_ingot",
+      "hint": {
+        "zh-CN": "按原版锭、宝石这类图标摆",
+        "en": "Laid out for icons like vanilla ingots and gems"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "中间的物品",
+        "en": "Middle item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "右边的物品",
+        "en": "Right item"
+      },
+      "group": "content",
+      "default": "minecraft:iron_ingot"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时一件物品约为画高的 39%",
+        "en": "At 1 each item is about 39% of the frame height"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "thickness",
+      "type": "number",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Thickness"
+      },
+      "hint": {
+        "zh-CN": "按物品原来厚度的倍数",
+        "en": "As a multiple of the item's own thickness"
+      },
+      "group": "look",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "label": {
+        "zh-CN": "投影",
+        "en": "Shadow"
+      },
+      "group": "look",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.558,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "停着时的动作按比例伸缩",
+        "en": "The motion while holding stretches with it"
+      },
+      "group": "timing",
+      "default": 1.233,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.458,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "hint": {
+        "zh-CN": "每件出现时各响一次",
+        "en": "Plays once as each item appears"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "gems",
+      "name": {
+        "zh-CN": "宝石",
+        "en": "Gems"
+      },
+      "params": {
+        "item1": "minecraft:emerald",
+        "item2": "minecraft:amethyst_shard",
+        "item3": "minecraft:lapis_lazuli"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

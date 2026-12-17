@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.beacon-beam",
+  "version": "1.0.0",
+  "name": { "zh-CN": "信标光柱", "en": "Beacon Beam" },
+  "description": {
+    "zh-CN": "信标从画面下方升起、射出光柱，光柱越来越宽直到铺满画面；退出时光柱收窄、从上往下熄灭。",
+    "en": "A beacon rises from the bottom of the frame and fires its beam, which widens until it fills the frame; on the way out the beam narrows and goes out from the top down."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["items", "beacon", "light"],
+  "groups": [
+    { "key": "beam", "label": { "zh-CN": "光柱", "en": "Beam" } },
+    { "key": "motion", "label": { "zh-CN": "动画", "en": "Motion" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "color", "type": "color", "label": { "zh-CN": "颜色", "en": "Color" }, "hint": { "zh-CN": "光柱的颜色（乘在贴图上）。游戏里没有染色玻璃时是白色，放了染色玻璃就是那种染料的颜色", "en": "Color of the beam (multiplied onto the texture). White with no glass in the game; stained glass gives the color of its dye" }, "group": "beam", "default": "#FFFFFF", "palette": "dye" },
+    { "key": "glow", "type": "number", "label": { "zh-CN": "外层光晕", "en": "Outer glow" }, "hint": { "zh-CN": "外层半透明光晕的不透明度；游戏里约 0.125", "en": "Opacity of the translucent outer layer; about 0.125 in the game" }, "group": "beam", "default": 0.125, "min": 0, "max": 0.6, "step": 0.005, "ui": "slider" },
+    { "key": "showBeacon", "type": "boolean", "label": { "zh-CN": "画出信标", "en": "Show the beacon" }, "hint": { "zh-CN": "关掉时光柱直接从画面下沿射出", "en": "When off, the beam fires straight from the bottom edge" }, "group": "beam", "default": true },
+    { "key": "origin", "type": "number", "label": { "zh-CN": "水平位置", "en": "Horizontal position" }, "hint": { "zh-CN": "−1 最左，0 正中，1 最右", "en": "−1 is far left, 0 the center, 1 far right" }, "group": "beam", "default": 0, "min": -1, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "scroll", "type": "number", "label": { "zh-CN": "滚动速度", "en": "Scroll speed" }, "hint": { "zh-CN": "贴图向上滚动和内层光柱转动的快慢；1 是游戏里的速度", "en": "How fast the texture scrolls up and the inner beam turns; 1 is the game's speed" }, "group": "motion", "default": 1, "min": 0, "max": 3, "step": 0.05, "ui": "slider" },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "变宽缓动", "en": "Widening easing" }, "hint": { "zh-CN": "光柱变宽的节奏；退出时倒过来收窄", "en": "Pace of the widening; reversed when it narrows on the way out" }, "group": "motion", "default": "quadIn" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1, "min": 0.3, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 0.2, "min": 0, "max": 2 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.7, "min": 0.3, "max": 3 },
+    { "key": "activateSound", "type": "sound", "label": { "zh-CN": "激活音效", "en": "Activate sound" }, "hint": { "zh-CN": "光柱射出时", "en": "When the beam fires" }, "group": "sound", "default": "minecraft:block.beacon.activate" },
+    { "key": "deactivateSound", "type": "sound", "label": { "zh-CN": "熄灭音效", "en": "Deactivate sound" }, "hint": { "zh-CN": "光柱开始熄灭时", "en": "When the beam starts to go out" }, "group": "sound", "default": "minecraft:block.beacon.deactivate" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "red-glass", "name": { "zh-CN": "红色染色玻璃", "en": "Red stained glass" }, "params": { "color": "#B02E26" } },
+    { "key": "light-blue-glass", "name": { "zh-CN": "淡蓝色染色玻璃", "en": "Light blue stained glass" }, "params": { "color": "#3AB3DA" } },
+    { "key": "lime-glass", "name": { "zh-CN": "黄绿色染色玻璃", "en": "Lime stained glass" }, "params": { "color": "#80C71F" } },
+    { "key": "magenta-glass", "name": { "zh-CN": "品红色染色玻璃", "en": "Magenta stained glass" }, "params": { "color": "#C74EBD" } },
+    { "key": "slow", "name": { "zh-CN": "慢速", "en": "Slow" }, "params": { "inDuration": 2.2, "hold": 0.4, "outDuration": 1.6, "scroll": 0.5, "easing": "cubicIn" } },
+    { "key": "beam-only", "name": { "zh-CN": "只有光柱、强光晕", "en": "Beam only, strong glow" }, "params": { "showBeacon": false, "glow": 0.35, "inDuration": 0.7, "outDuration": 0.5 } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

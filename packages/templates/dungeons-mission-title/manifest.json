@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-mission-title",
+  "version": "1.0.0",
+  "name": { "zh-CN": "关卡开场标题", "en": "Mission Intro" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：进入关卡时上方居中的大字任务名，白色粗像素字带深色硬投影，从略大处落定淡入；下面一行金色副标题稍晚进来，停留后一起上浮淡出。",
+    "en": "Minecraft Dungeons style: the big mission name at the top centre when a mission starts, bold white pixel letters with a hard dark shadow, settling in from slightly larger; a gold subtitle follows, then both rise and fade out."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": ["dungeons", "title", "mission"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "文字", "en": "Text" } },
+    { "key": "style", "label": { "zh-CN": "样式", "en": "Style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "motion", "label": { "zh-CN": "动作", "en": "Motion" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "title", "type": "text", "label": { "zh-CN": "任务名", "en": "Mission name" }, "group": "content", "default": { "zh-CN": "苦力怕森林", "en": "Creeper Woods" }, "maxLength": 60 },
+    { "key": "subtitle", "type": "text", "label": { "zh-CN": "副标题", "en": "Subtitle" }, "hint": { "zh-CN": "地区或任务目标；留空则不显示", "en": "Region or objective; leave empty to hide" }, "group": "content", "default": { "zh-CN": "找到村民", "en": "Find the villagers" }, "maxLength": 80 },
+    { "key": "ornament", "type": "boolean", "label": { "zh-CN": "装饰线", "en": "Ornament lines" }, "hint": { "zh-CN": "副标题两边画两条带菱形的细线（凭记忆，没找到截图）", "en": "Two thin lines with diamonds beside the subtitle (from memory; no screenshot found)" }, "group": "content", "default": false },
+    { "key": "titleColor", "type": "color", "label": { "zh-CN": "任务名颜色", "en": "Name color" }, "group": "style", "default": "#FFFFFF" },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "任务名字体", "en": "Name font" }, "hint": { "zh-CN": "游戏里是粗的像素风大写字；默认用游戏字体加粗近似。投影另外画，这里的投影开关不用", "en": "The game uses bold pixel-style capitals; approximated with the game font in bold. The shadow is drawn separately, so the shadow switch here is unused" }, "group": "style", "default": { "family": "embedded:default", "bold": true } },
+    { "key": "titleShadow", "type": "boolean", "label": { "zh-CN": "任务名投影", "en": "Name shadow" }, "group": "style", "default": true },
+    { "key": "shadowColor", "type": "color", "label": { "zh-CN": "投影颜色", "en": "Shadow color" }, "hint": { "zh-CN": "游戏里几乎是黑的（截图取色 #150C0D）", "en": "Almost black in the game (sampled #150C0D)" }, "group": "style", "default": "#150C0D", "visibleWhen": { "key": "titleShadow", "equals": true } },
+    { "key": "subtitleColor", "type": "color", "label": { "zh-CN": "副标题颜色", "en": "Subtitle color" }, "group": "style", "default": "#F3CD4E" },
+    { "key": "subtitleFont", "type": "font", "label": { "zh-CN": "副标题字体", "en": "Subtitle font" }, "group": "style", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "ornamentColor", "type": "color", "label": { "zh-CN": "装饰线颜色", "en": "Ornament color" }, "group": "style", "default": "#F3CD4E", "visibleWhen": { "key": "ornament", "equals": true } },
+    { "key": "position", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "top", "options": [
+      { "value": "top", "label": { "zh-CN": "上方居中", "en": "Top centre" } },
+      { "value": "center", "label": { "zh-CN": "画面中间", "en": "Centre" } }
+    ] },
+    { "key": "titleScale", "type": "number", "label": { "zh-CN": "文字大小", "en": "Text size" }, "hint": { "zh-CN": "1 是游戏在 1080p 时的大小", "en": "1 is the in-game size at 1080p" }, "group": "layout", "default": 1, "min": 0.4, "max": 2, "step": 0.05, "ui": "slider" },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "整体大小", "en": "Overall size" }, "hint": { "zh-CN": "整块（文字和间距）一起缩放；放不下时自动缩小", "en": "Scales the whole block; shrinks automatically when it does not fit" }, "group": "layout", "default": 1, "min": 0.3, "max": 2, "step": 0.05, "ui": "slider" },
+    { "key": "grow", "type": "number", "label": { "zh-CN": "进来时放大", "en": "Grow on entry" }, "hint": { "zh-CN": "任务名从大多少落到原大（0.12 = 大 12%）", "en": "How much larger the name starts before settling (0.12 = 12%)" }, "group": "motion", "default": 0.12, "min": 0, "max": 1, "step": 0.01 },
+    { "key": "riseDistance", "type": "number", "label": { "zh-CN": "退出时上浮", "en": "Rise on exit" }, "hint": { "zh-CN": "参考像素", "en": "Reference pixels" }, "group": "motion", "default": 40, "min": 0, "max": 300, "step": 1 },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "group": "timing", "default": 0.6, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 2.6, "min": 0.2, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "group": "timing", "default": 0.6, "min": 0.05, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "开场音效", "en": "Intro sound" }, "hint": { "zh-CN": "标题进来时播放；用 Java 版信标启动的低音代替（游戏里是哪个声音没核实）", "en": "Plays as the title enters; the Java Edition beacon activation stands in (the game's sound is unverified)" }, "group": "sound", "default": "minecraft:block.beacon.activate" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "ornamented", "name": { "zh-CN": "带装饰线", "en": "With ornaments" }, "params": { "title": { "zh-CN": "仙人掌峡谷", "en": "Cacti Canyon" }, "subtitle": { "zh-CN": "沙漠神殿", "en": "Desert Temple" }, "ornament": true } },
+    { "key": "center-big", "name": { "zh-CN": "画面中间、大字", "en": "Centre, large" }, "params": { "position": "center", "titleScale": 1.4, "subtitle": { "zh-CN": "", "en": "" } } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": true }, "subtitleFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.subscribe-button",
+  "version": "1.0.0",
+  "name": { "zh-CN": "订阅按钮", "en": "Subscribe Button" },
+  "description": {
+    "zh-CN": "一个游戏样式的按钮滑上来，指针移过去按下，文字从“订阅”变成“已订阅”，旁边的钟像被敲响那样摇起来。",
+    "en": "A game-style button slides up, a pointer moves over and clicks it, the text turns from “Subscribe” to “Subscribed”, and the bell beside it swings as if rung."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["channel", "button", "reminder"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" }, "collapsed": true },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "label", "type": "text", "label": { "zh-CN": "按下前的文字", "en": "Label before" }, "group": "content", "default": { "zh-CN": "订阅", "en": "Subscribe" }, "maxLength": 32 },
+    { "key": "labelAfter", "type": "text", "label": { "zh-CN": "按下后的文字", "en": "Label after" }, "group": "content", "default": { "zh-CN": "已订阅", "en": "Subscribed" }, "maxLength": 32 },
+    { "key": "afterStyle", "type": "enum", "label": { "zh-CN": "按下后的按钮", "en": "Button after the click" }, "hint": { "zh-CN": "变成不可用的灰色，或者保持原样", "en": "Turn into the greyed-out disabled look, or stay as it was" }, "group": "content", "default": "disabled", "options": [{ "value": "disabled", "label": { "zh-CN": "变灰", "en": "Greyed out" } }, { "value": "normal", "label": { "zh-CN": "不变", "en": "Unchanged" } }] },
+    { "key": "showBell", "type": "boolean", "label": { "zh-CN": "显示钟", "en": "Show bell" }, "hint": { "zh-CN": "按钮右边的钟，按下后摇起来", "en": "The bell to the right of the button, swinging after the click" }, "group": "content", "default": true },
+    { "key": "cursor", "type": "boolean", "label": { "zh-CN": "画指针", "en": "Draw pointer" }, "hint": { "zh-CN": "关掉时按钮自己按下", "en": "When off, the button clicks by itself" }, "group": "content", "default": true },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "bottom", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 16, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位；放不下时自动缩小", "en": "Design units per GUI pixel; shrinks automatically when it does not fit" }, "group": "layout", "default": 9, "min": 1, "max": 16, "step": 1, "ui": "slider" },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "按钮字体", "en": "Button font" }, "hint": { "zh-CN": "游戏按钮上的字带阴影", "en": "Game button text has a shadow" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "指针移过去、按下、钟摇都在这一段里", "en": "The pointer moving over, the click and the bell all happen here" }, "group": "timing", "default": 2.6, "min": 0.4, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.4, "min": 0.1, "max": 3 },
+    { "key": "pressAt", "type": "number", "label": { "zh-CN": "按下的时刻", "en": "Click at" }, "hint": { "zh-CN": "在停留阶段里的位置（0–1）；画指针时至少等指针走到", "en": "Position within the hold (0–1); with the pointer, never before it arrives" }, "group": "timing", "default": 0.45, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "clickSound", "type": "sound", "label": { "zh-CN": "按下的声音", "en": "Click sound" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "按下的音量", "en": "Click volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "bellSound", "type": "sound", "label": { "zh-CN": "钟声", "en": "Bell sound" }, "group": "sound", "default": "minecraft:block.bell.use", "visibleWhen": { "key": "showBell", "equals": true } },
+    { "key": "bellVolume", "type": "number", "label": { "zh-CN": "钟声音量", "en": "Bell volume" }, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "showBell", "equals": true } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "follow", "name": { "zh-CN": "关注（不变灰）", "en": "Follow (stays lit)" }, "params": { "label": { "zh-CN": "关注", "en": "Follow" }, "labelAfter": { "zh-CN": "已关注", "en": "Following" }, "afterStyle": "normal" } },
+    { "key": "corner-auto", "name": { "zh-CN": "右下角、没有指针", "en": "Bottom right, no pointer" }, "params": { "anchor": "bottomRight", "cursor": false, "guiScale": 7, "pressAt": 0.3 } },
+    { "key": "join-no-bell", "name": { "zh-CN": "加入（没有钟）", "en": "Join (no bell)" }, "params": { "label": { "zh-CN": "加入", "en": "Join" }, "labelAfter": { "zh-CN": "已加入", "en": "Joined" }, "showBell": false, "anchor": "center", "guiScale": 12 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "labelFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

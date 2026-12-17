@@ -42,6 +42,12 @@ void main() {
 /** 超采样倍数（每边） */
 export const SUPERSAMPLE = 2;
 
+/**
+ * 当前渲染的一个输出像素在 sceneRT 里有几个像素（每边，即实际的超采样倍数）。按输出像素取样的材质（ctx.text.create 的 crisp）
+ * 共用这个 uniform；每次渲染子帧前由 FramePipeline 写入。
+ */
+export const outputPixelUniform: { value: number } = { value: SUPERSAMPLE };
+
 // 把 sceneRT 的 uScale × uScale 个像素按固定顺序平均，乘上权重（1/N）累积进 accumRT
 const ACCUMULATE = /* glsl */ `
 precision highp float;
@@ -256,6 +262,7 @@ export class FramePipeline {
     this.accumulate.uniforms.tSrc!.value = this.sceneRT.texture;
     this.accumulate.uniforms.uWeight!.value = 1 / n;
     this.accumulate.uniforms.uScale!.value = this.scale;
+    outputPixelUniform.value = this.scale;
     for (let k = 0; k < n; k++) {
       opts.update(opts.times[k]!);
       renderer.setRenderTarget(this.sceneRT);

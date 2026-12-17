@@ -598,6 +598,18 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/belt-loadout:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/block-fall:
     devDependencies:
       '@allay/template-sdk':
@@ -671,6 +683,18 @@ importers:
         version: 6.0.3
 
   packages/templates/cake-celebrate:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/charmed-sockets:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -778,6 +802,30 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/corner-peek:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/cornerstone-turn:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/countdown:
     devDependencies:
       '@allay/template-sdk':
@@ -826,6 +874,18 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/crystal-lobby:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/death-screen:
     devDependencies:
       '@allay/template-sdk':
@@ -850,7 +910,367 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/display-row:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/door-shut:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-artifact-cooldown:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-boss-health:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-boss-intro:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-camp-merchant:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-chest-burst:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-coop-players:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-downed-revive:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-emerald-counter:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-enchant-item:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-hud-bar:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-inventory:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-inventory-ii:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-item-details:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-item-unlocked:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-level-up:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-loot-beam:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-map-overlay:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-mini-inventory:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-mission-complete:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-mission-loading:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-mission-select:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-mission-title:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-objective-banner:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-portal-warp:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-rune-found:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-soul-gauge:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-world-map:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/edge-on-token:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/effect-expiry:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -875,6 +1295,18 @@ importers:
         version: 6.0.3
 
   packages/templates/elder-guardian-curse:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/element-milestones:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -923,6 +1355,30 @@ importers:
         version: 6.0.3
 
   packages/templates/ender-pearl-warp:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/equivalence-pair:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/evolving-crest:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -994,6 +1450,42 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/floating-five:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/foil-drift:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/frame-collapse:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/furnace-smelt:
     devDependencies:
       '@allay/template-sdk':
@@ -1042,7 +1534,43 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/halo-backplate:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/hinge-split:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/hotbar-switch:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/hover-spark-token:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1079,6 +1607,42 @@ importers:
         version: 6.0.3
 
   packages/templates/intro-logo:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/inventory-nameplate:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/item-merge:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/item-rain:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1162,6 +1726,18 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/labelled-cache:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/lightning-flash:
     devDependencies:
       '@allay/template-sdk':
@@ -1210,6 +1786,30 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/locator-tab:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/loot-pile:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/map-route:
     devDependencies:
       '@allay/template-sdk':
@@ -1235,6 +1835,18 @@ importers:
         version: 6.0.3
 
   packages/templates/mask-iris:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/milestone-shelves:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1282,7 +1894,55 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/opposed-elevators:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/orbital-trio:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/ore-chip:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/painting-zoom:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/paired-offer:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1307,6 +1967,18 @@ importers:
         version: 6.0.3
 
   packages/templates/pause-menu:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/picture-tally:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1354,6 +2026,30 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/pocket-find:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/polished-facet:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/portal-gate:
     devDependencies:
       '@allay/template-sdk':
@@ -1378,7 +2074,67 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/prism-fragments:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/quantity-tab:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/quartermaster-register:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/ripple-parade:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/riptide-vortex:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/sample-quartet:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1427,6 +2183,18 @@ importers:
         version: 6.0.3
 
   packages/templates/server-list-entry:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/seven-place-lock:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1522,6 +2290,18 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/specimen-loupe:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/speedrun-timer:
     devDependencies:
       '@allay/template-sdk':
@@ -1546,7 +2326,43 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/stockroom-fill:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/structure-reveal:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/subscribe-button:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/swap-sleeve:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1583,6 +2399,18 @@ importers:
         version: 6.0.3
 
   packages/templates/target-hit:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/ten-bin-inventory:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1642,6 +2470,30 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/treasure-ring:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/triple-pickup:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/tunnel-rush:
     devDependencies:
       '@allay/template-sdk':
@@ -1655,6 +2507,18 @@ importers:
         version: 6.0.3
 
   packages/templates/typewriter-caption:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/vacant-sockets:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*

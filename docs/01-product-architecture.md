@@ -25,18 +25,19 @@ Allay Motion（悦灵动画）是一个桌面应用，给 Minecraft 视频创作
 - 中文和英文；深色和浅色主题。
 - Windows x64 安装包。
 - 自动更新：从本仓库 GitHub / GitCode 的 Release 检查并下载新版本，可在设置里关闭（仓库所有者于 2026-11-14 要求加入，`docs/decisions.md`“自动更新”）。
+- 结构：导入 `.litematic`、`.schem`、`.nbt`，选用用户游戏文件里的原版零件，也可按种子拼装原版结构，应用内搭建（上帝视角、第一人称），搭建动画；结构里的方块按运行时从资源栈读到的方块状态和模型 JSON 画（用户于 2026-11-30 经主控要求加入，`docs/structures.md`、`docs/decisions.md`“结构与方块模型”）。原来“v1 不做”里有“读取资源包自带的模型 JSON”。
 
 **v1 不做**
 
 | 不做 | 原因 |
 |---|---|
-| 关键帧时间轴、可视化模板编辑器 | 工作量相当于再做一个产品。v1 的“自定义”由预设、派生模板、脚本模板承担 |
+| 通用关键帧时间轴、可视化模板编辑器 | 工作量相当于再做一个产品。v1 的“自定义”由预设、派生模板、脚本模板承担。结构编辑器和搭建动画（只有镜头路径点，不是通用时间轴）由用户 2026-11-30 要求加入，见 `docs/structures.md` 13 |
 | 多图层合成 | 同上。一个工程只有一个模板 |
 | 导入用户的视频并对画面本身做变形 | 需要视频解码和合成。v1 只输出盖在上面的叠加层 |
 | 账号、云同步、在线模板市场、遥测 | v1 不联网（例外只有用户触发的原版素材下载和自动更新，`docs/decisions.md` M2a、“自动更新”）。原来这一行还写着“自动更新” |
 | Linux 安装包 | 代码保持可移植，但 v1 只在 Windows 和 macOS 上构建。macOS 的 dmg、zip 由仓库所有者于 2026-11-14 要求加入（`docs/decisions.md`“macOS 构建”），原来这一行写的是“macOS、Linux 安装包” |
 | 基岩版资源包；1.12 及更早的 Java 版资源包 | 格式不同 |
-| 读取资源包自带的模型 JSON | v1 用应用自带的方块目录 |
+| 结构里的实体、容器物品和未支持的方块实体内容 | 旗帜、告示牌、陶罐等已支持的展示字段见 `docs/structures.md` 3.2 |
 
 ## 1.3 技术栈
 
@@ -137,6 +138,7 @@ docs/
    开发模式额外放行本机的开发服务器。
 3. **会话级网络拦截**：`session.webRequest.onBeforeRequest` 取消一切不是 `app:`、`blob:`、`data:`、`devtools:`（以及开发模式下本机开发服务器）的请求。这是模板脚本无法外传数据的真正保证。
 4. 拒绝一切新窗口（`setWindowOpenHandler`）、一切页面跳转（`will-navigate`）、一切权限请求。
+   **唯一的具名例外**（用户 2026-12-01 同意）：主窗口主框架、自家页面（`app://renderer` 或开发服务器）发起的 `pointerLock`，结构编辑器第一人称转视角要锁定鼠标。别的权限、子框架、别的窗口发起的 `pointerLock` 照旧拒绝（`security-policy.ts` 的 `isPermissionAllowed`，T-ARC-8）。
 5. preload 只暴露一个有类型的 `window.allay`。主进程的每个 IPC 处理函数都用 zod 校验入参，并确认调用来自主窗口的主框架。
 6. **渲染进程不能让主进程读写任意路径。** 路径只有三个来源：主进程自己弹出的文件对话框；拖放的文件（preload 里用 `webUtils.getPathForFile` 取路径，暴露给页面的函数只接收 `File` 对象）；应用数据目录下的固定位置。
 7. 引擎 Worker 拿不到 `window.allay`，并在装载模板前删掉联网和存储相关的全局对象（`02-engine.md` 2.4）。
@@ -170,7 +172,11 @@ docs/
 | `project` | `create`、`open`、`openRecent`、`save`、`saveAs`、`recents` |
 | `templates` | `list`、`read`（manifest 和代码）、`readAsset`、`install`、`installDropped(file)`、`remove`、`exportPackage` |
 | `presets` | `list`、`save`、`remove`、`importFile`、`exportFile` |
-| `resources` | `layers`、`stamp`、`read(path)`、`list(prefix)`、`detectMinecraft`、`setVanilla`、`addPack`、`addDroppedPack(file)`、`removeLayer`、`reorder`、`setEnabled`、`onChanged` |
+| `resources` | `layers`、`stamp`、`read(path)`、`readMany(paths)`（方块状态、物品定义、方块和物品模型 JSON，见 `docs/structures.md` 4.3）、`readTexture(id)`（贴图 PNG 与同层 `.mcmeta`）、`gameLang()`（桌面端，返回 `{ zh, en }` 两份按前缀筛选的游戏语言表，各自可为 `null`）、`blockNames()`（同一份缓存中的方块名）、`list(prefix)`、`detectMinecraft`、`setVanilla`、`addPack`、`addDroppedPack(file)`、`removeLayer`、`reorder`、`setEnabled`、`onChanged` |
+| `videos` | `import()`（主进程选 MP4、WebM、MOV、MKV），返回 `{ok:true, video}`、`{canceled:true}` 或 `{ok:false, error}`。`list()` 返回元数据，`frame(id, frameIndex, maxEdge)` 返回 `{width,height,rgba}`，帧号从零开始，最长边 16–4096。`remove(id)` 返回是否删除，`rename(id,name)` 返回元数据或 `null`，`onChanged(cb)` 广播 `[id]` 并返回取消订阅函数 |
+| `skins` | `import()`（主进程选 PNG，返回 `{ok:true, skin}`、`{canceled:true}` 或 `{ok:false, error}`）、`list()`（元数据数组）、`read(id)` 和 `readDefault(model)`（PNG 字节或 `null`）、`remove(id)`（是否删除）、`rename(id, name)`（更新后的元数据或 `null`）、`onChanged(cb)`（所有窗口收到 `[id]`，返回取消订阅函数） |
+| `recipes` | `list()`（桌面端，从已授权且启用的原版基底读取配方，返回版本、配方表和跳过数，见 `docs/structures.md` 4.3） |
+| `structures` | `vanillaPools()`（当前原版基底的 jigsaw 结构及默认深度）、`assemble({structure 或 startPool, seed, depth?, maxSize?})`（存入用户结构库，返回条目和拼装统计，见 `docs/structures.md` 14）、`list`、`info(id)`、`read(id)`（含物品栏，无快照时为 `null`）、`import`、`importDropped(file)`、`remove(id)`、`save(request)`（可传 `inventory` 和 `replaces`）、`rename(id, name)`、`export(id, format)`（主进程弹保存对话框）、`onChanged(cb)`（所有窗口接收已变更的用户 ID，返回取消订阅函数，见 `docs/structures.md` 4.3） |
 | `files` | `pickImage`、`read(ref)`（用户为 `texture` 参数选的图片） |
 | `export` | `start`、`writeFrame`、`writeAudio`、`finish`、`cancel`、`probeEncoders`、`ffmpegInfo` |
 | `cache` | `getThumb`、`putThumb`、`clear`、`usage` |
@@ -188,11 +194,16 @@ settings.json          设置，包括资源栈的配置和上次选的游戏目
 presets/               预设
 templates/<id>/<版本>/  用户安装的模板
 packs/                 用户添加的资源包（zip 按内容哈希命名）
+structures/            用户导入的结构（按内容哈希命名，docs/structures.md 4.2）
+videos/<sha256>/       用户视频原文件 source 和版本化 meta.json（含尺寸、帧率、帧数、时长和 alpha）
+skins/<sha256>/        用户皮肤的 skin.png 和 meta.json（显示名、尺寸和首次导入时间）
 cache/thumbs/          缩略图和模板封面，可随时清空
 logs/
 ```
 
 - 资源栈是**应用级**的设置，不随工程保存。
+- `video` 参数仅存 `null` 或 `{id, loop, offset, speed}`。工程沿用当前格式版本，视频字节留在应用数据目录。打开时 `missingVideos` 列出工程参数及动画参数默认值中缺失的 `{key, id}`，同一键和哈希只报一次。重新导入相同内容后可恢复。
+- `skin` 参数把来源、模型及用户皮肤的内容哈希存入工程，图片保存在本机皮肤库。打开时 `missingSkins` 列出缺失的 `{key, id}`（含动画参数默认值）；保留引用，显示时可用同模型的默认皮肤，重新导入原图即可恢复。旧工程仍按原版本读取。
 - 所有 JSON 文件都带 `formatVersion`，写入采用“先写临时文件再改名”。
 
 工程文件 `.allay`（JSON）：
@@ -223,19 +234,25 @@ logs/
 |---|---|
 | `pnpm dev` | 启动开发模式的应用 |
 | `pnpm typecheck` / `pnpm lint` | 类型检查 / 代码与依赖方向检查 |
-| `pnpm test` | 单元测试（Vitest） |
-| `pnpm test:engine` | 引擎和模板的渲染测试（在真实 Chromium 里跑 WebGL） |
+| `pnpm test` | 单元测试（Vitest），加 GitCode 同步脚本的 Node 测试 |
+| `pnpm test:engine` | 引擎和模板的渲染测试（在真实 Chromium 里跑 WebGL）；内置模板默认跑抽样验收，可用 `ALLAY_TPL_SHARD="i/n"` 分片、`ALLAY_TPL_ONLY` 指定模板 |
+| `pnpm test:engine:templates` | 只跑内置模板的引擎测试（`tests/engine/templates.spec.ts`），CI 的“模板引擎测试”作业用它 |
+| `pnpm test:engine:stress` | 内置模板的全帧全量压力测试（设 `ALLAY_TPL_STRESS=1` 跑上一条）；不在 `pnpm check` 和日常 CI 里，按需手动运行 |
 | `pnpm test:export` | 导出的编码与回读测试（需要 FFmpeg） |
+| `pnpm test:website` | 构建官网并跑冒烟测试 |
 | `pnpm test:e2e` | Playwright 驱动 Electron 的端到端测试 |
-| `pnpm check` | 以上全部，加来源登记检查和许可检查 |
-| `pnpm assets:gen` | 重新生成内置素材 |
+| `pnpm check:provenance` / `pnpm check:licenses` | 素材来源登记检查 / 依赖许可检查 |
+| `pnpm check` | 依次跑类型检查、lint、`test`、`test:engine`、`test:export`、来源登记检查、许可检查、`test:website`、`test:e2e`（不含 `test:engine:stress`） |
+| `pnpm check:removable` | 移除 `packages/optional` 后 `pnpm check` 照常通过；日常 CI 不跑，手动触发 CI 时勾选 |
+| `pnpm assets:gen` | 占位，尚未实现：范围变更后不内置贴图和音效（`decisions.md` M2a），运行时只打印说明 |
 | `pnpm templates:build` | 打包内置模板 |
 | `pnpm mascot:bake` | 烘焙悦灵图集和图标 |
-| `pnpm ffmpeg:fetch` | 下载并校验固定版本的 FFmpeg |
-| `pnpm dist` | 生成 Windows 安装包 |
+| `pnpm ffmpeg:fetch` | 下载并校验固定版本的 FFmpeg（macOS 上从官方源码编译） |
+| `pnpm licenses:gen` | 依赖变了之后重新生成第三方许可清单 |
+| `pnpm dist` | 按当前机器打包并跑打包后的检查：Windows 上生成 x64 安装包，macOS 上生成本机架构的 dmg 和 zip |
 
 - TypeScript 严格模式，不用 `any`；跨进程和跨线程的边界都有 schema。
-- CI（`.github/workflows/ci.yml`，Windows）跑 `pnpm check`，内置模板的引擎测试分成 8 份，第 2–8 份另由七个作业并行跑；`pnpm dist` 在发版工作流（`release.yml`）里跑，Windows 和 macOS 各自打包。CI 上的 WebGL 是软件渲染，基准图比较按 `04-templates.md` 4.11 放宽。
+- CI（`.github/workflows/ci.yml`，Windows）跑 `pnpm check`，内置模板的引擎测试默认跑抽样验收、分成 2 份：第 1 份随 `pnpm check` 跑，第 2 份另由“模板引擎测试”作业并行跑；全量压力测试不在 CI 里。`pnpm dist` 在发版工作流（`release.yml`）里跑，Windows 和 macOS 各自打包。CI 上的 WebGL 是软件渲染，基准图比较按 `04-templates.md` 4.11 放宽。
 - 找不到 WebGL2 时，应用显示一个说明页（显卡或驱动不支持）并附诊断信息，不白屏。
 
 ## 1.11 验收测试
@@ -249,3 +266,4 @@ logs/
 | T-ARC-5 | 一个在 `update` 里死循环的测试模板 | 看门狗在时限内终止并重建 Worker；期间界面主线程没有超过 100 ms 的卡顿；界面给出“模板无响应” |
 | T-ARC-6 | 向每个 IPC 方法发畸形参数；请求读取对话框没有授权过的路径 | 全部被拒绝，主进程不崩溃 |
 | T-ARC-7 | 打包后的应用在参考机器上冷启动 | 启动画面 0.5 秒内出现；3 秒内主界面可交互 |
+| T-ARC-8 | 权限请求：主窗口主框架的 `pointerLock`；其余每种权限；子框架、别的窗口、外部页面的 `pointerLock` | 只有第一种放行，其余全部拒绝 |

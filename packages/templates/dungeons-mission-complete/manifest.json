@@ -1,0 +1,70 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-mission-complete",
+  "version": "1.0.0",
+  "name": { "zh-CN": "关卡完成结算", "en": "Mission Complete" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格的结算画面：画面压暗，金色“任务完成”和大字任务名砸下来；中间的金色菱形徽记和等级牌弹出，一个大数字跳涨；左下的经验条涨（可以升级）、四个结果格子依次升起；最后右下的奖励弹出。",
+    "en": "Minecraft Dungeons style results screen: the scene dims, a gold “Mission Complete” and the big mission name slam in; a gold diamond emblem and level badge pop up with a big counting number; the progress bar fills (and can level up), four result boxes rise in turn, and a reward pops in at the bottom right."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": ["dungeons", "results", "mission"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "文字和数字", "en": "Text and numbers" } },
+    { "key": "progress", "label": { "zh-CN": "经验条", "en": "Progress bar" } },
+    { "key": "reward", "label": { "zh-CN": "徽记和奖励", "en": "Emblem and reward" } },
+    { "key": "style", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "kicker", "type": "text", "label": { "zh-CN": "小标题", "en": "Kicker" }, "group": "content", "default": { "zh-CN": "任务完成", "en": "Mission Complete" }, "maxLength": 40 },
+    { "key": "title", "type": "text", "label": { "zh-CN": "任务名", "en": "Mission name" }, "group": "content", "default": { "zh-CN": "苦力怕森林", "en": "Creeper Woods" }, "maxLength": 60 },
+    { "key": "player", "type": "text", "label": { "zh-CN": "玩家名", "en": "Player name" }, "hint": { "zh-CN": "徽记下面那行；留空则不显示", "en": "The line under the emblem; leave empty to hide" }, "group": "content", "default": { "zh-CN": "玩家", "en": "Player" }, "maxLength": 32 },
+    { "key": "headline", "type": "text", "label": { "zh-CN": "大数字", "en": "Headline number" }, "hint": { "zh-CN": "徽记下面跳涨的数字（可带后缀，如“87%”）", "en": "The counting number under the emblem (a suffix such as “87%” is fine)" }, "group": "content", "default": "30866", "maxLength": 20 },
+    { "key": "headlineLabel", "type": "text", "label": { "zh-CN": "大数字的说明", "en": "Headline label" }, "group": "content", "default": { "zh-CN": "造成的伤害", "en": "Damage dealt" }, "maxLength": 40 },
+    { "key": "resultsLabel", "type": "text", "label": { "zh-CN": "结果标题", "en": "Results heading" }, "group": "content", "default": { "zh-CN": "任务结果", "en": "Mission Results" }, "maxLength": 40 },
+    { "key": "stats", "type": "text", "label": { "zh-CN": "结果格子", "en": "Result boxes" }, "hint": { "zh-CN": "一行一格，“说明=数值”，最多 4 格；数值是数字时会跳涨", "en": "One box per line as “label=value”, up to 4; numeric values count up" }, "group": "content", "default": { "zh-CN": "治疗量=1240\n击败的生物=87%\n造成的伤害=30866\n倒下的玩家=1", "en": "Healed=1240\nMobs defeated=87%\nDamage dealt=30866\nPlayers lost=1" }, "maxLength": 400, "multiline": true },
+    { "key": "barLabel", "type": "text", "label": { "zh-CN": "条左边的字", "en": "Bar label" }, "group": "progress", "default": { "zh-CN": "经验", "en": "XP" }, "maxLength": 12 },
+    { "key": "xpFrom", "type": "number", "label": { "zh-CN": "起始", "en": "From" }, "hint": { "zh-CN": "开始时条的比例", "en": "Fill at the start" }, "group": "progress", "default": 0.05, "min": 0, "max": 1, "step": 0.01 },
+    { "key": "xpTo", "type": "number", "label": { "zh-CN": "涨到", "en": "To" }, "hint": { "zh-CN": "大于 1 时跨过升级：1.3 是升一级、再涨到 30%（最多升 5 级）", "en": "Above 1 crosses a level: 1.3 means one level up and then 30% (up to 5 levels)" }, "group": "progress", "default": 0.62, "min": 0, "max": 6, "step": 0.01 },
+    { "key": "rank", "type": "integer", "label": { "zh-CN": "当前称号等级", "en": "Current rank" }, "hint": { "zh-CN": "条右上显示“下一级”时加 1，升级后再加", "en": "The label above the bar shows this plus one, and steps up on each level" }, "group": "progress", "default": 15, "min": 0, "max": 9999 },
+    { "key": "nextLabel", "type": "text", "label": { "zh-CN": "条右上的字", "en": "Next-rank label" }, "group": "progress", "default": { "zh-CN": "下一级称号：", "en": "Next rank: " }, "maxLength": 30 },
+    { "key": "barColor", "type": "color", "label": { "zh-CN": "条的颜色", "en": "Bar color" }, "group": "progress", "default": "#E84E2C" },
+    { "key": "level", "type": "integer", "label": { "zh-CN": "等级", "en": "Level" }, "hint": { "zh-CN": "徽记左上六边形里的数字", "en": "The number in the hexagon badge" }, "group": "reward", "default": 89, "min": 0, "max": 9999 },
+    { "key": "levelLabel", "type": "text", "label": { "zh-CN": "等级牌的字", "en": "Badge label" }, "group": "reward", "default": { "zh-CN": "等级", "en": "LEVEL" }, "maxLength": 12 },
+    { "key": "badgeColor", "type": "color", "label": { "zh-CN": "等级牌颜色", "en": "Badge color" }, "group": "reward", "default": "#8B3FD6" },
+    { "key": "portrait", "type": "texture", "allowFile": true, "label": { "zh-CN": "徽记里的图", "en": "Emblem picture" }, "hint": { "zh-CN": "游戏里这里是角色；可以放自己的头像或频道标志；留空则空着", "en": "The character stands here in the game; use your avatar or channel logo; leave empty for none" }, "group": "reward", "default": "" },
+    { "key": "reward", "type": "item", "label": { "zh-CN": "奖励", "en": "Reward" }, "hint": { "zh-CN": "右下金色菱形里的东西（游戏里是奖励箱；箱子是方块实体、方块目录里没有，默认用木桶代替）", "en": "What sits in the gold diamond at the bottom right (a reward chest in the game; chests are block entities missing from the block catalog, so a barrel stands in)" }, "group": "reward", "default": "minecraft:barrel" },
+    { "key": "kickerColor", "type": "color", "label": { "zh-CN": "小标题颜色", "en": "Kicker color" }, "group": "style", "default": "#F3CD4E" },
+    { "key": "kickerFont", "type": "font", "label": { "zh-CN": "小标题字体", "en": "Kicker font" }, "group": "style", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "titleColor", "type": "color", "label": { "zh-CN": "任务名颜色", "en": "Name color" }, "group": "style", "default": "#FFFFFF" },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "任务名字体", "en": "Name font" }, "hint": { "zh-CN": "游戏里是粗的像素风大写字；投影另外画（几乎全黑）", "en": "The game uses bold pixel-style capitals; the (almost black) shadow is drawn separately" }, "group": "style", "default": { "family": "embedded:default", "bold": true } },
+    { "key": "numberFont", "type": "font", "label": { "zh-CN": "数字字体", "en": "Number font" }, "hint": { "zh-CN": "游戏里的数字是粗的像素风白字", "en": "Numbers are bold pixel-style white digits in the game" }, "group": "style", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "bodyFont", "type": "font", "label": { "zh-CN": "说明字体", "en": "Label font" }, "hint": { "zh-CN": "游戏里的说明是无衬线字", "en": "Labels are sans-serif in the game" }, "group": "style", "default": { "family": "embedded:sans" } },
+    { "key": "dim", "type": "number", "label": { "zh-CN": "压暗", "en": "Dim" }, "hint": { "zh-CN": "盖在画面上的暗色有多深；0 是不压暗", "en": "How dark the overlay over the scene is; 0 for none" }, "group": "layout", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是 1080p 时游戏里的大小；整屏的版式，放不下时自动缩小", "en": "1 is the in-game size at 1080p; a full-screen layout that shrinks to fit" }, "group": "layout", "default": 1, "min": 0.4, "max": 1.5, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "出场", "en": "Build-up" }, "hint": { "zh-CN": "各部分依次出来的整段时间；各段按比例伸缩", "en": "Time for everything to come in; the steps scale with it" }, "group": "timing", "default": 3.2, "min": 1, "max": 10 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 2.6, "min": 0.2, "max": 30 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.5, "min": 0.05, "max": 3 },
+    { "key": "titleSound", "type": "sound", "label": { "zh-CN": "标题音效", "en": "Title sound" }, "hint": { "zh-CN": "任务名砸下来时；用 Java 版挑战完成的提示声代替", "en": "As the name slams in; the Java Edition challenge-complete toast stands in" }, "group": "sound", "default": "minecraft:ui.toast.challenge_complete" },
+    { "key": "countSound", "type": "sound", "label": { "zh-CN": "跳数音效", "en": "Count sound" }, "group": "sound", "default": "minecraft:entity.experience_orb.pickup" },
+    { "key": "levelSound", "type": "sound", "label": { "zh-CN": "升级音效", "en": "Level-up sound" }, "hint": { "zh-CN": "经验条跨过升级时", "en": "When the bar crosses a level" }, "group": "sound", "default": "minecraft:entity.player.levelup" },
+    { "key": "rewardSound", "type": "sound", "label": { "zh-CN": "奖励音效", "en": "Reward sound" }, "group": "sound", "default": "minecraft:block.chest.open" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "出场", "en": "Build-up" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "level-up", "name": { "zh-CN": "升一级", "en": "With a level-up" }, "params": { "xpFrom": 0.7, "xpTo": 1.35 } },
+    { "key": "boss", "name": { "zh-CN": "打败 Boss 之后", "en": "After a boss" }, "params": { "title": { "zh-CN": "仙人掌峡谷", "en": "Cacti Canyon" }, "headline": "112450", "stats": { "zh-CN": "治疗量=3820\n击败的生物=100%\n造成的伤害=112450\n倒下的玩家=0", "en": "Healed=3820\nMobs defeated=100%\nDamage dealt=112450\nPlayers lost=0" }, "reward": "minecraft:totem_of_undying" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "kickerFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "titleFont": { "family": "embedded:uniform", "bold": true }, "numberFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}

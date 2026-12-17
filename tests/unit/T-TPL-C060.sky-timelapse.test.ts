@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyPreset, defaultParams, localizePresetParams, parseManifest, sameValue, sanitizeParams, type ParamDef } from '../../packages/template-sdk/src/index';
-import { celestialAngle, DAY, MOON_PHASES, moonPhaseRect, orbit, skyBrightness, starBrightness, sunriseGlow, timeSpan } from '../../packages/templates/sky-timelapse/src/layout';
+import { celestialAngle, DAY, MOON_PHASES, moonPhaseRect, orbit, skyBrightness, STAR_RADIUS, starBrightness, starField, sunriseGlow, timeSpan } from '../../packages/templates/sky-timelapse/src/layout';
 
 const manifest = (() => {
   const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/sky-timelapse/manifest.json'), 'utf8')));
@@ -113,5 +113,27 @@ describe('T-TPL-C060 昼夜流转', () => {
     }
     // 月相的顺序（timeline/moon.json 每 24000 刻换一相）
     expect(MOON_PHASES).toEqual(['full_moon', 'waning_gibbous', 'third_quarter', 'waning_crescent', 'new_moon', 'waxing_crescent', 'first_quarter', 'waxing_gibbous']);
+  });
+
+  it('T-TPL-C060-7 星空：约 8% 的格子有星星，位置、大小、亮度都是 [0, 1) 的散列；没有星星的格子 x 是 −1；同一个种子结果相同', () => {
+    const f = starField(1);
+    expect(f.size).toBe(2 * STAR_RADIUS + 1);
+    let stars = 0;
+    for (let k = 0; k < f.size * f.size; k++) {
+      const x = f.data[k * 4]!;
+      if (x < 0) {
+        expect(x).toBe(-1);
+        continue;
+      }
+      stars++;
+      for (let c = 0; c < 4; c++) {
+        expect(f.data[k * 4 + c]!).toBeGreaterThanOrEqual(0);
+        expect(f.data[k * 4 + c]!).toBeLessThan(1);
+      }
+    }
+    expect(stars / (f.size * f.size)).toBeGreaterThan(0.07);
+    expect(stars / (f.size * f.size)).toBeLessThan(0.09);
+    expect(starField(1).data).toEqual(f.data);
+    expect(starField(2).data).not.toEqual(f.data);
   });
 });

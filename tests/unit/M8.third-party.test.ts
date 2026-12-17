@@ -46,6 +46,7 @@ describe('M8 第三方许可清单', () => {
     expect(text).toContain(brandMessages.en.disclaimer);
     expect(text).toContain(`commit ${FFMPEG_BUILD.commit}`);
     expect(text).toContain('resources/ffmpeg/win32-x64/ffmpeg.exe');
+    expect(text).toContain('resources/ffmpeg/win32-x64/ffprobe.exe');
     for (const e of file.entries) expect(text).toContain(`${e.name} ${e.version} — ${e.license}`);
   });
 
@@ -54,6 +55,8 @@ describe('M8 第三方许可清单', () => {
       const text = noticesText(file, target);
       expect(text).toContain(brandMessages.en.disclaimer);
       expect(text).not.toContain('win32-x64');
+      expect(text).toContain(`Contents/Resources/ffmpeg/${target}/ffmpeg`);
+      expect(text).toContain(`Contents/Resources/ffmpeg/${target}/ffprobe`);
       expect(text).toContain(`Contents/Resources/ffmpeg/${target}/LICENSE.txt`);
       for (const s of FFMPEG_MACOS.sources) expect(text).toContain(`${s.url} (SHA-256 ${s.sha256})`);
       for (const e of file.entries) expect(text).toContain(`${e.name} ${e.version} — ${e.license}`);

@@ -1,0 +1,20 @@
+{
+ "texture": "dungeons/hud/soul_gauge_fill",
+ "width": 8,
+ "height": 5,
+ "sources": [
+  {
+   "file": "MCD_4_Player_HUD.png",
+   "sha256": "77eb43b009e4016dc29ce70c0aa410b28340f2786a2db2aec2e666e061add5bc",
+   "role": "合作模式左下 P1 的灵魂条，填满（242–454 列，991–995 行）"
+  }
+ ],
+ "method": "条横着一样，每一行取 242–454 列的中值",
+ "rows": [
+  "2e70762e70762e70762e70762e70762e70762e70762e7076",
+  "46cbd746cbd746cbd746cbd746cbd746cbd746cbd746cbd7",
+  "46cbd746cbd746cbd746cbd746cbd746cbd746cbd746cbd7",
+  "46cbd746cbd746cbd746cbd746cbd746cbd746cbd746cbd7",
+  "2e70762e70762e70762e70762e70762e70762e70762e7076"
+ ]
+}

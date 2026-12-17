@@ -108,6 +108,9 @@ describe('T-REV 评审截图工具', () => {
     expect(parseArgs(['--no-assets']).source).toEqual({ kind: 'none' });
     expect(parseArgs(['-h']).help).toBe(true);
     expect(parseArgs(['--help']).source).toBeNull();
+    // --font 可以给多次，路径按当前目录展开；默认没有
+    expect(o.fonts).toEqual([]);
+    expect(parseArgs(['--no-assets', '--font', 'a.ttf', '--font=b.otf']).fonts).toEqual([resolve('a.ttf'), resolve('b.otf')]);
 
     const bad = [
       [],
@@ -125,6 +128,8 @@ describe('T-REV 评审截图工具', () => {
       ['--no-assets', '--at', '150%'],
       ['--no-assets', '--at', ','],
       ['--no-assets', '--out'],
+      ['--no-assets', '--font'],
+      ['--no-assets', '--font', '--presets'],
       ['--no-assets', '--out', '--presets'],
       ['--no-assets', '--presets=yes'],
       ['--no-assets', '--lang', 'en', '--lang', 'zh-CN'],

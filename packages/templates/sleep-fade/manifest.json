@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.sleep-fade",
+  "version": "1.0.0",
+  "name": { "zh-CN": "入睡", "en": "Sleep Fade" },
+  "description": {
+    "zh-CN": "像在床上入睡那样，画面慢慢暗成深蓝黑，底部是“起床”按钮和聊天输入框；剪辑点在全黑处，之后界面关上、天亮渐显。",
+    "en": "Like falling asleep in a bed: the picture slowly darkens to blue-black with the Leave Bed button and the chat input at the bottom; the cut is in the dark, then the screen closes and daylight fades back in."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["ui", "menu", "sleep", "fade"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "style", "type": "enum", "label": { "zh-CN": "版本样式", "en": "Version style" }, "hint": { "zh-CN": "Java 版的床上界面和睡觉时的渐暗（旧的按钮贴图按素材自动退回）。基岩版没有做", "en": "The Java in-bed screen and sleep darkening (older button textures are picked from the assets automatically). Bedrock is not implemented" }, "group": "layout", "default": "java", "options": [{ "value": "java", "label": { "zh-CN": "Java 版", "en": "Java Edition" } }] },
+    { "key": "showButton", "type": "boolean", "label": { "zh-CN": "显示“起床”按钮", "en": "Show Leave Bed button" }, "group": "content", "default": true },
+    { "key": "buttonText", "type": "text", "label": { "zh-CN": "按钮文字", "en": "Button text" }, "group": "content", "default": { "zh-CN": "起床", "en": "Leave Bed" }, "maxLength": 40, "visibleWhen": { "key": "showButton", "equals": true } },
+    { "key": "line", "type": "text", "label": { "zh-CN": "提示文字", "en": "Message" }, "hint": { "zh-CN": "游戏里多人睡觉时动作栏显示“1/1名玩家已入睡”；可以用 § 或 & 格式码；留空不显示", "en": "In multiplayer the action bar shows “1/1 players sleeping”; § or & format codes work; leave empty to hide" }, "group": "content", "default": { "zh-CN": "1/1名玩家已入睡", "en": "1/1 players sleeping" }, "maxLength": 100 },
+    { "key": "lineStyle", "type": "enum", "label": { "zh-CN": "提示显示在", "en": "Message shown as" }, "hint": { "zh-CN": "动作栏（快捷栏上方居中，游戏里就是这样）或聊天栏的一行（左下，带半透明底）", "en": "Action bar (centered above the hotbar, as in the game) or a chat line (bottom left, on a translucent strip)" }, "group": "content", "default": "actionbar", "options": [{ "value": "actionbar", "label": { "zh-CN": "动作栏", "en": "Action bar" } }, { "value": "chat", "label": { "zh-CN": "聊天栏", "en": "Chat" } }] },
+    { "key": "showChat", "type": "boolean", "label": { "zh-CN": "显示聊天输入框", "en": "Show chat input" }, "hint": { "zh-CN": "床上的界面是一个打开的聊天框：底部一条半透明的输入框和闪烁的光标", "en": "The in-bed screen is an open chat: a translucent input strip with a blinking cursor at the bottom" }, "group": "content", "default": true },
+    { "key": "wake", "type": "enum", "label": { "zh-CN": "怎么醒来", "en": "How to wake up" }, "hint": { "zh-CN": "天亮自己醒（界面直接关上），或者鼠标移到“起床”按钮上点下去", "en": "Wake at dawn (the screen just closes), or move the mouse onto Leave Bed and click it" }, "group": "content", "default": "morning", "options": [{ "value": "morning", "label": { "zh-CN": "天亮醒来", "en": "Wake at dawn" } }, { "value": "leaveBed", "label": { "zh-CN": "点“起床”", "en": "Click Leave Bed" } }], "visibleWhen": { "key": "showButton", "equals": true } },
+    { "key": "buttonFont", "type": "font", "label": { "zh-CN": "按钮字体", "en": "Button font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "chatFont", "type": "font", "label": { "zh-CN": "提示和光标的字体", "en": "Message and cursor font" }, "hint": { "zh-CN": "游戏里动作栏和聊天的字带阴影", "en": "Action bar and chat text have a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "入睡（渐暗）", "en": "Falling asleep" }, "hint": { "zh-CN": "游戏里躺下到睡着是 100 刻（5 秒），见“游戏原速”预设", "en": "In the game it takes 100 ticks (5 seconds) to fall asleep; see the Game speed preset" }, "group": "timing", "default": 2, "min": 0.2, "max": 8 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "全黑", "en": "Dark" }, "hint": { "zh-CN": "剪辑点在正中", "en": "The cut is in the middle" }, "group": "timing", "default": 0.6, "min": 0.1, "max": 5 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "醒来（天亮）", "en": "Waking up" }, "hint": { "zh-CN": "游戏里醒来时蒙层 10 刻（0.5 秒）退去", "en": "In the game the darkness lifts in 10 ticks (0.5 seconds)" }, "group": "timing", "default": 1, "min": 0.2, "max": 8 },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "缓动", "en": "Easing" }, "hint": { "zh-CN": "游戏里是匀速的", "en": "Linear in the game" }, "group": "timing", "default": "linear" },
+    { "key": "sleepSound", "type": "sound", "label": { "zh-CN": "躺下的音效", "en": "Lie-down sound" }, "hint": { "zh-CN": "游戏里躺上床没有声音，默认不放", "en": "Lying down is silent in the game, so none by default" }, "group": "sound", "default": null },
+    { "key": "clickSound", "type": "sound", "label": { "zh-CN": "点击音效", "en": "Click sound" }, "hint": { "zh-CN": "点“起床”时播放", "en": "Plays when Leave Bed is clicked" }, "group": "sound", "default": "minecraft:ui.button.click", "visibleWhen": { "key": "wake", "equals": "leaveBed" } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "入睡", "en": "Falling asleep" } },
+      { "param": "hold", "label": { "zh-CN": "全黑", "en": "Dark" } },
+      { "param": "outDuration", "label": { "zh-CN": "醒来", "en": "Waking up" } }
+    ]
+  },
+  "presets": [
+    { "key": "next-morning", "name": { "zh-CN": "睡一觉到第二天", "en": "Sleep until morning" }, "params": { "line": { "zh-CN": "今夜将在睡梦中度过", "en": "Sleeping through this night" }, "wake": "morning" } },
+    { "key": "game-speed", "name": { "zh-CN": "游戏原速（5 秒入睡、0.5 秒醒来）", "en": "Game speed (5 s to sleep, 0.5 s to wake)" }, "params": { "inDuration": 5, "hold": 0.5, "outDuration": 0.5 } },
+    { "key": "leave-bed", "name": { "zh-CN": "点“起床”", "en": "Click Leave Bed" }, "params": { "wake": "leaveBed", "line": { "zh-CN": "0/2名玩家已入睡", "en": "0/2 players sleeping" }, "lineStyle": "chat", "hold": 1 } },
+    { "key": "quiet", "name": { "zh-CN": "只有渐暗（没有界面）", "en": "Darkness only (no screen)" }, "params": { "showButton": false, "showChat": false, "line": "" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "buttonFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "chatFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

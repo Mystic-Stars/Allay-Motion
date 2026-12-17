@@ -8,3 +8,5 @@ export * from './migrate';
 export * from './derive';
 export * from './preset';
 export * from './protocol';
+export * from './camera-path';
+export * from './held-items';

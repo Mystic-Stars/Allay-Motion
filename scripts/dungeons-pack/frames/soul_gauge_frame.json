@@ -1,0 +1,19 @@
+{
+ "texture": "dungeons/hud/soul_gauge_frame",
+ "width": 8,
+ "height": 4,
+ "sources": [
+  {
+   "file": "MCD_4_Player_HUD.png",
+   "sha256": "77eb43b009e4016dc29ce70c0aa410b28340f2786a2db2aec2e666e061add5bc",
+   "role": "合作模式右下 P4 的灵魂条空槽（1542–1690 列，991–994 行）"
+  }
+ ],
+ "method": "条横着一样，每一行取 1542–1690 列的中值",
+ "rows": [
+  "393839393839393839393839393839393839393839393839",
+  "3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e",
+  "302f2f302f2f302f2f302f2f302f2f302f2f302f2f302f2f",
+  "302f2f302f2f302f2f302f2f302f2f302f2f302f2f302f2f"
+ ]
+}

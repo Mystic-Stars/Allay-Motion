@@ -4,12 +4,18 @@
 // 取 type 为 release 且 releaseTime 最新的一个；再按 assetIndex.id 找 assets/indexes/<id>.json，
 // 音效等文件在 assets/objects/<哈希前两位>/<哈希>。
 // 目录名原样用（PCL 等启动器给模组版本起的名字可以带空格、括号、中文）；真实的游戏版本从 jar 根目录的 version.json、
-// 版本 JSON 的 clientVersion / inheritsFrom 读，不靠目录名。jar 里只读 assets/ 和根目录的 version.json，模组版本目录也一样。
+// 版本 JSON 的 clientVersion / inheritsFrom 读，不靠目录名。jar 的 data/ 经专门的接口读取结构、模板池、处理器、配方和相关标签。
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isSafeRelativePath, isVersionDirName, parseJarVersionJson, VersionIdSchema, type PackFormat } from '@allay/assets';
+import { isSafeRelativePath, isVersionDirName, parseJarVersionJson, VANILLA_STRUCTURE_PREFIX, vanillaStructureId, vanillaStructurePath, VersionIdSchema, type PackFormat } from '@allay/assets';
 import { z } from 'zod';
 import type { ClosableLayer } from './layers';
+import type { SkinValue } from '@allay/template-sdk';
+import { MAX_SKIN_BYTES } from '../../shared/skins';
+import type { RecipeList } from '../../shared/recipes';
+import { readRecipeList, RECIPE_PREFIXES } from './recipes';
+import { readTrialSpawnerConfigs, TRIAL_SPAWNER_PREFIX } from './trial-spawner';
+import { JigsawArchive, JIGSAW_PREFIXES } from './jigsaw';
 import { MAX_ENTRY_BYTES, openZip, zipHasPrefix } from './zip';
 
 export const VANILLA_LAYER_ID = 'vanilla';
@@ -104,7 +110,14 @@ export async function listVersions(gameDir: string): Promise<VanillaInstall[]> {
     if (!(await isFile(jarPath))) continue;
     const parsed = VersionJsonSchema.safeParse(await readJson(join(versionsDir, id, `${id}.json`)).catch(() => null));
     if (!parsed.success || Number.isNaN(Date.parse(parsed.data.releaseTime))) continue;
-    const indexId = parsed.data.assetIndex?.id;
+    // 模组加载器的版本 JSON（Fabric 等）常常没有自己的 assetIndex，用继承的那个原版的（启动器也是这样合并的）；
+    // 不然这个版本目录的原版层没有资源索引：没有音效，也没有资源索引里的语言文件（zh_cn 等）
+    let indexId = parsed.data.assetIndex?.id;
+    const parent = parsed.data.inheritsFrom;
+    if (!indexId && parent && isVersionDirName(parent) && parent !== id) {
+      const parentJson = VersionJsonSchema.safeParse(await readJson(join(versionsDir, parent, `${parent}.json`)).catch(() => null));
+      if (parentJson.success) indexId = parentJson.data.assetIndex?.id;
+    }
     const indexPath = indexId ? join(gameDir, 'assets', 'indexes', `${indexId}.json`) : null;
     const gameVersion = parsed.data.clientVersion ?? parsed.data.inheritsFrom;
     found.push({
@@ -118,9 +131,13 @@ export async function listVersions(gameDir: string): Promise<VanillaInstall[]> {
       type: parsed.data.type,
     });
   }
+  // 模组加载器的目录（Fabric 等）的 releaseTime 是加载器自己的时间，常常比它对应的原版新；同一个游戏版本的纯原版目录也在时，
+  // 按纯原版的发布时间排（再按下面“原版目录在前”的规则排在它后面），这样自动挑选（版本列表里第一个正式版）选的是纯原版
+  const plainTime = new Map(found.filter((v) => v.gameVersion === undefined).map((v) => [v.versionId, v.releaseTime]));
+  const sortTime = (v: VanillaInstall) => Date.parse((v.gameVersion !== undefined ? plainTime.get(v.gameVersion) : undefined) ?? v.releaseTime);
   found.sort(
     (a, b) =>
-      Date.parse(b.releaseTime) - Date.parse(a.releaseTime) ||
+      sortTime(b) - sortTime(a) ||
       Number(a.gameVersion !== undefined) - Number(b.gameVersion !== undefined) ||
       (a.versionId < b.versionId ? 1 : a.versionId > b.versionId ? -1 : 0),
   );
@@ -214,13 +231,23 @@ export interface VanillaLayerOptions {
  * 其次版本 JSON 的 clientVersion、inheritsFrom；都没有时为 null（官方启动器 1.14 之前的版本，目录名就是版本号）
  */
 export interface VanillaLayerExtras {
-  vanilla: { versionId: string; gameVersion: string | null; releaseTime: string; type: string | null; resourceFormat: PackFormat | null; gameDir: string; hasAssetIndex: boolean };
+  readDefaultSkin(model: SkinValue['model']): Promise<Uint8Array | null>;
+  jarRevision: string;
+  vanilla: { versionId: string; gameVersion: string | null; dataVersion: number | null; releaseTime: string; type: string | null; resourceFormat: PackFormat | null; gameDir: string; hasAssetIndex: boolean };
+  /**
+   * jar 里的原版结构（data/minecraft/structure/ 下的 .nbt，docs/structures.md 4.1）。不进资源栈：has/list/read 看不到 data/，
+   * 只能经这里按结构 ID 读，读出的是 jar 里的原始字节（gzip）
+   */
+  structures: { ids: readonly string[]; read(id: string): Promise<Uint8Array | null> };
+  jigsaw: JigsawArchive;
+  recipes(): Promise<RecipeList>;
+  trialSpawnerConfigs(): Promise<ReadonlyMap<string, string>>;
 }
 
 /** jar 不是完整的原版客户端（没有 assets/minecraft/）时抛 NotClientJarError，调用方单独说明这个来源；jar 打不开时抛别的错误 */
 export async function openVanillaLayer(install: VanillaInstall, options: VanillaLayerOptions & { id?: string } = {}): Promise<ClosableLayer & VanillaLayerExtras> {
-  // 根目录的 version.json 只用来读版本号和格式号；其余只收录 assets/
-  const jar = await openZip(install.jarPath, { includePrefixes: ['assets/', 'version.json'] }).catch(async (error: unknown) => {
+  // data/ 下的结构、配方和物品标签各有专门接口，普通资源读取只看 assets/。
+  const jar = await openZip(install.jarPath, { includePrefixes: ['assets/', 'version.json', VANILLA_STRUCTURE_PREFIX, TRIAL_SPAWNER_PREFIX, ...JIGSAW_PREFIXES, ...RECIPE_PREFIXES] }).catch(async (error: unknown) => {
     await remember(install.jarPath, 'unreadable');
     throw error;
   });
@@ -246,27 +273,49 @@ export async function openVanillaLayer(install: VanillaInstall, options: Vanilla
     }
     const jarStat = await stat(install.jarPath);
     let resourceFormat: PackFormat | null = null;
+    let dataVersion: number | null = null;
     let jarVersion: string | null = null;
     if (jar.has('version.json')) {
       const bytes = await jar.read('version.json').catch(() => null);
       const info = bytes && bytes.byteLength <= 65_536 ? parseJarVersionJson(new TextDecoder().decode(bytes)) : null;
+      dataVersion = info?.dataVersion ?? null;
       resourceFormat = info?.resourceFormat ?? null;
       if (info && VersionIdSchema.safeParse(info.id).success) jarVersion = info.id;
     }
     const gameVersion = jarVersion ?? install.gameVersion ?? null;
+    const structureIds = [...jar.paths].map(vanillaStructureId).filter((id): id is string => id !== null).sort();
     const all = [...new Set([...[...jar.paths].filter((p) => p.startsWith('assets/')), ...objects.keys()])].sort();
     return {
       id: options.id ?? VANILLA_LAYER_ID,
       kind: 'vanilla',
       // 层名是真实的游戏版本（界面上的“Minecraft 1.20.1”、原版基底的版本）；目录名在 vanilla.versionId 里
       name: gameVersion ?? install.versionId,
+      jarRevision: `${jarStat.size}:${jarStat.mtimeMs}`,
       enabled: true,
       ...(resourceFormat ? { packFormat: resourceFormat.major } : {}),
-      vanilla: { versionId: install.versionId, gameVersion, releaseTime: install.releaseTime, type: install.type ?? null, resourceFormat, gameDir: install.gameDir, hasAssetIndex: objects.size > 0 },
+      vanilla: { versionId: install.versionId, gameVersion, dataVersion, releaseTime: install.releaseTime, type: install.type ?? null, resourceFormat, gameDir: install.gameDir, hasAssetIndex: objects.size > 0 },
       // 末尾是读取规则的标记：2026-11-22 起两边都有的路径改取索引，同样的文件读出来的内容变了，
       // 换了标记资源栈的 stamp 跟着变一次，按旧规则生成的缩略图（主菜单全景图是 1×1 占位）随之失效
       revision: `${install.versionId}:${jarStat.size}:${Math.round(jarStat.mtimeMs)}:${Math.round(indexMtime)}:index-first`,
+      async readDefaultSkin(model) {
+        const name = model === 'wide' ? 'steve' : 'alex';
+        for (const relative of [`player/${model}/${name}`, name]) {
+          const bytes = await jar.read(`assets/minecraft/textures/entity/${relative}.png`, MAX_SKIN_BYTES);
+          if (bytes?.length) return bytes;
+        }
+        return null;
+      },
       warnings,
+      jigsaw: new JigsawArchive(jar, gameVersion ?? install.versionId, dataVersion),
+      recipes: () => readRecipeList(jar, gameVersion ?? install.versionId),
+      trialSpawnerConfigs: () => readTrialSpawnerConfigs(jar),
+      structures: {
+        ids: structureIds,
+        read: async (id) => {
+          const path = vanillaStructurePath(id);
+          return path && jar.has(path) ? jar.read(path) : null;
+        },
+      },
       has: (path) => (path.startsWith('assets/') && jar.has(path)) || objects.has(path),
       list: (prefix) => all.filter((p) => p.startsWith(prefix)),
       // 同一路径 jar 和资源索引里都有时以索引为准（docs/03-assets.md 3.4）：1.20.1 到 26.3 都只有 8 个这样的路径，

@@ -4,6 +4,31 @@ import { z } from 'zod';
 // resources、cache 两个 IPC 命名空间的数据（docs/01-product-architecture.md 1.8、docs/03-assets.md）。
 // 主进程和渲染进程共用；入参 schema 在 ipc-contract.ts 里组装成 tuple。
 
+export const MAX_GAME_LANG_BYTES = 8 * 1024 * 1024;
+export const MAX_GAME_LANG_ENTRIES = 32_768;
+const GAME_LANG_PREFIXES = [
+  'block.minecraft.', 'item.minecraft.', 'enchantment.', 'effect.minecraft.',
+  'effect.none', 'effect.duration.infinite', 'potion.',
+  'item.modifiers.', 'attribute.', 'painting.', 'instrument.', 'itemGroup.', 'jukebox_song.',
+  'trim_material.', 'trim_pattern.', 'upgrade.', 'item.durability', 'item.unbreakable',
+  'item.dyed', 'item.color', 'item.nbt_tags', 'firework_star.', 'container.', 'gui.', 'book.',
+] as const;
+
+export function isGameLangKey(key: string): boolean {
+  return GAME_LANG_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+const GameLangTableSchema = z.record(z.string().refine(isGameLangKey), z.string())
+  .refine((table) => Object.keys(table).length <= MAX_GAME_LANG_ENTRIES
+    && new TextEncoder().encode(JSON.stringify(table)).byteLength <= MAX_GAME_LANG_BYTES);
+
+// 两种语言独立校验，某一份超限时仍可使用另一份。
+export const GameLangSchema = z.strictObject({
+  zh: GameLangTableSchema.nullable().catch(null),
+  en: GameLangTableSchema.nullable().catch(null),
+});
+export type GameLang = z.infer<typeof GameLangSchema>;
+
 /** 资源栈里一层的展示信息（6.4 资源栈弹层） */
 export interface LayerInfo {
   id: string;
@@ -19,7 +44,7 @@ export interface LayerInfo {
   warnings: string[];
   /** 原版层：本机游戏还是下载的；资源包：zip、文件夹、原地引用的本机 zip（linked）、导入的音效（imported） */
   source?: 'local' | 'downloaded' | 'zip' | 'folder' | 'linked' | 'imported';
-  /** 内置层里有没有任何文件（v1 不自制素材，通常是空的） */
+  /** 内置层里有没有任何文件（只有地下城模板的自建素材，docs/decisions.md“地下城模板的素材”；开发时没生成过可能是空的） */
   empty?: boolean;
   /**
    * 原版层：来源的版本标识（本机的是 versions/ 下的目录名，下载的是版本号）、游戏目录（本机的）、
@@ -208,7 +233,7 @@ export interface ResourceState {
   download: DownloadState;
   /** 还在启动时的离线探测 */
   detecting: boolean;
-  /** 有没有任何启用的素材层（原版层或资源包）。都没有时界面显示引导状态 */
+  /** 有没有任何启用的素材层（原版层或资源包；内置层不算）。都没有时界面显示引导状态 */
   hasAssets: boolean;
 }
 
@@ -254,7 +279,7 @@ export type SoundFileState = 'local' | 'remote' | 'missing';
 export type SoundOrigin = 'vanilla' | 'overridden' | 'added' | 'imported';
 
 /** 音效选择器的分类（@allay/assets 的 SOUND_CATEGORIES） */
-export type SoundCategoryKey = 'ambient' | 'block' | 'enchant' | 'entity' | 'event' | 'item' | 'music' | 'music_disc' | 'particle' | 'ui' | 'weather' | 'other';
+export type SoundCategoryKey = 'ambient' | 'block' | 'enchant' | 'entity' | 'event' | 'item' | 'music' | 'music_disc' | 'particle' | 'ui' | 'weather' | 'dungeons' | 'other';
 
 export interface SoundLibraryEvent {
   id: string;

@@ -150,7 +150,7 @@ function titleTemplate(id: string, name: Record<string, string>, tags: string[] 
 // 搜索命中哪些模板都会变。下面照 docs/decisions.md“模板库撑到一百个模板”的规则独立算一遍，界面上的结果要和它一致。
 
 /** 组的顺序（docs/template-catalog.md 的 A–H，最后是“其他”）：段头、分组菜单都按它排 */
-const GROUP_ORDER = ['blocks', 'items', 'ui', 'particles', 'text', 'channel', 'shader', 'seasonal', 'other'] as const;
+const GROUP_ORDER = ['blocks', 'items', 'ui', 'particles', 'text', 'channel', 'shader', 'seasonal', 'dungeons', 'other'] as const;
 type Group = (typeof GROUP_ORDER)[number];
 
 /** 模板所在的组：manifest 的 tags 里第一个组名；没有时归“其他”（这个测试里没有派生模板，不用随基模板） */

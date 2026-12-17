@@ -21,7 +21,7 @@ const HEADER = 24;
 type Row = { kind: 'header'; label: string } | { kind: 'none' } | { kind: 'sound'; item: SoundLibraryItem };
 
 /** 分类的显示顺序；不在表里的排在最后 */
-const CATEGORY_ORDER = ['block', 'entity', 'item', 'ui', 'music', 'music_disc', 'ambient', 'weather', 'enchant', 'event', 'particle', 'other'];
+const CATEGORY_ORDER = ['block', 'entity', 'item', 'ui', 'music', 'music_disc', 'ambient', 'weather', 'enchant', 'event', 'particle', 'dungeons', 'other'];
 
 /**
  * 显示名：语言文件推出的名字（当前语言，没有时用另一种语言）→ 常用事件的界面译名 → ID（minecraft: 去掉）。

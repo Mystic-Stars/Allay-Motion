@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.ticker",
+  "version": "1.0.0",
+  "name": { "zh-CN": "滚动横幅", "en": "Ticker" },
+  "description": {
+    "zh-CN": "一条半透明黑底的横幅从画面上沿或下沿滑进来，左边的标签展开，文字从右往左连续滚过，结束时横幅滑出画面。",
+    "en": "A translucent black banner slides in at the top or bottom edge, its label opens, text scrolls from right to left without a break, and the banner slides away at the end."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["text", "ticker", "banner"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "motion", "label": { "zh-CN": "滚动", "en": "Scrolling" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } }
+  ],
+  "params": [
+    { "key": "text", "type": "text", "label": { "zh-CN": "滚动文字", "en": "Scrolling text" }, "hint": { "zh-CN": "一行；换行会当成空格。可以用 § 或 & 加格式码换颜色（如 §e 黄色）", "en": "One line; line breaks become spaces. Use § or & format codes for color (§e yellow)" }, "group": "content", "default": { "zh-CN": "今晚八点开启新赛季，记得准时上线", "en": "The new season starts tonight at 8 PM, see you there" }, "maxLength": 200 },
+    { "key": "label", "type": "text", "label": { "zh-CN": "标签", "en": "Label" }, "hint": { "zh-CN": "横幅左端强调色底上的短字，滚动的文字从它下面钻过去；留空则没有标签", "en": "Short text on the accent block at the left end; the scrolling text passes under it. Leave empty for no label" }, "group": "content", "default": { "zh-CN": "公告", "en": "NEWS" }, "maxLength": 16 },
+    { "key": "separator", "type": "text", "label": { "zh-CN": "分隔符", "en": "Separator" }, "hint": { "zh-CN": "每遍文字之间的符号，两边各空三格；留空则只空六格", "en": "Symbol between repeats, with three spaces on each side; leave empty for six spaces only" }, "group": "content", "default": "•", "maxLength": 8 },
+    { "key": "loops", "type": "integer", "label": { "zh-CN": "滚几遍", "en": "Passes" }, "hint": { "zh-CN": "0：按速度连续循环滚动，直到横幅滑走；1–10：文字只滚过这么多遍，速度自动定成停留结束时最后一遍正好滚完", "en": "0: scrolls continuously at the set speed until the banner leaves. 1–10: the text passes this many times, at the speed that finishes the last pass as the stay ends" }, "group": "motion", "default": 0, "min": 0, "max": 10 },
+    { "key": "speed", "type": "number", "label": { "zh-CN": "滚动速度", "en": "Speed" }, "hint": { "zh-CN": "每秒滚过多少界面像素", "en": "GUI pixels per second" }, "group": "motion", "default": 60, "min": 10, "max": 400, "step": 5, "unit": "px/s", "ui": "slider", "visibleWhen": { "key": "loops", "equals": 0 } },
+    { "key": "textColor", "type": "color", "label": { "zh-CN": "文字颜色", "en": "Text color" }, "hint": { "zh-CN": "没有格式码的文字的颜色", "en": "Color of text without format codes" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "separatorColor", "type": "color", "label": { "zh-CN": "分隔符颜色", "en": "Separator color" }, "group": "text", "default": "#FFFF55", "palette": "chat" },
+    { "key": "labelColor", "type": "color", "label": { "zh-CN": "标签文字颜色", "en": "Label text color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "默认带阴影，同游戏里聊天栏的文字", "en": "Shadowed by default, like chat text in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "edge", "type": "enum", "label": { "zh-CN": "贴着哪边", "en": "Edge" }, "group": "layout", "default": "bottom", "options": [{ "value": "bottom", "label": { "zh-CN": "下沿", "en": "Bottom" } }, { "value": "top", "label": { "zh-CN": "上沿", "en": "Top" } }] },
+    { "key": "bgOpacity", "type": "number", "label": { "zh-CN": "背景不透明度", "en": "Background opacity" }, "hint": { "zh-CN": "横幅黑底的不透明度；游戏里聊天栏的默认值是 50%", "en": "Opacity of the black banner; the chat default in the game is 50%" }, "group": "layout", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "accentColor", "type": "color", "label": { "zh-CN": "强调色", "en": "Accent color" }, "hint": { "zh-CN": "标签的底色和横幅内侧那条细线的颜色", "en": "Color of the label block and of the thin line on the inner side of the banner" }, "group": "layout", "default": "#AA0000", "palette": "chat" },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）", "en": "Design units per GUI pixel (4 for a 1080p window at Auto)" }, "group": "layout", "default": 8, "min": 1, "max": 10, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "滑入", "en": "Slide in" }, "hint": { "zh-CN": "横幅从边上滑进来、标签展开；之后文字从右边滚进来", "en": "The banner slides in and the label opens; then the text scrolls in from the right" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 2 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "滚动", "en": "Scroll" }, "group": "timing", "default": 8, "min": 0.5, "max": 26 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "滑出", "en": "Slide out" }, "hint": { "zh-CN": "标签先收起，横幅再滑出画面；文字一直在滚", "en": "The label closes, then the banner slides off; the text keeps scrolling" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 2 }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "滑入", "en": "Slide in" } },
+      { "param": "hold", "label": { "zh-CN": "滚动", "en": "Scroll" } },
+      { "param": "outDuration", "label": { "zh-CN": "滑出", "en": "Slide out" } }
+    ]
+  },
+  "presets": [
+    { "key": "breaking", "name": { "zh-CN": "快讯（顶部）", "en": "Breaking (top)" }, "params": { "edge": "top", "label": { "zh-CN": "快讯", "en": "BREAKING" }, "text": { "zh-CN": "末影龙已被击败 §7| §f全服玩家获得一次免费传送", "en": "The Ender Dragon has been defeated §7| §fEveryone gets one free teleport" }, "accentColor": "#AA0000", "bgOpacity": 0.7 } },
+    { "key": "server-address", "name": { "zh-CN": "服务器地址循环", "en": "Server address loop" }, "params": { "label": { "zh-CN": "服务器", "en": "SERVER" }, "text": { "zh-CN": "§eplay.example.net §f欢迎加入", "en": "§eplay.example.net §fcome join us" }, "separator": "★", "accentColor": "#FFAA00", "labelColor": "#000000", "speed": 45 } },
+    { "key": "single-pass", "name": { "zh-CN": "滚一遍（无标签）", "en": "Single pass (no label)" }, "params": { "label": "", "text": { "zh-CN": "本视频的种子和坐标在简介里", "en": "The seed and coordinates are in the description" }, "loops": 1, "accentColor": "#555555", "hold": 6 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

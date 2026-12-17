@@ -1,0 +1,68 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.ambient-particles",
+  "version": "1.0.0",
+  "name": {"zh-CN": "环境粒子", "en": "Ambient Particles"},
+  "description": {
+    "zh-CN": "一种生物群系的环境粒子飘满画面：樱花花瓣、灰烬、白灰、绯红或诡异孢子、孢子花、萤火虫、末地烛的星芒，远的小而淡。",
+    "en": "One biome's ambient particles drift across the screen: cherry petals, ash, white ash, crimson or warped spores, spore blossom, fireflies or end rod sparkles, smaller and fainter in the distance."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["particles", "ambient", "biome"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "粒子", "en": "Particles"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {
+      "key": "kind",
+      "type": "enum",
+      "label": {"zh-CN": "粒子", "en": "Particle"},
+      "group": "content",
+      "default": "cherry",
+      "options": [
+        {"value": "cherry", "label": {"zh-CN": "樱花花瓣", "en": "Cherry petals"}},
+        {"value": "ash", "label": {"zh-CN": "灰烬", "en": "Ash"}},
+        {"value": "whiteAsh", "label": {"zh-CN": "白灰", "en": "White ash"}},
+        {"value": "crimsonSpore", "label": {"zh-CN": "绯红孢子", "en": "Crimson spores"}},
+        {"value": "warpedSpore", "label": {"zh-CN": "诡异孢子", "en": "Warped spores"}},
+        {"value": "sporeBlossom", "label": {"zh-CN": "孢子花", "en": "Spore blossom"}},
+        {"value": "firefly", "label": {"zh-CN": "萤火虫", "en": "Fireflies"}},
+        {"value": "endRod", "label": {"zh-CN": "末地烛", "en": "End rod"}}
+      ]
+    },
+    {"key": "count", "type": "integer", "label": {"zh-CN": "数量", "en": "Count"}, "hint": {"zh-CN": "画面里同时有多少个粒子", "en": "How many particles are on screen at once"}, "group": "content", "default": 120, "min": 5, "max": 2000, "ui": "slider"},
+    {"key": "wind", "type": "number", "label": {"zh-CN": "风", "en": "Wind"}, "hint": {"zh-CN": "整体往左（负）或往右（正）飘；1 约是每秒画面短边的 12%", "en": "Overall drift left (negative) or right (positive); 1 is about 12% of the short side per second"}, "group": "content", "default": 0.2, "min": -1, "max": 1, "step": 0.05, "ui": "slider"},
+    {"key": "depth", "type": "number", "label": {"zh-CN": "远近层次", "en": "Depth"}, "hint": {"zh-CN": "远近差多少：最远的粒子小 65%、慢 65%、淡 55%；0 是全都一样近", "en": "How much near and far differ: the farthest are 65% smaller and slower and 55% fainter; 0 puts them all at the same distance"}, "group": "content", "default": 0.6, "min": 0, "max": 1, "step": 0.05, "ui": "slider"},
+    {"key": "size", "type": "number", "label": {"zh-CN": "大小", "en": "Size"}, "hint": {"zh-CN": "相对默认大小的倍数", "en": "Multiple of the default size"}, "group": "look", "default": 1, "min": 0.25, "max": 4, "step": 0.05, "ui": "slider"},
+    {"key": "speed", "type": "number", "label": {"zh-CN": "速度", "en": "Speed"}, "hint": {"zh-CN": "下落、摇摆、游走、旋转的快慢（倍数）", "en": "Pace of falling, swaying, wandering and spinning (multiple)"}, "group": "look", "default": 1, "min": 0.1, "max": 3, "step": 0.05, "ui": "slider"},
+    {"key": "tint", "type": "color", "label": {"zh-CN": "颜色", "en": "Tint"}, "hint": {"zh-CN": "乘在粒子本来的颜色上；白色是原样", "en": "Multiplied onto the particle's own color; white keeps it as is"}, "group": "look", "default": "#FFFFFF", "palette": "dye"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "出现", "en": "Appear"}, "hint": {"zh-CN": "粒子一个个出现的时间", "en": "Time over which the particles appear one by one"}, "group": "timing", "default": 0.8, "min": 0.05, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 4, "min": 0.1, "max": 20},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "消失", "en": "Disappear"}, "hint": {"zh-CN": "粒子一个个消失的时间", "en": "Time over which the particles disappear one by one"}, "group": "timing", "default": 0.8, "min": 0.05, "max": 3},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "hint": {"zh-CN": "在开头放一次。游戏里环境粒子本身没有声音，生物群系的环境音有几 MB，所以默认留空", "en": "Plays once at the start. Ambient particles make no sound in the game and biome ambience is several MB, so this is empty by default"}, "group": "sound", "default": null},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "出现", "en": "Appear"}},
+      {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}},
+      {"param": "outDuration", "label": {"zh-CN": "消失", "en": "Disappear"}}
+    ]
+  },
+  "presets": [
+    {"key": "cherry-grove", "name": {"zh-CN": "樱花林", "en": "Cherry Grove"}, "params": {"kind": "cherry", "count": 120, "wind": 0.25, "depth": 0.6}},
+    {"key": "crimson-forest", "name": {"zh-CN": "绯红森林", "en": "Crimson Forest"}, "params": {"kind": "crimsonSpore", "count": 300, "wind": 0, "depth": 0.7}},
+    {"key": "warped-forest", "name": {"zh-CN": "诡异森林", "en": "Warped Forest"}, "params": {"kind": "warpedSpore", "count": 300, "wind": 0, "depth": 0.7}},
+    {"key": "soul-sand-valley", "name": {"zh-CN": "灵魂沙峡谷的灰烬", "en": "Soul Sand Valley ash"}, "params": {"kind": "ash", "count": 250, "wind": 0.1, "depth": 0.7}},
+    {"key": "basalt-deltas", "name": {"zh-CN": "玄武岩三角洲的白灰", "en": "Basalt Deltas white ash"}, "params": {"kind": "whiteAsh", "count": 600, "wind": 0.15, "depth": 0.8}},
+    {"key": "lush-caves", "name": {"zh-CN": "繁茂洞穴的孢子花", "en": "Lush Caves spore blossom"}, "params": {"kind": "sporeBlossom", "count": 150, "wind": 0, "depth": 0.6}},
+    {"key": "fireflies", "name": {"zh-CN": "夜里的萤火虫", "en": "Fireflies at night"}, "params": {"kind": "firefly", "count": 40, "wind": 0, "depth": 0.5}},
+    {"key": "end-rods", "name": {"zh-CN": "末地烛", "en": "End rods"}, "params": {"kind": "endRod", "count": 60, "wind": 0, "depth": 0.4}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

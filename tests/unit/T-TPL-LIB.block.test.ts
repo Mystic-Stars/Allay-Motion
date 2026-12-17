@@ -11,6 +11,7 @@ import { blockList, cuePosition, depthScale, groupByKind, jittered, orderValues,
 import { sampleIndices } from '../../packages/templates/_lib/src/cues';
 import { arrangeCells as arrangeWipe, bandEntry as bandWipe } from '../../packages/templates/block-wipe/src/arrangement';
 import { arrangeCells as arrangeFall } from '../../packages/templates/block-fall/src/arrangement';
+import { textureAnimation } from '../../packages/engine/src/resources';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
 
 // three 是引擎的依赖（根目录没有）：从引擎包解析（同 T-ANIM-1），取 ES 模块那份（require 解析到的是 three.cjs，会报弃用警告）
@@ -201,7 +202,8 @@ describe('T-TPL-LIB-B6 碎屑的闭式运动', () => {
     expect(debrisPosition(p, 1, opts)).toEqual([10, 20, 0]);
   });
   it('一组粒子是一个实例化网格，每片一份属性；没有粒子时是空对象', () => {
-    const ctx = { THREE } as unknown as SetupContext;
+    // 动画贴图的当前帧按 ctx.resources.animation（这里的贴图不是引擎给的，为 null：整张图）
+    const ctx = { THREE, resources: { animation: textureAnimation } } as unknown as SetupContext;
     const tex = new THREE.Texture();
     const d = createDebris(ctx, [tex], [p, { ...p, x: 0, texture: 3 }], { ...opts, renderOrder: 2 });
     const mesh = d.object as InstanceType<Three['InstancedMesh']>;
@@ -211,7 +213,10 @@ describe('T-TPL-LIB-B6 碎屑的闭式运动', () => {
     // 超出贴图张数的序号钳到最后一张
     expect(mesh.geometry.getAttribute('aMeta')!.getW(1)).toBe(0);
     d.setTime(1.2);
-    expect((mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms.uTime!.value).toBe(1.2);
+    const du = (mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms;
+    expect(du.uTime!.value).toBe(1.2);
+    // 不是动画贴图：整张图，不混合
+    expect([du.uOff0!.value.x, du.uOff0!.value.y, du.uRep0!.value.x, du.uRep0!.value.y, du.uMix0!.value]).toEqual([0, 0, 1, 1, 0]);
     d.dispose();
     expect(createDebris(ctx, [tex], [], opts).count).toBe(0);
   });
@@ -219,7 +224,8 @@ describe('T-TPL-LIB-B6 碎屑的闭式运动', () => {
 
 describe('T-TPL-LIB-B7 成批的贴图方片', () => {
   it('一组方片是一个实例化网格；每块的贴图序号、贴图里的一块、颜色写进实例属性；贴图超过 8 张时只用前 8 张', () => {
-    const ctx = { THREE } as unknown as SetupContext;
+    // 动画贴图的当前帧按 ctx.resources.animation（这里的贴图不是引擎给的，为 null：整张图）
+    const ctx = { THREE, resources: { animation: textureAnimation } } as unknown as SetupContext;
     const textures = Array.from({ length: 10 }, () => new THREE.Texture());
     const tiles = createTiles(ctx, textures, 3, { renderOrder: 4 });
     const geo = tiles.mesh.geometry;
@@ -236,8 +242,11 @@ describe('T-TPL-LIB-B7 成批的贴图方片', () => {
     const material = tiles.mesh.material as InstanceType<Three['ShaderMaterial']>;
     expect(material.transparent).toBe(false);
     expect(Object.keys(material.uniforms).filter((k) => k.startsWith('uTex'))).toHaveLength(MAX_TILE_TEXTURES);
-    // 动画贴图：uniform 直接引用引擎贴图自己的 offset / repeat（不复制、不改贴图）
-    expect(material.uniforms.uOff0!.value).toBe(textures[0]!.offset);
+    // 动画贴图的当前帧按 ctx.resources.animation，setTime(t) 里设好（和引擎设在贴图上的逐值相同，T-TPL-LIB-S7）；
+    // 不是动画贴图时是整张图，和贴图自己的 offset / repeat 相同
+    tiles.setTime(0.7);
+    const u = material.uniforms;
+    expect([u.uOff0!.value.x, u.uOff0!.value.y, u.uRep0!.value.x, u.uRep0!.value.y, u.uMix0!.value]).toEqual([textures[0]!.offset.x, textures[0]!.offset.y, textures[0]!.repeat.x, textures[0]!.repeat.y, 0]);
     tiles.dispose();
     const glass = createTiles(ctx, [textures[0]!], 1, { transparent: true });
     expect((glass.mesh.material as InstanceType<Three['ShaderMaterial']>).transparent).toBe(true);

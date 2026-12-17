@@ -1,0 +1,67 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-hud-bar",
+  "version": "1.0.0",
+  "name": { "zh-CN": "状态栏", "en": "Status Bar" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：屏幕底部居中的整条状态栏。中间的心形生命容器里，液面高度就是血量；两边是神器格、灵魂条、药水格、等级和箭数。血量在某一刻变化，掉血时四周闪红，血少时四周的红像心跳一样一下下脉动。",
+    "en": "Minecraft Dungeons style: the full status bar at the bottom centre. The liquid level in the heart is the health; artifact slots, the soul bar, the potion, level and arrows sit around it. Health changes at a set moment: the edges flash red on a hit and pulse like a heartbeat when health is low."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "hud", "health"],
+  "groups": [
+    { "key": "health", "label": { "zh-CN": "血量", "en": "Health" } },
+    { "key": "content", "label": { "zh-CN": "格子和数值", "en": "Slots and values" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "healthFrom", "type": "number", "label": { "zh-CN": "起始血量", "en": "Health from" }, "hint": { "zh-CN": "0 是空、1 是满", "en": "0 is empty, 1 is full" }, "group": "health", "default": 1, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "healthTo", "type": "number", "label": { "zh-CN": "变化后的血量", "en": "Health after" }, "hint": { "zh-CN": "比起始低是掉血（闪红、播受伤声），高是回血", "en": "Lower than the start is a hit (red flash, hurt sound); higher is healing" }, "group": "health", "default": 0.35, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "changeAt", "type": "number", "label": { "zh-CN": "变化时刻", "en": "Change at" }, "hint": { "zh-CN": "从停留开始算的秒数", "en": "Seconds after the stay begins" }, "group": "health", "default": 0.8, "min": 0, "max": 20, "step": 0.05 },
+    { "key": "lowHealthPulse", "type": "boolean", "label": { "zh-CN": "低血量脉动", "en": "Low-health pulse" }, "hint": { "zh-CN": "血量低于 30% 时四周的红一下下脉动", "en": "The red edges pulse when health is below 30%" }, "group": "health", "default": true },
+    { "key": "liquidColor", "type": "color", "label": { "zh-CN": "液面颜色", "en": "Liquid color" }, "hint": { "zh-CN": "单人是红色；合作时每个玩家一种颜色", "en": "Red in single player; each co-op player has a colour" }, "group": "health", "default": "#BD3849" },
+    { "key": "artifact1", "type": "item", "label": { "zh-CN": "神器 1", "en": "Artifact 1" }, "hint": { "zh-CN": "地下城的神器没有 Java 版的贴图，用一个物品的图标代替；方块不画", "en": "Dungeons artifacts have no Java Edition textures, so an item icon stands in; blocks are not drawn" }, "group": "content", "default": "minecraft:firework_rocket" },
+    { "key": "artifact2", "type": "item", "label": { "zh-CN": "神器 2", "en": "Artifact 2" }, "group": "content", "default": "minecraft:totem_of_undying" },
+    { "key": "artifact3", "type": "item", "label": { "zh-CN": "神器 3", "en": "Artifact 3" }, "group": "content", "default": "minecraft:golden_apple" },
+    { "key": "potion", "type": "enum", "label": { "zh-CN": "药水", "en": "Potion" }, "group": "content", "default": "ready", "options": [
+      { "value": "ready", "label": { "zh-CN": "就绪", "en": "Ready" } },
+      { "value": "cooling", "label": { "zh-CN": "冷却中（到时刻变就绪）", "en": "Cooling down (ready at a set moment)" } }
+    ] },
+    { "key": "potionReadyAt", "type": "number", "label": { "zh-CN": "药水就绪时刻", "en": "Potion ready at" }, "hint": { "zh-CN": "从停留开始算的秒数", "en": "Seconds after the stay begins" }, "group": "content", "default": 2.4, "min": 0, "max": 24, "step": 0.05, "visibleWhen": { "key": "potion", "equals": "cooling" } },
+    { "key": "potionColor", "type": "color", "label": { "zh-CN": "药水颜色", "en": "Potion color" }, "group": "content", "default": "#F82423" },
+    { "key": "souls", "type": "number", "label": { "zh-CN": "灵魂", "en": "Souls" }, "hint": { "zh-CN": "灵魂条的比例", "en": "Fill of the soul bar" }, "group": "content", "default": 0.85, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "level", "type": "integer", "label": { "zh-CN": "等级", "en": "Level" }, "group": "content", "default": 28, "min": 0, "max": 9999 },
+    { "key": "xp", "type": "number", "label": { "zh-CN": "经验", "en": "XP" }, "hint": { "zh-CN": "经验条的比例", "en": "Fill of the XP bar" }, "group": "content", "default": 0.75, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "showArrows", "type": "boolean", "label": { "zh-CN": "显示箭数", "en": "Show arrows" }, "group": "content", "default": true },
+    { "key": "arrows", "type": "integer", "label": { "zh-CN": "箭数", "en": "Arrows" }, "group": "content", "default": 425, "min": 0, "max": 9999, "visibleWhen": { "key": "showArrows", "equals": true } },
+    { "key": "showEmeralds", "type": "boolean", "label": { "zh-CN": "显示绿宝石", "en": "Show emeralds" }, "group": "content", "default": true },
+    { "key": "emeralds", "type": "integer", "label": { "zh-CN": "绿宝石数", "en": "Emeralds" }, "group": "content", "default": 1637, "min": 0, "max": 9999999, "visibleWhen": { "key": "showEmeralds", "equals": true } },
+    { "key": "enchantPoints", "type": "integer", "label": { "zh-CN": "附魔点", "en": "Enchantment points" }, "group": "content", "default": 1, "min": 0, "max": 999 },
+    { "key": "keyLabels", "type": "text", "label": { "zh-CN": "键位文字", "en": "Key labels" }, "hint": { "zh-CN": "三个神器格和药水格的键位，用空格隔开", "en": "Keys of the three artifact slots and the potion, separated by spaces" }, "group": "text", "default": "1 2 3 E", "maxLength": 24 },
+    { "key": "keyFont", "type": "font", "label": { "zh-CN": "键位字体", "en": "Key font" }, "hint": { "zh-CN": "游戏里是粗的像素风白字带深色描边", "en": "The game uses bold pixel-style white letters with a dark outline" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "outline": "#1B1B1B" } },
+    { "key": "numberFont", "type": "font", "label": { "zh-CN": "数字字体", "en": "Number font" }, "hint": { "zh-CN": "等级、箭数、附魔点；游戏里是粗的像素风白字", "en": "Level, arrows and points; bold pixel-style white digits in game" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "shadow": false } },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p、界面缩放 100% 时的大小；画幅放不下时自动缩小", "en": "1 is the in-game size at 1080p and 100% HUD scale; shrinks automatically when it does not fit" }, "group": "layout", "default": 1, "min": 0.3, "max": 2, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3.5, "min": 0.5, "max": 24 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "hurtSound", "type": "sound", "label": { "zh-CN": "受伤音效", "en": "Hurt sound" }, "hint": { "zh-CN": "掉血那一下播放；回血时不放", "en": "Plays on the hit; not when healing" }, "group": "sound", "default": "minecraft:entity.player.hurt" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "hit", "name": { "zh-CN": "挨了一下", "en": "Took a hit" }, "params": { "healthFrom": 1, "healthTo": 0.35 } },
+    { "key": "low", "name": { "zh-CN": "残血（四周脉动）", "en": "Nearly dead (pulsing edges)" }, "params": { "healthFrom": 0.4, "healthTo": 0.12, "changeAt": 0.5, "hold": 4 } },
+    { "key": "heal", "name": { "zh-CN": "喝药回血（药水冷却）", "en": "Drink a potion (cooling down)" }, "params": { "healthFrom": 0.25, "healthTo": 0.9, "changeAt": 0.3, "potion": "cooling", "potionReadyAt": 2.8 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "keyFont": { "family": "embedded:uniform", "bold": true, "outline": "#1B1B1B" }, "numberFont": { "family": "embedded:uniform", "bold": true, "shadow": false } } }
+  ]
+}

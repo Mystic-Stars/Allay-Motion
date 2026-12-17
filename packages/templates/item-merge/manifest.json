@@ -1,0 +1,259 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.item-merge",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "物品汇流",
+    "en": "Item merge"
+  },
+  "description": {
+    "zh-CN": "一件物品在正中弹出来，往左让出位置，“+”和第二件物品先后从右边弹着滑进来排成一道算式；接着算式一下子没了，正中换成一只充能苦力怕长出来，最后收成一点。",
+    "en": "An item pops out in the centre and slides left as a plus sign and a second item pop in from the right to form an equation; then the equation vanishes and a charged creeper grows in its place, finally shrinking away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "mobs"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "第一件",
+        "en": "First item"
+      },
+      "group": "content",
+      "default": "minecraft:gunpowder",
+      "hint": {
+        "zh-CN": "第一件按圆的图标摆，第二件按斜着画的长物品摆",
+        "en": "The first slot is laid out for a round icon, the second for a long diagonal item"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "第二件",
+        "en": "Second item"
+      },
+      "group": "content",
+      "default": "minecraft:trident"
+    },
+    {
+      "key": "mergeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "合成音效",
+        "en": "Merge sound"
+      },
+      "hint": {
+        "zh-CN": "苦力怕出现时响一次",
+        "en": "Plays once when the creeper appears"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.creeper.primed"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时第一件约为画高的 27%，苦力怕约为画高的 62%",
+        "en": "At 1 the first item is about 27% and the creeper about 62% of the frame height"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "thickness",
+      "type": "number",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Thickness"
+      },
+      "hint": {
+        "zh-CN": "按物品原来厚度的倍数",
+        "en": "As a multiple of the item's own thickness"
+      },
+      "group": "look",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "label": {
+        "zh-CN": "投影",
+        "en": "Shadow"
+      },
+      "group": "look",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 2.8,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "苦力怕停着的时间（含长出来）",
+        "en": "How long the creeper stays (including growing in)"
+      },
+      "group": "timing",
+      "default": 1.825,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.208,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "hint": {
+        "zh-CN": "每件出现时各响一次",
+        "en": "Plays once as each item appears"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "pearl",
+      "name": {
+        "zh-CN": "末影珍珠",
+        "en": "Ender pearl"
+      },
+      "params": {
+        "item1": "minecraft:ender_pearl",
+        "item2": "minecraft:blaze_rod"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -8,6 +8,7 @@ import {
   CircleHalf,
   Command,
   Compass,
+  Cube,
   DiceFive,
   Export,
   FilePlus,
@@ -37,6 +38,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { newProject, openProject, saveProject } from '../project/actions';
+import { openStructureEditor } from '../structure-editor/store';
 
 /** Workspace 注册的布局控制（折叠左栏） */
 export const layout = { toggleLeft: () => undefined as void };
@@ -148,6 +150,8 @@ export const CORE_COMMANDS: AnyCommand[] = [
     run: (input) => useUiStore.getState().openDialog('settings', input?.page ?? 'general'),
   }),
   { id: 'resources', titleKey: key('resources'), category: 'view', icon: Stack, effect: 'read', run: () => useUiStore.getState().setResourcesOpen(true) },
+  // 结构编辑器（docs/structures.md 13.3）：新建一个空结构打开
+  { id: 'structureEditor', titleKey: key('structureEditor'), category: 'view', icon: Cube, effect: 'read', run: () => void openStructureEditor() },
   {
     id: 'toggleTheme',
     titleKey: key('toggleTheme'),

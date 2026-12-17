@@ -1,7 +1,9 @@
 // test:engine 的假资源栈：纯色色块和几张拼出来的测试图，只是测试数据，不是产品素材（docs/09-compliance.md 9.6）。
 // 原版字体用拼出来的测试字体（setFakeVanillaFont）；不打开时资源栈里没有字体，文字走系统字体。
-import { parseUnifontOtf, parseUnihex } from '../../../packages/assets/src/index';
-import { EMBEDDED_UNIFONT_RESOURCE_ID, type BitmapFontPayload, type ResourceKind, type ResourcePayload } from '../../../packages/template-sdk/src/index';
+import { bakeBlockStates, parseUnifontOtf, parseUnihex, resolveItemModel, type ReadJson } from '../../../packages/assets/src/index';
+import { EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFONT_RESOURCE_ID, type BitmapFontPayload, type ResourceKind, type ResourcePayload, type VectorFontSetPayload } from '../../../packages/template-sdk/src/index';
+// embedded:sans 同样用桌面版那份读法（应用界面带的 IBM Plex Sans、Noto Sans SC，OFL 1.1；docs/template-catalog-dungeons.md P-D2）
+import { loadEmbeddedSans } from '../../../packages/ui/src/lib/embedded-sans';
 // 内嵌的 GNU Unifont 就用仓库里那一份（它是 GNU 的字体，不是 Mojang 的文件）：和桌面版一样解析成字形表交给引擎
 import unifontUrl from '../../../resources/fonts/unifont/unifont-18.0.01.otf?url';
 
@@ -39,6 +41,12 @@ let vanillaFont: boolean | 'unihex' = false;
  */
 export function setFakeVanillaFont(on: boolean | 'unihex'): void {
   vanillaFont = on;
+}
+
+let missingTextures: ReadonlySet<string> = new Set();
+/** 让这几张贴图在假资源栈里“没有”：测目录里的方块、物品缺一部分贴图时的可选句柄（T-TPL-OPT-2）。传空数组复原 */
+export function setFakeMissingTextures(ids: readonly string[]): void {
+  missingTextures = new Set(ids);
 }
 
 /** 一个 16 × 16 的 .hex 字形：从 left 到 right 列、top 到 bottom 行是实心的 */
@@ -81,8 +89,79 @@ function embeddedUnifont(): Promise<BitmapFontPayload> {
   return unifont;
 }
 
+// ---- 结构（docs/structures.md 11：T-STR-ENG）：测试里现拼的结构和虚构的模型（命名空间 test:），不是原版文件 ----
+
+const cubeModel = (tex: string) => ({ textures: { t: tex }, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map((f) => [f, { texture: '#t', cullface: f }])) }] });
+const STRUCTURE_FILES: Record<string, unknown> = {
+  'assets/test/blockstates/cube_a.json': { variants: { '': { model: 'test:block/cube_a' } } },
+  'assets/test/models/block/cube_a.json': cubeModel('test:block/cube_a'),
+  'assets/test/blockstates/cube_b.json': { variants: { '': { model: 'test:block/cube_b' } } },
+  'assets/test/models/block/cube_b.json': cubeModel('test:block/cube_b'),
+  // 下半砖：只占下半格
+  'assets/test/blockstates/half.json': { variants: { '': { model: 'test:block/half' } } },
+  'assets/test/models/block/half.json': { textures: { t: 'test:block/cube_b' }, elements: [{ from: [0, 0, 0], to: [16, 8, 16], faces: Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map((f) => [f, { texture: '#t', ...(f === 'up' ? {} : { cullface: f }) }])) }] },
+};
+const readStructureJson: ReadJson = async (path) => STRUCTURE_FILES[path] ?? null;
+
+/**
+ * 收纳袋（原版 1.21.2 起，物品目录里没有，靠物品定义画）：收纳袋和 16 色收纳袋各一个平面物品定义，
+ * 贴图走下面的纯色假贴图。用到收纳袋的内置模板（treasure-ring、vacant-sockets）在测试里照常画出来
+ */
+const BUNDLE_COLORS = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'];
+const BUNDLE_FILES: Record<string, unknown> = Object.fromEntries(
+  ['bundle', ...BUNDLE_COLORS.map((c) => `${c}_bundle`)].flatMap((name) => [
+    [`assets/minecraft/items/${name}.json`, { model: { type: 'minecraft:model', model: `minecraft:item/${name}` } }],
+    [`assets/minecraft/models/item/${name}.json`, { parent: 'minecraft:item/generated', textures: { layer0: `minecraft:item/${name}` } }],
+  ]),
+);
+
+/**
+ * 物品模型（F4，T-ITM-MDL-ENG）：test:layered 是两层的平面物品（第二层是左半透明的“钻石”，乘 #808080）；
+ * test:gizmo 物品栏里是带元素的立方体、拿在手里是 special（借物品栏的）；test:only_special 只有 special
+ */
+const ITEM_FILES: Record<string, unknown> = {
+  'assets/minecraft/models/item/generated.json': { parent: 'builtin/generated' },
+  'assets/test/items/layered.json': { model: { type: 'minecraft:model', model: 'test:item/layered', tints: [{ type: 'minecraft:constant', value: -1 }, { type: 'minecraft:constant', value: -8355712 }] } },
+  'assets/test/models/item/layered.json': { parent: 'minecraft:item/generated', textures: { layer0: 'test:item/base', layer1: 'minecraft:item/diamond' } },
+  'assets/test/items/gizmo.json': { model: { type: 'minecraft:select', property: 'minecraft:display_context', cases: [{ when: 'gui', model: { type: 'minecraft:model', model: 'test:block/cube_a' } }], fallback: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:chest' } } } },
+  'assets/test/items/only_special.json': { model: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:bed' } } },
+  ...BUNDLE_FILES,
+  ...STRUCTURE_FILES,
+};
+const readItemJson: ReadJson = async (path) => ITEM_FILES[path] ?? null;
+
+async function fakeItemModel(id: string): Promise<ResourcePayload | null> {
+  const data = await resolveItemModel(id, readItemJson);
+  return data ? { kind: 'item-model', data } : null;
+}
+
+/** minecraft:test/row：沿 x 排的 4 格：cube_a、cube_b、half、cube_a（y = 0、z = 0） */
+async function fakeStructure(id: string): Promise<ResourcePayload | null> {
+  if (id !== 'minecraft:test/row') return null;
+  const palette = ['minecraft:air', 'test:cube_a', 'test:cube_b', 'test:half'];
+  const baked = await bakeBlockStates(palette, readStructureJson);
+  const data = {
+    formatVersion: 1,
+    id,
+    format: 'nbt',
+    name: 'row',
+    size: [4, 1, 1],
+    palette,
+    blocks: Uint16Array.from([1, 2, 3, 1]),
+    dataVersion: null,
+    stats: { solid: 4, distinctStates: 3 },
+    warnings: [],
+  };
+  return { kind: 'structure', data, baked: baked.blocks, warnings: baked.warnings };
+}
+
+let sans: Promise<VectorFontSetPayload> | null = null;
+
 export async function fakeResolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null> {
+  if (kind === 'structure') return fakeStructure(id);
+  if (kind === 'item-model') return fakeItemModel(id);
   if (kind === 'font' && id === EMBEDDED_UNIFONT_RESOURCE_ID) return structuredClone(await embeddedUnifont());
+  if (kind === 'font' && id === EMBEDDED_SANS_FONT_ID) return structuredClone(await (sans ??= loadEmbeddedSans()));
   if (kind === 'font') {
     return vanillaFont && id === 'minecraft:default' ? testFont() : null;
   }
@@ -102,15 +181,35 @@ export async function fakeResolveResource(kind: ResourceKind, id: string): Promi
     return null;
   }
   if (kind !== 'texture') return null;
-  if (id.includes('does_not_exist') || id.includes('missing')) return null;
+  if (id.includes('does_not_exist') || id.includes('missing') || missingTextures.has(id)) return null;
   if (id === 'test:anim') {
     const data = image(16, 64, (_x, y) => [...ANIM_COLORS[y >> 4]!, 255]);
     return { kind: 'rgba', width: 16, height: 64, data, mcmeta: JSON.stringify({ animation: { frametime: 2 } }) };
+  }
+  // 同样四帧，frametime 4、两帧之间混合（.mcmeta 的 interpolate，T-ANIM-TEX-ENG）
+  if (id === 'test:anim_interp') {
+    const data = image(16, 64, (_x, y) => [...ANIM_COLORS[y >> 4]!, 255]);
+    return { kind: 'rgba', width: 16, height: 64, data, mcmeta: JSON.stringify({ animation: { frametime: 4, interpolate: true } }) };
   }
   if (id === 'test:panel') {
     // 4 像素宽的红边框，中间绿色（九宫格测试）
     const data = image(16, 16, (x, y) => (x < 4 || y < 4 || x >= 12 || y >= 12 ? [255, 0, 0, 255] : [0, 255, 0, 255]));
     return { kind: 'rgba', width: 16, height: 16, data };
+  }
+  if (id === 'test:panel_tile') {
+    // 平铺九宫格（T-SPR-TILE-ENG）：红角 4 像素；边和中间分左右（上下）两半：横边左黄右青、竖边上黄下青、中间左绿右蓝。
+    // .mcmeta 是九宫格、没有 stretch_inner（中间平铺）
+    const Y: [number, number, number, number] = [255, 255, 0, 255];
+    const C: [number, number, number, number] = [0, 255, 255, 255];
+    const data = image(16, 16, (x, y) => {
+      const ex = x < 4 || x >= 12;
+      const ey = y < 4 || y >= 12;
+      if (ex && ey) return [255, 0, 0, 255];
+      if (ey) return x < 8 ? Y : C;
+      if (ex) return y < 8 ? Y : C;
+      return x < 8 ? [0, 255, 0, 255] : [0, 0, 255, 255];
+    });
+    return { kind: 'rgba', width: 16, height: 16, data, mcmeta: JSON.stringify({ gui: { scaling: { type: 'nine_slice', width: 16, height: 16, border: 4 } } }) };
   }
   if (id === 'minecraft:item/diamond') {
     // 左半边透明，右半边不透明（物品挤出测试）

@@ -1,0 +1,71 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-mission-select",
+  "version": "1.0.0",
+  "name": { "zh-CN": "任务选择地图", "en": "Mission Select" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格的转场：羊皮纸地图放大铺满，镜头平移推近到一个任务节点，节点弹起亮光，右侧滑进任务信息面板；退出时扎进节点、白闪过渡。",
+    "en": "Minecraft Dungeons style transition: a parchment map grows to fill the screen, the camera pans in to a mission node that pops and glows, and an info panel slides in on the right; it exits by diving into the node with a white flash."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["dungeons", "map", "mission"],
+  "groups": [
+    { "key": "map", "label": { "zh-CN": "地图", "en": "Map" } },
+    { "key": "panel", "label": { "zh-CN": "任务信息", "en": "Mission info" } },
+    { "key": "labels", "label": { "zh-CN": "面板上的字", "en": "Panel labels" }, "collapsed": true },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "nodes", "type": "text", "label": { "zh-CN": "任务节点", "en": "Mission nodes" }, "hint": { "zh-CN": "一行一个：横坐标,纵坐标,任务名,状态。坐标是 0–100 的百分比；状态写 已通关、新 或 锁定（也认 cleared、new、locked）。最多 8 个，按顺序连成小路", "en": "One per line: x,y,name,status. Coordinates are percentages (0–100); status is cleared, new or locked. Up to 8, joined by a path in order" }, "group": "map", "default": { "zh-CN": "16,64,苦力怕森林,已通关\n32,40,南瓜牧场,已通关\n50,62,沼泽,新\n66,34,仙人掌峡谷,新\n84,58,黑曜石尖塔,锁定", "en": "16,64,Creeper Woods,cleared\n32,40,Pumpkin Pastures,cleared\n50,62,Soggy Swamp,new\n66,34,Cacti Canyon,new\n84,58,Obsidian Pinnacle,locked" }, "maxLength": 600, "multiline": true },
+    { "key": "target", "type": "integer", "label": { "zh-CN": "推近到第几个", "en": "Zoom to node" }, "hint": { "zh-CN": "从 1 数", "en": "Counting from 1" }, "group": "map", "default": 3, "min": 1, "max": 8 },
+    { "key": "zoom", "type": "number", "label": { "zh-CN": "推近倍数", "en": "Zoom" }, "group": "map", "default": 1.7, "min": 1, "max": 3, "step": 0.05, "ui": "slider" },
+    { "key": "mapImage", "type": "texture", "allowFile": true, "label": { "zh-CN": "地图底图", "en": "Map image" }, "hint": { "zh-CN": "留空用自动画的羊皮纸地图；换成自己的图时按 16:9 裁切铺满", "en": "Leave empty for a generated parchment map; your own image is cropped to 16:9 to fill" }, "group": "map", "default": "" },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "地形种子", "en": "Terrain seed" }, "group": "map", "default": 7 },
+    { "key": "selectColor", "type": "color", "label": { "zh-CN": "选中光的颜色", "en": "Selection glow" }, "group": "map", "default": "#F3CD4E" },
+    { "key": "panel", "type": "enum", "label": { "zh-CN": "信息面板", "en": "Info panel" }, "group": "panel", "default": "on", "options": [
+      { "value": "on", "label": { "zh-CN": "显示", "en": "Show" } },
+      { "value": "off", "label": { "zh-CN": "不显示", "en": "Hide" } }
+    ] },
+    { "key": "difficulty", "type": "enum", "label": { "zh-CN": "难度", "en": "Difficulty" }, "hint": { "zh-CN": "决定难度点的个数和颜色；显示的字在下面改", "en": "Sets the number and color of the pips; the shown words are set below" }, "group": "panel", "default": "adventure", "options": [
+      { "value": "default", "label": { "zh-CN": "默认", "en": "Default" } },
+      { "value": "adventure", "label": { "zh-CN": "冒险", "en": "Adventure" } },
+      { "value": "apocalypse", "label": { "zh-CN": "启示录", "en": "Apocalypse" } }
+    ], "visibleWhen": { "key": "panel", "equals": "on" } },
+    { "key": "difficultyText", "type": "text", "label": { "zh-CN": "难度的字", "en": "Difficulty text" }, "group": "panel", "default": { "zh-CN": "冒险", "en": "Adventure" }, "maxLength": 30, "visibleWhen": { "key": "panel", "equals": "on" } },
+    { "key": "threat", "type": "text", "label": { "zh-CN": "威胁等级", "en": "Threat level" }, "group": "panel", "default": { "zh-CN": "高", "en": "High" }, "maxLength": 20, "visibleWhen": { "key": "panel", "equals": "on" } },
+    { "key": "power", "type": "integer", "label": { "zh-CN": "推荐战力", "en": "Recommended power" }, "group": "panel", "default": 15, "min": 0, "max": 9999, "visibleWhen": { "key": "panel", "equals": "on" } },
+    { "key": "rewards", "type": "text", "label": { "zh-CN": "可能掉落", "en": "Possible loot" }, "hint": { "zh-CN": "一行一个物品 ID，最多 4 个；留空则不显示这一栏", "en": "One item ID per line, up to 4; leave empty to hide" }, "group": "panel", "default": "minecraft:iron_sword\nminecraft:bow\nminecraft:golden_apple\nminecraft:emerald", "maxLength": 400, "multiline": true, "visibleWhen": { "key": "panel", "equals": "on" } },
+    { "key": "panelScale", "type": "number", "label": { "zh-CN": "面板大小", "en": "Panel size" }, "group": "panel", "default": 1.25, "min": 0.4, "max": 2, "step": 0.05, "ui": "slider", "visibleWhen": { "key": "panel", "equals": "on" } },
+    { "key": "panelBorder", "type": "color", "label": { "zh-CN": "面板边框", "en": "Panel border" }, "group": "panel", "default": "#8A6A3A", "visibleWhen": { "key": "panel", "equals": "on" } },
+    { "key": "threatLabel", "type": "text", "label": { "zh-CN": "“威胁等级”", "en": "“Threat level”" }, "group": "labels", "default": { "zh-CN": "威胁等级", "en": "Threat Level" }, "maxLength": 30 },
+    { "key": "powerLabel", "type": "text", "label": { "zh-CN": "“推荐战力”", "en": "“Recommended power”" }, "group": "labels", "default": { "zh-CN": "推荐战力", "en": "Recommended Power" }, "maxLength": 30 },
+    { "key": "rewardsLabel", "type": "text", "label": { "zh-CN": "“可能掉落”", "en": "“Possible loot”" }, "group": "labels", "default": { "zh-CN": "可能掉落", "en": "Possible Loot" }, "maxLength": 30 },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "hint": { "zh-CN": "面板上的任务名和数值", "en": "Mission name and values on the panel" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "bodyFont", "type": "font", "label": { "zh-CN": "正文字体", "en": "Body font" }, "group": "text", "default": { "family": "embedded:sans" } },
+    { "key": "nodeFont", "type": "font", "label": { "zh-CN": "节点名字体", "en": "Node label font" }, "group": "text", "default": { "family": "embedded:default", "bold": true } },
+    { "key": "nodeColor", "type": "color", "label": { "zh-CN": "节点名颜色", "en": "Node label color" }, "hint": { "zh-CN": "地图上的任务名用深棕的墨色", "en": "Mission names on the map are in dark brown ink" }, "group": "text", "default": "#3A2410" },
+    { "key": "lockedColor", "type": "color", "label": { "zh-CN": "锁定节点名颜色", "en": "Locked label color" }, "group": "text", "default": "#7A6E5E" },
+    { "key": "flashColor", "type": "color", "label": { "zh-CN": "退出时的闪光", "en": "Exit flash" }, "group": "timing", "default": "#FFFFFF" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.8, "min": 0.1, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "平移到节点、弹出面板都在这段里（前 1.6 秒左右）；剪辑点在这段的 70% 处", "en": "The pan and the panel happen early in this part (about 1.6 s); the cut is 70% through it" }, "group": "timing", "default": 3.4, "min": 1, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.8, "min": 0.1, "max": 4 },
+    { "key": "panSound", "type": "sound", "label": { "zh-CN": "翻地图音效", "en": "Map sound" }, "hint": { "zh-CN": "地图出现时播放；用 Java 版的翻书声代替", "en": "Plays as the map appears; a Java Edition stand-in (book page turn)" }, "group": "sound", "default": "minecraft:item.book.page_turn" },
+    { "key": "selectSound", "type": "sound", "label": { "zh-CN": "选中音效", "en": "Select sound" }, "hint": { "zh-CN": "节点弹起时播放；用制图台取出声代替", "en": "Plays as the node pops; a stand-in (cartography table)" }, "group": "sound", "default": "minecraft:ui.cartography_table.take_result" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "apocalypse", "name": { "zh-CN": "启示录难度、最后一关", "en": "Apocalypse, final mission" }, "params": { "target": 5, "difficulty": "apocalypse", "difficultyText": { "zh-CN": "启示录", "en": "Apocalypse" }, "threat": { "zh-CN": "极高", "en": "Very High" }, "power": 100, "rewards": "minecraft:netherite_sword\nminecraft:totem_of_undying\nminecraft:diamond_chestplate" } },
+    { "key": "map-only", "name": { "zh-CN": "只有地图", "en": "Map only" }, "params": { "panel": "off", "target": 2, "zoom": 2.2 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "nodeFont": { "family": "embedded:uniform", "bold": true } } }
+  ]
+}

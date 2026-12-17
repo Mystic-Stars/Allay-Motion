@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.typewriter-caption",
+  "version": "1.0.0",
+  "name": { "zh-CN": "打字机字幕", "en": "Typewriter Caption" },
+  "description": {
+    "zh-CN": "底部居中的字幕一个字一个字打出来，后面跟着闪烁的光标，垫一块半透明黑底；多句依次打出，一句替换上一句或逐行累积。",
+    "en": "A bottom-centered caption typed out one character at a time behind a blinking cursor on a translucent black plate; several sentences are typed in turn, each replacing the last or stacking line by line."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["text", "caption", "subtitle"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "text", "type": "text", "label": { "zh-CN": "字幕", "en": "Caption" }, "hint": { "zh-CN": "一行一句，最多 6 句、每句 40 个字（中文按字、英文按字母算）。可以用 § 或 & 加格式码换颜色（如 §e 黄色）", "en": "One sentence per line, up to 6 sentences of 40 characters each (letters and CJK characters each count as one). Use § or & format codes for color (§e yellow)" }, "group": "content", "default": { "zh-CN": "这是我们在这个世界的第一百天\n今天去下界找§6远古残骸", "en": "Day one hundred in this world\nToday we look for §6ancient debris" }, "maxLength": 400, "multiline": true },
+    { "key": "mode", "type": "enum", "label": { "zh-CN": "多句怎么排", "en": "Sentences" }, "hint": { "zh-CN": "替换：一次只显示一句，打完停一会儿换下一句（视频字幕的习惯）；累积：一句一行往下排，前面的留着", "en": "Replace: one sentence at a time, the next one replaces it after a pause (the usual subtitle style). Stack: one sentence per line, earlier lines stay" }, "group": "content", "default": "replace", "options": [{ "value": "replace", "label": { "zh-CN": "替换", "en": "Replace" } }, { "value": "stack", "label": { "zh-CN": "累积", "en": "Stack" } }] },
+    { "key": "charsPerSecond", "type": "number", "label": { "zh-CN": "打字速度", "en": "Typing speed" }, "hint": { "zh-CN": "每秒打出几个字。字多、停留短时会自动加快，保证在停留的八成时间里打完", "en": "Characters per second. Speeds up on its own when the text would not finish within 80% of the stay time" }, "group": "content", "default": 14, "min": 2, "max": 40, "step": 1, "unit": "/s", "ui": "slider" },
+    { "key": "textColor", "type": "color", "label": { "zh-CN": "文字颜色", "en": "Text color" }, "hint": { "zh-CN": "没有格式码的文字和光标的颜色", "en": "Color of text without format codes and of the cursor" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "默认带阴影，同游戏里聊天栏的文字", "en": "Shadowed by default, like chat text in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "cursor", "type": "enum", "label": { "zh-CN": "光标", "en": "Cursor" }, "hint": { "zh-CN": "下划线同聊天输入栏，每 6 刻亮灭一次", "en": "The underscore is the chat input cursor, blinking every 6 ticks" }, "group": "text", "default": "underscore", "options": [{ "value": "underscore", "label": { "zh-CN": "下划线 _", "en": "Underscore _" } }, { "value": "bar", "label": { "zh-CN": "竖线", "en": "Bar" } }, { "value": "block", "label": { "zh-CN": "方块", "en": "Block" } }, { "value": "none", "label": { "zh-CN": "不显示", "en": "None" } }] },
+    { "key": "bgOpacity", "type": "number", "label": { "zh-CN": "背景不透明度", "en": "Background opacity" }, "hint": { "zh-CN": "字幕后面黑底的不透明度；游戏里聊天栏的默认值是 50%", "en": "Opacity of the black plate; the chat default in the game is 50%" }, "group": "layout", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "bottom", "options": [{ "value": "bottom", "label": { "zh-CN": "底部", "en": "Bottom" } }, { "value": "center", "label": { "zh-CN": "中间", "en": "Center" } }, { "value": "top", "label": { "zh-CN": "顶部", "en": "Top" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面上沿或下沿的距离，单位是界面像素", "en": "Distance from the top or bottom edge, in GUI pixels" }, "group": "layout", "default": 20, "min": 0, "max": 100, "step": 1, "unit": "px", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；句子放不下画面宽度时整体缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks when a sentence does not fit the width" }, "group": "layout", "default": 6, "min": 1, "max": 10, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "展开", "en": "Open" }, "hint": { "zh-CN": "黑底从中间向两边展开，之后开始打字", "en": "The plate opens out from the middle, then typing begins" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 2 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "打字和停留", "en": "Type and stay" }, "hint": { "zh-CN": "所有句子在这段时间里打完；剩下的时间平均分给每句打完后的停顿", "en": "All sentences are typed within this time; what is left is shared out as a pause after each sentence" }, "group": "timing", "default": 6, "min": 0.5, "max": 25 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "收起", "en": "Close" }, "hint": { "zh-CN": "字先淡掉，黑底再从两边收回", "en": "The text fades, then the plate closes in from both sides" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 2 },
+    { "key": "keySound", "type": "sound", "label": { "zh-CN": "按键音效", "en": "Key sound" }, "hint": { "zh-CN": "每打一个字响一下（空格不响），一次最多 12 下，多了按时间均匀抽；音高每下略有不同。游戏里打字没有声音，默认借用按钮的点击声", "en": "Plays as characters are typed (not spaces), at most 12 times, spread evenly when there are more; the pitch varies a little. Typing is silent in the game; the button click is borrowed by default" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "keyVolume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.3, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "hint": { "zh-CN": "决定每下按键音效的音高", "en": "Decides the pitch of each key sound" }, "group": "sound", "default": 1 }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "展开", "en": "Open" } },
+      { "param": "hold", "label": { "zh-CN": "打字和停留", "en": "Type and stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "收起", "en": "Close" } }
+    ]
+  },
+  "presets": [
+    { "key": "narration", "name": { "zh-CN": "旁白（逐行累积）", "en": "Narration (stacked lines)" }, "params": { "text": { "zh-CN": "很久很久以前\n这里只是一片荒原\n直到有人放下了第一块方块", "en": "A long time ago\nthis was nothing but wasteland\nuntil someone placed the first block" }, "mode": "stack", "charsPerSecond": 10, "hold": 8 } },
+    { "key": "terminal", "name": { "zh-CN": "命令终端（绿字方块光标）", "en": "Terminal (green text, block cursor)" }, "params": { "text": { "zh-CN": "> 正在连接服务器……\n> 连接成功", "en": "> Connecting to server...\n> Connected" }, "mode": "stack", "textColor": "#55FF55", "cursor": "block", "bgOpacity": 0.8, "charsPerSecond": 18, "keySound": "minecraft:block.note_block.hat", "keyVolume": 0.25, "hold": 4 } },
+    { "key": "quick-subtitle", "name": { "zh-CN": "快速字幕（无声）", "en": "Quick subtitle (silent)" }, "params": { "text": { "zh-CN": "等一下，那是什么？", "en": "Wait, what is that?" }, "charsPerSecond": 24, "cursor": "none", "keySound": null, "inDuration": 0.15, "hold": 2.5, "outDuration": 0.2 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

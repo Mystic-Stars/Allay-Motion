@@ -2,6 +2,7 @@
 // 出生时刻、初速度、寿命都在 setup 里用 ctx.random 定好；位置由顶点着色器按 uTime 用闭式算（重力加线性阻力），
 // update 里只改一个 uniform，不做逐帧积分（硬性规则 2）。一组粒子一次绘制，最多 8 张贴图。
 import type { SetupContext } from '@allay/template-sdk';
+import { animatedFrame } from './shader-kit';
 
 type Three = SetupContext['THREE'];
 type Texture = InstanceType<Three['Texture']>;
@@ -109,13 +110,14 @@ void main() {
 }
 `;
 
-/** 片元着色器：n 张贴图，按每片的序号选一张；动画贴图的帧偏移由引擎改在贴图的 offset / repeat 上，这里照着用 */
+/** 片元着色器：n 张贴图，按每片的序号选一张；动画贴图的当前帧按 ctx.resources.animation（setTime 里设好） */
 function fragment(n: number): string {
   const decl: string[] = [];
   const pick: string[] = [];
   for (let i = 0; i < n; i++) {
-    decl.push(`uniform sampler2D uTex${i};\nuniform vec2 uOff${i};\nuniform vec2 uRep${i};`);
-    const sample = `c = textureGrad(uTex${i}, uOff${i} + vUv * uRep${i}, dx * uRep${i}, dy * uRep${i});`;
+    decl.push(`uniform sampler2D uTex${i};\nuniform vec2 uOff${i};\nuniform vec2 uNext${i};\nuniform vec2 uRep${i};\nuniform float uMix${i};`);
+    // interpolate 的动画贴图照游戏混入下一帧（RGB 按 uMix 混，alpha 取当前帧）；uMix 为 0 时不取第二次
+    const sample = `c = textureGrad(uTex${i}, uOff${i} + vUv * uRep${i}, dx * uRep${i}, dy * uRep${i}); if (uMix${i} > 0.0) c.rgb = mix(c.rgb, textureGrad(uTex${i}, uNext${i} + vUv * uRep${i}, dx * uRep${i}, dy * uRep${i}).rgb, uMix${i});`;
     pick.push(i === n - 1 ? `{ ${sample} }` : `if (vTex < ${i}.5) { ${sample} } else `);
   }
   return /* glsl */ `
@@ -173,11 +175,15 @@ export function createDebris(ctx: SetupContext, textures: readonly Texture[], pa
     uShrink: { value: Math.min(1, Math.max(0, opts.shrink ?? 0)) },
     uSway: { value: new THREE.Vector2(opts.sway?.amplitude ?? 0, opts.sway?.frequency ?? 0) },
   };
+  const frames = slots.map((tex) => animatedFrame(ctx, tex));
   slots.forEach((tex, i) => {
     uniforms[`uTex${i}`] = { value: tex };
-    // 引用引擎贴图自己的 offset / repeat（动画贴图每个子帧由引擎改），只读
-    uniforms[`uOff${i}`] = { value: tex.offset };
-    uniforms[`uRep${i}`] = { value: tex.repeat };
+    // 动画贴图的当前帧按公开的 ctx.resources.animation（_lib/shader-kit 的 animatedFrame），setTime 里设好
+    const f = frames[i]!;
+    uniforms[`uOff${i}`] = f.off;
+    uniforms[`uNext${i}`] = f.next;
+    uniforms[`uRep${i}`] = f.rep;
+    uniforms[`uMix${i}`] = f.mix;
   });
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: fragment(slots.length), side: THREE.DoubleSide });
   const mesh = new THREE.InstancedMesh(geometry, material, n);
@@ -188,6 +194,7 @@ export function createDebris(ctx: SetupContext, textures: readonly Texture[], pa
     count: n,
     setTime(t: number) {
       uniforms.uTime!.value = t;
+      for (const f of frames) f.update(t);
     },
     dispose() {
       geometry.dispose();

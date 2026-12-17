@@ -1,0 +1,687 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.end-screen",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "片尾画面",
+    "en": "End Screen"
+  },
+  "description": {
+    "zh-CN": "铺满的方块或全景图背景上，方块框一块块搭出两个 16:9 的视频位，旁边一个圆形头像位，上面是标题和一行说明。",
+    "en": "On a tiled-block or panorama background, block frames are built piece by piece around two 16:9 video slots, with a round avatar slot and a title and note above."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "channel",
+    "end-screen",
+    "blocks"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "background",
+      "label": {
+        "zh-CN": "背景",
+        "en": "Background"
+      }
+    },
+    {
+      "key": "frame",
+      "label": {
+        "zh-CN": "视频位",
+        "en": "Slots"
+      }
+    },
+    {
+      "key": "text",
+      "label": {
+        "zh-CN": "文字样式",
+        "en": "Text style"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "感谢观看！",
+        "en": "Thanks for watching!"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "note",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Note"
+      },
+      "hint": {
+        "zh-CN": "标题下面的一行小字；留空则不显示",
+        "en": "A small line under the title; leave empty to hide"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "下一集见",
+        "en": "See you in the next one"
+      },
+      "maxLength": 80
+    },
+    {
+      "key": "avatar",
+      "type": "texture",
+      "allowFile": true,
+      "label": {
+        "zh-CN": "头像",
+        "en": "Avatar"
+      },
+      "hint": {
+        "zh-CN": "自己的图片，居中裁成圆形；留空时是一个纯色的圆",
+        "en": "Your own image, center-cropped into a circle; a plain circle when empty"
+      },
+      "group": "content",
+      "default": ""
+    },
+    {
+      "key": "layout",
+      "type": "enum",
+      "label": {
+        "zh-CN": "视频位排法",
+        "en": "Slot layout"
+      },
+      "hint": {
+        "zh-CN": "竖屏和方形画面自动换成对应的版式",
+        "en": "Portrait and square frames switch to a matching arrangement"
+      },
+      "group": "content",
+      "default": "pair",
+      "options": [
+        {
+          "value": "pair",
+          "label": {
+            "zh-CN": "并排，头像在下",
+            "en": "Side by side, avatar below"
+          }
+        },
+        {
+          "value": "stack",
+          "label": {
+            "zh-CN": "右边上下两个，头像在左",
+            "en": "Stacked on the right, avatar left"
+          }
+        },
+        {
+          "value": "feature",
+          "label": {
+            "zh-CN": "一大一小",
+            "en": "One large, one small"
+          }
+        }
+      ]
+    },
+    {
+      "key": "background",
+      "type": "enum",
+      "label": {
+        "zh-CN": "背景",
+        "en": "Background"
+      },
+      "group": "background",
+      "default": "block",
+      "options": [
+        {
+          "value": "block",
+          "label": {
+            "zh-CN": "方块平铺",
+            "en": "Tiled block"
+          }
+        },
+        {
+          "value": "panorama",
+          "label": {
+            "zh-CN": "主菜单全景图",
+            "en": "Title panorama"
+          }
+        },
+        {
+          "value": "color",
+          "label": {
+            "zh-CN": "纯色",
+            "en": "Solid color"
+          }
+        }
+      ]
+    },
+    {
+      "key": "bgBlock",
+      "type": "block",
+      "label": {
+        "zh-CN": "背景方块",
+        "en": "Background block"
+      },
+      "group": "background",
+      "default": "minecraft:dirt",
+      "visibleWhen": {
+        "key": "background",
+        "equals": "block"
+      }
+    },
+    {
+      "key": "bgTile",
+      "type": "number",
+      "label": {
+        "zh-CN": "平铺大小",
+        "en": "Tile size"
+      },
+      "hint": {
+        "zh-CN": "一块贴图的边长（按 1920 × 1080 的画面算）",
+        "en": "Edge of one tile, measured on a 1920 × 1080 frame"
+      },
+      "group": "background",
+      "default": 120,
+      "min": 40,
+      "max": 400,
+      "step": 10,
+      "unit": "px",
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "background",
+        "equals": "block"
+      }
+    },
+    {
+      "key": "bgDim",
+      "type": "number",
+      "label": {
+        "zh-CN": "压暗",
+        "en": "Dim"
+      },
+      "hint": {
+        "zh-CN": "0.75 接近游戏设置界面泥土背景的暗度",
+        "en": "Close to the dark dirt behind the game option screens at 0.75"
+      },
+      "group": "background",
+      "default": 0.75,
+      "min": 0,
+      "max": 0.95,
+      "step": 0.05,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "background",
+        "not": "color"
+      }
+    },
+    {
+      "key": "bgSpeed",
+      "type": "number",
+      "label": {
+        "zh-CN": "背景动感",
+        "en": "Background motion"
+      },
+      "hint": {
+        "zh-CN": "方块背景每秒往下滚 10 × 这个数的像素；全景图每秒转这么多度",
+        "en": "Tiles scroll down 10 × this many pixels a second; the panorama turns this many degrees a second"
+      },
+      "group": "background",
+      "default": 2,
+      "min": 0,
+      "max": 10,
+      "step": 0.5,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "background",
+        "not": "color"
+      }
+    },
+    {
+      "key": "bgColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "背景色",
+        "en": "Background color"
+      },
+      "hint": {
+        "zh-CN": "纯色背景，也是缺贴图时的底色",
+        "en": "The solid background, also used when textures are missing"
+      },
+      "group": "background",
+      "default": "#1E1E28"
+    },
+    {
+      "key": "frameBlock",
+      "type": "block",
+      "label": {
+        "zh-CN": "框的方块",
+        "en": "Frame block"
+      },
+      "group": "frame",
+      "default": "minecraft:oak_planks"
+    },
+    {
+      "key": "buildOrder",
+      "type": "enum",
+      "label": {
+        "zh-CN": "搭建顺序",
+        "en": "Build order"
+      },
+      "hint": {
+        "zh-CN": "框上的方块落位的先后",
+        "en": "Which frame blocks land first"
+      },
+      "group": "frame",
+      "default": "bottomUp",
+      "ui": "pattern",
+      "options": [
+        {
+          "value": "clockwise",
+          "label": {
+            "zh-CN": "顺时针",
+            "en": "Clockwise"
+          },
+          "pattern": [
+            0,
+            0.09,
+            0.18,
+            0.27,
+            1,
+            1,
+            1,
+            0.36,
+            0.91,
+            1,
+            1,
+            0.45,
+            0.82,
+            0.73,
+            0.64,
+            0.55
+          ]
+        },
+        {
+          "value": "bottomUp",
+          "label": {
+            "zh-CN": "从下往上合拢",
+            "en": "Bottom up"
+          },
+          "pattern": [
+            0.8,
+            1,
+            1,
+            0.8,
+            0.6,
+            1,
+            1,
+            0.6,
+            0.4,
+            1,
+            1,
+            0.4,
+            0.2,
+            0,
+            0,
+            0.2
+          ]
+        },
+        {
+          "value": "corners",
+          "label": {
+            "zh-CN": "四角先落",
+            "en": "Corners first"
+          },
+          "pattern": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0
+          ]
+        },
+        {
+          "value": "random",
+          "label": {
+            "zh-CN": "随机",
+            "en": "Random"
+          },
+          "pattern": [
+            0.45,
+            0.9,
+            0.18,
+            0.64,
+            0.55,
+            1,
+            1,
+            0.36,
+            0,
+            1,
+            1,
+            1,
+            0.82,
+            0.27,
+            0.73,
+            0.09
+          ]
+        }
+      ]
+    },
+    {
+      "key": "slotColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "视频位底色",
+        "en": "Slot fill"
+      },
+      "group": "frame",
+      "default": "#000000"
+    },
+    {
+      "key": "slotOpacity",
+      "type": "number",
+      "label": {
+        "zh-CN": "视频位底色浓度",
+        "en": "Slot fill strength"
+      },
+      "hint": {
+        "zh-CN": "0 是完全透明，露出背景",
+        "en": "0 is fully clear, showing the background"
+      },
+      "group": "frame",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "ringColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "头像描边",
+        "en": "Avatar ring"
+      },
+      "group": "frame",
+      "default": "#FFFFFF",
+      "palette": "chat"
+    },
+    {
+      "key": "avatarColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "头像占位色",
+        "en": "Avatar placeholder"
+      },
+      "hint": {
+        "zh-CN": "没有头像图片时圆的颜色",
+        "en": "The circle color when there is no avatar image"
+      },
+      "group": "frame",
+      "default": "#3C3C46"
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题颜色",
+        "en": "Title color"
+      },
+      "group": "text",
+      "default": "#FFFFFF",
+      "palette": "chat"
+    },
+    {
+      "key": "noteColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "说明颜色",
+        "en": "Note color"
+      },
+      "group": "text",
+      "default": "#E0E0E0",
+      "palette": "chat"
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "noteFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体",
+        "en": "Note font"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.6,
+      "min": 0.4,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 10,
+      "min": 0.1,
+      "max": 25
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.8,
+      "min": 0.2,
+      "max": 2
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放置音效",
+        "en": "Place sound"
+      },
+      "hint": {
+        "zh-CN": "框上的方块落定时响，最多 12 次",
+        "en": "Plays as frame blocks land, at most 12 times"
+      },
+      "group": "sound",
+      "default": "minecraft:block.wood.place"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "stone-gallery",
+      "name": {
+        "zh-CN": "石砖画廊",
+        "en": "Stone gallery"
+      },
+      "params": {
+        "layout": "stack",
+        "background": "block",
+        "bgBlock": "minecraft:deepslate_tiles",
+        "bgDim": 0.6,
+        "frameBlock": "minecraft:stone_bricks",
+        "buildOrder": "clockwise",
+        "placeSound": "minecraft:block.stone.place",
+        "title": {
+          "zh-CN": "还没看够？",
+          "en": "Want more?"
+        },
+        "note": {
+          "zh-CN": "这两期也很精彩",
+          "en": "These two are worth a watch"
+        }
+      }
+    },
+    {
+      "key": "panorama-feature",
+      "name": {
+        "zh-CN": "全景图 · 一大一小",
+        "en": "Panorama, one large one small"
+      },
+      "params": {
+        "layout": "feature",
+        "background": "panorama",
+        "bgDim": 0.35,
+        "bgSpeed": 3,
+        "frameBlock": "minecraft:quartz_block",
+        "buildOrder": "corners",
+        "placeSound": "minecraft:block.stone.place",
+        "ringColor": "#FFFF55"
+      }
+    },
+    {
+      "key": "wool-color",
+      "name": {
+        "zh-CN": "羊毛框 · 纯色背景",
+        "en": "Wool frames on a solid color"
+      },
+      "params": {
+        "background": "color",
+        "bgColor": "#2B2D42",
+        "frameBlock": "minecraft:light_blue_wool",
+        "buildOrder": "random",
+        "placeSound": "minecraft:block.wool.place",
+        "slotOpacity": 0.35
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {
+        "zh-CN": "强制 Unicode 字体",
+        "en": "Force Unicode font"
+      },
+      "params": {
+        "titleFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": true,
+          "outline": null
+        },
+        "noteFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": true,
+          "outline": null
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

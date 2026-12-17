@@ -238,6 +238,9 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: win.cutTime,
       update(t: number) {
+        for (const g of groups) g.tiles.setTime(t);
+        rails.setTime(t);
+        torchTiles.setTime(t);
         const show = t > visibleFrom && t < win.out.end;
         for (const g of groupsAll) g.visible = show;
         let z: number;

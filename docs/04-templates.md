@@ -87,7 +87,11 @@ interface ParamBase {
 | `duration` | 秒 | `default` `min` `max` | 数字框，同时显示帧数，吸附到帧 |
 | `angle` | 度 | `default` `snap?` | 方向盘 |
 | `seed` | 整数 | `default` | 数字框 + 骰子按钮 |
+| `structure` | 结构 ID：`minecraft:<路径>`（用户游戏文件里的原版结构）或 `user:<sha256 前 32 位>`（导入的 .litematic、.schem、.nbt） | `default` `allowImport?` | 结构选择器（原版分组、搜索、导入、删除；docs/structures.md 6） |
+| `cameraPath` | 相机路径点：最多 16 个 `{ t, pos, look }`（t 是整段时长里的位置 0–1，pos、look 以结构中心为原点、单位是格）；清洗时坏点丢掉、按 t 排序、t 相同只留第一个、坐标钳到 ±4096 | `default`（通常为空数组） `max?`（≤ 16） | 路径点列表：从结构编辑器的视角添加、改时间、删除、清空（docs/structures.md 13.4） |
 | `font` | `{ family, bold, italic, underline, strikethrough, shadow, outline }` | `default`（至少给 `family`） | 字体族下拉（游戏字体、内嵌字体、系统字体、导入的字体、“导入字体…”）+ 内嵌字体的“强制使用 Unicode 字体”开关 + 样式开关 + 描边颜色 |
+| `video` | `null` 或 `{ id, loop, offset, speed }`。`id` 是本机视频内容的 SHA-256，`offset` 是起始源时间（秒），`speed` 是倍率，可为负或零 | `default`（通常为 `null`） | 从本机视频库选择、导入、清空，设置循环、偏移和速度 |
+| `skin` | `{ source: 'default', model }` 或 `{ source: 'user', id, model }`。`model` 为 `wide` 或 `slim`，`id` 为原始 PNG 的 64 位小写十六进制 SHA-256 | `default`（例如 `{ "source": "default", "model": "wide" }`） | 默认皮肤、已导入的皮肤、导入 PNG；宽臂与细臂独立选择 |
 
 **enum 的图案选择器**（可选的界面提示，只影响属性面板的画法，不影响参数的值和校验）：在 enum 参数上写 `ui: 'pattern'`，并给每个选项一个 `pattern`——16 个 0–1 之间的数，按行从左上到右下对应一个 4×4 的小格，表示这一格出现的先后（0 最先）。控件把每个选项画成一个小方格图，越早出现越亮，当前项的名称显示在右上。`pattern` 必须正好 16 个、每个在 0–1 之间；声明了 `ui: 'pattern'` 却有选项缺 `pattern` 时 manifest 不合法（T-TPL-1 有夹具）。适合“顺序”“图案”这类能画成一张小图的选项；没声明的照旧走分段控件或下拉。
 
@@ -97,7 +101,7 @@ interface ParamBase {
 - `text` 的 `default` 是多语言时，新建工程按界面语言取一次，之后值就是普通字符串。
 - `visibleWhen` 只做界面显隐，不影响值。
 - 模板有 `seed` 参数时，`ctx.random` 以它为种子。
-- `font`（2026-11 加入）：`family` 是资源栈里的字体 ID（`minecraft:default`、`minecraft:uniform`、`minecraft:alt`、`minecraft:illageralt` 或资源包自己的字体）、`system:sans`（系统字体；旧工程里的 `allay:fallback` 读成它）、`user:<sha256 前 32 位>`（用户导入、复制在 `userData/fonts/` 的字体文件），或随应用内嵌的 GNU Unifont 的两种模式：`embedded:default`（普通模式：Mojangles 优先，它没有的字形如中文用内嵌 Unifont）和 `embedded:uniform`（强制 Unicode 模式：所有字形都用内嵌 Unifont）。两种模式都不用资源栈里的 unihex，中日韩字形不随原版素材和机器变化；内嵌 Unifont 也没有的字形落到系统字体；没有原版素材时普通模式等于全部用 Unifont。属性面板里两者是一项加一个“强制使用 Unicode 字体”开关。字体文件只有一份，由宿主读取、经资源通道交给引擎 Worker，模板包里不带（docs/decisions.md“内嵌 Unifont 与两种字体模式”）。清洗时逐个字段检查，坏的字段取默认值的那一项；`outline` 是 `#RRGGBB` 或 `null`。值原样交给 `ctx.text.create({ font })`。属性面板里的字体名不用该字体预览（应用自己的界面不用游戏字体，`09-compliance.md` 9.3）。
+- `font`（2026-11 加入）：`family` 是资源栈里的字体 ID（`minecraft:default`、`minecraft:uniform`、`minecraft:alt`、`minecraft:illageralt` 或资源包自己的字体）、`system:sans`（系统字体；旧工程里的 `allay:fallback` 读成它）、`user:<sha256 前 32 位>`（用户导入、复制在 `userData/fonts/` 的字体文件），或随应用内嵌的 GNU Unifont 的两种模式：`embedded:default`（普通模式：Mojangles 优先，它没有的字形如中文用内嵌 Unifont）和 `embedded:uniform`（强制 Unicode 模式：所有字形都用内嵌 Unifont）。两种模式都不用资源栈里的 unihex，中日韩字形不随原版素材和机器变化；内嵌 Unifont 也没有的字形落到系统字体；没有原版素材时普通模式等于全部用 Unifont。属性面板里两者是一项加一个“强制使用 Unicode 字体”开关。还有 `embedded:sans`（2026-11-30 起，`docs/template-catalog-dungeons.md` P-D2）：随应用带的无衬线矢量字体，拉丁字母和数字用 IBM Plex Sans，汉字用 Noto Sans SC，就是应用界面用的那两套文件（500 档当常规体、600 档当粗体），按输出分辨率抗锯齿栅格化，两者都没有的字形落到系统字体；不是像素字，给非像素画风格的模板（地下城主题）用。字体文件只有一份，由宿主读取、经资源通道交给引擎 Worker，模板包里不带（docs/decisions.md“内嵌 Unifont 与两种字体模式”）。清洗时逐个字段检查，坏的字段取默认值的那一项；`outline` 是 `#RRGGBB` 或 `null`。值原样交给 `ctx.text.create({ font })`。属性面板里的字体名不用该字体预览（应用自己的界面不用游戏字体，`09-compliance.md` 9.3）。
 
 ## 4.5 运行时契约
 
@@ -124,12 +128,26 @@ export interface SetupContext {
   createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera;
 
   resources: {
-    texture(id: string): Promise<THREE.Texture>;                           // 已设好过滤和色彩空间
-    texture(id: string, opts: { optional: true }): Promise<THREE.Texture | null>;   // 没有时是 null、不记警告（按版本依次试路径）
+    texture(id: string, opts?: { filter?: 'nearest' | 'linear' }): Promise<THREE.Texture>;   // 已设好过滤和色彩空间
+    texture(id: string, opts: { optional: true; filter?: 'nearest' | 'linear' }): Promise<THREE.Texture | null>;   // 没有时是 null、不记警告（按版本依次试路径）
+    block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle | null>;
     block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>;
+    item(id: string, opts: { optional: true }): Promise<ItemHandle | null>;
     item(id: string): Promise<ItemHandle>;
+    player(skin: PlayerSkin, opts: PlayerOptions & { optional: true }): Promise<PlayerHandle | null>;
+    player(skin: PlayerSkin, opts?: PlayerOptions): Promise<PlayerHandle>;   // 玩家模型，见下
+    animation(texture: THREE.Texture): TextureAnimation | null;      // .mcmeta 动画贴图取帧（同步），见下
+    structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;
+    structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;   // 结构网格，见 docs/structures.md 6.2
+    // 可选方块、物品：目录里没有，或者按目录它要的贴图（方块：六个面和侧面叠加层；物品：它那一张，方块 ID 按方块）
+    // 在资源栈里不全时是 null、不记警告（没有原版素材时换一种画法）
   };
-  text: { create(opts: TextOptions): TextObject };
+  text: {
+    create(opts: TextOptions): TextObject;
+    // 取字形的像素（同步）：和 create 同一套排版、字体和退回；内容框切成格子，cells 1（默认，一格一个字体像素）或 2（半个）。
+    // 只算正文：粗体、删除线算墨，下划线在内容框下面不在结果里，阴影、描边不算，斜体不错切，乱码字按原字形
+    rasterize(opts: TextOptions & { cells?: 1 | 2 }): { width: number; height: number; data: Uint8Array };  // data 行优先、顶行在前，1 有墨
+  };
   sprite: { create(texture: THREE.Texture, opts?: SpriteOptions): SpriteObject };
 
   random(key?: string): Rng;        // next() range(a,b) int(a,b) pick(arr) shuffle(arr)
@@ -155,19 +173,73 @@ export interface BlockInstances {
   setTint(index: number, color: THREE.ColorRepresentation): void;
   commit(): void;                              // 一帧里改完所有实例后调用一次
 }
-export interface ItemHandle { single(): THREE.Object3D }   // 高度为 1，厚度为 1/16
+export interface ItemHandle {
+  readonly kind: 'block' | 'item';     // 'block'：不在物品目录里、按方块渲染的方块 ID
+  single(opts?: { view?: 'model' | 'gui'; glint?: boolean }): THREE.Object3D;
+  // glint：附魔光效（光效贴图斜着滚动、叠加上去，随 t 走；规则见 docs/decisions.md“附魔光效”）。不写时按物品自带的：
+  //        附魔金苹果、附魔书、成书、附魔之瓶、下界之星、末影水晶、调试棒默认有。没有原版素材时不画
+  // 'model'（默认）：物品高度为 1、厚度为 1/16；方块是边长 1 的立方体（同 BlockHandle.single()）
+  // 'gui'：物品栏格子里的画法，格子边长为 1。平面物品同 'model'；方块按游戏的 display.gui 绕 X 30°、绕 Y 225°、
+  //        缩到 0.625（看得见顶、东、北三面），面明暗按游戏界面的光照（顶 1、左 0.65、右 0.4），包在一个 Group 里
+  // 两份目录里都没有的 ID 按资源栈里的物品定义和模型画（03-assets.md 3.7.1）：平面物品逐层叠起来，带元素的模型
+  // 按方块模型画（kind 为 'block'，'gui' 视角按模型自己的 display.gui）。只有 special 画法（床、箱子、盾牌……）或资源栈里
+  // 也没有时，可选句柄为 null，非可选的照旧画占位图并记警告
+}
+
+// 动画贴图（.mcmeta）：引擎给的贴图是整张图、各帧原样，引擎自己的材质按 t 自动播放（interpolate 的照游戏混合两帧）。
+// 自己写着色器时：uv = offset(帧) + 帧内坐标 × repeat；interpolate 再按 mix 混入 next 那一帧
+export interface TextureAnimation {
+  readonly frameWidth: number; readonly frameHeight: number;   // 一帧的像素尺寸
+  readonly frameCount: number;
+  readonly interpolate: boolean;
+  readonly repeat: readonly [number, number];                   // 一帧占整张图的比例（UV）
+  offset(index: number): [number, number];                      // 第 index 帧左下角的 UV（v 向上）
+  frameAt(t: number): { index: number; next: number; mix: number };  // t 的纯函数，和引擎播放一致；不 interpolate 时 next = index、mix = 0
+}
 
 export interface TextOptions {
-  text: string; size: number;                  // size 是一个字体像素对应多少设计单位
+  text: string | readonly TextSpan[];          // 分段：各段接着排版、换行，各用各的颜色和样式（最多 1000 段、共 10000 字）
+  size: number;                                // size 是一个字体像素对应多少设计单位
   color?: string; shadow?: boolean; align?: 'left' | 'center' | 'right'; maxWidth?: number;
   font?: string | FontStyle;                   // 字体族 ID 或 font 参数的值；对象里写了的样式优先
   bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; outline?: string | null;
+  outlineDirections?: 4 | 8;                   // 描边方向：8（默认）周围一圈，发光墨囊告示牌；4 上下左右，外角缺一个像素，经验等级数字。别的值抛 RangeError
+  crisp?: boolean;                             // true：每个输出像素按中心取一次样（游戏的画法），字边落在半个输出像素上时是硬边、不抗锯齿成半透明（奇数界面缩放下的 Unifont 等）。默认 false
 }
+// 一段：没写的字段取整段的（TextOptions 和 font 对象里的样式）。阴影、描边只能整段设，阴影颜色按各段自己的颜色 × 1/4。
+// obfuscated 是乱码字（§k）：每个游戏刻（floor(t × 20)）把每个字换成同前进宽度的字形（在可见 ASCII 里按模板种子挑），t 的纯函数，
+// 排版和宽度不变；只对位图字体生效（系统字体、导入的矢量字体照原样画）。斜体混排时一行在斜体和非斜体的分界处切开分别错切
+export interface TextSpan { text: string; color?: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; obfuscated?: boolean }
 export interface FontStyle { family: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; shadow?: boolean; outline?: string | null }
 export interface TextObject { object: THREE.Object3D; width: number; height: number; setOpacity(a: number): void }
-export interface SpriteOptions { nineSlice?: [number, number, number, number]; pixelSize?: number }
+export interface SpriteOptions {
+  nineSlice?: [number, number, number, number]; pixelSize?: number;
+  // 九宫格怎么填：'stretch'（默认）四边和中间拉伸；'tile' 照游戏的界面九宫格精灵，四边按贴图像素原大小平铺（横向从左、纵向从上，最后一块截短），
+  // 中间按 stretchInner（不给时取 .mcmeta 的 gui.scaling.stretch_inner，没写平铺）。一个精灵最多 16384 块，超了这一尺寸退回拉伸并警告
+  nineSliceFill?: 'stretch' | 'tile'; stretchInner?: boolean;
+}
 export interface SpriteObject { object: THREE.Object3D; setSize(w: number, h: number): void; setOpacity(a: number): void }
 ```
+
+`filter` 是放大时的过滤（2026-11-30 起，`docs/template-catalog-dungeons.md` P-D1）：默认 `'nearest'`，像素画放大后是清楚的方块；`'linear'` 给非像素画的贴图（手绘风格的界面框、图标、光效）用，放大后平滑。缩小时两种都是三线性的多级纹理。同一张贴图两种过滤是两个贴图对象，各自缓存。
+
+玩家模型（2026-12-08，主控的 F3）：`resources.player(skin, { slim, pose })` 按皮肤布局搭一个人（头、身体、两臂、两腿，各带外套层；`slim` 是 3 像素宽的细手臂），几何是按皮肤布局自己写的。`skin`（`PlayerSkin`）可以是：
+- `skin` 参数的值：`{ source: 'user', id, model }` 是皮肤库里的用户皮肤，`{ source: 'default', model }` 是原版默认皮肤；细手臂默认跟着 `model`，`opts.slim` 可以改；
+- 贴图 ID（资源栈里的、`asset:`、`file:`）；
+- `null`：粗手臂的默认皮肤。
+
+默认皮肤运行时从资源栈取（`minecraft:entity/player/wide/steve`，细手臂 `slim/alex`），不打包。旧版 64 × 32 皮肤照游戏补成 64 × 64（左手臂、左腿照右边镜像），身体本体的部分一律不透明。用户皮肤不在了（被删了）时，用同一种手臂的默认皮肤并记一条警告，工程里的引用不动（皮肤导回来以后又能用）。默认皮肤或贴图取不到时，带 `optional` 返回 `null`，不带就和 `texture()` 一样记警告、用占位贴图。返回的 `PlayerHandle`：
+```ts
+interface PlayerHandle { object: THREE.Object3D; setPose(pose: PlayerPose): void; idleArms(age: number): Partial<Record<PlayerPartName, PartRotation>> }
+interface PlayerPose {
+  bodyYaw?: number; headYaw?: number; headPitch?: number;   // 度；bodyYaw 0 脸朝 +z，90 朝 −x（和游戏的 yaw 一样）
+  parts?: Partial<Record<'head' | 'body' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg', { x?: number; y?: number; z?: number }>>;  // 度，按 Z、Y、X 的顺序转；头的转动叠加 headYaw/headPitch
+}
+```
+`object` 的原点在脚底，高约 1.875 格（游戏实体的 0.9375 倍缩放）。光照和游戏实体一样是两盏方向光的漫反射（世界里的那一组）。`idleArms(age)` 给站着时手臂轻微摆动的角度（age 是游戏刻，传 `t × 20`），合进 `pose.parts` 用。结构编辑器生存背包和创造模式“物品栏”标签页里的人也用这个模型（编辑器里还没有选皮肤的地方，用默认皮肤）。
+盔甲：`player(skin, { armor: { head, chest, legs, feet } })`，每件写材质名，或 `{ material, color?, enchanted? }`（`color` 只对皮革有效；`enchanted: true` 时这一件有附魔光效，用盔甲的光效贴图，随 t 滚动）。
+头上戴的物品：`armor.head` 写 `{ item }`（物品 ID 或 `{ id, enchanted? }`）代替盔甲，头颅按头颅模型、别的物品按物品模型的 head 视角（游戏里头盔和头颅、南瓜是同一个槽），`entity()` 的人形怪、灾厄村民、村民和流浪商人也一样。
+手里拿的东西：`player(skin, { items: { mainHand, offHand } })`，每件写物品 ID 或 `{ id, enchanted? }`（主手在右手），按资源栈里的物品模型画、放法照游戏的第三人称；拿着东西的那只手往前抬 18°（游戏的 ITEM 姿势），加在 `pose.parts` 上。人形的怪和灾厄村民一家用 `entity(id, { items })`，写法相同，见 `EntityOptions.items`。
 
 贴图 ID 的三种写法：`minecraft:block/stone` 走资源栈；`asset:logo.png` 取模板包 `assets/` 里的文件；`file:...` 是用户通过 `texture` 参数选的图片。`texture` 参数的值可以原样传给 `resources.texture()`。
 

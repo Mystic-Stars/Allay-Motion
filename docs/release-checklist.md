@@ -62,8 +62,8 @@
 - 手动触发只构建并上传工作流产物，不发布 Release。正式发布后，另一个工作流把发行版和全部附件同步到 GitCode，详见 `docs/gitcode-mirror.md`。
 - v0.1.0 的公开发布和此后的自动发布由仓库所有者决定；★ 项是否确认仍以本表为准，自动发布不代表它们已确认。
 - 安装包没有代码签名（macOS 只有 ad-hoc 签名、没有公证），工作流里也没有任何证书或密钥。
-- 0.1.2 起应用内有自动更新：读最新正式版的安装包和 `SHA256SUMS.txt`，所以**附件的文件名格式和 `SHA256SUMS.txt` 不能随意改**（`apps/desktop/src/shared/updates.ts` 按文件名挑安装包）。GitCode 的附件同步完之前，国内用户会退回从 GitHub 下载。
-- 分支推送和 PR 上的 CI（`.github/workflows/ci.yml`）默认跑一遍 `pnpm check`；`pnpm check:removable` 在手动运行 CI 时按需勾选。macOS 不在日常 CI 里：发版工作流的两个 macOS 构建编译 FFmpeg、跑 `pnpm test:export` 和 `pnpm dist`。发版工作流里的 `pnpm dist` 跑打包后的检查；T-ARC-7 在 CI 的共享机器上只记数字、不按预算判定（不是参考机器）。
+- 0.1.2 起应用内有自动更新：读最新正式版的安装包和 `SHA256SUMS.txt`，所以**附件的文件名格式和 `SHA256SUMS.txt` 不能随意改**（`apps/desktop/src/shared/updates.ts` 按文件名挑安装包）。首选源（中国大陆时区默认 GitCode）连不上、缺安装包或校验和时，应用改问另一个源；首选的 GitCode 版本不比本机新时也改问 GitHub，取较新的那个（`docs/decisions.md`“更新检查在镜像过旧时改问另一个源”）。
+- 分支推送和 PR 上的 CI（`.github/workflows/ci.yml`）默认跑一遍 `pnpm check`；内置模板的引擎测试默认跑抽样验收、分成 2 份（第 1 份随 `pnpm check`，第 2 份由“模板引擎测试”作业并行跑），全帧全量压力测试 `pnpm test:engine:stress` 不在 CI 里、按需手动运行；`pnpm check:removable` 在手动运行 CI 时按需勾选。macOS 不在日常 CI 里：发版工作流的两个 macOS 构建编译 FFmpeg、跑 `pnpm test:export` 和 `pnpm dist`。发版工作流里的 `pnpm dist` 跑打包后的检查；T-ARC-7 在 CI 的共享机器上只记数字、不按预算判定（不是参考机器）。
 
 发版操作：
 
@@ -77,3 +77,5 @@ v0.3.0 发版前的本机打包演练（2026-11-23，Windows x64，集成分支�
 - `pnpm dist` 的打包部分通过，生成 `Allay Motion-0.3.0-x64-setup.exe`，175.3 MiB（183,840,308 字节；v0.2.0 的发布附件是 183,642,083 字节），解包目录里 38 个内置模板包都在。没有签名（H-SIGN）。
 - 打包后的检查：T-ARC-2（fuses、asar 里的内容）和 M8 安装包的内容（没有 `default_app.asar`，许可与声明齐全，内嵌字体只有一份，没有源码映射和测试夹具，文件关联，欢迎页的非官方声明）9 条通过。
 - **T-ARC-7 冷启动没有在本机测**：它要把这台机器上真正的 `%APPDATA%\AllayMotion` 临时挪开再改回，而这台机器上那是所有者在用的数据（这次在改名那一步就失败了，什么都没动）。以发版工作流在干净机器上的结果为准（那里只记数字）。
+- 发版工作流的结果（2026-11-23，运行 45047668317）：三份构建和打包后的检查都通过，已自动正式发布。T-ARC-7 在那台机器上的数字：中位数启动画面 401 ms、可交互 1004 ms；第一次启动 925 ms、1979 ms。
+- **GitCode 没有同步到这一版**：GitCode 拒绝推送（仓库是 Pull 镜像），从 2026-11-14 起一直如此，GitCode 上最新的发行版还是 v0.1.1。时区在中国大陆、更新源是“自动”的用户因此收不到应用内更新。要所有者在 GitCode 上把仓库改回普通可写仓库（`docs/gitcode-mirror.md` 第 1 步），详见 `docs/decisions.md`“v0.3.0 的发版准备 · 发版结果”。

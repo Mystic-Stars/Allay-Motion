@@ -1,6 +1,7 @@
 // 只给自动化测试用的钩子（docs/decisions.md M1“测试钩子”）。只有主进程在未打包、且设置了 ALLAY_E2E_HOOKS 时
 // 才在 app.info 里返回 testHooks: true，渲染进程据此装上 window.__allayTest。打包后的应用永远不会装。
 // 钩子只调用界面自己也会走的路径（换模板、设时间、读预览），不碰任何安全设置。
+import { structureEditorDebug } from './features/structure-editor/debug';
 import { diagnosticOf, TemplateManifestSchema, type AudioCue, type OutputSettings, type ParamValues, type ResourceKind, type TemplateDiagnostic } from '@allay/template-sdk';
 import { frameCount } from '@allay/engine/frames';
 import { previewAudio, soundBank } from './audio/app-audio';
@@ -139,6 +140,8 @@ export interface AllayTestHooks {
   coverStats(): CoverStats;
   /** 悬停预览每渲染一帧多等 ms 毫秒（测“渲染中途移开指针就停”） */
   setCoverFrameDelay(ms: number): void;
+  /** 结构编辑器（docs/structures.md 13.3）：世界坐标 → 屏幕坐标、读一格的方块状态、图标批次的耗时 */
+  structureEditor: typeof structureEditorDebug;
 }
 
 /** reviewFrames 的结果 */
@@ -408,6 +411,7 @@ export function installTestHooks(): void {
       if (clear) templateChanges.length = 0;
       return out;
     },
+    structureEditor: structureEditorDebug,
     mascotStats(reset = false) {
       const s = mascotFrameStats();
       if (reset) resetMascotFrameStats();

@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.specimen-loupe",
+  "version": "1.0.0",
+  "name": { "zh-CN": "整物放大窗", "en": "Specimen loupe" },
+  "description": {
+    "zh-CN": "7 × 4 格同一种物品，每格一种颜色，按行从左到右一个个冒出来、冲过头再回到原大；退出时一个接一个先胀一下再收没。",
+    "en": "A 7 × 4 grid of one item in a different colour per cell pops in one by one, row by row from left to right, each overshooting and settling; on exit they swell and vanish one after another."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["items"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "motion", "label": { "zh-CN": "动画", "en": "Motion" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "group": "content", "default": "minecraft:totem_of_undying" },
+    { "key": "tint", "type": "boolean", "label": { "zh-CN": "每格染色", "en": "Colour each cell" }, "hint": { "zh-CN": "关掉时每格都是物品原来的颜色", "en": "Off keeps the item's own colours in every cell" }, "group": "look", "default": true },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "group": "look", "default": 1, "min": 0.3, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "group": "motion", "default": 0.07, "min": 0, "max": 0.3, "step": 0.005, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 2.55, "min": 0.5, "max": 6 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 2.8, "min": 0.2, "max": 12 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.883, "min": 0.2, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "冒出音效", "en": "Pop sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.3, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "standard", "name": { "zh-CN": "标准演示", "en": "Standard take" }, "params": {} },
+    { "key": "plain", "name": { "zh-CN": "原色", "en": "Plain colours" }, "params": { "tint": false } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

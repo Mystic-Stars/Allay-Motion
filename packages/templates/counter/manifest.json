@@ -1,0 +1,59 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.counter",
+  "version": "1.0.0",
+  "name": { "zh-CN": "计数器", "en": "Counter" },
+  "description": {
+    "zh-CN": "角落里一个物品图标加一个数字，数字分几段从起始值滚到目标值，每到一个停点图标弹一下，数字照物品栏里物品数量的样子画。",
+    "en": "An item icon in a corner with a number that rolls from a start value to a target in a few stages; the icon bounces at each stop and the number is drawn like an inventory stack count."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["text", "items", "counter"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按物品栏里的样子画；没有原版素材时画一块灰色方块", "en": "Drawn as in the inventory; a gray square without vanilla assets" }, "group": "content", "default": "minecraft:diamond" },
+    { "key": "from", "type": "integer", "label": { "zh-CN": "起始值", "en": "From" }, "group": "content", "default": 0, "min": -999999, "max": 9999999, "ui": "field" },
+    { "key": "to", "type": "integer", "label": { "zh-CN": "目标值", "en": "To" }, "hint": { "zh-CN": "可以比起始值小（倒着数）", "en": "May be smaller than the start value (counting down)" }, "group": "content", "default": 64, "min": -999999, "max": 9999999, "ui": "field" },
+    { "key": "steps", "type": "integer", "label": { "zh-CN": "中途停几次", "en": "Stops on the way" }, "hint": { "zh-CN": "数字在中途停下、图标弹一下的次数（等分）；0 是一口气滚到底", "en": "How many times the number pauses on the way and the icon bounces (evenly spaced); 0 rolls straight through" }, "group": "content", "default": 3, "min": 0, "max": 20, "ui": "slider" },
+    { "key": "prefix", "type": "text", "label": { "zh-CN": "前缀", "en": "Prefix" }, "hint": { "zh-CN": "写在数字前面，例如“×”或“+”", "en": "Shown before the number, such as “x” or “+”" }, "group": "content", "default": "", "maxLength": 20 },
+    { "key": "suffix", "type": "text", "label": { "zh-CN": "后缀", "en": "Suffix" }, "hint": { "zh-CN": "写在数字后面，开头的空格会保留", "en": "Shown after the number; leading spaces are kept" }, "group": "content", "default": "", "maxLength": 30 },
+    { "key": "grouping", "type": "boolean", "label": { "zh-CN": "千位分隔", "en": "Thousands separator" }, "hint": { "zh-CN": "每三位加一个逗号（游戏里的物品数量不加）", "en": "A comma every three digits (stack counts in the game have none)" }, "group": "content", "default": false },
+    { "key": "color", "type": "color", "label": { "zh-CN": "数字颜色", "en": "Number color" }, "hint": { "zh-CN": "物品栏里的数量是白色", "en": "Stack counts are white in the inventory" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "doneColor", "type": "color", "label": { "zh-CN": "到达后的颜色", "en": "Color when reached" }, "hint": { "zh-CN": "滚到目标值的那一刻换成这个颜色；和数字颜色相同则不换", "en": "The number switches to this color when it reaches the target; same as the number color for no change" }, "group": "text", "default": "#FFFF55", "palette": "chat" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "游戏里物品数量带阴影", "en": "Stack counts have a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "layout", "type": "enum", "label": { "zh-CN": "数字的位置", "en": "Number placement" }, "group": "layout", "default": "slot", "options": [{ "value": "slot", "label": { "zh-CN": "图标右下角（物品数量）", "en": "Icon corner (stack count)" } }, { "value": "beside", "label": { "zh-CN": "图标旁边（放大 2 倍）", "en": "Beside the icon (2× size)" } }] },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "topLeft", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 8, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 12, "min": 1, "max": 16, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "hint": { "zh-CN": "图标回弹着放大、数字淡入", "en": "The icon springs in and the number fades in" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 2 },
+    { "key": "count", "type": "duration", "label": { "zh-CN": "计数", "en": "Count" }, "hint": { "zh-CN": "从起始值滚到目标值用的时间，按停点等分", "en": "Time to roll from the start value to the target, split evenly between the stops" }, "group": "timing", "default": 3, "min": 0.2, "max": 20 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 1.5, "min": 0.1, "max": 6 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 2 },
+    { "key": "tickSound", "type": "sound", "label": { "zh-CN": "停点音效", "en": "Stop sound" }, "hint": { "zh-CN": "每到一个中途停点播放一次（最多 12 次）", "en": "Plays at each stop on the way (12 at most)" }, "group": "sound", "default": "minecraft:entity.experience_orb.pickup" },
+    { "key": "doneSound", "type": "sound", "label": { "zh-CN": "到达音效", "en": "Reached sound" }, "hint": { "zh-CN": "滚到目标值时播放", "en": "Plays when the number reaches the target" }, "group": "sound", "default": "minecraft:entity.player.levelup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "count", "label": { "zh-CN": "计数", "en": "Count" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "diamond-stack", "name": { "zh-CN": "钻石攒满一组（0 → 64）", "en": "A full stack of diamonds (0 → 64)" }, "params": { "item": "minecraft:diamond", "from": 0, "to": 64, "steps": 3, "layout": "slot", "prefix": "", "suffix": "", "anchor": "topLeft" } },
+    { "key": "emerald-income", "name": { "zh-CN": "绿宝石收入（大数字、千位分隔）", "en": "Emerald income (big number, separators)" }, "params": { "item": "minecraft:emerald", "from": 0, "to": 12500, "steps": 4, "layout": "beside", "grouping": true, "prefix": "+", "suffix": { "zh-CN": " 绿宝石", "en": " emeralds" }, "color": "#55FF55", "doneColor": "#FFFF55", "anchor": "topRight", "count": 4 } },
+    { "key": "xp-level", "name": { "zh-CN": "经验等级（绿色数字）", "en": "Experience level (green number)" }, "params": { "item": "minecraft:experience_bottle", "from": 0, "to": 30, "steps": 2, "layout": "beside", "prefix": { "zh-CN": "等级 ", "en": "Level " }, "suffix": "", "color": "#80FF20", "doneColor": "#FFFF55", "anchor": "bottomLeft" } },
+    { "key": "gold-spent", "name": { "zh-CN": "倒着数：金锭花光", "en": "Counting down: gold spent" }, "params": { "item": "minecraft:gold_ingot", "from": 64, "to": 0, "steps": 0, "layout": "slot", "doneColor": "#FF5555", "count": 2 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

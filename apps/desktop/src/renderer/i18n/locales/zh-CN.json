@@ -50,6 +50,7 @@
       "channel": "频道包装",
       "shader": "像素与着色器",
       "seasonal": "节日与主题",
+      "dungeons": "地下城",
       "other": "其他"
     },
     "groupAll": "全部分组",
@@ -735,7 +736,8 @@
       "prevCue": "跳到上一个音效",
       "nextCue": "跳到下一个音效",
       "toCut": "跳到剪辑点",
-      "mute": "预览静音开关"
+      "mute": "预览静音开关",
+      "structureEditor": "结构编辑器"
     }
   },
   "editor": {
@@ -837,12 +839,19 @@
       "missing": "找不到导入的字体",
       "gameHint": "从资源栈（原版素材或资源包）读取；没有时用系统字体",
       "embeddedHint": "英文、数字和符号用游戏字体（资源栈里的原版字体，资源包改过的照样生效），游戏字体里没有的字（中文等）用随应用附带的 GNU Unifont。中文字形不随原版素材和电脑变化",
+      "sansHint": "随应用附带的平滑无衬线字体：英文和数字用 IBM Plex Sans，中文用 Noto Sans SC（和应用界面用的是同一套）。不是像素字，换电脑字形也不变",
       "forceUnicode": "强制使用 Unicode 字体",
       "forceUnicodeHint": "所有文字都用随应用附带的 Unifont，和游戏设置里的“强制使用 Unicode 字体”一样",
       "builtinHint": "这台机器上装的字体（微软雅黑、苹方、Noto Sans CJK……）；没有原版素材、或原版字体里没有某个字时也用它。换一台机器字形可能不同",
-      "groups": { "game": "游戏字体", "embedded": "内嵌字体", "builtin": "系统字体", "user": "导入的字体" },
+      "groups": {
+        "game": "游戏字体",
+        "embedded": "内嵌字体",
+        "builtin": "系统字体",
+        "user": "导入的字体"
+      },
       "families": {
         "embedded": "游戏字体 + Unifont",
+        "sans": "无衬线（Plex + 思源黑体）",
         "default": "默认",
         "uniform": "Unicode 字体（Unifont）",
         "alt": "标准银河字母",
@@ -853,6 +862,32 @@
         "unsupported": "认不出这个字体文件。支持 TTF、OTF、WOFF、WOFF2 和 BDF。",
         "too-large": "字体文件超过 32 MB，没有导入。",
         "unreadable": "读不了这个字体文件。"
+      }
+    },
+    "skin": {
+      "groups": {
+        "default": "原版默认",
+        "library": "皮肤库"
+      },
+      "defaultWide": "默认（粗手臂）",
+      "defaultSlim": "默认（细手臂）",
+      "defaultHint": "游戏的默认皮肤，从资源栈里的原版素材读取；没有原版素材时画不出来",
+      "missing": "找不到这个皮肤",
+      "missingHint": "皮肤库里已经没有这个皮肤了，动画里用同一种手臂的默认皮肤代替；把它重新导入就会用回来",
+      "import": "导入皮肤…",
+      "arms": "手臂",
+      "armsHint": "这张皮肤是按哪种手臂画的：粗手臂 4 像素宽，细手臂 3 像素宽",
+      "wide": "粗手臂",
+      "slim": "细手臂",
+      "importError": {
+        "not-png": "这不是 PNG 图片。皮肤要是 PNG 文件。",
+        "bad-dimensions": "皮肤要是 64 × 64 或 64 × 32 像素的图片。",
+        "invalid-png": "这张 PNG 图片损坏了，读不出来。",
+        "too-large": "皮肤文件超过 1 MB，没有导入。",
+        "library-full": "皮肤库满了（最多 1024 个），先删掉一些再导入。",
+        "unreadable": "读不了这个文件。",
+        "write-failed": "皮肤没能存进皮肤库，看看磁盘空间。",
+        "unsupported": "这个版本的应用还不能导入皮肤。"
       }
     },
     "angle": {
@@ -901,6 +936,7 @@
         "enchant": "附魔",
         "event": "事件",
         "particle": "粒子",
+        "dungeons": "地下城",
         "other": "其他"
       },
       "spatial": "空间音效",
@@ -948,6 +984,58 @@
       "reset": "重置",
       "copy": "复制值",
       "paste": "粘贴值"
+    },
+    "structure": {
+      "label": "结构",
+      "search": "搜索结构",
+      "groupUser": "我导入的",
+      "groupOther": "其他",
+      "import": "导入结构…",
+      "dropHint": "也可以把 .litematic、.schem、.nbt 拖到这里",
+      "size": "{{x}} × {{y}} × {{z}}，{{count}} 个方块",
+      "needsVanilla": "原版结构来自游戏文件。添加原版素材后可以在这里选。",
+      "loading": "正在读取结构列表…",
+      "none": "还没有结构。导入一个，或者添加原版素材。",
+      "remove": "删除“{{name}}”",
+      "missing": "这个结构不在这台电脑上，已换回默认。",
+      "importError": {
+        "unsupported": "不支持这种文件。可以导入 .litematic、.schem 或 .nbt。",
+        "tooLarge": "结构太大（最多 256 × 256 × 256 格）。",
+        "corrupt": "文件读不出来，可能已损坏。"
+      },
+      "imported": "已导入“{{name}}”。",
+      "groups": {
+        "ancient_city": "远古城市",
+        "bastion": "堡垒遗迹",
+        "end_city": "末地城",
+        "fossil": "化石",
+        "igloo": "冰屋",
+        "nether_fossils": "下界化石",
+        "pillager_outpost": "掠夺者前哨站",
+        "ruined_portal": "废弃传送门",
+        "shipwreck": "沉船",
+        "trail_ruins": "古迹废墟",
+        "trial_chambers": "试炼密室",
+        "underwater_ruin": "海底废墟",
+        "village": "村庄",
+        "woodland_mansion": "林地府邸"
+      },
+      "rename": "给 {{name}} 改名",
+      "renameField": "新名字",
+      "renameOk": "改名",
+      "buildYourOwn": "也可以自己搭",
+      "newInEditor": "新建结构",
+      "editInEditor": "改这个结构"
+    },
+    "cameraPath": {
+      "add": "从编辑器视角添加",
+      "addHint": "把结构编辑器现在的视角记成一个路径点",
+      "count": "{{count}} / {{max}} 个点",
+      "clear": "清空路径点（回到上面的镜头）",
+      "empty": "没有路径点：用上面选的镜头。打开结构编辑器摆好视角，再回来添加。",
+      "noEditorView": "先打开结构编辑器摆好视角。",
+      "time": "时间",
+      "remove": "删掉这个点"
     }
   },
   "menu": {
@@ -1295,6 +1383,239 @@
       "downloaded": "新版本 {{version}} 已准备好",
       "downloadedHint": "重启后自动安装，未保存的改动请先保存。",
       "downloadedHintMac": "会打开安装镜像并退出应用，把应用拖进“应用程序”替换旧版本即可。"
+    }
+  },
+  "structureEditor": {
+    "title": "结构编辑器",
+    "back": "返回",
+    "untitled": "未命名结构",
+    "new": "新建",
+    "open": "打开结构",
+    "viewport": "结构编辑器视口",
+    "frame": "整个结构放进视口（F）",
+    "cameraHint": "上帝视角：左键放方块，右键删方块；中键或 Alt + 左键拖动转视角，再按住 Shift 平移，滚轮缩放，F 对准整个结构，Tab 进第一人称",
+    "loading": "正在读取结构…",
+    "size": "{{x}} × {{y}} × {{z}} 格",
+    "warnings": "{{count}} 条提示",
+    "errors": {
+      "openFailed": "这个结构打不开：不存在或文件已损坏。"
+    },
+    "blockCount": "{{count}} 个方块",
+    "triangles": "{{count}} 个三角形",
+    "toPersp": "切换到透视",
+    "toOrtho": "切换到正交",
+    "blocks": {
+      "title": "方块",
+      "search": "按名称或 ID 搜索",
+      "noAssets": "没有原版素材，只列出应用自带的方块。",
+      "loading": "正在读取方块列表…",
+      "empty": "没有找到“{{q}}”。",
+      "groups": {
+        "recent": "最近使用",
+        "building": "建筑方块",
+        "colored": "染色方块",
+        "natural": "自然方块",
+        "functional": "功能方块",
+        "redstone": "红石方块"
+      },
+      "toGrid": "格子视图",
+      "toList": "列表视图"
+    },
+    "state": {
+      "none": "这个方块没有可以改的状态。",
+      "auto": "自动",
+      "props": {
+        "facing": "朝向",
+        "half": "上下",
+        "type": "类型",
+        "axis": "轴向",
+        "shape": "形状",
+        "face": "贴在",
+        "waterlogged": "含水",
+        "open": "打开",
+        "powered": "充能",
+        "lit": "点亮",
+        "hinge": "门轴",
+        "rotation": "旋转",
+        "part": "部分",
+        "attachment": "挂法",
+        "hanging": "悬挂",
+        "snowy": "积雪",
+        "north": "北",
+        "south": "南",
+        "east": "东",
+        "west": "西",
+        "up": "上",
+        "down": "下",
+        "age": "生长阶段",
+        "level": "高度",
+        "power": "信号强度",
+        "occupied": "有人",
+        "in_wall": "在墙里",
+        "distance": "距离",
+        "persistent": "不凋落"
+      },
+      "values": {
+        "north": "北",
+        "south": "南",
+        "east": "东",
+        "west": "西",
+        "up": "上",
+        "down": "下",
+        "top": "上半",
+        "bottom": "下半",
+        "double": "双层",
+        "upper": "上半",
+        "lower": "下半",
+        "x": "X（东西）",
+        "y": "Y（竖直）",
+        "z": "Z（南北）",
+        "straight": "直",
+        "inner_left": "内角（左）",
+        "inner_right": "内角（右）",
+        "outer_left": "外角（左）",
+        "outer_right": "外角（右）",
+        "floor": "地面",
+        "wall": "墙面",
+        "ceiling": "天花板",
+        "true": "是",
+        "false": "否",
+        "left": "左",
+        "right": "右",
+        "none": "无",
+        "low": "矮",
+        "tall": "高",
+        "side": "侧面",
+        "head": "头",
+        "foot": "脚",
+        "single": "单个",
+        "single_wall": "单面墙",
+        "double_wall": "双面墙"
+      }
+    },
+    "tools": {
+      "place": "放方块（1）",
+      "select": "框选（2）"
+    },
+    "select": {
+      "fill": "用选中的方块填满框",
+      "clear": "清空框（Delete）",
+      "copy": "复制（Ctrl+C）",
+      "cut": "剪切（Ctrl+X）",
+      "paste": "贴到指针所在的位置（Ctrl+V）",
+      "rotate": "顺时针转 90°（R）",
+      "mirrorX": "东西镜像",
+      "mirrorZ": "南北镜像",
+      "size": "框 {{x}} × {{y}} × {{z}}",
+      "secondCorner": "再点对角",
+      "hint": "点一个角，再点对角；右键或 Esc 取消",
+      "tooLarge": "框太大了：一次最多改 1,000,000 格。"
+    },
+    "history": {
+      "undo": "撤销（Ctrl+Z）",
+      "redo": "重做（Ctrl+Y）"
+    },
+    "firstPerson": {
+      "enter": "第一人称（Tab）",
+      "leave": "回到上帝视角（Tab）",
+      "noclip": "穿墙（N）",
+      "hint": "第一人称：左键删方块，右键放方块，中键选取方块（和游戏一样，和上帝视角相反）；WASD 移动，空格 / Shift 上下，双击空格切换飞行，Ctrl 疾跑，N 穿墙，Esc 放开鼠标，E 打开物品栏，Tab 回上帝视角",
+      "modeFlying": "飞行",
+      "modeWalking": "走路",
+      "modeNoclip": "穿墙",
+      "clickToLook": "点一下视口锁定鼠标，就能转视角",
+      "lockFailed": "锁不住鼠标，没法转视角",
+      "edgeSneak": "潜行时不从边缘掉下去",
+      "needsVanilla": "第一人称要用 Minecraft 原版素材",
+      "needsVanillaBody": "第一人称、快捷栏和背包用的是游戏自己的界面贴图，要有原版素材才能用。请在资源栈里启用本机游戏，或下载原版素材。上帝视角编辑不受影响。",
+      "openResources": "打开资源栈",
+      "dismiss": "关闭",
+      "toSurvival": "切换到生存模式（不能飞，放方块会用掉，E 打开背包）",
+      "toCreative": "切换到创造模式",
+      "skin": "皮肤",
+      "skinHint": "背包里的玩家用这个皮肤（按 E 打开背包）。"
+    },
+    "save": {
+      "save": "保存",
+      "saved": "已保存",
+      "name": "结构名",
+      "failed": "没能保存这个结构。",
+      "tooLarge": "结构太大，存不下。",
+      "use": "用在动画里",
+      "useFailed": "没能切换到结构动画。",
+      "more": "更多保存方式",
+      "replace": "覆盖原结构",
+      "saveAs": "另存为新结构",
+      "replaceHint": "存回你打开的那个结构",
+      "saveHint": "存进“我的结构”，动画里就能选它",
+      "emptyHint": "先放至少一个方块。",
+      "useHint": "先保存，再在“结构登场”动画里一块块搭出来",
+      "usedNotice": "已放进“结构登场”。按空格预览，在顶栏导出。"
+    },
+    "export": {
+      "title": "导出",
+      "schem": "Sponge 原理图（.schem，WorldEdit 用）",
+      "litematic": "Litematica 投影（.litematic）",
+      "unsupported": "导出文件要等后续更新。",
+      "failed": "没能导出这个结构。",
+      "done": "结构已导出。"
+    },
+    "unsaved": {
+      "title": "不保存就离开？",
+      "body": "这里搭的东西还没保存，离开就没了。",
+      "discard": "不要了"
+    },
+    "emptyHint": {
+      "title": "开始搭吧",
+      "pick": "在左边选一种方块。",
+      "place": "在网格上点一下放下（右键删掉）。",
+      "use": "搭好了点顶上的“用在动画里”。"
+    },
+    "creative": {
+      "tabs": {
+        "building": "建筑方块",
+        "colored": "染色方块",
+        "natural": "自然方块",
+        "functional": "功能方块",
+        "redstone": "红石方块",
+        "hotbar": "已保存的快捷栏",
+        "search": "搜索物品",
+        "tools": "工具与实用物品",
+        "combat": "战斗用品",
+        "food": "食物与饮品",
+        "ingredients": "原材料",
+        "spawnEggs": "刷怪蛋",
+        "inventory": "生存模式物品栏"
+      }
+    },
+    "survival": {
+      "crafting": "合成"
+    },
+    "assemble": {
+      "button": "拼装原版结构",
+      "title": "拼装原版结构",
+      "hint": "按你的游戏文件里的模板池，把试炼密室、村庄这类由许多零件拼成的原版结构拼起来，存进结构库。同一个种子和深度，每次拼出来都一样。",
+      "loading": "正在读取原版的模板池……",
+      "empty": "这个原版版本（{{version}}）里没有可以拼装的结构。",
+      "structure": "结构",
+      "seed": "种子",
+      "depth": "深度",
+      "seedHint": "种子可以是数字或文字。深度是从起点往外最多接几层零件，空着用结构自己的 {{depth}}。",
+      "run": "拼装",
+      "running": "正在拼装，大的结构可能要几十秒……",
+      "done": "拼好了：{{pieces}} 个零件，{{x}} × {{y}} × {{z}} 格，{{solid}} 个方块，用时 {{seconds}} 秒。",
+      "skipped": "有 {{elements}} 个零件和 {{processors}} 个处理器不支持，跳过了。",
+      "open": "打开",
+      "close": "关闭",
+      "errors": {
+        "no-vanilla": "资源栈里没有原版素材，拼装要用你的游戏文件里的模板池。",
+        "busy": "上一次拼装还没完成，等它结束再试。",
+        "not-found": "在原版素材里找不到这个结构或它用到的模板池。",
+        "corrupt": "读不了原版的结构文件，或者结果没能存进结构库。",
+        "unsupported": "这个结构的起点放不出任何零件，拼不出来。",
+        "too-large": "拼出来的结构太大，超过了上限。换一个小一点的深度试试。"
+      },
+      "notAvailable": "这个版本的应用还不能拼装原版结构。"
     }
   }
 }

@@ -14,13 +14,15 @@ import {
   SYSTEM_FONT_ID,
   type ParamDef,
   type ParamValues,
+  type TextBitmap,
   type TextObject,
   type TextOptions,
+  type TextRasterOptions,
 } from '@allay/template-sdk';
 import * as THREE from 'three';
 import type { CachedText, EngineResources, Warn } from './resources';
-import { createText, embeddedGlyphSource, resolveStyle, stackGlyphSource, SYSTEM_FONT_STACK, systemGlyphSource, tableGlyphSource, textObjectFrom, type GlyphSource } from './text';
-import { createVectorText, type VectorTextEnv } from './vector-text';
+import { createText, embeddedGlyphSource, hasObfuscated, makeCrisp, rasterizeInk, resolveStyle, stackGlyphSource, SYSTEM_FONT_STACK, systemGlyphSource, tableGlyphSource, textObjectFrom, type GlyphSource, type TextEnv } from './text';
+import { createVectorText, rasterizeVectorInk, type VectorTextEnv } from './vector-text';
 
 type Loaded = { kind: 'glyphs'; source: GlyphSource } | { kind: 'vector'; css: string };
 
@@ -91,15 +93,25 @@ export class FontRegistry {
     if (unifont) for (const family of embedded) fonts.set(family, { kind: 'glyphs', source: embeddedGlyphSource(vanilla, unifont, family === EMBEDDED_UNIFORM_FONT_ID) });
     for (const [family, asset] of assets) {
       if (fonts.has(family) || !asset) continue;
-      // 导入的字体按注册时的名字找（加引号，后面跟系统字体栈：字体里没有的字形由系统字体补）
-      if (asset.kind === 'vector') fonts.set(family, { kind: 'vector', css: `"${asset.css}", ${SYSTEM_FONT_STACK}` });
+      // 导入的字体、embedded:sans 按注册时的名字找（asset.css 已带引号），后面跟系统字体栈：字体里没有的字形由系统字体补
+      if (asset.kind === 'vector') fonts.set(family, { kind: 'vector', css: `${asset.css}, ${SYSTEM_FONT_STACK}` });
       else if (asset.kind === 'stack') fonts.set(family, { kind: 'glyphs', source: stackGlyphSource(asset.payload, [defaultSource]) });
       else fonts.set(family, { kind: 'glyphs', source: tableGlyphSource(asset.payload, [defaultSource]) });
     }
     return new FontRegistry(fonts, defaultSource.ownGlyphs, defaultSource, resources.textCache);
   }
 
-  create(opts: TextOptions, warn: Warn, owned: THREE.Texture[], env: VectorTextEnv): TextObject {
+  /** ctx.text.rasterize(opts)：和 create 同样选字体、退回 */
+  rasterize(opts: TextRasterOptions, warn: Warn): TextBitmap {
+    if (typeof opts !== 'object' || opts === null) throw new TypeError('text options must be an object');
+    if (opts.cells !== undefined && opts.cells !== 1 && opts.cells !== 2) throw new RangeError('cells must be 1 or 2');
+    const cells = opts.cells ?? 1;
+    const { font, style } = this.choose(opts, warn);
+    return font.kind === 'vector' ? rasterizeVectorInk(opts, font.css, style, cells, warn) : rasterizeInk(opts, font.source, warn, style, cells);
+  }
+
+  /** 按 font 选字体：不在的退回默认字体并报一次；没有任何原版字形时整段用系统字体 */
+  private choose(opts: TextOptions, warn: Warn): { font: Loaded; want: string; style: ReturnType<typeof resolveStyle>['style'] } {
     const { family, style } = resolveStyle(opts);
     const want = family ?? DEFAULT_FONT_ID;
     let font: Loaded | undefined = isSystem(want) ? SYSTEM : this.fonts.get(want);
@@ -113,9 +125,22 @@ export class FontRegistry {
     }
     // 没有任何原版字形：整段用系统字体（不算缺字形，不报警告）
     if (font.kind === 'glyphs' && !this.hasVanilla && !font.source.ownGlyphs) font = SYSTEM;
-    const chosen = font;
-    const draw = (w: Warn, own: THREE.Texture[]) => (chosen.kind === 'vector' ? createVectorText(opts, chosen.css, style, env, w, own) : createText(opts, chosen.source, w, own, style));
-    if (!this.cache) return draw(warn, owned);
+    return { font, want, style };
+  }
+
+  create(opts: TextOptions, warn: Warn, owned: THREE.Texture[], env: VectorTextEnv & Partial<TextEnv>): TextObject {
+    const made = this.make(opts, warn, owned, env);
+    // crisp 只换材质的取样位置，贴图和几何不变，所以不进缓存键
+    if (typeof opts === 'object' && opts !== null && opts.crisp === true) makeCrisp(made);
+    return made;
+  }
+
+  private make(opts: TextOptions, warn: Warn, owned: THREE.Texture[], env: VectorTextEnv & Partial<TextEnv>): TextObject {
+    const { font: chosen, want, style } = this.choose(opts, warn);
+    const textEnv = env.tickers ? { seed: env.seed ?? 0, tickers: env.tickers } : undefined;
+    const draw = (w: Warn, own: THREE.Texture[]) => (chosen.kind === 'vector' ? createVectorText(opts, chosen.css, style, env, w, own) : createText(opts, chosen.source, w, own, style, textEnv));
+    // 有乱码字的文字随 t 变，不进缓存
+    if (!this.cache || hasObfuscated(opts.text)) return draw(warn, owned);
     // 缓存（改参数时省掉重画）：同一份资源栈里，字体、文字、样式、大小、像素比例都相同就画出同样的像素。
     // 内嵌 Unifont 的两种模式是两个字体族 ID，键里的 want 已经把模式分开
     const key = JSON.stringify([chosen.kind === 'vector' ? chosen.css : want, this.hasVanilla, opts.text, opts.size, opts.color ?? null, opts.align ?? null, opts.maxWidth ?? null, style, env.pixelScale]);

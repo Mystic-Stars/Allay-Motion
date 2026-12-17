@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.smoke-rise",
+  "version": "1.0.0",
+  "name": {"zh-CN": "浓烟", "en": "Smoke"},
+  "description": {
+    "zh-CN": "营火的烟从画面下面一团团升起，越来越浓直到盖满画面；退出时起风，烟被吹散。",
+    "en": "Campfire smoke rises from the bottom puff by puff, thickening until it fills the screen; on the way out a wind blows it away."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["particles", "smoke", "campfire"],
+  "groups": [
+    {"key": "smoke", "label": {"zh-CN": "烟", "en": "Smoke"}},
+    {"key": "wind", "label": {"zh-CN": "风", "en": "Wind"}},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "signal", "type": "boolean", "label": {"zh-CN": "信号烟", "en": "Signal smoke"}, "hint": {"zh-CN": "营火下面垫了干草块时的烟：一根根烟柱直直往上，飘得更快、更高，不会半路淡掉", "en": "The smoke of a campfire on a hay bale: straight columns that rise faster and higher without thinning out"}, "group": "smoke", "default": false},
+    {"key": "color", "type": "color", "label": {"zh-CN": "烟色", "en": "Smoke color"}, "hint": {"zh-CN": "烟团的颜色；默认是原版贴图本来的灰", "en": "Color of the puffs; the default is the vanilla texture's own gray"}, "group": "smoke", "default": "#7A756F", "palette": "dye"},
+    {"key": "backing", "type": "color", "label": {"zh-CN": "底色", "en": "Backing"}, "hint": {"zh-CN": "烟团后面那层不透明的浓烟；剪辑点靠它盖满画面", "en": "The opaque thick smoke behind the puffs; it is what fully covers the screen at the cut"}, "group": "smoke", "default": "#5E5A56", "palette": "dye"},
+    {"key": "density", "type": "integer", "label": {"zh-CN": "烟团数", "en": "Puffs"}, "group": "smoke", "default": 260, "min": 40, "max": 800, "ui": "slider"},
+    {"key": "puffSize", "type": "number", "label": {"zh-CN": "烟团大小", "en": "Puff size"}, "hint": {"zh-CN": "一团烟占画面短边的比例", "en": "One puff as a share of the short side"}, "group": "smoke", "default": 0.22, "min": 0.08, "max": 0.5, "step": 0.01, "ui": "slider"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "smoke", "default": 1},
+    {"key": "wind", "type": "number", "label": {"zh-CN": "风", "en": "Wind"}, "hint": {"zh-CN": "退出时把烟往哪边吹、吹多猛；负数往左，0 是没风、烟往上散开", "en": "Which way and how hard the wind blows the smoke on the way out; negative is left, 0 lets it drift up"}, "group": "wind", "default": 0.6, "min": -1, "max": 1, "step": 0.05, "ui": "slider"},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "升起", "en": "Rise"}, "group": "timing", "default": 1.2, "min": 0.3, "max": 4},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "hint": {"zh-CN": "烟盖满画面的时间，剪辑点在正中", "en": "How long the smoke fills the screen; the cut is in the middle"}, "group": "timing", "default": 0.3, "min": 0, "max": 3},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "吹散", "en": "Blow away"}, "group": "timing", "default": 1.2, "min": 0.3, "max": 4},
+    {"key": "easing", "type": "easing", "label": {"zh-CN": "升起的缓动", "en": "Rise easing"}, "group": "timing", "default": "quadIn"},
+    {"key": "riseSound", "type": "sound", "label": {"zh-CN": "升起音效", "en": "Rise sound"}, "hint": {"zh-CN": "烟开始升起时播放；默认不放（营火的噼啪声 162 KB，偏大，见“营火”预设）", "en": "Plays when the smoke starts rising; off by default (the campfire crackle is 162 KB, see the Campfire preset)"}, "group": "sound", "default": null},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "吹散音效", "en": "Blow-away sound"}, "hint": {"zh-CN": "起风、烟被吹散时播放", "en": "Plays when the wind starts blowing the smoke away"}, "group": "sound", "default": "minecraft:block.fire.extinguish"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "升起", "en": "Rise"}},
+      {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}},
+      {"param": "outDuration", "label": {"zh-CN": "吹散", "en": "Blow away"}}
+    ]
+  },
+  "presets": [
+    {"key": "signal", "name": {"zh-CN": "信号烟", "en": "Signal smoke"}, "params": {"signal": true, "density": 360, "inDuration": 1.6, "hold": 0.5, "wind": 0.3}},
+    {"key": "campfire", "name": {"zh-CN": "营火（带噼啪声）", "en": "Campfire (with crackle)"}, "params": {"riseSound": "minecraft:block.campfire.crackle", "wind": 0}},
+    {"key": "white", "name": {"zh-CN": "白烟", "en": "White smoke"}, "params": {"color": "#E6E6E6", "backing": "#C4C4C4"}},
+    {"key": "black", "name": {"zh-CN": "黑烟（往左吹）", "en": "Black smoke (blown left)"}, "params": {"color": "#2E2B29", "backing": "#1C1B1A", "wind": -0.8}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

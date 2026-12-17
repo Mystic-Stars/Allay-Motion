@@ -155,6 +155,16 @@ describe('check-provenance（9.6）', () => {
     expect(ProvenanceSchema.safeParse([{ path: 'x', ...base, gameVersion: undefined }]).success).toBe(false);
   });
 
+  it('game-screenshot（地下城界面框逐像素还原，用户 2026-12-01 批准）只能在内置层的地下城贴图目录下，要写明来源和批准日期', () => {
+    const base = { origin: 'game-screenshot', generator: 'pnpm dungeons:gen', source: 'refs/dungeons/MCD_4_Player_HUD.png', approvedBy: 'u', approvedOn: '2026-12-01', license: 'x' };
+    const e = ProvenanceSchema.parse([{ path: '**/*.png', ...base }]);
+    expect(checkFiles(['resources/builtin-pack/assets/allay/textures/dungeons/hud/key_cap.png'], e)).toEqual([]);
+    expect(checkFiles(['resources/builtin-pack/assets/allay/textures/other/x.png'], e).map((p) => p.problem)).toEqual([expect.stringContaining('game-screenshot')]);
+    expect(checkFiles(['docs/review/x.png'], e)).toHaveLength(1);
+    expect(ProvenanceSchema.safeParse([{ path: 'x', ...base, approvedOn: 'yesterday' }]).success).toBe(false);
+    expect(ProvenanceSchema.safeParse([{ path: 'x', ...base, source: undefined }]).success).toBe(false);
+  });
+
   it('不覆盖任何文件的记录被报出来', () => {
     expect(findUnusedEntries(['docs/review/M0/dark.png'], entries).map((e) => e.path)).toEqual([
       'resources/builtin-pack/**',

@@ -9,7 +9,14 @@ import { UnknownJobError, type ExportService } from './export/export-service';
 import type { FileGrants } from './file-grants';
 import { IpcRejected, type createIpcRegistrar } from './ipc';
 import type { EmbeddedUnifont, UserFontStore } from './resources/fonts';
+import { z } from 'zod';
+import { type UserVideoStore, VIDEO_EXTENSIONS } from './resources/videos';
+import { ImportVideoResultSchema, UserVideoInfoSchema, VideoFrameSchema } from '../shared/videos';
+import type { UserSkinStore } from './resources/skins';
+import { ImportSkinResultSchema, SkinListSchema, SkinReadResultSchema, SkinRemoveResultSchema, SkinRenameResultSchema } from '../shared/skins';
 import type { ResourceService } from './resources/service';
+import type { StructureService } from './resources/structures';
+import { AssembleResultSchema, VanillaPoolsSchema, type ImportStructureResult } from '../shared/structures';
 import type { SettingsStore } from './settings-store';
 import type { ThumbCache } from './thumb-cache';
 import type { ExportFileResult, StageResult } from '../shared/templates';
@@ -36,6 +43,10 @@ export interface HandlerDeps {
   resources: ResourceService;
   /** 用户导入的字体（2026-11） */
   fonts: UserFontStore;
+  skins: UserSkinStore;
+  videos: UserVideoStore;
+  /** 结构（docs/structures.md 4） */
+  structures: StructureService;
   /** 内嵌的 Unifont（不给时 fonts.embeddedUnifont 返回 null） */
   embeddedUnifont?: EmbeddedUnifont;
   thumbs: ThumbCache;
@@ -78,7 +89,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, resources, fonts, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -141,6 +152,70 @@ export function registerHandlers({ registrar, settings, grants, exports, resourc
   handle(IPC.resources.soundFiles, (_event, files, fetch) => resources.soundFiles(files, fetch));
   handle(IPC.resources.fontProviders, (_event, id) => resources.fontProviders(id));
   handle(IPC.resources.unihexTables, (_event, file, overrides) => resources.unihexTables(file, overrides));
+  handle(IPC.resources.blockNames, () => resources.blockNames());
+  handle(IPC.resources.gameLang, () => resources.gameLang());
+  handle(IPC.resources.readMany, (_event, paths) => resources.readMany(paths));
+
+  handle(IPC.recipes.list, () => resources.listRecipes());
+
+  // ---- structures：原版结构和用户导入的结构（docs/structures.md 4）----
+  handle(IPC.structures.vanillaPools, async () => {
+    await resources.whenOpened();
+    return VanillaPoolsSchema.parse(await structures.vanillaPools());
+  });
+  handle(IPC.structures.assemble, async (_event, request) => {
+    await resources.whenOpened();
+    return AssembleResultSchema.parse(await structures.assemble(request));
+  });
+  handle(IPC.structures.list, async () => {
+    await resources.whenOpened();
+    return structures.list();
+  });
+  handle(IPC.structures.info, (_event, id) => structures.info(id));
+  handle(IPC.structures.read, (_event, id) => structures.read(id));
+  handle(IPC.structures.import, async (): Promise<ImportStructureResult> => {
+    const win = getMainWindow();
+    if (!win) return { canceled: true };
+    const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Structures', extensions: ['litematic', 'schem', 'nbt'] }] });
+    const path = result.filePaths[0];
+    if (result.canceled || !path) return { canceled: true };
+    return structures.store.importFile(path);
+  });
+  // 拖放：路径由 preload 用 webUtils.getPathForFile 从真实的 File 取得（1.6 第 6 条）
+  handle(IPC.structures.importDropped, (_event, path) => {
+    if (!isAbsolute(path)) throw new IpcRejected('dropped file has no path');
+    return structures.store.importFile(path);
+  });
+  handle(IPC.structures.export, (_event, id, format) => structures.exportFile(id, format, (name) => pickSavePath(getMainWindow(), name, format)));
+  handle(IPC.structures.rename, (_event, id, name) => structures.store.rename(id, name));
+  handle(IPC.structures.save, (_event, request) => structures.store.saveData(request));
+  handle(IPC.structures.remove, async (_event, id) => {
+    await structures.remove(id);
+    return structures.store.list();
+  });
+
+  handle(IPC.videos.import, async () => {
+    const win = getMainWindow();
+    const result = win ? await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'MP4 / WebM / MOV / MKV', extensions: VIDEO_EXTENSIONS }] }) : null;
+    const path = result?.canceled ? null : result?.filePaths[0];
+    return ImportVideoResultSchema.parse(path ? await videos.importFile(path) : { canceled: true });
+  });
+  handle(IPC.videos.list, async () => UserVideoInfoSchema.array().parse(await videos.list()));
+  handle(IPC.videos.remove, async (_event, id) => z.boolean().parse(await videos.remove(id)));
+  handle(IPC.videos.rename, async (_event, id, name) => UserVideoInfoSchema.nullable().parse(await videos.rename(id, name)));
+  handle(IPC.videos.frame, async (_event, id, index, edge) => VideoFrameSchema.parse(await videos.frame(id, index, edge)));
+
+  handle(IPC.skins.import, async () => {
+    const win = getMainWindow();
+    const result = win ? await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'PNG', extensions: ['png'] }] }) : null;
+    const path = result?.canceled ? null : result?.filePaths[0];
+    return ImportSkinResultSchema.parse(path ? await skins.importFile(path) : { canceled: true });
+  });
+  handle(IPC.skins.list, async () => SkinListSchema.parse(await skins.list()));
+  handle(IPC.skins.read, async (_event, id) => SkinReadResultSchema.parse(await skins.read(id)));
+  handle(IPC.skins.readDefault, async (_event, model) => SkinReadResultSchema.parse(await resources.readDefaultSkin(model)));
+  handle(IPC.skins.remove, async (_event, id) => SkinRemoveResultSchema.parse(await skins.remove(id)));
+  handle(IPC.skins.rename, async (_event, id, name) => SkinRenameResultSchema.parse(await skins.rename(id, name)));
 
   // ---- fonts：用户导入的字体（docs/decisions.md“2026-11 反馈：原版动画还原与字体”）----
   handle(IPC.fonts.list, () => fonts.list());

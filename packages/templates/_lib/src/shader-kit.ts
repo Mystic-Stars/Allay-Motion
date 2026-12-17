@@ -97,12 +97,14 @@ mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 `;
 
 /**
- * 带动画的贴图（.mcmeta）在自定义着色器里取当前帧：引擎每个子帧在调用 update(t) 之前改好贴图的 offset / repeat
- * （当前帧在整张图里的位置和大小，docs/02-engine.md 2.8），uniform 直接引用这两个 Vector2（只读，不改它们）。
- * 没有动画的贴图 offset = (0, 0)、repeat = (1, 1)，同一段代码照样成立。
+ * 带动画的贴图（.mcmeta）在自定义着色器里取当前帧：off、rep 是当前帧在整张图里的位置和大小（UV），由 animatedFrame
+ * 按 ctx.resources.animation(texture) 在 update(t) 里设好（docs/04-templates.md 4.5）。没有动画的贴图 off = (0, 0)、
+ * rep = (1, 1)，同一段代码照样成立。
  *
  * tileFrame：按连续坐标 p 平铺当前帧（一格 = p 的一个单位），导数用连续坐标的（textureGrad，docs/decisions.md M6a），
  * 并把格内坐标收进半个纹素，最近邻采样时不会取到相邻那一帧。
+ * tileFrameMix：.mcmeta 写了 interpolate 的贴图（幽匿块、幽匿脉络等）照游戏混入下一帧：RGB 按 m 混，alpha 取当前帧。
+ * m 是 uniform，为 0 时（不 interpolate 的贴图恒为 0）不取第二次，结果和 tileFrame 相同。
  */
 export const GLSL_FRAME = /* glsl */ `
 vec2 frameInset(sampler2D tex, vec2 rep, vec2 f) {
@@ -112,6 +114,11 @@ vec2 frameInset(sampler2D tex, vec2 rep, vec2 f) {
 vec4 tileFrame(sampler2D tex, vec2 off, vec2 rep, vec2 p) {
   vec2 f = frameInset(tex, rep, fract(p));
   return textureGrad(tex, off + f * rep, dFdx(p) * rep, dFdy(p) * rep);
+}
+vec4 tileFrameMix(sampler2D tex, vec2 off, vec2 offNext, vec2 rep, float m, vec2 p) {
+  vec4 c = tileFrame(tex, off, rep, p);
+  if (m > 0.0) c.rgb = mix(c.rgb, tileFrame(tex, offNext, rep, p).rgb, m);
+  return c;
 }
 /**
  * 平铺的双线性采样（四次 texelFetch 自己插值）：引擎缓存里的贴图放大时是最近邻，不能改它的过滤方式；
@@ -136,10 +143,45 @@ vec4 bilerpRepeat(sampler2D tex, vec2 uv) {
 export const GLSL_COMMON = `uniform vec2 uStage;
 ${GLSL_NOISE}${GLSL_COMPOSITE}${GLSL_FRAME}`;
 
-/** 贴图当前帧的两个 uniform：有贴图时引用它的 offset / repeat，没有时是整张图 */
-export function frameUniforms(ctx: SetupContext, texture: Texture | null): { off: Uniform<Vector2>; rep: Uniform<Vector2> } {
+/** 动画贴图当前帧的 uniform（给 tileFrame / tileFrameMix），update(t) 每个子帧调一次 */
+export interface AnimatedFrame {
+  /** 当前帧左下角的 UV */
+  off: Uniform<Vector2>;
+  /** interpolate 时混入的下一帧左下角的 UV（否则同 off） */
+  next: Uniform<Vector2>;
+  /** 一帧占整张图的比例 */
+  rep: Uniform<Vector2>;
+  /** 下一帧的权重（不 interpolate 时恒为 0） */
+  mix: Uniform<number>;
+  update(t: number): void;
+}
+
+/**
+ * 动画贴图在自己的着色器里取当前帧：按公开的 ctx.resources.animation(texture)（docs/04-templates.md 4.5）。
+ * 不是动画贴图（静态、没有贴图）时是整张图、update 什么都不做。每一帧的 UV 在这里一次算好，update 里只按 t 取。
+ * 引擎每个子帧先播放动画贴图再调 update(tk)，同一个 tk、同一个 offset 函数，所以 off、rep 和引擎设在贴图上的
+ * texture.offset / repeat 逐值相同（T-TPL-LIB-S7）。
+ */
+export function animatedFrame(ctx: SetupContext, texture: Texture | null): AnimatedFrame {
   const { THREE } = ctx;
-  return { off: { value: texture ? texture.offset : new THREE.Vector2(0, 0) }, rep: { value: texture ? texture.repeat : new THREE.Vector2(1, 1) } };
+  const anim = texture ? ctx.resources.animation(texture) : null;
+  const off = new THREE.Vector2(0, 0);
+  const next = new THREE.Vector2(0, 0);
+  const rep = new THREE.Vector2(1, 1);
+  const mix = { value: 0 };
+  if (!anim) return { off: { value: off }, next: { value: next }, rep: { value: rep }, mix, update: () => undefined };
+  rep.set(anim.repeat[0], anim.repeat[1]);
+  const offsets = Array.from({ length: anim.frameCount }, (_, i) => anim.offset(i));
+  const update = (t: number) => {
+    const f = anim.frameAt(t);
+    const a = offsets[f.index]!;
+    const b = offsets[f.next]!;
+    off.set(a[0], a[1]);
+    next.set(b[0], b[1]);
+    mix.value = anim.interpolate ? f.mix : 0;
+  };
+  update(0);
+  return { off: { value: off }, next: { value: next }, rep: { value: rep }, mix, update };
 }
 
 /** 参数里的颜色（#RRGGBB 或 #RRGGBBAA，丢掉 alpha）→ 线性的 THREE.Color；不合法时用 fallback */

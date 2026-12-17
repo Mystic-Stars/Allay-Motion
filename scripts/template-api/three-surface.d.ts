@@ -23,6 +23,10 @@ export declare namespace THREE {
   const MultiplyBlending: 4;
   type Blending = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
+  /** 深度比较方式：AlwaysDepth 是不比较、总是通过（只写深度的遮挡层用） */
+  const AlwaysDepth: 1;
+  type DepthModes = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
   const NearestFilter: 1003;
   const LinearFilter: 1006;
   const LinearMipmapLinearFilter: 1008;
@@ -146,6 +150,18 @@ export declare namespace THREE {
     makeRotationZ(theta: number): this;
     makeRotationAxis(axis: Vector3, angle: number): this;
     makeScale(x: number, y: number, z: number): this;
+    /** 只改平移部分（不动旋转、缩放），常接在 makeScale 后面给 InstancedMesh.setMatrixAt 用 */
+    setPosition(x: number, y: number, z: number): this;
+  }
+
+  /** 轴对齐包围盒：setFromObject 量一个物体（连子物体、按世界坐标）占的范围 */
+  class Box3 {
+    constructor(min?: Vector3, max?: Vector3);
+    min: Vector3;
+    max: Vector3;
+    setFromObject(object: Object3D, precise?: boolean): this;
+    getSize(target: Vector3): Vector3;
+    getCenter(target: Vector3): Vector3;
   }
 
   class Color {
@@ -191,6 +207,10 @@ export declare namespace THREE {
     rotateY(angle: number): this;
     rotateZ(angle: number): this;
     updateMatrix(): void;
+    /** 按父子关系算出世界矩阵（force 为真时连没变的也重算）；量包围盒、换算坐标之前调用 */
+    updateMatrixWorld(force?: boolean): void;
+    /** 把这个物体局部坐标里的点换成世界坐标（就地改 vector 并返回它）；先 updateMatrixWorld */
+    localToWorld(vector: Vector3): Vector3;
     /** 复制一份，recursive 默认为 true（连子对象一起复制）。Mesh 的副本和原件共用几何体和材质 */
     clone(recursive?: boolean): this;
   }
@@ -245,6 +265,7 @@ export declare namespace THREE {
     getY(index: number): number;
     getZ(index: number): number;
     getW(index: number): number;
+    setXY(index: number, x: number, y: number): this;
     setXYZ(index: number, x: number, y: number, z: number): this;
   }
 
@@ -284,6 +305,8 @@ export declare namespace THREE {
     setDrawRange(start: number, count: number): void;
     computeBoundingBox(): void;
     computeBoundingSphere(): void;
+    /** 按三角形算顶点法线（受光的材质需要；引擎给的物品、方块模型已带法线时不用） */
+    computeVertexNormals(): void;
     translate(x: number, y: number, z: number): this;
     scale(x: number, y: number, z: number): this;
     rotateX(angle: number): this;
@@ -314,6 +337,8 @@ export declare namespace THREE {
     alphaTest?: number | undefined;
     toneMapped?: boolean | undefined;
     vertexColors?: boolean | undefined;
+    depthFunc?: DepthModes | undefined;
+    colorWrite?: boolean | undefined;
   }
 
   class Material {
@@ -328,6 +353,9 @@ export declare namespace THREE {
     alphaTest: number;
     toneMapped: boolean;
     vertexColors: boolean;
+    depthFunc: DepthModes;
+    /** 为假时只写深度、不写颜色（遮挡层） */
+    colorWrite: boolean;
     visible: boolean;
     needsUpdate: boolean;
     dispose(): void;
@@ -345,6 +373,24 @@ export declare namespace THREE {
     color: Color;
     map: Texture | null;
     alphaMap: Texture | null;
+  }
+
+  interface MeshLambertMaterialParameters extends MaterialParameters {
+    color?: ColorRepresentation | undefined;
+    map?: Texture | null | undefined;
+    emissive?: ColorRepresentation | undefined;
+    emissiveIntensity?: number | undefined;
+  }
+
+  /** 受光的材质（漫反射）：配合 AmbientLight、PointLight 用；几何体要有法线 */
+  class MeshLambertMaterial extends Material {
+    constructor(parameters?: MeshLambertMaterialParameters);
+    readonly isMeshLambertMaterial: boolean;
+    color: Color;
+    map: Texture | null;
+    /** 自发光的颜色和强度：不受光照影响地加亮 */
+    emissive: Color;
+    emissiveIntensity: number;
   }
 
   interface IUniform<T = unknown> {
@@ -385,6 +431,25 @@ export declare namespace THREE {
     instanceColor: InstancedBufferAttribute | null;
     setMatrixAt(index: number, matrix: Matrix4): void;
     setColorAt(index: number, color: Color): void;
+    dispose(): void;
+  }
+
+  /** 环境光：各个方向一样亮；只对受光的材质（MeshLambertMaterial）起作用 */
+  class AmbientLight extends Object3D {
+    constructor(color?: ColorRepresentation, intensity?: number);
+    readonly isAmbientLight: boolean;
+    color: Color;
+    intensity: number;
+  }
+
+  /** 点光源：放在 position 上往四面照；distance 为 0 时不限距离，decay 为 0 时不随距离变暗。只对受光的材质起作用 */
+  class PointLight extends Object3D {
+    constructor(color?: ColorRepresentation, intensity?: number, distance?: number, decay?: number);
+    readonly isPointLight: boolean;
+    color: Color;
+    intensity: number;
+    distance: number;
+    decay: number;
   }
 
   class Texture {
