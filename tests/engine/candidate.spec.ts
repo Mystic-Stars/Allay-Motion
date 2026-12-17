@@ -53,9 +53,13 @@ test('候选片：逐帧渲染一个内置模板', async () => {
     mkdirSync(out, { recursive: true });
     const output = { width: w!, height: h!, fps };
     const quality = { subframes: Number(process.env.ALLAY_CANDIDATE_SUBFRAMES ?? '8'), shutterAngle: Number(process.env.ALLAY_CANDIDATE_SHUTTER ?? '180') };
+    // 长片可分段排队。区间左闭右开，仍按原始帧号采样和命名。
+    const start = Number(process.env.ALLAY_CANDIDATE_START ?? 0);
+    const end = Number(process.env.ALLAY_CANDIDATE_END ?? Number.MAX_SAFE_INTEGER);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) throw new Error('候选片帧区间无效');
     let total = Infinity;
-    for (let from = 0; from < total; from += 10) {
-      const r = await call('tplFrames', id!, output, quality, params, from, 10);
+    for (let from = start; from < Math.min(total, end); from += 10) {
+      const r = await call('tplFrames', id!, output, quality, params, from, Math.min(10, end - from));
       expect(r.warnings).toEqual([]);
       total = r.total;
       r.frames.forEach((b64, k) => {
@@ -63,7 +67,8 @@ test('候选片：逐帧渲染一个内置模板', async () => {
         writeFileSync(join(out, `${String(from + k).padStart(4, '0')}.png`), encodePng({ width: w!, height: h!, data: rgba }));
       });
     }
-    console.log(`[candidate] ${id}${presetKey ? `:${presetKey}` : ''} ${total} frames ${w}x${h}@${fps} N=${quality.subframes} A=${quality.shutterAngle} → ${out}`);
+    expect(start).toBeLessThan(total);
+    console.log(`[candidate] ${id}${presetKey ? `:${presetKey}` : ''} ${Math.min(end, total) - start} frames (from ${start} of ${total}) ${w}x${h}@${fps} N=${quality.subframes} A=${quality.shutterAngle} → ${out}`);
   } finally {
     await app.close();
   }

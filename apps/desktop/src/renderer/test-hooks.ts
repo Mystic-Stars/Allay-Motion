@@ -1,6 +1,7 @@
 // 只给自动化测试用的钩子（docs/decisions.md M1“测试钩子”）。只有主进程在未打包、且设置了 ALLAY_E2E_HOOKS 时
 // 才在 app.info 里返回 testHooks: true，渲染进程据此装上 window.__allayTest。打包后的应用永远不会装。
 // 钩子只调用界面自己也会走的路径（换模板、设时间、读预览），不碰任何安全设置。
+import { reviewDigest } from './review-digest';
 import { structureEditorDebug } from './features/structure-editor/debug';
 import { diagnosticOf, TemplateManifestSchema, type AudioCue, type OutputSettings, type ParamValues, type ResourceKind, type TemplateDiagnostic } from '@allay/template-sdk';
 import { frameCount } from '@allay/engine/frames';
@@ -120,7 +121,7 @@ export interface AllayTestHooks {
    * （与 renderStill 同一条静帧路径），同时记下这次装载的警告、引擎日志、向资源栈要过的每个资源和拿没拿到。
    * 只读：不改工程，不碰预览。装载或渲染失败时不抛错，失败原因在 error 里
    */
-  reviewFrames(times: number[], maxEdge?: number): Promise<ReviewFrames>;
+  reviewFrames(times: number[], maxEdge?: number, includeDigest?: boolean): Promise<ReviewFrames>;
   /** 清掉当前模板（“没选模板”的界面状态，冒烟测试用）：工程里没有模板，预览回到起始状态 */
   clearTemplate(): void;
   /**
@@ -154,7 +155,7 @@ export interface ReviewFrames {
   duration: number | null;
   cutTime: number | null;
   /** 每个时刻所在的那一帧：直通 alpha 的 PNG */
-  frames: { t: number; index: number; pngBase64: string }[];
+  frames: { t: number; index: number; pngBase64: string; raw?: Awaited<ReturnType<typeof reviewDigest>> }[];
   /** 装载结果里的警告（LoadResult.warnings：缺字形、字体不可用、不带 optional 的缺失贴图、着色器编译失败等） */
   warnings: string[];
   /**
@@ -364,7 +365,7 @@ export function installTestHooks(): void {
       return { width: r.width, height: r.height, pngBase64: btoa(bin) };
     },
     output: () => ({ ...useProjectStore.getState().output }),
-    async reviewFrames(times, maxEdge) {
+    async reviewFrames(times, maxEdge, includeDigest = false) {
       const { template, params, output } = useProjectStore.getState();
       if (!template) throw new Error('no template');
       const size = clampStillSize(output.width, output.height, maxEdge);
@@ -393,10 +394,14 @@ export function installTestHooks(): void {
         result.cutTime = loaded.cutTime;
         result.warnings = [...loaded.warnings];
         const total = frameCount(loaded.duration, output.fps);
+        // 声明了快门开关的模板按标准导出画质评审，开与关交给同一条引擎路径处理。
+        const quality = template.params.some((p) => p.type === 'boolean' && p.controlsMotionBlur) ? { subframes: 8, shutterAngle: 180 } : STILL_FAST;
         for (const t of times.slice(0, REVIEW_MAX_FRAMES)) {
           const index = Math.min(total - 1, Math.max(0, Math.round(t * output.fps)));
-          const px = await host.renderFrame(index, STILL_FAST);
-          result.frames.push({ t, index, pngBase64: await pngBase64(new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), size.width, size.height)) });
+          const px = await host.renderFrame(index, quality);
+          const raw = includeDigest ? await reviewDigest(px) : undefined;
+          const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), size.width, size.height);
+          result.frames.push({ t, index, raw, pngBase64: await pngBase64(image) });
         }
       } catch (e) {
         result.error = { message: e instanceof Error ? e.message : String(e), code: diagnosticOf(e)?.code ?? null };

@@ -78,6 +78,7 @@ export interface ReviewOptions {
   cover: boolean;
   /** null 表示默认的时刻（DEFAULT_SHOTS，有剪辑点时加上剪辑点） */
   shots: ShotSpec[] | null;
+  shotOrder: 'sorted' | 'first' | 'replay';
   aspects: Aspect[];
   lang: Lang;
   /** --set 给的参数：盖在每一组参数（默认参数、各个预设）和封面上，用来比较几个候选值 */
@@ -91,7 +92,7 @@ export class UsageError extends Error {
 }
 
 const VALUE_OPTIONS = new Set(['--game', '--version', '--out', '--at', '--aspect', '--lang']);
-const FLAG_OPTIONS = new Set(['--no-assets', '--presets', '--cover', '--help', '-h']);
+const FLAG_OPTIONS = new Set(['--no-assets', '--presets', '--cover', '--keep-order', '--replay', '--help', '-h']);
 
 export function usage(): string {
   return [
@@ -109,6 +110,8 @@ export function usage(): string {
     '  --cover             另截一张封面：320 × 180、默认参数，取法和模板库的封面相同（剪辑点；没有剪辑点时是前 4 秒的中间一帧）',
     '  --at <时刻,…>       50%、1.5s（或 1.5）、f30（帧号）、cut（剪辑点）、first / last（首末帧附近）',
     '                      默认 first,20%,40%,60%,80%,last，模板有剪辑点时再加 cut',
+    '  --keep-order        按 --at 中首次出现的顺序渲染，便于倒序或乱序对拍。默认按帧号升序',
+    '  --replay            按 --at 顺序重复取帧（最多 64 个），报告附 PNG 编码前的 RGBA 和不透明区摘要',
     '  --aspect <画幅,…>   16:9、9:16、1:1 或 all（默认 16:9）',
     '  --lang <zh-CN|en>   界面语言，文字参数的默认值跟着变（默认 zh-CN）',
     '  --font <文件>       导入一个本机字体（ttf/otf/woff/woff2/bdf）到这次的临时数据目录，可以给多次；启动时打印它的 user:<哈希>，再用 --set 选它',
@@ -169,6 +172,8 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
   const aspects = parseAspects(values.get('--aspect') ?? '16:9');
   const at = values.get('--at');
   const shots = at === undefined ? null : parseShots(at);
+  const replay = flags.has('--replay');
+  if (replay && (!shots || shots.length > 64)) throw new UsageError('--replay 需要 --at 指定 1–64 个时刻');
   const game = values.get('--game');
   const version = values.get('--version');
   let source: SourceOption | null = null;
@@ -182,7 +187,7 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
     throw new UsageError('要么给 --game 和 --version（接本机游戏的某个版本），要么给 --no-assets');
   }
   const out = values.get('--out');
-  return { help, source, out: out === undefined ? null : resolve(out), templates, presets: flags.has('--presets'), cover: flags.has('--cover'), shots, aspects, lang, set, fonts };
+  return { help, source, out: out === undefined ? null : resolve(out), templates, presets: flags.has('--presets'), cover: flags.has('--cover'), shots, shotOrder: replay ? 'replay' : flags.has('--keep-order') ? 'first' : 'sorted', aspects, lang, set, fonts };
 }
 
 /** --set 的一项：“参数=值”。参数名的写法和 manifest 里的一样；值按 JSON 读，读不成时当文字（--set style=toast） */
@@ -280,13 +285,14 @@ export function edgeOffset(duration: number, fps: number): number {
 
 const compact = (n: number) => String(Math.round(n * 1000) / 1000);
 
-/** 按规格选帧（帧号按 round(t × fps) 取、钳在首末帧之间），按帧号排好、同一帧只截一次 */
-export function pickShots(specs: readonly ShotSpec[] | null, duration: number, fps: number, cutTime: number | null): Shot[] {
+/** 按规格选帧（帧号按 round(t × fps) 取、钳在首末帧之间），默认按帧号升序，同一帧只截一次 */
+export function pickShots(specs: readonly ShotSpec[] | null, duration: number, fps: number, cutTime: number | null, order: ReviewOptions['shotOrder'] = 'sorted'): Shot[] {
   const total = frameCount(duration, fps);
   const list: ShotSpec[] = [...(specs ?? DEFAULT_SHOTS)];
   if (specs === null && cutTime !== null) list.push({ kind: 'cut' });
   const clampIndex = (i: number) => Math.min(total - 1, Math.max(0, i));
   const at = (t: number) => clampIndex(Math.round(t * fps));
+  const replay: Shot[] = [];
   const byIndex = new Map<number, { slots: string[]; ids: string[] }>();
   for (const s of list) {
     let index: number;
@@ -325,6 +331,10 @@ export function pickShots(specs: readonly ShotSpec[] | null, duration: number, f
         throw new Error(`unknown shot ${JSON.stringify(never)}`);
       }
     }
+    if (order === 'replay' && specs !== null) {
+      replay.push({ slot, slotId: id, index, t: Math.min(index / fps, duration) });
+      continue;
+    }
     const entry = byIndex.get(index) ?? { slots: [], ids: [] };
     if (!entry.slots.includes(slot)) {
       entry.slots.push(slot);
@@ -332,9 +342,10 @@ export function pickShots(specs: readonly ShotSpec[] | null, duration: number, f
     }
     byIndex.set(index, entry);
   }
-  return [...byIndex.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([index, e]) => ({ slot: e.slots.join('+'), slotId: e.ids.join('+'), index, t: Math.min(index / fps, duration) }));
+  if (order === 'replay' && specs !== null) return replay;
+  const entries = [...byIndex.entries()];
+  if (order === 'sorted' || specs === null) entries.sort((a, b) => a[0] - b[0]);
+  return entries.map(([index, e]) => ({ slot: e.slots.join('+'), slotId: e.ids.join('+'), index, t: Math.min(index / fps, duration) }));
 }
 
 // ---------------------------------------------------------------- 构建是否最新
@@ -862,6 +873,8 @@ export function composeSheet(title: string, cellWidth: number, cellHeight: numbe
 // ---------------------------------------------------------------- 报告
 
 export interface ShotRecord extends Shot {
+  /** 仅 --replay 记录 Worker 的原始直通 RGBA 与不透明区，均在写入画布之前计算。 */
+  raw?: { rgba: string; opaque: string };
   /** 相对输出目录的路径 */
   file: string | null;
   /** alpha > 0 的像素占比；全透明是 0 */
@@ -1256,9 +1269,12 @@ async function captureRun(page: Page, opts: ReviewOptions, entry: { id: string; 
   let shots: Shot[] = [];
   if (run.preview.status === 'ready') {
     const transport = await page.evaluate(() => window.__allayTest!.transport());
-    shots = pickShots(opts.shots, transport.duration, output.fps, transport.cutTime);
+    shots = pickShots(opts.shots, transport.duration, output.fps, transport.cutTime, opts.shotOrder);
   }
-  const res: ReviewFrames = await page.evaluate((times) => window.__allayTest!.reviewFrames(times), shots.map((s) => s.t));
+  const res: ReviewFrames = await page.evaluate(
+    ({ times, replay }) => window.__allayTest!.reviewFrames(times, undefined, replay),
+    { times: shots.map((s) => s.t), replay: opts.shotOrder === 'replay' },
+  );
   run.duration = res.duration;
   run.cutTime = res.cutTime;
   run.warnings = res.warnings;
@@ -1271,9 +1287,11 @@ async function captureRun(page: Page, opts: ReviewOptions, entry: { id: string; 
   }
   const scale = contactScale(res.width, res.height);
   const cells: Captured['cells'] = [];
-  for (const shot of shots) {
-    const frame = res.frames.find((f) => f.index === shot.index);
-    if (!frame) {
+  // reviewFrames 按请求顺序返回，失败时可能只有前缀。重复帧不能复用第一次的结果。
+  for (const [i, shot] of shots.entries()) {
+    const frame = res.frames[i];
+    if (!frame || frame.index !== shot.index) {
+      run.error ??= `第 ${i + 1} 张应为 f${shot.index}，${frame ? `实际为 f${frame.index}` : '没有返回画面'}`;
       run.shots.push({ ...shot, file: null, coverage: null, bbox: null });
       cells.push(null);
       continue;
@@ -1284,7 +1302,8 @@ async function captureRun(page: Page, opts: ReviewOptions, entry: { id: string; 
     writeFileSync(join(outDir, file), bytes);
     const img = decodePng(bytes);
     const stats = alphaStats(img);
-    run.shots.push({ ...shot, file, coverage: Math.round(stats.coverage * 1e6) / 1e6, bbox: stats.bbox });
+    if (opts.shotOrder === 'replay' && !frame.raw) run.error ??= `第 ${i + 1} 张缺少编码前的 RGBA 摘要`;
+    run.shots.push({ ...shot, file, raw: frame.raw, coverage: Math.round(stats.coverage * 1e6) / 1e6, bbox: stats.bbox });
     cells.push({ image: resizeArea(img, Math.round(img.width * scale), Math.round(img.height * scale)), caption: `${shot.slot} · ${shot.t.toFixed(2)}s · #${shot.index}`, file });
   }
   return { run, cells };
@@ -1311,7 +1330,7 @@ async function captureCover(page: Page, entry: { id: string; version: string } |
 }
 
 /** 一个模板、一种画幅的联络图和细节图 */
-function writeSheets(outDir: string, tpl: ReportTemplate, aspect: Aspect, captured: readonly Captured[], text: TextRenderer, label: string): ReportTemplate['sheets'][number] {
+export function writeSheets(outDir: string, tpl: ReportTemplate, aspect: Aspect, captured: readonly Captured[], text: TextRenderer, label: string): ReportTemplate['sheets'][number] {
   const { width, height, slug } = ASPECTS[aspect];
   const scale = contactScale(width, height);
   const cellW = Math.round(width * scale);
@@ -1328,6 +1347,8 @@ function writeSheets(outDir: string, tpl: ReportTemplate, aspect: Aspect, captur
   const title = `${tpl.name} · ${tpl.title} · ${label} · ${aspect} · ${width}×${height}`;
   const contact = composeSheet(title, cellW, cellH, captured.map((c) => ({ label: rowLabel(c.run), cells: c.cells })), text);
   const contactFile = `${tpl.name}/contact-${slug}.png`;
+  // 所有参数组都在预览阶段失败时，没有单帧写入来创建目录。仍要保存错误联络图和原始报告。
+  mkdirSync(join(outDir, tpl.name), { recursive: true });
   writeFileSync(join(outDir, contactFile), encodePng(contact));
   // 细节图：所有帧不透明部分的外框（四周留 8 像素），同一块区域裁出来并排
   const box = unionBBox(captured.flatMap((c) => c.run.shots.map((s) => s.bbox)));
