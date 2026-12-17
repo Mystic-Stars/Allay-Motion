@@ -108,7 +108,7 @@ function ParamControl({ def, value, onChange, label, fileNames }: { def: ParamDe
     case 'seed':
       return <SeedField value={value as number} onChange={onChange} label={label} testId={testId} />;
     case 'font':
-      return <FontField value={value as unknown as FontValue} onChange={(v) => onChange(v as unknown as ParamValue)} label={label} testId={testId} />;
+      return <FontField referenceFont={def.referenceFont} value={value as unknown as FontValue} onChange={(v) => onChange(v as unknown as ParamValue)} label={label} testId={testId} />;
     case 'skin':
       return <SkinField value={value as unknown as SkinValue} onChange={(v) => onChange(v as unknown as ParamValue)} label={label} testId={testId} />;
     case 'structure':

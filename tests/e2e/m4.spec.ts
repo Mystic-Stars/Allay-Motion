@@ -463,6 +463,83 @@ test('T-ALY-5 飞舞时在悦灵所在位置点击：点击落到下面的元素
   }
 });
 
+test('T-UI-1 可选字体说明、取消、导入本地字体和恢复游戏字体', async () => {
+  const ctx = await start();
+  const { page, app } = ctx;
+  try {
+    await page.getByTestId('template-allay.builtin.crystal-lobby').click();
+    const look = page.getByTestId('param-group-look');
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    const note = page.getByTestId('param-uiFont-reference');
+    await note.locator('summary').click();
+    await expect(note.locator('input')).toHaveValue('https://www.minecraft.net/zh-hans/usage-guidelines');
+    await expect(page.getByTestId('param-nameFont-reference')).toHaveCount(0);
+    const initial = (await params(page)).uiFont;
+    // 第一次取消，第二次用项目已登记的开放字体。走真实导入流程，不依赖本机私有字体。
+    await app.evaluate(({ dialog }, file) => {
+      let first = true;
+      const d = dialog as unknown as Record<string, unknown>;
+      d.showOpenDialog = async () => {
+        if (!first) return { canceled: false, filePaths: [file] };
+        first = false;
+        return { canceled: true, filePaths: [] };
+      };
+    }, join(ROOT, 'resources/fonts/unifont/unifont-18.0.01.otf'));
+    const choose = note.getByRole('button', { name: '已获授权，导入字体…' });
+    await choose.click();
+    expect((await params(page)).uiFont).toEqual(initial);
+    await choose.click();
+    await expect.poll(async () => (await params(page)).uiFont).toMatchObject({ family: expect.stringMatching(/^user:[0-9a-f]{32}$/), shadow: true });
+    await note.getByRole('button', { name: '用游戏字体 + Unifont' }).click();
+    await expect.poll(async () => (await params(page)).uiFont).toEqual(initial);
+  } finally {
+    await stop(ctx);
+  }
+});
+
+test('T-UI-1 模板动态模糊开关改变运动帧，工程重新打开后保留关闭状态', async () => {
+  const files = makeUserDataDir();
+  const file = join(files, 'blur.allay');
+  const ctx = await start({}, { ALLAY_E2E_PROJECT_PATH: file });
+  const { page } = ctx;
+  try {
+    const id = 'allay.builtin.binary-latch';
+    await page.getByTestId(`template-${id}`).click();
+    await expect.poll(async () => (await params(page)).motionBlur).toBe(true);
+    await upToDate(page);
+    const look = page.getByTestId('param-group-look');
+    const toggle = page.getByTestId('param-motionBlur');
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    await expect(toggle).toHaveAccessibleName('动态模糊');
+    const hash = (f: number) => page.evaluate((frame) => window.__allayTest!.previewHash(frame / 60), f);
+    const moving = await hash(4);
+    const still = await hash(80);
+    await toggle.click();
+    await expect.poll(async () => (await params(page)).motionBlur).toBe(false);
+    await upToDate(page);
+    const sharp = await hash(4);
+    expect(sharp).not.toEqual(moving);
+    expect(await hash(80)).toEqual(still);
+    await page.locator('body').focus();
+    await page.keyboard.press('Control+KeyS');
+    await expect(page.getByTestId('project-name')).toHaveText('blur');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ template: { id }, params: { motionBlur: false } });
+    await page.keyboard.press('Control+KeyN');
+    await expect.poll(async () => (await params(page)).motionBlur).not.toBe(false);
+    await page.keyboard.press('Control+KeyO');
+    await expect.poll(async () => (await params(page)).motionBlur).toBe(false);
+    await upToDate(page);
+    expect(await hash(4)).toEqual(sharp);
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    await toggle.click();
+    await upToDate(page);
+    expect(await hash(4)).toEqual(moving);
+  } finally {
+    await stop(ctx);
+    removeUserDataDir(files);
+  }
+});
+
 test('工程：保存（Ctrl+S）、新建（Ctrl+N）、打开（Ctrl+O）往返', async () => {
   const projectFile = join(makeUserDataDir(), 'demo.allay');
   const ctx = await start({}, { ALLAY_E2E_PROJECT_PATH: projectFile });
