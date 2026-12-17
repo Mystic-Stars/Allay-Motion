@@ -232,8 +232,13 @@ test('T-GAL-9 类别标签、分组筛选、搜索、键盘', async () => {
     expect(ui).toContain('allay.builtin.advancement-toast');
     await expect(page.locator('[data-testid^="gallery-section-"] h3')).toHaveCount(0);
     await expect(page.getByTestId('gallery-count')).toHaveText(`${ui.length} 个模板`);
-    // 类别和分组一起：“标题”里没有界面组的模板 → 说明加出路（出路是放开分组，留在“标题”里）
-    expect(idsOf((e) => groupOf(e) === 'ui' && e.manifest.category === 'title'), '前提：界面组里没有标题类模板').toEqual([]);
+    // 类别和分组一起：“标题”里没有这一组的模板 → 说明加出路（出路是放开分组，留在“标题”里）。
+    // 界面组现在也有标题类模板（片尾字幕、全景标题），取第一个有模板、但没有标题类模板的组
+    const noTitleGroup = GROUP_ORDER.find((g) => groupCount(g) > 0 && idsOf((e) => groupOf(e) === g && e.manifest.category === 'title').length === 0);
+    expect(noTitleGroup, '前提：有一组有模板、但没有标题类模板').toBeDefined();
+    await page.getByTestId('gallery-group').click();
+    await page.getByTestId(`gallery-group-${noTitleGroup!}`).click();
+    sameIds(await shownIds(page), idsOf((e) => groupOf(e) === noTitleGroup));
     await page.getByTestId('gallery-tab-title').click();
     await expect(page.getByTestId('gallery-filtered-empty')).toBeVisible();
     await page.getByTestId('gallery-filtered-empty').getByRole('button').click();

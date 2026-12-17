@@ -417,8 +417,8 @@ for (const state of STATES) {
     await stubNativeUi(app);
     const watch = new Watch(page);
     await waitPreview(page);
-    // 全新安装：没有任何素材层（没有原版、没有资源包；内置层是空的）
-    const layers = await page.evaluate(() => window.__allayTest!.resourceState()?.layers.filter((l) => l.enabled && !(l.kind === 'builtin' && l.empty)).length ?? 0);
+    // 全新安装：没有原版、没有资源包（内置层有地下城模板的自制素材，不算）
+    const layers = await page.evaluate(() => window.__allayTest!.resourceState()?.layers.filter((l) => l.enabled && l.kind !== 'builtin').length ?? 0);
     expect(layers).toBe(0);
     await state.setup(page);
     watch.take();

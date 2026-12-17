@@ -72,8 +72,9 @@ test('T-UI-1 依次选中每个内置模板，改一个参数：预览画布非�
       await upToDate(page);
       const tr = await page.evaluate(() => window.__allayTest!.transport());
       // 取样时刻：整段里均匀的几帧加剪辑点。只看剪辑点不够——转场在剪辑点“完全盖住画面”，
-      // 平涂填充时很多参数（节奏、图案、方向）不改变这一帧，变化出现在进入、退出阶段（decisions.md M4）
-      const times = [0.2, 0.35, 0.5, 0.65, 0.8].map((k) => k * tr.duration).concat(tr.cutTime ?? []);
+      // 平涂填充时很多参数（节奏、图案、方向）不改变这一帧，变化出现在进入、退出阶段（decisions.md M4）。
+      // 卡片类叠加层停留段是静止的，能步进的数字参数往往只有进场、停留、退场时长：前面加两帧落在进场里
+      const times = [0.05, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8].map((k) => k * tr.duration).concat(tr.cutTime ?? []);
       const sample = () => page.evaluate(async (ts) => (await Promise.all(ts.map((x) => window.__allayTest!.previewHash(x)))).join(','), times);
       let maxAlpha = 0;
       for (const t of times) maxAlpha = Math.max(maxAlpha, (await page.evaluate((x) => window.__allayTest!.previewStats(x), t)).maxAlpha);
