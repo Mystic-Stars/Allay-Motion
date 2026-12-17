@@ -1,6 +1,6 @@
 // 一件平面物品沿一条锯齿裂缝断成左右两半（ccleaf-234 P03 的卡：两半断件……，docs/ccleaf-234-plan.md）。
 // 物品贴图换成自己的着色器：按裂缝丢掉另一边的像素，裂缝两侧描一道边（参考片里断口是白的）。
-// 整件（还没断）也走同一个着色器，断开的那一帧前后画面一致。贴图取物品句柄里第一张贴图（平面物品就是它的贴图）；
+// 整件（还没断）也走同一个着色器，断开的那一帧前后画面一致。只对单层、无染色的二维图标做裂纹裁切。
 // 取不到贴图的物品（方块这类）整件照常画、不断开。在 setup 里建；update 里只按 t 改位置（硬性规则 2）。
 import type { ItemHandle, SetupContext } from '@allay/template-sdk';
 
@@ -83,16 +83,21 @@ export interface SplitItem {
   dispose(): void;
 }
 
-/** 物品句柄里第一张贴图（平面物品的贴图）；没有时是 null */
+/** 仅供二维图标的裂纹、碎片或光效使用。返回引擎借出的贴图，调用方不能改写或释放。
+ * 方块、组合模型、染色层都不能用第一张贴图代替。返回 null 时用 single() 显示完整对象。
+ */
 export function itemMap(ctx: SetupContext, handle: ItemHandle): Texture | null {
+  if (handle.kind !== 'item') return null;
   const { THREE } = ctx;
   let map: Texture | null = null;
-  handle.single().traverse((o: Object3D) => {
-    if (map || !(o instanceof THREE.Mesh)) return;
-    const m = Array.isArray(o.material) ? o.material[0] : o.material;
-    if (m instanceof THREE.MeshBasicMaterial && m.map) map = m.map;
+  let layers = 0;
+  handle.single({ view: 'gui', glint: false }).traverse((o: Object3D) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    layers++;
+    const m = o.material;
+    if (m instanceof THREE.MeshBasicMaterial && m.color.r === 1 && m.color.g === 1 && m.color.b === 1) map = m.map;
   });
-  return map;
+  return layers === 1 ? map : null;
 }
 
 /** 建整件和两半（都加进 scene，先都藏着） */
