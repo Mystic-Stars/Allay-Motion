@@ -83,6 +83,9 @@ export interface AllayTestHooks {
   /** 预览画布在 t 时刻的像素哈希（T-UI-1：改参数后画面变了） */
   previewCacheHit(t: number): Promise<boolean>;
   previewHash(t: number): Promise<string>;
+  /** 把预览画布在 t 时刻的像素记在 slot 下；previewMaxDiff 拿之后同一时刻的画面和它逐字节比，返回最大差 */
+  previewKeep(t: number, slot: string): Promise<void>;
+  previewMaxDiff(t: number, slot: string): Promise<number>;
   /** 撤销历史的长度（T-UI-2：一次拖动只算一步） */
   history(): { past: number; future: number };
   /** 界面用到但文案里没有的键（T-UI-4） */
@@ -193,6 +196,7 @@ declare global {
 
 export function installTestHooks(): void {
   const templateChanges: TemplateDevChange[] = [];
+  const keptPreviews = new Map<string, Uint8Array>();
   window.allay.templates.onChanged((change) => {
     if (templateChanges.length >= 100) templateChanges.shift();
     templateChanges.push(change);
@@ -280,7 +284,7 @@ export function installTestHooks(): void {
       return { source: thumb.source, width: img.naturalWidth, height: img.naturalHeight, stamp };
     },
     setPreviewTimeouts(t) {
-      previewEngine.timeouts = { ...previewEngine.timeouts, ...t };
+      previewEngine.setTimeouts(t);
     },
     audioState: () => previewAudio.debug(),
     audioCues: () => [...usePreviewStore.getState().audioCues],
@@ -323,6 +327,18 @@ export function installTestHooks(): void {
       let h = 0x811c9dc5;
       for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i]!, 0x01000193);
       return (h >>> 0).toString(16);
+    },
+    async previewKeep(t, slot) {
+      keptPreviews.set(slot, (await previewEngine.readPreview(t)).slice());
+    },
+    async previewMaxDiff(t, slot) {
+      const kept = keptPreviews.get(slot);
+      if (!kept) throw new Error(`no kept preview ${slot}`);
+      const px = await previewEngine.readPreview(t);
+      if (px.length !== kept.length) throw new Error('preview size changed');
+      let max = 0;
+      for (let i = 0; i < px.length; i++) max = Math.max(max, Math.abs(px[i]! - kept[i]!));
+      return max;
     },
     history() {
       const s = useProjectStore.temporal.getState();

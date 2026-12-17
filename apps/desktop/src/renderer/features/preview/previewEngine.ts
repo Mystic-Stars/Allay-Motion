@@ -52,7 +52,13 @@ export class PreviewEngine {
   private pendingTime: number | null = null;
   /** 看门狗之后不自动重新装载同一个模板，等用户点“重试” */
   private holdLoad = false;
-  timeouts: Partial<WatchdogTimeouts> = {};
+  private timeouts: Partial<WatchdogTimeouts> = {};
+
+  /** 改看门狗时限：当前的引擎立即生效，之后重建的也沿用（只给端到端测试用） */
+  setTimeouts(timeouts: Partial<WatchdogTimeouts>): void {
+    this.timeouts = { ...this.timeouts, ...timeouts };
+    this.host?.setTimeouts(timeouts);
+  }
   /** 正在装载或已装载的模板的 asset: 来源（引擎要模板自带的图片时从这里读） */
   private assets: AssetSource | null = null;
   private readonly resolveResource = createResolver(() => this.assets);

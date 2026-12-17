@@ -523,13 +523,18 @@ test('T-UI-1 模板动态模糊开关改变运动帧，工程重新打开后保�
     await expect(toggle).toHaveAccessibleName('动态模糊');
     const hash = (f: number) => page.evaluate((frame) => window.__allayTest!.previewHash(frame / 60), f);
     const moving = await hash(4);
-    const still = await hash(80);
+    await page.evaluate(() => window.__allayTest!.previewKeep(80 / 60, 'still'));
     await toggle.click();
     await expect.poll(async () => (await params(page)).motionBlur).toBe(false);
     await upToDate(page);
     const sharp = await hash(4);
     expect(sharp).not.toEqual(moving);
-    expect(await hash(80)).toEqual(still);
+    // 静止帧不受开关影响。有显卡时逐字节相同；软件渲染（CI 的 WARP）按截断写半浮点，N 个相同子帧各乘 1/N 累加后
+    // 差一两级，同 T-ENG-4 的先例放到 ≤ 2（docs/decisions.md“v0.4.0：CI 的时限”）
+    const stillDiff = await page.evaluate(() => window.__allayTest!.previewMaxDiff(80 / 60, 'still'));
+    const software = isSoftwareRenderer(await rendererOf(page));
+    console.log(`[T-UI-1 动态模糊] 静止帧最大差 ${stillDiff}${software ? '（软件渲染）' : ''}`);
+    expect(stillDiff).toBeLessThanOrEqual(software ? 2 : 0);
     await page.locator('body').focus();
     await page.keyboard.press('Control+KeyS');
     await expect(page.getByTestId('project-name')).toHaveText('blur');

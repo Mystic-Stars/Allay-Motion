@@ -88,7 +88,7 @@ export class EngineHost {
   readonly mode: EngineMode;
   private readonly worker: Worker;
   private readonly api: Comlink.Remote<EngineApi>;
-  private readonly timeouts: WatchdogTimeouts;
+  private timeouts: WatchdogTimeouts;
   private deadError: EngineUnresponsiveError | EngineCrashedError | null = null;
   private released = false;
   private rejectDeath!: (error: Error) => void;
@@ -136,6 +136,11 @@ export class EngineHost {
 
   get dead(): boolean {
     return this.deadError !== null;
+  }
+
+  /** 改看门狗时限，之后发起的调用生效（端到端测试在软件渲染下放宽用；产品不调用） */
+  setTimeouts(timeouts: Partial<WatchdogTimeouts>): void {
+    this.timeouts = { ...this.timeouts, ...timeouts };
   }
 
   /**
