@@ -32,9 +32,47 @@ void main() {
   vec4 c = texture2D(map, vUv);
   if (c.a < 0.5) discard;
   float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-  gl_FragColor = vec4(clamp(uTint * (l / uBase), 0.0, 1.0), 1.0);
+  gl_FragColor = vec4(clamp(uTint * (l / uBase), 0.0, 1.0), c.a);
 }
 `;
+
+/**
+ * 只替换有贴图的基础材质。物品模型可能按贴图分成多个材质组，不能用
+ * 第一个材质的贴图覆盖整张网格；没有贴图的附魔或特效层也要继续由资源栈绘制。
+ */
+function tintObject(
+  THREE: Three,
+  root: Object3D,
+  color: InstanceType<Three['Color']>,
+  own: Material[],
+) {
+  const tint = (source: Material): Material => {
+    if (!(source instanceof THREE.MeshBasicMaterial) || !source.map) return source;
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: source.map },
+        uTint: { value: new THREE.Vector3(color.r, color.g, color.b) },
+        uBase: { value: 0.55 },
+      },
+      vertexShader: TINT_VERTEX,
+      fragmentShader: TINT_FRAGMENT,
+      transparent: source.transparent,
+      side: source.side,
+      blending: source.blending,
+      depthTest: source.depthTest,
+      depthWrite: source.depthWrite,
+    });
+    own.push(material);
+    return material;
+  };
+
+  root.traverse((o: Object3D) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.material = Array.isArray(o.material)
+      ? o.material.map(tint)
+      : tint(o.material);
+  });
+}
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
@@ -54,19 +92,7 @@ const template: TemplateModule = {
         obj.position.set((CELL_X0 + CELL_DX * i - 960) * k, (540 - (CELL_Y0 + CELL_DY * j)) * k, 0);
         if (tint) {
           const color = new THREE.Color(TINTS[j * COLS + i]!);
-          obj.traverse((o: Object3D) => {
-            // 打包后类型断言没了，用 instanceof 收窄（复制出去的模板按公开类型面做 checkJs）
-            if (!(o instanceof THREE.Mesh)) return;
-            const first = Array.isArray(o.material) ? o.material[0] : o.material;
-            const src = { map: first instanceof THREE.MeshBasicMaterial ? first.map : null };
-            const m = new THREE.ShaderMaterial({
-              uniforms: { map: { value: src.map ?? null }, uTint: { value: new THREE.Vector3(color.r, color.g, color.b) }, uBase: { value: 0.55 } },
-              vertexShader: TINT_VERTEX,
-              fragmentShader: TINT_FRAGMENT,
-            });
-            own.push(m);
-            o.material = m;
-          });
+          tintObject(THREE, obj, color, own);
         }
         obj.visible = false;
         scene.add(obj);
