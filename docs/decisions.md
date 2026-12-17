@@ -3802,3 +3802,11 @@ C224 复刻卡（`relic-assembly-sheet`）按参考片校准过星条、标题�
 - **基准图是回归快照**：一批复刻卡改过代码，但没有重生成基准图。这次用发版树重生成，并逐张看过 6 帧联系表。这些基准只用于回归比较，不代表视觉复刻已经验收，返修阶段还会更新。
 - **T-TPL-5 的时限按模板数给**：原来写死 300 秒，适合 40 个左右的模板。这一版有约 300 个模板，整份跑不完。改成和 T-TPL-3/4 一样按选中的模板数算：显卡上每个 10 秒（不少于 300 秒），软件渲染每个 30 秒（不少于 900 秒）。判定标准不变。
 - **T-ITM-MDL-ENG 的“只有 special”夹具改成三叉戟**：实体栈并入后引擎会画床，原来用床的夹具不再返回 null。改用引擎不画的三叉戟，测的还是“只有不认得的 special 时可选句柄为 null”。
+
+## 2026-12-17 FFmpeg 换到 9.1 分支（Windows）
+
+- 原来固定的 `autobuild-2026-11-12-15-40`（n9.0.2-57）已被 FFmpeg-Builds 清理，CI 的 `pnpm ffmpeg:fetch` 拿到 404；上游现存的发布分支构建只剩 9.1 和 8.1，没有 9.0。
+- 按上面“FFmpeg”一节的做法换构建：`scripts/ffmpeg-build.ts` 改成 `autobuild-2026-12-16-13-58` 的 `ffmpeg-n9.1-53-gc00b149001-win64-lgpl-9.1.zip`，SHA-256 与该发布页的 `checksums.sha256` 一致；`pnpm licenses:gen` 重写了第三方许可清单。
+- 本机核对：`-encoders` 里 5.6 要的编码器都在（含 `h264_mf`、`libopenh264`）；`pnpm test:export` 在这个构建上 41 项全过。导出结果没有在真实剪辑软件里看过。
+- macOS 仍从 9.0.2 官方源码编译（`FFMPEG_MACOS` 没动），两个平台的 FFmpeg 次版本暂时不同；`tests/export/export.test.ts` 的版本检查放宽为 9.0 或 9.1。
+- 以后 autobuild 再被清理时同样处理：选同一 LGPL 变体的发布分支构建，改标签、文件名、哈希、版本和提交，重跑 test:export 和 `pnpm licenses:gen`。
