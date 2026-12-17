@@ -20,6 +20,19 @@ const win = transitionWindows(60, 0.6, 2.24, 0.46, CUT_AT);
 const b = beats(win);
 
 describe('T-TPL-C156 晶门接入', () => {
+  it('T-TPL-C156-FONT 只给界面字提示授权，保留游戏字体与本地选择，拒绝模板指定网址', () => {
+    const ui = defs.find((d) => d.key === 'uiFont')!;
+    expect(ui.referenceFont).toBe('minecraft-five-bold');
+    expect(defs.filter((d) => d.referenceFont)).toEqual([ui]);
+    const defaults = defaultParams(defs, { locale: 'en' });
+    expect(defaults.uiFont).toMatchObject({ family: 'embedded:default', shadow: true });
+    for (const family of ['minecraft:default', 'system:sans', `user:${'1'.repeat(32)}`]) {
+      expect(sanitizeParams(defs, { ...defaults, uiFont: { family } }).uiFont).toMatchObject({ family });
+    }
+    const params = defs.map((d) => d === ui ? { ...ui, referenceFont: 'https://example.invalid/font' } : d);
+    expect(parseManifest({ ...manifest, params }).ok).toBe(false);
+  });
+
   it('manifest 合法：真转场，默认 3.3 s，剪辑点在参考片的 1.6 s；两种语言的文案', () => {
     expect(manifest.category).toBe('transition');
     for (const locale of ['zh-CN', 'en'] as const) {
