@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { Harness } from './harness/harness';
 import { probeRenderTargets, type RtProbeVerdict } from './rt-probe';
+import { isSoftwareRenderer } from './software';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const ELECTRON = createRequire(join(ROOT, 'apps/desktop/package.json'))('electron') as string;
@@ -248,8 +249,12 @@ test('T-ENG-COMP-16 效果的边缘与分辨率：半透明边缘反预乘后仍
   }
   const HD = { width: 1920, height: 1080, fps: 30 };
   const UHD = { width: 3840, height: 2160, fps: 30 };
+  // 软件渲染（CI 的 WARP）画一帧 4K 模糊会超过导出看门狗的 30 s：只放宽这个测试自己的时限（×5），判定不变
+  const software = isSoftwareRenderer(await call('gpu'));
+  const timeouts = software ? { exportFrame: 150_000 } : undefined;
+  if (software) test.setTimeout(600_000);
   const alphaAt = async (out: typeof HD) => {
-    const r = await call('compFrames', CODE, 'blur-color', out, N1, [0], xs.map((x) => pt(out, x)));
+    const r = await call('compFrames', CODE, 'blur-color', out, N1, [0], xs.map((x) => pt(out, x)), [], false, timeouts);
     expect(r.phase, r.message).toBe('ok');
     return r.frames[0]!.pixels.map((p) => p[3]!);
   };
