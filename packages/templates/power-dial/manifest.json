@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.power-dial",
+  "version": "1.0.0",
+  "name": {"zh-CN":"能力选择盘","en":"Power Dial"},
+  "description": {"zh-CN":"八个扇区依次亮起，中心指针停在选定的能力上。","en":"Eight sectors light up in sequence until the pointer settles on the chosen ability."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":false},
+    {"key":"count","type":"integer","label":{"zh-CN":"扇区数","en":"Sectors"},"group":"content","default":8,"min":2,"max":8},
+    {"key":"from","type":"integer","label":{"zh-CN":"初始档","en":"Start"},"group":"content","default":4,"min":1,"max":8},
+    {"key":"to","type":"integer","label":{"zh-CN":"目标档","en":"Target"},"group":"content","default":3,"min":1,"max":8},
+    {"key":"labels","type":"boolean","label":{"zh-CN":"显示名称","en":"Show names"},"group":"content","default":false},
+    {"key":"name1","type":"text","label":{"zh-CN":"能力 1","en":"Ability 1"},"group":"content","default":{"zh-CN":"能力1","en":"Ability 1"},"maxLength":40},
+    {"key":"name1Font","type":"font","label":{"zh-CN":"字体 1","en":"Font 1"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"name2","type":"text","label":{"zh-CN":"能力 2","en":"Ability 2"},"group":"content","default":{"zh-CN":"能力2","en":"Ability 2"},"maxLength":40},
+    {"key":"name2Font","type":"font","label":{"zh-CN":"字体 2","en":"Font 2"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"name3","type":"text","label":{"zh-CN":"能力 3","en":"Ability 3"},"group":"content","default":{"zh-CN":"能力3","en":"Ability 3"},"maxLength":40},
+    {"key":"name3Font","type":"font","label":{"zh-CN":"字体 3","en":"Font 3"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"name4","type":"text","label":{"zh-CN":"能力 4","en":"Ability 4"},"group":"content","default":{"zh-CN":"能力4","en":"Ability 4"},"maxLength":40},
+    {"key":"name4Font","type":"font","label":{"zh-CN":"字体 4","en":"Font 4"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"name5","type":"text","label":{"zh-CN":"能力 5","en":"Ability 5"},"group":"content","default":{"zh-CN":"能力5","en":"Ability 5"},"maxLength":40},
+    {"key":"name5Font","type":"font","label":{"zh-CN":"字体 5","en":"Font 5"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"name6","type":"text","label":{"zh-CN":"能力 6","en":"Ability 6"},"group":"content","default":{"zh-CN":"能力6","en":"Ability 6"},"maxLength":40},
+    {"key":"name6Font","type":"font","label":{"zh-CN":"字体 6","en":"Font 6"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"name7","type":"text","label":{"zh-CN":"能力 7","en":"Ability 7"},"group":"content","default":{"zh-CN":"能力7","en":"Ability 7"},"maxLength":40},
+    {"key":"name7Font","type":"font","label":{"zh-CN":"字体 7","en":"Font 7"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"name8","type":"text","label":{"zh-CN":"能力 8","en":"Ability 8"},"group":"content","default":{"zh-CN":"能力8","en":"Ability 8"},"maxLength":40},
+    {"key":"name8Font","type":"font","label":{"zh-CN":"字体 8","en":"Font 8"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"出入音效","en":"Entrance and exit sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"出入音量","en":"Entrance and exit volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.3333333333333333,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":2.9166666666666665,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":1.5166666666666666,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"skip","name":{"zh-CN":"跨档确认","en":"Skip detents"},"params":{"count":5,"from":1,"to":5}},
+    {"key":"names","name":{"zh-CN":"显示名称","en":"Show names"},"params":{"labels":true}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}
