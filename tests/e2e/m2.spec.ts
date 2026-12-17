@@ -202,8 +202,8 @@ test('资源栈弹层：拖入资源包，叠加顺序、开关、重排都会�
     const popover = page.getByTestId('resources-popover');
     await expect(popover).toBeVisible();
     const row = (name: string) => popover.locator('[data-testid="layer-row"]', { hasText: name });
-    // 弹层自上而下：Blue、Red、原版
-    await expect(popover.getByTestId('layer-row')).toHaveCount(3);
+    // 弹层自上而下：Blue、Red、原版、内置层（内置层有地下城模板的自制素材，锁定在最底下）
+    await expect(popover.getByTestId('layer-row')).toHaveCount(4);
     await expect(popover.getByTestId('layer-row').first()).toContainText('Blue');
 
     // 关掉 Blue → Red

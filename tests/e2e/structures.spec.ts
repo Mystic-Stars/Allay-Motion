@@ -42,7 +42,8 @@ test('T-STR-E2E-1 结构选择器：列出导入的结构、选中后预览照�
     // 删除：列表里没有了，文件也删了；参数还指着它时预览走模板的退路，照常
     await page.getByTestId('param-structure').click();
     await row.hover();
-    await page.getByRole('button', { name: /Tiny tower/ }).click();
+    // 行上有改名和删除两个按钮，名字里都带结构名
+    await page.getByRole('button', { name: /删除.*Tiny tower/ }).click();
     await expect(row).toHaveCount(0);
     expect(await page.evaluate(() => window.allay.structures.list().then((l) => l.user.length))).toBe(0);
     await page.keyboard.press('Escape');
