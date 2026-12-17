@@ -102,7 +102,8 @@ describe('T-DGN-P0 地下城自建素材管线', () => {
     const ids = packResourceIds();
     const provided = new Set([...ids.textures, ...ids.sounds]);
     const dirs = readdirSync(join(ROOT, 'packages/templates')).filter((n) => n.startsWith('dungeons-'));
-    expect(dirs.length).toBe(27);
+    // v0.4.0 只收已完成的 11 个，骨架和超时的两个移出（docs/decisions.md“v0.4.0 发版的范围”）
+    expect(dirs.length).toBe(11);
     const missing: string[] = [];
     for (const d of dirs) {
       const file = join(ROOT, 'packages/templates', d, 'manifest.json');
