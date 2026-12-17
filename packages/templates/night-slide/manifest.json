@@ -1,0 +1,333 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.night-slide",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "夜航影窗",
+    "en": "Night Slide"
+  },
+  "description": {
+    "zh-CN": "深蓝圆幕升起，层叠的标题在旋转的方图上方出现，六张小图沿两侧展开。",
+    "en": "A dark blue iris rises. Layered titles appear above a spinning print flanked by six echoes."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "image"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "image",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片",
+        "en": "Image"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "moon",
+      "type": "texture",
+      "label": {
+        "zh-CN": "月相贴图",
+        "en": "Moon texture"
+      },
+      "default": "minecraft:environment/celestial/moon/full_moon",
+      "group": "content"
+    },
+    {
+      "key": "blank",
+      "type": "color",
+      "label": {
+        "zh-CN": "空图底色",
+        "en": "Empty fill"
+      },
+      "group": "look",
+      "default": "#DEE5F5"
+    },
+    {
+      "key": "tint",
+      "type": "color",
+      "label": {
+        "zh-CN": "夜幕",
+        "en": "Night sky"
+      },
+      "group": "look",
+      "default": "#081621"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Title colour"
+      },
+      "group": "look",
+      "default": "#ED25E9"
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "题签",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": "NIGHT OF DARKNESS",
+      "maxLength": 32
+    },
+    {
+      "key": "title1",
+      "type": "text",
+      "label": {
+        "zh-CN": "第一行",
+        "en": "First line"
+      },
+      "group": "content",
+      "default": "GLOOM",
+      "maxLength": 15
+    },
+    {
+      "key": "title2",
+      "type": "text",
+      "label": {
+        "zh-CN": "第二行",
+        "en": "Second line"
+      },
+      "group": "content",
+      "default": "NIGHT",
+      "maxLength": 15
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "stars",
+      "type": "integer",
+      "label": {
+        "zh-CN": "星点密度",
+        "en": "Star density"
+      },
+      "group": "look",
+      "default": 5,
+      "min": 0,
+      "max": 12,
+      "step": 1
+    },
+    {
+      "key": "echo",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "两侧小图",
+        "en": "Side images"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.75,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.4166666666666665,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.8333333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "slideSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "升降声",
+        "en": "Sweep"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "slideVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "升降声音量",
+        "en": "Sweep volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "无星夜窗",
+        "en": "Quiet night"
+      },
+      "params": {
+        "stars": 0
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
