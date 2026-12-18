@@ -1,0 +1,79 @@
+// MCP 2025-11-25 的有状态 stdio 子集。工具表是白名单，永远不把客户端的字符串当成宿主命令。
+import type { LocalServiceHost } from '@allay/host-api';
+import { z } from 'zod';
+import { animationTools, AnimationReply, parseAction } from './animation';
+
+export const VERSION = '2025-11-25';
+const TOOL = {
+  name: 'get_template_api',
+  description: 'Read public SDK member names and easing names only.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+};
+const Identifier = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
+export const Metadata = z.strictObject({ formatVersion: z.literal(1), members: z.array(Identifier).max(256), easings: z.array(Identifier).max(256) });
+const Id = z.union([z.int(), z.string().max(128)]);
+const Envelope = z.strictObject({ jsonrpc: z.literal('2.0'), id: Id.optional(), method: z.string().min(1).max(128), params: z.unknown().optional() });
+const Empty = z.strictObject({});
+const Options = z.strictObject({ _meta: z.record(z.string(), z.unknown()).optional() });
+const Initialize = Options.extend({
+  protocolVersion: z.string().min(1).max(32),
+  capabilities: z.record(z.string(), z.unknown()),
+  clientInfo: z.object({ name: z.string().min(1).max(128), version: z.string().max(64) }),
+});
+const Call = Options.extend({ name: z.string().max(64), arguments: z.unknown().optional() });
+
+function error(id: string | number | null, code: number, message: string) {
+  return { jsonrpc: '2.0', id, error: { code, message } };
+}
+
+export function createSession(read: LocalServiceHost['sdkMetadata'], connected: () => void = () => undefined, animation?: LocalServiceHost['animation']) {
+  let phase: 'new' | 'initializing' | 'ready' = 'new';
+  return async (line: string) => {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(line);
+    } catch {
+      return error(null, -32700, 'Parse error');
+    }
+    const request = Envelope.safeParse(raw);
+    if (!request.success) return error(null, -32600, 'Invalid request');
+    const { id, method, params } = request.data;
+    if (id === undefined) {
+      if (method === 'notifications/initialized' && phase === 'initializing' && Options.optional().safeParse(params).success) {
+        phase = 'ready';
+        connected();
+      }
+      return;
+    }
+    const result = (value: object) => ({ jsonrpc: '2.0', id, result: value });
+    const invalid = () => error(id, -32602, 'Invalid params');
+    if (method === 'ping') return Options.optional().safeParse(params).success ? result({}) : invalid();
+    if (method === 'initialize' && phase === 'new') {
+      if (!Initialize.safeParse(params).success) return invalid();
+      phase = 'initializing';
+      return result({ protocolVersion: VERSION, capabilities: { tools: {} }, serverInfo: { name: 'local-sdk', version: '0.1.0' } });
+    }
+    if (phase !== 'ready') return error(id, -32002, 'Server not initialized');
+    if (method === 'tools/list') return Options.optional().safeParse(params).success ? result({ tools: animation ? [TOOL, ...animationTools] : [TOOL] }) : invalid();
+    if (method !== 'tools/call') return error(id, -32601, 'Method not found');
+    const call = Call.safeParse(params);
+    if (!call.success) return invalid();
+    const { name, arguments: args = {} } = call.data;
+    try {
+      if (name !== TOOL.name) {
+        const action = parseAction(name, args);
+        if (!action || !animation) return invalid();
+        const reply = AnimationReply.parse(await animation(action));
+        if ('error' in reply) return result({ isError: true, content: [{ type: 'text', text: reply.error }] });
+        return result({ content: [{ type: 'text', text: JSON.stringify(reply) }], structuredContent: reply });
+      }
+      if (!Empty.safeParse(args).success) return invalid();
+      const data = Metadata.parse(await read());
+      return result({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data });
+    } catch {
+      // 不透传 IPC 错误、路径和宿主输出。
+      return result({ isError: true, content: [{ type: 'text', text: 'Tool unavailable' }] });
+    }
+  };
+}
