@@ -1,6 +1,6 @@
 import type { SkinValue } from '@allay/template-sdk';
 import { Plus, User } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ToggleGroupItem } from '../components/ui/misc';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '../components/ui/select';
 import { ICON } from '../lib/icons';
@@ -45,6 +45,9 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   const importSkin = editor.skins?.importSkin;
   const face = useFace(value);
   const current = keyOf(value);
+  // 导入是异步的：等待期间用户可能切了手臂，导入完成时用最新的选择
+  const model = useRef(value.model);
+  model.current = value.model;
   const known = value.source === 'default' || library.some((s) => s.id === value.id);
   const nameOf = (k: string): string => {
     if (k === 'default:wide') return editor.t('skin.defaultWide');
@@ -68,7 +71,7 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
           onValueChange={(v) => {
             if (v === IMPORT) {
               void importSkin?.().then((id) => {
-                if (id) onChange({ source: 'user', id, model: value.model });
+                if (id) onChange({ source: 'user', id, model: model.current });
               });
               return;
             }
