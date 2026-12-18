@@ -150,4 +150,25 @@ describe('T-DGN-P2 embedded:sans', () => {
     expect(payload.faces.map((f) => new TextDecoder().decode(f.data))).toEqual(files.map((f) => f.url));
     expect(payload.faces.map((f) => [f.group, f.weight, f.unicodeRange])).toEqual(files.map((f) => [f.group, f.weight, f.unicodeRange]));
   });
+  it('T-GAL-11 读字体文件有一个失败：不再领新文件，等在读的都结束了才报失败', async () => {
+    const files = parseFontFaces(css('noto-sans-sc', 500), 'cjk', 500);
+    let inFlight = 0;
+    let started = 0;
+    let settledBeforeReject = true;
+    const p = loadEmbeddedSans(async (url) => {
+      started++;
+      inFlight++;
+      const fail = started === 2;
+      await new Promise<void>((r) => setTimeout(r, fail ? 0 : 5));
+      inFlight--;
+      if (fail) throw new Error('boom');
+      return new TextEncoder().encode(url);
+    }, files);
+    await expect(p.catch((e: unknown) => {
+      if (inFlight !== 0) settledBeforeReject = false;
+      throw e;
+    })).rejects.toThrow('boom');
+    expect(settledBeforeReject).toBe(true);
+    expect(started).toBeLessThanOrEqual(EMBEDDED_SANS_READ_CONCURRENCY + 1);
+  });
 });
