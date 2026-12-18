@@ -724,6 +724,8 @@
       "guides": "安全框参考线",
       "openTemplateFolder": "打开模板文件夹",
       "copyBuiltinTemplate": "复制当前内置模板来修改",
+      "sdkMetadata": "读取公开的 SDK 成员名和缓动名",
+      "localAnimation": "编辑本次连接新建的动画",
       "projectGet": "读取工程状态",
       "projectSetParams": "修改参数（带修订号）",
       "exportTaskStart": "启动导出任务",

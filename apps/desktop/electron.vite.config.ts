@@ -1,4 +1,6 @@
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { build } from 'esbuild';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'electron-vite';
 import { splashPages } from './src/splash/vite-plugin';
@@ -7,6 +9,21 @@ import { splashPages } from './src/splash/vite-plugin';
 // 安装包里因此不需要 node_modules；sandbox 下的 preload 也必须是单文件 CJS。
 export default defineConfig({
   main: {
+    // 每个桥单独打成无外部依赖的 Node 脚本，不能引用 Electron 或依赖 RunAsNode。
+    plugins: [{
+      name: 'local-service-bridges',
+      async generateBundle() {
+        const root = resolve(import.meta.dirname, '../../packages/optional');
+        if (!existsSync(root)) return;
+        for (const id of readdirSync(root)) {
+          const file = resolve(root, id, 'src/stdio.ts');
+          if (!/^[a-z][a-z0-9-]{0,31}$/.test(id) || !existsSync(file)) continue;
+          this.addWatchFile(file);
+          const bundle = await build({ entryPoints: [file], platform: 'node', target: 'node24', format: 'cjs', bundle: true, write: false });
+          this.emitFile({ type: 'asset', fileName: `bridges/${id}.cjs`, source: bundle.outputFiles[0]!.contents });
+        }
+      },
+    }],
     build: {
       externalizeDeps: false,
       outDir: 'out/main',
