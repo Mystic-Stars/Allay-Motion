@@ -54,10 +54,24 @@ async function readUrl(url: string): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-/** 读出全部字体文件，拼成交给引擎的载荷。任何一个读不到就整体失败（引擎退回默认字体并报一次警告） */
-export async function loadEmbeddedSans(read: (url: string) => Promise<Uint8Array> = readUrl): Promise<VectorFontSetPayload> {
-  const files = embeddedSansFiles();
+/**
+ * 同时在读的字体文件最多这么多个。文件有两百多个（Noto Sans SC 每档字重一百来个分片）：一次全发出去，主线程要在
+ * 同一个任务里连着发两百多个 fetch，量下来要 50–60 ms 的 CPU，在慢机器上就是一个长任务（T-GAL-11 冷滚动时第一张
+ * 用到这套字体的封面，docs/decisions.md“冷滚动剩下的长任务”）。限住并发以后每个任务只发几个
+ */
+export const EMBEDDED_SANS_READ_CONCURRENCY = 6;
+
+/** 读出全部字体文件，拼成交给引擎的载荷（顺序同 embeddedSansFiles）。任何一个读不到就整体失败（引擎退回默认字体并报一次警告） */
+export async function loadEmbeddedSans(read: (url: string) => Promise<Uint8Array> = readUrl, files: readonly EmbeddedSansFile[] = embeddedSansFiles()): Promise<VectorFontSetPayload> {
   if (files.length === 0) throw new Error('no embedded sans font files');
-  const faces = await Promise.all(files.map(async (f) => ({ group: f.group, weight: f.weight, unicodeRange: f.unicodeRange, data: await read(f.url) })));
-  return { kind: 'vector-set', faces };
+  const data: Uint8Array[] = new Array<Uint8Array>(files.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < files.length) {
+      const i = next++;
+      data[i] = await read(files[i]!.url);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(EMBEDDED_SANS_READ_CONCURRENCY, files.length) }, worker));
+  return { kind: 'vector-set', faces: files.map((f, i) => ({ group: f.group, weight: f.weight, unicodeRange: f.unicodeRange, data: data[i]! })) };
 }

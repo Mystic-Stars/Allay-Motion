@@ -17,7 +17,7 @@ import {
   type ParamDef,
   type VectorFontSetPayload,
 } from '../../packages/template-sdk/src/index';
-import { parseFontFaces } from '../../packages/ui/src/lib/embedded-sans';
+import { EMBEDDED_SANS_READ_CONCURRENCY, loadEmbeddedSans, parseFontFaces } from '../../packages/ui/src/lib/embedded-sans';
 
 const FONTSOURCE = join(__dirname, '../../packages/ui/node_modules/@fontsource');
 const css = (pkg: string, weight: number) => readFileSync(join(FONTSOURCE, pkg, `${weight}.css`), 'utf8');
@@ -131,5 +131,23 @@ describe('T-DGN-P2 embedded:sans', () => {
     reg.rasterize({ text: 'A', size: 1, font: EMBEDDED_SANS_FONT_ID }, (m) => warns.push(m));
     reg.rasterize({ text: 'B', size: 1, font: EMBEDDED_SANS_FONT_ID }, (m) => warns.push(m));
     expect(warns.filter((w) => w.includes(EMBEDDED_SANS_FONT_ID))).toHaveLength(1);
+  });
+  it('T-GAL-11 读字体文件限并发：同时在读的不超过 EMBEDDED_SANS_READ_CONCURRENCY 个，载荷顺序同文件表', async () => {
+    // 两百多个文件一次全发出去，主线程要在一个任务里连发两百多个 fetch（docs/decisions.md“冷滚动剩下的长任务”）
+    // 真实的文件表（Node 里没有 Vite 的 ?inline，直接读 @fontsource 的样式表）
+    const files = [...parseFontFaces(css('ibm-plex-sans', 500), 'latin', 500), ...parseFontFaces(css('noto-sans-sc', 500), 'cjk', 500), ...parseFontFaces(css('noto-sans-sc', 600), 'cjk', 600)];
+    expect(files.length).toBeGreaterThan(EMBEDDED_SANS_READ_CONCURRENCY);
+    let inFlight = 0;
+    let peak = 0;
+    const payload = await loadEmbeddedSans(async (url) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((r) => setTimeout(r, 0));
+      inFlight--;
+      return new TextEncoder().encode(url);
+    }, files);
+    expect(peak).toBe(EMBEDDED_SANS_READ_CONCURRENCY);
+    expect(payload.faces.map((f) => new TextDecoder().decode(f.data))).toEqual(files.map((f) => f.url));
+    expect(payload.faces.map((f) => [f.group, f.weight, f.unicodeRange])).toEqual(files.map((f) => [f.group, f.weight, f.unicodeRange]));
   });
 });
