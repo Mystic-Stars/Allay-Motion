@@ -66,12 +66,20 @@ export async function loadEmbeddedSans(read: (url: string) => Promise<Uint8Array
   if (files.length === 0) throw new Error('no embedded sans font files');
   const data: Uint8Array[] = new Array<Uint8Array>(files.length);
   let next = 0;
+  // 有一个读失败就不再领新文件，并且等在读的都结束了才报失败：调用方失败后会清掉缓存、下次重来，
+  // 不能让上一轮还在读的和新一轮叠在一起超过并发上限
+  let failure: { error: unknown } | null = null;
   const worker = async (): Promise<void> => {
-    while (next < files.length) {
+    while (!failure && next < files.length) {
       const i = next++;
-      data[i] = await read(files[i]!.url);
+      try {
+        data[i] = await read(files[i]!.url);
+      } catch (error) {
+        failure ??= { error };
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(EMBEDDED_SANS_READ_CONCURRENCY, files.length) }, worker));
+  if (failure) throw (failure as { error: unknown }).error;
   return { kind: 'vector-set', faces: files.map((f, i) => ({ group: f.group, weight: f.weight, unicodeRange: f.unicodeRange, data: data[i]! })) };
 }
