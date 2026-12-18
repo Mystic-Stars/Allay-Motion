@@ -6,6 +6,10 @@
 // - shown 之后加载结束，但显示还不满 minVisible：holding，继续显示骨架和悦灵；满了立即开始退场。
 // - 显示已满 minVisible 时加载结束：直接 exiting。退场 exitMs（260 ms）后回到 idle。
 // - holding 或 exiting 时又开始加载：回到 shown（不重新等 delay）。
+//
+// 到点靠两条路，谁先到算谁：时钟的 setTimeout，和调用方每个动画帧调一次的 tick()。Windows 上（尤其窗口不在前台时）几百毫秒的
+// setTimeout 实测常晚 20–50 ms 才触发（主线程空闲也一样，见 docs/decisions.md“长任务与计时的性能优化”），退场就跟着晚；
+// 加载编排出现期间本来就有悦灵的帧循环在跑，每帧看一次到没到点，误差不超过一帧（减少动效时没有帧循环，只靠 setTimeout）。
 
 export type LoaderPhase = 'idle' | 'waiting' | 'shown' | 'holding' | 'exiting';
 
@@ -39,6 +43,8 @@ export class LoaderTimeline {
   /** 进入 shown 的时刻 */
   shownAt = 0;
   private timer: unknown = null;
+  /** 正在等的那件事：到点时刻（时钟的毫秒）和要做的事；tick() 和 setTimeout 谁先到谁做 */
+  private pending: { at: number; fn: () => void } | null = null;
   private readonly delay: number;
   private readonly minVisible: number;
   private exitMs: number;
@@ -84,6 +90,15 @@ export class LoaderTimeline {
     }
   }
 
+  /** 每个动画帧调一次：等的事已经到点了就马上做（不等可能晚到的 setTimeout） */
+  tick(): void {
+    const p = this.pending;
+    if (p && this.clock.now() >= p.at) {
+      this.clear();
+      p.fn();
+    }
+  }
+
   dispose(): void {
     this.clear();
   }
@@ -95,8 +110,10 @@ export class LoaderTimeline {
 
   private later(ms: number, fn: () => void): void {
     this.clear();
+    this.pending = { at: this.clock.now() + ms, fn };
     this.timer = this.clock.setTimeout(() => {
       this.timer = null;
+      this.pending = null;
       fn();
     }, ms);
   }
@@ -104,6 +121,7 @@ export class LoaderTimeline {
   private clear(): void {
     if (this.timer !== null) this.clock.clearTimeout(this.timer);
     this.timer = null;
+    this.pending = null;
   }
 
   private go(phase: LoaderPhase): void {

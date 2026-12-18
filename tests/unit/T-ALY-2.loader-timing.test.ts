@@ -86,4 +86,43 @@ describe('T-ALY-2 加载时序', () => {
     expect(tl.phase).toBe('idle');
     expect(phases).toEqual(['waiting', 'shown', 'exiting', 'shown', 'exiting', 'idle']);
   });
+
+  it('setTimeout 晚到（Windows 上常晚 20–50 ms）：每帧的 tick 到点就推进，退场不跟着晚', () => {
+    // 时钟的 setTimeout 一律晚 40 ms 才触发；另外每 16 ms 调一次 tick（动画帧）
+    const LATE = 40;
+    const clock = new FakeClock();
+    const late: Clock = { now: () => clock.now(), setTimeout: (fn, ms) => clock.setTimeout(fn, ms + LATE), clearTimeout: (h) => clock.clearTimeout(h) };
+    const log: { t: number; phase: LoaderPhase }[] = [];
+    const tl = new LoaderTimeline((phase) => log.push({ t: clock.t, phase }), {}, late);
+    const run = (until: number) => {
+      while (clock.t + 16 <= until) {
+        clock.advanceTo(clock.t + 16);
+        tl.tick();
+      }
+      clock.advanceTo(until);
+    };
+    tl.setLoading(true);
+    run(300);
+    tl.setLoading(false);
+    run(2000);
+    const at = (p: LoaderPhase) => log.find((e) => e.phase === p)!.t;
+    expect(at('shown') - 180).toBeLessThan(16);
+    const free = Math.max(300, at('shown') + 500);
+    expect(at('exiting') - free).toBeLessThan(16);
+    expect(at('idle') - free).toBeLessThanOrEqual(260 + 32);
+    expect(log.map((e) => e.phase)).toEqual(['waiting', 'shown', 'holding', 'exiting', 'idle']);
+  });
+
+  it('tick 先推进了，晚到的 setTimeout 不再推进第二次', () => {
+    const clock = new FakeClock();
+    const late: Clock = { now: () => clock.now(), setTimeout: (fn, ms) => clock.setTimeout(fn, ms + 40), clearTimeout: (h) => clock.clearTimeout(h) };
+    const phases: LoaderPhase[] = [];
+    const tl = new LoaderTimeline((p) => phases.push(p), {}, late);
+    tl.setLoading(true);
+    clock.advanceTo(180);
+    tl.tick();
+    expect(tl.phase).toBe('shown');
+    clock.advanceTo(400);
+    expect(phases).toEqual(['waiting', 'shown']);
+  });
 });
