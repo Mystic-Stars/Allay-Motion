@@ -58,20 +58,20 @@ export function PoseFields({ layer, track }: { layer: Role; track(prop: typeof R
     <Group id="pose" title={t('anim.role.motion')}>
       {/* 坐下、睡觉时动作和速度不起作用：仍显示当前值，但禁用并说明原因 */}
       <div inert={resting} aria-disabled={resting || undefined} aria-describedby={resting ? hint : undefined} data-testid="anim-role-gait" className={cn('flex flex-col', resting && 'opacity-50')}>
-        <Row label={t('anim.role.action')}>
+        <Row label={t('anim.role.action')} lead={<KeySpacer />}>
           <EnumField value={layer.action} label={t('anim.role.action')} testId="anim-role-action" options={ACTIONS.map((value) => ({ value, label: t(`anim.role.${value}`) }))} onChange={(action) => set({ action })} />
         </Row>
-        {layer.action !== 'still' && <Row label={t('anim.role.speed')}>
+        {layer.action !== 'still' && <Row label={t('anim.role.speed')} lead={<KeySpacer />}>
           <ScrubNumberField value={layer.speed} min={0} max={4} step={0.05} unit="×" label={t('anim.role.speed')} testId="anim-role-speed" onChange={(speed) => set({ speed })} />
         </Row>}
       </div>
       {resting
         ? <div className="grid grid-cols-[minmax(72px,30%)_1fr] gap-2.5 py-1.5"><p id={hint} className="col-start-2 text-xs leading-relaxed text-fg-muted" data-testid="anim-role-resting">{t('anim.role.resting')}</p></div>
         : (layer.action === 'walk' || layer.action === 'run') && track('stride')}
-      {layer.type === 'player' && <Row label={t('anim.role.crouch')}>
+      {layer.type === 'player' && <Row label={t('anim.role.crouch')} lead={<KeySpacer />}>
         <BooleanField value={layer.crouch} label={t('anim.role.crouch')} testId="anim-role-crouch" onChange={(crouch) => set({ crouch })} />
       </Row>}
-      <Row label={t('anim.role.joint')}>
+      <Row label={t('anim.role.joint')} lead={<KeySpacer />}>
         <EnumField value={joint} label={t('anim.role.joint')} testId="anim-role-joint" onChange={(v) => select(v as typeof joint)}
           options={JOINTS.map((value) => ({ value, label: t(`anim.role.${jointName(layer, value)}`) }))} />
       </Row>
@@ -99,9 +99,9 @@ export function GearFields({ layer }: { layer: Role }) {
           else delete items[hand];
           patchLayer(layer.id, { items: Object.keys(items).length ? items : undefined });
         };
-        return <Row key={hand} label={label} bind={item && <Button size="icon-xs" variant="ghost" aria-label={t('anim.role.clear', { label })} data-testid={`${id}-clear`} onClick={() => change()}><X /></Button>}>
+        return <Row key={hand} label={label} bind={item ? <Button size="icon-xs" variant="ghost" aria-label={t('anim.role.clear', { label })} data-testid={`${id}-clear`} onClick={() => change()}><X /></Button> : <span className="size-5 shrink-0" aria-hidden="true" />}>
           {item ? <ItemPicker value={typeof item === 'string' ? item : item.id} onChange={change} label={label} testId={id} /> :
-            <Button size="sm" variant="secondary" data-testid={`${id}-add`} onClick={() => change(fox ? 'minecraft:apple' : hand === 'mainHand' ? 'minecraft:iron_sword' : 'minecraft:shield')}><Plus />{t('anim.role.addItem')}</Button>}
+            <Button size="sm" variant="ghost" className="h-control w-full justify-start border border-dashed border-border text-fg-muted" data-testid={`${id}-add`} onClick={() => change(fox ? 'minecraft:apple' : hand === 'mainHand' ? 'minecraft:iron_sword' : 'minecraft:shield')}><Plus />{t('anim.role.addItem')}</Button>}
         </Row>;
       })}
       {!fox && (['head', 'chest', 'legs', 'feet'] as const).map((slot) => {
@@ -146,4 +146,9 @@ function WoolField({ value, onChange }: { value: string; onChange(hex: string): 
       })}
     </div>
   );
+}
+
+/** 不能设键的行在菱形按钮的位置留空，让同一组的标签左边对齐 */
+function KeySpacer() {
+  return <span className="size-5 shrink-0" aria-hidden="true" />;
 }

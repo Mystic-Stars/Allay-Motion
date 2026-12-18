@@ -18,6 +18,10 @@ function keys(obj: unknown, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([k, v]) => keys(v, prefix ? `${prefix}.${k}` : k));
 }
 
+// 复数：英文写 key_one / key_other，中文只有一种形式，写 key_other；代码里用不带后缀的 key 并传 count
+const PLURAL = /_(?:one|other)$/;
+const plain = (list: string[]) => [...new Set(list.map((k) => k.replace(PLURAL, '')))];
+
 function values(obj: unknown): string[] {
   if (typeof obj === 'string') return [obj];
   if (typeof obj !== 'object' || obj === null) return [];
@@ -28,9 +32,26 @@ describe('i18n（6.9）', () => {
   it('studio 文案的顶层键不与主文案重名', () => {
     for (const k of Object.keys(studioEn)) expect(Object.keys(mainEn)).not.toContain(k);
   });
-  it('两种语言的文案键完全一致', () => {
-    expect(keys(zhCN).sort()).toEqual(keys(en).sort());
+  it('两种语言的文案键完全一致（复数后缀合并后比较）', () => {
+    expect(plain(keys(zhCN)).sort()).toEqual(plain(keys(en)).sort());
     expect(Object.keys(brandMessages['zh-CN']).sort()).toEqual(Object.keys(brandMessages.en).sort());
+  });
+  it('复数文案：英文同时有 _one 和 _other，中文只有 _other，都带 {{count}}，不再留不带后缀的同名键', () => {
+    const enKeys = keys(en);
+    const zhKeys = keys(zhCN);
+    const plurals = plain(enKeys.filter((k) => PLURAL.test(k)));
+    expect(plurals.length).toBeGreaterThan(10);
+    const lookup = (obj: unknown, key: string) => key.split('.').reduce<unknown>((o, part) => (o as Record<string, unknown>)?.[part], obj);
+    for (const k of plurals) {
+      expect(enKeys, k).toContain(`${k}_one`);
+      expect(enKeys, k).toContain(`${k}_other`);
+      expect(zhKeys, k).toContain(`${k}_other`);
+      expect(zhKeys, k).not.toContain(`${k}_one`);
+      expect([...enKeys, ...zhKeys], k).not.toContain(k);
+      expect(String(lookup(en, `${k}_other`)), k).toContain('{{count}}');
+      expect(String(lookup(zhCN, `${k}_other`)), k).toContain('{{count}}');
+      expect(String(lookup(en, `${k}_one`)), k).not.toMatch(/\(s\)|\bparameters\b|\bpacks\b/);
+    }
   });
   it('没有空文案', () => {
     for (const v of [...values(zhCN), ...values(en), ...values(brandMessages)]) expect(v.trim()).not.toBe('');
@@ -42,7 +63,7 @@ describe('i18n（6.9）', () => {
       for (const m of readFileSync(f, 'utf8').matchAll(/\bt\(\s*['"`]([\w.]+)['"`]/g)) used.add(m[1]!);
     }
     expect(used.size).toBeGreaterThan(5);
-    const known = new Set([...keys(en), ...Object.keys(brandMessages.en).map((k) => `brand.${k}`)]);
+    const known = new Set([...plain(keys(en)), ...Object.keys(brandMessages.en).map((k) => `brand.${k}`)]);
     expect([...used].filter((k) => !known.has(k))).toEqual([]);
   });
   it('编辑器控件（packages/ui/src/editor）用到的文案键都在 editor. 下面', () => {
@@ -50,7 +71,7 @@ describe('i18n（6.9）', () => {
     const used = new Set<string>();
     for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/\beditor\.t\(\s*['"`]([\w.]+)['"`]/g)) used.add(`editor.${m[1]!}`);
     expect(used.size).toBeGreaterThan(10);
-    const known = new Set(keys(en));
+    const known = new Set(plain(keys(en)));
     expect([...used].filter((k) => !known.has(k))).toEqual([]);
   });
   it('非官方声明符合 9.5', () => {

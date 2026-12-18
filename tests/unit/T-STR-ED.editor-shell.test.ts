@@ -79,7 +79,8 @@ describe('T-STR-ED-0 拖拽的分工与空结构', () => {
     const load = (f: string) => JSON.parse(readFileSync(join(import.meta.dirname, '../../apps/desktop/src/renderer/i18n/locales', f), 'utf8')) as { structureEditor: Record<string, unknown>; command: { items: Record<string, string> } };
     const zh = load('zh-CN.json');
     const en = load('en.json');
-    const keys = (o: Record<string, unknown>, p = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v ? keys(v as Record<string, unknown>, `${p}${k}.`) : [`${p}${k}`])).sort();
+    // i18next 的复数键（key_one / key_other 等）各语言按自己的复数规则写，比较时并回不带后缀的键
+    const keys = (o: Record<string, unknown>, p = ''): string[] => [...new Set(Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v ? keys(v as Record<string, unknown>, `${p}${k}.`) : [`${p}${k}`.replace(/_(?:zero|one|two|few|many|other)$/, '')])))].sort();
     expect(keys(zh.structureEditor)).toEqual(keys(en.structureEditor));
     expect(zh.command.items.structureEditor && en.command.items.structureEditor).toBeTruthy();
     expect(JSON.stringify([zh.structureEditor, en.structureEditor])).not.toMatch(/Allay|悦灵/);
