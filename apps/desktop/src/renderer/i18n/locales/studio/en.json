@@ -135,7 +135,8 @@
       "blank": "Blank",
       "size": "Width × height",
       "swap": "Swap width and height",
-      "frames": "{{count}} frames",
+      "frames_one": "1 frame",
+      "frames_other": "{{count}} frames",
       "create": "Create animation",
       "composite": "Composite group",
       "offset": "Time offset",
@@ -319,7 +320,8 @@
       "unlock": "Unlock",
       "lockedHint": "This layer is locked; it can’t be dragged or edited.",
       "rename": "Layer name",
-      "selected": "{{count}} layers selected",
+      "selected_one": "1 layer selected",
+      "selected_other": "{{count}} layers selected",
       "ungroupHasTransform": "This group has its own position, rotation, scale or opacity; ungrouping would make its layers jump. Reset the group’s transform first.",
       "pickParent": "Drag to a layer to set the parent"
     },
@@ -565,7 +567,8 @@
       "liveHint": "Highlights the code in effect at the playhead while playing or scrubbing; click a keyframe in the code to jump to its time",
       "noEditor": "The code editor module (optional) isn’t installed. Edit in the Animation code panel of the main window, or open it in an external editor.",
       "noAnimation": "The current project isn’t a custom animation",
-      "invalid": "{{count}} problem(s); the preview keeps the last working version",
+      "invalid_one": "1 problem; the preview keeps the last working version",
+      "invalid_other": "{{count}} problems; the preview keeps the last working version",
       "synced": "In sync",
       "errors": {
         "no-program": "No program chosen yet: pick one on the Developer settings page",
@@ -587,7 +590,8 @@
       "min": "Min",
       "max": "Max",
       "remove": "Delete parameter (bound values get its default back)",
-      "usage": "Used in {{count}} place(s)",
+      "usage_one": "Used in 1 place",
+      "usage_other": "Used in {{count}} places",
       "types": {
         "skin": "Skin",
         "number": "Number",
@@ -615,8 +619,10 @@
       "remove": "Delete sound"
     },
     "keys": {
-      "selected": "{{count}} keyframes selected",
-      "copied": "Copied {{count}} keyframes",
+      "selected_one": "1 keyframe selected",
+      "selected_other": "{{count}} keyframes selected",
+      "copied_one": "Copied 1 keyframe",
+      "copied_other": "Copied {{count}} keyframes",
       "scaleStart": "Scale timing from the start",
       "scaleEnd": "Scale timing from the end",
       "hint": "Shift or Ctrl click to add to the selection, drag on empty space to box-select; drag to move the group, drag the ends of the selection bar to scale timing; hold Alt to stop snapping; Ctrl+C / Ctrl+V to copy and paste."
@@ -644,7 +650,8 @@
     "repeat": {
       "title": "Replicator",
       "on": "Replicate",
-      "copies": "{{count}} copies",
+      "copies_one": "1 copy",
+      "copies_other": "{{count}} copies",
       "mode": "Layout",
       "modes": {
         "grid": "Grid",
@@ -692,7 +699,8 @@
       "orient": "Orient to path",
       "addPoint": "Add point",
       "removePoint": "Remove last point",
-      "points": "{{count}} points",
+      "points_one": "1 point",
+      "points_other": "{{count}} points",
       "hint": "Turning it on animates Progress from 0 to 1 over the whole clip, at constant speed along the path; X and Y become offsets from the path. Drag points and handles in the preview; hold Alt and drag from a point to pull out handles."
     },
     "updated": "Template “{{name}}” updated.",
