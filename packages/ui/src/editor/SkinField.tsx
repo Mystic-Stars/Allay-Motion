@@ -119,23 +119,22 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
           </SelectContent>
         </Select>
       </div>
-      {value.source === 'user' && (
-        <div className="inline-flex h-control items-stretch gap-0.5 self-start rounded-lg bg-well p-0.5" role="group" aria-label={editor.t('skin.arms')} title={editor.t('skin.armsHint')}>
-          {(['wide', 'slim'] as const).map((m) => (
-            <ToggleGroupItem
-              key={m}
-              value={m}
-              pressed={value.model === m}
-              onPressedChange={(p: boolean) => p && value.model !== m && onChange({ ...value, model: m })}
-              aria-label={editor.t(`skin.${m}`)}
-              data-testid={testId ? `${testId}-arms-${m}` : undefined}
-              className="px-2 text-xs"
-            >
-              {editor.t(`skin.${m}`)}
-            </ToggleGroupItem>
-          ))}
-        </div>
-      )}
+      {/* 默认皮肤和导入的皮肤都在这里切换粗细手臂（下拉里的两个默认项仍保留） */}
+      <div className="inline-flex h-control items-stretch gap-0.5 self-start rounded-lg bg-well p-0.5" role="group" aria-label={editor.t('skin.arms')} title={editor.t('skin.armsHint')}>
+        {(['wide', 'slim'] as const).map((m) => (
+          <ToggleGroupItem
+            key={m}
+            value={m}
+            pressed={value.model === m}
+            onPressedChange={(p: boolean) => p && value.model !== m && onChange({ ...value, model: m })}
+            aria-label={editor.t(`skin.${m}`)}
+            data-testid={testId ? `${testId}-arms-${m}` : undefined}
+            className="px-2 text-xs"
+          >
+            {editor.t(`skin.${m}`)}
+          </ToggleGroupItem>
+        ))}
+      </div>
       {!known && <p className="text-xs text-fg-subtle">{editor.t('skin.missingHint')}</p>}
     </div>
   );
