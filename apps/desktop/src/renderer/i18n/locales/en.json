@@ -135,7 +135,8 @@
       "param": "Parameter “{{label}}”: {{problem}}",
       "paramField": "Parameter “{{label}}”, {{field}}: {{problem}}",
       "field": "{{field}}: {{problem}}",
-      "more": "{{count}} more problems — see “Copy diagnostics”",
+      "more_one": "1 more problem — see “Copy diagnostics”",
+      "more_other": "{{count}} more problems — see “Copy diagnostics”",
       "unknownGroup": "refers to a group “{{group}}” that does not exist",
       "unknownParam": "refers to a parameter “{{key}}” that does not exist",
       "duplicateKey": "has the same key as another parameter",
@@ -316,7 +317,8 @@
       "templateFailed": "The template failed during export.",
       "templateUnresponsive": "The template stopped responding during export."
     },
-    "soundsRemote": "{{count}} sound(s) this clip uses haven't been downloaded yet. If you don't fetch them they're muted in the export; the export itself never goes online.",
+    "soundsRemote_one": "1 sound this clip uses hasn't been downloaded yet. If you don't fetch it it's muted in the export; the export itself never goes online.",
+    "soundsRemote_other": "{{count}} sounds this clip uses haven't been downloaded yet. If you don't fetch them they're muted in the export; the export itself never goes online.",
     "soundsFetch": "Fetch sounds",
     "soundsFetching": "Fetching…"
   },
@@ -340,7 +342,8 @@
     "moveUp": "Move “{{name}}” up",
     "moveDown": "Move “{{name}}” down",
     "legacy": "Old format (1.12 or earlier): most textures won't apply.",
-    "skipped": "{{count}} file(s) were skipped.",
+    "skipped_one": "1 file was skipped.",
+    "skipped_other": "{{count}} files were skipped.",
     "broken": {
       "missing": "This resource pack's files can't be found.",
       "rejected": "This resource pack contains unsafe files and was rejected.",
@@ -1061,9 +1064,12 @@
     "ready": "Ready",
     "error": "Template error",
     "exporting": "Exporting",
-    "assets": "Vanilla assets {{version}} · {{count}} resource packs",
-    "assetsNoVanilla": "Built-in assets · {{count}} resource packs",
-    "changed": "{{count}} parameters changed",
+    "assets_one": "Vanilla assets {{version}} · 1 resource pack",
+    "assets_other": "Vanilla assets {{version}} · {{count}} resource packs",
+    "assetsNoVanilla_one": "Built-in assets · 1 resource pack",
+    "assetsNoVanilla_other": "Built-in assets · {{count}} resource packs",
+    "changed_one": "1 parameter changed",
+    "changed_other": "{{count}} parameters changed",
     "previewFps": "Preview {{fps}} fps",
     "version": "v{{version}}"
   },
@@ -1105,8 +1111,10 @@
     "notFetched": "These sounds haven't been downloaded yet and are muted for now: {{list}}. Preview a sound in the properties panel, or confirm fetching when you export, and they'll be fetched from Mojang's servers.",
     "peakNormalized": "The mix peaked above 0 dBFS, so it was turned down to −1 dBFS.",
     "fetchFailed": "Some sounds couldn't be fetched from Mojang's server (you may be offline), so they're muted for now.",
-    "imported": "Imported {{count}} sounds.",
-    "importedSome": "Imported {{count}} sounds and skipped {{skipped}} (only .ogg and .wav up to 32 MB are supported).",
+    "imported_one": "Imported 1 sound.",
+    "imported_other": "Imported {{count}} sounds.",
+    "importedSome_one": "Imported 1 sound and skipped {{skipped}} (only .ogg and .wav up to 32 MB are supported).",
+    "importedSome_other": "Imported {{count}} sounds and skipped {{skipped}} (only .ogg and .wav up to 32 MB are supported).",
     "importFailed": "Nothing imported: only .ogg and .wav files up to 32 MB are supported."
   },
   "dev": {
@@ -1401,12 +1409,15 @@
     "cameraHint": "Overview: left-click places a block, right-click removes one; middle-drag or Alt + left-drag to orbit, add Shift to pan, scroll to zoom, F to fit, Tab for first person",
     "loading": "Reading the structure…",
     "size": "{{x}} × {{y}} × {{z}} blocks",
-    "warnings": "{{count}} notes",
+    "warnings_one": "1 note",
+    "warnings_other": "{{count}} notes",
     "errors": {
       "openFailed": "This structure couldn't be opened: it doesn't exist or the file is damaged."
     },
-    "blockCount": "{{count}} blocks",
-    "triangles": "{{count}} triangles",
+    "blockCount_one": "1 block",
+    "blockCount_other": "{{count}} blocks",
+    "triangles_one": "1 triangle",
+    "triangles_other": "{{count}} triangles",
     "toPersp": "Switch to perspective",
     "toOrtho": "Switch to orthographic",
     "blocks": {

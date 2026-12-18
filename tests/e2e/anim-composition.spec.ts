@@ -1975,7 +1975,7 @@ test('T-ANIM-86 玩家皮肤导入、参数、动作设键、装备、撤销与�
     await page.getByTestId('anim-role-mainHand-clear').click();
     expect((await player())).not.toHaveProperty('items');
     await dispatch(page, 'undo');
-    await roleOption(page, 'anim-role-chest', /鞘翅|Wings/);
+    await roleOption(page, 'anim-role-chest', /鞘翅|Elytra/);
     await setNumericField(page, 'anim-role-spread', '0.8');
     await page.getByTestId('anim-role-crouch').click();
     await expect(page.getByTestId('anim-role-spread')).toHaveCount(0);
@@ -2007,7 +2007,7 @@ test('T-ANIM-87 生物切换、幼年、姿势、挂件、前腿设键与装备�
     expect(await mob()).not.toHaveProperty('controls');
     expect(await readGroupFrames(page, [0])).not.toEqual(adult);
     await select(/牛|Cow/);
-    await roleOption(page, 'anim-entity-variant', /暖带|Warm/);
+    await roleOption(page, 'anim-entity-variant', /热带|Warm/);
     expect(await mob()).toMatchObject({ entity: 'minecraft:cow', variant: 'warm', baby: true });
     await ready(page);
     await select(/羊|Sheep/);
@@ -2212,4 +2212,47 @@ test('T-ANIM-88 角色透视点选拖动、跟踪、倒放与半透明 PNG 逐�
       expect(maxColor, `RGB ${i}`).toBeLessThanOrEqual(2);
     }
   }, true);
+});
+
+test('T-ANIM-90 默认名按创建时的界面语言：新建对话框开着时切换语言也按创建时的语言；已有的名字不随语言改变', async () => {
+  test.setTimeout(120000);
+  const dir = makeUserDataDir();
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, language: 'en' } }));
+  const { app, page } = await launchApp(dir);
+  const language = async (lng: string) => {
+    await page.evaluate((l) => window.allay.settings.set({ language: l as 'en' | 'zh-CN' }), lng);
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang), { timeout: 30000 }).toBe(lng);
+  };
+  const addLayer = async (type: string, count: number) => {
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId(`anim-add-${type}`).click();
+    await expect.poll(async () => (await doc(page)).layers.length).toBe(count);
+  };
+  try {
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang), { timeout: 60000 }).toBe('en');
+    await ready(page);
+    // 新建对话框在英文界面打开、名字没改过，切到中文后再创建：用创建时的中文默认名
+    await page.getByTestId('project-menu').click();
+    await page.getByTestId('menu-anim-new').click();
+    await expect(page.locator('#anim-new-name')).toHaveValue('New animation');
+    await language('zh-CN');
+    await expect(page.locator('#anim-new-name')).toHaveValue('新动画');
+    await page.getByTestId('anim-new-start').getByText(/空白|Blank/).click();
+    await page.getByTestId('anim-composition-apply').click();
+    await expect.poll(async () => (await doc(page)).name).toBe('新动画');
+    // 新建的空白动画还没改过，再新建不会弹“未保存”的确认
+    await language('en');
+    await dispatch(page, 'animNew', { blank: true });
+    expect((await doc(page)).name).toBe('New animation');
+    await language('zh-CN');
+    await addLayer('entity', 1);
+    await addLayer('player', 2);
+    await language('en');
+    await addLayer('entity', 3);
+    await addLayer('player', 4);
+    expect(await doc(page)).toMatchObject({ name: 'New animation', layers: [{ name: '生物' }, { name: '玩家' }, { name: 'Creature' }, { name: 'Player' }] });
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
 });

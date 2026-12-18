@@ -1,6 +1,6 @@
 import type { SkinValue } from '@allay/template-sdk';
 import { Plus, User } from '@phosphor-icons/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ToggleGroupItem } from '../components/ui/misc';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '../components/ui/select';
 import { ICON } from '../lib/icons';
@@ -45,6 +45,9 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   const importSkin = editor.skins?.importSkin;
   const face = useFace(value);
   const current = keyOf(value);
+  // 导入是异步的：等待期间用户可能切了手臂，导入完成时用最新的选择
+  const model = useRef(value.model);
+  model.current = value.model;
   const known = value.source === 'default' || library.some((s) => s.id === value.id);
   const nameOf = (k: string): string => {
     if (k === 'default:wide') return editor.t('skin.defaultWide');
@@ -68,7 +71,7 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
           onValueChange={(v) => {
             if (v === IMPORT) {
               void importSkin?.().then((id) => {
-                if (id) onChange({ source: 'user', id, model: value.model });
+                if (id) onChange({ source: 'user', id, model: model.current });
               });
               return;
             }
@@ -119,23 +122,22 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
           </SelectContent>
         </Select>
       </div>
-      {value.source === 'user' && (
-        <div className="inline-flex h-control items-stretch gap-0.5 self-start rounded-lg bg-well p-0.5" role="group" aria-label={editor.t('skin.arms')} title={editor.t('skin.armsHint')}>
-          {(['wide', 'slim'] as const).map((m) => (
-            <ToggleGroupItem
-              key={m}
-              value={m}
-              pressed={value.model === m}
-              onPressedChange={(p: boolean) => p && value.model !== m && onChange({ ...value, model: m })}
-              aria-label={editor.t(`skin.${m}`)}
-              data-testid={testId ? `${testId}-arms-${m}` : undefined}
-              className="px-2 text-xs"
-            >
-              {editor.t(`skin.${m}`)}
-            </ToggleGroupItem>
-          ))}
-        </div>
-      )}
+      {/* 默认皮肤和导入的皮肤都在这里切换粗细手臂（下拉里的两个默认项仍保留） */}
+      <div className="inline-flex h-control items-stretch gap-0.5 self-start rounded-lg bg-well p-0.5" role="group" aria-label={editor.t('skin.arms')} title={editor.t('skin.armsHint')}>
+        {(['wide', 'slim'] as const).map((m) => (
+          <ToggleGroupItem
+            key={m}
+            value={m}
+            pressed={value.model === m}
+            onPressedChange={(p: boolean) => p && value.model !== m && onChange({ ...value, model: m })}
+            aria-label={editor.t(`skin.${m}`)}
+            data-testid={testId ? `${testId}-arms-${m}` : undefined}
+            className="px-2 text-xs"
+          >
+            {editor.t(`skin.${m}`)}
+          </ToggleGroupItem>
+        ))}
+      </div>
       {!known && <p className="text-xs text-fg-subtle">{editor.t('skin.missingHint')}</p>}
     </div>
   );

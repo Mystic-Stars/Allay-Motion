@@ -135,7 +135,7 @@
       "blank": "空白",
       "size": "宽 × 高",
       "swap": "交换宽高",
-      "frames": "{{count}} 帧",
+      "frames_other": "{{count}} 帧",
       "create": "创建动画",
       "composite": "整组合成",
       "offset": "时间偏移",
@@ -319,7 +319,7 @@
       "unlock": "解锁",
       "lockedHint": "这个图层已锁定，不能拖动和修改。",
       "rename": "图层名称",
-      "selected": "已选 {{count}} 个图层",
+      "selected_other": "已选 {{count}} 个图层",
       "ungroupHasTransform": "这个组自己有位置、旋转、缩放或不透明度：解组会让里面的图层跳位。先把组的变换归零再解组。",
       "pickParent": "拖到一个图层上设为父级"
     },
@@ -435,7 +435,7 @@
       "zombie": "僵尸",
       "skeleton": "骷髅",
       "temperate": "温带",
-      "warm": "暖带",
+      "warm": "热带",
       "cold": "寒带",
       "snow": "雪狐",
       "red": "赤狐",
@@ -457,7 +457,7 @@
       "gear": "装备",
       "mainHand": "主手",
       "offHand": "副手",
-      "mouth": "嘴里",
+      "mouth": "口中",
       "clear": "清空{{label}}",
       "addItem": "装备物品",
       "spread": "展翅程度",
@@ -501,12 +501,6 @@
       "bodyX": "躯干 X",
       "bodyY": "躯干 Y",
       "bodyZ": "躯干 Z",
-      "rightArmX": "右臂 X",
-      "rightArmY": "右臂 Y",
-      "rightArmZ": "右臂 Z",
-      "leftArmX": "左臂 X",
-      "leftArmY": "左臂 Y",
-      "leftArmZ": "左臂 Z",
       "rightLegX": "右腿 X",
       "rightLegY": "右腿 Y",
       "rightLegZ": "右腿 Z",
@@ -565,7 +559,7 @@
       "liveHint": "播放或拖动播放头时标出这一刻在生效的代码；点代码里的关键帧跳到它的时刻",
       "noEditor": "没有装代码编辑器模块（可选模块）。可以在主窗口的“动画代码”面板里改，或用外部编辑器打开。",
       "noAnimation": "当前不是自建动画",
-      "invalid": "{{count}} 处问题，预览保持上一份能用的版本",
+      "invalid_other": "{{count}} 处问题，预览保持上一份能用的版本",
       "synced": "已同步",
       "errors": {
         "no-program": "还没有指定程序：在设置“开发”页里选择",
@@ -587,7 +581,7 @@
       "min": "最小",
       "max": "最大",
       "remove": "删除参数（绑定的地方写回默认值）",
-      "usage": "用在 {{count}} 处",
+      "usage_other": "用在 {{count}} 处",
       "types": {
         "skin": "皮肤",
         "number": "数值",
@@ -615,8 +609,8 @@
       "remove": "删除音效"
     },
     "keys": {
-      "selected": "已选 {{count}} 个关键帧",
-      "copied": "已复制 {{count}} 个关键帧",
+      "selected_other": "已选 {{count}} 个关键帧",
+      "copied_other": "已复制 {{count}} 个关键帧",
       "scaleStart": "从起点缩放时间",
       "scaleEnd": "从终点缩放时间",
       "hint": "Shift 或 Ctrl 点击加选，在空白处拖动框选；拖动整组移动，拖选择条两端缩放时间；按住 Alt 不吸附；Ctrl+C / Ctrl+V 复制粘贴。"
@@ -644,7 +638,7 @@
     "repeat": {
       "title": "复制器",
       "on": "复制",
-      "copies": "{{count}} 份",
+      "copies_other": "{{count}} 份",
       "mode": "方式",
       "modes": {
         "grid": "网格",
@@ -692,7 +686,7 @@
       "orient": "自动朝向",
       "addPoint": "加一个点",
       "removePoint": "删最后一个点",
-      "points": "{{count}} 个点",
+      "points_other": "{{count}} 个点",
       "hint": "打开后“进度”在整段里从 0 走到 1，按路径长度匀速；X、Y 是相对路径的偏移。在预览里拖点和手柄改路径，按住 Alt 从点上拖出手柄。"
     },
     "updated": "模板“{{name}}”已更新。",

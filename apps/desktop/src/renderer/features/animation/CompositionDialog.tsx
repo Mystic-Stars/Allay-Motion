@@ -18,7 +18,9 @@ export function CompositionDialog({ creating, onClose }: { creating: boolean; on
   const { t } = useTranslation();
   const current = useProjectStore((s) => s.output);
   const initial = creating ? DEFAULT_OUTPUT : current;
-  const [name, setName] = useState(t('anim.defaultName'));
+  // 没改过名字时跟着当前界面语言显示和提交默认名，对话框开着时切换语言也一样
+  const [edited, setName] = useState<string | null>(null);
+  const name = edited ?? t('anim.defaultName');
   const [category, setCategory] = useState('overlay');
   const [start, setStart] = useState('example');
   const { showFrames, unit } = useTimeUnits();
