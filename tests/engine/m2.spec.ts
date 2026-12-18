@@ -358,3 +358,15 @@ test('缩略图：方块（等轴视角、面明暗）和物品，64 与 128 两
   expect(item.opaqueFraction).toBeGreaterThan(0.2);
   expect(item.opaqueFraction).toBeLessThan(0.6);
 });
+
+test('T-ITM-MDL-ENG-2 物品缩略图取物品栏视角：拿在手里是 special 的按物品栏那一支画，只有 special 的立体物品（盾牌）按 display.gui 画出来', async () => {
+  // test:gizmo 物品栏里是带元素的立方体，手持是引擎不画的 special；以前按手持视角画，缩略图是空的
+  const gizmo = await call('thumbnail', 'item', 'test:gizmo', 64);
+  expect(gizmo.center[3]).toBe(255);
+  expect(gizmo.corner).toBe(0);
+  expect(gizmo.opaqueFraction).toBeGreaterThan(0.3);
+  expect(gizmo.opaqueFraction).toBeLessThan(0.9);
+  const shield = await call('thumbnail', 'item', 'test:shield', 64);
+  expect(shield.corner).toBe(0);
+  expect(shield.opaqueFraction).toBeGreaterThan(0.05);
+});

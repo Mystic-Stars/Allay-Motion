@@ -18,8 +18,14 @@ export interface Thumb {
 const IDLE_MS = 30_000;
 const STAMP_RE = /^[0-9a-f]{16}$/;
 
+/**
+ * 画法变了的种类带版本号，同一个资源栈下磁盘上按旧画法存的缩略图不再命中。
+ * 物品 v2：改按物品栏视角画（立体物品以前按手持的模型视角画，盾牌、头颅不在格子中间）
+ */
+const KIND_TAG: Record<ThumbKind, string> = { block: 'block', item: 'item2' };
+
 export function thumbKey(kind: ThumbKind, id: string, size: ThumbSize): string {
-  return `${kind}_${size}_${id.toLowerCase().replace(/[:/]/g, '~').replace(/[^a-z0-9_.~-]/g, '_')}`.slice(0, 200);
+  return `${KIND_TAG[kind]}_${size}_${id.toLowerCase().replace(/[:/]/g, '~').replace(/[^a-z0-9_.~-]/g, '_')}`.slice(0, 200);
 }
 
 async function encodePng(bitmap: ImageBitmap): Promise<Uint8Array> {
