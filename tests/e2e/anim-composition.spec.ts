@@ -2213,3 +2213,38 @@ test('T-ANIM-88 角色透视点选拖动、跟踪、倒放与半透明 PNG 逐�
     }
   }, true);
 });
+
+test('T-ANIM-90 默认名按创建时的界面语言：英文界面新建的动画和图层用英文名，切到中文后新建的用中文名，已有的名字不随语言改变', async () => {
+  test.setTimeout(120000);
+  const dir = makeUserDataDir();
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, language: 'en' } }));
+  const { app, page } = await launchApp(dir);
+  const language = async (lng: string) => {
+    await page.evaluate((l) => window.allay.settings.set({ language: l as 'en' | 'zh-CN' }), lng);
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang), { timeout: 30000 }).toBe(lng);
+  };
+  const addLayer = async (type: string, count: number) => {
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId(`anim-add-${type}`).click();
+    await expect.poll(async () => (await doc(page)).layers.length).toBe(count);
+  };
+  try {
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang), { timeout: 60000 }).toBe('en');
+    await ready(page);
+    // 新建的空白动画还没改过，再新建不会弹“未保存”的确认
+    await dispatch(page, 'animNew', { blank: true });
+    expect((await doc(page)).name).toBe('New animation');
+    await language('zh-CN');
+    await dispatch(page, 'animNew', { blank: true });
+    expect((await doc(page)).name).toBe('新动画');
+    await addLayer('entity', 1);
+    await addLayer('player', 2);
+    await language('en');
+    await addLayer('entity', 3);
+    await addLayer('player', 4);
+    expect(await doc(page)).toMatchObject({ name: '新动画', layers: [{ name: '生物' }, { name: '玩家' }, { name: 'Creature' }, { name: 'Player' }] });
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
