@@ -150,7 +150,7 @@ function titleTemplate(id: string, name: Record<string, string>, tags: string[] 
 // 搜索命中哪些模板都会变。下面照 docs/decisions.md“模板库撑到一百个模板”的规则独立算一遍，界面上的结果要和它一致。
 
 /** 组的顺序（docs/template-catalog.md 的 A–H，最后是“其他”）：段头、分组菜单都按它排 */
-const GROUP_ORDER = ['blocks', 'items', 'ui', 'particles', 'text', 'channel', 'shader', 'seasonal', 'other'] as const;
+const GROUP_ORDER = ['blocks', 'items', 'ui', 'particles', 'text', 'channel', 'shader', 'seasonal', 'dungeons', 'other'] as const;
 type Group = (typeof GROUP_ORDER)[number];
 
 /** 模板所在的组：manifest 的 tags 里第一个组名；没有时归“其他”（这个测试里没有派生模板，不用随基模板） */
@@ -232,8 +232,13 @@ test('T-GAL-9 类别标签、分组筛选、搜索、键盘', async () => {
     expect(ui).toContain('allay.builtin.advancement-toast');
     await expect(page.locator('[data-testid^="gallery-section-"] h3')).toHaveCount(0);
     await expect(page.getByTestId('gallery-count')).toHaveText(`${ui.length} 个模板`);
-    // 类别和分组一起：“标题”里没有界面组的模板 → 说明加出路（出路是放开分组，留在“标题”里）
-    expect(idsOf((e) => groupOf(e) === 'ui' && e.manifest.category === 'title'), '前提：界面组里没有标题类模板').toEqual([]);
+    // 类别和分组一起：“标题”里没有这一组的模板 → 说明加出路（出路是放开分组，留在“标题”里）。
+    // 界面组现在也有标题类模板（片尾字幕、全景标题），取第一个有模板、但没有标题类模板的组
+    const noTitleGroup = GROUP_ORDER.find((g) => groupCount(g) > 0 && idsOf((e) => groupOf(e) === g && e.manifest.category === 'title').length === 0);
+    expect(noTitleGroup, '前提：有一组有模板、但没有标题类模板').toBeDefined();
+    await page.getByTestId('gallery-group').click();
+    await page.getByTestId(`gallery-group-${noTitleGroup!}`).click();
+    sameIds(await shownIds(page), idsOf((e) => groupOf(e) === noTitleGroup));
     await page.getByTestId('gallery-tab-title').click();
     await expect(page.getByTestId('gallery-filtered-empty')).toBeVisible();
     await page.getByTestId('gallery-filtered-empty').getByRole('button').click();

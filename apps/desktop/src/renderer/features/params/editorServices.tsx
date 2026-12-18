@@ -1,10 +1,15 @@
 // 交给编辑器控件（@allay/ui/editor）的服务：翻译、方块与物品目录、缩略图、贴图预览、图片选择、最近使用、连续操作的起止。
 import { BLOCKS, ITEMS, NAMES, SOUND_EVENTS } from '@allay/assets';
 import { AllayLoader } from '@allay/mascot';
-import { EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
-import { EditorProvider, type CatalogEntry, type CatalogGroup, type EditorServices, type FontFamilyOption } from '@allay/ui/editor';
+import { EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
+import { EditorProvider, type CatalogEntry, type CatalogGroup, type EditorServices, type FontFamilyOption, type SkinServices, type StructureServices } from '@allay/ui/editor';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { UserFontInfo } from '../../../shared/resources';
+import type { ImportStructureResult, StructureList } from '../../../shared/structures';
+import { importSkin, refreshSkins, skinFace, useSkinLibrary } from '../skins/skinLibrary';
+import { structureLibrary } from '../structure-editor/library';
+import { lastEditorView } from '../structure-editor/shared-state';
+import { openStructureEditor } from '../structure-editor/store';
 import { notify } from '../../stores/noticeStore';
 import { useTranslation } from 'react-i18next';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -115,6 +120,87 @@ function useUserFonts(): [UserFontInfo[], () => Promise<string | null>] {
   return [fonts, importFont];
 }
 
+/**
+ * 结构选择器的服务（docs/structures.md 6.4）：列表来自主进程的 structures.list，资源栈变了（原版基底换了）、导入或删除之后重新取
+ */
+function useStructureServices(stamp: string): StructureServices {
+  const { t } = useTranslation();
+  const [list, setList] = useState<StructureList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const refresh = useCallback(async () => {
+    const next = await window.allay.structures.list().catch(() => null);
+    if (next) setList(next);
+    setLoading(false);
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh, stamp]);
+  // 结构库变了（编辑器存了结构；后端有变更事件以后还有别处的导入、删除、改名）：重新取列表
+  useEffect(() => structureLibrary.onChanged(() => void refresh()), [refresh]);
+  const settle = useCallback(
+    async (r: ImportStructureResult | null): Promise<string | null> => {
+      if (!r || 'canceled' in r) return null;
+      if (!r.ok) {
+        notify('error', t(`editor.structure.importError.${r.error === 'too-large' ? 'tooLarge' : r.error}`));
+        return null;
+      }
+      notify('info', t('editor.structure.imported', { name: r.structure.name }));
+      await refresh();
+      return r.structure.id;
+    },
+    [t, refresh],
+  );
+  return useMemo<StructureServices>(
+    () => ({
+      vanilla: list?.vanilla ?? { available: false, gameVersion: null, ids: [] },
+      user: list?.user ?? [],
+      loading,
+      info: async (id) => {
+        const info = await window.allay.structures.info(id);
+        return info ? { size: info.size, solid: info.solid } : null;
+      },
+      importStructure: async () => settle(await window.allay.structures.import().catch(() => null)),
+      importDropped: async (file) => settle(await window.allay.structures.importDropped(file).catch(() => null)),
+      remove: async (id) => {
+        const user = await window.allay.structures.remove(id).catch(() => null);
+        if (user) setList((prev) => (prev ? { ...prev, user } : prev));
+      },
+      // 改名：宿主有这个接口时才提供（library.ts）；改完重新取列表
+      ...(structureLibrary.supports().rename
+        ? {
+            rename: async (id: string, name: string) => {
+              await structureLibrary.rename(id, name).catch(() => null);
+              await refresh();
+            },
+          }
+        : {}),
+      openEditor: (id) => void openStructureEditor(id),
+    }),
+    [list, loading, settle, refresh],
+  );
+}
+
+/** 皮肤参数的服务：皮肤库的列表（导入、删除、改名后跟着变）、导入、每个皮肤的脸 */
+function useSkinServices(): SkinServices {
+  const { t } = useTranslation();
+  const list = useSkinLibrary((s) => s.list);
+  useEffect(() => {
+    void refreshSkins();
+  }, []);
+  return useMemo<SkinServices>(
+    () => ({
+      library: list.map((s) => ({ id: s.id, name: s.name })),
+      importSkin: async () => {
+        const r = await importSkin();
+        if (r && 'error' in r) notify('error', t(`editor.skin.importError.${r.error}`));
+        return r && 'id' in r ? r.id : null;
+      },
+      face: skinFace,
+    }),
+    [list, t],
+  );
+}
+
 export function EditorServicesProvider({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
   const [userFonts, importFont] = useUserFonts();
@@ -125,6 +211,8 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
   const soundEvents = useSoundLibraryStore((s) => s.events);
   const soundsLoading = useSoundLibraryStore((s) => s.loading);
   const spatial = useUiStore((s) => s.settings.editor.spatialAudio);
+  const structures = useStructureServices(stamp);
+  const skins = useSkinServices();
   const value = useMemo<EditorServices>(() => {
     const blockGroups: CatalogGroup[] = BLOCK_GROUP_SIZES.map(([key]) => ({ key, label: t(`editor.picker.groups.${key}`) }));
     const itemGroups: CatalogGroup[] = [{ key: 'items', label: t('editor.picker.groups.items') }];
@@ -165,11 +253,16 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
           ...GAME_FONTS.map((id): FontFamilyOption => ({ id, label: t(`editor.font.families.${id.slice('minecraft:'.length)}`), group: 'game', hint: t('editor.font.gameHint') })),
           // 内嵌 Unifont：一项加一个“强制 Unicode 字体”开关（docs/decisions.md“内嵌 Unifont 与两种字体模式”）
           { id: EMBEDDED_DEFAULT_FONT_ID, forceUnicodeId: EMBEDDED_UNIFORM_FONT_ID, label: t('editor.font.families.embedded'), group: 'embedded', hint: t('editor.font.embeddedHint') },
+          // 内嵌的无衬线矢量字体（docs/template-catalog-dungeons.md P-D2）
+          { id: EMBEDDED_SANS_FONT_ID, label: t('editor.font.families.sans'), group: 'embedded', hint: t('editor.font.sansHint') },
           { id: 'system:sans', label: t('editor.font.families.system'), group: 'builtin', hint: t('editor.font.builtinHint') },
           ...userFonts.map((f): FontFamilyOption => ({ id: f.id, label: f.name, group: 'user' })),
         ],
         importFont,
       },
+      structures,
+      skins,
+      structureEditorView: lastEditorView,
       pickerLoader: (loading) => (
         <div className="pointer-events-none absolute inset-0" data-testid="picker-loading-layer">
           <AllayLoader loading={loading} label={t('editor.picker.loading')} priority="picker" className="size-full" testId="picker-loader">
@@ -178,6 +271,6 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
         </div>
       ),
     };
-  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, spatial, userFonts, importFont]);
+  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, spatial, userFonts, importFont, structures, skins]);
   return <EditorProvider value={value}>{children}</EditorProvider>;
 }

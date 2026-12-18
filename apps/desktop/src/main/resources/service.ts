@@ -1,6 +1,9 @@
 // 主进程的资源栈服务（docs/03-assets.md 3.2–3.5、01-product-architecture.md 1.8 的 resources 命名空间）。
 // 持有各层、按设置组装资源栈、算 resourceStamp，栈一变就通知渲染进程。不依赖 Electron：对话框由调用方传入。
 import { randomUUID } from 'node:crypto';
+import { MAX_MODEL_JSON_BYTES } from '../../shared/structures';
+import { GameLangSchema, isGameLangKey, MAX_GAME_LANG_BYTES, MAX_GAME_LANG_ENTRIES, type GameLang } from '../../shared/resources';
+import type { SkinValue } from '@allay/template-sdk';
 import { rm, stat } from 'node:fs/promises';
 import { basename, extname, resolve as resolvePath } from 'node:path';
 import {
@@ -68,6 +71,7 @@ import type {
   VersionEntry,
 } from '../../shared/resources';
 import type { Logger } from '../logger';
+import type { RecipeList } from '../../shared/recipes';
 import type { SettingsStore } from '../settings-store';
 import { chooseVanillaSource, DownloadError, type CachedVanilla, type VanillaDownloader } from './download';
 import { DownloadTracker } from './download-progress';
@@ -168,6 +172,8 @@ export class ResourceService {
   private broken: BrokenPack[] = [];
   private stack: ResourceLayer[] = [];
   private stamp = '';
+  private recipeCache?: { layer: VanillaLayer; table: Promise<RecipeList> };
+  private trialSpawnerCache?: { layer: VanillaLayer; table: Promise<ReadonlyMap<string, string>> };
   private detecting = true;
   private download: DownloadState = { status: 'idle' };
   private downloadAbort: AbortController | null = null;
@@ -194,6 +200,7 @@ export class ResourceService {
 
   /** 启动：先打开内置层和资源包（不需要探测），再在后台离线探测原版层（3.4） */
   private opened: Promise<void> | null = null;
+  private vanillaOpened: Promise<void> | null = null;
 
   /** 内置层和资源包已经打开（state() 才有意义） */
   whenOpened(): Promise<void> {
@@ -207,12 +214,12 @@ export class ResourceService {
       await this.openImported();
       this.rebuild();
     });
-    await this.opened;
-    void this.serial(async () => {
+    this.vanillaOpened = this.opened.then(() => this.serial(async () => {
       await this.detectVanilla();
       this.detecting = false;
       this.rebuild();
-    });
+    }));
+    await this.opened;
   }
 
   // ---- 状态 ----
@@ -273,7 +280,9 @@ export class ResourceService {
       if (l.kind === 'builtin') info.empty = l.revision === 'empty' || l.list('').length === 0;
       return info;
     });
-    const hasAssets = this.stack.some((l) => l.kind !== 'builtin' && l.id !== IMPORTED_LAYER_ID && l.enabled) || layers.some((l) => l.kind === 'builtin' && !l.empty);
+    // 内置层只有地下城模板的自建素材（docs/decisions.md“地下城模板的素材”），代替不了原版素材：不算进 hasAssets，
+    // 没有原版层和资源包时界面照样显示引导
+    const hasAssets = this.stack.some((l) => l.kind !== 'builtin' && l.id !== IMPORTED_LAYER_ID && l.enabled);
     return { stamp: this.stamp, layers, brokenPacks: [...this.broken], vanilla, download: this.download, detecting: this.detecting, hasAssets };
   }
 
@@ -292,6 +301,8 @@ export class ResourceService {
     // 导入的音效在最上面（命名空间 allay_user 是自有的，放哪一层都不会覆盖别人的文件）
     if (this.imported && this.imported.list('assets/').length > 0) stack.push(this.imported);
     this.stack = stack;
+    if (this.recipeCache && this.recipeCache.layer !== this.authorizedVanillaBase()) this.recipeCache = undefined;
+    if (this.trialSpawnerCache && this.trialSpawnerCache.layer !== this.authorizedVanillaBase()) this.trialSpawnerCache = undefined;
     this.stamp = computeResourceStamp(this.stack);
     this.emit();
   }
@@ -352,7 +363,9 @@ export class ResourceService {
     const wanted = new Map(this.settings.vanillaSources.map((v) => [v.id, v]));
     for (const [id, open] of this.vanillaLayers) {
       const entry = wanted.get(id);
-      if (!entry || !sameInstall(this.findInstall(entry.source), open.install)) {
+      // 用户可能用相同目录名更换 jar。重新探测时也要重开句柄，使版本缓存失效。
+      const jar = entry && await stat(open.install.jarPath).catch(() => null);
+      if (!entry || !sameInstall(this.findInstall(entry.source), open.install) || !jar || `${jar.size}:${jar.mtimeMs}` !== open.layer.jarRevision) {
         open.layer.close();
         this.vanillaLayers.delete(id);
       }
@@ -473,6 +486,16 @@ export class ResourceService {
 
   /** 版本检索（3.12）：本机、已下载、（取过的话）Mojang 版本清单，各自新的在前。离线 */
   versions(): VersionCatalog {
+    // 和 listVersions 同一个排法（自动挑选就是列表里第一个正式版）：模组加载器的目录按同一个游戏目录里它继承的纯原版的发布时间排，
+    // 时间相同时纯原版在前
+    const plainTime = new Map(this.localVersions.filter((v) => v.gameVersion === undefined).map((v) => [`${v.gameDir}|${v.versionId}`, v.releaseTime]));
+    const sortTime = (v: VersionEntry & { gameDir?: string }) => (v.gameVersion !== undefined && v.gameDir ? plainTime.get(`${v.gameDir}|${v.gameVersion}`) : undefined) ?? v.releaseTime;
+    const localOrder = (a: VersionEntry, b: VersionEntry) => {
+      const ta = Date.parse(sortTime(a) ?? '');
+      const tb = Date.parse(sortTime(b) ?? '');
+      if (!Number.isNaN(ta) && !Number.isNaN(tb) && ta !== tb) return tb - ta;
+      return Number(a.gameVersion !== undefined) - Number(b.gameVersion !== undefined) || compareVersionsDesc(a, b);
+    };
     const local: VersionEntry[] = this.localVersions
       .map((v) => {
         const problem = knownJarProblem(v.jarPath);
@@ -486,7 +509,7 @@ export class ResourceService {
           ...(problem ? { problem } : {}),
         };
       })
-      .sort(compareVersionsDesc);
+      .sort(localOrder);
     const downloaded: VersionEntry[] = this.cachedList
       .map((v) => ({ versionId: v.versionId, type: versionType(v.type ?? 'release'), releaseTime: v.releaseTime, layerId: this.registered(vanillaLayerId({ kind: 'downloaded', versionId: v.versionId })) }))
       .sort(compareVersionsDesc);
@@ -898,6 +921,140 @@ export class ResourceService {
 
   list(prefix: string): string[] {
     return listMerged(this.stack, prefix).slice(0, 10_000);
+  }
+
+  private gameLangCache: { stamp: string; value: Promise<GameLang> } | null = null;
+  private blockNamesCache: { stamp: string; value: Promise<GameLang> } | null = null;
+
+  /** 每种语言各取资源栈中胜出的文件，两个 IPC 共用同一次读取和校验。 */
+  gameLang(): Promise<GameLang> {
+    if (this.gameLangCache?.stamp === this.stamp) return this.gameLangCache.value;
+    const load = async (path: string): Promise<Record<string, string> | null> => {
+      const bytes = await this.read(path).catch(() => null);
+      if (!bytes || bytes.byteLength > MAX_GAME_LANG_BYTES) return null;
+      try {
+        const v: unknown = JSON.parse(new TextDecoder().decode(bytes));
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+        const out: Record<string, string> = {};
+        let count = 0;
+        for (const [key, text] of Object.entries(v as Record<string, unknown>)) {
+          if (typeof text !== 'string' || !isGameLangKey(key)) continue;
+          if (++count > MAX_GAME_LANG_ENTRIES) return null;
+          out[key] = text;
+        }
+        return out;
+      } catch {
+        return null;
+      }
+    };
+    const value = Promise.all([load(LANG_PATHS['zh-CN']), load(LANG_PATHS.en)])
+      .then(([zh, en]) => GameLangSchema.parse({ zh, en }));
+    this.gameLangCache = { stamp: this.stamp, value };
+    return value;
+  }
+
+  blockNames(): Promise<GameLang> {
+    if (this.blockNamesCache?.stamp === this.stamp) return this.blockNamesCache.value;
+    const blocks = (table: Record<string, string> | null) => table && Object.fromEntries(
+      Object.entries(table).filter(([key, text]) => key.startsWith('block.minecraft.') && text.length <= 200),
+    );
+    const value = this.gameLang().then(({ zh, en }) => ({ zh: blocks(zh), en: blocks(en) }));
+    this.blockNamesCache = { stamp: this.stamp, value };
+    return value;
+  }
+
+  /** 批量读方块状态、物品定义和模型 JSON（docs/structures.md 4.3）；IPC 已校验路径。 */
+  async readMany(paths: readonly string[]): Promise<(Uint8Array | null)[]> {
+    // 同时最多开 16 个读取流（一批最多 512 个，jar 里的条目是逐个解压的）
+    const out: (Uint8Array | null)[] = new Array<Uint8Array | null>(paths.length).fill(null);
+    let next = 0;
+    const worker = async () => {
+      while (next < paths.length) {
+        const i = next++;
+        const bytes = await this.read(paths[i]!).catch(() => null);
+        if (bytes && bytes.byteLength <= MAX_MODEL_JSON_BYTES) out[i] = bytes;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(16, paths.length) }, worker));
+    return out;
+  }
+
+  // ---- 原版结构（docs/structures.md 4.1）：不进资源栈，只从启用的原版层读；最上面的（基底）优先，下面的补 ----
+
+  /** 启用的原版层，从上到下 */
+  private enabledVanillaTopDown(): VanillaLayer[] {
+    const out: VanillaLayer[] = [];
+    for (let i = this.stack.length - 1; i >= 0; i--) {
+      const layer = this.stack[i];
+      if (!layer?.enabled || layer.kind !== 'vanilla') continue;
+      const open = this.vanillaLayers.get(layer.id);
+      if (open) out.push(open.layer);
+    }
+    return out;
+  }
+
+  async vanillaDataVersion(): Promise<number | null> {
+    await this.whenOpened();
+    return this.enabledVanillaTopDown()[0]?.vanilla.dataVersion ?? null;
+  }
+
+  async readDefaultSkin(model: SkinValue['model']): Promise<Uint8Array | null> {
+    await this.vanillaOpened;
+    for (const layer of this.enabledVanillaTopDown()) {
+      const bytes = await layer.readDefaultSkin(model).catch(() => null);
+      if (bytes) return bytes;
+    }
+    return null;
+  }
+
+  private authorizedVanillaBase(): VanillaLayer | undefined {
+    return this.settings.vanilla.consent === true ? this.enabledVanillaTopDown()[0] : undefined;
+  }
+
+  jigsawArchive() { return this.authorizedVanillaBase()?.jigsaw; }
+
+  async trialSpawnerConfigs(): Promise<ReadonlyMap<string, string>> {
+    await this.vanillaOpened;
+    const layer = this.authorizedVanillaBase();
+    if (!layer) return new Map();
+    if (this.trialSpawnerCache?.layer !== layer) {
+      const table = layer.trialSpawnerConfigs();
+      this.trialSpawnerCache = { layer, table };
+      table.catch(() => { if (this.trialSpawnerCache?.table === table) this.trialSpawnerCache = undefined; });
+    }
+    const table = await this.trialSpawnerCache.table;
+    return this.authorizedVanillaBase() === layer ? table : this.trialSpawnerConfigs();
+  }
+
+  async listRecipes(): Promise<RecipeList> {
+    await this.whenOpened();
+    const layer = this.authorizedVanillaBase();
+    if (!layer) return { version: null, recipes: [], skipped: 0, reason: 'no-vanilla' };
+    if (this.recipeCache?.layer !== layer) {
+      const table = layer.recipes();
+      this.recipeCache = { layer, table };
+      table.catch(() => { if (this.recipeCache?.table === table) this.recipeCache = undefined; });
+    }
+    const table = await this.recipeCache.table;
+    return this.authorizedVanillaBase() === layer ? table : this.listRecipes();
+  }
+
+  /** 原版结构的 ID 列表（合并各层、排序）和基底的游戏版本 */
+  vanillaStructures(): { available: boolean; gameVersion: string | null; ids: string[] } {
+    const layers = this.enabledVanillaTopDown();
+    const ids = new Set<string>();
+    for (const l of layers) for (const id of l.structures.ids) ids.add(id);
+    return { available: layers.length > 0, gameVersion: layers[0]?.name ?? null, ids: [...ids].sort() };
+  }
+
+  /** 读一个原版结构的原始字节（gzip）和它所在层的 revision（缓存键）；没有时为 null */
+  async readVanillaStructure(id: string): Promise<{ bytes: Uint8Array; revision: string } | null> {
+    for (const layer of this.enabledVanillaTopDown()) {
+      if (!layer.structures.ids.includes(id)) continue;
+      const bytes = await layer.structures.read(id).catch(() => null);
+      if (bytes) return { bytes, revision: `${layer.id}:${layer.revision}` };
+    }
+    return null;
   }
 
   /** 资源栈里的字体定义（3.9）：各层合并、展开 reference；没有任何层提供时为 null */

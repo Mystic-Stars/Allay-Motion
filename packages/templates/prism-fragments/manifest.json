@@ -1,0 +1,213 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.prism-fragments",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "棱片碎物",
+    "en": "Prism fragments"
+  },
+  "description": {
+    "zh-CN": "一件物品从下面升上来停在正中，裂出放射裂缝，像玻璃一样碎成一块块碎片，翻转着散开、往下沉。",
+    "en": "An item rises into the centre, cracks from a point outward and shatters like glass into pieces that tumble apart and sink."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "group": "content",
+      "default": "minecraft:axolotl_bucket",
+      "hint": {
+        "zh-CN": "平面物品碎成碎片（方块这类到时直接消失）",
+        "en": "Flat items shatter (blocks just vanish)"
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "1 时物品约为画高的 40%",
+        "en": "At 1 the item is about 40% of the frame height"
+      }
+    },
+    {
+      "key": "crackColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "裂缝颜色",
+        "en": "Crack colour"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.942,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.233,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.258,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "breakSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "碎开音效",
+        "en": "Shatter sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.glass.break"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "potion",
+      "name": {
+        "zh-CN": "药水",
+        "en": "Potion"
+      },
+      "params": {
+        "item": "minecraft:honey_bottle"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

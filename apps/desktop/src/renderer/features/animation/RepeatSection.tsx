@@ -1,5 +1,6 @@
 // 检查器里的“复制器”一组（docs/animation-editor.md 3.6）：开关、方式（网格 / 一条线 / 一圈）、份数和间距、错开与名次、种子、
 // 随机抖动；方块图层还有方块列表和方块排列（同方块擦除模板的“方块排列”）。改动都经 animSetRepeat 命令。
+import { TimeField } from './TimeField';
 import { Switch } from '@allay/ui/components/switch';
 import { BlockListField, BooleanField, EnumField, ParamGroup, ScrubNumberField, SeedField } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
@@ -21,7 +22,7 @@ const DEFAULT: Repeat = { mode: 'grid', count: 8, cols: 4, rows: 3, spacing: { x
 export function RepeatSection({ layer }: { layer: Layer }) {
   const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
-  if (layer.type === 'group') return null;
+  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust') return null;
   const r = layer.repeat;
   const set = (patch: Partial<Repeat> | null) => trigger('animSetRepeat', { layer: layer.id, repeat: patch === null ? null : { ...(r ?? DEFAULT), ...patch } });
   const copies = r ? (r.mode === 'grid' ? r.cols * r.rows : r.count) : 1;
@@ -68,7 +69,7 @@ export function RepeatSection({ layer }: { layer: Layer }) {
             </Row>
           )}
           <Row label={t('anim.repeat.stagger')}>
-            <ScrubNumberField value={r.stagger} min={0} max={5} step={0.01} minDecimals={2} unit="s" label={t('anim.repeat.stagger')} testId="anim-repeat-stagger" onChange={(v) => set({ stagger: v })} />
+            <TimeField value={r.stagger} min={0} max={5} step={0.01} minDecimals={2} label={t('anim.repeat.stagger')} testId="anim-repeat-stagger" onChange={(v) => set({ stagger: v })} />
           </Row>
           <Row label={t('anim.repeat.order')}>
             <EnumField value={r.order} label={t('anim.repeat.order')} testId="anim-repeat-order" options={REPEAT_ORDERS.map((o) => ({ value: o, label: t(`anim.repeat.orders.${o}`) }))} onChange={(v) => set({ order: v as Repeat['order'] })} />

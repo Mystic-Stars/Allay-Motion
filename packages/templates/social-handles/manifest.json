@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.social-handles",
+  "version": "1.0.0",
+  "name": { "zh-CN": "账号条", "en": "Social Handles" },
+  "description": {
+    "zh-CN": "几个物品栏格子排成一列，每格里是你给的图标，右边是账号名，一行行滑进来。",
+    "en": "A column of inventory slots, each holding an icon you provide with an account name beside it, sliding in one row at a time."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["channel", "lower-third", "inventory"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" }, "collapsed": true },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "rows", "type": "integer", "label": { "zh-CN": "行数", "en": "Rows" }, "group": "content", "default": 3, "min": 1, "max": 4 },
+    { "key": "row1Icon", "type": "texture", "allowFile": true, "label": { "zh-CN": "第 1 行图标", "en": "Row 1 icon" }, "hint": { "zh-CN": "选一张你自己的图片（整张放进 16 × 16 的格子里）；不内置任何平台的图标", "en": "Pick your own image (fitted whole into the 16 × 16 slot); no platform icons are built in" }, "group": "content", "default": "minecraft:item/writable_book" },
+    { "key": "row1Text", "type": "text", "label": { "zh-CN": "第 1 行文字", "en": "Row 1 text" }, "group": "content", "default": { "zh-CN": "@你的频道", "en": "@YourChannel" }, "maxLength": 40 },
+    { "key": "row2Icon", "type": "texture", "allowFile": true, "label": { "zh-CN": "第 2 行图标", "en": "Row 2 icon" }, "group": "content", "default": "minecraft:item/name_tag", "visibleWhen": { "key": "rows", "not": 1 } },
+    { "key": "row2Text", "type": "text", "label": { "zh-CN": "第 2 行文字", "en": "Row 2 text" }, "group": "content", "default": { "zh-CN": "@你的账号", "en": "@YourHandle" }, "maxLength": 40, "visibleWhen": { "key": "rows", "not": 1 } },
+    { "key": "row3Icon", "type": "texture", "allowFile": true, "label": { "zh-CN": "第 3 行图标", "en": "Row 3 icon" }, "group": "content", "default": "minecraft:item/filled_map" },
+    { "key": "row3Text", "type": "text", "label": { "zh-CN": "第 3 行文字", "en": "Row 3 text" }, "group": "content", "default": { "zh-CN": "服务器：play.example.com", "en": "Server: play.example.com" }, "maxLength": 40 },
+    { "key": "row4Icon", "type": "texture", "allowFile": true, "label": { "zh-CN": "第 4 行图标", "en": "Row 4 icon" }, "group": "content", "default": "minecraft:item/goat_horn" },
+    { "key": "row4Text", "type": "text", "label": { "zh-CN": "第 4 行文字", "en": "Row 4 text" }, "group": "content", "default": { "zh-CN": "每周五更新", "en": "New videos every Friday" }, "maxLength": 40 },
+    { "key": "slotStyle", "type": "enum", "label": { "zh-CN": "格子样式", "en": "Slot style" }, "hint": { "zh-CN": "物品栏格子；整块放在容器面板上；或者只有名称标签那种半透明黑底", "en": "Inventory slots; all on a container panel; or just a translucent black name tag backing" }, "group": "look", "default": "slot", "options": [{ "value": "slot", "label": { "zh-CN": "物品栏格子", "en": "Inventory slots" } }, { "value": "panel", "label": { "zh-CN": "容器面板", "en": "Container panel" } }, { "value": "tag", "label": { "zh-CN": "名称标签底", "en": "Name tag backing" } }] },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "left", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位；放不下时自动缩小", "en": "Design units per GUI pixel; shrinks automatically when it does not fit" }, "group": "layout", "default": 9, "min": 1, "max": 16, "step": 1, "ui": "slider" },
+    { "key": "textColor", "type": "color", "label": { "zh-CN": "文字颜色", "en": "Text color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "叠在视频上的字默认带阴影；容器面板上游戏的字不带阴影", "en": "Text over video has a shadow by default; the game draws container text without one" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.9, "min": 0.2, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 3, "min": 0.1, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.6, "min": 0.1, "max": 4 },
+    { "key": "stagger", "type": "number", "label": { "zh-CN": "行与行的间隔", "en": "Row stagger" }, "hint": { "zh-CN": "下一行晚多久进来，秒；进入阶段放不下时按比例压缩", "en": "How much later each row comes in, in seconds; compressed to fit the in phase" }, "group": "timing", "default": 0.12, "min": 0, "max": 1, "step": 0.01, "unit": "s", "ui": "slider" },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "每行进来", "en": "Row sound" }, "hint": { "zh-CN": "游戏里格子出现没有声音，这里借用捡起物品的“啵”", "en": "Slots appear silently in the game; the item pick-up pop is borrowed here" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "container-panel", "name": { "zh-CN": "容器面板（游戏里的深灰字）", "en": "Container panel (the game’s dark grey text)" }, "params": { "slotStyle": "panel", "textColor": "#404040", "font": { "family": "embedded:default", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": false, "outline": null }, "anchor": "bottomRight", "rows": 4 } },
+    { "key": "single-tag", "name": { "zh-CN": "一行、名称标签底（左下）", "en": "One row on a name tag backing (bottom left)" }, "params": { "rows": 1, "slotStyle": "tag", "anchor": "bottomLeft", "guiScale": 8, "sound": "minecraft:ui.toast.in" } },
+    { "key": "two-big", "name": { "zh-CN": "两行、居中大号", "en": "Two rows, big and centered" }, "params": { "rows": 2, "anchor": "center", "guiScale": 13, "stagger": 0.25 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

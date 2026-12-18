@@ -1,3 +1,4 @@
+import type { SkinValue } from '@allay/template-sdk';
 import { createContext, useContext, type ReactNode } from 'react';
 
 // 编辑器控件需要应用提供的东西：翻译、方块与物品目录、缩略图、图片选择、最近使用、连续操作的起止（撤销合并）。
@@ -93,8 +94,50 @@ export interface EditorServices {
   openResources?(): void;
   /** 字体参数的字体族列表；importFont 弹出主进程的对话框导入字体文件，返回新字体族的 ID（取消或失败为 null） */
   fonts?: { families: readonly FontFamilyOption[]; importFont?(): Promise<string | null> };
+  /** 皮肤参数（skin）：皮肤库里的皮肤、导入、每个皮肤的脸；未提供时只能选默认皮肤 */
+  skins?: SkinServices;
   /** 选择器网格的缩略图还没好时，盖在网格上的加载编排（docs/07-allay-mascot.md 7.5 第 4 项）；不提供时只有每格的骨架 */
   pickerLoader?(loading: boolean): ReactNode;
+  /** 结构选择器（docs/structures.md 6.4）；未提供时结构控件只显示 ID */
+  structures?: StructureServices;
+  /**
+   * 结构编辑器最后的视角（相机位置、看向点，以结构中心为原点，格；docs/structures.md 13.4），相机路径点的“从结构编辑器的视角添加”用；
+   * 没开过结构编辑器时为 null。未提供时不能从编辑器添加
+   */
+  structureEditorView?(): { pos: [number, number, number]; look: [number, number, number] } | null;
+}
+
+/** 皮肤选择器要的数据和操作（宿主经主进程的 skins IPC 实现） */
+export interface SkinServices {
+  /** 皮肤库里导入的皮肤 */
+  library: readonly { id: string; name: string }[];
+  /** 宿主弹文件对话框导入一张皮肤 PNG；返回新皮肤的 ID，取消或失败为 null（失败的提示由宿主给） */
+  importSkin?(): Promise<string | null>;
+  /** 这个皮肤的脸（8 × 8 的脸加帽子那一层，blob: URL）；取不到时为 null。默认皮肤从资源栈里的原版素材取 */
+  face(value: SkinValue): Promise<string | null>;
+}
+
+/** 结构选择器要的数据和操作（宿主经主进程的 structures IPC 实现） */
+export interface StructureServices {
+  /** 原版结构：只来自用户的游戏文件；没有原版素材时 available 为 false */
+  vanilla: { available: boolean; gameVersion: string | null; ids: readonly string[] };
+  /** 用户导入的结构 */
+  user: readonly { id: string; name: string; size: readonly [number, number, number]; solid: number }[];
+  loading: boolean;
+  /** 尺寸和方块数（原版结构第一次查时宿主要解析一遍）；没有时为 null */
+  info(id: string): Promise<{ size: readonly [number, number, number]; solid: number } | null>;
+  /** 宿主弹文件对话框导入；返回新结构的 ID，取消或失败为 null（失败的提示由宿主给） */
+  importStructure(): Promise<string | null>;
+  /** 拖进选择器的文件；未提供时不接受拖放 */
+  importDropped?(file: File): Promise<string | null>;
+  remove(id: string): Promise<void>;
+  /** 改名（后端有这个接口时才提供；不改内容、不换 ID） */
+  rename?(id: string, name: string): Promise<void>;
+  /**
+   * 打开结构编辑器：id 为 null 时新建一个空结构，否则打开这个结构（原版的打开的是副本）。未提供时选择器里没有这两个按钮。
+   * 编辑器里存好、点“用在动画里”以后，结构参数会换成存下的那个
+   */
+  openEditor?(id: string | null): void;
 }
 
 const EditorContext = createContext<EditorServices | null>(null);

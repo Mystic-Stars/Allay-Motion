@@ -1,5 +1,5 @@
 // 工程的新建、打开、保存、另存为（docs/01-product-architecture.md 1.9）。路径只在主进程：这里只有句柄。
-import { compareVersionStrings, diffFromDefaults } from '@allay/template-sdk';
+import { compareVersionStrings, diffFromDefaults, type ParamDef, type ParamValue } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { DOC_PARAM } from '../../../shared/animation/schema';
 import type { ProjectData, ProjectOpenResult } from '../../../shared/project';
@@ -83,9 +83,11 @@ async function applyOpened(result: ProjectOpenResult): Promise<boolean> {
     notify('error', t('project.errors.templateMissing', { id: data.template.id, version: data.template.version }));
     return false;
   }
+  // 用户导入的结构按哈希存在应用数据目录里、不随工程走：这台电脑上没有的回到默认值，提示一次（docs/structures.md 6.1）
+  const params = await dropMissingStructures(template.params, data.params);
   useProjectStore.getState().reset({
     template,
-    params: data.params,
+    params,
     output: data.output,
     exportSettings: data.export,
     name: result.name,
@@ -102,6 +104,24 @@ async function applyOpened(result: ProjectOpenResult): Promise<boolean> {
     if (!same && data.resourceHint.length > 0) notify('info', t('project.resourceHint'));
   }
   return true;
+}
+
+/** 结构参数里引用了这台电脑上没有的导入结构（user:）：去掉这一项（回到默认值）并提示一次 */
+async function dropMissingStructures(defs: readonly ParamDef[], params: Readonly<Record<string, ParamValue>>): Promise<Record<string, ParamValue>> {
+  const keys = defs.filter((d) => d.type === 'structure' && typeof params[d.key] === 'string' && (params[d.key] as string).startsWith('user:')).map((d) => d.key);
+  if (keys.length === 0) return { ...params };
+  const user = await window.allay.structures.list().then((l) => new Set(l.user.map((s) => s.id))).catch(() => null);
+  if (!user) return { ...params };
+  const out = { ...params };
+  let dropped = false;
+  for (const k of keys) {
+    if (!user.has(out[k] as string)) {
+      delete out[k];
+      dropped = true;
+    }
+  }
+  if (dropped) notify('info', t('editor.structure.missing'));
+  return out;
 }
 
 export async function openProject(): Promise<boolean> {

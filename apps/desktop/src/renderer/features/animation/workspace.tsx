@@ -20,7 +20,7 @@ import { EDIT_COMMANDS } from './commands-edit';
 export const ANIMATION_COMMANDS = [...BASE_COMMANDS, ...ANIMATION_R3_COMMANDS, ...LAYER_COMMANDS, ...TIMELINE_COMMANDS, ...EDIT_COMMANDS];
 
 export const ANIMATION_MENU_ITEMS: MenuItemDef[] = [
-  { id: 'file.newAnimation', menu: 'file', group: 0, order: 1, command: 'animNew', testId: 'menu-anim-new' },
+  { id: 'file.newAnimation', menu: 'file', group: 0, order: 1, command: 'animNewComposition', testId: 'menu-anim-new' },
   { id: 'file.animConvert', menu: 'file', group: 2, order: 3, command: 'animConvertToTemplate', testId: 'menu-anim-convert' },
   { id: 'view.animCodeWindow', menu: 'view', group: 3, order: 1, command: 'animOpenCodeWindow', testId: 'menu-anim-code-window' },
   { id: 'view.animExternal', menu: 'view', group: 3, order: 2, command: 'animOpenExternal', testId: 'menu-anim-external' },
@@ -55,6 +55,17 @@ function applyCodePanel(active: boolean, codeOpen: boolean): void {
 export function startAnimationWorkspace(): void {
   startCodeWindowBridge();
   registerPanels();
+  useProjectStore.subscribe((s, prev) => {
+    const ui = useAnimationUi.getState();
+    if (s.template === prev.template) return;
+    if (ui.recording && s.template?.ref.id !== prev.template?.ref.id) useAnimationUi.setState({ recording: false });
+    if (ui.shapePoint && (s.template?.ref.id !== prev.template?.ref.id || !s.template?.animation?.doc.layers.some((l) => l.id === ui.shapePoint?.layer && l.type === 'shape'))) {
+      useAnimationUi.setState({ shapePoint: null });
+    }
+    if (!ui.inside) return;
+    const group = s.template?.animation?.doc.layers.find((l) => l.id === ui.inside);
+    if (s.template?.ref.id !== prev.template?.ref.id || group?.type !== 'group' || !group.composite) ui.setInside(null);
+  });
   const sync = () => applyCodePanel(useWorkspaceMode.getState().shown === 'animation', useAnimationUi.getState().codeOpen);
   sync();
   // 界面换到动画模式的那一刻（淡出结束、淡入开始前）切到图层和检查器

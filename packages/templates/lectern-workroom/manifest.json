@@ -1,0 +1,494 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.lectern-workroom",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "附能书房",
+    "en": "Lectern Workroom"
+  },
+  "description": {
+    "zh-CN": "原版附魔台界面从下面推上来，材料和物品弹进格子，书翻开、三档报价按余额显出可用或锁定；光标点下选中的一档，扣掉材料、物品带上附魔光效，最后整幅滑出。",
+    "en": "A vanilla enchanting screen slides up; the material and the item pop into their slots, the book opens and the three offers show as available or locked by the stock; the cursor clicks the chosen offer, the cost is paid and the item gains its glint before the screen slides away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "附魔台",
+        "en": "Enchanting Table"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "itemToEnchant",
+      "type": "item",
+      "label": {
+        "zh-CN": "待附能物",
+        "en": "Item to enchant"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "material",
+      "type": "item",
+      "label": {
+        "zh-CN": "材料",
+        "en": "Material"
+      },
+      "group": "content",
+      "default": "minecraft:lapis_lazuli"
+    },
+    {
+      "key": "stock",
+      "type": "integer",
+      "label": {
+        "zh-CN": "材料余额",
+        "en": "Material stock"
+      },
+      "group": "content",
+      "default": 64,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "key": "showBalance",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "成交后显示材料余额",
+        "en": "Show remaining materials after enchanting"
+      },
+      "hint": {
+        "zh-CN": "默认在成交时清空材料格。开启后显示扣费后剩余的材料。",
+        "en": "The slot clears on success by default. Turn this on to display any materials left after payment."
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "cost1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "第 1 档费用",
+        "en": "Offer 1 cost"
+      },
+      "group": "content",
+      "default": 1,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "key": "cost2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "第 2 档费用",
+        "en": "Offer 2 cost"
+      },
+      "group": "content",
+      "default": 2,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "key": "cost3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "第 3 档费用",
+        "en": "Offer 3 cost"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "key": "choice",
+      "type": "integer",
+      "label": {
+        "zh-CN": "选择档",
+        "en": "Chosen offer"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "key": "rune1",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 1 档符文",
+        "en": "Offer 1 runes"
+      },
+      "group": "content",
+      "default": "klaatu physical",
+      "maxLength": 60
+    },
+    {
+      "key": "rune2",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 2 档符文",
+        "en": "Offer 2 runes"
+      },
+      "group": "content",
+      "default": "berata creature",
+      "maxLength": 60
+    },
+    {
+      "key": "rune3",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 3 档符文",
+        "en": "Offer 3 runes"
+      },
+      "group": "content",
+      "default": "elder towards",
+      "maxLength": 60
+    },
+    {
+      "key": "runeFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt"
+      },
+      "hint": {
+        "zh-CN": "默认使用原版附魔符文 minecraft:alt。缺少可用的符文图集时自动使用内嵌字体。",
+        "en": "Uses minecraft:alt by default. If its rune atlas is missing or invalid, the embedded font is used."
+      }
+    },
+    {
+      "key": "level1",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 1 档等级",
+        "en": "Offer 1 level"
+      },
+      "group": "content",
+      "default": "I",
+      "maxLength": 8
+    },
+    {
+      "key": "level2",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 2 档等级",
+        "en": "Offer 2 level"
+      },
+      "group": "content",
+      "default": "II",
+      "maxLength": 8
+    },
+    {
+      "key": "level3",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 3 档等级",
+        "en": "Offer 3 level"
+      },
+      "group": "content",
+      "default": "III",
+      "maxLength": 8
+    },
+    {
+      "key": "levelFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "等级字体",
+        "en": "Level font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "数量字体",
+        "en": "Count font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "background",
+      "type": "color",
+      "label": {
+        "zh-CN": "背景",
+        "en": "Background"
+      },
+      "group": "look",
+      "default": "#C5C5C5FF",
+      "alpha": true
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题颜色",
+        "en": "Title colour"
+      },
+      "group": "look",
+      "default": "#404040"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.5833333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.016666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.36666666666666664,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "成交音效",
+        "en": "Enchant sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.enchantment_table.use"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放入音效",
+        "en": "Place sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放入音量",
+        "en": "Place volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "lockSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "锁定音效",
+        "en": "Locked click sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "lockVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "锁定音量",
+        "en": "Locked click volume"
+      },
+      "group": "sound",
+      "default": 0.15,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {
+        "runeFont": {
+          "family": "minecraft:alt"
+        }
+      }
+    },
+    {
+      "key": "insufficient",
+      "name": {
+        "zh-CN": "材料不足",
+        "en": "Insufficient stock"
+      },
+      "params": {
+        "stock": 0,
+        "choice": 3,
+        "runeFont": {
+          "family": "minecraft:alt"
+        }
+      }
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

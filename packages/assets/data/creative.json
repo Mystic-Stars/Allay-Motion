@@ -1,0 +1,4614 @@
+{
+ "//": "创造模式物品栏（游戏 26.1.2）：各标签页的条目按 CreativeModeTabs 的顺序，生成器的数值取自游戏代码和数据包（只记 ID 和数值）。由 scratch 的脚本生成，见 docs/decisions.md“创造物品栏”。",
+ "tabs": {
+  "building": [
+   "oak_log",
+   "oak_wood",
+   "stripped_oak_log",
+   "stripped_oak_wood",
+   "oak_planks",
+   "oak_stairs",
+   "oak_slab",
+   "oak_fence",
+   "oak_fence_gate",
+   "oak_door",
+   "oak_trapdoor",
+   "oak_pressure_plate",
+   "oak_button",
+   "spruce_log",
+   "spruce_wood",
+   "stripped_spruce_log",
+   "stripped_spruce_wood",
+   "spruce_planks",
+   "spruce_stairs",
+   "spruce_slab",
+   "spruce_fence",
+   "spruce_fence_gate",
+   "spruce_door",
+   "spruce_trapdoor",
+   "spruce_pressure_plate",
+   "spruce_button",
+   "birch_log",
+   "birch_wood",
+   "stripped_birch_log",
+   "stripped_birch_wood",
+   "birch_planks",
+   "birch_stairs",
+   "birch_slab",
+   "birch_fence",
+   "birch_fence_gate",
+   "birch_door",
+   "birch_trapdoor",
+   "birch_pressure_plate",
+   "birch_button",
+   "jungle_log",
+   "jungle_wood",
+   "stripped_jungle_log",
+   "stripped_jungle_wood",
+   "jungle_planks",
+   "jungle_stairs",
+   "jungle_slab",
+   "jungle_fence",
+   "jungle_fence_gate",
+   "jungle_door",
+   "jungle_trapdoor",
+   "jungle_pressure_plate",
+   "jungle_button",
+   "acacia_log",
+   "acacia_wood",
+   "stripped_acacia_log",
+   "stripped_acacia_wood",
+   "acacia_planks",
+   "acacia_stairs",
+   "acacia_slab",
+   "acacia_fence",
+   "acacia_fence_gate",
+   "acacia_door",
+   "acacia_trapdoor",
+   "acacia_pressure_plate",
+   "acacia_button",
+   "dark_oak_log",
+   "dark_oak_wood",
+   "stripped_dark_oak_log",
+   "stripped_dark_oak_wood",
+   "dark_oak_planks",
+   "dark_oak_stairs",
+   "dark_oak_slab",
+   "dark_oak_fence",
+   "dark_oak_fence_gate",
+   "dark_oak_door",
+   "dark_oak_trapdoor",
+   "dark_oak_pressure_plate",
+   "dark_oak_button",
+   "mangrove_log",
+   "mangrove_wood",
+   "stripped_mangrove_log",
+   "stripped_mangrove_wood",
+   "mangrove_planks",
+   "mangrove_stairs",
+   "mangrove_slab",
+   "mangrove_fence",
+   "mangrove_fence_gate",
+   "mangrove_door",
+   "mangrove_trapdoor",
+   "mangrove_pressure_plate",
+   "mangrove_button",
+   "cherry_log",
+   "cherry_wood",
+   "stripped_cherry_log",
+   "stripped_cherry_wood",
+   "cherry_planks",
+   "cherry_stairs",
+   "cherry_slab",
+   "cherry_fence",
+   "cherry_fence_gate",
+   "cherry_door",
+   "cherry_trapdoor",
+   "cherry_pressure_plate",
+   "cherry_button",
+   "pale_oak_log",
+   "pale_oak_wood",
+   "stripped_pale_oak_log",
+   "stripped_pale_oak_wood",
+   "pale_oak_planks",
+   "pale_oak_stairs",
+   "pale_oak_slab",
+   "pale_oak_fence",
+   "pale_oak_fence_gate",
+   "pale_oak_door",
+   "pale_oak_trapdoor",
+   "pale_oak_pressure_plate",
+   "pale_oak_button",
+   "bamboo_block",
+   "stripped_bamboo_block",
+   "bamboo_planks",
+   "bamboo_mosaic",
+   "bamboo_stairs",
+   "bamboo_mosaic_stairs",
+   "bamboo_slab",
+   "bamboo_mosaic_slab",
+   "bamboo_fence",
+   "bamboo_fence_gate",
+   "bamboo_door",
+   "bamboo_trapdoor",
+   "bamboo_pressure_plate",
+   "bamboo_button",
+   "crimson_stem",
+   "crimson_hyphae",
+   "stripped_crimson_stem",
+   "stripped_crimson_hyphae",
+   "crimson_planks",
+   "crimson_stairs",
+   "crimson_slab",
+   "crimson_fence",
+   "crimson_fence_gate",
+   "crimson_door",
+   "crimson_trapdoor",
+   "crimson_pressure_plate",
+   "crimson_button",
+   "warped_stem",
+   "warped_hyphae",
+   "stripped_warped_stem",
+   "stripped_warped_hyphae",
+   "warped_planks",
+   "warped_stairs",
+   "warped_slab",
+   "warped_fence",
+   "warped_fence_gate",
+   "warped_door",
+   "warped_trapdoor",
+   "warped_pressure_plate",
+   "warped_button",
+   "stone",
+   "stone_stairs",
+   "stone_slab",
+   "stone_pressure_plate",
+   "stone_button",
+   "cobblestone",
+   "cobblestone_stairs",
+   "cobblestone_slab",
+   "cobblestone_wall",
+   "mossy_cobblestone",
+   "mossy_cobblestone_stairs",
+   "mossy_cobblestone_slab",
+   "mossy_cobblestone_wall",
+   "smooth_stone",
+   "smooth_stone_slab",
+   "stone_bricks",
+   "cracked_stone_bricks",
+   "stone_brick_stairs",
+   "stone_brick_slab",
+   "stone_brick_wall",
+   "chiseled_stone_bricks",
+   "mossy_stone_bricks",
+   "mossy_stone_brick_stairs",
+   "mossy_stone_brick_slab",
+   "mossy_stone_brick_wall",
+   "granite",
+   "granite_stairs",
+   "granite_slab",
+   "granite_wall",
+   "polished_granite",
+   "polished_granite_stairs",
+   "polished_granite_slab",
+   "diorite",
+   "diorite_stairs",
+   "diorite_slab",
+   "diorite_wall",
+   "polished_diorite",
+   "polished_diorite_stairs",
+   "polished_diorite_slab",
+   "andesite",
+   "andesite_stairs",
+   "andesite_slab",
+   "andesite_wall",
+   "polished_andesite",
+   "polished_andesite_stairs",
+   "polished_andesite_slab",
+   "deepslate",
+   "cobbled_deepslate",
+   "cobbled_deepslate_stairs",
+   "cobbled_deepslate_slab",
+   "cobbled_deepslate_wall",
+   "chiseled_deepslate",
+   "polished_deepslate",
+   "polished_deepslate_stairs",
+   "polished_deepslate_slab",
+   "polished_deepslate_wall",
+   "deepslate_bricks",
+   "cracked_deepslate_bricks",
+   "deepslate_brick_stairs",
+   "deepslate_brick_slab",
+   "deepslate_brick_wall",
+   "deepslate_tiles",
+   "cracked_deepslate_tiles",
+   "deepslate_tile_stairs",
+   "deepslate_tile_slab",
+   "deepslate_tile_wall",
+   "reinforced_deepslate",
+   "tuff",
+   "tuff_stairs",
+   "tuff_slab",
+   "tuff_wall",
+   "chiseled_tuff",
+   "polished_tuff",
+   "polished_tuff_stairs",
+   "polished_tuff_slab",
+   "polished_tuff_wall",
+   "tuff_bricks",
+   "tuff_brick_stairs",
+   "tuff_brick_slab",
+   "tuff_brick_wall",
+   "chiseled_tuff_bricks",
+   "bricks",
+   "brick_stairs",
+   "brick_slab",
+   "brick_wall",
+   "packed_mud",
+   "mud_bricks",
+   "mud_brick_stairs",
+   "mud_brick_slab",
+   "mud_brick_wall",
+   "resin_bricks",
+   "resin_brick_stairs",
+   "resin_brick_slab",
+   "resin_brick_wall",
+   "chiseled_resin_bricks",
+   "sandstone",
+   "sandstone_stairs",
+   "sandstone_slab",
+   "sandstone_wall",
+   "chiseled_sandstone",
+   "smooth_sandstone",
+   "smooth_sandstone_stairs",
+   "smooth_sandstone_slab",
+   "cut_sandstone",
+   "cut_sandstone_slab",
+   "red_sandstone",
+   "red_sandstone_stairs",
+   "red_sandstone_slab",
+   "red_sandstone_wall",
+   "chiseled_red_sandstone",
+   "smooth_red_sandstone",
+   "smooth_red_sandstone_stairs",
+   "smooth_red_sandstone_slab",
+   "cut_red_sandstone",
+   "cut_red_sandstone_slab",
+   "sea_lantern",
+   "prismarine",
+   "prismarine_stairs",
+   "prismarine_slab",
+   "prismarine_wall",
+   "prismarine_bricks",
+   "prismarine_brick_stairs",
+   "prismarine_brick_slab",
+   "dark_prismarine",
+   "dark_prismarine_stairs",
+   "dark_prismarine_slab",
+   "netherrack",
+   "nether_bricks",
+   "cracked_nether_bricks",
+   "nether_brick_stairs",
+   "nether_brick_slab",
+   "nether_brick_wall",
+   "nether_brick_fence",
+   "chiseled_nether_bricks",
+   "red_nether_bricks",
+   "red_nether_brick_stairs",
+   "red_nether_brick_slab",
+   "red_nether_brick_wall",
+   "basalt",
+   "smooth_basalt",
+   "polished_basalt",
+   "blackstone",
+   "gilded_blackstone",
+   "blackstone_stairs",
+   "blackstone_slab",
+   "blackstone_wall",
+   "chiseled_polished_blackstone",
+   "polished_blackstone",
+   "polished_blackstone_stairs",
+   "polished_blackstone_slab",
+   "polished_blackstone_wall",
+   "polished_blackstone_pressure_plate",
+   "polished_blackstone_button",
+   "polished_blackstone_bricks",
+   "cracked_polished_blackstone_bricks",
+   "polished_blackstone_brick_stairs",
+   "polished_blackstone_brick_slab",
+   "polished_blackstone_brick_wall",
+   "end_stone",
+   "end_stone_bricks",
+   "end_stone_brick_stairs",
+   "end_stone_brick_slab",
+   "end_stone_brick_wall",
+   "purpur_block",
+   "purpur_pillar",
+   "purpur_stairs",
+   "purpur_slab",
+   "coal_block",
+   "iron_block",
+   "iron_bars",
+   "iron_door",
+   "iron_trapdoor",
+   "heavy_weighted_pressure_plate",
+   "iron_chain",
+   "gold_block",
+   "light_weighted_pressure_plate",
+   "redstone_block",
+   "emerald_block",
+   "lapis_block",
+   "diamond_block",
+   "netherite_block",
+   "quartz_block",
+   "quartz_stairs",
+   "quartz_slab",
+   "chiseled_quartz_block",
+   "quartz_bricks",
+   "quartz_pillar",
+   "smooth_quartz",
+   "smooth_quartz_stairs",
+   "smooth_quartz_slab",
+   "amethyst_block",
+   "copper_block",
+   "chiseled_copper",
+   "copper_grate",
+   "cut_copper",
+   "cut_copper_stairs",
+   "cut_copper_slab",
+   "copper_bars",
+   "copper_door",
+   "copper_trapdoor",
+   "copper_bulb",
+   "copper_chain",
+   "exposed_copper",
+   "exposed_chiseled_copper",
+   "exposed_copper_grate",
+   "exposed_cut_copper",
+   "exposed_cut_copper_stairs",
+   "exposed_cut_copper_slab",
+   "exposed_copper_bars",
+   "exposed_copper_door",
+   "exposed_copper_trapdoor",
+   "exposed_copper_bulb",
+   "exposed_copper_chain",
+   "weathered_copper",
+   "weathered_chiseled_copper",
+   "weathered_copper_grate",
+   "weathered_cut_copper",
+   "weathered_cut_copper_stairs",
+   "weathered_cut_copper_slab",
+   "weathered_copper_bars",
+   "weathered_copper_door",
+   "weathered_copper_trapdoor",
+   "weathered_copper_bulb",
+   "weathered_copper_chain",
+   "oxidized_copper",
+   "oxidized_chiseled_copper",
+   "oxidized_copper_grate",
+   "oxidized_cut_copper",
+   "oxidized_cut_copper_stairs",
+   "oxidized_cut_copper_slab",
+   "oxidized_copper_bars",
+   "oxidized_copper_door",
+   "oxidized_copper_trapdoor",
+   "oxidized_copper_bulb",
+   "oxidized_copper_chain",
+   "waxed_copper_block",
+   "waxed_chiseled_copper",
+   "waxed_copper_grate",
+   "waxed_cut_copper",
+   "waxed_cut_copper_stairs",
+   "waxed_cut_copper_slab",
+   "waxed_copper_bars",
+   "waxed_copper_door",
+   "waxed_copper_trapdoor",
+   "waxed_copper_bulb",
+   "waxed_copper_chain",
+   "waxed_exposed_copper",
+   "waxed_exposed_chiseled_copper",
+   "waxed_exposed_copper_grate",
+   "waxed_exposed_cut_copper",
+   "waxed_exposed_cut_copper_stairs",
+   "waxed_exposed_cut_copper_slab",
+   "waxed_exposed_copper_bars",
+   "waxed_exposed_copper_door",
+   "waxed_exposed_copper_trapdoor",
+   "waxed_exposed_copper_bulb",
+   "waxed_exposed_copper_chain",
+   "waxed_weathered_copper",
+   "waxed_weathered_chiseled_copper",
+   "waxed_weathered_copper_grate",
+   "waxed_weathered_cut_copper",
+   "waxed_weathered_cut_copper_stairs",
+   "waxed_weathered_cut_copper_slab",
+   "waxed_weathered_copper_bars",
+   "waxed_weathered_copper_door",
+   "waxed_weathered_copper_trapdoor",
+   "waxed_weathered_copper_bulb",
+   "waxed_weathered_copper_chain",
+   "waxed_oxidized_copper",
+   "waxed_oxidized_chiseled_copper",
+   "waxed_oxidized_copper_grate",
+   "waxed_oxidized_cut_copper",
+   "waxed_oxidized_cut_copper_stairs",
+   "waxed_oxidized_cut_copper_slab",
+   "waxed_oxidized_copper_bars",
+   "waxed_oxidized_copper_door",
+   "waxed_oxidized_copper_trapdoor",
+   "waxed_oxidized_copper_bulb",
+   "waxed_oxidized_copper_chain"
+  ],
+  "colored": [
+   "white_wool",
+   "light_gray_wool",
+   "gray_wool",
+   "black_wool",
+   "brown_wool",
+   "red_wool",
+   "orange_wool",
+   "yellow_wool",
+   "lime_wool",
+   "green_wool",
+   "cyan_wool",
+   "light_blue_wool",
+   "blue_wool",
+   "purple_wool",
+   "magenta_wool",
+   "pink_wool",
+   "white_carpet",
+   "light_gray_carpet",
+   "gray_carpet",
+   "black_carpet",
+   "brown_carpet",
+   "red_carpet",
+   "orange_carpet",
+   "yellow_carpet",
+   "lime_carpet",
+   "green_carpet",
+   "cyan_carpet",
+   "light_blue_carpet",
+   "blue_carpet",
+   "purple_carpet",
+   "magenta_carpet",
+   "pink_carpet",
+   "terracotta",
+   "white_terracotta",
+   "light_gray_terracotta",
+   "gray_terracotta",
+   "black_terracotta",
+   "brown_terracotta",
+   "red_terracotta",
+   "orange_terracotta",
+   "yellow_terracotta",
+   "lime_terracotta",
+   "green_terracotta",
+   "cyan_terracotta",
+   "light_blue_terracotta",
+   "blue_terracotta",
+   "purple_terracotta",
+   "magenta_terracotta",
+   "pink_terracotta",
+   "white_concrete",
+   "light_gray_concrete",
+   "gray_concrete",
+   "black_concrete",
+   "brown_concrete",
+   "red_concrete",
+   "orange_concrete",
+   "yellow_concrete",
+   "lime_concrete",
+   "green_concrete",
+   "cyan_concrete",
+   "light_blue_concrete",
+   "blue_concrete",
+   "purple_concrete",
+   "magenta_concrete",
+   "pink_concrete",
+   "white_concrete_powder",
+   "light_gray_concrete_powder",
+   "gray_concrete_powder",
+   "black_concrete_powder",
+   "brown_concrete_powder",
+   "red_concrete_powder",
+   "orange_concrete_powder",
+   "yellow_concrete_powder",
+   "lime_concrete_powder",
+   "green_concrete_powder",
+   "cyan_concrete_powder",
+   "light_blue_concrete_powder",
+   "blue_concrete_powder",
+   "purple_concrete_powder",
+   "magenta_concrete_powder",
+   "pink_concrete_powder",
+   "white_glazed_terracotta",
+   "light_gray_glazed_terracotta",
+   "gray_glazed_terracotta",
+   "black_glazed_terracotta",
+   "brown_glazed_terracotta",
+   "red_glazed_terracotta",
+   "orange_glazed_terracotta",
+   "yellow_glazed_terracotta",
+   "lime_glazed_terracotta",
+   "green_glazed_terracotta",
+   "cyan_glazed_terracotta",
+   "light_blue_glazed_terracotta",
+   "blue_glazed_terracotta",
+   "purple_glazed_terracotta",
+   "magenta_glazed_terracotta",
+   "pink_glazed_terracotta",
+   "glass",
+   "tinted_glass",
+   "white_stained_glass",
+   "light_gray_stained_glass",
+   "gray_stained_glass",
+   "black_stained_glass",
+   "brown_stained_glass",
+   "red_stained_glass",
+   "orange_stained_glass",
+   "yellow_stained_glass",
+   "lime_stained_glass",
+   "green_stained_glass",
+   "cyan_stained_glass",
+   "light_blue_stained_glass",
+   "blue_stained_glass",
+   "purple_stained_glass",
+   "magenta_stained_glass",
+   "pink_stained_glass",
+   "glass_pane",
+   "white_stained_glass_pane",
+   "light_gray_stained_glass_pane",
+   "gray_stained_glass_pane",
+   "black_stained_glass_pane",
+   "brown_stained_glass_pane",
+   "red_stained_glass_pane",
+   "orange_stained_glass_pane",
+   "yellow_stained_glass_pane",
+   "lime_stained_glass_pane",
+   "green_stained_glass_pane",
+   "cyan_stained_glass_pane",
+   "light_blue_stained_glass_pane",
+   "blue_stained_glass_pane",
+   "purple_stained_glass_pane",
+   "magenta_stained_glass_pane",
+   "pink_stained_glass_pane",
+   "shulker_box",
+   "white_shulker_box",
+   "light_gray_shulker_box",
+   "gray_shulker_box",
+   "black_shulker_box",
+   "brown_shulker_box",
+   "red_shulker_box",
+   "orange_shulker_box",
+   "yellow_shulker_box",
+   "lime_shulker_box",
+   "green_shulker_box",
+   "cyan_shulker_box",
+   "light_blue_shulker_box",
+   "blue_shulker_box",
+   "purple_shulker_box",
+   "magenta_shulker_box",
+   "pink_shulker_box",
+   "white_bed",
+   "light_gray_bed",
+   "gray_bed",
+   "black_bed",
+   "brown_bed",
+   "red_bed",
+   "orange_bed",
+   "yellow_bed",
+   "lime_bed",
+   "green_bed",
+   "cyan_bed",
+   "light_blue_bed",
+   "blue_bed",
+   "purple_bed",
+   "magenta_bed",
+   "pink_bed",
+   "candle",
+   "white_candle",
+   "light_gray_candle",
+   "gray_candle",
+   "black_candle",
+   "brown_candle",
+   "red_candle",
+   "orange_candle",
+   "yellow_candle",
+   "lime_candle",
+   "green_candle",
+   "cyan_candle",
+   "light_blue_candle",
+   "blue_candle",
+   "purple_candle",
+   "magenta_candle",
+   "pink_candle",
+   "white_banner",
+   "light_gray_banner",
+   "gray_banner",
+   "black_banner",
+   "brown_banner",
+   "red_banner",
+   "orange_banner",
+   "yellow_banner",
+   "lime_banner",
+   "green_banner",
+   "cyan_banner",
+   "light_blue_banner",
+   "blue_banner",
+   "purple_banner",
+   "magenta_banner",
+   "pink_banner"
+  ],
+  "natural": [
+   "grass_block",
+   "podzol",
+   "mycelium",
+   "dirt_path",
+   "dirt",
+   "coarse_dirt",
+   "rooted_dirt",
+   "farmland",
+   "mud",
+   "clay",
+   "gravel",
+   "sand",
+   "sandstone",
+   "red_sand",
+   "red_sandstone",
+   "ice",
+   "packed_ice",
+   "blue_ice",
+   "snow_block",
+   "snow",
+   "moss_block",
+   "moss_carpet",
+   "pale_moss_block",
+   "pale_moss_carpet",
+   "pale_hanging_moss",
+   "stone",
+   "deepslate",
+   "granite",
+   "diorite",
+   "andesite",
+   "calcite",
+   "tuff",
+   "dripstone_block",
+   "pointed_dripstone",
+   "prismarine",
+   "magma_block",
+   "obsidian",
+   "crying_obsidian",
+   "netherrack",
+   "crimson_nylium",
+   "warped_nylium",
+   "soul_sand",
+   "soul_soil",
+   "bone_block",
+   "blackstone",
+   "basalt",
+   "smooth_basalt",
+   "end_stone",
+   "coal_ore",
+   "deepslate_coal_ore",
+   "iron_ore",
+   "deepslate_iron_ore",
+   "copper_ore",
+   "deepslate_copper_ore",
+   "gold_ore",
+   "deepslate_gold_ore",
+   "redstone_ore",
+   "deepslate_redstone_ore",
+   "emerald_ore",
+   "deepslate_emerald_ore",
+   "lapis_ore",
+   "deepslate_lapis_ore",
+   "diamond_ore",
+   "deepslate_diamond_ore",
+   "nether_gold_ore",
+   "nether_quartz_ore",
+   "ancient_debris",
+   "raw_iron_block",
+   "raw_copper_block",
+   "raw_gold_block",
+   "glowstone",
+   "amethyst_block",
+   "budding_amethyst",
+   "small_amethyst_bud",
+   "medium_amethyst_bud",
+   "large_amethyst_bud",
+   "amethyst_cluster",
+   "oak_log",
+   "spruce_log",
+   "birch_log",
+   "jungle_log",
+   "acacia_log",
+   "dark_oak_log",
+   "mangrove_log",
+   "mangrove_roots",
+   "muddy_mangrove_roots",
+   "cherry_log",
+   "pale_oak_log",
+   "mushroom_stem",
+   "crimson_stem",
+   "warped_stem",
+   "oak_leaves",
+   "spruce_leaves",
+   "birch_leaves",
+   "jungle_leaves",
+   "acacia_leaves",
+   "dark_oak_leaves",
+   "mangrove_leaves",
+   "cherry_leaves",
+   "pale_oak_leaves",
+   "azalea_leaves",
+   "flowering_azalea_leaves",
+   "brown_mushroom_block",
+   "red_mushroom_block",
+   "nether_wart_block",
+   "warped_wart_block",
+   "shroomlight",
+   "oak_sapling",
+   "spruce_sapling",
+   "birch_sapling",
+   "jungle_sapling",
+   "acacia_sapling",
+   "dark_oak_sapling",
+   "mangrove_propagule",
+   "cherry_sapling",
+   "pale_oak_sapling",
+   "azalea",
+   "flowering_azalea",
+   "brown_mushroom",
+   "red_mushroom",
+   "crimson_fungus",
+   "warped_fungus",
+   "short_grass",
+   "fern",
+   "short_dry_grass",
+   "bush",
+   "dead_bush",
+   "dandelion",
+   "poppy",
+   "blue_orchid",
+   "allium",
+   "azure_bluet",
+   "red_tulip",
+   "orange_tulip",
+   "white_tulip",
+   "pink_tulip",
+   "oxeye_daisy",
+   "cornflower",
+   "lily_of_the_valley",
+   "torchflower",
+   "cactus_flower",
+   "closed_eyeblossom",
+   "open_eyeblossom",
+   "wither_rose",
+   "pink_petals",
+   "wildflowers",
+   "leaf_litter",
+   "spore_blossom",
+   "firefly_bush",
+   "bamboo",
+   "sugar_cane",
+   "cactus",
+   "crimson_roots",
+   "warped_roots",
+   "nether_sprouts",
+   "weeping_vines",
+   "twisting_vines",
+   "vine",
+   "tall_grass",
+   "large_fern",
+   "tall_dry_grass",
+   "sunflower",
+   "lilac",
+   "rose_bush",
+   "peony",
+   "pitcher_plant",
+   "big_dripleaf",
+   "small_dripleaf",
+   "chorus_plant",
+   "chorus_flower",
+   "glow_lichen",
+   "hanging_roots",
+   "frogspawn",
+   "turtle_egg",
+   "sniffer_egg",
+   "dried_ghast",
+   "wheat_seeds",
+   "cocoa_beans",
+   "pumpkin_seeds",
+   "melon_seeds",
+   "beetroot_seeds",
+   "torchflower_seeds",
+   "pitcher_pod",
+   "glow_berries",
+   "sweet_berries",
+   "nether_wart",
+   "lily_pad",
+   "seagrass",
+   "sea_pickle",
+   "kelp",
+   "dried_kelp_block",
+   "tube_coral_block",
+   "brain_coral_block",
+   "bubble_coral_block",
+   "fire_coral_block",
+   "horn_coral_block",
+   "dead_tube_coral_block",
+   "dead_brain_coral_block",
+   "dead_bubble_coral_block",
+   "dead_fire_coral_block",
+   "dead_horn_coral_block",
+   "tube_coral",
+   "brain_coral",
+   "bubble_coral",
+   "fire_coral",
+   "horn_coral",
+   "dead_tube_coral",
+   "dead_brain_coral",
+   "dead_bubble_coral",
+   "dead_fire_coral",
+   "dead_horn_coral",
+   "tube_coral_fan",
+   "brain_coral_fan",
+   "bubble_coral_fan",
+   "fire_coral_fan",
+   "horn_coral_fan",
+   "dead_tube_coral_fan",
+   "dead_brain_coral_fan",
+   "dead_bubble_coral_fan",
+   "dead_fire_coral_fan",
+   "dead_horn_coral_fan",
+   "sponge",
+   "wet_sponge",
+   "melon",
+   "pumpkin",
+   "carved_pumpkin",
+   "jack_o_lantern",
+   "hay_block",
+   "bee_nest",
+   "honeycomb_block",
+   "slime_block",
+   "honey_block",
+   "resin_block",
+   "ochre_froglight",
+   "verdant_froglight",
+   "pearlescent_froglight",
+   "sculk",
+   "sculk_vein",
+   "sculk_catalyst",
+   "sculk_shrieker",
+   "sculk_sensor",
+   "cobweb",
+   "bedrock"
+  ],
+  "functional": [
+   "torch",
+   "soul_torch",
+   "copper_torch",
+   "redstone_torch",
+   "lantern",
+   "soul_lantern",
+   "copper_lantern",
+   "exposed_copper_lantern",
+   "weathered_copper_lantern",
+   "oxidized_copper_lantern",
+   "waxed_copper_lantern",
+   "waxed_exposed_copper_lantern",
+   "waxed_weathered_copper_lantern",
+   "waxed_oxidized_copper_lantern",
+   "iron_chain",
+   "copper_chain",
+   "exposed_copper_chain",
+   "weathered_copper_chain",
+   "oxidized_copper_chain",
+   "waxed_copper_chain",
+   "waxed_exposed_copper_chain",
+   "waxed_weathered_copper_chain",
+   "waxed_oxidized_copper_chain",
+   "end_rod",
+   "sea_lantern",
+   "redstone_lamp",
+   "copper_bulb",
+   "exposed_copper_bulb",
+   "weathered_copper_bulb",
+   "oxidized_copper_bulb",
+   "waxed_copper_bulb",
+   "waxed_exposed_copper_bulb",
+   "waxed_weathered_copper_bulb",
+   "waxed_oxidized_copper_bulb",
+   "glowstone",
+   "shroomlight",
+   "ochre_froglight",
+   "verdant_froglight",
+   "pearlescent_froglight",
+   "crying_obsidian",
+   "glow_lichen",
+   "magma_block",
+   "crafting_table",
+   "stonecutter",
+   "cartography_table",
+   "fletching_table",
+   "smithing_table",
+   "grindstone",
+   "loom",
+   "furnace",
+   "smoker",
+   "blast_furnace",
+   "campfire",
+   "soul_campfire",
+   "anvil",
+   "chipped_anvil",
+   "damaged_anvil",
+   "composter",
+   "note_block",
+   "jukebox",
+   "enchanting_table",
+   "end_crystal",
+   "brewing_stand",
+   "cauldron",
+   "bell",
+   "beacon",
+   "conduit",
+   "lodestone",
+   "ladder",
+   "scaffolding",
+   "bee_nest",
+   "beehive",
+   "suspicious_sand",
+   "suspicious_gravel",
+   "lightning_rod",
+   "exposed_lightning_rod",
+   "weathered_lightning_rod",
+   "oxidized_lightning_rod",
+   "waxed_lightning_rod",
+   "waxed_exposed_lightning_rod",
+   "waxed_weathered_lightning_rod",
+   "waxed_oxidized_lightning_rod",
+   "flower_pot",
+   "decorated_pot",
+   "armor_stand",
+   "item_frame",
+   "glow_item_frame",
+   "painting",
+   {
+    "gen": "paintings"
+   },
+   "bookshelf",
+   "chiseled_bookshelf",
+   "oak_shelf",
+   "spruce_shelf",
+   "birch_shelf",
+   "jungle_shelf",
+   "acacia_shelf",
+   "dark_oak_shelf",
+   "mangrove_shelf",
+   "cherry_shelf",
+   "pale_oak_shelf",
+   "bamboo_shelf",
+   "crimson_shelf",
+   "warped_shelf",
+   "lectern",
+   "tinted_glass",
+   "oak_sign",
+   "oak_hanging_sign",
+   "spruce_sign",
+   "spruce_hanging_sign",
+   "birch_sign",
+   "birch_hanging_sign",
+   "jungle_sign",
+   "jungle_hanging_sign",
+   "acacia_sign",
+   "acacia_hanging_sign",
+   "dark_oak_sign",
+   "dark_oak_hanging_sign",
+   "mangrove_sign",
+   "mangrove_hanging_sign",
+   "cherry_sign",
+   "cherry_hanging_sign",
+   "pale_oak_sign",
+   "pale_oak_hanging_sign",
+   "bamboo_sign",
+   "bamboo_hanging_sign",
+   "crimson_sign",
+   "crimson_hanging_sign",
+   "warped_sign",
+   "warped_hanging_sign",
+   "chest",
+   "copper_chest",
+   "exposed_copper_chest",
+   "weathered_copper_chest",
+   "oxidized_copper_chest",
+   "waxed_copper_chest",
+   "waxed_exposed_copper_chest",
+   "waxed_weathered_copper_chest",
+   "waxed_oxidized_copper_chest",
+   "barrel",
+   "ender_chest",
+   "shulker_box",
+   "white_shulker_box",
+   "light_gray_shulker_box",
+   "gray_shulker_box",
+   "black_shulker_box",
+   "brown_shulker_box",
+   "red_shulker_box",
+   "orange_shulker_box",
+   "yellow_shulker_box",
+   "lime_shulker_box",
+   "green_shulker_box",
+   "cyan_shulker_box",
+   "light_blue_shulker_box",
+   "blue_shulker_box",
+   "purple_shulker_box",
+   "magenta_shulker_box",
+   "pink_shulker_box",
+   "respawn_anchor",
+   "white_bed",
+   "light_gray_bed",
+   "gray_bed",
+   "black_bed",
+   "brown_bed",
+   "red_bed",
+   "orange_bed",
+   "yellow_bed",
+   "lime_bed",
+   "green_bed",
+   "cyan_bed",
+   "light_blue_bed",
+   "blue_bed",
+   "purple_bed",
+   "magenta_bed",
+   "pink_bed",
+   "candle",
+   "white_candle",
+   "light_gray_candle",
+   "gray_candle",
+   "black_candle",
+   "brown_candle",
+   "red_candle",
+   "orange_candle",
+   "yellow_candle",
+   "lime_candle",
+   "green_candle",
+   "cyan_candle",
+   "light_blue_candle",
+   "blue_candle",
+   "purple_candle",
+   "magenta_candle",
+   "pink_candle",
+   "white_banner",
+   "light_gray_banner",
+   "gray_banner",
+   "black_banner",
+   "brown_banner",
+   "red_banner",
+   "orange_banner",
+   "yellow_banner",
+   "lime_banner",
+   "green_banner",
+   "cyan_banner",
+   "light_blue_banner",
+   "blue_banner",
+   "purple_banner",
+   "magenta_banner",
+   "pink_banner",
+   {
+    "gen": "ominousBanner"
+   },
+   "skeleton_skull",
+   "wither_skeleton_skull",
+   "player_head",
+   "zombie_head",
+   "creeper_head",
+   "piglin_head",
+   "dragon_head",
+   "dragon_egg",
+   "end_portal_frame",
+   "vault",
+   "ender_eye",
+   "copper_golem_statue",
+   "exposed_copper_golem_statue",
+   "weathered_copper_golem_statue",
+   "oxidized_copper_golem_statue",
+   "waxed_copper_golem_statue",
+   "waxed_exposed_copper_golem_statue",
+   "waxed_weathered_copper_golem_statue",
+   "waxed_oxidized_copper_golem_statue",
+   "infested_stone",
+   "infested_cobblestone",
+   "infested_stone_bricks",
+   "infested_mossy_stone_bricks",
+   "infested_cracked_stone_bricks",
+   "infested_chiseled_stone_bricks",
+   "infested_deepslate"
+  ],
+  "redstone": [
+   "redstone",
+   "redstone_torch",
+   "redstone_block",
+   "repeater",
+   "comparator",
+   "target",
+   "waxed_copper_bulb",
+   "waxed_exposed_copper_bulb",
+   "waxed_weathered_copper_bulb",
+   "waxed_oxidized_copper_bulb",
+   "lever",
+   "oak_button",
+   "stone_button",
+   "oak_pressure_plate",
+   "stone_pressure_plate",
+   "light_weighted_pressure_plate",
+   "heavy_weighted_pressure_plate",
+   "sculk_sensor",
+   "calibrated_sculk_sensor",
+   "sculk_shrieker",
+   "amethyst_block",
+   "white_wool",
+   "tripwire_hook",
+   "string",
+   "lectern",
+   "daylight_detector",
+   "waxed_lightning_rod",
+   "piston",
+   "sticky_piston",
+   "slime_block",
+   "honey_block",
+   "dispenser",
+   "dropper",
+   "crafter",
+   "hopper",
+   "chest",
+   "waxed_copper_chest",
+   "barrel",
+   "chiseled_bookshelf",
+   "oak_shelf",
+   "furnace",
+   "trapped_chest",
+   "jukebox",
+   "decorated_pot",
+   "observer",
+   "note_block",
+   "composter",
+   "cauldron",
+   "rail",
+   "powered_rail",
+   "detector_rail",
+   "activator_rail",
+   "minecart",
+   "hopper_minecart",
+   "chest_minecart",
+   "furnace_minecart",
+   "tnt_minecart",
+   "oak_chest_boat",
+   "bamboo_chest_raft",
+   "oak_door",
+   "iron_door",
+   "oak_fence_gate",
+   "oak_trapdoor",
+   "iron_trapdoor",
+   "tnt",
+   "redstone_lamp",
+   "bell",
+   "big_dripleaf",
+   "armor_stand",
+   "redstone_ore"
+  ],
+  "tools": [
+   "wooden_shovel",
+   "wooden_pickaxe",
+   "wooden_axe",
+   "wooden_hoe",
+   "stone_shovel",
+   "stone_pickaxe",
+   "stone_axe",
+   "stone_hoe",
+   "copper_shovel",
+   "copper_pickaxe",
+   "copper_axe",
+   "copper_hoe",
+   "iron_shovel",
+   "iron_pickaxe",
+   "iron_axe",
+   "iron_hoe",
+   "golden_shovel",
+   "golden_pickaxe",
+   "golden_axe",
+   "golden_hoe",
+   "diamond_shovel",
+   "diamond_pickaxe",
+   "diamond_axe",
+   "diamond_hoe",
+   "netherite_shovel",
+   "netherite_pickaxe",
+   "netherite_axe",
+   "netherite_hoe",
+   "bucket",
+   "water_bucket",
+   "cod_bucket",
+   "salmon_bucket",
+   "tropical_fish_bucket",
+   "pufferfish_bucket",
+   "axolotl_bucket",
+   "tadpole_bucket",
+   "lava_bucket",
+   "powder_snow_bucket",
+   "milk_bucket",
+   "fishing_rod",
+   "flint_and_steel",
+   "fire_charge",
+   "bone_meal",
+   "shears",
+   "brush",
+   "name_tag",
+   "lead",
+   "bundle",
+   "white_bundle",
+   "light_gray_bundle",
+   "gray_bundle",
+   "black_bundle",
+   "brown_bundle",
+   "red_bundle",
+   "orange_bundle",
+   "yellow_bundle",
+   "lime_bundle",
+   "green_bundle",
+   "cyan_bundle",
+   "light_blue_bundle",
+   "blue_bundle",
+   "purple_bundle",
+   "magenta_bundle",
+   "pink_bundle",
+   "compass",
+   "recovery_compass",
+   "clock",
+   "spyglass",
+   "map",
+   "writable_book",
+   "wind_charge",
+   "ender_pearl",
+   "ender_eye",
+   "elytra",
+   {
+    "gen": "fireworks"
+   },
+   "saddle",
+   "white_harness",
+   "light_gray_harness",
+   "gray_harness",
+   "black_harness",
+   "brown_harness",
+   "red_harness",
+   "orange_harness",
+   "yellow_harness",
+   "lime_harness",
+   "green_harness",
+   "cyan_harness",
+   "light_blue_harness",
+   "blue_harness",
+   "purple_harness",
+   "magenta_harness",
+   "pink_harness",
+   "carrot_on_a_stick",
+   "warped_fungus_on_a_stick",
+   "oak_boat",
+   "oak_chest_boat",
+   "spruce_boat",
+   "spruce_chest_boat",
+   "birch_boat",
+   "birch_chest_boat",
+   "jungle_boat",
+   "jungle_chest_boat",
+   "acacia_boat",
+   "acacia_chest_boat",
+   "dark_oak_boat",
+   "dark_oak_chest_boat",
+   "mangrove_boat",
+   "mangrove_chest_boat",
+   "cherry_boat",
+   "cherry_chest_boat",
+   "pale_oak_boat",
+   "pale_oak_chest_boat",
+   "bamboo_raft",
+   "bamboo_chest_raft",
+   "rail",
+   "powered_rail",
+   "detector_rail",
+   "activator_rail",
+   "minecart",
+   "hopper_minecart",
+   "chest_minecart",
+   "furnace_minecart",
+   "tnt_minecart",
+   {
+    "gen": "instruments",
+    "item": "goat_horn"
+   },
+   "music_disc_13",
+   "music_disc_cat",
+   "music_disc_blocks",
+   "music_disc_chirp",
+   "music_disc_far",
+   "music_disc_mall",
+   "music_disc_mellohi",
+   "music_disc_stal",
+   "music_disc_strad",
+   "music_disc_ward",
+   "music_disc_11",
+   "music_disc_creator_music_box",
+   "music_disc_wait",
+   "music_disc_creator",
+   "music_disc_precipice",
+   "music_disc_otherside",
+   "music_disc_relic",
+   "music_disc_5",
+   "music_disc_pigstep",
+   "music_disc_tears",
+   "music_disc_lava_chicken"
+  ],
+  "combat": [
+   "wooden_sword",
+   "stone_sword",
+   "copper_sword",
+   "iron_sword",
+   "golden_sword",
+   "diamond_sword",
+   "netherite_sword",
+   "wooden_spear",
+   "stone_spear",
+   "copper_spear",
+   "iron_spear",
+   "golden_spear",
+   "diamond_spear",
+   "netherite_spear",
+   "wooden_axe",
+   "stone_axe",
+   "copper_axe",
+   "iron_axe",
+   "golden_axe",
+   "diamond_axe",
+   "netherite_axe",
+   "trident",
+   "mace",
+   "shield",
+   "leather_helmet",
+   "leather_chestplate",
+   "leather_leggings",
+   "leather_boots",
+   "copper_helmet",
+   "copper_chestplate",
+   "copper_leggings",
+   "copper_boots",
+   "chainmail_helmet",
+   "chainmail_chestplate",
+   "chainmail_leggings",
+   "chainmail_boots",
+   "iron_helmet",
+   "iron_chestplate",
+   "iron_leggings",
+   "iron_boots",
+   "golden_helmet",
+   "golden_chestplate",
+   "golden_leggings",
+   "golden_boots",
+   "diamond_helmet",
+   "diamond_chestplate",
+   "diamond_leggings",
+   "diamond_boots",
+   "netherite_helmet",
+   "netherite_chestplate",
+   "netherite_leggings",
+   "netherite_boots",
+   "turtle_helmet",
+   "leather_horse_armor",
+   "copper_horse_armor",
+   "iron_horse_armor",
+   "golden_horse_armor",
+   "diamond_horse_armor",
+   "netherite_horse_armor",
+   "wolf_armor",
+   "copper_nautilus_armor",
+   "iron_nautilus_armor",
+   "golden_nautilus_armor",
+   "diamond_nautilus_armor",
+   "netherite_nautilus_armor",
+   "totem_of_undying",
+   "tnt",
+   "end_crystal",
+   "snowball",
+   "egg",
+   "brown_egg",
+   "blue_egg",
+   "wind_charge",
+   "bow",
+   "crossbow",
+   {
+    "gen": "fireworks"
+   },
+   "arrow",
+   "spectral_arrow",
+   {
+    "gen": "potions",
+    "item": "tipped_arrow"
+   }
+  ],
+  "food": [
+   "apple",
+   "golden_apple",
+   "enchanted_golden_apple",
+   "melon_slice",
+   "sweet_berries",
+   "glow_berries",
+   "chorus_fruit",
+   "carrot",
+   "golden_carrot",
+   "potato",
+   "baked_potato",
+   "poisonous_potato",
+   "beetroot",
+   "golden_dandelion",
+   "dried_kelp",
+   "beef",
+   "cooked_beef",
+   "porkchop",
+   "cooked_porkchop",
+   "mutton",
+   "cooked_mutton",
+   "chicken",
+   "cooked_chicken",
+   "rabbit",
+   "cooked_rabbit",
+   "cod",
+   "cooked_cod",
+   "salmon",
+   "cooked_salmon",
+   "tropical_fish",
+   "pufferfish",
+   "bread",
+   "cookie",
+   "cake",
+   "pumpkin_pie",
+   "rotten_flesh",
+   "spider_eye",
+   "mushroom_stew",
+   "beetroot_soup",
+   "rabbit_stew",
+   {
+    "gen": "stews"
+   },
+   "milk_bucket",
+   "honey_bottle",
+   {
+    "gen": "ominousBottles"
+   },
+   {
+    "gen": "potions",
+    "item": "potion"
+   },
+   {
+    "gen": "potions",
+    "item": "splash_potion"
+   },
+   {
+    "gen": "potions",
+    "item": "lingering_potion"
+   }
+  ],
+  "ingredients": [
+   "coal",
+   "charcoal",
+   "raw_copper",
+   "raw_iron",
+   "raw_gold",
+   "emerald",
+   "lapis_lazuli",
+   "diamond",
+   "ancient_debris",
+   "quartz",
+   "amethyst_shard",
+   "copper_nugget",
+   "iron_nugget",
+   "gold_nugget",
+   "copper_ingot",
+   "iron_ingot",
+   "gold_ingot",
+   "netherite_scrap",
+   "netherite_ingot",
+   "stick",
+   "flint",
+   "wheat",
+   "bone",
+   "bone_meal",
+   "string",
+   "feather",
+   "snowball",
+   "egg",
+   "brown_egg",
+   "blue_egg",
+   "leather",
+   "rabbit_hide",
+   "honeycomb",
+   "resin_clump",
+   "ink_sac",
+   "glow_ink_sac",
+   "turtle_scute",
+   "armadillo_scute",
+   "slime_ball",
+   "clay_ball",
+   "prismarine_shard",
+   "prismarine_crystals",
+   "nautilus_shell",
+   "heart_of_the_sea",
+   "fire_charge",
+   "blaze_rod",
+   "breeze_rod",
+   "heavy_core",
+   "nether_star",
+   "ender_pearl",
+   "ender_eye",
+   "shulker_shell",
+   "popped_chorus_fruit",
+   "echo_shard",
+   "disc_fragment_5",
+   "white_dye",
+   "light_gray_dye",
+   "gray_dye",
+   "black_dye",
+   "brown_dye",
+   "red_dye",
+   "orange_dye",
+   "yellow_dye",
+   "lime_dye",
+   "green_dye",
+   "cyan_dye",
+   "light_blue_dye",
+   "blue_dye",
+   "purple_dye",
+   "magenta_dye",
+   "pink_dye",
+   "bowl",
+   "brick",
+   "nether_brick",
+   "resin_brick",
+   "paper",
+   "book",
+   "firework_star",
+   "glass_bottle",
+   "nether_wart",
+   "redstone",
+   "glowstone_dust",
+   "gunpowder",
+   "dragon_breath",
+   "fermented_spider_eye",
+   "blaze_powder",
+   "sugar",
+   "rabbit_foot",
+   "glistering_melon_slice",
+   "spider_eye",
+   "pufferfish",
+   "magma_cream",
+   "golden_carrot",
+   "ghast_tear",
+   "turtle_helmet",
+   "phantom_membrane",
+   "field_masoned_banner_pattern",
+   "bordure_indented_banner_pattern",
+   "flower_banner_pattern",
+   "creeper_banner_pattern",
+   "skull_banner_pattern",
+   "mojang_banner_pattern",
+   "globe_banner_pattern",
+   "piglin_banner_pattern",
+   "flow_banner_pattern",
+   "guster_banner_pattern",
+   "angler_pottery_sherd",
+   "archer_pottery_sherd",
+   "arms_up_pottery_sherd",
+   "blade_pottery_sherd",
+   "brewer_pottery_sherd",
+   "burn_pottery_sherd",
+   "danger_pottery_sherd",
+   "explorer_pottery_sherd",
+   "flow_pottery_sherd",
+   "friend_pottery_sherd",
+   "guster_pottery_sherd",
+   "heart_pottery_sherd",
+   "heartbreak_pottery_sherd",
+   "howl_pottery_sherd",
+   "miner_pottery_sherd",
+   "mourner_pottery_sherd",
+   "plenty_pottery_sherd",
+   "prize_pottery_sherd",
+   "scrape_pottery_sherd",
+   "sheaf_pottery_sherd",
+   "shelter_pottery_sherd",
+   "skull_pottery_sherd",
+   "snort_pottery_sherd",
+   "netherite_upgrade_smithing_template",
+   "sentry_armor_trim_smithing_template",
+   "vex_armor_trim_smithing_template",
+   "wild_armor_trim_smithing_template",
+   "coast_armor_trim_smithing_template",
+   "dune_armor_trim_smithing_template",
+   "wayfinder_armor_trim_smithing_template",
+   "raiser_armor_trim_smithing_template",
+   "shaper_armor_trim_smithing_template",
+   "host_armor_trim_smithing_template",
+   "ward_armor_trim_smithing_template",
+   "silence_armor_trim_smithing_template",
+   "tide_armor_trim_smithing_template",
+   "snout_armor_trim_smithing_template",
+   "rib_armor_trim_smithing_template",
+   "eye_armor_trim_smithing_template",
+   "spire_armor_trim_smithing_template",
+   "flow_armor_trim_smithing_template",
+   "bolt_armor_trim_smithing_template",
+   "experience_bottle",
+   "trial_key",
+   "ominous_trial_key",
+   {
+    "gen": "enchantedBooksMax",
+    "vis": "parent"
+   },
+   {
+    "gen": "enchantedBooksAll",
+    "vis": "search"
+   }
+  ],
+  "spawnEggs": [
+   "spawner",
+   "trial_spawner",
+   "creaking_heart",
+   "chicken_spawn_egg",
+   "cow_spawn_egg",
+   "pig_spawn_egg",
+   "sheep_spawn_egg",
+   "camel_spawn_egg",
+   "donkey_spawn_egg",
+   "horse_spawn_egg",
+   "mule_spawn_egg",
+   "cat_spawn_egg",
+   "parrot_spawn_egg",
+   "wolf_spawn_egg",
+   "armadillo_spawn_egg",
+   "bat_spawn_egg",
+   "bee_spawn_egg",
+   "fox_spawn_egg",
+   "goat_spawn_egg",
+   "llama_spawn_egg",
+   "ocelot_spawn_egg",
+   "panda_spawn_egg",
+   "polar_bear_spawn_egg",
+   "rabbit_spawn_egg",
+   "axolotl_spawn_egg",
+   "cod_spawn_egg",
+   "dolphin_spawn_egg",
+   "frog_spawn_egg",
+   "glow_squid_spawn_egg",
+   "nautilus_spawn_egg",
+   "pufferfish_spawn_egg",
+   "salmon_spawn_egg",
+   "squid_spawn_egg",
+   "tadpole_spawn_egg",
+   "tropical_fish_spawn_egg",
+   "turtle_spawn_egg",
+   "allay_spawn_egg",
+   "mooshroom_spawn_egg",
+   "sniffer_spawn_egg",
+   "copper_golem_spawn_egg",
+   "iron_golem_spawn_egg",
+   "snow_golem_spawn_egg",
+   "trader_llama_spawn_egg",
+   "villager_spawn_egg",
+   "wandering_trader_spawn_egg",
+   "bogged_spawn_egg",
+   "camel_husk_spawn_egg",
+   "drowned_spawn_egg",
+   "husk_spawn_egg",
+   "parched_spawn_egg",
+   "skeleton_spawn_egg",
+   "skeleton_horse_spawn_egg",
+   "stray_spawn_egg",
+   "zombie_spawn_egg",
+   "zombie_horse_spawn_egg",
+   "zombie_nautilus_spawn_egg",
+   "zombie_villager_spawn_egg",
+   "cave_spider_spawn_egg",
+   "spider_spawn_egg",
+   "breeze_spawn_egg",
+   "creaking_spawn_egg",
+   "creeper_spawn_egg",
+   "elder_guardian_spawn_egg",
+   "guardian_spawn_egg",
+   "phantom_spawn_egg",
+   "silverfish_spawn_egg",
+   "slime_spawn_egg",
+   "warden_spawn_egg",
+   "witch_spawn_egg",
+   "evoker_spawn_egg",
+   "pillager_spawn_egg",
+   "ravager_spawn_egg",
+   "vex_spawn_egg",
+   "vindicator_spawn_egg",
+   "blaze_spawn_egg",
+   "ghast_spawn_egg",
+   "happy_ghast_spawn_egg",
+   "hoglin_spawn_egg",
+   "magma_cube_spawn_egg",
+   "piglin_spawn_egg",
+   "piglin_brute_spawn_egg",
+   "strider_spawn_egg",
+   "wither_skeleton_spawn_egg",
+   "zoglin_spawn_egg",
+   "zombified_piglin_spawn_egg",
+   "enderman_spawn_egg",
+   "endermite_spawn_egg",
+   "shulker_spawn_egg"
+  ]
+ },
+ "effects": {
+  "speed": {
+   "category": "beneficial",
+   "color": "#33EBFF",
+   "mods": [
+    {
+     "attribute": "movement_speed",
+     "amount": 0.2,
+     "op": "ADD_MULTIPLIED_TOTAL"
+    }
+   ]
+  },
+  "slowness": {
+   "category": "harmful",
+   "color": "#8BAFE0",
+   "mods": [
+    {
+     "attribute": "movement_speed",
+     "amount": -0.15,
+     "op": "ADD_MULTIPLIED_TOTAL"
+    }
+   ]
+  },
+  "haste": {
+   "category": "beneficial",
+   "color": "#D9C043",
+   "mods": [
+    {
+     "attribute": "attack_speed",
+     "amount": 0.1,
+     "op": "ADD_MULTIPLIED_TOTAL"
+    }
+   ]
+  },
+  "mining_fatigue": {
+   "category": "harmful",
+   "color": "#4A4217",
+   "mods": [
+    {
+     "attribute": "attack_speed",
+     "amount": -0.1,
+     "op": "ADD_MULTIPLIED_TOTAL"
+    }
+   ]
+  },
+  "strength": {
+   "category": "beneficial",
+   "color": "#FFC700",
+   "mods": [
+    {
+     "attribute": "attack_damage",
+     "amount": 3,
+     "op": "ADD_VALUE"
+    }
+   ]
+  },
+  "instant_health": {
+   "category": "beneficial",
+   "color": "#F82423"
+  },
+  "instant_damage": {
+   "category": "harmful",
+   "color": "#A9656A"
+  },
+  "jump_boost": {
+   "category": "beneficial",
+   "color": "#FDFF84",
+   "mods": [
+    {
+     "attribute": "safe_fall_distance",
+     "amount": 1,
+     "op": "ADD_VALUE"
+    }
+   ]
+  },
+  "nausea": {
+   "category": "harmful",
+   "color": "#551D4A"
+  },
+  "regeneration": {
+   "category": "beneficial",
+   "color": "#CD5CAB"
+  },
+  "resistance": {
+   "category": "beneficial",
+   "color": "#9146F0"
+  },
+  "fire_resistance": {
+   "category": "beneficial",
+   "color": "#FF9900"
+  },
+  "water_breathing": {
+   "category": "beneficial",
+   "color": "#98DAC0"
+  },
+  "invisibility": {
+   "category": "beneficial",
+   "color": "#F6F6F6"
+  },
+  "blindness": {
+   "category": "harmful",
+   "color": "#1F1F23"
+  },
+  "night_vision": {
+   "category": "beneficial",
+   "color": "#C2FF66"
+  },
+  "hunger": {
+   "category": "harmful",
+   "color": "#587653"
+  },
+  "weakness": {
+   "category": "harmful",
+   "color": "#484D48",
+   "mods": [
+    {
+     "attribute": "attack_damage",
+     "amount": -4,
+     "op": "ADD_VALUE"
+    }
+   ]
+  },
+  "poison": {
+   "category": "harmful",
+   "color": "#87A363"
+  },
+  "wither": {
+   "category": "harmful",
+   "color": "#736156"
+  },
+  "health_boost": {
+   "category": "beneficial",
+   "color": "#F87D23",
+   "mods": [
+    {
+     "attribute": "max_health",
+     "amount": 4,
+     "op": "ADD_VALUE"
+    }
+   ]
+  },
+  "absorption": {
+   "category": "beneficial",
+   "color": "#2552A5",
+   "mods": [
+    {
+     "attribute": "max_absorption",
+     "amount": 4,
+     "op": "ADD_VALUE"
+    }
+   ]
+  },
+  "saturation": {
+   "category": "beneficial",
+   "color": "#F82423"
+  },
+  "glowing": {
+   "category": "neutral",
+   "color": "#94A061"
+  },
+  "levitation": {
+   "category": "harmful",
+   "color": "#CEFFFF"
+  },
+  "luck": {
+   "category": "beneficial",
+   "color": "#59C106",
+   "mods": [
+    {
+     "attribute": "luck",
+     "amount": 1,
+     "op": "ADD_VALUE"
+    }
+   ]
+  },
+  "unluck": {
+   "category": "harmful",
+   "color": "#C0A44D",
+   "mods": [
+    {
+     "attribute": "luck",
+     "amount": -1,
+     "op": "ADD_VALUE"
+    }
+   ]
+  },
+  "slow_falling": {
+   "category": "beneficial",
+   "color": "#F3CFB9"
+  },
+  "conduit_power": {
+   "category": "beneficial",
+   "color": "#1DC2D1"
+  },
+  "dolphins_grace": {
+   "category": "beneficial",
+   "color": "#88A3BE"
+  },
+  "bad_omen": {
+   "category": "neutral",
+   "color": "#0B6138"
+  },
+  "hero_of_the_village": {
+   "category": "beneficial",
+   "color": "#44FF44"
+  },
+  "darkness": {
+   "category": "harmful",
+   "color": "#292721"
+  },
+  "trial_omen": {
+   "category": "neutral",
+   "color": "#16A6A6"
+  },
+  "raid_omen": {
+   "category": "neutral",
+   "color": "#DE4058"
+  },
+  "wind_charged": {
+   "category": "harmful",
+   "color": "#BDC9FF"
+  },
+  "weaving": {
+   "category": "harmful",
+   "color": "#78695A"
+  },
+  "oozing": {
+   "category": "harmful",
+   "color": "#99FFA3"
+  },
+  "infested": {
+   "category": "harmful",
+   "color": "#8C9B8C"
+  },
+  "breath_of_the_nautilus": {
+   "category": "beneficial",
+   "color": "#00FFEE"
+  }
+ },
+ "potions": [
+  {
+   "id": "water"
+  },
+  {
+   "id": "mundane"
+  },
+  {
+   "id": "thick"
+  },
+  {
+   "id": "awkward"
+  },
+  {
+   "id": "night_vision",
+   "effects": [
+    {
+     "effect": "night_vision",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_night_vision",
+   "name": "night_vision",
+   "effects": [
+    {
+     "effect": "night_vision",
+     "duration": 9600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "invisibility",
+   "effects": [
+    {
+     "effect": "invisibility",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_invisibility",
+   "name": "invisibility",
+   "effects": [
+    {
+     "effect": "invisibility",
+     "duration": 9600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "leaping",
+   "effects": [
+    {
+     "effect": "jump_boost",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_leaping",
+   "name": "leaping",
+   "effects": [
+    {
+     "effect": "jump_boost",
+     "duration": 9600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_leaping",
+   "name": "leaping",
+   "effects": [
+    {
+     "effect": "jump_boost",
+     "duration": 1800,
+     "amplifier": 1
+    }
+   ]
+  },
+  {
+   "id": "fire_resistance",
+   "effects": [
+    {
+     "effect": "fire_resistance",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_fire_resistance",
+   "name": "fire_resistance",
+   "effects": [
+    {
+     "effect": "fire_resistance",
+     "duration": 9600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "swiftness",
+   "effects": [
+    {
+     "effect": "speed",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_swiftness",
+   "name": "swiftness",
+   "effects": [
+    {
+     "effect": "speed",
+     "duration": 9600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_swiftness",
+   "name": "swiftness",
+   "effects": [
+    {
+     "effect": "speed",
+     "duration": 1800,
+     "amplifier": 1
+    }
+   ]
+  },
+  {
+   "id": "slowness",
+   "effects": [
+    {
+     "effect": "slowness",
+     "duration": 1800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_slowness",
+   "name": "slowness",
+   "effects": [
+    {
+     "effect": "slowness",
+     "duration": 4800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_slowness",
+   "name": "slowness",
+   "effects": [
+    {
+     "effect": "slowness",
+     "duration": 400,
+     "amplifier": 3
+    }
+   ]
+  },
+  {
+   "id": "turtle_master",
+   "effects": [
+    {
+     "effect": "slowness",
+     "duration": 400,
+     "amplifier": 3
+    },
+    {
+     "effect": "resistance",
+     "duration": 400,
+     "amplifier": 2
+    }
+   ]
+  },
+  {
+   "id": "long_turtle_master",
+   "name": "turtle_master",
+   "effects": [
+    {
+     "effect": "slowness",
+     "duration": 800,
+     "amplifier": 3
+    },
+    {
+     "effect": "resistance",
+     "duration": 800,
+     "amplifier": 2
+    }
+   ]
+  },
+  {
+   "id": "strong_turtle_master",
+   "name": "turtle_master",
+   "effects": [
+    {
+     "effect": "slowness",
+     "duration": 400,
+     "amplifier": 5
+    },
+    {
+     "effect": "resistance",
+     "duration": 400,
+     "amplifier": 3
+    }
+   ]
+  },
+  {
+   "id": "water_breathing",
+   "effects": [
+    {
+     "effect": "water_breathing",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_water_breathing",
+   "name": "water_breathing",
+   "effects": [
+    {
+     "effect": "water_breathing",
+     "duration": 9600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "healing",
+   "effects": [
+    {
+     "effect": "instant_health",
+     "duration": 1,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_healing",
+   "name": "healing",
+   "effects": [
+    {
+     "effect": "instant_health",
+     "duration": 1,
+     "amplifier": 1
+    }
+   ]
+  },
+  {
+   "id": "harming",
+   "effects": [
+    {
+     "effect": "instant_damage",
+     "duration": 1,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_harming",
+   "name": "harming",
+   "effects": [
+    {
+     "effect": "instant_damage",
+     "duration": 1,
+     "amplifier": 1
+    }
+   ]
+  },
+  {
+   "id": "poison",
+   "effects": [
+    {
+     "effect": "poison",
+     "duration": 900,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_poison",
+   "name": "poison",
+   "effects": [
+    {
+     "effect": "poison",
+     "duration": 1800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_poison",
+   "name": "poison",
+   "effects": [
+    {
+     "effect": "poison",
+     "duration": 432,
+     "amplifier": 1
+    }
+   ]
+  },
+  {
+   "id": "regeneration",
+   "effects": [
+    {
+     "effect": "regeneration",
+     "duration": 900,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_regeneration",
+   "name": "regeneration",
+   "effects": [
+    {
+     "effect": "regeneration",
+     "duration": 1800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_regeneration",
+   "name": "regeneration",
+   "effects": [
+    {
+     "effect": "regeneration",
+     "duration": 450,
+     "amplifier": 1
+    }
+   ]
+  },
+  {
+   "id": "strength",
+   "effects": [
+    {
+     "effect": "strength",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_strength",
+   "name": "strength",
+   "effects": [
+    {
+     "effect": "strength",
+     "duration": 9600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "strong_strength",
+   "name": "strength",
+   "effects": [
+    {
+     "effect": "strength",
+     "duration": 1800,
+     "amplifier": 1
+    }
+   ]
+  },
+  {
+   "id": "weakness",
+   "effects": [
+    {
+     "effect": "weakness",
+     "duration": 1800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_weakness",
+   "name": "weakness",
+   "effects": [
+    {
+     "effect": "weakness",
+     "duration": 4800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "luck",
+   "effects": [
+    {
+     "effect": "luck",
+     "duration": 6000,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "slow_falling",
+   "effects": [
+    {
+     "effect": "slow_falling",
+     "duration": 1800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "long_slow_falling",
+   "name": "slow_falling",
+   "effects": [
+    {
+     "effect": "slow_falling",
+     "duration": 4800,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "wind_charged",
+   "effects": [
+    {
+     "effect": "wind_charged",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "weaving",
+   "effects": [
+    {
+     "effect": "weaving",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "oozing",
+   "effects": [
+    {
+     "effect": "oozing",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  },
+  {
+   "id": "infested",
+   "effects": [
+    {
+     "effect": "infested",
+     "duration": 3600,
+     "amplifier": 0
+    }
+   ]
+  }
+ ],
+ "enchantments": {
+  "aqua_affinity": 1,
+  "bane_of_arthropods": 5,
+  "binding_curse": 1,
+  "blast_protection": 4,
+  "breach": 4,
+  "channeling": 1,
+  "density": 5,
+  "depth_strider": 3,
+  "efficiency": 5,
+  "feather_falling": 4,
+  "fire_aspect": 2,
+  "fire_protection": 4,
+  "flame": 1,
+  "fortune": 3,
+  "frost_walker": 2,
+  "impaling": 5,
+  "infinity": 1,
+  "knockback": 2,
+  "looting": 3,
+  "loyalty": 3,
+  "luck_of_the_sea": 3,
+  "lunge": 3,
+  "lure": 3,
+  "mending": 1,
+  "multishot": 1,
+  "piercing": 4,
+  "power": 5,
+  "projectile_protection": 4,
+  "protection": 4,
+  "punch": 2,
+  "quick_charge": 3,
+  "respiration": 3,
+  "riptide": 3,
+  "sharpness": 5,
+  "silk_touch": 1,
+  "smite": 5,
+  "soul_speed": 3,
+  "sweeping_edge": 3,
+  "swift_sneak": 3,
+  "thorns": 3,
+  "unbreaking": 3,
+  "vanishing_curse": 1,
+  "wind_burst": 3
+ },
+ "curses": [
+  "binding_curse",
+  "vanishing_curse"
+ ],
+ "goatHorns": [
+  "ponder_goat_horn",
+  "sing_goat_horn",
+  "seek_goat_horn",
+  "feel_goat_horn",
+  "admire_goat_horn",
+  "call_goat_horn",
+  "yearn_goat_horn",
+  "dream_goat_horn"
+ ],
+ "paintings": [
+  {
+   "id": "alban",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "aztec",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "aztec2",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "bomb",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "kebab",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "meditative",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "plant",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "wasteland",
+   "width": 1,
+   "height": 1
+  },
+  {
+   "id": "graham",
+   "width": 1,
+   "height": 2
+  },
+  {
+   "id": "prairie_ride",
+   "width": 1,
+   "height": 2
+  },
+  {
+   "id": "wanderer",
+   "width": 1,
+   "height": 2
+  },
+  {
+   "id": "courbet",
+   "width": 2,
+   "height": 1
+  },
+  {
+   "id": "creebet",
+   "width": 2,
+   "height": 1
+  },
+  {
+   "id": "pool",
+   "width": 2,
+   "height": 1
+  },
+  {
+   "id": "sea",
+   "width": 2,
+   "height": 1
+  },
+  {
+   "id": "sunset",
+   "width": 2,
+   "height": 1
+  },
+  {
+   "id": "baroque",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "bust",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "humble",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "match",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "skull_and_roses",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "stage",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "void",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "wither",
+   "width": 2,
+   "height": 2
+  },
+  {
+   "id": "changing",
+   "width": 4,
+   "height": 2
+  },
+  {
+   "id": "fighters",
+   "width": 4,
+   "height": 2
+  },
+  {
+   "id": "finding",
+   "width": 4,
+   "height": 2
+  },
+  {
+   "id": "lowmist",
+   "width": 4,
+   "height": 2
+  },
+  {
+   "id": "passage",
+   "width": 4,
+   "height": 2
+  },
+  {
+   "id": "bouquet",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "cavebird",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "cotan",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "dennis",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "endboss",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "fern",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "owlemons",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "sunflowers",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "tides",
+   "width": 3,
+   "height": 3
+  },
+  {
+   "id": "backyard",
+   "width": 3,
+   "height": 4
+  },
+  {
+   "id": "pond",
+   "width": 3,
+   "height": 4
+  },
+  {
+   "id": "donkey_kong",
+   "width": 4,
+   "height": 3
+  },
+  {
+   "id": "skeleton",
+   "width": 4,
+   "height": 3
+  },
+  {
+   "id": "burning_skull",
+   "width": 4,
+   "height": 4
+  },
+  {
+   "id": "orb",
+   "width": 4,
+   "height": 4
+  },
+  {
+   "id": "pigscene",
+   "width": 4,
+   "height": 4
+  },
+  {
+   "id": "pointer",
+   "width": 4,
+   "height": 4
+  },
+  {
+   "id": "unpacked",
+   "width": 4,
+   "height": 4
+  }
+ ],
+ "paintingAuthors": {
+  "alban": "painting.minecraft.alban.author",
+  "aztec": "painting.minecraft.aztec.author",
+  "aztec2": "painting.minecraft.aztec2.author",
+  "backyard": "painting.minecraft.backyard.author",
+  "baroque": "painting.minecraft.baroque.author",
+  "bomb": "painting.minecraft.bomb.author",
+  "bouquet": "painting.minecraft.bouquet.author",
+  "burning_skull": "painting.minecraft.burning_skull.author",
+  "bust": "painting.minecraft.bust.author",
+  "cavebird": "painting.minecraft.cavebird.author",
+  "changing": "painting.minecraft.changing.author",
+  "cotan": "painting.minecraft.cotan.author",
+  "courbet": "painting.minecraft.courbet.author",
+  "creebet": "painting.minecraft.creebet.author",
+  "dennis": "painting.minecraft.dennis.author",
+  "donkey_kong": "painting.minecraft.donkey_kong.author",
+  "endboss": "painting.minecraft.endboss.author",
+  "fern": "painting.minecraft.fern.author",
+  "fighters": "painting.minecraft.fighters.author",
+  "finding": "painting.minecraft.finding.author",
+  "graham": "painting.minecraft.graham.author",
+  "humble": "painting.minecraft.humble.author",
+  "kebab": "painting.minecraft.kebab.author",
+  "lowmist": "painting.minecraft.lowmist.author",
+  "match": "painting.minecraft.match.author",
+  "meditative": "painting.minecraft.meditative.author",
+  "orb": "painting.minecraft.orb.author",
+  "owlemons": "painting.minecraft.owlemons.author",
+  "passage": "painting.minecraft.passage.author",
+  "pigscene": "painting.minecraft.pigscene.author",
+  "plant": "painting.minecraft.plant.author",
+  "pointer": "painting.minecraft.pointer.author",
+  "pond": "painting.minecraft.pond.author",
+  "pool": "painting.minecraft.pool.author",
+  "prairie_ride": "painting.minecraft.prairie_ride.author",
+  "sea": "painting.minecraft.sea.author",
+  "skeleton": "painting.minecraft.skeleton.author",
+  "skull_and_roses": "painting.minecraft.skull_and_roses.author",
+  "stage": "painting.minecraft.stage.author",
+  "sunflowers": "painting.minecraft.sunflowers.author",
+  "sunset": "painting.minecraft.sunset.author",
+  "tides": "painting.minecraft.tides.author",
+  "unpacked": "painting.minecraft.unpacked.author",
+  "void": "painting.minecraft.void.author",
+  "wanderer": "painting.minecraft.wanderer.author",
+  "wasteland": "painting.minecraft.wasteland.author"
+ },
+ "stews": [
+  {
+   "effect": "saturation",
+   "duration": 7
+  },
+  {
+   "effect": "blindness",
+   "duration": 220
+  },
+  {
+   "effect": "nausea",
+   "duration": 140
+  },
+  {
+   "effect": "night_vision",
+   "duration": 100
+  },
+  {
+   "effect": "fire_resistance",
+   "duration": 60
+  },
+  {
+   "effect": "weakness",
+   "duration": 140
+  },
+  {
+   "effect": "regeneration",
+   "duration": 140
+  },
+  {
+   "effect": "jump_boost",
+   "duration": 100
+  },
+  {
+   "effect": "poison",
+   "duration": 220
+  },
+  {
+   "effect": "wither",
+   "duration": 140
+  }
+ ],
+ "rarity": {
+  "angler_pottery_sherd": "uncommon",
+  "archer_pottery_sherd": "uncommon",
+  "arms_up_pottery_sherd": "uncommon",
+  "barrier": "epic",
+  "beacon": "rare",
+  "blade_pottery_sherd": "uncommon",
+  "bolt_armor_trim_smithing_template": "uncommon",
+  "brewer_pottery_sherd": "uncommon",
+  "burn_pottery_sherd": "uncommon",
+  "chain_command_block": "epic",
+  "chainmail_boots": "uncommon",
+  "chainmail_chestplate": "uncommon",
+  "chainmail_helmet": "uncommon",
+  "chainmail_leggings": "uncommon",
+  "coast_armor_trim_smithing_template": "uncommon",
+  "command_block": "epic",
+  "command_block_minecart": "epic",
+  "conduit": "uncommon",
+  "creeper_banner_pattern": "uncommon",
+  "creeper_head": "uncommon",
+  "danger_pottery_sherd": "uncommon",
+  "debug_stick": "epic",
+  "disc_fragment_5": "uncommon",
+  "dragon_breath": "uncommon",
+  "dragon_egg": "epic",
+  "dragon_head": "epic",
+  "dune_armor_trim_smithing_template": "uncommon",
+  "echo_shard": "uncommon",
+  "elytra": "epic",
+  "enchanted_book": "rare",
+  "enchanted_golden_apple": "rare",
+  "experience_bottle": "uncommon",
+  "explorer_pottery_sherd": "uncommon",
+  "eye_armor_trim_smithing_template": "rare",
+  "flow_armor_trim_smithing_template": "uncommon",
+  "flow_banner_pattern": "rare",
+  "flow_pottery_sherd": "uncommon",
+  "friend_pottery_sherd": "uncommon",
+  "goat_horn": "uncommon",
+  "guster_banner_pattern": "rare",
+  "guster_pottery_sherd": "uncommon",
+  "heart_of_the_sea": "uncommon",
+  "heart_pottery_sherd": "uncommon",
+  "heartbreak_pottery_sherd": "uncommon",
+  "heavy_core": "epic",
+  "host_armor_trim_smithing_template": "uncommon",
+  "howl_pottery_sherd": "uncommon",
+  "jigsaw": "epic",
+  "knowledge_book": "epic",
+  "light": "epic",
+  "mace": "epic",
+  "miner_pottery_sherd": "uncommon",
+  "mojang_banner_pattern": "rare",
+  "mourner_pottery_sherd": "uncommon",
+  "music_disc_11": "uncommon",
+  "music_disc_13": "uncommon",
+  "music_disc_5": "uncommon",
+  "music_disc_blocks": "uncommon",
+  "music_disc_cat": "uncommon",
+  "music_disc_chirp": "uncommon",
+  "music_disc_creator": "rare",
+  "music_disc_creator_music_box": "uncommon",
+  "music_disc_far": "uncommon",
+  "music_disc_lava_chicken": "rare",
+  "music_disc_mall": "uncommon",
+  "music_disc_mellohi": "uncommon",
+  "music_disc_otherside": "rare",
+  "music_disc_pigstep": "rare",
+  "music_disc_precipice": "uncommon",
+  "music_disc_relic": "uncommon",
+  "music_disc_stal": "uncommon",
+  "music_disc_strad": "uncommon",
+  "music_disc_tears": "uncommon",
+  "music_disc_wait": "uncommon",
+  "music_disc_ward": "uncommon",
+  "nautilus_shell": "uncommon",
+  "nether_star": "rare",
+  "netherite_upgrade_smithing_template": "uncommon",
+  "ominous_bottle": "uncommon",
+  "piglin_banner_pattern": "uncommon",
+  "piglin_head": "uncommon",
+  "player_head": "uncommon",
+  "plenty_pottery_sherd": "uncommon",
+  "prize_pottery_sherd": "uncommon",
+  "raiser_armor_trim_smithing_template": "uncommon",
+  "recovery_compass": "uncommon",
+  "repeating_command_block": "epic",
+  "rib_armor_trim_smithing_template": "uncommon",
+  "scrape_pottery_sherd": "uncommon",
+  "sentry_armor_trim_smithing_template": "uncommon",
+  "shaper_armor_trim_smithing_template": "uncommon",
+  "sheaf_pottery_sherd": "uncommon",
+  "shelter_pottery_sherd": "uncommon",
+  "silence_armor_trim_smithing_template": "epic",
+  "skeleton_skull": "uncommon",
+  "skull_banner_pattern": "rare",
+  "skull_pottery_sherd": "uncommon",
+  "sniffer_egg": "uncommon",
+  "snort_pottery_sherd": "uncommon",
+  "snout_armor_trim_smithing_template": "uncommon",
+  "spire_armor_trim_smithing_template": "rare",
+  "structure_block": "epic",
+  "structure_void": "epic",
+  "test_block": "epic",
+  "test_instance_block": "epic",
+  "tide_armor_trim_smithing_template": "uncommon",
+  "totem_of_undying": "uncommon",
+  "trident": "rare",
+  "vex_armor_trim_smithing_template": "rare",
+  "ward_armor_trim_smithing_template": "rare",
+  "wayfinder_armor_trim_smithing_template": "uncommon",
+  "wild_armor_trim_smithing_template": "uncommon",
+  "wither_skeleton_skull": "rare",
+  "zombie_head": "uncommon"
+ },
+ "maxStack": {
+  "acacia_boat": 1,
+  "acacia_chest_boat": 1,
+  "acacia_hanging_sign": 16,
+  "acacia_sign": 16,
+  "armor_stand": 16,
+  "axolotl_bucket": 1,
+  "bamboo_chest_raft": 1,
+  "bamboo_hanging_sign": 16,
+  "bamboo_raft": 1,
+  "bamboo_sign": 16,
+  "beetroot_soup": 1,
+  "birch_boat": 1,
+  "birch_chest_boat": 1,
+  "birch_hanging_sign": 16,
+  "birch_sign": 16,
+  "black_banner": 16,
+  "black_bed": 1,
+  "black_bundle": 1,
+  "black_harness": 1,
+  "black_shulker_box": 1,
+  "blue_banner": 16,
+  "blue_bed": 1,
+  "blue_bundle": 1,
+  "blue_egg": 16,
+  "blue_harness": 1,
+  "blue_shulker_box": 1,
+  "bordure_indented_banner_pattern": 1,
+  "bow": 1,
+  "brown_banner": 16,
+  "brown_bed": 1,
+  "brown_bundle": 1,
+  "brown_egg": 16,
+  "brown_harness": 1,
+  "brown_shulker_box": 1,
+  "brush": 1,
+  "bucket": 16,
+  "bundle": 1,
+  "cake": 1,
+  "carrot_on_a_stick": 1,
+  "chainmail_boots": 1,
+  "chainmail_chestplate": 1,
+  "chainmail_helmet": 1,
+  "chainmail_leggings": 1,
+  "cherry_boat": 1,
+  "cherry_chest_boat": 1,
+  "cherry_hanging_sign": 16,
+  "cherry_sign": 16,
+  "chest_minecart": 1,
+  "cod_bucket": 1,
+  "command_block_minecart": 1,
+  "copper_axe": 1,
+  "copper_boots": 1,
+  "copper_chestplate": 1,
+  "copper_helmet": 1,
+  "copper_hoe": 1,
+  "copper_horse_armor": 1,
+  "copper_leggings": 1,
+  "copper_nautilus_armor": 1,
+  "copper_pickaxe": 1,
+  "copper_shovel": 1,
+  "copper_spear": 1,
+  "copper_sword": 1,
+  "creeper_banner_pattern": 1,
+  "crimson_hanging_sign": 16,
+  "crimson_sign": 16,
+  "crossbow": 1,
+  "cyan_banner": 16,
+  "cyan_bed": 1,
+  "cyan_bundle": 1,
+  "cyan_harness": 1,
+  "cyan_shulker_box": 1,
+  "dark_oak_boat": 1,
+  "dark_oak_chest_boat": 1,
+  "dark_oak_hanging_sign": 16,
+  "dark_oak_sign": 16,
+  "debug_stick": 1,
+  "diamond_axe": 1,
+  "diamond_boots": 1,
+  "diamond_chestplate": 1,
+  "diamond_helmet": 1,
+  "diamond_hoe": 1,
+  "diamond_horse_armor": 1,
+  "diamond_leggings": 1,
+  "diamond_nautilus_armor": 1,
+  "diamond_pickaxe": 1,
+  "diamond_shovel": 1,
+  "diamond_spear": 1,
+  "diamond_sword": 1,
+  "egg": 16,
+  "elytra": 1,
+  "enchanted_book": 1,
+  "ender_pearl": 16,
+  "field_masoned_banner_pattern": 1,
+  "fishing_rod": 1,
+  "flint_and_steel": 1,
+  "flow_banner_pattern": 1,
+  "flower_banner_pattern": 1,
+  "furnace_minecart": 1,
+  "globe_banner_pattern": 1,
+  "goat_horn": 1,
+  "golden_axe": 1,
+  "golden_boots": 1,
+  "golden_chestplate": 1,
+  "golden_helmet": 1,
+  "golden_hoe": 1,
+  "golden_horse_armor": 1,
+  "golden_leggings": 1,
+  "golden_nautilus_armor": 1,
+  "golden_pickaxe": 1,
+  "golden_shovel": 1,
+  "golden_spear": 1,
+  "golden_sword": 1,
+  "gray_banner": 16,
+  "gray_bed": 1,
+  "gray_bundle": 1,
+  "gray_harness": 1,
+  "gray_shulker_box": 1,
+  "green_banner": 16,
+  "green_bed": 1,
+  "green_bundle": 1,
+  "green_harness": 1,
+  "green_shulker_box": 1,
+  "guster_banner_pattern": 1,
+  "honey_bottle": 16,
+  "hopper_minecart": 1,
+  "iron_axe": 1,
+  "iron_boots": 1,
+  "iron_chestplate": 1,
+  "iron_helmet": 1,
+  "iron_hoe": 1,
+  "iron_horse_armor": 1,
+  "iron_leggings": 1,
+  "iron_nautilus_armor": 1,
+  "iron_pickaxe": 1,
+  "iron_shovel": 1,
+  "iron_spear": 1,
+  "iron_sword": 1,
+  "jungle_boat": 1,
+  "jungle_chest_boat": 1,
+  "jungle_hanging_sign": 16,
+  "jungle_sign": 16,
+  "knowledge_book": 1,
+  "lava_bucket": 1,
+  "leather_boots": 1,
+  "leather_chestplate": 1,
+  "leather_helmet": 1,
+  "leather_horse_armor": 1,
+  "leather_leggings": 1,
+  "light_blue_banner": 16,
+  "light_blue_bed": 1,
+  "light_blue_bundle": 1,
+  "light_blue_harness": 1,
+  "light_blue_shulker_box": 1,
+  "light_gray_banner": 16,
+  "light_gray_bed": 1,
+  "light_gray_bundle": 1,
+  "light_gray_harness": 1,
+  "light_gray_shulker_box": 1,
+  "lime_banner": 16,
+  "lime_bed": 1,
+  "lime_bundle": 1,
+  "lime_harness": 1,
+  "lime_shulker_box": 1,
+  "lingering_potion": 1,
+  "mace": 1,
+  "magenta_banner": 16,
+  "magenta_bed": 1,
+  "magenta_bundle": 1,
+  "magenta_harness": 1,
+  "magenta_shulker_box": 1,
+  "mangrove_boat": 1,
+  "mangrove_chest_boat": 1,
+  "mangrove_hanging_sign": 16,
+  "mangrove_sign": 16,
+  "milk_bucket": 1,
+  "minecart": 1,
+  "mojang_banner_pattern": 1,
+  "mushroom_stew": 1,
+  "music_disc_11": 1,
+  "music_disc_13": 1,
+  "music_disc_5": 1,
+  "music_disc_blocks": 1,
+  "music_disc_cat": 1,
+  "music_disc_chirp": 1,
+  "music_disc_creator": 1,
+  "music_disc_creator_music_box": 1,
+  "music_disc_far": 1,
+  "music_disc_lava_chicken": 1,
+  "music_disc_mall": 1,
+  "music_disc_mellohi": 1,
+  "music_disc_otherside": 1,
+  "music_disc_pigstep": 1,
+  "music_disc_precipice": 1,
+  "music_disc_relic": 1,
+  "music_disc_stal": 1,
+  "music_disc_strad": 1,
+  "music_disc_tears": 1,
+  "music_disc_wait": 1,
+  "music_disc_ward": 1,
+  "netherite_axe": 1,
+  "netherite_boots": 1,
+  "netherite_chestplate": 1,
+  "netherite_helmet": 1,
+  "netherite_hoe": 1,
+  "netherite_horse_armor": 1,
+  "netherite_leggings": 1,
+  "netherite_nautilus_armor": 1,
+  "netherite_pickaxe": 1,
+  "netherite_shovel": 1,
+  "netherite_spear": 1,
+  "netherite_sword": 1,
+  "oak_boat": 1,
+  "oak_chest_boat": 1,
+  "oak_hanging_sign": 16,
+  "oak_sign": 16,
+  "orange_banner": 16,
+  "orange_bed": 1,
+  "orange_bundle": 1,
+  "orange_harness": 1,
+  "orange_shulker_box": 1,
+  "pale_oak_boat": 1,
+  "pale_oak_chest_boat": 1,
+  "pale_oak_hanging_sign": 16,
+  "pale_oak_sign": 16,
+  "piglin_banner_pattern": 1,
+  "pink_banner": 16,
+  "pink_bed": 1,
+  "pink_bundle": 1,
+  "pink_harness": 1,
+  "pink_shulker_box": 1,
+  "potion": 1,
+  "powder_snow_bucket": 1,
+  "pufferfish_bucket": 1,
+  "purple_banner": 16,
+  "purple_bed": 1,
+  "purple_bundle": 1,
+  "purple_harness": 1,
+  "purple_shulker_box": 1,
+  "rabbit_stew": 1,
+  "red_banner": 16,
+  "red_bed": 1,
+  "red_bundle": 1,
+  "red_harness": 1,
+  "red_shulker_box": 1,
+  "saddle": 1,
+  "salmon_bucket": 1,
+  "shears": 1,
+  "shield": 1,
+  "shulker_box": 1,
+  "skull_banner_pattern": 1,
+  "snowball": 16,
+  "splash_potion": 1,
+  "spruce_boat": 1,
+  "spruce_chest_boat": 1,
+  "spruce_hanging_sign": 16,
+  "spruce_sign": 16,
+  "spyglass": 1,
+  "stone_axe": 1,
+  "stone_hoe": 1,
+  "stone_pickaxe": 1,
+  "stone_shovel": 1,
+  "stone_spear": 1,
+  "stone_sword": 1,
+  "suspicious_stew": 1,
+  "tadpole_bucket": 1,
+  "tnt_minecart": 1,
+  "totem_of_undying": 1,
+  "trident": 1,
+  "tropical_fish_bucket": 1,
+  "turtle_helmet": 1,
+  "warped_fungus_on_a_stick": 1,
+  "warped_hanging_sign": 16,
+  "warped_sign": 16,
+  "water_bucket": 1,
+  "white_banner": 16,
+  "white_bed": 1,
+  "white_bundle": 1,
+  "white_harness": 1,
+  "white_shulker_box": 1,
+  "wolf_armor": 1,
+  "wooden_axe": 1,
+  "wooden_hoe": 1,
+  "wooden_pickaxe": 1,
+  "wooden_shovel": 1,
+  "wooden_spear": 1,
+  "wooden_sword": 1,
+  "writable_book": 1,
+  "written_book": 16,
+  "yellow_banner": 16,
+  "yellow_bed": 1,
+  "yellow_bundle": 1,
+  "yellow_harness": 1,
+  "yellow_shulker_box": 1
+ },
+ "equipSlot": {
+  "carved_pumpkin": "head",
+  "chainmail_boots": "feet",
+  "chainmail_chestplate": "chest",
+  "chainmail_helmet": "head",
+  "chainmail_leggings": "legs",
+  "copper_boots": "feet",
+  "copper_chestplate": "chest",
+  "copper_helmet": "head",
+  "copper_leggings": "legs",
+  "creeper_head": "head",
+  "diamond_boots": "feet",
+  "diamond_chestplate": "chest",
+  "diamond_helmet": "head",
+  "diamond_leggings": "legs",
+  "dragon_head": "head",
+  "elytra": "chest",
+  "golden_boots": "feet",
+  "golden_chestplate": "chest",
+  "golden_helmet": "head",
+  "golden_leggings": "legs",
+  "iron_boots": "feet",
+  "iron_chestplate": "chest",
+  "iron_helmet": "head",
+  "iron_leggings": "legs",
+  "leather_boots": "feet",
+  "leather_chestplate": "chest",
+  "leather_helmet": "head",
+  "leather_leggings": "legs",
+  "netherite_boots": "feet",
+  "netherite_chestplate": "chest",
+  "netherite_helmet": "head",
+  "netherite_leggings": "legs",
+  "piglin_head": "head",
+  "player_head": "head",
+  "skeleton_skull": "head",
+  "turtle_helmet": "head",
+  "wither_skeleton_skull": "head",
+  "zombie_head": "head"
+ },
+ "attributes": {
+  "chainmail_boots": [
+   {
+    "attribute": "armor",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "feet"
+   }
+  ],
+  "chainmail_chestplate": [
+   {
+    "attribute": "armor",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "chest"
+   }
+  ],
+  "chainmail_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "chainmail_leggings": [
+   {
+    "attribute": "armor",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "legs"
+   }
+  ],
+  "copper_axe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3.2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "copper_boots": [
+   {
+    "attribute": "armor",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "feet"
+   }
+  ],
+  "copper_chestplate": [
+   {
+    "attribute": "armor",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "chest"
+   }
+  ],
+  "copper_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "copper_hoe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "copper_horse_armor": [
+   {
+    "attribute": "armor",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "copper_leggings": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "legs"
+   }
+  ],
+  "copper_nautilus_armor": [
+   {
+    "attribute": "armor",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "copper_pickaxe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "copper_shovel": [
+   {
+    "attribute": "attack_damage",
+    "amount": 2.5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "copper_spear": [
+   {
+    "attribute": "attack_damage",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.823529,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "copper_sword": [
+   {
+    "attribute": "attack_damage",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "diamond_axe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "diamond_boots": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "feet"
+   }
+  ],
+  "diamond_chestplate": [
+   {
+    "attribute": "armor",
+    "amount": 8,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "chest"
+   }
+  ],
+  "diamond_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "diamond_hoe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "diamond_horse_armor": [
+   {
+    "attribute": "armor",
+    "amount": 11,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "diamond_leggings": [
+   {
+    "attribute": "armor",
+    "amount": 6,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "legs"
+   }
+  ],
+  "diamond_nautilus_armor": [
+   {
+    "attribute": "armor",
+    "amount": 11,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "diamond_pickaxe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "diamond_shovel": [
+   {
+    "attribute": "attack_damage",
+    "amount": 4.5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "diamond_spear": [
+   {
+    "attribute": "attack_damage",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3.047619,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "diamond_sword": [
+   {
+    "attribute": "attack_damage",
+    "amount": 6,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "golden_axe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 6,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "golden_boots": [
+   {
+    "attribute": "armor",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "feet"
+   }
+  ],
+  "golden_chestplate": [
+   {
+    "attribute": "armor",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "chest"
+   }
+  ],
+  "golden_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "golden_hoe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "golden_horse_armor": [
+   {
+    "attribute": "armor",
+    "amount": 7,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "golden_leggings": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "legs"
+   }
+  ],
+  "golden_nautilus_armor": [
+   {
+    "attribute": "armor",
+    "amount": 7,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "golden_pickaxe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "golden_shovel": [
+   {
+    "attribute": "attack_damage",
+    "amount": 1.5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "golden_spear": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.947368,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "golden_sword": [
+   {
+    "attribute": "attack_damage",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "iron_axe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3.1,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "iron_boots": [
+   {
+    "attribute": "armor",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "feet"
+   }
+  ],
+  "iron_chestplate": [
+   {
+    "attribute": "armor",
+    "amount": 6,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "chest"
+   }
+  ],
+  "iron_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "iron_hoe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -1,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "iron_horse_armor": [
+   {
+    "attribute": "armor",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "iron_leggings": [
+   {
+    "attribute": "armor",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "legs"
+   }
+  ],
+  "iron_nautilus_armor": [
+   {
+    "attribute": "armor",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "iron_pickaxe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "iron_shovel": [
+   {
+    "attribute": "attack_damage",
+    "amount": 3.5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "iron_spear": [
+   {
+    "attribute": "attack_damage",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.947368,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "iron_sword": [
+   {
+    "attribute": "attack_damage",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "leather_boots": [
+   {
+    "attribute": "armor",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "feet"
+   }
+  ],
+  "leather_chestplate": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "chest"
+   }
+  ],
+  "leather_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "leather_horse_armor": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "leather_leggings": [
+   {
+    "attribute": "armor",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "legs"
+   }
+  ],
+  "mace": [
+   {
+    "attribute": "attack_damage",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "netherite_axe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 9,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "netherite_boots": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "feet"
+   },
+   {
+    "attribute": "knockback_resistance",
+    "amount": 0.1,
+    "op": "add_value",
+    "slot": "feet"
+   }
+  ],
+  "netherite_chestplate": [
+   {
+    "attribute": "armor",
+    "amount": 8,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "chest"
+   },
+   {
+    "attribute": "knockback_resistance",
+    "amount": 0.1,
+    "op": "add_value",
+    "slot": "chest"
+   }
+  ],
+  "netherite_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "knockback_resistance",
+    "amount": 0.1,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "netherite_hoe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "netherite_horse_armor": [
+   {
+    "attribute": "armor",
+    "amount": 19,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "knockback_resistance",
+    "amount": 0.1,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "netherite_leggings": [
+   {
+    "attribute": "armor",
+    "amount": 6,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "legs"
+   },
+   {
+    "attribute": "knockback_resistance",
+    "amount": 0.1,
+    "op": "add_value",
+    "slot": "legs"
+   }
+  ],
+  "netherite_nautilus_armor": [
+   {
+    "attribute": "armor",
+    "amount": 19,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "knockback_resistance",
+    "amount": 0.1,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "netherite_pickaxe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "netherite_shovel": [
+   {
+    "attribute": "attack_damage",
+    "amount": 5.5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "netherite_spear": [
+   {
+    "attribute": "attack_damage",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3.130435,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "netherite_sword": [
+   {
+    "attribute": "attack_damage",
+    "amount": 7,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "stone_axe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3.2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "stone_hoe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "stone_pickaxe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "stone_shovel": [
+   {
+    "attribute": "attack_damage",
+    "amount": 2.5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "stone_spear": [
+   {
+    "attribute": "attack_damage",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.666667,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "stone_sword": [
+   {
+    "attribute": "attack_damage",
+    "amount": 4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "trident": [
+   {
+    "attribute": "attack_damage",
+    "amount": 8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.9,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "turtle_helmet": [
+   {
+    "attribute": "armor",
+    "amount": 2,
+    "op": "add_value",
+    "slot": "head"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "head"
+   }
+  ],
+  "wolf_armor": [
+   {
+    "attribute": "armor",
+    "amount": 11,
+    "op": "add_value",
+    "slot": "body"
+   },
+   {
+    "attribute": "armor_toughness",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "body"
+   }
+  ],
+  "wooden_axe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 6,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3.2,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "wooden_hoe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "wooden_pickaxe": [
+   {
+    "attribute": "attack_damage",
+    "amount": 1,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.8,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "wooden_shovel": [
+   {
+    "attribute": "attack_damage",
+    "amount": 1.5,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "wooden_spear": [
+   {
+    "attribute": "attack_damage",
+    "amount": 0,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.461538,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ],
+  "wooden_sword": [
+   {
+    "attribute": "attack_damage",
+    "amount": 3,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   },
+   {
+    "attribute": "attack_speed",
+    "amount": -2.4,
+    "op": "add_value",
+    "slot": "mainhand",
+    "base": true
+   }
+  ]
+ }
+}

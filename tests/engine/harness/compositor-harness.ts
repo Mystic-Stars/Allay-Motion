@@ -1,0 +1,138 @@
+// 离屏合成（tests/engine/compositor.spec.ts，docs/02-engine.md 2.12）的测试函数：模板源码由 spec 从
+// tests/fixtures/templates/compositor.js 读出后传进来，按 scenario 参数选场景。像素在页面里算好统计量再交回。
+import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
+import { FAKE_STAMP, fakeResolveResource } from './fake-resources';
+import { diagnosticOf, TemplateManifestSchema, type FrameQuality, type OutputSettings } from '../../../packages/template-sdk/src/index';
+
+const manifest = TemplateManifestSchema.parse({
+  formatVersion: 1,
+  id: 'test.engine.compositor',
+  version: '0.0.0',
+  name: 'compositor',
+  category: 'transition',
+  params: [{ key: 'scenario', type: 'text', label: 'scenario', default: '' }],
+});
+
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function px(buf: Uint8Array, width: number, x: number, y: number): number[] {
+  const o = (y * width + x) * 4;
+  return [buf[o]!, buf[o + 1]!, buf[o + 2]!, buf[o + 3]!];
+}
+
+const failure = (error: unknown) => ({ diagnostic: diagnosticOf(error), name: (error as Error).name, message: (error as Error).message });
+
+async function exportHost(code: string, scenario: string, output: OutputSettings) {
+  const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true });
+  try {
+    const loaded = await host.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP });
+    return { host, loaded };
+  } catch (error) {
+    host.dispose();
+    throw error;
+  }
+}
+
+export const compositorHarness = {
+  /**
+   * 装载一个场景，按 indices 的顺序渲染（可重复，用来比 A→B→A、倒播），返回每次的 SHA-256 和若干像素。
+   * before 里的场景先在同一个引擎上装载（失败也接着来），用来确认异常释放之后引擎仍然可用。出错时带上诊断；
+   * keepGoing 时某帧出错只记下错误（hash 为空）、接着渲染后面的帧
+   */
+  async compFrames(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, indices: number[], points: [number, number][], before: string[] = [], keepGoing = false, timeouts?: Partial<WatchdogTimeouts>) {
+    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true, timeouts });
+    const frames: { index: number; hash: string; pixels: number[][]; error?: string }[] = [];
+    const earlier: (ReturnType<typeof failure> | null)[] = [];
+    try {
+      for (const s of before) {
+        try {
+          await host.load({ manifest, code, params: { scenario: s }, output, resourceStamp: FAKE_STAMP });
+          await host.renderFrame(0, quality);
+          earlier.push(null);
+        } catch (error) {
+          earlier.push(failure(error));
+        }
+      }
+      let warnings: string[];
+      try {
+        warnings = (await host.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP })).warnings;
+      } catch (error) {
+        return { phase: 'load' as const, ...failure(error), frames, warnings: [], earlier, dead: host.dead };
+      }
+      for (const index of indices) {
+        try {
+          const buf = await host.renderFrame(index, quality);
+          frames.push({ index, hash: await sha256(buf), pixels: points.map(([x, y]) => px(buf, output.width, x, y)) });
+        } catch (error) {
+          if (!keepGoing) return { phase: 'render' as const, ...failure(error), frames, warnings, earlier, dead: host.dead };
+          frames.push({ index, hash: '', pixels: [], error: (error as Error).message });
+        }
+      }
+      return { phase: 'ok' as const, diagnostic: null, name: '', message: '', frames, warnings, earlier, dead: host.dead };
+    } finally {
+      host.dispose();
+    }
+  },
+
+  /** 两个场景同一帧逐字节比较（例如原位显示的合成与直接画）：每帧不同的字节数和最大差 */
+  async compCompare(code: string, a: string, b: string, output: OutputSettings, quality: FrameQuality, indices: number[]) {
+    const ea = await exportHost(code, a, output);
+    const eb = await exportHost(code, b, output);
+    try {
+      const out: { index: number; differing: number; maxDiff: number; nonEmpty: number }[] = [];
+      for (const index of indices) {
+        const x = await ea.host.renderFrame(index, quality);
+        const y = await eb.host.renderFrame(index, quality);
+        let differing = 0;
+        let maxDiff = 0;
+        let nonEmpty = 0;
+        for (let k = 0; k < x.length; k++) {
+          const d = Math.abs(x[k]! - y[k]!);
+          if (d) differing++;
+          if (d > maxDiff) maxDiff = d;
+          if ((k & 3) === 3 && x[k]! > 0) nonEmpty++;
+        }
+        out.push({ index, differing, maxDiff, nonEmpty });
+      }
+      return out;
+    } finally {
+      ea.host.dispose();
+      eb.host.dispose();
+    }
+  },
+
+  /** 预览画布读回（预乘 alpha）与导出（直通 alpha）在同一 t、同一分辨率、N = 1 时比较：alpha 和预乘域的最大差 */
+  async compPreviewVsExport(code: string, scenario: string, output: OutputSettings, indices: number[]) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    const { host } = await exportHost(code, scenario, output);
+    try {
+      await preview.resize(output.width, output.height);
+      await preview.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP });
+      const results: { index: number; alpha: number; premul: number; nonEmpty: number }[] = [];
+      for (const index of indices) {
+        const p = await preview.readPreview(index / output.fps);
+        const e = await host.renderFrame(index, { subframes: 1, shutterAngle: 180 });
+        let alpha = 0;
+        let premul = 0;
+        let nonEmpty = 0;
+        for (let k = 0; k < e.length; k += 4) {
+          const a = e[k + 3]!;
+          if (a > 0) nonEmpty++;
+          alpha = Math.max(alpha, Math.abs(a - p[k + 3]!));
+          for (let c = 0; c < 3; c++) premul = Math.max(premul, Math.abs(Math.round((e[k + c]! * a) / 255) - p[k + c]!));
+        }
+        results.push({ index, alpha, premul, nonEmpty });
+      }
+      return results;
+    } finally {
+      preview.dispose();
+      host.dispose();
+      canvas.remove();
+    }
+  },
+};

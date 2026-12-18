@@ -1,0 +1,763 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.ledger-spread",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "对页属性簿",
+    "en": "Ledger Spread"
+  },
+  "description": {
+    "zh-CN": "红棕封面翻开，依次展示三组物品和说明。也可在同一跨页记录三项数值。",
+    "en": "Open a leather book to show three illustrated entries or record three values on one spread."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "display",
+      "type": "enum",
+      "label": {
+        "zh-CN": "页面内容",
+        "en": "Page content"
+      },
+      "group": "content",
+      "default": "auto",
+      "hint": {
+        "zh-CN": "自动模式展示三组图文。修改样本名称、指标或数值后显示单组属性。",
+        "en": "Auto shows three illustrated spreads. Editing the specimen name, metrics or values switches to a single ledger."
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh-CN": "自动",
+            "en": "Auto"
+          }
+        },
+        {
+          "value": "entries",
+          "label": {
+            "zh-CN": "三组图文",
+            "en": "Three entries"
+          }
+        },
+        {
+          "value": "metrics",
+          "label": {
+            "zh-CN": "三项属性",
+            "en": "Three metrics"
+          }
+        }
+      ]
+    },
+    {
+      "key": "cover1",
+      "type": "text",
+      "label": {
+        "zh-CN": "封面首行",
+        "en": "Cover line 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "物品",
+        "en": "Book"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "cover2",
+      "type": "text",
+      "label": {
+        "zh-CN": "封面次行",
+        "en": "Cover line 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "图鉴",
+        "en": "Name"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:book"
+    },
+    {
+      "key": "title1",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题 1",
+        "en": "Title 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "第一件",
+        "en": "First"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "subtitle1",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题 1",
+        "en": "Subtitle 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "note1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 1",
+        "en": "Description 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "在这里填写第 1 件物品的说明。",
+        "en": "Item 1 description goes right here."
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "first1",
+      "type": "item",
+      "label": {
+        "zh-CN": "配图 1（左）",
+        "en": "Entry 1 left icon"
+      },
+      "group": "content",
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "second1",
+      "type": "item",
+      "label": {
+        "zh-CN": "配图 1（右）",
+        "en": "Entry 1 right icon"
+      },
+      "group": "content",
+      "default": "minecraft:enchanted_book"
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品 2",
+        "en": "Item 2"
+      },
+      "group": "content",
+      "default": "minecraft:mace"
+    },
+    {
+      "key": "title2",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题 2",
+        "en": "Title 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "第二件",
+        "en": "Second"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "subtitle2",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题 2",
+        "en": "Subtitle 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "note2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 2",
+        "en": "Description 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "在这里填写第 2 件物品的说明。",
+        "en": "Item 2 description goes right here."
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "first2",
+      "type": "item",
+      "label": {
+        "zh-CN": "配图 2（左）",
+        "en": "Entry 2 left icon"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_ingot"
+    },
+    {
+      "key": "second2",
+      "type": "item",
+      "label": {
+        "zh-CN": "配图 2（右）",
+        "en": "Entry 2 right icon"
+      },
+      "group": "content",
+      "default": "minecraft:spider_eye"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品 3",
+        "en": "Item 3"
+      },
+      "group": "content",
+      "default": "minecraft:ender_chest"
+    },
+    {
+      "key": "title3",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题 3",
+        "en": "Title 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "第三件",
+        "en": "Third"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "subtitle3",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题 3",
+        "en": "Subtitle 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "note3",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 3",
+        "en": "Description 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "在这里填写第 3 件物品的说明。",
+        "en": "Item 3 description goes right here."
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "first3",
+      "type": "item",
+      "label": {
+        "zh-CN": "配图 3（左）",
+        "en": "Entry 3 left icon"
+      },
+      "group": "content",
+      "default": "minecraft:emerald"
+    },
+    {
+      "key": "second3",
+      "type": "item",
+      "label": {
+        "zh-CN": "配图 3（右）",
+        "en": "Entry 3 right icon"
+      },
+      "group": "content",
+      "default": "minecraft:potion"
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "样本名称",
+        "en": "Specimen name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "样本簿",
+        "en": "Specimen"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "label1",
+      "type": "text",
+      "label": {
+        "zh-CN": "指标 1",
+        "en": "Metric 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "指标 1",
+        "en": "Metric 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 1",
+        "en": "Value 1"
+      },
+      "group": "content",
+      "default": 12,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "label2",
+      "type": "text",
+      "label": {
+        "zh-CN": "指标 2",
+        "en": "Metric 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "指标 2",
+        "en": "Metric 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 2",
+        "en": "Value 2"
+      },
+      "group": "content",
+      "default": 12,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "label3",
+      "type": "text",
+      "label": {
+        "zh-CN": "指标 3",
+        "en": "Metric 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "指标 3",
+        "en": "Metric 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "value3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 3",
+        "en": "Value 3"
+      },
+      "group": "content",
+      "default": 12,
+      "min": 0,
+      "max": 100,
+      "ui": "field"
+    },
+    {
+      "key": "cover1Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "封面首行字体",
+        "en": "Cover line 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "cover2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "封面次行字体",
+        "en": "Cover line 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "title1Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题 1字体",
+        "en": "Title 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "subtitle1Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "副标题 1字体",
+        "en": "Subtitle 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "note1Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明 1字体",
+        "en": "Description 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "title2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题 2字体",
+        "en": "Title 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "subtitle2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "副标题 2字体",
+        "en": "Subtitle 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "note2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明 2字体",
+        "en": "Description 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "title3Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题 3字体",
+        "en": "Title 3 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "subtitle3Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "副标题 3字体",
+        "en": "Subtitle 3 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "note3Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明 3字体",
+        "en": "Description 3 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "nameFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "样本名称字体",
+        "en": "Specimen name font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "label1Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "指标 1字体",
+        "en": "Metric 1 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "label2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "指标 2字体",
+        "en": "Metric 2 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "label3Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "指标 3字体",
+        "en": "Metric 3 font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "valueFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "数值字体",
+        "en": "Value font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 2,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 8.3,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 3.1,
+      "min": 0.1,
+      "max": 4
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "翻页音效",
+        "en": "Page turn sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "翻页音量",
+        "en": "Page turn volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "contrast",
+      "name": {
+        "zh-CN": "高低对照",
+        "en": "Contrast ledger"
+      },
+      "params": {
+        "value1": 0,
+        "value2": 50,
+        "value3": 100
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

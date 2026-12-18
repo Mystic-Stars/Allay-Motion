@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BLOCKS,
+  blockRequiredTextures,
   buildStack,
   DEFAULT_RESOURCE_STACK_SETTINGS,
   displayName,
@@ -9,6 +10,7 @@ import {
   findMissing,
   glyphAdvance,
   glyphInkWidth,
+  itemRequiredTextures,
   ITEMS,
   mergeSoundDefinitions,
   NAMES,
@@ -125,6 +127,35 @@ describe('方块目录、物品目录、名称表、着色常量（3.7）', () =
     expect(textureIdToPath('block/stone')).toBe('assets/minecraft/textures/block/stone.png');
     expect(parseResourceId('minecraft:../x')).toBeNull();
     expect(parseResourceId('Minecraft:Stone')).toBeNull();
+  });
+});
+
+describe('T-TPL-OPT-2 可选方块、物品句柄按目录判断要哪些贴图', () => {
+  it('方块：六个面和侧面叠加层，去重、排序；不在目录里为 null', () => {
+    expect(blockRequiredTextures('minecraft:stone')).toEqual(['minecraft:block/stone']);
+    expect(blockRequiredTextures('stone')).toEqual(['minecraft:block/stone']);
+    expect(blockRequiredTextures('minecraft:grass_block')).toEqual([
+      'minecraft:block/dirt',
+      'minecraft:block/grass_block_side',
+      'minecraft:block/grass_block_side_overlay',
+      'minecraft:block/grass_block_top',
+    ]);
+    expect(blockRequiredTextures('minecraft:furnace')).toEqual(['minecraft:block/furnace_front', 'minecraft:block/furnace_side', 'minecraft:block/furnace_top']);
+    expect(blockRequiredTextures('minecraft:not_a_block')).toBeNull();
+    expect(blockRequiredTextures('minecraft:diamond')).toBeNull();
+    expect(blockRequiredTextures('Bad Id')).toBeNull();
+  });
+
+  it('物品：物品目录的那一张；方块 ID 取方块的全部贴图；都没有为 null', () => {
+    expect(itemRequiredTextures('minecraft:diamond')).toEqual(['minecraft:item/diamond']);
+    expect(itemRequiredTextures('minecraft:grass_block')).toEqual(blockRequiredTextures('minecraft:grass_block'));
+    expect(itemRequiredTextures('minecraft:not_an_item')).toBeNull();
+    // 目录里每一项都能列出贴图，且都是带命名空间的 ID
+    for (const id of [...Object.keys(BLOCKS), ...Object.keys(ITEMS)]) {
+      const ids = itemRequiredTextures(id);
+      expect(ids?.length, id).toBeGreaterThan(0);
+      for (const tex of ids!) expect(tex, id).toMatch(/^[a-z0-9_.-]+:[a-z0-9_./-]+$/);
+    }
   });
 });
 

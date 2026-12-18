@@ -17,6 +17,9 @@ import {
   type LoadResult,
   type Opaque,
   type ParamValues,
+  type EntityOptions,
+  type PlayerOptions,
+  type PlayerSkin,
   type ResourceKind,
   type ResourcePayload,
   type SetupContext,
@@ -31,6 +34,11 @@ import {
 } from '@allay/template-sdk';
 import { pickSoundVariant } from '@allay/assets';
 import { createBlockHandle } from './blocks';
+import { bakedBlockObject } from './block-object';
+import { createEntityHandle } from './entity';
+import { createHeadItemObject, createHeldItemObject } from './held-item-object';
+import { createPlayerHandle } from './player-model';
+import { createStructureBuilder, createStructureHandle } from './structures';
 import { describeThrown, diagnosticFromError } from './diagnostics';
 import { ease, math, segment } from './ease';
 import { frameTime, subframeTimes } from './frames';
@@ -39,11 +47,13 @@ import { createNoise2D, type Noise2D } from './noise';
 import { createItemHandle } from './items';
 import { FramePipeline } from './pipeline';
 import { createRng } from './random';
-import { EngineResources } from './resources';
+import { EngineResources, textureAnimation } from './resources';
 import { createSprite } from './sprite';
 import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
+import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
+import { SUPERSAMPLE } from './pipeline';
 
 /** 宿主实现的回调，经 Comlink.proxy 传入（2.3） */
 export interface HostCallbacks {
@@ -69,7 +79,7 @@ export interface EngineApi {
   renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer>;
   /** 方块、物品的缩略图（03-assets.md 3.10）；杂务和导出引擎可用 */
   renderThumbnail(req: ThumbRequest): Promise<ImageBitmap>;
-  /** 诊断与测试用：按 t 画一帧预览（N = 1），并读回 canvas 上的像素（预乘 alpha，第一行是顶部） */
+  /** 诊断与测试用：按 t 按默认预览画质画一帧，并读回 canvas 上的像素（预乘 alpha，第一行是顶部） */
   readPreview(t: number): Promise<ArrayBuffer>;
   /**
    * 确定性自检（2.4）：渲染 probe 帧，再依次渲染 others，再渲染一次 probe，逐字节比较。
@@ -105,6 +115,7 @@ function contractError(kind: 'load' | 'setup', code: string, message: string): T
 }
 
 const DEFAULT_QUALITY: FrameQuality = { subframes: 1, shutterAngle: 180 };
+const BLUR_PREVIEW: FrameQuality = { subframes: 4, shutterAngle: 180 };
 const MAX_WARNINGS = 50;
 
 interface Loaded {
@@ -115,19 +126,26 @@ interface Loaded {
   manifest: TemplateManifest;
   locale: string;
   output: LoadRequest['output'];
+  cachePreview: boolean;
   stage: StageInfo;
   params: ParamValues;
 }
 
 interface Active {
+  /** 未绑定时沿用宿主画质。 */
+  motionBlur: boolean | undefined;
   instance: TemplateInstance;
   scene: THREE.Scene;
   /** 这次 setup 自己建的贴图（文字），实例销毁时释放 */
   owned: THREE.Texture[];
+  /** 随 t 变的文字（乱码字）：每个子帧在 update(t) 之前调用 */
+  tickers: ((t: number) => void)[];
   /** setup 之后模板还可能经 setCamera 换相机：渲染时取最新的 */
   camera(): THREE.Camera;
   duration: number;
   cutTime: number | null;
+  /** 离屏合成（ctx.compositions，2.12）：每个子帧在 update(t) 之后画；实例销毁时释放 */
+  compositor?: Compositor;
 }
 
 /** sRGB 编码的 #RRGGBB → 线性 RGB */
@@ -269,7 +287,7 @@ export class Engine implements EngineApi {
     const locale = parsed.locale ?? 'en';
     // 参数经 template-sdk 的校验函数清洗（4.4）：缺的补默认值，多的丢弃，类型不对的回到默认值，越界的钳制
     const params = cleanParams(parsed.manifest, parsed.params, locale);
-    this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params };
+    this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true };
     if (this.mode !== 'preview') this.pipeline!.setSize(parsed.output.width, parsed.output.height);
     return this.setup();
   }
@@ -288,7 +306,7 @@ export class Engine implements EngineApi {
     this.pipeline!.setSize(w, h);
   }
 
-  async render(t: number, quality: FrameQuality = DEFAULT_QUALITY): Promise<FrameStats> {
+  async render(t: number, quality: FrameQuality = this.active?.motionBlur ? BLUR_PREVIEW : DEFAULT_QUALITY): Promise<FrameStats> {
     const q = FrameQualitySchema.parse(quality);
     if (this.mode !== 'preview') throw new Error('render() is only for the preview engine');
     const start = performance.now();
@@ -299,8 +317,13 @@ export class Engine implements EngineApi {
       return { t, ms: performance.now() - start };
     }
     const tc = Math.min(active.duration, Math.max(0, Number.isFinite(t) ? t : 0));
-    this.pipeline!.renderToCanvas(this.passOptions(active, tc, q));
-    return { t: tc, ms: performance.now() - start };
+    const loaded = this.loaded!;
+    // 只缓存帧步进能到达的时刻，不把拖动中的任意秒数吸到整数帧。
+    const frame = tc * loaded.output.fps;
+    const cache = loaded.cachePreview && (Math.abs(frame - Math.round(frame)) < 1e-9 || tc === active.duration);
+    const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}` : undefined;
+    const cached = this.pipeline!.renderToCanvas(this.passOptions(active, tc, q), key);
+    return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }) };
   }
 
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer> {
@@ -316,7 +339,7 @@ export class Engine implements EngineApi {
 
   async readPreview(t: number): Promise<ArrayBuffer> {
     if (this.mode !== 'preview') throw new Error('readPreview() is only for the preview engine');
-    await this.render(t, DEFAULT_QUALITY);
+    await this.render(t);
     // 同一个任务里读，画布还没被提交和清掉
     const gl = this.renderer!.getContext();
     const { width, height } = this.pipeline!.size;
@@ -389,17 +412,31 @@ export class Engine implements EngineApi {
     return {
       scene: active.scene,
       camera: active.camera(),
-      times: subframeTimes(t, q.subframes, q.shutterAngle, fps, active.duration, this.times),
+      // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
+      times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
       update: (tk: number) => {
         // 动画贴图的帧是 t 的函数，每个子帧更新（2.8）
         this.resources!.applyAnimations(tk);
+        // 乱码字（§k）每个游戏刻换一次字形，也是 t 的函数
+        for (const tick of active.tickers) tick(tk);
         try {
           this.guard.run(() => active.instance.update(tk));
         } catch (error) {
           // 只在出错时分配：正常路径的零分配预算不变
           throw this.updateFailure(error, tk);
         }
+        // 合成按这个子帧的状态画进各自的缓冲（引擎自己的代码，不在确定性拦截里）
+        if (active.compositor) {
+          try {
+            active.compositor.render(active.scene, tk);
+          } catch (error) {
+            if (error instanceof CompositionError) throw new TemplateError(`template update(${tk}) failed: ${error.message}`, { kind: 'update', severity: 'error', code: error.code, message: error.message, t: tk }, { cause: error });
+            throw error;
+          }
+        }
       },
+      // 每个子帧的主场景画完（或出错）立即清掉合成缓冲的贴图引用（2.12）
+      afterScene: active.compositor ? () => active.compositor!.unbind() : undefined,
     };
   }
 
@@ -424,15 +461,18 @@ export class Engine implements EngineApi {
   }
 
   private disposeActive(): void {
+    this.pipeline?.clearPreviewFrames();
     const active = this.active;
     this.active = null;
     if (!active) return;
+    active.compositor?.unbind();
     try {
       active.instance.dispose?.();
     } catch (error) {
       this.host?.log('warn', `template dispose() threw: ${error instanceof Error ? error.message : String(error)}`);
     }
     disposeScene(active.scene);
+    active.compositor?.dispose();
     for (const t of active.owned) t.dispose();
   }
 
@@ -449,6 +489,7 @@ export class Engine implements EngineApi {
     let setupDone = false;
     const resources = this.resources!;
     const owned: THREE.Texture[] = [];
+    const tickers: ((t: number) => void)[] = [];
     // text.create 是同步的，字体要在 setup 之前载好：默认字体、兜底字体和 font 参数里用到的字体族
     const fonts = await FontRegistry.load(resources, fontFamiliesIn(loaded.manifest.params, loaded.params));
 
@@ -458,6 +499,7 @@ export class Engine implements EngineApi {
     const seedParam = loaded.manifest.params ? seedOf(loaded.manifest.params, loaded.params) : loaded.params.seed;
     const seed = typeof seedParam === 'number' && Number.isFinite(seedParam) ? seedParam : 0;
     const noises = new Map<string, Noise2D>();
+    const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, () => !setupDone);
 
     const ctx: SetupContext = {
       THREE,
@@ -473,12 +515,40 @@ export class Engine implements EngineApi {
       },
       createStageCamera: (opts) => createStageCamera(loaded.stage, opts.fov),
       resources: {
-        texture: ((id: string, opts?: { optional?: boolean }) => resources.texture(id, warn, opts?.optional === true)) as SetupContext['resources']['texture'],
-        block: (id, opts) => createBlockHandle(resources, id, opts, warn),
-        item: (id) => createItemHandle(resources, id, warn),
+        texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
+        block: ((id: string, opts?: { shading?: boolean; optional?: boolean }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+        item: ((id: string, opts?: { optional?: boolean }) => createItemHandle(resources, id, warn, opts?.optional === true)) as SetupContext['resources']['item'],
+        animation: (texture) => textureAnimation(texture),
+        buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
+        structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
+        player: ((skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => createPlayerHandle(
+            resources,
+            skin,
+            opts,
+            warn,
+            (item, hand) => createHeldItemObject(resources, item, hand, warn),
+            (item, t) => createHeadItemObject(resources, item, t, warn),
+          )) as SetupContext['resources']['player'],
+        entity: ((id: string, opts?: EntityOptions) =>
+          createEntityHandle(
+            resources,
+            id,
+            opts,
+            warn,
+            async (state) => {
+              const baked = await resources.blockModel(state);
+              return baked ? bakedBlockObject(resources, baked, warn) : null;
+            },
+            (item, hand) => createHeldItemObject(resources, item, hand, warn),
+            (item, t) => createHeadItemObject(resources, item, t, warn),
+          )) as SetupContext['resources']['entity'],
       },
-      text: { create: (opts) => fonts.create(opts, warn, owned, { pixelScale: loaded.stage.pixelScale }) },
-      sprite: { create: (texture, opts) => createSprite(texture, opts) },
+      text: {
+        create: (opts) => fonts.create(opts, warn, owned, { pixelScale: loaded.stage.pixelScale, seed, tickers }),
+        rasterize: (opts) => fonts.rasterize(opts, warn),
+      },
+      sprite: { create: (texture, opts) => createSprite(texture, opts, warn) },
+      compositions: compositor.api(),
       random: (key = '') => createRng(seed, String(key)),
       noise2D: (x, y, key = '') => {
         const k = String(key);
@@ -515,6 +585,7 @@ export class Engine implements EngineApi {
       instance = validateInstance(await loaded.module.setup(ctx));
     } catch (error) {
       disposeScene(scene);
+      compositor.dispose();
       for (const t of owned) t.dispose();
       if (error instanceof TemplateError) throw error;
       throw templateError('template setup() failed', diagnosticFromError('setup', 'setup-threw', error, loaded.moduleUrl), error);
@@ -522,11 +593,18 @@ export class Engine implements EngineApi {
       setupDone = true;
     }
     const cutTime = instance.cutTime ?? null;
-    this.active = { instance, scene, owned, camera: () => camera, duration: instance.duration, cutTime };
+    const control = loaded.manifest.params?.find((p) => p.type === 'boolean' && p.controlsMotionBlur);
+    const motionBlur = control ? loaded.params[control.key] === true : undefined;
+    this.active = { instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime };
+    if (compositor.count > 0) {
+      this.active.compositor = compositor;
+      this.warnCompositionMemory(compositor, loaded.output, warn);
+    } else compositor.dispose();
     // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
     this.shaderWarn = warn;
     try {
       this.pipeline!.compileScene(scene, camera);
+      this.active.compositor?.compile((s, c) => this.pipeline!.compileScene(s, c));
     } catch (error) {
       this.host?.log('warn', `shader precompile failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
@@ -534,6 +612,17 @@ export class Engine implements EngineApi {
     }
     const audioCues = await this.pickVariants(cues, seed);
     return { duration: instance.duration, cutTime, audioCues, warnings };
+  }
+
+  /** 全部合成同时画时，在输出分辨率下超过显存上限：装载时给一条警告（真正画到超出的帧是 composition-memory 诊断） */
+  private warnCompositionMemory(compositor: Compositor, output: LoadRequest['output'], warn: (message: string) => void): void {
+    const gl = this.renderer!.getContext();
+    const maxSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
+    const scale = Math.max(output.width, output.height) * SUPERSAMPLE <= maxSize ? SUPERSAMPLE : 1;
+    const pixels = compositor.pixelsAt(output.width, output.height, scale);
+    if (pixels > COMPOSITION_LIMITS.maxPixels) {
+      warn(`compositions need ${pixels} buffer pixels at ${output.width} × ${output.height} if all are drawn at once, more than the limit of ${COMPOSITION_LIMITS.maxPixels}; frames that draw too many fail with composition-memory`);
+    }
   }
 
   /**

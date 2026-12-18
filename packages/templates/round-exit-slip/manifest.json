@@ -1,0 +1,314 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.round-exit-slip",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "赛程出局签",
+    "en": "Round Exit Slip"
+  },
+  "description": {
+    "zh-CN": "白色角徽旋入深红菱形，红色字标逐个立起，最后碎成尖角退场。",
+    "en": "A horned badge spins into a crimson diamond. The caption rises letter by letter and breaks away in shards."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "notification",
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "出局文字",
+        "en": "Caption"
+      },
+      "default": "YOUR TEXT",
+      "group": "content",
+      "maxLength": 28
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      },
+      "group": "look"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "光环",
+        "en": "Aura"
+      },
+      "default": "#FF0808",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "字面",
+        "en": "Lettering"
+      },
+      "default": "#FF2725",
+      "group": "look"
+    },
+    {
+      "key": "skull",
+      "type": "color",
+      "label": {
+        "zh-CN": "徽记",
+        "en": "Emblem"
+      },
+      "default": "#F8F8F8",
+      "group": "look"
+    },
+    {
+      "key": "vignette",
+      "type": "number",
+      "label": {
+        "zh-CN": "暗角",
+        "en": "Vignette"
+      },
+      "default": 0.32,
+      "group": "look",
+      "min": 0,
+      "max": 0.8,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "sparks",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "火星",
+        "en": "Sparks"
+      },
+      "default": true,
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.75,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.6166666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.0666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:entity.item.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.respawn_anchor.charge",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:block.amethyst_block.hit",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:block.amethyst_block.hit",
+      "group": "sound"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "default": "minecraft:block.respawn_anchor.deplete",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "离场",
+        "en": "Departed"
+      },
+      "params": {
+        "caption": {
+          "zh-CN": "已离场",
+          "en": "OUT"
+        },
+        "accent": "#C64BFF",
+        "ink": "#DA60F7"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

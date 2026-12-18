@@ -1,0 +1,244 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.paired-offer",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "并排出示",
+    "en": "Paired offer"
+  },
+  "description": {
+    "zh-CN": "两件物品一前一后弹出来、并排停着轻轻上下浮动，最后先后收成一点。",
+    "en": "Two items pop out one after the other, float gently side by side, then shrink away in turn."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "左边的物品",
+        "en": "Left item"
+      },
+      "group": "content",
+      "default": "minecraft:trial_key",
+      "hint": {
+        "zh-CN": "按竖着画的物品摆（钥匙、药水、锭……）",
+        "en": "Laid out for upright items (keys, potions, ingots...)"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "右边的物品",
+        "en": "Right item"
+      },
+      "group": "content",
+      "default": "minecraft:ominous_trial_key"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时一件物品约为画高的 50%",
+        "en": "At 1 each item is about 50% of the frame height"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "thickness",
+      "type": "number",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Thickness"
+      },
+      "hint": {
+        "zh-CN": "按物品原来厚度的倍数",
+        "en": "As a multiple of the item's own thickness"
+      },
+      "group": "look",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "label": {
+        "zh-CN": "投影",
+        "en": "Shadow"
+      },
+      "group": "look",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.408,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "停着时的浮动按比例伸缩",
+        "en": "The floating stretches with it"
+      },
+      "group": "timing",
+      "default": 2.483,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.425,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "hint": {
+        "zh-CN": "每件出现时各响一次",
+        "en": "Plays once as each item appears"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "ores",
+      "name": {
+        "zh-CN": "锭",
+        "en": "Ingots"
+      },
+      "params": {
+        "item1": "minecraft:gold_ingot",
+        "item2": "minecraft:iron_ingot"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

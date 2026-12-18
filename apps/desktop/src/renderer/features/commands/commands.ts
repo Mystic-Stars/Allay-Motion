@@ -1,6 +1,7 @@
 // 应用的核心命令表：快捷键（6.7）、命令面板（6.4，Ctrl+K）和顶栏菜单都从注册表读，这张表在启动时注册进去（app/core.tsx）。
 // 命令的形状见 app/registry.ts（docs/code-editing-and-mcp-plan.md H2）：带参数的命令声明 input 的 zod schema，
 // 执行一律经 dispatch（先校验参数）。
+import { editTime, seekEditTime } from '../animation/composition';
 import { nextCue, prevCue, randomSeed } from '@allay/ui/editor';
 import {
   ArrowUUpLeft,
@@ -8,6 +9,7 @@ import {
   CircleHalf,
   Command,
   Compass,
+  Cube,
   DiceFive,
   Export,
   FilePlus,
@@ -37,6 +39,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { newProject, openProject, saveProject } from '../project/actions';
+import { openStructureEditor } from '../structure-editor/store';
 
 /** Workspace 注册的布局控制（折叠左栏） */
 export const layout = { toggleLeft: () => undefined as void };
@@ -62,7 +65,7 @@ export function stepFrames(n: number): void {
   const s = useTransportStore.getState();
   const fps = useProjectStore.getState().output.fps;
   s.setPlaying(false);
-  s.setTime(Math.round((s.time + n / fps) * fps) / fps);
+  seekEditTime(Math.round((editTime() + n / fps) * fps) / fps);
 }
 
 /** 预览的音效 cue（秒）；预览没就绪时为空 */
@@ -148,6 +151,8 @@ export const CORE_COMMANDS: AnyCommand[] = [
     run: (input) => useUiStore.getState().openDialog('settings', input?.page ?? 'general'),
   }),
   { id: 'resources', titleKey: key('resources'), category: 'view', icon: Stack, effect: 'read', run: () => useUiStore.getState().setResourcesOpen(true) },
+  // 结构编辑器（docs/structures.md 13.3）：新建一个空结构打开
+  { id: 'structureEditor', titleKey: key('structureEditor'), category: 'view', icon: Cube, effect: 'read', run: () => void openStructureEditor() },
   {
     id: 'toggleTheme',
     titleKey: key('toggleTheme'),

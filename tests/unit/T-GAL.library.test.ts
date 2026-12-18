@@ -28,6 +28,7 @@ const LABELS: GroupLabels = {
   channel: ['频道包装', 'Channel branding'],
   shader: ['像素与着色器', 'Pixel & shader'],
   seasonal: ['节日与主题', 'Seasonal'],
+  dungeons: ['地下城', 'Dungeons'],
   other: ['其他', 'Other'],
 };
 

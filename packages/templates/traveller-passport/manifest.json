@@ -1,0 +1,301 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.traveller-passport",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "旅人证件",
+    "en": "Traveller Passport"
+  },
+  "description": {
+    "zh-CN": "带浮影的圆角证件放大，姓名与身份上下排开，随后收回。",
+    "en": "A rounded portrait pass floats in, with a name above and a role below."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "image"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "portrait",
+      "type": "texture",
+      "label": {
+        "zh-CN": "肖像",
+        "en": "Portrait"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "footer",
+      "type": "text",
+      "label": {
+        "zh-CN": "页脚",
+        "en": "Footer"
+      },
+      "default": "member.net",
+      "group": "content",
+      "maxLength": 32
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称",
+        "en": "Name"
+      },
+      "group": "content",
+      "default": "PLAYER",
+      "maxLength": 40
+    },
+    {
+      "key": "role",
+      "type": "text",
+      "label": {
+        "zh-CN": "身份",
+        "en": "Role"
+      },
+      "group": "content",
+      "default": "INSTANT",
+      "maxLength": 40
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "label": {
+        "zh-CN": "上标",
+        "en": "Kicker"
+      },
+      "group": "content",
+      "default": "NEGATIVE",
+      "maxLength": 40
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "下标",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": "THE DEADLIEST",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "system:sans",
+        "bold": true
+      }
+    },
+    {
+      "key": "serial",
+      "type": "integer",
+      "label": {
+        "zh-CN": "序号",
+        "en": "Serial"
+      },
+      "group": "look",
+      "default": 27,
+      "min": 0,
+      "max": 9999
+    },
+    {
+      "key": "blank",
+      "type": "color",
+      "label": {
+        "zh-CN": "肖像底色",
+        "en": "Portrait fill"
+      },
+      "group": "look",
+      "default": "#087961"
+    },
+    {
+      "key": "tint",
+      "type": "color",
+      "label": {
+        "zh-CN": "卡色",
+        "en": "Card tint"
+      },
+      "group": "look",
+      "default": "#09C6AB"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.7666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.8166666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.2833333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "四位证件",
+        "en": "Long serial"
+      },
+      "params": {
+        "serial": 4072
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

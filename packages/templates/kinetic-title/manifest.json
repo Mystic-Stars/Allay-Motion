@@ -1,0 +1,77 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.kinetic-title",
+  "version": "1.0.0",
+  "name": { "zh-CN": "逐字标题", "en": "Kinetic Title" },
+  "description": {
+    "zh-CN": "两行标题一个字一个字弹进来（落下、翻转、放大或打字），停留，再一个字一个字掉下去。",
+    "en": "A two-line title whose letters pop in one by one (drop, flip, zoom or type), stay, then fall away one by one."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": ["text", "title", "intro"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "motion", "label": { "zh-CN": "动作", "en": "Motion" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "留空则只有副标题", "en": "Leave empty to show only the subtitle" }, "group": "content", "default": { "zh-CN": "生存第一天", "en": "DAY ONE" }, "maxLength": 24 },
+    { "key": "subtitle", "type": "text", "label": { "zh-CN": "副标题", "en": "Subtitle" }, "hint": { "zh-CN": "留空则只有标题", "en": "Leave empty to show only the title" }, "group": "content", "default": { "zh-CN": "从一棵树开始", "en": "It all starts with a tree" }, "maxLength": 40 },
+    { "key": "charIn", "type": "enum", "label": { "zh-CN": "进入方式", "en": "Letters in" }, "group": "motion", "default": "drop", "options": [
+      { "value": "drop", "label": { "zh-CN": "落下", "en": "Drop" } },
+      { "value": "flip", "label": { "zh-CN": "翻转", "en": "Flip" } },
+      { "value": "zoom", "label": { "zh-CN": "放大", "en": "Zoom" } },
+      { "value": "type", "label": { "zh-CN": "打字", "en": "Type" } }
+    ] },
+    { "key": "charOut", "type": "enum", "label": { "zh-CN": "退出方式", "en": "Letters out" }, "hint": { "zh-CN": "“打字”从最后一个字往前退格，其余从第一个字开始", "en": "“Type” backspaces from the last letter; the others start from the first" }, "group": "motion", "default": "drop", "options": [
+      { "value": "drop", "label": { "zh-CN": "掉落", "en": "Fall" } },
+      { "value": "flip", "label": { "zh-CN": "翻转", "en": "Flip" } },
+      { "value": "zoom", "label": { "zh-CN": "缩小", "en": "Shrink" } },
+      { "value": "type", "label": { "zh-CN": "退格", "en": "Backspace" } }
+    ] },
+    { "key": "stagger", "type": "number", "label": { "zh-CN": "逐字间隔", "en": "Letter stagger" }, "hint": { "zh-CN": "相邻两个字开始动的时间差；字多、进入时间短时自动压缩，最后一个字在进入阶段结束时落定", "en": "Delay between neighbouring letters; compressed automatically for long titles so the last letter settles when the in phase ends" }, "group": "motion", "default": 0.06, "min": 0, "max": 0.3, "step": 0.01, "unit": "s", "ui": "slider" },
+    { "key": "shadowDepth", "type": "integer", "label": { "zh-CN": "厚度", "en": "Depth" }, "hint": { "zh-CN": "往右下叠几层暗色，单位是字体像素；0 时照字体的阴影开关画游戏那种 1 像素阴影", "en": "Darker layers stacked down-right, in font pixels; at 0 the font's shadow switch draws the game's 1-pixel shadow" }, "group": "motion", "default": 2, "min": 0, "max": 8, "ui": "slider" },
+    { "key": "titleColor", "type": "color", "label": { "zh-CN": "标题颜色", "en": "Title color" }, "group": "text", "default": "#FFFF55", "palette": "chat" },
+    { "key": "subtitleColor", "type": "color", "label": { "zh-CN": "副标题颜色", "en": "Subtitle color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "hint": { "zh-CN": "支持字体族和粗体；斜体、下划线、描边不画（每个字是从墨迹里切出来的）", "en": "Family and bold apply; italic, underline and outline are not drawn (letters are cut from the ink bitmap)" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "subtitleFont", "type": "font", "label": { "zh-CN": "副标题字体", "en": "Subtitle font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "标题大小", "en": "Title size" }, "hint": { "zh-CN": "标题一个字体像素对应的设计单位（画面短边 1080）；放不下时整体缩小", "en": "Design units per title font pixel (short side is 1080); shrinks to fit" }, "group": "layout", "default": 20, "min": 4, "max": 40, "step": 1, "ui": "slider" },
+    { "key": "subtitleSize", "type": "number", "label": { "zh-CN": "副标题比例", "en": "Subtitle ratio" }, "group": "layout", "default": 0.5, "min": 0.2, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "center", "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "top", "label": { "zh-CN": "上", "en": "Top" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左", "en": "Left" } },
+      { "value": "center", "label": { "zh-CN": "中", "en": "Center" } },
+      { "value": "right", "label": { "zh-CN": "右", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 60, "min": 0, "max": 300, "step": 10, "unit": "px", "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.2, "min": 0.1, "max": 5 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 2, "min": 0.1, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 1, "min": 0.1, "max": 5 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "落字音效", "en": "Letter sound" }, "hint": { "zh-CN": "每个字落定时响一下，最多 12 下（多了均匀抽样）", "en": "Plays as each letter settles, at most 12 times (evenly sampled)" }, "group": "sound", "default": "minecraft:block.note_block.hat" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "flip-cards", "name": { "zh-CN": "翻牌", "en": "Flip cards" }, "params": { "charIn": "flip", "charOut": "flip", "stagger": 0.05, "shadowDepth": 3, "titleColor": "#55FFFF", "title": { "zh-CN": "第二章", "en": "CHAPTER TWO" }, "subtitle": { "zh-CN": "深入地下", "en": "Into the Deep" } } },
+    { "key": "zoom-pop", "name": { "zh-CN": "放大弹出", "en": "Zoom pop" }, "params": { "charIn": "zoom", "charOut": "zoom", "stagger": 0.04, "shadowDepth": 4, "titleColor": "#FF5555", "title": { "zh-CN": "Boss 战！", "en": "BOSS FIGHT!" }, "subtitle": { "zh-CN": "末影龙", "en": "The Ender Dragon" }, "inDuration": 0.8, "hold": 1.5, "outDuration": 0.6 } },
+    { "key": "typed", "name": { "zh-CN": "打字与退格", "en": "Typed and backspaced" }, "params": { "charIn": "type", "charOut": "type", "stagger": 0.08, "shadowDepth": 0, "titleColor": "#FFFFFF", "subtitleColor": "#AAAAAA", "title": { "zh-CN": "三天后……", "en": "Three days later..." }, "subtitle": "", "inDuration": 1.5, "hold": 1.5, "outDuration": 0.8 } },
+    { "key": "lower-corner", "name": { "zh-CN": "左下角小标题", "en": "Small lower-left title" }, "params": { "anchor": "bottomLeft", "scale": 11, "shadowDepth": 1, "title": { "zh-CN": "下界要塞", "en": "Nether Fortress" }, "subtitle": { "zh-CN": "坐标 120, 64, -340", "en": "120, 64, -340" }, "titleColor": "#FFAA00" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "subtitleFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

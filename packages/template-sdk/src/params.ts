@@ -1,7 +1,8 @@
 // 参数值的校验与清洗（docs/04-templates.md 4.4）：类型不对的回到默认值，越界的钳制，多余的键丢弃，缺的补默认值。
 // 引擎（装载时）和界面（属性面板、预设、工程）共用这一份。纯函数，不抛错。
-import { COLOR_RE, EASING_NAMES, FILE_REF_RE, isAssetRef, isFontFamily, isResourceId, localize, type ParamDef, type ParamDefOf } from './manifest';
+import { COLOR_RE, EASING_NAMES, FILE_REF_RE, isAssetRef, isFontFamily, isResourceId, isStructureId, localize, SkinValueSchema, VideoValueSchema, type ParamDef, type ParamDefOf } from './manifest';
 import type { ParamValue, ParamValues } from './runtime';
+import { sanitizeCameraPath } from './camera-path';
 
 /** text 参数的多语言默认值按这个语言取；缺省英文 */
 export interface SanitizeOptions {
@@ -21,6 +22,7 @@ export function defaultValue(def: ParamDef, options: SanitizeOptions = {}): Para
   if (def.type === 'easing') return typeof def.default === 'string' ? def.default : [...def.default];
   if (def.type === 'color') return def.default.toUpperCase();
   if (def.type === 'font') return fontDefault(def);
+  if (def.type === 'cameraPath') return sanitizeCameraPath(def.default, def.max) as unknown as ParamValue;
   return def.default;
 }
 
@@ -111,6 +113,20 @@ export function sanitizeValue(def: ParamDef, value: unknown, options: SanitizeOp
     }
     case 'font':
       return sanitizeFont(def, value);
+    case 'skin': {
+      const parsed = SkinValueSchema.safeParse(value);
+      return parsed.success ? parsed.data : fallback();
+    }
+    case 'video': {
+      const parsed = VideoValueSchema.safeParse(value);
+      return parsed.success ? parsed.data : fallback();
+    }
+    case 'cameraPath':
+      // 路径点：坏点丢掉、按 t 排序、最多 max 个（docs/structures.md 13.4）
+      return Array.isArray(value) ? (sanitizeCameraPath(value, def.max) as unknown as ParamValue) : fallback();
+    case 'structure':
+      // 格式对、但这台机器上没有的结构，值保留（换一台装了游戏的机器就有了），运行时按可选模式处理（docs/structures.md 6.1）
+      return typeof value === 'string' && isStructureId(value) ? value : fallback();
     case 'blockList': {
       if (!Array.isArray(value)) return fallback();
       const max = def.max ?? 64;

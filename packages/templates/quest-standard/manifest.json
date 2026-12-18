@@ -1,0 +1,297 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.quest-standard",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "委托进度旗",
+    "en": "Quest Standard"
+  },
+  "description": {
+    "zh-CN": "绿色旗面和圆环从下方淡入，人数悬在旗帜上方，整组缓慢起伏。",
+    "en": "A green standard drifts into view beneath a player count. The ring and banner float together."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "quest",
+    "counter"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "portrait",
+      "type": "texture",
+      "label": {
+        "zh-CN": "旗面插画",
+        "en": "Banner artwork"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "count",
+      "type": "integer",
+      "label": {
+        "zh-CN": "人数",
+        "en": "Players"
+      },
+      "default": 2,
+      "group": "content",
+      "min": 0,
+      "max": 999
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "label": {
+        "zh-CN": "人数说明",
+        "en": "Counter label"
+      },
+      "default": "PLAYERS LEFT",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称",
+        "en": "Name"
+      },
+      "default": "DRYAD",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:sans"
+      },
+      "group": "look"
+    },
+    {
+      "key": "cloth",
+      "type": "color",
+      "label": {
+        "zh-CN": "旗色",
+        "en": "Cloth"
+      },
+      "default": "#218847",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "文字",
+        "en": "Text"
+      },
+      "default": "#FAFAFA",
+      "group": "look"
+    },
+    {
+      "key": "bob",
+      "type": "number",
+      "label": {
+        "zh-CN": "浮动",
+        "en": "Bob"
+      },
+      "default": 7,
+      "group": "look",
+      "min": 0,
+      "max": 20,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.75,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.566666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6166666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:item.armor.equip_leather",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "最后一人",
+        "en": "Last player"
+      },
+      "params": {
+        "count": 1,
+        "name": {
+          "zh-CN": "哨卫",
+          "en": "SENTRY"
+        },
+        "cloth": "#6861D9"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -17,6 +17,13 @@ function resolveAnimation(doc, values) {
     if (v === undefined || v === null) return p.default;
     if (p.type === 'number' || p.type === 'duration') return typeof v === 'number' && Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : p.default;
     if (p.type === 'font') return typeof v === 'object' && !Array.isArray(v) && typeof v.family === 'string' ? v : p.default;
+    if (p.type === 'skin') {
+      if (typeof v !== 'object' || Array.isArray(v) || (v.model !== 'wide' && v.model !== 'slim')) return p.default;
+      const keys = Object.keys(v);
+      if (!keys.includes('source') || !keys.includes('model')) return p.default;
+      if (v.source === 'default' && keys.length === 2) return v;
+      return v.source === 'user' && keys.length === 3 && keys.includes('id') && typeof v.id === 'string' && /^[0-9a-f]{64}$/.test(v.id) ? v : p.default;
+    }
     return typeof v === 'string' && v !== '' ? v : p.default;
   };
   const sub = (x) => {
@@ -41,9 +48,13 @@ function resolveAnimation(doc, values) {
   if (scale !== 1) {
     if (out.cutTime !== null && out.cutTime !== undefined) out.cutTime *= scale;
     for (const s of out.sounds || []) s.at *= scale;
+    if (out.camera && out.camera.motion) for (const key of out.camera.motion.keys) key.t *= scale;
     for (const l of out.layers || []) {
       if (typeof l.from === 'number') l.from *= scale;
       if (typeof l.to === 'number') l.to *= scale;
+      if (typeof l.offset === 'number') l.offset *= scale;
+      if (typeof l.length === 'number') l.length *= scale;
+      if (l.remap && Array.isArray(l.remap.keys)) for (const k of l.remap.keys) [k.t, k.v] = [k.t * scale, k.v * scale];
       for (const p of Object.keys(l.props || {})) {
         const tr = l.props[p];
         if (tr && typeof tr === 'object' && Array.isArray(tr.keys)) for (const k of tr.keys) k.t *= scale;
@@ -59,15 +70,16 @@ function resolveAnimation(doc, values) {
  * @param {any} doc 已按 AnimationDocSchema 校验过的动画文档
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function createAnimation(ctx, source) {
+async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
-  if (doc.camera && doc.camera.type === 'perspective') ctx.setCamera(ctx.createStageCamera({ fov: doc.camera.fov }));
+  const lens = doc.camera && doc.camera.type === 'perspective' ? ctx.createStageCamera({ fov: doc.camera.fov }) : null;
+  if (lens) ctx.setCamera(lens);
 
   /** 一条轨道变成 { times, values, eases }；常量只有一个值 */
   function compileTrack(track, fallback) {
@@ -84,6 +96,7 @@ async function createAnimation(ctx, source) {
 
   /** 按 t 求一条轨道的值（关键帧之前取第一个值，之后取最后一个值） */
   function sample(tr, t) {
+    if (tr.linked !== undefined) return tr.linked;
     const n = tr.times.length;
     if (n === 1 || t <= tr.times[0]) return tr.values[0];
     if (t >= tr.times[n - 1]) return tr.values[n - 1];
@@ -424,7 +437,186 @@ async function createAnimation(ctx, source) {
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) applyBlend(m, mode);
     });
   }
+  // 遮罩按局部顶点位置计算，填充、描边和九宫格共用同一坐标。先乘透明度，再走材质原有的预乘与混合。
+  function applyMask(holder, def) {
+    const mask = def.mask;
+    if (!mask) return;
+    const box = new THREE.Vector4(def.width * mask.x / 100, def.height * mask.y / 100, def.width * mask.width / 200, def.height * mask.height / 200);
+    holder.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const material = obj.material;
+      material.customProgramCacheKey = () => 'animation-local-mask';
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.maskBox = { value: box };
+        shader.uniforms.maskShape = { value: mask.shape === 'ellipse' ? 1 : 0 };
+        shader.uniforms.maskFeather = { value: mask.feather / 100 };
+        shader.uniforms.maskInvert = { value: mask.invert ? 1 : 0 };
+        shader.vertexShader = 'varying vec2 maskPoint;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nmaskPoint = position.xy;');
+        shader.fragmentShader = `
+          varying vec2 maskPoint;
+          uniform vec4 maskBox;
+          uniform float maskShape, maskFeather, maskInvert;
+        ` + shader.fragmentShader.replace('#include <alphamap_fragment>', `
+          #include <alphamap_fragment>
+          vec2 qMask = abs((maskPoint - maskBox.xy) / maskBox.zw);
+          float radiusMask = mix(max(qMask.x, qMask.y), length(qMask), maskShape);
+          float edgeMask = max(maskFeather, max(fwidth(radiusMask), 0.00001));
+          float insideMask = 1.0 - smoothstep(1.0 - edgeMask, 1.0, radiusMask);
+          diffuseColor.a *= mix(insideMask, 1.0 - insideMask, maskInvert);
+        `);
+      };
+    });
+  }
   /** 形状：填充一个网格，有描边时再一个（环形，画在填充上面） */
+  /** 描边绘制的分段数：按弧长等分轮廓，最后一段按比例插值，画到哪里与帧率无关 */
+  const DRAW_SEGMENTS = 256;
+  /** 描边沿轮廓（逆时针，起点同 outline）画出 draw 比例的条带几何：外圈、内圈按相同弧长比例配对 */
+  function strokeStrip(def, width) {
+    const outer = outline(def, 0, THREE.Path).getSpacedPoints(DRAW_SEGMENTS);
+    const innerPath = outline(def, width, THREE.Path);
+    const inner = innerPath ? innerPath.getSpacedPoints(DRAW_SEGMENTS) : outer.map(() => new THREE.Vector2(0, 0));
+    return pairStrip(outer, inner);
+  }
+  /** 两条各 DRAW_SEGMENTS + 1 个点的边配成条带，set(d) 只画前 d 比例 */
+  function pairStrip(outer, inner) {
+    const positions = new Float32Array((DRAW_SEGMENTS + 1) * 2 * 3);
+    const index = [];
+    for (let i = 0; i < DRAW_SEGMENTS; i++) {
+      const a = i * 2;
+      // 逆时针（正面朝向相机），否则默认的单面材质会剔除
+      index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    const put = (v, p) => {
+      positions[v * 3] = p.x;
+      positions[v * 3 + 1] = p.y;
+      positions[v * 3 + 2] = 0;
+    };
+    const lerp = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+    return {
+      geometry,
+      set(d) {
+        const k = Math.min(1, Math.max(0, d)) * DRAW_SEGMENTS;
+        const whole = Math.floor(k);
+        const part = k - whole;
+        for (let i = 0; i <= whole; i++) {
+          put(i * 2, outer[i]);
+          put(i * 2 + 1, inner[i]);
+        }
+        let quads = whole;
+        if (part > 1e-9 && whole < DRAW_SEGMENTS) {
+          put((whole + 1) * 2, lerp(outer[whole], outer[whole + 1], part));
+          put((whole + 1) * 2 + 1, lerp(inner[whole], inner[whole + 1], part));
+          quads++;
+        }
+        geometry.setDrawRange(0, quads * 6);
+        geometry.attributes.position.needsUpdate = true;
+        geometry.computeBoundingSphere();
+      },
+    };
+  }
+
+  // ---- 自由贝塞尔形状：外框与 shared/animation/path.ts 的 shapeHalf 同规则（T-ANIM-64 核对）----
+  function shapeHalf(points) {
+    let hw = 1;
+    let hh = 1;
+    for (const q of points)
+      for (const h of [null, q.in, q.out]) {
+        hw = Math.max(hw, Math.abs(q.x + (h ? h.x : 0)));
+        hh = Math.max(hh, Math.abs(q.y + (h ? h.y : 0)));
+      }
+    return { hw, hh };
+  }
+  function shapeCurve(def, Ctor) {
+    const p = new Ctor();
+    p.moveTo(def.points[0].x, def.points[0].y);
+    const count = def.closed ? def.points.length : def.points.length - 1;
+    for (let i = 0; i < count; i++) {
+      const [, b, c, d] = pathSegment(def, i);
+      p.bezierCurveTo(b.x, b.y, c.x, c.y, d.x, d.y);
+    }
+    return p;
+  }
+  /** 以曲线为中心线、两侧各 width / 2 的条带；拐角按斜接放宽（最多 4 倍），按弧长等分，draw 从第一个点画起 */
+  function centerStrip(def, width) {
+    const pts = shapeCurve(def, THREE.Path).getSpacedPoints(DRAW_SEGMENTS);
+    const n = pts.length;
+    const outer = [];
+    const inner = [];
+    const normal = (a, b) => {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      return len > 1e-9 ? { x: -dy / len, y: dx / len } : null;
+    };
+    for (let i = 0; i < n; i++) {
+      const prev = i > 0 ? normal(pts[i - 1], pts[i]) : def.closed ? normal(pts[n - 2], pts[0]) : null;
+      const next = i < n - 1 ? normal(pts[i], pts[i + 1]) : def.closed ? normal(pts[0], pts[1]) : null;
+      const a = prev || next || { x: 0, y: 1 };
+      const b = next || prev || a;
+      let mx = a.x + b.x;
+      let my = a.y + b.y;
+      const ml = Math.hypot(mx, my);
+      if (ml < 1e-9) {
+        mx = b.x;
+        my = b.y;
+      } else {
+        mx /= ml;
+        my /= ml;
+      }
+      const k = width / 2 / Math.max(0.25, mx * b.x + my * b.y);
+      outer.push(new THREE.Vector2(pts[i].x + mx * k, pts[i].y + my * k));
+      inner.push(new THREE.Vector2(pts[i].x - mx * k, pts[i].y - my * k));
+    }
+    return pairStrip(outer, inner);
+  }
+  /** 自由形状：闭合时填充；有描边时再画一条中心线条带（双面，不受点的顺序影响） */
+  function freeShapeMeshes(def, index, holder) {
+    const mats = [];
+    const { hw, hh } = shapeHalf(def.points);
+    const box = { width: hw * 2, height: hh * 2 };
+    const material = (color, gradient) => {
+      const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(gradient ? '#FFFFFF' : color), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      if (gradient) m.map = gradientTexture(gradient, box.width, box.height);
+      applyBlend(m, def.blend);
+      disposables.push(m);
+      mats.push(m);
+      return m;
+    };
+    if (def.closed) {
+      const geometry = new THREE.ShapeGeometry(shapeCurve(def, THREE.Shape), 16);
+      if (def.gradient) boxUv(geometry, box.width, box.height);
+      disposables.push(geometry);
+      const mesh = new THREE.Mesh(geometry, material(def.color, def.gradient));
+      mesh.renderOrder = index;
+      holder.add(mesh);
+    }
+    let strip = null;
+    if (def.stroke) {
+      strip = centerStrip(def, def.stroke.width);
+      strip.set(1);
+      disposables.push(strip.geometry);
+      const mesh = new THREE.Mesh(strip.geometry, material(def.stroke.color, null));
+      mesh.renderOrder = index + 0.5;
+      holder.add(mesh);
+    }
+    let lastDraw = 1;
+    return {
+      box,
+      opacity: (o) => {
+        for (const m of mats) m.opacity = o;
+      },
+      draw: (d) => {
+        d = Math.min(1, Math.max(0, d));
+        if (d === lastDraw || !strip) return;
+        lastDraw = d;
+        strip.set(d);
+      },
+    };
+  }
+
   function shapeMeshes(def, index, holder) {
     const mats = [];
     const add = (shape, color, gradient, order) => {
@@ -440,23 +632,140 @@ async function createAnimation(ctx, source) {
       mesh.renderOrder = order;
       holder.add(mesh);
       mats.push(material);
+      return mesh;
     };
     const stroke = def.type === 'line' ? null : def.stroke;
-    add(outline(def, 0, THREE.Shape), def.color, def.gradient, index);
+    const body = add(outline(def, 0, THREE.Shape), def.color, def.gradient, index);
+    let ring = null;
     if (stroke) {
-      const ring = outline(def, 0, THREE.Shape);
+      const shape = outline(def, 0, THREE.Shape);
       const inner = outline(def, stroke.width, THREE.Path);
-      if (inner) ring.holes.push(inner);
-      add(ring, stroke.color, null, index + 0.5);
+      if (inner) shape.holes.push(inner);
+      ring = add(shape, stroke.color, null, index + 0.5);
     }
-    return (o) => {
-      for (const m of mats) m.opacity = o;
+    // 描边绘制（draw < 1）：线从左端画出；矩形、椭圆的描边沿轮廓画出，填充不变。draw = 1 时用原来的整圈几何
+    const full = { body: body.geometry, ring: ring ? ring.geometry : null };
+    let strip = null;
+    let lastDraw = 1;
+    const setDraw = (d) => {
+      d = Math.min(1, Math.max(0, d));
+      if (d === lastDraw) return;
+      lastDraw = d;
+      if (def.type === 'line') {
+        if (body.geometry !== full.body) body.geometry.dispose();
+        if (d >= 1) body.geometry = full.body;
+        else {
+          const w = def.width * d;
+          const p = new THREE.Shape();
+          if (w > 0) boxPath(p, w, def.height, def.cap === 'round' ? def.height / 2 : 0);
+          const g = new THREE.ShapeGeometry(p, 16);
+          g.translate((w - def.width) / 2, 0, 0);
+          if (def.gradient) boxUv(g, def.width, def.height);
+          body.geometry = g;
+        }
+      } else if (ring) {
+        if (d >= 1) ring.geometry = full.ring;
+        else {
+          if (!strip) {
+            strip = strokeStrip(def, stroke.width);
+            disposables.push(strip.geometry);
+          }
+          strip.set(d);
+          ring.geometry = strip.geometry;
+        }
+      }
+    };
+    disposables.push({ dispose: () => (def.type === 'line' && body.geometry !== full.body ? body.geometry.dispose() : undefined) });
+    return {
+      opacity: (o) => {
+        for (const m of mats) m.opacity = o;
+      },
+      draw: setDraw,
     };
   }
 
+  const isRole = (def) => def.type === 'player' || def.type === 'entity';
+  // 角色的着色器、装备和动态附层由引擎维护。只对最终合成结果做透明度、混合和遮罩。
+  async function roleDraw(def, surface, tracks) {
+    const player = def.type === 'player';
+    const rig = roles[player ? 'player' : def.entity];
+    const opts = { armor: def.armor, items: def.items };
+    const handle = player ? await ctx.resources.player(def.skin, opts)
+      : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
+    const holder = new THREE.Object3D();
+    holder.matrixAutoUpdate = false;
+    const pivot = new THREE.Object3D();
+    pivot.position.y = -(def.baby ? rig.baby : rig.size)[1] / 2;
+    pivot.add(handle.object);
+    holder.add(pivot);
+    surface.scene.add(holder);
+    const parts = {};
+    const joints = Object.entries(rig.parts).map(([name, part]) => {
+      const rotation = { x: 0, y: 0, z: 0 };
+      parts[part] = rotation;
+      return { rotation, x: tracks[name + 'X'], y: tracks[name + 'Y'], z: tracks[name + 'Z'] };
+    });
+    const controls = {};
+    for (const [key, value] of Object.entries(def.controls || {})) controls[key] = Number(value);
+    const pose = player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls };
+    // 狐狸坐下、睡觉时不播放步态，动作和速度也不起作用（检查器同时禁用这两项）
+    const resting = !player && def.entity === 'minecraft:fox' && (def.controls?.pose === 1 || def.controls?.pose === 2);
+    const action = resting ? 'still' : def.action;
+    const run = action === 'run';
+    const moving = run || action === 'walk';
+    const hasAge = !player && handle.controls.includes('age');
+    const apply = (visible, opacity, m, _draw, t) => {
+      holder.visible = visible;
+      surface.object.visible = visible;
+      surface.setOpacity(visible ? opacity : 0);
+      holder.matrix.copy(m);
+      holder.matrixWorldNeedsUpdate = true;
+      const seconds = t * def.speed;
+      const age = action === 'still' ? 0 : seconds * 20;
+      const phase = seconds * (run ? 1.65 : 1) * Math.PI * 2;
+      const stride = moving ? Math.min(1, Math.max(0, sample(tracks.stride, t))) * (run ? 0.9 : 0.55) : 0;
+      for (const j of joints) {
+        j.rotation.x = sample(j.x, t);
+        j.rotation.y = sample(j.y, t);
+        j.rotation.z = sample(j.z, t);
+      }
+      if (player) {
+        if (action !== 'still') {
+          const idle = handle.idleArms(age);
+          parts.rightArm.x += idle.rightArm.x || 0;
+          parts.leftArm.x += idle.leftArm.x || 0;
+          parts.rightArm.z += idle.rightArm.z || 0;
+          parts.leftArm.z += idle.leftArm.z || 0;
+        }
+        const swing = Math.cos(phase) * stride / DEG;
+        parts.rightArm.x -= swing;
+        parts.leftArm.x += swing;
+        parts.rightLeg.x += swing * 1.4;
+        parts.leftLeg.x -= swing * 1.4;
+      } else {
+        if (hasAge) controls.age = age;
+        // 这批模型的 walk 由 cos(0.6662 × walk) 驱动。没有 age 的四足模型用头部的微动待机。
+        controls.walk = moving ? phase / 0.6662 : 0;
+        controls.walkAmount = stride;
+        if (action === 'idle') parts.head.x += 2 * Math.sin(seconds * Math.PI);
+        // 成年狐狸的叼物挂点和骷髅端弓姿势从控制量读取转头角度。坐、站时模型本身也会应用这两个角度。
+        if ((def.entity === 'minecraft:fox' && !def.baby) || def.entity === 'minecraft:skeleton') {
+          controls.headPitch = parts.head.x;
+          controls.headYaw = parts.head.y;
+          if (controls.pose !== 2 && controls.pose !== 3) {
+            parts.head.x = 0;
+            parts.head.y = 0;
+          }
+        }
+      }
+      handle.setPose(pose);
+    };
+    return { draws: [{ apply }], commit: () => undefined, unit: Math.max(1, Math.min(4000, def.size)) };
+  }
+
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
-  async function drawsOf(def, index, copies) {
-    if (def.type === 'group') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+  async function drawsOf(def, index, copies, destination) {
+    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     if (def.type === 'block') {
       const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block];
       // 同一种方块的各份共用一组实例
@@ -473,7 +782,7 @@ async function createAnimation(ctx, source) {
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
         holder.add(inst.object);
-        scene.add(holder);
+        destination.add(holder);
         // 这一组里有没有可见的份：没有时整组不画（commit 时写到 object.visible）
         const group = { inst, any: false };
         insts.push(group);
@@ -503,6 +812,8 @@ async function createAnimation(ctx, source) {
       const holder = new THREE.Object3D();
       holder.renderOrder = index;
       let setOpacity;
+      let setDraw = () => undefined;
+      let maskBox = null;
       if (def.type === 'item') {
         const obj = (await ctx.resources.item(def.item)).single();
         const mats = ownMaterials(obj);
@@ -527,17 +838,26 @@ async function createAnimation(ctx, source) {
           holder.add(sprite.object);
           setOpacity = (o) => sprite.setOpacity(o);
         } else setOpacity = () => undefined;
+      } else if (def.type === 'shape') {
+        const shape = freeShapeMeshes(def, index, holder);
+        setOpacity = shape.opacity;
+        setDraw = shape.draw;
+        maskBox = shape.box;
       } else {
-        setOpacity = shapeMeshes(def, index, holder);
+        const shape = shapeMeshes(def, index, holder);
+        setOpacity = shape.opacity;
+        setDraw = shape.draw;
       }
+      applyMask(holder, maskBox ? { ...def, ...maskBox } : def);
       holder.matrixAutoUpdate = false;
-      scene.add(holder);
+      destination.add(holder);
       draws.push({
-        apply: (visible, opacity, m) => {
+        apply: (visible, opacity, m, draw) => {
           holder.visible = visible;
           holder.matrix.copy(m);
           holder.matrixWorldNeedsUpdate = true;
           setOpacity(opacity);
+          setDraw(draw);
         },
       });
     }
@@ -604,15 +924,61 @@ async function createAnimation(ctx, source) {
   }
 
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  // 离屏组把子层压平后再乘整体透明度。轨道遮罩双方都按舞台空间采样；遮罩源不放进显示场景。
+  const definitions = new Map(doc.layers.map((l) => [l.id, l]));
+  const sources = new Set(doc.layers.filter((l) => l.matte).map((l) => l.matte.source));
+  const surfaces = new Map();
+  const camera = doc.camera && doc.camera.type === 'perspective' ? { fov: doc.camera.fov } : 'ortho';
+  for (const def of doc.layers) {
+    const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
+    if (isRole(def) || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create({ camera }));
+  }
+  // 整组合成给子层一个自己的时间轴（同 composition-time.ts 的 childTime）：组内时刻 = 组的时刻 − offset，
+  // 或按时间重映射取值；有 length 时组内时刻落在 [0, length) 之外的子层不画
+  function retimes(def) {
+    return !!def && def.composite === true && (!!def.remap || (typeof def.offset === 'number' && def.offset !== 0));
+  }
+  /** 所在的整组合成（没有时是 null，即最外层） */
+  function containerOf(def) {
+    for (let parent = definitions.get(def.parent); parent; parent = definitions.get(parent.parent)) {
+      if (parent.composite) return parent.id;
+    }
+    return null;
+  }
+  const indexOf = new Map(doc.layers.map((l, i) => [l.id, i]));
+  /**
+   * 图层的画面放进哪个场景：同一合成里画在它上面、离它最近的调整层（调整层把下面的图层压平后再做效果），
+   * 没有时是所在合成的场景
+   */
+  function sceneFor(def) {
+    const box = containerOf(def);
+    for (let j = indexOf.get(def.id) + 1; j < doc.layers.length; j++) {
+      const a = doc.layers[j];
+      if (a.type === 'adjust' && containerOf(a) === box) return surfaces.get(a.id).scene;
+    }
+    return box === null ? scene : surfaces.get(box).scene;
+  }
   const layers = [];
   for (let index = 0; index < doc.layers.length; index++) {
     const def = doc.layers[index];
     const tracks = {};
     for (const p of PROPS) tracks[p] = compileTrack(def.props ? def.props[p] : undefined, DEFAULTS[p]);
+    if (isRole(def)) for (const key of Object.keys(roleDefaults)) tracks[key] = compileTrack(def.props[key], roleDefaults[key]);
     const copies = copiesOf(def);
-    const built = await drawsOf(def, index, copies);
+    const surface = surfaces.get(def.id);
+    const destination = sceneFor(def);
+    if (surface) {
+      surface.object.renderOrder = index;
+      if (!sources.has(def.id)) destination.add(surface.object);
+      if (def.matte) surface.setMatte(surfaces.get(def.matte.source), def.matte.mode);
+      if (def.blend) surface.setBlend(def.blend);
+    }
+    // 非普通混合必须作用于最终输出，不能在透明的离屏底色上先混合。
+    const drawing = surface && def.blend ? { ...def, blend: 'normal' } : def;
+    const built = isRole(def) ? await roleDraw(def, surface, tracks) : await drawsOf(drawing, index, copies, surface ? surface.scene : destination);
     layers.push({
       def,
+      surface,
       tracks,
       copies,
       draws: built.draws,
@@ -621,6 +987,11 @@ async function createAnimation(ctx, source) {
       from: typeof def.from === 'number' ? def.from : 0,
       to: typeof def.to === 'number' ? def.to : Infinity,
       parent: -1,
+      /** 自己的关键帧、出入点用的时刻；子层用的时刻；是否在所有上层整组合成的时长之内 */
+      childT: 0,
+      childOk: true,
+      timed: false,
+      remap: def.composite && def.remap ? compileTrack(def.remap, 0) : null,
       /** 世界变换（不含图层自己的大小、不含复制器的偏移）、可见、不透明度：子图层从这里接着算 */
       world: new THREE.Matrix4(),
       visible: false,
@@ -632,6 +1003,27 @@ async function createAnimation(ctx, source) {
 
   // 父子层级：父级先算。按依赖排一个顺序（schema 已经保证没有环、父级存在）
   const byId = new Map(layers.map((l, i) => [l.def.id, i]));
+  const motion = lens && doc.camera.motion;
+  const target = motion && motion.target ? layers[byId.get(motion.target)] : null;
+  const view = {};
+  const screens = motion ? Array.from(surfaces.values()) : [];
+  for (const surface of screens) surface.setCamera(lens);
+  function updateCamera(t) {
+    const p = target && target.world.elements;
+    cameraViewAt(doc.camera, t, ctx.stage.height, p ? p[12] : 0, p ? p[13] : 0, p ? p[14] : 0, view);
+    lens.position.set(view.x, view.y, view.z);
+    lens.rotation.set(view.pitch, view.yaw, view.roll, 'YXZ');
+    lens.fov = view.fov;
+    lens.far = view.far;
+    lens.updateProjectionMatrix();
+    // 每个离屏面已经投影过一次。令显示平面和相机同步，恰好铺满视口。
+    for (const surface of screens) {
+      const plane = surface.object;
+      plane.position.copy(lens.position);
+      plane.quaternion.copy(lens.quaternion);
+      plane.translateZ(-view.focal);
+    }
+  }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
   const order = [];
   const placed = new Array(layers.length).fill(false);
@@ -647,7 +1039,23 @@ async function createAnimation(ctx, source) {
   for (const i of order) {
     const l = layers[i];
     l.solo = l.solo || (l.parent >= 0 && layers[l.parent].solo);
+    const p = l.parent >= 0 ? layers[l.parent] : null;
+    l.timed = !!p && (p.timed || retimes(p.def));
   }
+
+  // 预排属性依赖，每帧先算所有图层的局部时钟，再依次求链接值。来源可位于目标之后或另一时间轴。
+  const linked = [];
+  const visited = new Set();
+  function placeLink(l, prop) {
+    const link = l.def.links && l.def.links[prop];
+    const track = l.tracks[prop];
+    if (!link || visited.has(track)) return;
+    visited.add(track);
+    const source = layers[byId.get(link.source)];
+    placeLink(source, link.prop);
+    linked.push({ track, source, from: source.tracks[link.prop], factor: link.factor, offset: link.offset });
+  }
+  for (const l of layers) if (l.def.links) for (const prop of Object.keys(l.def.links)) placeLink(l, prop);
 
   for (const s of doc.sounds || []) {
     const opts = { gain: s.gain };
@@ -659,6 +1067,32 @@ async function createAnimation(ctx, source) {
   const local = new THREE.Matrix4();
   const copyM = new THREE.Matrix4();
   /** 图层自己在 tt 时刻的局部变换（不含大小）写进 out */
+  /** 效果参数：调整层按 k（可见区间里的不透明度）缩放强度，所以 k = 0 时都是关 */
+  const hexNumber = (hex, fallback) => (typeof hex === 'string' ? parseInt(hex.slice(1), 16) : fallback);
+  function effectsAt(l, t, k) {
+    const def = l.def;
+    const s = def.shadowStyle || {};
+    const angle = (typeof s.angle === 'number' ? s.angle : 135) * DEG;
+    const distance = typeof s.distance === 'number' ? s.distance : 16;
+    const v = (p) => sample(l.tracks[p], t) * k;
+    return {
+      blur: Math.max(0, v('blur')),
+      glow: Math.max(0, v('glow')),
+      glowRadius: typeof def.glowRadius === 'number' ? def.glowRadius : 24,
+      brightness: v('brightness'),
+      contrast: v('contrast'),
+      hue: v('hue'),
+      saturation: v('saturation'),
+      tint: v('tint'),
+      tintColor: hexNumber(def.tintColor, 0xffffff),
+      shadow: v('shadow'),
+      shadowColor: hexNumber(s.color, 0x000000),
+      // 光从 angle 方向来，投影落在反方向（+y 向上）
+      shadowX: -Math.cos(angle) * distance,
+      shadowY: -Math.sin(angle) * distance,
+      shadowRadius: typeof s.radius === 'number' ? s.radius : 12,
+    };
+  }
   function localAt(l, tt, out) {
     const tr = l.tracks;
     const s = sample(tr.scale, tt);
@@ -682,34 +1116,70 @@ async function createAnimation(ctx, source) {
   return {
     duration,
     cutTime: doc.cutTime === undefined ? null : doc.cutTime,
-    update(t) {
+    update(outer) {
       for (let k = 0; k < order.length; k++) {
         const l = layers[order[k]];
         const parent = l.parent >= 0 ? layers[l.parent] : null;
+        const t = parent ? parent.childT : outer;
+        const clipOk = parent ? parent.childOk : true;
+        l.time = t;
+        if (l.def.composite) {
+          const ct = l.remap ? sample(l.remap, t) : t - (typeof l.def.offset === 'number' ? l.def.offset : 0);
+          l.childT = ct;
+          l.childOk = clipOk && (typeof l.def.length !== 'number' || (ct >= -1e-9 && ct < l.def.length - 1e-9));
+        } else {
+          l.childT = t;
+          l.childOk = clipOk;
+        }
+      }
+      for (const link of linked) {
+        const value = sample(link.from, link.source.time) * link.factor + link.offset;
+        link.track.linked = Number.isFinite(value) ? value : 0;
+      }
+      for (const i of order) {
+        const l = layers[i];
+        const parent = l.parent >= 0 ? layers[l.parent] : null;
+        const t = l.time;
+        const clipOk = parent ? parent.childOk : true;
+        // 换算后的帧时刻带浮点误差（0.7 − 0.5 < 0.2），出入点按 1e-9 的容差比较，避免边界帧错位
+        const e = l.timed ? 1e-9 : 0;
         const parentOpacity = parent ? parent.opacity : 1;
         const parentVisible = parent ? parent.visible : true;
         // 子图层接在图层本身（第 0 份、不晚开始、不加复制器偏移）的变换后面
         localAt(l, t, l.world);
         if (parent) l.world.premultiply(parent.world);
         l.opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, t))) * parentOpacity;
-        l.visible = t >= l.from && t < l.to && l.def.hidden !== true && parentVisible;
-        const shown = !anySolo || l.solo;
+        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+        const shown = !anySolo || l.solo || sources.has(l.def.id);
+        if (l.def.composite) {
+          l.surface.setOpacity(l.opacity);
+          l.surface.object.visible = l.visible;
+          l.surface.setEffects(effectsAt(l, t, 1));
+          l.opacity = 1;
+        } else if (l.def.type === 'adjust') {
+          // 下面的图层总是照常显示；调整层只在可见区间里按不透明度给效果
+          const k = l.visible && shown ? Math.min(1, Math.max(0, sample(l.tracks.opacity, t))) : 0;
+          l.surface.setOpacity(1);
+          l.surface.object.visible = true;
+          l.surface.setEffects(effectsAt(l, t, k));
+        }
         unitM.makeScale(l.unit, l.unit, l.unit);
         for (let i = 0; i < l.copies.length; i++) {
           const c = l.copies[i];
           // 每一份晚 delay 秒播放图层自己的动画；它的可见区间也跟着晚
           const tt = t - c.delay;
           const opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, tt))) * parentOpacity;
-          const inside = tt >= l.from && tt < l.to && l.def.hidden !== true && parentVisible;
+          const inside = tt >= l.from - e && tt < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
           localAt(l, tt, local);
           // 世界 = 父级 · 复制器偏移 · 图层自己 · 大小
           copyM.multiplyMatrices(c.offset, local);
           if (parent) copyM.premultiply(parent.world);
           matrix.multiplyMatrices(copyM, unitM);
-          l.draws[i].apply(inside && opacity > 0 && shown, opacity, matrix);
+          l.draws[i].apply(inside && opacity > 0 && shown, opacity, matrix, sample(l.tracks.draw, tt), tt);
         }
         l.commit();
       }
+      if (motion) updateCamera(outer);
     },
     dispose() {
       for (const d of disposables) d.dispose();

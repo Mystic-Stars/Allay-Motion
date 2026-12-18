@@ -116,6 +116,27 @@ test('T-ENG-3 运动模糊守恒：N = 16、A = 180，行 alpha 之和 = 宽度 
   expect(ramp).toBeLessThan(120);
 });
 
+test('T-ENG-3 模板快门独立开关，关闭等于单次采样，重开恢复原图', async () => {
+  const { on, single, zero, wide, off, restored } = await call('blurSwitch', HD, 3);
+  const ramp = (row: number[]) => row.filter((alpha) => alpha > 0 && alpha < 255).length;
+  expect(ramp(on)).toBeGreaterThan(ramp(single));
+  expect(ramp(wide)).toBeGreaterThan(ramp(on));
+  expect(zero).toEqual(single);
+  expect(off).toEqual(single);
+  expect(restored).toEqual(on);
+});
+
+test('T-ENG-4 模板开关在普通预览和相同画质的导出中一致', async () => {
+  for (const exposure of [true, false]) {
+    const results = await call('previewVsExport', 'blurRect', HD, [3, 4, 3], 4, { exposure });
+    for (const frame of results) {
+      expect(frame.nonEmpty).toBeGreaterThan(0);
+      expect(frame.alpha).toBeLessThanOrEqual(1);
+      expect(frame.premul).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test('T-ENG-4 预览与导出一致：同一 t、同一分辨率、N = 1', async () => {
   const gpu = await call('gpu');
   test.info().annotations.push({ type: 'renderer', description: gpu });

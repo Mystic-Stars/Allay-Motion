@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.custom-bench-plan",
+  "version": "1.0.0",
+  "name": {"zh-CN":"自定义工作台工单","en":"Custom Bench Plan"},
+  "description": {"zh-CN":"带标题牌的合成台升起，按九格图样逐格放料，按钮转绿后弹出成品。","en":"A crafting bench with a title plate rises, fills its nine slots by pattern, and pops out the result after the button turns green."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"bench","type":"text","label":{"zh-CN":"工坊名","en":"Bench name"},"group":"content","default":{"zh-CN":"自定义文字","en":"CUSTOM TEXT"},"maxLength":40},
+    {"key":"benchFont","type":"font","label":{"zh-CN":"工坊名字体","en":"Bench name font"},"group":"look","default":{"family":"embedded:default","bold":true}},
+    {"key":"badge","type":"texture","label":{"zh-CN":"徽记","en":"Badge"},"hint":{"zh-CN":"留空时不画徽记","en":"Leave empty for no badge"},"group":"content","default":"","allowFile":true},
+    {"key":"pattern","type":"text","label":{"zh-CN":"九格图样","en":"Pattern"},"hint":{"zh-CN":"按行写 1–9 个 0 或 1，不足补 0；有别的字符时用 110110000","en":"Up to nine 0s or 1s, row by row, padded with 0; any other character falls back to 110110000"},"group":"content","default":"010010010","maxLength":9},
+    {"key":"part","type":"item","label":{"zh-CN":"用料","en":"Ingredient"},"hint":{"zh-CN":"图样是中间一列时只放在顶格","en":"With the middle-column pattern, only the top slot"},"group":"content","default":"minecraft:diamond"},
+    {"key":"core","type":"item","label":{"zh-CN":"芯料","en":"Core"},"hint":{"zh-CN":"图样是中间一列时放在正中","en":"With the middle-column pattern, the centre slot"},"group":"content","default":"minecraft:nether_star"},
+    {"key":"handle","type":"item","label":{"zh-CN":"柄料","en":"Handle"},"hint":{"zh-CN":"图样是中间一列时放在底格，数量 16","en":"With the middle-column pattern, the bottom slot, count 16"},"group":"content","default":"minecraft:stick"},
+    {"key":"result","type":"item","label":{"zh-CN":"成品","en":"Result"},"group":"content","default":"minecraft:packed_ice"},
+    {"key":"action","type":"text","label":{"zh-CN":"按钮文字","en":"Button text"},"group":"content","default":{"zh-CN":"合成","en":"CRAFT"},"maxLength":16},
+    {"key":"actionFont","type":"font","label":{"zh-CN":"按钮字体","en":"Button font"},"group":"look","default":{"family":"embedded:default","bold":true}},
+    {"key":"font","type":"font","label":{"zh-CN":"数量字体","en":"Count font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"出入音效","en":"Entrance and exit sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"出入音量","en":"Entrance and exit volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01},
+    {"key":"fillSound","type":"sound","label":{"zh-CN":"放料声","en":"Ingredient sound"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"fillVolume","type":"number","label":{"zh-CN":"放料音量","en":"Ingredient volume"},"group":"sound","default":0.08,"min":0,"max":1,"step":0.01},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.1666666666666667,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":3.5,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":1.3166666666666667,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"成品音效","en":"Result sound"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"diagonal","name":{"zh-CN":"对角工单","en":"Diagonal plan"},"params":{"pattern":"100010001"}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

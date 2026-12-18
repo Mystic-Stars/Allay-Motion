@@ -1,0 +1,356 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.milestone-shelves",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "里程碑陈列格",
+    "en": "Milestone shelves"
+  },
+  "description": {
+    "zh-CN": "一行进度界面挑战样式的尖角框，按格染成不同颜色，框里是物品，从画面下边依次升起、停住，再依次落下去。",
+    "en": "A row of spiky challenge-style advancement frames in different colors, each holding an item, rises one by one from the bottom, holds, then drops away in turn."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "slots",
+      "type": "integer",
+      "label": {
+        "zh-CN": "格数",
+        "en": "Slots"
+      },
+      "group": "content",
+      "default": 5,
+      "min": 1,
+      "max": 8,
+      "ui": "slider"
+    },
+    {
+      "key": "filled",
+      "type": "integer",
+      "label": {
+        "zh-CN": "放物品的格数",
+        "en": "Filled slots"
+      },
+      "hint": {
+        "zh-CN": "从左数这么多格里放物品，其余是空格",
+        "en": "This many slots from the left hold an item; the rest stay empty"
+      },
+      "group": "content",
+      "default": 5,
+      "min": 0,
+      "max": 8,
+      "ui": "slider"
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 1 格",
+        "en": "Slot 1"
+      },
+      "group": "content",
+      "default": "minecraft:golden_apple"
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 2 格",
+        "en": "Slot 2"
+      },
+      "group": "content",
+      "default": "minecraft:ancient_debris",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 3 格",
+        "en": "Slot 3"
+      },
+      "group": "content",
+      "default": "minecraft:beacon",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 4 格",
+        "en": "Slot 4"
+      },
+      "group": "content",
+      "default": "minecraft:end_crystal",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot5",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 5 格",
+        "en": "Slot 5"
+      },
+      "group": "content",
+      "default": "minecraft:dragon_egg",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot6",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 6 格",
+        "en": "Slot 6"
+      },
+      "group": "content",
+      "default": "minecraft:nether_star",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot7",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 7 格",
+        "en": "Slot 7"
+      },
+      "group": "content",
+      "default": "minecraft:elytra",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot8",
+      "type": "item",
+      "label": {
+        "zh-CN": "第 8 格",
+        "en": "Slot 8"
+      },
+      "group": "content",
+      "default": "minecraft:totem_of_undying",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          8
+        ]
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.242,
+      "min": 0.3,
+      "max": 4
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.317,
+      "min": 0.3,
+      "max": 4
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "升起音效",
+        "en": "Rise sound"
+      },
+      "hint": {
+        "zh-CN": "有物品的格升起时各响一次",
+        "en": "Plays once as each filled slot rises"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "trophies",
+      "name": {
+        "zh-CN": "三件珍品",
+        "en": "Three trophies"
+      },
+      "params": {
+        "slots": 3,
+        "slot1": "minecraft:nether_star",
+        "slot2": "minecraft:elytra",
+        "slot3": "minecraft:totem_of_undying"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

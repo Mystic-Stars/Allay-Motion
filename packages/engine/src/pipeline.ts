@@ -42,6 +42,12 @@ void main() {
 /** 超采样倍数（每边） */
 export const SUPERSAMPLE = 2;
 
+/**
+ * 当前渲染的一个输出像素在 sceneRT 里有几个像素（每边，即实际的超采样倍数）。按输出像素取样的材质（ctx.text.create 的 crisp）
+ * 共用这个 uniform；每次渲染子帧前由 FramePipeline 写入。
+ */
+export const outputPixelUniform: { value: number } = { value: SUPERSAMPLE };
+
 // 把 sceneRT 的 uScale × uScale 个像素按固定顺序平均，乘上权重（1/N）累积进 accumRT
 const ACCUMULATE = /* glsl */ `
 precision highp float;
@@ -138,6 +144,11 @@ export interface PipelineRenderOptions {
   times: readonly number[];
   /** 在每个子帧前调用（模板的 update） */
   update(t: number): void;
+  /**
+   * 每个子帧的 update 和主场景渲染结束后调用，不论正常结束还是抛错（包括最后一个子帧）。
+   * 引擎用它清掉离屏合成的贴图引用（2.12）
+   */
+  afterScene?(): void;
 }
 
 export class FramePipeline {
@@ -148,6 +159,13 @@ export class FramePipeline {
   private readonly maxSize: number;
   private sceneRT: WebGLRenderTarget;
   private accumRT: WebGLRenderTarget;
+  // 帧缓存直接保留已累积的 RGBA16F，命中仍走相同的预览 resolve。额外显存最多 48 MiB、12 帧。
+  private readonly previewFrames = new Map<string, WebGLRenderTarget>();
+
+  clearPreviewFrames(): void {
+    for (const rt of this.previewFrames.values()) rt.dispose();
+    this.previewFrames.clear();
+  }
   private outRT: WebGLRenderTarget | null = null;
 
   private readonly passScene = new Scene();
@@ -220,6 +238,7 @@ export class FramePipeline {
 
   setSize(width: number, height: number): void {
     if (width === this.width && height === this.height) return;
+    this.clearPreviewFrames();
     this.width = width;
     this.height = height;
     this.scale = this.scaleFor(width, height);
@@ -256,11 +275,16 @@ export class FramePipeline {
     this.accumulate.uniforms.tSrc!.value = this.sceneRT.texture;
     this.accumulate.uniforms.uWeight!.value = 1 / n;
     this.accumulate.uniforms.uScale!.value = this.scale;
+    outputPixelUniform.value = this.scale;
     for (let k = 0; k < n; k++) {
-      opts.update(opts.times[k]!);
-      renderer.setRenderTarget(this.sceneRT);
-      renderer.clear(true, true, false);
-      renderer.render(opts.scene, opts.camera);
+      try {
+        opts.update(opts.times[k]!);
+        renderer.setRenderTarget(this.sceneRT);
+        renderer.clear(true, true, false);
+        renderer.render(opts.scene, opts.camera);
+      } finally {
+        opts.afterScene?.();
+      }
 
       renderer.setRenderTarget(this.accumRT);
       this.passMesh.material = this.accumulate;
@@ -280,13 +304,29 @@ export class FramePipeline {
   }
 
   /** 预览：画到 canvas（默认帧缓冲） */
-  renderToCanvas(opts: PipelineRenderOptions): void {
+  renderToCanvas(opts: PipelineRenderOptions, key?: string): boolean {
     const autoClear = this.renderer.autoClear;
     this.renderer.autoClear = false;
     try {
-      const source = this.renderSubframes(opts);
+      const hit = key === undefined ? undefined : this.previewFrames.get(key);
+      const source = hit?.texture ?? this.renderSubframes(opts);
       this.renderer.setRenderTarget(null);
       this.runResolve(source, 'preview', false, [0, 0, 0]);
+      if (key !== undefined) {
+        const limit = Math.min(12, Math.floor((48 * 1024 * 1024) / (this.width * this.height * 8)));
+        if (hit) {
+          this.previewFrames.delete(key);
+          this.previewFrames.set(key, hit);
+        } else if (limit > 0) {
+          // 只有完整渲染成功才把累积缓冲移入缓存。满时复用最久未访问的目标作为下次累积缓冲。
+          const oldest = this.previewFrames.size >= limit ? this.previewFrames.keys().next().value : undefined;
+          const spare = oldest !== undefined ? this.previewFrames.get(oldest)! : halfFloatTarget(this.width, this.height, 0, false);
+          if (oldest !== undefined) this.previewFrames.delete(oldest);
+          this.previewFrames.set(key, this.accumRT);
+          this.accumRT = spare;
+        }
+      }
+      return !!hit;
     } finally {
       this.renderer.autoClear = autoClear;
     }
@@ -326,6 +366,7 @@ export class FramePipeline {
   }
 
   dispose(): void {
+    this.clearPreviewFrames();
     this.sceneRT.dispose();
     this.accumRT.dispose();
     this.outRT?.dispose();

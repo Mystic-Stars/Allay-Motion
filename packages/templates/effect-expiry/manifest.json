@@ -1,0 +1,261 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.effect-expiry",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "状态到期牌",
+    "en": "Effect expiry"
+  },
+  "description": {
+    "zh-CN": "物品栏里那种状态效果条从画面中心弹出：左边效果图标，右边效果名和一直走的计时，最后缩回中心。",
+    "en": "An inventory-style status effect bar pops out of the centre with its icon, name and a running timer, then shrinks away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "effects"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "effect",
+      "type": "texture",
+      "label": {
+        "zh-CN": "效果图标",
+        "en": "Effect icon"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/luck",
+      "allowFile": true
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "效果名",
+        "en": "Effect name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "效果名称",
+        "en": "Effect Name"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "from",
+      "type": "integer",
+      "label": {
+        "zh-CN": "计时起点（秒）",
+        "en": "Timer start (s)"
+      },
+      "group": "content",
+      "default": 0,
+      "min": 0,
+      "max": 359999
+    },
+    {
+      "key": "to",
+      "type": "integer",
+      "label": {
+        "zh-CN": "计时终点（秒）",
+        "en": "Timer end (s)"
+      },
+      "hint": {
+        "zh-CN": "弹出后从起点匀速走到终点；比起点小就是倒数",
+        "en": "Runs steadily from start to end after the pop-in; lower than the start counts down"
+      },
+      "group": "content",
+      "default": 3600,
+      "min": 0,
+      "max": 359999
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "hint": {
+        "zh-CN": "默认用游戏字体（带阴影）",
+        "en": "Uses the game font (shadowed) by default"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "效果名颜色",
+        "en": "Name color"
+      },
+      "group": "look",
+      "default": "#FF6EFB",
+      "palette": "chat"
+    },
+    {
+      "key": "timeColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "计时颜色",
+        "en": "Timer color"
+      },
+      "group": "look",
+      "default": "#757575",
+      "palette": "chat"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时效果条宽约为画面宽的 73%",
+        "en": "At 1 the bar is about 73% of the frame width"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.3,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "label": {
+        "zh-CN": "投影",
+        "en": "Shadow"
+      },
+      "group": "look",
+      "default": 0.15,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.392,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.183,
+      "min": 0,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4,
+      "min": 0.1,
+      "max": 3
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "last-seconds",
+      "name": {
+        "zh-CN": "最后几秒",
+        "en": "Last seconds"
+      },
+      "params": {
+        "effect": "minecraft:mob_effect/speed",
+        "name": {
+          "zh-CN": "迅捷",
+          "en": "Speed"
+        },
+        "from": 30,
+        "to": 0,
+        "nameColor": "#FFFFFF"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

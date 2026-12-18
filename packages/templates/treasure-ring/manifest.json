@@ -1,0 +1,310 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.treasure-ring",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "环围珍物",
+    "en": "Treasure ring"
+  },
+  "description": {
+    "zh-CN": "中间一件物品从下面飞上来，七件物品绕着它从正上方起顺时针一件件弹出来围成一圈，整圈轻轻来回摆，最后按同样的顺序鼓一下收成一点，中间那件最后收。",
+    "en": "A centre item flies up from below, seven items pop out clockwise from the top to ring it, the ring sways gently, then they pop away in the same order with the centre item last."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "中间的物品",
+        "en": "Centre item"
+      },
+      "group": "content",
+      "default": "minecraft:dragon_breath",
+      "hint": {
+        "zh-CN": "中间那件按竖着画的瓶子摆，大一些",
+        "en": "The centre is laid out for an upright bottle and drawn larger"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "上",
+        "en": "Top"
+      },
+      "group": "content",
+      "default": "minecraft:light_gray_bundle"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "右上",
+        "en": "Top right"
+      },
+      "group": "content",
+      "default": "minecraft:black_bundle"
+    },
+    {
+      "key": "item4",
+      "type": "item",
+      "label": {
+        "zh-CN": "右",
+        "en": "Right"
+      },
+      "group": "content",
+      "default": "minecraft:magenta_bundle"
+    },
+    {
+      "key": "item5",
+      "type": "item",
+      "label": {
+        "zh-CN": "右下",
+        "en": "Bottom right"
+      },
+      "group": "content",
+      "default": "minecraft:purple_bundle"
+    },
+    {
+      "key": "item6",
+      "type": "item",
+      "label": {
+        "zh-CN": "下",
+        "en": "Bottom"
+      },
+      "group": "content",
+      "default": "minecraft:blue_bundle"
+    },
+    {
+      "key": "item7",
+      "type": "item",
+      "label": {
+        "zh-CN": "左",
+        "en": "Left"
+      },
+      "group": "content",
+      "default": "minecraft:light_blue_bundle"
+    },
+    {
+      "key": "item8",
+      "type": "item",
+      "label": {
+        "zh-CN": "左上",
+        "en": "Top left"
+      },
+      "group": "content",
+      "default": "minecraft:cyan_bundle"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时一圈里的一件约为画高的 23%（中间那件大 1.3 倍）",
+        "en": "At 1 each ring item is about 23% of the frame height (the centre one 1.3 times that)"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "thickness",
+      "type": "number",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Thickness"
+      },
+      "hint": {
+        "zh-CN": "按物品原来厚度的倍数",
+        "en": "As a multiple of the item's own thickness"
+      },
+      "group": "look",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "label": {
+        "zh-CN": "投影",
+        "en": "Shadow"
+      },
+      "group": "look",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.425,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "整圈停着轻轻摆的时间",
+        "en": "How long the ring sways"
+      },
+      "group": "timing",
+      "default": 2.517,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.875,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "hint": {
+        "zh-CN": "每件出现时各响一次",
+        "en": "Plays once as each item appears"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "gems",
+      "name": {
+        "zh-CN": "宝石",
+        "en": "Gems"
+      },
+      "params": {
+        "item1": "minecraft:nether_star",
+        "item2": "minecraft:diamond",
+        "item3": "minecraft:emerald",
+        "item4": "minecraft:amethyst_shard",
+        "item5": "minecraft:lapis_lazuli",
+        "item6": "minecraft:gold_ingot",
+        "item7": "minecraft:iron_ingot",
+        "item8": "minecraft:quartz"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

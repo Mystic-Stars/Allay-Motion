@@ -8,6 +8,9 @@
 //    生成器约定：以环境变量 ALLAY_GEN_OUT=<临时目录> 运行时，把产物按仓库相对路径写进那个目录。
 // 4. origin 为 rendered 的记录（模板的渲染基准图，docs/decisions.md M3）：由脚本用显卡渲染重新生成，
 //    不同显卡的输出不逐字节相同，所以不比对；只要求生成命令存在，且只能放在测试夹具目录下。
+// 6. origin 为 game-screenshot 的记录（地下城界面框逐像素还原，用户 2026-12-01 批准的例外，docs/decisions.md）：
+//    只能在 resources/builtin-pack/assets/allay/textures/dungeons/ 下；颜色来自游戏截图（截图不进仓库），由生成脚本按提交了的像素表画，
+//    所以和 generated 一样重新生成后逐字节比对。记录里写明参考、批准的人和日期。
 // 5. origin 为 vanilla-derived 的记录（悦灵的烘焙产物，用户批准的例外，docs/decisions.md M8）：
 //    只能在 packages/mascot/generated/ 下；重新生成要原版 jar，不比对，记录里写明游戏版本、批准的人和日期。
 import { execFileSync, execSync } from 'node:child_process';
@@ -69,6 +72,18 @@ const EntrySchema = z.discriminatedUnion('origin', [
     license: z.string().min(1),
     note: z.string().optional(),
   }),
+  // 地下城界面框：颜色照游戏截图逐像素还原（用户 2026-12-01 批准的例外，docs/decisions.md“地下城界面框逐像素还原例外”）。
+  // 只能在内置层的地下城贴图目录下；由生成脚本按提交了的像素表画，重新生成后逐字节比对
+  z.strictObject({
+    path: z.string().min(1),
+    origin: z.literal('game-screenshot'),
+    generator: z.string().regex(/^pnpm [\w:-]+$/),
+    source: z.string().min(1),
+    approvedBy: z.string().min(1),
+    approvedOn: z.iso.date(),
+    license: z.string().min(1),
+    note: z.string().optional(),
+  }),
   // 项目自己做的、无法由脚本重新生成的文件（比如评审截图）
   z.strictObject({
     path: z.string().min(1),
@@ -100,6 +115,8 @@ const BUILTIN_PACK = 'resources/builtin-pack/';
 export const WEBSITE_MC_ASSETS = 'apps/website/public/mc/assets/minecraft/';
 /** 唯一允许放原版贴图派生图像的目录（用户批准的例外，AGENTS.md 硬性规则 1） */
 const MASCOT_DERIVED_DIR = 'packages/mascot/generated/';
+/** 唯一允许放照游戏截图逐像素还原的界面框的目录（用户 2026-12-01 批准的例外） */
+const SCREENSHOT_COPIED_DIR = 'resources/builtin-pack/assets/allay/textures/dungeons/';
 
 export function isBinaryAsset(path: string): boolean {
   const dot = path.lastIndexOf('.');
@@ -142,8 +159,11 @@ export function checkFiles(files: readonly string[], entries: readonly Provenanc
       problems.push({ path, problem: '没有被 ASSETS_PROVENANCE.json 的任何记录覆盖（9.6）' });
       continue;
     }
-    if (lower.startsWith(BUILTIN_PACK) && covering.entry.origin !== 'generated') {
-      problems.push({ path, problem: '内置素材包里的文件必须由生成脚本产出（origin: generated）' });
+    if (lower.startsWith(BUILTIN_PACK) && covering.entry.origin !== 'generated' && covering.entry.origin !== 'game-screenshot') {
+      problems.push({ path, problem: '内置素材包里的文件必须由生成脚本产出（origin: generated，或者批准过的 game-screenshot）' });
+    }
+    if (covering.entry.origin === 'game-screenshot' && !path.startsWith(SCREENSHOT_COPIED_DIR)) {
+      problems.push({ path, problem: `origin: game-screenshot 只允许在 ${SCREENSHOT_COPIED_DIR} 下（地下城界面框的例外）` });
     }
     if (covering.entry.origin === 'rendered' && !FIXTURE_DIRS.some((d) => lower.startsWith(d))) {
       problems.push({ path, problem: 'origin: rendered 只用于测试夹具目录下的基准图' });
@@ -175,7 +195,7 @@ export function verifyGenerated(
   const problems: ProvenanceProblem[] = [];
   const generators = new Map<string, ProvenanceEntry[]>();
   for (const e of entries) {
-    if (e.origin !== 'generated') continue;
+    if (e.origin !== 'generated' && e.origin !== 'game-screenshot') continue;
     generators.set(e.generator, [...(generators.get(e.generator) ?? []), e]);
   }
   for (const [generator, group] of generators) {

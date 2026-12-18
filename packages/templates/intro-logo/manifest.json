@@ -1,0 +1,612 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.intro-logo",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "片头标志",
+    "en": "Logo Intro"
+  },
+  "description": {
+    "zh-CN": "一面方块墙从中间一圈圈被挖开，露出后面的频道标志和频道名；停留后方块填回去，整面墙掉下去消失。",
+    "en": "A wall of blocks is dug open ring by ring from the middle to reveal your logo and channel name; then the blocks fill back in and the whole wall falls away."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "channel",
+    "intro",
+    "blocks",
+    "logo"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "wall",
+      "label": {
+        "zh-CN": "方块墙",
+        "en": "Wall"
+      }
+    },
+    {
+      "key": "text",
+      "label": {
+        "zh-CN": "文字样式",
+        "en": "Text style"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "logo",
+      "type": "texture",
+      "allowFile": true,
+      "label": {
+        "zh-CN": "标志",
+        "en": "Logo"
+      },
+      "hint": {
+        "zh-CN": "自己的标志图片，按比例放进中间的方框；留空时频道名放大代替",
+        "en": "Your own logo image, fitted into the central box; when empty the channel name is shown large instead"
+      },
+      "group": "content",
+      "default": ""
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "频道名",
+        "en": "Channel name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "我的频道",
+        "en": "My Channel"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "tagline",
+      "type": "text",
+      "label": {
+        "zh-CN": "标语",
+        "en": "Tagline"
+      },
+      "hint": {
+        "zh-CN": "频道名下面的一行小字；留空则不显示",
+        "en": "A small line under the name; leave empty to hide"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "每周更新",
+        "en": "New videos every week"
+      },
+      "maxLength": 60
+    },
+    {
+      "key": "logoSize",
+      "type": "number",
+      "label": {
+        "zh-CN": "标志大小",
+        "en": "Logo size"
+      },
+      "hint": {
+        "zh-CN": "标志方框的边长占画面短边的比例",
+        "en": "Edge of the logo box as a share of the short side of the frame"
+      },
+      "group": "content",
+      "default": 0.36,
+      "min": 0.1,
+      "max": 0.8,
+      "step": 0.02,
+      "ui": "slider"
+    },
+    {
+      "key": "blocks",
+      "type": "blockList",
+      "label": {
+        "zh-CN": "方块",
+        "en": "Blocks"
+      },
+      "hint": {
+        "zh-CN": "按权重随机铺满整面墙；最多用前 8 种",
+        "en": "Spread over the wall at random by weight; the first 8 kinds are used"
+      },
+      "group": "wall",
+      "default": [
+        {
+          "id": "minecraft:stone_bricks",
+          "weight": 3
+        },
+        {
+          "id": "minecraft:mossy_stone_bricks",
+          "weight": 1
+        },
+        {
+          "id": "minecraft:cracked_stone_bricks",
+          "weight": 1
+        }
+      ],
+      "max": 16
+    },
+    {
+      "key": "columns",
+      "type": "integer",
+      "label": {
+        "zh-CN": "一行几块",
+        "en": "Blocks per row"
+      },
+      "hint": {
+        "zh-CN": "墙横着排几块，越多方块越小",
+        "en": "How many blocks across; more means smaller blocks"
+      },
+      "group": "wall",
+      "default": 16,
+      "min": 8,
+      "max": 32
+    },
+    {
+      "key": "revealShape",
+      "type": "enum",
+      "label": {
+        "zh-CN": "挖开的形状",
+        "en": "Reveal shape"
+      },
+      "group": "wall",
+      "default": "circle",
+      "ui": "pattern",
+      "options": [
+        {
+          "value": "circle",
+          "label": {
+            "zh-CN": "圆",
+            "en": "Circle"
+          },
+          "pattern": [
+            1,
+            0.75,
+            0.75,
+            1,
+            0.75,
+            0.33,
+            0.33,
+            0.75,
+            0.75,
+            0.33,
+            0.33,
+            0.75,
+            1,
+            0.75,
+            0.75,
+            1
+          ]
+        },
+        {
+          "value": "square",
+          "label": {
+            "zh-CN": "方",
+            "en": "Square"
+          },
+          "pattern": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            0.33,
+            0.33,
+            1,
+            1,
+            0.33,
+            0.33,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "value": "logoBox",
+          "label": {
+            "zh-CN": "标志的外接框",
+            "en": "Around the logo"
+          },
+          "pattern": [
+            1,
+            1,
+            1,
+            1,
+            0.5,
+            0.33,
+            0.33,
+            0.5,
+            0.5,
+            0.33,
+            0.33,
+            0.5,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "key": "holeSize",
+      "type": "number",
+      "label": {
+        "zh-CN": "洞的大小",
+        "en": "Hole size"
+      },
+      "hint": {
+        "zh-CN": "圆或方的直径占画面短边的比例",
+        "en": "Diameter of the circle or square as a share of the short side"
+      },
+      "group": "wall",
+      "default": 0.75,
+      "min": 0.2,
+      "max": 0.95,
+      "step": 0.05,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "revealShape",
+        "not": "logoBox"
+      }
+    },
+    {
+      "key": "cracks",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "破坏裂纹",
+        "en": "Breaking cracks"
+      },
+      "hint": {
+        "zh-CN": "挖开前先出现挖方块时的十个阶段的裂纹",
+        "en": "Show the ten stages of block-breaking cracks before each block goes"
+      },
+      "group": "wall",
+      "default": true
+    },
+    {
+      "key": "holeColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "洞里的底色",
+        "en": "Hole backing"
+      },
+      "group": "wall",
+      "default": "#14141C"
+    },
+    {
+      "key": "holeOpacity",
+      "type": "number",
+      "label": {
+        "zh-CN": "底色浓度",
+        "en": "Backing strength"
+      },
+      "hint": {
+        "zh-CN": "0 时洞里透明，标志直接叠在视频上",
+        "en": "At 0 the hole is clear and the logo sits right on your video"
+      },
+      "group": "wall",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "频道名颜色",
+        "en": "Name color"
+      },
+      "group": "text",
+      "default": "#FFFFFF",
+      "palette": "chat"
+    },
+    {
+      "key": "taglineColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标语颜色",
+        "en": "Tagline color"
+      },
+      "group": "text",
+      "default": "#AAAAAA",
+      "palette": "chat"
+    },
+    {
+      "key": "nameFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "频道名字体",
+        "en": "Name font"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "taglineFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标语字体",
+        "en": "Tagline font"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.8,
+      "min": 0.8,
+      "max": 4
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.5,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.4,
+      "min": 0.6,
+      "max": 4
+    },
+    {
+      "key": "breakSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "挖开音效",
+        "en": "Break sound"
+      },
+      "hint": {
+        "zh-CN": "方块碎掉时响，最多 12 次",
+        "en": "Plays as blocks break, at most 12 times"
+      },
+      "group": "sound",
+      "default": "minecraft:block.stone.break"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "填回音效",
+        "en": "Place sound"
+      },
+      "hint": {
+        "zh-CN": "方块填回去时响，最多 12 次",
+        "en": "Plays as blocks are put back, at most 12 times"
+      },
+      "group": "sound",
+      "default": "minecraft:block.stone.place"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "随机种子",
+        "en": "Seed"
+      },
+      "group": "wall",
+      "default": 1
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "obsidian-square",
+      "name": {
+        "zh-CN": "黑曜石 · 方洞",
+        "en": "Obsidian, square hole"
+      },
+      "params": {
+        "blocks": [
+          {
+            "id": "minecraft:obsidian",
+            "weight": 4
+          },
+          {
+            "id": "minecraft:crying_obsidian",
+            "weight": 1
+          }
+        ],
+        "revealShape": "square",
+        "holeColor": "#1A0A2A"
+      }
+    },
+    {
+      "key": "wool-rainbow",
+      "name": {
+        "zh-CN": "彩色羊毛",
+        "en": "Rainbow wool"
+      },
+      "params": {
+        "blocks": [
+          {
+            "id": "minecraft:red_wool",
+            "weight": 1
+          },
+          {
+            "id": "minecraft:orange_wool",
+            "weight": 1
+          },
+          {
+            "id": "minecraft:yellow_wool",
+            "weight": 1
+          },
+          {
+            "id": "minecraft:lime_wool",
+            "weight": 1
+          },
+          {
+            "id": "minecraft:light_blue_wool",
+            "weight": 1
+          },
+          {
+            "id": "minecraft:blue_wool",
+            "weight": 1
+          },
+          {
+            "id": "minecraft:purple_wool",
+            "weight": 1
+          },
+          {
+            "id": "minecraft:magenta_wool",
+            "weight": 1
+          }
+        ],
+        "columns": 20,
+        "breakSound": "minecraft:block.wool.break",
+        "placeSound": "minecraft:block.wool.place",
+        "cracks": false
+      }
+    },
+    {
+      "key": "deepslate-clear",
+      "name": {
+        "zh-CN": "深板岩 · 透明洞",
+        "en": "Deepslate, clear hole"
+      },
+      "params": {
+        "blocks": [
+          {
+            "id": "minecraft:deepslate_bricks",
+            "weight": 2
+          },
+          {
+            "id": "minecraft:deepslate_tiles",
+            "weight": 2
+          },
+          {
+            "id": "minecraft:cobbled_deepslate",
+            "weight": 1
+          }
+        ],
+        "revealShape": "logoBox",
+        "holeOpacity": 0,
+        "breakSound": "minecraft:block.stone.break"
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {
+        "zh-CN": "强制 Unicode 字体",
+        "en": "Force Unicode font"
+      },
+      "params": {
+        "nameFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": true,
+          "outline": null
+        },
+        "taglineFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": true,
+          "outline": null
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

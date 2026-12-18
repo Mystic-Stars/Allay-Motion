@@ -1,7 +1,8 @@
 // 对动画文档的小步修改（可视化编辑和类型化命令共用；docs/animation-editor.md 第 6、10 节）。
 // 都是纯函数：输入轨道或文档，返回新的；不合法的结果由调用方用 schema 再校验一次。
 // 求值（sampleTrack）用解析过参数的轨道（resolve.ts），修改用文档里的原样轨道（关键帧的值可能绑定到参数）。
-import { ANIM_PROPS, isKeyed, isParamRef, PROP_DEFAULTS, type AnimEasing, type AnimationDoc, type AnimProp, type Keyframe, type Track } from './schema';
+import type { ResolvedDoc } from './resolve';
+import { ANIM_PROPS, MAX_KEYS, isKeyed, isParamRef, PROP_DEFAULTS, type AnimEasing, type AnimationDoc, type AnimProp, type Keyframe, type Track } from './schema';
 
 /** 两个时刻算同一个关键帧的容差（秒）：小于 60 fps 的半帧 */
 export const KEY_EPSILON = 1 / 240;
@@ -102,7 +103,7 @@ export function setKeysEase(doc: AnimationDoc, refs: readonly KeyRef[], ease: An
   for (const r of refs) {
     const l = next.layers.find((x) => x.id === r.layer);
     const track = l?.props[r.prop];
-    if (!l || !isKeyed(track)) continue;
+    if (!l || l.locked || l.links?.[r.prop] || !isKeyed(track)) continue;
     const i = track.keys.findIndex((k) => Math.abs(k.t - r.t) < KEY_EPSILON);
     const t2 = i >= 0 ? setKeyEase(track, i, ease) : null;
     if (!t2) continue;
@@ -171,7 +172,7 @@ function transformKeys(doc: AnimationDoc, refs: readonly KeyRef[], f: (t: number
   for (const list of groups.values()) {
     const layer = next.layers.find((l) => l.id === list[0]!.layer);
     const track = layer?.props[list[0]!.prop];
-    if (!layer || !isKeyed(track)) return null;
+    if (!layer || layer.links?.[list[0]!.prop] || !isKeyed(track)) return null;
     const keys = track.keys.map((k) => ({ ...k }));
     const selected = new Set<number>();
     for (const r of list) {
@@ -197,7 +198,7 @@ export function deleteKeys(doc: AnimationDoc, refs: readonly KeyRef[]): Animatio
   for (const l of next.layers) {
     for (const prop of Object.keys(l.props) as AnimProp[]) {
       const track = l.props[prop];
-      if (!isKeyed(track)) continue;
+      if (l.links?.[prop] || !isKeyed(track)) continue;
       const rest = track.keys.filter((k) => !refs.some((r) => r.layer === l.id && r.prop === prop && Math.abs(r.t - k.t) < KEY_EPSILON));
       if (rest.length === track.keys.length) continue;
       l.props[prop] = rest.length > 0 ? { keys: rest } : track.keys.at(-1)!.v;
@@ -246,6 +247,7 @@ export function pasteKeys(doc: AnimationDoc, clip: KeyClipboard, at: number, dur
       const layer = next.layers.find((l) => l.id === layerId);
       if (!layer) continue;
       const prop = destProp(k.prop);
+      if (layer.links?.[prop]) continue;
       const track = layer.props[prop];
       const keys = isKeyed(track) ? track.keys.filter((x) => Math.abs(x.t - t) >= KEY_EPSILON).map((x) => ({ ...x })) : [];
       keys.push({ t, v: k.v, ...(k.ease !== undefined ? { ease: k.ease } : {}) });
@@ -268,6 +270,23 @@ export function snapTime(t: number, points: readonly number[], tolerance: number
     }
   }
   return best;
+}
+
+/** 时间轴和曲线视图的吸附距离（像素）与目标。只看拖动开始时的文档，排除正在移动的点。 */
+export const SNAP_PX = 6;
+export function timelineSnapPoints(doc: ResolvedDoc, playhead: number, exclude: readonly KeyRef[], interval?: { id: string; side: 'from' | 'to' }): number[] {
+  const points = [0, doc.duration, playhead, ...doc.sounds.map((s) => s.at), ...(doc.markers ?? []).map((m) => m.t)];
+  if (doc.workArea) points.push(doc.workArea.from, doc.workArea.to);
+  if (doc.cutTime !== null) points.push(doc.cutTime);
+  for (const l of doc.layers) {
+    for (const side of ['from', 'to'] as const) {
+      if (l[side] !== undefined && !(interval?.id === l.id && interval.side === side)) points.push(l[side]);
+    }
+    for (const prop of ANIM_PROPS) for (const k of keysOf(l.props[prop])) {
+      if (!exclude.some((r) => sameKey(r, { layer: l.id, prop, t: k.t }))) points.push(k.t);
+    }
+  }
+  return points.filter((p) => p >= 0 && p <= doc.duration);
 }
 
 // ---- 曲线（第三轮：图表编辑器）----
@@ -316,6 +335,57 @@ export function setSegmentBezier(track: Track | undefined, index: number, bezier
   const c = (x: number, lo: number, hi: number) => round(Math.min(hi, Math.max(lo, x)));
   const b: [number, number, number, number] = [c(bezier[0], 0, 1), c(bezier[1], -2, 3), c(bezier[2], 0, 1), c(bezier[3], -2, 3)];
   return setKeyEase(track, index, b);
+}
+
+/** 时间手柄联动：先还原成“数值 / 秒”的斜率，再按相邻段自己的时长、值域归一化。
+ * 另一侧保留时间跨度，超出控制点范围时沿切线缩短。水平段、保持或弹跳段不能表达任意斜率。 */
+export function editTimeHandle(track: Track, keys: readonly { t: number; v: number; ease?: AnimEasing | undefined }[], i: number, which: 0 | 1, next: readonly [number, number, number, number], link: boolean): Track | null {
+  const changed = setSegmentBezier(track, i, next);
+  if (!link || !changed) return changed;
+  const moved = keysOf(changed)[i]?.ease;
+  const j = which === 0 ? i - 1 : i + 1;
+  const a = keys[i];
+  const b = keys[i + 1];
+  const c = keys[j];
+  const d = keys[j + 1];
+  if (!Array.isArray(moved) || !a || !b || !c || !d || c.v === d.v) return changed;
+  const other = easeToBezier(c.ease);
+  if (!other) return changed;
+  const dx = (which === 0 ? moved[0] : 1 - moved[2]) * (b.t - a.t);
+  const dy = (which === 0 ? moved[1] : 1 - moved[3]) * (b.v - a.v);
+  if (dx === 0 && dy === 0) return changed;
+  const rise = dy * (d.t - c.t) / (d.v - c.v);
+  const reach = (which === 0 ? 1 - other[2] : other[0]) || 1 / 3;
+  const scale = Math.min(dx ? reach / dx : Infinity, rise ? (rise > 0 ? 3 : -2) / rise : Infinity);
+  if (!Number.isFinite(scale) || !Number.isFinite(rise)) return changed;
+  const x = dx * scale;
+  const y = rise * scale;
+  return setSegmentBezier(changed, j, which === 0 ? [other[0], other[1], 1 - x, 1 - y] : [x, y, other[2], other[3]]);
+}
+
+/** 在合成末尾回到首值。只改首尾过渡，不覆盖不同的尾键或裁去合成外的键。 */
+export function closeLoop(track: Track | undefined, duration: number): Track | null {
+  const keys = keysOf(track).map((k) => ({ ...k }));
+  const first = keys[0];
+  const last = keys.at(-1);
+  if (!first || !last || keys.length < 2 || first.t < 0 || last.t > duration || !Number.isFinite(duration)) return null;
+  if (duration - last.t < KEY_EPSILON) {
+    const equal = isParamRef(first.v) && isParamRef(last.v) ? first.v.$param === last.v.$param : first.v === last.v;
+    if (!equal || keys.length < 3) return null;
+  } else {
+    if (keys.length >= MAX_KEYS) return null;
+    keys.push({ t: duration, v: first.v });
+  }
+  // 直线的两个手柄与端点重合，先沿直线展开。非贝塞尔过渡不能无损地只改一侧。
+  const controls = (ease: AnimEasing | undefined) => !ease || ease === 'linear'
+    ? [1 / 3, 1 / 3, 2 / 3, 2 / 3] as const : easeToBezier(ease);
+  const end = keys[keys.length - 2]!;
+  const out = controls(first.ease);
+  const incoming = controls(end.ease);
+  if (!out || !incoming) return null;
+  first.ease = [out[0] || 1 / 3, 0, out[2], out[3]];
+  end.ease = [incoming[0], incoming[1], incoming[2] === 1 ? 2 / 3 : incoming[2], 1];
+  return { keys };
 }
 
 /** 曲线的导数（速度曲线用）：数值差分，h 是步长（秒） */

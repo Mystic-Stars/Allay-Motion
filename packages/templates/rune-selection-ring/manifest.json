@@ -1,0 +1,406 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.rune-selection-ring",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "环选附物",
+    "en": "Rune Selection Ring"
+  },
+  "description": {
+    "zh-CN": "六张附魔卡沿弧线换位，选中名称在下方亮起。",
+    "en": "Turn a carousel of enchanted items and name the new selection."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "facets",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "使用切面展品（更换对应物品后自动切换）",
+        "en": "Faceted exhibits (override by changing an item)"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "count",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数量",
+        "en": "Count"
+      },
+      "group": "content",
+      "default": 6,
+      "min": 2,
+      "max": 6
+    },
+    {
+      "key": "fromIndex",
+      "type": "integer",
+      "label": {
+        "zh-CN": "初始档",
+        "en": "From"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 1,
+      "max": 6
+    },
+    {
+      "key": "toIndex",
+      "type": "integer",
+      "label": {
+        "zh-CN": "目标档",
+        "en": "To"
+      },
+      "group": "content",
+      "default": 4,
+      "min": 1,
+      "max": 6
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "格内物品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:golden_axe"
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 1",
+        "en": "Name 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Card 2 Item",
+        "en": "Card 2 Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "格内物品 2",
+        "en": "Item 2"
+      },
+      "group": "content",
+      "default": "minecraft:blaze_rod"
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 2",
+        "en": "Name 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Card 3 Item",
+        "en": "Card 3 Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "格内物品 3",
+        "en": "Item 3"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_hoe"
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 3",
+        "en": "Name 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Card 4 Item",
+        "en": "Card 4 Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "格内物品 4",
+        "en": "Item 4"
+      },
+      "group": "content",
+      "default": "minecraft:bow"
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 4",
+        "en": "Name 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Main Item Name",
+        "en": "Main Item Name"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot5",
+      "type": "item",
+      "label": {
+        "zh-CN": "格内物品 5",
+        "en": "Item 5"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "name5",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 5",
+        "en": "Name 5"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Card 6 Item",
+        "en": "Card 6 Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "slot6",
+      "type": "item",
+      "label": {
+        "zh-CN": "格内物品 6",
+        "en": "Item 6"
+      },
+      "group": "content",
+      "default": "minecraft:mace"
+    },
+    {
+      "key": "name6",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 6",
+        "en": "Name 6"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Card 7 Item",
+        "en": "Card 7 Item"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.9,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.65,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.7333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Iris sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Iris volume"
+      },
+      "group": "sound",
+      "default": 0.36,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "选中音效",
+        "en": "Select sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "选中音量",
+        "en": "Select volume"
+      },
+      "group": "sound",
+      "default": 0.28,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "跨首尾",
+        "en": "Wrap around"
+      },
+      "params": {
+        "count": 4,
+        "fromIndex": 4,
+        "toIndex": 1
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -75,6 +75,7 @@ export function parsePackFormatRange(text: string): PackFormatRange | null {
 }
 
 export interface JarVersionInfo {
+  dataVersion?: number;
   id: string;
   name?: string;
   /** 这个版本的资源包格式号；jar 里没写时为 undefined */
@@ -90,6 +91,8 @@ export function parseJarVersionJson(text: string): JarVersionInfo | null {
   if (!root || typeof root.id !== 'string') return null;
   const out: JarVersionInfo = { id: root.id.slice(0, 64) };
   if (typeof root.name === 'string') out.name = root.name.slice(0, 64);
+  const world = z.int32().nonnegative().safeParse(root.world_version);
+  if (world.success) out.dataVersion = world.data;
   const pv = root.pack_version;
   const asInt = Int.safeParse(pv);
   if (asInt.success) out.resourceFormat = { major: asInt.data, minor: 0 };

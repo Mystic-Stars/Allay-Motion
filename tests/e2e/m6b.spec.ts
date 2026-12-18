@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { encodeWav } from '../../apps/desktop/src/renderer/audio/wav';
 import { solidPng, tex } from '../unit/helpers/resource-fixtures';
 import { startFakeMojang } from './fake-mojang';
-import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
+import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg, ROOT, renderBoundTimeout } from './helpers';
 
 type Locale = { audio: { missing: string }; editor: { sound: { categories: Record<string, string> } } };
 const locale = (name: string): Locale => JSON.parse(readFileSync(join(ROOT, 'apps/desktop/src/renderer/i18n/locales', name), 'utf8')) as Locale;
@@ -186,10 +186,10 @@ test.describe('M6b 预览的声音', () => {
       expect(await page.evaluate(() => window.__allayTest!.status().kind)).toBe('ready');
       await page.getByTestId('transport-play').click();
 
-      // 没有素材层：选择器的库是空的，显示引导（没有任何自制或合成音效可选）
+      // 没有素材层：选择器里没有原版音效，只有内置层自制的地下城音效（allay: 命名空间）
       await page.getByTestId('param-group-sound').click();
       await page.getByTestId('param-placeSound-trigger').click();
-      await expect(page.getByTestId('sound-library-empty')).toBeVisible();
+      await expect(page.getByTestId('sound-list').locator('[data-testid^="sound-allay:"]').first()).toBeVisible();
       await expect(page.getByTestId('sound-list').locator('[data-testid^="sound-minecraft:"]')).toHaveCount(0);
       await page.keyboard.press('Escape');
 
@@ -239,7 +239,7 @@ test.describe('T-EXP-4 端到端', () => {
         await expect(page.getByTestId('export-dialog')).toBeVisible();
         await page.getByTestId('export-quality-draft').click();
         await page.getByTestId('export-start').click();
-        await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 60_000 });
+        await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
         const path = (await page.getByTestId('export-path').textContent())!;
         expect(readdirSync(out)).toHaveLength(1);
         const s = streams(path);
@@ -295,8 +295,8 @@ test.describe('M6b 音效库', () => {
     const sounds = {
       'block.stone.place': { sounds: ['test/place'] },
       'block.stone.break': { sounds: ['test/break'] },
-      'block.anvil.land': { sounds: ['test/anvil'] },
-      'block.bell.use': { sounds: ['test/bell'] },
+      'block.note_block.didgeridoo': { sounds: ['test/anvil'] },
+      'block.composter.fill': { sounds: ['test/bell'] },
     };
     const assets: Record<string, Buffer> = { 'minecraft/sounds.json': Buffer.from(JSON.stringify(sounds)) };
     // 正弦波 WAV 放在 .ogg 的键下（解码按内容识别格式）；测试数据，不是游戏文件
@@ -317,7 +317,7 @@ test.describe('M6b 音效库', () => {
       await waitReady(page);
       await page.getByTestId('vanilla-download').click();
       await expect.poll(() => page.evaluate(() => window.__allayTest!.resourceState()!.vanilla.active), { timeout: 20_000 }).toBe('cached');
-      // 下载时：sounds.json 和常用事件（放置、破坏）的文件；铁砧、钟不取
+      // 下载时：sounds.json 和常用事件（放置、破坏）的文件；另两个不取（内置模板的默认音效也会一并取回，这两个事件没有模板用：铁砧、钟已经有模板用了）
       expect(server.requests).toEqual(expect.arrayContaining([objectPath('minecraft/sounds.json'), objectPath('minecraft/sounds/test/place.ogg'), objectPath('minecraft/sounds/test/break.ogg')]));
       expect(server.requests).not.toContain(objectPath('minecraft/sounds/test/anvil.ogg'));
       expect(server.requests).not.toContain(objectPath('minecraft/sounds/test/bell.ogg'));
@@ -326,19 +326,19 @@ test.describe('M6b 音效库', () => {
       // 选择器里铁砧是 remote；选中它时才取回
       await page.getByTestId('param-group-sound').click();
       await page.getByTestId('param-placeSound-trigger').click();
-      const anvil = page.getByTestId('sound-list').getByTestId('sound-minecraft:block.anvil.land');
+      const anvil = page.getByTestId('sound-list').getByTestId('sound-minecraft:block.note_block.didgeridoo');
       await expect(anvil).toHaveAttribute('data-state', 'remote');
       await expect(page.getByTestId('sound-list').getByTestId('sound-minecraft:block.stone.place').first()).toHaveAttribute('data-state', 'local');
       const before = server.requests.length;
       await anvil.click();
       await expect.poll(() => server.requests.slice(before)).toContain(objectPath('minecraft/sounds/test/anvil.ogg'));
-      await expect.poll(() => page.evaluate(() => window.__allayTest!.project().params.placeSound)).toBe('minecraft:block.anvil.land');
+      await expect.poll(() => page.evaluate(() => window.__allayTest!.project().params.placeSound)).toBe('minecraft:block.note_block.didgeridoo');
       await page.getByTestId('param-placeSound-trigger').click();
-      await expect(page.getByTestId('sound-list').getByTestId('sound-minecraft:block.anvil.land')).toHaveAttribute('data-state', 'local');
+      await expect(page.getByTestId('sound-list').getByTestId('sound-minecraft:block.note_block.didgeridoo')).toHaveAttribute('data-state', 'local');
       await page.keyboard.press('Escape');
 
       // 工程里的音效（钟）没取回：导出前提示。先模拟离线：取不到，提示失败、留在这一步
-      await page.evaluate(() => window.__allayTest!.setParams({ placeSound: 'minecraft:block.bell.use' }));
+      await page.evaluate(() => window.__allayTest!.setParams({ placeSound: 'minecraft:block.composter.fill' }));
       await expect.poll(async () => (await cues(page)).some((c) => c.variant?.file === 'minecraft:test/bell')).toBe(true);
       await waitReady(page);
       // 经命令直接启动任务（MCP 等）：没取回的音效静音导出，不联网、不卡住
@@ -366,7 +366,7 @@ test.describe('M6b 音效库', () => {
       await page.getByTestId('export-sounds-fetch').click();
       await expect(page.getByTestId('export-sounds-remote')).toHaveCount(0);
       await page.getByTestId('export-start').click();
-      await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 60_000 });
+      await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
       const path = (await page.getByTestId('export-path').textContent())!;
       expect(streams(path).filter((x) => x.codec_type === 'audio')).toHaveLength(1);
       // 同名的第二个文件加了 “ (2)”

@@ -1,0 +1,326 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.forge-fitout",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "升级装配工位",
+    "en": "Forge Fitout"
+  },
+  "description": {
+    "zh-CN": "锻造界面从下方滑入。基底和成品依次放大，升级前后并排展示。",
+    "en": "A smithing panel slides up. The base and result pop into place for a side-by-side comparison."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "升级装备",
+        "en": "Upgrade Gear"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "base",
+      "type": "item",
+      "group": "content",
+      "label": {
+        "zh-CN": "基底",
+        "en": "Base"
+      },
+      "default": "minecraft:golden_chestplate"
+    },
+    {
+      "key": "addition",
+      "type": "item",
+      "group": "content",
+      "label": {
+        "zh-CN": "附料",
+        "en": "Addition"
+      },
+      "default": "minecraft:diamond"
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "group": "content",
+      "label": {
+        "zh-CN": "成品",
+        "en": "Result"
+      },
+      "default": "minecraft:diamond_chestplate"
+    },
+    {
+      "key": "glint",
+      "type": "boolean",
+      "group": "look",
+      "label": {
+        "zh-CN": "成品附魔光效",
+        "en": "Result glint"
+      },
+      "default": true
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题颜色",
+        "en": "Title colour"
+      },
+      "group": "look",
+      "default": "#3F3F3F"
+    },
+    {
+      "key": "background",
+      "type": "color",
+      "alpha": true,
+      "label": {
+        "zh-CN": "背景",
+        "en": "Background"
+      },
+      "group": "look",
+      "default": "#C5C5C5FF"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.48333333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.1166666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "升级音效",
+        "en": "Upgrade sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.smithing_table.use"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "基底放入音效",
+        "en": "Base placement sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放入音量",
+        "en": "Place volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "group": "sound",
+      "label": {
+        "zh-CN": "进退场音效",
+        "en": "Slide sound"
+      },
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "进退场音量",
+        "en": "Slide volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternative",
+      "name": {
+        "zh-CN": "异材试装",
+        "en": "Alternative alloy"
+      },
+      "params": {
+        "addition": "minecraft:gold_ingot"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

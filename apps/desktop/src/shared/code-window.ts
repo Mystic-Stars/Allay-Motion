@@ -3,7 +3,7 @@
 // 消息都经主进程转发，两端各按这里的 schema 校验。动画文档的唯一主人仍是主窗口的工程状态：
 // 代码窗口只显示文本、交回编辑（经主窗口的命令层，进同一份撤销历史）。
 import { z } from 'zod';
-import { MAX_ANIMATION_CHARS } from './animation/schema';
+import { MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION } from './animation/schema';
 
 const Issue = z.strictObject({ message: z.string().max(2000), path: z.string().max(500), line: z.int().min(1).optional(), column: z.int().min(1).optional() });
 
@@ -21,7 +21,7 @@ export const CodeWindowDownSchema = z.discriminatedUnion('type', [
     reducedMotion: z.boolean(),
   }),
   /** 播放头（实时预览开着时才发） */
-  z.strictObject({ type: z.literal('time'), t: z.number().min(0).max(30), playing: z.boolean() }),
+  z.strictObject({ type: z.literal('time'), t: z.number().min(0).max(MAX_ANIMATION_DURATION), playing: z.boolean() }),
 ]);
 export type CodeWindowDown = z.infer<typeof CodeWindowDownSchema>;
 
@@ -32,7 +32,7 @@ export const CodeWindowUpSchema = z.discriminatedUnion('type', [
   /** 改了文本（代码窗口已经防抖） */
   z.strictObject({ type: z.literal('edit'), text: z.string().max(MAX_ANIMATION_CHARS), baseRevision: z.int().min(0) }),
   /** 在代码里点了某处：主窗口跳到它生效的时刻 */
-  z.strictObject({ type: z.literal('seek'), t: z.number().min(0).max(30) }),
+  z.strictObject({ type: z.literal('seek'), t: z.number().min(0).max(MAX_ANIMATION_DURATION) }),
   /** 实时预览的开关：开着时主窗口推播放头 */
   z.strictObject({ type: z.literal('live'), on: z.boolean() }),
   /** 撤销、重做走主窗口的历史（与可视化编辑同一份） */

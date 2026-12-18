@@ -1,5 +1,6 @@
 // 资源栈的纯逻辑、方块与物品目录、名称表（docs/03-assets.md）。只依赖 zod。
 export * from './ids';
+export * from './recipes';
 export * from './catalog';
 export * from './mcmeta';
 export * from './png';
@@ -13,3 +14,13 @@ export * from './gui';
 export * from './coverage';
 export * from './versions';
 export * from './sound-names';
+export * from './nbt';
+export * from './structure';
+export { BlockEntityDataSchema, BlockEntitiesSchema, validBlockEntityIndices, DyeColorSchema, MAX_BLOCK_ENTITIES, MAX_BLOCK_ENTITY_BYTES, type BlockEntityData, type DyeColor } from './block-entity';
+export * from './structure-write';
+export * from './jigsaw';
+export { dataId, vanillaId, emptyId, definitionSchema, processorListSchema, JIGSAW_AXIS, JIGSAW_DEPTH, JIGSAW_VOLUME, limit, parsePool, parseJigsawPiece, type JigsawDefinition, type JigsawPiece, type JigsawPool, type Point } from './jigsaw-data';
+export * from './jigsaw-processors';
+export * from './block-model';
+export * from './item-model';
+export * from './creative';

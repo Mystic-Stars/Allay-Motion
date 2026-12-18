@@ -1,0 +1,182 @@
+// C103 的光晕（docs/templates/foil-drift.md 1.2）：参考片每件物品背后是一圈柔和的、物品自己颜色的光晕，
+// 按棋盘底逐像素解出的不透明度从轮廓往外由约 0.85 淡到 0.1（约 100 像素），和“物品剪影做高斯模糊、乘一个增益”对得上。
+// 这里在 setup 里照模型正面的样子（只有俯仰，没有左右转，所以剪影不变）把各个面的贴图画进一张小网格，
+// 颜色和不透明度一起（预乘）做高斯模糊，生成一张贴图，垫在模型后面。纯函数部分（光栅化、模糊、剖面）供测试用。
+import type { SetupContext } from '@allay/template-sdk';
+
+type DataTexture = InstanceType<SetupContext['THREE']['DataTexture']>;
+type V3 = readonly [number, number, number];
+
+/** 一个面：四个角（模型单位，模板坐标：y 朝上、z 朝镜头）、四个角在贴图上的像素坐标、法线 */
+export interface HaloFace {
+  corners: readonly [V3, V3, V3, V3];
+  uv: readonly (readonly [number, number])[];
+  normal: V3;
+}
+
+/** 贴图像素：RGBA 0–255，宽 w、高 h；rowZeroAtBottom 为真时第 0 行是图的最下面一行（引擎的 DataTexture） */
+export interface HaloPixels {
+  data: Uint8Array;
+  w: number;
+  h: number;
+  rowZeroAtBottom: boolean;
+}
+
+/** 光晕网格：预乘的 RGBA（0–1），宽 W、高 H 格，一格 cell 个参考片像素；网格中心对着模型的原点 */
+export interface HaloGrid {
+  rgba: Float32Array;
+  W: number;
+  H: number;
+  cell: number;
+}
+
+/**
+ * 把模型朝镜头的面画进网格（正交投影，先绕 x 轴转 pitch；后画的盖住先画的，按面中心的深度从远到近）。
+ * unit：一个模型单位多少参考片像素；margin：四周留多少参考片像素（放模糊出去的部分）
+ */
+export function rasterFaces(faces: readonly HaloFace[], pitch: number, unit: number, px: HaloPixels, cell: number, margin: number): HaloGrid {
+  const c = Math.cos(pitch);
+  const s = Math.sin(pitch);
+  const turn = (p: V3): [number, number, number] => [p[0] * unit, (p[1] * c - p[2] * s) * unit, (p[1] * s + p[2] * c) * unit];
+  const shown = faces
+    .map((f) => ({ f, pts: f.corners.map(turn), nz: f.normal[1] * s + f.normal[2] * c }))
+    .filter((q) => q.nz > 1e-6)
+    .sort((a, b) => a.pts.reduce((t, p) => t + p[2], 0) - b.pts.reduce((t, p) => t + p[2], 0));
+  let half = 0;
+  for (const q of shown) for (const p of q.pts) half = Math.max(half, Math.abs(p[0]), Math.abs(p[1]));
+  const W = 2 * Math.ceil((half + margin) / cell);
+  const H = W;
+  const rgba = new Float32Array(W * H * 4);
+  const texel = (u: number, v: number): [number, number, number, number] => {
+    const x = Math.min(px.w - 1, Math.max(0, Math.floor(u)));
+    const yImg = Math.min(px.h - 1, Math.max(0, Math.floor(v)));
+    const y = px.rowZeroAtBottom ? px.h - 1 - yImg : yImg;
+    const o = (y * px.w + x) * 4;
+    return [(px.data[o] ?? 0) / 255, (px.data[o + 1] ?? 0) / 255, (px.data[o + 2] ?? 0) / 255, (px.data[o + 3] ?? 0) / 255];
+  };
+  for (const q of shown) {
+    for (const [i0, i1, i2] of [
+      [0, 1, 2],
+      [0, 2, 3],
+    ] as const) {
+      const a = q.pts[i0]!;
+      const b = q.pts[i1]!;
+      const d = q.pts[i2]!;
+      const ua = q.f.uv[i0]!;
+      const ub = q.f.uv[i1]!;
+      const ud = q.f.uv[i2]!;
+      const det = (b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1]);
+      if (Math.abs(det) < 1e-9) continue;
+      // 网格坐标：格 (gx, gy) 的中心在 ((gx + 0.5) × cell − W × cell / 2, H × cell / 2 − (gy + 0.5) × cell)
+      const gx0 = Math.max(0, Math.floor((Math.min(a[0], b[0], d[0]) + (W * cell) / 2) / cell));
+      const gx1 = Math.min(W - 1, Math.ceil((Math.max(a[0], b[0], d[0]) + (W * cell) / 2) / cell));
+      const gy0 = Math.max(0, Math.floor(((H * cell) / 2 - Math.max(a[1], b[1], d[1])) / cell));
+      const gy1 = Math.min(H - 1, Math.ceil(((H * cell) / 2 - Math.min(a[1], b[1], d[1])) / cell));
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const x = (gx + 0.5) * cell - (W * cell) / 2;
+          const y = (H * cell) / 2 - (gy + 0.5) * cell;
+          const l1 = ((x - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (y - a[1])) / det;
+          const l2 = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+          if (l1 < -1e-6 || l2 < -1e-6 || l1 + l2 > 1 + 1e-6) continue;
+          const u = ua[0] + l1 * (ub[0] - ua[0]) + l2 * (ud[0] - ua[0]);
+          const v = ua[1] + l1 * (ub[1] - ua[1]) + l2 * (ud[1] - ua[1]);
+          const t = texel(u, v);
+          if (t[3] < 0.1) continue;
+          const o = (gy * W + gx) * 4;
+          rgba[o] = t[0];
+          rgba[o + 1] = t[1];
+          rgba[o + 2] = t[2];
+          rgba[o + 3] = 1;
+        }
+      }
+    }
+  }
+  return { rgba, W, H, cell };
+}
+
+/** 预乘 RGBA 网格做可分离的高斯模糊（sigma 按格算），返回新的网格 */
+export function blurGrid(g: HaloGrid, sigma: number): HaloGrid {
+  const { W, H } = g;
+  const r = Math.ceil(sigma * 3);
+  const kernel: number[] = [];
+  let sum = 0;
+  for (let i = -r; i <= r; i++) {
+    const v = Math.exp(-(i * i) / (2 * sigma * sigma));
+    kernel.push(v);
+    sum += v;
+  }
+  for (let i = 0; i < kernel.length; i++) kernel[i] = kernel[i]! / sum;
+  const pass = (src: Float32Array, horizontal: boolean): Float32Array => {
+    const out = new Float32Array(src.length);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        let a0 = 0;
+        let a1 = 0;
+        let a2 = 0;
+        let a3 = 0;
+        for (let i = -r; i <= r; i++) {
+          const xx = horizontal ? x + i : x;
+          const yy = horizontal ? y : y + i;
+          if (xx < 0 || xx >= W || yy < 0 || yy >= H) continue;
+          const kv = kernel[i + r]!;
+          const o = (yy * W + xx) * 4;
+          a0 += src[o]! * kv;
+          a1 += src[o + 1]! * kv;
+          a2 += src[o + 2]! * kv;
+          a3 += src[o + 3]! * kv;
+        }
+        const o = (y * W + x) * 4;
+        out[o] = a0;
+        out[o + 1] = a1;
+        out[o + 2] = a2;
+        out[o + 3] = a3;
+      }
+    }
+    return out;
+  };
+  return { ...g, rgba: pass(pass(g.rgba, true), false) };
+}
+
+/** 光晕的不透明度：模糊后的覆盖率乘增益，最多 1 */
+export function haloAlpha(coverage: number, gain: number): number {
+  return Math.min(1, coverage * gain);
+}
+
+/**
+ * 网格 → 贴图：颜色是模糊后的颜色除以覆盖率（周围物品的颜色），不透明度是 haloAlpha；sRGB。
+ * 网格第 0 行是图的最上面一行，DataTexture 第 0 行在下面，这里倒过来写
+ */
+export function haloTexture(ctx: SetupContext, g: HaloGrid, gain: number): DataTexture {
+  const { THREE } = ctx;
+  const { W, H } = g;
+  const data = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const o = ((H - 1 - y) * W + x) * 4;
+      const a = g.rgba[i + 3]!;
+      const inv = a > 1e-4 ? 1 / a : 0;
+      data[o] = Math.round(Math.min(1, g.rgba[i]! * inv) * 255);
+      data[o + 1] = Math.round(Math.min(1, g.rgba[i + 1]! * inv) * 255);
+      data[o + 2] = Math.round(Math.min(1, g.rgba[i + 2]! * inv) * 255);
+      data[o + 3] = Math.round(haloAlpha(a, gain) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** 从引擎的贴图里拿像素（DataTexture，第 0 行在下面）；拿不到时为 null，调用方不画光晕 */
+export function texturePixels(tex: { image: unknown } | null): HaloPixels | null {
+  // 用 in / typeof 收窄（不用类型断言）：打包去掉类型后，复制出来的 template.js 照样通过 checkJs
+  const img = tex ? tex.image : null;
+  if (typeof img !== 'object' || img === null || !('data' in img) || !('width' in img) || !('height' in img)) return null;
+  const { data, width, height } = img;
+  if (!(data instanceof Uint8Array) || typeof width !== 'number' || typeof height !== 'number' || width <= 0 || height <= 0) return null;
+  return { data, w: width, h: height, rowZeroAtBottom: true };
+}

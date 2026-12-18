@@ -1,0 +1,324 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.stepped-marquee",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "阶面题牌",
+    "en": "Stepped marquee"
+  },
+  "description": {
+    "zh-CN": "两行铸字交替拉开字距，收紧后一起缩回。",
+    "en": "Two cast lines stretch and rebound in turn before shrinking away."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "headline",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "HIGHLANDS",
+        "en": "HIGHLANDS"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "headlineFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "主标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "headlineTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题顶部",
+        "en": "Title top"
+      },
+      "group": "look",
+      "default": "#B7A59E"
+    },
+    {
+      "key": "headlineBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题底部",
+        "en": "Title bottom"
+      },
+      "group": "look",
+      "default": "#BEA9A2"
+    },
+    {
+      "key": "headlineSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "主标题侧面",
+        "en": "Title sides"
+      },
+      "group": "look",
+      "default": "#171619"
+    },
+    {
+      "key": "kicker",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "HARDCORE",
+        "en": "HARDCORE"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "kickerFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "副标题字体",
+        "en": "Subtitle font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "kickerTop",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题顶部",
+        "en": "Subtitle top"
+      },
+      "group": "look",
+      "default": "#DA0C0A"
+    },
+    {
+      "key": "kickerBottom",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题底部",
+        "en": "Subtitle bottom"
+      },
+      "group": "look",
+      "default": "#FF0C09"
+    },
+    {
+      "key": "kickerSide",
+      "type": "color",
+      "label": {
+        "zh-CN": "副标题侧面",
+        "en": "Subtitle sides"
+      },
+      "group": "look",
+      "default": "#161819"
+    },
+    {
+      "key": "depth",
+      "type": "integer",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Depth"
+      },
+      "group": "look",
+      "default": 12,
+      "min": 2,
+      "max": 30
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 1.35,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.1166666666666667,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.7,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入场",
+        "en": "Enter"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入场音量",
+        "en": "Enter volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "secondSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "退场",
+        "en": "Exit"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "secondVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "退场音量",
+        "en": "Exit volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "薄阶铭牌",
+        "en": "Thin ledge"
+      },
+      "params": {
+        "depth": 4
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

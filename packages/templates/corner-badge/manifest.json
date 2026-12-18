@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.corner-badge",
+  "version": "1.0.0",
+  "name": { "zh-CN": "角标", "en": "Corner Badge" },
+  "description": { "zh-CN": "角落里一个像地上的掉落物那样慢慢自转、上下浮动的物品（或一张自己的图），旁边一行小字。", "en": "An item in a corner that slowly spins and bobs like one lying on the ground (or your own picture), with a small label beside it." },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["channel", "items", "badge"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "像地上的掉落物那样转；方块按小方块画。没有原版素材时画一块纯色", "en": "Spins like an item lying on the ground; blocks are drawn as small cubes. A plain color without vanilla assets" }, "group": "content", "default": "minecraft:diamond" },
+    { "key": "image", "type": "texture", "allowFile": true, "label": { "zh-CN": "换成图片", "en": "Use a picture instead" }, "hint": { "zh-CN": "自己的图（频道标志之类），做成一张会转的薄片；留空则用上面的物品", "en": "Your own picture (a channel logo, say) as a spinning card; leave empty to use the item above" }, "group": "content", "default": "" },
+    { "key": "label", "type": "text", "label": { "zh-CN": "文字", "en": "Label" }, "hint": { "zh-CN": "物品旁边的一行小字；留空则只有物品", "en": "A small line beside the item; leave empty for the item only" }, "group": "content", "default": { "zh-CN": "第 12 集", "en": "Episode 12" }, "maxLength": 40 },
+    { "key": "corner", "type": "enum", "label": { "zh-CN": "角落", "en": "Corner" }, "group": "look", "default": "topRight", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "size", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "物品占画面短边的比例", "en": "Item size as a share of the frame’s short side" }, "group": "look", "default": 0.18, "min": 0.06, "max": 0.4, "step": 0.01, "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边的距离，占短边的比例", "en": "Distance from the frame edges, as a share of the short side" }, "group": "look", "default": 0.05, "min": 0, "max": 0.2, "step": 0.005, "ui": "slider" },
+    { "key": "spin", "type": "number", "label": { "zh-CN": "自转", "en": "Spin" }, "hint": { "zh-CN": "1 是游戏里掉落物的转速（约 6.3 秒一圈）；0 不转", "en": "1 is the speed of a dropped item in the game (about 6.3 s per turn); 0 stops it" }, "group": "look", "default": 1, "min": 0, "max": 4, "step": 0.1, "ui": "slider" },
+    { "key": "bob", "type": "number", "label": { "zh-CN": "浮动", "en": "Bob" }, "hint": { "zh-CN": "1 是游戏里掉落物上下浮动的幅度（约 3.1 秒一个来回）；0 不动", "en": "1 is how far a dropped item bobs in the game (about 3.1 s up and down); 0 keeps it level" }, "group": "look", "default": 1, "min": 0, "max": 3, "step": 0.1, "ui": "slider" },
+    { "key": "labelColor", "type": "color", "label": { "zh-CN": "文字颜色", "en": "Label color" }, "group": "text", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "文字字体", "en": "Label font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 5, "min": 0.1, "max": 25 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.4, "min": 0.1, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "出现的声音", "en": "Appear sound" }, "hint": { "zh-CN": "弹出来时响一下；默认借用捡起物品的声音", "en": "Plays as it pops in; the item pickup sound is borrowed by default" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": { "segments": [{ "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } }, { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } }, { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }] },
+  "presets": [
+    { "key": "series-mark", "name": { "zh-CN": "系列标记（左下）", "en": "Series mark (bottom left)" }, "params": { "item": "minecraft:nether_star", "corner": "bottomLeft", "label": { "zh-CN": "下界之旅", "en": "Nether Run" }, "labelColor": "#FFFF55" } },
+    { "key": "big-totem", "name": { "zh-CN": "大号图腾", "en": "Large totem" }, "params": { "item": "minecraft:totem_of_undying", "size": 0.3, "label": { "zh-CN": "", "en": "" }, "spin": 0.6, "bob": 1.4 } },
+    { "key": "still-emerald", "name": { "zh-CN": "静止的绿宝石", "en": "Still emerald" }, "params": { "item": "minecraft:emerald", "spin": 0, "bob": 0, "label": { "zh-CN": "赞助：一位好心人", "en": "Sponsored by a kind stranger" }, "labelColor": "#55FF55" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "labelFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

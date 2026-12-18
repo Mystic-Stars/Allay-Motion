@@ -52,7 +52,13 @@ export class PreviewEngine {
   private pendingTime: number | null = null;
   /** 看门狗之后不自动重新装载同一个模板，等用户点“重试” */
   private holdLoad = false;
-  timeouts: Partial<WatchdogTimeouts> = {};
+  private timeouts: Partial<WatchdogTimeouts> = {};
+
+  /** 改看门狗时限：当前的引擎立即生效，之后重建的也沿用（只给端到端测试用） */
+  setTimeouts(timeouts: Partial<WatchdogTimeouts>): void {
+    this.timeouts = { ...this.timeouts, ...timeouts };
+    this.host?.setTimeouts(timeouts);
+  }
   /** 正在装载或已装载的模板的 asset: 来源（引擎要模板自带的图片时从这里读） */
   private assets: AssetSource | null = null;
   private readonly resolveResource = createResolver(() => this.assets);
@@ -108,6 +114,12 @@ export class PreviewEngine {
   }
 
   /** 诊断与测试用 */
+  /** 与 readPreview 一样仅用于端到端诊断，返回 Worker 实际命中情况。 */
+  async previewCacheHit(t: number): Promise<boolean> {
+    if (!this.host) throw new Error('preview not ready');
+    return (await this.host.render(t, this.quality)).cached === true;
+  }
+
   async readPreview(t: number): Promise<Uint8Array> {
     if (!this.host) throw new Error('preview engine not ready');
     return this.host.readPreview(t);
@@ -258,7 +270,7 @@ export class PreviewEngine {
     try {
       standby = await this.createHost(canvas, resolver);
       if (vp) await standby.resize(vp.pixelWidth, vp.pixelHeight);
-      result = await standby.load({ manifest: source.manifest, code: source.code, params, output, resourceStamp: stamp });
+      result = await standby.load({ cachePreview: !!source.animation, manifest: source.manifest, code: source.code, params, output, resourceStamp: stamp });
       await standby.render(time, this.quality);
     } catch (error) {
       standby?.dispose();
@@ -371,7 +383,7 @@ export class PreviewEngine {
     this.assets = template.assets;
     let result: LoadResult;
     try {
-      result = paramsOnly ? await host.setParams(params) : await host.load({ manifest: template.manifest, code: template.code, params, output, resourceStamp: stamp });
+      result = paramsOnly ? await host.setParams(params) : await host.load({ cachePreview: !!template.animation, manifest: template.manifest, code: template.code, params, output, resourceStamp: stamp });
     } catch (error) {
       // 装载期间这个 Worker 已经被换掉（热重载）：它的失败与当前状态无关
       if (host !== this.host) return;

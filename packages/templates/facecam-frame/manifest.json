@@ -1,0 +1,780 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.facecam-frame",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "摄像头边框",
+    "en": "Facecam Frame"
+  },
+  "description": {
+    "zh-CN": "一圈方块框一块块落位，框出摄像头画面的位置（中间透明），下沿垂下一块名牌。",
+    "en": "A ring of blocks lands piece by piece to frame your camera (the middle stays clear), with a name plate hanging from the bottom edge."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "channel",
+    "facecam",
+    "blocks",
+    "frame"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "frame",
+      "label": {
+        "zh-CN": "边框",
+        "en": "Frame"
+      }
+    },
+    {
+      "key": "layout",
+      "label": {
+        "zh-CN": "版式",
+        "en": "Layout"
+      }
+    },
+    {
+      "key": "text",
+      "label": {
+        "zh-CN": "文字样式",
+        "en": "Text style"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名牌",
+        "en": "Name plate"
+      },
+      "hint": {
+        "zh-CN": "框下面的名字；留空则不挂名牌",
+        "en": "The name under the frame; leave empty for no plate"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "史蒂夫",
+        "en": "Steve"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "frameBlock",
+      "type": "block",
+      "label": {
+        "zh-CN": "框的方块",
+        "en": "Frame block"
+      },
+      "group": "frame",
+      "default": "minecraft:oak_planks"
+    },
+    {
+      "key": "buildOrder",
+      "type": "enum",
+      "label": {
+        "zh-CN": "搭建顺序",
+        "en": "Build order"
+      },
+      "hint": {
+        "zh-CN": "框上的方块落位的先后",
+        "en": "Which frame blocks land first"
+      },
+      "group": "frame",
+      "default": "clockwise",
+      "ui": "pattern",
+      "options": [
+        {
+          "value": "clockwise",
+          "label": {
+            "zh-CN": "顺时针",
+            "en": "Clockwise"
+          },
+          "pattern": [
+            0,
+            0.09,
+            0.18,
+            0.27,
+            1,
+            1,
+            1,
+            0.36,
+            0.91,
+            1,
+            1,
+            0.45,
+            0.82,
+            0.73,
+            0.64,
+            0.55
+          ]
+        },
+        {
+          "value": "bottomUp",
+          "label": {
+            "zh-CN": "从下往上合拢",
+            "en": "Bottom up"
+          },
+          "pattern": [
+            0.8,
+            1,
+            1,
+            0.8,
+            0.6,
+            1,
+            1,
+            0.6,
+            0.4,
+            1,
+            1,
+            0.4,
+            0.2,
+            0,
+            0,
+            0.2
+          ]
+        },
+        {
+          "value": "corners",
+          "label": {
+            "zh-CN": "四角先落",
+            "en": "Corners first"
+          },
+          "pattern": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0
+          ]
+        },
+        {
+          "value": "random",
+          "label": {
+            "zh-CN": "随机",
+            "en": "Random"
+          },
+          "pattern": [
+            0.45,
+            0.9,
+            0.18,
+            0.64,
+            0.55,
+            1,
+            1,
+            0.36,
+            0,
+            1,
+            1,
+            1,
+            0.82,
+            0.27,
+            0.73,
+            0.09
+          ]
+        }
+      ]
+    },
+    {
+      "key": "width",
+      "type": "integer",
+      "label": {
+        "zh-CN": "开口宽",
+        "en": "Opening width"
+      },
+      "hint": {
+        "zh-CN": "框里横着几块；16 × 9 是 16:9",
+        "en": "Blocks across the opening; 16 × 9 is 16:9"
+      },
+      "group": "frame",
+      "default": 16,
+      "min": 3,
+      "max": 40
+    },
+    {
+      "key": "height",
+      "type": "integer",
+      "label": {
+        "zh-CN": "开口高",
+        "en": "Opening height"
+      },
+      "hint": {
+        "zh-CN": "框里竖着几块",
+        "en": "Blocks down the opening"
+      },
+      "group": "frame",
+      "default": 9,
+      "min": 3,
+      "max": 40
+    },
+    {
+      "key": "blockSize",
+      "type": "number",
+      "label": {
+        "zh-CN": "方块大小",
+        "en": "Block size"
+      },
+      "hint": {
+        "zh-CN": "一块方块的边长；放不下时自动缩小",
+        "en": "Edge of one block; shrinks to fit"
+      },
+      "group": "frame",
+      "default": 30,
+      "min": 8,
+      "max": 120,
+      "step": 1,
+      "unit": "px",
+      "ui": "slider"
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "label": {
+        "zh-CN": "位置",
+        "en": "Position"
+      },
+      "group": "layout",
+      "default": "bottomRight",
+      "ui": "pattern",
+      "options": [
+        {
+          "value": "topLeft",
+          "label": {
+            "zh-CN": "左上",
+            "en": "Top left"
+          },
+          "pattern": [
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "top",
+          "label": {
+            "zh-CN": "上",
+            "en": "Top"
+          },
+          "pattern": [
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "topRight",
+          "label": {
+            "zh-CN": "右上",
+            "en": "Top right"
+          },
+          "pattern": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "left",
+          "label": {
+            "zh-CN": "左",
+            "en": "Left"
+          },
+          "pattern": [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "center",
+          "label": {
+            "zh-CN": "中间",
+            "en": "Center"
+          },
+          "pattern": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "right",
+          "label": {
+            "zh-CN": "右",
+            "en": "Right"
+          },
+          "pattern": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "bottomLeft",
+          "label": {
+            "zh-CN": "左下",
+            "en": "Bottom left"
+          },
+          "pattern": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "bottom",
+          "label": {
+            "zh-CN": "下",
+            "en": "Bottom"
+          },
+          "pattern": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1,
+            0
+          ]
+        },
+        {
+          "value": "bottomRight",
+          "label": {
+            "zh-CN": "右下",
+            "en": "Bottom right"
+          },
+          "pattern": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {
+        "zh-CN": "边距",
+        "en": "Margin"
+      },
+      "hint": {
+        "zh-CN": "框（连同名牌）离画面边多远",
+        "en": "Distance from the screen edges, name plate included"
+      },
+      "group": "layout",
+      "default": 40,
+      "min": 0,
+      "max": 300,
+      "step": 5,
+      "unit": "px",
+      "ui": "slider"
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "名字颜色",
+        "en": "Name color"
+      },
+      "group": "text",
+      "default": "#FFFFFF",
+      "palette": "chat"
+    },
+    {
+      "key": "nameSize",
+      "type": "number",
+      "label": {
+        "zh-CN": "名字大小",
+        "en": "Name size"
+      },
+      "hint": {
+        "zh-CN": "一个字体像素多大",
+        "en": "Size of one font pixel"
+      },
+      "group": "text",
+      "default": 6,
+      "min": 2,
+      "max": 10,
+      "step": 0.5,
+      "unit": "px",
+      "ui": "slider"
+    },
+    {
+      "key": "bgOpacity",
+      "type": "number",
+      "label": {
+        "zh-CN": "名牌底色浓度",
+        "en": "Plate backing strength"
+      },
+      "hint": {
+        "zh-CN": "1 是名称标签的 25% 黑",
+        "en": "1 is the name tag 25% black"
+      },
+      "group": "text",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "nameFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "名字字体",
+        "en": "Name font"
+      },
+      "hint": {
+        "zh-CN": "名称标签的字不带阴影",
+        "en": "Name tag text has no shadow"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "swing",
+      "type": "number",
+      "label": {
+        "zh-CN": "名牌晃动",
+        "en": "Plate swing"
+      },
+      "hint": {
+        "zh-CN": "名牌挂上以后第一下晃多大",
+        "en": "How far the plate swings after it drops"
+      },
+      "group": "text",
+      "default": 8,
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "°",
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.4,
+      "min": 0.4,
+      "max": 4
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4,
+      "min": 0.1,
+      "max": 25
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.8,
+      "min": 0.2,
+      "max": 1
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放置音效",
+        "en": "Place sound"
+      },
+      "hint": {
+        "zh-CN": "方块落定时响，最多 12 次",
+        "en": "Plays as blocks land, at most 12 times"
+      },
+      "group": "sound",
+      "default": "minecraft:block.wood.place"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "随机种子",
+        "en": "Seed"
+      },
+      "hint": {
+        "zh-CN": "随机顺序和落下时的转角",
+        "en": "The random order and the tilt of falling blocks"
+      },
+      "group": "frame",
+      "default": 1
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "stone-top-left",
+      "name": {
+        "zh-CN": "石砖 · 左上角",
+        "en": "Stone bricks, top left"
+      },
+      "params": {
+        "frameBlock": "minecraft:stone_bricks",
+        "position": "topLeft",
+        "buildOrder": "corners",
+        "sound": "minecraft:block.stone.place"
+      }
+    },
+    {
+      "key": "vertical-gold",
+      "name": {
+        "zh-CN": "竖屏 · 金块",
+        "en": "Vertical, gold"
+      },
+      "params": {
+        "frameBlock": "minecraft:gold_block",
+        "width": 9,
+        "height": 12,
+        "blockSize": 26,
+        "position": "top",
+        "buildOrder": "bottomUp",
+        "sound": "minecraft:block.metal.place"
+      }
+    },
+    {
+      "key": "cherry-wide",
+      "name": {
+        "zh-CN": "樱花木 · 宽框",
+        "en": "Cherry, wide"
+      },
+      "params": {
+        "frameBlock": "minecraft:cherry_planks",
+        "width": 20,
+        "height": 9,
+        "blockSize": 24,
+        "position": "bottomLeft",
+        "buildOrder": "random",
+        "sound": "minecraft:block.cherry_wood.place",
+        "nameColor": "#FF55FF"
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {
+        "zh-CN": "强制 Unicode 字体",
+        "en": "Force Unicode font"
+      },
+      "params": {
+        "nameFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": false,
+          "outline": null
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

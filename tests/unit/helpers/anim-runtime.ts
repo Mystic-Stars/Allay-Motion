@@ -23,6 +23,7 @@ export interface Drawn {
 
 export interface Run {
   instance: TemplateInstance;
+  cameras: InstanceType<typeof THREE.PerspectiveCamera>[];
   drawn: Drawn[];
   cues: { sound: string | null; at: number; opts: unknown }[];
   textures: string[];
@@ -35,11 +36,12 @@ function worldOf(o: Object3D): Matrix4 {
 }
 
 /** code 不给时用转成模板的代码（文档嵌在里面）；给了就用它（比如编辑时的预览模板，文档在参数里） */
-export async function runAnimation(doc: AnimationDoc, params: Record<string, unknown> = {}, code = animationTemplateCode(doc)): Promise<Run> {
+export async function runAnimation(doc: AnimationDoc, params: Record<string, unknown> = {}, code = animationTemplateCode(doc), roles?: Partial<Pick<SetupContext['resources'], 'player' | 'entity'>>): Promise<Run> {
   const mod = (await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)) as { default: TemplateModule };
   const drawn: Drawn[] = [];
   const cues: Run['cues'] = [];
   const textures: string[] = [];
+  const cameras: Run['cameras'] = [];
   const scene = new THREE.Scene();
   const meshOpacity = (o: Object3D): number => {
     let v = 1;
@@ -58,8 +60,13 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     stage: { width: 1920, height: 1080, aspect: 16 / 9, fps: 60, pixelScale: 1 },
     scene,
     camera: new THREE.OrthographicCamera(),
-    setCamera: () => undefined,
-    createStageCamera: () => new THREE.PerspectiveCamera(),
+    setCamera: (camera: Run['cameras'][number]) => cameras.push(camera),
+    createStageCamera: ({ fov }: { fov: number }) => {
+      const distance = 540 / Math.tan(fov * Math.PI / 360);
+      const camera = new THREE.PerspectiveCamera(fov, 16 / 9, Math.max(1, distance * 0.02), distance + 1920 * 8);
+      camera.position.set(0, 0, distance);
+      return camera;
+    },
     resources: {
       texture: async (id: string) => {
         textures.push(id);
@@ -97,6 +104,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
           return mesh;
         },
       }),
+      ...roles,
     },
     text: {
       create: (opts: { text: string; size: number }) => {
@@ -122,13 +130,23 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     time: { segment: () => 0 },
     audio: { cue: (sound: string | null, at: number, opts?: unknown) => void cues.push({ sound, at, opts }) },
     warn: () => undefined,
+    // 离屏合成的替身：子场景挂在显示平面下，便于按场景遍历找到子层（真实合成由 T-ENG-COMP 和 T-ANIM-52 覆盖）
+    compositions: {
+      limits: { maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 96_000_000 },
+      create: () => {
+        const sub = new THREE.Scene();
+        const object = new THREE.Object3D();
+        object.add(sub);
+        return { width: 1920, height: 1080, scene: sub, camera: new THREE.OrthographicCamera(), object, setCamera: (camera: Run['cameras'][number]) => cameras.push(camera), setOpacity: (opacity: number) => void (object.userData.opacity = opacity), setBlend: (mode: string) => void (object.userData.blend = mode), setMatte: () => undefined, setEffects: (e: object) => void (object.userData.effects = { ...e }), dispose: () => undefined };
+      },
+    },
   } as unknown as SetupContext;
   const instance = await mod.default.setup(ctx);
   // 场景里直接挂着的 Mesh（色块、形状）：按出现顺序记下
   scene.traverse((o) => {
     if ((o as unknown as { isMesh?: boolean }).isMesh && !o.userData.tracked) tracked('mesh', o.name || 'mesh', o, () => meshOpacity(o));
   });
-  return { instance, drawn, cues, textures, scene };
+  return { instance, drawn, cues, textures, scene, cameras };
 }
 
 export const pos = (m: Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);

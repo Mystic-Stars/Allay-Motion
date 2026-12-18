@@ -2,6 +2,8 @@
 // 界面上的操作都经这些命令（或同一组纯函数），将来内置的 agent 或 MCP 调的也是它们；仍然不做 MCP。
 // 入参、返回值都有 zod schema；write 命令进撤销历史。“选中的关键帧”是界面状态，命令本身只接受明确的关键帧列表，
 // 另有几条带快捷键的命令（复制、粘贴、删除、全选）作用于当前选择。
+import { editTime, editDuration } from './composition';
+import { useTransportStore } from '../../stores/transportStore';
 import i18next from 'i18next';
 import { z } from 'zod';
 import {
@@ -31,16 +33,15 @@ import {
   updateSound,
 } from '../../../shared/animation/params';
 import { docDuration } from '../../../shared/animation/resolve';
-import { removeLayer } from '../../../shared/animation/layers';
-import { ANIM_PROPS, AnimationDocSchema, AnimParamSchema, isKeyed, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { descendants, removeLayer } from '../../../shared/animation/layers';
+import { MAX_ANIMATION_DURATION, ANIM_PROPS, AnimationDocSchema, AnimParamSchema, isKeyed, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { useTransportStore } from '../../stores/transportStore';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
 import { useAnimationUi } from './uiState';
 
-const KeyRefSchema = z.strictObject({ layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS), t: z.number().min(0).max(30) });
+const KeyRefSchema = z.strictObject({ layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS), t: z.number().min(0).max(MAX_ANIMATION_DURATION) });
 const KeyListSchema = z.array(KeyRefSchema).min(1).max(4096);
 const ClipboardSchema = z.strictObject({
   kind: z.literal('allay-keys'),
@@ -50,7 +51,7 @@ const ClipboardSchema = z.strictObject({
       z.strictObject({
         layer: z.string().regex(LAYER_ID_RE),
         prop: z.enum(ANIM_PROPS),
-        dt: z.number().min(0).max(30),
+        dt: z.number().min(0).max(MAX_ANIMATION_DURATION),
         v: z.union([z.number().refine(Number.isFinite), z.strictObject({ $param: z.string().max(64) })]),
         ease: z.unknown().optional(),
       }),
@@ -72,7 +73,7 @@ const write = <T>(fn: (doc: AnimationDoc) => { doc: AnimationDoc; out: T } | nul
 /** 关键帧的改动：成功时让选择跟着走（挪到新的时刻） */
 function keysWrite(fn: (doc: AnimationDoc, duration: number) => { doc: AnimationDoc; refs: KeyRef[] } | null): KeyRef[] | null {
   const refs = write((doc) => {
-    const r = fn(doc, docDuration(doc));
+    const r = fn(doc, editDuration(doc));
     return r ? { doc: r.doc, out: r.refs } : null;
   });
   if (refs) useAnimationUi.getState().selectKeys(refs);
@@ -86,9 +87,12 @@ const fps = () => useProjectStore.getState().output.fps;
 /** 当前图层所有有关键帧的属性的全部关键帧 */
 function allKeysOf(doc: AnimationDoc, layerIds: readonly string[] | null): KeyRef[] {
   const out: KeyRef[] = [];
+  const inside = useAnimationUi.getState().inside;
+  const scope = inside ? new Set(descendants(doc, inside)) : null;
   for (const l of doc.layers) {
+    if (scope && !scope.has(l.id)) continue;
     if (layerIds && !layerIds.includes(l.id)) continue;
-    for (const prop of ANIM_PROPS) for (const k of keysOf(l.props[prop])) out.push({ layer: l.id, prop, t: k.t });
+    for (const prop of ANIM_PROPS) if (!l.links?.[prop]) for (const k of keysOf(l.props[prop])) out.push({ layer: l.id, prop, t: k.t });
   }
   return out;
 }
@@ -105,7 +109,7 @@ export function copySelection(): KeyClipboard | null {
 export function pasteSelection(): KeyRef[] | null {
   const ui = useAnimationUi.getState();
   if (!ui.clipboard) return null;
-  const at = useTransportStore.getState().time;
+  const at = editTime();
   return keysWrite((doc, duration) => pasteKeys(doc, ui.clipboard!, at, duration, { ...(ui.layer ? { layers: [ui.layer] } : {}), ...(ui.key ? { prop: ui.key.prop } : {}) }));
 }
 
@@ -204,7 +208,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.sound',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ sound: z.string().max(256), at: z.number().min(0).max(30).optional(), gain: z.number().min(0).max(2).optional() }),
+    input: z.strictObject({ sound: z.string().max(256), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), gain: z.number().min(0).max(2).optional() }),
     output: z.string().nullable(),
     run: ({ sound, at, gain }) => {
       const id = write((doc) => {
@@ -256,7 +260,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ keys: KeyListSchema, dt: z.number().min(-30).max(30) }),
+    input: z.strictObject({ keys: KeyListSchema, dt: z.number().min(-MAX_ANIMATION_DURATION).max(MAX_ANIMATION_DURATION) }),
     output: KeysOutput,
     run: ({ keys, dt }) => keysWrite((doc, duration) => shiftKeys(doc, keys, dt, duration)),
   }),
@@ -267,7 +271,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ keys: KeyListSchema, pivot: z.number().min(0).max(30), factor: z.number().positive().max(100) }),
+    input: z.strictObject({ keys: KeyListSchema, pivot: z.number().min(0).max(MAX_ANIMATION_DURATION), factor: z.number().positive().max(100) }),
     output: KeysOutput,
     run: ({ keys, pivot, factor }) => keysWrite((doc, duration) => scaleKeys(doc, keys, pivot, factor, duration)),
   }),
@@ -278,12 +282,12 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ keys: KeyListSchema, to: z.union([z.literal('playhead'), z.literal('frame'), z.number().min(0).max(30)]) }),
+    input: z.strictObject({ keys: KeyListSchema, to: z.union([z.literal('playhead'), z.literal('frame'), z.number().min(0).max(MAX_ANIMATION_DURATION)]) }),
     output: KeysOutput,
     run: ({ keys, to }) =>
       keysWrite((doc, duration) => {
         if (to === 'frame') return snapKeysToFrames(doc, keys, fps(), duration);
-        return alignKeys(doc, keys, to === 'playhead' ? useTransportStore.getState().time : to, duration);
+        return alignKeys(doc, keys, to === 'playhead' ? editTime() : to, duration);
       }),
   }),
   defineCommand({
@@ -321,7 +325,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ clip: ClipboardSchema, at: z.number().min(0).max(30), layers: z.array(z.string().regex(LAYER_ID_RE)).max(64).optional(), prop: z.enum(ANIM_PROPS).optional() }),
+    input: z.strictObject({ clip: ClipboardSchema, at: z.number().min(0).max(MAX_ANIMATION_DURATION), layers: z.array(z.string().regex(LAYER_ID_RE)).max(64).optional(), prop: z.enum(ANIM_PROPS).optional() }),
     output: KeysOutput,
     run: ({ clip, at, layers, prop }) => keysWrite((doc, duration) => pasteKeys(doc, clip as KeyClipboard, at, duration, { ...(layers ? { layers } : {}), ...(prop ? { prop } : {}) })),
   }),
@@ -332,14 +336,14 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS), t: z.number().min(0).max(30), bezier: BezierSchema }),
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS), t: z.number().min(0).max(MAX_ANIMATION_DURATION), bezier: BezierSchema }),
     output: z.boolean(),
     run: ({ layer, prop, t, bezier }) =>
       write((doc) => {
         const next = structuredClone(doc);
         const l = next.layers.find((x) => x.id === layer);
         const track = l?.props[prop];
-        if (!l || !isKeyed(track)) return null;
+        if (!l || l.links?.[prop] || !isKeyed(track)) return null;
         const r = setSegmentBezier(track, keyIndexAt(track, t), bezier);
         if (!r) return null;
         l.props[prop] = r;
@@ -417,7 +421,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     effect: 'write',
     undoLabelKey: 'anim.history.keyframe',
     enabled: hasSelection,
-    run: () => void keysWrite((doc, duration) => alignKeys(doc, selected(), useTransportStore.getState().time, duration)),
+    run: () => void keysWrite((doc, duration) => alignKeys(doc, selected(), editTime(), duration)),
   }),
   defineCommand({
     id: 'animSnapSelectionToFrames',

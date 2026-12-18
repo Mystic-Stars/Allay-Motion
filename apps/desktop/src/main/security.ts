@@ -1,12 +1,13 @@
 import { app, type Session, type WebContents } from 'electron';
 import type { Logger } from './logger';
-import { devContentSecurityPolicy, isRequestAllowed, redactUrl } from './security-policy';
+import { devContentSecurityPolicy, isPermissionAllowed, isRequestAllowed, redactUrl } from './security-policy';
 
-// 1.6 第 3、4 条：会话级网络拦截；拒绝新窗口、跳转、权限请求。
+// 1.6 第 3、4 条：会话级网络拦截；拒绝新窗口、跳转、权限请求（唯一的例外是主窗口主框架的 pointerLock，见 isPermissionAllowed）。
 
 const hardenedSessions = new WeakSet<Session>();
 
-export function hardenSession(session: Session, devOrigin: string | null, log: Logger): void {
+/** isMainWindow：这个 webContents 是不是主窗口的（权限例外只给主窗口） */
+export function hardenSession(session: Session, devOrigin: string | null, log: Logger, isMainWindow: (contents: WebContents) => boolean = () => false): void {
   if (hardenedSessions.has(session)) return;
   hardenedSessions.add(session);
 
@@ -39,8 +40,13 @@ export function hardenSession(session: Session, devOrigin: string | null, log: L
     });
   }
 
-  session.setPermissionRequestHandler((_wc, permission, callback) => {
-    log.warn('security', 'denied permission request', { permission });
+  session.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const from = { mainWindow: isMainWindow(wc), mainFrame: details.isMainFrame, url: details.requestingUrl };
+    if (isPermissionAllowed(permission, from, devOrigin)) {
+      callback(true);
+      return;
+    }
+    log.warn('security', 'denied permission request', { permission, mainWindow: from.mainWindow, mainFrame: from.mainFrame });
     callback(false);
   });
   session.setPermissionCheckHandler(() => false);

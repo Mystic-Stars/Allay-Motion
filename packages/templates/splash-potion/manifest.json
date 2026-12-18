@@ -1,0 +1,65 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.splash-potion",
+  "version": "1.0.0",
+  "name": {"zh-CN": "喷溅药水", "en": "Splash Potion"},
+  "description": {
+    "zh-CN": "一瓶喷溅药水沿弧线飞到落点砸碎，药水色的漩涡粒子散成一圈，画面边缘染上药水的颜色再褪去；滞留药水还会留下一片效果云。",
+    "en": "A splash potion arcs to a point and shatters; swirls in the potion's color spread out in a ring and the screen edges take on its tint before fading. Lingering potions leave an effect cloud too."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["particles", "potion", "splash", "effect"],
+  "groups": [
+    {"key": "potion", "label": {"zh-CN": "药水", "en": "Potion"}},
+    {"key": "place", "label": {"zh-CN": "位置", "en": "Placement"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "color", "type": "color", "label": {"zh-CN": "药水颜色", "en": "Potion color"}, "hint": {"zh-CN": "瓶里的液体、漩涡粒子、水花和边缘染色都用它；默认是治疗药水的颜色", "en": "Used for the liquid, the swirls, the droplets and the edge tint; the default is the Healing color"}, "group": "potion", "default": "#F82423", "palette": "dye"},
+    {"key": "instant", "type": "boolean", "label": {"zh-CN": "瞬间效果", "en": "Instant effect"}, "hint": {"zh-CN": "治疗、伤害这类瞬间生效的药水，碎瓶时的粒子是闪光的星点；其余药水是漩涡", "en": "Instant potions such as Healing and Harming burst into sparkles; other potions into swirls"}, "group": "potion", "default": true},
+    {"key": "lingering", "type": "boolean", "label": {"zh-CN": "滞留药水", "en": "Lingering"}, "hint": {"zh-CN": "换成滞留药水的瓶子，碎瓶后在落点留一片效果云", "en": "Use the lingering bottle and leave an effect cloud where it lands"}, "group": "potion", "default": false},
+    {"key": "cloudParticles", "type": "integer", "label": {"zh-CN": "云的粒子数", "en": "Cloud particles"}, "group": "potion", "default": 160, "min": 20, "max": 400, "ui": "slider", "visibleWhen": {"key": "lingering", "equals": true}},
+    {
+      "key": "from",
+      "type": "enum",
+      "label": {"zh-CN": "从哪里抛来", "en": "Thrown from"},
+      "group": "place",
+      "default": "viewer",
+      "options": [
+        {"value": "viewer", "label": {"zh-CN": "镜头前", "en": "The camera"}},
+        {"value": "left", "label": {"zh-CN": "左边", "en": "The left"}},
+        {"value": "right", "label": {"zh-CN": "右边", "en": "The right"}}
+      ]
+    },
+    {"key": "targetX", "type": "number", "label": {"zh-CN": "落点水平位置", "en": "Landing point, horizontal"}, "hint": {"zh-CN": "0 是画面左边，1 是右边", "en": "0 is the left edge, 1 the right"}, "group": "place", "default": 0.5, "min": 0.1, "max": 0.9, "step": 0.01, "ui": "slider"},
+    {"key": "targetY", "type": "number", "label": {"zh-CN": "落点高度", "en": "Landing point, height"}, "hint": {"zh-CN": "0 是画面底边，1 是顶边", "en": "0 is the bottom edge, 1 the top"}, "group": "place", "default": 0.4, "min": 0.15, "max": 0.85, "step": 0.01, "ui": "slider"},
+    {"key": "size", "type": "number", "label": {"zh-CN": "瓶子大小", "en": "Bottle size"}, "hint": {"zh-CN": "落地时瓶子占画面短边的比例", "en": "Bottle size at landing as a share of the short side"}, "group": "look", "default": 0.12, "min": 0.04, "max": 0.3, "step": 0.005, "ui": "slider"},
+    {"key": "spread", "type": "number", "label": {"zh-CN": "散开范围", "en": "Spread"}, "hint": {"zh-CN": "药水粒子散开多远；1 约是画面短边的 30%", "en": "How far the swirls spread; 1 is about 30% of the short side"}, "group": "look", "default": 1, "min": 0.3, "max": 2, "step": 0.05, "ui": "slider"},
+    {"key": "particles", "type": "integer", "label": {"zh-CN": "粒子数", "en": "Particles"}, "hint": {"zh-CN": "碎瓶时迸出的药水粒子（游戏里 100 个）", "en": "Potion particles released on breaking (100 in the game)"}, "group": "look", "default": 100, "min": 20, "max": 300, "ui": "slider"},
+    {"key": "tintStrength", "type": "number", "label": {"zh-CN": "边缘染色", "en": "Edge tint"}, "hint": {"zh-CN": "碎瓶时画面四周染上药水颜色有多浓；0 不染", "en": "How strongly the screen edges take the potion's color; 0 for none"}, "group": "look", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "抛出", "en": "Throw"}, "hint": {"zh-CN": "瓶子飞到落点的时间", "en": "Time for the bottle to reach the landing point"}, "group": "timing", "default": 0.6, "min": 0.2, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "碎裂", "en": "Shatter"}, "hint": {"zh-CN": "砸碎后粒子散开、边缘染色最浓的一段", "en": "After the shatter: the swirls spread and the tint is strongest"}, "group": "timing", "default": 0.8, "min": 0.2, "max": 5},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "褪去", "en": "Fade"}, "hint": {"zh-CN": "颜色褪掉、粒子飞完；太短时粒子提前淡掉", "en": "The tint fades and the particles finish; too short and they fade early"}, "group": "timing", "default": 1, "min": 0.3, "max": 4},
+    {"key": "throwSound", "type": "sound", "label": {"zh-CN": "抛出音效", "en": "Throw sound"}, "hint": {"zh-CN": "瓶子抛出时播放", "en": "Plays when the bottle is thrown"}, "group": "sound", "default": "minecraft:entity.splash_potion.throw"},
+    {"key": "breakSound", "type": "sound", "label": {"zh-CN": "碎瓶音效", "en": "Break sound"}, "hint": {"zh-CN": "瓶子砸碎时在落点播放", "en": "Plays at the landing point when the bottle shatters"}, "group": "sound", "default": "minecraft:entity.splash_potion.break"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "抛出", "en": "Throw"}},
+      {"param": "hold", "label": {"zh-CN": "碎裂", "en": "Shatter"}},
+      {"param": "outDuration", "label": {"zh-CN": "褪去", "en": "Fade"}}
+    ]
+  },
+  "presets": [
+    {"key": "harming", "name": {"zh-CN": "伤害药水", "en": "Harming"}, "params": {"color": "#A9656A", "instant": true}},
+    {"key": "swiftness", "name": {"zh-CN": "迅捷药水", "en": "Swiftness"}, "params": {"color": "#33EBFF", "instant": false}},
+    {"key": "poison-side", "name": {"zh-CN": "剧毒药水（从左边扔来）", "en": "Poison (thrown from the left)"}, "params": {"color": "#87A363", "instant": false, "from": "left", "targetX": 0.62}},
+    {"key": "lingering", "name": {"zh-CN": "滞留型缓慢药水", "en": "Lingering Slowness"}, "params": {"color": "#8BAFE0", "instant": false, "lingering": true, "hold": 1.6, "outDuration": 1.4, "throwSound": "minecraft:entity.lingering_potion.throw"}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

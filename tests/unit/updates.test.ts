@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { checkUpdateUrl } from '../../apps/desktop/src/main/updates/service';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { UpdateService, checkUpdateUrl } from '../../apps/desktop/src/main/updates/service';
 import { migrateSettingsFile } from '../../apps/desktop/src/shared/settings';
 import { assetPattern, compareVersions, parseChecksums, resolveUpdateSource, staleDownload, versionFromTag } from '../../apps/desktop/src/shared/updates';
 import { spaceCheckMacro } from '../../scripts/dist-extras';
@@ -74,5 +74,145 @@ describe('自动更新', () => {
   it('旧设置文件没有 updates 时用默认值，坏掉的字段各自兜底', () => {
     expect(migrateSettingsFile({ formatVersion: 1 })?.ui.updates).toEqual({ mode: 'auto', source: 'auto', skipVersion: null });
     expect(migrateSettingsFile({ formatVersion: 1, ui: { updates: { mode: 'off', source: 'nope', skipVersion: 3 } } })?.ui.updates).toEqual({ mode: 'off', source: 'auto', skipVersion: null });
+  });
+});
+
+// 检查更新时的选源回退：用假的 fetch 模拟两个源的答复，不联网
+describe('自动更新：首选源回退', () => {
+  const GITHUB_API = 'https://api.github.com/repos/Mystic-Stars/Allay-Motion/releases/latest';
+  const GITCODE_API = 'https://api.gitcode.com/api/v5/repos/Mystic-Stars/Allay-Motion/releases/latest';
+  const SHA = 'a'.repeat(64);
+
+  interface FakeRelease {
+    api: string;
+    json: unknown;
+    sumsUrl: string;
+    sums: string;
+  }
+
+  /** 某个源的最新正式版：一个 Windows 安装包加 SHA256SUMS.txt */
+  function release(api: string, host: string, version: string): FakeRelease {
+    const exe = `Allay-Motion-${version}-x64-setup.exe`;
+    const base = `https://${host}/Mystic-Stars/Allay-Motion/releases/download/v${version}`;
+    return {
+      api,
+      json: {
+        tag_name: `v${version}`,
+        draft: false,
+        prerelease: false,
+        assets: [
+          { name: exe, browser_download_url: `${base}/${exe}`, size: 100 },
+          { name: 'SHA256SUMS.txt', browser_download_url: `${base}/SHA256SUMS.txt`, size: 80 },
+        ],
+      },
+      sumsUrl: `${base}/SHA256SUMS.txt`,
+      sums: `${SHA}  ${exe}\n`,
+    };
+  }
+  const gitcode = (version: string) => release(GITCODE_API, 'gitcode.com', version);
+  const github = (version: string) => release(GITHUB_API, 'github.com', version);
+
+  /** 换掉全局 fetch：列出的 Release 照常答复，failing 里的地址模拟请求失败，其余 404。返回请求过的地址 */
+  function fakeFetch(releases: FakeRelease[], failing: string[] = []): string[] {
+    const routes = new Map<string, string>();
+    for (const r of releases) {
+      routes.set(r.api, JSON.stringify(r.json));
+      routes.set(r.sumsUrl, r.sums);
+    }
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', (input: URL | string) => {
+      const url = String(input);
+      calls.push(url);
+      if (failing.includes(url)) return Promise.reject(new TypeError('fetch failed'));
+      const body = routes.get(url);
+      return Promise.resolve(body === undefined ? new Response('', { status: 404 }) : new Response(body, { status: 200 }));
+    });
+    return calls;
+  }
+
+  function service(source: 'auto' | 'github' | 'gitcode'): UpdateService {
+    const noop = () => undefined;
+    return new UpdateService({
+      currentVersion: '0.3.0',
+      packaged: false,
+      downloadDir: 'unused',
+      platform: 'win32',
+      arch: 'x64',
+      timeZone: 'Asia/Shanghai',
+      prefs: () => ({ mode: 'notify', source, skipVersion: null }),
+      log: { file: null, debug: noop, info: noop, warn: noop, error: noop },
+      onChanged: noop,
+      quit: noop,
+      openPath: () => Promise.resolve(''),
+      tempDir: 'unused',
+      fallbackTempDir: null,
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('首选的 GitCode 比本机旧时改问 GitHub，拿到 GitHub 的新版本', async () => {
+    const calls = fakeFetch([gitcode('0.1.1'), github('0.4.0')]);
+    const s = await service('auto').check(true);
+    expect(s.status).toBe('available');
+    expect(s.latest).toMatchObject({ version: '0.4.0', source: 'github' });
+    expect(calls[0]).toBe(GITCODE_API);
+    expect(calls).toContain(GITHUB_API);
+  });
+
+  it('首选源请求失败时改问另一个源', async () => {
+    fakeFetch([github('0.4.0')], [GITCODE_API]);
+    const s = await service('auto').check(true);
+    expect(s.status).toBe('available');
+    expect(s.latest).toMatchObject({ version: '0.4.0', source: 'github' });
+  });
+
+  it('首选源已有新版本时不再问另一个源', async () => {
+    const calls = fakeFetch([gitcode('0.4.0'), github('0.4.0')]);
+    const s = await service('auto').check(true);
+    expect(s.status).toBe('available');
+    expect(s.latest?.source).toBe('gitcode');
+    expect(calls).not.toContain(GITHUB_API);
+  });
+
+  it('两个源都不比本机新时报已是最新，记较新的那个', async () => {
+    fakeFetch([gitcode('0.1.1'), github('0.3.0')]);
+    const s = await service('gitcode').check(true);
+    expect(s.status).toBe('up-to-date');
+    expect(s.latest).toMatchObject({ version: '0.3.0', source: 'github' });
+  });
+
+  it('GitHub 首选且已是最新时不请求 GitCode', async () => {
+    const gh = github('0.3.0');
+    const calls = fakeFetch([gh, gitcode('0.3.0')]);
+    const s = await service('github').check(true);
+    expect(s.status).toBe('up-to-date');
+    expect(s.latest).toMatchObject({ version: '0.3.0', source: 'github' });
+    // 只有一次 Release 查询（另一次是同一个 Release 的 SHA256SUMS.txt），没有任何到 GitCode 的请求
+    expect(calls).toEqual([GITHUB_API, gh.sumsUrl]);
+  });
+
+  it('GitHub 首选但请求失败时改问 GitCode', async () => {
+    fakeFetch([gitcode('0.4.0')], [GITHUB_API]);
+    const s = await service('github').check(true);
+    expect(s.status).toBe('available');
+    expect(s.latest).toMatchObject({ version: '0.4.0', source: 'gitcode' });
+  });
+
+  it('首选源比本机旧、另一个源失败时用首选源的结果，不报错', async () => {
+    fakeFetch([gitcode('0.1.1')], [GITHUB_API]);
+    const s = await service('gitcode').check(true);
+    expect(s.status).toBe('up-to-date');
+    expect(s.error).toBeNull();
+    expect(s.latest).toMatchObject({ version: '0.1.1', source: 'gitcode' });
+  });
+
+  it('两个源都失败时报错', async () => {
+    fakeFetch([], [GITCODE_API, GITHUB_API]);
+    const s = await service('auto').check(true);
+    expect(s.status).toBe('error');
+    expect(s.error).toBe('network');
   });
 });

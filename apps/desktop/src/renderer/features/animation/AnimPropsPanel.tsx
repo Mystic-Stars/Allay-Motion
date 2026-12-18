@@ -1,11 +1,15 @@
 // 右栏的“动画”标签页（docs/animation-editor.md 6.3、3.4、3.5）。
 // - 没选图层：整段动画的设置（名字、类别、时长、剪辑点、相机）、参数表、“转为模板”。
-// - 选了图层：内容（方块、物品、文字、字体、色块）和八个可动画属性；属性行左边的菱形是“在当前时刻加或删关键帧”，
+// - 选了图层：内容（方块、物品、文字、字体、色块）和可动画属性；属性行左边的菱形是“在当前时刻加或删关键帧”，
 //   有关键帧的属性改数值时自动在当前时刻落一个关键帧（After Effects 的做法）。
 // - 选中了关键帧：时刻、数值、缓动；选中了好几个：对齐、复制、删除。选中了音效：音效、时刻、音量、速率、空间位置。
 // 能暴露为参数的每一行右边有一个链接按钮：暴露为新参数、绑定到已有参数、解除绑定。绑定了的值显示参数的默认值，
 // 改它就是改参数的默认值（转成模板后模板用户在属性面板里改）。
 // 界面显示的都是解析过参数的值（resolve.ts），修改写回文档里的原样位置。控件和排版沿用属性面板，不另起样式。
+import { CreatureFields, PoseFields, GearFields } from './RoleFields';
+import { ROTATIONS, isRoleProp } from '../../../shared/animation/roles';
+import { CameraFields } from './CameraFields';
+import { TimeField } from './TimeField';
 import { Button } from '@allay/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { ScrollArea } from '@allay/ui/components/misc';
@@ -18,11 +22,11 @@ import {
   EnumField,
   FontField,
   ItemPicker,
-  ParamGroup,
   ScrubNumberField,
   SeedField,
   SoundField,
   SpatialAudioRow,
+  SkinField,
   TextField,
   TextureField,
   type EasingValue,
@@ -30,29 +34,39 @@ import {
 } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowsClockwise, Code, Diamond, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
+import { ArrowsClockwise, Code, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
-import { descendants } from '../../../shared/animation/layers';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { keyIndexAt, keysOf, propValue } from '../../../shared/animation/edit';
+import { closeLoop, keyIndexAt, keysOf, propValue } from '../../../shared/animation/edit';
 import { compatibleTypes, paramUsage, readTarget, type BindTarget } from '../../../shared/animation/params';
 import { resolveDoc, type ResolvedDoc, type ResolvedLayer } from '../../../shared/animation/resolve';
-import { ANIM_PROPS, BLEND_MODES, isParamRef, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { splitSegment } from '../../../shared/animation/path';
+import { canParent } from './parenting';
+import { PickWhip } from './PickWhip';
+import { MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
+import { linkedFrame } from '../../../shared/animation/property-links';
+import { useTransportStore } from '../../stores/transportStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
-import { useTransportStore } from '../../stores/transportStore';
 import { localized } from '../../templates/catalog';
 import { EditorServicesProvider } from '../params/editorServices';
 import { toggleKey } from './commands';
 import { easeEval } from './easeEval';
+import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
 import { useAnimationUi } from './uiState';
 import { useCodeWindow } from './codeWindow';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
+import { propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
+import { CompositionFields } from './CompositionFields';
+import { MaskSection } from './MaskSection';
+import { LinkFields } from './LinkFields';
 
 const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; max?: number }> = {
+  ...Object.fromEntries(ROTATIONS.map((prop) => [prop, { step: 1, unit: '°' }])) as Record<typeof ROTATIONS[number], { step: number; unit: string }>,
+  stride: { step: 0.01, min: 0, max: 1 },
   x: { step: 1 },
   y: { step: 1 },
   z: { step: 1 },
@@ -62,35 +76,21 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   scale: { step: 0.01, min: 0, max: 20 },
   opacity: { step: 0.01, min: 0, max: 1 },
   progress: { step: 0.001, min: 0, max: 1 },
+  draw: { step: 0.001, min: 0, max: 1 },
+  blur: { step: 1, min: 0, max: 512 },
+  glow: { step: 0.01, min: 0, max: 8 },
+  brightness: { step: 0.01, min: -1, max: 1 },
+  contrast: { step: 0.01, min: -1, max: 1 },
+  hue: { step: 1, unit: '°', min: -180, max: 180 },
+  saturation: { step: 0.01, min: -1, max: 1 },
+  tint: { step: 0.01, min: 0, max: 1 },
+  shadow: { step: 0.01, min: 0, max: 1 },
 };
 
-function Row({ label, children, testId, lead, bind }: { label: string; children: ReactNode; testId?: string; lead?: ReactNode; bind?: ReactNode }) {
-  return (
-    <div className="grid min-h-row grid-cols-[minmax(72px,30%)_1fr] items-center gap-2.5" data-testid={testId}>
-      <div className="flex min-w-0 items-center gap-1 text-fg-muted">
-        {lead}
-        <span className="truncate">{label}</span>
-      </div>
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="min-w-0 flex-1">{children}</div>
-        {bind}
-      </div>
-    </div>
-  );
-}
-
-function Group({ id, title, children, extra }: { id: string; title: string; children: ReactNode; extra?: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
-  return (
-    <ParamGroup id={`anim-${id}`} title={title} collapsed={collapsed} onToggle={setCollapsed} extra={extra}>
-      {children}
-    </ParamGroup>
-  );
-}
-
 function useDocs(): { doc: AnimationDoc; resolved: ResolvedDoc } | null {
-  const doc = useProjectStore((s) => s.template?.animation?.doc ?? null);
-  return useMemo(() => (doc ? { doc, resolved: resolveDoc(doc) } : null), [doc]);
+  const doc = useEditDoc();
+  const resolved = useMemo(() => doc && resolveDoc(doc), [doc]);
+  return doc && resolved ? { doc, resolved } : null;
 }
 
 /** 写一个能绑定的值：绑定着的改参数的默认值，没绑定的直接写进文档 */
@@ -155,34 +155,31 @@ function BindButton({ doc, target, label }: { doc: AnimationDoc; target: BindTar
   );
 }
 
-/** 改当前图层的一个内容字段（不是可动画属性） */
-/** 改图层的内容字段：经 animUpdateLayer 命令（undefined 是去掉那个字段） */
-function patchLayer(id: string, patch: Record<string, unknown>): void {
-  trigger('animUpdateLayer', { layer: id, fields: Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === undefined ? null : v])) });
-}
-
 const fullFont = (f: Partial<FontValue> | undefined): FontValue => ({ family: 'minecraft:default', bold: false, italic: false, underline: false, strikethrough: false, shadow: false, outline: null, ...f });
 
 /** 父级：没有，或任何不是自己、不是自己子孙的图层 */
 function ParentSelect({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
-  const banned = new Set([layer.id, ...descendants(doc, layer.id)]);
-  const options = doc.layers.filter((l) => !banned.has(l.id));
+  const inside = useAnimationUi((s) => s.inside);
+  const options = doc.layers.filter((l) => canParent(doc, layer.id, l.id, inside));
   const NONE = '__none__';
   return (
-    <Select value={layer.parent ?? NONE} onValueChange={(v) => trigger('animSetParent', { layer: layer.id, parent: v === NONE ? null : String(v) })}>
-      <SelectTrigger className="w-full" aria-label={t('anim.props.parent')} data-testid="anim-layer-parent">
-        <SelectValue>{(v: unknown) => (v === NONE || v === undefined ? t('anim.props.noParent') : (doc.layers.find((l) => l.id === v)?.name ?? String(v)))}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NONE}>{t('anim.props.noParent')}</SelectItem>
-        {options.map((l) => (
-          <SelectItem key={l.id} value={l.id}>
-            {l.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex items-center gap-1">
+      <PickWhip label={t('anim.layers.pickParent')} testId="anim-parent-whip" canPick={(id) => canParent(doc, layer.id, id, inside)} onPick={(id) => trigger('animSetParent', { layer: layer.id, parent: id })} />
+      <Select value={layer.parent ?? NONE} onValueChange={(v) => trigger('animSetParent', { layer: layer.id, parent: v === NONE ? null : String(v) })}>
+        <SelectTrigger className="w-full" aria-label={t('anim.props.parent')} data-testid="anim-layer-parent">
+          <SelectValue>{(v: unknown) => (v === NONE || v === undefined ? t('anim.props.noParent') : (doc.layers.find((l) => l.id === v)?.name ?? String(v)))}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {!inside && <SelectItem value={NONE}>{t('anim.props.noParent')}</SelectItem>}
+          {options.map((l) => (
+            <SelectItem key={l.id} value={l.id}>
+              {l.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -195,7 +192,7 @@ function ParamDefault({ p }: { p: AnimParam }) {
     case 'number':
       return <ScrubNumberField value={p.default} min={p.min} max={p.max} step={p.step ?? 1} label={label} testId={`anim-param-default-${p.key}`} onChange={set} />;
     case 'duration':
-      return <ScrubNumberField value={p.default} min={p.min} max={p.max} step={0.01} minDecimals={2} unit="s" label={label} testId={`anim-param-default-${p.key}`} onChange={set} />;
+      return <TimeField value={p.default} min={p.min} max={p.max} step={0.01} minDecimals={2} label={label} testId={`anim-param-default-${p.key}`} onChange={set} />;
     case 'block':
       return <BlockPicker value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'item':
@@ -206,6 +203,8 @@ function ParamDefault({ p }: { p: AnimParam }) {
       return <ColorField value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'font':
       return <FontField value={fullFont(p.default as Partial<FontValue>)} onChange={(v) => set(v)} label={label} testId={`anim-param-default-${p.key}`} />;
+    case 'skin':
+      return <SkinField value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'sound':
       return <SoundField value={p.default} onChange={(v) => v && set(v)} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'texture':
@@ -224,32 +223,35 @@ function ParamsSection({ doc }: { doc: AnimationDoc }) {
         </p>
       ) : (
         <ul className="flex flex-col gap-2" data-testid="anim-params">
-          {doc.params.map((p) => (
-            <li key={p.key} className="flex flex-col gap-1 border-t border-divider pt-2 first:border-t-0 first:pt-0" data-testid="anim-param" data-key={p.key}>
-              <div className="flex items-center gap-2">
-                <span className="rounded-[4px] bg-control px-1.5 text-[11px] leading-[18px] text-fg-muted">{t(`anim.params.types.${p.type}`)}</span>
-                <span className="num min-w-0 flex-1 truncate text-xs text-fg-subtle">{p.key}</span>
-                <span className="text-xs text-fg-subtle">{t('anim.params.usage', { count: paramUsage(doc, p.key) })}</span>
-                <Button variant="ghost" size="icon-xs" aria-label={t('anim.params.remove')} title={t('anim.params.remove')} data-testid={`anim-param-remove-${p.key}`} onClick={() => trigger('animRemoveParam', { key: p.key })}>
-                  <Trash size={ICON.xs} />
-                </Button>
-              </div>
-              <Row label={t('anim.params.label')}>
-                <TextField value={localized(p.label, i18n.language)} maxLength={60} label={t('anim.params.label')} testId={`anim-param-label-${p.key}`} onChange={(v) => v.trim() && trigger('animUpdateParam', { key: p.key, patch: { label: v.trim() } })} />
-              </Row>
-              <Row label={t('anim.params.default')}>
-                <ParamDefault p={p} />
-              </Row>
-              {(p.type === 'number' || p.type === 'duration') && (
-                <Row label={t('anim.params.range')}>
-                  <div className="grid grid-cols-2 gap-[5px]">
-                    <ScrubNumberField value={p.min} step={p.type === 'duration' ? 0.1 : 1} lead={t('anim.params.min')} label={t('anim.params.min')} onChange={(v) => trigger('animUpdateParam', { key: p.key, patch: { min: Math.min(v, p.default) } })} />
-                    <ScrubNumberField value={p.max} step={p.type === 'duration' ? 0.1 : 1} lead={t('anim.params.max')} label={t('anim.params.max')} onChange={(v) => trigger('animUpdateParam', { key: p.key, patch: { max: Math.max(v, p.default) } })} />
-                  </div>
+          {doc.params.map((p) => {
+            const ParamBound = p.type === 'duration' ? TimeField : ScrubNumberField;
+            return (
+              <li key={p.key} className="flex flex-col gap-1 border-t border-divider pt-2 first:border-t-0 first:pt-0" data-testid="anim-param" data-key={p.key}>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-[4px] bg-control px-1.5 text-[11px] leading-[18px] text-fg-muted">{t(`anim.params.types.${p.type}`)}</span>
+                  <span className="num min-w-0 flex-1 truncate text-xs text-fg-subtle">{p.key}</span>
+                  <span className="text-xs text-fg-subtle">{t('anim.params.usage', { count: paramUsage(doc, p.key) })}</span>
+                  <Button variant="ghost" size="icon-xs" aria-label={t('anim.params.remove')} title={t('anim.params.remove')} data-testid={`anim-param-remove-${p.key}`} onClick={() => trigger('animRemoveParam', { key: p.key })}>
+                    <Trash size={ICON.xs} />
+                  </Button>
+                </div>
+                <Row label={t('anim.params.label')}>
+                  <TextField value={localized(p.label, i18n.language)} maxLength={60} label={t('anim.params.label')} testId={`anim-param-label-${p.key}`} onChange={(v) => v.trim() && trigger('animUpdateParam', { key: p.key, patch: { label: v.trim() } })} />
                 </Row>
-              )}
-            </li>
-          ))}
+                <Row label={t('anim.params.default')}>
+                  <ParamDefault p={p} />
+                </Row>
+                {(p.type === 'number' || p.type === 'duration') && (
+                  <Row label={t('anim.params.range')}>
+                    <div className="grid grid-cols-2 gap-[5px]">
+                      <ParamBound value={p.min} step={p.type === 'duration' ? 0.1 : 1} lead={t('anim.params.min')} label={t('anim.params.min')} onChange={(v) => trigger('animUpdateParam', { key: p.key, patch: { min: Math.min(v, p.default) } })} />
+                      <ParamBound value={p.max} step={p.type === 'duration' ? 0.1 : 1} lead={t('anim.params.max')} label={t('anim.params.max')} onChange={(v) => trigger('animUpdateParam', { key: p.key, patch: { max: Math.max(v, p.default) } })} />
+                    </div>
+                  </Row>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Group>
@@ -258,7 +260,8 @@ function ParamsSection({ doc }: { doc: AnimationDoc }) {
 
 function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: ResolvedDoc }) {
   const { t, i18n } = useTranslation();
-  const fps = useProjectStore((s) => s.output.fps);
+  const output = useProjectStore((s) => s.output);
+  const { fps } = output;
   const convert = useRegistry((s) => s.commands.animConvertToTemplate);
   const origin = useProjectStore((s) => s.template?.animation?.origin);
   const originName = useTemplateStore((s) => (origin ? s.entries.find((e) => e.id === origin.id && e.version === origin.version)?.manifest.name : undefined));
@@ -270,6 +273,11 @@ function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: Reso
         <Row label={t('anim.props.name')}>
           <TextField value={doc.name} maxLength={60} label={t('anim.props.name')} testId="anim-doc-name" onChange={(v) => v.trim() && trigger('animUpdateDoc', { name: v.trim() })} />
         </Row>
+        <Row label={t('anim.commands.canvas')}>
+          <Button size="sm" variant="ghost" className="num" data-testid="anim-canvas-settings" onClick={() => trigger('animCanvasSettings')}>
+            {output.width} × {output.height} · {output.fps} fps
+          </Button>
+        </Row>
         <Row label={t('anim.props.category')}>
           <EnumField
             value={doc.category}
@@ -280,14 +288,13 @@ function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: Reso
           />
         </Row>
         <Row label={t('anim.props.duration')} bind={<BindButton doc={doc} target={{ kind: 'duration' }} label={t('anim.props.duration')} />}>
-          <ScrubNumberField
+          <TimeField
             value={duration}
             min={0.1}
-            max={30}
+            max={MAX_ANIMATION_DURATION}
             step={1 / fps}
             decimals={3}
             minDecimals={2}
-            unit="s"
             label={t('anim.props.duration')}
             testId="anim-doc-duration"
             onChange={(v) => setBindable(doc, { kind: 'duration' }, v, () => trigger('animUpdateDoc', { duration: v }))}
@@ -295,26 +302,11 @@ function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: Reso
         </Row>
         {doc.category === 'transition' && (
           <Row label={t('anim.props.cutTime')}>
-            <ScrubNumberField value={doc.cutTime ?? 0} min={0} max={duration} step={1 / fps} decimals={3} minDecimals={2} unit="s" label={t('anim.props.cutTime')} onChange={(v) => trigger('animUpdateDoc', { cutTime: v })} />
-          </Row>
-        )}
-        <Row label={t('anim.props.camera')}>
-          <EnumField
-            value={doc.camera.type}
-            label={t('anim.props.camera')}
-            options={[
-              { value: 'ortho', label: t('anim.props.cameras.ortho') },
-              { value: 'perspective', label: t('anim.props.cameras.perspective') },
-            ]}
-            onChange={(v) => trigger('animUpdateDoc', { camera: v === 'perspective' ? { type: 'perspective', fov: 30 } : { type: 'ortho' } })}
-          />
-        </Row>
-        {doc.camera.type === 'perspective' && (
-          <Row label={t('anim.props.fov')}>
-            <ScrubNumberField value={doc.camera.fov} min={5} max={120} step={1} unit="°" label={t('anim.props.fov')} onChange={(v) => trigger('animUpdateDoc', { camera: { type: 'perspective', fov: v } })} />
+            <TimeField value={doc.cutTime ?? 0} min={0} max={duration} step={1 / fps} decimals={3} minDecimals={2} label={t('anim.props.cutTime')} onChange={(v) => trigger('animUpdateDoc', { cutTime: v })} />
           </Row>
         )}
       </Group>
+      <CameraFields doc={doc} />
       <ParamsSection doc={doc} />
       <Group id="template" title={t('anim.props.asTemplate')}>
         <p className="pb-2 text-xs leading-snug text-fg-subtle">{origin ? t('anim.props.fromTemplateHint', { name: originName ? localized(originName, i18n.language) : origin.id }) : t('anim.props.asTemplateHint')}</p>
@@ -338,6 +330,13 @@ function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: Reso
 function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationDoc; layer: Layer; resolvedLayer: ResolvedLayer; duration: number }) {
   const { t } = useTranslation();
   const set = (patch: Record<string, unknown>) => patchLayer(layer.id, patch);
+  const fps = useProjectStore((s) => s.output.fps);
+  // 输入框最多显示四位小数。拖到整帧或输入该帧的显示值时，恢复精确的帧时间。
+  const setEnd = (side: 'from' | 'to', value: number) => {
+    const frame = Math.round(value * fps) / fps;
+    const at = Math.abs(value - frame) < 0.00005 ? frame : value;
+    trigger('animSetLayerInterval', { layer: layer.id, [side]: Math.min(duration, at) });
+  };
   const field = (name: FieldName, value: unknown) => setBindable(doc, { kind: 'field', layer: layer.id, field: name }, value, () => set({ [name]: value }));
   const bind = (name: FieldName, label: string) => <BindButton doc={doc} target={{ kind: 'field', layer: layer.id, field: name }} label={`${layer.name} · ${label}`} />;
   const r = resolvedLayer;
@@ -366,6 +365,13 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           </Row>
         </>
       )}
+      {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
+        <SkinField value={r.skin} onChange={(v) => field('skin', v)} label={t('anim.props.skin')} testId="anim-player-skin" />
+      </Row>}
+      {r.type === 'entity' && <CreatureFields layer={r} />}
+      {(r.type === 'player' || r.type === 'entity') && <Row label={t('anim.role.size')} bind={bind('size', t('anim.role.size'))}>
+        <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.role.size')} testId="anim-role-size" onChange={(v) => field('size', v)} />
+      </Row>}
       {r.type === 'text' && (
         <>
           <Row label={t('anim.layerTypes.text')} bind={bind('text', t('anim.layerTypes.text'))}>
@@ -392,8 +398,9 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       {(r.type === 'rect' || r.type === 'ellipse' || r.type === 'line') && layer.type === r.type && (
         <ShapeFields layer={layer as ShapeLayer} resolved={r} field={field} bind={bind} set={set} />
       )}
+      {r.type === 'shape' && layer.type === 'shape' && <FreeShapeFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'image' && layer.type === 'image' && <ImageFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
-      {r.type !== 'block' && r.type !== 'group' && (
+      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && (
         <Row label={t('anim.props.blend')}>
           <EnumField
             value={(layer as { blend?: string }).blend ?? 'normal'}
@@ -407,10 +414,11 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       <Row label={t('anim.props.parent')}>
         <ParentSelect doc={doc} layer={layer} />
       </Row>
+      <CompositionFields doc={doc} layer={layer} />
       <Row label={t('anim.props.visible')}>
         <div className="grid grid-cols-2 gap-[5px]">
-          <ScrubNumberField value={layer.from ?? 0} min={0} max={duration} step={0.01} minDecimals={2} unit="s" lead={t('anim.props.from')} label={t('anim.props.from')} onChange={(v) => set({ from: v })} />
-          <ScrubNumberField value={Math.min(layer.to ?? duration, duration)} min={0} max={duration} step={0.01} minDecimals={2} unit="s" lead={t('anim.props.to')} label={t('anim.props.to')} onChange={(v) => set({ to: v })} />
+          <TimeField value={layer.from ?? 0} min={0} max={Math.min(layer.to ?? duration, duration)} step={1 / fps} decimals={4} minDecimals={2} lead={t('anim.props.from')} label={t('anim.props.from')} onChange={(from) => setEnd('from', from)} />
+          <TimeField value={Math.min(layer.to ?? duration, duration)} min={Math.min(layer.from ?? 0, duration)} max={duration} step={1 / fps} decimals={4} minDecimals={2} lead={t('anim.props.to')} label={t('anim.props.to')} onChange={(to) => setEnd('to', to)} />
         </div>
       </Row>
     </Group>
@@ -437,7 +445,7 @@ function CharsFields({ layer, set }: { layer: Extract<Layer, { type: 'text' }>; 
       {c && (
         <>
           <Row label={t('anim.repeat.stagger')}>
-            <ScrubNumberField value={c.stagger} min={0} max={5} step={0.01} minDecimals={2} unit="s" label={t('anim.repeat.stagger')} testId="anim-chars-stagger" onChange={(v) => patch({ stagger: v })} />
+            <TimeField value={c.stagger} min={0} max={5} step={0.01} minDecimals={2} label={t('anim.repeat.stagger')} testId="anim-chars-stagger" onChange={(v) => patch({ stagger: v })} />
           </Row>
           <Row label={t('anim.repeat.order')}>
             <EnumField value={c.order} label={t('anim.repeat.order')} testId="anim-chars-order" options={REPEAT_ORDERS.map((o) => ({ value: o, label: t(`anim.repeat.orders.${o}`) }))} onChange={(v) => patch({ order: v as NonNullable<typeof c>['order'] })} />
@@ -454,7 +462,7 @@ function CharsFields({ layer, set }: { layer: Extract<Layer, { type: 'text' }>; 
   );
 }
 
-type FieldName = 'block' | 'item' | 'text' | 'color' | 'font' | 'size' | 'width' | 'height' | 'radius' | 'image';
+type FieldName = Extract<BindTarget, { kind: 'field' }>['field'];
 
 /**
  * 图片图层（docs/animation-editor.md 4.7）：从资源栈选贴图（原版贴图、GUI 精灵），或导入本机图片；
@@ -518,6 +526,119 @@ function ImageFields({
 }
 type ShapeLayer = Extract<Layer, { type: 'rect' | 'ellipse' | 'line' }>;
 
+/** 填充（纯色或渐变）与描边：矩形、椭圆和自由形状共用 */
+function FillStrokeFields({
+  layer,
+  color,
+  field,
+  bind,
+  set,
+}: {
+  layer: Extract<Layer, { type: 'rect' | 'ellipse' | 'line' | 'shape' }>;
+  color: string;
+  field(name: FieldName, value: unknown): void;
+  bind(name: FieldName, label: string): ReactNode;
+  set(patch: Record<string, unknown>): void;
+}) {
+  const { t } = useTranslation();
+  const g = layer.gradient;
+  const stroke = layer.type === 'line' ? undefined : layer.stroke;
+  return (
+    <>
+      <Row label={t('anim.props.fill')}>
+        <EnumField
+          value={g ? g.type : 'solid'}
+          label={t('anim.props.fill')}
+          testId="anim-shape-fill"
+          options={(['solid', 'linear', 'radial'] as const).map((f) => ({ value: f, label: t(`anim.props.fills.${f}`) }))}
+          onChange={(v) => set({ gradient: v === 'solid' ? undefined : { type: v, from: g?.from ?? color, to: g?.to ?? '#FFFFFF', angle: g?.angle ?? 90 } })}
+        />
+      </Row>
+      {g ? (
+        <>
+          <Row label={t('anim.props.gradientFrom')}>
+            <ColorField value={g.from} onChange={(v) => set({ gradient: { ...g, from: v } })} label={t('anim.props.gradientFrom')} />
+          </Row>
+          <Row label={t('anim.props.gradientTo')}>
+            <ColorField value={g.to} onChange={(v) => set({ gradient: { ...g, to: v } })} label={t('anim.props.gradientTo')} />
+          </Row>
+          {g.type === 'linear' && (
+            <Row label={t('anim.props.gradientAngle')}>
+              <ScrubNumberField value={g.angle} min={-360} max={360} step={1} unit="°" label={t('anim.props.gradientAngle')} onChange={(v) => set({ gradient: { ...g, angle: v } })} />
+            </Row>
+          )}
+        </>
+      ) : (
+        <Row label={t('anim.props.color')} bind={bind('color', t('anim.props.color'))}>
+          <ColorField value={color} onChange={(v) => field('color', v)} label={t('anim.props.color')} />
+        </Row>
+      )}
+      {layer.type !== 'line' && (
+        <>
+          <Row label={t('anim.props.stroke')}>
+            <Switch checked={!!stroke} onCheckedChange={(on) => set({ stroke: on ? { color: '#FFFFFF', width: 8 } : undefined })} aria-label={t('anim.props.stroke')} data-testid="anim-shape-stroke" />
+          </Row>
+          {stroke && (
+            <Row label={t('anim.props.strokeStyle')}>
+              <div className="grid grid-cols-[1fr_80px] gap-[5px]">
+                <ColorField value={stroke.color} onChange={(v) => set({ stroke: { ...stroke, color: v } })} label={t('anim.props.strokeColor')} />
+                <ScrubNumberField value={stroke.width} min={0.5} max={400} step={0.5} label={t('anim.props.strokeWidth')} testId="anim-shape-stroke-width" onChange={(v) => set({ stroke: { ...stroke, width: v } })} />
+              </div>
+            </Row>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** 自由贝塞尔形状：闭合开关、点数，在选中点后加点、删除选中点；点和手柄在预览里拖 */
+function FreeShapeFields({
+  layer,
+  resolved: r,
+  field,
+  bind,
+  set,
+}: {
+  layer: Extract<Layer, { type: 'shape' }>;
+  resolved: Extract<ResolvedLayer, { type: 'shape' }>;
+  field(name: FieldName, value: unknown): void;
+  bind(name: FieldName, label: string): ReactNode;
+  set(patch: Record<string, unknown>): void;
+}) {
+  const { t } = useTranslation();
+  const n = layer.points.length;
+  const selected = useAnimationUi((s) => s.shapePoint);
+  const index = selected?.layer === layer.id && selected.index < n ? selected.index : n - 1;
+  // 开放轮廓的末点没有下一段，改拆最后一段。
+  const segment = layer.closed ? index : Math.min(index, n - 2);
+  const changePoints = (add: boolean) => {
+    const points = add ? splitSegment(layer, segment) : layer.points.filter((_, i) => i !== index);
+    set({ points });
+    useAnimationUi.setState({ shapePoint: { layer: layer.id, index: add ? segment + 1 : Math.min(index, points.length - 1) } });
+  };
+  return (
+    <>
+      <Row label={t('anim.shape.closed')}>
+        <BooleanField value={layer.closed} onChange={(v) => set({ closed: v })} label={t('anim.shape.closed')} testId="anim-shape-closed" />
+      </Row>
+      <Row label={t('anim.shape.points')}>
+        <div className="flex items-center gap-[5px]">
+          <span className="min-w-6 tabular-nums" data-testid="anim-shape-count">{n}</span>
+          <Button variant="secondary" size="sm" disabled={n >= 64} onClick={() => changePoints(true)} data-testid="anim-shape-add">
+            {t('anim.shape.addPoint')}
+          </Button>
+          <Button variant="secondary" size="sm" disabled={n <= 2} onClick={() => changePoints(false)} data-testid="anim-shape-remove">
+            {t('anim.shape.removePoint')}
+          </Button>
+        </div>
+      </Row>
+      <FillStrokeFields layer={layer} color={r.color} field={field} bind={bind} set={set} />
+      <p className="pb-1 text-xs leading-snug text-fg-subtle">{t('anim.shape.hint')}</p>
+    </>
+  );
+}
+
 /** 形状（矩形、椭圆、线段）的大小、圆角、填充（纯色或渐变）、描边、线端（docs/animation-editor.md 4.6） */
 function ShapeFields({
   layer,
@@ -534,8 +655,6 @@ function ShapeFields({
 }) {
   const { t } = useTranslation();
   const isLine = r.type === 'line';
-  const g = layer.gradient;
-  const stroke = layer.type === 'line' ? undefined : layer.stroke;
   const wLabel = t(isLine ? 'anim.props.length' : 'anim.props.width');
   const hLabel = t(isLine ? 'anim.props.thickness' : 'anim.props.height');
   return (
@@ -556,95 +675,82 @@ function ShapeFields({
           <EnumField value={layer.cap} label={t('anim.props.cap')} options={(['round', 'butt'] as const).map((c) => ({ value: c, label: t(`anim.props.caps.${c}`) }))} onChange={(v) => set({ cap: v })} />
         </Row>
       )}
-      <Row label={t('anim.props.fill')}>
-        <EnumField
-          value={g ? g.type : 'solid'}
-          label={t('anim.props.fill')}
-          testId="anim-shape-fill"
-          options={(['solid', 'linear', 'radial'] as const).map((f) => ({ value: f, label: t(`anim.props.fills.${f}`) }))}
-          onChange={(v) => set({ gradient: v === 'solid' ? undefined : { type: v, from: g?.from ?? r.color, to: g?.to ?? '#FFFFFF', angle: g?.angle ?? 90 } })}
-        />
-      </Row>
-      {g ? (
-        <>
-          <Row label={t('anim.props.gradientFrom')}>
-            <ColorField value={g.from} onChange={(v) => set({ gradient: { ...g, from: v } })} label={t('anim.props.gradientFrom')} />
-          </Row>
-          <Row label={t('anim.props.gradientTo')}>
-            <ColorField value={g.to} onChange={(v) => set({ gradient: { ...g, to: v } })} label={t('anim.props.gradientTo')} />
-          </Row>
-          {g.type === 'linear' && (
-            <Row label={t('anim.props.gradientAngle')}>
-              <ScrubNumberField value={g.angle} min={-360} max={360} step={1} unit="°" label={t('anim.props.gradientAngle')} onChange={(v) => set({ gradient: { ...g, angle: v } })} />
-            </Row>
-          )}
-        </>
-      ) : (
-        <Row label={t('anim.props.color')} bind={bind('color', t('anim.props.color'))}>
-          <ColorField value={r.color} onChange={(v) => field('color', v)} label={t('anim.props.color')} />
-        </Row>
-      )}
-      {!isLine && (
-        <>
-          <Row label={t('anim.props.stroke')}>
-            <Switch checked={!!stroke} onCheckedChange={(on) => set({ stroke: on ? { color: '#FFFFFF', width: 8 } : undefined })} aria-label={t('anim.props.stroke')} data-testid="anim-shape-stroke" />
-          </Row>
-          {stroke && (
-            <Row label={t('anim.props.strokeStyle')}>
-              <div className="grid grid-cols-[1fr_80px] gap-[5px]">
-                <ColorField value={stroke.color} onChange={(v) => set({ stroke: { ...stroke, color: v } })} label={t('anim.props.strokeColor')} />
-                <ScrubNumberField value={stroke.width} min={0.5} max={400} step={0.5} label={t('anim.props.strokeWidth')} onChange={(v) => set({ stroke: { ...stroke, width: v } })} />
-              </div>
-            </Row>
-          )}
-        </>
-      )}
+      <FillStrokeFields layer={layer} color={r.color} field={field} bind={bind} set={set} />
     </>
   );
 }
 
+/** 整个检查器只保留一份当前帧。只有展开的链接行会读取主时钟，来源按原文档的局部时间求值。 */
+let linkCache: { doc: AnimationDoc; resolved: ResolvedDoc; time: number; frame: ResolvedDoc } | undefined;
+function linkedValue(doc: AnimationDoc, time: number, id: string, prop: AnimProp): number {
+  if (linkCache?.doc !== doc || linkCache.time !== time) {
+    const resolved = linkCache?.doc === doc ? linkCache.resolved : resolveDoc(doc);
+    linkCache = { doc, resolved, time, frame: linkedFrame(resolved, time, easeEval) };
+  }
+  const layer = linkCache.frame.layers.find((l) => l.id === id);
+  return layer ? propValue(layer, prop, time, easeEval) : 0;
+}
+
 function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc; layer: Layer; resolvedLayer: ResolvedLayer; prop: AnimProp }) {
   const { t } = useTranslation();
-  const time = useTransportStore((s) => s.time);
-  const track = layer.props[prop];
+  const time = useEditTime();
+  const editAt = useRef(time);
+  const [open, setOpen] = useState(false);
+  const linked = !!layer.links?.[prop];
+  const track = linked ? undefined : layer.props[prop];
   const animated = keysOf(track).length > 0;
   const onKey = keyIndexAt(track, time) >= 0;
   const meta = PROP_META[prop];
-  const label = t(`anim.propNames.${prop}`);
-  const value = propValue(resolvedLayer, prop, time, easeEval);
+  const label = propLabel(t, layer, prop);
+  const original = useProjectStore((s) => linked ? s.template?.animation?.doc : undefined);
+  const outer = useTransportStore((s) => linked ? s.time : 0);
+  const value = linked && original ? linkedValue(original, outer, layer.id, prop) : propValue(resolvedLayer, prop, time, easeEval);
   // 绑定目标：没有关键帧时是这条属性的常量；有关键帧、当前时刻正好有一个时是那个关键帧的值
   const target: BindTarget | null = !animated ? { kind: 'prop', layer: layer.id, prop } : onKey ? { kind: 'key', layer: layer.id, prop, t: keysOf(track)[keyIndexAt(track, time)]!.t } : null;
-  const raw = target ? readTarget(doc, target) : undefined;
+  const title = t('anim.links.title', { prop: label });
   return (
-    <Row
-      label={label}
-      testId={`anim-prop-${prop}`}
-      lead={
-        <button
-          type="button"
-          className={cn('grid size-5 shrink-0 place-items-center rounded-sm hover:bg-control', onKey ? 'text-primary' : animated ? 'text-fg-muted' : 'text-fg-subtle/60')}
-          aria-label={t(onKey ? 'anim.props.removeKey' : 'anim.props.addKey', { prop: label })}
-          aria-pressed={onKey}
-          title={t(onKey ? 'anim.props.removeKey' : 'anim.props.addKey', { prop: label })}
-          data-testid={`anim-key-toggle-${prop}`}
-          onClick={() => toggleKey(layer.id, prop)}
-        >
-          <Diamond size={ICON.xs} weight={onKey ? 'fill' : 'regular'} />
-        </button>
-      }
-      bind={target ? <BindButton doc={doc} target={target} label={`${layer.name} · ${label}`} /> : <span className="size-5 shrink-0" />}
-    >
-      <ScrubNumberField
-        value={Math.round(value * 1000) / 1000}
-        step={meta.step}
-        {...(meta.min !== undefined ? { min: meta.min } : {})}
-        {...(meta.max !== undefined ? { max: meta.max } : {})}
-        {...(meta.unit ? { unit: meta.unit } : {})}
-        label={label}
-        testId={`anim-prop-value-${prop}`}
-        onChange={(v) => (isParamRef(raw) ? trigger('animUpdateParam', { key: raw.$param, patch: { default: v } }) : trigger('animSetPropValues', { layer: layer.id, values: { [prop]: v }, t: time }))}
-      />
-    </Row>
+    <>
+      <Row
+        label={isRoleProp(prop) && prop !== 'stride' ? prop.slice(-1) : label}
+        testId={`anim-prop-${prop}`}
+        lead={
+          <button
+            type="button"
+            className={cn('grid size-5 shrink-0 place-items-center rounded-sm hover:bg-control', onKey ? 'text-primary' : animated ? 'text-fg-muted' : 'text-fg-subtle/60')}
+            aria-label={t(onKey ? 'anim.props.removeKey' : 'anim.props.addKey', { prop: label })}
+            aria-pressed={onKey}
+            title={t(onKey ? 'anim.props.removeKey' : 'anim.props.addKey', { prop: label })}
+            disabled={linked}
+            data-testid={`anim-key-toggle-${prop}`}
+            onClick={() => toggleKey(layer.id, prop)}
+          >
+            <Diamond size={ICON.xs} weight={onKey ? 'fill' : 'regular'} />
+          </button>
+        }
+        bind={<>
+          <button type="button" title={title} aria-label={title} aria-pressed={linked} aria-expanded={open} data-testid={`anim-link-${prop}`} className={cn('grid size-5 shrink-0 place-items-center rounded-sm hover:bg-control', linked ? 'text-primary' : 'text-fg-muted')} onClick={() => setOpen(!open)}><PlugsConnected size={ICON.xs} /></button>
+          {target && !linked ? <BindButton doc={doc} target={target} label={`${layer.name} · ${label}`} /> : <span className="size-5 shrink-0" />}
+        </>}
+      >
+        {linked ? <output data-testid={`anim-linked-${prop}`} className="text-primary tabular-nums">{Math.round(value * 1000) / 1000}</output> : <ScrubNumberField
+          value={Math.round(value * 1000) / 1000}
+          step={meta.step}
+          {...(meta.min !== undefined ? { min: meta.min } : {})}
+          {...(meta.max !== undefined ? { max: meta.max } : {})}
+          {...(meta.unit ? { unit: meta.unit } : {})}
+          label={label}
+          testId={`anim-prop-value-${prop}`}
+          key={layer.id}
+          commitOnBlur
+          onEditStart={() => {
+            useTransportStore.getState().setPlaying(false);
+            editAt.current = editTime();
+          }}
+          onChange={(v) => trigger('animSetPropValues', { layer: layer.id, values: { [prop]: v }, t: editAt.current })}
+        />}
+      </Row>
+      {open && <LinkFields doc={doc} layer={layer} prop={prop} />}
+    </>
   );
 }
 
@@ -666,16 +772,15 @@ function KeyframeSettings({ doc, layer, resolvedLayer, duration }: { doc: Animat
   // 只改缓动（不经 animSetKeyframe：那会把绑定到参数的值换成数）
   const setEase = (ease: EasingValue | 'hold' | undefined) => trigger('animSetKeysEase', { keys: [{ layer: layer.id, prop: sel.prop, t: key.t }], ...(ease !== undefined ? { ease: ease as AnimEasing } : {}) });
   return (
-    <Group id="key" title={t('anim.props.keyframe')} extra={t(`anim.propNames.${sel.prop}`)}>
+    <Group id="key" title={t('anim.props.keyframe')} extra={propLabel(t, layer, sel.prop)}>
       <Row label={t('anim.props.keyTime')}>
-        <ScrubNumberField
+        <TimeField
           value={key.t}
           min={0}
           max={duration}
           step={1 / fps}
           decimals={3}
           minDecimals={2}
-          unit="s"
           label={t('anim.props.keyTime')}
           testId="anim-key-time"
           onChange={(v) => {
@@ -684,12 +789,12 @@ function KeyframeSettings({ doc, layer, resolvedLayer, duration }: { doc: Animat
           }}
         />
       </Row>
-      <Row label={t('anim.props.keyValue')} bind={<BindButton doc={doc} target={target} label={`${layer.name} · ${t(`anim.propNames.${sel.prop}`)}`} />}>
+      <Row label={t('anim.props.keyValue')} bind={<BindButton doc={doc} target={target} label={`${layer.name} · ${propLabel(t, layer, sel.prop)}`} />}>
         <ScrubNumberField
           value={rkey.v}
           step={PROP_META[sel.prop].step}
           label={t('anim.props.keyValue')}
-          testId="anim-key-value"
+          testId="anim-key-value" commitOnBlur onEditStart={() => useTransportStore.getState().setPlaying(false)}
           onChange={(v) => (isParamRef(key.v) ? trigger('animUpdateParam', { key: key.v.$param, patch: { default: v } }) : trigger('animSetKeyframe', { layer: layer.id, prop: sel.prop, t: key.t, v }))}
         />
       </Row>
@@ -702,6 +807,9 @@ function KeyframeSettings({ doc, layer, resolvedLayer, duration }: { doc: Animat
         </Row>
       )}
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.props.easeHint')}</p>
+      <Button variant="secondary" data-testid="anim-close-loop" disabled={!!layer.links?.[sel.prop] || !closeLoop(track, duration)}
+        onClick={() => trigger('animCloseLoop', { layer: layer.id, prop: sel.prop })}>{t('anim.quick.loop')}</Button>
+      <p className="text-xs text-fg-subtle">{t(layer.links?.[sel.prop] ? 'anim.quick.loopLinked' : 'anim.quick.loopHint')}</p>
     </Group>
   );
 }
@@ -748,7 +856,7 @@ function SoundSettings({ doc, resolved, id }: { doc: AnimationDoc; resolved: Res
         <SoundField value={r.sound} onChange={(v) => v && setBindable(doc, { kind: 'sound', sound: id }, v, () => patch({ sound: v }))} label={t('anim.sounds.sound')} testId="anim-sound-pick" />
       </Row>
       <Row label={t('anim.sounds.at')}>
-        <ScrubNumberField value={r.at} min={0} max={resolved.duration} step={1 / fps} decimals={3} minDecimals={2} unit="s" label={t('anim.sounds.at')} testId="anim-sound-at" onChange={(v) => patch({ at: v })} />
+        <TimeField value={r.at} min={0} max={resolved.duration} step={1 / fps} decimals={3} minDecimals={2} label={t('anim.sounds.at')} testId="anim-sound-at" onChange={(v) => patch({ at: v })} />
       </Row>
       <Row label={t('anim.sounds.gain')}>
         <ScrubNumberField value={s.gain} min={0} max={2} step={0.01} fill label={t('anim.sounds.gain')} testId="anim-sound-gain" onChange={(v) => patch({ gain: v })} />
@@ -822,7 +930,7 @@ export function AnimPropsPanel() {
             {back}
             <MultiKeySettings />
             {layer.locked && (
-              <div className="mx-3.5 mb-2 flex items-center gap-2 rounded-md bg-control px-2.5 py-1.5 text-xs text-fg-muted" data-testid="anim-layer-locked">
+              <div className="mx-3.5 mb-2 flex items-center gap-2 rounded-md bg-control px-2.5 py-1.5 text-xs text-fg-subtle" data-testid="anim-layer-locked">
                 <Lock size={ICON.sm} weight="fill" className="shrink-0" />
                 <span className="min-w-0 flex-1">{t('anim.layers.lockedHint')}</span>
                 <Button variant="ghost" size="sm" onClick={() => trigger('animSetLayerFlags', { layer: layer.id, locked: false })}>
@@ -832,16 +940,21 @@ export function AnimPropsPanel() {
             )}
             {/* 锁定的图层：内容照常显示，但不能改（inert 让里面的控件都不接收输入） */}
             <div {...(layer.locked ? { inert: true } : {})} className={cn(layer.locked && 'opacity-60')} data-testid="anim-layer-editor">
-              <LayerContent doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={resolved.duration} />
+              <LayerContent doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
+              {(resolvedLayer.type === 'player' || resolvedLayer.type === 'entity') && <>
+                <PoseFields key={layer.id} layer={resolvedLayer} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
+                <GearFields layer={resolvedLayer} />
+              </>}
               <Group id="transform" title={t('anim.props.transform')}>
                 {/* progress 只在图层有路径时有意义 */}
-                {ANIM_PROPS.filter((p) => p !== 'progress' || layer.path).map((p) => (
-                  <PropRow key={p} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={p} />
+                {shownProps(layer).filter((prop) => !isRoleProp(prop)).map((p) => (
+                  <PropRow key={`${layer.id}.${p}`} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={p} />
                 ))}
               </Group>
-              <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={resolved.duration} />
+              <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
+              {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
               <RepeatSection layer={layer} />
-              {layer.type !== 'group' && <PathSection doc={doc} layer={layer} />}
+              {layer.type !== 'group' && layer.type !== 'adjust' && <PathSection doc={doc} layer={layer} />}
             </div>
           </>
         ) : (

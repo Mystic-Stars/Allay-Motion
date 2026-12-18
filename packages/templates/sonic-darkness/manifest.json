@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.sonic-darkness",
+  "version": "1.0.0",
+  "name": {"zh-CN": "音波与黑暗", "en": "Sonic Darkness"},
+  "description": {
+    "zh-CN": "监守者的音波环从中心一圈圈冲出来，四周的黑暗跟着心跳一拍一拍合拢到全黑；退出时黑暗跟着心跳退开。",
+    "en": "The warden's sonic boom rings burst from the centre while the darkness closes in beat by beat with the heartbeat until the screen is black, then recedes the same way."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["particles", "warden", "darkness"],
+  "groups": [
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "rings", "type": "integer", "label": {"zh-CN": "音波环", "en": "Rings"}, "hint": {"zh-CN": "一拍一个；0 只有黑暗", "en": "One per beat; 0 for darkness only"}, "group": "look", "default": 3, "min": 0, "max": 8, "ui": "slider"},
+    {"key": "ringSize", "type": "number", "label": {"zh-CN": "环的大小", "en": "Ring size"}, "hint": {"zh-CN": "冲到最大时占画面短边的比例", "en": "Final size as a share of the short side"}, "group": "look", "default": 1.1, "min": 0.3, "max": 2.5, "step": 0.05, "ui": "slider", "visibleWhen": {"key": "rings", "not": 0}},
+    {"key": "pulse", "type": "number", "label": {"zh-CN": "心跳快慢", "en": "Heartbeat rate"}, "hint": {"zh-CN": "每秒几拍；监守者越生气心跳越快", "en": "Beats per second; the angrier the warden, the faster"}, "group": "look", "default": 2, "min": 0.5, "max": 5, "step": 0.1, "unit": "/s", "ui": "slider"},
+    {"key": "tint", "type": "color", "label": {"zh-CN": "黑暗的颜色", "en": "Darkness color"}, "hint": {"zh-CN": "游戏里是黑色", "en": "Black in the game"}, "group": "look", "default": "#000000", "palette": "dye"},
+    {"key": "softness", "type": "number", "label": {"zh-CN": "边缘宽度", "en": "Edge width"}, "hint": {"zh-CN": "黑暗边缘的渐变宽度，占画面短边的比例", "en": "Width of the darkness gradient as a share of the short side"}, "group": "look", "default": 0.25, "min": 0.05, "max": 0.6, "step": 0.01, "ui": "slider"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "group": "timing", "default": 1.6, "min": 0.3, "max": 6},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 0.3, "min": 0, "max": 4},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 1.2, "min": 0.3, "max": 6},
+    {"key": "easing", "type": "easing", "label": {"zh-CN": "缓动", "en": "Easing"}, "hint": {"zh-CN": "拍子在进入、退出里怎么分布", "en": "How the beats are spread across the in and out phases"}, "group": "timing", "default": "linear"},
+    {"key": "boomSound", "type": "sound", "label": {"zh-CN": "音波的声音", "en": "Sonic boom sound"}, "hint": {"zh-CN": "每个环一声（129 KB）", "en": "One per ring (129 KB)"}, "group": "sound", "default": "minecraft:entity.warden.sonic_boom"},
+    {"key": "heartbeatSound", "type": "sound", "label": {"zh-CN": "心跳的声音", "en": "Heartbeat sound"}, "hint": {"zh-CN": "每一拍一声，最多 12 声", "en": "One per beat, at most 12"}, "group": "sound", "default": "minecraft:entity.warden.heartbeat"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "进入", "en": "In"}},
+      {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}},
+      {"param": "outDuration", "label": {"zh-CN": "退出", "en": "Out"}}
+    ]
+  },
+  "presets": [
+    {"key": "darkness-only", "name": {"zh-CN": "只有黑暗（慢心跳）", "en": "Darkness only (slow heartbeat)"}, "params": {"rings": 0, "pulse": 1, "inDuration": 3, "outDuration": 2, "boomSound": null}},
+    {"key": "angry", "name": {"zh-CN": "暴怒的监守者", "en": "Furious warden"}, "params": {"rings": 6, "pulse": 4, "inDuration": 1.5, "outDuration": 0.8}},
+    {"key": "deep-dark", "name": {"zh-CN": "深暗之域的青黑", "en": "Deep dark teal"}, "params": {"tint": "#04161A", "softness": 0.4}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

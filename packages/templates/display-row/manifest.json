@@ -1,0 +1,1533 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.display-row",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "一字陈列",
+    "en": "Display row"
+  },
+  "description": {
+    "zh-CN": "十个斜着看的潜影盒从左往右一个接一个弹出来排成一行，一道波从左往右轻轻起伏，最后从左往右先后收成一点。",
+    "en": "Ten shulker boxes seen at an angle pop in left to right into a row, a gentle wave runs along it, then they shrink away left to right."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "blocks"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "color1",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 1 个的颜色",
+        "en": "Box 1 color"
+      },
+      "group": "content",
+      "default": "yellow",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ],
+      "hint": {
+        "zh-CN": "从左往右数",
+        "en": "Counted from the left"
+      }
+    },
+    {
+      "key": "color2",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 2 个的颜色",
+        "en": "Box 2 color"
+      },
+      "group": "content",
+      "default": "red",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color3",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 3 个的颜色",
+        "en": "Box 3 color"
+      },
+      "group": "content",
+      "default": "magenta",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color4",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 4 个的颜色",
+        "en": "Box 4 color"
+      },
+      "group": "content",
+      "default": "purple",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color5",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 5 个的颜色",
+        "en": "Box 5 color"
+      },
+      "group": "content",
+      "default": "blue",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color6",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 6 个的颜色",
+        "en": "Box 6 color"
+      },
+      "group": "content",
+      "default": "cyan",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color7",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 7 个的颜色",
+        "en": "Box 7 color"
+      },
+      "group": "content",
+      "default": "light_blue",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color8",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 8 个的颜色",
+        "en": "Box 8 color"
+      },
+      "group": "content",
+      "default": "lime",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color9",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 9 个的颜色",
+        "en": "Box 9 color"
+      },
+      "group": "content",
+      "default": "white",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "color10",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 10 个的颜色",
+        "en": "Box 10 color"
+      },
+      "group": "content",
+      "default": "default",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时潜影盒边长约为画高的 19%",
+        "en": "At 1 each box edge is about 19% of the frame height"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "hint": {
+        "zh-CN": "十个先后冒出来的总时长",
+        "en": "Time for all ten to pop in"
+      },
+      "group": "timing",
+      "default": 1.433,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "停着时的波按比例伸缩",
+        "en": "The wave stretches with it"
+      },
+      "group": "timing",
+      "default": 0.85,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.317,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "hint": {
+        "zh-CN": "每个出现时各响一次",
+        "en": "Plays once as each box appears"
+      },
+      "group": "sound",
+      "default": "minecraft:block.shulker_box.open"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "rainbow",
+      "name": {
+        "zh-CN": "彩虹",
+        "en": "Rainbow"
+      },
+      "params": {
+        "color1": "red",
+        "color2": "orange",
+        "color3": "yellow",
+        "color4": "lime",
+        "color5": "green",
+        "color6": "cyan",
+        "color7": "light_blue",
+        "color8": "blue",
+        "color9": "purple",
+        "color10": "magenta"
+      }
+    },
+    {
+      "key": "mono",
+      "name": {
+        "zh-CN": "黑白灰",
+        "en": "Monochrome"
+      },
+      "params": {
+        "color1": "white",
+        "color2": "light_gray",
+        "color3": "gray",
+        "color4": "black",
+        "color5": "brown",
+        "color6": "white",
+        "color7": "light_gray",
+        "color8": "gray",
+        "color9": "black",
+        "color10": "brown"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

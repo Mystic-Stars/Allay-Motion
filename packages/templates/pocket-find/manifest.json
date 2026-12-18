@@ -1,0 +1,329 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.pocket-find",
+  "version": "2.0.0",
+  "name": {
+    "zh-CN": "掌心拾获",
+    "en": "Pocket find"
+  },
+  "description": {
+    "zh-CN": "一座结构（默认原版的试炼密室的一间房，剖开看得见里面）从画面中央的一点弹出，冲过头再回到原大，停着慢慢漂一点；退出时先胀一下，再收成一点。没有原版素材时改画一件物品。",
+    "en": "A structure (by default a vanilla trial chamber room, cut away so you can see inside) pops out of a point in the middle of the frame, overshoots and settles, then drifts slightly while it holds; on exit it swells once and shrinks back to a point. Without vanilla assets an item is shown instead."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "structures"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "camera",
+      "label": {
+        "zh-CN": "视角",
+        "en": "View"
+      }
+    },
+    {
+      "key": "motion",
+      "label": {
+        "zh-CN": "动画",
+        "en": "Motion"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "structure",
+      "type": "structure",
+      "label": {
+        "zh-CN": "结构",
+        "en": "Structure"
+      },
+      "hint": {
+        "zh-CN": "原版结构来自你的游戏文件；也可以导入 .litematic、.schem、.nbt。都没有时画下面的物品",
+        "en": "Vanilla structures come from your game files; you can also import .litematic, .schem or .nbt. With neither, the item below is shown"
+      },
+      "group": "content",
+      "default": "minecraft:trial_chambers/chamber/chamber_4"
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "没有结构时的物品",
+        "en": "Item without a structure"
+      },
+      "group": "content",
+      "default": "minecraft:crafting_table"
+    },
+    {
+      "key": "cutTop",
+      "type": "integer",
+      "label": {
+        "zh-CN": "去掉顶上几层",
+        "en": "Layers removed from the top"
+      },
+      "hint": {
+        "zh-CN": "0 为不去顶",
+        "en": "0 keeps the roof"
+      },
+      "group": "camera",
+      "default": 5,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "key": "cutNearWalls",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "去掉朝镜头的墙",
+        "en": "Remove walls facing the camera"
+      },
+      "group": "camera",
+      "default": true
+    },
+    {
+      "key": "cutDepth",
+      "type": "integer",
+      "label": {
+        "zh-CN": "剖开的厚度",
+        "en": "Cut depth"
+      },
+      "hint": {
+        "zh-CN": "去掉几层方块（格）",
+        "en": "How many block layers to remove"
+      },
+      "group": "camera",
+      "default": 3,
+      "min": 1,
+      "max": 16
+    },
+    {
+      "key": "wallKeep",
+      "type": "integer",
+      "label": {
+        "zh-CN": "近墙留几层",
+        "en": "Near wall height kept"
+      },
+      "hint": {
+        "zh-CN": "朝镜头的墙只留下面这几层（墙脚和地面）",
+        "en": "Walls facing the camera keep only this many bottom layers"
+      },
+      "group": "camera",
+      "default": 2,
+      "min": 0,
+      "max": 64
+    },
+    {
+      "key": "azimuth",
+      "type": "angle",
+      "label": {
+        "zh-CN": "方向",
+        "en": "Direction"
+      },
+      "group": "camera",
+      "default": 225,
+      "snap": 15
+    },
+    {
+      "key": "elevation",
+      "type": "number",
+      "label": {
+        "zh-CN": "俯视角",
+        "en": "Elevation"
+      },
+      "group": "camera",
+      "default": 30,
+      "min": 0,
+      "max": 85,
+      "step": 1,
+      "unit": "°",
+      "ui": "slider"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时高约为画高的 70%",
+        "en": "At 1 it is about 70% of the frame height"
+      },
+      "group": "motion",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.3,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "overshoot",
+      "type": "number",
+      "label": {
+        "zh-CN": "回弹",
+        "en": "Overshoot"
+      },
+      "hint": {
+        "zh-CN": "弹出时冲过头多少",
+        "en": "How far the pop overshoots"
+      },
+      "group": "motion",
+      "default": 0.096,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.001,
+      "ui": "slider"
+    },
+    {
+      "key": "float",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "漂移",
+        "en": "Drift"
+      },
+      "hint": {
+        "zh-CN": "停留时慢慢往左下漂一点再回来",
+        "en": "Drifts slightly down and left while holding, then back"
+      },
+      "group": "motion",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.467,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.533,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "弹出音效",
+        "en": "Pop sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "small-house",
+      "name": {
+        "zh-CN": "平原小屋",
+        "en": "Plains house"
+      },
+      "params": {
+        "structure": "minecraft:village/plains/houses/plains_small_house_1",
+        "cutNearWalls": false,
+        "cutTop": 0
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.nine-cell-tracing",
+  "version": "1.0.0",
+  "name": {"zh-CN":"九格描方","en":"Nine-cell Tracing"},
+  "description": {"zh-CN":"微微摇摆的合成台逐格放入原料，成品在右侧弹出。","en":"Fill a gently swaying grid in reading order and reveal the result."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":false},
+    {"key":"heading","type":"text","label":{"zh-CN":"标题","en":"Heading"},"group":"content","default":{"zh-CN":"合成","en":"Crafting"},"maxLength":40},
+    {"key":"headingFont","type":"font","label":{"zh-CN":"标题字体","en":"Heading font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"cell1","type":"item","label":{"zh-CN":"原料 1","en":"Ingredient 1"},"group":"content","default":"minecraft:gold_block"},
+    {"key":"cell2","type":"item","label":{"zh-CN":"原料 2","en":"Ingredient 2"},"group":"content","default":"minecraft:spyglass"},
+    {"key":"cell3","type":"item","label":{"zh-CN":"原料 3","en":"Ingredient 3"},"group":"content","default":"minecraft:gold_block"},
+    {"key":"cell4","type":"item","label":{"zh-CN":"原料 4","en":"Ingredient 4"},"group":"content","default":"minecraft:gold_block"},
+    {"key":"cell5","type":"item","label":{"zh-CN":"原料 5","en":"Ingredient 5"},"group":"content","default":"minecraft:nether_star"},
+    {"key":"cell6","type":"item","label":{"zh-CN":"原料 6","en":"Ingredient 6"},"group":"content","default":"minecraft:gold_block"},
+    {"key":"cell7","type":"item","label":{"zh-CN":"原料 7","en":"Ingredient 7"},"group":"content","default":"minecraft:crimson_hyphae"},
+    {"key":"cell8","type":"item","label":{"zh-CN":"原料 8","en":"Ingredient 8"},"group":"content","default":"minecraft:fire_charge"},
+    {"key":"cell9","type":"item","label":{"zh-CN":"原料 9","en":"Ingredient 9"},"group":"content","default":"minecraft:crimson_hyphae"},
+    {"key":"filled","type":"integer","label":{"zh-CN":"填充格数","en":"Filled slots"},"group":"content","default":9,"min":1,"max":9},
+    {"key":"result","type":"item","label":{"zh-CN":"成品","en":"Result"},"group":"content","default":"minecraft:golden_axe"},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"出入音效","en":"Entrance and exit sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"出入音量","en":"Entrance and exit volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01},
+    {"key":"fillSound","type":"sound","label":{"zh-CN":"放料声","en":"Ingredient sound"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"fillVolume","type":"number","label":{"zh-CN":"放料音量","en":"Ingredient volume"},"group":"sound","default":0.08,"min":0,"max":1,"step":0.01},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.8,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":2.2,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.95,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"five","name":{"zh-CN":"五格演示","en":"Five ingredients"},"params":{"filled":5}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

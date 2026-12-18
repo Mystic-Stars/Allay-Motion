@@ -13,7 +13,7 @@ export interface TreeEntry {
  * 图层面板、时间轴的显示顺序：最上面是画在最前面的（doc.layers 的末尾），子图层紧跟在父级下面、缩进一层。
  * 找不到的父级当作没有（schema 已经保证父级存在）。
  */
-export function layerTree(doc: Pick<AnimationDoc, 'layers'>): TreeEntry[] {
+export function layerTree(doc: Pick<AnimationDoc, 'layers'>, inside: string | null = null): TreeEntry[] {
   const children = new Map<string | undefined, number[]>();
   doc.layers.forEach((l, i) => {
     const p = l.parent !== undefined && doc.layers.some((x) => x.id === l.parent) ? l.parent : undefined;
@@ -27,7 +27,7 @@ export function layerTree(doc: Pick<AnimationDoc, 'layers'>): TreeEntry[] {
       if (depth < 32) walk(layer.id, depth + 1);
     }
   };
-  walk(undefined, 0);
+  walk(inside ?? undefined, 0);
   return out;
 }
 
@@ -57,6 +57,11 @@ export function uniqueLayerId(doc: Pick<AnimationDoc, 'layers'>, prefix: string,
   }
 }
 
+/** 复制或拆分时，副本之间的链接跟随新 id，外部来源不变。 */
+export function remapLinks(layer: Layer, ids: ReadonlyMap<string, string>): void {
+  for (const link of Object.values(layer.links ?? {})) if (link) link.source = ids.get(link.source) ?? link.source;
+}
+
 /** 改图层的开关（隐藏、独显、锁定）；给 false 就是去掉这个字段 */
 export function setLayerFlags(doc: AnimationDoc, id: string, flags: { hidden?: boolean; solo?: boolean; locked?: boolean }): AnimationDoc | null {
   const i = doc.layers.findIndex((l) => l.id === id);
@@ -80,18 +85,19 @@ export function renameLayer(doc: AnimationDoc, id: string, name: string): Animat
   return next;
 }
 
-/** 改可见区间（夹在 [0, 时长]，from 不超过 to）；给 null 是去掉这一端（缺省是整段） */
+/** 改可见区间（夹在 [0, 时长]，入点必须早于出点）；给 null 是去掉这一端（缺省是整段） */
 export function setLayerInterval(doc: AnimationDoc, id: string, from: number | null | undefined, to: number | null | undefined, duration: number): AnimationDoc | null {
   const i = doc.layers.findIndex((l) => l.id === id);
   if (i < 0) return null;
   const next = structuredClone(doc);
   const l = next.layers[i]!;
-  const c = (x: number) => Math.round(Math.min(duration, Math.max(0, x)) * 10000) / 10000;
+  // 半开区间的端点必须保留原始秒数。比如第 2 帧的 2/30 若舍入成 0.0667，画面会晚一帧。
+  const c = (x: number) => Math.min(duration, Math.max(0, x));
   if (from === null) delete l.from;
   else if (from !== undefined) l.from = c(from);
   if (to === null) delete l.to;
   else if (to !== undefined) l.to = c(to);
-  if (l.from !== undefined && l.to !== undefined && l.from > l.to) return null;
+  if ((l.from ?? 0) >= Math.min(duration, l.to ?? duration)) return null;
   return next;
 }
 
@@ -141,7 +147,14 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
   if (!target) return null;
   const next = structuredClone(doc);
   next.layers = next.layers.filter((l) => l.id !== id);
+  const lens = next.camera.type === 'perspective' ? next.camera : next.camera.saved;
+  if (lens?.motion?.target === id) delete lens.motion.target;
   for (const l of next.layers) {
+    if (l.matte?.source === id) delete l.matte;
+    if (l.links) {
+      for (const prop of ANIM_PROPS) if (l.links[prop]?.source === id) delete l.links[prop];
+      if (!Object.keys(l.links).length) delete l.links;
+    }
     if (l.parent !== id) continue;
     if (target.parent === undefined) delete l.parent;
     else l.parent = target.parent;
@@ -158,6 +171,7 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
   if (roots.length === 0) return null;
   let next = structuredClone(doc);
   const created: string[] = [];
+  const copyIds = new Map<string, string>();
   for (const root of roots) {
     const block = [root, ...descendants(next, root)];
     const map = new Map<string, string>();
@@ -166,6 +180,7 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
       const nid = uniqueLayerId(next, (next.layers.find((l) => l.id === id)!.id.replace(/-\d+$/, '') || 'layer'), taken);
       taken.add(nid);
       map.set(id, nid);
+      copyIds.set(id, nid);
     }
     const copies = next.layers
       .filter((l) => map.has(l.id))
@@ -180,6 +195,12 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
     next = { ...next, layers: [...next.layers.slice(0, lastIndex + 1), ...copies, ...next.layers.slice(lastIndex + 1)] };
     created.push(map.get(root)!);
   }
+  for (const id of copyIds.values()) {
+    const copy = next.layers.find((l) => l.id === id)!;
+    remapLinks(copy, copyIds);
+    const matte = copy.matte;
+    if (matte) matte.source = copyIds.get(matte.source) ?? matte.source;
+  }
   return { doc: next, ids: created };
 }
 
@@ -187,16 +208,19 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
  * 成组：新建一个组，放在这些图层里最靠前（画在最上面）的那个的位置，把它们（只取最上层的，不重复拿子孙）挂到组下面。
  * 组的父级是这些图层原来共同的父级（不共同时为没有）。
  */
-export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: string): { doc: AnimationDoc; id: string } | null {
+export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: string, composite = false): { doc: AnimationDoc; id: string } | null {
   const picked = ids.filter((id) => doc.layers.some((l) => l.id === id));
   const roots = picked.filter((id) => !picked.some((other) => other !== id && descendants(doc, other).includes(id)));
   if (roots.length === 0) return null;
   const parents = new Set(roots.map((id) => doc.layers.find((l) => l.id === id)!.parent));
+  // 预合成不能把不同父级的变换直接丢掉，也不能在进入子合成后把层移到组外。
+  if (composite && (parents.size > 1 || doc.layers.some((l) => roots.includes(l.id) && l.locked))) return null;
   const commonParent = parents.size === 1 ? [...parents][0] : undefined;
   const gid = uniqueLayerId(doc, 'group');
   const top = Math.max(...roots.map((id) => doc.layers.findIndex((l) => l.id === id)));
   const group: Layer = { id: gid, name: name.trim().slice(0, 60) || 'Group', type: 'group', props: {}, ...(commonParent !== undefined ? { parent: commonParent } : {}) };
   const next = structuredClone(doc);
+  if (composite) group.composite = true;
   for (const l of next.layers) if (roots.includes(l.id)) l.parent = gid;
   next.layers.splice(top + 1, 0, group);
   return { doc: next, id: gid };
@@ -204,7 +228,7 @@ export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: str
 
 /** 组自己的变换是不是默认值（解组时不能丢掉不是默认值的变换） */
 export function hasOwnTransform(layer: Layer): boolean {
-  return ANIM_PROPS.some((p) => {
+  return !!Object.keys(layer.links ?? {}).length || ANIM_PROPS.some((p) => {
     const tr = layer.props[p];
     return tr !== undefined && tr !== PROP_DEFAULTS[p];
   });

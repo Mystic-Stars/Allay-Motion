@@ -1,6 +1,8 @@
 // 只给自动化测试用的钩子（docs/decisions.md M1“测试钩子”）。只有主进程在未打包、且设置了 ALLAY_E2E_HOOKS 时
 // 才在 app.info 里返回 testHooks: true，渲染进程据此装上 window.__allayTest。打包后的应用永远不会装。
 // 钩子只调用界面自己也会走的路径（换模板、设时间、读预览），不碰任何安全设置。
+import { reviewDigest } from './review-digest';
+import { structureEditorDebug } from './features/structure-editor/debug';
 import { diagnosticOf, TemplateManifestSchema, type AudioCue, type OutputSettings, type ParamValues, type ResourceKind, type TemplateDiagnostic } from '@allay/template-sdk';
 import { frameCount } from '@allay/engine/frames';
 import { previewAudio, soundBank } from './audio/app-audio';
@@ -79,7 +81,11 @@ export interface AllayTestHooks {
   /** 让预览视口的加载编排假装在加载（T-ALY-2、T-ALY-5） */
   simulateLoading(on: boolean): void;
   /** 预览画布在 t 时刻的像素哈希（T-UI-1：改参数后画面变了） */
+  previewCacheHit(t: number): Promise<boolean>;
   previewHash(t: number): Promise<string>;
+  /** 把预览画布在 t 时刻的像素记在 slot 下；previewMaxDiff 拿之后同一时刻的画面和它逐字节比，返回最大差 */
+  previewKeep(t: number, slot: string): Promise<void>;
+  previewMaxDiff(t: number, slot: string): Promise<number>;
   /** 撤销历史的长度（T-UI-2：一次拖动只算一步） */
   history(): { past: number; future: number };
   /** 界面用到但文案里没有的键（T-UI-4） */
@@ -119,7 +125,7 @@ export interface AllayTestHooks {
    * （与 renderStill 同一条静帧路径），同时记下这次装载的警告、引擎日志、向资源栈要过的每个资源和拿没拿到。
    * 只读：不改工程，不碰预览。装载或渲染失败时不抛错，失败原因在 error 里
    */
-  reviewFrames(times: number[], maxEdge?: number): Promise<ReviewFrames>;
+  reviewFrames(times: number[], maxEdge?: number, includeDigest?: boolean): Promise<ReviewFrames>;
   /** 清掉当前模板（“没选模板”的界面状态，冒烟测试用）：工程里没有模板，预览回到起始状态 */
   clearTemplate(): void;
   /**
@@ -139,6 +145,8 @@ export interface AllayTestHooks {
   coverStats(): CoverStats;
   /** 悬停预览每渲染一帧多等 ms 毫秒（测“渲染中途移开指针就停”） */
   setCoverFrameDelay(ms: number): void;
+  /** 结构编辑器（docs/structures.md 13.3）：世界坐标 → 屏幕坐标、读一格的方块状态、图标批次的耗时 */
+  structureEditor: typeof structureEditorDebug;
 }
 
 /** reviewFrames 的结果 */
@@ -151,7 +159,7 @@ export interface ReviewFrames {
   duration: number | null;
   cutTime: number | null;
   /** 每个时刻所在的那一帧：直通 alpha 的 PNG */
-  frames: { t: number; index: number; pngBase64: string }[];
+  frames: { t: number; index: number; pngBase64: string; raw?: Awaited<ReturnType<typeof reviewDigest>> }[];
   /** 装载结果里的警告（LoadResult.warnings：缺字形、字体不可用、不带 optional 的缺失贴图、着色器编译失败等） */
   warnings: string[];
   /**
@@ -188,6 +196,7 @@ declare global {
 
 export function installTestHooks(): void {
   const templateChanges: TemplateDevChange[] = [];
+  const keptPreviews = new Map<string, Uint8Array>();
   window.allay.templates.onChanged((change) => {
     if (templateChanges.length >= 100) templateChanges.shift();
     templateChanges.push(change);
@@ -275,7 +284,7 @@ export function installTestHooks(): void {
       return { source: thumb.source, width: img.naturalWidth, height: img.naturalHeight, stamp };
     },
     setPreviewTimeouts(t) {
-      previewEngine.timeouts = { ...previewEngine.timeouts, ...t };
+      previewEngine.setTimeouts(t);
     },
     audioState: () => previewAudio.debug(),
     audioCues: () => [...usePreviewStore.getState().audioCues],
@@ -312,11 +321,24 @@ export function installTestHooks(): void {
     simulateLoading(on) {
       setDebugLoading(on);
     },
+    previewCacheHit: (t) => previewEngine.previewCacheHit(t),
     async previewHash(t) {
       const px = await previewEngine.readPreview(t);
       let h = 0x811c9dc5;
       for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i]!, 0x01000193);
       return (h >>> 0).toString(16);
+    },
+    async previewKeep(t, slot) {
+      keptPreviews.set(slot, (await previewEngine.readPreview(t)).slice());
+    },
+    async previewMaxDiff(t, slot) {
+      const kept = keptPreviews.get(slot);
+      if (!kept) throw new Error(`no kept preview ${slot}`);
+      const px = await previewEngine.readPreview(t);
+      if (px.length !== kept.length) throw new Error('preview size changed');
+      let max = 0;
+      for (let i = 0; i < px.length; i++) max = Math.max(max, Math.abs(px[i]! - kept[i]!));
+      return max;
     },
     history() {
       const s = useProjectStore.temporal.getState();
@@ -361,7 +383,7 @@ export function installTestHooks(): void {
       return { width: r.width, height: r.height, pngBase64: btoa(bin) };
     },
     output: () => ({ ...useProjectStore.getState().output }),
-    async reviewFrames(times, maxEdge) {
+    async reviewFrames(times, maxEdge, includeDigest = false) {
       const { template, params, output } = useProjectStore.getState();
       if (!template) throw new Error('no template');
       const size = clampStillSize(output.width, output.height, maxEdge);
@@ -390,10 +412,14 @@ export function installTestHooks(): void {
         result.cutTime = loaded.cutTime;
         result.warnings = [...loaded.warnings];
         const total = frameCount(loaded.duration, output.fps);
+        // 声明了快门开关的模板按标准导出画质评审，开与关交给同一条引擎路径处理。
+        const quality = template.params.some((p) => p.type === 'boolean' && p.controlsMotionBlur) ? { subframes: 8, shutterAngle: 180 } : STILL_FAST;
         for (const t of times.slice(0, REVIEW_MAX_FRAMES)) {
           const index = Math.min(total - 1, Math.max(0, Math.round(t * output.fps)));
-          const px = await host.renderFrame(index, STILL_FAST);
-          result.frames.push({ t, index, pngBase64: await pngBase64(new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), size.width, size.height)) });
+          const px = await host.renderFrame(index, quality);
+          const raw = includeDigest ? await reviewDigest(px) : undefined;
+          const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), size.width, size.height);
+          result.frames.push({ t, index, raw, pngBase64: await pngBase64(image) });
         }
       } catch (e) {
         result.error = { message: e instanceof Error ? e.message : String(e), code: diagnosticOf(e)?.code ?? null };
@@ -408,6 +434,7 @@ export function installTestHooks(): void {
       if (clear) templateChanges.length = 0;
       return out;
     },
+    structureEditor: structureEditorDebug,
     mascotStats(reset = false) {
       const s = mascotFrameStats();
       if (reset) resetMascotFrameStats();

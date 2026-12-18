@@ -1,0 +1,245 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.evolving-crest",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "等级徽记",
+    "en": "Evolving crest"
+  },
+  "description": {
+    "zh-CN": "六边形徽记从画面中心弹出，外圈的进度条顺时针走满，等级数字碎掉换成新的，最后缩回中心。",
+    "en": "A hexagonal crest pops out, its ring fills clockwise, the level number shatters into the new one, then it shrinks away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "progress"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "fromLevel",
+      "type": "integer",
+      "label": {
+        "zh-CN": "原来的等级",
+        "en": "Level before"
+      },
+      "group": "content",
+      "default": 1000,
+      "min": 0,
+      "max": 99999999
+    },
+    {
+      "key": "toLevel",
+      "type": "integer",
+      "label": {
+        "zh-CN": "升到的等级",
+        "en": "Level after"
+      },
+      "hint": {
+        "zh-CN": "进度条走满后换上",
+        "en": "Shown once the ring fills"
+      },
+      "group": "content",
+      "default": 2000,
+      "min": 0,
+      "max": 99999999
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "label": {
+        "zh-CN": "数字上方的字",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "等级",
+        "en": "LEVEL"
+      },
+      "maxLength": 20
+    },
+    {
+      "key": "icon",
+      "type": "texture",
+      "label": {
+        "zh-CN": "顶上的图标",
+        "en": "Top icon"
+      },
+      "group": "content",
+      "default": "minecraft:item/experience_bottle",
+      "allowFile": true
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "ringColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "进度条颜色",
+        "en": "Ring color"
+      },
+      "group": "look",
+      "default": "#FF58FF",
+      "palette": "chat"
+    },
+    {
+      "key": "fillOpacity",
+      "type": "number",
+      "label": {
+        "zh-CN": "底色不透明度",
+        "en": "Face opacity"
+      },
+      "group": "look",
+      "default": 0.8,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时徽记约为画面高的 48%",
+        "en": "At 1 the crest is about 48% of the frame height"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.808,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "进度条和换数字都在这一段里，按比例伸缩",
+        "en": "The ring fill and the level change happen here and stretch with it"
+      },
+      "group": "timing",
+      "default": 7.35,
+      "min": 1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.883,
+      "min": 0.2,
+      "max": 3
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "next-level",
+      "name": {
+        "zh-CN": "升一级",
+        "en": "One level up"
+      },
+      "params": {
+        "fromLevel": 29,
+        "toLevel": 30,
+        "ringColor": "#80FF20",
+        "hold": 4
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

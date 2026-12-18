@@ -1,0 +1,336 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.charmed-sockets",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "附能格列",
+    "en": "Charmed sockets"
+  },
+  "description": {
+    "zh-CN": "一行深色、彩色描边的格子，格里是状态效果图标，从画面下边依次升起、停住，再依次落下去。",
+    "en": "A row of dark slots with colored borders, each holding a status effect icon, rises one by one from the bottom, holds, then drops away in turn."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "effects"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "slots",
+      "type": "integer",
+      "label": {
+        "zh-CN": "格数",
+        "en": "Slots"
+      },
+      "group": "content",
+      "default": 5,
+      "min": 1,
+      "max": 8,
+      "ui": "slider"
+    },
+    {
+      "key": "slot1",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 1 格",
+        "en": "Slot 1"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/wind_charged"
+    },
+    {
+      "key": "slot2",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 2 格",
+        "en": "Slot 2"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/wither",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot3",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 3 格",
+        "en": "Slot 3"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/luck",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot4",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 4 格",
+        "en": "Slot 4"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/health_boost",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot5",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 5 格",
+        "en": "Slot 5"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/fire_resistance",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot6",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 6 格",
+        "en": "Slot 6"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/speed",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot7",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 7 格",
+        "en": "Slot 7"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/night_vision",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "key": "slot8",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 8 格",
+        "en": "Slot 8"
+      },
+      "group": "content",
+      "default": "minecraft:mob_effect/water_breathing",
+      "visibleWhen": {
+        "key": "slots",
+        "in": [
+          8
+        ]
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.242,
+      "min": 0.3,
+      "max": 4
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.317,
+      "min": 0.3,
+      "max": 4
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "升起音效",
+        "en": "Rise sound"
+      },
+      "hint": {
+        "zh-CN": "有物品的格升起时各响一次",
+        "en": "Plays once as each filled slot rises"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "trio",
+      "name": {
+        "zh-CN": "三格",
+        "en": "Three slots"
+      },
+      "params": {
+        "slots": 3
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

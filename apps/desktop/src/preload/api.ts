@@ -1,3 +1,6 @@
+import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
+import type { SkinValue } from '@allay/template-sdk';
+import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
 import type { AnimationFileChange, CodeEditorKind, CodeWindowDown, CodeWindowUp, EditorInfo, OpenExternalResult } from '../shared/code-window';
 import type {
   ChooseFolderResult,
@@ -9,6 +12,8 @@ import type {
   H264Probe,
 } from '../shared/export';
 import type { AppInfo, PickedFile, TitleBarColors } from '../shared/ipc-contract';
+import type { AssembleRequest, AssembleResult, VanillaPools, ExportStructureResult, StructureExportFormat, ImportStructureResult, SaveStructureRequest, SaveStructureResult, ReadStructure, StructureInfo, StructureList, UserStructureInfo } from '../shared/structures';
+import type { RecipeList } from '../shared/recipes';
 import type { HostCommandRequest, HostCommandResult } from '../shared/host-commands';
 import type {
   AddPackResult,
@@ -16,6 +21,7 @@ import type {
   ChooseGameDirResult,
   DownloadResult,
   FontProvidersResult,
+  GameLang,
   ImportSoundsResult,
   LocalPackFolderInfo,
   RemoteVersionsResult,
@@ -107,6 +113,12 @@ export interface AllayApi {
     read(path: string): Promise<Uint8Array | null>;
     /** 贴图 PNG 和同一层的 .mcmeta */
     readTexture(id: string): Promise<{ png: Uint8Array; mcmeta: string | null } | null>;
+    /** 批量读方块状态、物品定义、方块与物品模型 JSON，最多 512 个，按入参顺序返回。 */
+    readMany(paths: readonly string[]): Promise<(Uint8Array | null)[]>;
+    /** 资源栈语言文件里方块的名字（键是 block.minecraft.<路径>）；没有这个语言文件时为 null */
+    blockNames(): Promise<{ zh: Record<string, string> | null; en: Record<string, string> | null }>;
+    /** 桌面端提供资源栈中白名单内的游戏翻译键，按 stamp 刷新。 */
+    gameLang?(): Promise<GameLang>;
     /** 音效事件的全部变体（资源栈里合并后的 sounds.json）；没有这个事件时为 null */
     soundVariants(eventId: string): Promise<SoundVariantInfo[] | null>;
     /** 音效选择器的库：资源栈合并后的 sounds.json 里的全部事件和可用状态 */
@@ -240,6 +252,44 @@ export interface AllayApi {
     /** 运行下好的安装包并退出应用 */
     install(): Promise<UpdateState>;
     onChanged(callback: (state: UpdateState) => void): () => void;
+  };
+  /** 桌面端从启用的原版基底读配方；网页宿主没有这个命名空间。 */
+  recipes?: { list(): Promise<RecipeList> };
+  /** 结构（docs/structures.md 4）：原版结构（只读用户的游戏文件）和导入的 .litematic、.schem、.nbt */
+  structures: {
+    vanillaPools?(): Promise<VanillaPools>;
+    assemble?(request: AssembleRequest): Promise<AssembleResult>;
+    list(): Promise<StructureList>;
+    /** 尺寸、方块数（原版结构第一次查时解析）；没有时为 null */
+    info(id: string): Promise<StructureInfo | null>;
+    read(id: string): Promise<ReadStructure | null>;
+    /** 弹出主进程的文件对话框导入 */
+    import(): Promise<ImportStructureResult>;
+    importDropped(file: File): Promise<ImportStructureResult>;
+    remove(id: string): Promise<UserStructureInfo[]>;
+    /** 把编辑器里的结构存成用户结构（.nbt，带搭建顺序）；ID 按内容哈希 */
+    onChanged?(callback: (ids: string[]) => void): () => void;
+    export?(id: string, format: StructureExportFormat): Promise<ExportStructureResult>;
+    rename?(id: string, name: string): Promise<UserStructureInfo | null>;
+    save(request: SaveStructureRequest): Promise<SaveStructureResult>;
+  };
+  videos?: {
+    import(): Promise<ImportVideoResult>;
+    list(): Promise<UserVideoInfo[]>;
+    frame(id: string, frameIndex: number, maxEdge: number): Promise<VideoFrame>;
+    remove(id: string): Promise<boolean>;
+    rename(id: string, name: string): Promise<UserVideoInfo | null>;
+    onChanged(callback: (ids: [string]) => void): () => void;
+  };
+  /** 桌面版提供本机皮肤库；官网共用此宿主类型。 */
+  skins?: {
+    import(): Promise<ImportSkinResult>;
+    list(): Promise<UserSkinInfo[]>;
+    read(id: string): Promise<Uint8Array | null>;
+    readDefault(model: SkinValue['model']): Promise<Uint8Array | null>;
+    remove(id: string): Promise<boolean>;
+    rename(id: string, name: string): Promise<UserSkinInfo | null>;
+    onChanged(callback: (ids: [string]) => void): () => void;
   };
   /** 用户导入的字体（复制在应用数据目录里，按内容哈希登记） */
   fonts: {

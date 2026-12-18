@@ -1,0 +1,440 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.nameplate",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "名牌",
+    "en": "Nameplate"
+  },
+  "description": {
+    "zh-CN": "下三分之一处滑出一块名牌：左边是皮肤的头像，右边是名字和一行说明，底是实体名称标签那种半透明黑。",
+    "en": "A lower-third nameplate slides out: a skin face on the left, a name and one line of description on the right, on the translucent black of an entity name tag."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "channel",
+    "lower-third"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "text",
+      "label": {
+        "zh-CN": "文字样式",
+        "en": "Text style"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "layout",
+      "label": {
+        "zh-CN": "版式",
+        "en": "Layout"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名字",
+        "en": "Name"
+      },
+      "hint": {
+        "zh-CN": "界面像素的 2 倍大",
+        "en": "Twice the GUI pixel size"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "史蒂夫",
+        "en": "Steve"
+      },
+      "maxLength": 32
+    },
+    {
+      "key": "role",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Description"
+      },
+      "hint": {
+        "zh-CN": "名字下面的一行小字；留空则只有名字",
+        "en": "A small line under the name; leave empty for the name only"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "建筑师 · 第 12 集",
+        "en": "Builder · Episode 12"
+      },
+      "maxLength": 60
+    },
+    {
+      "key": "skin",
+      "type": "texture",
+      "allowFile": true,
+      "label": {
+        "zh-CN": "皮肤",
+        "en": "Skin"
+      },
+      "hint": {
+        "zh-CN": "玩家皮肤图片（64 × 64 或旧的 64 × 32），取脸和帽子层；默认是史蒂夫",
+        "en": "A player skin (64 × 64 or the old 64 × 32); the face and hat layer are used. Steve by default"
+      },
+      "group": "content",
+      "default": "minecraft:entity/player/wide/steve"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "hint": {
+        "zh-CN": "名牌外侧那一条竖条",
+        "en": "The vertical strip on the outer edge"
+      },
+      "group": "look",
+      "default": "#FFAA00",
+      "palette": "chat"
+    },
+    {
+      "key": "bgOpacity",
+      "type": "number",
+      "label": {
+        "zh-CN": "底色浓度",
+        "en": "Backing strength"
+      },
+      "hint": {
+        "zh-CN": "1 是名称标签的 25% 黑；调小更透",
+        "en": "1 is the name tag’s 25% black; lower is more see-through"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "名字颜色",
+        "en": "Name color"
+      },
+      "group": "text",
+      "default": "#FFFFFF",
+      "palette": "chat"
+    },
+    {
+      "key": "roleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "说明颜色",
+        "en": "Description color"
+      },
+      "group": "text",
+      "default": "#AAAAAA",
+      "palette": "chat"
+    },
+    {
+      "key": "nameFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "名字字体",
+        "en": "Name font"
+      },
+      "hint": {
+        "zh-CN": "名称标签的字不带阴影",
+        "en": "Name tag text has no shadow"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "roleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "说明字体",
+        "en": "Description font"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "side",
+      "type": "enum",
+      "label": {
+        "zh-CN": "靠哪边",
+        "en": "Side"
+      },
+      "group": "layout",
+      "default": "left",
+      "options": [
+        {
+          "value": "left",
+          "label": {
+            "zh-CN": "左",
+            "en": "Left"
+          }
+        },
+        {
+          "value": "right",
+          "label": {
+            "zh-CN": "右",
+            "en": "Right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "guiScale",
+      "type": "number",
+      "label": {
+        "zh-CN": "界面缩放",
+        "en": "GUI scale"
+      },
+      "hint": {
+        "zh-CN": "一个界面像素对应的设计单位；放不下时缩小",
+        "en": "Design units per GUI pixel; shrinks to fit"
+      },
+      "group": "layout",
+      "default": 6,
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "ui": "slider"
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {
+        "zh-CN": "边距",
+        "en": "Margin"
+      },
+      "hint": {
+        "zh-CN": "界面像素；底边至少离画面下沿 12% 的高度",
+        "en": "GUI pixels; the bottom stays at least 12% of the height above the bottom edge"
+      },
+      "group": "layout",
+      "default": 12,
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.7,
+      "min": 0.2,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "hint": {
+        "zh-CN": "进入时响一下；游戏里名称标签没有声音，这里默认借用提示框滑入的声音",
+        "en": "Plays as it comes in; name tags are silent in the game, so the toast slide-in sound is borrowed by default"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "next-episode",
+      "name": {
+        "zh-CN": "下集预告",
+        "en": "Next episode"
+      },
+      "params": {
+        "name": {
+          "zh-CN": "下集预告",
+          "en": "Next Episode"
+        },
+        "role": {
+          "zh-CN": "末地远征 · 周五更新",
+          "en": "The End Expedition · Friday"
+        },
+        "accent": "#AA00AA"
+      }
+    },
+    {
+      "key": "guest",
+      "name": {
+        "zh-CN": "嘉宾介绍",
+        "en": "Guest introduction"
+      },
+      "params": {
+        "name": {
+          "zh-CN": "亚历克斯",
+          "en": "Alex"
+        },
+        "role": {
+          "zh-CN": "特邀嘉宾 · 红石工程师",
+          "en": "Special guest · Redstone engineer"
+        },
+        "skin": "minecraft:entity/player/slim/alex",
+        "accent": "#55FFFF",
+        "side": "right"
+      }
+    },
+    {
+      "key": "name-only",
+      "name": {
+        "zh-CN": "只有名字（名称标签原样）",
+        "en": "Name only (plain name tag)"
+      },
+      "params": {
+        "role": "",
+        "accent": "#FFFFFF",
+        "bgOpacity": 1
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {
+        "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）",
+        "en": "Force Unicode font (as with the game’s “Force Unicode Font” option on)"
+      },
+      "params": {
+        "nameFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": false,
+          "outline": null
+        },
+        "roleFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": false,
+          "outline": null
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

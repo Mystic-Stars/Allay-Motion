@@ -1,7 +1,9 @@
 // 成批的贴图方片（第 3 批加入，docs/templates/batch-3.md）：一个实例化网格画很多块带贴图的方片，每块可以用不同的贴图（最多 8 张）、
-// 取贴图里的一块、乘自己的颜色（明暗、光照）。位置、朝向、大小由模板按实例矩阵摆；动画贴图（.mcmeta）跟着引擎走。
+// 取贴图里的一块、乘自己的颜色（明暗、光照）。位置、朝向、大小由模板按实例矩阵摆；动画贴图（.mcmeta）按 ctx.resources.animation
+// 取当前帧，模板每帧调 setTime(t)。
 // 用在传送门的碎片（portal-gate）、矿道的墙面（tunnel-rush）这类“很多块、贴图各不相同”的东西上，一次绘制。
 import type { SetupContext } from '@allay/template-sdk';
+import { animatedFrame } from './shader-kit';
 
 type Three = SetupContext['THREE'];
 type Texture = InstanceType<Three['Texture']>;
@@ -40,6 +42,8 @@ export interface Tiles {
   setMatrix(i: number, m: Matrix4): void;
   /** 一帧里摆完所有方片后调用一次 */
   commit(): void;
+  /** 动画贴图切到 t 时刻的帧：update(t) 里每帧调一次 */
+  setTime(t: number): void;
   dispose(): void;
 }
 
@@ -67,8 +71,9 @@ function fragment(n: number, transparent: boolean, alphaTest: number): string {
   const decl: string[] = [];
   const pick: string[] = [];
   for (let i = 0; i < n; i++) {
-    decl.push(`uniform sampler2D uTex${i};\nuniform vec2 uOff${i};\nuniform vec2 uRep${i};`);
-    const sample = `c = textureGrad(uTex${i}, uOff${i} + vUv * uRep${i}, dx * uRep${i}, dy * uRep${i});`;
+    decl.push(`uniform sampler2D uTex${i};\nuniform vec2 uOff${i};\nuniform vec2 uNext${i};\nuniform vec2 uRep${i};\nuniform float uMix${i};`);
+    // interpolate 的动画贴图照游戏混入下一帧（RGB 按 uMix 混，alpha 取当前帧）；uMix 为 0 时不取第二次
+    const sample = `c = textureGrad(uTex${i}, uOff${i} + vUv * uRep${i}, dx * uRep${i}, dy * uRep${i}); if (uMix${i} > 0.0) c.rgb = mix(c.rgb, textureGrad(uTex${i}, uNext${i} + vUv * uRep${i}, dx * uRep${i}, dy * uRep${i}).rgb, uMix${i});`;
     pick.push(i === n - 1 ? `{ ${sample} }` : `if (vTex < ${i}.5) { ${sample} } else `);
   }
   const out = transparent ? 'gl_FragColor = vec4(c.rgb * vTint, c.a);' : `if (c.a < ${alphaTest.toFixed(3)}) discard;\n  gl_FragColor = vec4(c.rgb * vTint, 1.0);`;
@@ -101,13 +106,16 @@ export function createTiles(ctx: SetupContext, textures: readonly Texture[], cou
   geometry.setAttribute('aTex', texAttr);
   geometry.setAttribute('aRect', rectAttr);
   geometry.setAttribute('aTint', tintAttr);
-  // 引用引擎贴图自己的 offset / repeat（动画贴图每个子帧由引擎改），只读。
+  // 动画贴图的当前帧按公开的 ctx.resources.animation（_lib/shader-kit 的 animatedFrame），setTime(t) 里设好。
   // 用 Object.fromEntries 建表：打包后的 JS 没有类型标注，空对象再逐个加键在 checkJs 下推不出索引签名
+  const frames = slots.map((tex) => animatedFrame(ctx, tex));
   const uniforms = Object.fromEntries(
     slots.flatMap((tex, i): [string, { value: unknown }][] => [
       [`uTex${i}`, { value: tex }],
-      [`uOff${i}`, { value: tex.offset }],
-      [`uRep${i}`, { value: tex.repeat }],
+      [`uOff${i}`, frames[i]!.off],
+      [`uNext${i}`, frames[i]!.next],
+      [`uRep${i}`, frames[i]!.rep],
+      [`uMix${i}`, frames[i]!.mix],
     ]),
   );
   const transparent = opts.transparent === true;
@@ -141,6 +149,9 @@ export function createTiles(ctx: SetupContext, textures: readonly Texture[], cou
     },
     commit() {
       mesh.instanceMatrix.needsUpdate = true;
+    },
+    setTime(t: number) {
+      for (const f of frames) f.update(t);
     },
     dispose() {
       geometry.dispose();

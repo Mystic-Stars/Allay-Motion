@@ -1,0 +1,500 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.technique-folio",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "技法折页",
+    "en": "Technique Folio"
+  },
+  "description": {
+    "zh-CN": "紫色星台托起展品，右页展开说明和能力图标。",
+    "en": "Reveal a star pedestal with a page of abilities."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": false
+      }
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_axe"
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称",
+        "en": "Name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "ELEMENT AXE",
+        "en": "ELEMENT AXE"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "rank",
+      "type": "text",
+      "label": {
+        "zh-CN": "品级",
+        "en": "Rank"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "LEGENDARY",
+        "en": "LEGENDARY"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "heading",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Heading"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Weapon Info",
+        "en": "Weapon Info"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "abilities",
+      "type": "text",
+      "label": {
+        "zh-CN": "能力栏",
+        "en": "Ability tray"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "ABILITIES",
+        "en": "ABILITIES"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "runes",
+      "type": "text",
+      "label": {
+        "zh-CN": "符文",
+        "en": "Runes"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "ascend element",
+        "en": "ascend element"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "runesFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "selected",
+      "type": "integer",
+      "label": {
+        "zh-CN": "选定项",
+        "en": "Selected page"
+      },
+      "group": "content",
+      "default": 2,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "key": "focus",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "单页模式",
+        "en": "Single page"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "slot1",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 1",
+        "en": "Icon 1"
+      },
+      "group": "content",
+      "default": "minecraft:fire_charge"
+    },
+    {
+      "key": "skill1",
+      "type": "text",
+      "label": {
+        "zh-CN": "技法 1",
+        "en": "Skill 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Technique 1",
+        "en": "Technique 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 1",
+        "en": "Detail 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Dropping down on enemies from\nhigh above will deal more damage",
+        "en": "Dropping down on enemies from\nhigh above will deal more damage"
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "slot2",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 2",
+        "en": "Icon 2"
+      },
+      "group": "content",
+      "default": "minecraft:blaze_powder"
+    },
+    {
+      "key": "skill2",
+      "type": "text",
+      "label": {
+        "zh-CN": "技法 2",
+        "en": "Skill 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Technique 2",
+        "en": "Technique 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 2",
+        "en": "Detail 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Set enemies on fire with the\nfire breath ability",
+        "en": "Set enemies on fire with the\nfire breath ability"
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "slot3",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 3",
+        "en": "Icon 3"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_cluster"
+    },
+    {
+      "key": "skill3",
+      "type": "text",
+      "label": {
+        "zh-CN": "技法 3",
+        "en": "Skill 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Technique 3",
+        "en": "Technique 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail3",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 3",
+        "en": "Detail 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Ability to dash forward to pursue\nor escape enemies",
+        "en": "Ability to dash forward to pursue\nor escape enemies"
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "slot4",
+      "type": "item",
+      "label": {
+        "zh-CN": "图标 4",
+        "en": "Icon 4"
+      },
+      "group": "content",
+      "default": "minecraft:slime_ball"
+    },
+    {
+      "key": "skill4",
+      "type": "text",
+      "label": {
+        "zh-CN": "技法 4",
+        "en": "Skill 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Technique 4",
+        "en": "Technique 4"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "detail4",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 4",
+        "en": "Detail 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Forged in the Silver Sky",
+        "en": "Forged in the Silver Sky"
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.7,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.416666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.95,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "翻页音效",
+        "en": "Turn sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "翻页音量",
+        "en": "Turn volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "末页技法",
+        "en": "Last technique"
+      },
+      "params": {
+        "selected": 3
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.pennant-odometer",
+  "version": "1.0.0",
+  "name": {"zh-CN":"旗边记数","en":"Pennant Odometer"},
+  "description": {"zh-CN":"尖角挂旗从上方落下，横杆上的数字逐帧递增。","en":"A pointed pennant drops into view as the number above it counts up."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["numbers"],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"start","type":"integer","label":{"zh-CN":"初值","en":"Start"},"group":"content","default":0,"min":0,"max":999},
+    {"key":"end","type":"integer","label":{"zh-CN":"终值","en":"End"},"group":"content","default":100,"min":0,"max":999},
+    {"key":"title","type":"text","label":{"zh-CN":"标题","en":"Title"},"group":"content","maxLength":40,"default":"","hint":{"zh-CN":"留空显示纹章","en":"Leave blank to show the emblem"}},
+    {"key":"font","type":"font","label":{"zh-CN":"旗面字体","en":"Banner font"},"group":"look","default":{"family":"embedded:default","shadow":true}},
+    {"key":"cloth","type":"color","label":{"zh-CN":"旗色","en":"Banner color"},"group":"look","default":"#6BC941"},
+    {"key":"digitFont","type":"font","label":{"zh-CN":"数字字体","en":"Number font"},"group":"look","default":{"family":"embedded:default","bold":true}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.18333333,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":2.36666667,"min":0.1,"max":12},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.65,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示声","en":"Cue"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.25,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"reverse-tally","name":{"zh-CN":"反向减数","en":"Reverse tally"},"params":{"start":24,"end":9}},
+    {"key":"named","name":{"zh-CN":"文字旗面","en":"Named banner"},"params":{"title":{"zh-CN":"收获","en":"Harvest"},"start":2,"end":18}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

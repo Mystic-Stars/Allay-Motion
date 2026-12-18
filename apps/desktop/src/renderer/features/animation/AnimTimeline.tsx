@@ -5,6 +5,9 @@
 // 关键帧：点选；Shift / Ctrl 点击加选或取消；在空白处拖出框选；拖选中的任意一个，整组一起挪（吸附到帧、播放头、
 // 别的关键帧和标记，按住 Alt 临时不吸附）；选中两个以上时选择框两端的手柄拖动是缩放时间；方向键按一帧挪，Shift 十帧。
 // 复制、粘贴、删除、全选是带快捷键的命令（commands-r3.ts）。一次拖动一步撤销。
+import { propLabel } from './InspectorFields';
+import { Diamond } from './Diamond';
+import { CameraTrack } from './CameraTrack';
 import { frameCount } from '@allay/engine/frames';
 import { Button } from '@allay/ui/components/button';
 import { ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
@@ -13,11 +16,11 @@ import { cn } from '@allay/ui/lib/utils';
 import { ArrowsOutLineHorizontal, CaretRight, MagnetStraight, MagnifyingGlassMinus, MagnifyingGlassPlus, Pause, Play, Plus, Repeat, SkipBack, SkipForward, SpeakerHigh } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KEY_EPSILON, keysOf, layerKeyTimes, sameKey, scaleKeys, shiftKeys, snapTime, type KeyRef } from '../../../shared/animation/edit';
-import { resolveDoc } from '../../../shared/animation/resolve';
+import { KEY_EPSILON, keysOf, layerKeyTimes, sameKey, scaleKeys, shiftKeys, SNAP_PX, snapTime, timelineSnapPoints, type KeyRef } from '../../../shared/animation/edit';
+import { compositionPath } from '../../../shared/animation/composition-time';
 import { fracOf, panBy, revealTime, viewRange, zoomAt } from '../../../shared/animation/time-view';
 import { layerTree, setLayerInterval } from '../../../shared/animation/layers';
-import { ANIM_PROPS, type AnimationDoc, type AnimProp } from '../../../shared/animation/schema';
+import { ANIM_PROPS, MAX_ANIMATION_DURATION, type AnimationDoc, type AnimProp } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { usePreviewStore } from '../../stores/previewStore';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -30,14 +33,17 @@ import { keyRefsOf, TimelineContextMenu, type MenuTarget } from './TimelineConte
 import { LAYER_ICONS } from './LayersPanel';
 import { currentAnimation, replaceDoc } from './source';
 import { trackPointer } from './pointer';
+import { useEditDoc, useEditTime, seekEditTime, timelineDoc, editTime } from './composition';
 import { useAnimationUi } from './uiState';
+import { useTimeUnits } from './TimeField';
+import { TimelineTools, tagInk } from './TimelineTools';
+import { moveRemapKey } from '../../../shared/animation/remap';
+import { timeShifts } from '../../../shared/animation/resolve';
 import { markerLabel } from './commands-timeline';
 import { moveMarker, setWorkArea } from '../../../shared/animation/markers';
 
 export const NAME_W = 168;
 const ROW_H = 24;
-/** 吸附的距离（像素） */
-const SNAP_PX = 6;
 const DEFAULT_SOUND = 'minecraft:ui.button.click';
 
 /** 刻度的间隔（秒）：让相邻两个刻度至少隔 56 px（span 是可见范围的长度，放大后刻度变细，最细一帧） */
@@ -56,37 +62,6 @@ function tickLabel(s: number, fps: number): string {
 /** 缩放按钮、Ctrl+滚轮每一下的倍数 */
 const ZOOM_STEP = 1.25;
 
-interface DiamondProps {
-  x: number;
-  selected: boolean;
-  label: string;
-  testId?: string;
-  dim?: boolean;
-  data: Record<string, string>;
-  onPointerDown?: (e: ReactPointerEvent) => void;
-  onKeyDown?: (e: ReactKeyboardEvent) => void;
-}
-
-function Diamond({ x, selected, onPointerDown, onKeyDown, label, testId, dim, data }: DiamondProps) {
-  return (
-    <button
-      type="button"
-      tabIndex={onKeyDown ? 0 : -1}
-      aria-label={label}
-      aria-pressed={selected}
-      data-testid={testId}
-      {...Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]))}
-      className={cn(
-        'absolute top-1/2 z-[1] size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1.5px] focus-visible:outline-2 focus-visible:outline-ring',
-        selected ? 'bg-primary' : dim ? 'bg-fg-subtle hover:bg-fg-muted' : 'bg-fg-muted hover:bg-foreground',
-      )}
-      style={{ left: `${x * 100}%` }}
-      onPointerDown={onPointerDown}
-      onKeyDown={onKeyDown}
-    />
-  );
-}
-
 /** 拖动开始时的快照：每次移动都从它重新算（不累积取整误差），提交时一次撤销 */
 interface DragState {
   doc: AnimationDoc;
@@ -98,14 +73,19 @@ interface DragState {
 export function AnimTimeline() {
   const { t } = useTranslation();
   usePlayback();
-  const doc = useProjectStore((s) => s.template?.animation?.doc ?? null);
+  const doc = useEditDoc();
   const fps = useProjectStore((s) => s.output.fps);
-  const time = useTransportStore((s) => s.time);
+  const { showFrames, format } = useTimeUnits();
+  const recording = useAnimationUi((s) => s.recording);
+  const stamp = (seconds: number) => showFrames ? t('anim.quick.frame', { n: Math.round(seconds * fps) }) : formatTimecode(seconds, fps);
+  const time = useEditTime();
+  const outer = useTransportStore((s) => s.time);
   const playing = useTransportStore((s) => s.playing);
   const loop = useTransportStore((s) => s.loop);
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
-  const selectedLayer = useAnimationUi((s) => s.layer);
+  const selectedLayers = useAnimationUi((s) => s.layers);
   const selKeys = useAnimationUi((s) => s.keys);
+  const inside = useAnimationUi((s) => s.inside);
   const selSound = useAnimationUi((s) => s.sound);
   const expanded = useAnimationUi((s) => s.expanded);
   const view = useAnimationUi((s) => s.view);
@@ -116,7 +96,7 @@ export function AnimTimeline() {
   const laneRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const resolved = useMemo(() => (doc ? resolveDoc(doc) : null), [doc]);
+  const resolved = useMemo(() => (doc ? timelineDoc(doc, inside) : null), [doc, inside]);
   const durationNow = resolved?.duration ?? 0;
   // 播放时播放头跑出可见范围就翻页
   useEffect(() => {
@@ -148,7 +128,7 @@ export function AnimTimeline() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [durationNow, view]);
   // 工作区（第 11 项）：预览在这一段里循环播放；离开动画工作区时清掉
-  const workArea = doc?.workArea;
+  const workArea = resolved?.workArea;
   useEffect(() => {
     useTransportStore.getState().setRange(workArea ? { from: workArea.from, to: workArea.to } : null);
   }, [workArea]);
@@ -156,7 +136,7 @@ export function AnimTimeline() {
   if (!doc || !resolved) return null;
   const duration = resolved.duration;
   const range = viewRange(zoom, duration);
-  const markers = doc.markers ?? [];
+  const markers = resolved.markers ?? [];
   const span = range.end - range.start;
   /** 时刻在轨道上的位置（可见范围里的比例） */
   const fx = (tt: number) => fracOf(range, tt);
@@ -168,25 +148,19 @@ export function AnimTimeline() {
     if (!r || r.width <= 0) return 0;
     return frame(range.start + ((clientX - r.left) / r.width) * span);
   };
-  const zoomBy = (factor: number) => useAnimationUi.getState().setZoom(zoomAt(zoom, duration, useTransportStore.getState().time, factor));
+  const zoomBy = (factor: number) => useAnimationUi.getState().setZoom(zoomAt(zoom, duration, editTime(), factor));
   const isSel = (k: KeyRef) => selKeys.some((s) => sameKey(s, k));
 
-  /** 吸附点：播放头、没选中的关键帧、音效、剪辑点、两端 */
-  const snapPoints = (exclude: readonly KeyRef[]): number[] => {
-    const pts = [0, duration, useTransportStore.getState().time, ...resolved.sounds.map((s) => s.at), ...markers.map((m) => m.t)];
-    if (doc.workArea) pts.push(doc.workArea.from, doc.workArea.to);
-    if (resolved.cutTime !== null) pts.push(resolved.cutTime);
-    for (const l of resolved.layers) for (const p of ANIM_PROPS) for (const k of keysOf(l.props[p])) if (!exclude.some((r) => r.layer === l.id && r.prop === p && Math.abs(r.t - k.t) < KEY_EPSILON)) pts.push(k.t);
-    return pts;
-  };
+  const snapPoints = (exclude: readonly KeyRef[]) => timelineSnapPoints(resolved, editTime(), exclude);
   const snapTol = () => (SNAP_PX / laneWidth()) * span;
 
   // ---- 定位 ----
   const scrub = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     useTransportStore.getState().setPlaying(false);
-    useTransportStore.getState().setTime(timeAt(e.clientX));
-    const move = (ev: PointerEvent) => useTransportStore.getState().setTime(timeAt(ev.clientX));
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    seekEditTime(timeAt(e.clientX));
+    const move = (ev: PointerEvent) => seekEditTime(timeAt(ev.clientX));
     const up = () => {
     };
     trackPointer(e, { move, up });
@@ -212,7 +186,7 @@ export function AnimTimeline() {
         // 点在空白处：定位并清空选择
         if (!additive) useAnimationUi.getState().selectKeys([]);
         useTransportStore.getState().setPlaying(false);
-        useTransportStore.getState().setTime(timeAt(ev.clientX));
+        seekEditTime(timeAt(ev.clientX));
         return;
       }
       const [l, r] = [Math.min(x0, ev.clientX), Math.max(x0, ev.clientX)];
@@ -274,7 +248,7 @@ export function AnimTimeline() {
       else {
         // 点了一下（没拖）：只选它（之前选中的一大组里点一个，松开时只留下这一个，同 After Effects）
         if (already) useAnimationUi.getState().selectKeys(refs);
-        useTransportStore.getState().setTime(lead.t);
+        seekEditTime(lead.t);
       }
     };
     trackPointer(e, { move, up });
@@ -317,6 +291,7 @@ export function AnimTimeline() {
     if (!cur) return;
     const base = cur.doc;
     const x0 = e.clientX;
+    const points = timelineSnapPoints(resolved, editTime(), [], { id: layerId, side });
     let started = false;
     trackPointer(e, {
       move: (ev) => {
@@ -326,7 +301,7 @@ export function AnimTimeline() {
           started = true;
         }
         let to = frame(at + ((ev.clientX - x0) / laneWidth()) * span);
-        if (useAnimationUi.getState().snap && !ev.altKey) to = snapTime(to, snapPoints([]), snapTol());
+        if (useAnimationUi.getState().snap && !ev.altKey) to = snapTime(to, points, snapTol());
         const next = setLayerInterval(base, layerId, side === 'from' ? to : undefined, side === 'to' ? to : undefined, duration);
         if (next) replaceDoc(next);
       },
@@ -372,7 +347,68 @@ export function AnimTimeline() {
         if (started) endGesture();
         else {
           useTransportStore.getState().setPlaying(false);
-          useTransportStore.getState().setTime(at);
+          seekEditTime(at);
+        }
+      },
+    });
+  };
+  const nudgeRemap = (id: string, i: number) => (e: ReactKeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const base = currentAnimation()?.doc;
+    const layer = base?.layers.find((l) => l.id === id);
+    if (!base || layer?.type !== 'group' || layer.locked || !layer.remap) return;
+    const start = timeShifts(base, inside).get(id) ?? 0;
+    const at = layer.remap.keys[i]!.t;
+    const delta = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1) / fps;
+    const remap = moveRemapKey(layer.remap, i, at + delta, Math.max(0, start), Math.min(duration, start + MAX_ANIMATION_DURATION));
+    if (!remap || remap.keys[i]!.t === at) return;
+    useTransportStore.getState().setPlaying(false);
+    if (replaceDoc({ ...base, layers: base.layers.map((l) => l === layer ? { ...layer, remap } : l) })) {
+      useAnimationUi.getState().selectLayers([id]);
+      seekEditTime(remap.keys[i]!.t);
+    }
+  };
+
+  const dragRemap = (id: string, i: number) => (e: ReactPointerEvent) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    const base = currentAnimation()?.doc;
+    const layer = base?.layers.find((l) => l.id === id);
+    if (!base || layer?.type !== 'group' || !layer.remap || layer.locked) return;
+    const track = layer.remap;
+    const key = track.keys[i];
+    if (!key) return;
+    const start = timeShifts(base, inside).get(id) ?? 0;
+    const end = Math.min(duration, start + MAX_ANIMATION_DURATION);
+    const x = e.clientX;
+    let started = false;
+    let at = key.t;
+    trackPointer(e, {
+      move: (ev) => {
+        if (!started && Math.abs(ev.clientX - x) < 3) return;
+        if (!started) {
+          useTransportStore.getState().setPlaying(false);
+          beginGesture();
+          started = true;
+        }
+        const raw = key.t + ((ev.clientX - x) / laneWidth()) * span;
+        // 吸附按原始像素距离计算，先取整到帧会漏掉两帧之间的标记。
+        const targets = useAnimationUi.getState().snap && !ev.altKey ? [editTime(), ...markers.map((m) => m.t)] : [];
+        const snapped = snapTime(raw, targets, snapTol());
+        const to = targets.includes(snapped) ? snapped : frame(raw);
+        const remap = moveRemapKey(track, i, to, Math.max(0, start), end);
+        if (!remap || remap.keys[i]!.t === at) return;
+        const layers = base.layers.map((l) => l === layer ? { ...layer, remap } : l);
+        if (replaceDoc({ ...base, layers })) at = remap.keys[i]!.t;
+      },
+      up: (ev) => {
+        if (!started) return;
+        endGesture();
+        if (ev.type === 'pointerup') {
+          useAnimationUi.getState().selectLayers([id]);
+          seekEditTime(at);
         }
       },
     });
@@ -454,16 +490,21 @@ export function AnimTimeline() {
     };
     const up = () => {
       if (started) endGesture();
-      else useTransportStore.getState().setTime(at);
+      else seekEditTime(at);
     };
     trackPointer(e, { move, up });
   };
 
-  const step = tickStep(span, laneRef.current?.getBoundingClientRect().width ?? 600, fps);
+  const rulerWidth = laneRef.current?.getBoundingClientRect().width || 600;
+  const tick = tickStep(span, rulerWidth, fps);
+  const step = showFrames ? Math.ceil(tick * fps) / fps : tick;
   const ticks: number[] = [];
   for (let i = Math.ceil(range.start / step - 1e-9); i * step <= range.end + 1e-9; i++) ticks.push(Math.round(i * step * 100000) / 100000);
   // 显示顺序与图层面板相同：画在最前面的在最上面，子图层缩进排在父级下面
-  const layers = layerTree(doc).map((e) => ({ l: e.layer, r: resolved.layers[e.index]!, depth: e.depth }));
+  const byId = new Map(resolved.layers.map((l) => [l.id, l]));
+  const layers = layerTree(doc, inside).map((e) => ({ l: e.layer, r: byId.get(e.layer.id)!, depth: e.depth }));
+  const path = inside ? compositionPath(doc, inside) : [];
+  const insideGroup = path.at(-1);
   const playX = fx(time);
   const selTimes = selKeys.map((k) => k.t);
   const minT = selTimes.length > 1 ? Math.min(...selTimes) : 0;
@@ -473,24 +514,43 @@ export function AnimTimeline() {
   return (
     <section aria-label={t('anim.timeline.region')} className="flex h-full shrink-0 flex-col rounded-xl bg-surface-1" data-testid="anim-timeline" data-view={view}>
       <div role="toolbar" aria-label={t('transport.region')} className="flex h-12 shrink-0 items-center gap-1 pr-2.5 pl-3" data-testid="transport">
-        <Button variant="ghost" size="icon" aria-label={t('transport.toStart')} disabled={!ready} onClick={() => useTransportStore.getState().setTime(0)}>
+        <Button variant="ghost" size="icon" aria-label={t('transport.toStart')} disabled={!ready} onClick={() => seekEditTime(0)}>
           <SkipBack size={ICON.md} weight={ICON_WEIGHT.active} />
         </Button>
         <Button variant="secondary" className="mx-0.5 size-8 rounded-[9px] bg-control-hi px-0 hover:bg-control-hi hover:brightness-125" data-testid="transport-play" aria-label={playing ? t('transport.pause') : t('transport.play')} disabled={!ready} onClick={togglePlay}>
           {playing ? <Pause size={ICON.md - 1} weight={ICON_WEIGHT.active} /> : <Play size={ICON.md - 1} weight={ICON_WEIGHT.active} />}
         </Button>
-        <Button variant="ghost" size="icon" aria-label={t('timeline.toEnd')} disabled={!ready} onClick={() => useTransportStore.getState().setTime(useTransportStore.getState().duration)}>
+        <Button variant="ghost" size="icon" aria-label={t('timeline.toEnd')} disabled={!ready} onClick={() => seekEditTime(duration)}>
           <SkipForward size={ICON.md} weight={ICON_WEIGHT.active} />
         </Button>
         <Button variant="ghost" size="icon" aria-label={t('transport.loop')} aria-pressed={loop} className={cn('aria-pressed:bg-transparent', loop ? 'text-primary-text hover:text-primary-text' : 'text-fg-muted')} onClick={() => useTransportStore.getState().setLoop(!loop)}>
           <Repeat size={ICON.md} />
         </Button>
-        <div className="ml-3 flex min-w-0 items-baseline gap-2 num">
-          <span data-testid="transport-time" className="text-xl font-medium tracking-[.2px]">
-            {formatTimecode(time, fps)}
+        <Button type="button" variant="ghost" className="ml-3 shrink-0 items-baseline gap-2 px-1 num"
+          title={t('anim.quick.timeMode')} aria-pressed={showFrames} data-testid="anim-time-mode"
+          onClick={() => trigger('animToggleFrames')}>
+          <span className="sr-only">{t('anim.quick.timeMode')} </span>
+          <span data-testid="transport-time" className={cn('text-xl font-medium tracking-[.2px]', recording && 'text-danger')}>
+            {stamp(outer)}
           </span>
-          <span className="text-sm text-fg-subtle">/ {formatTimecode(Math.max(0, total - 1) / fps, fps)}</span>
-        </div>
+          {!inside && <span className="text-sm text-fg-subtle">/ {stamp(Math.max(0, total - 1) / fps)}</span>}
+        </Button>
+        {insideGroup && (
+          <div className="ml-3 flex min-w-0 items-center gap-1.5 text-xs text-fg-muted" data-testid="anim-comp-inside" data-layer={insideGroup.id}>
+            <Button variant="ghost" size="sm" className="min-w-0 max-w-40" title={t('anim.composition.exit')} data-testid="anim-comp-exit" onClick={() => useAnimationUi.getState().setInside(null)}>
+              <span className="truncate">{doc.name}</span> ›
+            </Button>
+            {path.slice(0, -1).map((g) => (
+              <Button variant="ghost" size="sm" key={g.id} data-testid="anim-comp-parent" onClick={() => useAnimationUi.getState().setInside(g.id)}>
+                {g.name} ›
+              </Button>
+            ))}
+            <span className="truncate text-foreground">{insideGroup.name}</span>
+            <span className={cn('num whitespace-nowrap', recording && 'text-danger')} title={t('anim.composition.local')} data-testid="anim-comp-time">
+              {t('anim.composition.local')} {stamp(time)} / {stamp(Math.max(0, total - 1) / fps)}
+            </span>
+          </div>
+        )}
         <span className="flex-1" />
         {selKeys.length > 1 && (
           <span className="mr-2 text-xs text-fg-subtle num" data-testid="anim-selection-count">
@@ -558,15 +618,15 @@ export function AnimTimeline() {
         <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-2" onKeyDown={nudge} data-testid="anim-timeline-body">
           {/* 刻度行 */}
           <div className="sticky top-0 z-10 flex h-6 bg-surface-1">
-            <div style={{ width: NAME_W }} className="shrink-0" />
+            <div style={{ width: NAME_W }} className="shrink-0"><TimelineTools /></div>
             <div ref={laneRef} className="relative flex-1 cursor-ew-resize rounded-sm bg-well" onPointerDown={scrub} data-testid="anim-ruler" role="slider" aria-label={t('transport.scrub')} aria-valuemin={0} aria-valuemax={duration} aria-valuenow={time} tabIndex={-1}>
-              {ticks.map((s) => (
+              {ticks.filter((s) => (1 - fx(s)) * rulerWidth >= 44).map((s) => (
                 <span key={s} className="absolute top-0 flex h-full items-end pb-0.5 pl-1 text-[10.5px] text-fg-subtle num" style={{ left: `${fx(s) * 100}%` }} data-testid="anim-tick">
                   <span className="absolute top-0 left-0 h-1.5 w-px bg-fg-faint" />
-                  {tickLabel(s, fps)}
+                  {showFrames ? stamp(s) : tickLabel(s, fps)}
                 </span>
               ))}
-              {doc.workArea && (
+              {!inside && doc.workArea && (
                 <span
                   className="absolute top-0 h-1.5 rounded-sm bg-primary/45"
                   style={{ left: `${Math.max(0, fx(doc.workArea.from)) * 100}%`, width: `${Math.max(0, Math.min(1, fx(doc.workArea.to)) - Math.max(0, fx(doc.workArea.from))) * 100}%` }}
@@ -582,16 +642,17 @@ export function AnimTimeline() {
                   <button
                     key={m.id}
                     type="button"
-                    aria-label={t('anim.markers.at', { name: markerLabel(m.label, i), t: m.t })}
-                    title={markerLabel(m.label, i)}
+                    aria-label={[t('anim.markers.at', { name: markerLabel(m.label, i), t: format(m.t) }), m.tagColor && t(`anim.tag.${m.tagColor}`)].filter(Boolean).join(' · ')}
+                    title={[markerLabel(m.label, i), m.tagColor && t(`anim.tag.${m.tagColor}`)].filter(Boolean).join(' · ')}
                     className="absolute top-0 z-[2] h-full w-2.5 -translate-x-1/2 cursor-ew-resize"
-                    style={{ left: `${fx(m.t) * 100}%` }}
+                    style={{ left: `${fx(m.t) * 100}%`, color: m.tagColor ? tagInk[m.tagColor] : 'var(--warning)' }}
+                    data-tag={m.tagColor}
                     data-testid="anim-marker"
                     data-marker={m.id}
                     onPointerDown={dragMarker(m.id, m.t)}
                   >
-                    <span className="absolute top-0 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[7px] border-x-transparent border-t-warning" />
-                    <span className="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-warning/60" />
+                    <span className="absolute top-0 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[7px] border-x-transparent border-t-current" />
+                    <span className="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-current opacity-60" />
                   </button>
                 ),
               )}
@@ -631,6 +692,10 @@ export function AnimTimeline() {
               </div>
             </div>
           )}
+          {!inside && doc.camera.type === 'perspective' && doc.camera.motion && (
+            <CameraTrack camera={doc.camera} motion={doc.camera.motion} nameWidth={NAME_W} time={time} duration={duration} fps={fps}
+              fx={fx} span={span} targets={[time, ...markers.map((m) => m.t)]} />
+          )}
           <div id="anim-tracks" onPointerDown={startBox} data-testid="anim-tracks">
             {layers.length === 0 && (
               <p className="py-3 text-xs text-fg-subtle" style={{ paddingLeft: NAME_W }}>
@@ -642,16 +707,21 @@ export function AnimTimeline() {
               const from = fx(rl.from ?? 0);
               const to = fx(Math.min(rl.to ?? duration, duration));
               const LayerIcon = LAYER_ICONS[layer.type];
-              const isSelLayer = selectedLayer === layer.id;
+              const isSelLayer = selectedLayers.includes(layer.id);
               return (
-                <div key={layer.id} data-testid="anim-track" data-layer={layer.id}>
+                <div key={layer.id} data-testid="anim-track" data-layer={layer.id} data-tag={layer.tagColor}>
                   <div className={cn('flex items-center rounded-sm', isSelLayer && 'bg-control')} style={{ height: ROW_H }}>
                     <button
                       type="button"
                       data-layer-row={layer.id}
+                      aria-label={layer.tagColor ? `${layer.name} · ${t(`anim.tag.${layer.tagColor}`)}` : layer.name}
                       className={cn('flex min-w-0 shrink-0 items-center gap-1.5 pr-2 text-left text-xs text-fg-muted hover:text-foreground', layer.hidden && 'opacity-60')}
                       style={{ width: NAME_W, paddingLeft: depth * 12 }}
-                      onClick={() => useAnimationUi.getState().select({ layer: layer.id, key: null })}
+                      onClick={(e) => useAnimationUi.getState().selectLayers([layer.id], e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'replace', layers.map(({ l }) => l.id))}
+                      onDoubleClick={() => {
+                        if (layer.type === 'group' && layer.composite) trigger('animEnterComposition');
+                      }}
+                      title={layer.type === 'group' && layer.composite ? t('anim.composition.enter') : undefined}
                     >
                       <span
                         role="button"
@@ -674,11 +744,12 @@ export function AnimTimeline() {
                       >
                         <CaretRight size={ICON.xs - 1} weight={ICON_WEIGHT.active} className={cn('transition-transform duration-(--dur-2)', open && 'rotate-90')} />
                       </span>
+                      {layer.tagColor && <span className="size-3 shrink-0 rounded-sm" title={t(`anim.tag.${layer.tagColor}`)} style={{ backgroundColor: tagInk[layer.tagColor] }} />}
                       <LayerIcon size={ICON.xs} className="shrink-0" />
                       <span className={cn('truncate', isSelLayer && 'text-foreground')}>{layer.name}</span>
                     </button>
                     <div className={cn('relative h-full flex-1', zoom && 'overflow-x-clip')}>
-                      <span className="absolute top-1/2 h-2.5 -translate-y-1/2 rounded-[3px] bg-control-hi" style={{ left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }} data-testid="anim-interval" data-layer={layer.id}>
+                      <span className="absolute top-1/2 h-2.5 -translate-y-1/2 rounded-[3px] bg-control-hi" style={{ backgroundColor: layer.tagColor && tagInk[layer.tagColor], left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }} data-testid="anim-interval" data-layer-row={layer.id} data-layer={layer.id}>
                         {/* 可见区间两端可拖（锁定的图层不能） */}
                         {!layer.locked && (
                           <>
@@ -695,7 +766,7 @@ export function AnimTimeline() {
                             key={kt}
                             x={fx(kt)}
                             selected={all}
-                            label={t('anim.timeline.keyAt', { t: kt })}
+                            label={t('anim.timeline.keyAt', { t: format(kt) })}
                             dim
                             data={{ 'key-layer': layer.id, 'key-t': String(kt) }}
                             onPointerDown={layer.locked ? undefined : (e) => dragKeys(refs, e.shiftKey || e.ctrlKey || e.metaKey)(e)}
@@ -704,11 +775,28 @@ export function AnimTimeline() {
                       })}
                     </div>
                   </div>
+                  {layer.type === 'group' && layer.remap && (
+                    <div className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-remap-track">
+                      <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>{t('anim.composition.remap')}</span>
+                      <div className="relative h-full flex-1 overflow-x-clip">
+                        <span className="absolute top-1/2 h-px w-full bg-divider" />
+                        {layer.remap.keys.map((k, i) => (
+                          <button type="button" onPointerDown={dragRemap(layer.id, i)} onKeyDown={nudgeRemap(layer.id, i)} key={i} className={cn('absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] bg-fg-muted hover:bg-primary aria-pressed:bg-primary', !layer.locked && 'cursor-ew-resize')} style={{ left: `${fx(k.t) * 100}%` }}
+                            data-testid="anim-remap-point" aria-pressed={Math.abs(k.t - time) < KEY_EPSILON} aria-label={t('anim.composition.remapPoint', { time: format(k.t), value: format(k.v) })}
+                            onClick={() => {
+                              useTransportStore.getState().setPlaying(false);
+                              useAnimationUi.getState().selectLayers([layer.id]);
+                              seekEditTime(k.t);
+                            }} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {open &&
                     ANIM_PROPS.filter((p) => keysOf(rl.props[p]).length > 0).map((prop) => (
                       <div key={prop} className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-prop-track" data-prop={prop}>
                         <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>
-                          {t(`anim.propNames.${prop}`)}
+                          {propLabel(t, layer, prop)}
                         </span>
                         <div className={cn('relative h-full flex-1', zoom && 'overflow-x-clip')}>
                           <span className="absolute top-1/2 h-px w-full bg-divider" />
@@ -719,7 +807,7 @@ export function AnimTimeline() {
                                 key={k.t}
                                 x={fx(k.t)}
                                 selected={isSel(ref)}
-                                label={t('anim.timeline.propKeyAt', { prop: t(`anim.propNames.${prop}`), t: k.t })}
+                                label={t('anim.timeline.propKeyAt', { prop: propLabel(t, layer, prop), t: format(k.t) })}
                                 testId="anim-key"
                                 data={{ 'key-layer': layer.id, 'key-prop': prop, 'key-t': String(k.t) }}
                                 onPointerDown={layer.locked ? undefined : (e) => dragKeys([ref], e.shiftKey || e.ctrlKey || e.metaKey)(e)}
@@ -734,7 +822,7 @@ export function AnimTimeline() {
               );
             })}
             {/* 音效轨 */}
-            <div className="mt-1 flex items-center border-t border-divider pt-1" style={{ height: ROW_H + 4 }} data-testid="anim-sound-track">
+            {!inside && <div className="mt-1 flex items-center border-t border-divider pt-1" style={{ height: ROW_H + 4 }} data-testid="anim-sound-track">
               <div className="flex shrink-0 items-center gap-1.5 pr-2 text-xs text-fg-muted" style={{ width: NAME_W }}>
                 <SpeakerHigh size={ICON.xs} className="ml-[22px] shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{t('anim.sounds.track')}</span>
@@ -751,7 +839,7 @@ export function AnimTimeline() {
                     <button
                       key={id}
                       type="button"
-                      aria-label={t('anim.sounds.atLabel', { t: s.at })}
+                      aria-label={t('anim.sounds.atLabel', { t: format(s.at) })}
                       aria-pressed={selSound === id}
                       data-testid="anim-sound"
                       data-sound={id}
@@ -762,7 +850,7 @@ export function AnimTimeline() {
                   );
                 })}
               </div>
-            </div>
+            </div>}
           </div>
           {/* 框选的框 */}
           {box && bodyRef.current && (
@@ -774,7 +862,7 @@ export function AnimTimeline() {
           )}
           {/* 播放头 */}
           <div className={cn('pointer-events-none absolute top-0 bottom-0 z-[2]', (playX < 0 || playX > 1) && 'hidden')} style={{ left: `calc(12px + ${NAME_W}px + (100% - 24px - ${NAME_W}px) * ${playX})` }}>
-            <span className="absolute top-0 bottom-0 w-px bg-primary" data-testid="anim-playhead" />
+            <span className={cn('absolute top-0 bottom-0 w-px', recording ? 'bg-danger' : 'bg-primary')} data-testid="anim-playhead" />
           </div>
         </div>
         </TimelineContextMenu>

@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.versus-screen",
+  "version": "1.0.0",
+  "name": { "zh-CN": "对决", "en": "Versus" },
+  "description": {
+    "zh-CN": "背景斜着分成两种颜色，两张皮肤头像带着名字从两边冲过来在中间撞上，砸下一个“VS”。",
+    "en": "A background split diagonally into two colors; two skin faces with names rush in from both sides, collide in the middle, and a “VS” slams down."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": ["channel", "title", "versus"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "nameA", "type": "text", "label": { "zh-CN": "A 的名字", "en": "Name A" }, "group": "content", "default": { "zh-CN": "史蒂夫", "en": "Steve" }, "maxLength": 24 },
+    { "key": "skinA", "type": "texture", "allowFile": true, "label": { "zh-CN": "A 的皮肤", "en": "Skin A" }, "hint": { "zh-CN": "玩家皮肤图片，取脸和帽子层；默认是史蒂夫。不联网取皮肤", "en": "A player skin image; the face and hat layer are used. Steve by default. Skins are never fetched online" }, "group": "content", "default": "minecraft:entity/player/wide/steve" },
+    { "key": "nameB", "type": "text", "label": { "zh-CN": "B 的名字", "en": "Name B" }, "group": "content", "default": { "zh-CN": "爱丽克斯", "en": "Alex" }, "maxLength": 24 },
+    { "key": "skinB", "type": "texture", "allowFile": true, "label": { "zh-CN": "B 的皮肤", "en": "Skin B" }, "hint": { "zh-CN": "默认是爱丽克斯", "en": "Alex by default" }, "group": "content", "default": "minecraft:entity/player/wide/alex" },
+    { "key": "vsText", "type": "text", "label": { "zh-CN": "中间的字", "en": "Middle text" }, "group": "content", "default": "VS", "maxLength": 8 },
+    { "key": "colorA", "type": "color", "label": { "zh-CN": "A 那边的颜色", "en": "Side A color" }, "group": "look", "default": "#0000AA", "palette": "chat" },
+    { "key": "colorB", "type": "color", "label": { "zh-CN": "B 那边的颜色", "en": "Side B color" }, "group": "look", "default": "#AA0000", "palette": "chat" },
+    { "key": "lineColor", "type": "color", "label": { "zh-CN": "分界线", "en": "Divider" }, "hint": { "zh-CN": "撞上之后亮起来", "en": "Lights up after the collision" }, "group": "look", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "bgOpacity", "type": "number", "label": { "zh-CN": "背景不透明度", "en": "Background opacity" }, "hint": { "zh-CN": "调小可以透出下面的画面", "en": "Lower lets the footage below show through" }, "group": "look", "default": 1, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "headScale", "type": "number", "label": { "zh-CN": "头像大小", "en": "Face size" }, "group": "look", "default": 1, "min": 0.5, "max": 1.4, "step": 0.05, "ui": "slider" },
+    { "key": "shake", "type": "number", "label": { "zh-CN": "抖动", "en": "Shake" }, "group": "look", "default": 1, "min": 0, "max": 2, "step": 0.1, "ui": "slider" },
+    { "key": "flash", "type": "number", "label": { "zh-CN": "白闪", "en": "Flash" }, "group": "look", "default": 1, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "vsColor", "type": "color", "label": { "zh-CN": "VS 的颜色", "en": "VS color" }, "group": "text", "default": "#FFFF55", "palette": "chat" },
+    { "key": "vsFont", "type": "font", "label": { "zh-CN": "VS 的字体", "en": "VS font" }, "group": "text", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "名字的字体", "en": "Name font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "hint": { "zh-CN": "背景推进来、头像冲过来，在这一段结束时撞上", "en": "The background pushes in and the faces rush in, colliding at its end" }, "group": "timing", "default": 0.9, "min": 0.3, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 2.2, "min": 0.6, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 4 },
+    { "key": "impactSound", "type": "sound", "label": { "zh-CN": "撞上", "en": "Impact" }, "group": "sound", "default": "minecraft:block.anvil.land" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "撞上的音量", "en": "Impact volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "vsSound", "type": "sound", "label": { "zh-CN": "VS 落下", "en": "VS lands" }, "group": "sound", "default": "minecraft:entity.player.attack.crit" },
+    { "key": "vsVolume", "type": "number", "label": { "zh-CN": "VS 的音量", "en": "VS volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "explosion", "name": { "zh-CN": "爆炸声、抖得更狠（绿对紫）", "en": "Explosion, harder shake (green vs purple)" }, "params": { "impactSound": "minecraft:entity.generic.explode", "shake": 1.8, "colorA": "#00AA00", "colorB": "#AA00AA" } },
+    { "key": "overlay", "name": { "zh-CN": "半透明背景（叠在画面上）", "en": "Translucent background (over footage)" }, "params": { "bgOpacity": 0.45, "flash": 0.5 } },
+    { "key": "team-match", "name": { "zh-CN": "队伍对决（蓝队、红队）", "en": "Team match (Blue vs Red)" }, "params": { "nameA": { "zh-CN": "蓝队", "en": "Blue Team" }, "nameB": { "zh-CN": "红队", "en": "Red Team" }, "colorA": "#5555FF", "colorB": "#FF5555", "vsColor": "#FFFFFF" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "vsFont": { "family": "embedded:uniform", "bold": true, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "nameFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

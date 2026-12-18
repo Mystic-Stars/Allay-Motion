@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.attendance-calendar",
+  "version": "1.0.0",
+  "name": {"zh-CN":"日历点名","en":"Attendance Calendar"},
+  "description": {"zh-CN":"装订日历逐页落下，六件物品依次出现，人数随进度变化。","en":"Bound pages flip down as six items appear and the headcount changes."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "numbers"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"daily","type":"boolean","label":{"zh-CN":"按换日更新人数","en":"Change count on new day"},"group":"content","default":false},
+    {"key":"day","type":"integer","label":{"zh-CN":"起始日","en":"First day"},"group":"content","default":5,"min":1,"max":30},
+    {"key":"before","type":"integer","label":{"zh-CN":"旧人数","en":"Previous count"},"group":"content","default":100,"min":0,"max":999},
+    {"key":"after","type":"integer","label":{"zh-CN":"新人数","en":"New count"},"group":"content","default":45,"min":0,"max":999},
+    {"key":"label","type":"text","label":{"zh-CN":"人数说明","en":"Count label"},"group":"content","default":{"zh-CN":"剩余人数","en":"Players Left"},"maxLength":40},
+    {"key":"left","type":"text","label":{"zh-CN":"左标题","en":"Left heading"},"group":"content","default":{"zh-CN":"每日活动","en":"DAILY EVENT"},"maxLength":40},
+    {"key":"right","type":"text","label":{"zh-CN":"右标题","en":"Right heading"},"group":"content","default":{"zh-CN":"新日历","en":"NEW CALENDAR"},"maxLength":40},
+    {"key":"slot1","type":"item","label":{"zh-CN":"第 1 格","en":"Slot 1"},"group":"content","default":"minecraft:chest"},
+    {"key":"slot2","type":"item","label":{"zh-CN":"第 2 格","en":"Slot 2"},"group":"content","default":"minecraft:crafting_table"},
+    {"key":"slot3","type":"item","label":{"zh-CN":"第 3 格","en":"Slot 3"},"group":"content","default":"minecraft:netherrack"},
+    {"key":"slot4","type":"item","label":{"zh-CN":"第 4 格","en":"Slot 4"},"group":"content","default":"minecraft:diamond"},
+    {"key":"slot5","type":"item","label":{"zh-CN":"第 5 格","en":"Slot 5"},"group":"content","default":"minecraft:diamond_sword"},
+    {"key":"slot6","type":"item","label":{"zh-CN":"第 6 格","en":"Slot 6"},"group":"content","default":"minecraft:end_portal_frame"},
+    {"key":"headerColor","type":"color","label":{"zh-CN":"装订颜色","en":"Binding"},"group":"look","default":"#B80038"},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.6,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":2.3,"min":0.1,"max":12},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.25,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:item.book.page_turn"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"fewer","name":{"zh-CN":"人数减少","en":"Fewer visitors"},"params":{"daily":true,"before":8,"after":3,"label":{"zh-CN":"到场","en":"Present"}}},
+    {"key":"more","name":{"zh-CN":"人数增加","en":"More visitors"},"params":{"daily":true,"before":4,"after":7,"label":{"zh-CN":"到场","en":"Present"}}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

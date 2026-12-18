@@ -1,23 +1,24 @@
 // 暴露为参数与音效轨的文档操作（docs/animation-editor.md 3.4、3.5）。纯函数，界面和类型化命令共用。
 // 绑定的目标按“图层 id + 字段”寻址（不是数组下标）：图层排序、增删后照样指得对。
 import { z } from 'zod';
-import { keyIndexAt, setValueAt } from './edit';
-import { resolveDoc } from './resolve';
-import { ANIM_PROPS, BINDABLE_TYPES, isKeyed, isParamRef, LAYER_ID_RE, type AnimationDoc, type AnimParam, type AnimParamType, type AnimProp, type AnimSound, type BindingKind } from './schema';
+import { KEY_EPSILON, keyIndexAt, round, setValueAt } from './edit';
+import { resolveDoc, timeShifts } from './resolve';
+import { isRoleProp } from './roles';
+import { MAX_ANIMATION_DURATION, PROP_DEFAULTS, ANIM_PROPS, BINDABLE_TYPES, isKeyed, isParamRef, LAYER_ID_RE, type AnimationDoc, type AnimParam, type AnimParamType, type AnimProp, type AnimSound, type BindingKind } from './schema';
 
 /** 能绑定到参数的地方 */
 export const BindTargetSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('duration') }),
-  z.strictObject({ kind: z.literal('field'), layer: z.string().regex(LAYER_ID_RE), field: z.enum(['block', 'item', 'text', 'color', 'font', 'size', 'width', 'height', 'radius', 'image']) }),
+  z.strictObject({ kind: z.literal('field'), layer: z.string().regex(LAYER_ID_RE), field: z.enum(['block', 'item', 'skin', 'text', 'color', 'font', 'size', 'width', 'height', 'radius', 'image']) }),
   /** 常量属性（没有关键帧的） */
   z.strictObject({ kind: z.literal('prop'), layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS) }),
   /** 某个关键帧的值 */
-  z.strictObject({ kind: z.literal('key'), layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS), t: z.number().min(0).max(30) }),
+  z.strictObject({ kind: z.literal('key'), layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS), t: z.number().min(0).max(MAX_ANIMATION_DURATION) }),
   z.strictObject({ kind: z.literal('sound'), sound: z.string().regex(LAYER_ID_RE) }),
 ]);
 export type BindTarget = z.infer<typeof BindTargetSchema>;
 
-const FIELD_KIND: Record<string, BindingKind> = { block: 'block', item: 'item', text: 'text', color: 'color', font: 'font', size: 'number', width: 'number', height: 'number', radius: 'number', image: 'texture' };
+const FIELD_KIND: Record<string, BindingKind> = { block: 'block', item: 'item', skin: 'skin', text: 'text', color: 'color', font: 'font', size: 'number', width: 'number', height: 'number', radius: 'number', image: 'texture' };
 
 export function targetKind(target: BindTarget): BindingKind {
   switch (target.kind) {
@@ -45,7 +46,12 @@ export function readTarget(doc: AnimationDoc, target: BindTarget): unknown {
   if (!layer) return undefined;
   if (target.kind === 'field') return (layer as Record<string, unknown>)[target.field];
   const track = layer.props[target.prop];
-  if (target.kind === 'prop') return isKeyed(track) ? undefined : (track ?? undefined);
+  if (target.kind === 'prop') {
+    if (isKeyed(track) || layer.links?.[target.prop]) return undefined;
+    // 新角色未写入姿势轨时，直接暴露为参数也要保留检查器里的默认值（例如步幅为 1）。
+    if (isRoleProp(target.prop) && (layer.type === 'player' || layer.type === 'entity')) return track ?? PROP_DEFAULTS[target.prop];
+    return track;
+  }
   const i = keyIndexAt(track, target.t);
   return i >= 0 && isKeyed(track) ? track.keys[i]!.v : undefined;
 }
@@ -135,7 +141,7 @@ export function exposeAsParam(doc: AnimationDoc, target: BindTarget, label: stri
     }
     case 'duration': {
       const v = typeof value === 'number' ? value : 1;
-      param = { key, label, type: 'duration', default: v, min: Math.min(v, 0.1), max: Math.max(v, 30) };
+      param = { key, label, type: 'duration', default: v, min: Math.min(v, 0.1), max: Math.max(v, MAX_ANIMATION_DURATION) };
       break;
     }
     case 'font':
@@ -215,7 +221,7 @@ export function nextSoundId(doc: AnimationDoc): string {
 }
 
 export const SoundPatchSchema = z.strictObject({
-  at: z.number().min(0).max(30).optional(),
+  at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(),
   sound: z.string().max(256).optional(),
   gain: z.number().min(0).max(2).optional(),
   rate: z.number().min(0.5).max(2).nullable().optional(),
@@ -252,12 +258,14 @@ export function isAnimProp(x: string): x is AnimProp {
  * 在 t 时刻把图层的几个属性设成这些值（预览里拖动、缩放、旋转用）：绑定到参数的常量或关键帧值改参数的默认值，
  * 有关键帧的自动落关键帧（同检查器），常量直接改。一次返回一份新文档（一步撤销）。
  */
-export function setPropValues(doc: AnimationDoc, layerId: string, values: Partial<Record<AnimProp, number>>, t: number): AnimationDoc | null {
+export function setPropValues(doc: AnimationDoc, layerId: string, values: Partial<Record<AnimProp, number>>, t: number, record?: { inside: string | null }): AnimationDoc | null {
+  // 时间轴视图里的局部零点包含未进入的父组合偏移。新轨先保留原值，避免录制覆盖先前的画面。
+  const shift = record ? timeShifts(doc, record.inside).get(layerId) ?? 0 : undefined;
   let next = structuredClone(doc);
   const layer = next.layers.find((l) => l.id === layerId);
   if (!layer) return null;
   for (const [prop, value] of Object.entries(values) as [AnimProp, number][]) {
-    if (!Number.isFinite(value)) continue;
+    if (!Number.isFinite(value) || layer.links?.[prop]) continue;
     const track = layer.props[prop];
     if (isParamRef(track)) {
       next = updateParam(next, track.$param, { default: value } as never) ?? next;
@@ -269,7 +277,22 @@ export function setPropValues(doc: AnimationDoc, layerId: string, values: Partia
       continue;
     }
     const l = next.layers.find((x) => x.id === layerId)!;
-    l.props[prop] = setValueAt(l.props[prop], t, value);
+    writeNumericTrack(l, prop, value, t, shift);
   }
   return next;
+}
+
+/** 只写已检查过绑定的轨道。时间轴上的入点已含父合成偏移。 */
+export function writeNumericTrack(layer: AnimationDoc['layers'][number], prop: AnimProp, value: number, t: number, shift?: number): void {
+  const track = layer.props[prop];
+  if (shift === undefined || isKeyed(track)) {
+    layer.props[prop] = setValueAt(track, t, value);
+    return;
+  }
+  const old = track ?? PROP_DEFAULTS[prop];
+  if (isParamRef(old) || round(value) === old) return;
+  const zero = Math.max(shift, layer.from ?? shift);
+  const keys = t - zero < KEY_EPSILON ? [] : [{ t: zero, v: old }];
+  keys.push({ t: Math.max(t, zero), v: round(value) });
+  layer.props[prop] = { keys };
 }

@@ -1,6 +1,6 @@
 // 时间轴的标记点和工作区范围（docs/animation-editor.md 6.7）。都只是编辑用的：存在文档里（跟着工程、撤销、代码视图），
 // 画面不用它们（Worker 里的运行时不读）。标记是吸附点、可以跳过去；工作区是预览循环播放的范围。纯函数。
-import type { AnimationDoc } from './schema';
+import type { AnimationDoc, TagColor } from './schema';
 
 export type Marker = NonNullable<AnimationDoc['markers']>[number];
 
@@ -35,7 +35,24 @@ export function renameMarker(doc: AnimationDoc, id: string, label: string): Anim
   const markers = doc.markers ?? [];
   if (!markers.some((m) => m.id === id)) return null;
   const clean = label.trim().slice(0, 60);
-  return { ...doc, markers: markers.map((m) => (m.id === id ? (clean ? { ...m, label: clean } : { id: m.id, t: m.t }) : m)) };
+  const next = structuredClone(doc);
+  const marker = next.markers!.find((m) => m.id === id)!;
+  if (clean) marker.label = clean;
+  else delete marker.label;
+  return next;
+}
+
+export function setTagColor(doc: AnimationDoc, kind: 'marker' | 'layer', id: string, color: TagColor | null, layers: readonly string[] = []): AnimationDoc | null {
+  const ids = new Set(kind === 'layer' ? [id, ...layers] : [id]);
+  const next = structuredClone(doc);
+  const items = (kind === 'marker' ? next.markers ?? [] : next.layers).filter((item) => ids.has(item.id));
+  if (items.length !== ids.size) return null;
+  if (items.every((item) => item.tagColor === (color ?? undefined))) return doc;
+  for (const item of items) {
+    if (color) item.tagColor = color;
+    else delete item.tagColor;
+  }
+  return next;
 }
 
 export function removeMarker(doc: AnimationDoc, id: string): AnimationDoc | null {

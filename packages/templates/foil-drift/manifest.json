@@ -1,0 +1,259 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.foil-drift",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "纸片浮光",
+    "en": "Foil drift"
+  },
+  "description": {
+    "zh-CN": "三件物品先后弹出来排成一排，一上一下地浮动，背后透着一圈物品颜色的柔和光晕，最后先后缩没。",
+    "en": "Three items pop up in a row, bob up and down in a wave with a soft halo in their own colours, then shrink away one after another."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "左边的物品",
+        "en": "Left item"
+      },
+      "group": "content",
+      "default": "minecraft:golden_chestplate",
+      "hint": {
+        "zh-CN": "留空不放",
+        "en": "Leave empty for none"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "中间的物品",
+        "en": "Middle item"
+      },
+      "group": "content",
+      "default": "minecraft:golden_leggings",
+      "hint": {
+        "zh-CN": "留空不放",
+        "en": "Leave empty for none"
+      }
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "右边的物品",
+        "en": "Right item"
+      },
+      "group": "content",
+      "default": "minecraft:golden_helmet",
+      "hint": {
+        "zh-CN": "留空不放",
+        "en": "Leave empty for none"
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "glow",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "光晕",
+        "en": "Halo"
+      },
+      "group": "look",
+      "default": true,
+      "hint": {
+        "zh-CN": "物品背后按它自己的颜色透出一圈柔光（方块这类没有）",
+        "en": "A soft glow in the item's own colours (not for blocks)"
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.608,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.175,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.325,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup",
+      "hint": {
+        "zh-CN": "每件物品出现时各响一次",
+        "en": "Plays as each item appears"
+      }
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "diamond",
+      "name": {
+        "zh-CN": "钻石套",
+        "en": "Diamond set"
+      },
+      "params": {
+        "item1": "minecraft:diamond_chestplate",
+        "item2": "minecraft:diamond_leggings",
+        "item3": "minecraft:diamond_helmet"
+      }
+    },
+    {
+      "key": "netherite",
+      "name": {
+        "zh-CN": "下界合金套",
+        "en": "Netherite set"
+      },
+      "params": {
+        "item1": "minecraft:netherite_chestplate",
+        "item2": "minecraft:netherite_leggings",
+        "item3": "minecraft:netherite_helmet"
+      }
+    },
+    {
+      "key": "matte",
+      "name": {
+        "zh-CN": "无光晕",
+        "en": "No halo"
+      },
+      "params": {
+        "glow": false
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

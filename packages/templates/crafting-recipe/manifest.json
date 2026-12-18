@@ -1,0 +1,75 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.crafting-recipe",
+  "version": "1.0.0",
+  "name": { "zh-CN": "合成", "en": "Crafting" },
+  "description": {
+    "zh-CN": "工作台界面：材料一个个放进九宫格，结果格里出现成品，最后成品被拿走。配方照游戏的写法用字母填。",
+    "en": "The crafting table screen: ingredients drop into the 3 × 3 grid one by one, the result appears in the output slot and is taken out. The recipe is written with letters, like the game's recipe files."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "crafting", "items", "container"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "pattern", "type": "text", "label": { "zh-CN": "配方", "en": "Recipe" }, "hint": { "zh-CN": "最多 3 行、每行 3 个字：A–D 是下面四种材料，“.” 或空格是空格子（和游戏配方文件的写法一样）", "en": "Up to 3 lines of 3 characters: A–D are the four ingredients below, “.” or a space is an empty slot (as in the game's recipe files)" }, "group": "content", "default": "AAA\n.B.\n.B.", "maxLength": 20, "multiline": true },
+    { "key": "keyA", "type": "item", "label": { "zh-CN": "材料 A", "en": "Ingredient A" }, "group": "content", "default": "minecraft:diamond" },
+    { "key": "keyB", "type": "item", "label": { "zh-CN": "材料 B", "en": "Ingredient B" }, "group": "content", "default": "minecraft:stick" },
+    { "key": "keyC", "type": "item", "label": { "zh-CN": "材料 C", "en": "Ingredient C" }, "hint": { "zh-CN": "配方里没有 C 时不用", "en": "Unused when the recipe has no C" }, "group": "content", "default": "minecraft:egg" },
+    { "key": "keyD", "type": "item", "label": { "zh-CN": "材料 D", "en": "Ingredient D" }, "hint": { "zh-CN": "配方里没有 D 时不用", "en": "Unused when the recipe has no D" }, "group": "content", "default": "minecraft:wheat" },
+    { "key": "result", "type": "item", "label": { "zh-CN": "成品", "en": "Result" }, "group": "content", "default": "minecraft:diamond_pickaxe" },
+    { "key": "count", "type": "integer", "label": { "zh-CN": "成品数量", "en": "Result count" }, "hint": { "zh-CN": "大于 1 时在成品右下角显示", "en": "Shown at the bottom right of the result when above 1" }, "group": "content", "default": 1, "min": 1, "max": 64, "ui": "field" },
+    {
+      "key": "placeOrder",
+      "type": "enum",
+      "label": { "zh-CN": "放材料的顺序", "en": "Placing order" },
+      "hint": { "zh-CN": "同种一起放：像游戏里按住鼠标拖着分放；按格子：从左到右、从上到下", "en": "By ingredient: like dragging a stack across slots in the game; by slot: left to right, top to bottom" },
+      "group": "content",
+      "default": "byMaterial",
+      "ui": "pattern",
+      "options": [
+        { "value": "byMaterial", "label": { "zh-CN": "同种一起放", "en": "By ingredient" }, "pattern": [0, 0.07, 0.13, 0.2, 0.6, 0.67, 0.73, 0.8, 0.27, 0.33, 0.4, 0.47, 0.8, 0.87, 0.93, 1] },
+        { "value": "bySlot", "label": { "zh-CN": "按格子", "en": "By slot" }, "pattern": [0, 0.07, 0.13, 0.2, 0.27, 0.33, 0.4, 0.47, 0.53, 0.6, 0.67, 0.73, 0.8, 0.87, 0.93, 1] }
+      ]
+    },
+    { "key": "takeResult", "type": "boolean", "label": { "zh-CN": "拿走成品", "en": "Take the result" }, "hint": { "zh-CN": "结束前拿走成品，九宫格里的材料随之用掉（桶装的材料留下空桶）", "en": "Takes the result before the end, using up the ingredients (buckets are left behind empty)" }, "group": "content", "default": true },
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "合成", "en": "Crafting" }, "maxLength": 40 },
+    { "key": "inventoryLabel", "type": "text", "label": { "zh-CN": "物品栏标签", "en": "Inventory label" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "物品栏", "en": "Inventory" }, "maxLength": 40 },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "标签字体", "en": "Label font" }, "hint": { "zh-CN": "标题和“物品栏”；游戏里是深灰字、不带阴影", "en": "Title and “Inventory”; dark grey without a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": false } },
+    { "key": "countFont", "type": "font", "label": { "zh-CN": "数量字体", "en": "Count font" }, "hint": { "zh-CN": "游戏里物品数量是白字、带阴影", "en": "Item counts are white with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "recipeBook", "type": "boolean", "label": { "zh-CN": "配方书按钮", "en": "Recipe book button" }, "hint": { "zh-CN": "九宫格左边的绿色小书", "en": "The small green book left of the grid" }, "group": "layout", "default": true },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "center", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "hint": { "zh-CN": "界面从略小放大并淡入（游戏里是直接打开的）", "en": "The screen grows in slightly and fades in (it simply opens in the game)" }, "group": "timing", "default": 0.2, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "放材料、出成品、拿走都在这一段里；放不下时缩短放材料的间隔", "en": "Placing, the result and taking it all happen here; the placing interval shrinks to fit" }, "group": "timing", "default": 3.5, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.2, "min": 0.05, "max": 3 },
+    { "key": "placeInterval", "type": "duration", "label": { "zh-CN": "放材料的间隔", "en": "Placing interval" }, "group": "timing", "default": 0.15, "min": 0.03, "max": 1 },
+    { "key": "placeSound", "type": "sound", "label": { "zh-CN": "放材料音效", "en": "Place sound" }, "hint": { "zh-CN": "每放一个材料播放一次（最多 12 次）；游戏里放物品没有声音，这里借用按钮的点击声", "en": "Plays for each ingredient (at most 12 times); placing items is silent in the game, so the button click is borrowed" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "placeVolume", "type": "number", "label": { "zh-CN": "放材料音量", "en": "Place volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "takeSound", "type": "sound", "label": { "zh-CN": "拿走音效", "en": "Take sound" }, "hint": { "zh-CN": "拿走成品的那一刻播放；游戏里拿成品没有声音，这里借用捡起物品的声音", "en": "Plays when the result is taken; the game is silent here, so the item pickup sound is borrowed" }, "group": "sound", "default": "minecraft:entity.item.pickup", "visibleWhen": { "key": "takeResult", "equals": true } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "拿走音量", "en": "Take volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "takeResult", "equals": true } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "diamond-pickaxe", "name": { "zh-CN": "钻石镐", "en": "Diamond pickaxe" }, "params": { "pattern": "AAA\n.B.\n.B.", "keyA": "minecraft:diamond", "keyB": "minecraft:stick", "result": "minecraft:diamond_pickaxe", "count": 1 } },
+    { "key": "cake", "name": { "zh-CN": "蛋糕（留下空桶）", "en": "Cake (buckets left behind)" }, "params": { "pattern": "AAA\nBCB\nDDD", "keyA": "minecraft:milk_bucket", "keyB": "minecraft:sugar", "keyC": "minecraft:egg", "keyD": "minecraft:wheat", "result": "minecraft:cake", "count": 1, "hold": 4.5 } },
+    { "key": "tnt", "name": { "zh-CN": "TNT（按格子放）", "en": "TNT (slot by slot)" }, "params": { "pattern": "ABA\nBAB\nABA", "keyA": "minecraft:gunpowder", "keyB": "minecraft:sand", "result": "minecraft:tnt", "count": 1, "placeOrder": "bySlot", "placeInterval": 0.12 } },
+    { "key": "torch", "name": { "zh-CN": "火把 ×4", "en": "Torches ×4" }, "params": { "pattern": ".A.\n.B.", "keyA": "minecraft:coal", "keyB": "minecraft:stick", "result": "minecraft:torch", "count": 4, "hold": 2.5 } },
+    { "key": "show-result", "name": { "zh-CN": "只展示配方（不拿走）", "en": "Show the recipe (no taking)" }, "params": { "takeResult": false, "hold": 4 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "labelFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": false, "outline": null }, "countFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

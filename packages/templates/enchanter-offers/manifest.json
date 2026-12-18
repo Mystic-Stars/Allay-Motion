@@ -1,0 +1,300 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.enchanter-offers",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "书台三选",
+    "en": "Enchanter Offers"
+  },
+  "description": {
+    "zh-CN": "原版风格的面板滑上来，附魔书和物品升进两边的格子，箭头变蓝，光标点一下铁砧，附魔后的物品从中间格升上来。",
+    "en": "A vanilla-style panel slides up; the book and the item rise into the side slots, the arrows fill blue, the cursor clicks the anvil and the enchanted result rises into the middle slot."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "book",
+      "type": "item",
+      "label": {
+        "zh-CN": "左格（附魔书）",
+        "en": "Left slot (book)"
+      },
+      "group": "content",
+      "default": "minecraft:enchanted_book"
+    },
+    {
+      "key": "target",
+      "type": "item",
+      "label": {
+        "zh-CN": "右格（要附魔的物品）",
+        "en": "Right slot (item)"
+      },
+      "group": "content",
+      "default": "minecraft:crossbow"
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "label": {
+        "zh-CN": "成品",
+        "en": "Result"
+      },
+      "group": "content",
+      "default": "minecraft:crossbow"
+    },
+    {
+      "key": "glint",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "成品带附魔光效",
+        "en": "Result glint"
+      },
+      "group": "content",
+      "default": true
+    },
+    {
+      "key": "station",
+      "type": "item",
+      "label": {
+        "zh-CN": "工作台图标",
+        "en": "Station icon"
+      },
+      "group": "content",
+      "default": "minecraft:anvil"
+    },
+    {
+      "key": "panelColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "面板底色",
+        "en": "Panel colour"
+      },
+      "group": "look",
+      "default": "#C6C6C6"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.2,
+      "min": 0.1,
+      "max": 4
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.933333333333333,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.1,
+      "min": 0.1,
+      "max": 4
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "成品音效",
+        "en": "Result sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "placeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放入音效",
+        "en": "Place sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "placeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "放入音量",
+        "en": "Place volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "clickSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "点击音效",
+        "en": "Click sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.anvil.use"
+    },
+    {
+      "key": "clickVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "点击音量",
+        "en": "Click volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "sword",
+      "name": {
+        "zh-CN": "附魔剑",
+        "en": "Enchanted sword"
+      },
+      "params": {
+        "target": "minecraft:diamond_sword",
+        "result": "minecraft:diamond_sword"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

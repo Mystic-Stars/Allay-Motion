@@ -1,7 +1,9 @@
 // T-REV：评审截图工具（scripts/review-templates.ts）里不依赖 Electron 的部分：参数解析、时刻选取、构建是否最新、
 // 版本目录的识别和镜像、写给应用的设置、缩放与合成、联络图的版式、报告的合并和 index.html。
 // 不读本机的游戏文件：要游戏目录的测试在临时目录里拼一个假的（空 jar、几行版本 JSON），只是测试数据。
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { reviewDigest } from '../../apps/desktop/src/renderer/review-digest';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -44,6 +46,7 @@ import {
   unifontRenderer,
   unionBBox,
   UsageError,
+  writeSheets,
   type ReportFile,
   type ReportTemplate,
   type RunRecord,
@@ -108,6 +111,9 @@ describe('T-REV 评审截图工具', () => {
     expect(parseArgs(['--no-assets']).source).toEqual({ kind: 'none' });
     expect(parseArgs(['-h']).help).toBe(true);
     expect(parseArgs(['--help']).source).toBeNull();
+    // --font 可以给多次，路径按当前目录展开；默认没有
+    expect(o.fonts).toEqual([]);
+    expect(parseArgs(['--no-assets', '--font', 'a.ttf', '--font=b.otf']).fonts).toEqual([resolve('a.ttf'), resolve('b.otf')]);
 
     const bad = [
       [],
@@ -125,6 +131,8 @@ describe('T-REV 评审截图工具', () => {
       ['--no-assets', '--at', '150%'],
       ['--no-assets', '--at', ','],
       ['--no-assets', '--out'],
+      ['--no-assets', '--font'],
+      ['--no-assets', '--font', '--presets'],
       ['--no-assets', '--out', '--presets'],
       ['--no-assets', '--presets=yes'],
       ['--no-assets', '--lang', 'en', '--lang', 'zh-CN'],
@@ -158,6 +166,48 @@ describe('T-REV 评审截图工具', () => {
       { slot: '1s+50%+f60', slotId: 's1+p50+f60', index: 60, t: 1 },
       { slot: '99s+f500', slotId: 's99+f500', index: 120, t: 2 },
     ]);
+  });
+
+  test('T-REV-3a 指定保序时按首次出现的顺序渲染，默认仍按帧号排序', () => {
+    const args = ['--no-assets', '--at', 'f690,f642,f120,2s,f282'];
+    const frames = (argv: string[]) => {
+      const o = parseArgs(argv);
+      return pickShots(o.shots, 14, 60, null, o.shotOrder);
+    };
+    expect(frames(args).map(s => s.index)).toEqual([120, 282, 642, 690]);
+    const requested = frames([...args, '--keep-order']);
+    expect(requested.map(s => s.index)).toEqual([690, 642, 120, 282]);
+    expect(requested[2]).toEqual({ slot: 'f120+2s', slotId: 'f120+s2', index: 120, t: 2 });
+    expect(pickShots(null, 2, 60, 1, 'first')).toEqual(pickShots(null, 2, 60, 1));
+  });
+
+  test('T-REV-3b 同一实例回取相同帧时保留每次请求，剪辑点缺失时仍跳过', () => {
+    const args = ['--no-assets', '--replay', '--at'];
+    const o = parseArgs([...args, 'f131,f120,cut,f131,2s,f120']);
+    const shots = pickShots(o.shots, 14, 60, null, o.shotOrder);
+    expect(shots.map(s => s.index)).toEqual([131, 120, 131, 120, 120]);
+    expect(shots.map(s => s.slotId)).toEqual(['f131', 'f120', 'f131', 's2', 'f120']);
+    expect(shots[0]).toEqual(shots[2]);
+    expect(parseArgs([...args, Array(64).fill('f1').join(',')]).shots).toHaveLength(64);
+    expect(() => parseArgs([...args, Array(65).fill('f1').join(',')])).toThrow(UsageError);
+    expect(() => parseArgs(['--no-assets', '--replay'])).toThrow(UsageError);
+  });
+
+  test('T-REV-3c 编码前摘要只读取当前帧，独立保留原始 RGBA 和完全不透明的像素', async () => {
+    const bytes = Uint8Array.of(71, 72, 49, 33, 4, 255, 17, 19, 21, 30, 1, 2, 3, 0, 99);
+    const original = bytes.slice();
+    const frame = bytes.subarray(2, 14);
+    const hash = (a: Uint8Array) => createHash('sha256').update(a).digest('hex');
+    const result = await reviewDigest(frame);
+    expect(bytes).toEqual(original);
+    expect(result.rgba).toBe(hash(original.subarray(2, 14)));
+    expect(result.opaque).toBe(hash(Uint8Array.of(49, 33, 4, 255, 0, 0, 0, 0, 0, 0, 0, 0)));
+    frame[5] = 27;
+    const partial = await reviewDigest(frame);
+    expect(partial.rgba).not.toBe(result.rgba);
+    expect(partial.opaque).toBe(result.opaque);
+    frame[2] = 5;
+    expect((await reviewDigest(frame)).opaque).not.toBe(result.opaque);
   });
 
   test('T-REV-4 构建是否最新：缺任何一个产物是没构建；最旧的产物比最新的源码旧是过期', () => {
@@ -280,6 +330,24 @@ describe('T-REV 评审截图工具', () => {
     expect(wrapped.cell(0, 2)).toEqual({ x: wrapped.cell(0, 0).x, y: wrapped.cell(0, 0).y + SHEET.captionHeight + 50 + SHEET.pad });
     const sheet = composeSheet('t', 100, 50, [{ label: [], cells: Array.from({ length: 6 }, () => ({ image: blank(100, 50, [0, 0, 255]), caption: '' })) }], null, SHEET.pad * 2 + SHEET.labelWidth + 2 * (100 + SHEET.pad));
     expect([sheet.width, sheet.height]).toEqual([wrapped.width, wrapped.height]);
+  });
+
+  test('T-REV-10a 预览崩溃且没有任何截图时仍能写错误联络图，保留原始失败', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'allay-review-empty-'));
+    try {
+      const failed = run({ preview: { status: 'crashed', warnings: [] }, duration: null, error: '预览没有装载成功（crashed）' });
+      const template = tpl('empty', '2026-12-16T00:00:00.000Z', [failed]);
+      const lines: string[] = [];
+      const sheet = writeSheets(dir, template, '16:9', [{ run: failed, cells: [] }], {
+        lineHeight: 16, measure: s => s.length, draw: (_img, _x, _y, text) => { lines.push(text); },
+      }, 'test');
+      expect(lines.some(s => s.includes('crashed'))).toBe(true);
+      expect(sheet).toEqual({ aspect: '16:9', contact: 'empty/contact-16x9.png', detail: null, detailScale: null });
+      expect(readFileSync(join(dir, sheet.contact!)).subarray(1, 4).toString()).toBe('PNG');
+      expect(summarize([template])).toMatchObject({ frames: 0, errors: 1 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('T-REV-11 参数组与报告：默认参数加自带预设；合并时这次截了的模板整条换掉，来源或语言不同就拒绝；汇总缺的贴图', () => {

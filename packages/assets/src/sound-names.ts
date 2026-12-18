@@ -33,7 +33,7 @@ export function mergeLangTables(bottomToTop: readonly LangTable[]): Map<string, 
 }
 
 /** 选择器里的分类。按事件 ID 路径的第一段；认不出时看第一个变体的文件路径（sounds/ 之后的第一段），再不行归“其他” */
-export const SOUND_CATEGORIES = ['ambient', 'block', 'enchant', 'entity', 'event', 'item', 'music', 'music_disc', 'particle', 'ui', 'weather', 'other'] as const;
+export const SOUND_CATEGORIES = ['ambient', 'block', 'enchant', 'entity', 'event', 'item', 'music', 'music_disc', 'particle', 'ui', 'weather', 'dungeons', 'other'] as const;
 export type SoundCategory = (typeof SOUND_CATEGORIES)[number];
 
 const CATEGORY_ALIASES: Readonly<Record<string, SoundCategory>> = {
@@ -57,6 +57,8 @@ const CATEGORY_ALIASES: Readonly<Record<string, SoundCategory>> = {
   gui: 'ui',
   random: 'ui',
   weather: 'weather',
+  // 内置层的地下城模板自建音效 allay:dungeons.*（docs/template-catalog-dungeons.md P-D6）
+  dungeons: 'dungeons',
 };
 
 function firstSegment(s: string, sep: RegExp): string {

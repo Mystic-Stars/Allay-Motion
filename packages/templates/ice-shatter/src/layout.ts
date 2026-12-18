@@ -1,5 +1,6 @@
 // 014 冰封碎裂：结冰的先后、裂纹扩散、碎片什么时候飞、碎片的几何（泰森多边形，共用顶点合并成一张不漏缝的网）。
 // 不依赖 ctx 的纯函数，验收测试直接导入。
+import { fbm, rand2 } from '../../_lib/src/shader-hash';
 import { polygonCentroid, voronoiCells, type Point } from './voronoi';
 
 export interface Rng {
@@ -16,6 +17,32 @@ export function freezeThreshold(a: number): number {
   if (a <= 0) return -FREEZE_MARGIN;
   if (a >= 1) return 1 + FREEZE_MARGIN;
   return a * (1 + 2 * FREEZE_MARGIN) - FREEZE_MARGIN;
+}
+
+/**
+ * 结冰场：进入阶段每一格（冰的一个像素，texel = blockSize / 16，格子对齐到舞台原点）什么时候冻上。
+ * f = 0.82 × 离画面边多近（边上 0、正中 1）+ 0.18 × 分形噪声，钳到 [0, 1]；另有前沿白霜里的闪点（约 1.5% 的格子）。
+ * 在 setup 里算好存进贴图（R 结冰场、G 闪点），着色器每个像素只读一次，不用自己算分形噪声（核显上省下几毫秒）。
+ * 散列和噪声同着色器（shader-hash.ts），画面和原来在着色器里算的一样。范围比画面四边各多一格。
+ */
+export function freezeField(halfW: number, halfH: number, texel: number, seed: number): { data: Float32Array; x0: number; y0: number; cols: number; rows: number } {
+  const x0 = Math.floor(-halfW / texel) - 1;
+  const y0 = Math.floor(-halfH / texel) - 1;
+  const cols = Math.floor(halfW / texel) + 2 - x0;
+  const rows = Math.floor(halfH / texel) + 2 - y0;
+  const short = Math.min(halfW, halfH);
+  const data = new Float32Array(cols * rows * 2);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const qx = (x0 + i + 0.5) * texel;
+      const qy = (y0 + j + 0.5) * texel;
+      const edge = Math.min(halfW - Math.abs(qx), halfH - Math.abs(qy)) / short;
+      const k = (j * cols + i) * 2;
+      data[k] = Math.min(1, Math.max(0, 0.82 * edge + 0.18 * fbm(qx / 260, qy / 260, seed)));
+      data[k + 1] = rand2(x0 + i, y0 + j, (seed ^ 0x77) >>> 0) >= 0.985 ? 1 : 0;
+    }
+  }
+  return { data, x0, y0, cols, rows };
 }
 
 /** 退出阶段的进度 b → 裂纹扩散到的半径（相对撞击点到最远处的距离，0–1.1） */

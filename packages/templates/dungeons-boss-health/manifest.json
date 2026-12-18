@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-boss-health",
+  "version": "1.0.0",
+  "name": { "zh-CN": "Boss 血条", "en": "Boss Health" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：屏幕上方居中的 Boss 血条，名字在条的上方。出现时从中间往两边展开；挨打时血条立刻缩短，后面一段亮色的残血慢慢跟上；条上的白点是阶段分界。",
+    "en": "Minecraft Dungeons style: a boss health bar at the top centre with the name above it. It unfolds from the middle; on a hit the bar drops at once and a lighter trail catches up; white dots mark the phases."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "hud", "boss"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "health", "label": { "zh-CN": "血量", "en": "Health" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "name", "type": "text", "label": { "zh-CN": "名字", "en": "Name" }, "hint": { "zh-CN": "Boss 的名字，显示在条的上方", "en": "The boss name, shown above the bar" }, "group": "content", "default": { "zh-CN": "腐化大锅", "en": "Corrupted Cauldron" }, "maxLength": 60 },
+    { "key": "phases", "type": "number", "label": { "zh-CN": "阶段数", "en": "Phases" }, "hint": { "zh-CN": "条上的白点把条分成几段；1 是没有白点", "en": "How many segments the white dots split the bar into; 1 means no dots" }, "group": "health", "default": 3, "min": 1, "max": 6, "step": 1 },
+    { "key": "from", "type": "number", "label": { "zh-CN": "起始血量", "en": "Health from" }, "hint": { "zh-CN": "0 是空、1 是满", "en": "0 is empty, 1 is full" }, "group": "health", "default": 1, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "to", "type": "number", "label": { "zh-CN": "挨打后的血量", "en": "Health after the hit" }, "group": "health", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "changeAt", "type": "number", "label": { "zh-CN": "挨打时刻", "en": "Hit at" }, "hint": { "zh-CN": "从停留开始算的秒数", "en": "Seconds after the stay begins" }, "group": "health", "default": 0.8, "min": 0, "max": 20, "step": 0.05 },
+    { "key": "trailDelay", "type": "number", "label": { "zh-CN": "残血停顿", "en": "Trail delay" }, "hint": { "zh-CN": "挨打后亮色残血先停多久再开始缩（凭记忆约 0.5 秒）", "en": "How long the light trail waits before shrinking (about 0.5 s from memory)" }, "group": "health", "default": 0.5, "min": 0, "max": 3, "step": 0.05 },
+    { "key": "trailDuration", "type": "number", "label": { "zh-CN": "残血追上用时", "en": "Trail catch-up" }, "group": "health", "default": 0.6, "min": 0.05, "max": 3, "step": 0.05 },
+    { "key": "nameColor", "type": "color", "label": { "zh-CN": "名字颜色", "en": "Name color" }, "group": "text", "default": "#FFFFFF" },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "名字字体", "en": "Name font" }, "hint": { "zh-CN": "游戏里名字是一种粗的像素风字体，带投影；默认用游戏字体加 Unifont 近似", "en": "The game uses a bold pixel-style font with a shadow; the default approximates it with the game font plus Unifont" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p、界面缩放 100% 时的大小；画幅放不下时自动缩小", "en": "1 is the in-game size at 1080p and 100% HUD scale; shrinks automatically when it does not fit" }, "group": "layout", "default": 1, "min": 0.3, "max": 2.5, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "展开", "en": "Unfold" }, "group": "timing", "default": 0.5, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3, "min": 0.1, "max": 24 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "appearSound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "hint": { "zh-CN": "血条出现时播放（地下城里是 Boss 的低音，这里用 Java 版的袭击号角代替）", "en": "Plays when the bar appears (a stand-in from Java Edition for the boss sting)" }, "group": "sound", "default": "minecraft:event.raid.horn" },
+    { "key": "hitSound", "type": "sound", "label": { "zh-CN": "挨打音效", "en": "Hit sound" }, "hint": { "zh-CN": "挨打那一下播放；留空不放", "en": "Plays on the hit; leave empty for none" }, "group": "sound", "default": null },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "展开", "en": "Unfold" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "cauldron", "name": { "zh-CN": "腐化大锅（三阶段，掉一段血）", "en": "Corrupted Cauldron (3 phases, one hit)" }, "params": { "name": { "zh-CN": "腐化大锅", "en": "Corrupted Cauldron" }, "phases": 3, "from": 1, "to": 0.6 } },
+    { "key": "arch-illager", "name": { "zh-CN": "邪恶村民首领（单阶段，满血登场）", "en": "Arch-Illager (single phase, full health)" }, "params": { "name": { "zh-CN": "邪恶村民首领", "en": "Arch-Illager" }, "phases": 1, "from": 1, "to": 1 } },
+    { "key": "last-phase", "name": { "zh-CN": "最后一段（快空了）", "en": "Last phase (almost gone)" }, "params": { "from": 0.3, "to": 0.08, "changeAt": 0.4 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "nameFont": { "family": "embedded:uniform", "shadow": true } } }
+  ]
+}

@@ -1,0 +1,366 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.blank-survey-sheet",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "展纸留白",
+    "en": "Blank Survey Sheet"
+  },
+  "description": {
+    "zh-CN": "长卷上升展开，中间的物品放大移到左侧，卷轴在右侧重新展开说明。",
+    "en": "A scroll opens. Its central item moves left and a second panel opens on the right."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Heading"
+      },
+      "group": "content",
+      "default": "Main Text",
+      "maxLength": 40
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Heading font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:blaze_rod"
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 2",
+        "en": "Item 2"
+      },
+      "group": "content",
+      "default": "minecraft:mace"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 3",
+        "en": "Item 3"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_shard"
+    },
+    {
+      "key": "item4",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 4",
+        "en": "Item 4"
+      },
+      "group": "content",
+      "default": "minecraft:chest"
+    },
+    {
+      "key": "item5",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 5",
+        "en": "Item 5"
+      },
+      "group": "content",
+      "default": "minecraft:potion"
+    },
+    {
+      "key": "line1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明上行",
+        "en": "First line"
+      },
+      "group": "content",
+      "default": "- This is a",
+      "maxLength": 40
+    },
+    {
+      "key": "line2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明下行",
+        "en": "Second line"
+      },
+      "group": "content",
+      "default": "description (1)",
+      "maxLength": 40
+    },
+    {
+      "key": "line3",
+      "type": "text",
+      "label": {
+        "zh-CN": "补充说明",
+        "en": "Last line"
+      },
+      "group": "content",
+      "default": "- Description 2",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "background",
+      "type": "texture",
+      "label": {
+        "zh-CN": "背景图",
+        "en": "Backdrop"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "paper",
+      "type": "color",
+      "label": {
+        "zh-CN": "纸色",
+        "en": "Parchment"
+      },
+      "group": "look",
+      "default": "#D3BC93"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "文字色",
+        "en": "Text"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.2,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.933333333333334,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.0166666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "turnSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "换幕声",
+        "en": "Scene change"
+      },
+      "group": "sound",
+      "default": "minecraft:block.piston.extend"
+    },
+    {
+      "key": "turnVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "换幕声音量",
+        "en": "Scene change volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "水晶陈列",
+        "en": "Crystal set"
+      },
+      "params": {
+        "item2": "minecraft:amethyst_shard",
+        "item3": "minecraft:diamond"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -5,6 +5,7 @@ import {
   assertLocalDevOrigin,
   devContentSecurityPolicy,
   isRequestAllowed,
+  isPermissionAllowed,
   isTrustedPageUrl,
   redactUrl,
 } from '../../apps/desktop/src/main/security-policy';
@@ -84,5 +85,34 @@ describe('app:// 路径解析', () => {
     'https://renderer/index.html',
   ])('拒绝 %s', (url) => {
     expect(resolveAppPath(root, url)).toBeNull();
+  });
+});
+
+describe('T-ARC-8 1.6 第 4 条：权限请求只放行主窗口主框架的 pointerLock', () => {
+  const main = { mainWindow: true, mainFrame: true, url: 'app://renderer/index.html' };
+  // Electron 45 的 setPermissionRequestHandler 列出的全部权限
+  const ALL = [
+    'ar', 'automatic-fullscreen', 'background-fetch', 'background-sync', 'captured-surface-control', 'clipboard-read', 'clipboard-sanitized-write',
+    'deprecated-sync-clipboard-read', 'display-capture', 'fileSystem', 'fullscreen', 'geolocation', 'geolocation-approximate', 'hand-tracking', 'hid',
+    'idle-detection', 'keyboardLock', 'local-fonts', 'local-network', 'local-network-access', 'loopback-network', 'media', 'mediaKeySystem', 'midi',
+    'midiSysex', 'nfc', 'notifications', 'openExternal', 'payment-handler', 'periodic-background-sync', 'persistent-storage', 'pointerLock',
+    'screen-wake-lock', 'sensors', 'serial', 'smart-card', 'speaker-selection', 'storage-access', 'system-wake-lock', 'top-level-storage-access', 'usb',
+    'vr', 'web-app-installation', 'web-printing', 'window-management', 'unknown',
+  ];
+
+  it('主窗口主框架：只有 pointerLock 放行，其余每一种都拒绝', () => {
+    expect(ALL.filter((p) => isPermissionAllowed(p, main, null))).toEqual(['pointerLock']);
+  });
+
+  it('子框架、别的窗口、外部页面的 pointerLock 都拒绝', () => {
+    expect(isPermissionAllowed('pointerLock', { ...main, mainFrame: false }, null)).toBe(false);
+    expect(isPermissionAllowed('pointerLock', { ...main, mainWindow: false }, null)).toBe(false);
+    expect(isPermissionAllowed('pointerLock', { ...main, url: 'https://example.com/' }, null)).toBe(false);
+    expect(isPermissionAllowed('pointerLock', { ...main, url: 'file:///C:/x.html' }, null)).toBe(false);
+  });
+
+  it('开发模式：开发服务器的页面也算自家页面', () => {
+    expect(isPermissionAllowed('pointerLock', { ...main, url: 'http://localhost:5173/' }, 'http://localhost:5173/')).toBe(true);
+    expect(isPermissionAllowed('pointerLock', { ...main, url: 'http://localhost:5174/' }, 'http://localhost:5173/')).toBe(false);
   });
 });

@@ -1,0 +1,316 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.trade-ticket",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "村庄交易票",
+    "en": "Trade Ticket"
+  },
+  "description": {
+    "zh-CN": "灰色交易票弹出，成本与货物依次出现。可显示第二成本或标为售罄。",
+    "en": "A stone ticket pops up with costs and a result. Add a second cost or mark the offer as sold out."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "costA",
+      "type": "item",
+      "label": {
+        "zh-CN": "主成本",
+        "en": "Primary cost"
+      },
+      "group": "content",
+      "default": "minecraft:emerald"
+    },
+    {
+      "key": "qty",
+      "type": "integer",
+      "label": {
+        "zh-CN": "主成本数量",
+        "en": "Primary quantity"
+      },
+      "group": "content",
+      "default": 1,
+      "min": 1,
+      "max": 64,
+      "ui": "field"
+    },
+    {
+      "key": "hasSecond",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "第二成本",
+        "en": "Second cost"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "costB",
+      "type": "item",
+      "label": {
+        "zh-CN": "副成本",
+        "en": "Secondary cost"
+      },
+      "group": "content",
+      "default": "minecraft:iron_ingot"
+    },
+    {
+      "key": "result",
+      "type": "item",
+      "label": {
+        "zh-CN": "货物",
+        "en": "Result"
+      },
+      "group": "content",
+      "default": "minecraft:potion"
+    },
+    {
+      "key": "resultQty",
+      "type": "integer",
+      "label": {
+        "zh-CN": "产出数量",
+        "en": "Result quantity"
+      },
+      "group": "content",
+      "default": 1,
+      "min": 1,
+      "max": 64,
+      "ui": "field"
+    },
+    {
+      "key": "soldOut",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "售罄",
+        "en": "Sold out"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "notice",
+      "type": "text",
+      "label": {
+        "zh-CN": "售罄说明",
+        "en": "Sold-out label"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "售罄",
+        "en": "Sold out"
+      },
+      "maxLength": 32
+    },
+    {
+      "key": "noticeFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "售罄字体",
+        "en": "Sold-out font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "qtyFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "数量字体",
+        "en": "Quantity font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default"
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.6666666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.6666666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.7666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "成交音效",
+        "en": "Trade sound"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "成交音量",
+        "en": "Trade volume"
+      },
+      "group": "sound",
+      "default": 0.28,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "denySound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "售罄音效",
+        "en": "Sold out sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.villager.no"
+    },
+    {
+      "key": "denyVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "售罄音量",
+        "en": "Sold out volume"
+      },
+      "group": "sound",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "sold",
+      "name": {
+        "zh-CN": "售罄双成本",
+        "en": "Sold-out offer"
+      },
+      "params": {
+        "soldOut": true,
+        "hasSecond": true
+      }
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

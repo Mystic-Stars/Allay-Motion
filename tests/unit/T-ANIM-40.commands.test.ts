@@ -5,7 +5,9 @@ import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { CommandError, dispatch as run, getCommand, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { ANIMATION_COMMANDS } from '../../apps/desktop/src/renderer/features/animation/workspace';
 import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
-import { clearHistory, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
+import { beginGesture, endGesture, clearHistory, historyList, redo, undo, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
+import { useAnimationUi } from '../../apps/desktop/src/renderer/features/animation/uiState';
+import { useTransportStore } from '../../apps/desktop/src/renderer/stores/transportStore';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { AnimationDocSchema, newAnimationDoc, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { liveMarks } from '../../apps/desktop/src/shared/animation/source-map';
@@ -26,6 +28,7 @@ const base = (): AnimationDoc =>
 
 beforeEach(() => {
   useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), base()), name: null, handle: null });
+  useAnimationUi.getState().setInside(null);
   clearHistory();
 });
 
@@ -82,6 +85,99 @@ describe('T-ANIM-40 类型化命令', () => {
   });
 });
 
+describe('T-ANIM-49 画布与多选命令', () => {
+  it('画布与导出同一组限制，非法新建参数在丢弃旧工程之前被拒绝', async () => {
+    const before = doc();
+    for (const output of [{ width: 127, height: 128, fps: 25 }, { width: 128, height: 128, fps: 29 }, { width: 128, height: 8192, fps: 30 }]) {
+      expect(await dispatch('animNew', { output })).toEqual({ ok: false, code: 'invalid-input' });
+      expect(await dispatch('animSetCanvas', output)).toEqual({ ok: false, code: 'invalid-input' });
+    }
+    const output = { width: 1080, height: 1920, fps: 24 };
+    expect(await dispatch('animSetCanvas', output)).toMatchObject({ ok: true });
+    expect(useProjectStore.getState().output).toEqual(output);
+    expect(doc()).toBe(before);
+  });
+
+  it('动画画布独占一步，重复应用不进历史；与文档编辑交错时重做也重载预览', async () => {
+    const state = useProjectStore.getState;
+    const initial = state();
+    const output = { width: 1080, height: 1920, fps: 24 };
+    await run('animSetCanvas', output);
+    await run('animSetCanvas', output);
+    expect(state().revision).toBe(initial.revision + 1);
+    expect(historyList().entries.map((e) => e.labelKey)).toEqual([null, 'anim.commands.canvas']);
+    await run('animUpdateLayer', { layer: 'r', fields: { radius: 10 } });
+    undo();
+    expect(state().output).toEqual(output);
+    const revision = state().structureRevision;
+    undo();
+    expect(state().output).toEqual(initial.output);
+    expect(state().structureRevision).toBe(revision + 1);
+    redo();
+    expect(state().output).toEqual(output);
+    expect(state().structureRevision).toBe(revision + 2);
+    redo();
+    expect(layer('r')).toMatchObject({ radius: 10 });
+  });
+
+  it('画布连续操作只占一步，普通模板输出设置仍独立于历史', () => {
+    const state = useProjectStore.getState;
+    const { output, template } = state();
+    beginGesture();
+    state().setOutput({ ...output, fps: 24 });
+    state().setOutput({ ...output, fps: 25 });
+    endGesture();
+    expect(historyList().current).toBe(1);
+    undo();
+    expect(state().output).toEqual(output);
+    const plain = { ...template! };
+    delete plain.animation;
+    state().reset({ template: plain, name: null, handle: null });
+    clearHistory();
+    state().setOutput({ ...output, fps: 25 });
+    expect(historyList().current).toBe(0);
+  });
+
+  it('复制完整轨道后超过文档限制，拒绝拆分并保留工程与撤销历史', async () => {
+    const keys = Array.from({ length: 256 }, (_, i) => ({ t: i / 128, v: i, ease: 'cubicInOut' }));
+    const layers = Array.from({ length: 8 }, (_, i) => ({ id: `r-${i}`, name: 'R', type: 'rect', props: { x: { keys }, y: { keys }, z: { keys }, rotX: { keys } } }));
+    const large = AnimationDocSchema.parse({ ...base(), layers });
+    const text = serializeAnimation(large);
+    expect(text.length).toBeLessThanOrEqual(512 * 1024);
+    expect(JSON.parse(text)).toEqual(large);
+    useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), large), name: null, handle: null });
+    clearHistory();
+    useTransportStore.getState().setTimeline(2, null);
+    useTransportStore.getState().setTime(1);
+    useAnimationUi.getState().selectLayers(layers.map((l) => l.id));
+    expect(await run('animSplitSelection')).toBe(false);
+    expect(doc()).toBe(large);
+    expect(historyList().current).toBe(0);
+  });
+
+  it('多选拆分与裁切各占一步历史，重做后完整恢复', async () => {
+    useTransportStore.getState().setTimeline(2, null);
+    useTransportStore.getState().setTime(0.25);
+    useAnimationUi.getState().selectLayers(['r', 'txt']);
+    const before = doc();
+    expect(await run('animTrimIn')).toBe(true);
+    const trimmed = doc();
+    expect(trimmed.layers.map((l) => l.from)).toEqual([0.25, 0.25]);
+    useTransportStore.getState().setTime(0.75);
+    expect(await run('animSplitSelection')).toBe(true);
+    const split = doc();
+    expect(split.layers).toHaveLength(4);
+    expect(historyList().current).toBe(2);
+    undo();
+    expect(doc()).toEqual(trimmed);
+    undo();
+    expect(doc()).toEqual(before);
+    redo();
+    redo();
+    expect(doc()).toEqual(split);
+  });
+});
+
 describe('T-ANIM-40 实时标记覆盖复制器、路径和逐字动画', () => {
   it('图层可见时标出 repeat、path、chars 整段，标签写份数 / 点数 / 字数', () => {
     const d = AnimationDocSchema.parse({
@@ -97,4 +193,22 @@ describe('T-ANIM-40 实时标记覆盖复制器、路径和逐字动画', () => 
     expect(labels).toContain('Wall · path ×2 · orient');
     expect(labels).toContain('Title · chars ×4 · +0.1s');
   });
+});
+
+it('T-ANIM-54/60 连续预合成编号、进入和逐层退出不产生历史', async () => {
+  const ui = useAnimationUi.getState;
+  ui().selectLayers(['r']);
+  expect(await dispatch('animEnterComposition')).toEqual({ ok: false, code: 'disabled' });
+  const inner = String(await run('animPrecompose'));
+  const outer = String(await run('animPrecompose'));
+  expect(layer(inner).name).toBe('Pre-comp 1');
+  expect(layer(outer).name).toBe('Pre-comp 2');
+  ui().selectLayers([inner]);
+  await run('animEnterComposition');
+  expect(ui().inside).toBe(inner);
+  await run('animExitComposition');
+  expect(ui().inside).toBe(outer);
+  await run('animExitComposition');
+  expect(ui().inside).toBeNull();
+  expect(historyList().current).toBe(2);
 });

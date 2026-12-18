@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.map-unfold",
+  "version": "1.0.0",
+  "name": { "zh-CN": "展开地图", "en": "Map Unfold" },
+  "description": {
+    "zh-CN": "一张地图从画面下方举到面前、放大到纸面铺满画面，纸上可以写一行标题；停留后放下。",
+    "en": "A map is raised from below the frame up to the lens until the paper fills the frame, optionally with a title written on it; after the hold it is lowered again."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["items", "map"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "写在纸面上的一行字；留空就只有纸", "en": "A line written on the paper; leave empty for a blank map" }, "group": "content", "default": { "zh-CN": "新的旅程", "en": "A New Journey" }, "maxLength": 40 },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "hint": { "zh-CN": "像写在纸上的墨迹，默认不带阴影", "en": "Like ink on the paper, so no shadow by default" }, "group": "content", "default": { "family": "embedded:default", "shadow": false } },
+    { "key": "marker", "type": "boolean", "label": { "zh-CN": "玩家标记", "en": "Player marker" }, "hint": { "zh-CN": "在纸面中间画地图上的玩家箭头", "en": "Draws the map's player arrow in the middle of the paper" }, "group": "content", "default": true },
+    { "key": "paperTint", "type": "color", "label": { "zh-CN": "纸的颜色", "en": "Paper tint" }, "hint": { "zh-CN": "乘在地图纸面上；白色是原样", "en": "Multiplied onto the map paper; white keeps it as is" }, "group": "look", "default": "#FFFFFF" },
+    { "key": "titleColor", "type": "color", "label": { "zh-CN": "标题颜色", "en": "Title color" }, "group": "look", "default": "#3F2F1E", "palette": "chat" },
+    { "key": "titleScale", "type": "number", "label": { "zh-CN": "标题大小", "en": "Title size" }, "hint": { "zh-CN": "一个字体像素占几个地图像素", "en": "Map pixels per font pixel" }, "group": "look", "default": 1.3, "min": 0.6, "max": 3, "step": 0.1 },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "举起的缓动", "en": "Raise easing" }, "group": "timing", "default": "cubicOut" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.8, "min": 0.2, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 0.3, "min": 0, "max": 3 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.6, "min": 0.2, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "举起音效", "en": "Raise sound" }, "group": "sound", "default": "minecraft:ui.cartography_table.take_result" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "treasure", "name": { "zh-CN": "藏宝图", "en": "Treasure map" }, "params": { "title": { "zh-CN": "藏宝图", "en": "Treasure Map" }, "paperTint": "#F2DDB0", "titleColor": "#AA0000" } },
+    { "key": "chapter", "name": { "zh-CN": "章节标题", "en": "Chapter title" }, "params": { "title": { "zh-CN": "第二章：下界", "en": "Chapter 2: The Nether" }, "marker": false, "titleScale": 1.6 } },
+    { "key": "blank", "name": { "zh-CN": "空白地图", "en": "Blank map" }, "params": { "title": "", "marker": false } },
+    { "key": "slow", "name": { "zh-CN": "慢慢展开", "en": "Slow unfold" }, "params": { "inDuration": 1.6, "hold": 0.5, "outDuration": 1.2, "easing": "cubicInOut" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": false, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

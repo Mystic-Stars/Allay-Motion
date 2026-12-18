@@ -1,0 +1,463 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.tool-triptych",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "三工具并展",
+    "en": "Tool Triptych"
+  },
+  "description": {
+    "zh-CN": "白色圆幕向外展开，三块渐变色展板先后升起，再从边缘化为菱形。",
+    "en": "A white iris opens, three gradient pennants rise in sequence, then dissolve into diamonds from the edges."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "tag",
+      "type": "text",
+      "label": {
+        "zh-CN": "小标题",
+        "en": "Kicker"
+      },
+      "default": "LEGENDARY",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Title"
+      },
+      "default": "WEAPONS",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "工具 1",
+        "en": "Tool 1"
+      },
+      "default": "minecraft:iron_sword",
+      "group": "content"
+    },
+    {
+      "key": "label1",
+      "type": "text",
+      "label": {
+        "zh-CN": "分类 1",
+        "en": "Class 1"
+      },
+      "default": "HIVEMIND",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 1",
+        "en": "Name 1"
+      },
+      "default": "SWORD",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "color1",
+      "type": "color",
+      "label": {
+        "zh-CN": "展板 1",
+        "en": "Panel 1"
+      },
+      "default": "#833FC9",
+      "group": "look"
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "工具 2",
+        "en": "Tool 2"
+      },
+      "default": "minecraft:bow",
+      "group": "content"
+    },
+    {
+      "key": "label2",
+      "type": "text",
+      "label": {
+        "zh-CN": "分类 2",
+        "en": "Class 2"
+      },
+      "default": "DAWN'S",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 2",
+        "en": "Name 2"
+      },
+      "default": "BOW",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "color2",
+      "type": "color",
+      "label": {
+        "zh-CN": "展板 2",
+        "en": "Panel 2"
+      },
+      "default": "#00F597",
+      "group": "look"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "工具 3",
+        "en": "Tool 3"
+      },
+      "default": "minecraft:crossbow",
+      "group": "content"
+    },
+    {
+      "key": "label3",
+      "type": "text",
+      "label": {
+        "zh-CN": "分类 3",
+        "en": "Class 3"
+      },
+      "default": "RUIN",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称 3",
+        "en": "Name 3"
+      },
+      "default": "VANDAL",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "color3",
+      "type": "color",
+      "label": {
+        "zh-CN": "展板 3",
+        "en": "Panel 3"
+      },
+      "default": "#A91A57",
+      "group": "look"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:sans"
+      },
+      "group": "look"
+    },
+    {
+      "key": "bold",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Heading font"
+      },
+      "default": {
+        "family": "embedded:sans"
+      },
+      "group": "look"
+    },
+    {
+      "key": "sky",
+      "type": "color",
+      "label": {
+        "zh-CN": "上方色",
+        "en": "Upper field"
+      },
+      "default": "#FA65FA",
+      "group": "look"
+    },
+    {
+      "key": "mist",
+      "type": "color",
+      "label": {
+        "zh-CN": "雾色",
+        "en": "Mist"
+      },
+      "default": "#B8FCFF",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Heading"
+      },
+      "default": "#2D1534",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.4666666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.45,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4166666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:block.piston.extend",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "default": "minecraft:block.piston.contract",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "资源收集",
+        "en": "Gathering"
+      },
+      "params": {
+        "title": {
+          "zh-CN": "矿石",
+          "en": "ORES"
+        },
+        "item1": "minecraft:amethyst_shard",
+        "name1": {
+          "zh-CN": "紫水晶",
+          "en": "AMETHYST"
+        },
+        "item2": "minecraft:emerald",
+        "name2": {
+          "zh-CN": "绿宝石",
+          "en": "EMERALD"
+        },
+        "item3": "minecraft:redstone",
+        "name3": {
+          "zh-CN": "红石",
+          "en": "REDSTONE"
+        },
+        "label1": {
+          "zh-CN": "矿物 1",
+          "en": "ORE 1"
+        },
+        "label2": {
+          "zh-CN": "矿物 2",
+          "en": "ORE 2"
+        },
+        "label3": {
+          "zh-CN": "矿物 3",
+          "en": "ORE 3"
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

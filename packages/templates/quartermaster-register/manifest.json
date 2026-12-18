@@ -1,0 +1,565 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.quartermaster-register",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "十五席分配簿",
+    "en": "Quartermaster register"
+  },
+  "description": {
+    "zh-CN": "整屏暗色砖墙从画面下边的圆里张开：斜体的渐变像素大标题，3 × 5 的彩色格子里十五个刷怪蛋一起弹出，每格底下一个名牌，最后收回画面下边。",
+    "en": "A dark brick screen irises open from below with a slanted gradient pixel title and fifteen spawn eggs in a 3 × 5 grid, each with a name tag, then closes again."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "list"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "items",
+      "label": {
+        "zh-CN": "格子",
+        "en": "Slots"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "自定义清单",
+        "en": "CUSTOM LIST"
+      },
+      "maxLength": 24
+    },
+    {
+      "key": "item1",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 1 格",
+        "en": "Slot 1"
+      },
+      "group": "items",
+      "default": "minecraft:item/allay_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag1",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 1 格的名牌",
+        "en": "Name tag 1"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 1",
+        "en": "Nametag 1"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item2",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 2 格",
+        "en": "Slot 2"
+      },
+      "group": "items",
+      "default": "minecraft:item/sniffer_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag2",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 2 格的名牌",
+        "en": "Name tag 2"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 2",
+        "en": "Nametag 2"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item3",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 3 格",
+        "en": "Slot 3"
+      },
+      "group": "items",
+      "default": "minecraft:item/axolotl_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag3",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 3 格的名牌",
+        "en": "Name tag 3"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 3",
+        "en": "Nametag 3"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item4",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 4 格",
+        "en": "Slot 4"
+      },
+      "group": "items",
+      "default": "minecraft:item/bat_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag4",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 4 格的名牌",
+        "en": "Name tag 4"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 4",
+        "en": "Nametag 4"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item5",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 5 格",
+        "en": "Slot 5"
+      },
+      "group": "items",
+      "default": "minecraft:item/blaze_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag5",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 5 格的名牌",
+        "en": "Name tag 5"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 5",
+        "en": "Nametag 5"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item6",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 6 格",
+        "en": "Slot 6"
+      },
+      "group": "items",
+      "default": "minecraft:item/bee_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag6",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 6 格的名牌",
+        "en": "Name tag 6"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 6",
+        "en": "Nametag 6"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item7",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 7 格",
+        "en": "Slot 7"
+      },
+      "group": "items",
+      "default": "minecraft:item/panda_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag7",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 7 格的名牌",
+        "en": "Name tag 7"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 7",
+        "en": "Nametag 7"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item8",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 8 格",
+        "en": "Slot 8"
+      },
+      "group": "items",
+      "default": "minecraft:item/armadillo_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag8",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 8 格的名牌",
+        "en": "Name tag 8"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 8",
+        "en": "Nametag 8"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item9",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 9 格",
+        "en": "Slot 9"
+      },
+      "group": "items",
+      "default": "minecraft:item/fox_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag9",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 9 格的名牌",
+        "en": "Name tag 9"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 9",
+        "en": "Nametag 9"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item10",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 10 格",
+        "en": "Slot 10"
+      },
+      "group": "items",
+      "default": "minecraft:item/parrot_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag10",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 10 格的名牌",
+        "en": "Name tag 10"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 10",
+        "en": "Nametag 10"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item11",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 11 格",
+        "en": "Slot 11"
+      },
+      "group": "items",
+      "default": "minecraft:item/phantom_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag11",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 11 格的名牌",
+        "en": "Name tag 11"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 11",
+        "en": "Nametag 11"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item12",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 12 格",
+        "en": "Slot 12"
+      },
+      "group": "items",
+      "default": "minecraft:item/warden_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag12",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 12 格的名牌",
+        "en": "Name tag 12"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 12",
+        "en": "Nametag 12"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item13",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 13 格",
+        "en": "Slot 13"
+      },
+      "group": "items",
+      "default": "minecraft:item/breeze_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag13",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 13 格的名牌",
+        "en": "Name tag 13"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 13",
+        "en": "Nametag 13"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item14",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 14 格",
+        "en": "Slot 14"
+      },
+      "group": "items",
+      "default": "minecraft:item/endermite_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag14",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 14 格的名牌",
+        "en": "Name tag 14"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 14",
+        "en": "Nametag 14"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "item15",
+      "type": "texture",
+      "label": {
+        "zh-CN": "第 15 格",
+        "en": "Slot 15"
+      },
+      "group": "items",
+      "default": "minecraft:item/guardian_spawn_egg",
+      "allowFile": true
+    },
+    {
+      "key": "tag15",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 15 格的名牌",
+        "en": "Name tag 15"
+      },
+      "group": "items",
+      "default": {
+        "zh-CN": "名牌 15",
+        "en": "Nametag 15"
+      },
+      "maxLength": 16
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "四角括角颜色",
+        "en": "Corner color"
+      },
+      "group": "look",
+      "default": "#7CFF2C",
+      "palette": "chat"
+    },
+    {
+      "key": "backdrop",
+      "type": "texture",
+      "label": {
+        "zh-CN": "背景砖",
+        "en": "Backdrop"
+      },
+      "group": "look",
+      "default": "minecraft:block/polished_blackstone_bricks"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.708,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.3,
+      "min": 0.5,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.467,
+      "min": 0.2,
+      "max": 3
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "deep-dark",
+      "name": {
+        "zh-CN": "深暗之域",
+        "en": "Deep dark"
+      },
+      "params": {
+        "title": {
+          "zh-CN": "远古城市",
+          "en": "DEEP DARK"
+        },
+        "accent": "#40E0FF"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -30,7 +30,9 @@ function cubic(a: P, b: P, c: P, d: P, u: number): P {
 }
 
 /** 第 i 段的四个控制点（closed 时最后一段从最后一点回到第一点） */
-function segment(path: AnimPath, i: number): [P, P, P, P] {
+type Outline = Pick<AnimPath, 'points' | 'closed'>;
+
+function segment(path: Outline, i: number): [P, P, P, P] {
   const n = path.points.length;
   const a = path.points[i]!;
   const b = path.points[(i + 1) % n]!;
@@ -93,7 +95,7 @@ export function pathAt(path: AnimPath, table: PathTable, progress: number): { x:
 }
 
 /** 画路径用的折线（舞台坐标） */
-export function pathPolyline(path: AnimPath, steps = 24): P[] {
+export function pathPolyline(path: Outline, steps = 24): P[] {
   const count = path.closed ? path.points.length : path.points.length - 1;
   const out: P[] = [path.points[0]!];
   for (let i = 0; i < count; i++) {
@@ -114,4 +116,100 @@ export function defaultPath(x: number, y: number): AnimPath {
     closed: false,
     orient: false,
   };
+}
+
+// ---- 自由贝塞尔形状（shape 图层）：点在图层自己的坐标里，规则同上 ----
+
+/** 外框的半宽、半高：以原点为中心、包住所有点和手柄端点（至少 1）。Worker 里 runtime.template.js 的 shapeHalf 同规则 */
+export function shapeHalf(points: readonly PathPoint[]): { hw: number; hh: number } {
+  let hw = 1;
+  let hh = 1;
+  for (const q of points)
+    for (const h of [undefined, q.in, q.out]) {
+      hw = Math.max(hw, Math.abs(q.x + (h?.x ?? 0)));
+      hh = Math.max(hh, Math.abs(q.y + (h?.y ?? 0)));
+    }
+  return { hw, hh };
+}
+
+/** 点在不在闭合形状里（奇偶规则，按折线近似） */
+export function insideShape(shape: Outline, x: number, y: number): boolean {
+  const poly = pathPolyline({ points: shape.points, closed: true }, 16);
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100 || 0;
+
+/** 在第 i 段正中按 de Casteljau 拆开插一个点：形状不变，新点的手柄沿切线 */
+export function splitSegment(shape: Outline, i: number): PathPoint[] {
+  const n = shape.points.length;
+  const [a, b, c, d] = segment(shape, i);
+  const ab = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const bc = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
+  const cd = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 };
+  const abc = { x: (ab.x + bc.x) / 2, y: (ab.y + bc.y) / 2 };
+  const bcd = { x: (bc.x + cd.x) / 2, y: (bc.y + cd.y) / 2 };
+  const m = { x: (abc.x + bcd.x) / 2, y: (abc.y + bcd.y) / 2 };
+  const points = shape.points.map((p) => ({ ...p }));
+  const first = points[i]!;
+  const last = points[(i + 1) % n]!;
+  const straight = !first.out && !last.in;
+  if (first.out) first.out = { x: r2(ab.x - a.x), y: r2(ab.y - a.y) };
+  if (last.in) last.in = { x: r2(cd.x - d.x), y: r2(cd.y - d.y) };
+  const mid: PathPoint = straight ? { x: r2(m.x), y: r2(m.y) } : { x: r2(m.x), y: r2(m.y), in: { x: r2(abc.x - m.x), y: r2(abc.y - m.y) }, out: { x: r2(bcd.x - m.x), y: r2(bcd.y - m.y) } };
+  points.splice(i + 1, 0, mid);
+  return points;
+}
+
+/** 平滑点 ↔ 角点：有手柄时去掉；没有时按相邻两点的方向给一对对称手柄（长度是到相邻点平均距离的 1/3） */
+export function toggleSmooth(shape: Outline, i: number): PathPoint[] {
+  const n = shape.points.length;
+  const points = shape.points.map((p) => ({ ...p }));
+  const q = points[i]!;
+  if (q.in || q.out) {
+    delete q.in;
+    delete q.out;
+    return points;
+  }
+  const prev = i > 0 ? points[i - 1]! : shape.closed ? points[n - 1]! : q;
+  const next = i < n - 1 ? points[i + 1]! : shape.closed ? points[0]! : q;
+  let dx = next.x - prev.x;
+  let dy = next.y - prev.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const reach = (Math.hypot(next.x - q.x, next.y - q.y) + Math.hypot(prev.x - q.x, prev.y - q.y)) / 6 || 40;
+  dx = (dx / len) * reach;
+  dy = (dy / len) * reach;
+  q.out = { x: r2(dx), y: r2(dy) };
+  q.in = { x: r2(-dx), y: r2(-dy) };
+  return points;
+}
+
+/** 新形状：一个朝上的三角 */
+export function defaultShape(): PathPoint[] {
+  return [
+    { x: 0, y: 150 },
+    { x: 160, y: -120 },
+    { x: -160, y: -120 },
+  ];
+}
+
+/** 拖动平滑点的一侧，另一侧只转方向。已折断的角点保持独立，Alt 可主动折断。 */
+export function moveHandle(point: PathPoint, side: 'in' | 'out', handle: P, detach: boolean): PathPoint {
+  const other = side === 'out' ? 'in' : 'out';
+  const a = point[side];
+  const b = point[other];
+  const moved = { ...point, [side]: handle };
+  if (detach || !a || !b || a.x * b.x + a.y * b.y >= 0) return moved;
+  // 兼容旧工程中保留两位小数的手柄端点。
+  const length = Math.hypot(b.x, b.y);
+  const reach = Math.hypot(handle.x, handle.y);
+  if (!reach || Math.abs(a.x * b.y - a.y * b.x) > 0.01 * (Math.hypot(a.x, a.y) + length)) return moved;
+  const opposite = { x: -handle.x * length / reach, y: -handle.y * length / reach };
+  return { ...moved, [other]: opposite };
 }

@@ -1,0 +1,501 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.survey-slices",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "建筑剖面注解",
+    "en": "Survey Slices"
+  },
+  "description": {
+    "en": "Two editable photo frames and notes over a forest. Optionally display structures in empty frames.",
+    "zh-CN": "林地上叠放两个相框和注解，可在空相框中展示结构。"
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "structure",
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "frontPhoto",
+      "type": "texture",
+      "label": {
+        "en": "Front photo",
+        "zh-CN": "前景照片"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "backPhoto",
+      "type": "texture",
+      "label": {
+        "en": "Back photo",
+        "zh-CN": "后景照片"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "showStructures",
+      "type": "boolean",
+      "group": "content",
+      "label": {
+        "en": "Use structures in empty frames",
+        "zh-CN": "空相框显示结构"
+      },
+      "default": false
+    },
+    {
+      "key": "code",
+      "type": "text",
+      "group": "content",
+      "label": {
+        "en": "Glitch code",
+        "zh-CN": "故障码"
+      },
+      "default": "ﾌﾊﾊﾘﾆ ﾎﾌ∴ﾌﾊﾊﾘﾆ ﾎﾌ∴",
+      "maxLength": 48
+    },
+    {
+      "key": "structure",
+      "type": "structure",
+      "label": {
+        "zh-CN": "前景结构",
+        "en": "Front structure"
+      },
+      "default": "minecraft:trial_chambers/chamber/chamber_4",
+      "group": "content",
+      "allowImport": true
+    },
+    {
+      "key": "building",
+      "type": "structure",
+      "label": {
+        "zh-CN": "后景结构",
+        "en": "Back structure"
+      },
+      "default": "minecraft:village/plains/houses/plains_small_house_1",
+      "group": "content",
+      "allowImport": true
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "缺结构时的物品",
+        "en": "Fallback item"
+      },
+      "default": "minecraft:crafting_table",
+      "group": "content"
+    },
+    {
+      "key": "category",
+      "type": "text",
+      "label": {
+        "zh-CN": "类别",
+        "en": "Category"
+      },
+      "default": {
+        "zh-CN": "建筑",
+        "en": "STRUCTURE"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "建筑名",
+        "en": "Structure"
+      },
+      "default": {
+        "zh-CN": "要塞",
+        "en": "STRONGHOLD"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "line1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 1",
+        "en": "Note 1"
+      },
+      "default": {
+        "zh-CN": "在这里填写说明 1",
+        "en": "Your Description 1goes"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "line2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 2",
+        "en": "Note 2"
+      },
+      "default": {
+        "zh-CN": "在这里填写说明 2",
+        "en": "Your Description 2goes"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "line3",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明 3",
+        "en": "Note 3"
+      },
+      "default": {
+        "zh-CN": "在这里填写说明 3",
+        "en": "Your Description 3goes"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "suffix",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明下行",
+        "en": "Second line"
+      },
+      "default": {
+        "zh-CN": "详情",
+        "en": "right here!"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "status",
+      "type": "text",
+      "label": {
+        "zh-CN": "状态",
+        "en": "Status"
+      },
+      "default": {
+        "zh-CN": "受保护",
+        "en": "PROTECTED"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "statusTag",
+      "type": "text",
+      "label": {
+        "zh-CN": "状态标签",
+        "en": "Status label"
+      },
+      "default": {
+        "zh-CN": "状态",
+        "en": "STATUS:"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "coords",
+      "type": "text",
+      "label": {
+        "zh-CN": "坐标",
+        "en": "Coordinates"
+      },
+      "default": {
+        "zh-CN": "224, 87, 1299",
+        "en": "224, 87, 1299"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "coordTag",
+      "type": "text",
+      "label": {
+        "zh-CN": "坐标标签",
+        "en": "Coordinate label"
+      },
+      "default": {
+        "zh-CN": "坐标",
+        "en": "COORDINATES:"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:default"
+      },
+      "group": "look"
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Heading font"
+      },
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "italic": true
+      },
+      "group": "look"
+    },
+    {
+      "key": "wash",
+      "type": "color",
+      "label": {
+        "zh-CN": "背景色",
+        "en": "Backdrop"
+      },
+      "default": "#36F83C",
+      "group": "look"
+    },
+    {
+      "key": "paper",
+      "type": "color",
+      "label": {
+        "zh-CN": "相框",
+        "en": "Frame"
+      },
+      "default": "#DDD9D4",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.5666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 5.316666666666666,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:block.piston.extend",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.note_block.bit",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:block.note_block.bit",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:block.note_block.bit",
+      "group": "sound"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "default": "minecraft:block.piston.contract",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "村落",
+        "en": "Village"
+      },
+      "params": {
+        "name": {
+          "zh-CN": "村落",
+          "en": "VILLAGE"
+        },
+        "wash": "#4690EF",
+        "status": {
+          "zh-CN": "已发现",
+          "en": "DISCOVERED"
+        },
+        "showStructures": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

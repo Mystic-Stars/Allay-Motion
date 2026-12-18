@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.margin-objective",
+  "version": "1.0.0",
+  "name": {"zh-CN":"边栏目标","en":"Margin Objective"},
+  "description": {"zh-CN":"目标落下，晃动后切换到完成状态，再由波浪擦去。","en":"An objective drops in, shakes, switches to complete and clears in a wave."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"line","type":"text","label":{"zh-CN":"文案","en":"Objective"},"group":"content","default":{"zh-CN":"找到钻石","en":"FIND DIAMONDS"},"maxLength":40},
+    {"key":"pending","type":"text","label":{"zh-CN":"进行中","en":"In progress"},"group":"content","default":{"zh-CN":"目标：","en":"OBJECTIVE:"},"maxLength":40},
+    {"key":"pendingFont","type":"font","label":{"zh-CN":"目标字体","en":"Objective heading font"},"group":"content","default":{"family":"embedded:default"}},
+    {"key":"complete","type":"text","label":{"zh-CN":"完成","en":"Complete"},"group":"content","default":{"zh-CN":"目标完成：","en":"OBJECTIVE COMPLETE:"},"maxLength":40},
+    {"key":"completeFont","type":"font","label":{"zh-CN":"完成字体","en":"Completion font"},"group":"content","default":{"family":"embedded:default"}},
+    {"key":"icon","type":"item","label":{"zh-CN":"图标","en":"Icon"},"group":"content","default":"minecraft:diamond"},
+    {"key":"minimal","type":"boolean","label":{"zh-CN":"仅文字与短线","en":"Text and rule only"},"group":"content","default":false},
+    {"key":"side","type":"enum","label":{"zh-CN":"停靠侧","en":"Side"},"group":"layout","default":"left","options":[{"value":"left","label":{"zh-CN":"左侧","en":"Left"}},{"value":"right","label":{"zh-CN":"右侧","en":"Right"}}]},
+    {"key":"stroke","type":"integer","label":{"zh-CN":"线宽","en":"Line width"},"group":"content","default":3,"min":1,"max":6},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":0.6666666666666666,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":1.8,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.5166666666666667,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:item.book.page_turn"},
+    {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"right","name":{"zh-CN":"靠右细线","en":"Right margin"},"params":{"side":"right","stroke":1,"minimal":true}},
+    {"key":"bank","name":{"zh-CN":"抵达北岸","en":"North bank"},"params":{"minimal":true,"line":{"zh-CN":"抵达北岸","en":"Reach the north bank"}}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

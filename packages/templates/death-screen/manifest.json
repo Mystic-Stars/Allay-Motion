@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.death-screen",
+  "version": "1.0.0",
+  "name": { "zh-CN": "死亡画面", "en": "Death Screen" },
+  "description": {
+    "zh-CN": "红色渐变蒙上画面，两倍大的“你死了！”，下面是死因、分数和两个按钮；按钮一秒后才能点，然后其中一个被悬停、点下。",
+    "en": "A red gradient covers the picture with a double-size “You Died!”, the cause of death, the score and two buttons below; the buttons unlock after a second, then one is hovered and clicked."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "menu", "buttons", "death"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "style", "type": "enum", "label": { "zh-CN": "版本样式", "en": "Version style" }, "hint": { "zh-CN": "Java 版 1.20 起的死亡画面（更早的按钮贴图按素材自动退回）。极限模式只是文字不同，用“极限模式”预设。基岩版没有做", "en": "The Java 1.20+ death screen (older button textures are picked from the assets automatically). Hardcore only changes the text: use the Hardcore preset. Bedrock is not implemented" }, "group": "layout", "default": "java", "options": [{ "value": "java", "label": { "zh-CN": "Java 版", "en": "Java Edition" } }] },
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "两倍大显示；留空不显示", "en": "Shown at double size; leave empty to hide" }, "group": "content", "default": { "zh-CN": "你死了！", "en": "You Died!" }, "maxLength": 40 },
+    { "key": "cause", "type": "text", "label": { "zh-CN": "死因", "en": "Cause of death" }, "hint": { "zh-CN": "可以用 § 或 & 格式码；留空不显示", "en": "§ or & format codes work; leave empty to hide" }, "group": "content", "default": { "zh-CN": "Steve从高处摔了下来", "en": "Steve fell from a high place" }, "maxLength": 120 },
+    { "key": "score", "type": "text", "label": { "zh-CN": "分数行", "en": "Score line" }, "hint": { "zh-CN": "游戏里是“分数：”加黄色的数字（§e）；可以改成“订阅数：§e1000”这样；留空不显示", "en": "The game shows “Score: ” and a yellow number (§e); try “Subscribers: §e1000”; leave empty to hide" }, "group": "content", "default": { "zh-CN": "分数：§e0", "en": "Score: §e0" }, "maxLength": 80 },
+    { "key": "buttons", "type": "text", "label": { "zh-CN": "按钮", "en": "Buttons" }, "hint": { "zh-CN": "每行一个，最多两个", "en": "One per line, up to two" }, "group": "content", "default": { "zh-CN": "重生\n标题屏幕", "en": "Respawn\nTitle Screen" }, "maxLength": 120, "multiline": true },
+    { "key": "hoverButton", "type": "enum", "label": { "zh-CN": "悬停哪个按钮", "en": "Hovered button" }, "hint": { "zh-CN": "按钮可用之后，鼠标移到哪个按钮上", "en": "Which button the mouse moves onto once the buttons unlock" }, "group": "content", "default": "first", "options": [{ "value": "none", "label": { "zh-CN": "不悬停", "en": "None" } }, { "value": "first", "label": { "zh-CN": "第一个", "en": "First" } }, { "value": "second", "label": { "zh-CN": "第二个", "en": "Second" } }] },
+    { "key": "click", "type": "boolean", "label": { "zh-CN": "点下去", "en": "Click it" }, "hint": { "zh-CN": "结束前点下悬停的按钮，画面随即关上", "en": "Clicks the hovered button just before the end, and the screen closes" }, "group": "content", "default": true, "visibleWhen": { "key": "hoverButton", "not": "none" } },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "hint": { "zh-CN": "游戏里标题是白字、带阴影", "en": "The title is white with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "textFont", "type": "font", "label": { "zh-CN": "死因和分数的字体", "en": "Cause and score font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "buttonFont", "type": "font", "label": { "zh-CN": "按钮字体", "en": "Button font" }, "hint": { "zh-CN": "可用时白字，不可用时灰字，都带阴影", "en": "White when enabled, gray when disabled, both with a shadow" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "hint": { "zh-CN": "游戏里死亡画面是直接出现的，这里加了淡入淡出", "en": "The death screen simply appears in the game; the fades are added here" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "按钮在画面出现 1 秒后才可用（游戏里是 20 刻）", "en": "The buttons unlock 1 second after the screen appears (20 ticks in the game)" }, "group": "timing", "default": 3.5, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "deathSound", "type": "sound", "label": { "zh-CN": "死亡音效", "en": "Death sound" }, "hint": { "zh-CN": "画面出现时播放", "en": "Plays when the screen appears" }, "group": "sound", "default": "minecraft:entity.player.death" },
+    { "key": "clickSound", "type": "sound", "label": { "zh-CN": "点击音效", "en": "Click sound" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "respawn", "name": { "zh-CN": "你死了，点重生", "en": "You died, click Respawn" }, "params": { "hoverButton": "first", "click": true } },
+    { "key": "hardcore", "name": { "zh-CN": "极限模式（游戏结束）", "en": "Hardcore (Game Over)" }, "params": { "title": { "zh-CN": "游戏结束！", "en": "Game Over!" }, "cause": { "zh-CN": "Steve被僵尸杀死了", "en": "Steve was slain by Zombie" }, "score": { "zh-CN": "分数：§e1337", "en": "Score: §e1337" }, "buttons": { "zh-CN": "旁观世界\n标题屏幕", "en": "Spectate World\nTitle Screen" }, "hoverButton": "second", "hold": 4 } },
+    { "key": "lava", "name": { "zh-CN": "掉进岩浆", "en": "Swimming in lava" }, "params": { "cause": { "zh-CN": "Steve试图在熔岩里游泳", "en": "Steve tried to swim in lava" }, "score": { "zh-CN": "分数：§e42", "en": "Score: §e42" } } },
+    { "key": "channel-end", "name": { "zh-CN": "片尾：订阅数代替分数", "en": "Outro: subscribers instead of score" }, "params": { "title": { "zh-CN": "本期结束！", "en": "That's All!" }, "cause": { "zh-CN": "感谢观看", "en": "Thanks for watching" }, "score": { "zh-CN": "订阅数：§e+1", "en": "Subscribers: §e+1" }, "buttons": { "zh-CN": "订阅频道\n看下一集", "en": "Subscribe\nNext Episode" }, "hoverButton": "first", "hold": 4.5 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "textFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "buttonFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

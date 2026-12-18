@@ -1,6 +1,7 @@
 import type { AnimationFileChange, CodeWindowDown, CodeWindowUp } from '../shared/code-window';
-import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC, type InvokeChannel } from '../shared/ipc-channels';
+import { subscribeTo } from './subscribe';
 import type { AllayApi } from './api';
 import type { ResourceState } from '../shared/resources';
 import type { UiSettings } from '../shared/settings';
@@ -16,14 +17,7 @@ function invoke(channel: InvokeChannel) {
 }
 
 function subscribe<T>(channel: string) {
-  return (callback: (payload: T) => void): (() => void) => {
-    if (typeof callback !== 'function') throw new TypeError('callback must be a function');
-    const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
-    ipcRenderer.on(channel, listener);
-    return () => {
-      ipcRenderer.removeListener(channel, listener);
-    };
-  };
+  return subscribeTo<T>(ipcRenderer, channel);
 }
 
 const api = {
@@ -84,6 +78,9 @@ const api = {
     addLocalPack: invoke(IPC.resources.addLocalPack),
     importSounds: invoke(IPC.resources.importSounds),
     removeImportedSound: invoke(IPC.resources.removeImportedSound),
+    readMany: invoke(IPC.resources.readMany),
+    blockNames: invoke(IPC.resources.blockNames),
+    gameLang: invoke(IPC.resources.gameLang),
     // 1.6 第 6 条：页面只能交来 File 对象，路径在这里用 webUtils 取。
     // 页面自己构造的 File 没有路径（返回空串），主进程会拒绝。
     addDroppedPack: (file: unknown): Promise<unknown> => {
@@ -151,12 +148,48 @@ const api = {
     install: invoke(IPC.updates.install),
     onChanged: subscribe<UpdateState>(IPC.updates.changed),
   },
+  recipes: { list: invoke(IPC.recipes.list) },
+  structures: {
+    vanillaPools: invoke(IPC.structures.vanillaPools),
+    assemble: invoke(IPC.structures.assemble),
+    list: invoke(IPC.structures.list),
+    info: invoke(IPC.structures.info),
+    read: invoke(IPC.structures.read),
+    import: invoke(IPC.structures.import),
+    // 1.6 第 6 条：同 addDroppedPack，只接受 File，路径由 webUtils 取
+    importDropped: (file: unknown): Promise<unknown> => {
+      if (!(file instanceof File)) return Promise.reject(new TypeError('expected a File'));
+      return ipcRenderer.invoke(IPC.structures.importDropped, webUtils.getPathForFile(file));
+    },
+    remove: invoke(IPC.structures.remove),
+    save: invoke(IPC.structures.save),
+    rename: invoke(IPC.structures.rename),
+    export: invoke(IPC.structures.export),
+    onChanged: subscribe<string[]>(IPC.structures.changed),
+  },
   fonts: {
     list: invoke(IPC.fonts.list),
     import: invoke(IPC.fonts.import),
     remove: invoke(IPC.fonts.remove),
     read: invoke(IPC.fonts.read),
     embeddedUnifont: invoke(IPC.fonts.embeddedUnifont),
+  },
+  videos: {
+    import: invoke(IPC.videos.import),
+    list: invoke(IPC.videos.list),
+    frame: invoke(IPC.videos.frame),
+    rename: invoke(IPC.videos.rename),
+    remove: invoke(IPC.videos.remove),
+    onChanged: subscribe<[string]>(IPC.videos.changed),
+  },
+  skins: {
+    import: invoke(IPC.skins.import),
+    list: invoke(IPC.skins.list),
+    read: invoke(IPC.skins.read),
+    readDefault: invoke(IPC.skins.readDefault),
+    remove: invoke(IPC.skins.remove),
+    rename: invoke(IPC.skins.rename),
+    onChanged: subscribe<[string]>(IPC.skins.changed),
   },
   codeWindow: {
     open: invoke(IPC.codeWindow.open),

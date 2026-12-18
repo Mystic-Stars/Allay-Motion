@@ -1,0 +1,360 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.pocket-tool-label",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "装备口袋签",
+    "en": "Pocket Tool Label"
+  },
+  "description": {
+    "zh-CN": "弧线推开紫色林地，物品悬在暗影上方，四角伸出注释。",
+    "en": "A violet woodland rises in an arc. Four notes flank an item floating over its shadow."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展示物品",
+        "en": "Item"
+      },
+      "default": "minecraft:spyglass",
+      "group": "content"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称",
+        "en": "Name"
+      },
+      "default": {
+        "zh-CN": "物品名称",
+        "en": "ITEM NAME"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "rarity",
+      "type": "text",
+      "label": {
+        "zh-CN": "稀有度",
+        "en": "Rarity"
+      },
+      "default": {
+        "zh-CN": "稀有度",
+        "en": "RARITY"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "info1",
+      "type": "text",
+      "label": {
+        "zh-CN": "注释 1",
+        "en": "Note 1"
+      },
+      "default": {
+        "zh-CN": "注释 1",
+        "en": "Info Text 1"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "info2",
+      "type": "text",
+      "label": {
+        "zh-CN": "注释 2",
+        "en": "Note 2"
+      },
+      "default": {
+        "zh-CN": "注释 2",
+        "en": "Info Text 2"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "info3",
+      "type": "text",
+      "label": {
+        "zh-CN": "注释 3",
+        "en": "Note 3"
+      },
+      "default": {
+        "zh-CN": "注释 3",
+        "en": "Info Text 3"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "info4",
+      "type": "text",
+      "label": {
+        "zh-CN": "注释 4",
+        "en": "Note 4"
+      },
+      "default": {
+        "zh-CN": "注释 4",
+        "en": "Info Text 4"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      },
+      "group": "look"
+    },
+    {
+      "key": "sky",
+      "type": "color",
+      "label": {
+        "zh-CN": "林间亮部",
+        "en": "Light"
+      },
+      "default": "#DB73CE",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Heading"
+      },
+      "default": "#FF45F8",
+      "group": "look"
+    },
+    {
+      "key": "gold",
+      "type": "color",
+      "label": {
+        "zh-CN": "标签",
+        "en": "Tag"
+      },
+      "default": "#FFDA60",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.7,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.05,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6833333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:block.piston.extend",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:block.amethyst_block.chime",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:block.piston.contract",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "林地",
+        "en": "Forest"
+      },
+      "params": {
+        "sky": "#76E5AA",
+        "ink": "#6BFFC9",
+        "item": "minecraft:blaze_rod"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

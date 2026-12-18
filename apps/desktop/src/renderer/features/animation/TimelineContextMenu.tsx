@@ -7,14 +7,16 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@allay/ui/components/dialog';
 import { DropdownMenuShortcut } from '@allay/ui/components/dropdown-menu';
 import { Input } from '@allay/ui/components/misc';
-import { useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sameKey, type KeyRef } from '../../../shared/animation/edit';
+import { useTimeUnits } from './TimeField';
+import { TagDialog, type TagTarget } from './TimelineTools';
 import { ANIM_PROPS, type AnimEasing, type AnimProp } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
-import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
+import { useEditDoc, seekEditTime } from './composition';
 import { useAnimationUi } from './uiState';
 
 /** 右键点中的东西 */
@@ -50,14 +52,21 @@ function Item({ onClick, children, command, danger, testId }: { onClick(): void;
 export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMouseEvent): MenuTarget | null; children: ReactNode }) {
   const { t } = useTranslation();
   const [target, setTarget] = useState<MenuTarget | null>(null);
+  const { format } = useTimeUnits();
+  const [tag, setTag] = useState<TagTarget | null>(null);
+  const origin = useRef<HTMLElement>(null);
   const [rename, setRename] = useState<{ id: string; label: string } | null>(null);
-  const doc = useProjectStore((s) => s.template?.animation?.doc ?? null);
+  const doc = useEditDoc();
+  const inside = useAnimationUi((s) => s.inside);
   const seek = (time: number) => {
     useTransportStore.getState().setPlaying(false);
-    useTransportStore.getState().setTime(time);
+    seekEditTime(time);
   };
   const layer = target?.kind === 'layer' ? doc?.layers.find((l) => l.id === target.layer) : undefined;
   const onContext = (e: ReactMouseEvent) => {
+    const el = e.target as Element;
+    origin.current = el.closest<HTMLElement>('[data-testid="anim-layer"], button[data-layer-row], [data-testid="anim-marker"]')
+      ?? el.closest('[data-testid="anim-track"]')?.querySelector<HTMLElement>('button[data-layer-row]') ?? null;
     const next = resolve(e);
     setTarget(next);
     if (!next) return;
@@ -77,6 +86,13 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
         <ContextMenuTrigger render={<div className="contents" onContextMenu={onContext} />}>{children}</ContextMenuTrigger>
         {target && (
           <ContextMenuContent className="w-60" data-testid="anim-context-menu" data-kind={target.kind}>
+            {layer?.type === 'group' && layer.composite && (
+              <Item command="animEnterComposition" testId="anim-menu-enter" onClick={() => {
+                useAnimationUi.getState().selectLayers([layer.id]);
+                trigger('animEnterComposition');
+              }}>{t('anim.commands.enterComposition')}</Item>
+            )}
+            {inside && <Item command="animExitComposition" testId="anim-menu-exit" onClick={() => trigger('animExitComposition')}>{t('anim.commands.exitComposition')}</Item>}
             {target.kind === 'key' && (
               <>
                 <Item command="animCopySelection" onClick={() => trigger('animCopySelection')}>
@@ -90,7 +106,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                 </Item>
                 <ContextMenuSeparator />
                 {EASES.map((e) => (
-                  <Item key={e.key} testId={`anim-menu-ease-${e.key}`} onClick={() => trigger('animSetKeysEase', { keys: useAnimationUi.getState().keys, ...(e.ease !== undefined ? { ease: e.ease } : {}) })}>
+                  <Item key={e.key} {...(e.key === 'smooth' && { command: 'animSmoothKeys' })} testId={`anim-menu-ease-${e.key}`} onClick={() => e.key === 'smooth' ? trigger('animSmoothKeys') : trigger('animSetKeysEase', { keys: useAnimationUi.getState().keys, ...(e.ease !== undefined ? { ease: e.ease } : {}) })}>
                     {t(`anim.menu.eases.${e.key}`)}
                   </Item>
                 ))}
@@ -102,8 +118,20 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
             )}
             {target.kind === 'layer' && layer && (
               <>
+                <Item testId="anim-menu-tag" onClick={() => {
+                  const layers = useAnimationUi.getState().layers;
+                  const mixed = !!doc?.layers.some((l) => layers.includes(l.id) && l.tagColor !== layer.tagColor);
+                  setTag({ kind: 'layer', id: layer.id, color: layer.tagColor, layers, mixed });
+                }}>{t('anim.tag.title')}…</Item>
+                <Item command="animTrimIn" testId="anim-trim-in" onClick={() => trigger('animTrimIn')}>{t('anim.layerEdit.from')}</Item>
+                <Item command="animTrimOut" testId="anim-trim-out" onClick={() => trigger('animTrimOut')}>{t('anim.layerEdit.to')}</Item>
+                <Item command="animSplitSelection" testId="anim-split" onClick={() => trigger('animSplitSelection')}>{t('anim.layerEdit.split')}</Item>
+                <ContextMenuSeparator />
                 <Item command="animDuplicateSelection" onClick={() => trigger('animDuplicateSelection')}>
                   {t('anim.commands.duplicateSelection')}
+                </Item>
+                <Item command="animPrecompose" testId="anim-menu-precompose" onClick={() => trigger('animPrecompose')}>
+                  {t('anim.commands.precompose')}
                 </Item>
                 <Item command="animGroupSelection" onClick={() => trigger('animGroupSelection')}>
                   {t('anim.commands.groupSelection')}
@@ -128,6 +156,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
             {target.kind === 'marker' && (
               <>
                 <Item onClick={() => seek(target.t)}>{t('anim.menu.seekMarker')}</Item>
+                <Item testId="anim-menu-tag" onClick={() => setTag({ kind: 'marker', id: target.id, color: doc?.markers?.find((m) => m.id === target.id)?.tagColor })}>{t('anim.tag.title')}…</Item>
                 <Item testId="anim-menu-rename-marker" onClick={() => setRename({ id: target.id, label: target.label })}>
                   {t('anim.commands.renameMarker')}…
                 </Item>
@@ -139,7 +168,8 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
             )}
             {target.kind === 'time' && (
               <>
-                <Item onClick={() => seek(target.t)}>{t('anim.menu.seekHere', { t: target.t })}</Item>
+                <Item onClick={() => seek(target.t)}>{t('anim.menu.seekHere', { t: format(target.t) })}</Item>
+                {!inside && <>
                 <Item testId="anim-menu-add-marker" onClick={() => trigger('animAddMarker', { t: target.t })}>
                   {t('anim.menu.markerHere')}
                 </Item>
@@ -151,6 +181,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                   {t('anim.menu.workEndHere')}
                 </Item>
                 {doc?.workArea && <Item onClick={() => trigger('animClearWorkArea')}>{t('anim.commands.clearWorkArea')}</Item>}
+                </>}
                 {useAnimationUi.getState().clipboard && (
                   <>
                     <ContextMenuSeparator />
@@ -169,6 +200,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
           </ContextMenuContent>
         )}
       </ContextMenu>
+      <TagDialog origin={origin} target={tag} close={() => setTag(null)} />
       <Dialog open={rename !== null} onOpenChange={(o) => !o && setRename(null)}>
         <DialogContent className="w-80" data-testid="anim-rename-marker">
           <DialogTitle>{t('anim.commands.renameMarker')}</DialogTitle>

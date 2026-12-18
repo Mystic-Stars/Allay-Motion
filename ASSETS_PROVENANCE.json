@@ -1,5 +1,89 @@
 [
   {
+    "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/soul_gauge_frame.png",
+    "origin": "game-screenshot",
+    "generator": "pnpm dungeons:gen",
+    "source": "MCD_4_Player_HUD.png（Minecraft Wiki，一代四人合作抬头显示，P4 灵魂条没填满的空槽），每行取中值；截图不进仓库，在主控工作区 refs/dungeons/，URL 和 SHA-256 见那里的 SOURCES.md 和 scripts/dungeons-pack/frames/ 的像素表",
+    "approvedBy": "项目负责人（用户），在会话里直接确认（2026-12-01）",
+    "approvedOn": "2026-12-01",
+    "license": "游戏截图的颜色，版权属于 Mojang；用户知悉违反硬性规则 1、有侵权风险，选择开例外并承担风险",
+    "note": "照游戏截图逐行还原的界面框（灵魂条，地下城界面框逐像素还原例外，docs/decisions.md）；pnpm dungeons:gen 按提交了的像素表画，重新生成后逐字节比对"
+  },
+  {
+    "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/soul_gauge_fill.png",
+    "origin": "game-screenshot",
+    "generator": "pnpm dungeons:gen",
+    "source": "MCD_4_Player_HUD.png（Minecraft Wiki，一代四人合作抬头显示，P1 填满的灵魂条），每行取中值；截图不进仓库，在主控工作区 refs/dungeons/，URL 和 SHA-256 见那里的 SOURCES.md 和 scripts/dungeons-pack/frames/ 的像素表",
+    "approvedBy": "项目负责人（用户），在会话里直接确认（2026-12-01）",
+    "approvedOn": "2026-12-01",
+    "license": "游戏截图的颜色，版权属于 Mojang；用户知悉违反硬性规则 1、有侵权风险，选择开例外并承担风险",
+    "note": "照游戏截图逐行还原的界面框（灵魂条，地下城界面框逐像素还原例外，docs/decisions.md）；pnpm dungeons:gen 按提交了的像素表画，重新生成后逐字节比对"
+  },
+  {
+    "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/health_frame.png",
+    "origin": "game-screenshot",
+    "generator": "pnpm dungeons:gen",
+    "source": "MCD_4_Player_HUD.png（Minecraft Wiki，一代四人合作抬头显示，左上 P3 心形容器）；截图不进仓库，在主控工作区 refs/dungeons/，URL 和 SHA-256 见那里的 SOURCES.md 和 scripts/dungeons-pack/frames/ 的像素表",
+    "approvedBy": "项目负责人（用户），在会话里直接确认（2026-12-01）",
+    "approvedOn": "2026-12-01",
+    "license": "游戏截图的颜色，版权属于 Mojang；用户知悉违反硬性规则 1、有侵权风险，选择开例外并承担风险",
+    "note": "照游戏截图逐像素还原的界面框（地下城界面框逐像素还原例外，docs/decisions.md）：形状由 scripts/dungeons-pack/textures.ts 的参数画法定，颜色来自 pnpm dungeons:extract 从截图取的像素表（参考里被挡住的格子按表里写的规则补或保留参数画法的颜色）；pnpm dungeons:gen 按提交了的像素表画，重新生成后逐字节比对"
+  },
+  {
+    "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/artifact_slot.png",
+    "origin": "game-screenshot",
+    "generator": "pnpm dungeons:gen",
+    "source": "MCD_4_Player_HUD.png（Minecraft Wiki，一代四人合作抬头显示，P3 第二格空的神器格）；截图不进仓库，在主控工作区 refs/dungeons/，URL 和 SHA-256 见那里的 SOURCES.md 和 scripts/dungeons-pack/frames/ 的像素表",
+    "approvedBy": "项目负责人（用户），在会话里直接确认（2026-12-01）",
+    "approvedOn": "2026-12-01",
+    "license": "游戏截图的颜色，版权属于 Mojang；用户知悉违反硬性规则 1、有侵权风险，选择开例外并承担风险",
+    "note": "照游戏截图逐像素还原的界面框（地下城界面框逐像素还原例外，docs/decisions.md）：形状由 scripts/dungeons-pack/textures.ts 的参数画法定，颜色来自 pnpm dungeons:extract 从截图取的像素表（参考里被挡住的格子按表里写的规则补或保留参数画法的颜色）；pnpm dungeons:gen 按提交了的像素表画，重新生成后逐字节比对"
+  },
+  {
+    "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/key_cap.png",
+    "origin": "game-screenshot",
+    "generator": "pnpm dungeons:gen",
+    "source": "MCD_4_Player_HUD.png（Minecraft Wiki，一代四人合作抬头显示，P3 第二格的键位小方块）；截图不进仓库，在主控工作区 refs/dungeons/，URL 和 SHA-256 见那里的 SOURCES.md 和 scripts/dungeons-pack/frames/ 的像素表",
+    "approvedBy": "项目负责人（用户），在会话里直接确认（2026-12-01）",
+    "approvedOn": "2026-12-01",
+    "license": "游戏截图的颜色，版权属于 Mojang；用户知悉违反硬性规则 1、有侵权风险，选择开例外并承担风险",
+    "note": "照游戏截图逐像素还原的界面框（地下城界面框逐像素还原例外，docs/decisions.md）：形状由 scripts/dungeons-pack/textures.ts 的参数画法定，颜色来自 pnpm dungeons:extract 从截图取的像素表（参考里被挡住的格子按表里写的规则补或保留参数画法的颜色）；pnpm dungeons:gen 按提交了的像素表画，重新生成后逐字节比对"
+  },
+  {
+    "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/bar_panel.png",
+    "origin": "game-screenshot",
+    "generator": "pnpm dungeons:gen",
+    "source": "steam-20.jpg（Steam 社区玩家截图，一代单人状态栏），每行取中值；截图不进仓库，在主控工作区 refs/dungeons/，URL 和 SHA-256 见那里的 SOURCES.md 和 scripts/dungeons-pack/frames/ 的像素表",
+    "approvedBy": "项目负责人（用户），在会话里直接确认（2026-12-01）",
+    "approvedOn": "2026-12-01",
+    "license": "游戏截图的颜色，版权属于 Mojang；用户知悉违反硬性规则 1、有侵权风险，选择开例外并承担风险",
+    "note": "照游戏截图逐像素还原的界面框（地下城界面框逐像素还原例外，docs/decisions.md）：形状由 scripts/dungeons-pack/textures.ts 的参数画法定，颜色来自 pnpm dungeons:extract 从截图取的像素表（参考里被挡住的格子按表里写的规则补或保留参数画法的颜色）；pnpm dungeons:gen 按提交了的像素表画，重新生成后逐字节比对"
+  },
+  {
+    "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/counter_back.png",
+    "origin": "game-screenshot",
+    "generator": "pnpm dungeons:gen",
+    "source": "steam-20.jpg（Steam 社区玩家截图，一代单人状态栏右头的绿宝石方块），每行取中值；截图不进仓库，在主控工作区 refs/dungeons/，URL 和 SHA-256 见那里的 SOURCES.md 和 scripts/dungeons-pack/frames/ 的像素表",
+    "approvedBy": "项目负责人（用户），在会话里直接确认（2026-12-01）",
+    "approvedOn": "2026-12-01",
+    "license": "游戏截图的颜色，版权属于 Mojang；用户知悉违反硬性规则 1、有侵权风险，选择开例外并承担风险",
+    "note": "照游戏截图逐像素还原的界面框（地下城界面框逐像素还原例外，docs/decisions.md）：形状由 scripts/dungeons-pack/textures.ts 的参数画法定，颜色来自 pnpm dungeons:extract 从截图取的像素表（参考里被挡住的格子按表里写的规则补或保留参数画法的颜色）；pnpm dungeons:gen 按提交了的像素表画，重新生成后逐字节比对"
+  },
+  {
+    "path": "docs/review/dungeons/*.png",
+    "origin": "generated",
+    "generator": "pnpm dungeons:gen",
+    "license": "项目自有",
+    "note": "【占位】地下城模板自建贴图的联络图（H-DART，给人看画质；docs/template-catalog-dungeons.md 6.4）。还有占位的件时文件名带 placeholder，占位的格子四周画红白斜纹，等用户给的参考截图照着重画（docs/templates/batch-D0.md“占位”）。由 scripts/gen-dungeons-pack.ts 用同一批贴图拼成，不含任何原版或地下城的贴图；不进安装包。必须排在 docs/review/**/*.png 那条前面（按第一条匹配的记录判定）"
+  },
+  {
+    "path": "resources/builtin-pack/**",
+    "origin": "generated",
+    "generator": "pnpm dungeons:gen",
+    "license": "项目自有",
+    "note": "【除上面几条 game-screenshot 记录的界面框以外】【有的照参考量过、有的仍是占位，状态见 scripts/dungeons-pack/textures.ts】用户 2026-11-30 要求照游戏画面一比一画。health_frame、health_mask、artifact_slot、key_cap 四张已照公开截图（Minecraft Wiki）量出尺寸、描边和颜色后由脚本按参数重画（没有裁截图的像素、没有描摹）；其余贴图和音效仍是凭印象做的占位（每件的参数表和状态在 scripts/dungeons-pack/textures.ts、sounds.ts，清单见 docs/templates/batch-D0.md）。内置层的地下城模板素材（用户 2026-11-30 批准的 M2a 破例，docs/decisions.md“地下城模板的素材：自建 + Java 原版替代”）：界面框、图标、光效贴图（PNG，未压缩的 deflate 块，逐字节可复现）和合成音效（16 位 WAV），全部由 scripts/gen-dungeons-pack.ts 用距离场、渐变、整数散列噪声和正弦、扫频、噪声包络算出来，不读任何游戏文件、不对着游戏贴图临摹"
+  },
+  {
     "path": "docs/review/**/*.png",
     "origin": "original",
     "author": "Allay Motion 项目（应用截图，由端到端测试驱动应用截取）",
@@ -26,7 +110,7 @@
     "origin": "rendered",
     "generator": "pnpm test:e2e:baselines",
     "license": "项目自有",
-    "note": "T-UI-5 的界面截图基线（深色、浅色）：资源栈里只有测试脚本生成的纯色假原版层，引擎画出来的部分（预览画布、方块缩略图）和悦灵头像在截图里被蒙住，模板库卡片里的封面在截图前藏起来，不含任何原版贴图；只给测试用，不进安装包（docs/decisions.md M4、“模板库撑到一百个模板”）"
+    "note": "T-UI-5 的界面截图基线（深色、浅色）：资源栈里只有测试脚本生成的纯色假原版层，引擎画出来的部分（预览画布、方块缩略图）和悦灵头像在截图里被蒙住，模板库卡片里的封面在截图前藏起来，状态栏的版本号蒙住，内容区 1440×900，图取自 GitHub Actions 的 Windows 机器（100% 缩放、WARP 软件渲染）上这条测试的 actual 输出，不含任何原版贴图；只给测试用，不进安装包（docs/decisions.md M4、“模板库撑到一百个模板”）"
   },
   {
     "path": "docs/design/*.png",
