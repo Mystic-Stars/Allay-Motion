@@ -75,8 +75,10 @@ export function main(argv: string[]): number {
     if (modules.length > 0 && run('pnpm', ['install', '--offline', '--no-frozen-lockfile']) !== 0) return 1;
     // 拆掉以后的产品就是这样：许可清单里没有可选模块的依赖（M8.third-party 核对清单与依赖一致）
     if (modules.length > 0 && run('pnpm', ['licenses:gen']) !== 0) return 1;
-    const code = run('pnpm', ['check']);
-    console.log(`[check:removable] packages/optional ${mode === 'empty' ? '为空' : '不存在'}时 pnpm check ${code === 0 ? '通过' : `失败（${code}）`}`);
+    // 要跑的检查脚本：缺省是完整的 pnpm check；CI 没有显卡，传 ALLAY_CHECK_SCRIPT=check:ci 只跑不需要显卡的部分
+    const script = process.env.ALLAY_CHECK_SCRIPT || 'check';
+    const code = run('pnpm', [script]);
+    console.log(`[check:removable] packages/optional ${mode === 'empty' ? '为空' : '不存在'}时 pnpm ${script} ${code === 0 ? '通过' : `失败（${code}）`}`);
     return code;
   } finally {
     restore();
