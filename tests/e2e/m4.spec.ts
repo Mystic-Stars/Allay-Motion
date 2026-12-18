@@ -216,7 +216,7 @@ async function overflowing(page: Page): Promise<string[]> {
   });
 }
 
-const RAW_KEY = /\b(?:topbar|gallery|templates|preview|transport|params|export|resources|settings|command|editor|project|output|common|shortcuts|layout)\.[a-zA-Z][\w.-]*\b/;
+const RAW_KEY = /\b(?:topbar|gallery|templates|preview|transport|params|export|resources|settings|command|editor|project|output|common|shortcuts|layout|anim)\.[a-zA-Z][\w.-]*\b/;
 
 for (const language of ['zh-CN', 'en'] as const) {
   test(`T-UI-4 ${language}：最小窗口下没有缺失的文案键，没有文字溢出`, async () => {
@@ -286,6 +286,47 @@ for (const language of ['zh-CN', 'en'] as const) {
       // “我的”空状态
       await page.getByTestId('gallery-tab-mine').click();
       await check('我的');
+      expect(await page.evaluate(() => window.__allayTest!.missingKeys())).toEqual([]);
+    } finally {
+      await stop(ctx);
+    }
+  });
+
+  test(`T-UI-4 ${language}：最小窗口下动画编辑器的角色检查器没有缺失的文案键，没有文字溢出`, async () => {
+    const ctx = await start({ language });
+    const { app, page } = ctx;
+    try {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1120, 700));
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1120);
+      await upToDate(page);
+      const check = async (where: string) => {
+        await page.waitForTimeout(300);
+        expect(await overflowing(page), `${where}：文字溢出`).toEqual([]);
+        const text = await page.evaluate(() => document.body.innerText);
+        expect(text.match(RAW_KEY)?.[0] ?? null, `${where}：界面上出现了文案键`).toBeNull();
+      };
+      // 角色检查器：玩家（皮肤、动作、装备）、坐卧的狐狸（禁用说明）、僵尸（双手物品与盔甲）、羊（16 色羊毛）
+      const run = async (id: string, input: unknown) => {
+        const r = await page.evaluate(([i, x]) => window.__allayTest!.dispatch(i, x), [id, input] as const);
+        if (!r.ok) throw new Error(`${id}: ${r.message}`);
+        return r.output;
+      };
+      await run('animNew', { blank: true });
+      await expect(page.getByTestId('anim-add-layer')).toBeVisible();
+      const roles: [string, Record<string, unknown>][] = [
+        ['player', { action: 'walk', armor: { chest: 'elytra' }, items: { mainHand: 'minecraft:iron_sword' } }],
+        ['entity', { entity: 'minecraft:fox', controls: { pose: 2 }, action: 'run', items: { mainHand: 'minecraft:apple' } }],
+        ['entity', { entity: 'minecraft:zombie', items: { mainHand: 'minecraft:iron_sword', offHand: 'minecraft:shield' }, armor: { head: 'iron', chest: 'diamond' }, controls: { aggressive: true } }],
+        ['entity', { entity: 'minecraft:sheep', color: '#3C44AA' }],
+      ];
+      for (const [type, fields] of roles) {
+        const layer = String(await run('animAddLayer', { type }));
+        await run('animUpdateLayer', { layer, fields });
+        await page.locator(`[data-testid="anim-layer"][data-layer="${layer}"]`).click();
+        await upToDate(page);
+        for (const id of await page.locator('[data-testid^="param-group-anim-"][aria-expanded="false"]').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!))) await page.getByTestId(id).click();
+        await check(`动画编辑器/${type} ${String(fields.entity ?? '')}`);
+      }
       expect(await page.evaluate(() => window.__allayTest!.missingKeys())).toEqual([]);
     } finally {
       await stop(ctx);
