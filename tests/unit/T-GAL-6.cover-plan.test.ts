@@ -21,8 +21,8 @@ describe('T-GAL-6 封面调度：只做可见范围附近的，先可见后附�
     const plan = new CoverPlan();
     plan.setView(['a', 'b', 'c', 'd'].map((key) => ({ key, lane: 'visible' as const })));
     expect(plan.next()?.key).toBe('a');
-    // 快速滚过去：a、b 出了范围
-    plan.setView(['c', 'd', 'e'].map((key) => ({ key, lane: 'visible' as const })));
+    // 快速滚过去：a、b 出了范围（setView 返回撤掉的）
+    expect(plan.setView(['c', 'd', 'e'].map((key) => ({ key, lane: 'visible' as const })))).toEqual(['a', 'b']);
     expect(plan.wanted('cover', 'a')).toBe(false);
     expect(plan.queue().map((j) => j.key)).toEqual(['c', 'd', 'e']);
     // c 已经有了
