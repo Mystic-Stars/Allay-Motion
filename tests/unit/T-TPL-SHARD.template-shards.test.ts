@@ -43,28 +43,25 @@ describe('T-TPL-SHARD 内置模板验收测试的分片', () => {
   });
 });
 
-describe('T-TPL-SHARD CI 的分片配置（.github/workflows/ci.yml）', () => {
+describe('T-TPL-SHARD CI 不跑要显卡的检查（.github/workflows/ci.yml，docs/decisions.md 2026-12-19）', () => {
   const yml = readFileSync(join(import.meta.dirname, '../../.github/workflows/ci.yml'), 'utf8');
+  const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
 
-  it('check 作业跑第 1 份，templates 作业的矩阵跑其余几份：合起来每一份正好一次', () => {
-    const fixed = [...yml.matchAll(/ALLAY_TPL_SHARD:\s*(\d+)\/(\d+)/g)].map((m) => ({ index: Number(m[1]), total: Number(m[2]) }));
-    const matrixTotal = /ALLAY_TPL_SHARD:\s*\$\{\{\s*matrix\.shard\s*\}\}\/(\d+)/.exec(yml);
-    const matrix = /shard:\s*\[([\d,\s]+)\]/.exec(yml);
-    expect(fixed).toHaveLength(1);
-    expect(matrixTotal).not.toBeNull();
-    expect(matrix).not.toBeNull();
-    const total = fixed[0]!.total;
-    expect(Number(matrixTotal![1])).toBe(total);
-    const all = [fixed[0]!.index, ...matrix![1]!.split(',').map((s) => Number(s.trim()))].sort((a, b) => a - b);
-    expect(all).toEqual(Array.from({ length: total }, (_, i) => i + 1));
-    // 用这套份数挑出来的模板合起来是全部
-    const picked = all.flatMap((i) => selectTemplateIds(IDS, { shard: `${i}/${total}` }));
-    expect(picked.sort()).toEqual(IDS);
+  it('CI 只跑 check:ci，里面没有引擎、官网、端到端这些要渲染的测试', () => {
+    expect(yml).toContain('run: pnpm check:ci');
+    for (const gpu of ['test:engine', 'test:website', 'test:e2e', 'ALLAY_TPL_SHARD']) expect(yml).not.toContain(gpu);
+    expect(yml).not.toMatch(/run: pnpm check\s*$/m);
+    for (const gpu of ['test:engine', 'test:website', 'test:e2e']) expect(pkg.scripts['check:ci']).not.toContain(gpu);
   });
 
-  it('templates 作业跑的是只含模板测试的脚本，脚本里就是 test:engine 的同一套构建和配置', () => {
-    const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
-    expect(yml).toContain('run: pnpm test:engine:templates');
+  it('check:ci 和 check:gpu 合起来就是完整的 pnpm check，素材来源和许可检查留在 CI 上', () => {
+    expect(pkg.scripts['check']).toBe('pnpm check:ci && pnpm check:gpu');
+    expect(pkg.scripts['check:ci']).toContain('pnpm check:provenance');
+    expect(pkg.scripts['check:ci']).toContain('pnpm check:licenses');
+    expect(pkg.scripts['check:gpu']).toBe('pnpm test:engine && pnpm test:website && pnpm test:e2e');
+  });
+
+  it('模板测试的脚本仍是 test:engine 的同一套构建和配置（本机分片跑）', () => {
     const [build, run] = pkg.scripts['test:engine']!.split(' && ');
     expect(pkg.scripts['test:engine:templates']).toBe(`${build} && ${run} tests/engine/templates.spec.ts`);
   });
