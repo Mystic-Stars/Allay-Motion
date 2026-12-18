@@ -1,0 +1,75 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.firework-show",
+  "version": "1.0.0",
+  "name": {"zh-CN": "烟花", "en": "Fireworks"},
+  "description": {
+    "zh-CN": "几枚烟花火箭拖着火星从下面升空，炸成小球、大球、星形、苦力怕脸或迸裂形，可以带拖尾、闪烁和渐变色。",
+    "en": "Firework rockets trail sparks up from below and burst into small balls, large balls, stars, creeper faces or bursts, with optional trails, twinkle and fade colors."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["particles", "firework", "celebration"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "烟花", "en": "Fireworks"}},
+    {"key": "color", "label": {"zh-CN": "颜色", "en": "Colors"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "shells", "type": "integer", "label": {"zh-CN": "几发", "en": "Shells"}, "group": "content", "default": 5, "min": 1, "max": 10, "ui": "slider"},
+    {
+      "key": "shape",
+      "type": "enum",
+      "label": {"zh-CN": "形状", "en": "Shape"},
+      "hint": {"zh-CN": "选“轮流”时各发依次换形状", "en": "Cycle changes the shape from shell to shell"},
+      "group": "content",
+      "default": "mixed",
+      "options": [
+        {"value": "mixed", "label": {"zh-CN": "轮流", "en": "Cycle"}},
+        {"value": "smallBall", "label": {"zh-CN": "小型球状", "en": "Small ball"}},
+        {"value": "largeBall", "label": {"zh-CN": "大型球状", "en": "Large ball"}},
+        {"value": "star", "label": {"zh-CN": "星形", "en": "Star"}},
+        {"value": "creeper", "label": {"zh-CN": "苦力怕状", "en": "Creeper"}},
+        {"value": "burst", "label": {"zh-CN": "喷发状", "en": "Burst"}}
+      ]
+    },
+    {"key": "trail", "type": "boolean", "label": {"zh-CN": "拖尾", "en": "Trail"}, "hint": {"zh-CN": "烟火之星加钻石的效果", "en": "The diamond effect on a firework star"}, "group": "content", "default": true},
+    {"key": "twinkle", "type": "boolean", "label": {"zh-CN": "闪烁", "en": "Twinkle"}, "hint": {"zh-CN": "烟火之星加萤石粉的效果", "en": "The glowstone effect on a firework star"}, "group": "content", "default": false},
+    {"key": "rocket", "type": "boolean", "label": {"zh-CN": "画出火箭", "en": "Show rockets"}, "hint": {"zh-CN": "关掉时直接在空中炸开", "en": "Off: shells burst in the air directly"}, "group": "content", "default": true},
+    {"key": "color1", "type": "color", "label": {"zh-CN": "颜色 1", "en": "Color 1"}, "hint": {"zh-CN": "各发依次用颜色 1、2、3", "en": "Shells use colors 1, 2, 3 in turn"}, "group": "color", "default": "#B3312C", "palette": "dye"},
+    {"key": "color2", "type": "color", "label": {"zh-CN": "颜色 2", "en": "Color 2"}, "group": "color", "default": "#41CD34", "palette": "dye"},
+    {"key": "color3", "type": "color", "label": {"zh-CN": "颜色 3", "en": "Color 3"}, "group": "color", "default": "#6689D3", "palette": "dye"},
+    {"key": "fade", "type": "boolean", "label": {"zh-CN": "渐变", "en": "Fade"}, "hint": {"zh-CN": "火星后半段变成渐变色", "en": "Sparks turn to the fade color in the second half"}, "group": "color", "default": true},
+    {"key": "fadeColor", "type": "color", "label": {"zh-CN": "渐变色", "en": "Fade color"}, "group": "color", "default": "#F0F0F0", "palette": "dye", "visibleWhen": {"key": "fade", "equals": true}},
+    {"key": "burstSize", "type": "number", "label": {"zh-CN": "炸开的大小", "en": "Burst size"}, "hint": {"zh-CN": "大球炸开的半径占画面短边的比例；小球是一半", "en": "Large-ball radius as a share of the short side; small balls are half"}, "group": "look", "default": 0.2, "min": 0.08, "max": 0.4, "step": 0.01, "ui": "slider"},
+    {"key": "sparkSize", "type": "number", "label": {"zh-CN": "火星大小", "en": "Spark size"}, "group": "look", "default": 0.022, "min": 0.008, "max": 0.05, "step": 0.001, "ui": "slider"},
+    {"key": "density", "type": "number", "label": {"zh-CN": "火星多少", "en": "Spark density"}, "hint": {"zh-CN": "相对游戏的倍数；总数超过 4600 时整体按比例减少", "en": "Multiple of the game count; scaled down overall beyond 4600"}, "group": "look", "default": 1, "min": 0.25, "max": 2, "step": 0.05, "ui": "slider"},
+    {"key": "gravity", "type": "number", "label": {"zh-CN": "下坠", "en": "Gravity"}, "group": "look", "default": 1, "min": 0, "max": 3, "step": 0.05, "ui": "slider"},
+    {"key": "flightTime", "type": "number", "label": {"zh-CN": "飞行时间", "en": "Flight time"}, "hint": {"zh-CN": "火箭从发射到炸开（游戏里飞行时间 1 约 1 秒多）", "en": "From launch to burst (a little over a second for flight duration 1 in the game)"}, "group": "look", "default": 1, "min": 0.3, "max": 2.5, "step": 0.05, "unit": "s", "ui": "slider", "visibleWhen": {"key": "rocket", "equals": true}},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "开始前", "en": "Lead-in"}, "group": "timing", "default": 0.1, "min": 0.05, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "发射", "en": "Launches"}, "hint": {"zh-CN": "几发均匀地排在这一段里发射", "en": "Shells are launched evenly over this segment"}, "group": "timing", "default": 2, "min": 0.1, "max": 20},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "余下", "en": "Tail"}, "hint": {"zh-CN": "最后一发飞上去、烧完的时间；火星本身约 2.4–3 秒", "en": "Time for the last shell to fly and burn out; sparks last about 2.4–3 s"}, "group": "timing", "default": 3.6, "min": 0.3, "max": 6},
+    {"key": "launchSound", "type": "sound", "label": {"zh-CN": "发射", "en": "Launch"}, "group": "sound", "default": "minecraft:entity.firework_rocket.launch", "visibleWhen": {"key": "rocket", "equals": true}},
+    {"key": "blastSound", "type": "sound", "label": {"zh-CN": "爆炸", "en": "Blast"}, "group": "sound", "default": "minecraft:entity.firework_rocket.blast"},
+    {"key": "largeBlastSound", "type": "sound", "label": {"zh-CN": "大型爆炸", "en": "Large blast"}, "hint": {"zh-CN": "大型球状用", "en": "For large balls"}, "group": "sound", "default": "minecraft:entity.firework_rocket.large_blast"},
+    {"key": "twinkleSound", "type": "sound", "label": {"zh-CN": "闪烁", "en": "Twinkle"}, "group": "sound", "default": "minecraft:entity.firework_rocket.twinkle", "visibleWhen": {"key": "twinkle", "equals": true}},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "开始前", "en": "Lead-in"}},
+      {"param": "hold", "label": {"zh-CN": "发射", "en": "Launches"}},
+      {"param": "outDuration", "label": {"zh-CN": "余下", "en": "Tail"}}
+    ]
+  },
+  "presets": [
+    {"key": "new-year", "name": {"zh-CN": "新年满天", "en": "New Year sky"}, "params": {"shells": 10, "shape": "largeBall", "hold": 3, "twinkle": true, "color1": "#DECF2A", "color2": "#B3312C", "color3": "#C354CD"}},
+    {"key": "creeper", "name": {"zh-CN": "一发苦力怕", "en": "One creeper face"}, "params": {"shells": 1, "shape": "creeper", "color1": "#41CD34", "fade": false, "burstSize": 0.32, "hold": 0.3, "outDuration": 3.4}},
+    {"key": "stars", "name": {"zh-CN": "金色星星", "en": "Golden stars"}, "params": {"shells": 3, "shape": "star", "color1": "#DECF2A", "color2": "#EB8844", "color3": "#DECF2A", "twinkle": true}},
+    {"key": "bursts-only", "name": {"zh-CN": "只有炸开（没有火箭）", "en": "Bursts only (no rockets)"}, "params": {"rocket": false, "shells": 4, "outDuration": 3}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

@@ -1,0 +1,2289 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.ten-bin-inventory",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "十格点货单",
+    "en": "Ten bin inventory"
+  },
+  "description": {
+    "zh-CN": "整屏暗色砖墙从画面下边的圆里张开：渐变的像素大标题，2 × 5 的彩色格子里十只生物先后弹出，底下一行说明，最后收回画面中心。",
+    "en": "A dark brick screen irises open from below with a gradient pixel title, ten mobs popping into a 2 × 5 grid of coloured slots and a caption, then closes to the centre."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "list"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "items",
+      "label": {
+        "zh-CN": "格子",
+        "en": "Slots"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "你的标题",
+        "en": "YOUR TEXT"
+      },
+      "maxLength": 24
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "在这里写你的说明。",
+        "en": "Your custom text goes here."
+      },
+      "maxLength": 60
+    },
+    {
+      "key": "item1",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 1 格的生物",
+        "en": "Mob 1"
+      },
+      "group": "items",
+      "default": "minecraft:witch",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item2",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 2 格的生物",
+        "en": "Mob 2"
+      },
+      "group": "items",
+      "default": "minecraft:wolf",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item3",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 3 格的生物",
+        "en": "Mob 3"
+      },
+      "group": "items",
+      "default": "minecraft:stray",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item4",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 4 格的生物",
+        "en": "Mob 4"
+      },
+      "group": "items",
+      "default": "minecraft:pillager",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item5",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 5 格的生物",
+        "en": "Mob 5"
+      },
+      "group": "items",
+      "default": "minecraft:wither_skeleton",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item6",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 6 格的生物",
+        "en": "Mob 6"
+      },
+      "group": "items",
+      "default": "minecraft:drowned",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item7",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 7 格的生物",
+        "en": "Mob 7"
+      },
+      "group": "items",
+      "default": "minecraft:husk",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item8",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 8 格的生物",
+        "en": "Mob 8"
+      },
+      "group": "items",
+      "default": "minecraft:skeleton",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item9",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 9 格的生物",
+        "en": "Mob 9"
+      },
+      "group": "items",
+      "default": "minecraft:creeper",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item10",
+      "type": "enum",
+      "label": {
+        "zh-CN": "第 10 格的生物",
+        "en": "Mob 10"
+      },
+      "group": "items",
+      "default": "minecraft:blaze",
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "zh-CN": "空格子",
+            "en": "Empty"
+          }
+        },
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:husk",
+          "label": {
+            "zh-CN": "尸壳",
+            "en": "Husk"
+          }
+        },
+        {
+          "value": "minecraft:drowned",
+          "label": {
+            "zh-CN": "溺尸",
+            "en": "Drowned"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:stray",
+          "label": {
+            "zh-CN": "流浪者",
+            "en": "Stray"
+          }
+        },
+        {
+          "value": "minecraft:wither_skeleton",
+          "label": {
+            "zh-CN": "凋灵骷髅",
+            "en": "Wither skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        },
+        {
+          "value": "minecraft:spider",
+          "label": {
+            "zh-CN": "蜘蛛",
+            "en": "Spider"
+          }
+        },
+        {
+          "value": "minecraft:enderman",
+          "label": {
+            "zh-CN": "末影人",
+            "en": "Enderman"
+          }
+        },
+        {
+          "value": "minecraft:witch",
+          "label": {
+            "zh-CN": "女巫",
+            "en": "Witch"
+          }
+        },
+        {
+          "value": "minecraft:pillager",
+          "label": {
+            "zh-CN": "掠夺者",
+            "en": "Pillager"
+          }
+        },
+        {
+          "value": "minecraft:blaze",
+          "label": {
+            "zh-CN": "烈焰人",
+            "en": "Blaze"
+          }
+        },
+        {
+          "value": "minecraft:magma_cube",
+          "label": {
+            "zh-CN": "岩浆怪",
+            "en": "Magma cube"
+          }
+        },
+        {
+          "value": "minecraft:slime",
+          "label": {
+            "zh-CN": "史莱姆",
+            "en": "Slime"
+          }
+        },
+        {
+          "value": "minecraft:ghast",
+          "label": {
+            "zh-CN": "恶魂",
+            "en": "Ghast"
+          }
+        },
+        {
+          "value": "minecraft:wolf",
+          "label": {
+            "zh-CN": "狼",
+            "en": "Wolf"
+          }
+        },
+        {
+          "value": "minecraft:cat",
+          "label": {
+            "zh-CN": "猫",
+            "en": "Cat"
+          }
+        },
+        {
+          "value": "minecraft:pig",
+          "label": {
+            "zh-CN": "猪",
+            "en": "Pig"
+          }
+        },
+        {
+          "value": "minecraft:cow",
+          "label": {
+            "zh-CN": "牛",
+            "en": "Cow"
+          }
+        },
+        {
+          "value": "minecraft:sheep",
+          "label": {
+            "zh-CN": "羊",
+            "en": "Sheep"
+          }
+        },
+        {
+          "value": "minecraft:chicken",
+          "label": {
+            "zh-CN": "鸡",
+            "en": "Chicken"
+          }
+        },
+        {
+          "value": "minecraft:villager",
+          "label": {
+            "zh-CN": "村民",
+            "en": "Villager"
+          }
+        },
+        {
+          "value": "minecraft:iron_golem",
+          "label": {
+            "zh-CN": "铁傀儡",
+            "en": "Iron golem"
+          }
+        },
+        {
+          "value": "minecraft:horse",
+          "label": {
+            "zh-CN": "马",
+            "en": "Horse"
+          }
+        },
+        {
+          "value": "minecraft:guardian",
+          "label": {
+            "zh-CN": "守卫者",
+            "en": "Guardian"
+          }
+        },
+        {
+          "value": "minecraft:warden",
+          "label": {
+            "zh-CN": "监守者",
+            "en": "Warden"
+          }
+        },
+        {
+          "value": "minecraft:shulker",
+          "label": {
+            "zh-CN": "潜影贝",
+            "en": "Shulker"
+          }
+        }
+      ]
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "四角括角颜色",
+        "en": "Corner color"
+      },
+      "group": "look",
+      "default": "#FFFFFF",
+      "palette": "chat"
+    },
+    {
+      "key": "backdrop",
+      "type": "texture",
+      "label": {
+        "zh-CN": "背景砖",
+        "en": "Backdrop"
+      },
+      "group": "look",
+      "default": "minecraft:block/polished_blackstone_bricks"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.725,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.333,
+      "min": 0.5,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.467,
+      "min": 0.2,
+      "max": 3
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "nether-crew",
+      "name": {
+        "zh-CN": "下界一队",
+        "en": "Nether crew"
+      },
+      "params": {
+        "title": {
+          "zh-CN": "下界小队",
+          "en": "NETHER CREW"
+        },
+        "item1": "minecraft:blaze",
+        "item2": "minecraft:magma_cube",
+        "item3": "minecraft:wither_skeleton",
+        "item4": "minecraft:ghast",
+        "item5": "none",
+        "accent": "#FF8040"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

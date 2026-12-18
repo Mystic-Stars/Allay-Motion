@@ -69,15 +69,63 @@ function codepoints(s: string): number[] {
   return Array.from(s, (ch) => ch.codePointAt(0) ?? 0);
 }
 
+/**
+ * 去掉对象和数组末尾多余的逗号（`[1, 2,]`、`{"a": 1,}`），别的都不动。
+ * 游戏读 JSON 是宽松的，1.21.1 自带的 `font/include/unifont.json` 就有一个尾逗号。
+ * 字符串里的逗号和转义原样保留；逗号前面不是一个值（`[,]`、`[1,,]`）时不去掉，留给 JSON.parse 报错
+ */
+export function stripTrailingCommas(text: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  /** 字符串外最后一个非空白字符 */
+  let last = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] ?? '';
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') {
+        inString = false;
+        last = '"';
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === ',' && last !== '' && last !== '[' && last !== '{' && last !== ',') {
+      let j = i + 1;
+      while (j < text.length && isJsonSpace(text[j])) j++;
+      if (text[j] === ']' || text[j] === '}') continue;
+    }
+    out += ch;
+    if (!isJsonSpace(ch)) last = ch;
+  }
+  return out;
+}
+
+function isJsonSpace(ch: string | undefined): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
+}
+
 /** 解析一个字体定义 JSON。提供器的顺序保持不变；reference 在 references 里记下插入位置 */
 export function parseFontJson(text: string): ParsedFont {
   const out: ParsedFont = { providers: [], references: [], skipped: [] };
+  const source = text.replace(/^\uFEFF/, '');
   let root: unknown;
   try {
-    root = JSON.parse(text.replace(/^\uFEFF/, ''));
+    root = JSON.parse(source);
   } catch {
-    out.skipped.push('invalid-json');
-    return out;
+    try {
+      root = JSON.parse(stripTrailingCommas(source));
+    } catch {
+      out.skipped.push('invalid-json');
+      return out;
+    }
   }
   const list = typeof root === 'object' && root !== null && Array.isArray((root as { providers?: unknown }).providers) ? (root as { providers: unknown[] }).providers : [];
   for (const raw of list) {

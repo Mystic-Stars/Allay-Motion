@@ -1,15 +1,20 @@
+import { ROLES } from './roles';
 // 预览里直接选中、变换图层用的平面几何（docs/animation-editor.md 6.10）。编辑器自己算，不问引擎：
 // 每个图层在舞台平面上的位置、旋转、缩放（沿父级相乘），以及它在自己坐标里的半宽半高。
 // 坐标是舞台的设计单位（原点在中心、+y 向上），与 ctx.stage 和动画文档一致。
 //
-// 这是一个平面近似：只取 x、y、rotZ、scale 组成平面变换；透视相机下按图层原点的深度整体缩放（D / (D − z)，第三轮），
+// 运动镜头按图层和父级的三维基向量投影并反求。静态相机沿用平面近似：只取 x、y、rotZ、scale 组成平面变换；透视相机下按图层原点的深度整体缩放（D / (D − z)，第三轮），
 // 图层自己的厚度和 rotX / rotY 造成的透视变形不算，
 // rotX / rotY 只用来算方块、物品在画面上投影出来的外框。文字的宽高按字数估（一个字 6 个字体像素宽、9 个高），
 // 与引擎排出来的会有出入。这些都写进 10.9。
+import { basis, cameraPlane, type Basis, type Projection } from './camera-plane';
+import { cameraViewAt } from './camera-math';
+import { linkedFrame } from './property-links';
+import { childTime } from './composition-time';
 import type { EaseEval } from './edit';
 import { propValue } from './edit';
 import type { ResolvedDoc, ResolvedLayer } from './resolve';
-import { pathAt, pathTable } from './path';
+import { insideShape, pathAt, pathTable, shapeHalf, type AnimPath, type PathTable } from './path';
 
 /** 平面仿射：x' = a·x + c·y + e，y' = b·x + d·y + f */
 export interface Affine {
@@ -54,6 +59,9 @@ export interface LayerFrame {
   halfW: number;
   halfH: number;
   visible: boolean;
+  /** 当前合成内的透明度，离屏组的透明度在压平后才参与 */
+  opacity: number;
+  solo: boolean;
   locked: boolean;
   /** 在 doc.layers 里的位置（画的顺序） */
   index: number;
@@ -70,17 +78,21 @@ export interface LayerFrame {
   k: number;
   /** 画面上的变换 = 缩放 k · world（框、点选、手柄用它） */
   screen: Affine;
+  origin?: Basis['origin'];
+  plane?: Projection;
+  movement?: Projection;
 }
 
 /** 边长 1 的立方体按 rotX / rotY 转过之后（YXZ 顺序，同 Worker 里的 Euler）在画面上的半宽、半高 */
-export function projectedCubeHalf(rotXDeg: number, rotYDeg: number): { hw: number; hh: number } {
+export function projectedCubeHalf(rotXDeg: number, rotYDeg: number, dimensions: readonly number[] = [1, 1, 1]): { hw: number; hh: number } {
   const rx = (rotXDeg * Math.PI) / 180;
   const ry = (rotYDeg * Math.PI) / 180;
   let hw = 0;
   let hh = 0;
-  for (const sx of [-0.5, 0.5])
-    for (const sy of [-0.5, 0.5])
-      for (const sz of [-0.5, 0.5]) {
+  const [x = 1, y = 1, z = 1] = dimensions;
+  for (const sx of [-x / 2, x / 2])
+    for (const sy of [-y / 2, y / 2])
+      for (const sz of [-z / 2, z / 2]) {
         // 先绕 x 再绕 y（YXZ：R = Ry · Rx），取投影到 xy 平面的坐标
         const y1 = sy * Math.cos(rx) - sz * Math.sin(rx);
         const z1 = sy * Math.sin(rx) + sz * Math.cos(rx);
@@ -98,8 +110,19 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number): {
       const c = projectedCubeHalf(rotX, rotY);
       return { hw: c.hw * layer.size, hh: c.hh * layer.size };
     }
+    case 'null':
+      return { hw: 40, hh: 40 };
+    case 'shape':
+      return shapeHalf(layer.points);
     case 'item':
       return { hw: layer.size / 2, hh: layer.size / 2 };
+    case 'player':
+    case 'entity': {
+      const dimensions = layer.type === 'player' ? ROLES.player.size : ROLES[layer.entity][layer.baby ? 'baby' : 'size'];
+      const c = projectedCubeHalf(rotX, rotY, dimensions);
+      const size = Math.max(1, Math.min(4000, layer.size));
+      return { hw: c.hw * size, hh: c.hh * size };
+    }
     case 'text': {
       const lines = layer.text.split('\n');
       const longest = Math.max(...lines.map((l) => [...l].length));
@@ -123,10 +146,14 @@ export function cameraDistance(doc: Pick<ResolvedDoc, 'camera'>, stageHeight: nu
   return stageHeight / 2 / Math.tan((f * Math.PI) / 360);
 }
 
-/** 某一刻每个图层的平面框（按 doc.layers 的顺序）。stageHeight 是舞台的设计高度（透视相机时用来算相机距离） */
-export function layerFrames(doc: ResolvedDoc, t: number, ease: EaseEval, stageHeight = 1080): LayerFrame[] {
+function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeight: number, localClocks: boolean, targetPaths?: Map<AnimPath, PathTable>) {
+  doc = linkedFrame(doc, outer, ease, localClocks);
   const D = cameraDistance(doc, stageHeight);
   const byId = new Map(doc.layers.map((l, i) => [l.id, i]));
+  const clocks = new Map<string, { t: number; ok: boolean }>();
+  const spatial = doc.camera.type === 'perspective' && doc.camera.motion;
+  const planes: Basis[] = [];
+  const parents: Basis[] = [];
   const out: (LayerFrame | undefined)[] = new Array(doc.layers.length);
   const visit = (i: number, depth: number): LayerFrame => {
     const done = out[i];
@@ -134,16 +161,39 @@ export function layerFrames(doc: ResolvedDoc, t: number, ease: EaseEval, stageHe
     const l = doc.layers[i]!;
     const pi = l.parent !== undefined ? byId.get(l.parent) : undefined;
     const parentFrame = pi !== undefined && depth < 64 ? visit(pi, depth + 1) : null;
+    // 舞台用原始文档，父级决定子层的采样时刻；对齐命令传入的则是已平移的视图。
+    const clock = parentFrame ? clocks.get(parentFrame.id) : undefined;
+    const t = clock?.t ?? outer;
+    if (localClocks && l.type === 'group' && l.composite) {
+      const ct = childTime(l, t, ease);
+      clocks.set(l.id, { t: ct, ok: l.length === undefined || (ct >= -1e-9 && ct < l.length - 1e-9) });
+    } else if (clock) clocks.set(l.id, clock);
     const v = (p: Parameters<typeof propValue>[1]) => propValue(l, p, t, ease);
     // 路径：位置是路径上的点加上 x、y；自动朝向时 rotZ 加上切线方向（同 Worker）
-    const on = l.path ? pathAt(l.path, pathTable(l.path), v('progress')) : null;
+    let on = null;
+    if (l.path) {
+      // 同一文档的路径缩略图采样共用长度表，改文档时整批释放。
+      const table = targetPaths?.get(l.path) ?? pathTable(l.path);
+      targetPaths?.set(l.path, table);
+      on = pathAt(l.path, table, v('progress'));
+    }
     const world = multiply(parentFrame ? parentFrame.world : IDENTITY, trs(v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('rotZ') + (on && l.path?.orient ? on.angle : 0), v('scale')));
+    if (spatial) {
+      const rad = Math.PI / 180;
+      const base = parentFrame ? planes[parentFrame.index] : undefined;
+      const pos = { x: v('x') + (on?.x ?? 0), y: v('y') + (on?.y ?? 0), z: v('z') };
+      parents[i] = basis(base, { x: 0, y: 0, z: pos.z }, 0, 0, 0, 1);
+      // 方块自身的旋转已计入估算外框，子层仍继承完整姿态。
+      planes[i] = basis(base, pos, v('rotX') * rad, v('rotY') * rad, (v('rotZ') + (on && l.path?.orient ? on.angle : 0)) * rad, v('scale'));
+    }
     const { hw, hh } = layerExtent(l, v('rotX'), v('rotY'));
     const parentScale = parentFrame ? Math.hypot(parentFrame.world.a, parentFrame.world.b) : 1;
     const z = (parentFrame ? parentFrame.z : 0) + parentScale * v('z');
     // 透视：越近越大；到了相机后面（z ≥ D）就不画了，这里钳住免得除以零
     const k = D === null ? 1 : D / Math.max(D * 0.02, D - z);
-    const inside = t >= (l.from ?? 0) && t < (l.to ?? Infinity) && l.hidden !== true;
+    const inside = t >= (l.from ?? 0) - (clock ? 1e-9 : 0) && t < (l.to ?? Infinity) - (clock ? 1e-9 : 0) && l.hidden !== true && clock?.ok !== false;
+    const parent = parentFrame && doc.layers[parentFrame.index];
+    const parentOpacity = parent?.type === 'group' && parent.composite ? 1 : parentFrame?.opacity ?? 1;
     const frame: LayerFrame = {
       id: l.id,
       parent: parentFrame ? parentFrame.world : IDENTITY,
@@ -151,6 +201,8 @@ export function layerFrames(doc: ResolvedDoc, t: number, ease: EaseEval, stageHe
       halfW: hw,
       halfH: hh,
       visible: inside && (parentFrame ? parentFrame.visible : true),
+      opacity: Math.min(1, Math.max(0, v('opacity'))) * parentOpacity,
+      solo: l.solo === true || parentFrame?.solo === true,
       locked: l.locked === true,
       index: i,
       offset: { x: v('x'), y: v('y') },
@@ -162,29 +214,146 @@ export function layerFrames(doc: ResolvedDoc, t: number, ease: EaseEval, stageHe
     out[i] = frame;
     return frame;
   };
+  return { doc, byId, planes, parents, visit, out };
+}
+
+/** 只解算跟踪目标及其父级，不投影无关图层。路径表由同一文档的所有采样时刻共用。 */
+export function targetOrigin(doc: ResolvedDoc, time: number, ease: EaseEval, paths: Map<AnimPath, PathTable>) {
+  const target = doc.camera.type === 'perspective' && doc.camera.motion?.target;
+  if (!target) return undefined;
+  const { byId, planes, visit } = frameSampler(doc, time, ease, 1080, true, paths);
+  const index = byId.get(target);
+  if (index === undefined) return undefined;
+  visit(index, 0);
+  return planes[index]!.origin;
+}
+
+/** 某一刻每个图层的平面框（按 doc.layers 的顺序）。stageHeight 是舞台的设计高度（透视相机时用来算相机距离） */
+export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, stageHeight = 1080, localClocks = false): LayerFrame[] {
+  const { doc, byId, planes, parents, visit, out } = frameSampler(source, outer, ease, stageHeight, localClocks);
   for (let i = 0; i < doc.layers.length; i++) visit(i, 0);
-  return out as LayerFrame[];
+  const frames = out as LayerFrame[];
+  const camera = doc.camera;
+  if (camera.type === 'perspective' && camera.motion) {
+    const motion = camera.motion;
+    const target = planes[byId.get(motion.target ?? '') ?? -1]?.origin;
+    const view = cameraViewAt({ ...camera, motion }, outer, stageHeight, target?.x ?? 0, target?.y ?? 0, target?.z ?? 0, {});
+    for (const f of frames) {
+      const plane = planes[f.index]!;
+      const layer = doc.layers[f.index]!;
+      // 方块有厚度，用计入自身旋转后的包围框作近似。
+      const bounds = layer.type === 'block' || layer.type === 'entity' || layer.type === 'player' ? basis(parents[f.index], { x: f.offset.x + f.onPath.x, y: f.offset.y + f.onPath.y, z: 0 }, 0, 0,
+        Math.atan2(f.world.b, f.world.a) - Math.atan2(f.parent.b, f.parent.a), Math.hypot(f.world.a, f.world.b) / (Math.hypot(f.parent.a, f.parent.b) || 1)) : plane;
+      f.plane = cameraPlane(view, bounds);
+      f.movement = cameraPlane(view, parents[f.index]!);
+      f.origin = plane.origin;
+      f.z = plane.origin.z;
+      f.visible &&= f.plane.visible;
+      f.k = view.focal / Math.max(view.near, f.plane.depth);
+      const origin = f.plane.project(0, 0), x = f.plane.project(1, 0), y = f.plane.project(0, 1);
+      f.screen = { a: x.x - origin.x, b: x.y - origin.y, c: y.x - origin.x, d: y.y - origin.y, e: origin.x, f: origin.y };
+    }
+  }
+  return frames;
+}
+
+export function projectLocal(f: LayerFrame, x: number, y: number) {
+  return f.plane ? f.plane.project(x, y) : apply(f.screen, x, y);
+}
+
+export function localPoint(f: LayerFrame, x: number, y: number) {
+  return f.plane ? f.plane.local(x, y) : apply(invert(f.screen), x, y);
+}
+
+export function parentPoint(f: LayerFrame, x: number, y: number) {
+  return f.movement ? f.movement.local(x, y) : apply(invert(f.parent), x / f.k, y / f.k);
+}
+
+export function projectParent(f: LayerFrame, x: number, y: number) {
+  if (f.movement) return f.movement.project(x, y);
+  const p = apply(f.parent, x, y);
+  return { x: p.x * f.k, y: p.y * f.k };
 }
 
 /** 一个框在舞台上的四个角（设计单位）：左上、右上、右下、左下 */
 export function corners(f: LayerFrame): { x: number; y: number }[] {
   return [
-    apply(f.screen, -f.halfW, f.halfH),
-    apply(f.screen, f.halfW, f.halfH),
-    apply(f.screen, f.halfW, -f.halfH),
-    apply(f.screen, -f.halfW, -f.halfH),
+    projectLocal(f, -f.halfW, f.halfH),
+    projectLocal(f, f.halfW, f.halfH),
+    projectLocal(f, f.halfW, -f.halfH),
+    projectLocal(f, -f.halfW, -f.halfH),
   ];
 }
 
-/** 点中了哪个图层：画在最前面的、可见、没锁定的、框里包住这个点的；组不参与（它没有画面） */
-export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: number, y: number): string | null {
-  const sorted = [...frames].sort((p, q) => q.index - p.index);
-  for (const f of sorted) {
-    if (!f.visible || f.locked || doc.layers[f.index]!.type === 'group') continue;
-    const local = apply(invert(f.screen), x, y);
-    if (Math.abs(local.x) <= f.halfW && Math.abs(local.y) <= f.halfH) return f.id;
+/** 点选只区分全透明、部分透明和不透明。图片、文字、模型仍以外框估算，不回读 GPU。 */
+function coverage(f: LayerFrame, layer: ResolvedLayer, x: number, y: number): number {
+  if (!f.visible || !f.opacity || Math.hypot(f.screen.a, f.screen.b) < 1e-9) return 0;
+  const local = localPoint(f, x, y);
+  if (!local) return 0;
+  const dx = Math.abs(local.x) - f.halfW;
+  const dy = Math.abs(local.y) - f.halfH;
+  if (dx > 0 || dy > 0) return 0;
+  if (layer.type === 'ellipse' && Math.hypot(local.x / f.halfW, local.y / f.halfH) > 1) return 0;
+  // 闭合的自由形状按轮廓点选（折线近似）；开放的只有描边，按外框估
+  if (layer.type === 'shape' && layer.closed && !insideShape(layer, local.x, local.y)) return 0;
+  const radius = layer.type === 'rect' ? layer.radius : layer.type === 'line' && layer.cap === 'round' ? f.halfH : 0;
+  if (radius) {
+    const r = Math.min(radius, f.halfW, f.halfH);
+    if (Math.hypot(Math.max(0, dx + r), Math.max(0, dy + r)) > r) return 0;
   }
-  return null;
+  if (!('mask' in layer && layer.mask)) return f.opacity;
+  const mask = layer.mask;
+  const mx = Math.abs((local.x / f.halfW * 100 - mask.x * 2) / mask.width);
+  const my = Math.abs((local.y / f.halfH * 100 - mask.y * 2) / mask.height);
+  const edge = mask.shape === 'ellipse' ? Math.hypot(mx, my) : Math.max(mx, my);
+  const inside = edge >= 1 ? 0 : edge <= 1 - mask.feather / 100 ? 1 : 0.5;
+  return f.opacity * (mask.invert ? 1 - inside : inside);
+}
+
+/** 离屏组按组的位置压平。遮罩源只用于计算透明度，除非用户已在面板中选中它来编辑。 */
+export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: number, y: number, primary?: string | null, inside?: string | null): string | null {
+  const byId = new Map(frames.map((f) => [f.id, f]));
+  const sources = new Set(doc.layers.flatMap((l) => l.matte ? [l.matte.source] : []));
+  const anySolo = frames.some((f) => f.solo);
+  // 文档校验已排除遮罩环，锁定源仍参与遮罩。
+  const alpha = (f: LayerFrame): number => {
+    const layer = doc.layers[f.index]!;
+    const a = coverage(f, layer, x, y);
+    if (!a || !layer.matte) return a;
+    const src = byId.get(layer.matte.source);
+    const m = src ? alpha(src) : 0;
+    return a * (layer.matte.mode === 'alpha' ? m : 1 - m);
+  };
+  const active = primary && (sources.has(primary) || doc.layers.some((l) => l.id === primary && l.type === 'null')) && byId.get(primary);
+  if (active && !active.locked && alpha(active)) return active.id;
+  const scenes = new Map<string | undefined, LayerFrame[]>();
+  for (const f of frames) {
+    if (!f.visible || !f.opacity || sources.has(f.id)) continue;
+    const layer = doc.layers[f.index]!;
+    // 调整层不画东西，点不到；它下面的图层照常可选
+    if (layer.type === 'adjust') continue;
+    if (layer.type === 'group' ? !layer.composite : f.locked || (anySolo && !f.solo)) continue;
+    let parent = layer.parent;
+    while (parent) {
+      const frame = byId.get(parent);
+      const p = frame && doc.layers[frame.index];
+      if (!p || (p.type === 'group' && p.composite)) break;
+      parent = p.parent;
+    }
+    const scene = scenes.get(parent) ?? [];
+    scene.push(f);
+    scenes.set(parent, scene);
+  }
+  const pick = (scene?: string): string | null => {
+    for (const f of (scenes.get(scene) ?? []).sort((a, b) => b.index - a.index)) {
+      if (doc.layers[f.index]!.type === 'group') {
+        const child = pick(f.id);
+        if (child) return child;
+      } else if (alpha(f)) return f.id;
+    }
+    return null;
+  };
+  return pick(inside ?? undefined);
 }
 
 /**

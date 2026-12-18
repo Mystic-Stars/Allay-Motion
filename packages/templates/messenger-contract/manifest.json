@@ -1,0 +1,335 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.messenger-contract",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "信使委托",
+    "en": "Messenger Contract"
+  },
+  "description": {
+    "zh-CN": "信使先出现，再向左让出金边委托栏。标题和两行任务详情依次写入。",
+    "en": "A messenger slides aside to reveal a gold-edged panel with a heading and two lines of quest details."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "quest",
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": { "zh-CN": "玩家皮肤", "en": "Player skin" },
+      "hint": { "zh-CN": "选择人物图片后，图片优先显示。", "en": "A portrait image overrides the player model." },
+      "group": "content",
+      "default": { "source": "default", "model": "wide" }
+    },
+    {
+      "key": "portrait",
+      "type": "texture",
+      "label": {
+        "zh-CN": "信使图片",
+        "en": "Messenger image"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Heading"
+      },
+      "default": {
+        "zh-CN": "新的任务",
+        "en": "NEW QUEST"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "line1",
+      "type": "text",
+      "label": {
+        "zh-CN": "任务第一行",
+        "en": "First line"
+      },
+      "default": {
+        "zh-CN": "完成一个后空翻",
+        "en": "THIS IS A QUEST OF A BACKFLIP"
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "line2",
+      "type": "text",
+      "label": {
+        "zh-CN": "任务第二行",
+        "en": "Second line"
+      },
+      "default": {
+        "zh-CN": "获得技能点。",
+        "en": "FOR SKILL POINTS."
+      },
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:sans"
+      },
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "字色",
+        "en": "Lettering"
+      },
+      "default": "#F7E6CD",
+      "group": "look"
+    },
+    {
+      "key": "gold",
+      "type": "color",
+      "label": {
+        "zh-CN": "金边",
+        "en": "Border"
+      },
+      "default": "#B56510",
+      "group": "look"
+    },
+    {
+      "key": "paper",
+      "type": "color",
+      "label": {
+        "zh-CN": "底板",
+        "en": "Panel"
+      },
+      "default": "#412609",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.3333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.8333333333333334,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6666666666666666,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:entity.item.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:entity.experience_orb.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:ui.button.click",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "运送矿石",
+        "en": "Ore delivery"
+      },
+      "params": {
+        "title": {
+          "zh-CN": "运送任务",
+          "en": "DELIVERY"
+        },
+        "line1": {
+          "zh-CN": "将矿石送到车站",
+          "en": "DELIVER ORE TO THE STATION"
+        },
+        "line2": {
+          "zh-CN": "奖励一枚徽章。",
+          "en": "FOR A BADGE."
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

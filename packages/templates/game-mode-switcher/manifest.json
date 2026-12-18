@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.game-mode-switcher",
+  "version": "1.0.0",
+  "name": { "zh-CN": "游戏模式切换", "en": "Game Mode Switcher" },
+  "description": {
+    "zh-CN": "按下 F3 + F4 后屏幕中央的四格选择条：每按一次 F4 选中框跳到下一格，上面的模式名跟着变，最后界面关上。四个名字可以改成自己的。",
+    "en": "The four-slot picker opened with F3 + F4: each F4 press moves the selection to the next slot and the mode name above it changes, then the picker closes. The four names can be your own."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "menu", "game mode"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "from", "type": "enum", "label": { "zh-CN": "打开时选中", "en": "Selected when opened" }, "hint": { "zh-CN": "界面打开时选中框在哪一格（游戏里是上一次用的模式）", "en": "Where the selection is when the picker opens (the game uses your previous mode)" }, "group": "content", "default": "survival", "options": [{ "value": "creative", "label": { "zh-CN": "创造", "en": "Creative" } }, { "value": "survival", "label": { "zh-CN": "生存", "en": "Survival" } }, { "value": "adventure", "label": { "zh-CN": "冒险", "en": "Adventure" } }, { "value": "spectator", "label": { "zh-CN": "旁观", "en": "Spectator" } }] },
+    { "key": "to", "type": "enum", "label": { "zh-CN": "切换到", "en": "Switch to" }, "hint": { "zh-CN": "F4 只会跳到下一格（创造 → 生存 → 冒险 → 旁观 → 创造），按几次由这两项决定", "en": "F4 only moves to the next slot (Creative → Survival → Adventure → Spectator → Creative), so these two decide how many presses it takes" }, "group": "content", "default": "creative", "options": [{ "value": "creative", "label": { "zh-CN": "创造", "en": "Creative" } }, { "value": "survival", "label": { "zh-CN": "生存", "en": "Survival" } }, { "value": "adventure", "label": { "zh-CN": "冒险", "en": "Adventure" } }, { "value": "spectator", "label": { "zh-CN": "旁观", "en": "Spectator" } }] },
+    { "key": "extraLaps", "type": "integer", "label": { "zh-CN": "多转几圈", "en": "Extra laps" }, "hint": { "zh-CN": "到目标之前先多按几整圈 F4", "en": "Cycle through all four this many extra times before stopping" }, "group": "content", "default": 0, "min": 0, "max": 2, "ui": "slider" },
+    { "key": "labels", "type": "text", "label": { "zh-CN": "模式名", "en": "Mode names" }, "hint": { "zh-CN": "四行，依次是创造、生存、冒险、旁观格子选中时上面显示的名字；可以用 § 格式码", "en": "Four lines: the names shown above for Creative, Survival, Adventure and Spectator; § format codes work" }, "group": "content", "default": { "zh-CN": "创造模式\n生存模式\n冒险模式\n旁观模式", "en": "Creative Mode\nSurvival Mode\nAdventure Mode\nSpectator Mode" }, "maxLength": 400, "multiline": true },
+    { "key": "hint", "type": "text", "label": { "zh-CN": "按键提示", "en": "Key hint" }, "hint": { "zh-CN": "格子下面的一行，留空不显示；游戏里“[ F4 ]”是青色（§b）", "en": "The line below the slots; leave empty to hide. “[ F4 ]” is aqua (§b) in the game" }, "group": "content", "default": { "zh-CN": "§b[ F4 ]§f 下一个", "en": "§b[ F4 ]§f Next" }, "maxLength": 80 },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "模式名字体", "en": "Mode name font" }, "hint": { "zh-CN": "游戏里是白字、带阴影", "en": "White with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "hintFont", "type": "font", "label": { "zh-CN": "按键提示字体", "en": "Key hint font" }, "hint": { "zh-CN": "游戏里带阴影", "en": "Has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "hint": { "zh-CN": "游戏里在屏幕正中", "en": "The game puts it at the center of the screen" }, "group": "layout", "default": "center", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素", "en": "Distance from the edge of the frame, in GUI pixels" }, "group": "layout", "default": 10, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 6, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "打开", "en": "Open" }, "hint": { "zh-CN": "底板弹出、图标依次出现（游戏里是直接出现的，这是这里加的）", "en": "The panel pops up and the icons appear one by one (the game just shows it; this is added here)" }, "group": "timing", "default": 0.2, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 2.5, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "关上", "en": "Close" }, "hint": { "zh-CN": "松开 F3：缩小、淡出", "en": "F3 released: shrinks and fades" }, "group": "timing", "default": 0.25, "min": 0.05, "max": 3 },
+    { "key": "pressDelay", "type": "duration", "label": { "zh-CN": "第一次按 F4", "en": "First F4 press" }, "hint": { "zh-CN": "打开后多久按第一次", "en": "How long after opening the first press happens" }, "group": "timing", "default": 0.6, "min": 0, "max": 10 },
+    { "key": "pressInterval", "type": "duration", "label": { "zh-CN": "每次间隔", "en": "Press interval" }, "hint": { "zh-CN": "停留放不下时自动压缩", "en": "Compressed automatically when the stay is too short" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "按键音效", "en": "Press sound" }, "hint": { "zh-CN": "每按一次 F4 放一次；游戏里这个界面没有声音，默认不放", "en": "Plays on every F4 press; the picker is silent in the game, so there is none by default" }, "group": "sound", "default": null },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "打开", "en": "Open" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "关上", "en": "Close" } }
+    ]
+  },
+  "presets": [
+    { "key": "survival-to-creative", "name": { "zh-CN": "生存 → 创造（转一圈）", "en": "Survival → Creative (around the loop)" }, "params": { "from": "survival", "to": "creative" } },
+    { "key": "quick-toggle", "name": { "zh-CN": "直接切回创造（不按 F4）", "en": "Straight back to Creative (no F4)" }, "params": { "from": "creative", "to": "creative", "hold": 1.2 } },
+    { "key": "creative-to-spectator", "name": { "zh-CN": "创造 → 旁观", "en": "Creative → Spectator" }, "params": { "from": "creative", "to": "spectator", "pressInterval": 0.5 } },
+    { "key": "editing-modes", "name": { "zh-CN": "自己的四个名字（视频用）", "en": "Your own four names (for videos)" }, "params": { "labels": { "zh-CN": "建造模式\n剪辑模式\n摸鱼模式\n§c熬夜模式", "en": "Build Mode\nEditing Mode\nSlacking Mode\n§cAll-Nighter Mode" }, "hint": { "zh-CN": "§b[ F4 ]§f 换个状态", "en": "§b[ F4 ]§f Switch it up" }, "from": "creative", "to": "spectator", "extraLaps": 1, "pressInterval": 0.3, "hold": 4 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "nameFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "hintFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

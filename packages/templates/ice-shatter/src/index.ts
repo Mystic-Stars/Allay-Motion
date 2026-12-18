@@ -10,7 +10,7 @@ import { num, str } from '../../_lib/src/gui-kit';
 import { GLSL_COMMON, linearColor, optionalTexture, outputPixel, shaderQuad, shaderSeed } from '../../_lib/src/shader-kit';
 import { fitLife, particleBatch } from '../../_lib/src/shader-particles';
 import { eased, transitionWindows } from '../../_lib/src/timing';
-import { BURST_START, crackRadius, freezeThreshold, shardDelay, shardMesh, shardSites } from './layout';
+import { BURST_START, crackRadius, freezeField, freezeThreshold, shardDelay, shardMesh, shardSites } from './layout';
 
 /** 冰面的颜色：冰面和碎片共用（碎片按静止时的位置取，飞起来贴图跟着走） */
 const GLSL_ICE = /* glsl */ `
@@ -56,13 +56,15 @@ ${GLSL_COMMON}
 ${GLSL_ICE}
 uniform float uA;
 uniform float uTexel;
+uniform sampler2D uField;
+uniform vec2 uFieldOrigin;
+uniform vec2 uFieldSize;
 varying vec2 vPos;
 void main() {
-  // 结冰场：离画面边越近越早，加一层噪声，按冰的像素吸附（前沿是方的台阶）
-  vec2 q = snapTo(vPos, uTexel);
-  vec2 S = uStage * 0.5;
-  float edge = min(S.x - abs(q.x), S.y - abs(q.y)) / min(S.x, S.y);
-  float f = clamp(0.82 * edge + 0.18 * fbm(q / 260.0, uint(uSeed)), 0.0, 1.0);
+  // 结冰场：离画面边越近越早，加一层噪声，按冰的像素分格（前沿是方的台阶）；每格的值和闪点在 setup 里算好（layout.ts 的 freezeField）
+  ivec2 ci = clamp(ivec2(floor(vPos / uTexel) - uFieldOrigin), ivec2(0), ivec2(uFieldSize) - 1);
+  vec2 field = texelFetch(uField, ci, 0).rg;
+  float f = field.r;
   float d = uA - f;
   vec4 col = vec4(0.0);
   if (d > 0.0) {
@@ -73,7 +75,7 @@ void main() {
   } else if (d > -0.07) {
     // 前沿外面一层白霜，越往外越淡，带一点闪点
     float k = 1.0 + d / 0.07;
-    float spark = step(0.985, rand2(ivec2(floor(vPos / uTexel)), uint(uSeed) ^ 0x77u));
+    float spark = field.g;
     col = pm(uFrostColor, k * k * 0.75 + spark * k * 0.25);
   }
   if (col.a <= 0.0) discard;
@@ -87,6 +89,7 @@ attribute float aEdge;
 attribute vec4 aMove;
 attribute vec4 aSpin;
 uniform float uB;
+uniform float uFall;
 uniform vec2 uShake;
 varying vec2 vRest;
 varying float vEdge;
@@ -106,7 +109,7 @@ void main() {
   float s = sin(ang);
   vec3 r = local * c + cross(k, local) * s + k * dot(k, local) * (1.0 - c);
   vec3 n = vec3(0.0, 0.0, 1.0) * c + cross(k, vec3(0.0, 0.0, 1.0)) * s + k * k.z * (1.0 - c);
-  vec3 off = vec3(aMove.xy * u, aMove.z * u) + vec3(0.0, -2400.0 * u * u, 0.0);
+  vec3 off = vec3(aMove.xy * u, aMove.z * u) + vec3(0.0, -2400.0 * uFall * u * u, 0.0);
   vec3 pos = vec3(aCenter + uShake * (1.0 - step(0.001, u)), 0.0) + r + off;
   vRest = position.xy;
   vEdge = aEdge;
@@ -150,6 +153,7 @@ attribute vec2 aCorner;
 attribute vec4 aA;
 attribute vec4 aB;
 uniform float uTime;
+uniform float uFall;
 varying float vAge;
 void main() {
   float age = uTime - aA.z;
@@ -158,7 +162,7 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  vec3 pos = vec3(aA.xy + aB.xy * age + vec2(0.0, -900.0 * age * age), 40.0);
+  vec3 pos = vec3(aA.xy + aB.xy * age + vec2(0.0, -900.0 * uFall * age * age), 40.0);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos + vec3(aCorner * aB.z, 0.0), 1.0);
 }
 `;
@@ -202,7 +206,16 @@ const template: TemplateModule = {
       uFrostColor: { value: linearColor(ctx, params.frostColor, '#EEF8FF') },
       uSeed: { value: shaderSeed(params.seed) },
     };
-    const sheet = shaderQuad(ctx, { fragment: SHEET, uniforms: { ...shared, uA: { value: -1 }, uTexel: { value: tile / 16 } } });
+    const field = freezeField(W / 2, H / 2, tile / 16, shared.uSeed.value);
+    const fieldTex = new THREE.DataTexture(field.data, field.cols, field.rows, THREE.RGFormat, THREE.FloatType);
+    fieldTex.magFilter = THREE.NearestFilter;
+    fieldTex.minFilter = THREE.NearestFilter;
+    fieldTex.generateMipmaps = false;
+    fieldTex.needsUpdate = true;
+    const sheet = shaderQuad(ctx, {
+      fragment: SHEET,
+      uniforms: { ...shared, uA: { value: -1 }, uTexel: { value: tile / 16 }, uField: { value: fieldTex }, uFieldOrigin: { value: new THREE.Vector2(field.x0, field.y0) }, uFieldSize: { value: new THREE.Vector2(field.cols, field.rows) } },
+    });
     const sheetU = sheet.uniforms;
 
     // 碎片：撞击点附近更碎；网格比画面大一圈
@@ -256,7 +269,10 @@ const template: TemplateModule = {
     geometry.setAttribute('aMove', new THREE.BufferAttribute(new Float32Array(move), 4));
     geometry.setAttribute('aSpin', new THREE.BufferAttribute(new Float32Array(spin), 4));
     geometry.setIndex(index);
+    // 重力按画面的高度放大：竖屏的画面高得多，碎片、冰屑照横屏的重力落不出画面，最后还剩几块淡淡的碎片挂着
+    const fall = Math.max(1, H / 1080);
     const shardUniforms = {
+      uFall: { value: fall },
       ...shared,
       uStage: sheetU.uStage!,
       uB: { value: 0 },
@@ -287,7 +303,7 @@ const template: TemplateModule = {
       aA.set([impact[0] + (drng.next() - 0.5) * short * 0.1, impact[1] + (drng.next() - 0.5) * short * 0.1, birth, life], i * 4);
       aB.set([Math.cos(ang) * sp, Math.sin(ang) * sp + short * 0.3, short * (0.006 + drng.next() * 0.01), drng.next()], i * 4);
     }
-    const dustUniforms = { uTime: { value: 0 }, uFrostColor: shared.uFrostColor };
+    const dustUniforms = { uTime: { value: 0 }, uFall: { value: fall }, uFrostColor: shared.uFrostColor };
     const dust = particleBatch(ctx, { count: dustCount, attributes: { aA: { size: 4, data: aA }, aB: { size: 4, data: aB } }, vertex: DUST_VERTEX, fragment: DUST_FRAGMENT, uniforms: dustUniforms, renderOrder: 2 });
 
     if (typeof params.freezeSound === 'string') ctx.audio.cue(params.freezeSound, win.in.start, { gain: volume });
@@ -316,6 +332,7 @@ const template: TemplateModule = {
       },
       dispose() {
         sheet.dispose();
+        fieldTex.dispose();
         geometry.dispose();
         material.dispose();
         dust.dispose();

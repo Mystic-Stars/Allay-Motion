@@ -29,7 +29,6 @@ export const MEMBER_DOCS: Record<string, string> = {
   'BlockInstances.count': '实例个数',
   'BlockInstances.setMatrix': '第 index 个实例的变换',
   'BlockInstances.setTint': '第 index 个实例的染色（与贴图相乘）',
-  'ItemHandle.single': '一个物品的 3D 模型（有厚度的贴图）',
   'TextObject.object': '加到场景里',
   'TextObject.setOpacity': '0–1',
   'SpriteObject.object': '加到场景里',

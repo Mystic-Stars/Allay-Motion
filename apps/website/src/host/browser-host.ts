@@ -234,6 +234,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       layers: async () => resourceState(),
       stamp: async () => STAMP,
       read: async () => null,
+      // 网页里没有方块模型 JSON（结构功能只在桌面版，docs/structures.md）
+      readMany: async (paths) => paths.map(() => null),
+      blockNames: async () => ({ zh: null, en: null }),
       readTexture: async (id) => {
         const vanilla = await mcTexture(id);
         if (vanilla) return vanilla;
@@ -297,6 +300,25 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       },
       removeImportedSound: async () => resourceState(),
       onChanged: (cb) => resourcesChanged.on(cb),
+    },
+    // 结构要读用户的游戏文件或本机文件：网页里没有原版结构，也不能导入
+    structures: {
+      list: async () => ({ vanilla: { available: false, gameVersion: null, ids: [] }, user: [] }),
+      info: async () => null,
+      read: async () => null,
+      import: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
+      importDropped: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
+      remove: async () => [],
+      save: async () => {
+        desktopOnly('files');
+        return { ok: false, error: 'corrupt' };
+      },
     },
     // 导入字体要读本机文件：网页里不做
     fonts: {

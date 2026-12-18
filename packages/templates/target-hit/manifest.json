@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.target-hit",
+  "version": "1.0.0",
+  "name": { "zh-CN": "正中靶心", "en": "Bullseye" },
+  "description": {
+    "zh-CN": "角落里一个标靶方块，箭从一边飞来扎在靶上抖几下，标靶闪一下；用来强调“说中了”。",
+    "en": "A target block in a corner; an arrow flies in from one side, sticks in and quivers, and the target flashes. Good for underlining a point that landed."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["items", "blocks", "target"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "ring", "type": "integer", "label": { "zh-CN": "命中几环", "en": "Ring" }, "hint": { "zh-CN": "1 是正中靶心，5 是最外圈。游戏里越靠中间红石信号越强，提示音的音高跟着信号强度变", "en": "1 is the bullseye, 5 the outer edge. In the game a hit nearer the center gives a stronger redstone signal; the chime's pitch follows it" }, "group": "content", "default": 1, "min": 1, "max": 5, "ui": "slider" },
+    { "key": "arrows", "type": "integer", "label": { "zh-CN": "箭数", "en": "Arrows" }, "hint": { "zh-CN": "一支接一支射中，散在同一环里", "en": "They land one after another, spread around the same ring" }, "group": "content", "default": 1, "min": 1, "max": 5, "ui": "slider" },
+    { "key": "from", "type": "enum", "label": { "zh-CN": "从哪边射来", "en": "Shot from" }, "hint": { "zh-CN": "标靶会转向射来的一边", "en": "The target turns toward the shooter" }, "group": "content", "default": "right", "options": [{ "value": "right", "label": { "zh-CN": "右边", "en": "Right" } }, { "value": "left", "label": { "zh-CN": "左边", "en": "Left" } }, { "value": "top", "label": { "zh-CN": "上方", "en": "Above" } }] },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "hint": { "zh-CN": "决定箭扎在环上的哪个位置", "en": "Decides where on the ring the arrows land" }, "group": "content", "default": 3 },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "bottomLeft", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 时标靶边长约为画面短边的 28%；放不下时自动缩小", "en": "At 1 the target is about 28% of the short side; shrinks automatically when it does not fit" }, "group": "layout", "default": 1, "min": 0.3, "max": 2.5, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 60, "min": 0, "max": 400, "step": 1, "unit": "px", "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "hint": { "zh-CN": "标靶回弹着长出来", "en": "The target springs in" }, "group": "timing", "default": 0.35, "min": 0.05, "max": 2 },
+    { "key": "shots", "type": "duration", "label": { "zh-CN": "射击", "en": "Shots" }, "hint": { "zh-CN": "第一支箭飞到靶上（约 0.28 秒）到最后一支命中的时间", "en": "From the first arrow's flight (about 0.28 s) to the last hit" }, "group": "timing", "default": 0.9, "min": 0.3, "max": 8 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 1.5, "min": 0.1, "max": 15 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "group": "timing", "default": 0.35, "min": 0.05, "max": 2 },
+    { "key": "hitSound", "type": "sound", "label": { "zh-CN": "命中音效", "en": "Hit sound" }, "hint": { "zh-CN": "每支箭扎上时播放", "en": "Plays as each arrow sticks" }, "group": "sound", "default": "minecraft:entity.arrow.hit" },
+    { "key": "signalSound", "type": "sound", "label": { "zh-CN": "信号提示音", "en": "Signal chime" }, "hint": { "zh-CN": "游戏里标靶被射中没有专门的声音，只发出红石信号；这里用音符盒的叮一声表示，音高随信号强度", "en": "A target has no hit sound of its own in the game, it only emits a redstone signal; a note block chime stands in, pitched by signal strength" }, "group": "sound", "default": "minecraft:block.note_block.pling" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "shots", "label": { "zh-CN": "射击", "en": "Shots" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "three-in-a-row", "name": { "zh-CN": "连中三箭", "en": "Three in a row" }, "params": { "arrows": 3, "ring": 1, "shots": 1.6, "hold": 1.4 } },
+    { "key": "from-left", "name": { "zh-CN": "从左边射来（标靶在右下角）", "en": "Shot from the left (target bottom right)" }, "params": { "from": "left", "anchor": "bottomRight" } },
+    { "key": "from-above", "name": { "zh-CN": "从上方落下（标靶在下方正中）", "en": "Dropping from above (target bottom center)" }, "params": { "from": "top", "anchor": "bottom", "ring": 2 } },
+    { "key": "edge-hit", "name": { "zh-CN": "擦边：最外圈", "en": "Just made it: outer ring" }, "params": { "ring": 5, "arrows": 1 } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

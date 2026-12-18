@@ -175,6 +175,7 @@ export class ExportJob {
       cutFrame: this.opts.cutFrame,
       audio,
       h264Encoder: this.opts.h264Encoder ?? null,
+      totalFrames: this.opts.totalFrames,
     });
     let proc: ChildProcessByStdio<Writable, null, Readable>;
     try {

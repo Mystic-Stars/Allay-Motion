@@ -1,0 +1,23 @@
+{
+  "dungeons.artifact_ready": {
+    "sounds": [
+      {
+        "name": "allay:dungeons/artifact_ready"
+      }
+    ]
+  },
+  "dungeons.souls_full": {
+    "sounds": [
+      {
+        "name": "allay:dungeons/souls_full"
+      }
+    ]
+  },
+  "dungeons.enchant_point": {
+    "sounds": [
+      {
+        "name": "allay:dungeons/enchant_point"
+      }
+    ]
+  }
+}

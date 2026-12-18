@@ -78,6 +78,7 @@ test('T-ANIM-3 新建动画、加图层、打关键帧、预览更新、撤销�
   await ready(page);
   await page.getByTestId('project-menu').click();
   await page.getByTestId('menu-anim-new').click();
+  await page.getByTestId('anim-composition-apply').click();
   await expect(page.getByTestId('anim-timeline')).toBeVisible();
   await expect(page.getByTestId('anim-layer')).toHaveCount(1);
   await ready(page);

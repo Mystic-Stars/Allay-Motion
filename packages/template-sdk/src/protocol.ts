@@ -28,6 +28,8 @@ export const LoadRequestSchema = z.strictObject({
   params: ParamValuesSchema,
   output: OutputSettingsSchema,
   resourceStamp: z.string().max(256),
+  /** 仅动画编辑器的预览实例开启，导出和独立回读忽略。 */
+  cachePreview: z.boolean().optional(),
   /** text 参数缺值时按这个语言取默认值（4.4）；缺省英文 */
   locale: z.string().max(16).optional(),
 });
@@ -152,10 +154,10 @@ export type FrameQuality = z.infer<typeof FrameQualitySchema>;
 export const OpaqueSchema = z.strictObject({ key: z.string().regex(/^#[0-9a-fA-F]{6}$/) });
 export type Opaque = z.infer<typeof OpaqueSchema>;
 
-export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number() });
+export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional() });
 export type FrameStats = z.infer<typeof FrameStatsSchema>;
 
-export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw']);
+export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model']);
 export type ResourceKind = z.infer<typeof ResourceKindSchema>;
 
 /** 资源的最大边长 */
@@ -231,6 +233,29 @@ export const VectorFontPayloadSchema = z.strictObject({
 });
 export type VectorFontPayload = z.infer<typeof VectorFontPayloadSchema>;
 
+/**
+ * 随应用分发的一组矢量字体文件（字体族 embedded:sans，docs/04-templates.md 4.4“字体”）：每个文件管一段码位（CSS 的 unicode-range），
+ * Worker 按组注册成两个 FontFace 族（latin 在前、cjk 在后），500 档当常规体、600 档当粗体
+ */
+export const MAX_VECTOR_FONT_SET_BYTES = 64 * 1024 * 1024;
+export const VectorFontSetPayloadSchema = z
+  .strictObject({
+    kind: z.literal('vector-set'),
+    faces: z
+      .array(
+        z.strictObject({
+          group: z.enum(['latin', 'cjk']),
+          weight: z.union([z.literal(500), z.literal(600)]),
+          unicodeRange: z.string().regex(/^[uU]\+[0-9a-fA-F?]+(-[0-9a-fA-F]+)?(\s*,\s*[uU]\+[0-9a-fA-F?]+(-[0-9a-fA-F]+)?)*$/).max(16_384),
+          data: typedArray<Uint8Array>(Uint8Array).refine((d) => d.byteLength > 0 && d.byteLength <= MAX_VECTOR_FONT_BYTES, { message: 'font data size out of range' }),
+        }),
+      )
+      .min(1)
+      .max(1024),
+  })
+  .refine((p) => p.faces.reduce((n, f) => n + f.data.byteLength, 0) <= MAX_VECTOR_FONT_SET_BYTES, { message: 'font set too large' });
+export type VectorFontSetPayload = z.infer<typeof VectorFontSetPayloadSchema>;
+
 /** 音效事件的全部变体（resolveResource('sound-meta', 事件 ID)）：资源栈里合并后的 sounds.json 展开 event 引用之后 */
 export const SoundMetaVariantSchema = z.strictObject({
   file: z.string().min(1).max(256),
@@ -247,7 +272,24 @@ export const SoundMetaPayloadSchema = z.strictObject({
 });
 export type SoundMetaPayload = z.infer<typeof SoundMetaPayloadSchema>;
 
-export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, SoundMetaPayloadSchema]);
+/**
+ * 结构（docs/structures.md 5.1）：StructureData 和烘焙好的方块（@allay/assets 的 bakeBlockStates）。
+ * 这里只定外形；引擎用 @allay/assets 的 StructureDataSchema、BakedBlocksSchema 再逐项校验（这个包不依赖 assets）
+ */
+export const StructurePayloadSchema = z.strictObject({ kind: z.literal('structure'), data: z.unknown(), baked: z.array(z.unknown()).max(65_535), warnings: z.array(z.string().max(500)).max(200) });
+export type StructurePayload = z.infer<typeof StructurePayloadSchema>;
+
+/**
+ * 物品模型（F4，docs/03-assets.md 3.7.1）：宿主按物品定义和模型 JSON 解析好的样子（@allay/assets 的 resolveItemModel）。
+ * 这里只定外形；引擎用 @allay/assets 的 ResolvedItemModelSchema 再校验
+ */
+export const ItemModelPayloadSchema = z.strictObject({ kind: z.literal('item-model'), data: z.unknown() });
+export type ItemModelPayload = z.infer<typeof ItemModelPayloadSchema>;
+/** 一个方块状态烘焙好的样子（宿主按资源栈烘焙，引擎再按 BakedBlocksSchema 校验）：挂在实体上的方块（哞菇的蘑菇）用 */
+export const BlockModelPayloadSchema = z.strictObject({ kind: z.literal('block-model'), data: z.unknown() });
+export type BlockModelPayload = z.infer<typeof BlockModelPayloadSchema>;
+
+export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, VectorFontSetPayloadSchema, SoundMetaPayloadSchema, StructurePayloadSchema, ItemModelPayloadSchema, BlockModelPayloadSchema]);
 export type ResourcePayload = z.infer<typeof ResourcePayloadSchema>;
 
 /** 资源栈里的默认字体（resolveResource('font', id)） */
@@ -266,7 +308,13 @@ export const EMBEDDED_DEFAULT_FONT_ID = 'embedded:default';
 export const EMBEDDED_UNIFORM_FONT_ID = 'embedded:uniform';
 /** 宿主一侧取内嵌 Unifont 字形表的资源 ID（resolveResource('font', 它) 返回 kind: 'bdf'、oversample: 2 的表）；不是字体族 */
 export const EMBEDDED_UNIFONT_RESOURCE_ID = 'embedded:unifont';
-/** 两个内嵌字体族之一 */
+/**
+ * 内嵌的无衬线矢量字体族（docs/template-catalog-dungeons.md P-D2）：拉丁字母和数字用 IBM Plex Sans，汉字用 Noto Sans SC，
+ * 都是应用界面带的那一份（OFL 1.1）。按输出分辨率抗锯齿栅格化（同用户导入的矢量字体）；两份里都没有的字形落到系统字体。
+ * 宿主 resolveResource('font', 它) 返回 kind: 'vector-set'。不是 Unifont 的模式，isEmbeddedFontFamily 不认它
+ */
+export const EMBEDDED_SANS_FONT_ID = 'embedded:sans';
+/** 两个内嵌 Unifont 字体族之一（embedded:sans 不算） */
 export function isEmbeddedFontFamily(family: string): boolean {
   return family === EMBEDDED_DEFAULT_FONT_ID || family === EMBEDDED_UNIFORM_FONT_ID;
 }

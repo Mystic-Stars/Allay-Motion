@@ -1,0 +1,543 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.written-book-card",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "书页卡片",
+    "en": "Book Page"
+  },
+  "description": {
+    "zh-CN": "一本打开的书弹出来，页面上一个字一个字写出一段文字，页眉是“第 1 页/共 N 页”，末尾可以署名。",
+    "en": "An open book pops up and a passage is written onto its page letter by letter, with a “Page 1 of N” header and an optional signature at the end."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "book",
+    "text"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "layout",
+      "label": {
+        "zh-CN": "位置",
+        "en": "Layout"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "text",
+      "type": "text",
+      "multiline": true,
+      "maxLength": 400,
+      "label": {
+        "zh-CN": "正文",
+        "en": "Text"
+      },
+      "hint": {
+        "zh-CN": "按游戏的书页折行：每行 114 个界面像素宽，最多 14 行（有署名时 13 行），多的不显示",
+        "en": "Wrapped like a game book page: 114 GUI pixels per line, up to 14 lines (13 with a signature); the rest is cut"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "第一天。\n我在河边醒来，身边只有一张地图和几块面包。\n远处的山上好像有什么东西在发光。\n明天去看看。",
+        "en": "Day one.\nI woke up by a river with nothing but a map and some bread.\nSomething seems to glow on the mountain far away.\nI'll go and look tomorrow."
+      }
+    },
+    {
+      "key": "textFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "正文字体",
+        "en": "Text font"
+      },
+      "hint": {
+        "zh-CN": "游戏里书页的字是黑色、不带阴影",
+        "en": "Book text is black without a shadow in the game"
+      },
+      "group": "content",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "pageLabel",
+      "type": "text",
+      "maxLength": 60,
+      "label": {
+        "zh-CN": "页码",
+        "en": "Page header"
+      },
+      "hint": {
+        "zh-CN": "%1$s 换成第几页、%2$s 换成共几页；默认是游戏里的原文",
+        "en": "%1$s becomes the page number and %2$s the page count; the default is the game's own text"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "第%1$s页/共%2$s页",
+        "en": "Page %1$s of %2$s"
+      }
+    },
+    {
+      "key": "labelFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "页码字体",
+        "en": "Header font"
+      },
+      "group": "content",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "page",
+      "type": "integer",
+      "label": {
+        "zh-CN": "第几页",
+        "en": "Page"
+      },
+      "group": "content",
+      "default": 1,
+      "min": 1,
+      "max": 100
+    },
+    {
+      "key": "pageCount",
+      "type": "integer",
+      "label": {
+        "zh-CN": "共几页",
+        "en": "Page count"
+      },
+      "hint": {
+        "zh-CN": "比“第几页”大时右下角有“下一页”按钮",
+        "en": "When larger than the page number, a next-page button shows at the bottom right"
+      },
+      "group": "content",
+      "default": 1,
+      "min": 1,
+      "max": 100
+    },
+    {
+      "key": "author",
+      "type": "text",
+      "maxLength": 40,
+      "label": {
+        "zh-CN": "署名",
+        "en": "Signature"
+      },
+      "hint": {
+        "zh-CN": "写完正文后出现在最后一行；留空就没有",
+        "en": "Appears on the last line once the text is written; leave empty for none"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "史蒂夫",
+        "en": "Steve"
+      }
+    },
+    {
+      "key": "authorFormat",
+      "type": "text",
+      "maxLength": 40,
+      "label": {
+        "zh-CN": "署名格式",
+        "en": "Signature format"
+      },
+      "hint": {
+        "zh-CN": "%1$s 换成署名；默认是游戏里签名时的原文",
+        "en": "%1$s becomes the name; the default is the game's text when signing"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "%1$s 著",
+        "en": "by %1$s"
+      }
+    },
+    {
+      "key": "authorFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "署名字体",
+        "en": "Signature font"
+      },
+      "group": "content",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "textColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "文字颜色",
+        "en": "Text color"
+      },
+      "group": "look",
+      "default": "#000000",
+      "palette": "chat"
+    },
+    {
+      "key": "authorColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "署名颜色",
+        "en": "Signature color"
+      },
+      "group": "look",
+      "default": "#3F3F3F",
+      "palette": "chat"
+    },
+    {
+      "key": "pageTint",
+      "type": "color",
+      "label": {
+        "zh-CN": "纸的颜色",
+        "en": "Paper tint"
+      },
+      "hint": {
+        "zh-CN": "乘在书页上；白色是原样",
+        "en": "Multiplied onto the page; white keeps it as is"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "writeSpeed",
+      "type": "number",
+      "label": {
+        "zh-CN": "书写速度",
+        "en": "Writing speed"
+      },
+      "hint": {
+        "zh-CN": "每秒写几个字；停留里写不完时自动加快，在停留的 85% 处写完",
+        "en": "Characters per second; speeds up automatically to finish by 85% of the hold"
+      },
+      "group": "timing",
+      "default": 30,
+      "min": 2,
+      "max": 200,
+      "step": 1,
+      "unit": "/s"
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {
+        "zh-CN": "位置",
+        "en": "Position"
+      },
+      "group": "layout",
+      "default": "center",
+      "options": [
+        {
+          "value": "topLeft",
+          "label": {
+            "zh-CN": "左上",
+            "en": "Top left"
+          }
+        },
+        {
+          "value": "top",
+          "label": {
+            "zh-CN": "上",
+            "en": "Top"
+          }
+        },
+        {
+          "value": "topRight",
+          "label": {
+            "zh-CN": "右上",
+            "en": "Top right"
+          }
+        },
+        {
+          "value": "left",
+          "label": {
+            "zh-CN": "左",
+            "en": "Left"
+          }
+        },
+        {
+          "value": "center",
+          "label": {
+            "zh-CN": "中间",
+            "en": "Center"
+          }
+        },
+        {
+          "value": "right",
+          "label": {
+            "zh-CN": "右",
+            "en": "Right"
+          }
+        },
+        {
+          "value": "bottomLeft",
+          "label": {
+            "zh-CN": "左下",
+            "en": "Bottom left"
+          }
+        },
+        {
+          "value": "bottom",
+          "label": {
+            "zh-CN": "下",
+            "en": "Bottom"
+          }
+        },
+        {
+          "value": "bottomRight",
+          "label": {
+            "zh-CN": "右下",
+            "en": "Bottom right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "guiScale",
+      "type": "number",
+      "label": {
+        "zh-CN": "界面缩放",
+        "en": "GUI scale"
+      },
+      "hint": {
+        "zh-CN": "一个界面像素对应的设计单位（书页 192 × 192）；放不下时自动缩小",
+        "en": "Design units per GUI pixel (the page is 192 × 192); shrinks automatically when it does not fit"
+      },
+      "group": "layout",
+      "default": 4,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {
+        "zh-CN": "边距",
+        "en": "Margin"
+      },
+      "group": "layout",
+      "default": 40,
+      "min": 0,
+      "max": 200,
+      "step": 1
+    },
+    {
+      "key": "easing",
+      "type": "easing",
+      "label": {
+        "zh-CN": "弹出的缓动",
+        "en": "Pop easing"
+      },
+      "group": "timing",
+      "default": "backOut"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.05,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "正文在这一段里写出来",
+        "en": "The text is written during this segment"
+      },
+      "group": "timing",
+      "default": 4,
+      "min": 0.5,
+      "max": 24
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.3,
+      "min": 0.05,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "打开音效",
+        "en": "Open sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.8,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "quest",
+      "name": {
+        "zh-CN": "任务说明（第 2 页/共 5 页）",
+        "en": "Quest note (page 2 of 5)"
+      },
+      "params": {
+        "text": {
+          "zh-CN": "任务：找到下界要塞。\n\n需要：\n- 黑曜石 ×10\n- 打火石\n- 金靴子（防猪灵）",
+          "en": "Quest: find a Nether fortress.\n\nYou need:\n- Obsidian ×10\n- Flint and steel\n- Gold boots (for piglins)"
+        },
+        "page": 2,
+        "pageCount": 5,
+        "author": "",
+        "anchor": "right"
+      }
+    },
+    {
+      "key": "letter",
+      "name": {
+        "zh-CN": "信（暖色纸、慢写）",
+        "en": "Letter (warm paper, slow)"
+      },
+      "params": {
+        "text": {
+          "zh-CN": "亲爱的观众：\n感谢你看到这里。下一集我们要去末地了。",
+          "en": "Dear viewer,\nThanks for watching this far. Next episode we head to the End."
+        },
+        "pageTint": "#F2E2C0",
+        "writeSpeed": 12,
+        "hold": 6,
+        "author": {
+          "zh-CN": "你的频道",
+          "en": "Your channel"
+        }
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {
+        "zh-CN": "强制 Unicode 字体",
+        "en": "Force Unicode font"
+      },
+      "params": {
+        "textFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": false,
+          "outline": null
+        },
+        "labelFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": false,
+          "outline": null
+        },
+        "authorFont": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": false,
+          "outline": null
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

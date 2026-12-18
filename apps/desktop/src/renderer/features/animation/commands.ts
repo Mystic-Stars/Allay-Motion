@@ -1,11 +1,17 @@
 // 动画工作区的类型化命令（docs/code-editing-and-mcp-plan.md H2；docs/animation-editor.md 第 7 节）。
 // 界面按钮、命令面板、将来内置的 agent 或 MCP 调的是同一套命令：入参、返回值都有 zod schema，write 命令进撤销历史。
 // 这里不做 MCP（H-MCP 未批准），只把命令层准备好。
+import { recordingContext } from './commands-edit';
+import { setPropValues } from '../../../shared/animation/params';
+import { editTime, editDuration } from './composition';
 import { AppWindow, ArrowSquareOut, ArrowsClockwise, Code, FilmSlate, Plus, Stack, TreeStructure } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
-import { AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_TYPES, LayerSchema, newAnimationDoc, parseAnimation, type Layer, type LayerType } from '../../../shared/animation/schema';
-import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
+import { defaultShape } from '../../../shared/animation/path';
+import { MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_TYPES, LayerSchema, newAnimationDoc, parseAnimation, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { ExportStartSchema } from '../../../shared/export';
+import { useUiStore } from '../../stores/uiStore';
+import { resolveDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
@@ -35,6 +41,10 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, block: 'minecraft:grass_block', size: 160, props: { rotX: 20, rotY: 45 } });
     case 'item':
       return LayerSchema.parse({ id, name, type, item: 'minecraft:diamond_sword', size: 200, props: {} });
+    case 'player':
+      return LayerSchema.parse({ id, name, type, skin: { source: 'default', model: 'wide' }, props: {} });
+    case 'entity':
+      return LayerSchema.parse({ id, name, type, entity: 'minecraft:pig', props: { rotY: -25 } });
     case 'text':
       return LayerSchema.parse({ id, name, type, text: t('anim.defaultText'), size: 8, props: {} });
     case 'rect':
@@ -43,20 +53,36 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, width: 240, height: 240, props: {} });
     case 'line':
       return LayerSchema.parse({ id, name, type, width: 400, height: 12, props: {} });
+    case 'shape':
+      return LayerSchema.parse({ id, name, type, points: defaultShape(), props: {} });
     case 'image':
       return LayerSchema.parse({ id, name, type, image: '', width: 256, height: 256, props: {} });
+    case 'null':
     case 'group':
       return LayerSchema.parse({ id, name, type, props: {} });
+    case 'adjust':
+      return LayerSchema.parse({ id, name, type, props: { blur: 24 } });
   }
 }
 
+const Canvas = ExportStartSchema.pick({ width: true, height: true, fps: true });
+const NewComposition = z.strictObject({
+  name: z.string().trim().min(1).max(60).optional(),
+  duration: z.number().min(0.1).max(MAX_ANIMATION_DURATION).optional(),
+  category: z.enum(['overlay', 'transition', 'title']).optional(),
+  blank: z.boolean().optional(),
+  output: Canvas.optional(),
+});
+
 /** 新建一个动画（等于新建工程）：有未保存的改动时先问一句 */
-export async function newAnimation(name = t('anim.defaultName')): Promise<boolean> {
+export async function newAnimation({ name = t('anim.defaultName'), output, ...options }: z.infer<typeof NewComposition> = {}): Promise<boolean> {
   if (!(await confirmDiscard())) return false;
-  const doc = newAnimationDoc(name, t('anim.layerTypes.block'));
-  useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), name: null, handle: null, locale: i18next.language });
+  const doc = newAnimationDoc(name, t('anim.layerTypes.block'), options);
+  useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), ...(output && { output }), name: null, handle: null, locale: i18next.language });
   clearHistory();
+  useTransportStore.getState().setPlaying(false);
   useTransportStore.getState().setTime(0);
+  useAnimationUi.setState({ zoom: null, view: 'keys', expanded: {}, inside: null, recording: false });
   useAnimationUi.getState().select({ layer: doc.layers[0]?.id ?? null, key: null });
   previewEngine.retry();
   return true;
@@ -66,7 +92,8 @@ export function addLayer(type: LayerType, patch: Partial<Layer> = {}): string | 
   let id: string | null = null;
   const ok = editDoc((doc) => {
     id = nextLayerId(doc, type);
-    doc.layers.push({ ...defaultLayer(type, id), ...patch, id, type } as Layer);
+    const parent = useAnimationUi.getState().inside;
+    doc.layers.push({ ...defaultLayer(type, id), ...(parent && { parent }), ...patch, id, type } as Layer);
   });
   if (!ok || !id) return null;
   useAnimationUi.getState().select({ layer: id, key: null });
@@ -78,18 +105,17 @@ function layerIndex(id: string): number {
 }
 
 /** 在 t 处设属性值（自动关键帧，见 edit.ts 的 setValueAt） */
-export function setProp(layerId: string, prop: (typeof ANIM_PROPS)[number], value: number, at = useTransportStore.getState().time): boolean {
-  return editDoc((doc) => {
-    const l = doc.layers.find((x) => x.id === layerId);
-    if (l) l.props[prop] = setValueAt(l.props[prop], at, value);
-  });
+export function setProp(layerId: string, prop: (typeof ANIM_PROPS)[number], value: number, at = editTime()): boolean {
+  const cur = currentAnimation();
+  const next = cur && setPropValues(cur.doc, layerId, { [prop]: value }, at, recordingContext());
+  return !!next && replaceDoc(next);
 }
 
 /** 在 t 处加（或删）一个关键帧：加的时候取当前插值出来的值 */
-export function toggleKey(layerId: string, prop: (typeof ANIM_PROPS)[number], at = useTransportStore.getState().time): boolean {
+export function toggleKey(layerId: string, prop: (typeof ANIM_PROPS)[number], at = editTime()): boolean {
   return editDoc((doc) => {
     const l = doc.layers.find((x) => x.id === layerId);
-    if (!l) return;
+    if (!l || l.links?.[prop]) return;
     const track = l.props[prop];
     const i = keyIndexAt(track, at);
     if (i >= 0) {
@@ -110,15 +136,41 @@ const SetTextInput = z.strictObject({ text: z.string().max(512 * 1024), baseRevi
 
 export const ANIMATION_COMMANDS: AnyCommand[] = [
   defineCommand({
+    id: 'animNewComposition',
+    titleKey: 'anim.commands.new',
+    category: 'file',
+    icon: FilmSlate,
+    effect: 'read',
+    run: () => useUiStore.getState().openDialog('newAnimation'),
+  }),
+  defineCommand({
+    id: 'animCanvasSettings',
+    titleKey: 'anim.commands.canvas',
+    category: 'edit',
+    effect: 'read',
+    enabled: isAnimationActive,
+    run: () => useUiStore.getState().openDialog('animationCanvas'),
+  }),
+  defineCommand({
+    id: 'animSetCanvas',
+    titleKey: 'anim.commands.canvas',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: Canvas,
+    run: (output) => useProjectStore.getState().setOutput(output),
+  }),
+  defineCommand({
     id: 'animNew',
+    hideInPalette: true,
     titleKey: 'anim.commands.new',
     category: 'file',
     icon: FilmSlate,
     effect: 'write',
     undoLabelKey: 'anim.history.new',
-    input: z.strictObject({ name: z.string().trim().min(1).max(60).optional() }).optional(),
+    input: NewComposition.optional(),
     output: z.boolean(),
-    run: (input) => newAnimation(input?.name),
+    run: (input) => newAnimation(input),
   }),
   defineCommand({
     id: 'animGet',
@@ -182,12 +234,13 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: LayerIdInput, prop: PropInput, t: z.number().min(0).max(30), v: z.number().refine(Number.isFinite), ease: AnimEasingSchema.optional() }),
+    input: z.strictObject({ layer: LayerIdInput, prop: PropInput, t: z.number().min(0).max(MAX_ANIMATION_DURATION), v: z.number().refine(Number.isFinite), ease: AnimEasingSchema.optional() }),
     output: z.boolean(),
     run: ({ layer, prop, t: at, v, ease }) =>
       editDoc((doc) => {
         const l = doc.layers.find((x) => x.id === layer);
         if (!l) throw new Error(`unknown layer ${layer}`);
+        if (l.links?.[prop]) return;
         const track = l.props[prop];
         // 命令总是落成关键帧（常量轨道先变成一个关键帧）
         const keyed = isKeyed(track) ? track : { keys: [{ t: at, v }] };
@@ -203,12 +256,12 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: LayerIdInput, prop: PropInput, t: z.number().min(0).max(30) }),
+    input: z.strictObject({ layer: LayerIdInput, prop: PropInput, t: z.number().min(0).max(MAX_ANIMATION_DURATION) }),
     output: z.boolean(),
     run: ({ layer, prop, t: at }) =>
       editDoc((doc) => {
         const l = doc.layers.find((x) => x.id === layer);
-        if (!l) return;
+        if (!l || l.links?.[prop]) return;
         const next = removeKey(l.props[prop], keyIndexAt(l.props[prop], at));
         if (next === undefined) delete l.props[prop];
         else l.props[prop] = next;
@@ -221,14 +274,14 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: LayerIdInput, prop: PropInput, from: z.number().min(0).max(30), to: z.number().min(0).max(30) }),
+    input: z.strictObject({ layer: LayerIdInput, prop: PropInput, from: z.number().min(0).max(MAX_ANIMATION_DURATION), to: z.number().min(0).max(MAX_ANIMATION_DURATION) }),
     output: z.boolean(),
     run: ({ layer, prop, from, to }) => {
       let moved = false;
       const ok = editDoc((doc) => {
         const l = doc.layers.find((x) => x.id === layer);
-        if (!l) return;
-        const next = moveKey(l.props[prop], keyIndexAt(l.props[prop], from), to, docDuration(doc));
+        if (!l || l.links?.[prop]) return;
+        const next = moveKey(l.props[prop], keyIndexAt(l.props[prop], from), to, editDuration(doc));
         if (next) {
           l.props[prop] = next;
           moved = true;

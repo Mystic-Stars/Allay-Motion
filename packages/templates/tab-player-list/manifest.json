@@ -1,0 +1,64 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.tab-player-list",
+  "version": "1.0.0",
+  "name": { "zh-CN": "玩家列表", "en": "Player List" },
+  "description": {
+    "zh-CN": "按住 Tab 时顶部的玩家列表：每行头像、名字、信号格，上下可以有页眉页脚；可以让玩家一个一个加入。",
+    "en": "The player list shown while holding Tab: a head, name and connection bars on each row, with an optional header and footer; players can join one by one."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "multiplayer", "players"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "skins", "label": { "zh-CN": "皮肤", "en": "Skins" }, "collapsed": true },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "players", "type": "text", "label": { "zh-CN": "玩家", "en": "Players" }, "hint": { "zh-CN": "每行一个，最多 30 人；名字后面空一格写延迟（毫秒）决定信号格：150 以下 5 格、300 以下 4 格、600 以下 3 格、1000 以下 2 格，再高 1 格，写 ? 是未知。名字可以用 § 格式码（队伍颜色）", "en": "One per line, up to 30; put the latency in milliseconds after a space to set the bars: under 150 is 5, under 300 is 4, under 600 is 3, under 1000 is 2, otherwise 1; ? means unknown. Names accept § format codes (team colors)" }, "group": "content", "default": "Steve 35\nAlex 48\nAri 120\nEfe 210\nKai 64\nMakena 420\nNoor 88\nSunny 1300", "maxLength": 1500, "multiline": true },
+    { "key": "header", "type": "text", "label": { "zh-CN": "页眉", "en": "Header" }, "hint": { "zh-CN": "列表上面的文字，多行，每行居中；可以用 § 格式码；留空不显示（游戏里只有服务器设置了才有）", "en": "Text above the list, several lines, each centered; § format codes work; leave empty to hide (the game only shows one when the server sets it)" }, "group": "content", "default": { "zh-CN": "§e欢迎来到服务器", "en": "§eWelcome to the server" }, "maxLength": 400, "multiline": true },
+    { "key": "footer", "type": "text", "label": { "zh-CN": "页脚", "en": "Footer" }, "hint": { "zh-CN": "列表下面的文字，写法同页眉", "en": "Text below the list, same rules as the header" }, "group": "content", "default": "", "maxLength": 400, "multiline": true },
+    { "key": "sortNames", "type": "boolean", "label": { "zh-CN": "按名字排序", "en": "Sort by name" }, "hint": { "zh-CN": "游戏里按名字（不分大小写）排；关掉按写的顺序", "en": "The game sorts by name (case-insensitive); off keeps your order" }, "group": "content", "default": true },
+    { "key": "joinOrder", "type": "boolean", "label": { "zh-CN": "逐个加入", "en": "Join one by one" }, "hint": { "zh-CN": "一开始只有第一行的人，其余的人按写的顺序一个一个加入；排序打开时新的人会插到中间，列表跟着变宽、分列", "en": "Only the first player is there at first; the rest join in the order written. With sorting on, newcomers slot in between and the list widens and splits into columns as needed" }, "group": "content", "default": false },
+    { "key": "columns", "type": "integer", "label": { "zh-CN": "列数", "en": "Columns" }, "hint": { "zh-CN": "0 是游戏的规则：每列最多 20 人，多了自动分列", "en": "0 follows the game: at most 20 per column, splitting automatically" }, "group": "layout", "default": 0, "min": 0, "max": 4, "ui": "slider" },
+    { "key": "skin1", "type": "texture", "label": { "zh-CN": "第 1 行的皮肤", "en": "Skin for row 1" }, "hint": { "zh-CN": "64 × 64 的皮肤图片，按写的顺序对应第 1 到第 8 个玩家；没选时用游戏的默认皮肤（名字就是默认皮肤的名字时用那一个，否则按名字轮换）", "en": "A 64 × 64 skin image for players 1 to 8 in the order written; without one the game's default skins are used (the one named after the player if it exists, otherwise picked by name)" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "skin2", "type": "texture", "label": { "zh-CN": "第 2 行的皮肤", "en": "Skin for row 2" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "skin3", "type": "texture", "label": { "zh-CN": "第 3 行的皮肤", "en": "Skin for row 3" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "skin4", "type": "texture", "label": { "zh-CN": "第 4 行的皮肤", "en": "Skin for row 4" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "skin5", "type": "texture", "label": { "zh-CN": "第 5 行的皮肤", "en": "Skin for row 5" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "skin6", "type": "texture", "label": { "zh-CN": "第 6 行的皮肤", "en": "Skin for row 6" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "skin7", "type": "texture", "label": { "zh-CN": "第 7 行的皮肤", "en": "Skin for row 7" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "skin8", "type": "texture", "label": { "zh-CN": "第 8 行的皮肤", "en": "Skin for row 8" }, "group": "skins", "default": "", "allowFile": true },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "名字字体", "en": "Name font" }, "hint": { "zh-CN": "游戏里是白字、带阴影", "en": "White with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "headerFont", "type": "font", "label": { "zh-CN": "页眉页脚字体", "en": "Header and footer font" }, "hint": { "zh-CN": "游戏里带阴影", "en": "Has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "hint": { "zh-CN": "游戏里在顶部正中", "en": "The game puts it at the top center" }, "group": "layout", "default": "top", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "hint": { "zh-CN": "离画面边缘的距离，界面像素。9 是游戏里的位置（列表从 y = 10 开始，底向外扩 1）", "en": "Distance from the edge of the frame, in GUI pixels. 9 matches the game (the list starts at y = 10 and its backdrop extends 1 further)" }, "group": "layout", "default": 9, "min": 0, "max": 64, "step": 1, "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 7, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "hint": { "zh-CN": "从上面滑下来，各行从上往下依次出现（游戏里按下 Tab 直接出现，这是这里加的）", "en": "Slides down and the rows appear top to bottom (the game shows it at once when Tab is pressed; this is added here)" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3, "min": 0.3, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "hint": { "zh-CN": "往回滑、淡出", "en": "Slides back and fades" }, "group": "timing", "default": 0.25, "min": 0.05, "max": 3 },
+    { "key": "joinDelay", "type": "duration", "label": { "zh-CN": "第一个人加入", "en": "First join" }, "hint": { "zh-CN": "进入完成后多久第二个人加入", "en": "How long after entering the second player joins" }, "group": "timing", "default": 0.4, "min": 0, "max": 10, "visibleWhen": { "key": "joinOrder", "equals": true } },
+    { "key": "joinInterval", "type": "duration", "label": { "zh-CN": "加入间隔", "en": "Join interval" }, "hint": { "zh-CN": "停留放不下时自动压缩", "en": "Compressed automatically when the stay is too short" }, "group": "timing", "default": 0.35, "min": 0.05, "max": 3, "visibleWhen": { "key": "joinOrder", "equals": true } },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "加入音效", "en": "Join sound" }, "hint": { "zh-CN": "每有一个人加入放一次（最多 12 次）；游戏里玩家列表没有声音，默认不放", "en": "Plays for each player who joins (up to 12); the player list is silent in the game, so there is none by default" }, "group": "sound", "default": null, "visibleWhen": { "key": "joinOrder", "equals": true } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "joinOrder", "equals": true } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "small-server", "name": { "zh-CN": "小服务器（四个人，没有页眉）", "en": "Small server (four players, no header)" }, "params": { "players": "Steve 24\nAlex 61\nKai 180\nZuri 95", "header": "", "footer": "" } },
+    { "key": "big-server", "name": { "zh-CN": "24 人，分两列", "en": "24 players in two columns" }, "params": { "players": "Steve 20\nAlex 35\nAri 48\nEfe 52\nKai 61\nMakena 75\nNoor 90\nSunny 110\nZuri 130\nBuilder_01 140\nRedstoneFan 160\nCreeperHugger 190\nDiamondDigger 220\nNetherWalker 260\nPixelPainter 310\nSkyBridger 350\nFarmHand 400\nMinerMike 470\nEnderTamer 520\nLavaSurfer 640\nVillageElder 720\nLateNightLlama 880\nBedrockBreaker 1100\nOfflineOllie ?", "header": { "zh-CN": "§6§l生存服务器\n§7第 3 季", "en": "§6§lSurvival Server\n§7Season 3" }, "footer": { "zh-CN": "§7在线 24 人", "en": "§724 players online" }, "guiScale": 4 } },
+    { "key": "server-banner", "name": { "zh-CN": "带服务器名的页眉页脚", "en": "Server name header and footer" }, "params": { "header": { "zh-CN": "§b§l我的世界小镇\n", "en": "§b§lBlock Town\n" }, "footer": { "zh-CN": "\n§7官网 §fexample.com", "en": "\n§7Website §fexample.com" } } },
+    { "key": "joining", "name": { "zh-CN": "玩家一个一个加入", "en": "Players joining one by one" }, "params": { "joinOrder": true, "players": "Steve 35\nZuri 70\nAlex 48\nNoor 88\nAri 120\nKai 64", "hold": 3.5 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "nameFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "headerFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

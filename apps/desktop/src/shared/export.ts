@@ -142,22 +142,41 @@ export type ExportStartResult = { ok: true; job: ExportStarted } | { ok: false; 
  * 探测顺序（5.3 的表）。libx264、libopenh264 只在所用构建里有时才试；libopenh264 是否保留由人决定（H-H264，默认保留、排最后）。
  * h264_videotoolbox 是 macOS 的系统编码器（只在 macOS 的构建里有）；前四个只在 Windows 的构建里有，顺序互不影响。
  */
-export const H264_ENCODERS = ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'h264_videotoolbox', 'libx264', 'libopenh264'] as const;
+/**
+ * 绿幕 MP4 的 H.264 编码器候选及探测顺序（docs/05-export.md 5.3）。h264_amf 暂时拿掉：它的参数从没在 AMD 显卡上实测过，
+ * CI 的机器上应用里的 AMF 能通过试编码、导出的帧却不稳定（末帧最大误差 42、79，首帧 6），见 docs/decisions.md。
+ * 在 AMD 显卡上实测色彩和末帧都通过后再加回。探测时仍记一行它的诊断信息（H264_DIAGNOSTIC_ONLY），不参与选择
+ */
+export const H264_ENCODERS = ['h264_nvenc', 'h264_qsv', 'h264_mf', 'h264_videotoolbox', 'libx264', 'libopenh264'] as const;
+/** 只记诊断信息、不参与选择的编码器 */
+export const H264_DIAGNOSTIC_ONLY = ['h264_amf'] as const;
 export type H264Encoder = (typeof H264_ENCODERS)[number];
 
 export const EncoderAttemptSchema = z.strictObject({
   encoder: z.string().max(64),
-  /** unlisted：-encoders 里没有，没试；ok：试编码成功；failed：试编码失败 */
-  result: z.enum(['unlisted', 'ok', 'failed']),
-  /** 失败时 stderr 的最后一行（截断） */
+  /** timeout 表示尚未确认，不是编解码出错或画质不合格 */
+  result: z.enum(['unlisted', 'ok', 'failed', 'timeout']),
+  stage: z.enum(['encode', 'decode']).optional(),
+  /** 失败时 stderr 的最后一行，或画质不过的原因（截断） */
   detail: z.string().max(500).optional(),
+  /** 试编码末帧（运动之后的纯色帧）每个通道的最大误差；编解码都成功时才有 */
+  maxError: z.number().int().min(0).max(255).optional(),
 });
 export type EncoderAttempt = z.infer<typeof EncoderAttemptSchema>;
+
+/**
+ * 探测方法的版本：5 区分超时与失败；4 移除了 h264_amf，按 1080p60 试编码以后解回来核对运动之后的纯色帧（docs/05-export.md 5.3）。缓存里没有这一项
+ * 或版本不同的结果当作过期、重新探测（没有这一项的旧方法只看能不能编出来，CI 的机器上会选中末帧有残影的 h264_amf；
+ * 2 是同样的核对但用 256×144，同样测不出来；3 的候选里还有 h264_amf，缓存里可能记着它）
+ */
+export const H264_PROBE_CHECK = 5;
 
 export const H264ProbeSchema = z.strictObject({
   /** 探测时的 FFmpeg 版本（ffmpeg -version 的第一行）；版本变了缓存作废 */
   ffmpegVersion: z.string().max(300),
-  /** 胜出的编码器；全部失败时为 null */
+  /** 探测方法的版本（H264_PROBE_CHECK）；旧缓存没有这一项 */
+  check: z.number().int().optional(),
+  /** 优先选画质通过的编码器；仅有超时候选时暂选一个；都不可用时为 null */
   encoder: z.string().max(64).nullable(),
   attempts: z.array(EncoderAttemptSchema).max(16),
   /** ISO 时间 */
@@ -171,7 +190,7 @@ export type PresetBlocker = 'ffmpeg-missing' | 'encoder-missing' | 'no-h264' | n
 export interface FfmpegInfo {
   available: boolean;
   version: string | null;
-  /** 每个预设是否可用（所需编码器都在；绿幕 MP4 还要有一个试编码成功的 H.264 编码器，未探测时按“列表里有候选”算） */
+  /** 绿幕 MP4 优先用已确认的编码器；仅有超时候选、或尚未试编码时不禁用 */
   presets: Record<ExportPreset, boolean>;
   /** 不可用的原因 */
   blockers: Record<ExportPreset, PresetBlocker>;

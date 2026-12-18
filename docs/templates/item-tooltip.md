@@ -78,7 +78,7 @@
 | `minecraft:gui/sprites/tooltip/background` | 有 | 没有 | `auto` 和 `javaSprite` 都退回旧样式（纯色矩形画的底和渐变边框），不记警告 |
 | `minecraft:gui/sprites/tooltip/frame` | 有 | 没有 | 同上 |
 | 字体 `embedded:default`（普通模式）：ASCII 等用资源栈 `minecraft:default` 的位图字形（`assets/minecraft/font/default.json`），资源栈里没有的字形（中文等）用随应用内嵌的 GNU Unifont 18.0.01；预设“强制 Unicode 字体”用 `embedded:uniform`，全部用内嵌 Unifont | 有 | 有 | 没有原版素材时普通模式全部用内嵌 Unifont（字形和宽度与 Mojangles 不同），位置公式不变；按文字宽度定的尺寸用实际量出的宽度。模板不加载、不引用任何字体文件 |
-| 物品 `minecraft:diamond_sword`（默认）、`minecraft:netherite_sword`、`minecraft:totem_of_undying`（预设） | — | — | 都在项目的物品目录里；贴图缺失时是引擎的占位图 |
+| 物品 `minecraft:diamond_sword`（默认）、`minecraft:netherite_sword`、`minecraft:totem_of_undying`（预设） | — | — | 都在项目的物品目录里；用可选句柄去取，贴图缺失（或物品 ID 不在目录里）时不画物品、不记警告，提示框照常 |
 
 两张贴图都用可选贴图去取。没有原版素材时画面是旧样式：深色的底、紫色渐变边框、文字，结构完整。测试环境的假资源栈里任何贴图都“存在”（一张 16 × 16 的纯色图），所以 `auto` 在那里走新样式，画出来是两块叠在一起的纯色矩形，比真实的提示框每边大 8 个界面像素。
 

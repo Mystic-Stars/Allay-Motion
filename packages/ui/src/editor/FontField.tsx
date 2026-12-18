@@ -1,5 +1,6 @@
 import { BoundingBox, DropHalfBottom, Plus, TextB, TextItalic, TextStrikethrough, TextUnderline } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
+import { Button } from '../components/ui/button';
 import { ToggleGroupItem } from '../components/ui/misc';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Switch } from '../components/ui/switch';
@@ -23,6 +24,7 @@ export interface FontValue {
 
 export interface FontFieldProps {
   value: FontValue;
+  referenceFont?: 'minecraft-five-bold';
   onChange(value: FontValue): void;
   label: string;
   testId?: string;
@@ -42,7 +44,7 @@ function StyleToggle({ on, onChange, label, children, testId }: { on: boolean; o
   );
 }
 
-export function FontField({ value, onChange, label, testId }: FontFieldProps) {
+export function FontField({ value, referenceFont, onChange, label, testId }: FontFieldProps) {
   const editor = useEditor();
   const families: readonly FontFamilyOption[] = editor.fonts?.families ?? [];
   // 强制 Unicode 模式的 ID 在下拉里显示成它的普通模式那一项
@@ -60,6 +62,10 @@ export function FontField({ value, onChange, label, testId }: FontFieldProps) {
   const set = (patch: Partial<FontValue>) => onChange({ ...value, ...patch });
   const flag = (k: Flag) => (on: boolean) => set({ [k]: on } as Partial<FontValue>);
   const importFont = editor.fonts?.importFont;
+  const chooseFile = async () => {
+    const id = await importFont?.();
+    if (id) set({ family: id });
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-testid={testId}>
@@ -67,9 +73,7 @@ export function FontField({ value, onChange, label, testId }: FontFieldProps) {
         value={shown}
         onValueChange={(v) => {
           if (v === IMPORT) {
-            void importFont?.().then((id) => {
-              if (id) set({ family: id });
-            });
+            void chooseFile();
             return;
           }
           if (typeof v === 'string' && v !== shown) set({ family: v });
@@ -150,6 +154,22 @@ export function FontField({ value, onChange, label, testId }: FontFieldProps) {
         )}
       </div>
       {value.outline !== null && value.shadow && <p className="text-xs text-fg-subtle">{editor.t('font.outlineNoShadow')}</p>}
+      {referenceFont === 'minecraft-five-bold' && (
+        <details className="text-xs text-fg-muted" data-testid={testId && `${testId}-reference`}>
+          <summary className="cursor-pointer">{editor.t('font.referenceFive')}</summary>
+          <div className="mt-1.5 flex min-w-0 flex-col items-start gap-1.5">
+            <p>{editor.t('font.fiveLicense')}</p>
+            <label className="w-full">
+              {editor.t('font.usageGuidelines')}
+              <input className="w-full rounded bg-well px-1.5 py-1 select-text" readOnly onFocus={(e) => e.currentTarget.select()} value={`https://www.minecraft.net/${editor.locale === 'zh-CN' ? 'zh-hans' : 'en-us'}/usage-guidelines`} />
+            </label>
+            {importFont && <Button type="button" size="xs" variant="secondary" onClick={() => void chooseFile()}>{editor.t('font.importLicensed')}</Button>}
+            {value.family !== 'embedded:default' && families.some((f) => f.id === 'embedded:default') && (
+              <Button type="button" size="xs" variant="secondary" onClick={() => set({ family: 'embedded:default' })}>{editor.t('font.useGame')}</Button>
+            )}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

@@ -2,13 +2,28 @@
 // 每种（几何，材质）组合一个 InstancedMesh，单个方块最多 6 个材质组（有侧面叠加层时另加一组），不做图集。
 // 面的明暗用固定系数烘进顶点色：顶 1.0、底 0.5、南北 0.8、东西 0.6。
 // 逐实例的不透明度和染色：InstancedBufferAttribute + onBeforeCompile，在这里实现一次。
-import { FACES, getBlock, resolveBlockFaces, tintRgb, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
+import { blockRequiredTextures, FACES, getBlock, resolveBlockFaces, tintRgb, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
 import type { BlockHandle, BlockInstances } from '@allay/template-sdk';
 import * as THREE from 'three';
-import type { EngineResources, Warn } from './resources';
+import { displayTexture, type EngineResources, type Warn } from './resources';
 
 /** 面明暗（sRGB 空间的系数，和游戏一样乘在贴图颜色上） */
 export const FACE_SHADE: Readonly<Record<Face, number>> = { up: 1.0, down: 0.5, north: 0.8, south: 0.8, east: 0.6, west: 0.6 };
+
+/**
+ * 物品栏里的方块物品（ItemHandle.single({ view: 'gui' })，04-templates.md 4.5）：游戏 models/block/block.json 的
+ * display.gui（绕 X 30°、绕 Y 225°，按 JOML rotationXYZ 即 Three 的 Euler 'XYZ'；缩到 0.625；不平移）。
+ */
+export const GUI_BLOCK_ROTATION_DEG: readonly [number, number, number] = [30, 225, 0];
+export const GUI_BLOCK_SCALE = 0.625;
+
+/**
+ * 物品栏里方块各面的明暗（sRGB 空间）。游戏在界面里画方块物品不用世界里的面明暗，而用两盏方向光：
+ * light.glsl 的 min(1, (max(0, L0·n) + max(0, L1·n)) × 0.6 + 0.4)，n 是转到界面视角后的面法线。
+ * 按游戏的常量算出、取 4 位小数写死（推导和核对在 tests/unit/T-ITEM-GUI.item-gui-view.test.ts）：
+ * 看得见的三面是顶 1、左（东）0.6505、右（北）0.4。两盏光的方向是凭记忆的，见 docs/decisions.md“模板接口补能力”第 1 项。
+ */
+export const GUI_FACE_SHADE: Readonly<Record<Face, number>> = { up: 1.0, down: 0.4, north: 0.4, south: 1.0, east: 0.6505, west: 0.494 };
 
 /**
  * 立方体各面的四个角（逆时针，从面外看），以及 UV：贴图的上边朝 +y（顶面朝北、底面朝南）。
@@ -31,8 +46,9 @@ function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-function faceColor(face: Face, tex: FaceTexture, shading: boolean): [number, number, number] {
-  const k = shading ? FACE_SHADE[face] : 1;
+/** shade 是各面的明暗系数（null 为不加明暗） */
+function faceColor(face: Face, tex: FaceTexture, shade: Readonly<Record<Face, number>> | null): [number, number, number] {
+  const k = shade ? shade[face] : 1;
   const tint = tex.tint ? tintRgb(tex.tint) : ([1, 1, 1] as const);
   return [srgbToLinear(k * tint[0]), srgbToLinear(k * tint[1]), srgbToLinear(k * tint[2])];
 }
@@ -44,7 +60,7 @@ interface Group {
 }
 
 /** 立方体几何：每个面一个材质组（同一张贴图的面共用一个材质下标） */
-function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string[], shading: boolean): THREE.BufferGeometry {
+function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string[], shade: Readonly<Record<Face, number>> | null): THREE.BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const color: number[] = [];
@@ -52,7 +68,7 @@ function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string
   const g = new THREE.BufferGeometry();
   groups.forEach((grp, i) => {
     const base = pos.length / 3;
-    const c = faceColor(grp.face, grp.tex, shading);
+    const c = faceColor(grp.face, grp.tex, shade);
     FACE_QUADS[grp.face].forEach((p, k) => {
       pos.push(p[0], p[1], p[2]);
       uv.push(QUAD_UV[k * 2]!, QUAD_UV[k * 2 + 1]!);
@@ -94,8 +110,10 @@ function patchBlockShader(material: THREE.MeshBasicMaterial, instanced: boolean)
   return material;
 }
 
-function makeMaterial(map: THREE.Texture, render: RenderType, overlay: boolean, instanced: boolean): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({ map, vertexColors: true });
+/** 方块材质（结构网格也用，docs/structures.md 5.8） */
+export function makeMaterial(map: THREE.Texture, render: RenderType, overlay: boolean, instanced: boolean): THREE.MeshBasicMaterial {
+  // interpolate 的动画贴图换成混好的当前帧（resources.ts displayTexture），其余原样
+  const m = new THREE.MeshBasicMaterial({ map: displayTexture(map), vertexColors: true });
   // 侧面叠加层（草方块侧面）：抠图并往前偏一点，避免和侧面打架
   if (overlay || render === 'cutout') m.alphaTest = 0.5;
   if (overlay) {
@@ -110,6 +128,8 @@ function makeMaterial(map: THREE.Texture, render: RenderType, overlay: boolean, 
 
 interface BlockParts {
   geometry: () => THREE.BufferGeometry;
+  /** 物品栏视角用的几何体：面明暗换成 GUI_FACE_SHADE */
+  guiGeometry: () => THREE.BufferGeometry;
   textures: Map<string, { tex: THREE.Texture; overlay: boolean }>;
   textureIds: string[];
   render: RenderType;
@@ -138,28 +158,73 @@ async function loadParts(resources: EngineResources, id: string, shading: boolea
   }
   const textureIds = [...textures.keys()];
   const faceTextures = Object.fromEntries(FACES.map((face) => [face, textures.get(faces.faces[face].texture)!.tex])) as Record<Face, THREE.Texture>;
-  return { geometry: () => buildCubeGeometry(groups, textureIds, shading), textures, textureIds, render: faces.render, faceTextures };
+  return {
+    geometry: () => buildCubeGeometry(groups, textureIds, shading ? FACE_SHADE : null),
+    guiGeometry: () => buildCubeGeometry(groups, textureIds, GUI_FACE_SHADE),
+    textures,
+    textureIds,
+    render: faces.render,
+    faceTextures,
+  };
 }
 
-/** ctx.resources.block(id, { shading })（04-templates.md 4.5） */
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean } | undefined, warn: Warn): Promise<BlockHandle> {
-  if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid block id');
-  const parts = await loadParts(resources, id, opts?.shading !== false, warn);
-  const materials = (instanced: boolean) => parts.textureIds.map((k) => {
+function partMaterials(parts: BlockParts, instanced: boolean): THREE.MeshBasicMaterial[] {
+  return parts.textureIds.map((k) => {
     const t = parts.textures.get(k)!;
     return makeMaterial(t.tex, parts.render, t.overlay, instanced);
   });
+}
+
+/**
+ * 可选句柄的前置检查（04-templates.md 4.5）：这些贴图在资源栈里是否都有。逐个按可选贴图去问，缺的不记警告；
+ * 都有时它们已经进了贴图缓存，随后建句柄时直接取到。
+ */
+export async function texturesPresent(resources: EngineResources, ids: readonly string[] | null, warn: Warn): Promise<boolean> {
+  if (!ids || ids.length === 0) return false;
+  const found = await Promise.all(ids.map((tex) => resources.texture(tex, warn, true)));
+  return found.every((t) => t !== null);
+}
+
+/** ctx.resources.block(id, { shading, optional })（04-templates.md 4.5） */
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional: true }, warn: Warn): Promise<BlockHandle | null>;
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean } | undefined, warn: Warn): Promise<BlockHandle>;
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean } | undefined, warn: Warn): Promise<BlockHandle | null> {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid block id');
+  // 可选：方块目录里没有、或者它要的贴图（按方块目录）在资源栈里不全时返回 null，不记警告
+  if (opts?.optional === true && !(await texturesPresent(resources, blockRequiredTextures(id), warn))) return null;
+  const parts = await loadParts(resources, id, opts?.shading !== false, warn);
   return {
     single() {
-      return new THREE.Mesh(parts.geometry(), materials(false));
+      return new THREE.Mesh(parts.geometry(), partMaterials(parts, false));
     },
     instanced(count) {
       if (!Number.isInteger(count) || count < 1 || count > 100_000) throw new RangeError('instance count must be an integer between 1 and 100000');
-      return createInstances(parts.geometry(), materials(true), count);
+      return createInstances(parts.geometry(), partMaterials(parts, true), count);
     },
     faceTexture(face) {
       if (!(FACES as readonly string[]).includes(face)) throw new TypeError(`invalid block face: ${String(face)}`);
       return parts.faceTextures[face];
+    },
+  };
+}
+
+/**
+ * 方块 ID 当物品（ItemHandle，04-templates.md 4.5）：model 是和 BlockHandle.single() 一样的立方体（带面明暗）；
+ * gui 是物品栏里的样子：立方体按 GUI_BLOCK_ROTATION_DEG 转、缩到 GUI_BLOCK_SCALE，面明暗用 GUI_FACE_SHADE，
+ * 包在一个 Group 里（模板改这个 Group 的位置、缩放、朝向，不会盖掉里面的界面视角）。
+ */
+export async function createBlockItem(resources: EngineResources, id: string, warn: Warn): Promise<{ model(): THREE.Object3D; gui(): THREE.Object3D }> {
+  const parts = await loadParts(resources, id, true, warn);
+  return {
+    model: () => new THREE.Mesh(parts.geometry(), partMaterials(parts, false)),
+    gui() {
+      const mesh = new THREE.Mesh(parts.guiGeometry(), partMaterials(parts, false));
+      const [x, y, z] = GUI_BLOCK_ROTATION_DEG.map(THREE.MathUtils.degToRad) as [number, number, number];
+      mesh.rotation.set(x, y, z, 'XYZ');
+      mesh.scale.setScalar(GUI_BLOCK_SCALE);
+      const group = new THREE.Group();
+      group.add(mesh);
+      return group;
     },
   };
 }

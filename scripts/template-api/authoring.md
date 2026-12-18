@@ -108,6 +108,7 @@ export default {
 - 模板有 `seed` 参数时，`ctx.random` 以它为种子。
 - `texture` 参数的值可以原样交给 `ctx.resources.texture()`；`easing` 参数的值交给 `ctx.ease.from()`。
 - `font` 参数的值可以原样交给 `ctx.text.create({ ..., font: ctx.params.titleFont })`：用户在属性面板里选的字体和样式优先于你在同一次调用里写的 `shadow` 等字段。
+- 一段文字里要多种颜色、样式（游戏的 §a、§l、§k 这类格式码）时，`text` 给分段数组：`ctx.text.create({ text: [{ text: '稀有', color: '#55FFFF', bold: true }, { text: ' 物品' }], size: 2, font: ctx.params.font })`。各段接着排版、换行，没写的字段取整段的；`obfuscated: true` 是乱码字，每个游戏刻换一次字形，引擎自己按 t 更新。
   `family` 可以是资源栈里的字体（`minecraft:default` 游戏默认字体、`minecraft:uniform` Unifont、`minecraft:alt` 标准银河字母、`minecraft:illageralt` 灾厄村民文字，或者资源包自己加的字体 ID）、
   `system:sans`（这台机器的系统字体）、`user:<哈希>`（用户导入的字体文件），或者随应用内嵌的 GNU Unifont 的两种模式：
   `embedded:default`（普通模式：英文和符号用 Mojangles，它没有的字形如中文用内嵌 Unifont）、`embedded:uniform`（强制 Unicode 模式：全部用内嵌 Unifont）。
@@ -117,7 +118,7 @@ export default {
   没有原版素材时整段用系统字体。系统字体取决于机器上装了什么，换一台机器可能不同。
   只有 font 参数里出现的字体会在 `setup` 之前载入；在代码里临时写别的字体 ID 会退回默认字体并记一条警告。
 - 样式照游戏的文字效果：粗体向右重描一次（前进宽度加 1），斜体把每一行错切（顶边右移、底边左移），阴影在右下 1 个字体像素、颜色取正文的 1/4，
-  描边是八个方向的一圈（发光墨囊告示牌的样子，有描边时不画阴影）。Unifont 的字形按游戏画成一半大小，阴影和粗体也只偏半个字体像素。
+  描边默认是八个方向的一圈（发光墨囊告示牌的样子，有描边时不画阴影）；`ctx.text.create` 写 `outlineDirections: 4` 时只描上下左右、字形外角缺一个像素（游戏画经验等级数字的样子）。Unifont 的字形按游戏画成一半大小，阴影和粗体也只偏半个字体像素；奇数界面缩放下这些边落在半个输出像素上，默认抗锯齿成半透明，写 `crisp: true` 时按输出像素取样、是游戏那样的硬边。
 - 用户导入的 TTF、OTF、WOFF 字体按输出分辨率抗锯齿栅格化（一个 em 等于 10 个字体像素）；同一台机器上预览和导出一致，分辨率不同时边缘的抗锯齿会略有不同。
 - 用 `timeline.segments` 把几个 `duration` 参数声明成首尾相接的时间段，播放条上可以拖分界线。
 - 用 `presets` 自带几组参数（`[{ key, name, params }]`，最多 32 个），界面的预设菜单里排在用户预设前面。`text` 参数的值可以写成和默认值同样的多语言对象，

@@ -27,7 +27,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { findBdfGlyph, parseUnifontOtf, vanillaLayerId, type UnihexTables } from '../packages/assets/src/index';
 import { frameCount } from '../packages/engine/src/frames';
 import { localize, localizePresetParams, type ParamValues, type TemplateManifest } from '../packages/template-sdk/src/index';
-import { EMBEDDED_UNIFONT_FILE } from '../apps/desktop/src/main/resources/fonts';
+import { EMBEDDED_UNIFONT_FILE, UserFontStore } from '../apps/desktop/src/main/resources/fonts';
 import { checkClientJar, listVersions } from '../apps/desktop/src/main/resources/vanilla';
 import type { ReviewFrames } from '../apps/desktop/src/renderer/test-hooks';
 import type { ResourceState } from '../apps/desktop/src/shared/resources';
@@ -78,10 +78,13 @@ export interface ReviewOptions {
   cover: boolean;
   /** null 表示默认的时刻（DEFAULT_SHOTS，有剪辑点时加上剪辑点） */
   shots: ShotSpec[] | null;
+  shotOrder: 'sorted' | 'first' | 'replay';
   aspects: Aspect[];
   lang: Lang;
   /** --set 给的参数：盖在每一组参数（默认参数、各个预设）和封面上，用来比较几个候选值 */
   set: Record<string, unknown>;
+  /** --font 给的本机字体文件：像应用的“导入字体”那样放进这次的临时数据目录，用 user:<哈希> 选它（文件不进仓库、不进输出） */
+  fonts: string[];
 }
 
 export class UsageError extends Error {
@@ -89,7 +92,7 @@ export class UsageError extends Error {
 }
 
 const VALUE_OPTIONS = new Set(['--game', '--version', '--out', '--at', '--aspect', '--lang']);
-const FLAG_OPTIONS = new Set(['--no-assets', '--presets', '--cover', '--help', '-h']);
+const FLAG_OPTIONS = new Set(['--no-assets', '--presets', '--cover', '--keep-order', '--replay', '--help', '-h']);
 
 export function usage(): string {
   return [
@@ -107,8 +110,11 @@ export function usage(): string {
     '  --cover             另截一张封面：320 × 180、默认参数，取法和模板库的封面相同（剪辑点；没有剪辑点时是前 4 秒的中间一帧）',
     '  --at <时刻,…>       50%、1.5s（或 1.5）、f30（帧号）、cut（剪辑点）、first / last（首末帧附近）',
     '                      默认 first,20%,40%,60%,80%,last，模板有剪辑点时再加 cut',
+    '  --keep-order        按 --at 中首次出现的顺序渲染，便于倒序或乱序对拍。默认按帧号升序',
+    '  --replay            按 --at 顺序重复取帧（最多 64 个），报告附 PNG 编码前的 RGBA 和不透明区摘要',
     '  --aspect <画幅,…>   16:9、9:16、1:1 或 all（默认 16:9）',
     '  --lang <zh-CN|en>   界面语言，文字参数的默认值跟着变（默认 zh-CN）',
+    '  --font <文件>       导入一个本机字体（ttf/otf/woff/woff2/bdf）到这次的临时数据目录，可以给多次；启动时打印它的 user:<哈希>，再用 --set 选它',
     '  --set <参数=值>     盖在每一组参数和封面上的参数，可以给多次，如 --set guiScale=7。值按 JSON 读（7、true、"文字"），读不成时当文字',
     '  模板名              packages/templates 下的目录名，如 boss-bar；不给就是全部有 manifest.json 的内置模板',
     '',
@@ -123,6 +129,7 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
   const flags = new Set<string>();
   const templates: string[] = [];
   const set: Record<string, unknown> = {};
+  const fonts: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     // pnpm 可能把 -- 原样传进来
@@ -147,6 +154,12 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
       set[key] = parsed;
       continue;
     }
+    if (name === '--font') {
+      const value = eq > 0 ? arg.slice(eq + 1) : argv[++i];
+      if (value === undefined || value === '' || (eq < 0 && value.startsWith('--'))) throw new UsageError('--font 后面要跟一个字体文件');
+      fonts.push(resolve(value));
+      continue;
+    }
     if (!VALUE_OPTIONS.has(name)) throw new UsageError(`不认识的选项 ${name}`);
     const value = eq > 0 ? arg.slice(eq + 1) : argv[++i];
     if (value === undefined || value === '' || (eq < 0 && value.startsWith('--'))) throw new UsageError(`${name} 后面要跟一个值`);
@@ -159,6 +172,8 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
   const aspects = parseAspects(values.get('--aspect') ?? '16:9');
   const at = values.get('--at');
   const shots = at === undefined ? null : parseShots(at);
+  const replay = flags.has('--replay');
+  if (replay && (!shots || shots.length > 64)) throw new UsageError('--replay 需要 --at 指定 1–64 个时刻');
   const game = values.get('--game');
   const version = values.get('--version');
   let source: SourceOption | null = null;
@@ -172,7 +187,7 @@ export function parseArgs(argv: readonly string[]): ReviewOptions {
     throw new UsageError('要么给 --game 和 --version（接本机游戏的某个版本），要么给 --no-assets');
   }
   const out = values.get('--out');
-  return { help, source, out: out === undefined ? null : resolve(out), templates, presets: flags.has('--presets'), cover: flags.has('--cover'), shots, aspects, lang, set };
+  return { help, source, out: out === undefined ? null : resolve(out), templates, presets: flags.has('--presets'), cover: flags.has('--cover'), shots, shotOrder: replay ? 'replay' : flags.has('--keep-order') ? 'first' : 'sorted', aspects, lang, set, fonts };
 }
 
 /** --set 的一项：“参数=值”。参数名的写法和 manifest 里的一样；值按 JSON 读，读不成时当文字（--set style=toast） */
@@ -270,13 +285,14 @@ export function edgeOffset(duration: number, fps: number): number {
 
 const compact = (n: number) => String(Math.round(n * 1000) / 1000);
 
-/** 按规格选帧（帧号按 round(t × fps) 取、钳在首末帧之间），按帧号排好、同一帧只截一次 */
-export function pickShots(specs: readonly ShotSpec[] | null, duration: number, fps: number, cutTime: number | null): Shot[] {
+/** 按规格选帧（帧号按 round(t × fps) 取、钳在首末帧之间），默认按帧号升序，同一帧只截一次 */
+export function pickShots(specs: readonly ShotSpec[] | null, duration: number, fps: number, cutTime: number | null, order: ReviewOptions['shotOrder'] = 'sorted'): Shot[] {
   const total = frameCount(duration, fps);
   const list: ShotSpec[] = [...(specs ?? DEFAULT_SHOTS)];
   if (specs === null && cutTime !== null) list.push({ kind: 'cut' });
   const clampIndex = (i: number) => Math.min(total - 1, Math.max(0, i));
   const at = (t: number) => clampIndex(Math.round(t * fps));
+  const replay: Shot[] = [];
   const byIndex = new Map<number, { slots: string[]; ids: string[] }>();
   for (const s of list) {
     let index: number;
@@ -315,6 +331,10 @@ export function pickShots(specs: readonly ShotSpec[] | null, duration: number, f
         throw new Error(`unknown shot ${JSON.stringify(never)}`);
       }
     }
+    if (order === 'replay' && specs !== null) {
+      replay.push({ slot, slotId: id, index, t: Math.min(index / fps, duration) });
+      continue;
+    }
     const entry = byIndex.get(index) ?? { slots: [], ids: [] };
     if (!entry.slots.includes(slot)) {
       entry.slots.push(slot);
@@ -322,9 +342,10 @@ export function pickShots(specs: readonly ShotSpec[] | null, duration: number, f
     }
     byIndex.set(index, entry);
   }
-  return [...byIndex.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([index, e]) => ({ slot: e.slots.join('+'), slotId: e.ids.join('+'), index, t: Math.min(index / fps, duration) }));
+  if (order === 'replay' && specs !== null) return replay;
+  const entries = [...byIndex.entries()];
+  if (order === 'sorted' || specs === null) entries.sort((a, b) => a[0] - b[0]);
+  return entries.map(([index, e]) => ({ slot: e.slots.join('+'), slotId: e.ids.join('+'), index, t: Math.min(index / fps, duration) }));
 }
 
 // ---------------------------------------------------------------- 构建是否最新
@@ -852,6 +873,8 @@ export function composeSheet(title: string, cellWidth: number, cellHeight: numbe
 // ---------------------------------------------------------------- 报告
 
 export interface ShotRecord extends Shot {
+  /** 仅 --replay 记录 Worker 的原始直通 RGBA 与不透明区，均在写入画布之前计算。 */
+  raw?: { rgba: string; opaque: string };
   /** 相对输出目录的路径 */
   file: string | null;
   /** alpha > 0 的像素占比；全透明是 0 */
@@ -1100,18 +1123,48 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
     ALLAY_E2E_MASCOT_DIR: join(userData, 'no-mascot'),
   });
   const executablePath = createRequire(join(DESKTOP, 'package.json'))('electron') as string;
-  const app = await electron.launch({ executablePath, args: [DESKTOP], env, cwd: DESKTOP });
-  const page = await app.firstWindow();
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.waitForFunction(() => window.__allayTest !== undefined, undefined, { timeout: 60_000 });
-  return { app, page };
+  // 每一步都有时限：卡住时报出卡在哪一步，不一直挂着
+  const app = await electron.launch({ executablePath, args: [DESKTOP], env, cwd: DESKTOP, timeout: 90_000 });
+  try {
+    const page = await app.firstWindow({ timeout: 60_000 });
+    await withTimeout(page.setViewportSize({ width: 1600, height: 1000 }), 30_000, '设置窗口大小');
+    await page.waitForFunction(() => window.__allayTest !== undefined, undefined, { timeout: 60_000 });
+    return { app, page };
+  } catch (error) {
+    await closeApp(app);
+    throw error;
+  }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const t = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}超过 ${ms / 1000} 秒没有完成`)), ms);
+  });
+  return Promise.race([p, t]).finally(() => clearTimeout(timer));
+}
+
+/** 结束一个进程和它的子进程（Windows 上 Electron 有 GPU、渲染等子进程，只杀主进程会留下占着文件的子进程） */
+function killTree(pid: number): void {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  else {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // 已经没了
+    }
+  }
 }
 
 async function closeApp(app: ElectronApplication): Promise<void> {
   const child = app.process();
   await Promise.race([app.close().catch(() => undefined), sleep(15_000)]);
-  // 关不掉就直接结束进程：不能留一个 Electron 占着显卡
-  if (child.exitCode === null && child.signalCode === null) child.kill();
+  // 关不掉就结束整个进程树：不能留一个 Electron 占着显卡和数据目录
+  if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
+    console.error(`${TAG} 应用 15 秒内没关掉，结束进程树（pid ${child.pid}）`);
+    killTree(child.pid);
+    await sleep(1000);
+  }
 }
 
 /** 资源栈里确实接上了要的那一层（或者确实什么都没接）；不是就抛错，不截一堆占位图还当成功 */
@@ -1216,9 +1269,12 @@ async function captureRun(page: Page, opts: ReviewOptions, entry: { id: string; 
   let shots: Shot[] = [];
   if (run.preview.status === 'ready') {
     const transport = await page.evaluate(() => window.__allayTest!.transport());
-    shots = pickShots(opts.shots, transport.duration, output.fps, transport.cutTime);
+    shots = pickShots(opts.shots, transport.duration, output.fps, transport.cutTime, opts.shotOrder);
   }
-  const res: ReviewFrames = await page.evaluate((times) => window.__allayTest!.reviewFrames(times), shots.map((s) => s.t));
+  const res: ReviewFrames = await page.evaluate(
+    ({ times, replay }) => window.__allayTest!.reviewFrames(times, undefined, replay),
+    { times: shots.map((s) => s.t), replay: opts.shotOrder === 'replay' },
+  );
   run.duration = res.duration;
   run.cutTime = res.cutTime;
   run.warnings = res.warnings;
@@ -1231,9 +1287,11 @@ async function captureRun(page: Page, opts: ReviewOptions, entry: { id: string; 
   }
   const scale = contactScale(res.width, res.height);
   const cells: Captured['cells'] = [];
-  for (const shot of shots) {
-    const frame = res.frames.find((f) => f.index === shot.index);
-    if (!frame) {
+  // reviewFrames 按请求顺序返回，失败时可能只有前缀。重复帧不能复用第一次的结果。
+  for (const [i, shot] of shots.entries()) {
+    const frame = res.frames[i];
+    if (!frame || frame.index !== shot.index) {
+      run.error ??= `第 ${i + 1} 张应为 f${shot.index}，${frame ? `实际为 f${frame.index}` : '没有返回画面'}`;
       run.shots.push({ ...shot, file: null, coverage: null, bbox: null });
       cells.push(null);
       continue;
@@ -1244,7 +1302,8 @@ async function captureRun(page: Page, opts: ReviewOptions, entry: { id: string; 
     writeFileSync(join(outDir, file), bytes);
     const img = decodePng(bytes);
     const stats = alphaStats(img);
-    run.shots.push({ ...shot, file, coverage: Math.round(stats.coverage * 1e6) / 1e6, bbox: stats.bbox });
+    if (opts.shotOrder === 'replay' && !frame.raw) run.error ??= `第 ${i + 1} 张缺少编码前的 RGBA 摘要`;
+    run.shots.push({ ...shot, file, raw: frame.raw, coverage: Math.round(stats.coverage * 1e6) / 1e6, bbox: stats.bbox });
     cells.push({ image: resizeArea(img, Math.round(img.width * scale), Math.round(img.height * scale)), caption: `${shot.slot} · ${shot.t.toFixed(2)}s · #${shot.index}`, file });
   }
   return { run, cells };
@@ -1271,7 +1330,7 @@ async function captureCover(page: Page, entry: { id: string; version: string } |
 }
 
 /** 一个模板、一种画幅的联络图和细节图 */
-function writeSheets(outDir: string, tpl: ReportTemplate, aspect: Aspect, captured: readonly Captured[], text: TextRenderer, label: string): ReportTemplate['sheets'][number] {
+export function writeSheets(outDir: string, tpl: ReportTemplate, aspect: Aspect, captured: readonly Captured[], text: TextRenderer, label: string): ReportTemplate['sheets'][number] {
   const { width, height, slug } = ASPECTS[aspect];
   const scale = contactScale(width, height);
   const cellW = Math.round(width * scale);
@@ -1288,6 +1347,8 @@ function writeSheets(outDir: string, tpl: ReportTemplate, aspect: Aspect, captur
   const title = `${tpl.name} · ${tpl.title} · ${label} · ${aspect} · ${width}×${height}`;
   const contact = composeSheet(title, cellW, cellH, captured.map((c) => ({ label: rowLabel(c.run), cells: c.cells })), text);
   const contactFile = `${tpl.name}/contact-${slug}.png`;
+  // 所有参数组都在预览阶段失败时，没有单帧写入来创建目录。仍要保存错误联络图和原始报告。
+  mkdirSync(join(outDir, tpl.name), { recursive: true });
   writeFileSync(join(outDir, contactFile), encodePng(contact));
   // 细节图：所有帧不透明部分的外框（四周留 8 像素），同一块区域裁出来并排
   const box = unionBBox(captured.flatMap((c) => c.run.shots.map((s) => s.bbox)));
@@ -1367,7 +1428,19 @@ export async function main(argv: readonly string[]): Promise<number> {
   const cleanup = async () => {
     if (app) await closeApp(app);
     app = null;
-    rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    // 删不掉（文件还被占着）就留下目录、打印路径，不让清理的错误盖住原来的错误
+    for (let attempt = 1; ; attempt++) {
+      try {
+        rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+        return;
+      } catch (error) {
+        if (attempt >= 3) {
+          console.error(`${TAG} 临时数据目录删不掉，留在 ${userData}（${error instanceof Error ? error.message : String(error)}）`);
+          return;
+        }
+        await sleep(2000);
+      }
+    }
   };
   const onSignal = () => {
     void cleanup().finally(() => process.exit(130));
@@ -1376,12 +1449,24 @@ export async function main(argv: readonly string[]): Promise<number> {
   process.once('SIGTERM', onSignal);
 
   let failed = 0;
+  // 页面的警告和错误（出错时和原错误一起打印）
+  let sink: string[] = [];
   try {
+    // --font：和应用的“导入字体”走同一个存储，模板参数里用 user:<哈希> 选
+    const store = new UserFontStore(userData);
+    for (const file of opts.fonts) {
+      const r = await store.importFile(file);
+      if (!r.ok) {
+        console.error(`${TAG} 字体 ${file} 导入失败：${r.error}`);
+        return 2;
+      }
+      console.log(`${TAG} 字体 ${basename(file)} → ${r.font.id}`);
+    }
     console.log(`${TAG} 启动应用（窗口不显示，数据目录 ${userData}）`);
     const launched = await launch(userData);
     app = launched.app;
     const page = launched.page;
-    let sink: string[] = [];
+    console.log(`${TAG} 应用已启动，等资源栈检测完`);
     page.on('console', (m) => {
       if ((m.type() === 'warning' || m.type() === 'error') && sink.length < 100) sink.push(`${m.type()}: ${m.text().slice(0, 500)}`);
     });
@@ -1527,6 +1612,11 @@ export async function main(argv: readonly string[]): Promise<number> {
       ].join('\n'),
     );
     return failed > 0 ? 4 : 0;
+  } catch (error) {
+    // 先把原来的错误和页面日志打出来，再清理（清理再出错也盖不住它）
+    console.error(`${TAG} 出错：${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    if (sink.length > 0) console.error(`${TAG} 页面最近的警告和错误：\n${sink.map((l) => `  ${l}`).join('\n')}`);
+    throw error;
   } finally {
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);

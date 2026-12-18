@@ -63,8 +63,8 @@
 | `minecraft:block.sculk_catalyst.bloom`（预设） | 13 个文件 338 KB | 338 KB | 753 KB | 753 KB | — |
 
 - 贴图一律用可选贴图（缺失时不记警告）。
-- 带动画的贴图在自定义着色器里取当前帧：引擎每个子帧在 `update(t)` 之前改好贴图的 `offset` / `repeat`，着色器的 uniform 直接引用这两个 `Vector2`（只读），见 `docs/templates/batch-4.md`。
-- 引擎 v1 忽略 `.mcmeta` 的 `interpolate`（`packages/assets/src/mcmeta.ts`），幽匿和脉络的 4 帧动画是一帧帧跳的，游戏里是慢慢渐变的。每帧 1 秒，一段转场里最多换一两次，看不太出来。
+- 带动画的贴图在自定义着色器里取当前帧：按公开的 `ctx.resources.animation(texture)`（`_lib` 的 `animatedFrame`，`update(t)` 里按 `frameAt(t)` 设当前帧的 UV）；`.mcmeta` 写了 `interpolate` 的贴图在着色器里混入下一帧（`tileFrameMix`，RGB 在线性空间混，和游戏在 sRGB 8 位值上混差一两个 8 位值；alpha 取当前帧）。不 interpolate 的贴图和以前引用引擎设在贴图上的 `offset` / `repeat` 逐值相同。
+- 幽匿和脉络的 `interpolate`：改用 `animation()` 之后在着色器里按游戏刻混入下一帧，和游戏一样慢慢渐变（原来一帧帧跳）。没有截图看过，引擎测试也没跑（测试的假资源栈里这两张不是 interpolate 的贴图）。
 
 ## 5. 没做的
 
@@ -74,7 +74,8 @@
 
 ## 6. 没验证的
 
-- 用评审截图工具（`pnpm review:templates`）在 26.2、1.21.1、1.20.1 的原版素材下和没有素材时截了默认参数和全部自带预设（16:9），看过联络图，没有警告、没有出错（`docs/templates/batch-4.md`“评审截图”）。9:16、1:1 只在引擎测试和基准图（假资源栈）里看过；截图不带运动模糊。
+- 用评审截图工具（`pnpm review:templates`）在 26.2、1.21.1、1.20.1 的原版素材下和没有素材时截了默认参数和全部自带预设（16:9），看过联络图，没有警告、没有出错（`docs/templates/batch-4.md`“评审截图”）。9:16、1:1 是收尾时补的，只在 26.2 下截了默认参数和全部自带预设（1.21.1、1.20.1、没有素材只截了 16:9）；截图不带运动模糊。
 - 带位置的蔓延音效（左右声像）没有在剪辑软件里听过。
 - 没在剪辑软件里看过导出结果。
 - 引擎测试 T-TPL-3、4、5 在本机真实显卡上通过（见 `docs/templates/batch-4.md`）。
+- 换机器后（第 4 批收尾）按代码核对时发现：退去时的催发体贴图用 `texture2D(…, fract(g))`，格子边上导数跳到 1，可能取到很小的一级 mipmap，边上出一道缝；改成 `textureGrad` 用连续坐标的导数（采样位置不变）。基准图不受影响（假资源栈是纯色贴图）。**没有截图看过改后的画面，引擎测试也没跑**（按代码核对，未截图）。

@@ -56,14 +56,26 @@ export default {
 | `ctx.setCamera` | `setCamera(camera: THREE.Camera): void` | 换相机（比如换成 createStageCamera 建的透视相机） |
 | `ctx.createStageCamera` | `createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera` | 建一台透视相机（fov 是垂直视角，度），位置已算好，z = 0 平面恰好填满舞台 |
 | `ctx.resources` | 对象 | 贴图、方块、物品。都在 setup 里 await 完，update 里不要再取 |
-| `ctx.resources.texture` | `texture(id: string): Promise<THREE.Texture>` | 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放 |
-| `ctx.resources.texture` | `texture(id: string, opts: { optional: true }): Promise<THREE.Texture \| null>` | 可选贴图：资源栈里没有时返回 null，不记警告。用来按游戏版本依次试几个路径 （例如先试 1.20.2 起的 gui/sprites/…，没有再退回旧的图集），或者在缺素材时换一种画法 |
+| `ctx.resources.texture` | `texture(id: string, opts?: { filter?: TextureFilter }): Promise<THREE.Texture>` | 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放。 filter：放大时的过滤，'nearest'（默认，像素画放大后是清楚的方块）或 'linear'（非像素画的贴图，例如手绘风格的界面框、图标， 放大后平滑）。缩小时两种都用多级纹理。同一张贴图两种过滤会得到两个不同的贴图对象 |
+| `ctx.resources.texture` | `texture(id: string, opts: { optional: true; filter?: TextureFilter }): Promise<THREE.Texture \| null>` | 可选贴图：资源栈里没有时返回 null，不记警告。用来按游戏版本依次试几个路径 （例如先试 1.20.2 起的 gui/sprites/…，没有再退回旧的图集），或者在缺素材时换一种画法 |
+| `ctx.resources.block` | `block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle \| null>` | 可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null， 不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图 |
 | `ctx.resources.block` | `block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>` | 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告 |
+| `ctx.resources.item` | `item(id: string, opts: { optional: true }): Promise<ItemHandle \| null>` | 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图） 在资源栈里不全时返回 null，不记警告 |
 | `ctx.resources.item` | `item(id: string): Promise<ItemHandle>` | 物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告 |
+| `ctx.resources.animation` | `animation(texture: THREE.Texture): TextureAnimation \| null` | 贴图的 .mcmeta 动画（同步，setup 和 update 里都能调）：在自己的着色器里采样动画贴图时，按它算 t 时刻取哪一帧。 不是动画贴图（没有 .mcmeta 动画、占位图、不是 texture() 给的贴图）时为 null |
+| `ctx.resources.structure` | `structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle \| null>` | 可选结构（docs/structures.md 6.2）：结构不存在（这台电脑上没有这个导入的结构、没有原版素材）、读不了或超出网格预算时 返回 null，不记警告。模板据此换一种画法 |
+| `ctx.resources.structure` | `structure(id: string, opts?: StructureOptions): Promise<StructureHandle>` | 结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因 |
+| `ctx.resources.buildStructure` | `buildStructure(input: StructureInput, opts?: StructureOptions): Promise<StructureHandle>` | 仅在 setup 中 await。用资源栈的放置模型搭建结构，缺模型的格子显示黑紫占位并记入 warnings。 |
+| `ctx.resources.player` | `player(skin: PlayerSkin, opts: PlayerOptions & { optional: true }): Promise<PlayerHandle \| null>` | 玩家模型（皮肤的头、身体、手臂、腿和外套层，游戏实体的明暗）。skin 可以直接是 skin 参数的值（皮肤库里的用户皮肤或默认皮肤）， 也可以是贴图 ID；null 是粗手臂的默认皮肤。默认皮肤运行时从资源栈取（粗手臂 entity/player/wide/steve，细手臂 entity/player/slim/alex）。 旧版 64 × 32 皮肤照游戏补成 64 × 64。细手臂默认跟着皮肤的 model，opts.slim 可以改。 用户皮肤不在了（被删了）时用同一种手臂的默认皮肤并记一条警告（工程里的引用不动）； 默认皮肤或贴图取不到时，可选的返回 null、不记警告。opts.hideBody 为 true 时跳过皮肤读取，只显示装备。 |
+| `ctx.resources.player` | `player(skin: PlayerSkin, opts?: PlayerOptions): Promise<PlayerHandle>` | 玩家模型；皮肤取不到时用占位贴图并记一条警告 |
+| `ctx.resources.entity` | `entity(id: string, opts: EntityOptions & { optional: true }): Promise<EntityHandle \| null>` | 生物和实体渲染的方块（箱子、潜影盒、头颅、床、旗帜、盾牌、潮涌核心、饰纹陶罐、钟、铜傀儡雕像）的模型（F5）：id 如 'minecraft:zombie'、'minecraft:chest'、'minecraft:dragon_head'、'minecraft:bed'、'minecraft:banner'、'minecraft:shield'、'minecraft:copper_golem_statue'（变种是姿势，氧化了的写 'exposed/sitting'），变种见 EntityOptions.variant，玩家头的皮肤见 EntityOptions.skin，旗帜、盾牌的图案见 EntityOptions.patterns，人形怪的盔甲见 EntityOptions.armor，手里拿的东西见 EntityOptions.items。 贴图运行时从资源栈取（用户游戏的原版素材）。不认识的 id 或变种：可选的返回 null，否则装载失败； 贴图取不到时：可选的返回 null、不记警告，否则用占位贴图并记一条警告 |
+| `ctx.resources.entity` | `entity(id: string, opts?: EntityOptions): Promise<EntityHandle>` | 实体模型；贴图取不到时用占位贴图并记一条警告 |
 | `ctx.text` | 对象 | 用资源栈里的字体排一段文字 |
 | `ctx.text.create` | `create(opts: TextOptions): TextObject` | 建一个文字对象；字体已在 setup 之前载好，所以是同步的 |
+| `ctx.text.rasterize` | `rasterize(opts: TextRasterOptions): TextBitmap` | 取字形的像素（同步）：和 create 同一套排版、字体和退回，返回内容框里每一格有没有墨（TextBitmap）。 只算正文：粗体、删除线算墨（下划线画在内容框下面，不在结果里）；阴影、描边不算；斜体不错切；乱码字按原字形。 用来拿文字拼方块、粒子这类效果 |
 | `ctx.sprite` | 对象 | 贴图四边形，可带九宫格 |
 | `ctx.sprite.create` | `create(texture: THREE.Texture, opts?: SpriteOptions): SpriteObject` | 用一张贴图建精灵；中心在原点 |
+| `ctx.compositions` | `compositions: CompositionApi` | 离屏合成（预合成、轨道遮罩；docs/02-engine.md 2.12）：一组子对象先画进引擎管的离屏缓冲，再作为一个平面显示， 整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建 |
 | `ctx.random` | `random(key?: string): Rng` | 带种子的随机数（种子取模板的 seed 参数）。同一个 key 总是给出同一串数，不同 key 互不影响。在 setup 里预先算好，update 里只查表 |
 | `ctx.noise2D` | `noise2D(x: number, y: number, key?: string): number` | 带种子的连续二维噪声（simplex），值约在 [-1, 1]；同样的输入总是同样的输出 |
 | `ctx.ease` | `ease: EaseLibrary` | 缓动函数：预设名（如 ease.cubicInOut）、bezier(x1, y1, x2, y2)、from(easing 参数的值) |
@@ -105,11 +117,32 @@ ctx 交出来的对象：
 | `setTint` | `setTint(index: number, color: THREE.ColorRepresentation): void` | 第 index 个实例的染色（与贴图相乘） |
 | `commit` | `commit(): void` | 一帧里改完所有实例后调用一次 |
 
-**ItemHandle**：物品：高度为 1，厚度为 1/16，中心在原点
+**ItemHandle**：物品。kind 是 'block' 时这个 ID 不在物品目录里、按方块渲染（方块目录里的方块）；其余是 'item'（物品目录里的物品， 以及两份目录里都没有、用占位图的 ID）。
 
 | 成员 | 签名 | 说明 |
 |---|---|---|
-| `single` | `single(): THREE.Object3D` | 一个物品的 3D 模型（有厚度的贴图） |
+| `kind` | `readonly kind: 'block' \| 'item'` |  |
+| `single` | `single(opts?: { view?: 'model' \| 'gui'; glint?: boolean }): THREE.Object3D` | view 省略或为 'model'：物品是高度为 1、厚度为 1/16、中心在原点的平面物品；方块是边长为 1 的立方体（同 BlockHandle.single()）。 view 为 'gui'：游戏物品栏、快捷栏、合成格里的画法，物品格子（16 像素）的边长为 1，中心在原点，正对默认相机（−z 方向看）。 平面物品和 'model' 相同；方块是斜视角的小方块：按游戏的 display.gui 绕 X 轴 30°、绕 Y 轴 225°（看得见顶、东、北三面）， 缩到 0.625，三面明暗按游戏界面里的光照（顶 1、左 0.65、右 0.4，sRGB 系数）。返回的是一个 Group， 模板设它的位置、缩放、朝向不会盖掉里面的视角。游戏的界面是正交投影（同默认相机）；换成透视相机时方块会略有透视。 glint：附魔光效（游戏的样子：光效贴图斜着滚动、叠加上去，随模板时间 t 走）。不写时按物品自带的：附魔金苹果、附魔书、 成书、附魔之瓶、下界之星、末影水晶、调试棒默认就有。没有原版素材时不画光效。 |
+
+**TextureAnimation**：动画贴图（.mcmeta）：整张图按行优先排着若干帧。引擎给的贴图是整张图、各帧原样，引擎自己的材质（精灵、方块、物品） 按 t 自动播放。自己写着色器时：uv = offset(帧) + 帧内坐标（0–1）× repeat；interpolate 的贴图再按 mix 混合下一帧： mix(texture(tex, offset(index) + f × repeat), texture(tex, offset(next) + f × repeat), mix)。 引擎自己播放时在 8 位 sRGB 值上混（同游戏），着色器里采样出来是线性值，混出来的中间调和引擎的会差一两个 8 位值。
+
+| 成员 | 签名 | 说明 |
+|---|---|---|
+| `frameWidth` | `readonly frameWidth: number` | 一帧的宽高（像素） |
+| `frameHeight` | `readonly frameHeight: number` |  |
+| `frameCount` | `readonly frameCount: number` | 图里的帧数 |
+| `interpolate` | `readonly interpolate: boolean` | .mcmeta 的 interpolate：两帧之间按游戏刻混合 |
+| `repeat` | `readonly repeat: readonly [number, number]` | 一帧占整张贴图的比例（UV） |
+| `offset` | `offset(index: number): [number, number]` | 第 index 帧左下角的 UV（three 的 UV，v 向上）；index 是图里的帧序号，越界抛 RangeError |
+| `frameAt` | `frameAt(t: number): TextureFrame` | t 时刻（秒）的帧：t 的纯函数，和引擎自己播放时一致 |
+
+**TextureFrame**
+
+| 成员 | 签名 | 说明 |
+|---|---|---|
+| `index` | `index: number` | 显示的帧（图里的序号） |
+| `next` | `next: number` | interpolate 时是播放序列里的下一帧，否则同 index |
+| `mix` | `mix: number` | next 的权重（0 ≤ mix < 1）：interpolate 时每个游戏刻（1/20 秒）跳一次，帧内第 0 刻是 0；否则恒为 0 |
 
 **TextObject**：文字对象。原点：水平方向按 align（左边、中点、右边），垂直方向在整段文字的中线
 
@@ -119,6 +152,14 @@ ctx 交出来的对象：
 | `width` | `width: number` | 设计单位 |
 | `height` | `height: number` |  |
 | `setOpacity` | `setOpacity(opacity: number): void` | 0–1 |
+
+**TextBitmap**：文字的墨迹：内容框（和 TextObject 的 width、height 同一个框）切成的格子。一格是 size ÷ cells 设计单位
+
+| 成员 | 签名 | 说明 |
+|---|---|---|
+| `width` | `width: number` | 格数 |
+| `height` | `height: number` |  |
+| `data` | `data: Uint8Array` | width × height 个，行优先、第一行是顶部；1 有墨，0 没有 |
 
 **SpriteObject**：精灵：中心在原点的贴图四边形
 
@@ -198,6 +239,7 @@ ctx 交出来的对象：
 - 模板有 `seed` 参数时，`ctx.random` 以它为种子。
 - `texture` 参数的值可以原样交给 `ctx.resources.texture()`；`easing` 参数的值交给 `ctx.ease.from()`。
 - `font` 参数的值可以原样交给 `ctx.text.create({ ..., font: ctx.params.titleFont })`：用户在属性面板里选的字体和样式优先于你在同一次调用里写的 `shadow` 等字段。
+- 一段文字里要多种颜色、样式（游戏的 §a、§l、§k 这类格式码）时，`text` 给分段数组：`ctx.text.create({ text: [{ text: '稀有', color: '#55FFFF', bold: true }, { text: ' 物品' }], size: 2, font: ctx.params.font })`。各段接着排版、换行，没写的字段取整段的；`obfuscated: true` 是乱码字，每个游戏刻换一次字形，引擎自己按 t 更新。
   `family` 可以是资源栈里的字体（`minecraft:default` 游戏默认字体、`minecraft:uniform` Unifont、`minecraft:alt` 标准银河字母、`minecraft:illageralt` 灾厄村民文字，或者资源包自己加的字体 ID）、
   `system:sans`（这台机器的系统字体）、`user:<哈希>`（用户导入的字体文件），或者随应用内嵌的 GNU Unifont 的两种模式：
   `embedded:default`（普通模式：英文和符号用 Mojangles，它没有的字形如中文用内嵌 Unifont）、`embedded:uniform`（强制 Unicode 模式：全部用内嵌 Unifont）。
@@ -207,7 +249,7 @@ ctx 交出来的对象：
   没有原版素材时整段用系统字体。系统字体取决于机器上装了什么，换一台机器可能不同。
   只有 font 参数里出现的字体会在 `setup` 之前载入；在代码里临时写别的字体 ID 会退回默认字体并记一条警告。
 - 样式照游戏的文字效果：粗体向右重描一次（前进宽度加 1），斜体把每一行错切（顶边右移、底边左移），阴影在右下 1 个字体像素、颜色取正文的 1/4，
-  描边是八个方向的一圈（发光墨囊告示牌的样子，有描边时不画阴影）。Unifont 的字形按游戏画成一半大小，阴影和粗体也只偏半个字体像素。
+  描边默认是八个方向的一圈（发光墨囊告示牌的样子，有描边时不画阴影）；`ctx.text.create` 写 `outlineDirections: 4` 时只描上下左右、字形外角缺一个像素（游戏画经验等级数字的样子）。Unifont 的字形按游戏画成一半大小，阴影和粗体也只偏半个字体像素；奇数界面缩放下这些边落在半个输出像素上，默认抗锯齿成半透明，写 `crisp: true` 时按输出像素取样、是游戏那样的硬边。
 - 用户导入的 TTF、OTF、WOFF 字体按输出分辨率抗锯齿栅格化（一个 em 等于 10 个字体像素）；同一台机器上预览和导出一致，分辨率不同时边缘的抗锯齿会略有不同。
 - 用 `timeline.segments` 把几个 `duration` 参数声明成首尾相接的时间段，播放条上可以拖分界线。
 - 用 `presets` 自带几组参数（`[{ key, name, params }]`，最多 32 个），界面的预设菜单里排在用户预设前面。`text` 参数的值可以写成和默认值同样的多语言对象，

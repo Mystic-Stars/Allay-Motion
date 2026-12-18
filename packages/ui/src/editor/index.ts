@@ -7,6 +7,7 @@ export { ScrubNumberField, SliderField, decimalsOf, type ScrubNumberFieldProps }
 export { ColorField, type ColorFieldProps } from './ColorField';
 export { EasingField, type EasingFieldProps } from './EasingField';
 export { FontField, type FontFieldProps, type FontValue } from './FontField';
+export { SkinField, type SkinFieldProps } from './SkinField';
 export { AngleField, BooleanField, DurationField, EnumField, PatternField, SeedField, TextField, randomSeed, type EnumOption } from './fields';
 export { BlockListField, TextureField, type BlockListEntry } from './listFields';
 export { moveEntry } from './listOrder';
@@ -17,3 +18,6 @@ export { TemplateCard, type TemplateCardProps } from './TemplateCard';
 export { TimelineTrack, segmentsMatch, timelineFrameLabel, type TimelineLane, type TimelineMenuTarget, type TimelineSegment, type TimelineTrackProps } from './TimelineTrack';
 export { PREVIEW_INSET, PreviewViewport, type PreviewBackground, type PreviewViewportProps } from './PreviewViewport';
 export { ResourceStackList, type ResourceStackListProps, type StackRow } from './ResourceStackList';
+export { StructureField, type StructureFieldProps } from './StructurePicker';
+export { CameraPathField, type CameraPathFieldProps, type CameraPathPoint } from './CameraPathField';
+export { groupStructures, matchesStructure, userEntry, vanillaEntry, KNOWN_STRUCTURE_GROUPS, type StructureEntry, type StructureGroupView, type UserStructureView } from './structureList';

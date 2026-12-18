@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
+import { VideoEdgeSchema, VideoNameSchema } from './videos';
+import { SkinNameSchema } from './skins';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
 import { IPC, type InvokeChannel } from './ipc-channels';
 import {
@@ -22,6 +25,7 @@ import {
   VanillaPatchSchema,
 } from './resources';
 import { HostCommandResultSchema } from './host-commands';
+import { AssembleRequestSchema, ModelJsonPathsSchema, SaveStructureRequestSchema, StructureNameSchema, StructureExportFormatSchema, StructureIdSchema, UserStructureIdSchema } from './structures';
 import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExternalSchema, SyncFileSchema } from './code-window';
 import { ProjectDataSchema, ProjectHandleSchema } from './project';
 import { UiSettingsPatchSchema } from './settings';
@@ -112,6 +116,9 @@ export const IPC_ARGS = {
   [IPC.resources.addLocalPack]: z.tuple([LocalPackPathSchema]),
   [IPC.resources.importSounds]: z.tuple([]),
   [IPC.resources.removeImportedSound]: z.tuple([ImportedSoundIdSchema]),
+  [IPC.resources.readMany]: z.tuple([ModelJsonPathsSchema]),
+  [IPC.resources.blockNames]: z.tuple([]),
+  [IPC.resources.gameLang]: z.tuple([]),
   [IPC.templates.list]: z.tuple([]),
   [IPC.templates.read]: z.tuple([TemplateIdArgSchema, TemplateVersionArgSchema]),
   [IPC.templates.readAsset]: z.tuple([AssetSourceSchema, AssetPathSchema]),
@@ -161,7 +168,30 @@ export const IPC_ARGS = {
   [IPC.updates.download]: z.tuple([]),
   [IPC.updates.cancel]: z.tuple([]),
   [IPC.updates.install]: z.tuple([]),
+  [IPC.recipes.list]: z.tuple([]),
+  [IPC.structures.vanillaPools]: z.tuple([]),
+  [IPC.structures.assemble]: z.tuple([AssembleRequestSchema]),
+  [IPC.structures.list]: z.tuple([]),
+  [IPC.structures.info]: z.tuple([StructureIdSchema]),
+  [IPC.structures.read]: z.tuple([StructureIdSchema]),
+  [IPC.structures.import]: z.tuple([]),
+  [IPC.structures.importDropped]: z.tuple([DroppedPathSchema]),
+  [IPC.structures.remove]: z.tuple([UserStructureIdSchema]),
+  [IPC.structures.rename]: z.tuple([UserStructureIdSchema, StructureNameSchema]),
+  [IPC.structures.export]: z.tuple([UserStructureIdSchema, StructureExportFormatSchema]),
+  [IPC.structures.save]: z.tuple([SaveStructureRequestSchema]),
   [IPC.fonts.list]: z.tuple([]),
+  [IPC.videos.import]: z.tuple([]),
+  [IPC.videos.list]: z.tuple([]),
+  [IPC.videos.frame]: z.tuple([VideoIdSchema, z.int().nonnegative(), VideoEdgeSchema]),
+  [IPC.videos.remove]: z.tuple([VideoIdSchema]),
+  [IPC.videos.rename]: z.tuple([VideoIdSchema, VideoNameSchema]),
+  [IPC.skins.import]: z.tuple([]),
+  [IPC.skins.list]: z.tuple([]),
+  [IPC.skins.read]: z.tuple([SkinIdSchema]),
+  [IPC.skins.readDefault]: z.tuple([SkinModelSchema]),
+  [IPC.skins.remove]: z.tuple([SkinIdSchema]),
+  [IPC.skins.rename]: z.tuple([SkinIdSchema, SkinNameSchema]),
   [IPC.fonts.import]: z.tuple([]),
   [IPC.fonts.remove]: z.tuple([UserFontIdSchema]),
   [IPC.fonts.read]: z.tuple([UserFontIdSchema]),

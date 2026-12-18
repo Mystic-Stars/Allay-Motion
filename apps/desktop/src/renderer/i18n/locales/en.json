@@ -50,6 +50,7 @@
       "channel": "Channel branding",
       "shader": "Pixel & shader",
       "seasonal": "Seasonal",
+      "dungeons": "Dungeons",
       "other": "Other"
     },
     "groupAll": "All groups",
@@ -735,7 +736,8 @@
       "prevCue": "Go to previous sound",
       "nextCue": "Go to next sound",
       "toCut": "Go to cut point",
-      "mute": "Toggle preview mute"
+      "mute": "Toggle preview mute",
+      "structureEditor": "Structure editor"
     }
   },
   "editor": {
@@ -834,15 +836,27 @@
       "outlineHint": "Traced in all eight directions, like text on a glowing sign",
       "outlineNoShadow": "Outlined text has no shadow, as in the game",
       "import": "Import font…",
+      "referenceFive": "Optional font · Minecraft Five Bold",
+      "fiveLicense": "Mojang reserves all rights. Check that your license covers your use before importing a local file. You can keep the game font or choose another font.",
+      "usageGuidelines": "Official usage guidelines (copy URL)",
+      "importLicensed": "I have permission. Import…",
+      "useGame": "Use game font + Unifont",
       "missing": "Imported font not found",
       "gameHint": "Read from the resource stack (vanilla assets or resource packs); falls back to the system font",
       "embeddedHint": "Letters, digits and symbols use the game font (from the resource stack, including resource pack changes); characters it lacks, such as Chinese, use GNU Unifont, which ships with the app. Those glyphs look the same with or without vanilla assets and on any computer",
+      "sansHint": "Smooth, anti-aliased sans serif that ships with the app: IBM Plex Sans for Latin letters and digits, Noto Sans SC for Chinese (the same fonts the app interface uses). Not a pixel font; looks the same on any computer",
       "forceUnicode": "Force Unicode font",
       "forceUnicodeHint": "Draw all text with the bundled Unifont, like the game's “Force Unicode Font” setting",
       "builtinHint": "A font installed on this computer (Microsoft YaHei, PingFang, Noto Sans CJK…), also used when there are no vanilla assets or a character is missing from the game font. It may look different on another computer",
-      "groups": { "game": "Game fonts", "embedded": "Bundled", "builtin": "System", "user": "Imported" },
+      "groups": {
+        "game": "Game fonts",
+        "embedded": "Bundled",
+        "builtin": "System",
+        "user": "Imported"
+      },
       "families": {
         "embedded": "Game font + Unifont",
+        "sans": "Sans serif (Plex + Noto Sans SC)",
         "default": "Default",
         "uniform": "Unicode font (Unifont)",
         "alt": "Standard Galactic Alphabet",
@@ -853,6 +867,32 @@
         "unsupported": "This font file isn't recognized. TTF, OTF, WOFF, WOFF2 and BDF are supported.",
         "too-large": "The font file is over 32 MB and wasn't imported.",
         "unreadable": "The font file couldn't be read."
+      }
+    },
+    "skin": {
+      "groups": {
+        "default": "Default",
+        "library": "Skin library"
+      },
+      "defaultWide": "Default (classic arms)",
+      "defaultSlim": "Default (slim arms)",
+      "defaultHint": "The game's default skin, read from the vanilla assets in your resource stack; it can't be drawn without them",
+      "missing": "Skin not found",
+      "missingHint": "This skin is no longer in your skin library, so the animation uses the default skin with the same arms. Import it again to bring it back.",
+      "import": "Import skin…",
+      "arms": "Arms",
+      "armsHint": "Which arm width this skin was drawn for: classic arms are 4 pixels wide, slim arms 3",
+      "wide": "Classic",
+      "slim": "Slim",
+      "importError": {
+        "not-png": "This isn't a PNG image. Skins must be PNG files.",
+        "bad-dimensions": "A skin must be 64 × 64 or 64 × 32 pixels.",
+        "invalid-png": "This PNG image is damaged and can't be read.",
+        "too-large": "The skin file is larger than 1 MB and wasn't imported.",
+        "library-full": "Your skin library is full (1,024 skins). Remove some before importing more.",
+        "unreadable": "This file can't be read.",
+        "write-failed": "The skin couldn't be saved to your skin library. Check your disk space.",
+        "unsupported": "This version of the app can't import skins yet."
       }
     },
     "angle": {
@@ -901,6 +941,7 @@
         "enchant": "Enchanting",
         "event": "Events",
         "particle": "Particles",
+        "dungeons": "Dungeons",
         "other": "Other"
       },
       "spatial": "Spatial audio",
@@ -948,6 +989,58 @@
       "reset": "Reset",
       "copy": "Copy value",
       "paste": "Paste value"
+    },
+    "structure": {
+      "label": "Structure",
+      "search": "Search structures",
+      "groupUser": "Imported",
+      "groupOther": "Other",
+      "import": "Import structure…",
+      "dropHint": "You can also drop .litematic, .schem or .nbt files here",
+      "size": "{{x}} × {{y}} × {{z}}, {{count}} blocks",
+      "needsVanilla": "Vanilla structures come from the game files. Add vanilla assets to pick from them here.",
+      "loading": "Reading structures…",
+      "none": "No structures yet. Import one, or add vanilla assets.",
+      "remove": "Remove “{{name}}”",
+      "missing": "This structure isn't on this computer. Switched back to the default.",
+      "importError": {
+        "unsupported": "This file type isn't supported. You can import .litematic, .schem or .nbt.",
+        "tooLarge": "The structure is too large (up to 256 × 256 × 256 blocks).",
+        "corrupt": "The file couldn't be read. It may be damaged."
+      },
+      "imported": "Imported “{{name}}”.",
+      "groups": {
+        "ancient_city": "Ancient City",
+        "bastion": "Bastion Remnant",
+        "end_city": "End City",
+        "fossil": "Fossil",
+        "igloo": "Igloo",
+        "nether_fossils": "Nether Fossil",
+        "pillager_outpost": "Pillager Outpost",
+        "ruined_portal": "Ruined Portal",
+        "shipwreck": "Shipwreck",
+        "trail_ruins": "Trail Ruins",
+        "trial_chambers": "Trial Chambers",
+        "underwater_ruin": "Underwater Ruin",
+        "village": "Village",
+        "woodland_mansion": "Woodland Mansion"
+      },
+      "rename": "Rename {{name}}",
+      "renameField": "New name",
+      "renameOk": "Rename",
+      "buildYourOwn": "Or build one yourself",
+      "newInEditor": "New structure",
+      "editInEditor": "Edit this one"
+    },
+    "cameraPath": {
+      "add": "Add from editor view",
+      "addHint": "Adds a point at the structure editor’s current view",
+      "count": "{{count}} / {{max}} points",
+      "clear": "Clear the path (back to the camera move)",
+      "empty": "No points: the camera move above is used. Open the structure editor, frame a view, then add it here.",
+      "noEditorView": "Open the structure editor and frame a view first.",
+      "time": "Time",
+      "remove": "Remove point"
     }
   },
   "menu": {
@@ -1295,6 +1388,239 @@
       "downloaded": "Version {{version}} is ready",
       "downloadedHint": "It installs when you restart. Save your work first.",
       "downloadedHintMac": "The installer image opens and the app quits. Drag the app into Applications to replace the old one."
+    }
+  },
+  "structureEditor": {
+    "title": "Structure editor",
+    "back": "Back",
+    "untitled": "Untitled structure",
+    "new": "New",
+    "open": "Open structure",
+    "viewport": "Structure editor viewport",
+    "frame": "Fit the whole structure (F)",
+    "cameraHint": "Overview: left-click places a block, right-click removes one; middle-drag or Alt + left-drag to orbit, add Shift to pan, scroll to zoom, F to fit, Tab for first person",
+    "loading": "Reading the structure…",
+    "size": "{{x}} × {{y}} × {{z}} blocks",
+    "warnings": "{{count}} notes",
+    "errors": {
+      "openFailed": "This structure couldn't be opened: it doesn't exist or the file is damaged."
+    },
+    "blockCount": "{{count}} blocks",
+    "triangles": "{{count}} triangles",
+    "toPersp": "Switch to perspective",
+    "toOrtho": "Switch to orthographic",
+    "blocks": {
+      "title": "Blocks",
+      "search": "Search by name or ID",
+      "noAssets": "No vanilla assets: only the built-in blocks are listed.",
+      "loading": "Reading the block list…",
+      "empty": "Nothing matches “{{q}}”.",
+      "groups": {
+        "recent": "Recently used",
+        "building": "Building blocks",
+        "colored": "Colored blocks",
+        "natural": "Natural blocks",
+        "functional": "Functional blocks",
+        "redstone": "Redstone blocks"
+      },
+      "toGrid": "Grid view",
+      "toList": "List view"
+    },
+    "state": {
+      "none": "This block has no states to change.",
+      "auto": "Auto",
+      "props": {
+        "facing": "Facing",
+        "half": "Half",
+        "type": "Type",
+        "axis": "Axis",
+        "shape": "Shape",
+        "face": "Attached to",
+        "waterlogged": "Waterlogged",
+        "open": "Open",
+        "powered": "Powered",
+        "lit": "Lit",
+        "hinge": "Hinge",
+        "rotation": "Rotation",
+        "part": "Part",
+        "attachment": "Attachment",
+        "hanging": "Hanging",
+        "snowy": "Snowy",
+        "north": "North",
+        "south": "South",
+        "east": "East",
+        "west": "West",
+        "up": "Up",
+        "down": "Down",
+        "age": "Age",
+        "level": "Level",
+        "power": "Power",
+        "occupied": "Occupied",
+        "in_wall": "In wall",
+        "distance": "Distance",
+        "persistent": "Persistent"
+      },
+      "values": {
+        "north": "North",
+        "south": "South",
+        "east": "East",
+        "west": "West",
+        "up": "Up",
+        "down": "Down",
+        "top": "Top",
+        "bottom": "Bottom",
+        "double": "Double",
+        "upper": "Upper",
+        "lower": "Lower",
+        "x": "X (east–west)",
+        "y": "Y (vertical)",
+        "z": "Z (north–south)",
+        "straight": "Straight",
+        "inner_left": "Inner corner (left)",
+        "inner_right": "Inner corner (right)",
+        "outer_left": "Outer corner (left)",
+        "outer_right": "Outer corner (right)",
+        "floor": "Floor",
+        "wall": "Wall",
+        "ceiling": "Ceiling",
+        "true": "Yes",
+        "false": "No",
+        "left": "Left",
+        "right": "Right",
+        "none": "None",
+        "low": "Low",
+        "tall": "Tall",
+        "side": "Side",
+        "head": "Head",
+        "foot": "Foot",
+        "single": "Single",
+        "single_wall": "Single wall",
+        "double_wall": "Double wall"
+      }
+    },
+    "tools": {
+      "place": "Place blocks (1)",
+      "select": "Select a box (2)"
+    },
+    "select": {
+      "fill": "Fill the box with the selected block",
+      "clear": "Clear the box (Delete)",
+      "copy": "Copy (Ctrl+C)",
+      "cut": "Cut (Ctrl+X)",
+      "paste": "Paste where the pointer is (Ctrl+V)",
+      "rotate": "Rotate 90° clockwise (R)",
+      "mirrorX": "Mirror east–west",
+      "mirrorZ": "Mirror north–south",
+      "size": "Box {{x}} × {{y}} × {{z}}",
+      "secondCorner": "click the opposite corner",
+      "hint": "Click one corner, then the opposite corner; right-click or Esc cancels",
+      "tooLarge": "The box is too big: at most 1,000,000 blocks per operation."
+    },
+    "history": {
+      "undo": "Undo (Ctrl+Z)",
+      "redo": "Redo (Ctrl+Y)"
+    },
+    "firstPerson": {
+      "enter": "First person (Tab)",
+      "leave": "Back to overview (Tab)",
+      "noclip": "Pass through blocks (N)",
+      "hint": "First person: left-click removes a block, right-click places one, middle-click picks the block (as in the game, opposite to the overview); WASD to move, Space / Shift up and down, double-tap Space to toggle flying, Ctrl to sprint, N to pass through blocks, Esc releases the mouse, E opens the inventory, Tab back to overview",
+      "modeFlying": "Flying",
+      "modeWalking": "Walking",
+      "modeNoclip": "Passing through blocks",
+      "clickToLook": "Click the viewport to capture the mouse and look around",
+      "lockFailed": "The mouse couldn’t be captured, so you can’t look around",
+      "edgeSneak": "Don’t walk off edges while sneaking",
+      "needsVanilla": "First person needs the original Minecraft assets",
+      "needsVanillaBody": "First person, the hotbar and the inventory use the game’s own interface textures, so they need the original Minecraft assets. Turn on your installed game or download the original assets in the resource stack. Editing from above works without them.",
+      "openResources": "Open the resource stack",
+      "dismiss": "Close",
+      "toSurvival": "Switch to Survival (no flying; placing uses up blocks; E opens the backpack)",
+      "toCreative": "Switch to Creative",
+      "skin": "Skin",
+      "skinHint": "The player in your inventory uses this skin (press E to open your inventory)."
+    },
+    "save": {
+      "save": "Save",
+      "saved": "Saved",
+      "name": "Structure name",
+      "failed": "Couldn’t save the structure.",
+      "tooLarge": "The structure is too big to save.",
+      "use": "Use in animation",
+      "useFailed": "Couldn’t switch to the structure animation.",
+      "more": "More save options",
+      "replace": "Overwrite the original structure",
+      "saveAs": "Save as a new structure",
+      "replaceHint": "Saves over the structure you opened",
+      "saveHint": "Saves into My structures, where animations can use it",
+      "emptyHint": "Place at least one block first.",
+      "useHint": "Saves it, then builds it block by block in the “Structure reveal” animation",
+      "usedNotice": "Added to “Structure reveal”. Press Space to preview; export from the top bar."
+    },
+    "export": {
+      "title": "Export",
+      "schem": "Sponge schematic (.schem) for WorldEdit",
+      "litematic": "Litematica (.litematic)",
+      "unsupported": "Exporting files arrives with an upcoming update.",
+      "failed": "Couldn’t export the structure.",
+      "done": "Structure exported."
+    },
+    "unsaved": {
+      "title": "Leave without saving?",
+      "body": "What you built here hasn’t been saved and will be lost.",
+      "discard": "Discard"
+    },
+    "emptyHint": {
+      "title": "Build something",
+      "pick": "Pick a block on the left.",
+      "place": "Click the grid to place it (right-click removes).",
+      "use": "When you’re done, click “Use in animation” at the top."
+    },
+    "creative": {
+      "tabs": {
+        "building": "Building Blocks",
+        "colored": "Colored Blocks",
+        "natural": "Natural Blocks",
+        "functional": "Functional Blocks",
+        "redstone": "Redstone Blocks",
+        "hotbar": "Saved Hotbars",
+        "search": "Search Items",
+        "tools": "Tools & Utilities",
+        "combat": "Combat",
+        "food": "Food & Drinks",
+        "ingredients": "Ingredients",
+        "spawnEggs": "Spawn Eggs",
+        "inventory": "Survival Inventory"
+      }
+    },
+    "survival": {
+      "crafting": "Crafting"
+    },
+    "assemble": {
+      "button": "Assemble vanilla structure",
+      "title": "Assemble a vanilla structure",
+      "hint": "Builds structures made of many pieces, like trial chambers and villages, from the template pools in your game files and saves the result to your structure library. The same seed and depth always give the same result.",
+      "loading": "Reading the vanilla template pools…",
+      "empty": "This vanilla version ({{version}}) has no structures that can be assembled.",
+      "structure": "Structure",
+      "seed": "Seed",
+      "depth": "Depth",
+      "seedHint": "The seed can be a number or text. Depth is how many layers of pieces to attach outward from the start; leave it empty to use the structure's own {{depth}}.",
+      "run": "Assemble",
+      "running": "Assembling. Large structures can take a few dozen seconds…",
+      "done": "Done: {{pieces}} pieces, {{x}} × {{y}} × {{z}} blocks, {{solid}} solid blocks, {{seconds}} s.",
+      "skipped": "Skipped {{elements}} unsupported pieces and {{processors}} unsupported processors.",
+      "open": "Open",
+      "close": "Close",
+      "errors": {
+        "no-vanilla": "Your resource stack has no vanilla assets. Assembling needs the template pools from your game files.",
+        "busy": "Another assembly is still running. Try again when it finishes.",
+        "not-found": "This structure, or a template pool it uses, isn't in the vanilla assets.",
+        "corrupt": "The vanilla structure files couldn't be read, or the result couldn't be saved to your structure library.",
+        "unsupported": "Nothing can be placed at this structure's start, so it can't be assembled.",
+        "too-large": "The assembled structure is too large. Try a smaller depth."
+      },
+      "notAvailable": "This version of the app can't assemble vanilla structures yet."
     }
   }
 }

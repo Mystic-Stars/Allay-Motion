@@ -1,0 +1,277 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.loot-pile",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "拾物垒堆",
+    "en": "Loot pile"
+  },
+  "description": {
+    "zh-CN": "五件物品一件接一件在原地弹出来、歪歪斜斜地叠成一堆，停着不动，最后一起鼓一下再先后收成一点。",
+    "en": "Five items pop in one after another and land in a jumbled pile, hold still, then swell together and shrink away in turn."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "中间的瓶子",
+        "en": "Centre bottle"
+      },
+      "group": "content",
+      "default": "minecraft:honey_bottle",
+      "hint": {
+        "zh-CN": "各格按默认物品的朝向摆好了转角；换成朝向不同的物品会跟着歪",
+        "en": "Each slot is angled for its default item; items drawn differently will tilt with it"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "右边的剑",
+        "en": "Right sword"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "左下",
+        "en": "Bottom left"
+      },
+      "group": "content",
+      "default": "minecraft:totem_of_undying"
+    },
+    {
+      "key": "item4",
+      "type": "item",
+      "label": {
+        "zh-CN": "左上（在最后面）",
+        "en": "Top left (at the back)"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_pickaxe"
+    },
+    {
+      "key": "item5",
+      "type": "item",
+      "label": {
+        "zh-CN": "右上",
+        "en": "Top right"
+      },
+      "group": "content",
+      "default": "minecraft:gold_ingot"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "1 时一件物品约为画高的 31%",
+        "en": "At 1 each item is about 31% of the frame height"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "thickness",
+      "type": "number",
+      "label": {
+        "zh-CN": "厚度",
+        "en": "Thickness"
+      },
+      "hint": {
+        "zh-CN": "按物品原来厚度的倍数",
+        "en": "As a multiple of the item's own thickness"
+      },
+      "group": "look",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "ui": "slider"
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "label": {
+        "zh-CN": "投影",
+        "en": "Shadow"
+      },
+      "group": "look",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.342,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "hint": {
+        "zh-CN": "一堆停着的时间",
+        "en": "How long the pile holds"
+      },
+      "group": "timing",
+      "default": 3.233,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.492,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "hint": {
+        "zh-CN": "每件出现时各响一次",
+        "en": "Plays once as each item appears"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "nether",
+      "name": {
+        "zh-CN": "下界",
+        "en": "Nether"
+      },
+      "params": {
+        "item1": "minecraft:blaze_powder",
+        "item2": "minecraft:netherite_sword",
+        "item3": "minecraft:magma_cream",
+        "item4": "minecraft:netherite_pickaxe",
+        "item5": "minecraft:netherite_ingot"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

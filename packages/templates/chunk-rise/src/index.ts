@@ -10,6 +10,7 @@
 import type { ParamValue, SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { clamp01, cuePosition, sampleCueIndices } from '../../_lib/src/block-kit';
 import { num } from '../../_lib/src/gui-kit';
+import { animatedFrame, type AnimatedFrame } from '../../_lib/src/shader-kit';
 import { transitionWindows } from '../../_lib/src/timing';
 import { BIOMES, cameraDistance, cameraRig, CHUNK_ORDERS, chunkOrder, columnSurface, convexHull, footprint, hullInset, palette, projectToScreen, terrainHeight, type Biome, type ChunkOrder } from './layout';
 
@@ -65,8 +66,9 @@ function fragment(n: number): string {
   const decl: string[] = [];
   const pick2: string[] = [];
   for (let i = 0; i < n; i++) {
-    decl.push(`uniform sampler2D uTex${i};\nuniform vec2 uOff${i};\nuniform vec2 uRep${i};\nuniform vec3 uTint${i};`);
-    const sample = `c = textureGrad(uTex${i}, uOff${i} + fract(uv) * uRep${i}, dx * uRep${i}, dy * uRep${i}) * vec4(uTint${i}, 1.0);`;
+    decl.push(`uniform sampler2D uTex${i};\nuniform vec2 uOff${i};\nuniform vec2 uNext${i};\nuniform vec2 uRep${i};\nuniform float uMix${i};\nuniform vec3 uTint${i};`);
+    // interpolate 的动画贴图照游戏混入下一帧（RGB 按 uMix 混，alpha 取当前帧）；uMix 为 0 时不取第二次
+    const sample = `c = textureGrad(uTex${i}, uOff${i} + fract(uv) * uRep${i}, dx * uRep${i}, dy * uRep${i}); if (uMix${i} > 0.0) c.rgb = mix(c.rgb, textureGrad(uTex${i}, uNext${i} + fract(uv) * uRep${i}, dx * uRep${i}, dy * uRep${i}).rgb, uMix${i}); c *= vec4(uTint${i}, 1.0);`;
     pick2.push(i === n - 1 ? `{ ${sample} }` : `if (idx < ${i}.5) { ${sample} } else `);
   }
   return /* glsl */ `
@@ -220,12 +222,17 @@ const template: TemplateModule = {
     const riseAttr = new THREE.InstancedBufferAttribute(new Float32Array(columns).fill(-DEPTH), 1);
     geometry.setAttribute('aRise', riseAttr);
     const uniforms: Record<string, { value: unknown }> = { uClip: { value: clipY }, uBottom: { value: clipY - 1 } };
+    const frames: AnimatedFrame[] = [];
     for (let k = 0; k < pal.textures.length; k++) {
       const tex = await ctx.resources.texture(`minecraft:${pal.textures[k]!}`);
       uniforms[`uTex${k}`] = { value: tex };
-      // 引擎贴图自己的 offset / repeat（水、岩浆是动画贴图），只读
-      uniforms[`uOff${k}`] = { value: tex.offset };
-      uniforms[`uRep${k}`] = { value: tex.repeat };
+      // 动画贴图（水、岩浆）的当前帧按公开的 ctx.resources.animation（_lib/shader-kit 的 animatedFrame），update 里设好
+      const f = animatedFrame(ctx, tex);
+      frames.push(f);
+      uniforms[`uOff${k}`] = f.off;
+      uniforms[`uNext${k}`] = f.next;
+      uniforms[`uRep${k}`] = f.rep;
+      uniforms[`uMix${k}`] = f.mix;
       uniforms[`uTint${k}`] = { value: new THREE.Color(pal.tints[k]!) };
     }
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: fragment(pal.textures.length) });
@@ -250,6 +257,7 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: win.cutTime,
       update(t: number) {
+        for (const f of frames) f.update(t);
         const entering = t <= win.cutTime;
         for (let k = 0; k < chunkCount; k++) {
           if (entering) {

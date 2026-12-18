@@ -1,0 +1,235 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.ore-chip",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "凿块出物",
+    "en": "Ore chip"
+  },
+  "description": {
+    "zh-CN": "一件物品弹出来，像挖方块一样一级级裂开，最后碎成小方块四散飞出。",
+    "en": "An item pops in, cracks stage by stage like a block being mined, then shatters into little cubes that fly apart."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_chestplate",
+      "hint": {
+        "zh-CN": "平面物品裂开、碎开（方块这类不裂，到时直接消失）",
+        "en": "Flat items crack and shatter (blocks just vanish)"
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "1 时物品约为画高的 42%",
+        "en": "At 1 the item is about 42% of the frame height"
+      }
+    },
+    {
+      "key": "cracks",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "画裂纹",
+        "en": "Show cracks"
+      },
+      "group": "look",
+      "default": true,
+      "hint": {
+        "zh-CN": "用原版挖方块的裂纹",
+        "en": "Uses the game's block-breaking cracks"
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.2,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.6,
+      "min": 0.1,
+      "max": 12,
+      "hint": {
+        "zh-CN": "裂开的过程跟着伸缩",
+        "en": "The cracking stretches with it"
+      }
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.675,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "crackSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "裂开音效",
+        "en": "Crack sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.stone.hit",
+      "hint": {
+        "zh-CN": "每裂一级响一次",
+        "en": "Plays at each crack stage"
+      }
+    },
+    {
+      "key": "breakSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "碎开音效",
+        "en": "Shatter sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.break"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "pickaxe",
+      "name": {
+        "zh-CN": "镐",
+        "en": "Pickaxe"
+      },
+      "params": {
+        "item": "minecraft:netherite_pickaxe"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

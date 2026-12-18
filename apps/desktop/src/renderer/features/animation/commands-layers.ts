@@ -1,10 +1,16 @@
 // 图层的类型化命令（docs/animation-editor.md 4.3）：隐藏 / 独显 / 锁定、重命名、复制、成组 / 解组、父级、排序、可见区间。
 // 都只接受明确的图层 id；另有几条带快捷键的命令作用于当前选中的图层（复制 Ctrl+D、成组 Ctrl+G、解组 Ctrl+Shift+G）。
+import { compositionPath } from '../../../shared/animation/composition-time';
+import { editTime, editDuration } from './composition';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { duplicateLayers, groupLayers, moveLayer, moveLayerRelative, renameLayer, setLayerFlags, setLayerInterval, setParent, ungroup } from '../../../shared/animation/layers';
-import { docDuration } from '../../../shared/animation/resolve';
-import { LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { recordingContext } from './commands-edit';
+import { ALIGNMENTS, alignLayers, splitLayers, trimLayers } from '../../../shared/animation/layer-edit';
+import { useTransportStore } from '../../stores/transportStore';
+import { useProjectStore } from '../../stores/projectStore';
+import { easeEval } from './easeEval';
+import { MAX_ANIMATION_DURATION, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
@@ -31,11 +37,22 @@ export function duplicateSelected(ids = selectedLayers()): string[] | null {
   return r.ids;
 }
 
-export function groupSelected(ids = selectedLayers()): string | null {
+export function groupSelected(ids = selectedLayers(), composite = false): string | null {
   const cur = currentAnimation();
   if (!cur || ids.length === 0) return null;
-  const r = groupLayers(cur.doc, ids, i18next.t('anim.layerTypes.group'));
-  if (!r || !replaceDoc(r.doc)) return null;
+  let name = i18next.t('anim.layerTypes.group');
+  if (composite) {
+    const used = new Set(cur.doc.layers.map((l) => l.name));
+    for (let number = 1; number <= used.size + 1; number++) {
+      name = i18next.t('anim.composition.precompName', { number });
+      if (!used.has(name)) break;
+    }
+  }
+  const r = groupLayers(cur.doc, ids, name, composite);
+  if (!r || !replaceDoc(r.doc)) {
+    if (composite) notify('error', i18next.t('anim.layerEdit.precomposeFailed'));
+    return null;
+  }
   useAnimationUi.getState().selectLayers([r.id]);
   return r.id;
 }
@@ -52,7 +69,79 @@ export function ungroupLayer(id: string): boolean {
   return replaceDoc(next);
 }
 
+function editSelection(action: 'from' | 'to' | 'split' | (typeof ALIGNMENTS)[number]): boolean {
+  const cur = currentAnimation();
+  if (!cur) return false;
+  const ids = selectedLayers();
+  const t = editTime();
+  const result = action === 'split'
+    ? splitLayers(cur.doc, ids, t, i18next.t('anim.layers.splitSuffix'), editDuration(cur.doc))
+    : action === 'from' || action === 'to'
+      ? trimLayers(cur.doc, ids, action, t, editDuration(cur.doc))
+      : alignLayers(cur.doc, ids, action, t, useProjectStore.getState().output, easeEval, { raw: cur.source.animation!.doc, outer: useTransportStore.getState().time }, recordingContext());
+  if ('error' in result) {
+    notify('error', i18next.t(`anim.layerEdit.${result.error}`));
+    return false;
+  }
+  if (!replaceDoc(result.doc)) return false;
+  if (action === 'split') useAnimationUi.getState().selectLayers(result.ids);
+  return true;
+}
+
+function selectedComposition() {
+  const { layer, inside } = useAnimationUi.getState();
+  const doc = currentAnimation()?.doc;
+  if (!doc || !layer || layer === inside) return null;
+  const path = compositionPath(doc, layer);
+  return path.at(-1)?.id === layer && (!inside || path.some((g) => g.id === inside)) ? layer : null;
+}
+
 export const LAYER_COMMANDS: AnyCommand[] = [
+  defineCommand({
+    id: 'animEnterComposition',
+    titleKey: 'anim.commands.enterComposition',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => !!selectedComposition(),
+    run: () => useAnimationUi.getState().setInside(selectedComposition()),
+  }),
+  defineCommand({
+    id: 'animExitComposition',
+    titleKey: 'anim.commands.exitComposition',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => isAnimationActive() && !!useAnimationUi.getState().inside,
+    run: () => {
+      const ui = useAnimationUi.getState();
+      const doc = currentAnimation()?.doc;
+      if (doc) ui.setInside(compositionPath(doc, ui.inside).at(-2)?.id ?? null);
+    },
+  }),
+  ...([
+    ['animTrimIn', 'from', 'Alt+['],
+    ['animTrimOut', 'to', 'Alt+]'],
+    ['animSplitSelection', 'split', 'Ctrl+Shift+D'],
+  ] as const).map(([id, action, shortcut]) => defineCommand({
+    id,
+    titleKey: `anim.layerEdit.${action}`,
+    shortcut,
+    category: 'edit',
+    effect: 'write',
+    enabled: hasLayers,
+    output: z.boolean(),
+    run: () => editSelection(action),
+  })),
+  defineCommand({
+    id: 'animAlignLayers',
+    titleKey: 'anim.layerEdit.align',
+    category: 'edit',
+    effect: 'write',
+    hideInPalette: true,
+    enabled: hasLayers,
+    input: z.strictObject({ alignment: z.enum(ALIGNMENTS) }),
+    output: z.boolean(),
+    run: ({ alignment }) => editSelection(alignment),
+  }),
   defineCommand({
     id: 'animSetLayerFlags',
     titleKey: 'anim.commands.setLayerFlags',
@@ -148,9 +237,9 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.layer',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: LayerId, from: z.number().min(0).max(30).nullable().optional(), to: z.number().min(0).max(30).nullable().optional() }),
+    input: z.strictObject({ layer: LayerId, from: z.number().min(0).max(MAX_ANIMATION_DURATION).nullable().optional(), to: z.number().min(0).max(MAX_ANIMATION_DURATION).nullable().optional() }),
     output: z.boolean(),
-    run: ({ layer, from, to }) => apply((doc) => setLayerInterval(doc, layer, from, to, docDuration(doc))),
+    run: ({ layer, from, to }) => apply((doc) => setLayerInterval(doc, layer, from, to, editDuration(doc))),
   }),
   defineCommand({
     id: 'animSetRepeat',
@@ -209,6 +298,16 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.addLayer',
     enabled: hasLayers,
     run: () => void duplicateSelected(),
+  }),
+  defineCommand({
+    id: 'animPrecompose',
+    titleKey: 'anim.commands.precompose',
+    category: 'edit',
+    effect: 'write',
+    undoLabelKey: 'anim.commands.precompose',
+    enabled: hasLayers,
+    output: z.string().nullable(),
+    run: () => groupSelected(selectedLayers(), true),
   }),
   defineCommand({
     id: 'animGroupSelection',

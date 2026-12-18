@@ -1,0 +1,290 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.viewfinder-note",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "取景速记",
+    "en": "Viewfinder Note"
+  },
+  "description": {
+    "zh-CN": "带立体图标和粗描边的视角旁注从左侧滑入，停留后淡出。",
+    "en": "A bold, outlined note slides in from the left with a dimensional image and fades away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "image"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "image",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片",
+        "en": "Image"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "skin",
+      "type": "texture",
+      "label": {
+        "zh-CN": "默认皮肤贴图",
+        "en": "Default skin texture"
+      },
+      "default": "minecraft:entity/player/wide/steve",
+      "group": "content"
+    },
+    {
+      "key": "blank",
+      "type": "color",
+      "label": {
+        "zh-CN": "图标底色",
+        "en": "Fill"
+      },
+      "group": "look",
+      "default": "#6E4B31"
+    },
+    {
+      "key": "note",
+      "type": "text",
+      "label": {
+        "zh-CN": "旁注",
+        "en": "Note"
+      },
+      "group": "content",
+      "default": "PLAYER POV",
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "inset",
+      "type": "integer",
+      "label": {
+        "zh-CN": "内缩",
+        "en": "Inset"
+      },
+      "group": "look",
+      "default": 18,
+      "min": 6,
+      "max": 30
+    },
+    {
+      "key": "stroke",
+      "type": "integer",
+      "label": {
+        "zh-CN": "描边",
+        "en": "Stroke"
+      },
+      "group": "look",
+      "default": 3,
+      "min": 1,
+      "max": 7
+    },
+    {
+      "key": "typeColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "字色",
+        "en": "Lettering"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "outline",
+      "type": "color",
+      "label": {
+        "zh-CN": "描边色",
+        "en": "Outline"
+      },
+      "group": "look",
+      "default": "#000000"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.6,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 7.55,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "细线速记",
+        "en": "Fine corners"
+      },
+      "params": {
+        "stroke": 1,
+        "inset": 25
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

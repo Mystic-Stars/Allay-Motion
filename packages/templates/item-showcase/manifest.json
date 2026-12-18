@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.item-showcase",
+  "version": "1.0.0",
+  "name": { "zh-CN": "获得物品", "en": "Item Get" },
+  "description": {
+    "zh-CN": "物品转着从下面升上来，背后一圈放射光慢慢转，下面弹出按稀有度上色的名称（白、黄、青、品红），可以带附魔光效。",
+    "en": "An item spins up from below with a ring of rays slowly turning behind it, and its name pops up underneath in its rarity color (white, yellow, aqua, magenta), optionally with the enchantment glint."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["items", "text", "rarity"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "没有原版素材时画一块灰色的板", "en": "A gray plate without vanilla assets" }, "group": "content", "default": "minecraft:nether_star" },
+    { "key": "name", "type": "text", "label": { "zh-CN": "名称", "en": "Name" }, "hint": { "zh-CN": "颜色由稀有度决定；写了 § 或 & 格式码就按格式码", "en": "Colored by rarity; § or & format codes take over when present" }, "group": "content", "default": { "zh-CN": "下界之星", "en": "Nether Star" }, "maxLength": 60 },
+    { "key": "rarity", "type": "enum", "label": { "zh-CN": "稀有度", "en": "Rarity" }, "hint": { "zh-CN": "名称的颜色：常见白色、少见黄色、稀有青色、史诗品红", "en": "Name color: common white, uncommon yellow, rare aqua, epic magenta" }, "group": "content", "default": "uncommon", "options": [{ "value": "common", "label": { "zh-CN": "常见", "en": "Common" } }, { "value": "uncommon", "label": { "zh-CN": "少见", "en": "Uncommon" } }, { "value": "rare", "label": { "zh-CN": "稀有", "en": "Rare" } }, { "value": "epic", "label": { "zh-CN": "史诗", "en": "Epic" } }] },
+    { "key": "glint", "type": "boolean", "label": { "zh-CN": "附魔光效", "en": "Enchantment glint" }, "hint": { "zh-CN": "物品上滚动的紫色光泽。游戏里是“只加亮”的混合，导出的透明视频表达不了，这里用普通混合近似", "en": "The scrolling purple sheen on the item. The game blends it additively, which a transparent export cannot express; approximated with normal blending" }, "group": "look", "default": true },
+    { "key": "rays", "type": "boolean", "label": { "zh-CN": "放射光", "en": "Light rays" }, "hint": { "zh-CN": "物品背后一圈慢慢转的光（游戏里没有，是这里加的）", "en": "A slowly turning ring of light behind the item (an addition, not from the game)" }, "group": "look", "default": true },
+    { "key": "rayColor", "type": "color", "label": { "zh-CN": "放射光颜色", "en": "Ray color" }, "group": "look", "default": "#FFF3B0", "palette": "chat", "visibleWhen": { "key": "rays", "equals": true } },
+    { "key": "rayCount", "type": "integer", "label": { "zh-CN": "光束数", "en": "Ray count" }, "hint": { "zh-CN": "长短相间", "en": "Alternating long and short" }, "group": "look", "default": 16, "min": 4, "max": 32, "ui": "slider", "visibleWhen": { "key": "rays", "equals": true } },
+    { "key": "spin", "type": "number", "label": { "zh-CN": "转速", "en": "Spin" }, "hint": { "zh-CN": "停留时每秒转几圈；升起时另外多转一圈", "en": "Turns per second while staying; one extra turn while rising" }, "group": "look", "default": 0.4, "min": 0, "max": 3, "step": 0.05, "unit": "/s", "ui": "slider" },
+    { "key": "font", "type": "font", "label": { "zh-CN": "名称字体", "en": "Name font" }, "hint": { "zh-CN": "游戏里物品名称带阴影", "en": "Item names have a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 时物品高约为画面短边的三分之一；放不下时自动缩小", "en": "At 1 the item is about a third of the short side tall; shrinks automatically when it does not fit" }, "group": "layout", "default": 1, "min": 0.3, "max": 2, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "center", "options": [{ "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } }, { "value": "top", "label": { "zh-CN": "上", "en": "Top" } }, { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } }, { "value": "left", "label": { "zh-CN": "左", "en": "Left" } }, { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } }, { "value": "right", "label": { "zh-CN": "右", "en": "Right" } }, { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } }, { "value": "bottom", "label": { "zh-CN": "下", "en": "Bottom" } }, { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }] },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 40, "min": 0, "max": 400, "step": 1, "unit": "px", "ui": "slider", "visibleWhen": { "key": "anchor", "not": "center" } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "升起", "en": "Rise" }, "hint": { "zh-CN": "前四分之三物品升到位，最后一段名称弹出", "en": "The item arrives in the first three quarters, then the name pops up" }, "group": "timing", "default": 0.8, "min": 0.2, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 2.5, "min": 0.1, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "group": "timing", "default": 0.5, "min": 0.1, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "hint": { "zh-CN": "物品升到位时播放", "en": "Plays when the item arrives" }, "group": "sound", "default": "minecraft:entity.player.levelup" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "升起", "en": "Rise" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "epic-enchanted", "name": { "zh-CN": "史诗附魔物品（重锤）", "en": "Epic enchanted item (Mace)" }, "params": { "item": "minecraft:mace", "name": { "zh-CN": "重锤", "en": "Mace" }, "rarity": "epic", "glint": true, "rays": true, "rayColor": "#FF55FF", "rayCount": 20 } },
+    { "key": "simple", "name": { "zh-CN": "简洁版：不带放射光", "en": "Simple: no light rays" }, "params": { "item": "minecraft:diamond", "name": { "zh-CN": "钻石", "en": "Diamond" }, "rarity": "common", "glint": false, "rays": false, "spin": 0.25 } },
+    { "key": "rare-sword", "name": { "zh-CN": "稀有：附魔钻石剑", "en": "Rare: enchanted diamond sword" }, "params": { "item": "minecraft:diamond_sword", "name": { "zh-CN": "钻石剑", "en": "Diamond Sword" }, "rarity": "rare", "glint": true, "rayColor": "#55FFFF" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "font": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

@@ -1,0 +1,456 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.festival-agenda",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "庆典日程签",
+    "en": "Festival Agenda"
+  },
+  "description": {
+    "zh-CN": "红绸卷首翻开两排十格的庆典日程，格子依次填入物品。",
+    "en": "A red silk header unfolds over a ten-slot festival schedule. Icons fill the cells in sequence."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "卷首",
+        "en": "Heading"
+      },
+      "default": "Events",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "卷首小字",
+        "en": "Kicker"
+      },
+      "default": "カレンダー",
+      "group": "content",
+      "maxLength": 24
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      },
+      "group": "look"
+    },
+    {
+      "key": "picturesAsItems",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "插画留空时显示对应物品",
+        "en": "Show items in empty artwork slots"
+      },
+      "default": false,
+      "group": "content"
+    },
+    {
+      "key": "image3",
+      "type": "texture",
+      "label": { "zh-CN": "日程 3 插画", "en": "Event 3 artwork" },
+      "allowFile": true,
+      "default": "",
+      "group": "content"
+    },
+    {
+      "key": "image6",
+      "type": "texture",
+      "label": { "zh-CN": "日程 6 插画", "en": "Event 6 artwork" },
+      "allowFile": true,
+      "default": "",
+      "group": "content"
+    },
+    {
+      "key": "image8",
+      "type": "texture",
+      "label": { "zh-CN": "日程 8 插画", "en": "Event 8 artwork" },
+      "allowFile": true,
+      "default": "",
+      "group": "content"
+    },
+    {
+      "key": "image10",
+      "type": "texture",
+      "label": { "zh-CN": "日程 10 插画", "en": "Event 10 artwork" },
+      "allowFile": true,
+      "default": "",
+      "group": "content"
+    },
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 1",
+        "en": "Event 1"
+      },
+      "default": "minecraft:chest",
+      "group": "content"
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 2",
+        "en": "Event 2"
+      },
+      "default": "minecraft:wooden_sword",
+      "group": "content"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 3",
+        "en": "Event 3"
+      },
+      "default": "minecraft:iron_helmet",
+      "group": "content"
+    },
+    {
+      "key": "item4",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 4",
+        "en": "Event 4"
+      },
+      "default": "minecraft:wooden_sword",
+      "group": "content"
+    },
+    {
+      "key": "item5",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 5",
+        "en": "Event 5"
+      },
+      "default": "minecraft:obsidian",
+      "group": "content"
+    },
+    {
+      "key": "item6",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 6",
+        "en": "Event 6"
+      },
+      "default": "minecraft:totem_of_undying",
+      "group": "content"
+    },
+    {
+      "key": "item7",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 7",
+        "en": "Event 7"
+      },
+      "default": "minecraft:wooden_sword",
+      "group": "content"
+    },
+    {
+      "key": "item8",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 8",
+        "en": "Event 8"
+      },
+      "default": "minecraft:nether_bricks",
+      "group": "content"
+    },
+    {
+      "key": "item9",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 9",
+        "en": "Event 9"
+      },
+      "default": "minecraft:wooden_sword",
+      "group": "content"
+    },
+    {
+      "key": "item10",
+      "type": "item",
+      "label": {
+        "zh-CN": "日程 10",
+        "en": "Event 10"
+      },
+      "default": "minecraft:clock",
+      "group": "content"
+    },
+    {
+      "key": "paper",
+      "type": "color",
+      "label": {
+        "zh-CN": "纸色",
+        "en": "Paper"
+      },
+      "default": "#E0D2B2",
+      "group": "look"
+    },
+    {
+      "key": "silk",
+      "type": "color",
+      "label": {
+        "zh-CN": "绸色",
+        "en": "Silk"
+      },
+      "default": "#8A222E",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "字色",
+        "en": "Lettering"
+      },
+      "default": "#44141A",
+      "group": "look"
+    },
+    {
+      "key": "slot",
+      "type": "color",
+      "label": {
+        "zh-CN": "格子",
+        "en": "Cells"
+      },
+      "default": "#93705D",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.5333333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.5333333333333333,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.7,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.wood.place",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:ui.button.click",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:entity.item.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "冬季庆典",
+        "en": "Winter festival"
+      },
+      "params": {
+        "silk": "#284873",
+        "paper": "#CDDEF2",
+        "title": {
+          "zh-CN": "冬季庆典",
+          "en": "Winter"
+        },
+        "picturesAsItems": true,
+        "item1": "minecraft:snowball",
+        "item10": "minecraft:snow_block"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

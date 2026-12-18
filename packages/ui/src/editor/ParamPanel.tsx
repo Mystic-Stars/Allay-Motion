@@ -1,4 +1,4 @@
-import { localize, sameValue, type LocalizedString, type ParamDef, type ParamValue, type ParamValues } from '@allay/template-sdk';
+import { localize, sameValue, type LocalizedString, type ParamDef, type ParamValue, type ParamValues, type SkinValue } from '@allay/template-sdk';
 import { ArrowCounterClockwise, CaretRight } from '@phosphor-icons/react';
 import { cn } from 'cn';
 import { memo, useCallback, type ReactNode } from 'react';
@@ -10,11 +10,14 @@ import { ColorField } from './ColorField';
 import { useEditor } from './context';
 import { EasingField } from './EasingField';
 import { FontField, type FontValue } from './FontField';
+import { SkinField } from './SkinField';
 import { AngleField, BooleanField, DurationField, EnumField, SeedField, TextField, type EnumOption } from './fields';
 import { SoundField, SpatialAudioRow } from './SoundPicker';
 import { BlockListField, TextureField, type BlockListEntry } from './listFields';
 import { BlockPicker, ItemPicker } from './ResourcePicker';
 import { ScrubNumberField, SliderField } from './ScrubNumberField';
+import { StructureField } from './StructurePicker';
+import { CameraPathField, type CameraPathPoint } from './CameraPathField';
 
 // ParamRow / ParamGroup / ParamPanel（6.4、6.5）：由 manifest 的参数定义自动生成整个属性面板。
 // 15 种参数类型各对应一个控件（4.4）。分组是标题行（实心小三角 + 半粗标题）加组间 1 px 分隔线。
@@ -105,7 +108,21 @@ function ParamControl({ def, value, onChange, label, fileNames }: { def: ParamDe
     case 'seed':
       return <SeedField value={value as number} onChange={onChange} label={label} testId={testId} />;
     case 'font':
-      return <FontField value={value as unknown as FontValue} onChange={(v) => onChange(v as unknown as ParamValue)} label={label} testId={testId} />;
+      return <FontField referenceFont={def.referenceFont} value={value as unknown as FontValue} onChange={(v) => onChange(v as unknown as ParamValue)} label={label} testId={testId} />;
+    case 'skin':
+      return <SkinField value={value as unknown as SkinValue} onChange={(v) => onChange(v as unknown as ParamValue)} label={label} testId={testId} />;
+    case 'structure':
+      return <StructureField value={value as string} onChange={onChange} allowImport={def.allowImport !== false} label={label} testId={testId} />;
+    case 'cameraPath':
+      return (
+        <CameraPathField
+          value={(Array.isArray(value) ? value : []) as unknown as CameraPathPoint[]}
+          onChange={(v) => onChange(v as unknown as ParamValue)}
+          max={def.max ?? 16}
+          label={label}
+          testId={testId}
+        />
+      );
   }
 }
 
@@ -167,7 +184,7 @@ export const ParamRow = memo(function ParamRow(props: ParamRowProps) {
   const changed = !sameValue(value, defaultValue);
   const set = useCallback((v: ParamValue) => onChange(def.key, v), [onChange, def.key]);
   const pattern = isPattern(def);
-  const tall = def.type === 'blockList' || def.type === 'font' || (def.type === 'text' && def.multiline) || (def.type === 'easing' && typeof value !== 'string');
+  const tall = def.type === 'blockList' || def.type === 'font' || def.type === 'skin' || (def.type === 'text' && def.multiline) || (def.type === 'easing' && typeof value !== 'string');
   const labelText = (
     <span className="min-w-0 truncate" data-testid={`param-label-${def.key}`}>
       {label}

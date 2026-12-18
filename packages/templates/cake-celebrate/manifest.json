@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.cake-celebrate",
+  "version": "1.0.0",
+  "name": { "zh-CN": "蛋糕庆祝", "en": "Cake" },
+  "description": { "zh-CN": "一块蛋糕落在画面里，蜡烛一根根插上、点亮，下面一行祝贺的字；或者蛋糕被一口口吃掉。", "en": "A cake drops into view and candles are placed and lit one by one above a line of congratulations; or the cake is eaten bite by bite." },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["channel", "seasonal", "celebration"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "mode", "type": "enum", "label": { "zh-CN": "动作", "en": "Action" }, "group": "content", "default": "candles", "options": [{ "value": "candles", "label": { "zh-CN": "点蜡烛", "en": "Light candles" } }, { "value": "eat", "label": { "zh-CN": "一口口吃掉", "en": "Eaten bite by bite" } }] },
+    { "key": "candles", "type": "integer", "label": { "zh-CN": "蜡烛数", "en": "Candles" }, "hint": { "zh-CN": "1–4 根，排法照游戏里一格放几根蜡烛的样子", "en": "1–4, arranged like candles sharing one block in the game" }, "group": "content", "default": 3, "min": 1, "max": 4, "ui": "slider", "visibleWhen": { "key": "mode", "equals": "candles" } },
+    { "key": "candleColor", "type": "enum", "label": { "zh-CN": "蜡烛颜色", "en": "Candle color" }, "group": "content", "default": "pink", "options": [{ "value": "plain", "label": { "zh-CN": "原色", "en": "Plain" } }, { "value": "white", "label": { "zh-CN": "白色", "en": "White" } }, { "value": "orange", "label": { "zh-CN": "橙色", "en": "Orange" } }, { "value": "magenta", "label": { "zh-CN": "品红色", "en": "Magenta" } }, { "value": "light_blue", "label": { "zh-CN": "淡蓝色", "en": "Light blue" } }, { "value": "yellow", "label": { "zh-CN": "黄色", "en": "Yellow" } }, { "value": "lime", "label": { "zh-CN": "黄绿色", "en": "Lime" } }, { "value": "pink", "label": { "zh-CN": "粉红色", "en": "Pink" } }, { "value": "gray", "label": { "zh-CN": "灰色", "en": "Gray" } }, { "value": "light_gray", "label": { "zh-CN": "淡灰色", "en": "Light gray" } }, { "value": "cyan", "label": { "zh-CN": "青色", "en": "Cyan" } }, { "value": "purple", "label": { "zh-CN": "紫色", "en": "Purple" } }, { "value": "blue", "label": { "zh-CN": "蓝色", "en": "Blue" } }, { "value": "brown", "label": { "zh-CN": "棕色", "en": "Brown" } }, { "value": "green", "label": { "zh-CN": "绿色", "en": "Green" } }, { "value": "red", "label": { "zh-CN": "红色", "en": "Red" } }, { "value": "black", "label": { "zh-CN": "黑色", "en": "Black" } }], "visibleWhen": { "key": "mode", "equals": "candles" } },
+    { "key": "text", "type": "text", "label": { "zh-CN": "文字", "en": "Text" }, "hint": { "zh-CN": "蛋糕下面的一行字；留空则只有蛋糕", "en": "One line under the cake; leave empty for the cake only" }, "group": "content", "default": { "zh-CN": "生日快乐！", "en": "Happy Birthday!" }, "maxLength": 48 },
+    { "key": "size", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "蛋糕的宽占画面短边的比例；连同文字放不下时缩小", "en": "Cake width as a share of the frame’s short side; shrinks to fit together with the text" }, "group": "look", "default": 0.36, "min": 0.12, "max": 0.6, "step": 0.01, "ui": "slider" },
+    { "key": "spin", "type": "number", "label": { "zh-CN": "转动", "en": "Turn" }, "hint": { "zh-CN": "蛋糕慢慢转的速度；0 不转", "en": "How fast the cake slowly turns; 0 keeps it still" }, "group": "look", "default": 4, "min": -30, "max": 30, "step": 1, "unit": "°/s", "ui": "slider" },
+    { "key": "textColor", "type": "color", "label": { "zh-CN": "文字颜色", "en": "Text color" }, "group": "text", "default": "#FFFF55", "palette": "chat" },
+    { "key": "textFont", "type": "font", "label": { "zh-CN": "文字字体", "en": "Text font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "hint": { "zh-CN": "点蜡烛时：落下、插蜡烛、点亮都在这一段里", "en": "With candles: the drop, placing and lighting all happen here" }, "group": "timing", "default": 2.4, "min": 0.6, "max": 8 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "吃掉时：7 口在这一段的前 85% 里吃完", "en": "When eaten: the 7 bites happen in the first 85% of this" }, "group": "timing", "default": 3, "min": 0.5, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.6, "min": 0.2, "max": 4 },
+    { "key": "landSound", "type": "sound", "label": { "zh-CN": "落下的声音", "en": "Landing sound" }, "hint": { "zh-CN": "蛋糕第一次落地时；蛋糕的方块声音是羊毛那一类", "en": "When the cake first lands; cakes use the wool block sounds" }, "group": "sound", "default": "minecraft:block.wool.place" },
+    { "key": "placeSound", "type": "sound", "label": { "zh-CN": "插蜡烛的声音", "en": "Candle placing sound" }, "group": "sound", "default": "minecraft:block.cake.add_candle", "visibleWhen": { "key": "mode", "equals": "candles" } },
+    { "key": "lightSound", "type": "sound", "label": { "zh-CN": "点亮的声音", "en": "Lighting sound" }, "group": "sound", "default": "minecraft:item.flintandsteel.use", "visibleWhen": { "key": "mode", "equals": "candles" } },
+    { "key": "eatSound", "type": "sound", "label": { "zh-CN": "吃的声音", "en": "Eating sound" }, "group": "sound", "default": "minecraft:entity.generic.eat", "visibleWhen": { "key": "mode", "equals": "eat" } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": { "segments": [{ "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } }, { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } }, { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }] },
+  "presets": [
+    { "key": "eaten", "name": { "zh-CN": "一口口吃掉", "en": "Eaten bite by bite" }, "params": { "mode": "eat", "inDuration": 0.9, "hold": 4, "text": { "zh-CN": "蛋糕吃完啦", "en": "All gone!" } } },
+    { "key": "anniversary", "name": { "zh-CN": "四周年", "en": "Fourth anniversary" }, "params": { "candles": 4, "candleColor": "light_blue", "text": { "zh-CN": "四周年快乐", "en": "Happy 4th Anniversary" }, "textColor": "#55FFFF" } },
+    { "key": "milestone", "name": { "zh-CN": "里程碑", "en": "Milestone" }, "params": { "candles": 1, "candleColor": "yellow", "inDuration": 1.6, "text": { "zh-CN": "十万里程碑达成！", "en": "100K Milestone!" }, "textColor": "#FFAA00" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "textFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

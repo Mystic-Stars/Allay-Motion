@@ -168,14 +168,14 @@ export function collectThirdParty(root: string = ROOT): ThirdPartyFile {
 export function ffmpegNoticeLines(file: ThirdPartyFile, target: NoticesTarget): string[] {
   if (target === 'win32-x64') {
     return [
-      `FFmpeg ${file.ffmpeg.version} (LGPL-3.0-or-later) is called as a separate process (resources/ffmpeg/win32-x64/ffmpeg.exe) and may be replaced by the user.`,
+      `FFmpeg ${file.ffmpeg.version} (LGPL-3.0-or-later) provides two executables: resources/ffmpeg/win32-x64/ffmpeg.exe and resources/ffmpeg/win32-x64/ffprobe.exe. Each runs as a separate process and may be replaced by the user.`,
       `Build: ${file.ffmpeg.buildRepo}, release ${file.ffmpeg.buildTag}, ${file.ffmpeg.asset} (SHA-256 ${file.ffmpeg.sha256}).`,
       `Source: https://git.ffmpeg.org/ffmpeg.git at commit ${file.ffmpeg.commit}; build scripts: https://github.com/${file.ffmpeg.buildRepo}/tree/${file.ffmpeg.buildTag}.`,
     ];
   }
   const m = file.ffmpegMacos;
   return [
-    `FFmpeg ${m.version} (${m.license}) is called as a separate process (Contents/Resources/ffmpeg/${target}/ffmpeg) and may be replaced by the user.`,
+    `FFmpeg ${m.version} (${m.license}) provides two executables: Contents/Resources/ffmpeg/${target}/ffmpeg and Contents/Resources/ffmpeg/${target}/ffprobe. Each runs as a separate process and may be replaced by the user.`,
     `Build: compiled by this project from the official source release with an LGPL-only configuration (${m.buildScript} in the source repository), statically linking libvpx and libopus (BSD-3-Clause).`,
     ...m.sources.map((s) => `Source: ${s.name} ${s.version}, ${s.url} (SHA-256 ${s.sha256}), ${s.license}.`),
     `Full license texts of FFmpeg, libvpx and libopus: Contents/Resources/ffmpeg/${target}/LICENSE.txt.`,

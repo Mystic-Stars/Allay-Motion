@@ -1,6 +1,9 @@
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { app, dialog, session, shell, type BrowserWindow } from 'electron';
+import { app, dialog, session, shell, BrowserWindow } from 'electron';
+import { broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
+import { UserVideoStore } from './resources/videos';
+import { UserSkinStore } from './resources/skins';
 import { IPC } from '../shared/ipc-channels';
 import { prefetchSoundEvents } from '../shared/template-sounds';
 import { handleAppProtocol, registerAppScheme } from './app-protocol';
@@ -12,6 +15,7 @@ import { createIpcRegistrar } from './ipc';
 import { createLogger } from './logger';
 import { createVanillaDownloader, MOJANG_HOSTS } from './resources/download';
 import { EMBEDDED_UNIFONT_FILE, EmbeddedUnifont, UserFontStore } from './resources/fonts';
+import { StructureService, UserStructureStore } from './resources/structures';
 import { ResourceService } from './resources/service';
 import { APP_ENTRY_URL, APP_ORIGIN, assertLocalDevOrigin } from './security-policy';
 import { hardenSession, installGlobalHardening } from './security';
@@ -116,6 +120,11 @@ if (!app.requestSingleInstanceLock()) {
   });
   // 用户导入的字体：复制在 userData/fonts 下（docs/decisions.md“2026-11 反馈：原版动画还原与字体”）
   const fonts = new UserFontStore(userData);
+  const videos = new UserVideoStore(userData, () => exports.ffmpegPath(), (ids) => broadcastVideoChanges(ids, BrowserWindow.getAllWindows()));
+  const skins = new UserSkinStore(userData, (ids) => broadcastSkinChanges(ids, BrowserWindow.getAllWindows()));
+  // 结构：原版结构只从原版层读，导入的复制在 userData/structures 下（docs/structures.md 4）
+  const structureStore = new UserStructureStore(userData, () => resources.vanillaDataVersion(), (ids) => broadcastStructureChanges(ids, BrowserWindow.getAllWindows()));
+  const structures = new StructureService(structureStore, resources, (message, data) => log.info('structures', message, data));
   // 内嵌的 Unifont：随应用分发、只有一份，第一次有文字用到时才读（docs/decisions.md“内嵌 Unifont 与两种字体模式”）
   const embeddedUnifont = new EmbeddedUnifont(join(bundledResources, ...EMBEDDED_UNIFONT_FILE), (message, data) => log.info('fonts', message, data));
   const thumbs = new ThumbCache(userData);
@@ -197,7 +206,7 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     resources.cancelDownload();
     updates.stop();
-    void Promise.allSettled([settings.flush(), exports.cancelAll()]).finally(() => {
+    void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close()]).finally(() => {
       resources.close();
       templateDev.close();
       flushed = true;
@@ -208,7 +217,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     startup.mark('app-ready');
     log.info('app', 'starting', { version: app.getVersion(), packaged: app.isPackaged, dev: devOrigin !== null });
-    hardenSession(session.defaultSession, devOrigin, log);
+    hardenSession(session.defaultSession, devOrigin, log, (contents) => mainWindow !== null && !mainWindow.isDestroyed() && mainWindow.webContents === contents);
     handleAppProtocol(join(__dirname, '../renderer'), log, mascotDir);
 
     // 同步读：启动画面要按主题和语言挑页面，越早建越早出现（T-ARC-7）
@@ -246,7 +255,7 @@ if (!app.requestSingleInstanceLock()) {
     // 监视在模板列表就绪之后开始，不阻塞窗口（只读一遍现有用户模板的文件算哈希）
     void templateDev.start().catch((error: unknown) => log.warn('templates', 'template folder watcher did not start', { error: String(error) }));
     const grants = new FileGrants();
-    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log });
+    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, videos });
     registerHandlers({
       registrar,
       settings,
@@ -254,6 +263,9 @@ if (!app.requestSingleInstanceLock()) {
       exports,
       resources,
       fonts,
+      skins,
+      videos,
+      structures,
       embeddedUnifont,
       thumbs,
       templates,

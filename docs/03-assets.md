@@ -42,6 +42,8 @@ interface ResourceLayer {
 
 ## 3.3 内置层 `builtin`
 
+> **现状（2026-11-30）**：下面几条是最初的规格。M2a 取消了自制的方块、物品贴图（`docs/decisions.md` M2a），内置层空了一段时间；现在内置层里只有地下城主题模板的自建素材（用户批准的破例，`docs/decisions.md`“地下城模板的素材：自建 + Java 原版替代”）：`pnpm dungeons:gen`（`scripts/gen-dungeons-pack.ts`）确定性地生成命名空间 `allay` 下的界面框、图标、光效贴图（`textures/dungeons/...`，非像素画，模板用线性过滤取）和合成音效（`sounds/dungeons/*.wav`，事件 `allay:dungeons.*`）。内置层不算“有素材”（没有原版层和资源包时界面照样显示引导）。清单见 `docs/templates/batch-D0.md`。
+
 - 命名与目录结构采用现代 Java 版资源包的约定（1.13 之后的路径和文件名），这样用户资源包可以直接覆盖。
 - **第一阶段全部由脚本生成**：`scripts/gen-builtin-pack.ts` 用确定性的程序化算法画出 16×16 贴图。方块按配方生成（底色 + 噪声 + 图案：砖缝、木纹、矿点、金属块边框、羊毛纹理等），物品用代码里的 16×16 字符网格加调色板手绘。结果提交进仓库，脚本可重复运行且输出逐字节一致。
 - 这些贴图是原创的，画风上“像 Minecraft 的方块”即可，不要照着原版贴图逐像素临摹。
@@ -84,11 +86,11 @@ interface ResourceLayer {
 
 - 帧在 PNG 里纵向排列；没写 `width`/`height` 时每帧是正方形，边长等于图片宽度。
 - `frametime` 单位是游戏刻（1/20 秒），默认 1。`frames` 可以是帧序号数组，也可以是带 `time` 的对象。
-- 当前帧是时间的函数（公式见 `02-engine.md` 2.8）。v1 忽略 `interpolate`。
+- 当前帧是时间的函数（公式见 `02-engine.md` 2.8）。`interpolate` 照游戏在两帧之间混合（同上）。
 
 ## 3.7 方块目录与物品目录
 
-Mojang 的模型和方块状态 JSON 不能随包分发，所以应用自带一份自己写的目录，只描述“哪个面用哪张贴图”。资源包替换的是贴图，这覆盖了绝大多数使用场景。读取资源包自带的模型 JSON 留给以后的版本。
+Mojang 的模型和方块状态 JSON 不能随包分发，所以应用自带一份自己写的目录，只描述“哪个面用哪张贴图”。资源包替换的是贴图，这覆盖了绝大多数使用场景。结构里的方块按运行时从资源栈读到的方块状态和模型 JSON 画（`docs/structures.md` 5）；方块参数和 `ctx.resources.block()` 仍用这份目录。
 
 ```jsonc
 // packages/assets/data/blocks.json
@@ -132,6 +134,19 @@ Mojang 的模型和方块状态 JSON 不能随包分发，所以应用自带一�
 
 **2026-11 扩充（为内置模板目录，`docs/template-catalog.md` P2）**：方块加到 278 个、物品加到 249 个。新增的条目只有 ID、贴图路径和两种语言的名称，逐条对照过本机 Java 版 26.3 和 1.21.1 的游戏文件（jar 里的贴图清单、`en_us.json`，资源索引里的 `zh_cn.json`）：贴图在两个版本里都存在、两种语言的名称都查得到才收，查不到的不收。只收整方块和贴图是单张图的物品；药水、刷怪蛋、皮革护甲这类要叠层染色的，以及盾牌、床这类只有模型的没有收。新增的清单见 `tests/unit/assets-catalog.test.ts` 的 `EXTRA_BLOCKS`、`EXTRA_ITEMS`。唱片在游戏里都叫“音乐唱片”，这里按 ID 括注区分（沿用 `music_disc_13` 的写法）。金合欢、丛林、深色橡木、红树的树叶都用 `foliage` 常量着色（红树在游戏里是固定色，这里是近似）。
 
+### 3.7.1 目录以外的物品：运行时读物品定义（F4，2026-12-09）
+
+`ctx.resources.item(id)` 先查两份目录；都没有时，宿主经 `resources.readMany`（K2 的读取范围）读资源栈里的物品定义 `assets/<ns>/items/<id>.json` 和它引用的模型，解析好交给引擎 Worker（资源种类 `item-model`，引擎在边界上用 `ResolvedItemModelSchema` 再校验）。资源栈里没有定义时（旧资源包）退到 `models/item/<id>.json`。目录里有的物品照旧按目录画，结果不变。
+
+- **选择器取固定分支**：画面是时间的纯函数，不看物品数据，一律取“不带任何物品数据的默认样子”。`condition` 取 `on_false`；`select` 取 `fallback`，`display_context` 按视角挑（`gui` 视角取含 `gui` 的那一支），`context_dimension` 取主世界；`range_dispatch` 取 `fallback`，没有时取阈值最小的一项；`composite` 的各部分叠起来。某一支画不出来时依次试其余分支。
+- **画不出来的**：`special`（床、箱子、潜影盒、旗帜、头颅、盾牌、三叉戟拿在手里、潮涌核心、饰纹陶罐、铜傀儡像）要实体渲染，这里不画。一种视角只有 special 时借另一种（三叉戟拿在手里借物品栏的平面图）；两种都没有时可选句柄为 null。
+- **平面物品**：模型的 parent 链到 `builtin/generated` 时，`layer0`、`layer1`……各挤出一层（同目录物品的挤出），后面的层往前偏一点画在上面。
+- **带元素的模型**：按结构的方块模型烘焙（`docs/structures.md` 5.3），中心挪到原点、边长 1；`gui` 视角按模型沿 parent 链继承的 `display.gui` 转、移、缩，没写时同方块物品。
+- **着色**：只取定义里写的默认值：`dye`、`potion`、`firework`、`map_color`、`team` 的 `default`，`constant` 的 `value`；`grass` 取方块目录的草色常量。和方块一样在线性空间里乘。
+- **上限**：选择器嵌套 16 层、`composite` 最多 16 部分、每个模型最多 8 层、每件物品最多 24 576 个面。
+
+验收：`T-ITM-MDL-1`–`5`（`tests/unit/T-ITM-MDL.item-model.test.ts`，现拼的 JSON）、`T-ITM-MDL-ENG`（`tests/engine/m2.spec.ts`，假资源栈里的两层平面物品和带元素的物品）。26.1.2 的 jar 里有 1506 个物品定义，其中 123 处 special。
+
 ## 3.8 音效
 
 - 音效事件 ID 与游戏一致，例如 `minecraft:block.stone.place`。有原版层或资源包时，按 `sounds.json` 解析到具体文件，多个变体的选择规则见 `02-engine.md` 2.10。
@@ -151,6 +166,8 @@ Mojang 的模型和方块状态 JSON 不能随包分发，所以应用自带一�
 | `minecraft:entity.generic.explode` | 爆炸 |
 | `allay:whoosh` | 飞掠（本项目自有的 ID） |
 
+- **现状（2026-11-30）**：上表的合成音效没有做（M2a）。内置层实际提供的是地下城模板的自建音效 `allay:dungeons.*`（`docs/templates/batch-D0.md`），选择器里归“地下城”一类。
+
 - 上表是基础表（`SOUND_EVENTS`）。“下载原版资源”时一并取回的是它加上全部内置模板 manifest 里的默认音效和预设音效（2026-11，`docs/decisions.md`“内置模板扩到 100 个”）；其余音效仍然只在试听、选中或导出前确认时取回。
 - 支持 `.ogg` 和 `.wav`。解码在渲染进程用 `decodeAudioData`。
 - **来源与分类（2026-11 反馈）**：选择器里每个事件标明来源——原版、被资源包改过（改了 `sounds.json` 的定义或替换了文件）、资源包新增、用户导入，悬停显示相关资源包。分类按事件 ID 路径的第一段（`block`、`entity`、`music`…）；认不出时看第一个变体的文件路径（`mypack:music/boss` 归“音乐”），再不行归“其他”。导入的 `.ogg`、`.wav` 存在 `userData/imported-sounds/`，按资源包结构摆放，命名空间是本应用自有的 `allay_user`。
@@ -165,6 +182,7 @@ Mojang 的模型和方块状态 JSON 不能随包分发，所以应用自带一�
   - `ttf` 和 `legacy_unicode` 不解析。
   - 所选字体里找不到的字形依次回退到 `minecraft:default` 和系统字体；资源栈里一个原版字形都没有（没有原版素材）时，整段文字用系统字体。
 - **内嵌 Unifont**（2026-11-20 起）：随应用分发一份 GNU Unifont 18.0.01 的标准版 `unifont-18.0.01.otf`（`resources/fonts/unifont/`，汉字是 G 源即中国大陆来源的字形），主进程第一次用到时还原成点阵字形表（和 unihex 同一套度量），所有模板共用。字体族 `embedded:default`（普通模式：Mojangles 优先、缺的用它）和 `embedded:uniform`（强制 Unicode 模式：全部用它），见 `04-templates.md` 4.4 和 docs/decisions.md“内嵌 Unifont 与两种字体模式”。
+- **内嵌的无衬线矢量字体**（2026-11-30 起）：字体族 `embedded:sans` 用应用界面本来就带的 IBM Plex Sans（拉丁字母、数字）和 Noto Sans SC（汉字）的 500、600 档（`@fontsource` 的同一批文件，不另外打包）。渲染进程从界面样式表的产物里读字节交给 Worker，Worker 用 FontFace 按 unicode-range 注册、按输出分辨率抗锯齿栅格化；整个窗口只读一次。给地下城主题模板这类非像素画的模板用（`docs/template-catalog-dungeons.md` P-D2）。
 - **不内置别的像素字体**（2026-11 起删除了方舟像素字体）。系统字体是 Worker 里 OffscreenCanvas 的字体栈 `"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", sans-serif`：原版字体里缺的字形按子像素画、按 alpha 二值化，和原版字形一样是硬边像素；整段用系统字体时按输出分辨率抗锯齿。同一台机器上预览和导出一致，换一台机器装的字体不同，字形可能不同。
 - 用户可以导入自己的字体文件（TTF、OTF、WOFF、WOFF2、BDF）：复制进 `userData/fonts/<sha256>.<格式>`，字体族 ID 是 `user:<sha256 前 32 位>`。BDF 和内置字体一样按像素画；矢量字体在 Worker 里用 FontFace 载入、按输出分辨率抗锯齿栅格化。
 - 文字一律在引擎 Worker 里栅格化（预览和导出走同一份代码），位图字按子像素（一个字体像素 2 × 2）拼贴、最近邻放大，结果只取决于文字、字体和样式。
@@ -206,7 +224,7 @@ Mojang 的模型和方块状态 JSON 不能随包分发，所以应用自带一�
 | 已下载 | 下载缓存 `userData/vanilla-cache/versions/` | jar 和资源索引校验通过的版本 |
 | Mojang 版本清单 | 用户点“获取版本列表”时取一次 `version_manifest_v2.json`（M2a 的下载例外：只访问 `piston-meta.mojang.com`） | 全部版本；点“下载”才下载那一版（同 M2a 的流程） |
 
-- **排序**：新的在前。先比版本 JSON 和清单里的 `releaseTime`；没有发布时间时比纯数字版本号（`1.21.11` > `1.21.4`）；都比不出来时按 id 倒序，保证稳定。
+- **排序**：新的在前。先比版本 JSON 和清单里的 `releaseTime`（模组加载器的目录在同一个游戏目录里有它继承的纯原版目录时，按纯原版的 `releaseTime` 排、排在纯原版后面：加载器版本 JSON 的 `releaseTime` 是加载器自己的时间，见 docs/decisions.md“结构与方块模型”S5 第 2 步补修）；没有发布时间时比纯数字版本号（`1.21.11` > `1.21.4`）；都比不出来时按 id 倒序，保证稳定。
 - **搜索和筛选**：搜索框按空格分词，每个词都要出现在版本号（本机的是目录名）、游戏版本、路径或来源名里；按来源（全部 / 本机 / 已下载 / 可下载）和类型（正式版 / 快照 / 全部）筛选。清单里已经下载过的版本只列在“已下载”里。
 
 **版本目录名与游戏版本**（2026-11-22，`docs/decisions.md`“版本目录名与设置的健壮性”）：本机来源分开记三样东西。
@@ -214,7 +232,7 @@ Mojang 的模型和方块状态 JSON 不能随包分发，所以应用自带一�
 - **目录名**：`versions/` 下的那个目录名，原样保存，设置里本机来源的 `versionId` 就是它（键名沿用旧设置）。只要求它能当 `versions/` 的一个直接子目录：非空、不超过 255 个字符、没有 `/` `\` 和控制字符、不是 `.` `..`（`@allay/assets` 的 `isVersionDirName`，设置的 schema 和 IPC 两端是同一条）。目录名只来自主进程自己扫描游戏目录的结果，页面传回来的名字要在扫描结果里才用（T-AST-MV-5、T-AST-VD-7）。下载的来源仍然只能是 Mojang 的版本号。
 - **层 id**：目录名只含字母数字、`.`、`_`、`-`（不超过 64 个字符）时照旧是 `vanilla:local:<游戏目录的哈希>:<目录名>`，以前的设置、层 id 一个不变；其余写成 `vanilla:local:<游戏目录的哈希>:~<目录名的哈希>`。读设置文件时按来源重新算 id。
 - **游戏版本**：jar 根目录 `version.json` 的 `id` 最可靠（模组版本目录里的 jar 是原版客户端的副本）；版本列表不打开 jar，用版本 JSON 的 `clientVersion`（PCL 等写的），其次 `inheritsFrom`（加载器的版本 JSON）。原版层的名字、原版基底的版本、资源包格式的兼容提示都用游戏版本；资源栈里目录名和游戏版本不同时，目录名写在这一层的描述里。
-- **jar 不是完整的原版客户端**（没有 `assets/minecraft/`，常见于 OptiFine 这类只装了加载器的版本目录：jar 是个空壳，游戏用的是它 `inheritsFrom` 的那个原版）：自动挑选跳过；从版本列表加入时先查 jar，不完整的不登记、列表上那一行写明原因；登记过的来源变成这样时，资源面板单独列出这一条，说明原因，不说成“游戏找不到了”。jar 打不开的（损坏、没下载完、被占用）同样处理，和“不完整”分开说。jar 里仍然只读 `assets/` 和根目录的 `version.json`，模组版本目录也一样。
+- **jar 不是完整的原版客户端**（没有 `assets/minecraft/`，常见于 OptiFine 这类只装了加载器的版本目录：jar 是个空壳，游戏用的是它 `inheritsFrom` 的那个原版）：自动挑选跳过；从版本列表加入时先查 jar，不完整的不登记、列表上那一行写明原因；登记过的来源变成这样时，资源面板单独列出这一条，说明原因，不说成“游戏找不到了”。jar 打不开的（损坏、没下载完、被占用）同样处理，和“不完整”分开说。jar 仅读取 `assets/`、根目录的 `version.json`，以及 `data/minecraft/` 下的原版结构、配方和物品标签。`data/` 中的文件由 `structures`、`recipes` 的专用接口读取，目录范围见 `docs/structures.md` 4.1。模组版本目录也用同一规则。
 - **设置里坏了一条**：一条原版来源或资源包过不了 schema，只丢那一条并写日志；同意、游戏目录和其余条目照常（T-AST-SET）。以前整节资源栈设置会静默退回默认值。
 
 **资源包与原版版本的匹配**：

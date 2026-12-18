@@ -1,0 +1,218 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.swap-sleeve",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "换物套筒",
+    "en": "Swap sleeve"
+  },
+  "description": {
+    "zh-CN": "一件物品从中心冒出来慢慢长大，冲到原大的那一刻一下子换成另一件，弹一下停住，最后越缩越快地收没。",
+    "en": "An item grows out from the centre and, as it reaches full size, snaps into another item that bounces, holds and then shrinks away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "before",
+      "type": "item",
+      "label": {
+        "zh-CN": "换下的物品",
+        "en": "Before"
+      },
+      "group": "content",
+      "default": "minecraft:iron_block"
+    },
+    {
+      "key": "after",
+      "type": "item",
+      "label": {
+        "zh-CN": "换上的物品",
+        "en": "After"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_block",
+      "hint": {
+        "zh-CN": "方块按物品栏里的斜视角画",
+        "en": "Blocks are drawn at the inventory angle"
+      }
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.292,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.25,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup",
+      "hint": {
+        "zh-CN": "开始时一次",
+        "en": "Plays once at the start"
+      }
+    },
+    {
+      "key": "swapSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "换物音效",
+        "en": "Swap sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup",
+      "hint": {
+        "zh-CN": "换成另一件的那一刻",
+        "en": "Plays as the item swaps"
+      }
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "ingots",
+      "name": {
+        "zh-CN": "铁锭换钻石",
+        "en": "Ingot to diamond"
+      },
+      "params": {
+        "before": "minecraft:iron_ingot",
+        "after": "minecraft:diamond"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

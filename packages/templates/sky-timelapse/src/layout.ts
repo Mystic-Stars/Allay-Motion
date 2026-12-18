@@ -2,6 +2,8 @@
 // 不依赖 ctx 的纯函数，验收测试直接导入。式子是凭记忆写的；1.21.11 起游戏把一天的变化写成了数据（data/minecraft/timeline/day.json），
 // 天空亮度、星星亮度、霞光的关键帧和这些式子一致（T-TPL-C060-6，docs/templates/sky-timelapse.md 第 3 节）。
 
+import { rand2 } from '../../_lib/src/shader-hash';
+
 /** 一天 24000 刻：0 日出、6000 正午、12000 日落、18000 午夜 */
 export const DAY = 24000;
 
@@ -66,4 +68,33 @@ export function moonPhaseRect(i: number): { u0: number; v0: number; u1: number; 
   const col = k % 4;
   const row = Math.floor(k / 4);
   return { u0: col / 4, u1: (col + 1) / 4, v0: 1 - (row + 1) / 2, v1: 1 - row / 2 };
+}
+
+/** 星空格子的半径（格）：画面在星空坐标里最远到 50 × 1.69 ≈ 85 格（横向 W/2 ÷ 0.4W，纵向 (H + 渐隐) ÷ 竖半轴），加上邻格 */
+export const STAR_RADIUS = 90;
+
+/**
+ * 星空：星空坐标里每一格（−STAR_RADIUS…STAR_RADIUS）有没有星星、在格子里的位置、大小和亮度，散列同着色器原来逐像素算的那一套
+ * （shader-hash.ts，逐位相同）。每格四个数：x、y 位置（没有星星时 x 是 −1）、大小、亮度（都是 [0, 1) 的散列，着色器里再换算）。
+ * 在 setup 里算好放进贴图，着色器每个像素只读附近几格，不用每格算五次散列（核显上这是天空最大的开销）。
+ */
+export function starField(seed: number, radius = STAR_RADIUS): { data: Float32Array; size: number } {
+  const size = 2 * radius + 1;
+  const data = new Float32Array(size * size * 4);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const cx = i - radius;
+      const cy = j - radius;
+      const k = (j * size + i) * 4;
+      if (rand2(cx, cy, seed) > 0.08) {
+        data[k] = -1;
+        continue;
+      }
+      data[k] = rand2(cx, cy, (seed ^ 0x1) >>> 0);
+      data[k + 1] = rand2(cx, cy, (seed ^ 0x2) >>> 0);
+      data[k + 2] = rand2(cx, cy, (seed ^ 0x3) >>> 0);
+      data[k + 3] = rand2(cx, cy, (seed ^ 0x4) >>> 0);
+    }
+  }
+  return { data, size };
 }

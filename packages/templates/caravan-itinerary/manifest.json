@@ -1,0 +1,312 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.caravan-itinerary",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "商队行程卷",
+    "en": "Caravan itinerary"
+  },
+  "description": {
+    "zh-CN": "卷轴展开，四位队员穿过河谷和雪坡，随地图一起卷起。",
+    "en": "Four travelers cross a river valley and a snowy ridge before the map rolls shut."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "map"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "map",
+      "type": "texture",
+      "label": {
+        "zh-CN": "地图",
+        "en": "Map"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "members",
+      "type": "integer",
+      "label": {
+        "zh-CN": "人数",
+        "en": "Members"
+      },
+      "group": "look",
+      "default": 4,
+      "min": 1,
+      "max": 5
+    },
+    {
+      "key": "scroll",
+      "type": "integer",
+      "label": {
+        "zh-CN": "送纸量",
+        "en": "Scroll travel"
+      },
+      "group": "look",
+      "default": 90,
+      "min": 40,
+      "max": 150
+    },
+    {
+      "key": "avatar1",
+      "type": "texture",
+      "label": {
+        "zh-CN": "头像 1",
+        "en": "Avatar 1"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "avatar2",
+      "type": "texture",
+      "label": {
+        "zh-CN": "头像 2",
+        "en": "Avatar 2"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "avatar3",
+      "type": "texture",
+      "label": {
+        "zh-CN": "头像 3",
+        "en": "Avatar 3"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "avatar4",
+      "type": "texture",
+      "label": {
+        "zh-CN": "头像 4",
+        "en": "Avatar 4"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "avatar5",
+      "type": "texture",
+      "label": {
+        "zh-CN": "头像 5",
+        "en": "Avatar 5"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.95,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.9333333333333333,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.8166666666666667,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "送入",
+        "en": "Enter"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "送入音量",
+        "en": "Enter volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "markSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "标记",
+        "en": "Mark"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "markVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "标记音量",
+        "en": "Mark volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "lastSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "收起",
+        "en": "Leave"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "lastVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "收起音量",
+        "en": "Leave volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "短程双人",
+        "en": "Short caravan"
+      },
+      "params": {
+        "members": 2,
+        "scroll": 48
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -12,6 +12,9 @@ import { beginGesture, useEditor } from './context';
 export interface ScrubNumberFieldProps {
   value: number;
   onChange(value: number): void;
+  /** 键入和步进留在本地，回车或失焦才提交；拖动仍实时写入。 */
+  commitOnBlur?: boolean;
+  onEditStart?(): void;
   min?: number;
   max?: number;
   step?: number;
@@ -41,11 +44,14 @@ export function decimalsOf(step: number): number {
 const DRAG_THRESHOLD = 3;
 const PX_PER_STEP = 4;
 
-export function ScrubNumberField({ value, onChange, min, max, step = 1, decimals, minDecimals = 0, unit, label, lead, fill, bare, className, disabled, id, testId }: ScrubNumberFieldProps) {
+export function ScrubNumberField({ value, onChange, commitOnBlur, onEditStart, min, max, step = 1, decimals, minDecimals = 0, unit, label, lead, fill, bare, className, disabled, id, testId }: ScrubNumberFieldProps) {
   const editor = useEditor();
   const digits = decimals ?? decimalsOf(step);
   const inputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
+  const draft = useRef<{ initial: number; dirty: boolean; stepped?: number } | null>(null);
+  const [typed, setTyped] = useState<number | null>(null);
+  const [revision, resetInput] = useState(0);
   const drag = useRef<{ x: number; from: number; moved: boolean; width: number } | null>(null);
   const ranged = min !== undefined && max !== undefined && Number.isFinite(min) && Number.isFinite(max) && max > min;
   const ratio = ranged ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
@@ -53,9 +59,17 @@ export function ScrubNumberField({ value, onChange, min, max, step = 1, decimals
   const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
   const snap = (v: number, s: number) => Number((Math.round(v / s) * s).toFixed(Math.min(10, digits + 2)));
 
+  const commit = (v: number | null) => {
+    const edit = draft.current;
+    draft.current = null;
+    if (edit?.dirty && v !== null && Number.isFinite(v) && clamp(v) !== edit.initial) onChange(clamp(v));
+  };
+
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return;
     e.preventDefault();
+    if (commitOnBlur && document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    onEditStart?.();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { x: e.clientX, from: value, moved: false, width: e.currentTarget.getBoundingClientRect().width };
     beginGesture(editor);
@@ -81,10 +95,14 @@ export function ScrubNumberField({ value, onChange, min, max, step = 1, decimals
   };
 
   return (
-    <div className={cn('min-w-0', className)} data-testid={testId}>
+    <div className={cn('min-w-0', className)} data-testid={testId} onBlur={() => {
+      // Base UI 步进后已派发 keyboard 提交，失焦时不会再派发 input-blur。
+      if (commitOnBlur) commit(draft.current?.stepped ?? null);
+    }}>
       <NumberField.Root
+        key={revision}
         id={id}
-        value={value}
+        value={editing && commitOnBlur ? typed : value}
         min={min}
         max={max}
         step={step}
@@ -93,7 +111,19 @@ export function ScrubNumberField({ value, onChange, min, max, step = 1, decimals
         disabled={disabled}
         locale="en-US"
         format={{ maximumFractionDigits: digits, minimumFractionDigits: Math.min(minDecimals, digits), useGrouping: false }}
-        onValueChange={(v) => {
+        onValueCommitted={(v, details) => {
+          if (!draft.current) return;
+          if (details.reason === 'keyboard' && v !== null) draft.current.stepped = v;
+          if (details.reason === 'input-blur') commit(v);
+        }}
+        onValueChange={(v, details) => {
+          if (commitOnBlur) {
+            if (draft.current && details.reason !== 'input-blur') {
+              draft.current.dirty = true;
+              setTyped(v);
+            }
+            return;
+          }
           if (v === null || !Number.isFinite(v)) return;
           const clamped = clamp(v);
           if (clamped !== value) onChange(clamped);
@@ -110,8 +140,31 @@ export function ScrubNumberField({ value, onChange, min, max, step = 1, decimals
           <NumberField.Input
             ref={inputRef}
             aria-label={label}
-            onFocus={() => setEditing(true)}
-            onBlur={() => setEditing(false)}
+            onFocus={() => {
+              onEditStart?.();
+              if (commitOnBlur) {
+                draft.current = { initial: value, dirty: false };
+                setTyped(value);
+              }
+              setEditing(true);
+            }}
+            onInput={() => {
+              if (draft.current) delete draft.current.stepped;
+            }}
+            onKeyDown={(e) => {
+              if (!commitOnBlur || e.nativeEvent.isComposing) return;
+              const cancel = e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z');
+              if (!cancel && e.key !== 'Enter') return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (cancel) draft.current = null;
+              e.currentTarget.blur();
+            }}
+            onBlur={() => {
+              setEditing(false);
+              // 清空无效文本或被取消的草稿，用文档原值重新格式化。
+              if (commitOnBlur) resetInput((n) => n + 1);
+            }}
             onDoubleClick={(e) => e.currentTarget.select()}
             className="h-full w-full min-w-0 bg-transparent text-right num text-sm text-foreground outline-none select-text"
           />

@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.pause-menu",
+  "version": "1.0.0",
+  "name": { "zh-CN": "游戏菜单", "en": "Pause Menu" },
+  "description": {
+    "zh-CN": "按下 Esc 后的游戏菜单：画面压暗，标题和一列按钮出现，其中一个按钮被悬停、点下，菜单关上。按钮上的字可以改成自己的。",
+    "en": "The in-game menu opened with Esc: the picture dims, the title and a column of buttons appear, one button is hovered and clicked, and the menu closes. The button labels can be your own."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["ui", "menu", "buttons"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "style", "type": "enum", "label": { "zh-CN": "版本样式", "en": "Version style" }, "hint": { "zh-CN": "1.20.5 起菜单的底是平铺的半透明贴图（游戏还会模糊底下的画面，这里只压暗），之前是从上到下的深色渐变。“自动”按素材里有没有那张贴图选。基岩版没有做", "en": "Since 1.20.5 the menu backdrop is a tiled translucent texture (the game also blurs the world behind; here it only dims); before that it was a dark top-to-bottom gradient. Auto picks by whether the assets contain that texture. Bedrock is not implemented" }, "group": "layout", "default": "auto", "options": [{ "value": "auto", "label": { "zh-CN": "自动（按素材）", "en": "Auto (by assets)" } }, { "value": "javaGradient", "label": { "zh-CN": "Java 版 1.20.4 及更早（渐变）", "en": "Java 1.20.4 and earlier (gradient)" } }, { "value": "javaMenuBackground", "label": { "zh-CN": "Java 版 1.20.5 起（菜单背景）", "en": "Java 1.20.5+ (menu backdrop)" } }] },
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "留空不显示", "en": "Leave empty to hide" }, "group": "content", "default": { "zh-CN": "游戏菜单", "en": "Game Menu" }, "maxLength": 60 },
+    { "key": "buttons", "type": "text", "label": { "zh-CN": "按钮", "en": "Buttons" }, "hint": { "zh-CN": "每行一排，最多 8 排；一排写两个时用“ | ”隔开，变成两个半宽的按钮", "en": "One row per line, up to 8 rows; put “ | ” between two labels to make two half-width buttons" }, "group": "content", "default": { "zh-CN": "回到游戏\n进度 | 统计信息\n提供反馈 | 报告漏洞\n选项… | 对局域网开放\n保存并退回到标题屏幕", "en": "Back to Game\nAdvancements | Statistics\nGive Feedback | Report Bugs\nOptions... | Open to LAN\nSave and Quit to Title" }, "maxLength": 600, "multiline": true },
+    { "key": "hoverIndex", "type": "integer", "label": { "zh-CN": "悬停哪个按钮", "en": "Hovered button" }, "hint": { "zh-CN": "从 1 数起，从左到右、从上到下；0 表示不悬停", "en": "Counted from 1, left to right and top to bottom; 0 hovers nothing" }, "group": "content", "default": 1, "min": 0, "max": 16, "ui": "slider" },
+    { "key": "click", "type": "boolean", "label": { "zh-CN": "点下去", "en": "Click it" }, "hint": { "zh-CN": "结束前点下悬停的按钮，菜单随即关上", "en": "Clicks the hovered button just before the end, and the menu closes" }, "group": "content", "default": true, "visibleWhen": { "key": "hoverIndex", "not": 0 } },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "hint": { "zh-CN": "游戏里标题是白字、带阴影", "en": "The title is white with a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "buttonFont", "type": "font", "label": { "zh-CN": "按钮字体", "en": "Button font" }, "hint": { "zh-CN": "游戏里按钮的字带阴影；比按钮宽时缩小", "en": "Button labels have a shadow in the game; labels wider than the button are shrunk" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "dim", "type": "number", "label": { "zh-CN": "压暗程度", "en": "Dimming" }, "hint": { "zh-CN": "1 是游戏里的深浅，0 不压暗、只有按钮", "en": "1 matches the game, 0 leaves only the buttons" }, "group": "layout", "default": 1, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "hint": { "zh-CN": "游戏里菜单是直接出现的，这里加了很短的淡入淡出", "en": "The menu simply appears in the game; short fades are added here" }, "group": "timing", "default": 0.15, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 3, "min": 0.3, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.15, "min": 0.05, "max": 3 },
+    { "key": "clickSound", "type": "sound", "label": { "zh-CN": "点击音效", "en": "Click sound" }, "hint": { "zh-CN": "点下按钮的那一刻播放", "en": "Plays the moment the button is clicked" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "game-menu", "name": { "zh-CN": "游戏菜单（回到游戏）", "en": "Game menu (Back to Game)" }, "params": { "hoverIndex": 1, "click": true } },
+    { "key": "subscribe", "name": { "zh-CN": "订阅频道", "en": "Subscribe" }, "params": { "title": { "zh-CN": "看完了吗？", "en": "Enjoyed the video?" }, "buttons": { "zh-CN": "订阅频道\n点赞 | 收藏\n看下一集", "en": "Subscribe\nLike | Save\nWatch the Next Episode" }, "hoverIndex": 1, "click": true, "hold": 3.5 } },
+    { "key": "rage-quit", "name": { "zh-CN": "退出游戏（最后一个按钮）", "en": "Save and quit (last button)" }, "params": { "hoverIndex": 8, "click": true, "hold": 2.5 } },
+    { "key": "paused", "name": { "zh-CN": "游戏暂停（没有按钮）", "en": "Game paused (no buttons)" }, "params": { "title": { "zh-CN": "游戏暂停", "en": "Game Paused" }, "buttons": "", "hoverIndex": 0, "hold": 2 } },
+    { "key": "classic", "name": { "zh-CN": "1.20.4 及更早的渐变底", "en": "1.20.4 and earlier gradient backdrop" }, "params": { "style": "javaGradient" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "buttonFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

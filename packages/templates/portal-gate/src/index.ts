@@ -210,6 +210,7 @@ const template: TemplateModule = {
           backing.setMatrixAt(i, m);
         }
         tiles.commit();
+        tiles.setTime(t);
         backing.instanceMatrix.needsUpdate = true;
         sparks.setTime(t);
       },

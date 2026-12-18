@@ -1,0 +1,646 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.sign-post",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "告示牌",
+    "en": "Sign"
+  },
+  "description": {
+    "zh-CN": "一块告示牌从画面下沿插上来、晃一下站稳（或者挂着链子从上沿垂下来摆几下），牌上四行字，可以逐字写上、可以是发光的字。",
+    "en": "A sign pushes up from the bottom edge and wobbles into place (or a hanging sign swings down on its chains from the top), with four lines of text that can be typed in and can glow."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "ui",
+    "sign"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "text",
+      "label": {
+        "zh-CN": "文字样式",
+        "en": "Text style"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "layout",
+      "label": {
+        "zh-CN": "版式",
+        "en": "Layout"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "lines",
+      "type": "text",
+      "multiline": true,
+      "label": {
+        "zh-CN": "四行字",
+        "en": "Four lines"
+      },
+      "hint": {
+        "zh-CN": "一行一行写，最多 4 行；空行留着占位（游戏里四行的位置是固定的）。一行超过告示牌的宽度时这一行缩小",
+        "en": "One line per row, up to 4; empty rows keep their place (the four rows are fixed in the game). A row wider than the sign shrinks"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "\n欢迎来到\n钻石镇\n",
+        "en": "\nWelcome to\nDiamond Town\n"
+      },
+      "maxLength": 160
+    },
+    {
+      "key": "reveal",
+      "type": "enum",
+      "label": {
+        "zh-CN": "文字出现",
+        "en": "Text appears"
+      },
+      "group": "content",
+      "default": "typed",
+      "options": [
+        {
+          "value": "typed",
+          "label": {
+            "zh-CN": "插好后逐字写上",
+            "en": "Typed after placing"
+          }
+        },
+        {
+          "value": "instant",
+          "label": {
+            "zh-CN": "插好时已经写好",
+            "en": "Already written"
+          }
+        }
+      ]
+    },
+    {
+      "key": "typingSpeed",
+      "type": "number",
+      "label": {
+        "zh-CN": "打字速度",
+        "en": "Typing speed"
+      },
+      "hint": {
+        "zh-CN": "每秒几个字；停留阶段打不完时自动加快",
+        "en": "Characters per second; speeds up if the hold is too short"
+      },
+      "group": "content",
+      "default": 14,
+      "min": 2,
+      "max": 40,
+      "step": 1,
+      "unit": "/s",
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "reveal",
+        "equals": "typed"
+      }
+    },
+    {
+      "key": "hanging",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "悬挂式",
+        "en": "Hanging sign"
+      },
+      "hint": {
+        "zh-CN": "1.20 加入的悬挂式告示牌：挂着链子从画面上沿垂下来",
+        "en": "The hanging sign added in 1.20: swings down on chains from the top edge"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "wood",
+      "type": "enum",
+      "label": {
+        "zh-CN": "木种",
+        "en": "Wood"
+      },
+      "hint": {
+        "zh-CN": "没有这个木种的贴图时（旧版本、没有原版素材）画成这种木头的纯色",
+        "en": "Without this wood’s texture (older versions, no vanilla assets) it is drawn in a flat wood color"
+      },
+      "group": "look",
+      "default": "oak",
+      "options": [
+        {
+          "value": "oak",
+          "label": {
+            "zh-CN": "橡木",
+            "en": "Oak"
+          }
+        },
+        {
+          "value": "spruce",
+          "label": {
+            "zh-CN": "云杉木",
+            "en": "Spruce"
+          }
+        },
+        {
+          "value": "birch",
+          "label": {
+            "zh-CN": "白桦木",
+            "en": "Birch"
+          }
+        },
+        {
+          "value": "jungle",
+          "label": {
+            "zh-CN": "丛林木",
+            "en": "Jungle"
+          }
+        },
+        {
+          "value": "acacia",
+          "label": {
+            "zh-CN": "金合欢木",
+            "en": "Acacia"
+          }
+        },
+        {
+          "value": "dark_oak",
+          "label": {
+            "zh-CN": "深色橡木",
+            "en": "Dark Oak"
+          }
+        },
+        {
+          "value": "mangrove",
+          "label": {
+            "zh-CN": "红树木",
+            "en": "Mangrove"
+          }
+        },
+        {
+          "value": "cherry",
+          "label": {
+            "zh-CN": "樱花木",
+            "en": "Cherry"
+          }
+        },
+        {
+          "value": "pale_oak",
+          "label": {
+            "zh-CN": "苍白橡木",
+            "en": "Pale Oak"
+          }
+        },
+        {
+          "value": "bamboo",
+          "label": {
+            "zh-CN": "竹",
+            "en": "Bamboo"
+          }
+        },
+        {
+          "value": "crimson",
+          "label": {
+            "zh-CN": "绯红木",
+            "en": "Crimson"
+          }
+        },
+        {
+          "value": "warped",
+          "label": {
+            "zh-CN": "诡异木",
+            "en": "Warped"
+          }
+        }
+      ]
+    },
+    {
+      "key": "dye",
+      "type": "enum",
+      "label": {
+        "zh-CN": "文字颜色（染料）",
+        "en": "Text color (dye)"
+      },
+      "hint": {
+        "zh-CN": "和游戏一样：不发光时字是染料色的 40% 亮度",
+        "en": "As in the game: without glow the text is the dye color at 40% brightness"
+      },
+      "group": "look",
+      "default": "black",
+      "options": [
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light Blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light Gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "glowing",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "发光的字（荧光墨囊）",
+        "en": "Glowing text (glow ink sac)"
+      },
+      "hint": {
+        "zh-CN": "字用染料色本身，外面一圈暗色描边；黑色发光字的描边是米白色",
+        "en": "Text in the full dye color with a dark outline; black glowing text has a cream outline"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "hint": {
+        "zh-CN": "告示牌上的字不带阴影；发光时的描边由“发光的字”决定",
+        "en": "Sign text has no shadow; the glow outline comes from “Glowing text”"
+      },
+      "group": "text",
+      "default": {
+        "family": "embedded:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "label": {
+        "zh-CN": "位置",
+        "en": "Position"
+      },
+      "group": "layout",
+      "default": "center",
+      "options": [
+        {
+          "value": "left",
+          "label": {
+            "zh-CN": "左",
+            "en": "Left"
+          }
+        },
+        {
+          "value": "center",
+          "label": {
+            "zh-CN": "中",
+            "en": "Center"
+          }
+        },
+        {
+          "value": "right",
+          "label": {
+            "zh-CN": "右",
+            "en": "Right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Size"
+      },
+      "hint": {
+        "zh-CN": "一个告示牌贴图像素对应的设计单位（画面短边 1080）；放不下时缩小",
+        "en": "Design units per sign texture pixel (short side is 1080); shrinks to fit"
+      },
+      "group": "layout",
+      "default": 24,
+      "min": 6,
+      "max": 48,
+      "step": 1,
+      "ui": "slider"
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {
+        "zh-CN": "边距",
+        "en": "Margin"
+      },
+      "group": "layout",
+      "default": 80,
+      "min": 0,
+      "max": 400,
+      "step": 10,
+      "unit": "px",
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "hint": {
+        "zh-CN": "前 70% 移到位，之后开始晃",
+        "en": "The first 70% moves it in, then it wobbles"
+      },
+      "group": "timing",
+      "default": 0.8,
+      "min": 0.2,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3,
+      "min": 0.3,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "放置音效",
+        "en": "Place sound"
+      },
+      "hint": {
+        "zh-CN": "告示牌到位时响一下",
+        "en": "Plays when the sign settles"
+      },
+      "group": "sound",
+      "default": "minecraft:block.wood.place"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.8,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "hanging-shop",
+      "name": {
+        "zh-CN": "悬挂式店招（樱花木）",
+        "en": "Hanging shop sign (cherry)"
+      },
+      "params": {
+        "hanging": true,
+        "wood": "cherry",
+        "lines": {
+          "zh-CN": "\n村民交易所\n营业中\n",
+          "en": "\nVillager Shop\nOpen\n"
+        },
+        "dye": "brown",
+        "sound": "minecraft:block.hanging_sign.place"
+      }
+    },
+    {
+      "key": "glow-warning",
+      "name": {
+        "zh-CN": "发光警示牌（深色橡木）",
+        "en": "Glowing warning (dark oak)"
+      },
+      "params": {
+        "wood": "dark_oak",
+        "dye": "red",
+        "glowing": true,
+        "lines": {
+          "zh-CN": "注意！\n前方岩浆\n请绕行\n",
+          "en": "WARNING!\nLava ahead\nTake a detour\n"
+        }
+      }
+    },
+    {
+      "key": "nether-direction",
+      "name": {
+        "zh-CN": "下界路标（绯红木）",
+        "en": "Nether signpost (crimson)"
+      },
+      "params": {
+        "wood": "crimson",
+        "dye": "yellow",
+        "glowing": true,
+        "position": "left",
+        "lines": {
+          "zh-CN": "← 要塞\n\n堡垒遗迹 →\n",
+          "en": "← Fortress\n\nBastion →\n"
+        },
+        "reveal": "instant",
+        "sound": "minecraft:block.wood.place"
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {
+        "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）",
+        "en": "Force Unicode font (as with the game’s “Force Unicode Font” option on)"
+      },
+      "params": {
+        "font": {
+          "family": "embedded:uniform",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strikethrough": false,
+          "shadow": false,
+          "outline": null
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

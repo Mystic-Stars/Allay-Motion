@@ -34,7 +34,8 @@ pnpm dev
 
 | 命令 | 作用 |
 |---|---|
-| `pnpm check` | 类型检查、lint、单元测试、引擎测试、导出测试、来源登记检查、许可检查、端到端测试 |
+| `pnpm check` | 类型检查、lint、单元测试、引擎测试（内置模板默认抽样验收）、导出测试、来源登记检查、许可检查、官网冒烟测试、端到端测试 |
+| `pnpm test:engine:stress` | 内置模板的全帧全量压力测试；不在 `pnpm check` 和日常 CI 里，按需手动运行 |
 | `pnpm check:removable` | 可选模块目录不存在时 `pnpm check` 照常通过 |
 | `pnpm dist` | 按当前机器打包（`apps/desktop/release/`）：Windows 上生成 x64 安装包，macOS 上生成本机架构（arm64 或 x64）的 dmg 和 zip；并跑打包后的检查 |
 | `pnpm licenses:gen` | 依赖变了之后重新生成第三方许可清单 |

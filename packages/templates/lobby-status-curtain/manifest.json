@@ -1,0 +1,455 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.lobby-status-curtain",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "大厅状态幕",
+    "en": "Lobby status curtain"
+  },
+  "description": {
+    "zh-CN": "泥土背景里出现服务器条目，指针按下，显示加入进度，再从中心开圆孔。仅为动画。",
+    "en": "A cursor selects a server on a dirt backdrop. Joining progress appears before a circular reveal. Animation only."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": [
+    "transition"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Heading"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Play Events",
+        "en": "Play Events"
+      },
+      "maxLength": 36
+    },
+    {
+      "key": "searching",
+      "type": "text",
+      "label": {
+        "zh-CN": "搜索状态字",
+        "en": "Search status"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "ready",
+      "type": "text",
+      "label": {
+        "zh-CN": "就绪字样",
+        "en": "Ready status"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "server",
+      "type": "text",
+      "label": {
+        "zh-CN": "服务器名",
+        "en": "Server name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Arcade Events",
+        "en": "Arcade Events"
+      },
+      "maxLength": 36
+    },
+    {
+      "key": "line1",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明一",
+        "en": "First line"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Join for epic events",
+        "en": "Join for epic events"
+      },
+      "maxLength": 36
+    },
+    {
+      "key": "line2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明二",
+        "en": "Second line"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Custom text idk goes here",
+        "en": "Custom text idk goes here"
+      },
+      "maxLength": 36
+    },
+    {
+      "key": "left",
+      "type": "text",
+      "label": {
+        "zh-CN": "左按钮",
+        "en": "Left button"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Custom text",
+        "en": "Custom text"
+      },
+      "maxLength": 36
+    },
+    {
+      "key": "right",
+      "type": "text",
+      "label": {
+        "zh-CN": "右按钮",
+        "en": "Right button"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Join Event",
+        "en": "Join Event"
+      },
+      "maxLength": 36
+    },
+    {
+      "key": "joining",
+      "type": "text",
+      "label": {
+        "zh-CN": "加入提示",
+        "en": "Joining label"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Joining Event",
+        "en": "Joining Event"
+      },
+      "maxLength": 36
+    },
+    {
+      "key": "badge",
+      "type": "texture",
+      "label": {
+        "zh-CN": "活动徽记",
+        "en": "Event badge"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "useItem",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "用物品代替徽记",
+        "en": "Use an item as the badge"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "活动图标",
+        "en": "Event icon"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_shard"
+    },
+    {
+      "key": "dirt",
+      "type": "texture",
+      "label": {
+        "zh-CN": "背景贴图",
+        "en": "Backdrop texture"
+      },
+      "group": "content",
+      "default": "minecraft:block/dirt",
+      "allowFile": true
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Background"
+      },
+      "group": "look",
+      "default": "#190E06"
+    },
+    {
+      "key": "selected",
+      "type": "color",
+      "label": {
+        "zh-CN": "选中颜色",
+        "en": "Selected"
+      },
+      "group": "look",
+      "default": "#54FF4F"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "名称颜色",
+        "en": "Server name"
+      },
+      "group": "look",
+      "default": "#FE3DEE"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.9,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.9166666666666667,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.9833333333333333,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "点选",
+        "en": "Click"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "点选音量",
+        "en": "Click volume"
+      },
+      "group": "sound",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "openSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入场",
+        "en": "Enter"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.in"
+    },
+    {
+      "key": "openVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入场音量",
+        "en": "Enter volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "readySound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示",
+        "en": "Notify"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "readyVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "提示音量",
+        "en": "Notify volume"
+      },
+      "group": "sound",
+      "default": 0.18,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "退场",
+        "en": "Leave"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.toast.out"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "退场音量",
+        "en": "Leave volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "暖色大厅",
+        "en": "Warm lobby"
+      },
+      "params": {
+        "back": "#584438"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

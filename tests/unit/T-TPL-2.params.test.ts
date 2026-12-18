@@ -145,6 +145,52 @@ const CASES: Record<ParamType, Case> = {
     wrongType: ['42', null, Number.NaN, true],
     valid: [0, 42, 2_147_483_647],
   },
+  structure: {
+    def: def({ key: 'st', type: 'structure', default: 'minecraft:village/plains/houses/plains_small_house_1' }),
+    expectedDefault: 'minecraft:village/plains/houses/plains_small_house_1',
+    outOfRange: [],
+    // 拼不出合法结构 ID 的都回到默认（docs/structures.md 6.1）
+    wrongType: [null, 3, ['minecraft:a'], 'minecraft:../x', 'minecraft:a/./b', 'minecraft:A', 'other:a', 'user:abc', 'C:/x.nbt', `minecraft:${'a'.repeat(300)}`],
+    // 格式对、但这台电脑上可能没有的也保留
+    valid: ['minecraft:trial_chambers/chamber/chamber_1', 'minecraft:empty', 'user:0123456789abcdef0123456789abcdef'],
+  },
+  cameraPath: {
+    def: def({ key: 'cp', type: 'cameraPath', default: [], max: 3 }),
+    expectedDefault: [],
+    // 坏点丢掉、按 t 排序、t 钳到 0–1、坐标钳到 ±4096、最多 max 个（docs/structures.md 13.4，T-STR-ANIM-2）
+    outOfRange: [
+      [
+        [
+          { t: 0.9, pos: [1, 2, 3], look: [0, 0, 0] },
+          { t: -1, pos: [9999, 0, 0], look: [0, 0, 0] },
+          { t: 0.5, pos: [1, 1, 1], look: [0, 0, 0] },
+          { t: 0.5, pos: [2, 2, 2], look: [0, 0, 0] },
+          { t: 0.7, pos: [1, 1, 1], look: [1, 1, 1] },
+          { t: 0.8, pos: [1, 1], look: [0, 0, 0] },
+          { t: 0.95, pos: [5, 5, 5], look: [0, 0, 0] },
+        ],
+        [
+          { t: 0, pos: [4096, 0, 0], look: [0, 0, 0] },
+          { t: 0.5, pos: [1, 1, 1], look: [0, 0, 0] },
+          { t: 0.9, pos: [1, 2, 3], look: [0, 0, 0] },
+        ],
+      ],
+    ],
+    wrongType: [null, 3, 'x', { t: 0 }],
+    valid: [[], [{ t: 0, pos: [10, 5, 10], look: [0, 0, 0] }, { t: 1, pos: [-10, 5, 10], look: [0, 1, 0] }]],
+  },
+  video: {
+    def: def({ key: 'clip', type: 'video', default: null }), expectedDefault: null,
+    valid: [null, { id: 'a'.repeat(64), loop: true, offset: -1, speed: 2 }],
+    wrongType: ['file:video', { id: '../clip', loop: false, offset: 0, speed: 1 }], outOfRange: [],
+  },
+  skin: {
+    def: def({ key: 'avatar', type: 'skin', default: { source: 'default', model: 'wide' } }),
+    expectedDefault: { source: 'default', model: 'wide' },
+    valid: [{ source: 'user', id: 'a'.repeat(64), model: 'slim' }, { source: 'default', model: 'slim' }],
+    wrongType: [null, 'wide', { source: 'user', id: '../x', model: 'wide' }, { source: 'user', model: 'slim' }, { source: 'default', model: 'classic' }, { source: 'default', model: 'slim', id: 'a'.repeat(64) }],
+    outOfRange: [],
+  },
   font: {
     def: def({ key: 'f', type: 'font', default: { family: 'minecraft:default', shadow: true } }),
     // 默认值补全成完整对象：样式缺省为关、描边为 null
@@ -168,9 +214,9 @@ const CASES: Record<ParamType, Case> = {
 };
 
 describe('T-TPL-2 参数类型的校验与清洗', () => {
-  it('16 种参数类型都有用例', () => {
+  it('每种参数类型都有用例', () => {
     expect(Object.keys(CASES).sort()).toEqual([...PARAM_TYPES].sort());
-    expect(PARAM_TYPES).toHaveLength(16);
+    expect(PARAM_TYPES).toHaveLength(20);
   });
 
   for (const [type, c] of Object.entries(CASES)) {

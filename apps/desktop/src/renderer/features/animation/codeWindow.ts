@@ -4,6 +4,7 @@
 // - 外部编辑器：主进程把文档写成文件、用设置里的程序打开；文件改了推回来，这里同样经 animSetText；
 //   主窗口改了文档时把文件改成新文本。
 // 打开代码用什么由设置决定（应用自带 / 系统默认 / 指定程序），默认应用自带。
+import { MAX_ANIMATION_DURATION } from '../../../shared/animation/schema';
 import i18next from 'i18next';
 import { CodeWindowUpSchema, type CodeEditorKind, type CodeWindowDown } from '../../../shared/code-window';
 import { dispatch } from '../../app/registry';
@@ -72,7 +73,7 @@ function publishTime(force = false): void {
   if (!force && now - lastTimeSent < TIME_INTERVAL_MS) return;
   lastTimeSent = now;
   const tr = useTransportStore.getState();
-  void window.allay.codeWindow.publish({ type: 'time', t: Math.min(30, Math.max(0, tr.time)), playing: tr.playing }).catch(() => undefined);
+  void window.allay.codeWindow.publish({ type: 'time', t: Math.min(MAX_ANIMATION_DURATION, Math.max(0, tr.time)), playing: tr.playing }).catch(() => undefined);
 }
 
 export async function openCodeWindow(): Promise<void> {

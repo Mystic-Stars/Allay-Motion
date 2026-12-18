@@ -1,0 +1,672 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.structure-reveal",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "结构登场",
+    "en": "Structure reveal"
+  },
+  "description": {
+    "zh-CN": "一座建筑弹出来或一块块搭起来，镜头绕着转，剖开顶盖和近处的墙看得见里面，最后缩回去。可以选原版结构，也可以导入 .litematic、.schem、.nbt。",
+    "en": "A build pops up or assembles block by block while the camera circles it, cut open (no roof, no near walls) so you can see inside, then shrinks away. Pick a vanilla structure or import a .litematic, .schem or .nbt."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "structure",
+    "build",
+    "3d"
+  ],
+  "groups": [
+    {
+      "key": "structure",
+      "label": {
+        "zh-CN": "结构",
+        "en": "Structure"
+      }
+    },
+    {
+      "key": "cutaway",
+      "label": {
+        "zh-CN": "剖开",
+        "en": "Cutaway"
+      }
+    },
+    {
+      "key": "motion",
+      "label": {
+        "zh-CN": "动画",
+        "en": "Motion"
+      }
+    },
+    {
+      "key": "camera",
+      "label": {
+        "zh-CN": "镜头",
+        "en": "Camera"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "params": [
+    {
+      "key": "structure",
+      "type": "structure",
+      "label": {
+        "zh-CN": "结构",
+        "en": "Structure"
+      },
+      "hint": {
+        "zh-CN": "原版结构来自你的游戏文件；也可以导入 .litematic、.schem、.nbt。都没有时画一座小屋",
+        "en": "Vanilla structures come from your game files; you can also import .litematic, .schem or .nbt. With neither, a small hut is shown"
+      },
+      "group": "structure",
+      "default": "minecraft:trial_chambers/chamber/chamber_1"
+    },
+    {
+      "key": "cutRoof",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "去掉顶盖",
+        "en": "Remove roof"
+      },
+      "group": "cutaway",
+      "default": true
+    },
+    {
+      "key": "cutNearWalls",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "去掉朝镜头的墙",
+        "en": "Remove walls facing the camera"
+      },
+      "hint": {
+        "zh-CN": "镜头转过去时跟着换剖开的那一侧",
+        "en": "Follows the camera as it circles"
+      },
+      "group": "cutaway",
+      "default": true
+    },
+    {
+      "key": "cutDepth",
+      "type": "integer",
+      "label": {
+        "zh-CN": "剖开的厚度",
+        "en": "Cut depth"
+      },
+      "hint": {
+        "zh-CN": "去掉几层方块（格）",
+        "en": "How many block layers to remove"
+      },
+      "group": "cutaway",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "ui": "slider"
+    },
+    {
+      "key": "cutHeight",
+      "type": "number",
+      "label": {
+        "zh-CN": "显示高度",
+        "en": "Visible height"
+      },
+      "hint": {
+        "zh-CN": "只显示下面这一部分（1 是全部）",
+        "en": "Only show the lower part (1 shows all)"
+      },
+      "group": "cutaway",
+      "default": 1,
+      "min": 0.1,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "entrance",
+      "type": "enum",
+      "label": {
+        "zh-CN": "进入方式",
+        "en": "Entrance"
+      },
+      "group": "motion",
+      "default": "pop",
+      "options": [
+        {
+          "value": "pop",
+          "label": {
+            "zh-CN": "整体弹出",
+            "en": "Pop up"
+          }
+        },
+        {
+          "value": "build",
+          "label": {
+            "zh-CN": "一块块搭",
+            "en": "Build up"
+          }
+        }
+      ]
+    },
+    {
+      "key": "buildOrder",
+      "type": "enum",
+      "label": {
+        "zh-CN": "搭建顺序",
+        "en": "Build order"
+      },
+      "group": "motion",
+      "default": "layers",
+      "visibleWhen": {
+        "key": "entrance",
+        "equals": "build"
+      },
+      "ui": "pattern",
+      "options": [
+        {
+          "value": "layers",
+          "label": {
+            "zh-CN": "从下往上",
+            "en": "Bottom up"
+          },
+          "pattern": [
+            1,
+            1,
+            1,
+            1,
+            0.67,
+            0.67,
+            0.67,
+            0.67,
+            0.33,
+            0.33,
+            0.33,
+            0.33,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "value": "distance",
+          "label": {
+            "zh-CN": "由内向外",
+            "en": "Center out"
+          },
+          "pattern": [
+            1,
+            0.67,
+            0.67,
+            1,
+            0.67,
+            0,
+            0,
+            0.67,
+            0.67,
+            0,
+            0,
+            0.67,
+            1,
+            0.67,
+            0.67,
+            1
+          ]
+        },
+        {
+          "value": "order",
+          "label": {
+            "zh-CN": "按文件顺序",
+            "en": "File order"
+          },
+          "pattern": [
+            0,
+            0.07,
+            0.13,
+            0.2,
+            0.27,
+            0.33,
+            0.4,
+            0.47,
+            0.53,
+            0.6,
+            0.67,
+            0.73,
+            0.8,
+            0.87,
+            0.93,
+            1
+          ]
+        },
+        {
+          "value": "random",
+          "label": {
+            "zh-CN": "随机",
+            "en": "Random"
+          },
+          "pattern": [
+            0.67,
+            0,
+            1,
+            0.33,
+            0.33,
+            1,
+            0.67,
+            0,
+            1,
+            0.33,
+            0,
+            0.67,
+            0,
+            0.67,
+            0.33,
+            1
+          ]
+        },
+        {
+          "value": "build",
+          "label": {
+            "zh-CN": "按搭建时的顺序",
+            "en": "As built"
+          },
+          "pattern": [
+            0,
+            0,
+            0,
+            0,
+            0.33,
+            0.33,
+            0.67,
+            0.67,
+            0.67,
+            0.67,
+            0.67,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "key": "stepTime",
+      "type": "duration",
+      "label": {
+        "zh-CN": "每一步",
+        "en": "Per step"
+      },
+      "group": "motion",
+      "default": 0.12,
+      "min": 0.02,
+      "max": 2,
+      "visibleWhen": {
+        "key": "buildOrder",
+        "equals": "build"
+      }
+    },
+    {
+      "key": "buildStyle",
+      "type": "enum",
+      "label": {
+        "zh-CN": "每块怎么出现",
+        "en": "Block motion"
+      },
+      "group": "motion",
+      "default": "drop",
+      "visibleWhen": {
+        "key": "entrance",
+        "equals": "build"
+      },
+      "options": [
+        {
+          "value": "drop",
+          "label": {
+            "zh-CN": "落下",
+            "en": "Drop"
+          }
+        },
+        {
+          "value": "grow",
+          "label": {
+            "zh-CN": "长出来",
+            "en": "Grow"
+          }
+        }
+      ]
+    },
+    {
+      "key": "exit",
+      "type": "enum",
+      "label": {
+        "zh-CN": "退出方式",
+        "en": "Exit"
+      },
+      "group": "motion",
+      "default": "shrink",
+      "options": [
+        {
+          "value": "shrink",
+          "label": {
+            "zh-CN": "整体缩回",
+            "en": "Shrink"
+          }
+        },
+        {
+          "value": "unbuild",
+          "label": {
+            "zh-CN": "一块块拆",
+            "en": "Take apart"
+          }
+        }
+      ]
+    },
+    {
+      "key": "easing",
+      "type": "easing",
+      "label": {
+        "zh-CN": "缓动",
+        "en": "Easing"
+      },
+      "group": "motion",
+      "default": "backOut"
+    },
+    {
+      "key": "cameraMove",
+      "type": "enum",
+      "label": {
+        "zh-CN": "镜头",
+        "en": "Camera move"
+      },
+      "group": "camera",
+      "default": "orbit",
+      "options": [
+        {
+          "value": "orbit",
+          "label": {
+            "zh-CN": "环绕",
+            "en": "Orbit"
+          }
+        },
+        {
+          "value": "pushIn",
+          "label": {
+            "zh-CN": "推近",
+            "en": "Push in"
+          }
+        },
+        {
+          "value": "dive",
+          "label": {
+            "zh-CN": "俯冲",
+            "en": "Dive"
+          }
+        },
+        {
+          "value": "flyThrough",
+          "label": {
+            "zh-CN": "第一人称穿行",
+            "en": "Fly through"
+          }
+        }
+      ]
+    },
+    {
+      "key": "cameraEasing",
+      "type": "easing",
+      "label": {
+        "zh-CN": "镜头缓动",
+        "en": "Camera easing"
+      },
+      "group": "camera",
+      "default": "cubicInOut"
+    },
+    {
+      "key": "cameraPath",
+      "type": "cameraPath",
+      "label": {
+        "zh-CN": "路径点",
+        "en": "Path points"
+      },
+      "group": "camera",
+      "default": [],
+      "max": 16
+    },
+    {
+      "key": "angle",
+      "type": "angle",
+      "label": {
+        "zh-CN": "起始方向",
+        "en": "Start angle"
+      },
+      "group": "camera",
+      "default": 35,
+      "snap": 15
+    },
+    {
+      "key": "spin",
+      "type": "number",
+      "label": {
+        "zh-CN": "转过的角度",
+        "en": "Orbit"
+      },
+      "hint": {
+        "zh-CN": "整段时间里镜头绕结构转多少度",
+        "en": "How far the camera circles over the whole clip"
+      },
+      "group": "camera",
+      "default": 60,
+      "min": -360,
+      "max": 360,
+      "step": 5,
+      "unit": "°",
+      "ui": "slider"
+    },
+    {
+      "key": "elevation",
+      "type": "number",
+      "label": {
+        "zh-CN": "俯视角",
+        "en": "Elevation"
+      },
+      "group": "camera",
+      "default": 35,
+      "min": 0,
+      "max": 85,
+      "step": 1,
+      "unit": "°",
+      "ui": "slider"
+    },
+    {
+      "key": "zoom",
+      "type": "number",
+      "label": {
+        "zh-CN": "远近",
+        "en": "Zoom"
+      },
+      "group": "camera",
+      "default": 1,
+      "min": 0.5,
+      "max": 2.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.2,
+      "min": 0.2,
+      "max": 8
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.5,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6,
+      "min": 0.2,
+      "max": 4
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "随机种子",
+        "en": "Seed"
+      },
+      "group": "motion",
+      "default": 1,
+      "visibleWhen": {
+        "key": "buildOrder",
+        "equals": "random"
+      }
+    },
+    {
+      "key": "popSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "弹出音效",
+        "en": "Pop sound"
+      },
+      "group": "sound",
+      "default": "allay:whoosh"
+    },
+    {
+      "key": "buildSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "搭建音效",
+        "en": "Build sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.stone.place",
+      "visibleWhen": {
+        "key": "entrance",
+        "equals": "build"
+      }
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
+    }
+  ],
+  "presets": [
+    {
+      "key": "house-build",
+      "name": {
+        "zh-CN": "村庄小屋一块块搭起来",
+        "en": "Village house builds up"
+      },
+      "params": {
+        "structure": "minecraft:village/plains/houses/plains_small_house_1",
+        "entrance": "build",
+        "buildOrder": "layers",
+        "cutRoof": false,
+        "cutNearWalls": false,
+        "spin": 120
+      }
+    },
+    {
+      "key": "corridor-cutaway",
+      "name": {
+        "zh-CN": "试炼密室走廊剖面",
+        "en": "Trial chamber corridor cutaway"
+      },
+      "params": {
+        "structure": "minecraft:trial_chambers/corridor/entrance_3",
+        "cutHeight": 0.45,
+        "cutDepth": 2,
+        "elevation": 55,
+        "zoom": 1.2
+      }
+    },
+    {
+      "key": "spawner",
+      "name": {
+        "zh-CN": "蜘蛛刷怪笼",
+        "en": "Spider spawner"
+      },
+      "params": {
+        "structure": "minecraft:trial_chambers/spawner/melee/spider",
+        "cutRoof": false,
+        "cutNearWalls": false,
+        "zoom": 1.3
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

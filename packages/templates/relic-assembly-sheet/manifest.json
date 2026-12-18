@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.relic-assembly-sheet",
+  "version": "1.0.0",
+  "name": {"zh-CN":"珍藏制法单","en":"Relic Assembly Sheet"},
+  "description": {"zh-CN":"深褐色底以一道弧从下面升满画面，珍藏物品带着展示框和星级出场，标题逐字长出，右边的九格配方滑进来、逐格放入材料。","en":"A dark backdrop sweeps up with an arched edge; a relic item appears in a display frame with a star rating, the title grows in letter by letter, and a nine-slot recipe slides in and fills up."},
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui"
+  ],
+  "groups": [
+    {"key":"content","label":{"zh-CN":"内容","en":"Content"}},
+    {"key":"recipe","label":{"zh-CN":"配方","en":"Recipe"},"collapsed":true},
+    {"key":"look","label":{"zh-CN":"外观","en":"Look"}},
+    {"key":"layout","label":{"zh-CN":"位置","en":"Layout"}},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"subtitle","type":"text","label":{"zh-CN":"小标题","en":"Subtitle"},"hint":{"zh-CN":"可留空","en":"Can be empty"},"group":"content","default":{"zh-CN":"珍藏品","en":"RELICS"},"maxLength":40},
+    {"key":"subtitleFont","type":"font","label":{"zh-CN":"小标题字体","en":"Subtitle font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"title","type":"text","label":{"zh-CN":"标题","en":"Title"},"hint":{"zh-CN":"可留空","en":"Can be empty"},"group":"content","default":{"zh-CN":"自定义文字","en":"CUSTOM TEXT"},"maxLength":40},
+    {"key":"titleFont","type":"font","label":{"zh-CN":"标题字体","en":"Title font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"result","type":"item","label":{"zh-CN":"珍藏物品","en":"Relic item"},"group":"content","default":"minecraft:golden_axe"},
+    {"key":"stars","type":"number","label":{"zh-CN":"星级","en":"Stars"},"hint":{"zh-CN":"0–5，可以是半颗","en":"0–5, halves allowed"},"group":"content","default":3.5,"min":0,"max":5,"step":0.5},
+    {"key":"slot1","type":"item","label":{"zh-CN":"第 1 格","en":"Slot 1"},"group":"recipe","default":"minecraft:snowball"},
+    {"key":"slot2","type":"item","label":{"zh-CN":"第 2 格","en":"Slot 2"},"group":"recipe","default":"minecraft:firework_star"},
+    {"key":"slot3","type":"item","label":{"zh-CN":"第 3 格","en":"Slot 3"},"group":"recipe","default":"minecraft:popped_chorus_fruit"},
+    {"key":"slot4","type":"item","label":{"zh-CN":"第 4 格","en":"Slot 4"},"group":"recipe","default":"minecraft:chorus_fruit"},
+    {"key":"slot5","type":"item","label":{"zh-CN":"第 5 格","en":"Slot 5"},"group":"recipe","default":"minecraft:heart_of_the_sea"},
+    {"key":"slot6","type":"item","label":{"zh-CN":"第 6 格","en":"Slot 6"},"group":"recipe","default":"minecraft:ender_pearl"},
+    {"key":"slot7","type":"item","label":{"zh-CN":"第 7 格","en":"Slot 7"},"group":"recipe","default":"minecraft:prismarine_crystals"},
+    {"key":"slot8","type":"item","label":{"zh-CN":"第 8 格","en":"Slot 8"},"group":"recipe","default":"minecraft:ender_eye"},
+    {"key":"slot9","type":"item","label":{"zh-CN":"第 9 格","en":"Slot 9"},"group":"recipe","default":"minecraft:slime_ball"},
+    {"key":"titleColor","type":"color","label":{"zh-CN":"标题颜色","en":"Title colour"},"group":"look","default":"#FFC23A"},
+    {"key":"backdrop","type":"color","label":{"zh-CN":"底色","en":"Backdrop colour"},"group":"look","default":"#3E1607"},
+    {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
+    {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.3333333333333333,"min":0.1,"max":3},
+    {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":4.25,"min":0.1,"max":20},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.5333333333333333,"min":0.1,"max":3},
+    {"key":"sound","type":"sound","label":{"zh-CN":"物品音效","en":"Item sound"},"group":"sound","default":"minecraft:entity.item.pickup"},
+    {"key":"volume","type":"number","label":{"zh-CN":"物品音量","en":"Item volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"},
+    {"key":"popSound","type":"sound","label":{"zh-CN":"标题与放料音效","en":"Title and ingredient sound"},"group":"sound","default":"minecraft:ui.button.click"},
+    {"key":"popVolume","type":"number","label":{"zh-CN":"标题与放料音量","en":"Title and ingredient volume"},"group":"sound","default":0.08,"min":0,"max":1,"step":0.01},
+    {"key":"moveSound","type":"sound","label":{"zh-CN":"出入音效","en":"Entrance and exit sound"},"group":"sound","default":"minecraft:entity.player.attack.sweep"},
+    {"key":"moveVolume","type":"number","label":{"zh-CN":"出入音量","en":"Entrance and exit volume"},"group":"sound","default":0.15,"min":0,"max":1,"step":0.01}
+  ],
+  "timeline": {"segments":[{"param":"inDuration","label":{"zh-CN":"进入","en":"In"}},{"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},{"param":"outDuration","label":{"zh-CN":"退出","en":"Out"}}]},
+  "presets": [
+    {"key":"standard","name":{"zh-CN":"标准演示","en":"Standard take"},"params":{}},
+    {"key":"netherite","name":{"zh-CN":"下界合金五星","en":"Netherite five-star"},"params":{"result":"minecraft:netherite_axe","stars":5,"title":{"zh-CN":"下界战斧","en":"NETHER AXE"},"titleColor":"#C9B8FF","backdrop":"#1E1430"}}
+  ],
+  "defaultOutput": {"width":1920,"height":1080,"fps":60}
+}

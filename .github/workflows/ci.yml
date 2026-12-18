@@ -31,7 +31,7 @@ jobs:
     name: pnpm check
     runs-on: windows-latest
     # CI 的 WebGL 是软件渲染（WARP），引擎测试比显卡上慢二三十倍（tests/engine/software.ts）
-    timeout-minutes: ${{ inputs.check_removable && 180 || 90 }}
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

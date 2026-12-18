@@ -1,0 +1,258 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dropweight-curtain",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "坠物压幕",
+    "en": "Dropweight curtain"
+  },
+  "description": {
+    "zh-CN": "十六颗小心依次坠下，巨大的半心在剪辑点掠过镜头。可改用物品。",
+    "en": "Sixteen hearts fall in sequence before a giant half heart sweeps past the cut. Switch to a custom item if desired."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": [
+    "transition"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "useItem",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "改用物品",
+        "en": "Use an item"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "group": "content",
+      "default": "minecraft:iron_ingot",
+      "visibleWhen": {
+        "key": "useItem",
+        "equals": true
+      }
+    },
+    {
+      "key": "container",
+      "type": "texture",
+      "label": {
+        "zh-CN": "空心贴图",
+        "en": "Empty heart"
+      },
+      "group": "content",
+      "default": "minecraft:gui/sprites/hud/heart/container_hardcore",
+      "allowFile": true
+    },
+    {
+      "key": "half",
+      "type": "texture",
+      "label": {
+        "zh-CN": "半心贴图",
+        "en": "Half heart"
+      },
+      "group": "content",
+      "default": "minecraft:gui/sprites/hud/heart/hardcore_half",
+      "allowFile": true
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "满幕实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "实底颜色",
+        "en": "Backdrop color"
+      },
+      "group": "look",
+      "default": "#200202",
+      "visibleWhen": {
+        "key": "solidBackdrop",
+        "equals": true
+      }
+    },
+    {
+      "key": "impactLine",
+      "type": "number",
+      "label": {
+        "zh-CN": "触幕位置",
+        "en": "Impact line"
+      },
+      "group": "look",
+      "default": 0.74,
+      "min": 0.55,
+      "max": 0.85,
+      "step": 0.01
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 1.0833333333333333,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.06666666666666667,
+      "min": 0.06666666666666667,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.25,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "坠落",
+        "en": "Impact"
+      },
+      "group": "sound",
+      "default": "minecraft:block.note_block.basedrum"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "坠落音量",
+        "en": "Impact volume"
+      },
+      "group": "sound",
+      "default": 0.55,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "低位触幕",
+        "en": "Low impact"
+      },
+      "params": {
+        "impactLine": 0.83
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

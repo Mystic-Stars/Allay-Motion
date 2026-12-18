@@ -3,10 +3,13 @@
 import { compareVersionStrings, localize, type LocalizedString } from '@allay/template-sdk';
 import type { TemplateEntry } from '../../../shared/templates';
 
-/** manifest 的 tags 里表示所属组的词（docs/template-catalog.md 1.0、第 2 节）；这个顺序就是模板库里组的顺序，和目录的 A–H 一致 */
-export const TEMPLATE_GROUPS = ['blocks', 'items', 'ui', 'particles', 'text', 'channel', 'shader', 'seasonal'] as const;
+/**
+ * manifest 的 tags 里表示所属组的词（docs/template-catalog.md 1.0、第 2 节）；这个顺序就是模板库里组的顺序，和目录的 A–H 一致，
+ * 地下城主题模板（docs/template-catalog-dungeons.md 1.3）排在最后
+ */
+export const TEMPLATE_GROUPS = ['blocks', 'items', 'ui', 'particles', 'text', 'channel', 'shader', 'seasonal', 'dungeons'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
-/** 模板库里的组：八个之外再加一个“其他”（tags 里没有组名的模板，多半是用户自己的） */
+/** 模板库里的组：九个之外再加一个“其他”（tags 里没有组名的模板，多半是用户自己的） */
 export type LibraryGroup = TemplateGroup | 'other';
 export const LIBRARY_GROUPS: readonly LibraryGroup[] = [...TEMPLATE_GROUPS, 'other'];
 

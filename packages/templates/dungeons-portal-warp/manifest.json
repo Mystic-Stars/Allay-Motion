@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-portal-warp",
+  "version": "1.0.0",
+  "name": { "zh-CN": "传送", "en": "Warp Out" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：画面下方地上的传送光圈亮起，光柱升起、光点往上飘，旋涡从光圈卷起、收紧铺满画面（营地和关卡之间传送的那种）；退出时旋涡从中间散开。",
+    "en": "Minecraft Dungeons style: a teleport circle lights up on the ground, a pillar of light rises with drifting sparks, and a vortex spins up from the circle until it fills the frame (like warping between camp and missions); on the way out it opens from the middle."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["dungeons", "teleport", "vortex"],
+  "groups": [
+    { "key": "look", "label": { "zh-CN": "样子", "en": "Look" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "color", "type": "color", "label": { "zh-CN": "光的颜色", "en": "Light color" }, "hint": { "zh-CN": "光圈、光柱和旋涡中心（凭记忆是蓝紫色）", "en": "The circle, pillar and vortex centre (blue-violet from memory)" }, "group": "look", "default": "#9FD8FF" },
+    { "key": "outerColor", "type": "color", "label": { "zh-CN": "旋涡颜色", "en": "Vortex color" }, "group": "look", "default": "#6A4BD8" },
+    { "key": "deepColor", "type": "color", "label": { "zh-CN": "旋涡暗部", "en": "Vortex shade" }, "group": "look", "default": "#1A1050" },
+    { "key": "swirl", "type": "number", "label": { "zh-CN": "转速", "en": "Spin speed" }, "hint": { "zh-CN": "旋涡的花纹每秒转过的弧度", "en": "Radians per second the vortex pattern turns" }, "group": "look", "default": 3, "min": 0, "max": 12, "step": 0.1 },
+    { "key": "ringSize", "type": "number", "label": { "zh-CN": "光圈大小", "en": "Circle size" }, "group": "look", "default": 1, "min": 0.4, "max": 2, "step": 0.05, "ui": "slider" },
+    { "key": "particles", "type": "number", "label": { "zh-CN": "光点多少", "en": "Sparks" }, "hint": { "zh-CN": "0 是没有", "en": "0 for none" }, "group": "look", "default": 0.6, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "hint": { "zh-CN": "光点的排法", "en": "How the sparks are placed" }, "group": "look", "default": 1 },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "蓄力和卷起", "en": "Charge and spin up" }, "hint": { "zh-CN": "前六成是光圈、光柱亮起，后四成旋涡铺满", "en": "The first 60% lights the circle and pillar; the rest spins the vortex up to fill the frame" }, "group": "timing", "default": 1.6, "min": 0.3, "max": 6 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "铺满", "en": "Covered" }, "hint": { "zh-CN": "剪辑点在这段的中间", "en": "The cut is in the middle of this" }, "group": "timing", "default": 0.3, "min": 0.05, "max": 5 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "散开", "en": "Open" }, "group": "timing", "default": 0.8, "min": 0.1, "max": 5 },
+    { "key": "chargeSound", "type": "sound", "label": { "zh-CN": "蓄力音效", "en": "Charge sound" }, "hint": { "zh-CN": "光圈亮起时；用 Java 版重生锚充能声代替", "en": "As the circle lights; the Java Edition respawn anchor charge stands in" }, "group": "sound", "default": "minecraft:block.respawn_anchor.charge" },
+    { "key": "warpSound", "type": "sound", "label": { "zh-CN": "传送音效", "en": "Warp sound" }, "hint": { "zh-CN": "旋涡卷起时；用 Java 版下界传送门的声音代替", "en": "As the vortex spins up; the Java Edition nether portal sound stands in" }, "group": "sound", "default": "minecraft:block.portal.trigger" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "蓄力和卷起", "en": "Charge" } },
+      { "param": "hold", "label": { "zh-CN": "铺满", "en": "Covered" } },
+      { "param": "outDuration", "label": { "zh-CN": "散开", "en": "Open" } }
+    ]
+  },
+  "presets": [
+    { "key": "nether", "name": { "zh-CN": "下界的红", "en": "Nether red" }, "params": { "color": "#FFC07A", "outerColor": "#D2382A", "deepColor": "#3A0A0A" } },
+    { "key": "end", "name": { "zh-CN": "末地的绿", "en": "End green" }, "params": { "color": "#C9FFE0", "outerColor": "#2E9C7A", "deepColor": "#08201E", "swirl": 5 } },
+    { "key": "quick", "name": { "zh-CN": "快速", "en": "Quick" }, "params": { "inDuration": 0.8, "hold": 0.15, "outDuration": 0.5, "particles": 0.3 } }
+  ]
+}

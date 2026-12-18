@@ -18,6 +18,9 @@ import type { FileGrants } from '../file-grants';
 import type { Logger } from '../logger';
 import { writeJsonAtomic } from '../settings-store';
 import { z } from 'zod';
+import { UserVideoStore } from '../resources/videos';
+import { SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
+import { UserSkinStore } from '../resources/skins';
 
 type Json = ProjectData['params'][string];
 
@@ -32,6 +35,8 @@ export interface ProjectServiceOptions {
   userDataDir: string;
   appVersion: string;
   grants: FileGrants;
+  skins?: UserSkinStore;
+  videos?: UserVideoStore;
   log: Logger;
 }
 
@@ -44,7 +49,32 @@ export class ProjectService {
   private loaded: Promise<void> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly opts: ProjectServiceOptions) {}
+  private readonly skins: UserSkinStore;
+  private readonly videos: UserVideoStore;
+
+  constructor(private readonly opts: ProjectServiceOptions) {
+    this.videos = opts.videos ?? new UserVideoStore(opts.userDataDir);
+    this.skins = opts.skins ?? new UserSkinStore(opts.userDataDir);
+  }
+
+  private async missingRefs(data: ProjectData, type: 'skin' | 'video'): Promise<{ key: string; id: string }[]> {
+    const refs = new Map<string, Set<string>>();
+    const collect = (key: string, value: unknown) => {
+      const ref = type === 'skin' ? SkinValueSchema.safeParse(value).data : VideoValueSchema.safeParse(value).data;
+      if (!ref || !('id' in ref)) return;
+      const keys = refs.get(ref.id) ?? new Set<string>();
+      keys.add(key);
+      refs.set(ref.id, keys);
+    };
+    for (const [key, value] of Object.entries(data.params)) collect(key, value);
+    for (const param of data.animation?.params ?? []) if (param.type === type) collect(param.key, param.default);
+    const missing: { key: string; id: string }[] = [];
+    for (const [id, keys] of refs) {
+      if (await (type === 'skin' ? this.skins.read(id) : this.videos.has(id))) continue;
+      for (const key of keys) missing.push({ key, id });
+    }
+    return missing;
+  }
 
   private get recentsFile(): string {
     return join(this.opts.userDataDir, 'recents.json');
@@ -164,7 +194,7 @@ export class ProjectService {
       resourceHint: file.resourceHint,
       ...(animation ? { animation } : {}),
     };
-    return { ok: true, handle, name, data, missingFiles };
+    return { ok: true, handle, name, data, missingFiles, missingSkins: await this.missingRefs(data, 'skin'), missingVideos: await this.missingRefs(data, 'video') };
   }
 
   openRecent(id: string): Promise<ProjectOpenResult> {

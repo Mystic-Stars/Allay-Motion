@@ -74,6 +74,10 @@ export function payloadBuffers(payload: ResourcePayload): ArrayBuffer[] {
     }
   } else if (payload.kind === 'bdf') views.push(payload.codepoints, payload.metrics, payload.offsets, payload.bits);
   else if (payload.kind === 'vector') views.push(payload.data);
+  else if (payload.kind === 'structure') {
+    const blocks = (payload.data as { blocks?: unknown } | null)?.blocks;
+    if (ArrayBuffer.isView(blocks)) views.push(blocks);
+  }
   // 'sound'（音效变体表）是普通对象，没有可转移的缓冲
   const set = new Set<ArrayBuffer>();
   for (const v of views) if (v.buffer instanceof ArrayBuffer) set.add(v.buffer);
@@ -84,7 +88,7 @@ export class EngineHost {
   readonly mode: EngineMode;
   private readonly worker: Worker;
   private readonly api: Comlink.Remote<EngineApi>;
-  private readonly timeouts: WatchdogTimeouts;
+  private timeouts: WatchdogTimeouts;
   private deadError: EngineUnresponsiveError | EngineCrashedError | null = null;
   private released = false;
   private rejectDeath!: (error: Error) => void;
@@ -132,6 +136,11 @@ export class EngineHost {
 
   get dead(): boolean {
     return this.deadError !== null;
+  }
+
+  /** 改看门狗时限，之后发起的调用生效（端到端测试在软件渲染下放宽用；产品不调用） */
+  setTimeouts(timeouts: Partial<WatchdogTimeouts>): void {
+    this.timeouts = { ...this.timeouts, ...timeouts };
   }
 
   /**

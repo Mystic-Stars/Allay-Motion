@@ -58,6 +58,9 @@ export interface MathHelpers {
   smoothstep(edge0: number, edge1: number, x: number): number;
 }
 
+/** 贴图放大时的过滤：像素画用 nearest（默认），非像素画用 linear（docs/04-templates.md 4.5） */
+export type TextureFilter = 'nearest' | 'linear';
+
 export interface SetupContext {
   THREE: typeof THREE;
   params: Readonly<ParamValues>;
@@ -67,20 +70,79 @@ export interface SetupContext {
   setCamera(camera: THREE.Camera): void;
   createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera;
   resources: {
-    /** 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放 */
-    texture(id: string): Promise<THREE.Texture>;
+    /**
+     * 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放。
+     * filter：放大时的过滤，'nearest'（默认，像素画放大后是清楚的方块）或 'linear'（非像素画的贴图，例如手绘风格的界面框、图标，
+     * 放大后平滑）。缩小时两种都用多级纹理。同一张贴图两种过滤会得到两个不同的贴图对象
+     */
+    texture(id: string, opts?: { filter?: TextureFilter }): Promise<THREE.Texture>;
     /**
      * 可选贴图：资源栈里没有时返回 null，不记警告。用来按游戏版本依次试几个路径
      * （例如先试 1.20.2 起的 gui/sprites/…，没有再退回旧的图集），或者在缺素材时换一种画法
      */
-    texture(id: string, opts: { optional: true }): Promise<THREE.Texture | null>;
+    texture(id: string, opts: { optional: true; filter?: TextureFilter }): Promise<THREE.Texture | null>;
+    /**
+     * 可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，
+     * 不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图
+     */
+    block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle | null>;
     /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告 */
     block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>;
+    /**
+     * 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图）
+     * 在资源栈里不全时返回 null，不记警告
+     */
+    item(id: string, opts: { optional: true }): Promise<ItemHandle | null>;
     /** 物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告 */
     item(id: string): Promise<ItemHandle>;
+    /**
+     * 贴图的 .mcmeta 动画（同步，setup 和 update 里都能调）：在自己的着色器里采样动画贴图时，按它算 t 时刻取哪一帧。
+     * 不是动画贴图（没有 .mcmeta 动画、占位图、不是 texture() 给的贴图）时为 null
+     */
+    animation(texture: THREE.Texture): TextureAnimation | null;
+    /**
+     * 可选结构（docs/structures.md 6.2）：结构不存在（这台电脑上没有这个导入的结构、没有原版素材）、读不了或超出网格预算时
+     * 返回 null，不记警告。模板据此换一种画法
+     */
+    structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;
+    /** 结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因 */
+    structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;
+    /** 仅在 setup 中 await。用资源栈的放置模型搭建结构，缺模型的格子显示黑紫占位并记入 warnings。 */
+    buildStructure(input: StructureInput, opts?: StructureOptions): Promise<StructureHandle>;
+    /**
+     * 玩家模型（皮肤的头、身体、手臂、腿和外套层，游戏实体的明暗）。skin 可以直接是 skin 参数的值（皮肤库里的用户皮肤或默认皮肤），
+     * 也可以是贴图 ID；null 是粗手臂的默认皮肤。默认皮肤运行时从资源栈取（粗手臂 entity/player/wide/steve，细手臂 entity/player/slim/alex）。
+     * 旧版 64 × 32 皮肤照游戏补成 64 × 64。细手臂默认跟着皮肤的 model，opts.slim 可以改。
+     * 用户皮肤不在了（被删了）时用同一种手臂的默认皮肤并记一条警告（工程里的引用不动）；
+     * 默认皮肤或贴图取不到时，可选的返回 null、不记警告。opts.hideBody 为 true 时跳过皮肤读取，只显示装备。
+     */
+    player(skin: PlayerSkin, opts: PlayerOptions & { optional: true }): Promise<PlayerHandle | null>;
+    /** 玩家模型；皮肤取不到时用占位贴图并记一条警告 */
+    player(skin: PlayerSkin, opts?: PlayerOptions): Promise<PlayerHandle>;
+    /**
+     * 生物和实体渲染的方块（箱子、潜影盒、头颅、床、旗帜、盾牌、潮涌核心、饰纹陶罐、钟、铜傀儡雕像）的模型（F5）：id 如 'minecraft:zombie'、'minecraft:chest'、'minecraft:dragon_head'、'minecraft:bed'、'minecraft:banner'、'minecraft:shield'、'minecraft:copper_golem_statue'（变种是姿势，氧化了的写 'exposed/sitting'），变种见 EntityOptions.variant，玩家头的皮肤见 EntityOptions.skin，旗帜、盾牌的图案见 EntityOptions.patterns，人形怪的盔甲见 EntityOptions.armor，手里拿的东西见 EntityOptions.items。
+     * 贴图运行时从资源栈取（用户游戏的原版素材）。不认识的 id 或变种：可选的返回 null，否则装载失败；
+     * 贴图取不到时：可选的返回 null、不记警告，否则用占位贴图并记一条警告
+     */
+    entity(id: string, opts: EntityOptions & { optional: true }): Promise<EntityHandle | null>;
+    /** 实体模型；贴图取不到时用占位贴图并记一条警告 */
+    entity(id: string, opts?: EntityOptions): Promise<EntityHandle>;
   };
-  text: { create(opts: TextOptions): TextObject };
+  text: {
+    create(opts: TextOptions): TextObject;
+    /**
+     * 取字形的像素（同步）：和 create 同一套排版、字体和退回，返回内容框里每一格有没有墨（TextBitmap）。
+     * 只算正文：粗体、删除线算墨（下划线画在内容框下面，不在结果里）；阴影、描边不算；斜体不错切；乱码字按原字形。
+     * 用来拿文字拼方块、粒子这类效果
+     */
+    rasterize(opts: TextRasterOptions): TextBitmap;
+  };
   sprite: { create(texture: THREE.Texture, opts?: SpriteOptions): SpriteObject };
+  /**
+   * 离屏合成（预合成、轨道遮罩；docs/02-engine.md 2.12）：一组子对象先画进引擎管的离屏缓冲，再作为一个平面显示，
+   * 整体不透明度、混合方式、遮罩作用在压平之后的结果上。只能在 setup 里创建
+   */
+  compositions: CompositionApi;
   random(key?: string): Rng;
   noise2D(x: number, y: number, key?: string): number;
   ease: EaseLibrary;
@@ -103,6 +165,37 @@ export interface AudioCueOptions {
   position?: { x: number; y: number; z: number };
 }
 
+/**
+ * 动画贴图（.mcmeta）：整张图按行优先排着若干帧。引擎给的贴图是整张图、各帧原样，引擎自己的材质（精灵、方块、物品）
+ * 按 t 自动播放。自己写着色器时：uv = offset(帧) + 帧内坐标（0–1）× repeat；interpolate 的贴图再按 mix 混合下一帧：
+ * mix(texture(tex, offset(index) + f × repeat), texture(tex, offset(next) + f × repeat), mix)。
+ * 引擎自己播放时在 8 位 sRGB 值上混（同游戏），着色器里采样出来是线性值，混出来的中间调和引擎的会差一两个 8 位值。
+ */
+export interface TextureAnimation {
+  /** 一帧的宽高（像素） */
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+  /** 图里的帧数 */
+  readonly frameCount: number;
+  /** .mcmeta 的 interpolate：两帧之间按游戏刻混合 */
+  readonly interpolate: boolean;
+  /** 一帧占整张贴图的比例（UV） */
+  readonly repeat: readonly [number, number];
+  /** 第 index 帧左下角的 UV（three 的 UV，v 向上）；index 是图里的帧序号，越界抛 RangeError */
+  offset(index: number): [number, number];
+  /** t 时刻（秒）的帧：t 的纯函数，和引擎自己播放时一致 */
+  frameAt(t: number): TextureFrame;
+}
+
+export interface TextureFrame {
+  /** 显示的帧（图里的序号） */
+  index: number;
+  /** interpolate 时是播放序列里的下一帧，否则同 index */
+  next: number;
+  /** next 的权重（0 ≤ mix < 1）：interpolate 时每个游戏刻（1/20 秒）跳一次，帧内第 0 刻是 0；否则恒为 0 */
+  mix: number;
+}
+
 /** 方块的六个面：上、下、北（-z）、南（+z，朝向默认相机）、东（+x）、西（-x） */
 export type BlockFace = 'up' | 'down' | 'north' | 'south' | 'east' | 'west';
 
@@ -117,6 +210,192 @@ export interface BlockHandle {
   faceTexture(face: BlockFace): THREE.Texture;
 }
 
+export type PlayerPartName = 'head' | 'body' | 'rightArm' | 'leftArm' | 'rightLeg' | 'leftLeg';
+
+/** 一个部件的转动（度，在玩家自己的坐标里：x 往前抬手为负，y 左右，z 侧摆） */
+export interface PartRotation {
+  x?: number;
+  y?: number;
+  z?: number;
+}
+
+/**
+ * 玩家的姿势（度）：bodyYaw 是整个人的朝向（和游戏的 yaw 一样：0 朝南 +z，90 朝西 −x）；headYaw、headPitch 是头相对身体的转动
+ * （低头为正）；parts 是各部件额外的转动
+ */
+export interface PlayerPose {
+  bodyYaw?: number;
+  headYaw?: number;
+  headPitch?: number;
+  parts?: Partial<Record<PlayerPartName, PartRotation>>;
+  /**
+   * 穿着鞘翅时翅膀张开的程度（0–1）：0 是站着时收拢的样子（默认），1 是平飞时完全张开；中间的值照游戏线性插值
+   * （游戏里俯冲越陡越收拢：张开程度 = 1 − (下降速度在速度里的比例)^1.5）。没穿鞘翅时不起作用
+   */
+  elytraSpread?: number;
+  /**
+   * 蹲下（游戏的潜行姿势）：身体前倾、头和手臂跟着下来、腿往后，整个人矮 2 像素；pose.parts 的转动加在蹲下的姿势上。
+   * 穿着鞘翅时翅膀换成蹲下的样子（这时 elytraSpread 不起作用，同游戏）
+   */
+  crouch?: boolean;
+}
+
+/** ctx.resources.player() 的选项 */
+/** player() 的皮肤：skin 参数的值、贴图 ID，或 null（粗手臂的默认皮肤） */
+export type PlayerSkin = string | { source: 'default'; model: 'wide' | 'slim' } | { source: 'user'; id: string; model: 'wide' | 'slim' } | null;
+export interface PlayerOptions {
+  /** 细手臂（3 像素宽，Alex 那种）；默认 false */
+  slim?: boolean;
+  /** 一开始的姿势 */
+  pose?: PlayerPose;
+  /** 只展示装备，保留姿势和脚底原点，不读取皮肤或创建身体网格。默认 false。 */
+  hideBody?: boolean;
+  /** 盔甲（头盔、胸甲、护腿、靴子），贴图运行时从资源栈取；取不到的那件跳过并记一条警告 */
+  armor?: PlayerArmor;
+  /** 手里拿的东西（右手是主手）；拿着东西的那只手按游戏的 ITEM 姿势往前抬 18°（加在 pose.parts 上） */
+  items?: HeldItems;
+}
+
+/** 手里拿的一件物品：物品 ID（带命名空间，如 'minecraft:iron_sword'），或 { id, enchanted }（enchanted 不写时按物品自带的光效，同 item().single 的 glint） */
+export type HeldItem = string | { id: string; enchanted?: boolean };
+/** 两只手里的东西：mainHand 在右手（游戏默认的主手），offHand 在左手。物品按资源栈里的物品模型画（盾牌、旗帜、头颅这些按实体模型），放法照游戏的第三人称 */
+export interface HeldItems {
+  mainHand?: HeldItem;
+  offHand?: HeldItem;
+}
+
+/** 盔甲材质（海龟壳只有头盔；鞘翅只能穿在胸部，代替胸甲，翅膀的张开程度见 PlayerPose.elytraSpread） */
+export type ArmorMaterial = 'leather' | 'chainmail' | 'iron' | 'gold' | 'diamond' | 'netherite' | 'copper' | 'turtle_scute' | 'elytra';
+/** 一件盔甲：材质名，或带染色、附魔的写法（color 是 #RRGGBB，只对皮革有效，默认 #A06540；enchanted 为真时有附魔光效） */
+export type ArmorPiece = ArmorMaterial | { material: ArmorMaterial; color?: string; enchanted?: boolean };
+export interface PlayerArmor {
+  /**
+   * 头上：盔甲（材质名或 { material, … }），或戴在头上的物品 { item }（游戏里头盔和头颅、雕刻过的南瓜是同一个槽）——
+   * 头颅（'minecraft:zombie_head' 这些）按头颅模型放大 1.1875 倍，别的物品按物品模型的 head 视角（同游戏的 CustomHeadLayer）
+   */
+  head?: ArmorPiece | { item: HeldItem };
+  chest?: ArmorPiece;
+  legs?: ArmorPiece;
+  feet?: ArmorPiece;
+}
+
+/** 玩家模型：object 加进场景（1 格 = 1 单位，脚底中心在原点，y 朝上）；setPose 随时改姿势（在 update 里按 t 算） */
+export interface PlayerHandle {
+  readonly object: THREE.Group;
+  setPose(pose: PlayerPose): void;
+  /** 站着时手臂的轻微摆动（游戏的样子），age 是 tick 数（t × 20）；返回的转动可以放进 pose.parts */
+  idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation };
+}
+
+/** ctx.resources.entity() 的选项 */
+export interface EntityOptions {
+  /** 变种（箱子 'normal'、'trapped'、'christmas'、'ender'、铜箱子；潜影盒、潜影贝的 16 种颜色或 'default'；床、旗帜是 16 种颜色，盾牌是 'default'（没有图案）或底色）；不写时用第一个 */
+  variant?: string;
+  /** 幼年：有专门幼年模型的生物按幼年的模型和贴图画（游戏里的大小），别的整体缩小一半 */
+  baby?: boolean;
+  /** 染色（#RRGGBB）：羊毛的颜色 */
+  color?: string;
+  /**
+   * 旗帜（minecraft:banner、minecraft:wall_banner）、盾牌（minecraft:shield，变种是底色时）的图案，按顺序叠在底色上，最多 16 层。
+   * pattern 是图案名（'stripe_bottom'、'creeper'…，贴图在 entity/banner/ 或 entity/shield/ 下），color 是 16 种染料的名字（'red'、'light_blue'…）
+   */
+  patterns?: readonly { pattern: string; color: string }[];
+  /** 玩家头（minecraft:player_head）的皮肤，取值和 player() 的一样；不写是默认的粗手臂皮肤。别的实体不认这一项 */
+  skin?: PlayerSkin;
+  /**
+   * 盔甲，写法同 player() 的 armor：人形的怪（僵尸、尸壳、溺尸、僵尸村民、巨人，骷髅、流浪者、沼骸、凋灵骷髅、焦骸，猪灵、猪灵蛮兵、僵尸猪灵）按各自的盔甲网格穿上，
+   * 跟着部件动；别的实体不认这一项（记一条警告）
+   */
+  armor?: PlayerArmor;
+  /**
+   * 手里拿的东西（右手是主手），放法照游戏的 ItemInHandLayer：人形的怪（僵尸、骷髅、猪灵几家、僵尸村民）和灾厄村民一家；
+   * 手臂姿势照各自的渲染器（僵尸照旧平举；骷髅 aggressive 时主手拿弓就端弓，控制量 bow 跟着手里的物品，pose.controls 写了以写的为准；
+   * 灾厄村民、猪灵的手势仍用 armPose）。卫道士只在 armPose 不是交叉时、唤魔者只在施法时、幻术师只在施法或拉弓时画手里的东西（同游戏）。
+   * 狐狸、海豚叼在嘴里，熊猫坐着时抱在爪子里（只认 mainHand，按物品掉在地上的样子画）。别的实体不认这一项（记一条警告）
+   */
+  items?: HeldItems;
+  pose?: EntityPose;
+  optional?: boolean;
+}
+
+/** 实体的姿势：模板在 update(t) 里按 t 算好再给（不按真实时间自己动） */
+export interface EntityPose {
+  /** 身体朝向（度，顺时针，0 时正面朝 +z） */
+  yaw?: number;
+  /** 有名字的控制量（见 handle.controls）：箱子 lid、潜影盒 open、潜影贝 peek（0–1）；生物 headYaw、headPitch（度）、walk（走路的相位，走过的格数左右）、walkAmount（0–1） */
+  controls?: Readonly<Record<string, number>>;
+  /** 在控制量算出的姿势上再加的部件转动（度，部件名见 handle.parts） */
+  parts?: Readonly<Record<string, PartRotation>>;
+  /** 受伤的红色（0–1） */
+  hurt?: number;
+}
+
+/** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */
+export interface EntityHandle {
+  readonly id: string;
+  readonly variant: string;
+  readonly object: THREE.Group;
+  readonly parts: readonly string[];
+  readonly controls: readonly string[];
+  setPose(pose: EntityPose): void;
+}
+
+/** 即时结构。使用与导入结构相同的尺寸、状态、方块实体和绘制预算。 */
+export interface StructureInput {
+  /** 格数 X、Y、Z。每轴 1–1024，体积不超过 256³。 */
+  size: readonly [number, number, number];
+  /** 第 0 项必须是空气。例：['air', 'oak_stairs[facing=east,half=bottom]']。 */
+  palette: readonly string[];
+  /** 恰好 X × Y × Z 个调色板下标，格 (x,y,z) 的下标为 (y * Z + z) * X + x。 */
+  blocks: ArrayLike<number>;
+  /** 每格至多一项，data 使用导入结构的方块实体白名单，例如 { kind: 'chest' }。 */
+  blockEntities?: readonly { index: number; data: Readonly<Record<string, unknown>> }[];
+}
+
+/** ctx.resources.structure() 和 buildStructure() 的选项 */
+export interface StructureOptions {
+  /** 面明暗，默认 true */
+  shading?: boolean;
+  /** 再隐藏这些方块名（例如 'minecraft:water'） */
+  hide?: readonly string[];
+  /**
+   * 剖开看（docs/structures.md 13.7）：不剔除方块之间互相挡住的面，用 setBlock 藏起一部分方块（顶盖、近处的墙、某层以上）时
+   * 露出来的是里面方块的面而不是空洞。三角形大约多 3–6 倍，默认 false
+   */
+  cutaway?: boolean;
+}
+
+/** 结构（导入的 .litematic、.schem、.nbt 或原版结构；docs/structures.md 6.2） */
+export interface StructureHandle {
+  readonly id: string;
+  /** 格数 X、Y、Z */
+  readonly size: readonly [number, number, number];
+  /** 画出来的方块数（不含空气、隐藏的、一个面都看不见的） */
+  readonly blockCount: number;
+  /** 解析和烘焙的提示（隐藏了哪些方块、哪些用了近似画法） */
+  readonly warnings: readonly string[];
+  /** 整个结构的网格：原点在结构的最小角，1 格 = 1 单位。每次调用给一个新的对象，几何体和贴图共享 */
+  mesh(): StructureMesh;
+  /**
+   * 第 i 个方块（0 ≤ i < blockCount）的格坐标、方块名和搭建时的步号；按 y、z、x 递增的顺序，只读、同步。
+   * step 是在结构编辑器里搭的第几步（从 1 起，同一步放下的方块步号相同）；导入的、原版的结构不知道，为 0
+   */
+  block(i: number): { x: number; y: number; z: number; name: string; step: number };
+}
+
+/** 结构的网格。逐方块的变换和 BlockInstances 一样：改完一帧里所有的方块后调用一次 commit */
+export interface StructureMesh {
+  /** 加到场景里 */
+  object: THREE.Object3D;
+  /** 第 i 个方块相对原位的平移（格）、绕方块中心的等比缩放（0 时看不见）、不透明度（0–1，默认 1） */
+  setBlock(index: number, offset: readonly [number, number, number], scale: number, opacity?: number): void;
+  /** 整体不透明度（0–1） */
+  setOpacity(opacity: number): void;
+  commit(): void;
+  /** 释放这个网格自己的逐方块数据（几何体和贴图归引擎管） */
+  dispose(): void;
+}
+
 export interface BlockInstances {
   /** 加到场景里 */
   object: THREE.Object3D;
@@ -129,9 +408,24 @@ export interface BlockInstances {
   commit(): void;
 }
 
-/** 物品：高度为 1，厚度为 1/16，中心在原点 */
+/**
+ * 物品。kind 是 'block' 时这个 ID 不在物品目录里、按方块渲染（方块目录里的方块）；其余是 'item'（物品目录里的物品，
+ * 以及两份目录里都没有、用占位图的 ID）。
+ */
 export interface ItemHandle {
-  single(): THREE.Object3D;
+  readonly kind: 'block' | 'item';
+  /**
+   * view 省略或为 'model'：物品是高度为 1、厚度为 1/16、中心在原点的平面物品；方块是边长为 1 的立方体（同 BlockHandle.single()）。
+   *
+   * view 为 'gui'：游戏物品栏、快捷栏、合成格里的画法，物品格子（16 像素）的边长为 1，中心在原点，正对默认相机（−z 方向看）。
+   * 平面物品和 'model' 相同；方块是斜视角的小方块：按游戏的 display.gui 绕 X 轴 30°、绕 Y 轴 225°（看得见顶、东、北三面），
+   * 缩到 0.625，三面明暗按游戏界面里的光照（顶 1、左 0.65、右 0.4，sRGB 系数）。返回的是一个 Group，
+   * 模板设它的位置、缩放、朝向不会盖掉里面的视角。游戏的界面是正交投影（同默认相机）；换成透视相机时方块会略有透视。
+   *
+   * glint：附魔光效（游戏的样子：光效贴图斜着滚动、叠加上去，随模板时间 t 走）。不写时按物品自带的：附魔金苹果、附魔书、
+   * 成书、附魔之瓶、下界之星、末影水晶、调试棒默认就有。没有原版素材时不画光效。
+   */
+  single(opts?: { view?: 'model' | 'gui'; glint?: boolean }): THREE.Object3D;
 }
 
 /**
@@ -153,8 +447,30 @@ export interface FontStyle {
   outline?: string | null;
 }
 
-export interface TextOptions {
+/**
+ * 一段文字里的一段（ctx.text.create 的 text 给数组时）：各段按顺序接在一起排版、换行，各用各的颜色和样式，
+ * 相当于游戏聊天格式码 §0–§f、§l、§o、§n、§m、§k。段里没写的字段取整段的（TextOptions 的 color 和样式、font 对象里的样式）。
+ * 阴影、描边只能整段设；阴影颜色按各段自己的颜色算（× 1/4）。
+ */
+export interface TextSpan {
   text: string;
+  /** #RRGGBB */
+  color?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  /**
+   * 乱码字（§k）：每个游戏刻（floor(t × 20)）把每个字换成一个前进宽度相同的字形（在可见 ASCII 里挑），
+   * 由模板实例的种子和刻决定，是 t 的纯函数；排版和宽度不变。只对位图字体（资源栈字体、内嵌 Unifont、导入的 BDF）生效，
+   * 系统字体和导入的矢量字体照原样画
+   */
+  obfuscated?: boolean;
+}
+
+export interface TextOptions {
+  /** 一段文字，或者分段数组（TextSpan，最多 1000 段；整段最多 10000 个字符，多的截掉） */
+  text: string | readonly TextSpan[];
   /** 一个字体像素对应多少设计单位 */
   size: number;
   /** #RRGGBB，默认白色 */
@@ -179,6 +495,35 @@ export interface TextOptions {
   strikethrough?: boolean;
   /** 描边颜色 #RRGGBB */
   outline?: string | null;
+  /**
+   * 描边画几个方向（有描边时才有用）：8（默认）是周围一圈 8 个方向，发光墨囊告示牌的画法；
+   * 4 是上下左右各偏 1 个字体像素，字形的外角缺一个像素，游戏画经验等级数字的画法。别的值抛 RangeError
+   */
+  outlineDirections?: 4 | 8;
+  /**
+   * true 时每个输出像素只按它的中心取一次样（游戏的画法）：字边落在半个输出像素上时
+   * （奇数界面缩放下的 Unifont、半个字体像素的阴影和粗体、位置不在整像素上）是硬边，不被抗锯齿成半透明，
+   * 笔画宽度会像游戏里一样 2、3 个像素不均匀。默认 false（边缘按覆盖面积抗锯齿）
+   */
+  crisp?: boolean;
+}
+
+export interface TextRasterOptions extends TextOptions {
+  /**
+   * 每个字体像素切成几格：1（默认，一格一个字体像素；内嵌 Unifont 的半像素字形按 2 × 2 里至少一半有墨算）或
+   * 2（一格半个字体像素：内嵌 Unifont 的中日韩字形按它自己的 16 × 16 点阵，位图字的每个像素是 2 × 2 格）。
+   * 系统字体和导入的矢量字体按每格一个画布像素画出来、alpha 过半算有墨
+   */
+  cells?: 1 | 2;
+}
+
+/** 文字的墨迹：内容框（和 TextObject 的 width、height 同一个框）切成的格子。一格是 size ÷ cells 设计单位 */
+export interface TextBitmap {
+  /** 格数 */
+  width: number;
+  height: number;
+  /** width × height 个，行优先、第一行是顶部；1 有墨，0 没有 */
+  data: Uint8Array;
 }
 
 /** 文字对象。原点：水平方向按 align（左边、中点、右边），垂直方向在整段文字的中线 */
@@ -195,6 +540,16 @@ export interface SpriteOptions {
   nineSlice?: [number, number, number, number];
   /** 一个贴图像素对应多少设计单位，默认 1 */
   pixelSize?: number;
+  /**
+   * 九宫格的四边和中间怎么填满（没有九宫格时不起作用）：
+   * 'stretch'（默认）四边和中间都拉伸；
+   * 'tile' 照游戏的界面九宫格精灵：四个角不变，四条边按贴图像素的原大小平铺（横边从左往右、竖边从上往下，最后一块截短），
+   * 中间按 stretchInner 拉伸或平铺。中间拉伸、且宽（或高）正好等于贴图的逻辑尺寸时，照游戏把中间那一整列（行）拉伸。
+   * 一个精灵最多 16384 块，再多时这一尺寸退回拉伸并记一条警告。别的值抛 RangeError
+   */
+  nineSliceFill?: 'stretch' | 'tile';
+  /** 只在 nineSliceFill 为 'tile' 时有用：中间拉伸（true）还是平铺（false）。不给时取贴图 .mcmeta 的 gui.scaling.stretch_inner（自己给 nineSlice 时不取），没写就平铺（同游戏） */
+  stretchInner?: boolean;
 }
 
 /** 精灵：中心在原点的贴图四边形 */
@@ -203,6 +558,120 @@ export interface SpriteObject {
   /** 设计单位 */
   setSize(width: number, height: number): void;
   setOpacity(opacity: number): void;
+}
+
+/** 离屏合成的上限（docs/02-engine.md 2.12） */
+export interface CompositionLimits {
+  /** 一个模板实例同时存在的合成数 */
+  readonly maxCount: number;
+  /**
+   * 嵌套层数：显示在 ctx.scene 里的合成是第 1 层，它的 scene 里的合成是第 2 层，依此类推；
+   * 遮罩源和用它的合成算同一层。渲染时超过就是 update 诊断 composition-depth
+   */
+  readonly maxDepth: number;
+  /** 所有合成的面积（width × height）之和最多是舞台面积的几倍 */
+  readonly maxArea: number;
+  /** 一个合成的宽、高最多是舞台对应边的几倍 */
+  readonly maxSide: number;
+  /**
+   * 同一个子帧里画到的合成，缓冲像素（含 2 × 2 超采样）之和的上限。一个合成在导出时约占
+   * round(width × pixelScale × 2) × round(height × pixelScale × 2) 个像素（每像素 12 字节：RGBA16F 加深度），
+   * 所以能同时画几个舞台大小的合成取决于输出分辨率（1080p 约 11 个，4K 2 个）。超出时不降低分辨率，
+   * 那一帧是 update 诊断 composition-memory；setup 后估算全部合成都画时超出的，装载结果里有一条警告
+   */
+  readonly maxPixels: number;
+}
+
+/** ctx.compositions.create 的选项 */
+export interface CompositionOptions {
+  /** 合成画面的宽、高（设计单位），默认舞台的宽、高 */
+  width?: number;
+  height?: number;
+  /**
+   * 合成的相机：'ortho'（默认）是刚好覆盖 width × height 的正交相机，原点在合成中心、+y 向上，和舞台的默认相机同一种放法；
+   * { fov } 是透视相机，同 ctx.createStageCamera，使 z = 0 平面恰好填满合成
+   */
+  camera?: 'ortho' | { fov: number };
+}
+
+/** 合成显示时的混合方式，在线性、预乘 alpha 的画面上算：相加 src + dst，相乘 src·dst + dst·(1 − a)，滤色 src·(1 − dst) + dst；叠加、柔光、差值按 W3C 的可分离混合公式，另用一张背景缓冲；alpha 一律按普通叠加 */
+export type CompositionBlend = 'normal' | 'add' | 'multiply' | 'screen' | 'overlay' | 'softLight' | 'difference';
+
+/**
+ * 合成画面上的效果，长度是合成的设计单位，0 或不写是关。顺序固定：先模糊，再在模糊后的画面上加发光。
+ * blur：高斯模糊半径（≈ 2σ，0–512）。glow：发光强度（0–8），把画面按 glowRadius（0–512，缺省 24）模糊后乘以强度加回去。
+ * 缓冲外当作透明；效果在遮罩之后、整体不透明度之前做
+ */
+export interface CompositionEffects {
+  blur?: number;
+  glow?: number;
+  glowRadius?: number;
+  /** 调色（在 sRGB 编码上算，显示时做，不另占缓冲）：亮度、对比度 −1–1，色相 −180–180 度，饱和度 −1–1（−1 是灰度） */
+  brightness?: number;
+  contrast?: number;
+  hue?: number;
+  saturation?: number;
+  /** 着色强度 0–1：按亮度映射到 tintColor（0xRRGGBB，sRGB，缺省白色） */
+  tint?: number;
+  tintColor?: number;
+  /** 投影不透明度 0–1；shadowColor 0xRRGGBB（缺省黑色）；shadowX、shadowY 偏移（设计单位，±1000，+y 向上）；shadowRadius 模糊半径（0–512，缺省 12） */
+  shadow?: number;
+  shadowColor?: number;
+  shadowX?: number;
+  shadowY?: number;
+  shadowRadius?: number;
+}
+
+/** 轨道遮罩：'alpha' 保留遮罩源不透明的地方，'alphaInverted' 保留透明的地方 */
+export type MatteMode = 'alpha' | 'alphaInverted';
+
+/**
+ * 一个离屏合成。每个子帧在 update(t) 之后，引擎从 ctx.scene 出发，把可见（自己和祖先都 visible）、不透明度大于 0 的合成
+ * 和它们的遮罩源画进各自的缓冲（先画里层），同一个子帧里只画一次；画面只取决于 t。缓冲是线性、预乘 alpha 的，
+ * 每个设计单位的像素数和主画面相同：舞台大小、正交相机的合成放在原位显示时，和直接画在 ctx.scene 里逐像素一样。
+ */
+export interface Composition {
+  /** 设计单位 */
+  readonly width: number;
+  readonly height: number;
+  /** 合成自己的场景：子对象放在这里，坐标同舞台（原点在合成中心） */
+  readonly scene: THREE.Scene;
+  /** 渲染这个合成用的相机；setCamera 换掉后取最新的 */
+  readonly camera: THREE.Camera;
+  setCamera(camera: THREE.Camera): void;
+  /**
+   * 显示合成画面的平面：width × height，中心在原点，正面朝 +z（背面也画）。加进 ctx.scene，或者加进另一个合成的 scene（嵌套）。
+   * 位置、旋转、缩放、matrix、renderOrder、visible 由模板设；不要改它的材质和几何体
+   */
+  readonly object: THREE.Object3D;
+  /** 整体不透明度（0–1），乘在压平之后的画面上：重叠的不透明子对象整体变成均匀的半透明 */
+  setOpacity(opacity: number): void;
+  setBlend(mode: CompositionBlend): void;
+  /**
+   * 轨道遮罩：本合成的画面逐像素乘上 source 最终画面（含 source 自己的遮罩）的 alpha × source 的不透明度
+   * （'alphaInverted' 乘 1 减它），按本合成的 UV 对齐，所以两者应当同尺寸、同相机。
+   * 遮罩源自己不显示（即使它的 object 在场景里）；它的 object 可不可见、在不在场景里都不影响它当遮罩。
+   * 一个遮罩源可以给多个合成用，也可以再有遮罩（链式）；null 去掉遮罩。
+   * 每个子帧 update(t) 结束后检查环（自遮罩、A↔B 互为遮罩、遮罩源的场景里有以它为遮罩的合成），与可见性无关，
+   * 有环时这一帧是 update 诊断 composition-cycle；update 里切换来源的中间态不检查
+   */
+  setMatte(source: Composition | null, mode?: MatteMode): void;
+  /**
+   * 设置效果（见 CompositionEffects），每个子帧可以改；取值超出范围时钳住，非有限数当 0。
+   * 开着效果时这个合成另要一到两个同尺寸的缓冲，计入 limits.maxPixels
+   */
+  setEffects(effects: CompositionEffects): void;
+  /**
+   * 释放缓冲、显示用的材质和几何体，以及 scene 里的几何体和材质（贴图归引擎或模板自己管），并把 object 从父对象上摘下；
+   * 用它当遮罩的合成随之去掉遮罩。之后再调用它的方法会抛错。不调也行：实例销毁时引擎释放所有合成
+   */
+  dispose(): void;
+}
+
+export interface CompositionApi {
+  readonly limits: CompositionLimits;
+  /** 只能在 setup 里调用；超出数量、面积或单边的上限时抛 RangeError */
+  create(opts?: CompositionOptions): Composition;
 }
 
 export interface TemplateInstance {

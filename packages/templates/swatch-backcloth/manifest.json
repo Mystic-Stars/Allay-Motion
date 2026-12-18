@@ -1,0 +1,291 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.swatch-backcloth",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "布景换幕",
+    "en": "Swatch backcloth"
+  },
+  "description": {
+    "zh-CN": "木板斜落，轻轻摆正并缩回，最后加速向左滑出。可用自己的图片覆盖木板。",
+    "en": "A tilted plank backdrop drops, straightens, pulls back and slides away to the left. Replace it with your own image."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": [
+    "transition"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "image",
+      "type": "texture",
+      "label": {
+        "zh-CN": "图片",
+        "en": "Image"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "planks",
+      "type": "texture",
+      "label": {
+        "zh-CN": "平铺贴图",
+        "en": "Tiled texture"
+      },
+      "group": "content",
+      "default": "minecraft:block/spruce_planks",
+      "allowFile": true
+    },
+    {
+      "key": "weave",
+      "type": "color",
+      "label": {
+        "zh-CN": "不透明底色",
+        "en": "Opaque backing"
+      },
+      "group": "look",
+      "default": "#6E5231"
+    },
+    {
+      "key": "seam",
+      "type": "integer",
+      "label": {
+        "zh-CN": "布幕接缝宽",
+        "en": "Seam width"
+      },
+      "group": "look",
+      "default": 0,
+      "min": 0,
+      "max": 16
+    },
+    {
+      "key": "offset",
+      "type": "integer",
+      "label": {
+        "zh-CN": "倾角幅度",
+        "en": "Tilt amount"
+      },
+      "group": "look",
+      "default": 28,
+      "min": 4,
+      "max": 48
+    },
+    {
+      "key": "tile",
+      "type": "number",
+      "label": {
+        "zh-CN": "贴图周期",
+        "en": "Tile size"
+      },
+      "group": "look",
+      "default": 223,
+      "min": 90,
+      "max": 440,
+      "step": 1
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.5166666666666667,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.85,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.2,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "落下",
+        "en": "Drop"
+      },
+      "group": "sound",
+      "default": "minecraft:block.wood.place"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "落下音量",
+        "en": "Drop volume"
+      },
+      "group": "sound",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "settleSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "回摆",
+        "en": "Settle"
+      },
+      "group": "sound",
+      "default": "minecraft:block.wood.hit"
+    },
+    {
+      "key": "settleVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "回摆音量",
+        "en": "Settle volume"
+      },
+      "group": "sound",
+      "default": 0.18,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "滑出",
+        "en": "Slide"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "滑出音量",
+        "en": "Slide volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "双片布景",
+        "en": "Paired panels"
+      },
+      "params": {
+        "seam": 4,
+        "offset": 16
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

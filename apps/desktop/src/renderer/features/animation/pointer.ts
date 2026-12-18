@@ -6,19 +6,23 @@ export interface PointerHandlers {
   up(ev: PointerEvent): void;
 }
 
-export function trackPointer(down: { pointerId: number }, handlers: PointerHandlers): void {
+export function trackPointer(down: { pointerId: number }, handlers: PointerHandlers): () => void {
   const id = down.pointerId;
   const move = (ev: PointerEvent) => {
     if (ev.pointerId === id) handlers.move(ev);
   };
-  const up = (ev: PointerEvent) => {
-    if (ev.pointerId !== id) return;
+  const cancel = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', up);
+  };
+  const up = (ev: PointerEvent) => {
+    if (ev.pointerId !== id) return;
+    cancel();
     handlers.up(ev);
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
+  return cancel;
 }

@@ -8,5 +8,5 @@
     "jsx": "react-jsx"
   },
   "include": ["scripts", "tests", "vitest.config.ts", "vitest.dist.config.ts", "playwright.config.ts"],
-  "exclude": ["tests/fixtures"]
+  "exclude": ["tests/fixtures", "tests/engine/out"]
 }

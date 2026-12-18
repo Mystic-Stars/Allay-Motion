@@ -177,7 +177,7 @@ function ctxTable(api: TemplateApiJson): string {
     }
   };
   walk(api.ctx, 'ctx.');
-  const handles = ['Rng', 'BlockHandle', 'BlockInstances', 'ItemHandle', 'TextObject', 'SpriteObject', 'EaseLibrary', 'MathHelpers']
+  const handles = ['Rng', 'BlockHandle', 'BlockInstances', 'ItemHandle', 'TextureAnimation', 'TextureFrame', 'TextObject', 'TextBitmap', 'SpriteObject', 'EaseLibrary', 'MathHelpers']
     .filter((n) => api.types[n])
     .map((n) => {
       const t = api.types[n]!;

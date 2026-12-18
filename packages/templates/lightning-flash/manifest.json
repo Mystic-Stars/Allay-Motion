@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.lightning-flash",
+  "version": "1.0.0",
+  "name": {"zh-CN": "闪电", "en": "Lightning"},
+  "description": {
+    "zh-CN": "一道分叉的闪电从天上劈下来，白光从落点铺满全屏；退出时白光褪去，闪电换个形状再闪一下余光。",
+    "en": "A forked lightning bolt strikes down and white light spreads from the strike point to fill the screen; on the way out the light fades and the bolt flickers once more in a new shape."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["particles", "lightning", "flash", "weather"],
+  "groups": [
+    {"key": "bolt", "label": {"zh-CN": "闪电", "en": "Bolt"}},
+    {"key": "flash", "label": {"zh-CN": "闪光", "en": "Flash"}},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "bolts", "type": "integer", "label": {"zh-CN": "闪电数", "en": "Bolts"}, "hint": {"zh-CN": "几道闪电先后劈下来；第二、三道在第一道左右", "en": "How many bolts strike one after another; the second and third land to either side of the first"}, "group": "bolt", "default": 1, "min": 1, "max": 3, "ui": "slider"},
+    {"key": "branches", "type": "integer", "label": {"zh-CN": "分叉", "en": "Branches"}, "hint": {"zh-CN": "每道闪电从主干岔出去几条分支（游戏里是 2 条）", "en": "Branches forking off each bolt's trunk (2 in the game)"}, "group": "bolt", "default": 2, "min": 0, "max": 5, "ui": "slider"},
+    {"key": "strikeX", "type": "number", "label": {"zh-CN": "落点水平位置", "en": "Strike point, horizontal"}, "hint": {"zh-CN": "0 是画面左边，1 是右边", "en": "0 is the left edge, 1 the right"}, "group": "bolt", "default": 0.5, "min": 0.1, "max": 0.9, "step": 0.01, "ui": "slider"},
+    {"key": "strikeY", "type": "number", "label": {"zh-CN": "落点高度", "en": "Strike point, height"}, "hint": {"zh-CN": "闪电劈到的地面在哪；0 是画面底边，1 是顶边", "en": "Where the bolt hits the ground; 0 is the bottom edge, 1 the top"}, "group": "bolt", "default": 0.15, "min": 0, "max": 0.6, "step": 0.01, "ui": "slider"},
+    {"key": "thickness", "type": "number", "label": {"zh-CN": "粗细", "en": "Thickness"}, "hint": {"zh-CN": "1 时最外层约占画面短边的 2.5%", "en": "At 1 the outer glow is about 2.5% of the short side wide"}, "group": "bolt", "default": 1, "min": 0.3, "max": 3, "step": 0.05, "ui": "slider"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "hint": {"zh-CN": "换一个就是另一道闪电的形状", "en": "Change it for a differently shaped bolt"}, "group": "bolt", "default": 1},
+    {"key": "flashColor", "type": "color", "label": {"zh-CN": "闪光颜色", "en": "Flash color"}, "hint": {"zh-CN": "铺满全屏的那层光", "en": "The light that fills the screen"}, "group": "flash", "default": "#FFFFFF", "palette": "dye"},
+    {"key": "afterFlash", "type": "number", "label": {"zh-CN": "余光", "en": "Afterflash"}, "hint": {"zh-CN": "白光褪去后再闪一下有多亮；0 不闪", "en": "How bright the second flicker after the light fades is; 0 for none"}, "group": "flash", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "劈下", "en": "Strike"}, "hint": {"zh-CN": "闪电劈下来、白光铺满全屏", "en": "The bolt strikes and the light fills the screen"}, "group": "timing", "default": 0.5, "min": 0.2, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "全白", "en": "White"}, "hint": {"zh-CN": "全屏白光停留的时间，剪辑点在正中", "en": "How long the screen stays white; the cut is in the middle"}, "group": "timing", "default": 0.1, "min": 0, "max": 3},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "褪去", "en": "Fade"}, "hint": {"zh-CN": "白光褪去、余光闪一下", "en": "The light fades and the afterflash flickers"}, "group": "timing", "default": 0.9, "min": 0.3, "max": 4},
+    {"key": "thunderSound", "type": "sound", "label": {"zh-CN": "雷声", "en": "Thunder"}, "hint": {"zh-CN": "第一道闪电劈到地面时播放", "en": "Plays when the first bolt hits the ground"}, "group": "sound", "default": "minecraft:entity.lightning_bolt.thunder"},
+    {"key": "impactSound", "type": "sound", "label": {"zh-CN": "落雷声", "en": "Impact"}, "hint": {"zh-CN": "每道闪电劈到地面时播放，在落点的位置", "en": "Plays at each bolt's strike point when it hits the ground"}, "group": "sound", "default": "minecraft:entity.lightning_bolt.impact"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "劈下", "en": "Strike"}},
+      {"param": "hold", "label": {"zh-CN": "全白", "en": "White"}},
+      {"param": "outDuration", "label": {"zh-CN": "褪去", "en": "Fade"}}
+    ]
+  },
+  "presets": [
+    {"key": "storm", "name": {"zh-CN": "雷暴（三道）", "en": "Thunderstorm (three bolts)"}, "params": {"bolts": 3, "branches": 3, "inDuration": 0.8, "outDuration": 1.2, "afterFlash": 0.8}},
+    {"key": "quick", "name": {"zh-CN": "一闪而过", "en": "Quick flash"}, "params": {"branches": 1, "inDuration": 0.3, "hold": 0, "outDuration": 0.4, "afterFlash": 0, "impactSound": null}},
+    {"key": "cold", "name": {"zh-CN": "冷光", "en": "Cold light"}, "params": {"flashColor": "#D6E2FF", "thickness": 1.4, "branches": 4}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

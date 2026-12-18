@@ -37,7 +37,7 @@ export interface ZipArchive {
   readonly warnings: readonly string[];
   has(path: string): boolean;
   /** 不存在时返回 null；读取失败抛错 */
-  read(path: string): Promise<Uint8Array | null>;
+  read(path: string, limit?: number): Promise<Uint8Array | null>;
   list(prefix: string): string[];
   close(): void;
 }
@@ -117,17 +117,18 @@ export async function openZip(file: string, options: ZipIndexOptions = {}): Prom
     has: (path) => entries.has(path),
     list: (prefix) => sorted.filter((p) => p.startsWith(prefix)),
     close: () => zip.close(),
-    read: async (path) => {
+    read: async (path, limit = maxBytes) => {
       const entry = entries.get(path);
-      if (!entry) return null;
+      const budget = Math.min(limit, maxBytes);
+      if (!entry || entry.uncompressedSize > budget) return null;
       const stream = await zip.openReadStreamPromise(entry);
       const chunks: Buffer[] = [];
       let total = 0;
       for await (const chunk of stream as AsyncIterable<Buffer>) {
         total += chunk.length;
-        if (total > maxBytes) {
+        if (total > budget) {
           stream.destroy();
-          throw new ZipRejectedError(`解压后超过 ${maxBytes} 字节：${path}`, path);
+          throw new ZipRejectedError(`解压后超过 ${budget} 字节：${path}`, path);
         }
         chunks.push(chunk);
       }

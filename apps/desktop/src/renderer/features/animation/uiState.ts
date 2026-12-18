@@ -1,10 +1,14 @@
 // 动画工作区不持久化的界面状态：选中的图层、关键帧（可以多选）、音效，时间轴的视图（关键帧 / 曲线），
 // 吸附开关，关键帧的剪贴板，代码面板开没开，时间轴里展开了哪些图层。
+import { createRef } from 'react';
 import { create } from 'zustand';
 import type { KeyClipboard, KeyRef } from '../../../shared/animation/edit';
 import { sameKey } from '../../../shared/animation/edit';
 import type { AnimProp } from '../../../shared/animation/schema';
 import type { TimeView } from '../../../shared/animation/time-view';
+
+// 轨道与检查器由两个面板分别挂载，当前窗口只有一个镜头检查器。
+export const cameraInspector = createRef<HTMLDivElement>();
 
 export interface KeySelection {
   layer: string;
@@ -18,6 +22,7 @@ export type GraphMode = 'value' | 'speed';
 
 interface AnimationUiState {
   layer: string | null;
+  shapePoint: { layer: string; index: number } | null;
   /** 选中的全部图层（多选；layer 是其中最后点中的那个） */
   layers: string[];
   /** 最后点中的那个关键帧（右栏显示它的数值和缓动） */
@@ -30,6 +35,8 @@ interface AnimationUiState {
   expanded: Record<string, boolean>;
   view: TimelineView;
   graphMode: GraphMode;
+  cameraPath: boolean;
+  recording: boolean;
   /** 曲线视图里每条曲线各自的纵轴 */
   graphSeparate: boolean;
   /** 拖动时吸附到帧、播放头、别的关键帧（按住 Alt 临时关掉） */
@@ -37,6 +44,9 @@ interface AnimationUiState {
   clipboard: KeyClipboard | null;
   /** 时间轴的可见范围（缩放、滚动；null 是整段）。关键帧视图和曲线视图共用 */
   zoom: TimeView | null;
+  /** 双击进入的整组合成：时间轴只列它的子孙，并显示组内时刻（null 是最外层） */
+  inside: string | null;
+  setInside(id: string | null): void;
   setZoom(zoom: TimeView | null): void;
   select(sel: { layer: string | null; key: KeySelection | null }): void;
   /** 选中一组关键帧；additive 时加进现有的选择（再点一次已选中的就取消它） */
@@ -55,6 +65,7 @@ interface AnimationUiState {
 
 export const useAnimationUi = create<AnimationUiState>((set) => ({
   layer: null,
+  shapePoint: null,
   layers: [],
   key: null,
   keys: [],
@@ -63,10 +74,14 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
   expanded: {},
   view: 'keys',
   graphMode: 'value',
+  cameraPath: false,
+  recording: false,
   graphSeparate: false,
   snap: true,
   clipboard: null,
   zoom: null,
+  inside: null,
+  setInside: (inside) => set({ inside, shapePoint: null, zoom: null, layer: null, layers: [], key: null, keys: [], sound: null }),
   setZoom: (zoom) => set({ zoom }),
   select: (sel) => set({ ...sel, layers: sel.layer ? [sel.layer] : [], keys: sel.key ? [sel.key] : [], sound: null }),
   selectLayers: (ids, mode = 'replace', order = []) =>

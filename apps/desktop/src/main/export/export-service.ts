@@ -16,11 +16,13 @@ import {
   type ExportStepResult,
   type FfmpegInfo,
   type H264Probe,
+  H264_PROBE_CHECK,
+  H264_DIAGNOSTIC_ONLY,
 } from '../../shared/export';
 import type { Logger } from '../logger';
 import type { SettingsStore } from '../settings-store';
 import type { FolderService } from '../folders';
-import { probeH264 } from './encoder-probe';
+import { diagnoseEncoder, probeH264 } from './encoder-probe';
 import { buildInfo, locateFfmpeg, probeCaps, type FfmpegCaps } from './ffmpeg-locate';
 import { ExportJob, ExportJobError, uniquePath } from './export-job';
 import { PRESET_AUDIO_ENCODER } from './ffmpeg-args';
@@ -52,6 +54,7 @@ export class ExportService {
   private readonly outputs = new Map<string, string>();
   private caps: Promise<FfmpegCaps> | null = null;
   private probing: Promise<H264Probe | null> | null = null;
+  private provisionalProbe: H264Probe | null = null;
   private logged = false;
 
   constructor(private readonly opts: ExportServiceOptions) {}
@@ -73,7 +76,7 @@ export class ExportService {
   /** 版本、各预设能不能用、缓存的 H.264 探测结果。启动时跑一次并记进日志（5.6） */
   async ffmpegInfo(): Promise<FfmpegInfo> {
     const caps = await this.capabilities();
-    const info = buildInfo(caps, this.opts.settings.exportSettings.h264, this.opts.h264Candidates ?? undefined);
+    const info = buildInfo(caps, this.provisionalProbe ?? this.opts.settings.exportSettings.h264, this.opts.h264Candidates ?? undefined);
     if (!this.logged) {
       this.logged = true;
       this.opts.log.info('export', 'ffmpeg probed', { path: this.ffmpegPath(), version: info.version, presets: info.presets, h264: info.h264?.encoder ?? null });
@@ -96,11 +99,20 @@ export class ExportService {
     const caps = await this.capabilities();
     const ffmpeg = this.ffmpegPath();
     if (!caps.available || !caps.version || !ffmpeg) return null;
-    const cached = this.opts.settings.exportSettings.h264;
-    if (!force && cached && cached.ffmpegVersion === caps.version) return cached;
+    const cached = this.provisionalProbe ?? this.opts.settings.exportSettings.h264;
+    if (!force && cached && cached.ffmpegVersion === caps.version && cached.check === H264_PROBE_CHECK) return cached;
     const result = await probeH264({ ffmpeg, version: caps.version, listed: caps.encoders, candidates: this.opts.h264Candidates ?? undefined });
-    await this.opts.settings.updateExport({ h264: result });
-    this.opts.log.info('export', 'h264 encoders probed', { encoder: result.encoder, attempts: result.attempts });
+    const provisional = result.attempts.some((attempt) => attempt.encoder === result.encoder && attempt.result === 'timeout');
+    this.provisionalProbe = provisional ? result : null;
+    await this.opts.settings.updateExport({ h264: provisional ? null : result });
+    this.opts.log.info('export', 'h264 encoders probed', { encoder: result.encoder, provisional });
+    for (const attempt of result.attempts) this.opts.log.info('export', 'h264 encoder attempt', attempt);
+    // 拿掉的候选（h264_amf）只记一行诊断，以后在 AMD 显卡上查它时用（docs/decisions.md），不参与选择
+    for (const encoder of H264_DIAGNOSTIC_ONLY) {
+      if (!caps.encoders.has(encoder)) continue;
+      const d = await diagnoseEncoder(ffmpeg, encoder);
+      this.opts.log.info('export', 'h264 diagnostic-only encoder', { encoder, ok: d.ok, lines: d.lines });
+    }
     return result;
   }
 

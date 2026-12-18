@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { requiredTextures } from '../../packages/assets/src/index';
 import { catalogJarEntries, makeCatalogGame } from '../unit/helpers/resource-fixtures';
-import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, ROOT } from './helpers';
+import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, rendererOf, ROOT } from './helpers';
+import { isSoftwareRenderer } from '../engine/software';
 
 // M4 界面的验收测试（docs/06-ui-design.md 6.10、07-allay-mascot.md 7.10）：T-UI-1 至 T-UI-5、T-UI-7，T-ALY-2、T-ALY-5，
 // 以及工程的保存和打开。T-UI-6、T-UI-8 在 layout.spec.ts、titlebar.spec.ts。
@@ -63,6 +64,9 @@ test('T-UI-1 依次选中每个内置模板，改一个参数：预览画布非�
   const ctx = await start();
   const { page } = ctx;
   try {
+    // 软件渲染（CI 的 WARP）下个别模板预览一帧超过引擎看门狗的 5 秒：只按 M8 的口径放宽看门狗时限，判定不变
+    const previewFrame = await renderBoundTimeout(page, 5_000);
+    if (previewFrame !== 5_000) await page.evaluate((ms) => window.__allayTest!.setPreviewTimeouts({ previewFrame: ms, load: ms * 2 }), previewFrame);
     const builtins = (await page.evaluate(() => window.__allayTest!.templates())).filter((e) => e.source === 'builtin' && !e.baseMissing);
     expect(builtins.length).toBeGreaterThan(0);
     extendTimeoutPerTemplate(builtins.length, 8_000);
@@ -72,8 +76,9 @@ test('T-UI-1 依次选中每个内置模板，改一个参数：预览画布非�
       await upToDate(page);
       const tr = await page.evaluate(() => window.__allayTest!.transport());
       // 取样时刻：整段里均匀的几帧加剪辑点。只看剪辑点不够——转场在剪辑点“完全盖住画面”，
-      // 平涂填充时很多参数（节奏、图案、方向）不改变这一帧，变化出现在进入、退出阶段（decisions.md M4）
-      const times = [0.2, 0.35, 0.5, 0.65, 0.8].map((k) => k * tr.duration).concat(tr.cutTime ?? []);
+      // 平涂填充时很多参数（节奏、图案、方向）不改变这一帧，变化出现在进入、退出阶段（decisions.md M4）。
+      // 卡片类叠加层停留段是静止的，能步进的数字参数往往只有进场、停留、退场时长：前面加两帧落在进场里
+      const times = [0.05, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8].map((k) => k * tr.duration).concat(tr.cutTime ?? []);
       const sample = () => page.evaluate(async (ts) => (await Promise.all(ts.map((x) => window.__allayTest!.previewHash(x)))).join(','), times);
       let maxAlpha = 0;
       for (const t of times) maxAlpha = Math.max(maxAlpha, (await page.evaluate((x) => window.__allayTest!.previewStats(x), t)).maxAlpha);
@@ -293,6 +298,10 @@ for (const theme of ['dark', 'light'] as const) {
     const ctx = await start({ theme, language: 'zh-CN' });
     const { page } = ctx;
     try {
+      // 内容区定成 1440×900（6.3 的默认尺寸）。不设时按默认外框尺寸建窗，内容区随系统缩放有 1–3 px 的取整误差
+      // （window.ts、docs/decisions.md M4“窗口大小记的是内容区尺寸”）：原来的基线是在 150% 缩放的机器上截的，高 902；CI 是 100%，900
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
+      await expect.poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([1440, 900]);
       // 封面生成完（可见范围里的卡片都有了）、预览在第 0 帧
       await coversReady(page);
       await page.waitForFunction(() => document.querySelectorAll('[data-testid="template-list"] [data-in-view="true"] [data-cover="loading"]').length === 0);
@@ -300,13 +309,14 @@ for (const theme of ['dark', 'light'] as const) {
       await upToDate(page);
       await page.waitForTimeout(500);
       // 引擎画出来的东西（预览画布、封面、方块缩略图）随显卡不同，蒙住；悦灵头像会眨眼，也蒙住。
+      // 状态栏的版本号每次发版都变（基线停在 v0.2.0，发 v0.3.0 后就对不上），也蒙住。
       // 模板库的封面不用蒙版：蒙版按元素的方框画、不管滚动容器的裁切，面板下边缘露出一半的卡片会盖到时间轴上。
       // 改成把卡片里的图藏起来，只留界面自己画的棋盘格底、选中框、名称和时长
       await page.addStyleTag({ content: '[data-testid="template-list"] img, [data-testid="template-list"] canvas { visibility: hidden !important; }' });
       await expect(page).toHaveScreenshot(`ui-${theme}.png`, {
         animations: 'disabled',
         caret: 'hide',
-        mask: [page.locator('canvas:not([data-testid="template-list"] canvas)'), page.locator('img:not([data-testid="template-list"] img)'), page.locator('[data-allay]')],
+        mask: [page.locator('canvas:not([data-testid="template-list"] canvas)'), page.locator('img:not([data-testid="template-list"] img)'), page.locator('[data-allay]'), page.getByTestId('status-version')],
         maxDiffPixelRatio: 0.01,
         timeout: 30_000,
       });
@@ -355,7 +365,12 @@ test('T-UI-7 持续拖动一个滑块 3 秒：主线程没有超过 50 ms 的长
     await upToDate(page);
     const moves = i;
     const longTasks = await page.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks);
-    expect(moves).toBeGreaterThan(60);
+    // 移动次数：软件渲染（CI 的 WARP）下只记不判，同 T-ANIM-32 的先例（docs/decisions.md“v0.4.0：T-UI-7、T-EXP-8 的判定”）；有显卡时照判
+    const gpu = await rendererOf(page);
+    const software = isSoftwareRenderer(gpu);
+    test.info().annotations.push({ type: 'T-UI-7 moves', description: software ? `${moves}; ${gpu}（软件渲染：只记不判）` : String(moves) });
+    console.log(`[T-UI-7] moves ${moves}${software ? `（软件渲染 ${gpu}：只记不判）` : ''}`);
+    if (!software) expect(moves).toBeGreaterThan(60);
     expect(longTasks, `长任务（ms）：${longTasks.join(', ')}`).toEqual([]);
     // 整个拖动只算一步
     await expect.poll(async () => (await page.evaluate(() => window.__allayTest!.history())).past).toBe(1);
@@ -455,6 +470,88 @@ test('T-ALY-5 飞舞时在悦灵所在位置点击：点击落到下面的元素
     await page.evaluate(() => window.__allayTest!.simulateLoading(false));
   } finally {
     await stop(ctx);
+  }
+});
+
+test('T-UI-1 可选字体说明、取消、导入本地字体和恢复游戏字体', async () => {
+  const ctx = await start();
+  const { page, app } = ctx;
+  try {
+    await page.getByTestId('template-allay.builtin.crystal-lobby').click();
+    const look = page.getByTestId('param-group-look');
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    const note = page.getByTestId('param-uiFont-reference');
+    await note.locator('summary').click();
+    await expect(note.locator('input')).toHaveValue('https://www.minecraft.net/zh-hans/usage-guidelines');
+    await expect(page.getByTestId('param-nameFont-reference')).toHaveCount(0);
+    const initial = (await params(page)).uiFont;
+    // 第一次取消，第二次用项目已登记的开放字体。走真实导入流程，不依赖本机私有字体。
+    await app.evaluate(({ dialog }, file) => {
+      let first = true;
+      const d = dialog as unknown as Record<string, unknown>;
+      d.showOpenDialog = async () => {
+        if (!first) return { canceled: false, filePaths: [file] };
+        first = false;
+        return { canceled: true, filePaths: [] };
+      };
+    }, join(ROOT, 'resources/fonts/unifont/unifont-18.0.01.otf'));
+    const choose = note.getByRole('button', { name: '已获授权，导入字体…' });
+    await choose.click();
+    expect((await params(page)).uiFont).toEqual(initial);
+    await choose.click();
+    await expect.poll(async () => (await params(page)).uiFont).toMatchObject({ family: expect.stringMatching(/^user:[0-9a-f]{32}$/), shadow: true });
+    await note.getByRole('button', { name: '用游戏字体 + Unifont' }).click();
+    await expect.poll(async () => (await params(page)).uiFont).toEqual(initial);
+  } finally {
+    await stop(ctx);
+  }
+});
+
+test('T-UI-1 模板动态模糊开关改变运动帧，工程重新打开后保留关闭状态', async () => {
+  const files = makeUserDataDir();
+  const file = join(files, 'blur.allay');
+  const ctx = await start({}, { ALLAY_E2E_PROJECT_PATH: file });
+  const { page } = ctx;
+  try {
+    const id = 'allay.builtin.binary-latch';
+    await page.getByTestId(`template-${id}`).click();
+    await expect.poll(async () => (await params(page)).motionBlur).toBe(true);
+    await upToDate(page);
+    const look = page.getByTestId('param-group-look');
+    const toggle = page.getByTestId('param-motionBlur');
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    await expect(toggle).toHaveAccessibleName('动态模糊');
+    const hash = (f: number) => page.evaluate((frame) => window.__allayTest!.previewHash(frame / 60), f);
+    const moving = await hash(4);
+    await page.evaluate(() => window.__allayTest!.previewKeep(80 / 60, 'still'));
+    await toggle.click();
+    await expect.poll(async () => (await params(page)).motionBlur).toBe(false);
+    await upToDate(page);
+    const sharp = await hash(4);
+    expect(sharp).not.toEqual(moving);
+    // 静止帧不受开关影响。有显卡时逐字节相同；软件渲染（CI 的 WARP）按截断写半浮点，N 个相同子帧各乘 1/N 累加后
+    // 差一两级，同 T-ENG-4 的先例放到 ≤ 2（docs/decisions.md“v0.4.0：CI 的时限”）
+    const stillDiff = await page.evaluate(() => window.__allayTest!.previewMaxDiff(80 / 60, 'still'));
+    const software = isSoftwareRenderer(await rendererOf(page));
+    console.log(`[T-UI-1 动态模糊] 静止帧最大差 ${stillDiff}${software ? '（软件渲染）' : ''}`);
+    expect(stillDiff).toBeLessThanOrEqual(software ? 2 : 0);
+    await page.locator('body').focus();
+    await page.keyboard.press('Control+KeyS');
+    await expect(page.getByTestId('project-name')).toHaveText('blur');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ template: { id }, params: { motionBlur: false } });
+    await page.keyboard.press('Control+KeyN');
+    await expect.poll(async () => (await params(page)).motionBlur).not.toBe(false);
+    await page.keyboard.press('Control+KeyO');
+    await expect.poll(async () => (await params(page)).motionBlur).toBe(false);
+    await upToDate(page);
+    expect(await hash(4)).toEqual(sharp);
+    if ((await look.getAttribute('aria-expanded')) === 'false') await look.click();
+    await toggle.click();
+    await upToDate(page);
+    expect(await hash(4)).toEqual(moving);
+  } finally {
+    await stop(ctx);
+    removeUserDataDir(files);
   }
 });
 

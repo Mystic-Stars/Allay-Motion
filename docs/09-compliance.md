@@ -41,6 +41,7 @@
 | 应用自己的界面使用模仿 Minecraft 字体的字体 | 字体属于其品牌 | 不用。界面像素字用通用的开源像素字体（9.7） |
 | 模板里的文字在有原版层时用游戏的字体 | 字形来自用户本机，属于视频内容 | 允许 |
 | **用悦灵做 logo 和吉祥物；用 Allay / 悦灵做产品名** | **准则不支持，有风险** | 见 9.4，必须由人决定 |
+| **地下城模板的界面框照游戏截图逐像素还原并随安装包分发** | **违反硬性规则 1，有侵权风险** | 用户 2026-12-01 批准的例外，风险由用户承担；只限界面框（框、槽、角标、面板、条的外框和底），图标、角色、物品、文字、特效不在内（`docs/decisions.md`“地下城界面框逐像素还原例外”） |
 
 ## 9.4 品牌决定（H-BRAND）
 
@@ -112,7 +113,7 @@
 | GNU Unifont | OFL 1.1 与 GPLv2+（带字体嵌入例外）双许可 | **内嵌**（2026-11-20 用户要求）：18.0.01 的标准版 `unifont-18.0.01.otf`（汉字是 G 源，即中国大陆来源的字形；先用过 T 源的变体，用户当天决定换成标准版）原样放在 `resources/fonts/unifont/`，按 OFL 1.1 分发并附许可全文，安装包里只有这一份；文字的 `embedded:default`、`embedded:uniform` 字体族用它（docs/decisions.md“内嵌 Unifont 与两种字体模式”） |
 | Monocraft | OFL 1.1 | 不用。它模仿的是 Minecraft 的字体 |
 | IBM Plex Sans、IBM Plex Mono | OFL 1.1 | 界面字体（英文与数字、等宽数字与时间码）。用 `@fontsource/ibm-plex-sans`、`@fontsource/ibm-plex-mono`，只引用 400/500/600 与 400/500。用户于 2026-11-13 同意引入 |
-| Noto Sans SC（思源黑体） | OFL 1.1 | 界面的中文字体。用 `@fontsource/noto-sans-sc`（按 unicode-range 分片），只引用 400/500/600。用户于 2026-11-13 同意引入 |
+| Noto Sans SC（思源黑体） | OFL 1.1 | 界面的中文字体。用 `@fontsource/noto-sans-sc`（按 unicode-range 分片），只引用 400/500/600。用户于 2026-11-13 同意引入。2026-11-30 起两者的 500、600 档也给模板文字用（字体族 `embedded:sans`，地下城模板的正文；同一份文件，不另外打包，docs/decisions.md“地下城模板的素材”） |
 | Inter | OFL 1.1 | 第四版界面起不再使用（换成 IBM Plex） |
 
 - 界面图标用 Phosphor（`@phosphor-icons/react`，MIT），代码依赖，走 9.8 的许可检查；不自绘图标。
@@ -138,10 +139,9 @@
 
 ## 9.9 FFmpeg
 
-- 发行渠道：FFmpeg-Builds（`github.com/FFmpeg-Builds/FFmpeg-Builds`，即原来的 BtbN/FFmpeg-Builds）。
-- 变体：`win64-lgpl`，取发布分支的构建（查到的最新是 n9.0），不用 master。在 `scripts/fetch-ffmpeg.ts` 里固定到具体的发布标签并写死 SHA-256。
-- 这个变体启用了 version3，许可是 **LGPLv3**。分发时：随包附上许可全文；在“关于”里写明所用构建的来源、版本和取得源码的方式；`ffmpeg.exe` 作为独立文件放在资源目录，用户可以自行替换。
-- 查到该变体的构建脚本启用了 `libvpx`、`libopenh264`、NVENC、AMF、QSV（libvpl）；`prores_ks` 是 FFmpeg 自带的。`h264_mf` 在不在没有实测，以 `ffmpeg -encoders` 为准。
+- Windows 从 FFmpeg-Builds（`github.com/FFmpeg-Builds/FFmpeg-Builds`，即原来的 BtbN/FFmpeg-Builds）取发布分支的 `win64-lgpl` 构建。macOS 从官方源码按 LGPL 配置编译。两者的版本和 SHA-256 固定在 `scripts/ffmpeg-build.ts`。
+- 每个平台的 ffmpeg 和 ffprobe 都来自同一份启用 version3 的 **LGPLv3** 构建。两项工具作为独立可执行文件放在资源目录，用户可自行替换。随包附上许可全文（`LICENSE.txt`）和构建信息（`build.json`），“关于”里写明来源、版本和取得源码的方式。
+- `win64-lgpl` 的构建脚本启用了 `libvpx`、`libopenh264`、NVENC、AMF、QSV（libvpl）；`prores_ks` 是 FFmpeg 自带的。`h264_mf` 在不在没有实测，以 `ffmpeg -encoders` 为准。
 - H.264 涉及专利许可。硬件编码器和系统编码器（NVENC、QSV、AMF、Media Foundation）由硬件或系统厂商负责；自行编译进去的 `libopenh264` 不在 Cisco 为其官方二进制提供的专利许可覆盖范围内。所以探测顺序把它排在最后。是否保留这个兜底，由人决定（H-H264）；不保留的话，没有可用硬件或系统编码器的机器上“绿幕 MP4”预设会被禁用。
 
 ## 9.10 隐私与网络

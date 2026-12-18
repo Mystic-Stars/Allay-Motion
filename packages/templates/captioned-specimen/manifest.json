@@ -1,0 +1,313 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.captioned-specimen",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "带说明的标本",
+    "en": "Captioned Specimen"
+  },
+  "description": {
+    "zh-CN": "带光泽的物品和紫边说明框从接缝处弹开，附魔信息分两行写入。",
+    "en": "A glinting item pops out next to a violet tooltip. Two enchantments appear in sequence."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品",
+        "en": "Item"
+      },
+      "default": "minecraft:bow",
+      "group": "content"
+    },
+    {
+      "key": "glint",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "附魔光泽",
+        "en": "Glint"
+      },
+      "default": true,
+      "group": "look"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "物品名",
+        "en": "Item name"
+      },
+      "default": "Item Name",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "first",
+      "type": "text",
+      "label": {
+        "zh-CN": "附魔一",
+        "en": "First enchantment"
+      },
+      "default": "Enchant IV",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "second",
+      "type": "text",
+      "label": {
+        "zh-CN": "附魔二",
+        "en": "Second enchantment"
+      },
+      "default": "Enchant XII",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:default"
+      },
+      "group": "look"
+    },
+    {
+      "key": "bold",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "default": {
+        "family": "embedded:default",
+        "bold": true
+      },
+      "group": "look"
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "default": "#F542FD",
+      "group": "look"
+    },
+    {
+      "key": "border",
+      "type": "color",
+      "label": {
+        "zh-CN": "边框",
+        "en": "Border"
+      },
+      "default": "#260352",
+      "group": "look"
+    },
+    {
+      "key": "fill",
+      "type": "color",
+      "label": {
+        "zh-CN": "底板",
+        "en": "Panel"
+      },
+      "default": "#140217",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.78,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.68,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.52,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:entity.item.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:ui.button.click",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "绿色标本",
+        "en": "Green specimen"
+      },
+      "params": {
+        "item": "minecraft:emerald",
+        "glint": false,
+        "titleColor": "#7AFF76",
+        "border": "#144831",
+        "fill": "#02140F"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 50
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.title-panorama",
+  "version": "1.0.0",
+  "name": { "zh-CN": "主菜单", "en": "Title Screen" },
+  "description": {
+    "zh-CN": "游戏主菜单的样子：全景图慢慢转，中间是自己的标题或图片，右上方斜着的黄色标语一胀一缩，下面一排按钮，左下角是版本号。",
+    "en": "The game's title screen: a slowly turning panorama, your own title or image in the middle, a tilted yellow splash pulsing at the upper right, a column of buttons below and a version line in the corner."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": ["ui", "menu", "title", "panorama"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "外观", "en": "Appearance" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "style", "type": "enum", "label": { "zh-CN": "版本样式", "en": "Version style" }, "hint": { "zh-CN": "Java 版 1.20 起的主菜单版式（旧的按钮贴图按素材自动退回）。基岩版没有做", "en": "The Java 1.20+ title screen layout (older button textures are picked from the assets automatically). Bedrock is not implemented" }, "group": "layout", "default": "java", "options": [{ "value": "java", "label": { "zh-CN": "Java 版", "en": "Java Edition" } }] },
+    { "key": "title", "type": "text", "label": { "zh-CN": "标题", "en": "Title" }, "hint": { "zh-CN": "放在游戏标志的位置；选了图片或打开“显示游戏标志”时不显示", "en": "Sits where the game logo would be; hidden when an image is chosen or the game logo is shown" }, "group": "content", "default": { "zh-CN": "我的生存日记", "en": "My Survival Series" }, "maxLength": 40 },
+    { "key": "image", "type": "texture", "label": { "zh-CN": "标题图片", "en": "Title image" }, "hint": { "zh-CN": "用自己的标志图片代替标题文字，按比例放进 256 × 44 界面像素的标题区", "en": "Use your own logo image instead of the title text, fitted into the 256 × 44 GUI-pixel title area" }, "group": "content", "default": "", "allowFile": true },
+    { "key": "imageScale", "type": "number", "label": { "zh-CN": "图片大小", "en": "Image size" }, "group": "content", "default": 1, "min": 0.25, "max": 2, "step": 0.05, "ui": "slider", "visibleWhen": { "key": "image", "not": "" } },
+    { "key": "showLogo", "type": "boolean", "label": { "zh-CN": "显示游戏标志", "en": "Show the game logo" }, "hint": { "zh-CN": "用素材里的游戏标志和“Java 版”字样代替标题文字。默认关", "en": "Use the game logo and the Java Edition mark from the assets instead of the title text. Off by default" }, "group": "content", "default": false },
+    { "key": "splash", "type": "text", "label": { "zh-CN": "标语", "en": "Splash" }, "hint": { "zh-CN": "右上方斜着的黄色字，一胀一缩；越长越小；留空不显示", "en": "The tilted yellow line at the upper right that pulses; longer text is drawn smaller; leave empty to hide" }, "group": "content", "default": { "zh-CN": "全新一集！", "en": "New episode!" }, "maxLength": 60 },
+    { "key": "buttons", "type": "text", "label": { "zh-CN": "按钮", "en": "Buttons" }, "hint": { "zh-CN": "每行一排，最多 8 排；“ | ”隔开两个半宽按钮；空行多空一点", "en": "One row per line, up to 8; “ | ” makes two half-width buttons; a blank line adds a gap" }, "group": "content", "default": { "zh-CN": "单人游戏\n多人游戏\nMinecraft Realms\n\n选项… | 退出游戏", "en": "Singleplayer\nMultiplayer\nMinecraft Realms\n\nOptions... | Quit Game" }, "maxLength": 600, "multiline": true },
+    { "key": "version", "type": "text", "label": { "zh-CN": "左下角", "en": "Bottom left" }, "hint": { "zh-CN": "游戏里是版本号；留空不显示", "en": "The version string in the game; leave empty to hide" }, "group": "content", "default": "Minecraft 1.21", "maxLength": 80 },
+    { "key": "copyright", "type": "text", "label": { "zh-CN": "右下角", "en": "Bottom right" }, "hint": { "zh-CN": "游戏里是版权行；默认留空", "en": "The copyright line in the game; empty by default" }, "group": "content", "default": "", "maxLength": 80 },
+    { "key": "hoverIndex", "type": "integer", "label": { "zh-CN": "悬停哪个按钮", "en": "Hovered button" }, "hint": { "zh-CN": "从 1 数起，从左到右、从上到下；0 表示不悬停", "en": "Counted from 1, left to right and top to bottom; 0 hovers nothing" }, "group": "content", "default": 0, "min": 0, "max": 16, "ui": "slider" },
+    { "key": "click", "type": "boolean", "label": { "zh-CN": "点下去", "en": "Click it" }, "hint": { "zh-CN": "结束前点下悬停的按钮", "en": "Clicks the hovered button just before the end" }, "group": "content", "default": true, "visibleWhen": { "key": "hoverIndex", "not": 0 } },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "titleSize", "type": "number", "label": { "zh-CN": "标题大小", "en": "Title size" }, "hint": { "zh-CN": "字体像素的倍数；3 时一行字约 24 界面像素高", "en": "Multiple of the font pixel; at 3 a line is about 24 GUI pixels tall" }, "group": "text", "default": 3, "min": 1, "max": 6, "step": 0.5, "ui": "slider" },
+    { "key": "splashFont", "type": "font", "label": { "zh-CN": "标语字体", "en": "Splash font" }, "hint": { "zh-CN": "游戏里标语带阴影", "en": "The splash has a shadow in the game" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "buttonFont", "type": "font", "label": { "zh-CN": "按钮字体", "en": "Button font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "cornerFont", "type": "font", "label": { "zh-CN": "角落文字的字体", "en": "Corner text font" }, "group": "text", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "panSpeed", "type": "number", "label": { "zh-CN": "全景图转速", "en": "Panorama speed" }, "hint": { "zh-CN": "度每秒；游戏里约 2", "en": "Degrees per second; about 2 in the game" }, "group": "layout", "default": 2, "min": 0, "max": 30, "step": 0.5, "unit": "°/s", "ui": "slider" },
+    { "key": "guiScale", "type": "number", "label": { "zh-CN": "界面缩放", "en": "GUI scale" }, "hint": { "zh-CN": "一个界面像素对应的设计单位（1080p 的游戏窗口在自动缩放下是 4）；放不下时自动缩小", "en": "Design units per GUI pixel (4 for a 1080p window at Auto); shrinks automatically when it does not fit" }, "group": "layout", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Intro" }, "hint": { "zh-CN": "前一半全景图淡入，后一半界面淡入（游戏第一次打开主菜单时各 1 秒）", "en": "The panorama fades in during the first half and the widgets during the second (1 second each when the game first opens the title screen)" }, "group": "timing", "default": 2, "min": 0.1, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 4, "min": 0.3, "max": 22 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 1, "min": 0.05, "max": 4 },
+    { "key": "clickSound", "type": "sound", "label": { "zh-CN": "点击音效", "en": "Click sound" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Intro" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "series-intro", "name": { "zh-CN": "系列片头", "en": "Series intro" }, "params": { "title": { "zh-CN": "我的生存日记", "en": "My Survival Series" }, "splash": { "zh-CN": "第 1 集！", "en": "Episode 1!" }, "hoverIndex": 0 } },
+    { "key": "click-play", "name": { "zh-CN": "点“单人游戏”开始", "en": "Click Singleplayer to start" }, "params": { "hoverIndex": 1, "click": true, "hold": 3.5 } },
+    { "key": "channel", "name": { "zh-CN": "频道主页（订阅按钮）", "en": "Channel home (subscribe button)" }, "params": { "title": { "zh-CN": "欢迎来到我的频道", "en": "Welcome to My Channel" }, "splash": { "zh-CN": "记得订阅！", "en": "Don't forget to subscribe!" }, "buttons": { "zh-CN": "最新视频\n系列合集\n订阅频道\n\n关于我 | 联系方式", "en": "Latest Video\nPlaylists\nSubscribe\n\nAbout | Contact" }, "version": "", "hoverIndex": 3, "click": true } },
+    { "key": "vanilla", "name": { "zh-CN": "原版味（游戏标志、版权行）", "en": "Vanilla look (game logo, copyright line)" }, "params": { "showLogo": true, "copyright": "Copyright Mojang AB. Do not distribute!", "splash": { "zh-CN": "百分百方块！", "en": "100% blocks!" } } },
+    { "key": "still", "name": { "zh-CN": "静止的背景，只有标题", "en": "Still background, title only" }, "params": { "panSpeed": 0, "buttons": "", "splash": "" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game's “Force Unicode Font” option on)" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "splashFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "buttonFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null }, "cornerFont": { "family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null } } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}

@@ -5,7 +5,7 @@ import type { UiSettings } from '../../shared/settings';
  * 读一个颜色变量的实际值，转成 #RRGGBB。
  * 构建时 CSS 会被压缩（#FFFFFF → #fff），所以不直接读变量文本，而是让浏览器解析成 rgb()。
  */
-function resolveColorVar(name: string): string | null {
+export function resolveColorVar(name: string): string | null {
   const probe = document.createElement('span');
   probe.style.color = `var(${name})`;
   probe.style.display = 'none';

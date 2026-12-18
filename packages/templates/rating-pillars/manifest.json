@@ -1,0 +1,396 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.rating-pillars",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "装备刻柱",
+    "en": "Rating Pillars"
+  },
+  "description": {
+    "zh-CN": "红雾中的方框显出展品和两张侧注，可切换刻柱。",
+    "en": "Present an item in crimson mist with notes and optional rating bars."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "showcase"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      }
+    }
+  ],
+  "params": [
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": false,
+        "shadow": false
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "embedded:default",
+        "bold": true,
+        "shadow": false
+      }
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Item"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_axe"
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "名称",
+        "en": "Name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "CLAW",
+        "en": "CLAW"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "heading",
+      "type": "text",
+      "label": {
+        "zh-CN": "上标题",
+        "en": "Heading"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "PARASITE",
+        "en": "PARASITE"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "meters",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示刻柱",
+        "en": "Show pillars"
+      },
+      "group": "content",
+      "default": false
+    },
+    {
+      "key": "capLine",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "顶线",
+        "en": "Cap line"
+      },
+      "group": "content",
+      "default": true
+    },
+    {
+      "key": "stat1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 1",
+        "en": "Value 1"
+      },
+      "group": "content",
+      "default": 60,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label1",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 1",
+        "en": "Label 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Rating 1",
+        "en": "Rating 1"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "stat2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 2",
+        "en": "Value 2"
+      },
+      "group": "content",
+      "default": 60,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label2",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 2",
+        "en": "Label 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Rating 2",
+        "en": "Rating 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "stat3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "数值 3",
+        "en": "Value 3"
+      },
+      "group": "content",
+      "default": 60,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "label3",
+      "type": "text",
+      "label": {
+        "zh-CN": "标签 3",
+        "en": "Label 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Rating 3",
+        "en": "Rating 3"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "note1",
+      "type": "text",
+      "label": {
+        "zh-CN": "侧注 1",
+        "en": "Note 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 1: Found in\nan air temple.",
+        "en": "Description 1: Found in\nan air temple."
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "note2",
+      "type": "text",
+      "label": {
+        "zh-CN": "侧注 3",
+        "en": "Note 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Description 3: Found in\nan air temple.",
+        "en": "Description 3: Found in\nan air temple."
+      },
+      "maxLength": 120,
+      "multiline": true
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.65,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.933333333333334,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.3333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "提示音量",
+        "en": "Cue volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "moveSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "开合音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "moveVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "开合音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.32,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "三段刻度",
+        "en": "Three levels"
+      },
+      "params": {
+        "stat1": 20,
+        "stat2": 50,
+        "stat3": 90
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

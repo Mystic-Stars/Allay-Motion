@@ -1,0 +1,263 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.equivalence-pair",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "等价对照",
+    "en": "Equivalence pair"
+  },
+  "description": {
+    "zh-CN": "左边一件物品带数量、“=”、右边一件物品带数量先后弹出来排成一道等式，最后整道收成一点。",
+    "en": "An item with its count, an equals sign and a second item with its count pop in one after another as an equation, then the whole line shrinks away."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "左边的物品",
+        "en": "Left item"
+      },
+      "group": "content",
+      "default": "minecraft:emerald"
+    },
+    {
+      "key": "count1",
+      "type": "number",
+      "label": {
+        "zh-CN": "左边的数量",
+        "en": "Left count"
+      },
+      "group": "content",
+      "default": 1,
+      "min": 0,
+      "max": 999,
+      "step": 1,
+      "hint": {
+        "zh-CN": "写成“x数量”；0 不写",
+        "en": "Shown as \"x<count>\"; 0 hides it"
+      }
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "右边的物品",
+        "en": "Right item"
+      },
+      "group": "content",
+      "default": "minecraft:barrel",
+      "hint": {
+        "zh-CN": "方块画成透视下的立体方块",
+        "en": "Blocks are drawn as a cube in perspective"
+      }
+    },
+    {
+      "key": "count2",
+      "type": "number",
+      "label": {
+        "zh-CN": "右边的数量",
+        "en": "Right count"
+      },
+      "group": "content",
+      "default": 2,
+      "min": 0,
+      "max": 999,
+      "step": 1
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "1 时一件物品约为画高的 28%",
+        "en": "At 1 each item is about 28% of the frame height"
+      }
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "equalsColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "等号颜色",
+        "en": "Equals colour"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.85,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.167,
+      "min": 0.1,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.625,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup",
+      "hint": {
+        "zh-CN": "物品、等号、物品出现时各响一次",
+        "en": "Plays as each part appears"
+      }
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "trade",
+      "name": {
+        "zh-CN": "换钻石",
+        "en": "Diamond trade"
+      },
+      "params": {
+        "item1": "minecraft:diamond",
+        "count1": 3,
+        "item2": "minecraft:enchanting_table",
+        "count2": 1
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

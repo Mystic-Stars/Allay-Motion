@@ -1,0 +1,300 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.four-station-pass",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "四台巡展",
+    "en": "Four Station Pass"
+  },
+  "description": {
+    "zh-CN": "红月在林间升起，四件盔甲依次从烟尘里显现，随镜头拉远落入阴影。",
+    "en": "Four pieces of armour emerge from smoke against a rising red moon, then darken as the view recedes."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "头盔",
+        "en": "Helmet"
+      },
+      "default": "minecraft:netherite_helmet",
+      "group": "content"
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "胸甲",
+        "en": "Chestplate"
+      },
+      "default": "minecraft:netherite_chestplate",
+      "group": "content"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "护腿",
+        "en": "Leggings"
+      },
+      "default": "minecraft:netherite_leggings",
+      "group": "content"
+    },
+    {
+      "key": "item4",
+      "type": "item",
+      "label": {
+        "zh-CN": "靴子",
+        "en": "Boots"
+      },
+      "default": "minecraft:netherite_boots",
+      "group": "content"
+    },
+    {
+      "key": "moon",
+      "type": "color",
+      "label": {
+        "zh-CN": "月色",
+        "en": "Moon"
+      },
+      "default": "#FFE9E3",
+      "group": "look"
+    },
+    {
+      "key": "rim",
+      "type": "color",
+      "label": {
+        "zh-CN": "月晕",
+        "en": "Halo"
+      },
+      "default": "#CB263C",
+      "group": "look"
+    },
+    {
+      "key": "wood",
+      "type": "color",
+      "label": {
+        "zh-CN": "树林",
+        "en": "Forest"
+      },
+      "default": "#1F1D1D",
+      "group": "look"
+    },
+    {
+      "key": "ash",
+      "type": "color",
+      "label": {
+        "zh-CN": "灰烬",
+        "en": "Ash"
+      },
+      "default": "#F4D3CD",
+      "group": "look"
+    },
+    {
+      "key": "dust",
+      "type": "number",
+      "label": {
+        "zh-CN": "飘灰强度",
+        "en": "Ash opacity"
+      },
+      "default": 0.65,
+      "group": "look",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.6333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.9,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.5,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:block.beacon.activate",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.beacon.deactivate",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "冷月",
+        "en": "Winter moon"
+      },
+      "params": {
+        "moon": "#E4F9FF",
+        "rim": "#2261B5",
+        "item1": "minecraft:diamond_helmet",
+        "item2": "minecraft:diamond_chestplate",
+        "item3": "minecraft:diamond_leggings",
+        "item4": "minecraft:diamond_boots"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

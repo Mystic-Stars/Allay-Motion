@@ -1,0 +1,276 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.encounter-mark",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "遭遇记分牌",
+    "en": "Encounter Mark"
+  },
+  "description": {
+    "zh-CN": "生物模型从中心放大，发亮的物品横穿画面，白色像素烟团向上漂散。",
+    "en": "A creature grows into view. A glinting item crosses the frame as white pixel puffs rise."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "entity",
+    "items"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "mob",
+      "type": "enum",
+      "label": {
+        "zh-CN": "生物",
+        "en": "Creature"
+      },
+      "default": "minecraft:zombie",
+      "group": "content",
+      "options": [
+        {
+          "value": "minecraft:zombie",
+          "label": {
+            "zh-CN": "僵尸",
+            "en": "Zombie"
+          }
+        },
+        {
+          "value": "minecraft:skeleton",
+          "label": {
+            "zh-CN": "骷髅",
+            "en": "Skeleton"
+          }
+        },
+        {
+          "value": "minecraft:creeper",
+          "label": {
+            "zh-CN": "苦力怕",
+            "en": "Creeper"
+          }
+        }
+      ]
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "飞过的物品",
+        "en": "Flying item"
+      },
+      "default": "minecraft:diamond_sword",
+      "group": "content"
+    },
+    {
+      "key": "glint",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "附魔光泽",
+        "en": "Glint"
+      },
+      "default": true,
+      "group": "look"
+    },
+    {
+      "key": "smoke",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "像素烟团",
+        "en": "Pixel puffs"
+      },
+      "default": true,
+      "group": "look"
+    },
+    {
+      "key": "cloud",
+      "type": "color",
+      "label": {
+        "zh-CN": "烟团颜色",
+        "en": "Puff colour"
+      },
+      "default": "#E3DFE2",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.75,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.21666666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.9,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:entity.item.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:entity.zombie.death",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "翠绿烟雾",
+        "en": "Jade mist"
+      },
+      "params": {
+        "mob": "minecraft:creeper",
+        "item": "minecraft:emerald",
+        "cloud": "#84FFBE"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -1,0 +1,382 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.trail-code",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "路规挂牌",
+    "en": "Trail Code"
+  },
+  "description": {
+    "zh-CN": "三张磨边照片挂在砖墙前，依次恢复彩色，铁链带着卡片向左右摆动。",
+    "en": "Three weathered prints swing against a brick wall and recover their colour in turn."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "items",
+    "ui"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "photo1",
+      "type": "texture",
+      "label": {
+        "zh-CN": "照片 1",
+        "en": "Photo 1"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "rule1",
+      "type": "text",
+      "label": {
+        "zh-CN": "规则 1",
+        "en": "Rule 1"
+      },
+      "default": "Rule 1",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "photo2",
+      "type": "texture",
+      "label": {
+        "zh-CN": "照片 2",
+        "en": "Photo 2"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "rule2",
+      "type": "text",
+      "label": {
+        "zh-CN": "规则 2",
+        "en": "Rule 2"
+      },
+      "default": "Rule 2",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "photo3",
+      "type": "texture",
+      "label": {
+        "zh-CN": "照片 3",
+        "en": "Photo 3"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "rule3",
+      "type": "text",
+      "label": {
+        "zh-CN": "规则 3",
+        "en": "Rule 3"
+      },
+      "default": "Rule 3",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:default"
+      },
+      "group": "look"
+    },
+    {
+      "key": "wall",
+      "type": "color",
+      "label": {
+        "zh-CN": "砖墙",
+        "en": "Wall"
+      },
+      "default": "#51191E",
+      "group": "look"
+    },
+    {
+      "key": "paper",
+      "type": "color",
+      "label": {
+        "zh-CN": "纸张",
+        "en": "Paper"
+      },
+      "default": "#B3ACA9",
+      "group": "look"
+    },
+    {
+      "key": "stain",
+      "type": "color",
+      "label": {
+        "zh-CN": "斑点",
+        "en": "Speckles"
+      },
+      "default": "#B60716",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "字色",
+        "en": "Lettering"
+      },
+      "default": "#493F3D",
+      "group": "look"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.5833333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.45,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:block.piston.extend",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.chain.place",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:block.chain.hit",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound6",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 6",
+        "en": "Cue 6"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound7",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 7",
+        "en": "Cue 7"
+      },
+      "default": "minecraft:block.piston.contract",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "蓝调",
+        "en": "Blue hour"
+      },
+      "params": {
+        "wall": "#163047",
+        "stain": "#235579",
+        "rule1": {
+          "zh-CN": "出发",
+          "en": "Start"
+        },
+        "rule2": {
+          "zh-CN": "探索",
+          "en": "Explore"
+        },
+        "rule3": {
+          "zh-CN": "返回",
+          "en": "Return"
+        }
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

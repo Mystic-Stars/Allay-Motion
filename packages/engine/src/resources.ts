@@ -1,22 +1,41 @@
 // 引擎里的资源缓存（docs/02-engine.md 2.3、2.8）：经宿主的 resolveResource 取资源，做成 Three 的贴图。
 // 缓存按 resourceStamp 分代：stamp 变了就整个清空。动画贴图（.mcmeta）在每个子帧按 t 更新 UV（2.8）。
-import { animationFrameAt, frameRect, layoutAnimation, parseAnimationMeta, parseGuiNineSlice, type AnimationLayout, type NineSlice } from '@allay/assets';
+import {
+  animationFrameAt,
+  BakedBlocksSchema,
+  type BakedBlock,
+  animationStateAt,
+  frameRect,
+  layoutAnimation,
+  parseAnimationMeta,
+  parseGuiNineSlice,
+  type AnimationLayout,
+  type AnimationState,
+  type NineSlice,
+} from '@allay/assets';
 import {
   BitmapFontPayloadSchema,
   DEFAULT_FONT_ID,
+  EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
   FontPayloadSchema,
   SoundMetaPayloadSchema,
   TexturePayloadSchema,
   USER_FONT_RE,
   VectorFontPayloadSchema,
+  VectorFontSetPayloadSchema,
   type SoundMetaVariant,
   type BitmapFontPayload,
   type FontPayload,
   type ResourceKind,
   type ResourcePayload,
+  type TextureAnimation,
+  type VectorFontSetPayload,
 } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { glintOffsetAt } from './glint';
+import { ResolvedItemModelSchema, type ResolvedItemModel } from '@allay/assets';
+import { parseStructurePayload, type LoadedStructure, type PlanCache, type PlannedStructure } from './structure-payload';
 
 export type ResolveResource = (kind: ResourceKind, id: string) => Promise<ResourcePayload | null>;
 export type Warn = (message: string) => void;
@@ -44,10 +63,8 @@ export function textureInfo(texture: THREE.Texture): TextureInfo | null {
 
 /** 贴图：放大用 Nearest，缩小用 LinearMipmapLinear 并生成 mipmap（2.8）；sRGB 编码 */
 export function makeDataTexture(width: number, height: number, topFirst: Uint8Array): THREE.DataTexture {
-  // 载荷第一行是顶部；DataTexture 不翻转，第一行对应 v = 0（底部），所以在 CPU 上翻一次
   const data = new Uint8Array(topFirst.length);
-  const row = width * 4;
-  for (let y = 0; y < height; y++) data.set(topFirst.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+  flipRowsInto(data, topFirst, width, height);
   const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
@@ -56,6 +73,15 @@ export function makeDataTexture(width: number, height: number, topFirst: Uint8Ar
   tex.flipY = false;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** 贴图放大时的过滤（ctx.resources.texture 的 filter 选项） */
+export type TextureFilter = 'nearest' | 'linear';
+
+/** 载荷第一行是顶部；DataTexture 不翻转，第一行对应 v = 0（底部），所以在 CPU 上翻一次 */
+export function flipRowsInto(data: Uint8Array, topFirst: Uint8Array, width: number, height: number): void {
+  const row = width * 4;
+  for (let y = 0; y < height; y++) data.set(topFirst.subarray((height - 1 - y) * row, (height - y) * row), y * row);
 }
 
 /** 品红与黑的棋盘（8 像素一格），16×16。贴图缺失时的占位（3.2） */
@@ -69,27 +95,131 @@ export function placeholderPixels(): Uint8Array {
   return data;
 }
 
+/** 生成贴图本身不进入资源缓存，即时结构可把生命周期限定在本次 setup。 */
+export function generatedTexture(id: string, pixels: Uint8Array, width: number, height: number): THREE.Texture {
+  const tex = makeDataTexture(width, height, pixels);
+  attachInfo(tex, { id, pixels, width, height, frameWidth: width, frameHeight: height, animation: null, nineSlice: null, missing: false });
+  return tex;
+}
+
 function attachInfo(tex: THREE.Texture, info: TextureInfo): void {
   (tex.userData as { allay?: TextureInfo }).allay = info;
+}
+
+/** 第 index 帧左下角的 UV。CPU 上翻过行：图里从顶部数第 y 行，在贴图里是 v = 1 - y / H */
+function frameOffset(info: TextureInfo, layout: AnimationLayout, index: number): [number, number] {
+  const r = frameRect(layout, info.width, index);
+  return [r.x / info.width, 1 - (r.y + r.height) / info.height];
 }
 
 /** 把动画贴图的 UV 变换设到第 index 帧 */
 function showFrame(tex: THREE.Texture, info: TextureInfo, index: number): void {
   const layout = info.animation;
   if (!layout) return;
-  const r = frameRect(layout, info.width, index);
-  // CPU 上翻过行：图里从顶部数第 y 行，在贴图里是 v = 1 - y / H
-  tex.offset.set(r.x / info.width, 1 - (r.y + r.height) / info.height);
+  const [u, v] = frameOffset(info, layout, index);
+  tex.offset.set(u, v);
+}
+
+/**
+ * 照游戏混合两帧（.mcmeta 的 interpolate）：d = 1 − mix，RGB 各自取 trunc(d × 当前帧 + (1 − d) × 下一帧)，
+ * alpha 取当前帧（游戏的做法，凭记忆，见 docs/decisions.md“模板接口补能力”第 2 项）。返回一帧大小、第一行是顶部的 RGBA。
+ */
+export function mixAnimationFrames(info: TextureInfo, layout: AnimationLayout, state: AnimationState): Uint8Array {
+  const fw = layout.frameWidth;
+  const fh = layout.frameHeight;
+  const a = frameRect(layout, info.width, state.index);
+  const b = frameRect(layout, info.width, state.next);
+  const out = new Uint8Array(fw * fh * 4);
+  const d = 1 - state.mix;
+  const p = info.pixels;
+  for (let y = 0; y < fh; y++)
+    for (let x = 0; x < fw; x++) {
+      const o = (y * fw + x) * 4;
+      const ia = ((a.y + y) * info.width + a.x + x) * 4;
+      const ib = ((b.y + y) * info.width + b.x + x) * 4;
+      for (let c = 0; c < 3; c++) out[o + c] = Math.trunc(d * p[ia + c]! + (1 - d) * p[ib + c]!);
+      out[o + 3] = p[ia + 3]!;
+    }
+  return out;
+}
+
+/**
+ * interpolate 的动画贴图在引擎自己的材质（精灵、方块、物品）里显示用的“当前帧”：一帧大小，每个游戏刻在 CPU 上
+ * 混好当前帧和下一帧再上传（状态没变就不重传）。模板拿到的贴图仍是整张图、各帧原样，offset / repeat 照旧指向当前帧。
+ */
+interface InterpolatedDisplay {
+  texture: THREE.DataTexture;
+  /** 上一次写进去的状态，没变就不重传 */
+  key: string;
+}
+const interpolatedDisplays = new WeakMap<THREE.Texture, InterpolatedDisplay>();
+
+/** 引擎自己的材质用哪张贴图显示：interpolate 的动画贴图换成混好的当前帧，其余原样 */
+export function displayTexture(texture: THREE.Texture): THREE.Texture {
+  return interpolatedDisplays.get(texture)?.texture ?? texture;
+}
+
+function updateInterpolated(tex: THREE.Texture, info: TextureInfo, layout: AnimationLayout, t: number): void {
+  const display = interpolatedDisplays.get(tex);
+  if (!display) return;
+  const state = animationStateAt(layout, t);
+  const key = `${state.index},${state.next},${state.mix}`;
+  if (key === display.key) return;
+  display.key = key;
+  flipRowsInto((display.texture.image as { data: Uint8Array }).data, mixAnimationFrames(info, layout, state), layout.frameWidth, layout.frameHeight);
+  display.texture.needsUpdate = true;
+}
+
+/** ctx.resources.animation(texture)（04-templates.md 4.5）：没有 .mcmeta 动画、或不是引擎给的贴图时为 null */
+export function textureAnimation(texture: THREE.Texture): TextureAnimation | null {
+  const info = texture instanceof THREE.Texture ? textureInfo(texture) : null;
+  const layout = info?.animation;
+  if (!info || !layout) return null;
+  return Object.freeze({
+    frameWidth: layout.frameWidth,
+    frameHeight: layout.frameHeight,
+    frameCount: layout.frameCount,
+    interpolate: layout.interpolate,
+    repeat: Object.freeze([layout.frameWidth / info.width, layout.frameHeight / info.height] as const),
+    offset(index: number): [number, number] {
+      if (!Number.isInteger(index) || index < 0 || index >= layout.frameCount) throw new RangeError(`frame index out of range: ${index}`);
+      return frameOffset(info, layout, index);
+    },
+    frameAt(t: number) {
+      if (typeof t !== 'number') throw new TypeError('frameAt(t) expects a number');
+      const s = animationStateAt(layout, t);
+      return { index: s.index, next: s.next, mix: s.mix };
+    },
+  });
 }
 
 /**
  * 一个字体族载入后的样子：资源栈字体（提供器列表）、定长字形表（用户导入的 BDF）、
- * 用户导入的矢量字体（已经用 FontFace 注册进 Worker，css 是注册时的字体名）。取不到时为 null。
+ * 矢量字体（用户导入的、embedded:sans，已经用 FontFace 注册进 Worker；css 是 CSS 的 font-family 值，名字已带引号）。取不到时为 null。
  */
 export type FontAsset = { kind: 'stack'; payload: FontPayload } | { kind: 'table'; payload: BitmapFontPayload } | { kind: 'vector'; css: string };
 
 /** Worker 里注册过的矢量字体（按内容哈希，不随资源栈变，整个 Worker 只注册一次） */
 const vectorFaces = new Map<string, Promise<string | null>>();
+
+/** embedded:sans 注册后的两个族名（拉丁在前：同一个字两组都有时用 IBM Plex Sans 的字形） */
+export const EMBEDDED_SANS_CSS = ['allay-embedded-sans-latin', 'allay-embedded-sans-cjk'] as const;
+let embeddedSansFaces: Promise<string | null> | null = null;
+
+/**
+ * 注册 embedded:sans 的全部文件：每个文件一个 FontFace，带 unicode-range；500 档声明成 normal（400）、600 档声明成 bold（700），
+ * 这样矢量文字的常规体和粗体各取一档、浏览器不再合成粗体。整个 Worker 只注册一次。全部载入后返回 CSS 的 font-family 值
+ */
+async function registerEmbeddedSans(payload: VectorFontSetPayload): Promise<string | null> {
+  const fonts = (globalThis as { fonts?: FontFaceSet }).fonts;
+  if (!fonts || typeof FontFace !== 'function') return null;
+  const faces = payload.faces.map(
+    (f) => new FontFace(f.group === 'latin' ? EMBEDDED_SANS_CSS[0] : EMBEDDED_SANS_CSS[1], f.data.slice().buffer, { weight: f.weight === 500 ? '400' : '700', unicodeRange: f.unicodeRange }),
+  );
+  await Promise.all(faces.map((f) => f.load()));
+  for (const f of faces) fonts.add(f);
+  return EMBEDDED_SANS_CSS.map((n) => `"${n}"`).join(', ');
+}
 
 async function registerVectorFont(family: string, data: Uint8Array): Promise<string | null> {
   const fonts = (globalThis as { fonts?: FontFaceSet }).fonts;
@@ -127,6 +257,8 @@ export class EngineResources {
    * 所以按输入缓存像素和几何，随资源栈清空。只是省时间，画面不变
    */
   readonly textCache = new Map<string, CachedText>();
+  /** 附魔光效的滚动偏移（glint.ts），所有光效材质共用，applyAnimations 按 t 更新 */
+  readonly glintOffset = { value: new THREE.Vector2() };
 
   constructor(
     private readonly resolve: ResolveResource,
@@ -145,6 +277,7 @@ export class EngineResources {
       void p.then(
         (t) => {
           if (t !== this.placeholder) t.dispose();
+          interpolatedDisplays.get(t)?.texture.dispose();
         },
         () => undefined,
       );
@@ -153,9 +286,104 @@ export class EngineResources {
     this.stackFonts.clear();
     this.sounds.clear();
     this.textCache.clear();
+    this.structures.clear();
+    this.itemModels.clear();
+    this.blockModels.clear();
+    this.plans.clear();
   }
 
   private readonly sounds = new Map<string, Promise<readonly SoundMetaVariant[]>>();
+  /** 结构（docs/structures.md 6.2）：宿主给的数据和烘焙结果、网格规划，随 stamp 清空 */
+  private readonly structures = new Map<string, Promise<LoadedStructure | null>>();
+  private readonly plans: PlanCache = new Map();
+
+  /** 宿主给的结构（StructureData + 烘焙好的方块）；没有、读不了、载荷不合法时为 null（不合法的记日志） */
+  structure(id: string): Promise<LoadedStructure | null> {
+    let p = this.structures.get(id);
+    if (!p) {
+      p = this.resolve('structure', id).then(
+        (raw) => {
+          if (!raw) return null;
+          if (raw.kind !== 'structure') throw new TypeError('expected a structure payload');
+          return parseStructurePayload(raw);
+        },
+        () => null,
+      );
+      p = p.catch((error: unknown) => {
+        this.log('warn', `structure ${id} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
+        return null;
+      });
+      this.structures.set(id, p);
+    }
+    return p;
+  }
+
+  /** 一个方块状态烘焙好的样子（宿主按资源栈烘焙）：没有、载荷不合法时为 null（不合法的记日志） */
+  private readonly blockModels = new Map<string, Promise<BakedBlock | null>>();
+
+  blockModel(state: string): Promise<BakedBlock | null> {
+    let p = this.blockModels.get(state);
+    if (!p) {
+      p = this.resolve('block-model', state)
+        .catch(() => null)
+        .then((raw) => {
+          if (!raw) return null;
+          if (raw.kind !== 'block-model') throw new TypeError('expected a block-model payload');
+          return (BakedBlocksSchema.parse([raw.data])[0] ?? null) as BakedBlock | null;
+        })
+        .catch((error: unknown) => {
+          this.log('warn', `block model ${state} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
+          return null;
+        });
+      this.blockModels.set(state, p);
+    }
+    return p;
+  }
+
+  /** 物品模型（F4）：宿主解析好的样子；没有、只有 special 画法、载荷不合法时为 null（不合法的记日志） */
+  private readonly itemModels = new Map<string, Promise<ResolvedItemModel | null>>();
+
+  itemModel(id: string): Promise<ResolvedItemModel | null> {
+    let p = this.itemModels.get(id);
+    if (!p) {
+      p = this.resolve('item-model', id)
+        .catch(() => null)
+        .then((raw) => {
+          if (!raw) return null;
+          if (raw.kind !== 'item-model') throw new TypeError('expected an item-model payload');
+          return ResolvedItemModelSchema.parse(raw.data) as ResolvedItemModel;
+        })
+        .catch((error: unknown) => {
+          this.log('warn', `item model ${id} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
+          return null;
+        });
+      this.itemModels.set(id, p);
+    }
+    return p;
+  }
+
+  /**
+   * 引擎自己生成的贴图（结构里告示牌的文字）：按 ID 放进贴图缓存，和资源栈的贴图一起随 stamp 释放。
+   * 像素是 RGBA、第一行是顶部；同一个 ID 再放一次时换掉旧的
+   */
+  adoptTexture(id: string, pixels: Uint8Array, width: number, height: number): THREE.Texture {
+    const tex = generatedTexture(id, pixels, width, height);
+    const old = this.textures.get(id);
+    if (old) void old.then((t) => t !== this.placeholder && t.dispose(), () => undefined);
+    this.textures.set(id, Promise.resolve(tex));
+    return tex;
+  }
+
+  /** 网格规划的缓存（改参数重新 setup 时不重算）；失败的不缓存 */
+  structurePlan(key: string, compute: () => Promise<PlannedStructure>): Promise<PlannedStructure> {
+    let p = this.plans.get(key);
+    if (!p) {
+      p = compute();
+      this.plans.set(key, p);
+      p.catch(() => this.plans.delete(key));
+    }
+    return p;
+  }
 
   /**
    * 音效事件的全部变体（资源栈里合并后的 sounds.json，展开 event 引用之后），按 stamp 缓存。
@@ -190,33 +418,41 @@ export class EngineResources {
 
   /** 每个子帧调用：所有动画贴图切到 t 时刻的帧（2.8） */
   applyAnimations(t: number): void {
+    glintOffsetAt(t, undefined, this.glintOffset.value);
     for (const tex of this.animated) {
       const info = textureInfo(tex);
-      if (info?.animation) showFrame(tex, info, animationFrameAt(info.animation, t));
+      if (!info?.animation) continue;
+      showFrame(tex, info, animationFrameAt(info.animation, t));
+      if (info.animation.interpolate) updateInterpolated(tex, info, info.animation, t);
     }
   }
 
   /**
    * 设好过滤和色彩空间的贴图；缺失时返回占位图并经 warn 记一条警告（3.2、T-AST-3）。
-   * optional 为真时缺失返回 null、不记警告：模板按“新路径 → 旧路径”依次试（docs/template-catalog.md P3）
+   * optional 为真时缺失返回 null、不记警告：模板按“新路径 → 旧路径”依次试（docs/template-catalog.md P3）。
+   * filter 是放大时的过滤：'nearest'（默认，像素画）或 'linear'（非像素画的贴图，docs/template-catalog-dungeons.md P-D1）。
+   * 缩小时两种都是三线性的多级纹理。同一张贴图两种过滤是两份 THREE.Texture，各自缓存
    */
   texture(id: string, warn: Warn): Promise<THREE.Texture>;
-  texture(id: string, warn: Warn, optional: boolean): Promise<THREE.Texture | null>;
-  texture(id: string, warn: Warn, optional = false): Promise<THREE.Texture | null> {
+  texture(id: string, warn: Warn, optional: boolean, filter?: TextureFilter): Promise<THREE.Texture | null>;
+  texture(id: string, warn: Warn, optional = false, filter: TextureFilter = 'nearest'): Promise<THREE.Texture | null> {
     if (typeof id !== 'string' || id.length === 0 || id.length > 512) return Promise.reject(new TypeError('invalid texture id'));
-    let p = this.textures.get(id);
+    if (filter !== 'nearest' && filter !== 'linear') return Promise.reject(new RangeError(`texture filter must be 'nearest' or 'linear'`));
+    // 缓存键：最近邻的就是 ID（和以前一样），线性的另起一份
+    const key = filter === 'linear' ? `${id}\u0000linear` : id;
+    let p = this.textures.get(key);
     if (!p) {
-      const fetched = this.fetchTexture(id).catch((error: unknown) => {
+      const fetched = this.fetchTexture(id, filter).catch((error: unknown) => {
         this.log('warn', `texture ${id} failed: ${error instanceof Error ? error.message : String(error)}`);
         return null;
       });
       p = fetched.then((tex) => {
         if (tex) return tex;
         // 缺失的不缓存占位，下一次 setup 仍然报警告
-        this.textures.delete(id);
+        this.textures.delete(key);
         return this.placeholderTexture();
       });
-      this.textures.set(id, p);
+      this.textures.set(key, p);
     }
     return p.then((tex) => {
       if (textureInfo(tex)?.missing) {
@@ -236,7 +472,7 @@ export class EngineResources {
     return this.placeholder;
   }
 
-  private async fetchTexture(id: string): Promise<THREE.Texture | null> {
+  private async fetchTexture(id: string, filter: TextureFilter): Promise<THREE.Texture | null> {
     const raw = await this.resolve('texture', id);
     if (raw === null) return null;
     const payload = TexturePayloadSchema.parse(raw);
@@ -251,6 +487,7 @@ export class EngineResources {
       nineSlice = parseGuiNineSlice(payload.mcmeta);
     }
     const tex = makeDataTexture(payload.width, payload.height, payload.data);
+    if (filter === 'linear') tex.magFilter = THREE.LinearFilter;
     const info: TextureInfo = {
       id,
       pixels: payload.data,
@@ -266,6 +503,12 @@ export class EngineResources {
     if (animation) {
       tex.repeat.set(animation.frameWidth / payload.width, animation.frameHeight / payload.height);
       showFrame(tex, info, animationFrameAt(animation, 0));
+      if (animation.interpolate) {
+        const state = animationStateAt(animation, 0);
+        const display = makeDataTexture(animation.frameWidth, animation.frameHeight, mixAnimationFrames(info, animation, state));
+        if (filter === 'linear') display.magFilter = THREE.LinearFilter;
+        interpolatedDisplays.set(tex, { texture: display, key: `${state.index},${state.next},${state.mix}` });
+      }
       this.animated.add(tex);
     }
     return tex;
@@ -276,7 +519,7 @@ export class EngineResources {
    * 取不到（资源栈里没有、文件丢了、解析失败）时为 null，由调用方退回默认字体。
    */
   font(family: string): Promise<FontAsset | null> {
-    const fixed = USER_FONT_RE.test(family) || family === EMBEDDED_UNIFONT_RESOURCE_ID;
+    const fixed = USER_FONT_RE.test(family) || family === EMBEDDED_UNIFONT_RESOURCE_ID || family === EMBEDDED_SANS_FONT_ID;
     const cache = fixed ? this.fixedFonts : this.stackFonts;
     let p = cache.get(family);
     if (!p) {
@@ -294,6 +537,16 @@ export class EngineResources {
             }
             const css = await face;
             if (!css) throw new Error('the font file could not be loaded');
+            return { kind: 'vector', css: `"${css}"` };
+          }
+          if (raw.kind === 'vector-set' && family === EMBEDDED_SANS_FONT_ID) {
+            const payload = VectorFontSetPayloadSchema.parse(raw);
+            embeddedSansFaces ??= registerEmbeddedSans(payload).catch(() => null);
+            const css = await embeddedSansFaces;
+            if (!css) {
+              embeddedSansFaces = null;
+              throw new Error('the embedded sans font files could not be loaded');
+            }
             return { kind: 'vector', css };
           }
           throw new Error(`unexpected payload ${raw.kind}`);

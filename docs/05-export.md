@@ -87,6 +87,7 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 ```
   -vf "{CS:yuv420p}"
   -c:v {encoder} {encoderArgs}
+  -force_key_frames "expr:eq(n,{总帧数 − 1})"
   -bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0
   -movflags +faststart
   [-c:a aac -b:a 192k]
@@ -97,13 +98,25 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 |---|---|---|
 | 1 | `h264_nvenc` | `-rc vbr -cq 18 -b:v 0` |
 | 2 | `h264_qsv` | `-global_quality 18` |
-| 3 | `h264_amf` | `-rc cqp -qp_i 18 -qp_p 18`（未实测，测试机没有 AMD 显卡） |
+| ~~3~~ | ~~`h264_amf`~~ | `-rc cqp -qp_i 18 -qp_p 18`（未实测，测试机没有 AMD 显卡）。**2026-11-26 起暂时不在候选里**，见下 |
 | 4 | `h264_mf` | `-b:v {码率}`，1080p60 取 20M，按像素数 × 帧率等比缩放 |
 | 5 | `h264_videotoolbox`（macOS 的系统编码器，只在 macOS 的构建里有） | `-b:v {码率} -allow_sw 1`（没有硬件编码器时允许 VideoToolbox 的软件编码器） |
 | 6 | `libx264`（仅当所用构建里有） | `-crf 16 -preset medium` |
 | 7 | `libopenh264`（仅当所用构建里有） | `-b:v {码率}` |
 
-**编码器探测**：`ffmpeg -encoders` 里列出来不代表能用（取决于显卡和驱动）。首次需要时，按顺序对每个候选做一次真实的试编码（256×144、8 帧、输出到空设备），第一个成功的胜出。结果连同 FFmpeg 版本缓存在设置里，设置页提供“重新检测”。全部失败时禁用这个预设并说明原因。
+**编码器探测**：`ffmpeg -encoders` 里列出来不代表能用（取决于显卡和驱动），能编出来也不代表编得对。首次需要时，按顺序对每个候选做一次真实的试编码再解回来核对，第一个通过的胜出：
+
+- 试编码片按默认的导出规格：1920×1080、60 fps，10 帧有运动的合成画面（`testsrc2`）接 2 帧纯 `#00FF00`，12 帧；色彩滤镜、编码器参数、比特流滤镜都与导出相同。输出到临时的裸 H.264 文件，用完删掉。不用小画面：最初用 256×144、30 fps，CI 的机器上 `h264_amf` 在小画面上编得干净、按 1080p60 导出却有残影，`h264_mf` 在 CI 的小画面上也能过。
+- 只把纯色的 2 帧解回 RGBA（FFmpeg 的缺省转换，和测试回读同一种解法；省内存），每一帧都要过：误差超过 4 的像素不到 0.1%，且没有任何像素超过 16（和 T-EXP-7 判绿幕 MP4 末帧的口径相同；那里的末帧同样紧跟在运动之后）。
+- 编码或解码报错退出、回读帧数不对、像素误差超标，记为 `failed`；候选不在列表里记为 `unlisted`。编码、解码分别限时 20 秒：因时限被终止记为 `timeout`，不是画质失败。每个候选单独记日志（超时记录阶段和时限；画质不过记录最大误差和超过 4 的像素数）。
+- 超时后继续试其他候选。没有通过画质检查的候选时，才暂用已成功编码但解码超时的候选；其次是编码超时的候选，同级保持表中顺序。暂用表示允许尝试导出，不表示可用性或画质已确认。只有全部候选缺失或明确失败才禁用预设。
+- 代价：这台开发机（i5-12400）上试一个能编的候选 0.5 秒（`libopenh264`）到 2.3 秒（`h264_mf`），编不起来的硬件编码器 0.1–3.5 秒，整套探测约 0.9 秒；原来只编 8 帧 256×144 到空设备，估算每个候选 0.1 秒上下（估算，没有逐个量）。CI 的机器慢，估算整套几秒。只在首次需要和“重新检测”时跑，结果缓存。
+
+确认通过或全部明确不可用的结果连同 FFmpeg 版本和探测方法的版本（`check`）缓存在设置里；版本不同的缓存当作过期，包括曾把超时当失败的第 4 版。暂用的结果仅在本次应用会话内复用，下次启动后首次需要时或手动“重新检测”时重试。
+
+实测（2026-11-26）：这台开发机（Windows）上 `h264_mf` 在试编码里纯色帧最大误差 63、11685 个像素超过 4（0.56%），不过；`libopenh264` 最大 5，通过，因此没有可用硬件编码器的 Windows 机器上会选到 `libopenh264`。GitHub Actions 的 Windows 机器上，应用（Electron 主进程起的 FFmpeg）里 `h264_amf` 的旧试编码和 256×144 的新试编码都能过，导出的末帧最大误差 42、0.86% 的像素超过 4；同一份代码在纯 Node 里试 `h264_amf` 一直失败，**为什么只在 Electron 里能过没有查清**。`h264_amf` 的参数和新的核对在真的 AMD 显卡上**都没有验证**。
+
+**`h264_amf` 暂时拿掉**（2026-11-26）：CI 的机器上应用里的 AMF 连 1080p60 的新试编码也能过，导出的帧却不稳定——同样的 T1 绿幕 1080p60，三轮 CI 里末帧最大误差 42、42、79（超过 4 的像素 17808、17808、982 个），1000×562 蓝底的首帧误差 6（判定 ≤ 4）；同样的输入结果不一样，试编码拦不住。它的参数本来就没有在 AMD 显卡上实测过，所以先从候选里拿掉（`H264_ENCODERS`），探测时只用 `-loglevel verbose` 编 8 帧 256×144，把提到 AMF 的输出行（设备、驱动、失败原因）记一行日志，不参与选择。**恢复条件**：在真的 AMD 显卡上实测，T-EXP-1 ④ 的色彩（平坦区域误差 ≤ 4）和 T-EXP-7 的末帧（超过 4 的像素 < 0.1%、没有超过 16）都通过，再按原来的位置（`h264_qsv` 之后）加回。拿掉以后，有 AMD 显卡、没有其他可用硬件编码器的机器会退到 `h264_mf` 或 `libopenh264`（以探测为准），导出慢一些。
 
 ## 5.4 色彩与透明通道的硬性要求
 
@@ -111,6 +124,7 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 2. **必须显式指定 BT.709 矩阵。** FFmpeg 把 RGB 转成 YUV 时默认用 BT.601，高清素材在剪辑软件里会按 709 解读，颜色就偏了。
 3. **色彩标记用 `setparams` 滤镜写。** 在 8.1.2 上，把 `-color_primaries`、`-color_trc` 写成输出选项时，ProRes 流里这两项仍是 unknown；用滤镜写则三项都正确。
 4. H.264 一律加 `h264_metadata` 比特流滤镜，保证无论哪个编码器都带上色彩标记。
+   末帧强制编成关键帧（`-force_key_frames`，只有一帧时不加）：转场末帧是纯底色、紧跟在运动之后，编成 P 帧时 libopenh264 等编码器会留下上一帧的残影（docs/decisions.md“绿幕 MP4 末帧编成关键帧”）。
 5. 不做任何伽马转换。标记写 bt709，像素保持 sRGB 编码，这是图形素材的通行做法。
 6. `yuv420p` 要求宽高为偶数。
 
@@ -128,11 +142,11 @@ scale=out_color_matrix=bt709:out_range=limited,format=<像素格式>,setparams=c
 
 ## 5.6 FFmpeg 二进制
 
-- FFmpeg 作为**独立进程**调用，不链接进应用。
-- `scripts/fetch-ffmpeg.ts` 在构建时下载一个**固定版本**的构建并校验 SHA-256，放到 `resources/ffmpeg/<平台>/`。二进制不进仓库。用 electron-builder 的 `extraResources` 打进安装包。macOS 没有可用的 LGPL 预编译包，改为从官方源码 tarball（固定版本、校验 SHA-256）按 LGPL 配置编译（`scripts/ffmpeg-macos.ts`，见 `docs/decisions.md`“macOS 构建”）。
+- 应用以**独立进程**调用 ffmpeg 编解码视频，调用同一构建的 ffprobe 读取导入视频的元数据。
+- Windows 的 `scripts/fetch-ffmpeg.ts` 下载固定构建并校验 SHA-256。macOS 从固定版本、经过 SHA-256 校验的官方源码按 LGPL 配置编译（`scripts/ffmpeg-macos.ts`，见 `docs/decisions.md`“macOS 构建”）。electron-builder 的 `extraResources` 将两项工具、`LICENSE.txt` 和 `build.json` 一起放入 `process.resourcesPath` 下的 `ffmpeg/<平台>-<架构>/`。Windows 的工具名带 `.exe` 后缀。二进制不进仓库。
 - 默认用 **LGPL 构建**，这样项目无论开源还是闭源都能分发。LGPL 构建里没有 `libx264`，所以 H.264 走上面的探测顺序。具体选哪个发行渠道和变体见 `09-compliance.md`。
 - 5.9 的实测用的是本机已有的另一个构建（8.1.2 的 GPL 完整版）。**固定下来的那个 LGPL 构建必须把 5.10 的测试重新跑通**，尤其要用 `ffmpeg -encoders` 确认 `h264_mf` 在不在。
-- 开发环境可以用系统里已有的 FFmpeg：按 `ALLAY_FFMPEG` 环境变量、`resources/ffmpeg/`、`PATH` 的顺序查找。
+- 开发环境依次从 `ALLAY_FFMPEG`、仓库的 `resources/ffmpeg/<平台>-<架构>/`、`PATH` 查找 ffmpeg。视频库在开发版和安装版都从找到的 ffmpeg 所在目录取 ffprobe。
 - 启动时跑一次 `ffmpeg -version` 并记进日志。应用依赖的编码器是 `prores_ks`、`png`、`libvpx-vp9`、`aac`、`libopus`、`pcm_s16le`，缺任何一个就禁用对应预设。
 
 ## 5.7 进度、取消、错误

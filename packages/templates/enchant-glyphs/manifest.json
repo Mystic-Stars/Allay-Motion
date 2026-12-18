@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.enchant-glyphs",
+  "version": "1.0.0",
+  "name": {"zh-CN": "附魔", "en": "Enchant"},
+  "description": {
+    "zh-CN": "附魔台的银河字母从四周飘向中央的物品，物品蒙上流动的附魔光效，下方出现附魔名。",
+    "en": "Enchanting-table glyphs drift in from all around to an item in the middle, which takes on the flowing enchantment glint while the enchantment name appears below."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["particles", "enchant", "glint"],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "内容", "en": "Content"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}},
+    {"key": "text", "label": {"zh-CN": "文字", "en": "Text"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "item", "type": "item", "label": {"zh-CN": "物品", "en": "Item"}, "hint": {"zh-CN": "方块按方块画，不带光效（模板拿不到方块的像素）", "en": "Blocks are drawn as blocks, without the glint (the template cannot read block pixels)"}, "group": "content", "default": "minecraft:diamond_sword"},
+    {"key": "enchantment", "type": "text", "label": {"zh-CN": "附魔名", "en": "Enchantment"}, "hint": {"zh-CN": "留空不显示文字", "en": "Leave empty for no text"}, "group": "content", "default": {"zh-CN": "锋利", "en": "Sharpness"}, "maxLength": 60},
+    {"key": "level", "type": "integer", "label": {"zh-CN": "等级", "en": "Level"}, "hint": {"zh-CN": "写成罗马数字；0 不写（只有一级的附魔，例如“精准采集”）", "en": "Written in Roman numerals; 0 writes none (single-level enchantments such as Silk Touch)"}, "group": "content", "default": 5, "min": 0, "max": 10, "ui": "slider"},
+    {"key": "glyphs", "type": "integer", "label": {"zh-CN": "字母数", "en": "Glyphs"}, "group": "look", "default": 90, "min": 0, "max": 400, "ui": "slider"},
+    {"key": "glyphSize", "type": "number", "label": {"zh-CN": "字母大小", "en": "Glyph size"}, "hint": {"zh-CN": "占画面短边的比例", "en": "As a share of the short side"}, "group": "look", "default": 0.03, "min": 0.01, "max": 0.08, "step": 0.002, "ui": "slider"},
+    {"key": "itemSize", "type": "number", "label": {"zh-CN": "物品大小", "en": "Item size"}, "hint": {"zh-CN": "占画面短边的比例", "en": "As a share of the short side"}, "group": "look", "default": 0.26, "min": 0.1, "max": 0.45, "step": 0.01, "ui": "slider"},
+    {"key": "glint", "type": "number", "label": {"zh-CN": "光效强度", "en": "Glint strength"}, "hint": {"zh-CN": "0 不加光效", "en": "0 for no glint"}, "group": "look", "default": 1, "min": 0, "max": 2, "step": 0.05, "ui": "slider"},
+    {"key": "glintSpeed", "type": "number", "label": {"zh-CN": "光效流动速度", "en": "Glint speed"}, "group": "look", "default": 1, "min": 0, "max": 4, "step": 0.05, "ui": "slider"},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "textColor", "type": "color", "label": {"zh-CN": "文字颜色", "en": "Text color"}, "hint": {"zh-CN": "游戏的物品提示里附魔是灰色", "en": "Enchantments are gray in the game's item tooltip"}, "group": "text", "default": "#AAAAAA", "palette": "chat"},
+    {"key": "textScale", "type": "number", "label": {"zh-CN": "文字大小", "en": "Text size"}, "hint": {"zh-CN": "一个字体像素占画面短边的比例", "en": "One font pixel as a share of the short side"}, "group": "text", "default": 0.005, "min": 0.002, "max": 0.012, "step": 0.0005, "ui": "slider"},
+    {"key": "font", "type": "font", "label": {"zh-CN": "字体", "en": "Font"}, "hint": {"zh-CN": "物品提示里的字带阴影", "en": "Tooltip text has a shadow"}, "group": "text", "default": {"family": "embedded:default", "shadow": true}},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "hint": {"zh-CN": "字母飞向物品、光效亮起", "en": "Glyphs fly to the item and the glint lights up"}, "group": "timing", "default": 1.6, "min": 0.5, "max": 5},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 1.6, "min": 0.1, "max": 20},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "淡出", "en": "Fade out"}, "group": "timing", "default": 0.4, "min": 0.1, "max": 3},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "hint": {"zh-CN": "在进入阶段的一半处", "en": "Halfway through the intro"}, "group": "sound", "default": "minecraft:block.enchantment_table.use"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "进入", "en": "In"}},
+      {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}},
+      {"param": "outDuration", "label": {"zh-CN": "淡出", "en": "Out"}}
+    ]
+  },
+  "presets": [
+    {"key": "efficiency", "name": {"zh-CN": "钻石镐：效率 V", "en": "Diamond pickaxe: Efficiency V"}, "params": {"item": "minecraft:diamond_pickaxe", "enchantment": {"zh-CN": "效率", "en": "Efficiency"}, "level": 5}},
+    {"key": "silk-touch", "name": {"zh-CN": "精准采集（不写等级）", "en": "Silk Touch (no level)"}, "params": {"item": "minecraft:netherite_pickaxe", "enchantment": {"zh-CN": "精准采集", "en": "Silk Touch"}, "level": 0}},
+    {"key": "book-storm", "name": {"zh-CN": "满天字母的附魔书", "en": "Enchanted book in a glyph storm"}, "params": {"item": "minecraft:enchanted_book", "glyphs": 320, "enchantment": {"zh-CN": "经验修补", "en": "Mending"}, "level": 0, "inDuration": 2.4}},
+    {"key": "uniform-font", "name": {"zh-CN": "强制 Unicode 字体（游戏里打开“强制使用Unicode字体”后的样子）", "en": "Force Unicode font (as with the game’s “Force Unicode Font” option on)"}, "params": {"font": {"family": "embedded:uniform", "bold": false, "italic": false, "underline": false, "strikethrough": false, "shadow": true, "outline": null}}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}
