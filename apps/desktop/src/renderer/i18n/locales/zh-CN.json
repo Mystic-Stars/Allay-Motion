@@ -135,7 +135,7 @@
       "param": "参数“{{label}}”：{{problem}}",
       "paramField": "参数“{{label}}”的 {{field}}：{{problem}}",
       "field": "{{field}}：{{problem}}",
-      "more": "还有 {{count}} 处问题，详情见“复制诊断信息”",
+      "more_other": "还有 {{count}} 处问题，详情见“复制诊断信息”",
       "unknownGroup": "引用了不存在的分组“{{group}}”",
       "unknownParam": "引用了不存在的参数“{{key}}”",
       "duplicateKey": "和别的参数重名",
@@ -316,7 +316,7 @@
       "templateFailed": "导出时模板出错了。",
       "templateUnresponsive": "导出时模板无响应。"
     },
-    "soundsRemote": "有 {{count}} 个要用的音效还没下载到本机。不取回的话，导出时这些音效静音；导出过程中不会联网。",
+    "soundsRemote_other": "有 {{count}} 个要用的音效还没下载到本机。不取回的话，导出时这些音效静音；导出过程中不会联网。",
     "soundsFetch": "取回音效",
     "soundsFetching": "正在取回…"
   },
@@ -340,7 +340,7 @@
     "moveUp": "上移“{{name}}”",
     "moveDown": "下移“{{name}}”",
     "legacy": "旧版格式（1.12 及更早），大部分贴图不会生效。",
-    "skipped": "有 {{count}} 个文件被跳过。",
+    "skipped_other": "有 {{count}} 个文件被跳过。",
     "broken": {
       "missing": "找不到这个资源包的文件。",
       "rejected": "这个资源包含有不安全的文件，已被拒绝。",
@@ -1061,9 +1061,9 @@
     "ready": "就绪",
     "error": "模板出错",
     "exporting": "导出中",
-    "assets": "原版素材 {{version}} · {{count}} 个资源包",
-    "assetsNoVanilla": "内置素材 · {{count}} 个资源包",
-    "changed": "已修改 {{count}} 项参数",
+    "assets_other": "原版素材 {{version}} · {{count}} 个资源包",
+    "assetsNoVanilla_other": "内置素材 · {{count}} 个资源包",
+    "changed_other": "已修改 {{count}} 项参数",
     "previewFps": "预览 {{fps}} fps",
     "version": "v{{version}}"
   },
@@ -1105,8 +1105,8 @@
     "notFetched": "这些音效还没下载到本机，暂时静音：{{list}}。在属性面板里点音效旁的试听按钮，或在导出时确认取回，就会从 Mojang 的服务器取回。",
     "peakNormalized": "混音的峰值超过了 0 dBFS，已整体压低到 −1 dBFS。",
     "fetchFailed": "有音效没能从 Mojang 的服务器取回（可能没有联网），这些音效暂时静音。",
-    "imported": "已导入 {{count}} 个音效。",
-    "importedSome": "已导入 {{count}} 个音效，跳过了 {{skipped}} 个（只支持 32 MB 以内的 .ogg 和 .wav）。",
+    "imported_other": "已导入 {{count}} 个音效。",
+    "importedSome_other": "已导入 {{count}} 个音效，跳过了 {{skipped}} 个（只支持 32 MB 以内的 .ogg 和 .wav）。",
     "importFailed": "没有导入任何音效：只支持 32 MB 以内的 .ogg 和 .wav 文件。"
   },
   "dev": {
@@ -1401,12 +1401,12 @@
     "cameraHint": "上帝视角：左键放方块，右键删方块；中键或 Alt + 左键拖动转视角，再按住 Shift 平移，滚轮缩放，F 对准整个结构，Tab 进第一人称",
     "loading": "正在读取结构…",
     "size": "{{x}} × {{y}} × {{z}} 格",
-    "warnings": "{{count}} 条提示",
+    "warnings_other": "{{count}} 条提示",
     "errors": {
       "openFailed": "这个结构打不开：不存在或文件已损坏。"
     },
-    "blockCount": "{{count}} 个方块",
-    "triangles": "{{count}} 个三角形",
+    "blockCount_other": "{{count}} 个方块",
+    "triangles_other": "{{count}} 个三角形",
     "toPersp": "切换到透视",
     "toOrtho": "切换到正交",
     "blocks": {
