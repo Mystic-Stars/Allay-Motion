@@ -17,12 +17,14 @@ import { OPEN_FILE_COMMANDS } from '../features/commands/openFileCommands';
 import { hotReloader } from '../features/preview/hotReload';
 import { DEV_COMMANDS } from '../features/templates/devCommands';
 import { EXPORT_TASK_COMMANDS } from '../features/export/exportTasks';
+import { localAnimationCommand } from './localAnimation';
 import { PresetsTab, TemplatesActions, TemplatesTab } from '../features/gallery/GalleryPanel';
 import { OutputTab, PropsActions, PropsTab } from '../features/params/ParamsPanel';
 import { openRecent } from '../features/project/actions';
 import { installViaDialog } from '../features/templates/actions';
 import { useUiStore } from '../stores/uiStore';
-import { createEditorHost } from './editorHost';
+import { createEditorHost, loadSdkApi } from './editorHost';
+import { SdkMetadataSchema } from '../../shared/local-services';
 import { startWorkspaceMode } from './workspaceMode';
 import { installHostCommands } from './mainCommands';
 import { discoveredModules, OptionalModuleManager } from './optionalModules';
@@ -49,7 +51,7 @@ import {
   Stack,
   Translate,
 } from '@phosphor-icons/react';
-import { registerCommand, registerMenuItem, registerPanel, registerSettingsPage, type MenuItemComponentProps, type MenuItemDef, type SettingsPageDef } from './registry';
+import { defineCommand, registerCommand, registerMenuItem, registerPanel, registerSettingsPage, type MenuItemComponentProps, type MenuItemDef, type SettingsPageDef } from './registry';
 
 // 核心功能经注册表接入（和可选模块走同一组接口）：命令、左右面板的标签页、顶栏菜单。
 // 主界面只从注册表读，不直接列出这些东西。
@@ -205,6 +207,15 @@ export function registerCore(): void {
   if (registered) return;
   registered = true;
   for (const c of [...CORE_COMMANDS, ...DEV_COMMANDS, ...PROJECT_COMMANDS, ...OPEN_FILE_COMMANDS]) registerCommand(c);
+  registerCommand(defineCommand({
+    id: 'sdk.metadata', titleKey: 'command.items.sdkMetadata', effect: 'read', hideInPalette: true,
+    output: SdkMetadataSchema,
+    run: async () => {
+      const { formatVersion, ctx, easings } = await loadSdkApi();
+      return { formatVersion, members: ctx.map((member) => member.name), easings };
+    },
+  }));
+  registerCommand(localAnimationCommand);
   for (const c of EXPORT_TASK_COMMANDS) registerCommand(c);
   for (const c of [...DEV_MODE_COMMANDS, ...ANIMATION_COMMANDS]) registerCommand(c);
   // 模板库、预设、模板参数只服务模板：进入动画编辑器时淡出收起（app/workspaceMode.ts）

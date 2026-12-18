@@ -15,6 +15,7 @@ import type { AppInfo, PickedFile, TitleBarColors } from '../shared/ipc-contract
 import type { AssembleRequest, AssembleResult, VanillaPools, ExportStructureResult, StructureExportFormat, ImportStructureResult, SaveStructureRequest, SaveStructureResult, ReadStructure, StructureInfo, StructureList, UserStructureInfo } from '../shared/structures';
 import type { RecipeList } from '../shared/recipes';
 import type { HostCommandRequest, HostCommandResult } from '../shared/host-commands';
+import type { ServiceAction, ServiceInfo } from '../shared/local-services';
 import type {
   AddPackResult,
   CacheUsage,
@@ -232,6 +233,9 @@ export interface AllayApi {
     onCommand(callback: (request: HostCommandRequest) => void): () => void;
     /** 交回命令的结果；主进程按 schema 校验 */
     commandResult(result: HostCommandResult): Promise<boolean>;
+    services(): Promise<ServiceInfo[]>;
+    serviceAction(id: string, action: ServiceAction): Promise<void>;
+    onServicesChanged(callback: () => void): () => void;
     /** 界面就绪：首屏画完、初始模板装好、命令通道接好之后调用一次（M8） */
     ready(): Promise<void>;
   };

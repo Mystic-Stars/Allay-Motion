@@ -1,0 +1,163 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import type { LocalServiceHost } from '../../packages/host-api/src/index';
+import { discoverServices, LocalServices } from '../../apps/desktop/src/main/local-services';
+import { IPC_ARGS } from '../../apps/desktop/src/shared/ipc-contract';
+import { ServiceMessages, ServicesSchema } from '../../apps/desktop/src/shared/local-services';
+
+function fixture() {
+  const labels = Object.fromEntries(Object.keys(ServiceMessages.shape.en.shape).map((key) => [key, key]));
+  const messages = ServiceMessages.parse({ en: labels, 'zh-CN': labels });
+  const service = { dispose: vi.fn(), environment: () => ({ key: 'private' }), disconnect: vi.fn() };
+  const activate = vi.fn(async (_host: LocalServiceHost) => service);
+  const load = vi.fn(async () => ({ activate }));
+  const entries = discoverServices({ '/fake/src/service.json': messages }, { '/fake/src/service.ts': load });
+  const host = {
+    enabled: vi.fn(() => true), confirm: vi.fn(async () => true), changed: vi.fn(), copy: vi.fn(async () => undefined),
+    sdkMetadata: vi.fn(async () => ({ formatVersion: 1 as const, members: [], easings: [] })),
+    animation: vi.fn(async () => ({ ok: true as const })),
+  };
+  const manager = new LocalServices(entries, host);
+  const status = () => ServicesSchema.parse(manager.list())[0]?.status;
+  return { service, host, manager, activate, load, status };
+}
+
+describe('T-DEV-4 主进程可选服务', () => {
+  it('实际构建按目录发现，整个目录移除、缺入口或缺说明时没有服务', async () => {
+    const root = join(import.meta.dirname, '../../packages/optional');
+    const expected = existsSync(root) ? readdirSync(root).filter((id) => ['service.json', 'service.ts'].every((file) => existsSync(join(root, id, 'src', file)))) : [];
+    expect([...discoverServices().keys()].sort()).toEqual(expected.sort());
+    expect(discoverServices({}, {}).size).toBe(0);
+    expect(discoverServices({}, undefined).size).toBe(0);
+    expect(discoverServices(undefined, {}).size).toBe(0);
+    const { host } = fixture();
+    const manager = new LocalServices(new Map(), host);
+    await manager.act('fake', 'start');
+    expect(manager.list()).toEqual([]);
+    expect(host.confirm).not.toHaveBeenCalled();
+  });
+
+  it('默认关闭，开发模式关闭、拒绝、取消和未知 id 都不加载', async () => {
+    const { manager, load, host, status } = fixture();
+    expect(status()).toBe('off');
+    host.enabled.mockReturnValueOnce(false);
+    await manager.act('fake', 'start');
+    await manager.act('constructor', 'start');
+    await manager.act('fake', 'copy');
+    expect(host.confirm).not.toHaveBeenCalled();
+    host.confirm.mockResolvedValueOnce(false);
+    await manager.act('fake', 'start');
+    const pending = manager.act('fake', 'start');
+    manager.stopAll();
+    await pending;
+    expect(status()).toBe('off');
+    expect(load).not.toHaveBeenCalled();
+    for (const args of [['../fake', 'start'], ['fake', 'launch'], ['fake', 'start', {}]]) {
+      expect(IPC_ARGS['host:serviceAction'].safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('启停、重复启动、断开和重连，停用后需要重新确认', async () => {
+    const { manager, service, host, status, activate } = fixture();
+    await Promise.all([manager.act('fake', 'start'), manager.act('fake', 'start')]);
+    expect(status()).toBe('listening');
+    expect(host.confirm).toHaveBeenCalledTimes(1);
+    const client = activate.mock.calls[0]![0];
+    expect(() => client.sdkMetadata()).toThrow();
+    client.connected();
+    expect(status()).toBe('connected');
+    await client.sdkMetadata();
+    expect(host.sdkMetadata).toHaveBeenCalledOnce();
+    await manager.act('fake', 'disconnect');
+    expect(status()).toBe('listening');
+    expect(service.disconnect).toHaveBeenCalledOnce();
+    client.connected();
+    client.disconnected();
+    expect(status()).toBe('listening');
+    await manager.act('fake', 'stop');
+    expect(service.dispose).toHaveBeenCalledOnce();
+    await manager.act('fake', 'start');
+    expect(host.confirm).toHaveBeenCalledTimes(2);
+    client.connected();
+    expect(status()).toBe('listening');
+    expect(() => client.sdkMetadata()).toThrow();
+    manager.stopAll();
+  });
+
+  it('复制配置单独确认，状态不带令牌，取消或关闭后不能复制', async () => {
+    const { manager, host } = fixture();
+    await manager.act('fake', 'start');
+    expect(host.copy).not.toHaveBeenCalled();
+    host.confirm.mockResolvedValueOnce(false);
+    await manager.act('fake', 'copy');
+    expect(host.copy).not.toHaveBeenCalled();
+    await manager.act('fake', 'copy');
+    expect(host.copy).toHaveBeenCalledWith('fake', { key: 'private' });
+    expect(JSON.stringify(manager.list())).not.toContain('private');
+    const pending = manager.act('fake', 'copy');
+    manager.stopAll();
+    await pending;
+    expect(host.copy).toHaveBeenCalledOnce();
+  });
+
+  it('按连接确认动画写入，断线使待确认的授权和导出失效，重连不继承权限', async () => {
+    const { manager, host, activate, status } = fixture();
+    await manager.act('fake', 'start');
+    const client = activate.mock.calls[0]![0];
+    client.connected();
+    const create = () => client.animation!({ name: 'create_animation', args: { duration: 1 } });
+    expect(await create()).toEqual({ error: 'inactive' });
+    const pending = manager.act('fake', 'grant');
+    client.disconnected();
+    client.connected();
+    await pending;
+    expect(status()).toBe('connected');
+    expect(await create()).toEqual({ error: 'inactive' });
+    await manager.act('fake', 'grant');
+    expect(status()).toBe('editing');
+    expect(await create()).toEqual({ ok: true });
+    expect(await create()).toEqual({ error: 'invalid' });
+    await expect(client.animation!({ name: 'start_export', args: { path: 'private' } })).rejects.toThrow();
+    const exporting = client.animation!({ name: 'start_export', args: {} });
+    await manager.act('fake', 'disconnect');
+    client.connected();
+    expect(await exporting).toEqual({ error: 'unavailable' });
+    expect(await create()).toEqual({ error: 'inactive' });
+    expect(host.animation).not.toHaveBeenCalledWith(expect.objectContaining({ action: expect.objectContaining({ name: 'start_export' }) }));
+    expect(host.animation).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'revoke' }));
+    manager.stopAll();
+  });
+
+  it('系统剪贴板写入失败时废弃凭据和管道，不留下未处理的异步异常', async () => {
+    const { manager, service, host, status } = fixture();
+    host.copy.mockRejectedValueOnce(new Error('unavailable'));
+    await manager.act('fake', 'start');
+    await manager.act('fake', 'copy');
+    expect(status()).toBe('failed');
+    expect(service.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('服务异常立即释放管道，重启需要重新同意', async () => {
+    const { manager, service, host, status, activate } = fixture();
+    await manager.act('fake', 'start');
+    activate.mock.calls[0]![0].failed();
+    expect(status()).toBe('failed');
+    expect(service.dispose).toHaveBeenCalledOnce();
+    await manager.act('fake', 'start');
+    expect(host.confirm).toHaveBeenCalledTimes(2);
+    expect(status()).toBe('listening');
+    manager.stopAll();
+  });
+
+  it('关闭时仍在装载，晚到的结果不能重新打开管道', async () => {
+    const { manager, activate, service, status } = fixture();
+    activate.mockImplementationOnce(async () => {
+      manager.stopAll();
+      return service;
+    });
+    await manager.act('fake', 'start');
+    expect(status()).toBe('off');
+    expect(service.dispose).toHaveBeenCalledOnce();
+  });
+});

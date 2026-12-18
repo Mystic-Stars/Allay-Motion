@@ -137,6 +137,9 @@ export const IPC = {
     /** 主进程 → 渲染进程的事件：请界面执行一个命令 */
     command: 'host:command',
     commandResult: 'host:commandResult',
+    services: 'host:services',
+    serviceAction: 'host:serviceAction',
+    servicesChanged: 'host:servicesChanged',
     /** 界面就绪（首屏画完、初始模板装好、命令通道接好）：主进程据此开始执行排队的文件关联请求，并记下启动时间 */
     ready: 'host:ready',
   },
@@ -310,6 +313,8 @@ export const INVOKE_CHANNELS = [
   IPC.project.saveAs,
   IPC.project.recents,
   IPC.host.commandResult,
+  IPC.host.services,
+  IPC.host.serviceAction,
   IPC.host.ready,
   IPC.folders.get,
   IPC.folders.choose,

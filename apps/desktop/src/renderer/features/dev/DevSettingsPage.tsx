@@ -6,6 +6,7 @@ import { EnumField } from '@allay/ui/editor';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CodeEditorKind, EditorInfo } from '../../../shared/code-window';
+import { ServicesSchema, type ServiceAction, type ServiceInfo } from '../../../shared/local-services';
 import { useUiStore } from '../../stores/uiStore';
 import { SettingsPageHeader, SettingsRow, SettingsSection } from '../settings/layout';
 import { setDevMode } from './devMode';
@@ -47,6 +48,45 @@ function CodeEditorChoice() {
   );
 }
 
+function LocalServiceSettings({ enabled }: { enabled: boolean }) {
+  const { i18n } = useTranslation();
+  const [services, setServices] = useState<ServiceInfo[]>([]);
+  useEffect(() => {
+    let revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      void window.allay.host.services().then((result) => {
+        const parsed = ServicesSchema.safeParse(result);
+        if (request === revision && parsed.success) setServices(parsed.data);
+      });
+    };
+    const unsubscribe = window.allay.host.onServicesChanged(refresh);
+    refresh();
+    return () => {
+      revision++;
+      unsubscribe();
+    };
+  }, []);
+  return services.map(({ id, messages, status }) => {
+    const text = messages[i18n.language === 'zh-CN' ? 'zh-CN' : 'en'];
+    const button = (action: ServiceAction) => (
+      <Button variant="secondary" disabled={!enabled} data-testid={`service-${id}-${action}`} onClick={() => void window.allay.host.serviceAction(id, action)}>
+        {text[action]}
+      </Button>
+    );
+    return (
+      <SettingsSection key={id} title={text.title} description={text.detail} testId={`service-${id}`}>
+        <SettingsRow label={<span role="status" data-testid={`service-${id}-status`}>{text[status]}</span>}>
+          {status === 'listening' && button('copy')}
+          {status === 'connected' && button('grant')}
+          {['connected', 'editing', 'blocked'].includes(status) && button('disconnect')}
+          {status === 'off' || status === 'failed' ? button('start') : button('stop')}
+        </SettingsRow>
+      </SettingsSection>
+    );
+  });
+}
+
 export function DevSettingsPage() {
   const { t } = useTranslation();
   const on = useUiStore((s) => s.settings.devMode);
@@ -67,6 +107,7 @@ export function DevSettingsPage() {
           <li>{t('devMode.settings.where4')}</li>
         </ul>
       </SettingsSection>
+      <LocalServiceSettings enabled={on} />
       <CodeEditorChoice />
       <SettingsSection title={t('devMode.settings.modulesTitle')} description={t('devMode.settings.modulesHint')} testId="settings-optional-modules">
         {availableModules.length === 0 ? (
