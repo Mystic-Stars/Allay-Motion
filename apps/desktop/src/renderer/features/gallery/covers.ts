@@ -213,8 +213,9 @@ class CoverService {
     // 排着队等找的也算：它们同样是请求过、没开始渲染就不要了的（慢机器上快速滚过去时，请求大多撤在这一步）
     const unstarted = (k: string) => {
       const e = this.entries.get(k);
-      if (!e || e.baseMissing || this.fresh(k) || useCoverStore.getState().covers[k] === null) return false;
+      if (!e || e.baseMissing || this.fresh(k)) return false;
       if (this.running?.kind === 'cover' && this.running.key === k) return false;
+      // 画不成看的是这个模板当前的样子有没有失败过（store 里的 null 可能是改动之前那一版留下的）
       return this.failedAs.cover.get(k) !== this.identity(e);
     };
     if (next.length > 0) this.viewSeen = true;
