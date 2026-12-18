@@ -146,6 +146,9 @@ const ITEM_FILES: Record<string, unknown> = {
   'assets/test/models/item/layered.json': { parent: 'minecraft:item/generated', textures: { layer0: 'test:item/base', layer1: 'minecraft:item/diamond' } },
   'assets/test/items/gizmo.json': { model: { type: 'minecraft:select', property: 'minecraft:display_context', cases: [{ when: 'gui', model: { type: 'minecraft:model', model: 'test:block/cube_a' } }], fallback: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:trident' } } } },
   'assets/test/items/only_special.json': { model: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:trident' } } },
+  // test:shield：只有 special 的盾牌（实体渲染），物品栏视角按 base 模型的 display.gui 摆（数值是测试自定的）
+  'assets/test/items/shield.json': { model: { type: 'minecraft:special', base: 'test:item/shield', model: { type: 'minecraft:shield' } } },
+  'assets/test/models/item/shield.json': { gui_light: 'front', display: { gui: { rotation: [15, -25, 0], translation: [0, 0, 0], scale: [0.6, 0.6, 0.6] } } },
   ...BUNDLE_FILES,
   ...STRUCTURE_FILES,
 };
