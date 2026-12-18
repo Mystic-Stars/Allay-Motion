@@ -17,8 +17,7 @@ export const PINNED: readonly (readonly string[])[] = [
   // 约 22 分钟：T-UI-4 两种语言各 7 分钟、T-UI-1 逐模板 5 分钟
   ['m4.spec.ts'],
   // 约 24 分钟：六个模板 1080p60 导出、四种冒烟、悦灵图集。
-  // gallery.spec.ts 留在最后一份、紧跟 gallery-perf.spec.ts（和不分片时的顺序一样）：
-  // 放在这一份、紧跟导出跑时 T-GAL-12 在 CI 上两次都等不空封面队列（docs/decisions.md 2026-12-18）
+  // gallery.spec.ts 留在最后一份、紧跟 gallery-perf.spec.ts，和不分片时的顺序一样（docs/decisions.md 2026-12-18）
   ['export.spec.ts', 'smoke.spec.ts', 'm5b.spec.ts'],
 ];
 
