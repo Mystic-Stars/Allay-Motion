@@ -29,10 +29,12 @@ export class CoverPlan {
   private background: string[] = [];
   private backgroundKeys = new Set<string>();
 
-  /** 整批替换可见范围的请求：items 按界面上的先后 */
-  setView(items: readonly { key: string; lane: 'visible' | 'near' }[]): void {
+  /** 整批替换可见范围的请求：items 按界面上的先后。返回这一批撤掉的（原来在、现在不在的） */
+  setView(items: readonly { key: string; lane: 'visible' | 'near' }[]): string[] {
+    const before = this.viewKeys;
     this.view = items.map((it) => ({ key: it.key, lane: it.lane }));
     this.viewKeys = new Set(items.map((it) => it.key));
+    return [...before].filter((k) => !this.viewKeys.has(k));
   }
 
   setHover(key: string | null): void {

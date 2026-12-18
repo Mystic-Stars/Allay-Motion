@@ -134,7 +134,7 @@ export interface CoverStats {
   rendered: string[];
   /** 渲染完的悬停预览 */
   sheets: string[];
-  /** 排过队、没开始就撤掉的封面 */
+  /** 请求过、还没开始渲染就撤掉的封面（含还在找磁盘缓存、排着队等找的） */
   dropped: string[];
   /** 渲染到一半停掉的悬停预览 */
   aborted: string[];
@@ -201,7 +201,6 @@ class CoverService {
    * 模板库卸载（换到别的标签页）时报一个空列表。
    */
   setView(items: readonly { entry: TemplateEntry; lane: 'visible' | 'near' }[]): void {
-    const queued = this.plan.queue((j) => j.kind === 'cover' && (j.lane === 'visible' || j.lane === 'near') && this.needed(j)).map((j) => j.key);
     const next: { key: string; lane: 'visible' | 'near' }[] = [];
     for (const it of items) {
       if (it.entry.baseMissing) continue;
@@ -209,12 +208,20 @@ class CoverService {
       this.entries.set(key, it.entry);
       next.push({ key, lane: it.lane });
     }
-    this.plan.setView(next);
+    const withdrawn = this.plan.setView(next);
+    // 撤掉的请求：还没有当前封面、也不在渲染中的才算（已经画好的、正在画的、画不成的不算）。还在找磁盘缓存、
+    // 排着队等找的也算：它们同样是请求过、没开始渲染就不要了的（慢机器上快速滚过去时，请求大多撤在这一步）
+    const unstarted = (k: string) => {
+      const e = this.entries.get(k);
+      if (!e || e.baseMissing || this.fresh(k) || useCoverStore.getState().covers[k] === null) return false;
+      if (this.running?.kind === 'cover' && this.running.key === k) return false;
+      return this.failedAs.cover.get(k) !== this.identity(e);
+    };
     if (next.length > 0) this.viewSeen = true;
     // 悬停着的那个模板内容变了（开发模式里改了文件）：悬停预览按新的重新取
     const hovered = this.plan.hover ? this.entries.get(this.plan.hover) : undefined;
     if (hovered && this.identity(hovered) !== this.hoverIdentity) this.setHover(hovered);
-    for (const k of queued) if (!this.plan.wanted('cover', k)) this.stats.dropped.push(k);
+    for (const k of withdrawn) if (unstarted(k) && !this.plan.wanted('cover', k)) this.stats.dropped.push(k);
     for (const n of next) this.lookup('cover', n.key);
     this.refresh();
     this.pump();
