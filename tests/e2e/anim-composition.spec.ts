@@ -1975,7 +1975,7 @@ test('T-ANIM-86 玩家皮肤导入、参数、动作设键、装备、撤销与�
     await page.getByTestId('anim-role-mainHand-clear').click();
     expect((await player())).not.toHaveProperty('items');
     await dispatch(page, 'undo');
-    await roleOption(page, 'anim-role-chest', /鞘翅|Wings/);
+    await roleOption(page, 'anim-role-chest', /鞘翅|Elytra/);
     await setNumericField(page, 'anim-role-spread', '0.8');
     await page.getByTestId('anim-role-crouch').click();
     await expect(page.getByTestId('anim-role-spread')).toHaveCount(0);
@@ -2007,7 +2007,7 @@ test('T-ANIM-87 生物切换、幼年、姿势、挂件、前腿设键与装备�
     expect(await mob()).not.toHaveProperty('controls');
     expect(await readGroupFrames(page, [0])).not.toEqual(adult);
     await select(/牛|Cow/);
-    await roleOption(page, 'anim-entity-variant', /暖带|Warm/);
+    await roleOption(page, 'anim-entity-variant', /热带|Warm/);
     expect(await mob()).toMatchObject({ entity: 'minecraft:cow', variant: 'warm', baby: true });
     await ready(page);
     await select(/羊|Sheep/);
