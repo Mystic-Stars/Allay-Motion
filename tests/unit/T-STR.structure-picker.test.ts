@@ -40,7 +40,8 @@ describe('T-STR-PICK-1 分组和搜索', () => {
     const load = (f: string) => JSON.parse(readFileSync(join(__dirname, '../../apps/desktop/src/renderer/i18n/locales', f), 'utf8')) as { editor: { structure: Record<string, unknown> & { groups: Record<string, string>; importError: Record<string, string> } } };
     const zh = load('zh-CN.json').editor.structure;
     const en = load('en.json').editor.structure;
-    const keys = (o: Record<string, unknown>, p = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v ? keys(v as Record<string, unknown>, `${p}${k}.`) : [`${p}${k}`])).sort();
+    // i18next 的复数键（key_one / key_other 等）各语言按自己的复数规则写，比较时并回不带后缀的键
+    const keys = (o: Record<string, unknown>, p = ''): string[] => [...new Set(Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v ? keys(v as Record<string, unknown>, `${p}${k}.`) : [`${p}${k}`.replace(/_(?:zero|one|two|few|many|other)$/, '')])))].sort();
     expect(keys(zh)).toEqual(keys(en));
     for (const g of KNOWN_STRUCTURE_GROUPS) {
       expect(zh.groups[g]).toBeTruthy();
