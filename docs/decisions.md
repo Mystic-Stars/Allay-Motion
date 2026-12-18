@@ -3943,3 +3943,11 @@ v0.4.0 发版时 CI（Windows、无显卡、WARP）上 T-GAL-11（冷滚动 53�
   | 有显卡（三轮） | — | 三轮都是冷 []、热 []、擦洗 []，四条全过 |
 
   本机不压慢时改前也很少录到这个长任务（字体多半在开始量之前就读完了），所以“改后全过”本身不能证明修好了，证据是压慢后追踪里这个任务没了。CI 上的结果以 Actions 为准。
+
+## 2026-12-19 GitHub CI 不再跑要显卡的检查
+
+- **决定（用户）**：去掉 GitHub 上用到显卡的 CI。`ci.yml` 只跑 `pnpm check:ci`（类型、lint、单元、导出、素材来源、许可），删掉“模板引擎测试”作业；`pnpm check:gpu`（`test:engine` 含内置模板验收 T-TPL-3/4/5、`test:website`、`test:e2e`）改在有显卡的开发机上跑。`pnpm check` 仍是两者相加，本机完整检查不变。
+- **原因**：GitHub 的 Windows runner 没有显卡，WebGL 只能走 WARP 软件渲染，比显卡慢二三十倍，`pnpm check` 一轮 1h40m–2h30m；有一部分 runner 还要再慢约 25%，T-GAL-11、T-GAL-12、T-ALY-2、时间轴擦洗这类计时测试在上面反复超预算（v0.4.0 就是红着合的）。这些预算是给真实机器定的，不放宽判定，也不加重试，而是把它们挪到有显卡的机器上。
+- **保留在 CI 上的**：硬性规则 6 要求的素材来源与许可检查（`check:provenance`、`check:licenses`）；导出测试只用 FFmpeg 编码回读、不渲染，也留着。
+- **影响**：软件渲染相关的放宽（`SOFTWARE_TIMEOUT_FACTOR`、WARP 上的像素容差）代码保留，本机用 `--use-angle=d3d11-warp` 复现时仍用得到。`check:removable` 在 CI 上手动运行时经 `ALLAY_CHECK_SCRIPT=check:ci` 只跑不需要显卡的部分，本机缺省仍跑完整的 `pnpm check`。`T-TPL-SHARD` 里原来核对 CI 分片配置的用例改成核对 CI 不含要显卡的测试。`release.yml` 不变（构建、打包检查、macOS 的 `test:export`）。
+- **代价**：渲染、引擎、端到端的回归不再由 CI 自动拦住，靠改动者在本机跑相关测试、合并前写明跑了哪些。
