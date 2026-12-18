@@ -145,3 +145,12 @@
     opacity: 1;
   }
 }
+
+/*
+ * 模板库卡片的封面骨架：只有在可见范围里的才呼吸（data-in-view 由 GalleryPanel 的 IntersectionObserver 标）。
+ * 一百个模板冷启动时有近百张卡片还没有封面，每个骨架都是一个无限循环的透明度动画；全部一起动时，主线程每帧都要给这近百个
+ * 动画重算样式、重新分层（软件渲染下每帧 10–18 ms），滚动时就出现超过 50 ms 的长任务（T-GAL-11）。看不见的骨架不动，看得见的照常呼吸。
+ */
+[data-card-key]:not([data-in-view='true']) .allay-breathe {
+  animation: none;
+}

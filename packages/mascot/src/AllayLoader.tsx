@@ -173,6 +173,12 @@ export function AllayLoader({ loading, delay = LOADER_DELAY, minVisible = LOADER
     timeline.current!.setLoading(loading);
   }, [loading]);
   useLayoutEffect(() => () => timeline.current?.dispose(), []);
+  // 不在 idle 时每帧看一次时序到没到点（timing.ts：几百毫秒的 setTimeout 在 Windows 上常晚 20–50 ms）。
+  // 减少动效时不订阅：那时悦灵的帧循环不能有订阅者（T-ALY-4），只靠 setTimeout
+  useLayoutEffect(() => {
+    if (phase === 'idle' || reduced) return;
+    return onMascotFrame(() => timeline.current!.tick());
+  }, [phase, reduced]);
   const shared = useRef<FlightShared>({ x: 0, w: 0 }).current;
 
   // 加载期间的子内容（骨架）；holding 时继续显示它
