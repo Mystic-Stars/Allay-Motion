@@ -1,0 +1,298 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.tint-wash-cut",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "染色满幕",
+    "en": "Tint wash cut"
+  },
+  "description": {
+    "zh-CN": "像素圆窗展开，紫晶工坊缓慢推近，再收回中心。",
+    "en": "A pixel iris opens on a slowly approaching amethyst workshop, then closes."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": [
+    "transition"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "image",
+      "type": "texture",
+      "label": {
+        "zh-CN": "替换场景",
+        "en": "Scene image"
+      },
+      "group": "content",
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "crystal",
+      "type": "block",
+      "label": {
+        "zh-CN": "晶墙方块",
+        "en": "Crystal wall block"
+      },
+      "group": "content",
+      "default": "minecraft:amethyst_block"
+    },
+    {
+      "key": "wood",
+      "type": "block",
+      "label": {
+        "zh-CN": "木板方块",
+        "en": "Plank block"
+      },
+      "group": "content",
+      "default": "minecraft:spruce_planks"
+    },
+    {
+      "key": "stone",
+      "type": "block",
+      "label": {
+        "zh-CN": "拱门方块",
+        "en": "Arch block"
+      },
+      "group": "content",
+      "default": "minecraft:stone"
+    },
+    {
+      "key": "tint",
+      "type": "color",
+      "label": {
+        "zh-CN": "染幕色",
+        "en": "Tint"
+      },
+      "group": "look",
+      "default": "#C67DE2"
+    },
+    {
+      "key": "band",
+      "type": "integer",
+      "label": {
+        "zh-CN": "像素带宽",
+        "en": "Pixel band"
+      },
+      "group": "look",
+      "default": 36,
+      "min": 0,
+      "max": 80
+    },
+    {
+      "key": "axis",
+      "type": "enum",
+      "label": {
+        "zh-CN": "运动轴",
+        "en": "Axis"
+      },
+      "group": "look",
+      "default": "horizontal",
+      "options": [
+        {
+          "value": "horizontal",
+          "label": {
+            "zh-CN": "水平",
+            "en": "Horizontal"
+          }
+        },
+        {
+          "value": "vertical",
+          "label": {
+            "zh-CN": "垂直",
+            "en": "Vertical"
+          }
+        }
+      ]
+    },
+    {
+      "key": "returning",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "反向退幕",
+        "en": "Reverse exit"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.6833333333333333,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.95,
+      "min": 0.15,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.6166666666666667,
+      "min": 0.15,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "展开",
+        "en": "Reveal"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "展开音量",
+        "en": "Reveal volume"
+      },
+      "group": "sound",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "key": "closeSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "收回",
+        "en": "Close"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.hit"
+    },
+    {
+      "key": "closeVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "收回音量",
+        "en": "Close volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "硬边竖染",
+        "en": "Hard vertical"
+      },
+      "params": {
+        "axis": "vertical",
+        "band": 0
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
