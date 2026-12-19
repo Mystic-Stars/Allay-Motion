@@ -1,0 +1,358 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.arena-swing",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "竞技挥击定格",
+    "en": "Arena Swing"
+  },
+  "description": {
+    "zh-CN": "中央人物拉远，左右两位玩家举剑与三叉戟，粉白大字从身后亮起，整组向上甩出。",
+    "en": "A close-up pulls back as two players raise a sword and trident. Pink lettering lights up behind them before an upward whip."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "action",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "Use Standard quality or higher with a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "前景皮肤",
+        "en": "Foreground skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content"
+    },
+    {
+      "key": "leftSkin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "左侧皮肤",
+        "en": "Left skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content"
+    },
+    {
+      "key": "rightSkin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "右侧皮肤",
+        "en": "Right skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content"
+    },
+    {
+      "key": "prop",
+      "type": "item",
+      "label": {
+        "zh-CN": "演出道具",
+        "en": "Action prop"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "lance",
+      "type": "item",
+      "label": {
+        "zh-CN": "右侧武器",
+        "en": "Right weapon"
+      },
+      "default": "minecraft:trident",
+      "group": "content"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "背后大字",
+        "en": "Backdrop title"
+      },
+      "default": "text",
+      "group": "content",
+      "maxLength": 16
+    },
+    {
+      "key": "sweep",
+      "type": "integer",
+      "label": {
+        "zh-CN": "挥动角",
+        "en": "Sweep angle"
+      },
+      "group": "look",
+      "default": 72,
+      "min": 30,
+      "max": 100,
+      "step": 1,
+      "ui": "slider"
+    },
+    {
+      "key": "freeze",
+      "type": "duration",
+      "label": {
+        "zh-CN": "定格时长",
+        "en": "Freeze duration"
+      },
+      "group": "timing",
+      "default": 0.18,
+      "min": 0.06,
+      "max": 0.4,
+      "step": 0.01
+    },
+    {
+      "key": "pink",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题上沿",
+        "en": "Title top"
+      },
+      "default": "#FE68FF",
+      "group": "look"
+    },
+    {
+      "key": "rim",
+      "type": "color",
+      "label": {
+        "zh-CN": "回纹边框",
+        "en": "Corner border"
+      },
+      "default": "#F69EF8",
+      "group": "look"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "minecraft:default"
+      },
+      "group": "look"
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "满幕实底",
+        "en": "Solid backdrop"
+      },
+      "default": false,
+      "group": "look"
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Backdrop color"
+      },
+      "default": "#09070A",
+      "group": "look"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.8833333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.75,
+      "min": 0.1,
+      "max": 10
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:entity.player.attack.sweep",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:item.trident.throw",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:block.note_block.basedrum",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:entity.player.attack.sweep",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "compact",
+      "name": {
+        "zh-CN": "短摆长停",
+        "en": "Compact swing"
+      },
+      "params": {
+        "sweep": 44,
+        "freeze": 0.32
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
