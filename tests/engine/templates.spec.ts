@@ -291,6 +291,73 @@ function alphaRange(data: string): [number, number] {
   return [min, max];
 }
 
+templateTest('T-TPL-C320-7 剪辑点三行六条边在原位，补光只影响泥土且保留幕色', ['allay.builtin.single-block-slider'], async (id) => {
+  const output = { width: 640, height: 360, fps: 60 };
+  const render = async (block: string, dirtLighting: boolean, solidBackdrop: boolean) => {
+    const result = await call('tplFrames', id, output, STANDARD,
+      { block, dirtLighting, solidBackdrop, backdropColor: '#79553C', motionBlur: false }, 37, 1);
+    expect(result.warnings).toEqual([]);
+    expect(result.total).toBe(59);
+    expect(result.frames).toHaveLength(1);
+    return Buffer.from(result.frames[0]!, 'base64');
+  };
+  const dirt = await render('minecraft:dirt', true, false);
+  const source = await render('minecraft:dirt', false, false);
+  const solid = await render('minecraft:dirt', true, true);
+  let alphaMismatches = 0;
+  for (let i = 3; i < dirt.length; i += 4) if (dirt[i] !== source[i]) alphaMismatches++;
+  expect(alphaMismatches).toBe(0);
+  for (const [y, first, end] of [[60, 104, 345], [180, 225, 345], [300, 225, 466]] as const) {
+    const visible: number[] = [];
+    for (let x = 0; x < 640; x++) {
+      const p = 4 * (640 * y + x);
+      if (dirt[p + 3]! >= 128) visible.push(x);
+    }
+    expect(Math.abs(visible[0]! - first)).toBeLessThanOrEqual(1);
+    expect(Math.abs(visible.at(-1)! + 1 - end)).toBeLessThanOrEqual(1);
+  }
+  const at = (buf: Buffer, x: number) => [...buf.subarray((640 * 180 + x) * 4, (640 * 180 + x) * 4 + 4)];
+  expect(at(dirt, 282)).not.toEqual(at(source, 282));
+  expect(at(dirt, 282)).toEqual(at(solid, 282));
+  expect(at(solid, 525)).toEqual([121, 85, 60, 255]);
+  expect((await render('minecraft:stone', true, false)).equals(await render('minecraft:stone', false, false))).toBe(true);
+});
+
+templateTest('T-TPL-C313-6 数字、阴影和面板一起淡出，笔画中心仍为白色', ['allay.builtin.plain-tick'], async (id) => {
+  const render = async (index: number) => {
+    const result = await call('tplFrames', id, { width: 640, height: 360, fps: 60 }, STANDARD, {}, index, 1);
+    expect(result.warnings).toEqual([]);
+    expect(result.total).toBe(148);
+    return Buffer.from(result.frames[0]!, 'base64');
+  };
+  const steady = await render(120);
+  const fading = await render(135);
+  let ink = 0, minChannel = 255, minAlpha = 255, maxAlpha = 0;
+  for (let p = 0; p < steady.length; p += 4) {
+    if (steady[p + 3] !== 255 || steady[p]! < 254) continue;
+    ink++;
+    minChannel = Math.min(minChannel, fading[p]!, fading[p + 1]!, fading[p + 2]!);
+    minAlpha = Math.min(minAlpha, fading[p + 3]!);
+    maxAlpha = Math.max(maxAlpha, fading[p + 3]!);
+  }
+  expect(ink).toBeGreaterThan(100);
+  expect(minChannel).toBeGreaterThanOrEqual(253);
+  expect(minAlpha).toBeGreaterThanOrEqual(169);
+  expect(maxAlpha).toBeLessThanOrEqual(171);
+});
+
+templateTest('T-TPL-C238-13 最后一帧仍看得到缩小的滑钮，透明终点另计', ['allay.builtin.detent-slider'], async (id) => {
+  const r = await call('tplFrames', id, { width: 640, height: 360, fps: 60 }, { subframes: 1, shutterAngle: 0 }, {}, 183, 2);
+  expect(r.warnings).toEqual([]);
+  expect(r.total).toBe(185);
+  expect(r.frames).toHaveLength(2);
+  const frame = Buffer.from(r.frames[0]!, 'base64');
+  let width = 0;
+  for (let x = 0; x < 640; x++) if (frame[4 * (640 * 180 + x) + 3]! >= 128) width++;
+  expect(Math.abs(width - 59.6)).toBeLessThanOrEqual(1);
+  expect(alphaRange(r.frames[1]!)).toEqual([0, 0]);
+});
+
 templateTest('T-TPL-C327-1 无像素台阶时圆窗有硬边，穿过圆心的两侧都能展开', ['allay.builtin.tint-wash-cut'], async (id) => {
   const r = await call('tplFrames', id, { width: 640, height: 360, fps: 60 },
     { subframes: 1, shutterAngle: 0 }, { band: 0, axis: 'vertical' }, 21, 1);
