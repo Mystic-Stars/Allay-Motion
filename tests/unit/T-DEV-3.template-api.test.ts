@@ -86,7 +86,7 @@ describe('T-DEV-3 模板接口的类型定义与编写指南', () => {
   it('接口 JSON 列出 ctx 的全部成员，每个都有说明', () => {
     const api = JSON.parse(readFileSync(OUTPUTS.json, 'utf8')) as { ctx: { name: string; doc: string; members?: { name: string; doc: string }[] }[]; easings: string[] };
     const names = api.ctx.map((m) => m.name);
-    for (const n of ['THREE', 'params', 'stage', 'scene', 'camera', 'setCamera', 'createStageCamera', 'resources', 'text', 'sprite', 'random', 'noise2D', 'ease', 'math', 'time', 'audio', 'warn']) {
+    for (const n of ['THREE', 'params', 'stage', 'scene', 'camera', 'setCamera', 'createStageCamera', 'clip', 'post', 'resources', 'text', 'sprite', 'random', 'noise2D', 'ease', 'math', 'time', 'audio', 'warn']) {
       expect(names).toContain(n);
     }
     const undocumented = api.ctx.flatMap((m) => [m, ...(m.members ?? [])]).filter((m) => m.doc.trim() === '').map((m) => m.name);

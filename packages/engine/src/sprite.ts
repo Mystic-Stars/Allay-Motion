@@ -106,7 +106,7 @@ export function createSprite(texture: THREE.Texture, opts: SpriteOptions | undef
     object: mesh,
     setSize,
     setOpacity(a) {
-      material.opacity = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 0));
+      mesh.material.opacity = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 0));
     },
   };
 }
@@ -280,7 +280,7 @@ function createTiledSprite(texture: THREE.Texture, slice: Slice, pixelSize: numb
     object: mesh,
     setSize,
     setOpacity(a) {
-      material.opacity = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 0));
+      mesh.material.opacity = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 0));
     },
   };
 }

@@ -1,5 +1,5 @@
 // 帧管线（docs/02-engine.md 2.6）：子帧 → sceneRT（RGBA16F、线性、2×2 超采样、预乘 alpha）
-// → 2×2 平均后加法累积进 accumRT（RGBA16F）→ 全屏 resolve 着色器输出到 8 位目标。
+// → 可选的全屏后处理 → 2×2 平均后加法累积进 accumRT（RGBA16F）→ 全屏 resolve 着色器输出到 8 位目标。
 //
 // 抗锯齿用 2×2 超采样而不是规格写的 MSAA 4×：实测硬件的多重采样 resolve 不是逐位可复现的（NVIDIA/D3D11 上同一帧
 // 反复渲染，恰好落在取整边界上的像素会在 127/128 之间跳），破坏 T-ENG-1。超采样的平均在我们自己的着色器里按固定顺序做，
@@ -8,6 +8,7 @@ import {
   AddEquation,
   BufferGeometry,
   CustomBlending,
+  DepthTexture,
   Float32BufferAttribute,
   GLSL3,
   HalfFloatType,
@@ -20,13 +21,18 @@ import {
   RGBAFormat,
   Scene,
   UnsignedByteType,
+  UnsignedIntType,
+  Vector2,
   Vector3,
   WebGLRenderTarget,
   type Camera,
+  type IUniform,
   type Object3D,
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import type { PostHandle } from '@allay/template-sdk';
+import type { Clipper } from './clip';
 
 /** resolve 的三种模式 */
 export type ResolveMode = 'preview' | 'straight' | 'opaque';
@@ -137,12 +143,100 @@ function halfFloatTarget(width: number, height: number, samples: number, depth: 
   return rt;
 }
 
+// Three r187 的 WebGLRenderer.setProgram 对全屏 Mesh + RawShaderMaterial 也会写这些 uniform。
+// 三个模型矩阵在自定义 uniform 上传后写入，dfgLUT 则会被直接替换贴图。精灵专用的 center 等不受影响。
+const RESERVED_POST_UNIFORMS = new Set([
+  'main', 'post', 'fragColor', 'SHADER_TYPE', 'SHADER_NAME',
+  'modelMatrix', 'modelViewMatrix', 'normalMatrix', 'projectionMatrix', 'viewMatrix',
+  'cameraPosition', 'isOrthographic', 'logDepthBufFC', 'receiveShadow', 'toneMappingExposure', 'dfgLUT',
+]);
+
+/** 全屏材质归这次 setup 所有。模板只拿到开关和自己提供的 uniform。 */
+export class ScenePost {
+  readonly handle: PostHandle;
+  readonly material: RawShaderMaterial;
+  readonly resolution = new Vector2();
+  private readonly bindings: { source: IUniform<unknown>; target: IUniform<unknown> }[] = [];
+
+  constructor(fragment: string, uniforms: Record<string, IUniform> = {}) {
+    if (typeof fragment !== 'string' || !fragment.trim()) throw new TypeError('post() expects GLSL source');
+    if (!uniforms || typeof uniforms !== 'object' || Array.isArray(uniforms)) throw new TypeError('invalid post uniforms');
+    const inputs: Record<string, IUniform> = {
+      sceneColor: { value: null },
+      sceneDepth: { value: null },
+      resolution: { value: this.resolution },
+      pixelScale: { value: 1 },
+    };
+    const targets = new Map<IUniform<unknown>, IUniform<unknown>>();
+    for (const name of Object.keys(uniforms)) {
+      if (!/^[a-zA-Z_]\w*$/.test(name) || name.startsWith('gl_') || name.includes('__') || name in inputs || RESERVED_POST_UNIFORMS.has(name)) {
+        throw new TypeError(`reserved or invalid post uniform: ${name}`);
+      }
+      // 注册时只接受自有数据属性，不触发映射或 value 上的 getter。Three 上传时还会读 needsUpdate，
+      // 所以只交给它引擎持有的值对象，避免在确定性保护之外访问模板的 getter 或 Proxy。
+      const entry = Object.getOwnPropertyDescriptor(uniforms, name);
+      const source: IUniform<unknown> | undefined = entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
+      if (!source || typeof source !== 'object') throw new TypeError(`invalid post uniform: ${name}`);
+      let target = targets.get(source);
+      if (!target) {
+        const descriptor = Object.getOwnPropertyDescriptor(source, 'value');
+        if (!descriptor || !Object.hasOwn(descriptor, 'value')) throw new TypeError(`invalid post uniform: ${name}`);
+        target = { value: descriptor.value };
+        targets.set(source, target);
+        this.bindings.push({ source, target });
+      }
+      inputs[name] = target;
+    }
+    let enabled = true;
+    // 管线在 update 之后读开关，保留 setter，固定 getter，避免在渲染阶段调用模板替换的取值函数。
+    this.handle = Object.freeze({
+      get enabled() {
+        return enabled;
+      },
+      set enabled(value: boolean) {
+        if (typeof value !== 'boolean') throw new TypeError('invalid post enabled');
+        enabled = value;
+      },
+    });
+    this.material = new RawShaderMaterial({
+      glslVersion: GLSL3,
+      vertexShader: VERTEX,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        precision highp int;
+        precision highp sampler2D;
+        uniform sampler2D sceneColor, sceneDepth;
+        uniform vec2 resolution;
+        uniform float pixelScale;
+        out vec4 fragColor;
+        ${fragment}
+        void main() { fragColor = post(gl_FragCoord.xy / resolution); }
+      `,
+      uniforms: inputs,
+      blending: NoBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
+  }
+
+  /** 每个子帧在 update(t) 之后、退出同一个确定性保护之前调用。只同步引用，复用包装对象和贴图。 */
+  syncUniforms(): void {
+    if (!this.handle.enabled) return;
+    for (let i = 0; i < this.bindings.length; i++) {
+      const binding = this.bindings[i]!;
+      binding.target.value = binding.source.value;
+    }
+  }
+}
+
 export interface PipelineRenderOptions {
+  clipper?: Clipper;
+  post?: ScenePost;
   scene: Scene;
   camera: Camera;
   /** 子帧时间；长度就是 N */
   times: readonly number[];
-  /** 在每个子帧前调用（模板的 update） */
+  /** 在每个子帧前调用，在同一次确定性保护内依次执行模板的 update 和 post?.syncUniforms()。 */
   update(t: number): void;
   /**
    * 每个子帧的 update 和主场景渲染结束后调用，不论正常结束还是抛错（包括最后一个子帧）。
@@ -158,6 +252,7 @@ export class FramePipeline {
   private scale = SUPERSAMPLE;
   private readonly maxSize: number;
   private sceneRT: WebGLRenderTarget;
+  private postRT: WebGLRenderTarget | null = null;
   private accumRT: WebGLRenderTarget;
   // 帧缓存直接保留已累积的 RGBA16F，命中仍走相同的预览 resolve。额外显存最多 48 MiB、12 帧。
   private readonly previewFrames = new Map<string, WebGLRenderTarget>();
@@ -243,6 +338,7 @@ export class FramePipeline {
     this.height = height;
     this.scale = this.scaleFor(width, height);
     this.sceneRT.setSize(width * this.scale, height * this.scale);
+    this.postRT?.setSize(this.sceneRT.width, this.sceneRT.height);
     this.accumRT.setSize(width, height);
     this.outRT?.setSize(width, height);
   }
@@ -251,15 +347,61 @@ export class FramePipeline {
    * 按场景渲染时的目标（sceneRT）预先编译场景里的着色器，并逐个检查链接结果。
    * 着色器编译失败时 Three 调用 renderer.debug.onShaderError（引擎在 init 里设好，记成模板警告）。
    */
-  compileScene(scene: Object3D, camera: Camera): void {
+  compileScene(scene: Object3D, camera: Camera, post?: ScenePost): void {
     const { renderer } = this;
     renderer.setRenderTarget(this.sceneRT);
     try {
       renderer.compile(scene, camera);
+      if (post) {
+        this.passMesh.material = post.material;
+        renderer.compile(this.passScene, this.passCamera);
+      }
       // 链接结果在程序第一次被使用时才检查（WebGLProgram 的 onFirstUse），这里主动触发一次
       for (const program of renderer.info.programs ?? []) program.getUniforms();
     } finally {
+      this.passMesh.material = this.accumulate;
       renderer.setRenderTarget(null);
+    }
+  }
+
+  /** 首次真正启用时将深度附件换成可采样贴图。Three 会在目标改尺寸、重新绑定时同步所持有的深度贴图。 */
+  private enablePost(): void {
+    const rt = this.sceneRT;
+    rt.dispose();
+    rt.depthTexture = new DepthTexture(rt.width, rt.height, UnsignedIntType);
+    this.postRT = halfFloatTarget(rt.width, rt.height, 0, false);
+  }
+
+  /** 子帧间只切换采样来源。换模板时再释放附加缓冲，恢复普通深度附件。 */
+  releasePost(): void {
+    if (!this.postRT) return;
+    this.accumulate.uniforms.tSrc!.value = null;
+    this.postRT.dispose();
+    this.postRT = null;
+    this.sceneRT.dispose();
+    this.sceneRT.depthTexture = null;
+  }
+
+  private renderPost(post: ScenePost): Texture {
+    const { renderer, sceneRT } = this;
+    const target = this.postRT!;
+    renderer.setRenderTarget(target);
+    // post() 允许 discard，即使主场景有实色背景也要从全透明开始。
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, false, false);
+    const uniforms = post.material.uniforms;
+    post.resolution.set(sceneRT.width, sceneRT.height);
+    uniforms.pixelScale!.value = this.scale;
+    uniforms.sceneColor!.value = sceneRT.texture;
+    uniforms.sceneDepth!.value = sceneRT.depthTexture;
+    this.passMesh.material = post.material;
+    try {
+      renderer.render(this.passScene, this.passCamera);
+      return target.texture;
+    } finally {
+      uniforms.sceneColor!.value = null;
+      uniforms.sceneDepth!.value = null;
+      this.passMesh.material = this.accumulate;
     }
   }
 
@@ -272,13 +414,18 @@ export class FramePipeline {
     // N = 1 也经过累积通道：超采样的平均在那里做（权重 1，加到清空的 accumRT 上，结果与直接写入相同）
     renderer.setRenderTarget(this.accumRT);
     renderer.clear(true, false, false);
-    this.accumulate.uniforms.tSrc!.value = this.sceneRT.texture;
     this.accumulate.uniforms.uWeight!.value = 1 / n;
     this.accumulate.uniforms.uScale!.value = this.scale;
     outputPixelUniform.value = this.scale;
     for (let k = 0; k < n; k++) {
+      let post: ScenePost | undefined;
       try {
         opts.update(opts.times[k]!);
+        if (opts.post?.handle.enabled) {
+          post = opts.post;
+          if (!this.postRT) this.enablePost();
+        }
+        opts.clipper?.setViewport(this.sceneRT);
         renderer.setRenderTarget(this.sceneRT);
         renderer.clear(true, true, false);
         renderer.render(opts.scene, opts.camera);
@@ -286,6 +433,7 @@ export class FramePipeline {
         opts.afterScene?.();
       }
 
+      this.accumulate.uniforms.tSrc!.value = post ? this.renderPost(post) : this.sceneRT.texture;
       renderer.setRenderTarget(this.accumRT);
       this.passMesh.material = this.accumulate;
       renderer.render(this.passScene, this.passCamera);
@@ -327,6 +475,9 @@ export class FramePipeline {
         }
       }
       return !!hit;
+    } catch (error) {
+      this.renderer.setRenderTarget(null);
+      throw error;
     } finally {
       this.renderer.autoClear = autoClear;
     }
@@ -367,6 +518,7 @@ export class FramePipeline {
 
   dispose(): void {
     this.clearPreviewFrames();
+    this.postRT?.dispose();
     this.sceneRT.dispose();
     this.accumRT.dispose();
     this.outRT?.dispose();

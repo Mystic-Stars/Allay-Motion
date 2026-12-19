@@ -55,6 +55,8 @@ export default {
 | `ctx.camera` | `camera: THREE.Camera` | 当前相机。默认是正交相机，刚好覆盖整个舞台 |
 | `ctx.setCamera` | `setCamera(camera: THREE.Camera): void` | 换相机（比如换成 createStageCamera 建的透视相机） |
 | `ctx.createStageCamera` | `createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera` | 建一台透视相机（fov 是垂直视角，度），位置已算好，z = 0 平面恰好填满舞台 |
+| `ctx.clip` | `clip(object: THREE.Object3D, opts: ClipOptions): ClipHandle` | 仅在 setup 中绑定子树内现有的 MeshBasicMaterial 网格（文字、精灵、方块等），每个网格最多绑定一次。 窗口固定在投影后的舞台上。离屏合成内使用该合成自身的设计尺寸和中心。 |
+| `ctx.post` | `post(fragment: string, uniforms?: Record<string, THREE.IUniform>): PostHandle` | 每次 setup 最多注册一次全屏后处理，在每个子帧画完主场景后、合并空间和时间样本前执行。 GLSL ES 3.00 源码定义 vec4 post(vec2 uv)，UV 原点在左下角。sceneColor 和返回值均为线性预乘 RGBA。 sceneDepth 是深度缓冲原值，resolution 是场景纹理宽高，pixelScale 是每个输出像素每边的采样数。 自定义 uniform 在源码中声明，用普通的 { value } 传入，在 update 中修改 value。不要用取值器、内建名或 Three 的矩阵名。 纹理由提供方持有。每个子帧独立清屏，discard 的像素透明。 |
 | `ctx.resources` | 对象 | 贴图、方块、物品。都在 setup 里 await 完，update 里不要再取 |
 | `ctx.resources.texture` | `texture(id: string, opts?: { filter?: TextureFilter }): Promise<THREE.Texture>` | 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放。 filter：放大时的过滤，'nearest'（默认，像素画放大后是清楚的方块）或 'linear'（非像素画的贴图，例如手绘风格的界面框、图标， 放大后平滑）。缩小时两种都用多级纹理。同一张贴图两种过滤会得到两个不同的贴图对象 |
 | `ctx.resources.texture` | `texture(id: string, opts: { optional: true; filter?: TextureFilter }): Promise<THREE.Texture \| null>` | 可选贴图：资源栈里没有时返回 null，不记警告。用来按游戏版本依次试几个路径 （例如先试 1.20.2 起的 gui/sprites/…，没有再退回旧的图集），或者在缺素材时换一种画法 |
