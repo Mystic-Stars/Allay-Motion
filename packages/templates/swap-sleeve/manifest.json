@@ -7,8 +7,8 @@
     "en": "Swap sleeve"
   },
   "description": {
-    "zh-CN": "一件物品从中心冒出来慢慢长大，冲到原大的那一刻一下子换成另一件，弹一下停住，最后越缩越快地收没。",
-    "en": "An item grows out from the centre and, as it reaches full size, snaps into another item that bounces, holds and then shrinks away."
+    "zh-CN": "三颗眼睛嵌在末地传送门框架里。门框放大、轻转，十二颗眼睛同时亮起，星空铺满门洞，随后回弹收起。",
+    "en": "An End portal with three eyes grows and tilts. All twelve eyes light up, the opening fills with stars, and the frame settles before shrinking away."
   },
   "license": "MIT",
   "category": "overlay",
@@ -55,7 +55,11 @@
         "en": "Before"
       },
       "group": "content",
-      "default": "minecraft:iron_block"
+      "default": "minecraft:end_portal_frame",
+      "hint": {
+        "zh-CN": "选择末地传送门框架时显示三颗末影之眼。",
+        "en": "The End portal frame starts with three eyes."
+      }
     },
     {
       "key": "after",
@@ -65,10 +69,10 @@
         "en": "After"
       },
       "group": "content",
-      "default": "minecraft:diamond_block",
+      "default": "minecraft:end_portal_frame",
       "hint": {
-        "zh-CN": "方块按物品栏里的斜视角画",
-        "en": "Blocks are drawn at the inventory angle"
+        "zh-CN": "选择末地传送门框架时点亮整座传送门。",
+        "en": "The End portal frame activates with all twelve eyes."
       }
     },
     {
@@ -86,6 +90,17 @@
       "ui": "slider"
     },
     {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "运动模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
       "key": "inDuration",
       "type": "duration",
       "label": {
@@ -93,7 +108,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 1.292,
+      "default": 1.2833333333333334,
       "min": 0.1,
       "max": 3
     },
@@ -117,7 +132,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.333,
+      "default": 0.35,
       "min": 0.1,
       "max": 3
     },
