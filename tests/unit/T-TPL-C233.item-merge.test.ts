@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { frameCount } from '../../packages/engine/src/frames';
+import { frameCount, subframeTimes } from '../../packages/engine/src/frames';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type SetupContext } from '../../packages/template-sdk/src/index';
 import template from '../../packages/templates/item-merge/src/index';
 import { CUES, mergePose, PLUS, SEG } from '../../packages/templates/item-merge/src/layout';
@@ -55,6 +55,13 @@ describe('C233 物品汇流', () => {
 
   it('T-TPL-C233-2 算式在切换前保持，实体独占后半段，电流可逆', () => {
     const pose = (n: number) => mergePose(refFrameAt(n / 60, win, SEG));
+    // 第 169 帧的后半次曝光仍是完整算式，分界点才交给实体。
+    for (const f of [169.4, 169.499, 169.5, 169.501]) {
+      const { powder, plus, trident, block } = mergePose(f);
+      const scales = [powder.scale, plus.scale, trident.scale];
+      expect(scales, `算式 f=${f}`).toEqual(f < 169.5 ? [1, 1, 1] : [0, 0, 0]);
+      expect(block, `实体 f=${f}`).toBe(f < 169.5 ? 0 : 26.6);
+    }
     expect(pose(169)).toMatchObject({ block: 0, powder: { scale: 1 }, trident: { scale: 1 }, plus: { scale: 1 } });
     expect(pose(170)).toMatchObject({ powder: { scale: 0 }, trident: { scale: 0 }, plus: { scale: 0 } });
     expect(pose(170).block).toBeCloseTo(26.6);
@@ -106,6 +113,20 @@ describe('C233 物品汇流', () => {
         const first = [169, 170, 171].map(at);
         expect(at(230)[2]).toBeCloseTo(20);
         expect([169, 170, 171].map(at)).toEqual(first);
+        // 两件物品和加号同时让位给实体与背光。回跳时也不能残留上一组。
+        for (const n of [170, 169]) {
+          const times = subframeTimes(n / 60, 16, 360, 60, instance.duration);
+          expect(times).toHaveLength(16);
+          for (const t of times) {
+            instance.update(t);
+            const visible = scene.children.filter(child => child.visible);
+            expect(actor.visible, `实体 f=${t * 60}`).toBe(n === 170);
+            expect(visible).toHaveLength(n === 169 ? 3 : 2);
+            expect(visible.every(child => child.scale.x > 0)).toBe(true);
+          }
+        }
+        expect(at(170)).toEqual([true, expect.closeTo(26.6, 6), 0, 2]);
+        expect(at(171)).toEqual([true, expect.closeTo(33.1, 6), expect.closeTo(1 / 3, 6), 2]);
       }
       for (const t of [0, 0.5 / 60, instance.duration - 0.5 / 60, instance.duration]) {
         instance.update(t);

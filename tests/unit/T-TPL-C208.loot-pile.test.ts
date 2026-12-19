@@ -19,6 +19,7 @@ describe('T-TPL-C208 拾物垒堆', () => {
   it('清单、双语参数、预设和含首尾的实际帧数', () => {
     expect(manifest.id).toBe('allay.builtin.loot-pile');
     expect(manifest.category).toBe('overlay');
+    expect(params).toMatchObject({ inDuration: 85 / 60, hold: 189 / 60, outDuration: 34 / 60 });
     expect(frameCount(win.duration, 60)).toBe(309);
     for (const locale of ['zh-CN', 'en'] as const) {
       const defaults = defaultParams(defs, { locale });
@@ -45,11 +46,21 @@ describe('T-TPL-C208 拾物垒堆', () => {
     expect(pose(1, 150).x).toBeCloseTo(369.9);
     expect(pose(0, 150).y).toBeCloseTo(186.5);
     expect(pose(3, 42).x).toBeGreaterThan(pose(3, 150).x + 4);
+    for (const [i, x, y] of [[0, 300.9, 186.5], [1, 369.9, 208.8], [2, 255, 234.4], [3, 244.2, 139.2], [4, 335.9, 120.6]] as const) {
+      expect(pose(i, 150).x).toBeCloseTo(x, 5);
+      expect(pose(i, 150).y).toBeCloseTo(y, 5);
+    }
   });
 
   it('T-TPL-C208-2 停留、鼓起和分次收尾可以乱序回取', () => {
     const pile = PILE.map((_, i) => pose(i, 150));
     expect(pose(0, 287).scale).toBeCloseTo(1.1);
+    // 五件退出前都各自鼓起一次，不能仅检查最先收起的瓶子。
+    for (const [i, peak] of [287, 291, 289, 295, 293].entries()) {
+      expect(pose(i, peak).scale).toBeCloseTo(1.1, 6);
+      expect(pose(i, peak - 1).scale).toBeLessThan(pose(i, peak).scale);
+      expect(pose(i, peak + 1).scale).toBeLessThan(pose(i, peak).scale);
+    }
     expect(pose(0, 296).scale).toBeCloseTo(0.72);
     expect(pose(1, 296).scale).toBeCloseTo(1.012, 3);
     expect(pose(3, 296).scale).toBeGreaterThan(1.09);

@@ -20,6 +20,9 @@ describe('T-TPL-C106 四角样品', () => {
   it('双语参数、预设与含首末端点的帧数', () => {
     expect(manifest.id).toBe('allay.builtin.sample-quartet');
     expect(manifest.category).toBe('overlay');
+    expect(defaults).toMatchObject({ inDuration: 17 / 60, hold: 78 / 60, outDuration: 17 / 60, pitch: 52, diagonalFirst: false });
+    expect(win.in.start * 60).toBeCloseTo(0.5, 8);
+    expect(win.out.end * 60).toBeCloseTo(111.5, 8);
     for (const locale of ['zh-CN', 'en'] as const) {
       const values = defaultParams(defs, { locale });
       expect(sanitizeParams(defs, values)).toEqual(values);
@@ -45,12 +48,21 @@ describe('T-TPL-C106 四角样品', () => {
     expect(at(105)[0]!.scale).toBe(0);
     expect(at(111)[3]!.scale).toBeCloseTo(0.35);
     expect(at(112).every((pose) => pose.scale === 0)).toBe(true);
+    for (const [slot, last] of [104, 107, 109, 111].entries()) {
+      expect(at(last)[slot]!.scale).toBeCloseTo(slot === 3 ? 0.35 : 0.087, 6);
+      expect(at(last + 1)[slot]!.scale).toBe(0);
+    }
+    for (const f of [0.5, 111.5]) expect(at(f).map(p => p.scale)).toEqual([0, 0, 0, 0]);
     expect([0, 1, 2, 3].map((i) => delayAt(i, false) + 98)).toEqual([98, 101, 103, 106]);
   });
 
   it('T-TPL-C106-2 读帧两列间距 96.8、两行间距 90.9，光带独立错峰', () => {
     const poses = at(60);
     expect(poses.map((p) => p.scale)).toEqual([1, 1, 1, 1]);
+    for (const [i, x, y] of [[0, 268.1, 128.8], [1, 364.9, 128.8], [2, 268.1, 219.7], [3, 364.9, 219.7]] as const) {
+      expect(poses[i]!.x).toBeCloseTo(x, 6);
+      expect(poses[i]!.y).toBeCloseTo(y, 6);
+    }
     expect(poses[1]!.x - poses[0]!.x).toBeCloseTo(96.8);
     expect(poses[2]!.y - poses[0]!.y).toBeCloseTo(90.9);
     expect(poses[0]!.x).toBe(poses[2]!.x);

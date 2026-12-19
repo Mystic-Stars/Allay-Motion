@@ -20,6 +20,7 @@ describe('T-TPL-C107 三拍拾取', () => {
   it('双语参数、预设与含首末端点的帧数', () => {
     expect(manifest.id).toBe('allay.builtin.triple-pickup');
     expect(manifest.category).toBe('overlay');
+    expect(defaults).toMatchObject({ inDuration: 36 / 60, hold: 140 / 60, outDuration: 49 / 60, stagger: 5 / 60, rowGap: 42 });
     for (const locale of ['zh-CN', 'en'] as const) {
       const values = defaultParams(defs, { locale });
       expect(sanitizeParams(defs, values)).toEqual(values);
@@ -44,6 +45,11 @@ describe('T-TPL-C107 三拍拾取', () => {
       expect(at(slot, last).diameter).toBeCloseTo(2.4);
       expect(at(slot, last + 1).diameter).toBe(0);
     }
+    // 前一枚开始消失时，后两枚还处在不同的回缩阶段。
+    expect(at(1, 195).diameter).toBeCloseTo(85.8, 5);
+    expect(at(2, 197).diameter).toBeCloseTo(109.7333, 3);
+    expect(at(1, 200).diameter).toBe(0);
+    expect(at(2, 200).diameter).toBeCloseTo(109.3, 5);
     expect([...cueFrames(5 / 60)]).toEqual([5, 14, 190, 194, 201]);
     expect([...cueFrames(0)]).toEqual([5, 190]);
   });
@@ -61,6 +67,16 @@ describe('T-TPL-C107 三拍拾取', () => {
     expect(at(1, 100).z).toBeGreaterThan(at(0, 100).z);
     expect(at(1, 100).z).toBeGreaterThan(at(2, 100).z);
     expect(at(1, 100).y - at(1, 40).y).toBeGreaterThan(22);
+    for (const [n, x, y] of [[95, 311.24, 180.81], [150, 321.87, 160.05]] as const) {
+      expect(Math.abs(at(1, n).x - x)).toBeLessThan(0.6);
+      expect(Math.abs(at(1, n).y - y)).toBeLessThan(0.6);
+    }
+    // 三个孔独立摆动，固定间距或整排共用相位都会改变左右两段距离。
+    for (const [n, left, middle, right] of [
+      [40, 251.75, 324.20, 391.06], [100, 240.13, 310.89, 375.69], [150, 252.21, 321.59, 383.18],
+    ] as const) {
+      for (const [i, x] of [left, middle, right].entries()) expect(at(i, n).x).toBeCloseTo(x, 2);
+    }
   });
 
   it('T-TPL-C107-3 紧凑三拍提前末件，保留珍珠预设', () => {

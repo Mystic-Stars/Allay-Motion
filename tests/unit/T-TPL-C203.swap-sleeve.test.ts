@@ -20,6 +20,9 @@ describe('T-TPL-C203 换物套筒', () => {
   it('T-TPL-C203-1 同一原版框架在四边朝内，换物时从三颗眼补到十二颗', () => {
     expect(manifest.id).toBe('allay.builtin.swap-sleeve');
     expect(manifest.category).toBe('overlay');
+    expect(defaults).toMatchObject({ inDuration: 77 / 60, hold: 15 / 60, outDuration: 21 / 60 });
+    expect(win.in.start * 60).toBeCloseTo(0.5, 8);
+    expect(win.out.end * 60).toBeCloseTo(112, 8);
     for (const locale of ['zh-CN', 'en'] as const) {
       const params = defaultParams(defs, { locale });
       expect(sanitizeParams(defs, params)).toEqual(params);
@@ -47,6 +50,10 @@ describe('T-TPL-C203 换物套筒', () => {
     expect(frameCount(win.duration, 60)).toBe(114);
     expect(at(0).scale).toBe(0);
     expect(at(1).scale).toBeCloseTo(0.055, 4);
+    expect(swapState(48.499).which).toBe('before');
+    expect(swapState(48.5).which).toBe('after');
+    expect(at(48.5).scale).toBeCloseTo(0.99335, 6);
+    expect(Math.abs(at(48.501).scale - at(48.499).scale)).toBeLessThan(0.0001);
     for (const n of [48, 49, 50]) {
       for (const t of subframeTimes(n / 60, 16, 360, 60, win.duration)) {
         expect(swapState(refFrameAt(t, win, SEG)).which).toBe(n === 48 ? 'before' : 'after');
@@ -85,6 +92,12 @@ describe('T-TPL-C203 换物套筒', () => {
     expect(at(14).scale - at(10).scale).toBeGreaterThan(at(42).scale - at(30).scale);
     expect(at(48).scale - at(46).scale).toBeGreaterThan(at(44).scale - at(42).scale);
     expect(at(48).scale).toBeCloseTo(0.9838, 4);
+    expect(at(12).scale).toBeCloseTo(0.4239, 4);
+    expect(at(39).scale).toBeCloseTo(0.7899, 4);
+    expect(at(42).scale).toBeCloseTo(0.7987, 4);
+    expect(at(48).roll).toBeCloseTo(1.848, 3);
+    expect(at(49).scale).toBeCloseTo(1.0029, 4);
+    expect(at(49).scale - at(48).scale).toBeLessThan(0.03);
     expect(at(49).roll).toBeCloseTo(1.983, 3);
     expect(at(49).roll).toBeGreaterThan(at(50).roll);
     expect(at(50).scale).toBeCloseTo(1.0043, 4);
@@ -93,6 +106,10 @@ describe('T-TPL-C203 换物套筒', () => {
     expect(at(56).scale).toBeLessThan(Math.min(at(55).scale, at(57).scale));
     expect(at(80).scale).toBeCloseTo(1, 5);
     expect(at(102).scale).toBeCloseTo(0.6694, 4);
+    expect(at(92).scale).toBeCloseTo(1.0013, 4);
+    expect(at(103).scale).toBeCloseTo(0.5517, 4);
+    expect(at(98).scale - at(102).scale).toBeGreaterThan(at(93).scale - at(97).scale);
+    for (let n = 92; n <= 110; n++) expect(at(n + 1).scale).toBeLessThan(at(n).scale);
     expect([48, 49, 50].map(at)).toEqual(samples);
   });
 });

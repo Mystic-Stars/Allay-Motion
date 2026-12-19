@@ -99,6 +99,23 @@ describe('C218 对向升降', () => {
         expect(at(106)[0]).toBeCloseTo(-52.68, 1);
         expect([61, 62, 63].map(at)).toEqual(samples);
         expect(at(62)[2]).toBeCloseTo(400 / 3);
+        // 最后可见帧按画面下沿量取。随后模型仍在移动，不能靠提前隐藏模拟出画。
+        for (const [slot, last] of [118, 128, 138].entries()) {
+          const layer = scene.children[slot]!;
+          const pivot = pivots[slot]!.children[0]!;
+          for (const [delta, center, angle] of [[-1, 396.6, 30.3], [0, 410.4, 31.6], [1, 427.4, 33]] as const) {
+            instance.update((last + delta) / 60);
+            expect(layer.visible).toBe(true);
+            expect(180 - layer.position.y).toBeCloseTo(center, 5);
+            expect(-pivot.rotation.z * 180 / Math.PI).toBeCloseTo(angle, 5);
+            expect(pivot.scale.x).toBeCloseTo(400 / 3, 6);
+          }
+          instance.update((last + 7) / 60);
+          expect(layer.visible).toBe(false);
+          instance.update(last / 60);
+          expect(layer.visible).toBe(true);
+          expect(180 - layer.position.y).toBeCloseTo(410.4, 5);
+        }
       }
       instance.dispose?.();
     }
