@@ -22,10 +22,11 @@ export function finishRow(ctx: SetupContext, row: Row, unit: number, glint: { va
       if (!(part instanceof THREE.Mesh)) continue;
       if (heavy) {
         const p = part.geometry.getAttribute('position');
+        if (!p) throw new Error('字形缺少顶点位置');
         for (let j = 0; j < p.count; j++) {
           // 背面的下沉量要先扣掉，使前后沿完全对应。
           const dy = p.getZ(j) < -depth / 2 ? -.79 * depth : 0;
-          p.setY(j, press((p.getY(j) - dy) * 2 / height) * height / 2 + dy);
+          p.setXYZ(j, p.getX(j), press((p.getY(j) - dy) * 2 / height) * height / 2 + dy, p.getZ(j));
         }
       }
       const m = part.material;
