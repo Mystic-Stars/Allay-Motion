@@ -134,6 +134,9 @@ const api = {
   host: {
     onCommand: subscribe<HostCommandRequest>(IPC.host.command),
     commandResult: invoke(IPC.host.commandResult),
+    services: invoke(IPC.host.services),
+    serviceAction: invoke(IPC.host.serviceAction),
+    onServicesChanged: subscribe<void>(IPC.host.servicesChanged),
     ready: invoke(IPC.host.ready),
   },
   folders: {
