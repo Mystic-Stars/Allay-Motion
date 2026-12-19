@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { appearAt, poseAt, SEG, switchAt } from '../../packages/templates/locator-tab/src/layout';
+import { appearAt, poseAt, switchAt } from '../../packages/templates/locator-tab/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type ParamValue } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -15,8 +15,9 @@ const manifest = (() => {
 })();
 const defs = manifest.params ?? [];
 const ALLOWED_SOUNDS = new Set<ParamValue>([null, 'minecraft:entity.item.pickup']);
-const win = overlayWindows(60, 0.575, 2.4, 0.15);
-const pose = (f: number) => poseAt(timeAtRef(f, win, SEG), win);
+const defaults = defaultParams(defs, { locale: 'en' });
+const win = overlayWindows(60, Number(defaults.inDuration), Number(defaults.hold), Number(defaults.outDuration));
+const pose = (n: number) => poseAt(n / 60, win);
 
 describe('T-TPL-C206 物件定位签', () => {
   it('manifest 合法：默认参数能装载，叠加层', () => {
@@ -28,22 +29,33 @@ describe('T-TPL-C206 物件定位签', () => {
     expect(ALLOWED_SOUNDS.has(defaultParams(defs, { locale: 'en' }).sound!)).toBe(true);
   });
 
-  it('T-TPL-C206-1 人物和参考片逐帧一致：第 7 帧头顶在 1024、第 40 帧 360、第 71 帧 248（像素 / 1080，向下）', () => {
+  it('T-TPL-C206-1 帧数、入场时刻与人物头顶的轨迹', () => {
+    expect(frameCount(win.duration, 60)).toBe(214);
+    expect(defaults.skin).toEqual({ source: 'default', model: 'wide' });
+    expect(defaults.item).toBe('minecraft:ender_dragon_spawn_egg');
+    expect(appearAt(win)).toBeCloseTo(7 / 60);
+    expect(pose(6).phase).toBe('none');
     expect(pose(7).phase).toBe('figure');
-    expect(540 - pose(7).headTop).toBeCloseTo(1024, 1);
-    expect(540 - pose(40).headTop).toBeCloseTo(360, 1);
-    expect(540 - pose(71).headTop).toBeCloseTo(248, 1);
+    expect([7, 10, 40, 60, 71].map((n) => pose(n).headTop)).toEqual([345, 300, 124, 93, 87]);
+    expect(pose(40).figureX).toBe(322);
   });
 
-  it('T-TPL-C206-2 第 72 帧切成刷怪蛋，感叹号从 70° 立到 18°；第 150 帧挪到左 20、下 36；第 188 帧淡到 0.6', () => {
-    expect(pose(72).phase).toBe('egg');
-    expect(pose(72).markTilt).toBeCloseTo(70, 3);
-    expect(pose(90).markTilt).toBeCloseTo(18, 3);
-    expect(pose(150).driftX).toBeCloseTo(-20, 3);
-    expect(pose(150).driftY).toBeCloseTo(-36, 3);
+  it('T-TPL-C206-2 标点先转，切换帧仍在转，物体回摆并在淡出前折返', () => {
+    expect(switchAt(win)).toBeCloseTo(72 / 60);
+    expect([68, 69, 70, 71].map((n) => Number(pose(n).markOpacity.toFixed(2)))).toEqual([0, 0.25, 0.49, 0.72]);
+    expect([71, 72, 73].map((n) => pose(n).phase)).toEqual(['figure', 'egg', 'egg']);
+    expect([71, 72, 73, 90, 160].map((n) => Number(pose(n).markTilt.toFixed(1)))).toEqual([87, 74.6, 62.2, 11.8, 9.2]);
+    expect(pose(72).markX).toBeCloseTo(1103);
+    expect(pose(90).markY).toBeCloseTo(371);
+    expect(pose(76).eggTilt).toBeCloseTo(-3.1);
+    expect(pose(80).eggTilt).toBeCloseTo(1.67);
+    expect(pose(90).eggY).toBeCloseTo(176.5);
+    expect(pose(165).eggY).toBeCloseTo(188);
+    expect(pose(191).eggY).toBeCloseTo(184);
     expect(pose(120).opacity).toBe(1);
-    expect(pose(188).opacity).toBeCloseTo(0.6, 3);
-    expect(switchAt(win)).toBeGreaterThan(appearAt(win));
+    expect(pose(188).opacity).toBeCloseTo(0.717);
+    expect(pose(191).opacity).toBeCloseTo(0.188);
+    expect(pose(192).phase).toBe('none');
   });
 
   it('T-TPL-C206-3 两个预设没有未知键；首末全空（时长改变也成立）', () => {
@@ -57,5 +69,15 @@ describe('T-TPL-C206 物件定位签', () => {
       expect(poseAt(0, w).phase).toBe('none');
       expect(poseAt(w.duration, w).phase).toBe('none');
     }
+  });
+
+  it('T-TPL-C206-4 短停留的提示音与切换同步，乱序重取可复现', () => {
+    const quick = overlayWindows(60, 40 / 60, 1.2, 29 / 60);
+    expect(switchAt(quick)).toBeCloseTo(56 / 60);
+    expect(poseAt(55 / 60, quick).phase).toBe('figure');
+    expect(poseAt(56 / 60, quick).phase).toBe('egg');
+    const before = pose(71);
+    expect(pose(213).markOpacity).toBe(0);
+    expect(pose(71)).toEqual(before);
   });
 });
