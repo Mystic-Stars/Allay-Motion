@@ -57,8 +57,8 @@
       "group": "content",
       "default": "minecraft:axolotl_bucket",
       "hint": {
-        "zh-CN": "平面物品碎成碎片（方块这类到时直接消失）",
-        "en": "Flat items shatter (blocks just vanish)"
+        "zh-CN": "按物品的正视图切分，保留图案的透明部分。",
+        "en": "Fracture the visible item faces while keeping transparent areas clear."
       }
     },
     {
@@ -83,11 +83,60 @@
       "key": "crackColor",
       "type": "color",
       "label": {
-        "zh-CN": "裂缝颜色",
-        "en": "Crack colour"
+        "zh-CN": "断面高光",
+        "en": "Shard highlight"
       },
       "group": "look",
       "default": "#FFFFFF"
+    },
+    {
+      "key": "pieces",
+      "type": "integer",
+      "label": {
+        "zh-CN": "裂片数",
+        "en": "Shard count"
+      },
+      "hint": {
+        "zh-CN": "71 片使用多圈裂纹，其余数量从中心放射分片。",
+        "en": "71 shards use concentric fractures. Other counts split radially."
+      },
+      "group": "look",
+      "min": 3,
+      "max": 71,
+      "default": 71
+    },
+    {
+      "key": "radius",
+      "type": "integer",
+      "label": {
+        "zh-CN": "散开距离",
+        "en": "Spread"
+      },
+      "group": "look",
+      "min": 24,
+      "max": 120,
+      "default": 70
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "翻转种子",
+        "en": "Tumble seed"
+      },
+      "group": "look",
+      "default": 27
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "运动模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
     },
     {
       "key": "inDuration",
@@ -97,7 +146,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.942,
+      "default": 1,
       "min": 0.1,
       "max": 3
     },
@@ -109,7 +158,7 @@
         "en": "Hold"
       },
       "group": "timing",
-      "default": 0.233,
+      "default": 0.26666666666666666,
       "min": 0.1,
       "max": 12
     },
@@ -121,7 +170,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 1.258,
+      "default": 1.3,
       "min": 0.1,
       "max": 3
     },
@@ -195,10 +244,21 @@
       "params": {}
     },
     {
+      "key": "three-shards",
+      "name": {
+        "zh-CN": "三片棱裂",
+        "en": "Three shards"
+      },
+      "params": {
+        "pieces": 3,
+        "seed": 11
+      }
+    },
+    {
       "key": "potion",
       "name": {
-        "zh-CN": "药水",
-        "en": "Potion"
+        "zh-CN": "蜂蜜瓶",
+        "en": "Honey bottle"
       },
       "params": {
         "item": "minecraft:honey_bottle"
