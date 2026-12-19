@@ -22,7 +22,7 @@ export const CatalogOriginSchema = z.enum(['vanilla', 'builtin', 'pack']);
 export type CatalogOrigin = z.infer<typeof CatalogOriginSchema>;
 
 const Id = z.string().regex(/^[a-z0-9_.-]+:[a-z0-9_./-]+$/).max(256);
-export const StackCatalogEntrySchema = z.strictObject({ id: Id, origin: CatalogOriginSchema, layer: z.string().min(1).max(128) });
+export const StackCatalogEntrySchema = z.strictObject({ id: Id, origin: CatalogOriginSchema, layer: z.string().min(1).max(512) });
 export type StackCatalogEntry = z.infer<typeof StackCatalogEntrySchema>;
 
 /** 每种最多列这么多（原版 26.1.2 约 1500 个物品、1170 个方块状态；资源包可以加，但不能让列表无限长） */
@@ -68,14 +68,16 @@ export function layerBlockIds(layer: Pick<CatalogLayer, 'list'>): string[] {
 function merge(layers: readonly CatalogLayer[], idsOfLayer: (layer: CatalogLayer) => readonly string[]): StackCatalogEntry[] {
   const found = new Map<string, StackCatalogEntry>();
   const rank: Record<CatalogOrigin, number> = { vanilla: 3, builtin: 2, pack: 1 };
-  // 从上往下：同一种来源里最上面的层胜出；不同来源按 原版 > 默认包 > 资源包 定归属
-  for (let i = layers.length - 1; i >= 0; i--) {
-    const layer = layers[i]!;
-    if (!layer.enabled) continue;
-    const origin: CatalogOrigin = layer.kind;
+  // 按 原版 > 默认包 > 资源包 的顺序扫，同一种来源里从上往下：先见到的定归属。
+  // 上限按这个顺序填，资源包再多也挤不掉原版和默认包的条目
+  const order = layers
+    .map((layer, i) => ({ layer, i }))
+    .filter(({ layer }) => layer.enabled)
+    .sort((a, b) => rank[b.layer.kind] - rank[a.layer.kind] || b.i - a.i);
+  for (const { layer } of order) {
     for (const id of idsOfLayer(layer)) {
-      const old = found.get(id);
-      if (old ? rank[origin] > rank[old.origin] : found.size < MAX_STACK_CATALOG_ENTRIES) found.set(id, { id, origin, layer: layer.id });
+      if (found.has(id) || found.size >= MAX_STACK_CATALOG_ENTRIES) continue;
+      found.set(id, { id, origin: layer.kind, layer: layer.id });
     }
   }
   return [...found.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
