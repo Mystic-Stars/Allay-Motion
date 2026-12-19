@@ -1,7 +1,8 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 参考片 282，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 4, inEnd: 35, outStart: 39, outEnd: 52 };
+// 首次露出前和最后一格离场后的空帧也属于片长。两端各一帧由转场时钟保留。
+export const SEG = { inStart: 1, inEnd: 35, outStart: 39, outEnd: 57 };
 export const CUT = 37;
 
 // 第 34–41 帧同时可见六条竖边。两格宽约 241.2，横向前缘以底行右端为准。
