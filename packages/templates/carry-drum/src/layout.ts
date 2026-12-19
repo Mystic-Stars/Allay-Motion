@@ -1,26 +1,33 @@
-// C137，原片 341。按 60 fps 零基帧号量，位置以 1080 高的设计单位表示。
+// 341，按 640 × 360 逐帧量出边框中心和两侧留白的透光率。
 import { countAt } from '../../_lib/src/digit-slots';
 import { lerpKeys, type Keys, type RefSegments } from '../../_lib/src/ref-track';
 
 export const SEG: RefSegments = { inStart: 1, inEnd: 39, outStart: 143, outEnd: 161 };
 const FADE: Keys = [
-  [1, 0], [2, 0.012], [3, 0.035], [4, 0.26], [5, 0.31], [7, 0.436], [10, 0.577], [15, 0.741],
-  [20, 0.856], [25, 0.929], [30, 0.972], [39, 1], [143, 1], [145, 0.79], [148, 0.349], [149, 0],
+  [0.5, 0], [1, 0.035], [2, 0.11], [3, 0.18], [4, 0.247], [5, 0.309], [7, 0.423],
+  [9, 0.532], [10, 0.57], [12, 0.641], [15, 0.74], [17, 0.794], [20, 0.854],
+  [21, 0.876], [25, 0.93], [28, 0.959], [30, 0.973], [32, 0.983], [35, 0.995],
+  [39, 1], [143, 1], [144, 0.897], [145, 0.79], [146, 0.643], [147, 0.498], [148, 0.346], [149, 0],
 ];
 const BELOW: Keys = [
-  [1, 141], [4, 106], [5, 98], [8, 74], [10, 61], [12, 50], [15, 37], [18, 27],
-  [20, 21], [23, 15], [25, 11], [30, 5], [35, 1], [39, 0],
+  [1, 70.5], [2, 64.5], [3, 58.5], [4, 53.5], [5, 49], [6, 44.5], [8, 37],
+  [9, 33.8], [10, 30.5], [11, 27.7], [12, 25.2], [15, 18.6], [17, 15], [19, 12],
+  [21, 9.2], [25, 5.4], [28, 3.3], [30, 2.2], [32, 1.3], [35, 0.5], [39, 0],
 ];
-const POP: Keys = [[0, 0], [1, 0.24], [2, 0.4], [3, 0.57], [4, 0.69], [5, 0.83], [7, 0.99], [9, 1.07], [11, 1.1], [14, 1.07], [18, 1.015], [21, 1]];
+const POP: Keys = [
+  [0, 0], [1, 0.25], [2, 0.41], [3, 0.57], [4, 0.71], [5, 0.83], [6, 0.93],
+  [7, 1.01], [9, 1.08], [11, 1.1], [13, 1.085], [16, 1.04], [19, 1.01], [22, 1],
+];
 export const revealAt = (f: number, index: number): number => lerpKeys(POP, f - 1 - 6 * index);
-export const poseAt = (f: number) => ({ alpha: lerpKeys(FADE, f), y: -1.5 * lerpKeys(BELOW, f) });
+export const poseAt = (f: number) => ({ alpha: lerpKeys(FADE, f), y: -3 * lerpKeys(BELOW, f) });
 
-// 第 8–86 帧逐位读回，线性计数相位比整帧早 0.75 帧。到达帧后强制锁定大范围读数。
+// 进位帧直接换字。分段拉伸后只吸附读数，不影响上浮与弹动。
 export function readingAt(f: number, from: number, to: number, ease: (p: number) => number): number {
   return countAt(f >= 86 ? 1 : (f + 0.75) / 87, from, to, ease);
 }
 
 export function panelLayout(digitsWidth: number, digitsHeight: number, prefixWidth: number) {
   const left = prefixWidth > 0 ? prefixWidth + 36 : 0;
-  return { width: left + digitsWidth + 200, height: digitsHeight + 114, prefixX: -(left + digitsWidth) / 2, digitsX: left / 2 };
+  const width = left + digitsWidth;
+  return { width: width + 202.5, height: digitsHeight + 115.5, prefixX: -width / 2, digitsX: left / 2 };
 }
