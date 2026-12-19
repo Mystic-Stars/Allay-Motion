@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from 'cn';
 import { ImageBroken, MagnifyingGlass } from '@phosphor-icons/react';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '../components/ui/button';
 import { Input, Skeleton } from '../components/ui/misc';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
@@ -15,6 +15,31 @@ type Kind = 'block' | 'item';
 
 /** 选择器网格里还没取到的缩略图数（7.5 第 4 项：缩略图未就绪时网格上有加载编排） */
 const PendingThumbs = createContext<((delta: 1 | -1) => void) | null>(null);
+
+/** 待取缩略图计数：只在“有没有在等的”变了时通知加载编排，计数本身不让网格重渲染（上千项时打开选择器不出长任务） */
+function createPendingCounter() {
+  let n = 0;
+  const listeners = new Set<() => void>();
+  return {
+    report(delta: 1 | -1) {
+      const was = n > 0;
+      n = Math.max(0, n + delta);
+      if (was !== n > 0) for (const l of listeners) l();
+    },
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    busy: () => n > 0,
+  };
+}
+type PendingCounter = ReturnType<typeof createPendingCounter>;
+
+function PickerLoaderSlot({ counter }: { counter: PendingCounter }) {
+  const editor = useEditor();
+  const busy = useSyncExternalStore(counter.subscribe, counter.busy);
+  return <>{editor.pickerLoader?.(busy)}</>;
+}
 
 /** 一张缩略图：取到之前是骨架块，像素化显示 */
 export function ResourceThumb({ kind, id, size = 32, className }: { kind: Kind; id: string; size?: number; className?: string }) {
@@ -59,7 +84,8 @@ export function entryName(entry: CatalogEntry | undefined, id: string, locale: s
   return locale.startsWith('zh') ? entry.names['zh-CN'] : entry.names.en;
 }
 
-function matches(entry: CatalogEntry, q: string): boolean {
+/** 搜索：ID、英文名（不分大小写）或中文名里含有这段文字 */
+export function matchesEntry(entry: CatalogEntry, q: string): boolean {
   if (!q) return true;
   const s = q.toLowerCase();
   return entry.id.toLowerCase().includes(s) || entry.names.en.toLowerCase().includes(s) || entry.names['zh-CN'].includes(q);
@@ -69,6 +95,25 @@ const COLS = 7;
 const CELL = 40;
 
 type Row = { kind: 'header'; label: string } | { kind: 'cells'; entries: CatalogEntry[] };
+
+/** 一格；滚动时已有的格子不重渲染 */
+const PickerCell = memo(function PickerCell({ kind, entry, name, selected, onPick }: { kind: Kind; entry: CatalogEntry; name: string; selected: boolean; onPick(id: string): void }) {
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={selected}
+      aria-label={name}
+      title={`${name}
+${entry.id}`}
+      data-testid={`pick-${entry.id}`}
+      className={cn('flex size-10 items-center justify-center rounded-md hover:bg-control', selected && 'bg-primary-soft shadow-[inset_0_0_0_1.5px_var(--primary)]')}
+      onClick={() => onPick(entry.id)}
+    >
+      <ResourceThumb kind={kind} id={entry.id} />
+    </button>
+  );
+});
 
 function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null; onPick(id: string): void }) {
   const editor = useEditor();
@@ -91,7 +136,15 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
         .slice(0, COLS);
       push(editor.t('picker.recent'), recent);
     }
-    for (const g of groups) push(g.label, entries.filter((e) => e.group === g.key && matches(e, q)));
+    // 一趟分桶，不按组各扫一遍
+    const buckets = new Map<string, CatalogEntry[]>();
+    for (const e of entries) {
+      if (!matchesEntry(e, q)) continue;
+      const b = buckets.get(e.group);
+      if (b) b.push(e);
+      else buckets.set(e.group, [e]);
+    }
+    for (const g of groups) push(g.label, buckets.get(g.key) ?? []);
     return out;
   }, [q, entries, groups, editor, kind, byId]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -102,8 +155,19 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
     overscan: 6,
   });
   const anyMatch = rows.some((r) => r.kind === 'cells');
-  const [pending, setPending] = useState(0);
-  const report = useCallback((delta: 1 | -1) => setPending((n) => Math.max(0, n + delta)), []);
+  const [counter] = useState(createPendingCounter);
+  // 格子拿到的回调保持不变（memo 才有用），调用时取最新的 editor 和 onPick
+  const pickRef = useRef((id: string) => {
+    editor.addRecent(kind, id);
+    onPick(id);
+  });
+  useEffect(() => {
+    pickRef.current = (id: string) => {
+      editor.addRecent(kind, id);
+      onPick(id);
+    };
+  });
+  const [pick] = useState(() => (id: string) => pickRef.current(id));
   return (
     <div className="flex flex-col gap-2">
       <div className="relative">
@@ -120,7 +184,7 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
           )}
         </div>
       )}
-      <PendingThumbs.Provider value={report}>
+      <PendingThumbs.Provider value={counter.report}>
       <div className="relative">
       <div ref={scrollRef} className="h-[300px] overflow-y-auto" role="listbox" aria-label={editor.t(kind === 'block' ? 'picker.blocks' : 'picker.items')}>
         {!anyMatch && <p className="py-6 text-center text-xs text-fg-muted">{editor.t('picker.empty', { q })}</p>}
@@ -133,27 +197,9 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
                   <div className="flex h-6 items-end px-0.5 pb-1 text-xs text-fg-subtle">{row.label}</div>
                 ) : (
                   <div className="flex gap-0.5">
-                    {row.entries.map((e) => {
-                      const name = entryName(e, e.id, editor.locale);
-                      return (
-                        <button
-                          key={e.id}
-                          type="button"
-                          role="option"
-                          aria-selected={value === e.id}
-                          aria-label={name}
-                          title={`${name}\n${e.id}`}
-                          data-testid={`pick-${e.id}`}
-                          className={cn('flex size-10 items-center justify-center rounded-md hover:bg-control', value === e.id && 'bg-primary-soft shadow-[inset_0_0_0_1.5px_var(--primary)]')}
-                          onClick={() => {
-                            editor.addRecent(kind, e.id);
-                            onPick(e.id);
-                          }}
-                        >
-                          <ResourceThumb kind={kind} id={e.id} />
-                        </button>
-                      );
-                    })}
+                    {row.entries.map((e) => (
+                      <PickerCell key={e.id} kind={kind} entry={e} name={entryName(e, e.id, editor.locale)} selected={value === e.id} onPick={pick} />
+                    ))}
                   </div>
                 )}
               </div>
@@ -161,7 +207,7 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
           })}
         </div>
       </div>
-      {editor.pickerLoader?.(pending > 0)}
+      <PickerLoaderSlot counter={counter} />
       </div>
       </PendingThumbs.Provider>
     </div>

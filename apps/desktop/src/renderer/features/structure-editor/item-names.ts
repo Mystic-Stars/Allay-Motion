@@ -34,15 +34,20 @@ export function langOf(tables: GameLang, language: string): Lang | null {
   return (k) => first?.[k] ?? second?.[k] ?? null;
 }
 
-/** 当前界面语言对应的游戏语言表；还没取到或资源栈里没有时为 null */
-export function useGameLang(): Lang | null {
+/** 两种语言的游戏语言表（当前资源栈的）；还没取到时为 null（物品、方块选择器也用） */
+export function useGameLangTables(): GameLang | null {
   const stamp = useResourceStore((s) => s.state?.stamp ?? '');
-  const { i18n } = useTranslation();
   const current = useTables();
   useEffect(() => {
     if (current.stamp !== stamp) load(stamp);
   }, [stamp, current.stamp]);
-  const tables = current.stamp === stamp ? current.tables : null;
+  return current.stamp === stamp ? current.tables : null;
+}
+
+/** 当前界面语言对应的游戏语言表；还没取到或资源栈里没有时为 null */
+export function useGameLang(): Lang | null {
+  const { i18n } = useTranslation();
+  const tables = useGameLangTables();
   return useMemo(() => (tables ? langOf(tables, i18n.language) : null), [tables, i18n.language]);
 }
 

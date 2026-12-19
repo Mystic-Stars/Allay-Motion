@@ -958,16 +958,17 @@
       "items": "物品",
       "empty": "没有找到“{{q}}”。",
       "groups": {
-        "natural": "自然",
-        "wood": "木材",
-        "building": "建材",
-        "ores": "矿石",
-        "minerals": "矿物块",
-        "functional": "功能",
-        "wool": "羊毛",
-        "concrete": "混凝土",
-        "terracotta": "陶瓦",
-        "items": "物品"
+        "building": "建筑方块",
+        "colored": "染色方块",
+        "natural": "自然方块",
+        "functional": "功能方块",
+        "redstone": "红石方块",
+        "tools": "工具与实用物品",
+        "combat": "战斗用品",
+        "food": "食物与饮品",
+        "ingredients": "原材料",
+        "spawnEggs": "刷怪蛋",
+        "other": "其他"
       },
       "loading": "正在取缩略图…"
     },

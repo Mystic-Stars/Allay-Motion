@@ -961,16 +961,17 @@
       "items": "Items",
       "empty": "Nothing found for “{{q}}”.",
       "groups": {
-        "natural": "Natural",
-        "wood": "Wood",
-        "building": "Building",
-        "ores": "Ores",
-        "minerals": "Mineral blocks",
-        "functional": "Functional",
-        "wool": "Wool",
-        "concrete": "Concrete",
-        "terracotta": "Terracotta",
-        "items": "Items"
+        "building": "Building Blocks",
+        "colored": "Colored Blocks",
+        "natural": "Natural Blocks",
+        "functional": "Functional Blocks",
+        "redstone": "Redstone Blocks",
+        "tools": "Tools & Utilities",
+        "combat": "Combat",
+        "food": "Food & Drinks",
+        "ingredients": "Ingredients",
+        "spawnEggs": "Spawn Eggs",
+        "other": "Other"
       },
       "loading": "Fetching thumbnails…"
     },
