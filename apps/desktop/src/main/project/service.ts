@@ -193,6 +193,7 @@ export class ProjectService {
       audio: file.audio,
       resourceHint: file.resourceHint,
       ...(animation ? { animation } : {}),
+      ...(file.shader ? { shader: file.shader } : {}),
     };
     return { ok: true, handle, name, data, missingFiles, missingSkins: await this.missingRefs(data, 'skin'), missingVideos: await this.missingRefs(data, 'video') };
   }
@@ -261,6 +262,8 @@ export class ProjectService {
         // 自建动画（docs/animation-editor.md 5.1）：旧工程没有这一项
         ...(animation ? { animation } : {}),
         ...(Object.keys(animationFiles).length > 0 ? { animationFiles } : {}),
+        // 光影（2026-12-15）：只记光影包的标识和选项，光影包本身不随工程走
+        ...(data.shader ? { shader: data.shader } : {}),
       };
       try {
         await writeJsonAtomic(path, file);

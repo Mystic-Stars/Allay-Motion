@@ -4,6 +4,7 @@
 // 逐方块变换：一张 RGBA32F 的数据贴图，每个方块两个像素：(dx, dy, dz, scale)、(cx, cy, cz, opacity)，
 // 顶点着色器按顶点的 blockId 取（texelFetch）。不透明度 < 1 用有序抖动丢片元（4×4 Bayer，阈值按屏幕像素和方块序号定，确定），
 // 不改成半透明混合，整个结构不用排序。没调过 setBlock / setOpacity 的网格不建这张贴图（零开销）。
+import { markLayer } from './shaders/scene';
 import { missingBlockModel, PLACEHOLDER_TEXTURE, structureFromGrid, type BakedBlock } from '@allay/assets';
 import { BuildStructureOptionsSchema, StructureInputSchema, type SetupContext, type StructureHandle, type StructureMesh, type StructureOptions } from '@allay/template-sdk';
 import { prepareStructure, type LoadedStructure, type PlannedStructure } from './structure-payload';
@@ -216,6 +217,10 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       const count = plan.blockCount;
       let xform: THREE.DataTexture | null = null;
       let data: Float32Array | null = null;
+      markLayer(object, 'terrain', undefined, {
+        blockAt: (index) => palette[blocks[plan.blockCells[index]!]!]!,
+        transform: () => data,
+      });
       const structOpacity = { value: 1 };
       const width = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count) * 2)));
       const ensure = (): Float32Array => {

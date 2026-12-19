@@ -167,6 +167,9 @@ const MALFORMED: Record<string, unknown[][]> = {
   'resources.downloadVanillaVersion': [[], [42], ['../../x'], ['1.21 beta'], ['x'.repeat(100)]],
   'resources.localPacks': [[1]],
   'resources.addLocalPack': [[], [42], [null], ['x'.repeat(40_000)]],
+  'resources.shaderPacks': [[1], ['C:\\Games\\.minecraft\\shaderpacks']],
+  // 只接受扫描结果里的 64 位十六进制 id，不接受路径
+  'resources.readShaderPack': [[], [42], [null], ['C:\\x\\BSL.zip'], ['../../x'], ['A'.repeat(64)], ['a'.repeat(63)], ['a'.repeat(64), 'extra']],
   // 合法的 importSounds 会弹对话框，这里只有畸形参数
   'resources.importSounds': [[1], ['C:\\x.ogg']],
   'resources.removeImportedSound': [[], [42], ['minecraft:block.stone.place'], ['allay_user:imported.../x']],
@@ -343,6 +346,22 @@ const MALFORMED: Record<string, unknown[][]> = {
   'host.services': [[1], [{}]],
   'host.serviceAction': [[], ['../x', 'start'], ['x', 'run'], ['x', 'start', true]],
 };
+
+test('T-ENG-SHADER-IPC 光影接口拒绝畸形参数，未知内容 ID 不返回文件', async () => {
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    for (const name of ['shaderPacks', 'readShaderPack'] as const) {
+      for (const args of MALFORMED[`resources.${name}`]!) {
+        await expect(page.evaluate(({ name, args }) => Reflect.apply(window.allay.resources[name], null, args), { name, args })).rejects.toThrow(/invalid arguments/);
+      }
+    }
+    expect(await page.evaluate(() => window.allay.resources.readShaderPack('0'.repeat(64)))).toBeNull();
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
 
 test('T-ARC-6 每个 IPC 方法都拒绝畸形参数，未授权的路径读不到，主进程不崩溃', async () => {
   const dir = makeUserDataDir();
