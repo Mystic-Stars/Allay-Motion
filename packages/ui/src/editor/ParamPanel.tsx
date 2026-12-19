@@ -144,7 +144,7 @@ function ChangedMark({ def, label, onReset }: { def: ParamDef; label: string; on
       aria-label={editor.t('param.resetOne', { name: label })}
       title={editor.t('param.resetOne', { name: label })}
       data-testid={`param-reset-${def.key}`}
-      className="-ml-4 inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:text-foreground"
+      className="-ml-3.5 inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:text-foreground"
       onClick={onReset}
     >
       <span className="size-[5px] rounded-full bg-mark group-hover/row:hidden" />
@@ -259,7 +259,7 @@ function DurationGroup({ defs, values, defaults, onChange, clipboard, fileNames 
             <ContextMenuTrigger render={<div />} data-testid={`param-row-${def.key}`} data-changed={changed} data-dim="" className="group/row relative min-w-0">
               {changed && (
                 <span className="absolute -top-1 -left-1 z-10">
-                  <span className="ml-4 inline-flex">
+                  <span className="ml-3.5 inline-flex">
                     <ChangedMark def={def} label={label} onReset={() => onChange(def.key, defaultValue)} />
                   </span>
                 </span>
@@ -295,7 +295,8 @@ export function ParamGroup({ id, title, extra, collapsed, onToggle, children }: 
         </CollapsibleTrigger>
         {extra && <span className="ml-auto shrink-0 text-xs text-fg-subtle">{extra}</span>}
       </div>
-      <CollapsibleContent className="pt-1">{children}</CollapsibleContent>
+      {/* 把左侧留白纳入折叠区，避免 overflow-hidden 裁掉改动标记和重置按钮。 */}
+      <CollapsibleContent className="-ml-3.5 pt-1 pl-3.5">{children}</CollapsibleContent>
     </Collapsible>
   );
 }
@@ -303,9 +304,14 @@ export function ParamGroup({ id, title, extra, collapsed, onToggle, children }: 
 export function ParamPanel({ defs, groups = [], hidden = [], values, defaults, onChange, collapsed, onToggleGroup, fileNames = {}, clipboard }: ParamPanelProps) {
   const editor = useEditor();
   const shown = defs.filter((d) => !hidden.includes(d.key) && isVisible(d, values));
-  const row = (d: ParamDef) => (
-    <ParamRow key={d.key} def={d} value={values[d.key] ?? defaults[d.key] ?? null} defaultValue={defaults[d.key] ?? null} onChange={onChange} fileNames={fileNames} clipboard={clipboard} />
-  );
+  const row = (d: ParamDef) => {
+    // null 是用户明确选择的“无”（例如音效）。只有缺少这个参数时才回到默认值。
+    const value = values[d.key];
+    const defaultValue = defaults[d.key] ?? null;
+    return (
+      <ParamRow key={d.key} def={d} value={value === undefined ? defaultValue : value} defaultValue={defaultValue} onChange={onChange} fileNames={fileNames} clipboard={clipboard} />
+    );
+  };
   const known = new Set(groups.map((g) => g.key));
   const loose = shown.filter((d) => !d.group || !known.has(d.group));
   return (
