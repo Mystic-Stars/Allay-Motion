@@ -1,0 +1,68 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-rune-found",
+  "version": "1.0.0",
+  "name": { "zh-CN": "秘密符文", "en": "Secret Rune" },
+  "description": { "zh-CN": "《我的世界：地下城》风格的青蓝符文浮起旋转，转正时亮起光环并显示发现提示与收集进度，随后收缩消失。", "en": "A cyan rune rises and turns in a Minecraft Dungeons style glow. As it faces forward, the discovery notice and collection count appear, then shrink away." },
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": ["dungeons", "ui", "particles", "text", "rune"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "符文与收集进度", "en": "Rune and collection" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Typography" }, "collapsed": true },
+    { "key": "motion", "label": { "zh-CN": "转动与光效", "en": "Motion and light" } },
+    { "key": "layout", "label": { "zh-CN": "画面位置", "en": "Placement" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "generation", "type": "enum", "label": { "zh-CN": "代际", "en": "Generation" }, "group": "content", "default": "1", "options": [
+      { "value": "1", "label": { "zh-CN": "一代", "en": "First" } },
+      { "value": "2", "label": { "zh-CN": "二代（试排）", "en": "Second (draft)" } }
+    ] },
+    { "key": "rune", "type": "texture", "label": { "zh-CN": "符文图标", "en": "Rune icon" }, "group": "content", "default": "", "allowFile": true, "hint": { "zh-CN": "留空使用原创双面石印。选取图片后按比例显示，缺图时恢复石印。", "en": "Leave empty for the original two-sided seal. Images keep their proportions. A missing image restores the seal." } },
+    { "key": "label", "type": "text", "label": { "zh-CN": "发现提示", "en": "Discovery message" }, "group": "content", "default": { "zh-CN": "发现符文", "en": "Rune Found" }, "maxLength": 36, "hint": { "zh-CN": "与进度排在同一行，留空只显示进度。", "en": "Shown beside the count. Leave empty to show only the count." } },
+    { "key": "showProgress", "type": "boolean", "label": { "zh-CN": "显示进度", "en": "Show progress" }, "group": "content", "default": true },
+    { "key": "progress", "type": "integer", "label": { "zh-CN": "已收集", "en": "Collected" }, "group": "content", "default": 2, "min": 0, "max": 999, "step": 1, "ui": "field", "visibleWhen": { "key": "showProgress", "equals": true }, "hint": { "zh-CN": "符文转正时从上一个数量切换到此数，最多显示总数。", "en": "The count advances to this value when the rune faces forward, up to the total." } },
+    { "key": "total", "type": "integer", "label": { "zh-CN": "符文总数", "en": "Total runes" }, "group": "content", "default": 7, "min": 1, "max": 999, "step": 1, "ui": "field", "visibleWhen": { "key": "showProgress", "equals": true } },
+    { "key": "labelFont", "type": "font", "label": { "zh-CN": "提示字体", "en": "Message font" }, "group": "text", "default": { "family": "embedded:sans", "bold": true, "shadow": true }, "visibleWhen": { "key": "label", "not": "" } },
+    { "key": "labelColor", "type": "color", "label": { "zh-CN": "提示颜色", "en": "Message color" }, "group": "text", "default": "#FFFDF2", "palette": "chat", "visibleWhen": { "key": "label", "not": "" } },
+    { "key": "progressFont", "type": "font", "label": { "zh-CN": "进度字体", "en": "Count font" }, "group": "text", "default": { "family": "embedded:sans", "bold": true, "shadow": true }, "visibleWhen": { "key": "showProgress", "equals": true } },
+    { "key": "progressColor", "type": "color", "label": { "zh-CN": "进度颜色", "en": "Count color" }, "group": "text", "default": "#94F8FF", "palette": "chat", "visibleWhen": { "key": "showProgress", "equals": true } },
+    { "key": "spin", "type": "integer", "label": { "zh-CN": "入场圈数", "en": "Entry turns" }, "group": "motion", "default": 1, "min": -2, "max": 2, "step": 1, "ui": "slider", "hint": { "zh-CN": "负数反向旋转。设为零时符文始终正面朝向镜头。", "en": "Negative values reverse the spin. Set to zero to keep the rune facing forward." } },
+    { "key": "glowColor", "type": "color", "label": { "zh-CN": "光晕颜色", "en": "Glow color" }, "group": "motion", "default": "#24D8FB", "palette": "dye", "hint": { "zh-CN": "同时改变石印刻痕、光环与光屑的颜色，自选图标保留原色。", "en": "Colors the engraving, rings and sparks. A custom image keeps its own colors." } },
+    { "key": "particles", "type": "boolean", "label": { "zh-CN": "光屑", "en": "Sparks" }, "group": "motion", "default": true },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "光屑种子", "en": "Spark seed" }, "group": "motion", "default": 19, "visibleWhen": { "key": "particles", "equals": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "画面位置", "en": "Placement" }, "group": "layout", "default": "center", "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottom", "label": { "zh-CN": "下方", "en": "Bottom" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "整体缩放", "en": "Scale" }, "group": "layout", "default": 1.28, "min": 0.4, "max": 2.6, "step": 0.01, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 36, "min": 0, "max": 180, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "浮现与旋转", "en": "Rise and turn" }, "group": "timing", "default": 0.95, "min": 0.25, "max": 5 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "悬浮停留", "en": "Hover" }, "group": "timing", "default": 2.15, "min": 0, "max": 21 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "收缩消失", "en": "Shrink away" }, "group": "timing", "default": 0.5, "min": 0.16, "max": 4 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "发现提示音", "en": "Discovery chime" }, "group": "sound", "default": "allay:dungeons.enchant_point", "hint": { "zh-CN": "符文转正时播放一次。", "en": "Plays once when the rune faces forward." } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.72, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "sound", "not": null } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "发现", "en": "Discover" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "收缩", "en": "Shrink" } }
+    ]
+  },
+  "presets": [
+    { "key": "first", "name": { "zh-CN": "一代 · 发现符文", "en": "First · Rune found" }, "params": { "generation": "1", "progress": 2, "total": 7, "spin": 1 } },
+    { "key": "complete", "name": { "zh-CN": "一代 · 集齐符文", "en": "First · Collection complete" }, "params": { "generation": "1", "label": { "zh-CN": "集齐符文", "en": "All Runes Found" }, "progress": 7, "total": 7, "glowColor": "#FFC34B", "progressColor": "#FFE396", "spin": 2, "inDuration": 1.3, "hold": 2.8, "sound": "minecraft:entity.player.levelup" } },
+    { "key": "second", "name": { "zh-CN": "二代试排 · 紫晶光环", "en": "Second draft · Amethyst glow" }, "params": { "generation": "2", "glowColor": "#AA84FF", "progressColor": "#DABFFF", "spin": -1, "progress": 3, "total": 7, "inDuration": 0.78, "outDuration": 0.4 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "labelFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "progressFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}

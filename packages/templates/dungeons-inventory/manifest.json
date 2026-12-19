@@ -1,0 +1,527 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-inventory",
+  "version": "1.0.0",
+  "name": {"zh-CN":"背包与装备","en":"Inventory"},
+  "description": {
+    "zh-CN": "《我的世界：地下城》一代风格。光标从背包拿起物品，换下旧装备，战力数字随之变化。",
+    "en": "Drag an item from a Minecraft Dungeons inventory to a gear slot, swap the old equipment back and watch hero power change."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons","ui","items","inventory"],
+  "groups": [
+    {"key":"move","label":{"zh-CN":"换装","en":"Equip"}},
+    {"key":"gear","label":{"zh-CN":"装备与背包","en":"Gear and inventory"}},
+    {"key":"item","label":{"zh-CN":"选中物品","en":"Selected item"}},
+    {"key":"details","label":{"zh-CN":"详情与附魔","en":"Details and enchantments"},"collapsed":true},
+    {"key":"labels","label":{"zh-CN":"界面文字","en":"Interface text"},"collapsed":true},
+    {"key":"fonts","label":{"zh-CN":"字体","en":"Fonts"},"collapsed":true},
+    {"key":"layout","label":{"zh-CN":"版式","en":"Layout"},"collapsed":true},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {
+      "key": "tab",
+      "type": "enum",
+      "label": {"zh-CN":"分类","en":"Category"},
+      "group": "move",
+      "default": "all",
+      "options": [
+        {"value":"all","label":{"zh-CN":"全部","en":"All"}},
+        {"value":"melee","label":{"zh-CN":"近战","en":"Melee"}},
+        {"value":"armor","label":{"zh-CN":"盔甲","en":"Armor"}},
+        {"value":"ranged","label":{"zh-CN":"远程","en":"Ranged"}},
+        {"value":"artifact","label":{"zh-CN":"神器","en":"Artifacts"}}
+      ],
+      "hint": {"zh-CN":"分类页只显示对应的物品，格号按筛选结果计算。","en":"Categories show matching items only. Grid numbers refer to the visible page."}
+    },
+    {
+      "key": "move",
+      "type": "integer",
+      "label": {"zh-CN":"来源格","en":"Source cell"},
+      "group": "move",
+      "default": 1,
+      "min": 1,
+      "max": 30,
+      "hint": {
+        "zh-CN": "每行 5 格，从左上角第 1 格开始。选到空格时保持原装备。",
+        "en": "Five per row, starting at 1 in the top left. An empty cell leaves the gear in place."
+      }
+    },
+    {
+      "key": "target",
+      "type": "enum",
+      "label": {"zh-CN":"装备位","en":"Equip to"},
+      "group": "move",
+      "default": "auto",
+      "options": [
+        {"value":"auto","label":{"zh-CN":"自动匹配","en":"Automatic"}},
+        {"value":"melee","label":{"zh-CN":"近战","en":"Melee"}},
+        {"value":"armor","label":{"zh-CN":"盔甲","en":"Armor"}},
+        {"value":"ranged","label":{"zh-CN":"远程","en":"Ranged"}},
+        {"value":"artifact1","label":{"zh-CN":"神器 1","en":"Artifact 1"}},
+        {"value":"artifact2","label":{"zh-CN":"神器 2","en":"Artifact 2"}},
+        {"value":"artifact3","label":{"zh-CN":"神器 3","en":"Artifact 3"}}
+      ],
+      "hint": {"zh-CN":"自动按来源格分类选择，神器默认放在第一个神器位。","en":"Automatic uses the source category, picking the first slot for artifacts."}
+    },
+    {
+      "key": "powerFrom",
+      "type": "integer",
+      "label": {"zh-CN":"换装前战力","en":"Starting power"},
+      "group": "move",
+      "default": 24,
+      "min": 0,
+      "max": 9999
+    },
+    {
+      "key": "powerTo",
+      "type": "integer",
+      "label": {"zh-CN":"换装后战力","en":"Final power"},
+      "group": "move",
+      "default": 28,
+      "min": 0,
+      "max": 9999
+    },
+    {"key":"cursor","type":"boolean","label":{"zh-CN":"显示光标","en":"Show cursor"},"group":"move","default":true},
+    {
+      "key": "equipped",
+      "type": "text",
+      "label": {"zh-CN":"六个装备位","en":"Six equipped items"},
+      "group": "gear",
+      "default": {
+        "zh-CN": "iron_sword,21,common\niron_chestplate,23,rare\nbow,25,common\nfirework_rocket,24,rare\ntotem_of_undying,21,unique\ngolden_apple,26,rare",
+        "en": "iron_sword,21,common\niron_chestplate,23,rare\nbow,25,common\nfirework_rocket,24,rare\ntotem_of_undying,21,unique\ngolden_apple,26,rare"
+      },
+      "maxLength": 2400,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "依次填近战、盔甲、远程和三个神器，每行写 ID,战力,稀有度。空行或 - 留空。",
+        "en": "List melee, armor, ranged, then three artifacts. One ID,power,rarity per line. A blank line or - leaves a slot empty."
+      }
+    },
+    {
+      "key": "grid",
+      "type": "text",
+      "label": {"zh-CN":"背包物品","en":"Inventory grid"},
+      "group": "gear",
+      "default": {
+        "zh-CN": "diamond_sword,28,rare,,钻石剑\ndiamond_chestplate,32,unique,,钻石胸甲\ncrossbow,30,rare,,弩\nfeather,19,common,,羽毛\nstone_sword,13,common,,石剑\ngolden_chestplate,26,rare,,金胸甲\niron_axe,22,common,,铁斧\nbow,17,common,,弓\nfishing_rod,29,rare,,钓鱼竿\nnetherite_axe,31,unique+,,下界合金斧\nchainmail_chestplate,18,common,,锁链胸甲\nender_pearl,20,rare,,末影珍珠\nfirework_rocket,27,rare,,烟花火箭\ndiamond_pickaxe,22,rare,,钻石镐",
+        "en": "diamond_sword,28,rare,,Diamond Sword\ndiamond_chestplate,32,unique,,Diamond Armor\ncrossbow,30,rare,,Crossbow\nfeather,19,common,,Feather\nstone_sword,13,common,,Stone Sword\ngolden_chestplate,26,rare,,Gold Armor\niron_axe,22,common,,Iron Axe\nbow,17,common,,Bow\nfishing_rod,29,rare,,Fishing Rod\nnetherite_axe,31,unique+,,Netherite Axe\nchainmail_chestplate,18,common,,Chain Armor\nender_pearl,20,rare,,Ender Pearl\nfirework_rocket,27,rare,,Firework Arrow\ndiamond_pickaxe,22,rare,,Diamond Pickaxe"
+      },
+      "maxLength": 10000,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "最多 30 行，每行 ID,战力,稀有度,分类,名字。稀有度填 common、rare 或 unique，末尾加 + 表示镀金。分类可留空或填 melee、armor、ranged、artifact。空行保留格位。",
+        "en": "Up to 30 lines of ID,power,rarity,category,name. Use common, rare or unique with optional + for gilding. Category is optional or melee, armor, ranged, artifact. Blank lines keep their positions."
+      }
+    },
+    {
+      "key": "level",
+      "type": "integer",
+      "label": {"zh-CN":"英雄等级","en":"Hero level"},
+      "group": "gear",
+      "default": 27,
+      "min": 0,
+      "max": 9999
+    },
+    {
+      "key": "portrait",
+      "type": "texture",
+      "label": {"zh-CN":"角色立绘","en":"Hero portrait"},
+      "group": "gear",
+      "default": "",
+      "allowFile": true,
+      "hint": {
+        "zh-CN": "留空或选择自己的透明图片，等比放在两列装备之间。",
+        "en": "Leave blank or fit your own transparent artwork between the two columns of gear."
+      }
+    },
+    {
+      "key": "replaceItem",
+      "type": "boolean",
+      "label": {"zh-CN":"替换所选图标","en":"Replace selected icon"},
+      "group": "item",
+      "default": false
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {"zh-CN":"替换物品","en":"Replacement item"},
+      "group": "item",
+      "default": "minecraft:diamond_sword",
+      "visibleWhen": {"key":"replaceItem","equals":true},
+      "hint": {
+        "zh-CN": "同时替换格内图标与详情模型，沿用原来的分类和战力。",
+        "en": "Replaces both icon and detail model while keeping the original category and power."
+      }
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {"zh-CN":"物品名","en":"Item name"},
+      "group": "item",
+      "default": {"zh-CN":"","en":""},
+      "maxLength": 40,
+      "hint": {"zh-CN":"留空使用来源格里的名字。","en":"Leave blank to use the name from the source row."}
+    },
+    {
+      "key": "rarity",
+      "type": "enum",
+      "label": {"zh-CN":"物品稀有度","en":"Item rarity"},
+      "group": "item",
+      "default": "rare",
+      "options": [
+        {"value":"common","label":{"zh-CN":"普通","en":"Common"}},
+        {"value":"rare","label":{"zh-CN":"稀有","en":"Rare"}},
+        {"value":"unique","label":{"zh-CN":"独特","en":"Unique"}}
+      ],
+      "hint": {"zh-CN":"覆盖当前来源格的稀有度。","en":"Overrides the rarity of the selected grid item."}
+    },
+    {
+      "key": "gilded",
+      "type": "boolean",
+      "label": {"zh-CN":"镀金","en":"Gilded"},
+      "group": "item",
+      "default": false,
+      "hint": {"zh-CN":"覆盖当前来源格的镀金状态。","en":"Overrides gilding on the selected grid item."}
+    },
+    {
+      "key": "rarityLabels",
+      "type": "text",
+      "label": {"zh-CN":"稀有度标签","en":"Rarity labels"},
+      "group": "labels",
+      "default": {"zh-CN":"普通|稀有|独特","en":"COMMON|RARE|UNIQUE"},
+      "maxLength": 100,
+      "hint": {"zh-CN":"依次为普通、稀有、独特，用 | 分开。","en":"Separate common, rare and unique with |."}
+    },
+    {
+      "key": "gildedText",
+      "type": "text",
+      "label": {"zh-CN":"镀金标签","en":"Gilded tag"},
+      "group": "labels",
+      "default": {"zh-CN":"镀金","en":"GILDED"},
+      "maxLength": 24,
+      "visibleWhen": {"key":"gilded","equals":true}
+    },
+    {
+      "key": "stats",
+      "type": "text",
+      "label": {"zh-CN":"属性","en":"Stats"},
+      "group": "details",
+      "default": {"zh-CN":"sword,近战伤害 42–67\nbolt,快速攻击","en":"sword,42–67 melee damage\nbolt,Quick strikes"},
+      "maxLength": 250,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "最多三行，每行写图标,文字。图标可用 spiral、flame、bolt、frost、heart、sword、shield、star。",
+        "en": "Up to three lines of icon,text. Icons include spiral, flame, bolt, frost, heart, sword, shield and star."
+      }
+    },
+    {
+      "key": "description",
+      "type": "text",
+      "label": {"zh-CN":"说明","en":"Description"},
+      "group": "details",
+      "default": {"zh-CN":"轻巧的剑身适合连续挥击。","en":"A light blade for quick strikes."},
+      "maxLength": 160,
+      "multiline": true,
+      "hint": {"zh-CN":"最多两行，长行自动省略。","en":"Up to two lines. Long lines are shortened to fit."}
+    },
+    {
+      "key": "bars",
+      "type": "text",
+      "label": {"zh-CN":"属性对比条","en":"Comparison bars"},
+      "group": "details",
+      "default": {"zh-CN":"力量,0.48,0.25\n速度,0.55,0.16\n范围,0.32,-0.12","en":"POWER,0.48,0.25\nSPEED,0.55,0.16\nAREA,0.32,-0.12"},
+      "maxLength": 180,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "最多三行，每行写名称,值,差。值为 0–1，差为 −1 到 1。",
+        "en": "Up to three lines of label,value,difference. Value is 0–1 and difference is −1 to 1."
+      }
+    },
+    {
+      "key": "slots",
+      "type": "text",
+      "label": {"zh-CN":"附魔槽","en":"Enchantment slots"},
+      "group": "details",
+      "default": {"zh-CN":"flame|bolt|frost\nstar,1,暴击\n-","en":"flame|bolt|frost\nstar,1,Critical Hit\n-"},
+      "maxLength": 350,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "每行一个槽。图标同属性，候选以 | 分开，已学写图标,等级,名字。空行或 - 表示空槽。",
+        "en": "One slot per line. Use the stat icons, separating choices with |. Write icon,level,name for learned enchantments. Use - or a blank line for empty slots."
+      }
+    },
+    {
+      "key": "tabLabels",
+      "type": "text",
+      "label": {"zh-CN":"分类页签","en":"Tab labels"},
+      "group": "labels",
+      "default": {"zh-CN":"全部|近战|盔甲|远程|神器","en":"All|Melee|Armor|Ranged|Artifacts"},
+      "maxLength": 120,
+      "hint": {"zh-CN":"五项用 | 分开，顺序与分类一致。","en":"Separate the five category names with | in category order."}
+    },
+    {
+      "key": "heroLabel",
+      "type": "text",
+      "label": {"zh-CN":"英雄标题","en":"Hero heading"},
+      "group": "labels",
+      "default": {"zh-CN":"英雄","en":"Hero"},
+      "maxLength": 32
+    },
+    {
+      "key": "equipmentLabel",
+      "type": "text",
+      "label": {"zh-CN":"装备标题","en":"Gear heading"},
+      "group": "labels",
+      "default": {"zh-CN":"装备","en":"Gear"},
+      "maxLength": 32
+    },
+    {
+      "key": "artifactLabel",
+      "type": "text",
+      "label": {"zh-CN":"神器标题","en":"Artifact heading"},
+      "group": "labels",
+      "default": {"zh-CN":"神器","en":"Artifacts"},
+      "maxLength": 32
+    },
+    {
+      "key": "gridLabel",
+      "type": "text",
+      "label": {"zh-CN":"背包标题","en":"Inventory heading"},
+      "group": "labels",
+      "default": {"zh-CN":"物品栏","en":"Inventory"},
+      "maxLength": 32
+    },
+    {
+      "key": "levelLabel",
+      "type": "text",
+      "label": {"zh-CN":"等级标签","en":"Level label"},
+      "group": "labels",
+      "default": {"zh-CN":"等级","en":"LEVEL"},
+      "maxLength": 32
+    },
+    {
+      "key": "powerLabel",
+      "type": "text",
+      "label": {"zh-CN":"战力标签","en":"Power label"},
+      "group": "labels",
+      "default": {"zh-CN":"战力","en":"POWER"},
+      "maxLength": 32
+    },
+    {
+      "key": "enchantLabel",
+      "type": "text",
+      "label": {"zh-CN":"附魔标题","en":"Enchantments heading"},
+      "group": "labels",
+      "default": {"zh-CN":"附魔","en":"Enchantments"},
+      "maxLength": 32
+    },
+    {
+      "key": "emptyLabel",
+      "type": "text",
+      "label": {"zh-CN":"候选槽文字","en":"Options label"},
+      "group": "labels",
+      "default": {"zh-CN":"空槽","en":"Empty Slot"},
+      "maxLength": 32
+    },
+    {
+      "key": "backdropOpacity",
+      "type": "number",
+      "label": {"zh-CN":"暗底不透明度","en":"Backdrop opacity"},
+      "group": "layout",
+      "default": 0.95,
+      "min": 0.4,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {"zh-CN":"标题与数字字体","en":"Title and number font"},
+      "group": "fonts",
+      "default": {"family":"embedded:default","bold":true}
+    },
+    {
+      "key": "bodyFont",
+      "type": "font",
+      "label": {"zh-CN":"正文字体","en":"Body font"},
+      "group": "fonts",
+      "default": {"family":"embedded:sans"}
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {"zh-CN":"停靠位置","en":"Anchor"},
+      "group": "layout",
+      "default": "center",
+      "options": [
+        {"value":"topLeft","label":{"zh-CN":"左上","en":"Top left"}},
+        {"value":"top","label":{"zh-CN":"顶部","en":"Top"}},
+        {"value":"topRight","label":{"zh-CN":"右上","en":"Top right"}},
+        {"value":"left","label":{"zh-CN":"左侧","en":"Left"}},
+        {"value":"center","label":{"zh-CN":"居中","en":"Center"}},
+        {"value":"right","label":{"zh-CN":"右侧","en":"Right"}},
+        {"value":"bottomLeft","label":{"zh-CN":"左下","en":"Bottom left"}},
+        {"value":"bottom","label":{"zh-CN":"底部","en":"Bottom"}},
+        {"value":"bottomRight","label":{"zh-CN":"右下","en":"Bottom right"}}
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {"zh-CN":"界面大小","en":"Panel scale"},
+      "group": "layout",
+      "default": 1,
+      "min": 0.35,
+      "max": 2,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×",
+      "hint": {"zh-CN":"按画幅等比缩小到能完整放下。","en":"Scales down to keep the whole panel in the frame."}
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {"zh-CN":"边距","en":"Margin"},
+      "group": "layout",
+      "default": 0,
+      "min": 0,
+      "max": 250,
+      "step": 1,
+      "ui": "slider",
+      "unit": "px",
+      "hint": {"zh-CN":"随界面一起缩放的参考像素。","en":"Reference pixels, scaled with the panel."}
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡入","en":"Fade in"},
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {"zh-CN":"停留","en":"Hold"},
+      "group": "timing",
+      "default": 3,
+      "min": 1.2,
+      "max": 24,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡出","en":"Fade out"},
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "equipSound",
+      "type": "sound",
+      "label": {"zh-CN":"装备音效","en":"Equip sound"},
+      "group": "sound",
+      "default": "minecraft:item.armor.equip_generic",
+      "hint": {"zh-CN":"放入装备位时播放。清空可静音。","en":"Plays on drop. Clear to mute."}
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {"zh-CN":"音量","en":"Volume"},
+      "group": "sound",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {"param":"inDuration","label":{"zh-CN":"淡入","en":"Fade in"}},
+      {"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},
+      {"param":"outDuration","label":{"zh-CN":"淡出","en":"Fade out"}}
+    ]
+  },
+  "presets": [
+    {"key":"all","name":{"zh-CN":"全部 · 钻石剑","en":"All · Diamond sword"},"params":{"tab":"all","move":1,"target":"melee"}},
+    {
+      "key": "melee",
+      "name": {"zh-CN":"近战 · 镀金重斧","en":"Melee · Gilded axe"},
+      "params": {
+        "tab": "melee",
+        "move": 4,
+        "target": "melee",
+        "rarity": "unique",
+        "gilded": true,
+        "powerTo": 31,
+        "stats": {"zh-CN":"sword,近战伤害 76–104","en":"sword,76–104 melee damage"},
+        "description": {"zh-CN":"蓄力后横扫前方。","en":"A heavy sweeping strike."},
+        "bars": {"zh-CN":"力量,0.58,0.32\n速度,0.26,-0.2\n范围,0.55,0.1","en":"POWER,0.58,0.32\nSPEED,0.26,-0.2\nAREA,0.55,0.1"}
+      }
+    },
+    {
+      "key": "armor",
+      "name": {"zh-CN":"盔甲 · 钻石胸甲","en":"Armor · Diamond chestplate"},
+      "params": {
+        "tab": "armor",
+        "move": 1,
+        "target": "armor",
+        "rarity": "unique",
+        "powerTo": 32,
+        "stats": {"zh-CN":"heart,生命值 +120\nshield,伤害减免 35%","en":"heart,+120 health\nshield,35% less damage"},
+        "description": {"zh-CN":"厚实的护甲抵挡重击。","en":"Heavy armor absorbs hard hits."},
+        "bars": {"zh-CN":"生命,0.5,0.26\n防御,0.45,0.28","en":"HEALTH,0.5,0.26\nDEFENSE,0.45,0.28"},
+        "slots": {"zh-CN":"shield|heart|frost\n-\n-","en":"shield|heart|frost\n-\n-"}
+      }
+    },
+    {
+      "key": "ranged",
+      "name": {"zh-CN":"远程 · 弩","en":"Ranged · Crossbow"},
+      "params": {
+        "tab": "ranged",
+        "move": 1,
+        "target": "ranged",
+        "powerTo": 30,
+        "stats": {"zh-CN":"sword,远程伤害 36–78","en":"sword,36–78 ranged damage"},
+        "description": {"zh-CN":"上弦后可立即发射。","en":"Fires as soon as it is loaded."},
+        "bars": {"zh-CN":"力量,0.48,0.2\n速度,0.42,-0.14","en":"POWER,0.48,0.2\nSPEED,0.42,-0.14"},
+        "slots": {"zh-CN":"flame|bolt|frost\n-\n-","en":"flame|bolt|frost\n-\n-"}
+      }
+    },
+    {
+      "key": "artifact",
+      "name": {"zh-CN":"神器 · 羽毛","en":"Artifacts · Feather"},
+      "params": {
+        "tab": "artifact",
+        "move": 1,
+        "target": "artifact2",
+        "rarity": "common",
+        "powerTo": 22,
+        "stats": {"zh-CN":"bolt,冷却时间 3 秒","en":"bolt,3 s cooldown"},
+        "description": {"zh-CN":"跃起并翻滚。","en":"Leap into a roll."},
+        "bars": {"zh-CN":"","en":""},
+        "slots": {"zh-CN":"-\n-\n-","en":"-\n-\n-"}
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {"zh-CN":"强制 Unicode 字体","en":"Force Unicode font"},
+      "params": {"titleFont":{"family":"embedded:uniform","bold":true},"bodyFont":{"family":"embedded:uniform"}}
+    }
+  ]
+}

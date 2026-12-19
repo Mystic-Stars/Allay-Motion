@@ -1,0 +1,76 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-coop-players",
+  "version": "1.0.0",
+  "name": { "zh-CN": "合作玩家", "en": "Co-op Players" },
+  "description": { "zh-CN": "《我的世界：地下城》风格的合作队列，显示至多四名玩家的头像、名字和血条，队员加入时弹出提示，倒下时头像变灰。", "en": "A Minecraft Dungeons style roster with portraits, names and health bars for up to four players. New arrivals slide in and downed players turn gray." },
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": ["dungeons", "ui", "coop", "hud"],
+  "groups": [
+    { "key": "team", "label": { "zh-CN": "合作队伍", "en": "Party" } },
+    { "key": "faces", "label": { "zh-CN": "头像与皮肤", "en": "Portraits and skins" }, "collapsed": true },
+    { "key": "joining", "label": { "zh-CN": "队员加入", "en": "Joining" } },
+    { "key": "health", "label": { "zh-CN": "血量与倒下", "en": "Health and downing" } },
+    { "key": "look", "label": { "zh-CN": "版式与字体", "en": "Layout and fonts" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "声音", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "generation", "type": "enum", "label": { "zh-CN": "代际", "en": "Generation" }, "group": "team", "default": "1", "hint": { "zh-CN": "二代试排使用更紧凑的头像和血条。", "en": "The second layout uses smaller portraits and shorter health bars." }, "options": [
+      { "value": "1", "label": { "zh-CN": "一代", "en": "First" } },
+      { "value": "2", "label": { "zh-CN": "二代（试排）", "en": "Second (draft)" } }
+    ] },
+    { "key": "players", "type": "text", "label": { "zh-CN": "玩家名单", "en": "Players" }, "group": "team", "default": { "zh-CN": "玩家一,#54AEFF,1\n玩家二,#73D582,2\n玩家三,#EF5867,3\n玩家四,#FFCF57,4", "en": "Player 1,#54AEFF,1\nPlayer 2,#73D582,2\nPlayer 3,#EF5867,3\nPlayer 4,#FFCF57,4" }, "multiline": true, "maxLength": 1024, "hint": { "zh-CN": "每行按名字、#RRGGBB、头像槽 1–4、血量百分比填写，用逗号分隔。最多四人，后三列可省。", "en": "Enter up to four lines of name, #RRGGBB, portrait slot 1–4 and health percentage. Use commas. Only names are required." } },
+    { "key": "avatar1", "type": "texture", "label": { "zh-CN": "头像图 1", "en": "Portrait 1" }, "group": "faces", "default": "", "allowFile": true, "hint": { "zh-CN": "图片优先，按原比例居中裁切。留空时使用同号皮肤。", "en": "The image is center-cropped to fit. Leave it blank to use the matching skin." } },
+    { "key": "skin1", "type": "skin", "label": { "zh-CN": "玩家皮肤 1", "en": "Player skin 1" }, "group": "faces", "default": { "source": "default", "model": "wide" }, "visibleWhen": { "key": "avatar1", "equals": "" } },
+    { "key": "avatar2", "type": "texture", "label": { "zh-CN": "头像图 2", "en": "Portrait 2" }, "group": "faces", "default": "", "allowFile": true, "hint": { "zh-CN": "图片优先，按原比例居中裁切。留空时使用同号皮肤。", "en": "The image is center-cropped to fit. Leave it blank to use the matching skin." } },
+    { "key": "skin2", "type": "skin", "label": { "zh-CN": "玩家皮肤 2", "en": "Player skin 2" }, "group": "faces", "default": { "source": "default", "model": "wide" }, "visibleWhen": { "key": "avatar2", "equals": "" } },
+    { "key": "avatar3", "type": "texture", "label": { "zh-CN": "头像图 3", "en": "Portrait 3" }, "group": "faces", "default": "", "allowFile": true, "hint": { "zh-CN": "图片优先，按原比例居中裁切。留空时使用同号皮肤。", "en": "The image is center-cropped to fit. Leave it blank to use the matching skin." } },
+    { "key": "skin3", "type": "skin", "label": { "zh-CN": "玩家皮肤 3", "en": "Player skin 3" }, "group": "faces", "default": { "source": "default", "model": "wide" }, "visibleWhen": { "key": "avatar3", "equals": "" } },
+    { "key": "avatar4", "type": "texture", "label": { "zh-CN": "头像图 4", "en": "Portrait 4" }, "group": "faces", "default": "", "allowFile": true, "hint": { "zh-CN": "图片优先，按原比例居中裁切。留空时使用同号皮肤。", "en": "The image is center-cropped to fit. Leave it blank to use the matching skin." } },
+    { "key": "skin4", "type": "skin", "label": { "zh-CN": "玩家皮肤 4", "en": "Player skin 4" }, "group": "faces", "default": { "source": "default", "model": "wide" }, "visibleWhen": { "key": "avatar4", "equals": "" } },
+    { "key": "joinIndex", "type": "integer", "label": { "zh-CN": "加入的玩家", "en": "Joining player" }, "group": "joining", "default": 4, "min": 0, "max": 4, "ui": "slider", "hint": { "zh-CN": "从 1 开始按名单编号，0 或超出人数时关闭加入事件。", "en": "Uses the row number starting at 1. Zero or a number beyond the roster disables joining." } },
+    { "key": "joinAt", "type": "duration", "label": { "zh-CN": "加入时间", "en": "Join time" }, "group": "timing", "default": 0.6, "min": 0, "max": 18, "visibleWhen": { "key": "joinIndex", "not": 0 }, "hint": { "zh-CN": "从停留开始算，先让位再滑入。停留较短时自动提前。", "en": "Time from the start of the hold to opening a slot. Short holds move the event earlier." } },
+    { "key": "joinText", "type": "text", "label": { "zh-CN": "加入提示", "en": "Join message" }, "group": "joining", "default": { "zh-CN": "{name} 加入了队伍", "en": "{name} joined" }, "maxLength": 64, "visibleWhen": { "key": "joinIndex", "not": 0 }, "hint": { "zh-CN": "用 {name} 代入名字，留空可隐藏提示条。", "en": "Use {name} for the player’s name. Leave blank to hide the banner." } },
+    { "key": "downIndex", "type": "integer", "label": { "zh-CN": "血量变化的玩家", "en": "Player with changing health" }, "group": "health", "default": 2, "min": 0, "max": 4, "ui": "slider", "hint": { "zh-CN": "从 1 开始按名单编号，0 关闭。该玩家使用下方的起止血量。", "en": "Select a row from 1 to 4, or 0 for no change. The start and end health below override that row." } },
+    { "key": "downAt", "type": "duration", "label": { "zh-CN": "血量变化时间", "en": "Health change time" }, "group": "timing", "default": 2.55, "min": 0, "max": 20, "visibleWhen": { "key": "downIndex", "not": 0 }, "hint": { "zh-CN": "从停留开始算。若选中新加入的玩家，最早在滑入结束时触发。", "en": "Time from the start of the hold. For a joining player, the change waits until the slide finishes." } },
+    { "key": "healthFrom", "type": "number", "label": { "zh-CN": "起始血量", "en": "Starting health" }, "group": "health", "default": 1, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "downIndex", "not": 0 }, "hint": { "zh-CN": "0 为空，1 为满。", "en": "Zero is empty and one is full." } },
+    { "key": "healthTo", "type": "number", "label": { "zh-CN": "结束血量", "en": "Ending health" }, "group": "health", "default": 0, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "downIndex", "not": 0 }, "hint": { "zh-CN": "归零后头像和边框变灰，高于起始血量时回复生命。", "en": "Zero turns the portrait and frame gray. A higher value than the starting health heals the player." } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "队列位置", "en": "Roster position" }, "group": "look", "default": "topLeft", "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "整体缩放", "en": "Scale" }, "group": "look", "default": 1.2, "min": 0.5, "max": 2.5, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "look", "default": 54, "min": 0, "max": 180, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "gap", "type": "number", "label": { "zh-CN": "行距", "en": "Row gap" }, "group": "look", "default": 12, "min": 0, "max": 60, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "round", "type": "number", "label": { "zh-CN": "头像圆角", "en": "Portrait rounding" }, "group": "look", "default": 0.22, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "hint": { "zh-CN": "0 是方形，1 是圆形。", "en": "Zero gives a square and one gives a circle." } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "姓名字体", "en": "Player name font" }, "group": "look", "default": { "family": "minecraft:default", "bold": true, "shadow": true } },
+    { "key": "joinFont", "type": "font", "label": { "zh-CN": "加入提示字体", "en": "Join message font" }, "group": "look", "default": { "family": "embedded:sans", "bold": true }, "visibleWhen": { "key": "joinIndex", "not": 0 } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "队列滑入", "en": "Slide in" }, "group": "timing", "default": 0.4, "min": 0.14, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 4.2, "min": 0.6, "max": 24, "hint": { "zh-CN": "包含队员加入、血量变化和提示条的动画。", "en": "Includes the arrival, health change and join banner." } },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "队列滑出", "en": "Slide out" }, "group": "timing", "default": 0.4, "min": 0.14, "max": 3 },
+    { "key": "joinSound", "type": "sound", "label": { "zh-CN": "加入提示音", "en": "Join sound" }, "group": "sound", "default": "minecraft:ui.toast.in", "visibleWhen": { "key": "joinIndex", "not": 0 } },
+    { "key": "joinVolume", "type": "number", "label": { "zh-CN": "加入音量", "en": "Join volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "joinIndex", "not": 0 } },
+    { "key": "downSound", "type": "sound", "label": { "zh-CN": "受伤提示音", "en": "Damage sound" }, "group": "sound", "default": "minecraft:entity.player.hurt", "visibleWhen": { "key": "downIndex", "not": 0 }, "hint": { "zh-CN": "只在血量减少时播放。", "en": "Plays only when health decreases." } },
+    { "key": "downVolume", "type": "number", "label": { "zh-CN": "受伤音量", "en": "Damage volume" }, "group": "sound", "default": 0.6, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "downIndex", "not": 0 } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "滑入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "滑出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "arrival", "name": { "zh-CN": "一代 · 四人集结", "en": "First · Party of four" }, "params": { "generation": "1", "joinIndex": 4, "joinAt": 0.55, "downIndex": 0, "hold": 3.3 } },
+    { "key": "downed", "name": { "zh-CN": "一代 · 队员倒下", "en": "First · Player down" }, "params": { "generation": "1", "joinIndex": 0, "downIndex": 3, "downAt": 1.25, "healthFrom": 0.68, "healthTo": 0, "hold": 3.6 } },
+    { "key": "duo", "name": { "zh-CN": "一代 · 右侧双人回血", "en": "First · Duo healing on the right" }, "params": { "generation": "1", "players": { "zh-CN": "玩家一,#54AEFF,1,82\n玩家二,#73D582,2,30", "en": "Player 1,#54AEFF,1,82\nPlayer 2,#73D582,2,30" }, "anchor": "topRight", "joinIndex": 0, "downIndex": 2, "healthFrom": 0.3, "healthTo": 1, "downAt": 1.3, "hold": 3 } },
+    { "key": "second", "name": { "zh-CN": "二代试排 · 紧凑圆框", "en": "Second draft · Compact circles" }, "params": { "generation": "2", "round": 1, "gap": 6, "joinIndex": 2, "downIndex": 4, "healthFrom": 0.92, "healthTo": 0.19 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "nameFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "joinFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}

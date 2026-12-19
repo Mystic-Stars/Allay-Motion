@@ -10,6 +10,7 @@ import { DownloadError, type VanillaDownloader } from '../../apps/desktop/src/ma
 import { ResourceService } from '../../apps/desktop/src/main/resources/service';
 import { SettingsStore } from '../../apps/desktop/src/main/settings-store';
 import { expandSoundEvent, mergeSoundDefinitions, parseGuiNineSlice, parseSoundsJson, readPngHeader, soundCategory } from '../../packages/assets/src/index';
+import { TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { ASSETS_ROOT, buildDungeonsPack, CONTACT_SHEET, PACK_ROOT, packResourceIds } from '../../scripts/dungeons-pack/index';
 import { SOUNDS } from '../../scripts/dungeons-pack/sounds';
 import { loadFrameTable, TEXTURES } from '../../scripts/dungeons-pack/textures';
@@ -101,14 +102,22 @@ describe('T-DGN-P0 地下城自建素材管线', () => {
   it('T-DGN-P0-3 地下城模板 manifest 里引用的 allay: 贴图和音效都在内置层里（覆盖率检查）', () => {
     const ids = packResourceIds();
     const provided = new Set([...ids.textures, ...ids.sounds]);
-    const dirs = readdirSync(join(ROOT, 'packages/templates')).filter((n) => n.startsWith('dungeons-'));
-    // v0.4.0 只收已完成的 11 个，骨架和超时的两个移出（docs/decisions.md“v0.4.0 发版的范围”）
-    expect(dirs.length).toBe(11);
+    // 按 docs/template-catalog-dungeons.md 的 D001–D027 核对，不能用同数量的空目录替代。
+    const expected = [
+      'mission-select', 'mission-loading', 'mission-title', 'objective-banner', 'mission-complete',
+      'portal-warp', 'hud-bar', 'artifact-cooldown', 'soul-gauge', 'emerald-counter', 'boss-health',
+      'level-up', 'loot-beam', 'item-unlocked', 'item-details', 'inventory', 'enchant-item',
+      'chest-burst', 'rune-found', 'downed-revive', 'coop-players', 'camp-merchant', 'map-overlay',
+      'boss-intro', 'world-map', 'inventory-ii', 'mini-inventory',
+    ].map(slug => 'dungeons-' + slug);
+    const dirs = readdirSync(join(ROOT, 'packages/templates')).filter(n => n.startsWith('dungeons-'));
+    expect(dirs.sort()).toEqual(expected.sort());
     const missing: string[] = [];
     for (const d of dirs) {
       const file = join(ROOT, 'packages/templates', d, 'manifest.json');
-      if (!existsSync(file)) continue;
       const text = readFileSync(file, 'utf8');
+      expect(TemplateManifestSchema.parse(JSON.parse(text)).id).toBe('allay.builtin.' + d);
+      expect(statSync(join(ROOT, 'packages/templates', d, 'src/index.ts')).isFile(), d).toBe(true);
       for (const m of text.matchAll(/"(allay:[a-z0-9_./-]+)"/g)) if (!provided.has(m[1]!)) missing.push(`${d}: ${m[1]}`);
     }
     expect(missing).toEqual([]);

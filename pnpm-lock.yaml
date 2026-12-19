@@ -1559,7 +1559,79 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/dungeons-boss-intro:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-camp-merchant:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-chest-burst:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-coop-players:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-downed-revive:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/dungeons-emerald-counter:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-enchant-item:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1583,6 +1655,54 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/dungeons-inventory:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-inventory-ii:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-item-details:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-item-unlocked:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/dungeons-level-up:
     devDependencies:
       '@allay/template-sdk':
@@ -1595,7 +1715,55 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/dungeons-loot-beam:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-map-overlay:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-mini-inventory:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/dungeons-mission-complete:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-mission-loading:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*
@@ -1655,7 +1823,31 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/templates/dungeons-rune-found:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/templates/dungeons-soul-gauge:
+    devDependencies:
+      '@allay/template-sdk':
+        specifier: workspace:*
+        version: link:../../template-sdk
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/templates/dungeons-world-map:
     devDependencies:
       '@allay/template-sdk':
         specifier: workspace:*

@@ -1,0 +1,73 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-world-map",
+  "version": "1.0.0",
+  "name": { "zh-CN": "世界地图", "en": "World Map" },
+  "description": { "zh-CN": "《我的世界：地下城 II》风格的世界地图展开，镜头沿铁路经过逐站亮起的矿车站，停在目的地或队友身边。", "en": "A Minecraft Dungeons II style map unfurls. The camera follows a railway as stations light up, ending at a destination or teammate." },
+  "license": "GPL-3.0-only",
+  "category": "transition",
+  "tags": ["dungeons", "map", "items", "ui", "shader"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "地图与路线", "en": "Map and route" } },
+    { "key": "markers", "label": { "zh-CN": "图例与地标", "en": "Markers and landmark" }, "collapsed": true },
+    { "key": "look", "label": { "zh-CN": "颜色与纹理", "en": "Colors and texture" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "镜头与位置", "en": "Camera and placement" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "声音", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "mapImage", "type": "texture", "label": { "zh-CN": "世界地图", "en": "World map" }, "group": "content", "default": "", "allowFile": true, "hint": { "zh-CN": "留空使用程序地貌。自选图片按原比例显示，透明区域露出纸背。", "en": "Leave empty for the generated landscape. Custom images keep their aspect ratio, with paper behind transparent areas." } },
+    { "key": "route", "type": "text", "label": { "zh-CN": "行进路线", "en": "Travel route" }, "group": "content", "default": { "zh-CN": "14,68\n24,60\n33,57\n41,64\n48,60\n50,49\n57,44\n66,48\n72,43\n76,32\n84,28", "en": "14,68\n24,60\n33,57\n41,64\n48,60\n50,49\n57,44\n66,48\n72,43\n76,32\n84,28" }, "maxLength": 1250, "multiline": true, "hint": { "zh-CN": "每行填 x,y，最多 32 行。坐标是从左上角起算的百分比。留空时按站点顺序连接。", "en": "Enter x,y percentages from the top left, one per line, up to 32. Clear to connect stations in order." } },
+    { "key": "stations", "type": "text", "label": { "zh-CN": "矿车站点", "en": "Minecart stations" }, "group": "content", "default": { "zh-CN": "14,68,勇者港\n33,57,松林驿\n50,49,双河桥\n66,48,赤岩矿站\n84,28,霜脊关", "en": "14,68,Brave Haven\n33,57,Pine Crossing\n50,49,Twin River Bridge\n66,48,Redrock Mine\n84,28,Frost Ridge Pass" }, "maxLength": 920, "multiline": true, "hint": { "zh-CN": "每行填 x,y,站名，最多 8 站，坐标与路线相同。", "en": "Enter x,y,name on each line, up to 8 stations. Use the same percentages as the route." } },
+    { "key": "friend", "type": "boolean", "label": { "zh-CN": "前往队友", "en": "Travel to teammate" }, "group": "content", "default": false },
+    { "key": "target", "type": "integer", "label": { "zh-CN": "目的站编号", "en": "Destination station" }, "group": "content", "default": 5, "min": 1, "max": 8, "step": 1, "ui": "slider", "visibleWhen": { "key": "friend", "equals": false }, "hint": { "zh-CN": "按有效站点从 1 开始计数。超出时停在最后一站。", "en": "Count valid stations from 1. Higher numbers select the last station." } },
+    { "key": "friendName", "type": "text", "label": { "zh-CN": "队友名字", "en": "Teammate name" }, "group": "content", "default": { "zh-CN": "队友", "en": "Teammate" }, "visibleWhen": { "key": "friend", "equals": true }, "maxLength": 36 },
+    { "key": "friendX", "type": "number", "label": { "zh-CN": "队友横坐标", "en": "Teammate X" }, "group": "content", "default": 78, "min": 0, "max": 100, "step": 0.1, "unit": "%", "ui": "slider", "visibleWhen": { "key": "friend", "equals": true } },
+    { "key": "friendY", "type": "number", "label": { "zh-CN": "队友纵坐标", "en": "Teammate Y" }, "group": "content", "default": 25, "min": 0, "max": 100, "step": 0.1, "unit": "%", "ui": "slider", "visibleWhen": { "key": "friend", "equals": true } },
+    { "key": "stationIcon", "type": "item", "label": { "zh-CN": "车站图标", "en": "Station icon" }, "group": "markers", "default": "minecraft:minecart" },
+    { "key": "stationFont", "type": "font", "label": { "zh-CN": "站名字体", "en": "Station font" }, "group": "markers", "default": { "family": "embedded:sans", "bold": true, "shadow": true } },
+    { "key": "friendFont", "type": "font", "label": { "zh-CN": "队友名字字体", "en": "Teammate font" }, "group": "markers", "default": { "family": "embedded:sans", "bold": true, "shadow": true }, "visibleWhen": { "key": "friend", "equals": true } },
+    { "key": "showOutpost", "type": "boolean", "label": { "zh-CN": "显示终点地标", "en": "Show destination landmark" }, "group": "markers", "default": false },
+    { "key": "structure", "type": "structure", "label": { "zh-CN": "地标结构", "en": "Landmark structure" }, "group": "markers", "default": "minecraft:trial_chambers/chamber/chamber_1", "allowImport": true, "visibleWhen": { "key": "showOutpost", "equals": true }, "hint": { "zh-CN": "按俯视角显示在终点上方，适合小型车站或塔楼。", "en": "Shown above the destination from a high angle. Small stations and towers work well." } },
+    { "key": "paperColor", "type": "color", "label": { "zh-CN": "地图纸色", "en": "Paper color" }, "group": "look", "default": "#D9B77A", "palette": "dye" },
+    { "key": "waterColor", "type": "color", "label": { "zh-CN": "水域颜色", "en": "Water color" }, "group": "look", "default": "#39777C", "palette": "dye", "visibleWhen": { "key": "mapImage", "equals": "" } },
+    { "key": "routeColor", "type": "color", "label": { "zh-CN": "轨道与站灯", "en": "Rails and station lights" }, "group": "look", "default": "#FFCA52", "palette": "dye" },
+    { "key": "friendColor", "type": "color", "label": { "zh-CN": "队友标记颜色", "en": "Teammate marker" }, "group": "look", "default": "#6FF2DA", "palette": "dye", "visibleWhen": { "key": "friend", "equals": true } },
+    { "key": "textColor", "type": "color", "label": { "zh-CN": "地名颜色", "en": "Label color" }, "group": "look", "default": "#FFF6DC", "palette": "chat" },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "地形与纸纹种子", "en": "Terrain and paper seed" }, "group": "look", "default": 25 },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "镜头跟随点", "en": "Camera focus" }, "group": "layout", "default": "center", "hint": { "zh-CN": "控制行进中的落点。靠近自选图边缘时自动限位。", "en": "Sets the travel focus. The camera adjusts near the edges of a custom image." }, "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottom", "label": { "zh-CN": "下方", "en": "Bottom" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "zoom", "type": "number", "label": { "zh-CN": "到站倍率", "en": "Arrival zoom" }, "group": "layout", "default": 1.56, "min": 1, "max": 2.5, "step": 0.01, "unit": "×", "ui": "slider" },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "标记缩放", "en": "Marker scale" }, "group": "layout", "default": 1.12, "min": 0.5, "max": 1.6, "step": 0.01, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "跟随点边距", "en": "Focus margin" }, "group": "layout", "default": 36, "min": 0, "max": 180, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "地图铺开", "en": "Unroll" }, "group": "timing", "default": 0.8, "min": 0.25, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "行进与停留", "en": "Travel and hold" }, "group": "timing", "default": 4.2, "min": 0.8, "max": 22, "hint": { "zh-CN": "行进至本段的 71% 时到站，剪辑点在 84% 处。", "en": "Arrive at 71% of this segment. The cut is at 84%." } },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "收卷", "en": "Roll up" }, "group": "timing", "default": 0.76, "min": 0.2, "max": 4 },
+    { "key": "panSound", "type": "sound", "label": { "zh-CN": "展开地图声", "en": "Map opening sound" }, "group": "sound", "default": "minecraft:item.book.page_turn" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "展开音量", "en": "Opening volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "panSound", "not": null } },
+    { "key": "travelSound", "type": "sound", "label": { "zh-CN": "抵达提示音", "en": "Arrival sound" }, "group": "sound", "default": "minecraft:ui.cartography_table.take_result" },
+    { "key": "travelVolume", "type": "number", "label": { "zh-CN": "抵达音量", "en": "Arrival volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "travelSound", "not": null } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "地图铺开", "en": "Unroll" } },
+      { "param": "hold", "label": { "zh-CN": "行进与停留", "en": "Travel and hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "收卷", "en": "Roll up" } }
+    ]
+  },
+  "presets": [
+    { "key": "expedition", "name": { "zh-CN": "全程 · 霜脊关", "en": "Expedition · Frost Ridge Pass" }, "params": { "target": 5, "friend": false } },
+    { "key": "bridge", "name": { "zh-CN": "短途 · 双河桥", "en": "Short trip · Twin River Bridge" }, "params": { "target": 3, "friend": false, "zoom": 1.85, "hold": 2.7 } },
+    { "key": "friend", "name": { "zh-CN": "前往队友", "en": "Travel to teammate" }, "params": { "friend": true, "friendX": 78, "friendY": 25, "friendName": { "zh-CN": "队友", "en": "Teammate" }, "hold": 3.8 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "stationFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "friendFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}
