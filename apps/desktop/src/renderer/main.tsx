@@ -10,17 +10,32 @@ import { registerCore } from './app/core';
 import { applyThemeToDocument } from './app/useThemeSync';
 import { initI18n, resolveLanguage, setSystemLocale } from './i18n';
 import { loadInitialTemplate } from './features/templates/actions';
+import { invalidateShaderCache, onShaderMissing } from './engine-host/shaders';
+import { previewEngine } from './features/preview/previewEngine';
+import { startShaderPersistence } from './features/shaders/state';
 import { installTestHooks } from './test-hooks';
 import { previewAudio } from './audio/app-audio';
 import { startSoundLibrary } from './audio/sound-library';
 import { useResourceStore } from './stores/resourceStore';
-import { useUiStore } from './stores/uiStore';
+import { useProjectStore } from './stores/projectStore';
+import { flushShaderSettings, useUiStore } from './stores/uiStore';
 
 async function bootstrap(): Promise<void> {
   // 未捕获的异常和 Promise 拒绝写进日志（经 console.error，主进程收进 logs/main.log）
   installGlobalErrorLogging();
   const [settings, info, resources] = await Promise.all([window.allay.settings.get(), window.allay.app.info(), window.allay.resources.layers()]);
   useUiStore.getState().replace(settings);
+  // 全局光影设定跨重启保持：在装载初始模板之前放回工程状态（初始模板的 reset 沿用它），之后的改动写回设置
+  startShaderPersistence();
+  // 模板自己的素材键变化无需重读光影包，资源栈变化则可能切换 MC_VERSION。
+  useResourceStore.subscribe((s, prev) => {
+    if (s.state?.stamp !== prev.state?.stamp) invalidateShaderCache();
+  });
+  onShaderMissing(id => {
+    const shader = useProjectStore.getState().shader;
+    if (shader?.enabled && shader.packId === id) previewEngine.retry();
+  });
+  window.addEventListener('beforeunload', flushShaderSettings);
   // 先拿到资源栈（和它的 stamp）再装载模板，免得用空栈白装一次
   useResourceStore.getState().replace(resources);
   window.allay.resources.onChanged((next) => useResourceStore.getState().replace(next));

@@ -1,0 +1,73 @@
+/*
+ * 光影面板“游戏时间”条的天色（2026-12-16）。
+ * 天色是独立的语义变量，不借用品牌色或舞台色；深浅两套主题各一组。
+ * 条上的指针、刻度和扫过范围都用“亮芯 + 暗边”的双色画，不论落在白天的浅蓝还是夜里的深蓝都看得清。
+ * 主题由 <html data-theme> 决定，同 packages/ui/src/styles/globals.css。
+ */
+
+.shader-sky {
+  /* 深色主题（默认）：白天压低亮度，避免在深色界面里刺眼；夜色比面板底色亮一档，加细边分开 */
+  --sky-dawn: #c9785a;
+  --sky-morning: #6fa6c8;
+  --sky-noon: #7dbbe0;
+  --sky-dusk: #c76a4a;
+  --sky-night: #232d58;
+  --sky-midnight: #161c3b;
+  --sky-edge: rgb(255 255 255 / 0.14);
+  --sky-ink: #ffffff;
+  --sky-halo: rgb(6 9 20 / 0.9);
+
+  background: linear-gradient(
+    to right,
+    var(--sky-morning) 0%,
+    var(--sky-noon) 25%,
+    var(--sky-morning) 45%,
+    var(--sky-dusk) 50%,
+    var(--sky-night) 55%,
+    var(--sky-midnight) 75%,
+    var(--sky-night) 91%,
+    var(--sky-dawn) 96%,
+    var(--sky-morning) 100%
+  );
+  box-shadow: inset 0 0 0 1px var(--sky-edge);
+}
+
+[data-theme='light'] .shader-sky {
+  --sky-dawn: #f0a070;
+  --sky-morning: #9acfef;
+  --sky-noon: #aadcf8;
+  --sky-dusk: #e88757;
+  --sky-night: #34417c;
+  --sky-midnight: #232c5c;
+  --sky-edge: rgb(0 0 0 / 0.2);
+  --sky-ink: #ffffff;
+  --sky-halo: rgb(10 14 30 / 0.85);
+}
+
+/* 四个熟悉时刻的刻度 */
+.shader-sky-tick {
+  background: var(--sky-ink);
+  box-shadow: 0 0 0 1px var(--sky-halo);
+  opacity: 0.85;
+}
+
+/* 随时间推移时太阳走过的范围 */
+.shader-sky-sweep {
+  border-top: 2px solid var(--sky-ink);
+  border-bottom: 2px solid var(--sky-ink);
+  background: color-mix(in oklab, var(--sky-ink) 22%, transparent);
+  box-shadow: 0 0 0 1px var(--sky-halo);
+}
+
+/* 当前时刻：竖线和圆点 */
+.shader-sky-needle {
+  background: var(--sky-ink);
+  box-shadow: 0 0 0 1px var(--sky-halo);
+}
+
+.shader-sky-thumb {
+  background: var(--sky-ink);
+  box-shadow:
+    0 0 0 2px var(--sky-halo),
+    0 1px 3px rgb(0 0 0 / 0.35);
+}
