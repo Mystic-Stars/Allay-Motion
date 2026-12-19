@@ -433,6 +433,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
     host: {
       onCommand: () => () => undefined,
       commandResult: async () => true,
+      services: async () => [],
+      serviceAction: async () => undefined,
+      onServicesChanged: () => () => undefined,
       ready: async () => undefined,
     },
     folders: {

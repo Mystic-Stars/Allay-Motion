@@ -25,6 +25,7 @@ import {
   VanillaPatchSchema,
 } from './resources';
 import { HostCommandResultSchema } from './host-commands';
+import { ServiceAction, ServiceId } from './local-services';
 import { AssembleRequestSchema, ModelJsonPathsSchema, SaveStructureRequestSchema, StructureNameSchema, StructureExportFormatSchema, StructureIdSchema, UserStructureIdSchema } from './structures';
 import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExternalSchema, SyncFileSchema } from './code-window';
 import { ProjectDataSchema, ProjectHandleSchema } from './project';
@@ -160,6 +161,8 @@ export const IPC_ARGS = {
   [IPC.project.saveAs]: z.tuple([ProjectDataSchema]),
   [IPC.project.recents]: z.tuple([]),
   [IPC.host.commandResult]: z.tuple([HostCommandResultSchema]),
+  [IPC.host.services]: z.tuple([]),
+  [IPC.host.serviceAction]: z.tuple([ServiceId, ServiceAction]),
   [IPC.host.ready]: z.tuple([]),
   [IPC.folders.get]: z.tuple([]),
   [IPC.folders.choose]: z.tuple([FolderKindSchema]),

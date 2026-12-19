@@ -727,6 +727,8 @@
       "guides": "Safe-area guides",
       "openTemplateFolder": "Open template folder",
       "copyBuiltinTemplate": "Duplicate built-in template to edit",
+      "sdkMetadata": "Read public SDK member and easing names",
+      "localAnimation": "Edit the animation created by this connection",
       "projectGet": "Read project state",
       "projectSetParams": "Set parameters (with revision)",
       "exportTaskStart": "Start export task",

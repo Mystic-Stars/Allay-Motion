@@ -13,6 +13,26 @@ export interface Disposable {
   dispose(): void;
 }
 
+/** 独立于编辑器的主进程模块，只在本次明确同意后启动。没有通用命令执行入口。 */
+export interface LocalServiceHost {
+  sdkMetadata(): Promise<{ formatVersion: 1; members: string[]; easings: string[] }>;
+  /** 仅允许几何动画的固定操作，宿主逐项校验并跟踪本连接的新建工程。 */
+  animation?(action: unknown): Promise<unknown>;
+  connected(): void;
+  disconnected(): void;
+  failed(): void;
+}
+
+export interface LocalService extends Disposable {
+  /** 仅在用户主动请求时，由主进程将本次连接配置交给用户。 */
+  environment(): Record<string, string>;
+  disconnect(): void;
+}
+
+export interface LocalServiceModule {
+  activate(host: LocalServiceHost): Promise<LocalService>;
+}
+
 /** 一个模板的一个版本 */
 export interface TemplateId {
   id: string;

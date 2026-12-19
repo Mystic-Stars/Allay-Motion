@@ -39,6 +39,13 @@ describe('T-ARC-2 打包后的应用', () => {
     expect(state(FuseV1Options.GrantFileProtocolExtraPrivileges)).toBe(FuseState.DISABLE);
   });
 
+  it('独立 Node 可从普通文件系统读取每个可选服务的 stdio 桥', () => {
+    const root = join(import.meta.dirname, '../../packages/optional');
+    const expected = existsSync(root) ? readdirSync(root).filter((id) => existsSync(join(root, id, 'src/stdio.ts'))).map((id) => `${id}.cjs`) : [];
+    const bridges = join(`${asarPath()}.unpacked`, 'out/main/bridges');
+    expect(existsSync(bridges) ? readdirSync(bridges).sort() : []).toEqual(expected.sort());
+  });
+
   it('asar 里只有构建产物和 package.json，没有 node_modules 和源码', () => {
     const files = listPackage(asarPath(), { isPack: false }).map((f) => f.replace(/\\/g, '/'));
     expect(files).toContain('/package.json');

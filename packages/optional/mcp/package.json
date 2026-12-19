@@ -1,0 +1,14 @@
+{
+  "name": "@allay/optional-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "description": "可选的本地 MCP 连接，默认只读公开 SDK 元数据，支持单独授权的几何动画制作",
+  "scripts": { "typecheck": "tsc -p tsconfig.json --noEmit" },
+  "dependencies": {
+    "@allay/host-api": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": { "typescript": "~6.0.3" }
+}
