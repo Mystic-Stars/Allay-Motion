@@ -1,0 +1,269 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.angled-sighting",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "斜角发现签",
+    "en": "Angled sighting"
+  },
+  "description": {
+    "zh-CN": "紫色立体地名由近及远显影，光线从中央展开，提示语逐字聚焦。",
+    "en": "A violet, bevelled place name comes into focus as a line of light spreads beneath the caption."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "place",
+      "type": "text",
+      "label": {
+        "zh-CN": "地名",
+        "en": "Place"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "THE END FIELDS",
+        "en": "THE END FIELDS"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "提示语",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "YOU HAVE ENTERED",
+        "en": "YOU HAVE ENTERED"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "tilt",
+      "type": "integer",
+      "label": {
+        "zh-CN": "倾角",
+        "en": "Tilt"
+      },
+      "group": "look",
+      "default": 0,
+      "min": -15,
+      "max": 15,
+      "step": 1
+    },
+    {
+      "key": "offset",
+      "type": "integer",
+      "label": {
+        "zh-CN": "水平偏移",
+        "en": "Horizontal offset"
+      },
+      "group": "look",
+      "default": 34,
+      "min": 12,
+      "max": 64,
+      "step": 1
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "重点色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#E217FA"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "地名字体",
+        "en": "Place font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true,
+        "shadow": true
+      },
+      "referenceFont": "minecraft-five-bold"
+    },
+    {
+      "key": "captionFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "提示语字体",
+        "en": "Caption font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.9166666666666666,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.816666666666667,
+      "min": 0.1,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "反斜发现",
+        "en": "Reverse slant"
+      },
+      "params": {
+        "tilt": -12
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
