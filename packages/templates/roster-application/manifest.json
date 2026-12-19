@@ -1,0 +1,470 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.roster-application",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "入队登记窗",
+    "en": "Roster Application"
+  },
+  "description": {
+    "zh-CN": "红色阶梯登记窗从左滑入，两位成员相隔三帧弹入凹槽，亮纹依次扫过队名和头像。",
+    "en": "A stepped red roster slides in. Two portraits pop into the recessed slots three frames apart as a glint crosses the panel."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "overlay",
+    "player"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "skins",
+      "label": {
+        "zh-CN": "皮肤",
+        "en": "Skins"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "team",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名",
+        "en": "Team"
+      },
+      "group": "content",
+      "default": "Team 459",
+      "maxLength": 40
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "新人",
+        "en": "New member"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "记录员",
+        "en": "Scribe"
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "showName",
+        "equals": true
+      }
+    },
+    {
+      "key": "current",
+      "type": "integer",
+      "label": {
+        "zh-CN": "现有人数",
+        "en": "Current members"
+      },
+      "group": "content",
+      "default": 3,
+      "min": 0,
+      "max": 9,
+      "step": 1
+    },
+    {
+      "key": "skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 1 皮肤",
+        "en": "Seat 1 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [1, 2, 3, 4, 5, 6, 7, 8, 9]
+      }
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 2 皮肤",
+        "en": "Seat 2 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [2, 3, 4, 5, 6, 7, 8, 9]
+      }
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 3 皮肤",
+        "en": "Seat 3 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [3, 4, 5, 6, 7, 8, 9]
+      }
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 4 皮肤",
+        "en": "Seat 4 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [4, 5, 6, 7, 8, 9]
+      }
+    },
+    {
+      "key": "skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 5 皮肤",
+        "en": "Seat 5 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [5, 6, 7, 8, 9]
+      }
+    },
+    {
+      "key": "skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 6 皮肤",
+        "en": "Seat 6 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [6, 7, 8, 9]
+      }
+    },
+    {
+      "key": "skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 7 皮肤",
+        "en": "Seat 7 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [7, 8, 9]
+      }
+    },
+    {
+      "key": "skin8",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 8 皮肤",
+        "en": "Seat 8 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [8, 9]
+      }
+    },
+    {
+      "key": "skin9",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 9 皮肤",
+        "en": "Seat 9 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "current",
+        "in": [9]
+      }
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "新人皮肤",
+        "en": "New member skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "showPointer",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示指针",
+        "en": "Show pointer"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "showName",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示新人姓名",
+        "en": "Show member name"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "red",
+      "type": "color",
+      "label": {
+        "zh-CN": "面板颜色",
+        "en": "Panel colour"
+      },
+      "group": "look",
+      "default": "#E80018"
+    },
+    {
+      "key": "background",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "实底背景",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true,
+      "hint": {
+        "zh-CN": "标准及以上画质，快门角需大于 0°。",
+        "en": "Use Standard quality or higher with a positive shutter angle."
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.1333333333333333,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.3333333333333333,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.7333333333333333,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "空队",
+        "en": "Empty team"
+      },
+      "params": {
+        "current": 0,
+        "showPointer": false
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
