@@ -139,17 +139,27 @@ export function launcherRoots(env: CandidateEnv): { prism: string[]; curseforge:
 /** 探测本机所有能认出的资源包文件夹。只读，不抛错 */
 export async function discoverLocalPackFolders(env: CandidateEnv, gameDirs: readonly string[]): Promise<LocalPackFolder[]> {
   const out: LocalPackFolder[] = [];
+  for (const f of await discoverLauncherFolders(env, gameDirs, 'resourcepacks')) out.push({ ...f, packs: await listPacksIn(f.path) });
+  return out;
+}
+
+/**
+ * 各启动器的游戏目录下名为 sub 的文件夹（resourcepacks、shaderpacks），位置规则见文件开头。
+ * 只返回存在的文件夹，按路径去重，最多 MAX_FOLDERS 个。只读，不抛错
+ */
+export async function discoverLauncherFolders(env: CandidateEnv, gameDirs: readonly string[], sub: 'resourcepacks' | 'shaderpacks'): Promise<Omit<LocalPackFolder, 'packs'>[]> {
+  const out: Omit<LocalPackFolder, 'packs'>[] = [];
   const seen = new Set<string>();
   const push = async (f: Omit<LocalPackFolder, 'packs'>) => {
     const key = f.path.toLowerCase();
     if (seen.has(key) || out.length >= MAX_FOLDERS || !(await isDir(f.path))) return;
     seen.add(key);
-    out.push({ ...f, packs: await listPacksIn(f.path) });
+    out.push(f);
   };
   for (const gameDir of new Set(gameDirs)) {
-    await push({ launcher: 'official', instance: null, gameVersion: null, path: join(gameDir, 'resourcepacks') });
+    await push({ launcher: 'official', instance: null, gameVersion: null, path: join(gameDir, sub) });
     for (const id of await subdirs(join(gameDir, 'versions'))) {
-      const dir = join(gameDir, 'versions', id, 'resourcepacks');
+      const dir = join(gameDir, 'versions', id, sub);
       if (!(await isDir(dir))) continue;
       const json = await readJson(join(gameDir, 'versions', id, `${id}.json`));
       await push({ launcher: 'isolated', instance: id, gameVersion: str(field(json, 'inheritsFrom')) ?? str(field(json, 'clientVersion')) ?? id, path: dir });
@@ -162,19 +172,19 @@ export async function discoverLocalPackFolders(env: CandidateEnv, gameDirs: read
       const components = field(pack, 'components');
       const mc = Array.isArray(components) ? components.find((c) => field(c, 'uid') === 'net.minecraft') : undefined;
       const version = str(field(mc, 'version'));
-      for (const sub of ['.minecraft', 'minecraft']) await push({ launcher: 'prism', instance: inst, gameVersion: version, path: join(root, inst, sub, 'resourcepacks') });
+      for (const mc of ['.minecraft', 'minecraft']) await push({ launcher: 'prism', instance: inst, gameVersion: version, path: join(root, inst, mc, sub) });
     }
   }
   for (const root of roots.curseforge) {
     for (const inst of await subdirs(root)) {
       const json = await readJson(join(root, inst, 'minecraftinstance.json'));
-      await push({ launcher: 'curseforge', instance: str(field(json, 'name'), 200) ?? inst, gameVersion: str(field(json, 'gameVersion')), path: join(root, inst, 'resourcepacks') });
+      await push({ launcher: 'curseforge', instance: str(field(json, 'name'), 200) ?? inst, gameVersion: str(field(json, 'gameVersion')), path: join(root, inst, sub) });
     }
   }
   for (const root of roots.modrinth) {
     for (const inst of await subdirs(root)) {
       const json = await readJson(join(root, inst, 'profile.json'));
-      await push({ launcher: 'modrinth', instance: inst, gameVersion: str(field(field(json, 'metadata'), 'game_version')), path: join(root, inst, 'resourcepacks') });
+      await push({ launcher: 'modrinth', instance: inst, gameVersion: str(field(field(json, 'metadata'), 'game_version')), path: join(root, inst, sub) });
     }
   }
   return out;

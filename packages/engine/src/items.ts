@@ -1,6 +1,7 @@
 // 物品（docs/02-engine.md 2.8）：把 16×16 贴图按不透明像素挤出 1 像素厚度的网格。
 // 正反面各一层（用 alphaTest 抠出形状），四周补侧壁；同一行（列）上相邻、同色、同朝向的侧壁合并成一个四边形。
 // 高度为 1，厚度为 1/16，中心在原点。方块 ID 按方块渲染（03-assets.md 3.7），物品栏视角见 blocks.ts 的 createBlockItem。
+import { markLayer } from './shaders/scene';
 import { getBlock, getItem, itemRequiredTextures, normalizeResourceId, PLACEHOLDER_TEXTURE, type BakedQuad, type ItemDisplay, type ItemModelPart, type RenderType, type ResolvedItemModel } from '@allay/assets';
 import type { ItemHandle } from '@allay/template-sdk';
 import * as THREE from 'three';
@@ -131,7 +132,7 @@ export async function createItemHandle(resources: EngineResources, id: string, w
   return {
     kind: base.kind,
     single(opts) {
-      const object = base.single(opts);
+      const object = markLayer(base.single(opts), opts?.view === 'gui' ? 'overlay' : 'hand', id);
       if (glint && (opts?.glint ?? byDefault)) addGlint(object, glint, 'item', resources);
       return object;
     },

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { frameTimecode } from '../../../shared/export';
 import { dispatch } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
+import { ShaderIssue } from '../shaders/ShaderIssue';
 import { diagnosticsText } from './diagnostics';
 import { EXPORT_ERROR_KEYS } from './labels';
 import { useExportInfo } from './exportInfo';
@@ -183,12 +184,13 @@ export function ExportResultPage({ task, onAgain, onClose }: { task: ExportTaskS
   } else if (task.status === 'failed' && task.error) {
     const e = task.error;
     body = (
-      <div data-testid="export-result" data-kind="failed" data-code={e.code} role="alert" className="flex flex-col gap-3">
+      <div data-testid="export-result" data-kind="failed" data-code={e.code} role={e.shaderIssue ? undefined : 'alert'} className="flex flex-col gap-3">
         <div className="flex items-start gap-2">
           <WarningCircle size={ICON.md} weight="fill" className="mt-px shrink-0 text-danger" />
           <div className="flex flex-col gap-1">
             <p className="text-sm font-semibold">{t('export.failedTitle')}</p>
             <p className="text-sm text-danger">{t(EXPORT_ERROR_KEYS[e.code])}</p>
+            {e.shaderIssue && <ShaderIssue issue={e.shaderIssue} />}
             {e.frame !== null && <p className="text-xs text-fg-muted">{t('export.failedAtFrame', { frame: e.frame })}</p>}
             <p className="text-xs text-fg-subtle">{t('export.noLeftovers')}</p>
           </div>

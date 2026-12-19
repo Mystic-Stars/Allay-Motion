@@ -1,4 +1,4 @@
-import { sanitizeParams, sameValue, type OutputSettings, type ParamValue, type ParamValues } from '@allay/template-sdk';
+import { sanitizeParams, sameValue, sameShaderProgram, shaderSettingsSchema, type OutputSettings, type ParamValue, type ParamValues, type ShaderSettings } from '@allay/template-sdk';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import type { ExportPreset } from '../../shared/export';
@@ -86,6 +86,11 @@ interface ProjectState {
   fileNames: Record<string, string>;
   /** 产生当前状态的那次改动（撤销时显示“撤销什么”，H6） */
   origin: UndoOrigin;
+  /**
+   * 光影（2026-12-15）：工程层级的全局设定，换模板时保持（“开着不关，切模板还在”）。undefined 是还没配置场景。
+   * 不进撤销历史。只有换包、改编译选项才改变结构版本。
+   */
+  shader?: ShaderSettings;
   setTemplate(template: TemplateSource, params?: Readonly<Record<string, unknown>>, locale?: string): void;
   /**
    * 自建动画改了文档、但预览模板的 manifest 和代码没变（第 9 项）：换 template（文档在上面）和参数，
@@ -97,8 +102,15 @@ interface ProjectState {
   setOutput(output: OutputSettings): void;
   setExportSettings(patch: Partial<ExportSettings>): void;
   setFileName(ref: string, name: string): void;
-  /** 新建或打开工程：重置名字、句柄，清空撤销历史 */
-  reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string }): void;
+  /** 换掉整份光影设定（undefined 是不用光影）；过不了 schema 的不改，返回 false */
+  setShader(next: ShaderSettings | undefined): boolean;
+  /** 改光影设定的一部分（还没选包也可调场景）；值为 undefined 的键删掉（如去掉生效区间） */
+  patchShader(patch: { [K in keyof ShaderSettings]?: ShaderSettings[K] | undefined }): boolean;
+  /**
+   * 新建或打开工程：重置名字、句柄，清空撤销历史。
+   * 打开有光影设置的工程时按工程覆盖，旧工程和新建工程沿用应用设置。
+   */
+  reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string; shader?: ShaderSettings | undefined }): void;
   markSaved(name: string, handle: string): void;
 }
 
@@ -118,7 +130,7 @@ function sameSnapshot(a: Tracked, b: Tracked): boolean {
 
 export const useProjectStore = create<ProjectState>()(
   temporal(
-    (set) => ({
+    (set, get) => ({
       template: null,
       params: {},
       output: DEFAULT_OUTPUT,
@@ -159,10 +171,30 @@ export const useProjectStore = create<ProjectState>()(
       }),
       setExportSettings: (patch) => set((s) => ({ exportSettings: { ...s.exportSettings, ...patch } })),
       setFileName: (ref, name) => set((s) => ({ fileNames: { ...s.fileNames, [ref]: name } })),
-      reset: ({ template, params = {}, output = DEFAULT_OUTPUT, exportSettings = DEFAULT_EXPORT, name, handle, locale = 'en' }) =>
+      setShader: (next) => {
+        const parsed = next === undefined ? undefined : shaderSettingsSchema.safeParse(next);
+        if (parsed && !parsed.success) return false;
+        set((s) => sameValue(s.shader, parsed?.data) ? {} : {
+          shader: parsed?.data,
+          revision: s.revision + 1,
+          structureRevision: s.structureRevision + Number(!sameShaderProgram(s.shader, parsed?.data)),
+        });
+        return true;
+      },
+      patchShader: (patch): boolean => {
+        const cur = get().shader;
+        if (!cur && !patch.worldTime && !patch.interval && !patch.light) return false;
+        const merged: Record<string, unknown> = { ...(cur ?? { packId: '', name: '', enabled: false, options: {} }), ...patch };
+        for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
+        return get().setShader(merged as ShaderSettings);
+      },
+      reset: (next) =>
         set((s) => {
+          const { template, params = {}, output = DEFAULT_OUTPUT, exportSettings = DEFAULT_EXPORT, name, handle, locale = 'en' } = next;
           const revision = s.revision + 1;
+          const shader = next.shader ?? s.shader;
           return {
+            shader,
             template,
             params: sanitizeParams(template.params, withDoc(template, params), { locale }),
             output,

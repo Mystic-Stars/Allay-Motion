@@ -86,6 +86,9 @@ export const IPC = {
     /** 本机 Minecraft 的资源包文件夹（只读本机文件） */
     localPacks: 'resources:localPacks',
     addLocalPack: 'resources:addLocalPack',
+    /** 本机 Minecraft 的光影包（只读本机文件；读取时按扫描结果的 id，页面不传路径） */
+    shaderPacks: 'resources:shaderPacks',
+    readShaderPack: 'resources:readShaderPack',
     /** 导入音效文件（主进程弹文件对话框） */
     importSounds: 'resources:importSounds',
     removeImportedSound: 'resources:removeImportedSound',
@@ -287,6 +290,8 @@ export const INVOKE_CHANNELS = [
   IPC.resources.downloadVanillaVersion,
   IPC.resources.localPacks,
   IPC.resources.addLocalPack,
+  IPC.resources.shaderPacks,
+  IPC.resources.readShaderPack,
   IPC.resources.importSounds,
   IPC.resources.removeImportedSound,
   IPC.resources.readMany,

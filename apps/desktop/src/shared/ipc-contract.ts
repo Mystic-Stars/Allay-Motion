@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
+import { shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { SkinNameSchema } from './skins';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
@@ -118,6 +118,8 @@ export const IPC_ARGS = {
   [IPC.resources.downloadVanillaVersion]: z.tuple([VersionIdArgSchema]),
   [IPC.resources.localPacks]: z.tuple([]),
   [IPC.resources.addLocalPack]: z.tuple([LocalPackPathSchema]),
+  [IPC.resources.shaderPacks]: z.tuple([]),
+  [IPC.resources.readShaderPack]: z.tuple([shaderPackIdSchema]),
   [IPC.resources.importSounds]: z.tuple([]),
   [IPC.resources.removeImportedSound]: z.tuple([ImportedSoundIdSchema]),
   [IPC.resources.readMany]: z.tuple([ModelJsonPathsSchema]),
