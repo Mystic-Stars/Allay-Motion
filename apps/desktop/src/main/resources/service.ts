@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_MODEL_JSON_BYTES } from '../../shared/structures';
 import { GameLangSchema, isGameLangKey, MAX_GAME_LANG_BYTES, MAX_GAME_LANG_ENTRIES, type GameLang } from '../../shared/resources';
-import type { SkinValue } from '@allay/template-sdk';
+import type { ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
 import { rm, stat } from 'node:fs/promises';
 import { basename, extname, resolve as resolvePath } from 'node:path';
 import {
@@ -82,6 +82,7 @@ import { DownloadTracker } from './download-progress';
 import { IMPORTED_LAYER_ID, importedRoot, importSoundFiles, readImportedNames, removeImportedSound } from './imported-sounds';
 import { BUILTIN_LAYER_ID, openBuiltinLayer, openFolderPack, openZipPack, type ClosableLayer } from './layers';
 import { discoverLocalPackFolders } from './local-packs';
+import { mcVersionFromGameVersion, ShaderPackService } from './shader-packs';
 import { loadUnihexTables, UnihexCache } from './fonts';
 import { importZipPack, packZipPath } from './pack-import';
 import {
@@ -661,6 +662,33 @@ export class ResourceService {
     if (source.kind === 'linked') return openZipPack(source.path, id, name);
     const layer = await openFolderPack(source.path, id);
     return { ...layer, name };
+  }
+
+  // ---- 本机 Minecraft 的光影包（2026-12-15，只读）----
+
+  private shaderPackService: ShaderPackService | null = null;
+
+  private get shaders(): ShaderPackService {
+    this.shaderPackService ??= new ShaderPackService({
+      gameEnv: this.opts.gameEnv,
+      gameDirs: () => this.gameDirs(),
+      mcVersion: () => mcVersionFromGameVersion(this.baseFormat()?.layer.name ?? null),
+      log: this.opts.log,
+    });
+    return this.shaderPackService;
+  }
+
+  /** 离线：扫描本机启动器的 shaderpacks 文件夹 */
+  async shaderPacks(): Promise<ShaderPackInfo[]> {
+    await this.whenOpened();
+    return this.shaders.list();
+  }
+
+  /** 读出扫描到的某个光影包；MC_VERSION 取生效的原版基底，所以等原版层探测完 */
+  async readShaderPack(id: string): Promise<ShaderPackData | null> {
+    await this.whenOpened();
+    await this.vanillaOpened;
+    return this.shaders.read(id);
   }
 
   // ---- 本机 Minecraft 的资源包文件夹（2026-11 反馈）----

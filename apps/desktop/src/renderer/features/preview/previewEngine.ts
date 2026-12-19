@@ -2,7 +2,8 @@
 // 看门狗触发后重建 Worker。画布由这里创建和替换（一个 <canvas> 只能 transferControlToOffscreen 一次），
 // React 只提供放画布的容器。
 // 模板开发模式的热重载（H9）也在这里：trySwap 在备用 Worker（新的画布）里试载、试渲当前帧，成功才换上去。
-import type { LoadResult, ParamValues } from '@allay/template-sdk';
+import { loadShader, readShader } from '../../engine-host/shaders';
+import type { LoadResult, ParamValues, ShaderSettings } from '@allay/template-sdk';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError, type EngineHostOptions, type WatchdogTimeouts } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { AssetSource, TemplateSource } from '../../templates/catalog';
@@ -33,6 +34,9 @@ export class PreviewEngine {
   private appliedSize = '';
   private generation = 0;
   private loadedRevision = -1;
+  private loadedParams?: ParamValues;
+  private loadedShader?: ShaderSettings;
+  private hasShaderData = false;
   /** 正在装载的工程版本：同一版本不重复装载 */
   private loadingRevision = -1;
   /** 已装载、正在装载时用的 resourceStamp：资源栈变了要重新装载（引擎据此清空贴图缓存） */
@@ -173,7 +177,11 @@ export class PreviewEngine {
         const host = this.host;
         if (!host || this.loadedRevision < 0) break;
         try {
-          await host.render(t, this.quality);
+          const { shaderIssue } = await host.render(t, this.quality);
+          if (host === this.host && this.loadedRevision === useProjectStore.getState().revision && !this.busy) {
+            const prior = usePreviewStore.getState().shaderIssue;
+            if (prior?.code !== shaderIssue?.code || prior?.detail !== shaderIssue?.detail) usePreviewStore.setState({ shaderIssue });
+          }
           this.countFrame();
         } catch (error) {
           this.handleError(error);
@@ -242,7 +250,9 @@ export class PreviewEngine {
       resolveResource,
       strictDeterminism: import.meta.env.DEV,
       timeouts: this.timeouts,
-      log: (level, msg) => (level === 'error' ? console.error : console.warn)(`[engine] ${msg}`),
+      log: (level, msg) => {
+        (level === 'error' ? console.error : console.warn)(`[engine] ${msg}`);
+      },
       onDead: (error) => {
         if (created !== null && created === this.host) this.onDead(error);
       },
@@ -256,7 +266,7 @@ export class PreviewEngine {
    * 失败时备用 Worker 已销毁，旧 Worker 和画面不动。error 是原样的错误（诊断由调用方取）。
    */
   async trySwap(source: TemplateSource, params: ParamValues): Promise<SwapTrial> {
-    const output = useProjectStore.getState().output;
+    const { output, shader } = useProjectStore.getState();
     const stamp = loadStamp(source.assets);
     const time = useTransportStore.getState().time;
     const vp = this.viewport;
@@ -270,8 +280,8 @@ export class PreviewEngine {
     try {
       standby = await this.createHost(canvas, resolver);
       if (vp) await standby.resize(vp.pixelWidth, vp.pixelHeight);
-      result = await standby.load({ cachePreview: !!source.animation, manifest: source.manifest, code: source.code, params, output, resourceStamp: stamp });
-      await standby.render(time, this.quality);
+      result = await standby.load({ cachePreview: !!source.animation, manifest: source.manifest, code: source.code, params, output, resourceStamp: stamp, shader: await loadShader(shader) });
+      result.shaderIssue = (await standby.render(time, this.quality)).shaderIssue;
     } catch (error) {
       standby?.dispose();
       return { ok: false, error };
@@ -300,9 +310,13 @@ export class PreviewEngine {
         const s = useProjectStore.getState();
         this.loadingRevision = -1;
         this.loadedStamp = stamp;
+        this.loadedParams = params;
+        this.loadedShader = shader;
+        this.hasShaderData = !!shader?.enabled && result.shaderIssue?.code !== 'missing';
+        usePreviewStore.setState({ shaderIssue: result.shaderIssue });
         this.loadedStructure = s.structureRevision;
         // 输出在试载期间变了：整体重新装载；只是参数变了：结构已经对上，参数走 setParams 再推一次
-        this.hasLoaded = output === s.output;
+        this.hasLoaded = output === s.output && shader === s.shader;
         this.loadedRevision = this.hasLoaded && sameParams(s.params, params) ? s.revision : -1;
         useTransportStore.getState().setTimeline(result.duration, result.cutTime);
         usePreviewStore.getState().setAudioCues(result.audioCues);
@@ -370,7 +384,7 @@ export class PreviewEngine {
   private async loadOnce(): Promise<void> {
     const host = this.host;
     if (!host) return;
-    const { template, params, output, revision, structureRevision } = useProjectStore.getState();
+    const { template, params, output, shader, revision, structureRevision } = useProjectStore.getState();
     // 模板列表还没取到：等 projectStore 里有了模板再装
     if (!template) return;
     const stamp = loadStamp(template.assets);
@@ -381,9 +395,24 @@ export class PreviewEngine {
     const paramsOnly = this.hasLoaded && structureRevision === this.loadedStructure && stamp === this.loadedStamp && usePreviewStore.getState().status.kind === 'ready';
     if (!paramsOnly) usePreviewStore.getState().setStatus({ kind: 'loading' });
     this.assets = template.assets;
-    let result: LoadResult;
+    let result: LoadResult | undefined;
+    let shaderIssue = usePreviewStore.getState().shaderIssue;
+    let hasShaderData = this.hasShaderData;
     try {
-      result = paramsOnly ? await host.setParams(params) : await host.load({ cachePreview: !!template.animation, manifest: template.manifest, code: template.code, params, output, resourceStamp: stamp });
+      if (paramsOnly) {
+        if (shader !== this.loadedShader) {
+          const next = shader ?? { packId: '', name: '', enabled: false, options: {} };
+          // 从未装载过的停用包首次启用才补发源码。其他场景变更只传设定。
+          const data = next.enabled && !hasShaderData && !this.loadedShader?.enabled ? await readShader(next.packId) : undefined;
+          shaderIssue = await host.setShader(next, data);
+          if (data !== undefined) hasShaderData = !!data;
+        }
+        if (params !== this.loadedParams) result = await host.setParams(params);
+      } else {
+        const input = await loadShader(shader);
+        hasShaderData = !!input?.data;
+        result = await host.load({ cachePreview: !!template.animation, manifest: template.manifest, code: template.code, params, output, resourceStamp: stamp, shader: input });
+      }
     } catch (error) {
       // 装载期间这个 Worker 已经被换掉（热重载）：它的失败与当前状态无关
       if (host !== this.host) return;
@@ -396,7 +425,11 @@ export class PreviewEngine {
       if (this.loadingRevision === revision) this.loadingRevision = -1;
     }
     if (host !== this.host) return;
-    this.loads++;
+    if (result) this.loads++;
+    this.loadedParams = params;
+    this.loadedShader = shader;
+    this.hasShaderData = hasShaderData;
+    usePreviewStore.setState({ shaderIssue: result ? result.shaderIssue : shaderIssue });
     this.hasLoaded = true;
     this.loadedRevision = revision;
     this.loadedStructure = structureRevision;
@@ -405,9 +438,11 @@ export class PreviewEngine {
     if (revision !== useProjectStore.getState().revision) this.again = true;
     // 装载期间资源栈又变了：再装一次
     if (stamp !== loadStamp(useProjectStore.getState().template?.assets ?? null)) queueMicrotask(() => this.reload());
-    useTransportStore.getState().setTimeline(result.duration, result.cutTime);
-    usePreviewStore.getState().setAudioCues(result.audioCues);
-    usePreviewStore.getState().setStatus({ kind: 'ready', warnings: result.warnings });
+    if (result) {
+      useTransportStore.getState().setTimeline(result.duration, result.cutTime);
+      usePreviewStore.getState().setAudioCues(result.audioCues);
+      usePreviewStore.getState().setStatus({ kind: 'ready', warnings: result.warnings });
+    }
     this.requestRender(useTransportStore.getState().time);
   }
 

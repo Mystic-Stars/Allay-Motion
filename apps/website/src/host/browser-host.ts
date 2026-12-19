@@ -256,6 +256,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       soundLibrary: async () => ({ stamp: STAMP, events: [], lang: { 'zh-CN': false, en: false } }),
       soundFiles: async (files) => ({ ok: true, states: Object.fromEntries(files.map((f) => [f, 'missing' as const])) }),
       list: async () => [],
+      // 网页版没有本机光影包目录
+      shaderPacks: async () => [],
+      readShaderPack: async () => null,
       fontProviders: async () => null,
       unihexTables: async () => null,
       detectMinecraft: async () => resourceState(),
