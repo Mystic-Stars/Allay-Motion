@@ -1,5 +1,5 @@
 import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
-import type { SkinValue } from '@allay/template-sdk';
+import type { ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
 import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
 import type { AnimationFileChange, CodeEditorKind, CodeWindowDown, CodeWindowUp, EditorInfo, OpenExternalResult } from '../shared/code-window';
 import type {
@@ -161,6 +161,10 @@ export interface AllayApi {
     localPacks(): Promise<LocalPackFolderInfo[]>;
     /** 把 localPacks 列出的某个资源包加进资源栈（zip 原地引用、不复制） */
     addLocalPack(path: string): Promise<AddPackResult>;
+    /** 本机 Minecraft 启动器 shaderpacks 文件夹里的光影包（只读）。读不了的带 error 代码，见 main/resources/shader-packs.ts */
+    shaderPacks(): Promise<ShaderPackInfo[]>;
+    /** 读出 shaderPacks 列出的某个光影包交给引擎；不在扫描结果里、读不了或扫描后被改过时为 null */
+    readShaderPack(id: string): Promise<ShaderPackData | null>;
     /** 弹出主进程的文件对话框导入 .ogg / .wav 音效 */
     importSounds(): Promise<ImportSoundsResult>;
     removeImportedSound(eventId: string): Promise<ResourceState>;
