@@ -1,60 +1,86 @@
-// C107 三拍拾取 allay.builtin.triple-pickup 的验收测试（docs/templates/triple-pickup.md）。
-// 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest、默认时长、按参考片帧号的出场顺序和缩放。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { itemAppearAt, multiPoseAt, refPoint } from '../../packages/templates/_lib/src/multi-item';
-import { refDurations, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, TRACKS } from '../../packages/templates/triple-pickup/src/layout';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
+import { refFrameAt } from '../../packages/templates/_lib/src/ref-track';
+import { cueFrames, SEG, tokenPose, windows } from '../../packages/templates/triple-pickup/src/layout';
 
 const manifest = (() => {
-  const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/triple-pickup/manifest.json'), 'utf8')));
-  if (!r.ok) throw new Error(`manifest invalid: ${JSON.stringify(r)}`);
-  return r.manifest;
+  const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/triple-pickup/manifest.json'), 'utf8')));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+  return parsed.manifest;
 })();
 const defs = manifest.params ?? [];
-const win = overlayWindows(60, 0.558, 2.333, 0.525);
-const pose = (i: number, f: number) => multiPoseAt(TRACKS, i, timeAtRef(f, win, SEG), win, SEG, 1080);
-const appear = (i: number) => Math.round((itemAppearAt(TRACKS, i, win, SEG) - itemAppearAt(TRACKS, 0, win, SEG)) * 60);
-void refPoint;
-void appear;
+const defaults = defaultParams(defs, { locale: 'en' });
+const win = windows(60, defaults);
+
+const at = (slot: number, n: number, stagger = 5 / 60) => tokenPose(slot, refFrameAt(n / 60, win, SEG), stagger, 42);
 
 describe('T-TPL-C107 三拍拾取', () => {
-  it('manifest 合法：默认参数能装载，叠加层；3 件物品；默认时长按参考片三段、首末各留一帧', () => {
+  it('双语参数、预设与含首末端点的帧数', () => {
     expect(manifest.id).toBe('allay.builtin.triple-pickup');
-    expect(TRACKS.length).toBe(3);
+    expect(manifest.category).toBe('overlay');
     for (const locale of ['zh-CN', 'en'] as const) {
-      const d = defaultParams(defs, { locale });
-      expect(sanitizeParams(defs, d)).toEqual(d);
-    }
-    const r = refDurations(SEG);
-    const get = (k: string) => defs.find((d) => d.key === k)?.default;
-    expect(get('inDuration')).toBeCloseTo(r.inDuration, 3);
-    expect(get('hold')).toBeCloseTo(r.hold, 3);
-    expect(get('outDuration')).toBeCloseTo(r.outDuration, 3);
-  });
-
-  it('T-TPL-C107-1 按参考片逐帧：左、中、右在第 4、9、18 帧冒出来；左右两枚跟着中间那枚漂；左、中、右先后收没', () => {
-    expect([1, 2].map(appear)).toEqual([5, 14]);
-    for (const f of [60, 100, 150]) expect(pose(1, f).x - pose(0, f).x).toBeCloseTo(212 * (1080 / 1080), 0);
-    expect(pose(1, 100).y).toBeLessThan(pose(1, 40).y - 40);
-    expect(pose(0, 195).scale).toBe(0);
-    expect(pose(1, 195).scale).toBeGreaterThan(0.8);
-    expect(pose(2, 197).scale).toBeCloseTo(1.12, 2);
-    for (let i = 0; i < 3; i++) expect(pose(i, 206.6).scale).toBe(0);
-  });
-
-  it('T-TPL-C107-2 首末全空（时长改变也成立）；预设没有未知键', () => {
-    for (const [i, h, o] of [[0.558, 2.333, 0.525], [0.2, 0.2, 0.2], [3, 12, 3]] as const) {
-      const w = overlayWindows(60, i, h, o);
-      for (let k = 0; k < TRACKS.length; k++) {
-        expect(multiPoseAt(TRACKS, k, 0, w, SEG, 1080).scale).toBe(0);
-        expect(multiPoseAt(TRACKS, k, w.duration, w, SEG, 1080).scale).toBe(0);
+      const values = defaultParams(defs, { locale });
+      expect(sanitizeParams(defs, values)).toEqual(values);
+      for (const preset of manifest.presets ?? []) {
+        const params = { ...values, ...preset.params };
+        expect(sanitizeParams(defs, params)).toEqual(params);
       }
     }
-    const keys = new Set(defs.map((x) => x.key));
-    for (const x of manifest.presets ?? []) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
+    expect(Array.from({ length: 3 }).map((_, i) => defaults[`item${i + 1}`])).toEqual(['minecraft:heart_of_the_sea','minecraft:heart_of_the_sea','minecraft:heart_of_the_sea']);
+    expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(226);
+    expect(win.duration).toBeCloseTo(225 / 60, 8);
+  });
+
+  it('T-TPL-C107-1 三件按原片先后出入场，零错拍合并提示音', () => {
+    for (const [slot, first] of [2, 7, 16].entries()) {
+      expect(at(slot, first - 1).diameter).toBe(0);
+      expect(at(slot, first).diameter).toBeCloseTo(4.5);
+      expect(at(slot, first + 8).diameter).toBeCloseTo(110);
+      expect(at(slot, 2, 0).diameter).toBeCloseTo(4.5);
+    }
+    for (const [slot, last] of [195, 199, 207].entries()) {
+      expect(at(slot, last).diameter).toBeCloseTo(2.4);
+      expect(at(slot, last + 1).diameter).toBe(0);
+    }
+    expect([...cueFrames(5 / 60)]).toEqual([5, 14, 190, 194, 201]);
+    expect([...cueFrames(0)]).toEqual([5, 190]);
+  });
+
+  it('T-TPL-C107-2 第二拍只有两枚，中间在前，三枚方孔各自浮动', () => {
+    expect([0, 1, 2].filter((i) => at(i, 12).diameter > 0)).toEqual([0, 1]);
+    for (const [i, x, y] of [[0, 245.15, 175.01], [1, 318.1, 164.27], [2, 385.14, 167.07]] as const) {
+      const pose = at(i, 60);
+      expect(Math.abs(pose.x - x)).toBeLessThan(0.6);
+      expect(Math.abs(pose.y - y)).toBeLessThan(0.6);
+      expect(pose.diameter).toBeCloseTo(100);
+      expect(pose.angle).toBeLessThan(0);
+      expect(at(i, 150).angle).toBeGreaterThan(0);
+    }
+    expect(at(1, 100).z).toBeGreaterThan(at(0, 100).z);
+    expect(at(1, 100).z).toBeGreaterThan(at(2, 100).z);
+    expect(at(1, 100).y - at(1, 40).y).toBeGreaterThan(22);
+  });
+
+  it('T-TPL-C107-3 紧凑三拍提前末件，保留珍珠预设', () => {
+    expect(manifest.presets?.find((p) => p.key === 'quick-trio')?.params).toEqual({ stagger: 0.04 });
+    expect(manifest.presets?.find((p) => p.key === 'pearls')?.params.item1).toBe('minecraft:ender_pearl');
+    expect(at(2, 10, 0.04).diameter).toBeGreaterThan(0);
+    expect(at(2, 10).diameter).toBe(0);
+  });
+
+  it('T-TPL-C107-4 变时长和最大错拍仍保留透明端点，回取一致', () => {
+    for (const n of [6, 7, 8, 15, 16, 17, 191, 192, 193, 206, 207, 208]) {
+      const snapshot = at(2, n);
+      at(2, 38);
+      expect(at(2, n)).toEqual(snapshot);
+    }
+    for (const [inDuration, hold, outDuration] of [[0.2, 0.2, 0.2], [3, 12, 3]] as const) {
+      const w = windows(24, { inDuration, hold, outDuration });
+      for (const t of [0, w.duration]) {
+        for (const i of [0, 1, 2]) expect(tokenPose(i, refFrameAt(t, w, SEG), 0.24, 42).diameter).toBe(0);
+      }
+    }
   });
 });
