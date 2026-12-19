@@ -1,112 +1,90 @@
-// C147 格框崩落的轨迹（docs/templates/frame-collapse.md）。按参考片 227 的帧号量（60 fps，186 帧；和第 0 帧做差找连通块、
-// 逐行逐列数像素，仓库外 scratchpad 的 blobs.py、scan.py）。坐标是参考片像素（1920 × 1080，y 向下）。
-// 一块浅灰的像素画盖板在正中弹出来（第 1–10 帧），第 24 帧起照挖方块的样子一级级裂开、一边裂一边胀、左右晃；
-// 第 79 帧碎成一块块往外掉，露出底下的物品格（格里一件物品），停住；第 170 帧起物品格先胀一下再缩没（第 182 帧）。
-import type { BevelFrame } from '../../_lib/src/slot-row';
-import type { Keys, RefSegments } from '../../_lib/src/ref-track';
+// C147，参考片 227。所有几何尺寸用 640 × 360 的屏幕像素，正角度为逆时针。
+import { crackStageAt } from '../../_lib/src/crack';
+import { lerpKeys, type Keys, type RefSegments } from '../../_lib/src/ref-track';
 
-export const SEG: RefSegments = { inStart: 0.5, inEnd: 110, outStart: 170, outEnd: 182.5 };
+export const SEG: RefSegments = { inStart: 1, inEnd: 120, outStart: 168, outEnd: 184 };
+export const CRACK_FRAMES = [24, 36, 42, 46, 50, 54, 59, 63, 67, 73] as const;
+export const SHATTER_FRAME = 80;
+export const crackStage = (f: number) => crackStageAt(f, CRACK_FRAMES);
 
-/** 一个格框像素多少参考片像素（盖板 30 格宽约 460 像素，物品格 32 格宽约 490 像素） */
-export const UNIT = 15.3;
-
-/** 盖板：黑描边切角、一圈浅色上左边、深色下右边，中间浅灰 */
-export const COVER_FRAME: BevelFrame = {
-  size: 30,
-  outline: '#000000',
-  round: true,
-  rings: [{ w: 1, tl: '#EDEDED', br: '#4F4F4F' }],
-  fill: '#CDCDCD',
-};
-
-/** 物品格：黑描边切角、两格白 / 深灰斜面、三格浅灰、一格凹进去的深灰 / 白斜面，中间是格底 */
-export const SLOT_FRAME: BevelFrame = {
-  size: 32,
-  outline: '#000000',
-  round: true,
-  rings: [
-    { w: 2, tl: '#FDFDFD', br: '#565656' },
-    { w: 3, tl: '#D3D3D3', br: '#D3D3D3' },
-    { w: 1, tl: '#474747', br: '#F4F4F4' },
-  ],
-  fill: '#8E8E8E',
-};
-
-/** 格里的物品边长（格框像素；胸甲 14 格宽约 224 像素） */
-export const ITEM_SIZE = 17;
-
-/** 盖板、物品格的中心 */
-export const COVER_AT: readonly [number, number] = [963, 535];
-export const SLOT_AT: readonly [number, number] = [957, 539];
-
-/** 盖板的缩放：第 1–10 帧弹出来（第 7–8 帧 1.05 倍），裂开时慢慢胀到 1.12 倍 */
-export const COVER_S: Keys = [
-  [0.5, 0],
-  [1, 0.27],
-  [2, 0.72],
-  [3, 0.88],
-  [4, 0.97],
-  [5, 1.01],
-  [7, 1.05],
-  [8, 1.05],
-  [9, 1.01],
-  [10, 1],
-  [40, 1.017],
-  [48, 1.033],
-  [52, 1.067],
-  [56, 1.083],
-  [64, 1.1],
-  [72, 1.117],
-  [79, 1.12],
+// 用四条外沿的中段各拟合一条直线，消去旋转后求宽度，避免把扩散阴影算进描边。
+const COVER_WIDTH: Keys = [
+  [0.5, 0], [1, 34], [2, 106.8], [3, 133.57], [4, 146.17], [5, 152.92], [6, 156.53],
+  [7, 158.22], [8, 158.25], [9, 154.87], [10, 150.88], [11, 149.97], [12, 149.7],
+  [26, 149.7], [30, 149.89], [34, 150.45], [37, 151.12], [40, 151.96], [43, 153.06],
+  [46, 154.31], [50, 156.44], [55, 159.03], [58, 160.44], [61, 161.67], [64, 162.57],
+  [67, 163.3], [70, 163.85], [74, 164.29], [78, 164.5], [79, 164.51],
 ];
 
-/** 盖板左右晃：第 40 帧起，振幅（度）随帧号涨到第 72 帧的 3 度，周期 14 帧 */
-export const WOBBLE = { start: 40, full: 72, degrees: 3, period: 14 };
+const TILT: Keys = [
+  [26, 0], [28, 0.19], [30, 0.52], [33, 1.19], [36, 1.74], [38, 1.95], [39, 1.99],
+  [40, 1.96], [41, 1.81], [42, 1.57], [43, 1.25], [44, 0.86], [46, 0.02], [47, -0.49],
+  [50, -1.8], [51, -2.18], [52, -2.48], [53, -2.75], [54, -2.93], [55, -2.99], [56, -2.88],
+  [57, -2.5], [58, -1.95], [59, -1.23], [61, 0.36], [62, 1.15], [63, 1.86], [64, 2.43],
+  [65, 2.82], [66, 2.99], [67, 2.73], [68, 1.93], [69, 0.82], [70, -0.43], [71, -1.74],
+  [72, -2.85], [73, -3.63], [74, -3.97], [75, -2.74], [76, -0.03], [77, 2.68], [78, 3.95],
+  [79, 3.81], [80, 3.23], [81, 2.42], [82, 1.72], [83, 0.88], [84, 0.22], [85, 0],
+];
 
-/**
- * 裂纹：第 0…9 级各从第几帧起（参考片逐帧数盖板里深色像素的个数，每级一跳：第 24、36、42、46、50、54、59、63、67、73 帧；
- * 头一级停得最久，后面大约每 4 帧一级）。
- */
-export const CRACK_FRAMES = [24, 36, 42, 46, 50, 54, 59, 63, 67, 73] as const;
+// 格框露出来之后继续缓慢放大，到第 98 帧才回落。最后四帧用运动模糊带的中线量宽。
+const SLOT_WIDTH: Keys = [
+  [80, 132], [81, 139.7], [82, 146.2], [83, 151.1], [84, 155], [85, 158.7], [86, 161.8],
+  [87, 164.4], [89, 168.1], [90, 169.7], [92, 172.5], [94, 174.1], [96, 174.5], [98, 175.25],
+  [100, 175.02], [103, 174.44], [106, 173.75], [110, 172.36], [116, 170.38], [120, 169.13],
+  [124, 167.98], [128, 166.67], [132, 165.58], [136, 164.61], [140, 163.69], [144, 163.01],
+  [148, 162.45], [154, 162.03], [160, 161.76], [168, 161.6], [169, 162.22], [170, 167.78],
+  [171, 169.86], [172, 170.62], [173, 171.09], [174, 169.87], [175, 165.42], [176, 156.18],
+  [177, 139.49], [178, 111], [179, 71], [180, 29], [181, 0],
+];
 
-/** 参考片帧号换成第几级裂纹（第 0 级之前是 −1，不画） */
-export function crackStage(f: number): number {
-  let stage = -1;
-  for (let i = 0; i < CRACK_FRAMES.length; i++) if (f >= CRACK_FRAMES[i]!) stage = i;
-  return stage;
+export function panelAt(frame: number) {
+  const cover = frame < SHATTER_FRAME;
+  const keys = cover ? COVER_WIDTH : SLOT_WIDTH;
+  const width = lerpKeys(keys, frame);
+  const speed = lerpKeys(keys, frame + 0.5) - lerpKeys(keys, frame - 0.5);
+  return {
+    cover,
+    width,
+    height: cover ? width : width * 1.018,
+    angle: lerpKeys(TILT, frame) * Math.PI / 180,
+    smear: Math.abs(speed) * 0.34,
+  };
 }
 
-/** 物品格的缩放：碎开时在盖板底下 0.9 倍，弹到 1.04 倍再回到原大；退出时先胀一下再缩没 */
-/**
- * 物品格的扫光：一道斜光（“/” 方向）从格子左上角扫到右下角（参考片第 126 帧左上角开始亮、第 142 帧扫到右下角，之后没了）。
- * from / to 是光带中心离开左上角、走出右下角的帧；halfWidth 是光带半宽（占对角“斜距”的比例）；amount 是相加的亮度。
- */
-export const SLOT_SHINE = { from: 125, to: 147, halfWidth: 0.22, amount: 0.38 };
+// 黑框内外轮廓各自退一格。左上高光与右下暗边在内角多包一格。
+export function coverTone(x: number, y: number) {
+  const left = Math.min(x, 29 - x);
+  const top = Math.min(y, 29 - y);
+  if (left === 0 && top === 0) return -1;
+  if (left === 0 || top === 0 || (left === 1 && top === 1)) return 0;
+  if (x >= 28 || y >= 28 || (x === 27 && y === 27)) return 79;
+  if (x < 2 || y < 2 || (x === 2 && y === 2)) return 237;
+  return 197;
+}
 
-export const SLOT_S: Keys = [
-  [79, 0.9],
-  [83, 1.03],
-  [86, 1.04],
-  [92, 1],
-  [170, 1],
-  [172, 1.05],
-  [176, 0.97],
-  [180, 0.22],
-  [182.5, 0],
+// 胸甲格横纵比例略有不同。按第 160 帧的两条中线分别定出每条折边。
+// 原点在格框左上，颜色是 8 位灰度。负值是切角外的透明区。
+export const SLOT = { width: 161.8, height: 164.6, item: 84.3, itemX: -3.1, shadow: 5.3 };
+
+export function slotTone(x: number, y: number) {
+  const right = SLOT.width - x;
+  const bottom = SLOT.height - y;
+  const dx = Math.min(x, right);
+  const dy = Math.min(y, bottom);
+  if ((dx < 5.4 && dy < 10.9) || (dx < 10.9 && dy < 5.4)) return -1;
+  if (x < 5.2 || y < 5.1 || right < 6.4 || bottom < 6.45 || (dx < 11.25 && dy < 11.25)) return 0;
+  if (right < 17.4 || bottom < 17.85 || (right < 23 && bottom < 23.5)) return 82;
+  if (x < 15.9 || y < 16.1 || (x < 21.4 && y < 21.8)) return 253;
+  if (x < 29.5 || y < 32.1 || right < 30.3 || bottom < 30.3) return 197;
+  if (x < 35.1 || y < 37.9) return (bottom < 36.1 || right < 36.4) ? 139 : 47;
+  if (right < 36.4 || bottom < 36.1) return 253;
+  return 139;
+}
+
+// 斜光的中心，横纵归一坐标之和的一半。尾段在右下角减速。
+const SWEEP: Keys = [
+  [121, -0.29], [124, -0.09], [126, 0.015], [128, 0.128], [130, 0.235], [132, 0.354],
+  [134, 0.471], [136, 0.59], [138, 0.706], [140, 0.812], [142, 0.884], [144, 0.953],
+  [146, 1.015], [148, 1.072], [151, 1.163], [155, 1.29],
 ];
-
-/** 碎开：盖板切成 10 × 10 块（每块 3 × 3 个格框像素），时刻是参考片帧号，速度、重力是参考片像素 / 秒 */
-export const SHATTER = {
-  frame: 79,
-  /** 假想的透视相机离盖板几格（一格 = 盖板边长）：往镜头飞的碎块越飞越大 */
-  cameraDistance: 6,
-  /**
-   * 原版规则之外改的：按位置取贴图、每块只取自己那格中间 1/4（参考片的碎块是一块块纯色的浅灰、深灰方片，不带边框）、
-   * 每边 5 块（参考片碎块比原版的 4 × 4 × 4 多）、边长 0.7 倍（参考片约盖板的 1/15）；速度、上抛、重力都比原版小
-   * （参考片碎开后 5 帧碎块还在盖板 1.15 倍的范围里，之后才散开往下掉）；寿命 0.7 倍（参考片第 100 帧碎块基本没了）。
-   */
-  rules: { uv: 'position', uvWindow: 0.25, perAxis: 5, size: 0.7, speed: 0.15, lift: 0.04, gravity: 0.025, lifeScale: 0.7 } as const,
-};
-
-/** 格框下面的柔和投影（最浓处的不透明度、比格框大出几个格框像素、往右下偏几个格框像素） */
-export const SHADOW = { opacity: 0.3, spread: 2, offset: 1 };
+export const sweepAt = (frame: number) => lerpKeys(SWEEP, frame);
