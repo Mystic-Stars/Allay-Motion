@@ -2106,5 +2106,269 @@
   "minecraft:soul_torch": {
     "zh-CN": "灵魂火把",
     "en": "Soul Torch"
+  },
+  "minecraft:shield": {
+    "zh-CN": "盾牌",
+    "en": "Shield"
+  },
+  "minecraft:skeleton_skull": {
+    "zh-CN": "骷髅头颅",
+    "en": "Skeleton Skull"
+  },
+  "minecraft:wither_skeleton_skull": {
+    "zh-CN": "凋灵骷髅头颅",
+    "en": "Wither Skeleton Skull"
+  },
+  "minecraft:player_head": {
+    "zh-CN": "玩家的头",
+    "en": "Player Head"
+  },
+  "minecraft:zombie_head": {
+    "zh-CN": "僵尸的头",
+    "en": "Zombie Head"
+  },
+  "minecraft:creeper_head": {
+    "zh-CN": "苦力怕的头",
+    "en": "Creeper Head"
+  },
+  "minecraft:dragon_head": {
+    "zh-CN": "龙首",
+    "en": "Dragon Head"
+  },
+  "minecraft:piglin_head": {
+    "zh-CN": "猪灵的头",
+    "en": "Piglin Head"
+  },
+  "minecraft:chest": {
+    "zh-CN": "箱子",
+    "en": "Chest"
+  },
+  "minecraft:trapped_chest": {
+    "zh-CN": "陷阱箱",
+    "en": "Trapped Chest"
+  },
+  "minecraft:ender_chest": {
+    "zh-CN": "末影箱",
+    "en": "Ender Chest"
+  },
+  "minecraft:shulker_box": {
+    "zh-CN": "潜影盒",
+    "en": "Shulker Box"
+  },
+  "minecraft:conduit": {
+    "zh-CN": "潮涌核心",
+    "en": "Conduit"
+  },
+  "minecraft:decorated_pot": {
+    "zh-CN": "饰纹陶罐",
+    "en": "Decorated Pot"
+  },
+  "minecraft:copper_golem_statue": {
+    "zh-CN": "铜傀儡像",
+    "en": "Copper Golem Statue"
+  },
+  "minecraft:exposed_copper_golem_statue": {
+    "zh-CN": "斑驳的铜傀儡像",
+    "en": "Exposed Copper Golem Statue"
+  },
+  "minecraft:weathered_copper_golem_statue": {
+    "zh-CN": "锈蚀的铜傀儡像",
+    "en": "Weathered Copper Golem Statue"
+  },
+  "minecraft:oxidized_copper_golem_statue": {
+    "zh-CN": "氧化的铜傀儡像",
+    "en": "Oxidized Copper Golem Statue"
+  },
+  "minecraft:white_shulker_box": {
+    "zh-CN": "白色潜影盒",
+    "en": "White Shulker Box"
+  },
+  "minecraft:white_bed": {
+    "zh-CN": "白色床",
+    "en": "White Bed"
+  },
+  "minecraft:white_banner": {
+    "zh-CN": "白色旗帜",
+    "en": "White Banner"
+  },
+  "minecraft:orange_shulker_box": {
+    "zh-CN": "橙色潜影盒",
+    "en": "Orange Shulker Box"
+  },
+  "minecraft:orange_bed": {
+    "zh-CN": "橙色床",
+    "en": "Orange Bed"
+  },
+  "minecraft:orange_banner": {
+    "zh-CN": "橙色旗帜",
+    "en": "Orange Banner"
+  },
+  "minecraft:magenta_shulker_box": {
+    "zh-CN": "品红色潜影盒",
+    "en": "Magenta Shulker Box"
+  },
+  "minecraft:magenta_bed": {
+    "zh-CN": "品红色床",
+    "en": "Magenta Bed"
+  },
+  "minecraft:magenta_banner": {
+    "zh-CN": "品红色旗帜",
+    "en": "Magenta Banner"
+  },
+  "minecraft:light_blue_shulker_box": {
+    "zh-CN": "淡蓝色潜影盒",
+    "en": "Light Blue Shulker Box"
+  },
+  "minecraft:light_blue_bed": {
+    "zh-CN": "淡蓝色床",
+    "en": "Light Blue Bed"
+  },
+  "minecraft:light_blue_banner": {
+    "zh-CN": "淡蓝色旗帜",
+    "en": "Light Blue Banner"
+  },
+  "minecraft:yellow_shulker_box": {
+    "zh-CN": "黄色潜影盒",
+    "en": "Yellow Shulker Box"
+  },
+  "minecraft:yellow_bed": {
+    "zh-CN": "黄色床",
+    "en": "Yellow Bed"
+  },
+  "minecraft:yellow_banner": {
+    "zh-CN": "黄色旗帜",
+    "en": "Yellow Banner"
+  },
+  "minecraft:lime_shulker_box": {
+    "zh-CN": "黄绿色潜影盒",
+    "en": "Lime Shulker Box"
+  },
+  "minecraft:lime_bed": {
+    "zh-CN": "黄绿色床",
+    "en": "Lime Bed"
+  },
+  "minecraft:lime_banner": {
+    "zh-CN": "黄绿色旗帜",
+    "en": "Lime Banner"
+  },
+  "minecraft:pink_shulker_box": {
+    "zh-CN": "粉红色潜影盒",
+    "en": "Pink Shulker Box"
+  },
+  "minecraft:pink_bed": {
+    "zh-CN": "粉红色床",
+    "en": "Pink Bed"
+  },
+  "minecraft:pink_banner": {
+    "zh-CN": "粉红色旗帜",
+    "en": "Pink Banner"
+  },
+  "minecraft:gray_shulker_box": {
+    "zh-CN": "灰色潜影盒",
+    "en": "Gray Shulker Box"
+  },
+  "minecraft:gray_bed": {
+    "zh-CN": "灰色床",
+    "en": "Gray Bed"
+  },
+  "minecraft:gray_banner": {
+    "zh-CN": "灰色旗帜",
+    "en": "Gray Banner"
+  },
+  "minecraft:light_gray_shulker_box": {
+    "zh-CN": "淡灰色潜影盒",
+    "en": "Light Gray Shulker Box"
+  },
+  "minecraft:light_gray_bed": {
+    "zh-CN": "淡灰色床",
+    "en": "Light Gray Bed"
+  },
+  "minecraft:light_gray_banner": {
+    "zh-CN": "淡灰色旗帜",
+    "en": "Light Gray Banner"
+  },
+  "minecraft:cyan_shulker_box": {
+    "zh-CN": "青色潜影盒",
+    "en": "Cyan Shulker Box"
+  },
+  "minecraft:cyan_bed": {
+    "zh-CN": "青色床",
+    "en": "Cyan Bed"
+  },
+  "minecraft:cyan_banner": {
+    "zh-CN": "青色旗帜",
+    "en": "Cyan Banner"
+  },
+  "minecraft:purple_shulker_box": {
+    "zh-CN": "紫色潜影盒",
+    "en": "Purple Shulker Box"
+  },
+  "minecraft:purple_bed": {
+    "zh-CN": "紫色床",
+    "en": "Purple Bed"
+  },
+  "minecraft:purple_banner": {
+    "zh-CN": "紫色旗帜",
+    "en": "Purple Banner"
+  },
+  "minecraft:blue_shulker_box": {
+    "zh-CN": "蓝色潜影盒",
+    "en": "Blue Shulker Box"
+  },
+  "minecraft:blue_bed": {
+    "zh-CN": "蓝色床",
+    "en": "Blue Bed"
+  },
+  "minecraft:blue_banner": {
+    "zh-CN": "蓝色旗帜",
+    "en": "Blue Banner"
+  },
+  "minecraft:brown_shulker_box": {
+    "zh-CN": "棕色潜影盒",
+    "en": "Brown Shulker Box"
+  },
+  "minecraft:brown_bed": {
+    "zh-CN": "棕色床",
+    "en": "Brown Bed"
+  },
+  "minecraft:brown_banner": {
+    "zh-CN": "棕色旗帜",
+    "en": "Brown Banner"
+  },
+  "minecraft:green_shulker_box": {
+    "zh-CN": "绿色潜影盒",
+    "en": "Green Shulker Box"
+  },
+  "minecraft:green_bed": {
+    "zh-CN": "绿色床",
+    "en": "Green Bed"
+  },
+  "minecraft:green_banner": {
+    "zh-CN": "绿色旗帜",
+    "en": "Green Banner"
+  },
+  "minecraft:red_shulker_box": {
+    "zh-CN": "红色潜影盒",
+    "en": "Red Shulker Box"
+  },
+  "minecraft:red_bed": {
+    "zh-CN": "红色床",
+    "en": "Red Bed"
+  },
+  "minecraft:red_banner": {
+    "zh-CN": "红色旗帜",
+    "en": "Red Banner"
+  },
+  "minecraft:black_shulker_box": {
+    "zh-CN": "黑色潜影盒",
+    "en": "Black Shulker Box"
+  },
+  "minecraft:black_bed": {
+    "zh-CN": "黑色床",
+    "en": "Black Bed"
+  },
+  "minecraft:black_banner": {
+    "zh-CN": "黑色旗帜",
+    "en": "Black Banner"
   }
 }

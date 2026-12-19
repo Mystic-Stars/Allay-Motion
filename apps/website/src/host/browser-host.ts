@@ -237,6 +237,7 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       // 网页里没有方块模型 JSON（结构功能只在桌面版，docs/structures.md）
       readMany: async (paths) => paths.map(() => null),
       blockNames: async () => ({ zh: null, en: null }),
+      catalog: async () => ({ items: [], blocks: [] }),
       readTexture: async (id) => {
         const vanilla = await mcTexture(id);
         if (vanilla) return vanilla;

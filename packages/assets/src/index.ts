@@ -24,3 +24,4 @@ export * from './jigsaw-processors';
 export * from './block-model';
 export * from './item-model';
 export * from './creative';
+export * from './stack-catalog';

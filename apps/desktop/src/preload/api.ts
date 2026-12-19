@@ -31,6 +31,7 @@ import type {
   SoundFilesResult,
   SoundLibrary,
   SoundVariantInfo,
+  StackCatalog,
   VanillaSourceArg,
   VersionCatalog,
   UnihexOverrideInfo,
@@ -120,6 +121,8 @@ export interface AllayApi {
     blockNames(): Promise<{ zh: Record<string, string> | null; en: Record<string, string> | null }>;
     /** 桌面端提供资源栈中白名单内的游戏翻译键，按 stamp 刷新。 */
     gameLang?(): Promise<GameLang>;
+    /** 选择器的完整清单：资源栈里的全部物品和方块，各自来自哪一层；按 stamp 缓存 */
+    catalog(): Promise<StackCatalog>;
     /** 音效事件的全部变体（资源栈里合并后的 sounds.json）；没有这个事件时为 null */
     soundVariants(eventId: string): Promise<SoundVariantInfo[] | null>;
     /** 音效选择器的库：资源栈合并后的 sounds.json 里的全部事件和可用状态 */

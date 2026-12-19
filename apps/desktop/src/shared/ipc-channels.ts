@@ -88,6 +88,8 @@ export const IPC = {
     /** 资源栈语言文件里方块的名字（block.minecraft.*，zh_cn 和 en_us），结构编辑器的方块面板用 */
     blockNames: 'resources:blockNames',
     gameLang: 'resources:gameLang',
+    /** 选择器的完整清单：资源栈里的全部物品和方块，各自来自哪一层（docs/03-assets.md 3.7.2） */
+    catalog: 'resources:catalog',
     /** 主进程 → 渲染进程的事件 */
     changed: 'resources:changed',
   },
@@ -282,6 +284,7 @@ export const INVOKE_CHANNELS = [
   IPC.resources.readMany,
   IPC.resources.blockNames,
   IPC.resources.gameLang,
+  IPC.resources.catalog,
   IPC.templates.list,
   IPC.templates.read,
   IPC.templates.readAsset,
