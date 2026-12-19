@@ -12,7 +12,7 @@ import { MAX_CUES, sampleCues, sampleIndices } from '../../packages/templates/_l
 import { softRectAlpha } from '../../packages/templates/_lib/src/soft-texture';
 import { fadeInOut } from '../../packages/templates/_lib/src/fade';
 import { anchorTopLeft, fitScale, guiLayout } from '../../packages/templates/_lib/src/gui';
-import { alphaOf, bool, CHAT_COLORS, createGui, firstTexture, fontOf, linesOf, num, parseFormatted, plainText, rgbOf, richText, spaceWidth, str, type Quads } from '../../packages/templates/_lib/src/gui-kit';
+import { alphaOf, bool, CHAT_COLORS, createGui, firstTexture, fontOf, linesOf, num, parseFormatted, plainText, rgbOf, richText, skinOf, spaceWidth, str, textAtScale, type Quads } from '../../packages/templates/_lib/src/gui-kit';
 import { ageAt, ballistic, dragFromTickFriction, dragged, frameAt } from '../../packages/templates/_lib/src/particles';
 import { eased, overlayWindows, progress, transitionWindows } from '../../packages/templates/_lib/src/timing';
 import { bundleTemplate, templateDirs, TEMPLATES_LIB, TEMPLATES_SRC } from '../../scripts/build-templates';
@@ -24,6 +24,34 @@ type Three = SetupContext['THREE'];
 type Mesh = InstanceType<Three['Mesh']>;
 type MeshBasicMaterial = InstanceType<Three['MeshBasicMaterial']>;
 type BufferAttribute = InstanceType<Three['BufferAttribute']>;
+
+describe('T-TPL-LIB 局部文字和皮肤选择', () => {
+  it('T-TPL-LIB-TEXT-1 放大栅格化后保留逻辑宽高、换行和透明度，局部变换与父级独立', () => {
+    const opts = { text: '100 Players', size: 1, maxWidth: 60 };
+    const ink = new THREE.Group();
+    let alpha = 1;
+    const ctx = { THREE, text: { create(o: TextOptions) {
+      expect(o).toEqual({ ...opts, size: 13, maxWidth: 780 });
+      return { object: ink, width: 50 * o.size, height: 8 * o.size, setOpacity(a: number) { alpha = a; } };
+    } } } as unknown as SetupContext;
+    const line = textAtScale(ctx, opts, 12.99);
+    expect(line.width).toBe(50);
+    expect(line.height).toBe(8);
+    line.object.scale.setScalar(4);
+    line.object.updateMatrixWorld(true);
+    expect(ink.matrixWorld.elements[0]! * 13).toBeCloseTo(4, 10);
+    line.setOpacity(0.45);
+    expect(alpha).toBe(0.45);
+  });
+
+  it('T-TPL-LIB-SKIN-1 默认粗手臂走资源栈，细手臂和用户皮肤保留选择', () => {
+    expect(skinOf(undefined)).toBeNull();
+    expect(skinOf({ source: 'default', model: 'wide' })).toBeNull();
+    expect(skinOf({ source: 'default', model: 'slim' })).toEqual({ source: 'default', model: 'slim' });
+    const selected = { source: 'user', model: 'wide', id: 'a'.repeat(64) };
+    expect(skinOf(selected)).toEqual(selected);
+  });
+});
 
 describe('T-TPL-LIB-1 时间余量', () => {
   it('转场：首尾各让出一帧，剪辑点前后一帧内进入已完、退出未开始', () => {
