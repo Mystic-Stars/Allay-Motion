@@ -1,3 +1,5 @@
+import { GLSL_NOISE } from '../../_lib/src/shader-kit';
+
 // 同一个弧面裁掉背景和前景，靠近两端的弯曲量单独随时间变化。
 export const VERTEX = /* glsl */ `
 varying vec2 p;
@@ -20,13 +22,8 @@ void main(){
 
 // 远景林间亮口、台阶、树冠和地面分层绘制。颜色在 sRGB 下拟合，输出前转回线性。
 export const FOREST = /* glsl */ `${WIPE}
+${GLSL_NOISE}
 uniform float zoom, aspect;
-float noise2(vec2 p0){
-  vec2 cell=floor(p0), f=fract(p0);
-  f=f*f*(3.-2.*f);
-  vec4 h=fract(sin(dot(cell,vec2(37.2,91.7))+vec4(0.,37.2,91.7,128.9))*43758.54);
-  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
-}
 float box(vec2 q,vec2 center,vec2 halfSize,float blur){
   vec2 d=abs(q-center)-halfSize;
   return 1.-smoothstep(-blur,blur,max(d.x,d.y));
@@ -37,7 +34,9 @@ void main(){
   // 按画幅裁切远景，弧形遮罩仍按整幅计算。
   vec2 extent=vec2(min(1.,aspect*9./16.),min(1.,16./(9.*aspect)));
   vec2 q=(p-vec2(480.,270.))*extent/zoom+vec2(480.,270.);
-  float fine=noise2(q/6.5), n=noise2(q/14.), clouds=noise2(q/43.);
+  float fine = vnoise(q / 6.5, 60u);
+  float n = vnoise(q / 14., 60u);
+  float clouds = vnoise(q / 43., 60u);
   float leaves=0.48*fine+0.37*n+0.15*clouds;
   vec2 r=q+vec2(8.*(n-.5),12.*(leaves-.5));
   float sky=box(r,vec2(401.,133.),vec2(23.,75.),7.);
