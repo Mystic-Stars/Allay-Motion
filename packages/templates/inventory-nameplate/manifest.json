@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "name": { "zh-CN": "物件挂牌", "en": "Inventory nameplate" },
   "description": {
-    "zh-CN": "一座结构带着头顶的名牌（游戏里实体名字那种）一起从一点长出来，冲过头再回到原大；停着给观众看，最后一起收成一点。没有结构时画一件物品。",
-    "en": "A structure with a name tag above it (like an entity name in the game) grows out of a point, overshoots and settles; it holds for viewers, then both shrink back to a point. Without a structure an item is shown."
+    "zh-CN": "石塔带着半透明名牌弹出，回落后停留，随后一起收至画面中心。可替换结构、物品与文字。",
+    "en": "A stone tower and its translucent nameplate pop into view, settle and shrink back to the center. Customize the structure, item and text."
   },
   "license": "MIT",
   "category": "overlay",
@@ -19,18 +19,20 @@
     { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
   ],
   "params": [
-    { "key": "structure", "type": "structure", "label": { "zh-CN": "结构", "en": "Structure" }, "hint": { "zh-CN": "原版结构来自你的游戏文件；也可以导入 .litematic、.schem、.nbt。都没有时画下面的物品", "en": "Vanilla structures come from your game files; you can also import .litematic, .schem or .nbt. With neither, the item below is shown" }, "group": "content", "default": "minecraft:ancient_city/structures/tall_ruin_1" },
+    { "key": "restoreTower", "type": "boolean", "label": { "zh-CN": "补全默认塔楼", "en": "Rebuild the default tower" }, "group": "content", "visibleWhen": { "key": "structure", "equals": "minecraft:ancient_city/structures/tall_ruin_1" }, "default": true },
+    { "key": "shadow", "type": "number", "label": { "zh-CN": "结构投影", "en": "Structure shadow" }, "group": "look", "default": 0.68, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "structure", "type": "structure", "label": { "zh-CN": "结构", "en": "Structure" }, "hint": { "zh-CN": "默认废塔按层补全，换用其他结构后按所选结构显示。", "en": "The default tower is rebuilt floor by floor. Selecting another structure displays it directly." }, "group": "content", "default": "minecraft:ancient_city/structures/tall_ruin_1" },
     { "key": "item", "type": "item", "label": { "zh-CN": "没有结构时的物品", "en": "Item without a structure" }, "group": "content", "default": "minecraft:lodestone" },
-    { "key": "label", "type": "text", "label": { "zh-CN": "名牌文字", "en": "Name tag text" }, "hint": { "zh-CN": "留空时不画名牌", "en": "Leave empty for no name tag" }, "group": "content", "default": { "zh-CN": "自定义文字", "en": "Custom Text" }, "maxLength": 40 },
-    { "key": "font", "type": "font", "label": { "zh-CN": "名牌字体", "en": "Name tag font" }, "group": "look", "default": { "family": "embedded:default" } },
-    { "key": "tagOpacity", "type": "number", "label": { "zh-CN": "名牌底的不透明度", "en": "Name tag backing opacity" }, "hint": { "zh-CN": "游戏里是 25%", "en": "25% in the game" }, "group": "look", "default": 0.25, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "label", "type": "text", "label": { "zh-CN": "名牌文字", "en": "Name tag text" }, "hint": { "zh-CN": "留空时不画名牌", "en": "Leave empty for no name tag" }, "group": "content", "default": { "zh-CN": "Custom Text", "en": "Custom Text" }, "maxLength": 40, "multiline": true },
+    { "key": "font", "type": "font", "label": { "zh-CN": "名牌字体", "en": "Name tag font" }, "group": "look", "default": { "family": "minecraft:default", "shadow": true } },
+    { "key": "tagOpacity", "type": "number", "label": { "zh-CN": "名牌底的不透明度", "en": "Name tag backing opacity" }, "hint": { "zh-CN": "调整文字后方的黑色底板。", "en": "Adjust the black backing behind the text." }, "group": "look", "default": 0.46, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
     { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "group": "look", "default": 1, "min": 0.2, "max": 1.4, "step": 0.05, "ui": "slider" },
     { "key": "azimuth", "type": "angle", "label": { "zh-CN": "方向", "en": "Direction" }, "group": "camera", "default": 45, "snap": 15 },
     { "key": "elevation", "type": "number", "label": { "zh-CN": "俯视角", "en": "Elevation" }, "group": "camera", "default": 30, "min": 0, "max": 85, "step": 1, "unit": "°", "ui": "slider" },
-    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "group": "motion", "default": 0.084, "min": 0, "max": 0.3, "step": 0.002, "ui": "slider" },
-    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.242, "min": 0.2, "max": 3 },
-    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 1.333, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.367, "min": 0.2, "max": 3 },
+    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "group": "motion", "default": 0.089, "min": 0, "max": 0.3, "step": 0.001, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.3333333333333333, "min": 0.2, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 1.2333333333333334, "min": 0.2, "max": 12 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.4666666666666667, "min": 0.2, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],
