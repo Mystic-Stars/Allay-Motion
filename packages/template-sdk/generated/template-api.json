@@ -3,6 +3,27 @@
   "source": "packages/template-sdk/src/runtime.ts",
   "ctx": [
     {
+      "name": "setShaderScene",
+      "kind": "method",
+      "optional": false,
+      "signature": "setShaderScene(scene: ShaderScene | ((t: number) => ShaderScene)): void;",
+      "doc": "setup 时声明场景光照，传纯函数可逐帧计算关键帧。没有本机光影包时仍可使用镜头灯。"
+    },
+    {
+      "name": "getShaderScene",
+      "kind": "method",
+      "optional": false,
+      "signature": "getShaderScene(): ShaderScene;",
+      "doc": "返回工程指定的时间、区间和灯光副本。可在 update(t) 读取，不包含包标识、选项或文件。"
+    },
+    {
+      "name": "setShaderLayer",
+      "kind": "method",
+      "optional": false,
+      "signature": "setShaderLayer(object: THREE.Object3D, layer: ShaderLayer, id?: string): void;",
+      "doc": "指定物体所在的光影通道，可附游戏资源 ID。普通界面和文字默认不参与。"
+    },
+    {
       "name": "THREE",
       "kind": "property",
       "optional": false,
@@ -390,6 +411,87 @@
           "optional": false,
           "signature": "smoothstep(edge0: number, edge1: number, x: number): number;",
           "doc": "x 在 [edge0, edge1] 之间的平滑过渡（三次 Hermite），两端钳制到 0 和 1"
+        }
+      ]
+    },
+    "ShaderScene": {
+      "doc": "每个子帧按模板时间求值。相机局部坐标的 -Z 指向镜头前方。",
+      "members": [
+        {
+          "name": "worldTime",
+          "kind": "property",
+          "optional": true,
+          "signature": "worldTime: { … };",
+          "doc": "一天 24000 刻，speed 是每秒推进的刻数，0 表示固定。",
+          "members": [
+            {
+              "name": "start",
+              "kind": "property",
+              "optional": false,
+              "signature": "start: number;",
+              "doc": ""
+            },
+            {
+              "name": "speed",
+              "kind": "property",
+              "optional": false,
+              "signature": "speed: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "interval",
+          "kind": "property",
+          "optional": true,
+          "signature": "interval: { … };",
+          "doc": "建议启用光影的闭区间（秒）。工程中的显式设置优先。",
+          "members": [
+            {
+              "name": "from",
+              "kind": "property",
+              "optional": false,
+              "signature": "from: number;",
+              "doc": ""
+            },
+            {
+              "name": "to",
+              "kind": "property",
+              "optional": false,
+              "signature": "to: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "light",
+          "kind": "property",
+          "optional": true,
+          "signature": "light: { … };",
+          "doc": "镜头相对位置，亮度 0–15，颜色 #RRGGBB。",
+          "members": [
+            {
+              "name": "position",
+              "kind": "property",
+              "optional": false,
+              "signature": "position: [number, number, number];",
+              "doc": ""
+            },
+            {
+              "name": "level",
+              "kind": "property",
+              "optional": false,
+              "signature": "level: number;",
+              "doc": ""
+            },
+            {
+              "name": "color",
+              "kind": "property",
+              "optional": true,
+              "signature": "color?: string",
+              "doc": ""
+            }
+          ]
         }
       ]
     },
@@ -1791,6 +1893,10 @@
     "TextureFilter": {
       "doc": "贴图放大时的过滤：像素画用 nearest（默认），非像素画用 linear（docs/04-templates.md 4.5）",
       "text": "'nearest' | 'linear'"
+    },
+    "ShaderLayer": {
+      "doc": "为整棵子树指定光影通道，overlay 保留原材质，最后叠加。",
+      "text": "'overlay' | 'terrain' | 'entities' | 'block' | 'hand' | 'textured' | 'basic' | 'skybasic' | 'skytextured' | 'water'"
     },
     "BlockFace": {
       "doc": "方块的六个面：上、下、北（-z）、南（+z，朝向默认相机）、东（+x）、西（-x）",
