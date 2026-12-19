@@ -73,6 +73,20 @@
       "default": "minecraft:dirt"
     },
     {
+      "key": "dirtLighting",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "泥土补光",
+        "en": "Dirt fill light"
+      },
+      "hint": {
+        "zh-CN": "提亮暗部，减轻泥土偏黄。替换方块时保留新方块的原色。",
+        "en": "Lift dark tones and cool the dirt slightly. Other blocks keep their original colors."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
       "key": "direction",
       "type": "enum",
       "label": {
@@ -142,7 +156,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.5333333333333333,
+      "default": 0.5833333333333334,
       "min": 0.15,
       "max": 6
     },
@@ -166,7 +180,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.23333333333333334,
+      "default": 0.31666666666666665,
       "min": 0.15,
       "max": 6
     },
