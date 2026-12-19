@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "name": { "zh-CN": "数量角签", "en": "Quantity tab" },
   "description": {
-    "zh-CN": "一件物品从一点长出来、冲过头再回到原大；右下角的数量从初值数到终值，字慢慢变大；最后整体胀一下再收没。",
-    "en": "An item grows out of a point, overshoots and settles; the count in its corner runs from the start value to the end value while the number grows; finally everything swells once and vanishes."
+    "zh-CN": "紫色盒子弹出，右下角的数量逐帧变化。盒子与数字一起放大，短暂停留后收回。",
+    "en": "A purple box pops up with a running count in the lower right. Both grow together, pause and shrink away."
   },
   "license": "MIT",
   "category": "overlay",
@@ -18,15 +18,15 @@
     { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
   ],
   "params": [
-    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按物品栏里的画法", "en": "Drawn as in the inventory" }, "group": "content", "default": "minecraft:tnt" },
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "默认显示紫色潜影盒，可换成物品或方块。", "en": "Choose an item or block in place of the purple shulker box." }, "group": "content", "default": "minecraft:purple_shulker_box" },
     { "key": "from", "type": "integer", "label": { "zh-CN": "初值", "en": "Start count" }, "group": "content", "default": 1, "min": 0, "max": 9999 },
     { "key": "to", "type": "integer", "label": { "zh-CN": "终值", "en": "End count" }, "group": "content", "default": 64, "min": 0, "max": 9999 },
-    { "key": "font", "type": "font", "label": { "zh-CN": "数量字体", "en": "Count font" }, "hint": { "zh-CN": "默认用游戏字体（带阴影）", "en": "Uses the game font (shadowed) by default" }, "group": "look", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "font", "type": "font", "label": { "zh-CN": "数量字体", "en": "Count font" }, "hint": { "zh-CN": "默认使用游戏字体。", "en": "Uses the game font by default." }, "group": "look", "default": { "family": "minecraft:default", "shadow": true } },
     { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "group": "look", "default": 1, "min": 0.2, "max": 1.5, "step": 0.05, "ui": "slider" },
     { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "group": "motion", "default": 0.13, "min": 0, "max": 0.4, "step": 0.005, "ui": "slider" },
-    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.375, "min": 0.2, "max": 3 },
-    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "数数占停留的前 64%（参考片的比例）", "en": "Counting takes the first 64% of the hold (as in the reference)" }, "group": "timing", "default": 1.467, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.417, "min": 0.2, "max": 3 },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.36666666666666664, "min": 0.2, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "数数占停留的前 64%（参考片的比例）", "en": "Counting takes the first 64% of the hold (as in the reference)" }, "group": "timing", "default": 1.4666666666666666, "min": 0.2, "max": 12 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.45, "min": 0.2, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],
