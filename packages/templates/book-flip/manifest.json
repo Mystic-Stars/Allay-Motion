@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.book-flip",
+  "version": "1.0.0",
+  "name": { "zh-CN": "翻页", "en": "Page Flip" },
+  "description": {
+    "zh-CN": "一页书纸从画面一侧绕书脊翻过来盖住画面，停留后接着翻走；可以连翻几页。",
+    "en": "A book page turns over from one side of the frame around its spine to cover the frame, then keeps turning away after the hold; several pages can flip in a row."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["items", "book", "page"],
+  "groups": [
+    { "key": "page", "label": { "zh-CN": "书页", "en": "Page" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    {
+      "key": "direction",
+      "type": "enum",
+      "label": { "zh-CN": "翻的方向", "en": "Direction" },
+      "hint": { "zh-CN": "纸往哪边翻；进入和退出朝同一个方向翻", "en": "Which way the pages turn; in and out turn the same way" },
+      "group": "page",
+      "default": "rightToLeft",
+      "options": [
+        { "value": "rightToLeft", "label": { "zh-CN": "从右往左（往后翻）", "en": "Right to left (forward)" } },
+        { "value": "leftToRight", "label": { "zh-CN": "从左往右（往前翻）", "en": "Left to right (back)" } },
+        { "value": "bottomToTop", "label": { "zh-CN": "从下往上", "en": "Bottom to top" } },
+        { "value": "topToBottom", "label": { "zh-CN": "从上往下", "en": "Top to bottom" } }
+      ]
+    },
+    { "key": "pages", "type": "integer", "label": { "zh-CN": "页数", "en": "Pages" }, "hint": { "zh-CN": "进入和退出各连着翻几页，一页接一页错开起步", "en": "How many pages flip in a row on the way in and out, each starting a little after the last" }, "group": "page", "default": 1, "min": 1, "max": 5 },
+    { "key": "curl", "type": "number", "label": { "zh-CN": "卷曲", "en": "Curl" }, "hint": { "zh-CN": "翻到一半时纸弯得多厉害；0 是硬纸板", "en": "How much the paper bends mid-turn; 0 is stiff card" }, "group": "page", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "pageTint", "type": "color", "label": { "zh-CN": "纸的颜色", "en": "Paper tint" }, "hint": { "zh-CN": "乘在书页上；白色是原样", "en": "Multiplied onto the page; white keeps it as is" }, "group": "page", "default": "#FFFFFF" },
+    { "key": "easing", "type": "easing", "label": { "zh-CN": "缓动", "en": "Easing" }, "group": "timing", "default": "cubicInOut" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.7, "min": 0.2, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 0.2, "min": 0, "max": 3 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.7, "min": 0.2, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "翻页音效", "en": "Page turn sound" }, "hint": { "zh-CN": "每页开始翻的时候", "en": "As each page starts to turn" }, "group": "sound", "default": "minecraft:item.book.page_turn" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+    ]
+  },
+  "presets": [
+    { "key": "riffle", "name": { "zh-CN": "连翻三页", "en": "Riffle three pages" }, "params": { "pages": 3, "inDuration": 1, "outDuration": 1 } },
+    { "key": "back", "name": { "zh-CN": "往前翻（回顾）", "en": "Turn back (recap)" }, "params": { "direction": "leftToRight", "pageTint": "#E8DCC0" } },
+    { "key": "calendar", "name": { "zh-CN": "日历式（从下往上、硬纸）", "en": "Calendar (bottom to top, stiff)" }, "params": { "direction": "bottomToTop", "curl": 0.05 } },
+    { "key": "soft", "name": { "zh-CN": "软纸慢翻", "en": "Soft and slow" }, "params": { "curl": 1, "inDuration": 1.4, "hold": 0.4, "outDuration": 1.4 } }
+  ],
+  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+}
