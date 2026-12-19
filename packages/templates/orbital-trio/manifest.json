@@ -7,8 +7,8 @@
     "en": "Orbital trio"
   },
   "description": {
-    "zh-CN": "三个斜着看的方块一个接一个转着弹出来：先到的往左让，三个排成一行停着，最后从右往左先后收成一点。",
-    "en": "Three blocks seen at an angle spin in one after another, the earlier ones sliding left to make room; they hold in a row, then shrink away right to left."
+    "zh-CN": "带弓、问号和剑标记的三个木箱依次弹出，前面的箱子向左让位，最后从右到左收回。",
+    "en": "Three crates marked with a bow, a question mark and a sword pop in, slide left to make room, then shrink away from right to left."
   },
   "license": "MIT",
   "category": "overlay",
@@ -55,11 +55,7 @@
         "en": "First block"
       },
       "group": "content",
-      "default": "minecraft:fletching_table",
-      "hint": {
-        "zh-CN": "按方块画（立方体，带面明暗）",
-        "en": "Drawn as blocks (shaded cubes)"
-      }
+      "default": "minecraft:barrel"
     },
     {
       "key": "item2",
@@ -79,7 +75,159 @@
         "en": "Third block"
       },
       "group": "content",
-      "default": "minecraft:smithing_table"
+      "default": "minecraft:barrel"
+    },
+    {
+      "key": "details",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "木桶包角与标牌",
+        "en": "Barrel brackets and signs"
+      },
+      "group": "content",
+      "default": true
+    },
+    {
+      "key": "leftMark",
+      "type": "item",
+      "label": {
+        "zh-CN": "左箱标记",
+        "en": "Left mark"
+      },
+      "group": "content",
+      "default": "minecraft:bow",
+      "visibleWhen": {
+        "key": "details",
+        "equals": true
+      }
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "label": {
+        "zh-CN": "中箱标记",
+        "en": "Center mark"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "?",
+        "en": "?"
+      },
+      "visibleWhen": {
+        "key": "details",
+        "equals": true
+      },
+      "maxLength": 4
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "标记字体",
+        "en": "Label font"
+      },
+      "group": "content",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "details",
+        "equals": true
+      }
+    },
+    {
+      "key": "rightMark",
+      "type": "item",
+      "label": {
+        "zh-CN": "右箱标记",
+        "en": "Right mark"
+      },
+      "group": "content",
+      "default": "minecraft:iron_sword",
+      "visibleWhen": {
+        "key": "details",
+        "equals": true
+      }
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "标记颜色",
+        "en": "Mark color"
+      },
+      "group": "look",
+      "default": "#c8c1bc",
+      "visibleWhen": {
+        "key": "details",
+        "equals": true
+      }
+    },
+    {
+      "key": "leftTrim",
+      "type": "color",
+      "label": {
+        "zh-CN": "左箱包角",
+        "en": "Left brackets"
+      },
+      "group": "look",
+      "default": "#42d1b4",
+      "visibleWhen": {
+        "key": "details",
+        "equals": true
+      }
+    },
+    {
+      "key": "rightTrim",
+      "type": "color",
+      "label": {
+        "zh-CN": "右箱包角",
+        "en": "Right brackets"
+      },
+      "group": "look",
+      "default": "#ed1035",
+      "visibleWhen": {
+        "key": "details",
+        "equals": true
+      }
+    },
+    {
+      "key": "radius",
+      "type": "integer",
+      "label": {
+        "zh-CN": "展开距离",
+        "en": "Spread"
+      },
+      "group": "look",
+      "default": 78,
+      "min": 42,
+      "max": 120
+    },
+    {
+      "key": "flatten",
+      "type": "number",
+      "label": {
+        "zh-CN": "俯视幅度",
+        "en": "Viewing angle"
+      },
+      "group": "look",
+      "default": 0.42,
+      "min": 0.25,
+      "max": 0.8,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "运动模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
     },
     {
       "key": "scale",
@@ -89,8 +237,8 @@
         "en": "Scale"
       },
       "hint": {
-        "zh-CN": "1 时方块边长约为画高的 18%",
-        "en": "At 1 each block edge is about 18% of the frame height"
+        "zh-CN": "1 时箱体投影约为画高的 22%。",
+        "en": "At 1, each crate spans about 22% of the frame height."
       },
       "group": "look",
       "default": 1,
@@ -103,12 +251,12 @@
       "key": "thickness",
       "type": "number",
       "label": {
-        "zh-CN": "厚度",
-        "en": "Thickness"
+        "zh-CN": "替换物品厚度",
+        "en": "Item thickness"
       },
       "hint": {
-        "zh-CN": "按物品原来厚度的倍数",
-        "en": "As a multiple of the item's own thickness"
+        "zh-CN": "替换为有挤出厚度的物品时生效。",
+        "en": "Applies to replacement items with an extruded model."
       },
       "group": "look",
       "default": 1,
@@ -125,7 +273,7 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0,
+      "default": 0.55,
       "min": 0,
       "max": 1,
       "step": 0.05,
@@ -139,7 +287,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 1.725,
+      "default": 1.9,
       "min": 0.2,
       "max": 3
     },
@@ -150,12 +298,8 @@
         "zh-CN": "停留",
         "en": "Hold"
       },
-      "hint": {
-        "zh-CN": "三个排成一行停着的时间",
-        "en": "How long the row holds"
-      },
       "group": "timing",
-      "default": 1.567,
+      "default": 1.5666666666666667,
       "min": 0.2,
       "max": 12
     },
@@ -167,7 +311,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.358,
+      "default": 0.43333333333333335,
       "min": 0.2,
       "max": 3
     },
@@ -175,12 +319,12 @@
       "key": "sound",
       "type": "sound",
       "label": {
-        "zh-CN": "出现音效",
-        "en": "Appear sound"
+        "zh-CN": "弹出与收回音效",
+        "en": "Pop sound"
       },
       "hint": {
-        "zh-CN": "每件出现时各响一次",
-        "en": "Plays once as each item appears"
+        "zh-CN": "随三次入场和三次收回播放。",
+        "en": "Plays on the three arrivals and three departures."
       },
       "group": "sound",
       "default": "minecraft:entity.item.pickup"
@@ -244,6 +388,17 @@
         "item1": "minecraft:diamond_ore",
         "item2": "minecraft:gold_ore",
         "item3": "minecraft:emerald_ore"
+      }
+    },
+    {
+      "key": "broad",
+      "name": {
+        "zh-CN": "宽距平视",
+        "en": "Wide and low"
+      },
+      "params": {
+        "radius": 108,
+        "flatten": 0.3
       }
     }
   ],
