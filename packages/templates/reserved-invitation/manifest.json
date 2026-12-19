@@ -1,0 +1,1117 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.reserved-invitation",
+  "version": "1.0.0",
+  "name": { "zh-CN": "预留席入队", "en": "Reserved Invitation" },
+  "description": { "zh-CN": "赛事队伍向上滚动，新头像弹入主队第五席，一道斜光掠过整排头像。", "en": "Team rows scroll up as the invited player pops into the fifth slot and a glint sweeps across the main team." },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "player",
+    "text",
+    "team"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": { "zh-CN": "主队与新成员", "en": "Main team and invitee" }
+    },
+    {
+      "key": "heading",
+      "label": { "zh-CN": "两行标题", "en": "Headings" }
+    },
+    {
+      "key": "row1",
+      "label": { "zh-CN": "第 1 队", "en": "Team 1" },
+      "collapsed": true
+    },
+    {
+      "key": "row2",
+      "label": { "zh-CN": "第 2 队", "en": "Team 2" },
+      "collapsed": true
+    },
+    {
+      "key": "row3",
+      "label": { "zh-CN": "第 3 队", "en": "Team 3" },
+      "collapsed": true
+    },
+    {
+      "key": "row4",
+      "label": { "zh-CN": "第 4 队", "en": "Team 4" },
+      "collapsed": true
+    },
+    {
+      "key": "row5",
+      "label": { "zh-CN": "第 5 队", "en": "Team 5" },
+      "collapsed": true
+    },
+    {
+      "key": "row6",
+      "label": { "zh-CN": "第 6 队", "en": "Team 6" },
+      "collapsed": true
+    },
+    {
+      "key": "row7",
+      "label": { "zh-CN": "第 7 队", "en": "Team 7" },
+      "collapsed": true
+    },
+    {
+      "key": "row9",
+      "label": { "zh-CN": "第 9 队", "en": "Team 9" },
+      "collapsed": true
+    },
+    {
+      "key": "row10",
+      "label": { "zh-CN": "第 10 队", "en": "Team 10" },
+      "collapsed": true
+    },
+    {
+      "key": "look",
+      "label": { "zh-CN": "画面", "en": "Appearance" },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": { "zh-CN": "时间", "en": "Timing" }
+    },
+    {
+      "key": "audio",
+      "label": { "zh-CN": "音效", "en": "Sound" },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "team",
+      "type": "text",
+      "group": "content",
+      "label": { "zh-CN": "主队名称", "en": "Main team" },
+      "default": { "zh-CN": "MAIN TEAM", "en": "MAIN TEAM" },
+      "maxLength": 40
+    },
+    {
+      "key": "member",
+      "type": "text",
+      "group": "content",
+      "label": { "zh-CN": "新成员名", "en": "Invitee name" },
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "hint": { "zh-CN": "留空时只显示队名。填写后，头像入席时将名字加在队名右边。", "en": "Leave blank for the team name alone. A name appears beside it as the invitee joins." }
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "group": "content",
+      "label": { "zh-CN": "新成员皮肤", "en": "Invitee skin" },
+      "default": { "source": "default", "model": "wide" },
+      "hint": { "zh-CN": "使用皮肤的正面和帽层。留在默认选项时读取本机资源栈。", "en": "Shows the front of the face and hat. The default uses the local resource stack." }
+    },
+    {
+      "key": "seal",
+      "type": "color",
+      "group": "content",
+      "label": { "zh-CN": "主队框与队名", "en": "Main frame and label" },
+      "default": "#6B10ED",
+      "palette": "chat"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "group": "content",
+      "label": { "zh-CN": "队名与成员字体", "en": "Team and member font" },
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "row8skin1",
+      "type": "skin",
+      "group": "content",
+      "label": { "zh-CN": "主队第 1 席", "en": "Main team slot 1" },
+      "default": { "source": "default", "model": "wide" }
+    },
+    {
+      "key": "row8skin2",
+      "type": "skin",
+      "group": "content",
+      "label": { "zh-CN": "主队第 2 席", "en": "Main team slot 2" },
+      "default": { "source": "default", "model": "wide" }
+    },
+    {
+      "key": "row8skin3",
+      "type": "skin",
+      "group": "content",
+      "label": { "zh-CN": "主队第 3 席", "en": "Main team slot 3" },
+      "default": { "source": "default", "model": "wide" }
+    },
+    {
+      "key": "row8skin4",
+      "type": "skin",
+      "group": "content",
+      "label": { "zh-CN": "主队第 4 席", "en": "Main team slot 4" },
+      "default": { "source": "default", "model": "wide" }
+    },
+    {
+      "key": "headline",
+      "type": "text",
+      "group": "heading",
+      "label": { "zh-CN": "上行标题", "en": "Upper heading" },
+      "default": { "zh-CN": "EVENT", "en": "EVENT" },
+      "maxLength": 14
+    },
+    {
+      "key": "headlineFont",
+      "type": "font",
+      "group": "heading",
+      "label": { "zh-CN": "上行字体", "en": "Upper font" },
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "gold",
+      "type": "color",
+      "group": "heading",
+      "label": { "zh-CN": "上行文字", "en": "Upper lettering" },
+      "default": "#F6CA58",
+      "palette": "chat"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "group": "heading",
+      "label": { "zh-CN": "下行标题", "en": "Lower heading" },
+      "default": { "zh-CN": "TEAMS", "en": "TEAMS" },
+      "maxLength": 14
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "group": "heading",
+      "label": { "zh-CN": "下行字体", "en": "Lower font" },
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "white",
+      "type": "color",
+      "group": "heading",
+      "label": { "zh-CN": "下行文字", "en": "Lower lettering" },
+      "default": "#FFFFFF",
+      "palette": "chat"
+    },
+    {
+      "key": "team1",
+      "type": "text",
+      "group": "row1",
+      "label": { "zh-CN": "队名 1", "en": "Team 1 name" },
+      "default": { "zh-CN": "TEAM 1", "en": "TEAM 1" },
+      "maxLength": 40
+    },
+    {
+      "key": "color1",
+      "type": "color",
+      "group": "row1",
+      "label": { "zh-CN": "第 1 队框与队名", "en": "Team 1 frame and label" },
+      "default": "#FA111C",
+      "palette": "chat"
+    },
+    {
+      "key": "count1",
+      "type": "integer",
+      "group": "row1",
+      "label": { "zh-CN": "第 1 队人数", "en": "Team 1 size" },
+      "default": 2,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row1skin1",
+      "type": "skin",
+      "group": "row1",
+      "label": { "zh-CN": "第 1 队第 1 席", "en": "Team 1 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count1",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row1skin2",
+      "type": "skin",
+      "group": "row1",
+      "label": { "zh-CN": "第 1 队第 2 席", "en": "Team 1 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count1",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row1skin3",
+      "type": "skin",
+      "group": "row1",
+      "label": { "zh-CN": "第 1 队第 3 席", "en": "Team 1 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count1",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row1skin4",
+      "type": "skin",
+      "group": "row1",
+      "label": { "zh-CN": "第 1 队第 4 席", "en": "Team 1 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count1",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row1skin5",
+      "type": "skin",
+      "group": "row1",
+      "label": { "zh-CN": "第 1 队第 5 席", "en": "Team 1 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count1",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team2",
+      "type": "text",
+      "group": "row2",
+      "label": { "zh-CN": "队名 2", "en": "Team 2 name" },
+      "default": { "zh-CN": "TEAM 2", "en": "TEAM 2" },
+      "maxLength": 40
+    },
+    {
+      "key": "color2",
+      "type": "color",
+      "group": "row2",
+      "label": { "zh-CN": "第 2 队框与队名", "en": "Team 2 frame and label" },
+      "default": "#EEFC12",
+      "palette": "chat"
+    },
+    {
+      "key": "count2",
+      "type": "integer",
+      "group": "row2",
+      "label": { "zh-CN": "第 2 队人数", "en": "Team 2 size" },
+      "default": 3,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row2skin1",
+      "type": "skin",
+      "group": "row2",
+      "label": { "zh-CN": "第 2 队第 1 席", "en": "Team 2 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count2",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row2skin2",
+      "type": "skin",
+      "group": "row2",
+      "label": { "zh-CN": "第 2 队第 2 席", "en": "Team 2 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count2",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row2skin3",
+      "type": "skin",
+      "group": "row2",
+      "label": { "zh-CN": "第 2 队第 3 席", "en": "Team 2 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count2",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row2skin4",
+      "type": "skin",
+      "group": "row2",
+      "label": { "zh-CN": "第 2 队第 4 席", "en": "Team 2 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count2",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row2skin5",
+      "type": "skin",
+      "group": "row2",
+      "label": { "zh-CN": "第 2 队第 5 席", "en": "Team 2 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count2",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team3",
+      "type": "text",
+      "group": "row3",
+      "label": { "zh-CN": "队名 3", "en": "Team 3 name" },
+      "default": { "zh-CN": "TEAM 3", "en": "TEAM 3" },
+      "maxLength": 40
+    },
+    {
+      "key": "color3",
+      "type": "color",
+      "group": "row3",
+      "label": { "zh-CN": "第 3 队框与队名", "en": "Team 3 frame and label" },
+      "default": "#40FF14",
+      "palette": "chat"
+    },
+    {
+      "key": "count3",
+      "type": "integer",
+      "group": "row3",
+      "label": { "zh-CN": "第 3 队人数", "en": "Team 3 size" },
+      "default": 0,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row3skin1",
+      "type": "skin",
+      "group": "row3",
+      "label": { "zh-CN": "第 3 队第 1 席", "en": "Team 3 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count3",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row3skin2",
+      "type": "skin",
+      "group": "row3",
+      "label": { "zh-CN": "第 3 队第 2 席", "en": "Team 3 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count3",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row3skin3",
+      "type": "skin",
+      "group": "row3",
+      "label": { "zh-CN": "第 3 队第 3 席", "en": "Team 3 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count3",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row3skin4",
+      "type": "skin",
+      "group": "row3",
+      "label": { "zh-CN": "第 3 队第 4 席", "en": "Team 3 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count3",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row3skin5",
+      "type": "skin",
+      "group": "row3",
+      "label": { "zh-CN": "第 3 队第 5 席", "en": "Team 3 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count3",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team4",
+      "type": "text",
+      "group": "row4",
+      "label": { "zh-CN": "队名 4", "en": "Team 4 name" },
+      "default": { "zh-CN": "TEAM 4", "en": "TEAM 4" },
+      "maxLength": 40
+    },
+    {
+      "key": "color4",
+      "type": "color",
+      "group": "row4",
+      "label": { "zh-CN": "第 4 队框与队名", "en": "Team 4 frame and label" },
+      "default": "#14FF94",
+      "palette": "chat"
+    },
+    {
+      "key": "count4",
+      "type": "integer",
+      "group": "row4",
+      "label": { "zh-CN": "第 4 队人数", "en": "Team 4 size" },
+      "default": 5,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row4skin1",
+      "type": "skin",
+      "group": "row4",
+      "label": { "zh-CN": "第 4 队第 1 席", "en": "Team 4 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count4",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row4skin2",
+      "type": "skin",
+      "group": "row4",
+      "label": { "zh-CN": "第 4 队第 2 席", "en": "Team 4 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count4",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row4skin3",
+      "type": "skin",
+      "group": "row4",
+      "label": { "zh-CN": "第 4 队第 3 席", "en": "Team 4 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count4",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row4skin4",
+      "type": "skin",
+      "group": "row4",
+      "label": { "zh-CN": "第 4 队第 4 席", "en": "Team 4 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count4",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row4skin5",
+      "type": "skin",
+      "group": "row4",
+      "label": { "zh-CN": "第 4 队第 5 席", "en": "Team 4 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count4",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team5",
+      "type": "text",
+      "group": "row5",
+      "label": { "zh-CN": "队名 5", "en": "Team 5 name" },
+      "default": { "zh-CN": "TEAM 5", "en": "TEAM 5" },
+      "maxLength": 40
+    },
+    {
+      "key": "color5",
+      "type": "color",
+      "group": "row5",
+      "label": { "zh-CN": "第 5 队框与队名", "en": "Team 5 frame and label" },
+      "default": "#199EDB",
+      "palette": "chat"
+    },
+    {
+      "key": "count5",
+      "type": "integer",
+      "group": "row5",
+      "label": { "zh-CN": "第 5 队人数", "en": "Team 5 size" },
+      "default": 5,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row5skin1",
+      "type": "skin",
+      "group": "row5",
+      "label": { "zh-CN": "第 5 队第 1 席", "en": "Team 5 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count5",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row5skin2",
+      "type": "skin",
+      "group": "row5",
+      "label": { "zh-CN": "第 5 队第 2 席", "en": "Team 5 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count5",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row5skin3",
+      "type": "skin",
+      "group": "row5",
+      "label": { "zh-CN": "第 5 队第 3 席", "en": "Team 5 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count5",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row5skin4",
+      "type": "skin",
+      "group": "row5",
+      "label": { "zh-CN": "第 5 队第 4 席", "en": "Team 5 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count5",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row5skin5",
+      "type": "skin",
+      "group": "row5",
+      "label": { "zh-CN": "第 5 队第 5 席", "en": "Team 5 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count5",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team6",
+      "type": "text",
+      "group": "row6",
+      "label": { "zh-CN": "队名 6", "en": "Team 6 name" },
+      "default": { "zh-CN": "TEAM 6", "en": "TEAM 6" },
+      "maxLength": 40
+    },
+    {
+      "key": "color6",
+      "type": "color",
+      "group": "row6",
+      "label": { "zh-CN": "第 6 队框与队名", "en": "Team 6 frame and label" },
+      "default": "#3912E7",
+      "palette": "chat"
+    },
+    {
+      "key": "count6",
+      "type": "integer",
+      "group": "row6",
+      "label": { "zh-CN": "第 6 队人数", "en": "Team 6 size" },
+      "default": 2,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row6skin1",
+      "type": "skin",
+      "group": "row6",
+      "label": { "zh-CN": "第 6 队第 1 席", "en": "Team 6 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count6",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row6skin2",
+      "type": "skin",
+      "group": "row6",
+      "label": { "zh-CN": "第 6 队第 2 席", "en": "Team 6 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count6",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row6skin3",
+      "type": "skin",
+      "group": "row6",
+      "label": { "zh-CN": "第 6 队第 3 席", "en": "Team 6 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count6",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row6skin4",
+      "type": "skin",
+      "group": "row6",
+      "label": { "zh-CN": "第 6 队第 4 席", "en": "Team 6 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count6",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row6skin5",
+      "type": "skin",
+      "group": "row6",
+      "label": { "zh-CN": "第 6 队第 5 席", "en": "Team 6 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count6",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team7",
+      "type": "text",
+      "group": "row7",
+      "label": { "zh-CN": "队名 7", "en": "Team 7 name" },
+      "default": { "zh-CN": "TEAM 7", "en": "TEAM 7" },
+      "maxLength": 40
+    },
+    {
+      "key": "color7",
+      "type": "color",
+      "group": "row7",
+      "label": { "zh-CN": "第 7 队框与队名", "en": "Team 7 frame and label" },
+      "default": "#C700E8",
+      "palette": "chat"
+    },
+    {
+      "key": "count7",
+      "type": "integer",
+      "group": "row7",
+      "label": { "zh-CN": "第 7 队人数", "en": "Team 7 size" },
+      "default": 4,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row7skin1",
+      "type": "skin",
+      "group": "row7",
+      "label": { "zh-CN": "第 7 队第 1 席", "en": "Team 7 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count7",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row7skin2",
+      "type": "skin",
+      "group": "row7",
+      "label": { "zh-CN": "第 7 队第 2 席", "en": "Team 7 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count7",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row7skin3",
+      "type": "skin",
+      "group": "row7",
+      "label": { "zh-CN": "第 7 队第 3 席", "en": "Team 7 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count7",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row7skin4",
+      "type": "skin",
+      "group": "row7",
+      "label": { "zh-CN": "第 7 队第 4 席", "en": "Team 7 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count7",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row7skin5",
+      "type": "skin",
+      "group": "row7",
+      "label": { "zh-CN": "第 7 队第 5 席", "en": "Team 7 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count7",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team9",
+      "type": "text",
+      "group": "row9",
+      "label": { "zh-CN": "队名 9", "en": "Team 9 name" },
+      "default": { "zh-CN": "TEAM 9", "en": "TEAM 9" },
+      "maxLength": 40
+    },
+    {
+      "key": "color9",
+      "type": "color",
+      "group": "row9",
+      "label": { "zh-CN": "第 9 队框与队名", "en": "Team 9 frame and label" },
+      "default": "#E90798",
+      "palette": "chat"
+    },
+    {
+      "key": "count9",
+      "type": "integer",
+      "group": "row9",
+      "label": { "zh-CN": "第 9 队人数", "en": "Team 9 size" },
+      "default": 3,
+      "min": 0,
+      "max": 5,
+      "ui": "slider"
+    },
+    {
+      "key": "row9skin1",
+      "type": "skin",
+      "group": "row9",
+      "label": { "zh-CN": "第 9 队第 1 席", "en": "Team 9 slot 1" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count9",
+        "in": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row9skin2",
+      "type": "skin",
+      "group": "row9",
+      "label": { "zh-CN": "第 9 队第 2 席", "en": "Team 9 slot 2" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count9",
+        "in": [2, 3, 4, 5]
+      }
+    },
+    {
+      "key": "row9skin3",
+      "type": "skin",
+      "group": "row9",
+      "label": { "zh-CN": "第 9 队第 3 席", "en": "Team 9 slot 3" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count9",
+        "in": [3, 4, 5]
+      }
+    },
+    {
+      "key": "row9skin4",
+      "type": "skin",
+      "group": "row9",
+      "label": { "zh-CN": "第 9 队第 4 席", "en": "Team 9 slot 4" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count9",
+        "in": [4, 5]
+      }
+    },
+    {
+      "key": "row9skin5",
+      "type": "skin",
+      "group": "row9",
+      "label": { "zh-CN": "第 9 队第 5 席", "en": "Team 9 slot 5" },
+      "default": { "source": "default", "model": "wide" },
+      "visibleWhen": {
+        "key": "count9",
+        "in": [5]
+      }
+    },
+    {
+      "key": "team10",
+      "type": "text",
+      "group": "row10",
+      "label": { "zh-CN": "队名 10", "en": "Team 10 name" },
+      "default": { "zh-CN": "TEAM 10", "en": "TEAM 10" },
+      "maxLength": 40
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "group": "look",
+      "label": { "zh-CN": "动态模糊", "en": "Motion blur" },
+      "default": true,
+      "controlsMotionBlur": true,
+      "hint": { "zh-CN": "标准或更高画质导出，快门角大于 0°。", "en": "Use Standard export quality or higher with a positive shutter angle." }
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "group": "look",
+      "label": { "zh-CN": "列表位置", "en": "Roster position" },
+      "default": "center",
+      "options": [
+        {
+          "value": "topLeft",
+          "label": { "zh-CN": "左上", "en": "Top left" }
+        },
+        {
+          "value": "top",
+          "label": { "zh-CN": "上", "en": "Top" }
+        },
+        {
+          "value": "topRight",
+          "label": { "zh-CN": "右上", "en": "Top right" }
+        },
+        {
+          "value": "left",
+          "label": { "zh-CN": "左", "en": "Left" }
+        },
+        {
+          "value": "center",
+          "label": { "zh-CN": "居中", "en": "Center" }
+        },
+        {
+          "value": "right",
+          "label": { "zh-CN": "右", "en": "Right" }
+        },
+        {
+          "value": "bottomLeft",
+          "label": { "zh-CN": "左下", "en": "Bottom left" }
+        },
+        {
+          "value": "bottom",
+          "label": { "zh-CN": "下", "en": "Bottom" }
+        },
+        {
+          "value": "bottomRight",
+          "label": { "zh-CN": "右下", "en": "Bottom right" }
+        }
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "group": "look",
+      "label": { "zh-CN": "列表缩放", "en": "Roster scale" },
+      "default": 1,
+      "min": 0.5,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider",
+      "hint": { "zh-CN": "放大至标题和边角完整可见的最大尺寸。", "en": "Enlargement stops when the title and corners reach the canvas bounds." }
+    },
+    {
+      "key": "margin",
+      "type": "integer",
+      "group": "look",
+      "label": { "zh-CN": "停靠边距", "en": "Edge inset" },
+      "default": 48,
+      "min": 12,
+      "max": 96,
+      "unit": "px",
+      "visibleWhen": {
+        "key": "anchor",
+        "not": "center"
+      }
+    },
+    {
+      "key": "backdrop",
+      "type": "color",
+      "group": "look",
+      "label": { "zh-CN": "背景中心", "en": "Background center" },
+      "default": "#505050",
+      "palette": "chat"
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "group": "look",
+      "label": { "zh-CN": "背景方格种子", "en": "Background tile seed" },
+      "default": 17
+    },
+    {
+      "key": "shine",
+      "type": "boolean",
+      "group": "look",
+      "label": { "zh-CN": "主队扫光", "en": "Main team sheen" },
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "group": "timing",
+      "label": { "zh-CN": "展开", "en": "Reveal" },
+      "default": 0.6666666666666666,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "group": "timing",
+      "label": { "zh-CN": "滚动与入队", "en": "Scroll and join" },
+      "default": 2.3,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "group": "timing",
+      "label": { "zh-CN": "收束", "en": "Close" },
+      "default": 0.7333333333333333,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "easing",
+      "type": "easing",
+      "group": "timing",
+      "label": { "zh-CN": "入席缩放缓动", "en": "Arrival scale easing" },
+      "default": "linear",
+      "hint": { "zh-CN": "线性按原片节奏播放，其他曲线调整放大速度。", "en": "Linear follows the measured timing. Other curves adjust the pop speed." }
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "group": "audio",
+      "label": { "zh-CN": "展开音效", "en": "Reveal sound" },
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "group": "audio",
+      "label": { "zh-CN": "展开音量", "en": "Reveal volume" },
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "joinSound",
+      "type": "sound",
+      "group": "audio",
+      "label": { "zh-CN": "入队音效", "en": "Join sound" },
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "joinVolume",
+      "type": "number",
+      "group": "audio",
+      "label": { "zh-CN": "入队音量", "en": "Join volume" },
+      "default": 0.38,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "shineSound",
+      "type": "sound",
+      "group": "audio",
+      "label": { "zh-CN": "扫光音效", "en": "Sheen sound" },
+      "default": "minecraft:entity.experience_orb.pickup",
+      "visibleWhen": {
+        "key": "shine",
+        "equals": true
+      }
+    },
+    {
+      "key": "shineVolume",
+      "type": "number",
+      "group": "audio",
+      "label": { "zh-CN": "扫光音量", "en": "Sheen volume" },
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "shine",
+        "equals": true
+      }
+    },
+    {
+      "key": "closeSound",
+      "type": "sound",
+      "group": "audio",
+      "label": { "zh-CN": "收束音效", "en": "Close sound" },
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "closeVolume",
+      "type": "number",
+      "group": "audio",
+      "label": { "zh-CN": "收束音量", "en": "Close volume" },
+      "default": 0.28,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": { "zh-CN": "展开", "en": "Reveal" }
+      },
+      {
+        "param": "hold",
+        "label": { "zh-CN": "滚动与入队", "en": "Scroll and join" }
+      },
+      {
+        "param": "outDuration",
+        "label": { "zh-CN": "收束", "en": "Close" }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": { "zh-CN": "标准演示", "en": "Standard take" },
+      "params": {}
+    },
+    {
+      "key": "copper",
+      "name": { "zh-CN": "铜色请柬", "en": "Copper invitation" },
+      "params": {
+        "seal": "#A16C4E"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
