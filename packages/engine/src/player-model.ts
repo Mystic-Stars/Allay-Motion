@@ -10,6 +10,7 @@
 // - 部件的转动：先移到枢轴，再按 Z、Y、X 的顺序转（角度为弧度时 rotation = Rz·Ry·Rx）。
 // - 整个人：缩放 0.9375，模型空间往上挪 1.501 格后翻转到 y 朝上（脚底在原点），身体朝向 0 时正面朝 +z（南）。
 // - 明暗：两个方向光，亮度 = min(1, (max(0, L0·n) + max(0, L1·n)) × 0.6 + 0.4)，在 sRGB 里乘；贴图透明度 < 0.1 的像素不画（外套的空处）。
+import { markLayer } from './shaders/scene';
 import type { PartRotation, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { attachArmor, poseElytra } from './player-armor';
@@ -442,5 +443,5 @@ export async function createPlayerHandle(
     syncHandSlots(slots);
   };
   setPose(opts?.pose ?? {});
-  return { object: model.object, setPose, idleArms };
+  return { object: markLayer(model.object, 'entities', 'minecraft:player'), setPose, idleArms };
 }
