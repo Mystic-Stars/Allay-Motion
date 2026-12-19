@@ -1,6 +1,7 @@
 // 应用的核心命令表：快捷键（6.7）、命令面板（6.4，Ctrl+K）和顶栏菜单都从注册表读，这张表在启动时注册进去（app/core.tsx）。
 // 命令的形状见 app/registry.ts（docs/code-editing-and-mcp-plan.md H2）：带参数的命令声明 input 的 zod schema，
 // 执行一律经 dispatch（先校验参数）。
+import { isCoverActive } from '../cover/commands';
 import { editTime, seekEditTime } from '../animation/composition';
 import { nextCue, prevCue, randomSeed } from '@allay/ui/editor';
 import {
@@ -136,7 +137,7 @@ export const CORE_COMMANDS: AnyCommand[] = [
   { id: 'openProject', titleKey: key('openProject'), shortcut: 'Ctrl+O', category: 'file', icon: FolderOpen, effect: 'destructive', run: () => void openProject() },
   { id: 'saveProject', titleKey: key('saveProject'), shortcut: 'Ctrl+S', category: 'file', icon: FloppyDisk, effect: 'write', run: () => void saveProject() },
   { id: 'saveProjectAs', titleKey: key('saveProjectAs'), shortcut: 'Ctrl+Shift+S', category: 'file', icon: FloppyDiskBack, effect: 'write', run: () => void saveProject(true) },
-  { id: 'export', titleKey: key('export'), shortcut: 'Ctrl+E', category: 'export', icon: Export, effect: 'read', run: () => useUiStore.getState().openExport(), enabled: ready },
+  { id: 'export', titleKey: key('export'), shortcut: 'Ctrl+E', category: 'export', icon: Export, effect: 'read', run: () => (isCoverActive() ? useUiStore.getState().openDialog('coverExport') : useUiStore.getState().openExport()), enabled: ready },
   { id: 'palette', titleKey: key('palette'), shortcut: 'Ctrl+K', category: 'view', icon: Command, effect: 'read', hideInPalette: true, run: () => useUiStore.getState().openDialog('palette') },
   { id: 'searchTemplates', titleKey: key('searchTemplates'), shortcut: 'Ctrl+F', category: 'templates', icon: MagnifyingGlass, effect: 'read', run: focusTemplateSearch },
   { id: 'toggleLeft', titleKey: key('toggleLeft'), shortcut: 'Ctrl+B', category: 'view', icon: SidebarSimple, effect: 'read', run: () => layout.toggleLeft() },

@@ -389,6 +389,17 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           <Row label={t('anim.props.shadow')}>
             <BooleanField value={r.shadow} onChange={(v) => set({ shadow: v })} label={t('anim.props.shadow')} />
           </Row>
+          <Row label={t('anim.props.outline')}>
+            <div className="flex h-7 items-center gap-2">
+              <Switch checked={!!r.outline} onCheckedChange={(on) => set(on ? { outline: '#000000', outlineWidth: 1 } : { outline: undefined, outlineWidth: undefined })} aria-label={t('anim.props.outline')} data-testid="anim-text-outline" />
+              {r.outline && <ColorField value={r.outline} onChange={(v) => set({ outline: v })} label={t('anim.props.outlineColor')} testId="anim-text-outline-color" />}
+            </div>
+          </Row>
+          {r.outline && (
+            <Row label={t('anim.props.outlineWidth')}>
+              <ScrubNumberField value={r.outlineWidth ?? 0} min={0} max={16} step={0.25} label={t('anim.props.outlineWidth')} testId="anim-text-outline-width" onChange={(v) => set({ outlineWidth: v >= 0.25 ? v : undefined })} />
+            </Row>
+          )}
           <Row label={t('anim.props.align')}>
             <EnumField value={r.align} label={t('anim.props.align')} options={(['left', 'center', 'right'] as const).map((a) => ({ value: a, label: t(`anim.props.aligns.${a}`) }))} onChange={(v) => set({ align: v })} />
           </Row>

@@ -50,6 +50,10 @@ const api = {
     reveal: invoke(IPC.export.reveal),
     copyDiagnostics: invoke(IPC.export.copyDiagnostics),
   },
+  cover: {
+    save: invoke(IPC.cover.save),
+    reveal: invoke(IPC.cover.reveal),
+  },
   resources: {
     layers: invoke(IPC.resources.layers),
     stamp: invoke(IPC.resources.stamp),

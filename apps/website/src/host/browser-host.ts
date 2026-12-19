@@ -230,6 +230,14 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         await navigator.clipboard?.writeText(text).catch(() => undefined);
       },
     },
+    // 封面的保存要写本机文件（docs/cover-maker.md 6），网页里只提示下载桌面版
+    cover: {
+      save: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
+      reveal: async () => desktopOnly('files'),
+    },
     resources: {
       layers: async () => resourceState(),
       stamp: async () => STAMP,

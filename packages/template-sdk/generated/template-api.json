@@ -1309,6 +1309,13 @@
           "doc": "描边画几个方向（有描边时才有用）：8（默认）是周围一圈 8 个方向，发光墨囊告示牌的画法；\n4 是上下左右各偏 1 个字体像素，字形的外角缺一个像素，游戏画经验等级数字的画法。别的值抛 RangeError"
         },
         {
+          "name": "outlineWidth",
+          "kind": "property",
+          "optional": true,
+          "signature": "outlineWidth?: number;",
+          "doc": "粗描边的宽度（字体像素，0–16；有描边颜色时才有用）。给了大于 0 的值时，描边按输出像素画成一圈连续、圆滑的外轮廓\n（到正文的欧氏距离不超过这个宽度的地方），不再是 outlineDirections 的若干份偏移；不画阴影。不给或 0 时是原来的画法。\n视频封面的粗描边标题用它（docs/cover-maker.md 4）"
+        },
+        {
           "name": "crisp",
           "kind": "property",
           "optional": true,

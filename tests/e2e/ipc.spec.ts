@@ -97,6 +97,16 @@ const MALFORMED: Record<string, unknown[][]> = {
   // 格式合法但不存在（或没有完成）的任务也拒绝：只能显示这个进程里导出完成的文件
   'export.reveal': [[], ['C:\\Windows\\win.ini'], ['../x'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'x']],
   'export.copyDiagnostics': [[], [''], [42], ['x'.repeat(20_001)], [{ text: 'x' }], ['x', 'y']],
+  // 封面（docs/cover-maker.md 6）：字节要和格式的文件头相符，文件名不能带路径；reveal 只认这个进程里保存过的封面
+  'cover.save': [
+    [],
+    [{ format: 'png' }],
+    [{ format: 'gif', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: 'x' }],
+    [{ format: 'png', bytes: new Uint8Array(16), suggestedName: 'x' }],
+    [{ format: 'png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: '..\\x' }],
+    [{ format: 'png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: 'x', path: 'C:\\Windows\\x.png' }],
+  ],
+  'cover.reveal': [[], ['C:\\Windows\\win.ini'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301']],
   'resources.layers': [[1], ['all']],
   'resources.stamp': [[1]],
   'resources.read': [
@@ -369,7 +379,7 @@ test('T-ARC-6 每个 IPC 方法都拒绝畸形参数，未授权的路径读不�
         );
         const expected = method === 'codeWindow.send'
           ? /^rejected: .*untrusted sender$/
-          : /^rejected: .*(invalid arguments|unknown file reference|unknown export job|unknown project handle|expected a File)/;
+          : /^rejected: .*(invalid arguments|unknown file reference|unknown export job|unknown cover|unknown project handle|expected a File)/;
         expect(outcome, `${method}(${JSON.stringify(args).slice(0, 80)})`).toMatch(expected);
       }
     }
