@@ -50,6 +50,7 @@ export function newCoverDoc(name: string, output: { width: number; height: numbe
           size: wide ? 22 : 20,
           color: '#FFE14D',
           outline: '#1A1A1A',
+          outlineWidth: 1.5,
           // 描边已经够醒目；原版式阴影再叠一层会发糊
           shadow: false,
           align: 'center',

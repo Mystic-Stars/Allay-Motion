@@ -15,6 +15,8 @@ import { COVER_MAX_EDGE, COVER_PRESETS, coverDimension, CoverSaveSchema, DEFAULT
 import { IPC_ARGS } from '../../apps/desktop/src/shared/ipc-contract';
 import { encodePng } from '../../apps/desktop/src/renderer/features/cover/png';
 import { pos, runAnimation } from './helpers/anim-runtime';
+import { distanceToInk, scaleNearest, strokeMargin, strokeRgba } from '../../packages/engine/src/stroke-text';
+import { MAX_OUTLINE_WIDTH, resolveStyle } from '../../packages/engine/src/text';
 
 const inflate = async (z: Uint8Array) => new Uint8Array(inflateSync(z));
 const LABELS = { background: 'BG', block: 'Block', title: 'Title', titleText: 'HELLO' };
@@ -253,5 +255,74 @@ describe('T-COVER-5 主进程保存', () => {
     const { svc } = service({ pickPath: async () => join(dir, 'missing', 'x.png') });
     expect(await svc.save({ format: 'png', bytes: await png(), suggestedName: 'x' })).toEqual({ ok: false, error: 'write-failed' });
     expect(readdirSync(dir)).toEqual([]);
+  });
+});
+
+describe('T-COVER-7 粗描边（TextOptions.outlineWidth）', () => {
+  /** 一个 6×6 的白色方块放在 20×20 的透明画布中间 */
+  const square = () => {
+    const W = 20;
+    const H = 20;
+    const data = new Uint8Array(W * H * 4);
+    for (let y = 7; y < 13; y++)
+      for (let x = 7; x < 13; x++) data.set([255, 255, 255, 255], (y * W + x) * 4);
+    return { data, W, H };
+  };
+
+  it('距离变换是精确的欧氏距离', () => {
+    const inside = new Uint8Array(25);
+    inside[12] = 1; // 5×5 的正中
+    const d = distanceToInk(inside, 5, 5);
+    expect(d[12]).toBe(0);
+    expect(d[14]).toBe(2);
+    expect(d[0]).toBeCloseTo(Math.SQRT2 * 2, 10);
+  });
+
+  it('描边连续、圆角：离正文 r 以内全不透明，r + 1 以外全透明，角上按欧氏距离收圆；正文颜色不变', () => {
+    const r = 3;
+    const out = strokeRgba(square(), [0, 0, 0], r);
+    const m = strokeMargin(r);
+    expect(out.W).toBe(20 + 2 * m);
+    const at = (x: number, y: number) => out.data.subarray(((y + m) * out.W + x + m) * 4, ((y + m) * out.W + x + m) * 4 + 4);
+    // 到方块的距离（像素中心）
+    const dist = (x: number, y: number) => Math.hypot(Math.max(0, 7 - x, x - 12), Math.max(0, 7 - y, y - 12));
+    for (let y = -m; y < 20 + m; y++)
+      for (let x = -m; x < 20 + m; x++) {
+        const d = dist(x, y);
+        const a = at(x, y)[3]!;
+        if (d <= r) expect(a, `(${x},${y}) d=${d}`).toBe(255);
+        if (d >= r + 1) expect(a, `(${x},${y}) d=${d}`).toBe(0);
+      }
+    // 正中仍是白色正文，描边是黑色
+    expect([...at(10, 10)]).toEqual([255, 255, 255, 255]);
+    expect([...at(5, 10)]).toEqual([0, 0, 0, 255]);
+    // 角上是圆的：对角方向 (r, r) 的偏移已经超出 r + 1，不是方角
+    expect(at(12 + r, 12 + r)[3]).toBe(0);
+    // 同样的输入同样的输出
+    expect(Buffer.from(strokeRgba(square(), [0, 0, 0], r).data).equals(Buffer.from(out.data))).toBe(true);
+  });
+
+  it('最近邻放大保持像素感', () => {
+    const big = scaleNearest(square(), 3);
+    expect([big.W, big.H]).toEqual([60, 60]);
+    expect(big.data[(21 * 60 + 21) * 4 + 3]).toBe(255);
+    expect(big.data[(20 * 60 + 20) * 4 + 3]).toBe(0);
+  });
+
+  it('向后兼容：不给 outlineWidth 时样式（也是缓存键）不变；没有描边颜色时忽略；超过上限按上限；非数字抛错', () => {
+    expect(resolveStyle({ text: 'a', size: 1, outline: '#000000' }).style).toEqual({ bold: false, italic: false, underline: false, strikethrough: false, shadow: false, outline: '#000000' });
+    expect(resolveStyle({ text: 'a', size: 1, outlineWidth: 2 }).style).not.toHaveProperty('outlineWidth');
+    expect(resolveStyle({ text: 'a', size: 1, outline: '#000000', outlineWidth: 0 }).style).not.toHaveProperty('outlineWidth');
+    expect(resolveStyle({ text: 'a', size: 1, outline: '#000000', outlineWidth: 2 }).style.outlineWidth).toBe(2);
+    expect(resolveStyle({ text: 'a', size: 1, outline: '#000000', outlineWidth: 99 }).style.outlineWidth).toBe(MAX_OUTLINE_WIDTH);
+    expect(() => resolveStyle({ text: 'a', size: 1, outline: '#000000', outlineWidth: Number.NaN })).toThrow(RangeError);
+  });
+
+  it('动画文档的 outlineWidth 原样交给 ctx.text.create；没有描边颜色时不传', async () => {
+    const doc = (fields: Record<string, unknown>) => AnimationDocSchema.parse({ ...newAnimationDoc('A', 'B'), layers: [{ id: 't', name: 'T', type: 'text', text: 'Hi', props: {}, ...fields }] });
+    expect((await runAnimation(doc({ outline: '#000000', outlineWidth: 1.5 }))).textOptions[0]).toMatchObject({ outline: '#000000', outlineWidth: 1.5 });
+    expect((await runAnimation(doc({ outlineWidth: 1.5 }))).textOptions[0]).not.toHaveProperty('outlineWidth');
+    expect(AnimationDocSchema.safeParse({ ...newAnimationDoc('A', 'B'), layers: [{ id: 't', name: 'T', type: 'text', text: 'Hi', props: {}, outline: '#000000', outlineWidth: 40 }] }).success).toBe(false);
+    expect(newCoverDoc('C', DEFAULT_COVER_SIZE, LABELS).layers.find((l) => l.type === 'text')).toMatchObject({ outline: '#1A1A1A', outlineWidth: 1.5, shadow: false });
   });
 });

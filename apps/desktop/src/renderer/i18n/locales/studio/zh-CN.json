@@ -427,7 +427,8 @@
       "shadowRadius": "投影柔化",
       "shadowRadiusShort": "柔",
       "outline": "描边",
-      "outlineColor": "描边颜色"
+      "outlineColor": "描边颜色",
+      "outlineWidth": "描边宽度"
     },
     "role": {
       "pig": "猪",
@@ -783,6 +784,7 @@
     "errors": {
       "render": "封面没能渲染出来。",
       "write": "文件没能写入，请检查文件夹后重试。"
-    }
+    },
+    "create": "创建封面"
   }
 }
