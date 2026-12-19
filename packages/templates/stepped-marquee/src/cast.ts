@@ -199,10 +199,10 @@ export function cast(ctx: SetupContext, style: LetterStyle) {
         object.matrix.elements[12] = transform.x;
         object.matrix.elements[4] = transform.slope;
         object.matrix.elements[8] = transform.zSlope;
-        object.matrixWorldNeedsUpdate = true;
         // 阴影属于字面，抵消竖直下移与 Z 向透视对阴影中心的二次横移。
         if (drop) drop.position.x = -drop.position.z * transform.zSlope - drop.position.y * transform.slope;
       }
+      group.updateMatrixWorld(true);
     },
     dispose() { for (const resource of owned) resource.dispose(); },
   };
