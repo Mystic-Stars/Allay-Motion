@@ -1,0 +1,79 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-boss-intro",
+  "version": "1.0.0",
+  "name": { "zh-CN": "Boss 登场", "en": "Boss Intro" },
+  "description": { "zh-CN": "《我的世界：地下城》风格的登场标题。画面压暗，名字和称号从侧面划入，金线展开，顶部亮起分段血条。", "en": "A Minecraft Dungeons style introduction. The scene dims as a name and epithet sweep in, a gold rule opens and a segmented health bar appears above." },
+  "license": "GPL-3.0-only",
+  "category": "title",
+  "tags": ["dungeons", "title", "boss", "hud"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "登场内容", "en": "Introduction" } },
+    { "key": "style", "label": { "zh-CN": "字体与配色", "en": "Typography and colors" }, "collapsed": true },
+    { "key": "bar", "label": { "zh-CN": "顶部血条", "en": "Health bar" }, "collapsed": true },
+    { "key": "motion", "label": { "zh-CN": "光效", "en": "Lighting" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "位置与大小", "en": "Placement and size" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "generation", "type": "enum", "label": { "zh-CN": "代际", "en": "Generation" }, "group": "content", "default": "1", "options": [
+      { "value": "1", "label": { "zh-CN": "一代", "en": "First" } },
+      { "value": "2", "label": { "zh-CN": "二代（试排）", "en": "Second (draft)" } }
+    ] },
+    { "key": "name", "type": "text", "label": { "zh-CN": "Boss 名字", "en": "Boss name" }, "group": "content", "default": { "zh-CN": "腐化大锅", "en": "Corrupted Cauldron" }, "maxLength": 60 },
+    { "key": "epithet", "type": "text", "label": { "zh-CN": "称号", "en": "Epithet" }, "group": "content", "default": { "zh-CN": "湿地的守卫", "en": "Guardian of the Marsh" }, "maxLength": 72, "hint": { "zh-CN": "留空可隐藏称号。", "en": "Leave blank to hide the epithet." } },
+    { "key": "side", "type": "enum", "label": { "zh-CN": "入场方向", "en": "Enter from" }, "group": "content", "default": "left", "options": [
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } }
+    ] },
+    { "key": "portrait", "type": "texture", "label": { "zh-CN": "Boss 立绘", "en": "Boss portrait" }, "group": "content", "default": "", "allowFile": true, "hint": { "zh-CN": "可选图片。横屏放在来向一侧，方屏和竖屏放在文字上方。", "en": "Optional image. Appears on the entry side in landscape and above the text in square and portrait layouts." } },
+    { "key": "withBar", "type": "boolean", "label": { "zh-CN": "显示顶部血条", "en": "Show health bar" }, "group": "content", "default": true, "hint": { "zh-CN": "金线展开后出现。关闭时名字卡停留到退场。", "en": "Appears after the rule opens. Turn off to keep the title until the exit." } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "名字字体", "en": "Name font" }, "group": "style", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "epithetFont", "type": "font", "label": { "zh-CN": "称号字体", "en": "Epithet font" }, "group": "style", "default": { "family": "embedded:sans", "bold": true, "shadow": true }, "visibleWhen": { "key": "epithet", "not": "" } },
+    { "key": "nameColor", "type": "color", "label": { "zh-CN": "名字颜色", "en": "Name color" }, "group": "style", "default": "#FFFFFF", "palette": "chat" },
+    { "key": "accent", "type": "color", "label": { "zh-CN": "称号与装饰线", "en": "Epithet and rule" }, "group": "style", "default": "#F3CD4E", "palette": "dye" },
+    { "key": "phases", "type": "integer", "label": { "zh-CN": "阶段数", "en": "Health phases" }, "group": "bar", "default": 3, "min": 1, "max": 6, "step": 1, "ui": "slider", "visibleWhen": { "key": "withBar", "equals": true }, "hint": { "zh-CN": "白点均分血条，单阶段隐藏白点。", "en": "White dots separate phases. A single phase hides the dots." } },
+    { "key": "barScale", "type": "number", "label": { "zh-CN": "血条缩放", "en": "Health bar scale" }, "group": "bar", "default": 1, "min": 0.5, "max": 1.7, "step": 0.05, "ui": "slider", "unit": "×", "visibleWhen": { "key": "withBar", "equals": true } },
+    { "key": "barFont", "type": "font", "label": { "zh-CN": "血条名字字体", "en": "Health bar font" }, "group": "bar", "default": { "family": "embedded:default", "shadow": true }, "visibleWhen": { "key": "withBar", "equals": true } },
+    { "key": "barNameColor", "type": "color", "label": { "zh-CN": "血条名字颜色", "en": "Health bar name color" }, "group": "bar", "default": "#FFFFFF", "palette": "chat", "visibleWhen": { "key": "withBar", "equals": true } },
+    { "key": "barFill", "type": "texture", "label": { "zh-CN": "血条填充", "en": "Health fill" }, "group": "bar", "default": "allay:dungeons/boss/bar_fill", "allowFile": true, "visibleWhen": { "key": "withBar", "equals": true } },
+    { "key": "barTick", "type": "texture", "label": { "zh-CN": "分段圆点", "en": "Phase dot" }, "group": "bar", "default": "allay:dungeons/boss/bar_tick", "allowFile": true, "visibleWhen": { "key": "withBar", "equals": true } },
+    { "key": "dim", "type": "number", "label": { "zh-CN": "压暗强度", "en": "Dimming" }, "group": "motion", "default": 0.67, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "shade", "type": "color", "label": { "zh-CN": "暗角底色", "en": "Vignette tint" }, "group": "motion", "default": "#130D19", "palette": "dye", "visibleWhen": { "key": "dim", "not": 0 } },
+    { "key": "particles", "type": "boolean", "label": { "zh-CN": "光屑", "en": "Sparks" }, "group": "motion", "default": true },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "光屑种子", "en": "Spark seed" }, "group": "motion", "default": 24, "visibleWhen": { "key": "particles", "equals": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "画面位置", "en": "Placement" }, "group": "layout", "default": "center", "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottom", "label": { "zh-CN": "下方", "en": "Bottom" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "名字卡缩放", "en": "Title scale" }, "group": "layout", "default": 1.18, "min": 0.4, "max": 2.5, "step": 0.01, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "名字卡边距", "en": "Title margin" }, "group": "layout", "default": 38, "min": 0, "max": 180, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "侧滑与展开", "en": "Slide and unfold" }, "group": "timing", "default": 0.92, "min": 0.3, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留与血条登场", "en": "Hold and health reveal" }, "group": "timing", "default": 2.65, "min": 0.4, "max": 22 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.62, "min": 0.15, "max": 4 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "登场低音", "en": "Boss sting" }, "group": "sound", "default": "minecraft:event.raid.horn", "hint": { "zh-CN": "在名字落位、金线开始展开时播放。", "en": "Plays as the name settles and the rule begins to open." } },
+    { "key": "pitch", "type": "number", "label": { "zh-CN": "音高倍率", "en": "Pitch multiplier" }, "group": "sound", "default": 0.72, "min": 0.5, "max": 1.5, "step": 0.01, "unit": "×", "ui": "slider", "visibleWhen": { "key": "sound", "not": null } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.75, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "sound", "not": null } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "登场", "en": "Enter" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退场", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "cauldron", "name": { "zh-CN": "一代 · 三阶段", "en": "First · Three phases" }, "params": { "generation": "1", "phases": 3, "withBar": true } },
+    { "key": "solo", "name": { "zh-CN": "一代 · 仅名字卡", "en": "First · Title only" }, "params": { "generation": "1", "name": { "zh-CN": "熔岩巨像", "en": "Cinder Colossus" }, "epithet": { "zh-CN": "沉睡的铸炉", "en": "The Sleeping Forge" }, "side": "right", "withBar": false, "accent": "#FFA455", "sound": "minecraft:entity.wither.spawn", "pitch": 0.8 } },
+    { "key": "second", "name": { "zh-CN": "二代试排 · 冰谷守卫", "en": "Second draft · Frostvale Guard" }, "params": { "generation": "2", "name": { "zh-CN": "冰谷守卫", "en": "Frostvale Guard" }, "epithet": { "zh-CN": "风雪中的哨兵", "en": "Sentinel of the Storm" }, "phases": 4, "side": "right", "accent": "#8BDCFF", "shade": "#071827", "hold": 3.4 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "nameFont": { "family": "embedded:uniform", "shadow": true, "bold": true }, "epithetFont": { "family": "embedded:uniform", "shadow": true, "bold": true }, "barFont": { "family": "embedded:uniform", "shadow": true } } }
+  ]
+}

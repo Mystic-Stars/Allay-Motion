@@ -20,6 +20,7 @@ import {
   type EnchantEntry,
   type EnchantSymbol,
   ENCHANT_SYMBOLS,
+  parseEnchant,
   petalOffsets,
   pointPetalTexture,
 } from './enchant';
@@ -79,23 +80,18 @@ export function barSegments(bar: PanelBar, width: number, u: number): { value: n
   return { value: v * width, deltaStart: v * width, delta: len * width, up: false };
 }
 
-export type SlotState = { kind: 'empty' } | { kind: 'options'; options: EnchantEntry[] } | { kind: 'chosen'; entry: EnchantEntry };
+export type SlotState = { kind: 'empty' } | { kind: 'options'; options: (EnchantEntry | null)[] } | { kind: 'chosen'; entry: EnchantEntry };
 
-/** 一个附魔槽的参数（“符号,等级,名字”用“|”隔开最多三个；一个且等级 ≥ 1 是已选；空行是空槽） */
+/** 左、右、下各占一位。空白和 - 占位，只有一个非空项且等级 ≥ 1 时为已选。 */
 export function parseSlot(line: string): SlotState {
-  const parts = line
-    .split('|')
-    .map((s) => s.trim())
-    .filter((s) => s !== '' && s !== '-');
-  if (parts.length === 0) return { kind: 'empty' };
-  const entries = parts.slice(0, 3).map((p, i) => {
-    const bits = p.split(/[,，]/).map((s) => s.trim());
-    const sym = (ENCHANT_SYMBOLS as readonly string[]).includes(bits[0] ?? '') ? (bits[0] as EnchantSymbol) : ENCHANT_SYMBOLS[i % ENCHANT_SYMBOLS.length]!;
-    const lv = Number.parseInt(bits[1] ?? '', 10);
-    return { symbol: sym, level: Number.isFinite(lv) ? Math.min(3, Math.max(0, lv)) : 0, name: bits.slice(2).join(',') };
+  const options = line.split('|', 3).map((part, i) => {
+    const value = part.trim();
+    return value === '' || value === '-' ? null : parseEnchant(value, i);
   });
+  const entries = options.filter((entry) => entry !== null);
+  if (entries.length === 0) return { kind: 'empty' };
   if (entries.length === 1 && entries[0]!.level >= 1) return { kind: 'chosen', entry: entries[0]! };
-  return { kind: 'options', options: entries };
+  return { kind: 'options', options };
 }
 
 export interface ItemPanelOptions {
@@ -126,6 +122,8 @@ export const REVEAL = { header: 0, row: 0.07, bars: 0.35, barFill: 0.5, enchant:
 export interface ItemPanel {
   /** 面板左上角在原点（y 向下的界面坐标换算成舞台坐标后），调用方摆位置 */
   root: Object3D;
+  /** 按原速到所有元素淡入完毕、属性条填满所需的秒数 */
+  readonly revealDuration: number;
   /** since：从开始出场算的秒数（< 0 时全藏）；alpha：整体不透明度 */
   update(since: number, alpha: number): void;
   /** 选中的附魔槽外圈光（D017 用；i 是槽号，a 是强度） */
@@ -317,6 +315,7 @@ export function createItemPanel(ctx: SetupContext, k: number, o: ItemPanelOption
       pq.commit();
       parts.push({ at: sat, set: (a) => pq.setOpacity(a) });
       st.options.slice(0, 3).forEach((opt, j) => {
+        if (!opt) return;
         const [dx, dy] = offs[j + 1]!;
         const oq = q(1, iconOf(opt.symbol), 0.22);
         oq.rect(0, cx + dx - P, cy + dy - P, 2 * P, 2 * P);
@@ -353,6 +352,7 @@ export function createItemPanel(ctx: SetupContext, k: number, o: ItemPanelOption
 
   return {
     root: gui.root,
+    revealDuration: Math.max(barAt + REVEAL.barFill, ...parts.map((p) => p.at + REVEAL.fade)),
     update(since, alpha) {
       for (const p of parts) p.set(alpha * clamp01((since - p.at) / REVEAL.fade));
       const u = clamp01((since - barAt) / REVEAL.barFill);

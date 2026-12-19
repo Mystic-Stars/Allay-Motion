@@ -1,0 +1,80 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-loot-beam",
+  "version": "1.0.0",
+  "name": { "zh-CN": "掉落光柱", "en": "Loot Beam" },
+  "description": { "zh-CN": "《我的世界：地下城》风格的物品抛落后在稀有度光柱里旋转悬浮，靠近时浮出名字与战力。", "en": "A Minecraft Dungeons style drop arcs to the ground and spins in a beam colored by rarity. Its name and power appear as you approach." },
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": ["dungeons", "items", "particles", "loot"],
+  "groups": [
+    { "key": "loot", "label": { "zh-CN": "掉落物", "en": "Loot" } },
+    { "key": "label", "label": { "zh-CN": "名牌", "en": "Nameplate" } },
+    { "key": "motion", "label": { "zh-CN": "运动与光效", "en": "Motion and light" } },
+    { "key": "layout", "label": { "zh-CN": "位置与地面", "en": "Placement and ground" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "声音", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "generation", "type": "enum", "label": { "zh-CN": "代际", "en": "Generation" }, "group": "loot", "default": "1", "hint": { "zh-CN": "二代试用较细的光束，镜头沿用一代。", "en": "The second layout uses a narrower beam and the same camera." }, "options": [
+      { "value": "1", "label": { "zh-CN": "一代", "en": "First" } },
+      { "value": "2", "label": { "zh-CN": "二代（试排）", "en": "Second (draft)" } }
+    ] },
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "group": "loot", "default": "minecraft:diamond_sword", "hint": { "zh-CN": "从已启用的资源中读取三维模型，缺失时显示四角空框。", "en": "Loads the 3D model from enabled resources. Four corner marks indicate a missing model." } },
+    { "key": "rarity", "type": "enum", "label": { "zh-CN": "稀有度", "en": "Rarity" }, "group": "loot", "default": "unique", "hint": { "zh-CN": "控制光柱颜色、光点数量和落地声的音高。", "en": "Controls beam color, mote count and landing pitch." }, "options": [
+      { "value": "common", "label": { "zh-CN": "普通", "en": "Common" } },
+      { "value": "rare", "label": { "zh-CN": "稀有", "en": "Rare" } },
+      { "value": "unique", "label": { "zh-CN": "独特", "en": "Unique" } }
+    ] },
+    { "key": "gilded", "type": "boolean", "label": { "zh-CN": "镀金", "en": "Gilded" }, "group": "loot", "default": false, "hint": { "zh-CN": "在原稀有度光柱两侧增加金色细束。", "en": "Adds gold shafts along the edges of the rarity beam." } },
+    { "key": "showLabel", "type": "boolean", "label": { "zh-CN": "靠近时显示名牌", "en": "Show nameplate on approach" }, "group": "label", "default": true },
+    { "key": "name", "type": "text", "label": { "zh-CN": "物品名", "en": "Item name" }, "group": "label", "default": { "zh-CN": "钻石剑", "en": "Diamond Sword" }, "maxLength": 60, "visibleWhen": { "key": "showLabel", "equals": true } },
+    { "key": "power", "type": "integer", "label": { "zh-CN": "战力", "en": "Power" }, "group": "label", "default": 28, "min": 0, "max": 9999, "ui": "field", "visibleWhen": { "key": "showLabel", "equals": true } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "名称字体", "en": "Name font" }, "group": "label", "default": { "family": "minecraft:default", "bold": true, "shadow": true }, "visibleWhen": { "key": "showLabel", "equals": true } },
+    { "key": "powerFont", "type": "font", "label": { "zh-CN": "战力字体", "en": "Power font" }, "group": "label", "default": { "family": "embedded:sans", "bold": true }, "visibleWhen": { "key": "showLabel", "equals": true } },
+    { "key": "source", "type": "enum", "label": { "zh-CN": "抛出方向", "en": "Launch side" }, "group": "motion", "default": "left", "options": [
+      { "value": "left", "label": { "zh-CN": "从左后方", "en": "From back left" } },
+      { "value": "right", "label": { "zh-CN": "从右后方", "en": "From back right" } }
+    ] },
+    { "key": "bounce", "type": "number", "label": { "zh-CN": "回弹高度", "en": "Bounce height" }, "group": "motion", "default": 1, "min": 0, "max": 2, "step": 0.05, "unit": "×", "ui": "slider", "hint": { "zh-CN": "设为零可以关闭触地后的短跳。", "en": "Set to zero to skip the small hop after landing." } },
+    { "key": "spin", "type": "number", "label": { "zh-CN": "自转速度", "en": "Spin speed" }, "group": "motion", "default": 0.26, "min": -1, "max": 1, "step": 0.01, "unit": "r/s", "ui": "slider", "hint": { "zh-CN": "负值反向旋转。", "en": "Negative values reverse the spin." } },
+    { "key": "particles", "type": "boolean", "label": { "zh-CN": "光点", "en": "Light motes" }, "group": "motion", "default": true, "hint": { "zh-CN": "稀有、独特和镀金物品带光点，独特物品额外带十字闪星。", "en": "Rare, unique and gilded items release motes. Unique items also emit starbursts." } },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "光点种子", "en": "Mote seed" }, "group": "motion", "default": 13, "visibleWhen": { "key": "particles", "equals": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "画面位置", "en": "Placement" }, "group": "layout", "default": "center", "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottom", "label": { "zh-CN": "下方", "en": "Bottom" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "整体缩放", "en": "Scale" }, "group": "layout", "default": 1.35, "min": 0.4, "max": 2.5, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 44, "min": 0, "max": 180, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "showFloor", "type": "boolean", "label": { "zh-CN": "显示地面结构", "en": "Show ground structure" }, "group": "layout", "default": false },
+    { "key": "structure", "type": "structure", "label": { "zh-CN": "地面结构", "en": "Ground structure" }, "group": "layout", "default": "minecraft:trial_chambers/chamber/chamber_1", "allowImport": true, "visibleWhen": { "key": "showFloor", "equals": true }, "hint": { "zh-CN": "选平顶结构，顶部中心对准落点。缺少结构时只显示地面光圈。", "en": "Choose a flat top. Its center aligns with the landing spot. A missing structure leaves the light pool visible." } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "抛落与升光", "en": "Toss and beam rise" }, "group": "timing", "default": 0.9, "min": 0.25, "max": 4 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "悬浮", "en": "Hover" }, "group": "timing", "default": 3, "min": 0.3, "max": 23 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "收束", "en": "Retract" }, "group": "timing", "default": 0.5, "min": 0.12, "max": 3 },
+    { "key": "labelDelay", "type": "duration", "label": { "zh-CN": "靠近延迟", "en": "Approach delay" }, "group": "timing", "default": 0.32, "min": 0, "max": 6, "visibleWhen": { "key": "showLabel", "equals": true }, "hint": { "zh-CN": "从悬浮开始计时，最多占悬浮时间的 65%。", "en": "Starts when hovering begins and takes up to 65% of the hover time." } },
+    { "key": "dropSound", "type": "sound", "label": { "zh-CN": "落地声", "en": "Landing sound" }, "group": "sound", "default": "minecraft:entity.item.pickup", "hint": { "zh-CN": "触地时响起，独特或镀金物品带一声轻回音。", "en": "Plays at impact with a lighter echo for unique or gilded drops." } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.72, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "dropSound", "not": null } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "抛落与升光", "en": "Toss and rise" } },
+      { "param": "hold", "label": { "zh-CN": "悬浮", "en": "Hover" } },
+      { "param": "outDuration", "label": { "zh-CN": "收束", "en": "Retract" } }
+    ]
+  },
+  "presets": [
+    { "key": "common", "name": { "zh-CN": "一代 · 普通铁剑", "en": "First · Common Iron Sword" }, "params": { "generation": "1", "item": "minecraft:iron_sword", "name": { "zh-CN": "铁剑", "en": "Iron Sword" }, "power": 6, "rarity": "common", "gilded": false, "bounce": 0.65 } },
+    { "key": "rare", "name": { "zh-CN": "一代 · 稀有弓", "en": "First · Rare Bow" }, "params": { "generation": "1", "item": "minecraft:bow", "name": { "zh-CN": "弓", "en": "Bow" }, "power": 18, "rarity": "rare", "gilded": false, "source": "right" } },
+    { "key": "unique", "name": { "zh-CN": "一代 · 独特钻石剑", "en": "First · Unique Diamond Sword" }, "params": { "generation": "1", "item": "minecraft:diamond_sword", "name": { "zh-CN": "钻石剑", "en": "Diamond Sword" }, "power": 28, "rarity": "unique", "gilded": false } },
+    { "key": "gilded", "name": { "zh-CN": "一代 · 镀金金斧", "en": "First · Gilded Golden Axe" }, "params": { "generation": "1", "item": "minecraft:golden_axe", "name": { "zh-CN": "金斧", "en": "Golden Axe" }, "power": 54, "rarity": "rare", "gilded": true, "spin": 0.19 } },
+    { "key": "second", "name": { "zh-CN": "二代试排 · 三叉戟", "en": "Second draft · Trident" }, "params": { "generation": "2", "item": "minecraft:trident", "name": { "zh-CN": "三叉戟", "en": "Trident" }, "power": 42, "rarity": "unique", "source": "right", "spin": -0.22 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "nameFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "powerFont": { "family": "embedded:uniform", "bold": true } } }
+  ]
+}

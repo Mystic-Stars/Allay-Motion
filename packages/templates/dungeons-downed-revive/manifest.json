@@ -1,0 +1,76 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-downed-revive",
+  "version": "1.0.0",
+  "name": { "zh-CN": "倒下与复活", "en": "Downed & Revive" },
+  "description": { "zh-CN": "《我的世界：地下城》风格的红色暗角与复活倒计时圈，可演示队友救援或全队倒下后的生命扣减。", "en": "A Minecraft Dungeons style downed overlay with a red vignette, a revive countdown, a teammate rescue or a team defeat with a life lost." },
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": ["dungeons", "ui", "coop", "hud"],
+  "groups": [
+    { "key": "event", "label": { "zh-CN": "倒下状态", "en": "Downed state" } },
+    { "key": "text", "label": { "zh-CN": "画面文字", "en": "Text" } },
+    { "key": "fonts", "label": { "zh-CN": "字体", "en": "Fonts" }, "collapsed": true },
+    { "key": "look", "label": { "zh-CN": "暗角与布局", "en": "Vignette and placement" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "声音", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "generation", "type": "enum", "label": { "zh-CN": "代际", "en": "Generation" }, "group": "event", "default": "1", "hint": { "zh-CN": "二代试排使用较小的救援圈和生命条。", "en": "The second layout uses a smaller revive ring and life counter." }, "options": [
+      { "value": "1", "label": { "zh-CN": "一代", "en": "First" } },
+      { "value": "2", "label": { "zh-CN": "二代（试排）", "en": "Second (draft)" } }
+    ] },
+    { "key": "mode", "type": "enum", "label": { "zh-CN": "倒下状态", "en": "Outcome" }, "group": "event", "default": "revive", "options": [
+      { "value": "solo", "label": { "zh-CN": "单人倒下", "en": "Solo down" } },
+      { "value": "revive", "label": { "zh-CN": "被救起", "en": "Revived" } },
+      { "value": "team", "label": { "zh-CN": "全队倒下", "en": "Team down" } }
+    ] },
+    { "key": "livesFrom", "type": "integer", "label": { "zh-CN": "起始生命", "en": "Starting lives" }, "group": "event", "default": 3, "min": 0, "max": 6, "ui": "slider", "visibleWhen": { "key": "mode", "equals": "team" } },
+    { "key": "livesTo", "type": "integer", "label": { "zh-CN": "剩余生命", "en": "Remaining lives" }, "group": "event", "default": 2, "min": 0, "max": 6, "ui": "slider", "visibleWhen": { "key": "mode", "equals": "team" } },
+    { "key": "playerName", "type": "text", "label": { "zh-CN": "玩家名", "en": "Player name" }, "group": "text", "default": { "zh-CN": "玩家", "en": "Player" }, "maxLength": 60, "visibleWhen": { "key": "mode", "in": ["solo", "revive"] } },
+    { "key": "downText", "type": "text", "label": { "zh-CN": "等待提示", "en": "Waiting message" }, "group": "text", "default": { "zh-CN": "等待救援", "en": "Waiting for help" }, "maxLength": 60, "visibleWhen": { "key": "mode", "in": ["solo", "revive"] } },
+    { "key": "reviveText", "type": "text", "label": { "zh-CN": "救援提示", "en": "Rescue message" }, "group": "text", "default": { "zh-CN": "正在复活", "en": "Reviving" }, "maxLength": 60, "visibleWhen": { "key": "mode", "equals": "revive" } },
+    { "key": "savedText", "type": "text", "label": { "zh-CN": "复活提示", "en": "Revived message" }, "group": "text", "default": { "zh-CN": "已复活", "en": "Revived" }, "maxLength": 60, "visibleWhen": { "key": "mode", "equals": "revive" } },
+    { "key": "failTitle", "type": "text", "label": { "zh-CN": "失败标题", "en": "Defeat title" }, "group": "text", "default": { "zh-CN": "任务失败", "en": "MISSION FAILED" }, "maxLength": 60, "visibleWhen": { "key": "mode", "equals": "team" } },
+    { "key": "livesText", "type": "text", "label": { "zh-CN": "生命计数标题", "en": "Life counter label" }, "group": "text", "default": { "zh-CN": "剩余生命", "en": "Lives left" }, "maxLength": 40, "visibleWhen": { "key": "mode", "equals": "team" } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "姓名字体", "en": "Name font" }, "group": "fonts", "default": { "family": "minecraft:default", "bold": true, "shadow": true }, "visibleWhen": { "key": "mode", "in": ["solo", "revive"] } },
+    { "key": "timerFont", "type": "font", "label": { "zh-CN": "倒计时字体", "en": "Timer font" }, "group": "fonts", "default": { "family": "minecraft:default", "bold": true, "shadow": true }, "visibleWhen": { "key": "mode", "equals": "solo" } },
+    { "key": "statusFont", "type": "font", "label": { "zh-CN": "提示字体", "en": "Message font" }, "group": "fonts", "default": { "family": "embedded:sans", "bold": true }, "visibleWhen": { "key": "mode", "in": ["solo", "revive"] } },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "失败标题字体", "en": "Defeat title font" }, "group": "fonts", "default": { "family": "minecraft:default", "bold": true, "shadow": true }, "visibleWhen": { "key": "mode", "equals": "team" } },
+    { "key": "livesFont", "type": "font", "label": { "zh-CN": "生命计数字体", "en": "Life counter font" }, "group": "fonts", "default": { "family": "embedded:sans", "bold": true }, "visibleWhen": { "key": "mode", "equals": "team" } },
+    { "key": "vignette", "type": "texture", "label": { "zh-CN": "暗角图片", "en": "Vignette image" }, "group": "look", "default": "allay:dungeons/hud/low_health_vignette", "allowFile": true, "hint": { "zh-CN": "使用带透明通道的边缘图。留空时按画面边缘生成红色渐变。", "en": "Use an image with a transparent center. Leave it empty for a generated red vignette." } },
+    { "key": "redStrength", "type": "number", "label": { "zh-CN": "暗角强度", "en": "Vignette strength" }, "group": "look", "default": 0.95, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "dim", "type": "number", "label": { "zh-CN": "画面压暗", "en": "Background dimming" }, "group": "look", "default": 0.46, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "reviveColor", "type": "color", "label": { "zh-CN": "救援颜色", "en": "Rescue color" }, "group": "look", "default": "#73EF9E", "palette": "chat", "visibleWhen": { "key": "mode", "equals": "revive" } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "复活圈位置", "en": "Ring position" }, "group": "look", "default": "center", "visibleWhen": { "key": "mode", "in": ["solo", "revive"] }, "options": [
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } },
+      { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } },
+      { "value": "bottom", "label": { "zh-CN": "下方", "en": "Bottom" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "整体缩放", "en": "Scale" }, "group": "look", "default": 1, "min": 0.5, "max": 1.8, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "look", "default": 52, "min": 0, "max": 120, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "倒下与压暗", "en": "Fall and dim" }, "group": "timing", "default": 0.5, "min": 0.15, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "倒计时与救援", "en": "Countdown and rescue" }, "group": "timing", "default": 4, "min": 0.4, "max": 24, "hint": { "zh-CN": "单人时为倒计时时长，合作时包含等待、施救和复活反馈。", "en": "Sets the solo countdown or the combined wait, rescue and recovery time in co-op." } },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.5, "min": 0.12, "max": 3 },
+    { "key": "reviveAt", "type": "duration", "label": { "zh-CN": "开始施救前等待", "en": "Wait before rescue" }, "group": "timing", "default": 0.78, "min": 0, "max": 12, "visibleWhen": { "key": "mode", "equals": "revive" }, "hint": { "zh-CN": "从压暗结束起算。时间不足时先缩短等待。", "en": "Measured from the end of dimming. A short hold reduces this wait first." } },
+    { "key": "reviveTime", "type": "duration", "label": { "zh-CN": "施救时长", "en": "Revive time" }, "group": "timing", "default": 2.4, "min": 0.2, "max": 15, "visibleWhen": { "key": "mode", "equals": "revive" }, "hint": { "zh-CN": "绿色进度走满一圈所需时间。停留时间较短时会为完成提示留出时间。", "en": "Time to fill the green ring. Short holds reserve time for the completion message." } },
+    { "key": "downSound", "type": "sound", "label": { "zh-CN": "倒下声", "en": "Downed sound" }, "group": "sound", "default": "minecraft:entity.player.hurt", "hint": { "zh-CN": "在画面开始压暗时播放。", "en": "Plays as the screen starts to dim." } },
+    { "key": "reviveSound", "type": "sound", "label": { "zh-CN": "复活声", "en": "Revive sound" }, "group": "sound", "default": "minecraft:entity.player.levelup", "visibleWhen": { "key": "mode", "equals": "revive" }, "hint": { "zh-CN": "在救援进度填满时播放。", "en": "Plays when the revive ring is full." } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.78, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "倒下", "en": "Downed" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "solo", "name": { "zh-CN": "一代 · 单人倒计时", "en": "First · Solo countdown" }, "params": { "generation": "1", "mode": "solo", "hold": 5 } },
+    { "key": "revive", "name": { "zh-CN": "一代 · 队友救援", "en": "First · Teammate rescue" }, "params": { "generation": "1", "mode": "revive", "hold": 4, "reviveAt": 0.78, "reviveTime": 2.4 } },
+    { "key": "team", "name": { "zh-CN": "一代 · 全队倒下", "en": "First · Team down" }, "params": { "generation": "1", "mode": "team", "livesFrom": 3, "livesTo": 2, "hold": 2.6, "dim": 0.61 } },
+    { "key": "last-life", "name": { "zh-CN": "一代 · 最后一颗生命", "en": "First · Last life" }, "params": { "generation": "1", "mode": "team", "livesFrom": 1, "livesTo": 0, "hold": 3.2, "dim": 0.7 } },
+    { "key": "second", "name": { "zh-CN": "二代试排 · 快速救援", "en": "Second draft · Quick rescue" }, "params": { "generation": "2", "mode": "revive", "reviveAt": 0.25, "reviveTime": 1.7, "hold": 2.7 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "nameFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "timerFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "statusFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "titleFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "livesFont": { "family": "embedded:uniform", "bold": true, "shadow": true } } }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-item-details",
+  "version": "1.0.0",
+  "name": { "zh-CN": "物品详情", "en": "Item Details" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：背包里选中物品时右侧的详情面板——战力、稀有度、名字、属性、属性条（可以和身上那件比）、三个附魔槽和大物品图，逐行淡入。",
+    "en": "Minecraft Dungeons style: the item details panel from the inventory — power, rarity, name, stats, stat bars (optionally compared with your gear), three enchantment slots and a large item picture, revealed line by line."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons", "item", "inventory"],
+  "groups": [
+    { "key": "item", "label": { "zh-CN": "物品", "en": "Item" } },
+    { "key": "stats", "label": { "zh-CN": "属性", "en": "Stats" } },
+    { "key": "enchant", "label": { "zh-CN": "附魔", "en": "Enchantments" } },
+    { "key": "text", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "右上角的大图；用 Java 版的物品图标", "en": "The large picture at the top right; uses the Java Edition item icon" }, "group": "item", "default": "minecraft:diamond_sword", "visibleWhen": { "key": "art", "equals": true } },
+    { "key": "name", "type": "text", "label": { "zh-CN": "名字", "en": "Name" }, "group": "item", "default": { "zh-CN": "钻石剑", "en": "Diamond Sword" }, "maxLength": 60 },
+    { "key": "rarity", "type": "enum", "label": { "zh-CN": "稀有度", "en": "Rarity" }, "hint": { "zh-CN": "决定标签的颜色；标签上的字在下面改", "en": "Sets the tag color; the tag text is set below" }, "group": "item", "default": "rare", "options": [
+      { "value": "common", "label": { "zh-CN": "普通", "en": "Common" } },
+      { "value": "rare", "label": { "zh-CN": "稀有", "en": "Rare" } },
+      { "value": "unique", "label": { "zh-CN": "独特", "en": "Unique" } }
+    ] },
+    { "key": "rarityText", "type": "text", "label": { "zh-CN": "稀有度标签", "en": "Rarity tag" }, "group": "item", "default": { "zh-CN": "稀有", "en": "RARE" }, "maxLength": 20 },
+    { "key": "gilded", "type": "boolean", "label": { "zh-CN": "镀金", "en": "Gilded" }, "group": "item", "default": false },
+    { "key": "gildedText", "type": "text", "label": { "zh-CN": "镀金标签", "en": "Gilded tag" }, "group": "item", "default": { "zh-CN": "镀金", "en": "GILDED" }, "maxLength": 20, "visibleWhen": { "key": "gilded", "equals": true } },
+    { "key": "power", "type": "integer", "label": { "zh-CN": "战力", "en": "Power" }, "group": "item", "default": 18, "min": 0, "max": 9999 },
+    { "key": "compare", "type": "integer", "label": { "zh-CN": "身上那件的战力", "en": "Equipped power" }, "hint": { "zh-CN": "比它高时左上角出现绿色小三角；0 表示不比", "en": "A green arrow appears when higher; 0 means no comparison" }, "group": "item", "default": 14, "min": 0, "max": 9999 },
+    { "key": "stats", "type": "text", "label": { "zh-CN": "属性", "en": "Stats" }, "hint": { "zh-CN": "一行一条，最多 5 条；可以在前面写图标再加逗号：spiral、flame、bolt、frost、heart、sword、shield、star", "en": "One per line, up to 5; optionally prefix an icon and a comma: spiral, flame, bolt, frost, heart, sword, shield, star" }, "group": "stats", "default": { "zh-CN": "sword,近战伤害 10-23\nbolt,快速攻击", "en": "sword,10-23 melee damage\nbolt,Quick strikes" }, "maxLength": 300, "multiline": true },
+    { "key": "description", "type": "text", "label": { "zh-CN": "说明", "en": "Description" }, "group": "stats", "default": { "zh-CN": "锋利、可靠，是每位英雄的好帮手。", "en": "A sharp and reliable blade, every hero's friend." }, "maxLength": 200, "multiline": true },
+    { "key": "bars", "type": "text", "label": { "zh-CN": "属性条", "en": "Stat bars" }, "hint": { "zh-CN": "一行一条：名字,值,和身上那件比的差。值 0–1；差为正时多出一段绿、为负时一段红。最多 3 条", "en": "One per line: name,value,difference. Value 0–1; a positive difference adds green, a negative one red. Up to 3" }, "group": "stats", "default": { "zh-CN": "力量,0.15,0.33\n速度,0.13,0.28\n范围,0.22,-0.2", "en": "POWER,0.15,0.33\nSPEED,0.13,0.28\nAREA,0.22,-0.2" }, "maxLength": 200, "multiline": true },
+    { "key": "enchantLabel", "type": "text", "label": { "zh-CN": "附魔标题", "en": "Heading" }, "group": "enchant", "default": { "zh-CN": "附魔", "en": "Enchantments" }, "maxLength": 30 },
+    { "key": "slots", "type": "text", "label": { "zh-CN": "附魔槽", "en": "Slots" }, "hint": { "zh-CN": "三行对应三个槽，空行是空槽。左、右、下用 | 隔开，每项写图标,等级,名字。留空或写 - 保留该位置。只有一项且等级为 1–3 时显示已附魔。", "en": "One slot per line. A blank line means an empty slot. Separate left, right and bottom choices with |. Write icon,level,name. Leave a choice blank or use - to keep its place. A single entry at level 1–3 is enchanted." }, "group": "enchant", "default": { "zh-CN": "spiral|flame|bolt\nfrost,2,冰冻\n", "en": "spiral|flame|bolt\nfrost,2,Freezing\n" }, "maxLength": 300, "multiline": true },
+    { "key": "emptyLabel", "type": "text", "label": { "zh-CN": "候选槽下面的字", "en": "Options label" }, "group": "enchant", "default": { "zh-CN": "空槽", "en": "Empty Slot" }, "maxLength": 30 },
+    { "key": "titleFont", "type": "font", "label": { "zh-CN": "标题字体", "en": "Title font" }, "hint": { "zh-CN": "名字和战力；游戏里是粗的像素风大写字", "en": "Name and power; the game uses bold pixel-style capitals" }, "group": "text", "default": { "family": "embedded:default", "bold": true } },
+    { "key": "bodyFont", "type": "font", "label": { "zh-CN": "正文字体", "en": "Body font" }, "group": "text", "default": { "family": "embedded:sans" } },
+    { "key": "art", "type": "boolean", "label": { "zh-CN": "右上角大图", "en": "Large picture" }, "group": "layout", "default": true },
+    { "key": "backdrop", "type": "boolean", "label": { "zh-CN": "暗底", "en": "Dark backdrop" }, "hint": { "zh-CN": "游戏里整个背包是暗色的；叠在视频上时给面板垫一块", "en": "The game's inventory is dark; puts a backdrop behind the panel" }, "group": "layout", "default": true },
+    { "key": "backdropOpacity", "type": "number", "label": { "zh-CN": "暗底不透明度", "en": "Backdrop opacity" }, "group": "layout", "default": 0.92, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "backdrop", "equals": true } },
+    { "key": "position", "type": "enum", "label": { "zh-CN": "位置", "en": "Position" }, "group": "layout", "default": "game", "options": [
+      { "value": "game", "label": { "zh-CN": "照游戏（右侧）", "en": "As in game (right)" } },
+      { "value": "center", "label": { "zh-CN": "画面中间", "en": "Center" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Size" }, "hint": { "zh-CN": "1 是游戏在 1080p 时的大小；默认放大一点，封面里才看得清", "en": "1 is the in-game size at 1080p; enlarged a little by default so it reads in thumbnails" }, "group": "layout", "default": 1.2, "min": 0.3, "max": 2, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "淡入", "en": "Fade in" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "group": "timing", "default": 4, "min": 0.5, "max": 24 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "淡出", "en": "Fade out" }, "group": "timing", "default": 0.4, "min": 0.05, "max": 3 },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "选中音效", "en": "Select sound" }, "hint": { "zh-CN": "面板出现时播放；用 Java 版的按钮声代替", "en": "Plays as the panel appears; a Java Edition stand-in (button click)" }, "group": "sound", "default": "minecraft:ui.button.click" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "淡入", "en": "Fade in" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "淡出", "en": "Fade out" } }
+    ]
+  },
+  "presets": [
+    { "key": "unique-gilded", "name": { "zh-CN": "独特、镀金", "en": "Unique, gilded" }, "params": { "item": "minecraft:netherite_chestplate", "name": { "zh-CN": "冰霜盔甲", "en": "Frost Armor" }, "rarity": "unique", "rarityText": { "zh-CN": "独特", "en": "UNIQUE" }, "gilded": true, "power": 28, "compare": 22, "stats": { "zh-CN": "shield,生命值 +157\nshield,伤害减免 35%\nfrost,冰冻抗性 50%\nfrost,散发寒冷光环", "en": "shield,+157 health\nshield,35% damage reduction\nfrost,50% Freezing Resistance\nfrost,Emits a Chilling Aura" }, "description": { "zh-CN": "用永不融化的冰锻造而成。", "en": "Forged from ice that never melts." }, "bars": "", "slots": { "zh-CN": "frost,3,冰冻\nstar,1,幸运\nspiral|heart|shield", "en": "frost,3,Freezing\nstar,1,Lucky\nspiral|heart|shield" } } },
+    { "key": "common", "name": { "zh-CN": "普通、不比较", "en": "Common, no comparison" }, "params": { "item": "minecraft:bow", "name": { "zh-CN": "弓", "en": "Bow" }, "rarity": "common", "rarityText": { "zh-CN": "普通", "en": "COMMON" }, "power": 1, "compare": 0, "stats": { "zh-CN": "sword,远程伤害 22-45", "en": "sword,22-45 ranged damage" }, "description": { "zh-CN": "可靠的远程武器。", "en": "A trusty ranged weapon." }, "bars": { "zh-CN": "力量,0.3\n速度,0.5\n范围,0.2", "en": "POWER,0.3\nSPEED,0.5\nAREA,0.2" }, "slots": "\n\n" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "titleFont": { "family": "embedded:uniform", "bold": true }, "bodyFont": { "family": "embedded:uniform" } } }
+  ]
+}

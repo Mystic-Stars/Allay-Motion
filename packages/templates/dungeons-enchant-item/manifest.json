@@ -1,0 +1,496 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-enchant-item",
+  "version": "1.0.0",
+  "name": {"zh-CN":"附魔","en":"Enchant"},
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格。选中附魔，点数从余额飞进槽心，金色等级格逐个亮起。",
+    "en": "Choose an enchantment in a Minecraft Dungeons style panel. Points fly into the slot and each new tier lights up in gold."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons","ui","items","enchantment"],
+  "groups": [
+    {"key":"choice","label":{"zh-CN":"附魔与花费","en":"Enchantment and cost"}},
+    {"key":"item","label":{"zh-CN":"物品","en":"Item"}},
+    {"key":"icons","label":{"zh-CN":"替换附魔图标","en":"Custom icons"},"collapsed":true},
+    {"key":"labels","label":{"zh-CN":"界面文字","en":"Interface text"},"collapsed":true},
+    {"key":"fonts","label":{"zh-CN":"字体","en":"Fonts"},"collapsed":true},
+    {"key":"layout","label":{"zh-CN":"版式","en":"Layout"},"collapsed":true},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {
+      "key": "generation",
+      "type": "enum",
+      "label": {"zh-CN":"代际样式","en":"Generation"},
+      "group": "choice",
+      "default": "1",
+      "options": [
+        {"value":"1","label":{"zh-CN":"一代","en":"First"}},
+        {"value":"2","label":{"zh-CN":"二代（暂定）","en":"Second (provisional)"}}
+      ],
+      "hint": {
+        "zh-CN": "二代暂沿用三槽结构，使用较冷的底色。",
+        "en": "The provisional second generation uses the same three slots with a cooler palette."
+      }
+    },
+    {
+      "key": "slots",
+      "type": "text",
+      "label": {"zh-CN":"三个附魔槽","en":"Three enchantment slots"},
+      "group": "choice",
+      "default": {
+        "zh-CN": "sword,0,锋利|frost,0,冰冻|heart,0,吸血\nflame,0,火焰附加|bolt,0,雷鸣|star,0,暴击\nshield,0,守护|spiral,0,回响|heart,0,治愈",
+        "en": "sword,0,Sharpness|frost,0,Freezing|heart,0,Leeching\nflame,0,Fire Aspect|bolt,0,Thundering|star,0,Critical Hit\nshield,0,Protection|spiral,0,Echo|heart,0,Radiance"
+      },
+      "maxLength": 1200,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "每行一槽，空行为空槽。左、右、下用 | 隔开，每项写符号,等级,名字。留空或写 - 保留该位置。0 是候选，1–3 是已学。可用 spiral、flame、bolt、frost、heart、sword、shield、star。",
+        "en": "One slot per line. A blank line means an empty slot. Separate left, right and bottom choices with |. Leave a choice blank or use - to keep its place. Write symbol,level,name. Use 0 for candidates and 1–3 for learned. Symbols include spiral, flame, bolt, frost, heart, sword, shield and star."
+      }
+    },
+    {
+      "key": "choose",
+      "type": "integer",
+      "label": {"zh-CN":"目标槽","en":"Slot"},
+      "group": "choice",
+      "default": 2,
+      "min": 1,
+      "max": 3,
+      "hint": {"zh-CN":"从左向右编号 1–3。","en":"Slots are numbered 1–3 from left to right."}
+    },
+    {
+      "key": "candidate",
+      "type": "integer",
+      "label": {"zh-CN":"候选位置","en":"Choice"},
+      "group": "choice",
+      "default": 2,
+      "min": 1,
+      "max": 3,
+      "hint": {"zh-CN":"1 为左，2 为右，3 为下。已学的槽继续升级原附魔。","en":"1 is left, 2 right, 3 bottom. A learned slot keeps its enchantment."}
+    },
+    {
+      "key": "levels",
+      "type": "integer",
+      "label": {"zh-CN":"升几级","en":"Tiers to gain"},
+      "group": "choice",
+      "default": 1,
+      "min": 1,
+      "max": 3,
+      "hint": {"zh-CN":"按可用点数逐级购买，最高三级。","en":"Buys the tiers you can afford, up to tier III."}
+    },
+    {
+      "key": "pointsFrom",
+      "type": "integer",
+      "label": {"zh-CN":"初始附魔点","en":"Starting points"},
+      "group": "choice",
+      "default": 9,
+      "min": 0,
+      "max": 9999
+    },
+    {
+      "key": "cost",
+      "type": "integer",
+      "label": {"zh-CN":"每级花费","en":"Cost per tier"},
+      "group": "choice",
+      "default": 2,
+      "min": 1,
+      "max": 9,
+      "hint": {"zh-CN":"每颗点数出发时扣除，最后一颗落位才升一级。","en":"Deducts each point on launch. The last arrival completes the tier."}
+    },
+    {
+      "key": "benefits",
+      "type": "text",
+      "label": {"zh-CN":"各级效果","en":"Tier effects"},
+      "group": "choice",
+      "default": {"zh-CN":"雷电伤害 +10\n雷电伤害 +20\n雷电伤害 +30","en":"+10 lightning damage\n+20 lightning damage\n+30 lightning damage"},
+      "maxLength": 300,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "一至三级各一行，未学时预览一级。更换候选后可以改写或清空。",
+        "en": "One line per tier. Tier I is previewed before purchase. Edit or clear this when changing the choice."
+      }
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {"zh-CN":"目标物品","en":"Item to enchant"},
+      "group": "item",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {"zh-CN":"物品名字","en":"Item name"},
+      "group": "item",
+      "default": {"zh-CN":"钻石剑","en":"Diamond Sword"},
+      "maxLength": 60
+    },
+    {
+      "key": "rarity",
+      "type": "enum",
+      "label": {"zh-CN":"物品稀有度","en":"Item rarity"},
+      "group": "item",
+      "default": "rare",
+      "options": [
+        {"value":"common","label":{"zh-CN":"普通","en":"Common"}},
+        {"value":"rare","label":{"zh-CN":"稀有","en":"Rare"}},
+        {"value":"unique","label":{"zh-CN":"独特","en":"Unique"}}
+      ]
+    },
+    {"key":"gilded","type":"boolean","label":{"zh-CN":"镀金","en":"Gilded"},"group":"item","default":false},
+    {
+      "key": "rarityLabels",
+      "type": "text",
+      "label": {"zh-CN":"稀有度标签","en":"Rarity labels"},
+      "group": "labels",
+      "default": {"zh-CN":"普通|稀有|独特","en":"COMMON|RARE|UNIQUE"},
+      "maxLength": 100,
+      "hint": {"zh-CN":"依次为普通、稀有、独特，用 | 分开。","en":"Separate common, rare and unique with |."}
+    },
+    {
+      "key": "gildedText",
+      "type": "text",
+      "label": {"zh-CN":"镀金标签","en":"Gilded tag"},
+      "group": "labels",
+      "default": {"zh-CN":"镀金","en":"GILDED"},
+      "maxLength": 24,
+      "visibleWhen": {"key":"gilded","equals":true}
+    },
+    {
+      "key": "glint",
+      "type": "boolean",
+      "label": {"zh-CN":"物品附魔光效","en":"Item glint"},
+      "group": "item",
+      "default": true,
+      "hint": {"zh-CN":"升至一级后使用运行时资源栈中的光效。","en":"Uses the active resource stack for the glint once a tier is learned."}
+    },
+    {
+      "key": "pointIcon",
+      "type": "texture",
+      "label": {"zh-CN":"附魔点","en":"Point icon"},
+      "group": "icons",
+      "default": "allay:dungeons/icons/enchant_point",
+      "allowFile": true,
+      "hint": {"zh-CN":"余额、飞入动画和按钮共用。清空时用螺旋菱形。","en":"Used by the counter, flying points and button. Clear for a spiral diamond."}
+    },
+    {
+      "key": "spiralIcon",
+      "type": "texture",
+      "label": {"zh-CN":"螺旋（spiral）","en":"Spiral (spiral)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "flameIcon",
+      "type": "texture",
+      "label": {"zh-CN":"火焰（flame）","en":"Flame (flame)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "boltIcon",
+      "type": "texture",
+      "label": {"zh-CN":"闪电（bolt）","en":"Lightning (bolt)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "frostIcon",
+      "type": "texture",
+      "label": {"zh-CN":"雪花（frost）","en":"Frost (frost)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "heartIcon",
+      "type": "texture",
+      "label": {"zh-CN":"心形（heart）","en":"Heart (heart)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "swordIcon",
+      "type": "texture",
+      "label": {"zh-CN":"剑（sword）","en":"Sword (sword)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "shieldIcon",
+      "type": "texture",
+      "label": {"zh-CN":"盾（shield）","en":"Shield (shield)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "starIcon",
+      "type": "texture",
+      "label": {"zh-CN":"星（star）","en":"Star (star)"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"可选择自己的图片，留空使用程序绘制的符号。","en":"Choose your own image or leave blank for the procedural symbol."}
+    },
+    {
+      "key": "heading",
+      "type": "text",
+      "label": {"zh-CN":"面板标题","en":"Heading"},
+      "group": "labels",
+      "default": {"zh-CN":"附魔","en":"Enchantments"},
+      "maxLength": 40
+    },
+    {
+      "key": "pointsLabel",
+      "type": "text",
+      "label": {"zh-CN":"余额标题","en":"Counter heading"},
+      "group": "labels",
+      "default": {"zh-CN":"附魔点","en":"Enchantment points"},
+      "maxLength": 40
+    },
+    {
+      "key": "emptyLabel",
+      "type": "text",
+      "label": {"zh-CN":"空槽标签","en":"Empty slot label"},
+      "group": "labels",
+      "default": {"zh-CN":"空槽","en":"Empty Slot"},
+      "maxLength": 40
+    },
+    {
+      "key": "upgradeLabel",
+      "type": "text",
+      "label": {"zh-CN":"升级按钮","en":"Upgrade button"},
+      "group": "labels",
+      "default": {"zh-CN":"附魔","en":"Enchant"},
+      "maxLength": 40
+    },
+    {
+      "key": "doneLabel",
+      "type": "text",
+      "label": {"zh-CN":"已升级","en":"Success label"},
+      "group": "labels",
+      "default": {"zh-CN":"已附魔","en":"Enchanted"},
+      "maxLength": 40
+    },
+    {
+      "key": "shortLabel",
+      "type": "text",
+      "label": {"zh-CN":"点数不足","en":"Insufficient points label"},
+      "group": "labels",
+      "default": {"zh-CN":"附魔点不足","en":"Not enough points"},
+      "maxLength": 40
+    },
+    {
+      "key": "maxLabel",
+      "type": "text",
+      "label": {"zh-CN":"满级","en":"Maximum tier label"},
+      "group": "labels",
+      "default": {"zh-CN":"已达最高等级","en":"Maximum tier"},
+      "maxLength": 40
+    },
+    {
+      "key": "tiers",
+      "type": "text",
+      "label": {"zh-CN":"等级文字","en":"Tier labels"},
+      "group": "labels",
+      "default": {"zh-CN":"未附魔|等级 I|等级 II|等级 III","en":"Unenchanted|Tier I|Tier II|Tier III"},
+      "maxLength": 180,
+      "hint": {"zh-CN":"未学、一级、二级、三级，用 | 分开。","en":"Separate unlearned, tier I, II and III with |."}
+    },
+    {
+      "key": "glow",
+      "type": "number",
+      "label": {"zh-CN":"金紫光强度","en":"Gold and violet glow"},
+      "group": "layout",
+      "default": 1,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×",
+      "hint": {"zh-CN":"调整选中光晕、飞行尾迹与落位碎光。","en":"Controls the selection halo, point trails and impact sparks."}
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {"zh-CN":"标题与数字字体","en":"Title and number font"},
+      "group": "fonts",
+      "default": {"family":"embedded:default","bold":true}
+    },
+    {
+      "key": "bodyFont",
+      "type": "font",
+      "label": {"zh-CN":"正文字体","en":"Body font"},
+      "group": "fonts",
+      "default": {"family":"embedded:sans"}
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {"zh-CN":"停靠位置","en":"Anchor"},
+      "group": "layout",
+      "default": "center",
+      "options": [
+        {"value":"topLeft","label":{"zh-CN":"左上","en":"Top left"}},
+        {"value":"top","label":{"zh-CN":"顶部","en":"Top"}},
+        {"value":"topRight","label":{"zh-CN":"右上","en":"Top right"}},
+        {"value":"left","label":{"zh-CN":"左侧","en":"Left"}},
+        {"value":"center","label":{"zh-CN":"居中","en":"Center"}},
+        {"value":"right","label":{"zh-CN":"右侧","en":"Right"}},
+        {"value":"bottomLeft","label":{"zh-CN":"左下","en":"Bottom left"}},
+        {"value":"bottom","label":{"zh-CN":"底部","en":"Bottom"}},
+        {"value":"bottomRight","label":{"zh-CN":"右下","en":"Bottom right"}}
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {"zh-CN":"界面大小","en":"Panel scale"},
+      "group": "layout",
+      "default": 1,
+      "min": 0.35,
+      "max": 2,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×",
+      "hint": {"zh-CN":"按画幅等比缩小到能完整放下。","en":"Scales down to keep the whole panel in the frame."}
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {"zh-CN":"边距","en":"Margin"},
+      "group": "layout",
+      "default": 36,
+      "min": 0,
+      "max": 250,
+      "step": 1,
+      "ui": "slider",
+      "unit": "px",
+      "hint": {"zh-CN":"随界面一起缩放的参考像素。","en":"Reference pixels, scaled with the panel."}
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡入","en":"Fade in"},
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {"zh-CN":"停留","en":"Hold"},
+      "group": "timing",
+      "default": 3,
+      "min": 1.5,
+      "max": 24,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡出","en":"Fade out"},
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "enchantSound",
+      "type": "sound",
+      "label": {"zh-CN":"附魔音效","en":"Enchant sound"},
+      "group": "sound",
+      "default": "minecraft:block.enchantment_table.use",
+      "hint": {"zh-CN":"每级点亮时播放一次。清空可静音。","en":"Plays as each tier lights up. Clear to mute."}
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {"zh-CN":"音量","en":"Volume"},
+      "group": "sound",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {"param":"inDuration","label":{"zh-CN":"淡入","en":"Fade in"}},
+      {"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},
+      {"param":"outDuration","label":{"zh-CN":"淡出","en":"Fade out"}}
+    ]
+  },
+  "presets": [
+    {
+      "key": "first",
+      "name": {"zh-CN":"一代 · 雷鸣","en":"First generation · Thundering"},
+      "params": {"generation":"1","pointsFrom":6,"choose":2,"candidate":2,"cost":2,"levels":1}
+    },
+    {
+      "key": "second",
+      "name": {"zh-CN":"二代 · 冰冻连升（暂定）","en":"Second generation · Freezing (provisional)"},
+      "params": {
+        "generation": "2",
+        "item": "minecraft:diamond_axe",
+        "name": {"zh-CN":"钻石斧","en":"Diamond Axe"},
+        "rarity": "unique",
+        "gilded": true,
+        "pointsFrom": 10,
+        "choose": 1,
+        "candidate": 2,
+        "levels": 3,
+        "cost": 2,
+        "hold": 4.5,
+        "benefits": {"zh-CN":"减速 20%\n减速 30%\n减速 40%","en":"20% slower\n30% slower\n40% slower"}
+      }
+    },
+    {
+      "key": "last-tier",
+      "name": {"zh-CN":"补满最后一级","en":"Learn the last tier"},
+      "params": {
+        "slots": {"zh-CN":"star,2,暴击\nflame|bolt|frost\n-","en":"star,2,Critical Hit\nflame|bolt|frost\n-"},
+        "choose": 1,
+        "candidate": 1,
+        "levels": 1,
+        "pointsFrom": 3,
+        "cost": 3,
+        "benefits": {"zh-CN":"暴击几率 5%\n暴击几率 10%\n暴击几率 15%","en":"5% critical chance\n10% critical chance\n15% critical chance"}
+      }
+    },
+    {
+      "key": "short",
+      "name": {"zh-CN":"附魔点不足","en":"Insufficient points"},
+      "params": {"pointsFrom":1,"cost":2,"levels":1,"hold":2}
+    },
+    {
+      "key": "force-unicode",
+      "name": {"zh-CN":"强制 Unicode 字体","en":"Force Unicode font"},
+      "params": {"titleFont":{"family":"embedded:uniform","bold":true},"bodyFont":{"family":"embedded:uniform"}}
+    }
+  ]
+}
