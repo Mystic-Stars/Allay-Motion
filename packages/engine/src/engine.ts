@@ -35,6 +35,7 @@ import {
 import { pickSoundVariant } from '@allay/assets';
 import { createBlockHandle } from './blocks';
 import { bakedBlockObject } from './block-object';
+import { Clipper } from './clip';
 import { createEntityHandle } from './entity';
 import { createHeadItemObject, createHeldItemObject } from './held-item-object';
 import { createPlayerHandle } from './player-model';
@@ -45,7 +46,7 @@ import { frameTime, subframeTimes } from './frames';
 import { DeterminismGuard, DeterminismViolation } from './harden';
 import { createNoise2D, type Noise2D } from './noise';
 import { createItemHandle } from './items';
-import { FramePipeline } from './pipeline';
+import { FramePipeline, ScenePost, SUPERSAMPLE } from './pipeline';
 import { createRng } from './random';
 import { EngineResources, textureAnimation } from './resources';
 import { createSprite } from './sprite';
@@ -53,7 +54,6 @@ import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
-import { SUPERSAMPLE } from './pipeline';
 
 /** 宿主实现的回调，经 Comlink.proxy 传入（2.3） */
 export interface HostCallbacks {
@@ -132,6 +132,8 @@ interface Loaded {
 }
 
 interface Active {
+  clipper: Clipper;
+  post?: ScenePost;
   /** 未绑定时沿用宿主画质。 */
   motionBlur: boolean | undefined;
   instance: TemplateInstance;
@@ -412,6 +414,8 @@ export class Engine implements EngineApi {
     return {
       scene: active.scene,
       camera: active.camera(),
+      clipper: active.clipper,
+      post: active.post,
       // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
       times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
       update: (tk: number) => {
@@ -420,7 +424,10 @@ export class Engine implements EngineApi {
         // 乱码字（§k）每个游戏刻换一次字形，也是 t 的函数
         for (const tick of active.tickers) tick(tk);
         try {
-          this.guard.run(() => active.instance.update(tk));
+          this.guard.run(() => {
+            active.instance.update(tk);
+            active.post?.syncUniforms();
+          });
         } catch (error) {
           // 只在出错时分配：正常路径的零分配预算不变
           throw this.updateFailure(error, tk);
@@ -466,6 +473,12 @@ export class Engine implements EngineApi {
     this.active = null;
     if (!active) return;
     active.compositor?.unbind();
+    this.renderer?.setOpaqueSort(null);
+    active.clipper.dispose();
+    if (active.post) {
+      this.pipeline?.releasePost();
+      active.post.material.dispose();
+    }
     try {
       active.instance.dispose?.();
     } catch (error) {
@@ -499,7 +512,10 @@ export class Engine implements EngineApi {
     const seedParam = loaded.manifest.params ? seedOf(loaded.manifest.params, loaded.params) : loaded.params.seed;
     const seed = typeof seedParam === 'number' && Number.isFinite(seedParam) ? seedParam : 0;
     const noises = new Map<string, Noise2D>();
-    const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, () => !setupDone);
+    const canCreate = () => !setupDone;
+    const clipper = new Clipper(loaded.stage, canCreate);
+    const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, canCreate, clipper);
+    const effects: Pick<Active, 'clipper' | 'post'> = { clipper };
 
     const ctx: SetupContext = {
       THREE,
@@ -514,6 +530,12 @@ export class Engine implements EngineApi {
         camera = next;
       },
       createStageCamera: (opts) => createStageCamera(loaded.stage, opts.fov),
+      clip: (object, opts) => clipper.clip(object, opts),
+      post(fragment, uniforms) {
+        if (setupDone || effects.post) throw new Error('post() may only be registered once during setup()');
+        effects.post = new ScenePost(fragment, uniforms);
+        return effects.post.handle;
+      },
       resources: {
         texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
         block: ((id: string, opts?: { shading?: boolean; optional?: boolean }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
@@ -582,20 +604,24 @@ export class Engine implements EngineApi {
 
     let instance: TemplateInstance;
     try {
-      instance = validateInstance(await loaded.module.setup(ctx));
+      const result = await loaded.module.setup(ctx);
+      setupDone = true;
+      instance = validateInstance(result);
     } catch (error) {
+      setupDone = true;
+      clipper.dispose();
+      effects.post?.material.dispose();
       disposeScene(scene);
       compositor.dispose();
       for (const t of owned) t.dispose();
       if (error instanceof TemplateError) throw error;
       throw templateError('template setup() failed', diagnosticFromError('setup', 'setup-threw', error, loaded.moduleUrl), error);
-    } finally {
-      setupDone = true;
     }
     const cutTime = instance.cutTime ?? null;
     const control = loaded.manifest.params?.find((p) => p.type === 'boolean' && p.controlsMotionBlur);
     const motionBlur = control ? loaded.params[control.key] === true : undefined;
-    this.active = { instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime };
+    this.active = { instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime, ...effects };
+    this.renderer!.setOpaqueSort(clipper.opaqueSort);
     if (compositor.count > 0) {
       this.active.compositor = compositor;
       this.warnCompositionMemory(compositor, loaded.output, warn);
@@ -603,7 +629,7 @@ export class Engine implements EngineApi {
     // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
     this.shaderWarn = warn;
     try {
-      this.pipeline!.compileScene(scene, camera);
+      this.pipeline!.compileScene(scene, camera, effects.post);
       this.active.compositor?.compile((s, c) => this.pipeline!.compileScene(s, c));
     } catch (error) {
       this.host?.log('warn', `shader precompile failed: ${error instanceof Error ? error.message : String(error)}`);

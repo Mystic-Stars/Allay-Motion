@@ -61,6 +61,34 @@ export interface MathHelpers {
 /** 贴图放大时的过滤：像素画用 nearest（默认），非像素画用 linear（docs/04-templates.md 4.5） */
 export type TextureFilter = 'nearest' | 'linear';
 
+/** 以所在场景的画面中心为原点，向右、向上为正。矩形含左边和下边，不含右边和上边。 */
+export interface ClipOptions {
+  /** 矩形中心的横坐标（设计单位）。 */
+  x: number;
+  /** 矩形中心的纵坐标（设计单位）。 */
+  y: number;
+  /** 宽度（设计单位），非负。宽或高为零时矩形为空。 */
+  width: number;
+  /** 高度（设计单位），非负。 */
+  height: number;
+  /** 二维遮罩铺满矩形，左下角为 UV (0,0)，保留 alpha ≥ 0.5 的部分。动画按子帧取样，贴图由提供方持有。 */
+  mask?: THREE.Texture;
+  /** 反选整个结果，保留矩形外及遮罩孔洞。默认关闭。 */
+  invert?: boolean;
+}
+
+export interface ClipHandle {
+  /** 初始启用。关闭时显示未裁切的对象。 */
+  enabled: boolean;
+  /** 在 update 中按当前时间设置中心和尺寸，坐标与 clip 相同。 */
+  setRect(x: number, y: number, width: number, height: number): void;
+}
+
+export interface PostHandle {
+  /** 初始启用。关闭的子帧直接使用主场景颜色。 */
+  enabled: boolean;
+}
+
 export interface SetupContext {
   THREE: typeof THREE;
   params: Readonly<ParamValues>;
@@ -69,6 +97,19 @@ export interface SetupContext {
   camera: THREE.Camera;
   setCamera(camera: THREE.Camera): void;
   createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera;
+  /**
+   * 仅在 setup 中绑定子树内现有的 MeshBasicMaterial 网格（文字、精灵、方块等），每个网格最多绑定一次。
+   * 窗口固定在投影后的舞台上。离屏合成内使用该合成自身的设计尺寸和中心。
+   */
+  clip(object: THREE.Object3D, opts: ClipOptions): ClipHandle;
+  /**
+   * 每次 setup 最多注册一次全屏后处理，在每个子帧画完主场景后、合并空间和时间样本前执行。
+   * GLSL ES 3.00 源码定义 vec4 post(vec2 uv)，UV 原点在左下角。sceneColor 和返回值均为线性预乘 RGBA。
+   * sceneDepth 是深度缓冲原值，resolution 是场景纹理宽高，pixelScale 是每个输出像素每边的采样数。
+   * 自定义 uniform 在源码中声明，用普通的 { value } 传入，在 update 中修改 value。不要用取值器、内建名或 Three 的矩阵名。
+   * 纹理由提供方持有。每个子帧独立清屏，discard 的像素透明。
+   */
+  post(fragment: string, uniforms?: Record<string, THREE.IUniform>): PostHandle;
   resources: {
     /**
      * 已设好过滤和色彩空间的贴图；缺失时返回占位图并记一条警告。.mcmeta 动画由引擎按 t 自动播放。

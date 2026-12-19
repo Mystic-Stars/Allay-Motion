@@ -33,8 +33,88 @@ const fixture = (params: unknown[] = []) =>
 
 const T1_ID = 'allay.builtin.block-wipe';
 
+// T-ENG-CLIP：上排是移动窗口与带遮罩的方块，下排是反选文字及共用原材质的两个面。
+const clipObjects = `
+export default {
+  async setup(ctx) {
+    const { THREE, scene } = ctx;
+    const sprite = ctx.sprite.create(await ctx.resources.texture('test:block/cube_a'));
+    sprite.setSize(400, 400);
+    sprite.object.position.set(-500, 260, 0);
+    const rect = ctx.clip(sprite.object, { x: -500, y: 260, width: 200, height: 200 });
+    const block = (await ctx.resources.block('minecraft:grass_block')).single();
+    block.scale.setScalar(400);
+    block.position.set(500, 260, 0);
+    const mask = new THREE.DataTexture(new Uint8Array([
+      0, 0, 0, 255, 0, 0, 0, 0,
+      0, 0, 0, 127, 0, 0, 0, 128,
+    ]), 2, 2);
+    mask.needsUpdate = true;
+    ctx.clip(block, { x: 500, y: 260, width: 400, height: 400, mask });
+    const label = ctx.text.create({ text: 'MMMM', size: 26, crisp: true, align: 'center' });
+    label.object.position.set(-500, -260, 0);
+    ctx.clip(label.object, { x: -500, y: -260, width: 160, height: 440, invert: true });
+    const a = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial());
+    a.position.set(400, -260, 0);
+    const b = a.clone();
+    b.position.x = 700;
+    ctx.clip(a, { x: 400, y: -260, width: 0, height: 200 });
+    scene.add(sprite.object, block, label.object, a, b);
+    return {
+      duration: 1,
+      update(t) {
+        scene.visible = t > 0.01 && t < 0.99;
+        rect.enabled = t < 0.7;
+        rect.setRect(t < 0.4 ? -600 : -400, 260, 200, 200);
+        sprite.setOpacity(0.5);
+        label.setOpacity(0.5);
+      },
+      dispose() { mask.dispose(); },
+    };
+  },
+};`;
+
+// T-ENG-POST：半透明面不写深度，右侧不透明面写深度。分别用颜色与深度提取右侧边缘。
+const edgeShader = `
+  uniform float gain;
+  vec4 post(vec2 uv) {
+    vec4 color = texture(sceneColor, uv);
+    vec2 right = uv + vec2(pixelScale / resolution.x, 0.0);
+    float dc = abs(color.r - texture(sceneColor, right).r);
+    float dz = abs(texture(sceneDepth, uv).r - texture(sceneDepth, right).r);
+    if (color.a == 0.0) discard;
+    if (dz > 0.1) return vec4(0.0, 0.0, 1.0, 1.0);
+    if (dc > 0.1) return vec4(vec3(color.a), color.a);
+    return vec4(0.0, color.r * gain, 0.0, color.a);
+  }`;
+const scenePost = `
+export default {
+  setup(ctx) {
+    const { THREE, scene } = ctx;
+    const gain = { value: 1 };
+    const pass = ctx.params.bypass ? null : ctx.post(${JSON.stringify(edgeShader)}, { gain });
+    const left = new THREE.Mesh(new THREE.PlaneGeometry(360, 360), new THREE.MeshBasicMaterial({
+      color: 0xff0000, transparent: true, opacity: 0.5, depthWrite: false,
+    }));
+    const right = new THREE.Mesh(left.geometry, new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+    left.position.x = -270;
+    right.position.x = 270;
+    scene.add(left, right);
+    return {
+      duration: 1,
+      update(t) {
+        left.visible = right.visible = t > 0.01 && t < 0.9;
+        gain.value = t < 0.25 ? 0.5 : 1;
+        if (pass) pass.enabled = t >= 0.5 || t < 0.25;
+      },
+    };
+  },
+};`;
+
 /** 测试模板（源码 + manifest）。blockWipe 是内置的 T1，代码来自 pnpm templates:build 同一份打包函数 */
 const SOURCES = {
+  clipObjects: { code: clipObjects, manifest: fixture() },
+  scenePost: { code: scenePost, manifest: fixture([{ key: 'bypass', type: 'boolean', label: 'bypass', default: false }]) },
   blockWipe: { code: builtins[T1_ID]!.code, manifest: TemplateManifestSchema.parse(builtins[T1_ID]!.manifest) },
   alphaRects: { code: alphaRects, manifest: fixture() },
   movingRect: { code: movingRect, manifest: fixture() },
@@ -183,6 +263,37 @@ const harness = {
   frameCount,
   // 离屏合成（compositor.spec.ts）
   ...compositorHarness,
+  /** 同一预览 Worker 在命中缓存、改大小、改参数和换模板后，检查深度边缘和输出颜色。 */
+  async postReload() {
+    const canvas = document.createElement('canvas');
+    const host = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    const output = { width: 180, height: 180, fps: 60 };
+    const load = (name: TemplateName) => host.load({ ...sourceOf(name), params: {}, output, resourceStamp: FAKE_STAMP, cachePreview: true });
+    const sample = async (size: number) => {
+      const frame = await host.readPreview(0.75);
+      const edge = size * 11 / 12 - 1;
+      return [px(frame, size, edge - 1, size / 2), px(frame, size, edge, size / 2)];
+    };
+    try {
+      await host.resize(180, 180);
+      await load('scenePost');
+      const original = await sample(180);
+      const hit = (await host.render(0.75)).cached;
+      await host.resize(360, 360);
+      const resized = await sample(360);
+      await host.setParams({ bypass: true });
+      const bypassed = await sample(360);
+      await host.setParams({ bypass: false });
+      const restored = await sample(360);
+      await load('clipObjects');
+      await host.render(0.25);
+      await load('scenePost');
+      const reloaded = await sample(360);
+      return { original, hit, resized, bypassed, restored, reloaded };
+    } finally {
+      host.dispose();
+    }
+  },
   /** 内置模板的 id 与 manifest */
   builtins: () => Object.fromEntries(Object.entries(builtins).map(([id, b]) => [id, b.manifest])),
 
@@ -279,21 +390,36 @@ const harness = {
         const indices = sample ? pickSampleIndices(detTotal, detCut, sample.frames) : Array.from({ length: detTotal }, (_, i) => i);
         checkedFrames = indices.length;
         const seq: string[] = [];
-        for (const frameIdx of indices) seq.push(await sha256(await seqTarget.host.renderFrame(frameIdx, detQuality)));
+        // 有些差异只出现在首次绘制。抽样时保留原始像素，避免复画后两边相同而丢失定位依据。
+        // 限制两轮的合计占用，全量压力测试仍只留散列。
+        const keepSamples = sample && indices.length * detOutput.width * detOutput.height * 8 <= 8 * 1024 * 1024;
+        const originals: Uint8Array[] = [];
+        for (const frameIdx of indices) {
+          const rgba = await seqTarget.host.renderFrame(frameIdx, detQuality);
+          if (keepSamples) originals.push(rgba);
+          seq.push(await sha256(rgba));
+        }
         const other = await exportEngine(name, detOutput, params);
         try {
           const shuf: string[] = new Array<string>(indices.length);
-          for (const pos of shuffled(indices.length)) shuf[pos] = await sha256(await other.host.renderFrame(indices[pos]!, detQuality));
+          const changed = new Map<number, Uint8Array>();
+          for (const pos of shuffled(indices.length)) {
+            const rgba = await other.host.renderFrame(indices[pos]!, detQuality);
+            shuf[pos] = await sha256(rgba);
+            if (keepSamples && shuf[pos] !== seq[pos]) changed.set(pos, rgba);
+          }
           mismatched = seq.flatMap((h, pos) => (h === shuf[pos] ? [] : [indices[pos]!]));
           for (let pos = 0; pos < indices.length; pos++) {
             if (seq[pos] === shuf[pos]) continue;
             const frameIdx = indices[pos]!;
-            const a = await seqTarget.host.renderFrame(frameIdx, detQuality);
-            const b = await other.host.renderFrame(frameIdx, detQuality);
+            const replayA = await seqTarget.host.renderFrame(frameIdx, detQuality);
+            const replayB = await other.host.renderFrame(frameIdx, detQuality);
+            const a = originals[pos] ?? replayA;
+            const b = changed.get(pos) ?? replayB;
             let diff = 0;
             let maxd = 0;
             let firstDiff = -1;
-            // 两边再各渲染一次之后仍不同的像素：(x, y, 顺序那一边的 RGBA, 乱序那一边的 RGBA)，最多 4 个
+            // 抽样保留原始差值，其余记录复画差值：(x, y, 顺序那一边的 RGBA, 乱序那一边的 RGBA)，最多 4 个
             const pixels: [number, number, number[], number[]][] = [];
             for (let k = 0; k < a.length; k++) {
               const d = Math.abs(a[k]! - b[k]!);
@@ -307,7 +433,7 @@ const harness = {
               }
               if (d > maxd) maxd = d;
             }
-            debug.push({ i: frameIdx, seq: seq[pos]!.slice(0, 8), shuf: shuf[pos]!.slice(0, 8), again1: (await sha256(a)).slice(0, 8), again2: (await sha256(b)).slice(0, 8), diff, maxd, firstPixel: firstDiff >> 2, pixels });
+            debug.push({ i: frameIdx, seq: seq[pos]!.slice(0, 8), shuf: shuf[pos]!.slice(0, 8), again1: (await sha256(replayA)).slice(0, 8), again2: (await sha256(replayB)).slice(0, 8), original: !!keepSamples, diff, maxd, firstPixel: firstDiff >> 2, pixels });
           }
           deterministic = mismatched.length === 0;
         } finally {
