@@ -1,6 +1,6 @@
 import { cursor } from './controls/cursor';
 import type { SetupContext } from '@allay/template-sdk';
-import { bool, createGui, fontOf, num, rgbOf, str } from './gui-kit';
+import { bool, createGui, fontOf, num, rgbOf, str, textAtScale } from './gui-kit';
 import { refDurations, refFrameAt, timeAtRef, type RefSegments } from './ref-track';
 import { overlayWindows } from './timing';
 import { createButton, loadButtonSkin } from './ui-button';
@@ -58,9 +58,13 @@ export async function difficulty(ctx: SetupContext, track: ButtonTrack) {
     gui.put(group, 0, -0.57, 1);
     const option = `option${index}`;
     const value = str(params[option], '').trim();
-    const text = (key: string, content: string, color: string) => content ? ctx.text.create({
-      text: content, align: 'left', color, size: 1, font: { ...fontOf(params[key]), shadow: true },
-    }) : null;
+    const text = (key: string, content: string, color: string) => {
+      if (!content) return null;
+      const font = fontOf(params[key]);
+      return textAtScale(ctx, {
+        text: content, align: 'left', color, size: 1, font: { ...font, shadow: font.shadow ?? true },
+      }, fit * track.maxWidth / 90);
+    };
     const a = text('font', prefix, '#FFFFFF');
     const b = text(option + 'Font', value, rgbOf(params[option + 'Color'], '#FFFFFF'));
     const gap = a && b ? 1.7 : 0;
