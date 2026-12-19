@@ -2,6 +2,7 @@
 // 启动后、装载任何模板之前先删掉联网和存储相关的全局，然后用 Comlink 暴露引擎。
 import { Engine, removeNetworkGlobals, type EngineApi } from '@allay/engine';
 import * as Comlink from 'comlink';
+import { z } from 'zod';
 import { installDiagnosticErrorTransfer } from './error-transfer';
 
 removeNetworkGlobals(self);
@@ -10,7 +11,8 @@ installDiagnosticErrorTransfer();
 
 const engine = new Engine();
 
-const api: EngineApi = {
+const api: EngineApi & Pick<Engine, 'setShader'> = {
+  setShader: (settings, data) => engine.setShader(settings, data),
   init: (opts, host) => engine.init(opts, host),
   load: (req) => engine.load(req),
   setParams: (params) => engine.setParams(params),
@@ -33,4 +35,7 @@ const api: EngineApi = {
   dispose: () => engine.dispose(),
 };
 
-Comlink.expose(api);
+// 装载模板前只接收一次私有端口。后续光影源码和宿主调用不经过全局 message 事件。
+self.addEventListener('message', (event: MessageEvent<unknown>) => {
+  Comlink.expose(api, z.instanceof(MessagePort).parse(event.data));
+}, { once: true });

@@ -8,10 +8,11 @@ import { clearHistory, isDirty, useProjectStore } from '../../stores/projectStor
 import { useResourceStore } from '../../stores/resourceStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
-import { DEFAULT_TEMPLATE_ID, readTemplate } from '../../templates/catalog';
+import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
 import { sourceFromDoc } from '../animation/source';
 import { previewEngine } from '../preview/previewEngine';
 import { askConfirm } from './confirm';
+import { joinNotices, openedShaderNotices } from '../shaders/state';
 
 const t = (key: string, vars?: Record<string, unknown>) => i18next.t(key, vars ?? {});
 
@@ -38,6 +39,8 @@ export function projectData(): ProjectData | null {
     resourceHint: resourceHint(),
     // 自建动画：存最后一份合法的文档（代码视图里没改完的文本不进工程文件）
     ...(s.template.animation ? { animation: s.template.animation.doc } : {}),
+    // 光影（2026-12-15）：工程层级的设定，停用时也记下光影包和选项
+    ...(s.shader ? { shader: s.shader } : {}),
   };
 }
 
@@ -66,25 +69,25 @@ async function applyOpened(result: ProjectOpenResult): Promise<boolean> {
     return false;
   }
   const { data } = result;
-  // 自建动画（docs/animation-editor.md 5.1）：模板从工程里的文档生成，不去模板库里找
+  let template: TemplateSource | null;
+  let params: Record<string, ParamValue> = {};
   if (data.animation) {
-    useProjectStore.getState().reset({ template: sourceFromDoc(data.template, data.animation), params: {}, output: data.output, exportSettings: data.export, name: result.name, handle: result.handle, locale: i18next.language });
-    clearHistory();
-    useUiStore.getState().setEditor({ background: data.preview.background });
-    previewEngine.retry();
-    return true;
+    // 自建动画（docs/animation-editor.md 5.1）：模板从工程里的文档生成，不去模板库里找
+    template = sourceFromDoc(data.template, data.animation);
+  } else {
+    const entries = await useTemplateStore.getState().refresh();
+    // 同一个版本优先，没有就用同一个 id 的最高版本（模板升级后工程照常可用）
+    const versions = entries.filter((e) => e.id === data.template.id && !e.baseMissing).map((e) => e.version).sort(compareVersionStrings);
+    const version = versions.includes(data.template.version) ? data.template.version : versions.at(-1);
+    template = version ? await readTemplate(data.template.id, version) : null;
+    if (!template) {
+      notify('error', t('project.errors.templateMissing', { id: data.template.id, version: data.template.version }));
+      return false;
+    }
+    // 用户导入的结构按哈希存在本机，不随工程走，缺少时回到默认值（docs/structures.md 6.1）
+    params = await dropMissingStructures(template.params, data.params);
   }
-  const entries = await useTemplateStore.getState().refresh();
-  // 引用的模板：同一个版本优先，没有就用同一个 id 的最高版本（模板升级后工程照常可用）
-  const versions = entries.filter((e) => e.id === data.template.id && !e.baseMissing).map((e) => e.version).sort(compareVersionStrings);
-  const version = versions.includes(data.template.version) ? data.template.version : versions.at(-1);
-  const template = version ? await readTemplate(data.template.id, version) : null;
-  if (!template) {
-    notify('error', t('project.errors.templateMissing', { id: data.template.id, version: data.template.version }));
-    return false;
-  }
-  // 用户导入的结构按哈希存在应用数据目录里、不随工程走：这台电脑上没有的回到默认值，提示一次（docs/structures.md 6.1）
-  const params = await dropMissingStructures(template.params, data.params);
+  // 旧工程沿用全局设定，有光影设定时以工程的为准。
   useProjectStore.getState().reset({
     template,
     params,
@@ -93,16 +96,22 @@ async function applyOpened(result: ProjectOpenResult): Promise<boolean> {
     name: result.name,
     handle: result.handle,
     locale: i18next.language,
+    shader: data.shader,
   });
   clearHistory();
-  useUiStore.getState().setEditor({ background: data.preview.background, spatialAudio: data.audio?.spatial ?? false });
+  useUiStore.getState().setEditor({ background: data.preview.background, ...(!data.animation ? { spatialAudio: data.audio?.spatial ?? false } : {}) });
+  // 先启动扫描使旧包缓存失效，再让预览读取新工程引用的内容。
+  const shaderNotices = openedShaderNotices(data.shader);
   previewEngine.retry();
-  if (result.missingFiles.length > 0) notify('error', t('project.missingFiles', { keys: result.missingFiles.join(', ') }));
-  else {
-    const now = resourceHint();
-    const same = now.length === data.resourceHint.length && now.every((h, i) => h === data.resourceHint[i]);
-    if (!same && data.resourceHint.length > 0) notify('info', t('project.resourceHint'));
-  }
+  // 通知同一时刻只有一条（新的替换旧的）：几条提示合成一条，光影替换、缺光影包、素材不同同时可见；
+  // 缺图片是错误，放在最前面、整条按错误显示
+  const infos = await shaderNotices;
+  if (!data.animation && Object.keys(params).length < Object.keys(data.params).length) infos.push(t('editor.structure.missing'));
+  const now = resourceHint();
+  const same = now.length === data.resourceHint.length && now.every((h, i) => h === data.resourceHint[i]);
+  if (!same && data.resourceHint.length > 0) infos.push(t('project.resourceHint'));
+  if (result.missingFiles.length > 0) notify('error', joinNotices([t('project.missingFiles', { keys: result.missingFiles.join(', ') }), ...infos]));
+  else if (infos.length > 0) notify('info', joinNotices(infos));
   return true;
 }
 
@@ -113,14 +122,7 @@ async function dropMissingStructures(defs: readonly ParamDef[], params: Readonly
   const user = await window.allay.structures.list().then((l) => new Set(l.user.map((s) => s.id))).catch(() => null);
   if (!user) return { ...params };
   const out = { ...params };
-  let dropped = false;
-  for (const k of keys) {
-    if (!user.has(out[k] as string)) {
-      delete out[k];
-      dropped = true;
-    }
-  }
-  if (dropped) notify('info', t('editor.structure.missing'));
+  for (const k of keys) if (!user.has(out[k] as string)) delete out[k];
   return out;
 }
 

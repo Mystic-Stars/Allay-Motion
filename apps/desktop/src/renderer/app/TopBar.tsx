@@ -22,6 +22,7 @@ import { ExportFormatItems } from '../features/export/ExportFormatMenu';
 import { shortcutLabel, useShortcutFor } from '../features/commands/shortcutState';
 import { ResourceButton } from '../features/resources/ResourceButton';
 import { useCoverActive } from '../features/cover/commands';
+import { ShaderButton } from '../features/shaders/ShaderButton';
 import { usePreviewStore } from '../stores/previewStore';
 import { isDirty, redo, undo, useProjectStore } from '../stores/projectStore';
 import { useUiStore } from '../stores/uiStore';
@@ -172,6 +173,7 @@ export function TopBar() {
       <div data-testid="drag-region" className="h-full min-w-4 flex-1" />
 
       <ResourceButton />
+      <ShaderButton />
       <IconButton label={t('topbar.undo')} command="undo" disabled={!canUndo} onClick={undo} data-testid="topbar-undo">
         <ArrowUUpLeft size={ICON.md} />
       </IconButton>

@@ -1,4 +1,4 @@
-import type { AudioCue } from '@allay/template-sdk';
+import type { AudioCue, ShaderIssue } from '@allay/template-sdk';
 import { create } from 'zustand';
 import type { LoadIssue } from '../features/preview/loadIssues';
 
@@ -19,6 +19,7 @@ export type PreviewStatus =
 
 interface PreviewState {
   status: PreviewStatus;
+  shaderIssue?: ShaderIssue;
   /** 当前 Worker 是第几个（每重建一次加一） */
   generation: number;
   /** 当前装载结果里的音效 cue（时间轴的音效轨只读显示） */
@@ -40,7 +41,7 @@ export const usePreviewStore = create<PreviewState>((set) => ({
   audioCues: [],
   audioMissing: [],
   measuredFps: null,
-  setStatus: (status) => set({ status }),
+  setStatus: (status) => set(status.kind === 'ready' ? { status } : { status, shaderIssue: undefined }),
   setGeneration: (generation) => set({ generation }),
   setAudioCues: (audioCues) => set({ audioCues }),
   setAudioMissing: (audioMissing) => set({ audioMissing: [...audioMissing] }),

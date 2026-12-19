@@ -35,6 +35,8 @@ export interface ZipArchive {
   readonly paths: ReadonlySet<string>;
   /** 被跳过的条目及原因 */
   readonly warnings: readonly string[];
+  /** 因过大或无法解码而跳过的文件条目名（重复的不算）：调用方可据此判断“文件在包里却读不到” */
+  readonly skipped: ReadonlySet<string>;
   has(path: string): boolean;
   /** 不存在时返回 null；读取失败抛错 */
   read(path: string, limit?: number): Promise<Uint8Array | null>;
@@ -77,6 +79,7 @@ export async function openZip(file: string, options: ZipIndexOptions = {}): Prom
   }
   const entries = new Map<string, Entry>();
   const warnings: string[] = [];
+  const skipped = new Set<string>();
   try {
     if (zip.entryCount > maxEntries) throw new ZipRejectedError(`条目太多（${zip.entryCount} > ${maxEntries}）`);
     for await (const entry of zip.eachEntry()) {
@@ -89,10 +92,12 @@ export async function openZip(file: string, options: ZipIndexOptions = {}): Prom
       if (options.includePrefixes && !options.includePrefixes.some((p) => name.startsWith(p))) continue;
       if (entry.isEncrypted() || !entry.canDecodeFileData()) {
         warnings.push(`跳过无法解码的条目：${name}`);
+        skipped.add(name);
         continue;
       }
       if (entry.uncompressedSize > maxBytes) {
         warnings.push(`跳过过大的条目（${entry.uncompressedSize} 字节）：${name}`);
+        skipped.add(name);
         continue;
       }
       if (entries.has(name)) {
@@ -114,6 +119,7 @@ export async function openZip(file: string, options: ZipIndexOptions = {}): Prom
     file,
     paths,
     warnings,
+    skipped,
     has: (path) => entries.has(path),
     list: (prefix) => sorted.filter((p) => p.startsWith(prefix)),
     close: () => zip.close(),

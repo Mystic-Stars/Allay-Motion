@@ -61,7 +61,26 @@ export interface MathHelpers {
 /** 贴图放大时的过滤：像素画用 nearest（默认），非像素画用 linear（docs/04-templates.md 4.5） */
 export type TextureFilter = 'nearest' | 'linear';
 
+/** 每个子帧按模板时间求值。相机局部坐标的 -Z 指向镜头前方。 */
+export interface ShaderScene {
+  /** 一天 24000 刻，speed 是每秒推进的刻数，0 表示固定。 */
+  worldTime?: { start: number; speed: number };
+  /** 建议启用光影的闭区间（秒）。工程中的显式设置优先。 */
+  interval?: { from: number; to: number };
+  /** 镜头相对位置，亮度 0–15，颜色 #RRGGBB。 */
+  light?: { position: [number, number, number]; level: number; color?: string };
+}
+
+/** 为整棵子树指定光影通道，overlay 保留原材质，最后叠加。 */
+export type ShaderLayer = 'overlay' | 'terrain' | 'entities' | 'block' | 'hand' | 'textured' | 'basic' | 'skybasic' | 'skytextured' | 'water';
+
 export interface SetupContext {
+  /** setup 时声明场景光照，传纯函数可逐帧计算关键帧。没有本机光影包时仍可使用镜头灯。 */
+  setShaderScene(scene: ShaderScene | ((t: number) => ShaderScene)): void;
+  /** 返回工程指定的时间、区间和灯光副本。可在 update(t) 读取，不包含包标识、选项或文件。 */
+  getShaderScene(): ShaderScene;
+  /** 指定物体所在的光影通道，可附游戏资源 ID。普通界面和文字默认不参与。 */
+  setShaderLayer(object: THREE.Object3D, layer: ShaderLayer, id?: string): void;
   THREE: typeof THREE;
   params: Readonly<ParamValues>;
   stage: Readonly<StageInfo>;

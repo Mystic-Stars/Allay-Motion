@@ -113,6 +113,7 @@ export const EXPORT_ERROR_CODES = [
   'encoder-unavailable',
   'ffmpeg-failed',
   'frame-mismatch',
+  'shader-failed',
   'template-failed',
   'template-unresponsive',
 ] as const;

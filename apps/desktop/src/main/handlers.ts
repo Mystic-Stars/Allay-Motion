@@ -285,6 +285,8 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     if (!isAbsolute(path)) throw new IpcRejected('local pack path must be absolute');
     return resources.addLocalPack(path);
   });
+  handle(IPC.resources.shaderPacks, () => resources.shaderPacks());
+  handle(IPC.resources.readShaderPack, (_event, id) => resources.readShaderPack(id));
   handle(IPC.resources.importSounds, async (): Promise<ImportSoundsResult> => {
     const win = getMainWindow();
     if (!win) return { canceled: true };
