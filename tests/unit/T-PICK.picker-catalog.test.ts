@@ -65,6 +65,19 @@ describe('T-PICK-1 资源栈的清单与来源', () => {
     const many = layer('pack:many', 'pack', Array.from({ length: MAX_STACK_CATALOG_ENTRIES + 50 }, (_, i) => item('big', `x${i}`)));
     expect(listStackCatalog([builtin, many]).items.length).toBeLessThanOrEqual(MAX_STACK_CATALOG_ENTRIES);
   });
+
+  it('资源包的条目再多也挤不掉原版和默认包的（上限按 原版 > 默认包 > 资源包 的顺序填）', () => {
+    const many = layer('pack:many', 'pack', Array.from({ length: MAX_STACK_CATALOG_ENTRIES + 50 }, (_, i) => item('big', `x${i}`)));
+    const { items } = listStackCatalog([builtin, vanilla, many]);
+    expect(items).toHaveLength(MAX_STACK_CATALOG_ENTRIES);
+    const ids = new Set(items.map((e) => e.id));
+    for (const id of ['minecraft:shield', 'minecraft:diamond', 'allay:wand']) expect(ids.has(id), id).toBe(true);
+  });
+
+  it('层 id 很长（本机版本目录名最长 255 个字符）时清单照样通过校验', () => {
+    const longVanilla = { ...vanilla, id: `vanilla:local:${'v'.repeat(255)}` };
+    expect(() => StackCatalogSchema.parse(listStackCatalog([builtin, longVanilla]))).not.toThrow();
+  });
 });
 
 const tables = {

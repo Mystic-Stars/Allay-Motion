@@ -101,3 +101,25 @@ it('T-K4-4 通道无参数，返回契约逐语言限制条目数和 UTF-8 JSON 
     expect(GameLangSchema.parse({ zh, en })).toEqual({ zh: null, en });
   }
 });
+
+it('T-K4-5 清单出错时只是没有资源包命名空间的名字，原版语言表照旧', async () => {
+  const zh = { 'block.minecraft.tile': '底层格' };
+  await addPack('base', { [zhPath]: JSON.stringify(zh), 'assets/mypack/items/ruby.json': '{}', 'assets/mypack/lang/zh_cn.json': JSON.stringify({ 'item.mypack.ruby': '红宝石' }) });
+  vi.spyOn(svc, 'catalog').mockRejectedValue(new Error('清单坏了'));
+  expect(await svc.gameLang()).toEqual({ zh, en: null });
+});
+
+it('T-K4-6 命名空间超过上限时默认包的 allay 也取到名字（排第一个）', async () => {
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 80; i++) {
+    const ns = `aa${String(i).padStart(2, '0')}`;
+    files[`assets/${ns}/items/x.json`] = '{}';
+    files[`assets/${ns}/lang/en_us.json`] = JSON.stringify({ [`item.${ns}.x`]: `X ${i}` });
+  }
+  files['assets/allay/items/x.json'] = '{}';
+  files['assets/allay/lang/en_us.json'] = JSON.stringify({ 'item.allay.x': 'Allay X' });
+  await addPack('many', files);
+  const lang = await svc.gameLang();
+  expect(lang.packs?.en?.['item.allay.x']).toBe('Allay X');
+  expect(Object.keys(lang.packs?.en ?? {}).length).toBeLessThanOrEqual(64);
+});
