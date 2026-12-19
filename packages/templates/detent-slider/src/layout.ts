@@ -1,6 +1,6 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 32, outStart: 154, outEnd: 182 };
+export const SEG = { inStart: 1, inEnd: 32, outStart: 154, outEnd: 183 };
 // 第 104 帧把手落档，左下星光再留半帧，确保第 105 帧的快门只采到静止状态。
 const SNAP = 104;
 export const SETTLED = SNAP + 0.5;

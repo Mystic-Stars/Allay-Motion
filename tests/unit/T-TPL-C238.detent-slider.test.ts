@@ -87,7 +87,8 @@ describe('T-TPL-C238 档位滑钮', () => {
     }
   });
   it('T-TPL-C238-4 擦字、上抬、回摆和两处闪光可在变速后重取', () => {
-    expect(win.duration * 60).toBeCloseTo(183);
+    expect(win.duration * 60).toBeCloseTo(184);
+    expect(win.out.end * 60).toBeCloseTo(183);
     const alt = overlayWindows(30, 0.5, 3, 0.7);
     for (const f of [59, 60, 61, 62, 63, 70, 71, 72, 77, 78, 79, 103, 104, 105, 62]) {
       expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f);
@@ -101,6 +102,8 @@ describe('T-TPL-C238 档位滑钮', () => {
     expect(at(74).flare.opacity).toBeCloseTo(0.62);
     expect(at(77).glint.opacity).toBe(0);
     expect(at(78).glint.opacity).toBeCloseTo(0.5);
+    expect(at(78).flare.opacity).toBe(1);
+    expect(at(83).glint.opacity).toBe(1);
     expect(at(86).flare.radius).toBe(23);
     expect(at(89).glint.radius).toBe(18);
     expect(at(104).flare.opacity).toBe(0);
@@ -113,10 +116,26 @@ describe('T-TPL-C238 档位滑钮', () => {
     const settled = at(SETTLED);
     for (let f = SETTLED; f <= SEG.outStart; f += 0.25) expect(at(f)).toEqual(settled);
     expect(settled).toMatchObject({ x: 147, red: 125, angle: 0, scale: 1 });
+    expect(settled.lift).toBeCloseTo(-0.2, 8);
     expect(at(36).gradientX).toBeGreaterThan(0);
     expect(at(60).gradientX).toBeLessThan(0);
     expect(at(176).red).toBeGreaterThan(settled.red);
     expect(at(182).scale * 407).toBeCloseTo(110.8);
+    expect(at(183).scale * 407).toBeCloseTo(59.6);
+  });
+  it('T-TPL-C238-12 完整保留第 183 帧的小按钮，下一帧的所有快门样本透明', async () => {
+    const { instance, root } = await mount();
+    for (let i = 1; i <= 183; i++) {
+      expect(refFrameAt(i / 60, win, SEG)).toBeCloseTo(i, 8);
+    }
+    for (const t of subframeTimes(184 / 60, 8, 360, 60, win.duration)) {
+      instance.update(t);
+      expect(root.visible).toBe(false);
+    }
+    instance.update(183 / 60);
+    expect(root.visible).toBe(true);
+    expect(root.scale.x * 407 / 3).toBeCloseTo(59.6, 6);
+    instance.dispose?.();
   });
   it('T-TPL-C238-6 两种语言的标准演示使用片中两段英文和游戏字体', () => {
     for (const locale of ['zh-CN', 'en'] as const) {

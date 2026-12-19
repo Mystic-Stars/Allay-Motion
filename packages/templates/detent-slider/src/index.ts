@@ -54,7 +54,7 @@ const fragmentShader = `
   }
   vec3 button(vec2 q) {
     float red = clamp(gradient.x + dot(gradient.yz, q * vec2(1., -1.)), 55., 219.);
-    vec3 c = vec3(red, 253., 37.);
+    vec3 c = vec3(red + 1.5, 251., 39.);
     // 内缘亮暗沿两个轴衰减，角上保留相交的亮斑。
     float left = smoothstep(31., 43., -q.x);
     float top = smoothstep(22., 31., q.y);
@@ -76,7 +76,7 @@ const fragmentShader = `
     if (face <= 0.) {
       vec2 inner = p - vec2(3.3, -2.55);
       float edge = stepped(inner, extent - vec2(3.3, 2.55), corner);
-      c = mix(vec3(230., 235., 239.), vec3(252.), smoothstep(-0.65, 0.65, edge));
+      c = mix(vec3(231., 233., 241.), vec3(252.), smoothstep(-0.65, 0.65, edge));
       vec2 q = p - vec2(center, 0.);
       if (numbered < 0.5) {
         if (q.x * direction < 0.) c = lettering(c, lastBox, last);
