@@ -1,5 +1,7 @@
-// 缩略图的场景（docs/03-assets.md 3.10）：方块用正交相机、绕 X 轴 30°、绕 Y 轴 225°，带面明暗；物品正面平视。
+// 缩略图的场景（docs/03-assets.md 3.10）：方块用正交相机、绕 X 轴 30°、绕 Y 轴 225°，带面明暗；物品正面平视，取物品栏视角。
+import { getBlock } from '@allay/assets';
 import * as THREE from 'three';
+import { bakedBlockQuads } from './block-object';
 import { createBlockHandle } from './blocks';
 import { createItemHandle } from './items';
 import type { EngineResources, Warn } from './resources';
@@ -13,13 +15,24 @@ const ITEM_EXTENT = 0.5;
 export async function buildThumbScene(resources: EngineResources, kind: 'block' | 'item', id: string, warn: Warn): Promise<{ scene: THREE.Scene; camera: THREE.Camera }> {
   const scene = new THREE.Scene();
   let extent: number;
-  if (kind === 'block') {
+  // 方块实体（箱子、旗帜、床、头颅这些）的方块模型没有面：方块选择器里借同名物品的物品栏图标
+  if (kind === 'block' && !getBlock(id)) {
+    const baked = await resources.blockModel(id).catch(() => null);
+    if (!baked || baked.fallback === 'placeholder' || bakedBlockQuads(baked).length === 0) {
+      const item = await createItemHandle(resources, id, warn, true);
+      if (item) scene.add(item.single({ view: 'gui' }));
+    }
+  }
+  if (scene.children.length > 0) {
+    extent = ITEM_EXTENT;
+  } else if (kind === 'block') {
     const obj = (await createBlockHandle(resources, id, { shading: true }, warn)).single();
     obj.rotation.set(30 * DEG, 225 * DEG, 0, 'XYZ');
     scene.add(obj);
     extent = BLOCK_EXTENT;
   } else {
-    scene.add((await createItemHandle(resources, id, warn)).single());
+    // 物品栏视角：平面物品两种视角相同；按物品定义画的立体物品（盾牌、头颅、床）按 display.gui 摆，和游戏物品栏里一样
+    scene.add((await createItemHandle(resources, id, warn)).single({ view: 'gui' }));
     extent = ITEM_EXTENT;
   }
   const camera = new THREE.OrthographicCamera(-extent, extent, extent, -extent, 0.1, 10);

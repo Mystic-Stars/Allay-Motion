@@ -48,6 +48,9 @@ export default {
 
 | 成员 | 签名 | 说明 |
 |---|---|---|
+| `ctx.setShaderScene` | `setShaderScene(scene: ShaderScene \| ((t: number) => ShaderScene)): void` | setup 时声明场景光照，传纯函数可逐帧计算关键帧。没有本机光影包时仍可使用镜头灯。 |
+| `ctx.getShaderScene` | `getShaderScene(): ShaderScene` | 返回工程指定的时间、区间和灯光副本。可在 update(t) 读取，不包含包标识、选项或文件。 |
+| `ctx.setShaderLayer` | `setShaderLayer(object: THREE.Object3D, layer: ShaderLayer, id?: string): void` | 指定物体所在的光影通道，可附游戏资源 ID。普通界面和文字默认不参与。 |
 | `ctx.THREE` | `THREE: typeof THREE` | three.js（r187）。只声明了常用的类和成员，见本文件末尾的 THREE 命名空间；没列出的成员运行时照样可用 |
 | `ctx.params` | `params: Readonly<ParamValues>` | 参数值（manifest 的 params 声明）。已经清洗过：类型不对的回到默认值，越界的钳制，缺的补默认值 |
 | `ctx.stage` | `stage: Readonly<StageInfo>` | 舞台：设计单位下的宽高（短边恒为 1080，原点在中心，+y 向上）、宽高比、帧率、像素比例 |

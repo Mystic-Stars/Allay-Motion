@@ -1,8 +1,11 @@
 // 宿主一侧的引擎封装（docs/02-engine.md 2.3）：创建 Worker、Comlink 调用、看门狗、资源回调。
 // 看门狗：load 10 秒，预览单帧 5 秒，导出单帧 30 秒。超时就 terminate()，交给调用方重建 Worker。
-import type { EngineApi, HostCallbacks } from '@allay/engine';
+import type { Engine, EngineApi, HostCallbacks } from '@allay/engine';
 import {
   FrameStatsSchema,
+  shaderIssueSchema,
+  type ShaderSettings,
+  type ShaderPackData,
   LoadResultSchema,
   TemplateDiagnosticSchema,
   diagnosticOf,
@@ -87,7 +90,8 @@ export function payloadBuffers(payload: ResourcePayload): ArrayBuffer[] {
 export class EngineHost {
   readonly mode: EngineMode;
   private readonly worker: Worker;
-  private readonly api: Comlink.Remote<EngineApi>;
+  private readonly port: MessagePort;
+  private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader'>>;
   private timeouts: WatchdogTimeouts;
   private deadError: EngineUnresponsiveError | EngineCrashedError | null = null;
   private released = false;
@@ -107,8 +111,11 @@ export class EngineHost {
       event.preventDefault();
       this.die(new EngineCrashedError(`engine worker error: ${event.message || 'unknown'}`));
     });
-    this.worker.addEventListener('messageerror', () => this.die(new EngineCrashedError('engine worker sent an unreadable message')));
-    this.api = Comlink.wrap<EngineApi>(this.worker);
+    const { port1, port2 } = new MessageChannel();
+    this.port = port1;
+    this.port.addEventListener('messageerror', () => this.die(new EngineCrashedError('engine worker sent an unreadable message')));
+    this.api = Comlink.wrap<EngineApi & Pick<Engine, 'setShader'>>(this.port);
+    this.worker.postMessage(port2, [port2]);
   }
 
   /** 建 Worker 并 init；预览模式要传 canvas */
@@ -151,6 +158,10 @@ export class EngineHost {
     const rules = await analyzeTemplateCode(req.code);
     const result = LoadResultSchema.parse(await this.call('load', this.timeouts.load, () => this.api.load(req)));
     return { ...result, diagnostics: rules };
+  }
+
+  async setShader(settings: ShaderSettings, data?: ShaderPackData | null) {
+    return shaderIssueSchema.optional().parse(await this.call('setShader', this.timeouts.load, () => this.api.setShader(settings, data)));
   }
 
   async setParams(params: ParamValues): Promise<LoadResult> {
@@ -210,12 +221,14 @@ export class EngineHost {
     } catch {
       // Worker 已经没了
     }
+    this.port.close();
     this.worker.terminate();
   }
 
   private die(error: EngineUnresponsiveError | EngineCrashedError): void {
     if (this.deadError) return;
     this.deadError = error;
+    this.port.close();
     this.worker.terminate();
     this.rejectDeath(error);
     this.opts.onDead?.(error);

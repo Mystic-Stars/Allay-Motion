@@ -1,5 +1,6 @@
 // test:engine 的测试页：用应用里同一份 EngineHost（Worker、Comlink、看门狗）驱动引擎，
 // 在页面里算好统计量再交给 Playwright，避免把整帧像素序列化回 Node。
+import { shaderFixture, shaderTemplate } from '../../fixtures/shader-pack';
 import builtins from 'virtual:builtin-templates';
 import alphaRects from '../../fixtures/templates/alpha-rects.js?raw';
 import movingRect from '../../fixtures/templates/moving-rect.js?raw';
@@ -26,7 +27,7 @@ import { animationManifest, animationTemplateCode } from '../../../apps/desktop/
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { frameCount } from '../../../packages/engine/src/frames';
 import { compositorHarness } from './compositor-harness';
-import { diagnosticOf, TemplateManifestSchema, type AudioCue, type FrameQuality, type TemplateDiagnostic, type OutputSettings, type ParamValues, type TemplateManifest } from '../../../packages/template-sdk/src/index';
+import { diagnosticOf, shaderIssueOf, TemplateManifestSchema, type AudioCue, type FrameQuality, type TemplateDiagnostic, type OutputSettings, type ParamValues, type TemplateManifest } from '../../../packages/template-sdk/src/index';
 
 const fixture = (params: unknown[] = []) =>
   TemplateManifestSchema.parse({ formatVersion: 1, id: 'test.engine.fixture', version: '0.0.0', name: 'fixture', category: 'transition', params });
@@ -260,6 +261,176 @@ interface RtProbeResult {
 }
 
 const harness = {
+  async shaderPasses(benchmark: boolean) {
+    const canvas = document.createElement('canvas');
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource });
+    const logs: string[] = [];
+    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true, log: (_level, text) => logs.push(text) });
+    const output = { width: 108, height: 108, fps: 20 };
+    const shader = shaderFixture();
+    const request = { code: shaderTemplate, manifest: fixture(), params: {}, output, resourceStamp: FAKE_STAMP };
+    const pixel = (frame: Uint8Array, x = 54, y = 54) => Array.from(frame.slice((y * 108 + x) * 4, (y * 108 + x + 1) * 4));
+    const frame = (i: number, subframes = 1) => host.renderFrame(i, { subframes, shutterAngle: 180 });
+    const thumbnail = async () => {
+      const bitmap = await host.renderThumbnail({ kind: 'block', id: 'minecraft:stone', size: 64, resourceStamp: FAKE_STAMP });
+      const ctx = new OffscreenCanvas(64, 64).getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return sha256(new Uint8Array(ctx.getImageData(0, 0, 64, 64).data.buffer));
+    };
+    try {
+      const plainThumb = await thumbnail();
+      const always = shaderFixture();
+      delete always.settings.interval;
+      await host.load({ ...request, shader: always });
+      const sameThumb = plainThumb === await thumbnail();
+      const { warnings } = await host.load({ ...request, shader });
+      const center = await frame(10);
+      const hashes = await Promise.all([sha256(center), sha256(await frame(10, 8))]);
+      for (const i of [18, 15, 9, 7, 3, 14, 5, 0]) await frame(i, 4);
+      const repeated = [await sha256(await frame(10)), await sha256(await frame(10, 8))];
+      await preview.resize(108, 108);
+      await preview.load({ ...request, shader });
+      const p = await preview.readPreview(.5);
+      const { settings } = shader;
+      await preview.setShader({ ...settings, worldTime: { start: 6000, speed: 0 } });
+      const fixed = pixel(await preview.readPreview(.5));
+      await preview.setShader({ ...settings, interval: { from: 0, to: .4 } });
+      const excluded = pixel(await preview.readPreview(.5));
+      await preview.setShader({ ...settings, enabled: false });
+      const disabled = pixel(await preview.readPreview(.5));
+      await preview.setShader(settings);
+      await preview.setParams({});
+      const resumed = await sha256(await preview.readPreview(.5)) === await sha256(p);
+      let fps: number | undefined;
+      if (benchmark) {
+        await preview.resize(960, 540);
+        await preview.readPreview(.5);
+        const start = performance.now();
+        for (let i = 0; i < 29; i++) await preview.render(.3 + i / 100);
+        // 最后一帧回读，计入 GPU 执行时间。
+        await preview.readPreview(.6);
+        fps = 30000 / (performance.now() - start);
+      }
+      const edges = [pixel(await frame(4)), pixel(await frame(5)), pixel(await frame(15)), pixel(await frame(16))];
+      const lamp = shaderFixture();
+      lamp.settings.packId = 'b'.repeat(64);
+      lamp.data.files = {
+        'gbuffers_terrain.vsh': `#version 120
+varying vec2 lm;
+void main(){lm=(gl_TextureMatrix[1]*gl_MultiTexCoord1).xy;gl_Position=ftransform();}`,
+        'gbuffers_terrain.fsh': `#version 120
+varying vec2 lm;
+void main(){gl_FragColor=vec4(lm,0.,1.);}`,
+      };
+      const lightRequest = { ...request, code: request.code.replace('720,720', '2,2').replace('t*800-400', '0').replace('ctx.scene.add(plane,label);', 'ctx.camera.zoom=360;ctx.camera.updateProjectionMatrix();ctx.scene.add(plane);'), shader: lamp };
+      warnings.push(...(await host.load(lightRequest)).warnings);
+      const light = [pixel(await frame(5)), pixel(await frame(15))];
+      lamp.settings.packId = '9'.repeat(64);
+      lamp.data.files['gbuffers_terrain.vsh'] = lamp.data.files['gbuffers_terrain.vsh']!.replace('ftransform()', 'vec4(gl_Vertex.xy*.5,0.,1.)');
+      await host.load(lightRequest);
+      const vertexLight = [pixel(await frame(5)), pixel(await frame(15))];
+      const batch = shaderFixture();
+      batch.settings.packId = 'c'.repeat(64);
+      batch.data.files = {
+        'gbuffers_terrain.vsh': `#version 120
+varying vec2 coord; varying vec4 tint;
+void main(){coord=gl_MultiTexCoord0.xy; tint=gl_Color; gl_Position=ftransform();}`,
+        'gbuffers_terrain.fsh': `#version 120
+uniform sampler2D texture; varying vec2 coord; varying vec4 tint;
+void main(){gl_FragColor=vec4(texture2D(texture,coord).rg*tint.rg,tint.a,1.);}`,
+      };
+      const batchCode = `export default { setup(ctx) {
+        const T=ctx.THREE;
+        const map=new T.DataTexture(new Uint8Array([255,0,0,255,0,255,0,255]),2,1);
+        map.needsUpdate=true; map.repeat.x=.5;
+        const plane=new T.InstancedMesh(new T.PlaneGeometry(720,720),new T.MeshBasicMaterial({map}),1);
+        plane.setColorAt(0,new T.Color(.5,.25,1));
+        plane.geometry.setAttribute('instanceOpacity',new T.InstancedBufferAttribute(new Float32Array([.5]),1));
+        ctx.setShaderLayer(plane,'terrain');ctx.scene.add(plane);
+        return {duration:1,update(t){map.offset.x=t>.5?.5:0;}};
+      }}`;
+      warnings.push(...(await host.load({ ...request, shader: batch, code: batchCode })).warnings);
+      const instance = [pixel(await frame(5)), pixel(await frame(15)), pixel(await frame(5))];
+      const bad = shaderFixture();
+      bad.settings.packId = 'd'.repeat(64);
+      bad.data.files['final.fsh'] = `#version 120
+void main(){invalid code;}`;
+      const failed = await host.load({ ...request, shader: bad });
+      const rejectFrame = async (i: number) => {
+        try { await frame(i, 4); return undefined; } catch (error) { return shaderIssueOf(error)?.code; }
+      };
+      const invalidExport = await rejectFrame(10);
+      await preview.resize(108, 108);
+      await preview.load({ ...request, shader: bad });
+      const fallback = pixel(await preview.readPreview(.5));
+      bad.data.files['setup.csh'] = 'void main(){}';
+      const unsupported = await host.load({ ...request, shader: bad });
+      await host.load(request);
+      const off = pixel(await frame(10));
+      const transient = shaderFixture();
+      transient.settings.packId = 'e'.repeat(64);
+      const files = transient.data.files;
+      files['shaders.properties'] += '\nblend.gbuffers_water=INVALID ONE';
+      for (const ext of ['fsh', 'vsh']) files[`gbuffers_water.${ext}`] = files[`gbuffers_basic.${ext}`]!;
+      const dynamic = request.code.replace('update(t){', `update(t){ctx.setShaderLayer(plane,t>.55?'water':'terrain','minecraft:example');`);
+      const initialLogs = [...logs];
+      await host.load({ ...request, code: dynamic, shader: transient });
+      const transientExport = await rejectFrame(12);
+      await preview.load({ ...request, code: dynamic, shader: transient });
+      const transientIssue = (await preview.render(.6)).shaderIssue?.code;
+      const transientFallback = pixel(await preview.readPreview(.6));
+      const recovered = await sha256(await preview.readPreview(.5)) === await sha256(p);
+      const missing = { settings, data: null };
+      const missingIssue = (await host.load({ ...request, shader: missing })).shaderIssue?.code;
+      const missingExport = await rejectFrame(10);
+      const readSettings = request.code.replace('plane.position.y=t*800-400;', `
+        const s=ctx.getShaderScene();
+        if(s.packId||s.options||s.name||s.files||s.data)throw Error('unexpected shader fields');
+        s.light.position[0]=123;
+        const cur=ctx.getShaderScene();
+        plane.material.color.setRGB(cur.light.position[0],cur.worldTime.start/6000,cur.interval.to);
+      `);
+      const noPack = { settings: { ...settings, enabled: false, light: { position: [0,0,-3] as [number,number,number], level: 15 }, interval: {from:0,to:1} }, data: null };
+      await host.load({ ...request, code: readSettings, shader: noPack });
+      const publicSettings = pixel(await frame(10));
+      // 无包时用实际受光材质验证点光源、颜色和闭区间，不依赖模板自行读取设定。
+      const lit = lightRequest.code.replace('MeshBasicMaterial', 'MeshLambertMaterial');
+      const lampOnly = { settings: { packId: '', name: '', enabled: false, options: {}, interval: { from: .5, to: .75 },
+        light: { position: [0, 0, -4317] as [number, number, number], color: '#ff0000', level: 15 } }, data: null };
+      await host.load({ ...request, code: lit, shader: lampOnly });
+      const ordinaryLight = [pixel(await frame(10)), pixel(await frame(9)), pixel(await frame(10))];
+      const back = request.code.replace('240,0,1', '240,0,-1');
+      await host.load({ ...request, code: back, shader });
+      const behind = pixel(await frame(10), 78);
+      const glass = shaderFixture();
+      glass.settings.packId = 'f'.repeat(64);
+      glass.data.files = {
+        'gbuffers_terrain.vsh': `#version 120
+void main(){gl_FrontColor=gl_Color;gl_Position=ftransform();}`,
+        'gbuffers_terrain.fsh': `#version 120
+const vec4 colortex0ClearColor=vec4(0.,0.,1.,1.);
+void main(){gl_FragColor=vec4(1.,.25,0.,gl_Color.a);}`,
+      };
+      await host.load({ ...request, shader: glass });
+      const foreground = pixel(await frame(10));
+      glass.settings.packId = '7'.repeat(64);
+      glass.data.files['final.vsh'] = shader.data.files['final.vsh']!;
+      glass.data.files['final.fsh'] = `#version 120
+uniform sampler2D colortex0;
+varying vec2 coord;
+void main(){gl_FragColor=vec4(texture2D(colortex0,coord).rgb,1.);}`;
+      await host.load({ ...request, shader: glass });
+      const forcedAlpha = pixel(await frame(10));
+      glass.settings.packId = '8'.repeat(64);
+      glass.data.files['deferred.vsh'] = shader.data.files['deferred.vsh']!;
+      glass.data.files['deferred.fsh'] = `#version 120
+void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
+      await host.load({ ...request, code: request.code.replace("'terrain'", "'water'"), shader: glass });
+      const water = pixel(await frame(10));
+      return { fps, ordinaryLight, foreground, forcedAlpha, water, vertexLight, instance, sameThumb, fixed, excluded, disabled, resumed, transientFallback, transientIssue, recovered, invalidExport, transientExport, missingIssue, missingExport, publicSettings, behind, light, warnings, logs: initialLogs, hashes, repeated, pixel: pixel(center), overlay: pixel(center, 78), outside: pixel(center, 0, 0), preview: pixel(p), edges, failed: failed.shaderIssue, unsupported: unsupported.shaderIssue, fallback, off };
+    } finally { preview.dispose(); host.dispose(); }
+  },
   frameCount,
   // 离屏合成（compositor.spec.ts）
   ...compositorHarness,

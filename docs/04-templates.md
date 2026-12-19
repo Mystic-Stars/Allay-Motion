@@ -572,3 +572,23 @@ packages/templates/_lib/
 | T-FNT-10 | 文字对象与缓存 | 两种模式的宽度符合预期、缓存键分开；宿主没有内嵌字体时退回 `minecraft:default` 并警告 |
 | T-FNT-11 | 安装包里的字体 | Windows、macOS 包里字体文件有且只有一份 `fonts/unifont/unifont-18.0.01.otf`，旁边是 `OFL.txt` |
 | T-FNT-12 | 引擎里的两种模式（导出路径） | 有无原版素材时两种模式的文字尺寸符合预期；同一画面画两次逐点相同 |
+
+## 4.12 模板的光影接口（2026-12-15）
+
+`ctx.getShaderScene()` 只返回工程显式设置的 `worldTime`、`interval` 和 `light` 的独立副本。它不含包名、ID、选项或源码。未选包或关闭时也可读。要让模板内建效果即时跟随用户调整，在 `update(t)` 内读取，避免只在 setup 时存一次。
+
+`ctx.setShaderScene` 在 setup 时接收 `ShaderScene` 或 `(t: number) => ShaderScene`。回调像 `update` 一样只使用模板时间，位置和亮度可用模板的关键帧函数求值。`light.position` 为相机局部坐标，右、上、镜头后方分别是正 X、Y、Z，单位同模板世界。`level` 是 0–15 的整数，`color` 为可选的六位十六进制颜色。未装光影时镜头灯对原有受光材质有效。
+
+```ts
+ctx.setShaderScene(t => ({
+  light: { position: [1, 1, -3], level: Math.round(10 + 4 * Math.sin(t)), color: '#ffdb9e' },
+  worldTime: { start: 12000, speed: 20 },
+  interval: { from: 0.2, to: 1.8 },
+}))
+ctx.setShaderLayer(sky, 'skybasic')
+ctx.setShaderLayer(hud, 'overlay')
+```
+
+`worldTime.start` 是 0–23999 的游戏刻数，`speed` 是每秒推进的刻数，0 表示固定。`interval` 为模板秒数闭区间。工程显式指定的各项优先。模板只能建议区间和场景参数，不能选择或读取用户的光影包。应在无包时完整实现模板画面，尤其是首末帧透明和剪辑点遮盖。
+
+`ctx.setShaderLayer(object, layer, id?)` 在物体子树上指定通道，可带资源 ID。`terrain`、`entities`、`block`、`hand`、`textured`、`basic`、`skybasic`、`skytextured`、`water` 参与世界渲染。`overlay` 保留模板材质并在光影之后绘制。子对象可覆盖继承的分类。没有显式或继承分类的 `THREE.BoxGeometry` 网格默认按 `terrain` 处理。用立方体画界面时请显式指定 `overlay`。

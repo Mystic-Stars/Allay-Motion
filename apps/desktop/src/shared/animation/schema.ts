@@ -258,6 +258,10 @@ export const LayerSchema = z.discriminatedUnion('type', [
     size: bindable(finite.min(0.5).max(100)).default(8),
     color: bindable(hex).default('#FFFFFF'),
     shadow: z.boolean().default(true),
+    /** 文字描边的颜色（封面，docs/cover-maker.md 4）：引擎的 TextOptions.outline，一个字体像素宽、8 个方向 */
+    outline: hex.optional(),
+    /** 描边的宽度（字体像素，0.25–16）：给了就是连续、圆滑的粗描边（引擎的 TextOptions.outlineWidth），不给是原版式的一像素八方向描边 */
+    outlineWidth: finite.min(0.25).max(16).optional(),
     align: z.enum(['left', 'center', 'right']).default('center'),
     font: bindable(FontDefaultSchema).optional(),
     blend,
@@ -437,8 +441,11 @@ const AnimationDocShape = z
       .strictObject({ from: finite.min(0).max(MAX_ANIMATION_DURATION), to: finite.min(0).max(MAX_ANIMATION_DURATION) })
       .refine((w) => w.to > w.from, { message: 'workArea.to must be after workArea.from' })
       .optional(),
+    /** 封面（docs/cover-maker.md）：有它时这份文档是一张封面，导出封面取 t 这一刻（秒）。画面本身不用它 */
+    cover: z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION) }).optional(),
   })
   .superRefine((doc, ctx) => {
+    if (doc.cover && typeof doc.duration === 'number' && doc.cover.t > doc.duration) ctx.addIssue({ code: 'custom', path: ['cover', 't'], message: 'cover.t must not be after the end' });
     const markerIds = new Set<string>();
     (doc.markers ?? []).forEach((m, i) => {
       if (markerIds.has(m.id)) ctx.addIssue({ code: 'custom', path: ['markers', i, 'id'], message: `duplicate marker id "${m.id}"` });

@@ -358,7 +358,7 @@ test('缩略图：杂务 Worker 生成，按 resourceStamp 缓存到 cache/thumb
     await waitReady(page);
     const first = await page.evaluate(() => window.__allayTest!.thumbnail('block', 'minecraft:stone', 64));
     expect(first).toMatchObject({ source: 'rendered', width: 64, height: 64 });
-    const file = join(env.dir, 'cache', 'thumbs', first!.stamp, 'block_64_minecraft~stone.png');
+    const file = join(env.dir, 'cache', 'thumbs', first!.stamp, 'block2_64_minecraft~stone.png');
     expect(existsSync(file)).toBe(true);
     expect(await page.evaluate(() => window.__allayTest!.thumbnail('block', 'minecraft:stone', 64))).toMatchObject({ source: 'memory' });
     const item = await page.evaluate(() => window.__allayTest!.thumbnail('item', 'minecraft:diamond', 128));
@@ -377,7 +377,7 @@ test('缩略图：杂务 Worker 生成，按 resourceStamp 缓存到 cache/thumb
     const again = await page.evaluate(() => window.__allayTest!.thumbnail('block', 'minecraft:stone', 64));
     expect(['rendered', 'memory']).toContain(again!.source);
     expect(again!.stamp).not.toBe(first!.stamp);
-    await expect.poll(() => existsSync(join(env.dir, 'cache', 'thumbs', again!.stamp, 'block_64_minecraft~stone.png'))).toBe(true);
+    await expect.poll(() => existsSync(join(env.dir, 'cache', 'thumbs', again!.stamp, 'block2_64_minecraft~stone.png'))).toBe(true);
     expect(existsSync(file)).toBe(false);
   } finally {
     await app.close();

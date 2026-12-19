@@ -221,6 +221,20 @@ test('T-TXT-OUT-ENG 文字描边四方向：上下左右是描边色、字形外
   }
 });
 
+test('T-COVER-7-ENG 粗描边：宽 2 个字体像素（20 像素）的连续描边，角是圆的（对角 22.6 像素处透明）；正文仍是白色', async () => {
+  await call('setFakeVanillaFont', true);
+  try {
+    // 墨迹左上角在 (60, 200)：左 15、上 15 像素和对角 12 × 12 像素都在描边里；对角 16 × 16（距离 22.6）在描边外
+    const r = await call('scenario', 'text-outline-thick', {}, HD, [0], [[45, 205], [65, 185], [48, 188], [44, 184], [65, 205]]);
+    const [left, top, corner, outside, ink] = r.frames[0]!;
+    for (const p of [left!, top!, corner!]) near(p, [0, 0, 0, 255], 1);
+    expect(outside![3]).toBe(0);
+    near(ink!, [255, 255, 255, 255], 1);
+  } finally {
+    await call('setFakeVanillaFont', false);
+  }
+});
+
 test('T-TXT-CRISP-ENG crisp 文字：字边落在半个输出像素上时是硬边（正好压线的像素归右边）；默认的半透明', async () => {
   await call('setFakeVanillaFont', true);
   try {
@@ -357,4 +371,28 @@ test('缩略图：方块（等轴视角、面明暗）和物品，64 与 128 两
   const item = await call('thumbnail', 'item', 'minecraft:diamond', 64);
   expect(item.opaqueFraction).toBeGreaterThan(0.2);
   expect(item.opaqueFraction).toBeLessThan(0.6);
+});
+
+test('T-ITM-MDL-ENG-2 物品缩略图取物品栏视角：拿在手里是 special 的按物品栏那一支画，只有 special 的立体物品（盾牌）按 display.gui 画出来', async () => {
+  // test:gizmo 物品栏里是带元素的立方体，手持是引擎不画的 special；以前按手持视角画，缩略图是空的
+  const gizmo = await call('thumbnail', 'item', 'test:gizmo', 64);
+  expect(gizmo.center[3]).toBe(255);
+  expect(gizmo.corner).toBe(0);
+  expect(gizmo.opaqueFraction).toBeGreaterThan(0.3);
+  expect(gizmo.opaqueFraction).toBeLessThan(0.9);
+  const shield = await call('thumbnail', 'item', 'test:shield', 64);
+  expect(shield.corner).toBe(0);
+  expect(shield.opaqueFraction).toBeGreaterThan(0.05);
+});
+
+test('T-PICK-ENG 不在方块目录里的方块按资源栈里的方块模型画：完整方块和半砖的缩略图不同，不是占位立方体', async () => {
+  const cube = await call('thumbnail', 'block', 'test:cube_a', 64);
+  const half = await call('thumbnail', 'block', 'test:half', 64);
+  const stone = await call('thumbnail', 'block', 'minecraft:stone', 64);
+  expect(cube.corner).toBe(0);
+  // 完整方块和目录里的石头一样大
+  expect(Math.abs(cube.opaqueFraction - stone.opaqueFraction)).toBeLessThan(0.02);
+  // 半砖只占下半格：投影明显更小
+  expect(half.opaqueFraction).toBeLessThan(cube.opaqueFraction * 0.85);
+  expect(half.opaqueFraction).toBeGreaterThan(0.1);
 });

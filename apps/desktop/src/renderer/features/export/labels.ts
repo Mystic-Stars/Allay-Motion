@@ -9,6 +9,7 @@ export const EXPORT_ERROR_KEYS: Record<ExportErrorCode, string> = {
   'encoder-unavailable': 'export.errors.encoderUnavailable',
   'ffmpeg-failed': 'export.errors.ffmpegFailed',
   'frame-mismatch': 'export.errors.frameMismatch',
+  'shader-failed': 'export.errors.shaderFailed',
   'template-failed': 'export.errors.templateFailed',
   'template-unresponsive': 'export.errors.templateUnresponsive',
 };

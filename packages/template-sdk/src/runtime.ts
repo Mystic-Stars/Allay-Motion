@@ -89,7 +89,26 @@ export interface PostHandle {
   enabled: boolean;
 }
 
+/** 每个子帧按模板时间求值。相机局部坐标的 -Z 指向镜头前方。 */
+export interface ShaderScene {
+  /** 一天 24000 刻，speed 是每秒推进的刻数，0 表示固定。 */
+  worldTime?: { start: number; speed: number };
+  /** 建议启用光影的闭区间（秒）。工程中的显式设置优先。 */
+  interval?: { from: number; to: number };
+  /** 镜头相对位置，亮度 0–15，颜色 #RRGGBB。 */
+  light?: { position: [number, number, number]; level: number; color?: string };
+}
+
+/** 为整棵子树指定光影通道，overlay 保留原材质，最后叠加。 */
+export type ShaderLayer = 'overlay' | 'terrain' | 'entities' | 'block' | 'hand' | 'textured' | 'basic' | 'skybasic' | 'skytextured' | 'water';
+
 export interface SetupContext {
+  /** setup 时声明场景光照，传纯函数可逐帧计算关键帧。没有本机光影包时仍可使用镜头灯。 */
+  setShaderScene(scene: ShaderScene | ((t: number) => ShaderScene)): void;
+  /** 返回工程指定的时间、区间和灯光副本。可在 update(t) 读取，不包含包标识、选项或文件。 */
+  getShaderScene(): ShaderScene;
+  /** 指定物体所在的光影通道，可附游戏资源 ID。普通界面和文字默认不参与。 */
+  setShaderLayer(object: THREE.Object3D, layer: ShaderLayer, id?: string): void;
   THREE: typeof THREE;
   params: Readonly<ParamValues>;
   stage: Readonly<StageInfo>;
@@ -541,6 +560,12 @@ export interface TextOptions {
    * 4 是上下左右各偏 1 个字体像素，字形的外角缺一个像素，游戏画经验等级数字的画法。别的值抛 RangeError
    */
   outlineDirections?: 4 | 8;
+  /**
+   * 粗描边的宽度（字体像素，0–16；有描边颜色时才有用）。给了大于 0 的值时，描边按输出像素画成一圈连续、圆滑的外轮廓
+   * （到正文的欧氏距离不超过这个宽度的地方），不再是 outlineDirections 的若干份偏移；不画阴影。不给或 0 时是原来的画法。
+   * 视频封面的粗描边标题用它（docs/cover-maker.md 4）
+   */
+  outlineWidth?: number;
   /**
    * true 时每个输出像素只按它的中心取一次样（游戏的画法）：字边落在半个输出像素上时
    * （奇数界面缩放下的 Unifont、半个字体像素的阴影和粗体、位置不在整像素上）是硬边，不被抗锯齿成半透明，

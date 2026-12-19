@@ -3,6 +3,12 @@
 import * as THREE from 'three';
 import {
   FrameQualitySchema,
+  shaderSettingsSchema,
+  shaderPackDataSchema,
+  sameShaderProgram,
+  type ShaderSettings,
+  type ShaderPackData,
+  type ShaderIssue,
   LoadRequestSchema,
   OpaqueSchema,
   ParamValuesSchema,
@@ -47,6 +53,7 @@ import { DeterminismGuard, DeterminismViolation } from './harden';
 import { createNoise2D, type Noise2D } from './noise';
 import { createItemHandle } from './items';
 import { FramePipeline, ScenePost, SUPERSAMPLE } from './pipeline';
+import { SceneControls } from './shaders/scene';
 import { createRng } from './random';
 import { EngineResources, textureAnimation } from './resources';
 import { createSprite } from './sprite';
@@ -127,6 +134,7 @@ interface Loaded {
   locale: string;
   output: LoadRequest['output'];
   cachePreview: boolean;
+  shader: LoadRequest['shader'];
   stage: StageInfo;
   params: ParamValues;
 }
@@ -136,6 +144,7 @@ interface Active {
   post?: ScenePost;
   /** 未绑定时沿用宿主画质。 */
   motionBlur: boolean | undefined;
+  controls: SceneControls;
   instance: TemplateInstance;
   scene: THREE.Scene;
   /** 这次 setup 自己建的贴图（文字），实例销毁时释放 */
@@ -300,16 +309,35 @@ export class Engine implements EngineApi {
     const locale = parsed.locale ?? 'en';
     // 参数经 template-sdk 的校验函数清洗（4.4）：缺的补默认值，多的丢弃，类型不对的回到默认值，越界的钳制
     const params = cleanParams(parsed.manifest, parsed.params, locale);
-    this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true };
+    this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true, shader: parsed.shader };
     if (this.mode !== 'preview') this.pipeline!.setSize(parsed.output.width, parsed.output.height);
     return this.setup();
+  }
+
+  /** 桌面预览专用。已链接的包只更新场景设定，首次从关闭切到开启时可补发包数据。 */
+  async setShader(settings: ShaderSettings, data?: ShaderPackData | null): Promise<ShaderIssue | undefined> {
+    const next = shaderSettingsSchema.parse(settings);
+    const loaded = this.loaded;
+    if (this.mode !== 'preview' || !loaded || !sameShaderProgram(loaded.shader?.settings, next)) throw new Error('Shader program changed');
+    // 缓存的预览帧是按旧的时间、灯光和开关画的
+    this.pipeline!.clearPreviewFrames();
+    loaded.shader ??= { settings: next, data: null };
+    if (data !== undefined) {
+      loaded.shader.data = shaderPackDataSchema.nullable().parse(data);
+      loaded.shader.settings = next;
+      await this.pipeline!.loadWorld(loaded.shader, loaded.output.fps, false);
+    } else {
+      loaded.shader.settings = next;
+      this.pipeline!.world.update(next);
+    }
+    return this.pipeline!.world.issue;
   }
 
   async setParams(params: ParamValues): Promise<LoadResult> {
     const parsed = ParamValuesSchema.parse(params);
     if (!this.loaded) throw new Error('no template loaded');
     this.loaded = { ...this.loaded, params: cleanParams(this.loaded.manifest, parsed, this.loaded.locale) };
-    return this.setup();
+    return this.setup(this.active !== null);
   }
 
   resize(width: number, height: number): void {
@@ -336,7 +364,7 @@ export class Engine implements EngineApi {
     const cache = loaded.cachePreview && (Math.abs(frame - Math.round(frame)) < 1e-9 || tc === active.duration);
     const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}` : undefined;
     const cached = this.pipeline!.renderToCanvas(this.passOptions(active, tc, q), key);
-    return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }) };
+    return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }), shaderIssue: this.pipeline!.world.issue };
   }
 
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer> {
@@ -427,6 +455,7 @@ export class Engine implements EngineApi {
       camera: active.camera(),
       clipper: active.clipper,
       post: active.post,
+      world: this.pipeline!.world,
       // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
       times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
       update: (tk: number) => {
@@ -438,6 +467,7 @@ export class Engine implements EngineApi {
           this.guard.run(() => {
             active.instance.update(tk);
             active.post?.syncUniforms();
+            this.pipeline!.world.scene = active.controls.at(tk);
           });
         } catch (error) {
           // 只在出错时分配：正常路径的零分配预算不变
@@ -478,7 +508,7 @@ export class Engine implements EngineApi {
     return this.active;
   }
 
-  private disposeActive(): void {
+  private disposeActive(reuseWorld = false): void {
     this.pipeline?.clearPreviewFrames();
     const active = this.active;
     this.active = null;
@@ -490,6 +520,8 @@ export class Engine implements EngineApi {
       this.pipeline?.releasePost();
       active.post.material.dispose();
     }
+    if (reuseWorld) this.pipeline?.world.resetScene();
+    else this.pipeline?.world.dispose();
     try {
       active.instance.dispose?.();
     } catch (error) {
@@ -500,10 +532,10 @@ export class Engine implements EngineApi {
     for (const t of active.owned) t.dispose();
   }
 
-  private async setup(): Promise<LoadResult> {
+  private async setup(paramsOnly = false): Promise<LoadResult> {
     this.requireInit();
     const loaded = this.loaded!;
-    this.disposeActive();
+    this.disposeActive(true);
 
     const warnings: string[] = [];
     const warn = (message: string) => {
@@ -528,7 +560,9 @@ export class Engine implements EngineApi {
     const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, canCreate, clipper);
     const effects: Pick<Active, 'clipper' | 'post'> = { clipper };
 
+    const controls = new SceneControls(() => this.loaded?.shader?.settings);
     const ctx: SetupContext = {
+      ...controls.api,
       THREE,
       params: Object.freeze({ ...loaded.params }),
       stage: Object.freeze({ ...loaded.stage }),
@@ -622,6 +656,7 @@ export class Engine implements EngineApi {
       setupDone = true;
       clipper.dispose();
       effects.post?.material.dispose();
+      this.pipeline?.world.dispose();
       disposeScene(scene);
       compositor.dispose();
       for (const t of owned) t.dispose();
@@ -631,7 +666,7 @@ export class Engine implements EngineApi {
     const cutTime = instance.cutTime ?? null;
     const control = loaded.manifest.params?.find((p) => p.type === 'boolean' && p.controlsMotionBlur);
     const motionBlur = control ? loaded.params[control.key] === true : undefined;
-    this.active = { instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime, ...effects };
+    this.active = { controls, instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime, ...effects };
     this.renderer!.setOpaqueSort(clipper.opaqueSort);
     if (compositor.count > 0) {
       this.active.compositor = compositor;
@@ -643,6 +678,7 @@ export class Engine implements EngineApi {
       warn(message);
       this.host?.log('warn', message);
     };
+    if (!paramsOnly) await this.pipeline!.loadWorld(loaded.shader, loaded.output.fps, this.mode === 'export');
     this.shaderWarn = warn;
     try {
       this.pipeline!.compileScene(scene, camera, effects.post, report);
@@ -653,7 +689,7 @@ export class Engine implements EngineApi {
       this.shaderWarn = null;
     }
     const audioCues = await this.pickVariants(cues, seed);
-    return { duration: instance.duration, cutTime, audioCues, warnings };
+    return { duration: instance.duration, cutTime, audioCues, warnings, shaderIssue: this.pipeline!.world.issue };
   }
 
   /** 全部合成同时画时，在输出分辨率下超过显存上限：装载时给一条警告（真正画到超出的帧是 composition-memory 诊断） */

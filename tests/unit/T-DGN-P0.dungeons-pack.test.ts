@@ -12,6 +12,7 @@ import { SettingsStore } from '../../apps/desktop/src/main/settings-store';
 import { expandSoundEvent, mergeSoundDefinitions, parseGuiNineSlice, parseSoundsJson, readPngHeader, soundCategory } from '../../packages/assets/src/index';
 import { TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { ASSETS_ROOT, buildDungeonsPack, CONTACT_SHEET, PACK_ROOT, packResourceIds } from '../../scripts/dungeons-pack/index';
+import { ITEM_NAMES, itemId, itemLangKey } from '../../scripts/dungeons-pack/items';
 import { SOUNDS } from '../../scripts/dungeons-pack/sounds';
 import { loadFrameTable, TEXTURES } from '../../scripts/dungeons-pack/textures';
 
@@ -177,6 +178,48 @@ describe('T-DGN-P0-4 内置层在应用里', () => {
     const ours = lib.events.filter((e) => e.id.startsWith('allay:dungeons.'));
     expect(ours.map((e) => e.id).sort()).toEqual(packResourceIds().sounds.sort());
     for (const e of ours) expect(e.category).toBe('dungeons');
+    svc.close();
+  });
+
+  it('T-DGN-P0-7 默认包是标准资源包：每张自建贴图一个物品（物品定义、模型、两种语言的名字），清单里来源是默认包，没有原版层也有两种语言的名字', async () => {
+    const pack = buildDungeonsPack();
+    const dec = (k: string) => JSON.parse(new TextDecoder().decode(pack.get(`${PACK_ROOT}/${k}`)!)) as Record<string, unknown>;
+    expect(dec('pack.mcmeta')).toMatchObject({ pack: { min_format: 46 } });
+    const zh = dec('assets/allay/lang/zh_cn.json');
+    const en = dec('assets/allay/lang/en_us.json');
+    expect(Object.keys(ITEM_NAMES).sort()).toEqual(TEXTURES.map((t) => t.path).sort());
+    for (const t of TEXTURES) {
+      expect(dec(`assets/allay/items/${t.path}.json`)).toEqual({ model: { type: 'minecraft:model', model: `allay:item/${t.path}` } });
+      expect(dec(`assets/allay/models/item/${t.path}.json`)).toMatchObject({ parent: 'minecraft:builtin/generated', textures: { layer0: `allay:${t.path}` } });
+      expect(zh[itemLangKey(t)], t.path).toBe(ITEM_NAMES[t.path]!['zh-CN']);
+      expect(en[itemLangKey(t)], t.path).toBe(ITEM_NAMES[t.path]!.en);
+    }
+
+    const log = createLogger(null, false);
+    const settings = new SettingsStore(join(dir, 'userData', 'settings.json'), log);
+    await settings.load();
+    const svc = new ResourceService({
+      userDataDir: join(dir, 'userData'),
+      builtinDir: join(ROOT, PACK_ROOT),
+      settings,
+      log,
+      gameEnv: { platform: 'win32', appData: join(dir, 'appdata'), home: join(dir, 'appdata') },
+      downloader,
+      onChanged: () => undefined,
+    });
+    await svc.init();
+    await svc.detectMinecraft();
+    const catalog = await svc.catalog();
+    const ours = catalog.items.filter((e) => e.id.startsWith('allay:'));
+    expect(ours.map((e) => e.id).sort()).toEqual(TEXTURES.map(itemId).sort());
+    for (const e of ours) expect(e).toMatchObject({ origin: 'builtin', layer: svc.state().layers[0]!.id });
+    expect(catalog.blocks).toEqual([]);
+    const lang = await svc.gameLang();
+    // 默认包的名字放在 packs 里；游戏的语言表仍是 null（没有原版素材，提示框照旧退到应用的名称表）
+    expect(lang.zh).toBeNull();
+    expect(lang.en).toBeNull();
+    expect(lang.packs?.zh?.['item.allay.dungeons.icons.soul']).toBe('灵魂（暗）');
+    expect(lang.packs?.en?.['item.allay.dungeons.icons.enchant_point']).toBe('Enchantment Point');
     svc.close();
   });
 

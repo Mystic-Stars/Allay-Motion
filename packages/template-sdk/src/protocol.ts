@@ -2,6 +2,7 @@
 // 线程边界两侧都用这些 schema 校验：Worker 校验宿主发来的请求，宿主校验 Worker 交回的结果。
 // 放在 template-sdk 是因为引擎只能依赖 three、template-sdk、assets（1.4），而这些 schema 需要 zod。
 import { z } from 'zod';
+import { shaderIssueSchema, shaderPackDataSchema, shaderSettingsSchema } from './shader-pack';
 import { TemplateManifestSchema } from './manifest';
 import type { ParamValue } from './runtime';
 
@@ -24,6 +25,7 @@ export const MAX_TEMPLATE_CODE_BYTES = 1024 * 1024;
 
 export const LoadRequestSchema = z.strictObject({
   manifest: TemplateManifestSchema,
+  shader: z.strictObject({ settings: shaderSettingsSchema, data: shaderPackDataSchema.nullable() }).optional(),
   code: z.string().min(1).max(MAX_TEMPLATE_CODE_BYTES),
   params: ParamValuesSchema,
   output: OutputSettingsSchema,
@@ -135,6 +137,7 @@ export const LoadResultSchema = z.strictObject({
   cutTime: z.number().nullable(),
   audioCues: z.array(AudioCueSchema),
   warnings: z.array(z.string()),
+  shaderIssue: shaderIssueSchema.optional(),
   /**
    * 静态规则检查的提示（rule 类诊断，H12）。由宿主在交给引擎之前算出并附上；引擎自己不填。
    * 可选字段：旧的调用方只看 warnings。
@@ -154,7 +157,7 @@ export type FrameQuality = z.infer<typeof FrameQualitySchema>;
 export const OpaqueSchema = z.strictObject({ key: z.string().regex(/^#[0-9a-fA-F]{6}$/) });
 export type Opaque = z.infer<typeof OpaqueSchema>;
 
-export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional() });
+export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional(), shaderIssue: shaderIssueSchema.optional() });
 export type FrameStats = z.infer<typeof FrameStatsSchema>;
 
 export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model']);

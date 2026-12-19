@@ -1,5 +1,5 @@
 import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
-import type { SkinValue } from '@allay/template-sdk';
+import type { ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
 import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
 import type { AnimationFileChange, CodeEditorKind, CodeWindowDown, CodeWindowUp, EditorInfo, OpenExternalResult } from '../shared/code-window';
 import type {
@@ -14,6 +14,7 @@ import type {
 import type { AppInfo, PickedFile, TitleBarColors } from '../shared/ipc-contract';
 import type { AssembleRequest, AssembleResult, VanillaPools, ExportStructureResult, StructureExportFormat, ImportStructureResult, SaveStructureRequest, SaveStructureResult, ReadStructure, StructureInfo, StructureList, UserStructureInfo } from '../shared/structures';
 import type { RecipeList } from '../shared/recipes';
+import type { CoverSaveRequest, CoverSaveResult } from '../shared/cover';
 import type { HostCommandRequest, HostCommandResult } from '../shared/host-commands';
 import type { ServiceAction, ServiceInfo } from '../shared/local-services';
 import type {
@@ -31,6 +32,7 @@ import type {
   SoundFilesResult,
   SoundLibrary,
   SoundVariantInfo,
+  StackCatalog,
   VanillaSourceArg,
   VersionCatalog,
   UnihexOverrideInfo,
@@ -106,6 +108,12 @@ export interface AllayApi {
     /** 把诊断信息写进系统剪贴板 */
     copyDiagnostics(text: string): Promise<void>;
   };
+  cover: {
+    /** 保存一张编码好的封面：主进程弹保存对话框（缺省在导出文件夹），原子写入；取消时 canceled 为真 */
+    save(req: CoverSaveRequest): Promise<CoverSaveResult>;
+    /** 在文件夹中显示（只认这个进程里保存成功的封面） */
+    reveal(id: string): Promise<void>;
+  };
   resources: {
     /** 资源栈的完整状态（各层、原版层来源、下载进度、resourceStamp） */
     layers(): Promise<ResourceState>;
@@ -120,6 +128,8 @@ export interface AllayApi {
     blockNames(): Promise<{ zh: Record<string, string> | null; en: Record<string, string> | null }>;
     /** 桌面端提供资源栈中白名单内的游戏翻译键，按 stamp 刷新。 */
     gameLang?(): Promise<GameLang>;
+    /** 选择器的完整清单：资源栈里的全部物品和方块，各自来自哪一层；按 stamp 缓存 */
+    catalog(): Promise<StackCatalog>;
     /** 音效事件的全部变体（资源栈里合并后的 sounds.json）；没有这个事件时为 null */
     soundVariants(eventId: string): Promise<SoundVariantInfo[] | null>;
     /** 音效选择器的库：资源栈合并后的 sounds.json 里的全部事件和可用状态 */
@@ -161,6 +171,10 @@ export interface AllayApi {
     localPacks(): Promise<LocalPackFolderInfo[]>;
     /** 把 localPacks 列出的某个资源包加进资源栈（zip 原地引用、不复制） */
     addLocalPack(path: string): Promise<AddPackResult>;
+    /** 本机 Minecraft 启动器 shaderpacks 文件夹里的光影包（只读）。读不了的带 error 代码，见 main/resources/shader-packs.ts */
+    shaderPacks(): Promise<ShaderPackInfo[]>;
+    /** 读出 shaderPacks 列出的某个光影包交给引擎；不在扫描结果里、读不了或扫描后被改过时为 null */
+    readShaderPack(id: string): Promise<ShaderPackData | null>;
     /** 弹出主进程的文件对话框导入 .ogg / .wav 音效 */
     importSounds(): Promise<ImportSoundsResult>;
     removeImportedSound(eventId: string): Promise<ResourceState>;

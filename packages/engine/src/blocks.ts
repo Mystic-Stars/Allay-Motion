@@ -2,9 +2,12 @@
 // 每种（几何，材质）组合一个 InstancedMesh，单个方块最多 6 个材质组（有侧面叠加层时另加一组），不做图集。
 // 面的明暗用固定系数烘进顶点色：顶 1.0、底 0.5、南北 0.8、东西 0.6。
 // 逐实例的不透明度和染色：InstancedBufferAttribute + onBeforeCompile，在这里实现一次。
-import { blockRequiredTextures, FACES, getBlock, resolveBlockFaces, tintRgb, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
+import { markLayer } from './shaders/scene';
+import { blockRequiredTextures, FACES, getBlock, PLACEHOLDER_TEXTURE, resolveBlockFaces, tintRgb, type BakedQuad, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
 import type { BlockHandle, BlockInstances } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { bakedBlockQuads } from './block-object';
+import { textureRenderClass } from './structure-mesh';
 import { displayTexture, type EngineResources, type Warn } from './resources';
 
 /** 面明暗（sRGB 空间的系数，和游戏一样乘在贴图颜色上） */
@@ -130,11 +133,72 @@ interface BlockParts {
   geometry: () => THREE.BufferGeometry;
   /** 物品栏视角用的几何体：面明暗换成 GUI_FACE_SHADE */
   guiGeometry: () => THREE.BufferGeometry;
-  textures: Map<string, { tex: THREE.Texture; overlay: boolean }>;
+  /** render：这张贴图自己的渲染类型（按方块模型画的方块逐贴图判断）；没有时用整块的 render */
+  textures: Map<string, { tex: THREE.Texture; overlay: boolean; render?: RenderType }>;
   textureIds: string[];
   render: RenderType;
   /** 每个面的贴图（不含侧面叠加层），BlockHandle.faceTexture 用 */
   faceTextures: Record<Face, THREE.Texture>;
+}
+
+/** 带元素的方块模型的几何：面按贴图分组，坐标挪到中心在原点（同 items.ts 的 buildElementsObject） */
+function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly string[], shade: Readonly<Record<Face, number>> | null): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const color: number[] = [];
+  const index: number[] = [];
+  const g = new THREE.BufferGeometry();
+  textureIds.forEach((key, gi) => {
+    const start = index.length;
+    for (const q of quads) {
+      if (q.texture !== key) continue;
+      const base = pos.length / 3;
+      const k = shade && q.shade ? shade[q.dir] : 1;
+      const t = q.tint ?? [1, 1, 1];
+      const c = [srgbToLinear(k * t[0]), srgbToLinear(k * t[1]), srgbToLinear(k * t[2])] as const;
+      for (let i = 0; i < 4; i++) {
+        pos.push(q.pos[i * 3]! - 0.5, q.pos[i * 3 + 1]! - 0.5, q.pos[i * 3 + 2]! - 0.5);
+        uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
+        color.push(c[0], c[1], c[2]);
+      }
+      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    g.addGroup(start, index.length - start, gi);
+  });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setIndex(index);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * 不在方块目录里的方块（docs/03-assets.md 3.7.2）：按资源栈里的方块状态取默认状态的模型（宿主烘焙，资源种类 block-model）。
+ * 模型画不出面（方块实体：箱子、旗帜、床、头颅这些，或资源栈里没有）时为 null，调用方画占位
+ */
+async function loadModelParts(resources: EngineResources, id: string, shading: boolean, warn: Warn): Promise<BlockParts | null> {
+  const baked = await resources.blockModel(id).catch(() => null);
+  if (!baked || baked.fallback === 'placeholder') return null;
+  const quads = bakedBlockQuads(baked);
+  if (quads.length === 0) return null;
+  const textures = new Map<string, { tex: THREE.Texture; overlay: boolean; render?: RenderType }>();
+  for (const q of quads) {
+    if (textures.has(q.texture)) continue;
+    const tex = q.texture === PLACEHOLDER_TEXTURE ? resources.placeholderTexture() : await resources.texture(q.texture, warn);
+    textures.set(q.texture, { tex, overlay: false, render: q.translucent ? 'translucent' : baked.render ?? textureRenderClass(tex) });
+  }
+  const textureIds = [...textures.keys()].sort();
+  // faceTexture：朝这个方向的第一个面的贴图，没有朝这个方向的面时用第一个面的
+  const faceTextures = Object.fromEntries(FACES.map((face) => [face, textures.get((quads.find((q) => q.dir === face) ?? quads[0]!).texture)!.tex])) as Record<Face, THREE.Texture>;
+  return {
+    geometry: () => buildQuadGeometry(quads, textureIds, shading ? FACE_SHADE : null),
+    guiGeometry: () => buildQuadGeometry(quads, textureIds, GUI_FACE_SHADE),
+    textures,
+    textureIds,
+    render: 'opaque',
+    faceTextures,
+  };
 }
 
 async function loadParts(resources: EngineResources, id: string, shading: boolean, warn: Warn): Promise<BlockParts> {
@@ -143,6 +207,8 @@ async function loadParts(resources: EngineResources, id: string, shading: boolea
   if (def) {
     faces = resolveBlockFaces(def);
   } else {
+    const model = await loadModelParts(resources, id, shading, warn);
+    if (model) return model;
     warn(`block ${id} is not in the block catalog; a placeholder is used`);
     const missing: FaceTexture = { texture: 'allay:missing' };
     faces = { faces: { up: missing, down: missing, north: missing, south: missing, east: missing, west: missing }, render: 'opaque' };
@@ -171,7 +237,7 @@ async function loadParts(resources: EngineResources, id: string, shading: boolea
 function partMaterials(parts: BlockParts, instanced: boolean): THREE.MeshBasicMaterial[] {
   return parts.textureIds.map((k) => {
     const t = parts.textures.get(k)!;
-    return makeMaterial(t.tex, parts.render, t.overlay, instanced);
+    return makeMaterial(t.tex, t.render ?? parts.render, t.overlay, instanced);
   });
 }
 
@@ -195,11 +261,13 @@ export async function createBlockHandle(resources: EngineResources, id: string, 
   const parts = await loadParts(resources, id, opts?.shading !== false, warn);
   return {
     single() {
-      return new THREE.Mesh(parts.geometry(), partMaterials(parts, false));
+      return markLayer(new THREE.Mesh(parts.geometry(), partMaterials(parts, false)), 'terrain', id);
     },
     instanced(count) {
       if (!Number.isInteger(count) || count < 1 || count > 100_000) throw new RangeError('instance count must be an integer between 1 and 100000');
-      return createInstances(parts.geometry(), partMaterials(parts, true), count);
+      const batch = createInstances(parts.geometry(), partMaterials(parts, true), count);
+      markLayer(batch.object, 'terrain', id);
+      return batch;
     },
     faceTexture(face) {
       if (!(FACES as readonly string[]).includes(face)) throw new TypeError(`invalid block face: ${String(face)}`);

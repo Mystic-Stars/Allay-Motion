@@ -9,11 +9,18 @@ export interface CatalogEntry {
   /** 两种语言的显示名（搜索时都参与匹配） */
   names: { 'zh-CN': string; en: string };
   group: string;
+  /**
+   * 来自哪儿（docs/03-assets.md 3.7.2）：vanilla 原版（及应用自带目录里的），builtin 默认包，pack 用户资源包新增的。
+   * 默认包的条目没有原版素材也画得出来；不写当原版
+   */
+  origin?: 'vanilla' | 'builtin' | 'pack';
 }
 
 export interface CatalogGroup {
   key: string;
   label: string;
+  /** 按来源层分的组（资源包、默认包新增的）：label 是包名，格子的提示里也写上 */
+  source?: boolean;
 }
 
 /** 音效库里的一个事件：local 能直接放；remote 在下载缓存里还没取回（试听、选中时按需取）；missing 放不出来 */

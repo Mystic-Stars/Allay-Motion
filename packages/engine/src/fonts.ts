@@ -138,7 +138,7 @@ export class FontRegistry {
   private make(opts: TextOptions, warn: Warn, owned: THREE.Texture[], env: VectorTextEnv & Partial<TextEnv>): TextObject {
     const { font: chosen, want, style } = this.choose(opts, warn);
     const textEnv = env.tickers ? { seed: env.seed ?? 0, tickers: env.tickers } : undefined;
-    const draw = (w: Warn, own: THREE.Texture[]) => (chosen.kind === 'vector' ? createVectorText(opts, chosen.css, style, env, w, own) : createText(opts, chosen.source, w, own, style, textEnv));
+    const draw = (w: Warn, own: THREE.Texture[]) => (chosen.kind === 'vector' ? createVectorText(opts, chosen.css, style, env, w, own) : createText(opts, chosen.source, w, own, style, textEnv, env.pixelScale));
     // 有乱码字的文字随 t 变，不进缓存
     if (!this.cache || hasObfuscated(opts.text)) return draw(warn, owned);
     // 缓存（改参数时省掉重画）：同一份资源栈里，字体、文字、样式、大小、像素比例都相同就画出同样的像素。
