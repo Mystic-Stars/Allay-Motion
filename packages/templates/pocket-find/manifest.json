@@ -7,8 +7,8 @@
     "en": "Pocket find"
   },
   "description": {
-    "zh-CN": "一座结构（默认原版的试炼密室的一间房，剖开看得见里面）从画面中央的一点弹出，冲过头再回到原大，停着慢慢漂一点；退出时先胀一下，再收成一点。没有原版素材时改画一件物品。",
-    "en": "A structure (by default a vanilla trial chamber room, cut away so you can see inside) pops out of a point in the middle of the frame, overshoots and settles, then drifts slightly while it holds; on exit it swells once and shrinks back to a point. Without vanilla assets an item is shown instead."
+    "zh-CN": "试炼密室弹出、回弹、轻轻漂移，再向中心收拢。可更换结构，调整剖面和相机。",
+    "en": "A cutaway trial chamber pops into view, settles, drifts and folds back to the center. Change the structure, cutaway or camera angle."
   },
   "license": "MIT",
   "category": "overlay",
@@ -70,6 +70,24 @@
       "default": "minecraft:trial_chambers/chamber/chamber_4"
     },
     {
+      "key": "furnished",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "布置试炼密室",
+        "en": "Furnish trial chamber"
+      },
+      "hint": {
+        "zh-CN": "按两层展廊布局搭建，含楼梯、刷怪笼、蛛网和箱子。关闭后使用所选结构的原始布局。",
+        "en": "Build two galleries with stairs, spawners, cobwebs and a chest. Turn off to use the original layout."
+      },
+      "group": "content",
+      "visibleWhen": {
+        "key": "structure",
+        "equals": "minecraft:trial_chambers/chamber/chamber_4"
+      },
+      "default": true
+    },
+    {
       "key": "item",
       "type": "item",
       "label": {
@@ -113,8 +131,8 @@
         "en": "Cut depth"
       },
       "hint": {
-        "zh-CN": "去掉几层方块（格）",
-        "en": "How many block layers to remove"
+        "zh-CN": "默认密室的墙厚为 2–3 格。更大的值用于自选结构。",
+        "en": "The default chamber has walls two or three blocks thick. Larger values apply to custom structures."
       },
       "group": "camera",
       "default": 3,
@@ -129,8 +147,8 @@
         "en": "Near wall height kept"
       },
       "hint": {
-        "zh-CN": "朝镜头的墙只留下面这几层（墙脚和地面）",
-        "en": "Walls facing the camera keep only this many bottom layers"
+        "zh-CN": "靠近镜头的墙从底部保留的层数。默认密室始终保留两层地板。",
+        "en": "Keep this many bottom layers of the near walls. The default chamber always keeps both floor layers."
       },
       "group": "camera",
       "default": 2,
@@ -171,8 +189,8 @@
         "en": "Scale"
       },
       "hint": {
-        "zh-CN": "1 时高约为画高的 70%",
-        "en": "At 1 it is about 70% of the frame height"
+        "zh-CN": "默认高度约为画面短边的 69%",
+        "en": "At the default scale the room spans about 69% of the shorter side"
       },
       "group": "motion",
       "default": 1,
@@ -193,10 +211,10 @@
         "en": "How far the pop overshoots"
       },
       "group": "motion",
-      "default": 0.096,
+      "default": 0.0997,
       "min": 0,
       "max": 0.3,
-      "step": 0.001,
+      "step": 0.0001,
       "ui": "slider"
     },
     {
@@ -207,10 +225,35 @@
         "en": "Drift"
       },
       "hint": {
-        "zh-CN": "停留时慢慢往左下漂一点再回来",
-        "en": "Drifts slightly down and left while holding, then back"
+        "zh-CN": "房间沿横向和纵向缓慢漂移",
+        "en": "Move the room gently in both directions"
       },
       "group": "motion",
+      "default": true
+    },
+    {
+      "key": "shadow",
+      "type": "number",
+      "group": "motion",
+      "label": {
+        "zh-CN": "投影浓度",
+        "en": "Shadow opacity"
+      },
+      "default": 0.65,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "group": "motion",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "controlsMotionBlur": true,
       "default": true
     },
     {
@@ -221,7 +264,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.467,
+      "default": 0.4666666666666667,
       "min": 0.2,
       "max": 3
     },
@@ -233,7 +276,7 @@
         "en": "Hold"
       },
       "group": "timing",
-      "default": 2.533,
+      "default": 2.533333333333333,
       "min": 0.2,
       "max": 12
     },
@@ -245,7 +288,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.35,
+      "default": 0.75,
       "min": 0.2,
       "max": 3
     },
@@ -253,8 +296,8 @@
       "key": "sound",
       "type": "sound",
       "label": {
-        "zh-CN": "弹出音效",
-        "en": "Pop sound"
+        "zh-CN": "弹出与收拢音效",
+        "en": "Pop and retract sound"
       },
       "group": "sound",
       "default": "minecraft:entity.item.pickup"
