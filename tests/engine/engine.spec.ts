@@ -217,3 +217,57 @@ test('T-ARC-5（引擎层）update 死循环：看门狗在时限内终止 Worke
   expect(r.dead).toBe(true);
   expect(r.ms).toBeLessThan(2000 + 1500);
 });
+
+
+test('T-ENG-SHADER-1 多通道、分层、直通 alpha、区间、预览导出、乱序子帧、切换和失败回退', async () => {
+  const result = await call('shaderPasses', process.env.ALLAY_SHADER_BENCH === '1');
+  console.log(JSON.stringify(result));
+  expect(result.warnings).toEqual([]);
+  expect(result.logs).toEqual([]);
+  expect(result.hashes).toEqual(result.repeated);
+  expect(result.sameThumb).toBe(true);
+  const plainPreview = [128, 128, 128, 128];
+  expect(result.transientFallback).toEqual(plainPreview);
+  expect(result.transientIssue).toBe('draw');
+  expect(result.transientExport).toBe('draw');
+  expect(result.invalidExport).toBe('load');
+  expect(result.missingExport).toBe('missing');
+  expect(result.missingIssue).toBe('missing');
+  expect(result.publicSettings).toEqual([0, 255, 255, 128]);
+  expect(result.ordinaryLight[0]![0]).toBeGreaterThan(0);
+  expect(result.ordinaryLight[0]!.slice(1)).toEqual([0, 0, 128]);
+  expect(result.ordinaryLight[1]).toEqual([0, 0, 0, 128]);
+  expect(result.ordinaryLight[2]).toEqual(result.ordinaryLight[0]);
+  expect(result.behind).toEqual(result.pixel);
+  expect(result.recovered).toBe(true);
+  expect(result.disabled).toEqual(plainPreview);
+  expect(result.excluded).toEqual(plainPreview);
+  expect(result.resumed).toBe(true);
+  // 两次 RGBA8 中间结果和 RGBA16F 线性化在量化边界上允许 ±1，乱序哈希仍逐字节比较。
+  const check = (pixel: number[], expected: number[]) => {
+    expect(pixel[3]).toBe(expected[3]);
+    for (let i = 0; i < 3; i++) expect(Math.abs(pixel[i]! - expected[i]!)).toBeLessThanOrEqual(1);
+  };
+  expect(result.hashes[0]).not.toBe(result.hashes[1]);
+  check(result.pixel, [128, 64, 128, 128]);
+  check(result.foreground, [255, 64, 0, 128]);
+  check(result.forcedAlpha, [255, 64, 0, 128]);
+  check(result.water, [255, 64, 0, 128]);
+  expect(result.vertexLight).toEqual(result.light);
+  check(result.vertexLight[0]!, [33, 247, 0, 128]);
+  check(result.instance[0]!, [128, 0, 128, 255]);
+  check(result.instance[1]!, [0, 64, 128, 255]);
+  expect(result.instance[2]).toEqual(result.instance[0]);
+  expect(result.preview).toEqual([64, 32, 64, 128]);
+  expect(result.overlay).toEqual([0, 255, 0, 255]);
+  expect(result.outside).toEqual([0, 0, 0, 0]);
+  const ordinary = [255, 255, 255, 128];
+  [ordinary, [128, 64, 96, 128], [128, 64, 159, 128], ordinary].forEach((expected, i) => check(result.edges[i]!, expected));
+  expect(result.light[0]![0]).toBeGreaterThan(0);
+  expect(result.light[1]![0]! - result.light[0]![0]!).toBeGreaterThan(100);
+  check(result.fixed, [64, 32, 32, 128]);
+  expect(result.failed?.detail).toContain('final');
+  expect(result.unsupported?.code).toBe('compute');
+  expect(result.fallback).toEqual(plainPreview);
+  expect(result.off).toEqual(ordinary);
+});
