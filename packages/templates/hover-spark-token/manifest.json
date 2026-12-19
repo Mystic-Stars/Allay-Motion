@@ -20,15 +20,18 @@
   "params": [
     { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按斜着画的物品摆（弓、剑、碎片……）", "en": "Laid out for diagonal items (bows, swords, shards...)" }, "group": "content", "default": "minecraft:bow" },
     { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "hint": { "zh-CN": "1 时物品长约为画高的 76%", "en": "At 1 the item is about 76% of the frame height" }, "group": "look", "default": 1, "min": 0.2, "max": 1.3, "step": 0.05, "ui": "slider" },
-    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 3, "min": 1, "max": 8, "step": 0.5, "ui": "slider" },
-    { "key": "shadow", "type": "number", "label": { "zh-CN": "投影", "en": "Shadow" }, "group": "look", "default": 0.3, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
+    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 0.75, "min": 0.25, "max": 8, "step": 0.25, "ui": "slider" },
+    { "key": "shadow", "type": "number", "label": { "zh-CN": "投影", "en": "Shadow" }, "group": "look", "default": 0.38, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "tint", "type": "boolean", "label": { "zh-CN": "香槟紫调色", "en": "Champagne and violet lighting" }, "group": "look", "default": true },
+    { "key": "accentColor", "type": "color", "label": { "zh-CN": "补光色", "en": "Accent light" }, "group": "look", "default": "#9B1CDE", "visibleWhen": { "key": "tint", "equals": true } },
     { "key": "sheen", "type": "boolean", "label": { "zh-CN": "扫光", "en": "Shine sweep" }, "hint": { "zh-CN": "中途一道白光扫过物品", "en": "A white shine sweeps across the item midway" }, "group": "look", "default": true },
-    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "hint": { "zh-CN": "长出来时冲过头多少", "en": "How far the growth overshoots" }, "group": "motion", "default": 0.054, "min": 0, "max": 0.3, "step": 0.001, "ui": "slider" },
+    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "hint": { "zh-CN": "长出来时冲过头多少", "en": "How far the growth overshoots" }, "group": "motion", "default": 0.04, "min": 0, "max": 0.3, "step": 0.001, "ui": "slider" },
     { "key": "float", "type": "boolean", "label": { "zh-CN": "浮动", "en": "Float" }, "hint": { "zh-CN": "停留时慢慢上下浮动", "en": "Floats gently up and down" }, "group": "motion", "default": true },
-    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.167, "min": 0.2, "max": 3 },
-    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 4.067, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.65, "min": 0.2, "max": 3 },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.3333333333333333, "min": 0.2, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 4.066666666666666, "min": 0.2, "max": 12 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.9166666666666666, "min": 0.2, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
+    { "key": "outSound", "type": "sound", "label": { "zh-CN": "收起音效", "en": "Shrink sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],
   "timeline": {
@@ -40,7 +43,7 @@
   },
   "presets": [
     { "key": "standard", "name": { "zh-CN": "标准演示", "en": "Standard take" }, "params": {} },
-    { "key": "crossbow", "name": { "zh-CN": "弩", "en": "Crossbow" }, "params": { "item": "minecraft:crossbow" } }
+    { "key": "crossbow", "name": { "zh-CN": "弩", "en": "Crossbow" }, "params": { "item": "minecraft:crossbow", "tint": false } }
   ],
   "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
 }
