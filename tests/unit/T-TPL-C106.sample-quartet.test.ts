@@ -1,58 +1,82 @@
-// C106 四角样品 allay.builtin.sample-quartet 的验收测试（docs/templates/sample-quartet.md）。
-// 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest、默认时长、按参考片帧号的出场顺序和缩放。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { itemAppearAt, multiPoseAt, refPoint } from '../../packages/templates/_lib/src/multi-item';
-import { refDurations, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, TRACKS } from '../../packages/templates/sample-quartet/src/layout';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
+import { refFrameAt } from '../../packages/templates/_lib/src/ref-track';
+import { armorPose, delayAt, glintAt, SEG, windows } from '../../packages/templates/sample-quartet/src/layout';
 
 const manifest = (() => {
-  const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/sample-quartet/manifest.json'), 'utf8')));
-  if (!r.ok) throw new Error(`manifest invalid: ${JSON.stringify(r)}`);
-  return r.manifest;
+  const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/sample-quartet/manifest.json'), 'utf8')));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+  return parsed.manifest;
 })();
 const defs = manifest.params ?? [];
-const win = overlayWindows(60, 0.292, 1.3, 0.292);
-const pose = (i: number, f: number) => multiPoseAt(TRACKS, i, timeAtRef(f, win, SEG), win, SEG, 1080);
-const appear = (i: number) => Math.round((itemAppearAt(TRACKS, i, win, SEG) - itemAppearAt(TRACKS, 0, win, SEG)) * 60);
-void refPoint;
+const defaults = defaultParams(defs, { locale: 'en' });
+const win = windows(60, defaults);
+
+const at = (n: number, diagonal = false) => [0, 1, 2, 3].map((i) => armorPose(i, refFrameAt(n / 60, win, SEG), 52, diagonal));
 
 describe('T-TPL-C106 四角样品', () => {
-  it('manifest 合法：默认参数能装载，叠加层；4 件物品；默认时长按参考片三段、首末各留一帧', () => {
+  it('双语参数、预设与含首末端点的帧数', () => {
     expect(manifest.id).toBe('allay.builtin.sample-quartet');
-    expect(TRACKS.length).toBe(4);
+    expect(manifest.category).toBe('overlay');
     for (const locale of ['zh-CN', 'en'] as const) {
-      const d = defaultParams(defs, { locale });
-      expect(sanitizeParams(defs, d)).toEqual(d);
-    }
-    const r = refDurations(SEG);
-    const get = (k: string) => defs.find((d) => d.key === k)?.default;
-    expect(get('inDuration')).toBeCloseTo(r.inDuration, 3);
-    expect(get('hold')).toBeCloseTo(r.hold, 3);
-    expect(get('outDuration')).toBeCloseTo(r.outDuration, 3);
-  });
-
-  it('T-TPL-C106-1 按参考片逐帧：四件按左上、右上、左下、右下相隔 2–3 帧出现，冲到约 1.1 倍；停着时 1 倍；第 111.5 帧全收没', () => {
-    expect([1, 2, 3].map(appear)).toEqual([3, 5, 8]);
-    expect(pose(0, 5).scale).toBeCloseTo(1.094, 2);
-    for (let i = 0; i < 4; i++) expect(pose(i, 60).scale).toBeCloseTo(1, 2);
-    expect(pose(0, 60).x).toBeLessThan(pose(1, 60).x);
-    expect(pose(0, 60).y).toBeGreaterThan(pose(2, 60).y);
-    for (let i = 0; i < 4; i++) expect(pose(i, 111.6).scale).toBe(0);
-  });
-
-  it('T-TPL-C106-2 首末全空（时长改变也成立）；预设没有未知键', () => {
-    for (const [i, h, o] of [[0.292, 1.3, 0.292], [0.2, 0.2, 0.2], [3, 12, 3]] as const) {
-      const w = overlayWindows(60, i, h, o);
-      for (let k = 0; k < TRACKS.length; k++) {
-        expect(multiPoseAt(TRACKS, k, 0, w, SEG, 1080).scale).toBe(0);
-        expect(multiPoseAt(TRACKS, k, w.duration, w, SEG, 1080).scale).toBe(0);
+      const values = defaultParams(defs, { locale });
+      expect(sanitizeParams(defs, values)).toEqual(values);
+      for (const preset of manifest.presets ?? []) {
+        const params = { ...values, ...preset.params };
+        expect(sanitizeParams(defs, params)).toEqual(params);
       }
     }
-    const keys = new Set(defs.map((x) => x.key));
-    for (const x of manifest.presets ?? []) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
+    expect(Array.from({ length: 4 }).map((_, i) => defaults[`item${i + 1}`])).toEqual(['minecraft:netherite_helmet','minecraft:netherite_chestplate','minecraft:netherite_leggings','minecraft:netherite_boots']);
+    expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(113);
+    expect(win.duration).toBeCloseTo(112 / 60, 8);
+  });
+
+  it('T-TPL-C106-1 逐行出现和退出，保留第 1 帧的头盔和第 111 帧的靴子', () => {
+    for (const [slot, first] of [1, 4, 6, 9].entries()) {
+      expect(at(first - 1)[slot]!.scale).toBe(0);
+      expect(at(first)[slot]!.scale).toBeCloseTo(0.221);
+      expect(at(first + 4)[slot]!.scale).toBeCloseTo(1.102);
+      expect(at(first + 8)[slot]!.scale).toBeCloseTo(1);
+      expect(at(first + 102)[slot]!.scale).toBeCloseTo(0.35);
+    }
+    expect(at(104)[0]!.scale).toBeCloseTo(0.087);
+    expect(at(105)[0]!.scale).toBe(0);
+    expect(at(111)[3]!.scale).toBeCloseTo(0.35);
+    expect(at(112).every((pose) => pose.scale === 0)).toBe(true);
+    expect([0, 1, 2, 3].map((i) => delayAt(i, false) + 98)).toEqual([98, 101, 103, 106]);
+  });
+
+  it('T-TPL-C106-2 读帧两列间距 96.8、两行间距 90.9，光带独立错峰', () => {
+    const poses = at(60);
+    expect(poses.map((p) => p.scale)).toEqual([1, 1, 1, 1]);
+    expect(poses[1]!.x - poses[0]!.x).toBeCloseTo(96.8);
+    expect(poses[2]!.y - poses[0]!.y).toBeCloseTo(90.9);
+    expect(poses[0]!.x).toBe(poses[2]!.x);
+    expect(poses[2]!.y).toBe(poses[3]!.y);
+    expect(glintAt(49, 0, 0)).toBeGreaterThan(0.97);
+    expect(glintAt(90, 0, 0)).toBeLessThan(0.43);
+    expect(glintAt(30, -3, 0)).toBeGreaterThan(glintAt(30, 4, 0));
+  });
+
+  it('T-TPL-C106-3 对角选项先出两件，逐行预设加大间距', () => {
+    expect(at(4, true).map((p) => p.scale > 0)).toEqual([true, false, false, true]);
+    expect(manifest.presets?.find((p) => p.key === 'row-quartet')?.params).toEqual({ pitch: 68, diagonalFirst: false });
+    expect(armorPose(1, 60, 68, false).x).toBeGreaterThan(at(60)[1]!.x);
+  });
+
+  it('T-TPL-C106-4 变时长、低帧率与非顺序回取', () => {
+    for (const n of [4, 5, 6, 98, 99, 100, 110, 111, 112]) {
+      const old = at(n);
+      at(45);
+      expect(at(n)).toEqual(old);
+    }
+    for (const [inDuration, hold, outDuration] of [[0.2, 0.2, 0.2], [3, 12, 3]] as const) {
+      const w = windows(24, { inDuration, hold, outDuration });
+      for (const t of [0, w.duration]) {
+        for (const i of [0, 1, 2, 3]) expect(armorPose(i, refFrameAt(t, w, SEG), 52, false).scale).toBe(0);
+      }
+    }
   });
 });
