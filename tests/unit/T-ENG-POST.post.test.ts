@@ -16,7 +16,7 @@ type Target = InstanceType<typeof THREE.WebGLRenderTarget>;
 const fragment = 'uniform float gain; vec4 post(vec2 uv) { return texture(sceneColor, uv) * gain; }';
 const output = { width: 96, height: 54, fps: 60 };
 
-function setup() {
+function setup(guardPost?: (t: number, draw: () => void) => void) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera();
   const gain = { value: 1 };
@@ -39,7 +39,7 @@ function setup() {
     render: vi.fn((_scene: Scene) => {}),
     readRenderTargetPixels() {},
   };
-  const pipeline = new FramePipeline(renderer as never, output.width, output.height, true);
+  const pipeline = new FramePipeline(renderer as never, output.width, output.height, true, guardPost);
   const opts = { scene, camera, post, times: [0], update(_t: number) { post.syncUniforms(); } };
   renderer.render.mockImplementation(() => {
     if (current) targets.push(current);
@@ -133,6 +133,21 @@ describe('T-ENG-POST-3 参数和预编译', () => {
     post.material.dispose();
     first.dispose();
     image.value.dispose();
+  });
+
+  it('T-ENG-POST-9 逐次报告预编译异常，仍检查关闭的后处理及已生成程序的链接状态', () => {
+    const { scene, camera, renderer, pipeline, current, post } = setup();
+    post.handle.enabled = false;
+    const linked = vi.fn();
+    Object.assign(renderer.info, { programs: [{ getUniforms: linked }] });
+    renderer.compile.mockImplementation(s => { throw new Error(s === scene ? 'scene' : 'unknown include'); });
+    const errors: string[] = [];
+    pipeline.compileScene(scene, camera, post, error => errors.push(String(error)));
+    expect(errors).toEqual(['Error: scene', 'Error: unknown include']);
+    expect(linked).toHaveBeenCalledOnce();
+    expect(current()).toBeNull();
+    post.material.dispose();
+    pipeline.dispose();
   });
 
   it('预编译包含关闭的后处理，编译抛错也解除材质与目标绑定', () => {
@@ -235,6 +250,57 @@ describe('T-ENG-POST-4 子帧和渲染生命周期', () => {
     pipeline.renderToPixels({ ...opts, post: undefined }, 'straight', [0, 0, 0]);
     expect(targets).toHaveLength(3);
     expect(targets[0]!.depthTexture).toBeNull();
+    post.material.dispose();
+    pipeline.dispose();
+  });
+
+  it('T-ENG-POST-10 只保护启用子帧的后处理上传，嵌套分量和数组访问仍能触发确定性诊断', () => {
+    const guard = new DeterminismGuard(true);
+    const times: number[] = [];
+    const { pipeline, renderer, current, post, opts } = setup((t, draw) => {
+      times.push(t);
+      guard.run(draw);
+    });
+    const vector = new THREE.Vector2(1, 2);
+    const matrix = new THREE.Matrix3();
+    const data = new Float32Array([3, 4, 5]);
+    const list = [{ vector, matrix, data }];
+    const effect = new ScenePost(fragment, { list: { value: list } });
+    const now = Date.now;
+    const check = { ...opts, post: effect, times: [0.25, 0.75], update(t: number) {
+      effect.handle.enabled = t > 0.5;
+      effect.syncUniforms();
+    } };
+    const values: number[] = [];
+    renderer.render.mockImplementation(s => {
+      const mesh = s.children[0] as InstanceType<typeof THREE.Mesh> | undefined;
+      if (mesh?.material !== effect.material) {
+        if (Date.now !== now) throw new Error('保护范围超出了后处理');
+        return;
+      }
+      // 模拟 Three 在 render 中才展开结构数组、向量、矩阵和扁平数组。
+      const uploaded = effect.material.uniforms.list!.value as typeof list;
+      const point = uploaded[0]!;
+      values.push(point.vector.x, point.matrix.elements[0], point.data[2]!);
+    });
+    const draw = () => pipeline.renderToCanvas(check);
+    draw();
+    expect(values).toEqual([1, 1, 5]);
+    expect(times).toEqual([0.75]);
+    Object.defineProperty(vector, 'x', { configurable: true, get: () => Date.now() });
+    expect(draw).toThrow(DeterminismViolation);
+    Object.defineProperty(vector, 'x', { configurable: true, value: 6 });
+    Object.defineProperty(list, 0, { configurable: true, get: () => { Math.random(); return { vector, matrix, data }; } });
+    expect(draw).toThrow(DeterminismViolation);
+    expect(Date.now).toBe(now);
+    expect(current()).toBeNull();
+    expect(effect.material.uniforms.sceneColor!.value).toBeNull();
+    expect(effect.material.uniforms.sceneDepth!.value).toBeNull();
+    Object.defineProperty(list, 0, { value: { vector, matrix, data } });
+    data[2] = 8;
+    draw();
+    expect(values).toEqual([1, 1, 5, 6, 1, 8]);
+    effect.material.dispose();
     post.material.dispose();
     pipeline.dispose();
   });

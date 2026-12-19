@@ -276,7 +276,18 @@ export class Engine implements EngineApi {
       throw new Error('half-float render targets are not supported');
     }
     this.renderer = renderer;
-    this.pipeline = new FramePipeline(renderer, Math.max(1, canvas.width), Math.max(1, canvas.height), this.mode !== 'preview');
+    const guardPost = (t: number, draw: () => void) => {
+      try {
+        this.guard.run(draw);
+      } catch (error) {
+        if (error instanceof DeterminismViolation) throw this.updateFailure(error, t);
+        throw error;
+      }
+    };
+    this.pipeline = new FramePipeline(
+      renderer, Math.max(1, canvas.width), Math.max(1, canvas.height), this.mode !== 'preview',
+      opts.strictDeterminism === true ? guardPost : undefined,
+    );
   }
 
   async load(req: LoadRequest): Promise<LoadResult> {
@@ -626,13 +637,18 @@ export class Engine implements EngineApi {
       this.active.compositor = compositor;
       this.warnCompositionMemory(compositor, loaded.output, warn);
     } else compositor.dispose();
-    // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
+    // 预处理异常也进装载警告。每个场景独立报告，继续检查其余合成。
+    const report = (error: unknown) => {
+      const message = `shader failed to compile: ${describeThrown(error)}`.replace(/\s+/g, ' ').slice(0, 480);
+      warn(message);
+      this.host?.log('warn', message);
+    };
     this.shaderWarn = warn;
     try {
-      this.pipeline!.compileScene(scene, camera, effects.post);
-      this.active.compositor?.compile((s, c) => this.pipeline!.compileScene(s, c));
+      this.pipeline!.compileScene(scene, camera, effects.post, report);
+      this.active.compositor?.compile((s, c) => this.pipeline!.compileScene(s, c, undefined, report));
     } catch (error) {
-      this.host?.log('warn', `shader precompile failed: ${error instanceof Error ? error.message : String(error)}`);
+      report(error);
     } finally {
       this.shaderWarn = null;
     }

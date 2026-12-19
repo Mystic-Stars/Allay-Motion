@@ -173,7 +173,7 @@ export class ScenePost {
         throw new TypeError(`reserved or invalid post uniform: ${name}`);
       }
       // 注册时只接受自有数据属性，不触发映射或 value 上的 getter。Three 上传时还会读 needsUpdate，
-      // 所以只交给它引擎持有的值对象，避免在确定性保护之外访问模板的 getter 或 Proxy。
+      // 由引擎持有外层包装。向量和数组等内部的访问在实际上传时由 guardPost 保护。
       const entry = Object.getOwnPropertyDescriptor(uniforms, name);
       const source: IUniform<unknown> | undefined = entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
       if (!source || typeof source !== 'object') throw new TypeError(`invalid post uniform: ${name}`);
@@ -274,6 +274,7 @@ export class FramePipeline {
     width: number,
     height: number,
     private readonly withOutputTarget: boolean,
+    private readonly guardPost?: (t: number, draw: () => void) => void,
   ) {
     this.width = width;
     this.height = height;
@@ -347,17 +348,26 @@ export class FramePipeline {
    * 按场景渲染时的目标（sceneRT）预先编译场景里的着色器，并逐个检查链接结果。
    * 着色器编译失败时 Three 调用 renderer.debug.onShaderError（引擎在 init 里设好，记成模板警告）。
    */
-  compileScene(scene: Object3D, camera: Camera, post?: ScenePost): void {
+  compileScene(scene: Object3D, camera: Camera, post?: ScenePost, onError?: (error: unknown) => void): void {
     const { renderer } = this;
+    // Three 在处理 #include 或材质钩子时可能直接抛错，尚未进入 onShaderError。
+    const attempt = (check: () => void) => {
+      try {
+        check();
+      } catch (error) {
+        if (!onError) throw error;
+        onError(error);
+      }
+    };
     renderer.setRenderTarget(this.sceneRT);
     try {
-      renderer.compile(scene, camera);
+      attempt(() => renderer.compile(scene, camera));
       if (post) {
         this.passMesh.material = post.material;
-        renderer.compile(this.passScene, this.passCamera);
+        attempt(() => renderer.compile(this.passScene, this.passCamera));
       }
       // 链接结果在程序第一次被使用时才检查（WebGLProgram 的 onFirstUse），这里主动触发一次
-      for (const program of renderer.info.programs ?? []) program.getUniforms();
+      for (const program of renderer.info.programs ?? []) attempt(() => program.getUniforms());
     } finally {
       this.passMesh.material = this.accumulate;
       renderer.setRenderTarget(null);
@@ -382,7 +392,10 @@ export class FramePipeline {
     this.sceneRT.depthTexture = null;
   }
 
-  private renderPost(post: ScenePost): Texture {
+  // Three 在 render 内才展开 uniform 的向量分量、数组和结构体。复用回调，避免逐子帧复制这些值。
+  private readonly drawPost = () => this.renderer.render(this.passScene, this.passCamera);
+
+  private renderPost(post: ScenePost, t: number): Texture {
     const { renderer, sceneRT } = this;
     const target = this.postRT!;
     renderer.setRenderTarget(target);
@@ -396,7 +409,8 @@ export class FramePipeline {
     uniforms.sceneDepth!.value = sceneRT.depthTexture;
     this.passMesh.material = post.material;
     try {
-      renderer.render(this.passScene, this.passCamera);
+      if (this.guardPost) this.guardPost(t, this.drawPost);
+      else this.drawPost();
       return target.texture;
     } finally {
       uniforms.sceneColor!.value = null;
@@ -433,7 +447,7 @@ export class FramePipeline {
         opts.afterScene?.();
       }
 
-      this.accumulate.uniforms.tSrc!.value = post ? this.renderPost(post) : this.sceneRT.texture;
+      this.accumulate.uniforms.tSrc!.value = post ? this.renderPost(post, opts.times[k]!) : this.sceneRT.texture;
       renderer.setRenderTarget(this.accumRT);
       this.passMesh.material = this.accumulate;
       renderer.render(this.passScene, this.passCamera);
