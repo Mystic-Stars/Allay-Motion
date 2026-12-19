@@ -1,0 +1,285 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.signal-opening",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "失真开场题",
+    "en": "Signal opening"
+  },
+  "description": {
+    "zh-CN": "白字逐个升起，切到带高光的绿色章题，最后从右向左擦除。",
+    "en": "White letters rise in sequence, cut to a growing green title with beveled edges and wipe away from the right."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "text",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "headline",
+      "type": "text",
+      "label": {
+        "zh-CN": "章题",
+        "en": "Chapter title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "MINESHAFT",
+        "en": "MINESHAFT"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "chapter",
+      "type": "integer",
+      "label": {
+        "zh-CN": "章节页号",
+        "en": "Chapter"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 1,
+      "max": 99,
+      "step": 1
+    },
+    {
+      "key": "offset",
+      "type": "integer",
+      "label": {
+        "zh-CN": "色散偏移",
+        "en": "Channel offset"
+      },
+      "group": "look",
+      "default": 12,
+      "min": 0,
+      "max": 30,
+      "step": 1
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "引句",
+        "en": "Opening line"
+      },
+      "group": "look",
+      "default": {
+        "zh-CN": "This is",
+        "en": "This is"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#92FF58"
+    },
+    {
+      "key": "showChapter",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示章号",
+        "en": "Show chapter number"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "满幕实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Backdrop color"
+      },
+      "group": "look",
+      "default": "#0B0C0A"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.3333333333333333,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.6333333333333333,
+      "min": 0.1,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.36666666666666664,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue"
+      },
+      "group": "sound",
+      "default": "minecraft:block.note_block.hat"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "备用样式",
+        "en": "Alternate style"
+      },
+      "params": {
+        "chapter": 1,
+        "offset": 0,
+        "showChapter": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
