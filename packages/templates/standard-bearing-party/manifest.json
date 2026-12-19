@@ -1,0 +1,645 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.standard-bearing-party",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "持旗小队",
+    "en": "Standard Bearing Party"
+  },
+  "description": {
+    "zh-CN": "烟雾揭开队员名册。五位穿钻石甲的玩家依次升入各自的细框，底部显示职业。",
+    "en": "A smoke wipe reveals a roster. Five players in diamond armor rise into individual frames with role captions."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "party",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "Use Standard quality or higher with a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "party",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名",
+        "en": "Party"
+      },
+      "default": "TEAM",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名下行",
+        "en": "Party subtitle"
+      },
+      "default": "DAWN TEAM",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "count",
+      "type": "integer",
+      "label": {
+        "zh-CN": "人数",
+        "en": "Members"
+      },
+      "group": "content",
+      "default": 5,
+      "min": 2,
+      "max": 6,
+      "step": 1
+    },
+    {
+      "key": "leader",
+      "type": "integer",
+      "label": {
+        "zh-CN": "队长席位",
+        "en": "Leader seat"
+      },
+      "group": "content",
+      "default": 1,
+      "min": 1,
+      "max": 6,
+      "step": 1
+    },
+    {
+      "key": "skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "成员 1 皮肤",
+        "en": "Member 1 skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content"
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "成员 1",
+        "en": "Member 1"
+      },
+      "default": "Scout1",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "role1",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 1",
+        "en": "Role 1"
+      },
+      "default": "Goblin",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "成员 2 皮肤",
+        "en": "Member 2 skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content"
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "成员 2",
+        "en": "Member 2"
+      },
+      "default": "Voyager2",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "role2",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 2",
+        "en": "Role 2"
+      },
+      "default": "Dryad",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "成员 3 皮肤",
+        "en": "Member 3 skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content",
+      "visibleWhen": {
+        "key": "count",
+        "in": [3, 4, 5, 6]
+      }
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "成员 3",
+        "en": "Member 3"
+      },
+      "default": "Voyager3",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [3, 4, 5, 6]
+      }
+    },
+    {
+      "key": "role3",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 3",
+        "en": "Role 3"
+      },
+      "default": "Elf",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [3, 4, 5, 6]
+      }
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "成员 4 皮肤",
+        "en": "Member 4 skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content",
+      "visibleWhen": {
+        "key": "count",
+        "in": [4, 5, 6]
+      }
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "成员 4",
+        "en": "Member 4"
+      },
+      "default": "Voyager4",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [4, 5, 6]
+      }
+    },
+    {
+      "key": "role4",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 4",
+        "en": "Role 4"
+      },
+      "default": "Dryad",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [4, 5, 6]
+      }
+    },
+    {
+      "key": "skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "成员 5 皮肤",
+        "en": "Member 5 skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content",
+      "visibleWhen": {
+        "key": "count",
+        "in": [5, 6]
+      }
+    },
+    {
+      "key": "name5",
+      "type": "text",
+      "label": {
+        "zh-CN": "成员 5",
+        "en": "Member 5"
+      },
+      "default": "Voyager5",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [5, 6]
+      }
+    },
+    {
+      "key": "role5",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 5",
+        "en": "Role 5"
+      },
+      "default": "Goblin",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [5, 6]
+      }
+    },
+    {
+      "key": "skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "成员 6 皮肤",
+        "en": "Member 6 skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content",
+      "visibleWhen": {
+        "key": "count",
+        "in": [6]
+      }
+    },
+    {
+      "key": "name6",
+      "type": "text",
+      "label": {
+        "zh-CN": "成员 6",
+        "en": "Member 6"
+      },
+      "default": "Voyager6",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [6]
+      }
+    },
+    {
+      "key": "role6",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 6",
+        "en": "Role 6"
+      },
+      "default": "Scout",
+      "group": "content",
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "count",
+        "in": [6]
+      }
+    },
+    {
+      "key": "armor",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "穿戴钻石甲",
+        "en": "Wear diamond armor"
+      },
+      "default": true,
+      "group": "look"
+    },
+    {
+      "key": "charm",
+      "type": "item",
+      "label": {
+        "zh-CN": "第二人手持物",
+        "en": "Second player’s charm"
+      },
+      "default": "minecraft:totem_of_undying",
+      "group": "content"
+    },
+    {
+      "key": "navLeft",
+      "type": "text",
+      "label": {
+        "zh-CN": "左侧导航",
+        "en": "Left menu"
+      },
+      "default": "TEAMMATES       INVENTORY       SKILL TREE",
+      "group": "content",
+      "maxLength": 76
+    },
+    {
+      "key": "navRight",
+      "type": "text",
+      "label": {
+        "zh-CN": "右侧导航",
+        "en": "Right menu"
+      },
+      "default": "CLASS       QUEST       WORLD EVENTS",
+      "group": "content",
+      "maxLength": 76
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明第一行",
+        "en": "Caption line 1"
+      },
+      "default": "In this world of fantasy, teaming up with others is the key to conquering quests",
+      "group": "content",
+      "maxLength": 100
+    },
+    {
+      "key": "caption2",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明第二行",
+        "en": "Caption line 2"
+      },
+      "default": "and surviving the challenges that lie in this world of mysteries.",
+      "group": "content",
+      "maxLength": 100
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "文字颜色",
+        "en": "Text color"
+      },
+      "default": "#FFF5E8",
+      "group": "look"
+    },
+    {
+      "key": "glow",
+      "type": "color",
+      "label": {
+        "zh-CN": "雾光",
+        "en": "Mist light"
+      },
+      "default": "#EC9063",
+      "group": "look"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "embedded:sans"
+      },
+      "group": "look"
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "满幕实底",
+        "en": "Solid backdrop"
+      },
+      "default": false,
+      "group": "look"
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Backdrop color"
+      },
+      "default": "#100D0F",
+      "group": "look",
+      "visibleWhen": {
+        "key": "solidBackdrop",
+        "equals": true
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 2.0,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.8333333333333333,
+      "min": 0.1,
+      "max": 15
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.2,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:entity.player.attack.sweep",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:block.wood.place",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:item.armor.equip_diamond",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:entity.player.attack.sweep",
+      "group": "sound"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "default": "minecraft:item.trident.throw",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "paired",
+      "name": {
+        "zh-CN": "双人护旗",
+        "en": "Paired standards"
+      },
+      "params": {
+        "count": 2,
+        "leader": 2
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
