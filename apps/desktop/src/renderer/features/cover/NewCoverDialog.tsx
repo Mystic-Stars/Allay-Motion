@@ -36,7 +36,7 @@ export function NewCoverDialog({ onClose }: { onClose(): void }) {
           <p className="col-span-2 text-fg-subtle">{t('cover.newHint')}</p>
           <DialogFooter className="col-span-2">
             <Button variant="ghost" type="button" onClick={onClose}>{t('anim.menu.cancel')}</Button>
-            <Button type="submit" data-testid="cover-new-create" disabled={!valid}>{t('anim.composition.create')}</Button>
+            <Button type="submit" data-testid="cover-new-create" disabled={!valid}>{t('cover.create')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

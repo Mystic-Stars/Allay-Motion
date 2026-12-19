@@ -429,7 +429,8 @@
       "shadowRadius": "Shadow softness",
       "shadowRadiusShort": "S",
       "outline": "Outline",
-      "outlineColor": "Outline color"
+      "outlineColor": "Outline color",
+      "outlineWidth": "Outline width"
     },
     "role": {
       "pig": "Pig",
@@ -791,6 +792,7 @@
     "errors": {
       "render": "The cover could not be rendered.",
       "write": "The file could not be written. Check the folder and try again."
-    }
+    },
+    "create": "Create cover"
   }
 }

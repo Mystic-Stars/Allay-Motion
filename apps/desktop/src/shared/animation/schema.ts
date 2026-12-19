@@ -260,6 +260,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     shadow: z.boolean().default(true),
     /** 文字描边的颜色（封面，docs/cover-maker.md 4）：引擎的 TextOptions.outline，一个字体像素宽、8 个方向 */
     outline: hex.optional(),
+    /** 描边的宽度（字体像素，0.25–16）：给了就是连续、圆滑的粗描边（引擎的 TextOptions.outlineWidth），不给是原版式的一像素八方向描边 */
+    outlineWidth: finite.min(0.25).max(16).optional(),
     align: z.enum(['left', 'center', 'right']).default('center'),
     font: bindable(FontDefaultSchema).optional(),
     blend,
