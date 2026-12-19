@@ -1,0 +1,293 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.chromatic-handoff",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "渐色换句",
+    "en": "Chromatic handoff"
+  },
+  "description": {
+    "zh-CN": "深色圆幕展开，白字逐渐染上粉紫色，切换成冷灰字幕后一起收回。",
+    "en": "A dark iris opens as white type turns pink and violet. A cool gray line takes over and recedes with the iris."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "first",
+      "type": "text",
+      "label": {
+        "zh-CN": "前句",
+        "en": "First phrase"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "IN THIS VIDEO",
+        "en": "IN THIS VIDEO"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "second",
+      "type": "text",
+      "label": {
+        "zh-CN": "后句",
+        "en": "Second phrase"
+      },
+      "group": "look",
+      "default": {
+        "zh-CN": "I WILL BE...",
+        "en": "I WILL BE..."
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "fromColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "起始色",
+        "en": "Start color"
+      },
+      "group": "look",
+      "default": "#FD00E8"
+    },
+    {
+      "key": "toColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "结束色",
+        "en": "End color"
+      },
+      "group": "look",
+      "default": "#3C00FC"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "前句字体",
+        "en": "First font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "secondFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "后句字体",
+        "en": "Second font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "coolFrom",
+      "type": "color",
+      "label": {
+        "zh-CN": "后句左端色",
+        "en": "Second phrase left color"
+      },
+      "group": "look",
+      "default": "#FDFDFC"
+    },
+    {
+      "key": "coolTo",
+      "type": "color",
+      "label": {
+        "zh-CN": "后句右端色",
+        "en": "Second phrase right color"
+      },
+      "group": "look",
+      "default": "#657599"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "深色圆幕",
+        "en": "Iris backdrop"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "圆幕颜色",
+        "en": "Iris color"
+      },
+      "group": "look",
+      "default": "#0B0B09"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.65,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.1666666666666665,
+      "min": 0.1,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.5833333333333334,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "备用样式",
+        "en": "Alternate style"
+      },
+      "params": {
+        "fromColor": "#DA9867",
+        "toColor": "#F0D898"
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
