@@ -6,6 +6,8 @@ import { TooltipProvider } from '@allay/ui/components/tooltip';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CompositionDialog } from '../features/animation/CompositionDialog';
+import { CoverExportDialog } from '../features/cover/CoverExportDialog';
+import { NewCoverDialog } from '../features/cover/NewCoverDialog';
 import { CommandPalette } from '../features/commands/CommandPalette';
 import { useShortcuts } from '../features/commands/useShortcuts';
 import { ExportDialog } from '../features/export/ExportDialog';
@@ -138,6 +140,8 @@ export function App() {
           {dialog && (
             <ErrorBoundary scope={`dialog.${dialog}`} variant="overlay" onClose={closeDialog} resetKey={dialog}>
               {(dialog === 'newAnimation' || dialog === 'animationCanvas') && <CompositionDialog creating={dialog === 'newAnimation'} onClose={closeDialog} />}
+              {dialog === 'newCover' && <NewCoverDialog onClose={closeDialog} />}
+              {dialog === 'coverExport' && <CoverExportDialog onClose={closeDialog} />}
               {dialog === 'export' && <ExportDialog onClose={closeDialog} />}
               {dialog === 'settings' && <SettingsDialog />}
               {dialog === 'palette' && <CommandPalette />}

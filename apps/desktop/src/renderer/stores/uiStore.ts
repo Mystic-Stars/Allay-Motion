@@ -19,7 +19,7 @@ import type { CategoryTab, GroupFilter } from '../features/gallery/library';
 // 另外放几个不持久化的界面状态：哪个对话框开着。
 
 export type Side = 'left' | 'right';
-export type DialogName = 'newAnimation' | 'animationCanvas' | 'export' | 'settings' | 'palette' | 'saveTemplate' | 'savePreset' | null;
+export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'coverExport' | 'export' | 'settings' | 'palette' | 'saveTemplate' | 'savePreset' | null;
 
 interface UiState {
   settings: UiSettings;

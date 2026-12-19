@@ -427,7 +427,9 @@
       "shadowAngle": "Shadow angle",
       "shadowAngleShort": "A",
       "shadowRadius": "Shadow softness",
-      "shadowRadiusShort": "S"
+      "shadowRadiusShort": "S",
+      "outline": "Outline",
+      "outlineColor": "Outline color"
     },
     "role": {
       "pig": "Pig",
@@ -733,6 +735,62 @@
       "addPoint": "Add point",
       "removePoint": "Remove point",
       "hint": "Select a point to remove it or add one after it. Double-click to switch between a corner and a smooth point. Alt-drag a point to create handles or a handle to move it independently. Open shapes need a stroke."
+    }
+  },
+  "cover": {
+    "defaultName": "New cover",
+    "nameSuffix": "cover",
+    "commands": {
+      "new": "New cover…",
+      "export": "Export cover…",
+      "fromFrame": "New cover from current frame",
+      "setTime": "Use playhead as cover frame"
+    },
+    "history": {
+      "setTime": "Change cover frame"
+    },
+    "layers": {
+      "background": "Background",
+      "title": "Title",
+      "titleText": "TITLE"
+    },
+    "start": {
+      "example": "Example layout",
+      "blank": "Blank canvas"
+    },
+    "newHint": "A cover is a single-frame composition: edit it like an animation, then export it as PNG or JPG.",
+    "size": "Size",
+    "dimensions": "Width × height",
+    "presets": {
+      "wide": "16:9 · {{width}}×{{height}} (video thumbnail)",
+      "wideHd": "16:9 · {{width}}×{{height}} (HD)",
+      "wide1610": "16:10 · {{width}}×{{height}}",
+      "vertical": "9:16 · {{width}}×{{height}} (vertical)",
+      "square": "1:1 · {{width}}×{{height}}",
+      "custom": "Custom"
+    },
+    "sizeHint": "Width and height must be even numbers from {{min}} to {{max}}.",
+    "aspectHint": "This aspect ratio differs from the project, so the layout is recomputed for the new stage.",
+    "format": "Format",
+    "formats": {
+      "png": "PNG",
+      "jpg": "JPG"
+    },
+    "transparent": "Transparent background",
+    "background": "Background",
+    "quality": "JPG quality",
+    "frame": "Frame",
+    "at": "At {{seconds}} s",
+    "usePlayhead": "Use playhead",
+    "fileName": "File name",
+    "exportButton": "Export",
+    "exporting": "Exporting…",
+    "close": "Close",
+    "saved": "Saved {{name}}",
+    "reveal": "Show in folder",
+    "errors": {
+      "render": "The cover could not be rendered.",
+      "write": "The file could not be written. Check the folder and try again."
     }
   }
 }

@@ -13,7 +13,7 @@ import {
 } from '@allay/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@allay/ui/components/tooltip';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
-import { ArrowUUpLeft, ArrowUUpRight, CaretDown, Export, GearSix } from '@phosphor-icons/react';
+import { ArrowUUpLeft, ArrowUUpRight, CaretDown, Export, FrameCorners, GearSix } from '@phosphor-icons/react';
 import { Fragment } from 'react';
 import { useStore } from 'zustand';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,7 @@ import { EXPORT_PRESETS } from '../../shared/export';
 import { ExportFormatItems } from '../features/export/ExportFormatMenu';
 import { shortcutLabel, useShortcutFor } from '../features/commands/shortcutState';
 import { ResourceButton } from '../features/resources/ResourceButton';
+import { useCoverActive } from '../features/cover/commands';
 import { usePreviewStore } from '../stores/previewStore';
 import { isDirty, redo, undo, useProjectStore } from '../stores/projectStore';
 import { useUiStore } from '../stores/uiStore';
@@ -97,9 +98,12 @@ function ExportButton() {
   const { t } = useTranslation();
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
   const open = useUiStore.getState().openExport;
+  // 封面（docs/cover-maker.md 2）：主按钮直接打开“导出封面”
+  const cover = useCoverActive();
+  const openCover = () => useUiStore.getState().openDialog('coverExport');
   return (
     <div className="app-no-drag ml-2 flex h-[30px] overflow-hidden rounded-lg">
-      <Button className="h-full gap-[7px] rounded-none pr-3.5 pl-3" data-testid="topbar-export" disabled={!ready} onClick={() => open()}>
+      <Button className="h-full gap-[7px] rounded-none pr-3.5 pl-3" data-testid="topbar-export" disabled={!ready} onClick={() => (cover ? openCover() : open())}>
         <Export size={ICON.sm} weight="bold" />
         {t('topbar.export')}
       </Button>
@@ -115,6 +119,11 @@ function ExportButton() {
             <DropdownMenuLabel>{t('topbar.exportAs')}</DropdownMenuLabel>
             <ExportFormatItems presets={EXPORT_PRESETS} onPick={(p) => open(p)} />
           </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem data-testid="topbar-export-cover" onClick={openCover}>
+            <DropdownMenuItemIcon icon={FrameCorners} />
+            {t('cover.commands.export')}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

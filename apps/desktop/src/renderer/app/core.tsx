@@ -34,6 +34,7 @@ import { UpdatesPage } from '../features/updates/UpdatesPage';
 import { DEV_MODE_COMMANDS, DevModeMenuItem, effectiveModuleSwitches, startDevMode } from '../features/dev/devMode';
 import { DevSettingsPage, setAvailableModules } from '../features/dev/DevSettingsPage';
 import { ANIMATION_COMMANDS, ANIMATION_MENU_ITEMS, startAnimationWorkspace } from '../features/animation/workspace';
+import { COVER_COMMANDS, COVER_MENU_ITEMS } from '../features/cover/commands';
 import {
   ArrowSquareIn,
   Checkerboard,
@@ -217,13 +218,13 @@ export function registerCore(): void {
   }));
   registerCommand(localAnimationCommand);
   for (const c of EXPORT_TASK_COMMANDS) registerCommand(c);
-  for (const c of [...DEV_MODE_COMMANDS, ...ANIMATION_COMMANDS]) registerCommand(c);
+  for (const c of [...DEV_MODE_COMMANDS, ...ANIMATION_COMMANDS, ...COVER_COMMANDS]) registerCommand(c);
   // 模板库、预设、模板参数只服务模板：进入动画编辑器时淡出收起（app/workspaceMode.ts）
   registerPanel({ id: 'templates', titleKey: 'gallery.title', region: 'left', order: 0, component: TemplatesTab, actions: TemplatesActions, modes: ['template'] });
   registerPanel({ id: 'presets', titleKey: 'params.presets.title', region: 'left', order: 10, component: PresetsTab, modes: ['template'] });
   registerPanel({ id: 'props', titleKey: 'params.tabs.props', region: 'right', order: 0, component: PropsTab, actions: PropsActions, modes: ['template'] });
   registerPanel({ id: 'output', titleKey: 'params.tabs.output', region: 'right', order: 10, component: OutputTab });
-  for (const m of [...MENU_ITEMS, ...ANIMATION_MENU_ITEMS]) registerMenuItem(m);
+  for (const m of [...MENU_ITEMS, ...ANIMATION_MENU_ITEMS, ...COVER_MENU_ITEMS]) registerMenuItem(m);
   for (const p of SETTINGS_PAGES) registerSettingsPage(p);
   // 模板开发模式的热重载（H9）与主进程到界面的命令通道（H11）
   hotReloader.start();
