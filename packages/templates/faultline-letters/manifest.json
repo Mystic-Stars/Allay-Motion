@@ -71,8 +71,8 @@
       },
       "group": "content",
       "default": {
-        "zh-CN": "断层之下",
-        "en": "FAULT"
+        "zh-CN": "傀儡",
+        "en": "GOLEMS"
       },
       "maxLength": 40
     },
@@ -128,7 +128,7 @@
       },
       "group": "content",
       "default": {
-        "zh-CN": "探秘",
+        "zh-CN": "自定义",
         "en": "CUSTOM"
       },
       "maxLength": 40
@@ -154,7 +154,7 @@
         "en": "Subtitle top"
       },
       "group": "look",
-      "default": "#FF37FE"
+      "default": "#EF14EF"
     },
     {
       "key": "kickerBottom",
@@ -164,7 +164,7 @@
         "en": "Subtitle bottom"
       },
       "group": "look",
-      "default": "#CB00C6"
+      "default": "#E314E2"
     },
     {
       "key": "kickerSide",
@@ -218,7 +218,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.4666666666666667,
+      "default": 0.45,
       "min": 0.15,
       "max": 6
     },
@@ -230,7 +230,7 @@
         "en": "Hold"
       },
       "group": "timing",
-      "default": 4.8,
+      "default": 4.766666666666667,
       "min": 0.15,
       "max": 14
     },
@@ -242,7 +242,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.5333333333333333,
+      "default": 0.6166666666666667,
       "min": 0.15,
       "max": 6
     },
