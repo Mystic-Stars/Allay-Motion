@@ -4,6 +4,8 @@
 // 抗锯齿用 2×2 超采样而不是规格写的 MSAA 4×：实测硬件的多重采样 resolve 不是逐位可复现的（NVIDIA/D3D11 上同一帧
 // 反复渲染，恰好落在取整边界上的像素会在 127/128 之间跳），破坏 T-ENG-1。超采样的平均在我们自己的着色器里按固定顺序做，
 // 结果只取决于输入（docs/decisions.md M3“多重采样 resolve 不确定”）。显存与 MSAA 4× 相同。
+import type { LoadRequest } from '@allay/template-sdk';
+import { ShaderWorld } from './shaders/world';
 import {
   AddEquation,
   BufferGeometry,
@@ -234,6 +236,8 @@ export interface PipelineRenderOptions {
   post?: ScenePost;
   scene: Scene;
   camera: Camera;
+  /** 只由模板渲染传入。方块和物品缩略图不继承当前模板的光影或镜头灯。 */
+  world?: ShaderWorld;
   /** 子帧时间；长度就是 N */
   times: readonly number[];
   /** 在每个子帧前调用，在同一次确定性保护内依次执行模板的 update 和 post?.syncUniforms()。 */
@@ -246,6 +250,10 @@ export interface PipelineRenderOptions {
 }
 
 export class FramePipeline {
+  readonly world = new ShaderWorld();
+  async loadWorld(shader: LoadRequest['shader'], fps: number, strict: boolean) {
+    await this.world.load(shader, this.renderer, this.sceneRT, fps, strict);
+  }
   private width: number;
   private height: number;
   /** 实际的超采样倍数：输出的 2 倍超过显卡的最大尺寸时退回 1（不抗锯齿） */
@@ -422,6 +430,7 @@ export class FramePipeline {
   /** 渲染所有子帧，返回存着线性、预乘 alpha 结果的纹理 */
   private renderSubframes(opts: PipelineRenderOptions): Texture {
     const { renderer } = this;
+    opts.world?.beginFrame();
     const n = opts.times.length;
     renderer.setClearColor(0x000000, 0);
 
@@ -442,7 +451,7 @@ export class FramePipeline {
         opts.clipper?.setViewport(this.sceneRT);
         renderer.setRenderTarget(this.sceneRT);
         renderer.clear(true, true, false);
-        renderer.render(opts.scene, opts.camera);
+        if (!opts.world?.render(renderer, this.sceneRT, opts.scene, opts.camera, opts.times[k]!)) renderer.render(opts.scene, opts.camera);
       } finally {
         opts.afterScene?.();
       }
@@ -533,6 +542,7 @@ export class FramePipeline {
   dispose(): void {
     this.clearPreviewFrames();
     this.postRT?.dispose();
+    this.world.dispose();
     this.sceneRT.dispose();
     this.accumRT.dispose();
     this.outRT?.dispose();

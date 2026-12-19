@@ -1,7 +1,7 @@
 // 工程文件 .allay（docs/01-product-architecture.md 1.9）与 project 命名空间的 IPC 数据。
 // 渲染进程看不到路径：打开、保存的工程用主进程签发的不透明句柄表示；texture 参数里用户选的图片是 file:<引用>，
 // 主进程保存时换成 files 里的本机路径，打开时再签发新的引用（1.6 第 6 条）。
-import { SkinValueSchema, VideoValueSchema, TemplateIdSchema } from '@allay/template-sdk';
+import { shaderSettingsSchema, SkinValueSchema, VideoValueSchema, TemplateIdSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { AnimationDocSchema, LAYER_ID_RE } from './animation/schema';
 import { DEFAULT_KEY_COLOR, ExportPresetSchema, KeyColorSchema } from './export';
@@ -59,6 +59,11 @@ export const ProjectDataSchema = z.strictObject({
    * 没有它的是普通工程（旧工程都没有）
    */
   animation: AnimationDocSchema.optional(),
+  /**
+   * 光影（2026-12-15）：选中的本机光影包、选项、游戏时间、生效区间和镜头里固定的方块光源。
+   * 工程层级的全局设定：换模板时保持；没有这一项就是不用光影（旧工程都没有）
+   */
+  shader: shaderSettingsSchema.optional(),
 });
 export type ProjectData = z.infer<typeof ProjectDataSchema>;
 
@@ -79,6 +84,8 @@ export const ProjectFileSchema = z.looseObject({
   animation: AnimationDocSchema.optional(),
   /** 自建动画里图片图层用的本机图片：图层 id → 本机路径（同 files，文档里存成空，打开时重新签发引用；第三轮） */
   animationFiles: z.record(z.string().regex(LAYER_ID_RE), z.string().max(4096)).catch({}).default({}),
+  /** 光影；坏了只丢这一项（按无光影打开），工程照常可用 */
+  shader: shaderSettingsSchema.optional().catch(undefined),
 });
 export type ProjectFile = z.infer<typeof ProjectFileSchema>;
 

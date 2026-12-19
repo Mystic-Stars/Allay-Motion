@@ -260,3 +260,18 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 | T-ENG-COMP-15 | 效果：模糊按半径摊开边缘、缓冲外透明，发光叠在原画面外侧，乱序渲染逐像素一致；单元测试里校验、钳住、额外缓冲与遍数 | `tests/engine/compositor.spec.ts`、`tests/unit/T-ENG-COMP.compositor.test.ts` |
 | T-ENG-COMP-16 | 效果的边缘与分辨率：彩色方块模糊、发光后半透明边缘反预乘仍是原色（无黑边白边）；同一半径在 1080p 与 4K 下 alpha 相差不超过 4。T-ENG-COMP-7（N = 8 顺序、倒序、乱序逐字节相同）与 T-ENG-COMP-8（预览与导出一致）也包含模糊、发光场景；超出显存上限报 `composition-memory` 见单元测试 | `tests/engine/compositor.spec.ts`、`tests/unit/T-ENG-COMP.compositor.test.ts` |
 | T-ENG-COMP-14 | 模板代码读不到合成缓冲：每个子帧（含上一帧最后一个子帧之后、上一帧主场景渲染抛错之后）的 update 里贴图引用为空，换 uniforms 条目截不到 | `tests/engine/compositor.spec.ts` |
+
+## 2.13 本机 Java 光影包（2026-12-15）
+
+`LoadRequest.shader` 可携带经过校验的工程设定与光影数据。`setup` 接口不包含文件、路径或宿主回调。引擎在 Worker 内解析和编译主世界的顶点、片元程序。未选包或停用时仍能在区间内给受光材质加 Three 点光源。区间外画模板原画面。预览、热重载、导出和剪辑点检查共用此入口。
+
+每个子帧在 `update(t)` 之后、2×2 超采样降采样和运动模糊累积之前执行以下步骤。
+
+1. 先按原模板材质画世界物体，保存线性 RGBA16F 的覆盖率。`ctx.resources.block`、结构、实体、玩家和模型物品自动分类，未指定类别且没有继承类别的 `THREE.BoxGeometry` 网格按 `terrain` 处理。物品栏、文字和其他未分类对象在最后叠加。自制天空和自建几何用 `ctx.setShaderLayer` 指明所属通道。
+2. 以 `floor(start + t × speed)` 得到游戏刻数，按 24000 正模得到 `worldTime`，整天部分给 `worldDay`。太阳随游戏时间和 `sunPathRotation` 转动，夜间阴影相机转向月亮。给光影传递当前相机矩阵、逆矩阵、位置、天空色、雾色、光照、尺寸和采样时间。`frameCounter` 是 `floor(t × fps + 10⁻⁶)`，`frameTimeCounter` 是 t，`frameTime` 是 1/fps，雨量为零。
+3. 执行 `shadow`、`shadowcomp*`、`prepare*`、不透明 `gbuffers_*`、`deferred*`、`water`、`composite*` 和 `final`。主世界优先 `world0/`。按 DRAWBUFFERS 或 RENDERTARGETS 绑定附件，编号可达 15，单次输出数受显卡上限约束。后处理对读写同槽的颜色缓冲用两张纹理交换。每个子帧独立清空读写两侧、历史矩阵等于当前矩阵，详见 `decisions.md`。
+4. 常规透明混合先移除场景底色，在后处理前还原直通 RGB。按原画面覆盖率将显示用 sRGB 转回线性并预乘，保留世界深度再画叠层。仍由原有累积和 resolve 完成预览预乘、导出直通 alpha 和绿幕合成。装载失败时释放包资源并报告原因。预览绘制失败则释放光影 GPU 资源，按原场景重画该子帧，下次取样时可重新建立。剪辑点检查与正式导出分别重新读包，已启用却缺包或装载失败时阻止导出，任一子帧失败时取消编码作业。方块和物品缩略图始终使用原材质。
+
+桌面预览用 `setShader` 更新时间、区间、镜头灯和开关，首次从关闭转为开启时才需要补发数据。改模板参数或更换模板时释放旧场景，复用相同包、选项、游戏版本和尺寸下的链接程序。关闭时回收目标纹理，保留程序及解码图片。
+
+验收见 `T-ENG-SHADER-*`，包括真实 WebGL2 的原创多通道夹具、区间端点、叠层、透明度、预览与导出、子帧乱序、编译失败和关闭后恢复。

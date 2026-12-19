@@ -8,6 +8,7 @@ import {
   type ResourceStackSettings,
   type VanillaSourceEntry,
 } from '@allay/assets';
+import { shaderSettingsSchema } from '@allay/template-sdk';
 import { defaultEditorAppSettings, EditorAppSettingsSchema } from './code-window';
 import { z } from 'zod';
 import { H264ProbeSchema } from './export';
@@ -150,6 +151,12 @@ export const UiSettingsSchema = z.object({
   shortcuts: ShortcutOverridesFileSchema.default({}),
   /** 自动更新（docs/decisions.md“自动更新”）：没有这个字段的旧设置文件用默认值 */
   updates: UpdatePrefsSchema.catch(defaultUpdatePrefs).default(defaultUpdatePrefs),
+  /**
+   * 全局光影设定（2026-12-16 光影第二版）：上次用的光影包、选项和场景设定，跨重启保持；null 是没选光影包。
+   * 新建工程和没有光影设定的旧工程沿用它，带光影设定的工程打开时以工程的为准。
+   * 没有这个字段的旧设置文件、或这一项坏了，读成 null，不连累其他设置
+   */
+  shader: shaderSettingsSchema.nullable().catch(null).default(null),
 });
 export type UiSettings = z.infer<typeof UiSettingsSchema>;
 
@@ -166,6 +173,7 @@ export function defaultUiSettings(): UiSettings {
     tourCompleted: false,
     shortcuts: {},
     updates: defaultUpdatePrefs(),
+    shader: null,
   };
 }
 
@@ -204,6 +212,8 @@ export const UiSettingsPatchSchema = z.strictObject({
   shortcuts: ShortcutOverridesPatchSchema.optional(),
   /** 自动更新的设置：整体替换 */
   updates: UpdatePrefsPatchSchema.optional(),
+  /** 全局光影设定：整体替换；null 是不用光影 */
+  shader: shaderSettingsSchema.nullable().optional(),
 });
 export type UiSettingsPatch = z.infer<typeof UiSettingsPatchSchema>;
 
@@ -398,5 +408,7 @@ export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSet
     tourCompleted: patch.tourCompleted ?? current.tourCompleted,
     shortcuts: patch.shortcuts ?? current.shortcuts,
     updates: patch.updates ?? current.updates,
+    // null 是有意义的值（不用光影），不能用 ??
+    shader: patch.shader === undefined ? current.shader : patch.shader,
   };
 }

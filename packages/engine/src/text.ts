@@ -10,6 +10,7 @@ import type { BitmapFontPayload, FontPayload, FontProviderPayload, FontStyle, Te
 import * as THREE from 'three';
 import { flipRowsInto, makeDataTexture, type Warn } from './resources';
 import { outputPixelUniform } from './pipeline';
+import { scaleNearest, strokeMargin, strokeRgba } from './stroke-text';
 
 /** 一个字体像素的子像素数 */
 export const SUB = 2;
@@ -305,9 +306,13 @@ export interface ResolvedStyle {
   outline: string | null;
   /** 描边的方向数：不写是八方向（默认）；4 是上下左右（经验等级数字的画法）。只在有描边时出现，默认时不写，缓存键不变 */
   outlineDirections?: 4;
+  /** 粗描边的宽度（字体像素，0–16）：只在有描边且给了大于 0 的值时出现，默认时不写，缓存键不变（stroke-text.ts） */
+  outlineWidth?: number;
 }
 
 const OUTLINE_RE = /^#[0-9a-fA-F]{6}$/;
+/** 粗描边宽度的上限（字体像素） */
+export const MAX_OUTLINE_WIDTH = 16;
 
 /** 合并 TextOptions 的样式字段和 font 对象（对象里写了的优先） */
 export function resolveStyle(opts: TextOptions): { family: string | null; style: ResolvedStyle } {
@@ -327,6 +332,9 @@ export function resolveStyle(opts: TextOptions): { family: string | null; style:
     outline,
   };
   if (outline && dirs === 4) style.outlineDirections = 4;
+  const ow = opts.outlineWidth;
+  if (ow !== undefined && (typeof ow !== 'number' || Number.isNaN(ow))) throw new RangeError('outlineWidth must be a number');
+  if (outline && typeof ow === 'number' && ow > 0) style.outlineWidth = Math.min(MAX_OUTLINE_WIDTH, ow);
   return { family, style };
 }
 
@@ -512,7 +520,7 @@ export interface RasterText {
 
 type Rgb = [number, number, number];
 
-function parseRgb(color: string): Rgb {
+export function parseRgb(color: string): Rgb {
   const m = /^#?([0-9a-fA-F]{6})/.exec(color);
   const v = m ? Number.parseInt(m[1]!, 16) : 0xffffff;
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
@@ -875,12 +883,13 @@ export interface TextEnv {
 }
 
 /** ctx.text.create(opts)（04-templates.md 4.5），位图字体。owned 收集这段文字自己的贴图，模板实例销毁时一起释放 */
-export function createText(opts: TextOptions, source: GlyphSource, warn: Warn, owned: THREE.Texture[], style?: ResolvedStyle, env?: TextEnv): TextObject {
+export function createText(opts: TextOptions, source: GlyphSource, warn: Warn, owned: THREE.Texture[], style?: ResolvedStyle, env?: TextEnv, pixelScale = 1): TextObject {
   const { size, align, maxWidthPx, color } = readTextOptions(opts);
   const st = style ?? resolveStyle(opts).style;
   const runs = textRuns(opts.text, st, color);
 
   const laid = layoutWithWarnings(runs, source, maxWidthPx, align, st.italic, warn);
+  if (st.outline && st.outlineWidth) return strokedBitmapText(laid, runs, st, size, align, pixelScale, owned, source, env?.seed ?? 0);
   const obfuscated = runs.some((r) => r.obfuscated);
   const seed = env?.seed ?? 0;
   const W = laid.width + 2 * laid.pad;
@@ -903,4 +912,42 @@ export function createText(opts: TextOptions, source: GlyphSource, warn: Warn, o
   const raster: RasterText = { width: laid.width, height: laid.height, pad: laid.pad, pixels: new Uint8Array(0), lines: laid.layout, italics: laid.italics };
   const geometry = textGeometry(raster, size, align, st.italic);
   return textObjectFrom(tex, geometry, (laid.width / SUB) * size, (laid.height / SUB) * size);
+}
+
+/** 贴图边长上限（粗描边按输出像素画，太大时整体缩） */
+const MAX_STROKE_SIDE = 4096;
+
+/**
+ * 粗描边的位图文字（TextOptions.outlineWidth）：正文按字体像素画好后最近邻放大到输出像素（像素感不变），
+ * 再用 stroke-text.ts 画一圈连续、圆滑的描边；贴图线性取样。不画阴影；斜体不错切；乱码字取第 0 刻的字形、不随时间变。
+ */
+function strokedBitmapText(laid: LaidText, runs: readonly Run[], st: ResolvedStyle, size: number, align: 'left' | 'center' | 'right', pixelScale: number, owned: THREE.Texture[], source: GlyphSource, seed: number): TextObject {
+  const W = laid.width + 2 * laid.pad;
+  const H = laid.height + 2 * laid.pad;
+  const obfuscated = runs.some((r) => r.obfuscated);
+  const fill = paintText(laid, runs, { ...st, outline: null, shadow: false }, obfuscated ? obfuscationPicker(source, seed, 0) : undefined);
+  const ps = Number.isFinite(pixelScale) && pixelScale > 0 ? pixelScale : 1;
+  // 每个字体像素的输出像素数
+  let k = Math.max(0.25, size * ps);
+  const side = (Math.max(W, H) / SUB) * k + 2 * strokeMargin(st.outlineWidth! * k);
+  if (side > MAX_STROKE_SIDE) k *= MAX_STROKE_SIDE / side;
+  const scaled = scaleNearest({ data: fill, W, H }, k / SUB);
+  const stroked = strokeRgba(scaled, parseRgb(st.outline!), st.outlineWidth! * k);
+  const m = (stroked.W - scaled.W) / 2;
+  const tex = makeDataTexture(stroked.W, stroked.H, stroked.data);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  owned.push(tex);
+  // 每个贴图像素的设计单位（横向按放大后的实际宽度算，纵向同）
+  const upp = ((W / SUB) * size) / scaled.W;
+  const w = (laid.width / SUB) * size;
+  const h = (laid.height / SUB) * size;
+  const padU = (laid.pad / SUB) * size + m * upp;
+  const gw = stroked.W * upp;
+  const gh = stroked.H * upp;
+  const x0 = align === 'left' ? 0 : align === 'center' ? -w / 2 : -w;
+  const geometry = new THREE.PlaneGeometry(gw, gh);
+  geometry.translate(x0 - padU + gw / 2, h / 2 + padU - gh / 2, 0);
+  return textObjectFrom(tex, geometry, w, h);
 }

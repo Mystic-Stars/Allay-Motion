@@ -1,6 +1,8 @@
 import { isSafeRelativePath, VersionDirSchema } from '@allay/assets';
 import { z } from 'zod';
 
+export { StackCatalogSchema, type StackCatalog } from '@allay/assets';
+
 // resources、cache 两个 IPC 命名空间的数据（docs/01-product-architecture.md 1.8、docs/03-assets.md）。
 // 主进程和渲染进程共用；入参 schema 在 ipc-contract.ts 里组装成 tuple。
 
@@ -18,14 +20,25 @@ export function isGameLangKey(key: string): boolean {
   return GAME_LANG_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
-const GameLangTableSchema = z.record(z.string().refine(isGameLangKey), z.string())
+/** 资源包自己命名空间的物品、方块名（docs/03-assets.md 3.7.2）：item.<ns>.…、block.<ns>.…，命名空间不是 minecraft */
+const PACK_NAME_KEY = /^(item|block)\.(?!minecraft\.)[a-z0-9_-][a-z0-9_.-]*\.[^.]/;
+export function isPackNameKey(key: string): boolean {
+  return PACK_NAME_KEY.test(key);
+}
+
+const langTable = (keyOk: (key: string) => boolean) => z.record(z.string().refine(keyOk), z.string())
   .refine((table) => Object.keys(table).length <= MAX_GAME_LANG_ENTRIES
     && new TextEncoder().encode(JSON.stringify(table)).byteLength <= MAX_GAME_LANG_BYTES);
+const GameLangTableSchema = langTable(isGameLangKey);
+const PackNameTableSchema = langTable(isPackNameKey);
 
 // 两种语言独立校验，某一份超限时仍可使用另一份。
+// packs：资源包、默认包自己命名空间的物品和方块名（docs/03-assets.md 3.7.2），和游戏的语言表分开放：
+// 没有原版素材时 zh、en 仍是 null（提示框等据此退到应用的名称表），选择器照样有这些物品的两种语言名
 export const GameLangSchema = z.strictObject({
   zh: GameLangTableSchema.nullable().catch(null),
   en: GameLangTableSchema.nullable().catch(null),
+  packs: z.strictObject({ zh: PackNameTableSchema.nullable().catch(null), en: PackNameTableSchema.nullable().catch(null) }).optional().catch(undefined),
 });
 export type GameLang = z.infer<typeof GameLangSchema>;
 

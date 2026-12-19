@@ -7,7 +7,8 @@
 import type { TextBitmap, TextObject, TextOptions } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { makeDataTexture, type Warn } from './resources';
-import { outlineOffsets, readTextOptions, textObjectFrom, textRuns, type ResolvedStyle, type Run } from './text';
+import { strokeRgba } from './stroke-text';
+import { outlineOffsets, parseRgb, readTextOptions, textObjectFrom, textRuns, type ResolvedStyle, type Run } from './text';
 
 /** 一个 em 等于多少字体像素 */
 export const VECTOR_EM = 10;
@@ -213,10 +214,17 @@ function paintVector(opts: TextOptions, css: string, style: ResolvedStyle, kOf: 
 
 /** ctx.text.create(opts)，矢量字体。分段时各段换颜色、粗细、斜体和效果线；乱码字（§k）不做，照原样画 */
 export function createVectorText(opts: TextOptions, css: string /* CSS 的 font-family 值 */, style: ResolvedStyle, env: VectorTextEnv, warn: Warn, owned: THREE.Texture[]): TextObject {
-  const p = paintVector(opts, css, style, (size) => Math.max(0.25, size * (Number.isFinite(env.pixelScale) && env.pixelScale > 0 ? env.pixelScale : 1)), warn, false);
+  // 粗描边（outlineWidth）：只画正文，再按输出像素加一圈连续的描边（stroke-text.ts）
+  const thick = !!(style.outline && style.outlineWidth);
+  const p = paintVector(opts, css, style, (size) => Math.max(0.25, size * (Number.isFinite(env.pixelScale) && env.pixelScale > 0 ? env.pixelScale : 1)), warn, thick);
   if (!p) return emptyText();
-  const { W, H, width, height, pad, k, size, align } = p;
-  const tex = makeDataTexture(W, H, p.data);
+  const { width, height, k, size, align } = p;
+  const stroked = thick ? strokeRgba({ data: p.data, W: p.W, H: p.H }, parseRgb(style.outline!), style.outlineWidth! * k) : null;
+  const W = stroked ? stroked.W : p.W;
+  const H = stroked ? stroked.H : p.H;
+  // 描边伸出的部分按字体像素并进 pad
+  const pad = p.pad + (stroked ? (stroked.W - p.W) / 2 / k : 0);
+  const tex = makeDataTexture(W, H, stroked ? stroked.data : p.data);
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;

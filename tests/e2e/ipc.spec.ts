@@ -97,6 +97,16 @@ const MALFORMED: Record<string, unknown[][]> = {
   // 格式合法但不存在（或没有完成）的任务也拒绝：只能显示这个进程里导出完成的文件
   'export.reveal': [[], ['C:\\Windows\\win.ini'], ['../x'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'x']],
   'export.copyDiagnostics': [[], [''], [42], ['x'.repeat(20_001)], [{ text: 'x' }], ['x', 'y']],
+  // 封面（docs/cover-maker.md 6）：字节要和格式的文件头相符，文件名不能带路径；reveal 只认这个进程里保存过的封面
+  'cover.save': [
+    [],
+    [{ format: 'png' }],
+    [{ format: 'gif', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: 'x' }],
+    [{ format: 'png', bytes: new Uint8Array(16), suggestedName: 'x' }],
+    [{ format: 'png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: '..\\x' }],
+    [{ format: 'png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), suggestedName: 'x', path: 'C:\\Windows\\x.png' }],
+  ],
+  'cover.reveal': [[], ['C:\\Windows\\win.ini'], ['3f2504e0-4f89-41d3-9a0c-0305e82c3301']],
   'resources.layers': [[1], ['all']],
   'resources.stamp': [[1]],
   'resources.read': [
@@ -157,6 +167,9 @@ const MALFORMED: Record<string, unknown[][]> = {
   'resources.downloadVanillaVersion': [[], [42], ['../../x'], ['1.21 beta'], ['x'.repeat(100)]],
   'resources.localPacks': [[1]],
   'resources.addLocalPack': [[], [42], [null], ['x'.repeat(40_000)]],
+  'resources.shaderPacks': [[1], ['C:\\Games\\.minecraft\\shaderpacks']],
+  // 只接受扫描结果里的 64 位十六进制 id，不接受路径
+  'resources.readShaderPack': [[], [42], [null], ['C:\\x\\BSL.zip'], ['../../x'], ['A'.repeat(64)], ['a'.repeat(63)], ['a'.repeat(64), 'extra']],
   // 合法的 importSounds 会弹对话框，这里只有畸形参数
   'resources.importSounds': [[1], ['C:\\x.ogg']],
   'resources.removeImportedSound': [[], [42], ['minecraft:block.stone.place'], ['allay_user:imported.../x']],
@@ -292,6 +305,7 @@ const MALFORMED: Record<string, unknown[][]> = {
   'resources.readMany': [[], [[]], ['assets/minecraft/blockstates/stone.json'], [['../x.json']], [['C:\\x.json']], [[42]], [Array.from({ length: 600 }, () => 'assets/minecraft/blockstates/stone.json')]],
   'resources.blockNames': [[1], ['zh']],
   'resources.gameLang': [[1], ['zh']],
+  'resources.catalog': [[1], ['items']],
   'recipes.list': [[1], ['minecraft:stick']],
   'structures.vanillaPools': [[1]],
   'structures.assemble': [[], [null], ['minecraft:village/plains/town_centers'], [{ path: 'C:\\x' }]],
@@ -333,6 +347,22 @@ const MALFORMED: Record<string, unknown[][]> = {
   'host.serviceAction': [[], ['../x', 'start'], ['x', 'run'], ['x', 'start', true]],
 };
 
+test('T-ENG-SHADER-IPC 光影接口拒绝畸形参数，未知内容 ID 不返回文件', async () => {
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    for (const name of ['shaderPacks', 'readShaderPack'] as const) {
+      for (const args of MALFORMED[`resources.${name}`]!) {
+        await expect(page.evaluate(({ name, args }) => Reflect.apply(window.allay.resources[name], null, args), { name, args })).rejects.toThrow(/invalid arguments/);
+      }
+    }
+    expect(await page.evaluate(() => window.allay.resources.readShaderPack('0'.repeat(64)))).toBeNull();
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-ARC-6 每个 IPC 方法都拒绝畸形参数，未授权的路径读不到，主进程不崩溃', async () => {
   const dir = makeUserDataDir();
   const { app, page } = await launchApp(dir);
@@ -368,7 +398,7 @@ test('T-ARC-6 每个 IPC 方法都拒绝畸形参数，未授权的路径读不�
         );
         const expected = method === 'codeWindow.send'
           ? /^rejected: .*untrusted sender$/
-          : /^rejected: .*(invalid arguments|unknown file reference|unknown export job|unknown project handle|expected a File)/;
+          : /^rejected: .*(invalid arguments|unknown file reference|unknown export job|unknown cover|unknown project handle|expected a File)/;
         expect(outcome, `${method}(${JSON.stringify(args).slice(0, 80)})`).toMatch(expected);
       }
     }

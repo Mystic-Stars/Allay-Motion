@@ -314,6 +314,7 @@
       "encoderUnavailable": "There’s no working encoder for this format.",
       "ffmpegFailed": "The video encoder quit with an error.",
       "frameMismatch": "The frames don’t match the export settings.",
+      "shaderFailed": "Export stopped because the shader pack failed to load or render. Check its settings or turn shaders off and try again.",
       "templateFailed": "The template failed during export.",
       "templateUnresponsive": "The template stopped responding during export."
     },
@@ -963,16 +964,18 @@
       "items": "Items",
       "empty": "Nothing found for “{{q}}”.",
       "groups": {
-        "natural": "Natural",
-        "wood": "Wood",
-        "building": "Building",
-        "ores": "Ores",
-        "minerals": "Mineral blocks",
-        "functional": "Functional",
-        "wool": "Wool",
-        "concrete": "Concrete",
-        "terracotta": "Terracotta",
-        "items": "Items"
+        "building": "Building Blocks",
+        "colored": "Colored Blocks",
+        "natural": "Natural Blocks",
+        "functional": "Functional Blocks",
+        "redstone": "Redstone Blocks",
+        "tools": "Tools & Utilities",
+        "combat": "Combat",
+        "food": "Food & Drinks",
+        "ingredients": "Ingredients",
+        "spawnEggs": "Spawn Eggs",
+        "other": "Other",
+        "defaultPack": "Default pack"
       },
       "loading": "Fetching thumbnails…"
     },
@@ -1634,6 +1637,111 @@
         "too-large": "The assembled structure is too large. Try a smaller depth."
       },
       "notAvailable": "This version of the app can't assemble vanilla structures yet."
+    }
+  },
+  "shaders": {
+    "projectOverride": "Applied the shader settings saved in this project ({{name}}).",
+    "issues": {
+      "missing": "The selected pack is missing or has changed. Rescan or turn shaders off.",
+      "compute": "This pack needs compute shaders, which are currently unavailable.",
+      "geometry": "This pack needs geometry shaders, which are currently unavailable.",
+      "tessellation": "This pack needs tessellation shaders, which are currently unavailable.",
+      "unsupported": "This pack uses graphics features that are currently unavailable.",
+      "load": "The shader pack could not load. Choose another pack or turn shaders off.",
+      "draw": "The shader failed to render. Adjust its settings or turn shaders off before exporting.",
+      "timeout": "Reading shader options timed out. Rescan to try again.",
+      "options": "Could not read shader options.",
+      "details": "Technical details"
+    },
+    "reasons": {
+      "compute": "Compute shaders",
+      "geometry": "Geometry shaders",
+      "tessellation": "Tessellation shaders",
+      "no-shaders": "Missing shaders folder",
+      "rejected": "Damaged or unsafe archive",
+      "bad-path": "Invalid file path",
+      "too-large": "Size limit exceeded",
+      "too-many-files": "Too many files",
+      "unreadable": "Cannot read files",
+      "timeout": "Scan timed out"
+    },
+    "title": "Shaders",
+    "buttonOff": "Shaders",
+    "needsPack": "Game time needs a shader pack or template support. The time range also applies to the camera light.",
+    "buttonNone": "no shader pack selected",
+    "buttonMissing": "“{{name}}” isn't on this computer",
+    "buttonDisabled": "{{name}} (off)",
+    "enable": "Turn on shaders",
+    "scope": "Applies to blocks, entities and sky in the template. Text and overlays are not affected. Stays on when you switch templates and is saved with the project.",
+    "none": "Choose a shader pack from this computer. Without one, templates show their own look.",
+    "missingOnOpen": "This project uses the shader pack “{{name}}”, which isn't on this computer. It's shown without shaders for now; the project's shader settings are kept.",
+    "packs": {
+      "title": "Shader packs on this computer",
+      "rescan": "Rescan",
+      "scanning": "Scanning…",
+      "failed": "Couldn't read the shader pack list. Try Rescan.",
+      "empty": "No shader packs found",
+      "emptyHint": "Put a shader pack (.zip or folder) in the shaderpacks folder of your game directory, then select Rescan.",
+      "hint": "Read from the shaderpacks folders of your game directories. Both .zip files and folders work.",
+      "unsupported": "Not supported yet: {{reason}}",
+      "missing": "This shader pack isn't on this computer, so the project is shown without shaders. Put it back in the shaderpacks folder and select Rescan."
+    },
+    "time": {
+      "title": "Time of day",
+      "mode": "How the time of day changes",
+      "fixed": "Fixed",
+      "advance": "Advancing",
+      "start": "Start",
+      "readout": "{{clock}} ({{tick}} ticks)",
+      "speed": "Speed",
+      "speedUnit": "ticks/s",
+      "speedHint": "Normal game speed is 20 ticks per second. Negative values run time backwards.",
+      "sweep": "Where the sun travels during this clip",
+      "presetsLabel": "Time presets",
+      "presets": {
+        "sunrise": "Sunrise",
+        "noon": "Noon",
+        "sunset": "Sunset",
+        "midnight": "Midnight"
+      }
+    },
+    "interval": {
+      "title": "When shaders apply",
+      "all": "Whole clip",
+      "range": "Part of clip",
+      "from": "From",
+      "to": "To",
+      "unit": "s",
+      "hint": "Outside this range the template shows its own look."
+    },
+    "light": {
+      "title": "Block light",
+      "noPack": "The light works on materials that respond to lighting, even without a shader pack.",
+      "toggle": "Pin a block light to the camera",
+      "position": "Position",
+      "x": "Light position X",
+      "y": "Light position Y",
+      "z": "Light position Z",
+      "level": "Level",
+      "color": "Color",
+      "customColor": "Custom light color",
+      "defaultColor": "Uses the shader pack's block light color",
+      "hint": "The light follows the camera in template scene units. X points right, Y up and negative Z forward. Light levels range from 0 to 15. The effect depends on the material and shader pack."
+    },
+    "options": {
+      "title": "Shader options",
+      "other": "Other options",
+      "matches": "Matches found {{count}}",
+      "changed": "{{count}} changed",
+      "profile": "Profile",
+      "custom": "Custom",
+      "search": "Search options",
+      "reset": "Reset all",
+      "resetOne": "Reset {{name}}",
+      "loading": "Reading options…",
+      "none": "This shader pack has no adjustable options.",
+      "noMatch": "No matching options.",
+      "error": "Couldn't read this shader pack's options: {{reason}}"
     }
   }
 }

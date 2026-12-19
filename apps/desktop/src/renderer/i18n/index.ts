@@ -4,7 +4,7 @@ import { initReactI18next } from 'react-i18next';
 import type { LanguagePref } from '../../shared/settings';
 import en from './locales/en.json';
 import zhCN from './locales/zh-CN.json';
-// 开发模式与动画编辑器的文案（2026-11）单独成文件：顶层键 devMode、anim，不与主文案重名
+// 开发模式、动画编辑器（2026-11）与封面（docs/cover-maker.md）的文案单独成文件：顶层键 devMode、anim、cover，不与主文案重名
 import studioEn from './locales/studio/en.json';
 import studioZhCN from './locales/studio/zh-CN.json';
 

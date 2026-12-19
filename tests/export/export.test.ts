@@ -232,6 +232,7 @@ describe('T-EXP-6 FFmpeg 失败', () => {
       'encoder-unavailable': 'encoderUnavailable',
       'ffmpeg-failed': 'ffmpegFailed',
       'frame-mismatch': 'frameMismatch',
+      'shader-failed': 'shaderFailed',
       'template-failed': 'templateFailed',
       'template-unresponsive': 'templateUnresponsive',
     };

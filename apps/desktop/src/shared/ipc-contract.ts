@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
+import { shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { SkinNameSchema } from './skins';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
@@ -26,6 +26,7 @@ import {
 } from './resources';
 import { HostCommandResultSchema } from './host-commands';
 import { ServiceAction, ServiceId } from './local-services';
+import { CoverSaveIdSchema, CoverSaveSchema } from './cover';
 import { AssembleRequestSchema, ModelJsonPathsSchema, SaveStructureRequestSchema, StructureNameSchema, StructureExportFormatSchema, StructureIdSchema, UserStructureIdSchema } from './structures';
 import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExternalSchema, SyncFileSchema } from './code-window';
 import { ProjectDataSchema, ProjectHandleSchema } from './project';
@@ -89,6 +90,8 @@ export const IPC_ARGS = {
   [IPC.export.chooseFolder]: z.tuple([]),
   [IPC.export.reveal]: z.tuple([ExportJobIdSchema]),
   [IPC.export.copyDiagnostics]: z.tuple([DiagnosticsTextSchema]),
+  [IPC.cover.save]: z.tuple([CoverSaveSchema]),
+  [IPC.cover.reveal]: z.tuple([CoverSaveIdSchema]),
   [IPC.resources.layers]: z.tuple([]),
   [IPC.resources.stamp]: z.tuple([]),
   [IPC.resources.read]: z.tuple([ResourcePathSchema]),
@@ -115,11 +118,14 @@ export const IPC_ARGS = {
   [IPC.resources.downloadVanillaVersion]: z.tuple([VersionIdArgSchema]),
   [IPC.resources.localPacks]: z.tuple([]),
   [IPC.resources.addLocalPack]: z.tuple([LocalPackPathSchema]),
+  [IPC.resources.shaderPacks]: z.tuple([]),
+  [IPC.resources.readShaderPack]: z.tuple([shaderPackIdSchema]),
   [IPC.resources.importSounds]: z.tuple([]),
   [IPC.resources.removeImportedSound]: z.tuple([ImportedSoundIdSchema]),
   [IPC.resources.readMany]: z.tuple([ModelJsonPathsSchema]),
   [IPC.resources.blockNames]: z.tuple([]),
   [IPC.resources.gameLang]: z.tuple([]),
+  [IPC.resources.catalog]: z.tuple([]),
   [IPC.templates.list]: z.tuple([]),
   [IPC.templates.read]: z.tuple([TemplateIdArgSchema, TemplateVersionArgSchema]),
   [IPC.templates.readAsset]: z.tuple([AssetSourceSchema, AssetPathSchema]),

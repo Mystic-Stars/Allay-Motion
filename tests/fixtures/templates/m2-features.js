@@ -61,6 +61,11 @@ const template = {
       const eight = ctx.text.create({ text: 'A', size: 10, color: '#ffffff', align: 'left', outline: '#000000' });
       eight.object.position.set(-900, 0, 0);
       scene.add(eight.object);
+    } else if (scenario === 'text-outline-thick') {
+      // 粗描边（outlineWidth，docs/cover-maker.md 4）：2 个字体像素宽的黑色描边，左上角同 text-outline 的上面一行
+      const thick = ctx.text.create({ text: 'A', size: 10, color: '#ffffff', align: 'left', outline: '#000000', outlineWidth: 2 });
+      thick.object.position.set(-900, 300, 0);
+      scene.add(thick.object);
     } else if (scenario === 'text-crisp') {
       // 按输出像素取样（04-templates.md 4.5 crisp）：两段 A 都放在半个像素上（左边在 x = 60.5），上面一段默认、下面一段 crisp
       for (const [y, crisp] of [[300, false], [0, true]]) {

@@ -230,6 +230,14 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         await navigator.clipboard?.writeText(text).catch(() => undefined);
       },
     },
+    // 封面的保存要写本机文件（docs/cover-maker.md 6），网页里只提示下载桌面版
+    cover: {
+      save: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
+      reveal: async () => desktopOnly('files'),
+    },
     resources: {
       layers: async () => resourceState(),
       stamp: async () => STAMP,
@@ -237,6 +245,7 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       // 网页里没有方块模型 JSON（结构功能只在桌面版，docs/structures.md）
       readMany: async (paths) => paths.map(() => null),
       blockNames: async () => ({ zh: null, en: null }),
+      catalog: async () => ({ items: [], blocks: [] }),
       readTexture: async (id) => {
         const vanilla = await mcTexture(id);
         if (vanilla) return vanilla;
@@ -247,6 +256,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       soundLibrary: async () => ({ stamp: STAMP, events: [], lang: { 'zh-CN': false, en: false } }),
       soundFiles: async (files) => ({ ok: true, states: Object.fromEntries(files.map((f) => [f, 'missing' as const])) }),
       list: async () => [],
+      // 网页版没有本机光影包目录
+      shaderPacks: async () => [],
+      readShaderPack: async () => null,
       fontProviders: async () => null,
       unihexTables: async () => null,
       detectMinecraft: async () => resourceState(),

@@ -1,5 +1,5 @@
 // 交给编辑器控件（@allay/ui/editor）的服务：翻译、方块与物品目录、缩略图、贴图预览、图片选择、最近使用、连续操作的起止。
-import { BLOCKS, ITEMS, NAMES, SOUND_EVENTS } from '@allay/assets';
+import { BLOCKS, ITEMS, SOUND_EVENTS, StackCatalogSchema, type StackCatalog } from '@allay/assets';
 import { AllayLoader } from '@allay/mascot';
 import { EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
 import { EditorProvider, type CatalogEntry, type CatalogGroup, type EditorServices, type FontFamilyOption, type SkinServices, type StructureServices } from '@allay/ui/editor';
@@ -18,35 +18,29 @@ import { useUiStore } from '../../stores/uiStore';
 import { previewAudio } from '../../audio/app-audio';
 import { importSounds, prepareSound, removeImportedSound, useSoundLibraryStore } from '../../audio/sound-library';
 import { thumbnails } from '../thumbnails/thumbnails';
+import { useGameLangTables } from '../structure-editor/item-names';
+import { BLOCK_GROUPS, buildBlockEntries, buildItemEntries, ITEM_GROUPS, sourceGroups } from './picker-catalog';
 
-/** 方块目录按 03-assets.md 3.7 的分组顺序排列；按顺序切成这几组 */
-const BLOCK_GROUP_SIZES: [string, number][] = [
-  ['natural', 16],
-  ['wood', 10],
-  ['building', 9],
-  ['ores', 8],
-  ['minerals', 10],
-  ['functional', 11],
-  ['wool', 16],
-  ['concrete', 16],
-  ['terracotta', 16],
-];
-
-function catalogEntries(ids: string[], groupOf: (i: number) => string): CatalogEntry[] {
-  return ids.map((id, i) => {
-    const n = NAMES[id];
-    return { id, names: { 'zh-CN': n?.['zh-CN'] ?? id, en: n?.en ?? id }, group: groupOf(i) };
-  });
+/**
+ * 选择器的完整清单（docs/03-assets.md 3.7.2）：资源栈一变就向主进程重新要（主进程按 stamp 缓存），
+ * 名字跟着游戏语言表；条目和分组在 picker-catalog.ts
+ */
+function usePickerCatalog(stamp: string): { items: CatalogEntry[]; blocks: CatalogEntry[] } {
+  const tables = useGameLangTables();
+  const [stack, setStack] = useState<StackCatalog | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void window.allay.resources
+      .catalog()
+      .then((raw) => StackCatalogSchema.parse(raw))
+      .catch(() => null)
+      .then((next) => alive && setStack(next));
+    return () => {
+      alive = false;
+    };
+  }, [stamp]);
+  return useMemo(() => ({ items: buildItemEntries(stack, tables), blocks: buildBlockEntries(stack, tables) }), [stack, tables]);
 }
-
-const BLOCK_IDS = Object.keys(BLOCKS);
-const BLOCK_GROUP_OF = (() => {
-  const out: string[] = [];
-  for (const [g, n] of BLOCK_GROUP_SIZES) for (let i = 0; i < n; i++) out.push(g);
-  return (i: number) => out[i] ?? 'other';
-})();
-const BLOCK_ENTRIES = catalogEntries(BLOCK_IDS, BLOCK_GROUP_OF);
-const ITEM_ENTRIES = catalogEntries(Object.keys(ITEMS), () => 'items');
 
 /** 目录里方块和物品用到的全部贴图 ID（TextureField 从资源栈按 ID 选） */
 const TEXTURE_IDS = (() => {
@@ -213,15 +207,25 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
   const spatial = useUiStore((s) => s.settings.editor.spatialAudio);
   const structures = useStructureServices(stamp);
   const skins = useSkinServices();
+  const catalog = usePickerCatalog(stamp);
+  const layers = useResourceStore((s) => s.state?.layers);
   const value = useMemo<EditorServices>(() => {
-    const blockGroups: CatalogGroup[] = BLOCK_GROUP_SIZES.map(([key]) => ({ key, label: t(`editor.picker.groups.${key}`) }));
-    const itemGroups: CatalogGroup[] = [{ key: 'items', label: t('editor.picker.groups.items') }];
+    // 原版的组在前；资源包、默认包新增的按来源层各成一组，最上面的包在前、默认包垫底（docs/03-assets.md 3.7.2）
+    const builtinLabel = t('editor.picker.groups.defaultPack');
+    const blockGroups: CatalogGroup[] = [
+      ...BLOCK_GROUPS.map((key) => ({ key, label: t(`editor.picker.groups.${key}`) })),
+      ...sourceGroups(catalog.blocks, layers ?? [], builtinLabel),
+    ];
+    const itemGroups: CatalogGroup[] = [
+      ...ITEM_GROUPS.map((key) => ({ key, label: t(`editor.picker.groups.${key}`) })),
+      ...sourceGroups(catalog.items, layers ?? [], builtinLabel),
+    ];
     return {
       t: (key, vars) => t(`editor.${key}`, vars ?? {}),
       locale: i18n.language,
       fps,
-      blocks: BLOCK_ENTRIES,
-      items: ITEM_ENTRIES,
+      blocks: catalog.blocks,
+      items: catalog.items,
       blockGroups,
       itemGroups,
       hasAssets,
@@ -271,6 +275,6 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
         </div>
       ),
     };
-  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, spatial, userFonts, importFont, structures, skins]);
+  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, spatial, userFonts, importFont, structures, skins, catalog, layers]);
   return <EditorProvider value={value}>{children}</EditorProvider>;
 }
