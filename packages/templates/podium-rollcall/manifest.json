@@ -1,0 +1,461 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.podium-rollcall",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "领奖台点名",
+    "en": "Podium Rollcall"
+  },
+  "description": {
+    "zh-CN": "金色逆光中，五位队员从剪影里显现，画面下方依次列出获胜者姓名。",
+    "en": "Five silhouettes emerge in golden light as the winners’ names appear below."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Main title"
+      },
+      "group": "content",
+      "default": "VICTORY",
+      "maxLength": 32
+    },
+    {
+      "key": "rise",
+      "type": "integer",
+      "label": {
+        "zh-CN": "中央抬高",
+        "en": "Center rise"
+      },
+      "group": "look",
+      "default": 55,
+      "min": 18,
+      "max": 92,
+      "step": 1
+    },
+    {
+      "key": "countLabel",
+      "type": "text",
+      "label": {
+        "zh-CN": "人数标题",
+        "en": "Count heading"
+      },
+      "group": "content",
+      "default": "TEAM PLAYERS COUNT:",
+      "maxLength": 32
+    },
+    {
+      "key": "numberLabel",
+      "type": "text",
+      "label": {
+        "zh-CN": "编号标题",
+        "en": "Number heading"
+      },
+      "group": "content",
+      "default": "Team Number",
+      "maxLength": 32
+    },
+    {
+      "key": "count",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员计数",
+        "en": "Player count"
+      },
+      "group": "content",
+      "default": "5/5",
+      "maxLength": 12
+    },
+    {
+      "key": "teamNo",
+      "type": "text",
+      "label": {
+        "zh-CN": "队伍编号",
+        "en": "Team number"
+      },
+      "group": "content",
+      "default": "???",
+      "maxLength": 12
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": "Top Event Winners",
+      "maxLength": 32
+    },
+    {
+      "key": "skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤1",
+        "en": "Player skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 1",
+        "en": "Member name 1"
+      },
+      "group": "content",
+      "default": "Silver…",
+      "maxLength": 24
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤2",
+        "en": "Player skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 2",
+        "en": "Member name 2"
+      },
+      "group": "content",
+      "default": "Flare…",
+      "maxLength": 24
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤3",
+        "en": "Player skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 3",
+        "en": "Member name 3"
+      },
+      "group": "content",
+      "default": "Cloudwalker",
+      "maxLength": 24
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤4",
+        "en": "Player skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 4",
+        "en": "Member name 4"
+      },
+      "group": "content",
+      "default": "SK737",
+      "maxLength": 24
+    },
+    {
+      "key": "skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤5",
+        "en": "Player skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "name5",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 5",
+        "en": "Member name 5"
+      },
+      "group": "content",
+      "default": "NoCloud…",
+      "maxLength": 24
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      },
+      "referenceFont": "minecraft-five-bold"
+    },
+    {
+      "key": "gold",
+      "type": "color",
+      "label": {
+        "zh-CN": "舞台金色",
+        "en": "Stage gold"
+      },
+      "group": "look",
+      "default": "#FFD21A"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "字幕颜色",
+        "en": "Caption color"
+      },
+      "group": "look",
+      "default": "#FAFAFA"
+    },
+    {
+      "key": "sparks",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "飞光",
+        "en": "Light streaks"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.65,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.5166666666666666,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.5666666666666667,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.levelup"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "group": "sound",
+      "default": "minecraft:block.note_block.basedrum"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "高低分明",
+        "en": "High podium"
+      },
+      "params": {
+        "rise": 78
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
