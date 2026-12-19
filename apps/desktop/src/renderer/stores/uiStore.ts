@@ -53,6 +53,8 @@ interface UiState {
   update(patch: Omit<UiSettingsPatch, 'layout' | 'editor'>): void;
   setPanel(side: Side, state: PanelState): void;
   setEditor(patch: Partial<Omit<EditorPrefs, 'groups' | 'recent'>>): void;
+  /** 记下全局光影设定（跨重启保持，null 是不用光影）。拖滑块时会连续变，合并后再写 */
+  setShader(shader: UiSettings['shader']): void;
   setGroupCollapsed(templateId: string, group: string, collapsed: boolean): void;
   addRecent(kind: RecentKind, value: string): void;
   openDialog(dialog: DialogName, page?: string): void;
@@ -76,6 +78,17 @@ let layoutTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingLayout: NonNullable<UiSettingsPatch['layout']> = {};
 let editorTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingEditor: NonNullable<UiSettingsPatch['editor']> = {};
+let shaderTimer: ReturnType<typeof setTimeout> | undefined;
+let pendingShader: UiSettings['shader'] | undefined;
+
+/** 关闭窗口时也把最后一次拖动的值交给主进程。null 表示清除选择。 */
+export function flushShaderSettings(): void {
+  if (pendingShader === undefined) return;
+  clearTimeout(shaderTimer);
+  const shader = pendingShader;
+  pendingShader = undefined;
+  persist({ shader });
+}
 
 function persist(patch: UiSettingsPatch): void {
   window.allay.settings.set(patch).catch((error: unknown) => {
@@ -137,6 +150,14 @@ export const useUiStore = create<UiState>((set, get) => ({
     const current = get().settings;
     set({ settings: { ...current, editor: { ...current.editor, ...patch } } });
     persistEditor(patch);
+  },
+  setShader: (shader) => {
+    const current = get().settings;
+    set({ settings: { ...current, shader } });
+    // 主进程可能在等待期间推来旧设置，单独保留最新一次改动。
+    pendingShader = shader;
+    clearTimeout(shaderTimer);
+    shaderTimer = setTimeout(flushShaderSettings, SAVE_DELAY);
   },
   setGroupCollapsed: (templateId, group, collapsed) => {
     const current = get().settings;

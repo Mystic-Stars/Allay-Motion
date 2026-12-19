@@ -313,6 +313,7 @@
       "encoderUnavailable": "没有可用的编码器来导出这个格式。",
       "ffmpegFailed": "视频编码器出错退出了。",
       "frameMismatch": "画面与导出设置不一致。",
+      "shaderFailed": "光影加载或渲染失败，导出已停止。请检查光影设置或关闭光影后重试。",
       "templateFailed": "导出时模板出错了。",
       "templateUnresponsive": "导出时模板无响应。"
     },
@@ -1623,6 +1624,111 @@
         "too-large": "拼出来的结构太大，超过了上限。换一个小一点的深度试试。"
       },
       "notAvailable": "这个版本的应用还不能拼装原版结构。"
+    }
+  },
+  "shaders": {
+    "projectOverride": "已应用工程保存的光影设置（{{name}}）。",
+    "issues": {
+      "missing": "找不到所选光影包，或文件已被修改。请重新扫描或关闭光影。",
+      "compute": "这个光影包需要计算着色器，暂不支持。",
+      "geometry": "这个光影包需要几何着色器，暂不支持。",
+      "tessellation": "这个光影包需要细分着色器，暂不支持。",
+      "unsupported": "这个光影包使用了暂不支持的图形功能。",
+      "load": "光影包加载失败，请换一个包或关闭光影。",
+      "draw": "光影渲染失败。请调整设置或关闭光影后再导出。",
+      "timeout": "读取光影选项超时，请重新扫描。",
+      "options": "无法读取光影选项。",
+      "details": "技术详情"
+    },
+    "reasons": {
+      "compute": "计算着色器",
+      "geometry": "几何着色器",
+      "tessellation": "细分着色器",
+      "no-shaders": "找不到 shaders 目录",
+      "rejected": "压缩包损坏或不安全",
+      "bad-path": "文件路径无效",
+      "too-large": "超出大小限制",
+      "too-many-files": "文件过多",
+      "unreadable": "无法读取文件",
+      "timeout": "扫描超时"
+    },
+    "title": "光影",
+    "buttonOff": "光影",
+    "needsPack": "游戏时间需要光影包或模板支持。生效时段也限制镜头灯。",
+    "buttonNone": "未选光影包",
+    "buttonMissing": "本机找不到「{{name}}」",
+    "buttonDisabled": "{{name}}（已停用）",
+    "enable": "启用光影",
+    "scope": "只作用于模板里的方块、实体和天空，文字和界面叠层不受影响。换模板时保持开启，选择随工程保存。",
+    "none": "选一个本机的光影包。没选时，模板按自己的画面显示。",
+    "missingOnOpen": "这个工程用了光影包「{{name}}」，本机找不到。现在按无光影显示，工程里的光影设定保持不变。",
+    "packs": {
+      "title": "本机光影包",
+      "rescan": "重新扫描",
+      "scanning": "正在扫描…",
+      "failed": "读不到光影包列表，请重新扫描。",
+      "empty": "没有找到光影包",
+      "emptyHint": "把光影包（.zip 或文件夹）放进游戏目录的 shaderpacks 文件夹，然后点“重新扫描”。",
+      "hint": "从游戏目录的 shaderpacks 文件夹读取，支持 .zip 和文件夹。",
+      "unsupported": "暂不支持：{{reason}}",
+      "missing": "本机找不到这个光影包，工程按无光影显示。把它放回 shaderpacks 文件夹后点“重新扫描”。"
+    },
+    "time": {
+      "title": "游戏时间",
+      "mode": "游戏时间的变化方式",
+      "fixed": "固定",
+      "advance": "随时间推移",
+      "start": "起点",
+      "readout": "{{clock}}（{{tick}} tick）",
+      "speed": "速度",
+      "speedUnit": "tick/秒",
+      "speedHint": "游戏正常速度是每秒 20 tick；负数让时间倒流。",
+      "sweep": "这段画面里太阳走过的范围",
+      "presetsLabel": "常用时刻",
+      "presets": {
+        "sunrise": "日出",
+        "noon": "正午",
+        "sunset": "日落",
+        "midnight": "午夜"
+      }
+    },
+    "interval": {
+      "title": "生效时段",
+      "all": "整段",
+      "range": "指定时段",
+      "from": "开始",
+      "to": "结束",
+      "unit": "秒",
+      "hint": "时段以外按模板自己的画面显示。"
+    },
+    "light": {
+      "title": "方块光源",
+      "noPack": "无需光影包，也能照亮模板中受光照影响的材质。",
+      "toggle": "在镜头里固定一个方块光源",
+      "position": "位置",
+      "x": "光源位置 X",
+      "y": "光源位置 Y",
+      "z": "光源位置 Z",
+      "level": "亮度",
+      "color": "颜色",
+      "customColor": "自定光源颜色",
+      "defaultColor": "按光影包的方块光颜色",
+      "hint": "光源随镜头移动，坐标使用模板的场景单位。X 向右，Y 向上，负 Z 在镜头前方。亮度为 0–15，光照效果取决于材质和光影包。"
+    },
+    "options": {
+      "title": "光影选项",
+      "other": "其他选项",
+      "matches": "找到 {{count}} 项",
+      "changed": "改过 {{count}} 项",
+      "profile": "预设",
+      "custom": "自定",
+      "search": "搜索选项",
+      "reset": "全部恢复默认",
+      "resetOne": "恢复默认：{{name}}",
+      "loading": "正在读取选项…",
+      "none": "这个光影包没有可调的选项。",
+      "noMatch": "没有匹配的选项。",
+      "error": "读不到这个光影包的选项：{{reason}}"
     }
   }
 }
