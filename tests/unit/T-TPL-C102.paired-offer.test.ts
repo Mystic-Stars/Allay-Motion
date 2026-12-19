@@ -1,64 +1,83 @@
-// C102 并排出示 allay.builtin.paired-offer 的验收测试（docs/templates/paired-offer.md），也测共用的 _lib/src/multi-item.ts。
-// 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest、按参考片帧号的出场顺序、缩放和浮动。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { itemAppearAt, multiPoseAt, refPoint } from '../../packages/templates/_lib/src/multi-item';
-import { refDurations, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, TRACKS } from '../../packages/templates/paired-offer/src/layout';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
+import { refFrameAt } from '../../packages/templates/_lib/src/ref-track';
+import { cueFrames, keyPose, SEG, windows } from '../../packages/templates/paired-offer/src/layout';
 
 const manifest = (() => {
-  const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/paired-offer/manifest.json'), 'utf8')));
-  if (!r.ok) throw new Error(`manifest invalid: ${JSON.stringify(r)}`);
-  return r.manifest;
+  const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/paired-offer/manifest.json'), 'utf8')));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+  return parsed.manifest;
 })();
 const defs = manifest.params ?? [];
-const win = overlayWindows(60, 0.408, 2.483, 0.425);
-const pose = (i: number, f: number) => multiPoseAt(TRACKS, i, timeAtRef(f, win, SEG), win, SEG, 1080);
+const defaults = defaultParams(defs, { locale: 'en' });
+const win = windows(60, defaults);
+
+const at = (n: number, right = false) => keyPose(refFrameAt(n / 60, win, SEG), right, 5, 40);
 
 describe('T-TPL-C102 并排出示', () => {
-  it('manifest 合法：默认参数能装载，叠加层；默认时长按参考片三段、首末各留一帧', () => {
+  it('双语参数、预设与含首末端点的帧数', () => {
     expect(manifest.id).toBe('allay.builtin.paired-offer');
+    expect(manifest.category).toBe('overlay');
     for (const locale of ['zh-CN', 'en'] as const) {
-      const d = defaultParams(defs, { locale });
-      expect(sanitizeParams(defs, d)).toEqual(d);
-    }
-    const r = refDurations(SEG);
-    const get = (k: string) => defs.find((d) => d.key === k)?.default;
-    expect(get('inDuration')).toBeCloseTo(r.inDuration, 3);
-    expect(get('hold')).toBeCloseTo(r.hold, 3);
-    expect(get('outDuration')).toBeCloseTo(r.outDuration, 3);
-  });
-
-  it('T-TPL-C102-1 按参考片逐帧：左边第 2 帧冒出、第 10 帧冲到约 1.11 倍；右边晚 5 帧；第 194.5 / 198.5 帧先后收没', () => {
-    expect(pose(0, 1.4).scale).toBe(0);
-    expect(pose(0, 10).scale).toBeCloseTo(1.11, 2);
-    expect(pose(1, 6.4).scale).toBe(0);
-    expect(pose(1, 15).scale).toBeCloseTo(1.094, 2);
-    expect(itemAppearAt(TRACKS, 1, win, SEG) - itemAppearAt(TRACKS, 0, win, SEG)).toBeCloseTo(5 / 60, 2);
-    expect(pose(0, 194.6).scale).toBe(0);
-    expect(pose(1, 198).scale).toBeGreaterThan(0);
-  });
-
-  it('T-TPL-C102-2 停着时两件一起往下沉约 50 像素再浮回来，左右间距不变', () => {
-    const [, top] = refPoint(0, 502, 1080);
-    const [, low] = refPoint(0, 566.6, 1080);
-    expect(pose(0, 25).y).toBeCloseTo(top, 0);
-    expect(pose(0, 92).y).toBeCloseTo(low, 0);
-    for (const f of [40, 100, 160]) expect(pose(1, f).x - pose(0, f).x).toBeGreaterThan(340);
-  });
-
-  it('T-TPL-C102-3 首末全空（时长改变也成立）；预设没有未知键', () => {
-    for (const [i, h, o] of [[0.408, 2.483, 0.425], [0.2, 0.2, 0.2], [3, 12, 3]] as const) {
-      const w = overlayWindows(60, i, h, o);
-      for (const k of [0, 1]) {
-        expect(multiPoseAt(TRACKS, k, 0, w, SEG, 1080).scale).toBe(0);
-        expect(multiPoseAt(TRACKS, k, w.duration, w, SEG, 1080).scale).toBe(0);
+      const values = defaultParams(defs, { locale });
+      expect(sanitizeParams(defs, values)).toEqual(values);
+      for (const preset of manifest.presets ?? []) {
+        const params = { ...values, ...preset.params };
+        expect(sanitizeParams(defs, params)).toEqual(params);
       }
     }
-    const keys = new Set(defs.map((x) => x.key));
-    for (const x of manifest.presets ?? []) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
+    expect(Array.from({ length: 2 }).map((_, i) => defaults[`item${i + 1}`])).toEqual(['minecraft:trial_key','minecraft:ominous_trial_key']);
+    expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(226);
+    expect(win.duration).toBeCloseTo(225 / 60, 8);
+  });
+
+  it('T-TPL-C102-1 左右出场相隔五帧，峰顶、尾点及原片尾部空场', () => {
+    for (const right of [false, true]) {
+      const first = right ? 7 : 2;
+      const last = right ? 199 : 195;
+      expect(at(first - 1, right).scale).toBe(0);
+      expect(at(first, right).scale).toBeCloseTo(0.049, 3);
+      expect(at(first + 8, right).scale).toBeCloseTo(1.1, 3);
+      expect(at(last, right).scale).toBeCloseTo(0.03, 3);
+      for (let n = last + 1; n <= 225; n++) expect(at(n, right).scale).toBe(0);
+    }
+    expect(cueFrames(5)).toEqual([5, 190, 194]);
+  });
+
+  it('T-TPL-C102-2 第 25、95、150 帧的中心与反向摆动', () => {
+    for (const [n, x, y] of [[25, 271.36, 165.95], [95, 255.35, 188.92], [150, 267.63, 166.11]] as const) {
+      expect(Math.abs(at(n).x - x)).toBeLessThan(0.5);
+      expect(Math.abs(at(n).y - y)).toBeLessThan(0.5);
+    }
+    expect(Math.abs(at(95, true).x - 379.09)).toBeLessThan(0.5);
+    expect(at(60).tilt).toBeCloseTo(-2, 2);
+    expect(at(153).tilt).toBeCloseTo(2, 2);
+  });
+
+  it('T-TPL-C102-3 同步预设留出净空，收回音合并', () => {
+    expect(manifest.presets?.find((p) => p.key === 'side-by-side')?.params).toEqual({ gap: 70, delay: 0 });
+    for (const n of [2, 10, 25, 95, 190]) {
+      const a = keyPose(n, false, 0, 70);
+      const b = keyPose(n, true, 0, 70);
+      expect(a.scale).toBe(b.scale);
+      expect(b.x - a.x).toBeGreaterThan(110 * a.scale);
+    }
+    expect(cueFrames(0)).toEqual([5, 190]);
+  });
+
+  it('T-TPL-C102-4 回取事件相邻帧，变速后端点无可见模型', () => {
+    for (const n of [9, 10, 11, 189, 190, 191]) {
+      const old = at(n);
+      at(95);
+      expect(at(n)).toEqual(old);
+    }
+    for (const [inDuration, hold, outDuration] of [[0.2, 0.2, 0.2], [3, 12, 3]] as const) {
+      const w = windows(60, { inDuration, hold, outDuration });
+      for (const t of [0, w.duration]) {
+        for (const right of [false, true]) expect(keyPose(refFrameAt(t, w, SEG), right, 18, 40).scale).toBe(0);
+      }
+    }
   });
 });

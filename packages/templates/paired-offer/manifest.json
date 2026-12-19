@@ -90,6 +90,30 @@
       "ui": "slider"
     },
     {
+      "key": "gap",
+      "type": "integer",
+      "label": {
+        "zh-CN": "间距",
+        "en": "Gap"
+      },
+      "group": "look",
+      "default": 40,
+      "min": 16,
+      "max": 96
+    },
+    {
+      "key": "delay",
+      "type": "duration",
+      "label": {
+        "zh-CN": "右侧延迟",
+        "en": "Right delay"
+      },
+      "group": "timing",
+      "default": 0.08333333333333333,
+      "min": 0,
+      "max": 0.3
+    },
+    {
       "key": "thickness",
       "type": "number",
       "label": {
@@ -115,11 +139,22 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0.3,
+      "default": 0.75,
       "min": 0,
       "max": 1,
       "step": 0.05,
       "ui": "slider"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "运动模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
     },
     {
       "key": "inDuration",
@@ -129,7 +164,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.408,
+      "default": 0.4166666666666667,
       "min": 0.2,
       "max": 3
     },
@@ -145,7 +180,7 @@
         "en": "The floating stretches with it"
       },
       "group": "timing",
-      "default": 2.483,
+      "default": 2.4833333333333334,
       "min": 0.2,
       "max": 12
     },
@@ -157,7 +192,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.425,
+      "default": 0.85,
       "min": 0.2,
       "max": 3
     },
@@ -165,12 +200,12 @@
       "key": "sound",
       "type": "sound",
       "label": {
-        "zh-CN": "出现音效",
-        "en": "Appear sound"
+        "zh-CN": "弹出与收回音效",
+        "en": "Pop sound"
       },
       "hint": {
-        "zh-CN": "每件出现时各响一次",
-        "en": "Plays once as each item appears"
+        "zh-CN": "弹出时响一次，两件收回时各响一次。",
+        "en": "Plays on the first pop and each retraction."
       },
       "group": "sound",
       "default": "minecraft:entity.item.pickup"
@@ -233,6 +268,17 @@
       "params": {
         "item1": "minecraft:gold_ingot",
         "item2": "minecraft:iron_ingot"
+      }
+    },
+    {
+      "key": "side-by-side",
+      "name": {
+        "zh-CN": "同步对照",
+        "en": "Side by side"
+      },
+      "params": {
+        "gap": 70,
+        "delay": 0
       }
     }
   ],
