@@ -34,12 +34,15 @@ const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
 
 import type { CodeWindowService } from './code-window';
 import type { ExternalEditorService } from './external-editor';
+import { UnknownCoverError, type CoverService } from './export/cover-service';
 
 export interface HandlerDeps {
   registrar: ReturnType<typeof createIpcRegistrar>;
   settings: SettingsStore;
   grants: FileGrants;
   exports: ExportService;
+  /** 封面的保存（docs/cover-maker.md 6） */
+  covers: CoverService;
   resources: ResourceService;
   /** 用户导入的字体（2026-11） */
   fonts: UserFontStore;
@@ -89,7 +92,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -443,4 +446,14 @@ export function registerHandlers({ registrar, settings, grants, exports, resourc
   handle(IPC.export.chooseFolder, () => exports.chooseFolder());
   handle(IPC.export.reveal, (_event, jobId) => knownJob(async () => exports.reveal(jobId)));
   handle(IPC.export.copyDiagnostics, (_event, text) => exports.copyDiagnostics(text));
+
+  handle(IPC.cover.save, (_event, req) => covers.save(req));
+  handle(IPC.cover.reveal, (_event, id) => {
+    try {
+      covers.reveal(id);
+    } catch (error) {
+      if (error instanceof UnknownCoverError) throw new IpcRejected('unknown cover');
+      throw error;
+    }
+  });
 }

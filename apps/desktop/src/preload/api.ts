@@ -14,6 +14,7 @@ import type {
 import type { AppInfo, PickedFile, TitleBarColors } from '../shared/ipc-contract';
 import type { AssembleRequest, AssembleResult, VanillaPools, ExportStructureResult, StructureExportFormat, ImportStructureResult, SaveStructureRequest, SaveStructureResult, ReadStructure, StructureInfo, StructureList, UserStructureInfo } from '../shared/structures';
 import type { RecipeList } from '../shared/recipes';
+import type { CoverSaveRequest, CoverSaveResult } from '../shared/cover';
 import type { HostCommandRequest, HostCommandResult } from '../shared/host-commands';
 import type { ServiceAction, ServiceInfo } from '../shared/local-services';
 import type {
@@ -105,6 +106,12 @@ export interface AllayApi {
     reveal(jobId: string): Promise<void>;
     /** 把诊断信息写进系统剪贴板 */
     copyDiagnostics(text: string): Promise<void>;
+  };
+  cover: {
+    /** 保存一张编码好的封面：主进程弹保存对话框（缺省在导出文件夹），原子写入；取消时 canceled 为真 */
+    save(req: CoverSaveRequest): Promise<CoverSaveResult>;
+    /** 在文件夹中显示（只认这个进程里保存成功的封面） */
+    reveal(id: string): Promise<void>;
   };
   resources: {
     /** 资源栈的完整状态（各层、原版层来源、下载进度、resourceStamp） */

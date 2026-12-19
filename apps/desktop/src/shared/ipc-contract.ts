@@ -26,6 +26,7 @@ import {
 } from './resources';
 import { HostCommandResultSchema } from './host-commands';
 import { ServiceAction, ServiceId } from './local-services';
+import { CoverSaveIdSchema, CoverSaveSchema } from './cover';
 import { AssembleRequestSchema, ModelJsonPathsSchema, SaveStructureRequestSchema, StructureNameSchema, StructureExportFormatSchema, StructureIdSchema, UserStructureIdSchema } from './structures';
 import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExternalSchema, SyncFileSchema } from './code-window';
 import { ProjectDataSchema, ProjectHandleSchema } from './project';
@@ -89,6 +90,8 @@ export const IPC_ARGS = {
   [IPC.export.chooseFolder]: z.tuple([]),
   [IPC.export.reveal]: z.tuple([ExportJobIdSchema]),
   [IPC.export.copyDiagnostics]: z.tuple([DiagnosticsTextSchema]),
+  [IPC.cover.save]: z.tuple([CoverSaveSchema]),
+  [IPC.cover.reveal]: z.tuple([CoverSaveIdSchema]),
   [IPC.resources.layers]: z.tuple([]),
   [IPC.resources.stamp]: z.tuple([]),
   [IPC.resources.read]: z.tuple([ResourcePathSchema]),
