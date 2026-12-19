@@ -119,6 +119,7 @@ export const IPC_ARGS = {
   [IPC.resources.readMany]: z.tuple([ModelJsonPathsSchema]),
   [IPC.resources.blockNames]: z.tuple([]),
   [IPC.resources.gameLang]: z.tuple([]),
+  [IPC.resources.catalog]: z.tuple([]),
   [IPC.templates.list]: z.tuple([]),
   [IPC.templates.read]: z.tuple([TemplateIdArgSchema, TemplateVersionArgSchema]),
   [IPC.templates.readAsset]: z.tuple([AssetSourceSchema, AssetPathSchema]),

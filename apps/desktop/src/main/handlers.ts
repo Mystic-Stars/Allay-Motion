@@ -154,6 +154,7 @@ export function registerHandlers({ registrar, settings, grants, exports, resourc
   handle(IPC.resources.unihexTables, (_event, file, overrides) => resources.unihexTables(file, overrides));
   handle(IPC.resources.blockNames, () => resources.blockNames());
   handle(IPC.resources.gameLang, () => resources.gameLang());
+  handle(IPC.resources.catalog, () => resources.catalog());
   handle(IPC.resources.readMany, (_event, paths) => resources.readMany(paths));
 
   handle(IPC.recipes.list, () => resources.listRecipes());

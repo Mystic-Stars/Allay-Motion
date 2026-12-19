@@ -1,6 +1,8 @@
 import { isSafeRelativePath, VersionDirSchema } from '@allay/assets';
 import { z } from 'zod';
 
+export { StackCatalogSchema, type StackCatalog } from '@allay/assets';
+
 // resources、cache 两个 IPC 命名空间的数据（docs/01-product-architecture.md 1.8、docs/03-assets.md）。
 // 主进程和渲染进程共用；入参 schema 在 ipc-contract.ts 里组装成 tuple。
 

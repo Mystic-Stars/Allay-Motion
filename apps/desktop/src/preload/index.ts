@@ -81,6 +81,7 @@ const api = {
     readMany: invoke(IPC.resources.readMany),
     blockNames: invoke(IPC.resources.blockNames),
     gameLang: invoke(IPC.resources.gameLang),
+    catalog: invoke(IPC.resources.catalog),
     // 1.6 第 6 条：页面只能交来 File 对象，路径在这里用 webUtils 取。
     // 页面自己构造的 File 没有路径（返回空串），主进程会拒绝。
     addDroppedPack: (file: unknown): Promise<unknown> => {
