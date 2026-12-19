@@ -969,18 +969,30 @@ export class ResourceService {
         return null;
       }
     };
+    // 资源包命名空间的名字：清单出错时只是没有这部分（不连累原版语言表）；默认包的 allay 排第一个，命名空间再多也有它；
+    // 逐个读、边读边合并，条目数和字节数到上限就停（不同时攥着几十份大表，合并结果也不会超出 schema 的上限被整份丢掉）
     const extra = async (file: string): Promise<Record<string, string> | null> => {
-      const { items, blocks } = await this.catalog();
-      const spaces = [...new Set([...items, ...blocks].map((e) => e.id.slice(0, e.id.indexOf(':'))))]
+      const catalog = await this.catalog().catch(() => null);
+      if (!catalog) return null;
+      const seen = new Set<string>();
+      for (const e of [...catalog.items, ...catalog.blocks]) seen.add(e.id.slice(0, e.id.indexOf(':')));
+      const spaces = [...seen]
         .filter((ns) => ns !== 'minecraft' && /^[a-z0-9_.-]+$/.test(ns))
+        .sort((a, b) => Number(b === 'allay') - Number(a === 'allay'))
         .slice(0, MAX_PACK_LANG_NAMESPACES);
-      const tables = await Promise.all(spaces.map((ns) => load(`assets/${ns}/lang/${file}`, (k) => k.startsWith(`item.${ns}.`) || k.startsWith(`block.${ns}.`))));
       const out: Record<string, string> = {};
+      const enc = new TextEncoder();
       let count = 0;
-      for (const t of tables) {
-        for (const [k, v] of Object.entries(t ?? {})) {
-          if (++count > MAX_GAME_LANG_ENTRIES) return out;
+      let bytes = 2;
+      for (const ns of spaces) {
+        const table = await load(`assets/${ns}/lang/${file}`, (k) => k.startsWith(`item.${ns}.`) || k.startsWith(`block.${ns}.`));
+        for (const [k, v] of Object.entries(table ?? {})) {
+          // JSON.stringify 后的大小：引号、冒号、逗号 6 字节，转义按两倍估
+          const size = enc.encode(k).byteLength * 2 + enc.encode(v).byteLength * 2 + 6;
+          if (count + 1 > MAX_GAME_LANG_ENTRIES || bytes + size > MAX_GAME_LANG_BYTES) return count > 0 ? out : null;
           out[k] = v;
+          count++;
+          bytes += size;
         }
       }
       return count > 0 ? out : null;
