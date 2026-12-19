@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:builtin/generated",
+  "gui_light": "front",
+  "textures": {
+    "layer0": "allay:dungeons/hud/soul_gauge_fill"
+  }
+}

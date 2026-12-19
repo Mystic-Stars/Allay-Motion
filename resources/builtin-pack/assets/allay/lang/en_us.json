@@ -1,0 +1,19 @@
+{
+  "item.allay.dungeons.hud.bar_panel": "Status Bar Panel",
+  "item.allay.dungeons.hud.health_frame": "Health Frame",
+  "item.allay.dungeons.hud.health_mask": "Health Mask",
+  "item.allay.dungeons.hud.low_health_vignette": "Low Health Vignette",
+  "item.allay.dungeons.hud.artifact_slot": "Artifact Slot",
+  "item.allay.dungeons.hud.key_cap": "Key Cap",
+  "item.allay.dungeons.hud.soul_gauge_frame": "Soul Gauge Frame",
+  "item.allay.dungeons.hud.soul_gauge_fill": "Soul Gauge Fill",
+  "item.allay.dungeons.icons.soul": "Soul (Dim)",
+  "item.allay.dungeons.icons.soul_lit": "Soul (Lit)",
+  "item.allay.dungeons.hud.counter_back": "Counter Backing",
+  "item.allay.dungeons.boss.bar_track": "Boss Bar Track",
+  "item.allay.dungeons.boss.bar_fill": "Boss Bar Fill",
+  "item.allay.dungeons.boss.bar_trail": "Boss Bar Trail",
+  "item.allay.dungeons.boss.bar_tick": "Boss Bar Tick",
+  "item.allay.dungeons.fx.level_ring": "Level-Up Ring",
+  "item.allay.dungeons.icons.enchant_point": "Enchantment Point"
+}
