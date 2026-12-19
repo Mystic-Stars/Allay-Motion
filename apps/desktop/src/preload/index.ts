@@ -76,6 +76,8 @@ const api = {
     downloadVanillaVersion: invoke(IPC.resources.downloadVanillaVersion),
     localPacks: invoke(IPC.resources.localPacks),
     addLocalPack: invoke(IPC.resources.addLocalPack),
+    shaderPacks: invoke(IPC.resources.shaderPacks),
+    readShaderPack: invoke(IPC.resources.readShaderPack),
     importSounds: invoke(IPC.resources.importSounds),
     removeImportedSound: invoke(IPC.resources.removeImportedSound),
     readMany: invoke(IPC.resources.readMany),
