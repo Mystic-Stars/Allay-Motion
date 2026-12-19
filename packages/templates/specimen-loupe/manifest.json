@@ -20,12 +20,14 @@
   "params": [
     { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "group": "content", "default": "minecraft:totem_of_undying" },
     { "key": "tint", "type": "boolean", "label": { "zh-CN": "每格染色", "en": "Colour each cell" }, "hint": { "zh-CN": "关掉时每格都是物品原来的颜色", "en": "Off keeps the item's own colours in every cell" }, "group": "look", "default": true },
+    { "key": "shadow", "type": "number", "label": { "zh-CN": "柔影", "en": "Soft shadow" }, "group": "look", "default": 0.19, "min": 0, "max": 1, "step": 0.01 },
     { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "group": "look", "default": 1, "min": 0.3, "max": 1, "step": 0.05, "ui": "slider" },
-    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "group": "motion", "default": 0.07, "min": 0, "max": 0.3, "step": 0.005, "ui": "slider" },
-    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 2.55, "min": 0.5, "max": 6 },
-    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 2.8, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.883, "min": 0.2, "max": 3 },
+    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "group": "motion", "default": 0.085, "min": 0, "max": 0.3, "step": 0.005, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 2.6666666666666665, "min": 0.5, "max": 6 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 2.683333333333333, "min": 0.2, "max": 12 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 2.6333333333333333, "min": 0.2, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "冒出音效", "en": "Pop sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
+    { "key": "outSound", "type": "sound", "label": { "zh-CN": "收起音效", "en": "Shrink sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.3, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],
   "timeline": {
