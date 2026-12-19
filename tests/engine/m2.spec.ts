@@ -370,3 +370,15 @@ test('T-ITM-MDL-ENG-2 物品缩略图取物品栏视角：拿在手里是 specia
   expect(shield.corner).toBe(0);
   expect(shield.opaqueFraction).toBeGreaterThan(0.05);
 });
+
+test('T-PICK-ENG 不在方块目录里的方块按资源栈里的方块模型画：完整方块和半砖的缩略图不同，不是占位立方体', async () => {
+  const cube = await call('thumbnail', 'block', 'test:cube_a', 64);
+  const half = await call('thumbnail', 'block', 'test:half', 64);
+  const stone = await call('thumbnail', 'block', 'minecraft:stone', 64);
+  expect(cube.corner).toBe(0);
+  // 完整方块和目录里的石头一样大
+  expect(Math.abs(cube.opaqueFraction - stone.opaqueFraction)).toBeLessThan(0.02);
+  // 半砖只占下半格：投影明显更小
+  expect(half.opaqueFraction).toBeLessThan(cube.opaqueFraction * 0.85);
+  expect(half.opaqueFraction).toBeGreaterThan(0.1);
+});
