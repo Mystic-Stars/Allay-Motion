@@ -158,7 +158,7 @@
         "zh-CN": "边框",
         "en": "Border"
       },
-      "default": "#260352",
+      "default": "#1E0243",
       "group": "look"
     },
     {
@@ -168,7 +168,7 @@
         "zh-CN": "底板",
         "en": "Panel"
       },
-      "default": "#140217",
+      "default": "#130116",
       "group": "look"
     },
     {

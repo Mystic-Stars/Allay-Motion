@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, letterScale, pose } from '../../packages/templates/captioned-specimen/src/layout';
+import { bowProjection, CUES, SEG, letterScale, pose } from '../../packages/templates/captioned-specimen/src/layout';
+import { frameCount } from '../../packages/engine/src/frames';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/captioned-specimen/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C209-1 缩略片为 50 帧，入场从接缝弹出', () => {
   expect(manifest.defaultOutput?.fps).toBe(50);
@@ -54,7 +55,22 @@ it('T-TPL-C209-6 60 帧输出的全部 179 帧按原三段时间窗映射', () =
   expect(seen.size).toBe(149);
 });
 
-it('T-TPL-C209-3 双语预设可往返，默认总帧数和参考片一致', () => {
+it('T-TPL-C209-7 停留段的弓梢独立回缩，保留目录缩略片的 149 帧和单独的透明终点', () => {
+  const win = overlayWindows(50, .78, 1.68, .52);
+  expect(frameCount(win.duration, 50)).toBe(150);
+  for (let i = 1; i <= 148; i++) {
+    const f = refFrameAt(i / 50, win, SEG);
+    expect(f).toBeCloseTo(i, 8);
+    expect(bowProjection(f).scaleY).toBeGreaterThanOrEqual(0);
+  }
+  for (const [f, top, bottom] of [[8, 128, 228], [17, 96, 268], [30, 103, 264], [65, 104, 263], [90, 103, 258], [117, 101, 254], [140, 95, 263], [145, 110, 247]] as const) {
+    const p = bowProjection(f);
+    expect(180 - p.y - p.scaleY * 7 / 16).toBeCloseTo(top, 6);
+    expect(180 - p.y + p.scaleY * 8 / 16).toBeCloseTo(bottom, 6);
+  }
+  expect(bowProjection(148).scaleY).toBe(0);
+});
+it('T-TPL-C209-3 双语预设可往返，默认 149 个帧间隔', () => {
   for (const locale of ['zh-CN', 'en']) {
     const values = manifest.presets!.map(p => applyPreset(manifest.params!, p, {
       locale
