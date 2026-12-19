@@ -27,6 +27,8 @@ export interface Run {
   drawn: Drawn[];
   cues: { sound: string | null; at: number; opts: unknown }[];
   textures: string[];
+  /** 每次 ctx.text.create 收到的选项（封面的描边核对它，T-COVER-2） */
+  textOptions: Record<string, unknown>[];
   scene: InstanceType<SetupContext['THREE']['Scene']>;
 }
 
@@ -41,6 +43,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   const drawn: Drawn[] = [];
   const cues: Run['cues'] = [];
   const textures: string[] = [];
+  const textOptions: Record<string, unknown>[] = [];
   const cameras: Run['cameras'] = [];
   const scene = new THREE.Scene();
   const meshOpacity = (o: Object3D): number => {
@@ -108,6 +111,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     },
     text: {
       create: (opts: { text: string; size: number }) => {
+        textOptions.push({ ...opts });
         const object = new THREE.Object3D();
         let op = 1;
         tracked('text', opts.text, object, () => op);
@@ -146,7 +150,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   scene.traverse((o) => {
     if ((o as unknown as { isMesh?: boolean }).isMesh && !o.userData.tracked) tracked('mesh', o.name || 'mesh', o, () => meshOpacity(o));
   });
-  return { instance, drawn, cues, textures, scene, cameras };
+  return { instance, drawn, cues, textures, textOptions, scene, cameras };
 }
 
 export const pos = (m: Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);

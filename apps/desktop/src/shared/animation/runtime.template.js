@@ -229,7 +229,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       }
     });
   }
-  const textOptions = (def, text) => ({ text, size: def.size, color: def.color, shadow: def.shadow, align: 'center', ...(def.font ? { font: def.font } : {}) });
+  const textOptions = (def, text) => ({ text, size: def.size, color: def.color, shadow: def.shadow, align: 'center', ...(def.font ? { font: def.font } : {}), ...(def.outline ? { outline: def.outline } : {}) });
 
   /**
    * 逐字动画（第三轮）：每个字（空格除外）一份，摆在它在整段文字里的位置，按名次错开播放图层自己的动画。
