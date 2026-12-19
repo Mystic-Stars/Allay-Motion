@@ -1,0 +1,960 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.empty-seat-arrival",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "空席迎新",
+    "en": "Empty Seat Arrival"
+  },
+  "description": {
+    "zh-CN": "用指针滚动六排队伍，在最后一排加入新成员。可替换每个头像、队名、队色和空席标记。",
+    "en": "Scroll through six teams and welcome a new member into the last row. Change each skin, team name, colour and vacancy marker."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "player",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "team",
+      "type": "text",
+      "label": {
+        "zh-CN": "最终队名",
+        "en": "Final team"
+      },
+      "group": "content",
+      "default": "TEAM MAIN",
+      "maxLength": 40
+    },
+    {
+      "key": "seats",
+      "type": "integer",
+      "label": {
+        "zh-CN": "席数",
+        "en": "Seats"
+      },
+      "group": "content",
+      "default": 5,
+      "min": 2,
+      "max": 7,
+      "step": 1
+    },
+    {
+      "key": "newName",
+      "type": "text",
+      "label": {
+        "zh-CN": "新人姓名",
+        "en": "New member name"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 40
+    },
+    {
+      "key": "newSkin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "新人皮肤",
+        "en": "New member skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "vacancy",
+      "type": "item",
+      "label": {
+        "zh-CN": "空席标记",
+        "en": "Vacancy marker"
+      },
+      "group": "content",
+      "default": "minecraft:barrier"
+    },
+    {
+      "key": "skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤1",
+        "en": "Player skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤2",
+        "en": "Player skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤3",
+        "en": "Player skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤4",
+        "en": "Player skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤5",
+        "en": "Player skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤6",
+        "en": "Player skin 6"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "新人姓名字体",
+        "en": "New member name font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "队名字体",
+        "en": "Team font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true,
+        "shadow": true,
+        "outline": "#170F20"
+      }
+    },
+    {
+      "key": "green",
+      "type": "color",
+      "label": {
+        "zh-CN": "背景光",
+        "en": "Backdrop light"
+      },
+      "group": "look",
+      "default": "#23EB16"
+    },
+    {
+      "key": "mainColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "最终队色",
+        "en": "Final team colour"
+      },
+      "group": "look",
+      "default": "#AEF400"
+    },
+    {
+      "key": "marker",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示指针和空席标记",
+        "en": "Show pointer and vacancy marker"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "team1",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名 1",
+        "en": "Team 1"
+      },
+      "group": "content",
+      "default": "TEAM 1",
+      "maxLength": 40
+    },
+    {
+      "key": "color1",
+      "type": "color",
+      "label": {
+        "zh-CN": "队色 1",
+        "en": "Team colour 1"
+      },
+      "group": "look",
+      "default": "#EB06EF"
+    },
+    {
+      "key": "row1skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 1 · 皮肤 1",
+        "en": "Team 1 · Skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 1 · 皮肤 2",
+        "en": "Team 1 · Skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 1 · 皮肤 3",
+        "en": "Team 1 · Skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 1 · 皮肤 4",
+        "en": "Team 1 · Skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 1 · 皮肤 5",
+        "en": "Team 1 · Skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 1 · 皮肤 6",
+        "en": "Team 1 · Skin 6"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 1 · 皮肤 7",
+        "en": "Team 1 · Skin 7"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "team2",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名 2",
+        "en": "Team 2"
+      },
+      "group": "content",
+      "default": "TEAM 2",
+      "maxLength": 40
+    },
+    {
+      "key": "color2",
+      "type": "color",
+      "label": {
+        "zh-CN": "队色 2",
+        "en": "Team colour 2"
+      },
+      "group": "look",
+      "default": "#FF1414"
+    },
+    {
+      "key": "row2skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 2 · 皮肤 1",
+        "en": "Team 2 · Skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row2skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 2 · 皮肤 2",
+        "en": "Team 2 · Skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row2skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 2 · 皮肤 3",
+        "en": "Team 2 · Skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row2skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 2 · 皮肤 4",
+        "en": "Team 2 · Skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row2skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 2 · 皮肤 5",
+        "en": "Team 2 · Skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row2skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 2 · 皮肤 6",
+        "en": "Team 2 · Skin 6"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row2skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 2 · 皮肤 7",
+        "en": "Team 2 · Skin 7"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "team3",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名 3",
+        "en": "Team 3"
+      },
+      "group": "content",
+      "default": "TEAM 3",
+      "maxLength": 40
+    },
+    {
+      "key": "color3",
+      "type": "color",
+      "label": {
+        "zh-CN": "队色 3",
+        "en": "Team colour 3"
+      },
+      "group": "look",
+      "default": "#FFD41A"
+    },
+    {
+      "key": "row3skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 3 · 皮肤 1",
+        "en": "Team 3 · Skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row3skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 3 · 皮肤 2",
+        "en": "Team 3 · Skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row3skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 3 · 皮肤 3",
+        "en": "Team 3 · Skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row3skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 3 · 皮肤 4",
+        "en": "Team 3 · Skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row3skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 3 · 皮肤 5",
+        "en": "Team 3 · Skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row3skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 3 · 皮肤 6",
+        "en": "Team 3 · Skin 6"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row3skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 3 · 皮肤 7",
+        "en": "Team 3 · Skin 7"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "team4",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名 4",
+        "en": "Team 4"
+      },
+      "group": "content",
+      "default": "TEAM 4",
+      "maxLength": 40
+    },
+    {
+      "key": "color4",
+      "type": "color",
+      "label": {
+        "zh-CN": "队色 4",
+        "en": "Team colour 4"
+      },
+      "group": "look",
+      "default": "#1473DD"
+    },
+    {
+      "key": "row4skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 4 · 皮肤 1",
+        "en": "Team 4 · Skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row4skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 4 · 皮肤 2",
+        "en": "Team 4 · Skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row4skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 4 · 皮肤 3",
+        "en": "Team 4 · Skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row4skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 4 · 皮肤 4",
+        "en": "Team 4 · Skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row4skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 4 · 皮肤 5",
+        "en": "Team 4 · Skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row4skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 4 · 皮肤 6",
+        "en": "Team 4 · Skin 6"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row4skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 4 · 皮肤 7",
+        "en": "Team 4 · Skin 7"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "team5",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名 5",
+        "en": "Team 5"
+      },
+      "group": "content",
+      "default": "TEAM 5",
+      "maxLength": 40
+    },
+    {
+      "key": "color5",
+      "type": "color",
+      "label": {
+        "zh-CN": "队色 5",
+        "en": "Team colour 5"
+      },
+      "group": "look",
+      "default": "#0ADDF8"
+    },
+    {
+      "key": "row5skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 5 · 皮肤 1",
+        "en": "Team 5 · Skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row5skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 5 · 皮肤 2",
+        "en": "Team 5 · Skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row5skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 5 · 皮肤 3",
+        "en": "Team 5 · Skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row5skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 5 · 皮肤 4",
+        "en": "Team 5 · Skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row5skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 5 · 皮肤 5",
+        "en": "Team 5 · Skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row5skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 5 · 皮肤 6",
+        "en": "Team 5 · Skin 6"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row5skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队伍 5 · 皮肤 7",
+        "en": "Team 5 · Skin 7"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.8,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 5.6,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "小桌迎新",
+        "en": "Table for two"
+      },
+      "params": {
+        "seats": 2
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
