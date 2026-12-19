@@ -154,7 +154,7 @@
         "en": "Subtitle top"
       },
       "group": "look",
-      "default": "#DA0C0A"
+      "default": "#D60000"
     },
     {
       "key": "kickerBottom",
@@ -164,7 +164,7 @@
         "en": "Subtitle bottom"
       },
       "group": "look",
-      "default": "#FF0C09"
+      "default": "#FF0000"
     },
     {
       "key": "kickerSide",
@@ -196,7 +196,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 1.35,
+      "default": 1.4666666666666666,
       "min": 0.15,
       "max": 6
     },
@@ -220,7 +220,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.7,
+      "default": 0.7166666666666667,
       "min": 0.15,
       "max": 6
     },

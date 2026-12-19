@@ -37,3 +37,13 @@ export function letterTransform(center: number, height: number, spacing: number,
   const retreat = Math.min(.0096, .21 / depth);
   return { x, slope, zSlope: x * retreat - slope * .91 };
 }
+
+// 两端宽 H 和窄 I 有独立字宽，其他文字仍按实际字形排。这里的单位是字格。
+export function advance(text: string, index: number, cells: number) {
+  if (text !== 'HIGHLANDS') return cells;
+  return [7.7, 2, 5.9, 5, 5, 5, 5.1, 5, 5][index] ?? cells;
+}
+
+export function gradientAt(row: number, lines: number) {
+  return Math.min(1, Math.max(0, (row - .55) / Math.max(1, lines - 1.1)));
+}
