@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { BLOCKS, ITEMS, listStackCatalog, MAX_STACK_CATALOG_ENTRIES, StackCatalogSchema, type CatalogLayer } from '../../packages/assets/src/index';
 import { matchesEntry } from '../../packages/ui/src/editor/ResourcePicker';
-import { buildBlockEntries, buildItemEntries, entryNames, ITEM_GROUPS } from '../../apps/desktop/src/renderer/features/params/picker-catalog';
+import { GameLangSchema, isGameLangKey, isPackNameKey } from '../../apps/desktop/src/shared/resources';
+import { buildBlockEntries, buildItemEntries, entryNames, ITEM_GROUPS, layerGroupKey, sourceGroups } from '../../apps/desktop/src/renderer/features/params/picker-catalog';
 
 const layer = (id: string, kind: CatalogLayer['kind'], paths: string[], enabled = true): CatalogLayer => ({
   id,
@@ -88,7 +89,7 @@ describe('T-PICK-2 条目的名字', () => {
 describe('T-PICK-3 分组、顺序与搜索', () => {
   const stack = listStackCatalog([builtin, vanilla, pack]);
 
-  it('物品：资源栈和物品目录的并集，按创造物品栏的标签页分组、按标签页里的顺序排，不在标签页里的进“其他”', () => {
+  it('物品：资源栈和物品目录的并集，按创造物品栏的标签页分组、按标签页里的顺序排，不在标签页里的进“其他”，资源包和默认包新增的排在最后', () => {
     const entries = buildItemEntries(stack, tables);
     const ids = entries.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -98,9 +99,9 @@ describe('T-PICK-3 分组、顺序与搜索', () => {
     expect(group('minecraft:shield')).toBe('combat');
     expect(group('minecraft:red_banner')).toBe('colored');
     expect(group('minecraft:stone')).toBe('building');
-    expect(group('mypack:ruby')).toBe('other');
-    // 组按 ITEM_GROUPS 的顺序连成一片
-    const order = entries.map((e) => ITEM_GROUPS.indexOf(e.group as (typeof ITEM_GROUPS)[number]));
+    // 原版的组按 ITEM_GROUPS 的顺序连成一片，来源层的组跟在后面
+    const order = entries.map((e) => (e.group.startsWith('layer:') ? ITEM_GROUPS.length : ITEM_GROUPS.indexOf(e.group as (typeof ITEM_GROUPS)[number])));
+    expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     // 同一标签页里按游戏的顺序：石头在橡木原木之后（建筑方块页从橡木开始）
     expect(ids.indexOf('minecraft:oak_log')).toBeLessThan(ids.indexOf('minecraft:stone'));
@@ -140,5 +141,85 @@ describe('T-PICK-3 分组、顺序与搜索', () => {
     buildItemEntries(c, tables);
     buildBlockEntries(c, tables);
     expect(performance.now() - t0).toBeLessThan(200);
+  });
+});
+
+describe('T-PICK-4 资源包和默认包新增的单独分栏、标明来源', () => {
+  const upper = layer('pack:top', 'pack', [item('toppack', 'star'), state('toppack', 'star_block')]);
+  const stack = listStackCatalog([builtin, vanilla, pack, upper]);
+  // 资源面板的层列表（从下往上），名字是资源包的文件名
+  const panel = [
+    { id: 'builtin', kind: 'builtin', name: 'builtin' },
+    { id: 'vanilla:26.1.2', kind: 'vanilla', name: '26.1.2' },
+    { id: 'pack:abc', kind: 'pack', name: 'Ruby Pack.zip' },
+    { id: 'pack:top', kind: 'pack', name: 'Star Pack' },
+  ];
+
+  it('不是原版的物品按来源层成组、带来源；原版和资源包覆盖原版的仍在原版的组里', () => {
+    const entries = buildItemEntries(stack, tables);
+    const of = (id: string) => entries.find((e) => e.id === id)!;
+    expect(of('mypack:ruby')).toMatchObject({ group: layerGroupKey('pack:abc'), origin: 'pack' });
+    expect(of('oldpack:gem')).toMatchObject({ group: layerGroupKey('pack:abc'), origin: 'pack' });
+    expect(of('toppack:star')).toMatchObject({ group: layerGroupKey('pack:top'), origin: 'pack' });
+    expect(of('allay:wand')).toMatchObject({ group: layerGroupKey('builtin'), origin: 'builtin' });
+    expect(of('minecraft:shield')).toMatchObject({ group: 'combat', origin: 'vanilla' });
+    // 只在应用目录里、资源栈清单里没有的也算原版
+    const onlyInDirectory = Object.keys(ITEMS).find((id) => !stack.items.some((e) => e.id === id))!;
+    expect(of(onlyInDirectory)).toMatchObject({ origin: 'vanilla' });
+    expect(of(onlyInDirectory).group.startsWith('layer:')).toBe(false);
+    // 同一来源层的条目按 ID 排
+    const ruby = entries.filter((e) => e.group === layerGroupKey('pack:abc')).map((e) => e.id);
+    expect(ruby).toEqual([...ruby].sort());
+  });
+
+  it('方块同样按来源层成组，排在方块面板的大类后面', () => {
+    const entries = buildBlockEntries(stack, tables);
+    const ids = entries.map((e) => e.id);
+    expect(entries.find((e) => e.id === 'mypack:ruby_block')).toMatchObject({ group: layerGroupKey('pack:abc'), origin: 'pack' });
+    expect(entries.find((e) => e.id === 'toppack:star_block')).toMatchObject({ group: layerGroupKey('pack:top'), origin: 'pack' });
+    expect(entries.find((e) => e.id === 'minecraft:torch')!.origin).toBe('vanilla');
+    const firstLayer = entries.findIndex((e) => e.group.startsWith('layer:'));
+    expect(entries.slice(firstLayer).every((e) => e.group.startsWith('layer:'))).toBe(true);
+    expect(ids.indexOf('minecraft:torch')).toBeLessThan(firstLayer);
+  });
+
+  it('来源组：最上面的资源包在前、默认包垫底，组名是包名（默认包用给的两种语言名），没有条目的层不列', () => {
+    const items = buildItemEntries(stack, tables);
+    expect(sourceGroups(items, panel, '默认资源包')).toEqual([
+      { key: 'layer:pack:top', label: 'Star Pack', source: true },
+      { key: 'layer:pack:abc', label: 'Ruby Pack.zip', source: true },
+      { key: 'layer:builtin', label: '默认资源包', source: true },
+    ]);
+    // 方块里默认包没有新增的：不列默认包一组
+    expect(sourceGroups(buildBlockEntries(stack, tables), panel, 'Default pack').map((g) => g.key)).toEqual(['layer:pack:top', 'layer:pack:abc']);
+    // 没有资源栈清单时没有来源组
+    expect(sourceGroups(buildItemEntries(null, null), panel, 'Default pack')).toEqual([]);
+  });
+
+  it('清单里有、层列表里还没有的层（两边没同步）也成组，组名退到层 id，条目不会消失', () => {
+    const items = buildItemEntries(stack, tables);
+    const groups = sourceGroups(items, panel.slice(0, 3), 'Default pack');
+    expect(groups.map((g) => g.key)).toEqual(['layer:pack:abc', 'layer:builtin', 'layer:pack:top']);
+    expect(groups.at(-1)).toEqual({ key: 'layer:pack:top', label: 'pack:top', source: true });
+  });
+
+  it('资源包自己命名空间的名字（packs）：游戏的语言表找不到时取它，两种语言各取各的', () => {
+    const withPacks = { zh: null, en: null, packs: { zh: { 'item.allay.wand': '法杖' }, en: { 'item.allay.wand': 'Wand', 'block.toppack.star_block': 'Star Block' } } };
+    expect(entryNames('allay:wand', 'item', withPacks)).toEqual({ 'zh-CN': '法杖', en: 'Wand' });
+    expect(entryNames('toppack:star_block', 'block', withPacks)).toEqual({ 'zh-CN': 'Star Block', en: 'Star Block' });
+    // 游戏的语言表里有同名键时游戏的优先
+    expect(entryNames('allay:wand', 'item', { ...withPacks, zh: { 'item.allay.wand': '魔杖' } })['zh-CN']).toBe('魔杖');
+  });
+
+  it('资源包名字表的键：只收非原版命名空间的 item.<ns>.、block.<ns>.；游戏语言表的白名单不跟着放宽', () => {
+    expect(isPackNameKey('item.allay.dungeons.icons.soul')).toBe(true);
+    expect(isPackNameKey('block.mypack.ruby_block')).toBe(true);
+    expect(isPackNameKey('item.minecraft.diamond')).toBe(false);
+    expect(isPackNameKey('item.')).toBe(false);
+    expect(isPackNameKey('advancements.story.root')).toBe(false);
+    expect(isGameLangKey('item.allay.dungeons.icons.soul')).toBe(false);
+    // 跨进程的 zod 校验：packs 可省；坏掉的一份变 null，不连累别的
+    expect(GameLangSchema.parse({ zh: null, en: null })).toEqual({ zh: null, en: null });
+    expect(GameLangSchema.parse({ zh: null, en: null, packs: { zh: { 'advancements.x': 'y' }, en: { 'item.allay.wand': 'Wand' } } }).packs).toEqual({ zh: null, en: { 'item.allay.wand': 'Wand' } });
   });
 });

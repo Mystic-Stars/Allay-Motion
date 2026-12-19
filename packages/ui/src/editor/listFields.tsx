@@ -98,7 +98,7 @@ export function BlockListField({ value, onChange, max = 64, label, testId }: { v
               onPick={(id) => update(i, { id })}
               trigger={
                 <PopoverTrigger aria-label={editor.t('blockList.replace', { name })} className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left text-foreground">
-                  <ResourceThumb kind="block" id={entry.id} size={22} className="rounded-[4px]" />
+                  <ResourceThumb kind="block" id={entry.id} size={22} className="rounded-[4px]" fallback="missing" />
                   <span className="truncate" title={entry.id}>
                     {name}
                   </span>

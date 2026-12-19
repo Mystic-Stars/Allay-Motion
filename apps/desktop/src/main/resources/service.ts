@@ -120,6 +120,8 @@ export interface ResourceServiceOptions {
 /** 资源索引里中文语言文件的键（虚拟路径是 assets/ 加上它） */
 const ZH_LANG_KEY = 'minecraft/lang/zh_cn.json';
 const LANG_PATHS = { 'zh-CN': `assets/${ZH_LANG_KEY}`, en: 'assets/minecraft/lang/en_us.json' } as const;
+/** 另外取语言文件的命名空间最多几个（资源包、默认包新增物品的名字） */
+const MAX_PACK_LANG_NAMESPACES = 64;
 
 /** 下载进度最多每 100 ms 通知一次 */
 const PROGRESS_INTERVAL_MS = 100;
@@ -943,10 +945,13 @@ export class ResourceService {
   private gameLangCache: { stamp: string; value: Promise<GameLang> } | null = null;
   private blockNamesCache: { stamp: string; value: Promise<GameLang> } | null = null;
 
-  /** 每种语言各取资源栈中胜出的文件，两个 IPC 共用同一次读取和校验。 */
+  /**
+   * 每种语言各取资源栈中胜出的文件，两个 IPC 共用同一次读取和校验。清单里有其他命名空间的物品、方块时
+   * （资源包、默认包新增的），再取那个命名空间的语言文件，只留 item.<ns>.、block.<ns>. 的键（docs/03-assets.md 3.7.2）。
+   */
   gameLang(): Promise<GameLang> {
     if (this.gameLangCache?.stamp === this.stamp) return this.gameLangCache.value;
-    const load = async (path: string): Promise<Record<string, string> | null> => {
+    const load = async (path: string, keep: (key: string) => boolean = isGameLangKey): Promise<Record<string, string> | null> => {
       const bytes = await this.read(path).catch(() => null);
       if (!bytes || bytes.byteLength > MAX_GAME_LANG_BYTES) return null;
       try {
@@ -955,7 +960,7 @@ export class ResourceService {
         const out: Record<string, string> = {};
         let count = 0;
         for (const [key, text] of Object.entries(v as Record<string, unknown>)) {
-          if (typeof text !== 'string' || !isGameLangKey(key)) continue;
+          if (typeof text !== 'string' || !keep(key)) continue;
           if (++count > MAX_GAME_LANG_ENTRIES) return null;
           out[key] = text;
         }
@@ -964,8 +969,24 @@ export class ResourceService {
         return null;
       }
     };
-    const value = Promise.all([load(LANG_PATHS['zh-CN']), load(LANG_PATHS.en)])
-      .then(([zh, en]) => GameLangSchema.parse({ zh, en }));
+    const extra = async (file: string): Promise<Record<string, string> | null> => {
+      const { items, blocks } = await this.catalog();
+      const spaces = [...new Set([...items, ...blocks].map((e) => e.id.slice(0, e.id.indexOf(':'))))]
+        .filter((ns) => ns !== 'minecraft' && /^[a-z0-9_.-]+$/.test(ns))
+        .slice(0, MAX_PACK_LANG_NAMESPACES);
+      const tables = await Promise.all(spaces.map((ns) => load(`assets/${ns}/lang/${file}`, (k) => k.startsWith(`item.${ns}.`) || k.startsWith(`block.${ns}.`))));
+      const out: Record<string, string> = {};
+      let count = 0;
+      for (const t of tables) {
+        for (const [k, v] of Object.entries(t ?? {})) {
+          if (++count > MAX_GAME_LANG_ENTRIES) return out;
+          out[k] = v;
+        }
+      }
+      return count > 0 ? out : null;
+    };
+    const value = Promise.all([load(LANG_PATHS['zh-CN']), load(LANG_PATHS.en), extra('zh_cn.json'), extra('en_us.json')])
+      .then(([zh, en, zhPacks, enPacks]) => GameLangSchema.parse({ zh, en, ...(zhPacks || enPacks ? { packs: { zh: zhPacks, en: enPacks } } : {}) }));
     this.gameLangCache = { stamp: this.stamp, value };
     return value;
   }

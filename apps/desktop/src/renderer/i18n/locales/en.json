@@ -973,7 +973,8 @@
         "food": "Food & Drinks",
         "ingredients": "Ingredients",
         "spawnEggs": "Spawn Eggs",
-        "other": "Other"
+        "other": "Other",
+        "defaultPack": "Default pack"
       },
       "loading": "Fetching thumbnails…"
     },

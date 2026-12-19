@@ -41,15 +41,27 @@ function PickerLoaderSlot({ counter }: { counter: PendingCounter }) {
   return <>{editor.pickerLoader?.(busy)}</>;
 }
 
-/** 一张缩略图：取到之前是骨架块，像素化显示 */
-export function ResourceThumb({ kind, id, size = 32, className }: { kind: Kind; id: string; size?: number; className?: string }) {
+/**
+ * 游戏的缺失贴图（docs/03-assets.md 3.2、3.7.2）：品红黑四格。两个颜色是游戏的画法，不是界面配色，所以不走设计变量；
+ * 用渐变画，不放贴图文件（硬性规则 1）
+ */
+const MISSING_TEXTURE = 'repeating-conic-gradient(#000000 0 25%, #f800f8 0 50%)';
+
+/** 画不出来时的样子：选择器里是游戏的黑紫缺失贴图，其他地方（引导、导出页的装饰）是“图片坏了”图标 */
+type ThumbFallback = 'icon' | 'missing';
+
+/**
+ * 一张缩略图：取到之前是骨架块，像素化显示。
+ * 没有素材层时只有 local（默认包里的，不靠原版素材）的去取；其余直接按 fallback 显示画不出来
+ */
+export function ResourceThumb({ kind, id, size = 32, className, local = false, fallback = 'icon' }: { kind: Kind; id: string; size?: number; className?: string; local?: boolean; fallback?: ThumbFallback }) {
   const editor = useEditor();
   const [url, setUrl] = useState<string | null | undefined>(undefined);
   const report = useContext(PendingThumbs);
   useEffect(() => {
     let alive = true;
     setUrl(undefined);
-    if (!editor.hasAssets) {
+    if (!editor.hasAssets && !local) {
       setUrl(null);
       return;
     }
@@ -68,8 +80,10 @@ export function ResourceThumb({ kind, id, size = 32, className }: { kind: Kind; 
       settle();
     };
     // resourceStamp 变了要重新取
-  }, [kind, id, editor, editor.hasAssets, editor.resourceStamp, report]);
+  }, [kind, id, local, editor, editor.hasAssets, editor.resourceStamp, report]);
   if (url === undefined) return <Skeleton className={cn('shrink-0 rounded-[4px]', className)} style={{ width: size, height: size }} />;
+  if (url === null && fallback === 'missing')
+    return <span className={cn('inline-block shrink-0', className)} style={{ width: size, height: size, background: MISSING_TEXTURE }} aria-hidden="true" data-missing-texture="" />;
   if (url === null)
     return (
       <span className={cn('inline-flex shrink-0 items-center justify-center rounded-[4px] bg-skeleton text-fg-subtle', className)} style={{ width: size, height: size }} aria-hidden="true">
@@ -78,6 +92,9 @@ export function ResourceThumb({ kind, id, size = 32, className }: { kind: Kind; 
     );
   return <img src={url} alt="" width={size} height={size} draggable={false} className={cn('pixelated shrink-0', className)} />;
 }
+
+/** 条目是否不靠原版素材也画得出来（默认包的） */
+export const isLocalEntry = (entry: CatalogEntry | undefined): boolean => entry?.origin === 'builtin';
 
 export function entryName(entry: CatalogEntry | undefined, id: string, locale: string): string {
   if (!entry) return id;
@@ -97,20 +114,20 @@ const CELL = 40;
 type Row = { kind: 'header'; label: string } | { kind: 'cells'; entries: CatalogEntry[] };
 
 /** 一格；滚动时已有的格子不重渲染 */
-const PickerCell = memo(function PickerCell({ kind, entry, name, selected, onPick }: { kind: Kind; entry: CatalogEntry; name: string; selected: boolean; onPick(id: string): void }) {
+const PickerCell = memo(function PickerCell({ kind, entry, name, source, selected, onPick }: { kind: Kind; entry: CatalogEntry; name: string; source: string | undefined; selected: boolean; onPick(id: string): void }) {
   return (
     <button
       type="button"
       role="option"
       aria-selected={selected}
       aria-label={name}
-      title={`${name}
-${entry.id}`}
+      title={[name, entry.id, ...(source ? [source] : [])].join('\n')}
+      data-source={source}
       data-testid={`pick-${entry.id}`}
       className={cn('flex size-10 items-center justify-center rounded-md hover:bg-control', selected && 'bg-primary-soft shadow-[inset_0_0_0_1.5px_var(--primary)]')}
       onClick={() => onPick(entry.id)}
     >
-      <ResourceThumb kind={kind} id={entry.id} />
+      <ResourceThumb kind={kind} id={entry.id} local={isLocalEntry(entry)} fallback="missing" />
     </button>
   );
 });
@@ -121,6 +138,8 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
   const entries = kind === 'block' ? editor.blocks : editor.items;
   const groups = kind === 'block' ? editor.blockGroups : editor.itemGroups;
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  // 按来源层分的组：格子的提示里写上来自哪个包
+  const sourceOf = useMemo(() => new Map(groups.filter((g) => g.source).map((g) => [g.key, g.label])), [groups]);
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
     const push = (label: string, list: CatalogEntry[]) => {
@@ -198,7 +217,7 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
                 ) : (
                   <div className="flex gap-0.5">
                     {row.entries.map((e) => (
-                      <PickerCell key={e.id} kind={kind} entry={e} name={entryName(e, e.id, editor.locale)} selected={value === e.id} onPick={pick} />
+                      <PickerCell key={e.id} kind={kind} entry={e} name={entryName(e, e.id, editor.locale)} source={sourceOf.get(e.group)} selected={value === e.id} onPick={pick} />
                     ))}
                   </div>
                 )}
@@ -252,7 +271,7 @@ function SinglePicker({ kind, value, onChange, label, testId }: { kind: Kind; va
           aria-label={label}
           className="inline-flex h-control w-full min-w-0 items-center gap-2 rounded-md bg-control px-1 text-sm hover:bg-control-hi"
         >
-          <ResourceThumb kind={kind} id={value} size={20} />
+          <ResourceThumb kind={kind} id={value} size={20} local={isLocalEntry(entry)} fallback="missing" />
           <span className="truncate">{entryName(entry, value, editor.locale)}</span>
         </PopoverTrigger>
       }
