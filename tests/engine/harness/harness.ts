@@ -261,6 +261,31 @@ interface RtProbeResult {
 }
 
 const harness = {
+  // 先绘光影世界，叠上只留左半的标签，最后对两者一起换通道。分别取三处像素以区分顺序。
+  async shaderWithTemplateEffects() {
+    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true });
+    const output = { width: 108, height: 108, fps: 20 };
+    const code = shaderTemplate.replace('ctx.scene.add(plane,label);', `
+      ctx.scene.add(plane,label);
+      ctx.clip(label, { x: 215, y: 0, width: 50, height: 100 });
+      ctx.post('vec4 post(vec2 uv){return texture(sceneColor,uv).gbra;}');
+    `);
+    const request = { code, manifest: fixture(), params: {}, output, resourceStamp: FAKE_STAMP, shader: shaderFixture() };
+    const read = async () => {
+      const data = await host.renderFrame(10, { subframes: 1, shutterAngle: 0 });
+      return [54, 76, 80, 0].map(x => Array.from(data.slice((54 * 108 + x) * 4, (54 * 108 + x + 1) * 4)));
+    };
+    try {
+      const first = await host.load(request);
+      const pixels = await read();
+      await host.renderFrame(2, { subframes: 4, shutterAngle: 180 });
+      const repeated = await read();
+      const plain = await host.load({ ...request, code: shaderTemplate });
+      return { pixels, repeated, plain: await read(), warnings: [...first.warnings, ...plain.warnings], issues: [first.shaderIssue, plain.shaderIssue] };
+    } finally {
+      host.dispose();
+    }
+  },
   async shaderPasses(benchmark: boolean) {
     const canvas = document.createElement('canvas');
     const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource });
