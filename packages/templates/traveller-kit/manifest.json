@@ -1,0 +1,366 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.traveller-kit",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "旅人装备铺",
+    "en": "Traveller Kit"
+  },
+  "description": {
+    "zh-CN": "绿色光幕下，旅人转头，四件装备和空槽依次弹出。",
+    "en": "A traveller turns against a green glow as four equipment icons and the empty slots pop into place."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "player",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:golden_helmet"
+    },
+    {
+      "key": "item2",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 2",
+        "en": "Item 2"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_chestplate"
+    },
+    {
+      "key": "item3",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 3",
+        "en": "Item 3"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_leggings"
+    },
+    {
+      "key": "item4",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 4",
+        "en": "Item 4"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_boots"
+    },
+    {
+      "key": "glint",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "附魔光",
+        "en": "Glint"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "INVENTORY",
+        "en": "INVENTORY"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "伝説的な",
+        "en": "伝説的な"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "prev",
+      "type": "text",
+      "label": {
+        "zh-CN": "上一页",
+        "en": "Previous page"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "戻る",
+        "en": "戻る"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "next",
+      "type": "text",
+      "label": {
+        "zh-CN": "下一页",
+        "en": "Next page"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "次へ",
+        "en": "次へ"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "tag",
+      "type": "text",
+      "label": {
+        "zh-CN": "左上角标签",
+        "en": "Corner label"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "武士",
+        "en": "武士"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "mark",
+      "type": "text",
+      "label": {
+        "zh-CN": "装备角标",
+        "en": "Slot mark"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "あ",
+        "en": "あ"
+      },
+      "maxLength": 4
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Title color"
+      },
+      "group": "look",
+      "default": "#F6FEF4"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#30FF24"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
+      "key": "solid",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "擦入擦出时填深色底",
+        "en": "Dark fill during wipes"
+      },
+      "hint": {
+        "zh-CN": "仅在擦入、擦出时用深色填充透明区域。停留时林景始终铺满画面，首末帧始终透明。",
+        "en": "Fills transparent areas with a dark color during the entry and exit wipes. The forest fills the frame during the hold. The first and last frames stay transparent."
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.5333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.9833333333333334,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.4666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "擦入擦出 · 保留透明",
+        "en": "Wipes over transparency"
+      },
+      "params": {}
+    },
+    {
+      "key": "solid",
+      "name": {
+        "zh-CN": "擦入擦出 · 深色实底",
+        "en": "Wipes over a dark background"
+      },
+      "params": {
+        "solid": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
