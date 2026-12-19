@@ -1,0 +1,507 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.folding-screen-portrait",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "屏风人物志",
+    "en": "Folding Screen Portrait"
+  },
+  "description": {
+    "zh-CN": "圆幕展开，戴金色头盔的玩家在双色圆盘前挥手。右侧可放置标题和自选图片。",
+    "en": "A circular reveal introduces a waving player in a gold helmet against a two-tone disc. Add a headline and an optional picture on the right."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "portrait",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "Use Standard quality or higher with a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "group": "content"
+    },
+    {
+      "key": "helmet",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示头盔",
+        "en": "Show helmet"
+      },
+      "default": true,
+      "group": "look"
+    },
+    {
+      "key": "helmetItem",
+      "type": "item",
+      "label": {
+        "zh-CN": "头盔物品",
+        "en": "Helmet item"
+      },
+      "default": "minecraft:golden_helmet",
+      "group": "content",
+      "visibleWhen": {
+        "key": "helmet",
+        "equals": true
+      }
+    },
+    {
+      "key": "picture",
+      "type": "texture",
+      "label": {
+        "zh-CN": "右侧插画",
+        "en": "Side artwork"
+      },
+      "default": "",
+      "group": "content",
+      "allowFile": true
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "竖签",
+        "en": "Name tag"
+      },
+      "default": "ルート",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "role",
+      "type": "text",
+      "label": {
+        "zh-CN": "身份短签",
+        "en": "Role"
+      },
+      "default": "作成",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "serial",
+      "type": "text",
+      "label": {
+        "zh-CN": "编号",
+        "en": "Serial"
+      },
+      "default": "001",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Headline"
+      },
+      "default": "CREATE",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "kanji",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题注释",
+        "en": "Headline note"
+      },
+      "default": "作る",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "line",
+      "type": "text",
+      "label": {
+        "zh-CN": "框中文字",
+        "en": "Boxed text"
+      },
+      "default": "WITH PIXELS.",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "note",
+      "type": "text",
+      "label": {
+        "zh-CN": "框内注释",
+        "en": "Boxed note"
+      },
+      "default": "簡単に　▷　美しく",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "button",
+      "type": "text",
+      "label": {
+        "zh-CN": "图片角标",
+        "en": "Picture label"
+      },
+      "default": "WATCH NOW.",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "date",
+      "type": "text",
+      "label": {
+        "zh-CN": "日期",
+        "en": "Date"
+      },
+      "default": "OCT 2026",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "day",
+      "type": "text",
+      "label": {
+        "zh-CN": "月日",
+        "en": "Day"
+      },
+      "default": "10.3",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "year",
+      "type": "text",
+      "label": {
+        "zh-CN": "年份",
+        "en": "Year"
+      },
+      "default": "2026.",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "stamp",
+      "type": "text",
+      "label": {
+        "zh-CN": "日期注释",
+        "en": "Date label"
+      },
+      "default": "日付",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "footer",
+      "type": "text",
+      "label": {
+        "zh-CN": "署名上行",
+        "en": "Credit label"
+      },
+      "default": "Made with",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "author",
+      "type": "text",
+      "label": {
+        "zh-CN": "署名下行",
+        "en": "Credit"
+      },
+      "default": "Studio",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "motto",
+      "type": "text",
+      "label": {
+        "zh-CN": "左下短句",
+        "en": "Side motto"
+      },
+      "default": "WE LOVE PIXELS.",
+      "group": "content",
+      "maxLength": 40
+    },
+    {
+      "key": "foldAngle",
+      "type": "integer",
+      "label": {
+        "zh-CN": "转身角度",
+        "en": "Turn angle"
+      },
+      "group": "look",
+      "default": 22,
+      "min": 8,
+      "max": 36,
+      "step": 1,
+      "ui": "slider"
+    },
+    {
+      "key": "sun",
+      "type": "color",
+      "label": {
+        "zh-CN": "圆盘顶色",
+        "en": "Disc top"
+      },
+      "default": "#FDD945",
+      "group": "look"
+    },
+    {
+      "key": "rose",
+      "type": "color",
+      "label": {
+        "zh-CN": "圆盘底色",
+        "en": "Disc bottom"
+      },
+      "default": "#FD9BC9",
+      "group": "look"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "文字与线框",
+        "en": "Type and rules"
+      },
+      "default": "#111012",
+      "group": "look"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "default": {
+        "family": "minecraft:default"
+      },
+      "group": "look"
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "满幕实底",
+        "en": "Solid backdrop"
+      },
+      "default": false,
+      "group": "look"
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Backdrop color"
+      },
+      "default": "#E4E4E4",
+      "group": "look"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.9166666666666665,
+      "min": 0.1,
+      "max": 15
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.0666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "default": "minecraft:entity.item.pickup",
+      "group": "sound"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "default": "minecraft:block.note_block.hat",
+      "group": "sound"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "default": "minecraft:item.book.page_turn",
+      "group": "sound"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "default": "minecraft:entity.player.attack.sweep",
+      "group": "sound"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "shallow",
+      "name": {
+        "zh-CN": "轻转肖像",
+        "en": "Gentle turn"
+      },
+      "params": {
+        "foldAngle": 10
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
