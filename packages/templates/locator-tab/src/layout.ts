@@ -1,53 +1,81 @@
-// C206 物件定位签的节奏（docs/templates/locator-tab.md）。按参考片的帧号逐帧量（60 fps，214 帧；和第 0 帧做差求包围盒）：
-// 第 7–71 帧一个人物的上半身从画面下边升上来（头顶从 1024 升到 248 像素 / 1080，先快后慢）；
-// 第 72 帧切成一个刷怪蛋，右上三个“!”从躺着（偏右 70°）在第 72–80 帧立起来到偏右 18°；
-// 第 110–150 帧整体往左下挪一点（左 20、下 36）；第 184–192 帧越来越快地淡出。
+// C206。坐标按 640×360 左上原点量取，标点单独按 1920×1080 拟合。
 import { lerpKeys, refFrameAt, timeAtRef, type Keys, type RefSegments } from '../../_lib/src/ref-track';
 import type { Windows } from '../../_lib/src/timing';
 
-export const SEG: RefSegments = { inStart: 6.5, inEnd: 40, outStart: 184, outEnd: 192 };
-/** 第几帧从人物切到刷怪蛋 */
-export const SWITCH = 72;
-/** 人物：头的边长（像素 / 1080）、头顶的高度（屏幕 y，向下）随帧号的折线 */
-export const HEAD_SIZE = 270;
-const HEAD_TOP_KEYS: Keys = [[7, 1024], [10, 888], [12, 816], [14, 752], [16, 696], [18, 648], [20, 608], [22, 568], [24, 536], [26, 504], [28, 480], [30, 456], [32, 432], [34, 408], [36, 392], [38, 376], [40, 360], [44, 328], [50, 304], [60, 264], [66, 256], [68, 248], [71, 248]];
-/** 人物中心的 x（屏幕，像素） */
-const BODY_X_KEYS: Keys = [[7, 980], [12, 940], [16, 960], [40, 964], [60, 976], [71, 980]];
-/** 刷怪蛋：高（像素）、中心（屏幕，第 90 帧量）；立稳时 “!” 组的中心相对蛋中心的偏移（+y 向上）和角度（度） */
-export const EGG_HEIGHT = 360;
-export const EGG_CENTER: readonly [number, number] = [950, 524];
-export const MARKS_OFFSET: readonly [number, number] = [132, 146];
-export const MARK_REST_TILT = 18;
-/** “!” 的角度（帧号，偏离竖直的度数，顺时针为正） */
-const MARK_TILT_KEYS: Keys = [[72, 70], [74, 45], [76, 30], [78, 22], [80, 18]];
-/** 整体挪动（帧号，像素，+y 向下） */
-const DRIFT_X_KEYS: Keys = [[110, 0], [150, -20]];
-const DRIFT_Y_KEYS: Keys = [[110, 0], [150, 36]];
-/** 淡出（帧号，不透明度；越来越快，第 192 帧已经没了） */
-const FADE_KEYS: Keys = [[184, 1], [186, 0.85], [188, 0.6], [189, 0.45], [190, 0.3], [191, 0.15], [192, 0]];
+const SEG: RefSegments = { inStart: 1, inEnd: 40, outStart: 184, outEnd: 212 };
+const SWITCH = 72;
+const FIGURE_X: Keys = [
+  [7, 325], [10, 323], [14, 322], [18, 323.5], [25, 321.5], [33, 320.5],
+  [40, 322], [50, 324.5], [60, 326], [71, 327.5],
+];
+const HEAD_TOP: Keys = [
+  [7, 345], [8, 328], [9, 313], [10, 300], [11, 287], [12, 275], [14, 254],
+  [16, 237], [18, 221], [20, 207], [22, 195], [24, 183], [27, 168], [30, 155],
+  [33, 144], [36, 135], [40, 124], [45, 113], [50, 104], [55, 98], [60, 93],
+  [65, 90], [71, 87],
+];
 
-export interface LocatorPose {
-  /** 'none'：不见；'figure'：人物；'egg'：刷怪蛋 */
-  phase: 'none' | 'figure' | 'egg';
-  /** 人物头顶的屏幕坐标（设计单位，+y 向上，原点在画面中心）、人物中心的 x */
-  headTop: number;
-  figureX: number;
-  /** 刷怪蛋整体的位移（设计单位，+y 向上）、“!” 的角度、不透明度 */
-  driftX: number;
-  driftY: number;
-  markTilt: number;
-  opacity: number;
-}
+// 切换后有一次反向回摆，停留尾段先左下再右上。
+const EGG_X: Keys = [
+  [72, 321.3], [76, 320.8], [80, 319.8], [82, 317], [83, 317.5], [84, 318.8],
+  [95, 319.9], [100, 319.7], [110, 318.2], [125, 315.3], [136, 313.8],
+  [150, 313.9], [155, 313.8], [160, 312.9], [166, 312.6], [175, 313.2],
+  [180, 314.7], [184, 315.9], [191, 319.5],
+];
+const EGG_Y: Keys = [
+  [72, 180.5], [76, 181.7], [80, 179], [85, 177.5], [90, 176.5], [100, 174.5],
+  [106, 174.3], [112, 174.8], [120, 176.5], [130, 179.5], [145, 184.5],
+  [155, 186.6], [165, 188], [170, 188], [175, 187.5], [185, 185.5], [191, 184],
+];
+const EGG_TILT: Keys = [
+  [72, 2.6], [73, 1.15], [74, -0.78], [75, -2.24], [76, -3.1], [77, -2.19],
+  [78, -0.52], [80, 1.67], [82, 0.37], [84, -0.52], [86, -0.8], [191, -0.75],
+];
 
-/** t 时刻的样子（按 1080 高的设计单位，调用方再按画高等比换算） */
-export function poseAt(t: number, win: Windows): LocatorPose {
-  const none: LocatorPose = { phase: 'none', headTop: 0, figureX: 0, driftX: 0, driftY: 0, markTilt: 0, opacity: 0 };
-  if (t <= win.in.start || t >= win.out.end) return none;
-  const f = refFrameAt(t, win, SEG);
-  if (f < 7) return none;
-  if (f < SWITCH) return { ...none, phase: 'figure', headTop: 540 - lerpKeys(HEAD_TOP_KEYS, f), figureX: lerpKeys(BODY_X_KEYS, f) - 960, opacity: 1 };
-  const fade = f <= SEG.outStart ? 1 : lerpKeys(FADE_KEYS, f);
-  return { ...none, phase: 'egg', driftX: lerpKeys(DRIFT_X_KEYS, f), driftY: -lerpKeys(DRIFT_Y_KEYS, f), markTilt: lerpKeys(MARK_TILT_KEYS, f), opacity: fade };
+// 以三根黑色外框的中心为旋转原点。起转的三帧还在人物头侧。
+const MARK_X: Keys = [
+  [69, 1091], [70, 1097], [71, 1101], [72, 1103], [73, 1098], [75, 1086],
+  [76, 1083], [79, 1091], [80, 1091], [81, 1085], [82, 1078], [84, 1080],
+  [90, 1082.5], [100, 1083.5], [110, 1080], [120, 1074], [130, 1069],
+  [140, 1064.5], [150, 1066], [165, 1062], [172, 1063], [180, 1068], [191, 1081],
+];
+const MARK_Y: Keys = [
+  [69, 406], [71, 403], [72, 400], [74, 390], [76, 382], [80, 384], [82, 379],
+  [84, 374], [90, 371], [100, 369], [110, 372], [120, 378], [130, 388],
+  [140, 399], [150, 407], [160, 410], [170, 411], [180, 408], [184, 404], [191, 397],
+];
+const MARK_TILT: Keys = [
+  [69, 115.6], [70, 102], [71, 87], [72, 74.6], [73, 62.2], [74, 52.2], [75, 43.4],
+  [76, 36], [77, 32.2], [80, 24.4], [81, 21.4], [83, 16.6], [85, 13.8], [90, 11.8],
+  [100, 11.4], [110, 10.6], [120, 10.8], [140, 9.4], [160, 9.2], [180, 9.8], [191, 11],
+];
+const MARK_IN: Keys = [[68.5, 0], [69, 0.25], [70, 0.49], [71, 0.72], [72, 0.8], [74, 0.94], [77, 1]];
+const FADE: Keys = [
+  [171, 1], [176, 0.989], [180, 0.962], [182, 0.935], [184, 0.9], [185, 0.87],
+  [186, 0.838], [187, 0.785], [188, 0.717], [189, 0.608], [190, 0.418], [191, 0.188], [191.5, 0],
+];
+
+export function poseAt(t: number, win: Windows) {
+  // 消除秒与帧互换后整帧处的浮点尾差，保留实际的子帧位置。
+  const frame = refFrameAt(t, win, SEG);
+  const f = Math.abs(frame - Math.round(frame)) < 1e-9 ? Math.round(frame) : frame;
+  const visible = t > win.in.start && t < win.out.end && f >= 6.5 && f < 191.5;
+  const phase = !visible ? 'none' : f < SWITCH - 0.5 ? 'figure' : 'egg';
+  const opacity = visible ? lerpKeys(FADE, f) : 0;
+  return {
+    phase,
+    figureX: lerpKeys(FIGURE_X, f),
+    headTop: lerpKeys(HEAD_TOP, f),
+    eggX: lerpKeys(EGG_X, f),
+    eggY: lerpKeys(EGG_Y, f),
+    eggTilt: lerpKeys(EGG_TILT, f),
+    markX: lerpKeys(MARK_X, f),
+    markY: lerpKeys(MARK_Y, f),
+    markTilt: lerpKeys(MARK_TILT, f),
+    markOpacity: opacity * lerpKeys(MARK_IN, f),
+    markBlur: Math.max(0, Math.min(4, (80 - f) / 2)),
+    opacity,
+  };
 }
 
 export const switchAt = (win: Windows): number => timeAtRef(SWITCH, win, SEG);
