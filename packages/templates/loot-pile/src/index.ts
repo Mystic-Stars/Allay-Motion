@@ -1,42 +1,62 @@
-// C208 拾物垒堆 allay.builtin.loot-pile（docs/templates/loot-pile.md）。
-// 五件物品一件接一件在原地弹出来、歪歪斜斜地叠成一堆，停着不动，最后一起鼓一下再先后收成一点。
-// 右下各有一层淡淡的投影。轨迹按参考片逐帧量（见 layout.ts）。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
+// C208。物件分别合成，剑尖、瓶沿和镐柄的柔影落在各自遮住的物品上。
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
-import { num } from '../../_lib/src/gui-kit';
-import { multiItems } from '../../_lib/src/multi-item';
+import { num, str } from '../../_lib/src/gui-kit';
+import { refDurations, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { SEG, TRACKS, UNIT_RATIO } from './layout';
+import { PILE, SEG, pilePose, pileUnit } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
-    const { stage, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 1.342), num(params.hold, 3.233), num(params.outDuration, 0.492));
-    const items = await multiItems(ctx, {
-      slots: [
-        { param: 'item1', fallback: 'minecraft:honey_bottle', spriteTilt: 0, size: 0.97, z: 300 },
-        { param: 'item2', fallback: 'minecraft:diamond_sword', spriteTilt: 0, size: 1.09, z: 400 },
-        { param: 'item3', fallback: 'minecraft:totem_of_undying', spriteTilt: 0, z: 200 },
-        { param: 'item4', fallback: 'minecraft:diamond_pickaxe', spriteTilt: 0, size: 1.01 },
-        { param: 'item5', fallback: 'minecraft:gold_ingot', spriteTilt: 0, size: 1.15, z: 100 },
-      ],
-      tracks: TRACKS,
-      seg: SEG,
-      unitRatio: UNIT_RATIO,
-      thickness: 2,
-      shadow: 0.3,
-    });
+    const { params, stage } = ctx;
+    const timing = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, timing.inDuration), num(params.hold, timing.hold), num(params.outDuration, timing.outDuration));
+    const size = num(params.scale, 1);
+    const unit = pileUnit(stage.width, stage.height, size);
+    const thickness = num(params.thickness, 1);
+    const layers: { index: number; layer: ReturnType<SetupContext['compositions']['create']> }[] = [];
 
-    if (typeof params.sound === 'string') for (const at of items.appearTimes(win)) ctx.audio.cue(params.sound, at, { gain: num(params.volume, 0.4) });
-
+    for (const [index, item] of PILE.entries()) {
+      const id = str(params[`item${index + 1}`], item.id).trim();
+      if (!id) continue;
+      const handle = await ctx.resources.item(id);
+      const model = handle.single({ view: 'model' });
+      const side = unit * 192;
+      const layer = ctx.compositions.create({ width: side, height: side });
+      const edge = unit * item.edge;
+      const roll = -item.tilt * Math.PI / 180;
+      if (handle.kind === 'block') {
+        model.scale.setScalar(edge * 0.63);
+        model.rotation.set(Math.PI / 6, Math.PI / 4, roll, 'ZXY');
+      } else {
+        model.scale.set(edge, edge, edge * thickness);
+        model.rotation.set(0, (thickness - 1) * Math.PI / 90, roll, 'ZXY');
+      }
+      layer.scene.add(model);
+      layer.setEffects({ shadow: num(params.shadow, 0.55), shadowX: 0, shadowY: 0, shadowRadius: 10.5 * unit });
+      layer.object.renderOrder = item.order;
+      ctx.scene.add(layer.object);
+      layers.push({ index, layer });
+      if (typeof params.sound === 'string') {
+        const gain = num(params.volume, 0.4);
+        ctx.audio.cue(params.sound, timeAtRef(8 + index * 13, win, SEG), { gain });
+        if (item.last === 299 || item.last === 303 || item.last === 307) {
+          ctx.audio.cue(params.sound, timeAtRef(item.last, win, SEG), { gain });
+        }
+      }
+    }
     return {
       duration: win.duration,
       cutTime: null,
-      update(t: number) {
-        items.update(t, win);
+      update(t) {
+        for (const { index, layer } of layers) {
+          const pose = pilePose(index, t, win);
+          layer.object.visible = pose.scale > 0;
+          layer.object.position.set((pose.x - 320) * unit, (180 - pose.y) * unit, 0);
+          layer.object.scale.setScalar(pose.scale * size);
+        }
       },
       dispose() {
-        items.dispose();
+        for (const { layer } of layers) layer.dispose();
       },
     };
   },
