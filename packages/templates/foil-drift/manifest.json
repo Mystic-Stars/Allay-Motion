@@ -7,8 +7,8 @@
     "en": "Foil drift"
   },
   "description": {
-    "zh-CN": "三件物品先后弹出来排成一排，一上一下地浮动，背后透着一圈物品颜色的柔和光晕，最后先后缩没。",
-    "en": "Three items pop up in a row, bob up and down in a wave with a soft halo in their own colours, then shrink away one after another."
+    "zh-CN": "头盔、护腿与胸甲分拍弹出，冠光、膝灯与地影跟随起伏。可分别换成其他装备或物品。",
+    "en": "A helmet, leggings and chestplate rise in a wave, with a glowing crest, knee lights and soft shadows. Swap each piece for another item."
   },
   "license": "MIT",
   "category": "overlay",
@@ -55,11 +55,7 @@
         "en": "Left item"
       },
       "group": "content",
-      "default": "minecraft:golden_chestplate",
-      "hint": {
-        "zh-CN": "留空不放",
-        "en": "Leave empty for none"
-      }
+      "default": "minecraft:netherite_helmet"
     },
     {
       "key": "item2",
@@ -69,11 +65,7 @@
         "en": "Middle item"
       },
       "group": "content",
-      "default": "minecraft:golden_leggings",
-      "hint": {
-        "zh-CN": "留空不放",
-        "en": "Leave empty for none"
-      }
+      "default": "minecraft:netherite_leggings"
     },
     {
       "key": "item3",
@@ -83,11 +75,7 @@
         "en": "Right item"
       },
       "group": "content",
-      "default": "minecraft:golden_helmet",
-      "hint": {
-        "zh-CN": "留空不放",
-        "en": "Leave empty for none"
-      }
+      "default": "minecraft:netherite_chestplate"
     },
     {
       "key": "scale",
@@ -102,6 +90,20 @@
       "max": 1.5,
       "step": 0.05,
       "ui": "slider"
+    },
+    {
+      "key": "crimson",
+      "type": "boolean",
+      "group": "look",
+      "label": {
+        "zh-CN": "赤金染色",
+        "en": "Crimson and gold tint"
+      },
+      "hint": {
+        "zh-CN": "给下界合金头盔、护腿和胸甲染色。关闭后显示资源包原色。",
+        "en": "Tint netherite helmets, leggings and chestplates. Turn off to use the resource pack colours."
+      },
+      "default": true
     },
     {
       "key": "glow",
@@ -125,7 +127,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.608,
+      "default": 0.65,
       "min": 0.1,
       "max": 3
     },
@@ -137,7 +139,7 @@
         "en": "Hold"
       },
       "group": "timing",
-      "default": 2.175,
+      "default": 2.1,
       "min": 0.1,
       "max": 12
     },
@@ -149,7 +151,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.325,
+      "default": 0.38333333333333336,
       "min": 0.1,
       "max": 3
     },
@@ -223,9 +225,9 @@
         "en": "Diamond set"
       },
       "params": {
-        "item1": "minecraft:diamond_chestplate",
+        "item1": "minecraft:diamond_helmet",
         "item2": "minecraft:diamond_leggings",
-        "item3": "minecraft:diamond_helmet"
+        "item3": "minecraft:diamond_chestplate"
       }
     },
     {
@@ -235,9 +237,10 @@
         "en": "Netherite set"
       },
       "params": {
-        "item1": "minecraft:netherite_chestplate",
+        "item1": "minecraft:netherite_helmet",
         "item2": "minecraft:netherite_leggings",
-        "item3": "minecraft:netherite_helmet"
+        "item3": "minecraft:netherite_chestplate",
+        "crimson": false
       }
     },
     {
