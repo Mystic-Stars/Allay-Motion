@@ -116,7 +116,16 @@ export function buildItemGeometry(info: TextureInfo): THREE.BufferGeometry {
  * 只有全透明、全不透明像素的贴图和以前的镂空一样
  */
 function itemLayerMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.1, transparent: true });
+  const material = new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.1, transparent: true });
+  // buildItemGeometry 给每个四边形单独的四个顶点，明暗值在整个面上恒定。
+  // 透视插值本应为 1 的分量会在半浮点边界抖动，连带改变半覆盖像素的 alpha。
+  material.onBeforeCompile = (shader) => {
+    const faceColor = 'flat varying vec4 vColor;';
+    shader.vertexShader = shader.vertexShader.replace('#include <color_pars_vertex>', faceColor);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_pars_fragment>', faceColor);
+  };
+  material.customProgramCacheKey = () => 'allay-item-face-color';
+  return material;
 }
 
 /** ctx.resources.item(id, { optional })（04-templates.md 4.5） */
