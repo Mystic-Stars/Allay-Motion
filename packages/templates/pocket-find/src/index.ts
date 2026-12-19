@@ -1,24 +1,71 @@
-// C101 掌心拾获 allay.builtin.pocket-find（docs/templates/pocket-find.md）。
-// 一座结构（默认原版的试炼密室房间，剖开看得见里面）从画面中央的一点弹出，冲过头再回到原大，停着慢慢漂一点；
-// 退出先胀一下，再收成一点。镜头是固定的等轴正交视角。节奏按参考片逐帧量（见 layout.ts）。
-// 没有原版素材也没有导入的结构时，改画一件物品（默认工作台），动作相同。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
-import type { SetupContext, StructureMesh, TemplateInstance, TemplateModule } from '@allay/template-sdk';
+// C101 掌心拾获。剖面、楼梯和陈设都在 setup 中建好，回放只变换整间房。
+import type { SetupContext, StructureInput, StructureMesh, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { bool, num, str } from '../../_lib/src/gui-kit';
-import { nearSides } from '../../_lib/src/structure-cutaway';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CENTER_OFFSET, driftOffset, HEIGHT_RATIO, popScale, popStart } from './layout';
+import { chamberGrid, CHAMBER, sectionFilter } from './chamber';
+import { driftOffset, HEIGHT_RATIO, HOLD, IN, OUT, PEAK, popScale, popStart } from './layout';
+
+// 从已渲染场景的透明度投影，随任意视角、剖切和结构变化。以设计单位量右下偏移和羽化。
+// 只在轮廓外取邻域，不改变实体的直通颜色。
+const SHADOW = /* glsl */ `
+uniform vec2 span;
+uniform float strength;
+uniform float sizeFactor;
+vec4 post(vec2 uv) {
+  vec4 c = texture(sceneColor, uv);
+  if (c.a >= 1.) return c;
+  vec2 stepUV = sizeFactor / span;
+  vec2 base = uv - vec2(4.5, -5.5) * stepUV;
+  float a = 0.;
+  for (int i = 0; i < 20; ++i) {
+    float angle = float(i) * 2.399963;
+    float r = 7.2 * sqrt(-2. * log((float(i) + .5) / 20.));
+    vec2 p = base + r * vec2(cos(angle), sin(angle)) * stepUV;
+    a += texture(sceneColor, p).a;
+  }
+  c.a += (1. - c.a) * strength * a * .05;
+  return c;
+}`;
 
 type Three = SetupContext['THREE'];
 type Vector3 = InstanceType<Three['Vector3']>;
+
+// 只在本次新建的房间上做顶点遮蔽。平墙角点邻接四格，内墙角六格，三面相交七格。
+function shadeCorners(THREE: Three, mesh: StructureMesh, grid: StructureInput) {
+  const [width, height, depth] = grid.size;
+  const solid = grid.palette.map(id => !/:(air|cobweb|copper_grate|trial_spawner)\b/.test(id));
+  mesh.object.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const pos = object.geometry.getAttribute('position');
+    const color = object.geometry.getAttribute('color');
+    if (!pos || !color) return;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) continue;
+      let count = 0;
+      for (let j = 0; j < 8; j++) {
+        const u = x - (j & 1);
+        const v = y - ((j >> 1) & 1);
+        const w = z - (j >> 2);
+        if (u < 0 || u >= width || v < 0 || v >= height || w < 0 || w >= depth) continue;
+        if (solid[grid.blocks[(v * depth + w) * width + u]!]) count++;
+      }
+      const k = 1 - 0.13 * Math.max(0, count - 4);
+      color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+    }
+    color.needsUpdate = true;
+  });
+}
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, stage, scene, params } = ctx;
     const W = stage.width;
     const H = stage.height;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.467), num(params.hold, 2.533), num(params.outDuration, 0.35));
-    const overshoot = num(params.overshoot, 0.096);
+    const win = overlayWindows(stage.fps, num(params.inDuration, IN), num(params.hold, HOLD), num(params.outDuration, OUT));
+    const overshoot = num(params.overshoot, PEAK);
     const drift = bool(params.float, true) ? 1 : 0;
     const scaleK = num(params.scale, 1);
 
@@ -55,37 +102,44 @@ const template: TemplateModule = {
       if (b > y1) y1 = b;
     };
 
-    const structure = await ctx.resources.structure(str(params.structure, ''), { optional: true, cutaway: true });
+    const section = {
+      azimuth: az,
+      cutTop: Math.round(num(params.cutTop, 5)),
+      cutDepth: Math.round(num(params.cutDepth, 3)),
+      cutNearWalls: bool(params.cutNearWalls, true),
+      wallKeep: Math.round(num(params.wallKeep, 2)),
+    };
+    const id = str(params.structure, CHAMBER);
+    const furnished = id === CHAMBER && bool(params.furnished, true);
+    // 默认房间在生成网格之前剖开，保留梁柱和廊道。用户导入的结构沿用逐块剖切。
+    const room = furnished && await ctx.resources.texture('minecraft:block/tuff_bricks', { optional: true })
+      ? chamberGrid(section) : null;
+    const structure = room
+      ? await ctx.resources.buildStructure({ ...room.grid, size: [room.grid.size[0], room.grid.size[1], room.grid.size[2]] })
+      : await ctx.resources.structure(id, { optional: true, cutaway: true });
     let mesh: StructureMesh | null = null;
-    if (structure) {
-      const size: [number, number, number] = [structure.size[0], structure.size[1], structure.size[2]];
-      // 剖开（参考片的样子）：去掉最上面 cutTop 层；朝镜头的墙（厚 cutDepth 格）只留到 wallKeep 层以下，地面和墙脚还在
-      const [X, Y, Z] = size;
-      const top = Y - Math.max(0, Math.round(num(params.cutTop, 5)));
-      const near = bool(params.cutNearWalls, true) ? nearSides(az) : { east: false, west: false, south: false, north: false };
-      const d = Math.max(1, Math.round(num(params.cutDepth, 3)));
-      const keep = Math.round(num(params.wallKeep, 2));
-      const visible = (c: { x: number; y: number; z: number }): boolean => {
-        if (c.y >= top) return false;
-        if (c.y < keep) return true;
-        if (near.east && c.x >= X - d) return false;
-        if (near.west && c.x < d) return false;
-        if (near.south && c.z >= Z - d) return false;
-        if (near.north && c.z < d) return false;
-        return true;
-      };
+    if (structure && structure.blockCount > 0) {
+      const visible = sectionFilter(structure.size, section);
       mesh = structure.mesh();
       // 剖开：藏起来的方块缩成 0；看得见的方块的八个角算进包围盒
       for (let i = 0; i < structure.blockCount; i++) {
         const c = structure.block(i);
-        if (!visible(c)) {
+        if (!room && !visible(c.x, c.y, c.z)) {
           mesh.setBlock(i, [0, 0, 0], 0);
           continue;
         }
         for (let k = 0; k < 8; k++) addPoint(p.set(c.x + (k & 1), c.y + ((k >> 1) & 1), c.z + ((k >> 2) & 1)));
       }
       mesh.commit();
+      if (room) shadeCorners(THREE, mesh, room.grid);
       inner.add(mesh.object);
+      if (room?.chest) {
+        const chest = await ctx.resources.entity('minecraft:chest', { optional: true, pose: { yaw: 180 } });
+        if (chest) {
+          chest.object.position.set(1.5, 7, 10.5);
+          inner.add(chest.object);
+        }
+      }
     } else {
       // 退路：一件物品，按 1 格大小摆在原点
       const item = (await ctx.resources.item(str(params.item, 'minecraft:crafting_table'))).single();
@@ -98,19 +152,25 @@ const template: TemplateModule = {
       x1 = y1 = 1;
     }
 
-    // 大小：包围盒高 = 画高 × 0.704 × scale；宽放不下时缩小（连冲过头的部分）
+    // 以短边为基准，竖屏、方屏在回弹峰值也留出软影边距。
     const bw = Math.max(1e-3, x1 - x0);
     const bh = Math.max(1e-3, y1 - y0);
     const peak = 1 + Math.max(0, overshoot);
-    const unit = Math.min((H * HEIGHT_RATIO * scaleK) / bh, (W * 0.96) / (bw * peak), (H * 0.96) / (bh * peak));
+    const unit = Math.min((Math.min(W, H) * HEIGHT_RATIO * scaleK) / bh, (W * 0.96) / (bw * peak), (H * 0.96) / (bh * peak));
     // 包围盒中心挪到 pivot 原点：缩放绕包围盒中心
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     inner.scale.setScalar(unit);
     inner.position.copy(right).multiplyScalar(-cx * unit).add(up.clone().multiplyScalar(-cy * unit));
 
-    // 音效：弹出的那一刻一次
-    if (typeof params.sound === 'string') ctx.audio.cue(params.sound, popStart(win), { gain: num(params.volume, 0.4) });
+    const strength = num(params.shadow, 0.65);
+    const sizeFactor = { value: 1 };
+    const shadow = ctx.post(SHADOW, { span: { value: new THREE.Vector2(W, H) }, sizeFactor, strength: { value: strength } });
+    if (typeof params.sound === 'string') {
+      const gain = num(params.volume, 0.4);
+      ctx.audio.cue(params.sound, popStart(win), { gain });
+      ctx.audio.cue(params.sound, win.out.start + (win.duration - win.out.start) * 14 / 45, { gain });
+    }
 
     return {
       duration: win.duration,
@@ -118,10 +178,12 @@ const template: TemplateModule = {
       update(t: number) {
         const k = popScale(t, win, overshoot);
         pivot.visible = k > 0;
+        shadow.enabled = k > 0 && strength > 0;
         if (k <= 0) return;
+        sizeFactor.value = k * unit * bh / 750.4;
         const d = driftOffset(t, win, drift);
         pivot.scale.setScalar(k);
-        pivot.position.copy(right).multiplyScalar(CENTER_OFFSET[0] + d.x).add(up.clone().multiplyScalar(CENTER_OFFSET[1] + d.y));
+        pivot.position.copy(right).multiplyScalar(d.x).add(p.copy(up).multiplyScalar(d.y));
       },
       dispose() {
         mesh?.dispose();
