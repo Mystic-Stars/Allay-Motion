@@ -1,0 +1,240 @@
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import { createConnection, Server } from 'node:net';
+import { networkInterfaces } from 'node:os';
+import { Socket as Datagram } from 'node:dgram';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { describe, expect, it, vi } from 'vitest';
+import { endpoint, LOOPBACK, Ticket } from './bridge';
+import { listen } from './listener';
+import { createSession, VERSION } from './protocol';
+import { activate } from './service';
+
+const metadata = { formatVersion: 1 as const, members: ['example'], easings: ['demo'] };
+const fakeHost = () => ({ sdkMetadata: vi.fn(async () => metadata), connected: vi.fn(), disconnected: vi.fn(), failed: vi.fn() });
+const line = (method: string, params: object, id?: number) => JSON.stringify({ jsonrpc: '2.0', method, params, id });
+const initialize = line('initialize', { protocolVersion: VERSION, clientInfo: { name: 'fixture', version: '1' }, capabilities: {} }, 1);
+const ready = line('notifications/initialized', {});
+const list = line('tools/list', {}, 2);
+const call = line('tools/call', { name: 'get_template_api', arguments: {} }, 3);
+const ticketOf = (env: Record<string, string>) => Ticket.parse({ port: Number(env.LOCAL_MCP_PORT), token: env.LOCAL_MCP_TOKEN });
+
+describe('T-MCP 本地只读连接', () => {
+  it('独立模拟进程通过 stdin/stdout 和回环端口完成握手、列工具和读取，关闭端口后退出', async () => {
+    const host = fakeHost();
+    const pipe = await listen(host);
+    const bridge = fork(join(import.meta.dirname, 'stdio.ts'), {
+      silent: true, execArgv: ['--import', 'tsx'],
+      env: { ...process.env, LOCAL_MCP_PORT: String(pipe.ticket.port), LOCAL_MCP_TOKEN: pipe.ticket.token },
+    });
+    const exit = once(bridge, 'exit');
+    const reader = createInterface({ input: bridge.stdout! })[Symbol.asyncIterator]();
+    const receive = async (): Promise<unknown> => {
+      const message = await reader.next();
+      if (message.done) throw new Error('Bridge stopped early');
+      return JSON.parse(message.value);
+    };
+    try {
+      bridge.stdin!.write(`${initialize}\n`);
+      expect(await receive()).toMatchObject({ id: 1, result: { protocolVersion: VERSION, capabilities: { tools: {} } } });
+      bridge.stdin!.write(`${ready}\n${list}\n${call.slice(0, 10)}`);
+      bridge.stdin!.write(`${call.slice(10)}\n`);
+      const tools = await receive();
+      expect(tools).toMatchObject({ id: 2, result: { tools: [{ name: 'get_template_api', annotations: { readOnlyHint: true } }] } });
+      expect(await receive()).toMatchObject({ id: 3, result: { structuredContent: metadata } });
+      expect(host.sdkMetadata).toHaveBeenCalledTimes(1);
+      pipe.dispose();
+      expect((await exit)[0]).toBe(0);
+    } finally {
+      pipe.dispose();
+      if (bridge.exitCode === null) bridge.kill();
+    }
+  });
+
+  it('未初始化、未知工具、注入参数和多余字段都不能触发宿主；失败时隐藏输出和错误', async () => {
+    const host = fakeHost();
+    const run = createSession(host.sdkMetadata);
+    expect(await run(call)).toMatchObject({ error: { code: -32002 } });
+    expect(await run('not json')).toMatchObject({ error: { code: -32700 } });
+    expect(await run('{}')).toMatchObject({ error: { code: -32600 } });
+    await run(initialize);
+    expect(await run(list)).toMatchObject({ error: { code: -32002 } });
+    expect(await run(ready)).toBeUndefined();
+    expect(await run(line('project.get', {}, 7))).toMatchObject({ error: { code: -32601 } });
+    for (const params of [{ name: 'get_template_api', arguments: { path: 'private' } }, { name: 'get_template_api', extra: true }, { name: 'render_frames' }, { name: 'get_project' }, { name: 'save_template' }]) {
+      expect(await run(line('tools/call', params, 4))).toMatchObject({ error: { code: -32602 } });
+    }
+    expect(host.sdkMetadata).not.toHaveBeenCalled();
+    host.sdkMetadata.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce({ ...metadata, source: 'private' } as typeof metadata);
+    for (let i = 0; i < 2; i++) {
+      const result = await run(call);
+      expect(result).toMatchObject({ result: { isError: true } });
+      expect(JSON.stringify(result)).not.toContain('private');
+    }
+  });
+
+  it('动画工具拒绝通用代码、素材、路径和自选任务，拒绝向客户端回传内部结果', async () => {
+    const animation = vi.fn(async (_action: unknown): Promise<unknown> => ({ ok: true }));
+    const run = createSession(fakeHost().sdkMetadata, undefined, animation);
+    await run(initialize);
+    await run(ready);
+    const tool = (name: string, args: object) => run(line('tools/call', { name, arguments: args }, 9));
+    for (const [name, args] of [
+      ['create_animation', { duration: 2, text: 'private' }], ['add_shape', { type: 'image' }],
+      ['edit_shape', { layer: 'rect-1', width: 10, height: 20, color: '#ffffff', code: 'private' }],
+      ['set_keyframe', { layer: 'rect-1', prop: 'source', t: 0, v: 0 }], ['seek_preview', { t: 31 }],
+      ['start_export', { path: 'private' }], ['cancel_export', { taskId: 'other' }], ['get_export', { taskId: 'other' }],
+      ['animSetText', {}], ['remove_layer', {}], ['project.get', {}],
+    ] as const) expect(await tool(name, args)).toMatchObject({ error: { code: -32602 } });
+    expect(animation).not.toHaveBeenCalled();
+    animation.mockResolvedValueOnce({ status: 'done', progress: 1, path: 'private' });
+    const response = await tool('get_export', {});
+    expect(response).toMatchObject({ result: { isError: true } });
+    expect(JSON.stringify(response)).not.toContain('private');
+  });
+
+  it('拒绝错误令牌、第二个客户端和超长帧，停用后端点失效，重启轮换凭据', async () => {
+    const host = fakeHost();
+    const pipe = await listen(host);
+    const open = () => createConnection(endpoint(pipe.ticket));
+    try {
+      const bad = open();
+      const closed = once(bad, 'close');
+      bad.write(`${'x'.repeat(64)}\n${initialize}\n${ready}\n${call}\n`);
+      await closed;
+      expect(host.sdkMetadata).not.toHaveBeenCalled();
+      const first = open();
+      first.write(`${pipe.ticket.token}\n${initialize}\n`);
+      await once(first, 'data');
+      const second = open();
+      await once(second, 'close');
+      const done = once(first, 'close');
+      first.write(`${'a'.repeat(65537)}`);
+      await done;
+      pipe.dispose();
+      await once(open(), 'error');
+      const next = await listen(host);
+      try {
+        expect(next.ticket.token).not.toBe(pipe.ticket.token);
+      } finally {
+        next.dispose();
+      }
+    } finally {
+      pipe.dispose();
+    }
+  });
+
+  it('认证后未完成握手的客户端自动断开，不占用下一个连接', async () => {
+    const host = fakeHost();
+    const pipe = await listen(host);
+    try {
+      const stalled = createConnection(endpoint(pipe.ticket));
+      stalled.write(`${pipe.ticket.token}\n`);
+      await once(stalled, 'close');
+      expect(host.connected).not.toHaveBeenCalled();
+      const next = createConnection(endpoint(pipe.ticket));
+      next.write(`${pipe.ticket.token}\n${initialize}\n${ready}\n${call}\n`);
+      const events = createInterface({ input: next })[Symbol.asyncIterator]();
+      await events.next();
+      expect((await events.next()).value).toContain('structuredContent');
+      next.destroy();
+      expect(host.connected).toHaveBeenCalledOnce();
+    } finally {
+      pipe.dispose();
+    }
+  });
+
+  it('T-ARC-3 本机非回环网卡地址连不上，桥只认端口和令牌、不接受地址', async () => {
+    const external = Object.values(networkInterfaces()).flat()
+      .filter((nic) => nic && nic.family === 'IPv4' && !nic.internal && !nic.address.startsWith('127.'))
+      .map((nic) => nic!.address);
+    // 不悄悄跳过：没有任何非回环网卡时这条检查没有意义，明确失败。
+    expect(external.length, '本机需要至少一块非回环的 IPv4 网卡').toBeGreaterThan(0);
+    const host = fakeHost();
+    const server = await listen(host);
+    try {
+      for (const address of external) {
+        const socket = createConnection({ host: address, port: server.ticket.port });
+        const [error] = await once(socket, 'error') as [NodeJS.ErrnoException];
+        expect(error.code, address).toBe('ECONNREFUSED');
+      }
+      // 回环本身照常可用
+      const local = createConnection(endpoint(server.ticket));
+      await once(local, 'connect');
+      expect(local.remoteAddress).toBe(LOOPBACK);
+      local.destroy();
+      expect(host.connected).not.toHaveBeenCalled();
+    } finally {
+      server.dispose();
+    }
+    const token = 'a'.repeat(64);
+    expect(endpoint({ port: 40000, token })).toEqual({ host: '127.0.0.1', port: 40000 });
+    for (const ticket of [{ host: '10.0.0.1', port: 40000, token }, { port: '40000', token }, { port: 80, token }, { port: 40000.5, token }]) {
+      expect(Ticket.safeParse(ticket).success, JSON.stringify(ticket)).toBe(false);
+    }
+  });
+
+  it('T-ARC-3 启用和连接只在 IPv4 回环 127.0.0.1 的随机端口上监听，不监听 UDP', async () => {
+    const listeners = vi.spyOn(Server.prototype, 'listen');
+    const datagrams = vi.spyOn(Datagram.prototype, 'bind');
+    try {
+      const service = await activate(fakeHost());
+      try {
+        const env = service.environment();
+        const socket = createConnection(endpoint(ticketOf(env)));
+        socket.write(`${env.LOCAL_MCP_TOKEN}\n${initialize}\n${ready}\n`);
+        await once(socket, 'data');
+        socket.destroy();
+        expect(listeners).toHaveBeenCalledTimes(1);
+        expect(listeners).toHaveBeenCalledWith({ host: '127.0.0.1', port: 0, exclusive: true });
+        expect(Number(env.LOCAL_MCP_PORT)).toBeGreaterThanOrEqual(1024);
+        expect(datagrams).not.toHaveBeenCalled();
+      } finally {
+        service.dispose();
+      }
+    } finally {
+      listeners.mockRestore();
+      datagrams.mockRestore();
+    }
+  });
+
+  it('主动断开使旧令牌失效，客户端自行退出后可用当前配置重连', async () => {
+    const host = fakeHost();
+    const service = await activate(host);
+    const connect = async (env = service.environment()) => {
+      const socket = createConnection(endpoint(ticketOf(env)));
+      socket.write(`${env.LOCAL_MCP_TOKEN}\n${initialize}\n${ready}\n${call}\n`);
+      const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+      await lines.next();
+      expect((await lines.next()).value).toContain('structuredContent');
+      return socket;
+    };
+    try {
+      const first = await connect();
+      const previous = service.environment();
+      const closed = once(first, 'close');
+      service.disconnect();
+      await closed;
+      expect(service.environment().LOCAL_MCP_TOKEN !== previous.LOCAL_MCP_TOKEN).toBe(true);
+      const stale = createConnection(endpoint(ticketOf(previous)));
+      const rejected = once(stale, 'close');
+      stale.write(`${previous.LOCAL_MCP_TOKEN}\n${initialize}\n${ready}\n${call}\n`);
+      await rejected;
+      expect(host.connected).toHaveBeenCalledOnce();
+      expect(host.sdkMetadata).toHaveBeenCalledOnce();
+      const fresh = service.environment();
+      const second = await connect(fresh);
+      expect(host.connected).toHaveBeenCalledTimes(2);
+      expect(host.sdkMetadata).toHaveBeenCalledTimes(2);
+      expect(host.disconnected).not.toHaveBeenCalled();
+      second.destroy();
+      await vi.waitFor(() => expect(host.disconnected).toHaveBeenCalledOnce());
+      const third = await connect(fresh);
+      expect(host.sdkMetadata).toHaveBeenCalledTimes(3);
+      third.destroy();
+    } finally {
+      service.dispose();
+    }
+  });
+});

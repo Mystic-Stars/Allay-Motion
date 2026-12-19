@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { app, dialog, session, shell, BrowserWindow } from 'electron';
+import { app, clipboard, dialog, session, shell, BrowserWindow } from 'electron';
 import { broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
 import { UserVideoStore } from './resources/videos';
 import { UserSkinStore } from './resources/skins';
@@ -29,6 +29,9 @@ import { TemplateDevService } from './templates/dev-service';
 import { TemplateWatcher } from './templates/dev-watcher';
 import { TEMPLATE_API_DTS } from './templates/template-api-dts';
 import { HostCommandChannel } from './host-commands';
+import { discoverServices, LocalServices } from './local-services';
+import { SdkMetadataSchema } from '../shared/local-services';
+import { AnimationResult, LocalAnimationRequest } from '../shared/local-animation';
 import { filesFromArgv, filesFromOpenEvent, OpenFileQueue } from './open-files';
 import { Splash } from './splash';
 import { createMainWindow } from './window';
@@ -179,6 +182,42 @@ if (!app.requestSingleInstanceLock()) {
   });
   if (testSwitches.testHooks) (globalThis as { __allayHostCommands?: HostCommandChannel }).__allayHostCommands = hostCommands;
 
+  const services = new LocalServices(discoverServices(), {
+    enabled: () => settings.ui.devMode && !!mainWindow && !mainWindow.isDestroyed(),
+    confirm: async (messages, action) => {
+      const win = mainWindow;
+      if (!win || win.isDestroyed()) return false;
+      const language = settings.ui.language === 'system' ? (app.getPreferredSystemLanguages()[0] ?? app.getLocale()) : settings.ui.language;
+      const text = messages[language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'];
+      const [message, detail, allow] = {
+        start: [text.prompt, text.detail, text.allow], copy: [text.copy, text.warning, text.copy],
+        grant: [text.grant, text.grantWarning, text.grant], export: [text.exportPrompt, text.exportWarning, text.exportAllow],
+      }[action] as [string, string, string];
+      const answer = await dialog.showMessageBox(win, {
+        type: 'question', title: text.title, message, detail,
+        buttons: [text.cancel, allow], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return answer.response === 1;
+    },
+    animation: async (request) => {
+      const result = await hostCommands.run('local.animation', LocalAnimationRequest.parse(request));
+      return result.ok ? AnimationResult.parse(result.output) : { error: 'inactive' };
+    },
+    copy: (id, env) => {
+      const base = app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked', 'out', 'main') : __dirname;
+      const bridge = join(base, 'bridges', `${id}.cjs`);
+      return clipboard.writeText(JSON.stringify({ mcpServers: { [id]: { command: 'node', args: [bridge], env } } }, null, 2));
+    },
+    sdkMetadata: async () => {
+      const outcome = await hostCommands.run('sdk.metadata');
+      if (!outcome.ok) throw new Error('SDK unavailable');
+      return SdkMetadataSchema.parse(outcome.output);
+    },
+    changed: () => {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(IPC.host.servicesChanged);
+    },
+  });
+
   // 文件关联与第二实例参数（M8）：路径换成一次性令牌，经命令通道请界面打开；界面就绪（host.ready）之前排队
   const openFiles = new OpenFileQueue({ run: (command, input, opts) => hostCommands.run(command, input, opts), log });
   if (testSwitches.testHooks) (globalThis as { __allayOpenFiles?: OpenFileQueue }).__allayOpenFiles = openFiles;
@@ -205,6 +244,7 @@ if (!app.requestSingleInstanceLock()) {
     if (flushed) return;
     event.preventDefault();
     resources.cancelDownload();
+    services.stopAll();
     updates.stop();
     void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close()]).finally(() => {
       resources.close();
@@ -256,6 +296,8 @@ if (!app.requestSingleInstanceLock()) {
     void templateDev.start().catch((error: unknown) => log.warn('templates', 'template folder watcher did not start', { error: String(error) }));
     const grants = new FileGrants();
     const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, videos });
+    registrar.handle(IPC.host.services, () => services.list());
+    registrar.handle(IPC.host.serviceAction, (_event, id, action) => services.act(id, action));
     registerHandlers({
       registrar,
       settings,
@@ -292,6 +334,7 @@ if (!app.requestSingleInstanceLock()) {
     void exports.ffmpegInfo();
     let updatePrefs = settings.ui.updates;
     settings.onUiChanged((ui) => {
+      if (!ui.devMode) services.stopAll();
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.settings.changed, ui);
       if (ui.updates !== updatePrefs) {
         updates.prefsChanged(updatePrefs, ui.updates);
@@ -320,9 +363,14 @@ if (!app.requestSingleInstanceLock()) {
     // 文件夹形式的资源包：窗口重新获得焦点时重扫（3.5）
     mainWindow.on('focus', () => void resources.rescanFolders());
     // 页面重新加载（开发时）：等新页面再次 host.ready 才继续执行文件关联的请求
-    mainWindow.webContents.on('did-start-loading', () => openFiles.markNotReady());
+    mainWindow.webContents.on('did-start-loading', () => {
+      services.stopAll();
+      openFiles.markNotReady();
+    });
+    mainWindow.webContents.on('render-process-gone', () => services.stopAll());
     mainWindow.on('closed', () => {
       mainWindow = null;
+      services.stopAll();
       openFiles.markNotReady();
       hostCommands.cancelAll();
       splash?.close();
