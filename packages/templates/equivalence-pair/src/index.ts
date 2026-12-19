@@ -5,7 +5,7 @@
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refPoint } from '../../_lib/src/multi-item';
-import { lerpKeys, refFrameAt, timeAtRef, type Keys } from '../../_lib/src/ref-track';
+import { lerpKeys, refDurations, refFrameAt, timeAtRef, type Keys } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import { CUBE, EQUALS, EQUALS_S, EXIT_S, LEFT, LEFT_S, PIVOT, RIGHT, RIGHT_S, SEG } from './layout';
 
@@ -14,7 +14,8 @@ type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, scene, stage, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 1.85), num(params.hold, 2.167), num(params.outDuration, 0.625));
+    const times = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, times.inDuration), num(params.hold, times.hold), num(params.outDuration, times.outDuration));
     const H = stage.height;
     const k = (H / 1080) * num(params.scale, 1);
     const font = fontOf(params.font);

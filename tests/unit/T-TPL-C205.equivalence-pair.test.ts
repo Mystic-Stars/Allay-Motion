@@ -32,7 +32,12 @@ describe('T-TPL-C205 等价对照', () => {
   });
 
   it('T-TPL-C205-1 默认 60 fps 从第 2、61、82 帧开始弹出，保留最初几帧的微小轮廓', () => {
-    const w = overlayWindows(60, 1.85, 2.167, 0.625);
+    const d = defaultParams(defs, { locale: 'en' });
+    const w = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+    expect(w.duration * 60).toBeCloseTo(284, 10);
+    for (const frame of [111, 241, 260, 277, 278, 283]) {
+      expect(refFrameAt(frame / 60, w, SEG)).toBeCloseTo(frame, 9);
+    }
     for (const [keys, first] of [[LEFT_S, 2], [EQUALS_S, 61], [RIGHT_S, 82]] as const) {
       expect(lerpKeys(keys, first - 1)).toBe(0);
       expect(lerpKeys(keys, first)).toBeGreaterThan(0);
