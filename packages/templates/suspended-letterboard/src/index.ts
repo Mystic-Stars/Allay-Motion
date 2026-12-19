@@ -2,83 +2,139 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { hangingAt, SEG, suspension } from './layout';
+import { makeLabel } from './label';
+import { BOARD, hangingAt, SEG, suspension } from './layout';
 
-const vertexShader = `varying vec2 p;
-  void main(){p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-const fragmentShader = `varying vec2 p;
-  uniform float halfWidth;
+const vertexShader = `
+  varying vec2 p;
+  void main() {
+    p = position.xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  }`;
+
+// 立边是直角台阶，窄紫边向板内漫射。板外投影的横、纵覆盖率在角上相乘。
+const fragmentShader = `
+  varying vec2 p;
+  uniform vec2 halfSize, labelCenter, glowSize;
   uniform vec3 paper;
-  void main(){
-    vec2 q=abs(p)-vec2(halfWidth,38.5);
-    float d=max(max(q.x,q.y),q.x+q.y+3.);
-    vec3 c=paper+vec3(0.12,0.071,0.145)*exp(-dot(p/vec2(halfWidth*0.61,25.),p/vec2(halfWidth*0.61,25.)));
-    if(d>-6.) c=d<-2.?vec3(0.045,0.006,0.22):vec3(0.009,0.003,0.03);
-    float a=1.;
-    if(d>0.){ c=vec3(0.012,0.007,0.04);a=0.56*exp(-length(max(q,vec2(0.)))/12.); }
-    gl_FragColor=vec4(c,a);
+  uniform sampler2D glow;
+  void main() {
+    vec2 q = abs(p) - halfSize;
+    float edge = max(q.x, q.y);
+    vec3 rgb;
+    float opacity = 1.;
+    if (edge > 0. || min(q.x,q.y) > -2.9) {
+      vec2 w = 1. / (1. + exp(q / 8.1));
+      opacity = w.x * w.y;
+      rgb = vec3(22., 20., 56.);
+    } else if (edge > -2.55) {
+      rgb = vec3(19., 4., 38.);
+    } else if (edge > -5.55) {
+      rgb = vec3(45., 0., 147.);
+    } else {
+      vec2 uv = (p - labelCenter) / glowSize * vec2(1., -1.) + .5;
+      float light = texture2D(glow, uv).r;
+      float rim = exp((edge + 5.55) / 12.);
+      rgb = paper + vec3(-2., 0., 21.) * rim + light * vec3(180., 181., 171.);
+    }
+    gl_FragColor = sRGBTransferEOTF(vec4(min(rgb / 255., vec3(1.)), opacity));
     #include <colorspace_fragment>
   }`;
-const chainShader = `varying vec2 p;
-  uniform float lengthPx;
-  void main(){
-    float x=abs(p.x*8.);
-    float y=mod((p.y+0.5)*lengthPx,20.);
-    if(x>6.||(x<2.&&y>6.&&y<14.)||(x>2.&&(y<3.||y>17.))) discard;
-    vec3 c=p.x<0.&&y<16.?vec3(0.1,0.15,0.29):vec3(0.023,0.036,0.095);
-    gl_FragColor=vec4(c,1.);
+
+// 交替的正面环、侧面环及后方淡蓝投影。相位从板顶算起，卷起时链节随板穿过画边。
+const chainShader = `
+  varying vec2 p;
+  uniform float lengthPx, pitch;
+  void main() {
+    float cell = pitch / 6.;
+    float x = p.x / cell;
+    float y = mod((p.y + .5) * lengthPx / cell + 2., 6.);
+    float ax = abs(x);
+    float a = 1.;
+    vec3 rgb;
+    if (ax < .5 && (y < 1. || y >= 4.)) {
+      rgb = y < 1. || y >= 5. ? vec3(48., 59., 101.) : vec3(72., 86., 124.);
+    } else if (ax < 1.5 && y < 4. && (ax >= .5 || y < 1. || y >= 3.)) {
+      rgb = x > .5 || y >= 3. ? vec3(86., 101., 140.) : vec3(68., 80., 119.);
+    } else {
+      a = .29 * exp(-.092 * x * x);
+      rgb = vec3(28., 51., 126.);
+    }
+    gl_FragColor = sRGBTransferEOTF(vec4(rgb / 255., a));
     #include <colorspace_fragment>
   }`;
 
 const template: TemplateModule = {
-  async setup(ctx) {
+  setup(ctx) {
     const { THREE, params, stage, scene } = ctx;
     const d = refDurations(SEG);
     const win = overlayWindows(stage.fps, num(params.inDuration, d.inDuration), num(params.hold, d.hold), num(params.outDuration, d.outDuration));
-    const text = str(params.line, '').trim();
-    const label = text ? ctx.text.create({ text, align: 'center', size: 4.28, font: fontOf(params.font) }) : null;
-    const width = Math.max(160, 100 + (label?.width ?? 0));
+    const label = makeLabel(ctx, str(params.line, '').trim().replace(/[\r\n]/g, ' '), fontOf(params.font));
+    const width = Math.max(160, 102.4 + label.width);
     const fit = Math.min(3 * num(params.scale, 1), stage.width * 0.8 / width);
-    const root = new THREE.Group(), plate = new THREE.Group();
+    const root = new THREE.Group();
+    const plate = new THREE.Group();
     root.scale.setScalar(fit);
     root.position.y = stage.height / 2;
     scene.add(root);
     root.add(plate);
-    const geometry = new THREE.PlaneGeometry(width + 96, 173);
-    const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false,
-      uniforms: { halfWidth: { value: width / 2 }, paper: { value: new THREE.Color(rgbOf(params.back, '#17091C')) } } });
-    plate.add(new THREE.Mesh(geometry, material));
-    if (label) {
-      label.object.position.set(2, 0, 2);
-      plate.add(label.object);
-    }
-    const link = new THREE.PlaneGeometry(1, 1);
+    // 着色器在 sRGB 字节值上混色，最后统一转到线性空间。
+    const back = Number.parseInt(rgbOf(params.back, '#1C0820').slice(1), 16);
+    const color = new THREE.Vector3(back >> 16, (back >> 8) & 255, back & 255);
+    const geometry = new THREE.PlaneGeometry(width + 96, BOARD.height + 96);
+    const material = new THREE.ShaderMaterial({
+      vertexShader, fragmentShader, transparent: true, depthWrite: false,
+      uniforms: {
+        halfSize: { value: new THREE.Vector2(width / 2, BOARD.height / 2) },
+        paper: { value: color },
+        glow: { value: label.glow },
+        glowSize: { value: label.glowSize },
+        labelCenter: { value: label.center },
+      },
+    });
+    plate.add(new THREE.Mesh(geometry, material), label.group);
+    const link = new THREE.PlaneGeometry(72, 1);
     const chains = [-1, 1].map((side) => {
       const lengthPx = { value: 1 };
-      const ink = new THREE.ShaderMaterial({ vertexShader, fragmentShader: chainShader, uniforms: { lengthPx } });
+      const ink = new THREE.ShaderMaterial({
+        vertexShader, fragmentShader: chainShader, transparent: true, depthWrite: false,
+        uniforms: { lengthPx, pitch: { value: BOARD.pitch } },
+      });
       const chain = new THREE.Mesh(link, ink);
+      chain.renderOrder = -1;
       root.add(chain);
       return { chain, ink, side, lengthPx };
     });
-    if (typeof params.sound === 'string') for (const f of [27, 612]) ctx.audio.cue(params.sound, timeAtRef(f, win, SEG), { gain: num(params.volume, 0.3) });
+    if (typeof params.sound === 'string') {
+      for (const f of [27, 612]) ctx.audio.cue(params.sound, timeAtRef(f, win, SEG), { gain: num(params.volume, 0.3) });
+    }
     return {
       duration: win.duration, cutTime: null,
       update(t) {
         const f = refFrameAt(t, win, SEG);
-        root.visible = f > 7 && f < 621 && Math.min(t, win.duration - t) * stage.fps > 0.5;
         const pose = hangingAt(f, num(params.rope, 56), num(params.swing, 0));
-        plate.position.set(pose.x, -pose.top - 38.5 * pose.scale, 0);
+        root.visible = pose.visible && Math.min(t, win.duration - t) * stage.fps > 0.5;
+        plate.position.set(pose.x, -pose.top - BOARD.height / 2 * pose.scale, 0);
         plate.scale.setScalar(pose.scale);
+        label.center.y = -0.35 - pose.labelOffset;
+        label.group.position.set(label.center.x, label.center.y, 2);
         for (const { chain, side, lengthPx } of chains) {
           const { dx, dy, x, y } = suspension(pose, width, side);
           chain.visible = dy > 0;
-          lengthPx.value = Math.hypot(dx, dy);
+          const span = Math.hypot(dx, dy);
+          lengthPx.value = span / pose.scale;
           chain.position.set(x, y, -1);
-          chain.scale.set(16, lengthPx.value, 1);
+          chain.scale.set(pose.scale, span, 1);
           chain.rotation.z = Math.atan2(dx, dy);
         }
       },
-      dispose() { geometry.dispose(); material.dispose(); link.dispose(); for (const { ink } of chains) ink.dispose(); },
+      dispose() {
+        label.glow.dispose();
+        geometry.dispose();
+        material.dispose();
+        link.dispose();
+        for (const { ink } of chains) ink.dispose();
+      },
     };
   },
 };
