@@ -1,6 +1,7 @@
 // 导出任务（docs/code-editing-and-mcp-plan.md H7）：导出是一个有编号、状态、进度、可以取消的任务，
 // 由带类型的命令启动、查询、取消（exportCommands，经注册表的 dispatch 执行）。导出对话框只是任务的一个观察者，
 // 将来的可选模块（如 MCP）也只经这三个命令。一次只跑一个任务（导出是模态的，5.1）。
+import { shaderIssueSchema } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { create } from 'zustand';
@@ -74,7 +75,7 @@ export const ExportTaskSnapshotSchema = z.strictObject({
       peakNormalized: z.boolean(),
     })
     .nullable(),
-  error: z.strictObject({ code: z.enum(EXPORT_ERROR_CODES), detail: z.string(), frame: z.int().nullable() }).nullable(),
+  error: z.strictObject({ code: z.enum(EXPORT_ERROR_CODES), detail: z.string(), frame: z.int().nullable(), shaderIssue: shaderIssueSchema.optional() }).nullable(),
 });
 export type ExportTaskSnapshot = z.infer<typeof ExportTaskSnapshotSchema>;
 
@@ -103,7 +104,7 @@ function finishedOutcome(id: string, outcome: ExportOutcome): void {
     const { kind: _kind, ...result } = outcome;
     patch(id, { status: 'done', progress: 1, etaSeconds: 0, result });
   } else if (outcome.kind === 'failed') {
-    patch(id, { status: 'failed', etaSeconds: null, error: { code: outcome.error.code, detail: outcome.error.detail, frame: outcome.frame } });
+    patch(id, { status: 'failed', etaSeconds: null, error: { code: outcome.error.code, detail: outcome.error.detail, frame: outcome.frame, ...(outcome.shaderIssue && { shaderIssue: outcome.shaderIssue }) } });
   } else {
     patch(id, { status: 'canceled', etaSeconds: null });
   }
@@ -158,7 +159,7 @@ export function startExportTask(input: ExportTaskStartInput): string {
   useUiStore.getState().setExporting(true);
   // 导出是模态的：预览停下来
   useTransportStore.getState().setPlaying(false);
-  const run = new ExportRun({ template, params, output, preset, quality, shutterAngle, key, suggestedName: fileName }, (p: ExportProgress) =>
+  const run = new ExportRun({ shader: project.shader, template, params, output, preset, quality, shutterAngle, key, suggestedName: fileName }, (p: ExportProgress) =>
     patch(id, { status: p.stage, written: p.written, total: p.total, progress: p.total > 0 ? p.written / p.total : 0, etaSeconds: p.etaSeconds }),
   );
   const finished = run.run().then(

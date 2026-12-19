@@ -29,6 +29,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { PRESET_KEY, PRESET_STATE_KEYS, presetState, useEnsureExportInfo, useExportInfo } from './exportInfo';
 import { ExportAllay, ExportProgressPage, ExportResultPage } from './ExportPages';
 import { formatBytes } from './labels';
+import { ShaderIssue } from '../shaders/ShaderIssue';
 import { coverCheck, QUALITY_SUBFRAMES, type CoverResult, type QualityLevel } from './exportRunner';
 import { defaultFileName, useExportTasks } from './exportTasks';
 
@@ -130,7 +131,7 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
   const cover = useCoverCheck(saved.quality, saved.shutterAngle);
 
   const presetOk = state(preset) === 'ok';
-  const canStart = presetOk && template !== null && info !== null && info.available;
+  const canStart = presetOk && template !== null && info !== null && info.available && !(cover && cover !== 'checking' && cover.kind === 'shader-failed');
 
   const start = async () => {
     setError(null);
@@ -394,10 +395,11 @@ function KeyColorRow({ value, onChange }: { value: string; onChange(v: string): 
 function useCoverCheck(quality: QualityLevel, shutterAngle: number): CoverResult | 'checking' | null {
   const template = useProjectStore((s) => s.template);
   const params = useProjectStore((s) => s.params);
+  const shader = useProjectStore((s) => s.shader);
   const output = useProjectStore((s) => s.output);
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
   const [result, setResult] = useState<CoverResult | 'checking' | null>(null);
-  const key = useMemo(() => ({ template, params, output, quality, shutterAngle }), [template, params, output, quality, shutterAngle]);
+  const key = useMemo(() => ({ template, params, output, shader, quality, shutterAngle }), [template, params, output, shader, quality, shutterAngle]);
   useEffect(() => {
     if (!key.template || !ready) {
       setResult(null);
@@ -406,7 +408,7 @@ function useCoverCheck(quality: QualityLevel, shutterAngle: number): CoverResult
     const ctrl = new AbortController();
     setResult('checking');
     const timer = setTimeout(() => {
-      void coverCheck({ template: key.template!, params: key.params, output: key.output, quality: key.quality, shutterAngle: key.shutterAngle }, ctrl.signal).then((r) => {
+      void coverCheck({ shader: key.shader, template: key.template!, params: key.params, output: key.output, quality: key.quality, shutterAngle: key.shutterAngle }, ctrl.signal).then((r) => {
         if (!ctrl.signal.aborted) setResult(r);
       });
     }, 250);
@@ -471,6 +473,9 @@ function CoverLine({ cover }: { cover: CoverResult | 'checking' | null }) {
         {t('export.cover.checking')}
       </span>
     );
+  }
+  if (cover.kind === 'shader-failed') {
+    return <div data-testid="export-cover" data-state="shader-failed"><ShaderIssue issue={cover.issue} /></div>;
   }
   if (cover.kind === 'overlay') {
     return (

@@ -3,7 +3,8 @@
 // 取消就终止导出 Worker 并让主进程杀掉 FFmpeg、删除 .partial。
 // 这里只管“跑一次导出”；任务的编号、状态、命令在 exportTasks.ts。
 import { frameCount } from '@allay/engine/frames';
-import type { FrameQuality, OutputSettings, ParamValues } from '@allay/template-sdk';
+import { loadShader } from '../../engine-host/shaders';
+import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type OutputSettings, type ParamValues } from '@allay/template-sdk';
 import type { ExportFailure, ExportPreset } from '../../../shared/export';
 import { EngineHost, EngineUnresponsiveError } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
@@ -20,6 +21,7 @@ export type QualityLevel = keyof typeof QUALITY_SUBFRAMES;
 
 export interface ExportRequest {
   template: TemplateSource;
+  shader?: ShaderSettings;
   params: ParamValues;
   output: OutputSettings;
   preset: ExportPreset;
@@ -60,7 +62,7 @@ export interface ExportDone {
   peakNormalized: boolean;
 }
 
-export type ExportOutcome = ExportDone | { kind: 'canceled' } | { kind: 'failed'; error: ExportFailure; frame: number | null };
+export type ExportOutcome = ExportDone | { kind: 'canceled' } | { kind: 'failed'; error: ExportFailure; frame: number | null; shaderIssue?: ShaderIssue };
 
 /**
  * 每写完一帧后调用的闸门，只给自动化测试用（test-hooks 里的 pauseExportAfter）：让导出停在确定的一帧上，
@@ -101,6 +103,15 @@ export function minAlpha(pixels: Uint8Array): number {
   return min;
 }
 
+/** 正式导出与剪辑点检查都重读本地内容。预览缓存不能掩盖已被删除、替换的包。 */
+async function loadForExport(host: EngineHost, req: Pick<ExportRequest, 'shader' | 'template' | 'params' | 'output'>) {
+  const shader = await loadShader(req.shader, true);
+  if (shader?.settings.enabled && !shader.data) throw Object.assign(new Error('missing'), { shaderIssue: { code: 'missing' } });
+  const loaded = await host.load({ manifest: req.template.manifest, code: req.template.code, params: req.params, output: req.output, resourceStamp: loadStamp(req.template.assets), shader });
+  if (loaded.shaderIssue) throw Object.assign(new Error(loaded.shaderIssue.code), { shaderIssue: loaded.shaderIssue });
+  return loaded;
+}
+
 export class ExportRun {
   private canceled = false;
   private resolveCanceled!: () => void;
@@ -138,7 +149,7 @@ export class ExportRun {
       const host = await EngineHost.create({ mode: 'export', resolveResource: createResolver(() => assets), strictDeterminism: import.meta.env.DEV });
       this.host = host;
       if (this.canceled) return { kind: 'canceled' };
-      const loaded = await host.load({ manifest: req.template.manifest, code: req.template.code, params: req.params, output: req.output, resourceStamp: loadStamp(assets) });
+      const loaded = await loadForExport(host, req);
       const total = frameCount(loaded.duration, req.output.fps);
       const cutFrame = loaded.cutTime === null ? null : Math.round(loaded.cutTime * req.output.fps);
 
@@ -219,6 +230,8 @@ export class ExportRun {
     } catch (error) {
       if (this.canceled) return { kind: 'canceled' };
       if (this.jobId) await window.allay.export.cancel(this.jobId).catch(() => undefined);
+      const issue = shaderIssueOf(error);
+      if (issue) return { kind: 'failed', error: { code: 'shader-failed', detail: JSON.stringify(issue) }, frame, shaderIssue: issue };
       const code = error instanceof EngineUnresponsiveError ? 'template-unresponsive' : 'template-failed';
       return { kind: 'failed', error: { code, detail: error instanceof Error ? error.message : String(error) }, frame };
     } finally {
@@ -228,26 +241,27 @@ export class ExportRun {
   }
 }
 
-export type CoverResult = { kind: 'overlay' } | { kind: 'checked'; cutFrame: number; minAlpha: number };
+export type CoverResult = { kind: 'shader-failed'; issue: ShaderIssue } | { kind: 'overlay' } | { kind: 'checked'; cutFrame: number; minAlpha: number };
 
 /**
  * 遮盖检查（5.8）：按输出分辨率、所选画质和快门角渲染剪辑点那一帧（直通 alpha），返回最小 alpha。
  * 不到 255 就在对话框里警告，但不阻止导出。叠加层模板没有剪辑点。
  */
-export async function coverCheck(req: Pick<ExportRequest, 'template' | 'params' | 'output' | 'quality' | 'shutterAngle'>, signal: AbortSignal): Promise<CoverResult | null> {
+export async function coverCheck(req: Pick<ExportRequest, 'shader' | 'template' | 'params' | 'output' | 'quality' | 'shutterAngle'>, signal: AbortSignal): Promise<CoverResult | null> {
   const assets = req.template.assets;
   const host = await EngineHost.create({ mode: 'export', resolveResource: createResolver(() => assets), strictDeterminism: import.meta.env.DEV });
   const abort = () => host.dispose();
   signal.addEventListener('abort', abort);
   try {
     if (signal.aborted) return null;
-    const loaded = await host.load({ manifest: req.template.manifest, code: req.template.code, params: req.params, output: req.output, resourceStamp: loadStamp(assets) });
+    const loaded = await loadForExport(host, req);
     if (loaded.cutTime === null) return { kind: 'overlay' };
     const cutFrame = Math.round(loaded.cutTime * req.output.fps);
     const pixels = await host.renderFrame(cutFrame, { subframes: QUALITY_SUBFRAMES[req.quality], shutterAngle: req.shutterAngle });
     return signal.aborted ? null : { kind: 'checked', cutFrame, minAlpha: minAlpha(pixels) };
-  } catch {
-    return null;
+  } catch (error) {
+    const issue = shaderIssueOf(error);
+    return !signal.aborted && issue ? { kind: 'shader-failed', issue } : null;
   } finally {
     signal.removeEventListener('abort', abort);
     host.dispose();
