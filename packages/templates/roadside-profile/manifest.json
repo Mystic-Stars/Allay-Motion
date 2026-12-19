@@ -1,0 +1,456 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.roadside-profile",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "路亭人物牌",
+    "en": "Roadside Profile"
+  },
+  "description": {
+    "zh-CN": "金色亮相切换至蓝色档案，等级和四项属性依次增长。",
+    "en": "A gold introduction cuts to a blue profile with a level counter and four animated stats."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "玩家",
+        "en": "Player"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "支援",
+        "en": "SUPPORT"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "intro",
+      "type": "text",
+      "label": {
+        "zh-CN": "开场字",
+        "en": "Opening text"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "旅",
+        "en": "GO"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "classes",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业标题",
+        "en": "Classes heading"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "职业",
+        "en": "CLASSES"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "skills",
+      "type": "text",
+      "label": {
+        "zh-CN": "技能标题",
+        "en": "Skills heading"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "技能",
+        "en": "SKILLS"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "role1",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 1",
+        "en": "Class 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "支援",
+        "en": "SUPPORT"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "role2",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 2",
+        "en": "Class 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "建造",
+        "en": "BUILDER"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "role3",
+      "type": "text",
+      "label": {
+        "zh-CN": "职业 3",
+        "en": "Class 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "游侠",
+        "en": "RANGER"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "stat1",
+      "type": "text",
+      "label": {
+        "zh-CN": "属性名 1",
+        "en": "Stat 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "战斗",
+        "en": "FIGHTING"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "stat2",
+      "type": "text",
+      "label": {
+        "zh-CN": "属性名 2",
+        "en": "Stat 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "移动",
+        "en": "MOVEMENT"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "stat3",
+      "type": "text",
+      "label": {
+        "zh-CN": "属性名 3",
+        "en": "Stat 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "勇气",
+        "en": "COURAGE"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "stat4",
+      "type": "text",
+      "label": {
+        "zh-CN": "属性名 4",
+        "en": "Stat 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "智力",
+        "en": "INTELLIGENCE"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "level",
+      "type": "integer",
+      "label": {
+        "zh-CN": "等级",
+        "en": "Level"
+      },
+      "group": "content",
+      "default": 34,
+      "min": 0,
+      "max": 99
+    },
+    {
+      "key": "value1",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性值 1",
+        "en": "Stat value 1"
+      },
+      "group": "content",
+      "default": 80,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "value2",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性值 2",
+        "en": "Stat value 2"
+      },
+      "group": "content",
+      "default": 50,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "value3",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性值 3",
+        "en": "Stat value 3"
+      },
+      "group": "content",
+      "default": 100,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "value4",
+      "type": "integer",
+      "label": {
+        "zh-CN": "属性值 4",
+        "en": "Stat value 4"
+      },
+      "group": "content",
+      "default": 25,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Title color"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#FFDF27"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
+      "key": "solid",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.4666666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 6.366666666666666,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6166666666666667,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "透明底",
+        "en": "Transparent"
+      },
+      "params": {}
+    },
+    {
+      "key": "solid",
+      "name": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "params": {
+        "solid": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
