@@ -19,7 +19,7 @@ import { previewAudio } from '../../audio/app-audio';
 import { importSounds, prepareSound, removeImportedSound, useSoundLibraryStore } from '../../audio/sound-library';
 import { thumbnails } from '../thumbnails/thumbnails';
 import { useGameLangTables } from '../structure-editor/item-names';
-import { BLOCK_GROUPS, buildBlockEntries, buildItemEntries, ITEM_GROUPS } from './picker-catalog';
+import { BLOCK_GROUPS, buildBlockEntries, buildItemEntries, ITEM_GROUPS, sourceGroups } from './picker-catalog';
 
 /**
  * 选择器的完整清单（docs/03-assets.md 3.7.2）：资源栈一变就向主进程重新要（主进程按 stamp 缓存），
@@ -208,9 +208,18 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
   const structures = useStructureServices(stamp);
   const skins = useSkinServices();
   const catalog = usePickerCatalog(stamp);
+  const layers = useResourceStore((s) => s.state?.layers);
   const value = useMemo<EditorServices>(() => {
-    const blockGroups: CatalogGroup[] = BLOCK_GROUPS.map((key) => ({ key, label: t(`editor.picker.groups.${key}`) }));
-    const itemGroups: CatalogGroup[] = ITEM_GROUPS.map((key) => ({ key, label: t(`editor.picker.groups.${key}`) }));
+    // 原版的组在前；资源包、默认包新增的按来源层各成一组，最上面的包在前、默认包垫底（docs/03-assets.md 3.7.2）
+    const builtinLabel = t('editor.picker.groups.defaultPack');
+    const blockGroups: CatalogGroup[] = [
+      ...BLOCK_GROUPS.map((key) => ({ key, label: t(`editor.picker.groups.${key}`) })),
+      ...sourceGroups(catalog.blocks, layers ?? [], builtinLabel),
+    ];
+    const itemGroups: CatalogGroup[] = [
+      ...ITEM_GROUPS.map((key) => ({ key, label: t(`editor.picker.groups.${key}`) })),
+      ...sourceGroups(catalog.items, layers ?? [], builtinLabel),
+    ];
     return {
       t: (key, vars) => t(`editor.${key}`, vars ?? {}),
       locale: i18n.language,
@@ -266,6 +275,6 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
         </div>
       ),
     };
-  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, spatial, userFonts, importFont, structures, skins, catalog]);
+  }, [t, i18n.language, fps, hasAssets, stamp, recent, soundEvents, soundsLoading, spatial, userFonts, importFont, structures, skins, catalog, layers]);
   return <EditorProvider value={value}>{children}</EditorProvider>;
 }

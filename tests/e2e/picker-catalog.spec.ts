@@ -1,7 +1,8 @@
 // T-PICK-E2E 物品、方块选择器的完整清单（docs/03-assets.md 3.7.2）：假原版 jar 里的物品定义、方块状态和语言文件
 // （测试脚本现拼的 JSON 和纯色色块，不是原版文件）。选择器列出资源栈里的全部物品和方块，名字取语言表，
 // 盾牌、旗帜这种按实体渲染画的物品、箱子这种方块实体都有缩略图；打开上千项的选择器时主线程没有长任务。
-import { writeFileSync } from 'node:fs';
+// 资源包新增的物品和方块、默认包（命名空间 allay）的物品各成一栏，标明来源；没有原版素材时原版条目显示黑紫缺失贴图，默认包的照样画。
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { makeCatalogGame, solidPng, type ZipEntrySpec } from '../unit/helpers/resource-fixtures';
@@ -65,15 +66,45 @@ function gameEntries(): ZipEntrySpec[] {
   return out;
 }
 
-async function pickerScenario(run: (page: Page) => Promise<void>) {
+/** 资源包的文件夹名（文件夹资源包的显示名取它） */
+const PACK_NAME = 'Ruby Pack';
+
+/** 文件夹资源包：新增一个物品 rubypack:ruby、一个方块 rubypack:ruby_block（测试现拼的 JSON 和纯色色块） */
+function writeRubyPack(root: string): void {
+  const files: Record<string, string | Uint8Array> = {
+    'pack.mcmeta': JSON.stringify({ pack: { pack_format: 46, description: 'test pack' } }),
+    'assets/rubypack/textures/item/ruby.png': solidPng('#d02040'),
+    'assets/rubypack/textures/block/ruby_block.png': solidPng('#a01030'),
+    'assets/rubypack/items/ruby.json': JSON.stringify({ model: { type: 'minecraft:model', model: 'rubypack:item/ruby' } }),
+    'assets/rubypack/models/item/ruby.json': JSON.stringify({ parent: 'minecraft:builtin/generated', textures: { layer0: 'rubypack:item/ruby' } }),
+    'assets/rubypack/models/block/ruby_block.json': JSON.stringify({ textures: { all: 'rubypack:block/ruby_block', particle: 'rubypack:block/ruby_block' }, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map((f) => [f, { texture: '#all', cullface: f }])) }] }),
+    'assets/rubypack/blockstates/ruby_block.json': JSON.stringify({ variants: { '': { model: 'rubypack:block/ruby_block' } } }),
+    'assets/rubypack/lang/en_us.json': JSON.stringify({ 'item.rubypack.ruby': 'Ruby', 'block.rubypack.ruby_block': 'Block of Ruby' }),
+    'assets/rubypack/lang/zh_cn.json': JSON.stringify({ 'item.rubypack.ruby': '红宝石', 'block.rubypack.ruby_block': '红宝石块' }),
+  };
+  for (const [rel, data] of Object.entries(files)) {
+    const file = join(root, rel);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, data);
+  }
+}
+
+async function pickerScenario(run: (page: Page) => Promise<void>, opts: { vanilla?: boolean; pack?: boolean } = {}) {
+  const vanilla = opts.vanilla ?? true;
   test.setTimeout(150000);
   const dir = makeUserDataDir();
   const appData = join(dir, 'fake-appdata');
-  makeCatalogGame(join(appData, '.minecraft'), '26.1.2', '2026-03-01T00:00:00+00:00', gameEntries());
-  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true }, resources: { vanilla: { consent: true, enabled: true, dir: null }, packs: [] } }));
+  if (vanilla) makeCatalogGame(join(appData, '.minecraft'), '26.1.2', '2026-03-01T00:00:00+00:00', gameEntries());
+  const packs: unknown[] = [];
+  if (opts.pack) {
+    const root = join(dir, PACK_NAME);
+    writeRubyPack(root);
+    packs.push({ id: 'folder:6b6b6b6b-0000-4000-8000-0000000000a1', name: PACK_NAME, source: { kind: 'folder', path: root }, enabled: true });
+  }
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true }, resources: { vanilla: { consent: vanilla, enabled: true, dir: null }, packs } }));
   const { app, page } = await launchApp(dir, { ALLAY_E2E_GAME_APPDATA: appData, ALLAY_E2E_PROJECT_PATH: join(dir, 'picker.allay') });
   try {
-    await expect.poll(() => page.evaluate(() => window.__allayTest!.resourceState()?.detecting === false && window.__allayTest!.resourceState()?.hasAssets === true), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => page.evaluate((want) => window.__allayTest!.resourceState()?.detecting === false && window.__allayTest!.resourceState()?.hasAssets === want, vanilla || !!opts.pack), { timeout: 30_000 }).toBe(true);
     await ready(page);
     await dispatch(page, 'animNew', { blank: true, duration: 1, output: { width: 216, height: 216, fps: 24 } });
     await run(page);
@@ -193,3 +224,81 @@ test('T-PICK-E2E-3 打开上千项的物品选择器、滚动和搜索：主线�
   });
 });
 
+test('T-PICK-E2E-4 资源包新增的物品和方块、默认包的物品各成一栏：最上面的资源包在前、默认包垫底，格子的提示写着来自哪个包', async () => {
+  await pickerScenario(
+    async (page) => {
+      // 方块选择器：资源包新增的方块单独一栏；默认包没有方块，不列这一栏
+      // （放在最前面：后面滚完上千项排进去的物品缩略图会让方块的缩略图等很久）
+      await dispatch(page, 'animAddLayer', { type: 'block' });
+      await page.getByTestId('anim-layer-block').click();
+      await search(page).fill('rubypack');
+      const block = page.getByTestId('pick-rubypack:ruby_block');
+      await expect(block).toHaveAttribute('aria-label', '红宝石块');
+      await expect(block).toHaveAttribute('data-source', PACK_NAME);
+      await expect(block.locator('img')).toHaveCount(1, { timeout: 15_000 });
+      await expect(pickerList(page).getByText('默认资源包', { exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      // 新加的图层是选中的那个：下面看物品选择器
+      await dispatch(page, 'animAddLayer', { type: 'item' });
+      const trigger = page.getByTestId('anim-layer-item');
+      await trigger.click();
+      const list = pickerList(page);
+      // 资源包和默认包新增的在原版的组后面；名字取资源包自己的语言文件
+      await search(page).fill('红宝石');
+      const ruby = page.getByTestId('pick-rubypack:ruby');
+      await expect(ruby).toHaveAttribute('aria-label', '红宝石');
+      await expect(ruby).toHaveAttribute('data-source', PACK_NAME);
+      await expect(ruby).toHaveAttribute('title', `红宝石\nrubypack:ruby\n${PACK_NAME}`);
+      await expect(list.getByText(PACK_NAME, { exact: true })).toBeVisible();
+      await expect(ruby.locator('img')).toHaveCount(1, { timeout: 15_000 });
+      await search(page).fill('allay:');
+      const soul = page.getByTestId('pick-allay:dungeons/icons/soul');
+      await expect(soul).toHaveAttribute('aria-label', '灵魂（暗）');
+      await expect(soul).toHaveAttribute('data-source', '默认资源包');
+      await expect(list.getByText('默认资源包', { exact: true })).toBeVisible();
+      await expect(soul.locator('img')).toHaveCount(1, { timeout: 15_000 });
+      // 不搜索时：组头的顺序是原版的组……资源包、默认包
+      await search(page).fill('');
+      // 虚拟滚动只渲染看得见的几行：一路往下滚，按出现的先后记下组头
+      const seen: string[] = [];
+      const collect = async () => {
+        for (const t of await list.locator('div.h-6').allTextContents()) if (!seen.includes(t.trim())) seen.push(t.trim());
+      };
+      await list.hover();
+      await collect();
+      for (let i = 0; i < 120 && !seen.includes('默认资源包'); i++) {
+        await page.mouse.wheel(0, 400);
+        await page.waitForTimeout(30);
+        await collect();
+      }
+      expect(seen.indexOf(PACK_NAME)).toBeGreaterThanOrEqual(0);
+      expect(seen.indexOf(PACK_NAME)).toBeLessThan(seen.indexOf('默认资源包'));
+      // 选中默认包的物品，图层用上
+      await search(page).fill('附魔点');
+      await page.getByTestId('pick-allay:dungeons/icons/enchant_point').click();
+      await expect(trigger).toHaveText('附魔点');
+    },
+    { pack: true },
+  );
+});
+
+test('T-PICK-E2E-5 没有原版素材：原版条目显示黑紫缺失贴图，默认包的物品照样画出来', async () => {
+  await pickerScenario(
+    async (page) => {
+      await dispatch(page, 'animAddLayer', { type: 'item' });
+      await page.getByTestId('anim-layer-item').click();
+      await expect(page.getByTestId('picker-no-assets')).toBeVisible();
+      // 应用目录里的原版物品（没有原版层时清单只剩目录）：画不出来，显示缺失贴图；触发按钮上的当前物品也是
+      await expect(page.getByTestId('anim-layer-item').locator('[data-missing-texture]')).toHaveCount(1);
+      await search(page).fill('钻石剑');
+      const sword = page.getByTestId('pick-minecraft:diamond_sword');
+      await expect(sword.locator('[data-missing-texture]')).toHaveCount(1);
+      await expect(sword.locator('img')).toHaveCount(0);
+      await search(page).fill('灵魂');
+      const soul = page.getByTestId('pick-allay:dungeons/icons/soul_lit');
+      await expect(soul).toHaveAttribute('data-source', '默认资源包');
+      await expect(soul.locator('img')).toHaveCount(1, { timeout: 15_000 });
+    },
+    { vanilla: false },
+  );
+});
