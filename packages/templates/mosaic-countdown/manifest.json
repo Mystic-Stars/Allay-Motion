@@ -19,7 +19,7 @@
   "params": [
     {"key":"descending","type":"boolean","label":{"zh-CN":"点阵倒数","en":"Dotted countdown"},"group":"content","default":false},
     {"key":"start","type":"integer","label":{"zh-CN":"拍数","en":"Beats"},"group":"content","default":3,"min":1,"max":10},
-    {"key":"finish","type":"text","label":{"zh-CN":"结束词","en":"Finish"},"group":"content","default":{"zh-CN":"出发","en":"GO"},"maxLength":40},
+    {"key":"finish","type":"text","label":{"zh-CN":"结束词","en":"Finish"},"group":"content","default":"GO","maxLength":40},
     {"key":"dotSize","type":"integer","label":{"zh-CN":"点格宽","en":"Dot size"},"group":"content","default":8,"min":3,"max":14},
     {"key":"flash","type":"boolean","label":{"zh-CN":"收尾闪光","en":"Final flash"},"group":"content","default":true},
     {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
