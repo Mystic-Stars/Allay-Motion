@@ -105,13 +105,16 @@ describe('T-ENG-CLIP-4 材质与重载', () => {
       expect(fragmentShader).toContain('uClipMaskTransform * vec3((p - uClipBounds.xy) / span, 1.0)');
       expect(fragmentShader).toContain('texture2D(uClipMask, maskUv).a');
       const texture = uniforms.uClipMask!.value as InstanceType<typeof THREE.Texture>;
-      expect(texture).toBe(displayTexture(mask));
-      expect(texture === mask).toBe(!interpolate);
-      const release = vi.spyOn(texture, 'dispose');
+      const display = displayTexture(mask);
+      expect(display === mask).toBe(!interpolate);
+      expect(texture === display).toBe(interpolate);
+      expect(texture.image).toMatchObject({ width: 1, height: 1 });
+      const release = vi.spyOn(display, 'dispose');
       const { width, height, data } = texture.image as { width: number; height: number; data: Uint8Array };
-      // 只编译一次，按 Three 上传 uniform 的时机读取矩阵。插值贴图已经是一帧，不能再缩放一次。
+      // 只编译一次，按 Three 上传 uniform 的时机先取贴图后取矩阵。单帧不能再缩放一次。
       const sample = (t: number) => {
         resources.applyAnimations(t);
+        expect(uniforms.uClipMask!.value).toBe(texture);
         const transform = uniforms.uClipMaskTransform!.value as InstanceType<typeof THREE.Matrix3>;
         const uv = new THREE.Vector2(0.25, 0.75).applyMatrix3(transform);
         const x = uv.x * width;
@@ -122,6 +125,106 @@ describe('T-ENG-CLIP-4 材质与重载', () => {
       expect([0, 0.05, 0.1, 0.3, 0.2, 0.4, 0.15].map(sample)).toEqual([128, 128, 127, 255, 0, 128, 127]);
       clips.dispose();
       expect(release).not.toHaveBeenCalled();
+    } finally {
+      clips.dispose();
+      resources.dispose();
+    }
+  });
+
+  it('非插值多行图集只用当前帧生成 mipmap，线性放大不混入相邻帧，同帧复用缓冲', async () => {
+    // 每帧 3×2，四帧分两行。第一帧底边是 127，下方相邻帧是 255，跨帧线性采样会把 127 抬过阈值。
+    const pixels = new Uint8Array(6 * 4 * 4);
+    const rows = [[0, 11], [127, 12], [255, 21], [128, 22]];
+    for (const [y, row] of rows.entries()) for (let x = 0; x < 6; x++) {
+      pixels[(y * 6 + x) * 4 + 3] = row[Math.floor(x / 3)]!;
+    }
+    const resources = new EngineResources(async () => ({
+      kind: 'rgba' as const, width: 6, height: 4, data: pixels,
+      mcmeta: JSON.stringify({ animation: { width: 3, height: 2, frames: [0, 3, 1, 2], frametime: 2 } }),
+    }), () => undefined);
+    const clips = new Clipper(stage, () => true);
+    try {
+      const atlas = await resources.texture('test:linear_mask', () => undefined, false, 'linear');
+      if (!atlas) throw new Error('缺少测试图集');
+      const original = vi.spyOn(atlas, 'dispose');
+      const bind = (mask = atlas) => {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+        clips.clip(mesh, { ...rect, mask });
+        return compile(mesh.material).uniforms;
+      };
+      const a = bind(), b = bind();
+      const frame = a.uClipMask!.value as InstanceType<typeof THREE.DataTexture>;
+      const release = vi.spyOn(frame, 'dispose');
+      expect(frame).not.toBe(atlas);
+      expect(frame.image).toMatchObject({ width: 3, height: 2 });
+      expect(frame.magFilter).toBe(THREE.LinearFilter);
+      expect(frame.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+      expect(frame.generateMipmaps).toBe(true);
+      expect([frame.wrapS, frame.wrapT]).toEqual([THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping]);
+      const data = frame.image.data;
+      if (!(data instanceof Uint8Array)) throw new Error('缺少 RGBA8 缓冲');
+      const sample = (t: number, uniforms: typeof a) => {
+        resources.applyAnimations(t);
+        const transform = uniforms.uClipMaskTransform!.value as InstanceType<typeof THREE.Matrix3>;
+        expect(new THREE.Vector2(0.25, 0.125).applyMatrix3(transform).toArray()).toEqual([0.25, 0.125]);
+        expect(uniforms.uClipMask!.value).toBe(frame);
+        expect(frame.image.data).toBe(data);
+        return Array.from(data).filter((_, i) => i % 4 === 3);
+      };
+      expect(sample(0, a)).toEqual([127, 127, 127, 0, 0, 0]);
+      const version = frame.version;
+      expect(sample(0.05, b)).toEqual([127, 127, 127, 0, 0, 0]);
+      expect(frame.version).toBe(version);
+      expect(sample(0.1, b)).toEqual([22, 22, 22, 21, 21, 21]);
+      expect(frame.version).toBe(version + 1);
+      expect(sample(0.3, a)).toEqual([128, 128, 128, 255, 255, 255]);
+      expect(sample(0.2, b)).toEqual([12, 12, 12, 11, 11, 11]);
+      expect(sample(0.4, a)).toEqual([127, 127, 127, 0, 0, 0]);
+      // Three 克隆时共享 image，但会把 userData 中的类型化数组序列化成普通对象。
+      const clone = atlas.clone();
+      clone.matrixAutoUpdate = false;
+      clone.matrix.setUvTransform(0.5, 0, 0.5, 0.5, 0, 0, 0);
+      const custom = bind(clone);
+      const chosen = custom.uClipMask!.value as InstanceType<typeof THREE.DataTexture>;
+      expect(chosen).not.toBe(frame);
+      expect(chosen.image.data?.[3]).toBe(22);
+      const uv = custom.uClipMaskTransform!.value as InstanceType<typeof THREE.Matrix3>;
+      expect(new THREE.Vector2(0.25, 0.125).applyMatrix3(uv).toArray()).toEqual([0.25, 0.125]);
+      clone.dispose();
+      clips.dispose();
+      expect(release).toHaveBeenCalledOnce();
+      expect(original).not.toHaveBeenCalled();
+    } finally {
+      clips.dispose();
+      resources.dispose();
+    }
+  });
+
+  it('纵向图集整帧复制不翻行，原地更新同一帧时按贴图版本刷新', async () => {
+    const resources = new EngineResources(async () => ({
+      kind: 'rgba' as const, width: 2, height: 4,
+      data: Uint8Array.from([0, 1, 127, 128, 2, 3, 254, 255].flatMap(a => [0, 0, 0, a])),
+      mcmeta: JSON.stringify({ animation: { frametime: 2 } }),
+    }), () => undefined);
+    const clips = new Clipper(stage, () => true);
+    try {
+      const atlas = await resources.texture('test:vertical_mask', () => undefined);
+      if (!(atlas instanceof THREE.DataTexture) || !atlas.image.data) throw new Error('缺少测试图集');
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+      clips.clip(mesh, { ...rect, mask: atlas });
+      const sampler = compile(mesh.material).uniforms.uClipMask!;
+      const sample = () => {
+        const frame = sampler.value as InstanceType<typeof THREE.DataTexture>;
+        return Array.from(frame.image.data!).filter((_, i) => i % 4 === 3);
+      };
+      expect(sample()).toEqual([127, 128, 0, 1]);
+      resources.applyAnimations(0.1);
+      expect(sample()).toEqual([254, 255, 2, 3]);
+      atlas.image.data[3] = 0;
+      atlas.needsUpdate = true;
+      expect(sample()).toEqual([0, 255, 2, 3]);
+      resources.applyAnimations(0);
+      expect(sample()).toEqual([127, 128, 0, 1]);
     } finally {
       clips.dispose();
       resources.dispose();
@@ -234,6 +337,37 @@ describe('T-ENG-CLIP-4 材质与重载', () => {
     expect(shared).toHaveBeenCalledOnce();
     expect(removed).toHaveBeenCalledOnce();
     for (const release of owners) expect(release).not.toHaveBeenCalled();
+  });
+
+  it('材质在数组和单槽之间切换，重载时只还原仍在用的副本', () => {
+    const clips = new Clipper(stage, () => true);
+    const a = new THREE.MeshBasicMaterial(), b = new THREE.MeshBasicMaterial();
+    const next = new THREE.MeshBasicMaterial();
+    const slots = [a, b];
+    const geometry = new THREE.BoxGeometry();
+    const many: InstanceType<typeof THREE.Mesh> = new THREE.Mesh(geometry, slots);
+    const one: InstanceType<typeof THREE.Mesh> = new THREE.Mesh(geometry, a);
+    const swapped: InstanceType<typeof THREE.Mesh> = new THREE.Mesh(geometry, slots);
+    clips.clip(new THREE.Group().add(many, one, swapped), rect);
+    if (!Array.isArray(many.material) || Array.isArray(one.material)) throw new Error('材质形态错误');
+    const copy = many.material[1]!;
+    const release = vi.spyOn(copy, 'dispose');
+    many.material = copy;
+    one.material = [next, one.material, copy];
+    swapped.material = next;
+    clips.dispose();
+    expect(many.material).toBe(b);
+    expect(one.material[0]).toBe(next);
+    expect(one.material[1]).toBe(a);
+    expect(one.material[2]).toBe(b);
+    expect(swapped.material).toBe(next);
+    expect(release).toHaveBeenCalledOnce();
+    expect(slots).toEqual([a, b]);
+    const reload = new Clipper(stage, () => true);
+    reload.clip(many, rect);
+    expect(many.material.customProgramCacheKey()).toBe(b.customProgramCacheKey() + '|clip-rect');
+    reload.dispose();
+    expect(many.material).toBe(b);
   });
 
   it('文字与两种精灵的 setOpacity 跟随裁切副本，保留 crisp，换掉的材质不会被覆写', () => {

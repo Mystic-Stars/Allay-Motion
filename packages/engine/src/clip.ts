@@ -1,6 +1,6 @@
 import type { ClipHandle, ClipOptions, StageInfo } from '@allay/template-sdk';
-import { Mesh, MeshBasicMaterial, Object3D, Texture, Vector4, type Material, type RenderItem } from 'three';
-import { displayTexture } from './resources';
+import { DataTexture, Matrix3, Mesh, MeshBasicMaterial, Object3D, Texture, Vector4, type Material, type RenderItem } from 'three';
+import { displayTexture, textureInfo, type TextureInfo } from './resources';
 
 type Size = Pick<StageInfo, 'width' | 'height'>;
 
@@ -19,11 +19,56 @@ function setBounds(bounds: Vector4, x: number, y: number, width: number, height:
   bounds.set(left, bottom, right, top);
 }
 
+/** 图集上夹紧 UV 仍会串到相邻帧的 mip。只在切帧或源贴图更新时复制当前格，单独生成 mip 链。 */
+function frameMask(atlas: DataTexture, { frameWidth: w, frameHeight: h }: TextureInfo) {
+  const { width, height } = atlas.image;
+  const cols = width / w, rows = height / h;
+  const data = new Uint8Array(w * h * 4);
+  const frame = new DataTexture(data, w, h);
+  const matrix = new Matrix3();
+  // 采样器和矩阵的上传顺序由驱动决定，二者各自读取当前帧。
+  const cell = (offset: number, count: number) => Math.max(0, Math.min(count - 1, Math.round(offset * count)));
+  const column = () => cell(atlas.matrixAutoUpdate ? atlas.offset.x : atlas.matrix.elements[6], cols);
+  const row = () => cell(atlas.matrixAutoUpdate ? atlas.offset.y : atlas.matrix.elements[7], rows);
+  let last = -1, version = -1;
+  return {
+    frame,
+    get value() {
+      const x0 = column(), y0 = row();
+      const index = y0 * cols + x0;
+      if (index !== last || version !== atlas.version) {
+        // image 与 UV 同为底行在前，克隆贴图也共享此缓冲。常见的纵向图集只需复制一次。
+        const pixels = atlas.image.data;
+        if (!(pixels instanceof Uint8Array)) throw new TypeError('expected RGBA8 mask atlas');
+        const chunk = cols === 1 ? data.length : w * 4;
+        let start = (y0 * h * width + x0 * w) * 4;
+        for (let dest = 0; dest < data.length; dest += chunk, start += width * 4) {
+          data.set(pixels.subarray(start, start + chunk), dest);
+        }
+        frame.magFilter = atlas.magFilter;
+        frame.minFilter = atlas.minFilter;
+        frame.generateMipmaps = atlas.generateMipmaps;
+        frame.colorSpace = atlas.colorSpace;
+        frame.needsUpdate = true;
+        last = index;
+        version = atlas.version;
+      }
+      return frame;
+    },
+    get transform() {
+      // 仅抵消图集的缩放和平移，保留模板自定义的 UV 变换。
+      if (atlas.matrixAutoUpdate) atlas.updateMatrix();
+      return matrix.set(cols, 0, -column(), 0, rows, -row(), 0, 0, 1).multiply(atlas.matrix);
+    },
+  };
+}
+
 /** 每个 setup 一份。合成和主场景各自在绘制前写入当前缓冲的像素尺寸和设计尺寸。 */
 export class Clipper {
   private readonly viewport = new Vector4();
   private readonly bindings = new Map<Mesh, { original: Mesh['material']; clipped: Mesh['material'] }>();
   private readonly originalByCopy = new Map<Material, MeshBasicMaterial>();
+  private readonly frameMasks = new Map<Texture, ReturnType<typeof frameMask>>();
 
   constructor(
     private readonly stage: Size,
@@ -74,11 +119,18 @@ export class Clipper {
         shader.uniforms.uClipEnabled = enabled;
         shader.uniforms.uClipInvert = { value: invert };
         if (mask) {
-          // 插值动画已有单帧贴图。其余动画每个子帧改图集的 offset，Three 不会自动刷新自定义采样器的 UV 矩阵。
+          // 插值动画已有单帧贴图，静态贴图和模板自建贴图也直接使用。
           const texture = displayTexture(mask);
-          shader.uniforms.uClipMask = { value: texture };
+          const info = textureInfo(texture);
+          let isolated = this.frameMasks.get(texture);
+          if (!isolated && texture instanceof DataTexture && info?.animation && info.animation.frameCount > 1) {
+            isolated = frameMask(texture, info);
+            this.frameMasks.set(texture, isolated);
+          }
+          shader.uniforms.uClipMask = isolated ?? { value: texture };
           shader.uniforms.uClipMaskTransform = {
             get value() {
+              if (isolated) return isolated.transform;
               if (texture.matrixAutoUpdate) texture.updateMatrix();
               return texture.matrix;
             },
@@ -139,7 +191,9 @@ export class Clipper {
     for (const [mesh, { original, clipped }] of this.bindings) {
       const current = mesh.material;
       if (!Array.isArray(current)) {
-        if (current === clipped) mesh.material = original;
+        // 模板也可以把材质数组缩成其中任一槽，或换成其他已绑定网格的副本。
+        const base = this.originalByCopy.get(current);
+        if (base) mesh.material = base;
         continue;
       }
       if (
@@ -158,6 +212,8 @@ export class Clipper {
     this.bindings.clear();
     for (const copy of this.originalByCopy.keys()) copy.dispose();
     this.originalByCopy.clear();
+    for (const { frame } of this.frameMasks.values()) frame.dispose();
+    this.frameMasks.clear();
   }
 }
 
