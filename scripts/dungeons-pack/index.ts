@@ -7,6 +7,7 @@ import type { AssetStatus, TextureSpec } from './spec';
 import { soundsJson, SOUNDS, synthSound } from './sounds';
 import { renderTexture, textureMeta, TEXTURES } from './textures';
 import { encodeWav } from './wav';
+import { packItemFiles } from './items';
 
 export const PACK_ROOT = 'resources/builtin-pack';
 export const ASSETS_ROOT = `${PACK_ROOT}/assets/allay`;
@@ -99,6 +100,8 @@ export function buildDungeonsPack(): Map<string, Uint8Array> {
   }
   for (const s of SOUNDS) files.set(`${ASSETS_ROOT}/sounds/dungeons/${s.name}.wav`, encodeWav(synthSound(s)));
   files.set(`${ASSETS_ROOT}/sounds.json`, enc.encode(soundsJson()));
+  // 默认包的物品、模型、语言文件和 pack.mcmeta（选择器的“默认资源包”一栏，docs/03-assets.md 3.7.2）
+  for (const [rel, text] of packItemFiles()) files.set(`${PACK_ROOT}/${rel}`, enc.encode(text));
   files.set(CONTACT_SHEET, encodePng(contactSheet(rendered, TEXTURES.map((t) => t.status)).toRgba8()));
   return new Map([...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

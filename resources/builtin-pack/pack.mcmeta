@@ -1,0 +1,12 @@
+{
+  "pack": {
+    "description": "Built-in assets (namespace allay)",
+    "pack_format": 46,
+    "supported_formats": [
+      46,
+      1000
+    ],
+    "min_format": 46,
+    "max_format": 1000
+  }
+}

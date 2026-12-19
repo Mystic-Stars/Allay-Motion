@@ -970,7 +970,8 @@
         "food": "食物与饮品",
         "ingredients": "原材料",
         "spawnEggs": "刷怪蛋",
-        "other": "其他"
+        "other": "其他",
+        "defaultPack": "默认资源包"
       },
       "loading": "正在取缩略图…"
     },

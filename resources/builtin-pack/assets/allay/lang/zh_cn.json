@@ -1,0 +1,19 @@
+{
+  "item.allay.dungeons.hud.bar_panel": "状态栏面板",
+  "item.allay.dungeons.hud.health_frame": "生命值框",
+  "item.allay.dungeons.hud.health_mask": "生命值遮罩",
+  "item.allay.dungeons.hud.low_health_vignette": "低生命值暗角",
+  "item.allay.dungeons.hud.artifact_slot": "神器栏",
+  "item.allay.dungeons.hud.key_cap": "按键帽",
+  "item.allay.dungeons.hud.soul_gauge_frame": "灵魂条框",
+  "item.allay.dungeons.hud.soul_gauge_fill": "灵魂条填充",
+  "item.allay.dungeons.icons.soul": "灵魂（暗）",
+  "item.allay.dungeons.icons.soul_lit": "灵魂（亮）",
+  "item.allay.dungeons.hud.counter_back": "计数器底板",
+  "item.allay.dungeons.boss.bar_track": "首领血条底槽",
+  "item.allay.dungeons.boss.bar_fill": "首领血条填充",
+  "item.allay.dungeons.boss.bar_trail": "首领血条残影",
+  "item.allay.dungeons.boss.bar_tick": "首领血条刻度",
+  "item.allay.dungeons.fx.level_ring": "升级光环",
+  "item.allay.dungeons.icons.enchant_point": "附魔点"
+}
