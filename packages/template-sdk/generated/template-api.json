@@ -73,6 +73,20 @@
       "doc": "建一台透视相机（fov 是垂直视角，度），位置已算好，z = 0 平面恰好填满舞台"
     },
     {
+      "name": "clip",
+      "kind": "method",
+      "optional": false,
+      "signature": "clip(object: THREE.Object3D, opts: ClipOptions): ClipHandle;",
+      "doc": "仅在 setup 中绑定子树内现有的 MeshBasicMaterial 网格（文字、精灵、方块等），每个网格最多绑定一次。\n窗口固定在投影后的舞台上。离屏合成内使用该合成自身的设计尺寸和中心。"
+    },
+    {
+      "name": "post",
+      "kind": "method",
+      "optional": false,
+      "signature": "post(fragment: string, uniforms?: Record<string, THREE.IUniform>): PostHandle;",
+      "doc": "每次 setup 最多注册一次全屏后处理，在每个子帧画完主场景后、合并空间和时间样本前执行。\nGLSL ES 3.00 源码定义 vec4 post(vec2 uv)，UV 原点在左下角。sceneColor 和返回值均为线性预乘 RGBA。\nsceneDepth 是深度缓冲原值，resolution 是场景纹理宽高，pixelScale 是每个输出像素每边的采样数。\n自定义 uniform 在源码中声明，用普通的 { value } 传入，在 update 中修改 value。不要用取值器、内建名或 Three 的矩阵名。\n纹理由提供方持有。每个子帧独立清屏，discard 的像素透明。"
+    },
+    {
       "name": "resources",
       "kind": "property",
       "optional": false,
@@ -411,6 +425,84 @@
           "optional": false,
           "signature": "smoothstep(edge0: number, edge1: number, x: number): number;",
           "doc": "x 在 [edge0, edge1] 之间的平滑过渡（三次 Hermite），两端钳制到 0 和 1"
+        }
+      ]
+    },
+    "ClipOptions": {
+      "doc": "以所在场景的画面中心为原点，向右、向上为正。矩形含左边和下边，不含右边和上边。",
+      "members": [
+        {
+          "name": "x",
+          "kind": "property",
+          "optional": false,
+          "signature": "x: number;",
+          "doc": "矩形中心的横坐标（设计单位）。"
+        },
+        {
+          "name": "y",
+          "kind": "property",
+          "optional": false,
+          "signature": "y: number;",
+          "doc": "矩形中心的纵坐标（设计单位）。"
+        },
+        {
+          "name": "width",
+          "kind": "property",
+          "optional": false,
+          "signature": "width: number;",
+          "doc": "宽度（设计单位），非负。宽或高为零时矩形为空。"
+        },
+        {
+          "name": "height",
+          "kind": "property",
+          "optional": false,
+          "signature": "height: number;",
+          "doc": "高度（设计单位），非负。"
+        },
+        {
+          "name": "mask",
+          "kind": "property",
+          "optional": true,
+          "signature": "mask?: THREE.Texture;",
+          "doc": "二维遮罩铺满矩形，左下角为 UV (0,0)，保留 alpha ≥ 0.5 的部分。动画按子帧取样，贴图由提供方持有。"
+        },
+        {
+          "name": "invert",
+          "kind": "property",
+          "optional": true,
+          "signature": "invert?: boolean;",
+          "doc": "反选整个结果，保留矩形外及遮罩孔洞。默认关闭。"
+        }
+      ]
+    },
+    "ClipHandle": {
+      "doc": "",
+      "members": [
+        {
+          "name": "enabled",
+          "kind": "property",
+          "optional": false,
+          "signature": "enabled: boolean;",
+          "doc": "初始启用。关闭时显示未裁切的对象。"
+        },
+        {
+          "name": "setRect",
+          "kind": "method",
+          "optional": false,
+          "signature": "setRect(x: number, y: number, width: number, height: number): void;",
+          "doc": "在 update 中按当前时间设置中心和尺寸，坐标与 clip 相同。"
+        }
+      ]
+    },
+    "PostHandle": {
+      "doc": "",
+      "members": [
+        {
+          "name": "enabled",
+          "kind": "property",
+          "optional": false,
+          "signature": "enabled: boolean;",
+          "doc": "初始启用。关闭的子帧直接使用主场景颜色。"
         }
       ]
     },

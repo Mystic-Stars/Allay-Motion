@@ -1,130 +1,163 @@
-// C183 整物放大窗 allay.builtin.specimen-loupe 的验收测试（docs/templates/specimen-loupe.md）。
-// 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest 和每格按参考片帧号的节奏。
-import { createRequire } from 'node:module';
+// T-TPL-C183 整物放大窗。用输出帧时刻取样，确保端点计数与实际播放一致。
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import type { SetupContext } from '../../packages/template-sdk/src/index';
-import template from '../../packages/templates/specimen-loupe/src/index';
-import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { describe, expect, it, vi } from 'vitest';
+import { frameCount } from '../../packages/engine/src/frames';
+import { applyPreset, defaultParams, parseManifest, sanitizeParams, type SetupContext } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { cellScale, COLS, onFrame, outFrame, ROWS, SEG, TINTS } from '../../packages/templates/specimen-loupe/src/layout';
-import { applyPreset, defaultParams, parseManifest, sanitizeParams, type ParamValue } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/specimen-loupe/src/index';
+import { cellScale, COLS, GRADES, onFrame, outFrame, popTime, ROWS, shrinkTime } from '../../packages/templates/specimen-loupe/src/layout';
 
-const manifest = (() => {
-  const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/specimen-loupe/manifest.json'), 'utf8')));
-  if (!r.ok) throw new Error(`manifest invalid: ${JSON.stringify(r)}`);
-  return r.manifest;
-})();
-const defs = manifest.params ?? [];
-const ALLOWED_SOUNDS = new Set<ParamValue>([null, 'minecraft:entity.item.pickup']);
-const win = overlayWindows(60, 2.55, 2.8, 0.883);
-const at = (f: number) => timeAtRef(f, win, SEG);
+const path = new URL('../../packages/templates/specimen-loupe/manifest.json', import.meta.url);
+const parsed = parseManifest(JSON.parse(readFileSync(path, 'utf8')));
+if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+const manifest = parsed.manifest;
+const defs = manifest.params!;
+const defaults = defaultParams(defs, { locale: 'en' });
+const win = overlayWindows(60, Number(defaults.inDuration), Number(defaults.hold), Number(defaults.outDuration));
+const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+const THREE = await import(pathToFileURL(resolve('three')).href) as SetupContext['THREE'];
 
 describe('T-TPL-C183 整物放大窗', () => {
-  it('manifest 合法：默认参数能装载；28 格各有颜色', () => {
+  it('双语默认参数和预设都可装载，首尾均计入时长', () => {
     expect(manifest.id).toBe('allay.builtin.specimen-loupe');
+    expect(manifest.category).toBe('overlay');
     for (const locale of ['zh-CN', 'en'] as const) {
-      const d = defaultParams(defs, { locale });
-      expect(sanitizeParams(defs, d)).toEqual(d);
+      const values = defaultParams(defs, { locale });
+      expect(sanitizeParams(defs, values)).toEqual(values);
+      expect(values.sound).toBe('minecraft:entity.item.pickup');
     }
-    expect(ALLOWED_SOUNDS.has(defaultParams(defs, { locale: 'en' }).sound!)).toBe(true);
-    expect(TINTS).toHaveLength(COLS * ROWS);
+    const keys = new Set(defs.map(d => d.key));
+    for (const preset of manifest.presets!) {
+      for (const key of Object.keys(preset.params)) expect(keys.has(key)).toBe(true);
+    }
+    expect(frameCount(win.duration, 60)).toBe(480);
   });
 
-  it('T-TPL-C183-1 依次冒出：第 0 个在第 3 帧、第 27 个在第 137 帧；每个 6 帧长满、第 8–12 帧 1.07 倍', () => {
+  const size = (frame: number, k: number) => cellScale(frame / 60, win, k, Number(defaults.overshoot));
+
+  it('T-TPL-C183-1 每五帧出现一格，第 137 帧最后一个小点，28 格对齐各自峰值', () => {
+    expect(defaults.item).toBe('minecraft:totem_of_undying');
+    expect(GRADES).toHaveLength(COLS * ROWS);
     expect(onFrame(0)).toBe(3);
-    expect(onFrame(27)).toBeCloseTo(137, 0);
-    expect(cellScale(at(2), win, 0, 0.07)).toBe(0);
-    expect(cellScale(at(9), win, 0, 0.07)).toBeCloseTo(1, 6);
-    expect(cellScale(at(13), win, 0, 0.07)).toBeCloseTo(1.07, 6);
-    expect(cellScale(at(100), win, 27, 0.07)).toBe(0);
-    expect(cellScale(at(200), win, 27, 0.07)).toBe(1);
-    expect(cellScale(at(13), win, 0, 0)).toBe(1);
+    expect(onFrame(27)).toBe(137);
+    expect(size(2, 0)).toBe(0);
+    expect(size(136, 27)).toBe(0);
+    expect(size(137, 27)).toBeGreaterThan(0);
+    for (let i = 0; i < 28; i++) {
+      const start = 3 + 5 * i;
+      expect(size(start + 3, i)).toBeCloseTo(0.521, 6);
+      expect(size(start + 6, i)).toBeCloseTo(1, 6);
+      expect(size(start + 10, i)).toBeCloseTo(1.085, 6);
+      expect(size(start + 22, i)).toBeCloseTo(1, 6);
+      expect(popTime(win, i)).toBeCloseTo((start + 4) / 60);
+    }
+    expect(cellScale(13 / 60, win, 0, 0)).toBe(1);
   });
 
-  it('T-TPL-C183-2 依次退出：第 k 个从第 321 + k 帧起先胀到 1.07 倍，24 帧后收没', () => {
+  it('T-TPL-C183-2 收起时每帧错开一个，到第 372 帧后留空', () => {
     expect(outFrame(5)).toBe(326);
-    expect(cellScale(at(331), win, 0, 0.07)).toBeCloseTo(1.07, 6);
-    expect(cellScale(at(345.5), win, 0, 0.07)).toBe(0);
-    expect(cellScale(at(345.5), win, 27, 0.07)).toBe(1);
-    expect(cellScale(at(353), win, 27, 0.07)).toBeCloseTo(1.07, 6);
+    for (let i = 0; i < 28; i++) {
+      expect(size(330 + i, i)).toBeCloseTo(1.085, 6);
+      expect(size(342 + i, i)).toBeCloseTo(0.731, 6);
+      expect(size(344 + i, i)).toBeCloseTo(0.295, 6);
+      expect(size(345 + i, i)).toBeCloseTo(0.073, 6);
+      expect(size(346 + i, i)).toBe(0);
+    }
+    expect(shrinkTime(win, 6)).toBeCloseTo(369 / 60);
+    for (let n = 373; n <= 479; n++) expect(size(n, 27)).toBe(0);
   });
 
-  it('T-TPL-C183-3 两个预设：原色只关染色，没有未知键', () => {
-    const presets = manifest.presets ?? [];
-    expect(presets.map((x) => x.key)).toEqual(['standard', 'plain']);
-    const keys = new Set(defs.map((x) => x.key));
-    for (const x of presets) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
+  it('T-TPL-C183-3 两个预设及不同帧率的首尾透明余量', () => {
+    const presets = manifest.presets!;
+    expect(presets.map(p => p.key)).toEqual(['standard', 'plain']);
     expect(applyPreset(defs, presets[1]!, { locale: 'en' }).tint).toBe(false);
-  });
-
-  it('T-TPL-C183-4 首末全空（时长改变也成立）', () => {
-    for (const [i, h, o] of [[2.55, 2.8, 0.883], [0.5, 0.2, 0.2], [6, 12, 3]] as const) {
-      const w = overlayWindows(60, i, h, o);
-      for (let n = 0; n < COLS * ROWS; n++) {
-        expect(cellScale(0, w, n, 0.07)).toBe(0);
-        expect(cellScale(w.duration, w, n, 0.07)).toBe(0);
+    for (const w of [win, overlayWindows(24, 0.5, 0.2, 0.2), overlayWindows(30, 6, 12, 3)]) {
+      for (const t of [0, w.in.start, w.out.end, w.duration]) {
+        for (let i = 0; i < 28; i++) expect(cellScale(t, w, i, 0.085)).toBe(0);
       }
     }
   });
 
-  it('T-TPL-C183-5 每个材质组独立染色，附魔层和原材质贴图不被覆盖', async () => {
-    const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
-    const THREE = (await import(pathToFileURL(resolve('three')).href)) as SetupContext['THREE'];
+  const makeLayer = () => ({
+    scene: new THREE.Scene(), object: new THREE.Group(), setEffects: vi.fn(), dispose: vi.fn(),
+  });
+
+  async function setup(width: number, height: number, single: () => InstanceType<typeof THREE.Mesh>, tint = true) {
+    const layers: ReturnType<typeof makeLayer>[] = [];
     const scene = new THREE.Scene();
+    const cue = vi.fn();
+    const clip = vi.fn(() => ({ setRect: vi.fn() }));
+    const instance = await template.setup({
+      THREE, scene, stage: { width, height, fps: 60 }, params: { ...defaults, tint },
+      audio: { cue }, clip, resources: { item: async () => ({ kind: 'item', single }) },
+      compositions: { create() { const layer = makeLayer(); layers.push(layer); return layer; } },
+    } as unknown as SetupContext);
+    return { layers, clip, instance, cue };
+  }
+
+  it('T-TPL-C183-4 量取三画幅末列位置、绿色眼部裁切和倒序重放', async () => {
+    for (const [width, height] of [[1920, 1080], [1080, 1920], [1080, 1080]] as const) {
+      const single = vi.fn(() => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+      const { layers, instance, clip, cue } = await setup(width, height, single);
+      expect(single).toHaveBeenCalledWith({ view: 'gui' });
+      expect(layers).toHaveLength(28);
+      expect(clip).toHaveBeenCalledTimes(10);
+      expect(cue).toHaveBeenCalledTimes(12);
+      expect(cue.mock.calls[0]![1]).toBeCloseTo(7 / 60);
+      expect(cue.mock.calls[11]![1]).toBeCloseTo(369 / 60);
+      const unit = Math.min(width / 640, height / 360);
+      const sample = (n: number) => {
+        instance.update(n / 60);
+        return layers.map(l => [l.object.visible, l.object.scale.x]);
+      };
+      const stable = sample(240);
+      expect(layers[0]!.object.position.x / unit).toBeCloseTo(77.15 - 320);
+      expect(layers[27]!.object.position.x / unit).toBeCloseTo(563.75 - 320);
+      expect(layers[27]!.object.position.y / unit).toBeCloseTo(-130);
+      expect(layers[27]!.scene.children[0]!.position.y).toBeCloseTo(2.5 * unit);
+      expect(clip.mock.results[9]!.value.setRect).toHaveBeenCalledWith(
+        (563.75 - 320) * unit + 12.5 * unit, -130 * unit + 12.5 * unit, 5 * unit, 10 * unit,
+      );
+      expect(sample(372).filter(row => row[0])).toHaveLength(1);
+      expect(sample(373).filter(row => row[0])).toHaveLength(0);
+      expect(sample(240)).toEqual(stable);
+      instance.dispose?.();
+      for (const layer of layers) expect(layer.dispose).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('T-TPL-C183-5 原材质槽、贴图和附魔层完整保留，合成调色独立且可关闭', async () => {
     const maps = [new THREE.Texture(), new THREE.Texture()];
-    const source: [
-      InstanceType<typeof THREE.MeshBasicMaterial>,
-      InstanceType<typeof THREE.MeshBasicMaterial>,
-      InstanceType<typeof THREE.ShaderMaterial>,
-    ] = [
+    const source = [
       new THREE.MeshBasicMaterial({ map: maps[0], transparent: true }),
       new THREE.MeshBasicMaterial({ map: maps[1], transparent: true }),
       new THREE.ShaderMaterial(),
     ];
-    const models: InstanceType<typeof THREE.Mesh>[] = [];
-    const instance = await template.setup({
-      THREE,
-      scene,
-      stage: { width: 1920, height: 1080, fps: 60 },
-      params: defaultParams(defs, { locale: 'en' }),
-      audio: { cue() {} },
-      resources: {
-        item: async () => ({
-          kind: 'item',
-          single() {
-            const model = new THREE.Mesh(new THREE.BoxGeometry(), source);
-            models.push(model);
-            return model;
-          },
-        }),
-      },
-    } as unknown as SetupContext);
-
-    expect(models).toHaveLength(COLS * ROWS);
-    const first = models[0]!.material;
-    expect(Array.isArray(first)).toBe(true);
-    if (!Array.isArray(first)) throw new Error('测试物品没有材质组');
-    expect(first).toHaveLength(3);
-    expect(first[0]).toBeInstanceOf(THREE.ShaderMaterial);
-    expect(first[1]).toBeInstanceOf(THREE.ShaderMaterial);
-    expect(first[2]).toBe(source[2]);
-    expect((first[0] as InstanceType<typeof THREE.ShaderMaterial>).uniforms.map?.value).toBe(maps[0]);
-    expect((first[1] as InstanceType<typeof THREE.ShaderMaterial>).uniforms.map?.value).toBe(maps[1]);
-    expect(first[0]).not.toBe(source[0]);
-    expect(first[1]).not.toBe(source[1]);
-
-    const tintMaterials = models.map(model => {
-      if (!Array.isArray(model.material)) throw new Error('测试物品材质组丢失');
-      return model.material.slice(0, 2);
-    });
-    expect(new Set(tintMaterials.flat()).size).toBe(COLS * ROWS * 2);
-    expect(source[0].map).toBe(maps[0]);
-    expect(source[1].map).toBe(maps[1]);
-    instance.dispose?.();
-    for (const m of source) m.dispose();
+    for (const tint of [true, false]) {
+      const { layers, instance, clip } = await setup(1920, 1080, () => new THREE.Mesh(new THREE.BoxGeometry(), source), tint);
+      expect(clip).not.toHaveBeenCalled();
+      instance.update(240 / 60);
+      layers.forEach((layer, i) => {
+        const model = layer.scene.children[0] as InstanceType<typeof THREE.Mesh>;
+        expect(model.material).toBe(source);
+        expect(source).toHaveLength(3);
+        expect(source[2]).toBeInstanceOf(THREE.ShaderMaterial);
+        const effects = layer.setEffects.mock.calls[0]![0];
+        if (tint) {
+          const [hue, saturation, brightness, contrast] = GRADES[i]!;
+          expect(effects).toMatchObject({ hue, saturation, brightness, contrast });
+        } else {
+          expect(effects).not.toHaveProperty('hue');
+        }
+      });
+      expect(new Set(layers.map(l => l.setEffects.mock.calls[0]![0])).size).toBe(28);
+      expect((source[0] as InstanceType<typeof THREE.MeshBasicMaterial>).map).toBe(maps[0]);
+      expect((source[1] as InstanceType<typeof THREE.MeshBasicMaterial>).map).toBe(maps[1]);
+      instance.dispose?.();
+    }
+    for (const material of source) material.dispose();
     for (const map of maps) map.dispose();
   });
 });

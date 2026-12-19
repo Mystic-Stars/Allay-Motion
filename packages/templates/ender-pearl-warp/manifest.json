@@ -1,0 +1,64 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.ender-pearl-warp",
+  "version": "1.0.0",
+  "name": {"zh-CN": "末影珍珠传送", "en": "Pearl Warp"},
+  "description": {
+    "zh-CN": "末影珍珠沿抛物线飞进来，落点炸开紫色的传送门粒子，像素格越聚越密铺满画面；退出时向出现点收拢消失。",
+    "en": "An ender pearl arcs in and bursts into purple portal particles; pixels gather from the landing point until they fill the screen, then shrink into the arrival point."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["particles", "ender", "teleport"],
+  "groups": [
+    {"key": "place", "label": {"zh-CN": "位置", "en": "Placement"}},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Look"}},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}},
+    {"key": "sound", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "landX", "type": "number", "label": {"zh-CN": "落点：水平", "en": "Landing point: horizontal"}, "hint": {"zh-CN": "珍珠落下、幕布从这里长开；0 是左边，1 是右边", "en": "Where the pearl lands and the curtain grows from; 0 is the left edge, 1 the right"}, "group": "place", "default": 0.62, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "landY", "type": "number", "label": {"zh-CN": "落点：竖直", "en": "Landing point: vertical"}, "hint": {"zh-CN": "0 是底边，1 是顶边", "en": "0 is the bottom edge, 1 the top"}, "group": "place", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "appearX", "type": "number", "label": {"zh-CN": "出现点：水平", "en": "Arrival point: horizontal"}, "hint": {"zh-CN": "退出时幕布收拢到这里", "en": "Where the curtain shrinks into on the way out"}, "group": "place", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "appearY", "type": "number", "label": {"zh-CN": "出现点：竖直", "en": "Arrival point: vertical"}, "group": "place", "default": 0.5, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {
+      "key": "throwFrom",
+      "type": "enum",
+      "label": {"zh-CN": "从哪边扔进来", "en": "Thrown from"},
+      "group": "place",
+      "default": "left",
+      "options": [
+        {"value": "left", "label": {"zh-CN": "左边", "en": "Left"}},
+        {"value": "right", "label": {"zh-CN": "右边", "en": "Right"}},
+        {"value": "below", "label": {"zh-CN": "下面", "en": "Below"}}
+      ],
+      "visibleWhen": {"key": "pearl", "equals": true}
+    },
+    {"key": "pearl", "type": "boolean", "label": {"zh-CN": "显示珍珠", "en": "Show the pearl"}, "hint": {"zh-CN": "关掉时直接从落点炸开（像吃紫颂果）", "en": "Off: the burst starts at the landing point directly (like eating a chorus fruit)"}, "group": "look", "default": true},
+    {"key": "particleColor", "type": "color", "label": {"zh-CN": "粒子颜色", "en": "Particle color"}, "hint": {"zh-CN": "游戏里每颗粒子是这个颜色乘 0.4–1.0 的亮度", "en": "In the game every particle is this color times a brightness of 0.4–1.0"}, "group": "look", "default": "#E64DFF", "palette": "dye"},
+    {"key": "density", "type": "integer", "label": {"zh-CN": "粒子数", "en": "Particles"}, "hint": {"zh-CN": "幕布长开时飞出去的粒子；收拢时另有一半", "en": "Particles flying out as the curtain grows; half as many again on the way out"}, "group": "look", "default": 240, "min": 0, "max": 1500, "ui": "slider"},
+    {"key": "cellSize", "type": "number", "label": {"zh-CN": "像素大小", "en": "Pixel size"}, "hint": {"zh-CN": "幕布一格占画面短边的比例", "en": "One curtain cell as a share of the short side"}, "group": "look", "default": 0.03, "min": 0.012, "max": 0.08, "step": 0.002, "ui": "slider"},
+    {"key": "pearlSize", "type": "number", "label": {"zh-CN": "珍珠大小", "en": "Pearl size"}, "group": "look", "default": 0.08, "min": 0.03, "max": 0.2, "step": 0.005, "ui": "slider", "visibleWhen": {"key": "pearl", "equals": true}},
+    {"key": "seed", "type": "seed", "label": {"zh-CN": "随机种子", "en": "Seed"}, "group": "look", "default": 1},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "hint": {"zh-CN": "显示珍珠时，前 35% 用于飞行。关闭时，幕布从一开始就展开", "en": "The pearl flies for the first 35%. With the pearl off, the curtain starts growing immediately."}, "group": "timing", "default": 1, "min": 0.3, "max": 4},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 0.2, "min": 0, "max": 3},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.8, "min": 0.2, "max": 4},
+    {"key": "easing", "type": "easing", "label": {"zh-CN": "缓动", "en": "Easing"}, "hint": {"zh-CN": "幕布长开和收拢的快慢", "en": "How the curtain's growth and shrink speed up and slow down"}, "group": "timing", "default": "quadInOut"},
+    {"key": "throwSound", "type": "sound", "label": {"zh-CN": "扔出的声音", "en": "Throw sound"}, "group": "sound", "default": "minecraft:entity.ender_pearl.throw", "visibleWhen": {"key": "pearl", "equals": true}},
+    {"key": "teleportSound", "type": "sound", "label": {"zh-CN": "传送的声音", "en": "Teleport sound"}, "hint": {"zh-CN": "幕布开始展开和开始收拢时各响一次", "en": "Plays when the curtain starts to grow and again when it starts to shrink"}, "group": "sound", "default": "minecraft:entity.player.teleport"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {"param": "inDuration", "label": {"zh-CN": "进入", "en": "In"}},
+      {"param": "hold", "label": {"zh-CN": "停留", "en": "Hold"}},
+      {"param": "outDuration", "label": {"zh-CN": "退出", "en": "Out"}}
+    ]
+  },
+  "presets": [
+    {"key": "quick", "name": {"zh-CN": "快速传送", "en": "Quick warp"}, "params": {"inDuration": 0.6, "hold": 0.1, "outDuration": 0.5, "density": 160}},
+    {"key": "chorus", "name": {"zh-CN": "紫颂果（没有珍珠）", "en": "Chorus fruit (no pearl)"}, "params": {"pearl": false, "landX": 0.5, "landY": 0.5, "teleportSound": "minecraft:item.chorus_fruit.teleport", "inDuration": 0.7}},
+    {"key": "big-pixels", "name": {"zh-CN": "大像素", "en": "Big pixels"}, "params": {"cellSize": 0.06, "density": 120, "throwFrom": "right", "landX": 0.35}}
+  ],
+  "defaultOutput": {"width": 1920, "height": 1080, "fps": 60}
+}

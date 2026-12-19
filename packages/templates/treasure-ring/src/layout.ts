@@ -1,16 +1,26 @@
 // C325 环围珍物的轨迹（docs/templates/treasure-ring.md）。按参考片 109 的帧号逐帧量（60 fps，480 帧；和第 0 帧做差，
 // 一圈的几件挨着、连通块会粘在一起，按离圈心（959, 570）的角度分成七个扇区、圈心 230 像素以内归中间那件；缩放按面积；收的时候位置停在最后一个完整的帧，求质心、二阶矩的长轴和角度，再按原版贴图自己的质心和长轴换成图标中心、相对贴图的转角；
 // 仓库外 scratchpad 的 blobs.py、track.py、sprite.py、mk.py）。
-// 中间的瓶子（往右歪约 22°）第 8 帧在下面（y ≈ 975）冒出来、一边长大一边往上飞，第 50 帧停在 (985, 541)；
+// 中间的瓶子（往右歪约 22°）第 8 帧在下面（y ≈ 970）冒出来、一边长大一边往上飞，第 50 帧到达约 (982, 531)；
 // 一圈七件从正上方起顺时针在第 48、51、58、63、68、73、78 帧先后冒出来，各自冲到约 1.1 倍再回到原大（半径约 370 像素）；
-// 整圈来回摆（上面那件的 x 在 947–1008 之间，约 4 秒一个来回）；第 243 帧起按同样的顺序鼓到 1.1 倍再收成一点，第 288–294 帧中间的瓶子最后鼓一下收没。
+// 整圈来回摆（上面那件的 x 在约 947–1005 之间，约 4 秒一个来回）；第 243 帧起按同样的顺序鼓到 1.1 倍再收成一点，第 282–286 帧中间的瓶子鼓起，第 294 帧后收没。
 import type { ItemKeys } from '../../_lib/src/multi-item';
 import type { RefSegments } from '../../_lib/src/ref-track';
 
-export const SEG: RefSegments = { inStart: 7.5, inEnd: 92, outStart: 243, outEnd: 294.5 };
+// 0 和 479 都是输出帧。分段按完整片长换算，7.5–294.5 是可见动作，不能把它拉满时间窗。
+export const SEG: RefSegments = { inStart: 1, inEnd: 92, outStart: 237, outEnd: 478 };
 
 /** 停留时一个图标边长占画高的比例（按各件贴图的长轴换算出的平均） */
 export const UNIT_RATIO = 250 / 1080;
+
+// 从正上方起顺时针。沿用旧版各槽的颜色顺序，按果实本身的明暗分色。
+export const FRUIT_COLORS = [0xe7ddea, 0x75687d, 0xed68ce, 0xad6af0, 0x6884f6, 0x87d7ff, 0x55d5d2] as const;
+
+/** 换算轨迹和图标时共用同一把尺。外围图标中心相对舞台中心最远横移约 416、纵移约 357，另留弹跳和投影的空间。 */
+export function ringHeight(width: number, height: number, scale: number): number {
+  const margin = 170 * scale;
+  return 1080 * Math.min(height / 1080, width / (2 * (416 + margin)), height / (2 * (357 + margin)));
+}
 
 export const TRACKS: readonly ItemKeys[] = [
   {

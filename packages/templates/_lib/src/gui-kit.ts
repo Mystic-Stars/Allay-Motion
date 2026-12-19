@@ -1,7 +1,7 @@
 // 界面类模板的小工具：参数读取、可选贴图、成批的矩形（纯色或贴图的一块）、按界面坐标摆放、带 § 格式码的一行文字。
 // 第 1 批（docs/templates/batch-1.md）加入，界面类模板共用；用法见 title-command、boss-bar 等。
 // 只用 ctx 给的东西；不含任何模板自己的数值。
-import type { FontStyle, ParamValue, SetupContext, TextObject } from '@allay/template-sdk';
+import type { FontStyle, ParamValue, PlayerSkin, SetupContext, TextObject, TextOptions } from '@allay/template-sdk';
 
 type Three = SetupContext['THREE'];
 type Texture = InstanceType<Three['Texture']>;
@@ -10,12 +10,38 @@ type Object3D = InstanceType<Three['Object3D']>;
 export const num = (v: ParamValue | undefined, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 export const str = (v: ParamValue | undefined, fallback: string): string => (typeof v === 'string' ? v : fallback);
 export const bool = (v: ParamValue | undefined, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+/** 粗手臂默认皮肤交给引擎选择。冻结参数快照也让复制出的 JS 保留皮肤来源的字面量类型。 */
+export function skinOf(value: ParamValue | undefined): PlayerSkin {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const model = value.model === 'slim' ? 'slim' : 'wide';
+  if (value.source === 'user' && typeof value.id === 'string') {
+    return Object.freeze({ source: 'user', id: value.id, model });
+  }
+  return model === 'slim' ? Object.freeze({ source: 'default', model }) : null;
+}
 export const fontOf = (v: ParamValue | undefined): FontStyle =>
   v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { family?: unknown }).family === 'string' ? (v as unknown as FontStyle) : { family: 'minecraft:default' };
 /** #RRGGBB（丢掉 alpha）；不合法时取 fallback */
 export const rgbOf = (v: ParamValue | undefined, fallback: string): string => (typeof v === 'string' && /^#[0-9a-fA-F]{6}/.test(v) ? v.slice(0, 7) : fallback);
 /** #RRGGBBAA 的 alpha（0–1）；没有 alpha 位时是 1 */
 export const alphaOf = (v: ParamValue | undefined): number => (typeof v === 'string' && /^#[0-9a-fA-F]{8}$/.test(v) ? Number.parseInt(v.slice(7, 9), 16) / 255 : 1);
+
+/**
+ * 父节点会放大文字时，先按最终显示字号栅格化，再把尺寸还原到局部坐标。
+ * 否则缺游戏字体时，系统字可能先画成三四像素高，再跟着父节点放大十几倍。
+ */
+export function textAtScale(ctx: SetupContext, opts: TextOptions, scale: number): TextObject {
+  const k = Math.max(1, Math.ceil(scale));
+  if (k === 1) return ctx.text.create(opts);
+  const label = ctx.text.create({
+    ...opts, size: opts.size * k,
+    ...(opts.maxWidth === undefined ? {} : { maxWidth: opts.maxWidth * k }),
+  });
+  const holder = new ctx.THREE.Group();
+  label.object.scale.setScalar(1 / k);
+  holder.add(label.object);
+  return { object: holder, width: label.width / k, height: label.height / k, setOpacity: a => label.setOpacity(a) };
+}
 /** 多行文字参数 → 非空行（去掉行尾空白） */
 export const linesOf = (v: ParamValue | undefined, max: number): string[] =>
   str(v, '')

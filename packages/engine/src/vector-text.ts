@@ -8,7 +8,7 @@ import type { TextBitmap, TextObject, TextOptions } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { makeDataTexture, type Warn } from './resources';
 import { strokeRgba } from './stroke-text';
-import { outlineOffsets, parseRgb, readTextOptions, textRuns, type ResolvedStyle, type Run } from './text';
+import { outlineOffsets, parseRgb, readTextOptions, textObjectFrom, textRuns, type ResolvedStyle, type Run } from './text';
 
 /** 一个 em 等于多少字体像素 */
 export const VECTOR_EM = 10;
@@ -238,17 +238,7 @@ export function createVectorText(opts: TextOptions, css: string /* CSS 的 font-
   const geometry = new THREE.PlaneGeometry(gw, gh);
   // 贴图左上角在内容框左上角再往外 pad
   geometry.translate(x0 - pad * size + gw / 2, h / 2 + pad * size - gh / 2, 0);
-  const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(geometry, material));
-  return {
-    object: group,
-    width: w,
-    height: h,
-    setOpacity(a) {
-      material.opacity = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 0));
-    },
-  };
+  return textObjectFrom(tex, geometry, w, h);
 }
 
 function emptyText(): TextObject {

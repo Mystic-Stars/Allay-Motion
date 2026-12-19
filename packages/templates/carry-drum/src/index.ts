@@ -1,29 +1,11 @@
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
-import { digitSlots, frameTime } from '../../_lib/src/digit-slots';
+import { frameTime } from '../../_lib/src/digit-slots';
 import { anchorTopLeft, type Anchor } from '../../_lib/src/gui';
 import { alphaOf, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import { panelLayout, poseAt, readingAt, revealAt, SEG } from './layout';
-
-// 用同一条圆角轮廓算底色、细边和向外衰减的紫色光晕。半透明底下不叠边框。
-const PANEL = `
-  varying vec2 point;
-  uniform vec2 halfSize;
-  uniform vec3 fill, border;
-  uniform float fade, strength, fillAlpha;
-  void main() {
-    vec2 q = abs(point) - halfSize + 74.0;
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 74.0;
-    float aa = max(0.5, fwidth(d) * 0.5);
-    float outer = smoothstep(-aa, aa, d);
-    float edge = smoothstep(-aa, aa, d + 6.0);
-    float halo = strength * exp(-pow(max(0.0, d) / 205.0, 2.0));
-    vec3 rgb = mix(mix(fill, border, edge), fill, outer);
-    float a = mix(mix(fillAlpha, 1.0, edge), halo, outer);
-    gl_FragColor = vec4(rgb, fade * a);
-    #include <colorspace_fragment>
-  }`;
+import { digitAtlas, PANEL } from './panel';
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
@@ -32,18 +14,30 @@ const template: TemplateModule = {
     const from = num(params.start, 0);
     const to = num(params.end, 100);
     const ease = ctx.ease.from(params.easing ?? 'linear');
-    const color = rgbOf(params.digitColor, '#F947FF');
-    const digits = digitSlots(ctx, fontOf(params.digitFont), 25, String(Math.max(from, to)).length, color, rgbOf(params.dropColor, '#8C1B90'), num(params.drop, 0.55));
+    const color = rgbOf(params.digitColor, '#F542FD');
+    const atlas = digitAtlas(ctx, fontOf(params.digitFont));
+    const count = String(Math.max(from, to)).length;
+    const width = ((atlas.width + 1) * count - 1) * 25;
+    const digits = new Float32Array(4);
+    const sizes = new Float32Array(4);
+    const places = { value: 0 };
     const text = str(params.prefix, '');
     const prefix = text ? ctx.text.create({ text, size: 16, font: fontOf(params.prefixFont), color, align: 'left' }) : null;
-    const box = panelLayout(digits.width, Math.max(digits.height, prefix?.height ?? 0), prefix?.width ?? 0);
+    const box = panelLayout(width, Math.max(atlas.height * 25, prefix?.height ?? 0), prefix?.width ?? 0);
     const fade = { value: 0 };
-    const geometry = new THREE.PlaneGeometry(box.width + 960, box.height + 960);
+    const geometry = new THREE.PlaneGeometry(box.width + 1400, box.height + 1370);
     const material = new THREE.ShaderMaterial({
       uniforms: {
+        atlas: { value: atlas.texture },
+        cells: { value: new THREE.Vector2(atlas.width, atlas.height) },
+        digits: { value: digits }, sizes: { value: sizes }, places,
+        digitsX: { value: box.digitsX + 0.9 },
+        face: { value: new THREE.Color(color) },
+        shade: { value: new THREE.Color(rgbOf(params.dropColor, '#8C1B90')) },
+        drop: { value: num(params.drop, 0.55) },
         fade, halfSize: { value: new THREE.Vector2(box.width / 2, box.height / 2) },
-        fill: { value: new THREE.Color(rgbOf(params.panelColor, '#300B39')) },
-        fillAlpha: { value: alphaOf(params.panelColor ?? '#300B39E0') },
+        fill: { value: new THREE.Color(rgbOf(params.panelColor, '#2C0C35')) },
+        fillAlpha: { value: alphaOf(params.panelColor ?? '#2C0C35E1') },
         border: { value: new THREE.Color(rgbOf(params.borderColor, '#E412EC')) },
         strength: { value: num(params.glow, 0.2) },
       },
@@ -54,8 +48,6 @@ const template: TemplateModule = {
     const root = new THREE.Group();
     scene.add(root);
     root.add(new THREE.Mesh(geometry, material));
-    digits.group.position.set(box.digitsX + 3.75, 1.5, 1);
-    root.add(digits.group);
     if (prefix) {
       prefix.object.position.set(box.prefixX, 0, 1);
       root.add(prefix.object);
@@ -83,16 +75,21 @@ const template: TemplateModule = {
       update(t: number) {
         const f = refFrameAt(t, win, SEG);
         const pose = poseAt(f);
-        root.visible = pose.alpha > 0;
+        root.visible = pose.alpha > 0 && t * stage.fps > 0.5;
         if (!root.visible) return;
-        root.position.set(x, y + pose.y * k, 0);
+        root.position.set(x + 3.3 * k, y + pose.y * k, 0);
         fade.value = pose.alpha;
         prefix?.setOpacity(pose.alpha);
         const readFrame = refFrameAt(frameTime(t, stage.fps), win, SEG);
-        digits.show(String(readingAt(readFrame, from, to, ease)), pose.alpha, (i) => revealAt(f, i));
+        const reading = String(readingAt(readFrame, from, to, ease));
+        places.value = reading.length;
+        for (let i = 0; i < reading.length; i++) {
+          digits[i] = Number(reading[i]);
+          sizes[i] = revealAt(f, i);
+        }
       },
       dispose() {
-        digits.dispose();
+        atlas.texture.dispose();
         geometry.dispose();
         material.dispose();
       },

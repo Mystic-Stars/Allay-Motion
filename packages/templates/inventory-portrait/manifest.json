@@ -1,0 +1,254 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.inventory-portrait",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "人像与展品双台",
+    "en": "Inventory Portrait"
+  },
+  "description": {
+    "zh-CN": "镜头从发光的展品向后拉，玩家伸出双手，工作台上方的展品起伏，最后溶散。",
+    "en": "The camera pulls back from a glowing relic as a player reaches forward over a crafting table. The scene dissolves into flecks."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "player",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin "
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "table",
+      "type": "block",
+      "label": {
+        "zh-CN": "展示台",
+        "en": "Display block"
+      },
+      "group": "content",
+      "default": "minecraft:crafting_table"
+    },
+    {
+      "key": "held",
+      "type": "item",
+      "label": {
+        "zh-CN": "展品",
+        "en": "Exhibit"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_sword"
+    },
+    {
+      "key": "enchanted",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "附魔光效",
+        "en": "Enchantment glint"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "light",
+      "type": "color",
+      "label": {
+        "zh-CN": "洞穴光色",
+        "en": "Cavern light"
+      },
+      "group": "look",
+      "default": "#AE006D"
+    },
+    {
+      "key": "zoom",
+      "type": "number",
+      "label": {
+        "zh-CN": "展品倍率",
+        "en": "Exhibit scale"
+      },
+      "group": "look",
+      "default": 1.8,
+      "min": 1.2,
+      "max": 2.6,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 5.083333333333333,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "大图比对",
+        "en": "Enlarged exhibit"
+      },
+      "params": {
+        "zoom": 2.4
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

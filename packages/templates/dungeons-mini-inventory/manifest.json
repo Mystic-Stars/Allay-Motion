@@ -1,0 +1,105 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-mini-inventory",
+  "version": "1.0.0",
+  "name": {"zh-CN": "快捷背包", "en": "Mini Inventory"},
+  "description": {"zh-CN": "《我的世界：地下城 II》风格的快捷背包从侧面弹出。十字键逐格选择装备，换好后面板收回。", "en": "A Minecraft Dungeons II style mini inventory slides in from the side. The D-pad steps through the items, equips one and closes the panel."},
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": ["dungeons", "ui", "items", "inventory"],
+  "groups": [
+    {"key": "action", "label": {"zh-CN": "快捷换装", "en": "Quick swap"}, "collapsed": false},
+    {"key": "items", "label": {"zh-CN": "物品列表", "en": "Item list"}, "collapsed": false},
+    {"key": "labels", "label": {"zh-CN": "界面文字", "en": "Interface text"}, "collapsed": true},
+    {"key": "fonts", "label": {"zh-CN": "字体", "en": "Fonts"}, "collapsed": true},
+    {"key": "layout", "label": {"zh-CN": "版式", "en": "Layout"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}, "collapsed": false},
+    {"key": "sound", "label": {"zh-CN": "声音", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {
+      "key": "side",
+      "type": "enum",
+      "label": {"zh-CN": "弹出方向", "en": "Dock side"},
+      "group": "action",
+      "default": "right",
+      "options": [{"value": "left", "label": {"zh-CN": "左侧", "en": "Left"}}, {"value": "right", "label": {"zh-CN": "右侧", "en": "Right"}}],
+      "hint": {"zh-CN": "从选定的一侧弹出，换装后收回到同一侧。", "en": "Slide in from this edge and return to it after equipping."}
+    },
+    {"key": "from", "type": "integer", "label": {"zh-CN": "当前装备行", "en": "Equipped row"}, "group": "action", "default": 1, "min": 1, "max": 8, "step": 1, "hint": {"zh-CN": "从上到下，从第 1 行开始。超出列表时取最后一行。", "en": "Count from 1 at the top. Values beyond the list use the last row."}},
+    {"key": "to", "type": "integer", "label": {"zh-CN": "换装目标行", "en": "Target row"}, "group": "action", "default": 4, "min": 1, "max": 8, "step": 1, "hint": {"zh-CN": "同一行或空目标保留当前装备。超出列表时取最后一行。", "en": "The same row or an empty target keeps the current gear. Values beyond the list use the last row."}},
+    {
+      "key": "slots",
+      "type": "text",
+      "label": {"zh-CN": "快捷背包物品", "en": "Quick inventory items"},
+      "group": "items",
+      "default": {"zh-CN": "iron_sword,41,common,铁剑\ngolden_axe,46,rare,金斧\ntrident,49,rare,三叉戟\ndiamond_sword,57,unique,钻石剑\nnetherite_axe,55,rare,下界合金斧", "en": "iron_sword,41,common,Iron Sword\ngolden_axe,46,rare,Golden Axe\ntrident,49,rare,Trident\ndiamond_sword,57,unique,Diamond Sword\nnetherite_axe,55,rare,Netherite Axe"},
+      "multiline": true,
+      "maxLength": 2900,
+      "hint": {"zh-CN": "每行写 ID,战力,稀有度,名称，最多 8 行。后三项可省略。稀有度用 common、rare、unique，加 + 表示镀金。用 - 留空。", "en": "Up to 8 rows of ID,power,rarity,name. Only ID is required. Use common, rare or unique and append + for gilded. Use - for an empty slot."}
+    },
+    {"key": "replaceItem", "type": "boolean", "label": {"zh-CN": "用选择器替换物品", "en": "Use item picker"}, "group": "items", "default": false, "hint": {"zh-CN": "替换目标行，也可给空行放入物品。", "en": "Replace the target item or fill an empty row."}},
+    {"key": "item", "type": "item", "label": {"zh-CN": "替换目标物品", "en": "Target item"}, "group": "items", "default": "minecraft:diamond_sword", "visibleWhen": {"key": "replaceItem", "equals": true}},
+    {"key": "name", "type": "text", "label": {"zh-CN": "替换后的名称", "en": "Replacement name"}, "group": "items", "default": {"zh-CN": "", "en": ""}, "maxLength": 36, "visibleWhen": {"key": "replaceItem", "equals": true}, "hint": {"zh-CN": "留空显示物品 ID 中的路径。", "en": "Leave blank to show the item ID path."}},
+    {"key": "title", "type": "text", "label": {"zh-CN": "背包标题", "en": "Heading"}, "group": "labels", "default": {"zh-CN": "快捷背包", "en": "Mini Inventory"}, "maxLength": 48},
+    {"key": "equippedLabel", "type": "text", "label": {"zh-CN": "当前装备标签", "en": "Equipped label"}, "group": "labels", "default": {"zh-CN": "已装备", "en": "Equipped"}, "maxLength": 48},
+    {"key": "emptyText", "type": "text", "label": {"zh-CN": "空格提示", "en": "Empty slot text"}, "group": "labels", "default": {"zh-CN": "空格", "en": "Empty"}, "maxLength": 36},
+    {"key": "anchor", "type": "enum", "label": {"zh-CN": "沿边停靠", "en": "Vertical position"}, "group": "layout", "default": "center", "options": [{"value": "top", "label": {"zh-CN": "顶部", "en": "Top"}}, {"value": "center", "label": {"zh-CN": "居中", "en": "Center"}}, {"value": "bottom", "label": {"zh-CN": "底部", "en": "Bottom"}}]},
+    {"key": "dpad", "type": "boolean", "label": {"zh-CN": "显示十字键", "en": "Show D-pad"}, "group": "layout", "default": true},
+    {"key": "focusColor", "type": "color", "label": {"zh-CN": "选框颜色", "en": "Selection color"}, "group": "layout", "default": "#FFFFFF", "palette": "chat"},
+    {"key": "titleFont", "type": "font", "label": {"zh-CN": "标题与数字字体", "en": "Title and number font"}, "group": "fonts", "default": {"family": "embedded:default", "bold": true}},
+    {"key": "bodyFont", "type": "font", "label": {"zh-CN": "正文字体", "en": "Body font"}, "group": "fonts", "default": {"family": "embedded:sans"}},
+    {"key": "scale", "type": "number", "label": {"zh-CN": "面板缩放", "en": "Panel scale"}, "group": "layout", "default": 1, "min": 0.35, "max": 2, "step": 0.05, "unit": "×", "ui": "slider", "hint": {"zh-CN": "空间不足时自动等比缩小。", "en": "Scales down to fit the frame."}},
+    {"key": "margin", "type": "number", "label": {"zh-CN": "边距", "en": "Margin"}, "group": "layout", "default": 44, "min": 0, "max": 180, "step": 1, "unit": "px", "ui": "slider", "hint": {"zh-CN": "参考像素，随面板缩放。", "en": "Reference pixels scaled with the panel."}},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "弹出", "en": "Slide in"}, "group": "timing", "default": 0.3, "min": 0.15, "max": 3, "step": 0.05, "unit": "s"},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "选择与换装", "en": "Select and equip"}, "group": "timing", "default": 2, "min": 0.9, "max": 24, "step": 0.05, "unit": "s"},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "收回", "en": "Slide out"}, "group": "timing", "default": 0.25, "min": 0.15, "max": 3, "step": 0.05, "unit": "s"},
+    {"key": "selectSound", "type": "sound", "label": {"zh-CN": "移格声", "en": "Selection sound"}, "group": "sound", "default": "minecraft:ui.button.click", "hint": {"zh-CN": "选框到达每一格时播放，清空可静音。", "en": "Plays on each step. Clear to mute."}},
+    {"key": "selectVolume", "type": "number", "label": {"zh-CN": "移格音量", "en": "Selection volume"}, "group": "sound", "default": 0.32, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "swapSound", "type": "sound", "label": {"zh-CN": "换装声", "en": "Equip sound"}, "group": "sound", "default": "minecraft:item.armor.equip_generic", "hint": {"zh-CN": "新物品落位时播放，清空可静音。", "en": "Plays when the new item lands. Clear to mute."}},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "换装音量", "en": "Equip volume"}, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "弹出",
+          "en": "Slide in"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "选择与换装",
+          "en": "Select and equip"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "收回",
+          "en": "Slide out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "sword",
+      "name": {"zh-CN": "右侧 · 换上钻石剑", "en": "Right · Diamond sword"},
+      "params": {"side": "right", "from": 1, "to": 4, "slots": {"zh-CN": "iron_sword,41,common,铁剑\ngolden_axe,46,rare,金斧\ntrident,49,rare,三叉戟\ndiamond_sword,57,unique,钻石剑\nnetherite_axe,55,rare,下界合金斧", "en": "iron_sword,41,common,Iron Sword\ngolden_axe,46,rare,Golden Axe\ntrident,49,rare,Trident\ndiamond_sword,57,unique,Diamond Sword\nnetherite_axe,55,rare,Netherite Axe"}}
+    },
+    {
+      "key": "boots",
+      "name": {"zh-CN": "左侧 · 向上换靴", "en": "Left · Switch boots upward"},
+      "params": {"side": "left", "from": 4, "to": 2, "slots": {"zh-CN": "iron_boots,31,common,铁靴\ngolden_boots,55,unique+,金靴\ndiamond_boots,46,rare,钻石靴\nnetherite_boots,49,rare,下界合金靴", "en": "iron_boots,31,common,Iron Boots\ngolden_boots,55,unique+,Golden Boots\ndiamond_boots,46,rare,Diamond Boots\nnetherite_boots,49,rare,Netherite Boots"}, "anchor": "top", "focusColor": "#FFE39A"}
+    },
+    {
+      "key": "artifacts",
+      "name": {"zh-CN": "神器快切", "en": "Quick artifact swap"},
+      "params": {"side": "right", "from": 2, "to": 4, "slots": {"zh-CN": "firework_rocket,25,common,烟花火箭\nfeather,33,rare,羽毛\nender_pearl,27,rare,末影珍珠\ntotem_of_undying,37,unique,不死图腾", "en": "firework_rocket,25,common,Firework Rocket\nfeather,33,rare,Feather\nender_pearl,27,rare,Ender Pearl\ntotem_of_undying,37,unique,Totem of Undying"}, "anchor": "bottom", "hold": 1.25, "scale": 0.9, "focusColor": "#ACECD4"}
+    },
+    {"key": "force-unicode", "name": {"zh-CN": "强制 Unicode 字体", "en": "Force Unicode font"}, "params": {"titleFont": {"family": "embedded:uniform", "bold": true}, "bodyFont": {"family": "embedded:uniform"}}}
+  ]
+}

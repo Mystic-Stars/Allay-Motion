@@ -1,0 +1,298 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.rollcall-portrait",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "人物报到",
+    "en": "Rollcall Portrait"
+  },
+  "description": {
+    "zh-CN": "左侧人物迈步，右侧墨迹上逐行出现姓名与简介。",
+    "en": "A walking portrait beside a two-line name and a short introduction over an ink splash."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "冒险者",
+        "en": "PLAYER"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "登场",
+        "en": "ARRIVES"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line1",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 1",
+        "en": "Line 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "这位玩家擅长探索，",
+        "en": "A curious explorer"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line2",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 2",
+        "en": "Line 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "喜欢寻找遗迹，",
+        "en": "who searches for ruins"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line3",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 3",
+        "en": "Line 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "也热衷于对战。",
+        "en": "and loves a good duel."
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Title color"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#FF69C6"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
+      "key": "solid",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.65,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.1,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "透明底",
+        "en": "Transparent"
+      },
+      "params": {}
+    },
+    {
+      "key": "solid",
+      "name": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "params": {
+        "solid": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -86,7 +86,7 @@
       },
       "group": "look",
       "default": {
-        "family": "embedded:default",
+        "family": "minecraft:default",
         "bold": true
       }
     },
@@ -108,7 +108,7 @@
         "en": "Ingredient 2"
       },
       "group": "content",
-      "default": "minecraft:amethyst_shard"
+      "default": "minecraft:paper"
     },
     {
       "key": "slot3",
@@ -118,7 +118,7 @@
         "en": "Ingredient 3"
       },
       "group": "content",
-      "default": "minecraft:amethyst_shard"
+      "default": "minecraft:paper"
     },
     {
       "key": "slot4",
@@ -138,7 +138,7 @@
         "en": "Ingredient 5"
       },
       "group": "content",
-      "default": "minecraft:amethyst_shard"
+      "default": "minecraft:paper"
     },
     {
       "key": "slot6",
@@ -148,7 +148,7 @@
         "en": "Ingredient 6"
       },
       "group": "content",
-      "default": "minecraft:amethyst_shard"
+      "default": "minecraft:paper"
     },
     {
       "key": "slot7",
@@ -188,7 +188,7 @@
         "en": "Result"
       },
       "group": "content",
-      "default": "minecraft:diamond_sword"
+      "default": "minecraft:iron_sword"
     },
     {
       "key": "table",

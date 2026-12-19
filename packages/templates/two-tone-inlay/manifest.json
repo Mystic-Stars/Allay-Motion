@@ -1,0 +1,237 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.two-tone-inlay",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "双色嵌字",
+    "en": "Two tone inlay"
+  },
+  "description": {
+    "zh-CN": "双色像素字逐个弹起，带有亮面、厚边和柔影，轻摆后从右向左落下。",
+    "en": "Two-tone pixel letters spring up, sway on individual pivots and drop away from right to left."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "line",
+      "type": "text",
+      "label": {
+        "zh-CN": "文案",
+        "en": "Text"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Pixelated",
+        "en": "Pixelated"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "upper",
+      "type": "color",
+      "label": {
+        "zh-CN": "第一组颜色",
+        "en": "First pair color"
+      },
+      "group": "look",
+      "default": "#60FF39"
+    },
+    {
+      "key": "lower",
+      "type": "color",
+      "label": {
+        "zh-CN": "第二组颜色",
+        "en": "Second pair color"
+      },
+      "group": "look",
+      "default": "#F68422"
+    },
+    {
+      "key": "split",
+      "type": "number",
+      "label": {
+        "zh-CN": "亮面分界",
+        "en": "Highlight split"
+      },
+      "group": "look",
+      "default": 0.48,
+      "min": 0.15,
+      "max": 0.85,
+      "step": 0.01
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.8666666666666667,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.433333333333333,
+      "min": 0.1,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.6666666666666666,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "备用样式",
+        "en": "Alternate style"
+      },
+      "params": {
+        "split": 0.72
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

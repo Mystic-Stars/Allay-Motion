@@ -160,6 +160,18 @@ test.describe('M6b 预览的声音', () => {
       expect((await cues(page)).some((c) => c.sound === 'minecraft:block.stone.place')).toBe(false);
       await page.evaluate(() => window.__allayTest!.setParams({ placeSound: null }));
       await expect.poll(async () => (await cues(page)).every((c) => c.sound === 'minecraft:block.stone.break')).toBe(true);
+      await expect(button).toBeDisabled();
+      await page.getByTestId('param-reset-placeSound').click();
+      await expect(button).toBeEnabled();
+      await expect.poll(async () => (await cues(page)).some(c => c.sound === 'minecraft:block.stone.place')).toBe(true);
+      const picker = page.getByTestId('param-placeSound-trigger');
+      await picker.click();
+      const none = page.getByTestId('sound-none');
+      const noneLabel = await none.innerText();
+      await none.click();
+      await expect(picker).toHaveText(noneLabel);
+      await expect(button).toBeDisabled();
+      await expect.poll(async () => (await cues(page)).some(c => c.sound === 'minecraft:block.stone.place')).toBe(false);
     } finally {
       await app.close();
       removeUserDataDir(dir);

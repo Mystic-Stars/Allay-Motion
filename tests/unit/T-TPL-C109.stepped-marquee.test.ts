@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { frameCount, frameTime, subframeTimes } from '../../packages/engine/src/frames';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, pose } from '../../packages/templates/stepped-marquee/src/layout';
-import { lettering, letterTransform } from '../../packages/templates/stepped-marquee/src/lettering';
+import { SEG, bevelGain, highlight, pose } from '../../packages/templates/stepped-marquee/src/layout';
+import { advance, gradientAt, lettering, letterTransform } from '../../packages/templates/stepped-marquee/src/lettering';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/stepped-marquee/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -34,6 +35,42 @@ describe('T-TPL-C109 阶面题牌', () => {
         expect(refFrameAt(index / 60, win, SEG)).toBeCloseTo(frame);
       }
     }
+  });
+  it('T-TPL-C109-5 默认输出逐帧对应 0–258，空白帧不受快门污染', () => {
+    const p = defaultParams(defs, { locale: 'en' });
+    const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+    expect(frameCount(win.duration, 60)).toBe(259);
+    expect(win.duration * 60).toBeCloseTo(258, 10);
+    for (let i = 258; i >= 0; i--) {
+      const frame = refFrameAt(frameTime(i, 60, win.duration), win, SEG);
+      expect(frame).toBeCloseTo(i, 9);
+      expect(timeAtRef(i, win, SEG) * 60).toBeCloseTo(i, 9);
+    }
+    for (const i of [0, 1, 2, 3, 256, 257, 258]) {
+      const times = subframeTimes(i / 60, 8, 360, 60, win.duration);
+      expect(times.every(t => !pose(refFrameAt(t, win, SEG)).visible)).toBe(true);
+    }
+    expect([5, 6, 7, 8].map(i => pose(i).headline.width)).toEqual([2.5, 5.5, 10, 15]);
+    expect(pose(255).visible).toBe(true);
+    for (const f of [18, 19]) {
+      const samples = subframeTimes(f / 60, 8, 360, 60, win.duration);
+      expect(samples.every(t => pose(refFrameAt(t, win, SEG)).showKicker === (f === 19))).toBe(true);
+    }
+  });
+  it('T-TPL-C109-6 上下沿渐变、字距和逆向双行反光按实测方向变化', () => {
+    expect([0, 4, 8].map(y => gradientAt(y, 8))).toEqual([0, .5, 1]);
+    expect(advance('HIGHLANDS', 0, 6)).toBeGreaterThan(advance('HIGHLANDS', 3, 6));
+    expect(advance('HARDCORE', 0, 6)).toBe(6);
+    expect(highlight(26, false)).toBeLessThan(0);
+    expect(highlight(100, false)).toBeCloseTo(307);
+    expect(highlight(100, true)).toBeCloseTo(371);
+    expect(highlight(120, true)).toBeCloseTo(225);
+    expect(highlight(150, false)).toBeLessThan(0);
+    for (let f = 86; f < 130; f++) {
+      for (const lower of [false, true]) expect(highlight(f + 1, lower)).toBeLessThan(highlight(f, lower));
+    }
+    expect(bevelGain(26, true)).toBeLessThan(.13);
+    expect(bevelGain(150, true)).toBe(1);
   });
   it('改变时长后仍按原片节拍换算', () => {
     const win = overlayWindows(30, 0.35, 2, 0.25);

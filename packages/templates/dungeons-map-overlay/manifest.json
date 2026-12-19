@@ -1,0 +1,393 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-map-overlay",
+  "version": "1.0.0",
+  "name": {"zh-CN":"关卡地图","en":"Map Overlay"},
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格。半透明地图沿玩家的路线展开，宝箱与目标闪烁，可切换到右上角小地图。",
+    "en": "Explore a translucent Minecraft Dungeons style map with pulsing chests and objectives, or follow the player on a corner minimap."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons","ui","map","exploration"],
+  "groups": [
+    {"key":"map","label":{"zh-CN":"地图与探索","en":"Map and exploration"}},
+    {"key":"symbols","label":{"zh-CN":"地图标记","en":"Map markers"}},
+    {"key":"icons","label":{"zh-CN":"替换图标","en":"Custom icons"},"collapsed":true},
+    {"key":"colors","label":{"zh-CN":"地图配色","en":"Map colors"},"collapsed":true},
+    {"key":"layout","label":{"zh-CN":"版式","en":"Layout"},"collapsed":true},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {
+      "key": "generation",
+      "type": "enum",
+      "label": {"zh-CN":"代际样式","en":"Generation"},
+      "group": "map",
+      "default": "1",
+      "options": [
+        {"value":"1","label":{"zh-CN":"一代","en":"First"}},
+        {"value":"2","label":{"zh-CN":"二代（暂定）","en":"Second (provisional)"}}
+      ],
+      "hint": {
+        "zh-CN": "自动布局下，一代展开全屏，二代使用右上角小地图。",
+        "en": "Automatic layout uses the full map for the first generation and a top-right minimap for the second."
+      },
+      "visibleWhen": {"key":"mode","equals":"auto"}
+    },
+    {
+      "key": "mode",
+      "type": "enum",
+      "label": {"zh-CN":"显示方式","en":"Display mode"},
+      "group": "map",
+      "default": "auto",
+      "options": [
+        {"value":"auto","label":{"zh-CN":"跟随代际","en":"Automatic"}},
+        {"value":"full","label":{"zh-CN":"全屏地图","en":"Full map"}},
+        {"value":"mini","label":{"zh-CN":"小地图","en":"Minimap"}}
+      ]
+    },
+    {
+      "key": "mapImage",
+      "type": "texture",
+      "label": {"zh-CN":"地图图片","en":"Map image"},
+      "group": "map",
+      "default": "",
+      "allowFile": true,
+      "hint": {
+        "zh-CN": "留空自动生成房间和走廊。自有图片保留原比例，路线与标记按原图计算。",
+        "en": "Leave blank to generate rooms and corridors. Your own map keeps its proportions. Routes and markers use its original coordinates."
+      }
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {"zh-CN":"地形种子","en":"Dungeon seed"},
+      "group": "map",
+      "default": 37,
+      "hint": {"zh-CN":"仅控制生成图中的房间、支路和地砖。","en":"Affects only the rooms, branches and tiles of generated maps."},
+      "visibleWhen": {"key":"mapImage","equals":""}
+    },
+    {
+      "key": "reveal",
+      "type": "text",
+      "label": {"zh-CN":"探索路线","en":"Exploration route"},
+      "group": "map",
+      "default": {
+        "zh-CN": "14,73\n30,59\n42,70\n55,57\n44,47\n63,30\n76,42\n88,31",
+        "en": "14,73\n30,59\n42,70\n55,57\n44,47\n63,30\n76,42\n88,31"
+      },
+      "maxLength": 1600,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "每行填横坐标,纵坐标，左上角为 0,0，右下角为 100,100。最多 32 个点。清空显示全图，一个点只照亮附近。",
+        "en": "Up to 32 lines of x,y from 0,0 at top left to 100,100 at bottom right. Clear to show the entire map or enter one point to reveal a single area."
+      }
+    },
+    {
+      "key": "radius",
+      "type": "number",
+      "label": {"zh-CN":"视野半径","en":"Sight radius"},
+      "group": "map",
+      "default": 0.19,
+      "min": 0.045,
+      "max": 0.48,
+      "step": 0.005,
+      "ui": "slider",
+      "hint": {"zh-CN":"按原图短边比例，0.2 表示短边的五分之一。","en":"Fraction of the shorter map edge. 0.2 is one fifth of that edge."},
+      "visibleWhen": {"key":"reveal","not":""}
+    },
+    {"key":"trail","type":"boolean","label":{"zh-CN":"标出已走路线","en":"Show traveled path"},"group":"map","default":true},
+    {
+      "key": "opacity",
+      "type": "number",
+      "label": {"zh-CN":"地图不透明度","en":"Map opacity"},
+      "group": "map",
+      "default": 0.84,
+      "min": 0.15,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "hint": {"zh-CN":"标记亮度独立于地图底色。","en":"Keeps marker brightness independent of the background map."}
+    },
+    {
+      "key": "markers",
+      "type": "text",
+      "label": {"zh-CN":"标记列表","en":"Map markers"},
+      "group": "symbols",
+      "default": {
+        "zh-CN": "player,14,73,玩家\nchest,30,59,宝箱\nchest,55,57,宝箱\nchest,76,42,宝箱\nobjective,88,31,目标",
+        "en": "player,14,73,Player\nchest,30,59,Chest\nchest,55,57,Chest\nchest,76,42,Chest\nobjective,88,31,Objective"
+      },
+      "maxLength": 2400,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "最多 16 行，填种类,横坐标,纵坐标,可选名字，坐标 0–100。种类填玩家、宝箱、目标或 player、chest、objective。",
+        "en": "Up to 16 lines of type,x,y,optional label. Coordinates range from 0 to 100. Types are player, chest and objective."
+      }
+    },
+    {
+      "key": "follow",
+      "type": "boolean",
+      "label": {"zh-CN":"玩家沿路线移动","en":"Move player along route"},
+      "group": "symbols",
+      "default": true,
+      "hint": {
+        "zh-CN": "有路线时由路线控制第一个玩家的位置与朝向。关闭后使用填写的坐标。",
+        "en": "The first player follows the route and faces the travel direction. Turn off to use the entered coordinates."
+      },
+      "visibleWhen": {"key":"reveal","not":""}
+    },
+    {
+      "key": "markerScale",
+      "type": "number",
+      "label": {"zh-CN":"标记大小","en":"Marker scale"},
+      "group": "symbols",
+      "default": 1,
+      "min": 0.5,
+      "max": 1.8,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×"
+    },
+    {"key":"labels","type":"boolean","label":{"zh-CN":"显示标记名字","en":"Show marker names"},"group":"symbols","default":true},
+    {
+      "key": "labelFont",
+      "type": "font",
+      "label": {"zh-CN":"标记字体","en":"Marker font"},
+      "group": "symbols",
+      "default": {"family":"embedded:default","bold":true,"shadow":true},
+      "visibleWhen": {"key":"labels","equals":true}
+    },
+    {
+      "key": "playerIcon",
+      "type": "texture",
+      "label": {"zh-CN":"玩家图标","en":"Player icon"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"自有图片的正前方应朝上，留空使用程序绘制的箭头。","en":"Your icon should face up. Leave blank for the generated arrow."}
+    },
+    {
+      "key": "chestIcon",
+      "type": "texture",
+      "label": {"zh-CN":"宝箱图标","en":"Chest icon"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"自有图片保留原色。留空使用程序绘制的标记。","en":"Your image retains its colors. Leave blank for the generated symbol."}
+    },
+    {
+      "key": "objectiveIcon",
+      "type": "texture",
+      "label": {"zh-CN":"目标图标","en":"Objective icon"},
+      "group": "icons",
+      "default": "",
+      "allowFile": true,
+      "hint": {"zh-CN":"自有图片保留原色。留空使用程序绘制的标记。","en":"Your image retains its colors. Leave blank for the generated symbol."}
+    },
+    {
+      "key": "floorColor",
+      "type": "color",
+      "label": {"zh-CN":"地砖颜色","en":"Floor color"},
+      "group": "colors",
+      "default": "#847D76",
+      "visibleWhen": {"key":"mapImage","equals":""}
+    },
+    {
+      "key": "wallColor",
+      "type": "color",
+      "label": {"zh-CN":"墙线颜色","en":"Walls color"},
+      "group": "colors",
+      "default": "#EBE5D8",
+      "visibleWhen": {"key":"mapImage","equals":""}
+    },
+    {"key":"fogColor","type":"color","label":{"zh-CN":"迷雾颜色","en":"Fog color"},"group":"colors","default":"#191523"},
+    {
+      "key": "trailColor",
+      "type": "color",
+      "label": {"zh-CN":"路线颜色","en":"Route color"},
+      "group": "colors",
+      "default": "#FFDF92",
+      "visibleWhen": {"key":"trail","equals":true}
+    },
+    {
+      "key": "trimColor",
+      "type": "color",
+      "label": {"zh-CN":"小地图边框颜色","en":"Minimap rim color"},
+      "group": "colors",
+      "default": "#CDAB6C",
+      "hint": {"zh-CN":"仅在手选小地图或跟随二代时显示边框。","en":"The rim appears in Minimap mode or with Automatic set to the second generation."},
+      "visibleWhen": {"key":"mode","in":["auto","mini"]}
+    },
+    {"key":"playerColor","type":"color","label":{"zh-CN":"玩家颜色","en":"Player color"},"group":"colors","default":"#78F2ED"},
+    {"key":"chestColor","type":"color","label":{"zh-CN":"宝箱颜色","en":"Chest color"},"group":"colors","default":"#FFAE45"},
+    {
+      "key": "objectiveColor",
+      "type": "color",
+      "label": {"zh-CN":"目标颜色","en":"Objective color"},
+      "group": "colors",
+      "default": "#FFD85D"
+    },
+    {
+      "key": "zoom",
+      "type": "number",
+      "label": {"zh-CN":"小地图放大倍数","en":"Minimap zoom"},
+      "group": "layout",
+      "default": 1.3,
+      "min": 1,
+      "max": 3,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×",
+      "hint": {"zh-CN":"手选小地图或跟随二代时，调整玩家周围的可见范围。","en":"Adjust the area around the player in Minimap mode or with Automatic set to the second generation."},
+      "visibleWhen": {"key":"mode","in":["auto","mini"]}
+    },
+    {
+      "key": "round",
+      "type": "number",
+      "label": {"zh-CN":"小地图圆角","en":"Minimap roundness"},
+      "group": "layout",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "hint": {"zh-CN":"手选小地图或跟随二代时生效。0 为直角，1 为圆形。","en":"Applies in Minimap mode or with Automatic set to the second generation. Use 0 for square corners and 1 for a circle."},
+      "visibleWhen": {"key":"mode","in":["auto","mini"]}
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {"zh-CN":"停靠位置","en":"Anchor"},
+      "group": "layout",
+      "default": "auto",
+      "options": [
+        {"value":"auto","label":{"zh-CN":"自动","en":"Automatic"}},
+        {"value":"topLeft","label":{"zh-CN":"左上","en":"Top left"}},
+        {"value":"top","label":{"zh-CN":"顶部","en":"Top"}},
+        {"value":"topRight","label":{"zh-CN":"右上","en":"Top right"}},
+        {"value":"left","label":{"zh-CN":"左侧","en":"Left"}},
+        {"value":"center","label":{"zh-CN":"居中","en":"Center"}},
+        {"value":"right","label":{"zh-CN":"右侧","en":"Right"}},
+        {"value":"bottomLeft","label":{"zh-CN":"左下","en":"Bottom left"}},
+        {"value":"bottom","label":{"zh-CN":"底部","en":"Bottom"}},
+        {"value":"bottomRight","label":{"zh-CN":"右下","en":"Bottom right"}}
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {"zh-CN":"地图大小","en":"Map scale"},
+      "group": "layout",
+      "default": 1,
+      "min": 0.35,
+      "max": 2,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×",
+      "hint": {"zh-CN":"按画幅等比缩小到能完整放下。","en":"Scales down to keep the whole panel in the frame."}
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {"zh-CN":"边距","en":"Margin"},
+      "group": "layout",
+      "default": 0,
+      "min": 0,
+      "max": 250,
+      "step": 1,
+      "ui": "slider",
+      "unit": "px",
+      "hint": {"zh-CN":"随界面一起缩放的参考像素。","en":"Reference pixels, scaled with the panel."}
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡入","en":"Fade in"},
+      "group": "timing",
+      "default": 0.3,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {"zh-CN":"停留","en":"Hold"},
+      "group": "timing",
+      "default": 5.4,
+      "min": 1.5,
+      "max": 24,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡出","en":"Fade out"},
+      "group": "timing",
+      "default": 0.4,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {"zh-CN":"打开地图音效","en":"Open map sound"},
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn",
+      "hint": {"zh-CN":"打开时播放一次。清空静音。","en":"Plays once on opening. Clear to mute."}
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {"zh-CN":"音量","en":"Volume"},
+      "group": "sound",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {"key":"sound","not":null}
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {"param":"inDuration","label":{"zh-CN":"淡入","en":"Fade in"}},
+      {"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},
+      {"param":"outDuration","label":{"zh-CN":"淡出","en":"Fade out"}}
+    ]
+  },
+  "presets": [
+    {
+      "key": "full",
+      "name": {"zh-CN":"一代 · 全屏探索","en":"First generation · Full map"},
+      "params": {"generation":"1","mode":"full","margin":0,"opacity":0.8}
+    },
+    {
+      "key": "mini",
+      "name": {"zh-CN":"二代 · 右上小地图","en":"Second generation · Corner minimap"},
+      "params": {"generation":"2","mode":"mini","anchor":"topRight","margin":48,"round":0.32,"zoom":1.5,"hold":6.5}
+    },
+    {
+      "key": "survey",
+      "name": {"zh-CN":"展开整张地图","en":"Reveal entire map"},
+      "params": {"generation":"1","mode":"full","reveal":{"zh-CN":"","en":""},"follow":false,"trail":false,"hold":3.5}
+    },
+    {
+      "key": "round",
+      "name": {"zh-CN":"二代 · 圆形小地图","en":"Second generation · Round minimap"},
+      "params": {"generation":"2","mode":"mini","round":1,"anchor":"topRight","labels":false,"zoom":1.1,"margin":56}
+    },
+    {
+      "key": "force-unicode",
+      "name": {"zh-CN":"强制 Unicode 字体","en":"Force Unicode font"},
+      "params": {"labelFont":{"family":"embedded:uniform","bold":true,"shadow":true}}
+    }
+  ]
+}

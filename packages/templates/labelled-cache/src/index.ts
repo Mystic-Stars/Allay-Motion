@@ -90,6 +90,9 @@ const template: TemplateModule = {
         if (!(old instanceof THREE.MeshBasicMaterial)) return;
         if (!c.geometry.getAttribute('normal')) c.geometry.computeVertexNormals();
         const mat = new THREE.MeshLambertMaterial({ map: old.map, vertexColors: old.vertexColors, alphaTest: old.alphaTest, transparent: old.transparent, side: old.side, emissive: 0xffffff, emissiveIntensity: 0 });
+        // 保留原模型对逐面明暗的处理，旋转时同一面的色值仍是常量。
+        mat.onBeforeCompile = old.onBeforeCompile;
+        mat.customProgramCacheKey = old.customProgramCacheKey.bind(old);
         own.push(mat);
         list.push(mat);
         c.material = mat;

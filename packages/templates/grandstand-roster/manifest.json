@@ -1,0 +1,672 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.grandstand-roster",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "看台群像",
+    "en": "Grandstand Roster"
+  },
+  "description": {
+    "zh-CN": "队员从红光中显影，镜头推近，标题和字幕逐字出现，烟雾卷过画面。",
+    "en": "A lineup emerges from red light as the camera moves closer. The title and caption appear letter by letter before smoke rolls across the frame."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "team",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Heading"
+      },
+      "group": "content",
+      "default": "X IMPOSTERS",
+      "maxLength": 32
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "说明",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": "X imposters would be chosen among 100 players",
+      "maxLength": 72
+    },
+    {
+      "key": "memberCount",
+      "type": "integer",
+      "label": {
+        "zh-CN": "队员数",
+        "en": "Team size"
+      },
+      "group": "content",
+      "default": 9,
+      "min": 1,
+      "max": 12,
+      "step": 1
+    },
+    {
+      "key": "skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤1",
+        "en": "Player skin 1"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 1",
+        "en": "Member name 1"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤2",
+        "en": "Player skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 2",
+        "en": "Member name 2"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤3",
+        "en": "Player skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 3",
+        "en": "Member name 3"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤4",
+        "en": "Player skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [4, 5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 4",
+        "en": "Member name 4"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [4, 5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤5",
+        "en": "Player skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name5",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 5",
+        "en": "Member name 5"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [5, 6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤6",
+        "en": "Player skin 6"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name6",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 6",
+        "en": "Member name 6"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [6, 7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤7",
+        "en": "Player skin 7"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name7",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 7",
+        "en": "Member name 7"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [7, 8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin8",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤8",
+        "en": "Player skin 8"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name8",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 8",
+        "en": "Member name 8"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [8, 9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin9",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤9",
+        "en": "Player skin 9"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "name9",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 9",
+        "en": "Member name 9"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [9, 10, 11, 12]
+      }
+    },
+    {
+      "key": "skin10",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤10",
+        "en": "Player skin 10"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [10, 11, 12]
+      }
+    },
+    {
+      "key": "name10",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 10",
+        "en": "Member name 10"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [10, 11, 12]
+      }
+    },
+    {
+      "key": "skin11",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤11",
+        "en": "Player skin 11"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [11, 12]
+      }
+    },
+    {
+      "key": "name11",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 11",
+        "en": "Member name 11"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [11, 12]
+      }
+    },
+    {
+      "key": "skin12",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤12",
+        "en": "Player skin 12"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [12]
+      }
+    },
+    {
+      "key": "name12",
+      "type": "text",
+      "label": {
+        "zh-CN": "队员名 12",
+        "en": "Member name 12"
+      },
+      "group": "content",
+      "default": "",
+      "maxLength": 24,
+      "visibleWhen": {
+        "key": "memberCount",
+        "in": [12]
+      }
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "red",
+      "type": "color",
+      "label": {
+        "zh-CN": "舞台灯光",
+        "en": "Stage lights"
+      },
+      "group": "look",
+      "default": "#ED1433"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "字幕颜色",
+        "en": "Caption color"
+      },
+      "group": "look",
+      "default": "#FA6F82"
+    },
+    {
+      "key": "sparks",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "飞光",
+        "en": "Light streaks"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.3333333333333333,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.95,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:block.wood.place"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.firework_rocket.blast"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "全席合影",
+        "en": "Full house"
+      },
+      "params": {
+        "memberCount": 12
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

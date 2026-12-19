@@ -2,61 +2,121 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { beatAt, dotAt, finishAt, SEG } from './layout';
+import { beatAt, blockInk, digitAt, dotAt, finishAt, finishInk, PARTICLES, SEG, streakAt } from './layout';
 
 const vertexShader = `varying vec2 p;
-  void main(){ p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+  void main() {
+    p = position.xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  }`;
+
+// 字面的颜色在显示色域中分段。火苗随高度变细，外沿的淡色辉光跟随字形。
 const fire = `varying vec2 p;
-  uniform float frame, opacity, kind, dots;
+  uniform float frame, opacity, kind, dots, cell, speed, brightness;
   uniform sampler2D mask;
   uniform vec2 size;
-  float noise(vec2 v){return mod((v.x+67.)*(v.y+91.)*31.+v.x*19.+v.y*7.,251.)/251.;}
-  void main(){
-    vec2 uv=p/size+0.5;
-    float a=texture2D(mask,uv).r;
-    if(dots>0.5 && max(abs(fract(uv.x*15.)-0.5),abs(fract(uv.y*9.)-0.5))>0.455) discard;
-    if(a<0.001) discard;
-    vec2 q=floor(vec2(p.x,p.y-frame*1.85)/7.);
-    float ember=noise(q)+0.45*noise(floor(q/2.));
-    vec3 low=kind<0.5?vec3(1.,0.18,0.):kind<1.5?vec3(0.38,0.,0.91):kind<2.5?vec3(1.,0.1,0.84):vec3(0.05,0.96,0.001);
-    vec3 high=kind<0.5?vec3(1.,0.6,0.):kind<1.5?vec3(0.,0.79,1.):kind<2.5?vec3(0.26,0.,0.78):vec3(0.96,1.,0.08);
-    vec3 c=mix(low,high,uv.y*uv.y*(kind>2.5?smoothstep(246.,282.,frame):1.));
-    float hot=smoothstep(0.63,1.13,ember-uv.y*0.81);
-    if(kind>1.5 && kind<2.5 && dots<0.5) hot=max(hot,0.65*(1.-smoothstep(0.,0.51,uv.y)));
-    c=mix(c,kind<0.5?vec3(1.,1.,0.04):kind<1.5?vec3(0.78,0.02,0.91):kind<2.5?vec3(1.):vec3(0.67,1.,0.02),hot);
-    gl_FragColor=vec4(c,a*opacity);
+  float ink(vec2 pos) {
+    vec2 uv = pos / size + 0.5;
+    if (min(uv.x, uv.y) < 0. || max(uv.x, uv.y) >= 1.) return 0.;
+    return texture2D(mask, uv).r;
+  }
+  float field(vec2 v) {
+    vec2 q = mod(v, 251.);
+    return mod((q.x + 67.) * (q.y + 91.) * 31. + q.x * 19. + q.y * 7., 251.) / 251.;
+  }
+  float heat(vec2 v) {
+    vec2 q = floor(v);
+    float f = smoothstep(0.13, 0.87, fract(v.y));
+    return mix(field(q), field(q + vec2(0., 1.)), f);
+  }
+  void main() {
+    vec2 uv = p / size + 0.5;
+    float face = ink(p);
+    float haze = 0.;
+    if (dots > 0.5) {
+      if (max(abs(fract(uv.x * 15.) - 0.5), abs(fract(uv.y * 9.) - 0.5)) > 0.455) discard;
+    } else {
+      vec2 dx = vec2(3.5, 0.);
+      vec2 dy = vec2(0., 3.5);
+      haze = (ink(p - dx) + ink(p + dx) + ink(p - dy) + ink(p + dy)) * 0.18;
+      haze += (ink(p + dx - dy) + ink(p - dx - dy) + ink(p - dx + dy) + ink(p + dx + dy)) * 0.07;
+      face = 0.5 * face + 0.125 * (ink(p + dx * 0.2) + ink(p - dx * 0.2)
+        + ink(p + dy * 0.2) + ink(p - dy * 0.2));
+    }
+    if (face + haze < 0.001) discard;
+    float y = clamp(uv.y, 0., 1.);
+    vec2 v = vec2(p.x, p.y - floor(frame * 0.5) * speed) / cell;
+    float fuel = heat(v / vec2(2.5, 4.4)) * 0.53 + heat(v / vec2(1.2, 2.2)) * 0.32 + heat(v) * 0.15;
+    float hot = smoothstep(0.23, 0.73, fuel - y * 0.88) * brightness;
+    vec3 c;
+    vec3 rim;
+    if (kind < 0.5) {
+      c = mix(vec3(238., 61., 3.), vec3(247., 212., 9.), pow(y, 1.05));
+      c += vec3(13., 126., 8.) * hot;
+      c += vec3(0., 22., 0.) * exp(-pow(abs(y - 0.34) / 0.11, 2.));
+      rim = vec3(146., 66., 32.);
+    } else if (kind < 1.5) {
+      c = mix(vec3(165., 0., 246.), vec3(36., 105., 248.), smoothstep(0.06, 0.55, y));
+      c = mix(c, vec3(19., 250., 251.), clamp((y - 0.55) / 0.45, 0., 1.));
+      c += vec3(96., 75., 7.) * hot;
+      c.g *= smoothstep(0.04, 0.38, y);
+      rim = vec3(0., 113., 124.);
+    } else if (kind < 2.5) {
+      c = mix(vec3(245., 154., 250.), vec3(145., 0., 244.), smoothstep(0.1, 0.96, y));
+      c.g *= 1. - smoothstep(0.63, 0.83, y);
+      c += vec3(64., 160., 15.) * hot * hot;
+      rim = vec3(140., 41., 105.);
+    } else {
+      float tint = smoothstep(246., 273., frame);
+      c = vec3(27. + 205. * y * tint, 255., 4. + 63. * y * tint);
+      c.r += tint * (hot * 67. + 71. * exp(-pow(abs(y - 0.4) / 0.17, 2.)) - 50. * (1. - smoothstep(0., 0.23, y)));
+      rim = vec3(148., 105., 38.);
+    }
+    float alpha = face + (1. - face) * haze * 0.67;
+    vec3 rgb = mix(rim, c, face / max(0.001, alpha));
+    vec3 srgb = clamp(rgb / 255., 0., 1.);
+    gl_FragColor = vec4(mix(srgb / 12.92, pow((srgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, srgb)), alpha * opacity);
     #include <colorspace_fragment>
   }`;
+
+// 星芒按对角线半径确定腰宽。旋转前先落到像素格，光晕单独用连续距离求值。
 const burst = `varying vec2 p;
-  uniform float frame, radius, fade;
+  uniform float frame, radius, fade, reach, unit;
   uniform vec3 star;
-  void main(){
-    vec3 c=vec3(0.4,1.,0.04);
-    float a=0.;
-    if(frame<280.){
-      float i=floor((p.x+169.)/39.);
-      float x=i*39.-155.+sin(i*14.)*13.;
-      float y=mod(frame*(9.+mod(i,4.))+i*146.,520.)-260.;
-      if(i>=0. && i<9. && abs(p.x-x)<3. && abs(p.y-y)<38.) a=0.62*smoothstep(232.,242.,frame)*(1.-smoothstep(250.,280.,frame));
-    }else if(radius>0.){
-      float angle=radians(star.x);
-      vec2 v=abs(mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p);
-      float r=length(v);
-      float ring=max(star.z-r,r-radius);
-      float ray=(v.x*v.y-0.5*star.y*star.y)/max(1.,r);
-      float d=frame<300.?r-radius:max(ray,r-radius*1.3);
-      float arc=smoothstep(-0.4,0.65,dot(p,vec2(0.83,0.56))/max(1.,r));
-      float arcFade=smoothstep(321.,325.,frame);
-      float ringLight=(1.-smoothstep(-2.,17.,ring))*mix(1.,0.68*arc,arcFade);
-      float edge=1.-smoothstep(-3.,5.,d);
-      if(frame>=300.) edge=max(edge,(1.-arcFade)*(1.-smoothstep(-2.,4.,ring)));
-      float glow=exp(-max(d,0.)/17.);
-      a=max(edge,max(glow*0.82,ringLight));
-      c=mix(vec3(1.,0.19,0.008),vec3(1.,0.96,0.26),edge);
-      a=max(a,0.36*fade*smoothstep(298.,305.,frame));
-      a*=smoothstep(0.,0.12,fade);
-    }
-    gl_FragColor=vec4(c,a);
+  uniform vec2 origin;
+  void main() {
+    vec2 point = (p - origin) / unit;
+    float pixel = mix(2., 6., smoothstep(299., 303., frame)) * (1. - 0.75 * smoothstep(320., 326., frame));
+    vec2 q = pixel * floor(point / pixel + 0.5);
+    float angle = radians(star.x);
+    vec2 v = abs(mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * q);
+    float along = max(v.x, v.y);
+    float across = min(v.x, v.y);
+    float r = length(q);
+    float waist = max(0.1, star.y * 0.707107);
+    float power = mix(0.95, 0.73, smoothstep(311., 322., frame));
+    float thickness = waist * pow(waist / max(waist, along), power);
+    thickness = mix(thickness, 0.28 * star.y + 0.006 * max(0., reach - along), smoothstep(323., 325., frame));
+    float ray = max(across - thickness, along - reach);
+    float ring = max(star.z - r, r - radius);
+    float after = smoothstep(319., 324., frame);
+    float d = frame < 300. ? r - radius : min(ray, ring + 900. * after);
+    float softness = mix(2., 10., smoothstep(297., 304., frame)) * (1. - 0.84 * smoothstep(321., 326., frame));
+    float solid = 1. - smoothstep(-softness, softness, d);
+    float distanceToLight = max(0., d);
+    float hazeWidth = mix(6., 22., smoothstep(298., 303., frame)) * (1. - 0.68 * smoothstep(320., 325., frame));
+    float bloom = exp(-distanceToLight / hazeWidth);
+    float flash = fade * 0.48 * exp(-dot(point, point) / 157000.);
+    float arc = after * smoothstep(-0.67, 0.51, dot(point, vec2(0.77, 0.64)) / max(1., length(point)));
+    float ember = 0.69 * arc * exp(-max(0., ring) / 6.);
+    float spark = 0.4 * smoothstep(286., 291., frame) * (1. - smoothstep(293., 296., frame));
+    float alpha = max(ember, max(spark * exp(-r / 47.), flash + (1. - flash) * bloom));
+    float warm = max(solid, 0.24 * bloom);
+    vec3 c = mix(vec3(252., 130., 53.), vec3(251., 254., 129.), warm);
+    if (frame < 290.) alpha = spark * exp(-r / 47.);
+    if (frame > 324.) alpha *= 1. - smoothstep(327., 328., frame);
+    vec3 srgb = c / 255.;
+    gl_FragColor = vec4(pow((srgb + 0.055) / 1.055, vec3(2.4)), alpha);
     #include <colorspace_fragment>
   }`;
 
@@ -65,45 +125,86 @@ const template: TemplateModule = {
     const { params, THREE, scene, stage } = ctx;
     const d = refDurations(SEG);
     const win = overlayWindows(stage.fps, num(params.inDuration, d.inDuration), num(params.hold, d.hold), num(params.outDuration, d.outDuration));
-    const start = num(params.start, 3), descending = params.descending === true;
+    const start = num(params.start, 3);
+    const descending = params.descending === true;
     const text = str(params.finish, '');
-    const custom = text && text !== 'GO' ? ctx.text.rasterize({ text, size: 8, font: { ...fontOf(params.font), bold: true }, align: 'center' }) : null;
-    const frame = { value: 0 }, radius = { value: 0 }, fade = { value: 0 };
+    const font = fontOf(params.font);
+    const customFont = font.family !== 'embedded:default';
+    const scale = num(params.scale, 1);
     const fit = Math.min(stage.height / 360, stage.width / 310);
-    const word = (w: number, h: number, width: number, height: number, dots: boolean) => {
+    const frame = { value: 0 };
+    const makeWord = (w: number, h: number, width: number, height: number, dots: boolean) => {
       const data = new Uint8Array(w * h * 4);
       const map = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
       map.magFilter = map.minFilter = THREE.NearestFilter;
-      const opacity = { value: 0 }, kind = { value: 3 };
-      const geometry = new THREE.PlaneGeometry(width, height);
-      const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader, fragmentShader: fire,
-        uniforms: { frame, opacity, kind, dots: { value: Number(dots) }, mask: { value: map }, size: { value: new THREE.Vector2(width, height) } } });
+      const opacity = { value: 0 };
+      const kind = { value: 3 };
+      const geometry = new THREE.PlaneGeometry(width + 12, height + 12);
+      const material = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, vertexShader, fragmentShader: fire,
+        uniforms: {
+          frame, opacity, kind, dots: { value: Number(dots) },
+          mask: { value: map }, size: { value: new THREE.Vector2(width, height) },
+          cell: { value: PARTICLES.flame.cell }, speed: { value: PARTICLES.flame.speed },
+          brightness: { value: PARTICLES.flame.brightness },
+        },
+      });
       const mesh = new THREE.Mesh(geometry, material);
       scene.add(mesh);
+      const unit = Math.min(fit * scale, stage.width * 0.86 / width, stage.height / (height + 18));
       return {
-        mesh, opacity, kind,
+        mesh, opacity, kind, unit,
         paint(get: (x: number, y: number) => number) {
-          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[((h - y - 1) * w + x) * 4] = Math.round(get(x, y) * 255);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) data[((h - y - 1) * w + x) * 4] = Math.round(get(x, y) * 255);
+          }
           map.needsUpdate = true;
         },
         dispose() { geometry.dispose(); material.dispose(); map.dispose(); },
       };
     };
-    const cell = descending ? num(params.dotSize, 8) * 1.5 : 14.8;
-    const number = word(15, 9, 15 * cell, 9 * cell, descending);
-    const w = Math.max(1, custom?.width ?? 17), h = Math.max(1, custom?.height ?? 9);
-    const end = word(w, h, 133 * w / h, 133, false);
-    // 默认结束词使用原创方块字，用户输入的其他文字经 SDK 字体排版。
-    const g = [127, 255, 224, 224, 231, 227, 227, 255, 127];
-    const o = [126, 255, 231, 231, 231, 231, 231, 255, 126];
-    end.paint((x, y) => custom ? Number(Boolean(custom.data[y * w + x])) : x === 8 ? 0 : ((x < 8 ? g : o)[y]! >> (7 - x % 9)) & 1);
-    const endScale = Math.min(fit * num(params.scale, 1), stage.width * 0.9 * h / (133 * w), stage.height / 165);
+    function lettering(value: string) {
+      const glyph = ctx.text.rasterize({ text: value, size: 8, font: { ...font, bold: true }, align: 'center', cells: 2 });
+      const w = Math.max(1, glyph.width);
+      const h = Math.max(1, glyph.height);
+      const word = makeWord(w, h, 132 * w / h, 132, false);
+      word.paint((x, y) => Number(Boolean(glyph.data[y * w + x])));
+      return word;
+    }
+
+    // 正数拍各自有独立字面，允许前一字消散时后一字从中心冒出。
+    const digits = Array.from({ length: descending ? 0 : start }, (_, i) => {
+      const value = i + 1;
+      if (customFont || value > 3) return lettering(String(value));
+      const width = [60, 106, 103][i]!;
+      const word = makeWord(width, 134, width, 134, false);
+      word.paint((x, y) => Number(blockInk(value, x, y)));
+      return word;
+    });
+    const cell = num(params.dotSize, 8) * 1.5;
+    const counter = descending ? makeWord(15, 9, 15 * cell, 9 * cell, true) : null;
+    const blockFinish = text === 'GO' && !customFont;
+    const end = blockFinish ? makeWord(242, 132, 242, 132, false) : text ? lettering(text) : null;
+    if (blockFinish) end?.paint((x, y) => Number(finishInk(x, y)));
+
+    const streakGeometry = new THREE.PlaneGeometry(1, 1);
+    const trails = PARTICLES.streaks.map((spec) => {
+      const material = new THREE.MeshBasicMaterial({ color: PARTICLES.color, transparent: true, depthWrite: false, opacity: spec.alpha });
+      const mesh = new THREE.Mesh(streakGeometry, material);
+      scene.add(mesh);
+      return { mesh, material, spec };
+    });
     const unit = stage.height / 360;
     const geometry = new THREE.PlaneGeometry(stage.width / unit, 360);
-    const star = { value: new THREE.Vector3() };
-    const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader, fragmentShader: burst, uniforms: { frame, radius, fade, star } });
+    const light = {
+      frame, radius: { value: 0 }, reach: { value: 0 }, fade: { value: 0 },
+      star: { value: new THREE.Vector3() }, origin: { value: new THREE.Vector2() },
+      unit: { value: Math.max(stage.width / (unit * 640), 1) },
+    };
+    const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader, fragmentShader: burst, uniforms: light });
     const flash = new THREE.Mesh(geometry, material);
     flash.position.z = 3;
+    flash.scale.setScalar(unit);
     scene.add(flash);
     if (typeof params.sound === 'string') {
       const beats = start === 3 ? (descending ? [1, 81, 156, 241] : [12, 93, 172, 240, 244]) : [...Array.from({ length: start }, (_, i) => i * 235 / start), 241];
@@ -114,30 +215,60 @@ const template: TemplateModule = {
       duration: win.duration, cutTime: null,
       update(t) {
         const f = refFrameAt(t, win, SEG);
-        const beat = beatAt(f, start, descending);
-        const finish = finishAt(f);
         const visible = Math.min(t, win.duration - t) * stage.fps > 0.5;
         frame.value = f;
-        number.mesh.visible = visible && beat.scale > 0;
-        if (number.mesh.visible) {
-          number.paint((x, y) => dotAt(beat, x, y));
-          number.kind.value = beat.index % 3;
-          number.opacity.value = beat.alpha;
-          number.mesh.position.set(-7 * fit, -2 * fit, 1);
-          number.mesh.scale.setScalar(beat.scale * Math.min(fit * num(params.scale, 1), stage.width * 0.9 / (cell * 15), stage.height / (cell * 11)));
+        digits.forEach((digit, i) => {
+          const pose = digitAt(f, i, start);
+          digit.mesh.visible = visible && pose.scale > 0 && pose.alpha > 0;
+          digit.kind.value = i % 3;
+          digit.opacity.value = pose.alpha;
+          digit.mesh.position.set(pose.x * fit, pose.y * fit, 1 + i / 20);
+          digit.mesh.scale.setScalar(pose.scale * digit.unit);
+        });
+        if (counter) {
+          const beat = beatAt(f, start, true);
+          counter.mesh.visible = visible && beat.scale > 0;
+          if (counter.mesh.visible) {
+            counter.paint((x, y) => dotAt(beat, x, y));
+            counter.kind.value = beat.index % 3;
+            counter.opacity.value = beat.alpha;
+            counter.mesh.position.set(-7 * fit, -2 * fit, 1);
+            counter.mesh.scale.setScalar(beat.scale * counter.unit);
+          }
         }
-        end.mesh.visible = visible && !!text && finish.alpha > 0;
-        end.mesh.scale.setScalar(endScale);
-        end.mesh.position.set(finish.x * fit, finish.y * fit, 2);
-        end.opacity.value = finish.alpha;
-        flash.visible = visible && f >= 232 && f < 328 && (f < 280 || params.flash !== false);
-        const expansion = Math.max(stage.width / unit / 640, 1);
-        radius.value = finish.radius * expansion;
-        star.value.set(finish.angle, finish.core * expansion, finish.inner * expansion);
-        fade.value = finish.fade;
-        flash.scale.setScalar(unit);
+        const finish = finishAt(f);
+        if (end) {
+          end.mesh.visible = visible && finish.alpha > 0;
+          end.mesh.scale.setScalar(end.unit);
+          const entry = Math.max(0, Math.min(1, (264 - f) / 23));
+          const displacement = 180 * fit - stage.height / 2 + 66 * (fit - end.unit);
+          end.mesh.position.set(finish.x * fit, finish.y * fit + entry * displacement, 2);
+          end.opacity.value = finish.alpha;
+        }
+        for (const { mesh, spec } of trails) {
+          const streak = streakAt(f, spec);
+          mesh.visible = visible && !!streak && streak.bottom > streak.top;
+          if (streak) {
+            mesh.position.set((spec.x - 320) * fit, (180 - (streak.top + streak.bottom) / 2) * fit, 0);
+            mesh.scale.set(spec.width * fit, (streak.bottom - streak.top) * fit, 1);
+          }
+        }
+        flash.visible = visible && params.flash !== false && f >= 286 && f < 328;
+        light.origin.value.set(f < 303 ? finish.x + 7 : 0, f < 303 ? finish.y + 2 : 0);
+        light.radius.value = finish.radius;
+        light.reach.value = finish.reach;
+        light.star.value.set(finish.angle, finish.core, finish.inner);
+        light.fade.value = finish.fade;
       },
-      dispose() { number.dispose(); end.dispose(); geometry.dispose(); material.dispose(); },
+      dispose() {
+        for (const digit of digits) digit.dispose();
+        counter?.dispose();
+        end?.dispose();
+        for (const trail of trails) trail.material.dispose();
+        streakGeometry.dispose();
+        geometry.dispose();
+        material.dispose();
+      },
     };
   },
 };

@@ -1,6 +1,6 @@
 // C103 的光晕（docs/templates/foil-drift.md 1.2）：参考片每件物品背后是一圈柔和的、物品自己颜色的光晕，
 // 按棋盘底逐像素解出的不透明度从轮廓往外由约 0.85 淡到 0.1（约 100 像素），和“物品剪影做高斯模糊、乘一个增益”对得上。
-// 这里在 setup 里照模型正面的样子（只有俯仰，没有左右转，所以剪影不变）把各个面的贴图画进一张小网格，
+// 这里在 setup 里根据已摆好姿势的模型把各个面的贴图画进一张小网格，
 // 颜色和不透明度一起（预乘）做高斯模糊，生成一张贴图，垫在模型后面。纯函数部分（光栅化、模糊、剖面）供测试用。
 import type { SetupContext } from '@allay/template-sdk';
 
@@ -179,4 +179,50 @@ export function texturePixels(tex: { image: unknown } | null): HaloPixels | null
   const { data, width, height } = img;
   if (!(data instanceof Uint8Array) || typeof width !== 'number' || typeof height !== 'number' || width <= 0 || height <= 0) return null;
   return { data, w: width, h: height, rowZeroAtBottom: true };
+}
+
+// 第 48 帧的冠光、膝灯和护肩亮边。以装备中心为原点，参数依次是光心、两个方向的标准差、倾斜率、强度、颜色。
+type Spot = readonly [number, number, number, number, number, number, number];
+const FLARES: Record<string, readonly Spot[]> = {
+  head: [
+    [0, -24, 15, 9, 0, 0.8, 0xffb339],
+    [0, 3, 28, 2.4, 0, 1.5, 0xffe956],
+    [-18, -39, 5, 12, 0.37, 1.6, 0xfff050], [18, -39, 5, 12, -0.37, 1.6, 0xfff050],
+    [-27, -48, 9, 16, 0.46, 0.8, 0xffff66], [27, -48, 9, 16, -0.46, 0.8, 0xffff66],
+    [-10, -46, 3.5, 13, 0.14, 0.95, 0xfffa77], [10, -46, 3.5, 13, -0.14, 0.95, 0xfffa77],
+    [-48, 9, 13, 4, -0.5, 0.98, 0xffe94c], [48, 9, 13, 4, 0.5, 0.98, 0xffe94c],
+    [-47, 24, 16, 19, -0.4, 0.72, 0xff1740], [47, 24, 16, 19, 0.4, 0.72, 0xff1740],
+  ],
+  legs: [
+    [0, -20, 28, 13, 0, 0.58, 0xff003b],
+    [-29, 21, 9, 8, -0.18, 1.2, 0xffce22], [22, 21, 9, 8, 0.18, 1.2, 0xffdf32],
+  ],
+  chest: [
+    [-46, -27, 10, 17, 0.32, 0.62, 0xff1548], [46, -27, 11, 18, -0.46, 0.75, 0xff183d],
+    [-4, -16, 19, 4, 0, 0.67, 0xe8f9ff], [-6, 32, 23, 10, 0, 0.5, 0xff1033],
+  ],
+};
+
+/** 只生成发光分布，底下的实体和轮廓保留原来的深度。 */
+export function flareTexture(ctx: SetupContext, slot: string): DataTexture {
+  const W = 144;
+  const H = 144;
+  const cell = 1.5;
+  const rgba = new Float32Array(W * H * 4);
+  for (const [cx, cy, sx, sy, slope, power, color] of FLARES[slot] ?? []) {
+    for (let row = 0; row < H; row++) {
+      const y = (row + 0.5 - H / 2) * cell - cy;
+      if (Math.abs(y) > 3.5 * sy) continue;
+      for (let col = 0; col < W; col++) {
+        const x = (col + 0.5 - W / 2) * cell - cx - y * slope;
+        const strength = power * Math.exp(-0.5 * ((x / sx) ** 2 + (y / sy) ** 2));
+        const p = 4 * (row * W + col);
+        rgba[p] = rgba[p]! + (strength * (color >> 16)) / 255;
+        rgba[p + 1] = rgba[p + 1]! + (strength * ((color >> 8) & 255)) / 255;
+        rgba[p + 2] = rgba[p + 2]! + (strength * (color & 255)) / 255;
+        rgba[p + 3] = rgba[p + 3]! + strength;
+      }
+    }
+  }
+  return haloTexture(ctx, { rgba, W, H, cell }, 1);
 }

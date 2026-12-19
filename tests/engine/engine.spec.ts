@@ -48,6 +48,307 @@ const N1 = { subframes: 1, shutterAngle: 180 };
 const STANDARD = { subframes: 8, shutterAngle: 180 };
 const BLOCK: TemplateName = 'blockWipe';
 
+test('T-ENG-POST-1 颜色与深度边缘、半透明、子帧切换和 discard 清屏', async () => {
+  const output = { width: 180, height: 180, fps: 60 };
+  expect(await call('loadWarnings', 'scenePost', output)).toEqual([]);
+  const points: [number, number][] = [[45, 90], [74, 90], [135, 90], [164, 90], [90, 90]];
+  const at = async (frame: number) => (await call('samplePixels', 'scenePost', output, frame, STANDARD, points)).pixels;
+  const early = await at(6);
+  expect(Math.abs(early[0]![1]! - 188)).toBeLessThanOrEqual(1);
+  expect((await at(20))[2]).toEqual([255, 0, 0, 255]);
+  // 前四个子帧关闭，后四个开启。在线性空间平均后红、绿各为 0.5。
+  const mid = (await at(30))[2]!;
+  expect(Math.abs(mid[0]! - 188)).toBeLessThanOrEqual(1);
+  expect(Math.abs(mid[1]! - 188)).toBeLessThanOrEqual(1);
+  expect(mid.slice(2)).toEqual([0, 255]);
+  const late = await at(45);
+  expect(late[0]!.slice(0, 3)).toEqual([0, 255, 0]);
+  expect(late[1]!.slice(0, 3)).toEqual([255, 255, 255]);
+  for (const p of late.slice(0, 2)) expect(Math.abs(p[3]! - 128)).toBeLessThanOrEqual(1);
+  expect(late.slice(2)).toEqual([[0, 255, 0, 255], [0, 0, 255, 255], [0, 0, 0, 0]]);
+  // 在同一 Worker 先画有内容的帧，再画整屏 discard 的尾帧。
+  const frames = await call('tplKeyFrames', 'scenePost', output, STANDARD);
+  for (const key of ['p0', 'p100']) expect(Buffer.from(frames.frames[key]!, 'base64').every((b) => b === 0)).toBe(true);
+});
+
+test('T-ENG-POST-5 同一 Worker 命中缓存、调整尺寸、改参数、换模板后重新取得深度', async () => {
+  const result = await call('postReload');
+  expect(result.hit).toBe(true);
+  expect(result.bypassed).toEqual([[255, 0, 0, 255], [255, 0, 0, 255]]);
+  for (const pixels of [result.original, result.resized, result.restored, result.reloaded]) {
+    expect(pixels).toEqual([[0, 255, 0, 255], [0, 0, 255, 255]]);
+  }
+});
+
+test('T-ENG-CLIP-1 移动与开关、遮罩方向和阈值、文字反选、零宽裁区与共用材质', async () => {
+  const output = { width: 480, height: 270, fps: 60 };
+  const r = await call('tplKeyFrames', 'clipObjects', output, STANDARD);
+  expect(r.warnings).toEqual([]);
+  const pixels = (key: string) => {
+    const bytes = Buffer.from(r.frames[key]!, 'base64');
+    return (x: number, y: number) => bytes[(y * output.width + x) * 4 + 3]!;
+  };
+  const a = pixels('p25');
+  const b = pixels('cut');
+  const c = pixels('p75');
+  expect([a(90, 70), a(140, 70), b(90, 70), b(140, 70), c(90, 70), c(140, 70)]).toEqual([128, 0, 0, 128, 128, 128]);
+  expect([a(340, 45), a(390, 45), a(340, 95), a(390, 95)]).toEqual([0, 255, 255, 0]);
+  expect([a(340, 200), a(415, 200)]).toEqual([0, 255]);
+  let ink = 0;
+  let gap = 0;
+  for (let y = 150; y < 250; y++) {
+    for (let x = 5; x < 198; x++) {
+      if (x >= 95 && x < 135) gap += a(x, y);
+      else if (Math.abs(a(x, y) - 128) <= 1) ink++;
+    }
+  }
+  expect(gap).toBe(0);
+  expect(ink).toBeGreaterThan(10);
+  for (const key of ['p0', 'p100']) expect(Buffer.from(r.frames[key]!, 'base64').every((v) => v === 0)).toBe(true);
+});
+
+for (const [id, source] of [['T-ENG-CLIP-2', 'clipObjects'], ['T-ENG-POST-2', 'scenePost']] as const) {
+  test(`${id} 同一 Worker 乱序回跳、预览与导出一致`, async () => {
+    const output = { width: 320, height: 180, fps: 60 };
+    const indices = [0, 6, 20, 30, 45, 59, 60];
+    const result = await call('selfCheck', source, output, 45, indices);
+    expect(result.second).toBe(result.first);
+    const comparison = await call('previewVsExport', source, output, indices);
+    expect(comparison.map(p => p.index)).toEqual(indices);
+    for (const p of comparison) {
+      const where = `${id} f${p.index}`;
+      expect(p.length, where).toBe(true);
+      // 两个夹具都有半透明像素。后处理夹具在 0.9 秒时清空，裁切夹具直到 0.99 秒才清空。
+      if (p.index === 0 || p.index === 60 || (source === 'scenePost' && p.index === 59)) {
+        expect(p.nonEmpty, where).toBe(0);
+      } else {
+        expect(p.partial, where).toBeGreaterThan(0);
+        expect(p.nonEmpty, where).toBeGreaterThan(p.partial);
+      }
+      expect(p.alpha).toBeLessThanOrEqual(1);
+      expect(p.premul).toBeLessThanOrEqual(1);
+      expect(p.colorOpaque, where).toBe(0);
+      expect(p.colorHigh, where).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
+// 缓存一个网格模拟同一模块的多次 setup。左侧是嵌套合成内的半透明裁切，右侧在主场景写深度。
+const nestedClip = `
+let face;
+let original;
+export default {
+  setup(ctx) {
+    const { THREE, scene, params } = ctx;
+    const mode = params.scenario;
+    const outer = ctx.compositions.create({ width: 720, height: 540 });
+    const inner = ctx.compositions.create({ width: 360, height: 300 });
+    scene.add(outer.object);
+    outer.scene.add(inner.object);
+    inner.object.position.x = -180;
+    const plane = new THREE.PlaneGeometry(360, 300);
+    const ink = new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.5, depthWrite: false });
+    const band = (left, right) => {
+      const mesh = new THREE.Mesh(plane, ink);
+      ctx.clip(mesh, { x: (left + right) / 2, y: 75, width: right - left, height: 150 });
+      inner.scene.add(mesh);
+    };
+    if (mode === 'whole') band(-180, 180);
+    else {
+      // 短边 180 像素，超采样后每个采样点相距 3 个设计单位，分界恰落在采样点上。
+      band(-180, 1.5);
+      band(1.5, 180);
+    }
+    if (!face) {
+      original = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+      face = new THREE.Mesh(plane, original);
+    }
+    if (face.material !== original) throw new Error('stale material');
+    face.position.x = 180;
+    scene.add(face);
+    const rect = { x: 180, y: -75, width: 360, height: 150 };
+    ctx.clip(face, rect);
+    const shader = 'vec4 post(vec2 uv) { return texture(sceneDepth, uv).r < 0.99 ? vec4(0.,0.,1.,1.) : texture(sceneColor, uv); }';
+    if (mode !== 'late-post') ctx.post(shader);
+    if (mode === 'fail') throw new Error('after binding');
+    if (mode === 'duplicate-clip') ctx.clip(face, rect);
+    if (mode === 'duplicate-post') ctx.post(shader);
+    return {
+      duration: 1,
+      update(t) {
+        // 沿用 setup 中已建的组。update 中新建对象会先触发 UUID 的随机数保护。
+        if (mode === 'late-clip') ctx.clip(inner.scene, rect);
+        if (mode === 'late-post') ctx.post(shader);
+        scene.visible = t > 0.01 && t < 0.99;
+      },
+    };
+  },
+};`;
+
+test('T-ENG-CLIP-5 三画幅嵌套裁切和主场景深度，半开区间拼合无缝无重叠', async () => {
+  for (const [width, height] of [[320, 180], [180, 320], [180, 180]] as const) {
+    const output = { width, height, fps: 60 };
+    const [comparison] = await call('compCompare', nestedClip, 'whole', 'split', output, STANDARD, [30]);
+    expect(comparison!.nonEmpty).toBeGreaterThan(0);
+    expect(comparison!.differing).toBe(0);
+    const x = width / 2;
+    const y = height / 2;
+    const points: [number, number][] = [[x - 30, y - 12], [x - 30, y + 12], [x + 30, y - 12], [x + 30, y + 12]];
+    const result = await call('compFrames', nestedClip, 'split', output, N1, [30], points);
+    expect(result.phase, result.message).toBe('ok');
+    expect(result.warnings).toEqual([]);
+    expect(result.frames[0]!.pixels).toEqual([[255, 0, 0, 128], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 255, 255]]);
+  }
+});
+
+test('T-ENG-CLIP-6 动画遮罩只显示当前帧，插值和倒拖都保留当前帧的透明度', async () => {
+  const code = `
+    export default {
+      async setup(ctx) {
+        const { THREE, scene, params } = ctx;
+        const mask = await ctx.resources.texture(params.scenario);
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1080, 1080), new THREE.MeshBasicMaterial());
+        scene.add(mesh);
+        ctx.clip(mesh, { x: 0, y: 0, width: 1080, height: 1080, mask });
+        return { duration: 1, update() {} };
+      },
+    };`;
+  for (const id of ['test:clip_anim', 'test:clip_interp']) {
+    const r = await call('compFrames', code, id, { width: 96, height: 96, fps: 60 }, N1,
+      [1, 4, 7, 10, 13, 7, 4], [[48, 24], [48, 72]]);
+    expect(r.phase, r.message).toBe('ok');
+    expect(r.warnings).toEqual([]);
+    expect(r.frames.map(f => f.pixels.map(p => p[3]))).toEqual(
+      [0, 0, 255, 255, 0, 255, 0].map(alpha => [alpha, alpha]),
+    );
+  }
+});
+
+test('T-ENG-CLIP-8 非插值动画遮罩缩到半个输出像素，最小 mip 仍只来自当前帧', async () => {
+  const code = `export default {
+    async setup(ctx) {
+      const { THREE } = ctx;
+      const mask = await ctx.resources.texture('test:clip_anim', { filter: 'linear' });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1080, 1080), new THREE.MeshBasicMaterial());
+      ctx.scene.add(mesh);
+      // 180×180 的每个超采样点间隔 3，只有 x=1.5 命中。横向导数足以取到 1×1 的 mip。
+      ctx.clip(mesh, { x: 1.5, y: 0, width: 1, height: 1080, mask });
+      return { duration: 1, update() {} };
+    },
+  };`;
+  const result = await call('compFrames', code, '', { width: 180, height: 180, fps: 60 }, N1,
+    [1, 7, 13, 7, 1], [[89, 90], [90, 90], [91, 90]]);
+  expect(result.phase, result.message).toBe('ok');
+  expect(result.warnings).toEqual([]);
+  expect(result.frames.map(f => f.pixels.map(p => p[3]))).toEqual([0, 128, 0, 128, 0].map(a => [0, a, 0]));
+});
+
+test('T-ENG-CLIP-7 不透明共面物体的遮挡顺序不受裁切材质副本影响', async () => {
+  const code = `
+    export default {
+      setup(ctx) {
+        const { THREE, scene } = ctx;
+        const plane = new THREE.PlaneGeometry(1080, 1080);
+        const back = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+        const front = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0x00ff00 }));
+        scene.add(back, front);
+        const clip = ctx.clip(back, { x: -270, y: 0, width: 540, height: 1080 });
+        return { duration: 1, update(t) { clip.enabled = t < 0.5; } };
+      },
+    };`;
+  const r = await call('compFrames', code, '', { width: 96, height: 96, fps: 60 }, N1,
+    [12, 40, 12], [[24, 48], [72, 48]]);
+  expect(r.phase, r.message).toBe('ok');
+  expect(r.warnings).toEqual([]);
+  expect(r.frames).toHaveLength(3);
+  for (const f of r.frames) expect(f.pixels).toEqual([[0, 255, 0, 255], [0, 255, 0, 255]]);
+});
+
+test('T-ENG-POST-8 后处理参数在子帧内同步，动态换入的取值器沿用确定性诊断', async () => {
+  const code = `
+    export default {
+      setup(ctx) {
+        const amount = { value: 0 };
+        ctx.post('uniform float amount; vec4 post(vec2 uv) { return vec4(amount, 0., 0., 1.); }', { amount });
+        return {
+          duration: 1,
+          update(t) {
+            if (t > 0.8) Object.defineProperty(amount, 'value', { get: () => Math.random() });
+            else amount.value = Number(t > 0.5);
+          },
+        };
+      },
+    };`;
+  const r = await call('compFrames', code, '', { width: 96, height: 96, fps: 60 }, N1, [12, 36, 12, 55], [[48, 48]]);
+  expect(r.frames.map(f => f.pixels[0])).toEqual([[0, 0, 0, 255], [255, 0, 0, 255], [0, 0, 0, 255]]);
+  expect(r.phase).toBe('render');
+  expect(r.diagnostic?.kind).toBe('determinism');
+});
+
+test('T-ENG-POST-11 上传向量数组时读取的动态分量也带子帧确定性诊断', async () => {
+  const code = `export default {
+    setup(ctx) {
+      const points = [new ctx.THREE.Vector2(0, 0), new ctx.THREE.Vector2(1, 0)];
+      ctx.post('uniform vec2 points[2]; vec4 post(vec2 uv) { return vec4(points[1].x, points[0].y, 0., 1.); }',
+        { points: { value: points } });
+      return { duration: 1, update(t) {
+        if (t > 0.5) Object.defineProperty(points[1], 'x', { get: () => Date.now() });
+      } };
+    },
+  };`;
+  const r = await call('compFrames', code, '', { width: 96, height: 96, fps: 60 }, N1, [12, 45], [[48, 48]]);
+  expect(r.warnings).toEqual([]);
+  expect(r.frames.map(f => f.pixels[0])).toEqual([[255, 0, 0, 255]]);
+  expect(r.phase).toBe('render');
+  expect(r.diagnostic).toMatchObject({ kind: 'determinism', code: 'forbidden-api', t: 0.75 });
+});
+
+test('T-ENG-POST-6 重复注册、越过 setup、失败后同一模块重新加载', async () => {
+  const output = { width: 192, height: 108, fps: 60 };
+  const before = ['fail', 'duplicate-clip', 'duplicate-post', 'late-clip', 'late-post', 'split'];
+  const r = await call('compFrames', nestedClip, 'whole', output, STANDARD, [30], [[114, 60]], before);
+  expect(r.phase, r.message).toBe('ok');
+  expect(r.earlier.map((e) => e?.diagnostic?.kind)).toEqual(['setup', 'setup', 'setup', 'update', 'update', undefined]);
+  expect(r.earlier[0]?.message).toContain('after binding');
+  expect(r.earlier[1]?.message).toContain('already clipped');
+  expect(r.earlier[2]?.message).toContain('once during setup');
+  for (const error of r.earlier.slice(3, 5)) expect(error?.message).toContain('during setup');
+  expect(r.earlier[5]).toBeNull();
+  expect(r.warnings).toEqual([]);
+  expect(r.frames[0]!.pixels[0]).toEqual([0, 0, 255, 255]);
+});
+
+test('T-ENG-POST-7 初始关闭的后处理编译错误也进入装载警告', async () => {
+  const code = `export default {
+    setup(ctx) {
+      const pass = ctx.post('vec4 post(vec2 uv) { return missingColor; }');
+      pass.enabled = false;
+      return { duration: 1, update() {} };
+    },
+  };`;
+  const result = await call('compFrames', code, '', { width: 180, height: 180, fps: 60 }, N1, [], []);
+  expect(result.phase, result.message).toBe('ok');
+  expect(result.warnings.some((w) => w.startsWith('shader failed to compile'))).toBe(true);
+});
+
+test('T-ENG-POST-12 关闭的后处理缺少 include 时装载即有警告，后续合成仍预编译', async () => {
+  const code = `export default {
+    setup(ctx) {
+      const pass = ctx.post('#include <missing_allay_chunk>\\nvec4 post(vec2 uv) { return texture(sceneColor, uv); }');
+      pass.enabled = false;
+      const layer = ctx.compositions.create();
+      let compiled = false;
+      const material = new ctx.THREE.MeshBasicMaterial();
+      material.onBeforeCompile = () => { compiled = true; };
+      layer.scene.add(new ctx.THREE.Mesh(new ctx.THREE.PlaneGeometry(), material));
+      return { duration: 1, update() { if (!compiled) throw new Error('composition skipped'); } };
+    },
+  };`;
+  const r = await call('compFrames', code, '', { width: 96, height: 96, fps: 60 }, N1, [0], []);
+  expect(r.phase, r.message).toBe('ok');
+  expect(r.warnings.some(w => w.startsWith('shader failed to compile') && w.includes('missing_allay_chunk'))).toBe(true);
+});
+
 test('T-ENG-1 确定性：全部帧顺序渲染一遍、乱序渲染一遍，逐字节相同', async () => {
   requireStableRenderTargets();
   const output = { width: 1280, height: 720, fps: 60 };
@@ -218,6 +519,23 @@ test('T-ARC-5（引擎层）update 死循环：看门狗在时限内终止 Worke
   expect(r.ms).toBeLessThan(2000 + 1500);
 });
 
+
+test('T-ENG-SHADER-CLIP-1 光影世界和已裁切的叠加层共用后处理，重载后都恢复', async () => {
+  const result = await call('shaderWithTemplateEffects');
+  expect(result.warnings).toEqual([]);
+  expect(result.issues.every(issue => issue == null)).toBe(true);
+  expect(result.repeated).toEqual(result.pixels);
+  const [world, left, right, outside] = result.pixels;
+  expect(left).toEqual([255, 0, 0, 255]);
+  expect(outside).toEqual([0, 0, 0, 0]);
+  expect(right).toEqual(world);
+  expect(world![3]).toBe(128);
+  for (const [c, target] of [64, 128, 128].entries()) expect(Math.abs(world![c]! - target)).toBeLessThanOrEqual(1);
+  expect(result.plain[0]).toEqual([world![2], world![0], world![1], 128]);
+  expect(result.plain[1]).toEqual([0, 255, 0, 255]);
+  expect(result.plain[2]).toEqual(result.plain[1]);
+  expect(result.plain[3]).toEqual(outside);
+});
 
 test('T-ENG-SHADER-1 多通道、分层、直通 alpha、区间、预览导出、乱序子帧、切换和失败回退', async () => {
   const result = await call('shaderPasses', process.env.ALLAY_SHADER_BENCH === '1');

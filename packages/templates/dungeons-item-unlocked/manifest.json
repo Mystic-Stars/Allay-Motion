@@ -1,0 +1,77 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-item-unlocked",
+  "version": "1.0.0",
+  "name": { "zh-CN": "获得物品", "en": "New Item" },
+  "description": { "zh-CN": "《我的世界：地下城》风格的新物品提示从画面侧边依次滑入，显示物品图标、稀有度颜色、名字、类型和战力。", "en": "Minecraft Dungeons style pickup cards slide in from the side, showing each item’s icon, name, rarity color, type and power." },
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": ["dungeons", "items", "ui", "loot"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "拾取物品", "en": "Pickups" } },
+    { "key": "text", "label": { "zh-CN": "提示语与字体", "en": "Heading and fonts" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "位置与堆叠", "en": "Placement and stacking" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "声音", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "generation", "type": "enum", "label": { "zh-CN": "代际", "en": "Generation" }, "group": "content", "default": "1", "hint": { "zh-CN": "二代试用更紧凑的卡片与图标。", "en": "The second layout uses a more compact card and icon." }, "options": [
+      { "value": "1", "label": { "zh-CN": "一代", "en": "First" } },
+      { "value": "2", "label": { "zh-CN": "二代（试排）", "en": "Second (draft)" } }
+    ] },
+    { "key": "mode", "type": "enum", "label": { "zh-CN": "输入方式", "en": "Input mode" }, "group": "content", "default": "list", "options": [
+      { "value": "list", "label": { "zh-CN": "多行清单", "en": "List" } },
+      { "value": "single", "label": { "zh-CN": "选择单件", "en": "Single item" } }
+    ] },
+    { "key": "items", "type": "text", "label": { "zh-CN": "物品清单", "en": "Item list" }, "group": "content", "default": { "zh-CN": "minecraft:diamond_sword,钻石剑,近战武器,28,独特\nminecraft:bow,弓,远程武器,18,稀有\nminecraft:iron_sword,铁剑,近战武器,12,普通", "en": "minecraft:diamond_sword,Diamond Sword,Melee weapon,28,unique\nminecraft:bow,Bow,Ranged weapon,18,rare\nminecraft:iron_sword,Iron Sword,Melee weapon,12,common" }, "multiline": true, "maxLength": 2048, "visibleWhen": { "key": "mode", "equals": "list" }, "hint": { "zh-CN": "最多四行，每行填物品 ID、名字、类型、战力、普通或稀有或独特，最后可加“镀金”。用逗号或竖线分隔。", "en": "Up to four lines. Enter ID, name, type, power, common/rare/unique and optionally gilded. Separate fields with commas or vertical bars." } },
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "group": "content", "default": "minecraft:diamond_sword", "visibleWhen": { "key": "mode", "equals": "single" } },
+    { "key": "name", "type": "text", "label": { "zh-CN": "物品名", "en": "Item name" }, "group": "content", "default": { "zh-CN": "钻石剑", "en": "Diamond Sword" }, "maxLength": 60, "visibleWhen": { "key": "mode", "equals": "single" } },
+    { "key": "itemType", "type": "text", "label": { "zh-CN": "类型", "en": "Type" }, "group": "content", "default": { "zh-CN": "近战武器", "en": "Melee weapon" }, "maxLength": 60, "visibleWhen": { "key": "mode", "equals": "single" } },
+    { "key": "power", "type": "integer", "label": { "zh-CN": "战力", "en": "Power" }, "group": "content", "default": 28, "min": 0, "max": 9999, "ui": "field", "visibleWhen": { "key": "mode", "equals": "single" } },
+    { "key": "rarity", "type": "enum", "label": { "zh-CN": "稀有度", "en": "Rarity" }, "group": "content", "default": "unique", "visibleWhen": { "key": "mode", "equals": "single" }, "options": [
+      { "value": "common", "label": { "zh-CN": "普通", "en": "Common" } },
+      { "value": "rare", "label": { "zh-CN": "稀有", "en": "Rare" } },
+      { "value": "unique", "label": { "zh-CN": "独特", "en": "Unique" } }
+    ] },
+    { "key": "gilded", "type": "boolean", "label": { "zh-CN": "镀金", "en": "Gilded" }, "group": "content", "default": false, "visibleWhen": { "key": "mode", "equals": "single" } },
+    { "key": "heading", "type": "text", "label": { "zh-CN": "提示语", "en": "Heading" }, "group": "text", "default": { "zh-CN": "新物品", "en": "NEW ITEM" }, "maxLength": 40, "hint": { "zh-CN": "留空时名称和类型会向上调整。", "en": "Clear this to move the name and type up." } },
+    { "key": "headingFont", "type": "font", "label": { "zh-CN": "提示语字体", "en": "Heading font" }, "group": "text", "default": { "family": "embedded:sans", "bold": true }, "visibleWhen": { "key": "heading", "not": "" } },
+    { "key": "nameFont", "type": "font", "label": { "zh-CN": "名称字体", "en": "Name font" }, "group": "text", "default": { "family": "minecraft:default", "bold": true, "shadow": true } },
+    { "key": "typeFont", "type": "font", "label": { "zh-CN": "类型字体", "en": "Type font" }, "group": "text", "default": { "family": "embedded:sans" } },
+    { "key": "powerFont", "type": "font", "label": { "zh-CN": "战力字体", "en": "Power font" }, "group": "text", "default": { "family": "minecraft:default", "bold": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "停靠位置", "en": "Anchor" }, "group": "layout", "default": "topRight", "hint": { "zh-CN": "选择卡片所在的屏幕一侧和整列的垂直位置。", "en": "Sets the screen edge and vertical position of the stack." }, "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "stack", "type": "enum", "label": { "zh-CN": "堆叠方向", "en": "Stack direction" }, "group": "layout", "default": "down", "visibleWhen": { "key": "mode", "equals": "list" }, "hint": { "zh-CN": "向上时首张在最下方，后续物品在上方依次出现。", "en": "When stacking up, the first card stays at the bottom and new ones appear above it." }, "options": [
+      { "value": "down", "label": { "zh-CN": "向下", "en": "Down" } },
+      { "value": "up", "label": { "zh-CN": "向上", "en": "Up" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "整体缩放", "en": "Scale" }, "group": "layout", "default": 1.15, "min": 0.5, "max": 2.5, "step": 0.05, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 56, "min": 0, "max": 200, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "gap", "type": "number", "label": { "zh-CN": "卡片间距", "en": "Card gap" }, "group": "layout", "default": 18, "min": 16, "max": 68, "step": 1, "unit": "px", "ui": "slider", "visibleWhen": { "key": "mode", "equals": "list" } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "整列滑入", "en": "Stack entrance" }, "group": "timing", "default": 1.15, "min": 0.16, "max": 4, "hint": { "zh-CN": "从首张开始滑入到末张停稳的总时间。", "en": "Total time from the first slide-in to the last card settling." } },
+    { "key": "lifetime", "type": "duration", "label": { "zh-CN": "每张停留", "en": "Hold per card" }, "group": "timing", "default": 1.9, "min": 0.2, "max": 22, "hint": { "zh-CN": "每张卡片在停靠位完整显示的时间。", "en": "How long each card stays in place." } },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "整列滑出", "en": "Stack exit" }, "group": "timing", "default": 1.05, "min": 0.16, "max": 4 },
+    { "key": "stagger", "type": "duration", "label": { "zh-CN": "拾取间隔", "en": "Pickup interval" }, "group": "timing", "default": 0.35, "min": 0, "max": 2, "visibleWhen": { "key": "mode", "equals": "list" }, "hint": { "zh-CN": "进入或退出时间较短时自动压缩间隔。设为零时所有卡片同时滑入。", "en": "The interval shortens to fit the entrance and exit. Set it to zero to show all cards together." } },
+    { "key": "sound", "type": "sound", "label": { "zh-CN": "拾取提示音", "en": "Pickup sound" }, "group": "sound", "default": "minecraft:entity.item.pickup", "hint": { "zh-CN": "卡片滑入时播放，同时入场的卡片共用一次提示。", "en": "Plays as a card slides in. Cards arriving together share one sound." } },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.65, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "sound", "not": null } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "滑入", "en": "Slide in" } },
+      { "param": "lifetime", "label": { "zh-CN": "停留", "en": "Hold" } },
+      { "param": "outDuration", "label": { "zh-CN": "滑出", "en": "Slide out" } }
+    ]
+  },
+  "presets": [
+    { "key": "gilded", "name": { "zh-CN": "一代 · 镀金单件", "en": "First · Gilded pickup" }, "params": { "generation": "1", "mode": "single", "item": "minecraft:golden_axe", "name": { "zh-CN": "金斧", "en": "Golden Axe" }, "itemType": { "zh-CN": "近战武器", "en": "Melee weapon" }, "power": 54, "rarity": "rare", "gilded": true, "inDuration": 0.39, "outDuration": 0.34, "lifetime": 2.4 } },
+    { "key": "upward", "name": { "zh-CN": "一代 · 左下连拾", "en": "First · Stack from bottom left" }, "params": { "generation": "1", "mode": "list", "anchor": "bottomLeft", "stack": "up", "items": { "zh-CN": "minecraft:diamond_sword,钻石剑,近战武器,28,独特\nminecraft:bow,弓,远程武器,18,稀有\nminecraft:iron_sword,铁剑,近战武器,12,普通", "en": "minecraft:diamond_sword,Diamond Sword,Melee weapon,28,unique\nminecraft:bow,Bow,Ranged weapon,18,rare\nminecraft:iron_sword,Iron Sword,Melee weapon,12,common" }, "stagger": 0.28, "inDuration": 0.94, "outDuration": 0.88 } },
+    { "key": "second", "name": { "zh-CN": "二代试排 · 两件武器", "en": "Second draft · Two weapons" }, "params": { "generation": "2", "mode": "list", "anchor": "right", "stack": "down", "items": { "zh-CN": "minecraft:trident,三叉戟,近战武器,42,独特,镀金\nminecraft:bow,弓,远程武器,36,稀有", "en": "minecraft:trident,Trident,Melee weapon,42,unique,gilded\nminecraft:bow,Bow,Ranged weapon,36,rare" }, "inDuration": 0.7, "outDuration": 0.65, "stagger": 0.33 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "headingFont": { "family": "embedded:uniform", "bold": true }, "nameFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "typeFont": { "family": "embedded:uniform" }, "powerFont": { "family": "embedded:uniform", "bold": true } } }
+  ]
+}

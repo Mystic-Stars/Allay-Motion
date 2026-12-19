@@ -7,8 +7,8 @@
     "en": "Treasure ring"
   },
   "description": {
-    "zh-CN": "中间一件物品从下面飞上来，七件物品绕着它从正上方起顺时针一件件弹出来围成一圈，整圈轻轻来回摆，最后按同样的顺序鼓一下收成一点，中间那件最后收。",
-    "en": "A centre item flies up from below, seven items pop out clockwise from the top to ring it, the ring sways gently, then they pop away in the same order with the centre item last."
+    "zh-CN": "品红色喷溅药水从下沿升起，七颗紫颂果沿顺时针方向逐个弹出。整圈轻轻摆动，果实依次收回，最后药水缩小消失。",
+    "en": "A magenta splash potion rises as seven chorus fruits pop into a ring clockwise. The ring sways, then the fruits shrink in sequence and the potion disappears."
   },
   "license": "MIT",
   "category": "overlay",
@@ -55,10 +55,10 @@
         "en": "Centre item"
       },
       "group": "content",
-      "default": "minecraft:dragon_breath",
+      "default": "minecraft:splash_potion",
       "hint": {
-        "zh-CN": "中间那件按竖着画的瓶子摆，大一些",
-        "en": "The centre is laid out for an upright bottle and drawn larger"
+        "zh-CN": "喷溅药水的瓶身和药液分别着色",
+        "en": "Splash potions keep the glass and liquid colors separate"
       }
     },
     {
@@ -69,7 +69,7 @@
         "en": "Top"
       },
       "group": "content",
-      "default": "minecraft:light_gray_bundle"
+      "default": "minecraft:chorus_fruit"
     },
     {
       "key": "item3",
@@ -79,7 +79,7 @@
         "en": "Top right"
       },
       "group": "content",
-      "default": "minecraft:black_bundle"
+      "default": "minecraft:chorus_fruit"
     },
     {
       "key": "item4",
@@ -89,7 +89,7 @@
         "en": "Right"
       },
       "group": "content",
-      "default": "minecraft:magenta_bundle"
+      "default": "minecraft:chorus_fruit"
     },
     {
       "key": "item5",
@@ -99,7 +99,7 @@
         "en": "Bottom right"
       },
       "group": "content",
-      "default": "minecraft:purple_bundle"
+      "default": "minecraft:chorus_fruit"
     },
     {
       "key": "item6",
@@ -109,7 +109,7 @@
         "en": "Bottom"
       },
       "group": "content",
-      "default": "minecraft:blue_bundle"
+      "default": "minecraft:chorus_fruit"
     },
     {
       "key": "item7",
@@ -119,7 +119,7 @@
         "en": "Left"
       },
       "group": "content",
-      "default": "minecraft:light_blue_bundle"
+      "default": "minecraft:chorus_fruit"
     },
     {
       "key": "item8",
@@ -129,7 +129,7 @@
         "en": "Top left"
       },
       "group": "content",
-      "default": "minecraft:cyan_bundle"
+      "default": "minecraft:chorus_fruit"
     },
     {
       "key": "scale",
@@ -139,8 +139,8 @@
         "en": "Scale"
       },
       "hint": {
-        "zh-CN": "1 时一圈里的一件约为画高的 23%（中间那件大 1.3 倍）",
-        "en": "At 1 each ring item is about 23% of the frame height (the centre one 1.3 times that)"
+        "zh-CN": "横屏默认果实高约为画高的 23%",
+        "en": "Each fruit spans about 23% of the landscape frame height"
       },
       "group": "look",
       "default": 1,
@@ -150,6 +150,41 @@
       "ui": "slider"
     },
     {
+      "key": "yaw",
+      "type": "angle",
+      "label": {
+        "zh-CN": "侧转角度",
+        "en": "Side angle"
+      },
+      "group": "look",
+      "default": 0,
+      "snap": 5
+    },
+    {
+      "key": "potionColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "药水颜色",
+        "en": "Potion color"
+      },
+      "group": "look",
+      "default": "#E900F5",
+      "visibleWhen": {
+        "key": "item1",
+        "equals": "minecraft:splash_potion"
+      }
+    },
+    {
+      "key": "colorFruit",
+      "type": "boolean",
+      "group": "look",
+      "label": {
+        "zh-CN": "紫颂果分色",
+        "en": "Recolor chorus fruit by position"
+      },
+      "default": true
+    },
+    {
       "key": "thickness",
       "type": "number",
       "label": {
@@ -157,8 +192,8 @@
         "en": "Thickness"
       },
       "hint": {
-        "zh-CN": "按物品原来厚度的倍数",
-        "en": "As a multiple of the item's own thickness"
+        "zh-CN": "侧转时可见，按物品原来的厚度调整",
+        "en": "Scales the original depth, visible from the side"
       },
       "group": "look",
       "default": 2,
@@ -175,7 +210,7 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0.3,
+      "default": 0.18,
       "min": 0,
       "max": 1,
       "step": 0.05,
@@ -189,7 +224,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 1.425,
+      "default": 1.5333333333333334,
       "min": 0.2,
       "max": 3
     },
@@ -205,7 +240,7 @@
         "en": "How long the ring sways"
       },
       "group": "timing",
-      "default": 2.517,
+      "default": 2.4166666666666665,
       "min": 0.2,
       "max": 12
     },
@@ -217,9 +252,13 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.875,
+      "default": 4.033333333333333,
       "min": 0.2,
-      "max": 3
+      "max": 6,
+      "hint": {
+        "zh-CN": "包括物品收回后的透明尾段",
+        "en": "Includes the transparent tail after the last item disappears"
+      }
     },
     {
       "key": "sound",

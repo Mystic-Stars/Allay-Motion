@@ -1,12 +1,13 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 参考片 277，60 fps。两行各有自己的缩放中心和回弹节奏。
-export const SEG = { inStart: 8, inEnd: 88, outStart: 215, outEnd: 256 };
+export const SEG = { inStart: 1, inEnd: 88, outStart: 215, outEnd: 257 };
 
 // 帧、字面中心、字高、含透视的两端间距。上行在第 25 帧已被红字挡住一部分，
 // 取未遮挡的左端测高。第 29 帧外端有拖影，按相邻帧和中央字宽插值。
 type Key = readonly [number, number, number, number, number];
 const upper: readonly Key[] = [
+  [3,320,156,0,0], [4,320,156,.15,1], [5,320,155.7,.4,2.5], [6,320,155.8,.8,5.5], [7,319.5,156,1.4,10],
   [8,320,156,2,15], [10,319,156,4.5,30], [12,319,156,7,47], [14,318,156,10,71],
   [16,317,156.5,15,102], [17,317,157,18,121], [18,316,157,24,146], [19,316,157.5,31,182],
   [20,314,159,40,243], [21,312,159.5,50,311], [22,312,160,56,364], [23,310,160,60,416],
@@ -57,5 +58,25 @@ function track(keys: readonly Key[]) {
 
 const headline = track(upper), kicker = track(lower);
 export function pose(f: number) {
-  return { headline: headline(f), kicker: kicker(f), showKicker: f >= 18.5 };
+  return { headline: headline(f), kicker: kicker(f), showKicker: f >= 18.5, visible: f > 3.5 && f < 255.5 };
+}
+
+// 第 84 帧上行反光已进入右端，红字上的光心晚约一行的斜距。两行以同一方向扫过。
+export function highlight(f: number, lower: boolean) {
+  if (f < (lower ? 82 : 73) || f > (lower ? 151 : 140)) return -1000;
+  return lower ? lerpKeys([
+    [82,553],[88,482],[92,446],[96,407],[100,371],[104,337],[110,291],
+    [116,249],[120,225],[126,188],[132,156],[138,131],[146,101],[151,72],
+  ], f) : lerpKeys([
+    [73,548],[80,487],[84,448],[90,394],[94,356],[100,307],[104,275],
+    [110,234],[114,208],[118,185],[122,161],[126,138],[132,102],[140,56],
+  ], f);
+}
+
+// 半帧快门内窄倒角沿运动方向铺开。用两端位移衰减高频亮线，避免每个子帧留下一条亮纹。
+export function bevelGain(f: number, lower: boolean) {
+  const row = lower ? kicker : headline;
+  const a = row(f - .25), b = row(f + .25);
+  const travel = Math.abs(b.x - a.x) + .5 * Math.abs(b.width - a.width);
+  return 1 / (1 + (travel / 10) ** 2);
 }

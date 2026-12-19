@@ -1,0 +1,136 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-inventory-ii",
+  "version": "1.0.0",
+  "name": {"zh-CN": "背包与装备（二代）", "en": "Inventory II"},
+  "description": {"zh-CN": "《我的世界：地下城 II》风格的十二位装备栏。光标从背包抓起物品，换下原装备，战力按位滚动。", "en": "Drag an item into one of twelve gear slots in a Minecraft Dungeons II style inventory. The old item returns to the bag as the power digits roll."},
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": ["dungeons", "ui", "items", "inventory"],
+  "groups": [
+    {"key": "action", "label": {"zh-CN": "换装", "en": "Equip"}, "collapsed": false},
+    {"key": "items", "label": {"zh-CN": "装备与背包", "en": "Gear and inventory"}, "collapsed": false},
+    {"key": "labels", "label": {"zh-CN": "界面文字", "en": "Interface text"}, "collapsed": true},
+    {"key": "fonts", "label": {"zh-CN": "字体", "en": "Fonts"}, "collapsed": true},
+    {"key": "layout", "label": {"zh-CN": "版式", "en": "Layout"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}, "collapsed": false},
+    {"key": "sound", "label": {"zh-CN": "声音", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {
+      "key": "tab",
+      "type": "enum",
+      "label": {"zh-CN": "背包分类", "en": "Inventory tab"},
+      "group": "action",
+      "default": "all",
+      "options": [{"value": "all", "label": {"zh-CN": "全部", "en": "All"}}, {"value": "armor", "label": {"zh-CN": "防具", "en": "Armor"}}, {"value": "weapons", "label": {"zh-CN": "武器", "en": "Weapons"}}, {"value": "artifacts", "label": {"zh-CN": "神器", "en": "Artifacts"}}],
+      "hint": {"zh-CN": "分类后按原顺序紧排，来源格按当前页计算。", "en": "Categories keep matching items in order. Count cells on the current tab."}
+    },
+    {"key": "move", "type": "integer", "label": {"zh-CN": "来源格", "en": "Source cell"}, "group": "action", "default": 7, "min": 1, "max": 32, "step": 1, "hint": {"zh-CN": "从左上按行计数，每行四格。选到下方时先滚动，空格跳过换装。", "en": "Count four cells per row from the top left. Lower rows scroll into view. An empty cell skips the swap."}},
+    {
+      "key": "target",
+      "type": "enum",
+      "label": {"zh-CN": "目标装备位", "en": "Destination"},
+      "group": "action",
+      "default": "auto",
+      "options": [{"value": "auto", "label": {"zh-CN": "自动匹配", "en": "Automatic"}}, {"value": "helmet", "label": {"zh-CN": "头盔", "en": "Helmet"}}, {"value": "chest", "label": {"zh-CN": "胸甲", "en": "Chestplate"}}, {"value": "legs", "label": {"zh-CN": "护腿", "en": "Leggings"}}, {"value": "boots", "label": {"zh-CN": "靴子", "en": "Boots"}}, {"value": "melee", "label": {"zh-CN": "近战", "en": "Melee"}}, {"value": "ranged", "label": {"zh-CN": "远程", "en": "Ranged"}}, {"value": "offhand", "label": {"zh-CN": "副手", "en": "Offhand"}}, {"value": "reserve", "label": {"zh-CN": "备用", "en": "Reserve"}}, {"value": "artifact1", "label": {"zh-CN": "神器 1", "en": "Artifact 1"}}, {"value": "artifact2", "label": {"zh-CN": "神器 2", "en": "Artifact 2"}}, {"value": "artifact3", "label": {"zh-CN": "神器 3", "en": "Artifact 3"}}, {"value": "artifact4", "label": {"zh-CN": "神器 4", "en": "Artifact 4"}}],
+      "hint": {"zh-CN": "优先使用物品行中的部位，其次按物品 ID 推断。", "en": "Automatic uses the slot in the item row, then infers it from the ID."}
+    },
+    {"key": "powerFrom", "type": "integer", "label": {"zh-CN": "换装前战力", "en": "Starting power"}, "group": "action", "default": 52, "min": 0, "max": 9999, "step": 1},
+    {"key": "powerTo", "type": "integer", "label": {"zh-CN": "换装后战力", "en": "Final power"}, "group": "action", "default": 58, "min": 0, "max": 9999, "step": 1, "hint": {"zh-CN": "角色总战力与物品行中的单件战力分别填写。", "en": "Set hero power independently from individual item power."}},
+    {"key": "cursor", "type": "boolean", "label": {"zh-CN": "显示光标", "en": "Show cursor"}, "group": "action", "default": true},
+    {
+      "key": "equipped",
+      "type": "text",
+      "label": {"zh-CN": "十二个装备位", "en": "Twelve gear slots"},
+      "group": "items",
+      "default": {"zh-CN": "iron_helmet,48\niron_chestplate,46,rare\ndiamond_leggings,56,rare\niron_boots,49\niron_sword,56\nbow,52,rare\narrow,42\niron_axe,53\nfirework_rocket,49\ngolden_apple,55,rare\nender_pearl,54,rare\ntotem_of_undying,58,unique", "en": "iron_helmet,48\niron_chestplate,46,rare\ndiamond_leggings,56,rare\niron_boots,49\niron_sword,56\nbow,52,rare\narrow,42\niron_axe,53\nfirework_rocket,49\ngolden_apple,55,rare\nender_pearl,54,rare\ntotem_of_undying,58,unique"},
+      "multiline": true,
+      "maxLength": 3500,
+      "hint": {"zh-CN": "每行写 ID,战力,稀有度。依次填头盔、胸甲、护腿、靴子、近战、远程、副手、备用及四个神器。用 - 留空。", "en": "Enter ID,power,rarity per line. List helmet, chestplate, leggings, boots, melee, ranged, offhand, reserve and four artifacts. Use - to leave a slot empty."}
+    },
+    {
+      "key": "grid",
+      "type": "text",
+      "label": {"zh-CN": "背包物品", "en": "Inventory items"},
+      "group": "items",
+      "default": {"zh-CN": "diamond_sword,59,rare,,钻石剑\nbow,47,,,弓\niron_boots,46,,,铁靴\nfeather,50,,artifact2,羽毛\ntrident,56,rare,,三叉戟\niron_axe,48,,,铁斧\ndiamond_chestplate,68,unique,,钻石胸甲,近战伤害减免 +12%\ngolden_apple,53,,,金苹果\niron_helmet,51,,,铁头盔\ndiamond_boots,62,rare,,钻石靴\nbook,39,,,书\ncompass,41,,,指南针\niron_leggings,44,,,铁护腿\nbone,51,,,骨头\ngolden_axe,64,unique+,,金斧\nclock,41,,,时钟\narrow,56,,,箭\ncrossbow,61,rare,,弩", "en": "diamond_sword,59,rare,,Diamond Sword\nbow,47,,,Bow\niron_boots,46,,,Iron Boots\nfeather,50,,artifact2,Feather\ntrident,56,rare,,Trident\niron_axe,48,,,Iron Axe\ndiamond_chestplate,68,unique,,Diamond Chestplate,Melee resist +12%\ngolden_apple,53,,,Golden Apple\niron_helmet,51,,,Iron Helmet\ndiamond_boots,62,rare,,Diamond Boots\nbook,39,,,Book\ncompass,41,,,Compass\niron_leggings,44,,,Iron Leggings\nbone,51,,,Bone\ngolden_axe,64,unique+,,Golden Axe\nclock,41,,,Clock\narrow,56,,,Arrow\ncrossbow,61,rare,,Crossbow"},
+      "multiline": true,
+      "maxLength": 9600,
+      "hint": {"zh-CN": "每行写 ID,战力,稀有度,部位,名称,特性。最多 32 行，留空用 -。稀有度为 common、rare 或 unique，末尾加 + 表示镀金。部位留空时自动匹配。", "en": "Up to 32 lines of ID,power,rarity,slot,name,trait. Use - for empty. Rarity is common, rare or unique. Append + for gilded. Leave the slot blank for automatic matching."}
+    },
+    {"key": "replaceItem", "type": "boolean", "label": {"zh-CN": "用选择器替换物品", "en": "Use item picker"}, "group": "items", "default": false, "hint": {"zh-CN": "替换来源格的物品和名称，保留其战力和稀有度。", "en": "Replace the source item and its name, keeping its power and rarity."}},
+    {"key": "item", "type": "item", "label": {"zh-CN": "替换来源物品", "en": "Source item"}, "group": "items", "default": "minecraft:diamond_chestplate", "visibleWhen": {"key": "replaceItem", "equals": true}},
+    {"key": "name", "type": "text", "label": {"zh-CN": "替换后的名称", "en": "Replacement name"}, "group": "items", "default": {"zh-CN": "", "en": ""}, "maxLength": 36, "visibleWhen": {"key": "replaceItem", "equals": true}, "hint": {"zh-CN": "留空显示物品 ID 中的路径。", "en": "Leave blank to show the item ID path."}},
+    {"key": "trait", "type": "text", "label": {"zh-CN": "替换后的特性", "en": "Replacement trait"}, "group": "items", "default": {"zh-CN": "", "en": ""}, "visibleWhen": {"key": "replaceItem", "equals": true}, "maxLength": 48},
+    {"key": "gearTitle", "type": "text", "label": {"zh-CN": "装备标题", "en": "Gear heading"}, "group": "labels", "default": {"zh-CN": "战斗装备", "en": "Gear"}, "maxLength": 96},
+    {"key": "gridTitle", "type": "text", "label": {"zh-CN": "背包标题", "en": "Inventory heading"}, "group": "labels", "default": {"zh-CN": "背包", "en": "Inventory"}, "maxLength": 96},
+    {"key": "powerLabel", "type": "text", "label": {"zh-CN": "战力标签", "en": "Power label"}, "group": "labels", "default": {"zh-CN": "战力", "en": "Power"}, "maxLength": 96},
+    {"key": "emptyLabel", "type": "text", "label": {"zh-CN": "空来源提示", "en": "Empty cell message"}, "group": "labels", "default": {"zh-CN": "空格", "en": "Empty cell"}, "maxLength": 96},
+    {"key": "groupLabels", "type": "text", "label": {"zh-CN": "分组名称", "en": "Group labels"}, "group": "labels", "default": {"zh-CN": "防具|武器|神器", "en": "Armor|Weapons|Artifacts"}, "maxLength": 144, "hint": {"zh-CN": "用竖线分隔三个装备组名。", "en": "Separate the three row names with |."}},
+    {"key": "tabLabels", "type": "text", "label": {"zh-CN": "分类名称", "en": "Tab labels"}, "group": "labels", "default": {"zh-CN": "全部|防具|武器|神器", "en": "All|Armor|Weapons|Artifacts"}, "maxLength": 144, "hint": {"zh-CN": "用竖线分隔四个页签名。", "en": "Separate the four tabs with |."}},
+    {
+      "key": "slotLabels",
+      "type": "text",
+      "label": {"zh-CN": "装备位名称", "en": "Slot labels"},
+      "group": "labels",
+      "default": {"zh-CN": "头盔|胸甲|护腿|靴子|近战|远程|副手|备用|神器 1|神器 2|神器 3|神器 4", "en": "Helmet|Chestplate|Leggings|Boots|Melee|Ranged|Offhand|Reserve|Artifact 1|Artifact 2|Artifact 3|Artifact 4"},
+      "maxLength": 420,
+      "hint": {"zh-CN": "按十二个装备位的顺序，用竖线分隔。", "en": "List the twelve gear slots in order, separated by |."}
+    },
+    {"key": "actionLabels", "type": "text", "label": {"zh-CN": "换装状态", "en": "Equip status"}, "group": "labels", "default": {"zh-CN": "装备到|已装备", "en": "Equip to|Equipped"}, "maxLength": 100, "hint": {"zh-CN": "依次填落位前、落位后的提示，用竖线分隔。", "en": "Separate the prompts before and after the swap with |."}},
+    {"key": "compareLabels", "type": "text", "label": {"zh-CN": "战力比较标签", "en": "Comparison labels"}, "group": "labels", "default": {"zh-CN": "原装备战力|新装备战力", "en": "Previous item power|New item power"}, "maxLength": 100, "hint": {"zh-CN": "原装备和新装备的标签用竖线分隔。", "en": "Separate the old and new item labels with |."}},
+    {"key": "rarityLabels", "type": "text", "label": {"zh-CN": "稀有度标签", "en": "Rarity labels"}, "group": "labels", "default": {"zh-CN": "普通|稀有|独特|镀金", "en": "Common|Rare|Unique|Gilded"}, "maxLength": 160, "hint": {"zh-CN": "依次填普通、稀有、独特、镀金，用竖线分隔。", "en": "Separate common, rare, unique and gilded with |."}},
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {"zh-CN": "停靠位置", "en": "Anchor"},
+      "group": "layout",
+      "default": "center",
+      "options": [{"value": "topLeft", "label": {"zh-CN": "左上", "en": "Top left"}}, {"value": "top", "label": {"zh-CN": "顶部", "en": "Top"}}, {"value": "topRight", "label": {"zh-CN": "右上", "en": "Top right"}}, {"value": "left", "label": {"zh-CN": "左侧", "en": "Left"}}, {"value": "center", "label": {"zh-CN": "居中", "en": "Center"}}, {"value": "right", "label": {"zh-CN": "右侧", "en": "Right"}}, {"value": "bottomLeft", "label": {"zh-CN": "左下", "en": "Bottom left"}}, {"value": "bottom", "label": {"zh-CN": "底部", "en": "Bottom"}}, {"value": "bottomRight", "label": {"zh-CN": "右下", "en": "Bottom right"}}]
+    },
+    {"key": "backdropOpacity", "type": "number", "label": {"zh-CN": "面板后方暗幕", "en": "Backdrop opacity"}, "group": "layout", "default": 0.73, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
+    {"key": "titleFont", "type": "font", "label": {"zh-CN": "标题与数字字体", "en": "Title and number font"}, "group": "fonts", "default": {"family": "embedded:default", "bold": true}},
+    {"key": "bodyFont", "type": "font", "label": {"zh-CN": "正文字体", "en": "Body font"}, "group": "fonts", "default": {"family": "embedded:sans"}},
+    {"key": "scale", "type": "number", "label": {"zh-CN": "面板缩放", "en": "Panel scale"}, "group": "layout", "default": 1, "min": 0.35, "max": 2, "step": 0.05, "unit": "×", "ui": "slider", "hint": {"zh-CN": "空间不足时自动等比缩小。", "en": "Scales down to fit the frame."}},
+    {"key": "margin", "type": "number", "label": {"zh-CN": "边距", "en": "Margin"}, "group": "layout", "default": 0, "min": 0, "max": 250, "step": 1, "unit": "px", "ui": "slider", "hint": {"zh-CN": "参考像素，随面板缩放。", "en": "Reference pixels scaled with the panel."}},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "淡入", "en": "Fade in"}, "group": "timing", "default": 0.3, "min": 0.15, "max": 3, "step": 0.05, "unit": "s"},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "换装与停留", "en": "Equip and hold"}, "group": "timing", "default": 3, "min": 1.2, "max": 24, "step": 0.05, "unit": "s"},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "淡出", "en": "Fade out"}, "group": "timing", "default": 0.3, "min": 0.15, "max": 3, "step": 0.05, "unit": "s"},
+    {"key": "equipSound", "type": "sound", "label": {"zh-CN": "换装声", "en": "Equip sound"}, "group": "sound", "default": "minecraft:item.armor.equip_generic", "hint": {"zh-CN": "新物品落位时播放，清空可静音。", "en": "Plays when the new item lands. Clear to mute."}},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "换装音量", "en": "Equip volume"}, "group": "sound", "default": 0.7, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "淡入",
+          "en": "Fade in"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "换装与停留",
+          "en": "Equip and hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "淡出",
+          "en": "Fade out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {"key": "chestplate", "name": {"zh-CN": "防具 · 钻石胸甲", "en": "Armor · Diamond chestplate"}, "params": {"tab": "armor", "move": 2, "target": "chest"}},
+    {"key": "scroll-crossbow", "name": {"zh-CN": "末行 · 弩", "en": "Last row · Crossbow"}, "params": {"tab": "all", "move": 18, "target": "ranged", "powerFrom": 58, "powerTo": 61}},
+    {"key": "gilded-axe", "name": {"zh-CN": "武器 · 镀金战斧", "en": "Weapons · Gilded axe"}, "params": {"tab": "weapons", "move": 5, "target": "melee", "powerFrom": 51, "powerTo": 56}},
+    {"key": "lighter-armor", "name": {"zh-CN": "更换护腿 · 战力下降", "en": "Leggings · Power loss"}, "params": {"tab": "armor", "move": 5, "target": "legs", "powerFrom": 61, "powerTo": 57}},
+    {"key": "artifacts", "name": {"zh-CN": "神器 · 羽毛", "en": "Artifacts · Feather"}, "params": {"tab": "artifacts", "move": 1, "target": "artifact2", "powerFrom": 55, "powerTo": 54}},
+    {"key": "force-unicode", "name": {"zh-CN": "强制 Unicode 字体", "en": "Force Unicode font"}, "params": {"titleFont": {"family": "embedded:uniform", "bold": true}, "bodyFont": {"family": "embedded:uniform"}}}
+  ]
+}

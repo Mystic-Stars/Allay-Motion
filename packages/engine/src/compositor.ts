@@ -35,6 +35,7 @@ import {
 } from 'three';
 import type { Composition, CompositionApi, CompositionBlend, CompositionEffects, CompositionLimits, CompositionOptions, MatteMode, StageInfo } from '@allay/template-sdk';
 import { createDefaultCamera, createStageCamera } from './stage';
+import type { Clipper } from './clip';
 
 /**
  * 上限。maxPixels 按显存算：每个缓冲像素 12 字节（RGBA16F 8 字节 + 24 位深度 4 字节），9600 万像素约 1.1 GiB，
@@ -306,6 +307,7 @@ export class Compositor {
     private readonly stage: Readonly<StageInfo>,
     /** setup 结束后不再允许创建 */
     private readonly canCreate: () => boolean,
+    private readonly clipper?: Clipper,
   ) {
     const gl = renderer.getContext();
     this.maxTexture = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
@@ -704,6 +706,7 @@ export class Compositor {
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, false);
+    this.clipper?.setViewport(rt, n);
     renderer.render(n.scene, n.camera);
     if (matte) {
       const mrt = matte.rt!;
