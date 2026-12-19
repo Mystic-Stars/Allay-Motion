@@ -26,6 +26,10 @@ import {
   type PackFormatRange,
   type VanillaSource,
   computeResourceStamp,
+  creativeSearchItems,
+  listStackCatalog,
+  StackCatalogSchema,
+  type StackCatalog,
   expandSoundEvent,
   layersWith,
   listMerged,
@@ -921,6 +925,19 @@ export class ResourceService {
 
   list(prefix: string): string[] {
     return listMerged(this.stack, prefix).slice(0, 10_000);
+  }
+
+  private catalogCache: { stamp: string; value: StackCatalog } | null = null;
+
+  /** 选择器的完整清单（docs/03-assets.md 3.7.2）：按各层的文件列表现算，按 stamp 缓存 */
+  async catalog(): Promise<StackCatalog> {
+    await this.whenOpened();
+    if (this.catalogCache?.stamp === this.stamp) return this.catalogCache.value;
+    // 没有物品定义的旧版原版层（1.21.4 之前）：按创造物品栏的 ID 认 models/item 下哪些是物品
+    const vanillaItems = new Set(creativeSearchItems().map((s) => s.id));
+    const value = StackCatalogSchema.parse(listStackCatalog(this.stack, vanillaItems));
+    this.catalogCache = { stamp: this.stamp, value };
+    return value;
   }
 
   private gameLangCache: { stamp: string; value: Promise<GameLang> } | null = null;

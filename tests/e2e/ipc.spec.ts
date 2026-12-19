@@ -292,6 +292,7 @@ const MALFORMED: Record<string, unknown[][]> = {
   'resources.readMany': [[], [[]], ['assets/minecraft/blockstates/stone.json'], [['../x.json']], [['C:\\x.json']], [[42]], [Array.from({ length: 600 }, () => 'assets/minecraft/blockstates/stone.json')]],
   'resources.blockNames': [[1], ['zh']],
   'resources.gameLang': [[1], ['zh']],
+  'resources.catalog': [[1], ['items']],
   'recipes.list': [[1], ['minecraft:stick']],
   'structures.vanillaPools': [[1]],
   'structures.assemble': [[], [null], ['minecraft:village/plains/town_centers'], [{ path: 'C:\\x' }]],
