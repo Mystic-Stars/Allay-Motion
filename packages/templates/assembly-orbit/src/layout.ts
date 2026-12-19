@@ -48,9 +48,11 @@ export function cameraAt(f: number) {
 }
 
 /** 九格在台面上的中心（格序按行：第 1 行在 −z 一侧，从 −x 到 +x） */
-export const CELL = 0.3;
+// 第 52 帧用镜头反投影，左列的三个格心约为 (318,143)、(286,161)、(248,181)。
+const COLUMN_X = [-0.167, 0.018, 0.228];
+const ROW_Z = [-0.204, 0.011, 0.23];
 export function cellCenter(k: number) {
-  return { x: (k % 3 - 1) * CELL, z: (Math.floor(k / 3) - 1) * CELL };
+  return { x: COLUMN_X[k % 3]!, z: ROW_Z[Math.floor(k / 3)]! };
 }
 
 /** 原料放上台面的先后（格号）和帧：参考片先放左列三颗宝石（由后往前），再放前排两根棒，最后是右上四块 */
