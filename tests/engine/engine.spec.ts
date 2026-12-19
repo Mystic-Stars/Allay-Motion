@@ -520,6 +520,23 @@ test('T-ARC-5（引擎层）update 死循环：看门狗在时限内终止 Worke
 });
 
 
+test('T-ENG-SHADER-CLIP-1 光影世界和已裁切的叠加层共用后处理，重载后都恢复', async () => {
+  const result = await call('shaderWithTemplateEffects');
+  expect(result.warnings).toEqual([]);
+  expect(result.issues.every(issue => issue == null)).toBe(true);
+  expect(result.repeated).toEqual(result.pixels);
+  const [world, left, right, outside] = result.pixels;
+  expect(left).toEqual([255, 0, 0, 255]);
+  expect(outside).toEqual([0, 0, 0, 0]);
+  expect(right).toEqual(world);
+  expect(world![3]).toBe(128);
+  for (const [c, target] of [64, 128, 128].entries()) expect(Math.abs(world![c]! - target)).toBeLessThanOrEqual(1);
+  expect(result.plain[0]).toEqual([world![2], world![0], world![1], 128]);
+  expect(result.plain[1]).toEqual([0, 255, 0, 255]);
+  expect(result.plain[2]).toEqual(result.plain[1]);
+  expect(result.plain[3]).toEqual(outside);
+});
+
 test('T-ENG-SHADER-1 多通道、分层、直通 alpha、区间、预览导出、乱序子帧、切换和失败回退', async () => {
   const result = await call('shaderPasses', process.env.ALLAY_SHADER_BENCH === '1');
   console.log(JSON.stringify(result));
