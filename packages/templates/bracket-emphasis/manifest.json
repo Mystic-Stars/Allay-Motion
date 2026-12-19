@@ -1,0 +1,265 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.bracket-emphasis",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "框选关键词",
+    "en": "Bracket emphasis"
+  },
+  "description": {
+    "zh-CN": "左上角任务框依次展开描边、紫色标题与两行目标。",
+    "en": "A corner objective panel draws its border, purple heading and two lines of text in sequence."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "lead",
+      "type": "text",
+      "label": {
+        "zh-CN": "文案",
+        "en": "Text"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "New Objective:",
+        "en": "New Objective:"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "word",
+      "type": "text",
+      "label": {
+        "zh-CN": "关键词",
+        "en": "Word"
+      },
+      "group": "look",
+      "default": {
+        "zh-CN": "Get 100 downloads with a custom",
+        "en": "Get 100 downloads with a custom"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "tail",
+      "type": "text",
+      "label": {
+        "zh-CN": "尾语",
+        "en": "Tail"
+      },
+      "group": "look",
+      "default": {
+        "zh-CN": "Ultimate plan.",
+        "en": "Ultimate plan."
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "lineWidth",
+      "type": "integer",
+      "label": {
+        "zh-CN": "线宽",
+        "en": "Line width"
+      },
+      "group": "look",
+      "default": 3,
+      "min": 1,
+      "max": 7,
+      "step": 1
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#F24DE5"
+    },
+    {
+      "key": "keywordOnly",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "仅框选关键词",
+        "en": "Frame keyword only"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.9166666666666666,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 5.116666666666666,
+      "min": 0.1,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.18333333333333332,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "备用样式",
+        "en": "Alternate style"
+      },
+      "params": {
+        "lineWidth": 1,
+        "keywordOnly": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
