@@ -20,9 +20,10 @@ const STAMP_RE = /^[0-9a-f]{16}$/;
 
 /**
  * 画法变了的种类带版本号，同一个资源栈下磁盘上按旧画法存的缩略图不再命中。
- * 物品 v2：改按物品栏视角画（立体物品以前按手持的模型视角画，盾牌、头颅不在格子中间）
+ * 物品 v2：改按物品栏视角画（立体物品以前按手持的模型视角画，盾牌、头颅不在格子中间）；
+ * 方块 v2：不在方块目录里的方块改按资源栈里的方块模型画（以前是占位立方体），方块实体借物品图标
  */
-const KIND_TAG: Record<ThumbKind, string> = { block: 'block', item: 'item2' };
+const KIND_TAG: Record<ThumbKind, string> = { block: 'block2', item: 'item2' };
 
 export function thumbKey(kind: ThumbKind, id: string, size: ThumbSize): string {
   return `${KIND_TAG[kind]}_${size}_${id.toLowerCase().replace(/[:/]/g, '~').replace(/[^a-z0-9_.~-]/g, '_')}`.slice(0, 200);
