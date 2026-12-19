@@ -2,6 +2,7 @@
 // 每种（几何，材质）组合一个 InstancedMesh，单个方块最多 6 个材质组（有侧面叠加层时另加一组），不做图集。
 // 面的明暗用固定系数烘进顶点色：顶 1.0、底 0.5、南北 0.8、东西 0.6。
 // 逐实例的不透明度和染色：InstancedBufferAttribute + onBeforeCompile，在这里实现一次。
+import { markLayer } from './shaders/scene';
 import { blockRequiredTextures, FACES, getBlock, resolveBlockFaces, tintRgb, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
 import type { BlockHandle, BlockInstances } from '@allay/template-sdk';
 import * as THREE from 'three';
@@ -195,11 +196,13 @@ export async function createBlockHandle(resources: EngineResources, id: string, 
   const parts = await loadParts(resources, id, opts?.shading !== false, warn);
   return {
     single() {
-      return new THREE.Mesh(parts.geometry(), partMaterials(parts, false));
+      return markLayer(new THREE.Mesh(parts.geometry(), partMaterials(parts, false)), 'terrain', id);
     },
     instanced(count) {
       if (!Number.isInteger(count) || count < 1 || count > 100_000) throw new RangeError('instance count must be an integer between 1 and 100000');
-      return createInstances(parts.geometry(), partMaterials(parts, true), count);
+      const batch = createInstances(parts.geometry(), partMaterials(parts, true), count);
+      markLayer(batch.object, 'terrain', id);
+      return batch;
     },
     faceTexture(face) {
       if (!(FACES as readonly string[]).includes(face)) throw new TypeError(`invalid block face: ${String(face)}`);
