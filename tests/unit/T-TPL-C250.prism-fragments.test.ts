@@ -1,14 +1,17 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { frameCount, subframeTimes } from '../../packages/engine/src/frames';
-import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
+import { defaultParams, parseManifest, sanitizeParams, type SetupContext } from '../../packages/template-sdk/src/index';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { cutFace, type Vertex } from '../../packages/templates/prism-fragments/src/cut';
 import { fracture, SHARDS, type Point } from '../../packages/templates/prism-fragments/src/fracture';
 import { bucketPose, sceneUnit, SEG, SIZE } from '../../packages/templates/prism-fragments/src/layout';
 import { flightAt } from '../../packages/templates/prism-fragments/src/motion';
+import template from '../../packages/templates/prism-fragments/src/index';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/prism-fragments/manifest.json'), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -30,6 +33,7 @@ describe('T-TPL-C250 棱片碎物', () => {
   it('T-TPL-C250-1 原片 155 帧，首现、上升减速、停留与第 75 帧最后一次整件抖动', () => {
     expect(manifest.id).toBe('allay.builtin.prism-fragments');
     expect(manifest.category).toBe('overlay');
+    expect(defaults).toMatchObject({ inDuration: 60 / 60, hold: 16 / 60, outDuration: 78 / 60, pieces: 71, seed: 27, radius: 70 });
     expect(frameCount(win.duration, 60)).toBe(155);
     expect(defaults.item).toBe('minecraft:axolotl_bucket');
     for (const locale of ['zh-CN', 'en'] as const) {
@@ -110,5 +114,64 @@ describe('T-TPL-C250 棱片碎物', () => {
       }
     }
     expect([75, 76, 77].map(pose)).toEqual(states);
+  });
+
+  it('T-TPL-C250-5 九片独立轨迹按各自的曝光边界离场，顶片最后贴底', () => {
+    const ends = [
+      ['base', 98], ['rightTip', 105], ['leftTip', 117], ['rightEdge', 120], ['rightWing', 127],
+      ['leftWing', 133], ['leftGill', 140], ['rightGill', 142], ['crest', 146],
+    ] as const;
+    expect(SHARDS.filter(s => s.path)).toHaveLength(ends.length);
+    for (const [path, off] of ends) {
+      const i = SHARDS.findIndex(s => s.path === path);
+      expect(i, path).toBeGreaterThanOrEqual(0);
+      const sample = (frame: number) => flightAt(SHARDS[i]!, i, frame, 27, 1);
+      expect([off - 1, off - 0.51, off - 0.5, off, off - 1].map(f => sample(f).visible), path)
+        .toEqual([true, true, false, false, true]);
+      if (path === 'crest') expect(sample(145)).toMatchObject({ x: 314, y: 358.5, visible: true });
+    }
+  });
+
+  it('T-TPL-C250-6 从离屏合成移到主场景后，左侧尖片和顶片按帧退出，倒拖恢复', async () => {
+    const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+    const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+    const scene = new THREE.Scene();
+    const local = { scene: new THREE.Scene(), object: new THREE.Group(), setEffects() {}, dispose() {} };
+    const whole = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    const instance = await template.setup({
+      THREE, scene, stage: { width: 640, height: 360, fps: 60 }, params: defaults,
+      resources: { item: async () => ({ single: () => whole }) },
+      compositions: { create: () => local }, audio: { cue() {} },
+    } as unknown as SetupContext);
+    try {
+      const debris = local.scene.children.find(child => child !== whole)!;
+      expect(debris.children).toHaveLength(71);
+      const left = debris.children[SHARDS.findIndex(s => s.path === 'leftTip')]!;
+      const crest = debris.children[SHARDS.findIndex(s => s.path === 'crest')]!;
+      expect(left.children.length).toBeGreaterThan(0);
+      expect(crest.children.length).toBeGreaterThan(0);
+      for (const n of [75, 76, 116, 117, 145, 146, 145, 116, 75]) {
+        instance.update(n / 60);
+        expect(whole.visible).toBe(n === 75);
+        expect(local.object.visible).toBe(n <= 76);
+        expect(debris.parent).toBe(n <= 76 ? local.scene : scene);
+        expect(debris.visible).toBe(n >= 76 && n < 146);
+        if (!debris.visible) continue;
+        expect(left.visible).toBe(n < 117);
+        expect(crest.visible).toBe(true);
+        if (n === 116) {
+          expect(left.position.x).toBeCloseTo(-325, 5);
+          expect(left.position.y).toBeCloseTo(-152, 5);
+        }
+        if (n === 145) {
+          expect(crest.position.x).toBeCloseTo(-6, 5);
+          expect(crest.position.y).toBeCloseTo(-178.5, 5);
+        }
+      }
+    } finally {
+      instance.dispose?.();
+      whole.geometry.dispose();
+      whole.material.dispose();
+    }
   });
 });

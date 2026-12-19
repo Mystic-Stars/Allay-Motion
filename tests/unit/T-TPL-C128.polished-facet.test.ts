@@ -24,6 +24,7 @@ describe('T-TPL-C128 抛光棱面', () => {
   it('双语默认参数和预设都可装载，首尾均计入时长', () => {
     expect(manifest.id).toBe('allay.builtin.polished-facet');
     expect(manifest.category).toBe('overlay');
+    expect(defaults).toMatchObject({ inDuration: 90 / 60, hold: 90 / 60, outDuration: 77 / 60 });
     for (const locale of ['zh-CN', 'en'] as const) {
       const values = defaultParams(defs, { locale });
       expect(sanitizeParams(defs, values)).toEqual(values);
@@ -46,6 +47,12 @@ describe('T-TPL-C128 抛光棱面', () => {
     expect(pose(53).tilt).toBeCloseTo(54.1);
     expect(pose(68).width / pose(68, 0).width).toBeCloseTo(1.139, 6);
     expect(pose(150)).toMatchObject({ width: 106, height: 138, x: 3, y: 3 });
+    expect(pose(150).tilt).toBeCloseTo(31.1, 6);
+    for (const [n, yaw, top] of [[38, -91, 237], [39, -89, 229], [225, 89, 165], [226, 91, 171], [241, 146, 353]] as const) {
+      const p = pose(n);
+      expect(p.yaw).toBeCloseTo(yaw, 6);
+      expect(180 - p.y - p.height / 2).toBeCloseTo(top, 6);
+    }
     expect(pose(225).yaw).toBeLessThan(90);
     expect(pose(226).yaw).toBeGreaterThan(90);
     expect(pose(241).visible).toBe(true);

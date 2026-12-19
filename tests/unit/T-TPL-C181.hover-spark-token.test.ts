@@ -57,6 +57,10 @@ describe('T-TPL-C181 悬点拾光', () => {
     expect(pose(101).y).toBeCloseTo(-6.7, 5);
     expect(pose(205).y).toBeCloseTo(-6.7, 5);
     expect(pose(256, 0).y).toBe(pose(101, 0).y);
+    for (const [n, y] of [[47, 6.2], [152, 6], [256, 5.9], [307, -6.7]] as const) {
+      expect(pose(n).y).toBeCloseTo(y, 5);
+      expect(pose(n, 0).y).toBeCloseTo(-0.4, 6);
+    }
   });
 
   it('T-TPL-C181-2 扫光经过下梢、握把与上梢，关闭浮动不改光带的局部时序', () => {
@@ -104,6 +108,9 @@ describe('T-TPL-C181 悬点拾光', () => {
         };
         const peak = sample(181);
         expect(sample(101)[1]).not.toBe(sample(152)[1]);
+        const unit = Math.min(height / 360, width / 236);
+        expect(sample(101)[1]).toBeCloseTo(-6.7 * unit, 5);
+        expect(sample(152)[1]).toBeCloseTo(6 * unit, 5);
         expect(sample(361)[0]).toBe(false);
         expect(sample(181)).toEqual(peak);
         if (sheen) {

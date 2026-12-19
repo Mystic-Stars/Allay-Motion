@@ -20,6 +20,7 @@ describe('T-TPL-C108 三件环行', () => {
   it('双语参数、预设与含首末端点的帧数', () => {
     expect(manifest.id).toBe('allay.builtin.orbital-trio');
     expect(manifest.category).toBe('overlay');
+    expect(defaults).toMatchObject({ inDuration: 114 / 60, hold: 94 / 60, outDuration: 26 / 60, radius: 78 });
     for (const locale of ['zh-CN', 'en'] as const) {
       const values = defaultParams(defs, { locale });
       expect(sanitizeParams(defs, values)).toEqual(values);
@@ -65,6 +66,13 @@ describe('T-TPL-C108 三件环行', () => {
       expect(at(slot, last).scale).toBeCloseTo(0.03);
       expect(at(slot, last + 1).scale).toBe(0);
     }
+    for (const [slot, x, scale] of [[0, 224.2, 1], [1, 330.68, 1], [2, 441, 1.068]] as const) {
+      expect(at(slot, 150).x).toBeCloseTo(x, 2);
+      expect(at(slot, 150).scale).toBeCloseTo(scale, 6);
+    }
+    for (const [slot, scale] of [0.969, 0.676, 0].entries()) expect(at(slot, 220).scale).toBeCloseTo(scale, 6);
+    expect(at(0, 225).scale).toBeCloseTo(0.676, 6);
+    expect(at(1, 225).scale).toBe(0);
     expect(CUES).toEqual([17, 62, 110, 220, 226, 231]);
   });
 

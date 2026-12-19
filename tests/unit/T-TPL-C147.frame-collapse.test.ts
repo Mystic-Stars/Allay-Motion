@@ -18,6 +18,17 @@ const result = parseManifest(JSON.parse(readFileSync(path, 'utf8')));
 if (!result.ok) throw new Error(JSON.stringify(result));
 const manifest = result.manifest;
 const defs = manifest.params ?? [];
+// 记录爆开、分批消失和最后一片的边界。末尾回取一次，检查绘制范围能恢复。
+const shardCounts = [[79, 0], [80, 67], [90, 67], [98, 50], [100, 38], [110, 5], [116, 1], [117, 0], [120, 0], [90, 67]] as const;
+
+function checkShardDraws(scene: InstanceType<typeof THREE.Scene>, updateFrame: (frame: number) => void) {
+  const debris = scene.children.find(child => child instanceof THREE.Mesh);
+  if (!(debris instanceof THREE.Mesh)) throw new Error('缺少碎片网格');
+  for (const [frame, count] of shardCounts) {
+    updateFrame(frame);
+    expect(debris.visible ? debris.geometry.drawRange.count : 0, `碎片索引 f=${frame}`).toBe(count * 6);
+  }
+}
 
 describe('T-TPL-C147 格框崩落', () => {
   it('双语默认值和预设可用，时长对应含端点的 186 帧', () => {
@@ -45,6 +56,11 @@ describe('T-TPL-C147 格框崩落', () => {
     expect([2, 8, 23, 34, 41, 132, 140, 154, 163].map((y) => slotTone(82, y))).toEqual([0, 253, 197, 47, 139, 253, 197, 82, 0]);
     expect(SLOT.item).toBeLessThan(89);
     expect(SLOT.itemX + SLOT.width / 2 - SLOT.item / 2).toBeGreaterThan(35.1);
+    // 四条内沿不对称，物品中心也偏左。投影单独向右下偏移。
+    expect(SLOT.width / 2 + SLOT.itemX + SLOT.item / 2).toBeLessThan(SLOT.width - 36.4);
+    expect((SLOT.height - SLOT.item) / 2).toBeGreaterThan(37.9);
+    expect((SLOT.height + SLOT.item) / 2).toBeLessThan(SLOT.height - 36.1);
+    expect(slotTone(SLOT.width / 2, SLOT.height / 2)).toBe(139);
   });
 
   it('T-TPL-C147-2 核对十级裂纹前后帧、过冲、反转和切换', () => {
@@ -79,6 +95,10 @@ describe('T-TPL-C147 格框崩落', () => {
     expect(shardAt(chip, 99, true).gray).toBe(197);
     expect(shardAt(chip, 90, false).gray).toBe(197);
     expect(SHARDS.every((p) => !shardAt(p, 79, true).visible && !shardAt(p, 120, true).visible)).toBe(true);
+    expect(SHARDS).toHaveLength(67);
+    for (const [frame, count] of shardCounts) {
+      expect(SHARDS.filter(p => shardAt(p, frame, true).visible), `碎片 f=${frame}`).toHaveLength(count);
+    }
   });
 
   it('T-TPL-C147-4 三画幅实取场景，细柄物品与盖板独立，核对音效帧、回跳和首尾透明', async () => {
@@ -102,6 +122,13 @@ describe('T-TPL-C147 格框崩落', () => {
       } as unknown as SetupContext);
       expect(events).toEqual([2, ...CRACK_FRAMES, 80]);
       const panel = icon.parent!.parent!;
+      const shade = icon.parent!.children.find(child => child !== icon && child.position.z === 0)!;
+      expect(icon.position.x * SLOT.width).toBeCloseTo(-3.1, 6);
+      expect(Math.abs(icon.position.y)).toBe(0);
+      expect(icon.scale.x * SLOT.width).toBeCloseTo(84.3, 6);
+      expect(icon.scale.y * SLOT.height).toBeCloseTo(84.3, 6);
+      expect((shade.position.x - icon.position.x) * SLOT.width).toBeCloseTo(5.3, 6);
+      expect((shade.position.y - icon.position.y) * SLOT.height).toBeCloseTo(-5.3, 6);
       const at = (n: number) => {
         instance.update(n / 60);
         return [panel.visible, panel.visible && icon.parent!.visible, panel.scale.x];
@@ -115,9 +142,26 @@ describe('T-TPL-C147 格框崩落', () => {
       expect(at(181)[0]).toBe(false);
       expect(at(80)).toEqual(reveal);
       expect(at(185)[0]).toBe(false);
+      checkShardDraws(scene, at);
       instance.dispose?.();
       icon.geometry.dispose();
       icon.material.dispose();
+    }
+  });
+
+  it('T-TPL-C147-5 缩短进入段后，碎片的实际绘制数量仍跟随破裂时刻', async () => {
+    const scene = new THREE.Scene();
+    const instance = await template.setup({
+      THREE, scene, stage: { width: 640, height: 360, fps: 60 },
+      params: { ...defaultParams(defs, { locale: 'en' }), inDuration: 1, cracks: false },
+      resources: { item: async () => ({ single: () => new THREE.Group() }) },
+      audio: { cue() {} },
+    } as unknown as SetupContext);
+    try {
+      // 原始第 1–120 帧压到第 1–60 帧，首帧快门余量不变。
+      checkShardDraws(scene, frame => instance.update((1 + (frame - 1) * 59 / 119) / 60));
+    } finally {
+      instance.dispose?.();
     }
   });
 });

@@ -19,6 +19,7 @@ describe('T-TPL-C132 五点悬浮列', () => {
   it('清单、双语参数、预设和含首尾的实际帧数', () => {
     expect(manifest.id).toBe('allay.builtin.floating-five');
     expect(manifest.category).toBe('overlay');
+    expect(params).toMatchObject({ inDuration: 23 / 60, hold: 12 / 60, outDuration: 90 / 60, bob: 9, step: 48 });
     expect(frameCount(win.duration, 60)).toBe(126);
     for (const locale of ['zh-CN', 'en'] as const) {
       const defaults = defaultParams(defs, { locale });
@@ -58,6 +59,15 @@ describe('T-TPL-C132 五点悬浮列', () => {
     expect(before.x).toBeCloseTo(413.4);
     expect(pose(4, 73)).toEqual(before);
     expect(pose(0, 104).y).toBeGreaterThan(400);
+    // 轨迹越过下沿后才隐藏，不能仅凭越界的中心坐标认定已经隐藏。
+    for (const [i, off] of [105, 101, 89, 90, 82].entries()) {
+      expect(pose(i, off - 1).scale, `第 ${i + 1} 件末帧`).toBeGreaterThan(0);
+      expect(pose(i, off).scale, `第 ${i + 1} 件消失`).toBe(0);
+      expect(pose(i, off + 1).scale).toBe(0);
+    }
+    expect(pose(4, 75).x).toBeCloseTo(384.5);
+    expect(pose(4, 75).y).toBeCloseTo(324.4);
+    expect(pose(0, 81).scale).toBeCloseTo(1.18, 6);
     for (let f = 105; f < 126; f++) {
       for (let i = 0; i < 5; i++) expect(pose(i, f).scale).toBe(0);
     }
