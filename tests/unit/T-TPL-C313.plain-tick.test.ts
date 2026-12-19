@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { pathToFileURL } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
+import { computeStage } from '../../packages/engine/src/stage';
+import type { SetupContext } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/plain-tick/src/index';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { labelStart } from '../../packages/templates/_lib/src/count-label';
 import { frameTime } from '../../packages/templates/_lib/src/digit-slots';
@@ -17,6 +22,36 @@ const frame = (n: number) => refFrameAt(frameTime(n / 60, 60), win, SEG);
 const value = (n: number) => tickAt(frame(n), Number(defaults.start), Number(defaults.end));
 
 describe('T-TPL-C313 素面计数', () => {
+  it('T-TPL-C313-5 先合成再淡出，回跳时没有底板透字或透明度残留', async () => {
+    const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
+    const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+    const scene = new THREE.Scene();
+    const handle = { enabled: true };
+    const post = vi.fn<SetupContext['post']>(() => handle);
+    const setOpacity = vi.fn<(value: number) => void>();
+    const create = vi.fn<SetupContext['text']['create']>(() => ({ object: new THREE.Group(), width: 150, height: 175, setOpacity }));
+    const instance = await template.setup({
+      THREE, scene, post, stage: computeStage({ width: 640, height: 360, fps: 60 }),
+      params: { ...defaults, unit: 'u' }, text: { create }, audio: { cue: vi.fn() },
+    } as unknown as SetupContext);
+    expect(post).toHaveBeenCalledTimes(1);
+    const opacity = post.mock.calls[0]![1]!.groupOpacity!;
+    const root = scene.children[0]!;
+    const panel = root.children[0];
+    if (!(panel instanceof THREE.Mesh) || !(panel.material instanceof THREE.MeshBasicMaterial)) throw new Error('缺少底板');
+    for (const n of [0, 5, 10, 120, 135, 140, 145, 147, 135, 120, 5]) {
+      instance.update(n / 60);
+      const a = opacityAt(frame(n));
+      expect(root.visible).toBe(a > 0);
+      expect(handle.enabled).toBe(a > 0 && a < 1);
+      expect(opacity.value).toBeCloseTo(a, 6);
+      expect(panel.material.opacity).toBeCloseTo(163 / 255, 6);
+    }
+    expect(setOpacity.mock.calls.length).toBeGreaterThan(0);
+    expect(setOpacity.mock.calls.every(([a]) => a === 1)).toBe(true);
+    instance.dispose?.();
+  });
+
   it('T-TPL-C313-1 起终值相同，全程读数不跳', () => {
     expect(new Set(Array.from({ length: 148 }, (_, i) => tickAt(frame(i), 99, 99)))).toEqual(new Set([99]));
   });

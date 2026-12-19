@@ -17,7 +17,7 @@ const template: TemplateModule = {
     const color = rgbOf(params.digitColor, '#FFFFFF');
     const places = String(Math.max(from, to)).length;
     const digits = countLabel(ctx, places, { ...fontOf(params.digitFont), shadow: false }, 25, color);
-    const shade = countLabel(ctx, places, { ...fontOf(params.digitFont), shadow: false }, 25, '#222222');
+    const shade = countLabel(ctx, places, { ...fontOf(params.digitFont), shadow: false }, 25, '#111111');
     const text = str(params.unit, '');
     const unit = text ? ctx.text.create({ text, size: 15, color, align: 'left', font: fontOf(params.unitFont) }) : null;
     const extra = unit ? unit.width + 20 : 0;
@@ -30,7 +30,13 @@ const template: TemplateModule = {
     scene.add(root);
     const geometry = new THREE.PlaneGeometry(w, h);
     const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: new THREE.Color(rgbOf(params.panelColor, '#000000')) });
-    const alpha = alphaOf(params.panelColor ?? '#000000A3');
+    material.opacity = alphaOf(params.panelColor ?? '#000000A3');
+    // 原片整组淡入淡出。若字、阴影、底板各自衰减，底板会透过白字，亮底上出现灰闪。
+    const fade = { value: 1 };
+    const composite = ctx.post(`
+      uniform float groupOpacity;
+      vec4 post(vec2 uv) { return texture(sceneColor, uv) * groupOpacity; }
+    `, { groupOpacity: fade });
     root.add(new THREE.Mesh(geometry, material));
     digits.group.position.set(14 - extra / 2, -11, 2);
     shade.group.position.set(20 - extra / 2, -18, 1);
@@ -55,12 +61,12 @@ const template: TemplateModule = {
         // 首帧的正向子帧也必须全透明。用输出时间留半帧，避免拉长进入时提前露字。
         const opacity = opacityAt(refFrameAt(t, win, SEG)) * Math.max(0, Math.min(1, 2 * t * stage.fps - 1));
         root.visible = opacity > 0;
+        fade.value = opacity;
+        composite.enabled = opacity > 0 && opacity < 1;
         if (!root.visible) return;
         const value = tickAt(refFrameAt(frameTime(t, stage.fps), win, SEG), from, to);
-        material.opacity = opacity * alpha;
-        digits.show(value, opacity, align);
-        shade.show(value, opacity * opacity, align);
-        unit?.setOpacity(opacity);
+        digits.show(value, 1, align);
+        shade.show(value, 1, align);
       },
       dispose() {
         geometry.dispose();
