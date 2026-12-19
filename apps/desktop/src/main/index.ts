@@ -11,6 +11,7 @@ import { FileGrants } from './file-grants';
 import { registerHandlers } from './handlers';
 import { ProjectService } from './project/service';
 import { ExportService } from './export/export-service';
+import { CoverService } from './export/cover-service';
 import { createIpcRegistrar } from './ipc';
 import { createLogger } from './logger';
 import { createVanillaDownloader, MOJANG_HOSTS } from './resources/download';
@@ -90,6 +91,18 @@ if (!app.requestSingleInstanceLock()) {
     ffmpegOverride: testSwitches.ffmpeg,
     testTarget: testSwitches.exportTarget,
     h264Candidates: testSwitches.h264Candidates,
+  });
+  const covers = new CoverService({
+    testTarget: testSwitches.exportTarget,
+    defaultFolder: () => exports.outputFolder(),
+    pickPath: async (defaultPath, format) => {
+      if (!mainWindow) return null;
+      const filters = format === 'png' ? [{ name: 'PNG', extensions: ['png'] }] : [{ name: 'JPEG', extensions: ['jpg', 'jpeg'] }];
+      const result = await dialog.showSaveDialog(mainWindow, { defaultPath, filters });
+      return result.canceled || !result.filePath ? null : result.filePath;
+    },
+    showItem: (path) => shell.showItemInFolder(path),
+    log: (message) => log.warn('cover', message),
   });
 
   const userData = app.getPath('userData');
@@ -303,6 +316,7 @@ if (!app.requestSingleInstanceLock()) {
       settings,
       grants,
       exports,
+      covers,
       resources,
       fonts,
       skins,

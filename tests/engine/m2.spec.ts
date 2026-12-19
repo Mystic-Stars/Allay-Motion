@@ -221,6 +221,20 @@ test('T-TXT-OUT-ENG 文字描边四方向：上下左右是描边色、字形外
   }
 });
 
+test('T-COVER-7-ENG 粗描边：宽 2 个字体像素（20 像素）的连续描边，角是圆的（对角 22.6 像素处透明）；正文仍是白色', async () => {
+  await call('setFakeVanillaFont', true);
+  try {
+    // 墨迹左上角在 (60, 200)：左 15、上 15 像素和对角 12 × 12 像素都在描边里；对角 16 × 16（距离 22.6）在描边外
+    const r = await call('scenario', 'text-outline-thick', {}, HD, [0], [[45, 205], [65, 185], [48, 188], [44, 184], [65, 205]]);
+    const [left, top, corner, outside, ink] = r.frames[0]!;
+    for (const p of [left!, top!, corner!]) near(p, [0, 0, 0, 255], 1);
+    expect(outside![3]).toBe(0);
+    near(ink!, [255, 255, 255, 255], 1);
+  } finally {
+    await call('setFakeVanillaFont', false);
+  }
+});
+
 test('T-TXT-CRISP-ENG crisp 文字：字边落在半个输出像素上时是硬边（正好压线的像素归右边）；默认的半透明', async () => {
   await call('setFakeVanillaFont', true);
   try {
