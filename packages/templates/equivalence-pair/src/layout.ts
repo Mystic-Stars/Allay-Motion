@@ -4,7 +4,7 @@
 // 数量字跟着各自的物品一起缩放。第 241 帧起整道算式绕画面中间 (958, 546) 越缩越快，第 277.5 帧收没。
 import type { Keys, RefSegments } from '../../_lib/src/ref-track';
 
-export const SEG: RefSegments = { inStart: 1, inEnd: 111, outStart: 241, outEnd: 277.5 };
+export const SEG: RefSegments = { inStart: 1, inEnd: 111, outStart: 241, outEnd: 283 }; // f278–284 为透明留尾。
 
 /** 整道算式收起时的中心 */
 export const PIVOT = { x: 958, y: 546 };
