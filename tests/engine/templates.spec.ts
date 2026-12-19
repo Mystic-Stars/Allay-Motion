@@ -234,6 +234,129 @@ test('T-TPL-LIB-CLK-3 可选实底默认透明，开启后剪辑点及相邻帧�
   }
 });
 
+/** 全帧扫描直通 alpha，防止中心像素正确、边角或透明替换图仍然漏底。 */
+function alphaRange(data: string): [number, number] {
+  const frame = Buffer.from(data, 'base64');
+  let min = 255, max = 0;
+  for (let i = 3; i < frame.length; i += 4) {
+    min = Math.min(min, frame[i]!);
+    max = Math.max(max, frame[i]!);
+  }
+  return [min, max];
+}
+
+test('T-TPL-C327-1 无像素台阶时圆窗有硬边，穿过圆心的两侧都能展开', async () => {
+  const id = 'allay.builtin.tint-wash-cut';
+  if (!(id in builtins)) return;
+  const r = await call('tplFrames', id, { width: 640, height: 360, fps: 60 },
+    { subframes: 1, shutterAngle: 0 }, { band: 0, axis: 'vertical' }, 21, 1);
+  expect(r.warnings).toEqual([]);
+  expect(r.total).toBe(376);
+  const raw = Buffer.from(r.frames[0]!, 'base64');
+  const alpha = (x: number) => raw[4 * (640 * 180 + x) + 3];
+  // f21 半径 84 个设计像素。圆心两侧越过边界的第一个像素应透明。
+  expect([235, 236, 320, 403, 404].map(alpha)).toEqual([0, 255, 255, 255, 0]);
+});
+
+test('T-TPL-C327-2 / T-TPL-D002-9 带透明孔的替换图在三种画幅、剪辑点及前后帧仍全覆盖', async () => {
+  for (const [id, params] of [
+    ['allay.builtin.tint-wash-cut', { image: 'minecraft:item/diamond', band: 0, axis: 'vertical' }],
+    ['allay.builtin.dungeons-mission-loading', { art: 'minecraft:item/diamond', push: 0 }],
+  ] as const) {
+    if (!(id in builtins)) continue;
+    for (const aspect of ASPECTS) {
+      const output = { width: aspect.width / 8, height: aspect.height / 8, fps: 60 };
+      const state = await call('tplCheck', id, output, STANDARD, params, false);
+      expect(state.warnings).toEqual([]);
+      expect([state.first.max, state.last.max]).toEqual([0, 0]);
+      const cut = await call('tplFrames', id, output, STANDARD, params, state.cutIndex! - 1, 3);
+      expect(cut.warnings).toEqual([]);
+      expect(cut.frames.map(alphaRange), id + ' ' + aspect.name).toEqual([[255, 255], [255, 255], [255, 255]]);
+    }
+  }
+});
+
+test('T-TPL-C206-5 默认蛋模型不可用时，替代物和直接选择同一物品的尺寸一致', async () => {
+  const id = 'allay.builtin.locator-tab';
+  if (!(id in builtins)) return;
+  const output = { width: 320, height: 180, fps: 60 };
+  const current = await call('tplFrames', id, output, STANDARD, {}, 107, 1);
+  const explicit = await call('tplFrames', id, output, STANDARD, { item: 'minecraft:ender_eye' }, 107, 1);
+  expect([...current.warnings, ...explicit.warnings]).toEqual([]);
+  expect(alphaRange(current.frames[0]!)).toEqual([0, 255]);
+  expect(Buffer.from(current.frames[0]!, 'base64').equals(Buffer.from(explicit.frames[0]!, 'base64'))).toBe(true);
+});
+
+test('T-TPL-C269-6 揭幕时实底覆盖未揭开的区域，透明预设仍保留遮罩', async () => {
+  const id = 'allay.builtin.courier-chapter';
+  if (!(id in builtins)) return;
+  const output = { width: 320, height: 180, fps: 60 };
+  for (const solid of [true, false]) {
+    const r = await call('tplFrames', id, output, STANDARD, { solid }, 0, 30);
+    expect(r.warnings).toEqual([]);
+    expect(alphaRange(r.frames[0]!)).toEqual([0, 0]);
+    expect(alphaRange(r.frames[29]!)).toEqual(solid ? [255, 255] : [0, 255]);
+  }
+});
+
+test('T-TPL-C303-5 参考片末帧仍有圆窗，下一帧才全透明', async () => {
+  const id = 'allay.builtin.roadside-profile';
+  if (!(id in builtins)) return;
+  const r = await call('tplFrames', id, { width: 640, height: 360, fps: 60 },
+    { subframes: 1, shutterAngle: 0 }, { solid: true }, 444, 4);
+  expect(r.warnings).toEqual([]);
+  expect(r.total).toBe(448);
+  const widths = r.frames.map(frame => {
+    const data = Buffer.from(frame, 'base64');
+    let visible = 0;
+    for (let x = 0; x < 640; x++) if (data[(184 * 640 + x) * 4 + 3]! >= 128) visible++;
+    return visible;
+  });
+  expect(widths).toHaveLength(4);
+  for (const [i, expected] of [311, 256, 193, 0].entries()) expect(Math.abs(widths[i]! - expected)).toBeLessThanOrEqual(1);
+  expect(alphaRange(r.frames[3]!)).toEqual([0, 0]);
+});
+
+test('T-TPL-C116-13 队框里确实显示等比放大的头像，换成双人预设时外侧让空', async () => {
+  const id = 'allay.builtin.empty-seat-arrival';
+  if (!(id in builtins)) return;
+  const output = { width: 640, height: 360, fps: 60 };
+  const normal = await call('tplFrames', id, output, STANDARD, {}, 104, 1);
+  const pair = await call('tplFrames', id, output, STANDARD, { seats: 2 }, 104, 1);
+  expect([...normal.warnings, ...pair.warnings]).toEqual([]);
+  expect(normal.total).toBe(415);
+  const a = Buffer.from(normal.frames[0]!, 'base64');
+  const b = Buffer.from(pair.frames[0]!, 'base64');
+  // 框架、文字、指针都不在这两块区域里。误用一格的尺寸画头像时几乎没有像素改变。
+  for (const center of [152, 476]) {
+    let changed = 0;
+    for (let y = 120; y < 175; y++) for (let x = center - 26; x < center + 26; x++) {
+      const i = (640 * y + x) * 4;
+      if (Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!) > 45) changed++;
+    }
+    expect(changed).toBeGreaterThan(2400);
+  }
+});
+
+test('T-TPL-C316-6 / T-TPL-C193-5 小标题在实际输出中有清晰的字面，不能整行消失或只剩光晕', async () => {
+  for (const [id, frame, x0, y0, x1, y1, minPixels] of [
+    ['allay.builtin.objective-prefix', 167, 20, 12, 285, 45, 550],
+    ['allay.builtin.objective-prefix', 167, 20, 46, 285, 80, 350],
+    ['allay.builtin.suspended-letterboard', 311, 165, 35, 475, 90, 500],
+  ] as const) {
+    if (!(id in builtins)) continue;
+    const result = await call('tplFrames', id, { width: 640, height: 360, fps: 60 }, STANDARD, {}, frame, 1);
+    expect(result.warnings).toEqual([]);
+    const pixels = Buffer.from(result.frames[0]!, 'base64');
+    let ink = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (640 * y + x) * 4;
+      if (pixels[i]! > 212 && pixels[i + 1]! > 180 && pixels[i + 3]! > 200) ink++;
+    }
+    expect(ink, id + ' y=' + y0).toBeGreaterThan(minPixels);
+  }
+});
+
 const blade = 'allay.builtin.blade-component-plan';
 const toneOutput = { width: 640, height: 360, fps: 60 };
 
