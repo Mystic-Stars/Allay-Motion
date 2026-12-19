@@ -1,0 +1,451 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.procession-roster",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "列阵行列",
+    "en": "Procession Roster"
+  },
+  "description": {
+    "zh-CN": "红色屏风依次展开，门架升起。第五名队员从空位加入，右侧同步显示新头像。",
+    "en": "Scarlet screens open behind a rising gate. A fifth player steps out of the vacant slot as their portrait appears."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队员皮肤 2",
+        "en": "Member skin 2"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队员皮肤 3",
+        "en": "Member skin 3"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队员皮肤 4",
+        "en": "Member skin 4"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "队员皮肤 5",
+        "en": "Member skin 5"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "選手団",
+        "en": "選手団"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "team",
+      "type": "text",
+      "label": {
+        "zh-CN": "队伍编号",
+        "en": "Team number"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "007",
+        "en": "007"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "第七小队在山门前集合。\n先遣队沿石阶登上山顶，\n后卫沿河谷检查补给。\n等最后一名队员到齐，\n全队出发！",
+        "en": "TEAM 007 MEETS AT THE GATE.\nSCOUTS TAKE THE STONE STEPS.\nTHE REAR GUARD CHECKS SUPPLIES.\nONCE THE LAST MEMBER ARRIVES,\nWE MOVE OUT!"
+      },
+      "maxLength": 180,
+      "multiline": true
+    },
+    {
+      "key": "count",
+      "type": "text",
+      "label": {
+        "zh-CN": "人数",
+        "en": "Team count"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "4/5",
+        "en": "4/5"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "gear",
+      "type": "text",
+      "label": {
+        "zh-CN": "装备计数",
+        "en": "Gear count"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "0/5 ⚔",
+        "en": "0/5 ⚔"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "countCaption",
+      "type": "text",
+      "label": {
+        "zh-CN": "人数标签",
+        "en": "Count caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "TEAM PLAYERS COUNT:",
+        "en": "TEAM PLAYERS COUNT:"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "gearCaption",
+      "type": "text",
+      "label": {
+        "zh-CN": "装备标签",
+        "en": "Gear caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "LEGENDARY GEAR:",
+        "en": "LEGENDARY GEAR:"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "selector",
+      "type": "text",
+      "label": {
+        "zh-CN": "选择栏",
+        "en": "Selector"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "TEAM SELECTOR",
+        "en": "TEAM SELECTOR"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "numberCaption",
+      "type": "text",
+      "label": {
+        "zh-CN": "编号标签",
+        "en": "Number caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "TEAM NUMBER:",
+        "en": "TEAM NUMBER:"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "rosterCaption",
+      "type": "text",
+      "label": {
+        "zh-CN": "侧栏标题",
+        "en": "Sidebar title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "MISSING",
+        "en": "MISSING"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "footer",
+      "type": "text",
+      "label": {
+        "zh-CN": "右下角说明",
+        "en": "Footer"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "THE ULTIMATE WARRIOR",
+        "en": "THE ULTIMATE WARRIOR"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "emblem",
+      "type": "texture",
+      "group": "content",
+      "label": {
+        "zh-CN": "队徽图片",
+        "en": "Team emblem"
+      },
+      "default": "",
+      "allowFile": true
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Title color"
+      },
+      "group": "look",
+      "default": "#FBFAFA"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#EC1029"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
+      "key": "solid",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "擦入擦出时填深色底",
+        "en": "Dark fill during wipes"
+      },
+      "hint": {
+        "zh-CN": "仅在擦入、擦出时用深色填充透明区域。停留时山景始终铺满画面，首末帧始终透明。",
+        "en": "Fills transparent areas with a dark color during the entry and exit wipes. The mountain landscape fills the frame during the hold. The first and last frames stay transparent."
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.48333333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.216666666666667,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "擦入擦出 · 保留透明",
+        "en": "Wipes over transparency"
+      },
+      "params": {}
+    },
+    {
+      "key": "solid",
+      "name": {
+        "zh-CN": "擦入擦出 · 深色实底",
+        "en": "Wipes over a dark background"
+      },
+      "params": {
+        "solid": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
