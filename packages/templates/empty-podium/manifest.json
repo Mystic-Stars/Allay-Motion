@@ -1,0 +1,476 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.empty-podium",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "退场留席",
+    "en": "Empty Podium"
+  },
+  "description": {
+    "zh-CN": "白光退去，镜头从玩家名牌拉远。两人从暗处举剑和三叉戟合围，挥击时画面化作白色轮廓。",
+    "en": "A flash clears as the camera pulls back from a player’s nameplate. Two rivals close in with a sword and trident, leaving white outlines at the strike."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "player",
+    "items",
+    "particles",
+    "shader",
+    "action"
+  ],
+  "groups": [
+    {
+      "key": "cast",
+      "label": {
+        "zh-CN": "角色与武器",
+        "en": "Players and weapons"
+      }
+    },
+    {
+      "key": "label",
+      "label": {
+        "zh-CN": "名牌",
+        "en": "Nameplate"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "光影",
+        "en": "Lighting"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "audio",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "前景皮肤",
+        "en": "Foreground skin"
+      },
+      "group": "cast",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "weapon",
+      "type": "item",
+      "label": {
+        "zh-CN": "前景武器",
+        "en": "Foreground weapon"
+      },
+      "group": "cast",
+      "default": "minecraft:diamond_sword",
+      "hint": {
+        "zh-CN": "特写裁到胸口，开启举剑可让武器入镜。",
+        "en": "The close-up crops at the chest. Raise the weapon to bring it into view."
+      }
+    },
+    {
+      "key": "guard",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "前景举剑",
+        "en": "Raise foreground weapon"
+      },
+      "group": "cast",
+      "default": false
+    },
+    {
+      "key": "leftSkin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "左侧皮肤",
+        "en": "Left skin"
+      },
+      "group": "cast",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "leftWeapon",
+      "type": "item",
+      "label": {
+        "zh-CN": "左手举起的武器",
+        "en": "Raised weapon on the left"
+      },
+      "group": "cast",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "rightSkin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "右侧皮肤",
+        "en": "Right skin"
+      },
+      "group": "cast",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "rightWeapon",
+      "type": "item",
+      "label": {
+        "zh-CN": "右侧横持的武器",
+        "en": "Weapon on the right"
+      },
+      "group": "cast",
+      "default": "minecraft:trident"
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {
+        "zh-CN": "玩家名",
+        "en": "Player name"
+      },
+      "group": "label",
+      "default": {
+        "zh-CN": "Username",
+        "en": "Username"
+      },
+      "maxLength": 40,
+      "hint": {
+        "zh-CN": "留空可隐藏名字。",
+        "en": "Clear to hide the name."
+      }
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "名牌字体",
+        "en": "Nameplate font"
+      },
+      "group": "label",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "nameColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "名字颜色",
+        "en": "Name color"
+      },
+      "group": "label",
+      "default": "#F6FAFF",
+      "palette": "chat"
+    },
+    {
+      "key": "showCount",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示剩余人数",
+        "en": "Show remaining count"
+      },
+      "group": "label",
+      "default": false,
+      "hint": {
+        "zh-CN": "合围时更新人数，名牌保留到挥击。",
+        "en": "Update the count as both rivals close in and keep the plate until the strike."
+      }
+    },
+    {
+      "key": "before",
+      "type": "integer",
+      "label": {
+        "zh-CN": "合围前人数",
+        "en": "Before"
+      },
+      "group": "label",
+      "default": 8,
+      "min": 1,
+      "visibleWhen": {
+        "key": "showCount",
+        "equals": true
+      },
+      "max": 99,
+      "step": 1
+    },
+    {
+      "key": "after",
+      "type": "integer",
+      "label": {
+        "zh-CN": "合围后人数",
+        "en": "After"
+      },
+      "group": "label",
+      "default": 7,
+      "min": 0,
+      "visibleWhen": {
+        "key": "showCount",
+        "equals": true
+      },
+      "max": 99,
+      "step": 1
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true,
+      "hint": {
+        "zh-CN": "导出时使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      }
+    },
+    {
+      "key": "lighting",
+      "type": "number",
+      "label": {
+        "zh-CN": "角色染光",
+        "en": "Colored lighting"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "调低以保留更多皮肤原色。",
+        "en": "Lower to preserve more of the original skin colors."
+      }
+    },
+    {
+      "key": "flash",
+      "type": "number",
+      "label": {
+        "zh-CN": "开场闪白",
+        "en": "Opening flash"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "bloom",
+      "type": "number",
+      "label": {
+        "zh-CN": "辉光强度",
+        "en": "Glow"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "outline",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "挥击时显示轮廓",
+        "en": "Outline on impact"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "label": {
+        "zh-CN": "浮尘种子",
+        "en": "Mote seed"
+      },
+      "group": "look",
+      "default": 17
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "闪白拉远",
+        "en": "Flash and pullback"
+      },
+      "group": "timing",
+      "default": 1.0666666666666667,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "双侧合围",
+        "en": "Flanking move"
+      },
+      "group": "timing",
+      "default": 0.7333333333333333,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "挥击收尾",
+        "en": "Strike and exit"
+      },
+      "group": "timing",
+      "default": 0.31666666666666665,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "revealSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "拉远声",
+        "en": "Pullback"
+      },
+      "group": "audio",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "revealVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "拉远音量",
+        "en": "Pullback volume"
+      },
+      "group": "audio",
+      "default": 0.24,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "swingSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "举戟声",
+        "en": "Trident lift"
+      },
+      "group": "audio",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "swingVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "举戟音量",
+        "en": "Trident volume"
+      },
+      "group": "audio",
+      "default": 0.22,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "挥击重音",
+        "en": "Impact"
+      },
+      "group": "audio",
+      "default": "minecraft:block.note_block.basedrum"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "重音音量",
+        "en": "Impact volume"
+      },
+      "group": "audio",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "闪白拉远",
+          "en": "Flash and pullback"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "双侧合围",
+          "en": "Flanking move"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "挥击收尾",
+          "en": "Strike and exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "final",
+      "name": {
+        "zh-CN": "最后一人",
+        "en": "Final entrant"
+      },
+      "params": {
+        "showCount": true,
+        "guard": true,
+        "before": 1,
+        "after": 0
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
