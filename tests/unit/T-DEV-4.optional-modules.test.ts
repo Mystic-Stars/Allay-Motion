@@ -65,14 +65,20 @@ describe('T-DEV-4 可选模块的目录可以为空或被删掉', () => {
     expect(ws).toMatch(/^\s*- packages\/optional\/\*\s*$/m);
   });
 
-  it('packages/optional 里每个模块都按约定：自己的 package.json（@allay/optional-<目录名>）和 src/index.ts（2026-11 起有 code-editor）', () => {
+  it('可选界面包提供 index.ts，独立主进程服务提供 service.ts、双语说明、stdio 桥和测试', () => {
     const dir = join(ROOT, 'packages/optional');
     const entries = existsSync(dir) ? readdirSync(dir).filter((e) => e !== 'README.md') : [];
     for (const name of entries) {
       expect(name).toMatch(/^[a-z][a-z0-9-]{0,31}$/);
+      const mainService = existsSync(join(dir, name, 'src/service.ts'));
+      if (mainService) {
+        // 主进程入口绝不能也被渲染进程的开发模式自动加载。
+        expect(existsSync(join(dir, name, 'src/index.ts'))).toBe(false);
+        for (const file of ['service.json', 'stdio.ts', 'service.test.ts']) expect(existsSync(join(dir, name, 'src', file)), file).toBe(true);
+      }
       const pkg = JSON.parse(readFileSync(join(dir, name, 'package.json'), 'utf8')) as { name: string; dependencies?: Record<string, string> };
       expect(pkg.name).toBe(`@allay/optional-${name}`);
-      expect(existsSync(join(dir, name, 'src/index.ts'))).toBe(true);
+      if (!mainService) expect(existsSync(join(dir, name, 'src/index.ts'))).toBe(true);
       // 主程序的包只能依赖 host-api
       expect(Object.keys(pkg.dependencies ?? {}).filter((d) => d.startsWith('@allay/'))).toEqual(['@allay/host-api'].filter((d) => d in (pkg.dependencies ?? {})));
     }

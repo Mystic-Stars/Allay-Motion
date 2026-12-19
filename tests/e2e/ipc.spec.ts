@@ -329,6 +329,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   'updates.download': [[1], [null], [{}]],
   'updates.cancel': [[1], ['x']],
   'updates.install': [[1], [{}]],
+  'host.services': [[1], [{}]],
+  'host.serviceAction': [[], ['../x', 'start'], ['x', 'run'], ['x', 'start', true]],
 };
 
 test('T-ARC-6 每个 IPC 方法都拒绝畸形参数，未授权的路径读不到，主进程不崩溃', async () => {
