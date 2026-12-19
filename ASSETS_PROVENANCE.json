@@ -1,5 +1,12 @@
 [
   {
+    "path": "tests/fixtures/shader-pack.ts",
+    "origin": "original",
+    "author": "项目贡献者",
+    "license": "项目自有",
+    "note": "原创 GLSL 与几何测试夹具，在内存中生成，无游戏或第三方光影文件"
+  },
+  {
     "path": "resources/builtin-pack/assets/allay/textures/dungeons/hud/soul_gauge_frame.png",
     "origin": "game-screenshot",
     "generator": "pnpm dungeons:gen",
