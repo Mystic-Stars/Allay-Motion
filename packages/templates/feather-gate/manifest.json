@@ -1,0 +1,490 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.feather-gate",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "羽门题屏",
+    "en": "Feather Gate"
+  },
+  "description": {
+    "zh-CN": "立体金字错落聚拢，双翼舒展，幕次和题注从金光里浮现。",
+    "en": "Gilded letters settle between unfurling wings as the act and caption emerge from the glow."
+  },
+  "license": "GPL-3.0-only",
+  "category": "title",
+  "tags": [
+    "text",
+    "shader"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "文字",
+        "en": "Text"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "金字与羽翼",
+        "en": "Gold lettering and wings"
+      }
+    },
+    {
+      "key": "placement",
+      "label": {
+        "zh-CN": "位置与大小",
+        "en": "Position and size"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "headline",
+      "type": "text",
+      "label": {
+        "zh-CN": "主标题",
+        "en": "Headline"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "☾CLEAR 2",
+        "en": "☾CLEAR 2"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "headlineFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "主标题字体",
+        "en": "Headline font"
+      },
+      "group": "content",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "chapter",
+      "type": "text",
+      "label": {
+        "zh-CN": "右上幕次",
+        "en": "Act label"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "ACT XI",
+        "en": "ACT XI"
+      },
+      "maxLength": 24
+    },
+    {
+      "key": "chapterFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "右上幕次字体",
+        "en": "Act label font"
+      },
+      "group": "content",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "左下题注",
+        "en": "Caption"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "HINTS AT A TRAGIC BACKSTORY...",
+        "en": "HINTS AT A TRAGIC BACKSTORY..."
+      },
+      "maxLength": 80
+    },
+    {
+      "key": "captionFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "左下题注字体",
+        "en": "Caption font"
+      },
+      "group": "content",
+      "default": {
+        "family": "minecraft:default",
+        "italic": true
+      }
+    },
+    {
+      "key": "engraved",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "装饰衬线",
+        "en": "Decorative serifs"
+      },
+      "group": "look",
+      "default": true,
+      "hint": {
+        "zh-CN": "使用默认字体时，以手绘曲线构成题屏中的拉丁字形。更换字体或关闭此项可直接使用所选字体。",
+        "en": "Draw the supported Latin lettering with curved serifs when using the default font. Select another font or turn this off to use the chosen glyphs directly."
+      }
+    },
+    {
+      "key": "feathers",
+      "type": "integer",
+      "label": {
+        "zh-CN": "单翼羽片数",
+        "en": "Feathers per wing"
+      },
+      "group": "look",
+      "default": 6,
+      "min": 3,
+      "max": 10,
+      "step": 1,
+      "ui": "slider"
+    },
+    {
+      "key": "span",
+      "type": "number",
+      "label": {
+        "zh-CN": "翼展",
+        "en": "Wingspan"
+      },
+      "group": "look",
+      "default": 0.68,
+      "min": 0.45,
+      "max": 0.84,
+      "step": 0.01,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "围绕翼根伸缩两侧的长羽，标题位置固定。",
+        "en": "Scale the plumes from their roots while keeping the title in place."
+      }
+    },
+    {
+      "key": "faceColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "字面金色",
+        "en": "Letter faces"
+      },
+      "group": "look",
+      "default": "#E4CF68",
+      "palette": "chat"
+    },
+    {
+      "key": "sideColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "字侧铜色",
+        "en": "Letter sides"
+      },
+      "group": "look",
+      "default": "#A75205",
+      "palette": "chat"
+    },
+    {
+      "key": "wingColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "羽翼颜色",
+        "en": "Feathers"
+      },
+      "group": "look",
+      "default": "#CCBF82"
+    },
+    {
+      "key": "labelColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "小字颜色",
+        "en": "Small text"
+      },
+      "group": "look",
+      "default": "#D7CED1",
+      "palette": "chat"
+    },
+    {
+      "key": "glow",
+      "type": "number",
+      "label": {
+        "zh-CN": "金光强度",
+        "en": "Glow strength"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {
+        "zh-CN": "停靠位置",
+        "en": "Anchor"
+      },
+      "group": "placement",
+      "default": "center",
+      "options": [
+        {
+          "value": "topLeft",
+          "label": {
+            "zh-CN": "左上",
+            "en": "Top left"
+          }
+        },
+        {
+          "value": "top",
+          "label": {
+            "zh-CN": "上方",
+            "en": "Top"
+          }
+        },
+        {
+          "value": "topRight",
+          "label": {
+            "zh-CN": "右上",
+            "en": "Top right"
+          }
+        },
+        {
+          "value": "left",
+          "label": {
+            "zh-CN": "左侧",
+            "en": "Left"
+          }
+        },
+        {
+          "value": "center",
+          "label": {
+            "zh-CN": "居中",
+            "en": "Center"
+          }
+        },
+        {
+          "value": "right",
+          "label": {
+            "zh-CN": "右侧",
+            "en": "Right"
+          }
+        },
+        {
+          "value": "bottomLeft",
+          "label": {
+            "zh-CN": "左下",
+            "en": "Bottom left"
+          }
+        },
+        {
+          "value": "bottom",
+          "label": {
+            "zh-CN": "下方",
+            "en": "Bottom"
+          }
+        },
+        {
+          "value": "bottomRight",
+          "label": {
+            "zh-CN": "右下",
+            "en": "Bottom right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "整体缩放",
+        "en": "Scale"
+      },
+      "group": "placement",
+      "default": 1,
+      "min": 0.5,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "按画幅边界限制读帧的最大尺寸。",
+        "en": "The frame limits the maximum size of the settled title."
+      }
+    },
+    {
+      "key": "margin",
+      "type": "integer",
+      "label": {
+        "zh-CN": "安全边距",
+        "en": "Safe margin"
+      },
+      "group": "placement",
+      "default": 48,
+      "min": 12,
+      "max": 96,
+      "step": 1,
+      "ui": "slider",
+      "unit": "px"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "聚拢",
+        "en": "Gather"
+      },
+      "group": "timing",
+      "default": 2,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.1,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "散落",
+        "en": "Fall away"
+      },
+      "group": "timing",
+      "default": 1.5833333333333333,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "easing",
+      "type": "easing",
+      "label": {
+        "zh-CN": "节奏曲线",
+        "en": "Pacing"
+      },
+      "group": "timing",
+      "default": "linear",
+      "hint": {
+        "zh-CN": "线性保留原有的逐字加减速。更改后调整提示音前后和散落段的进度。",
+        "en": "Linear preserves each letter’s acceleration. Other curves retime the entrance around the cue and the fall."
+      }
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "展翼音效",
+        "en": "Wing sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.book.page_turn"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "sound",
+        "not": null
+      }
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "聚拢",
+          "en": "Gather"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "散落",
+          "en": "Fall away"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "short-wings",
+      "name": {
+        "zh-CN": "短翼开门",
+        "en": "Short wings"
+      },
+      "params": {
+        "feathers": 4,
+        "span": 0.52
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
