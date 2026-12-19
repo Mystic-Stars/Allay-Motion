@@ -7,8 +7,8 @@
     "en": "Triple pickup"
   },
   "description": {
-    "zh-CN": "三枚圆东西从左往右一拍一个弹出来、叠成一排（中间那枚在最前面），整组上下轻轻漂，最后左、中、右先后鼓一下收成一点。",
-    "en": "Three round items pop in one beat at a time from left to right, overlapping in a row with the middle one in front; the group drifts gently, then they pop away left, middle, right."
+    "zh-CN": "三枚方孔圆币依次弹起，金色圆币居前，三枚错拍浮动后从左至右收回。",
+    "en": "Three pierced tokens pop into view, bob out of phase with the gold one in front, then shrink away from left to right."
   },
   "license": "MIT",
   "category": "overlay",
@@ -55,11 +55,7 @@
         "en": "Left item"
       },
       "group": "content",
-      "default": "minecraft:music_disc_blocks",
-      "hint": {
-        "zh-CN": "按圆的物品摆（唱片、末影珍珠……），三件会叠在一起",
-        "en": "Laid out for round items (discs, ender pearls...); the three overlap"
-      }
+      "default": "minecraft:heart_of_the_sea"
     },
     {
       "key": "item2",
@@ -69,7 +65,7 @@
         "en": "Middle item (in front)"
       },
       "group": "content",
-      "default": "minecraft:music_disc_13"
+      "default": "minecraft:heart_of_the_sea"
     },
     {
       "key": "item3",
@@ -79,7 +75,84 @@
         "en": "Right item"
       },
       "group": "content",
-      "default": "minecraft:music_disc_mall"
+      "default": "minecraft:heart_of_the_sea"
+    },
+    {
+      "key": "color1",
+      "type": "color",
+      "label": {
+        "zh-CN": "左币颜色",
+        "en": "Left tint"
+      },
+      "group": "look",
+      "default": "#e45266",
+      "visibleWhen": {
+        "key": "item1",
+        "equals": "minecraft:heart_of_the_sea"
+      }
+    },
+    {
+      "key": "color2",
+      "type": "color",
+      "label": {
+        "zh-CN": "中币颜色",
+        "en": "Middle tint"
+      },
+      "group": "look",
+      "default": "#ffc408",
+      "visibleWhen": {
+        "key": "item2",
+        "equals": "minecraft:heart_of_the_sea"
+      }
+    },
+    {
+      "key": "color3",
+      "type": "color",
+      "label": {
+        "zh-CN": "右币颜色",
+        "en": "Right tint"
+      },
+      "group": "look",
+      "default": "#8057ff",
+      "visibleWhen": {
+        "key": "item3",
+        "equals": "minecraft:heart_of_the_sea"
+      }
+    },
+    {
+      "key": "stagger",
+      "type": "duration",
+      "label": {
+        "zh-CN": "错拍",
+        "en": "Stagger"
+      },
+      "group": "timing",
+      "default": 0.08333333333333333,
+      "min": 0,
+      "max": 0.24
+    },
+    {
+      "key": "rowGap",
+      "type": "integer",
+      "label": {
+        "zh-CN": "横向间距",
+        "en": "Spacing"
+      },
+      "group": "look",
+      "default": 42,
+      "min": 24,
+      "max": 76
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "运动模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
     },
     {
       "key": "scale",
@@ -89,8 +162,8 @@
         "en": "Scale"
       },
       "hint": {
-        "zh-CN": "1 时一件物品约为画高的 33%",
-        "en": "At 1 each item is about 33% of the frame height"
+        "zh-CN": "1 时默认圆币直径约为画高的 28%。",
+        "en": "At 1, each token spans about 28% of the frame height."
       },
       "group": "look",
       "default": 1,
@@ -125,7 +198,7 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0.3,
+      "default": 0.75,
       "min": 0,
       "max": 1,
       "step": 0.05,
@@ -139,7 +212,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.558,
+      "default": 0.6,
       "min": 0.2,
       "max": 3
     },
@@ -155,7 +228,7 @@
         "en": "How long the group drifts"
       },
       "group": "timing",
-      "default": 2.333,
+      "default": 2.3333333333333335,
       "min": 0.2,
       "max": 12
     },
@@ -167,7 +240,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.525,
+      "default": 0.8166666666666667,
       "min": 0.2,
       "max": 3
     },
@@ -175,12 +248,12 @@
       "key": "sound",
       "type": "sound",
       "label": {
-        "zh-CN": "出现音效",
-        "en": "Appear sound"
+        "zh-CN": "弹出与收回音效",
+        "en": "Pop sound"
       },
       "hint": {
-        "zh-CN": "每件出现时各响一次",
-        "en": "Plays once as each item appears"
+        "zh-CN": "随入场和收回的重音播放。",
+        "en": "Plays on the entrance and exit beats."
       },
       "group": "sound",
       "default": "minecraft:entity.item.pickup"
@@ -244,6 +317,16 @@
         "item1": "minecraft:ender_pearl",
         "item2": "minecraft:ender_eye",
         "item3": "minecraft:slime_ball"
+      }
+    },
+    {
+      "key": "quick-trio",
+      "name": {
+        "zh-CN": "紧凑三拍",
+        "en": "Quick trio"
+      },
+      "params": {
+        "stagger": 0.04
       }
     }
   ],
