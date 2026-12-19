@@ -1,39 +1,51 @@
-// C106 四角样品的轨迹（docs/templates/sample-quartet.md）。按参考片 151 的帧号逐帧量（60 fps，113 帧；和第 0 帧做差，
-// 四件分开时按连通块、逐帧按最近的串起来，求质心、二阶矩的长轴和角度，再按原版贴图自己的质心和长轴换成图标中心、相对贴图的转角；
-// 仓库外 scratchpad 的 blobs.py、track.py、sprite.py、mk.py）。
-// 四件按左上、右上、左下、右下的顺序相隔 2–3 帧冒出来，第 5–13 帧冲到 1.1 倍再回到原大；停着不动；
-// 第 95 帧起按同样的顺序鼓到 1.09 倍再收成一点。
-import type { ItemKeys } from '../../_lib/src/multi-item';
-import type { RefSegments } from '../../_lib/src/ref-track';
+// C106，参考片 151。坐标为 640 × 360 的物品模型中心。
+import type { SetupContext } from '@allay/template-sdk';
+import { num } from '../../_lib/src/gui-kit';
+import { lerpKeys, type Keys, type RefSegments } from '../../_lib/src/ref-track';
+import { overlayWindows } from '../../_lib/src/timing';
 
 export const SEG: RefSegments = { inStart: 0.5, inEnd: 17, outStart: 95, outEnd: 111.5 };
 
-/** 停留时一个图标边长占画高的比例（按各件贴图的长轴换算出的平均） */
-export const UNIT_RATIO = 311 / 1080;
+export function windows(fps: number, params: SetupContext['params']) {
+  // 第 1 和 111 帧都有小轮廓，首尾各让半帧给快门。
+  return overlayWindows(fps * 2, num(params.inDuration, 17 / 60), num(params.hold, 1.3), num(params.outDuration, 17 / 60));
+}
 
-export const TRACKS: readonly ItemKeys[] = [
-  {
-    x: [[2, 805], [103, 805]],
-    y: [[2, 388.8], [103, 388.9]],
-    s: [[0.5, 0], [1, 0.214], [2, 0.536], [3, 0.817], [4, 1.036], [5, 1.094], [8, 1.013], [9, 1.009], [30, 1], [95, 1], [99, 1.089], [100, 1.085], [101, 0.933], [102, 0.67], [103, 0.366], [103.5, 0]],
-    tilt: [[2, 0], [103, 0]],
-  },
-  {
-    x: [[5, 1095], [106, 1094]],
-    y: [[5, 384.8], [106, 385.9]],
-    s: [[3.5, 0], [4, 0.242], [6, 0.828], [7, 1.039], [8, 1.102], [9, 1.081], [10, 1.039], [12, 1.007], [60, 1], [98, 1.004], [102, 1.095], [103, 1.095], [104, 0.94], [105, 0.674], [106, 0.365], [107, 0.095], [107.5, 0]],
-    tilt: [[5, 0], [106, 0]],
-  },
-  {
-    x: [[7, 805], [108, 804]],
-    y: [[7, 661.3], [15, 666.4], [105, 665.7], [108, 661.5]],
-    s: [[5.5, 0], [6, 0.214], [8, 0.823], [9, 1.038], [10, 1.102], [13, 1.011], [14, 1.004], [30, 0.996], [100, 1], [104, 1.094], [105, 1.09], [106, 0.94], [107, 0.665], [108, 0.346], [109, 0.083], [109.5, 0]],
-    tilt: [[7, 0], [108, 0]],
-  },
-  {
-    x: [[10, 1095], [111, 1093]],
-    y: [[10, 659.5], [111, 658.7]],
-    s: [[8.5, 0], [9, 0.201], [11, 0.82], [12, 1.035], [13, 1.1], [16, 1.01], [17, 1.003], [30, 1], [103, 1], [107, 1.093], [108, 1.09], [109, 0.941], [110, 0.654], [111, 0.343], [111.5, 0]],
-    tilt: [[10, 2], [111, 1]],
-  },
+const POP: Keys = [
+  [0.5, 0], [1, 0.221], [2, 0.518], [3, 0.82], [4, 1.039], [5, 1.102],
+  [6, 1.078], [7, 1.04], [8, 1.01], [9, 1], [95, 1], [96, 1.017], [97, 1.042],
+  [98, 1.077], [99, 1.1], [100, 1.094], [101, 0.935], [102, 0.664],
+  [103, 0.35], [104, 0.087], [104.5, 0],
 ];
+
+export function delayAt(slot: number, diagonal: boolean) {
+  if (diagonal && slot === 3) return 0;
+  if (diagonal && slot === 1) return 5;
+  return [0, 3, 5, 8][slot] ?? 0;
+}
+
+export function armorPose(slot: number, frame: number, pitch: number, diagonal: boolean) {
+  const local = frame - delayAt(slot, diagonal);
+  const x = 316.5 + (slot % 2 ? 48.4 : -48.4) * pitch / 52;
+  const y = 174.25 + (slot < 2 ? -45.45 : 45.45) * pitch / 52;
+  const scale = frame <= SEG.inStart || frame >= SEG.outEnd ? 0 : lerpKeys(POP, local);
+  return { x, y, scale, local };
+}
+
+// 两道斜向紫光。横向窄峰和斜向宽峰分别按模型局部格距计相位，强度取线性增量的平方根。
+const NARROW: Keys = [
+  [-32, -31], [-12, -48], [0, -52], [6, -42], [12, -14], [20, -7],
+  [30, 4], [39, 20], [45, 44], [49, 60], [51, 58], [54, 38], [60, -2],
+  [66, -14], [81, -13], [88, 11], [97, -3], [109, -18], [124, -34],
+];
+const BROAD: Keys = [
+  [-5, 140], [0, 159], [9, 122], [16, 93], [25, 112], [33, 117], [39, 139],
+  [42, 160], [45, 190], [48, 200], [51, 190], [54, 165], [57, 130], [60, 114],
+  [65, 116], [72, 96], [78, 100], [84, 112], [90, 88], [97, 84], [109, 78],
+];
+
+export function glintAt(local: number, x: number, y: number) {
+  const cross = lerpKeys(NARROW, local - 6.27 * x + 1.04 * y);
+  const sweep = lerpKeys(BROAD, local + 1.34 * x + 1.79 * y);
+  return Math.max(0, Math.min(1, (cross + sweep) / 255));
+}
