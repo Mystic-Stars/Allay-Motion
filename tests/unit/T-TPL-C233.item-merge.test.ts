@@ -1,60 +1,117 @@
-// C233 物品汇流 allay.builtin.item-merge 的验收测试（docs/templates/item-merge.md）。
-// 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest、默认时长、按参考片帧号的出场顺序和缩放。
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { itemAppearAt, multiPoseAt, refPoint } from '../../packages/templates/_lib/src/multi-item';
-import { refDurations, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { frameCount } from '../../packages/engine/src/frames';
+import { applyPreset, defaultParams, parseManifest, sanitizeParams, type SetupContext } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/item-merge/src/index';
+import { CUES, mergePose, PLUS, SEG } from '../../packages/templates/item-merge/src/layout';
+import { refDurations, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, TRACKS } from '../../packages/templates/item-merge/src/layout';
-import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
-const manifest = (() => {
-  const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/item-merge/manifest.json'), 'utf8')));
-  if (!r.ok) throw new Error(`manifest invalid: ${JSON.stringify(r)}`);
-  return r.manifest;
-})();
+const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/item-merge/manifest.json', import.meta.url), 'utf8')));
+if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+const manifest = parsed.manifest;
 const defs = manifest.params ?? [];
-const win = overlayWindows(60, 2.8, 1.825, 0.208);
-const pose = (i: number, f: number) => multiPoseAt(TRACKS, i, timeAtRef(f, win, SEG), win, SEG, 1080);
-const appear = (i: number) => Math.round((itemAppearAt(TRACKS, i, win, SEG) - itemAppearAt(TRACKS, 0, win, SEG)) * 60);
-void refPoint;
-void appear;
+const defaults = defaultParams(defs, { locale: 'en' });
+const win = overlayWindows(60, Number(defaults.inDuration), Number(defaults.hold), Number(defaults.outDuration));
 
-describe('T-TPL-C233 物品汇流', () => {
-  it('manifest 合法：默认参数能装载，叠加层；2 件物品；默认时长按参考片三段、首末各留一帧', () => {
+const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+
+describe('C233 物品汇流', () => {
+  it('双语参数和预设合法，默认 295 帧含首末端点', () => {
     expect(manifest.id).toBe('allay.builtin.item-merge');
-    expect(TRACKS.length).toBe(2);
+    expect(manifest.category).toBe('overlay');
     for (const locale of ['zh-CN', 'en'] as const) {
-      const d = defaultParams(defs, { locale });
-      expect(sanitizeParams(defs, d)).toEqual(d);
-    }
-    const r = refDurations(SEG);
-    const get = (k: string) => defs.find((d) => d.key === k)?.default;
-    expect(get('inDuration')).toBeCloseTo(r.inDuration, 3);
-    expect(get('hold')).toBeCloseTo(r.hold, 3);
-    expect(get('outDuration')).toBeCloseTo(r.outDuration, 3);
-  });
-
-  it('T-TPL-C233-1 按参考片逐帧：第一件第 3 帧冒出来、冲到 1.26 倍；第 63、108 帧往左让；第二件第 108 帧冒出来；第 170 帧两件一起没了', () => {
-    expect(appear(1)).toBe(105);
-    expect(pose(0, 8).scale).toBeCloseTo(1.26, 2);
-    expect(pose(0, 60).x).toBeGreaterThan(pose(0, 90).x + 80);
-    expect(pose(0, 90).x).toBeGreaterThan(pose(0, 150).x + 110);
-    expect(pose(1, 150).x).toBeGreaterThan(pose(0, 150).x + 400);
-    for (let i = 0; i < 2; i++) expect(pose(i, 169.4).scale).toBe(1);
-    for (let i = 0; i < 2; i++) expect(pose(i, 170).scale).toBe(0);
-  });
-
-  it('T-TPL-C233-2 首末全空（时长改变也成立）；预设没有未知键', () => {
-    for (const [i, h, o] of [[2.8, 1.825, 0.208], [0.2, 0.2, 0.2], [3, 12, 3]] as const) {
-      const w = overlayWindows(60, i, h, o);
-      for (let k = 0; k < TRACKS.length; k++) {
-        expect(multiPoseAt(TRACKS, k, 0, w, SEG, 1080).scale).toBe(0);
-        expect(multiPoseAt(TRACKS, k, w.duration, w, SEG, 1080).scale).toBe(0);
+      const values = defaultParams(defs, { locale });
+      expect(sanitizeParams(defs, values)).toEqual(values);
+      for (const preset of manifest.presets ?? []) {
+        expect(applyPreset(defs, preset, { locale })).toMatchObject(preset.params);
       }
     }
-    const keys = new Set(defs.map((x) => x.key));
-    for (const x of manifest.presets ?? []) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
+    expect(defaults).toMatchObject(refDurations(SEG));
+    expect(frameCount(win.duration, 60)).toBe(295);
+    for (let n = 1; n < 294; n++) expect(refFrameAt(n / 60, win, SEG)).toBeCloseTo(n, 8);
+  });
+
+  it('T-TPL-C233-1 两次左移、三个弹出峰值和算式位置', () => {
+    expect(mergePose(2).powder.scale).toBe(0);
+    expect(mergePose(3).powder.scale).toBeCloseTo(0.17);
+    expect(mergePose(8).powder.scale).toBeCloseTo(1.3);
+    expect(mergePose(60).powder.x).toBe(320);
+    expect(mergePose(63).plus.scale).toBe(0);
+    expect(mergePose(64).plus.scale).toBeCloseTo(0.5);
+    expect(mergePose(68).plus.scale).toBeCloseTo(1.3);
+    expect(mergePose(90).powder.x).toBeCloseTo(290.4);
+    expect(mergePose(107).trident.scale).toBe(0);
+    expect(mergePose(108).trident.scale).toBeGreaterThan(0);
+    expect(mergePose(113).trident.scale).toBeCloseTo(1.29);
+    expect(mergePose(150)).toMatchObject({
+      powder: { x: 250, scale: 1 }, plus: { x: 327.6, y: 178.65 }, trident: { x: 401.4, scale: 1 },
+    });
+    expect(PLUS).toEqual({ size: 16.6, stroke: 3.35 });
+  });
+
+  it('T-TPL-C233-2 算式在切换前保持，实体独占后半段，电流可逆', () => {
+    const pose = (n: number) => mergePose(refFrameAt(n / 60, win, SEG));
+    expect(pose(169)).toMatchObject({ block: 0, powder: { scale: 1 }, trident: { scale: 1 }, plus: { scale: 1 } });
+    expect(pose(170)).toMatchObject({ powder: { scale: 0 }, trident: { scale: 0 }, plus: { scale: 0 } });
+    expect(pose(170).block).toBeCloseTo(26.6);
+    expect(pose(171).block).toBeCloseTo(33.1);
+    expect(pose(210).age).toBeCloseTo(40 / 3);
+    expect(pose(275).block).toBeGreaterThan(pose(276).block);
+    expect(pose(287).block).toBeCloseTo(47.1);
+    expect(pose(292).block).toBeCloseTo(1.4);
+    expect(pose(293).block).toBe(0);
+  });
+
+  it('T-TPL-C233-3/4 同物品输入、实体角度、外壳与首尾均走模板入口', async () => {
+    for (const seconds of [null, 0.2, 3]) {
+      const scene = new THREE.Scene();
+      const poses: number[] = [];
+      const cues: number[] = [];
+      const body = new THREE.Group();
+      const head = new THREE.Group();
+      head.name = 'head';
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending }));
+      head.add(shell);
+      body.add(head);
+      const instance = await template.setup({
+        THREE, scene,
+        params: { ...defaults, item2: defaults.item1, ...(seconds ? { inDuration: seconds, hold: seconds === 3 ? 12 : seconds, outDuration: seconds } : {}) },
+        stage: { width: 640, height: 360, fps: 60 },
+        resources: {
+          item: async () => ({ kind: 'item', single: () => new THREE.Group() }),
+          entity: async (id: string, opts: { variant: string }) => {
+            expect([id, opts.variant]).toEqual(['minecraft:creeper', 'charged']);
+            return { object: body, setPose(p: { controls: { age: number } }) { poses.push(p.controls.age); } };
+          },
+        },
+        compositions: { create: () => ({ scene: new THREE.Scene(), object: new THREE.Group(), setEffects() {}, dispose() {} }) },
+        audio: { cue(_id: string, t: number) { cues.push(Math.round(t * 60)); } },
+      } as unknown as SetupContext);
+      expect(instance.cutTime).toBeNull();
+      const actor = body.parent!;
+      expect(actor.rotation.x).toBeCloseTo(Math.PI / 6);
+      expect(actor.rotation.y).toBeCloseTo(-Math.PI / 4);
+      expect(shell.scale.x).toBeCloseTo(11.2 / 12);
+      if (!seconds) {
+        expect(cues).toEqual(Object.values(CUES));
+        const at = (n: number) => {
+          instance.update(n / 60);
+          return [actor.visible, actor.scale.x, poses.at(-1), scene.children.filter((c) => c.visible).length];
+        };
+        expect(at(169)).toEqual([false, 0, 0, 3]);
+        const first = [169, 170, 171].map(at);
+        expect(at(230)[2]).toBeCloseTo(20);
+        expect([169, 170, 171].map(at)).toEqual(first);
+      }
+      for (const t of [0, 0.5 / 60, instance.duration - 0.5 / 60, instance.duration]) {
+        instance.update(t);
+        expect(scene.children.every((child) => !child.visible)).toBe(true);
+      }
+      instance.dispose?.();
+    }
   });
 });
