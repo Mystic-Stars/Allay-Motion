@@ -1,0 +1,533 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.roster-transfer",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "换队登记",
+    "en": "Roster Transfer"
+  },
+  "description": {
+    "zh-CN": "弧形揭开渐变名册，指针拖动滑块，目标队末格弹出新成员。",
+    "en": "An arched wipe reveals a shaded roster. The cursor scrolls to the team as a new face bounces into its last slot."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "overlay",
+    "player"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "skins",
+      "label": {
+        "zh-CN": "皮肤",
+        "en": "Skins"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "fromTeam",
+      "type": "text",
+      "label": {
+        "zh-CN": "原队",
+        "en": "From"
+      },
+      "group": "content",
+      "default": "Team 7",
+      "maxLength": 40
+    },
+    {
+      "key": "toTeam",
+      "type": "text",
+      "label": {
+        "zh-CN": "目标队",
+        "en": "To"
+      },
+      "group": "content",
+      "default": "My Team",
+      "maxLength": 40
+    },
+    {
+      "key": "team",
+      "type": "text",
+      "label": {
+        "zh-CN": "队伍前缀",
+        "en": "Team prefix"
+      },
+      "group": "content",
+      "default": "Team",
+      "maxLength": 40
+    },
+    {
+      "key": "leftSize",
+      "type": "integer",
+      "label": {
+        "zh-CN": "原队人数",
+        "en": "From size"
+      },
+      "group": "content",
+      "default": 6,
+      "min": 1,
+      "max": 12,
+      "step": 1,
+      "hint": {
+        "zh-CN": "含转出成员。超过五人时由候补席转出，画面中的其他头像保持原位。",
+        "en": "Includes the departing member. Above five, the transfer comes from the bench and the other faces stay in place."
+      }
+    },
+    {
+      "key": "rightSize",
+      "type": "integer",
+      "label": {
+        "zh-CN": "目标队人数",
+        "en": "To size"
+      },
+      "group": "content",
+      "default": 4,
+      "min": 0,
+      "max": 11,
+      "step": 1
+    },
+    {
+      "key": "member",
+      "type": "text",
+      "label": {
+        "zh-CN": "成员",
+        "en": "Member"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "巡林员",
+        "en": "Ranger"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "showName",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示姓名",
+        "en": "Show name"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "新人皮肤",
+        "en": "New member skin"
+      },
+      "hint": {
+        "zh-CN": "转队成员换队前后都用这张皮肤。各队的其他成员按席位编号共用皮肤。",
+        "en": "The transferring member keeps this skin on both teams. Other members share skins by seat number across teams."
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 1 皮肤",
+        "en": "Seat 1 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 2 皮肤",
+        "en": "Seat 2 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 3 皮肤",
+        "en": "Seat 3 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 4 皮肤",
+        "en": "Seat 4 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 5 皮肤",
+        "en": "Seat 5 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin6",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 6 皮肤",
+        "en": "Seat 6 skin"
+      },
+      "hint": {
+        "zh-CN": "换队前，原队至少 7 人或目标队至少 6 人时使用。",
+        "en": "Used if the original team has at least 7 members or the destination team has at least 6 before the transfer."
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin7",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 7 皮肤",
+        "en": "Seat 7 skin"
+      },
+      "hint": {
+        "zh-CN": "换队前，原队至少 8 人或目标队至少 7 人时使用。",
+        "en": "Used if the original team has at least 8 members or the destination team has at least 7 before the transfer."
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin8",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 8 皮肤",
+        "en": "Seat 8 skin"
+      },
+      "hint": {
+        "zh-CN": "换队前，原队至少 9 人或目标队至少 8 人时使用。",
+        "en": "Used if the original team has at least 9 members or the destination team has at least 8 before the transfer."
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin9",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 9 皮肤",
+        "en": "Seat 9 skin"
+      },
+      "hint": {
+        "zh-CN": "换队前，原队至少 10 人或目标队至少 9 人时使用。",
+        "en": "Used if the original team has at least 10 members or the destination team has at least 9 before the transfer."
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin10",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 10 皮肤",
+        "en": "Seat 10 skin"
+      },
+      "hint": {
+        "zh-CN": "换队前，原队至少 11 人或目标队至少 10 人时使用。",
+        "en": "Used if the original team has at least 11 members or the destination team has at least 10 before the transfer."
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin11",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 11 皮肤",
+        "en": "Seat 11 skin"
+      },
+      "hint": {
+        "zh-CN": "换队前，原队至少 12 人或目标队至少 11 人时使用。",
+        "en": "Used if the original team has at least 12 members or the destination team has at least 11 before the transfer."
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "目标队色",
+        "en": "Destination"
+      },
+      "group": "look",
+      "default": "#6420D5"
+    },
+    {
+      "key": "background",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "名册渐变底板",
+        "en": "Gradient roster panel"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": false
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true,
+      "hint": {
+        "zh-CN": "标准及以上画质，快门角需大于 0°。",
+        "en": "Use Standard quality or higher with a positive shutter angle."
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.1166666666666667,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.066666666666667,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.7333333333333333,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "sound5",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 5",
+        "en": "Cue 5"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "单人换队",
+        "en": "Solo transfer"
+      },
+      "params": {
+        "leftSize": 1,
+        "rightSize": 0
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}
