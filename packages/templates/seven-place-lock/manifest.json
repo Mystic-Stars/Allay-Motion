@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.seven-place-lock",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "七位锁存屏", "en": "Seven place lock" },
   "description": {
     "zh-CN": "绿色像素字的读数放在带边框的深色框里：字符在原位逐个冒出来、框淡入并长到原宽，随后匀速数到终值，千位用逗号分隔，框宽跟着位数变；停一会儿后淡出。",
@@ -50,8 +50,8 @@
     { "key": "margin", "type": "integer", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 48, "min": 12, "max": 96 },
     { "key": "easing", "type": "easing", "label": { "zh-CN": "计数缓动", "en": "Count easing" }, "group": "timing", "default": "linear" },
     { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.3, "min": 0.2, "max": 3 },
-    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "计数约数到停留段的 85%（参考片的比例）", "en": "Counting runs until about 85% of the hold (as in the reference)" }, "group": "timing", "default": 2.067, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.13, "min": 0.1, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "hint": { "zh-CN": "计数约数到停留段的 85%（参考片的比例）", "en": "Counting runs until about 85% of the hold (as in the reference)" }, "group": "timing", "default": 2.066666666666667, "min": 0.2, "max": 12 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.11666666666666667, "min": 0.1, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "到达音效", "en": "Arrival sound" }, "hint": { "zh-CN": "读数到达终值时一次", "en": "Once, when the reading reaches the end value" }, "group": "sound", "default": "minecraft:ui.button.click" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],

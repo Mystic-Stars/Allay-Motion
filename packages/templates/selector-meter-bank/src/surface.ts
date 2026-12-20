@@ -33,7 +33,11 @@ void main(){
     float glow=top*(.42*smoothstep(.0,.52,uv.x)+.58*exp(-pow(abs(uv.x-.43)*3.32,2.)));
     float warm=smoothstep(.27,.75,uv.y)*abs(uv.x-.5)*1.78;
     glow*=smoothstep(.07,.32,uv.x);
-    col=mix(a,b+vec3(0.,0.,.012),glow)+vec3(0.,.14,0.)*warm;
+    // 左上角保留橙色，展开后再把亮区移到中轴，左下补一层反射光。
+    float open=clamp((size.x-158.)/250.,0.,1.);
+    glow*=mix(smoothstep(.16,.54,uv.x),1.,open);
+    col=mix(a,b+vec3(0.,0.,.008),glow)+vec3(0.,.14,0.)*warm;
+    col.g+=.073*exp(-dot((uv-vec2(.13,.54))*5.,(uv-vec2(.13,.54))*5.));
     col.g+=.056*exp(-dot((uv-vec2(.79,.4))*7.,(uv-vec2(.79,.4))*7.));
   }
   // 展开时首阶在 x150，后续约每 52 单位下移一阶，末阶从 x470 延伸至右边。
@@ -49,7 +53,7 @@ void main(){
       col=vec3(.98,.079+.69*pow(clamp(1.-abs(uv.x-.65)*slope,0.,1.),1.29),0.);
     }
   }else col*=.885+.115*grid;
-  if(distanceToCard(p+vec2(4.,4.))>0.)col*=.57;
+  if(distanceToCard(p+vec2(4.,4.))>0.)col*=.44;
   gl_FragColor=vec4(col,1.);
   #include <colorspace_fragment>
 }`;

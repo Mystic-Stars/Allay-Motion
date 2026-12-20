@@ -1,8 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import type { SetupContext } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/hall-standard-count/src/index';
 import { describe, expect, it } from 'vitest';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { bannerAt, BANNER_SEG, scoreAt } from '../../packages/templates/_lib/src/banner-track';
+import { hallPose, scoreWidth } from '../../packages/templates/hall-standard-count/src/layout';
 import { frameTime } from '../../packages/templates/_lib/src/digit-slots';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
@@ -61,4 +66,39 @@ describe('T-TPL-C261 领地旗计分', () => {
     }
     expect([0, 11, 12, 240, 241, 252].map((f) => bannerAt(frame(f)).visible)).toEqual([false, false, true, true, false, false]);
   });
+});
+
+it('T-TPL-C261-5 三位读数与窄 1 按字面占位，镜头缓移，折线独立收回', () => {
+  expect(scoreWidth(100)).toBeCloseTo(110.9);
+  expect(scoreWidth(67)).toBeCloseTo(84.4);
+  expect(scoreWidth(1)).toBeCloseTo(23.3);
+  expect(scoreWidth(10)).toBeCloseTo(67.1);
+  expect(hallPose(100).center).toBeCloseTo(317.65);
+  expect(hallPose(100).scoreY).toBeCloseTo(88.2);
+  expect(hallPose(24).fold).toBeCloseTo(141.333, 2);
+  expect(hallPose(228).center).toBeLessThan(hallPose(159).center);
+  expect([11.25,11.75,240.25,240.75].map(f => hallPose(f).visible)).toEqual([false,true,true,false]);
+});
+
+it('T-TPL-C261-6 实例在 253 个输出帧按原计数轨迹更新，倒拖不残留上次读数', async () => {
+  const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+  const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+  const scene = new THREE.Scene();
+  const instance = await template.setup({
+    THREE, scene, params: defaults, stage: { width: 1920, height: 1080, aspect: 16 / 9, fps: 60 },
+    audio: { cue: () => {} },
+  } as unknown as SetupContext);
+  try {
+    expect(Math.round(instance.duration * 60) + 1).toBe(253);
+    expect(instance.cutTime).toBeNull();
+    const sheet = scene.children[0]!;
+    if (!(sheet instanceof THREE.Mesh) || !(sheet.material instanceof THREE.ShaderMaterial)) throw new Error('缺少旗面');
+    const u = sheet.material.uniforms;
+    for (const n of [...Array.from({ length: 253 }, (_, i) => i), 159, 72, 126, 0]) {
+      instance.update(n / 60);
+      expect(sheet.visible).toBe(n >= 12 && n <= 240);
+      expect(u.score!.value).toBe(score(n));
+      expect(u.span!.value).toBeCloseTo(scoreWidth(score(n)));
+    }
+  } finally { instance.dispose?.(); }
 });

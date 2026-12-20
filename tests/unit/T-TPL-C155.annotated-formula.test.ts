@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { annotatedSheetAt, formulaEvents, formulaPosition } from '../../packages/templates/_lib/src/nine-grid';
-import { annotationPose, noteAt, noteLift } from '../../packages/templates/annotated-formula/src/layout';
+import { iconPose, sheetTravel } from '../../packages/templates/annotated-formula/src/sheet';
+import { annotationPose, coverOpacity, noteAt, noteLift, paperTop } from '../../packages/templates/annotated-formula/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/annotated-formula/manifest.json', import.meta.url), 'utf8')));
 const defaults = sanitizeParams(manifest.params!, {});
@@ -80,4 +81,26 @@ it('T-TPL-C155-3 双语预设、动态模糊持久化和 325 帧时长', () => {
     }
   }
   expect(Math.round((Number(defaults.inDuration) + Number(defaults.hold) + Number(defaults.outDuration)) * 60) + 1).toBe(325);
+});
+
+it('T-TPL-C155-7 白格低对比度首尾、灰底轨迹和退场分离', () => {
+  expect(paperTop(2.5)).toBeGreaterThan(360);
+  expect(paperTop(3.4375)).toBeLessThan(360);
+  expect([4, 5, 19, 20, 304, 305, 306, 307].map(paperTop)).toEqual([334, 281, 2, 0, 31, 63, 104, 148]);
+  expect(paperTop(317.5625)).toBeLessThan(360);
+  expect(paperTop(318.5)).toBeGreaterThan(360);
+  expect(sheetTravel(305) + 188).toBe(302);
+  expect(coverOpacity(1)).toBe(0);
+  expect(coverOpacity(0)).toBe(1);
+  expect(coverOpacity(.52)).toBeLessThan(.35);
+});
+
+it('T-TPL-C155-8 说明框首拍只露出右侧窄条，物品随开关恢复原朝向', () => {
+  const p = noteAt(158, false, 4, '说明');
+  const a = annotationPose(158, false, p, 0);
+  expect(Math.abs(320 + p.x + a.x + 218 - 291)).toBeLessThan(1);
+  expect(65 + a.clipOffset).toBeCloseTo(a.x);
+  expect(iconPose('minecraft:diamond', false, true).size).toBe(42.5);
+  expect(iconPose('minecraft:crossbow', true, false).angle).toBe(0);
+  expect(iconPose('minecraft:crossbow', true, true).angle).toBe(62);
 });

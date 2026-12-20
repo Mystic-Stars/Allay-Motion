@@ -27,6 +27,14 @@ describe('T-TPL-C316 目标前缀', () => {
     expect(starts('é \n👩‍🔧', 0.03, true).map(s => s.start)).toEqual([0, 1, 2, 3]);
     for (const [second, length, last] of [[false, 40, 18], [true, 120, 13.2]] as const) {
       const long = starts('山'.repeat(length), 0.08, second);
+      expect(long).toHaveLength(length);
+      expect(long[0]!.start).toBe(0);
+      for (let i = 1; i < long.length; i++) {
+        const gap = long[i]!.start - long[i - 1]!.start;
+        expect(gap).toBeGreaterThan(0);
+        expect(gap).toBeLessThan(0.08 / 0.03);
+        expect(gap).toBeCloseTo(last / (length - 1), 8);
+      }
       expect(long.at(-1)!.start).toBeCloseTo(last);
       const row = rowAt(67, second);
       expect(long.every(({ start }) => glyphAt(row, start).scaleY === 1)).toBe(true);

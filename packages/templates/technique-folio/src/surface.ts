@@ -118,13 +118,13 @@ void main(){
   float lightness=dot(texture2D(tex,uv).rgb,vec3(.28,.58,.14));
   float shaft=1.-smoothstep(.92,1.12,uv.x+uv.y);
   float wing=max(smoothstep(.04,.14,abs(uv.x-uv.y)),smoothstep(1.38,1.54,uv.x+uv.y));
-  vec3 rose=mix(vec3(.44,.001,.69),vec3(.98,.06,.85),lightness*.54+edge*.63);
+  vec3 rose=mix(vec3(.36,.001,.60),vec3(1.,.16,.91),clamp(lightness*.76+edge*.58,0.,1.));
   vec3 metal=mix(vec3(.025,.5,1.),vec3(.65,1.,1.),lightness);
   vec3 light=mix(metal,rose,wing);
-  light=mix(light,vec3(.54,.018,.071)+vec3(.52,.58,.43)*(lightness+edge*.47),shaft);
+  light=mix(light,vec3(.31,.009,.041)+vec3(.74,.42,.29)*(lightness+edge*.39),shaft);
   float rim=1.-ink(uv+vec2(.009,.006));
   light=mix(light,vec3(1.,.82,.99),.89*rim);
-  float alpha=a>.5 ? .92 : nearby*.026;
+  float alpha=a>.5 ? .93 : nearby*.012;
   gl_FragColor=vec4(mix(vec3(.88,.023,.48),light,a),alpha);
   #include <colorspace_fragment>
 }`;
@@ -154,6 +154,6 @@ void main(){
   vec3 side=mix(vec3(.32,.001,.49),vec3(.16,.002,.26),sqrt(depth));
   vec3 color=mix(vec3(.48,0.,.68),side,foot);
   color=mix(color,vec3(.69,0.,.89),face);
-  gl_FragColor=vec4(color,max(max(face,foot),halo*.031));
+  gl_FragColor=vec4(color,max(max(face,foot),halo*.024));
   #include <colorspace_fragment>
 }`;

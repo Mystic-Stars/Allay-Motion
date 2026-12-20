@@ -22,10 +22,10 @@ const fragmentShader = `varying vec2 p;
     vec2 q=p+box*0.5;
     vec2 at=q+offset;
     if(at.y<clipTop||at.y>=clipBottom||at.x<0.)discard;
-    q-=vec2(2.5,0.5);
-    float a=label(q),shadow=label(q-vec2(2.,2.));
-    vec3 color=a>0.?vec3(1.,1.,0.09):shadow>0.?vec3(0.05,0.05,0.003):vec3(0.);
-    gl_FragColor=vec4(color,alpha*max(0.76,max(a,shadow)));
+    q-=vec2(2.8,2.65);
+    float a=label(q),shadow=label(q-vec2(1.6));
+    vec3 color=mix(vec3(0.057,0.041,0.001)*shadow,vec3(1.,.82,.005),a);
+    gl_FragColor=vec4(color,alpha*mix(.744,1.,max(a,shadow)));
     #include <colorspace_fragment>
   }`;
 
@@ -42,11 +42,12 @@ const template: TemplateModule = {
     ctx.scene.add(root);
     function mask(key: string, font: string) {
       const text = str(params[key], '').trim();
-      const bitmap = ctx.text.rasterize({ text: text || ' ', font: fontOf(params[font]), size: 1.84, cells: 2, maxWidth: 302 });
+      const bitmap = ctx.text.rasterize({ text: text || ' ', font: fontOf(params[font]), size: 1.57, cells: 2, maxWidth: 302 });
       const w = Math.max(1, bitmap.width), h = Math.max(1, bitmap.height);
       const texture = new THREE.DataTexture(text ? bitmap.data.map((a) => a * 255) : new Uint8Array(w * h), w, h, THREE.RedFormat);
+      texture.minFilter = texture.magFilter = THREE.LinearFilter;
       texture.needsUpdate = true;
-      const size = new THREE.Vector2(text ? Math.min(w * 0.92, 302) : 0, text ? h * 0.92 : 0);
+      const size = new THREE.Vector2(text ? Math.min(w * .785, 302) : 0, text ? h * .785 : 0);
       return { texture, size };
     }
     const verb = mask('verb', 'font');

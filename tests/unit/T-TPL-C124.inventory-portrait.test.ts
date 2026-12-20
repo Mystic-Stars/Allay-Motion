@@ -10,7 +10,7 @@ import {
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/inventory-portrait/src/index';
-import { CUES, inspect, SEG } from '../../packages/templates/inventory-portrait/src/layout';
+import { CUES, inspect, portrait, SEG } from '../../packages/templates/inventory-portrait/src/layout';
 
 const manifest=TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/inventory-portrait/manifest.json',import.meta.url),'utf8')));
 const defaults = defaultParams(manifest.params!, { locale: 'en' });
@@ -62,6 +62,8 @@ it('T-TPL-C124-6 首末帧及快门子帧全隐藏，回拖还原台面透视、
   const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
   const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
   const scene = new THREE.Scene();
+  const grade = { enabled: true };
+  const post = vi.fn<SetupContext['post']>(() => grade);
   const stage = computeStage({ width: 640, height: 360, fps: 60 });
   const actor = new THREE.Group(), table = new THREE.Group(), exhibit = new THREE.Group();
   const single = vi.fn<ItemHandle['single']>(() => exhibit);
@@ -69,7 +71,7 @@ it('T-TPL-C124-6 首末帧及快门子帧全隐藏，回拖还原台面透视、
   let camera: SetupContext['camera'] = new THREE.Camera();
   let pose: PlayerPose = {};
   const instance = await template.setup({
-    THREE, scene, stage, params: defaults, audio: { cue },
+    THREE, scene, stage, params: defaults, audio: { cue }, post,
     createStageCamera: ({ fov }: { fov: number }) => createStageCamera(stage, fov),
     setCamera(value: SetupContext['camera']) { camera = value; },
     resources: {
@@ -84,6 +86,7 @@ it('T-TPL-C124-6 首末帧及快门子帧全隐藏，回拖还原台面透视、
     expect(instance.cutTime).toBeNull();
     expect(single).toHaveBeenCalledExactlyOnceWith({ view: 'model', glint: true });
     expect(cue.mock.calls.map(([, t]) => t * 60)).toEqual([expect.closeTo(5, 9), expect.closeTo(370, 9)]);
+    expect(post).toHaveBeenCalledTimes(1);
     expect(scene.children).toHaveLength(1);
     const root = scene.children[0]!;
     const at = (f: number) => {
@@ -115,8 +118,18 @@ it('T-TPL-C124-6 首末帧及快门子帧全隐藏，回拖还原台面透视、
       expect(wall.node.visible, `f${f}`).toBe(cave > 0);
       expect(wall.uniforms.frame!.value).toBe(f);
       expect(wall.uniforms.cave!.value).toBe(cave);
+      expect(wall.uniforms.wall!.value).toBe(inspect(f).wall);
+      expect(grade.enabled).toBe(root.visible);
+      expect(post.mock.calls[0]![1]!.exposure!.value).toBe(inspect(f).exposure);
       expect(mask.node.visible, `f${f}`).toBe(dissolve < 1);
       expect(mask.uniforms.amount!.value).toBe(dissolve);
+    }
+    for (const f of [2, 3, 378, 379]) {
+      for (const t of subframeTimes(f / 60, 8, 360, 60, instance.duration)) {
+        instance.update(t);
+        expect(root.visible).toBe(f === 3 || f === 378);
+        expect(grade.enabled).toBe(root.visible);
+      }
     }
     at(370.25);
     expect(wall.uniforms.frame!.value).toBeCloseTo(370.25, 9);
@@ -130,6 +143,13 @@ it('T-TPL-C124-6 首末帧及快门子帧全隐藏，回拖还原台面透视、
       expect(shot.pose.parts?.leftArm?.x).toBe(shot.pose.parts?.rightArm?.x);
       expect((project(-.5, .5).x - project(-.5, -.5).x) * 320).toBeCloseTo(width, 0);
       expect((1 - project(.5, 0).y) * 180).toBeCloseTo(rear, 0);
+      const actorPose = portrait(f, 1250);
+      expect(shot.pose.headPitch).toBe(actorPose.pitch);
+      expect(shot.pose.parts?.leftArm?.z).toBe(-actorPose.spread);
+      const pitch = actorPose.pitch * Math.PI / 180;
+      const crown = new THREE.Vector3(0, 24.016 + 8 * Math.cos(pitch) + 4 * Math.sin(pitch),
+        8 * Math.sin(pitch) - 4 * Math.cos(pitch)).multiplyScalar(.9375 / 16);
+      expect((1 - actor.localToWorld(crown).project(camera).y) * 180).toBeCloseTo(inspect(f).top, 6);
       const center = exhibit.getWorldPosition(new THREE.Vector3()).project(camera);
       expect((center.x + 1) * 320).toBeCloseTo(318, 0);
       expect((1 - center.y) * 180).toBeLessThan(rear);
@@ -138,5 +158,22 @@ it('T-TPL-C124-6 首末帧及快门子帧全隐藏，回拖还原台面透视、
     }
   } finally {
     instance.dispose?.();
+  }
+});
+
+it('T-TPL-C124-7 先显亮面和右侧洞壁，退场先去洞壁后去主体', () => {
+  expect(defaults.lighting).toBe(1);
+  expect([2, 3, 8, 15, 19, 370, 374, 378, 379].map(f => +inspect(f).exposure.toFixed(3)))
+    .toEqual([0, .22, .70, .96, 1, 1, .74, .23, 0]);
+  expect([9, 12, 15, 18, 30, 365, 370, 372, 375].map(f => +inspect(f).wall.toFixed(3)))
+    .toEqual([0, .285, .585, .79, 1, .95, .635, .43, 0]);
+  for (let i = 1; i <= 388; i++) {
+    const { exposure, wall } = inspect(i);
+    expect(exposure).toBeGreaterThanOrEqual(0);
+    expect(exposure).toBeLessThanOrEqual(1);
+    expect(wall).toBeGreaterThanOrEqual(0);
+    expect(wall).toBeLessThanOrEqual(1);
+    if (i <= 30) expect(wall).toBeGreaterThanOrEqual(inspect(i - 1).wall);
+    if (i >= 365) expect(wall).toBeLessThanOrEqual(inspect(i - 1).wall);
   }
 });

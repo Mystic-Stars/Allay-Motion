@@ -9,9 +9,9 @@ type Scene = ReturnType<typeof showcase>;
 export function ledgerLine(ctx: SetupContext, s: Scene, group: Scene['root'], text: string, row: number, maxWidth: number) {
   const fontKey = row ? 'noteFont' : 'font';
   const font = fontOf(ctx.params[fontKey]);
-  const size = row ? 1.88 : 2.12;
-  const y = row ? -3 + (row - 1) * 17 : -25.5;
-  const color = row ? '#B6A2BD' : '#EB33FA';
+  const size = row ? 1.88 : 2.23;
+  const y = row ? -3.27 + (row - 1) * 17.43 : -25.75;
+  const color = row ? '#ADA4B3' : '#F334FF';
   if (font.family !== 'embedded:default' || font.italic || font.underline || font.outline) {
     // 保留手选字体的字距、斜体和下划线。
     const line = s.label(group, fontKey, -76, y, size, maxWidth, color, 'left', text, fontKey);
@@ -26,9 +26,11 @@ export function ledgerLine(ctx: SetupContext, s: Scene, group: Scene['root'], te
   const b = ctx.text.rasterize({ text: text || ' ', font, size, cells: 2, align: 'left' });
   if (!b.width || !b.height) return () => undefined;
   const tex = s.keep(new THREE.DataTexture(Uint8Array.from(b.data, v => v * 255), b.width, b.height, THREE.RedFormat));
+  // 采样覆盖率，避免小字号等比缩放时同一笔画在一像素与两像素之间反复跳变。
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   // f70、182 字面宽度分别是 162、211，增加横向字距时保持字高。
-  const w = Math.min(maxWidth, b.width * size / 2 * (row ? 1 : 1.06));
+  const w = Math.min(maxWidth, b.width * size / 2 * (row ? .996 : 1.06));
   const h = b.height * Math.min(size / 2, w / b.width);
   const reveal = { value: new THREE.Vector2() };
   const plane = s.plane(group, w + 3, h + 3, 2, `
@@ -55,7 +57,7 @@ export function ledgerLine(ctx: SetupContext, s: Scene, group: Scene['root'], te
   plane.position.y = -y - 1.5;
   return (f: number, width: number) => {
     const p = lineAt(f, row, width);
-    plane.position.x = -76 + (w + 3) / 2 + p.shift;
+    plane.position.x = (row ? -75.72 : -75.9) + (w + 3) / 2 + p.shift;
     reveal.value.set(p.front, p.clip - p.shift);
   };
 }

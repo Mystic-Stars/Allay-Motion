@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.suspended-caption",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "悬物题签",
     "en": "Suspended Caption"

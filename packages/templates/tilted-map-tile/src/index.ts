@@ -37,23 +37,26 @@ float roundedJoin(float a, float b, float cosine, float radius) {
 }
 float maskDistance(vec2 q) {
   float upper=-28.94-0.0028125*pow(abs(q.x+5.0),2.0);
-  float lower=41.125-0.0020875*pow(abs(q.x+31.75),2.0);
-  vec2 shaft=vec2(max(-107.75-q.x-q.y*0.0894,q.x-35.0),max(upper-q.y,q.y-lower))+20.94;
-  float stem=length(max(shaft,0.0))+min(max(shaft.x,shaft.y),0.0)-20.94;
+  float lower=41.75-0.00243*pow(abs(q.x+30.0),2.0);
+  // 尾端下角比上角方，尾面比旧版更直。下弧在杆身中段略向外。
+  float radius=mix(14.5,9.0,smoothstep(-24.0,18.0,q.y));
+  float tail=-107.55-q.x-q.y*0.045;
+  vec2 shaft=vec2(max(tail,q.x-35.0),max(upper-q.y,q.y-lower))+radius;
+  float stem=length(max(shaft,0.0))+min(max(shaft.x,shaft.y),0.0)-radius;
   vec2 left=normalize(vec2(-1.0,0.012));
   vec2 up=normalize(vec2(0.71875,-1.0));
   vec2 down=normalize(vec2(1.003125,1.0));
   float a=dot(q-vec2(17.5,0),left);
   float b=dot(q-vec2(0,-93.75),up);
   float c=dot(q-vec2(0,107),down);
-  float head=max(roundedJoin(a,b,dot(left,up),12.81),roundedJoin(a,c,dot(left,down),9.625));
+  float head=max(roundedJoin(a,b,dot(left,up),8.5),roundedJoin(a,c,dot(left,down),8.5));
   return min(stem,max(head,roundedJoin(b,c,dot(up,down),4.5)));
 }
 float bevel(vec2 q) {
   float lip=-11.56-0.0035*pow(abs(q.x+18.0),2.0);
-  float shoulder=min(29.75-0.02*q.y,21.0+max(0.0,q.y+60.0)*0.82);
+  float shoulder=30.3+0.014*q.y;
   float upper=max(q.y-lip,q.x-shoulder);
-  float lower=max(35.05-0.35*(q.x-20.0)-q.y,q.x-29.0);
+  float lower=max(35.05-0.35*(q.x-20.0)-q.y,q.x-27.3-0.035*q.y);
   return 1.0-smoothstep(-0.55,0.55,min(upper,lower));
 }
 float maskAt(vec2 uv) {
@@ -120,9 +123,9 @@ const template: TemplateModule = {
       duration: clock.duration,
       cutTime: null,
       update(t) {
-        const { f, visible } = clock.sample(t);
+        const { f, frame, visible } = clock.sample(t);
         const p = pose(f, num(params.tilt, 14), params.side === 'right');
-        layer.mesh.visible = visible && p.visible;
+        layer.mesh.visible = visible && p.visible && frame < SEG.outEnd + 0.5;
         uniforms.x.value = p.x;
         uniforms.y.value = p.y;
         uniforms.angle.value = p.angle;

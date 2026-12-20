@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, light, poolAt, titleAt } from '../../packages/templates/single-pool-light/src/layout';
+import { SEG, light, poolAt, poolShadow, titleAt } from '../../packages/templates/single-pool-light/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/single-pool-light/manifest.json', import.meta.url), 'utf8')));
 
@@ -57,4 +57,17 @@ it('T-TPL-C257-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 11, 12, 13, 208, 209, 210]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C257-7 两侧弦高、底部光强和竖直硬影跟随同一展品', () => {
+  for (const [f, x, y] of [[7, 240, 236], [10, 280, 171], [15, 240, 64], [210, 200, 254]] as const) {
+    const p = poolAt(f, 72);
+    const edge = p.centerY - Math.sqrt((p.centerY - p.top) ** 2 - x ** 2);
+    expect(Math.abs(edge - y)).toBeLessThan(1);
+    const v = poolShadow(p.angle, p.size, p.shadow);
+    expect(v.x * Math.cos(p.angle) - v.y * Math.sin(p.angle)).toBeCloseTo(0, 10);
+    expect((v.y * Math.cos(p.angle) + v.x * Math.sin(p.angle)) * p.size).toBeCloseTo(-p.shadow, 10);
+  }
+  expect([6, 24, 55, 80].map(f => poolAt(f, 72).power)).toEqual([0, .258, .739, 1]);
+  expect(poolAt(135, 72).shadow).toBeCloseTo(11.058);
 });

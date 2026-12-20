@@ -19,3 +19,15 @@ f45、53、79 可见左侧剑刃边缘与右侧长柄三股叉端，均随手转
 ## English
 
 A close-up pulls back to reveal two airborne players flanking the lowercase title. The wrist drives the hilt, with the sword and trident tips tracked separately. Each skin and prop is editable. The compact take changes the swing angle and hold. The frame expands as the cast moves upward, then the lower edge fades. The project spans 127 samples including both transparent endpoints.
+
+## 2026-12-19 真实资源逐帧返修
+
+26.2 英文 R1 与参考各 127 帧，640×360。f0 左下已有入画内容，用同帧横移 320 像素的棋盘补齐该角，逐帧 RGB MAE 均值 27.553，峰值 40.516（f55）。f22（0.367 s）头部亮区上沿约 y145，参考 y115。f79（1.317 s）[286,336)×[240,274) 实拍均色 (13,201,162)，参考 (53,141,110)。同帧 y253–258 的粉白区域左端 x155，参考 x93。f124（2.067 s）顶部亮度过高，纵向拖影在画外取到了透明色。
+
+按距离调节前景转角、亮带高度与张臂角，收暗下颌，调整侧光、背景反光及边框线宽。保留公开字形，增加笔画厚度，修正首字纵笔和字面透视。纵向拖影在输出边界内取样。皮肤、剑和叉仍取公开资源，定制造型差异未消除。f0 必须透明。改后握点、边缘、色彩和拖影须复拍，以上数字仅指改前。
+
+## 2026-12-19 R4 复拍量测与本轮修正
+
+R4 使用 26.2 英文资源，逐帧 127 帧同序对拍。主标题洋红包围盒在 f79、f96 分别约为参考宽 380、368 像素，候选宽 401、394 像素，偏大约 6–7%。主角下半身绿色区域均值 G 为 145，候选为 109，约低 25%。右翼 f79 彩色区域参考约 x408–540，候选 x427–533，姿态区域偏窄。f53–96 的差异集中在标题、主角受光和侧翼姿态，时长边界保持一致。
+
+本轮将标题几何缩放到 94%，限制白化强度并降低白色脚部高光，提升主角绿色受光，增加右翼横向滚转以恢复参考的纵向姿态。手持物仍由公开 item 模型按实拍端点轨迹定位，皮肤和用户可替换参数未改变。R4 原始统计均值 27.506，改后需复拍确认。

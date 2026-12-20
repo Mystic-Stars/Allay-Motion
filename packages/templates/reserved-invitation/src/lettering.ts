@@ -59,8 +59,29 @@ const WHITE: Keys = [[0, 0], [1, .13], [3, .47], [5, .72], [7, .87], [11, 1.045]
 const UPPER_X = [285, 302.1, 318.5, 337.8, 355.3];
 const LOWER_X = [255.6, 283.9, 314.1, 349.6, 383.7];
 
+// 白字各有独立的上下摆幅。纵坐标按白色笔画上下沿的中点还原。
+const BASELINES: readonly Keys[] = [
+  [[13, 44], [40, 44], [64, 44], [85, 46], [106, 47], [135, 46], [155, 44], [170, 43.5], [185, 44]],
+  [[17, 44], [35, 45.5], [56, 45], [80, 44.5], [110, 45], [155, 45.5], [180, 45.5]],
+  [[21, 44], [36, 44.5], [60, 44], [85, 44.5], [112, 46], [143, 46], [175, 45.5]],
+  [[26, 45], [42, 46], [62, 46], [94, 44.5], [136, 43.5], [180, 43.5]],
+  [[30, 45], [44, 45.5], [67, 45], [96, 43], [115, 43], [145, 45], [166, 45.5], [182, 44.5]],
+];
+export function headingY(frame: number, index: number) {
+  return lerpKeys(BASELINES[index]!, frame);
+}
+
+// 默认粗排中给挤在一起的横画重新留出字腔。换字体或文字时用原字面。
+function blockStroke(letter: string, x: number, y: number) {
+  const bar = y < .24 || y > .755;
+  if (letter === 'A') return x < .415 || x > .585 || y < .233 || (y > .5 && y < .735);
+  if (letter === 'E') return x < .423 || bar || (y > .376 && y < .61);
+  if (letter === 'S') return bar || (y > .38 && y < .62) || (y < .5 ? x < .41 : x > .59);
+  return null;
+}
+
 // 把窄位图字的笔画向两边加厚，字腔仍保留。粗字体、汉字保留自身字重。
-function stamp(bitmap: TextBitmap, bytes: Uint8Array, slot: number, thicken: boolean) {
+function stamp(bitmap: TextBitmap, bytes: Uint8Array, slot: number, thicken: boolean, block: string) {
   const ink = bounds(bitmap);
   if (!ink) return;
   const coverage = bitmap.data.reduce((sum, pixel) => sum + pixel, 0) / (ink.width * ink.height);
@@ -87,7 +108,8 @@ function stamp(bitmap: TextBitmap, bytes: Uint8Array, slot: number, thicken: boo
           }
         }
       }
-      if (on) bytes[4 * ((y0 + y) * stride + x0 + x)] = 255;
+      const display = blockStroke(block, (x + .5) / SIZE, (y + .5) / SIZE);
+      if (display ?? on) bytes[4 * ((y0 + y) * stride + x0 + x)] = 255;
     }
   }
 }
@@ -110,9 +132,11 @@ export function headings({ THREE, params, text }: SetupContext) {
       const width = original ? (line ? (i === 3 ? 35.8 : 29.9) : (i === 3 ? 19.4 : 16.2)) : step * .92;
       if (glyph.trim()) {
         const bitmap = text.rasterize({ text: glyph, font, size: 2, cells: 2 });
-        stamp(bitmap, bytes, index, /^[A-Z0-9]$/.test(glyph) && !font.bold);
+        const display = original && font.family === 'minecraft:default' && !font.bold && !font.italic
+          && !font.underline && !font.strikethrough && !font.outline && !font.shadow;
+        stamp(bitmap, bytes, index, /^[A-Z0-9]$/.test(glyph) && !font.bold, display ? glyph : '');
       }
-      return { x, width, height, pose: poses[index]!, start: (line ? 13 : 4) + i * delay, phase: i * 1.86 + line * .7 };
+      return { x, width, height, original, i, pose: poses[index]!, start: (line ? 13 : 4) + i * delay, phase: i * 1.86 + line * .7 };
     });
   });
   const texture = new THREE.DataTexture(bytes, LETTERS * SIZE, SIZE * 2, THREE.RGBAFormat);
@@ -124,7 +148,8 @@ export function headings({ THREE, params, text }: SetupContext) {
       for (const letter of lines[line]!) {
         const pop = lerpKeys(line ? WHITE : GOLD, frame - letter.start);
         const wave = Math.sin(frame * .086 + letter.phase);
-        const y = (line ? 44.1 : 17.1) + wave * (line ? 1.35 : .68);
+        const y = letter.original && line ? headingY(frame, letter.i)
+          : (line ? 44.1 : 17.8) + wave * (line ? 1.35 : .68);
         letter.pose.set(letter.x, y, letter.width * pop, letter.height * pop);
       }
     }

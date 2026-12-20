@@ -125,3 +125,16 @@ export function pose(f: number, i = 0) {
     tag: lerpKeys([[37, 0], [40, .025], [42, .046], [44, .078], [46, .125], [48, .19], [50, .275], [53, .42], [55, .53], [58, .7], [60, .83], [62, .98], [63, 1]], f)
   };
 }
+
+// f133 两列中央格全开，上下边缘部分透出。保留 pose 的停留端点，单独对曝光期求开孔半径。
+export function exposureRadius(f: number, frame: number) {
+  if (frame < SEG.outStart - 1e-6) return 0;
+  if (f < 134) return lerpKeys([[132.5, 5.9], [133, 8.13], [133.7, 11.5], [134, 13.33]], f);
+  return lerpKeys(radius, f);
+}
+
+// 使用原版重锤的长柄轮廓，物品中心沿原有轨迹运动。
+export function staffPosition(f: number) {
+  const p = pose(f);
+  return { x: p.x - 4.5, y: p.y - 2.25, angle: .289 };
+}

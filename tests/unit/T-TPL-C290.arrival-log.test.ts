@@ -47,3 +47,18 @@ it('T-TPL-C290-4 逐条加入、七处音峰、末段下滑可重复取样', () 
   expect(names(140)).toEqual([5, 6, 7, 8, 9, 10, 11]);
   expect(names(143)).toEqual([5, 6, 7, 8]);
 });
+
+it('T-TPL-C290-5 第十四条按右沿滑入，第 144 帧仍有两行和一条下沿，随后才透明', () => {
+  const p = applyPreset(params, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(146);
+  const last = (f: number) => logAt(refFrameAt(f / 60, win, SEG), Array<number>(14).fill(LINE), 10)[0]!;
+  for (const [f, edge] of [[69, 220], [72, 239], [79, 285], [82, 299], [89, 314]] as const) {
+    expect(last(f).x + 314).toBeCloseTo(edge);
+  }
+  expect(last(69).alpha).toBeGreaterThan(.9);
+  expect(timeAtRef(144, win, SEG) * 60).toBeCloseTo(144);
+  expect(names(144)).toEqual([5, 6, 7]);
+  const edge = logAt(144, Array<number>(14).fill(LINE), 10).find(row => row.index === 6)!;
+  expect(edge.bottom - edge.y).toBeCloseTo(.4);
+});

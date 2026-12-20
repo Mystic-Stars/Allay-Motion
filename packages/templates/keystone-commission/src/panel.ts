@@ -1,3 +1,4 @@
+import { BEAM, STAR_INSET } from './layout';
 import { GLSL_NOISE } from '../../_lib/src/shader-kit';
 
 export const panel = `
@@ -10,7 +11,7 @@ uniform vec3 accent,base;
 float bell(float d,float w){float u=d/w;return exp(-u*u);}
 float crossStar(vec2 p){
   vec2 a=abs(p);
-  return max(a.x,a.y)+.59*min(a.x,a.y);
+  return max(a.x,a.y)+${STAR_INSET}*min(a.x,a.y);
 }
 float sigil(vec2 p,float id){
   // 每个符号由横竖折笔、斜笔和短划组合，圆环和下方的符号行共用。
@@ -27,13 +28,13 @@ float sigil(vec2 p,float id){
 vec3 surface(vec2 p){
   float cloud=fbm(p*.048,82u);
   // 主斜带过 (158,43)、(212,79)，右上有第二片逆向光，左下还有一段红色反光。
-  float band=p.x-1.52*p.y-89.;
-  float strength=.14+.73*smoothstep(12.,94.,p.y);
-  float light=bell(band,43.)*strength*(.73+.46*cloud);
-  light+=bell(band+202.,42.)*(.11+.81*smoothstep(44.,112.,p.y));
-  light+=bell(p.x+.47*p.y-321.,49.)*.39*bell(p.y-33.,38.);
-  light+=bell(p.x-46.,72.)*bell(p.y,26.)*.31;
-  vec3 c=base*(.83+.37*cloud)+accent*(light+.011*cloud);
+  float band=p.x-${BEAM.slope}*p.y-${BEAM.origin.toFixed(1)};
+  float strength=.07+.69*smoothstep(0.,98.,p.y);
+  float light=bell(band,${BEAM.width.toFixed(1)})*strength*(.64+.52*cloud);
+  light+=bell(band+202.,34.)*(.07+.75*smoothstep(44.,112.,p.y));
+  light+=bell(p.x+.47*p.y-309.,28.)*.43*bell(p.y-39.,25.);
+  light+=bell(p.x-45.,55.)*bell(p.y,21.)*.23;
+  vec3 c=base*(.83+.37*cloud)+accent*(light+.004*cloud);
   vec2 v=p-vec2(45.5,55.);
   float star=crossStar(v);
   float theta=atan(v.y,v.x+.0001);
@@ -42,7 +43,7 @@ vec3 surface(vec2 p){
   c+=accent*(.10*bell(star-37.,9.)+.19*bell(star-40.,1.8));
   c+=vec3(.39,.055,.16)*symbols*(.56+.44*sin(theta*7.));
   c=mix(c,vec3(.99,.74,.82),.84*bell(star-49.,.83));
-  c+=accent*.065*bell(p.x-171.,60.)*bell(p.y-20.,13.);
+  c+=accent*.026*bell(p.x-171.,60.)*bell(p.y-20.,13.);
   float beam=bell(p.x-162.,22.)+.83*bell(p.x-204.,11.)+.61*bell(p.x-127.,11.);
   c+=vec3(.89,.70,.83)*beam*bell(p.y-39.6-.011*(160.-p.x),.68);
   float tick=floor((p.x-103.)/5.5);
@@ -58,7 +59,7 @@ vec3 surface(vec2 p){
     if(i==0.)on=smoothstep(56.,72.,frame);
     vec2 a=vec2(p.x-231.-11.7*i,p.y-92.);
     float r=crossStar(a);
-    c+=accent*on*(.18*bell(r,5.)+.9*(1.-smoothstep(4.3*on-.4,4.3*on+.4,r)));
+    c+=accent*on*(.055*bell(r,6.)+.95*(1.-smoothstep(4.8*on-.55,4.8*on+.55,r)));
     c+=vec3(.11,.061,.014)*on*bell(r,2.4);
   }
   return c;

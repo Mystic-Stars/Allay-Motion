@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose, letterScale } from '../../packages/templates/keeper-briefing/src/layout';
+import { CUES, SEG, pose, letterScale, itemCentre, plumeFrame } from '../../packages/templates/keeper-briefing/src/layout';
 import { GRID, plumeTimes } from '../../packages/templates/keeper-briefing/src/plumes';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/keeper-briefing/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C282-1 烟纹先揭幕，奖励最后补齐', () => {
@@ -78,7 +78,7 @@ it('T-TPL-C282-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(320);
+      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60) + 1).toBe(320);
     }
   }
 });
@@ -161,10 +161,26 @@ it('T-TPL-C282-9 玩家默认使用粗手臂，皮肤库和细手臂设置能够
     instance.update(80 / 60);
     expect(object.parent).toBeTruthy();
     expect(object.scale.y).toBe(132);
+    expect(object.scale.x).toBe(149);
     const feet = object.localToWorld(new THREE.Vector3());
     instance.update(10 / 60);
     instance.update(80 / 60);
     expect(object.localToWorld(new THREE.Vector3())).toEqual(feet);
     instance.dispose?.();
   }
+});
+
+it('T-TPL-C282-10 兰花随菱形旋转，自选物品居中，烟尖不延迟', () => {
+  for (const f of [33, 45, 80, 160, 80]) {
+    const p = pose(f);
+    const q = itemCentre(f, true);
+    expect(itemCentre(f, false)).toEqual({ x: p.gemX, y: p.gemY });
+    expect(Math.hypot(q.x - p.gemX, q.y - p.gemY)).toBeCloseTo(Math.sqrt(157) * p.radius / 36.5, 6);
+  }
+  expect(itemCentre(160, true).x).toBe(488);
+  expect(itemCentre(160, true).y).toBeCloseTo(pose(160).gemY - 11);
+  expect([12, 16, 18, 26, 35].map(plumeFrame)).toEqual([12, 15.72, 17.76, 26, 35]);
+  const win = overlayWindows(60, 108 / 60, 182 / 60, 29 / 60);
+  expect(SEG.outEnd).toBe(318);
+  for (const f of [290, 292, 293, 295, 303, 319]) expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 6);
 });

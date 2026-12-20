@@ -2,7 +2,7 @@
 import type { SetupContext, StructureMesh, TemplateModule, TextObject } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { overlayWindows } from '../../_lib/src/timing';
-import { appearAt, OVERSHOOT, scaleAt, TAG_FONT_PX, TAG_TOP, TAG_X, TOWER_HEIGHT, TOWER_WIDTH, TOWER_Y } from './layout';
+import { appearAt, dropAt, OVERSHOOT, scaleAt, TAG_FONT_PX, TAG_TOP, TAG_X, TOWER_HEIGHT, TOWER_WIDTH, TOWER_Y } from './layout';
 import { RUIN, shadeTower, towerGrid } from './tower';
 
 type Group = InstanceType<SetupContext['THREE']['Group']>;
@@ -73,7 +73,7 @@ async function buildDisplay(ctx: SetupContext) {
   fit.scale.set(width / size.width, unit, Math.min(unit, 800 / Math.max(size.depth, 1)));
   fit.add(view);
   layer.scene.add(fit);
-  layer.setEffects({ shadow: num(params.shadow, 0.68), shadowX: 0, shadowY: -1, shadowRadius: 33 });
+  layer.setEffects({ shadow: num(params.shadow, 0.68), shadowX: 0, shadowY: -3, shadowRadius: 38 });
   layer.object.position.y = TOWER_Y;
   return {
     object: layer.object, width,
@@ -171,6 +171,7 @@ const template: TemplateModule = {
         const s = scaleAt(t, win, overshoot);
         root.visible = s > 0;
         root.scale.setScalar(k * s);
+        root.position.y = -3 * k * dropAt(t, win);
       },
       dispose() {
         tag.dispose();

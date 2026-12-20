@@ -11,7 +11,7 @@ export function shot(f: number) {
   // 退场的运镜比进场略快，名册和皮肤显色另有各自的回程。
   const camera = lerpKeys([
     [0, 0], [110, 110], [135, 88], [150, 65], [160, 55], [170, 41],
-    [175, 34], [180, 26], [185, 19], [190, 12], [194, 7], [197, 3], [201, 0],
+    [175, 34], [180, 26], [185, 19], [190, 13.5], [191, 12], [194, 8], [197, 3], [199, 0], [201, 0],
   ], f);
   const spread = lerpKeys([
     [0, .74], [5, .789], [9, .824], [15, .863], [25, .906], [40, .949],
@@ -39,12 +39,20 @@ export function shot(f: number) {
   const radius = lerpKeys([[0, 188], [1, 227], [2, 277], [3, 316], [4, 350], [5, 372], [6, 394], [8, 435], [10, 480], [13, 550]], f);
   const smoke = lerpKeys([[183, 0], [190, .12], [192, .19], [193, .19], [196, .31], [197, .31],
     [199, .39], [200, .39], [204, .55], [205, .55], [209, .71], [210, .71], [215, .88], [224, 1]], f);
-  return { camera, spread, scale, color, light, caption, names, barTop, opacity, radius, smoke };
+  const mistAge = lerpKeys([[183, 183], [187, 188.5], [192, 193.4], [193, 193.4], [196, 195.9],
+    [197, 195.9], [199, 197.8], [200, 197.8], [204, 203.7], [205, 203.7], [211, 211], [223, 224]], f);
+  return { camera, spread, scale, color, light, caption, names, barTop, opacity, radius, smoke, mistAge };
 }
 
 const HEAD_X = [109, 211, 313, 426, 520];
 const HEIGHT = [252, 286, 317, 284, 245];
-const YAW = [-18, -10, -6, 17, 6];
+const YAW = [-12, -3, -4, -21, 4];
+// 左右两翼向内收肩，右二的面部随镜头侧转，中央保持正对镜头。
+const SHOULDER = [-19, -9, 0, 13, 21];
+const WIDTH = [.87, .94, 1, .91, .89];
+export const KEY_LIGHTS = [
+  [.52, .31, .4], [.72, .39, .4], [1.34, 1.12, 1.2], [.77, .64, .59], [1.22, .97, 1.46],
+] as const;
 
 export function member(f: number, i: number, rise = 55, p = shot(f)) {
   const depth = 2 - Math.abs(i - 2);
@@ -59,10 +67,12 @@ export function member(f: number, i: number, rise = 55, p = shot(f)) {
   const x = 319 + (HEAD_X[i]! - 319) * p.spread;
   const crown = top + [46, 23, 0, 21, 54][i]! * p.scale - (rise - 55) * depth / 2;
   const roll = i === 2 ? tilt : [-4, 1.2, 0, -2.4, 1.5][i]! + 1.35 * sway;
-  const yaw = YAW[i]! + (i === 1 || i === 3 ? 6 : 2) * sway;
-  const pitch = (1 - approach) * 6 + 1.6 * Math.sin(.057 * p.camera + i);
+  const yaw = YAW[i]! * (.85 + .15 * approach) + (i === 1 || i === 3 ? 3 : 1) * sway;
+  const pitch = (1 - approach) * 2.5 + 1.2 * Math.sin(.057 * p.camera + i);
+  const width = WIDTH[i]! + (1 - approach) * .035;
+  const bodyYaw = SHOULDER[i]! * (.65 + .35 * approach);
   const shoulder = crown + height / 4;
-  return { x, top: crown, height, base: shoulder + .75 * height, z: depth * 83, yaw, roll, pitch };
+  return { x, top: crown, height, base: shoulder + .75 * height, z: depth * 83, yaw, roll, pitch, width, bodyYaw };
 }
 
 export function titleLetter(camera: number, index: number) {

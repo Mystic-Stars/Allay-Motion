@@ -1,3 +1,6 @@
+import { frameCount } from '../../packages/engine/src/frames';
+import { recipeClock } from '../../packages/templates/_lib/src/recipe-grid';
+import type { SetupContext } from '../../packages/template-sdk/src/index';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
@@ -47,10 +50,11 @@ it('T-TPL-C179-2 浮动与光环不同步，静挂时横杆固定', () => {
   expect(pose(34, 1).radius).not.toBe(pose(80, 1).radius);
   expect(pose(34, 0).y).toBe(pose(58, 0).y);
   expect(CUES).toEqual([19, 259]);
-  expect(pose(267, 1).alpha).toBe(0);
+  expect(pose(267, 1)).toMatchObject({ alpha: 0.076, frameAlpha: 0.076, shade: 0.076 });
+  expect(pose(268, 1)).toMatchObject({ alpha: 0, frameAlpha: 0, shade: 0 });
 });
 
-it('T-TPL-C179-3 两种语言加载两组预设，参数可保存，默认 268 帧', () => {
+it('T-TPL-C179-3 两种语言加载两组预设，参数可保存，原片 268 帧再补一帧透明', () => {
   for (const locale of ['zh-CN', 'en']) {
     const [a, b] = manifest.presets!.map(p => applyPreset(manifest.params!, p, { locale }));
     expect(a).not.toEqual(b);
@@ -79,4 +83,22 @@ it('T-TPL-C179-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C179-5 杆顶沿固定周期运动，淡出最后一拍不被透明保护窗吞掉', () => {
+  const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const clock = recipeClock({ params, stage: { fps: 60 } } as unknown as SetupContext, SEG);
+  expect(frameCount(clock.duration, 60)).toBe(269);
+  for (const [f, y] of [[34, 72.02], [44, 57.35], [45, 49.7], [58, 17.7], [120, 69.7]] as const) {
+    expect(pose(f, 1).edgeY).toBeCloseTo(y, 2);
+    expect(pose(f + 46, 1).edgeY).toBe(pose(f, 1).edgeY);
+    expect(pose(f, 0).edgeY).toBe(45);
+  }
+  for (const f of [267, 1, 266, 267]) {
+    const sample = clock.sample(f / 60);
+    expect(sample.visible).toBe(true);
+    expect(sample.f).toBeCloseTo(f, 9);
+    expect(pose(sample.f, 1).frameAlpha).toBeGreaterThan(0);
+  }
+  for (const f of [0, .49, 267.51, 268]) expect(clock.sample(f / 60).visible).toBe(false);
 });

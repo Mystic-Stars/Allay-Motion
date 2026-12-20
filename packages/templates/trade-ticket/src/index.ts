@@ -1,8 +1,8 @@
 import type { TemplateModule } from '@allay/template-sdk';
-import { bool, createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { bool, createGui, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { recipeClock, recipeInk } from '../../_lib/src/recipe-grid';
 import { shadowIcon } from '../../_lib/src/shadow-icon';
-import { BOARD, LIFT, noticeLayout, noticeLine, offer, SEG, stateAt } from './layout';
+import { BOARD, LIFT, liquidLayer, noticeLayout, noticeLine, offer, SEG, SHADOW_ALPHA, stateAt } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -19,15 +19,16 @@ const template: TemplateModule = {
     // 票背的阴影沿四边平滑衰减，角部用两个方向的覆盖率相乘。
     const shade = keep(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { halfSize: { value: new THREE.Vector2(w / 2, h / 2) } },
+      uniforms: { strength: { value: SHADOW_ALPHA }, halfSize: { value: new THREE.Vector2(w / 2, h / 2) } },
       vertexShader: `varying vec2 p;
         void main(){ p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
       fragmentShader: `varying vec2 p;
         uniform vec2 halfSize;
+        uniform float strength;
         void main(){
           vec2 d = max(abs(p) - halfSize, vec2(0.));
           vec2 a = exp(-0.027 * d - 0.00058 * d * d);
-          gl_FragColor = vec4(0., 0., 0., 0.19 * a.x * a.y);
+          gl_FragColor = vec4(0., 0., 0., strength * a.x * a.y);
         }`,
     }));
     gui.put(new THREE.Mesh(keep(new THREE.PlaneGeometry(w + 160, h + 160)), shade), 0, 0, -205);
@@ -90,6 +91,35 @@ const template: TemplateModule = {
     const make = async (key: string, mark: string, x: number, size: number, qty: number) => {
       const group = new THREE.Group();
       const icon = keep(await shadowIcon(ctx, key, mark, 1 / 16, 0.47));
+      if (key === 'result') {
+        const id = str(params.result, '').trim();
+        const dye = new THREE.Color(rgbOf(params.potionColor, '#A41578'));
+        icon.root.traverse(node => {
+          if (!(node instanceof THREE.Mesh)) return;
+          const material = node.material;
+          if (!(material instanceof THREE.MeshBasicMaterial) || !material.map) return;
+          const { r, g, b } = material.color;
+          if (!liquidLayer(id, bool(params.tintPotion, true), r, g, b)) return;
+          // 仍用该物品的几何、纹理和透明度，只重映射药液的明暗。玻璃层保持资源包原色。
+          node.material = keep(new THREE.ShaderMaterial({
+            uniforms: { sourceMap: { value: material.map }, dye: { value: dye } },
+            transparent: true, depthWrite: material.depthWrite, side: material.side,
+            vertexShader: `varying vec2 vUv;
+              void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+            fragmentShader: `uniform sampler2D sourceMap;
+              uniform vec3 dye;
+              varying vec2 vUv;
+              void main(){
+                vec4 texel=texture2D(sourceMap,vUv);
+                if(texel.a<.001) discard;
+                float value=dot(texel.rgb,vec3(.2126,.7152,.0722));
+                float row=floor(vUv.y*16.)+.5;
+                float light=clamp(.88*smoothstep(1.5,8.5,8.5-row)+.18*(.4-value),0.,.88);
+                gl_FragColor=vec4(mix(dye,vec3(.96,.94,.97),light),texel.a);
+              }`,
+          }));
+        });
+      }
       icon.root.scale.setScalar(size);
       group.add(icon.root);
       gui.put(group, x, -7.3, 0);

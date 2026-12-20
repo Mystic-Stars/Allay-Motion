@@ -76,6 +76,7 @@ const template: TemplateModule = {
     const head = { value: new THREE.Vector2() };
     const flankL = { value: new THREE.Vector2() }, flankR = { value: new THREE.Vector2() };
     const zoom = { value: 1 }, leftUnit = { value: 1 }, rightUnit = { value: 1 };
+    const visor = { value: -1 };
     const wipe = { value: 0 }, bottom = { value: 0 }, streak = { value: 0 };
     const rise = { value: 0 }, expandBy = { value: 0 }, shine = { value: 0 };
     s.plane(s.root, 640, 360, -350, FIELD, {
@@ -85,7 +86,7 @@ const template: TemplateModule = {
     }).renderOrder = -100;
     const finish = ctx.post(FINISH, {
       span: { value: new THREE.Vector2(stage.width / s.fit, stage.height / s.fit) },
-      head, zoom, wipe, bottom, streak, flankL, flankR, leftUnit, rightUnit, lit: shine,
+      head, zoom, visor, wipe, bottom, streak, flankL, flankR, leftUnit, rightUnit, lit: shine,
       solid: { value: Number(params.solidBackdrop === true) },
       solidColor: { value: new THREE.Color(rgbOf(params.backdropColor, '#09070A')) },
       costume: { value: new THREE.Vector3(front.lighting, left.lighting, right.lighting) },
@@ -106,6 +107,7 @@ const template: TemplateModule = {
         zoom.value = p.front.unit;
         leftUnit.value = p.left.unit;
         rightUnit.value = p.right.unit;
+        visor.value = p.visor;
         wipe.value = p.wipe;
         bottom.value = p.exit;
         streak.value = p.streak;
@@ -113,14 +115,15 @@ const template: TemplateModule = {
         expandBy.value = p.expand;
         shine.value = p.title;
         title(p);
-        front.place(p.front, 215, p.yaw * .009, -.19 + Math.min(1, f / 92) * .18);
+        front.place(p.front, 215, p.yaw * .012, -.14 + Math.min(1, f / 92) * .13);
         front.player?.setPose({ bodyYaw: p.yaw, headPitch: 3, parts: {
-          leftArm: { z: -15 }, rightArm: { z: 18 },
+          leftArm: { z: -p.spread }, rightArm: { z: p.spread + 3 },
+          leftLeg: { z: -3 }, rightLeg: { z: 3 },
         } });
         left.pivot.visible = f >= 23;
         right.pivot.visible = f >= 25;
-        left.place(p.left, 0, -.26, -.29);
-        right.place(p.right, 0, .35, -.13);
+        left.place(p.left, 0, -.34, -.22);
+        right.place(p.right, 0, .46, -.11);
         left.player?.setPose({ headYaw: 9, headPitch: 16, parts: {
           leftArm: { x: -arm.lift, z: arm.roll }, rightArm: { x: 12, z: 15 },
           rightLeg: { x: 11, z: 7 }, leftLeg: { x: -56, z: -12 },

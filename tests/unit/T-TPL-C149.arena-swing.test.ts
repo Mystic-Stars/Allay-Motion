@@ -114,3 +114,21 @@ it('T-TPL-C149-6 边框独立扩张，镜头纵向拖影和透明边缘各自对
   expect(inspect(122).exit).toBe(213);
   expect(inspect(125).exit).toBeLessThan(-142);
 });
+
+it('T-TPL-C149-7 入场抬起亮带，拉远时收臂，起跳再收紧，拖回近景位置不变', () => {
+  expect(inspect(22)).toMatchObject({ visor: -1.59, spread: 22 });
+  expect(inspect(49).title).toBeCloseTo(.58);
+  expect(inspect(79)).toMatchObject({ visor: -1.22, front: { x: 314, y: 222 } });
+  expect(inspect(96).spread).toBe(17);
+  expect(inspect(120).spread).toBe(6);
+  expect(inspect(22).visor).toBeCloseTo(-1.59);
+  expect(inspect(125).exit).toBeLessThan(-142);
+});
+
+it('T-TPL-C149-8 R4 校准：标题收窄、白化受限，主角和右翼保持可见姿态', () => {
+  expect(inspect(79).width * .94).toBeCloseTo(436.16, 2);
+  expect(inspect(79).height * .94).toBeCloseTo(146.64, 2);
+  expect(Math.min(.86, inspect(79).white)).toBe(.86);
+  expect(inspect(79).front).toMatchObject({ x: 314, y: 222 });
+  expect(inspect(79).right).toMatchObject({ x: 459, y: 118 });
+});

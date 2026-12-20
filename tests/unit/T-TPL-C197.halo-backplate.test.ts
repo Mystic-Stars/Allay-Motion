@@ -114,6 +114,11 @@ describe('T-TPL-C197 物品背光片', () => {
         return [plate.visible, plate.scale.x, root.visible, root.scale.x, uniforms.uRadius!.value];
       };
       const stable = sample(120);
+      const fit = layers[0]!.scene.children[0]!;
+      expect(fit.children[0]!.rotation.y).toBeCloseTo(27 * Math.PI / 180, 8);
+      expect(layers[0]!.setEffects).toHaveBeenLastCalledWith(expect.objectContaining({
+        saturation: -0.61, brightness: 0.131, contrast: 0.16,
+      }));
       expect(stable[4]).toBeCloseTo(93.35, 6);
       expect(plate.scale.x * 2).toBeLessThan(Math.min(width, height));
       expect(sample(12)[2]).toBe(false);
@@ -126,5 +131,16 @@ describe('T-TPL-C197 物品背光片', () => {
       instance.dispose?.();
       for (const entry of layers) expect(entry.dispose).toHaveBeenCalledOnce();
     }
+  });
+
+  it('T-TPL-C197-5 弩托在 f20 已能分清亮暗面，退出末段柔化不吞掉弓臂', () => {
+    expect(at(18).itemBlur).toBeGreaterThan(at(20).itemBlur * 2);
+    expect(at(20).itemBlur).toBeCloseTo(1.22, 6);
+    expect(at(268).itemBlur).toBeLessThan(3.2);
+    expect(at(265).itemBlur).toBeLessThan(at(265).softness);
+    expect(at(120).x).toBeCloseTo(0, 8);
+    expect(at(120).y).toBeCloseTo(0, 8);
+    expect(at(12).y).toBeCloseTo(-0.61, 1);
+    expect(at(275).x).toBeCloseTo(-1.84, 2);
   });
 });

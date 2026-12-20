@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest';
 import { applyPreset, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { CUES, inspect, pose, SEG, vertical } from '../../packages/templates/folding-screen-portrait/src/layout';
+import { CUES, inspect, matOpacity, pose, SEG, vertical } from '../../packages/templates/folding-screen-portrait/src/layout';
 
 const manifest=TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/folding-screen-portrait/manifest.json',import.meta.url),'utf8')));
 
@@ -158,4 +158,15 @@ it('T-TPL-C259-5 先伸左臂，再双手举到头侧，腰向两边摆动',()=>
   expect(pose(143).lean).toBe(-4);
   expect(pose(175).lean).toBe(10);
   expect(pose(270).leftArm.x).toBe(-51);
+});
+
+it('T-TPL-C259-8 无图底纸单独退场，圆幕、脚底与抬臂倒拖时按原帧恢复', () => {
+  expect([21, 33, 60, 248, 260, 269, 60].map(matOpacity)).toEqual([0, .88, 1, .96, .68, 0, 1]);
+  expect(inspect(260).aperture).toBeCloseTo(458.9);
+  expect(inspect(289).aperture).toBe(72);
+  expect(inspect(290).aperture).toBeCloseTo(32.8);
+  expect(pose(60).yaw).toBe(-11);
+  expect(pose(128)).toMatchObject({ x: 177, foot: 280 });
+  expect(pose(175).rightArm).toMatchObject({ x: -140, y: 76, z: 5 });
+  expect(pose(287).alpha).toBeCloseTo(.51);
 });

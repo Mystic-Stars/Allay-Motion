@@ -5,7 +5,7 @@ import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_l
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
 import { chipCount, chips } from '../../packages/templates/voxel-pop-cut/src/chips';
 import { layers, puffAt, puffStyle, puffs } from '../../packages/templates/voxel-pop-cut/src/puffs';
-import { blockPose, crest, CUT, RELEASE, SEG, SMOKE, singleAt, smoke, speckStart } from '../../packages/templates/voxel-pop-cut/src/layout';
+import { blockPose, chipScale, crest, CUT, RELEASE, SEG, SMOKE, singleAt, smoke, speckStart } from '../../packages/templates/voxel-pop-cut/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/voxel-pop-cut/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -144,4 +144,21 @@ describe('T-TPL-C296 方爆跳切', () => {
     expect(singleAt(4,98).size).toBe(0);
     expect(singleAt(4,99).size).toBe(0);
   });
+});
+
+it('T-TPL-C296-7 原片第 1 帧起爆，第 21 帧切镜，尾粒缩小后保留空帧', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  const win = transitionWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(105);
+  expect(win.cutTime * 60).toBeCloseTo(21);
+  for (const f of [1, 3, 19, 21, 23, 27, 43, 47, 73, 94, 104]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f);
+    expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f);
+  }
+  expect(smoke(1)).toMatchObject({ core: 56, coreY: -7, weight: 1 });
+  expect(smoke(5).coreY).toBe(5);
+  expect(chipScale(55)).toBe(1);
+  expect(chipScale(73)).toBeCloseTo(.76);
+  expect(singleAt(4, 94).size).toBe(1.5);
+  for (let f = 95; f <= 104; f++) for (const i of SMOKE.singles.keys()) expect(singleAt(i, f).size).toBe(0);
 });

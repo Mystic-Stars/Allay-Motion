@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { cornerFlash, ingredient, resultAt } from '../../packages/templates/masterwork-blueprint/src/layout';
+import { cornerFlash, ingredient, resultAt, ringInset, usesHeart } from '../../packages/templates/masterwork-blueprint/src/layout';
 import { panelAt } from '../../packages/templates/masterwork-blueprint/src/panel';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/masterwork-blueprint/manifest.json', import.meta.url), 'utf8')));
@@ -72,4 +72,28 @@ it('T-TPL-C131-6 展示时成品抬起，白环独立上移，微光收窄后成
   expect(at(200)).toMatchObject({ lift: 0, shift: 0 });
   const times = [82, 114.21875, 115, 124, 136, 143, 200];
   expect(times.map(at)).toEqual([...times].reverse().map(at).reverse());
+});
+
+it('T-TPL-C131-7 红心只替换默认红染料，关闭、指定关键格或换物品均优先尊重用户选择', () => {
+  const enabled = defaults.heartIcons === true;
+  const selected = (key: number) => Array.from({ length: 9 }, (_, i) => {
+    const slot = ingredient(i, key, false);
+    return usesHeart(i, slot.key, defaults[slot.param], enabled) ? i + 1 : 0;
+  }).filter(Boolean);
+  expect(selected(5)).toEqual([2, 6]);
+  expect(selected(2)).toEqual([6]);
+  expect(selected(6)).toEqual([2]);
+  expect(usesHeart(1, true, 'minecraft:red_dye', true)).toBe(false);
+  expect(usesHeart(5, false, 'minecraft:red_dye', false)).toBe(false);
+  expect(usesHeart(1, false, 'minecraft:emerald', true)).toBe(false);
+});
+
+it('T-TPL-C131-8 扩张中段收紧，保留首圈触发，扫光尾段逐帧收窄', () => {
+  expect([82, 94, 107, 114, 116, 119].map(ringInset)).toEqual([0, 0, 4.2, 1.4, 0, 0]);
+  expect(ringInset(105.5)).toBeCloseTo(3.8, 9);
+  expect(resultAt(114, 114).sweep).toBeCloseTo(-0.363, 9);
+  const tail = [134, 135, 136].map(f => resultAt(f, f));
+  expect(tail.map(p => p.spread)).toEqual([0.027, 0.019, 0.014]);
+  expect(tail[0]!.shine).toBeGreaterThan(tail[1]!.shine);
+  expect(tail[1]!.shine).toBeGreaterThan(tail[2]!.shine);
 });

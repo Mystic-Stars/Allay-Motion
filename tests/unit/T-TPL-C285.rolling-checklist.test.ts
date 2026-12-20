@@ -68,7 +68,7 @@ it('T-TPL-C285-3 两种语言加载两组预设，参数可保存，默认 332 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(332);
+    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60) + 1).toBe(332);
   }
 });
 
@@ -94,4 +94,17 @@ it('T-TPL-C285-7 说明各行独立运动，空白期没有字面漂移', () => 
   expect(bodyDrift(156)[1]).toBeCloseTo(0.38);
   expect(bodyDrift(230)[2]).toBeCloseTo(0.47);
   expect(bodyDrift(280)).toEqual([0, 0, 0]);
+});
+
+it('T-TPL-C285 原片已有空尾，末段按相邻帧间隔计时，保留最后一次可见曝光', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(win.duration * 60).toBeCloseTo(331, 9);
+  expect(SEG.outEnd).toBe(330);
+  for (const f of [22, 54, 65, 81, 245, 274, 313, 314, 316, 330]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 8);
+  }
+  expect(pose(313.25).visible).toBe(true);
+  expect(pose(313.75).visible).toBe(false);
+  expect(pose(SEG.outEnd).visible).toBe(false);
 });

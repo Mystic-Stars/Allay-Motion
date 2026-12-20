@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.loot-pile",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "拾物垒堆",
     "en": "Loot pile"
@@ -145,7 +145,7 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0.55,
+      "default": 0.33,
       "min": 0,
       "max": 1,
       "step": 0.05,

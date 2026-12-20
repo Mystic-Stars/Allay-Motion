@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, cardAt, glyphAt, labelAt, opening, sceneryScale, slideAt } from '../../packages/templates/inspection-carousel/src/layout';
+import { SEG, cardAt, frameStyle, glyphAt, irisAt, labelAt, opening, sceneryScale, slideAt } from '../../packages/templates/inspection-carousel/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/inspection-carousel/manifest.json', import.meta.url), 'utf8')));
 
@@ -16,10 +16,12 @@ it('T-TPL-C202-8 两件武器的反光贴在模型正面，中卡使用脚底居
   const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
   const object = new THREE.Group();
   const suits: unknown[] = [];
+  const suitX: { value: number }[] = [];
   const models = new Map<string, InstanceType<typeof THREE.Mesh>>();
   const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
   const instance = await template.setup({
     THREE, scene: new THREE.Scene(), params, stage: { width: 640, height: 360, aspect: 16 / 9, fps: 60 },
+    post: (_source: string, uniforms: { suitX: { value: number } }) => { suitX.push(uniforms.suitX); return { enabled: true }; },
     resources: {
       texture: async () => new THREE.Texture(),
       player: async (skin: unknown, options: unknown) => { expect(skin).toBeNull(); suits.push(options); return { object }; },
@@ -47,6 +49,8 @@ it('T-TPL-C202-8 两件武器的反光贴在模型正面，中卡使用脚底居
     for (const f of [160, 306, 160]) {
       instance.update(f / 60);
       expect(object.parent!.position.x).toBeCloseTo(cardAt(f, 1, 3, 3).x);
+      expect(suitX).toHaveLength(1);
+      expect(suitX[0]!.value).toBeCloseTo(object.parent!.position.x);
     }
   } finally { instance.dispose?.(); }
 });
@@ -134,4 +138,19 @@ it('T-TPL-C202-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 22, 126, 202, 384]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C202-9 开场中心和底边一起对齐，末两帧只留角落，侧卡透出台阶', () => {
+  for (const [f, top, left] of [[13, 352, 275], [17, 290, 173], [20, 222, 92]] as const) {
+    const r = irisAt(f);
+    expect(480 - r).toBe(top);
+    expect(Math.abs(320 - Math.sqrt(r * r - 120 * 120) - left)).toBeLessThan(1);
+  }
+  expect(irisAt(12)).toBe(0);
+  expect(irisAt(29)).toBe(497);
+  expect(irisAt(406)).toBeGreaterThan(irisAt(405));
+  expect(irisAt(407)).toBeLessThan(Math.hypot(320, 180));
+  expect(irisAt(407.5)).toBeGreaterThan(Math.hypot(320, 180));
+  expect(frameStyle(0).face).toBeLessThan(frameStyle(1).face);
+  expect(frameStyle(0).edge).toBeCloseTo(.53);
 });

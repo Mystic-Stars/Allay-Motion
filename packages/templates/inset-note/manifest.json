@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.inset-note",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"框内短笺","en":"Inset Note"},
   "description": {"zh-CN":"左上角的标题逐字弹起，弧线展开，说明分行滑入。","en":"A title pops in above a curved underline and staggered notes."},
   "license": "MIT",
@@ -18,7 +18,7 @@
   ],
   "params": [
     {"key":"title","type":"text","label":{"zh-CN":"标题","en":"Title"},"group":"content","default":{"zh-CN":"解药","en":"Antidote"},"maxLength":40},
-    {"key":"detail","type":"text","label":{"zh-CN":"说明","en":"Details"},"group":"content","default":{"zh-CN":"可以治愈寄生虫病。\n\n科学家正在研究解药。\n\n玩家需要协助科学家\n配制解药。","en":"Would cure the parasite epidemic\n\nScientist working at the cornucopia\n\nPlayers can help the scientist\ncraft the antidote"},"maxLength":120,"multiline":true},
+    {"key":"detail","type":"text","label":{"zh-CN":"说明","en":"Details"},"group":"content","default":{"zh-CN":"可以治愈寄生虫病。\n\n科学家正在研究解药。\n\n玩家需要协助科学家\n配制解药。","en":"Would cure the parasite epidemic\n\nScientist is working on it at corncopia\n\nPlayers would need to help the\nscientist craft the antidote"},"maxLength":160,"multiline":true},
     {"key":"detailFont","type":"font","label":{"zh-CN":"说明字体","en":"Details font"},"group":"content","default":{"family":"embedded:default"}},
     {"key":"inset","type":"integer","label":{"zh-CN":"内缩","en":"Inset"},"group":"content","default":14,"min":8,"max":28},
     {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.choice-dossier",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "选卡展开档案",
     "en": "Choice Dossier"
@@ -328,6 +328,17 @@
       },
       "group": "content",
       "default": "minecraft:iron_sword"
+    },
+    {
+      "key": "tintStrength",
+      "type": "number",
+      "label": { "zh-CN": "默认展品着色", "en": "Default exhibit tint" },
+      "group": "look",
+      "default": 0.94,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
     },
     {
       "key": "motionBlur",

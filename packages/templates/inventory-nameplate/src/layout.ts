@@ -4,7 +4,7 @@ import type { Windows } from '../../_lib/src/timing';
 
 const SEG: RefSegments = { inStart: 1, inEnd: 20, outStart: 94, outEnd: 121 };
 export const TAG_FONT_PX = 8.06;
-export const TAG_X = -4.5;
+export const TAG_X = -3.7;
 export const TAG_TOP = 354;
 export const TOWER_Y = -11.5;
 export const TOWER_HEIGHT = 555;
@@ -26,6 +26,15 @@ export function scaleAt(t: number, win: Windows, overshoot: number): number {
   const frame = refFrameAt(t, win, SEG);
   const scale = lerpKeys(SCALE, frame);
   return frame < SEG.inEnd && scale > 1 ? 1 + (scale - 1) * (overshoot / OVERSHOOT) : scale;
+}
+
+// f6–10 上升过程中名牌和塔脚同步低于等比投影。进入停点前归零，退出略微上移。
+const DROP: Keys = [
+  [4, 0], [5, .5], [6, 2.4], [7, 4], [8, 2.4], [9, 1.6], [10, 1], [12, .4], [14, 0],
+  [105, 0], [110, -.6], [113, -1], [116, -.5], [118, 0],
+];
+export function dropAt(t: number, win: Windows) {
+  return lerpKeys(DROP, refFrameAt(t, win, SEG));
 }
 
 export const appearAt = (win: Windows): number => timeAtRef(4, win, SEG);

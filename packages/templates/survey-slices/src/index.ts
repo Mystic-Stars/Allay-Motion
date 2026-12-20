@@ -1,7 +1,7 @@
 // C190 建筑剖面注解（docs/templates/survey-slices.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose } from './layout';
+import { CUES, SEG, frontPose, pose } from './layout';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { shaderQuad, GLSL_NOISE, VERTEX } from '../../_lib/src/shader-kit';
 import { loadImage, coverUv } from '../../_lib/src/channel-image';
@@ -25,13 +25,13 @@ void main(){
   if(back>.5){
     vec2 pos=backFrame.xy+turn(p,backFrame.z);
     vec2 local=abs(turn(pos-frontFrame.xy,-frontFrame.z));
-    if(local.x<80.&&local.y<109.)discard;
+    if(local.x<81.&&local.y<113.)discard;
   }
   vec2 margin=vec2(81.5,110.5)-abs(p);
   float edge=min(margin.x,margin.y);
   float tooth=rand2(ivec2(floor(p/3.)),28u);
   float dust=rand2(ivec2(p*1.4),3u);
-  if(edge<.64+tooth*tooth*6.+dust*1.6)discard;
+  if(edge<.4+tooth*tooth*4.6+dust*1.2)discard;
   vec3 c=paper*(.87+.14*dust+.08*tooth)*exposure;
   vec2 q=abs(p-vec2(0.,5.));
   if(q.x<67.&&q.y<92.){
@@ -127,6 +127,7 @@ const template: TemplateModule = {
       border.position.z = -65;
       pivot.add(border);
       own.push(card, paper);
+      if (i) pivot.scale.set(1.014, 1.036, 1);
       photos.push(pivot);
       if (image) {
         const photo = gui.quads(1, image.texture, 0);
@@ -196,14 +197,14 @@ const template: TemplateModule = {
       }
       return heading;
     });
-    label(str(params.statusTag, ''), 621, 318, 1.12, 40, 'right', true);
-    label(str(params.status, ''), 621, 334, 1.75, 86, 'right', true);
+    const statusTag = label(str(params.statusTag, ''), 621, 318, 1.12, 40, 'right', true);
+    const status = label(str(params.status, ''), 621, 334, 1.85, 86, 'right', true, 1, '#D5FDD8');
     label(str(params.coordTag, ''), 626, 24, 1.3, 73, 'right', true, .28);
     label(str(params.coords, ''), 626, 40, 1.6, 99, 'right', true, .28);
     // 半角片假名按格横移，窗口右沿逐渐展开。首尾的字符随窗口显隐。
     const script = [...str(params.code, '')].map(char => {
       const glyph = ctx.text.create({
-        text: char, align: 'center', font: fontOf(params.font), size: 1.72, color: '#D4F2D5'
+        text: char, align: 'center', font: fontOf(params.font), size: 1.46, color: '#D4F2D5'
       });
       glyph.object.scale.x = Math.min(1.8, 9 / Math.max(1, glyph.width));
       gui.put(glyph.object, -295, 153, 205);
@@ -215,7 +216,7 @@ const template: TemplateModule = {
       cutTime: null,
       update(t) {
         const {
-          f,
+          f, frame: center,
           visible
         } = clock.sample(t);
         const p = pose(f);
@@ -224,23 +225,28 @@ const template: TemplateModule = {
         bottom.value = p.bottom;
         frame.value = f;
         exposure.value = p.exposure;
+        const front = frontPose(f);
+        const drift = Math.min(1, Math.max(0, (f - 30) / 320));
+        statusTag.object.position.set(300 + 4 * drift, -137 - 3.4 * drift, 205);
+        status.object.position.set(300 + 4 * drift, -154 - 3.4 * drift, 205);
         for (const [i, photo] of photos.entries()) {
-          photo.position.x = i ? 87 + p.slide : 202 + .68 * p.slide + 4 * Math.cos(f * .018);
-          photo.position.y = i ? 180 - p.frontY : -13 - .055 * p.slide - 3 * Math.sin(f * .026);
-          photo.rotation.z = i ? -p.tilt : .27 + .026 * Math.cos(f * .04);
+          photo.position.x = i ? front.x - 320 : 202 + .68 * p.slide + 4 * Math.cos(f * .018);
+          photo.position.y = i ? 180 - front.y : -13 - .055 * p.slide - 3 * Math.sin(f * .026);
+          photo.rotation.z = i ? -front.tilt : .27 + .026 * Math.cos(f * .04);
           (i ? frontFrame : backFrame).value.set(photo.position.x, photo.position.y, photo.rotation.z);
         }
-        for (const title of titles) title?.update(f);
+        for (const title of titles) title?.update(center);
         for (const [j, glyph] of script.entries()) {
           const x = (j * 11.25 + f) % (script.length * 11.25);
           glyph.object.visible = x <= p.codeWidth;
           glyph.object.position.set(-292 + x - .022 * f, -152 - .008 * f, 205);
         }
         for (const [i, row] of notes.entries()) {
-          const note = pose(f, i);
+          const note = pose(Math.round(center), i);
           for (const [j, v] of row.entries()) {
-            v.setOpacity(note.note);
-            v.object.position.x = (j ? -256 : -289) + note.jitter - 3 * Math.min(1, f / 355);
+            v.setOpacity(j ? note.note : note.star);
+            if (j) v.object.position.y = 180 - (j === 1 ? 137 : 154) - i * 56 - 1.25 * drift;
+            v.object.position.x = (j ? -256 : -289) + note.jitter - 3.7 * drift;
           }
         }
       },

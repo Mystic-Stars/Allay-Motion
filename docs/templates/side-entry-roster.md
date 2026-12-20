@@ -31,3 +31,15 @@
 ## English
 
 A curved wipe reveals four-seat teams scrolling across a grey backdrop. The third portrait grows over the previous member, overshoots, settles and travels down with the board. Edit the team, prefix, seat skins, newcomer, optional name, typeface, gap, direction, accent, background and sound events. The rightward preset keeps each title readable. At 60 fps the 327 intervals yield 328 frames including both endpoints. Cues occur on frames 11, 212 and 297.
+
+## 2026-12-19 真实资源逐帧返修
+
+返修前 r1 为 328 帧，参考 328 帧。按 60 fps 从第 0 帧顺序解码，640×360 直通 alpha 实拍合成到参考第 0 帧，未剔除水印。同序号 328 帧全图 RGB MAE 均值 6.949，峰值 9.319（第 59 帧）。
+
+第 3–298 帧为实拍可见区，起落与原片同帧。第 245 帧队名字面原片 x=[231,408)，实拍 [229,406)，牌面区域 [172,468) × [78,133) 的 MAE 为 17.19。第四席原版头像区域 [449,525) × [164,235) 为 20.24。第 201–211 帧新旧默认头像使用相同肤色，难以辨认交接。
+
+调整标题中心与字高，修正凹槽右下亮边。按第 25、46、75、181、245 帧的席位中位色为默认宽臂头颅染色，普通席位只调明暗。新人从第 201 帧使用独立黄调，第 212 帧仍撤旧人。新增 `portraitTone`（0–1，默认 1），设为 0 还原原色，导入皮肤和细臂皮肤不调色。自定义头像的图案与原版不同，仍需对应的用户皮肤才能核对本体。优先复拍高速横移和第 201、211、212、216、245 帧。
+
+以上为返修前测量。返修后尚未用真实资源重拍，整幅静止 ≤3、运动 ≤6、固定区域 ≤3、关键边 ≤1 px 和事件零帧差均待复核。未做剪辑软件验证。
+
+Default wide portraits use seat-specific tinting. Set portrait tint to zero for original colors. Imported and slim skins bypass the tint.

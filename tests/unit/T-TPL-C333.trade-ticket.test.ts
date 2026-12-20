@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { BOARD, boardAt, noticeLayout, noticeLine, offer, SEG, stateAt } from '../../packages/templates/trade-ticket/src/layout';
+import { BOARD, boardAt, liquidLayer, noticeLayout, noticeLine, offer, SEG, SHADOW_ALPHA, stateAt } from '../../packages/templates/trade-ticket/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/trade-ticket/manifest.json', import.meta.url), 'utf8')));
 const params = manifest.params!;
@@ -86,4 +86,24 @@ it('T-TPL-C333-4 含终点 187 帧，物品依次出现和分开过冲，倒序�
     const w = overlayWindows(fps, 0.4, 2.2, 0.5);
     for (const f of frames) expect(refFrameAt(timeAtRef(f, w, SEG), w, SEG)).toBeCloseTo(f, 6);
   }
+});
+
+it('T-TPL-C333-6 只染药液，保留玻璃和投影，校正单成本中心与瓶底高度', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const d = sanitizeParams(params, {}, { locale });
+    expect(d).toMatchObject({ tintPotion: true, potionColor: '#A41578' });
+    const custom = { ...d, tintPotion: false, potionColor: '#33CC88' };
+    expect(sanitizeParams(params, custom, { locale })).toEqual(custom);
+  }
+  expect(liquidLayer('minecraft:potion', true, .04, .11, .56)).toBe(true);
+  expect(liquidLayer('minecraft:potion', false, .04, .11, .56)).toBe(false);
+  expect(liquidLayer('minecraft:diamond', true, .04, .11, .56)).toBe(false);
+  expect(liquidLayer('minecraft:potion', true, 1, 1, 1)).toBe(false);
+  expect(liquidLayer('minecraft:potion', true, 0, 0, 0)).toBe(false);
+  const deal = offer(false, false);
+  expect(deal.costs[0]!.x).toBe(-148.5);
+  expect(deal.size).toBe(132);
+  expect(stateAt(30, 30, false).lift).toBeCloseTo(2.4, 6);
+  expect(stateAt(100, 100, false).lift).toBeCloseTo(1.2, 6);
+  expect(SHADOW_ALPHA).toBeCloseTo(.17, 6);
 });

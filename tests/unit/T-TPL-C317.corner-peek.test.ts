@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { appearAt, poseAt, SEG } from '../../packages/templates/corner-peek/src/layout';
+import { appearAt, exposureAt, poseAt, SEG } from '../../packages/templates/corner-peek/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type ParamValue } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -55,4 +55,28 @@ describe('T-TPL-C317 角落探签', () => {
     }
     expect(appearAt(win)).toBeCloseTo(win.in.start, 9);
   });
+});
+
+it('T-TPL-C317-4 实际输出首个点在第 1 帧，缩放围绕画心，尾点与主体分别结束', () => {
+  const atFrame = (n: number) => exposureAt(n / 60, win, 360, 0.077);
+  expect(atFrame(0).opacity).toBe(0);
+  expect(atFrame(1).scale).toBeCloseTo(0.031, 5);
+  expect(Math.abs(atFrame(1).x)).toBeLessThan(0.5);
+  expect(atFrame(13).x).toBeCloseTo(-11.6, 1);
+  expect(atFrame(121).scale).toBeGreaterThan(atFrame(122).scale);
+  expect(atFrame(122).opacity).toBeGreaterThan(0);
+  expect(atFrame(122).opacity).toBeLessThan(0.5);
+  expect(atFrame(123).opacity).toBe(0);
+  expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(125);
+});
+
+it('T-TPL-C317-5 长退出不会把尾点带到末帧的快门范围', () => {
+  for (const fps of [24, 30, 60, 120]) {
+    for (const out of [0.2, 0.367, 3]) {
+      const w = overlayWindows(fps, 0.217, 1.467, out);
+      for (const t of [0, 0.49 / fps, w.duration - 0.49 / fps, w.duration]) {
+        expect(exposureAt(t, w, 1080, 0.077)).toMatchObject({ scale: 0, opacity: 0 });
+      }
+    }
+  }
 });

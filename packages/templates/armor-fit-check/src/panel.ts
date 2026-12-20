@@ -9,7 +9,7 @@ void main(){
   float d=length(max(vec2(0),q))+min(0.,max(q.x,q.y))-11.;
   if(d>6.)discard;
   vec2 cell=floor((p+vec2(1.,0.))/checkSize);
-  float value=mod(cell.x+cell.y,2.);
+  float value=1.-mod(cell.x+cell.y,2.);
   float inside=1.-smoothstep(-.86,.86,d);
   gl_FragColor=vec4(ink*mix(low,1.,value)*inside,max(inside,.39*exp(-max(0.,d)*.55)));
 }`;
@@ -22,14 +22,14 @@ void main(){
   vec2 q=abs(p-vec2(44,106))-vec2(38,100);
   float d=max(max(q.x,q.y)-6.,min(q.x,q.y)-2.);
   if(d>0.){
-    gl_FragColor=vec4(0.,0.,0.,.48*exp(-.045*d*d));return;
+    gl_FragColor=vec4(0.,0.,0.,.37*exp(-.072*d*d));return;
   }
   float g=.0;
   if(d< -2.)g=(p.x<7.||p.y<7.)?1.:p.x>=82.||p.y>204.?.09:.59;
-  vec2 t=p-vec2(20,20);
-  if(t.x>=0.&&t.x<48.&&t.y>=0.&&t.y<168.){
+  vec2 t=p-vec2(23,20);
+  if(t.x>=0.&&t.x<42.&&t.y>=0.&&t.y<168.){
     float y=mod(t.y,42.);
-    g=t.x<2.1||y<2.1?.051:t.x>45.8||y>39.9?1.:.245;
+    g=t.x<2.1||y<2.1?.051:t.x>39.8||y>39.9?1.:.245;
   }
   gl_FragColor=vec4(vec3(g),1.);
 }`;

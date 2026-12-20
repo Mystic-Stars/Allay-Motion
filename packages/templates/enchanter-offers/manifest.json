@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.enchanter-offers",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "书台三选",
     "en": "Enchanter Offers"
@@ -121,7 +121,7 @@
         "en": "Panel colour"
       },
       "group": "look",
-      "default": "#C6C6C6"
+      "default": "#C5C5C5"
     },
     {
       "key": "scale",
@@ -169,7 +169,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 1.1,
+      "default": 1.0833333333333333,
       "min": 0.1,
       "max": 4
     },

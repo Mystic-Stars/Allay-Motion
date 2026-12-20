@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.masterwork-blueprint",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"名器蓝图","en":"Masterwork Blueprint"},
   "description": {"zh-CN":"四角原料闪亮，白环掠过成品，成品旋转放大后回到槽内。","en":"The corners flash as white rings sweep over the rotating result."},
   "license": "MIT",
@@ -18,6 +18,7 @@
   ],
   "params": [
     {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"heartIcons","type":"boolean","label":{"zh-CN":"红色染料显示为极限红心","en":"Show red dye as hardcore hearts"},"group":"look","default":true},
     {"key":"heading","type":"text","label":{"zh-CN":"标题","en":"Heading"},"group":"content","default":{"zh-CN":"合成","en":"Crafting"},"maxLength":40},
     {"key":"headingFont","type":"font","label":{"zh-CN":"标题字体","en":"Heading font"},"group":"look","default":{"family":"embedded:default"}},
     {"key":"cell1","type":"item","label":{"zh-CN":"原料 1","en":"Ingredient 1"},"group":"content","default":"minecraft:diamond_block"},

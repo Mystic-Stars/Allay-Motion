@@ -4,7 +4,7 @@ export const SEG = {
   inStart: 1,
   inEnd: 102,
   outStart: 345,
-  outEnd: 385
+  outEnd: 384
 };
 export const CUES = [28, 52, 71, 351] as const;
 // 参考片中字面和注释底条按显示亮度渐入，材质透明度作用于线性缓冲。
@@ -33,10 +33,10 @@ export function forestZoom(f: number) {
 
 // 上排文字和符号分别居中在 y113.5、114.5，下排在 y308.5、307。
 export const notesLayout = [
-  { x: 57, y: 112, textX: 127.3, textY: 113.65, badgeY: 114.4, stripY: 106.2, width: 107.8 },
-  { x: 583, y: 112, textX: 514.6, textY: 113.65, badgeY: 114.4, stripY: 106.2, width: 107.8 },
-  { x: 57, y: 310, textX: 127.9, textY: 308.75, badgeY: 307, stripY: 301.65, width: 105.8 },
-  { x: 583, y: 310, textX: 514.85, textY: 308.75, badgeY: 307, stripY: 301.65, width: 105.8 }
+  { x: 57, y: 112, textX: 126.9, textY: 114.7, badgeY: 114.4, stripY: 106.2, width: 107.8 },
+  { x: 583, y: 112, textX: 514.6, textY: 114.7, badgeY: 114.4, stripY: 106.2, width: 107.8 },
+  { x: 57, y: 310, textX: 128.7, textY: 309.65, badgeY: 307, stripY: 301.65, width: 105.8 },
+  { x: 583, y: 310, textX: 514.85, textY: 309.65, badgeY: 307, stripY: 301.65, width: 105.8 }
 ] as const;
 
 export function pose(f: number, i = 0) {
@@ -53,4 +53,17 @@ export function pose(f: number, i = 0) {
     gold: lerpKeys([[82, 0], [83, .017], [84, .04], [85, .072], [86, .113], [88, .22], [90, .39], [92, .61], [94, .85], [95, 1]], f),
     tagY: lerpKeys([[82, 0], [84, 1.5], [86, 3], [90, 6], [94, 8], [96, 9], [193, 9], [214, 9.68], [240, 10.07], [268, 10.66], [301, 11.08], [345, 11.27]], f)
   };
+}
+
+// 只有原版望远镜需要按倾斜金柄的取景校正。替换物品保持自身宽高比。
+export function toolPose(f: number, spyglass: boolean) {
+  const p = pose(f);
+  const dx = lerpKeys([[36,-6],[70,-4.5],[120,.5],[193,0],[240,-2],[300,-.5],[345,-1]], f);
+  return spyglass
+    ? { x: 329.5 + dx, y: p.y + 1.6, sx: .334, sy: 1.123, roll: (p.tilt + 13.55) * Math.PI / 180 }
+    : { x: 326, y: p.y, sx: 1, sy: 1, roll: -.3 + .026 * Math.sin(f * .03) };
+}
+
+export function curtainVisible(frame: number) {
+  return frame >= 13 - 1e-6 && frame < 373 - 1e-6;
 }

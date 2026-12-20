@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.pocket-find",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "name": {
     "zh-CN": "掌心拾获",
     "en": "Pocket find"

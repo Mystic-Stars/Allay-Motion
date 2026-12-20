@@ -3,8 +3,8 @@ import type { SetupContext, TemplateModule } from '@allay/template-sdk';
 import { createGui, fontOf, rgbOf, str } from '../../_lib/src/gui-kit';
 import { linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { transitionClock } from '../../_lib/src/transition-clock';
-import { CUT, lobby, SEG, joiningGlyph, pointerPose, readoutPose } from './layout';
-import { fragment, badgeFragment } from './backdrop';
+import { CUT, lobby, opening, SEG, joiningGlyph, pointerPose, readoutPose } from './layout';
+import { fragment, badgeFragment, outlineFragment } from './backdrop';
 
 type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 const template: TemplateModule = {
@@ -14,7 +14,7 @@ const template: TemplateModule = {
     const dirt = await ctx.resources.texture(str(params.dirt,''), { optional: true });
     const k = Math.min(stage.width / 640, stage.height / 360);
     const h = stage.height / k, w = stage.width / k;
-    const u = { uCover: { value: 0 }, uHole: { value: 0 }, uBars: { value: 0 }, uFull: { value: false },
+    const u = { uCenter: { value: new THREE.Vector2() }, uCover: { value: 0 }, uHole: { value: 0 }, uBars: { value: 0 }, uFull: { value: false },
       uTile: { value:51.25 }, uHeader: { value:false }, uUnit: { value:k }, uDirt: { value: !!dirt }, uTexture: { value: dirt }, uColor: { value: linearColor(ctx,params.back,'#190E06') } };
     const bg = shaderQuad(ctx, { fragment, uniforms: u, renderOrder: -600 });
     // 入场途中，卡片上缘在泥土标题栏后方。
@@ -25,7 +25,7 @@ const template: TemplateModule = {
       fragment: `varying vec2 vPos;
         uniform float uHole, uUnit;
         void main() {
-          if (length(vPos) >= uHole * uUnit) discard;
+          if (length(vPos / uUnit - vec2(.58,.4)) >= uHole) discard;
           gl_FragColor = vec4(0.);
         }`,
     });
@@ -53,16 +53,16 @@ const template: TemplateModule = {
       parent.add(t.object);
       return t;
     }
-    label(top,str(params.title,''),0,31,2.08,520,'#FFFF52').object.renderOrder=31;
+    label(top,str(params.title,''),.55,31.5,2.07,520,'#FFFF50').object.renderOrder=31;
     const keys = ink(buttons,6,-5);
     for (const [index, x] of [-126,124].entries()) {
-      keys.rect(x-114,-24,228,48,'#060505');
-      keys.rect(x-111,-21,222,42,index ? '#4D4D4D' : '#272729');
+      keys.rect(x-113.8,-24,227.6,48,'#000000');
+      keys.rect(x-111.4,-21.6,222.8,43.2,index ? '#555555' : '#2B2B2B');
       if (index) {
-        keys.rect(x-111,-21,219,38,'#A4A4A4');
-        keys.rect(x-108,-18,216,35,'#767676');
+        keys.rect(x-111.4,-21.6,220.4,40.8,'#B2B2B2');
+        keys.rect(x-109,-19.2,218,38.4,'#6E6E6E');
       }
-      label(buttons,str(index ? params.right : params.left,''),x,-2,1.92,204);
+      label(buttons,str(index ? params.right : params.left,''),x-.7,-1.5,1.92,204);
     }
     keys.q.commit();
     const text = (key: string) => str(params[key],'');
@@ -71,20 +71,14 @@ const template: TemplateModule = {
     const glyphs = Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment(text('server')),g=>g.segment);
     function entry(ghost: boolean) {
       const card=group();
-      const borders = ['#FFFFFF',selected].map(color => {
-        const edge = ink(card,28,0);
-        for(const side of [-1,1]) {
-          edge.rect(-153,side*39.4-1.35,306,2.7,color);
-          edge.rect(side*161-1.35,-32,2.7,64,color);
-          for(const end of [-1,1]) for(let j=0;j<6;j++) {
-            const angle=j*Math.PI/10;
-            edge.rect(side*(153+8*Math.cos(angle))-1.5,end*(32+7.4*Math.sin(angle))-1.5,3,3,color);
-          }
-        }
-        edge.q.commit();
-        return edge.q;
-      });
       const opacity={value:1};
+      const tint={value:0};
+      const outline=shaderQuad(ctx,{
+        width:328,height:85,fragment:outlineFragment,
+        uniforms:{uSelected:{value:linearColor(ctx,params.selected,'#54FF4F')},uMix:tint,uOpacity:opacity},
+      });
+      card.add(outline.mesh);
+      layers.push(outline);
       const frame=shaderQuad(ctx,{width:54,height:54,fragment:badgeFragment,uniforms:{
         uBadge:{value:badge},uHasBadge:{value:!!badge},uOpacity:opacity,
       }});
@@ -94,7 +88,7 @@ const template: TemplateModule = {
         const obj=item.single({view:'gui'});
         obj.scale.setScalar(40);obj.position.set(-120,-1,4);card.add(obj);
       }
-      const rows = [label(card,text('line1'),-82,6,1.7,228,'#B5ACAA',true),label(card,text('line2'),-82,23,1.7,228,'#B5ACAA',true)];
+      const rows = [label(card,text('line1'),-82,6.5,1.68,228,'#AAA3A1',true),label(card,text('line2'),-82,22.7,1.68,228,'#AAA3A1',true)];
       const letters=glyphs.map(segment=>label(card,segment,0,-17,2.1,32,rgbOf(params.accent,'#FE3DEE'),true));
       const width=letters.reduce((sum,t,i)=>sum+(glyphs[i]===' '?6:t.width),0);
       const fit=Math.min(1,(text('server')==='Arcade Events'?148:228)/Math.max(1,width));
@@ -104,18 +98,14 @@ const template: TemplateModule = {
         pen+=(glyphs[i]===' '?6:t.width)*fit;
       }
       return (f:number,p:ReturnType<typeof lobby>)=>{
-        card.visible=f>=45 && f<181 && (!ghost||p.echo>0);
+        card.visible=p.entryVisible && (!ghost||p.echo>0);
         if(!card.visible)return;
-        const alpha=ghost ? .48*p.echo:Math.min(1,(f-45)*.28+.17)*(1-.48*p.echo);
+        const alpha=ghost ? .48*p.echo:1-.48*p.echo;
         const width=ghost?p.echoWidth:p.width;
         card.position.y=180-p.y;
         card.scale.set(width/324,(ghost?p.echoWidth/4:p.height)/81,1);
         opacity.value=alpha;
-        borders.forEach((border,i)=>{
-          const green=Math.max(0,Math.min(1,(f-99)/6));
-          border.object.visible=i===0?green<1:green>0;
-          border.setOpacity(alpha*(i===0?1-green:green));
-        });
+        tint.value=Math.max(0,Math.min(1,(f-99)/6));
         rows.forEach(t=>{
           const progress=Math.min(1,Math.max(0,(f-48)/15));
           t.object.position.x=-82-32*(1-progress);
@@ -152,17 +142,19 @@ const template: TemplateModule = {
     const digits = Array.from({ length: 4 }, () => Array.from('0123456789%').map(ch => label(gui.root,ch,0,99,2.65,30)));
     clock.cue(26,'openSound','openVolume'); clock.cue(56,'readySound','readyVolume'); clock.cue(CUT);
     clock.cue(158,'readySound','readyVolume'); clock.cue(184,'exitSound','exitVolume');
-    const corner = Math.hypot(w*.524,h+124)+2;
-    const reveal = Math.hypot(w,h)*.5+2;
+    const center = opening(57,w,h);
+    const reveal = Math.hypot(w/2+.58,h/2+.4)+1.5;
     return {
       duration: clock.duration, cutTime: clock.cutTime,
       update(t) {
         const { f, full, visible } = clock.sample(t);
         const p = lobby(f);
-        bg.mesh.visible = gui.root.visible = visible;
-        header.mesh.visible=visible && f>=45 && f<52;
+        bg.mesh.visible = gui.root.visible = visible && f>4 && f<230;
+        header.mesh.visible=visible && p.entryVisible && f<52;
         u.uTile.value=p.tile;
-        u.uCover.value=123+(p.cover-123)*(corner-123)/467;
+        const arc=full ? center : opening(f,w,h);
+        u.uCenter.value.set(arc.x,arc.y);
+        u.uCover.value=arc.radius;
         u.uFull.value=full; u.uHole.value=p.hole*reveal/370; u.uBars.value=p.bars;
         top.position.y=h/2+61*(1-p.bars); buttons.position.y=-h/2-42+77*p.bars;
         hole.mesh.visible=visible && !full && p.hole>0;
@@ -193,7 +185,7 @@ const template: TemplateModule = {
           digit.object.visible=f>=137 && p.hole<142 && readout[i]==='0123456789%'[j];
           const drop=j===10?counter.percentY:0;
           const x=(i-(readout.length-1)/2)*16*counter.scale;
-          digit.object.position.set(x-(readout.length===1?6:0),180-counter.y-drop,2);
+          digit.object.position.set(x-(readout.length===1?6:0),179-counter.y-drop,2);
           digit.object.scale.setScalar(counter.scale*(1-drop*.015));
           digit.setOpacity(1-drop*.025);
         }));

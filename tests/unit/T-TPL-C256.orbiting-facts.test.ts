@@ -4,7 +4,7 @@ import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packa
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { blockHeading } from '../../packages/templates/orbiting-facts/src/heading';
-import { SEG, leader, noteAt, smokeAt, specimen } from '../../packages/templates/orbiting-facts/src/layout';
+import { SEG, leader, noteAt, smokeAt, smokeProfile, specimen } from '../../packages/templates/orbiting-facts/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/orbiting-facts/manifest.json', import.meta.url), 'utf8')));
 
@@ -70,4 +70,15 @@ it('T-TPL-C256-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 17, 25, 48, 63, 74, 75, 76, 85, 100, 296]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C256-7 展板两次下浮，收尾逐帧加速且开孔不提前连片', () => {
+  expect([75, 100, 135, 171, 195, 219, 255, 285, 135].map(f => specimen(f).lift))
+    .toEqual([0, 5, 15, 5, 0, 5, 14, 7, 15]);
+  expect([311, 312, 313, 314, 315, 316, 317, 318].map(f => specimen(f).edge))
+    .toEqual([191, 218, 248, 283, 324, 374, 434, 519]);
+  expect(smokeProfile(16)[3]).toBe(14);
+  expect(smokeProfile(20)[4]).toBe(80);
+  expect(smokeProfile(34)).toEqual([100, 100, 100, 100, 100, 100]);
+  expect(specimen(285).scale).toBeGreaterThan(specimen(195).scale);
 });

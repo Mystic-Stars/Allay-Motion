@@ -277,3 +277,22 @@ describe('T-TPL-C325 环围珍物', () => {
     dispose();
   });
 });
+
+it('T-TPL-C325-9 真实瓶身从下边缘进入，校正果肉大小与分色，替换物不沿用补偿', async () => {
+  const rig = await setup(defaults);
+  rig.sample(8 / 60);
+  expect(rig.layers[0]!.object.position.y).toBeLessThan(-530);
+  rig.sample(150 / 60);
+  expect(rig.layers[1]!.object.scale.x).toBeGreaterThan(1.18);
+  expect(rig.models[1]!.position.x).toBeCloseTo(-10);
+  expect(materialOf(rig.models[1]!).color.g).toBeGreaterThan(1);
+  const again = rig.sample(100 / 60);
+  rig.sample(276 / 60);
+  expect(rig.sample(100 / 60)).toEqual(again);
+  rig.dispose();
+  const other = await setup({ ...defaults, item2: 'minecraft:stone' });
+  other.sample(150 / 60);
+  expect(other.models[1]!.position.x).toBe(0);
+  expect(other.layers[1]!.object.scale.x).toBeLessThan(1.02);
+  other.dispose();
+});

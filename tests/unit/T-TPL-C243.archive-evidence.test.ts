@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { SEG, pose, projectionAt, CUES } from '../../packages/templates/archive-evidence/src/layout';
+import { captionBox, SEG, pose, projectionAt, CUES } from '../../packages/templates/archive-evidence/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/archive-evidence/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C243-1 桌先到，纸从上方独立落入，图窗默认留空', () => {
@@ -73,4 +73,18 @@ it('T-TPL-C243-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C243-5 纸先离场，桌沿补齐窄条后第 327 帧全空', () => {
+  const d = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const w = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+  expect(Math.round(w.duration * 60) + 1).toBe(328);
+  expect(timeAtRef(326, w, SEG) * 60).toBeCloseTo(326, 8);
+  expect(pose(140).lower - 316 * pose(140).lowerSlope).toBeCloseTo(357.932);
+  expect(pose(320).top).toBeLessThan(360);
+  expect(pose(321).top).toBeGreaterThan(360);
+  expect([280, 298, 322, 324, 326].map(i => pose(i).upper)).toEqual([4, 71, 277, 304.5, 332.5]);
+  expect(captionBox(0)[2]).toBe(0);
+  expect(captionBox(300)).toEqual([.0625, .845, .6972, .053]);
+  expect(captionBox(500)[2]).toBe(.86);
 });

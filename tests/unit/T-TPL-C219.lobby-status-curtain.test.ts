@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { frameCount } from '../../packages/engine/src/frames';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
-import { CUT, SEG, lobby, joiningGlyph, pointerPose, readoutPose } from '../../packages/templates/lobby-status-curtain/src/layout';
+import { CUT, SEG, lobby, opening, joiningGlyph, pointerPose, readoutPose } from '../../packages/templates/lobby-status-curtain/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/lobby-status-curtain/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -33,6 +34,29 @@ describe('T-TPL-C219 大厅状态幕', () => {
       }
     }
     expect(manifest.presets![1]!.params).toEqual({'back': '#584438'});
+  });
+  it('T-TPL-C219-8 默认 233 帧逐一对齐，剪辑点、点击、就绪和退场音不再提前三帧', () => {
+    const p = defaultParams(defs, { locale: 'en' });
+    const win = transitionWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration),
+      (CUT - SEG.inEnd) / (SEG.outStart - SEG.inEnd));
+    expect(frameCount(win.duration, 60)).toBe(233);
+    expect(win.cutTime * 60).toBeCloseTo(105, 8);
+    for (let f = 0; f < 233; f++) expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 8);
+    for (const f of [26,56,105,158,184]) expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 8);
+    expect([41,42,43,180,181].map(f => lobby(f).entryVisible)).toEqual([false,true,true,true,false]);
+    expect(lobby(45).y).toBeCloseTo(73.8);
+  });
+  it('T-TPL-C219-9 圆心右上移，横屏前沿和三个画幅的满幕边界', () => {
+    for (const [f, top] of [[9,319.3],[13,226.4],[17,120.5],[25,4.2]] as const) {
+      const arc = opening(f,640,360);
+      expect(Math.abs(arc.y - arc.radius - top)).toBeLessThan(.5);
+    }
+    expect(opening(17,640,360).x).toBeCloseTo(330.5, 0);
+    for (const h of [360,640,640 * 16 / 9]) {
+      const start = opening(4,640,h), end = opening(57,640,h);
+      expect(start.y - start.radius).toBeGreaterThan(h + 1);
+      expect(end.radius).toBeGreaterThan(Math.hypot(end.x, end.y) + 1);
+    }
   });
   it('T-TPL-C219-4 不同帧率下，三段独立伸缩，剪辑点前后一帧仍处于满幕段', () => {
     for (const fps of [24, 30, 60]) {

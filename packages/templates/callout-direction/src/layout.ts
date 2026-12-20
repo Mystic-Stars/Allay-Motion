@@ -9,8 +9,8 @@ export function route(width: number, height: number, w: number, h: number, tx: n
   let x = width * 0.0215, y = height * 0.027;
   const inside = end.y >= y + 136 && end.y <= y + h - 14 && end.x >= x + 14 && end.x <= x + w - 14;
   if (inside) {
-    const start = { x: x + w * 0.327, y: y + 102 };
-    return { x, y, start, end, control: { x: start.x + 5, y: start.y + elbow * 1.85 }, inside };
+    const start = { x: x + w * 0.327, y: y + 102.3 };
+    return { x, y, start, end, control: { x: start.x + 1, y: start.y + elbow * 1.98 }, inside };
   }
   const panelHeight = 115;
   if (end.x < x + w + 18 && end.y < y + panelHeight + 18) {
@@ -34,9 +34,44 @@ export function pointOn(path: ReturnType<typeof route>, t: number): Point {
 
 export function arrowAt(f: number) {
   return {
-    progress: lerpKeys([[0, 0], [4, 0.065], [12, 0.17], [16, 0.33], [20, 0.59], [24, 0.71], [28, 0.795], [36, 0.89], [44, 0.94], [60, 0.991], [70, 1]], f),
-    tip: lerpKeys([[14, 0], [16, 0.22], [19, 1]], f),
+    progress: lerpKeys([[0, 0], [4, .03], [8, .06], [12, .16], [14, .26], [15, .59], [19, .61], [22, .655], [25, .718], [28, .79], [32, .85], [38, .913], [44, .947], [55, .98], [70, 1]], f),
+    tip: lerpKeys([[14, 0], [15, .16], [16, .43], [17, .68], [18, .91], [19, 1]], f),
     caption: lerpKeys([[4, 0], [8, 0.56], [12, 1]], f),
     shift: lerpKeys([[4, -22], [8, -12], [12, -6], [16, -2], [20, 0]], f),
   };
+}
+
+// 牌内三段虚线从上向下依次滑过。线头与箭镞独立，箭镞在 f15 已经接近弯道末端。
+export function dashAt(f: number, index: number, count: number, inside: boolean) {
+  const { progress } = arrowAt(f);
+  if (!inside) {
+    const period = 1 / (count - .36);
+    return { start: index * period, end: Math.min(progress, (index + .64) * period) };
+  }
+  if (index === 0) {
+    return { start: 0, end: lerpKeys([[34, 0], [38, .11], [44, .17], [55, .225], [70, .26], [80, .28]], f) };
+  }
+  if (index === 1) {
+    const end = lerpKeys([[19, 0], [20, .14], [25, .305], [28, .37], [32, .45], [38, .57], [44, .625], [55, .68], [70, .71], [80, .72]], f);
+    const start = lerpKeys([[19, 0], [20, .05], [25, .05], [28, .11], [32, .19], [38, .31], [44, .365], [55, .42], [70, .45], [80, .46]], f);
+    return { start, end };
+  }
+  const start = lerpKeys([[12, 0], [14, .022], [16, .09], [19, .23], [25, .45], [28, .53], [32, .61], [38, .69], [44, .735], [55, .77], [70, .795]], f);
+  const end = f < 25 ? lerpKeys([[0, 0], [8, .06], [12, .16], [14, .26], [16, .36], [19, .5], [25, .718]], f) : progress;
+  return { start, end };
+}
+
+export function headAt(path: ReturnType<typeof route>, f: number) {
+  const { progress, tip } = arrowAt(f);
+  const head = pointOn(path, progress);
+  const back = pointOn(path, Math.max(0, progress - .05));
+  const angle = Math.atan2(back.y - head.y, back.x - head.x);
+  const distance = Math.hypot(path.end.x - path.start.x, path.end.y - path.start.y);
+  const radius = Math.min(26, distance * .42);
+  const wing = (side: number) => {
+    const a = angle + side * (path.inside ? .86 : .73) - (path.inside ? .19 : 0);
+    const r = radius * (path.inside && side < 0 ? .85 : 1);
+    return { x: head.x + r * Math.cos(a), y: head.y + r * Math.sin(a) };
+  };
+  return { head, top: wing(-1), bottom: wing(1), opacity: tip };
 }

@@ -61,8 +61,8 @@ export function heading(ctx: SetupContext, ink: InstanceType<SetupContext['THREE
       float beam=exp(-pow(abs(p.y+.09*p.x+6.)/12.,2.));
       float rim=1.-smoothstep(92.,146.,abs(p.x));
       vec3 c=ink*vec3(.43+1.41*red+.031*beam,.91-.42*red,.24+.71*blue+.61*beam);
-      c*=1.-.87*smoothstep(-1.,23.,p.y);
-      c=mix(c,ink*vec3(.43,1.,.31),.76*(1.-rim)*(1.-beam));
+      c*=1.-.91*smoothstep(-3.,22.,p.y);
+      c=mix(c,ink*vec3(.37,.72,.31),.84*(1.-rim)*(1.-beam));
       c=mix(c,vec3(dot(c,vec3(.3,.51,.19))),.7*(1.-focus));
       gl_FragColor=vec4(c,alpha*a*(1.-smoothstep(9.,24.,p.y)));
       #include <colorspace_fragment>

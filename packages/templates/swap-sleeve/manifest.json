@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.swap-sleeve",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "换物套筒",
     "en": "Swap sleeve"

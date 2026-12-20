@@ -4,13 +4,24 @@ export const SEG = {
   inStart: 1,
   inEnd: 80,
   outStart: 130,
-  outEnd: 169
+  outEnd: 168
 };
 export const CUES = [2, 40, 55, 164] as const;
 // 空格不另占一拍。按各字亮度第五高的像素回推线性透明度。
 export function titleOpacity(f: number, index: number, count: number) {
   const at = lerpKeys([[0, 33], [5, 63], [6, 69], [7, 74]], 7 * index / Math.max(1, count - 1));
   return lerpKeys([[-1, 0], [0, .044], [1, .113], [2, .232], [3, .397], [4, .59], [5, .806], [6, 1]], f - at);
+}
+
+// 身体朝画面右侧。手臂的偏航角在角色坐标系内，抬手后正角指向画面左侧。
+export function messengerPose() {
+  return {
+    bodyYaw: -28, headYaw: 12, headPitch: 2,
+    parts: {
+      rightArm: { x: -74, y: -34, z: -7 }, leftArm: { x: -53, y: 60 },
+      rightLeg: { x: -5 }, leftLeg: { x: 5 },
+    },
+  };
 }
 
 export function pose(f: number) {
@@ -26,7 +37,7 @@ export function pose(f: number) {
     x,
     right,
     open: Math.max(0, Math.min(1, f - 24)) * Math.max(0, (right - x) / 352),
-    rise: lerpKeys([[0, .26], [4, .5], [8, .67], [12, .73], [20, .87], [28, .96], [35, 1]], f),
+    rise: lerpKeys([[0, .26], [4, .5], [8, .65], [12, .73], [20, .86], [25, .915], [28, .945], [32, .98], [36, 1]], f),
     // 顶边三枚菱形从左到右各自长大，亮芯依次在 43、48、52 帧出现。
     gems: [43, 48, 52].map(at => lerpKeys([[at - 1, 0], [at, .45], [at + 2, .85], [at + 4, 1]], f)),
     first: lerpKeys([[30, 0], [33, 21 / 29], [34, 24 / 29], [36, 26 / 29], [38, 1]], f),

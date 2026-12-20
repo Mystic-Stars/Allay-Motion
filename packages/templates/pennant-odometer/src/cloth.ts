@@ -1,28 +1,28 @@
 import type { ParamValue, PlayerSkin, SetupContext } from '@allay/template-sdk';
-import { printAt, type pennantAt } from './motion';
+import { foldEdge, printAt, type pennantAt } from './motion';
 
 // 旗面是图形界面。折回的尖端覆盖正面和杆，暗纹的眼线在布的两面都朝上。
 const PENNANT = `
 varying vec2 point;
 uniform vec3 dye;
 uniform bool emblem;
-uniform float rod, fold;
+uniform float rod, fold, reach;
 
-float hem(float x) {
-  return 177.76 - 4.088*floor(abs(x)/4.088+.5);
+float hem(float x, bool folded) {
+  return (folded ? reach : 177.1) - 4.088*floor(abs(x)/4.088+.5);
 }
 
 vec3 cloth(vec2 p, bool folded) {
   float side = 47.01-abs(p.x);
-  float bottom = hem(p.x)-p.y;
+  float bottom = hem(p.x,folded)-p.y;
   if (side < 4.09 || bottom < 4.09 || p.y < -6.12) return vec3(.0004);
-  float bevel = min(side-4.09,(bottom-4.09)*.74);
-  vec3 c = dye*(1.+.76*exp(-bevel/4.1));
+  float bevel = folded ? side-4.09 : min(side-4.09,(bottom-4.09)*.74);
+  vec3 c = dye*(1.+.65*exp(-bevel/3.25));
   if (p.y < 10.2) {
     c = dye*vec3(.62,.752,.47) + dye*.48*exp(-(p.y+6.12)/4.5);
   }
   vec2 face = vec2(p.x,folded ? 151.2-p.y : p.y);
-  if (emblem && abs(face.x+.75)<26.88 && abs(face.y-75.6)<26.88) c = dye * vec3(.046,.474,.001);
+  if (emblem && abs(face.x+.75)<26.88 && abs(face.y-75.6)<26.88) c = dye * vec3(.078,.628,.003);
   if (folded) c += dye*.73*exp(-abs(p.y+rod-fold)/4.5);
   return c;
 }
@@ -35,20 +35,20 @@ void main() {
   float reverseY = 2.*fold-y-rod;
   vec3 rgb;
   float alpha = 1.;
-  if (y<=fold && ax<47.01 && reverseY>=-10.2 && reverseY<hem(x)) {
+  if (y<=fold && ax<47.01 && reverseY>=-10.2 && reverseY<hem(x,true)) {
     rgb = cloth(vec2(x,reverseY),true);
-  } else if (y<=fold && ax<47.01 && dy>=-10.2 && dy<hem(x)) {
+  } else if (y<=fold && ax<47.01 && dy>=-10.2 && dy<hem(x,false)) {
     rgb = cloth(vec2(x,dy),false);
   } else if (y<=fold && ax<71.5 && abs(dy)<10.2) {
     float rim = min(71.5-ax,10.2-abs(dy));
-    rgb = rim<4.09 ? vec3(.0004) : vec3(.07,.07,.064)*(.92+.18*exp(-(rim-4.09)));
+    rgb = rim<4.09 ? vec3(.0004) : vec3(.097,.097,.082)*(.81+.3*exp(-(rim-4.09)/2.4));
   } else {
     vec2 s = vec2(x-1.,dy-2.8);
     float edge = max(abs(s.x)-46.,(abs(s.x)+s.y-178.)*.707);
-    float drop = max(max(edge,-8.-s.y),s.y-min(fold-rod,177.76));
+    float drop = max(max(edge,-8.-s.y),s.y-min(fold-rod,177.1));
     vec2 cap = max(vec2(abs(s.x)-70.,abs(s.y)-9.),0.);
     float dist = min(max(drop,0.), length(cap));
-    alpha = .42*exp(-dist*dist/79.);
+    alpha = .34*exp(-dist*dist/63.);
     if (alpha<.003) discard;
     rgb = vec3(0.);
   }
@@ -60,9 +60,10 @@ export function makePennant(ctx: SetupContext, color: string, emblem: boolean) {
   const { THREE } = ctx;
   const rod = { value: 0 };
   const fold = { value: 0 };
+  const reach = { value: 0 };
   const geometry = new THREE.PlaneGeometry(200, 360);
   const material = new THREE.ShaderMaterial({
-    uniforms: { rod, fold, dye: { value: new THREE.Color(color) }, emblem: { value: emblem } },
+    uniforms: { rod, fold, reach, dye: { value: new THREE.Color(color) }, emblem: { value: emblem } },
     transparent: true, depthWrite: false,
     vertexShader: `varying vec2 point;
       void main() {
@@ -78,6 +79,7 @@ export function makePennant(ctx: SetupContext, color: string, emblem: boolean) {
     update(pose: ReturnType<typeof pennantAt>) {
       rod.value = pose.rod;
       fold.value = pose.fold;
+      reach.value = foldEdge(pose.rod, pose.fold).reach;
     },
     dispose() {
       geometry.dispose();
@@ -136,7 +138,7 @@ export async function makePrint(ctx: SetupContext) {
       print.object.position.set(-.75,180-at.y,3);
       back.value = at.back;
       line.value = pose.fold-at.y;
-      tip.value = 2*pose.fold-pose.rod-177.76-at.y;
+      tip.value = foldEdge(pose.rod, pose.fold).tip - at.y;
     },
     dispose() {
       print.dispose();

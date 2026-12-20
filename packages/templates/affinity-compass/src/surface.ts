@@ -18,14 +18,22 @@ vec3 linearRGB(vec3 c){
 // 深度层在画面上方镂出逐渐连成一片的像素孔，方框和物品共用同一边界。
 export const REVEAL = /* glsl */ `
 ${SURFACE}
-uniform float opening,slide,aspect;
+uniform float opening,slide,aspect,leading;
 void main(){
   vec2 uv=screen+vec2(slide,0.);
-  vec2 tile=floor(uv*vec2(45.*aspect,45.));
-  float cloud=stone(floor(tile/5.))-.5;
-  float drift=.22*cloud+.19*(stone(floor(tile/2.))-.5)+.075*(stone(tile)-.5);
-  // 少量先行散点在下沿连成片之前升起，随后并入大片遮罩。
-  drift+=.23*step(.978,stone(tile+17.))*(1.-smoothstep(.03,.45,opening));
+  vec2 tile=floor(uv*vec2(41.5*aspect,41.5));
+  vec2 head=abs((uv-vec2(.789,.914))*vec2(360.*aspect,360.));
+  if(max(head.x,head.y)<4.6 && leading>.05)discard;
+  float cloud=stone(floor(tile/4.))-.5;
+  float drift=.116*cloud+.114*(stone(floor(tile/2.))-.5)+.048*(stone(tile)-.5);
+  float middle=smoothstep(.16,.39,opening)*(1.-smoothstep(.61,.93,opening));
+  // 左右外缘晚于中段。大块像素从底沿脱离，穿过中段后逐渐连成片。
+  float center=1.-smoothstep(.24,.44,abs(uv.x-.44));
+  drift+=middle*(center-.66)*.123;
+  float cluster=stone(floor((tile+vec2(1.,2.))/3.));
+  drift+=step(.83,cluster)*(.37+.12*cloud)*(1.-smoothstep(.42,.78,opening))*smoothstep(.07,.29,opening);
+  drift-=.085*middle;
+  drift+=.22*step(.973,stone(tile+17.))*(1.-smoothstep(.13,.52,opening));
   if(uv.x<1.&&uv.y+drift>1.-opening)discard;
   gl_FragColor=vec4(0.);
 }`;
@@ -55,7 +63,7 @@ void main(){
   float shade=mix(.55+.09*wear,light,face);
   float t=clamp(uv.y,0.,1.);
   vec3 dusk=mix(vec3(5.,3.,6.),vec3(68.,0.,42.),pow(t,1.18));
-  dusk=mix(dusk,mix(vec3(9.,1.,7.),vec3(31.,0.,20.),t),focus);
+  dusk=mix(dusk,mix(vec3(6.,0.,3.),vec3(24.,0.,15.),t),focus);
   vec3 c=vec3(1.,.4,1.)+dusk*shade;
   c*=1.-.16*smoothstep(.43,.74,length(uv-.5));
   gl_FragColor=vec4(linearRGB(c),1.);
@@ -89,7 +97,7 @@ void main(){
   }else{
     c*=.65+.35*smoothstep(.32,1.1,abs(d-5.));
   }
-  float glow=inner?focus*.13*exp(-d*.23):0.;
+  float glow=inner?focus*.084*exp(-d*.25):0.;
   gl_FragColor=vec4(linearRGB(c),max(edge,glow));
   #include <colorspace_fragment>
 }`;
@@ -99,13 +107,13 @@ uniform float focus,blur;
 void main(){
   vec2 q=screen-.5;
   float d=36.-82.*max(abs(q.x),abs(q.y));
-  float softness=.6+4.1*blur+focus*.65;
+  float softness=.94+4.7*blur+focus*.5;
   float band=6.+1.25*focus;
   float edge=1.-smoothstep(band-softness,band+softness,d);
   float relief=1.-smoothstep(.2,3.8+blur,abs(d-2.));
   float grain=stone(floor(screen*15.))-.5;
   float light=.70+.25*relief-.17*(q.x+q.y)+.15*grain;
-  vec3 rim=mix(vec3(168.,167.,169.),vec3(255.,53.,143.),focus)*light;
+  vec3 rim=mix(vec3(150.,149.,151.),vec3(255.,53.,143.),focus)*light;
   float lip=1.-smoothstep(.35,1.1+blur,abs(d-1.));
   float bevel=1.-smoothstep(.2,1.4+blur,abs(d-4.8));
   rim+=mix(vec3(38.),vec3(91.,62.,74.),focus)*lip;
@@ -141,5 +149,18 @@ void main(){
   if(abs(dot(p,vec2(axis.y,-axis.x)))<.009&&dot(p,axis)>0.&&r<.94)c=vec3(255.,246.,253.);
   if(r<.12)c=mix(vec3(87.,40.,72.),vec3(239.,226.,236.),smoothstep(.08,.115,r));
   gl_FragColor=vec4(linearRGB(c),1.-smoothstep(1.003,1.012,r));
+  #include <colorspace_fragment>
+}`;
+
+
+// 盘心只叠一层玻璃反光和下沿银托，底下仍是本机方块。
+export const HUB_LIGHT = /* glsl */ `${SURFACE}
+void main(){
+  vec2 p=floor(screen*8.)+.5;
+  float glint=(1.-step(.51,abs(p.x-2.5)))+(1.-step(.51,abs(p.y-2.5)));
+  float falloff=smoothstep(3.,7.,p.y)+.5*step(3.5,p.x);
+  bool lip=p.y>7.||(p.y>6.&&abs(p.x-4.)>3.);
+  float a=clamp(.074+.046*glint-.039*falloff,.008,.19);
+  gl_FragColor=vec4(linearRGB(lip?vec3(229.,226.,233.):vec3(232.,230.,245.)),lip?.96:a);
   #include <colorspace_fragment>
 }`;

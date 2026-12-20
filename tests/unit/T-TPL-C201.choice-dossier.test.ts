@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, aperture, headingPose, position, reveal, selection, stoneHeight } from '../../packages/templates/choice-dossier/src/layout';
+import { SEG, aperture, displayStyle, dossierPose, headingPose, position, reveal, selection, stoneHeight } from '../../packages/templates/choice-dossier/src/layout';
 import { gridRadii } from '../../packages/templates/choice-dossier/src/opening';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/choice-dossier/manifest.json', import.meta.url), 'utf8')));
@@ -21,6 +21,7 @@ it('T-TPL-C201-10 四张选卡与详情模型有偏航，投影在卡下部，�
     THREE, scene: new THREE.Scene(), params, stage: { width: 640, height: 360, aspect: 16 / 9, fps: 60 },
     resources: { item: async (id: string) => ({ single({ view }: { view: string }) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: new THREE.Texture() }));
+      mesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
       calls.push({ id, view, mesh });
       return mesh;
     } }) },
@@ -31,6 +32,14 @@ it('T-TPL-C201-10 四张选卡与详情模型有偏航，投影在卡下部，�
     expect(calls.map(c => c.view)).toEqual([...Array(5).fill('model'), 'gui', 'gui']);
     expect(calls.slice(5).map(c => c.id)).toEqual([params.icon1, params.icon2]);
     expect(calls[4]!.id).toBe(params.slot2);
+    for (const [i, palette] of [4, 1, 2, 3, 1].entries()) {
+      const material = calls[i]!.mesh.material;
+      expect(material).toBeInstanceOf(THREE.ShaderMaterial);
+      if (!(material instanceof THREE.ShaderMaterial)) throw new Error('缺少默认展品材质');
+      expect(material.uniforms.palette!.value).toBe(palette);
+      expect(material.uniforms.itemMap!.value).toBeInstanceOf(THREE.Texture);
+    }
+    for (const { mesh } of calls.slice(5)) expect(mesh.material).toBeInstanceOf(THREE.MeshBasicMaterial);
     for (const f of [66, 262, 263, 308, 396, 66]) {
       instance.update(f / 60);
       for (const { mesh } of calls.slice(0, 5)) {
@@ -141,4 +150,20 @@ it('T-TPL-C201-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 16, 95, 96, 97, 155, 156, 157, 217, 218, 219, 277, 524]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C201-11 红锤和冰锤各自取色，展开后主展品回到左框，调色可关闭', () => {
+  const red = displayStyle('minecraft:mace', 1);
+  const ice = displayStyle('minecraft:mace', 2);
+  expect(red.palette).not.toBe(ice.palette);
+  expect(ice.width).toBeGreaterThan(red.width);
+  expect(displayStyle('minecraft:diamond', 1)).toEqual({ palette: 0, width: 1, size: 110 });
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  expect(p.tintStrength).toBe(0.94);
+  expect(sanitizeParams(manifest.params!, { ...p, tintStrength: 0 }).tintStrength).toBe(0);
+  expect(dossierPose(263).size).toBe(.625);
+  expect(dossierPose(308).x).toBe(-168);
+  expect(dossierPose(396)).toMatchObject({ x: -192, y: 3, size: 1, tilt: 6.87 });
+  expect(dossierPose(396).width).toBeCloseTo(1.41);
+  expect(dossierPose(505)).toEqual(dossierPose(396));
 });

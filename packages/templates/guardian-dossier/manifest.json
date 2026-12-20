@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.guardian-dossier",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "守关者档案",
     "en": "Guardian Dossier"
@@ -76,8 +76,8 @@
         {
           "value": "none",
           "label": {
-            "zh-CN": "留空",
-            "en": "Empty"
+            "zh-CN": "不选生物",
+            "en": "No creature"
           }
         },
         {
@@ -102,6 +102,31 @@
           }
         }
       ]
+    },
+    {
+      "key": "armored",
+      "type": "boolean",
+      "label": { "zh-CN": "重甲守卫", "en": "Armored guard" },
+      "hint": { "zh-CN": "没有立绘且未选择生物时显示玩家。关闭后留空。", "en": "Show a player when no portrait or creature is selected. Disable to leave the stage empty." },
+      "group": "content",
+      "default": true,
+      "visibleWhen": { "key": "guardian", "equals": "none" }
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": { "zh-CN": "守卫皮肤", "en": "Guard skin" },
+      "default": { "source": "default", "model": "wide" },
+      "group": "content",
+      "visibleWhen": { "key": "guardian", "equals": "none" }
+    },
+    {
+      "key": "blade",
+      "type": "item",
+      "label": { "zh-CN": "守卫主手", "en": "Guard weapon" },
+      "default": "minecraft:netherite_sword",
+      "group": "content",
+      "visibleWhen": { "key": "guardian", "equals": "none" }
     },
     {
       "key": "portrait",
@@ -247,7 +272,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.8666666666666667,
+      "default": 0.85,
       "min": 0.1,
       "max": 3
     },

@@ -109,3 +109,15 @@ export function pose(f: number, ease: (progress: number) => number, exposureFram
     countFrame: Math.min(79, Math.max(51, Math.floor(exposureFrame + 1e-7))),
   };
 }
+
+// 默认头颅保留本身的纹理，用环境反光区分席位。旧头像和导入的皮肤不加分色光。
+const lights: Record<string, readonly [string, number]> = {
+  row1Skin1: ['#FFAADD', .34], row1Skin2: ['#9FC276', .09], row1Skin3: ['#FFB514', .27],
+  row1Skin4: ['#FFBE92', .095], row1Skin5: ['#7DFF99', .17],
+  skin1: ['#FFF594', .30], skin2: ['#FF9F49', .36], skin3: ['#6081BA', .085],
+  skin4: ['#D41036', .105], memberSkin: ['#FFF7C0', .4],
+};
+
+export function portraitLight(key: string, imported: boolean) {
+  return imported ? undefined : lights[key];
+}

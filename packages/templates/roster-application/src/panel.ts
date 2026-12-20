@@ -3,6 +3,7 @@ export const windowPanel = /* glsl */ `
 varying vec2 screen;
 uniform vec3 red;
 uniform float pitch;
+uniform vec2 symbolCell;
 float blur(vec2 p, vec2 h) {
   vec2 ramp=1.-smoothstep(vec2(-17.),vec2(17.),abs(p)-h);
   return ramp.x*ramp.y;
@@ -11,17 +12,17 @@ bool band(vec2 p,float left,float right,float top,float bottom) {
   return p.x>=left && p.x<right && p.y>=top && p.y<bottom;
 }
 vec3 well(vec2 p, vec2 size, bool vacant) {
-  vec3 color=vec3(.4233,0.,.00304);
+  vec3 color=vec3(.429,0.,.00304);
   if(vacant) {
     // 两像素阶梯角，斜杠与外圈在左上和右下相接。
-    vec2 k=floor((p-size*.5)*vec2(61./size.x,1.)/2.45+.5);
+    vec2 k=floor((p-size*.5+vec2(0.,.4))/symbolCell+.5);
     vec2 a=abs(k);
     bool octagon=max(a.x,a.y)<=6.5 && a.x+a.y<=10.5;
     if(octagon && (max(a.x,a.y)>4.5 || abs(k.x-k.y)<1.5))
       color=vec3(.25,0.,.0006);
   }
   if(p.x<3.25 || p.y<3.05) {
-    color=vec3(.145,0.,0.);
+    color=vec3(.113,0.,0.);
     if(p.x>size.x-3. || p.y>size.y-3.) color=vec3(.36,0.,.003);
   } else if(p.x>size.x-3.1 || p.y>size.y-3.15) {
     color=vec3(.855,.0085,.062);
@@ -32,12 +33,14 @@ void main() {
   vec2 p=screen*vec2(390.,186.)-vec2(6.,6.);
   float upper=blur(p-vec2(105.4,35.),vec2(89.4,20.7));
   float lower=blur(p-vec2(188.7,107.),vec2(172.6,51.9));
-  float a=.693*(upper+(1.-upper)*lower);
+  // 底边下方比右侧更暗，沿底边单独延长衰减。
+  float tail=smoothstep(150.,159.,p.y)*(1.-smoothstep(159.,175.,p.y));
+  float a=(.693+.047*tail)*(upper+(1.-upper)*lower);
   vec3 c=vec3(0.);
   float l=16.1+(p.y<17.6?6.2:p.y<20.9?3.1:p.y<148.6?0.:p.y<151.9?3.1:p.y<155.1?6.2:9.3);
   float r=195.-(p.y<17.6?6.6:p.y<20.9?3.2:0.);
   if(p.y>=55.2) {
-    r=361.3-(p.y<58.6?10.5:p.y<61.8?7.1:p.y<65.1?3.5:p.y<151.8?0.:p.y<155.1?3.5:7.1);
+    r=361.5-(p.y<58.6?10.5:p.y<61.8?7.1:p.y<65.1?3.5:p.y<151.8?0.:p.y<155.1?3.5:7.1);
   }
   if(band(p,l,r,14.35,158.8)) {
     a=1.;
@@ -74,12 +77,12 @@ void main(){
   vec2 p=screen*vec2(331.,130.7)+vec2(19.2,17.6);
   if(p.x>191.6 && p.y<58.6)discard;
   float x=p.x+.90*(p.y-81.)-gleam;
-  float strength=exp(-x*x/1130.);
+  float strength=exp(-x*x/1560.);
   bool row=p.y>75.5 && p.y<136.6 && p.x>34.1 && p.x<338.9;
   bool tab=p.y>32. && p.y<65. && p.x>34. && p.x<176.;
   float d=abs(mod(p.x-34.1,pitch)-pitch*.5);
   bool face=row && p.x<34.1+pitch*occupied && d<.36*pitch && abs(p.y-105.)<22.;
-  vec3 color=face?vec3(1.,.38,.55):vec3(1.,.012,.035);
-  float light=face ? .14 : (row || tab ? .31 : .058);
+  vec3 color=face?vec3(1.,.22,.28):vec3(1.,.012,.035);
+  float light=face ? .1 : (row || tab ? .31 : .112);
   gl_FragColor=vec4(color,strength*light);
 }`;

@@ -8,7 +8,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { alphaOf, createGui, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import {
-  ARROW, backdropOffsetAt, BUTTON, CUES, INPUT_START, ITEM, labelScaleAt, NAME, PLUS, popAt, pressAt, resultAt, SEG, SLOT, slotCenter, SLOTS, STAMP, U, uiOffsetAt,
+  ARROW, backdropOffsetAt, BUTTON, CUES, INPUT_START, ITEM, labelScaleAt, NAME, PLUS, popAt, pressAt, resultAt, SEG, SLOT, slotCenter, SLOTS, STAMP, travelFrame, U, uiOffsetAt,
 } from './layout';
 
 const template: TemplateModule = {
@@ -20,7 +20,7 @@ const template: TemplateModule = {
     const keep = <T extends { dispose(): void }>(x: T) => (own.push(x), x);
 
     // ---- 整幅背景（舞台坐标，铺满） ----
-    const bgColor = rgbOf(params.background, '#C4C4C4');
+    const bgColor = rgbOf(params.background, '#C5C5C5');
     const bgAlpha = alphaOf(params.background);
     const backdrop = new THREE.Mesh(keep(new THREE.PlaneGeometry(stage.width, stage.height)), keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(bgColor), transparent: true, opacity: bgAlpha, depthWrite: false })));
     backdrop.position.z = -500;
@@ -43,16 +43,16 @@ const template: TemplateModule = {
       q.commit();
       return q;
     };
-    const blank = nameBar('#0F0F0F', '#707070', '#3B3B3B', '#141414');
-    const tan = rgbOf(params.nameColor, '#9E8F70');
+    const blank = nameBar('#0F0F0F', '#707070', '#3C3C3C', '#141414');
+    const tan = rgbOf(params.nameColor, '#9E8E70');
     const named = nameBar('#383838', '#DAC8A0', tan, '#534B37');
     const nameText = str(params.name, '').trim();
     let labelFit = 1;
     const label = nameText ? ctx.text.create({ text: nameText, font: { ...fontOf(params.nameFont), shadow: true }, size: 8.9, color: '#FFFFFF', align: 'center' }) : null;
     if (label) {
       labelFit = Math.min(1, (NAME.w - 6 * U) / Math.max(1, label.width));
-      label.object.scale.setScalar(labelFit);
-      gui.put(label.object, NAME.x + NAME.w / 2, NAME.textY, -20);
+      // 文字以可见墨迹居中，阴影不计入行宽。
+      gui.put(label.object, 4, NAME.textY, -20);
     }
 
     // ---- 格子、加号、箭头 ----
@@ -62,9 +62,9 @@ const template: TemplateModule = {
     for (const s of SLOTS) {
       r(s.x + U, s.y + U, SLOT, SLOT, '#FFFFFF');
       r(s.x, s.y, SLOT, SLOT, '#373737');
-      r(s.x + U, s.y + U, SLOT - U, SLOT - U, '#8B8B8B');
+      r(s.x + U, s.y + U, SLOT - U, SLOT - U, '#8A8A8A');
     }
-    const gray = '#8B8B8B';
+    const gray = '#8A8A8A';
     r(PLUS.x - PLUS.len / 2, PLUS.y - PLUS.thick / 2, PLUS.len, PLUS.thick, gray);
     r(PLUS.x - PLUS.thick / 2, PLUS.y - PLUS.len / 2, PLUS.thick, PLUS.len, gray);
     r(ARROW.x0, ARROW.y - ARROW.thick / 2, ARROW.x1 - ARROW.x0, ARROW.thick, gray);
@@ -81,19 +81,19 @@ const template: TemplateModule = {
     const btn = keep(gui.quads(4, null, -30));
     gui.root.remove(btn.object);
     button.add(btn.object);
-    const green = rgbOf(params.buttonColor, '#00C226');
+    const green = rgbOf(params.buttonColor, '#00C225');
     const b = (i: number, x: number, y: number, w: number, h: number, c: string) => { btn.rect(i, x - cx, y - cy, w, h); btn.color(i, c); };
     b(0, BUTTON.x, BUTTON.y, BUTTON.w, BUTTON.h, '#000000');
-    b(1, BUTTON.x + 9, BUTTON.y + 9, BUTTON.w - 18, BUTTON.h - 18, '#0B5A1C');
-    b(2, BUTTON.x + 9, BUTTON.y + 9, BUTTON.w - 18 - U, BUTTON.h - 18 - U, '#12FC40');
+    b(1, BUTTON.x + 9, BUTTON.y + 9, BUTTON.w - 18, BUTTON.h - 18, '#005810');
+    b(2, BUTTON.x + 9, BUTTON.y + 9, BUTTON.w - 18 - U, BUTTON.h - 18 - U, '#00FB32');
     b(3, BUTTON.x + 9 + U, BUTTON.y + 9 + U, BUTTON.w - 18 - 2 * U, BUTTON.h - 18 - 2 * U, green);
     btn.commit();
     const buttonText = str(params.action, '').trim();
     const action = buttonText ? ctx.text.create({ text: buttonText, font: { ...fontOf(params.actionFont), shadow: true }, size: 9.4, color: '#FFFFFF', align: 'center' }) : null;
     if (action) {
       const s = Math.min(1, (BUTTON.w - 6 * U) / Math.max(1, action.width));
-      action.object.scale.setScalar(s);
-      action.object.position.set(0, -(BUTTON.textY - cy), 1);
+      action.object.scale.set(s, s * 1.035, 1);
+      action.object.position.set(4.4, -(BUTTON.textY - cy), 1);
       button.add(action.object);
     }
 
@@ -122,10 +122,13 @@ const template: TemplateModule = {
       duration: clock.duration, cutTime: null,
       update(t) {
         const { f, frame, visible } = clock.sample(t);
-        const bgOff = backdropOffsetAt(f);
+        // 先在输出帧上换算曝光，再映射到各段，变速或宽快门时也不倒退。
+        const tick = t * stage.fps;
+        const travel = clock.sample(travelFrame(tick, Math.round(tick)) / stage.fps).f;
+        const bgOff = backdropOffsetAt(travel);
         backdrop.visible = visible && bgOff < 1080;
         backdrop.position.y = -bgOff * (stage.height / 1080);
-        const off = uiOffsetAt(f);
+        const off = uiOffsetAt(travel);
         gui.root.visible = visible && off < 1080;
         gui.root.position.y = -off * fit;
 
@@ -134,7 +137,8 @@ const template: TemplateModule = {
         named.object.visible = stamped;
         if (label) {
           label.object.visible = stamped;
-          label.object.scale.setScalar(labelFit * labelScaleAt(f));
+          const size = labelFit * labelScaleAt(f);
+          label.object.scale.set(size, size * 1.04, 1);
         }
         [input1, input2].forEach((h, i) => {
           if (!h) return;

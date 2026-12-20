@@ -31,7 +31,8 @@ const template: TemplateModule = {
       duration:clock.duration,cutTime:clock.cutTime,
       update(t) {
         const {visible,full,f} = clock.sample(t);
-        gui.root.visible=visible;
+        // 保留原片 f128–147 的空尾。换成满格方块或加行也不能拖进这段。
+        gui.root.visible=visible && f < 127.5;
         curtain.object.position.y=full ? 0 : -(stage.height+6)*backing(f);
         for (const {obj,column,lane} of icons) {
           const pose = conveyor(f,column,lane,pitch,lanes);

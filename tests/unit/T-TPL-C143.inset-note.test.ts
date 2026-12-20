@@ -5,7 +5,7 @@ import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../..
 import { noteAt, NOTE_SEG, popAt } from '../../packages/templates/_lib/src/note-heading';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { detailAt, noteBox } from '../../packages/templates/inset-note/src/layout';
+import { detailAt, DETAIL_SIZE, detailOrder, noteBox } from '../../packages/templates/inset-note/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/inset-note/manifest.json'), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -54,4 +54,21 @@ describe('T-TPL-C143 框内短笺', () => {
     expect(noteAt(594).fade).toBeGreaterThan(0);
     expect(noteAt(595).fade).toBe(0);
   });
+});
+
+it('T-TPL-C143-5 英文说明四行完整回读，空行占高度且不占入场拍', () => {
+  const text = String(d.detail);
+  expect(text).toBe('Would cure the parasite epidemic\n\nScientist is working on it at corncopia\n\nPlayers would need to help the\nscientist craft the antidote');
+  expect(sanitizeParams(params, { detail: text }).detail).toBe(text);
+  const { count, order } = detailOrder(text.split('\n'));
+  expect(order).toEqual([0, -1, 1, -1, 2, 3]);
+  expect(count).toBe(4);
+  expect(detailAt(15, 3, count).alpha).toBe(0);
+  expect(detailAt(16, 3, count).alpha).toBeGreaterThan(0);
+  expect(detailAt(25, 3, count).x).toBeCloseTo(-6);
+  expect(detailAt(40, 3, count)).toEqual({ x: 0, alpha: 1 });
+  const layout = noteBox(220, order.map(i => ({ width: i < 0 ? 0 : 190 * DETAIL_SIZE, height: i < 0 ? 0 : 8 * DETAIL_SIZE })), 14);
+  expect(layout.width).toBeCloseTo(332.45);
+  expect(layout.height).toBeCloseTo(184.4);
+  expect(layout.centers[5]! - layout.centers[0]!).toBeCloseTo(72);
 });

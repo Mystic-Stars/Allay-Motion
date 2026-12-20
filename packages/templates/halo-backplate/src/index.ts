@@ -19,13 +19,14 @@ async function weapon(ctx: SetupContext, unit: number, size: number) {
   align.rotation.z = 45 * RAD;
   align.scale.set(-1, 1, handle.kind === 'item' ? num(params.thickness, 3) : 1);
   const turn = new THREE.Group();
-  turn.rotation.set(0, 20 * RAD, 108 * RAD, 'ZYX');
+  const crossbow = id === 'minecraft:crossbow';
+  turn.rotation.set(0, (crossbow ? 27 : 20) * RAD, (crossbow ? 107 : 108) * RAD, 'ZYX');
   turn.add(align);
   const fit = new THREE.Group();
   fit.add(turn);
-  if (id === 'minecraft:crossbow') {
-    fit.scale.set(157.25 * unit, 131.5 * unit, 135 * unit);
-    fit.position.set(-13.06 * unit, 4.37 * unit, 0);
+  if (crossbow) {
+    fit.scale.set(156.5 * unit, 133.5 * unit, 135 * unit);
+    fit.position.set(-12.15 * unit, 3.25 * unit, 0);
   } else {
     fit.scale.setScalar((handle.kind === 'item' ? 125 : 104) * unit);
   }
@@ -49,7 +50,8 @@ async function weapon(ctx: SetupContext, unit: number, size: number) {
     root.add(light.object);
     const geometry = new THREE.PlaneGeometry(250 * unit, 230 * unit, 6, 1);
     const colour = new THREE.Color(rgbOf(params.accentColor, '#CB29B3'));
-    const falloff = [0.04, 0.17, 0.37, 0.02, 0, 0, 0];
+    // 补光集中在弦附近，两侧留出弓臂和钢蓝弩托的暗面。
+    const falloff = crossbow ? [0, 0.055, 0.22, 0.006, 0, 0, 0] : [0.04, 0.17, 0.37, 0.02, 0, 0, 0];
     const values = new Float32Array(14 * 4);
     for (let i = 0; i < 14; i++) {
       values.set([colour.r, colour.g, colour.b, falloff[i % 7]!], i * 4);
@@ -65,10 +67,10 @@ async function weapon(ctx: SetupContext, unit: number, size: number) {
       root.scale.setScalar(scale * size);
       const blur = unit * blurRadius / Math.max(0.3, scale);
       body.setEffects({
-        hue: tint ? 176 : 0, saturation: tint ? -0.41 : 0,
-        brightness: tint ? 0.084 : 0, contrast: tint ? 0.23 : 0,
+        hue: tint ? 176 : 0, saturation: tint ? (crossbow ? -0.61 : -0.41) : 0,
+        brightness: tint ? (crossbow ? 0.131 : 0.084) : 0, contrast: tint ? (crossbow ? 0.16 : 0.23) : 0,
         shadow: num(params.shadow, 0.42), shadowX: -1.3 * unit, shadowY: -3 * unit,
-        shadowRadius: 12 * unit, blur,
+        shadowRadius: (crossbow ? 9 : 12) * unit, blur,
       });
       light?.setEffects({ blur });
     },

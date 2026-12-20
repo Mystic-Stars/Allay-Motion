@@ -4,7 +4,7 @@ export const SEG = {
   inStart: 1,
   inEnd: 45,
   outStart: 199,
-  outEnd: 235
+  outEnd: 234
 };
 export const CUES = [14, 231] as const;
 // 对第 45 帧的名称与数字分别求归一化相关峰。停留时两处位移相同，
@@ -40,5 +40,9 @@ export function pose(f: number, bob = 7) {
     [210, .954], [213, .908], [216, .78], [220, .656], [222, .558], [224, .349],
     [226, .19], [227, .116], [228, .053], [229, 0]
   ], f);
-  return { opacity, count, dy: lerpKeys(travel, f) + lerpKeys(drift, f) * bob / 7 };
+  return { opacity, count, detail: .34 * count, dy: lerpKeys(travel, f) + lerpKeys(drift, f) * bob / 7 };
 }
+
+// 参考片上群组的移位不改变图窗比例和支架间距。
+export const ARTWORK = { width: 86, height: 151, top: 127 } as const;
+export const DETAILS = { size: .55, y: 97.85, width: 49 } as const;

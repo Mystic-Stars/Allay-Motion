@@ -14,11 +14,11 @@ const vertexShader = /* glsl */ `
     p = position.xy;
     vec4 point = vec4(position.x + tilt * position.y, position.yz, 1.);
     vec2 world = (modelMatrix * point).xy;
-    column = 320. + (world.x - .25 * world.y) * toRef;
+    column = 320. + (world.x + .55 * world.y) * toRef;
     gl_Position = projectionMatrix * modelViewMatrix * point;
   }`;
 
-// 49 像素笔画向外各扩半像素，得到高度表的 50 像素字面。描边和下沿厚度另算。
+// 字面、深红外沿和下方挤出分别取距离。紧贴底边的灰影随字缩放，字体附加阴影可单独开关。
 const fragmentShader = /* glsl */ `
   varying vec2 p;
   varying float column;
@@ -36,16 +36,16 @@ const fragmentShader = /* glsl */ `
   void main() {
     float d = inkDistance(p);
     float aa = clamp(.5 * fwidth(d), .08, 1.);
-    float face = coverage(d, .5, aa);
+    float face = coverage(d, .06, aa);
     float border = coverage(d, 4., aa);
-    float alpha = max(border, coverage(inkDistance(p + vec2(0., 7.)), 4., aa));
-    float shade = dropShadow ? .45 * coverage(inkDistance(p + vec2(-3., 10.)), 4., aa) : 0.;
-    float bevel = coverage(inkDistance(p - vec2(0., 2.)), .5, aa);
-    vec3 front = ink * mix(.58, 1., bevel) * (1. + .12 * smoothstep(22., 24., p.y));
-    vec3 color = mix(mix(ink * .046, rim, border), front, face);
+    float alpha = max(border, coverage(inkDistance(p + vec2(0., 7.25)), 4., aa));
+    float shade = .54 * coverage(inkDistance(p + vec2(0., 10.9)), 4., aa);
+    if (dropShadow) shade = max(shade, .45 * coverage(inkDistance(p + vec2(-3., 14.)), 4., aa));
+    vec3 color = mix(mix(ink * .028, rim, border), ink, face);
     if (shine >= 0.) {
-      float delta = (shine - column) / 19.;
-      color += vec3(.061, .042, .042) * exp(-delta * delta);
+      float delta = (shine - column) / 16.;
+      vec3 specular = mix(vec3(.13, .034, .044), vec3(.032, .020, .044), face);
+      color += specular * exp(-delta * delta);
     }
     float opacity = alpha + shade * (1. - alpha);
     if (opacity <= 0.) discard;
@@ -63,21 +63,23 @@ const template: TemplateModule = {
     const root = new THREE.Group();
     const amplitude = num(params.amplitude, 7), wavelength = num(params.wavelength, 5);
     const ink = { value: new THREE.Color(rgbOf(params.color, '#ED0000')) };
-    const rim = { value: new THREE.Color(font.outline ?? '#030303') };
+    const rim = { value: font.outline ? new THREE.Color(font.outline) : ink.value.clone().multiplyScalar(.115) };
     const shine = { value: -1 }, toRef = { value: 1 };
     const glyphs = new Map<string, ReturnType<typeof letterInk>>();
     scene.add(root);
-    let width = 0;
+    let width = 0, wordKern = 0;
     const letters = chars.map((text, index) => {
       if (!glyphs.has(text)) glyphs.set(text, letterInk(ctx, text));
       const glyph = glyphs.get(text);
       // 字距只加在两个字素之间，空格保留宽度和节拍。
       if (index > 0) width += 7.2;
       const advance = glyph?.width ?? 14.4;
-      const center = width + advance / 2;
+      const center = width - wordKern + advance / 2;
       width += advance;
+      // 空格两边已计入一般字距，词间再收 7.5 像素，仍保留原来的字序与节拍。
+      if (!text.trim() && index > 0 && index < chars.length - 1) wordKern += 7.5;
       if (!glyph) return null;
-      const geometry = new THREE.PlaneGeometry(glyph.size.x, glyph.size.y + (font.shadow ? 8 : 0));
+      const geometry = new THREE.PlaneGeometry(glyph.size.x, glyph.size.y + (font.shadow ? 14 : 8));
       const material = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false,
         uniforms: {
@@ -90,10 +92,12 @@ const template: TemplateModule = {
       root.add(mesh);
       return { index, center, mesh, dispose() { geometry.dispose(); material.dispose(); } };
     }).filter(letter => letter !== null);
-    const fit = Math.min(3 * num(params.scale, 1), stage.width * 0.82 / (width + 24), stage.height / 125);
+    const inkWidth = width - wordKern;
+    const fit = Math.min(3 * num(params.scale, 1), stage.width * 0.82 / (inkWidth + 24), stage.height / 125);
     root.scale.setScalar(fit);
-    // 参考片的字行约占中间 432 列，短文案至少按一个字高折算。
-    toRef.value = 432 / (fit * Math.max(width, 50));
+    // 以字面而非含投影的外框定基线，收紧后的字行仍光学居中。
+    root.position.set((wordKern / 2 - 0.27) * fit, -0.76 * fit, 0);
+    toRef.value = 424 / (fit * Math.max(inkWidth, 50));
     if (letters.length && typeof params.sound === 'string') {
       ctx.audio.cue(params.sound, timeAtRef(10, win, SEG), { gain: num(params.volume, 0.3) });
     }

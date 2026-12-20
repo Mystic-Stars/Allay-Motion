@@ -49,23 +49,28 @@ export function chamberGrid(section: Section): { grid: StructureInput; chest: bo
     for (let x = 0; x < SIDE; x++) {
       put(x, 0, z, brick);
       put(x, 1, z, green);
-      const left = x < 7 || x < 12 && z <= 11;
-      const right = x >= 12 && z >= 7 && (x <= 16 || z <= 12);
+      // 后角悬台右侧是通到底层的井口，后墙下排灯从横廊上方露出来。
+      const left = x < 7 || x < 12 && z >= 7 && z <= 11;
+      const right = x >= 12 && z >= 7 && (x <= 16 || z <= 11);
       if (left || right) {
         const border = x === 6 && z >= 11 || x === 7 && z === 11 || x === 12 && z >= 11 ||
-          x === 16 && z >= 11 || x >= 17 && z === 12 || z === 7 && x >= 8 || z === 11 && x === 11;
+          x === 16 && z >= 11 || x >= 17 && z === 11 || z === 7 && x >= 8 || z === 11 && x === 11;
         put(x, 5, z, x >= 16 ? brick : 'polished_tuff');
         put(x, 6, z, border ? copper : green);
       }
-      if (x === 14 && z >= 10 && z <= 15 || z === 10 && x > 14 && x <= 18) {
+      // L 形承重墙在铜沿下内退一格。格栅后有石墙，不能透出对面明亮的地板。
+      if (x === 15 && z >= 10 && z <= 16 || z === 10 && x > 15 && x <= 19) {
         put(x, 2, z, 'copper_grate[waterlogged=false]');
         put(x, 3, z, brick);
         put(x, 4, z, brick);
       }
+      if (x === 14 && z >= 9 && z <= 16 || z === 9 && x > 14 && x <= 19) {
+        for (let y = 2; y <= 4; y++) put(x, y, z, brick);
+      }
       if (z === 21 && pillar(x) && x >= 6 && x < 18 || x === 21 && pillar(z) && z >= 6 && z < 13) {
         for (let y = 1; y < 7; y++) put(x, y, z, y === 2 ? copper : brick);
       }
-      if (x === 21 && z === 21) put(x, 1, z, brick);
+      if (x === 21 && (z === 16 || z === 21)) put(x, 1, z, brick);
       put(x, HEIGHT - 1, z, brick);
     }
   }
@@ -118,12 +123,15 @@ export function chamberGrid(section: Section): { grid: StructureInput; chest: bo
     }
     put(x, 7, z, spawner);
   }
-  put(3, 7, 5, spawner);
-  put(3, 6, 5, copper);
-  for (let z = 17; z <= 20; z++) put(21, 2, z, copper);
-  put(20, 2, 18, spawner);
-  put(20, 2, 19, copper);
-  put(20, 2, 17, copper);
-  put(21, 2, 20, 'cut_copper_slab[type=bottom,waterlogged=false]');
+  // 后笼露在悬台左上方。近笼站在切口最外排，左右是高低两级铜座。
+  put(2, 7, 4, copper);
+  put(2, 8, 4, spawner);
+  const slab = 'cut_copper_slab[type=bottom,waterlogged=false]';
+  if (!retain(near.west, 0, 2)) {
+    for (let z = 18; z <= 20; z++) put(21, 2, z, copper);
+    put(20, 2, 19, slab);
+    put(20, 2, 20, slab);
+    put(21, 3, 19, spawner);
+  }
   return { grid: { size, palette, blocks }, chest: top > 7 && blocks[(7 * SIDE + 10) * SIDE + 1] === 0 };
 }

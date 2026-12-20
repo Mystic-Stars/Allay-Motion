@@ -108,10 +108,29 @@ it('T-TPL-C111-5 三画幅从公开入口回取同帧，模型和提示音与原
       expect(center.position.x).toBeCloseTo(at.x - 320, 8);
       expect(center.position.y).toBeCloseTo(180 - at.base, 8);
       expect(center.scale.y * 1.875).toBeCloseTo(at.height, 8);
+      for (const [i, model] of models.entries()) {
+        const pose = member(f, i);
+        expect(model.scale.x / model.scale.y).toBeCloseTo(pose.width, 10);
+        expect(model.position.z).toBe(pose.z);
+      }
     }
     instance.update(instance.duration);
     expect(root.visible).toBe(false);
     expect(post.enabled).toBe(false);
     instance.dispose?.();
   }
+});
+
+it('T-TPL-C111-6 两翼向内收肩，右二侧头，片尾重复帧不推进烟边', () => {
+  const lineup = Array.from({ length: 5 }, (_, i) => member(110, i));
+  expect(lineup.map(m => m.bodyYaw)).toEqual([-19, -9, 0, 13, 21]);
+  expect(lineup.map(m => m.width)).toEqual([.87, .94, 1, .91, .89]);
+  expect(lineup[3]!.yaw).toBeLessThan(-17);
+  expect(standard!.stageLights).toBe(true);
+  for (const f of [192, 196, 199, 204]) {
+    expect(shot(f).mistAge).toBe(shot(f + 1).mistAge);
+    expect(shot(f - 1).mistAge).toBeLessThan(shot(f).mistAge);
+  }
+  expect(shot(191).camera).toBe(12);
+  expect(titleLetter(shot(199).camera, 0).scale).toBe(0);
 });

@@ -49,15 +49,17 @@ vec3 printAt(vec2 q,float softness) {
   float rim=max(abs(q.x),abs(q.y));
   float bevel=smoothstep(0.404,0.506,rim)*(0.19+0.13*max(q.x,-q.y));
   float ambient=0.106*(1.0-smoothstep(-0.32,0.39,q.x+q.y));
-  float shade=0.058*exp(-dot(q,q)*15.0);
-  vec3 lit=surface*direct+ambient+shade;
+  float shade=0.192*exp(-dot(q,q)*49.0);
+  // 保留资源栈月面坑纹。中心增亮，背光一侧补反光，减轻亮纹整片溢出。
+  float bounce=.068*smoothstep(.29,.62,q.x+q.y);
+  vec3 lit=surface*(direct*.92)+ambient+shade+bounce;
   // 月面下缘留有一层横向反射光，沿边逐渐暗下。
   lit+=0.117*exp(-pow(abs(q.y-0.31)/0.105,2.0))*(1.0-smoothstep(-0.08,0.31,q.x));
-  return (lit+bevel)*vec3(0.949,1.0,1.135)+vec3(0.0,0.003,0.022);
+  return (lit+bevel)*vec3(0.983,1.0,1.092)+vec3(0.0,0.001,0.019);
 }
 vec3 copyAt(vec3 c, vec2 p, vec4 target) {
   vec2 uv=rot2(-target.z)*(p-target.xy)/target.w;
-  float softness=mix(0.031,0.12,smoothstep(-0.16,0.5,uv.y));
+  float softness=mix(0.055,0.14,smoothstep(-0.16,0.5,uv.y));
   float strength=1.0-smoothstep(0.516-softness,0.516+softness,max(abs(uv.x),abs(uv.y)));
   if (strength>0.0) {
     // 副本上半部保留方格，下沿向暗部化开。
@@ -65,9 +67,9 @@ vec3 copyAt(vec3 c, vec2 p, vec4 target) {
     float upper=1.0-smoothstep(-77.0,-18.0,target.y);
     if (moonMode>0.5) {
       image=mix(min(image,vec3(0.85,0.96,1.0)),vec3(0.37,0.57,0.82),0.34);
-      image*=1.0-0.86*smoothstep(0.07,0.51,uv.y);
+      image*=1.0-0.74*smoothstep(0.14,0.53,uv.y);
     }
-    c=mix(c,min(image,vec3(1.0)),(0.212-0.051*upper)*strength);
+    c=mix(c,min(image,vec3(1.0)),(0.23-0.056*upper)*strength);
   }
   return c;
 }
@@ -100,10 +102,10 @@ vec3 lettering(vec3 c, vec2 p, int row) {
     if (q.y< -0.88 || q.y>55.0) continue;
     float face=stroke(glyph,q);
     float extrude=max(stroke(glyph,q-vec2(0,9.6)),stroke(glyph,q-vec2(0,5)));
-    float sheen=1.0-stroke(glyph,q-vec2(1.85,1.7));
-    float gloss=1.0-stroke(glyph,q-vec2(3.45,3.35));
-    vec3 color=mix(accent,vec3(1,0.151,1),0.73*gloss);
-    color=mix(color,vec3(1,0.66,1),0.87*sheen);
+    float sheen=1.0-stroke(glyph,q-vec2(2.06,1.93));
+    float gloss=1.0-stroke(glyph,q-vec2(3.82,3.62));
+    vec3 color=mix(accent,vec3(1,0.151,1),0.86*gloss);
+    color=mix(color,vec3(1,0.66,1),0.93*sheen);
     // 发亮的上沿和左沿在相邻背景上留下窄色带。
     float edgeGlow=(stroke(glyph,q+vec2(0.88,0))+stroke(glyph,q+vec2(0,0.88)))*0.5;
     c=mix(c,accent,0.21*edgeGlow*(1.0-face));
@@ -126,9 +128,9 @@ void main() {
   vec3 c=tint*mix(vec3(1.05,1.0,1.02),vec3(1.04,0.45,1.09),inside);
   float halo=(1.0-smoothstep(-24.0,56.0,arc.y))*smoothstep(4.0,18.0,f);
   halo*=smoothstep(62.0,136.0,abs(arc.x));
-  c+=vec3(0.099,0.151,0.246)*halo*(0.65*(1.0-smoothstep(1.25,2.32,abs(d)))+0.099*exp(-abs(d)/10.0));
+  c+=vec3(0.099,0.151,0.246)*halo*(0.61*(1.0-smoothstep(0.99,2.10,abs(d)))+0.099*exp(-abs(d)/10.0));
   vec2 wash=(p-vec2(6,-72))/vec2(125,68);
-  c+=vec3(0.012,0.0001,0.017)*exp(-dot(wash,wash));
+  c+=vec3(0.006,0.0001,0.010)*exp(-dot(wash,wash));
   c+=vec3(0.002,0.0,0.004)*exp(-dot(p,p)/33000.0);
   c*=1.0-0.88*smoothstep(231.0,366.0,length(screen));
   vec2 grid=p/${STARS.spacing}.0;
@@ -182,11 +184,11 @@ void main() {
     c=mix(c,mix(accent,vec3(1.0,0.75,1.0),highlight*0.26),face*arrive);
   }
   vec2 tile=rot2(-spin)*q/side;
-  if (moonMode>0.5) tile=(tile+vec2(0.001,0.007))*vec2(1.013,0.995);
+  if (moonMode>0.5) tile=(tile+vec2(0.001,0.007))*vec2(1.019,1.001);
   vec2 shadowTile=tile-vec2(0.075,0.0);
   if (all(lessThan(abs(shadowTile),vec2(0.5)))) c*=0.235;
   float coverage=1.0-smoothstep(0.496,0.504,max(abs(tile.x),abs(tile.y)));
-  if (coverage>0.0) c=mix(c,printAt(tile,0.29),coverage);
+  if (coverage>0.0) c=mix(c,printAt(tile,0.195),coverage);
   gl_FragColor=vec4(c,fade*opening);
   #include <colorspace_fragment>
 }`;

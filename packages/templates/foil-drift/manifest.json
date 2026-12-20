@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.foil-drift",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "纸片浮光",
     "en": "Foil drift"
@@ -118,6 +118,25 @@
         "zh-CN": "物品背后按它自己的颜色透出一圈柔光（方块这类没有）",
         "en": "A soft glow in the item's own colours (not for blocks)"
       }
+    },
+    {
+      "key": "highlights",
+      "type": "number",
+      "label": {
+        "zh-CN": "赤金反光强度",
+        "en": "Crimson armour highlights"
+      },
+      "hint": {
+        "zh-CN": "调节冠光、膝灯和护肩反光。设为零只保留背光。",
+        "en": "Adjust the crest, knee lights and shoulder reflections. Set to zero for backlight alone."
+      },
+      "visibleWhen": { "key": "glow", "equals": true },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "ui": "slider"
     },
     {
       "key": "inDuration",

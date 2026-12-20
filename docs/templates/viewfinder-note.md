@@ -33,7 +33,7 @@
 | `scale` | 大小 | number | 1 |
 | `inDuration` | 进入 | duration | 0.6 |
 | `hold` | 停留 | duration | 7.55 |
-| `outDuration` | 退出 | duration | 0.466667 |
+| `outDuration` | 退出 | duration | 0.45 |
 | `sound` | 提示音 | sound | minecraft:item.book.page_turn |
 | `volume` | 音量 | number | 0.3 |
 
@@ -42,3 +42,15 @@
 ## 验证
 
 `tests/unit/T-TPL-C318.viewfinder-note.test.ts` 核对关键动作、双语预设、时长和跳帧。基准用假资源。尚未人工验收，未在剪辑软件验证导出。
+
+## 2026-12-19 真实资源逐帧返修
+
+返修前 r1 为 518 帧，参考 517 帧。按 60 fps 从第 0 帧顺序解码，640×360 直通 alpha 实拍合成到参考第 0 帧，未剔除水印。同序号 517 帧全图 RGB MAE 均值 1.040，峰值 3.261（第 18 帧）。
+
+实拍比原片多一帧。原片第 516 帧与第 0 帧对照只有棋盘，各通道最大差 7。实拍第 502 帧最大 alpha 仍为 2。第 18 帧字面与外框一起拖动，固定区域 [0,404) × [0,106) MAE 17.47。第 494 帧在 x=93–103、y=30–34 的白笔画实拍中位亮度 220，原片约 189。
+
+将退出改为 27/60 秒，保留第 489 帧起淡出，第 502 帧锁定为空，第 516 帧为透明终点。按输出帧定位描边，移动时单独积分字面。黑边与白字用显示色域混合，再送回线性缓冲。按顶部和侧面亮度修正皮肤光照与软影。重点复拍第 7–37 帧的内孔、头部边缘和第 490–501 帧的衰减。
+
+以上为返修前测量。返修后尚未用真实资源重拍，整幅静止 ≤3、运动 ≤6、固定区域 ≤3、关键边 ≤1 px 和事件零帧差均待复核。未做剪辑软件验证。
+
+The 517 frames include the transparent endpoint. The outline follows frame positions while the moving lettering has its own exposure.

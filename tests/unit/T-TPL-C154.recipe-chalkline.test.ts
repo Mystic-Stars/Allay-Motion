@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { formulaEvents, formulaScale, sheetSample } from '../../packages/templates/_lib/src/nine-grid';
+import { chalkPosition, iconPose } from '../../packages/templates/recipe-chalkline/src/index';
 import { chalkGridY, paperBand } from '../../packages/templates/recipe-chalkline/src/paper';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/recipe-chalkline/manifest.json', import.meta.url), 'utf8')));
@@ -94,4 +95,15 @@ it('T-TPL-C154-3 双语预设、动态模糊持久化和 237 帧时长', () => {
     }
   }
   expect(Math.round((Number(defaults.inDuration) + Number(defaults.hold) + Number(defaults.outDuration)) * 60) + 1).toBe(237);
+});
+
+it('T-TPL-C154-9 对照横屏成品槽、钻石轮廓和替换物品朝向', () => {
+  const p = chalkPosition(9, false);
+  expect(320 + p.x * 3.31 / 3).toBeCloseTo(468.73, 1);
+  expect(180 + p.y * 3.31 / 3).toBeCloseTo(189.05, 1);
+  expect(iconPose('minecraft:diamond', false, true).size * 3.31 / 3 * .8).toBeCloseTo(37.5, 1);
+  expect(iconPose('minecraft:crossbow', true, true).angle).toBe(62);
+  expect(iconPose('minecraft:crossbow', true, false)).toEqual(iconPose('minecraft:apple', true, true));
+  expect(chalkGridY(212.2)).toBe(0);
+  expect(chalkGridY(218)).toBe(265);
 });

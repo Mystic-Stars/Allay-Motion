@@ -2,7 +2,7 @@ import { num, str } from '../../_lib/src/gui-kit';
 import { lerpKeys } from '../../_lib/src/ref-track';
 import type { Drawing, Node } from './drawing';
 import type { Layout } from './layout';
-import { CHAT, chatOffset, clamp, funds, phase, smooth, type streamAt } from './motion';
+import { CHAT, chatOffset, clamp, funds, phase, profileReveal, smooth, type streamAt } from './motion';
 
 const COLORS = ['#ef3241', '#e47739', '#f5c044', '#36fac5', '#0883eb', '#62ec77',
   '#ffffff', '#9671bb', '#63cbc2', '#869afa', '#f1a253', '#aada60'] as const;
@@ -39,10 +39,10 @@ export async function streamPage(d: Drawing, parent: Node, l: Layout) {
   header.position.set(320, -18, -20);
   const name = str(params.channel, '');
   const address = str(params.address, '').replace('{channel}', name);
-  label(nav, 'address', 50.5, 17.2, { text: address, width: 241, height: 11.9, color: '#111111', align: 'left' });
-  label(nav, 'home', 384.6, 17.1, { width: 28, height: 13.5, fit: true });
-  label(nav, 'following', 434.8, 17.1, { width: 44.5, height: 13.5, fit: true });
-  label(nav, 'browse', 486.8, 17.1, { width: 35.8, height: 13.5, fit: true });
+  label(nav, 'address', 50.5, 17.2, { text: address, width: 241, height: 13.5, color: '#050505', align: 'left' });
+  label(nav, 'home', 384.6, 17.1, { width: 28, height: 15.7, fit: true });
+  label(nav, 'following', 434.8, 17.1, { width: 44.5, height: 15.7, fit: true });
+  label(nav, 'browse', 486.8, 17.1, { width: 35.8, height: 15.7, fit: true });
 
   const profile = group(page, l.info.x, l.info.y);
   profile.scale.setScalar(l.info.scale);
@@ -55,11 +55,11 @@ export async function streamPage(d: Drawing, parent: Node, l: Layout) {
   const bar = plane(profile, 392, 86, PROFILE, { ...logo, avatarSize, seal, liveScale, followSize, viewerSize,
     progress: { value: progress.visible ? progress.fraction : -1 } }, -10, -15);
   bar.position.set(196, -43, -15);
-  const channel = label(profile, 'channel', 74.9, 25.4, { width: 62, height: 18.4, align: 'left', bold: true, reveal: true });
+  const channel = label(profile, 'channel', 75.3, 25, { width: 61, height: 19.2, align: 'left', fit: true, reveal: true });
   const live = label(profile, 'live', 41, 64, { width: 20.2, height: 12.5, bold: true, fit: true });
   const follow = label(profile, 'follow', 364.2, 19.3, { width: 26.5, height: 11.2, fit: true });
-  const title = label(profile, 'event', 75, 45.5, { width: 163, height: 16.8, align: 'left', reveal: true, fit: true });
-  const sub = label(profile, 'tagline', 75, 61.7, { width: 175, height: 16.8, align: 'left', reveal: true, fit: true });
+  const title = label(profile, 'event', 75, 46.1, { width: 163, height: 19.4, align: 'left', reveal: true, fit: true });
+  const sub = label(profile, 'tagline', 75, 62.2, { width: 175, height: 19.4, align: 'left', reveal: true, fit: true });
   const viewers = label(profile, 'viewers', 313.8, 45.6, { width: 28.5, height: 13, color: '#d3070a',
     align: 'left', reveal: true, fit: true });
   if (progress.visible) label(profile, 'unit', 266, 64, { text: progress.label, width: 119, height: 11,
@@ -67,15 +67,15 @@ export async function streamPage(d: Drawing, parent: Node, l: Layout) {
   // 时钟只预建触及的秒值。标题与时钟在退出推镜时按相同页面比例移动。
   const initial = num(params.startTime, 250);
   const clocks = Array.from({ length: 5 }, (_, i) => label(profile, 'startTime', 349.1, 45.6,
-    { text: clockLabel(initial + i), width: 39.5, height: 13.2, align: 'left', color: '#a5a5a5', reveal: true, fit: true }));
+    { text: clockLabel(initial + i), width: 39.5, height: 15.3, align: 'left', color: '#b2b2b2', reveal: true, fit: true }));
 
   const chat = l.chat;
   const headerText = label(page, 'chatTitle', chat.x + chat.width * 0.48, chat.top - (l.wide ? 21 : 12),
-    { width: 89 * chat.scale, height: 15.8 * chat.scale, bold: true, reveal: true, fit: true });
+    { width: 89 * chat.scale, height: 17.8 * chat.scale, reveal: true, fit: true });
   const messages = str(params.chat, '').split(/\r?\n/u).filter(row => row.trim()).slice(0, CHAT.limit);
   const chatBody = group(page);
   const lines = messages.map((row, i) => label(chatBody, 'chat', chat.x, 0, {
-    text: chatLine(row, i), width: chat.width, height: 16.3 * chat.scale, align: 'left',
+    text: chatLine(row, i), width: chat.width, height: 18.1 * chat.scale, align: 'left',
   }));
   // 只裁聊天正文。标题和底部输入区留在同级，推镜时裁切框随页面一起移动。
   const chatClip = ctx.clip(chatBody, { x: 0, y: 0, width: 0, height: 0 });
@@ -83,7 +83,7 @@ export async function streamPage(d: Drawing, parent: Node, l: Layout) {
   const lowerRight = new THREE.Vector3();
   const footer = group(page, l.footer.x, l.footer.y);
   footer.scale.setScalar(l.footer.scale);
-  const placeholder = label(footer, 'placeholder', 0, 0, { width: 105, height: 16.7, align: 'left',
+  const placeholder = label(footer, 'placeholder', 0, 0, { width: 106, height: 18.1, align: 'left',
     reveal: true, color: '#ababab', fit: true });
   const button = group(footer, 170.1, 0);
   const invert = { value: 0 };
@@ -109,11 +109,12 @@ export async function streamPage(d: Drawing, parent: Node, l: Layout) {
     follow.holder.scale.setScalar(state.follow);
     follow.holder.position.x = 358.5 + 5.7 * state.follow;
     channel.show(lerpKeys([[71, 0], [78, 0.37], [85, 0.54], [96, 0.71], [109, 0.84], [128, 0.97], [140, 1]], f));
-    title.show(lerpKeys([[91, 0], [94, 0.07], [104, 0.09], [114, 0.25], [120, 0.47], [124, 0.69], [128, 1]], f));
+    const reveal = profileReveal(f);
+    title.show(reveal.title);
     sub.show(lerpKeys([[126, 0], [128, 0.14], [132, 0.49], [136, 0.66], [144, 0.82], [150, 0.93], [166, 1]], f));
-    viewers.show(phase(f, 87, 143));
+    viewers.show(reveal.viewers);
     const elapsed = Math.min(4, Math.max(0, Math.floor((f - 69) / 60) + 1));
-    clocks.forEach((line, i) => line.show(i === elapsed ? phase(f, 96, 158) : 0));
+    clocks.forEach((line, i) => line.show(i === elapsed ? reveal.clock : 0));
     const heading = lerpKeys([[80, 0], [88, 0.09], [95, 0.22], [102, 0.56], [109, 0.84], [116, 0.96], [125, 1]], f);
     headerText.holder.position.x = chat.x + chat.width * 0.48 + (1 - heading) * chat.scale * 74;
     headerText.show(heading);
@@ -143,7 +144,7 @@ const HEADER = /* glsl */ `
   uniform sampler2D portrait;
   uniform bool hasPortrait;
   void main() {
-    vec3 c=mix(vec3(55,25,111),vec3(92,44,180),smoothstep(13.,39.,p.y));
+    vec3 c=mix(vec3(55,25,113),vec3(92,41,178),smoothstep(5.,37.,p.y));
     vec2 q=p-vec2(171.,17.75);
     c=mix(c,vec3(142,107,165),ink(abs(rect(q,vec2(131.6,10.2),10.2))-.23));
     c=mix(c,vec3(222,222,222),ink(rect(q,vec2(130.,8.8),8.8)));

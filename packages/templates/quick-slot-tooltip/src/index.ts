@@ -3,7 +3,7 @@ import { armorOf, armorTextureId, buildArmor } from '../../_lib/src/controls/arm
 import { bool, createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { dock, pieceAt, SEG, trayAt } from './layout';
+import { dock, FIT, pieceAt, SEG, trayAt } from './layout';
 
 const fragmentShader = `varying vec2 p;
   uniform float alpha, singleMode, selected, titleX, titleWidth;
@@ -16,9 +16,12 @@ const fragmentShader = `varying vec2 p;
     float opacity=alpha;
     if(min(a,b)>0.)opacity*=0.54*exp(-min(a,b)/4.);
     else if(a<=0.){
-      if(a<-3.)c=vec3(t.y < -10.?0.18:t.y>10.?0.93:0.67,0.,0.);
+      if(a<-3.)c=vec3(t.y < -10.?.16:t.y>10.?.79:.48,0.,0.);
     }else if(b<-3.){
-      c=vec3(p.y<4.-h?0.13:p.y>h-7.?0.94:0.62,0.,0.);
+      float bevel=min(mix(156.5,188.,singleMode)-abs(p.x),h-abs(p.y));
+      float red=bevel<8.?(p.y>0.?.76:.12):.495;
+      if(abs(p.x)>mix(143.,177.,singleMode)&&bevel<11.)red=p.x<0.?.64:.33;
+      c=vec3(red,0.,0.);
       float cx=cell*(floor(p.x/cell+0.5*singleMode)+0.5-0.5*singleMode);
       float d=max(abs(p.x-cx),abs(p.y))-cell*0.5;
       if(d<0.&&abs(cx)<mix(130.,180.,singleMode))c=vec3(d< -4.?0.205:p.y>p.x-cx?0.032:0.95,0.,0.);
@@ -37,7 +40,7 @@ const template: TemplateModule = {
     const slot = dock(num(params.slot, 3), params.side === 'right');
     const gui = createGui(ctx, 1);
     const fit = Math.min(3 * num(params.scale, 1), stage.width * 0.94 / (set ? 441 : 530), stage.height / 240);
-    const titleX = set ? -3 : slot.captionX;
+    const titleX = set ? -4 : slot.captionX;
     const text = str(params.caption, '').trim();
     const caption = ctx.text.create({ text: text || ' ', font: { ...fontOf(params.font), bold: true }, color: '#380000', size: 1.85, align: 'center' });
     caption.object.scale.setScalar(Math.min(1, 164 / Math.max(1, caption.width)));
@@ -48,8 +51,8 @@ const template: TemplateModule = {
       alpha, singleMode: { value: Number(!set) }, selected: { value: slot.x }, titleX: { value: titleX }, titleWidth: { value: text ? 92 : -1 },
     }, vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader });
     gui.put(new THREE.Mesh(geometry, material), 0, 0, -40);
-    scene.add(new THREE.AmbientLight(0xffffff, 1.55));
-    const key = new THREE.PointLight(0xfff3e2, 2.2, 0, 0);
+    scene.add(new THREE.AmbientLight(0xe5eaff, 1.35));
+    const key = new THREE.PointLight(0xe7efff, 1.85, 0, 0);
     key.position.set(-300, 680, 850);
     scene.add(key);
     const own: { dispose(): void }[] = [];
@@ -65,9 +68,11 @@ const template: TemplateModule = {
       if (armor && texture) {
         const model = buildArmor(ctx, armor.slot, texture, armor.material === 'leather' ? '#A06540' : null, own);
         const unit = { head: 4.72, chest: 3.05, legs: 3.18, feet: 3.42 }[armor.slot];
-        model.scale.setScalar(unit);
-        model.position.y = armor.slot === 'legs' ? 2.2 * unit : armor.slot === 'feet' ? 3 * unit : 0;
-        model.rotation.set(0.17, armor.slot === 'feet' ? -0.45 : -0.14, 0);
+        const shape = FIT[armor.slot];
+        const lift = armor.slot === 'legs' ? 2.2 : armor.slot === 'feet' ? 3 : 0;
+        model.scale.set(unit * shape.width, unit * shape.height, unit);
+        model.position.set(shape.x, lift * unit * shape.height + shape.y, 0);
+        model.rotation.set(.17, shape.yaw, 0);
         group.add(model);
       } else {
         const model = (await ctx.resources.item(id)).single({ view: 'gui' });
@@ -89,7 +94,7 @@ const template: TemplateModule = {
       update(t) {
         const f = refFrameAt(t, win, SEG);
         const pose = trayAt(f);
-        gui.root.visible = pose.alpha > 0 && pose.scale > 0 && Math.min(t, win.duration - t) * stage.fps > 0.5;
+        gui.root.visible = f < 205.5 && pose.alpha > 0 && pose.scale > 0 && Math.min(t, win.duration - t) * stage.fps > 0.5;
         gui.root.scale.setScalar(fit * pose.scale);
         gui.root.position.y = set ? 0 : -stage.height / 2 + 60 * fit;
         alpha.value = pose.alpha;

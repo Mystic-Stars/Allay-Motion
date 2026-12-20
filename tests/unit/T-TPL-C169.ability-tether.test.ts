@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, aperture, exitCenter, panelAt, staffAt } from '../../packages/templates/ability-tether/src/layout';
+import { SEG, aperture, exitCenter, panelAt, rodAt, staffAt } from '../../packages/templates/ability-tether/src/layout';
 import { defaultInk } from '../../packages/templates/ability-tether/src/heading';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/ability-tether/manifest.json', import.meta.url), 'utf8')));
@@ -72,4 +72,25 @@ it('T-TPL-C169-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 11, 24, 59, 60, 61, 62, 74, 273, 274, 287]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C169-7 走光先于能力名，左侧 f56 和右侧 f61 已经起字', () => {
+  for (const delay of [0, 5]) {
+    const panel = (f: number) => panelAt(f + delay, delay > 0);
+    expect(panel(54).arrived).toBe(false);
+    expect(panel(55)).toMatchObject({ distance: 91, caption: 0 });
+    expect(panel(56).caption).toBeCloseTo(.13);
+    expect(panel(61).caption).toBeCloseTo(.38);
+    expect(panel(85).caption).toBe(1);
+  }
+});
+
+it('T-TPL-C169-8 烈焰棒在底幕之前出现，侧身有厚度，扫光在停稳前结束', () => {
+  expect(staffAt(9).scale).toBe(0);
+  expect(staffAt(10).scale).toBeGreaterThan(0);
+  expect(aperture(13)).toBe(0);
+  expect(aperture(14)).toBeGreaterThan(0);
+  expect(rodAt(42).depth).toBeGreaterThan(rodAt(85).depth);
+  expect(rodAt(85).height * 259).toBeCloseTo(271.95);
+  expect([55, 63, 71, 63].map(f => rodAt(f).flash)).toEqual([0, 1, 0, 1]);
 });

@@ -54,7 +54,7 @@ void main(){
    }
    if(edge<0.){
      if(edge< -32.)continue;
-     float shadow=.34*min(1.,height/20.)*exp(-edge*edge/156.);
+     float shadow=.23*min(1.,height/20.)*exp(-edge*edge/136.);
      if(alpha<1.)alpha=max(alpha,shadow);
      else c*=1.-shadow;
      continue;
@@ -70,15 +70,15 @@ void main(){
    float mottled=fbm(uv*.065,13u)+.16*(rand2(ivec2(floor(uv*vec2(.26,1.2))),42u)-.5);
    if(i==0){
      float hem=40.5-abs(uv.y-40.5);
-     float bar=min(204.-abs(u)-4.*step(.64,worn),hem-torn);
+     float bar=min(204.-abs(u)-4.*step(.64,worn),hem-torn*.78);
      if(bar<0.){
        if(abs(abs(u)-214.)+abs(dy-height*.5)>19.)continue;
-       c=vec3(.032,.017,.007)*(.51+grain)*mix(.68,1.38,step(0.,abs(u)-214.+dy-height*.5));
+       c=vec3(.032,.017,.007)*(.69+.39*grain)*mix(.68,1.38,step(0.,abs(u)-214.+dy-height*.5));
      }else{
        float weave=mod(floor((uv.x+uv.y)*.65),2.);
        float light=.37+.76*sin(3.14159*clamp(uv.y/81.,0.,1.));
        c=silk*(.935+.032*grain+.016*weave+.069*mottled)*light;
-       c*=.61+.39*smoothstep(0.,6.,bar);
+       c*=.78+.22*smoothstep(0.,5.,bar);
      }
    }else{
      float side=pageWidth-abs(uv.x),foot=pageHeight-uv.y;
@@ -88,11 +88,11 @@ void main(){
      float fiber=vnoise(uv*vec2(.13,.94),18u);
      float stain=fbm(uv*.15,64u);
      float weathered=1.-smoothstep(5.,23.,min(side,foot));
-     c=paper*(.59+.51*mottled+.09*grain+.13*fiber);
+     c=paper*vec3(.92,.955,1.025)*(.51+.62*mottled+.12*grain+.16*fiber);
      c*=1.-weathered*(.12+.4*smoothstep(.54,.77,stain));
      c*=1.-.58*step(.79,worn)*step(margin,11.)*step(.37,grain);
      c*=.29+.71*smoothstep(0.,4.,margin);
-     c*=1.-.36*smoothstep(123.,161.,uv.y);
+     c*=1.-.26*smoothstep(123.,161.,uv.y);
      float column=floor(uv.x/pitch+2.5);
      bool second=uv.y>(upper+lower)*.5;
      vec2 cell=uv-vec2((column-2.)*pitch,second?lower:upper);
@@ -109,7 +109,7 @@ void main(){
        if(e>26.8)c=mix(vec3(.056,.031,.034),vec3(.37,.26,.20),bevel);
      }
      float front=i==1?smoothstep(20.,36.,frame):0.;
-     float exposure=mix(.55,.99,front);
+     float exposure=mix(.57,.99,front);
      float shade=mix(.82,.46,front)*exp(-dy*.12);
      c*=exposure*(1.-shade);
    }

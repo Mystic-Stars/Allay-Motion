@@ -17,6 +17,7 @@ function line(ctx: SetupContext, text: string, font: FontStyle, heading: boolean
   const bitmap = (font.family === 'minecraft:default' || font.family === 'embedded:default') && /^[a-zA-Z0-9 ]+$/.test(text);
   const size = heading ? 2.3 : 2.1;
   const tracking = heading ? .68 : .5;
+  const inkWidth = bitmap && !font.bold ? (heading ? .94 : .98) : 1;
   let width = 0;
   for (const part of bitmap ? Array.from(text) : [text]) {
     if (!part) continue;
@@ -26,12 +27,15 @@ function line(ctx: SetupContext, text: string, font: FontStyle, heading: boolean
     }
     const options = { text: part, size, font: { ...font, shadow: false } };
     const glyph = ctx.text.create({ ...options, color: '#FFFFFF' });
+    const inset = glyph.width * (1 - inkWidth) / 2;
+    glyph.object.scale.x = inkWidth;
     if (font.shadow) {
       const shade = ctx.text.create({ ...options, color: '#292929' });
-      shade.object.position.set(width + 1, -1, 0);
+      shade.object.scale.x = inkWidth;
+      shade.object.position.set(width + inset + 1, -1, 0);
       row.add(shade.object);
     }
-    glyph.object.position.set(width, 0, 1);
+    glyph.object.position.set(width + inset, 0, 1);
     row.add(glyph.object);
     width += glyph.width - (bitmap ? tracking : 0);
   }
@@ -39,7 +43,7 @@ function line(ctx: SetupContext, text: string, font: FontStyle, heading: boolean
   row.position.x = heading ? -width / 2 : 0;
   holder.add(row);
   const fit = Math.min(1, (heading ? 162 : 145) / Math.max(1, width));
-  holder.scale.set(fit, fit * (bitmap && heading ? .72 : 1), 1);
+  holder.scale.set(fit, fit * (bitmap && heading ? .69 : 1), 1);
   return holder;
 }
 
@@ -113,12 +117,13 @@ const template: TemplateModule = {
       front.add(group);
       return { group, x, y, z };
     }
+    const badge = date ? null : await makeBadge(ctx);
     const labels = [
-      mount(line(textCtx, str(params.left, ''), header, true), 185.7, 96.08, 14),
-      mount(line(textCtx, str(params.right, ''), header, true), 429.5, 96.08, 14),
-      mount(line(textCtx, str(params.label, ''), font, false), 266.9, 247.8, 14),
+      mount(line(textCtx, str(params.left, ''), header, true), 185.7, 96.48, 14),
+      mount(line(textCtx, str(params.right, ''), header, true), 429.5, 96.48, 14),
+      mount(line(textCtx, str(params.label, ''), font, false), 266.55, 248.05, 14),
       mount(count.holder, 256.7, 249.25, 14),
-      mount(date ? date.group : await makeBadge(ctx), 309.5, 96.4, 52),
+      mount(date?.group ?? badge?.object ?? null, 309.5, 96.4, 52),
     ];
     const models = slotModels(ctx);
     const cells: ReturnType<typeof mount>[] = [];
@@ -167,6 +172,7 @@ const template: TemplateModule = {
         });
       },
       dispose() {
+        badge?.dispose();
         models.dispose();
         paper.dispose();
       },

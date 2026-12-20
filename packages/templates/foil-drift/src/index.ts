@@ -62,7 +62,10 @@ const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, scene, stage, params } = ctx;
     const win = overlayWindows(stage.fps, num(params.inDuration, 39 / 60), num(params.hold, 126 / 60), num(params.outDuration, 23 / 60));
-    const k = Math.min(stage.width / 640, stage.height / 360) * num(params.scale, 1);
+    // 峰值时保留两侧背光和地影的空间，避免放大后裁掉外侧护肩。
+    const requested = Math.min(stage.width / 640, stage.height / 360) * num(params.scale, 1);
+    const k = Math.min(requested, stage.width / 548, stage.height / 268);
+    const highlights = num(params.highlights, 1);
     const quad = new THREE.PlaneGeometry(1, 1);
     const shadowMap = shadowTexture(ctx);
     const own: { dispose(): void }[] = [quad, shadowMap];
@@ -89,7 +92,8 @@ const template: TemplateModule = {
       let flare: Material | null = null;
       if (params.glow !== false && piece.px) {
         const grid = rasterFaces(piece.faces, 0, 3, piece.px, HALO.cell, HALO.margin);
-        const map = haloTexture(ctx, blurGrid(grid, HALO.sigma / HALO.cell), HALO.gain);
+        const gain = !piece.tinted ? HALO.gain : piece.slot === 'head' ? 1.02 : piece.slot === 'legs' ? 1.94 : 1.64;
+        const map = haloTexture(ctx, blurGrid(grid, HALO.sigma / HALO.cell), gain);
         const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
         const halo = new THREE.Mesh(quad, mat);
         halo.scale.set(grid.W * grid.cell / 3, grid.H * grid.cell / 3, 1);
@@ -97,7 +101,7 @@ const template: TemplateModule = {
         halo.renderOrder = -1;
         group.add(halo);
         own.push(map, mat);
-        if (piece.tinted) {
+        if (piece.tinted && highlights > 0) {
           const lights = flareTexture(ctx, piece.slot);
           flare = new THREE.MeshBasicMaterial({ map: lights, transparent: true, depthWrite: false });
           const glow = new THREE.Mesh(quad, flare);
@@ -128,9 +132,9 @@ const template: TemplateModule = {
           if (!group.visible) continue;
           group.position.set((ITEMS[index]!.x - 320) * k, (180 - pose.y) * k, 0);
           group.scale.setScalar(pose.scale * k);
-          shadow.scale.set(pose.shadowWidth * 1.25 * k, 25 * pose.scale * k, 1);
+          shadow.scale.set(pose.shadowWidth * 1.15 * k, 23 * pose.scale * k, 1);
           shadowMat.opacity = pose.opacity;
-          if (flare) flare.opacity = 0.91 + 0.09 * Math.cos((frame - 92) * Math.PI / 38);
+          if (flare) flare.opacity = highlights;
         }
       },
       dispose() {

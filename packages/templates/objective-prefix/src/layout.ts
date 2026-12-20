@@ -75,3 +75,17 @@ export function glyphAt(row: ReturnType<typeof rowAt>, start: number) {
   const drop = lerpKeys(row.second ? ACTION_BASELINE : BASELINE, wave);
   return { scaleY: row.scaleY * wave, lift: row.lift + (wave - 1) * height / 2 - drop };
 }
+
+// 参考标题是宽窄混排的大写字，正文等宽。仅校准默认粗体的拉丁大写。
+// 纵向弹跳、任意字体及非拉丁字形仍按运行时墨迹和字宽布局。
+export function capitalSpacing(text: string, second: boolean) {
+  if (text === ' ') return { advance: second ? 4.2 : 5.2, ink: 0 };
+  if (!/^[A-Z]$/u.test(text)) return null;
+  if (second) return { advance: 12.84, ink: 10.9 };
+  const advance = text === 'I' ? 8 : text === 'W' ? 22.1 : text === 'N' ? 18.1 : text === 'C' ? 14 : 16.08;
+  return { advance, ink: advance - 2.2 };
+}
+
+export function exitStretch(scale: number, blur: number, subframe: number) {
+  return scale * (1 - 4 * subframe * blur);
+}

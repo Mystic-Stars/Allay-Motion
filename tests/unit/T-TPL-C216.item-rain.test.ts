@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { refDurations } from '../../packages/templates/_lib/src/ref-track';
-import { RAIN, SEG, dropY, fallTime, makeDrops } from '../../packages/templates/item-rain/src/layout';
+import { FLIGHTS } from '../../packages/templates/item-rain/src/flights';
+import { RAIN, SEG, TAIL, arrangeRain, dropY, fallTime, flightPose, makeDrops, rainAt, rainCapacity, rainTiming } from '../../packages/templates/item-rain/src/layout';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -76,6 +77,42 @@ describe('T-TPL-C216 掉落物阵雨', () => {
         expect(live.length).toBeLessThanOrEqual(pool);
         // 同一格不会同时给两件用
         expect(new Set(drops.map((d, i) => (live.includes(d) ? i % pool : -1 - i))).size).toBe(drops.length);
+      }
+    }
+  });
+
+  it('T-TPL-C216-3 以默认秒数对齐第 1 至 442 帧，尾段不重播也不拉慢', () => {
+    const p = defaultParams(defs, { locale: 'en' });
+    expect(p.tail).toBe(TAIL);
+    const clock = rainTiming(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration), TAIL);
+    expect(clock.duration * 60).toBeCloseTo(467, 8);
+    expect(clock.frame(0.5 / 60)).toBeNull();
+    for (let f = 1; f <= 442; f++) expect(clock.frame(f / 60)).toBeCloseTo(f, 8);
+    const sample = (i: number) => rainAt(FLIGHTS, clock.frame(i / 60), 1, 1);
+    expect(sample(0)).toEqual([]);
+    expect(sample(1).some(d => d.y > 0)).toBe(true);
+    expect(sample(442).some(d => d.y - d.size * 7 / 16 < 360)).toBe(true);
+    for (let f = 443; f <= 467; f++) expect(sample(f)).toEqual([]);
+    const a = sample(90);
+    sample(421);
+    expect(sample(90)).toEqual(a);
+  });
+
+  it('T-TPL-C216-4 第 12 帧无遮挡图腾的格心、边长和加速度，调密后不超池也不打乱遮挡', () => {
+    const at = (f: number) => flightPose(FLIGHTS[0]!, f, 1, 1)!;
+    expect(at(12).x).toBeCloseTo(458.8, 1);
+    expect(at(12).y).toBeCloseTo(298.1, 1);
+    expect(at(12).size).toBeCloseTo(73.36, 2);
+    expect(at(13).y - at(12).y).toBeGreaterThan(at(6).y - at(5).y);
+    expect(arrangeRain(1, () => { throw new Error('标准轨迹不取随机数'); })).toEqual(FLIGHTS);
+    expect(new Set(FLIGHTS.map(t => t[5])).size).toBe(FLIGHTS.length);
+    for (const [density, speed] of [[0.25, 2], [1, 1], [2, 0.5]] as const) {
+      const tracks = arrangeRain(density, lcg(7));
+      const capacity = rainCapacity(tracks, speed);
+      for (let f = 1; f <= 442; f += 3) {
+        const visible = rainAt(tracks, f, speed, 1.5);
+        expect(visible.length).toBeLessThanOrEqual(capacity);
+        expect(visible.every((v, j) => !j || visible[j - 1]!.depth < v.depth)).toBe(true);
       }
     }
   });

@@ -237,6 +237,34 @@
       "controlsMotionBlur": true
     },
     {
+      "key": "density",
+      "type": "number",
+      "label": {
+        "zh-CN": "紫雾背景不透明度",
+        "en": "Violet scene opacity"
+      },
+      "group": "look",
+      "default": 0.99,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "tint",
+      "type": "number",
+      "label": {
+        "zh-CN": "武器染色强度",
+        "en": "Weapon tint"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
       "key": "solid",
       "type": "boolean",
       "label": {
@@ -336,8 +364,8 @@
     {
       "key": "standard",
       "name": {
-        "zh-CN": "透明底",
-        "en": "Transparent"
+        "zh-CN": "紫雾场景",
+        "en": "Violet scene"
       },
       "params": {}
     },

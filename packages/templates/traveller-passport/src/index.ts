@@ -15,7 +15,7 @@ uniform vec3 blank;
 uniform vec4 crop;
 uniform sampler2D photo;
 uniform vec3 tint;
-uniform float k, angle, y;
+uniform float k, angle, x, y;
 uniform vec3 shadowPose;
 uniform sampler2D letters, finePrint;
 uniform float rows;
@@ -25,12 +25,12 @@ float ink(float row, vec2 q, vec2 size) {
   // 采样点限制在本行，避免空白第二行收到上行边缘的墨迹。
   bool fine=row==2.0 || row==3.0 || row==5.0;
   vec2 delta=vec2(0.24)/size;
-  float halfStroke=(row<2.0 ? 0.47 : 0.24)/size.x;
+  float halfStroke=(row<2.0 ? 0.56 : 0.32)/size.x;
   float result=0.0;
   for (int i=0;i<4;i++) {
     vec2 p=uv+delta*vec2(i<2 ? 1.0 : -1.0,i%2==0 ? 1.0 : -1.0);
     if (any(greaterThanEqual(abs(p-0.5),vec2(0.5)))) continue;
-    vec2 at=vec2(p.x,(row+p.y)/rows);
+    vec2 at=vec2(p.x,(row+clamp(p.y,.0125,.9875))/rows);
     if (fine) result+=texture2D(finePrint,at).r;
     else {
       vec2 dx=vec2(halfStroke,0.0);
@@ -53,13 +53,13 @@ float penumbra(float distanceOut, float sigma) {
 }
 void main() {
   vec2 p=vec2(vPos.x,-vPos.y)/fit;
-  vec2 q=rot2(-angle)*(p-vec2(-0.5,y-180.0))/(zoom*k);
-  vec2 b=abs(q)-vec2(59,120);
+  vec2 q=rot2(-angle)*(p-vec2(x-320.0,y-180.0))/(zoom*k);
+  vec2 b=abs(q)-vec2(59.35,120.3);
   float d=length(max(b,0.0))+min(max(b.x,b.y),0.0)-10.7;
   // 入画时上边的投影略宽。停稳后横向比纵向多扩散约 1 像素。
   float enter=1.0-smoothstep(10.0,35.0,f);
   vec2 shadowDistance=abs(q-vec2(shadowPose.z,0.32-1.24*enter+0.75*smoothstep(9.0,12.0,f)*(1.0-smoothstep(18.0,22.0,f))))-vec2(69.7,130.7);
-  float shadow=0.936*penumbra(shadowDistance.x,shadowPose.x)*penumbra(shadowDistance.y,shadowPose.y);
+  float shadow=0.965*penumbra(shadowDistance.x,shadowPose.x)*penumbra(shadowDistance.y,shadowPose.y);
   vec4 c=vec4(0,0,0,shadow);
   if (d<=0.0) {
     float edgeLight=1.0-smoothstep(0.0,75.0,abs(q.x));
@@ -80,6 +80,7 @@ void main() {
     // 整卡等比裁切。空槽透出底板，页脚及姓名不受不透明相片遮挡。
     vec4 pic=picture(q/vec2(139.4,261.4)+0.5);
     col=mix(col,blank,0.08*smoothstep(-120.0,-35.0,q.y)*(1.0-smoothstep(0.0,100.0,q.y)));
+    col*=vec3(0.91,0.98,0.965);
     col=mix(col,pic.rgb,pic.a);
     col=mix(col,vec3(0.002,0.015,0.012),pic.a*0.78*smoothstep(36.0,109.0,q.y));
     if (q.y>112.0) {
@@ -89,12 +90,12 @@ void main() {
     float a=smoothstep(3.0,8.0,f);
     col=mix(col,vec3(1.0),a*max(0.56*ink(2.0,q+vec2(0,113.7),vec2(48,7.2)),ink(0.0,q+vec2(0.1,96.85),vec2(87.4,19.6))));
     col=mix(col,vec3(1.0),a*ink(1.0,q+vec2(0,74),vec2(85,19)));
-    float m=max(0.69*ink(3.0,q-vec2(0.7,81.5),vec2(65.0,6.9)),ink(4.0,q-vec2(0.76,94.75),vec2(67,14.35)));
+    float m=max(0.69*ink(3.0,q-vec2(0.7,81.5),vec2(65.0,6.9)),ink(4.0,q-vec2(0.5,94.75),vec2(67,14.35)));
     col=mix(col,vec3(1.0),m*smoothstep(4.0,10.0,f));
-    float seal=length(q-vec2(55,121));
+    float seal=length(q-vec2(55.9,120.65));
     float stamp=(1.0-smoothstep(3.8,4.3,seal))*mix(0.39,0.9,smoothstep(2.4,3.1,seal));
-    col=mix(col,vec3(0.47),max(0.46*ink(5.0,q-vec2(-31,119.95)+vec2(0.27*(q.y-119.95),0),vec2(57,8.2)),stamp));
-    if (abs(q.x-55.0)<2.4 && abs(q.y-121.0)<0.65) col=vec3(0.03);
+    col=mix(col,vec3(0.47),max(0.68*ink(5.0,q-vec2(-30.15,119.55)+vec2(0.27*(q.y-119.95),0),vec2(57,8.2)),stamp));
+    if (abs(q.x-55.9)<2.4 && abs(q.y-120.65)<0.65) col=vec3(0.03);
     float rim=1.0-smoothstep(-184.0,-65.0,q.x+q.y);
     col+=vec3(0.02,0.25,0.23)*rim*exp(d/3.8);
     col=mix(col,vec3(0.86,1,1),smoothstep(-3.55,-0.95,d)*rim);
@@ -115,6 +116,10 @@ const template: TemplateModule = {
     const letters = makeTextAtlas(ctx, lines.map((text, i) => [2, 3, 5].includes(i) ? '' : text), font);
     const finePrint = makeTextAtlas(ctx, lines.map((text, i) => [2, 3, 5].includes(i) ? text : ''),
       font.family === 'system:sans' ? { ...font, bold: false } : font);
+    for (const atlas of [letters, finePrint]) {
+      atlas.magFilter = ctx.THREE.LinearFilter;
+      atlas.minFilter = ctx.THREE.LinearFilter;
+    }
     const uniforms = {
       fit: { value: Math.min(stage.width / 212, stage.height / 360) },
       zoom: { value: num(params.scale, 1) },
@@ -126,7 +131,7 @@ const template: TemplateModule = {
       tint: { value: linearColor(ctx, params.tint, '#09C6AB') },
       k: { value: 0 },
       angle: { value: 0 }, shadowPose: { value: [21.1, 20.4, 0.53] },
-      y: { value: 0 },
+      x: { value: 0 }, y: { value: 0 },
       letters: { value: letters }, finePrint: { value: finePrint },
       rows: { value: lines.length },
     };
@@ -143,6 +148,7 @@ const template: TemplateModule = {
         uniforms.k.value = p.scale;
         uniforms.angle.value = p.angle;
         uniforms.shadowPose.value = [p.shadowX, p.shadowY, p.shadowShift];
+        uniforms.x.value = p.x;
         uniforms.y.value = p.y;
       },
       dispose() { finePrint.dispose(); letters.dispose(); layer.dispose(); },

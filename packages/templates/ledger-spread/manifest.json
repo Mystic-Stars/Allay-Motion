@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.ledger-spread",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "对页属性簿",
     "en": "Ledger Spread"
@@ -117,11 +117,21 @@
       "key": "item",
       "type": "item",
       "label": {
-        "zh-CN": "展品 1",
-        "en": "Item 1"
+        "zh-CN": "属性页样本",
+        "en": "Ledger specimen"
       },
       "group": "content",
       "default": "minecraft:book"
+    },
+    {
+      "key": "item1",
+      "type": "item",
+      "label": {
+        "zh-CN": "图文展品 1",
+        "en": "Entry 1 item"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_pickaxe"
     },
     {
       "key": "title1",
@@ -265,7 +275,7 @@
         "en": "Item 3"
       },
       "group": "content",
-      "default": "minecraft:ender_chest"
+      "default": "minecraft:mace"
     },
     {
       "key": "title3",

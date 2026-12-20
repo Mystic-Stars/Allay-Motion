@@ -10,6 +10,12 @@
 
 Each grapheme in a custom title gets its own slot and animates as a unit. Choose **Wipes over transparency** to show the footage underneath, or **Wipes over a dark background** to fill those areas with dark green. Both presets show the forest across the full frame during the hold and leave the first and last frames transparent.
 
+## 竖屏和方屏擦幕
+
+竖屏和方屏按实际画高分别计算入场下沿、退场右侧起点到最远角的距离，加上 56.5 的噪声上限和 38 的羽化余量。第 6 帧后延长擦入行程，第 18 帧完全揭开，第 19 帧关闭后处理。第 160 帧后延长擦出行程，第 177 帧已擦完，实底预设此时只剩深绿色底。横屏另校烟幕位置，装备节拍保持不变。
+
+`T-TPL-C302-7` 检查三种画幅的擦幕参数、四角距离、切换前子帧和倒拖。竖屏与方屏修后实拍待复核。
+
 ## 逐帧证据
 
 按 `reference-pts/C302.json` 校验本地原片，按帧号解码到 640 × 360。第 0–179 帧共 180 张，末端为 179/60 秒，分段为 32、119、28 个帧间隔。首帧下方已有小片绿色，成片两端保持透明。入场从画面下方扩散，第 6、10、14 帧非浅灰区域约为 36%、77%、96%。退场从右边和下边向内收拢。第 165、172、175 帧仍可见人物和局部面板。
@@ -25,3 +31,9 @@ Each grapheme in a custom title gets its own slot and animates as a unit. Choose
 draft1 有 181 张，按深灰底初测整幅平均绝对误差 64.08。第 80 帧旧标题过宽，人物头顶约 y=84，原片约 y=56。旧版缺少日文小框、折角与三维碎片，空格提前显示。修订后的定向测试核对上排、图标、空格、头部和首末状态。人物分段标注，四个替代图标分别收紧到投影框并避开角标。待主控实拍复核边线、碎片与绿光、替代装备尺寸、字体和擦幕透明度。实际剪辑软件与声音效果待验。
 
 A 180-frame inventory overlay with a runtime player, four replaceable GUI items and four empty slots. The upper frames, equipment and plus signs have independent timing. The two endpoints are included.
+
+## 2026-12-19 横屏返修
+
+180 帧按序号对照，取同规格空场棋盘合成，R1 整幅 MAE 均值 39.50。以 RGB 绝对差之和 ≥84 计，f10 实拍覆盖 78.8%、参考 68.6%，f168 为 86.1% 和 68.2%。横屏调整擦入速度、下沿与右侧退场中心，保留 f1 和 f178 的曝光。f80 实拍头顶约 y65，参考 y56，略增人物高度并随转头横移。左上林光区 x224–294、y72–102 的绿色均值实拍 246、参考 191，压低林冠高光、加强面板外光与下排浅框，提高默认英文标题笔重。原版装备和皮肤保持可替换，宇航服与定制装备的差异仍在。以上均为修前结果，改后数值、画幅与视觉效果待重拍。
+
+The landscape reveal and exit use separate timings. Frame 178 keeps the final visible haze. Portrait and square wipe limits are preserved.

@@ -2,14 +2,14 @@ import { lerpKeys } from '../../_lib/src/ref-track';
 
 // C184 全幅修复工位：按参考片 347（1280×720、60 fps、234 帧）的帧号量，坐标换成 1920×1080 的像素，原点在画面中心、y 向下。
 // 导出的第 n 帧就是参考片的第 n 帧。
-export const SEG = { inStart: 1, inEnd: 29, outStart: 197, outEnd: 233 };
+export const SEG = { inStart: 1, inEnd: 29, outStart: 197, outEnd: 232 };
 
 /** 锤子可见宽约 188.5 个 720p 像素，沿木柄量得每阶约 12.56。 */
 export const HAMMER = { x: -528.5, y: -188.5, px: 18.84 };
 /** 标题保持原字距，纵向拉至参考片的 52 像素字高。 */
-export const TITLE = { x: -266.5, y: -299.5, size: 9.72 };
+export const TITLE = { x: -266, y: -300, size: 9.72 };
 /** 名字栏：深色外框左上角、尺寸、边宽；名字左边、中线、字号 */
-export const FIELD = { x: -273.5, y: -207.5, w: 1027.5, h: 141.5, edge: 6, textX: -238.5, textY: -135, size: 8.75 };
+export const FIELD = { x: -273.5, y: -207.9, w: 1027.5, h: 142.2, edge: 6, textX: -238.5, textY: -135, size: 8.75 };
 /** 720p 的格子外宽约 114，深边和白边各宽 6–7。物品与角标共享格心。 */
 export const SLOT = 161;
 export const EDGE = 10;
@@ -21,8 +21,8 @@ export const ITEM = 158;
 // 两者以格心为原点，比例独立于图标的透明留边。
 export const BAR = { x: -52, y: 52.5, width: 102, height: 15, lip: 1 };
 export const COUNT = { right: 75, y: 39, size: 8.1 };
-export const PLUS = { x: -268, y: 128, len: 123, thick: 28 };
-export const ARROW = { x0: 132, x1: 264, y: 127, thick: 28, headCols: 8, col: 9.375, unit: 9.4 };
+export const PLUS = { x: -269, y: 127, len: 121.5, thick: 28 };
+export const ARROW = { x0: 132.8, x1: 264, y: 127.5, thick: 28, headCols: 8, col: 9.375, unit: 9.4 };
 
 /** 背景连同界面从画面下面推上来（第 2–29 帧），退场第 198–231 帧往下退出 */
 export function offsetAt(f: number) {
@@ -42,7 +42,7 @@ export function offsetAt(f: number) {
 
 /** 物品弹进格子：从 0.12 长到 1.05 再回 1（三格共用，参考片逐帧量像素数） */
 export function popAt(f: number, frame: number, start: number) {
-  return frame + 1e-6 < start ? 0 : lerpKeys([[0, 0.12], [1, 0.28], [2, 0.46], [3, 0.64], [4, 0.79], [5, 0.93], [6, 1.02], [7, 1.05], [8, 1.04], [10, 1.02], [13, 1]], f - start);
+  return frame + 1e-6 < start ? 0 : lerpKeys([[0, 0.12], [1, 0.28], [2, 0.46], [3, 0.64], [4, 0.79], [5, 0.93], [6, 1.02], [7, 1.05], [8, 1.045], [10, 1.03], [12, 1.012], [13, 1]], f - start);
 }
 /** 受损的工具、修补料、修好的工具弹进来的帧 */
 export const POP_START = [34, 83, 131];
@@ -100,3 +100,14 @@ export const HAMMER_ART = [
   'DHO............',
   'BO.............',
 ];
+
+// 各自的原版图标在纹理内的留白并不对称。格心、耐久和数量的锚点保持独立。
+export const ICONS = [
+  { dx: -1, dy: 3.75, scale: 1.008 },
+  { dx: 0, dy: 4.25, scale: 1.008 },
+  { dx: -.5, dy: 3, scale: 1.013 },
+] as const;
+
+export function armorLight(age: number) {
+  return lerpKeys([[0, .035], [16, .045], [35, .105], [44, .14], [55, .09], [70, .052], [87, .038], [104, .06], [124, .087], [143, .033], [160, .05]], age);
+}

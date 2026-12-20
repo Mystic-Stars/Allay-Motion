@@ -1,7 +1,7 @@
 // C314，参考片 298，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 68, outStart: 121, outEnd: 162 };
+export const SEG = { inStart: 1, inEnd: 68, outStart: 121, outEnd: 161 };
 export const CUES = [27, 80, 126];
 export const RING = { x: -8, step: 10.25, offset: 3 };
 // 白色格心反推的内外半径。两帧格数相同也可能有不同的转角。
@@ -41,7 +41,21 @@ export function rollAngle(f: number, spin: number) {
   return degrees * spin / 18 * Math.PI / 180;
 }
 
-export function pose(f: number, force: number, spin: number) {
+// 参考与实拍同取偏离底图 42 的可见边缘，校正预乘震颤采样后多出的拖尾。
+// 前两项为中心偏移，后两项为宽高增量。只影响方块，白环仍用自己的中心及格距。
+export function edgeCorrection(f: number) {
+  const x = lerpKeys([[13, -0.45], [30, -0.35], [64, 0.2], [80, 0.2], [96, 0], [115, -0.2],
+    [118, 1], [119, 0.5], [120, 0], [121, 2], [122, 2], [123, 0.5], [125, 1.5], [126, -0.5], [127, 2], [128, -0.5], [129, 0]], f);
+  const y = lerpKeys([[13, 0], [24, -0.4], [32, 0.4], [64, 0.5], [80, 0.5], [85, 0],
+    [114, 0], [117, -0.8], [120, -0.5], [121, -1.5], [122, 0], [126, 0], [128, 0.8], [129, 0]], f);
+  const width = lerpKeys([[28, 0], [65, 0.65], [80, 0.6], [90, 0], [112, 0], [116, -1.5],
+    [119, -3], [120, -2], [121, 0], [122, -2], [124, 0.5], [125, -1], [126, -5], [127, -4], [128, -3], [129, 0]], f);
+  const height = lerpKeys([[64, 0], [80, 0.9], [86, 1.8], [112, 2.2], [117, 3.5], [118, 1],
+    [119, 4], [120, 1], [121, -1], [122, 0], [124, 1], [126, -1], [127, 5], [128, 0], [129, 0]], f);
+  return [x, y, width, height];
+}
+
+export function pose(f: number, force: number, spin: number, outputFrame = f) {
   const top = lerpKeys([[12,362],[13,354.4],[14,349.5],[15,343.5],[16,337],[17,329],[18,319],[19,306],
     [20,291],[21,272],[22,251],[23,233],[24,218],[25,205],[26,194],[27,185],[28,177],[29,171],
     [30,164.5],[31,160],[32,156],[34,147],[36,140],[38,135],[40,130],[44,123],[48,118],[52,114],
@@ -68,7 +82,7 @@ export function pose(f: number, force: number, spin: number) {
     [122,0.17],[123,1.64],[124,1.97],[125,1.04],[126,-0.41],[127,1.6],[128,2.1],[129,0],[132,-1.7]], f);
   const boundsY = lerpKeys([[80,0],[96,0.25],[104,0.69],[110,0.62],[114,0.92],[120,1.1],
     [123,0.4],[124,1.17],[125,0],[126,-0.85],[127,-0.96],[128,-0.91],[129,0]], f);
-  const [outer, inner] = RADII[Math.floor(f + 0.5) - 124] ?? [0, 0];
+  const [outer, inner] = RADII[Math.floor(outputFrame + 0.5) - 124] ?? [0, 0];
   const phaseGrid = Math.max(0, Math.min(GRID.length - 1, f - 124));
   const frame = Math.floor(phaseGrid);
   const sample = (k: number) => {
@@ -84,5 +98,5 @@ export function pose(f: number, force: number, spin: number) {
   const vertical = lerpKeys([[128,1],[129,0.88],[130,0.82],[131,0.79],[132,0.64],[132.5,0]], f);
   const smear = lerpKeys([[64,0],[80,0.6],[104,3.8],[114,6.4],[120,10.3],[124,13.6],[128,16],[129,16],[130,9],[131,8],[132,5.2],[133,0]], f);
   return { dx, dy, height, ringGrid, exposure, shrink, vertical, smear, top, expansion, outer, inner, angle, ringAngle,
-    roll: rollAngle(f, spin), boundsX: f < 79 ? 0 : boundsX, boundsY, visible: f >= 12.5 && f < 139.5 };
+    roll: rollAngle(f, spin), boundsX: f < 79 ? 0 : boundsX, boundsY, visible: outputFrame >= 12.5 && outputFrame < 139.5 };
 }

@@ -21,18 +21,19 @@ float box(vec2 p, vec2 h) {
 void main() {
   vec2 p=screen*vec2(640.,360.);
   vec2 q=p-vec2(178.15,157.25);
-  vec3 c=vec3(.896-.131*length((p-vec2(320.,180.))/350.));
+  vec3 c=vec3(.9-.127*length((p-vec2(320.,180.))/350.));
   float discMask=1.-smoothstep(radius-.48,radius+.48,length(q));
   // 在显示颜色之间插值，再转回引擎线性空间，避免盘面中段偏蓝。
   float t=clamp(.5+q.y/(2.*max(1.,radius)),0.,1.);
   vec3 disc=pow(mix(pow(sun,vec3(.454545)),pow(rose,vec3(.454545)),t),vec3(2.2));
+  disc+=vec3(0.,0.,.008)*4.*t*(1.-t);
   // 两行交错的方形网点，中央两排最亮。
   vec2 dotPos=p-vec2(259.9,110.9);
   float row=floor(dotPos.y/14.15+.5);
   dotPos.x+=mod(row,2.)*19.;
   vec2 pixel=mod(dotPos+vec2(19.,7.075),vec2(38.,14.15))-vec2(19.,7.075);
   float spot=1.-smoothstep(1.5,2.45,max(abs(pixel.x),abs(pixel.y)));
-  float density=(1.-smoothstep(43.,89.,abs(p.y-153.)))*.21;
+  float density=(1.-smoothstep(43.,89.,abs(p.y-153.)))*.135;
   disc=mix(disc,vec3(1.),spot*density);
   c=mix(c,disc,discMask);
 
@@ -61,7 +62,7 @@ void main() {
 export const rules = /* glsl */ `
 varying vec2 screen;
 uniform vec3 ink;
-uniform float line, rules, tag, outline, border, note, picture, photoOffset, button;
+uniform float line, rules, tag, outline, border, note, picture, photoOffset, button, matAlpha;
 uniform sampler2D image;
 uniform vec2 startUv, deltaUv;
 uniform bool loaded;
@@ -105,9 +106,18 @@ void main() {
   float photo=box(v,vec2(91.,63.))-4.;
   if(photo<=.8 && picture>0.) {
     vec2 uv=startUv+(v/vec2(190.,134.)+.5)*deltaUv;
-    vec4 tex=texture2D(image,vec2(uv.x,1.-uv.y));
-    c=loaded ? vec3(dot(tex.rgb,vec3(.213,.715,.072))) : ink;
-    a=picture*(loaded ? tex.a*(1.-smoothstep(-.55,.55,photo)) : .32*stroke(photo,.65));
+    float cover=1.-smoothstep(-.55,.55,photo);
+    if(loaded){
+      vec4 tex=texture2D(image,vec2(uv.x,1.-uv.y));
+      c=vec3(dot(tex.rgb,vec3(.213,.715,.072)));
+      a=picture*tex.a*cover;
+    }else{
+      // 空槽只铺中性灰纸，保留标题页的明暗层次，不请求任何图片。
+      vec2 d=(v-vec2(-19.,11.))/vec2(71.,58.);
+      float shade=.39+.15*smoothstep(-30.,92.,v.x)-.16*exp(-dot(d,d))-.05*v.y/67.;
+      c=vec3(shade);
+      a=matAlpha*cover;
+    }
     float k=1.-button;
     float tab=box(v-vec2(50.5+12.*k,54.7),vec2(41.,9.))-3.5;
     if(tab<=.5 && button>0.) {

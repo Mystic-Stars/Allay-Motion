@@ -5,7 +5,7 @@ import { refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { softSilhouette } from '../../_lib/src/soft-silhouette';
 import { itemMap } from '../../_lib/src/split-item';
 import { overlayWindows } from '../../_lib/src/timing';
-import { cueFrames, poseAt, SEG, tallyAt } from './layout';
+import { cueFrames, digitInset, featherAt, poseAt, SEG, tallyAt } from './layout';
 import { numberPanel } from './panel';
 
 const template: TemplateModule = {
@@ -18,16 +18,23 @@ const template: TemplateModule = {
     const feather = id === 'minecraft:feather';
     const handle = await ctx.resources.item(id);
     const map = handle.kind === 'item' ? itemMap(ctx, handle) : null;
-    const silhouette = map ? softSilhouette(ctx, map, 4, 1.8) : null;
+    const silhouette = map ? softSilhouette(ctx, map, 4, feather ? 1.47 : 1.8) : null;
     const root = new THREE.Group();
     const icon = new THREE.Group();
     const panel = numberPanel(ctx);
-    root.add(icon);
+    const layer = feather && map ? ctx.compositions.create({ width: 380, height: 460 }) : null;
+    if (layer) {
+      layer.scene.add(icon);
+      root.add(layer.object);
+      layer.object.matrixAutoUpdate = false;
+    } else {
+      root.add(icon);
+    }
     root.add(panel.object);
     root.scale.setScalar(Math.min(1.5 * num(params.scale, 1), stage.width / 750, stage.height / 590));
     scene.add(root);
     const geo = new THREE.PlaneGeometry(1, 1);
-    const halo = new THREE.MeshBasicMaterial({ color: feather ? 0x7a218c : 0x000000, map: silhouette?.texture ?? null, transparent: true, depthWrite: false });
+    const halo = new THREE.MeshBasicMaterial({ color: feather ? 0x321436 : 0x000000, map: silhouette?.texture ?? null, transparent: true, depthWrite: false });
     const fade = { value: 1 };
     // 使用资源栈的羽毛轮廓。轴和羽片分别着色，其它物品保留原色。
     const material = new THREE.ShaderMaterial({
@@ -44,8 +51,8 @@ const template: TemplateModule = {
           if(tint > 0.5){
             vec2 cell = floor(vUv * 16.0);
             float h = (cell.y + cell.x) / 30.0;
-            vec3 purple = mix(vec3(0.14,0.012,0.32),vec3(0.86,0.05,1.0),h);
-            vec3 gold = mix(vec3(1.0,0.94,0.08),vec3(1.0,0.19,0.02),h);
+            vec3 purple = mix(vec3(0.123,0.017,0.35),vec3(0.79,0.064,1.0),h);
+            vec3 gold = mix(vec3(0.97,0.92,0.12),vec3(0.97,0.20,0.05),h);
             // 羽轴是贴图内的灰色暗纹，沿对角线两侧弯曲。
             c.rgb = c.g < 0.37 ? gold : purple * (0.5 + 0.76*c.g);
           }
@@ -79,13 +86,28 @@ const template: TemplateModule = {
         // 原片首帧仍有羽毛尖，末帧前一帧仍有残影。保护导出首尾整个快门窗口。
         root.visible = Math.min(t, win.duration - t) * stage.fps > 0.5 && pose.scale > 0;
         if (!root.visible) return;
-        icon.position.set(pose.x - (feather ? 10 * pose.scale : 0), 4, 0);
+        if (layer) {
+          const g = featherAt(f);
+          const { object } = layer;
+          object.position.set(g.x, g.y, 0);
+          object.scale.set(g.xx, g.yy, 1);
+          object.updateMatrix();
+          // 矩阵按列存储，两个方向的剪切量彼此独立。
+          object.matrix.elements[1] = g.yx;
+          object.matrix.elements[4] = g.xy;
+          layer.setEffects({ blur: g.blur });
+          layer.setOpacity(pose.itemAlpha);
+        } else {
+          icon.position.set(pose.x, 4, 0);
+        }
         icon.scale.setScalar((feather ? 290 : 280) * pose.scale * (map ? 1 : pose.itemAlpha));
-        fade.value = pose.itemAlpha;
-        halo.opacity = 0.97 * pose.itemAlpha;
-        panel.update(pose, tallyAt(refFrameAt(frameTime(t, stage.fps), win, SEG), start, end));
+        fade.value = layer ? 1 : pose.itemAlpha;
+        halo.opacity = layer ? 0.74 : 0.97 * pose.itemAlpha;
+        panel.update(pose, tallyAt(refFrameAt(frameTime(t, stage.fps), win, SEG), start, end), digitInset(f));
       },
       dispose() {
+        layer?.scene.remove(icon);
+        layer?.dispose();
         panel.dispose();
         geo.dispose();
         halo.dispose();

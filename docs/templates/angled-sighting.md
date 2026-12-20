@@ -34,3 +34,7 @@
 ## English
 
 The place name comes into focus from the left, a violet rule grows from the centre and the caption appears above it. Both lines push in, then dissolve in staggered patches. Edit the two texts and fonts independently, change the tilt, horizontal offset and accent, or use the reverse preset at −12°. At 60 fps the clip spans 247 intervals and 248 frames. The last visible stroke falls on frame 242. Audio cues follow the timing controls.
+
+## 真实资源 r1 返修（2026-12-20）
+
+按参考 F0 合成实拍，248 帧整幅 RGB MAE 均值 1.182，峰值 1.379（F74），固定标题区 [165,485) × [49,84) 均值 17.66。F160 横截面 x180–469，y59 红通道均值参考 85、实拍 113，y63 为 132 与 91。H、E、F 的中横被压在上方，底笔偏暗，题眉横笔过粗。现按运行时七行墨迹查找中横，题眉恢复等高取样，提亮紫色底棱并缩窄线外辉光。F3、242 题名红通道峰值参考 69、54，实拍 83、77，减弱首尾曝光。保留 F3、12、13 的分层显影与 F242 末笔。字形、消隐边和固定区域误差待复拍。

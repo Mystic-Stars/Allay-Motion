@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
-import { CUT, SEG, ICON_SIZE, conveyor } from '../../packages/templates/conveyor-sweep/src/layout';
+import { CUT, SEG, ICON_SIZE, backing, conveyor } from '../../packages/templates/conveyor-sweep/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/conveyor-sweep/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -71,4 +71,24 @@ describe('T-TPL-C229 列阵传送幕', () => {
       for (let f = 55; f < 113; f++) expect(at(f).y).toBeLessThan(at(f + 1).y);
     }
   });
+});
+
+it('T-TPL-C229-7 八枚金锭走完原轨迹，空尾补至 f147，不平移剪辑或滑落声', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  const win = transitionWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(148);
+  expect(win.cutTime * 60).toBeCloseTo(63, 10);
+  for (let f = 1; f <= 146; f++) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 10);
+    if (f >= 128) {
+      expect(backing(f)).toBe(1);
+      for (let j = 0; j < 8; j++) expect(conveyor(f, j, 0, 84).y - ICON_SIZE / 2).toBeGreaterThan(360);
+    }
+  }
+  for (const f of [19, 63, 121, 127]) expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 10);
+  for (const f of [62, 63, 64]) expect(backing(f)).toBe(0);
+  // 最后一枚仅在 f127 快门前半段掠过右下角。
+  const top = (f: number) => conveyor(f, 7, 0, 84).y - ICON_SIZE * 6 / 16;
+  expect(top(127 - 7 / 32)).toBeLessThan(360);
+  expect(top(127)).toBeGreaterThan(360);
 });

@@ -5,7 +5,7 @@ import { coverUv, loadImage } from '../../_lib/src/channel-image';
 import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { scenery } from './scenery';
-import { CUES, noteAt, pose, SEG } from './layout';
+import { CUES, noteAt, photoHeights, pose, SEG } from './layout';
 
 // 所有层在同一圆窗中合成。相纸坐标先反投影再取图，纸纹只出现在留白处。
 const FRAGMENT = `
@@ -14,7 +14,7 @@ varying vec2 vPos;
 uniform sampler2D photo1, photo2, backdrop, atlas, lights;
 uniform vec4 uv1, uv2, uvBg, tracks, introPlane, introCrop;
 uniform vec3 fill1, fill2, accent, notes;
-uniform vec2 loaded;
+uniform vec2 loaded, photoY;
 uniform float blockTitle;
 uniform float fit, zoom, f, aperture, angle, panel;
 vec3 photo(sampler2D tex, vec4 crop, vec2 uv, vec3 empty) {
@@ -115,7 +115,8 @@ void main() {
     vec2 b=p*(1.0-(f-75.0)*vec2(0.00048,0.0003024))+vec2(320,180);
     float shade=texture2D(lights,(b+16.0)/vec2(672,392)).r;
     float haze=fbm(b/vec2(15,22),45u)-0.5;
-    shade=max(0.0,shade+0.043*haze);
+    float corner=(1.-smoothstep(45.,195.,p.x+320.))*(1.-smoothstep(10.,100.,p.y+180.));
+    shade=max(0.0,shade+0.043*haze-.041*corner*smoothstep(120.,310.,f));
     vec3 srgb=vec3(shade,0.0,shade*1.052);
     vec3 bg=mix(srgb/12.92,pow((srgb+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),srgb));
     float opacity=f<50.0 ? opening : 1.0;
@@ -139,8 +140,11 @@ void main() {
     }
   }
   if (f>106.0) {
-    c=over(paper(rot2(0.42+max(0.0,135.0-f)*0.013)*vec2(a.x-tracks.z,r.y-1.0),true,false),c);
-    c=over(paper(rot2(-angle)*vec2(a.x-tracks.y,r.y+1.0),false,false),c);
+    vec2 rear=rot2(0.42+max(0.0,135.0-f)*0.013)*vec2(a.x-tracks.z,a.y-photoY.y);
+    vec2 front=rot2(-angle)*vec2(a.x-tracks.y,a.y-photoY.x);
+    // 空的前窗透出布景，后框的纸边不能横穿窗口。自带透明通道的照片仍正常叠合。
+    if (loaded.x>.5 || abs(front.x)>=79.5 || abs(front.y)>=106.) c=over(paper(rear,true,false),c);
+    c=over(paper(front,false,false),c);
     vec2 b = vec2(a.x-panel,r.y);
     if (abs(b.x)<139.0 && abs(b.y)<162.0) c.rgb=c.rgb*0.206+vec3(0.003,0.0,0.003);
     vec2 edge=abs(b)-vec2(143.5,167.0);
@@ -151,11 +155,16 @@ void main() {
       float mask=1.0-smoothstep(0.12,1.08,abs(border));
       c.rgb=mix(c.rgb,vec3(0.22,0.042,0.22),mask*0.68);
     }
-    c.rgb=title(b+vec2(0,103),c.rgb,false);
+    c.rgb=title(b+vec2(1.,103.),c.rgb,false);
     for (int i=0;i<6;i++) {
       float w = i==0 ? 162.0 : i==1 ? 181.0 : i==2 ? 156.0 : i==3 ? 144.0 : i==4 ? 197.0 : 112.0;
-      vec2 uv=(b-vec2(0.0,-30.0+float(i/2)*46.0+float(i%2)*14.0))/vec2(w,12.0)+0.5;
-      float k=smoothstep(0.0,0.27,1.27*notes[i/2]-0.5*(uv.x+float(i%2)));
+      float second=float(i%2);
+      float y=-29.5+float(i/2)*46.0+second*14.;
+      vec2 uv=(b-vec2(0.,y))/vec2(w-1.,10.7)+.5;
+      float age=notes[i/2]-(.49*uv.x+.39*second);
+      float k=smoothstep(0.,.12,age);
+      // 字脚先落下，随后向上长高。每行的下沿保持不动。
+      uv.y=1.-(1.-uv.y)/max(.01,smoothstep(0.,.28,age));
       vec3 tint=i==1 && uv.x>0.55 ? vec3(1,0,0) : i==3 && uv.x>0.2 ? vec3(0.2,1,0) : i==5 ? vec3(1,0.75,0.05) : vec3(1.0);
       c.rgb=mix(c.rgb,tint,k*ink(3+i,uv));
     }
@@ -196,6 +205,7 @@ const template: TemplateModule = {
     const uniforms = {
       lights: { value: lights },
       loaded: { value: [Number(!!a), Number(!!b)] },
+      photoY: { value: new THREE.Vector2() },
       blockTitle: { value: Number(lines[1] === 'GOLEM' && heading.family === 'minecraft:default' && !heading.italic && !heading.bold && !heading.strikethrough) },
       atlas: { value: atlas }, photo1: { value: a?.texture ?? null }, photo2: { value: b?.texture ?? null }, backdrop: { value: bg?.texture ?? null },
       uv1: { value: coverUv(a?.aspect ?? 1, 148 / 170) }, uv2: { value: coverUv(b?.aspect ?? 1, 148 / 170) }, uvBg: { value: coverUv(bg?.aspect ?? 1, stage.width / stage.height) },
@@ -219,6 +229,8 @@ const template: TemplateModule = {
         uniforms.f.value = f;
         uniforms.aperture.value = p.iris;
         uniforms.angle.value = p.angle;
+        const heights = photoHeights(f);
+        uniforms.photoY.value.set(heights.front, heights.rear);
         uniforms.panel.value = p.panel;
         uniforms.introPlane.value = [p.slope, p.bottom, p.baseline, p.outline];
         uniforms.tracks.value = [p.top, p.front, p.back, 0];

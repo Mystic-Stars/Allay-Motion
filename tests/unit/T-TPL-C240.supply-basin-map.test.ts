@@ -7,6 +7,9 @@ import template from '../../packages/templates/supply-basin-map/src/index';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
+import { frameCount } from '../../packages/engine/src/frames';
+import { coastOffset } from '../../packages/templates/supply-basin-map/src/terrain';
+import { portraitSkin } from '../../packages/templates/supply-basin-map/src/portrait';
 import { CENTERS, SEG, pose, firstFrame, portraitPose } from '../../packages/templates/supply-basin-map/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/supply-basin-map/manifest.json', import.meta.url), 'utf8')));
@@ -127,5 +130,31 @@ describe('T-TPL-C240 岛城头像环', () => {
         }
       }
     }
+  });
+
+  it('T-TPL-C240-5 默认 292 帧含完整进出场、最后纸边和尾部空场', () => {
+    const p = defaultParams(defs, { locale: 'en' });
+    const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+    expect(frameCount(win.duration, 60)).toBe(292);
+    const at = (n: number) => pose(refFrameAt(n / 60, win, SEG));
+    for (const n of [3, 4, 10, 26, 54, 91, 245, 259, 266, 267, 290]) {
+      expect(timeAtRef(n, win, SEG) * 60).toBeCloseTo(n, 8);
+    }
+    expect([0, 2, 3, 4, 265, 266, 267, 291].map(n => at(n).visible)).toEqual([false, false, true, true, true, true, false, false]);
+    expect([4, 10, 54, 245, 259, 266].map(n => Math.round(at(n).y))).toEqual([342, 254, 0, 0, 85, 340]);
+    for (let n = 267; n < 292; n++) expect(at(n).visible).toBe(false);
+  });
+
+  it('T-TPL-C240-6 只校正远岸，皮肤可缺省或关闭', async () => {
+    expect(coastOffset(0, 0)).toEqual({ dx: 0, dy: 0 });
+    expect(coastOffset(-220, -120).dx).toBe(5);
+    expect(coastOffset(200, -100).dx).toBe(-6);
+    const ctx = {
+      params: { variedSkins: true },
+      resources: { texture: async (id: string) => id.endsWith('/alex') ? {} : null },
+    } as unknown as SetupContext;
+    expect(await portraitSkin(ctx, 0)).toBe('minecraft:entity/player/slim/alex');
+    expect(await portraitSkin(ctx, 1)).toBeNull();
+    expect(await portraitSkin({ ...ctx, params: { variedSkins: false } }, 0)).toBeNull();
   });
 });

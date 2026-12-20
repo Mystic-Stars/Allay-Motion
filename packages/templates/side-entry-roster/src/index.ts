@@ -1,6 +1,6 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { bool, num, rgbOf, str } from '../../_lib/src/gui-kit';
-import { pose, teamX } from './layout';
+import { pose, teamX, TITLE_CENTER } from './layout';
 import { FACE_SIZE, roster } from './roster';
 
 const template: TemplateModule = {
@@ -18,14 +18,14 @@ const template: TemplateModule = {
       const team = r.group(teamX(index, right, gap), 0, 0, strip);
       const title = index === 3 ? str(params.team, 'Team Main') : prefix ? `${prefix} ${index + 1}` : '';
       r.frame(team, step, color);
-      r.label(team, title, 104, 4, 282, color);
+      r.label(team, title, TITLE_CENTER.y, 4, 282, color, TITLE_CENTER.x);
       const faces = await Promise.all(Array.from({ length: 4 }, (_, j) => (
-        r.head(team, `skin${j + 1}`, (j - 1.5) * step, 35)
+        r.head(team, `skin${j + 1}`, (j - 1.5) * step, 35, index, j)
       )));
       return { team, faces };
     }));
     const target = teams[3]!;
-    const newcomer = await r.head(target.team, 'skin', step / 2, 85);
+    const newcomer = await r.head(target.team, 'skin', step / 2, 85, 3, 2);
     if (bool(params.showName, false)) {
       r.label(newcomer, str(params.member, ''), 84, 2.25, step - 10, '#444444');
     }

@@ -1,7 +1,7 @@
 // C318，参考片 155，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 36, outStart: 489, outEnd: 516 };
+export const SEG = { inStart: 1, inEnd: 36, outStart: 489, outEnd: 515 };
 export const CUES = [13];
 export function pose(f: number) {
   // 按 y=25–68 的最右暗像素量到第 37 帧，坐标取右侧开区间。
@@ -29,4 +29,15 @@ export function noteLines(text: string) {
   const space = glyphs.lastIndexOf(' ', middle + 2);
   const index = space >= middle - 3 ? space : middle;
   return [glyphs.slice(0, index).join(''), glyphs.slice(index).join('').trimStart()];
+}
+
+// 外轮廓按输出帧定位，字面在运动方向上取曝光区间。关快门时只画当前字面。
+export function noteSample(f: number, frame: number, blur: boolean) {
+  const n = Math.round(frame * 1e8) / 1e8;
+  const center = pose(n);
+  const shift = blur ? pose(f).right - center.right : 0;
+  const exposure = blur && Math.abs(shift) > 1e-7
+    ? (pose(n + 0.25).right - pose(n - 0.25).right) / 2
+    : 0;
+  return { ...center, shift, exposure };
 }

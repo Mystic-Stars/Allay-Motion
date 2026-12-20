@@ -8,7 +8,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { createGui, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import {
-  ARROW, ARROW_COLS, arrowBlue, arrowDrainAt, arrowFillAt, CUES, CURSOR_SHOW, cursorAlphaAt, cursorAt, cursorTiltAt, ITEM, itemRiseAt, itemSlideAt, PANEL, panelOffsetAt, pressAt,
+  ARROW, ARROW_COLS, arrowBlue, arrowDrainAt, arrowFillAt, CUES, CURSOR_SHOW, cursorAlphaAt, cursorAt, cursorTiltAt, iconPose, ITEM, itemRiseAt, itemSlideAt, PANEL, panelOffsetAt, pressAt,
   RESULT_FROM, resultRiseAt, SEG, SLOT, SLOTS, STATION, U,
 } from './layout';
 
@@ -45,7 +45,7 @@ const template: TemplateModule = {
     const keep = <T extends { dispose(): void }>(x: T) => (own.push(x), x);
 
     // ---- 面板：黑边、左上白斜面、右下深斜面、浅灰底，四角按参考片圆一格 ----
-    const fill = hexOf(params.panelColor, '#C6C6C6');
+    const fill = hexOf(params.panelColor, '#C5C5C5');
     const panel = keep(gui.quads(12 + 5 * (SLOTS.length + 1), null, -60));
     let n = 0;
     const r = (x: number, y: number, w: number, h: number, c: string) => { panel.rect(n, x, y, w, h); panel.color(n++, c); };
@@ -91,10 +91,12 @@ const template: TemplateModule = {
       return { a, b, height };
     };
     const blueOf = Array.from({ length: ARROW_COLS }, (_, c) => rgbHex(arrowBlue(c)));
-    const drawArrows = (blueFrom: number, blueTo: number) => {
+    const drawArrows = (f: number) => {
+      const blueFrom = arrowDrainAt(f);
       const len = ARROW.tail - ARROW.tip;
       arrows.forEach((q, side) => {
         const dir = side === 0 ? 1 : -1;
+        const blueTo = arrowFillAt(f, side === 1);
         for (let c = 0; c < ARROW_COLS; c++) {
           const { a, b, height } = colGeom(c);
           // 沿箭头从尾量的长度 [a, b]，蓝色段是 [blueFrom, blueTo]·len
@@ -117,14 +119,17 @@ const template: TemplateModule = {
     };
 
     // ---- 物品 ----
-    const items: InstanceType<typeof THREE.Object3D>[] = [];
     const icon = async (key: string, fallback: string, size: number, glint?: boolean) => {
       const id = str(params[key], fallback).trim();
       const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
       if (!handle) return null;
       const holder = new THREE.Group();
       const obj = handle.single({ view: 'gui', ...(glint === undefined ? {} : { glint }) });
-      obj.scale.setScalar(size);
+      const pose = iconPose(key, id);
+      const width = size * pose.scale;
+      obj.scale.set(width * pose.mirror, width, width);
+      obj.position.set(pose.x, pose.y, 0);
+      obj.rotation.z = pose.angle * Math.PI / 180;
       holder.add(obj);
       return holder;
     };
@@ -132,14 +137,13 @@ const template: TemplateModule = {
     const left = await icon('book', 'minecraft:enchanted_book', ITEM);
     const right = await icon('target', 'minecraft:crossbow', ITEM);
     const result = await icon('result', 'minecraft:crossbow', ITEM, glintResult);
-    // 仅补偿默认图标的透明留边。第 140 帧小格内可见宽度由 86 调至约 100。
+    // 铁砧图标在资源栈视图中有透明留边。
     const stationSize = str(params.station, 'minecraft:anvil').trim() === 'minecraft:anvil' ? 140 : STATION.icon;
     const station = await icon('station', 'minecraft:anvil', stationSize);
     const placed = [{ obj: left, s: SLOTS[0]! }, { obj: right, s: SLOTS[2]! }, { obj: result, s: SLOTS[1]! }];
     for (const { obj, s } of placed) {
       if (!obj) continue;
       gui.put(obj, s.x, s.y, 4);
-      items.push(obj);
       // 三件放进格子的物品要被格子裁掉：放到遮罩之后画
       obj.traverse((o) => {
         o.renderOrder = 10;
@@ -184,6 +188,19 @@ const template: TemplateModule = {
     cursor.renderOrder = 20;
     gui.put(cursor, 0, 0, 100);
 
+    // 原片快速滑动时明暗交界更宽，按这一帧的位移补足纵向扩散，静止时关闭。
+    const span = { value: 0 };
+    const blur = params.motionBlur === false ? null : ctx.post(`
+      uniform float span;
+      vec4 post(vec2 uv) {
+        vec4 c = vec4(0.);
+        for (int i = -4; i <= 4; ++i) {
+          vec2 q = uv + vec2(0., float(i) * span / 9.);
+          if (q.y >= 0. && q.y <= 1.) c += texture(sceneColor, q);
+        }
+        return c / 9.;
+      }`, { span });
+
     // ---- 声音 ----
     if (left || right) clock.cue(CUES.items, 'placeSound', 'placeVolume');
     clock.cue(CUES.click, 'clickSound', 'clickVolume');
@@ -194,18 +211,24 @@ const template: TemplateModule = {
       update(t) {
         const { f, frame, visible } = clock.sample(t);
         const off = panelOffsetAt(f);
+        if (blur) {
+          const half = 0.5 / stage.fps;
+          const travel = panelOffsetAt(clock.sample(t + half).f) - panelOffsetAt(clock.sample(t - half).f);
+          span.value = Math.abs(travel) * fit * .82 / stage.height;
+          blur.enabled = visible && span.value * stage.height > 2;
+        }
         gui.root.visible = visible && off < 1500;
         gui.root.position.y = -off * fit;
 
         // 两件原料：先升进来，合成时往中间滑出
         const rise = itemRiseAt(f), slide = itemSlideAt(f);
-        if (left) { left.position.set(SLOTS[0]!.x + slide, -(SLOTS[0]!.y + rise), 4); left.visible = frame >= 77 && slide < ITEM; }
-        if (right) { right.position.set(SLOTS[2]!.x - slide, -(SLOTS[2]!.y + rise), 4); right.visible = frame >= 77 && slide < ITEM; }
+        if (left) { left.position.set(SLOTS[0]!.x + slide, -(SLOTS[0]!.y + rise), 4); left.visible = frame + 1e-6 >= 77 && slide < ITEM; }
+        if (right) { right.position.set(SLOTS[2]!.x - slide, -(SLOTS[2]!.y + rise), 4); right.visible = frame + 1e-6 >= 77 && slide < ITEM; }
         if (result) { result.position.set(SLOTS[1]!.x, -(SLOTS[1]!.y + resultRiseAt(f)), 4); result.visible = frame + 1e-6 >= RESULT_FROM; }
         if (station) station.scale.setScalar(pressAt(f));
 
         // 箭头：先从尾到尖变蓝，点下去后从尾变回白
-        drawArrows(arrowDrainAt(f), arrowFillAt(f));
+        drawArrows(f);
 
         const c = cursorAt(f);
         cursor.visible = frame >= CURSOR_SHOW.from && frame < CURSOR_SHOW.to;

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.pennant-odometer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"旗边记数","en":"Pennant Odometer"},
   "description": {"zh-CN":"尖角挂旗从上方落下，横杆上的数字逐帧递增。","en":"A pointed pennant drops into view as the number above it counts up."},
   "license": "MIT",
@@ -15,6 +15,7 @@
     {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
   ],
   "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
     {"key":"start","type":"integer","label":{"zh-CN":"初值","en":"Start"},"group":"content","default":0,"min":0,"max":999},
     {"key":"end","type":"integer","label":{"zh-CN":"终值","en":"End"},"group":"content","default":100,"min":0,"max":999},
     {"key":"title","type":"text","label":{"zh-CN":"标题","en":"Title"},"group":"content","maxLength":40,"default":"","hint":{"zh-CN":"留空显示纹章","en":"Leave blank to show the emblem"}},

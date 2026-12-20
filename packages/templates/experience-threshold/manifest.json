@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.experience-threshold",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"经验越级条","en":"Experience Threshold"},
   "description": {"zh-CN":"粉紫色分段条从晶体后展开，可显示每次升级后的剩余经验。","en":"A segmented bar unfolds behind a gem and can track experience across levels."},
   "license": "MIT",

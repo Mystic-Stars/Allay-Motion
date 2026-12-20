@@ -70,8 +70,8 @@
       },
       "group": "content",
       "default": {
-        "zh-CN": "旅人发言",
-        "en": "THE SPEAKER"
+        "zh-CN": "旅人的试炼",
+        "en": "そのテスト"
       },
       "maxLength": 48
     },
@@ -98,8 +98,8 @@
       },
       "group": "content",
       "default": {
-        "zh-CN": "携手面对下一次挑战",
-        "en": "Together we face the next challenge"
+        "zh-CN": "信任、决心与协作，让我们携手面对旅途中的每一次挑战。",
+        "en": "A true test of trust, resolve and teamwork."
       },
       "maxLength": 48
     },
@@ -112,8 +112,8 @@
       },
       "group": "content",
       "default": {
-        "zh-CN": "远行者",
-        "en": "TRAVELLER"
+        "zh-CN": "旅人之志",
+        "en": "旅人の志"
       },
       "maxLength": 48
     },
@@ -159,6 +159,19 @@
       "group": "look",
       "default": true,
       "controlsMotionBlur": true
+    },
+    {
+      "key": "skyOpacity",
+      "type": "number",
+      "label": {
+        "zh-CN": "天空不透明度",
+        "en": "Sky opacity"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
     },
     {
       "key": "solid",
@@ -260,8 +273,8 @@
     {
       "key": "standard",
       "name": {
-        "zh-CN": "透明底",
-        "en": "Transparent"
+        "zh-CN": "云幕",
+        "en": "Cloud reveal"
       },
       "params": {}
     },
@@ -273,6 +286,16 @@
       },
       "params": {
         "solid": true
+      }
+    },
+    {
+      "key": "clear",
+      "name": {
+        "zh-CN": "透明底",
+        "en": "Transparent"
+      },
+      "params": {
+        "skyOpacity": 0
       }
     }
   ],

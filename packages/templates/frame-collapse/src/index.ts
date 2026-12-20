@@ -122,11 +122,14 @@ const template: TemplateModule = {
         if (!on) return;
         panel.scale.set(pose.width * scale, pose.height * scale, 1);
         panel.rotation.z = pose.angle;
-        shadowMat.opacity = pose.cover ? 0.22 : 0.25;
+        shadowMat.opacity = pose.cover ? 0.21 : 0.22;
         const smear = Math.min(1.12, pose.smear / pose.width);
         slot.mesh.visible = content.visible = !pose.cover;
         slot.uniforms.smear.value = smear;
         cover.mesh.visible = frame < SHATTER_FRAME + 8;
+        // 破裂时内格另起缩放，残留盖板延续原来的宽度。
+        const span = pose.cover ? 1.6 : 1.6 * panelAt(SHATTER_FRAME - 1).width / pose.width;
+        cover.mesh.scale.set(span, pose.cover ? span : span / 1.018, 1);
         cover.uniforms.smear.value = pose.cover ? smear : 0;
         cover.uniforms.fragmentAge.value = frame - SHATTER_FRAME;
         const stageMap = cracks[crackStage(frame)];

@@ -20,7 +20,8 @@ describe('T-TPL-C247 渐墨跳字', () => {
       const durations = refDurations(SEG);
       expect(values).toMatchObject(durations);
       const seconds = durations.inDuration + durations.hold + durations.outDuration;
-      expect(seconds * 60).toBeCloseTo(192);
+      expect(SEG.outEnd).toBe(192);
+      expect(seconds * 60).toBeCloseTo(193, 8);
       for (const preset of manifest.presets!) {
         const input = { ...values, ...preset.params };
         expect(sanitizeParams(defs, input)).toEqual(input);
@@ -74,5 +75,21 @@ describe('T-TPL-C247 渐墨跳字', () => {
       line: 'Custom Text', font: { family: 'minecraft:default', bold: true },
       top: '#F1B808', bottom: '#EF9007', sound: null,
     });
+  });
+
+  it('T-TPL-C247-5 首字在第 3 帧曝光，末帧保留字面后再补一帧透明', () => {
+    const d = refDurations(SEG);
+    const w = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+    expect(timeAtRef(192, w, SEG) * 60).toBeCloseTo(192, 8);
+    expect(w.duration - timeAtRef(192, w, SEG)).toBeCloseTo(1 / 60, 10);
+    for (const [index, first] of [[0, 3], [7, 24], [10, 33]] as const) {
+      expect(glyphPose(first - .75, index, 11, 14).alpha).toBe(0);
+      expect(glyphPose(first - .2, index, 11, 14).alpha).toBeGreaterThan(.43);
+      expect(glyphPose(first, index, 11, 14).scale).toBeCloseTo(.2);
+    }
+    const end = glyphPose(192, 10, 11, 14);
+    expect(end).toMatchObject({ alpha: 1, dy: 0, scale: 1 });
+    expect(Math.round(195.8 - 7 * 5.29 * end.heightFactor)).toBe(158);
+    expect(sample(192)).toEqual(sample(108));
   });
 });

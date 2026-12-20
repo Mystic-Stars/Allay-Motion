@@ -9,7 +9,7 @@ import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-tra
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/ten-day-strip/src/index';
 import {
-  AXIS, dayCell, DAYS, FRONT, pagePose, project, SEG, stampScale, stripScale,
+  AXIS, dayCell, DAYS, FRONT, pagePose, pageTravel, project, RINGS, SEG, stampScale, stripScale,
 } from '../../packages/templates/ten-day-strip/src/track';
 
 const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
@@ -106,4 +106,15 @@ describe('T-TPL-C234 十日打卡', () => {
     expect(numbers[9]!.object.matrixWorld.elements[12]).toBeCloseTo((3.5 + 2 * 57.73 + 25.3) * fit);
     instance.dispose?.();
   });
+});
+
+it('T-TPL-C234-6 装订环对齐两端和中点，拖影只随对应纸页变化', () => {
+  const xs = Array.from({ length: 15 }, (_, i) => 323.5 + (i - 7) * RINGS.pitch);
+  expect(xs.map(Math.round)).toEqual([173, 195, 216, 238, 259, 281, 302, 324, 345, 366, 388, 409, 431, 452, 474]);
+  expect(AXIS + RINGS.top).toBeCloseTo(76.12);
+  expect(AXIS + RINGS.bottom).toBeCloseTo(92.23);
+  expect(pageTravel(21, 0).height).toBeGreaterThan(9);
+  expect(pageTravel(41, FRONT)).toEqual(pageTravel(21, 0));
+  expect(pageTravel(47, FRONT).height).toBeLessThan(0);
+  expect(pageTravel(101, FRONT)).toEqual({ height: 0, flare: 0 });
 });

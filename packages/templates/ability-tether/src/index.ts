@@ -1,8 +1,9 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { enchantmentFont } from '../../_lib/src/enchantment-book';
+import { materialCopies } from '../../_lib/src/material-copies';
 import { showcase } from '../../_lib/src/showcase';
-import { aperture, clamp, exitCenter, panelAt, SEG, staffAt } from './layout';
+import { aperture, clamp, exitCenter, panelAt, rodAt, SEG, staffAt } from './layout';
 import { defaultInk, lettering } from './heading';
 import { crystal, SIGIL } from './crystal';
 import { MASK, PANEL, WALL } from './surface';
@@ -24,8 +25,37 @@ const template: TemplateModule = {
     left.add(ink.object);
     const staff = s.group(0, 0, 0, left);
     const original = params.crystalArt === true && params.item === 'minecraft:blaze_rod';
-    const model = original ? crystal(ctx, s, frame) : await s.item(staff, 'item', 224, true);
+    const rod = !original && params.item === 'minecraft:blaze_rod'
+      ? await ctx.resources.item('minecraft:blaze_rod', { optional: true }) : null;
+    const model = original ? crystal(ctx, s, frame) : rod ? s.group(0, 0, 0, staff) : await s.item(staff, 'item', 224, true);
     if (original) staff.add(model);
+    const flash = { value: 0 };
+    if (rod) {
+      const item = rod.single({ view: 'model' });
+      item.scale.setScalar(224);
+      item.rotation.z = Math.PI / 4;
+      model.add(item);
+      // 只调本次展品实例。保留原物品的 UV、厚度、透明度以及资源包明暗。
+      s.keep(materialCopies(ctx.THREE, item, material => {
+        const before = material.onBeforeCompile.bind(material);
+        const key = material.customProgramCacheKey();
+        material.onBeforeCompile = (shader, renderer) => {
+          before(shader, renderer);
+          shader.uniforms.rodFlash = flash;
+          shader.fragmentShader = 'uniform float rodFlash;\n' + shader.fragmentShader.replace('#include <colorspace_fragment>', `
+            #ifdef USE_MAP
+              float t=clamp(.5*(vMapUv.x+vMapUv.y),0.,1.);
+              vec3 hue=mix(vec3(.57,.36,.35),vec3(1.,.84,.39),smoothstep(.19,.56,t));
+              hue=mix(hue,vec3(.72,.14,.88),smoothstep(.69,.83,t));
+              float light=dot(gl_FragColor.rgb,vec3(.24,.68,.08));
+              gl_FragColor.rgb=mix(gl_FragColor.rgb,hue*(.17+.94*light),.84);
+              gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.98,.94,1.),rodFlash*.88);
+            #endif
+            #include <colorspace_fragment>`);
+        };
+        material.customProgramCacheKey = () => `${key}|tether-rod`;
+      }));
+    }
     const text = str(params.title, '').trim();
     const title = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text), part => part.segment);
     const pitch = Math.min(17.25, 320 / Math.max(1, title.length));
@@ -55,7 +85,7 @@ const template: TemplateModule = {
       const spark = s.keep(s.quads(1, null, 6));
       right.add(spark.object);
       const body = str(params['detail' + suffix], '');
-      const label = s.label(group, 'ability' + suffix, -64, -80, 1.23, 128, '#FFFFFF', 'left');
+      const label = s.label(group, 'ability' + suffix, -64.5, -79.5, 1.19, 128, '#FFFFFF', 'left');
       const detail = s.label(group, 'detail' + suffix, -64, -58, 1.05, 128, '#FEECCB', 'left');
       const emblem = params.crystalArt === true && params['icon' + suffix] === (second ? 'minecraft:soul_lantern' : 'minecraft:amethyst_shard');
       const icon = emblem ? s.plane(group, 75, 75, 0, SIGIL, { side: { value: Number(second) } })
@@ -80,7 +110,7 @@ const template: TemplateModule = {
       duration: s.duration, cutTime: null, dispose: s.dispose,
       update(t) {
         const { f, visible } = s.sample(t);
-        s.root.visible = visible && f >= 11 && f < 319;
+        s.root.visible = visible && f > 9.5 && f < 318.5;
         frame.value = f; radius.value = aperture(f); closing.value = f >= 274;
         const pose = staffAt(f);
         staff.visible = pose.scale > 0;
@@ -90,7 +120,12 @@ const template: TemplateModule = {
         staff.position.y = 180 - pose.y;
         staff.scale.setScalar(pose.scale);
         staff.rotation.z = (pose.angle - 90) * Math.PI / 180;
-        model.rotation.set(0, pose.spin * Math.PI / 180, original ? 0 : Math.PI / 4);
+        model.rotation.set(0, pose.spin * Math.PI / 180, original || rod ? 0 : Math.PI / 4);
+        if (rod) {
+          const look = rodAt(f);
+          model.scale.set(look.width, look.height, look.depth);
+          flash.value = look.flash;
+        }
         const bar = (i: number, x: number, y: number, w: number, h: number, p: number) => {
           ink.rect(i, x, y, w > 3 ? w * p : w, h > 3 ? h * p : h);
           ink.color(i, i < 4 ? '#D7912B' : '#EB5CCE', p > 0 ? 1 : 0);
@@ -108,7 +143,7 @@ const template: TemplateModule = {
         letters.forEach(({ holder, line: glyph }, i) => {
           const age = f - 27 - 25 * i / Math.max(1, letters.length - 1);
           glyph.setOpacity(clamp(age / 6));
-          holder.position.y = 103 - 32 * (1 - clamp(age / 10)) + 11 * Math.sin(Math.PI * clamp((age - 7) / 30));
+          holder.position.y = 103 - 32 * (1 - clamp(age / 10)) + 11 * Math.sin(Math.PI * clamp((age - 7) / 26));
           holder.rotation.z = -0.85 * (1 - clamp(age / 11)) + 0.2 * Math.sin(Math.PI * clamp((age - 7) / 25));
         });
         for (const poseCard of cards) poseCard(f);

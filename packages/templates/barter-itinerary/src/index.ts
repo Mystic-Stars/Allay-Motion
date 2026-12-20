@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { createGui, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CUES, SEG, pose } from './layout';
+import { CUES, SEG, iconCenters, iconVisibility, pose } from './layout';
 import { ribbon } from './ribbon';
 import { materialCopies } from '../../_lib/src/material-copies';
 
@@ -24,6 +24,29 @@ function emeraldLight(material: Material) {
     `);
   };
   material.customProgramCacheKey = () => `${key}|barter-emerald`;
+}
+
+// 只在末件原版图腾的材质副本上重映射金色明暗与绿眼，保留资源栈的纹理、轮廓和高光。
+function roseTotem(material: Material) {
+  const key = material.customProgramCacheKey();
+  const before = material.onBeforeCompile.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
+      #include <color_fragment>
+      vec3 tone = sRGBTransferOETF(diffuseColor).rgb;
+      float gold = smoothstep(.018,.18,tone.r-tone.b);
+      float eye = smoothstep(.08,.31,tone.g-tone.r);
+      float lift = smoothstep(.74,1.,tone.r);
+      vec3 rose = vec3(tone.r-.045+.022*lift,
+        tone.g-.26-.12*smoothstep(.25,.73,tone.g)+.09*smoothstep(.85,1.,tone.g),
+        tone.b+.17*(1.-smoothstep(.23,.54,tone.b)));
+      vec3 lime = tone + vec3(.34-.18*tone.r,.075,-.24);
+      tone = mix(mix(tone,rose,gold),lime,eye);
+      diffuseColor.rgb = sRGBTransferEOTF(vec4(clamp(tone,0.,1.),1.)).rgb;
+    `);
+  };
+  material.customProgramCacheKey = () => key + '|barter-rose';
 }
 
 const template: TemplateModule = {
@@ -51,22 +74,29 @@ const template: TemplateModule = {
       return obj;
     }
     const [first, last] = await Promise.all([icon('first'), icon('last')]);
-    const light = p.first === 'minecraft:emerald' ? materialCopies(ctx.THREE, first, emeraldLight) : null;
+    const gem = p.first === 'minecraft:emerald';
+    const idol = p.last === 'minecraft:totem_of_undying';
+    const light = gem ? materialCopies(ctx.THREE, first, emeraldLight) : null;
+    const rose = idol && p.roseTotem === true ? materialCopies(ctx.THREE, last, roseTotem) : null;
     return {
       duration: win.duration,
       update(t) {
         const f = refFrameAt(t, win, SEG);
-        gui.root.visible = t > win.in.start && t < win.out.end;
+        const frame = refFrameAt(Math.round(t * stage.fps) / stage.fps, win, SEG);
+        const visible = iconVisibility(frame);
+        gui.root.visible = visible.first && Math.min(t, win.duration - t) * stage.fps > .5;
         const a = pose(f);
+        const { start, end } = iconCenters(f, gem, idol);
         // 竖幅只延伸靠近画外的行程，保留停留位置和白线的相对比例。
-        const startY = a.start + extra * (Math.max(0, (a.start - 112) / 290) - Math.max(0, (64 - a.start) / 106));
-        const endY = a.end + extra * Math.max(0, (a.end - 300) / (f < SEG.outStart ? 112 : 100));
+        const startY = start + extra * (Math.max(0, (start - 112) / 290) - Math.max(0, (64 - start) / 106));
+        const endY = end + extra * Math.max(0, (end - 300) / (f < SEG.outStart ? 112 : 100));
         first.position.set(a.x, 180 - startY, 6);
-        last.visible = f > 88 && f < 277;
+        last.visible = visible.last;
         last.position.set(a.x, 180 - endY, 6);
-        path.update(a.line, a.dx, a.dy + extra * a.dy / 224, a.arrow, a.opacity);
+        path.update(frame < 35 - 1e-6 || frame >= 297 - 1e-6 ? 0 : a.line, a.dx, a.dy + extra * a.dy / 224,
+          frame < 91 - 1e-6 || frame >= 262 - 1e-6 ? 0 : a.arrow, a.opacity);
       },
-      dispose() { light?.dispose(); path.dispose(); },
+      dispose() { light?.dispose(); rose?.dispose(); path.dispose(); },
     };
   },
 };

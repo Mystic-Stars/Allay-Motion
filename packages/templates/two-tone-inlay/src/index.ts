@@ -63,7 +63,7 @@ const template: TemplateModule = {
           const x = center + pose.dx - baseY * pose.size * s;
           const y = pose.dy + baseY * pose.size * c;
           const tx = -x * .043;
-          const ty = 8.9 - y * .043;
+          const ty = 9.45 - y * .043;
           depth.set(tx * c + ty * s, ty * c - tx * s);
           size.value = Math.max(.1, pose.size);
           opacity.value = pose.opacity;
@@ -118,12 +118,21 @@ vec3 enamel(vec2 p, vec3 field, float distanceIn) {
   vec2 cell = floor((p + (span - 10.) * .5) * 1.4);
   float facet = mod(cell.x + 3. * cell.y + glyph * 2., 7.);
   float streak = (1. - smoothstep(.2, .63, x)) * (1. - smoothstep(.15, .58, y));
-  float shine = field.b * (.69 - .32 * clamp(y, 0., 1.));
-  float glint = step(5., facet) * (.25 + .35 * streak);
+  float shine = field.b * (.68 - .29 * clamp(y, 0., 1.));
+  float glint = step(5., facet) * (.21 + .35 * streak);
+  float warm = smoothstep(.04, .38, base.r - base.g);
+  float cool = smoothstep(.04, .38, base.g - base.r);
+  float lower = smoothstep(.73,.94,y);
+  float band = 1. - smoothstep(.055,.20,abs(y - .42 + (x-.5)*.23));
   vec3 color = mix(base * light, vec3(1., 1., .88), top);
   color += vec3(.13, .19, .05) * (streak + glint);
   color += vec3(.04, .23, .04) * max(0., base.g - base.r) * (1. - .75 * x);
   color += vec3(.19, .20, .07) * glint * (1. + smoothstep(.58, .93, y));
+  // 稳态时橙字有暖白斜线和下缘反光，绿色竖笔下端仍然明亮。
+  color += warm * (vec3(.01,.135,.12) * band - vec3(.09,.066,.035) * smoothstep(.43,.61,y));
+  color += lower * (cool * vec3(.12,.145,.063) + warm * vec3(.035,.045,.0));
+  float flash = smoothstep(.34,.58,x) * (1. - smoothstep(.67,.89,x));
+  color += warm * lower * flash * vec3(.3,.4,.17);
   color = mix(color, vec3(1.), clamp(shine + spec + streak * glint, 0., 1.));
   color *= .94 + .06 * smoothstep(0., .65, distanceIn);
   return pow(clamp(color, 0., 1.), vec3(2.2));
@@ -144,14 +153,14 @@ void main() {
   float a;
   vec3 rgb;
   if (pass < .5) {
-    a = min(.91, field.g * 1.58) * smoothstep(0., 5., size);
-    rgb = tint * .0014;
+    a = min(.9, field.g * 1.48) * smoothstep(0., 5., size);
+    rgb = tint * .013;
   } else {
     float aa = max(.63, pixel * .66);
     float border = min(2.04, stepSize * 1.45);
     a = smoothstep(-border - aa, -border + aa, distanceIn);
     vec3 surface = pass < 1.5
-      ? tint * (.023 + .055 * smoothstep(.0, 3.5, distanceIn))
+      ? tint * (.039 + .039 * smoothstep(.0, 3.5, distanceIn))
       : enamel(p, field, distanceIn);
     rgb = mix(outline, surface, smoothstep(-aa, aa, distanceIn));
   }

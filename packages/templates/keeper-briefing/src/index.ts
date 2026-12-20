@@ -1,7 +1,7 @@
 // C282 委托人案页（docs/templates/keeper-briefing.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose, letterScale } from './layout';
+import { CUES, SEG, pose, letterScale, itemCentre, plumeFrame } from './layout';
 import { questHeading } from './heading';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { recipePiece } from '../../_lib/src/recipe-grid';
@@ -206,7 +206,7 @@ const template: TemplateModule = {
     if (player) {
       // 脚底位于舞台 y325，姓名条下方留出头顶的外层皮肤。
       player.object.position.set(-169, -145, 4);
-      player.object.scale.setScalar(132);
+      player.object.scale.set(149, 132, 132);
       figure.add(player.object);
     } else if (portrait) {
       const { width, height } = containSize(portrait.aspect, 153, 269);
@@ -218,10 +218,10 @@ const template: TemplateModule = {
     }
     const badge = gui.quads(1, null, 12);
     own.push(badge);
-    badge.rect(0, -222, -145, 111, 21);
+    badge.rect(0, -222, -145, 111, 22);
     badge.color(0, '#000000', .74);
     badge.commit();
-    const name = label('name', 153, 45, 1.44, 98, '#B9FF38', 'center');
+    const name = label('name', 153, 46, 1.44, 98, '#B9FF38', 'center');
     const face = fontOf(params.headline);
     const custom = face.family === 'embedded:default' && face.bold && face.italic &&
       !face.underline && !face.strikethrough && !face.shadow && !face.outline && params.title === 'QUEST';
@@ -230,7 +230,7 @@ const template: TemplateModule = {
       own.push(heading);
       for (const { object } of heading.letters) panel.add(object);
     }
-    function row(key: string, index: number, x: number, y: number, width: number, color: string, size = 1.4) {
+    function row(key: string, index: number, x: number, y: number, width: number, color: string, size = 1.31) {
       const chars = [...str(params[key], '')];
       const glyphs = chars.map(text => {
         const t = ctx.text.create({
@@ -274,10 +274,10 @@ const template: TemplateModule = {
     }
     const animate = [
       row('kind', 1, 427.5, 78.9, 125, '#FFFFFF', 1.21),
-      row('first', 3, 305, 145, 232, '#EEEEEE'),
-      row('verb', 4, 305, 160, 51, '#EEEEEE'),
+      row('first', 3, 306, 146.5, 232, '#EEEEEE'),
+      row('verb', 4, 306, 160, 52, '#EEEEEE'),
       row('target', 5, 360, 160, 102, '#23FFEE'),
-      row('reward', 6, 305, 218, 54, '#EEEEEE'),
+      row('reward', 6, 306, 218.8, 53, '#EEEEEE'),
       row('points', 7, 318, 235, 101, '#F32142'),
       row('bonus', 8, 318, 251, 112, '#9CFC40')
     ];
@@ -316,12 +316,12 @@ const template: TemplateModule = {
         jewel.value.set(p.gemX, y);
         angle.value = p.angle;
         bg.mesh.visible = visible;
-        a.value = f;
+        a.value = f >= 35 ? f : plumeFrame(f);
         b.value = p.exit;
         gui.root.position.x = p.exit * stage.width / 640;
         figure.position.y = -p.dy;
         badge.object.position.y = -p.dy;
-        name.object.position.y = 135 - p.dy;
+        name.object.position.y = 134 - p.dy;
         name.setOpacity(p.show);
         heading?.update(f);
         for (const update of animate) update(f);
@@ -332,11 +332,10 @@ const template: TemplateModule = {
         }
         const scale = p.radius / 36.5;
         icon.pose(scale);
-        // 花朵在原版物品栏图标里偏下。只补偿默认兰花，其他物品仍以自身中心对齐。
-        if (params.item === 'minecraft:blue_orchid') {
-          icon.holder.scale.set(1.21 * scale, 1.32 * scale, scale);
-          icon.holder.position.set(p.gemX - 323 - 6 * Math.sin(p.angle), 186 - y, 4);
-        } else icon.holder.position.set(p.gemX - 320, 180 - y, 4);
+        const orchid = params.item === 'minecraft:blue_orchid';
+        const centre = itemCentre(f, orchid);
+        if (orchid) icon.holder.scale.set(1.18 * scale, 1.35 * scale, scale);
+        icon.holder.position.set(centre.x - 320, 180 - centre.y, 4);
         icon.holder.rotation.z = p.angle;
       },
       dispose() {

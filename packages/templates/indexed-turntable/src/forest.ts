@@ -9,10 +9,11 @@ void main(){
 const WIPE = /* glsl */ `
 varying vec2 screen;
 uniform float radius, leave;
+uniform vec2 origin;
 bool covered(){
   vec2 cell=(floor(screen*40.)+.5)*vec2(24.,13.5);
-  if(leave>.5) return distance(cell,vec2(473.,268.))>=radius;
-  return distance(cell,vec2(-770.,1120.))<radius;
+  if(leave>.5) return distance(cell,origin)>=radius;
+  return distance(cell,origin)<radius;
 }`;
 export const MASK = /* glsl */ `${WIPE}
 void main(){
@@ -49,9 +50,9 @@ vec3 grove(vec2 p){
   float sky=(1.-smoothstep(125.,185.,p.y))*(1.-leaves);
   sky*=smoothstep(61.,89.,p.x+.18*p.y);
   float opening=1.-smoothstep(0.,1.,crownDistance(p,vec2(432.,96.),vec2(106.,119.)));
-  vec3 c=vec3(20.7,31.7,11.1)+sky*vec3(8.,8.2,7.6);
+  vec3 c=vec3(19.7,31.7,8.5)+sky*vec3(8.,8.2,7.6);
   c+=vec3(2.,.9,1.2)*leaves*fringe+vec3(2.,3.,2.)*opening;
-  c+=vec3(3.5,4.,3.)*(1.-smoothstep(0.,13.,p.y));
+  c+=vec3(6.,7.8,7.)*(1.-smoothstep(0.,13.,p.y));
   c+=vec3(3.,4.,2.)*block(p,vec2(423.,231.),vec2(8.,97.));
   // 中景枝干、林下横梁和台阶，右侧远景留一条向下延伸的暗河。
   float bark=block(p,vec2(264.,276.),vec2(26.,109.))+block(p,vec2(355.,275.),vec2(13.,79.));
@@ -61,12 +62,12 @@ vec3 grove(vec2 p){
   float bank=block(p,vec2(80.,415.),vec2(81.,35.))+block(p,vec2(347.,382.),vec2(88.,43.));
   bank+=block(p,vec2(405.,329.),vec2(37.,35.))+block(p,vec2(55.,326.),vec2(31.,59.));
   bank+=block(p,vec2(727.,344.),vec2(196.,39.));
-  c+=min(1.,bank)*vec3(4.,1.7,3.7)*(.44+fringe);
+  c+=min(1.,bank)*vec3(3.8,1.7,2.7)*(.44+fringe);
   float river=block(vec2(p.x,p.y-p.x*.19),vec2(714.,294.),vec2(108.,39.));
   c+=river*vec3(1.,.6,7.)*(.62+.58*rough);
   vec2 tree=floor(p/vec2(7.,13.));
   float trunks=step(800.,p.x)*step(301.+grain(tree.xx)*63.,p.y)*step(p.y,457.+grain(tree.xx)*69.);
-  c+=trunks*(grain(tree.xx)*.7+.3*rough)*vec3(11.,6.,11.);
+  c+=trunks*(grain(tree.xx)*.7+.3*rough)*vec3(9.,6.,9.);
   c+=block(vec2(p.x,p.y-p.x*.19),vec2(756.,327.),vec2(63.,5.))*vec3(6.,4.,3.);
   return c;
 }

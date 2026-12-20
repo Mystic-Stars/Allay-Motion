@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.tear-off-date",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN": "撕页大日历", "en": "Tear Off Date"},
   "description": {"zh-CN": "厚边日历逐页翻落，十件物品按顺序落格，也可切换为单日翻页。", "en": "A heavy calendar unfolds and fills ten event slots. Switch to a single date to turn the page."},
   "license": "MIT",

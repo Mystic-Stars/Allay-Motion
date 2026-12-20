@@ -108,7 +108,7 @@ export async function terrain(d: Drawing, parent: Node) {
 
   const garden = d.group(parent);
   const podium = landscape(d, garden);
-  cherryTree(d, podium.place, 165, 352, -56, 9.7, 3);
+  cherryTree(d, podium.place, 167, 352, -56, 13.8, 3);
   for (let i = 0; i < 151; i++) {
     const x = i * 4.32;
     podium.place('grass', x, 353 + rng.range(-3, 4), -87, 7.3, '#b8ed69', 0.12, 0.08);
@@ -128,6 +128,6 @@ export async function terrain(d: Drawing, parent: Node) {
     const scale = 1 - .143 * distance;
     arena.scale.setScalar(scale);
     arena.position.set(320 * (1 - scale) - 13 * distance, -202 * (1 - scale) + distance * 10, 0);
-    garden.position.set(-9 * phase(f, 302, 346), 12 * phase(f, 235, 306) - 12 - 19 * phase(f, 308, 346), 0);
+    garden.position.set(-9 * phase(f, 302, 346), 12 * phase(f, 235, 306) - 12 - 28 * phase(f, 308, 346), 0);
   };
 }

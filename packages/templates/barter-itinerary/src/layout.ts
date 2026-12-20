@@ -1,7 +1,7 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 参考片 132，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 5, inEnd: 120, outStart: 257, outEnd: 301 };
+export const SEG = { inStart: 1, inEnd: 120, outStart: 257, outEnd: 323 };
 export const CUES = [10, 96, 287] as const;
 
 // 白线累计弧长的千分比。第 282 至 290 帧笔尖从宝石下方经过，用遮挡前后的笔速插值。
@@ -59,5 +59,19 @@ export function pose(f: number) {
     arrow: lerpKeys([[90,0],[91,.32],[92,.49],[93,.59],[94,.67],[95,.74],[96,.79],[98,.88],
       [100,.93],[104,.98],[110,1],[259,1],[260,.75],[261,.29],[262,0]], f),
     opacity: lerpKeys([[294,1],[295,.68],[296,.34],[297,0]], f),
+  };
+}
+
+// 时间窗按输出帧中心裁切，保留首尾暗边。坐标和线条仍取连续的子帧时刻。
+export function iconVisibility(frame: number) {
+  return { first: frame >= 5 - 1e-6 && frame < 302 - 1e-6, last: frame >= 89 - 1e-6 && frame < 277 - 1e-6 };
+}
+
+// 物品以整张贴图的中心为锚点。图腾上下透明边不等，静止时可见中心偏下四像素。
+export function iconCenters(f: number, gem: boolean, idol: boolean) {
+  const a = pose(f);
+  return {
+    start: a.start + (gem ? lerpKeys([[5, 3.2], [7, 2.1], [10, .9], [19, .3], [35, 0], [262, 0], [280, .25], [298, 0]], f) : 0),
+    end: a.end - (idol ? 4 : 0),
   };
 }

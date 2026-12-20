@@ -4,6 +4,7 @@ import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { trackedItem } from '../../_lib/src/item-track';
 import { recipeClock, recipeInk } from '../../_lib/src/recipe-grid';
+import { polishedBow } from './bow';
 import { FOREST, MASK, VERTEX } from './backdrop';
 import { notePart } from './note';
 import { backgroundZoom, composition, CUES, exhibitAt, INSERT, plateAt, ROWS, rowAt, rowText, SEG, showReadings, titleAt, wipeAt } from './layout';
@@ -39,13 +40,15 @@ const template: TemplateModule = {
       return id ? ctx.resources.item(id, { optional: true }) : null;
     };
     const result = await fetchItem('result');
-    const exhibit = result ? keep(trackedItem(ctx, result, {
-      unit: 341 * fit, spriteTilt: 45, thickness: 1, restYaw: 22, shadow: 0.32, shadowOffset: 0.018,
+    const bow = result && params.result === 'minecraft:bow' && params.polishedBow !== false
+      ? polishedBow(ctx, result, own) : null;
+    const exhibit = result ? keep(trackedItem(ctx, bow ?? result, {
+      unit: 341 * fit, spriteTilt: 45, thickness: 1, restYaw: 22, shadow: bow ? 0 : 0.32, shadowOffset: 0.018,
     })) : null;
     const missing = result ? null : ctx.text.create({ text: '?', size: 22, align: 'center', color: '#FFFFFF' });
     if (missing) scene.add(missing.object);
-    const shadow = new THREE.Mesh(keep(new THREE.CircleGeometry(1, 64)), keep(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.54, depthWrite: false })));
-    shadow.scale.set(141 * fit, 18 * fit, 1);
+    const shadow = new THREE.Mesh(keep(new THREE.CircleGeometry(1, 64)), keep(new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.72, depthWrite: false })));
+    shadow.scale.set(135 * fit, 16 * fit, 1);
     shadow.renderOrder = -100;
     scene.add(shadow);
 
@@ -55,7 +58,7 @@ const template: TemplateModule = {
     badge.color(0, '#000000');
     for (let i = 0; i < 18; i++) {
       const k = i / 17;
-      const color = i === 0 ? '#F693FF' : `#${(0xd550ff - (Math.round(19 * k) << 16) - (Math.round(52 * k) << 8)).toString(16)}`;
+      const color = i === 0 ? '#F693FF' : `#${(0xd25af4 - (Math.round(19 * k) << 16) - (Math.round(52 * k) << 8)).toString(16)}`;
       badge.rect(i + 1, 476, 104 + i * 28 / 18, 164, 28 / 18);
       badge.color(i + 1, color);
     }
@@ -63,7 +66,7 @@ const template: TemplateModule = {
     const tag = str(params.tag, '').trim();
     const caption = keep(clipGlyph(ctx, { text: tag, font: fontOf(params.tagFont), size: 2.2, cells: 2, top: '#070309', bottom: '#070309', shadow: null }));
     caption.object.scale.set(Math.min(1.4, 151 / caption.width), 1, 1);
-    gui.put(caption.object, 558, 119.7, 1);
+    gui.put(caption.object, 560.25, 120.075, 1);
 
     // 以每个字素的墨迹范围居中，横向加粗不侵占字间距。四个大写字母的格心相隔约 75 px。
     const headings = ['title1', 'title2'].map((key, i) => {
@@ -91,7 +94,7 @@ const template: TemplateModule = {
         const sx = Math.min(size / 2, pitch * 0.875 / (w + 2 * extra));
         const sy = Math.min(size / 2, 65.8 / h);
         const cx = (index + 0.5) * pitch - 4.7;
-        const cy = 176.65 + i * 76.75;
+        const cy = 176.65 + i * 77.125;
         // 标准七行字身的斜笔加重时，同时下移横梁并留出笔画之间的空隙。
         // 只调游戏字的标准格距，其他字宽、用户字体和非粗体沿用实际墨迹。
         if (widen && w === 10 && h === 14 && /^[AMNEF]$/.test(ch)) {
@@ -222,7 +225,7 @@ const template: TemplateModule = {
         const { x, y, alpha } = rowAt(f, frame, i);
         draw(x + 11, y + 3, alpha);
         for (const { glyphs, offset } of parts) {
-          glyphs.object.position.set(x + 41.5 + offset * scale, -y - 2, 2);
+          glyphs.object.position.set(x + 41.5 + i * 0.75 + offset * scale, -y - 2, 2);
           glyphs.setOpacity(alpha);
         }
       };
@@ -249,11 +252,11 @@ const template: TemplateModule = {
           missing.object.position.set(x, y, 0);
           missing.object.scale.setScalar(fit);
         }
-        shadow.position.set(x, shadowY * fit, -180);
+        shadow.position.set(x, (shadowY + (wide ? pose.shadowLift : 0)) * fit, -180);
         const title = titleAt(f);
         badge.object.visible = caption.object.visible = !!tag;
         badge.object.position.x = title.x - 476;
-        caption.object.position.x = title.x + 82;
+        caption.object.position.x = title.x + 84.25;
         badge.setOpacity(title.alpha);
         caption.setOpacity(title.alpha);
         for (const draw of headings) draw(title.x, title.alpha);

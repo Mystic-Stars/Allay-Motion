@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.halo-backplate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "物品背光片", "en": "Halo backplate" },
   "description": {
     "zh-CN": "带亮边和像素风景的圆片先弹出，立体物品随后越过圆边，回落停稳。收起时物品先消失。",

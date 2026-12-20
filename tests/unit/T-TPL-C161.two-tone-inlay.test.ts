@@ -98,3 +98,18 @@ describe('T-TPL-C161 双色嵌字', () => {
     }
   });
 });
+
+it('T-TPL-C161-5 下方孤立横笔的上缘高光不能被上一行的软影吃掉', () => {
+  const bitmap = { width: 10, height: 16, data: new Uint8Array(160) };
+  bitmap.data.fill(1, 0, 20);
+  bitmap.data.fill(1, 110, 130);
+  const field = inkField(bitmap, bounds(bitmap));
+  const offset = (y: number) => ((40 + y) * field.width + 60) * 4;
+  for (const row of [0, 44]) {
+    expect(field.rgba[offset(row) + 2]).toBe(255);
+    expect(field.rgba[offset(row + 4) + 2]).toBeLessThan(40);
+    expect(field.rgba[offset(row - 1) + 2]).toBe(0);
+    expect(field.rgba[offset(row - 1) + 1]).toBeGreaterThan(0);
+  }
+  expect(field.rgba[offset(22)]).toBeLessThan(128);
+});

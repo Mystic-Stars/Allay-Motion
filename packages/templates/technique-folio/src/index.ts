@@ -3,7 +3,7 @@ import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { enchantmentFont } from '../../_lib/src/enchantment-book';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { showcase } from '../../_lib/src/showcase';
-import { SEG, clamp, folio, paragraph, reveal, titleInk, trayPhase } from './layout';
+import { SEG, clamp, exhibitAt, folio, paragraph, reveal, titleInk, trayPhase } from './layout';
 import { itemMap } from '../../_lib/src/split-item';
 import { headingInk } from './heading';
 import { MASK, NEON, RANK, REFLECTION, ROOM, TRAY } from './surface';
@@ -24,25 +24,28 @@ const template: TemplateModule = {
     const typed = (key: string, x: number, y: number, size: number, maxWidth: number, strong = false) => {
       const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
       const letters = str(params[key], '').split('\n').slice(0, 2).flatMap((row, j) => {
-        const line = s.group(x, y + 13 * j, 2, pageRoot);
+        const line = s.group(x, y + 12.5 * j, 2, pageRoot);
         let offset = 0;
         const run = Array.from(segmenter.segment(row), ({ segment }) => {
           if (!segment.trim()) { offset += 4 * size; return null; }
           const glyph = s.keep(clipGlyph(ctx, {
             text: segment, font: fontOf(params[strong ? 'titleFont' : 'font']), size, cells: 2,
             top: key === 'abilities' ? '#FA94EF' : '#FFFFFF', bottom: key === 'abilities' ? '#DE45D2' : '#FBF8FF',
-            shadow: null, thicken: key === 'heading' ? 2 : 1, thickenY: 0,
+            shadow: null, thicken: key === 'heading' ? 2 : strong ? 1 : 0, thickenY: 0,
           }));
           const holder = s.group(offset, 0, 0, line);
           holder.add(glyph.object);
-          glyph.object.position.x = glyph.width / 2;
-          offset += glyph.width + size * (strong ? 0.27 : 0.5);
+          // 标题宽 W 和窄 I 分开排。正文去掉半格重描，留出原先的字距。
+          const stretch = key === 'heading' ? (segment === 'W' ? 1.42 : segment === 'I' ? .53 : 1) : 1;
+          glyph.object.scale.x = stretch;
+          glyph.object.position.x = glyph.width * stretch / 2;
+          offset += glyph.width * stretch + size * (strong ? .27 : 1);
           return holder;
         });
         // 原片每行单独排版。换成短句不拉伸，长句限制在同一栏内。
-        const widths: Record<string, number[]> = { detail1: [193, 201], detail2: [170, 114], detail3: [207, 110], detail4: [151] };
-        line.scale.x = Math.min(1, (widths[key]?.[j] ?? maxWidth) / Math.max(1, offset - size * (strong ? 0.27 : 0.5)));
-        if (strong) line.scale.y = key === 'heading' ? 1.19 : 1;
+        const widths: Record<string, number[]> = { detail1: [192, 201], detail2: [170, 114], detail3: [207, 115], detail4: [151] };
+        line.scale.x = Math.min(1, (widths[key]?.[j] ?? maxWidth) / Math.max(1, offset - size * (strong ? .27 : 1)));
+        if (strong) line.scale.y = key === 'heading' ? 1.1 : 1;
         return run;
       });
       return (amount: number) => {
@@ -82,11 +85,12 @@ const template: TemplateModule = {
     const height = face ? 35 : 40;
     const title = s.plane(pageRoot, width + 58, height + 40, 2, NEON, { ink: { value: tex }, extent: { value: new THREE.Vector2(width, height) }, progress });
     title.position.set(6, 140 - height / 2, 2);
-    const head = typed('heading', 35, -64, 2.29, 130, true);
+    const head = typed('heading', 35, -64, 2.29, 129, true);
     const tray = typed('abilities', 45, 105, 1.13, 56, true);
     const id = str(params.item, '').trim();
     const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
-    const axe = s.group(0, 0);
+    const projection = s.group(0, 0);
+    const axe = s.group(0, 0, 0, projection);
     if (handle) {
       const exhibit = s.group(0, 0, 0, axe);
       const model = handle.single({ view: 'gui', glint: false });
@@ -123,7 +127,7 @@ const template: TemplateModule = {
       const dot = s.keep(s.quads(1, null)); marker.add(dot.object); marker.rotation.z = Math.PI / 4;
       dot.rect(0, -3.4, -3.4, 6.8, 6.8); dot.color(0, tint); dot.commit();
       const key = `detail${i + 1}`;
-      const text = typed(key, 45, -40 + i * 34.5, 1.31, 207);
+      const text = typed(key, 45, -40 + i * 34.5 - (i === 2 ? .6 : 0), 1.31, 207);
       const label = s.label(s.root, `skill${i + 1}`, 34, -64, 2.65, 244, '#FFFFFF', 'left', undefined, 'titleFont');
       return (frame: number) => {
         const current = folio(frame, selected).active === i;
@@ -170,9 +174,10 @@ const template: TemplateModule = {
         box(15, 544, 276, 1, right, '#604A69');
         box(3, 360, 277, 184, 59, '#11091D');
         ink.color(3, '#11091D', clamp((frame - 29) / 12) * 0.8);
-        axe.position.set(-193 + page.shift, -30 + 5 * Math.sin(frame / 31), 0);
+        const pose = exhibitAt(frame, page.itemZoom);
+        projection.position.set(pose.x - 320, 180 - pose.y, 0);
+        projection.scale.set(id === 'minecraft:diamond_axe' ? pose.width : pose.height, pose.height, 1);
         axe.rotation.z = 1.19;
-        axe.scale.setScalar(page.itemZoom);
         ring.position.x = -177 + page.shift;
         ring.rotation.z = frame * 0.006;
         for (const illuminate of rings) illuminate(ring.rotation.z);

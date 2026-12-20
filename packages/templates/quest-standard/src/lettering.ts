@@ -59,3 +59,59 @@ export function heading(ctx: SetupContext, kind: 'two' | 'name', ink: string) {
     dispose() { geo.dispose(); material.dispose(); }
   };
 }
+
+// 横竖笔画投影到 360p 时会窄于一个像素。由生成的三角形求覆盖率，
+// 同一字内笔画重叠只着墨一次，逐级缩小后随字行做亚像素平移。
+export function smoothLine(ctx: SetupContext, line: ReturnType<typeof heading>, ink: string) {
+  const { THREE } = ctx;
+  const vertices = line.object.geometry.getAttribute('position');
+  if (!vertices || vertices.itemSize !== 3 || !vertices.count || vertices.count % 3 !== 0) return line;
+  // 在笔画的局部坐标里量取范围，四边各留一个像素。
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), y = vertices.getY(i);
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  const x0 = Math.floor(minX) - 1, y0 = Math.floor(minY) - 1;
+  const w = Math.ceil(maxX) + 1 - x0, h = Math.ceil(maxY) + 1 - y0;
+  const density = 8, width = density * w, height = density * h;
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < vertices.count; i += 3) {
+    const x = [0, 1, 2].map(j => (vertices.getX(i + j) - x0) * density);
+    const y = [0, 1, 2].map(j => (vertices.getY(i + j) - y0) * density);
+    const end = Math.ceil(Math.max(...y));
+    for (let row = Math.floor(Math.min(...y)); row < end; row++) {
+      const scan = row + .5;
+      let l = width, r = 0;
+      for (let j = 0; j < 3; j++) {
+        const k = (j + 1) % 3;
+        if ((y[j]! > scan) === (y[k]! > scan)) continue;
+        const hit = x[j]! + (x[k]! - x[j]!) * (scan - y[j]!) / (y[k]! - y[j]!);
+        l = Math.min(l, hit);
+        r = Math.max(r, hit);
+      }
+      for (let col = Math.ceil(l - .5); col < r - .5; col++) {
+        data[(row * width + col) * 4 + 3] = 255;
+      }
+    }
+  }
+  line.dispose();
+  // 透明像素也保持白色，防止线性采样时文字边缘二次变暗。
+  for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 255;
+  const map = new THREE.DataTexture(data, width, height);
+  map.generateMipmaps = true;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.needsUpdate = true;
+  const quad = new THREE.PlaneGeometry(w, h);
+  quad.translate(x0 + w / 2, y0 + h / 2, 0);
+  const material = new THREE.MeshBasicMaterial({ color: ink, map, transparent: true, depthWrite: false });
+  return {
+    object: new THREE.Mesh(quad, material),
+    setOpacity(value: number) { material.opacity = value; },
+    dispose() { quad.dispose(); material.dispose(); map.dispose(); },
+  };
+}

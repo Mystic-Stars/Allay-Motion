@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose, seatLayout } from '../../packages/templates/oath-ring/src/layout';
+import { CUES, SEG, headingLayout, pose, seatLayout } from '../../packages/templates/oath-ring/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(
   new URL('../../packages/templates/oath-ring/manifest.json', import.meta.url), 'utf8',
@@ -71,4 +71,20 @@ it('T-TPL-C220-5 末两席弹入也计入总人数，姓名与皮肤使用同一
     expect(rule(`name${seat}`)).toEqual(when);
   }
   expect(rule('showNames')).toBeUndefined();
+});
+
+it('T-TPL-C220-6 题签固定上移，实拍下边回收，六人槽位与斜光仍独立', () => {
+  const title = headingLayout(131);
+  expect(title).toEqual({ x: 24.2, y: 29.25, scaleX: 1, scaleY: .658 });
+  expect(headingLayout(274).scaleX).toBe(.5);
+  expect(headingLayout(274).scaleY).toBeCloseTo(title.scaleY / 2);
+  for (const count of [2, 5, 6]) {
+    for (let i = 0; i < count; i++) {
+      const seat = seatLayout(count, i);
+      expect(91.25 + seat.height / 2).toBeCloseTo(127.15);
+      expect(Math.abs(seat.face - seat.centre) + seat.size * 62 / 53.7 / 2).toBeLessThan(seat.width / 2);
+    }
+  }
+  expect(pose(96).gleam).toBe(275);
+  expect(pose(114).gleam).toBe(418);
 });

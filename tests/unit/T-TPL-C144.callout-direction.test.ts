@@ -5,7 +5,7 @@ import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../..
 import { noteAt, NOTE_SEG, popAt } from '../../packages/templates/_lib/src/note-heading';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { arrowAt, pointOn, route } from '../../packages/templates/callout-direction/src/layout';
+import { arrowAt, dashAt, headAt, pointOn, route } from '../../packages/templates/callout-direction/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/callout-direction/manifest.json'), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -61,4 +61,31 @@ describe('T-TPL-C144 指向路牌', () => {
       expect(refFrameAt(timeAtRef(f, win, NOTE_SEG), win, NOTE_SEG)).toBeCloseTo(f);
     }
   });
+});
+
+it('T-TPL-C144-5 箭镞在弯道中段淡入，三截虚线向前移，终点固定', () => {
+  const path = route(640, 360, 263, 184, .056, .467, 24);
+  expect(headAt(path, 14).opacity).toBe(0);
+  const first = headAt(path, 15);
+  expect(first.opacity).toBeCloseTo(.16);
+  expect(first.head.x).toBeCloseTo(78, 0);
+  expect(first.head.y).toBeCloseTo(155, 0);
+  expect(headAt(path, 19).opacity).toBe(1);
+  const parts = [0, 1, 2].map(i => dashAt(90, i, 3, true));
+  for (let i = 0; i < 3; i++) {
+    for (let f = 1; f <= 80; f++) {
+      const prev = dashAt(f - 1, i, 3, true);
+      const next = dashAt(f, i, 3, true);
+      expect(next.start).toBeGreaterThanOrEqual(prev.start);
+      expect(next.end).toBeGreaterThanOrEqual(prev.end);
+      expect(next.start).toBeLessThanOrEqual(next.end);
+    }
+  }
+  expect(parts[0]!.start).toBe(0);
+  expect(parts[0]!.end).toBeLessThan(parts[1]!.start);
+  expect(parts[1]!.end).toBeLessThan(parts[2]!.start);
+  expect(parts[2]!.end).toBe(1);
+  expect(pointOn(path, parts[1]!.end).x).toBeCloseTo(67, 0);
+  expect(headAt(path, 90).head).toEqual(path.end);
+  expect(headAt(path, 15)).toEqual(first);
 });

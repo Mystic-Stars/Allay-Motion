@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { fromRef, popStart, poseAt, refFrame } from '../../packages/templates/edge-on-token/src/layout';
+import { bladeYaw, fromRef, GUARD_WIDTH, LENGTH, popStart, poseAt, refFrame, SEG } from '../../packages/templates/edge-on-token/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type ParamValue } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -19,7 +19,7 @@ const win = overlayWindows(60, 1.2, 2.4, 0.767);
 const at = (f: number) => fromRef(f, win);
 
 describe('T-TPL-C119 薄刃翻面', () => {
-  it('manifest 合法：默认参数能装载，叠加层，约 4.38 s', () => {
+  it('manifest 合法：默认参数能装载，叠加层，保留 4.367 s 旧工程的自定义时长', () => {
     expect(manifest.id).toBe('allay.builtin.edge-on-token');
     expect(manifest.category).toBe('overlay');
     for (const locale of ['zh-CN', 'en'] as const) {
@@ -74,5 +74,43 @@ describe('T-TPL-C119 薄刃翻面', () => {
       expect(poseAt(0, w, 0.149).scale).toBe(0);
       expect(poseAt(w.duration, w, 0.149).scale).toBe(0);
     }
+  });
+});
+
+describe('T-TPL-C119 真实资源逐帧返修', () => {
+  const d = defaultParams(defs, { locale: 'en' });
+  const full = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+  const sample = (f: number) => poseAt(f / 60, full, Number(d.overshoot));
+
+  it('T-TPL-C119-5 含终点 281 帧，补齐空尾不拉长翻面', () => {
+    expect(d).toMatchObject({ item: 'minecraft:diamond_sword', finish: true, thickness: 1.5 });
+    expect(Math.ceil(full.duration * 60 - 1e-6) + 1).toBe(281);
+    expect(SEG.outEnd).toBe(279);
+    for (let f = 0; f <= 280; f++) {
+      expect(refFrame(f / 60, full)).toBeCloseTo(f, 8);
+      expect(sample(f).scale > 0).toBe(f >= 2 && f <= 260);
+    }
+    expect([258, 259, 260].map(f => Math.round(sample(f).scale * LENGTH))).toEqual([109, 78, 34]);
+    expect(fromRef(236, full) * 60).toBeCloseTo(236, 8);
+  });
+
+  it('T-TPL-C119-6 中点独立漂移，按护手投影扣除侧壁，反光经过剑柄', () => {
+    expect(sample(2).y).toBeCloseTo(174.5);
+    expect(sample(12).y).toBeCloseTo(182.5);
+    expect(sample(100).y).toBeCloseTo(186, 0);
+    expect(sample(228).x).toBeCloseTo(326.1);
+    expect(sample(259).y).toBeCloseTo(176.75, 1);
+    expect(sample(3).width).toBeLessThan(sample(100).width / 2);
+    expect(sample(14).width).toBeGreaterThan(1.18);
+    expect(sample(259).width).toBeLessThan(.2);
+    for (const f of [8, 14, 44, 100, 250, 259]) {
+      const { width } = sample(f);
+      const yaw = bladeYaw(width, 1.5);
+      const projected = 1.25 / Math.SQRT2 * Math.cos(yaw) + (1.5 / 16) * Math.sin(yaw);
+      expect(projected * LENGTH / Math.SQRT2).toBeCloseTo(width * GUARD_WIDTH, 6);
+    }
+    expect(sample(70).sheen).toBeCloseTo(.345);
+    expect(sample(145).sheen).toBeCloseTo(.035);
+    expect(sample(195).sheen).toBeLessThan(0);
   });
 });

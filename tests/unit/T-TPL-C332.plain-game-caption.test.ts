@@ -7,7 +7,7 @@ import { EMBEDDED_UNIFONT_FILE } from '../../apps/desktop/src/main/resources/fon
 import { embeddedGlyphSource, rasterizeText } from '../../packages/engine/src/text';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { captionAt, captionFit, SEG } from '../../packages/templates/plain-game-caption/src/layout';
+import { captionAt, captionFit, captionSpacing, SEG } from '../../packages/templates/plain-game-caption/src/layout';
 
 const root = join(import.meta.dirname, '../..');
 const parsed = parseManifest(JSON.parse(readFileSync(join(root, 'packages/templates/plain-game-caption/manifest.json'), 'utf8')));
@@ -63,4 +63,17 @@ describe('T-TPL-C332 朴素游戏字幕', () => {
     const alt = overlayWindows(30, 1.2, 4, 0.6);
     for (const f of [21, 22, 23, 79, 80, 81, 196, 197, 198, 266, 22]) expect(refFrameAt(timeAtRef(f, alt, SEG), alt, SEG)).toBeCloseTo(f);
   });
+});
+
+it('T-TPL-C332-5 按资源步进居中，两词间距与两行首末笔画独立校正', () => {
+  const main = captionSpacing([7, 7, 3, 7, 0, 7, 3, 5, 4, 7], 4, true);
+  const detail = captionSpacing([6, 6, 6, 6, 6, 2, 6, 4, 2, 6, 6], 4, false);
+  expect(main.width).toBeCloseTo(279.85333, 4);
+  expect(main.x.map(x => Math.round(x + 320))).toEqual([180, 217, 254, 269, 306, 328, 365, 380, 406, 426]);
+  expect(detail.width).toBeCloseTo(164.22, 5);
+  expect(detail.x.map(x => Math.round(x + 320))).toEqual([238, 256, 274, 292, 310, 328, 333, 351, 363, 368, 386]);
+  expect(captionSpacing([7, 3], 8, true).width).toBeCloseTo(2 * captionSpacing([7, 3], 4, true).width);
+  expect(captionAt(1).title).toBeCloseTo(.086, 5);
+  expect(captionAt(70).detail).toBeCloseTo(.874, 5);
+  expect(captionAt(266).title).toBeCloseTo(.14, 5);
 });

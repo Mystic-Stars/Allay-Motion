@@ -105,3 +105,25 @@ export function reveal(f: number) {
     half: lerpKeys([[275, 0], [276, 2], [282, 9], [286, 18], [288, 28], [292, 53], [296, 73], [300, 84], [304, 90], [308, 93], [312, 94]], f),
     icon: lerpKeys([[372, 0], [386, 1.1], [395, 1]], f) };
 }
+
+// 只给默认展品分配舞台配色。用户换成其他物品时沿用资源材质。
+export function displayStyle(id: string, slot: number) {
+  if (id === 'minecraft:mace' && slot === 1) return { palette: 1, width: 1.32, size: 110 };
+  if (id === 'minecraft:mace' && slot === 2) return { palette: 2, width: 1.38, size: 108 };
+  if (id === 'minecraft:iron_sword' && slot === 3) return { palette: 3, width: 0.92, size: 105 };
+  if (id === 'minecraft:blaze_rod' && slot === 0) return { palette: 4, width: 1.06, size: 117 };
+  return { palette: 0, width: 1, size: 110 };
+}
+
+export function dossierPose(f: number) {
+  const slide = lerpKeys([[263, 0], [278, 0], [293, .35], [315, 1]], f);
+  return {
+    x: lerpKeys([[273, -3], [279, -24], [286, -51], [296, -96], [304, -156], [316, -192]], f),
+    y: lerpKeys([[263, -4], [276, 1], [286, -11], [306, -2], [324, 3]], f),
+    size: lerpKeys([[263, .625], [278, .58], [291, .74], [305, .93], [320, 1]], f),
+    tilt: lerpKeys([[263, .785], [274, .93], [286, 1.72], [300, 3.61], [308, 5.29], [318, 6.51], [332, 6.75], [390, 6.87]], f),
+    yaw: lerpKeys([[263, -.36], [286, -.58], [320, -.44], [390, -.4]], f),
+    pitch: lerpKeys([[263, .12], [286, .22], [320, .16], [390, .14]], f),
+    width: 1.32 + .09 * slide,
+  };
+}

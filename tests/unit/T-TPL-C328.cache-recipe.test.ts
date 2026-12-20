@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { ARRIVALS, blockAt, cellCenter, GRID, HEADING, paperAt } from '../../packages/templates/cache-recipe/src/layout';
+import { ARRIVALS, BLOCK_SIZE, blockAt, cellCenter, GRID, HEADING, paperAt, paperLight } from '../../packages/templates/cache-recipe/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/cache-recipe/manifest.json', import.meta.url), 'utf8')));
 
@@ -53,4 +53,16 @@ it('T-TPL-C328-5 停留时标题比格线靠左，九个物品分别落在槽心
     expect(Math.abs(x(p.x) - (279 + 41 * (i % 3)))).toBeLessThan(1);
     expect(Math.abs(180 + pose.y + p.y * pose.scale - (143 + 41 * Math.floor(i / 3)))).toBeLessThan(1);
   }
+});
+
+it('T-TPL-C328-6 停留段方块放大后仍在格内，纸面反光提亮侧面而不漂白顶面', () => {
+  for (const f of [40, 90, 155]) {
+    const { scale } = paperAt(f, f);
+    expect(BLOCK_SIZE * scale).toBeGreaterThan(35);
+    expect((GRID.pitch - BLOCK_SIZE) * scale).toBeGreaterThan(4);
+  }
+  expect(paperLight(.21)).toBeCloseTo(.405, 2);
+  expect(paperLight(.38)).toBeCloseTo(.571, 2);
+  expect(paperLight(0)).toBe(0);
+  expect(paperLight(1)).toBe(1);
 });

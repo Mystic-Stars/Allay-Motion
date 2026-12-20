@@ -108,3 +108,21 @@ it('T-TPL-C288-4 头先向右转，圆形退场跟随原片逐帧收口，倒放
     expect(post.enabled).toBe(false);
   } finally { instance.dispose?.(); }
 });
+
+it('T-TPL-C288-5 首拍菱格收窄，斜网两角独立定位，字体由资源栈加粗', async () => {
+  const s = await mount();
+  try {
+    s.at(1);
+    expect(s.uniforms.holes!.value).toMatchObject({ x: 43.15 });
+    expect(s.uniforms.heavy!.value).toBe(true);
+    expect(s.uniforms.pitch!.value).toMatchObject({ x: 350.76, y: 9.11, z: .52, w: 191.42 });
+    s.at(75);
+    expect(s.players[0]!.pose.headPitch).toBe(9);
+    expect(s.players[0]!.object.scale.y).toBe(201);
+    expect(s.uniforms.wordWidth!.value).toBe(168);
+    s.at(146);
+    expect(s.post.enabled).toBe(true);
+    s.at(147);
+    expect(s.post.enabled).toBe(false);
+  } finally { s.instance.dispose?.(); }
+});

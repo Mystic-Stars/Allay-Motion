@@ -1,8 +1,8 @@
 import type { ParamValue, PlayerSkin, SetupContext } from '@allay/template-sdk';
-import { FACE, FINAL_ROW, ROW_GAP, WINDOW_HEIGHT, WINDOW_Y, skinKey, slotX } from './layout';
+import { FACE, FINAL_ROW, ROW_GAP, WINDOW_HEIGHT, WINDOW_Y, portraitLight, skinKey, slotX } from './layout';
 import { paint, type Node, type Stage } from './panel';
 
-function skin(value: ParamValue | undefined): PlayerSkin {
+function skin(value: ParamValue | undefined): Exclude<PlayerSkin, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const model = value.model === 'slim' ? 'slim' : 'wide';
   if (value.source === 'user' && typeof value.id === 'string') return { source: 'user', id: value.id, model };
@@ -10,13 +10,13 @@ function skin(value: ParamValue | undefined): PlayerSkin {
 }
 
 // 头像顶缘的窄高光和较宽的扫光用独立透明片绘制，不接触头颅的材质。
-function reflection(stage: Stage, holder: Node) {
+function reflection(stage: Stage, holder: Node, strength = .125) {
   const shine = stage.keep(stage.quads(28, null, 70));
   holder.add(shine.object);
   shine.object.renderOrder = 70;
   for (let i = 0; i < 14; i++) {
     const profile = Math.exp(-Math.pow((i - 6.5) / 3.2, 2));
-    shine.color(i, '#FFFFFF', .125 * profile);
+    shine.color(i, '#FFFFFF', strength * profile);
     shine.color(i + 14, '#FFFFFF', .73 * profile);
   }
   return (phase: number) => {
@@ -36,7 +36,8 @@ function reflection(stage: Stage, holder: Node) {
 }
 
 async function face(ctx: SetupContext, stage: Stage, holder: Node, key: string) {
-  const head = await ctx.resources.entity('minecraft:player_head', { optional: true, skin: skin(ctx.params[key]) });
+  const selectedSkin = skin(ctx.params[key]);
+  const head = await ctx.resources.entity('minecraft:player_head', { optional: true, skin: selectedSkin });
   const { rect, finish } = paint(stage, holder, -2);
   const half = FACE / 2;
   rect(-half + 7, -half + 7, half + 7, half + 7, '#000000', .60);
@@ -45,6 +46,12 @@ async function face(ctx: SetupContext, stage: Stage, holder: Node, key: string) 
     head.object.scale.setScalar(2 * FACE);
     head.object.position.y = -half;
     holder.add(head.object);
+    const light = portraitLight(key, selectedSkin?.source === 'user');
+    if (light && ctx.params.portraitLight !== false) {
+      const bounce = paint(stage, holder, 60);
+      bounce.rect(-half, -half, half, half, light[0], light[1]);
+      bounce.finish();
+    }
   } else {
     // 缺资源时保留空槽和明暗边，仍可观察滚动、替换和回弹。
     rect(-half, -half, half, half, '#888888');
@@ -84,7 +91,7 @@ export async function portraits(ctx: SetupContext, stage: Stage, tray: Node, mem
   loads.push(face(ctx, stage, recruit, 'memberSkin'));
   await Promise.all(loads);
   const glints = selected.slots.map(holder => reflection(stage, holder));
-  const recruitGlint = reflection(stage, recruit);
+  const recruitGlint = reflection(stage, recruit, .045);
 
   return (f: number, selectedY: number, size: number, joined: boolean) => {
     rows.forEach(({ lane }, row) => {

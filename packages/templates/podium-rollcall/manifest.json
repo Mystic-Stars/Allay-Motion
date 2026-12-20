@@ -308,6 +308,16 @@
       "default": "#FAFAFA"
     },
     {
+      "key": "stageLights",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "分席舞台灯",
+        "en": "Individual stage lights"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
       "key": "sparks",
       "type": "boolean",
       "label": {

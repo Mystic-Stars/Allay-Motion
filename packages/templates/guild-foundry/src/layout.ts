@@ -1,12 +1,12 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 参考片 573，60 fps。白色标语在第 48 帧才显全，随后还有约两像素的回摆。
-export const SEG = { inStart: 0, inEnd: 55, outStart: 138, outEnd: 177 };
+export const SEG = { inStart: 1, inEnd: 55, outStart: 138, outEnd: 178 };
 
 export function exitScale(f:number) {
   return lerpKeys([[138,1],[140,1.006],[144,1.037],[148,1.082],[152,1.098],[155,1.1],
     [159,1.082],[161,1.068],[163,1.042],[165,1.004],[166,.982],[167,.953],[168,.92],
-    [169,.88],[170,.833],[171,.775],[172,.702],[173,.61],[174,.48],[175,.314],[176,.16],[177,0]],f);
+    [169,.88],[170,.833],[171,.775],[172,.702],[173,.61],[174,.48],[175,.314],[176,.16],[177,.07],[178,0]],f);
 }
 
 // 主行由左至右翻开，尚未出现的字留在右端的暗面之后。
@@ -20,11 +20,11 @@ export function pose(f:number,i:number,count:number) {
     [29,569],[33,565],[36,562],[40,561],[55,562]],f);
   const active = Math.min(count, 1+Math.floor((f+3.5)*(count-1)/21));
   const span = Math.min(1.04,(right-left)/485);
-  const opening = Math.min(1,(f+3)/21);
-  const unit = 485/Math.max(1,count);
+  const shown = Math.max(1,active-1);
+  const unit = 490/Math.max(1,count);
   const start = left+unit/2-320;
   const end = right-unit/2-320;
-  const unfold = start+(end-start)*Math.min(1,progress/Math.max(opening,.01));
+  const unfold = start+(end-start)*Math.min(1,i/shown);
   const captionAge = f-26-21*progress;
   const captionLeft = lerpKeys([[26,288],[31,281],[35,272],[40,260],[45,250],[51,247],[55,250]],f);
   return {

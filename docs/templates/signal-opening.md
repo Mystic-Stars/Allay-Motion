@@ -20,3 +20,11 @@
 ## English
 
 Reference 327 has 141 frames including both endpoints. Six glyphs rise through a lower clip, the green title replaces the opening line on frame 53, and the wipe clears the text by frame 128. The neutral nine-letter title preserves the original line length. The game font is loaded at runtime. Switch off the backdrop for a text-only overlay. The alternate preset shows chapter 1 with zero channel offset. Cues at 2, 55 and 127 follow the timing controls. There are no items, characters or particles. The revised render awaits capture and editor review.
+
+## 2026-12-19 真实资源复核
+
+r1 与参考各 141 帧，按参考第 140 帧的预览底合成。返修前全幅平均 MAE 为 4.124，固定区 [116,153,524,207) 为 27.474。另取绿通道大于 137 的字面，第 28 帧参考 x=[246,393)，实拍 [253,385)，词间空白约 24 对 6 px。第 52 帧参考宽 157，实拍 141。单字栅格化给出的空格进位过窄，已改为至少四个字体像素。第 53 帧切题正确，第 108 帧绿色字框参考 [122,159,517,201)，实拍 [121,158,518,202)。修正标题覆盖宽高、按输出像素控制边缘过渡，保留第 128 帧清字和第 130 帧清底。
+
+首帧透明。通用标题与原品牌字形不同，不引入水印。以上为旧实拍，需复拍检查词距、边缘和擦除。
+
+The opening now preserves the word space. The green title still cuts in on frame 53. The figures describe the earlier capture.

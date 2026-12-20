@@ -27,7 +27,7 @@ export const FLIGHTS: readonly Flight[] = [
       [89, 240.2, 210, 1.219], [91, 257, 221.2, 1.223], [93, 275.6, 236.7, 1.225],
       [95, 295.6, 256, 1.225], [97, 317.4, 280.8, 1.227], [98, 328.3, 295.6, 1.227],
       [99, 339, 312.1, 1.227], [100, 349.5, 330.1, 1.227], [101, 360, 349.6, 1.227],
-      [102, 370.5, 370, 1.227], [103, 381, 392, 1.227], [104, 391, 407, 1.227], [105, 401, 446, 1.227],
+      [102, 368.5, 370, 1.227], [103, 377, 392, 1.227], [104, 385, 412.5, 1.227], [105, 401, 446, 1.227],
     ],
   },
   {
@@ -84,15 +84,20 @@ const tracks = FLIGHTS.map(({ pop, start, fall }) => ({
 }));
 
 export function rowPose(index: number, time: number, win: Windows, bob: number, step: number) {
-  const f = refFrameAt(time, win, SEG);
+  // 只消除秒与帧反复换算的浮点尾差，避免整帧落在上一个区间，真实快门子帧仍连续插值。
+  const sample = refFrameAt(time, win, SEG);
+  const nearest = Math.round(sample);
+  const f = Math.abs(sample - nearest) <= 1e-9 ? nearest : sample;
   const track = tracks[index]!;
   const entrance = lerpKeys(track.pop, f);
   const scale = entrance * lerpKeys(track.scale, f);
-  const center = lerpKeys(track.x, f);
+  // 弹出时以可见墨迹为准。书扣和眼的中心在前几帧向右偏，回到原大时偏移消失。
+  const origin = index === 0 ? 1.6 : index === 1 ? 1 : 0;
+  const center = lerpKeys(track.x, f) + Math.max(0, 1 - entrance) * origin;
   const x = center + (center - 320) * (step - 48) / 48;
   const y = lerpKeys(track.y, f) + (entrance - 1) * bob * (index === 2 ? 0.45 : 1);
   const visible = time > win.in.start / 2 && time < win.out.end && f < FLIGHTS[index]!.fall.at(-1)![0];
-  return { x, y, scale: visible ? scale : 0 };
+  return { f, x, y, scale: visible ? scale : 0 };
 }
 
 export function rowUnit(width: number, height: number, step: number, scale: number): number {

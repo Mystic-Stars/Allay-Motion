@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { beatAt, blockInk, digitAt, dotAt, finishAt, finishInk, PARTICLES, SEG, streakAt } from './layout';
+import { beatAt, blockInk, digitAt, dotAt, exposureAt, finishAt, finishInk, PARTICLES, SEG, streakAt } from './layout';
 
 const vertexShader = `varying vec2 p;
   void main() {
@@ -53,23 +53,27 @@ const fire = `varying vec2 p;
     if (kind < 0.5) {
       c = mix(vec3(238., 61., 3.), vec3(247., 212., 9.), pow(y, 1.05));
       c += vec3(13., 126., 8.) * hot;
-      c += vec3(0., 22., 0.) * exp(-pow(abs(y - 0.34) / 0.11, 2.));
+      c.g += 41. * exp(-pow(abs(y - .39) / .15, 2.)) - 7. * y;
       rim = vec3(146., 66., 32.);
     } else if (kind < 1.5) {
       c = mix(vec3(165., 0., 246.), vec3(36., 105., 248.), smoothstep(0.06, 0.55, y));
       c = mix(c, vec3(19., 250., 251.), clamp((y - 0.55) / 0.45, 0., 1.));
       c += vec3(96., 75., 7.) * hot;
       c.g *= smoothstep(0.04, 0.38, y);
+      float flare = exp(-pow(abs(y - .4) / .22, 2.)) * (.32 + fuel);
+      c += vec3(42., 48., 0.) * flare;
       rim = vec3(0., 113., 124.);
     } else if (kind < 2.5) {
       c = mix(vec3(245., 154., 250.), vec3(145., 0., 244.), smoothstep(0.1, 0.96, y));
       c.g *= 1. - smoothstep(0.63, 0.83, y);
-      c += vec3(64., 160., 15.) * hot * hot;
+      c.r += 28. * exp(-pow(abs(y - .47) / .17, 2.));
+      c.g -= 29. * exp(-pow(abs(y - .59) / .24, 2.));
+      c += vec3(51., 136., 12.) * hot * hot;
       rim = vec3(140., 41., 105.);
     } else {
       float tint = smoothstep(246., 273., frame);
       c = vec3(27. + 205. * y * tint, 255., 4. + 63. * y * tint);
-      c.r += tint * (hot * 67. + 71. * exp(-pow(abs(y - 0.4) / 0.17, 2.)) - 50. * (1. - smoothstep(0., 0.23, y)));
+      c.r += tint * (hot * 73. + 80. * exp(-pow(abs(y - 0.4) / 0.17, 2.)) - 32. * (1. - smoothstep(0., 0.23, y)));
       rim = vec3(148., 105., 38.);
     }
     float alpha = face + (1. - face) * haze * 0.67;
@@ -81,12 +85,12 @@ const fire = `varying vec2 p;
 
 // 星芒按对角线半径确定腰宽。旋转前先落到像素格，光晕单独用连续距离求值。
 const burst = `varying vec2 p;
-  uniform float frame, radius, fade, reach, unit;
+  uniform float frame, radius, fade, reach, unit, tail;
   uniform vec3 star;
   uniform vec2 origin;
   void main() {
     vec2 point = (p - origin) / unit;
-    float pixel = mix(2., 6., smoothstep(299., 303., frame)) * (1. - 0.75 * smoothstep(320., 326., frame));
+    float pixel = mix(2., 6., smoothstep(299., 303., frame));
     vec2 q = pixel * floor(point / pixel + 0.5);
     float angle = radians(star.x);
     vec2 v = abs(mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * q);
@@ -105,6 +109,7 @@ const burst = `varying vec2 p;
     float solid = 1. - smoothstep(-softness, softness, d);
     float distanceToLight = max(0., d);
     float hazeWidth = mix(6., 22., smoothstep(298., 303., frame)) * (1. - 0.68 * smoothstep(320., 325., frame));
+    hazeWidth *= mix(.55, 1., smoothstep(301., 305., frame));
     float bloom = exp(-distanceToLight / hazeWidth);
     float flash = fade * 0.48 * exp(-dot(point, point) / 157000.);
     float arc = after * smoothstep(-0.67, 0.51, dot(point, vec2(0.77, 0.64)) / max(1., length(point)));
@@ -114,7 +119,9 @@ const burst = `varying vec2 p;
     float warm = max(solid, 0.24 * bloom);
     vec3 c = mix(vec3(252., 130., 53.), vec3(251., 254., 129.), warm);
     if (frame < 290.) alpha = spark * exp(-r / 47.);
-    if (frame > 324.) alpha *= 1. - smoothstep(327., 328., frame);
+    float falloff = smoothstep(20., 305., r);
+    alpha *= mix(1., tail, falloff);
+    if (frame >= 325.) alpha *= mix(1., tail, .22);
     vec3 srgb = c / 255.;
     gl_FragColor = vec4(pow((srgb + 0.055) / 1.055, vec3(2.4)), alpha);
     #include <colorspace_fragment>
@@ -176,7 +183,7 @@ const template: TemplateModule = {
     const digits = Array.from({ length: descending ? 0 : start }, (_, i) => {
       const value = i + 1;
       if (customFont || value > 3) return lettering(String(value));
-      const width = [60, 106, 103][i]!;
+      const width = [60, 105, 102][i]!;
       const word = makeWord(width, 134, width, 134, false);
       word.paint((x, y) => Number(blockInk(value, x, y)));
       return word;
@@ -197,7 +204,7 @@ const template: TemplateModule = {
     const unit = stage.height / 360;
     const geometry = new THREE.PlaneGeometry(stage.width / unit, 360);
     const light = {
-      frame, radius: { value: 0 }, reach: { value: 0 }, fade: { value: 0 },
+      frame, tail: { value: 1 }, radius: { value: 0 }, reach: { value: 0 }, fade: { value: 0 },
       star: { value: new THREE.Vector3() }, origin: { value: new THREE.Vector2() },
       unit: { value: Math.max(stage.width / (unit * 640), 1) },
     };
@@ -242,7 +249,7 @@ const template: TemplateModule = {
           end.mesh.scale.setScalar(end.unit);
           const entry = Math.max(0, Math.min(1, (264 - f) / 23));
           const displacement = 180 * fit - stage.height / 2 + 66 * (fit - end.unit);
-          end.mesh.position.set(finish.x * fit, finish.y * fit + entry * displacement, 2);
+          end.mesh.position.set((finish.x - (blockFinish ? .8 : 0)) * fit, finish.y * fit + entry * displacement, 2);
           end.opacity.value = finish.alpha;
         }
         for (const { mesh, spec } of trails) {
@@ -254,11 +261,13 @@ const template: TemplateModule = {
           }
         }
         flash.visible = visible && params.flash !== false && f >= 286 && f < 328;
-        light.origin.value.set(f < 303 ? finish.x + 7 : 0, f < 303 ? finish.y + 2 : 0);
+        const exposure = exposureAt(f);
+        light.origin.value.set(f < 303 ? finish.x + 7 : 0, f < 303 ? finish.y + 2 + exposure.lift : 0);
+        light.tail.value = exposure.tail;
         light.radius.value = finish.radius;
         light.reach.value = finish.reach;
         light.star.value.set(finish.angle, finish.core, finish.inner);
-        light.fade.value = finish.fade;
+        light.fade.value = finish.fade * exposure.wash;
       },
       dispose() {
         for (const digit of digits) digit.dispose();

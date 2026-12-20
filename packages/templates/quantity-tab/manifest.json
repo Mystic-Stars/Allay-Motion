@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.quantity-tab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "数量角签", "en": "Quantity tab" },
   "description": {
     "zh-CN": "紫色盒子弹出，右下角的数量逐帧变化。盒子与数字一起放大，短暂停留后收回。",

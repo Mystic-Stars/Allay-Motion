@@ -53,7 +53,7 @@ it('T-TPL-C284-3 两种语言加载两组预设，参数可保存，默认 429 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(429);
+    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60) + 1).toBe(429);
   }
 });
 
@@ -70,4 +70,17 @@ it('T-TPL-C284-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C284 原片已有空尾，末段按相邻帧间隔计时，保留最后一次可见曝光', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(win.duration * 60).toBeCloseTo(428, 9);
+  expect(SEG.outEnd).toBe(427);
+  for (const f of [7, 183, 213, 270, 271, 280, 371, 403, 404, 427]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 8);
+  }
+  expect(pose(403.25).visible).toBe(true);
+  expect(pose(403.75).visible).toBe(false);
+  expect(pose(SEG.outEnd).visible).toBe(false);
 });

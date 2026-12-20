@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.quartermaster-register",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "十五席分配簿",
     "en": "Quartermaster register"
   },
   "description": {
-    "zh-CN": "整屏暗色砖墙从画面下边的圆里张开：斜体的渐变像素大标题，3 × 5 的彩色格子里十五个刷怪蛋一起弹出，每格底下一个名牌，最后收回画面下边。",
-    "en": "A dark brick screen irises open from below with a slanted gradient pixel title and fifteen spawn eggs in a 3 × 5 grid, each with a name tag, then closes again."
+    "zh-CN": "整屏暗色砖墙从画面下边的圆里张开：斜体的渐变像素大标题，3 × 5 的彩色格子里十五个刷怪蛋错峰弹出，下方各有名牌，最后向中心收拢。",
+    "en": "A dark brick screen irises open from below with a slanted gradient pixel title and fifteen spawn eggs in a 3 × 5 grid, each with a name tag. The grid closes toward the center."
   },
   "license": "MIT",
   "category": "overlay",
@@ -95,7 +95,7 @@
         "en": "Slot 2"
       },
       "group": "items",
-      "default": "minecraft:item/sniffer_spawn_egg",
+      "default": "minecraft:item/zombified_piglin_spawn_egg",
       "allowFile": true
     },
     {
@@ -320,7 +320,7 @@
         "en": "Slot 11"
       },
       "group": "items",
-      "default": "minecraft:item/phantom_spawn_egg",
+      "default": "minecraft:item/breeze_spawn_egg",
       "allowFile": true
     },
     {
@@ -370,7 +370,7 @@
         "en": "Slot 13"
       },
       "group": "items",
-      "default": "minecraft:item/breeze_spawn_egg",
+      "default": "minecraft:item/creaking_spawn_egg",
       "allowFile": true
     },
     {
@@ -479,7 +479,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.708,
+      "default": 1.0333333333333334,
       "min": 0.2,
       "max": 3
     },
@@ -491,7 +491,7 @@
         "en": "Hold"
       },
       "group": "timing",
-      "default": 4.3,
+      "default": 3.966666666666667,
       "min": 0.5,
       "max": 20
     },
@@ -503,7 +503,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.467,
+      "default": 0.43333333333333335,
       "min": 0.2,
       "max": 3
     }

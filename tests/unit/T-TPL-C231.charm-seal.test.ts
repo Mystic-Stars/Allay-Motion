@@ -7,7 +7,7 @@ import template from '../../packages/templates/charm-seal/src/index';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, exposureAt, headingAt, identify, letterScale, rowAt } from '../../packages/templates/charm-seal/src/layout';
+import { SEG, exposureAt, headingAt, identify, letterScale, rankFit, rowAt } from '../../packages/templates/charm-seal/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/charm-seal/manifest.json', import.meta.url), 'utf8')));
 
@@ -164,4 +164,17 @@ it('T-TPL-C231-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 4, 12, 15, 16, 17, 32, 339]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C231-11 品级条限制真实字面，剑心按亮边配准，停留末可逆', () => {
+  expect(rankFit(120, 18)).toBe(.5);
+  expect(rankFit(46, 26)).toBe(.5);
+  expect(rankFit(60, 13)).toBe(1);
+  for (const [f, x, y] of [[39,486,179],[73,485,180],[155,482,183],
+    [225,481,184],[270,485,184],[310,484,183],[73,485,180]] as const) {
+    const p = identify(f);
+    expect(320 + p.x).toBeCloseTo(x);
+    expect(180 - p.y).toBeCloseTo(y);
+  }
+  expect(identify(56).angle).toBeGreaterThan(identify(39).angle);
 });

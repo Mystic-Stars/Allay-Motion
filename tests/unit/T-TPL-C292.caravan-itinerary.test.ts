@@ -7,7 +7,7 @@ import template from '../../packages/templates/caravan-itinerary/src/index';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, pose, paperPan, CUES, member } from '../../packages/templates/caravan-itinerary/src/layout';
+import { paperVisible, SEG, pose, paperPan, CUES, member } from '../../packages/templates/caravan-itinerary/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/caravan-itinerary/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -139,4 +139,17 @@ describe('T-TPL-C292 商队行程卷', () => {
       if (f >= 170) expect(image).toEqual({ x: 2.5 * scroll, y: 0 });
     }
   });
+});
+
+it('T-TPL-C292-6 送纸不提前，末帧下沿的卷头单独保留一帧', () => {
+  const p = defaultParams(defs, { locale: 'zh-CN' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(225);
+  for (const frame of [0, 3, 4, ...CUES, 204, 222, 223, 224]) {
+    const f = refFrameAt(frame / 60, win, SEG);
+    expect(f).toBeCloseTo(frame);
+    expect(paperVisible(f)).toBe(frame >= 4 && frame <= 223);
+  }
+  expect(pose(223).y + 35).toBe(349);
+  expect(paperPan(138, 90, false)).toEqual({ x: 31, y: 33.5 });
 });

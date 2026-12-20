@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.display-row",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "一字陈列",
     "en": "Display row"
@@ -1380,6 +1380,16 @@
       "ui": "slider"
     },
     {
+      "key": "rebound",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "收起前回弹",
+        "en": "Bounce before closing"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
       "key": "inDuration",
       "type": "duration",
       "label": {
@@ -1391,7 +1401,7 @@
         "en": "Time for all ten to pop in"
       },
       "group": "timing",
-      "default": 1.433,
+      "default": 1.4333333333333333,
       "min": 0.2,
       "max": 3
     },
@@ -1407,7 +1417,7 @@
         "en": "The wave stretches with it"
       },
       "group": "timing",
-      "default": 0.85,
+      "default": 0.7333333333333333,
       "min": 0.2,
       "max": 12
     },
@@ -1419,8 +1429,20 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 1.317,
+      "default": 1.5666666666666667,
       "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "tail",
+      "type": "duration",
+      "label": {
+        "zh-CN": "透明片尾",
+        "en": "Transparent tail"
+      },
+      "group": "timing",
+      "default": 0.18333333333333332,
+      "min": 0,
       "max": 3
     },
     {
@@ -1473,6 +1495,13 @@
         "label": {
           "zh-CN": "退出",
           "en": "Out"
+        }
+      },
+      {
+        "param": "tail",
+        "label": {
+          "zh-CN": "透明片尾",
+          "en": "Transparent tail"
         }
       }
     ]

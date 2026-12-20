@@ -84,3 +84,21 @@ describe('T-TPL-C263 图页换镜', () => {
     expect(data.every((value,i)=>i%4!==3 || value===255)).toBe(true);
   });
 });
+
+it('T-TPL-C263-6 完整 192 帧，前后空场、纸页、剪辑和退场逐帧同序', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  const win = transitionWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration),
+    (CUT - SEG.inEnd) / (SEG.outStart - SEG.inEnd));
+  expect(win.duration * 60).toBeCloseTo(191, 10);
+  expect(win.cutTime * 60).toBeCloseTo(96, 10);
+  for (let i = 0; i < 192; ++i) {
+    const f = refFrameAt(i / 60, win, SEG);
+    expect(f).toBeCloseTo(i, 9);
+    expect(atlas(f, 1).visible).toBe(i >= 16 && i <= 183);
+  }
+  expect(atlas(50.25, 1).opacity).toBe(0);
+  expect(atlas(51, 1).opacity).toBeCloseTo(.055);
+  expect(atlas(90, 1)).toMatchObject({ pageX: 319.5, pageY: 179.5, plank: 239 });
+  expect(atlas(170, 1).pageX).toBeGreaterThan(atlas(90, 1).pageX);
+  expect(atlas(183, 1).dx).toBe(-632);
+});

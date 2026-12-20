@@ -8,13 +8,18 @@ function chosenSkin(value: ParamValue | undefined): PlayerSkin {
 }
 
 export async function makeBadge(ctx: SetupContext) {
-  const head = await ctx.resources.entity('minecraft:player_head', { skin: chosenSkin(ctx.params.skin), optional: true });
+  const skin = chosenSkin(ctx.params.skin);
+  const head = await ctx.resources.entity('minecraft:player_head', { skin, optional: true });
   if (!head) return null;
-  const holder = new ctx.THREE.Group();
-  head.object.scale.setScalar(69.6);
-  head.object.position.y = -17.4;
-  holder.add(head.object);
-  return holder;
+  // 将原版头像正投到纸面，再沿纸页投影放置，避免立体头部在翻页时穿出标题框。
+  const side = 112;
+  const badge = ctx.compositions.create({ width: side, height: side });
+  head.object.scale.setScalar(2 * side);
+  head.object.position.y = -side / 2;
+  badge.scene.add(head.object);
+  badge.object.scale.setScalar(34.8 / side);
+  if (!skin || typeof skin === 'string' || skin.source !== 'user') badge.setEffects({ brightness: .118, contrast: .09 });
+  return badge;
 }
 
 // 物件各占一格。用户把同一种框架放进多格时只烘焙一次。
@@ -56,18 +61,19 @@ export function slotModels(ctx: SetupContext) {
       holder.add(model);
       if (id === 'minecraft:diamond') {
         // 参考晶体的长轴朝右上方，压窄原版钻石后再旋转。
-        model.scale.set(27.8, 62.9, 44);
-        holder.position.set(0.2, 1.05, 0);
+        model.scale.set(31, 62.9, 44);
+        holder.position.set(.7, 2, 0);
         holder.rotation.z = -0.75;
       } else if (crossed) {
         const back = item.single({ view: 'gui', glint: true });
-        model.scale.setScalar(48.5);
-        back.scale.set(-48.5, 48.5, 48.5);
-        model.position.set(-5.3, -2.75, 0);
-        back.position.set(5.3, -2.75, -3);
+        model.scale.setScalar(44);
+        back.scale.set(-44, 44, 44);
+        model.position.set(-4, -2.3, 0);
+        back.position.set(4, -2.3, -3);
         holder.add(back);
       } else {
         model.scale.setScalar(53.2);
+        if (id === 'minecraft:crafting_table') model.position.set(-.4, -.7, 0);
       }
     }
     return holder;

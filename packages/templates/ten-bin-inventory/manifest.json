@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.ten-bin-inventory",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "十格点货单",
     "en": "Ten bin inventory"
@@ -2198,7 +2198,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.725,
+      "default": 1.3333333333333333,
       "min": 0.2,
       "max": 3
     },
@@ -2210,7 +2210,7 @@
         "en": "Hold"
       },
       "group": "timing",
-      "default": 4.333,
+      "default": 4,
       "min": 0.5,
       "max": 20
     },
@@ -2222,7 +2222,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.467,
+      "default": 0.6833333333333333,
       "min": 0.2,
       "max": 3
     }

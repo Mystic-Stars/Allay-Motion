@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.pinboard-places",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "地点图钉板",
     "en": "Pinboard places"
@@ -306,7 +306,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.9166666666666666,
+      "default": 0.9,
       "min": 0.15,
       "max": 6
     },

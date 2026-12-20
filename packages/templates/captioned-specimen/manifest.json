@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.captioned-specimen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "带说明的标本",
     "en": "Captioned Specimen"

@@ -3,7 +3,7 @@ import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
 import { itemMap } from '../../_lib/src/split-item';
-import { SEG, bulletAt, clamp, headingCount, opening, labelAt, labelWidth, serialScale, typing } from './layout';
+import { SEG, bulletAt, clamp, headingCount, opening, labelAt, labelWidth, exhibitScale, lineLayout, typing } from './layout';
 import { ARROW, LENS, LIGHT, MASK, PANEL, ROOM, TITLE } from './surface';
 
 const template: TemplateModule = {
@@ -29,7 +29,7 @@ const template: TemplateModule = {
     const tex = s.keep(new ctx.THREE.DataTexture(data, w, h, ctx.THREE.RGBAFormat));
     tex.magFilter = tex.minFilter = ctx.THREE.NearestFilter;
     tex.needsUpdate = true;
-    const width = Math.min(255, w * 3);
+    const width = Math.min(255, w * 2.985);
     const opacity = { value: 0 };
     const title = s.plane(s.root, width, 39, 2, TITLE, { tex: { value: tex }, opacity });
     title.position.set(-269 + width / 2, 97, 2);
@@ -62,7 +62,7 @@ const template: TemplateModule = {
     };
     const badge = s.label(s.root, 'badge', -244, -125, 0.86, 49, '#FFFFFF', 'center', undefined, 'titleFont');
     const headingText = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(name));
-    const caption = s.group(86, -105, 2, set);
+    const caption = s.group(86.45, -105.5, 2, set);
     let advance = 0;
     const font = fontOf(params.font);
     const letters = headingText.map(({ segment }) => {
@@ -79,20 +79,20 @@ const template: TemplateModule = {
       // 先排完整段落再揭字，已显示的字不随进度拉伸。组合字符共用一个显现时刻。
       const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
       const letters = rows.flatMap((row, j) => {
-        const limit = [[179, 77], [182, 134], [183, 185, 24]][i]?.[j] ?? 186;
-        const line = s.group(72, [-59, -17, 27.8][i]! + j * 11.5, 2, set);
+        const position = lineLayout(i, j);
+        const line = s.group(position.x, position.y, 2, set);
         let x = 0;
         const glyphs = Array.from(segmenter.segment(row), ({ segment }) => {
           if (!segment.trim()) { x += 4.72; return null; }
           const glyph = s.keep(clipGlyph(ctx, { text: segment, size: 1.18, cells: 2, font,
-            top: '#FFF885', bottom: '#FFEC57', shadow: font.shadow ? { color: '#0A0904', offset: 1.1 } : null }));
+            top: '#FFF47D', bottom: '#F7DF54', shadow: font.shadow ? { color: '#0A0904', offset: 1.1 } : null }));
           line.add(glyph.object);
           glyph.object.position.x = x + glyph.width / 2;
           x += glyph.width;
           return glyph.object;
         });
         const span = Math.max(1, x - 1.18);
-        line.scale.x = Math.min(1.12, (limit + 1) / span);
+        line.scale.x = Math.min(1.12, position.width / span);
         bodyWidth = Math.max(bodyWidth, span * line.scale.x);
         return glyphs;
       });
@@ -108,12 +108,13 @@ const template: TemplateModule = {
     drawFrame(labelWidth(numbered, advance, bodyWidth));
     const number = s.label(set, 'serial', -161, 89, 1.5, 125, '#B3F9DC', 'center', `№ ${serial}`, 'font');
     number.holder.visible = numbered;
-    icon.scale.setScalar(serialScale(number.holder.visible));
+    const scale = exhibitScale(str(params.item, ''), numbered);
+    icon.scale.set(scale.x, scale.y, 1);
     s.cue(9, 'moveSound', 'moveVolume'); s.cue(19); s.cue(221, 'moveSound', 'moveVolume');
     return {
       duration: s.duration, cutTime: null, dispose: s.dispose,
       update(t) {
-        const { f: frame, visible } = s.sample(t);
+        const { f: frame, frame: textFrame, visible } = s.sample(t);
         f.value = frame;
         radius.value = opening(frame);
         s.root.visible = visible;
@@ -135,9 +136,9 @@ const template: TemplateModule = {
         // 品级、页脚和主标题在画布上固定，右侧的标题随展签移动。
         ink.rect(5, -270 - p.shift, -131 - p.lift, 52, 11);
         opacity.value = clamp((frame - 20) / 9);
-        const count = headingCount(frame, letters.length);
+        const count = headingCount(textFrame, letters.length);
         letters.forEach((glyph, i) => { glyph.visible = i < count; });
-        for (const pose of groups) pose(frame);
+        for (const pose of groups) pose(textFrame);
         ink.commit();
       },
     };

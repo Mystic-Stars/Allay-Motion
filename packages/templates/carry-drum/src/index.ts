@@ -4,7 +4,7 @@ import { anchorTopLeft, type Anchor } from '../../_lib/src/gui';
 import { alphaOf, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { panelLayout, poseAt, readingAt, revealAt, SEG } from './layout';
+import { digitPoseAt, haloAt, panelLayout, poseAt, readingAt, SEG } from './layout';
 import { digitAtlas, PANEL } from './panel';
 
 const template: TemplateModule = {
@@ -20,6 +20,8 @@ const template: TemplateModule = {
     const width = ((atlas.width + 1) * count - 1) * 25;
     const digits = new Float32Array(4);
     const sizes = new Float32Array(4);
+    const offsets = new Float32Array(8);
+    const haloFade = { value: 0 };
     const places = { value: 0 };
     const text = str(params.prefix, '');
     const prefix = text ? ctx.text.create({ text, size: 16, font: fontOf(params.prefixFont), color, align: 'left' }) : null;
@@ -30,8 +32,8 @@ const template: TemplateModule = {
       uniforms: {
         atlas: { value: atlas.texture },
         cells: { value: new THREE.Vector2(atlas.width, atlas.height) },
-        digits: { value: digits }, sizes: { value: sizes }, places,
-        digitsX: { value: box.digitsX + 0.9 },
+        digits: { value: digits }, sizes: { value: sizes }, offsets: { value: offsets }, haloFade, places,
+        digitsX: { value: box.digitsX + 1.4 },
         face: { value: new THREE.Color(color) },
         shade: { value: new THREE.Color(rgbOf(params.dropColor, '#8C1B90')) },
         drop: { value: num(params.drop, 0.55) },
@@ -77,15 +79,19 @@ const template: TemplateModule = {
         const pose = poseAt(f);
         root.visible = pose.alpha > 0 && t * stage.fps > 0.5;
         if (!root.visible) return;
-        root.position.set(x + 3.3 * k, y + pose.y * k, 0);
+        root.position.set(x + 2.7 * k, y + pose.y * k, 0);
         fade.value = pose.alpha;
+        haloFade.value = haloAt(f);
         prefix?.setOpacity(pose.alpha);
         const readFrame = refFrameAt(frameTime(t, stage.fps), win, SEG);
         const reading = String(readingAt(readFrame, from, to, ease));
         places.value = reading.length;
         for (let i = 0; i < reading.length; i++) {
           digits[i] = Number(reading[i]);
-          sizes[i] = revealAt(f, i);
+          const digit = digitPoseAt(f, i);
+          sizes[i] = digit.size;
+          offsets[2 * i] = digit.x;
+          offsets[2 * i + 1] = digit.y;
         }
       },
       dispose() {

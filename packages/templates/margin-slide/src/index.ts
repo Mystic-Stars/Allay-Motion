@@ -5,7 +5,7 @@ import { coverUv, loadImage } from '../../_lib/src/channel-image';
 import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { makeTextAtlas } from '../../_lib/src/text-atlas';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, pose, SEG, ARROW, LETTERS, noteAt, prefixOpacity, wipeBounds } from './layout';
+import { CUES, pose, SEG, ARROW, LETTERS, noteAt, prefixOpacity, reflectionPose, wipeBounds } from './layout';
 
 // 最前方的不写色深度片统一挡住底纸、实体、发光层及其镜像。
 const MASK = `
@@ -36,7 +36,7 @@ void main(){
   // 胸口和触须的光在实体前，镜面反光沿脚底折返。
   float mirror=smoothstep(107.0,112.0,q.y);
   q.y=min(q.y,222.0-q.y);
-  vec2 heart=(q-vec2(0,4))/vec2(28,28);
+  vec2 heart=(q-vec2(2,3))/vec2(26,30);
   float shine=exp(-dot(heart,heart));
   vec2 left=(q-vec2(-38,-88))/vec2(13,14);
   vec2 right=(q-vec2(77,-74))/vec2(13,14);
@@ -44,19 +44,24 @@ void main(){
   vec2 side=(q-vec2(-48,-19))/vec2(18,43);
   vec2 toe=(q-vec2(11,80))/vec2(14,12);
   float tint=exp(-dot(side,side));
-  float light=shine*0.67+horns*0.39+tint*0.23+0.105*exp(-dot(toe,toe));
+  // 留出原版心脏贴图与肋骨之间的暗缝，左臂加侧光。
+  float light=shine*0.115+horns*0.31+tint*0.09+0.069*exp(-dot(toe,toe));
   float core=exp(-dot(heart,heart)*2.7);
-  light=min(0.94,light+0.19*core);
-  vec3 cyan=vec3(0.008,1.0,1.0);
+  light=min(0.94,light+0.08*core);
+  vec3 cyan=vec3(0.008,.86,1.0);
+  vec2 arm=(q-vec2(-78.,38.))/vec2(25.,54.);
+  float fill=.102*exp(-dot(arm,arm));
+  cyan=mix(cyan,vec3(.76,.72,.74),fill/max(.001,light+fill));
+  light+=fill;
   // 倒影远端保留胸前青光，脚底附近还有抬起的脚掌和两只手臂的模糊反光。
   float foot=exp(-pow(abs(q.x-14.0)/14.0,2.0))*exp(-pow(abs(q.y-98.0)/24.0,2.0));
-  float haze=0.246+0.08*smoothstep(0.0,150.0,111.0-q.y);
+  float haze=0.216+0.08*smoothstep(0.0,150.0,111.0-q.y);
   vec3 reflected=mix(paper*vec3(0.94,1.09,1.21),vec3(0.32,1,1),clamp(light*1.42+foot*0.57,0.0,1.0));
   // 镜面上的远手比几何镜像更靠近脚底，边界沿反射方向逐渐散开。
   float depth=111.0-q.y;
   float leftArm=1.0-smoothstep(18.0,29.0,abs(q.x+75.0-0.17*depth));
   float rightArm=1.0-smoothstep(19.0,27.0,abs(q.x-78.0+0.073*depth));
-  float arms=leftArm*smoothstep(4.0,33.0,depth)+rightArm*smoothstep(-12.0,16.0,depth);
+  float arms=leftArm*smoothstep(1.0,32.0,depth)+rightArm*smoothstep(-13.0,14.0,depth);
   float reflection=haze+light*0.64+foot*0.22;
   vec3 reflectedArms=mix(vec3(0.202,0.257,0.288),vec3(0.24,0.45,0.48),tint);
   reflected=mix(reflected,reflectedArms,arms);
@@ -119,8 +124,8 @@ void main() {
     cell==1.0 ? ${LETTERS[1]}.0 : cell==0.0 ? ${LETTERS[0]}.0 : ${LETTERS[3]}.0;
   vec2 r=titlePos+vec2(4,81);
   float hue=clamp(0.5+titlePos.x/417.0,0.0,1.0);
-  vec3 base=mix(vec3(0.133,0.758,0.832),vec3(0.10,0.276,0.362),hue);
-  base+=vec3(0.028,0.006,0.058)*smoothstep(0.0,0.35,hue)*(1.0-smoothstep(0.49,0.73,hue));
+  vec3 base=mix(vec3(0.155,0.762,0.842),vec3(0.135,0.276,0.334),hue);
+  base+=vec3(0.019,0.002,0.070)*smoothstep(0.0,0.35,hue)*(1.0-smoothstep(0.49,0.73,hue));
   vec3 gradient=pow(base,vec3(2.2));
   gradient*=1.0+clamp(r.y/32.5,-1.0,1.0)*0.095;
   if (tick>=onset) {
@@ -174,7 +179,7 @@ void main() {
   c.rgb=mix(c.rgb,gradient,ink(4.0,q-vec2(258.0-inset,135),vec2(25,12)));
   // 箭头的空格在推进时保持相对位置，每一行按从左到右的 19 列编码。
   float drift=3.8*(1.0-smoothstep(40.0,78.0,tick))+3.1*smoothstep(85.0,120.0,tick);
-  vec2 grid=rot2(-0.16)*(titlePos-vec2(-164.25+drift,7.56))/${ARROW.step};
+  vec2 grid=rot2(-0.16)*(titlePos-vec2(-163.25+drift,6.82))/${ARROW.step};
   ivec2 cellXY=ivec2(floor(grid+0.5));
   if (abs(cellXY.x)<=9 && abs(cellXY.y)<=5) {
     const int arrow[11]=int[11](${['           o       ','            *      ','           ##      ','           * *     ',' o  * ** o  ** o   ','  *#* * : *  ** o  ',' * o o#*  **o      ','           * **    ','           : *     ','            o      ','           o       '].map(row=>row.split('').reduce((sum,ch,i)=>sum+(ch===' ' ? 0 : 1<<i),0)).join(',')});
@@ -183,8 +188,8 @@ void main() {
       float scatter=rand2(cellXY,${ARROW.seed + 1}u);
       float growth=step(20.0,tick)*smoothstep(float(${ARROW.onset})+h*5.0,float(${ARROW.settle})+scatter*5.0,tick+2.8-float(cellXY.x)*0.5);
       vec2 offset=grid-vec2(cellXY)+0.24*(vec2(h,scatter)-0.5);
-      float particle=1.0-smoothstep(0.4,0.56,max(abs(offset.x),abs(offset.y))/max(0.001,growth));
-      float bloom=0.39*exp(-dot(offset,offset)*2.6)*growth;
+      float particle=1.0-smoothstep(0.33,0.51,max(abs(offset.x),abs(offset.y))/max(0.001,growth));
+      float bloom=0.28*exp(-dot(offset,offset)*2.6)*growth;
       c.rgb=mix(c.rgb,vec3(0.002,0.37+h*0.20,0.98),min(1.0,particle+bloom));
     }
   }
@@ -215,7 +220,7 @@ const template: TemplateModule = {
           yaw: 16,
           controls: { heart: 1, tendrils: 1 },
           parts: {
-            body: { x: -3.03, y: 1.55, z: 3.5 }, head: { x: -4, y: 3, z: 3.4 },
+            body: { x: -3.03, y: 1.55, z: 3.5 }, head: { x: -4, y: 5.5, z: 3.4 },
             right_arm: { x: -37, y: 11, z: -1.75 }, left_arm: { x: 24, y: -0.5, z: -2.65 },
             right_tendril: { z: -28 }, left_tendril: { z: 25 },
             left_leg: { x: -55.65, y: -2.85, z: -1.2 }, right_leg: { x: 14.95, y: -4.75, z: 0.2 },
@@ -225,16 +230,16 @@ const template: TemplateModule = {
         actor.object.traverse(part => {
           switch (part.name) {
             case 'body': part.position.set(-0.3, -20.96, -0.15); part.scale.set(1.01, 1.04, 1); break;
-            case 'head': part.position.set(0.88, -12.89, 0.28); part.scale.set(1.01, 0.875, 1); break;
+            case 'head': part.position.set(1.33, -12.46, 0.28); part.scale.set(1.01, 0.888, 1); break;
             case 'right_arm': part.position.set(-12.03, -11.27, 1.44); part.scale.set(1, 0.99, 1.02); break;
             case 'left_arm': part.position.set(13.48, -12.35, 1.6); break;
             case 'right_leg': part.position.set(-5.31, -12.76, 0.25); part.scale.set(1.02, 0.97, 1); break;
-            case 'left_leg': part.position.set(3.27, -9.21, -0.64); part.scale.set(1.01, 0.96, 0.94); break;
+            case 'left_leg': part.position.set(3.0, -9.96, -0.64); part.scale.set(1.01, 0.96, 0.94); break;
           }
           // 发光纹理仍由实体提供，胸前的亮点通过加色叠在胸骨上。
           if (part instanceof THREE.Mesh && part.parent?.name === 'body' && part.material instanceof THREE.MeshBasicMaterial) {
             part.material.blending = THREE.AdditiveBlending;
-            part.material.color.setRGB(1.1, 3.8, 4.2);
+            part.material.color.setRGB(.86, 5.4, 6.1);
           }
         });
       }
@@ -313,11 +318,11 @@ const template: TemplateModule = {
         mask.mesh.visible = layer.mesh.visible && p.tick >= 150;
         body.visible = mirror.visible = light.mesh.visible = layer.mesh.visible && !!actor;
         const scale = uniforms.fit.value * uniforms.zoom.value * p.k;
-        const size = scale * (1 - (uniforms.inset.value - 20) * 0.005);
-        body.position.set(-5 * scale + (id === 'minecraft:warden' ? 7 : 0) * size, -42 * scale - 111.5 * size, 0);
+        const { size, floor, reflectedHeight } = reflectionPose(scale, uniforms.inset.value);
+        body.position.set(-5 * scale + (id === 'minecraft:warden' ? 7 : 0) * size, -floor, 0);
         mirror.position.copy(body.position);
         body.scale.setScalar(size);
-        mirror.scale.set(size, -0.76 * size, size);
+        mirror.scale.set(size, reflectedHeight, size);
         uniforms.f.value = f;
         uniforms.tick.value = p.tick;
         uniforms.notes.value = Array.from({ length: 13 }, (_, i) => noteAt(f, i)).flat();

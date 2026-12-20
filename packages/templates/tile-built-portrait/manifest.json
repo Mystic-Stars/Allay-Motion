@@ -84,7 +84,8 @@
       },
       "group": "look",
       "default": {
-        "family": "minecraft:default"
+        "family": "minecraft:default",
+        "bold": true
       }
     },
     {

@@ -6,7 +6,7 @@ import { alphaOf, createGui, fontOf, num, rgbOf, str } from '../../_lib/src/gui-
 import { trackedItem } from '../../_lib/src/item-track';
 import { recipeClock, recipeInk } from '../../_lib/src/recipe-grid';
 import {
-  blockAt, itemScaleAt, BOX, boxAt, charAt, CUES, focusOffset, FRAME, frameAt, irisAt, ITEM, letterAt, saturationAt, SEG, shiftAt, SLOT_START,
+  blockAt, bowLift, itemScaleAt, BOX, boxAt, charAt, CUES, focusOffset, FRAME, frameAt, irisAt, ITEM, letterAt, saturationAt, SEG, shiftAt, SLOT_START,
   LINK_Y, slotPopAt, starAt, starBarAt, STAR_ROWS, STARS, starFill, SUBTITLE, TABLE, tableAt, TITLE,
 } from './layout';
 
@@ -14,15 +14,23 @@ type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 type Material = InstanceType<SetupContext['THREE']['Material']>;
 
 // 底图和遮罩共用：舞台坐标按“铺满”换成参考单位（y 向下），圆形开合，圆边按马赛克格子取整
+const COVERAGE = /* glsl */ `
+// 60 列、60 行在横屏下是 32×18，不能用正方形的纹理采样格兼作圆窗遮罩。
+float windowAlpha(vec2 p,float r) {
+  vec2 size=vec2(32.,18.);
+  vec2 center=(floor(p/size)+.5)*size;
+  float d=length(center);
+  float w=length(size*center/max(1.,d));
+  return clamp(.5+(r-d)/w,0.,1.);
+}`;
 const IRIS = /* glsl */ `
 uniform float uScale;
 uniform float uRadius;
 uniform float uBlock;
-uniform float uAA;
+${COVERAGE}
 varying vec2 vP;
 vec2 cell(vec2 p) { return uBlock > 1.0 ? (floor(p / uBlock) + 0.5) * uBlock : p; }
-// 到圆边的距离（正数在圆外）
-float iris(vec2 p) { return length(cell(p)) - uRadius; }
+
 `;
 const VERTEX = /* glsl */ `
 uniform float uScale;
@@ -70,8 +78,7 @@ float cluster(vec2 p, vec2 center, vec2 radius) {
   return exp(-dot(v, v));
 }
 void main() {
-  float d = iris(vP);
-  float a = uBlock > 1.0 ? step(d, 0.0) : clamp(0.5 - d / uAA, 0.0, 1.0);
+  float a = windowAlpha(vP,uRadius);
   if (a <= 0.0) discard;
   vec2 q = cell(vP);
   // 层：一条条 170 高的横带，带内按 260 宽分段；再叠 130 见方的方块团和一层大尺度起伏，对比都压得很低
@@ -98,14 +105,14 @@ void main() {
   // 光团由柔边块和低频雾光叠出，最亮的两处在左上角和展示框右上方。
   float sparkle = blk((p + vec2(7., 13.)) / 22.);
   float glow = .84 * cluster(p, vec2(183., 20.), vec2(45., 36.))
-    + 1.05 * cluster(p, vec2(377., 170.), vec2(48., 62.))
+    + 1.05 * cluster(p, vec2(367., 159.), vec2(46., 57.))
     + .32 * cluster(p, vec2(519., 78.), vec2(46., 28.))
     + .71 * cluster(p, vec2(553., 197.), vec2(30., 42.))
     + .52 * cluster(p, vec2(353., 336.), vec2(49., 28.))
     + .25 * cluster(p, vec2(215., 353.), vec2(37., 28.));
   float streak = .4 * cluster(p, vec2(54., 89.), vec2(14., 18.))
     + .31 * cluster(p, vec2(56., 208.), vec2(15., 11.))
-    + .57 * softBox(p, vec2(383., 174.), vec2(26., 39.), 20.) * (.38 + .62 * sparkle);
+    + .57 * softBox(p, vec2(374., 158.), vec2(24., 41.), 20.) * (.38 + .62 * sparkle);
   c = mix(c, uGlow, clamp(glow * (.16 + .54 * sparkle + .39 * grain) + streak, 0., .97));
   // 两侧暗角比上下边缘深。保留右侧台阶的反光和左下横梁上方的亮面。
   float side = smoothstep(174., 320., abs(p.x - 320.));
@@ -115,19 +122,24 @@ void main() {
   c *= (1. - .76 * smoothstep(.67, 1.32, v))
     * (1. - .76 * side * (1. - bounce)) * (1. - .21 * rim)
     * (1. - .33 * cluster(p, vec2(112., 40.), vec2(71., 71.)));
+  // f92 横梁下侧比实拍更暗，展台左上和中缝保留紫晶反光。
+  c *= 1. - .28 * softBox(vec2(p.x, shelf),vec2(227.,284.),vec2(212.,23.),16.);
+  c *= 1. - .27 * cluster(p,vec2(562.,145.),vec2(75.,61.));
+  c += uMid * (.52*cluster(p,vec2(225.,24.),vec2(36.,42.))
+    + .5*cluster(p,vec2(301.,142.),vec2(52.,34.)));
   c = toneAt(c);
   gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
 }
 `;
-// 只写深度：圆外挡住后画的内容
-const MASK = /* glsl */ `
-${IRIS}
-void main() {
-  if (iris(vP) < 0.0) discard;
-  gl_FragColor = vec4(0.0);
-}
-`;
+// 描述框、工单和展品均随退场圆窗收起。开场标题则在圆窗之外独立出场。
+const CLOSE = /* glsl */ `
+${COVERAGE}
+uniform float opening;
+uniform vec2 span;
+vec4 post(vec2 uv) {
+  return texture(sceneColor,uv)*windowAlpha((uv-.5)*span,opening);
+}`;
 
 const hexOf = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
 function mixHex(a: string, b: string, k: number) {
@@ -153,7 +165,7 @@ const template: TemplateModule = {
     const uTint = { value: new THREE.Vector3(tint.r, tint.g, tint.b) };
 
     // ---- 底和遮罩（舞台坐标） ----
-    const irisUniforms = { uScale: { value: cover }, uRadius: { value: 0 }, uBlock: { value: 0 }, uAA: { value: 1 / (cover * stage.pixelScale) } };
+    const irisUniforms = { uScale: { value: cover }, uRadius: { value: 0 }, uBlock: { value: 0 } };
     const sheet = keep(new THREE.PlaneGeometry(stage.width, stage.height));
     const backdrop = new THREE.Mesh(sheet, keep(new THREE.ShaderMaterial({
       uniforms: {
@@ -165,15 +177,33 @@ const template: TemplateModule = {
     backdrop.position.z = -2000;
     backdrop.renderOrder = -200;
     scene.add(backdrop);
-    const mask = new THREE.Mesh(sheet, keep(new THREE.ShaderMaterial({ uniforms: irisUniforms, vertexShader: VERTEX, fragmentShader: MASK, colorWrite: false, depthWrite: true })));
-    mask.position.z = 1500;
-    mask.renderOrder = -100;
-    scene.add(mask);
+    const opening = { value: 0 };
+    const close = ctx.post(CLOSE, { opening, span: { value: new THREE.Vector2(stage.width / cover, stage.height / cover) } });
 
     // ---- 物品 ----
     const id = str(params.result, 'minecraft:bow').trim();
     const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
-    const item = handle ? keep(trackedItem(ctx, handle, { spriteTilt: 0, unit: (ITEM.height * 16) / 15 * fit, thickness: 1, shadow: 0.4, shadowOffset: 0.02, restYaw: 24 })) : null;
+    const item = handle ? keep(trackedItem(ctx, handle, { spriteTilt: 0, unit: (ITEM.height * 16) / 15 * fit, thickness: 1, shadow: 0.4, shadowOffset: 0.02, restYaw: id === 'minecraft:bow' ? 30 : 24 })) : null;
+
+    // 借原版弓的颜色区分木弓臂与浅色弓弦。只给本次默认展品的副本染色，随后统一褪色。
+    if (item && id === 'minecraft:bow' && handle?.kind === 'item') {
+      keep(materialCopies(THREE, scene, m => {
+        if (!(m instanceof THREE.MeshBasicMaterial) || !m.map || m.color.r === 0) return;
+        const before = m.onBeforeCompile.bind(m);
+        const key = m.customProgramCacheKey();
+        m.onBeforeCompile = (shader, renderer) => {
+          before(shader, renderer);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>', `
+            vec3 wood = gl_FragColor.rgb;
+            float grain = smoothstep(.015,.35,wood.r);
+            vec3 amethyst = mix(vec3(.055,.012,.10),vec3(.51,.16,.69),grain);
+            vec3 glint = mix(amethyst,vec3(.91,.65,.37),smoothstep(.31,.55,wood.r));
+            gl_FragColor.rgb = mix(glint,wood,1.-smoothstep(.008,.045,wood.r-wood.b));
+            #include <colorspace_fragment>`);
+        };
+        m.customProgramCacheKey = () => key + '|amethyst-bow';
+      }));
+    }
 
     // ---- 展示框、星条、连线（界面坐标，每帧改） ----
     const lines = gui.quads(12, null, 5);
@@ -209,6 +239,8 @@ const template: TemplateModule = {
       const style = { size: BOX.size, font: fontOf(params.descFont) };
       const space = ctx.text.create({ text: 'a a', ...style }).width - ctx.text.create({ text: 'aa', ...style }).width;
       const maxWidth = BOX.w - 2 * BOX.pad;
+      // 英文短介词留在第一行。先按整词折行，再分别约束行宽，长文本不溢出右框。
+      const canJoin = (word: string, w: number) => w <= maxWidth || (word === 'in' && w <= 1.12 * maxWidth);
       const rows: { ch: string; accent: boolean; width: number }[][] = [[]];
       let width = 0;
       const charsOf = (w: string, acc: boolean) => Array.from(w).map((ch) => ({ ch, accent: acc, width: ctx.text.create({ text: ch, ...style }).width }));
@@ -216,7 +248,7 @@ const template: TemplateModule = {
         const cs = charsOf(w, acc);
         const ww = cs.reduce((a, c) => a + c.width, 0);
         const row = rows[rows.length - 1]!;
-        if (row.length && width + space + ww > maxWidth && rows.length < 2) {
+        if (row.length && !canJoin(w, width + space + ww) && rows.length < 2) {
           rows.push([...cs]);
           width = ww;
         } else {
@@ -225,20 +257,21 @@ const template: TemplateModule = {
           width += (row.length > cs.length ? space : 0) + ww;
         }
       }
-      const glyphs: { object: Object3D; setOpacity(a: number): void; line: 0 | 1; i: number; n: number }[] = [];
+      const glyphs: { object: Object3D; scaleX: number; setOpacity(a: number): void; line: 0 | 1; i: number; n: number }[] = [];
       rows.slice(0, 2).forEach((row, line) => {
         const total = row.reduce((a, c) => a + c.width, 0);
-        let cursor = right ? BOX.w / 2 - BOX.pad - total : -BOX.w / 2 + BOX.pad;
+        const scaleX = Math.min(1, maxWidth / Math.max(total, 1));
+        let cursor = right ? BOX.w / 2 - BOX.pad - total * scaleX : -BOX.w / 2 + BOX.pad;
         const n = row.length;
         row.forEach((c, i) => {
           if (c.ch !== ' ') {
             const t = ctx.text.create({ text: c.ch, ...style, align: 'center', color: c.accent ? color : '#FFFFFF' });
-            glyphs.push({ object: t.object, setOpacity: (a) => t.setOpacity(a), line: line as 0 | 1, i, n });
-            t.object.userData.x = cursor + c.width / 2;
+            glyphs.push({ object: t.object, scaleX, setOpacity: (a) => t.setOpacity(a), line: line as 0 | 1, i, n });
+            t.object.userData.x = cursor + c.width * scaleX / 2;
             t.object.userData.y = -BOX.h / 2 + 37 + line * BOX.line;
             gui.put(t.object, 0, 0, 8);
           }
-          cursor += c.width;
+          cursor += c.width * scaleX;
         });
       });
       const cx = right ? BOX.x : -BOX.x;
@@ -255,8 +288,9 @@ const template: TemplateModule = {
         const s = { text: ch, size, font: { ...fontOf(font), bold: true }, shadow: null, thicken, thickenY };
         return { face: keep(clipGlyph(ctx, { ...s, top, bottom })), back: keep(clipGlyph(ctx, { ...s, top: shade, bottom: mixHex(shade, '#000000', 0.3) })) };
       });
-      const advance = glyphs.map((g) => (g ? g.face.width + size : 4 * size));
-      const total = advance.reduce((a, b) => a + b, 0) - size;
+      const gap = size * .36;
+      const advance = glyphs.map((g) => (g ? g.face.width + gap : 4 * size));
+      const total = advance.reduce((a, b) => a + b, 0) - gap;
       const sx = Math.min(1, maxWidth / Math.max(1, total));
       let cursor = -total / 2;
       const out: { face: ClipGlyph; back: ClipGlyph; x: number; i: number; h: number }[] = [];
@@ -362,13 +396,13 @@ ${marker}`);
 
     const poseLine = (l: typeof sub, f: number, y: number, kind: 'sub' | 'title') => {
       for (const { face, back, x, i, h } of l.out) {
-        const k = letterAt(f, i, kind);
+        const k = f < (kind === 'sub' ? 46.5 : 55.5) ? 0 : letterAt(f, i, kind);
         const s = 0.35 + 0.65 * k;
         const yy = y + ((1 - s) * h) / 2 + (1 - k) * 40;
         for (const [g, dy, z] of [[face, 0, 21], [back, l.drop, 20]] as const) {
           g.object.visible = k > 0;
           g.object.scale.set(l.sx * s, s, 1);
-          g.object.position.set(x, -(yy + dy * s), z);
+          g.object.position.set(x + 6, -(yy + dy * s), z);
           g.setOpacity(Math.min(1, k * 2.5));
         }
       }
@@ -379,7 +413,8 @@ ${marker}`);
       cutTime: null,
       update(t) {
         const { f, frame, visible } = clock.sample(t);
-        irisUniforms.uRadius.value = irisAt(f);
+        opening.value = irisAt(f);
+        irisUniforms.uRadius.value = f < 440 ? opening.value : 1110;
         irisUniforms.uBlock.value = blockAt(f);
         sat.value = 1 - strength * (1 - saturationAt(f));
         for (const g of glyphMats) {
@@ -388,9 +423,9 @@ ${marker}`);
           u.uTop!.value.setRGB(top.r, top.g, top.b);
           u.uBottom!.value.setRGB(bottom.r, bottom.g, bottom.b);
         }
-        const on = visible && irisAt(f) > 0;
+        const on = visible && f > 28.5 && f < 466.5;
         backdrop.visible = on;
-        mask.visible = on;
+        close.enabled = on && f >= 440;
         gui.root.visible = on;
         gui.root.scale.setScalar(fit);
 
@@ -399,7 +434,7 @@ ${marker}`);
         const focus = focusOffset(frame, params.motionBlur === false ? 0 : phase - Math.round(phase));
         gui.root.position.set(focus.x * fit, -focus.y * fit, 0);
         const sx = shiftAt(f);
-        item?.update({ x: (ITEM.x + sx + focus.x) * fit, y: -(ITEM.y + focus.y) * fit, scale: on ? itemScaleAt(f) : 0, tilt: 0, width: 1 });
+        item?.update({ x: (ITEM.x + sx + focus.x) * fit, y: -(ITEM.y - bowLift(f) + focus.y) * fit, scale: on ? itemScaleAt(f) : 0, tilt: 0, width: 1 });
 
         // 展示框、星条
         const fx = FRAME.x + sx, fy = FRAME.y;
@@ -410,7 +445,7 @@ ${marker}`);
         lines.rect(1, fx + W - lw / 2, fy - H, lw, 2 * H * fr.right);
         lines.rect(2, fx - W - lw / 2, fy + H - 2 * H * fr.left, lw, 2 * H * fr.left);
         lines.rect(3, fx + W - 2 * W * fr.bottom, fy + H - lw / 2, 2 * W * fr.bottom, lw);
-        for (let i = 0; i < 4; i++) lines.color(i, '#F2ECFA', 0.8);
+        for (let i = 0; i < 4; i++) lines.color(i, '#F2ECFA', .32);
         const pops = [fr.tl, fr.tr, fr.bl, fr.br];
         for (let i = 0; i < 4; i++) {
           const cx = fx + (i % 2 ? W : -W), cy = fy + (i < 2 ? -H : H), s = c * pops[i]!;
@@ -424,7 +459,7 @@ ${marker}`);
         lines.rect(9, bx - STARS.w / 2, by + STARS.h / 2 - 3, STARS.w * bar, 3);
         lines.rect(10, bx - STARS.w / 2, by - STARS.h / 2, 3, STARS.h * Math.min(1, bar * 4));
         lines.rect(11, bx + STARS.w / 2 - 3, by - STARS.h / 2, 3, STARS.h * (bar >= 1 ? 1 : 0));
-        for (let i = 8; i < 12; i++) lines.color(i, '#F2ECFA', 0.85);
+        for (let i = 8; i < 12; i++) lines.color(i, '#F2ECFA', .42);
         lines.commit();
         starRoot.position.set(bx, -by, 0);
         stars.forEach((g, i) => {
@@ -453,7 +488,8 @@ ${marker}`);
           for (const g of b.glyphs) {
             const k = charAt(st.age, g.line, g.i, g.n) * (st.fade > 0 ? 1 : 0);
             g.object.visible = k > 0 && b.present;
-            g.object.scale.setScalar(0.4 + 0.6 * k);
+            const growth = .4 + .6 * k;
+            g.object.scale.set(g.scaleX * growth, 1.1 * growth, 1);
             g.object.position.set(x + (g.object.userData.x as number), -(y + (g.object.userData.y as number)), 8);
             g.setOpacity(st.fade);
           }

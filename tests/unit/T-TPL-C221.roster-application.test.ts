@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose } from '../../packages/templates/roster-application/src/layout';
+import { CUES, SEG, pose, titleLayout, vacancyLayout } from '../../packages/templates/roster-application/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(
   new URL('../../packages/templates/roster-application/manifest.json', import.meta.url), 'utf8',
@@ -70,4 +70,17 @@ it('T-TPL-C221-5 现有人数只限制旧成员，空队也能设置新人皮肤
   expect(rule('skin')).toBeUndefined();
   expect(rule('name')).toEqual({ key: 'showName', equals: true });
   expect(rule('showName')).toBeUndefined();
+});
+
+it('T-TPL-C221-6 题签基线和禁用环以停稳坐标定位，满员时符号不侵入分隔线', () => {
+  expect(titleLayout(110)).toEqual({ x: 41.05, y: 48.65, scaleX: 1, scaleY: .976 });
+  expect(titleLayout(254).scaleX).toBe(.5);
+  for (let current = 0; current <= 9; current++) {
+    const { step } = pose(68, current);
+    const { dx, dy } = vacancyLayout(step);
+    expect(dx * 13).toBeLessThan(step - 6.5);
+    expect(dy * 13).toBeCloseTo(34.58);
+    if (current <= 4) expect(dx * 13).toBeCloseTo(33.93);
+  }
+  expect([82,90,102,114].map(f => pose(f).gleam)).toEqual([108,217,322,381]);
 });

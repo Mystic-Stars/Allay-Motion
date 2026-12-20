@@ -113,6 +113,13 @@ describe('T-TPL-C183 整物放大窗', () => {
         return layers.map(l => [l.object.visible, l.object.scale.x]);
       };
       const stable = sample(240);
+      expect(stable.every(([visible, scale]) => visible && scale === 1)).toBe(true);
+      const columns = [77.15, 160.5, 243.75, 323.75, 403.75, 483.75, 563.75];
+      const rows = [50, 136.67, 223.33, 310];
+      layers.forEach(({ object }, i) => {
+        expect(object.position.x / unit + 320).toBeCloseTo(columns[i % 7]!, 2);
+        expect(180 - object.position.y / unit).toBeCloseTo(rows[Math.floor(i / 7)]!, 2);
+      });
       expect(layers[0]!.object.position.x / unit).toBeCloseTo(77.15 - 320);
       expect(layers[27]!.object.position.x / unit).toBeCloseTo(563.75 - 320);
       expect(layers[27]!.object.position.y / unit).toBeCloseTo(-130);
@@ -121,6 +128,7 @@ describe('T-TPL-C183 整物放大窗', () => {
         (563.75 - 320) * unit + 12.5 * unit, -130 * unit + 12.5 * unit, 5 * unit, 10 * unit,
       );
       expect(sample(372).filter(row => row[0])).toHaveLength(1);
+      expect(layers[27]!.object.visible).toBe(true);
       expect(sample(373).filter(row => row[0])).toHaveLength(0);
       expect(sample(240)).toEqual(stable);
       instance.dispose?.();
@@ -135,6 +143,8 @@ describe('T-TPL-C183 整物放大窗', () => {
       new THREE.MeshBasicMaterial({ map: maps[1], transparent: true }),
       new THREE.ShaderMaterial(),
     ];
+    // 拷贝各槽引用，防止原数组被就地改写后与自身比较。
+    const originalSlots = [...source];
     for (const tint of [true, false]) {
       const { layers, instance, clip } = await setup(1920, 1080, () => new THREE.Mesh(new THREE.BoxGeometry(), source), tint);
       expect(clip).not.toHaveBeenCalled();
@@ -144,6 +154,7 @@ describe('T-TPL-C183 整物放大窗', () => {
         expect(model.material).toBe(source);
         expect(source).toHaveLength(3);
         expect(source[2]).toBeInstanceOf(THREE.ShaderMaterial);
+        originalSlots.forEach((material, slot) => expect(source[slot]).toBe(material));
         const effects = layer.setEffects.mock.calls[0]![0];
         if (tint) {
           const [hue, saturation, brightness, contrast] = GRADES[i]!;

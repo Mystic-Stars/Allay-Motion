@@ -29,7 +29,7 @@ export function titlePose(f: number) {
   const band = bands[Math.round(f)];
   const progress = lerpKeys([[19, 0], [30, .15], [55, .41], [80, .52], [108, .68], [172, .82], [210, .88], [280, .94], [355, 1]], f);
   return {
-    x: 35.5 - 6.5 * progress, y: 56.4 - 1.9 * progress,
+    x: 35.5 - 6.5 * progress, y: 56.9 - 2.45 * progress,
     width: 297 + 24 * progress,
     start: band?.[0] ?? 0, offsets: band?.[1] ?? []
   };
@@ -43,7 +43,7 @@ float glyph(vec2 p){
   p.x-=.155*(height-p.y);
   vec2 uv=p/vec2(width,height);
   if(min(uv.x,uv.y)<0.||max(uv.x,uv.y)>=1.)return 0.;
-  float spread=(width>130.?.62:.18)/width;
+  float spread=(width>130.?.39:.16)/width;
   return max(texture2D(letters,uv-vec2(spread,0.)).r,texture2D(letters,uv+vec2(spread,0.)).r);
 }
 void main(){

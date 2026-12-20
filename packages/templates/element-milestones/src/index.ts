@@ -4,34 +4,93 @@
 // 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
 import type { FontStyle, SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { fontOf, linesOf, num, rgbOf, spaceWidth, str } from '../../_lib/src/gui-kit';
+import { enchantmentFont } from '../../_lib/src/enchantment-book';
+import { refDurations } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import {
-  BANNER, BAR, charGrow, EXP_ICON, EXP_TEXT, ICONS_AT, INNER_INSET, INNER_LINE, LINE_FROM, NAME_FROM, NAME_TEXT, OUTLINE, PANEL,
-  poseAt, RUNES, sx, sy, TASK_ICON, TASK_TEXT,
+  BANNER, BAR, EXP_AT, EXP_ICON, EXP_TEXT, glyphPose, ICONS_AT, NAME_TEXT, PANEL, poseAt,
+  RUNES, SEG, sx, sy, TASK_ICON, TASK_TEXT,
 } from './layout';
 
-const OUTLINE_COLOR = 0x0d050e;
-const PANEL_COLOR = 0x2a0f2d;
-const LINE_COLOR = 0x721f70;
+// 以底板左上角为原点，在四个角折回细线。色阶按显示空间取值，再回到线性缓冲。
+const PANEL_FACE = /* glsl */ `
+varying vec2 st;
+void main(){
+  vec2 p=st*vec2(990.,257.);
+  vec2 q=min(p,vec2(990.,257.)-p);
+  if(q.x+q.y<10.)discard;
+  float edge=min(q.x,q.y);
+  vec2 light=(st-vec2(.71,.12))*vec2(2.25,1.04);
+  vec3 c=vec3(17.,6.,20.)+vec3(27.,10.,26.)*exp(-dot(light,light));
+  if(edge<4.)c=vec3(12.,4.,14.);
+  bool lead=min(q.x,q.y)>15.&&min(q.x,q.y)<19.&&max(q.x,q.y)>34.;
+  vec2 d=abs(q-vec2(26.));
+  float knot=abs(max(d.x,d.y)-10.);
+  float stroke=min(max(abs(q.x-52.),abs(q.y-26.)-9.),max(abs(q.y-52.),abs(q.x-26.)-9.));
+  bool corner=max(q.x,q.y)<53.;
+  if((!corner && abs(edge-17.)<2.) || (corner && (knot<2. || stroke<2. || lead)))
+    c=vec3(103.,27.,105.);
+  gl_FragColor=vec4(pow((c/255.+.055)/1.055,vec3(2.4)),1.);
+  #include <colorspace_fragment>
+}`;
 const TRACK_COLOR = 0x544c57;
 const PREVIEW_COLOR = 0x3d373e;
-/** 进度条两头的颜色（从左到右的渐变） */
-const FILL_LEFT = '#2ED300';
-const FILL_RIGHT = '#D8FE6B';
-const DYES = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'];
+// 显示空间匀速变色，进度只改变裁切范围。
+const SQUARE = `varying vec2 st;
+void main(){
+  st=vec2(uv.x,1.-uv.y);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`;
+const GRADIENT = `varying vec2 st;
+uniform float amount;
+void main(){
+  float t=st.x*amount;
+  vec3 c=mix(vec3(46.,211.,0.),vec3(220.,253.,111.),t);
+  c-=vec3(9.,0.,7.)*t*(1.-t)*4.;
+  gl_FragColor=vec4(pow((c/255.+.055)/1.055,vec3(2.4)),1.);
+  #include <colorspace_fragment>
+}`;
+const DYES: Record<string, number> = {
+  white: 0xffffff, orange: 0xf9801d, magenta: 0xc74ebd, light_blue: 0x3ab3da, yellow: 0xfed83d,
+  lime: 0x80c71f, pink: 0xf38baa, gray: 0x474f52, light_gray: 0x9d9d97, cyan: 0x169c9c,
+  purple: 0x9817c8, blue: 0x3c44aa, brown: 0x835432, green: 0x5e7c16, red: 0xb02e26, black: 0x1d1d21,
+};
+// 旗布正面占 64 格图集的第 1–20 列、1–40 行。图案与底布共用坐标和下摆。
+const CLOTH = /* glsl */ `
+varying vec2 st;
+uniform sampler2D fabric,pattern;
+uniform vec3 dye,thread;
+uniform bool hasFabric,hasPattern;
+void main(){
+  float row=floor(st.y*13.);
+  float halfWidth=.5-max(0.,row-9.)/7.;
+  if(abs(st.x-.5)>halfWidth)discard;
+  vec2 uv=vec2(1.+20.*st.x,63.-40.*st.y)/64.;
+  vec3 c=dye;
+  if(hasFabric)c*=mix(vec3(1.),texture2D(fabric,uv).rgb,.14);
+  if(hasPattern){
+    vec4 symbol=texture2D(pattern,uv);
+    c=mix(c,thread*mix(vec3(1.),symbol.rgb,.12),symbol.a);
+  }
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`;
 
 interface Glyph {
   object: InstanceType<SetupContext['THREE']['Object3D']>;
-  /** 这个字中心的位置（设计单位） */
-  x: number;
-  y: number;
+  /** 空格也占一个节拍。 */
+  ordinal: number;
+  scale: number;
+  baseline: number;
+  height: number;
 }
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, stage, scene, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.575), num(params.hold, 12.55), num(params.outDuration, 0.667));
-    const k = (stage.height / 1080) * num(params.scale, 1);
+    const defaults = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, defaults.inDuration), num(params.hold, defaults.hold), num(params.outDuration, defaults.outDuration));
+    const k = Math.min(stage.height / 1080, stage.width / 1030) * num(params.scale, 1);
     const font = fontOf(params.font);
 
     const root = new THREE.Group();
@@ -48,44 +107,32 @@ const template: TemplateModule = {
       return mesh;
     };
 
-    // 底板：外描边、深紫底、里面一圈细线
-    rect(PANEL.left, PANEL.top, PANEL.right, PANEL.bottom, OUTLINE_COLOR, 0);
-    rect(PANEL.left + OUTLINE, PANEL.top + OUTLINE, PANEL.right - OUTLINE, PANEL.bottom - OUTLINE, PANEL_COLOR, 0.1);
-    const il = PANEL.left + INNER_INSET, it = PANEL.top + INNER_INSET, ir = PANEL.right - INNER_INSET, ib = PANEL.bottom - INNER_INSET;
-    rect(il, it, ir, it + INNER_LINE, LINE_COLOR, 0.2);
-    rect(il, ib - INNER_LINE, ir, ib, LINE_COLOR, 0.2);
-    rect(il, it, il + INNER_LINE, ib, LINE_COLOR, 0.2);
-    rect(ir - INNER_LINE, it, ir, ib, LINE_COLOR, 0.2);
+    const panelGeo = new THREE.PlaneGeometry(PANEL.right - PANEL.left, PANEL.bottom - PANEL.top);
+    const panelMat = new THREE.ShaderMaterial({ vertexShader: SQUARE, fragmentShader: PANEL_FACE });
+    own.push(panelGeo, panelMat);
+    const panel = new THREE.Mesh(panelGeo, panelMat);
+    panel.position.set(sx((PANEL.left + PANEL.right) / 2), sy((PANEL.top + PANEL.bottom) / 2), 0);
+    root.add(panel);
 
-    // 旗帜：原版的墙上旗帜，正面朝镜头；按包围盒缩放到宽 100、顶边对齐
-    const base = str(params.bannerColor, 'purple');
+    // 旗帜实体使用独立着色器，不能交给只接受基础材质的 clip。正视投影直接采样本机旗面。
     const pattern = str(params.bannerPattern, 'skull');
-    const patternColor = str(params.patternColor, 'white');
-    const banner = await ctx.resources.entity('minecraft:wall_banner', {
-      variant: DYES.includes(base) ? base : 'purple',
-      patterns: pattern === 'none' ? [] : [{ pattern, color: DYES.includes(patternColor) ? patternColor : 'white' }],
-      optional: true,
-    });
-    if (banner) {
-      // 实体句柄已经是 y 朝上、正面朝 +z（朝镜头）；先算好世界矩阵，包围盒才按格算
-      const upright = new THREE.Group();
-      upright.add(banner.object);
-      upright.updateMatrixWorld(true);
-      const holder = new THREE.Group();
-      holder.add(upright);
-      const box = new THREE.Box3().setFromObject(upright);
-      const size = box.getSize(new THREE.Vector3());
-      const s = size.x > 0 ? BANNER.width / size.x : 1;
-      holder.scale.setScalar(s);
-      // 顶边中心对到 (cx, top)；整面旗帜（含后面的横杆）都放在底板（z ≤ 0.2）前面，字在 z ≥ 2，和旗帜不重叠
-      holder.position.set(sx(BANNER.cx) - ((box.min.x + box.max.x) / 2) * s, sy(BANNER.top) - box.max.y * s, 0.3 - box.min.z * s);
-      root.add(holder);
-    } else {
-      rect(BANNER.cx - BANNER.width / 2, BANNER.top, BANNER.cx + BANNER.width / 2, BANNER.top + 2 * BANNER.width, 0x8932b8, 0.5);
-    }
+    const [fabric, symbol] = await Promise.all([
+      ctx.resources.texture('minecraft:entity/banner/base', { optional: true }),
+      pattern === 'none' ? null : ctx.resources.texture(`minecraft:entity/banner/${pattern}`, { optional: true }),
+    ]);
+    const clothGeo = new THREE.PlaneGeometry(BANNER.width, BANNER.height);
+    const clothMat = new THREE.ShaderMaterial({ vertexShader: SQUARE, fragmentShader: CLOTH, uniforms: {
+      fabric: { value: fabric }, pattern: { value: symbol }, hasFabric: { value: !!fabric }, hasPattern: { value: !!symbol },
+      dye: { value: new THREE.Color(DYES[str(params.bannerColor, 'purple')] ?? 0x9817c8) },
+      thread: { value: new THREE.Color(DYES[str(params.patternColor, 'white')] ?? 0xffffff) },
+    } });
+    const cloth = new THREE.Mesh(clothGeo, clothMat);
+    own.push(clothGeo, clothMat);
+    cloth.position.set(sx(BANNER.cx), sy(BANNER.top + BANNER.height / 2), 1);
+    root.add(cloth);
 
     // 小图标
-    const icons: InstanceType<typeof THREE.Mesh>[] = [];
+    const icons: { mesh: InstanceType<typeof THREE.Mesh>; start: number }[] = [];
     // 写成对象数组（不用元组解构）：打包去掉类型后，复制出来的 template.js 在外部编辑器里照样推得出类型
     const iconSpecs = [
       { key: 'taskIcon', fallback: 'minecraft:block/torch', place: TASK_ICON },
@@ -101,55 +148,78 @@ const template: TemplateModule = {
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(sx(place.cx), sy(place.cy), 3);
       root.add(mesh);
-      icons.push(mesh);
+      icons.push({ mesh, start: key === 'taskIcon' ? ICONS_AT : EXP_AT });
     }
 
-    // 一个字一个对象，好让它们一个个冒出来
-    const glyphs = (text: string, left: number, cy: number, px: number, color: string, style: FontStyle): Glyph[] => {
+    // 按字素排版，保留空格的延时。短词保持原字号，长文本限定在各自的栏内。
+    const glyphs = (text: string, box: typeof NAME_TEXT | typeof TASK_TEXT | typeof EXP_TEXT, color: string, style: FontStyle, normal: string) => {
       const out: Glyph[] = [];
-      const space = spaceWidth(ctx, px, style);
-      let x = sx(left);
-      for (const ch of text) {
-        if (ch === ' ') {
-          x += space;
+      const space = spaceWidth(ctx, box.px, style);
+      let x = 0;
+      const parts = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text);
+      for (const [index, { segment: ch }] of Array.from(parts).entries()) {
+        if (!ch.trim()) {
+          x += space * .8;
           continue;
         }
-        const t = ctx.text.create({ text: ch, size: px, color, align: 'center', font: style });
-        const advance = ctx.text.create({ text: ch, size: px, align: 'left', font: { ...style, shadow: false } }).width;
-        const g = { object: t.object, x: x + advance / 2, y: sy(cy) };
-        t.object.position.set(g.x, g.y, 4);
+        const t = ctx.text.create({ text: ch, size: box.px, color, align: 'center', font: style });
+        const advance = t.width;
+        const g = { object: t.object, ordinal: index, scale: 1, baseline: sy(box.cy) - t.height / 2, height: t.height };
+        t.object.position.set(x + advance / 2, sy(box.cy), 4);
         t.object.visible = false;
         root.add(t.object);
         out.push(g);
         x += advance;
       }
+      const scale = Math.min(text === normal ? 1.35 : 1, box.width / Math.max(1, x - box.px));
+      for (const glyph of out) {
+        glyph.scale = scale;
+        glyph.object.position.x = sx(box.left) + glyph.object.position.x * scale;
+      }
       return out;
     };
-    const name = glyphs(str(params.name, 'TASK NAME'), NAME_TEXT.left, NAME_TEXT.cy, NAME_TEXT.px, rgbOf(params.nameColor, '#FA49FF'), font);
-    const line = glyphs(str(params.task, 'TASK GOES HERE'), TASK_TEXT.left, TASK_TEXT.cy, TASK_TEXT.px, '#FFFFFF', font);
-    const exp = glyphs(str(params.barLabel, 'EXP'), EXP_TEXT.left, EXP_TEXT.cy, EXP_TEXT.px, rgbOf(params.barColor, '#80E731'), font);
+    const name = glyphs(str(params.name, 'TASK NAME'), NAME_TEXT, rgbOf(params.nameColor, '#FA49FF'),
+      { ...font, bold: font.bold || font.family === 'embedded:default' }, 'TASK NAME');
+    const line = glyphs(str(params.task, 'TASK GOES HERE'), TASK_TEXT, '#FFFFFF', font, 'TASK GOES HERE');
+    const exp = glyphs(str(params.barLabel, 'EXP'), EXP_TEXT, rgbOf(params.barColor, '#80E731'), font, 'EXP');
 
-    // 右边的符文
-    const runeFont = fontOf(params.runeFont);
-    linesOf(params.runes, 3).forEach((l, i) => {
-      const t = ctx.text.create({ text: l, size: RUNES.px, color: '#7D0187', align: 'left', font: runeFont });
-      t.object.position.set(sx(RUNES.left), sy(RUNES.top) - i * (t.height + RUNES.lineGap) - t.height / 2, 2);
-      root.add(t.object);
-    });
+    // 保留可选字体。自动模式只替换默认样式的纯拉丁字母行，缺任一字形则整行回退。
+    const runeFont = await enchantmentFont(ctx, fontOf(params.runeFont));
+    const auto = params.autoRunes !== false && runeFont.family === 'embedded:default' && !runeFont.bold
+      && !runeFont.italic && !runeFont.shadow && !runeFont.strikethrough && !runeFont.underline && !runeFont.outline;
+    for (const [i, l] of linesOf(params.runes, 3).entries()) {
+      const chars = Array.from(l.toLowerCase());
+      const pitch = Math.min(24, 186 / chars.length);
+      const top = RUNES.top + i * (RUNES.px * 8 + RUNES.lineGap);
+      const tiles = auto && /^[a-z ]+$/i.test(l)
+        ? await Promise.all(chars.map(ch => ch === ' ' ? null : ctx.resources.texture(`minecraft:particle/sga_${ch}`, { optional: true }))) : [];
+      if (tiles.length && tiles.every((tex, j) => tex || chars[j] === ' ')) {
+        for (const [j, tex] of tiles.entries()) {
+          if (!tex) continue;
+          const geo = new THREE.PlaneGeometry(pitch, 25);
+          const m = new THREE.MeshBasicMaterial({ color: 0x7d0187, map: tex, alphaTest: .1, transparent: true, depthWrite: false });
+          const rune = new THREE.Mesh(geo, m);
+          own.push(geo, m);
+          rune.position.set(sx(RUNES.left + (j + .5) * pitch), sy(top + 12.5), 2);
+          root.add(rune);
+        }
+      } else {
+        const t = ctx.text.create({ text: l, size: RUNES.px, color: '#7D0187', align: 'left', font: runeFont });
+        t.object.position.set(sx(RUNES.left), sy(top + t.height / 2), 2);
+        t.object.scale.x = Math.min(1, 186 / Math.max(1, t.width));
+        root.add(t.object);
+      }
+    }
 
-    // 进度条：底色、深色预览、绿色渐变（顶点色按 x 插值，填到哪里颜色就到哪里）
+    // 进度条：底色、深色预览、绿色渐变（显示空间插值）
     rect(BAR.left, BAR.top, BAR.right, BAR.bottom, TRACK_COLOR, 2);
     const preview = rect(BAR.left, BAR.top, BAR.right, BAR.bottom, PREVIEW_COLOR, 2.1);
     const fillGeo = new THREE.PlaneGeometry(1, BAR.bottom - BAR.top);
-    const colors = new Float32Array(4 * 3);
-    fillGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const fillMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const amount = { value: 0 };
+    const fillMat = new THREE.ShaderMaterial({ vertexShader: SQUARE, fragmentShader: GRADIENT, uniforms: { amount } });
     own.push(fillGeo, fillMat);
     const fill = new THREE.Mesh(fillGeo, fillMat);
     root.add(fill);
-    const cl = new THREE.Color(FILL_LEFT);
-    const cr = new THREE.Color(FILL_RIGHT);
-    const cm = new THREE.Color();
     const width = BAR.right - BAR.left;
     const setBar = (mesh: InstanceType<typeof THREE.Mesh>, p: number, z: number) => {
       mesh.visible = p > 0;
@@ -157,12 +227,13 @@ const template: TemplateModule = {
       mesh.position.set(sx(BAR.left) + (p * width) / 2, sy((BAR.top + BAR.bottom) / 2), z);
     };
 
-    const showGlyphs = (list: Glyph[], from: number, f: number) => {
-      list.forEach((g, i) => {
-        const s = charGrow(from, i, f);
-        g.object.visible = s > 0;
-        g.object.scale.setScalar(Math.max(1e-4, s));
-      });
+    const showGlyphs = (list: Glyph[], f: number) => {
+      for (const g of list) {
+        const p = glyphPose(f, g.ordinal, list === name, list === exp);
+        g.object.visible = p.y > 0 && p.x > 0;
+        g.object.scale.set(g.scale * p.x, p.y, 1);
+        g.object.position.y = g.baseline + g.height * p.y / 2;
+      }
     };
 
     return {
@@ -173,18 +244,16 @@ const template: TemplateModule = {
         root.visible = p.visible;
         if (!p.visible) return;
         root.scale.setScalar(k);
-        root.position.set(0, p.lift * k, 0);
-        showGlyphs(name, NAME_FROM, p.frame);
-        showGlyphs(line, LINE_FROM, p.frame);
-        showGlyphs(exp, LINE_FROM, p.frame);
-        for (const m of icons) m.visible = p.frame >= ICONS_AT;
+        const y = stage.height / 2 - (540 - p.lift) * k;
+        root.position.set(0, y, 0);
+        for (const list of [name, line, exp]) showGlyphs(list, p.frame);
+        for (const { mesh, start } of icons) {
+          mesh.visible = p.frame >= start;
+          mesh.scale.setScalar(Math.max(.01, Math.min(1, .5 + (p.frame - start) * .2)));
+        }
         setBar(preview, p.preview, 2.1);
         setBar(fill, p.fill, 2.2);
-        // 填到的那一头的颜色
-        cm.copy(cl).lerp(cr, p.fill);
-        // PlaneGeometry 的顶点顺序：左上、右上、左下、右下
-        colors.set([cl.r, cl.g, cl.b, cm.r, cm.g, cm.b, cl.r, cl.g, cl.b, cm.r, cm.g, cm.b]);
-        fillGeo.getAttribute('color')!.needsUpdate = true;
+        amount.value = p.fill;
       },
       dispose() {
         for (const o of own) o.dispose();

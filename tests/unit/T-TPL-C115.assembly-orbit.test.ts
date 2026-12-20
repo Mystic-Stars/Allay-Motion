@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import {
-  assembleAt, cameraAt, CUES, floorFadeAt, glintAt, letterAt, lightAt, MERGE, mergeAt, mistAt, overlayAt, PLACE_ORDER, PLACE_START, placePopAt, RESULT_FROM, resultAt, ringAt, SEG, shatterAt, smoothKeys,
+  assembleAt, cameraAt, CUES, floorFadeAt, glintAt, letterAt, lightAt, MERGE, mergeAt, metalAt, mistAt, overlayAt, PICK, PLACE_ORDER, PLACE_START, placePopAt, RESULT_FROM, resultAt, ringAt, SEG, shatterAt, smoothKeys,
 } from '../../packages/templates/assembly-orbit/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/assembly-orbit/manifest.json', import.meta.url), 'utf8')));
@@ -16,7 +16,7 @@ it('T-TPL-C115-1 合成结束时只余一个成品：九件原料都已收拢熄
   // 九格各放一件、各放一次
   expect([...PLACE_ORDER].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   for (let j = 1; j < 9; j++) expect(PLACE_START[j]!).toBeGreaterThan(PLACE_START[j - 1]!);
-  // 放料全部在合成之前完成（最后一件第 43 帧起，7 帧落定）
+  // 放料全部在合成之前完成（最后一件第 44 帧起，14 帧落定）
   for (const s of PLACE_START) expect(placePopAt(MERGE.start, MERGE.start, s)).toBe(1);
   expect(mergeAt(MERGE.end)).toBe(1);
   expect(resultAt(140, 140)).toBe(1);
@@ -165,4 +165,32 @@ it('T-TPL-C115-6 在 640×360 画幅把前角投回原片，约束镜头推进�
     expect(Math.abs(corner.x - x)).toBeLessThan(7);
     expect(Math.abs(corner.y - y)).toBeLessThan(7);
   }
+});
+
+it('T-TPL-C115-10 前排宝石先放，棒与薄片交错落下，横放的镐柄朝右下', () => {
+  expect(PLACE_ORDER).toEqual([6, 3, 0, 7, 4, 1, 8, 5, 2]);
+  expect(PLACE_START).toEqual([15, 19, 24, 28, 30, 32, 38, 39, 44]);
+  for (const f of PLACE_START) {
+    expect(placePopAt(f - 1, f - 1, f)).toBe(0);
+    expect(placePopAt(f, f, f)).toBeGreaterThan(0);
+    expect(placePopAt(f + 1, f + 1, f)).toBeGreaterThan(placePopAt(f, f, f));
+  }
+  expect(placePopAt(24, 24, 15)).toBeGreaterThan(placePopAt(24, 24, 24));
+  expect(sanitizeParams(manifest.params!, {}).result).toBe('minecraft:diamond_pickaxe');
+  const axis = (45 + PICK.yaw) * Math.PI / 180;
+  const tip = projectTable(200, PICK.x - .57 * PICK.size * Math.cos(axis), PICK.z + .57 * PICK.size * Math.sin(axis));
+  expect(tip.x).toBeGreaterThan(425);
+  expect(tip.x).toBeLessThan(465);
+  expect(tip.y).toBeGreaterThan(230);
+  expect(tip.y).toBeLessThan(275);
+  expect(PICK.size * PICK.thickness / 32).toBeLessThan(.025);
+});
+
+it('T-TPL-C115-11 f154 镐的双轴投影和金属亮度按实拍拟合，接触层不移位', () => {
+  expect(PICK.modelX).toBeCloseTo(.568);
+  expect(PICK.modelY).toBeCloseTo(.86);
+  expect(PICK.turn).toBe(93);
+  expect(metalAt(154)).toMatchObject({ amount: .79, base: 1.037, reflected: 1.002 });
+  expect(metalAt(180).amount).toBeLessThan(metalAt(154).amount);
+  expect(metalAt(265).amount).toBe(1);
 });

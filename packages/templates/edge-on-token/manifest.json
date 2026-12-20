@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.edge-on-token",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "薄刃翻面", "en": "Edge on token" },
   "description": {
     "zh-CN": "一把有厚度的剑从画面中央长出来，长大时从竖直转到斜着，冲过头再回到原大；停着时角度慢慢摆，退出时先胀一下，再一边缩小一边转成侧面。",
@@ -19,14 +19,15 @@
   ],
   "params": [
     { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按剑这类斜着画的物品摆", "en": "Laid out for diagonal items such as swords" }, "group": "content", "default": "minecraft:diamond_sword" },
-    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "hint": { "zh-CN": "1 时剑长约为画高的 61%", "en": "At 1 the sword is about 61% of the frame height" }, "group": "look", "default": 1, "min": 0.2, "max": 1.4, "step": 0.05, "ui": "slider" },
-    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 3, "min": 1, "max": 8, "step": 0.5, "ui": "slider" },
-    { "key": "shadow", "type": "number", "label": { "zh-CN": "投影", "en": "Shadow" }, "group": "look", "default": 0.3, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
-    { "key": "sheen", "type": "boolean", "label": { "zh-CN": "扫光", "en": "Shine sweep" }, "hint": { "zh-CN": "长出来后一道白光扫过剑身", "en": "A white shine sweeps across the blade after it appears" }, "group": "look", "default": true },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "hint": { "zh-CN": "1 时剑长约为画高的 64%", "en": "At 1 the sword is about 64% of the frame height" }, "group": "look", "default": 1, "min": 0.2, "max": 1.4, "step": 0.05, "ui": "slider" },
+    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 1.5, "min": 1, "max": 8, "step": 0.5, "ui": "slider" },
+    { "key": "shadow", "type": "number", "label": { "zh-CN": "投影", "en": "Shadow" }, "group": "look", "default": 0.24, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "finish", "type": "boolean", "label": { "zh-CN": "钻石剑红银镀色", "en": "Crimson and silver diamond sword" }, "group": "look", "default": true },
+    { "key": "sheen", "type": "boolean", "label": { "zh-CN": "扫光", "en": "Shine sweep" }, "hint": { "zh-CN": "一道窄光沿剑身滑向剑柄", "en": "A narrow reflection moves down the blade to the hilt" }, "group": "look", "default": true },
     { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "hint": { "zh-CN": "长出来时冲过头多少", "en": "How far the growth overshoots" }, "group": "motion", "default": 0.149, "min": 0, "max": 0.4, "step": 0.001, "ui": "slider" },
     { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.2, "min": 0.2, "max": 3 },
     { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 2.4, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.767, "min": 0.2, "max": 3 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 1.0666666666666667, "min": 0.2, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],

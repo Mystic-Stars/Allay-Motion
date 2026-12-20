@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.round-exit-slip",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "赛程出局签",
     "en": "Round Exit Slip"
@@ -187,7 +187,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 1.0666666666666667,
+      "default": 1.05,
       "min": 0.1,
       "max": 3
     },

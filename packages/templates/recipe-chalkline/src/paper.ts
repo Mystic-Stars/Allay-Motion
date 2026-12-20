@@ -6,9 +6,9 @@ import { lerpKeys } from '../../_lib/src/ref-track';
 export function chalkGridY(f: number) {
   return lerpKeys([
     [26, 370], [27, 321], [28, 278], [29, 231], [30, 187], [31, 155], [32, 131], [33, 110],
-    [34, 92], [35, 78], [36, 65], [37, 54], [38, 45], [39, 36], [40, 29], [41, 23],
+    [34, 92.6], [35, 78.6], [36, 65.6], [37, 54.6], [38, 45.5], [39, 36], [40, 29], [41, 23],
     [42, 18], [43, 14], [44, 11], [45, 8], [47, 4], [49, 1], [51, 0],
-    [212, 0], [213, 10], [214, 34], [215, 81], [216, 141], [217, 206], [218, 259], [219, 302], [222, 410],
+    [212.25, 0], [213, 10], [214, 34], [215, 81], [216, 141], [217, 206], [218, 265], [219, 306], [222, 410],
   ], f);
 }
 
@@ -39,7 +39,7 @@ export function chalkPaper(ctx: SetupContext) {
   const plane = new THREE.PlaneGeometry(stage.width, stage.height);
   const ink = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { bounds: { value: bounds }, gray: { value: new THREE.Color('#C4C4C4') } },
+    uniforms: { bounds: { value: bounds }, gray: { value: new THREE.Color('#C5C5C5') } },
     vertexShader: `varying float row;
       void main(){row=(1.-uv.y)*360.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying float row;uniform vec2 bounds;uniform vec3 gray;

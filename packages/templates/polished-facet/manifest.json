@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.polished-facet",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "抛光棱面", "en": "Polished facet" },
   "description": {
     "zh-CN": "一件有厚度的物品从画面下边升上来，边升边从侧面翻到正面，冲过头再回到原大；停着时慢慢转，退出时翻回侧面、掉出画面下边。",
@@ -23,6 +23,7 @@
     { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 2, "min": 1, "max": 8, "step": 0.5, "ui": "slider" },
     { "key": "tint", "type": "boolean", "label": { "zh-CN": "染色", "en": "Tint" }, "group": "look", "default": true },
     { "key": "featherColor", "type": "color", "label": { "zh-CN": "羽片颜色", "en": "Feather colour" }, "group": "look", "default": "#A33CB1", "visibleWhen": { "key": "tint", "equals": true } },
+    { "key": "shaftColor", "type": "color", "label": { "zh-CN": "羽轴颜色", "en": "Feather shaft colour" }, "group": "look", "default": "#D8921D", "visibleWhen": { "key": "tint", "equals": true } },
     { "key": "rimLight", "type": "boolean", "label": { "zh-CN": "棱光", "en": "Edge light" }, "group": "look", "default": true },
     { "key": "rim", "type": "number", "label": { "zh-CN": "棱光强度", "en": "Edge intensity" }, "group": "look", "default": 0.45, "min": 0, "max": 0.9, "step": 0.01, "visibleWhen": { "key": "rimLight", "equals": true } },
     { "key": "turn", "type": "integer", "label": { "zh-CN": "转角", "en": "Turn angle" }, "group": "motion", "default": 58, "min": 20, "max": 100 },

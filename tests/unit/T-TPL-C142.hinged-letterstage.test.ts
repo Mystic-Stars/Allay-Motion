@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, pose, exitScale, hinge, sweepFrame } from '../../packages/templates/hinged-letterstage/src/layout';
+import { frameCount } from '../../packages/engine/src/frames';
+import { SEG, pose, exitScale, goldPose, hinge, letterPose, sweepFrame } from '../../packages/templates/hinged-letterstage/src/layout';
 import { slabLayout } from '../../packages/templates/hinged-letterstage/src/slabs';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/hinged-letterstage/manifest.json', import.meta.url), 'utf8')));
@@ -95,4 +96,25 @@ describe('T-TPL-C142 翻板字台', () => {
     expect(exitScale(177)).toBeGreaterThan(0);
     expect(exitScale(SEG.outEnd)).toBe(0);
   });
+});
+
+it('T-TPL-C142-7 首四帧留空，翻入、金字和提示音按零基原帧对齐，末帧透明', () => {
+  const d = defaultParams(defs, { locale: 'en' });
+  const win = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+  expect(frameCount(win.duration, 60)).toBe(180);
+  for (let f = 0; f < 180; f++) expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 8);
+  for (const cue of [7, 27, 161]) expect(timeAtRef(cue, win, SEG) * 60).toBeCloseTo(cue, 8);
+  for (const f of [0, 1, 2, 3 + 7 / 32]) {
+    for (let i = 0; i < 9; i++) expect(letterPose(f, i, 9, 0, 9).visible).toBe(false);
+  }
+  expect(letterPose(4, 5, 9, 0, 9).visible).toBe(true);
+  expect(letterPose(4, 6, 9, 0, 9).visible).toBe(false);
+  expect(goldPose(25 + 7 / 32).visible).toBe(false);
+  expect(goldPose(26).visible).toBe(true);
+  const gold = goldPose(90);
+  expect(180 - gold.y - 31 * gold.height).toBeCloseTo(184.232);
+  expect(180 - gold.y + 31 * gold.height).toBeCloseTo(247.968);
+  expect(goldPose(177).visible).toBe(true);
+  expect(goldPose(179).visible).toBe(false);
+  expect(letterPose(179, 0, 9, -198, 9).scale).toBe(0);
 });

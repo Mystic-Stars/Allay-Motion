@@ -252,6 +252,8 @@ const ITEM_FILES: Record<string, unknown> = {
   'assets/test/items/only_special.json': { model: { type: 'minecraft:special', base: 'test:block/cube_a', model: { type: 'minecraft:trident' } } },
   // test:shield：只有 special 的盾牌（实体渲染），物品栏视角按 base 模型的 display.gui 摆（数值是测试自定的）
   'assets/test/items/shield.json': { model: { type: 'minecraft:special', base: 'test:item/shield', model: { type: 'minecraft:shield' } } },
+  // C175 副手请求盾牌的正式 ID，仍用上面的虚构模型、测试自定变换和程序生成的纯色纹理。
+  'assets/minecraft/items/shield.json': { model: { type: 'minecraft:special', base: 'test:item/shield', model: { type: 'minecraft:shield' } } },
   'assets/test/models/item/shield.json': { gui_light: 'front', display: { gui: { rotation: [15, -25, 0], translation: [0, 0, 0], scale: [0.6, 0.6, 0.6] } } },
   ...BUNDLE_FILES,
   ...STRUCTURE_FILES,

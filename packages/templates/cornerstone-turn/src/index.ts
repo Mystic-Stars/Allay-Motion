@@ -22,13 +22,39 @@ function boxLighting(THREE: Three, object: Group, original: boolean) {
       const tint = material.uniforms.tint?.value;
       if (key instanceof THREE.Vector3) lamps.add(key);
       if (fill instanceof THREE.Vector3) fills.add(fill);
-      if (original && tint instanceof THREE.Vector3) tint.set(1.14, 0.8, 1.285);
+      if (original && tint instanceof THREE.Vector3) tint.set(1.165, .801, 1.31);
     }
   });
   return (group: Group) => {
-    for (const light of lamps) light.set(-0.68, 0.65, 1).applyQuaternion(group.quaternion);
-    for (const light of fills) light.set(0.1, 0, -0.075).applyQuaternion(group.quaternion);
+    for (const light of lamps) light.set(-.719, .65, 1).applyQuaternion(group.quaternion);
+    for (const light of fills) light.set(.135, 0, -.075).applyQuaternion(group.quaternion);
   };
+}
+
+// 保留资源栈的几何、贴图与面间明暗。只补亮旋到正面的泥土，不影响其他内装方块。
+function fillDirt(THREE: Three, object: InstanceType<Three['Object3D']>) {
+  object.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const geometry: InstanceType<Three['BufferGeometry']> = node.geometry;
+    const positions = geometry.getAttribute('position');
+    const colors = geometry.getAttribute('color');
+    if (!positions || !('getZ' in positions) || positions.itemSize < 3) return;
+    if (!colors || !('setXYZ' in colors) || colors.itemSize < 3 || positions.count !== colors.count) return;
+    const index = geometry.getIndex();
+    for (const face of geometry.groups) {
+      if (face.count !== 6) continue;
+      const vertex = (j: number) => index?.getX(face.start + j) ?? face.start + j;
+      const z = positions.getZ(vertex(0));
+      const indices = new Set<number>();
+      for (let i = 0; i < face.count; i++) indices.add(vertex(i));
+      if (![...indices].every(i => Math.abs(positions.getZ(i) - z) < 1e-6)) continue;
+      // 原版前后面在 sRGB 中乘 .8。补回照明时，顶点色已是线性值。
+      for (const i of indices) {
+        colors.setXYZ(i, colors.getX(i) * 1.62, colors.getY(i) * 1.62, colors.getZ(i) * 1.73);
+      }
+    }
+    colors.needsUpdate = true;
+  });
 }
 
 // 侧缘亮边从整幅场景的透明度向内羽化，外侧保持透明，盒内方块仍由自身模型着色。
@@ -44,7 +70,7 @@ vec4 post(vec2 uv) {
     vec2 d = spread * vec2(cos(a),sin(a));
     rim += 1. - .65 * texture(sceneColor, uv + d).a - .35 * texture(sceneColor, uv + d * 2.6).a;
   }
-  c.rgb += c.a * intensity * rim * (.06 + .23 * c.rgb);
+  c.rgb += c.a * intensity * rim * (.084 + .245 * c.rgb);
   return c;
 }`;
 
@@ -70,7 +96,9 @@ const template: TemplateModule = {
       box.object.position.y = -(1 + open / 2) / 2;
       group.add(box.object);
       if (open > 0) {
-        const inside = (await ctx.resources.block(str(params.block, 'minecraft:dirt'))).single();
+        const blockId = str(params.block, 'minecraft:dirt');
+        const inside = (await ctx.resources.block(blockId)).single();
+        if (blockId === 'minecraft:dirt') fillDirt(THREE, inside);
         inside.scale.setScalar(0.85);
         inside.rotation.y = Math.PI / 2;
         group.add(inside);

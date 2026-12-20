@@ -98,8 +98,8 @@
       },
       "group": "content",
       "default": {
-        "zh-CN": "旅",
-        "en": "GO"
+        "zh-CN": "侍",
+        "en": "侍"
       },
       "maxLength": 48
     },
@@ -113,7 +113,7 @@
       "group": "content",
       "default": {
         "zh-CN": "职业",
-        "en": "CLASSES"
+        "en": "CLASSES - 種類"
       },
       "maxLength": 48
     },
@@ -168,8 +168,8 @@
       },
       "group": "content",
       "default": {
-        "zh-CN": "游侠",
-        "en": "RANGER"
+        "zh-CN": "小丑",
+        "en": "CLOWN"
       },
       "maxLength": 48
     },
@@ -289,6 +289,15 @@
       "min": 0,
       "max": 100
     },
+    {"key":"signature","type":"text","label":{"zh-CN":"署名","en":"Credit"},"group":"content","default":{"zh-CN":"星空製","en":"星空製"},"maxLength":48},
+    {"key":"sideNote","type":"text","label":{"zh-CN":"竖排小字","en":"Vertical note"},"group":"content","default":{"zh-CN":"从清晨到黄昏，旅程仍在继续。","en":"朝から夕方まで、旅は続いていく。"},"maxLength":48},
+    {"key":"tier","type":"text","label":{"zh-CN":"评级","en":"Tier"},"group":"content","default":{"zh-CN":"B 级","en":"B - TIER"},"maxLength":48},
+    {"key":"grade","type":"text","label":{"zh-CN":"职业等级","en":"Class tier"},"group":"content","default":{"zh-CN":"B 级职业","en":"B CLASS"},"maxLength":48},
+    {"key":"levelCaption","type":"text","label":{"zh-CN":"等级标题","en":"Level heading"},"group":"content","default":{"zh-CN":"等级","en":"LEVEL-階級"},"maxLength":48},
+    {"key":"backLabel","type":"text","label":{"zh-CN":"返回文字","en":"Back label"},"group":"content","default":{"zh-CN":"◀ 返回","en":"◀ 裏面"},"maxLength":48},
+    {"key":"roleNote1","type":"text","label":{"zh-CN":"职业 1 副标题","en":"Class 1 subtitle"},"group":"content","default":{"zh-CN":"支援","en":"支援"},"maxLength":48},
+    {"key":"roleNote2","type":"text","label":{"zh-CN":"职业 2 副标题","en":"Class 2 subtitle"},"group":"content","default":{"zh-CN":"建筑师","en":"造り手"},"maxLength":48},
+    {"key":"roleNote3","type":"text","label":{"zh-CN":"职业 3 副标题","en":"Class 3 subtitle"},"group":"content","default":{"zh-CN":"小丑","en":"曲芸師"},"maxLength":48},
     {
       "key": "font",
       "type": "font",
@@ -340,7 +349,7 @@
         "en": "Solid backdrop"
       },
       "group": "look",
-      "default": false
+      "default": true
     },
     {
       "key": "inDuration",
@@ -435,7 +444,9 @@
         "zh-CN": "透明底",
         "en": "Transparent"
       },
-      "params": {}
+      "params": {
+        "solid": false
+      }
     },
     {
       "key": "solid",

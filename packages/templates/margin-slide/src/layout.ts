@@ -42,6 +42,12 @@ export function wipeBounds(y: number, step: number) {
   return [lerpKeys(left, y), lerpKeys(right, y)] as const;
 }
 
+// 角色、倒影沿同一脚底轴缩放。头部朝右，左臂下缘比右臂高。
+export function reflectionPose(k: number, inset: number) {
+  const size = k * (1 - (inset - 20) * .005);
+  return { size, floor: 42 * k + 111.5 * size, reflectedHeight: -.76 * size };
+}
+
 export function pose(f: number) {
   // 原片大部分姿态保持 2–3 帧。
   const tick = Math.ceil(Math.floor(Math.floor(f + 0.5) * 0.4) * 2.5);
@@ -54,7 +60,8 @@ export function pose(f: number) {
     [148, 0.984], [150, 0.967], [153, 0.934], [155, 0.884], [158, 0.798], [160, 0.68],
   ], tick);
   const wipe = lerpKeys([[148,-10],[150,-2],[153,17],[155,46],[158,110],[160,296],[162,405]], tick);
-  return { k, tick, headingScale, wipe, visible: f < 162 };
+  // f160–162 是同一姿态的两处白角。末尾另加的 f163 才清空。
+  return { k, tick, headingScale, wipe, visible: Math.round(f) > 0 && Math.round(f) <= 162 };
 }
 
 // 侧标消旋后以 (502,194) 为局部原点。第一行九字、第二行四字，按 12 fps 保持。

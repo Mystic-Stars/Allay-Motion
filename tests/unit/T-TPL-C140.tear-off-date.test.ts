@@ -9,7 +9,7 @@ import { DAYS, stampScale } from '../../packages/templates/_lib/src/calendar-tra
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/tear-off-date/src/index';
-import { calendarScale, dayCell, FRONT, pagePose, project, SEG } from '../../packages/templates/tear-off-date/src/layout';
+import { calendarBlur, calendarScale, dayCell, FRONT, modelOffset, pagePose, project, SEG, sheetLight } from '../../packages/templates/tear-off-date/src/layout';
 
 const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
 const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
@@ -153,4 +153,17 @@ describe('T-TPL-C140 撕页大日历', () => {
     expect(number.object.matrixWorld.elements[12]).toBeCloseTo(12 + (mode === 'date' ? 0 : dayCell(9).x + 25.9) * 3);
     instance.dispose?.();
   });
+});
+
+it('T-TPL-C140-7 翻页分层，静止文字不叠加退场模糊，模型锚点跟随纸页缩放', () => {
+  expect(Array.from({ length: 7 }, (_, i) => sheetLight(i))).toEqual([.368, .645, .368, .645, .368, .645, 1]);
+  expect([43, 99, 120].map(calendarBlur)).toEqual([.48, .48, .48]);
+  expect(calendarBlur(160)).toBeGreaterThan(calendarBlur(140));
+  const center = dayCell(7);
+  const offset = modelOffset('minecraft:end_portal_frame');
+  const anchor = (f: number) => project(pagePose(f, FRONT), center.x + offset.x, center.y + offset.y);
+  expect(324 + anchor(99).x).toBeCloseTo(322.45);
+  expect(83 - anchor(99).y).toBeCloseTo(230.8);
+  expect(anchor(54).y).toBeGreaterThan(anchor(99).y);
+  expect(modelOffset('minecraft:diamond')).toEqual({ x: 0, y: 0 });
 });

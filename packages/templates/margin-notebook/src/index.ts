@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { num } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { bookAt, fan, leafProjection, SEG, TURN_SOUNDS } from './layout';
+import { bookAt, driftAt, fan, leafProjection, pageLift, SEG, TURN_SOUNDS } from './layout';
 import { paperKit } from './paper';
 
 const template: TemplateModule = {
@@ -26,11 +26,11 @@ const template: TemplateModule = {
       for (const f of peaks) ctx.audio.cue(params.sound, timeAtRef(f, win, SEG), { gain: num(params.volume, 0.3) });
     }
     // 左页绕书脊向前为正角，右页为负角。只显示朝向镜头的一面，翻过半程换成下一页的正字。
-    function show(leaf: ReturnType<typeof page>, angle: number, z: number) {
+    function show(leaf: ReturnType<typeof page>, angle: number, z: number, lift?: number) {
       leaf.pivot.visible = Math.abs(angle) < Math.PI / 2;
       if (!leaf.pivot.visible) return;
       // 纸面、插图和文字共用同一个投影，翻过中线时换正反面，书脊始终等高。
-      const p = leafProjection(angle);
+      const p = leafProjection(angle, lift, leaf.side);
       leaf.pivot.matrixAutoUpdate = false;
       // 按列写（Matrix4.elements 是列主序）；行依次是 [宽, 0, −深, 0]、[0, 1, 0, 0]、[深, 0, cos, z]、[透视, 0, 0, 1]。
       // 场景根节点每帧自动更新，会带着子节点重算世界矩阵，不用另外标记
@@ -42,7 +42,8 @@ const template: TemplateModule = {
         const f = refFrameAt(t, win, SEG);
         const pose = bookAt(f, spreads);
         root.visible = f > 6 && f < 1189 && Math.min(t, win.duration - t) * stage.fps > 0.5;
-        root.position.set(pose.hinge * fit * pose.scale, -pose.drop * Math.max(fit, stage.height / 360), 0);
+        const drift = driftAt(f);
+        root.position.set((pose.hinge * pose.scale + drift.x) * fit, -pose.drop * Math.max(fit, stage.height / 360) - drift.y * fit, 0);
         root.scale.setScalar(fit * pose.scale);
         root.rotation.z = pose.tilt;
         for (const leaf of pages) leaf.pivot.visible = false;
@@ -54,19 +55,26 @@ const template: TemplateModule = {
           leaves.forEach((leaf, i) => {
             const a = fan(f, i + 1);
             if (a < 0.5) show(leaf.front, -Math.PI * a, 15 - i * 2);
-            else show(i === leaves.length - 1 ? left[0]! : leaf.reverse, Math.PI * (1 - a), 2 + i * 2);
+            else {
+              const last = i === leaves.length - 1;
+              const angle = Math.PI * (1 - a);
+              // 最后一页到 f115 时仍微翘，与展开段衔接。
+              const lift = last ? Math.max(.072, 1 / (1 - Math.sin(angle) / 6) - 1) : undefined;
+              show(last ? left[0]! : leaf.reverse, angle, 2 + i * 2, lift);
+            }
           });
         } else if (f >= SEG.outStart) {
           show(left[spreads - 1]!, 0, 0);
-          show(right[spreads - 1]!, -Math.PI * pose.closing, 2);
-          show(back, Math.PI * (1 - pose.closing), 4);
+          show(right[spreads - 1]!, -Math.PI * pose.closing, 2, pageLift(f - 840));
+          show(back, Math.PI * (1 - pose.closing), 4, pageLift(f - 840));
         } else if (pose.turn && pose.phase < 1) {
           show(left[pose.turn - 1]!, 0, 0);
           show(right[pose.turn]!, 0, 0);
-          show(right[pose.turn - 1]!, -Math.PI * pose.phase, 3);
-          show(left[pose.turn]!, Math.PI * (1 - pose.phase), 3);
+          show(right[pose.turn - 1]!, -Math.PI * pose.phase, 3, pageLift(pose.local));
+          show(left[pose.turn]!, Math.PI * (1 - pose.phase), 3, pageLift(pose.local));
         } else {
-          show(left[pose.turn]!, 0, 0);
+          const lift = pose.turn ? pageLift(pose.local) : Math.max(0, (139 - f) * 0.003);
+          show(left[pose.turn]!, 0, 0, lift);
           show(right[pose.turn]!, 0, 0);
         }
       },

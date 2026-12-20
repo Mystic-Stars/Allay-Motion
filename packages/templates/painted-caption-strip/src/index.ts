@@ -99,6 +99,7 @@ const template: TemplateModule = {
         const { f, visible } = clock.sample(t);
         const state = sample(f);
         plateWidth.value = state.plate * row.plate;
+        plate.mesh.position.x = state.plateX * unit;
         plate.mesh.visible = visible && letters.length > 0 && state.plate > 0;
         stops.set(state.start, state.middle, state.end);
         for (const letter of letters) letter.update(f, state, plate.mesh.visible);
@@ -123,7 +124,7 @@ void main() {
   float r = min(8.55, plateWidth * .27);
   vec2 q = abs(p) - vec2(plateWidth, height) * .5 + r;
   float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r;
-  float aa = max(.25, .58 * fwidth(d));
+  float aa = max(.25, .58 * fwidth(d)) + .32 * (1. - smoothstep(1., 4., plateWidth));
   gl_FragColor = vec4(back, .56 * (1. - smoothstep(-aa, aa, d)));
   #include <colorspace_fragment>
 }`;
@@ -143,9 +144,11 @@ void main() {
   vec2 edge = floor(p + .5);
   vec2 q = edge + clamp((p - edge) / max(vec2(.4), fwidth(p)), -.5, .5);
   float a = texture2D(ink, q / dim).r;
+  // 收紧半覆盖的外缘，细竖笔和间隙在小字号下仍分开。
+  a = clamp((a - .115) / .885, 0., 1.);
   if (shade) {
     float blur = texture2D(ink, (p + 1.) / dim).g;
-    float amount = 1. - (1. - .73 * a) * (1. - .45 * blur);
+    float amount = 1. - (1. - .84 * a) * (1. - .61 * blur);
     gl_FragColor = vec4(0., 0., 0., amount * opacity);
   } else {
     float position = clamp((p.x - 6.) / (dim.x - 12.), 0., 1.);
@@ -165,7 +168,9 @@ void main() {
       core = min(core, neighbor);
       border = max(border, neighbor);
     }
-    color *= 1. - .13 * core;
+    color *= 1. - .105 * core;
+    float cap = texture2D(ink, (p - vec2(0., .82)) / dim).r;
+    color = mix(color, vec3(1.), .12 * (1. - cap) * a);
     color = mix(color, vec3(1.), mix(sweep.x, sweep.y, position));
     vec3 surface = pow(clamp(color, 0., 1.), vec3(2.2));
     if (hasOutline) {

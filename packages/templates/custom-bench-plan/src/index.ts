@@ -1,8 +1,40 @@
-import type { TemplateModule } from '@allay/template-sdk';
+import type { SetupContext, TemplateModule } from '@allay/template-sdk';
 import { containSize, loadImage } from '../../_lib/src/channel-image';
-import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { createGui, fontOf, num, str, type Gui } from '../../_lib/src/gui-kit';
 import { recipeClock, recipeInk, recipePiece } from '../../_lib/src/recipe-grid';
-import { benchAt, benchPlan, benchSample, buttonColor, COLUMN, CUES, ingredientTrack, insertAt, letterAt, resultLight, SEG } from './layout';
+import { ARROW_RECTS, pieceFit, benchAt, benchPlan, benchSample, buttonColor, COLUMN, CUES, ingredientTrack, insertAt, letterAt, resultLight, SEG } from './layout';
+
+// 共用配方组件关闭了所有附魔。标准工单的星和木棍用原版 GUI 模型的动态光效，
+// 数量字仍锚定在格内，独立于模型的透明留边补偿。
+async function benchPiece(ctx: SetupContext, gui: Gui, key: string, x: number, y: number, count: number, track: Parameters<typeof pieceFit>[0]) {
+  const id = str(ctx.params[key], '').trim();
+  const fit = pieceFit(track, id);
+  const item = fit.glint ? await ctx.resources.item(id, { optional: true }) : null;
+  if (!item) {
+    const piece = await recipePiece(ctx, gui, key, x, y, fit.size, count, 38);
+    piece.holder.position.x += fit.x;
+    piece.holder.position.y -= fit.y;
+    return piece;
+  }
+  const holder = new ctx.THREE.Group();
+  gui.put(holder, x + fit.x, y + fit.y, 4);
+  const model = item.single({ view: 'gui', glint: true });
+  model.scale.setScalar(fit.size);
+  holder.add(model);
+  const digit = ctx.text.create({
+    text: String(count), font: fontOf(ctx.params.font), size: 38 * .042, align: 'right', color: '#FFFFFF', shadow: true,
+  });
+  gui.put(digit.object, x, y, 65);
+  return {
+    holder, present: true,
+    pose(scale: number, numberScale = scale, anchor = scale) {
+      holder.visible = digit.object.visible = scale > 0;
+      holder.scale.setScalar(scale);
+      digit.object.position.set(x + 18.62 * anchor, -y - 18.62 * anchor + 6.46 * numberScale, 65);
+      digit.object.scale.setScalar(numberScale);
+    },
+  };
+}
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -14,12 +46,13 @@ const template: TemplateModule = {
     const w = vertical ? 110 : 194, h = vertical ? 204 : 104;
     const panel = gui.quads(10, null, -60);
     const { rect } = recipeInk(panel);
-    // 下沿按参考片第 200 帧量：浅面与深边的交界比旧版高 4 个界面单位，上沿不动
-    rect(-w - 2, -h + 3, 2 * w + 4, 2 * h + 1, '#101010');
-    rect(-w + 3, -h - 2, 2 * w - 6, 2 * h + 3, '#101010');
-    rect(-w + 1, -h + 2, 2 * w - 3, 2 * h - 8, '#FFFFFF');
-    rect(-w + 7, -h + 8, 2 * w - 9, 2 * h - 10, '#545454');
-    rect(-w + 7, -h + 8, 2 * w - 16, 2 * h - 17, '#CCCCCC');
+    // 第 200 帧：外框 x=123–512，顶边 y=73，右侧深边始于 x=503，下沿始于 y=272。
+    // 亮面只铺到深边以内，避免右侧和底边在缩放后漏出白线。
+    rect(-w - 2, -h + 5, 2 * w + 1.5, 2 * h - 4, '#030303');
+    rect(-w + 3, -h, 2 * w - 8, 2 * h + 1, '#030303');
+    rect(-w + 1.7, -h + 3.25, 2 * w - 7, 2 * h - 13, '#FFFFFF');
+    rect(-w + 7.7, -h + 9.5, 2 * w - 11.6, 2 * h - 12, '#545454');
+    rect(-w + 7.7, -h + 9.5, 2 * w - 18, 2 * h - 18.5, '#CCCCCC');
     const headingY = -h + 11;
     // 标题牌是内凹框（参考片第 200 帧放大实量）：黑框 3、浅环 3，内框左上深边、右下白边各 3.4，里面是浅灰底
     rect(-95, headingY - 21, 190, 44, '#060606');
@@ -61,10 +94,10 @@ const template: TemplateModule = {
           // 参考片移动时横笔更厚，保持原来的字距和字腔。
           if (style.font.bold) {
             const weight = glyph.object.clone();
-            weight.position.y -= .48;
+            weight.position.y -= .32;
             ink.add(weight);
           }
-          gui.put(ink, titleX + (cursor + w / 2) * scale * WIDE, headingY - 0.5, 2);
+          gui.put(ink, titleX + (cursor + w / 2) * scale * WIDE, headingY - .93, 2);
           letters.push({ object: ink, sx: scale * WIDE, sy: scale });
         }
         cursor += w;
@@ -86,8 +119,7 @@ const template: TemplateModule = {
       // 640 宽时第 200 帧箭杆从 x=326 开始，与最右一列白边之间留 11 px。
       else output.rect(23 + a, -8 + b, u, v, '#8B8B8B');
     };
-    bar(-16, -6, 20, 12);
-    for (let j = 0; j < 4; j++) bar(4 + j * 3, -14 + 3 * j, 3, 28 - j * 6);
+    for (const [a, b, width, height] of ARROW_RECTS) bar(a, b, width, height);
     panel.commit();
     grid.commit();
     arrow.commit();
@@ -101,7 +133,7 @@ const template: TemplateModule = {
     const buttonText = str(params.action, '').normalize('NFC').trim();
     // 字体本身已有粗体字距，纵向补足按钮笔画，横向留出内边距。
     const label = buttonText ? ctx.text.create({ text: buttonText, font: fontOf(params.actionFont), color: '#000000', align: 'center', size: 1.88 }) : null;
-    const BOLD = fontOf(params.actionFont).bold ? 1.2 : 0;
+    const BOLD = fontOf(params.actionFont).bold ? .65 : 0;
     const buttonRoot = new THREE.Group();
     controls.put(buttonRoot, x, y + 63, 3);
     buttonRoot.add(button.object);
@@ -112,7 +144,7 @@ const template: TemplateModule = {
         if (!BOLD && ink.children.length) break;
         const copy = dx || dy ? label.object.clone() : label.object;
         copy.scale.set(sx, sy, 1);
-        copy.position.set(dx + 1, dy + BOLD / 2 + 0.2, 0);
+        copy.position.set(dx + 1, dy + BOLD / 2 - .35, 0);
         ink.add(copy);
       }
       // 按钮底板在 z=2，文字要在它前面
@@ -124,16 +156,13 @@ const template: TemplateModule = {
     const pieces = await Promise.all(benchPlan(pattern).map(async ({ slot, start, cue, key, count }) => {
       const p = positions[slot]!;
       const track = ingredientTrack(pattern, slot);
-      // 默认钻石和星形图标的透明外沿宽度不同，补足图标宽度，数量字仍按槽口定位。
-      const size = track === 'top' && params[key] === 'minecraft:diamond' ? 37.5
-        : track === 'middle' && params[key] === 'minecraft:nether_star' ? 42 : 35;
-      const item = await recipePiece(ctx, controls, key, p.x, p.y, size, count, 38);
+      const item = await benchPiece(ctx, controls, key, p.x, p.y, count, track);
       const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
       const flash = new THREE.Mesh(disc, material);
       controls.put(flash, p.x, p.y, -48);
       return { start, cue, item, material, flash, track };
     }));
-    const product = await recipePiece(ctx, controls, 'result', x, y, 38);
+    const product = await benchPiece(ctx, controls, 'result', x, y, 0, 'result');
     // 成品背光先于成品出现，单独控制扩张和衰减。
     const productFlash = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
     // 参考片第 163 帧成品背光直径约 40 个界面单位，比放料的光圈大

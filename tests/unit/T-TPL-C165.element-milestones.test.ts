@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { charGrow, LINE_FROM, NAME_FROM, poseAt, SEG } from '../../packages/templates/element-milestones/src/layout';
+import { BAR, charGrow, glyphPose, PANEL, LINE_FROM, NAME_FROM, poseAt, SEG } from '../../packages/templates/element-milestones/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -57,5 +57,34 @@ describe('T-TPL-C165 元素里程槽', () => {
       expect(poseAt(0, w).visible).toBe(false);
       expect(poseAt(w.duration, w).visible).toBe(false);
     }
+  });
+
+  it('T-TPL-C165-4 默认输出含首尾 840 帧，按实际采样时刻量底边和进度', () => {
+    const p = defaultParams(defs, { locale: 'en' });
+    const w = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+    expect(Math.ceil(w.duration * 60 - 1e-6) + 1).toBe(840);
+    for (const f of [0, 1, 6, 832, 838, 839]) expect(poseAt(f / 60, w).visible).toBe(false);
+    for (const [f, bottom] of [[7, 2], [12, 44], [20, 73], [40, 91], [813, 77], [825, 45], [831, 4]] as const) {
+      const a = poseAt(f / 60, w);
+      expect(a.visible).toBe(true);
+      expect(a.frame).toBeCloseTo(f, 8);
+      expect(Math.abs((PANEL.bottom - a.lift) / 3 - bottom)).toBeLessThanOrEqual(1);
+    }
+    for (const [f, end] of [[300, 340], [500, 392], [700, 444]] as const) {
+      const right = BAR.left + poseAt(f / 60, w).fill * (BAR.right - BAR.left);
+      expect(Math.abs(right / 3 - end)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('T-TPL-C165-5 字脚固定，词间留拍，经验标签早于说明', () => {
+    expect(glyphPose(17, 0, true).y).toBe(0);
+    expect(glyphPose(18, 0, true).y).toBeGreaterThan(0);
+    expect(glyphPose(26, 5, true).y).toBe(0);
+    expect(glyphPose(27, 5, true).y).toBeGreaterThan(0);
+    expect(glyphPose(27, 0, true).y).toBeGreaterThan(1.2);
+    expect(glyphPose(40, 0, false, true).y).toBeGreaterThan(0);
+    expect(glyphPose(40, 0, false).y).toBe(0);
+    expect(glyphPose(42, 0, false).y).toBeGreaterThan(0);
+    expect(glyphPose(90, 13, false)).toEqual({ x: 1, y: 1 });
   });
 });

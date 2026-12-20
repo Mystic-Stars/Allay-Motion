@@ -1,12 +1,41 @@
 // C121。展品连续自转，读数和像素圆孔则跟随输出帧。
-import type { TemplateModule } from '@allay/template-sdk';
+import type { SetupContext, TemplateModule } from '@allay/template-sdk';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
-import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { bool, createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import { FOREST, MASK, VERTEX } from './forest';
 import { displayLetter } from './heading';
 import { clamp, dialAt, headingAt, indexedMode, noteAt, NOTE_CUES, NOTES, poseAt, SEG, STOPS, tagAt, wipeAt } from './layout';
+
+// 只给原版剑附加灯光，明暗由物品原有的纹素决定。物品外形、UV 和侧壁仍由资源句柄提供。
+function jade(ctx: SetupContext, model: InstanceType<SetupContext['THREE']['Object3D']>) {
+  model.traverse((part) => {
+    if (!(part instanceof ctx.THREE.Mesh) || !(part.material instanceof ctx.THREE.MeshBasicMaterial)) return;
+    const material = part.material;
+    const previous = material.onBeforeCompile.bind(material);
+    const key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => key + '|indexed-jade';
+    material.onBeforeCompile = (shader, renderer) => {
+      previous(shader, renderer);
+      shader.vertexShader = 'varying float itemHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        itemHeight = .5-.5*(position.x+position.y);
+      `);
+      shader.fragmentShader = 'varying float itemHeight;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+        float value = sqrt(dot(diffuseColor.rgb,vec3(.21,.72,.07)));
+        vec3 jade = mix(vec3(.004,.012,.022),vec3(.006,.115,.112),value);
+        vec3 lime = mix(vec3(.009,.038,.007),vec3(.42,.72,.10),smoothstep(.13,.64,value));
+        vec3 metal = mix(vec3(.005,.008,.016),vec3(.009,.027,.045),value);
+        vec3 tone = mix(metal,jade,1.-smoothstep(.13,.33,itemHeight));
+        tone = mix(tone,jade,smoothstep(.35,.70,itemHeight));
+        tone = mix(tone,lime,smoothstep(.60,.78,itemHeight));
+        diffuseColor.rgb = tone;
+        #include <color_fragment>
+      `);
+    };
+  });
+}
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -25,7 +54,7 @@ const template: TemplateModule = {
     gui.root.scale.setScalar(fit);
     gui.root.position.set(-480 * fit, 270 * fit, 0);
     const uniforms = {
-      radius: { value: 0 }, leave: { value: 0 },
+      radius: { value: 0 }, leave: { value: 0 }, origin: { value: new THREE.Vector2() },
       extent: { value: new THREE.Vector2(stage.width / fit, stage.height / fit) },
     };
     const sheet = keep(new THREE.PlaneGeometry(stage.width, stage.height));
@@ -45,9 +74,20 @@ const template: TemplateModule = {
     const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
     const turn = new THREE.Group();
     const item = handle?.single() ?? ctx.text.create({ text: '?', size: .08, align: 'center', color: '#B7FF77' }).object;
-    turn.add(item);
+    const sword = !!handle && id === 'minecraft:diamond_sword';
+    const holder = new THREE.Group();
+    holder.add(item);
+    turn.add(holder);
     gui.root.add(turn);
-    turn.scale.setScalar(indexed ? 290 : wide ? 424 : 380);
+    if (sword) {
+      // 斜放的剑柄朝上，先转正再按展品长宽定标，最后绕独立的竖轴旋转。
+      item.rotation.z = -3 * Math.PI / 4;
+      if (bool(params.patina, true)) jade(ctx, item);
+      holder.scale.set(153, 326, 280);
+      turn.scale.setScalar(indexed ? .63 : wide ? 1 : .73);
+    } else {
+      turn.scale.setScalar(indexed ? 290 : wide ? 424 : 380);
+    }
     const copy = new THREE.Group();
     gui.put(copy, wide ? 0 : -209, wide ? 0 : 235);
 
@@ -68,7 +108,7 @@ const template: TemplateModule = {
     })) : null;
     if (stamp) {
       tag.add(stamp.object);
-      stamp.object.position.set(99, -23.5, 1);
+      stamp.object.position.set(99, -23, 1);
       stamp.object.scale.set(Math.min(1.3, 162 / stamp.width), Math.min(1, 30 / stamp.height), 1);
     }
 
@@ -80,7 +120,7 @@ const template: TemplateModule = {
       const group = new THREE.Group();
       copy.add(group);
       const size = heading ? 10.29 : 2.99;
-      const color = heading ? '#47FE02' : '#FFFFFF';
+      const color = heading ? '#45FD00' : '#FFFFFF';
       const gap = heading ? 14.4 : 3.74;
       let width = 0;
       const glyphs = chars.map((ch, j) => {
@@ -107,9 +147,9 @@ const template: TemplateModule = {
       });
       width = Math.max(1, width - gap);
       const scale = Math.min(1, (heading ? 360 : 337) / width);
-      group.scale.set(scale, heading ? scale * 1.006 : scale, 1);
+      group.scale.set(heading ? scale * .995 : scale, heading ? scale : scale * .96, 1);
       const nudge = i === 1 ? 1 : 0;
-      group.position.set(heading ? 878 - width * scale : 540 + nudge, heading ? -168.75 - 91.75 * i : -356 - 46 * i + nudge, 2);
+      group.position.set(heading ? 876.5 - width * scale * .995 : 539.6 + nudge, heading ? -168.75 - 91.3 * i : -355.5 - 45.6 * i + nudge, 2);
       return (f: number) => { for (const draw of glyphs) draw?.(f); };
     };
     const titles = [line(0, true), line(1, true)];
@@ -198,17 +238,19 @@ const template: TemplateModule = {
         forest.visible = mask.visible = gui.root.visible = on;
         const wipe = wipeAt(frame);
         uniforms.radius.value = wipe.radius;
+        uniforms.origin.value.set(wipe.x, wipe.y);
         uniforms.leave.value = wipe.out ? 1 : 0;
         const pose = poseAt(f);
         const x = indexed ? 224 - 380 * (1 - clamp((f - 15) / 18)) ** 2 : pose.x;
         const y = indexed ? 250 : pose.y;
-        turn.visible = f >= 15;
+        turn.visible = indexed ? f >= 15 : frame >= 21 - 1e-8;
         turn.position.set(wide ? x : x + 256, wide ? -y : 260 - y, 0);
-        turn.rotation.y = (indexed ? dialAt(f, step).angle : pose.yaw) * Math.PI / 180;
+        const yaw = indexed ? dialAt(f, step).angle : pose.yaw;
+        turn.rotation.set(0, yaw * Math.PI / 180, indexed ? 0 : pose.roll * Math.PI / 180, 'ZYX');
         const label = tagAt(f);
         tag.visible = !!stamp && label.alpha > 0;
         tag.position.set(label.left, -67.5, 0);
-        band.setOpacity(label.alpha ** 1.42);
+        band.setOpacity(label.alpha ** 1.75);
         stamp?.setOpacity(Math.min(1, label.alpha * 1.48));
         for (const draw of titles) draw(indexed ? f * 2.6 : f);
         for (const draw of notes) draw(f);

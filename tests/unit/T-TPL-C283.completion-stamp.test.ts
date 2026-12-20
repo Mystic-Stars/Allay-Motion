@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose, titleScale } from '../../packages/templates/completion-stamp/src/layout';
+import { CUES, SEG, pose, titleScale, armorPose } from '../../packages/templates/completion-stamp/src/layout';
 import { blockTag, blockTitle, category } from '../../packages/templates/completion-stamp/src/title';
 import { createGui } from '../../packages/templates/_lib/src/gui-kit';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/completion-stamp/manifest.json', import.meta.url), 'utf8')));
@@ -79,7 +79,7 @@ it('T-TPL-C283-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(399);
+      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60) + 1).toBe(399);
     }
   }
 });
@@ -142,4 +142,15 @@ it('T-TPL-C283-5 默认显示分离的头盔与胸甲，用户横图竖图等比
     instance.dispose?.();
     texture.dispose();
   }
+});
+
+it('T-TPL-C283-9 外壳第 30 帧起显，停稳后与回执一同退出', () => {
+  expect(armorPose(29).scale).toBe(0);
+  expect(armorPose(30).scale).toBeGreaterThan(0);
+  expect(armorPose(40)).toMatchObject({ x: 40, y: 68, turn: .28 });
+  expect(armorPose(90)).toEqual({ x: 36.5, y: 43, scale: 1, turn: 0 });
+  expect(armorPose(380)).toEqual(armorPose(90));
+  const win = overlayWindows(60, 122 / 60, 228 / 60, 48 / 60);
+  expect(SEG.outEnd).toBe(397);
+  for (const f of [350, 360, 379, 390, 398]) expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 6);
 });

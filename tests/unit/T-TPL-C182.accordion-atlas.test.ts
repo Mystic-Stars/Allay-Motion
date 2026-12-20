@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { route, SEG, pose, flap } from '../../packages/templates/accordion-atlas/src/layout';
+import { frameCount } from '../../packages/engine/src/frames';
+import { boardAt, pageAt, route, SEG, pose, flap } from '../../packages/templates/accordion-atlas/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/accordion-atlas/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -72,4 +73,31 @@ describe('T-TPL-C182 手风琴折图', () => {
       }
     }
   });
+});
+
+it('T-TPL-C182-5 284 帧含两端，原片留白不裁掉，三声及相邻帧保持原序号', () => {
+  const params = defaultParams(defs, { locale: 'en' });
+  const win = overlayWindows(60, Number(params.inDuration), Number(params.hold), Number(params.outDuration));
+  expect(frameCount(win.duration, 60)).toBe(284);
+  for (let n = 0; n < 284; n++) {
+    const f = refFrameAt(n / 60, win, SEG);
+    expect(f).toBeCloseTo(n, 9);
+    expect(boardAt(f).visible).toBe(n >= 22 && n <= 257);
+    expect(pageAt(f).visible).toBe(n >= 79 && n <= 257);
+  }
+  for (const n of [35, 98, 239]) expect(timeAtRef(n, win, SEG) * 60).toBeCloseTo(n, 9);
+});
+
+it('T-TPL-C182-6 板缝缩放与纸页投影分别取样，退出时一起上移', () => {
+  expect(boardAt(35).seam).toBeCloseTo(39.2);
+  expect(boardAt(42).seam).toBeCloseTo(-3.45);
+  expect(boardAt(75).period / 4).toBeCloseTo(74.3375);
+  expect(boardAt(134).period / 4).toBeCloseTo(57.675);
+  expect(pageAt(91)).toMatchObject({ x: -38.04, y: 29, magnification: 1.0692, tilt: .096 });
+  expect(pageAt(105).x).toBeCloseTo(-7.1);
+  expect(pageAt(130)).toMatchObject({ x: 0, y: 5, magnification: 1, tilt: 0 });
+  const baseline = boardAt(134).seam - pageAt(134).y;
+  for (const n of [257, 250, 239, 232, 212, 134, 239]) {
+    expect(boardAt(n).seam - pageAt(n).y).toBeCloseTo(baseline, 8);
+  }
 });

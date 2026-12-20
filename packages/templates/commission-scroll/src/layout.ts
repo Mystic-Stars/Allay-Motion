@@ -1,7 +1,7 @@
 // C271，参考片 50，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 108, outStart: 267, outEnd: 352 };
+export const SEG = { inStart: 1, inEnd: 108, outStart: 267, outEnd: 351 };
 export const CUES = [39, 337];
 // 已含曝光的卷边外廓，按相邻帧插值。展开后纸张仍在横向轻微摆动。
 // 每行依次为帧、左、上、右、下，含首尾两端。相同截面只保留两端。
@@ -91,7 +91,11 @@ export function pose(f: number) {
   const seamX = lerpKeys([[32,449],[36,448],[38,449],[39,450],[40,452],[41,453],[42,455],[43,456],[44,457],[46,458],[48,459],[51,462]], f);
   const reverseWidth = lerpKeys([[32,43],[36,30],[37,26],[38,23],[39,19.6],[40,16.4],[41,13],
     [42,11],[43,8],[44,6],[45,4],[46,2],[47,1.5],[48,0],[51,-6],[54,-15]], f);
+  // 纸背离开后顶部仍有一行半透明投影，单独留到 f342，不能再次打开整张纸。
+  const contact = lerpKeys([[341.5, .22], [342, .16], [342.5, 0]], f);
+  const titleOffset = lerpKeys([[45, -.5], [55, -1], [72, -1], [90, 0], [310, 0], [325, -2], [334, -2]], f);
   return { left, right, center, shift, peel, lower, bend, curl, squeeze, ...outline(f), corner, rollX,
+    contact: f >= 341.5 ? contact : 0, titleOffset,
     capY, capX, seamX, reverseWidth,
     visible: f >= 21.5 && f < 341.5 };
 }

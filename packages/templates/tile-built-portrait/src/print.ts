@@ -3,7 +3,8 @@ uniform vec2 canvas;
 uniform vec3 accent, holes;
 uniform float ring, iris, letterY, wordWidth, lift;
 uniform sampler2D letters;
-uniform bool solid;
+uniform bool solid, heavy;
+uniform vec4 pitch;
 
 float coverage(vec2 p) {
   // 对角线网格的两个相邻中心相距 45.5 px，洞径随离心距离改变。
@@ -42,7 +43,7 @@ vec3 badge(vec2 p) {
   float top = 1. - smoothstep(-200., -87., q.y + .69 * q.x);
   float halo = exp(-abs(d - 109.) * .049);
   vec3 red = sqrt(accent);
-  vec3 color = vec3(.004) + red * halo * .21;
+  vec3 color = vec3(.004) + red * halo * .29;
   if (inset > 0. && inset != 1.5 && d > 66.) {
     float width = smoothstep(64., 102., d);
     float light = (.15 + .85 * luminance) * (.23 + .77 * width);
@@ -56,20 +57,20 @@ vec3 badge(vec2 p) {
 vec3 dots(vec2 p) {
   // 两个角沿相同方向抬升。行中心距与斜率来自黄块的连通域质心。
   bool top = p.x > 320.;
-  vec2 origin = top ? vec2(350.23, 9.7) : vec2(.2, 190.);
+  vec2 origin = top ? pitch.xy : pitch.zw;
   vec2 q = p - origin - vec2(0., lift);
   vec2 pixel = floor(q / 2.25) * 2.25 + 1.125;
   mat2 axes = mat2(31.8, 17.67, 17.67, -31.8);
   vec2 cell = round(axes * pixel / 1323.47);
   float rank = top ? cell.y : -cell.y;
-  float width = clamp(6.65 + 6.2 * rank - .294 * lift, 0., 36.4);
+  float width = clamp(6.84 + 6.68 * rank - .308 * lift, 0., 36.4);
   vec2 delta = pixel - axes * cell;
   vec2 local = axes * delta / 36.38;
   float extent = max(abs(local.x), abs(local.y));
   if (width < .8) return vec3(0.);
   float mask = 1. - smoothstep(width * .5 - .34, width * .5 + .34, extent);
   float gloss = 1. - smoothstep(-.46, .46, (delta.x * .36 + delta.y) / max(1., width));
-  vec3 hue = mix(vec3(.48, .48, .04), vec3(1., 1., .68), gloss);
+  vec3 hue = mix(vec3(.54, .54, .045), vec3(1., 1., .72), gloss);
   float shine = exp(-max(0., extent - width * .5) * .132) * clamp(width * .005, 0., .18);
   return hue * (mask + shine);
 }
@@ -79,14 +80,20 @@ vec3 nameplate(vec2 p) {
   vec2 uv = (p - vec2(16.5, letterY)) / vec2(wordWidth, 58.);
   vec2 outside = max(vec2(0.), abs(uv - .5) - .5);
   vec3 tint = sqrt(accent);
-  vec3 aura = tint * .12 * exp(-length(outside * vec2(6., 3.)));
+  vec3 aura = tint * .075 * exp(-length(outside * vec2(15., 7.)));
   if (any(greaterThan(outside, vec2(0.)))) return aura;
+  // 从字体自身的笔画扩展一条窄高光，保留小写 y 的下伸。
   float a = texture(letters, uv).r;
+  if (heavy) {
+    vec2 d = vec2(1.2 / wordWidth, .024);
+    a = max(a, texture(letters, clamp(uv - vec2(d.x, 0.), 0., 1.)).r);
+    a = max(a, texture(letters, clamp(uv - vec2(0., d.y), 0., 1.)).r);
+  }
   vec2 inset = vec2(.009, .029);
   float edgeLight = a - texture(letters, clamp(uv - inset, 0., 1.)).r;
   float shade = .5 + .5 * cos(uv.x * 25. - uv.y * 7.);
   vec3 fill = mix(vec3(1., .72, .84), tint, smoothstep(.04, .53, uv.y + shade * .16));
-  fill *= 1. - .77 * smoothstep(.53, 1.01, uv.y + shade * .19);
+  fill *= 1. - .60 * smoothstep(.63, 1.13, uv.y + shade * .14);
   return mix(aura, fill + max(edgeLight, 0.) * .1, a);
 }
 
@@ -106,7 +113,7 @@ vec4 post(vec2 uv) {
       bloom += texture(sceneColor, uv + 10. * d).a * .033 + texture(sceneColor, uv + 23. * d).a * .016;
     }
   }
-  bg += bloom * smoothstep(33., 144., p.y);
+  bg += bloom * smoothstep(27., 135., p.y) * 1.55;
   vec3 light = person.rgb * 1.42 + vec3(.042) * person.a;
   vec3 rgb = pow(clamp(bg, 0., 1.), vec3(2.2)) * (1. - person.a) + light;
   return vec4(rgb * alpha, solid ? 1. : alpha);

@@ -15,22 +15,25 @@ void main(){
   vec2 q=p+vec2(3.*sin(f*.016),2.*cos(f*.021));
   float n=fbm(q*.019,33u);
   float glow=haze(q,vec2(262.,52.),vec2(225.,55.),27.);
-  float light=.09+.18*n+glow*(.39+.6*n);
+  float light=.15+.21*n+glow*(.24+.48*n);
+  float early=1.-smoothstep(8.,38.,f);
+  vec3 phase=vec3(1.)+early*vec3(-.10,.50,-.28);
   light+=.31*haze(q,vec2(56.,89.),vec2(17.,55.),20.);
   light+=.18*haze(q,vec2(385.,195.),vec2(209.,58.),58.);
   light+=.105*haze(q,vec2(300.,38.),vec2(135.,6.),10.);
-  vec3 c=pow(max(green,vec3(0.)),vec3(.45455))*light+vec3(.009,.024,.013)*n;
+  vec3 c=pow(max(green*phase,vec3(0.)),vec3(.45455))*light+vec3(.009,.024,.013)*n;
   float floorGlow=smoothstep(289.,334.,p.y);
   float reflection=fbm(q*vec2(.013,.083)+vec2(0.,f*.007),152u);
   vec3 glints=mix(vec3(.42,.12,.055),vec3(.15,.38,.39),vnoise(q*vec2(.014,.067),17u));
-  glints=mix(glints,vec3(.6,.58,.06),smoothstep(.53,.74,reflection));
+  glints=mix(glints,vec3(.36,.49,.14),smoothstep(.53,.74,reflection));
+  glints=mix(glints,vec3(.19,.33,.17),.39);
   c=mix(c,glints*(.35+.85*reflection),floorGlow);
   vec2 cell=(p+vec2(f*.018,f*.027))/33.25;
   vec2 a=fract(cell)-.5;
   a.x+=.32*a.y;
   float fleck=1.-smoothstep(.68,1.,length(a*vec2(13.,6.3)));
   c+=fleck*(.027+.045*rand2(ivec2(floor(cell)),17u));
-  float vignette=1.-.82*smoothstep(.52,1.2,length((screen-.5)*vec2(1.88,1.83)));
+  float vignette=1.-.71*smoothstep(.56,1.24,length((screen-.5)*vec2(1.88,1.83)));
   gl_FragColor=vec4(pow(max(c*vignette,vec3(0.)),vec3(2.2)),1.);
 }`;
 
@@ -46,10 +49,10 @@ void main(){
   float edge=max(d.x,d.y);
   float corner=abs(d.x)+abs(d.y);
   float inner=1.-smoothstep(-.6,.6,edge);
-  vec4 c=pm(vec3(.0018,.0026,.0019),inner*.903);
+  vec4 c=pm(vec3(.005,.006,.005),inner*.92);
   float rim=1.-smoothstep(.36,1.16,abs(edge));
   float diamond=1.-smoothstep(10.7,12.2,corner);
-  float bloom=.22*exp(-length(d)*.084)+.034*exp(-abs(edge)*.174);
+  float bloom=.36*exp(-length(d)*.073)+.061*exp(-abs(edge)*.159);
   c=over(pm(vec3(1.),clamp(max(rim,diamond)+bloom,0.,1.)),c);
   gl_FragColor=straight(c);
 }`;
@@ -183,13 +186,18 @@ void main(){
 export const dissolve = /* glsl */ `
 varying vec2 screen;
 uniform vec2 size;
-uniform float f;
+uniform vec4 holes;
+uniform float originX;
 void main(){
-  vec2 cell=abs(fract((screen-.5)*size/80.+.5)-.5);
-  float d=2.*min(cell.x+cell.y,1.-cell.x-cell.y);
-  float radius=length((screen-.5)*vec2(1.6,.87));
-  float cover=1.-smoothstep(3.5,11.,f)+radius*(1.-smoothstep(10.,42.,f));
-  if(f>365.) cover=((f-367.)/15.*1.65-screen.x)*1.5;
-  if(d>=cover) discard;
+  bool leave=holes.z>0.;
+  vec2 p=(screen-.5)*size;
+  vec2 origin=vec2(originX,0.);
+  vec2 cell=abs(mod(p-origin+40.,80.)-40.);
+  float d=min(cell.x+cell.y,80.-cell.x-cell.y);
+  vec2 design=(screen-.5)*vec2(640.,360.);
+  float radius=holes.x+holes.y*dot(design,design)/40000.;
+  float advance=max(0.,holes.z-screen.x*640.-.075*(180.-abs(design.y)));
+  if(leave)radius=advance*(holes.w+.000085*advance);
+  if(d>=radius)discard;
   gl_FragColor=vec4(0.);
 }`;

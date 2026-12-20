@@ -103,18 +103,18 @@ export function sky(d: Drawing, parent: Node) {
 const SKY = GLSL_NOISE + /* glsl */ `
   uniform float frame;
   vec3 blueSky(vec2 uv) {
-    float y=uv.y-.06*smoothstep(0.,140.,frame);
-    vec3 upper=mix(vec3(2.,55.,237.),vec3(67.,100.,236.),smoothstep(-.06,.30,y));
+    float y=uv.y-.042*smoothstep(0.,140.,frame);
+    vec3 upper=mix(vec3(4.,60.,237.),vec3(76.,110.,242.),smoothstep(-.04,.27,y));
     float core=exp(-pow(abs(uv.x-.405)*3.,2.));
     upper+=vec3(9.,14.,-30.)*core*(1.-smoothstep(.0,.26,y));
     float side=smoothstep(.19,.54,abs(uv.x-.393));
     vec3 rim=mix(vec3(0.,55.,239.),vec3(42.,197.,222.),smoothstep(.02,.50,y+.15*uv.x));
     upper=mix(upper,rim,side);
-    vec3 middle=mix(upper,vec3(70.,198.,223.),smoothstep(.29,.61,y));
+    vec3 middle=mix(upper,vec3(78.,199.,224.),smoothstep(.24,.57,y));
     middle.r-=28.*(1.-smoothstep(.0,.38,uv.x))*smoothstep(.34,.56,y);
     float sun=smoothstep(.25,1.,uv.x)*smoothstep(.65,1.,y);
-    vec3 haze=mix(vec3(211.,213.,205.),vec3(238.,225.,137.),sun);
-    return mix(middle,haze,smoothstep(.61,.99,y+.12*uv.x*uv.x));
+    vec3 haze=mix(vec3(211.,213.,212.),vec3(238.,225.,155.),sun);
+    return mix(middle,haze,smoothstep(.59,.99,y+.12*uv.x*uv.x));
   }
   // 远景雾层、树线、山脚和环形河岸。前景台阶与樱树由真实方块模型承接。
   vec3 valley(vec2 uv) {
@@ -147,10 +147,10 @@ const SKY = GLSL_NOISE + /* glsl */ `
     return c;
   }
   vec3 dusk(vec2 uv) {
-    float y=uv.y+.046*(1.-uv.x);
-    vec3 c=mix(vec3(111.,176.,246.),vec3(145.,217.,235.),smoothstep(-.04,.32,y));
-    c=mix(c,vec3(221.,218.,227.),smoothstep(.35,.73,y));
-    c=mix(c,vec3(247.,228.,203.),smoothstep(.59,.97,y));
+    float y=uv.y+.046*(1.-uv.x)+.09*smoothstep(306.,346.,frame);
+    vec3 c=mix(vec3(121.,183.,245.),vec3(148.,217.,237.),smoothstep(-.04,.32,y));
+    c=mix(c,vec3(216.,216.,221.),smoothstep(.39,.76,y));
+    c=mix(c,vec3(237.,219.,204.),smoothstep(.65,.99,y));
     c+=vec3(13.,4.,-5.)*exp(-6.*length(uv-vec2(.32,.9)));
     float grass=fbm(p*vec2(.21,.08),71u);
     if(p.y>348.-11.*grass) c=mix(vec3(10.,30.,18.),vec3(143.,163.,26.),grass);

@@ -1,3 +1,4 @@
+import { frameCount } from '../../packages/engine/src/frames';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
@@ -19,7 +20,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose } from '../../packages/templates/survey-slices/src/layout';
+import { CUES, SEG, frontPose, pose } from '../../packages/templates/survey-slices/src/layout';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/survey-slices/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C190-1 圆弧先从下缘推上，再从下缘撤走', () => {
   const defaults = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
@@ -45,7 +46,9 @@ it('T-TPL-C190-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(374);
+      const seconds = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      expect(seconds * 60).toBeCloseTo(373, 8);
+      expect(frameCount(seconds, 60)).toBe(374);
     }
   }
 });
@@ -145,4 +148,16 @@ it('T-TPL-C190-8 第一段说明随弧顶露出，遮罩前后各有一次曝光
   expect(pose(19).note).toBe(1);
   expect([19, 30, 45, 346, 353, 360].map(f => pose(f).exposure)).toEqual([1.8, 1.4, 1, 1, 1.2, 1.46]);
   expect(pose(346.5).exposure).toBeCloseTo(1.01375);
+});
+
+it('T-TPL-C190-9 第二、三条先闪后暗，星标分开取样，实拍前框不随取帧顺序漂移', () => {
+  for (const [row, first, dip] of [[1, 96, 99], [2, 200, 204]] as const) {
+    expect(pose(first - 1, row)).toMatchObject({ note: 0, star: 0 });
+    expect(pose(first, row).note).toBeGreaterThan(pose(dip, row).note);
+    expect(pose(dip, row).star).toBeGreaterThan(.6);
+    expect(pose(first + 17, row).note).toBe(1);
+  }
+  expect(frontPose(172).y).toBe(213);
+  expect(frontPose(210)).toMatchObject({ x: 411, y: 217 });
+  expect(frontPose(172).tilt).toBeCloseTo(.051);
 });

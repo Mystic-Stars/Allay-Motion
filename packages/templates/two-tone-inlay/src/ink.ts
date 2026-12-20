@@ -84,11 +84,13 @@ export function inkField(bitmap: TextBitmap, box: ReturnType<typeof bounds>) {
       while (rise < SAMPLES && mask[k - rise * width]) rise++;
       rgba[4 * k + 2] = Math.round(255 * Math.exp(-.53 * (rise - 1)));
     }
-    // 软影包住黑线，投影随字面转动。
-    mask[k] = signed >= -.3 ? 1 : 0;
+  }
+  // 等所有上沿扫描完再外扩投影。原地边扫边改会把前一行的影子当作墨迹，抹掉亮边。
+  for (let k = 0; k < mask.length; k++) {
+    if (distance[k]! <= .3) mask[k] = 1;
   }
   const tmp = new Float32Array(mask.length);
-  for (const radius of [11, 11, 12]) {
+  for (const radius of [12, 12, 13]) {
     blur(mask, tmp, width, height, radius);
     blur(tmp, mask, height, width, radius);
   }

@@ -59,9 +59,15 @@ vec3 linearRGB(vec3 c) {
 void main() {
   float d = length(vPosition);
   float soft = max(uSoftness, 0.5 * fwidth(d));
-  float radius = uRadius - max(0., soft - 0.52) * 0.57;
+  // 外圈扩张时，轨迹量到的是拖影外缘。内侧在同一帧中较快变为实色。
+  float motion = max(0., soft - 0.52);
+  float radius = uRadius - motion * 0.64 - 0.14;
+  radius -= 0.41 * smoothstep(95., 106., uRadius);
+  float feather = smoothstep(4., 10., soft);
   float alpha = 1. - smoothstep(radius - soft, radius + soft, d);
-  float shadowDist = length(vPosition - vec2(-1.6, -1.9));
+  float sweep = clamp((radius + 0.78 * soft - d) / (1.27 * soft), 0., 1.);
+  alpha = mix(alpha, sweep, feather * .72);
+  float shadowDist = length(vPosition - vec2(-1.2, -0.3));
   float shadow = 0.235 * (1. - smoothstep(radius - 13., radius + 13., shadowDist))
                * smoothstep(1., 25., uRadius);
   if (alpha + shadow < 0.0001) discard;
@@ -71,12 +77,13 @@ void main() {
   float t = 0.41 + 0.0049 * y + 0.0019 * max(y, 0.);
   t -= 0.11 * (1. - smoothstep(4., 35., abs(y + 13.)));
   t -= 0.064 * smoothstep(6., 36., y) * (1. - smoothstep(42., 73., y));
-  t += 0.01 * smoothstep(72., 86., y);
+  t -= 0.035 * smoothstep(22., 65., y) * (1. - smoothstep(72., 86., y));
+  t += 0.02 * smoothstep(72., 86., y);
   vec3 fill = mix(uBottom, uTop, clamp(t, 0., 1.));
-  fill.g = mix(uBottom.g, uTop.g, smoothstep(-52., 16., y));
+  fill.g = mix(uBottom.g, uTop.g, smoothstep(-48., -9., y));
   float value = detail(p) * uTexture / 255.;
   fill += vec3(value, value * 0.46, value * 0.93);
-  float inner = radius * (1. - 6.25 / 93.35);
+  float inner = radius * (1. - 6.22 / 93.35);
   float rim = smoothstep(inner - soft, inner + soft, d)
             * (1. - smoothstep(3.7, 9.4, soft));
   vec3 surface = linearRGB(mix(fill, uRim, rim));

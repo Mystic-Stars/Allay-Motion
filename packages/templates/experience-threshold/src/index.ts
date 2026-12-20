@@ -22,8 +22,9 @@ void main() {
   float bar = stripDistance(q);
   float badge = radius > 0. ? length(q) - radius : 1000.;
   float outer = min(bar, badge);
-  float drop = min(stripDistance(q - vec2(2.2, 3.8)), length(q - vec2(2.5, 4.4)) - radius);
-  float soft = exp(-pow(max(0., outer) / 8.9, 2.)) * 0.45;
+  float drop = stripDistance(q - vec2(2.2, 3.8));
+  if (radius > 0.) drop = min(drop, length(q - vec2(1.8, 3.4)) - radius);
+  float soft = exp(-pow(max(0., outer) / 7.1, 2.)) * 0.41;
   float depth = 1. - smoothstep(-0.45, 0.55, drop);
   float shadow = max(soft, depth * 0.76) * smoothstep(0., 12., edge);
   float gap = abs(mod(q.x - 10.55, 29.35) - 14.675);
@@ -32,10 +33,10 @@ void main() {
   float lit = step(0.1, tip) * level;
   float halo = length(vec2(max(0., q.x - tip), max(0., abs(q.y) - 3.)));
   float reach = exp(-pow(halo / 11., 2.)) * step(0.1, tip) * step(0., q.x);
-  float rim = exp(-pow(abs(badge) / 10.1, 2.)) * smoothstep(0., 8., radius);
+  float rim = exp(-pow(abs(badge) / 7.6, 2.)) * smoothstep(0., 8., radius);
   vec2 titleGap = max(abs(q - vec2(35. + labelWidth * 0.5, labelY)) - vec2(labelWidth * 0.5, 5.), 0.);
   float title = exp(-dot(titleGap, titleGap) / 91.) * labelAlpha;
-  float haze = max(max(rim * 0.39, reach * 0.31), title * 0.36);
+  float haze = max(max(rim * 0.28, reach * 0.22), title * 0.23);
   float alpha = shadow + (1. - shadow) * haze;
   vec3 rgb = pink * haze / max(0.001, alpha);
   if (bar <= 0.) {
@@ -45,7 +46,7 @@ void main() {
     vec3 light = pink * (1. - 0.32 * seam);
     light.r *= 1. - 0.14 * smoothstep(1., 4.2, q.y);
     light.b += 0.1 * seam;
-    vec3 border = vec3(0.047) + reach * (pink * 0.39 + vec3(0.01, 0.11, 0.05));
+    vec3 border = vec3(0.047) + reach * (pink * 0.335 + vec3(0.01, 0.073, 0.05));
     float inside = max(abs(q.y) - rise * 4.4, q.x - edge + 5.);
     rgb = mix(border, mix(empty, light, lit), 1. - smoothstep(-0.45, 0.45, inside));
     alpha = 1.;
@@ -55,7 +56,7 @@ void main() {
     vec2 local = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
     vec2 cell = (floor(local * 10. / radius) + 0.5) * 0.1;
     float r = length(cell);
-    if (r < 1.012) {
+    if (r < 0.996) {
       float inner = length(local) / radius;
       float ring = smoothstep(0.79, 0.85, r);
       vec3 center = vec3(0.075, 0.035, 0.12) + pink * (0.095 + 0.29 * pow(inner, 3.));
@@ -128,7 +129,10 @@ const template: TemplateModule = {
     gem.add(item);
     root.add(gem);
     if (id === 'minecraft:diamond') {
-      item.scale.set(0.79, 1.77, 1.42);
+      // 真实物品在长轴法线上的标准差只有 4.05，参考晶体为 5.16。
+      // 在物品自身坐标里加宽，旋转时亮面和实体侧壁仍同步运动。
+      item.scale.set(1.005, 1.855, 1.42);
+      item.position.set(.036, .012, 0);
       item.rotation.y = 0.42;
     } else {
       item.scale.setScalar(1.44);
@@ -176,16 +180,19 @@ const template: TemplateModule = {
         gem.rotation.z = pose.tilt - Math.PI / 2;
         let x = 35;
         let shown = 0;
+        let illuminated = 0;
         for (const [i, letter] of letters.entries()) {
           const bounce = letterAt(f, i, letters.length);
           const size = labelScale * bounce.scale;
           const advance = letter.width * labelScale;
           letter.group.visible = size > 0;
           letter.group.scale.setScalar(size);
-          letter.group.position.set(x + advance / 2, (180 - bounce.y - 1.16) * labelScale + 12 * (1 - labelScale), 2);
+          letter.group.position.set(x + advance / 2 - Math.min(i, 3) * .46 * labelScale, (180 - bounce.y - 1.16) * labelScale + 12 * (1 - labelScale), 2);
           x += advance;
           shown += bounce.scale;
+          if (size > 0) illuminated = x - 35 - advance * .5 * (1 - Math.min(1, bounce.scale));
         }
+        uniforms.labelWidth.value = illuminated;
         uniforms.labelAlpha.value = Math.min(1, shown / Math.max(1, letters.length));
         uniforms.labelY.value = (letterAt(f, 0, letters.length).y - 180) * labelScale - 12 * (1 - labelScale);
         info.visible = pose.edge > 250;

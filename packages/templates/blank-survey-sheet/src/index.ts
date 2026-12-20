@@ -39,7 +39,7 @@ vec3 icon(vec3 c,sampler2D tex,vec2 pos,float size,float angle) {
   return mix(c*(1.0-0.32*shadow),a.rgb,a.a);
 }
 uniform sampler2D leftBadge, rightBadge, bg, chestSheet, liquid;
-uniform float useChest, usePotion;
+uniform float useChest, usePotion, isMace;
 vec3 chestFront(vec3 c, vec2 p) {
   // 箱盖、箱身和锁分别使用箱子实体贴图的前面，按原版 64×64 展开图换算。
   vec2 cell=floor(p/2.42+7.0);
@@ -188,19 +188,19 @@ void main() {
     float depth=roll.w-abs(q.y)-3.66*bite;
     if (depth<0.0 && depth> -5.8 && q.y>0.0) outCol=vec4(0.044,0.025,0.009,0.94);
     if (depth>=0.0) {
-      vec3 c=paper;
+      vec3 c=paper*mix(vec3(1.018,1.013,1.028),vec3(1.),turn);
       if (depth<3.66) c*=0.51;
       if (rim<bar+0.7) c*=0.74;
       c*=mix(vec3(1.0),vec3(1.013,1.038,1.058),turn);
       if (f<224.0) {
-        c=label(c,0,q+vec2(0,77.6),vec2(186,23),ink,38.5);
+        c=label(c,0,q+vec2(.85,77.35),vec2(186,23.35),ink,38.5);
         float gain=smoothstep(45.0,56.0,f);
         c=icon(c,first,q+vec2(118,-26),81.0*gain,-0.94);
         c=icon(c,last,q-vec2(128,26),85.0*gain,-0.74);
       } else {
-        c=label(c,1,q+vec2(24.5,12.2),vec2(101,13.5),ink,259.0);
-        c=label(c,2,q-vec2(0.5,11.9),vec2(151,15.5),ink,267.0);
-        c=label(c,3,q-vec2(3.5,49.6),vec2(157,15.5),ink,271.5);
+        c=label(c,1,q+vec2(24.1,12.55),vec2(101,13.5),ink,259.0);
+        c=label(c,2,q-vec2(1.0,12.45),vec2(151,15.5),ink,267.0);
+        c=label(c,3,q-vec2(4.3,49.8),vec2(157,15.5),ink,271.5);
         for (int i=0;i<2;i++) {
           float gain=badges[i];
           if (gain<=0.0) continue;
@@ -223,9 +223,21 @@ void main() {
     vec2 origin=vec2(min(roll.x,318.0),roll.y)+zoom*vec2(6,20);
     vec2 rel=p-mix(origin,vec2(192,176),travel);
     float k=smoothstep(45.0,54.0,f)*mix(118.0,189.0,travel)*zoom;
-    vec2 uv=rot2(-0.57)*vec2(rel.x,-rel.y)/max(0.01,k)+0.5;
+    // 对重锤沿柄轴压低锤头、拉长柄。轮廓和凹凸仍全部来自运行时物品。
+    vec2 local=vec2(rel.x,-rel.y)/max(0.01,k);
+    vec2 axis=rot2(.255)*local;
+    if (isMace>.5) {
+      axis.x*=mix(1.39,.94,smoothstep(.065,.19,axis.y));
+      axis.y=axis.y*.85+.63*max(0.,axis.y-.13)-.079;
+    }
+    vec2 uv=rot2(-.825)*axis+.5;
     if (all(lessThan(abs(uv-0.5),vec2(0.5)))) {
       vec4 sprite=relief(mainItem,uv);
+      if (isMace>.5) {
+        float metal=smoothstep(.036,.117,axis.y);
+        vec3 handle=vec3(.92,.30,.13)*luma(sprite.rgb);
+        sprite.rgb=mix(handle,sprite.rgb*vec3(.88,.99,1.09),metal);
+      }
       outCol=straight(over(pm(sprite.rgb,sprite.a),pm(outCol.rgb,outCol.a)));
     }
   }
@@ -295,6 +307,7 @@ const template: TemplateModule = {
       forest: { value: 0 }, badges: { value: [0, 0] },
       first: { value: first }, mainItem: { value: mainItem }, last: { value: last },
       chestSheet: { value: chest }, liquid: { value: liquid },
+      isMace: { value: Number(params.item2 === 'minecraft:mace') },
       useChest: { value: Number(!!chest) }, usePotion: { value: Number(!!liquid) },
       leftBadge: { value: left }, rightBadge: { value: right }, bg: { value: bg?.texture ?? null },
       cropUv: { value: coverUv(bg?.aspect ?? 1, stage.width / stage.height) }, hole: { value: 0 }, travel: { value: 0 },

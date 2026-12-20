@@ -49,7 +49,17 @@ float lettering(float row, vec2 pos, vec2 dim) {
   uv.y=(uv.y-0.5-(1.0-k)*(row==0.0 ? 1.52 : 1.82))/k+0.5;
   if (any(lessThan(uv,vec2(0.0))) || any(greaterThanEqual(uv,vec2(1.0)))) return 0.0;
   vec4 texel=texture2D(letters,vec2(uv.x,(row+uv.y)/3.0));
-  return abs(texel.a*255.0-timing.z)<0.5 ? texel.r : 0.0;
+  if (abs(texel.a*255.0-timing.z)>=0.5) return 0.0;
+  // 在当前字格内部取覆盖率，避免次行细笔画因取整忽粗忽细，不能借到邻字。
+  vec2 base=vec2(uv.x,(row+uv.y)/3.);
+  vec2 d=vec2(.33,.11)/dim;
+  float sum=0.;
+  for (int i=0;i<4;i++) {
+    vec2 delta=i<2 ? vec2(i==0 ? -d.x : d.x,0.) : vec2(0.,i==2 ? -d.y : d.y);
+    vec4 tap=texture2D(letters,base+delta);
+    if (abs(tap.a*255.-timing.z)<.5 && uv.y+delta.y*3.>=0. && uv.y+delta.y*3.<1.) sum+=tap.r;
+  }
+  return .56*texel.r+.11*sum;
 }
 
 // 上沿和下沿的缺口各自固定在卷纸局部坐标中。每级约为 1.46 像素。
@@ -125,13 +135,13 @@ void main() {
     float nick=teeth(x,y<0.0);
     float depth=(y<0.0 ? 46.32 : 47.32)-abs(y)-nick*1.46;
     if (depth>=0.0) {
-      vec3 c=paper;
+      vec3 c=paper*vec3(1.019,1.012,1.015);
       if (depth<1.22 || (nick>1.5 && depth<2.64)) c*=0.52;
       if (u<(left ? 24.93 : 22.47)) c*=0.61;
-      float title=lettering(0.0,vec2(x-1.25,y+20.55),vec2(183.4,23.1));
-      float first=lettering(1.0,vec2(x+0.5-drift.x-1.79*(1.0-smoothstep(3.0,86.0,abs(x+3.0))),y-6.4-drift.y),vec2(183.5,14.6));
-      float second=lettering(2.0,vec2(x+0.4-drift.z,y-21.9),vec2(98.7,14.65));
-      vec3 body=min(vec3(1.0),ink*vec3(2.59,3.89,2.38));
+      float title=lettering(0.0,vec2(x-1.04,y+20.55),vec2(183.4,23.1));
+      float first=lettering(1.0,vec2(x+0.67-drift.x-1.79*(1.0-smoothstep(3.0,86.0,abs(x+3.0))),y-6.4-drift.y),vec2(184.1,14.25));
+      float second=lettering(2.0,vec2(x+0.4-drift.z,y-21.9),vec2(98.7,14.25));
+      vec3 body=min(vec3(1.0),ink*vec3(2.4,2.68,2.12));
       c=mix(c,body,max(first,second));
       outCol=vec4(mix(c,ink,title),1.0);
     }

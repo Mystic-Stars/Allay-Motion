@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { crackStageAt, destroyStageId } from '../../packages/templates/_lib/src/crack';
 import { lerpKeys, refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { CRACK_TIMES, ITEM_S, ROLL_DEG, SEG, SHATTER } from '../../packages/templates/ore-chip/src/layout';
+import { chipAt, fracturePhase, CRACK_TIMES, ITEM_S, ROLL_DEG, SEG, SHATTER } from '../../packages/templates/ore-chip/src/layout';
 import { destroyBlockSeeds, terrainParticleAt } from '../../packages/templates/_lib/src/vanilla-particles';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
@@ -53,9 +53,14 @@ describe('T-TPL-C279 凿块出物', () => {
     expect(destroyStageId(3)).toBe('minecraft:block/destroy_stage_3');
   });
 
-  it('T-TPL-C279-4 默认 60 fps 下参考第 0 帧对应输出第 2 帧，裂开时左右摇摆逐渐加快', () => {
-    const w = overlayWindows(60, 0.2, 1.6, 0.675);
-    for (const frame of [0, 1, 50, 99, 106]) expect(timeAtRef(frame, w, SEG) * 60).toBeCloseTo(frame + 2, 6);
+  it('T-TPL-C279-4 默认 60 fps 下按解码序号对齐，首帧透明，裂开时左右摇摆逐渐加快', () => {
+    const d = defaultParams(defs, { locale: 'en' });
+    const w = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+    expect(Math.round(w.duration * 60) + 1).toBe(147);
+    for (let frame = 0; frame < 147; frame++) {
+      expect(timeAtRef(frame, w, SEG) * 60).toBeCloseTo(frame, 6);
+      expect(refFrameAt(frame / 60, w, SEG)).toBeCloseTo(frame, 6);
+    }
     for (const [frame, angle] of [[30, 0], [65, -2], [82, 3], [93, -3], [101, 4], [105, -3.9]] as const) {
       expect(lerpKeys(ROLL_DEG, frame)).toBeCloseTo(angle, 1);
     }
@@ -78,5 +83,18 @@ describe('T-TPL-C279 凿块出物', () => {
       const w = overlayWindows(60, i, h, o);
       for (const f of [5, ...CRACK_TIMES, 120]) expect(refFrameAt(timeAtRef(f, w, SEG), w, SEG)).toBeCloseTo(f, 6);
     }
+  });
+  it('T-TPL-C279-5 分片延续裂纹、末批轨迹可逆且在透明尾帧前消失', () => {
+    expect([105, 106, 107, 105].map(f => fracturePhase(f).broken)).toEqual([false, true, true, false]);
+    expect([125, 126].map(f => fracturePhase(f).ink)).toEqual([1, 0]);
+    const seeds = destroyBlockSeeds(() => .5, SHATTER.rules);
+    const at = (f: number) => chipAt(f, 20, seeds[20]!);
+    const last = at(145);
+    expect(last.visible).toBe(true);
+    expect(last.x + 320).toBeCloseTo(393.81, 5);
+    expect(last.y + 180).toBeCloseTo(276.6, 5);
+    expect(seeds.some((seed, i) => chipAt(146, i, seed).visible)).toBe(false);
+    expect(at(106).width).toBeLessThan(at(106).height);
+    expect(at(145)).toEqual(last);
   });
 });

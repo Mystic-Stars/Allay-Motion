@@ -40,9 +40,9 @@ const WEAPON: Keys = [
 ];
 
 const ITEM_BLUR: Keys = [
-  [13, 1.25], [16, 2.6], [18, 4.9], [19, 4.2], [21, 2.45], [23, 1.24],
-  [25, 0.5], [28, 1.34], [31, 1], [35, 0.42], [40, 0.57], [44, 0.4],
-  [250, 0.4], [260, 0.88], [264, 1.95], [266, 3.9], [268, 6.2],
+  [13, 0.64], [16, 1.35], [18, 2.75], [19, 2.14], [20, 1.22], [21, 0.93], [23, 0.64],
+  [25, 0.46], [28, 0.83], [31, 0.68], [35, 0.46], [40, 0.54], [44, 0.46],
+  [250, 0.46], [260, 0.72], [264, 1.26], [266, 2.1], [268, 3.1],
 ];
 
 export function poseAt(t: number, win: Windows, overshoot: number) {
@@ -53,8 +53,8 @@ export function poseAt(t: number, win: Windows, overshoot: number) {
   const adjust = (value: number) => value <= 1 || f > 56 ? value : 1 + (value - 1) * overshoot / 0.157;
   return {
     disc: adjust(disc), item: adjust(item),
-    x: -1.8 * Math.max(0, 1 - disc),
-    y: -2 * Math.max(0, 1 - disc),
+    x: -1.9 * Math.max(0, 1 - disc),
+    y: -1.8 * Math.max(0, 1 - disc),
     softness: lerpKeys(SOFTNESS, f),
     itemBlur: lerpKeys(ITEM_BLUR, f),
   };

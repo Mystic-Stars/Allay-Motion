@@ -301,3 +301,22 @@ it('T-TPL-C126-7 固定种子抽 50 组分段时长，覆盖极值、三个帧�
     instance.dispose?.();
   }
 });
+
+it('T-TPL-C126-8 拉远后肩线贴近下颌，重音后三帧轮廓按最后一帧增强', async () => {
+  const run = await setup(standard);
+  for (const [f, y] of [[80, 313], [42, 301], [118, 322], [80, 313]] as const) {
+    run.take(f / 60);
+    const player = run.players[0]!;
+    const arm = player.pose.parts!.rightArm!;
+    const rotation = new THREE.Euler(arm.x! * RAD, -arm.y! * RAD, -arm.z! * RAD, 'ZYX');
+    // 上臂前上沿中点，相对肩枢轴量取。单独用实际的镜头矩阵投影到 640 × 360。
+    const point = new THREE.Vector3(-1, 2, 2).applyEuler(rotation);
+    point.add(new THREE.Vector3(-5, 22.016, 0)).multiplyScalar(.9375 / 16);
+    const edge = player.object.localToWorld(point).project(run.camera);
+    expect(Math.abs((1 - edge.y) * 180 - y), `f${f} 肩线 y=${(1 - edge.y) * 180}`).toBeLessThanOrEqual(1);
+    expect(arm.y).toBeGreaterThan(0);
+    expect(player.pose.parts!.leftArm!.y).toBe(-arm.y!);
+  }
+  expect([118, 119, 120, 121, 122].map(f => run.take(f / 60).lines)).toEqual([0, .64, .64, 3.05, 0]);
+  run.instance.dispose?.();
+});

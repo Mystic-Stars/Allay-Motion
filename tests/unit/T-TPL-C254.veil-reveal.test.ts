@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, covered, neonAt, unveiling } from '../../packages/templates/veil-reveal/src/layout';
+import { SEG, covered, keyAt, neonAt, unveiling } from '../../packages/templates/veil-reveal/src/layout';
 import { outlineDistance } from '../../packages/templates/veil-reveal/src/neon';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/veil-reveal/manifest.json', import.meta.url), 'utf8')));
@@ -53,4 +53,18 @@ it('T-TPL-C254-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 18, 72, 81, 90, 99, 107, 237, 238, 239, 391]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C254-7 面板开合和左右钥匙按实拍边界分段，标签延后独立显现', () => {
+  for (const [f, width] of [[3, 1.4], [10, 22], [30, 288], [59, 416], [90, 446], [288, 640]] as const) {
+    expect(unveiling(f, 60).width).toBeCloseTo(width);
+  }
+  expect(unveiling(288, 60).height).toBe(360);
+  for (const [f, y] of [[380, 1], [392, 87], [402, 292], [408, 354], [410, 365]] as const) {
+    expect(unveiling(f, 60).drop).toBe(y);
+  }
+  expect(keyAt(180, false, 446)).toMatchObject({ x: -130, angle: -.245, note: 1 });
+  expect(keyAt(180, true, 446)).toMatchObject({ x: 127, angle: .245, note: 1 });
+  expect(keyAt(35, false, 332).note).toBe(0);
+  expect(keyAt(237, true, 614).x).toBeGreaterThan(280);
 });

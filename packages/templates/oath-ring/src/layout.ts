@@ -28,12 +28,17 @@ const arrival = [
   [91, 60], [93, 58.3], [95, 56.8], [98, 55.2], [102, 54.3], [110, 53.7],
 ] as const;
 
+export function headingLayout(width: number) {
+  const fit = Math.min(1, 137 / Math.max(1, width));
+  return { x: 24.2, y: 29.25, scaleX: fit, scaleY: fit * .658 };
+}
+
 export function seatLayout(count: number, index: number) {
   const pitch = 376 / count;
   const centre = count === 5 ? [59, 135, 209, 285, 360][index]! : 21.5 + (index + .5) * pitch;
   const face = count === 5 ? [57.5, 134, 207.2, 283.4, 357.8][index]! : centre;
   const width = Math.min(72.4, pitch - 2.6);
-  return { centre, face, width, size: 53.7 * width / 72.4, pitch };
+  return { centre, face, width, height: 71.8, size: 53.7 * width / 72.4, pitch };
 }
 
 export function pose(f: number, count = 5) {
@@ -43,8 +48,8 @@ export function pose(f: number, count = 5) {
   });
   // 扫光沿斜切线从队名移到末席，亮带的中心按 y=51 取样。
   const gleam = lerpKeys([
-    [74, -85], [79, 4], [82, 45], [86, 116], [90, 188], [94, 247],
-    [98, 297], [102, 336], [106, 369], [110, 397], [116, 428],
+    [74, -85], [79, 4], [82, 45], [86, 116], [90, 188], [94, 249],
+    [96, 275], [98, 298], [102, 336], [106, 369], [108, 385], [110, 397], [114, 418], [116, 428],
     [123, 457], [130, 493],
   ], f);
   return { x: lerpKeys(slide, f), seats, gleam, edge: lerpKeys([[77, .45], [82, .72], [88, 1]], f) };

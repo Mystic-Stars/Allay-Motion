@@ -5,7 +5,7 @@ import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../..
 import { fontOf } from '../../packages/templates/_lib/src/gui-kit';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { matAt, matBox, SEG } from '../../packages/templates/solid-subtitle-mat/src/layout';
+import { matAt, matBox, matLayers, SEG, wordLayout } from '../../packages/templates/solid-subtitle-mat/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/solid-subtitle-mat/manifest.json'), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -47,4 +47,20 @@ describe('T-TPL-C322 实底字幕垫', () => {
     const alt = overlayWindows(30, 0.5, 1.4, 0.6);
     for (const f of [40, 41, 42, 193, 194, 195, 211, 41]) expect(refFrameAt(timeAtRef(f, alt, SEG), alt, SEG)).toBeCloseTo(f);
   });
+});
+
+it('T-TPL-C322-5 字面与底垫同时淡入，保留第 211 帧薄底，随后透明', () => {
+  const coverage = (n: number) => matLayers(n).opacity * matLayers(n).paper;
+  expect(coverage(12)).toBeCloseTo(0.181, 3);
+  expect(coverage(100)).toBe(0.75);
+  expect(coverage(208)).toBeCloseTo(0.342, 3);
+  expect(coverage(211)).toBeCloseTo(0.024, 3);
+  expect(matLayers(211).ink).toBe(false);
+  for (const n of [0, 212, 213, 214]) expect(coverage(n)).toBe(0);
+  expect(d).toMatchObject({ back: '#000000', ink: '#FF3538' });
+});
+
+it('T-TPL-C322-6 单词间距相对原空格多一个字形像素，两端等量展开', () => {
+  expect(wordLayout([120, 64, 216], 4)).toEqual({ width: 432, centers: [-160, -48, 112] });
+  expect(wordLayout([240], 4)).toEqual({ width: 240, centers: [0] });
 });

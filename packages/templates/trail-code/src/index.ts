@@ -1,7 +1,7 @@
 // C194 路规挂牌（docs/templates/trail-code.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose, wallPose } from './layout';
+import { CUES, SEG, pose, printSample, wallPose } from './layout';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { loadImage, coverUv } from '../../_lib/src/channel-image';
 import { shaderQuad, GLSL_NOISE, VERTEX } from '../../_lib/src/shader-kit';
@@ -37,18 +37,22 @@ void main(){
   float horizontal=1.-smoothstep(.45,.55,abs(cell.y-.5));
   float vertical=1.-smoothstep(.45,.55,min(cell.x,16.-cell.x));
   float tile=rand2(ivec2(floor(q+vec2(0.,.03))),32u);
-  float light=(.81+tile*.34)*mix(1.,.62,vertical*(1.-horizontal))*mix(1.,.464,horizontal);
+  float light=(.86+tile*.25)*mix(1.,.69,vertical*(1.-horizontal))*mix(1.,.464,horizontal);
   vec3 c=brick*light;
   float neutral=dot(c,vec3(.37,.50,.13));
   c=mix(vec3(neutral),c,sat);
   vec2 vignette=(p-vec2(320.+shift,180.))/vec2(337.,176.);
-  c*=1.-.84*smoothstep(.82,1.46,length(vignette));
+  c*=1.-.78*smoothstep(.84,1.53,length(vignette));
+  c+=vec3(.002,.0018,.0016)*sat;
   // 斜链比砖墙更靠前，跟随镜头左右滑动，链节的中央和两边分别受光。
   float side=base.x<320.?1.:-1.;
   float x=base.x-drift+8.-.042*travel;
   vec2 a=vec2((x-320.)*side+320.-chains,base.y-344.);
-  vec2 chain=mat2(.755,.656,-.656,.755)*a/1.86;
-  vec3 metal=steel(chain)*.39;
+  // 右下斜链的角度较缓，与左链不能直接镜像。
+  float rise=side>0.?.656:.773;
+  float run=sqrt(1.-rise*rise);
+  vec2 chain=mat2(run,rise,-rise,run)*a/1.86;
+  vec3 metal=steel(chain)*.34;
   c=mix(c,metal,link(chain)*smoothstep(76.,84.,frame));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
@@ -95,13 +99,15 @@ void main(){
   float topChip=step(.74,rand2(ivec2(floor(p.x/6.),3),98u));
   float bottomChip=step(.77,rand2(ivec2(floor(p.x/6.),4),99u));
   float snip=min(abs(p.x+63.),min(abs(p.x+27.),min(abs(p.x-7.),abs(p.x-44.))));
-  float cut=p.y<0.?4.6*topChip:4.*bottomChip+5.5*step(snip,2.2);
-  float edge=min(d.x+2.3-5.*sideChip,d.y-cut)-.43*grain;
-  vec3 c=paper*(.943+.018*grain);
+  float cut=p.y<0.?3.3*topChip:2.4*bottomChip+4.2*step(snip,2.);
+  // 撕口旁有窄小的倒角，不能随屏幕坐标移动。
+  cut+=step(0.,p.y)*max(0.,2.-abs(snip-2.));
+  float edge=min(d.x+1.1-4.5*sideChip,d.y-cut)-.43*grain;
+  vec3 c=paper*(.942+.022*grain);
   float alpha=1.;
   if(edge<0.){c=vec3(0.);alpha=.64*exp(-length(min(d+vec2(0.,4.),vec2(0.)))*.13);}
-  else if(edge<3.4)c*=.64;
-  else c*=1.+.57*exp(-.221*(edge-3.4));
+  else if(edge<3.4)c*=.48+.16*grain;
+  else c*=1.+.52*exp(-.48*(edge-3.4));
   float notch=step(.78,rand2(ivec2(floor(p.x/6.),7),143u));
   vec2 uv=(p+vec2(81.,74.-3.*notch))/vec2(162.,120.-3.*notch);
   if(edge>0.&&all(greaterThanEqual(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
@@ -121,7 +127,7 @@ void main(){
   if(edge>0.&&all(greaterThanEqual(letterUV,vec2(0.)))&&all(lessThan(letterUV,vec2(1.)))){
     c=mix(c,ink,texture2D(letters,letterUV).r);
   }
-  vec2 pin=vec2(p.x-1.5,p.y+109.);
+  vec2 pin=vec2(p.x-1.5,p.y+107.);
   if(p.y< -90.&&link(pin)>.5){c=steel(pin);alpha=1.;}
   gl_FragColor=vec4(c,alpha);
   #include <colorspace_fragment>
@@ -217,7 +223,7 @@ const template: TemplateModule = {
       cutTime: null,
       update(t) {
         const {
-          f,
+          f, frame: center,
           visible
         } = clock.sample(t);
         const p = pose(f);
@@ -238,8 +244,9 @@ const template: TemplateModule = {
           colour, folded, projection,
           i
         } of cards) {
-          const q = pose(f, i);
-          group.visible = visible && q.y > -132 && p.travel > -640;
+          const sample = printSample(f, center, i);
+          const q = pose(sample.time, i);
+          group.visible = visible && sample.visible && q.y > -132 && p.travel > -640;
           colour.value = q.colour;
           folded.value = q.folded;
           projection.value = q.projection / q.scale;

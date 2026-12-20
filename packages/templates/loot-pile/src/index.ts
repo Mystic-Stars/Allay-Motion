@@ -3,7 +3,7 @@ import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/temp
 import { num, str } from '../../_lib/src/gui-kit';
 import { refDurations, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { PILE, SEG, pilePose, pileUnit } from './layout';
+import { PILE, SEG, itemOptics, pilePose, pileUnit } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
@@ -28,11 +28,21 @@ const template: TemplateModule = {
         model.scale.setScalar(edge * 0.63);
         model.rotation.set(Math.PI / 6, Math.PI / 4, roll, 'ZXY');
       } else {
+        const optics = itemOptics(index, id);
+        if (optics) {
+          model.position.set(optics.dx * unit, -optics.dy * unit, 0);
+          model.traverse((node) => {
+            if (node instanceof ctx.THREE.Mesh && node.material instanceof ctx.THREE.MeshBasicMaterial) {
+              const [red, green, blue] = optics.gain;
+              node.material.color.setRGB(red, green, blue);
+            }
+          });
+        }
         model.scale.set(edge, edge, edge * thickness);
         model.rotation.set(0, (thickness - 1) * Math.PI / 90, roll, 'ZXY');
       }
       layer.scene.add(model);
-      layer.setEffects({ shadow: num(params.shadow, 0.55), shadowX: 0, shadowY: 0, shadowRadius: 10.5 * unit });
+      layer.setEffects({ shadow: num(params.shadow, 0.33), shadowX: 0, shadowY: 0, shadowRadius: 10.5 * unit });
       layer.object.renderOrder = item.order;
       ctx.scene.add(layer.object);
       layers.push({ index, layer });

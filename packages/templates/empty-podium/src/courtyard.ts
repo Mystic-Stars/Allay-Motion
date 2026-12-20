@@ -114,7 +114,7 @@ vec3 courtyard(vec2 p) {
   }
   // 斜射天光经过墙心，左侧有遮住部分檐口的暗树冠。
   float ray = p.x + .48 * p.y - 419.;
-  wall += vec3(50., 45., 36.) * hill(vec2(ray, p.y - 11.), vec2(39., 88.));
+  wall += vec3(35., 33., 29.) * hill(vec2(ray, p.y - 11.), vec2(39., 88.));
   wall += vec3(9., 9., 7.) * band(ray, -19., 17., 4.);
   if (p.x < 135.) {
     float leaves = hash(floor(p / vec2(6., 7.)));
@@ -151,7 +151,7 @@ void main() {
     vec3 stones = courtyard(back);
     c = mix(c, stones, daylight * horizon);
   }
-  c += vec3(12., 11., 10.) * daylight * hill(back - vec2(319., 109.), vec2(147., 114.));
+  c += vec3(10., 9., 8.) * daylight * hill(back - vec2(319., 109.), vec2(147., 114.));
   float clearSky = smoothstep(55., 111., frame);
   c += vec3(6., 8., 5.) * clearSky * hill(back - vec2(277., 32.), vec2(99., 49.));
   c += vec3(6., 7., 8.) * daylight * hill(back - vec2(455., 38.), vec2(107., 63.));
@@ -205,7 +205,9 @@ vec4 post(vec2 uv) {
     // 最后一帧的明线里还能辨认墙体和散光。只让远景的灰阶随轮廓一起抬升。
     float sky = step(.99999, texture(sceneDepth, uv).r);
     float haze = dot(displayRGB(texture(sceneColor, uv).rgb), vec3(.24, .63, .13));
-    float pedestal = max(0., haze - .046) * (lineGain > 1. ? .72 : .14);
+    // 远景只在墙体高度保留底灰，避免光晕把人物周围的黑底抬亮。
+    float wall = smoothstep(.58, .93, uv.y);
+    float pedestal = max(0., haze - .046) * wall * (lineGain > 1. ? .94 : .14);
     return vec4(linearRGB(vec3(light + sky * pedestal)), 1.);
   }
   vec3 src = texture(sceneColor, uv).rgb;
@@ -214,6 +216,7 @@ vec4 post(vec2 uv) {
   vec3 c = displayRGB(src);
   if (depth < .99999 && depth > plateDepth) {
     vec2 q = (p - face.xy) / face.z;
+    q.y = (p.y - face.y) / max(face.w - face.y, 1.);
     float lum = dot(c, vec3(.24, .63, .13));
     float energy = smoothstep(.055, .54, lum);
     vec3 light;
@@ -221,11 +224,18 @@ vec4 post(vec2 uv) {
     if (depth < splitDepth) {
       vec3 wash = mix(vec3(.21, .74, 1.), vec3(.14, 1., .49), smoothstep(.04, .73, q.y));
       wash.b += .17 * clamp(-q.x, 0., 1.);
-      float falloff = 1. - .54 * smoothstep(.91, 1.5, q.y);
-      light = wash * (.58 + .86 * energy) * falloff;
+      // 下颌背光与衣领不再共用额头的满强度绿光。横向距离按头宽归一，兼顾竖幅。
+      float settled = smoothstep(10., 35., frame);
+      float collar = (1. - smoothstep(.31, .49, abs(q.x))) * smoothstep(.95, 1.06, q.y)
+        * (1. - smoothstep(1.19, 1.36, q.y));
+      float falloff = 1. - .48 * smoothstep(.78, 1.14, q.y);
+      falloff *= 1. - .57 * collar * settled;
+      float shade = mix(.56 + .86 * energy, .32 + 1.04 * energy, settled * smoothstep(.44, .66, q.y));
+      light = wash * shade * falloff;
+      light += vec3(.06, .15, .17) * (1. - energy) * (1. - smoothstep(.53, .77, q.y));
       // 浅色高光在开场迅速收窄，亮部保留轮廓和脸部明暗。
-      float spread = .18 + .42 * (1. - smoothstep(5., 12., frame));
-      float halo = exp(-pow(abs(q.y - .32) / spread, 2.));
+      float spread = .135 + .45 * (1. - smoothstep(5., 12., frame));
+      float halo = exp(-pow(abs(q.y - .305) / spread, 2.));
       light += vec3(1., 1.1, 1.1) * halo * (.72 + .67 * energy + 1.12 * (1. - smoothstep(5., 10., frame))) * glow;
       light += vec3(.0, .67, .75) * (1. - smoothstep(5., 15., frame));
       amount = grading.x;
@@ -236,6 +246,12 @@ vec4 post(vec2 uv) {
       float key = smoothstep(0., 1., p.y / (canvas.y * .83));
       light = side * (.55 + .85 * energy) * (1. - .27 * key);
       light += vec3(.24, .26, .23) * smoothstep(.44, .77, lum);
+      // 右方保留原皮肤暗发、面部和鞋部明暗，避免红色染光吞没头与腿的轮廓。
+      float upper = 1. - smoothstep(.35, .46, p.y / canvas.y);
+      float lower = smoothstep(.49, .64, p.y / canvas.y);
+      vec3 redLight = mix(vec3(.055, .026, .039), vec3(1., .035, .16), smoothstep(.12, .55, lum));
+      redLight = mix(redLight, vec3(.98, .92, .94), smoothstep(.52, .68, lum));
+      light = mix(light, redLight, (1. - left) * max(upper, lower));
       amount = mix(grading.z, grading.y, left);
     }
     c = mix(c, light, lighting * amount);

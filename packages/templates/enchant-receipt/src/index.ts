@@ -4,7 +4,7 @@ import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { enchantmentBook, enchantmentCursor, enchantmentFont } from '../../_lib/src/enchantment-book';
 import { recipeClock, recipeInk } from '../../_lib/src/recipe-grid';
 import { loadPiece, pieceBatch } from '../../_lib/src/ui-piece';
-import { EVENT, PANEL, receipt, ROW, SEG, SLOTS, stateAt } from './layout';
+import { badgePosition, EVENT, PANEL, receipt, ROW, SEG, SLOTS, stateAt } from './layout';
 
 const ATLAS = 'minecraft:gui/container/enchanting_table';
 const SPRITES = 'minecraft:gui/sprites/container/enchanting_table/';
@@ -49,10 +49,10 @@ const template: TemplateModule = {
     const title = str(params.title, '').trim();
     if (title) {
       const t = ctx.text.create({ text: title, size: 4.8, align: 'left', font: fontOf(params.titleFont), color: '#404040', maxWidth: 226 });
-      t.object.scale.x = Math.min(1, 180 / Math.max(1, t.width));
+      t.object.scale.x = Math.min(1, 181 / Math.max(1, t.width));
       gui.putText(t, 263.5, 219.5, -20);
     }
-    const book = await enchantmentBook(ctx, gui, keep, { x: 364, y: 327, px: 10.25, rise: 1.5 });
+    const book = await enchantmentBook(ctx, gui, keep, { x: 364, y: 325.5, px: 10.25, rise: 1.5 });
     const cursor = enchantmentCursor(ctx, gui, keep, 3.38);
     // 尖端位置是画面坐标，不能再乘一次面板的过冲缩放。
     scene.add(cursor);
@@ -64,16 +64,16 @@ const template: TemplateModule = {
       const batch = keep(pieceBatch(gui, piece, 3, z));
       for (let i = 0; i < 3; i++) {
         if (v === 204 && i !== 2) continue;
-        if (piece.texture && v !== 185) batch.tint(i, v === 204 ? '#FFDDFF' : '#FFFFF3');
+        if (piece.texture && v !== 185) batch.tint(i, v === 204 ? '#FFDFFF' : '#FFFFF5');
         batch.draw(i, ROW.left, ROW.top + i * ROW.height, ROW.width, ROW.height);
       }
       batch.commit();
-      return batch.object;
+      return batch;
     };
     await rowBatch('enchantment_slot_disabled', 185, '#544936', -60);
     const active = await rowBatch('enchantment_slot', 166, '#A59471', -55);
     const selected = await rowBatch('enchantment_slot_highlighted', 204, '#B775AD', -54);
-    offers.add(active, selected);
+    offers.add(active.object, selected.object);
     const runeFont = await enchantmentFont(ctx, fontOf(params.runeFont));
     const runeWidths = [327, 355, 311];
     for (let i = 0; i < 3; i++) {
@@ -81,7 +81,8 @@ const template: TemplateModule = {
       const badge = keep(pieceBatch(gui, await loadPiece(ctx, {
         sprite: `${SPRITES}level_${i + 1}`, atlas: { id: ATLAS, region: [16 * i, 223, 16, 16] }, plain: '#7EC82A',
       }), 1, -50));
-      badge.draw(0, i === 2 ? 526 : 522, y + (i === 0 ? 9 : 5), 74, 74);
+      const position = badgePosition(i);
+      badge.draw(0, position.x, position.y, 74, 74);
       badge.commit();
       offers.add(badge.object);
       const rune = str(params[`rune${i + 1}`], '').trim();
@@ -94,7 +95,7 @@ const template: TemplateModule = {
       const level = str(params[`level${i + 1}`], '').trim();
       if (level) {
         const t = ctx.text.create({ text: level, size: 3.85, font: { ...fontOf(params.levelFont), shadow: true }, color: '#80FF20', align: 'right', maxWidth: 100 });
-        gui.putText(t, 1006, y + 50, -40);
+        gui.putText(t, 1006, y + (i === 1 ? 48 : 50), -40);
         offers.add(t.object);
       }
     }
@@ -109,9 +110,9 @@ const template: TemplateModule = {
       gui.put(group, x, y, 10);
       return group;
     };
-    const plain = await icon('item', '1', SLOTS.item + 1, SLOTS.y - 2, false, 76);
-    const result = await icon('result', '3', SLOTS.item + 1, SLOTS.y - 2, true, 76);
-    const material = await icon('material', '2', SLOTS.material, SLOTS.y - 1, false, 94);
+    const plain = await icon('item', '1', SLOTS.item + 1, SLOTS.y - 2, false, 78);
+    const result = await icon('result', '3', SLOTS.item + 1, SLOTS.y, true, 78);
+    const material = await icon('material', '2', SLOTS.material, SLOTS.y - 1, false, 96);
 
     // 空出的中行可选显示小票。两端始终使用各自的物品实例，左端关闭附魔光效。
     const label = receipt(str(params.receipt, 'auto'), str(params.effect, ''), num(params.link, 30));
@@ -146,11 +147,13 @@ const template: TemplateModule = {
         panel.scale.setScalar(fit * s.scale);
         plain.visible = s.item > 0;
         plain.scale.setScalar(s.item);
-        result.visible = s.done;
+        result.visible = s.resultScale > 0;
+        result.scale.setScalar(s.resultScale);
         material.visible = s.material > 0;
         material.scale.setScalar(s.material);
         offers.visible = s.offers;
-        selected.visible = s.highlight;
+        selected.object.visible = s.hoverOpacity > 0;
+        selected.setOpacity(s.hoverOpacity);
         ticket.visible = s.done && label.show;
         book(s.open, s.flip);
         cursor.visible = visible && s.cursor.scale > 0;

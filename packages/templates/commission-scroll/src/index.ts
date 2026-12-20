@@ -10,6 +10,7 @@ ${GLSL_COMMON}
 varying vec2 vPos;
 uniform float fit, leftEdge, rightEdge, centerEdge, shift, bend, peel, lower, blockTitle, frame;
 uniform vec3 paper, ink;
+uniform float contactAlpha, titleOffset;
 uniform vec4 fold, outline, flapEdges, drift;
 uniform sampler2D titleMap, bodyMap;
 float letter(sampler2D tex, vec2 uv) {
@@ -52,6 +53,12 @@ void main() {
   float arc=4.0*u*(1.0-u);
   float stopY=mix(leftEdge,rightEdge,u)+arc*(centerEdge-(leftEdge+rightEdge)*0.5)+0.6;
   float screenX=p.x+319.0+shift;
+  if (contactAlpha>0.0) {
+    float falloff=1.0-smoothstep(60.0,68.0,abs(screenX-314.5));
+    if (p.y>=1.0 || falloff<=0.0) discard;
+    gl_FragColor=vec4(0.0,0.0,0.0,falloff*contactAlpha);
+    return;
+  }
   float fromLeft=screenX-fold.z, fromRight=fold.w+1.0-screenX;
   float edge=min(fromLeft,fromRight);
   float height=outline.y+1.0;
@@ -156,23 +163,24 @@ void main() {
     float settledText=smoothstep(54.0,70.0,frame)*(1.0-smoothstep(311.0,324.0,frame));
     float waveX=sin(6.28*along+frame*0.036);
     tTop+=drift.y+settledText*(0.53*waveX-0.12);
-    float tHeight=18.6-5.0*arrive-leave*(11.0-4.5*along);
+    float tHeight=19.35-5.0*arrive-leave*(11.0-4.5*along);
     float revealed=frame<100.0 ? smoothstep(0.0,0.056,peel*0.62-abs(along-0.465)) : smoothstep(0.0,0.09,along+peel*1.36-1.0);
     float body=frame<100.0 ? smoothstep(0.0,0.057,lower*1.27-along) : smoothstep(0.0,0.085,along+lower*1.49-1.0);
     float lift=fold.y*(14.3-8.0*along);
     float word=smoothstep(0.48,0.58,along)*(1.0-smoothstep(0.71,0.83,along));
-    float subY=77.0+0.45*arch-lift+drift.w+settledText*(0.5-1.42*word-0.5*along);
+    float subY=77.65+0.45*arch-lift+drift.w+settledText*(0.5-1.42*word-0.5*along);
     float skew=pow(along,3.0);
     if (frame<100.0) subY+=fold.x*(skew-0.13)+(1.0-lower)*(along*38.0-4.0);
-    float subHeight=17.7-6.1*fold.y-3.4*(1.0-smoothstep(54.0,72.0,frame));
+    float subHeight=18.25-6.1*fold.y-3.4*(1.0-smoothstep(54.0,72.0,frame));
     for (int j=1;j>=0;j--) {
-      vec2 q=vec2(p.x+319.0-drift.x,(p.y-tTop-float(j)*2.5)*18.6/tHeight);
+      vec2 q=vec2(p.x+319.0-drift.x-titleOffset,(p.y-tTop-float(j)*2.5)*18.6/tHeight);
       q.x=320.0+(q.x-320.0)/(1.0+0.00066*(q.y-8.0));
       float m=blockTitle>0.5 ? heading(q) : letter(titleMap,vec2((q.x-320.0)/205.0+0.5,q.y/18.6));
       float advance=1.5+1.65*sin(along*4.4)+drift.z;
       advance+=settledText*(1.08*word+0.86*(1.0-smoothstep(0.11,0.29,along))-0.38);
-      vec2 sub=(p-vec2(-1.0+advance,subY+float(j)*2.2))/vec2(206,subHeight)+0.5;
-      m=max(m*revealed,body*letter(bodyMap,sub));
+      vec2 sub=(p-vec2(-1.75+advance,subY+float(j)*2.2))/vec2(207.5,subHeight)+0.5;
+      float stroke=max(letter(bodyMap,sub),.66*letter(bodyMap,sub+vec2(.32/207.5,0.)));
+      m=max(m*revealed,body*stroke);
       c=mix(c,ink,m*(j==0 ? 1.0 : 0.44));
     }
     float surface=bottom-p.y;
@@ -212,6 +220,7 @@ const template: TemplateModule = {
     const blockTitle = params.title === 'NEW OBJECTIVE' && font.family === 'minecraft:default' &&
       !font.italic && !font.bold && !font.underline && !font.strikethrough;
     const u = {
+      contactAlpha: { value: 0 }, titleOffset: { value: 0 },
       drift: { value: textDrift(0) }, flapEdges: { value: [0, 0, 0, 0] },
       outline: { value: [0, 0, 0, 0] }, fold: { value: [0, 0, 0, 0] }, frame: { value: 0 }, shift: { value: 0 }, centerEdge: { value: 0 }, blockTitle: { value: Number(blockTitle) },
       titleMap: { value: title }, bodyMap: { value: body }, paper: { value: linearColor(ctx, params.paper, '#D4B291') }, ink: { value: linearColor(ctx, params.ink, '#30251E') },
@@ -225,7 +234,9 @@ const template: TemplateModule = {
       update(t) {
         const { f, visible } = clock.sample(t);
         const p = pose(f);
-        layer.mesh.visible = visible && p.visible;
+        layer.mesh.visible = visible && (p.visible || p.contact > 0);
+        u.contactAlpha.value = p.contact;
+        u.titleOffset.value = p.titleOffset;
         u.outline.value = [p.top, p.bottom, p.corner, p.rollX];
         u.frame.value = f;
         u.flapEdges.value = [p.capY, p.capX, p.seamX, p.reverseWidth];

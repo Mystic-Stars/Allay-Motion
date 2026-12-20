@@ -45,7 +45,7 @@ vec3 stone(vec2 p,float rim){
   face+=14.*(1.-smoothstep(1.,5.,min(uv.x,uv.y)));
   // 下沿比上沿亮。f66 中部砖面亮度约 106，y328 的暗缝约 81，y330 的亮边约 130。
   float bottom=rim*step(180.,p.y);
-  face+=bottom*(17.+17.*exp(-abs(uv.y-1.3)*.62)-10.*smoothstep(16.,27.,uv.y));
+  face+=bottom*(23.+23.*exp(-abs(uv.y-1.3)*.62)-10.*smoothstep(16.,27.,uv.y));
   face*=mix(.78,.57+.22*bottom,rim)+mix(.22,.43-.22*bottom,rim)*smoothstep(.38,mix(6.,2.2,rim),mortar+grain*.7);
   vec2 patchCoord=(p-vec2(513.,327.))/vec2(31.,52.);
   vec2 topPatch=(p-vec2(510.,16.))/vec2(30.,56.);
@@ -68,10 +68,13 @@ void main(){
     color=.24*color+.19*(stone(p+vec2(3.1,1.35),0.)+stone(p-vec2(3.1,1.35),0.)
       +stone(p+vec2(-1.35,3.1),0.)+stone(p-vec2(-1.35,3.1),0.));
     color+=vec3(9.)*exp(-abs(p.y-181.)/73.);
+    color+=vec3(10.)*smoothstep(176.,270.,abs(p.x-320.));
+    color-=vec3(12.)*exp(-abs(p.y-85.)/23.)*(1.-smoothstep(100.,192.,abs(p.x-320.)));
+    color*=1.-.37*smoothstep(252.,310.,p.y);
     color*=1.-.58*exp(-abs(y-127.)*.11);
   }
   float x=abs(p.x-320.);
-  color*=mix(1.07,1.025,rim)*(1.-mix(.34,.41,rim)*smoothstep(89.,364.,x));
+  color*=mix(1.07,1.025,rim)*(1.-mix(.34,.48,rim)*smoothstep(89.,364.,x));
   vec2 corner=abs(p-vec2(324.,188.));
   float drawn=clamp((f-(p.x<320.?18.:39.))/11.,0.,1.);
   float leg=clamp((f-(p.x<320.?44.:50.))/11.,0.,1.);
@@ -108,8 +111,8 @@ void main(){
   }
   float face=.83+.15*cos(screen.x*11.+screen.y*6.)+.48*exp(-d*.074);
   float sheen=.08*exp(-abs(d-4.)*.85)+.08*(1.-screen.y);
-  vec3 color=tint*(face+sheen)+vec3(.0006,.0003,.001);
-  color*=.42+.58*smoothstep(0.,48.,101.-p.y+7.);
+  vec3 color=tint*(.41+.59*face+sheen)+vec3(.0003,0.,.00045);
+  color*=.38+.62*smoothstep(0.,48.,101.-p.y+7.);
   if(d<1.6)color=tint*(2.75-1.86*screen.y)+vec3(.001);
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>
@@ -133,11 +136,11 @@ void main(){
   c+=vec3(17.,0.,14.)*rune*glow*(.35+jitter.x);
   vec2 fog=v/vec2(78.,37.);
   float mist=sin(fog.x+sin(fog.y*1.7))*cos(fog.y-.5*fog.x);
-  c+=vec3(13.,1.,8.)*glow*mist;
+  c+=vec3(10.,0.,6.)*glow*mist;
   vec2 spark=v/7.;
   float seed=fract(sin(dot(floor(spark),vec2(15.7,71.4)))*1937.);
-  c+=vec3(39.,1.,25.)*smoothstep(.9,1.,seed)*glow*exp(-12.*dot(fract(spark)-.5,fract(spark)-.5));
-  gl_FragColor=vec4(pow((max(vec3(0.),c)/255.+.055)/1.055,vec3(2.4)),1.);
+  c+=vec3(28.,0.,19.)*smoothstep(.9,1.,seed)*glow*exp(-12.*dot(fract(spark)-.5,fract(spark)-.5));
+  gl_FragColor=vec4(pow((max(vec3(0.),c)/255.+.055)/1.055,vec3(2.4))*vec3(.97,0.,.95),1.);
   #include <colorspace_fragment>
 }`;
 export const PANEL = /* glsl */ `
@@ -147,16 +150,56 @@ void main(){
   vec2 p=(screen-.5)*vec2(150.,188.);
   if(abs(p.y)>halfHeight)discard;
   float edge=min(75.-abs(p.x),halfHeight-abs(p.y));
-  vec3 c=mix(vec3(73.,53.,66.),vec3(50.,53.,9.)-vec3(.068,.025,.018)*p.x,side);
+  vec3 c=mix(vec3(73.,53.,66.),vec3(48.,53.,8.)-vec3(.068,.025,.018)*p.x,side);
   c+=vec3(1.5)*sin(p.y*.022+p.x*.036);
   if(edge<2.8)c=mix(vec3(244.),vec3(164.,215.,23.),side);
   vec2 q=abs(p-vec2(0.,17.));
   float d=q.x+q.y;
   if(d<radius)c=mix(c,vec3(255.),.21);
-  if(d<38.*fill)c*=.31;
+  if(d<38.*fill)c=mix(vec3(10.,20.,54.),vec3(31.,5.,38.),side);
+  if(d<40.*fill&&d>=38.*fill)c=mix(vec3(47.,87.,148.),vec3(105.,21.,108.),side);
   if(min(q.x,q.y)<2.&&max(q.x,q.y)<8.5*plus)c=mix(vec3(32.,254.,235.),vec3(215.,39.,199.),side);
   if(abs(d-radius)<2. && radius>0.)c=mix(vec3(255.),vec3(187.),side);
   if(abs(max(q.x,q.y)-radius)+min(q.x,q.y)<7. && radius>0.)c=mix(vec3(21.,255.,234.),vec3(230.,20.,201.),side);
   gl_FragColor=vec4(pow((c/255.+.055)/1.055,vec3(2.4)),1.);
+  #include <colorspace_fragment>
+}`;
+
+// 保留资源模型的顶点、纹理和侧壁明暗。沿物品长轴区分手柄与受光端。
+export const ITEM_VERTEX = /* glsl */ `
+varying vec2 itemUv;
+varying vec3 faceLight;
+void main(){
+  itemUv=uv;
+  faceLight=color;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`;
+export const ITEM_FRAGMENT = /* glsl */ `
+varying vec2 itemUv;
+varying vec3 faceLight;
+uniform sampler2D itemMap;
+uniform float palette, tintStrength;
+void main(){
+  vec4 source=texture2D(itemMap,itemUv);
+  if(source.a<.1)discard;
+  float light=sqrt(dot(source.rgb,vec3(.25,.6,.15)));
+  float axis=itemUv.x+itemUv.y-1.;
+  float head=smoothstep(.02,.23,axis);
+  vec3 bronze=mix(vec3(.22,.048,.002),vec3(1.,.75,.105),light);
+  vec3 red=mix(vec3(.12,.002,.027),vec3(.96,.072,.10),clamp(light*1.32,0.,1.));
+  vec3 ice=mix(vec3(.021,.045,.113),vec3(.65,.95,1.),smoothstep(.07,.72,light));
+  vec3 metal=mix(ice,vec3(.91,.99,1.),smoothstep(.55,.92,light));
+  vec3 lit;
+  if(palette<1.5){
+    lit=red*(.55+.62*head);
+    lit=mix(lit,bronze,head*smoothstep(.60,.79,light));
+  }else if(palette<2.5){
+    lit=mix(mix(red,bronze,.62),metal,head);
+  }else if(palette<3.5){
+    lit=mix(vec3(.12,.045,.28),vec3(.95,.91,1.),smoothstep(.2,.74,light));
+  }else{
+    lit=mix(red,bronze,smoothstep(.6,.92,light));
+  }
+  gl_FragColor=vec4(mix(source.rgb,lit,tintStrength)*faceLight,source.a);
   #include <colorspace_fragment>
 }`;

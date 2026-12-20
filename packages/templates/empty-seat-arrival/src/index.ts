@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { bool, num, rgbOf, skinOf, str } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
 import {
-  board, COLORS, CUES, FACE_Y, faceSize, joining, LABEL_Y, MAX_ZOOM, occupiedFraction,
+  board, COLORS, CUES, FACE_Y, faceSize, holesAt, joining, LABEL_Y, MAX_ZOOM, occupiedFraction,
   rowOffset, ROW_PITCH, SEG, slotPitch, slotX, WINDOW,
 } from './layout';
 import { aperture, bar, bg, dissolve, fallbackFace, frame, grip, pointer, shadow, ticks, track, vacant } from './stage';
@@ -20,7 +20,8 @@ const template: TemplateModule = {
     const size = { value: new THREE.Vector2(stage.width / fit, stage.height / fit) };
     const green = { value: new THREE.Color(rgbOf(params.green, '#23EB16')) };
     s.backdrop(bg, { size, f, green }).renderOrder = -100;
-    const wipe = s.backdrop(dissolve, { size, f }, true);
+    const holes = { value: new THREE.Vector4() }, originX = { value: 40 };
+    const wipe = s.backdrop(dissolve, { size, holes, originX }, true);
 
     const boardHolder = group(0, 0);
     const { width, height } = WINDOW;
@@ -77,6 +78,15 @@ const template: TemplateModule = {
       if (head) {
         // 半格头模的原点在底面。先归一到一格并移到中心，外层再按设计像素放大。
         head.object.scale.setScalar(2);
+        // 只给没有用户皮肤的默认头像补正面柔光。用户皮肤的材质和光照保持原样。
+        if (skin === null) head.object.traverse(part => {
+          if (!(part instanceof THREE.Mesh)) return;
+          for (const mat of Array.isArray(part.material) ? part.material : [part.material]) {
+            if (!(mat instanceof THREE.ShaderMaterial)) continue;
+            const keyLight = mat.uniforms.light0?.value;
+            if (keyLight instanceof THREE.Vector3) keyLight.set(.30, .78, .86);
+          }
+        });
         head.object.position.y = -.5;
         portrait.add(head.object);
       } else {
@@ -94,7 +104,31 @@ const template: TemplateModule = {
     const icon = group(0, 0, 0, slot);
     if (marker) {
       const item = await ctx.resources.item(str(params.vacancy, 'minecraft:barrier'), { optional: true });
-      if (item) icon.add(item.single({ view: 'gui' }));
+      if (item) {
+        const model = item.single({ view: 'gui' });
+        // 参考空席是暗银色反斜杠，换选其他物品时保留其原色与朝向。
+        if (params.vacancy === 'minecraft:barrier') {
+          model.rotation.y = Math.PI;
+          model.traverse(node => {
+            if (!(node instanceof THREE.Mesh)) return;
+            for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+              if (!(mat instanceof THREE.MeshBasicMaterial)) continue;
+              const before = mat.onBeforeCompile.bind(mat);
+              const key = mat.customProgramCacheKey();
+              mat.customProgramCacheKey = () => key + '|arrival-vacancy';
+              mat.onBeforeCompile = (shader, renderer) => {
+                before(shader, renderer);
+                shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+                  #include <opaque_fragment>
+                  float value = max(gl_FragColor.r, max(gl_FragColor.g,gl_FragColor.b));
+                  gl_FragColor.rgb = vec3(.25,.26,.29) * value + vec3(.009);
+                `);
+              };
+            }
+          });
+        }
+        icon.add(model);
+      }
       else plane(icon, 1, 1, 0, vacant, {});
     }
     const name = str(params.newName, '').trim();
@@ -124,7 +158,12 @@ const template: TemplateModule = {
         const p = board(sample.f);
         f.value = sample.f;
         root.visible = sample.visible && p.visible;
-        wipe.visible = sample.f < 42 || sample.f > 365;
+        const wipeFrame = sample.frame;
+        const mask = holesAt(wipeFrame);
+        holes.value.set(mask.radius, mask.spread, mask.front, mask.slope);
+        originX.value = mask.originX;
+        wipe.visible = wipeFrame < 42 || wipeFrame > 365;
+        rim.scale.y = sample.f < 60 ? p.rimHeight / (height * p.zoom) : 1;
         open.value = p.open;
         boardHolder.visible = p.open > 0;
         boardHolder.position.set(p.x - 320, 180 - p.y, 0);

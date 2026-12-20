@@ -2,7 +2,7 @@ import type { FontStyle, SetupContext, TemplateModule } from '@allay/template-sd
 import { bool, fontOf, rgbOf, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { linearColor, shaderQuad } from '../../_lib/src/shader-kit';
-import { CUES, SEG, fitLine, sample, spacing, srgbChannels } from './layout';
+import { CUES, SEG, faceMetrics, fitLine, sample, spacing, srgbChannels } from './layout';
 
 const backdropFragment = /* glsl */ `
 varying vec2 vUv;
@@ -23,10 +23,16 @@ void main() {
 const glyphFragment = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D glyph;
-uniform float centerX, span, alpha, tint;
+uniform float centerX, span, alpha, tint, inset;
 uniform bool cool, shadow, italic;
 uniform vec2 gradient;
 uniform vec3 fromColor, toColor, coolFrom, coolTo;
+// 以半像素字格的实际投影计算边缘覆盖，避免线性采样把直角磨圆。
+float stroke(vec2 uv, vec2 dim, vec2 footprint) {
+  vec2 cell = uv * dim - .5;
+  vec2 t = smoothstep(.5 - footprint, .5 + footprint, fract(cell));
+  return texture2D(glyph, (floor(cell) + .5 + t) / dim).r;
+}
 void main() {
   vec2 uv = vec2(vUv.x, 1. - vUv.y);
   if (italic) uv.x += .18 * (uv.y - .5);
@@ -35,9 +41,11 @@ void main() {
   vec3 rgb = cool ? mix(coolFrom, coolTo, mixX) : mix(vec3(.993), mix(fromColor, toColor, mixX), tint);
   // 原片的渐变按显示色插值，写入材质之前转换到线性空间。
   vec3 color = mix(rgb / 12.92, pow((rgb + .055) / 1.055, vec3(2.4)), step(.04045, rgb));
-  float body = smoothstep(.24, .76, texture2D(glyph, uv).r);
-  vec2 shift = vec2(.55,.85) / vec2(textureSize(glyph, 0));
-  float shade = shadow ? .65 * smoothstep(.2, .8, texture2D(glyph, uv - shift).r) : 0.;
+  vec2 dim = vec2(textureSize(glyph, 0));
+  uv.x += (uv.x - .5) * (2. * inset / max(1., span));
+  vec2 footprint = clamp(.54 * fwidth(uv) * dim, vec2(.035), vec2(.5));
+  float body = stroke(uv, dim, footprint);
+  float shade = shadow ? .65 * stroke(uv - vec2(.55,.85) / dim, dim, footprint) : 0.;
   float coverage = body + (1. - body) * shade;
   if (coverage <= .0001) discard;
   gl_FragColor = vec4(color * body / coverage, coverage * alpha);
@@ -96,6 +104,7 @@ function createLine(ctx: SetupContext, text: string, font: FontStyle, second: bo
   const unit = Math.min(stage.width / 640, stage.height / 360);
   const gradient = { value: new THREE.Vector2() };
   const tint = { value: 0 };
+  const inset = { value: 0 };
   const echo = { value: 0 };
   const palette = {
     fromColor: { value: new THREE.Vector3(...srgbChannels(rgbOf(params.fromColor, '#FD00E8'))) },
@@ -114,7 +123,7 @@ function createLine(ctx: SetupContext, text: string, font: FontStyle, second: bo
         height: 1,
         renderOrder: ghost ? 1 : 2,
         uniforms: {
-          ...palette, gradient, tint, centerX, span,
+          ...palette, gradient, tint, inset, centerX, span,
           cool: { value: second },
           glyph: { value: letter.texture },
           alpha: ghost ? echo : { value: 1 },
@@ -126,14 +135,16 @@ function createLine(ctx: SetupContext, text: string, font: FontStyle, second: bo
     });
   });
   return {
-    update(state: ReturnType<typeof sample>) {
+    update(state: ReturnType<typeof sample>, f: number) {
       const visible = state.second === second && state.height > 0;
       for (const part of parts) part.plane.mesh.visible = visible && (!part.ghost || state.echo > 0);
       if (!visible) return;
       const { pixel, gap, space } = spacing(second, state.width, state.height);
       const width = line.body * pixel / 2 + (line.glyphs.length - 1) * gap + line.spaces * space;
       const fit = fitLine(width, second ? 431 : 516);
-      if (second) gradient.value.set(112, 510);
+      const metrics = faceMetrics(f, second);
+      inset.value = metrics.inset * fit;
+      if (second) gradient.value.set(112 + metrics.coolShift, 510 + metrics.coolShift);
       else gradient.value.set(state.start, state.end);
       tint.value = state.tint;
       echo.value = state.echo;
@@ -184,8 +195,8 @@ const template: TemplateModule = {
         iris.mesh.visible = visible && solid && state.radius > 0;
         radius.value = state.radius;
         if (!visible) state.height = 0;
-        first.update(state);
-        second.update(state);
+        first.update(state, f);
+        second.update(state, f);
       },
       dispose() {
         first.dispose();

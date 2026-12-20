@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { SEG, dialAt, route, selectionAt, STEPS } from '../../packages/templates/power-dial/src/layout';
+import { SEG, badgeAt, dialAt, route, selectionAt, STEPS } from '../../packages/templates/power-dial/src/layout';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 
@@ -46,4 +46,14 @@ it('T-TPL-C293-4 变速、倒拖、重复采样', () => {
   sample(SEG.outEnd);
   sample(SEG.inStart);
   expect(sample(frame)).toEqual(before);
+});
+
+it('T-TPL-C293-5 左侧徽记延后露出，停盘后按各自中心定位，确认只弹一次', () => {
+  expect(badgeAt(20, 6, 8, false).reveal).toBe(0);
+  expect(badgeAt(20, 2, 8, false).reveal).toBe(1);
+  expect(badgeAt(24, 6, 8, false).reveal).toBeCloseTo(.49);
+  expect(badgeAt(98, 0, 8, false)).toEqual({ x: -1, y: -131, reveal: 1 });
+  expect(badgeAt(98, 6, 8, false)).toEqual({ x: -130, y: 4, reveal: 1 });
+  expect([178, 181, 186, 198].map(f => dialAt(f, path).flash)).toEqual([0, 1, .78, 0]);
+  expect(badgeAt(20, 4, 5, true).reveal).toBe(1);
 });

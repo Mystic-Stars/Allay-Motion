@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.waypoint-hop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "航点跳标",
     "en": "Waypoint hop"
@@ -122,7 +122,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.6833333333333333,
+      "default": 0.6666666666666666,
       "min": 0.15,
       "max": 6
     },
@@ -146,7 +146,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.65,
+      "default": 0.7166666666666667,
       "min": 0.15,
       "max": 6
     },

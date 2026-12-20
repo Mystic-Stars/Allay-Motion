@@ -7,7 +7,7 @@ import { GLSL_NOISE, shaderQuad } from '../../_lib/src/shader-kit';
 const fragment = `
 ${GLSL_NOISE}
 varying vec2 vPos;
-uniform float fit, span, spin, size, top, bottom, fade, glow, titleWidth, noteWidth;
+uniform float fit, span, beamAlpha, spin, size, top, bottom, fade, glow, titleWidth, noteWidth;
 uniform sampler2D title, note;
 uniform vec3 ink, line;
 float sampleInk(sampler2D map,vec2 uv){
@@ -17,31 +17,36 @@ float sampleInk(sampler2D map,vec2 uv){
 void main(){
   vec2 p=vPos/fit*vec2(1.,-1.);
   float x=abs(p.x)/max(.1,span);
-  float bar=max(0.,1.-x*x)*1.8;
-  float beam=(1.-smoothstep(bar-.44,bar+.44,abs(p.y)))*step(x,1.);
+  float bar=max(0.,1.-pow(x,1.55))*1.68;
+  float beam=(1.-smoothstep(bar-.77,bar+.77,abs(p.y)))*step(x,1.);
   float halo=glow*exp(-abs(p.y)/7.)*max(0.,1.-x);
-  vec4 c=vec4(line,max(beam,halo));
+  vec4 c=vec4(line,max(beam,halo)*beamAlpha);
   vec2 q=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*(p+vec2(1.,0.));
   float d=max(abs(q.x),abs(q.y));
-  float soft=glow*size*exp(-max(0.,d-12.*size)*.095);
+  float soft=glow*size*exp(-max(0.,length(q)-12.*size)*.13);
   if(c.a<soft)c=vec4(ink,soft);
-  if(d<12.*size)c=vec4(d<8.9*size?ink:line,1.);
+  if(d<12.4*size)c=vec4(d<9.2*size?mix(ink,line,.026):line,1.);
   // 不规则小块只控制显隐，笔画本身保持原字体的栅格。
   float threshold=rand2(ivec2(floor(p/3.+vec2(.38*sin(p.y*.4),.25*cos(p.x*.35)))),166u);
   if(p.y< -17. && threshold<top){
-    vec2 uv=vec2((p.x-2.)/noteWidth,(p.y+31.)/14.)+.5;
+    vec2 uv=vec2((p.x-3.1)/noteWidth,(p.y+30.6)/15.5)+.5;
     if(sampleInk(note,uv-vec2(1.6/noteWidth,.12))>0.)c=vec4(line*.06,1.);
-    if(sampleInk(note,uv)>0.)c=vec4(line,1.);
+    float face=sampleInk(note,uv);
+    if(face>0.)c=vec4(line,face);
+    else if(abs(p.x-3.)<noteWidth*.5 && c.a<glow*.17)c=vec4(line,glow*.17*exp(-abs(p.y+31.)*.14));
   }
   if(p.y>14. && threshold<bottom){
-    vec2 uv=vec2(p.x/titleWidth,(p.y-30.)/20.)+.5;
+    // 文字中心沿字距轻微起伏，基线以原片的 y200–221 为限。
+    float wave=.63*sin(p.x*.042+spin*.17);
+    vec2 uv=vec2((p.x-1.25)/titleWidth,(p.y-31.9-wave)/21.8)+.5;
     float shadow=sampleInk(title,uv-vec2(0.,.16));
-    if(shadow>0.)c=vec4(ink*.18,1.);
+    if(shadow>0.)c=vec4(ink*.235,1.);
     if(sampleInk(title,uv)>0.){
       float bevel=1.-sampleInk(title,uv-vec2(1./titleWidth,.055));
-      c=vec4(mix(ink,vec3(1.),.44*bevel),1.);
+      c=vec4(mix(ink,vec3(1.),.25*bevel),1.);
     }else if(shadow==0. && abs(p.x)<titleWidth*.53 && abs(p.y-30.)<16.){
-      float shine=exp(-.14*abs(p.y-30.))*glow;
+      float shine=exp(-.079*abs(p.y-32.))*glow*.79;
+      shine*=1.-smoothstep(.43,.53,abs(p.x)/titleWidth);
       if(shine>c.a)c=vec4(ink,shine);
     }
   }
@@ -78,6 +83,7 @@ const template: TemplateModule = {
     }
     const title = lettering('title', 'titleFont', 316, 3.45);
     const note = lettering('notice', 'font', 254, 2.07);
+    const beamAlpha = { value: 0 };
     const span = {
         value: 0
       },
@@ -99,7 +105,7 @@ const template: TemplateModule = {
     const quad = shaderQuad(ctx, {
       fragment,
       uniforms: {
-        span,
+        span, beamAlpha,
         spin,
         size,
         top,
@@ -142,6 +148,7 @@ const template: TemplateModule = {
         const p = pose(f);
         quad.mesh.visible = visible && p.span > 0;
         span.value = p.span;
+        beamAlpha.value = p.beamAlpha;
         spin.value = p.turn * Math.PI / 180;
         size.value = p.size;
         top.value = p.top;

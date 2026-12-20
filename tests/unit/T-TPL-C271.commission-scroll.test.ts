@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { SEG, pose, CUES, textDrift } from '../../packages/templates/commission-scroll/src/layout';
@@ -74,7 +75,14 @@ it('T-TPL-C271-3 两种语言加载两组预设，参数可保存，默认 353 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(353);
+    for (const preset of [a!, b!]) {
+      const timing = overlayWindows(60, Number(preset.inDuration), Number(preset.hold), Number(preset.outDuration));
+      expect(timing.duration * 60).toBeCloseTo(352, 9);
+      expect(frameCount(timing.duration, 60)).toBe(353);
+      for (const f of [1, SEG.inEnd, SEG.outStart, ...CUES, 351]) {
+        expect(refFrameAt(f / 60, timing, SEG)).toBeCloseTo(f, 9);
+      }
+    }
   }
 });
 
@@ -91,4 +99,11 @@ it('T-TPL-C271-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C271-6 文字在展开与收回时分别左移，纸背先离场，顶行残影仅多留一帧', () => {
+  expect([55, 72, 150, 325, 72].map(n => pose(n).titleOffset)).toEqual([-1, -1, 0, -2, -1]);
+  expect(pose(341)).toMatchObject({ visible: true, contact: 0 });
+  expect(pose(342)).toMatchObject({ visible: false, contact: .16 });
+  for (let f = 343; f <= 352; f++) expect(pose(f)).toMatchObject({ visible: false, contact: 0 });
 });

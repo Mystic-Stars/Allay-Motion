@@ -27,7 +27,7 @@ function takes() {
   return presets.map((p) => applyPreset(params, p, { locale: 'en' }));
 }
 
-async function mountedText(overrides: ParamValues, width = 1920) {
+async function mountedText(overrides: ParamValues, width = 1920, at = 130) {
   const scene = new THREE.Scene();
   const labels: (TextOptions & { object: InstanceType<typeof THREE.Group> })[] = [];
   const atlas: TextRasterOptions[] = [];
@@ -46,7 +46,7 @@ async function mountedText(overrides: ParamValues, width = 1920) {
       },
     },
   } as unknown as SetupContext);
-  instance.update(130 / 60);
+  instance.update(at / 60);
   const mesh = scene.children[0]!.children[0] as InstanceType<typeof THREE.Mesh>;
   const { uniforms } = mesh.material as InstanceType<typeof THREE.ShaderMaterial>;
   const visible = new Set<InstanceType<typeof THREE.Object3D>>();
@@ -144,4 +144,15 @@ describe('T-TPL-C266 库存跌幅图', () => {
       expect(refFrameAt(timeAtRef(f, changed, SEG), changed, SEG)).toBeCloseTo(f);
     }
   });
+});
+
+it('T-TPL-C266-10 光晕和线芯独立切换，实际材质与金额进位同帧更新', async () => {
+  for (const [n, loss, halo] of [[49, 961, .122], [50, 1004, .122], [95, 5892, .07], [226, 15122, .481]] as const) {
+    const { uniforms } = await mountedText({}, 1920, n);
+    expect(uniforms.halo!.value).toBeCloseTo(halo, 8);
+    expect(uniforms.count!.value).toBe(String(loss).length + 2);
+    const digits = uniforms.digits!.value as Float32Array;
+    expect(Array.from(digits.slice(2, 2 + String(loss).length)).join('')).toBe(String(loss));
+    expect(uniforms.edge!.value).toBeCloseTo(crashAt(n, 15122).edge);
+  }
 });

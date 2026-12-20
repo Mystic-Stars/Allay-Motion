@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { frameCount, subframeTimes } from '../../packages/engine/src/frames';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type SetupContext } from '../../packages/template-sdk/src/index';
 import template from '../../packages/templates/item-merge/src/index';
-import { CUES, mergePose, PLUS, SEG } from '../../packages/templates/item-merge/src/layout';
+import { chargeFit, CUES, mergePose, PLUS, SEG } from '../../packages/templates/item-merge/src/layout';
 import { refDurations, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 
@@ -135,4 +135,17 @@ describe('C233 物品汇流', () => {
       instance.dispose?.();
     }
   });
+});
+
+it('T-TPL-C233-5 头壳向中心收窄，腿的电流跟随脚底抬升，躯干不动', () => {
+  const head = chargeFit('head');
+  expect(head.width * 12).toBeCloseTo(11.2);
+  expect(head.height * 12).toBeCloseTo(10.6);
+  expect(head.center).toBe(-4);
+  expect(chargeFit('body')).toMatchObject({ center: 6, lift: 0 });
+  for (const part of ['right_hind_leg', 'left_hind_leg', 'right_front_leg', 'left_front_leg']) {
+    const leg = chargeFit(part);
+    expect(leg.height * 10).toBe(8);
+    expect(leg.lift * mergePose(210).block * Math.cos(Math.PI / 6) / 16).toBeCloseTo(1.79, 2);
+  }
 });

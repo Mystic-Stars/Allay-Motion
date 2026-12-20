@@ -2,7 +2,7 @@ import type { SetupContext, TemplateModule } from '@allay/template-sdk';
 import { num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CUES, mergePose, PLUS, SEG } from './layout';
+import { chargeFit, CUES, mergePose, PLUS, SEG } from './layout';
 
 const DEG = Math.PI / 180;
 type Pose = ReturnType<typeof mergePose>;
@@ -41,18 +41,26 @@ async function chargedMob(ctx: SetupContext, unit: number) {
   entity.object.position.y = -13 / 16 - 0.001;
   actor.add(entity.object);
   entity.object.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || !(node.material instanceof THREE.MeshBasicMaterial) || node.material.blending !== THREE.AdditiveBlending) return;
+    if (!(node instanceof THREE.Mesh)) return;
     const part = node.parent?.name;
-    if (part === 'head') {
-      node.scale.setScalar(11.2 / 12);
-      node.position.y = -4 * (1 - node.scale.y);
-    } else if (part === 'body') {
-      node.scale.set(11.2 / 12, 16.8 / 16, 5.6 / 8);
-      node.position.y = 6 * (1 - node.scale.y);
-    } else {
-      node.scale.set(5.2 / 8, 8.4 / 10, 5.2 / 8);
-      node.position.y = 3 * (1 - node.scale.y);
+    const fit = chargeFit(part);
+    const material = node.material;
+    if (material instanceof THREE.ShaderMaterial) {
+      // R1 正脸与右面都偏暗，顶面偏亮。主光朝向相机左上，三个面照度约为 .72、.52、.91。
+      const key = material.uniforms.light0?.value;
+      const fill = material.uniforms.light1?.value;
+      if (key instanceof THREE.Vector3 && fill instanceof THREE.Vector3) {
+        key.set(-.24, .47, .88).normalize();
+        fill.set(0, 0, -1);
+      }
+      if (part?.endsWith('_leg')) node.position.y = -fit.lift;
+      return;
     }
+    if (!(material instanceof THREE.MeshBasicMaterial) || material.blending !== THREE.AdditiveBlending) return;
+    node.scale.set(fit.width, fit.height, part === 'body' ? 5.6 / 8 : fit.width);
+    node.position.y = fit.center * (1 - fit.height) - fit.lift;
+    // 同一面只参与一次投影，避免透过外壳把背面滚动贴图也加在轮廓上。
+    material.side = THREE.FrontSide;
   });
 
   // 电流在轮廓外是亮青白，叠在实体上时较淡。背层和正面共享实体的滚动贴图。
@@ -66,13 +74,13 @@ async function chargedMob(ctx: SetupContext, unit: number) {
       if (!(rimMaterial instanceof THREE.MeshBasicMaterial)) return;
       rimMaterial.color.setRGB(1, 1, 1);
       node.material = rimMaterial;
-      material.color.setRGB(0.15, 0.42, 0.22);
+      material.color.setRGB(.08, .3, .135);
     } else {
       node.visible = false;
     }
   });
   rim.scene.add(shell);
-  rim.setEffects({ brightness: 0.7, tint: 0.95, tintColor: Number.parseInt(str(params.chargeColor, '#B2EEFF').slice(1), 16) });
+  rim.setEffects({ brightness: .59, tint: .98, tintColor: Number.parseInt(str(params.chargeColor, '#B2EEFF').slice(1), 16) });
   rim.object.position.z = -150 * unit;
   scene.add(rim.object, actor);
   return {

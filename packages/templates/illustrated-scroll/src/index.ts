@@ -3,14 +3,17 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, pose, SEG } from './layout';
+import { CAPTION, CUES, pose, SEG, shaftReach } from './layout';
 import { coverUv, loadImage } from '../../_lib/src/channel-image';
 // 由两端轴的位置反推纸面可见区域。字和图案留在纸上，卷轴经过时自然遮住。
 const FRAGMENT = `
 ${GLSL_COMMON}
 varying vec2 vPos;
 uniform sampler2D letters;
-uniform vec3 paper, ink;
+uniform vec3 paper, ink, matte;
+uniform vec4 captionBox;
+uniform bool hasPhoto;
+uniform float reach;
 uniform vec3 roll;
 uniform float fit, zoom, lean;
 uniform sampler2D photo; uniform vec4 cropUv; uniform vec3 blank; uniform float k, fade;
@@ -52,11 +55,13 @@ vec3 sheet(vec2 p, float margin) {
   if (edge>=0.0) {
     vec2 uv=clamp((p+vec2(0.0,25.0))/vec2(192,181)+0.5,0.0,1.0);
     vec2 src=mix(cropUv.xy,cropUv.zw,uv);
-    vec4 pic=texture2D(photo,vec2(src.x,1.0-src.y));
-    c=mix(edge<0.95 ? blank : c,pic.rgb,pic.a);
+    // 未选图时只铺可调底色。用户图片的透明像素仍透出纸面。
+    vec4 pic=hasPhoto ? texture2D(photo,vec2(src.x,1.0-src.y)) : vec4(0.0);
+    vec3 backing=hasPhoto ? c : matte;
+    c=mix(edge<0.95 ? blank : backing,pic.rgb,pic.a);
   }
   // 题签固定在纸面，展开时下杆依次露出字的上部和下部。
-  vec2 uv=(p-vec2(-3.1,82.6))/vec2(120.0,18.6)+0.5;
+  vec2 uv=(p-captionBox.xy)/captionBox.zw+0.5;
   if (all(lessThan(abs(uv-0.5),vec2(0.5)))) c=mix(c,ink,texture2D(letters,uv).r);
   return c;
 }
@@ -91,9 +96,10 @@ vec4 roller(float x, float d, bool upper) {
   if (edge>=0.0 && d<(notch ? ridge : lip)) {
     return vec4(paper*((fold || d>=ridge || edge<3.5) ? 0.46 : 1.0),1.0);
   }
-  if (X<132.6 && d>=back && d<shaft) {
-    float light=within(x,-86.0,-33.0) || within(x,25.0,74.0) ? 0.85 : 1.16;
-    return vec4(d<lip ? vec3(0.030,0.020,0.013) : vec3(0.060,0.043,0.026)*light,1.0);
+  if (X<reach && d>=back && d<shaft) {
+    float light=within(x,-86.0,-33.0) || within(x,25.0,74.0) ? 0.91 : 1.04;
+    float shade=d<lip && X>118.6 ? .53 : 1.;
+    return vec4(vec3(0.060,0.043,0.026)*light*shade,1.0);
   }
   if (X<118.6 && d>=shaft && d<shaft+2.9) return vec4(paper*0.138,1.0);
   return vec4(0.0);
@@ -104,7 +110,7 @@ void main() {
   vec2 p=vec2(-local.y,local.x);
   bool upper=p.y<0.0;
   float d=roll.z-abs(p.y);
-  if (d<=0.0 || abs(p.x)>=132.6) discard;
+  if (d<=0.0 || abs(p.x)>=reach) discard;
   float depth=upper ? 33.6 : 38.7;
   // 合拢后两轴相抵，沿法线压缩卷边，保持横向木杆的长度。
   float compression=min(1.0,roll.z/depth);
@@ -144,6 +150,8 @@ const template: TemplateModule = {
       letters: { value: letters }, fit: { value: Math.min(stage.width / 340, stage.height / 360) }, zoom: { value: num(params.scale, 1) },
       paper: { value: linearColor(ctx, params.paper, '#CEB18B') }, ink: { value: linearColor(ctx, params.ink, '#503C33') },
       roll: { value: [0, 0, 0] }, lean: { value: 0 },
+      hasPhoto: { value: image !== null }, matte: { value: linearColor(ctx, params.matte, '#503C37') },
+      captionBox: { value: [CAPTION.x, CAPTION.y, CAPTION.width, CAPTION.height] }, reach: { value: 132.6 },
       photo: { value: image?.texture ?? null }, cropUv: { value: coverUv(image?.aspect ?? 1, 192 / 181) },
       blank: { value: linearColor(ctx, params.blank, '#695341') }, k: { value: 1 }, fade: { value: 1 },
     };
@@ -161,6 +169,7 @@ const template: TemplateModule = {
         u.roll.value = [p.x, p.y, p.halfW];
         u.lean.value = p.lean;
         u.k.value = p.k;
+        u.reach.value = shaftReach(f);
         u.fade.value = p.alpha;
       },
       dispose() { letters.dispose(); layer.dispose(); },

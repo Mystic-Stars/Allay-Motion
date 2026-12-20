@@ -1,7 +1,7 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { roster } from './roster';
 import { bool, num, rgbOf } from '../../_lib/src/gui-kit';
-import { CUES, SEG, pose } from './layout';
+import { CUES, SEG, pose, titleLayout, vacancyLayout } from './layout';
 import { faceShadow, sweep, windowPanel } from './panel';
 
 const template: TemplateModule = {
@@ -16,7 +16,10 @@ const template: TemplateModule = {
     const panel = r.group(0, 0, 0, r.page);
     r.backdrop('void main(){gl_FragColor=vec4(.04,.002,.007,1.);}');
     const red = { value: new THREE.Color(rgbOf(params.red, '#E80018')) };
-    const body = r.plane(panel, 390, 186, 0, windowPanel, { red, pitch });
+    const vacancy = vacancyLayout(step);
+    const body = r.plane(panel, 390, 186, 0, windowPanel, {
+      red, pitch, symbolCell: { value: new THREE.Vector2(vacancy.dx, vacancy.dy) },
+    });
     body.position.set(189, -87, 0);
     body.renderOrder = -5;
     const light = r.plane(panel, 331, 130.7, 95, sweep, { gleam, pitch, occupied });
@@ -24,7 +27,7 @@ const template: TemplateModule = {
     light.renderOrder = 10;
 
     // 大小写混排，词间的空档比游戏字体的默认空格窄一个像素格。
-    const title = r.group(41, 49.9, 60, panel);
+    const title = r.group(0, 0, 60, panel);
     let advance = 0;
     for (const word of r.text('team').trim().split(/\s+/u).filter(Boolean)) {
       const shadow = r.label(title, word, 0, 2.5, 2.53, 1000, '#3D0003', 0);
@@ -32,10 +35,11 @@ const template: TemplateModule = {
       const width = part.width;
       part.group.position.x = advance + width / 2;
       shadow.group.position.x = part.group.position.x + 2.55;
-      advance += width + 5.1;
+      advance += width + 4.85;
     }
-    const fit = Math.min(1, 127 / Math.max(1, advance - 5.1));
-    title.scale.set(fit, .976 * fit, 1);
+    const lettering = titleLayout(advance - 4.85);
+    title.position.set(lettering.x, -lettering.y, 60);
+    title.scale.set(lettering.scaleX, lettering.scaleY, 1);
 
     const size = 44 * step / 60.96;
     const heads = await Promise.all(faces.slice(0, current + 1).map(async (x, i) => {

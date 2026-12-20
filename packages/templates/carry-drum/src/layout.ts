@@ -31,3 +31,16 @@ export function panelLayout(digitsWidth: number, digitsHeight: number, prefixWid
   const width = left + digitsWidth;
   return { width: width + 202.5, height: digitsHeight + 115.5, prefixX: -width / 2, digitsX: left / 2 };
 }
+
+// 弹入围绕字格内偏右上方的支点，第二位较小时位移最明显。坐标使用 1080p 设计单位。
+export function digitPoseAt(f: number, index: number) {
+  const size = revealAt(f, index);
+  return { size, x: (1 - size) * 12, y: (1 - size) * 36 + 0.9 };
+}
+
+// 外晕的消退滞后于框底，底板的淡出不受影响。
+export const haloAt = (f: number) => lerpKeys([
+  [0.5, 0], [2, 0.06], [5, 0.26], [12, 0.59], [17, 0.77], [25, 0.92], [39, 1],
+  [85, 1], [86, 1.04], [143, 1.04], [144, 0.99], [145, 0.9], [146, 0.74],
+  [147, 0.53], [148, 0.35], [149, 0],
+], f);

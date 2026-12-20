@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.hover-spark-token",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "悬点拾光", "en": "Hover spark token" },
   "description": {
     "zh-CN": "一件有厚度的物品从一点长出来、冲过头再回到原大，斜着慢慢上下浮动；中途一道白光从下端扫到上端，最后缩成一点。",
@@ -20,8 +20,8 @@
   "params": [
     { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按斜着画的物品摆（弓、剑、碎片……）", "en": "Laid out for diagonal items (bows, swords, shards...)" }, "group": "content", "default": "minecraft:bow" },
     { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "hint": { "zh-CN": "1 时物品长约为画高的 76%", "en": "At 1 the item is about 76% of the frame height" }, "group": "look", "default": 1, "min": 0.2, "max": 1.3, "step": 0.05, "ui": "slider" },
-    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 0.75, "min": 0.25, "max": 8, "step": 0.25, "ui": "slider" },
-    { "key": "shadow", "type": "number", "label": { "zh-CN": "投影", "en": "Shadow" }, "group": "look", "default": 0.38, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
+    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 0.25, "min": 0.25, "max": 8, "step": 0.25, "ui": "slider" },
+    { "key": "shadow", "type": "number", "label": { "zh-CN": "投影", "en": "Shadow" }, "group": "look", "default": 0.26, "min": 0, "max": 1, "step": 0.01, "ui": "slider" },
     { "key": "tint", "type": "boolean", "label": { "zh-CN": "香槟紫调色", "en": "Champagne and violet lighting" }, "group": "look", "default": true },
     { "key": "accentColor", "type": "color", "label": { "zh-CN": "补光色", "en": "Accent light" }, "group": "look", "default": "#9B1CDE", "visibleWhen": { "key": "tint", "equals": true } },
     { "key": "sheen", "type": "boolean", "label": { "zh-CN": "扫光", "en": "Shine sweep" }, "hint": { "zh-CN": "中途一道白光扫过物品", "en": "A white shine sweeps across the item midway" }, "group": "look", "default": true },

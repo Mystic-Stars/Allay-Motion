@@ -8,7 +8,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, defaultParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { arrival, CUES, formation, SEG, smoke } from '../../packages/templates/standard-bearing-party/src/layout';
+import { arrival, CUES, formation, helmetY, plumes, SEG, smoke } from '../../packages/templates/standard-bearing-party/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/standard-bearing-party/manifest.json',import.meta.url),'utf8')));
 
@@ -23,8 +23,14 @@ async function mount(params: ParamValues, fps = 60) {
   const charm = new THREE.Group();
   const cues: number[] = [];
   const labels: { object: InstanceType<typeof THREE.Group>; opacity: number }[] = [];
+  const effects: { fragment: string; uniforms: Parameters<SetupContext['post']>[1]; enabled: boolean }[] = [];
+  const post: SetupContext['post'] = (fragment, uniforms) => {
+    const result = { fragment, uniforms, enabled: true };
+    effects.push(result);
+    return result;
+  };
   const inst = await template.setup({
-    THREE, scene, params, stage: { width: 640, height: 360, aspect: 16 / 9, pixelScale: 1, fps },
+    THREE, scene, params, post, stage: { width: 640, height: 360, aspect: 16 / 9, pixelScale: 1, fps },
     audio: { cue: (_id: string, t: number) => cues.push(t) },
     text: {
       create() {
@@ -33,6 +39,9 @@ async function mount(params: ParamValues, fps = 60) {
         return { object: label.object, width: 20, height: 7, setOpacity(a: number) { label.opacity = a; } };
       },
     },
+    compositions: { create: () => ({
+      scene: new THREE.Scene(), object: new THREE.Group(), setEffects() {}, dispose() {},
+    }) },
     resources: {
       player: async (skin: unknown, opts: unknown) => {
         const armor = { head: 'diamond', chest: 'diamond', legs: 'diamond', feet: 'diamond' };
@@ -60,6 +69,21 @@ async function mount(params: ParamValues, fps = 60) {
   const icons = planes.filter(p => p.material.uniforms.fade);
   expect(icons).toHaveLength(figures.length);
   const mask = planes.find(m => m.material.depthWrite)!;
+  const feather = planes.filter(p => p.material.uniforms.feather?.value === 1);
+  if (params.solidBackdrop) {
+    expect(feather).toHaveLength(1);
+    expect(feather[0]!.material.uniforms.plume).toBe(mask.material.uniforms.plume);
+    expect(feather[0]!.material.depthTest).toBe(false);
+    expect(effects).toHaveLength(0);
+  } else {
+    expect(feather).toHaveLength(0);
+    expect(effects).toHaveLength(1);
+    for (const name of ['plume', 'size', 'closing', 'enter', 'leave']) {
+      expect(effects[0]!.uniforms![name]).toBeDefined();
+      expect(effects[0]!.uniforms![name]).toBe(mask.material.uniforms[name]);
+    }
+    expect(effects[0]!.fragment).toContain('return texture(sceneColor,uv)*a;');
+  }
   const back = planes.find(m => m.material.uniforms.front?.value === 0)!;
   const front = planes.find(m => m.material.uniforms.front?.value === 1)!;
   expect(mask.material.colorWrite).toBe(params.solidBackdrop);
@@ -73,8 +97,11 @@ async function mount(params: ParamValues, fps = 60) {
   function take(t: number) {
     inst.update(t);
     return {
+      postEnabled: effects[0]?.enabled,
       visible: root.visible,
       frame: back.material.uniforms.frame!.value as number,
+      plumes: (mask.material.uniforms.plume!.value as InstanceType<typeof THREE.Vector4>).toArray(),
+      helmets: Array.from(back.material.uniforms.helmets!.value as Float32Array),
       enter: mask.material.uniforms.enter!.value as number,
       leave: mask.material.uniforms.leave!.value as number,
       figures: figures.map(g => ({ visible: g.visible, position: g.position.toArray() })),
@@ -215,4 +242,24 @@ it('T-TPL-C176-7 皮肤、姓名和职业按实际队形开放，双人仍可选
   expect(rule('leader')).toBeUndefined();
   expect(rule('charm')).toBeUndefined();
   expect(rule('backdropColor')).toEqual({ key: 'solidBackdrop', equals: true });
+});
+
+it('T-TPL-C176-8 三处烟沿分别起动，最后十二帧仍有逐渐淡去的顶光', async () => {
+  expect(plumes(7)).toMatchObject({ bottom: 120, left: 0, right: 0 });
+  expect(plumes(12)).toMatchObject({ left: 10, right: 0 });
+  expect(plumes(14).right).toBe(16);
+  expect(plumes(235).bottom).toBe(27);
+  expect(plumes(252).bottom).toBe(164);
+  expect(plumes(254).left).toBeGreaterThan(0);
+  for (let f = 290; f < 302; f++) expect(plumes(f).fill).toBeGreaterThan(plumes(f + 1).fill);
+  const { inst, take } = await mount(defaults);
+  expect(take(12 / 60).postEnabled).toBe(true);
+  expect(take(151 / 60).postEnabled).toBe(false);
+  expect(take(290 / 60).postEnabled).toBe(true);
+  expect(take(302 / 60).postEnabled).toBe(false);
+  expect(take(151 / 60).helmets).toEqual([108, 108, 107, 105, 108, 0]);
+  expect(take(52 / 60).helmets).toEqual([helmetY(0) + 158, 500, 500, 500, 500, 0]);
+  expect(take(290 / 60).plumes[3]).toBeGreaterThan(.6);
+  expect(take(302 / 60).visible).toBe(false);
+  inst.dispose?.();
 });

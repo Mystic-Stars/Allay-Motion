@@ -6,7 +6,8 @@ import type { SetupContext, TemplateInstance, TemplateModule, TextObject } from 
 import { fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { softRectTexture } from '../../_lib/src/soft-texture';
 import { overlayWindows } from '../../_lib/src/timing';
-import { FONT_PX, formatDuration, ICON_LEFT, ICON_SIZE, NAME_TOP, PANEL_H, PANEL_W, poseAt, TEXT_LEFT, TIME_TOP, UNIT } from './layout';
+import { refDurations, refFrameAt } from '../../_lib/src/ref-track';
+import { FONT_PX, FONT_Y, rollingTime, SEG, formatDuration, ICON_LEFT, ICON_SIZE, NAME_TOP, PANEL_H, PANEL_W, poseAt, TEXT_LEFT, TIME_TOP, UNIT } from './layout';
 
 /** 1.20.2 起物品栏里效果条的九宫格底板 */
 const PANEL_SPRITE = 'minecraft:gui/sprites/container/inventory/effect_background';
@@ -21,8 +22,10 @@ const SHADOW_SPREAD = 16;
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, stage, scene, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.392), num(params.hold, 2.183), num(params.outDuration, 0.4));
-    const k = (stage.height / 1080) * num(params.scale, 1);
+    const timing = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, timing.inDuration),
+      num(params.hold, timing.hold), num(params.outDuration, timing.outDuration));
+    const k = Math.min(stage.width / 1920, stage.height / 1080) * num(params.scale, 1);
     const from = Math.max(0, Math.round(num(params.from, 0)));
     const to = Math.max(0, Math.round(num(params.to, 3600)));
 
@@ -33,9 +36,9 @@ const template: TemplateModule = {
     const top = PANEL_H / 2;
 
     // 投影
-    const shadowTex = softRectTexture(ctx, PANEL_W / (PANEL_W + 2 * SHADOW_SPREAD));
+    const shadowTex = softRectTexture(ctx, PANEL_H / (PANEL_H + 2 * SHADOW_SPREAD));
     const shadowGeo = new THREE.PlaneGeometry(PANEL_W + 2 * SHADOW_SPREAD, PANEL_H + 2 * SHADOW_SPREAD);
-    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: num(params.shadow, 0.15), depthWrite: false });
+    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: num(params.shadow, 0.12), depthWrite: false });
     own.push(shadowTex, shadowGeo, shadowMat);
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.position.z = -2;
@@ -74,29 +77,34 @@ const template: TemplateModule = {
     const plainFont = { ...font, shadow: false };
     const nameText = str(params.name, 'Effect Name');
     const name = ctx.text.create({ text: nameText, size: FONT_PX, color: rgbOf(params.nameColor, '#FF6EFB'), align: 'left', font: plainFont });
-    const nameY = top - NAME_TOP - name.height / 2;
+    const stretch = FONT_Y / FONT_PX;
+    const fitName = Math.min(1, (PANEL_W - TEXT_LEFT - 48) / Math.max(1, name.width));
+    const nameY = top - NAME_TOP - name.height * stretch * fitName / 2;
+    name.object.scale.set(fitName, stretch * fitName, 1);
     name.object.position.set(left + TEXT_LEFT, nameY, 3);
     root.add(name.object);
     if (font.shadow === true) {
       const nameShadow = ctx.text.create({ text: nameText, size: FONT_PX, color: '#000000', align: 'left', font: plainFont });
-      nameShadow.object.position.set(left + TEXT_LEFT + FONT_PX, nameY - FONT_PX, 2);
+      nameShadow.object.scale.copy(name.object.scale);
+      nameShadow.object.position.set(left + TEXT_LEFT + 14 * fitName, nameY - 14 * fitName, 2);
       root.add(nameShadow.object);
     }
 
     // 计时：每个位置预先建好 0–9 和冒号，按读数取用
-    const timeColor = rgbOf(params.timeColor, '#757575');
+    const timeColor = rgbOf(params.timeColor, '#777777');
     const slots: TextObject[][] = [];
     for (let i = 0; i < MAX_CHARS; i++) {
       const row: TextObject[] = [];
       for (const g of GLYPHS) {
-        const t = ctx.text.create({ text: g, size: FONT_PX, color: timeColor, align: 'left', font });
+        const t = ctx.text.create({ text: g, size: FONT_PX, color: timeColor, align: 'left', font: { ...font, shadow: false } });
+        t.object.scale.y = stretch;
         t.object.visible = false;
         root.add(t.object);
         row.push(t);
       }
       slots.push(row);
     }
-    const timeY = top - TIME_TOP - slots[0]![0]!.height / 2;
+    const timeY = top - TIME_TOP - slots[0]![0]!.height * stretch / 2;
 
     return {
       duration: win.duration,
@@ -107,8 +115,11 @@ const template: TemplateModule = {
         if (!p.visible) return;
         root.scale.setScalar(k * p.scale);
         // 读数按帧取：运动模糊的子帧不在两个读数之间来回跳
-        const q = poseAt(Math.round(t * stage.fps) / stage.fps, win, from, to);
-        const text = formatDuration(q.visible ? q.seconds : p.seconds).slice(0, MAX_CHARS);
+        const tick = Math.round(t * stage.fps) / stage.fps;
+        const q = poseAt(tick, win, from, to);
+        const text = (params.rollSeconds === true
+          ? rollingTime(refFrameAt(tick, win, SEG), from, to)
+          : formatDuration(q.visible ? q.seconds : p.seconds)).slice(0, MAX_CHARS);
         let x = left + TEXT_LEFT;
         for (let i = 0; i < MAX_CHARS; i++) {
           const ch = i < text.length ? text[i]! : '';

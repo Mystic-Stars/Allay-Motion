@@ -5,9 +5,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { frameCount } from '../../packages/engine/src/frames';
+import { refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import {
-  abilityTypeAt, cornerAt, CUES, GRID, guardAt, headingScaleAt, ICON_START, iconPopAt, irisAt, page1ShiftAt, page2ShiftAt, page3OffsetAt, SEG, SLOT_START, slotPopAt, statBarAt, statTypeAt, sunAt, tiltAt,
+  abilityTypeAt, bladeAt, haloAt, cornerAt, CUES, GRID, guardAt, headingScaleAt, ICON_START, iconPopAt, irisAt, page1ShiftAt, page2ShiftAt, page3OffsetAt, SEG, SLOT_START, slotPopAt, statBarAt, statTypeAt, sunAt, tiltAt,
 } from '../../packages/templates/makers-seal-plan/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/makers-seal-plan/manifest.json', import.meta.url), 'utf8')));
@@ -81,6 +83,10 @@ it('T-TPL-C305-3 两组预设：标准演示和高低验造，第二组实际传
   const d = Object.fromEntries(manifest.params!.map((p) => [p.key, p.default]));
   const win = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
   expect(Math.round(win.duration * 60)).toBe(SEG.outEnd + 1);
+  expect(frameCount(win.duration, 60)).toBe(448);
+  for (const f of [1, 12, 60, 108, 330, 420, 431, 443, 446]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 9);
+  }
 });
 
 it('T-TPL-C305-4 事件前、当、后一帧可复现，乱序回取结果一样', () => {
@@ -92,7 +98,8 @@ it('T-TPL-C305-4 事件前、当、后一帧可复现，乱序回取结果一样
   const frames = events.flatMap((e) => [e - 1, e, e + 1]);
   const forward = frames.map(snap);
   expect([...frames].reverse().map(snap).reverse()).toEqual(forward);
-  expect(sunAt(SEG.outEnd)).toBe(0);
+  expect(sunAt(SEG.outEnd)).toBeGreaterThan(0);
+  expect(sunAt(SEG.outEnd + 1)).toBe(0);
   expect(irisAt(SEG.outEnd)).toBe(0);
 });
 
@@ -119,4 +126,19 @@ it('T-TPL-C305-6 三段说明起字、配方滑入和九格内间距', () => {
   for (const [f, n] of [[342, 2], [348, 4], [360, 7], [366, 9]] as const) {
     expect(SLOT_START.filter((start) => slotPopAt(f, f, start) > 0)).toHaveLength(n);
   }
+});
+
+it('T-TPL-C305-9 圆窗与白芯分别收束，展示剑以刀刃为轴，末帧保留白点', () => {
+  expect(sunAt(0)).toBe(0);
+  expect(sunAt(1)).toBe(24);
+  expect(haloAt(11) / 3).toBe(117);
+  for (const [f, r] of [[12,139], [20,288], [423,448], [430,388], [431,376], [436,284], [440,151], [441,105]] as const) {
+    expect(irisAt(f) / 3).toBeCloseTo(r, 4);
+  }
+  expect(sunAt(446)).toBe(30);
+  expect(sunAt(447)).toBe(0);
+  const blade = bladeAt(380);
+  expect(Math.abs(320 + blade.x / 3 - 461)).toBeLessThan(1);
+  expect(Math.abs(180 + blade.y / 3 - 208)).toBeLessThan(1);
+  expect(blade.width).toBeLessThan(bladeAt(300).width);
 });

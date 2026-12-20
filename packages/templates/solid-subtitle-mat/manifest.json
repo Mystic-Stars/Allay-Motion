@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.solid-subtitle-mat",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"实底字幕垫","en":"Solid Subtitle Mat"},
   "description": {"zh-CN":"字幕连同深色底垫缓慢放大，停稳后一起隐去。","en":"Text and a fitted dark mat grow slowly, settle and fade out."},
   "license": "MIT",
@@ -18,8 +18,8 @@
   ],
   "params": [
     {"key":"line","type":"text","label":{"zh-CN":"文案","en":"Caption"},"group":"content","default":{"zh-CN":"玩家已被淘汰。","en":"Player was eliminated."},"maxLength":40},
-    {"key":"back","type":"color","label":{"zh-CN":"底色","en":"Mat color"},"group":"look","default":"#111111"},
-    {"key":"ink","type":"color","label":{"zh-CN":"字色","en":"Text color"},"group":"look","default":"#FF4545"},
+    {"key":"back","type":"color","label":{"zh-CN":"底色","en":"Mat color"},"group":"look","default":"#000000"},
+    {"key":"ink","type":"color","label":{"zh-CN":"字色","en":"Text color"},"group":"look","default":"#FF3538"},
     {"key":"padding","type":"integer","label":{"zh-CN":"内边距","en":"Padding"},"group":"content","default":14,"min":5,"max":30},
     {"key":"radius","type":"integer","label":{"zh-CN":"圆角半径","en":"Corner radius"},"group":"content","default":0,"min":0,"max":12},
     {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},

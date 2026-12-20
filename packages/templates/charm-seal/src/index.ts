@@ -1,7 +1,8 @@
 import type { TemplateModule } from '@allay/template-sdk';
-import { num, str } from '../../_lib/src/gui-kit';
+import { fontOf, num, str } from '../../_lib/src/gui-kit';
+import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { showcase } from '../../_lib/src/showcase';
-import { SEG, clamp, EMBERS, exposureAt, headingAt, identify, letterScale, rowAt } from './layout';
+import { SEG, clamp, EMBERS, exposureAt, headingAt, identify, letterScale, rankFit, rowAt } from './layout';
 import { lettering } from './lettering';
 import { MASK, ROOM, RIM } from './surface';
 
@@ -31,7 +32,7 @@ const template: TemplateModule = {
         const face = s.group(0, 0, 0, axis);
         if (standard) {
           holder.rotation.z = -Math.PI / 4;
-          axis.scale.x = .86;
+          axis.scale.set(.78, .971, 1);
           face.rotation.z = Math.PI / 4;
         }
         axis.rotation.y = -.32;
@@ -64,20 +65,38 @@ const template: TemplateModule = {
         gl_FragColor=vec4(vec3(.08+.92*light),gemAlpha);
         #include <colorspace_fragment>
       }`, { gemAlpha });
-    const rank = s.label(tag, 'rank', 0, 0, 1.94, 61, '#150422', 'center', undefined, 'rankFont');
+    // 小号无衬线字在实拍时暗笔被背景吞没，直接用当前字体的字面覆盖率绘制。
+    const rankText = str(params.rank, '').trim();
+    const rankFont = fontOf(params.rankFont);
+    const rank = s.keep(clipGlyph(ctx, {
+      text: rankText || ' ', font: rankFont, size: 2, cells: 2,
+      top: '#150422', bottom: '#10021B',
+      shadow: rankFont.shadow ? { color: '#711057', offset: .55 } : null,
+    }));
+    rank.object.scale.setScalar(rankFit(rank.width, rank.height));
+    rank.object.position.z = 2;
+    rank.object.visible = !!rankText;
+    tag.add(rank.object);
     const corners = s.keep(s.quads(8, null, 160));
     const rows = await Promise.all(['#DB19C4', '#717272', '#00AEEB'].map(async (color, i) => {
-      const g = s.group(-273, -3 + 33 * i);
+      const g = s.group(-273, -3 + 32.7 * i);
       s.plane(g, 26, 28, -19, `varying vec2 screen; uniform vec3 tint;
         void main(){vec2 d=abs(screen-.5);float t=max(d.x*1.17,d.x*.6+d.y);
         if(t>.5)discard;gl_FragColor=vec4(tint*(1.36-screen.y)+vec3(t>.43?.21:0.),1.);
         #include <colorspace_fragment>
         }`, { tint: { value: new ctx.THREE.Color(color) } });
-      await s.item(g, `icon${i + 1}`, 15);
+      const icon = await s.item(g, `icon${i + 1}`, 15);
+      if (params[`icon${i + 1}`] === ['minecraft:iron_sword', 'minecraft:iron_axe', 'minecraft:bow'][i]) {
+        icon.traverse(node => {
+          if (node instanceof ctx.THREE.Mesh && node.material instanceof ctx.THREE.MeshBasicMaterial) {
+            node.material.color.multiplyScalar(i === 2 ? 3.2 : 5);
+          }
+        });
+      }
       const value = num(params[`stat${i + 1}`], 35);
       const text = str(params[`label${i + 1}`], '');
       const content = value === 35 && !params.numbers ? text : `${text}  ${value}`;
-      const line = s.group(i ? 24.5 : 22.5, i ? 0 : 0.6, 2, g);
+      const line = s.group(i ? 24.5 : 22.5, i === 1 ? .35 : 1.4, 2, g);
       let x = 0;
       const letters = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(content), ({ segment }) => {
         if (!segment.trim()) { x += 8; return null; }
@@ -123,7 +142,7 @@ const template: TemplateModule = {
         const p = identify(frame);
         const light = exposureAt(frame);
         exposure.value.set(light.top, light.floor);
-        radius.value = p.radius;
+        radius.value = identify(center).radius;
         pivot.position.set(p.x, p.y, 0);
         pivot.rotation.z = p.angle;
         pivot.scale.setScalar(p.zoom);
@@ -138,7 +157,7 @@ const template: TemplateModule = {
         gemAlpha.value = score.opacity;
         tag.position.y = 97.5 - badge.dy;
         rankAlpha.value = badge.opacity;
-        rank.line.setOpacity(badge.opacity);
+        rank.setOpacity(badge.opacity);
         p.corners.forEach((v, i) => {
           const x = i === 0 || i === 3 ? 47 : 265;
           const y = i < 2 ? -142 : 137;

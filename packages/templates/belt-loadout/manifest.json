@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.belt-loadout",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "随身九位栏",
     "en": "Belt loadout"
@@ -272,6 +272,18 @@
       "max": 4
     },
     {
+      "key": "tail",
+      "type": "duration",
+      "label": {
+        "zh-CN": "透明片尾",
+        "en": "Transparent tail"
+      },
+      "group": "timing",
+      "default": 0.341,
+      "min": 0,
+      "max": 3
+    },
+    {
       "key": "sound",
       "type": "sound",
       "label": {
@@ -321,6 +333,13 @@
         "label": {
           "zh-CN": "退出",
           "en": "Out"
+        }
+      },
+      {
+        "param": "tail",
+        "label": {
+          "zh-CN": "透明片尾",
+          "en": "Transparent tail"
         }
       }
     ]

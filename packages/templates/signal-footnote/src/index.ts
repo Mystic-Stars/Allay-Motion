@@ -4,7 +4,7 @@ import { bool, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { GLSL_COMPOSITE, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { blurAlpha } from '../../_lib/src/soft-silhouette';
-import { CUES, SEG, lineWidth, sample } from './layout';
+import { CUES, SEG, lineWidth, sample, trackingAt } from './layout';
 
 // 红通道保留原始字形，绿通道只存该行墨迹的高斯卷积。字框排除排版尾距。
 function inkMap(ctx: SetupContext, text: string, font: FontStyle, radius: number) {
@@ -64,6 +64,7 @@ const template: TemplateModule = {
     const face = { value: first.texture };
     const size = { value: new ctx.THREE.Vector2() };
     const runeSize = { value: new ctx.THREE.Vector2() };
+    const tracking = { value: new ctx.THREE.Vector2() };
     const center = { value: 0 };
     const echo = { value: 0 };
     const emphasis = { value: false };
@@ -73,7 +74,7 @@ const template: TemplateModule = {
     const sheet = shaderQuad(ctx, {
       fragment,
       uniforms: {
-        face, size, runeSize, center, echo, emphasis, shadow, italic,
+        face, size, runeSize, tracking, center, echo, emphasis, shadow, italic,
         runes: { value: runes.texture },
         offset: { value: num(params.offset, 6) / 6 },
         ink: { value: linearColor(ctx, params.ink, '#EC17F5') },
@@ -96,7 +97,11 @@ const template: TemplateModule = {
         center.value = state.center - 180 + (low ? 99 : 0);
         face.value = line.texture;
         const width = lineWidth(line.width, state.width, state.second ? 82 : 130);
-        size.value.set(width * line.scaleX, state.height * line.scaleY);
+        const { shift, trim } = trackingAt(f, state.second);
+        const span = Math.max(1, width - trim);
+        tracking.value.set(span, shift * span / state.width);
+        const height = state.second ? Math.min(38, state.height + .35) : state.height;
+        size.value.set(span * line.scaleX, height * line.scaleY);
         const expansion = state.runeWidth / state.width;
         runeSize.value.set(width * expansion * runes.scaleX, state.height * expansion * runes.scaleY);
         echo.value = state.echo;
@@ -116,19 +121,21 @@ export default template;
 const fragment = /* glsl */ `
 ${GLSL_COMPOSITE}
 varying vec2 vUv;
-uniform vec2 uStage, size, runeSize;
+uniform vec2 uStage, size, runeSize, tracking;
 uniform sampler2D face, runes;
 uniform vec3 ink, backdropColor;
 uniform float offset, echo, center;
 uniform bool solidBackdrop, emphasis, shadow, italic;
 
 float stroke(vec2 p) {
+  float x = 2. * p.x / tracking.x;
+  p.x -= tracking.y * max(0., 1. - x*x);
   float value = texture2D(face, p / size + .5).r;
-  return smoothstep(.12, .84, value);
+  return smoothstep(.27, .72, value);
 }
 
 float rune(vec2 p) {
-  return texture2D(runes, p / runeSize + .5).r;
+  return smoothstep(.25, .75, texture2D(runes, p / runeSize + .5).r);
 }
 
 void main() {
@@ -141,7 +148,7 @@ void main() {
   vec3 color = emphasis ? ink : vec3(.98);
   if (shadow) {
     float haze = texture2D(face, p / size + .5).g;
-    float glow = haze * (emphasis ? .105 : .068);
+    float glow = haze * (emphasis ? .123 : .087);
     if (!solidBackdrop) glow = max(0., 1.055 * pow(glow + .003, .416667) - .095);
     layer = over(pm(color, glow), layer);
   }
@@ -150,13 +157,15 @@ void main() {
     float body = rune(q);
     float edge = abs(body - rune(q + vec2(1.2, 1.2))) + abs(body - rune(q - vec2(1.2, 1.2)));
     float strength = echo * min(offset, 1.5);
-    layer = over(pm(ink, (.035 * body + .065 * min(1., edge)) * strength), layer);
+    // 透明叠加的轮廓在显示色空间里与深底混合，实底则在线性空间合成。
+    vec2 weight = solidBackdrop ? vec2(.012, .056) : vec2(.054, .21);
+    layer = over(pm(ink, dot(weight, vec2(body, min(1., edge))) * strength), layer);
   }
   if (shadow) layer = over(pm(vec3(0.), .46 * stroke(p - vec2(1.5,3.))), layer);
   float coverage = stroke(p);
   if (emphasis) {
-    float rim = 1. - min(stroke(p + vec2(1.1)), stroke(p - vec2(1.1)));
-    color = mix(ink, vec3(1.), rim * .19);
+    float rim = 1. - min(stroke(p + vec2(.92)), stroke(p - vec2(.92)));
+    color = mix(ink, vec3(1.), rim * .15);
   } else {
     vec2 delta = vec2(offset * 1.5, 0.);
     layer = over(pm(vec3(.006,.4,.55), .55 * stroke(p + delta)), layer);

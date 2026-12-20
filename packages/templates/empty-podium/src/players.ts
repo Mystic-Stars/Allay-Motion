@@ -66,7 +66,10 @@ async function actor(ctx: SetupContext, root: Node, skinKey: string, itemKey: st
 }
 type Actor = Awaited<ReturnType<typeof actor>>;
 
-const pitch: Keys = [[5, 12], [12, 14], [24, 17], [44, 21], [67, 24], [88, 27], [108, 29], [121, 31]];
+// r1 前景的肩线比原片高 30–40 像素。拉远时减小仰角，同时让上臂向镜头转出侧面。
+const pitch: Keys = [[5, 12], [8, 6], [12, 4], [24, 3], [42, 3.4], [67, 5.5], [80, 7], [108, 9], [118, 10.7], [121, 11]];
+const reach: Keys = [[5, 1], [8, 1.08], [12, 1.105], [24, 1.085], [42, 1.078], [80, 1.065], [118, 1.075]];
+const armTwist: Keys = [[5, 0], [12, 16], [24, 19], [42, 24], [67, 23], [80, 21], [108, 16], [118, 14]];
 // 用双臂外沿与 y=358 的两个交点反解张角与左右偏量。负值表示手臂向胸前合拢。
 const spread: Keys = [
   [5, 36.3], [6, 37], [8, 36.5], [9, 34.8], [10, 34.1], [12, 31.4], [14, 30], [16, 30.3],
@@ -98,18 +101,21 @@ function foreground(ctx: SetupContext, root: Node, front: Actor) {
     const depth = 1 + face.width * (Math.cos(angle) - Math.sin(angle)) / focal;
     const height = (face.chin - h / 2) * depth - (face.top - h / 2);
     const vertical = height / (face.width * (Math.sin(angle) + Math.cos(angle)));
-    frame.scale.set(head / 8, head / 8 * vertical, head / 8);
+    frame.scale.set(head / 8, head / 8 * vertical * lerpKeys(reach, f), head / 8);
     front.pivot.rotation.x = -angle;
     const lift = guard ? rise(f, 48, 76) : 0;
     const swing = lerpKeys(spread, f);
     const offset = lerpKeys(bias, f);
     const { leftArm, rightArm } = front.pose.parts;
+    const twist = lerpKeys(armTwist, f);
+    leftArm.y = -twist;
+    rightArm.y = twist * (1 - lift);
     leftArm.x = -4;
     leftArm.z = offset - swing;
     rightArm.x = -4 - 81 * lift;
     rightArm.z = offset + swing + 9 * lift;
     front.player?.setPose(front.pose);
-    shoulder.rotation.set(rightArm.x * RAD, 0, -rightArm.z * RAD, 'ZYX');
+    shoulder.rotation.set(rightArm.x * RAD, -rightArm.y * RAD, -rightArm.z * RAD, 'ZYX');
     // 抵消手臂俯仰，举起后刃尖从肩外掠入，垂下时整件武器在下画框之外。
     front.hand.rotation.set(-rightArm.x * RAD, 0, (-108 + 168 * lift) * RAD, 'XYZ');
   };
@@ -166,7 +172,7 @@ function rival(ctx: SetupContext, actor: Actor, sign: number, shot: Shot, focal:
     const projected = (camera.z - mount.position.z) / focal;
     const dx = tip.x - shot.w / 2 - (mount.position.x - camera.x) / projected;
     const dy = shot.h / 2 - tip.y - (mount.position.y - camera.y) / projected;
-    const turn = sword ? 1.24 - .46 * rise(shot.frame, 42, 85) : .82 + .2 * rise(shot.frame, 95, 120);
+    const turn = sword ? 1.29 - .22 * rise(shot.frame, 42, 85) : 1.05 + .11 * rise(shot.frame, 95, 120);
     mount.rotation.set(turn, 0, Math.atan2(dy, dx), 'ZYX');
     mount.scale.setScalar(Math.hypot(dx, dy) * projected / (Math.SQRT2 * .78));
   }
@@ -196,7 +202,7 @@ function rival(ctx: SetupContext, actor: Actor, sign: number, shot: Shot, focal:
     aim(camera, scale);
     // 近腿先朝向镜头，收势时放下；另条腿向后蹬。空手的收势早于持械手。
     if (sword) {
-      orient(rightArm, (8 + 46 * close - 20 * strike) * RAD, .2, (-51 + 10 * strike) * RAD);
+      orient(rightArm, (8 + 22 * close - 16 * strike) * RAD, .2, (-54 + 20 * strike) * RAD);
       orient(leftLeg, (-86 + 5 * close + 26 * strike) * RAD, .32, -.15);
       orient(rightLeg, (18 + 17 * strike) * RAD, .08, (-23 - 12 * strike) * RAD);
     } else {

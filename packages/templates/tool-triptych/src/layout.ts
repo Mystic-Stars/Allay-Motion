@@ -54,3 +54,26 @@ export function pose(f: number, i = 1) {
     letters: lerpKeys([[34, 0], [40, .41], [45, .62], [50, .84], [57, 1]], lettering)
   };
 }
+
+// 从三栏的低左角向右上扫过，峰值分别落在 F117、131、136。坐标沿斜向法线投影。
+const sweeps = [
+  [[87,-242],[98,-175],[106,-119],[111,-70],[117,0],[120,64],[123,145],[126,240]],
+  [[121,-234],[125,-147],[128,-80],[131,0],[134,96],[137,225]],
+  [[128,-232],[131,-151],[134,-67],[136,0],[139,117],[142,240]],
+] as const;
+
+export function sweepAt(frame: number, index: number) {
+  return lerpKeys(sweeps[index]!, frame);
+}
+
+// 三件原版物品的投影包围盒各不相同。先摆模型，再在展板平面内校正宽高。
+export const TOOL_FIT = [
+  { x: 4, y: -3, width: .91, height: .895, roll: 1.32, light: [1.03, .81, 1.4] },
+  { x: -19, y: 6, width: .94, height: .95, roll: 1.32 + Math.PI, light: [.14, 2.45, 6.8] },
+  { x: 17, y: 8, width: .79, height: 1.13, roll: 2.16, light: [1.55, .68, 1.01] },
+] as const;
+
+// 输入三段记录播放长度，源片 F199 已是空场。引擎计入两个端点，扣去一个源帧间隔。
+export function triptychDuration(playback: number) {
+  return playback - 1 / 60;
+}

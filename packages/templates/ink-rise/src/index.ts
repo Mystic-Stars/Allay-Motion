@@ -102,14 +102,15 @@ const template: TemplateModule = {
           const pose = glyphPose(f, glyph.index, line.count, lift);
           plane.mesh.visible = visible && pose.alpha > 0;
           const scale = pixel * pose.scale;
+          const height = scale * pose.heightFactor;
           const x = (glyph.x - line.cells / 2) * pixel + (state.drift + pose.dx) * fit;
-          const y = (15.8 + pose.dy) * fit + (glyph.y - line.bottom) * scale;
+          const y = (15.8 + pose.dy) * fit + (glyph.y - line.bottom) * height;
           center.value.set(x / fit, y / fit);
-          size.value.set(glyph.width * scale / fit, glyph.height * scale / fit);
+          size.value.set(glyph.width * scale / fit, glyph.height * height / fit);
           alpha.value = pose.alpha;
           tint.value = pose.tint;
           plane.mesh.position.set(x * unit, -y * unit, 0);
-          plane.mesh.scale.set(glyph.width * scale * unit, glyph.height * scale * unit, 1);
+          plane.mesh.scale.set(glyph.width * scale * unit, glyph.height * height * unit, 1);
         }
       },
       dispose() {
@@ -133,8 +134,13 @@ uniform vec3 top, bottom;
 uniform bool shadow, italic;
 uniform float shine, tint, alpha;
 
+// 单元内部保持平直，按投影像素宽度滤边。极小的字格至多混合相邻两格。
 float mask(vec2 uv) {
-  return smoothstep(.22, .78, texture2D(letter, uv).r);
+  vec2 dim = vec2(textureSize(letter, 0));
+  vec2 q = uv * dim - .5;
+  vec2 footprint = clamp(.55 * dim / max(size, vec2(1.)), vec2(.025), vec2(.5));
+  vec2 weight = smoothstep(.5 - footprint, .5 + footprint, fract(q));
+  return texture2D(letter, (floor(q) + weight + .5) / dim).r;
 }
 
 void main() {
@@ -145,20 +151,20 @@ void main() {
   float body = mask(uv);
   vec4 layer = vec4(0.);
   if (shadow) {
-    float foot = mask(uv - cell * vec2(.35, 1.65));
-    layer = pm(bottom * .041, .26 * foot);
+    float foot = mask(uv - cell * vec2(.3, 1.4));
+    layer = pm(bottom * .028, .2 * foot);
   }
   if (body > 0.) {
-    float fill = clamp((16. - p.y) / 29., 0., 1.) * tint;
+    float fill = clamp((16. - p.y) / 32., 0., 1.) * tint;
     vec3 base = mix(bottom, top, fill);
     // 顶边有三层窄亮面，左边稍窄。逐笔求边沿，孔洞也有受光面。
-    float upper = .52 * (1. - mask(uv - vec2(0., .46) * cell))
-                + .32 * (1. - mask(uv - vec2(0., .83) * cell))
-                + .16 * (1. - mask(uv - vec2(0., 1.23) * cell));
-    float left = .55 * (1. - mask(uv - vec2(.49, 0.) * cell))
-               + .27 * (1. - mask(uv - vec2(.96, 0.) * cell));
+    float upper = .6 * (1. - mask(uv - vec2(0., .56) * cell))
+                + .29 * (1. - mask(uv - vec2(0., .86) * cell))
+                + .11 * (1. - mask(uv - vec2(0., 1.21) * cell));
+    float left = .71 * (1. - mask(uv - vec2(.52, 0.) * cell))
+               + .19 * (1. - mask(uv - vec2(.91, 0.) * cell));
     float bevel = max(upper, left) * tint;
-    vec3 rim = min(vec3(1.), base * 1.98 + vec3(.21));
+    vec3 rim = min(vec3(1.), base * 2.18 + vec3(.16));
     vec3 color = mix(base, rim, bevel);
     float distanceToStripe = abs(p.x - .41 * p.y - shine);
     float stripe = 1. - smoothstep(14., 17., distanceToStripe);

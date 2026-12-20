@@ -59,3 +59,18 @@ it('T-TPL-C191-4 调时后分界和声音事件仍能逆向定位', () => {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
 });
+
+it('T-TPL-C191-6 左下起笔，剑尖先上冲再回落，三颗菱标依次亮起', () => {
+  for (const [f, top] of [[15, 269], [18, 225], [38, 90], [65, 45], [125, 72], [171, 62.8]] as const) {
+    const p = exhibit(f);
+    expect(p.y + (p.lift - 112) * p.side / 209).toBeCloseTo(top);
+  }
+  expect(exhibit(10).reach).toBeLessThan(209);
+  expect(exhibit(38).reach - 209).toBe(107);
+  expect(exhibit(120).reach).toBeLessThan(418);
+  expect(exhibit(130).reach).toBe(418);
+  for (const [i, first] of [20, 40, 67].entries()) {
+    expect(rowAt(first - 1, i, 3, 30).bullet).toBe(0);
+    expect(rowAt(first, i, 3, 30).bullet).toBeGreaterThan(0);
+  }
+});

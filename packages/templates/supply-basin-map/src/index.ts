@@ -5,16 +5,16 @@ import { createGui, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import { flatPaper } from '../../_lib/src/flat-paper';
-import { island } from '../../_lib/src/island';
+import { townMap } from './terrain';
 import { SEG, pose, portraitPose, firstFrame } from './layout';
-import { portrait } from './portrait';
+import { portraitSkin } from './portrait';
 
 const template: TemplateModule = {
   async setup(ctx) {
     const { params: p, stage } = ctx;
     const d = refDurations(SEG);
     const win = overlayWindows(stage.fps, num(p.inDuration, d.inDuration), num(p.hold, d.hold), num(p.outDuration, d.outDuration));
-    const sheet = await flatPaper(ctx, island);
+    const sheet = await flatPaper(ctx, townMap);
     const { u, unit, terrain } = sheet;
     const gui = createGui(ctx, 1);
     gui.root.scale.setScalar(unit);
@@ -33,8 +33,8 @@ const template: TemplateModule = {
       const id = str(p['avatar' + (i + 1)], '').trim();
       const image = id ? await ctx.resources.texture(id, { optional: true }) : null;
       if (!image) {
-        const head = await playerHead(ctx, 8);
-        if (!head) return portrait(gui, i);
+        const skin = await portraitSkin(ctx, i);
+        const head = await playerHead(ctx, 8, skin) ?? new ctx.THREE.Group();
         gui.root.add(head);
         return { object: head, dispose() { gui.root.remove(head); } };
       }
@@ -44,11 +44,11 @@ const template: TemplateModule = {
       return quad;
     }));
     return {
-      duration: win.duration,
+      duration: win.duration, cutTime: null,
       update(t) {
         const f = refFrameAt(t, win, SEG);
-        gui.root.visible = sheet.mesh.visible = t > win.in.start && t < win.out.end;
         const a = pose(f);
+        gui.root.visible = sheet.mesh.visible = a.visible && t > win.in.start && t < win.out.end;
         const paperY = a.y + extra * Math.max(0, (a.y - 45) / 280);
         if (terrain) u.uZoom.value = a.zoom;
         u.uPan.value.y = paperY;

@@ -1,10 +1,10 @@
-import { lerpKeys } from '../../_lib/src/ref-track';
+import { lerpKeys, type Keys } from '../../_lib/src/ref-track';
 
 // 参考片 283，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 0, inEnd: 63, outStart: 67, outEnd: 85 };
+export const SEG = { inStart: 1, inEnd: 63, outStart: 67, outEnd: 86 };
 export const CUT = 65;
 
-// 起步的尖端贴边，第 1 帧已在画心。放大后只露出局部，按臂、眼、腰带的
+// 贴边变体先从侧边露出尖端。放大后只露出局部，按臂、眼、腰带的
 // 高反差边缘一起配准，避免把运动模糊的最远边界当作物件的中心。
 const X = [
   [0,0],[.25,0],[.75,320],[26,320],[27,317.1],[28,309.5],[29,291.8],[30,255.2],
@@ -31,16 +31,37 @@ const TILT = [
   [69,6.1],[73,6.15],[78,6.1],
 ] as const;
 
-// 输出第 1 帧中心落在进入窗起点。前四分之一帧留在边缘，短入场也不会跳过尖端。
+// 可选贴边动作只占第 1 帧。前四分之一帧留在边缘，短入场也不会跳过尖端。
 // 保留第 0 帧的整段透明曝光。到下一次曝光前回到按进入时长换算的轨迹。
 export function entranceFrame(f: number, outputFrame: number) {
-  if (outputFrame < 1) return f;
-  const frame = Math.max(.125, f);
-  if (frame <= .25 || outputFrame >= 1.75) return frame;
-  return .25 + (frame - .25) * Math.max(0, (outputFrame - 1.25) * 2);
+  if (outputFrame < 1) return 0;
+  const frame = Math.max(.125, f - 1);
+  if (outputFrame >= 1.75) return f;
+  if (outputFrame <= 1.25) return Math.min(.25, frame);
+  return .25 + (f - .25) * ((outputFrame - 1.25) * 2);
+}
+
+// f27–36 的位移、边长和转角都逐帧有锚点。左右速度差最大的 f30，折线会让
+// 同一次曝光前后半段以 36.6 和 81.4 px/帧移动。用单调三次插值衔接这段速度。
+function sweepKey(keys: Keys, f: number) {
+  if (f <= 26 || f >= 37 || Number.isInteger(f)) return lerpKeys(keys, f);
+  const i = Math.floor(f);
+  const a = lerpKeys(keys, i), b = lerpKeys(keys, i + 1);
+  const slope = (left: number, right: number) => left * right > 0 ? 2 * left * right / (left + right) : 0;
+  const m0 = i === 26 ? b - a : slope(a - lerpKeys(keys, i - 1), b - a);
+  const m1 = i === 36 ? b - a : slope(b - a, lerpKeys(keys, i + 2) - b);
+  const t = f - i;
+  return a + (b - a) * t * t * (3 - 2 * t) + t * (1 - t) * ((1 - t) * m0 - t * m1);
 }
 
 export function itemPose(f: number) {
-  return { x: lerpKeys(X, f), size: lerpKeys(SIZE, f), tilt: lerpKeys(TILT, f),
+  return { x: sweepKey(X, f), size: sweepKey(SIZE, f), tilt: sweepKey(TILT, f),
     wipe: lerpKeys([[59,-1],[63,0],[67,0],[71,1]], f) };
+}
+
+// 默认从画心弹起，第 1 帧的整个快门都在画心。第 0 帧和第 87 帧留空。
+export function sidecarAt(f: number, outputFrame: number, edgeStart: boolean) {
+  if (edgeStart) return itemPose(entranceFrame(f, outputFrame));
+  const pose = itemPose(outputFrame <= .5 ? 0 : f);
+  return { ...pose, x: f < 1 ? 320 : pose.x };
 }

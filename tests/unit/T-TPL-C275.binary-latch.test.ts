@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { enabledAt, latchAt, SEG } from '../../packages/templates/binary-latch/src/layout';
+import { enabledAt, latchAt, plateVisible, SEG } from '../../packages/templates/binary-latch/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/binary-latch/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -44,4 +44,17 @@ describe('T-TPL-C275 双态拨扣', () => {
     expect(latchAt(153, false, 44).scale).toBeGreaterThan(0);
     expect(latchAt(154, false, 44).scale).toBe(0);
   });
+});
+
+it('T-TPL-C275-5 空帧不漏快门残影，拨扣和板宽对应实测', () => {
+  const win = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+  for (let i = 167; i >= 0; i--) {
+    const frame = refFrameAt(i / 60, win, SEG);
+    expect(plateVisible(frame)).toBe(i >= 3 && i <= 153);
+  }
+  for (const [f, width] of [[9, 208], [34, 291], [142, 231], [148, 179], [152, 89]] as const) {
+    expect(latchAt(f, false, 44).scale * 295).toBeCloseTo(width);
+  }
+  expect(latchAt(33, false, 44).knob).toBeCloseTo(17.22336);
+  expect(latchAt(34, false, 44).knob).toBeCloseTo(23.87616);
 });

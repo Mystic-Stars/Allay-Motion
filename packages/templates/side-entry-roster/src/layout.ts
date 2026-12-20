@@ -75,3 +75,17 @@ export function pose(f: number, right = false, gap = 12, rosterFrame = f) {
     diameter: lerpKeys(newFace, sample),
   };
 }
+
+// 仅记录各席位的整体色调。保留资源栈的人脸、帽层与纹理，不生成自定义皮肤。
+const portraitTones = [
+  [0x773022, 0x68533c, 0x526f81, 0x0d110d],
+  [0xab9a24, 0xe9be9f, 0x4e4947, 0x1d1d1c],
+  [0x423735, 0x522c21, 0x1d1c1d, 0x19259f],
+  [0xe99951, 0x505259],
+] as const;
+
+export function portraitTone(team: number, seat: number, newcomer = false) {
+  return newcomer ? 0xf6b400 : portraitTones[team]?.[seat] ?? null;
+}
+
+export const TITLE_CENTER = { x: 0.95, y: 104.35 };

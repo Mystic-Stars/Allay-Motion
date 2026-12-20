@@ -31,7 +31,9 @@ void main(){
   vec2 p=(screen-.5)*(size+42.);
   vec2 uv=clamp(p/size+.5,0.,1.);
   float d=texture2D(glyph,uv).r*31.875+length(max(abs(p)-size*.5,vec2(0.)));
-  float a=.91*(1.-smoothstep(.26,1.,d))+.32*exp(-d*.14)+.13*exp(-d*.048);
+  // 在线性光里混合。距离贴图边界外的光晕要在面片边界前完全归零。
+  float glow=(.056*exp(-d*.24)+.019*exp(-d*.095))*(1.-smoothstep(12.,20.,d));
+  float a=.88*(1.-smoothstep(.25,.88,d))+glow;
   gl_FragColor=vec4(.91,.87,1.,clamp(a*power,0.,1.));
   #include <colorspace_fragment>
 }`;
@@ -41,7 +43,7 @@ export function neon(ctx: SetupContext, s: Scene, parent: Scene['root'], key: st
   const chars = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text), part => part.segment);
   const group = s.group(0, y, -192, parent);
   const { THREE } = ctx;
-  const gap = height * .18;
+  const gap = height * (key === 'label' ? .18 : .1);
   let cursor = 0;
   const letters = chars.map((ch, i) => {
     if (!ch.trim()) { cursor += height * .54; return null; }
@@ -64,7 +66,7 @@ export function neon(ctx: SetupContext, s: Scene, parent: Scene['root'], key: st
       mesh.visible = p.power > 0;
       mesh.position.set(mid - (cursor - gap) / 2, p.lift, 0);
       mesh.rotation.z = p.angle;
-      power.value = p.power;
+      power.value = p.power * (key === 'name' || key === 'suffix' ? 1 - .72 * i / Math.max(1, chars.length - 1) : 1);
     };
   });
   group.scale.x = Math.min(1.36, width / Math.max(1, cursor - gap));

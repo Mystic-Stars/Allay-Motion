@@ -118,6 +118,10 @@ void main(){
   wall-=.21*exp(-length((p-vec2(923.,29.))/vec2(77.,68.)));
   wall+=.18*exp(-length((p-vec2(611.,690.))/vec2(121.,62.)));
   wall+=.13*(rock(p/17.)-.5)+.051*(rock(p/10.)-.5);
+  // 阅读阶段上框背后保留暗槽，压住月牙状石脊在正文左侧的反光。
+  float reading=smoothstep(156.,205.,frame)*(1.-smoothstep(406.,424.,frame));
+  wall-=reading*(.17*exp(-length((p-vec2(584.,44.))/vec2(175.,80.)))
+                +.32*exp(-length((p-vec2(380.,530.))/vec2(115.,114.))));
   wall*=1.-.16*smoothstep(.37,.83,length(screen-.5));
   vec3 c=tint*max(.06,wall)+vec3(1.,0.,3.);
   gl_FragColor=vec4(linearRGB(c),1.);
@@ -136,7 +140,7 @@ void main(){
   vec2 edge=abs(p-vec2(360.,44.5))-vec2(395.,122.5);
   float d=abs(max(edge.x,edge.y));
   float glow=border*(.055*exp(-d*.34)+.021*exp(-d*.093));
-  glow+=reveal*(.061*halo(p-vec2(214.,30.),vec2(204.,55.))+.047*halo(p-vec2(99.,-32.),vec2(105.,22.)));
+  glow+=reveal*(.071*halo(p-vec2(214.,30.),vec2(204.,55.))+.047*halo(p-vec2(99.,-32.),vec2(105.,22.)));
   glow+=icons*(.29*halo(p-vec2(635.,-15.),vec2(25.,36.))+.31*halo(p-vec2(574.,43.),vec2(24.,32.))
     +.28*halo(p-vec2(686.,43.),vec2(24.,32.))+.22*halo(p-vec2(635.,103.),vec2(30.,30.)));
   gl_FragColor=vec4(.47,0.,.86,glow);

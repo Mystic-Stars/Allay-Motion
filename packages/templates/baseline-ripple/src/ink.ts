@@ -35,31 +35,36 @@ export function letterInk(ctx: SetupContext, text: string) {
   const wide = block && broad;
   const width = fixedWidth ? (broad ? 47.9 : text === 'C' ? 28.8 : 33.55) : Math.max(9, Math.min(74, 49 * w / h));
   const cross = block && text === 'X';
-  const rows = block && !cross ? 5 : h;
+  const rows = block ? 5 : h;
   const stem = block ? 14.35 : Math.min(width, width / w + 0.7);
   const step = (width - stem) / Math.max(1, w - 1);
   const strokes: Stroke[] = [];
   for (let row = 0; row < rows; row++) {
     let sourceY = top + Math.round((row + 0.5) * h / rows - 0.5);
-    if (wide) sourceY = top + [0, 1, 2, 3, 6][text === 'W' ? 4 - row : row]!;
+    // 七行字形中，S / E 的横杠和 X 的交叉在第三行。等距抽样会漏掉竖笔。
+    if (cross || (block && (text === 'E' || text === 'S'))) sourceY = top + [0, 1, 2, 4, 6][row]!;
+    if (wide) sourceY = top + [0, 1, 2, 2, 6][text === 'W' ? 4 - row : row]!;
     if (wide && text === 'W') sourceY = top + bottom - sourceY;
     const start = sourceY * map.width + left;
     const bits = map.data.slice(start, start + w);
     if (block) {
       // 把大写字母的圆肩切成平角，保留开口与通孔。交叉处的两道斜笔在腰线上相接。
       if ((row === 0 || row === rows - 1) && bits.join('').includes('111')) bits.fill(1);
-      if (cross && (row === 2 || row === 4)) bits.fill(1);
-      if (wide && row === 2 && bits[2]) bits.fill(1);
+      if (cross && (row === 1 || row === 3) && bits.some(Boolean)) bits.fill(1);
+      if (row === 2 && bits[2]) {
+        if (wide || text === 'S') bits.fill(1);
+        if (text === 'E') bits.fill(1, 0, w - 1);
+      }
     }
     for (let x = 0; x < w; x++) {
       if (!bits[x]) continue;
       const first = x;
       while (bits[x + 1]) x++;
-      const edge = (i: number) => cross ? [0, 7.3, 14.7, 19.6, 24.5, 29.4, 39.2, 49][i]! : i * 49 / rows;
-      const inner = (wide || cross) && first === 2 && x === 2;
+      const edge = (i: number) => cross ? [0, 14.7, 19.6, 24.5, 34.3, 49][i]! : i * 49 / rows;
+      const inner = wide && first === 2 && x === 2;
       strokes.push({
-        left: inner ? -4.8 : wide && first === 3 ? 2.4 : first * step - width / 2,
-        right: inner ? 4.8 : wide && x === 1 ? -2.4 : x * step + stem - width / 2,
+        left: inner ? -4.8 : wide && first === 3 ? 4.8 : first * step - width / 2,
+        right: inner ? 4.8 : wide && x === 1 ? -4.8 : x * step + stem - width / 2,
         top: 24.5 - edge(row),
         bottom: 24.5 - edge(row + 1),
       });

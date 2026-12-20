@@ -5,7 +5,7 @@ import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import { paper } from './paper';
 import { member } from './member';
-import { SEG, pose, trailPoint, framing } from './layout';
+import { paperVisible, SEG, pose, trailPoint, framing } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -47,7 +47,7 @@ const template: TemplateModule = {
       duration: win.duration,
       update(t) {
         const f = refFrameAt(t, win, SEG);
-        gui.root.visible = sheet.mesh.visible = t > win.in.start && t < win.out.end;
+        gui.root.visible = sheet.mesh.visible = paperVisible(f) && Math.min(t, win.duration - t) * stage.fps > .5;
         const a = pose(f);
         const paperY = a.y + extra * Math.max(0, (a.y - 45) / 280);
         const camera = framing(a, !!terrain);

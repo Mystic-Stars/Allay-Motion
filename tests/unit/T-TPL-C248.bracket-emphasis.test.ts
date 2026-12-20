@@ -70,3 +70,16 @@ describe('T-TPL-C248 框选关键词', () => {
     expect(lineWidth(2000, 144, 100)).toBe(540);
   });
 });
+
+it('T-TPL-C248-6 三行收紧后的字框与底边、短行和窄框模式', async () => {
+  const { lineMetrics, panelMetrics } = await import('../../packages/templates/bracket-emphasis/src/layout');
+  const lines = [0, 1, 2].map(row => lineMetrics(row, 154));
+  expect(lines.map(m => m.center)).toEqual([37, 63.8, 90.5]);
+  expect(lines.map(m => m.width)).toEqual([319, 319, 317]);
+  expect(lineMetrics(2, 0).width).toBe(0);
+  expect(lineMetrics(1, 999).width).toBe(540);
+  const full = panelMetrics(320, false);
+  expect(full.width).toBe(351);
+  expect(sample(100).y + full.height).toBeCloseTo(117, 6);
+  expect(panelMetrics(110, true)).toMatchObject({ width: 141, height: 34, bodyHeight: 19.5 });
+});

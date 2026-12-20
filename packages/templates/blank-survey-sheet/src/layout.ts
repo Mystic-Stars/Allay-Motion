@@ -1,7 +1,7 @@
 // C284，参考片 108，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 72, outStart: 368, outEnd: 428 };
+export const SEG = { inStart: 1, inEnd: 72, outStart: 368, outEnd: 427 };
 export const CUES = [15, 58, 213, 276, 286, 374];
 // 亮纸外边交点反推卷心、沿杆法向的半宽和角度。第 208、209 帧左卷被物品挡住，取上下端可见纸边。
 const ROLL = [

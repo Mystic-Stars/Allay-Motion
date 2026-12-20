@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { frameCount } from '../../packages/engine/src/frames';
 import { towerGrid } from '../../packages/templates/inventory-nameplate/src/tower';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { appearAt, OVERSHOOT, scaleAt, TAG_FONT_PX, TAG_TOP, TOWER_HEIGHT, TOWER_Y } from '../../packages/templates/inventory-nameplate/src/layout';
+import { appearAt, dropAt, OVERSHOOT, scaleAt, TAG_FONT_PX, TAG_TOP, TOWER_HEIGHT, TOWER_Y } from '../../packages/templates/inventory-nameplate/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type ParamValue } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -84,4 +84,22 @@ describe('T-TPL-C207 物件挂牌', () => {
     expect(state(0, 19, -2)).toBe('minecraft:deepslate_tiles');
     expect(towerGrid()).toEqual(grid);
   });
+});
+
+it('T-TPL-C207-5 塔基、挑台和屋檐分级挑出，挂牌与塔楼同步回位', () => {
+  const { blocks, palette } = towerGrid();
+  const state = (x: number, y: number, z: number) => palette[blocks[(y * 11 + z + 5) * 11 + x + 5]!]!;
+  for (const sign of [-1, 1]) {
+    expect(state(5 * sign, 0, -3 * sign)).toContain('slab[type=top');
+    expect(state(5 * sign, 1, 0)).toBe('minecraft:deepslate_tiles');
+    expect(state(5 * sign, 1, -4 * sign)).toBe('minecraft:air');
+    expect(state(4 * sign, 7, -3 * sign)).toBe('minecraft:deepslate_bricks');
+    expect(state(4 * sign, 11, -3 * sign)).toContain('tile_wall');
+    expect(state(3 * sign, 11, 3 * sign)).toBe('minecraft:air');
+    expect(state(5 * sign, 17, -4 * sign)).toBe('minecraft:deepslate_tiles');
+  }
+  expect(dropAt(7 / 60, win)).toBeCloseTo(4);
+  expect(dropAt(60 / 60, win)).toBe(0);
+  expect(dropAt(113 / 60, win)).toBeCloseTo(-1);
+  expect(dropAt(7 / 60, win)).toBeCloseTo(4);
 });

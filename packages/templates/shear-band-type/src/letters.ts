@@ -2,7 +2,7 @@ import type { FontStyle, SetupContext, TextBitmap } from '@allay/template-sdk';
 import { lineWidth } from './layout';
 
 // 从公开字形取墨迹。用户导入的矢量字和内置点阵字都裁到真实笔画。
-function crop(bitmap: TextBitmap) {
+export function crop(bitmap: TextBitmap, segment = '', heavy = true) {
   const { width, height, data } = bitmap;
   let left = width, top = height, right = 0, bottom = 0;
   for (let y = 0; y < height; y++) {
@@ -16,15 +16,25 @@ function crop(bitmap: TextBitmap) {
   }
   const w = Math.max(0, right - left);
   const h = Math.max(0, bottom - top);
-  // 字面是宽笔画，字腔比普通粗体窄。保持外框，向字腔内扩半个字体像素。
+  // 原版半格粗体已经包含横向加粗。斜笔保留原缺口，横竖笔仅在有余量的方向加厚。
   const ink = new Uint8Array(w * h);
+  const source = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < w && y < h && !!data[(top + y) * width + x + left];
+  const diagonal = /^[XYWM]$/.test(segment);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!data[(top + y) * width + x + left]) continue;
-      for (let row = Math.max(0, y - 1); row <= Math.min(h - 1, y + 1); row++) {
-        const pad = row === y ? 1 : 0;
-        ink.fill(1, row * w + Math.max(0, x - pad), row * w + Math.min(w, x + pad + 1));
-      }
+      const i = y * w + x;
+      if (source(x, y)) { ink[i] = 1; continue; }
+      if (!heavy || diagonal) continue;
+      const leftInk = source(x - 1, y), rightInk = source(x + 1, y);
+      const above = source(x, y - 1), below = source(x, y + 1);
+      // 一格以内的夹缝禁止两侧同时扩张，R 上腔和 E 两层横笔间都必须看得见黑色侧壁。
+      const narrowX = (leftInk && (rightInk || source(x + 2, y))) || (rightInk && source(x - 2, y));
+      const narrowY = (above && (below || source(x, y + 2))) || (below && source(x, y - 2));
+      if (narrowX || narrowY) continue;
+      const horizontal = (leftInk || rightInk) && (segment !== 'T' || x < w / 2);
+      const vertical = (above || below) && (segment !== 'R' || y < 3 || y > h / 2);
+      if (horizontal || vertical) ink[i] = 1;
     }
   }
   const filled = (x: number, y: number) =>
@@ -89,11 +99,11 @@ const fragmentShader = /* glsl */ `
     float y = vFace.x;
     float highlight = smoothstep(0.84, 0.96, y);
     float shade = smoothstep(0.08, 0.74, y);
-    float facing = 1.15 - 0.49 * shade + 0.55 * highlight;
-    float relief = 0.031 * cos(6.2831853 * (y * uBands + 0.2));
+    float facing = 1.14 - 0.47 * shade + 0.42 * highlight;
+    float relief = 0.014 * cos(6.2831853 * (y * uBands + 0.2)) + 0.049 * smoothstep(.22,.56,y) * (1. - smoothstep(.56,.8,y));
     vec3 color = uInk * vec3(1.0, facing + relief, 1.0);
-    color += vec3(0.0, 0.12, 0.04) * vFace.y;
-    if (vFace.z > 0.5) color = vec3(0.0002, 0.001, 0.0012);
+    color += vec3(0.0, 0.052, 0.02) * vFace.y;
+    if (vFace.z > 0.5) color = vec3(0.00015, 0.0001, 0.0004);
     gl_FragColor = vec4(color, 1.0);
   }
 `;
@@ -104,15 +114,15 @@ export function buildLetters(ctx: SetupContext, text: string, font: FontStyle, i
   const segments = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text);
   const input = Array.from(segments, ({ segment }) => {
     const bitmap = ctx.text.rasterize({ text: segment, size: 2, cells: 2, font: { ...font, shadow: false } });
-    const glyph = crop(bitmap);
-    const standard = glyph.h ? Math.min(50, Math.max(10, 44 * glyph.w / glyph.h)) : 17;
+    const glyph = crop(bitmap, segment, font.family === 'minecraft:default' && font.bold === true);
+    const standard = glyph.h ? Math.min(50, Math.max(10, 44 * glyph.w / glyph.h)) : 18.5;
     let width = standard;
-    if (/^[A-HJ-Z]$/.test(segment)) width = 32;
-    if (/^[XYWM]$/.test(segment)) width = 40;
-    if (/^[TE]$/.test(segment)) width = 31;
+    if (/^[A-HJ-Z]$/.test(segment)) width = 31.5;
+    if (/^[XYWM]$/.test(segment)) width = segment === 'Y' ? 39 : 40.5;
+    if (/^[TE]$/.test(segment)) width = segment === 'T' ? 30 : 31;
     return { glyph, width };
   });
-  const gap = 4.5;
+  const gap = 4.8;
   const span = Math.max(0, input.reduce((w, item) => w + item.width + gap, -gap));
   const fit = lineWidth(span, 322, 322) / Math.max(1, span);
   let x = -span / 2;

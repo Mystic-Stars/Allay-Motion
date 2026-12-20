@@ -56,7 +56,9 @@ vec3 painting(vec2 p, float grain) {
   float bough = lamp(q-vec2(225.,149.),vec2(89.,50.)) + .66*lamp(q-vec2(165.,166.),vec2(70.,20.));
   float flowers = smoothstep(.58,.88,bough*.55 + mass*.72 + grain*.23);
   paper = mix(paper,vec3(220,13,37),.73*flowers);
-  paper = mix(paper,vec3(153,12,27),branch*.8);
+  paper = mix(paper,vec3(121,9,24),branch*.89);
+  paper += vec3(-3.,18.,15.)*smoothstep(72.,151.,dx)*band(y,50.,161.);
+  paper -= vec3(8.,18.,16.)*stripe(x-188.,42.)*band(y,51.,117.);
   paper += vec3(3.,65.,51.) * smoothstep(.53,.72,mass + .22*grain)*min(1., bough);
   float dots = stripe(length(mod(p,3.3)-1.65),.8);
   paper -= vec3(1,23,20)*dots*smoothstep(.39,.67,mass);
@@ -103,7 +105,8 @@ vec3 floorLight(vec2 p, float grain) {
   float rays = sin(atan(x,depth+7.)*9.+.16*grain);
   float seam = stripe(x+.54*depth-5.,7.)-stripe(x-1.,2.);
   vec3 c = vec3(39,19,23) + vec3(189,11,30)*lit;
-  c.r += 12.*rays*lit + 38.*seam*lit + grain*16.;
+  c.r += 12.*rays*lit + 38.*seam*lit + grain*12.;
+  c.r += 48.*lamp(vec2(x,depth-81.),vec2(101.,55.));
   float contact = foot(p,162.,286.,27.)+foot(p,232.,294.,32.)+
     foot(p,323.,308.,39.)+foot(p,421.,289.,32.)+arrival*foot(p,497.,282.,27.);
   c *= 1. - .32*min(contact,1.6);
@@ -153,7 +156,7 @@ void main() {
 
 export const curtain = /* glsl */ `
 uniform vec2 extent;
-uniform float reach;
+uniform float reach, frame;
 uniform bool solid;
 ${GLSL_NOISE}
 vec4 post(vec2 uv) {
@@ -162,9 +165,27 @@ vec4 post(vec2 uv) {
   float east = length((p-vec2(648.,179.))*vec2(.73,.89));
   float west = length((p-vec2(117.,367.))*vec2(.83,.85));
   float wake = length((p-vec2(306.,392.))*vec2(.93,1.)) + 16.;
+  if(extent.x>extent.y) {
+    if(reach>0.) {
+      // 下沿中央烟带先向上扩散，左侧稍后才接上。
+      wake-=22.*smoothstep(80.,145.,reach)*(1.-smoothstep(220.,315.,reach));
+    } else {
+      float late=smoothstep(140.,260.,-reach);
+      east=length((p-vec2(628.,192.))*vec2(.78,1.02));
+      west=length((p-vec2(175.,392.))*vec2(.89,.93));
+      wake=length((p-vec2(316.,392.))*vec2(.91,1.03))+16.;
+      west+=late*23.;
+    }
+  }
   float dist = min(min(east,west),wake)+rough;
   float coverage = 1.-smoothstep(abs(reach)-36.,abs(reach)+39.,dist);
   if(reach<0.) coverage=1.-coverage;
+  if(extent.x>extent.y && reach<0.) {
+    // 退场最后几帧仅上沿和左边仍有薄雾，已擦掉的中央保持透明。
+    float edge=min(p.x,p.y)+rough*.36;
+    float tail=(1.-smoothstep(0.,58.,edge))*smoothstep(184.,189.,frame);
+    coverage=max(coverage,.5*tail)*(1.-smoothstep(189.,192.,frame));
+  }
   vec4 scene = texture(sceneColor,uv)*coverage;
   return solid ? scene + vec4(.008,.004,.006,1.)*(1.-scene.a) : scene;
 }

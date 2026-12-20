@@ -175,3 +175,17 @@ describe('T-TPL-C250 棱片碎物', () => {
     }
   });
 });
+
+it('T-TPL-C250-7 末片位于额头实面，补偿开裂面积，收尾散片按各自时刻退场', async () => {
+  const { shardScale } = await import('../../packages/templates/prism-fragments/src/motion');
+  const top = SHARDS.findIndex(s => s.path === 'crest');
+  expect(SHARDS[top]!.center).toEqual([.25, -5.75]);
+  expect(flightAt(SHARDS[top]!, top, 76, 27, 1)).toMatchObject({ x: 321.5, y: 145.5 });
+  expect([76, 84, 96, 112].map(shardScale)).toEqual([1, 1.115, 1.13, 1]);
+  const sample = (i: number, f: number) => flightAt(SHARDS[i]!, i, f, 27, 1);
+  expect(sample(70, 128)).toMatchObject({ x: 252, y: 221 });
+  expect(sample(70, 144).visible).toBe(true);
+  expect(sample(70, 145).visible).toBe(false);
+  expect(sample(69, 140).x).toBeCloseTo(147);
+  expect(sample(top, 145).visible).toBe(true);
+});

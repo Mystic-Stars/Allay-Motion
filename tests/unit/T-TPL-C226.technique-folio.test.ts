@@ -4,7 +4,7 @@ import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packa
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { headingInk } from '../../packages/templates/technique-folio/src/heading';
-import { SEG, folio, paragraph, reveal, titleInk, trayPhase } from '../../packages/templates/technique-folio/src/layout';
+import { SEG, exhibitAt, folio, paragraph, reveal, titleInk, trayPhase } from '../../packages/templates/technique-folio/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/technique-folio/manifest.json', import.meta.url), 'utf8')));
 
@@ -90,4 +90,21 @@ it('T-TPL-C226-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 19, 26, 48, 65, 76, 83, 84, 85, 102, 420]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C226-9 青色高光跟随展品独立浮动，末帧保留圆弧后补透明', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(425);
+  expect(folio(16, 2).itemZoom).toBeCloseTo(.39);
+  for (const [f, x, y] of [[18, 150, 208], [28, 129, 201], [198, 121.2, 176.8],
+    [280, 122.7, 186.8], [380, 122, 168], [390, 125.3, 171.3], [198, 121.2, 176.8]] as const) {
+    const page = folio(f, 2);
+    const pose = exhibitAt(f, page.itemZoom);
+    expect(pose.x - page.itemZoom * 18.6).toBeCloseTo(x, 1);
+    expect(pose.y - page.itemZoom * 37).toBeCloseTo(y, 1);
+    expect(pose.width / pose.height).toBeCloseTo(1.12);
+  }
+  expect(folio(refFrameAt(423 / 60, win, SEG), 2).edge).toBeCloseTo(595);
+  expect(folio(refFrameAt(win.duration, win, SEG), 2).open).toBe(false);
 });

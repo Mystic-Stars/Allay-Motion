@@ -5,7 +5,7 @@ export const SEG = {
   inStart: 1,
   inEnd: 95,
   outStart: 302,
-  outEnd: 324
+  outEnd: 323
 };
 export const CUES = [23, 44, 85, 115, 181, 231, 308] as const;
 // 墙面在照片出现前就已开始后退。以第二道横缝上沿及砖行高度跟踪缩放。
@@ -55,14 +55,24 @@ export function pose(f: number, i = 1) {
     ? lerpKeys([[77, -.1], [83, -.044], [90, .004], [95, .044], [100, held.angle]], f)
     : i === 0 ? lerpKeys([[82, -.028], [95, -.02], [100, held.angle]], f)
       : lerpKeys([[85, -.062], [95, -.095], [100, held.angle]], f);
-  const start = i === 1 ? 84 : i === 0 ? 112 : 179;
+  // 取内窗中央区域的色差分位值，排除固定红斑。左右两图的变色不跟随翻页声。
+  const colour = i === 1 ? lerpKeys([[84, 0], [86, .45], [90, 1]], f)
+    : i === 0 ? lerpKeys([[105, 0], [106, .085], [109, .44], [112, .77], [114, 1]], f)
+      : lerpKeys([[158, 0], [159, 4], [160, 12], [163, 48], [166, 78], [168, 100]], f) / 100;
   return {
     shift,
     drift,
     scale,
     folded,
     projection,
-    colour: lerpKeys([[start, 0], [start + 6, 1]], f),
+    colour,
     travel, x, y, angle
   };
+}
+
+// 折下的题字只在折痕附近短暂翻转，按中心帧控制入画，缩短快速下落期间的拖影。
+export function printSample(f: number, frame: number, index: number) {
+  const first = [82, 77, 85][index] ?? 77;
+  const k = lerpKeys([[first, .12], [first + 5, .32], [first + 13, 1]], frame);
+  return { time: frame + (f - frame) * k, visible: frame >= first - 1e-6 };
 }

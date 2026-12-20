@@ -62,7 +62,7 @@ void main(){
   float value=7.+vignette*(14.+10.*clouds);
   value+=grove*(9.+73.*leaves*leaves)*(1.-.6*tree);
   value+=vignette*max(0.,1.-length((q-vec2(384.,236.))/vec2(122.,170.)))*39.;
-  value+=terrace*(5.+21.*leaves)+ground*(3.+9.*n);
+  value+=terrace*(3.+12.*leaves)+ground*(3.+9.*n);
   value+=path*(18.+38.*leaves)*(1.-.22*depth-.24*smoothstep(752.,830.,q.x))*smoothstep(120.,295.,q.x);
   value+=box(r,vec2(363.,389.),vec2(26.,29.),12.)*(10.+16.*n);
   value+=box(r,vec2(473.,400.),vec2(5.,12.),6.)*39.;
@@ -84,16 +84,18 @@ void main(){
   float stepLight=box(r,vec2(654.,383.),vec2(11.,26.),10.);
   float core=1.-smoothstep(5.,30.,abs(lightPos.y-364.));
   float rim=1.-smoothstep(1.,24.,abs(lightPos.x-664.));
-  vec3 casing=mix(vec3(155.,23.,196.),vec3(181.,65.,231.),rim);
-  vec3 glow=mix(casing,vec3(206.,171.,216.),core);
+  vec3 casing=mix(vec3(147.,18.,188.),vec3(174.,60.,223.),rim);
+  vec3 glow=mix(casing,vec3(198.,166.,208.),core);
   float lowerRim=smoothstep(675.,700.,q.x);
   glow=mix(glow,mix(vec3(127.,27.,162.),vec3(144.,80.,169.),lowerRim),.86*smoothstep(369.,391.,q.y));
   c=mix(c,glow,lamp*.92);
   c=mix(c,mix(vec3(117.,38.,159.),vec3(166.,120.,181.),core),stepLight*.9);
   c+=vec3(51.,6.,68.)*box(r,vec2(645.,405.),vec2(36.,16.),12.)*(1.-lamp)*(.4+leaves);
-  c=mix(c,vec3(71.,39.,83.),.84*box(r,vec2(34.,398.),vec2(63.,31.),15.));
+  c=mix(c,vec3(67.,22.,85.),.84*box(r,vec2(34.,398.),vec2(63.,31.),15.));
   c+=vec3(31.,16.,36.)*box(r,vec2(8.,365.),vec2(10.,18.),8.);
   c*=1.-.6*box(r,vec2(74.,368.),vec2(41.,10.),6.);
+  // 反光低于灯芯，跟随远景推近，不跟随说明文字平移。
+  c+=vec3(15.,1.,20.)*box(r,vec2(683.,416.),vec2(24.,9.),9.);
   c+=vec3(3.,1.,4.)*(fine-.5);
   c=clamp(c/255.,0.,1.);
   c=mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));

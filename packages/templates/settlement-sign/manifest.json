@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.settlement-sign",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "聚落门楣",
     "en": "Settlement sign"
@@ -72,7 +72,7 @@
       "group": "content",
       "default": {
         "zh-CN": "青石聚落",
-        "en": "Slate"
+        "en": "Inflow"
       },
       "maxLength": 40
     },
@@ -97,7 +97,7 @@
         "en": "Title top"
       },
       "group": "look",
-      "default": "#E000FB"
+      "default": "#EB0AFE"
     },
     {
       "key": "worldBottom",
@@ -107,7 +107,7 @@
         "en": "Title bottom"
       },
       "group": "look",
-      "default": "#FC41FE"
+      "default": "#FF47FE"
     },
     {
       "key": "worldSide",
@@ -154,7 +154,7 @@
         "en": "Subtitle top"
       },
       "group": "look",
-      "default": "#FFFF42"
+      "default": "#FFFF4C"
     },
     {
       "key": "mottoBottom",
@@ -164,7 +164,7 @@
         "en": "Subtitle bottom"
       },
       "group": "look",
-      "default": "#FFAF12"
+      "default": "#FFD417"
     },
     {
       "key": "mottoSide",
@@ -184,8 +184,12 @@
         "en": "Post width"
       },
       "group": "look",
-      "default": 24,
-      "min": 12,
+      "hint": {
+        "zh-CN": "设为 0 隐藏门框。",
+        "en": "Set to 0 to hide the posts and beam."
+      },
+      "default": 0,
+      "min": 0,
       "max": 45
     },
     {
@@ -196,7 +200,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.7,
+      "default": 0.6833333333333333,
       "min": 0.15,
       "max": 6
     },
@@ -220,7 +224,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.3333333333333333,
+      "default": 0.31666666666666665,
       "min": 0.15,
       "max": 6
     },

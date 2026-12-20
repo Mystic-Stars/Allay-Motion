@@ -13,31 +13,38 @@ const fragmentShader = `varying vec2 p;
   uniform sampler2D icon,head,body;
   uniform vec2 headSize,bodySize;
   float textAt(vec2 q,vec2 wh,sampler2D mask,float direction){
-    if(frame<9.)return 0.;
-    float enter=1.-smoothstep(5.,21.,frame-q.x*0.033);
-    q.y+=direction*enter*(7.+q.x*0.33);
+    if(frame<7.5)return 0.;
+    // 两行的弯折从左向右传递，字首先到基线，右端仍在弯入。
+    float delay=frame-clamp(q.x,0.,215.)*.059;
+    float bend=36.*pow(1.-smoothstep(2.,14.,delay),1.55);
+    q.y+=direction*bend;
     vec2 uv=vec2(q.x/wh.x,0.5-q.y/wh.y);
     if(min(uv.x,uv.y)<0.||max(uv.x,uv.y)>=1.)return 0.;
-    return texture2D(mask,uv).r;
+    return smoothstep(.17,1.,texture2D(mask,uv).r);
   }
   void main(){
     vec2 d=abs(p)-vec2(161.,27.5);
     if(length(max(d,vec2(0.)))>14.)discard;
-    if(0.5-p.y/83.>wipe+0.14*cos(p.x*0.052+frame*0.22))discard;
-    vec3 c=mix(vec3(0.019,0.001,0.001),vec3(0.,0.016,0.),done);
-    float x=mix(-106.,-114.,done);
-    vec2 top=p-vec2(x,8.), bottom=p-vec2(-106.,-14.);
+    float x=p.x+320.;
+    float trough=1.-smoothstep(0.,61.,min(abs(x-282.),abs(x-400.)));
+    float rim=11.*smoothstep(28.,67.,abs(x-214.))+4.*smoothstep(305.,470.,x);
+    float depth=max(31.*trough,rim*(1.-smoothstep(280.,327.,x))+5.*smoothstep(325.,470.,x));
+    depth=max(depth,15.*smoothstep(446.,501.,x));
+    if(41.5-p.y>83.*wipe-depth)discard;
+    vec3 c=mix(vec3(.011,.001,.0012),vec3(.0004,.0103,.0002),done);
+    vec2 top=p-vec2(mix(-105.3,-114.3,done),7.), bottom=p-vec2(-105.,-14.);
     float a=textAt(top,headSize,head,-1.);
     float b=textAt(bottom,bodySize,body,1.);
-    c=mix(c,mix(vec3(1.,0.03,0.04),vec3(0.15,1.,0.004),done),a);
-    c=mix(c,vec3(0.97),b);
+    c=mix(c,mix(vec3(.87,.016,.018),vec3(.074,.86,.001),done),a);
+    c=mix(c,vec3(.855),b);
     if(hasMap>0.5 && zoom>0.){
-      vec2 offset=p-vec2(-142.,1.);
-      vec2 uv=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*offset/(54.*zoom)+0.5;
-      c+=vec3(0.002,0.04,0.047)*exp(-dot(offset,offset)/460.)*zoom;
+      vec2 offset=p-vec2(-140.4,.5);
+      vec2 uv=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*offset/(52.5*zoom)+0.5;
+      float bloom=exp(-dot(offset,offset)/(310.*zoom*zoom));
+      c+=vec3(.006,.10,.11)*bloom;
       if(min(uv.x,uv.y)>0.&&max(uv.x,uv.y)<1.){
         vec4 tex=texture2D(icon,uv);
-        c=mix(c,tex.rgb*1.22,tex.a);
+        c=mix(c,tex.rgb*1.45+vec3(.08,.13,.14)*bloom,tex.a);
       }
     }
     gl_FragColor=vec4(c,1.);
@@ -86,14 +93,15 @@ const template: TemplateModule = {
       const pixels = new Uint8Array(w * h);
       if (text) pixels.set(ink.data.map((v) => v * 255));
       const texture = new THREE.DataTexture(pixels, w, h, THREE.RedFormat);
+      texture.magFilter = texture.minFilter = THREE.LinearFilter;
       texture.needsUpdate = true;
-      return { texture, size: new THREE.Vector2(Math.min(280, w * 1.11), 19) };
+      return { texture, size: new THREE.Vector2(Math.min(278, w * (key === 'pending' ? 1.119 : 1.096)), 17.6) };
     };
     const pending = mask('pending', 'pendingFont'), complete = mask('complete', 'completeFont'), body = mask('line', 'font');
     const handle = await ctx.resources.item(str(params.icon, 'minecraft:diamond'));
     const map = handle.kind === 'item' ? itemMap(ctx, handle) : null;
     const block = map ? null : handle.single({ view: 'gui' });
-    if (block) { block.position.set(-142, 1, 32); root.add(block); }
+    if (block) { block.position.set(-140.4, 0.5, 32); root.add(block); }
     const head = { value: pending.texture }, headSize = { value: pending.size };
     const done = { value: 0 }, frame = { value: 0 }, wipe = { value: 1 }, angle = { value: 0 }, zoom = { value: 0 };
     const geometry = new THREE.PlaneGeometry(350, 83);

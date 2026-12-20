@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { frameCount } from '../../packages/engine/src/frames';
+import { apertureStage, intervals } from '../../packages/templates/handheld-inspection/src/aperture';
+import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { CUES, exposure, letterScale, pose, SEG } from '../../packages/templates/handheld-inspection/src/layout';
+import { CUES, exposure, letterScale, pose, SEG, weaponPose } from '../../packages/templates/handheld-inspection/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/handheld-inspection/manifest.json', import.meta.url), 'utf8')));
 
@@ -38,4 +40,43 @@ it('T-TPL-C123-4 同帧回取、分段拉伸与首末透明', () => {
       expect(pose(refFrameAt(at,win,SEG))).toEqual(pose(frame));
     }
   }
+});
+
+it('T-TPL-C123-5 三百帧的默认播放窗口与十四帧停格不漂移', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const d = refDurations(SEG);
+  expect(p).toMatchObject({ ...d, lighting: 1 });
+  const w = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+  expect(frameCount(w.duration, 60)).toBe(300);
+  for (let i = 299; i >= 0; i--) {
+    const frame = refFrameAt(i / 60, w, SEG);
+    expect(frame).toBeCloseTo(i, 10);
+    expect(timeAtRef(i, w, SEG) * 60).toBeCloseTo(i, 10);
+    expect(pose(frame).show).toBe(i >= 9 && i <= 294);
+    expect(apertureStage(frame)).toBe(apertureStage(i));
+  }
+  expect([9, 13, 18, 264, 265, 270, 275, 280, 285, 290, 295].map(apertureStage))
+    .toEqual([9, 13, 0, 0, 265, 270, 275, 280, 285, 290, 0]);
+  expect([90, 95, 99, 103, 108, 112].map(f => pose(f).lineX)).toEqual([556, 461, 408, 386, 370, 362]);
+  expect(weaponPose(65).length).toBeGreaterThan(weaponPose(39).length);
+  expect(weaponPose(108).y).toBeGreaterThan(weaponPose(65).y);
+  expect(letterScale(146, 11, 12)).toBe(1);
+});
+
+it('T-TPL-C123-6 三道斜缝、四拍方格和飞溅残角按分区开闭', () => {
+  const cut = (phase: number, x: number, y: number) => {
+    const sideways = phase >= 265 && phase <= 280;
+    return intervals(phase, sideways ? y : x).some(([a, b]) => a <= (sideways ? x : y) && (sideways ? x : y) < b);
+  };
+  expect(intervals(9, 320)).toHaveLength(3);
+  expect(intervals(13, 600)).toHaveLength(2);
+  expect(intervals(13, 230)).toHaveLength(0);
+  expect([265, 270, 275, 280].map(k => cut(k, 330, 117))).toEqual([false, true, true, true]);
+  expect(cut(265, 314, 195)).toBe(true);
+  expect(cut(275, 200, 188)).toBe(false);
+  expect(cut(280, 200, 188)).toBe(true);
+  expect(cut(285, 317, 160)).toBe(true);
+  expect(cut(285, 560, 157)).toBe(false);
+  expect(cut(290, 140, 321)).toBe(false);
+  expect(cut(290, 339, 117)).toBe(true);
 });

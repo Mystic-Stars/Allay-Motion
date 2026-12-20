@@ -86,8 +86,8 @@ const template: TemplateModule = {
         opacity.value = alpha;
       };
     };
-    layer(idle, 537.5, 502, 159.5, 159.5, -30, false, idle.texture ? '#FFFFFF' : gray);
-    const flame = layer(lit, 538, FLAME.y, 159, FLAME.height, -25, false, lit.texture ? rgbOf(params.heat, '#FFFFFF') : lit.plain);
+    layer(idle, 536.5, 503, 159.5, 158.5, -30, false, idle.texture ? '#FFFFFF' : gray);
+    const flame = layer(lit, 537, FLAME.y, 159, FLAME.height, -25, false, lit.texture ? rgbOf(params.heat, '#FFFFFF') : lit.plain);
     const arrow = layer(filled, 798, 480.5, 274, 182, -25, true, '#FFFFFF');
 
     const pieces = await Promise.all(SLOTS.map(async (slot, i) => {
@@ -97,7 +97,9 @@ const template: TemplateModule = {
       const holder = new THREE.Group();
       if (resource) {
         const item = resource.single({ view: 'gui', glint: false });
-        item.scale.setScalar(slot.size);
+        // 金锭在炉内占 80 × 61，保留方块自身的物品栏投影。
+        const height = slot.key === 'result' && id === 'minecraft:gold_ingot' && resource.kind === 'item' ? 244 : slot.size;
+        item.scale.set(slot.size, height, slot.size);
         holder.add(item);
       } else {
         holder.add(ctx.text.create({ text: String(i + 1), size: 10, color: '#FFFFFF', font: { family: 'embedded:uniform' }, align: 'center' }).object);

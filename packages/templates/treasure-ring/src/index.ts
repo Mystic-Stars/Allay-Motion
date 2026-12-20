@@ -2,9 +2,9 @@
 import type { Composition, SetupContext, TemplateModule } from '@allay/template-sdk';
 import { bool, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { itemAppearAt, multiPoseAt } from '../../_lib/src/multi-item';
-import { refDurations } from '../../_lib/src/ref-track';
+import { refDurations, refFrameAt } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { FRUIT_COLORS, ringHeight, SEG, TRACKS, UNIT_RATIO } from './layout';
+import { FRUIT_BASE, FRUIT_COLORS, iconFit, ringHeight, SEG, TRACKS, UNIT_RATIO } from './layout';
 
 const POTION = 'minecraft:splash_potion';
 const FRUIT = 'minecraft:chorus_fruit';
@@ -30,7 +30,12 @@ function colorItem(ctx: SetupContext, model: Object3D, id: string, i: number) {
   }
   if (i > 0 && id === FRUIT && bool(ctx.params.colorFruit, true)) {
     const fruit = model instanceof ctx.THREE.Group && model.children.length === 1 ? model.children[0] : model;
-    displayLayer(ctx, fruit)?.color.set(FRUIT_COLORS[i - 1]!);
+    const material = displayLayer(ctx, fruit);
+    if (material) {
+      const base = new ctx.THREE.Color(FRUIT_BASE);
+      const target = new ctx.THREE.Color(FRUIT_COLORS[i - 1]!);
+      material.color.setRGB(target.r / base.r, target.g / base.g, target.b / base.b);
+    }
   }
 }
 
@@ -45,7 +50,7 @@ const template: TemplateModule = {
     const yaw = num(params.yaw, 0) * DEG;
     const thickness = num(params.thickness, 2);
     const shadow = num(params.shadow, 0.18);
-    const items: { i: number; layer: Composition; model: Object3D; spriteTilt: number }[] = [];
+    const items: { i: number; layer: Composition; model: Object3D; spriteTilt: number; calibrated: boolean }[] = [];
 
     for (let i = 0; i < TRACKS.length; i++) {
       const id = str(params[`item${i + 1}`], i === 0 ? POTION : FRUIT).trim();
@@ -68,7 +73,8 @@ const template: TemplateModule = {
       ctx.scene.add(layer.object);
 
       // 旧轨迹的 22° 是给直立瓶的补偿，喷溅药水贴图本身已有斜瓶颈。
-      items.push({ i, layer, model, spriteTilt: i === 0 && id === POTION ? 22 : 0 });
+      const calibrated = flat && (i === 0 ? id === POTION : id === FRUIT);
+      items.push({ i, layer, model, calibrated, spriteTilt: i === 0 && id === POTION ? 22 : 0 });
       if (typeof params.sound === 'string') {
         ctx.audio.cue(params.sound, itemAppearAt(TRACKS, i, win, SEG), { gain: num(params.volume, 0.4) });
       }
@@ -78,11 +84,16 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: null,
       update(t) {
-        for (const { i, layer, model, spriteTilt } of items) {
+        const f = refFrameAt(t, win, SEG);
+        for (const { i, layer, model, spriteTilt, calibrated } of items) {
           const p = multiPoseAt(TRACKS, i, t, win, SEG, height);
           layer.object.visible = p.scale > 0;
-          layer.object.position.set(p.x, p.y, 0);
-          layer.object.scale.setScalar(p.scale);
+          const fit = calibrated ? iconFit(f, i) : { x: 0, y: 0, size: 1 };
+          const unit = height / 360;
+          // 瓶子从画外升起，位移不随缩放消失。果实校正的是图标内的枢轴，弹入时跟随图标缩放。
+          layer.object.position.set(p.x + (i ? 0 : fit.x * unit), p.y - (i ? 0 : fit.y * unit), 0);
+          layer.object.scale.setScalar(p.scale * fit.size);
+          if (i && calibrated) model.position.set(fit.x * unit * scale / fit.size, -fit.y * unit * scale / fit.size, 0);
           model.rotation.z = (spriteTilt - p.tilt) * DEG;
         }
       },

@@ -60,3 +60,18 @@ export function strokeAt(a: number, b: number, length: number) {
   const end = Math.min(length, Math.max(0, b));
   return { start: start / length, size: (end - start) / length };
 }
+
+// 参考坐标为 640 × 360。游戏字体的单字宽度含字后间隔，空格按实拍单独收紧。
+export function lineMetrics(row: number, measured: number) {
+  const width = lineWidth(measured, [319, 319, 317][row] ?? 319, 154);
+  return { width, unit: width / Math.max(1, measured), center: [37, 63.8, 90.5][row] ?? 37 };
+}
+
+export function panelMetrics(span: number, keywordOnly: boolean) {
+  return {
+    width: Math.max(0, span) + 31,
+    height: keywordOnly ? 34 : 104.6,
+    insetY: 7.1,
+    bodyHeight: keywordOnly ? 19.5 : 90.1,
+  };
+}

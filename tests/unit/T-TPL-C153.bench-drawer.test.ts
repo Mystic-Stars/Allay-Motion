@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { drawerAt } from '../../packages/templates/bench-drawer/src/layout';
+import { drawerAt, faceLight } from '../../packages/templates/bench-drawer/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/bench-drawer/manifest.json', import.meta.url), 'utf8')));
 const defaults = sanitizeParams(manifest.params!, {});
@@ -50,4 +50,22 @@ it('T-TPL-C153-3 双语预设、动态模糊持久化和 237 帧时长', () => {
     }
   }
   expect(Math.round((Number(defaults.inDuration) + Number(defaults.hold) + Number(defaults.outDuration)) * 60) + 1).toBe(237);
+});
+
+it('T-TPL-C153-5 摆动的中线和尾段快门按实测四边定位', () => {
+  for (const [f, x, y, w] of [[20, 322.3, 171, 187], [70, 318.3, 173.2, 172.55], [145, 319.8, 171.84, 167.35], [188, 322.4, 174, 114.25]] as const) {
+    const p = pose(f);
+    expect(320 + p.x).toBeCloseTo(x);
+    expect(180 + p.y).toBeCloseTo(y);
+    expect(172 * p.scale).toBeCloseTo(w);
+  }
+  expect(drawerAt(191.2, 191, false, false, 68).scale).toBeLessThan(pose(191).scale);
+  expect(drawerAt(191.8, 192, false, false, 68).visible).toBe(false);
+});
+
+it('T-TPL-C153-6 铁块顶面不变，左右面按参考照度逐级减暗', () => {
+  const srgb = (c: number) => 1.055 * c ** (1 / 2.4) - .055;
+  expect(srgb(faceLight(.132868))).toBeCloseTo(.615);
+  expect(srgb(faceLight(((.6505 + .055) / 1.055) ** 2.4))).toBeCloseTo(.815);
+  expect([1, .7, 0].map(faceLight)).toEqual([1, .7, 0]);
 });

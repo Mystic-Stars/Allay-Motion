@@ -36,12 +36,13 @@ describe('T-TPL-C334 波列拾物', () => {
     expect(get('outDuration')).toBeCloseTo(r.outDuration, 3);
   });
 
-  it('T-TPL-C334-1 按参考片逐帧：第 5 帧冒出、第 30 帧约 0.91 倍、第 60 帧 1 倍、第 149 帧约 1.06 倍；第 171.5 帧收没', () => {
+  it('T-TPL-C334-1 按参考片逐帧：第 5 帧冒出、第 30 帧约 0.91 倍、第 60 帧 1 倍、第 149 帧约 1.06 倍；第 171.6 帧仍可见，175.5 帧收没', () => {
     expect(pose(0, 4.4).scale).toBe(0);
     expect(pose(0, 30).scale).toBeCloseTo(0.912, 2);
     expect(pose(0, 60).scale).toBeCloseTo(1, 2);
     expect(pose(0, 149).scale).toBeCloseTo(1.06, 2);
-    expect(pose(0, 171.6).scale).toBe(0);
+    expect(pose(0, 171.6).scale).toBeCloseTo(0.0492, 6);
+    expect(pose(0, 175.5).scale).toBe(0);
   });
 
   it('T-TPL-C334-2 首末全空（时长改变也成立）；预设没有未知键', () => {
@@ -55,4 +56,19 @@ describe('T-TPL-C334 波列拾物', () => {
     const keys = new Set(defs.map((x) => x.key));
     for (const x of manifest.presets ?? []) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
   });
+});
+
+it('T-TPL-C334-3 逐个输出帧检查 179 帧、真实首尾空拍、缩放与弩的格边方向', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  const w = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(w.duration * 60).toBeCloseTo(178, 9);
+  const at = (f: number) => multiPoseAt(TRACKS, 0, f / 60, w, SEG, 1080);
+  for (let f = 0; f <= 178; f++) expect(at(f).scale > 0).toBe(f >= 5 && f <= 175);
+  expect(at(15).scale).toBeCloseTo(.491, 6);
+  expect(at(105).tilt).toBeCloseTo(-12.3, 6);
+  expect(at(105).x).toBeCloseTo(-12.975, 3);
+  expect(at(165).scale).toBeCloseTo(.489, 6);
+  expect(at(175).scale).toBeCloseTo(.007, 6);
+  expect(at(68).y).toBeGreaterThan(at(98).y);
+  expect(at(129).y).toBeGreaterThan(at(98).y);
 });

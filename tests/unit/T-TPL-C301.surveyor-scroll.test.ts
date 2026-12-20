@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { frameCount } from '../../packages/engine/src/frames';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
@@ -108,4 +109,18 @@ describe('T-TPL-C301 测绘长卷', () => {
     expect(edge).toBeGreaterThan(locations[1][0] - 20);
     expect(edge).toBeLessThan(locations[1][0]);
   });
+});
+
+it('T-TPL-C301-5 原片含端点共 259 帧，卷口、提示音和退场空拍不移位', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(win.duration * 60).toBeCloseTo(258, 9);
+  expect(frameCount(win.duration, 60)).toBe(259);
+  for (let i = 0; i <= 258; i++) expect(refFrameAt(i / 60, win, SEG)).toBeCloseTo(i, 9);
+  for (const f of CUES) expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 9);
+  expect(pose(243).offset).toBeLessThan(360);
+  for (let f = 244; f <= 258; f++) {
+    expect(pose(f).offset).toBeGreaterThan(360);
+    expect(pose(f).half).toBe(0);
+  }
 });

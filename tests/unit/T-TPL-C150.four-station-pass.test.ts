@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose, smoke } from '../../packages/templates/four-station-pass/src/layout';
+import { frameCount } from '../../packages/engine/src/frames';
+import { CUES, SEG, pose, smoke, stationY } from '../../packages/templates/four-station-pass/src/layout';
 
 it('T-TPL-C150-6 三股烟分开扩散，中央半透明边界先下压，最后五帧全幅淡出', () => {
   expect(smoke(6).bottom.slice(2, 5)).toEqual([240, 248, 320]);
@@ -39,7 +40,9 @@ it('T-TPL-C150-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(182);
+      const duration = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      expect(duration * 60).toBeCloseTo(181, 10);
+      expect(frameCount(duration, 60)).toBe(182);
     }
   }
 });
@@ -88,4 +91,14 @@ it('T-TPL-C150-8 镜头拉远期间月盘边缘连续，轨迹经过每条实测
     expect(pose(f + .5).cy).toBeGreaterThanOrEqual(pose(f).cy);
     expect(pose(f + .5).r).toBeLessThanOrEqual(pose(f).r);
   }
+});
+
+it('T-TPL-C150-9 退镜时各件独立下移，不能让胸甲与护腿相接', () => {
+  const row = (f: number) => [0, 1, 2, 3].map(i => stationY(f, i));
+  expect(row(90)).toEqual([93, 171, 241, 295]);
+  expect(row(115)).toEqual([99, 182, 250, 303]);
+  expect(row(158)).toEqual([150, 219, 281, 326]);
+  expect(row(90)).toEqual([93, 171, 241, 295]);
+  const w = overlayWindows(60, 38 / 60, .9, 89 / 60);
+  for (const f of [23, 56, 92, 141, 165, 175, 176]) expect(refFrameAt(f / 60, w, SEG)).toBeCloseTo(f, 8);
 });

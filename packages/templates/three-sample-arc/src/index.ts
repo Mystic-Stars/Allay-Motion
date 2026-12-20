@@ -3,7 +3,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock, recipePiece } from '../../_lib/src/recipe-grid';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { shaderQuad } from '../../_lib/src/shader-kit';
-import { CUES, SEG, captionPose, letterScale, pose, samplePose } from './layout';
+import { CUES, SEG, captionPose, framing, letterScale, panelVisible, pose, samplePose } from './layout';
 import { headingGlyph } from './heading';
 import { armorOf, armorTextureId, buildArmor } from '../../_lib/src/controls/armor';
 import { materialCopies } from '../../_lib/src/material-copies';
@@ -32,7 +32,7 @@ void main(){
   vec2 p=point-centre;
   float edge=border(p,0.);
   if(edge<0.){
-    float shade=.56*exp(-edge*edge/322.)*smoothstep(1.,13.,min(halfSize.x,halfSize.y));
+    float shade=(.53*exp(-edge*edge/277.)+.18*exp(-edge*edge/6.))*smoothstep(1.,13.,min(halfSize.x,halfSize.y));
     gl_FragColor=vec4(0.,0.,0.,shade*fade);
   }else{
     vec2 grid=(point+vec2(320.,180.))*vec2(.075)-vec2(0.,.5);
@@ -40,10 +40,10 @@ void main(){
     vec3 c=base*(.76+.42*check);
     float inset=border(p,1.);
     float line=(1.-smoothstep(.34,1.04,abs(inset)))*smoothstep(2.,16.,min(halfSize.x,halfSize.y));
-    c+=vec3(.048)*line;
-    vec2 title=vec2(max(0.,abs(p.x)-halfSize.x*.42),p.y+.33*halfSize.y*2.)/vec2(24.,19.);
+    c+=vec3(.065)*line;
+    vec2 title=vec2(max(0.,abs(p.x)-halfSize.x*.42),p.y+.33*halfSize.y*2.)/vec2(24.,15.5);
     c+=ink*.056*heading*exp(-dot(title,title));
-    c+=vec3(.019,.012,.005)*halo(point,leftItem);
+    c+=vec3(.014,.009,.004)*halo(point,leftItem);
     c+=vec3(.012,.033,.002)*halo(point,middleItem);
     c+=vec3(.046,.022,.002)*halo(point,rightItem);
     gl_FragColor=vec4(c,fade);
@@ -133,6 +133,11 @@ const template: TemplateModule = {
     }
     const icons = await Promise.all([0, 1, 2].map(async i => {
       const piece = await exhibit(i);
+      const item = str(params[`item${i + 1}`], '');
+      const frame = new THREE.Group();
+      gui.root.add(frame);
+      frame.add(piece.holder);
+      piece.holder.position.set(0, 0, 0);
       // 在材质本身的透明裁切之后叠加一束白光，换物品也会紧贴可见轮廓。
       const copies = materialCopies(THREE, piece.holder, m => {
         m.transparent = true;
@@ -159,15 +164,15 @@ const template: TemplateModule = {
         return { t, w: text.trim() ? t.width : 4.12 };
       });
       const width = letters.reduce((sum, l) => sum + l.w, 0);
-      return { piece, letters, width, i, copies };
+      return { piece, frame, item, letters, width, i, copies };
     }));
     return {
       duration: clock.duration,
       cutTime: null,
       update(t) {
-        const { f, visible } = clock.sample(t);
+        const { f, frame: centerFrame, visible } = clock.sample(t);
         const p = pose(f);
-        gui.root.visible = bg.mesh.visible = mask.visible = visible && p.fade > 1e-6;
+        gui.root.visible = bg.mesh.visible = mask.visible = visible && panelVisible(centerFrame) && p.fade > 1e-6;
         halfSize.value.set(p.w / 2, p.h / 2);
         centre.value.set(p.x, p.y);
         fade.value = p.fade;
@@ -183,20 +188,22 @@ const template: TemplateModule = {
           t.object.visible = grow > 1e-6;
           left += w;
         }
-        for (const { piece, letters, width, i, copies } of icons) {
+        for (const { piece, frame, item, letters, width, i, copies } of icons) {
           copies.syncOpacity();
           const q = samplePose(f, i);
           lights[i]!.value.set(q.x - 320, q.y - 180);
-          piece.holder.position.set(q.x - 320, 180 - q.y, 4);
+          const box = framing(item, i, f);
+          frame.position.set(q.x - 320 + box.dx * q.size, 180 - q.y - box.dy * q.size, 4);
+          frame.scale.set(box.sx, box.sy, 1);
           piece.holder.rotation.set([.14, .19, .34][i]!, [-.27, -.46, -.64][i]!, q.turn, 'ZXY');
-          piece.pose(f >= [29, 29, 42][i]! ? q.size : 0);
-          const sx = q.size * Math.min(1.38, 34.5 / Math.max(1, width));
+          piece.pose(centerFrame + 1e-6 >= [29, 29, 42][i]! ? q.size : 0);
+          const sx = q.size * Math.min(1.38, 33 / Math.max(1, width));
           let cursor = -width / 2;
           for (const [j, { t, w }] of letters.entries()) {
             const caption = captionPose(f, i, j, letters.length);
-            const x = q.x - [5, 2, 11][i]! * q.size + caption.x + (cursor + w / 2) * sx;
-            t.object.position.set(x - 320, 180 - caption.y, 130);
-            t.object.scale.set(sx, q.size, 1);
+            const x = q.x - [6.2, .6, 11.7][i]! * q.size + caption.x + (cursor + w / 2) * sx;
+            t.object.position.set(x - 320, 180 - caption.y - [1.13, .56, .45][i]! * q.size, 130);
+            t.object.scale.set(sx, q.size * 1.035, 1);
             t.object.visible = caption.alpha > 1e-6;
             t.setOpacity(caption.alpha);
             cursor += w;

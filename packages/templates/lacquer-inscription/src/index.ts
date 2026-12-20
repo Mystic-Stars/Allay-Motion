@@ -4,7 +4,7 @@ import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import { letters } from './letters';
-import { SEG, pose, exitScale, inscription, descriptionSpans } from './layout';
+import { SEG, pose, exitScale, inscription, descriptionSpans, visibleAt } from './layout';
 
 const template: TemplateModule = {
   setup(ctx){
@@ -16,11 +16,12 @@ const template: TemplateModule = {
     const body=str(p.detail,'').trim();
     const plaque=p.plaque===true;
     const maxWidth=plaque ? 350 : 424;
-    const detail=ctx.text.create({text:body ? descriptionSpans(body) : '',font:fontOf(p.detailFont),align:'center',size:1.85,maxWidth});
+    const detailFont=fontOf(p.detailFont);
+    const detail=ctx.text.create({text:body ? descriptionSpans(body) : '',font:detailFont,align:'center',size:1.85,maxWidth});
     detail.object.visible=body.length>0;
     const fit=Math.min(1,maxWidth/Math.max(1,detail.width),64/Math.max(1,detail.height));
     const layout=inscription(num(p.depth,8),body ? detail.height*fit : 0);
-    const offset=plaque ? -40 : -2;
+    const offset=plaque ? -40 : -2.5;
     const row0=letters(ctx,str(p.headline,''),fontOf(p.headlineFont),layout.drop);
     const frame=new THREE.Group();
     root.scale.setScalar(k);
@@ -28,8 +29,20 @@ const template: TemplateModule = {
     frame.add(detail.object);
     detail.object.position.set(plaque ? offset : 0,-layout.detailY,2);
     detail.object.scale.setScalar(fit);
-    if(body==='Means "Best Store" in Japanese' && detail.width>0 && detail.height<20){
-      detail.object.scale.x=Math.min(1.2,230/detail.width);
+    // 原说明的空格比游戏字体宽，引号与金字比两旁的正文稍高。换文案或字体后仍按完整行排。
+    if(body==='Means "Best Store" in Japanese' && detailFont.family==='embedded:default'
+      && !detailFont.bold && !detailFont.italic && !detailFont.underline && !detailFont.strikethrough && !detailFont.outline){
+      detail.object.visible=false;
+      const words = [
+        ['Means',-96.5,36], ['"Best',-48.5,40], ['Store"',2,44], ['in',42,12], ['Japanese',86,54],
+      ] as const;
+      for (const [text, x, width] of words) {
+        const accent=text.includes('"');
+        const token=ctx.text.create({text,font:detailFont,color:accent?'#FFDB45':'#FFFFFF',align:'center',size:2});
+        token.object.position.set((plaque ? offset : 0)+x,-layout.detailY-(accent ? .35 : 1.25),2);
+        token.object.scale.set(Math.min(1.3,width/Math.max(1,token.width)),accent ? 1.055 : .945,1);
+        frame.add(token.object);
+      }
     }
     // 漆面描边、窄签和菱花。正文字框止于 x135，签面从 x158 开始。
     const gui=createGui(ctx,1);
@@ -65,9 +78,9 @@ const template: TemplateModule = {
       update(t){
         const f=refFrameAt(t,win,SEG);
         const scale=exitScale(f)*pose(f);
-        root.visible=t>win.in.start&&t<win.out.end&&scale>1e-6;
-        // 读帧中心约 y180，退到最后一点时收向 y172。空说明和匾面保持居中。
-        root.position.y=!plaque&&body ? k*8*(1-scale) : 0;
+        root.visible=visibleAt(t,stage.fps,win.duration,f)&&scale>1e-6;
+        // 读帧中心约 y180，退到最后一点时收向 y173。空说明和匾面保持居中。
+        root.position.y=!plaque&&body ? k*7*(1-scale) : 0;
         frame.scale.setScalar(scale);
         row0.mesh.position.set(offset*scale,layout.titleY*scale,0);
         row0.update(f,scale);

@@ -4,7 +4,7 @@ import { sampleCues } from '../../_lib/src/cues';
 import { bool, num, str } from '../../_lib/src/gui-kit';
 import { refDurations } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CENTRES_X, CENTRES_Y, cellScale, COLS, GRADES, popTime, ROWS, SEG, shrinkTime } from './layout';
+import { CENTRES_X, CENTRES_Y, cellExposure, TOTEM_SIZE, COLS, GRADES, popTime, ROWS, SEG, shrinkTime } from './layout';
 
 const TOTEM = 'minecraft:totem_of_undying';
 type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
@@ -24,7 +24,7 @@ function eyeDetails(ctx: SetupContext, model: Object3D, opacity: number) {
     eye.renderOrder = 2;
     const clip = ctx.clip(eye, { x: 0, y: 0, width: 0, height: 0 });
     ctx.scene.add(eye);
-    return { eye, clip, offset, material };
+    return { eye, clip, offset, material, strength: opacity };
   });
 }
 
@@ -40,12 +40,14 @@ const template: TemplateModule = {
     const id = str(params.item, TOTEM);
     const resource = await ctx.resources.item(id);
     const centreOffset = id === TOTEM ? 2.5 : 0;
+    const modelSize = id === TOTEM ? TOTEM_SIZE : 80;
+    const shadow = num(params.shadow, 0.19);
     const cells = Array.from({ length: ROWS * COLS }, (_, i) => {
       const x = (CENTRES_X[i % COLS]! - 320) * unit;
       const y = (180 - CENTRES_Y[Math.floor(i / COLS)]!) * unit;
       const model = resource.single({ view: 'gui' });
       model.position.y = centreOffset * unit;
-      model.scale.setScalar(80 * unit);
+      model.scale.setScalar(modelSize * unit);
       const layer = ctx.compositions.create({ width: 86 * unit, height: 86 * unit });
       layer.scene.add(model);
       layer.object.position.set(x, y, 0);
@@ -54,10 +56,11 @@ const template: TemplateModule = {
       const [hue, saturation, brightness, contrast] = GRADES[i]!;
       layer.setEffects({
         ...(tint ? { hue, saturation, brightness, contrast } : {}),
-        blur: 0.8 * unit, shadow: num(params.shadow, 0.19), shadowRadius: 7 * unit,
+        // 缩放和线性采样已经柔化轮廓，减少额外模糊，补足边缘外 1–4 像素的柔影。
+        blur: 0.42 * unit, shadow: shadow * (1 + .296 * (1 - shadow)), shadowRadius: 7.4 * unit,
         shadowX: 0, shadowY: -0.35 * unit,
       });
-      const opacity = [0.2, 0.22, 0.26, 0.65, 1][i - 23] ?? 0;
+      const opacity = [0.09, 0.14, 0.21, 0.65, 1][i - 23] ?? 0;
       const eyes = tint && id === TOTEM ? eyeDetails(ctx, model, opacity) : [];
       return { layer, x, y, eyes };
     });
@@ -77,13 +80,15 @@ const template: TemplateModule = {
       cutTime: null,
       update(t: number) {
         cells.forEach(({ layer, x, y, eyes }, i) => {
-          const scale = cellScale(t, win, i, overshoot);
+          const { scale, opacity } = cellExposure(t, win, i, overshoot);
+          layer.setOpacity?.(opacity);
           layer.object.visible = scale > 0;
           layer.object.scale.setScalar(scale);
           const pixel = scale * unit;
-          for (const { eye, clip, offset } of eyes) {
+          for (const { eye, clip, offset, material, strength } of eyes) {
             eye.visible = scale > 0;
-            eye.scale.setScalar(80 * pixel);
+            material.opacity = strength * opacity;
+            eye.scale.setScalar(modelSize * pixel);
             eye.position.set(x, y + centreOffset * pixel, 1);
             clip.setRect(x + offset * pixel, y + 12.5 * pixel, 5 * pixel, 10 * pixel);
           }

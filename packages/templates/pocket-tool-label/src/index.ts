@@ -1,7 +1,7 @@
 // C273 装备口袋签（docs/templates/pocket-tool-label.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, focus, forestZoom, letterPose, notesLayout, pose } from './layout';
+import { CUES, SEG, curtainVisible, focus, forestZoom, letterPose, notesLayout, pose, toolPose } from './layout';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { recipePiece } from '../../_lib/src/recipe-grid';
 import { shaderQuad } from '../../_lib/src/shader-kit';
@@ -9,6 +9,7 @@ import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { curtain, forest } from './forest';
 import { blockLetter } from './letters';
 import { rank } from './rank';
+import { materialCopies } from '../../_lib/src/material-copies';
 const template: TemplateModule = {
   async setup(ctx) {
     const {
@@ -74,6 +75,27 @@ const template: TemplateModule = {
     own.push(bg);
     bg.material.depthTest = true;
     const item = await recipePiece(ctx, gui, 'item', 6, 25, 258, 0, undefined, 'model');
+    const spyglass = params.item === 'minecraft:spyglass';
+    if (spyglass) {
+      // 透镜偏青，柄身暗棕。按材质明暗向紫色透镜、暖金柄过渡，保留纹理与明暗分区。
+      own.push(materialCopies(THREE, item.holder, material => {
+        const key = material.customProgramCacheKey();
+        const compile = material.onBeforeCompile.bind(material);
+        material.onBeforeCompile = (shader, renderer) => {
+          compile(shader, renderer);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+            vec3 cTool = sRGBTransferOETF(vec4(outgoingLight,1.)).rgb;
+            float lens = smoothstep(.04,.23,cTool.b-cTool.r);
+            float bronze = smoothstep(.05,.29,cTool.r-cTool.b);
+            vec3 violet = vec3(.97,.39,1.04)*(.08+.74*cTool.b);
+            vec3 brass = vec3(1.1,1.23,.91)*cTool+vec3(.056,.058,.032);
+            cTool=mix(mix(cTool,brass,bronze),violet,lens);
+            outgoingLight=sRGBTransferEOTF(vec4(clamp(cTool,0.,1.),1.)).rgb;
+            #include <opaque_fragment>`);
+        };
+        material.customProgramCacheKey = () => key + '|tool-lens';
+      }));
+    }
     const face = fontOf(params.font);
     const value = str(params.title, '');
     const plain = face.family === 'embedded:default' && face.bold && !face.italic && !face.underline && !face.strikethrough && !face.outline && !face.shadow;
@@ -96,12 +118,12 @@ const template: TemplateModule = {
     own.push(tag);
     const base = tint('gold').value;
     for (const [i, factor] of [1.12, .82].entries()) {
-      tag.rect(i, -41, -170.7 + 8.55 * i, 81.35, 8.55);
+      tag.rect(i, -41, -170.7 + 8.55 * i, 81, 8.55);
       tag.color(i, '#' + base.clone().multiplyScalar(factor).getHexString());
     }
     for (let i = 2; i < 6; i++) {
       const vertical = i >= 4;
-      tag.rect(i, i === 5 ? 38.94 : -41, i === 3 ? -154.7 : -170.7, vertical ? 1.41 : 81.35, vertical ? 17.25 : 1.25);
+      tag.rect(i, i === 5 ? 38.59 : -41, i === 3 ? -154.7 : -170.7, vertical ? 1.41 : 81, vertical ? 17.25 : 1.25);
       tag.color(i, i === 2 ? '#FFFF96' : '#FFF39F', i === 2 ? .94 : .69);
     }
     tag.commit();
@@ -127,19 +149,19 @@ const template: TemplateModule = {
       layer.rect(7, left, stripY - 180, width, .91);
       layer.rect(8, left, stripY - 164.95, width, .95);
       layer.rect(9, left + (sign > 0 ? width - 1.35 : 0), stripY - 180, 1.35, 16);
-      const shade = label(`info${i + 1}`, textX + 1.45, textY + 1.4, 1.52, 97.3, '#150C17', 'center');
+      const span = i === 0 ? 95.1 : 96.8;
+      const shade = label(`info${i + 1}`, textX + 1.45, textY + 1.4, 1.49, span, '#150C17', 'center');
       shade.object.position.z = 129;
-      const t = label(`info${i + 1}`, textX, textY, 1.52, 97.3, '#FFF8FD', 'center');
+      const t = label(`info${i + 1}`, textX, textY, 1.49, span, '#FFFFFF', 'center');
       return { layer, shade, t, i };
     });
     return {
       duration: clock.duration,
       cutTime: null,
       update(t) {
-        const {
-          f,
-          visible
-        } = clock.sample(t);
+        const sample = clock.sample(t);
+        const { f } = sample;
+        const visible = sample.visible && curtainVisible(sample.frame);
         const p = pose(f);
         gui.root.visible = visible;
         const lens = forestZoom(f);
@@ -148,12 +170,10 @@ const template: TemplateModule = {
         boundary.top.value = p.top;
         boundary.hole.value = p.hole;
         boundary.arc.value = p.arc;
-        const spyglass = params.item === 'minecraft:spyglass';
-        item.holder.position.set(spyglass ? 9.5 : 6, 180 - p.y, 0);
-        const roll = spyglass ? (p.tilt + 14.35) * Math.PI / 180 : -.3 + .026 * Math.sin(f * .03);
-        item.holder.rotation.set(.11, -.29, roll, 'ZXY');
-        item.pose(1);
-        if (spyglass) item.holder.scale.set(.353, 1.095, 1);
+        const tool = toolPose(f, spyglass);
+        item.holder.position.set(tool.x - 320, 180 - tool.y, 0);
+        item.holder.rotation.set(.11, -.29, tool.roll, 'ZXY');
+        item.holder.scale.set(tool.sx, tool.sy, 1);
         let left = -width / 2;
         for (const [i, { t, w }] of title.entries()) {
           const q = letterPose(f, i, title.length);

@@ -34,11 +34,11 @@ const template: TemplateModule = {
             if(side==0.)discard;
           }
           float value=dot(base.rgb,vec3(.3,.59,.11));
-          vec3 c=mix(vec3(.066,.05,.17),vec3(.86,.82,1.),smoothstep(.065,.83,value));
+          vec3 c=mix(vec3(.148,.123,.304),vec3(1.,.96,1.),smoothstep(.065,.83,value));
           if(base.r>base.b+.19)c=vec3(1.);
-          if(max(abs(uv.x-.5),abs(uv.y-.5))<.03125)c=vec3(.92,.52,.88);
+          if(max(abs(uv.x-.5),abs(uv.y-.5))<.03125)c=vec3(.975,.54,.985);
           if(side>0.)c=mix(vec3(.024,.016,.048),vec3(.004,.002,.012),side/18.);
-          float cut=abs(dot(screen-.5,vec2(277.,222.))-(f-62.)*12.);
+          float cut=abs(dot(screen-.5,vec2(277.,222.))-(f-61.)*15.);
           float flash=1.-smoothstep(33.,71.,cut);
           c+=vec3(1.,.08,.85)*flash+vec3(1.)*(1.-smoothstep(0.,47.,cut));
           gl_FragColor=vec4(c,1.);
@@ -52,14 +52,14 @@ const template: TemplateModule = {
     const line = ctx.text.create({ text: heading || ' ', color: '#EAE5FF', size: 5.15,
       font: { ...titleFont, shadow: false }, align: 'left' });
     const fit = Math.min(1, limit / Math.max(1, line.width));
-    line.object.position.x = -58;
-    line.object.scale.setScalar(fit);
+    line.object.position.x = -57;
+    line.object.scale.set(fit * 1.035, fit * 1.09, 1);
     title.add(line.object);
     if (titleFont.shadow) {
       const shade = s.keep(clipGlyph(ctx, { text: heading || ' ', font: titleFont, size: 5.15, cells: 2,
         top: '#C4A3DE', bottom: '#87789F', shadow: null }));
-      shade.object.position.set(-56 + shade.width * fit / 2, -3, -1);
-      shade.object.scale.setScalar(fit);
+      shade.object.position.set(-55 + shade.width * fit * 1.035 / 2, -3, -1);
+      shade.object.scale.set(fit * 1.035, fit * 1.09, 1);
       shade.setOpacity(.35);
       title.add(shade.object);
     }
@@ -79,7 +79,7 @@ const template: TemplateModule = {
       const plain = value === 42 && !params.numbers;
       const copy = plain ? text : `${text}  ${value}`;
       const chars = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(copy), part => part.segment);
-      const line = s.group(16, 0, 2, row);
+      const line = s.group(16, 1.1, 2, row);
       let width = 0;
       const letters = chars.map((ch, j) => {
         if (!ch.trim()) { width += 5; return null; }
@@ -123,10 +123,21 @@ const template: TemplateModule = {
         item.scale.setScalar(p.scale);
         item.position.set(p.x - 320, 180 - p.y, 0);
         item.rotation.set(p.pitch, p.yaw, p.roll);
+        if (map) {
+          // 对局部轴校正投影，保留物品自身的厚度与旋转。每次都从原始姿态重算。
+          item.matrixAutoUpdate = false;
+          item.updateMatrix();
+          const e = item.matrix.elements;
+          for (const j of [0, 4, 8]) {
+            const x = e[j]!, y = e[j + 1]!;
+            e[j] = p.xx * x - p.xy * y;
+            e[j + 1] = -p.yx * x + p.yy * y;
+          }
+        }
         const bounce = Math.exp(-(((frame - 22) / 8) ** 2));
         title.scale.setScalar(clamp((frame - 6) / 8) * (1 + .1 * bounce));
         title.rotation.z = .045 * bounce;
-        title.position.y = 65 + 5 * bounce;
+        title.position.y = 63.5 + 5 * bounce;
         for (const draw of rows) draw(frame);
         for (const draw of sparks) draw(frame);
       },

@@ -1,7 +1,7 @@
 // C329 三工具并展（docs/templates/tool-triptych.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose } from './layout';
+import { CUES, SEG, TOOL_FIT, pose, sweepAt, triptychDuration } from './layout';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { recipePiece } from '../../_lib/src/recipe-grid';
 import { displayLine } from './display';
@@ -42,8 +42,9 @@ void main(){
  float satin=smoothstep(46.,212.,p.x);
  float left=.60+.22*satin+.33*upper+.13*drift+.19*(1.-flank);
  float arch=exp(-pow(abs(p.x-330.-swell*8.)/(75.+.18*p.y+50.*right),2.));
- float rose=clamp(1.28*arch+.048*drift*satin+.18*right+.052*right*swell+.05*upper*right,0.,1.);
- float foot=smoothstep(125.+6.*right,188.+23.*right-6.*drift,p.y);
+ float rose=clamp(1.28*arch+.022*drift*satin+.12*right+.036*right*swell+.04*upper*right,0.,1.);
+ rose+=.115*right*smoothstep(531.,640.,p.x);
+ float foot=smoothstep(129.+6.*right,189.+20.*right-5.*drift,p.y);
  vec3 pink=sky*vec3(.938,left,.995);
  vec3 c=mix(pink,vec3(.982),rose);
  c=mix(c,vec3(.982),pow(foot,1.74));
@@ -62,17 +63,17 @@ void main(){
    float rim=pow(abs(q.x)/71.5,2.4);
    float shade=exp(-abs(q.x-.44*q.y)*.046);
    float left=1.-smoothstep(-65.,55.,q.x);
-   float l=pow(t,i==1?2.35:2.72);
-   float power=i==1?2.05+.8*rim:i==0?.77+left*(2.03+rim*2.66):.74+.56*rim;
-   vec3 top=i==1?vec3(.012,.012,.014):i==0?vec3(.025,.0007,.032):vec3(.024,.0003,.012);
-   vec3 face=top*(1.-smoothstep(0.,.54,t))+.001+tones[i]*l*power*(1.-.73*shade);
+   float l=pow(t,i==1?2.12:2.72);
+   float power=i==1?2.34+.9*rim:i==0?1.36+left*(.85+rim*1.36):.84+.72*rim;
+   vec3 top=i==1?vec3(.012,.012,.014):i==0?vec3(.019,.0007,.032):vec3(.024,.0003,.022);
+   vec3 face=top*(1.-smoothstep(0.,.54,t))+.001+tones[i]*l*power*(1.-.57*shade);
    if(i==0){
-     face+=vec3(.021,.001,.044)*rim;
-     face+=vec3(.068,.044,.16)*rim*t*left;
+     face+=vec3(.011,.001,.022)*rim;
+     face+=vec3(.022,.018,.075)*rim*t*left;
    }else if(i==1){
      face+=vec3(.008,.077,.091)*t*rim;
-     face+=vec3(.001,.013,.002)*(1.-rim);
-   }else face+=vec3(.015,.002,.006)*rim;
+     face+=vec3(.012,.013,.004)*(1.-rim);
+   }else face+=vec3(.015,.002,.016)*rim+vec3(.003,.004,.016)*t;
    c=face;
  }
  gl_FragColor=vec4(c,opacity);
@@ -87,6 +88,7 @@ const template: TemplateModule = {
       THREE
     } = ctx;
     const clock = recipeClock(ctx, SEG);
+    const duration = triptychDuration(clock.duration);
     CUES.forEach((at, i) => clock.cue(at, i === 0 ? 'sound' : `sound${i + 1}`));
     const fit = Math.min(stage.width / 640, stage.height / 360) * num(params.scale, 1);
     const gui = createGui(ctx, 1);
@@ -176,22 +178,41 @@ const template: TemplateModule = {
     // 底色先于遮罩绘制，孔中保留底色，圆幕外仍然透明。
     bg.material.transparent = false;
     // 雾在物品之前遮住展板的下端，孔中仍能看到底色，圆幕以外不着色。
+    const sweeps = new Float32Array(3);
     const fog = shaderQuad(ctx, {
       renderOrder: 500,
-      uniforms: { frame, radius: a, fit: { value: fit }, mist: tint('mist') },
+      uniforms: {
+        frame, radius: a, fit: { value: fit }, mist: tint('mist'),
+        cards: { value: cards }, holes: { value: holes }, sweeps: { value: sweeps },
+        highlights: { value: [1, 2, 3].map(i => tint(`color${i}`).value) },
+      },
       fragment: `varying vec2 vPos, vUv;
+        ${dissolve}
+        uniform float sweeps[3];
+        uniform vec3 highlights[3];
         uniform float frame,radius,fit;
         uniform vec3 mist;
         void main(){
           if(length(vec2(vUv.x,1.-vUv.y)*vec2(640.,360.)-vec2(318.8,179.))>=radius)discard;
           vec2 p=vPos/fit*vec2(1.,-1.)+vec2(320.,180.);
           float centre=exp(-pow(abs(p.x-321.)/99.,3.));
-          float edge=mix(251.,262.,smoothstep(30.,82.,frame))+centre*2.;
-          float veil=smoothstep(edge,edge+38.+21.*centre,p.y);
+          float edge=mix(253.,259.,smoothstep(30.,82.,frame))+centre*2.;
+          float veil=smoothstep(edge,edge+47.+15.*centre,p.y);
           float light=exp(-pow(abs(p.x-376.)/102.,2.))*smoothstep(213.,271.,p.y);
           vec3 fog=mix(vec3(.982),mist,light*(1.-.65*smoothstep(272.,330.,p.y)));
           fog=mix(fog,vec3(.04,1.,1.),centre*.93*exp(-pow(abs(p.y-275.)/29.,2.)));
-          gl_FragColor=vec4(fog,veil);
+          // 斜扫光同时越过展板和物品，雾层仍在最前，空洞处不能补色。
+          vec3 lit=vec3(0.);
+          float shine=0.;
+          for(int i=0;i<3;i++){
+            vec2 q=localCard(p,i);
+            if(abs(sweeps[i])>220.||abs(q.x)>71.5||q.y< -126.||q.y>142.-abs(q.x)*.76||opening(p,i))continue;
+            float d=(q.x-.53*q.y-sweeps[i])/73.;
+            shine=.34*exp(-d*d)*(1.-smoothstep(165.,220.,abs(sweeps[i])));
+            lit=mix(highlights[i],vec3(1.),.46);
+          }
+          float alpha=veil+shine*(1.-veil);
+          gl_FragColor=vec4((fog*veil+lit*shine*(1.-veil))/max(alpha,.00001),alpha);
           #include <colorspace_fragment>
         }`
     });
@@ -204,12 +225,28 @@ const template: TemplateModule = {
       gui.put(holder, x - 320, 0, 0);
       const item = await recipePiece(ctx, gui, `item${i + 1}`, 0, 0, i === 1 ? 163 : 162, 0, undefined, 'model');
       const reference = params[`item${i + 1}`] === ['minecraft:iron_sword', 'minecraft:bow', 'minecraft:crossbow'][i];
-      const roll = reference ? [1.32, 1.32, 2.16][i]! : i === 1 ? 1.16 : 1.44;
+      const fit = TOOL_FIT[i]!;
+      const roll = reference ? fit.roll : i === 1 ? 1.16 : 1.44;
+      const mount = new THREE.Group();
+      if (reference) {
+        mount.scale.set(fit.width, fit.height, 1);
+        mount.position.set(fit.x, -fit.y, 0);
+        const [red, green, blue] = fit.light;
+        item.holder.traverse(node => {
+          if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshBasicMaterial && node.material.map) {
+            const { color } = node.material;
+            color.r *= red;
+            color.g *= green;
+            color.b *= blue;
+          }
+        });
+      }
       item.holder.rotation.set([.1, .23, .15][i]!, [-.22, .29, -.28][i]!, roll, 'ZXY');
-      item.holder.position.y = reference ? [2, -11, -8][i]! : -10;
+      item.holder.position.y = reference ? 0 : -10;
       const first = label(`label${i + 1}`, 320, 75, 10, [62, 44, 28][i]!, '#FFFFFF');
       const second = label(`name${i + 1}`, 320, 89.5, 13, [64, 43, 64][i]!, '#FFFFFF', 'bold');
-      holder.add(item.holder, first.object, second.object);
+      mount.add(item.holder);
+      holder.add(mount, first.object, second.object);
       return {
         holder,
         item,
@@ -220,13 +257,12 @@ const template: TemplateModule = {
       };
     }));
     return {
-      duration: clock.duration,
+      duration,
       cutTime: null,
       update(t) {
-        const {
-          f, frame: whole,
-          visible
-        } = clock.sample(t);
+        const { f, frame: whole, visible: withinClock } = clock.sample(t);
+        const visible = withinClock && (duration - t) * stage.fps > .5;
+        mask.visible = visible;
         const p = pose(f);
         gui.root.visible = visible;
         frame.value = f;
@@ -251,6 +287,7 @@ const template: TemplateModule = {
           i
         } of plates) {
           const q = pose(f, i);
+          sweeps[i] = sweepAt(f, i);
           cards[i]?.set(q.y, q.roll, q.tile);
           holes[i]!.set(q.inner, q.outer);
           holder.position.y = -q.y;

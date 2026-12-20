@@ -1,6 +1,6 @@
 // C192 任务收件格，参考片 31 的帧号，从零开始。坐标以 640 × 360 左上角为原点。
 import { lerpKeys } from '../../_lib/src/ref-track';
-export const SEG = { inStart: 1, inEnd: 84, outStart: 186, outEnd: 237 };
+export const SEG = { inStart: 1, inEnd: 84, outStart: 186, outEnd: 236 };
 export const CUES = [17, 216] as const;
 
 // 第 13–25 帧同时可见两个左沿。按上边的黑线量底板，按中间的黑线量图标格。
@@ -27,4 +27,27 @@ export function pose(f: number) {
   const iconY = lerpKeys([[13, 2], [17, 5], [20, 5], [25, 3], [30, 1], [40, -1], [48, -2]], f);
   const y = lerpKeys([[41, 54], [46, 40], [47, 37.5], [48, 34], [51, 23], [52, 20], [54, 16], [57, 13], [60, 11], [62, 11]], f);
   return { x, panel, scale, pop, icon, iconX, iconY, y };
+}
+
+// 字头沿水平基线落定。以字序计时，空格也占一拍，末字在第 40 帧仍略高。
+export function titleLetter(f: number, index: number) {
+  const lag = 13 + index * 3 - f;
+  return {
+    rise: lerpKeys([[0, 0], [5, .55], [8, 2.8], [11, 6], [14, 11], [18, 19], [22, 27]], lag),
+    scale: lerpKeys([[0, 1], [6, .97], [11, .8], [15, .55], [22, 0]], lag)
+  };
+}
+
+// 参考是自制的半颗心。只调整本机红石的投影比例、落点和底影，不改物品贴图。
+export function itemPose(p: ReturnType<typeof pose>, redstone: boolean) {
+  const x = p.iconX / p.scale + (redstone ? -2.3 : 6) * p.icon;
+  const y = p.iconY + (redstone ? .3 : 0) * p.icon;
+  return {
+    x, y,
+    sx: redstone ? .94 : 1,
+    sy: redstone ? 1.24 : 1,
+    // 影心用格子自身坐标。弹开时格子和物品的缩放并不同步。
+    shadowX: (x + 3 * p.icon) / Math.max(.01, p.pop) - 32,
+    shadowY: (y + 2 * p.icon) / Math.max(.01, p.pop)
+  };
 }

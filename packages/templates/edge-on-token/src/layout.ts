@@ -1,95 +1,64 @@
-// C119 薄刃翻面的纯函数（docs/templates/edge-on-token.md）。
-// 全部按参考片的帧号逐帧量（60 fps，281 帧；和第 0 帧做差，按像素的二阶矩求主轴角度和长短轴）：
-// 第 2 帧冒出来、竖着；长大时顺时针转，第 12 帧正竖、第 40 帧前后偏右约 21°，第 44 帧冲到 1.15 倍、第 72 帧回到原大；
-// 停留时角度在 19–21° 之间慢慢摆（第 60–84 帧一道白光从下端扫到上端）；第 216–236 帧胀到 1.07 倍，之后一边缩小一边转成侧面（宽比长缩得快），第 261 帧不见。
+// C119。参考 8 在 640 × 360 的投影，帧号从零开始。长度沿剑身量，中心取两端之间的中点。
+import { lerpKeys, refFrameAt, timeAtRef, type Keys } from '../../_lib/src/ref-track';
 import type { Windows } from '../../_lib/src/timing';
 
-/** 参考片三段的分界（帧号） */
-const REF_IN_START = 1;
-const REF_IN_END = 72;
-const REF_OUT_START = 216;
-const REF_OUT_END = 262;
+export const SEG = { inStart: 1, inEnd: 72, outStart: 216, outEnd: 279 };
+export const LENGTH = 229;
+export const GUARD_WIDTH = 120;
 
-/** 稳住时剑的主轴长占画高的比例（参考片 657 / 1080） */
-export const LENGTH_RATIO = 657 / 1080;
-/** 物体中心相对画面中心的偏移（设计单位，+y 向上；参考片质心在 (966, 580)） */
-export const CENTER_OFFSET: readonly [number, number] = [6, -40];
-
-type Keys = readonly (readonly [number, number])[];
-
-/** 缩放（帧号，倍数；按主轴长 / 657） */
 const SCALE_KEYS: Keys = [
-  [1.5, 0], [2, 0.033], [4, 0.215], [6, 0.4], [8, 0.537], [10, 0.62], [12, 0.69], [14, 0.76], [16, 0.82], [18, 0.87],
-  [20, 0.92], [22, 0.96], [24, 1], [26, 1.03], [28, 1.05], [30, 1.08], [32, 1.1], [34, 1.11], [36, 1.125], [38, 1.134],
-  [40, 1.14], [44, 1.149], [46, 1.148], [48, 1.138], [50, 1.12], [52, 1.1], [54, 1.087], [56, 1.07], [58, 1.055], [60, 1.04],
-  [62, 1.03], [64, 1.02], [66, 1.012], [68, 1.008], [72, 1], [216, 1], [220, 1.009], [224, 1.018], [228, 1.034], [232, 1.053],
-  [236, 1.07], [240, 1.064], [244, 1.036], [246, 1.01], [248, 0.976], [250, 0.925], [252, 0.865], [254, 0.796], [256, 0.709],
-  [258, 0.539], [260, 0.175], [261, 0],
+  [1.5, 0], [2, .033], [3, .104], [4, .197], [5, .299], [6, .385], [7, .456], [8, .522],
+  [10, .629], [12, .712], [14, .776], [16, .845], [18, .89], [20, .938], [22, .978],
+  [24, 1.01], [26, 1.037], [28, 1.062], [30, 1.082], [32, 1.098], [36, 1.123],
+  [40, 1.139], [44, 1.149], [46, 1.146], [48, 1.132], [50, 1.113], [52, 1.094],
+  [56, 1.062], [60, 1.037], [64, 1.018], [68, 1.009], [72, 1], [216, 1],
+  [220, 1.01], [224, 1.02], [228, 1.037], [232, 1.054], [236, 1.07], [240, 1.062],
+  [244, 1.033], [246, 1.004], [248, .971], [250, .924], [252, .86], [253, .818],
+  [254, .776], [255, .722], [256, .655], [257, .577], [258, .475], [259, .342], [260, .149], [261, 0],
 ];
-/** 剑身偏离竖直的角度（帧号，度，顺时针为正） */
 const TILT_KEYS: Keys = [
-  [2, -30], [4, -23], [6, -17], [8, -10.6], [10, -4.4], [12, 0], [14, 5.6], [16, 7.6], [18, 10.2], [20, 12.5], [22, 14.6],
-  [24, 16], [26, 17.5], [28, 18.6], [30, 19.5], [32, 20.1], [36, 20.7], [40, 21.2], [50, 21.6], [60, 20.9], [80, 20.2],
-  [100, 19.8], [120, 19.2], [140, 18.7], [160, 18.8], [180, 19.1], [200, 19.3], [220, 19.4], [240, 20.3], [250, 22.9],
-  [256, 25.5], [258, 26.1], [261, 26.5],
+  [2, -24.5], [4, -22.16], [6, -17], [8, -10.87], [10, -4.82], [12, 0], [14, 4.72],
+  [16, 8.12], [18, 10.7], [20, 12.86], [22, 14.74], [24, 16.12], [28, 18.15], [32, 19.53],
+  [36, 20.43], [40, 21.2], [46, 21.11], [60, 20.74], [72, 20.7], [90, 20.19],
+  [110, 19.46], [130, 18.79], [140, 18.73], [160, 18.91], [180, 19.35], [210, 19.89],
+  [230, 20], [240, 20.12], [244, 20.74], [248, 22.09], [252, 23.59], [256, 25.46], [258, 26.14], [260, 25.3],
 ];
-/** 退出时转成侧面：宽度倍数（帧号，倍数；按短轴 / 长轴相对停留时的 0.464） */
+// 按短轴与长轴之比换算。初露和消失前都只见薄边，f14 护手比停留时更正对镜头。
 const TURN_KEYS: Keys = [
-  [244, 1], [246, 0.955], [248, 0.94], [250, 0.9], [252, 0.84], [254, 0.71], [256, 0.5], [258, 0.31], [261, 0.25],
+  [2, .14], [3, .395], [4, .536], [5, .715], [6, .87], [7, 1], [8, 1.057], [10, 1.136],
+  [12, 1.183], [14, 1.195], [16, 1.165], [20, 1.142], [24, 1.1], [28, 1.068],
+  [32, 1.032], [36, 1.012], [44, 1], [236, 1], [240, .987], [244, .964], [248, .915],
+  [250, .86], [252, .807], [254, .711], [255, .652], [256, .583], [257, .486], [258, .372], [259, .19], [260, .16],
 ];
+const X: Keys = [[2, 324], [6, 322], [11, 321.7], [20, 322.7], [32, 321.9], [46, 321.2],
+  [60, 321.9], [72, 323.1], [92, 324.8], [110, 324], [135, 322.8], [180, 322.6],
+  [210, 325], [228, 326.1], [244, 325], [256, 324.9], [258, 324.4], [260, 322]];
+const Y: Keys = [[2, 174.5], [6, 177.8], [8, 180.4], [12, 182.5], [16, 184], [20, 185.4],
+  [30, 186.5], [44, 187.4], [60, 186.6], [80, 186.3], [120, 185.3], [165, 186.6],
+  [180, 186.4], [210, 184.7], [230, 184.8], [236, 185.6], [244, 185], [250, 183.2], [256, 179.5], [258, 177.67], [259, 176.73], [260, 176.2]];
 
-function lerpKeys(keys: Keys, x: number): number {
-  if (x <= keys[0]![0]) return keys[0]![1];
-  for (let i = 1; i < keys.length; i++) {
-    const [x1, y1] = keys[i]!;
-    if (x <= x1) {
-      const [x0, y0] = keys[i - 1]!;
-      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
-    }
-  }
-  return keys[keys.length - 1]![1];
+export const refFrame = (t: number, win: Windows) => refFrameAt(t, win, SEG);
+export const fromRef = (f: number, win: Windows) => timeAtRef(f, win, SEG);
+export const popStart = (win: Windows) => fromRef(1.5, win);
+
+// 原版图标转正后，护手跨半条对角线。投影宽度同时含正面和侧壁，不能直接把它当成余弦。
+export function bladeYaw(width: number, thickness: number) {
+  const face = 1.25 / Math.SQRT2;
+  const side = thickness / 16;
+  const projected = width * GUARD_WIDTH * Math.SQRT2 / LENGTH;
+  const yaw = Math.atan2(side, face) + Math.acos(Math.min(1, projected / Math.hypot(face, side)));
+  return Math.min(Math.PI / 2, yaw);
 }
 
-/** 这一刻对应参考片的帧号（三段各自线性换算） */
-export function refFrame(t: number, win: Windows): number {
-  if (t <= win.in.end) return REF_IN_START + ((t - win.in.start) / (win.in.end - win.in.start)) * (REF_IN_END - REF_IN_START);
-  if (t <= win.out.start) {
-    const hl = win.out.start - win.in.end;
-    return hl > 0 ? REF_IN_END + ((t - win.in.end) / hl) * (REF_OUT_START - REF_IN_END) : REF_IN_END;
-  }
-  return REF_OUT_START + ((t - win.out.start) / (win.out.end - win.out.start)) * (REF_OUT_END - REF_OUT_START);
-}
-
-/** 参考片的帧号换成这一次的时刻 */
-export function fromRef(f: number, win: Windows): number {
-  if (f <= REF_IN_END) return win.in.start + ((f - REF_IN_START) / (REF_IN_END - REF_IN_START)) * (win.in.end - win.in.start);
-  if (f <= REF_OUT_START) return win.in.end + ((f - REF_IN_END) / (REF_OUT_START - REF_IN_END)) * (win.out.start - win.in.end);
-  return win.out.start + ((f - REF_OUT_START) / (REF_OUT_END - REF_OUT_START)) * (win.out.end - win.out.start);
-}
-
-export interface Pose {
-  /** 整体缩放（0 = 不见） */
-  scale: number;
-  /** 偏离竖直的角度（度，顺时针为正） */
-  tilt: number;
-  /** 侧向的宽度倍数（1 = 正面，越小越接近侧面） */
-  width: number;
-  /** 高光带沿长轴的位置（第 60–84 帧从下端扫到上端；其余时候没有） */
-  sheen?: number | undefined;
-}
-
-/** t 时刻的姿态；overshoot 按参考片的 0.149 为 1 倍伸缩冲过头的部分 */
-export function poseAt(t: number, win: Windows, overshoot: number): Pose {
-  if (t <= win.in.start || t >= win.out.end) return { scale: 0, tilt: 0, width: 1 };
+export function poseAt(t: number, win: Windows, overshoot: number) {
   const f = refFrame(t, win);
-  const s = lerpKeys(SCALE_KEYS, f);
+  const s = t <= win.in.start || t >= win.out.end || f >= 261 - 1e-8 ? 0 : lerpKeys(SCALE_KEYS, f);
   return {
-    scale: s > 1 ? 1 + (s - 1) * (overshoot / 0.149) : s,
+    x: lerpKeys(X, f), y: lerpKeys(Y, f),
+    scale: s > 1 ? 1 + (s - 1) * (overshoot / .149) : s,
     tilt: lerpKeys(TILT_KEYS, f),
     width: lerpKeys(TURN_KEYS, f),
-    sheen: f >= 60 && f <= 84 ? -1.3 + (2.6 * (f - 60)) / 24 : undefined,
+    // 反光自上而下经过护手，约 f100 到达柄部，f145 到达柄尾。
+    sheen: lerpKeys([[1, .76], [40, .48], [70, .345], [100, .205], [125, .1], [145, .035], [195, -.14]], f),
   };
 }
-
-/** 冒出来的时刻（音效挂在这里） */
-export const popStart = (win: Windows): number => fromRef(1.5, win);

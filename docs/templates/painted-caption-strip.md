@@ -30,3 +30,11 @@ draft1 实拍 218 帧，基于原片的 216 个同帧对照有 63 帧触发检�
 ## English
 
 Reference 46 has 216 frames including both endpoints. The centered plate opens horizontally and reaches full width near frame 54. The letters finish spreading near frame 75. A white highlight crosses the caption from right to left around frames 108–116. The plate retains its height during the closing motion. Change the text, font, gradient endpoints, plate color, shadow, timing, motion blur and audio. The cool preset uses #92AADD and #91E4C6. The first capture was two frames too long and compressed the plate vertically. The new font treatment and timing await a fresh capture.
+
+## 2026-12-19 原版资源逐帧返修
+
+参考、R1 各 216 帧，按解码序号逐帧比较。旧 `frames.json` 整幅 MAE 均值 0.82630，峰值 0.99806（f62），固定区 184 帧超限。f9 原片识别到 [319,157,322,200)，实拍到 f10 才过阈值，窄签中心改为右移约半像素，f22 回正。f206 原片 x247–393，实拍 x248–392，保留已有收缩时间和高度。
+
+f150 原片和实拍底签空白处 (167,177) 都为 RGB (89,89,89)，整块主体中位 RGB 却分别为 (90,89,90) 和 (99,98,99)。放大可见 m 中竖提前断掉、t 横笔偏低、字影偏浅。因此仅对运行时字体作字腔和中竖适配，修正半覆盖外沿、上沿反光、硬影与柔影，保留 56% 底签。前半句略提前长出。新增专测检查窄签、居中时间和中竖。字体笔形、扫光和 f9 的阈值事件尚待新实拍。
+
+The 216-frame first capture crossed the opening threshold a frame late. The revision shifts the narrow plate, preserves the center stroke of a wide lowercase m and darkens the letter shadows. New capture is pending.

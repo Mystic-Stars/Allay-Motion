@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { bottomAt, captionBox, SEG } from './layout';
+import { bottomAt, captionBox, ICON_SIZE, LETTER_SIZE, SEG, WORD_SPACE } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -14,19 +14,30 @@ const template: TemplateModule = {
     const handle = await ctx.resources.item(str(params.icon, 'minecraft:diamond'));
     const icon = handle.single({ view: 'gui' });
     const line = str(params.line, '').trim();
-    const text = line ? ctx.text.create({ text: line, size: 3.43, font: { ...fontOf(params.font), shadow: true }, align: 'left' }) : null;
-    const box = captionBox(text?.width ?? 0, num(params.gap, 10));
+    const font = { ...fontOf(params.font), shadow: true };
+    let width = 0;
+    const words = line.split(/( +)/u).flatMap((word) => {
+      if (!word.trim()) {
+        width += word.length * WORD_SPACE;
+        return [];
+      }
+      const text = ctx.text.create({ text: word, size: LETTER_SIZE, font, align: 'left' });
+      const x = width;
+      width += text.width;
+      return [{ object: text.object, x }];
+    });
+    const box = captionBox(width, num(params.gap, 10));
     const fit = Math.min(3 * num(params.scale, 1), stage.width * 0.82 / box.width);
     const geometry = new THREE.PlaneGeometry(box.width, 47);
     const material = new THREE.MeshBasicMaterial({ color: 0x080808, transparent: true, opacity: 0.83, depthWrite: false });
     const mat = new THREE.Mesh(geometry, material);
     mat.position.set(box.width / 2, 23.5, -36);
     icon.position.set(box.iconX, 23.5, 0);
-    icon.scale.setScalar(box.size * 0.96);
+    icon.scale.setScalar(ICON_SIZE);
     root.add(mat, icon);
-    if (text) {
-      text.object.position.set(box.x - 4, 23.5, 1);
-      root.add(text.object);
+    for (const { object, x } of words) {
+      object.position.set(box.x + x, 23.5, 1);
+      root.add(object);
     }
     root.scale.setScalar(fit);
     if (typeof params.sound === 'string') for (const f of [15, 381]) ctx.audio.cue(params.sound, timeAtRef(f, win, SEG), { gain: num(params.volume, 0.3) });

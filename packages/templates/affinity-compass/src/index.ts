@@ -4,8 +4,8 @@ import { caption } from './caption';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { dialAt, ease, LOCK, meterMode, NEEDLE, openingAt, SEG, slideAt, slotAt, sweepAt, wheelAt } from './layout';
-import { FRAME, METER, REVEAL, RINGS, VERTEX, WALL } from './surface';
+import { dialAt, ease, jewelAt, LOCK, meterMode, NEEDLE, revealAt, SEG, slideAt, slotAt, sweepAt, wheelAt } from './layout';
+import { FRAME, HUB_LIGHT, METER, REVEAL, RINGS, VERTEX, WALL } from './surface';
 
 type Material = InstanceType<SetupContext['THREE']['Material']>;
 type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
@@ -68,7 +68,8 @@ const template: TemplateModule = {
     }
     const slide = { value: 0 }, opening = { value: 0 }, zoom = { value: 1 };
     const focus = { value: 0 }, blur = { value: 0 }, angle = { value: 0 };
-    const surface = { slide, opening, zoom, focus, aspect: { value: aspect } };
+    const leading = { value: 0 };
+    const surface = { leading, slide, opening, zoom, focus, aspect: { value: aspect } };
     const mask = plane(scene, stage.width, stage.height, 1600, REVEAL, surface, -200, true);
     const wall = plane(scene, stage.width, stage.height, -1800, WALL, surface, -100);
     const actions: ((f: number) => void)[] = [];
@@ -115,11 +116,19 @@ const template: TemplateModule = {
       const center = await item('item');
       center.position.set(0, 1, 5);
       center.scale.set(78, 78, 8);
+      if (text('item') === 'minecraft:gray_concrete') {
+        const light = plane(wheel, 78, 78, 11, HUB_LIGHT, {}, 1);
+        light.position.y = 1;
+      }
       for (let i = 0; i < 8; i++) {
         const lit = { value: 0 }, soft = { value: 0 };
         const frame = plane(wheel, 82, 82, 0, FRAME, { focus: lit, blur: soft }, -5);
         const icon = await item(`slot${i + 1}`);
         const copies = keep(lens(ctx, icon, lit, soft));
+        const jewel = i === 0 && text('slot1') === 'minecraft:diamond';
+        const mount = new THREE.Group();
+        wheel.add(mount);
+        mount.add(icon);
         actions.push(f => {
           copies.syncOpacity();
           const s = slotAt(f, i);
@@ -128,7 +137,9 @@ const template: TemplateModule = {
           frame.position.set(s.x, -s.y, 0);
           frame.rotation.z = -s.tilt;
           frame.scale.setScalar(s.size / 72);
-          icon.position.set(s.x, -s.y, 5);
+          const pose = jewel ? jewelAt(f) : null;
+          mount.position.set(s.x + (pose?.x ?? 0), -s.y + (pose?.y ?? 0), 5);
+          mount.scale.set(pose?.width ?? 1, pose?.height ?? 1, 1);
           icon.rotation.z = -s.icon;
           icon.scale.set(s.size * .68, s.size * .68, 6);
         });
@@ -157,12 +168,14 @@ const template: TemplateModule = {
       duration: win.duration, cutTime: null,
       update(t) {
         const f = refFrameAt(t, win, SEG);
-        const on = Math.min(t, win.duration - t) * stage.fps > .5 && (meter || f > 6) && f < 277;
+        const reveal = revealAt(f);
+        const on = Math.min(t, win.duration - t) * stage.fps > .5 && (meter ? f < 277 : reveal.visible);
         root.visible = mask.visible = wall.visible = on;
         if (!on) return;
         slide.value = slideAt(f) / 960;
         root.position.x = -stage.width * slide.value;
-        opening.value = meter ? 1.3 : openingAt(f);
+        leading.value = meter ? 0 : reveal.leading;
+        opening.value = meter ? 1.3 : reveal.opening;
         for (const draw of actions) draw(f);
       },
       dispose() { for (const o of owned) o.dispose(); },

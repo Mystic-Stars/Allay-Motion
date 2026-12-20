@@ -24,18 +24,18 @@ const fragmentShader = `
     vec3 rgb;
     float opacity = 1.;
     if (edge > 0. || min(q.x,q.y) > -2.9) {
-      vec2 w = 1. / (1. + exp(q / 8.1));
+      vec2 w = 1. / (1. + exp((q - 1.05) / 7.3));
       opacity = w.x * w.y;
-      rgb = vec3(22., 20., 56.);
-    } else if (edge > -2.55) {
-      rgb = vec3(19., 4., 38.);
-    } else if (edge > -5.55) {
-      rgb = vec3(45., 0., 147.);
+      rgb = vec3(23., 19., 57.);
+    } else if (edge > -6.25) {
+      float stripe = smoothstep(-6.25, -4.65, edge) * (1. - smoothstep(-3.25, -1.65, edge));
+      rgb = mix(vec3(22., 5., 39.), vec3(46., 0., 144.), stripe);
+      rgb += vec3(8., 4., 11.) * (1. - smoothstep(-6.25, -5., edge));
     } else {
       vec2 uv = (p - labelCenter) / glowSize * vec2(1., -1.) + .5;
       float light = texture2D(glow, uv).r;
       float rim = exp((edge + 5.55) / 12.);
-      rgb = paper + vec3(-2., 0., 21.) * rim + light * vec3(180., 181., 171.);
+      rgb = paper + vec3(0., 1., 20.) * rim + light * vec3(193., 172., 158.);
     }
     gl_FragColor = sRGBTransferEOTF(vec4(min(rgb / 255., vec3(1.)), opacity));
     #include <colorspace_fragment>
@@ -52,10 +52,12 @@ const chainShader = `
     float ax = abs(x);
     float a = 1.;
     vec3 rgb;
-    if (ax < .5 && (y < 1. || y >= 4.)) {
-      rgb = y < 1. || y >= 5. ? vec3(48., 59., 101.) : vec3(72., 86., 124.);
-    } else if (ax < 1.5 && y < 4. && (ax >= .5 || y < 1. || y >= 3.)) {
-      rgb = x > .5 || y >= 3. ? vec3(86., 101., 140.) : vec3(68., 80., 119.);
+    // 沿板顶往上依次是空心环的上半段、侧环、下一枚空心环。
+    if (ax < .5 && y >= 3. && y < 6.) {
+      rgb = y < 5. ? vec3(48., 59., 101.) : vec3(72., 86., 124.);
+    } else if (ax < 1.5 && y < 4. && (ax >= .5 || y < 1.)) {
+      rgb = ax < .5 ? vec3(82., 96., 138.) :
+        (y >= 3. ? vec3(68., 80., 119.) : vec3(47., 59., 100.));
     } else {
       a = .29 * exp(-.092 * x * x);
       rgb = vec3(28., 51., 126.);
@@ -116,7 +118,7 @@ const template: TemplateModule = {
         root.visible = pose.visible && Math.min(t, win.duration - t) * stage.fps > 0.5;
         plate.position.set(pose.x, -pose.top - BOARD.height / 2 * pose.scale, 0);
         plate.scale.setScalar(pose.scale);
-        label.center.y = -0.35 - pose.labelOffset;
+        label.center.y = -0.56 - pose.labelOffset;
         label.group.position.set(label.center.x, label.center.y, 2);
         for (const { chain, side, lengthPx } of chains) {
           const { dx, dy, x, y } = suspension(pose, width, side);
@@ -129,7 +131,7 @@ const template: TemplateModule = {
         }
       },
       dispose() {
-        label.glow.dispose();
+        label.dispose();
         geometry.dispose();
         material.dispose();
         link.dispose();

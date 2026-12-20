@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.milestone-shelves",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "里程碑陈列格",
     "en": "Milestone shelves"
@@ -48,6 +48,21 @@
     }
   ],
   "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
     {
       "key": "slots",
       "type": "integer",
@@ -243,7 +258,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 1.242,
+      "default": 1.2333333333333334,
       "min": 0.3,
       "max": 4
     },
@@ -267,7 +282,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 1.317,
+      "default": 1.6666666666666667,
       "min": 0.3,
       "max": 4
     },

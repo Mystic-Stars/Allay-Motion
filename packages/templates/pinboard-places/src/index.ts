@@ -3,9 +3,8 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { flatPaper } from '../../_lib/src/flat-paper';
-import { island } from '../../_lib/src/island';
-import { SEG, contact, pose, pinLabels, pinDrop, pinAlpha } from './layout';
+import { pinboardPaper } from './paper';
+import { SEG, contact, pageVisible, pose, pinLabels, pinDrop, pinAlpha } from './layout';
 
 const palette = ['#FBD737', '#FCFCFB', '#0DF600', '#F60000', '#00C3F9'];
 
@@ -14,8 +13,8 @@ const template: TemplateModule = {
     const { params: p, stage } = ctx;
     const d = refDurations(SEG);
     const win = overlayWindows(stage.fps, num(p.inDuration, d.inDuration), num(p.hold, d.hold), num(p.outDuration, d.outDuration));
-    const sheet = await flatPaper(ctx, island);
-    const { u, unit } = sheet;
+    const sheet = await pinboardPaper(ctx);
+    const { pan, unit } = sheet;
     const gui = createGui(ctx, 1);
     gui.root.scale.setScalar(unit);
     const extra = Math.max(0, stage.height / (2 * unit) - 180);
@@ -40,7 +39,7 @@ const template: TemplateModule = {
       const scale = Math.min(1, 86 / Math.max(1, width), 11 / Math.max(1, text.height));
       text.object.scale.set(.953 * scale, scale, 1);
       gui.put(text.object, slot.x + .55 * scale, slot.y, 4);
-      const baseline = slot.y + .7 * scale;
+      const baseline = slot.y + .48 * scale;
       const marker = gui.quads(6, null, 1);
       const black = '#000000';
       // 各段不相互覆盖，淡入期间不会因同一处混合两次而出现深色重边。
@@ -53,7 +52,7 @@ const template: TemplateModule = {
       rect(2, pin.x + 5.4, pin.y, 3.6, 18, black);
       rect(3, pin.x, pin.y, 7.2, 18, palette[i]!);
       rect(4, pin.x, pin.y + 12.6, 7.2, 7.2, black);
-      if (text.width) rect(5, slot.x, slot.y, width * scale + 8, 12, black, .93);
+      if (text.width) rect(5, slot.x, slot.y, width * scale + 8, 12, black, .96);
       else marker.hide(5);
       marker.commit();
       return { text, marker, baseline };
@@ -62,10 +61,11 @@ const template: TemplateModule = {
       duration: win.duration,
       update(t) {
         const f = refFrameAt(t, win, SEG);
-        gui.root.visible = sheet.mesh.visible = t > win.in.start && t < win.out.end;
+        const frame = refFrameAt(Math.round(t * stage.fps) / stage.fps, win, SEG);
+        gui.root.visible = sheet.mesh.visible = pageVisible(frame) && Math.min(t, win.duration - t) * stage.fps > .5;
         const { y } = pose(f);
         const paperY = y + extra * Math.max(0, (y - 45) / 280);
-        u.uPan.value.y = paperY;
+        pan.value = paperY;
         gui.root.position.y = -unit * paperY;
         labels.forEach(({ text, marker, baseline }, i) => {
           const dy = pinDrop(f, i);

@@ -77,13 +77,13 @@ void main(){
   }
   // 下段受潮，色深且有颗粒。卷口和端头的颜色独立于地图贴图。
   if(tube+chip*.44<0.){
-    float damp=smoothstep(-50.,65.,p.y+(noise-.5)*82.);
+    float damp=smoothstep(-62.,48.,p.y+(noise-.5)*95.);
     float light=1.-.82*pow(abs(2.*dx/uRoll-1.),1.55);
     float blot=fbm(cell*.12,28u);
     light*=mix(.79+.34*noise+.06*grit,.10+.68*noise+.64*blot+.1*grit,damp);
     light*=1.-.54*damp*smoothstep(.45,.73,blot);
     if(tube+chip*.44> -3.||abs(p.y)>137.)light*=.22;
-    result=vec4(vec3(.49,.31,.148)*light,1.);
+    result=vec4(vec3(.432,.263,.115)*light,1.);
   }
   gl_FragColor=result;
 }`;

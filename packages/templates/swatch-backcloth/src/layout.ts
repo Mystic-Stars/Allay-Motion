@@ -1,7 +1,7 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 参考片 121，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 4, inEnd: 34, outStart: 325, outEnd: 336 };
+export const SEG = { inStart: 1, inEnd: 34, outStart: 325, outEnd: 361 };
 export const CUT = 180;
 
 // 下沿只负责裁切。木纹始终绕画面中心转动，满幕时纹理仍在反向回摆。
@@ -12,7 +12,7 @@ const DROP = [
   [30,234.6],[31,262.3],[32,294.6],[33,333.5],[34,379],
 ] as const;
 // 进入时高度差仅半像素也会把浅斜边的交点推移约九像素。按横向交点反推高度。
-const CORNER = [[5,0],[6,.47],[7,.42],[8,.42],[9,.21],[10,.105],[11,.21],[12,.052],[13,0]] as const;
+const CORNER = [[4,0],[5,.32],[6,.47],[7,.42],[8,.42],[9,.21],[10,.105],[11,.21],[12,.052],[13,0]] as const;
 // 分别拟合裁边和板缝。高速退出时右侧有半透明拖尾，木板本身的相位仍可由中部板缝定位。
 const EDGE = [[325.25,640],[326,637],[327,629.5],[328,617],[329,597.4],[330,567.4],
   [330.75,536.5],[331,522.9],[331.75,477],[332,455.2],[332.75,387],[333,350.5],
@@ -36,6 +36,8 @@ const fallPhase = [[-.5,-.5],[-.25,-.2],[-.125,-.12],[0,-.016],[.125,.123],[.25,
 
 // 标准快门的子帧间距为 1/16 帧。沿边线积分，短快门不跨帧心，单次预览保持硬边。
 export function exposureBand(f: number, center: number, step: number) {
+  // 三段映射会带来约 1e-13 帧的浮点误差，端点也应参与曝光积分。
+  if (Math.abs(center - Math.round(center)) < 1e-8) center = Math.round(center);
   const slide = center >= 330 && center <= 335;
   const fall = center >= 25 && center <= 33;
   const radius = Math.min(Math.abs(f - center), Math.abs(step) / 32);
@@ -63,6 +65,11 @@ const ZOOM = [
   [34,1.1],[40,1.0994],[46,1.0981],[54,1.0958],[58,1.0949],[65,1.0898],[70,1.0864],
   [75,1.0804],[80,1.0711],[85,1.0591],[90,1.0364],[95,1.0163],[100,1.0059],[105,1.0024],[112,1],
 ] as const;
+
+// 首尾空场属于原片时长。按输出帧截断快门，避免 f336 残留右缘。
+export function boardVisible(frame: number) {
+  return frame >= 5 - 1e-6 && frame < 336 - 1e-6;
+}
 
 export function boardPose(f: number, tilt: number) {
   const edge = lerpKeys(DROP, f);

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
+import { crop } from '../../packages/templates/shear-band-type/src/letters';
 import { CUES, SEG, letterAt, lineWidth, sample } from '../../packages/templates/shear-band-type/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/shear-band-type/manifest.json', import.meta.url), 'utf8')));
@@ -65,4 +66,25 @@ describe('T-TPL-C160 错带字幕', () => {
     expect(lineWidth(100, 326, 100)).toBe(326);
     expect(lineWidth(2000, 326, 100)).toBe(540);
   });
+});
+
+it('T-TPL-C160-6 一格字腔和斜笔开口在挤出前保留，空格没有网格', () => {
+  const source = { width: 10, height: 12, data: new Uint8Array(120).fill(1) };
+  for (let y = 2; y < 7; y++) source.data.fill(0, 10 * y + 4, 10 * y + 6);
+  const face = crop(source, 'R');
+  expect(face.filled(4, 4)).toBe(false);
+  expect(face.filled(5, 4)).toBe(false);
+  expect(face.filled(3, 4)).toBe(true);
+  source.data.fill(0, 3, 7);
+  for (const ch of ['Y', 'X']) {
+    expect(crop(source, ch).filled(3, 0)).toBe(false);
+    expect(crop(source, ch).filled(6, 0)).toBe(false);
+  }
+  expect(crop({ ...source, data: new Uint8Array(120) }).h).toBe(0);
+});
+it('T-TPL-C160-7 下坠时青色字面上边缘跟随整体运动', () => {
+  for (const [f, top] of [[120, 158], [268, 196], [279, 296], [280, 316], [281, 339]] as const) {
+    const state = sample(f);
+    expect(Math.abs(207 + state.drop - 49 * state.stretch - top)).toBeLessThan(1);
+  }
 });

@@ -1,7 +1,7 @@
 // C188，参考片 280，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 46, outStart: 155, outEnd: 171 };
+export const SEG = { inStart: 1, inEnd: 46, outStart: 155, outEnd: 170 };
 export const CUES = [8, 18, 168];
 export function nameRows(name: string) {
   const glyphs = Array.from(name);
@@ -34,5 +34,6 @@ export function pose(f: number) {
     [151,0.32],[152,0.46],[155,0.53],[162,0.53],[163,1.36],[164,0.53],
   ], f);
   const angle = lerpKeys([[1, 0], [24, 0], [48, -0.004], [86, -0.014], [110, -0.019], [155, -0.03], [169, -0.031]], f);
-  return { scale, angle, shadowX, shadowY, shadowShift, y: lerpKeys([[0, 179], [6, 178], [16, 177], [24, 176], [40, 175], [55, 173.5], [86, 172.5], [95, 172], [130, 172], [155, 172.5], [162, 173.5], [166, 174.5], [168, 176]], f), visible: scale > 0 };
+  const x = lerpKeys([[1, 320], [32, 319.85], [95, 319.3], [151, 318.9], [164, 319.1], [168, 319.7]], f);
+  return { scale, angle, shadowX, shadowY, shadowShift, x, y: lerpKeys([[0, 179], [6, 178], [16, 177], [24, 176], [40, 175], [55, 173.5], [86, 172.5], [95, 172], [130, 172], [155, 172.5], [162, 173.5], [164, 173.7], [166, 174.5], [168, 176]], f), visible: scale > 0 };
 }

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, pose, pinLabels, pinDrop, pinAlpha, contact } from '../../packages/templates/pinboard-places/src/layout';
+import { SEG, pageVisible, pose, pinLabels, pinDrop, pinAlpha, contact } from '../../packages/templates/pinboard-places/src/layout';
+
+import { paperDepth, terrainShade } from '../../packages/templates/pinboard-places/src/paper';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/pinboard-places/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -37,6 +39,10 @@ describe('T-TPL-C272 地点图钉板', () => {
   it('T-TPL-C272-4 默认时间轴的事件和前后帧可按原片帧号逆向定位', () => {
     const d = refDurations(SEG);
     const win = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+    expect(win.duration * 60).toBeCloseTo(265, 9);
+    expect(1 + Math.round(win.duration * 60)).toBe(266);
+    expect(SEG.inStart).toBe(1);
+    expect(SEG.outEnd).toBe(264);
     for (const event of [57, 61, 65, 69, 73].reverse()) {
       for (const frame of [event + 1, event - 1, event]) {
         const index = frame + 1 - SEG.inStart;
@@ -82,4 +88,16 @@ describe('T-TPL-C272 地点图钉板', () => {
       for(const q of labels.slice(i+1)) expect(Math.abs(p.x-q.x)>=99||Math.abs(p.y-q.y)>=21).toBe(true);
     }
   });
+});
+
+it('T-TPL-C272-5 第 1 帧露纸边，末两帧全空，四边缺口各自定位', () => {
+  expect([0, 1, 263, 264, 265].map(pageVisible)).toEqual([false, true, true, false, false]);
+  expect(pose(1).y + 13).toBe(356);
+  expect(pose(263).y + 13).toBe(350);
+  expect([55, 56, 66, 67].map(x => paperDepth(0, x))).toEqual([5, 10, 10, 5]);
+  expect([327, 348, 379, 399].map(x => paperDepth(1, x))).toEqual([5, 5, 5, 5]);
+  expect([84, 88, 126].map(y => paperDepth(2, y))).toEqual([10, 5, 0]);
+  expect([265, 297].map(y => paperDepth(3, y))).toEqual([6, 0]);
+  expect(terrainShade(139, 120, 48, 69, 53)).toEqual([56, 68, 55]);
+  expect(terrainShade(317, 188, 203, 181, 143)).toEqual([203, 181, 143]);
 });

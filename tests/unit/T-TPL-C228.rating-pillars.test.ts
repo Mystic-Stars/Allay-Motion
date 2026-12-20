@@ -8,7 +8,7 @@ import { titleInk } from '../../packages/templates/rating-pillars/src/heading';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, displayAt, gemScale, iris, noteAt, noteLetter, pillar, titleAt, titleLayout, trayAt } from '../../packages/templates/rating-pillars/src/layout';
+import { SEG, displayAt, gemScale, iris, windowAt, noteAt, noteLetter, pillar, titleAt, titleLayout, trayAt } from '../../packages/templates/rating-pillars/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/rating-pillars/manifest.json', import.meta.url), 'utf8')));
 
@@ -92,6 +92,7 @@ it('T-TPL-C228-5 从读数阶段倒拖到开场，底槽与顶线的顶点和颜
     const ctx = {
       THREE, scene, stage: { width: 1920, height: 1080, aspect: 16 / 9, fps: 60 },
       params: applyPreset(manifest.params!, preset, { locale: 'en' }),
+      post: () => ({ enabled: true }),
       audio: { cue: () => {} }, resources: { item: async () => null },
       text: {
         create: () => ({ object: new THREE.Group(), width: 24, height: 8 }),
@@ -176,4 +177,25 @@ it('T-TPL-C228-4 调时后分界和声音事件仍能逆向定位', () => {
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 47, 60, 98, 99, 100, 129, 203, 439]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
+});
+
+it('T-TPL-C228-12 中央四格先透出再扩到角落，退场余光到 f466，f467 清空', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(476);
+  for (const f of [29, 30, 60, 70, 73, 441, 450, 465, 466, 467]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 10);
+  }
+  expect([28, 29, 30, 464, 465, 466, 467, 475].map(f => windowAt(f).open)).toEqual(
+    [false, true, true, true, true, true, false, false]);
+  for (const [frame, r] of [[49, 141.7], [60, 312.2], [66, 345.7], [70, 359.8], [447, 334.6], [450, 292.7]] as const) {
+    expect(iris(frame)).toBeCloseTo(r, 1);
+  }
+  expect([464, 465, 466, 467].map(f => windowAt(f).tail)).toEqual([.71, .4, .2, 0]);
+});
+
+it('T-TPL-C228-13 展品的上下浮动独立于四角位置，倒拖回到同一高度', () => {
+  for (const f of [98, 201, 305, 408]) expect(displayAt(f).lift).toBeCloseTo(7.5, 1);
+  for (const f of [150, 254, 357, 150]) expect(displayAt(f).lift).toBeCloseTo(-7.5, 1);
+  expect(displayAt(201).scale).toBe(displayAt(254).scale);
 });

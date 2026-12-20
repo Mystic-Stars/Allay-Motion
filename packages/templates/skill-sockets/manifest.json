@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.skill-sockets",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "角色技能插槽",
     "en": "Skill Sockets"
@@ -226,6 +226,20 @@
       "allowFile": true
     },
     {
+      "key": "lighting",
+      "type": "number",
+      "label": {
+        "zh-CN": "角色冷光",
+        "en": "Cool rim light"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
       "key": "inDuration",
       "type": "duration",
       "label": {
@@ -257,7 +271,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.4,
+      "default": 0.38333333333333336,
       "min": 0.1,
       "max": 5
     },

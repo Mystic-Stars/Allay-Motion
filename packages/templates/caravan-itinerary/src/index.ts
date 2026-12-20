@@ -6,7 +6,7 @@ import { shaderQuad } from '../../_lib/src/shader-kit';
 import { plateau } from './plateau';
 import { portrait } from './portraits';
 import { scrollPaper, headWindow } from './scroll';
-import { SEG, CUES, pose, paperPan, member } from './layout';
+import { paperVisible, SEG, CUES, pose, paperPan, member } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -58,7 +58,7 @@ const template: TemplateModule = {
       update(t) {
         const f = refFrameAt(t, win, SEG);
         const a = pose(f);
-        sheet.mesh.visible = t > win.in.start && t < win.out.end;
+        sheet.mesh.visible = paperVisible(f) && Math.min(t, win.duration - t) * stage.fps > .5;
         if (clip) clip.mesh.visible = sheet.mesh.visible;
         u.uPaperY.value = a.y + extra * Math.max(0, (a.y - 45) / 270);
         u.uHalf.value = a.half;

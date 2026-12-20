@@ -6,7 +6,7 @@
 
 进入、停留、退出分别为 `120/60`、`110/60`、`72/60` 秒。首末帧都计入 `frameCount`，因此末帧时刻为 `302/60` 秒。两套预设共用 `SEG = { inStart: 1, inEnd: 120, outStart: 230, outEnd: 301 }`。默认 60 fps 时，`timeAtRef(f)` 对应 `f/60` 秒。
 
-参考 F0 底边已经露出少量烟雾。模板在 F0 和 F302 隐藏整个画面，开启满幕实底也保持全透明。F1、F2 从底边逐步揭开，F300、F301 已清空名册。
+参考 F0 底边已经露出少量烟雾。模板在 F0 和 F302 隐藏整个画面，开启满幕实底也保持全透明。F1、F2 从底边逐步揭开，F300、F301 仍有淡淡的烟幕余光。
 
 ## 局部测量
 
@@ -19,3 +19,13 @@
 ## English
 
 Source 414 spans frames 0–302 at 60 fps. The default segments last 120/60, 110/60 and 72/60 seconds. Both presets leave frames 0 and 302 transparent, including with the solid backdrop enabled. The smoke starts at frame 1 and reveals five framed players in diamond armor. Each column has a separate skin, name and role. Changing the leader preserves the column order. The paired preset shows only two players and brings the second one forward. The first helmet appears near frame 52, and the last follows 30 frames later. The wipe reverses after frame 230. The second player’s gold prop is approximated with a replaceable held totem. The full-stage backing is optional and off by default. Visual approval and editing-software checks are pending.
+
+## 2026-12-19 原版 26.2 实拍返修
+
+R1 拍摄于 15:28:17 UTC。按 60 fps 解码序号比较 640 × 360 的英文默认画面，R1 共 303 帧，参考共 303 帧。透明 PNG 按直通 alpha 合成到参考 F0，重叠帧的 RGB MAE 均值为 28.78，峰值为 F273 的 49.32。参考底图残影、压缩和水印均计入误差。
+
+F7（0.117 秒）参考片仅底部出烟，R1 左边已经露出。F16 绿通道低于 149 的像素分别为 53,883 和 21,513。F151（2.517 秒）第一栏 [40,144) × [105,260) MAE 为 40.42。按 G>54、B−R>24 且单行至少四个像素量，参考五栏盔顶 y 为 108、108、107、105、108，R1 为 102、102、103、102、102。R1 最后非空帧为 F288，参考片在 F296 仍可见上沿和右下角。
+
+用底部、左侧和右侧三条独立扩散曲线，按退出时刻重新映射；叠加渐入和渐隐，F302 保持空场。玩家单独合成，校正盔顶锚点、钻石甲青绿色偏差、上方逆光和名牌字重。队长、席位、皮肤和手持物仍独立。原片五套自定义皮肤与默认玩家不同，烟边、透明度和装备调色需复拍。
+
+以上误差均为修改前的 R1 测量。本轮只完成单元和定向静态检查，未拍摄新版，也未在剪辑软件验收。

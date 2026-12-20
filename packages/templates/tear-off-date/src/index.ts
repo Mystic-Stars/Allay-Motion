@@ -4,7 +4,7 @@ import { DAYS, stampScale } from '../../_lib/src/calendar-track';
 import { fontOf, num, rgbOf, str, textAtScale } from '../../_lib/src/gui-kit';
 import { refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { calendarScale, dayCell, FRONT, type pagePose, project, SEG } from './layout';
+import { calendarBlur, calendarScale, dayCell, FRONT, modelOffset, type pagePose, project, SEG } from './layout';
 import { eventModels } from './models';
 import { calendarPage } from './page';
 
@@ -40,11 +40,16 @@ const template: TemplateModule = {
 
     const font = fontOf(params.font);
     const title = str(dateMode ? params.weekday : params.label, '');
-    const heading = title ? textAtScale(ctx, { text: title, font, size: 2.2, color: '#FFF8F9', align: 'left' }, pageScale) : null;
+    const ink = { ...font, shadow: false };
+    const shadow = font.shadow && !font.outline;
+    const headline = (color: string) => title ? textAtScale(ctx, { text: title, font: ink, size: 2.2, color, align: 'left' }, pageScale) : null;
+    const headingShadow = shadow ? headline('#400012') : null;
+    const heading = headline('#FFF8F9');
+    if (headingShadow) root.add(headingShadow.object);
     if (heading) root.add(heading.object);
     const models = eventModels(ctx);
     const dates: TextObject[] = [];
-    const cells: { number: TextObject; holder: InstanceType<typeof THREE.Group> }[] = [];
+    const cells: { number: TextObject; shade: TextObject | null; offset: ReturnType<typeof modelOffset>; holder: InstanceType<typeof THREE.Group> }[] = [];
     if (dateMode) {
       for (const day of [num(params.oldDay, 14), num(params.newDay, 15)]) {
         const label = textAtScale(ctx, { text: String(day), size: 12.3, font, color: '#FFFFFF', align: 'center' }, pageScale);
@@ -53,11 +58,15 @@ const template: TemplateModule = {
       }
     } else {
       for (let i = 0; i < DAYS.length; i++) {
-        const number = textAtScale(ctx, { text: String(i + 1), size: 1.62, font, color: '#FFFFFF', align: 'right' }, pageScale);
+        const digit = (color: string) => textAtScale(ctx, { text: String(i + 1), size: 1.62, font: ink, color, align: 'right' }, pageScale);
+        const shade = shadow ? digit('#212121') : null;
+        const number = digit('#FFFFFF');
         const holder = new THREE.Group();
-        holder.add(await models.create(str(params[`slot${i + 1}`], 'minecraft:diamond')));
+        const id = str(params[`slot${i + 1}`], 'minecraft:diamond');
+        holder.add(await models.create(id));
+        if (shade) root.add(shade.object);
         root.add(holder, number.object);
-        cells.push({ number, holder });
+        cells.push({ number, shade, holder, offset: modelOffset(id) });
       }
     }
     if (typeof params.sound === 'string') {
@@ -77,8 +86,7 @@ const template: TemplateModule = {
         if (!book.object.visible) return;
         book.object.scale.setScalar(fit * scale);
         book.setOpacity(Math.max(0, Math.min(1, f / 4.3)));
-        const shrink = calendarScale(f - 0.25) - calendarScale(f + 0.25);
-        book.setEffects({ blur: 2.1 + Math.min(50, 155 * shrink / Math.max(0.1, scale)) });
+        book.setEffects({ blur: calendarBlur(f) });
         let lowest = true;
         for (const [i, page] of pages.entries()) {
           const pose = page.update(f, lowest);
@@ -89,18 +97,28 @@ const template: TemplateModule = {
             placeText(date, pose, 0, 122, i * 2 + 1, 270);
           }
           if (i !== FRONT) continue;
+          if (headingShadow) {
+            headingShadow.object.visible = pose.visible;
+            placeText(headingShadow, pose, -160.5, 25.5, 14, 324);
+            headingShadow.object.scale.y *= 1.035;
+          }
           if (heading) {
             heading.object.visible = pose.visible;
-            placeText(heading, pose, -162.7, 23.5, 15, 324);
+            placeText(heading, pose, -162.7, 23.3, 15, 324);
+            heading.object.scale.y *= 1.035;
           }
-          cells.forEach(({ number, holder }, j) => {
+          cells.forEach(({ number, shade, holder, offset }, j) => {
             const cell = dayCell(j);
+            if (shade) {
+              shade.object.visible = pose.visible;
+              placeText(shade, pose, cell.x + 27.4, cell.y + 20.5, 89, 24);
+            }
             number.object.visible = pose.visible;
-            placeText(number, pose, cell.x + 25.9, cell.y + 18.6, 90, 24);
+            placeText(number, pose, cell.x + 25.9, cell.y + 18.95, 90, 24);
             const k = stampScale(f, j, DAYS.length);
             holder.visible = k > 0;
             if (!holder.visible) return;
-            const p = project(pose, cell.x, cell.y);
+            const p = project(pose, cell.x + offset.x, cell.y + offset.y);
             holder.position.set(p.x, p.y, 47);
             holder.scale.set(p.sx * k, p.sy * k, k);
           });

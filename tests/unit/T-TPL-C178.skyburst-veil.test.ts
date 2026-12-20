@@ -79,3 +79,28 @@ describe('T-TPL-C178 烟花绽幕', () => {
     expect(nearStar(40, 2)).toEqual({ x: 118, y: 109, cell: 24 });
   });
 });
+
+describe('T-TPL-C178 实拍返修', () => {
+  it('F25 第三颗尚在中心，F30–42 逐步加速下落，三颗在 F36 已分开', () => {
+    expect(nearStar(25, 2)).toEqual({ x: 51, y: 19, cell: 13 });
+    expect(nearStar(30, 2).y + 180).toBe(213);
+    expect(nearStar(36, 2).y + 180).toBe(247);
+    expect(nearStar(42, 2).y + 180).toBe(312);
+    expect(nearStar(38, 0)).toEqual({ x: 40, y: -105, cell: 20.5 });
+    expect(nearStar(45, 1)).toEqual({ x: 157, y: -115, cell: 26.5 });
+    expect(nearStar(51, 0).y + 180).toBe(120);
+    expect(nearStar(51, 1).x + 320).toBe(522);
+  });
+  it('六颗中景分别出画，不能留到 F44；乱序取帧与顺序取帧一致', () => {
+    expect(SPARK.near).toHaveLength(9);
+    expect(SPARK.crossAt).toHaveLength(SPARK.near.length);
+    const at = (f: number) => SPARK.near.map((_, i) => nearStar(f, i));
+    const frames = Array.from({ length: 68 }, (_, f) => at(f));
+    expect(at(32)[3]).toEqual({ x: -49, y: 125, cell: 17 });
+    expect(at(36).every(x => x.cell > 0)).toBe(true);
+    expect(at(44).filter(x => x.cell > 0)).toHaveLength(3);
+    expect(at(55).filter(x => x.cell > 0)).toHaveLength(1);
+    expect(at(56).every(x => x.cell === 0)).toBe(true);
+    for (let f = 67; f >= 0; f--) expect(at(f)).toEqual(frames[f]);
+  });
+});

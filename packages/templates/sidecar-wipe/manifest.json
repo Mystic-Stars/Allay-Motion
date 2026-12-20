@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.sidecar-wipe",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "物件领幕",
     "en": "Sidecar wipe"
@@ -99,6 +99,16 @@
       ]
     },
     {
+      "key": "edgeStart",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "从边缘弹入",
+        "en": "Pop in from the edge"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
       "key": "lead",
       "type": "integer",
       "label": {
@@ -142,7 +152,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 1.0666666666666667,
+      "default": 1.05,
       "min": 0.15,
       "max": 6
     },
@@ -166,7 +176,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.31666666666666665,
+      "default": 0.3333333333333333,
       "min": 0.15,
       "max": 6
     },

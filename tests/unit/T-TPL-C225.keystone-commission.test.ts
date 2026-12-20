@@ -6,7 +6,7 @@ import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-tra
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
-import { CUES, SEG, pose, textPose } from '../../packages/templates/keystone-commission/src/layout';
+import { BEAM, CUES, SEG, STAR_INSET, pose, swordPose, textPose } from '../../packages/templates/keystone-commission/src/layout';
 import template from '../../packages/templates/keystone-commission/src/index';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/keystone-commission/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C225-1 银线先露出，底板延迟展开', () => {
@@ -37,7 +37,7 @@ it('T-TPL-C225-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(365);
+      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60) + 1).toBe(365);
     }
   }
 });
@@ -93,4 +93,19 @@ it('T-TPL-C225-6 遮片跟随自定义行宽，乱序跳帧不会留住遮片或
   expect(sample(183)).toEqual([]);
   expect(sample(22)).toEqual(edges);
   instance.dispose?.();
+});
+
+it('T-TPL-C225-7 365 帧保留两次提示与退场轨迹，四尖徽章和主光带按实拍定位', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(win.duration * 60).toBeCloseTo(364, 10);
+  for (const f of [6, 16, 19, 25, 55, 320, 350, 356, 360, 362, 363]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 10);
+  }
+  expect(CUES.map(f => Math.round(timeAtRef(f, win, SEG) * 60))).toEqual([16, 350]);
+  expect(49 / (1 + STAR_INSET)).toBeCloseTo(18, 1);
+  expect(14 + BEAM.origin + BEAM.slope * (83 - 12)).toBeCloseTo(200.53, 2);
+  expect(BEAM.width).toBe(27);
+  expect([96, 183, 264].map(f => swordPose(pose(f).dy).y)).toEqual([58.5, 52.5, 58.5]);
+  expect(swordPose(pose(183).dy).rotation).toBeCloseTo(1.28);
 });

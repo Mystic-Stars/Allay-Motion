@@ -3,7 +3,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { defocus } from './defocus';
 import { heading as display } from './heading';
-import { CUES, SEG, pose } from './layout';
+import { CUES, SEG, exhibitAt, pose } from './layout';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { itemMap } from '../../_lib/src/split-item';
@@ -35,20 +35,23 @@ void main(){
  float violet=length((p-vec2(-104.,-9.))/vec2(108.,91.));
  float reflected=length((p-vec2(39.,-13.))/vec2(78.,101.));
  float noise=fbm(p*.043+frame*.002,23u);
- float ambient=.62+.38*focus;
+ float ambient=.54+.46*focus;
  float titleLight=length((p-vec2(0.,heading-180.))/vec2(133.,31.));
- c+=vec3(.023,.004,.156)*exp(-pow(violet,2.45))*ambient*(.69+.56*noise);
- c+=vec3(.035,.009,.149)*exp(-pow(reflected,2.67))*ambient*(.54+.99*noise);
- c+=vec3(.076,.001,.205)*exp(-titleLight*titleLight*1.34)*ambient;
+ c+=vec3(.025,.002,.124)*exp(-pow(violet,2.45))*ambient*(.69+.56*noise);
+ c+=vec3(.046,.004,.132)*exp(-pow(reflected,2.67))*ambient*(.54+.99*noise);
+ c+=vec3(.058,.001,.153)*exp(-titleLight*titleLight*1.34)*ambient;
  vec2 streak=vec2(p.x+19.,p.y-heading+177.+p.x*.11);
  c+=vec3(.037,.002,.12)*exp(-abs(streak.y)/5.-abs(streak.x)/99.)*ambient;
  for(int i=0;i<4;i++){
    vec2 q=p-pos[i];q.x+=q.y*(i==1?.24:i==2?.61:-.22);
-   if(i==1)q.y+=29.;
-   float r=length(q/vec2(i==1?56.:62.,i==1?97.:71.));
-   float lobe=exp(-r*r*(1.55+.65*focus));
-   if(i==1)c.gb*=1.-.67*lobe;
-   c+=halo[i]*((.23+.18*focus)*lobe+.016*exp(-r*r*.93))*(.75+.47*noise);
+   if(i==1)q.y+=32.;
+   vec2 axes=i==1?vec2(59.,108.):i==2?vec2(49.,88.):vec2(65.,73.);
+   float r=length(q/axes);
+   float lobe=exp(-r*r*(1.5+.65*focus));
+   if(i==1)c.gb*=1.-.81*lobe;
+   float energy=i==1?.73:i==2?.29:i==3?.53:.47;
+   float mottling=.55+.86*noise+.22*(fbm(p*.117-frame*.003,17u)-.5);
+   c+=halo[i]*((.56+.44*focus)*energy*lobe+.012*exp(-r*r*.93))*mottling;
  }
  vec2 st=p/vec2(${DUST.dx},${DUST.dy})+frame*vec2(${DUST.speedX},${DUST.speedY});
  float u=rand2(ivec2(floor(st)),${DUST.seed}u);
@@ -128,7 +131,7 @@ const template: TemplateModule = {
     const titleWidth = letters ? 1 : Math.min(1.55, 278 / Math.max(1, title.width));
     const pieces = await Promise.all([0, 1, 2, 3].map(async i => {
       const key = `item${i + 1}`;
-      const size = [128, 175, 141, 119][i] ?? 128;
+      const { size } = exhibitAt(0, i);
       const part = await recipePiece(ctx, gui, key, 0, 0, size, 0, undefined, 'model');
       const mats: InstanceType<typeof THREE.Material>[] = [];
       part.holder.traverse(o => {
@@ -170,11 +173,11 @@ const template: TemplateModule = {
         } = clock.sample(t);
         const p = pose(f);
         frame.value = f;
-        bg.mesh.visible = visible;
+        bg.mesh.visible = visible && f < 168.5;
         heading.value = p.title;
         alpha.value = p.alpha;
         focus.value = p.focus;
-        gui.root.visible = visible && p.alpha > 0;
+        gui.root.visible = bg.mesh.visible && p.alpha > 0;
         title.object.position.y = 180 - p.title;
         title.object.scale.x = titleWidth * Math.max(1, p.k);
         letters?.setFocus(p.focus);
@@ -189,11 +192,11 @@ const template: TemplateModule = {
           const q = pose(f, i);
           pos[i]?.set(q.x, q.y);
           part.holder.position.set(q.x, -q.y, 0);
-          const roll = ([.07, .68, .17, -.31][i] ?? 0) + .08 * Math.sin(f * .04 + i);
+          const { roll, mirrored } = exhibitAt(f, i);
           part.holder.rotation.set([.25, .16, .18, .31][i]!, [-.43, .29, -.24, .4][i]!, roll, 'ZXY');
           part.pose(q.k);
-          if (i === 0) part.holder.scale.x = -q.k;
-          if (glow) glow.opacity = q.alpha * (.11 + .31 * q.focus);
+          if (mirrored) part.holder.scale.x = -q.k;
+          if (glow) glow.opacity = q.alpha * (.15 + (i === 1 ? .26 : .48) * q.focus);
           if (blur) {
             blur.object.visible = q.focus < 1;
             blur.material.opacity = q.alpha * (1 - q.focus * q.focus);

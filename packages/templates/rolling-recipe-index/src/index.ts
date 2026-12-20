@@ -4,7 +4,7 @@ import { titleGlyph } from './title-glyph';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { fanGeometry, roundedRectOutline } from '../../_lib/src/fan-geometry';
-import { CARD_FROM, cardAt, cardBottomBiasAt, CUES, gridLiftAt, lagAt, PAGE, PAGE2, popAt, POP_START, rarityAt, rollAt, SEG, slotCenter, SLOT_SIZE, slotAlphaAt, swapAt, TITLE_Y, titleDropAt, titleLetterAt, titleOpacity, titleXAt } from './layout';
+import { cardAt, cardBottomBiasAt, cardVisible, CUES, gridLiftAt, gridPose, ingredientScale, nameTrail, PAGE, PAGE2, rarityAt, resultPose, rollAt, SEG, slotCenter, SLOT_SIZE, slotAlphaAt, swapAt, TITLE_Y, titleDropAt, titleLetterAt, titleOpacity, titleXAt } from './layout';
 
 type Group = InstanceType<SetupContext['THREE']['Group']>;
 type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
@@ -48,7 +48,7 @@ void main() {
   // 第 125、148 帧卡片内棋盘明暗格的红绿通道各差 6，外部差 51。
   float a = 0.878 * clamp(0.5 - shape(vP) / uAA, 0.0, 1.0);
   // 卡片下方一圈淡淡的投影（参考片在棋盘格上看得到）
-  float s = 0.23 * (1.0 - smoothstep(-3.0, 8.0, shape(vP - vec2(0.0, 2.0))));
+  float s = 0.16 * (1.0 - smoothstep(-2.0, 6.5, shape(vP - vec2(0.0, 1.4))));
   // 阴影只投到卡片外，避免改变内侧透出的棋盘对比度。
   float A = a + s * smoothstep(-0.5, 1.5, shape(vP));
   if (A < 0.002) discard;
@@ -60,7 +60,7 @@ void main() {
 const MASK = /* glsl */ `
 ${SHAPE}
 void main() {
-  if (shape(vP) < uAA) discard;
+  if (shape(vP) < .1 * uAA) discard;
   gl_FragColor = vec4(0.0);
 }
 `;
@@ -109,7 +109,7 @@ const template: TemplateModule = {
 
     const shapeUniforms = { uW: { value: 222 }, uTop: { value: -108 }, uBottom: { value: 108 }, uR: { value: 22 }, uBite: { value: 0 }, uAA: { value: aa } };
     const card = new THREE.Mesh(keep(new THREE.PlaneGeometry(300, 300)), keep(new THREE.ShaderMaterial({
-      uniforms: { ...shapeUniforms, uColor: { value: new THREE.Color(hexOf(params.cardColor, '#1D0E11')) } },
+      uniforms: { ...shapeUniforms, uColor: { value: new THREE.Color(hexOf(params.cardColor, '#1C0A0F')) } },
       vertexShader: VERTEX, fragmentShader: CARD, transparent: true, depthWrite: false, depthTest: false,
     })));
     gui.put(card, 0, 0, -50);
@@ -134,16 +134,26 @@ const template: TemplateModule = {
     // 九格整组（格子、物品、正中白弧）放进 grid，每帧按 gridLiftAt 上移；标题不在里面
     const grid = new THREE.Group();
     page1.add(grid);
-    for (let i = 0; i < 9; i++) {
+    const slots = Array.from({ length: 9 }, (_, i) => {
       const c = slotCenter(i);
-      at(grid, new THREE.Mesh(slotGeometry, slotMaterial), c.x, c.y, -10);
-    }
+      const slot = new THREE.Mesh(slotGeometry, slotMaterial);
+      at(grid, slot, c.x, c.y, -10);
+      return slot;
+    });
 
     const handleOf = async (key: string, fallback: string): Promise<ItemHandle | null> => {
       const id = str(params[key], fallback).trim();
       return id ? ctx.resources.item(id, { optional: true }) : null;
     };
     // 参考片的物品比格子略小：末影之眼停稳时外接框约 37、剑约 42 个参考单位
+    // 离屏层仅承载真实的物品栏模型。按舞台比例分配分辨率，面板遮罩仍在主场景裁切。
+    const icons = keep(ctx.compositions.create({ width: 202 * fit, height: 202 * fit }));
+    icons.setEffects({ blur: .94 * fit, glow: .085, glowRadius: 2.6 * fit, shadow: .55, shadowY: -1.3 * fit, shadowRadius: 2.4 * fit });
+    const ingredients = new THREE.Group();
+    ingredients.scale.setScalar(fit);
+    icons.scene.add(ingredients);
+    icons.object.scale.setScalar(1 / fit);
+    at(grid, icons.object, 0, 0, 10);
     const ITEM = 50, CORE = 50;
     const ring = await handleOf('part', 'minecraft:ender_eye');
     const ringItems = Array.from({ length: 9 }, (_, i) => {
@@ -151,9 +161,11 @@ const template: TemplateModule = {
       const holder = new THREE.Group();
       const icon = ring.single({ view: 'gui', glint: false });
       icon.scale.setScalar(ITEM);
+      // 末影之眼在物品格内偏右下半个纹素；缩放围绕可见图案的中心。
+      if (params.part === 'minecraft:ender_eye') icon.position.set(-ITEM / 32, ITEM / 32, 0);
       holder.add(icon);
       const c = slotCenter(i);
-      at(grid, holder, c.x, c.y, 10);
+      at(ingredients, holder, c.x * .993 - .43, c.y + .26, 0);
       return holder;
     });
     const iconOf = (handle: ItemHandle | null, size: number) => {
@@ -168,9 +180,7 @@ const template: TemplateModule = {
     const coreHandle = await handleOf('core', 'minecraft:iron_sword');
     const resultHandle = await handleOf('result', 'minecraft:diamond_sword');
     const before = iconOf(coreHandle, CORE);
-    const after = iconOf(resultHandle, CORE);
-    at(grid, before, 0, 0, 10);
-    at(grid, after, 0, 0, 10);
+    at(ingredients, before, 0, -.4, 0);
     const arcUniforms = { uDark: { value: 0 }, uWhite: { value: 0 }, uLead: { value: 0 }, uHead: { value: 0 }, uTail: { value: 0 } };
     const arc = new THREE.Mesh(keep(new THREE.PlaneGeometry(64, 64)), keep(new THREE.ShaderMaterial({ uniforms: arcUniforms, vertexShader: VERTEX, fragmentShader: ARC, transparent: true, depthWrite: false })));
     at(grid, arc, 0, -1.5, 20);
@@ -191,20 +201,20 @@ const template: TemplateModule = {
           return keep(titleGlyph(ctx, ch, fontOf(font), size, mixHex(left, right, progress), .63 + .56 * u));
         }
         const c = mixHex(left, right, mirror ? 1 - Math.abs(2 * u - 1) : u);
-        const top = mixHex(c, '#FFFFFF', mirror ? .36 : 0);
+        const top = mixHex(c, '#FFFFFF', mirror ? .16 : 0);
         const bottom = mixHex(c, '#000000', .05);
-        return keep(clipGlyph(ctx, { text: ch, size, font: fontOf(font), cells: 2, bevel: true, wideEdge: true, outline: true, thickenY: 1, edgeLight: 1, top, bottom, shadow: { color: mirror ? '#190207' : '#3A2400', offset: 0.68 } }));
+        return keep(clipGlyph(ctx, { text: ch, size, font: fontOf(font), cells: 2, bevel: true, wideEdge: true, outline: true, thickenY: 1, edgeLight: mirror ? .88 : .65, top, bottom, shadow: { color: mirror ? '#190207' : '#3A2400', offset: 0.68 } }));
       });
       // 粗体自带一格字距。720p 下字面约 35 像素、步距约 41，额外留白会把字面压窄。
       const gap = role === 'title' ? 0 : .48 * size;
       const advance = glyphs.map((g) => (g ? g.width + gap : 4 * size));
       const total = advance.reduce((a, b) => a + b, 0) - gap;
-      const sx = Math.min(mirror ? 0.92 : 1, maxWidth / Math.max(1, total));
+      const sx = Math.min(mirror ? .94 : 1, maxWidth / Math.max(1, total));
       let cursor = -total / 2;
       const placed: { glyph: NonNullable<typeof glyphs[number]>; x: number; i: number; sx: number }[] = [];
       glyphs.forEach((g, i) => {
         if (g) {
-          const sy = role === 'rarity' ? .88 : mirror ? 1 : .915;
+          const sy = role === 'rarity' ? .88 : mirror ? 1.05 : .89;
           g.object.scale.set(sx, sy, 1);
           placed.push({ glyph: g, x: (cursor + g.width / 2) * sx, i, sx });
         }
@@ -212,7 +222,7 @@ const template: TemplateModule = {
       });
       return placed;
     };
-    const title = word(str(params.title, ''), params.titleFont, 3.05, hexOf(params.titleColor, '#E900F4'), hexOf(params.titleColor2, '#324CF1'), 196, 'title');
+    const title = word(str(params.title, ''), params.titleFont, 3.05, hexOf(params.titleColor, '#E900F4'), hexOf(params.titleColor2, '#324CF1'), 194.5, 'title');
     for (const { glyph, x } of title) at(page1, glyph.object, x, TITLE_Y, 30);
 
     // 第二页：名字、红圆盘里的成品、稀有度
@@ -238,8 +248,17 @@ const template: TemplateModule = {
         }`,
     })));
     at(page2, disc, 0, PAGE2.disc, -6);
-    const shown = iconOf(resultHandle, PAGE2.item);
-    at(page2, shown, 0, PAGE2.disc, 10);
+    const resultLayer = keep(ctx.compositions.create({ width: 96 * fit, height: 96 * fit }));
+    const shown = iconOf(resultHandle, PAGE2.item * fit);
+    resultLayer.scene.add(shown);
+    // 默认钻石剑在圆盘上受冷色亮光，自选物品保留资源包色相。
+    const diamond = params.result === 'minecraft:diamond_sword';
+    resultLayer.setEffects({
+      blur: .9 * fit, glow: diamond ? .48 : .12, glowRadius: 3.5 * fit,
+      brightness: diamond ? .16 : 0, hue: diamond ? 27 : 0, saturation: diamond ? -.21 : 0,
+      shadow: .62, shadowY: -1.2 * fit, shadowRadius: 2 * fit,
+    });
+    at(page2, resultLayer.object, 0, PAGE2.disc, 10);
 
     for (const f of CUES.pops) clock.cue(f, 'popSound', 'popVolume');
     if (resultHandle) for (const f of CUES.swap) clock.cue(f, 'swapSound', 'swapVolume');
@@ -252,7 +271,7 @@ const template: TemplateModule = {
       update(t) {
         const { f, frame, visible } = clock.sample(t);
         const c = cardAt(f);
-        gui.root.visible = visible && f >= CARD_FROM - 1e-6 && f < SEG.outEnd;
+        gui.root.visible = cardVisible(f, frame, visible);
         gui.root.scale.setScalar(fit);
         shapeUniforms.uW.value = c.w;
         shapeUniforms.uTop.value = c.top;
@@ -261,24 +280,38 @@ const template: TemplateModule = {
         slotMaterial.opacity = SLOT_OPACITY * slotAlphaAt(f);
         const roll = rollAt(f);
         page1.position.y = -roll;
-        grid.position.y = gridLiftAt(f);
+        const pose = gridPose(f);
+        grid.position.y = gridLiftAt(f) - pose.dy;
+        grid.scale.setScalar(pose.scale);
+        for (const [i, slot] of slots.entries()) {
+          slot.scale.set(pose.slotWidth, pose.slotHeight, 1);
+          slot.position.y = -slotCenter(i).y * (1 - (1 - pose.slotHeight) * .41);
+        }
         page2.position.y = -(roll - PAGE);
         // 第 300–352 帧稀有度行随卡片等比收小，最后只剩两端的字角。
         page2.scale.setScalar(Math.min(1, c.w / 190));
         page2.visible = roll > 0;
         ringItems.forEach((holder, i) => {
           if (!holder) return;
-          const k = popAt(f, frame, POP_START[i]!);
+          const k = ingredientScale(f, frame, i);
           holder.visible = k > 0;
           holder.scale.setScalar(k);
         });
         const sw = swapAt(f, frame);
-        const k = popAt(f, frame, POP_START[4]!);
-        before.visible = !sw.swapped && k > 0;
+        const k = ingredientScale(f, frame, 4);
+        // 白弧扫过以后，首页仍随铁剑下移。成品只在下一张卡的圆盘上显现。
+        before.visible = k > 0;
         before.scale.setScalar(k);
         arcUniforms.uDark.value = sw.dark;
         arcUniforms.uLead.value = sw.lead;
-        after.visible = sw.swapped;
+        const result = resultPose(f);
+        // 先有红盘窄边，再有成品。用帧中心判定首次露出，防止光晕在前一帧漏出。
+        disc.visible = frame >= 210 - 1e-6;
+        disc.scale.setScalar(result.disc);
+        disc.position.y = -(PAGE2.disc + result.dy);
+        resultLayer.object.position.y = disc.position.y;
+        resultLayer.object.scale.setScalar(result.item / fit);
+        resultLayer.object.visible = sw.swapped && frame >= 212 - 1e-6;
         arcUniforms.uWhite.value = sw.white;
         arcUniforms.uHead.value = sw.head;
         arcUniforms.uTail.value = sw.tail;
@@ -290,12 +323,15 @@ const template: TemplateModule = {
           glyph.setOpacity(titleOpacity(dy));
           glyph.object.position.set(titleXAt(f, x), -(TITLE_Y + baseline + dy + drop), 30);
         });
-        name.forEach(({ glyph, x, i: j }) => glyph.object.position.set(x, -(PAGE2.name + lagAt(f, j, name.length)), 30));
+        name.forEach(({ glyph, x }, rank) => {
+          const lag = nameTrail(f, rank, name.length);
+          glyph.object.position.set(x * result.disc, -(PAGE2.name + lag), 30);
+        });
         rarity.forEach(({ glyph, x, sx }, rank) => {
           const pose = rarityAt(f, rank, rarity.length);
           glyph.setOpacity(pose.opacity);
-          glyph.object.scale.set(sx * pose.scale, .88 * pose.scale, 1);
-          glyph.object.position.set(x * pose.scale, -(PAGE2.rarity + pose.dy), 30);
+          glyph.object.scale.set(sx * pose.scale, .945 * pose.scale, 1);
+          glyph.object.position.set(x * pose.scale * 1.012, -(PAGE2.rarity + pose.dy - .38), 30);
         });
       },
       dispose() {

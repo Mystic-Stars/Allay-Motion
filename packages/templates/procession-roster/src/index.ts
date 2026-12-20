@@ -28,7 +28,10 @@ export default portrait(29, 162, 192, async s => {
   s.backdrop(landscape, {
     frame: s.frame, accent: { value: new THREE.Color(s.accent) }, gate, spread, arrival, extent, solid,
   }).renderOrder = -200;
-  const wipe = s.ctx.post(curtain, { extent, reach, solid });
+  const wipe = s.ctx.post(curtain, { extent, reach, solid, frame: s.frame });
+  // 竖屏和方屏的设计宽度为 640。三路距离取最小值，单用东侧起点到最远角即可包住全屏。
+  // 加上最大噪声 59 和羽化内沿 36，在关闭后处理或隐藏舞台前一帧扫完。
+  const fullReach = Math.ceil(Math.hypot(648 * .73, (extent.value.y / 2 + 1) * .89) + 59 + 36);
 
   const paper = '#FBFAFA';
   const ink = s.ink(38, 0, 0, 295);
@@ -73,9 +76,19 @@ export default portrait(29, 162, 192, async s => {
     const holder = s.group(x, y + height / 15, 540);
     line.object.scale.x = Math.min(1.65, width / Math.max(1, line.width));
     holder.add(line.object);
+    // 用同一份可编辑字形补足标题和数字的粗笔画。
+    if (height >= 27) {
+      const stroke = height > 40 ? 2.25 : 1.15;
+      for (const [dx, dy] of [[-stroke, 0], [stroke, 0], [0, -stroke], [0, stroke]] as const) {
+        const copy = line.object.clone();
+        copy.position.x += dx;
+        copy.position.y += dy;
+        holder.add(copy);
+      }
+    }
     return holder;
   }
-  const title = type('title', 329, 70, 194, 55, true);
+  const title = type('title', 329, 66.5, 194, 53, true);
   type('count', 66.5, 46, 72, 30);
   type('team', 585, 44.5, 73, 27);
   type('gear', 53, 94, 46, 13, true);
@@ -110,14 +123,30 @@ export default portrait(29, 162, 192, async s => {
     members.push({ ...actor, head });
   }
   s.cue(92);
+  const landscapeView = stage.width > stage.height;
+  const first = s.sample(.5 / stage.fps).f;
+  const last = s.sample(s.duration - .5 / stage.fps).f;
   return f => {
     const tick = exposure(f);
     const enter = lerpKeys([[0, 28], [2, 71], [4, 100], [7, 145], [9, 189], [11, 225],
       [14, 273], [18, 319], [24, 402]], f);
     const leave = lerpKeys([[171, -54], [174, 2], [177, 47], [179, 91], [182, 129],
       [184, 155], [186, 209], [188, 254], [190, 300], [192, 372]], f);
-    wipe.enabled = s.root.visible && (f < 24 || f > 171);
-    reach.value = f < 24 ? enter : -Math.max(.001, leave);
+    // 第 1 和 191 帧仍有烟幕，只有首末的快门区间必须清空。
+    if (landscapeView) s.root.visible = f > first && f < last;
+    const opening = f < 24;
+    wipe.enabled = s.root.visible && (opening || f > 171);
+    let radius = opening ? enter : leave;
+    if (stage.width <= stage.height) {
+      radius += (fullReach - radius) * (opening ? rise(f, 7, 23) : rise(f, 174, 190));
+    }
+    if (landscapeView) {
+      // 保留已标定的 f7、18、188 锚点，幕缘在画面下方和右侧的推进速度不同。
+      radius += opening
+        ? lerpKeys([[0,22],[2,18],[4,15],[7,0],[11,0],[14,10],[18,0]], f)
+        : lerpKeys([[171,0],[177,16],[179,15],[182,8],[184,0],[186,-12],[188,0],[190,-9],[191,-12]], f);
+    }
+    reach.value = opening ? radius : -Math.max(.001, radius);
     gate.value = lerpKeys([[0, 255], [22, 228], [25, 221], [27, 210], [30, 196], [32, 183],
       [35, 173], [40, 161], [45, 151], [50, 147], [60, 139], [70, 135], [82, 132], [95, 130]], tick);
     spread.value = lerpKeys([[0, 0], [7, .33], [12, .49], [17, .66], [22, .82], [29, .94], [43, 1]], tick);

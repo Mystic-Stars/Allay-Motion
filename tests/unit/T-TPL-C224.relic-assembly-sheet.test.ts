@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { expect, it, vi } from 'vitest';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
+import { overlayWindows } from '../../packages/templates/_lib/src/timing';
+import { refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import { archAt } from '../../packages/templates/relic-assembly-sheet/src/arch';
 import { backdrop } from '../../packages/templates/relic-assembly-sheet/src/backdrop';
 import { lowerEdgeAt } from '../../packages/templates/relic-assembly-sheet/src/star-reveal';
@@ -14,7 +16,7 @@ import { heading } from '../../packages/templates/relic-assembly-sheet/src/headi
 import { lighting } from '../../packages/templates/relic-assembly-sheet/src/lighting';
 import { starLightAt } from '../../packages/templates/relic-assembly-sheet/src/clouds';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { frameAt, itemAt, linkAt, PANEL, panelAt, SEG, SLOT_START, slotPopAt, STAR_ROWS, STARS, starBarAt, starFill } from '../../packages/templates/relic-assembly-sheet/src/layout';
+import { frameAt, itemAt, relicPose, linkAt, PANEL, panelAt, SEG, SLOT_START, slotPopAt, STAR_ROWS, STARS, starBarAt, starFill } from '../../packages/templates/relic-assembly-sheet/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/relic-assembly-sheet/manifest.json', import.meta.url), 'utf8')));
 
@@ -495,4 +497,18 @@ it('T-TPL-C224-6 展示框从右上角逆时针画，底边先于右边完成', 
     }
     expect(linkAt(f + 1)).toBeGreaterThanOrEqual(linkAt(f));
   }
+});
+
+it('T-TPL-C224-21 保留 383 帧及弧面、星条原取样点，格盘在停留后段独立抬起', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(383);
+  for (let f = 1; f <= 381; f++) expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 10);
+  expect(archAt(3).apex / 3 + 180).toBeCloseTo(361.4, 4);
+  for (const f of [365, 366, 367, 381, 382]) expect(topAt(f, 0)).toBeGreaterThan(540);
+  expect(panelAt(260).y - panelAt(200).y).toBeCloseTo(-2.75);
+  expect(panelAt(280).x - panelAt(200).x).toBeCloseTo(-3.5);
+  expect(panelAt(335).y).toBe(panelAt(200).y);
+  expect(relicPose(225).dx - relicPose(270).dx).toBe(18);
+  expect(itemAt(225)).toEqual(itemAt(270));
 });

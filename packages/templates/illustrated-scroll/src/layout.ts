@@ -1,7 +1,7 @@
 // C307，参考片 349，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 72, outStart: 185, outEnd: 244 };
+export const SEG = { inStart: 1, inEnd: 72, outStart: 185, outEnd: 243 };
 export const CUES = [15, 49, 210, 233];
 // 两条卷边的中心、沿法线的半高、横向倍率和倾角。入场和快速收卷段逐帧取点。
 // 半高是画面实测值，不能再乘一次横向缩放。
@@ -119,9 +119,17 @@ export function pose(f: number) {
   const at = (j: 1 | 2 | 3 | 4 | 5) => a[j] + (b[j] - a[j]) * t;
   const k = at(4);
   // 末帧仍能看到卷轴，切点落在两帧的曝光窗之间。
-  const alpha = f >= 233.5 ? 0 : lerpKeys([[7, 0], [8, 0.1], [16, 1]], f);
+  const alpha = f < 7.5 || f >= 233.5 ? 0 : lerpKeys([[7, 0], [8, .1], [10, .328], [12, .555], [15, .89], [16, 1]], f);
   return {
     x: at(1), y: at(2), k, alpha, visible: alpha > 0,
     halfW: at(3) / k, lean: Math.PI / 2 + at(5),
   };
 }
+
+// 纸轴外径与图窗的变换分开。远处的细端头在近景时略长于等比缩放的纸。
+export function shaftReach(f: number) {
+  return lerpKeys([[8, 136.3], [12, 135.6], [16, 133.6], [19, 132.6], [72, 132.6],
+    [110, 133.1], [167, 132.6], [212, 133], [228, 132.1], [233, 132.6]], f);
+}
+
+export const CAPTION = { x: -2.35, y: 82.05, width: 120.8, height: 18.9 };

@@ -10,6 +10,7 @@ import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { waypoint, SEG, pose, CUES, paperY } from '../../packages/templates/waypoint-hop/src/layout';
 import { borderPixels } from '../../packages/templates/waypoint-hop/src/border';
 import { terrainPixels } from '../../packages/templates/waypoint-hop/src/lakes';
+import { frameCount } from '../../packages/engine/src/frames';
 import { createRng } from '../../packages/engine/src/random';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/waypoint-hop/manifest.json', import.meta.url), 'utf8')));
@@ -36,7 +37,9 @@ describe('T-TPL-C232 航点跳标', () => {
             if (mode === 'missing' || (mode === 'legacy' && opts.skin === null)) return null;
             expect(opts.skin).toBe(mode === 'legacy' ? 'minecraft:entity/steve' : null);
             const object = new THREE.Group();
-            object.add(new THREE.Mesh());
+            object.add(new THREE.Mesh(), new THREE.Mesh(undefined, new THREE.ShaderMaterial({
+              uniforms: { light0: { value: new THREE.Vector3(0, 1, 0) } },
+            })));
             heads.push(object);
             return { object };
           },
@@ -48,6 +51,7 @@ describe('T-TPL-C232 航点跳标', () => {
         expect(head.scale.x).toBe(50 * 2);
         expect(head.position.y).toBe(-50 / 2);
         expect(head.children[0]).toMatchObject({ material: { transparent: true, depthWrite: true } });
+        expect(head.children[1]).toMatchObject({ material: { uniforms: { light0: { value: { x: 0, y: 0, z: 1 } } } } });
       }
       const sample = (t: number) => {
         instance.update(t);
@@ -171,4 +175,23 @@ describe('T-TPL-C232 航点跳标', () => {
     expect(pose(90)).toMatchObject({ y: 0, zoom: 1, scale: 1 });
     expect(pose(264).y).toBe(79);
   });
+});
+
+it('T-TPL-C232-7 实拍同号取样，纸张和三声不再整体晚一帧，末尾保留空场', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(frameCount(win.duration, 60)).toBe(290);
+  for (const f of [7, 11, 40, 132, 142, 213, 246, 264, 272, 273, 288, ...CUES]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 8);
+    expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 8);
+  }
+  for (const f of [273, 276, 288]) expect(pose(f).y - 155).toBeGreaterThan(180);
+});
+
+it('T-TPL-C232-8 深色纸折痕和外凹槽各自取样，折痕不改变地图窗口', () => {
+  const border = borderPixels();
+  const row = (x: number) => Array.from(border.slice((x - 94) * 4, (x - 94) * 4 + 3));
+  expect(row(309)).toEqual([0, 14, 9]);
+  expect(row(312)).toEqual([0, 14, 0]);
+  expect(row(150)).toEqual([9, 18, 0]);
 });

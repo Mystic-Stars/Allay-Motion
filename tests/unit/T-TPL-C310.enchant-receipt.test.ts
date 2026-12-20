@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { cursorAt, EVENT, receipt, scaleAt, SEG, stateAt } from '../../packages/templates/enchant-receipt/src/layout';
+import { badgePosition, cursorAt, EVENT, receipt, scaleAt, SEG, stateAt } from '../../packages/templates/enchant-receipt/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/enchant-receipt/manifest.json', import.meta.url), 'utf8')));
 const params = manifest.params!;
@@ -76,4 +76,20 @@ it('T-TPL-C310-4 含时长终点共 245 帧，乱序取样、过冲与书页姿�
     const win = overlayWindows(fps, 0.4, 2.5, 0.65);
     for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f, 6);
   }
+});
+
+it('T-TPL-C310-5 报价预亮一帧，扣料后留两帧空槽，成品独立弹入', () => {
+  for (const offset of [-0.49, 0, 0.49]) {
+    const at = (f: number) => stateAt(f + offset, f);
+    expect([107, 108, 109, 160, 161].map(f => at(f).hoverOpacity)).toEqual([0, 0.4, 1, 1, 0]);
+    expect(at(161).done).toBe(false);
+    for (const f of [162, 163]) {
+      expect(at(f)).toMatchObject({ done: true, offers: false, material: 0, item: 0, resultScale: 0 });
+    }
+    expect(at(164).resultScale).toBeGreaterThan(0);
+    expect(at(175).resultScale).toBeCloseTo(1.12);
+    expect(at(200).resultScale).toBe(1);
+  }
+  expect([164, 165, 168, 175, 190, 163].map(f => stateAt(f, f).resultScale)).toEqual([0.28, 0.58, 0.91, 1.12, 1, 0]);
+  expect([0, 1, 2].map(badgePosition)).toEqual([{ x: 521, y: 237 }, { x: 521, y: 325 }, { x: 524, y: 413 }]);
 });

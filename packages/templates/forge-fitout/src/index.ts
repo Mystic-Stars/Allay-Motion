@@ -2,7 +2,7 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { alphaOf, bool, createGui, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { recipeClock, recipeInk } from '../../_lib/src/recipe-grid';
-import { CUES, HAMMER, ITEM, offsetAt, panelVisible, scaleAt, SEATS, SEG, SLOT, TITLE, UNIT } from './layout';
+import { CUES, finishLight, HAMMER, ITEM, offsetAt, panelVisible, scaleAt, SEATS, SEG, SLOT, TITLE, UNIT } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -13,7 +13,7 @@ const template: TemplateModule = {
     const keep = <T extends { dispose(): void }>(x: T) => (own.push(x), x);
     const plane = keep(new THREE.PlaneGeometry(1, 1));
     const background = new THREE.Mesh(plane, keep(new THREE.MeshBasicMaterial({
-      color: new THREE.Color(rgbOf(params.background, '#C5C5C5')), transparent: true,
+      color: new THREE.Color(rgbOf(params.background, '#C5C3C6')), transparent: true,
       opacity: alphaOf(params.background), depthWrite: false,
     })));
     background.scale.set(stage.width, stage.height, 1);
@@ -62,12 +62,23 @@ const template: TemplateModule = {
     }
     const title = str(params.title, '').trim();
     if (title) {
-      const text = ctx.text.create({ text: title, font: fontOf(params.titleFont), size: TITLE.size, color: rgbOf(params.titleColor, '#3F3F3F'), align: 'left' });
-      // 游戏字的测量宽度含末尾一格字距，按实际墨迹右边缘适配标题。
-      const game = fontOf(params.titleFont).family;
-      const trailing = game === 'embedded:default' || game === 'minecraft:default' ? TITLE.size : 0;
-      text.object.scale.setScalar(Math.min(1, TITLE.width / Math.max(1, text.width - trailing)));
-      gui.put(text.object, TITLE.x, TITLE.y, -20);
+      const font = fontOf(params.titleFont);
+      const bitmap = font.family === 'embedded:default' || font.family === 'minecraft:default';
+      // 参考的空格是两格，词内留一格前进宽。带连续装饰线和非拉丁排版保持整行。
+      const split = bitmap && /^[ -~]+$/.test(title) && !font.underline && !font.strikethrough;
+      const label = new THREE.Group();
+      let advance = 0;
+      for (const [i, word] of (split ? title.split(' ') : [title]).entries()) {
+        if (i) advance += TITLE.space * TITLE.size;
+        if (!word) continue;
+        const part = ctx.text.create({ text: word, font, size: TITLE.size, color: rgbOf(params.titleColor, '#3F3F3F'), align: 'left' });
+        part.object.position.x = advance;
+        label.add(part.object);
+        advance += part.width;
+      }
+      const factor = Math.min(1, TITLE.width / Math.max(1, advance - (bitmap ? TITLE.size : 0)));
+      label.scale.set(factor, factor * TITLE.heightScale, 1);
+      gui.put(label, TITLE.x, TITLE.y, -20);
     }
 
     // 槽的两个交角露出中灰，左上深边、右下白边各一格。箭头为 14 格长的杆和 8 列阶梯。
@@ -84,13 +95,14 @@ const template: TemplateModule = {
     }
     rect(461 - 6.5 * UNIT, 443 - 1.5 * UNIT, 13 * UNIT, 3 * UNIT, gray);
     rect(461 - 1.5 * UNIT, 443 - 6.5 * UNIT, 3 * UNIT, 13 * UNIT, gray);
-    rect(728, 443 - 1.5 * UNIT, 14 * UNIT, 3 * UNIT, gray);
+    rect(729, 443 - 1.5 * UNIT, 14 * UNIT, 3 * UNIT, gray);
     for (let i = 0; i < 8; i++) {
       const height = (15 - 2 * i) * UNIT;
-      rect(728 + (14 + i) * UNIT, 443 - height / 2, UNIT, height, gray);
+      rect(729 + (14 + i) * UNIT, 443 - height / 2, UNIT, height, gray);
     }
     deco.commit();
 
+    const light = { value: 0 };
     const pieces = await Promise.all(SEATS.map(async (seat, i) => {
       const id = str(params[seat.key], '').trim();
       if (!id) return null;
@@ -100,10 +112,29 @@ const template: TemplateModule = {
         const icon = resource.single({ view: 'gui', glint: seat.key === 'result' && bool(params.glint, true) });
         icon.scale.setScalar(ITEM);
         holder.add(icon);
+        // 用同一 GUI 网格的透明度限定补光，不改变物品模型，也不替换附魔层。
+        if (seat.key === 'result' && id === 'minecraft:diamond_chestplate' && resource.kind === 'item' && bool(params.glint, true)) {
+          icon.traverse((child) => {
+            if (!(child instanceof THREE.Mesh) || !(child.material instanceof THREE.MeshBasicMaterial) || !child.material.map) return;
+            const shine = keep(new THREE.ShaderMaterial({
+              uniforms: { mask: { value: child.material.map }, light },
+              transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+              vertexShader: `varying vec2 vUv;
+                void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+              fragmentShader: `varying vec2 vUv; uniform sampler2D mask; uniform float light;
+                void main(){
+                  vec4 c=texture2D(mask,vUv);
+                  if(c.a<0.1) discard;
+                  gl_FragColor=vec4(light*vec3(1.,0.12+c.g,1.15),c.a);
+                }`,
+            }));
+            child.add(new THREE.Mesh(child.geometry, shine));
+          });
+        }
       } else {
         holder.add(ctx.text.create({ text: String(i + 1), font: { family: 'embedded:uniform' }, size: 7, align: 'center', color: '#FFFFFF' }).object);
       }
-      gui.put(holder, seat.x, seat.itemY, 10);
+      gui.put(holder, seat.itemX, seat.itemY, 10);
       return { holder, seat };
     }));
     clock.cue(CUES.enter, 'moveSound', 'moveVolume');
@@ -115,6 +146,7 @@ const template: TemplateModule = {
       update(t) {
         const { f, frame, visible } = clock.sample(t);
         const offset = offsetAt(f);
+        light.value = finishLight(f);
         background.visible = gui.root.visible = panelVisible(visible, frame, offset);
         background.position.y = -offset * stage.height / 720;
         gui.root.position.y = background.position.y + 360 * fit;

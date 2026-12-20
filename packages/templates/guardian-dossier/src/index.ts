@@ -1,6 +1,7 @@
 // C175 守关者档案（docs/templates/guardian-dossier.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { romanLine } from '../../_lib/src/capitals';
+import { armoredGuard } from './guard';
 import { titleGlow } from './glow';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { CUES, SEG, pose } from './layout';
@@ -10,7 +11,7 @@ import { GLSL_NOISE, shaderQuad } from '../../_lib/src/shader-kit';
 const fragment = `
 ${GLSL_NOISE}
 varying vec2 vPos;
-uniform float fit, frame;
+uniform float fit, frame, flash, flare;
 uniform vec3 mist;
 void main(){
   vec2 p=vPos/fit*vec2(1.,-1.);
@@ -34,8 +35,14 @@ void main(){
   light*=1.-.52*bark*smoothstep(90.,153.,side);
   float embers=exp(-abs(p.y-175.)/24.)*(.4+.75*smokePatch);
   light+=.037*embers+.014*smokePatch*smoothstep(-157.,5.,p.y);
-  light+=.012*smoothstep(115.,143.,frame)*(1.-smoothstep(192.,214.,frame))*smoothstep(0.,220.,-p.x);
-  vec3 c=vec3(.00385,.00325,.00365)+mist*light*vec3(1.,.58,.75)+vec3(.17,.158,.139)*back;
+  // 左上方的烟在中后段单独亮起，右肩背后的光衰减更快。
+  float patchLight = exp(-dot((p-vec2(-183.,-77.))/vec2(103.,91.),(p-vec2(-183.,-77.))/vec2(103.,91.)));
+  light*=1.-.58*smoothstep(99.,175.,p.x)*smoothstep(-143.,-50.,p.y);
+  light+=flare*(.022*smoothstep(0.,220.,-p.x)+patchLight*(.21+.37*curl));
+  light*=1.+.23*flash;
+  vec3 c=vec3(.00385,.00325,.0046)+mist*light*vec3(1.,.86,1.34)+vec3(.18,.165,.153)*back;
+  c+=vec3(.066,.115,.14)*flash*(back+.38*beam);
+  c+=vec3(.003,.002,.003)*flash;
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`;
@@ -50,13 +57,11 @@ const template: TemplateModule = {
     const clock = recipeClock(ctx, SEG);
     CUES.forEach((at, i) => clock.cue(at, i === 0 ? 'sound' : `sound${i + 1}`));
     const fit = Math.min(stage.width / 640, stage.height / 360) * num(params.scale, 1);
-    const frame = {
-      value: 0
-    };
+    const frame = { value: 0 }, flash = { value: 0 }, flare = { value: 0 };
     const bg = shaderQuad(ctx, {
       fragment,
       uniforms: {
-        frame,
+        frame, flash, flare,
         fit: {
           value: fit
         },
@@ -84,13 +89,15 @@ const template: TemplateModule = {
       };
     });
     const body = new THREE.Group();
-    body.scale.setScalar(fit);
+    body.scale.set(fit, fit, 1);
     scene.add(body);
     const image = await loadImage(ctx, params.portrait);
     const id = str(params.guardian, 'none');
     const mob = image || id === 'none' ? null : await ctx.resources.entity(id, {
       optional: true
     });
+    const guard = !image && id === 'none' && params.armored !== false ? await armoredGuard(ctx, fit) : null;
+    if (guard) body.add(guard.object);
     if (image) {
       const size = containSize(image.aspect, 400, 350);
       const portrait = ctx.sprite.create(image.texture);
@@ -119,10 +126,10 @@ const template: TemplateModule = {
           #include <colorspace_fragment>
         }`
     });
-    shade.mesh.position.z = 220 * fit;
+    shade.mesh.position.z = 250;
     shade.material.depthTest = true;
     const type = new THREE.Group();
-    type.scale.setScalar(fit);
+    type.scale.set(fit, fit, 1);
     scene.add(type);
     const headings: { dispose(): void }[] = [];
     function label(value: string, x: number, y: number, size: number, max: number, alpha: number) {
@@ -142,22 +149,24 @@ const template: TemplateModule = {
           return;
         }
       }
+      // 小字按最终像素密度栅格化，避免先生成四像素的模糊字条再放大。
+      const resolution = Math.max(1, Math.ceil(fit));
       const text = ctx.text.create({
         text: value,
-        size,
+        size: size * resolution,
         color: str(params.ink, '#FFF6EE'),
         font: fontOf(params.font),
         align: 'center',
         shadow: size > 1
       });
-      text.object.scale.x = Math.min(1.6, max / Math.max(1, text.width));
+      text.object.scale.set(Math.min(1.6 / resolution, max / Math.max(1, text.width)), 1 / resolution, 1);
       text.object.position.set(x - 320, 180 - y, 350);
       text.object.traverse(o => { o.renderOrder = 130; });
       text.setOpacity(alpha);
       type.add(text.object);
     }
-    label(str(params.title, ''), 319, 281, 2.7, 98, 1);
-    label(str(params.name, ''), 319, 314, 2.7, 146, 1);
+    label(str(params.title, ''), 318.5, 281.25, 2.7, 98, 1);
+    label(str(params.name, ''), 319.25, 314.5, 2.7, 146, 1);
     // 同侧三个词组的字间距、组间距分别处理。用户输入整句时按整行限宽。
     for (const side of ['left', 'right']) {
       const value = str(params[side], '');
@@ -184,8 +193,11 @@ const template: TemplateModule = {
         for (const {
           mesh,
           side
-        } of shutters) mesh.position.set(-3 * fit + side * (stage.width / 2 + p.open * stage.width / 1280), 0, 1750);
+        } of shutters) mesh.position.set(stage.width * (-2.5 / 640 + side * (.5 + p.open / 1280)), 0, 1750);
         frame.value = f;
+        flash.value = p.flash;
+        flare.value = p.flare;
+        guard?.update(p.yaw, p.flash);
         mob?.setPose({
           controls: {
             headYaw: p.yaw,
@@ -196,6 +208,7 @@ const template: TemplateModule = {
         });
       },
       dispose() {
+        guard?.dispose();
         geometry.dispose();
         mat.dispose();
         for (const heading of headings) heading.dispose();

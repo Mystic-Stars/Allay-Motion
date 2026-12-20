@@ -2,7 +2,11 @@
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { overlayWindows } from '../../_lib/src/timing';
-import { appearAt, BOX_SIDE, DEFAULT_ITEM, FONT_PX, LABEL_TOP, LABEL_X, labelLeft, poseAt, quantityText } from './layout';
+import { FINISH } from './finish';
+import {
+  appearAt, BOX_HEIGHT, BOX_SIDE, DEFAULT_ITEM, FACE_GAIN, FONT_PX, LABEL_TOP, LABEL_X, labelLeft,
+  LID_EDGE, poseAt, quantityText, radialSpread,
+} from './layout';
 
 // 在潜影盒实体外包两道色带。局部坐标以盒宽为 1，顶面、左右侧面分别受光。
 function wrapBox(ctx: SetupContext, pivot: InstanceType<SetupContext['THREE']['Group']>) {
@@ -22,23 +26,29 @@ function wrapBox(ctx: SetupContext, pivot: InstanceType<SetupContext['THREE']['G
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x / 16, 0.5 + 0.002 * level, z / 16);
   };
-  top(0xc10008, 0, 0, 16, 4, 1);
-  top(0xa60004, 0, 0, 4, 16, 2);
+  top(0xcd0005, 0, 0, 16, 4, 1);
+  top(0xc40004, 0, 0, 4, 16, 2);
   for (const end of [-7, 7]) {
     top(0xd33d42, end, 0, 2, 4, 3);
     top(0xd33d42, 0, end, 4, 2, 3);
   }
   for (const end of [-4, 4]) {
-    top(0xe39622, end, 0, 4, 4, 4);
-    top(0xfab956, end + Math.sign(end), -1, 2, 2, 5);
-    top(0xd68d16, 0, end * 0.75, 2, 2, 4);
+    // 两段扣环之间露出红色带，扣环的亮面都朝向同一光源。
+    top(0xda8c0b, end, 0, 3.75, 3.75, 4);
+    top(0xf6b63d, end + Math.sign(end), -1, 2, 2, 5);
+    top(0xba7808, end - Math.sign(end), 0.8, 1.85, 2.1, 5);
+    top(0xe49b0e, 1, end * 0.75, 2, 2, 4);
   }
-  top(0xb87617, 0, 0, 4, 4, 5);
+  top(0xbc7707, 0, 0, 4, 4, 5);
   top(0xf4b652, 0, -1, 4, 2, 6);
-  strip(0x4e0003, 0.25, 1).position.z = 0.502;
+  strip(0x520001, 0.25, 1).position.z = 0.502;
+  strip(0x6b0004, 0.25, 0.125).position.set(0, 0.4375, 0.504);
   const left = strip(0x790003, 0.25, 1);
   left.rotation.y = -Math.PI / 2;
   left.position.x = -0.502;
+  const lip = strip(0x952225, 0.25, 0.125);
+  lip.rotation.y = -Math.PI / 2;
+  lip.position.set(-0.504, 0.4375, 0);
   return () => {
     plane.dispose();
     for (const material of materials) material.dispose();
@@ -60,7 +70,7 @@ const template: TemplateModule = {
     if (box) {
       const pivot = new THREE.Group();
       pivot.rotation.set(Math.PI / 6, Math.PI / 4, 0);
-      pivot.scale.set(BOX_SIDE, 235, BOX_SIDE);
+      pivot.scale.set(BOX_SIDE, BOX_HEIGHT, BOX_SIDE);
       box.object.position.y = -0.5;
       pivot.add(box.object);
       releaseWrap = wrapBox(ctx, pivot);
@@ -92,6 +102,15 @@ const template: TemplateModule = {
     for (const row of slots) for (const g of row) label.scene.add(g.object);
     root.add(label.object);
 
+    const boxView = { value: new THREE.Vector2() };
+    const spread = { value: 0 };
+    const finish = ctx.post(FINISH, {
+      boxView, spread, lidEdge: { value: LID_EDGE }, wrapped: { value: box ? 1 : 0 },
+      topGain: { value: new THREE.Vector3(...FACE_GAIN.top) },
+      leftGain: { value: new THREE.Vector3(...FACE_GAIN.left) },
+      rightGain: { value: new THREE.Vector3(...FACE_GAIN.right) },
+    });
+
     if (typeof params.sound === 'string') ctx.audio.cue(params.sound, appearAt(win), { gain: num(params.volume, 0.4) });
 
     return {
@@ -101,6 +120,9 @@ const template: TemplateModule = {
         const pose = poseAt(t, win, from, to, overshoot);
         root.visible = pose.scale > 0;
         root.scale.setScalar(k * pose.scale);
+        spread.value = radialSpread(t, win);
+        finish.enabled = root.visible && (box !== null || spread.value > 0);
+        boxView.value.set(stage.width, stage.height).multiplyScalar(1 / Math.max(0.001, k * pose.scale));
         // 同一输出帧的子帧共用读数，物体轮廓则连续采样。
         const frameTime = Math.round(t * stage.fps) / stage.fps;
         const text = quantityText(poseAt(frameTime, win, from, to, overshoot).value);

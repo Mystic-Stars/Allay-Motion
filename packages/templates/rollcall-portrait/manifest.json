@@ -7,8 +7,8 @@
     "en": "Rollcall Portrait"
   },
   "description": {
-    "zh-CN": "左侧人物迈步，右侧墨迹上逐行出现姓名与简介。",
-    "en": "A walking portrait beside a two-line name and a short introduction over an ink splash."
+    "zh-CN": "人物先迈入，林地从左侧揭开，右侧墨迹上逐字弹出姓名与简介。",
+    "en": "A player steps in ahead of a forest wipe. A two-line name and introduction pop up over ink."
   },
   "license": "MIT",
   "category": "title",
@@ -71,7 +71,7 @@
       "group": "content",
       "default": {
         "zh-CN": "冒险者",
-        "en": "PLAYER"
+        "en": "USERNAME"
       },
       "maxLength": 48
     },
@@ -85,7 +85,7 @@
       "group": "content",
       "default": {
         "zh-CN": "登场",
-        "en": "ARRIVES"
+        "en": "GOES HERE"
       },
       "maxLength": 48
     },
@@ -99,7 +99,7 @@
       "group": "content",
       "default": {
         "zh-CN": "这位玩家擅长探索，",
-        "en": "A curious explorer"
+        "en": "This Player is cool & knows how"
       },
       "maxLength": 48
     },
@@ -113,7 +113,7 @@
       "group": "content",
       "default": {
         "zh-CN": "喜欢寻找遗迹，",
-        "en": "who searches for ruins"
+        "en": "to play Minecraft PvP."
       },
       "maxLength": 48
     },
@@ -127,7 +127,7 @@
       "group": "content",
       "default": {
         "zh-CN": "也热衷于对战。",
-        "en": "and loves a good duel."
+        "en": "Videogames."
       },
       "maxLength": 48
     },

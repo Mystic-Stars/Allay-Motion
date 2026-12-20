@@ -5,6 +5,13 @@ export const SEG: RefSegments = { inStart: 1, inEnd: 170, outStart: 275, outEnd:
 export const CUES = { powder: 3, plus: 64, trident: 108, charge: 170 };
 export const PLUS = { size: 16.6, stroke: 3.35 };
 
+// 以 110 像素方块为基准，脚底上收约 1.8 像素。局部模型纵轴向下。
+export function chargeFit(part: string | undefined) {
+  if (part === 'head') return { width: 11.2 / 12, height: 10.6 / 12, center: -4, lift: 0 };
+  if (part === 'body') return { width: 11.2 / 12, height: 16.8 / 16, center: 6, lift: 0 };
+  return { width: 5.2 / 8, height: 8 / 10, center: 3, lift: .3 };
+}
+
 // 加号、火药和三叉戟分别以自身锚点缩放，第二次左移与三叉戟的过冲同时发生。
 const POWDER_X: Keys = [
   [61, 320], [62, 319.55], [63, 317.9], [64, 312.4], [65, 305.1], [66, 299.7], [67, 296.4],

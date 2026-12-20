@@ -1,6 +1,7 @@
 // C114。舞台、检视框和说明各自定位，只有展品绕长轴旋转。
 import type { TemplateModule } from '@allay/template-sdk';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { bladeModel } from './blade';
 import { letter } from './letter';
 import { trackedItem } from '../../_lib/src/item-track';
 import { recipeClock } from '../../_lib/src/recipe-grid';
@@ -42,10 +43,11 @@ const template: TemplateModule = {
       return id ? ctx.resources.item(id, { optional: true }) : null;
     };
     const handle = await fetch('item');
-    const item = handle ? keep(trackedItem(ctx, handle, {
+    const blade = handle && wide && params.item === 'minecraft:iron_sword' ? bladeModel(ctx, handle) : null;
+    const item = handle && !blade ? keep(trackedItem(ctx, handle, {
       unit: 360 * fit, spriteTilt: 45, thickness: 1.4, shadow: .45, shadowOffset: .022, restYaw: 0, sheen: true,
     })) : null;
-    const missing = item ? null : ctx.text.create({ text: '?', size: 19, align: 'center', color: '#FFE5EA' });
+    const missing = handle ? null : ctx.text.create({ text: '?', size: 19, align: 'center', color: '#FFE5EA' });
     if (missing) gui.put(missing.object, 0, 0, 0);
     const yaw = num(params.yaw, 24);
 
@@ -226,6 +228,7 @@ const template: TemplateModule = {
         copy.scale.setScalar(copyScale(left, words.scale, wide, stats.show));
         heading(f);
         for (const render of rows) render(f);
+        blade?.(f, on && frame >= 29.999, fit, p.yaw);
         item?.update({ x: (x - 480) * fit, y: (270 - y - p.lift) * fit, tilt: p.tilt, width: Math.cos(p.yaw * Math.PI / 180), scale: on && f >= 30 ? p.scale : 0, sheen: (f - 255) / 15 });
         if (missing) {
           missing.object.position.set(x, -y - p.lift, 0);

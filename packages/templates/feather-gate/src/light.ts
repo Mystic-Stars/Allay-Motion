@@ -26,7 +26,7 @@ const fragmentShader = `
     float edge = 1. - smoothstep(.78,1.,max(abs(x),abs(samplePoint.y)));
     float opacity = strength * abs(samplePoint.z) * edge * (fog + step(0., samplePoint.z) * .95 * ray);
     opacity *= smoothstep(-12.,26.,screenY)*(1. - smoothstep(292.,360.,screenY));
-    vec3 warm = mix(vec3(.98,.32,.009),gold,.23);
+    vec3 warm = mix(vec3(.98,.32,.005),gold,.16);
     gl_FragColor = vec4(warm,clamp(opacity,0.,1.));
   }`;
 
@@ -73,14 +73,14 @@ export function buildLight(ctx: SetupContext, count: number) {
   function shafts(index: number, pose: Pose, wing: boolean, focus: number) {
     const { x, y, ax, ay, bx, by, opacity } = pose;
     const size = wing ? 1 : Math.min(1, Math.abs(ax) / 14, Math.abs(by) / 30);
-    const brightness = opacity * size;
+    const brightness = opacity * size * (wing ? 1.13 : .79);
     const slide = Math.max(0, Math.min(1, (Math.abs(x - 320) - 200) / 76));
-    const spread = .26 + .74 * focus;
-    beam(index, x, y, ax, ay, wing ? 110 : 57, wing ? 51 : 95, -(.055 + .06 * focus) * brightness);
+    const spread = .29 + .71 * focus;
+    beam(index, x, y, ax, ay, wing ? 110 : 57, wing ? 52 : 85, -(.055 + .06 * focus) * brightness);
     // 字左肩和翼根下方的柔光较集中，随字身倾斜，保留笔画之间的深色空隙。
     const offset = wing ? .46 : -.43;
     beam(index + 3, x + offset * ax, y + offset * ay + (wing ? 6 : 0),
-      ax, ay, wing ? 74 : 38, wing ? 36 : 118, -(.038 + .092 * focus) * brightness);
+      ax, ay, wing ? 74 : 38, wing ? 36 : 104, -(.038 + .092 * focus) * brightness);
     for (const side of [-1, 1]) {
       const tipX = x + (wing ? -.72 * ax : side * bx - .21 * ax);
       const tipY = y + (wing ? -.72 * ay + side * 5 : side * by - .21 * ay);
@@ -89,7 +89,7 @@ export function buildLight(ctx: SetupContext, count: number) {
       const length = wing ? 89 : 52 + Math.abs(dx) * .22;
       const intensity = wing ? .075 * (1 - .85 * slide) : .098;
       beam(index + (side === 1 ? 1 : 2), tipX + .082 * dx, tipY + .082 * dy, dx, dy,
-        length, wing ? 16 : 33, brightness * intensity * spread);
+        length, wing ? 15 : 29, brightness * intensity * spread);
     }
   }
 

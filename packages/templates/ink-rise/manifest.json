@@ -156,7 +156,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.1,
+      "default": 0.11666666666666667,
       "min": 0.1,
       "max": 6
     },

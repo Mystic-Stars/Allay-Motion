@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.suspended-letterboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"悬挂字牌","en":"Suspended Letterboard"},
   "description": {"zh-CN":"双链吊牌从顶部落下，轻微回弹后收起。","en":"A sign descends on two chains, settles and lifts away."},
   "license": "MIT",

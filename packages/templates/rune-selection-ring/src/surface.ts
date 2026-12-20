@@ -40,6 +40,11 @@ void main(){
   float bottomShade=.19+.12*smoothstep(-80.,195.,p.x)+.19*smoothstep(135.,310.,abs(p.x));
   c*=1.-lower*vec3(bottomShade*.79,.58,bottomShade);
   c-=vec3(0.,1.,5.)*smoothstep(96.,154.,p.y)*shift;
+  // 侧卡和金条在墙面上方各有一层散光，下沿留出暗角。
+  vec2 pool=(vec2(abs(p.x),p.y)-vec2(245.,104.))/vec2(105.,74.);
+  c+=mix(vec3(36.,4.,1.),vec3(12.,4.,33.),shift)*exp(-dot(pool,pool));
+  c+=mix(vec3(19.,4.,2.),vec3(8.,5.,24.),shift)*exp(-pow(abs(p.y-130.)/42.,2.));
+  c-=vec3(8.,0.,0.)*(1.-shift)*smoothstep(230.,310.,abs(p.x))*(1.-smoothstep(-100.,15.,p.y));
   gl_FragColor=vec4(lin(c),1.);
   #include <colorspace_fragment>
 }`;
@@ -78,13 +83,14 @@ void main(){
     float band=smoothstep(-.4,.32,q.y);
     vec2 pool=q*vec2(5.2,4.9);
     c=mix(vec3(30.,0.,130.),vec3(33.,0.,118.),band)
-      +vec3(44.,23.,38.)*exp(-dot(pool,pool))+vec3(25.,4.,55.)*rune;
+      +vec3(56.,31.,44.)*exp(-dot(pool,pool))+vec3(25.,4.,55.)*rune;
   }
   else if(tint.g>140.&&tint.r<20.)c+=vec3(4.,13.,5.)+vec3(15.,31.,9.)*light;
   else if(tint.r>210.&&tint.g<20.)c+=vec3(5.,-3.,-4.)+vec3(5.,6.,8.)*light
     +vec3(10.,0.,0.)*smoothstep(.12,.45,abs(q.x))
-    +vec3(-25.,7.,26.)*smoothstep(.2,.9,abs(slant));
-  else c+=.064*tint*light;
+    +vec3(-13.,7.,26.)*smoothstep(.2,.9,abs(slant));
+  else if(tint.b>150.)c+=vec3(21.,12.,18.)+vec3(17.,19.,22.)*light;
+  else c+=vec3(9.,-3.,-5.)+.064*tint*light;
   vec3 rim=tint*.83+vec3(22.);
   if(tint.b>180.)rim=vec3(83.,39.,161.);
   c=mix(c,rim,1.-smoothstep(.8,1.85,edge));
@@ -124,7 +130,7 @@ void main(){
     float alpha=1.-smoothstep(37.,54.,frame);
     vec2 cell=abs(fract(floor(p/5.)/8.)-.5);
     c+=vec3(20.,8.,17.)*(.6-p.y/28.)-alpha*vec3(55.,28.,15.)*step(.43,cell.x+cell.y);
-    c-=shift*(vec3(3.,3.,13.)+vec3(10.,1.,8.)*smoothstep(-2.,22.,-y));
+    c+=shift*vec3(1.,2.,13.)*smoothstep(-2.,22.,-y);
   }
   gl_FragColor=vec4(lin(c),gold?1.:.76);
   #include <colorspace_fragment>
@@ -147,12 +153,12 @@ void main(){
       halo+=alphaAt(uv+vec2(cos(a),sin(a))*(.009+.005*float(i)));
     }
     if(halo==0.)discard;
-    gl_FragColor=vec4(bow?vec3(.66,.45,1.):lin(tint),halo*(bow?.049:.02));
+    gl_FragColor=vec4(bow?vec3(.66,.45,1.):lin(tint),halo*(bow?.069:.026));
   }else{
     float l=dot(texture2D(tex,uv).rgb,vec3(.24,.64,.12));
     float edge=1.-alphaAt(uv+vec2(-.01,.01));
     vec3 c=lin(tint)*(.23+1.8*sqrt(l));
-    if(bow)c=mix(vec3(.14,.063,.3),vec3(.93,.8,1.),smoothstep(.012,.35,l));
+    if(bow)c=mix(vec3(.28,.15,.49),vec3(.98,.9,1.),smoothstep(.01,.27,l));
     else if(tint.g>120.&&tint.r>200.)c=mix(vec3(.42,.128,.024),vec3(1.,.86,.32),sqrt(l));
     c=mix(c,vec3(1.,.94,1.),edge*(bow?.96:.6));
     gl_FragColor=vec4(c,bow?.95:.79);
@@ -163,6 +169,6 @@ export const POINTER = /* glsl */ `${COMMON}
 void main(){
   float d=length(screen-.5)*28.;
   if(d>13.)discard;
-  gl_FragColor=vec4(1.,1.,1.,d>11.?1.:.06);
+  gl_FragColor=vec4(1.,1.,1.,d>10.7?1.:.16);
   #include <colorspace_fragment>
 }`;

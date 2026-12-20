@@ -2,7 +2,7 @@ import type { FontStyle, SetupContext, TemplateModule } from '@allay/template-sd
 import { fontOf, num, rgbOf, str, textAtScale } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { glyphAt, heading, rowAt, SEG, starts } from './layout';
+import { capitalSpacing, exitStretch, glyphAt, heading, rowAt, SEG, starts } from './layout';
 
 // 字形按 640 × 360 排版，轨迹里的位移按 1920 × 1080 记录。
 const UNIT = 3;
@@ -39,26 +39,30 @@ const template: TemplateModule = {
     const rows = [prefix, action].map((line, index) => {
       const second = index === 1;
       const font = fontOf(second ? params.actionFont : params.font);
-      const color = second ? rgbOf(params.actionInk, '#F6D65B') : rgbOf(params.ink, '#FFFFFF');
+      const color = second ? rgbOf(params.actionInk, '#F7D95E') : rgbOf(params.ink, '#FFFFFF');
       const { sx, sy, baseline } = capMetrics(ctx, font, second);
+      const display = font.bold && font.family === 'embedded:default';
       const offset = second && prefix ? 28 : 0;
       let x = 0;
       const letters = starts(line, step, second).flatMap(({ text, start }) => {
+        const spacing = display ? capitalSpacing(text, second) : null;
         if (!text.trim()) {
           if (text.includes('\n')) { x = 0; y -= 28; }
-          else x += 4 * sx;
+          else x += spacing?.advance ?? 4 * sx;
           return [];
         }
         const glyph = textAtScale(ctx, { text, size: 1, font, align: 'left', color }, scale * sy);
-        const advance = glyph.width * sx;
+        const advance = spacing?.advance ?? glyph.width * sx;
+        // 默认位图字形的前进宽度包含一个空格像素，横向拟合时只拉伸有墨迹的部分。
+        const stretch = spacing ? spacing.ink / Math.max(1, glyph.width - 1) : sx;
         if (x && x + advance > wrap) { x = 0; y -= 28; }
-        const letter = { object: glyph.object, x, y: y - offset, start };
+        const letter = { object: glyph.object, x, y: y - offset, start, stretch };
         root.add(glyph.object);
         x += advance;
         width = Math.max(width, x);
         return [letter];
       });
-      return { second, sx, sy, baseline, letters };
+      return { second, sy, baseline, letters };
     }).filter(({ letters }) => letters.length > 0);
     root.scale.setScalar(Math.min(scale, stage.width * 0.82 / width, stage.height * 0.8 / (60 - y)));
     if (typeof params.sound === 'string') {
@@ -75,15 +79,15 @@ const template: TemplateModule = {
         const frame = Math.round(sample);
         const f = refFrameAt(frame / stage.fps, win, SEG);
         root.visible = t > win.in.start && t < win.out.end;
-        for (const { second, sx, sy, baseline, letters } of rows) {
+        for (const { second, sy, baseline, letters } of rows) {
           const row = rowAt(f, second);
-          const scaleX = row.scaleX * (1 - 4 * (sample - frame) * row.blur);
+          const scaleX = exitStretch(row.scaleX, row.blur, params.motionBlur === false ? 0 : sample - frame);
           const shift = row.shift / UNIT;
-          for (const { object, x, y, start } of letters) {
+          for (const { object, x, y, start, stretch } of letters) {
             const pose = glyphAt(row, start);
             object.visible = pose.scaleY > 0;
             object.position.set(x * scaleX + shift, y + pose.lift / UNIT + baseline * pose.scaleY, 0);
-            object.scale.set(sx * scaleX, sy * pose.scaleY, 1);
+            object.scale.set(stretch * scaleX, sy * pose.scaleY, 1);
           }
         }
       },

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.locator-tab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "物件定位签", "en": "Locator tab" },
   "description": {
     "zh-CN": "玩家从下方升起，三个感叹号在头侧转动。画面切到轻轻摇摆的刷怪蛋，随后一起淡出。",

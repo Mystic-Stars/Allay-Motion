@@ -95,3 +95,80 @@ it('T-TPL-C302-6 两种预设只在擦入擦出时启用遮罩，首末帧均隐
     } finally { s.instance.dispose?.(); }
   }
 });
+
+it('T-TPL-C302-7 竖屏和方屏擦幕在切换前扫过四角，横屏保留取样轨迹', async () => {
+  for (const [width, height] of [[1080, 1920], [1080, 1080], [1920, 1080]] as const) {
+    const wipe = { enabled: false };
+    let reach: { value: unknown } | undefined;
+    const withPost: TemplateModule = {
+      setup: ctx => template.setup({
+        ...ctx, stage: { ...ctx.stage, width, height, aspect: width / height },
+        post: (_fragment, uniforms) => {
+          reach = uniforms?.reach;
+          return wipe;
+        },
+      }),
+    };
+    const s = await mountPortrait(withPost, 'traveller-kit');
+    try {
+      const at = (f: number) => {
+        s.at(f);
+        expect(wipe.enabled).toBe(true);
+        return Number(reach?.value);
+      };
+      expect(at(6)).toBeCloseTo(177);
+      if (width > height) {
+        expect(at(14)).toBeCloseTo(382);
+        expect(at(175)).toBeCloseTo(259);
+      } else {
+        const enter = at(18), exit = at(177);
+        expect(at(13)).toBeLessThan(enter);
+        expect(at(172)).toBeLessThan(exit);
+        // 用噪声最大正偏移和羽化内沿，检查最不利的透明度。
+        for (const x of [0, 640]) for (const y of [180 - 320 * height / width, 180 + 320 * height / width]) {
+          const opening = Math.hypot((x - 344) * .91, (y - 375) * .84);
+          const closing = Math.min(Math.hypot((x - 638) * .86, (y - 126) * .91),
+            Math.hypot((x - 162) * .81, (y - 409) * .95));
+          expect(enter - 38).toBeGreaterThanOrEqual(opening + 56.5);
+          expect(exit - 38).toBeGreaterThanOrEqual(closing + 56.5);
+        }
+        expect(at(18.75)).toBeCloseTo(enter);
+        expect(at(177.75)).toBeCloseTo(exit);
+        expect(at(18)).toBeCloseTo(enter);
+      }
+      s.at(19);
+      expect(wipe.enabled).toBe(false);
+      expect(s.root.visible).toBe(true);
+      s.at(179);
+      expect(s.root.visible).toBe(false);
+    } finally { s.instance.dispose?.(); }
+  }
+});
+
+it('T-TPL-C302-8 横屏开合覆盖 f1 和 f178，胸口和标题随跳帧复现', async () => {
+  const wipe = { enabled: false };
+  let reach: { value: unknown } | undefined;
+  const sampled: TemplateModule = { setup: ctx => template.setup({ ...ctx, post: (_, u) => {
+    reach = u?.reach;
+    return wipe;
+  } }) };
+  const s = await mountPortrait(sampled, 'traveller-kit');
+  try {
+    for (const [f, radius] of [[1,80],[6,177],[10,277],[14,382],[163,76],[170,175],
+      [175,259],[178,348],[10,277]] as const) {
+      s.at(f);
+      expect(wipe.enabled).toBe(true);
+      expect(s.root.visible).toBe(true);
+      expect(Number(reach?.value)).toBeCloseTo(radius);
+    }
+    s.at(80);
+    expect(s.players[0]!.object.scale.y).toBe(230);
+    expect(s.players[0]!.object.parent!.position.x).toBeCloseTo(-151.68);
+    expect(s.labels[0]!.object.parent!.children).toHaveLength(3);
+    for (const f of [0,.49,178.51,179]) {
+      s.at(f);
+      expect(s.root.visible).toBe(false);
+      expect(wipe.enabled).toBe(false);
+    }
+  } finally { s.instance.dispose?.(); }
+});

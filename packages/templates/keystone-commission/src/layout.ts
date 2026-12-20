@@ -1,7 +1,7 @@
 // C225 主线委任，参考片 240 的帧号，从零开始。坐标以 640 × 360 左上角为原点。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 55, outStart: 320, outEnd: 364 };
+export const SEG = { inStart: 1, inEnd: 55, outStart: 320, outEnd: 363 };
 export const CUES = [16, 350] as const;
 
 // 面板入场时，前沿的银光与文字并不锁在一起。用标题首笔反推底板位置。
@@ -46,4 +46,11 @@ export function textPose(f: number, line: 0 | 1 | 2) {
     alpha: lerpKeys([[24, 0], [25, .14], [26, .30], [27, .43], [28, .59], [29, .71], [30, .8], [34, 1]], f),
     scaleY: lerpKeys([[24, .18], [25, .28], [26, .49], [28, .73], [29, .90], [31, 1]], f)
   };
+}
+
+// 半径按轴向量取，斜边在两轴之间向内收。主徽和五枚小徽共用相同的四尖轮廓。
+export const STAR_INSET = 1.72;
+export const BEAM = { origin: 85, slope: 1.43, width: 27 };
+export function swordPose(dy: number) {
+  return { y: 52.5 + dy, rotation: 1.28 };
 }

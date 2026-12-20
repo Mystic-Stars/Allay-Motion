@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.makers-seal-plan",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN": "器物验造单", "en": "Makers Seal Plan"},
   "description": {"zh-CN": "太阳后面张开一个圆窗，展品落进来；左边的面板依次翻过属性、能力和配方三页。", "en": "A circular window opens behind the sun as the item drops in, while the side panel flips through stats, abilities and recipe."},
   "license": "MIT",
@@ -50,14 +50,17 @@
     {"key": "slot7", "type": "item", "label": {"zh-CN": "配方格 7", "en": "Recipe slot 7"}, "group": "content", "default": "minecraft:diamond"},
     {"key": "slot8", "type": "item", "label": {"zh-CN": "配方格 8", "en": "Recipe slot 8"}, "group": "content", "default": "minecraft:heart_of_the_sea"},
     {"key": "slot9", "type": "item", "label": {"zh-CN": "配方格 9", "en": "Recipe slot 9"}, "group": "content", "default": "minecraft:diamond"},
-    {"key": "tag", "type": "text", "label": {"zh-CN": "角标", "en": "Corner tag"}, "group": "content", "default": {"zh-CN": "终极之侍", "en": "Ultimate Samurai"}, "maxLength": 40},
+    {"key": "tag", "type": "text", "label": {"zh-CN": "角标", "en": "Corner tag"}, "group": "content", "default": {
+        "zh-CN": "武器之侍",
+        "en": "武器の侍"
+      }, "maxLength": 40},
     {"key": "font", "type": "font", "label": {"zh-CN": "正文字体", "en": "Body font"}, "group": "look", "default": {"family": "embedded:default", "bold": true}},
     {"key": "numberFont", "type": "font", "label": {"zh-CN": "配方编号字体", "en": "Recipe number font"}, "group": "look", "default": {"family": "embedded:default", "shadow": true}},
     {"key": "barColor", "type": "color", "label": {"zh-CN": "读数条颜色", "en": "Score bar colour"}, "group": "look", "default": "#FFFFFF"},
     {"key": "scale", "type": "number", "label": {"zh-CN": "大小", "en": "Scale"}, "group": "layout", "default": 1, "min": 0.3, "max": 1.5, "step": 0.05, "ui": "slider"},
     {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "group": "timing", "default": 1.0, "min": 0.1, "max": 3},
     {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 6.0, "min": 0.1, "max": 20},
-    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.4666666666666667, "min": 0.1, "max": 3},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.45, "min": 0.1, "max": 3},
     {"key": "sound", "type": "sound", "label": {"zh-CN": "读数提示音", "en": "Score cue"}, "group": "sound", "default": "minecraft:block.anvil.use"},
     {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.3, "min": 0, "max": 1, "step": 0.01, "ui": "slider"},
     {"key": "pageSound", "type": "sound", "label": {"zh-CN": "翻页音效", "en": "Page sound"}, "group": "sound", "default": "minecraft:item.book.page_turn"},

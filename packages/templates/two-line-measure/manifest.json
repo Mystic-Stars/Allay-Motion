@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.two-line-measure",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "双行简测",
     "en": "Two Line Measure"
@@ -240,7 +240,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.8333333333333334,
+      "default": 0.8166666666666667,
       "min": 0.1,
       "max": 3
     },

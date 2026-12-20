@@ -1,9 +1,9 @@
 // C180 委托进度旗（docs/templates/quest-standard.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { romanLine } from '../../_lib/src/capitals';
-import { heading } from './lettering';
+import { heading, smoothLine } from './lettering';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose } from './layout';
+import { ARTWORK, CUES, DETAILS, SEG, pose } from './layout';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { loadImage, coverUv } from '../../_lib/src/channel-image';
 import { shaderQuad, GLSL_NOISE } from '../../_lib/src/shader-kit';
@@ -13,33 +13,34 @@ varying vec2 vPos;
 uniform vec3 cloth;
 uniform float fit, drift, alpha, photo;
 uniform sampler2D image;
-uniform vec2 offset,extent;
+uniform vec2 offset,extent,windowSize;
+uniform float windowTop;
 void main(){
   vec2 p=vPos/fit*vec2(1.,-1.)+vec2(0.,180.-drift);
   // 圆环与三角并不同心。两条支架相交处发暗，顶角有较亮的反光。
   float ring=abs(length(p-vec2(-.7,192.6))-57.25);
-  float triangle=max(132.32-p.y,abs(p.x-.93)+.57*(p.y-132.32)-69.4);
+  float triangle=max(132.05-p.y,abs(p.x-.93)+.57*(p.y-132.05)-69.65);
   float diamond=abs(p.x+.45)+abs(p.y-77.6);
-  float arc=(1.-smoothstep(1.65,3.96,ring))*(1.-smoothstep(203.,235.,p.y));
+  float arc=(1.-smoothstep(1.45,4.,ring))*(1.-smoothstep(203.,233.,p.y));
   float arm=(1.-smoothstep(-.85,.65,triangle))*smoothstep(-10.7,-7.8,triangle);
-  float gap=exp(-pow(abs((p.y-160.)/4.9),2.));
+  float gap=exp(-pow(abs((p.y-159.6)/4.7),2.));
   float corner=smoothstep(54.,67.,abs(p.x-.93))*(1.-smoothstep(134.,144.,p.y));
   float fibreLight=fbm(p*.38,13u)-.5;
-  float a=max(arc*.41,arm*.385)*(1.-.84*gap)*(1.+.24*fibreLight)+arm*corner*.245;
-  vec3 c=cloth*vec3(.55,1.,.238);
+  float a=max(arc*.373,arm*.36)*(1.-.84*gap)*(1.+.24*fibreLight)+arm*corner*.211;
+  vec3 c=cloth*vec3(.46,1.,.19);
   float line=exp(-abs(diamond-23.)*1.04);
   if(line>.006 && p.y<105.){a=.3*line;c=cloth*vec3(.31,.26,.62);}
-  if(a<.001 && (abs(p.x)>43. || p.y<127. || p.y>=278.))discard;
-  vec2 uv=(p-vec2(-43.,127.))/vec2(86.,151.);
+  vec2 uv=(p-vec2(-windowSize.x*.5,windowTop))/windowSize;
   if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
     if(photo<.5)discard;
     vec4 tex=texture2D(image,vec2(0.,1.)+(uv*extent+offset)*vec2(1.,-1.));
     float tear=rand2(ivec2(floor(p/4.)),180u);
-    float notch=11.*max(0.,1.-abs(p.x)/27.)+tear*5.;
+    float notch=10.*max(0.,1.-abs(p.x)/27.)+tear*5.;
     float fibre=rand2(ivec2(floor(p*vec2(1.,.33))),51u);
     c=tex.rgb*(.94+.12*fibre);
-    a=tex.a*(1.-smoothstep(127.,151.,151.*uv.y+notch));
+    a=tex.a*(1.-smoothstep(windowSize.y-24.,windowSize.y,windowSize.y*uv.y+notch));
   }
+  if(a<.001)discard;
   gl_FragColor=vec4(c,a*alpha);
   #include <colorspace_fragment>
 }`;
@@ -58,7 +59,7 @@ const template: TemplateModule = {
     root.scale.setScalar(fit);
     scene.add(root);
     const image = await loadImage(ctx, params.portrait);
-    const [x, y, r, b] = coverUv(image?.aspect ?? 1, 86 / 151);
+    const [x, y, r, b] = coverUv(image?.aspect ?? 1, ARTWORK.width / ARTWORK.height);
     const drift = {
         value: 0
       },
@@ -74,6 +75,8 @@ const template: TemplateModule = {
         fit: {
           value: fit
         },
+        windowSize: { value: new THREE.Vector2(ARTWORK.width, ARTWORK.height) },
+        windowTop: { value: ARTWORK.top },
         photo: {
           value: image ? 1 : 0
         },
@@ -96,8 +99,9 @@ const template: TemplateModule = {
       const font = fontOf(params.font);
       if (font.family === 'embedded:sans' && !font.bold && !font.italic && !font.underline && !font.strikethrough && !font.shadow && !font.outline) {
         const ink = str(params.ink, '#FAFAFA');
-        const line = shape ? heading(ctx, shape, ink) : romanLine(ctx, value, size * 7, max, ink);
-        if (line) {
+        const strokes = shape ? heading(ctx, shape, ink) : romanLine(ctx, value, size * 7, max, ink);
+        if (strokes) {
+          const line = smoothLine(ctx, strokes, ink);
           headings.push(line);
           line.object.position.set(0, 180 - y, 60);
           root.add(line.object);
@@ -119,7 +123,7 @@ const template: TemplateModule = {
     const number = num(params.count, 2);
     const name = str(params.name, '');
     const count = label(String(number), 3.2, 76, 15, number === 2 ? 'two' : undefined);
-    const detail = label(str(params.label, ''), .64, 97.92, 52);
+    const detail = label(str(params.label, ''), DETAILS.size, DETAILS.y, DETAILS.width);
     const title = label(name, 2.6, 119, 91, name === 'DRYAD' ? 'name' : undefined);
     return {
       duration: clock.duration,
@@ -136,7 +140,7 @@ const template: TemplateModule = {
         alpha.value = p.opacity;
         title.setOpacity(p.opacity);
         count.setOpacity(p.count);
-        detail.setOpacity(.45 * p.count);
+        detail.setOpacity(p.detail);
       },
       dispose() {
         for (const heading of headings) heading.dispose();

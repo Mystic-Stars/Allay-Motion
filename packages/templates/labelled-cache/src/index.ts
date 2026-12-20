@@ -14,6 +14,10 @@ import { overlayWindows } from '../../_lib/src/timing';
 import {
   CENTER,
   EXIT_BOTTOM,
+  EXIT_DX,
+  FRONT_DROP,
+  FACE_GAIN,
+  lastPlate,
   EXIT_SX,
   EXIT_SY,
   GLOW,
@@ -61,8 +65,8 @@ interface PileEntry {
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, scene, stage, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 1.742), num(params.hold, 0.9), num(params.outDuration, 0.325));
-    const k = (stage.height / 1080) * num(params.scale, 1);
+    const win = overlayWindows(stage.fps, num(params.inDuration, 104 / 60), num(params.hold, 0.9), num(params.outDuration, 21 / 60));
+    const k = Math.min(stage.height / 1080, stage.width / 640) * num(params.scale, 1);
     const own: { dispose(): void }[] = [];
 
     // 层次：squash（收起时按牌子下沿压扁）→ root（整堆绕 CENTER 缩放）→ 投影、物品、光晕、牌子、字
@@ -99,7 +103,8 @@ const template: TemplateModule = {
       });
       return list;
     };
-    scene.add(new THREE.AmbientLight(0xffffff, LIGHT.ambient));
+    const ambient = new THREE.AmbientLight(0xffffff, LIGHT.ambient);
+    scene.add(ambient);
     const lamp = new THREE.PointLight(0xffffff, LIGHT.intensity, 0, 0);
     lamp.position.set(LIGHT.x * k, LIGHT.y * k, LIGHT.z * k);
     scene.add(lamp);
@@ -124,6 +129,10 @@ const template: TemplateModule = {
       // 加厚（参考片的侧壁比原版的 1/16 厚），并照参考片量的宽高比拉一点
       model.scale.set(VIEW.stretchX, VIEW.stretchY, VIEW.thickness);
       const mats = litModel(model);
+      // 只补偿默认钻石在不同入射角下的明暗，不重染用户替换的物品。
+      if (id === 'minecraft:diamond') {
+        for (const m of mats) m.color.multiplyScalar(FACE_GAIN[i]!);
+      }
       item.add(model);
       root.add(item);
       // 投影和光晕：从物品贴图模糊出来（方块这类取不到平面贴图的不画）
@@ -179,6 +188,9 @@ const template: TemplateModule = {
     own.push(plateTex, plateMat);
     const plate = new THREE.Mesh(quad, plateMat);
     root.add(plate);
+    // 主体压平后黑牌仍在向右收缩，共用原材质和边缘纹理。
+    const remnant = new THREE.Mesh(quad, plateMat);
+    scene.add(remnant);
     // 扫光扫到牌子左边：左边留下一道柔和的白边
     const glintTex = softRectTexture(ctx, 0.15);
     const glintMat = new THREE.MeshBasicMaterial({ map: glintTex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -206,7 +218,7 @@ const template: TemplateModule = {
       if (label[i] === ' ') continue;
       const before = widthOf(label.slice(0, i).join(''));
       const after = widthOf(label.slice(0, i + 1).join(''));
-      const g = clipGlyph(ctx, { text: label[i]!, size, font, top, bottom, edgeLight: TEXT.edgeLight, shadow: font.shadow ? { color: TEXT.shadow, offset: 1 } : null });
+      const g = clipGlyph(ctx, { text: label[i]!, size, font, top, bottom, edgeLight: TEXT.edgeLight, bevel: true, shadow: font.shadow ? { color: TEXT.shadow, offset: 1 } : null });
       own.push(g);
       const holder = new THREE.Group();
       holder.position.set(-total / 2 + (before + after) / 2, 0, 0);
@@ -231,12 +243,25 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: null,
       update(t: number) {
-        squash.visible = t > win.in.start && t < win.out.end;
-        if (!squash.visible) return;
         const f = refFrameAt(t, win, SEG);
+        const active = Math.min(t, win.duration - t) * stage.fps > .5;
+        remnant.visible = active && f >= 176 - 1e-7 && f < 179;
+        squash.visible = active && !remnant.visible;
+        if (remnant.visible) {
+          const end = lastPlate(f);
+          remnant.position.set((end.x - 320) * 3 * k, (180 - 234 + end.height / 2) * 3 * k, 0);
+          remnant.scale.set(end.width * 3.1 * k, end.height * 3.35 * k, 1);
+        }
+        if (!squash.visible) return;
         for (const e of pile) {
           const s = ITEM_SIZE * k * lerpKeys(ITEMS[e.i]!.s, f);
           show(e.item, s);
+          if (e.i === 3) {
+            const y = (CENTER.y - ITEMS[e.i]!.y - 3 * lerpKeys(FRONT_DROP, f)) * k;
+            for (const obj of [e.item, e.shadow, e.glow]) {
+              if (obj) obj.position.y = y * depthFix(obj.position.z);
+            }
+          }
           // 弹出时先正对镜头（看着更宽），再转到停留时的斜角
           e.model.rotation.set(VIEW.pitch, ITEMS[e.i]!.yaw * lerpKeys(YAW_IN, f), 0, 'YXZ');
           // 弹出时横向撑开（压扁拉伸），再回到停留时的宽高比
@@ -253,14 +278,14 @@ const template: TemplateModule = {
           for (const m of e.mats) m.emissiveIntensity = shine;
         }
         const gs = lerpKeys(GROUP_S, f);
-        root.scale.setScalar(gs);
-        // 停留后缩回时整堆往右下挪一点（参考片缩回的中心偏右下）
+        root.scale.set(gs, gs, 1);
+        // 停留后缩回，最后几帧的非对称位移由外层单独控制
         root.position.set(lerpKeys(GROUP_DX, f) * k, (bottom0 - CENTER.y - lerpKeys(GROUP_DY, f)) * k, 0);
         const h = lerpKeys(PLATE_H, f);
         const w = lerpKeys(PLATE_SCREEN_W, f) / gs;
         plate.visible = h > 0 && w > 0;
         if (plate.visible) {
-          plate.scale.set(w * k, h * PLATE.height * k, 1);
+          plate.scale.set(w * k * 1.02, h * PLATE.height * k * 1.04, 1);
           plate.position.set(plateX, plateTop - (h * PLATE.height * k) / 2, 8);
         }
         const ga = lerpKeys(SHINE.plateGlint, f);
@@ -274,6 +299,7 @@ const template: TemplateModule = {
         const sy = lerpKeys(EXIT_SY, f);
         squash.visible = sy > 0;
         squash.scale.set(lerpKeys(EXIT_SX, f), Math.max(sy, 1e-6), 1);
+        squash.position.x = (CENTER.x - 960 + 3 * lerpKeys(EXIT_DX, f)) * k;
         squash.position.y = (540 - lerpKeys(EXIT_BOTTOM, f)) * k;
         // 字的裁切线：牌子下沿的世界坐标（牌子还没垂下来时整个字都不画）
         squash.updateMatrixWorld(true);
@@ -292,6 +318,7 @@ const template: TemplateModule = {
         }
       },
       dispose() {
+        scene.remove(squash, remnant, lamp, ambient);
         for (const o of own) o.dispose();
       },
     };

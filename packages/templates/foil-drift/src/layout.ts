@@ -69,7 +69,7 @@ export function itemPose(index: number, frame: number) {
     scale,
     y: y + it.offset * scale,
     shadowWidth: it.shadowWidth * (1 + height * 0.072) * scale,
-    opacity: 0.245 + 0.114 * height,
+    opacity: (index === 1 ? 0.25 : 0.218) + 0.11 * height,
   };
 }
 

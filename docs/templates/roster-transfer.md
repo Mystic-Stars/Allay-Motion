@@ -25,3 +25,12 @@ f24、81、147 正对镜头的头像使用公开的 `entity('minecraft:player_he
 An arched panel scrolls to My Team. The departing member starts on the bench for a roster larger than five. The solo preset transfers the only visible member to an empty team. Change the team labels, typeface, skins, color and cues independently. The three timing segments cover frames 0–235 at 60 fps.
 
 The transferring member uses `skin` even when joining seat 12. Other members share `skin1` through `skin11` by seat number across teams. Hover over seats 6–11 for the team sizes that use them. Older projects and presets can still load with the unused `skin12` key ignored.
+
+## 2026-12-20 实拍 r1 逐帧返修
+
+仅列返修前数据。26.2 英文默认值，60 fps，按解码序号将直通 RGBA 合成到参考首帧空场，640 × 360，不扣水印或替代内容。共比较 236 帧，整幅 RGB MAE 均值 10.6407，峰值 13.1054（f147）。按静止 3、运动 6 判定有 209 帧超限。相邻两侧变化均不超过通道平均 6 的前景作为固定区，190 帧超过 3。与空场通道平均差至少 28、经 3 × 3 开运算的外框有 5 帧偏差超过 1 像素或单边缺失。
+
+- 两边可见范围都是 f4–223，保留 236 帧及 f135 入队、f147 最大回弹。f223 弧线左右边界原片 [163,465)，实拍 [182,456)。弧肩曲率现在按帧变化，最后三帧弧心向左移。f81 原队签区域 [83,198) × [65,101) 的 RGB MAE 为 26.39，目标队签为 29.19。按字面拟合分别向右移 1.5、0.75 像素，向下移 0.75–1 像素，微缩字号。调整底板灰阶、凹槽上下边与滑块细条。
+- 增加弧肩与 5–12 席位置断言。资源栈只命中默认宽臂皮肤，原片有独立头像。这里未排除头像像素。需要用户自己的对应皮肤才能进一步核对头像，复拍另看空位标志、弧缘和文字阴影。
+
+五卡共 44 项专测通过。上述误差均待重新实拍，尚无返修后的像素验收或剪辑软件结论。

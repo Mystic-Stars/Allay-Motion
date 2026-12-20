@@ -52,3 +52,9 @@ export function printAt(rod: number, fold: number) {
   const y = back ? 2 * fold - rod - 75.6 : rod + 75.6;
   return { y, back, visible: y + 26.88 > 0 && y - 26.88 < fold };
 }
+
+// 尖端反折时有厚度。正面和反面的外缘分别测量，遮罩和布面必须使用同一条折回边。
+export function foldEdge(rod: number, fold: number) {
+  const reach = lerpKeys([[45, 176.75], [68, 176.05], [100, 175.25], [145, 175.4], [162, 175.65], [177, 177.1]], fold - rod);
+  return { reach, tip: 2 * fold - rod - reach };
+}

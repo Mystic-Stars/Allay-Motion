@@ -4,7 +4,7 @@ import { num, str } from '../../_lib/src/gui-kit';
 import { coverUv, loadImage } from '../../_lib/src/channel-image';
 import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, pose, SEG, RING } from './layout';
+import { CUES, edgeCorrection, pose, SEG, RING } from './layout';
 
 const FRAGMENT = `
 ${GLSL_COMMON}
@@ -16,7 +16,7 @@ uniform sampler2D photo, lid, front, sideFace;
 uniform float hasBlock;
 uniform vec2 centre;
 uniform float blockHeight, vertical, smear, roll;
-uniform vec4 ringGrid;
+uniform vec4 ringGrid, edgeDelta;
 uniform float exposure, shrink, blur, grid, angle, ringAngle, expansion, outerR, innerR;
 uniform vec3 flash;
 vec4 picture(vec2 uv) {
@@ -34,6 +34,10 @@ vec4 picture(vec2 uv) {
       lidColor.rgb+=vec3(0.0,0.008,0.014)*exposure*(1.0-press);
       lidColor.rgb*=vec3(0.9,0.85,0.9)+vec3(0.1,0.15,0.1)*smoothstep(28.0,63.0,f);
       lidColor.rgb+=vec3(0.0,0.013,0.008)*press;
+      // 第一次白闪顶面偏暗，第二次膨胀时实拍顶面的绿蓝偏亮。
+      float firstFlash=exposure*(1.0-smoothstep(85.0,100.0,f));
+      lidColor.rgb*=mix(vec3(1.0),vec3(1.06,1.16,1.07),firstFlash);
+      lidColor.rgb*=mix(vec3(1.0),vec3(1.04,0.84,0.90),smoothstep(88.0,118.0,f));
       return lidColor;
     }
     vec2 st=vec2(p.x<0.0 ? p.x/65.0+1.0 : p.x/65.0,1.0-(p.y-64.0+slope)/80.0);
@@ -52,6 +56,8 @@ vec4 picture(vec2 uv) {
     face.rgb*=mix(vec3(1.0),mix(sideTint,vec3(0.94,0.80,0.87),band),shake);
     face.rgb*=mix(vec3(0.91,0.88,0.9),vec3(1.0),smoothstep(32.0,62.0,f));
     if (p.x>0.0) face.rgb*=mix(vec3(1.0),vec3(0.98,0.89,0.91),flashPeak);
+    face.rgb*=vec3(1.02,0.935,1.01);
+    face.rgb*=mix(vec3(1.0),vec3(1.0,0.965,0.96),flashPeak);
     return face;
   }
   if (hasImage<0.5) return vec4(blank,1.0);
@@ -94,9 +100,9 @@ void main() {
   float spread=smoothstep(96.0,114.0,f)*(1.0-smoothstep(128.0,129.0,f));
   float width=130.0*(1.0+expansion)*shrink-1.23*sweep+spread*1.1;
   float height=blockHeight*vertical-smoothstep(119.0,126.0,f)*(1.0-smoothstep(128.0,129.0,f))*2.6;
-  vec2 extent=vec2(max(1.0,width),height);
+  vec2 extent=max(vec2(1.0),vec2(width,height)+edgeDelta.zw);
   float travel=1.0+max(0.0,uStage.y/fit-360.0)/478.0;
-  vec2 point=q-vec2(centre.x,centre.y*travel);
+  vec2 point=q-vec2(centre.x,centre.y*travel)-edgeDelta.xy;
   float split=smoothstep(129.0,132.0,f);
   if (shrink>0.0 && abs(point.x)<extent.x*0.65+12.0 && abs(point.y)<extent.y*0.7+12.0) {
     // 水平震颤在闪白前迅速增强，按快门开关将覆盖率与颜色一起积分。
@@ -150,6 +156,7 @@ const template: TemplateModule = {
       crop: { value: coverUv(pic?.aspect ?? 1, 130 / 144) },
       grid: { value: num(params.grid, 5) },
       centre: { value: [0, 0] },
+      edgeDelta: { value: [0, 0, 0, 0] },
       angle: { value: 0 }, roll: { value: 0 },
       ringAngle: { value: 0 },
       blockHeight: { value: 144 }, vertical: { value: 1 }, smear: { value: 0 },
@@ -170,10 +177,11 @@ const template: TemplateModule = {
       duration: clock.duration,
       cutTime: null,
       update(t) {
-        const { f, visible } = clock.sample(t);
-        const p = pose(f, num(params.force, 64), num(params.spin, 18));
+        const { f, frame, visible } = clock.sample(t);
+        const p = pose(f, num(params.force, 64), num(params.spin, 18), frame);
         layer.mesh.visible = visible && p.visible;
         uniforms.f.value = f;
+        if (block && params.motionBlur !== false) uniforms.edgeDelta.value = edgeCorrection(f);
         uniforms.centre.value = [p.dx + p.boundsX, p.dy + p.boundsY];
         uniforms.roll.value = p.roll;
         uniforms.angle.value = p.angle;

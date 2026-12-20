@@ -69,12 +69,12 @@ export function lettering(ctx: SetupContext, s: Stage) {
   const gap = rest ? 13 : 0;
   const factor = Math.min(useBlocks ? 1.05 : 1, (279 - gap) / Math.max(1, a.width + b.width));
   a.holder.scale.x = b.holder.scale.x = factor;
-  score.holder.scale.x = Math.min(1, 51 / Math.max(1, score.width));
+  score.holder.scale.x = Math.min(1.13, 54 / Math.max(1, score.width));
   return (frame: number) => {
     const lead = headingAt(frame, 'first'), tail = headingAt(frame, 'rest'), rating = headingAt(frame, 'score');
     a.holder.position.set(-283, 73 - lead.dy, 2);
     b.holder.position.set(-283 + a.width * factor + gap, 73 - tail.dy, 2);
-    score.holder.position.set(-280, 107 - rating.dy, 2);
+    score.holder.position.set(-279, 106.5 - rating.dy, 2);
     a.opacity(lead.opacity);
     b.opacity(tail.opacity);
     score.opacity(rating.opacity);

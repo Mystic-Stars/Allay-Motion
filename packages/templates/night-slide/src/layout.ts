@@ -1,7 +1,7 @@
 // C264，参考片 636，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 105, outStart: 250, outEnd: 299 };
+export const SEG = { inStart: 1, inEnd: 105, outStart: 250, outEnd: 298 };
 export const CUES = [8, 43, 276];
 // 主图依次记录帧号、四边交会中心、旋转弧度和边长。明暗不对称，亮部质心会随旋转偏移。
 const MOON = [
@@ -56,7 +56,11 @@ export function pose(f: number) {
   const irisX = lerpKeys([[3,315],[7,314.4],[10,315],[15,315.5],[21,316.1],[24,315.8],[26,315.1],[45,315.3]], f);
   const [, x, y, spin, side] = sample(MOON, f);
   const size = lerpKeys([[4, 1.14], [50, 1.06], [100, 1], [240, 0.97], [260, 0.99], [270, 1.02], [278, 1.08], [283, 1.17], [288, 1.32]], f);
-  const alpha = lerpKeys([[270, 1], [276, 0.9], [280, 0.77], [283, 0.596], [285, 0.435], [286, 0.328], [287, 0.174], [288, 0.025], [289, 0]], f);
+  // 收口末四帧逐帧保持。直接取测得的覆盖率，避免插值误差和跨帧残影。
+  const fadeFrame = Math.round(f);
+  const alpha = fadeFrame < 285
+    ? lerpKeys([[270, 1], [276, .9], [280, .77], [283, .596], [285, .435]], fadeFrame)
+    : ([.435, .328, .174, .025][fadeFrame - 285] ?? 0);
   const shift = lerpKeys([[17, -159], [23, -92], [31, -37], [40, -17], [55, 0]], f);
   // 两行先后从不同的水平基点进入，顶端字牌比下排文字晚到。
   const firstX = lerpKeys([[16,54],[20,88],[22,106],[24,122],[26,134],[28,144],[31,160],[34,172],
@@ -105,8 +109,12 @@ export function letterAt(f: number, index: number, p = pose(f)) {
   const h = height + (44.45 * p.size - height) * blend;
   const pitch = lerpKeys([[19,56],[24,54.5],[31,52.9],[36,51],[42,50],[50,49.3],[60,49.3],[80,48.5],[100,48.1],[135,47.8],[200,47.3],[240,46.8],[270,49.2],[280,54],[289,65]], f);
   const start = (second ? p.secondX : p.firstX) + (second && i <= 1 ? 6.1 * p.size : 0);
-  const width = h * 0.97;
-  const x = start + pitch * i + (43.2 * p.size - width) * 0.5;
+  // f23 的第三字右缘及 f31 的首字左缘不能跟着纵向弹跳一起缩放。
+  const opening = lerpKeys([[0,0],[1,.18],[3,.61],[5,.89],[7,1]],age);
+  // f135 五字从 x211 延伸至 x445，扣去四段 47.8 的字距，再换回局部尺寸。
+  const width = (43.65 * p.size + (h - 44.45 * p.size) * .36) * opening;
+  const spacing = lerpKeys([[23,-2.3],[31,.85],[38,1.1],[50,.4],[60,0]],f);
+  const x = start + pitch * i + (43.65 * p.size - width) * 0.5 + spacing * (i - 2);
   return [(x - 320) / p.size, (y - 180) / p.size, width / p.size, h / p.size];
 }
 

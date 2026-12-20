@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
-import { CUT, SEG, iris } from '../../packages/templates/tint-wash-cut/src/layout';
+import { cellRadius, CUT, SEG, iris } from '../../packages/templates/tint-wash-cut/src/layout';
 import { cameraAt, ROOM, roomGrid } from '../../packages/templates/tint-wash-cut/src/room';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/tint-wash-cut/manifest.json', import.meta.url), 'utf8')));
@@ -79,4 +79,21 @@ describe('T-TPL-C327 染色满幕', () => {
     }
     expect(g.blockEntities).toEqual([3, 4].map(x => ({ index: at(x, -2, 0), data: { kind: 'chest' } })));
   });
+});
+
+it('T-TPL-C327-10 台阶圆窗首尾保留格心半透明，四角在实测帧完成覆盖', () => {
+  const centre = Math.hypot(640 / 120, 3);
+  const alpha = (f: number) => Math.max(0, Math.min(1, .5 + (cellRadius(f) - centre) / 10));
+  expect(alpha(1)).toBe(0);
+  expect(alpha(6)).toBeCloseTo(.26, 2);
+  expect(alpha(361)).toBeCloseTo(.39, 2);
+  expect(alpha(362)).toBeCloseTo(.23, 2);
+  expect(alpha(365)).toBe(0);
+  expect(cellRadius(41)).toBeCloseTo(344.3);
+  expect(cellRadius(49)).toBe(370);
+  expect(cellRadius(337)).toBe(370);
+  expect(cellRadius(348)).toBeCloseTo(151.4);
+  for (let f = 2; f <= 49; f++) expect(cellRadius(f)).toBeGreaterThanOrEqual(cellRadius(f - 1));
+  for (let f = 338; f <= 365; f++) expect(cellRadius(f)).toBeLessThanOrEqual(cellRadius(f - 1));
+  expect(iris(21).radius).toBe(84);
 });

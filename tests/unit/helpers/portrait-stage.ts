@@ -16,8 +16,15 @@ export async function mountPortrait(template: TemplateModule, slug: string, soli
   const heads: InstanceType<typeof THREE.Group>[] = [];
   const blocks: string[] = [], cues: number[] = [];
   const labels: { text: string; alpha: number; object: InstanceType<typeof THREE.Group> }[] = [];
+  const effects: { fragment: string; uniforms: Parameters<SetupContext['post']>[1]; enabled: boolean }[] = [];
+  const post: SetupContext['post'] = (fragment, uniforms) => {
+    if (effects.length) throw new Error('同一模板只能注册一次后处理');
+    const effect = { fragment, uniforms, enabled: true };
+    effects.push(effect);
+    return effect;
+  };
   const instance = await template.setup({
-    THREE, scene, params: missing ? { ...params, inDuration: .25, hold: .25, outDuration: .25 } : params,
+    THREE, scene, post, params: missing ? { ...params, inDuration: .25, hold: .25, outDuration: .25 } : params,
     stage: { width: 640, height: 360, aspect: 16 / 9, fps: 60 },
     resources: {
       player: async (skin: PlayerSkin) => {
@@ -49,7 +56,7 @@ export async function mountPortrait(template: TemplateModule, slug: string, soli
     instance.update(frame / 60);
     scene.updateMatrixWorld(true);
   }
-  return { instance, root, players, items, blocks, heads, labels, cues, mat, at };
+  return { instance, root, players, items, blocks, heads, labels, cues, mat, at, effects };
 }
 
 export function portraitTests(card: string, slug: string, template: TemplateModule, lastIndex: number,

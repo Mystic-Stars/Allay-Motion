@@ -1,7 +1,4 @@
-// C252 十五席分配簿的数值（docs/templates/quartermaster-register.md）。按参考片 470 的帧号逐帧量（60 fps，327 帧）：
-// 整屏暗色砖墙第 1 帧起从画面下边外的一个圆里张开，第 42 帧盖满；四角绿色大括角滑进来，顶上斜体的“CUSTOM LIST”逐字飞进来；
-// 3 × 5 的格子里十五个刷怪蛋第 6 帧起一起弹出来，每格底下一个名牌。第 300 帧起整块收回画面下边的圆里，第 327 帧没了。
-// 量法同 C251（_lib/src/brick-list.ts）：做差求包围盒取圆的半宽和顶边；位置和颜色按行列像素段量。
+// C252。帧号从零开始，圆与格子的坐标按 1920 × 1080 记录。
 import type { BrickListDef } from '../../_lib/src/brick-list';
 
 const GREEN = '#7CFF4A';
@@ -9,35 +6,33 @@ const AMBER = '#FFB44B';
 const RED = '#FF4A67';
 
 export const DEF: BrickListDef = {
-  seg: { inStart: 0.5, inEnd: 42, outStart: 300, outEnd: 327 },
-  durations: [0.708, 4.3, 0.467],
+  seg: { inStart: 1, inEnd: 62, outStart: 300, outEnd: 325 },
+  durations: [62 / 60, 238 / 60, 26 / 60],
   irisIn: {
-    cx: 960, cy: 1190,
-    keys: [[0.5, 0], [1, 300], [2, 412], [3, 492], [4, 556], [5, 620], [6, 684], [7, 716], [8, 760], [9, 812], [10, 844], [11, 876], [12, 908],
-      [13, 940], [14, 975], [18, 1100], [22, 1210], [27, 1330], [32, 1430], [38, 1500], [42, 1560]],
+    cx: 972, cy: 1203,
+    keys: [[1, 329.4], [2, 429.3], [3, 507.6], [4, 575.1], [5, 634.8], [6, 686.1], [7, 734.1], [8, 777], [9, 816.3], [10, 854.4], [11, 891], [12, 922.5], [13, 955.5], [14, 984], [15, 996.6], [16, 1021.8], [18, 1074], [20, 1118.7], [22, 1159.8], [24, 1196.1], [26, 1233], [28, 1263.6], [30, 1293], [32, 1320], [34, 1344.3], [36, 1366.8], [38, 1388.4], [42, 1425.6], [46, 1457.4], [50, 1482.3], [54, 1516.8], [58, 1526.1], [61, 1542], [62, 1560]],
   },
   irisOut: {
-    cx: 960, cy: 1190,
-    keys: [[300, 1560], [305, 1300], [309, 1050], [311, 960], [312, 916], [313, 888], [314, 852], [315, 820], [316, 780], [317, 724], [318, 664],
-      [319, 600], [320, 528], [321, 432], [322, 336], [323, 236], [324, 152], [325, 124], [327, 0]],
+    cx: 972, cy: 1203,
+    keys: [[300, 1560], [301, 1560], [302, 1134], [303, 1104], [304, 1086], [306, 1053.3], [307, 1038.3], [308, 1017.9], [309, 997.8], [310, 975.3], [311, 948.6], [312, 922.2], [313, 892.2], [314, 858.6], [315, 820.5], [316, 776.4], [317, 726.9], [318, 668.7], [319, 599.7], [320, 520.2], [321, 425.1], [322, 322.8], [323, 228.6], [324, 150], [325, 93.3], [326, 0]],
   },
   backdrop: { texture: 'minecraft:block/polished_blackstone_bricks', tile: 432, tint: '#6A6A6A' },
-  corners: { x: 91, y: 63, lenX: 212, lenY: 278, width: 9, from: 14, slide: 60, frames: 12 },
-  accents: { tr: [1505, 282], bl: [404, 973], lenX: 176, lenY: 230, width: 6, color: '#8A8A8A', opacity: 0.55 },
+  corners: { x: 91, y: 63, lenX: 212, lenY: 278, width: 9, from: 18, slide: 64, frames: 74 },
+  accents: { tr: [1488, 291], bl: [420, 964], lenX: 176, lenY: 230, width: 11, color: '#6A6A6A', opacity: 0.5 },
   title: {
-    cx: 945, cy: 135, px: 13.3,
-    rows: ['#D2FF6E', '#B6FF4A', '#9CFF3A', '#86F531', '#71E82A', '#5ED823', '#4CC81D'],
-    shadow: [-0.4, -1.2], shadowColor: '#090909', from: 4, step: 1.5, keys: [[0, 0], [4, 1.3], [9, 1]], spin: 25, shear: 0.25,
+    cx: 945, cy: 132, px: 14.1,
+    rows: ['#DEFF43', '#C0FB2A', '#ACFC26', '#9EFD23', '#92FC1D', '#91FD1E', '#80FC19', '#74FD12'],
+    shadow: [-0.4, -2.1], shadowColor: '#090909', from: 4, step: 1.5, keys: [[0, 0], [4, 1.3], [9, 1]], spin: 25, shear: 0.25,
   },
   caption: null,
   grid: {
-    cols: 5, rows: 3, x0: 540, y0: 415, dx: 207, dy: 213,
-    style: { size: 186, border: 6, fillTint: 0.1 },
+    cols: 5, rows: 3, x0: 552.6, y0: 420.3, dx: 200.7, dy: 205.5,
+    style: { size: 180, border: 7.2, fillTint: 0.011 },
     colors: [GREEN, GREEN, GREEN, GREEN, RED, AMBER, AMBER, AMBER, AMBER, AMBER, RED, RED, RED, RED, RED],
   },
-  content: { kind: 'texture', inset: 8, yaw: 0, pitch: 0, appear: [6], keys: [[0, 0], [4, 1.1], [8, 1]] },
-  nametag: { up: 25, px: 3 },
+  content: { kind: 'texture', inset: 8, yaw: 0, pitch: 0, appear: [3, 6, 1, 5, 20, 9, 7, 14, 8, 4, 9, 0, 3, 5, 5], keys: [[0, 0.07], [4, 0.68], [5, 1.02], [9, 1.2], [15, 0.86], [20, 1]] },
+  nametag: { up: 23, px: 2.5 },
   defaults: [
-    'allay', 'sniffer', 'axolotl', 'bat', 'blaze', 'bee', 'panda', 'armadillo', 'fox', 'parrot', 'phantom', 'warden', 'breeze', 'endermite', 'guardian',
+    'allay', 'zombified_piglin', 'axolotl', 'bat', 'blaze', 'bee', 'panda', 'armadillo', 'fox', 'parrot', 'breeze', 'warden', 'creaking', 'endermite', 'guardian',
   ].map((n) => `minecraft:item/${n}_spawn_egg`),
 };

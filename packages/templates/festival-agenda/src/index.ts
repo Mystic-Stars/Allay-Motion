@@ -64,7 +64,7 @@ const template: TemplateModule = {
     bg.mesh.position.z = -800;
     bg.material.depthTest = true;
     own.push(bg);
-    const caption = label('caption', 157, 86, .95, 52, str(params.ink, ''));
+    const caption = label('caption', 157, 86, 1.2, 52, str(params.ink, ''));
     const letters = Array.from(str(params.title, '')).map(text => ctx.text.create({
       text, font: fontOf(params.font), size: 3.6, color: str(params.ink, ''), align: 'left'
     }));
@@ -87,7 +87,7 @@ const template: TemplateModule = {
       const artwork = [2, 5, 7, 9].includes(i);
       const image = artwork ? await loadImage(ctx, params[`image${i + 1}`]) : null;
       const cell = (i === 0 && params.item1 === 'minecraft:chest') || (i === 4 && params.item5 === 'minecraft:obsidian') || (artwork && (image || !params.picturesAsItems));
-      const icon = cell ? null : await recipePiece(ctx, gui, `item${i + 1}`, x, 0, paired ? 43 : 40);
+      const icon = cell ? null : await recipePiece(ctx, gui, `item${i + 1}`, x, 0, paired ? 36 : 40);
       const holder = icon?.holder ?? new THREE.Group();
       if (!icon) gui.put(holder, x, 0, 4);
       if (image) {
@@ -125,7 +125,7 @@ const template: TemplateModule = {
         gate.add(portal.object);
         holder.add(gate);
       }
-      const cross = paired ? await recipePiece(ctx, gui, `item${i + 1}`, x, 0, 43) : null;
+      const cross = paired ? await recipePiece(ctx, gui, `item${i + 1}`, x, 0, 36) : null;
       if (cross) cross.holder.position.z = 9;
       return {
         holder,
@@ -144,7 +144,7 @@ const template: TemplateModule = {
         const p = pose(f);
         frame.value = f;
         hidden.value = hiddenHeights(f);
-        bg.mesh.visible = gui.root.visible = visible && p.size > 0;
+        bg.mesh.visible = gui.root.visible = visible && p.size > 0 && f < 161.5;
         size.value = p.size;
         x.value = p.x;
         y.value = p.y;

@@ -5,8 +5,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { ARROW, BAR, barTint, COUNT, durabilityBar, EDGE, FIELD, HAMMER, HAMMER_ART, HAMMER_INK, hsvHex, ITEM, offsetAt, POP_START, popAt, repairedOf, SEG, SLOT, slotCenter, SLOTS, TITLE } from '../../packages/templates/repair-bay/src/layout';
+import { armorLight, ARROW, BAR, barTint, COUNT, durabilityBar, EDGE, FIELD, HAMMER, HAMMER_ART, HAMMER_INK, hsvHex, ICONS, ITEM, offsetAt, POP_START, popAt, repairedOf, SEG, SLOT, slotCenter, SLOTS, TITLE } from '../../packages/templates/repair-bay/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/repair-bay/manifest.json', import.meta.url), 'utf8')));
 
@@ -94,6 +95,8 @@ it('T-TPL-C184-3 两组预设：标准演示和濒坏大修，第二组实际传
   const d = Object.fromEntries(manifest.params!.map((p) => [p.key, p.default]));
   const win = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
   expect(Math.round(win.duration * 60)).toBe(SEG.outEnd + 1);
+  expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(234);
+  for (let frame = 0; frame < 234; frame++) expect(timeAtRef(frame, win, SEG) * 60).toBeCloseTo(frame, 7);
 });
 
 it('T-TPL-C184-4 事件前、当、后一帧可复现，乱序回取结果一样；首末都在画外', () => {
@@ -158,4 +161,18 @@ it('T-TPL-C184-8 720p 停留段的槽口、图标、箭肩和英文排版', () =
   expect((960 + ARROW.x1) / 1.5).toBe(816);
   expect(Math.round((960 + TITLE.x + 34 * TITLE.size) / 1.5)).toBe(683);
   expect(Math.round((960 + FIELD.textX + 40 * FIELD.size) / 1.5)).toBe(714);
+});
+
+it('T-TPL-C184-14 格内补光随各自弹入年龄变化，角标不随物品留白移动', () => {
+  const centers = ICONS.map(({ dx, dy }, i) => [
+    (960 + slotCenter(i).x + dx) / 3,
+    (540 + slotCenter(i).y - dy) / 3,
+  ]);
+  expect(centers[0]![0]).toBe(153);
+  expect(centers[1]![0]).toBeCloseTo(307.333, 3);
+  expect(centers[2]![1]).toBe(220);
+  expect(armorLight(44)).toBeGreaterThan(armorLight(87));
+  expect(armorLight(170 - POP_START[2]!)).toBeGreaterThan(armorLight(170 - POP_START[0]!));
+  expect(armorLight(44)).toBeCloseTo(.14);
+  for (const f of [232, 233]) expect(offsetAt(f - .49)).toBe(1080);
 });

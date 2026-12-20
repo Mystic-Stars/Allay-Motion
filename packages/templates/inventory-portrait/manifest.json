@@ -68,7 +68,7 @@
       "type": "skin",
       "label": {
         "zh-CN": "玩家皮肤",
-        "en": "Player skin "
+        "en": "Player skin"
       },
       "group": "content",
       "default": {
@@ -127,6 +127,20 @@
       "default": 1.8,
       "min": 1.2,
       "max": 2.6,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "lighting",
+      "type": "number",
+      "label": {
+        "zh-CN": "展台布光",
+        "en": "Showcase lighting"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
       "step": 0.01,
       "ui": "slider"
     },

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.faultline-letters",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "裂隙铸字",
     "en": "Faultline letters"

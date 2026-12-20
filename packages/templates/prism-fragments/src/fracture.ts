@@ -26,7 +26,7 @@ export interface Shard {
 }
 
 const CENTERS: Record<string, Point> = {
-  leftTip: [-8.5, -1.3], rightTip: [7.7, 5.6], rightEdge: [8.2, 0.8], crest: [0, -8.5], base: [0.17, 10.17],
+  leftTip: [-8.5, -1.3], rightTip: [7.7, 5.6], rightEdge: [8.2, 0.8], crest: [0.25, -5.75], base: [0.17, 10.17],
   leftWing: [-8.1, -3.5], leftGill: [-8.2, -9.2], rightWing: [8.2, -3.8], rightGill: [7.2, -10.3],
 };
 
@@ -50,7 +50,8 @@ function pattern() {
   const c = outside;
   return [
     ...hubAims.map(([x, y], i) => shard([origin, a[i]!, a[(i + 1) % a.length]!], x, y)),
-    shard([a[0], b[0], b[1], a[1]], 327, 127),
+    // 顶部外圈在桶的两鳃之间几乎全透明。追踪到末帧的是额头这块有墨的面。
+    shard([a[0], b[0], b[1], a[1]], 327, 127, 'crest'),
     shard([a[1], b[1], b[2], a[2]], 341, 129),
     shard([a[2], b[2], b[3]], 366, 129),
     shard([a[2], b[3], a[3]], 364, 149),
@@ -73,7 +74,7 @@ function pattern() {
     shard([a[12], b[16], b[17]], 277, 132),
     shard([a[12], b[17], b[0], a[0]], 300, 135),
 
-    shard([b[0], c[0], c[1]], 324, 107, 'crest'),
+    shard([b[0], c[0], c[1]], 324, 107),
     shard([b[0], c[1], b[1]], 328, 112),
     shard([b[1], c[1], c[2], b[2]], 356, 104),
     shard([b[2], c[2], c[3]], 379, 106, 'rightGill'),

@@ -1,63 +1,45 @@
 // C101 掌心拾获。剖面、楼梯和陈设都在 setup 中建好，回放只变换整间房。
-import type { SetupContext, StructureInput, StructureMesh, TemplateInstance, TemplateModule } from '@allay/template-sdk';
+import type { SetupContext, StructureMesh, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { bool, num, str } from '../../_lib/src/gui-kit';
 import { overlayWindows } from '../../_lib/src/timing';
 import { chamberGrid, CHAMBER, sectionFilter } from './chamber';
 import { driftOffset, HEIGHT_RATIO, HOLD, IN, OUT, PEAK, popScale, popStart } from './layout';
+import { shadeCorners } from './light';
 
-// 从已渲染场景的透明度投影，随任意视角、剖切和结构变化。以设计单位量右下偏移和羽化。
-// 只在轮廓外取邻域，不改变实体的直通颜色。
+// 在实际轮廓上做软影。室内只混合相邻采样，压低细砖纹的锯齿，不模糊用户导入结构。
 const SHADOW = /* glsl */ `
 uniform vec2 span;
 uniform float strength;
 uniform float sizeFactor;
+uniform float soften;
+uniform vec2 roomCenter;
+uniform vec2 halfSpan;
 vec4 post(vec2 uv) {
   vec4 c = texture(sceneColor, uv);
-  if (c.a >= 1.) return c;
+  vec2 delta = abs((uv - .5) * span - roomCenter);
+  if (any(greaterThan(delta, halfSpan + vec2(33. * sizeFactor)))) return c;
   vec2 stepUV = sizeFactor / span;
-  vec2 base = uv - vec2(4.5, -5.5) * stepUV;
+  if (soften > 0. && c.a > 0.) {
+    vec2 d = 2.1 * stepUV;
+    vec4 around = texture(sceneColor, uv + vec2(d.x, 0.)) + texture(sceneColor, uv - vec2(d.x, 0.))
+                + texture(sceneColor, uv + vec2(0., d.y)) + texture(sceneColor, uv - vec2(0., d.y));
+    c.rgb = mix(c.rgb, around.rgb * (c.a / max(around.a, .001)), .49 * min(around.a, 1.));
+  }
+  if (c.a >= 1. || strength <= 0.) return c;
+  vec2 base = uv - vec2(3.9, -3.9) * stepUV;
   float a = 0.;
-  for (int i = 0; i < 20; ++i) {
+  for (int i = 0; i < 32; ++i) {
     float angle = float(i) * 2.399963;
-    float r = 7.2 * sqrt(-2. * log((float(i) + .5) / 20.));
+    float r = 9.45 * sqrt(-2. * log((float(i) + .5) / 32.));
     vec2 p = base + r * vec2(cos(angle), sin(angle)) * stepUV;
     a += texture(sceneColor, p).a;
   }
-  c.a += (1. - c.a) * strength * a * .05;
+  c.a += (1. - c.a) * strength * a / 32.;
   return c;
 }`;
 
 type Three = SetupContext['THREE'];
 type Vector3 = InstanceType<Three['Vector3']>;
-
-// 只在本次新建的房间上做顶点遮蔽。平墙角点邻接四格，内墙角六格，三面相交七格。
-function shadeCorners(THREE: Three, mesh: StructureMesh, grid: StructureInput) {
-  const [width, height, depth] = grid.size;
-  const solid = grid.palette.map(id => !/:(air|cobweb|copper_grate|trial_spawner)\b/.test(id));
-  mesh.object.traverse(object => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const pos = object.geometry.getAttribute('position');
-    const color = object.geometry.getAttribute('color');
-    if (!pos || !color) return;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
-      if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) continue;
-      let count = 0;
-      for (let j = 0; j < 8; j++) {
-        const u = x - (j & 1);
-        const v = y - ((j >> 1) & 1);
-        const w = z - (j >> 2);
-        if (u < 0 || u >= width || v < 0 || v >= height || w < 0 || w >= depth) continue;
-        if (solid[grid.blocks[(v * depth + w) * width + u]!]) count++;
-      }
-      const k = 1 - 0.13 * Math.max(0, count - 4);
-      color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
-    }
-    color.needsUpdate = true;
-  });
-}
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
@@ -165,7 +147,13 @@ const template: TemplateModule = {
 
     const strength = num(params.shadow, 0.65);
     const sizeFactor = { value: 1 };
-    const shadow = ctx.post(SHADOW, { span: { value: new THREE.Vector2(W, H) }, sizeFactor, strength: { value: strength } });
+    const roomCenter = { value: new THREE.Vector2() };
+    const halfSpan = { value: new THREE.Vector2() };
+    const shadow = ctx.post(SHADOW, {
+      roomCenter, halfSpan,
+      span: { value: new THREE.Vector2(W, H) }, sizeFactor, soften: { value: room ? 1 : 0 },
+      strength: { value: room ? 1 - (1 - strength) ** 2.5 : strength },
+    });
     if (typeof params.sound === 'string') {
       const gain = num(params.volume, 0.4);
       ctx.audio.cue(params.sound, popStart(win), { gain });
@@ -178,10 +166,12 @@ const template: TemplateModule = {
       update(t: number) {
         const k = popScale(t, win, overshoot);
         pivot.visible = k > 0;
-        shadow.enabled = k > 0 && strength > 0;
+        shadow.enabled = k > 0 && (strength > 0 || room !== null);
         if (k <= 0) return;
         sizeFactor.value = k * unit * bh / 750.4;
         const d = driftOffset(t, win, drift);
+        roomCenter.value.set(d.x, d.y);
+        halfSpan.value.set(k * unit * bw / 2, k * unit * bh / 2);
         pivot.scale.setScalar(k);
         pivot.position.copy(right).multiplyScalar(d.x).add(p.copy(up).multiplyScalar(d.y));
       },

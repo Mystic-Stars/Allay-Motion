@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.barter-itinerary",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "连续换物路",
     "en": "Barter itinerary"
@@ -83,6 +83,16 @@
       "default": "minecraft:totem_of_undying"
     },
     {
+      "key": "roseTotem",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "末件图腾染成玫红",
+        "en": "Rose tint on final totem"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
       "key": "line",
       "type": "color",
       "label": {
@@ -100,7 +110,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 1.9333333333333333,
+      "default": 2.0,
       "min": 0.15,
       "max": 6
     },
@@ -124,7 +134,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.75,
+      "default": 1.1166666666666667,
       "min": 0.15,
       "max": 6
     },

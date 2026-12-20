@@ -1,22 +1,52 @@
-// C242 等级徽记 allay.builtin.evolving-crest（docs/templates/evolving-crest.md）。
-// 尖顶朝上的六边形徽记从画面中心弹出，外圈的品红进度条顺时针走满，旧的等级数字碎成像素散掉、新数字一位一位弹出来，最后缩回中心。
-// 节奏按参考片 133 的帧号逐帧量（见 layout.ts）。数字用 ctx.text.rasterize 取字形的像素，一格一块，碎和弹都按格做。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
-import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
-import { fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
+// C242 等级徽记。几何、字体和物品共用定位坐标，尺寸按 1080 高的版心换算。
+import type { TemplateModule } from '@allay/template-sdk';
+import { bool, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { refDurations } from '../../_lib/src/ref-track';
+import { linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { overlayWindows } from '../../_lib/src/timing';
 import {
-  DIGIT_PX, DIGIT_Y, EDGE_WIDTH, hexBreaks, hexPoint, ICON_SIZE, ICON_Y, LABEL_PX, LABEL_Y, OUTER_APOTHEM, popScale, poseAt,
-  RING_APOTHEM, RING_WIDTH, shardAt,
+  DIGIT_Y, EDGE_WIDTH, ICON_SIZE, ICON_Y, LABEL_PX, LABEL_Y, OUTER_APOTHEM,
+  RING_APOTHEM, RING_WIDTH, SEG, digitStretch, poseAt, segmentInk, shardAt,
 } from './layout';
 
-const EDGE_COLOR = 0x2f2e31;
-const RIM_COLOR = 0x434447;
-const TRACK_COLOR = 0x5e5f62;
-const FILL_COLOR = 0x101013;
-/** 光晕宽是进度条的几倍 */
-const GLOW_SPREAD = 3;
 const MAX_DIGITS = 8;
+const SIZE = 540;
+
+// 六边形等距线同时定义边框、凹槽与辉光。沿六条直边算弧长，进度在各个拐角处连续。
+const fragment = /* glsl */ `
+varying vec2 vUv;
+uniform float fill, opacity;
+uniform vec3 ink;
+
+void main() {
+  vec2 p = (vUv - .5) * ${SIZE}.;
+  vec2 q = abs(p);
+  float d = max(q.x, dot(q, vec2(.5, .8660254)));
+  float aa = max(.15, .5 * fwidth(d));
+  float outer = 1. - smoothstep(${OUTER_APOTHEM} - aa, ${OUTER_APOTHEM} + aa, d);
+  if (outer <= 0.) discard;
+  float ring = d - ${RING_APOTHEM}.;
+  float edge = ${RING_WIDTH / 2};
+  float band = 1. - smoothstep(edge - aa, edge + aa, abs(ring));
+  float rim = smoothstep(-edge - aa, -edge + aa, ring);
+  float border = smoothstep(${OUTER_APOTHEM - EDGE_WIDTH} - aa, ${OUTER_APOTHEM - EDGE_WIDTH} + aa, d);
+  float side = clamp(-p.y / 240., 0., 1.);
+  vec3 face = vec3(.0044, .0052, .0061);
+  vec3 frame = mix(vec3(.044, .047, .051), vec3(.026, .028, .031), border);
+  frame += side * smoothstep(15., 23., ring) * .036;
+  float quadrant = q.x > 1.7320508 * q.y
+    ? 1.5 - .8660254 * p.y / max(.001, d)
+    : (p.y >= 0. ? q.x / max(.001, d) : 3. - q.x / max(.001, d));
+  float arc = (p.x >= 0. ? quadrant : 6. - quadrant) / 6.;
+  float on = fill <= 0. ? 0. : (fill >= 1. ? 1. : 1. - smoothstep(fill - .001, fill + .001, arc));
+  float halo = on * exp(-max(0., abs(ring) - edge) / 8.5);
+  float alpha = mix(opacity, 1., max(rim, band));
+  vec3 color = mix(face, frame, rim);
+  color += ink * (.062 * halo);
+  color = mix(color, mix(vec3(.121, .127, .133), ink, on), band);
+  gl_FragColor = vec4(color, outer * alpha);
+  #include <colorspace_fragment>
+}`;
 
 /** 确定性的格哈希（不用 Math.random） */
 function hash(i: number, salt: number): number {
@@ -28,151 +58,136 @@ function hash(i: number, salt: number): number {
 }
 
 interface Cell {
-  /** 相对数字串中心的位置 */
   x: number;
   y: number;
-  /** 第几位 */
+  width: number;
+  height: number;
   digit: number;
-  /** 这一位的中心 x */
-  cx: number;
   h: number;
 }
 
 const template: TemplateModule = {
-  async setup(ctx: SetupContext): Promise<TemplateInstance> {
+  async setup(ctx) {
     const { THREE, stage, scene, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.808), num(params.hold, 7.35), num(params.outDuration, 0.883));
-    const k = (stage.height / 1080) * num(params.scale, 1);
-    const ringColor = rgbOf(params.ringColor, '#FF58FF');
+    const d = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, d.inDuration), num(params.hold, d.hold), num(params.outDuration, d.outDuration));
+    const k = Math.min(stage.height / 1080, stage.width / 720) * num(params.scale, 1);
     const font = { ...fontOf(params.font), shadow: false };
-    const fromText = String(Math.max(0, Math.round(num(params.fromLevel, 1000)))).slice(0, MAX_DIGITS);
-    const toText = String(Math.max(0, Math.round(num(params.toLevel, 2000)))).slice(0, MAX_DIGITS);
-
+    const segments = bool(params.segmentDigits, true);
     const root = new THREE.Group();
     scene.add(root);
     const own: { dispose(): void }[] = [];
-    const mat = (color: number | string, opacity = 1) => {
-      // 不透明的写深度：three 按近到远画不透明物体，不写深度时远的会盖住近的，最后画的半透明底面也会盖住字
-      const m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: THREE.DoubleSide });
-      own.push(m);
-      return m;
-    };
+    const fill = { value: 0 };
+    const face = shaderQuad(ctx, {
+      fragment, width: SIZE, height: SIZE, renderOrder: -2,
+      uniforms: {
+        fill, ink: { value: linearColor(ctx, params.ringColor, '#FF58FF') },
+        opacity: { value: num(params.fillOpacity, .8) },
+      },
+    });
+    root.add(face.mesh);
+    own.push(face);
 
-    // 沿六边形的一条带子：两圈同心六边形上同一参数的点连成四边形，拐角自然是斜接
-    const strip = (apothem: number, width: number, material: InstanceType<typeof THREE.MeshBasicMaterial>, z: number) => {
-      const geo = new THREE.BufferGeometry();
-      const pos = new Float32Array(8 * 2 * 3);
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const index: number[] = [];
-      for (let i = 0; i < 7; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
-      geo.setIndex(index);
-      own.push(geo);
-      const mesh = new THREE.Mesh(geo, material);
-      mesh.position.z = z;
-      mesh.frustumCulled = false;
-      root.add(mesh);
-      const set = (p: number) => {
-        const br = hexBreaks(p);
-        br.forEach((u, i) => {
-          const [ix, iy] = hexPoint(u, apothem - width / 2);
-          const [ox, oy] = hexPoint(u, apothem + width / 2);
-          pos.set([ix, iy, 0, ox, oy, 0], i * 6);
-        });
-        geo.getAttribute('position')!.needsUpdate = true;
-        geo.setDrawRange(0, Math.max(0, br.length - 1) * 6);
-        mesh.visible = br.length > 1;
-      };
-      set(1);
-      return set;
-    };
-
-    // 底：半透明的深色面，外面一圈不透明的边和更深的描边
-    const innerApothem = RING_APOTHEM - RING_WIDTH / 2;
-    const faceGeo = new THREE.CircleGeometry(innerApothem / Math.cos(Math.PI / 6), 6, Math.PI / 6);
-    own.push(faceGeo);
-    const face = new THREE.Mesh(faceGeo, mat(FILL_COLOR, num(params.fillOpacity, 0.8)));
-    root.add(face);
-    strip((innerApothem + OUTER_APOTHEM - EDGE_WIDTH) / 2, OUTER_APOTHEM - EDGE_WIDTH - innerApothem, mat(RIM_COLOR), 0.1);
-    strip(OUTER_APOTHEM - EDGE_WIDTH / 2, EDGE_WIDTH, mat(EDGE_COLOR), 0.1);
-    strip(RING_APOTHEM, RING_WIDTH, mat(TRACK_COLOR), 0.2);
-    const setGlow = strip(RING_APOTHEM, RING_WIDTH * GLOW_SPREAD, mat(ringColor, 0.22), 0.3);
-    const setRing = strip(RING_APOTHEM, RING_WIDTH, mat(ringColor), 0.4);
-
-    // 顶上的小图标
     const iconId = str(params.icon, 'minecraft:item/experience_bottle');
     const iconTex = iconId.trim() === '' ? null : await ctx.resources.texture(iconId, { optional: true });
     if (iconTex) {
       const geo = new THREE.PlaneGeometry(ICON_SIZE, ICON_SIZE);
-      const m = new THREE.MeshBasicMaterial({ map: iconTex, transparent: true, alphaTest: 0.1, depthWrite: false });
-      own.push(geo, m);
-      const icon = new THREE.Mesh(geo, m);
+      const mat = new THREE.MeshBasicMaterial({ map: iconTex, transparent: true, alphaTest: .1, depthWrite: false });
+      own.push(geo, mat);
+      const icon = new THREE.Mesh(geo, mat);
       icon.position.set(0, ICON_Y, 1);
       root.add(icon);
     }
 
-    // “LEVEL”
-    const labelText = str(params.label, 'LEVEL');
-    if (labelText.trim() !== '') {
-      const label = ctx.text.create({ text: labelText, size: LABEL_PX, color: '#FFFFFF', shadow: true, align: 'center', font: fontOf(params.font) });
+    const labelText = str(params.label, 'LEVEL').trim();
+    const label = labelText ? ctx.text.create({
+      text: labelText, size: LABEL_PX, color: '#FFFFFF', shadow: true, align: 'center', font: fontOf(params.font),
+    }) : null;
+    if (label) {
       label.object.position.set(0, LABEL_Y, 1);
+      label.object.scale.setScalar(Math.min(1, 300 / Math.max(1, label.width)));
       root.add(label.object);
     }
 
-    // 等级数字：每位单独取像素，左右排开、整串居中
-    const cellsOf = (text: string, salt: number): Cell[] => {
-      const bitmaps = [...text].map((ch) => ctx.text.rasterize({ text: ch, size: DIGIT_PX, align: 'left', font }));
-      const total = bitmaps.reduce((s, b) => s + b.width, 0) * DIGIT_PX;
+    // 数码管用笔段组合，字体模式先去掉排版尾距和基线留白。长等级统一缩小。
+    const cellsOf = (level: number, salt: number): Cell[] => {
+      const text = String(Math.max(0, Math.round(level))).slice(0, MAX_DIGITS);
+      const glyphs = [...text].map(ch => {
+        const width = ch === '1' ? 5 : 7;
+        if (segments) return { width, height: 10, ink: (x: number, y: number) => segmentInk(Number(ch), x, y) };
+        const b = ctx.text.rasterize({ text: ch, size: 2, cells: 2, align: 'left', font });
+        let left = b.width, right = 0, top = b.height, bottom = 0;
+        b.data.forEach((value, i) => {
+          if (!value) return;
+          const x = i % b.width, y = Math.floor(i / b.width);
+          left = Math.min(left, x);
+          right = Math.max(right, x + 1);
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y + 1);
+        });
+        return {
+          width: Math.max(1, right - left), height: Math.max(1, bottom - top),
+          ink: (x: number, y: number) => !!b.data[(y + top) * b.width + x + left],
+        };
+      });
+      const cell = 96 / Math.max(...glyphs.map(g => g.height));
+      const gap = 10.8;
+      const total = glyphs.reduce((sum, g) => sum + g.width * cell + gap, -gap);
+      const fit = Math.min(1, 324 / total);
       const out: Cell[] = [];
       let left = -total / 2;
-      bitmaps.forEach((b, digit) => {
-        const cx = left + (b.width * DIGIT_PX) / 2;
-        for (let r = 0; r < b.height; r++) {
-          for (let c = 0; c < b.width; c++) {
-            if (b.data[r * b.width + c] !== 1) continue;
-            out.push({ x: left + (c + 0.5) * DIGIT_PX, y: (b.height / 2 - r - 0.5) * DIGIT_PX, digit, cx, h: hash(out.length, salt) });
+      glyphs.forEach((g, digit) => {
+        for (let y = 0; y < g.height; y++) {
+          for (let x = 0; x < g.width; x++) {
+            if (!g.ink(x, y)) continue;
+            const group = digit * 4096 + Math.floor(y / 2) * 64 + Math.floor(x / 2);
+            out.push({
+              x: (left + (x + .5) * cell) * fit, y: (g.height / 2 - y - .5) * cell * fit,
+              width: cell * fit, height: cell * fit, digit, h: hash(group, salt),
+            });
           }
         }
-        left += b.width * DIGIT_PX;
+        left += g.width * cell + gap;
       });
       return out;
     };
-    const oldCells = cellsOf(fromText, 1);
-    const newCells = cellsOf(toText, 2);
-    const cellGeo = new THREE.PlaneGeometry(1, 1);
-    own.push(cellGeo);
-    const digits = new THREE.InstancedMesh(cellGeo, mat(0xffffff), Math.max(1, oldCells.length + newCells.length));
+    const oldCells = cellsOf(num(params.fromLevel, 1000), 1);
+    const newCells = cellsOf(num(params.toLevel, 2000), 2);
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+    const digits = new THREE.InstancedMesh(geo, mat, Math.max(1, oldCells.length + newCells.length));
     digits.position.set(0, DIGIT_Y, 2);
     digits.frustumCulled = false;
-    own.push(digits);
+    digits.renderOrder = 1;
+    own.push(geo, mat, digits);
     root.add(digits);
-    const m4 = new THREE.Matrix4();
+    const matrix = new THREE.Matrix4();
 
     return {
       duration: win.duration,
       cutTime: null,
-      update(t: number) {
+      update(t) {
         const p = poseAt(t, win);
         root.visible = p.visible;
         if (!p.visible) return;
         root.scale.setScalar(k * p.scale);
-        root.position.set(0, p.y * k, 0);
-        setRing(p.fill);
-        setGlow(p.fill);
+        root.position.set(p.x * k, p.y * k, 0);
+        fill.value = p.fill;
+        if (label) label.object.visible = p.frame >= 14.5;
         let n = 0;
         for (const c of oldCells) {
+          const g = digitStretch(c.digit, p.frame, true);
+          if (g <= 0) continue;
           const s = shardAt(c.h, p.frame);
           if (!s.on) continue;
-          // 往外飘：方向按格到数字中心的方向，加一点按哈希的散布
-          const len = Math.hypot(c.x, c.y) || 1;
-          const spread = 0.5 + c.h;
-          m4.makeScale(DIGIT_PX, DIGIT_PX, 1).setPosition(c.x + (c.x / len) * s.drift * spread, c.y + (c.y / len) * s.drift * spread, 0);
-          digits.setMatrixAt(n++, m4);
+          matrix.makeScale(c.width, c.height * g, 1).setPosition(c.x + s.drift * (2 * c.h - .5), c.y * g - s.drift, 0);
+          digits.setMatrixAt(n++, matrix);
         }
         for (const c of newCells) {
-          const g = popScale(c.digit, p.frame);
+          const g = digitStretch(c.digit, p.frame, false);
           if (g <= 0) continue;
-          m4.makeScale(DIGIT_PX * g, DIGIT_PX * g, 1).setPosition(c.cx + (c.x - c.cx) * g, c.y * g, 0);
-          digits.setMatrixAt(n++, m4);
+          matrix.makeScale(c.width, c.height * g, 1).setPosition(c.x, c.y * g - Math.max(0, 1 - g) * 34, 0);
+          digits.setMatrixAt(n++, matrix);
         }
         digits.count = n;
         digits.instanceMatrix.needsUpdate = true;

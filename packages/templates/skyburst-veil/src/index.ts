@@ -12,7 +12,7 @@ attribute vec2 aCorner;
 attribute vec4 aRay;
 attribute vec3 aLife, aWake;
 uniform float uFrame, uSize, uRadius, uScale, uY, uEmber;
-uniform vec3 uNear[3];
+uniform vec3 uNear[${SPARK.near.length}];
 uniform float uHeart;
 varying vec2 vUv;
 varying float vStep;
@@ -35,28 +35,33 @@ void main() {
   }
   if (aRay.w > 1.) {
     vec3 star = uNear[int(aRay.x)];
-    float angle=(aRay.x+.5)*.037;
+    float angle=clamp(star.x*.00054,-.16,.16);
     vec2 xy = vec2(star.x,-star.y) + mat2(cos(angle),sin(angle),-sin(angle),cos(angle)) * aCorner * star.z * 5.;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(xy*uScale,0.,1.);
     vUv = aCorner + .5;
     // 十三格收去外角成为九格，最后仅保留中心和四个对角。
-    vStep = uFrame + .5 >= aLife.z ? 6. : uFrame + .5 >= ${SPARK.squareAt}. ? 8. : 5.;
+    // 中段先是五格宽的十字，F23 散成棋格，F29–36 中心亮十字重新变宽。
+    vStep = uFrame < 22.5 ? 10. : uFrame < 28.5 ? 11. : uFrame < 36.5 ? 10. :
+      uFrame + .5 >= aLife.z ? 6. : uFrame + .5 >= ${SPARK.squareAt}. ? 8. : 5.;
     return;
   }
   if (aRay.w < 0.) {
     // 远景的星点沿两次测得的中心插值，后段横向减速，纵向继续下落。
     float f = (uFrame-47.)/9.;
     vec2 center = mix(aRay.xy,aWake.xy,vec2(f-max(f-1.,0.)*aRay.z,f));
-    center.y -= .018*max(0.,47.-uFrame)*max(0.,47.-uFrame);
+    float early=max(0.,47.-uFrame);
+    center.y -= .034*early*early;
+    center.x *= 1.-.00035*early*early;
     float angle = .00058*center.x;
     vec2 corner = mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*aCorner;
-    float side = aWake.z*5.*smoothstep(24.,36.,uFrame);
+    float side = aWake.z*5.*smoothstep(23.,32.,uFrame);
     gl_Position = projectionMatrix * modelViewMatrix * vec4((center + corner * side)*uScale,0.,1.);
     vUv = aCorner + .5;
     vStep = uFrame+.5>=aLife.z ? 6. : uFrame>=43.5 ? 8. : mod(aLife.z,2.)==0. ? 9. : 5.;
     return;
   }
-  float travel = max(0.0, uRadius - 13.0 * aLife.x);
+  float spread=1.+.052*smoothstep(11.,21.,uFrame)*(1.-smoothstep(24.,34.,uFrame));
+  float travel = max(0.0, uRadius*spread - 13.0 * aLife.x);
   // 内两层余星稍迟散开，球心先密后疏，20 帧后仍能见到小十字。
   if (aLife.x > 2.) {
     float speed=aLife.x>3. ? .28+.22*aLife.z : .77+.18*aLife.z;
@@ -73,7 +78,10 @@ void main() {
   center.x *= mix(.92,1.,smoothstep(4.,7.,uFrame));
   float angle = 0.09 * aLife.z;
   // 近镜格星正在变大时，后方小星先收掉外角，再熄灭。
-  side *= 1.-smoothstep(40.,48.,uFrame);
+  // 让出中部黑隙，避免远处随机尾迹覆盖已经分开的前景大星。
+  float interior = 1.-smoothstep(.42,.82,length(aRay.xy));
+  side *= 1.-.91*interior*smoothstep(20.,33.,uFrame);
+  side *= 1.-smoothstep(35.,45.,uFrame);
   float c = cos(angle), s = sin(angle);
   vec2 pos = center + mat2(c,s,-s,c) * aCorner * side;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos * uScale, 0.0, 1.0);
@@ -96,7 +104,7 @@ void main() {
     // 圆角菱形在对角线上内收，保持横纵直径。
     d+=.28*min(q.x,q.y)*(1.-smoothstep(3.,4.5,uFrame));
     d+=.22*max(0.,-vUv.y)*breakup*(1.-smoothstep(4.,6.,uFrame));
-    if (d>1.23+(grain-.5)*.13*breakup) discard;
+    if (d>1.302+(grain-.5)*.13*breakup) discard;
     vec2 tile=floor(xy/uGrid+.5+(grain-.5)*breakup*.4);
     if(uFrame>6.5 && length(q)>.68 && grain<.08)discard;
     float crossbar=1.-step(3.1,min(abs(xy.x),abs(xy.y)));
@@ -108,7 +116,12 @@ void main() {
   }
   if (vStep >= 5.) {
     vec2 q = abs(floor(vUv*5.)-2.);
-    if(vStep>8.5){
+    if(vStep>9.5){
+      if(q.x+q.y>3.)discard;
+      float light=vStep>10.5 ? 1.-mod(q.x+q.y,2.) : 1.-step(.5,min(q.x,q.y));
+      gl_FragColor=vec4(uHue*mix(uShade,1.,light),1.);
+      return;
+    }else if(vStep>8.5){
       if(length(vUv-.5)>.5)discard;
     }else if(vStep>7.5){
       if(max(q.x,q.y)>1.)discard;
@@ -117,6 +130,7 @@ void main() {
     vec2 local = abs(fract(vUv*5.)-.5);
     if (vStep==6. && uFrame>55.5 && max(local.x,local.y)>.37) discard;
     float tone=mix(1.,uShade,mod(q.x+q.y,2.));
+    if(vStep==6. && uFrame>55.5)tone*=.76;
     gl_FragColor = vec4(uHue * tone,1.);
     return;
   }

@@ -29,11 +29,15 @@ function takes() {
 
 async function mountedText(overrides: ParamValues, at = 175) {
   const scene = new THREE.Scene();
+  const model = new THREE.Group();
   const labels: (TextOptions & { object: InstanceType<typeof THREE.Group>; opacity: number })[] = [];
   const instance = await template.setup({
     THREE, scene, stage: { width: 1920, height: 1080, fps: 60 },
     params: sanitizeParams(params, { sound: null, ...overrides }),
-    resources: { item: async () => ({ single: () => new THREE.Group() }) },
+    resources: { item: async () => ({ single: (options: { view: string }) => {
+      expect(options.view).toBe('model');
+      return model;
+    } }) },
     text: { create(opts: TextOptions) {
       const entry = { ...opts, object: new THREE.Group(), opacity: 1 };
       labels.push(entry);
@@ -42,6 +46,10 @@ async function mountedText(overrides: ParamValues, at = 175) {
     } },
   } as unknown as SetupContext);
   instance.update(at / 60);
+  if (!overrides.item) {
+    expect(model.scale.toArray()).toEqual([1.005, 1.855, 1.42]);
+    expect(model.position.toArray()).toEqual([.036, .012, 0]);
+  }
   const visible = new Set<InstanceType<typeof THREE.Object3D>>();
   scene.traverseVisible(node => visible.add(node));
   instance.dispose?.();
@@ -49,6 +57,14 @@ async function mountedText(overrides: ParamValues, at = 175) {
 }
 
 describe('T-TPL-C268 经验越级条', () => {
+  it('T-TPL-C268-10 前三个字母起跳时不能提前露出末字，收尾不漏光', async () => {
+    const front = async (n: number) => (await mountedText({}, n)).filter(l => l.color === '#FD00FD').map(l => l.text).join('');
+    expect(await front(0)).toBe('');
+    expect(await front(11)).toBe('Tex');
+    expect(await front(12)).toBe('Text');
+    expect(await front(238)).toBe('Text');
+    expect(await front(239)).toBe('');
+  });
   const xp = { level: 4, carry: 80, gain: 50, unit: 100 };
   it('T-TPL-C268-1 默认经验进一级，末余三十', () => {
     expect(defaults).toMatchObject(xp);

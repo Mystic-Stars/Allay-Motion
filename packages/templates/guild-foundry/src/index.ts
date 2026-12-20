@@ -30,7 +30,7 @@ const template: TemplateModule = {
     const backing=createGui(ctx,1);
     root.add(backing.root);
     const row0=jewel(ctx,{
-      text:str(p.guild,'').toUpperCase(),font:fontOf(p.guildFont),width:454,height:65,depth:depth*3.35,
+      text:str(p.guild,'').toUpperCase(),font:fontOf(p.guildFont),width:466,height:65,depth:depth*3.35,
       top:rgbOf(p.guildTop,'#EF0072'),bottom:rgbOf(p.guildBottom,'#F32C9B'),side:rgbOf(p.guildSide,'#340017'),
       outline:'#340017',rim:6,
     },false);
@@ -44,7 +44,7 @@ const template: TemplateModule = {
       part.matrix.elements[8]=back;
     }
     const row1=jewel(ctx,{
-      text:str(p.suffix,'').toUpperCase(),font:fontOf(p.suffixFont),width:211,height:53,depth:depth*.28,
+      text:str(p.suffix,'').toUpperCase(),font:fontOf(p.suffixFont),width:214,height:53,depth:depth*.28,
       top:rgbOf(p.suffixTop,'#7FFFFB'),bottom:rgbOf(p.suffixBottom,'#0A36F6'),side:rgbOf(p.suffixSide,'#09152D'),
       outline:'#09152D',rim:1.25,
     },true);
@@ -57,7 +57,7 @@ const template: TemplateModule = {
       for(const part of object.children){
         part.updateMatrix();
       part.matrixAutoUpdate=false;
-        part.matrix.elements[4]=center*.00125;
+        part.matrix.elements[4]=center*.0024;
       }
     }
     root.add(row1.group);
@@ -78,8 +78,8 @@ const template: TemplateModule = {
     return {
       duration:win.duration,
       update(t){
-        const f=refFrameAt(t,win,SEG);
-        root.visible=t>win.in.start&&t<win.out.end;
+        const f=Math.round(refFrameAt(t,win,SEG)*1e7)/1e7;
+        root.visible=t>win.in.start/2&&t<win.out.end;
         root.scale.setScalar(k*exitScale(f));
         row0.letters.forEach(({object,center},i)=>{
           const a=pose(f,i,row0.letters.length);
@@ -95,8 +95,8 @@ const template: TemplateModule = {
           object.visible=a.visible;
           object.position.y=180-a.top-26.5;
           // 在每枚蓝字之后补上伸出主行的深色部分。空格没有顶点，不留背景。
-          const width=222/row1.letters.length;
-          if(a.visible&&a.top>187&&object.children.length)band.rect(i,-110+i*width,10,width+.2,a.top-187);
+          const width=226/row1.letters.length;
+          if(a.visible&&a.top>187&&object.children.length)band.rect(i,-112+i*width,10,width+.2,a.top-189);
           else band.hide(i);
         });
         band.commit();

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.dropweight-curtain",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "坠物压幕",
     "en": "Dropweight curtain"
@@ -153,7 +153,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 1.0833333333333333,
+      "default": 1.1833333333333333,
       "min": 0.15,
       "max": 6
     },
@@ -177,7 +177,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.25,
+      "default": 1.5833333333333333,
       "min": 0.15,
       "max": 6
     },

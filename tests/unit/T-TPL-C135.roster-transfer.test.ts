@@ -6,7 +6,7 @@ import { applyPreset, sanitizeParams, TemplateManifestSchema, type EntityOptions
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import template from '../../packages/templates/roster-transfer/src/index';
-import { CUES, FACE, ROW_TOPS, SEG, pose } from '../../packages/templates/roster-transfer/src/layout';
+import { arcAt, CUES, FACE, ROW_TOPS, seatAt, SEG, pose, tagAt } from '../../packages/templates/roster-transfer/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(
   new URL('../../packages/templates/roster-transfer/manifest.json', import.meta.url), 'utf8',
@@ -130,3 +130,24 @@ it.each([[12, 11], [12, 0], [1, 11], [7, 6], [6, 4], [5, 5], [1, 0]])(
     }
   },
 );
+
+it('T-TPL-C135-9 弧肩独立于队列滚动，最后一帧弧心落在横向 314.5', () => {
+  const arc = arcAt(12, pose(12).top);
+  expect(arc.center).toBe(318);
+  expect(arc.rise).toBeCloseTo(88.043, 4);
+  expect(arc.shoulder).toBe(.81);
+  expect(arcAt(223, pose(223).top)).toMatchObject({ center: 314.5, shoulder: .77 });
+  expect(tagAt(6)).toEqual({ x: 141.5, y: 16.85, size: 2.29 });
+  expect(tagAt(7)).toEqual({ x: 140.75, y: 17.1, size: 2.32 });
+});
+
+it('T-TPL-C135-10 两队人员增减后，凹槽边界与五人至十二人头像保持对齐', () => {
+  expect(seatAt(4, 5).center).toBeCloseTo(424.45);
+  expect(seatAt(4, 5).size).toBe(33.6);
+  for (let slots = 5; slots <= 12; slots++) {
+    const end = seatAt(slots - 1, slots);
+    expect(end.left + end.step).toBeCloseTo(450.3, 8);
+    expect(end.center + end.size / 2).toBeLessThan(450.3);
+    expect(end.center - end.size / 2).toBeGreaterThan(end.left);
+  }
+});

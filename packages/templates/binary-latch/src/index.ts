@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { enabledAt, latchAt, SEG, SWITCH } from './layout';
+import { enabledAt, latchAt, plateVisible, SEG, SWITCH } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -23,44 +23,44 @@ const template: TemplateModule = {
       plate.rect(i, x, y, w, h);
       plate.color(i++, color, a);
     };
-    for (let j = 0; j < 10; j++) rect(left - j, -28 - j, width + 2 * j, 60 + 2 * j, '#000000', (10 - j) * 0.012);
+    for (let j = 0; j < 10; j++) rect(left - .73 * j, -28 - .45 * j, width + 1.46 * j, 59 + .9 * j, '#000000', (10 - j) * .013);
     rect(left + 4, -30, width - 8, 60, '#000000');
     rect(left, -26, width, 52, '#000000');
-    rect(left + 4, -27, width - 8, 51, '#373737');
-    rect(left + 7, -27, width - 14, 2, '#535353');
-    rect(left + 7, 24, width - 14, 3, '#202020');
-    rect(base - 11, -14, distance + 22, 28, '#090909');
+    rect(left + 4, -27.5, width - 8, 52, '#383838');
+    rect(left + 5, -27.5, width - 10, 3.6, '#4A4A4A');
+    rect(left + 5, 24, width - 10, 3.8, '#171717');
+    rect(base - 12.3, -14.5, distance + 25, 29, '#020202');
     const track = gui.quads(3, null, 1);
-    track.rect(0, base - 9, -12, distance + 18, 24);
-    track.rect(1, base + distance - 6, -6, 12, 12);
-    track.rect(2, base + distance - 4, -4, 8, 8);
+    track.rect(0, base - 9.8, -12, distance + 19.6, 24);
+    track.rect(1, base + distance - Math.min(11, distance * .26) - 7, -7, 14, 14);
+    track.rect(2, base + distance - Math.min(11, distance * .26) - 4, -4, 8, 8);
     const bar = gui.quads(1, null, 1);
-    bar.rect(0, base, -7, 3, 14);
+    bar.rect(0, base + Math.min(14.5, distance * .41) - 2, -7.5, 4, 15);
     bar.color(0, '#353535');
     bar.commit();
     const knob = gui.quads(6, null, 2);
-    for (const [j, color] of ['#070707', '#101010', '#F9F9F9', '#BDBDBD'].entries()) {
-      knob.rect(j, base - 11 + j, -19 + j, 22 - 2 * j, 38 - 2 * j);
+    for (const [j, color] of ['#020202', '#090909', '#FFFFFF', '#C5C5C5'].entries()) {
+      knob.rect(j, base - 11.5 + j, -19.6 + j, 23 - 2 * j, 39.2 - 2 * j);
       knob.color(j, color);
     }
-    knob.rect(4, base - 8, 13, 16, 3);
-    knob.color(4, '#858585');
-    knob.rect(5, base + 6, -15, 2, 28);
-    knob.color(5, '#919191');
+    knob.rect(4, base - 8.5, 14, 17, 3.2);
+    knob.color(4, '#565656');
+    knob.rect(5, base + 6.7, -16.5, 2.8, 30.5);
+    knob.color(5, '#686868');
     knob.commit();
     plate.commit();
     const caption = (key: string, fontKey: string, color: string) => {
       const text = str(params[key], '').trim();
-      return text ? ctx.text.create({ text, font: { ...fontOf(params[fontKey]), shadow: true }, color, size: 3.05, align: 'left' }) : null;
+      return text ? ctx.text.create({ text, font: { ...fontOf(params[fontKey]), shadow: true }, color, size: 3, align: 'left' }) : null;
     };
     const title = caption('label', 'font', '#FFFFFF');
     const off = caption('offLabel', 'offLabelFont', '#50FF14');
     const on = caption('onLabel', 'onLabelFont', '#FF55E9');
-    const prefix = (title?.width ?? 0) + (title && (off || on) ? 7 : 0);
+    const prefix = (title?.width ?? 0) * .947 + (title && (off || on) ? 13 : 0);
     const k = Math.min(1, (width / 2 - labelX - 17) / Math.max(1, prefix + Math.max(off?.width ?? 0, on?.width ?? 0)));
     for (const text of [title, off, on]) if (text) {
-      text.object.scale.setScalar(k);
-      gui.put(text.object, labelX + (text === title ? 0 : prefix * k), -1.5, 3);
+      text.object.scale.set(k * .947, k, 1);
+      gui.put(text.object, labelX + 1 + (text === title ? 0 : prefix * k), .45, 3);
     }
     const fit = Math.min(3 * num(params.scale, 1), stage.width * 0.88 / width);
     for (const f of [5, SWITCH, 155]) {
@@ -71,12 +71,13 @@ const template: TemplateModule = {
       duration: win.duration, cutTime: null,
       update(t) {
         const pose = latchAt(refFrameAt(t, win, SEG), initial, travel);
-        const active = enabledAt(refFrameAt(Math.round(t * stage.fps) / stage.fps, win, SEG), initial);
-        gui.root.visible = pose.scale > 0 && Math.min(t, win.duration - t) * stage.fps > 0.5;
+        const frame = refFrameAt(Math.round(t * stage.fps) / stage.fps, win, SEG);
+        const active = enabledAt(frame, initial);
+        gui.root.visible = plateVisible(frame) && pose.scale > 0 && Math.min(t, win.duration - t) * stage.fps > 0.5;
         gui.root.scale.setScalar(pose.scale * fit);
         gui.root.position.x = 5.5 * pose.scale * fit;
-        knob.object.position.x = pose.knob;
-        track.color(0, active ? '#737373' : '#414141');
+        knob.object.position.x = pose.knob * 1.035 - .55;
+        track.color(0, active ? '#7D7D7D' : '#3F3F3F');
         track.color(1, '#AAAAAA', active ? 0 : 1);
         track.color(2, '#414141', active ? 0 : 1);
         track.commit();
