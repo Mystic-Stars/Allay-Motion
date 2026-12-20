@@ -34,13 +34,17 @@ const template: TemplateModule = {
       && !detailFont.bold && !detailFont.italic && !detailFont.underline && !detailFont.strikethrough && !detailFont.outline){
       detail.object.visible=false;
       const words = [
-        ['Means',-96.5,36], ['"Best',-48.5,40], ['Store"',2,44], ['in',42,12], ['Japanese',86,54],
-      ] as const;
-      for (const [text, x, width] of words) {
-        const accent=text.includes('"');
-        const token=ctx.text.create({text,font:detailFont,color:accent?'#FFDB45':'#FFFFFF',align:'center',size:2});
-        token.object.position.set((plaque ? offset : 0)+x,-layout.detailY-(accent ? .35 : 1.25),2);
-        token.object.scale.set(Math.min(1.3,width/Math.max(1,token.width)),accent ? 1.055 : .945,1);
+        { text: 'Means', x: -96.5, width: 36 },
+        { text: '"Best', x: -48.5, width: 40 },
+        { text: 'Store"', x: 2, width: 44 },
+        { text: 'in', x: 42, width: 12 },
+        { text: 'Japanese', x: 86, width: 54 },
+      ];
+      for (const word of words) {
+        const accent = word.text.includes('"');
+        const token = ctx.text.create({ text: word.text, font: detailFont, color: accent ? '#FFDB45' : '#FFFFFF', align: 'center', size: 2 });
+        token.object.position.set((plaque ? offset : 0) + word.x, -layout.detailY - (accent ? .35 : 1.25), 2);
+        token.object.scale.set(Math.min(1.3, word.width / Math.max(1, token.width)), accent ? 1.055 : .945, 1);
         frame.add(token.object);
       }
     }
