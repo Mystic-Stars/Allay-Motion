@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.evolving-crest",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "等级徽记",
     "en": "Evolving crest"
@@ -106,6 +106,20 @@
       }
     },
     {
+      "key": "segmentDigits",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "数码管数字",
+        "en": "Segmented digits"
+      },
+      "hint": {
+        "zh-CN": "关闭以使用所选字体显示等级",
+        "en": "Turn off to use the selected font for the level"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
       "key": "ringColor",
       "type": "color",
       "label": {
@@ -156,7 +170,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.808,
+      "default": 0.9666666666666667,
       "min": 0.2,
       "max": 3
     },
@@ -184,7 +198,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.883,
+      "default": 1.1666666666666667,
       "min": 0.2,
       "max": 3
     }

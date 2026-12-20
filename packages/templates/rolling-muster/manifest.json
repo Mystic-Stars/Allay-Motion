@@ -1,0 +1,2224 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.rolling-muster",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "滚动招募榜",
+    "en": "Rolling Muster"
+  },
+  "description": {
+    "zh-CN": "拖动滑杆，五格头像纵向滚动，吊牌跳到目标队号，新成员在最右格弹出。",
+    "en": "Drag the slider to roll five portraits past the team counter. A new member pops into the rightmost slot."
+  },
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "player",
+    "team",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "队伍与新成员",
+        "en": "Teams and new member"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "titles",
+      "label": {
+        "zh-CN": "分队名称",
+        "en": "Team names"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "row1",
+      "label": {
+        "zh-CN": "第 1 组头像",
+        "en": "Lineup 1"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "row2",
+      "label": {
+        "zh-CN": "第 2 组头像",
+        "en": "Lineup 2"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "row3",
+      "label": {
+        "zh-CN": "第 3 组头像",
+        "en": "Lineup 3"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "row4",
+      "label": {
+        "zh-CN": "第 4 组头像",
+        "en": "Lineup 4"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "row5",
+      "label": {
+        "zh-CN": "第 5 组头像",
+        "en": "Lineup 5"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "row6",
+      "label": {
+        "zh-CN": "第 6 组头像",
+        "en": "Lineup 6"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "row7",
+      "label": {
+        "zh-CN": "第 7 组头像",
+        "en": "Lineup 7"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "appearance",
+      "label": {
+        "zh-CN": "外观与位置",
+        "en": "Appearance and placement"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "audio",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Audio"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "count",
+      "type": "integer",
+      "label": {
+        "zh-CN": "队伍总数",
+        "en": "Team count"
+      },
+      "group": "content",
+      "default": 14,
+      "min": 2,
+      "max": 14,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "决定滑杆的总行程。单次滚动最多展示七组头像。",
+        "en": "Sets the slider range. The reel shows up to seven lineups."
+      }
+    },
+    {
+      "key": "selected",
+      "type": "integer",
+      "label": {
+        "zh-CN": "停靠队号",
+        "en": "Target team"
+      },
+      "group": "content",
+      "default": 14,
+      "min": 1,
+      "max": 14,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "从第一队开始计数。超出总数时停在最后一队。",
+        "en": "Starts at team one and stops at the last team if the number exceeds the count."
+      }
+    },
+    {
+      "key": "newSkin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "加入右端的成员",
+        "en": "New member in the rightmost slot"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "hint": {
+        "zh-CN": "在当前头像上弹出。可使用导入的玩家皮肤。",
+        "en": "Pops up over the previous portrait. Choose an imported player skin here."
+      }
+    },
+    {
+      "key": "team",
+      "type": "text",
+      "label": {
+        "zh-CN": "吊牌标题",
+        "en": "Sign title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Teams",
+        "en": "Teams"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "teamFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "标题字体",
+        "en": "Title font"
+      },
+      "group": "content",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "team",
+        "not": ""
+      }
+    },
+    {
+      "key": "counterFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "队号字体",
+        "en": "Counter font"
+      },
+      "group": "content",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "exitText",
+      "type": "text",
+      "label": {
+        "zh-CN": "退出按钮文字",
+        "en": "Exit button text"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "EXIT",
+        "en": "EXIT"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "exitTextFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "按钮字体",
+        "en": "Button font"
+      },
+      "group": "content",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "exitText",
+        "not": ""
+      }
+    },
+    {
+      "key": "name1",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 1 队名称",
+        "en": "Team 1 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name1Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 1 队字体",
+        "en": "Team 1 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name1",
+        "not": ""
+      }
+    },
+    {
+      "key": "name2",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 2 队名称",
+        "en": "Team 2 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name2Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 2 队字体",
+        "en": "Team 2 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name2",
+        "not": ""
+      }
+    },
+    {
+      "key": "name3",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 3 队名称",
+        "en": "Team 3 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name3Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 3 队字体",
+        "en": "Team 3 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name3",
+        "not": ""
+      }
+    },
+    {
+      "key": "name4",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 4 队名称",
+        "en": "Team 4 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name4Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 4 队字体",
+        "en": "Team 4 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name4",
+        "not": ""
+      }
+    },
+    {
+      "key": "name5",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 5 队名称",
+        "en": "Team 5 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name5Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 5 队字体",
+        "en": "Team 5 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name5",
+        "not": ""
+      }
+    },
+    {
+      "key": "name6",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 6 队名称",
+        "en": "Team 6 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name6Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 6 队字体",
+        "en": "Team 6 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name6",
+        "not": ""
+      }
+    },
+    {
+      "key": "name7",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 7 队名称",
+        "en": "Team 7 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name7Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 7 队字体",
+        "en": "Team 7 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name7",
+        "not": ""
+      }
+    },
+    {
+      "key": "name8",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 8 队名称",
+        "en": "Team 8 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name8Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 8 队字体",
+        "en": "Team 8 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name8",
+        "not": ""
+      }
+    },
+    {
+      "key": "name9",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 9 队名称",
+        "en": "Team 9 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name9Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 9 队字体",
+        "en": "Team 9 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name9",
+        "not": ""
+      }
+    },
+    {
+      "key": "name10",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 10 队名称",
+        "en": "Team 10 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name10Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 10 队字体",
+        "en": "Team 10 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name10",
+        "not": ""
+      }
+    },
+    {
+      "key": "name11",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 11 队名称",
+        "en": "Team 11 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name11Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 11 队字体",
+        "en": "Team 11 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name11",
+        "not": ""
+      }
+    },
+    {
+      "key": "name12",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 12 队名称",
+        "en": "Team 12 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          12,
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name12Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 12 队字体",
+        "en": "Team 12 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name12",
+        "not": ""
+      }
+    },
+    {
+      "key": "name13",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 13 队名称",
+        "en": "Team 13 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          13,
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name13Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 13 队字体",
+        "en": "Team 13 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name13",
+        "not": ""
+      }
+    },
+    {
+      "key": "name14",
+      "type": "text",
+      "label": {
+        "zh-CN": "第 14 队名称",
+        "en": "Team 14 name"
+      },
+      "group": "titles",
+      "default": {
+        "zh-CN": "",
+        "en": ""
+      },
+      "maxLength": 40,
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          14
+        ]
+      },
+      "hint": {
+        "zh-CN": "队号切到此处时替换吊牌标题，留空使用通用标题。",
+        "en": "Replaces the sign title at this number. Leave blank to keep the shared title."
+      }
+    },
+    {
+      "key": "name14Font",
+      "type": "font",
+      "label": {
+        "zh-CN": "第 14 队字体",
+        "en": "Team 14 font"
+      },
+      "group": "titles",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": false
+      },
+      "visibleWhen": {
+        "key": "name14",
+        "not": ""
+      }
+    },
+    {
+      "key": "row1skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 1 组 · 第 1 格",
+        "en": "Lineup 1, slot 1"
+      },
+      "group": "row1",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 1 组 · 第 2 格",
+        "en": "Lineup 1, slot 2"
+      },
+      "group": "row1",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 1 组 · 第 3 格",
+        "en": "Lineup 1, slot 3"
+      },
+      "group": "row1",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 1 组 · 第 4 格",
+        "en": "Lineup 1, slot 4"
+      },
+      "group": "row1",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row1skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 1 组 · 第 5 格",
+        "en": "Lineup 1, slot 5"
+      },
+      "group": "row1",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "row2skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 2 组 · 第 1 格",
+        "en": "Lineup 2, slot 1"
+      },
+      "group": "row2",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row2skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 2 组 · 第 2 格",
+        "en": "Lineup 2, slot 2"
+      },
+      "group": "row2",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row2skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 2 组 · 第 3 格",
+        "en": "Lineup 2, slot 3"
+      },
+      "group": "row2",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row2skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 2 组 · 第 4 格",
+        "en": "Lineup 2, slot 4"
+      },
+      "group": "row2",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row2skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 2 组 · 第 5 格",
+        "en": "Lineup 2, slot 5"
+      },
+      "group": "row2",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row3skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 3 组 · 第 1 格",
+        "en": "Lineup 3, slot 1"
+      },
+      "group": "row3",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row3skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 3 组 · 第 2 格",
+        "en": "Lineup 3, slot 2"
+      },
+      "group": "row3",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row3skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 3 组 · 第 3 格",
+        "en": "Lineup 3, slot 3"
+      },
+      "group": "row3",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row3skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 3 组 · 第 4 格",
+        "en": "Lineup 3, slot 4"
+      },
+      "group": "row3",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row3skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 3 组 · 第 5 格",
+        "en": "Lineup 3, slot 5"
+      },
+      "group": "row3",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row4skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 4 组 · 第 1 格",
+        "en": "Lineup 4, slot 1"
+      },
+      "group": "row4",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row4skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 4 组 · 第 2 格",
+        "en": "Lineup 4, slot 2"
+      },
+      "group": "row4",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row4skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 4 组 · 第 3 格",
+        "en": "Lineup 4, slot 3"
+      },
+      "group": "row4",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row4skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 4 组 · 第 4 格",
+        "en": "Lineup 4, slot 4"
+      },
+      "group": "row4",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row4skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 4 组 · 第 5 格",
+        "en": "Lineup 4, slot 5"
+      },
+      "group": "row4",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row5skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 5 组 · 第 1 格",
+        "en": "Lineup 5, slot 1"
+      },
+      "group": "row5",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row5skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 5 组 · 第 2 格",
+        "en": "Lineup 5, slot 2"
+      },
+      "group": "row5",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row5skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 5 组 · 第 3 格",
+        "en": "Lineup 5, slot 3"
+      },
+      "group": "row5",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row5skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 5 组 · 第 4 格",
+        "en": "Lineup 5, slot 4"
+      },
+      "group": "row5",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row5skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 5 组 · 第 5 格",
+        "en": "Lineup 5, slot 5"
+      },
+      "group": "row5",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row6skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 6 组 · 第 1 格",
+        "en": "Lineup 6, slot 1"
+      },
+      "group": "row6",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row6skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 6 组 · 第 2 格",
+        "en": "Lineup 6, slot 2"
+      },
+      "group": "row6",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row6skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 6 组 · 第 3 格",
+        "en": "Lineup 6, slot 3"
+      },
+      "group": "row6",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row6skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 6 组 · 第 4 格",
+        "en": "Lineup 6, slot 4"
+      },
+      "group": "row6",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row6skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 6 组 · 第 5 格",
+        "en": "Lineup 6, slot 5"
+      },
+      "group": "row6",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row7skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 7 组 · 第 1 格",
+        "en": "Lineup 7, slot 1"
+      },
+      "group": "row7",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row7skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 7 组 · 第 2 格",
+        "en": "Lineup 7, slot 2"
+      },
+      "group": "row7",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row7skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 7 组 · 第 3 格",
+        "en": "Lineup 7, slot 3"
+      },
+      "group": "row7",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row7skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 7 组 · 第 4 格",
+        "en": "Lineup 7, slot 4"
+      },
+      "group": "row7",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "row7skin5",
+      "type": "skin",
+      "label": {
+        "zh-CN": "第 7 组 · 第 5 格",
+        "en": "Lineup 7, slot 5"
+      },
+      "group": "row7",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      },
+      "visibleWhen": {
+        "key": "selected",
+        "in": [
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      }
+    },
+    {
+      "key": "upperColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "上方底色",
+        "en": "Upper background"
+      },
+      "group": "appearance",
+      "default": "#C4C4C4"
+    },
+    {
+      "key": "lowerColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "下方底色",
+        "en": "Lower background"
+      },
+      "group": "appearance",
+      "default": "#A9A9A9"
+    },
+    {
+      "key": "teamColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "停稳后的队色",
+        "en": "Final team color"
+      },
+      "group": "appearance",
+      "default": "#5AA2A6",
+      "palette": "dye"
+    },
+    {
+      "key": "showPointer",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示指针",
+        "en": "Show cursor"
+      },
+      "group": "appearance",
+      "default": true
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {
+        "zh-CN": "停靠位置",
+        "en": "Anchor"
+      },
+      "group": "appearance",
+      "default": "center",
+      "options": [
+        {
+          "value": "topLeft",
+          "label": {
+            "zh-CN": "左上",
+            "en": "Top left"
+          }
+        },
+        {
+          "value": "top",
+          "label": {
+            "zh-CN": "上方",
+            "en": "Top"
+          }
+        },
+        {
+          "value": "topRight",
+          "label": {
+            "zh-CN": "右上",
+            "en": "Top right"
+          }
+        },
+        {
+          "value": "left",
+          "label": {
+            "zh-CN": "左侧",
+            "en": "Left"
+          }
+        },
+        {
+          "value": "center",
+          "label": {
+            "zh-CN": "居中",
+            "en": "Center"
+          }
+        },
+        {
+          "value": "right",
+          "label": {
+            "zh-CN": "右侧",
+            "en": "Right"
+          }
+        },
+        {
+          "value": "bottomLeft",
+          "label": {
+            "zh-CN": "左下",
+            "en": "Bottom left"
+          }
+        },
+        {
+          "value": "bottom",
+          "label": {
+            "zh-CN": "下方",
+            "en": "Bottom"
+          }
+        },
+        {
+          "value": "bottomRight",
+          "label": {
+            "zh-CN": "右下",
+            "en": "Bottom right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "界面缩放",
+        "en": "Interface scale"
+      },
+      "group": "appearance",
+      "default": 1,
+      "min": 0.5,
+      "max": 1.5,
+      "step": 0.01,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "按画幅限制最大缩放，保证放大后的五格都在画面内。",
+        "en": "Maximum scale depends on the aspect ratio so all five portraits stay in frame."
+      }
+    },
+    {
+      "key": "margin",
+      "type": "integer",
+      "label": {
+        "zh-CN": "边距",
+        "en": "Margin"
+      },
+      "group": "appearance",
+      "default": 48,
+      "min": 12,
+      "max": 96,
+      "ui": "slider",
+      "hint": {
+        "zh-CN": "以舞台设计单位计，居中时超过 48 的部分增加留白。",
+        "en": "In stage units. When centered, values above 48 add padding."
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "appearance",
+      "default": true,
+      "controlsMotionBlur": true,
+      "hint": {
+        "zh-CN": "导出时需要标准或更高画质并开启快门角。",
+        "en": "For export, use Standard quality or higher with a positive shutter angle."
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "揭幕",
+        "en": "Reveal"
+      },
+      "group": "timing",
+      "default": 1,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "滚动与加入",
+        "en": "Scroll and join"
+      },
+      "group": "timing",
+      "default": 3.1,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "收回与移出",
+        "en": "Retract and exit"
+      },
+      "group": "timing",
+      "default": 0.8833333333333333,
+      "min": 0.2,
+      "max": 3
+    },
+    {
+      "key": "easing",
+      "type": "easing",
+      "label": {
+        "zh-CN": "指针靠近缓动",
+        "en": "Cursor approach easing"
+      },
+      "group": "timing",
+      "default": "linear",
+      "visibleWhen": {
+        "key": "showPointer",
+        "equals": true
+      },
+      "hint": {
+        "zh-CN": "线性按原有变速轨迹播放，其他曲线调整按下前的进度。",
+        "en": "Linear preserves the recorded motion. Other curves retime the approach before the click."
+      }
+    },
+    {
+      "key": "openSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "揭幕音效",
+        "en": "Reveal sound"
+      },
+      "group": "audio",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "openVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "揭幕音量",
+        "en": "Reveal volume"
+      },
+      "group": "audio",
+      "default": 0.35,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "openSound",
+        "not": null
+      }
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "拖动起点音效",
+        "en": "Click sound"
+      },
+      "group": "audio",
+      "default": "minecraft:ui.button.click"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "拖动起点音量",
+        "en": "Click volume"
+      },
+      "group": "audio",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "sound",
+        "not": null
+      }
+    },
+    {
+      "key": "scrollSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "翻页音效",
+        "en": "Scroll sound"
+      },
+      "group": "audio",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "scrollVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "翻页音量",
+        "en": "Scroll volume"
+      },
+      "group": "audio",
+      "default": 0.16,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "scrollSound",
+        "not": null
+      }
+    },
+    {
+      "key": "joinSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入队音效",
+        "en": "Join sound"
+      },
+      "group": "audio",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "joinVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "入队音量",
+        "en": "Join volume"
+      },
+      "group": "audio",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "joinSound",
+        "not": null
+      }
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "右移退出音效",
+        "en": "Exit sound"
+      },
+      "group": "audio",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "右移退出音量",
+        "en": "Exit volume"
+      },
+      "group": "audio",
+      "default": 0.24,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "exitSound",
+        "not": null
+      }
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "揭幕",
+          "en": "Reveal"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "滚动与加入",
+          "en": "Scroll and join"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "收回与移出",
+          "en": "Retract and exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "末名录取",
+        "en": "Last candidate"
+      },
+      "params": {
+        "count": 7,
+        "selected": 7
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

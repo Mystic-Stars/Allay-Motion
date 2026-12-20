@@ -35,3 +35,10 @@ export function blockAt(f: number, frame: number, start: number) {
   if (frame + 1e-6 < start) return 0;
   return lerpKeys([[0, 0.29], [1, 0.55], [2, 0.73], [3, 0.86], [4, 0.94], [6, 1]], f - start);
 }
+
+// F90 九格外形约 34×36，原 GUI 模型在同一位置约 31×33。
+// 纸面的漫反射主要补侧面。使用线性顶点色，白色顶面不再加亮。
+export const BLOCK_SIZE = 37.2;
+export function paperLight(linear: number) {
+  return Math.pow(Math.max(0, linear), .58);
+}

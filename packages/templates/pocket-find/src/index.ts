@@ -1,13 +1,42 @@
-// C101 掌心拾获 allay.builtin.pocket-find（docs/templates/pocket-find.md）。
-// 一座结构（默认原版的试炼密室房间，剖开看得见里面）从画面中央的一点弹出，冲过头再回到原大，停着慢慢漂一点；
-// 退出先胀一下，再收成一点。镜头是固定的等轴正交视角。节奏按参考片逐帧量（见 layout.ts）。
-// 没有原版素材也没有导入的结构时，改画一件物品（默认工作台），动作相同。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
+// C101 掌心拾获。剖面、楼梯和陈设都在 setup 中建好，回放只变换整间房。
 import type { SetupContext, StructureMesh, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { bool, num, str } from '../../_lib/src/gui-kit';
-import { nearSides } from '../../_lib/src/structure-cutaway';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CENTER_OFFSET, driftOffset, HEIGHT_RATIO, popScale, popStart } from './layout';
+import { chamberGrid, CHAMBER, sectionFilter } from './chamber';
+import { driftOffset, HEIGHT_RATIO, HOLD, IN, OUT, PEAK, popScale, popStart } from './layout';
+import { shadeCorners } from './light';
+
+// 在实际轮廓上做软影。室内只混合相邻采样，压低细砖纹的锯齿，不模糊用户导入结构。
+const SHADOW = /* glsl */ `
+uniform vec2 span;
+uniform float strength;
+uniform float sizeFactor;
+uniform float soften;
+uniform vec2 roomCenter;
+uniform vec2 halfSpan;
+vec4 post(vec2 uv) {
+  vec4 c = texture(sceneColor, uv);
+  vec2 delta = abs((uv - .5) * span - roomCenter);
+  if (any(greaterThan(delta, halfSpan + vec2(33. * sizeFactor)))) return c;
+  vec2 stepUV = sizeFactor / span;
+  if (soften > 0. && c.a > 0.) {
+    vec2 d = 2.1 * stepUV;
+    vec4 around = texture(sceneColor, uv + vec2(d.x, 0.)) + texture(sceneColor, uv - vec2(d.x, 0.))
+                + texture(sceneColor, uv + vec2(0., d.y)) + texture(sceneColor, uv - vec2(0., d.y));
+    c.rgb = mix(c.rgb, around.rgb * (c.a / max(around.a, .001)), .49 * min(around.a, 1.));
+  }
+  if (c.a >= 1. || strength <= 0.) return c;
+  vec2 base = uv - vec2(3.9, -3.9) * stepUV;
+  float a = 0.;
+  for (int i = 0; i < 32; ++i) {
+    float angle = float(i) * 2.399963;
+    float r = 9.45 * sqrt(-2. * log((float(i) + .5) / 32.));
+    vec2 p = base + r * vec2(cos(angle), sin(angle)) * stepUV;
+    a += texture(sceneColor, p).a;
+  }
+  c.a += (1. - c.a) * strength * a / 32.;
+  return c;
+}`;
 
 type Three = SetupContext['THREE'];
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -17,8 +46,8 @@ const template: TemplateModule = {
     const { THREE, stage, scene, params } = ctx;
     const W = stage.width;
     const H = stage.height;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.467), num(params.hold, 2.533), num(params.outDuration, 0.35));
-    const overshoot = num(params.overshoot, 0.096);
+    const win = overlayWindows(stage.fps, num(params.inDuration, IN), num(params.hold, HOLD), num(params.outDuration, OUT));
+    const overshoot = num(params.overshoot, PEAK);
     const drift = bool(params.float, true) ? 1 : 0;
     const scaleK = num(params.scale, 1);
 
@@ -55,37 +84,44 @@ const template: TemplateModule = {
       if (b > y1) y1 = b;
     };
 
-    const structure = await ctx.resources.structure(str(params.structure, ''), { optional: true, cutaway: true });
+    const section = {
+      azimuth: az,
+      cutTop: Math.round(num(params.cutTop, 5)),
+      cutDepth: Math.round(num(params.cutDepth, 3)),
+      cutNearWalls: bool(params.cutNearWalls, true),
+      wallKeep: Math.round(num(params.wallKeep, 2)),
+    };
+    const id = str(params.structure, CHAMBER);
+    const furnished = id === CHAMBER && bool(params.furnished, true);
+    // 默认房间在生成网格之前剖开，保留梁柱和廊道。用户导入的结构沿用逐块剖切。
+    const room = furnished && await ctx.resources.texture('minecraft:block/tuff_bricks', { optional: true })
+      ? chamberGrid(section) : null;
+    const structure = room
+      ? await ctx.resources.buildStructure({ ...room.grid, size: [room.grid.size[0], room.grid.size[1], room.grid.size[2]] })
+      : await ctx.resources.structure(id, { optional: true, cutaway: true });
     let mesh: StructureMesh | null = null;
-    if (structure) {
-      const size: [number, number, number] = [structure.size[0], structure.size[1], structure.size[2]];
-      // 剖开（参考片的样子）：去掉最上面 cutTop 层；朝镜头的墙（厚 cutDepth 格）只留到 wallKeep 层以下，地面和墙脚还在
-      const [X, Y, Z] = size;
-      const top = Y - Math.max(0, Math.round(num(params.cutTop, 5)));
-      const near = bool(params.cutNearWalls, true) ? nearSides(az) : { east: false, west: false, south: false, north: false };
-      const d = Math.max(1, Math.round(num(params.cutDepth, 3)));
-      const keep = Math.round(num(params.wallKeep, 2));
-      const visible = (c: { x: number; y: number; z: number }): boolean => {
-        if (c.y >= top) return false;
-        if (c.y < keep) return true;
-        if (near.east && c.x >= X - d) return false;
-        if (near.west && c.x < d) return false;
-        if (near.south && c.z >= Z - d) return false;
-        if (near.north && c.z < d) return false;
-        return true;
-      };
+    if (structure && structure.blockCount > 0) {
+      const visible = sectionFilter(structure.size, section);
       mesh = structure.mesh();
       // 剖开：藏起来的方块缩成 0；看得见的方块的八个角算进包围盒
       for (let i = 0; i < structure.blockCount; i++) {
         const c = structure.block(i);
-        if (!visible(c)) {
+        if (!room && !visible(c.x, c.y, c.z)) {
           mesh.setBlock(i, [0, 0, 0], 0);
           continue;
         }
         for (let k = 0; k < 8; k++) addPoint(p.set(c.x + (k & 1), c.y + ((k >> 1) & 1), c.z + ((k >> 2) & 1)));
       }
       mesh.commit();
+      if (room) shadeCorners(THREE, mesh, room.grid);
       inner.add(mesh.object);
+      if (room?.chest) {
+        const chest = await ctx.resources.entity('minecraft:chest', { optional: true, pose: { yaw: 180 } });
+        if (chest) {
+          chest.object.position.set(1.5, 7, 10.5);
+          inner.add(chest.object);
+        }
+      }
     } else {
       // 退路：一件物品，按 1 格大小摆在原点
       const item = (await ctx.resources.item(str(params.item, 'minecraft:crafting_table'))).single();
@@ -98,19 +134,31 @@ const template: TemplateModule = {
       x1 = y1 = 1;
     }
 
-    // 大小：包围盒高 = 画高 × 0.704 × scale；宽放不下时缩小（连冲过头的部分）
+    // 以短边为基准，竖屏、方屏在回弹峰值也留出软影边距。
     const bw = Math.max(1e-3, x1 - x0);
     const bh = Math.max(1e-3, y1 - y0);
     const peak = 1 + Math.max(0, overshoot);
-    const unit = Math.min((H * HEIGHT_RATIO * scaleK) / bh, (W * 0.96) / (bw * peak), (H * 0.96) / (bh * peak));
+    const unit = Math.min((Math.min(W, H) * HEIGHT_RATIO * scaleK) / bh, (W * 0.96) / (bw * peak), (H * 0.96) / (bh * peak));
     // 包围盒中心挪到 pivot 原点：缩放绕包围盒中心
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     inner.scale.setScalar(unit);
     inner.position.copy(right).multiplyScalar(-cx * unit).add(up.clone().multiplyScalar(-cy * unit));
 
-    // 音效：弹出的那一刻一次
-    if (typeof params.sound === 'string') ctx.audio.cue(params.sound, popStart(win), { gain: num(params.volume, 0.4) });
+    const strength = num(params.shadow, 0.65);
+    const sizeFactor = { value: 1 };
+    const roomCenter = { value: new THREE.Vector2() };
+    const halfSpan = { value: new THREE.Vector2() };
+    const shadow = ctx.post(SHADOW, {
+      roomCenter, halfSpan,
+      span: { value: new THREE.Vector2(W, H) }, sizeFactor, soften: { value: room ? 1 : 0 },
+      strength: { value: room ? 1 - (1 - strength) ** 2.5 : strength },
+    });
+    if (typeof params.sound === 'string') {
+      const gain = num(params.volume, 0.4);
+      ctx.audio.cue(params.sound, popStart(win), { gain });
+      ctx.audio.cue(params.sound, win.out.start + (win.duration - win.out.start) * 14 / 45, { gain });
+    }
 
     return {
       duration: win.duration,
@@ -118,10 +166,14 @@ const template: TemplateModule = {
       update(t: number) {
         const k = popScale(t, win, overshoot);
         pivot.visible = k > 0;
+        shadow.enabled = k > 0 && (strength > 0 || room !== null);
         if (k <= 0) return;
+        sizeFactor.value = k * unit * bh / 750.4;
         const d = driftOffset(t, win, drift);
+        roomCenter.value.set(d.x, d.y);
+        halfSpan.value.set(k * unit * bw / 2, k * unit * bh / 2);
         pivot.scale.setScalar(k);
-        pivot.position.copy(right).multiplyScalar(CENTER_OFFSET[0] + d.x).add(up.clone().multiplyScalar(CENTER_OFFSET[1] + d.y));
+        pivot.position.copy(right).multiplyScalar(d.x).add(p.copy(up).multiplyScalar(d.y));
       },
       dispose() {
         mesh?.dispose();

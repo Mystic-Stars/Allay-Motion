@@ -31,6 +31,25 @@ export const KEY = Array.from({ length: 17 }, (_, row) => {
   return ' '.repeat(start) + '#'.repeat(11 - start);
 });
 
+// 在四个通道里分别标记轮廓、亮面、暗面和键面。透明外圈使轮廓边缘也能按覆盖面积插值。
+export function controlMask(hand: boolean) {
+  const rows = hand ? HAND : KEY;
+  const width = Math.max(...rows.map(row => row.length)) + 2;
+  const height = rows.length + 2;
+  const pixels = new Uint8Array(width * height * 4);
+  for (const [y, row] of rows.entries()) {
+    for (let x = 0; x < row.length; ++x) {
+      if (row[x] === ' ') continue;
+      const step = x - Math.abs(8 - y);
+      const channel = hand ? (row[x] === '#' ? 0 : 1)
+        : step === 0 || x === 10 || y === 0 || y === 16 ? 0
+        : step >= 3 ? 3 : y <= 8 ? 1 : 2;
+      pixels[4 * ((y + 1) * width + x + 1) + channel] = 255;
+    }
+  }
+  return { pixels, width, height };
+}
+
 // 在舞台单位里对不同大小的剪影积分，保持相同的扩散半径。各层左上角对齐，
 // 绘制时按每层的缩放率对齐指尖或键心，再对相邻两层插值。
 export const SHADOW_STEPS = 10;

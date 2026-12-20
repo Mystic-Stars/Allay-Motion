@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { SEG, pose, PRINTS, deskProjection, paperEdges, reveal, CUES } from '../../packages/templates/desk-photo-sort/src/layout';
+import { SEG, pose, PRINTS, deskProjection, paperEdges, reveal, printWindow, grainRow, CUES } from '../../packages/templates/desk-photo-sort/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/desk-photo-sort/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C270-1 主图特写退到六图全景，每个图窗独立可换', () => {
@@ -59,7 +60,14 @@ it('T-TPL-C270-3 两种语言加载两组预设，参数可保存，默认 420 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(420);
+    for (const preset of [a!, b!]) {
+      const timing = overlayWindows(60, Number(preset.inDuration), Number(preset.hold), Number(preset.outDuration));
+      expect(timing.duration * 60).toBeCloseTo(419, 9);
+      expect(frameCount(timing.duration, 60)).toBe(420);
+      for (const f of [1, SEG.inEnd, SEG.outStart, ...CUES, 418]) {
+        expect(refFrameAt(f / 60, timing, SEG)).toBeCloseTo(f, 9);
+      }
+    }
   }
 });
 
@@ -76,4 +84,25 @@ it('T-TPL-C270-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C270-5 图窗分开揭开，图注在短纸条上保持可读，尾段木纹随桌沿下移', () => {
+  for (const [start, first] of [[25, 28], [55, 67], [112, 116]] as const) {
+    const closed = printWindow(first - 1, start);
+    expect(closed.top).toBe(closed.bottom);
+    expect(printWindow(first, start).bottom).toBeGreaterThan(printWindow(first, start).top);
+    expect(closed.height).toBeGreaterThan(printWindow(190, start).height * 2);
+    for (let n = 0; n < 420; n++) {
+      const w = printWindow(n, start);
+      expect(w.bottom).toBeGreaterThanOrEqual(w.top);
+      expect(w.note + w.height).toBeLessThan(1);
+    }
+  }
+  expect(printWindow(70, 55)).toMatchObject({ top: .42, bottom: .645, note: .485 });
+  expect(printWindow(125, 112)).toMatchObject({ top: .27, bottom: .685 });
+  expect(grainRow(397, pose(397).edge)).toEqual({ anchor: 0, shrink: 1 });
+  expect(grainRow(402, pose(402).edge).anchor).toBeCloseTo(50);
+  expect(pose(403).edge).toBe(351);
+  expect(pose(404).edge).toBe(359);
+  expect(pose(405).edge).toBeGreaterThan(360);
 });

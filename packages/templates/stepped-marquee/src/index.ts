@@ -4,7 +4,7 @@ import { fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
 import { cast } from './cast';
-import { SEG, pose } from './layout';
+import { SEG, bevelGain, highlight, pose } from './layout';
 
 const template: TemplateModule = {
   setup(ctx){
@@ -17,13 +17,13 @@ const template: TemplateModule = {
     const row0=cast(ctx,{
       text:str(p.headline,'').toUpperCase(),font:fontOf(p.headlineFont),width:280,height:42,depth,flecks:.04,
       top:rgbOf(p.headlineTop,'#B7A59E'),bottom:rgbOf(p.headlineBottom,'#BEA9A2'),side:rgbOf(p.headlineSide,'#171619'),
-      outline:'#101013',rim:2.35,
+      outline:'#101013',rim:3,
     });
     root.add(row0.group);
     const row1=cast(ctx,{
       text:str(p.kicker,'').toUpperCase(),font:fontOf(p.kickerFont),width:296,height:48,depth,
-      top:rgbOf(p.kickerTop,'#DA0C0A'),bottom:rgbOf(p.kickerBottom,'#FF0C09'),side:rgbOf(p.kickerSide,'#161819'),
-      outline:'#191A1B',rim:1.8,
+      top:rgbOf(p.kickerTop,'#D60000'),bottom:rgbOf(p.kickerBottom,'#FF0000'),side:rgbOf(p.kickerSide,'#161819'),
+      outline:'#141517',rim:2.55,
     });
     // 下排在前，横穿时遮住后排字脚。最厚预设也保留层间空隙。
     row1.group.position.z=depth*1.25+2;
@@ -39,11 +39,11 @@ const template: TemplateModule = {
       duration:win.duration,
       update(t){
         const f=refFrameAt(t,win,SEG);
-        root.visible=t>win.in.start&&t<win.out.end;
         const a=pose(f);
-        row0.place(a.headline);
+        root.visible=t>win.in.start&&t<win.out.end&&a.visible;
+        row0.place(a.headline, highlight(f, false), p.motionBlur === false ? 1 : bevelGain(f, false));
         row1.group.visible=a.showKicker;
-        row1.place(a.kicker);
+        row1.place(a.kicker, highlight(f, true), p.motionBlur === false ? 1 : bevelGain(f, true));
       },
       dispose(){row0.dispose(); row1.dispose();},
     };

@@ -1,7 +1,7 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 参考片 243，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 0, inEnd: 19, outStart: 23, outEnd: 99 };
+export const SEG = { inStart: 1, inEnd: 19, outStart: 23, outEnd: 103 };
 export const CUT = 21;
 
 // 起始方块只在开启时压缩、回弹。按透明度退场，避免把标记缩成一个点。
@@ -36,10 +36,11 @@ export const SMOKE = {
   ],
   chipFrame:43,
   // 起爆时的方格烟心：半径、空心半径和权重，之后交给主烟团。
-  core:[[0,0],[1,61],[2,69],[3,76],[5,88],[7,99],[10,126]],
+  coreY:[[1,-7],[2,0],[3,2],[5,5],[7,5],[10,0]],
+  core:[[0,0],[1,56],[2,63],[3,73],[5,86],[7,94],[10,126]],
   hole:[[0,0],[1,33],[2,15],[3,0]],
   weight:[[0,0],[.5,1],[2,1],[5,.92],[8,.57],[10,0]],
-  step:11, roughness:22, light:[.42,.76],
+  step:11, roughness:19, light:[.42,.76],
   rotation:[-.38,.38],
   size:[[0,0],[.5,141],[1,159],[3,180],[7,194],[14,250],[19,323],[25,345],[28,382],[31,398],[38,402],[44,402]],
   spread:[[0,0],[.5,54],[1,58],[7,90],[14,134],[19,184],[25,213],[31,238],[42,289]],
@@ -71,7 +72,12 @@ export function speckStart(i: number) {
 
 export function smoke(f:number) {
   return {size:lerpKeys(SMOKE.size,f),spread:lerpKeys(SMOKE.spread,f),
-    core:lerpKeys(SMOKE.core,f),hole:lerpKeys(SMOKE.hole,f),weight:lerpKeys(SMOKE.weight,f),
+    core:lerpKeys(SMOKE.core,f),coreY:lerpKeys(SMOKE.coreY,f),hole:lerpKeys(SMOKE.hole,f),weight:lerpKeys(SMOKE.weight,f),
     x:lerpKeys(SMOKE.driftX,f),y:lerpKeys(SMOKE.driftY,f),
     alpha:lerpKeys([[16,0],[19,1],[23,1],[27,0]],f)};
+}
+
+// 第 55 帧以后散粒仍在走，亮格随寿命收缩。独立量过的九颗余粒不再二次缩放。
+export function chipScale(f: number) {
+  return lerpKeys([[55, 1], [62, .94], [70, .83], [73, .76], [78, .68]], f);
 }

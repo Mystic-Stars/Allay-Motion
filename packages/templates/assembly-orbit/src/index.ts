@@ -4,18 +4,20 @@
 // 进退场按纹理亮度显隐，台脚光池和近角最后消失。
 // 地面、背景、光都是着色器原创画的；台子、原料和成品用资源栈里的方块和物品（可替换）。
 // 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
-import type { ParamValue, TemplateModule } from '@allay/template-sdk';
+import type { ParamValue, SetupContext, TemplateModule } from '@allay/template-sdk';
 import { clipGlyph, type ClipGlyph } from '../../_lib/src/clip-glyph';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
+import { GLSL_NOISE } from '../../_lib/src/shader-kit';
 import {
-  assembleAt, cameraAt, cellCenter, CUES, floorFadeAt, FOV, glintAt, letterAt, lightAt, MERGE, mergeAt, mistAt, overlayAt, PLACE_ORDER, PLACE_START, placePopAt, RESULT_FROM, resultAt,
+  assembleAt, cameraAt, cellCenter, CUES, floorFadeAt, FOV, glintAt, letterAt, lightAt, MERGE, mergeAt, mistAt, overlayAt, PICK, PLACE_ORDER, PLACE_START, placePopAt, RESULT_FROM, metalAt, SHEET_SIZE, resultAt,
   ringAt, SEG, shatterAt, titleAt,
 } from './layout';
 
 const HASH = /* glsl */ `
-float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+${GLSL_NOISE}
+float hash(float n) { return rand1(int(round(n * 100.0)), 207u); }
+float hash2(vec2 p) { return rand2(ivec2(p), 207u); }
 `;
 
 // 进退场的碎块保持在纹理格原位。亮度决定显隐顺序，格子扰动让相邻暗块错开。
@@ -40,19 +42,20 @@ void main() {
 const TABLE_FRAGMENT = /* glsl */ `
 ${HASH}
 ${DISSOLVE}
-uniform sampler2D map;
-uniform float uFace;
+varying vec3 orbitPosition;
+varying vec2 orbitUv;
 uniform float uEntering;
 uniform vec2 uGlint;
 uniform float uSpill;
 uniform float uFlash;
 uniform float uRadius;
 uniform vec3 uWarm;
-varying vec2 vUv;
-varying vec3 vPos;
-void main() {
-  vec4 t = texture2D(map, vUv);
-  if (t.a < 0.5) discard;
+// 取宿主已经完成贴图、染色和透明裁切的颜色，顶面与侧面用不同的灯光。
+vec4 lightTable(vec4 t) {
+  vec2 vUv = orbitUv;
+  vec3 vPos = orbitPosition;
+  vec3 axis = abs(cross(dFdx(vPos), dFdy(vPos)));
+  float uFace = axis.y > max(axis.x, axis.z) ? 0.0 : (axis.z > axis.x ? 1.0 : 2.0);
   vec3 c;
   // 木框的细边反光随着暗面退去，避免留下悬空的整圈细线。
   float rim = (1.0 - smoothstep(0.0, 0.005, min(min(vUv.x, 1.0-vUv.x), min(vUv.y, 1.0-vUv.y))))
@@ -63,7 +66,7 @@ void main() {
     float nearCorner = smoothstep(-0.55, 0.75, dot(vPos.xz, vec2(0.85, 0.68)));
     // 深木框留暗，框内红光照亮格线。近角受地面反光最强。
     c = t.rgb * uWarm * vec3(1.18, 0.42, 0.42) * (0.92 + 0.47 * nearCorner);
-    c += vec3(0.19, 0.002, 0.005) * (1.0 - smoothstep(0.31, 0.46, e));
+    c += vec3(0.095 + .18 * uSpill, 0.002, 0.005) * (1.0 - smoothstep(0.31, 0.46, e));
     c += t.rgb * vec3(3.6, 3.8, 1.35) * smoothstep(0.345, 0.49, e) * (0.4 + 1.45 * nearCorner) * smoothstep(0.04, 0.24, t.r);
     c += vec3(0.18, 0.025, 0.005) * nearCorner * smoothstep(0.055, 0.22, t.r);
     // 高光沿前角两条边各延伸约两格。用到外沿和内侧缺口的距离柔化边缘，保留深木框。
@@ -88,29 +91,85 @@ void main() {
     // 左侧向外渐暗，转角和右侧受暖光；上沿红光、台脚黄光各自衰减。
     float y = vPos.y;
     float side = uFace < 1.5 ? smoothstep(-0.5, 0.44, vPos.x) : 1.0;
-    float factor = mix(0.052, 0.75, side) * (0.55 + 0.45 * y);
+    float factor = mix(0.085, 0.84, side) * (0.65 + 0.35 * y);
     // 正面中央的木条处在台檐阴影里，临近右棱才转亮，保留台脚的黄色反射。
     float shadow = smoothstep(0.18, 0.57, y) * (1.0 - smoothstep(0.19, 0.47, vPos.x));
-    if (uFace < 1.5) factor *= 1.0 - 0.58 * shadow;
+    if (uFace < 1.5) factor *= 1.0 - 0.45 * shadow;
     c = t.rgb * uWarm * vec3(1.0, 0.57, 0.46) * factor;
     c += (t.rgb + 0.019) * vec3(0.45, 0.19, 0.02) * exp(-y * 15.0);
     c += vec3(0.19, 0.004, 0.006) * exp(-8.0 * (1.0-y) - 32.0 * vPos.x * vPos.x);
-    c += vec3(0.018, 0.002, 0.001) * side + vec3(0.065, 0.027, 0.02) * rim;
+    c += vec3(.044,.009,.004) * (1. - side) * (.44 + .56 * y);
+    c += vec3(0.023, 0.003, 0.0018) * side + vec3(0.065, 0.027, 0.02) * rim;
   }
   c = 1.0 - exp(-1.4 * c);
   float a = coverage(c, floor(vUv * 16.0) + uFace * 27.0, uCut);
   if (uFace > 0.5) {
     // 入场时朝右的亮木条先出现。退出时左侧的暗面先退。
     float right = step(1.5, uFace);
-    float cut = uCut + mix(0.09 * (1.0 - right), -0.095 * right, uEntering);
+    float cut = uCut + mix(0.046 * (1.0 - right), -0.095 * right, uEntering);
     a *= 1.0 - smoothstep(0.29, 0.64, cut);
     if (right * uEntering > 0.0) a = max(a, smoothstep(0.06, 0.21, c.g) * (1.0 - smoothstep(0.53, 0.78, uCut)));
   }
   if (a <= 0.002) discard;
-  gl_FragColor = vec4(c, a);
-  #include <colorspace_fragment>
+  return vec4(c, a * t.a);
 }
 `;
+
+const MIRROR_FRAGMENT = /* glsl */ `
+${HASH}
+${DISSOLVE}
+varying vec3 orbitPosition;
+varying vec2 orbitUv;
+vec4 lightTable(vec4 t) {
+  vec3 p = orbitPosition;
+  vec3 axis = abs(cross(dFdx(p), dFdy(p)));
+  if (axis.y > max(axis.x, axis.z)) discard;
+  float height = -p.y;
+  float across = axis.x > axis.z ? -p.z : p.x;
+  float ripple = sin(87.0 * height + 8.0 * across + sin(height * 17.0));
+  float grain = hash2(vec2(floor(height * 68.0), floor(across * 6.0))) - 0.5;
+  float strip = 1.0 - smoothstep(0.31, 0.44, abs(across + 0.063 * grain + 0.03 * ripple));
+  vec3 glow = vec3(12.4, 1.37, 0.075) * (1.0 + 0.09 * ripple + 0.12 * grain);
+  vec3 c = 1.0 - exp(-(t.rgb + 0.008) * glow);
+  float opacity = strip * (0.99 - 0.13 * height) * coverage(c, floor(orbitUv * 16.0), uCut);
+  return vec4(c, opacity * t.a);
+}
+`;
+
+// 侧面投影来自第二个完整的方块实例，在地面以下镜像。两者沿用资源栈的分面、UV 和覆盖层。
+type Material = InstanceType<SetupContext['THREE']['Material']>;
+function lightBlock(ctx: SetupContext, object: InstanceType<SetupContext['THREE']['Object3D']>, mirror: boolean,
+  uniforms: Record<string, { value: unknown }>) {
+  object.position.y = mirror ? -0.5 : 0.5;
+  if (mirror) object.scale.y = -1;
+  object.traverse(node => {
+    if (!(node instanceof ctx.THREE.Mesh)) return;
+    node.renderOrder = mirror ? -4 : 0;
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      const key = material.customProgramCacheKey();
+      const before = material.onBeforeCompile.bind(material);
+      material.transparent = true;
+      material.depthWrite = material.depthTest = !mirror;
+      material.customProgramCacheKey = () => key + (mirror ? '|orbit-mirror' : '|orbit-table');
+      material.onBeforeCompile = (...[shader, renderer]: Parameters<Material['onBeforeCompile']>) => {
+        before(shader, renderer);
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = 'varying vec3 orbitPosition; varying vec2 orbitUv;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
+            #include <begin_vertex>
+            orbitPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            orbitUv = uv;
+          `);
+        shader.fragmentShader = (mirror ? MIRROR_FRAGMENT : TABLE_FRAGMENT) +
+          shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+            #include <opaque_fragment>
+            gl_FragColor = lightTable(gl_FragColor);
+          `);
+      };
+    }
+  });
+  ctx.scene.add(object);
+}
 
 // 地砖长轴沿 z，整片地面按世界坐标错缝；边缘衰减到背景，避免远处出现多边形黑边。
 const FLOOR_FRAGMENT = /* glsl */ `
@@ -118,8 +177,6 @@ ${HASH}
 ${DISSOLVE}
 uniform vec3 uLight;
 uniform float uPool, uSpill, uViolet;
-uniform sampler2D uSouth;
-uniform sampler2D uEast;
 uniform float uReflection;
 varying vec3 vPos;
 void main() {
@@ -154,6 +211,8 @@ void main() {
   // 右后排砖缝也接到漫反射，窄缝仍比两侧暗。保留石面原来的凹凸和颗粒。
   float reflectedLight = uReflection * uSpill * exp(-dot(patchDist, patchDist));
   c += reflectedLight * mix(vec3(1.62, .52, .023), vec3(2.48, 1.08, .012), smoothstep(.02, .15, stone));
+  // 右后排不在金色光池内，压回过量的绿色反射。
+  c.g *= 1. - .44 * uSpill * smoothstep(.18,.52,p.x) * (1. - smoothstep(-.3,.03,p.y));
   float mist = smoothstep(1.7, 4.65, d);
   c *= 1.0 - 0.82 * mist;
   // 沿镜头至台心的轴线照亮远砖，保留两侧暗角。
@@ -163,27 +222,7 @@ void main() {
   c += mix(vec3(0.009, 0.001, 0.001), vec3(0.032, 0.014, 0.035), uViolet) * haze;
   // 先分别压缩灯光与倒影，避免高亮地面把暗木纹冲成浅黄。
   c = 1.0 - exp(-c);
-  // 从地面反射视线，与台子两块竖面求交。水波扰动只影响倒影，不带动地砖。
   vec2 ray = cameraPosition.xz - p;
-  if (uReflection > 0.0 && d < 1.75 && min(ray.x, ray.y) > 0.001) {
-    vec2 hit = (p - 0.5) / ray;
-    float k = max(hit.x, hit.y);
-    vec2 q = p - k * ray;
-    float h = k * cameraPosition.y;
-    if (h >= 0.0 && h < 1.0 && min(q.x,q.y) >= -0.5) {
-      float along = hit.x > hit.y ? -q.y : q.x;
-      float ripple = sin(113.0 * p.x + 81.0 * p.y + 2.7 * sin(h * 13.0)) * 0.025
-        + sin(91.0 * h + 11.0 * along + 1.8 * sin(34.0 * h)) * 0.032;
-      float row = floor(h * 68.0);
-      float jitter = (hash2(vec2(row, floor(along * 6.0))) - 0.5) * 0.063 + ripple;
-      vec2 st = vec2(clamp(0.5 + along + jitter, 0.0, 1.0), h);
-      vec3 ref = hit.x > hit.y ? texture2D(uEast, st).rgb : texture2D(uSouth, st).rgb;
-      // 受光面只有中间一段能看到深色镜像，台角和外侧向金黄光池过渡。
-      float strip = 1.0 - smoothstep(0.31, 0.44, abs(along + jitter));
-      vec3 reflected = 1.0 - exp(-(ref + 0.008) * vec3(10.6, 1.02, 0.049));
-      c = mix(c, reflected, uReflection * strip * (0.99 - 0.13 * h));
-    }
-  }
   // 从砖面向镜头回溯到台面高度。斜视时，台身后方还有一段落在底座之外的地面。
   // 台身分解后这部分透出底片，不能从暗木条之间看见完整的砖面。
   if (uReflection > 0.0 && uPool == 0.0 && uCut > 0.0) {
@@ -259,10 +298,11 @@ void main() {
 }
 `;
 const SPARK_FRAGMENT = /* glsl */ `
+uniform vec3 uTint;
 varying float vA;
 void main() {
   if (vA <= 0.01) discard;
-  gl_FragColor = vec4(vec3(1.0, 0.78, 0.3) * vA, vA);
+  gl_FragColor = vec4(uTint * vA, vA);
   #include <colorspace_fragment>
 }
 `;
@@ -273,8 +313,43 @@ const mixHex = (a: string, b: string, k: number) => {
   return '#' + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, '0')).join('');
 };
 
-/** 面的顺序：上、南（+z）、东（+x）、北、西、下；前两个侧面朝镜头（贴图在 setup 里按同样的顺序取） */
-const FACE_NORMALS: [number, number, number][] = [[0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0], [0, -1, 0]];
+// 参考片 207 中紫色薄片和银紫色镐的亮度来自物品本身。保留原有挤出、侧壁、透明度和光效层。
+function illuminate(ctx: SetupContext, object: InstanceType<SetupContext['THREE']['Object3D']>, tint: string, intensity: number, shine?: { value: number }) {
+  const light = new ctx.THREE.Color(tint).multiplyScalar(intensity);
+  object.traverse(node => {
+    if (!(node instanceof ctx.THREE.Mesh)) return;
+    for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+      if (!(mat instanceof ctx.THREE.MeshBasicMaterial)) continue;
+      const before = mat.onBeforeCompile.bind(mat);
+      const key = mat.customProgramCacheKey();
+      mat.customProgramCacheKey = () => key + (shine ? '|orbit-pick' : '|orbit-metal');
+      mat.onBeforeCompile = (...[shader, renderer]: Parameters<Material['onBeforeCompile']>) => {
+        before(shader, renderer);
+        shader.uniforms.orbitLight = { value: light };
+        if (shine) {
+          shader.uniforms.orbitShine = shine;
+          shader.vertexShader = 'varying float orbitAxis;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n orbitAxis = (position.x + position.y) * .5;');
+          shader.fragmentShader = 'varying float orbitAxis; uniform float orbitShine;\n' + shader.fragmentShader;
+        }
+        shader.fragmentShader = 'uniform vec3 orbitLight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+          #include <opaque_fragment>
+          float level = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, orbitLight * level, .86);
+          gl_FragColor.rgb += vec3(.32, .21, .4) * smoothstep(.45, .82, level);
+          ${shine ? `
+            float endLight = 1. - smoothstep(-.38,-.11,orbitAxis);
+            float headLight = smoothstep(.08,.29,orbitAxis);
+            float metal = .23 + .77 * smoothstep(.008,.12,level);
+            gl_FragColor.rgb += metal * orbitShine * (vec3(1.42,.62,1.26)*endLight + vec3(.22,.18,.48)*headLight);
+          ` : ''}
+        `);
+      };
+    }
+  });
+}
+
+const SPARK = { count: 36, size: 0.012, spacing: 7.13, tint: [1, 0.78, 0.3] } as const;
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -305,7 +380,7 @@ const template: TemplateModule = {
     const floorUniforms = {
       uPool: { value: 0 }, uSpill: { value: 0 }, uViolet: bgUniforms.uPurple,
       uCut: { value: 1 }, uLight: { value: new THREE.Color(hexOf(params.lightColor, '#FF5A3C')).lerp(new THREE.Color('#FFA640'), 0.6) },
-      uSouth: { value: block?.faceTexture('south') ?? null }, uEast: { value: block?.faceTexture('east') ?? null }, uReflection: { value: block ? 1 : 0 },
+      uReflection: { value: block ? 1 : 0 },
     };
     const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(14, 14)), keep(new THREE.ShaderMaterial({ uniforms: floorUniforms, vertexShader: SURFACE_VERTEX, fragmentShader: FLOOR_FRAGMENT, transparent: true, depthWrite: true })));
     floor.rotation.x = -Math.PI / 2;
@@ -316,31 +391,9 @@ const template: TemplateModule = {
     const tableUniforms = { uGlint: { value: new THREE.Vector2() }, uEntering: { value: 0 }, uCut: { value: 1 }, uSpill: floorUniforms.uSpill, uFlash: { value: 0 }, uRadius: { value: 0 } };
     // 台子的强光：灯光颜色往白拉 15% 再乘 4.2（线性），配合片元里的压缩曲线
     const warm = new THREE.Color(hexOf(params.lightColor, '#FF5A3C')).lerp(new THREE.Color('#FFFFFF'), 0.15).multiplyScalar(4.2);
-    const table = new THREE.Group();
-    scene.add(table);
     if (block) {
-      // 面名直接写成字面量传进去：打包去掉类型后复制出来的 template.js 也过 checkJs
-      const faceTex = [block.faceTexture('up'), block.faceTexture('south'), block.faceTexture('east'), block.faceTexture('north'), block.faceTexture('west'), block.faceTexture('down')];
-      FACE_NORMALS.forEach((normal, fi) => {
-        const n = new THREE.Vector3(...normal);
-        // 面上的两个方向：u 向右、w 向上（贴图朝向和游戏一致：侧面上边在上，顶面北边在上）
-        const up = Math.abs(n.y) > 0.5 ? new THREE.Vector3(0, 0, -n.y) : new THREE.Vector3(0, 1, 0);
-        const right = up.clone().cross(n);
-        const pos: number[] = [];
-        for (const [u, w] of [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]] as const) {
-          const p = n.clone().multiplyScalar(0.5).add(right.clone().multiplyScalar(u)).add(up.clone().multiplyScalar(w));
-          pos.push(p.x, p.y + 0.5, p.z);
-        }
-        const g = keep(new THREE.BufferGeometry());
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2));
-        g.setIndex([0, 3, 2, 0, 2, 1]);
-        const mat = keep(new THREE.ShaderMaterial({
-          uniforms: { ...tableUniforms, map: { value: faceTex[fi]! }, uFace: { value: fi }, uWarm: { value: warm } },
-          vertexShader: SURFACE_VERTEX, fragmentShader: TABLE_FRAGMENT, transparent: true, depthWrite: true,
-        }));
-        table.add(new THREE.Mesh(g, mat));
-      });
+      lightBlock(ctx, block.single(), false, { ...tableUniforms, uWarm: { value: warm } });
+      lightBlock(ctx, block.single(), true, { uCut: floorUniforms.uCut });
     }
 
     // ---- 发光贴片（径向渐变） ----
@@ -383,17 +436,44 @@ const template: TemplateModule = {
     const parts = await Promise.all(Array.from({ length: 9 }, async (_, k) => {
       const id = str(params[`slot${k + 1}`], '').trim();
       const h = id ? await ctx.resources.item(id, { optional: true }) : null;
-      return h ? flat(h.single()) : null;
+      if (!h) return null;
+      const model = h.single({ view: 'model' });
+      if (id === 'minecraft:paper') illuminate(ctx, model, '#D69FFF', 1.12);
+      if (id === 'minecraft:stick') illuminate(ctx, model, '#DE8EFF', 3.4);
+      if (id === 'minecraft:diamond') illuminate(ctx, model, '#C7FFDA', 1.28);
+      return flat(model);
     }));
-    const ITEM = 0.24;
+    const ITEM = 0.177;
     const accents = parts.map((part, k) => part ? glow([1, 2, 4, 5].includes(k) ? '#D26BFF' : '#FF9071', true) : null);
 
-    // ---- 成品：平躺，刀尖朝 -x 略偏后（参考片第 230 帧），抬高一点，加厚 ----
-    const resultId = str(params.result, 'minecraft:diamond_sword').trim();
+    // ---- 成品：镐头朝左后方，柄尾指向画面右下；其他物品保持原有的平放参数 ----
+    const resultId = str(params.result, 'minecraft:diamond_pickaxe').trim();
+    const pick = resultId === 'minecraft:diamond_pickaxe';
     const rh = resultId ? await ctx.resources.item(resultId, { optional: true }) : null;
-    const product = rh ? flat(rh.single()) : null;
-    if (product) product.rotation.y = (118 * Math.PI) / 180;
-    const RESULT_SIZE = 0.72;
+    const resultModel = rh?.single({ view: 'model' });
+    const shine = { value: 0 };
+    if (resultModel && pick) illuminate(ctx, resultModel, '#E7C3FF', 2.42, shine);
+    else if (resultModel && resultId === 'minecraft:iron_sword') illuminate(ctx, resultModel, '#EFC8FF', 1.95);
+    const product = resultModel ? flat(resultModel) : null;
+    // 投影与实体共用选中物品的轮廓，沿台面压扁到薄层，不再产生另一件成品。
+    const contact = block && pick && rh ? flat(rh.single({ view: 'model' })) : null;
+    const shadowMaterials: Material[] = [];
+    contact?.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.renderOrder = 1;
+      for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (!(mat instanceof THREE.MeshBasicMaterial)) continue;
+        mat.color.set('#3E1028');
+        mat.transparent = true;
+        mat.depthWrite = false;
+        shadowMaterials.push(mat);
+      }
+    });
+    const headGlow = glow('#C395FF');
+    const glintLine = glow('#FFD7FF');
+    if (product) product.rotation.y = (pick ? PICK.turn : 118) * Math.PI / 180;
+    if (contact && product) contact.rotation.y = product.rotation.y;
+    if (resultModel) resultModel.scale.z = pick ? PICK.thickness : .94;
 
     // 成品保持原大，退场时按各材质原有的透明度和裁切阈值淡出。
     const layers = new Map<Exclude<InstanceType<typeof THREE.Mesh>['material'], unknown[]>, { opacity: number; alphaTest: number }>();
@@ -407,16 +487,16 @@ const template: TemplateModule = {
     });
 
     // ---- 火星 ----
-    const SPARKS = 36;
+    const SPARKS = SPARK.count;
     const sparkGeo = keep(new THREE.BufferGeometry());
     // 每颗火星一个四边形（四个角共用种子），在顶点着色器里朝镜头展开
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 4 * 3), 3));
     sparkGeo.setAttribute('aCorner', new THREE.BufferAttribute(new Float32Array(Array.from({ length: SPARKS }, () => corners.flat()).flat()), 2));
-    sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(Array.from({ length: SPARKS * 4 }, (_, i) => Math.floor(i / 4) * 7.13)), 1));
+    sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(Array.from({ length: SPARKS * 4 }, (_, i) => Math.floor(i / 4) * SPARK.spacing)), 1));
     sparkGeo.setIndex(Array.from({ length: SPARKS }, (_, i) => [4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3]).flat());
     // 原来是点精灵：画面上 0.012 × 画面高 ÷ 深度 个像素宽；换成镜头坐标里的半宽就是 0.006 × 画面高对应的视角
-    const sparkUniforms = { uStart: { value: RESULT_FROM }, uF: { value: 0 }, uSize: { value: 0.012 * Math.tan((fov * Math.PI) / 360) }, uOn: { value: 0 } };
+    const sparkUniforms = { uTint: { value: new THREE.Vector3(...SPARK.tint) }, uStart: { value: RESULT_FROM }, uF: { value: 0 }, uSize: { value: SPARK.size * Math.tan((fov * Math.PI) / 360) }, uOn: { value: 0 } };
     const sparks = new THREE.Mesh(sparkGeo, keep(new THREE.ShaderMaterial({ uniforms: sparkUniforms, vertexShader: SPARK_VERTEX, fragmentShader: SPARK_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
     sparks.frustumCulled = false;
     scene.add(sparks);
@@ -505,7 +585,7 @@ const template: TemplateModule = {
         const tanV = Math.tan((fov * Math.PI) / 360);
         bgUniforms.uGlowAt.value.set(0.5 + (0.5 * p.x) / (-p.z * tanV * stage.aspect), 0.5 + (0.5 * p.y) / (-p.z * tanV));
         const alive = overlay.product;
-        rimGlow.m.opacity = block ? 0.11 * (1 - enter) * (1 - sh) : 0;
+        rimGlow.m.opacity = block ? (.11 + .12 * lightAt(f).spill) * (1 - enter) * (1 - sh) : 0;
 
         // 原料
         const m = mergeAt(f);
@@ -517,43 +597,60 @@ const template: TemplateModule = {
           const ang = swirl * m ** 4, ca = Math.cos(ang), sa = Math.sin(ang);
           const x = (c.x * ca - c.z * sa) * (1 - m), z = (c.x * sa + c.z * ca) * (1 - m);
           h.position.set(x, 1.006 + 0.002 * k + lift * Math.sin(Math.PI * m), z);
-          h.rotation.y = ang;
-          h.scale.setScalar(ITEM * pop * (1 - 0.92 * m) * alive);
+          const sheet = params[`slot${k + 1}`] === 'minecraft:paper';
+          const stickAngle = sheet ? Math.PI / 4 : k === 7 ? -1.63 : k === 8 ? -1.03 : 0;
+          h.rotation.y = stickAngle + ang;
+          h.scale.setScalar((sheet ? SHEET_SIZE : ITEM) * pop * (1 - 0.92 * m) * alive);
           h.visible = pop > 0 && f < MERGE.end && alive > 0;
           const accent = accents[k];
           if (accent) {
             accent.s.visible = h.visible;
             accent.s.position.set(x, 1.002, z);
             accent.s.scale.setScalar(0.53 * pop * (1 - m));
-            accent.m.opacity = 0.88 * (1 - m);
+            accent.m.opacity = (sheet ? .42 : .53) * pop * (1 - m);
           }
         });
 
         // 成品
         const r = resultAt(f, frame);
+        const metal = metalAt(f);
+        const after = product ? Math.min(1, Math.max(0, (f - RESULT_FROM) / 8)) : 0;
+        const power = pick ? metal.amount * after * alive : 0;
+        shine.value = power;
         if (product) {
           product.visible = r > 0 && alive > 0;
-          product.position.set(0.02, 1.04 + 0.03 * r, 0.02);
+          product.position.set(pick ? PICK.x : .012, pick ? metal.base : 1.025 + .021 * r, pick ? PICK.z : .104);
           for (const [mat, base] of layers) {
             mat.opacity = base.opacity * alive;
-            mat.alphaTest = base.alphaTest * Math.max(0.001, alive);
+            mat.alphaTest = base.alphaTest * Math.max(.001, alive);
           }
-          const s = RESULT_SIZE * r;
-          product.scale.set(s, s, s);
-          (product.children[0] as InstanceType<typeof THREE.Object3D>).scale.z = 1.3;
+          if (pick) product.scale.set(PICK.modelX * r, PICK.size * r, PICK.modelY * r);
+          else product.scale.setScalar(.61 * r);
+          if (contact) {
+            contact.visible = product.visible && metal.shadow > 0;
+            contact.position.set(PICK.x - .009, metal.reflected, PICK.z + .014);
+            contact.scale.set(PICK.modelX * r, .018 * r, PICK.modelY * r);
+            for (const mat of shadowMaterials) mat.opacity = metal.shadow * alive;
+          }
         }
-        const after = product ? Math.min(1, Math.max(0, (f - RESULT_FROM) / 8)) : 0;
-        resultGlow.m.opacity = 0.52 * after * alive;
-        resultGlow.s.scale.set(0.94, 0.55, 1);
+        // 金属边光沿工具两端发散。台面中央保持暗红，不把空隙整片染粉。
+        resultGlow.m.opacity = (pick ? .13 : .52) * after * alive;
+        resultGlow.s.scale.set(.94, .55, 1);
+        headGlow.s.position.set(-.213, metal.handle, .012);
+        headGlow.s.scale.set(.57, .29, 1);
+        headGlow.m.opacity = .52 * power;
+        glintLine.s.position.set(.343, metal.handle + .006, .258);
+        glintLine.s.scale.set(.44, .046, 1);
+        glintLine.m.opacity = .76 * power;
         const glint = glintAt(f);
         tableUniforms.uGlint.value.set(glint.x, glint.z);
         const light = lightAt(f);
         floorUniforms.uPool.value = light.pool;
         floorUniforms.uSpill.value = light.spill;
         bgUniforms.uPurple.value = light.violet;
-        hiltGlow.s.position.set(0.3, 1.1, 0.18);
-        hiltGlow.m.opacity = 0.46 * after * alive * (0.85 + 0.15 * Math.sin(f / 9));
-        hiltGlow.s.scale.set(0.34, 0.19, 1);
+        hiltGlow.s.position.set(pick ? .343 : .3, pick ? metal.handle : 1.085, pick ? .258 : .18);
+        hiltGlow.m.opacity = pick ? .6 * power : .46 * after * alive * (.85 + .15 * Math.sin(f / 9));
+        hiltGlow.s.scale.set(pick ? .31 : .34, pick ? .16 : .19, 1);
 
         const ringState = ringAt(f);
         tableUniforms.uRadius.value = ringState.radius;

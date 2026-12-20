@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.halo-backplate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "物品背光片", "en": "Halo backplate" },
   "description": {
-    "zh-CN": "一块洋红色的圆片从一点长出来、冲过头再回到原大，物品跟着出现在圆片上；停着给观众看，最后一起收成一点。",
-    "en": "A magenta disc grows out of a point, overshoots and settles with an item appearing on it; it holds for viewers, then both shrink back to a point."
+    "zh-CN": "带亮边和像素风景的圆片先弹出，立体物品随后越过圆边，回落停稳。收起时物品先消失。",
+    "en": "A rim-lit disc with a pixel landscape pops up. A 3D item springs past its edge, settles, then shrinks away before the disc."
   },
   "license": "MIT",
   "category": "overlay",
@@ -21,14 +21,19 @@
     { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按斜着画的物品摆（弓、剑、碎片……）", "en": "Laid out for diagonal items (bows, swords, shards...)" }, "group": "content", "default": "minecraft:crossbow" },
     { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "hint": { "zh-CN": "1 时圆片直径约为画高的 53%", "en": "At 1 the disc is about 53% of the frame height across" }, "group": "look", "default": 1, "min": 0.2, "max": 1.3, "step": 0.05, "ui": "slider" },
     { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 3, "min": 1, "max": 8, "step": 0.5, "ui": "slider" },
-    { "key": "topColor", "type": "color", "label": { "zh-CN": "圆片上方颜色", "en": "Disc top colour" }, "group": "look", "default": "#87007F" },
-    { "key": "bottomColor", "type": "color", "label": { "zh-CN": "圆片下方颜色", "en": "Disc bottom colour" }, "group": "look", "default": "#3C0B3C" },
-    { "key": "rimColor", "type": "color", "label": { "zh-CN": "边的颜色", "en": "Rim colour" }, "group": "look", "default": "#E322E5" },
-    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "hint": { "zh-CN": "弹出时冲过头多少", "en": "How far the pop overshoots" }, "group": "motion", "default": 0.141, "min": 0, "max": 0.4, "step": 0.001, "ui": "slider" },
-    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.667, "min": 0.2, "max": 3 },
-    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 3.333, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 0.633, "min": 0.2, "max": 3 },
+    { "key": "topColor", "type": "color", "label": { "zh-CN": "圆片上方颜色", "en": "Disc top colour" }, "group": "look", "default": "#8B0082" },
+    { "key": "bottomColor", "type": "color", "label": { "zh-CN": "圆片下方颜色", "en": "Disc bottom colour" }, "group": "look", "default": "#3C0C3C" },
+    { "key": "rimColor", "type": "color", "label": { "zh-CN": "边的颜色", "en": "Rim colour" }, "group": "look", "default": "#ED1FF2" },
+    { "key": "textureStrength", "type": "number", "label": { "zh-CN": "风景纹理强度", "en": "Landscape intensity" }, "group": "look", "default": 1, "min": 0, "max": 2, "step": 0.05 },
+    { "key": "tint", "type": "boolean", "label": { "zh-CN": "钢蓝调色与侧光", "en": "Steel blue grade and side light" }, "group": "look", "default": true },
+    { "key": "accentColor", "type": "color", "label": { "zh-CN": "侧光颜色", "en": "Side light" }, "group": "look", "default": "#CB29B3", "visibleWhen": { "key": "tint", "equals": true } },
+    { "key": "shadow", "type": "number", "label": { "zh-CN": "物品投影", "en": "Item shadow" }, "group": "look", "default": 0.42, "min": 0, "max": 1, "step": 0.01 },
+    { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "hint": { "zh-CN": "弹出时冲过头多少", "en": "How far the pop overshoots" }, "group": "motion", "default": 0.157, "min": 0, "max": 0.4, "step": 0.001, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 0.9333333333333333, "min": 0.2, "max": 3 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 2.7333333333333334, "min": 0.2, "max": 12 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 1.05, "min": 0.2, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
+    { "key": "outSound", "type": "sound", "label": { "zh-CN": "收起音效", "en": "Shrink sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],
   "timeline": {

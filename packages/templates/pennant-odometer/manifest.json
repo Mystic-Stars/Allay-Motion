@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.pennant-odometer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"旗边记数","en":"Pennant Odometer"},
   "description": {"zh-CN":"尖角挂旗从上方落下，横杆上的数字逐帧递增。","en":"A pointed pennant drops into view as the number above it counts up."},
   "license": "MIT",
@@ -15,12 +15,14 @@
     {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
   ],
   "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
     {"key":"start","type":"integer","label":{"zh-CN":"初值","en":"Start"},"group":"content","default":0,"min":0,"max":999},
     {"key":"end","type":"integer","label":{"zh-CN":"终值","en":"End"},"group":"content","default":100,"min":0,"max":999},
     {"key":"title","type":"text","label":{"zh-CN":"标题","en":"Title"},"group":"content","maxLength":40,"default":"","hint":{"zh-CN":"留空显示纹章","en":"Leave blank to show the emblem"}},
-    {"key":"font","type":"font","label":{"zh-CN":"旗面字体","en":"Banner font"},"group":"look","default":{"family":"embedded:default","shadow":true}},
-    {"key":"cloth","type":"color","label":{"zh-CN":"旗色","en":"Banner color"},"group":"look","default":"#6BC941"},
-    {"key":"digitFont","type":"font","label":{"zh-CN":"数字字体","en":"Number font"},"group":"look","default":{"family":"embedded:default","bold":true}},
+    {"key":"skin","type":"skin","label":{"zh-CN":"纹章皮肤","en":"Emblem skin"},"group":"content","default":{"source":"default","model":"wide"},"visibleWhen":{"key":"title","equals":""}},
+    {"key":"font","type":"font","label":{"zh-CN":"旗面字体","en":"Banner font"},"group":"look","default":{"family":"minecraft:default","shadow":true}},
+    {"key":"cloth","type":"color","label":{"zh-CN":"旗色","en":"Banner color"},"group":"look","default":"#67CC41"},
+    {"key":"digitFont","type":"font","label":{"zh-CN":"数字字体","en":"Number font"},"group":"look","default":{"family":"minecraft:default","bold":true,"shadow":true}},
     {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
     {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.18333333,"min":0.1,"max":3},
     {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":2.36666667,"min":0.1,"max":12},

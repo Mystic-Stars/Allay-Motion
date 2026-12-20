@@ -5,18 +5,19 @@
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refPoint } from '../../_lib/src/multi-item';
-import { lerpKeys, refFrameAt, timeAtRef, type Keys } from '../../_lib/src/ref-track';
+import { lerpKeys, refDurations, refFrameAt, timeAtRef, type Keys } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CUBE, EQUALS, EQUALS_S, EXIT_S, LEFT, LEFT_S, PIVOT, RIGHT, RIGHT_S, SEG } from './layout';
+import { barrelLight, CUBE, EQUALS, EQUALS_S, EXIT_S, LEFT, LEFT_S, PIVOT, RIGHT, RIGHT_S, SEG } from './layout';
 
 type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, scene, stage, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 1.85), num(params.hold, 2.167), num(params.outDuration, 0.625));
+    const times = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, times.inDuration), num(params.hold, times.hold), num(params.outDuration, times.outDuration));
     const H = stage.height;
-    const k = (H / 1080) * num(params.scale, 1);
+    const k = Math.min((H / 1080) * num(params.scale, 1), (stage.width - 64) / 940);
     const font = fontOf(params.font);
     const own: { dispose(): void }[] = [];
 
@@ -45,18 +46,39 @@ const template: TemplateModule = {
       const model = handle.single({ view: 'model' });
       const box = new THREE.Box3().setFromObject(model);
       if (box.max.z - box.min.z > 0.5) {
-        model.rotation.set(CUBE.pitch, CUBE.yaw, 0, 'XYZ');
-        model.scale.setScalar(CUBE.size * k);
-        model.position.set(CUBE.dx * k, -CUBE.dy * k, -CUBE.size * k * 0.5);
+        model.rotation.set(CUBE.pitch, CUBE.yaw, CUBE.roll, 'ZXY');
+        model.scale.set(CUBE.width * k, CUBE.height * k, CUBE.depth * k);
+        model.position.set(CUBE.dx * k, -CUBE.dy * k, -CUBE.setback * k);
+        if (id === 'minecraft:barrel' && model instanceof THREE.Mesh) {
+          const colors = model.geometry.getAttribute('color');
+          if (colors) {
+            for (let i = 0; i < colors.count; i++) {
+              const [red, green, blue] = barrelLight(colors.getY(i));
+              colors.setXYZ(i, colors.getX(i) * red, colors.getY(i) * green, colors.getZ(i) * blue);
+            }
+            colors.needsUpdate = true;
+          }
+        }
         g.add(model);
       } else {
         const item = handle.single({ view: 'gui' });
         item.scale.setScalar(spec.size * k);
+        // 物品挤出厚度为 1/16 格。让正面落在 z=0，消除透视带来的半像素横移。
+        if (id === 'minecraft:emerald' && item instanceof THREE.Mesh && item.material instanceof THREE.MeshBasicMaterial) {
+          item.position.z = -spec.size * k / 32;
+          item.material.color.setRGB(1.13, 1.26, 1.02);
+        }
         g.add(item);
       }
       if (count > 0) {
         const t = ctx.text.create({ text: `x${Math.round(count)}`, size: spec.count.px * k, align: 'left', font });
         t.object.position.set((spec.count.x - spec.x) * k, (spec.y - spec.count.y) * k, 1);
+        // 数量是前景标注，旋转后的近角不能截掉 x 或数字。
+        t.object.traverse((node) => {
+          if (!(node instanceof THREE.Mesh)) return;
+          node.renderOrder = 2;
+          if (node.material instanceof THREE.MeshBasicMaterial) node.material.depthTest = false;
+        });
         g.add(t.object);
       }
       return origin;
@@ -77,7 +99,7 @@ const template: TemplateModule = {
     at(equals, 960, 540);
 
     if (typeof params.sound === 'string') {
-      for (const keys of [LEFT_S, EQUALS_S, RIGHT_S]) ctx.audio.cue(params.sound, timeAtRef(keys[0]![0], win, SEG), { gain: num(params.volume, 0.4) });
+      for (const keys of [LEFT_S, EQUALS_S, RIGHT_S]) ctx.audio.cue(params.sound, timeAtRef(keys[1]![0], win, SEG), { gain: num(params.volume, 0.4) });
     }
 
     const pop = (o: Object3D, keys: Keys, f: number) => {

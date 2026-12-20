@@ -33,7 +33,7 @@ export function folio(f: number, selected: number) {
     [396, 8], [410, 32], [420, 77], [423, 99]], f);
   const active = f < 65 ? 0 : f < 84 ? 1 : selected - 1;
   const zoom = lerpKeys([[6, 0], [18, 0.65], [23, 0.76], [29, 0.83], [36, 0.89], [48, 0.95], [68, 1]], f);
-  const itemZoom = lerpKeys([[14, 0], [18, 0.46], [23, 0.58], [29, 0.72], [36, 0.84], [48, 0.93], [68, 1]], f);
+  const itemZoom = lerpKeys([[14, 0], [16, .39], [18, 0.46], [23, 0.58], [29, 0.72], [36, 0.84], [48, 0.93], [68, 1]], f);
   return { edge, bend, shift, active, open: edge < 640, zoom, itemZoom };
 }
 // 首段和标题同时开始，后续段落错开。行内按字素推进，不缩放整个段落。
@@ -49,4 +49,17 @@ export function reveal(f: number, i: number) {
 export function paragraph(f: number, i: number, selected: number, focus: boolean) {
   const page = folio(f, selected);
   return page.open && (!focus || page.active === i) ? reveal(f, i) : 0;
+}
+
+// 取真实物品的青色高光作锚点。入场后展品仍上下浮动，不能把整页和展品一起平移。
+// 高光相对模型中心在左上，偏移随图标缩放。退出时测量值已包含右移。
+export function exhibitAt(f: number, zoom: number) {
+  const x = lerpKeys([[14, 171], [16, 161], [18, 150], [20, 144], [28, 129], [40, 125.5],
+    [55, 122.7], [80, 121.3], [140, 120.6], [198, 121.2], [240, 122.7], [280, 122.7],
+    [340, 121.6], [380, 122], [390, 125.3], [400, 135.2], [410, 153], [420, 198], [423, 220]], f);
+  const y = lerpKeys([[14, 214], [18, 208], [28, 201], [50, 186.4], [70, 176.6], [84, 174.5],
+    [100, 176.7], [115, 180], [130, 180.6], [168, 177.3], [198, 176.8], [240, 176.7],
+    [250, 179.1], [270, 185.5], [280, 186.8], [300, 184.6], [330, 182.6], [345, 178.2],
+    [370, 168.2], [380, 168], [390, 171.3], [400, 176.8]], f);
+  return { x: x + 18.6 * zoom, y: y + 37 * zoom, width: 1.12 * zoom, height: zoom };
 }

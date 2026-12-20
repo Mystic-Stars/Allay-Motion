@@ -1,8 +1,8 @@
 // C177 信使委托（docs/templates/messenger-contract.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose, titleOpacity } from './layout';
-import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { CUES, SEG, messengerPose, pose, titleOpacity } from './layout';
+import { createGui, fontOf, num, skinOf, str } from '../../_lib/src/gui-kit';
 import { containSize, loadImage } from '../../_lib/src/channel-image';
 import { shaderQuad } from '../../_lib/src/shader-kit';
 import { capital } from '../../_lib/src/capitals';
@@ -26,24 +26,26 @@ void main(){
   float shine=exp(-dot(top/vec2(76.,53.),top/vec2(76.,53.)));
   vec2 pos=(q-vec2(1.,-35.))/vec2(172.,148.);
   float tone=clamp(1.06-dot(pos,pos),.065,1.);
-  vec3 c=paper*tone*vec3(1.34,1.03,.29);
+  vec3 c=paper*tone*vec3(1.32,1.02,.21);
   // 透过棕色底板能看见部分底图，顶部冷色反光在两侧收窄。
-  c+=shine*vec3(.009,.041,.045)*smoothstep(-104.,-39.,q.x);
+  c+=shine*vec3(.009,.037,.033)*smoothstep(-104.,-39.,q.x);
   float horizontal=smoothstep(-1.,1.,dx-dy);
   float upper=1.-step(0.,q.y);
   float middle=exp(-q.x*q.x/14500.);
   float end=smoothstep(116.,185.,abs(q.x));
   // 竖边主脊在外侧，向内一像素有暗金副线，再往内直接回到底板。
-  float ridge=exp(-2.55*abs(dx));
-  float inset=.40*exp(-3.6*abs(dx-.94));
+  float ridge=exp(-1.95*abs(dx));
+  float inset=.59*exp(-3.2*abs(dx-.94));
   float vertical=max(ridge,inset);
   float band=1.31-.35*upper;
   float line=mix(vertical,exp(-abs(dy)*band),horizontal);
-  float a=edge>0.?.78:exp(edge*mix(1.36,.99-.48*upper,horizontal));
+  float a=edge>0.?.81:exp(edge*mix(1.36,1.35-.65*upper,horizontal));
   a*=1.-.62*end*horizontal*smoothstep(.25,1.85,-dy);
-  vec3 side=gold*1.15+vec3(.013,.051,.066)*ridge;
+  vec3 side=gold*1.71+vec3(.013,.068,.088)*ridge;
   vec3 metal=gold*mix(1.88+1.02*middle,1.59+.85*middle,upper);
-  metal+=shine*vec3(.0,.45,.34)*upper;
+  metal+=shine*vec3(.0,.40,.12)*upper;
+  metal.r*=1.12;
+  metal+=upper*smoothstep(.1,.9,dy)*(1.-smoothstep(1.1,2.1,dy))*gold*.63;
   metal.b+=.027*smoothstep(30.,135.,q.x);
   c=mix(c,mix(side,metal,horizontal),line);
   // 分隔线上沿 y147 比下沿 y148 暗，两端与标题一起向右移。
@@ -70,26 +72,26 @@ const template: TemplateModule = {
     const gui = createGui(ctx, 1);
     const image = await loadImage(ctx, params.portrait);
     // 默认粗手臂由资源栈选择，用户皮肤保留库中的手臂型号。
-    const skin = params.skin;
-    const player = image ? null : await ctx.resources.player(
-      skin && typeof skin === 'object' && !Array.isArray(skin) && skin.source === 'user' && typeof skin.id === 'string'
-        ? { source: 'user', id: skin.id, model: skin.model === 'slim' ? 'slim' : 'wide' }
-        : skin && typeof skin === 'object' && !Array.isArray(skin) && skin.model === 'slim'
-          ? { source: 'default', model: 'slim' } : null, {
+    const player = image ? null : await ctx.resources.player(skinOf(params.skin), {
       optional: true,
       armor: { head: 'iron', chest: 'iron', legs: 'netherite', feet: 'netherite' },
-      pose: {
-        bodyYaw: -28, headYaw: 12, headPitch: 4,
-        parts: { rightArm: { x: -108, y: 31 }, leftArm: { x: -80, y: -35 }, rightLeg: { x: -5 }, leftLeg: { x: 5 } }
-      }
+      pose: messengerPose(),
     });
     const knight = new THREE.Group();
-    if (player) {
-      // 以人物中心为缩放枢轴，向下俯视露出头盔顶面。
+    const viewport = player ? ctx.compositions.create({ width: 124 * fit, height: 200 * fit }) : null;
+    if (player && viewport) {
+      // 用脚底以上 79 单位为枢轴。只给角色提亮、补冷光，不改变顶边、文字或用户图片。
       player.object.scale.setScalar(79);
       player.object.position.y = -79;
-      knight.rotation.x = .13;
-      knight.add(player.object);
+      const rig = new THREE.Group();
+      rig.scale.setScalar(fit);
+      rig.rotation.x = .058;
+      rig.add(player.object);
+      viewport.scene.add(rig);
+      viewport.setEffects({ brightness: .081, saturation: .06, tint: .32, tintColor: 0xabc9ff });
+      viewport.object.scale.setScalar(1 / fit);
+      viewport.object.renderOrder = 6;
+      knight.add(viewport.object);
       gui.root.add(knight);
     }
     const portrait = image ? gui.quads(1, image.texture, 10) : null;
@@ -198,8 +200,8 @@ const template: TemplateModule = {
         gems.value.set(p.gems[0]!, p.gems[1]!, p.gems[2]!);
         portrait?.rect(0, p.x - 320 - width * p.rise / 2, 2 - height * p.rise / 2, width * p.rise, height * p.rise);
         portrait?.commit();
-        knight.position.set(p.x - 320, -2, 65);
-        knight.scale.setScalar(p.rise);
+        knight.position.set(p.x - 320, -2 + 3.65 * p.rise, 65);
+        knight.scale.set(1.04 * p.rise, 1.055 * p.rise, p.rise);
         for (const {
           chars, count, measured,
           width,
@@ -224,6 +226,7 @@ const template: TemplateModule = {
         }
       },
       dispose() {
+        viewport?.dispose();
         panel.dispose();
         portrait?.dispose();
         for (const glyph of owned) glyph.dispose();

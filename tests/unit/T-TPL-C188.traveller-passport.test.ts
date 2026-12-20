@@ -39,7 +39,12 @@ it('T-TPL-C188-3 两种语言加载两组预设，参数可保存，默认 172 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(172);
+    const win = overlayWindows(60, Number(a!.inDuration), Number(a!.hold), Number(a!.outDuration));
+    expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(172);
+    for (let f = 0; f < 172; f++) {
+      expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 7);
+      expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 7);
+    }
   }
 });
 
@@ -65,4 +70,15 @@ it('T-TPL-C188-5 软影的横向峰与卡片的缩放峰分别取样', () => {
   expect(pose(151).scale).toBeLessThan(pose(152).scale);
   expect(pose(152).shadowY).toBeLessThan(pose(144).shadowY);
   expect(pose(151.5).shadowX).toBeCloseTo(21.34);
+});
+
+it('T-TPL-C188-6 卡面和投影保持同一中心，最后三帧整束快门均已收尽', () => {
+  expect(SEG.outEnd).toBe(170);
+  expect(pose(95).x).toBeCloseTo(319.3);
+  expect(pose(151).x).toBeLessThan(pose(95).x);
+  expect(pose(164).y).toBeLessThan(174);
+  for (const d of [-.49, 0, .49]) {
+    expect(pose(168 + d).visible).toBe(true);
+    for (const f of [169, 170, 171]) expect(pose(f + d).visible).toBe(false);
+  }
 });

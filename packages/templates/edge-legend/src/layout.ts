@@ -27,6 +27,14 @@ export function contour(image: unknown, angle: number, flipY: boolean, tilt: num
   return { size, x: -(left + right) * size / 2, y: 9 - (top + bottom) * size / 2,
     halfWidth: (right - left) * size / 2, halfHeight: (top - bottom) * size / 2 };
 }
+// 原版三叉戟是按对角线挤出的物品。先在柄轴坐标测墨迹，再把轴对到印章上方。
+export function shaftProjection(image: unknown, flipY: boolean, tilt: number) {
+  const angle = Math.PI / 4;
+  const b = contour(image, angle, flipY, 0);
+  const scale = Math.min(77 / b.halfHeight, 29 / b.halfWidth);
+  return { angle, lean: tilt * Math.PI / 360, size: b.size * scale, x: b.x * scale,
+    y: (b.y - 9) * scale, halfWidth: b.halfWidth * scale, halfHeight: b.halfHeight * scale };
+}
 export function plaque(f: number, tilt: number) {
   // 青边在 f112–148 略微越过停留尺寸，退场前已在回缩。扣掉转角带来的横向投影。
   const width = lerpKeys([[6, 0], [7, 20], [10, 34], [14, 51], [21, 68], [28, 83], [35, 93], [49, 109],
@@ -35,7 +43,8 @@ export function plaque(f: number, tilt: number) {
   const height = lerpKeys([[6, 0], [7, 5], [10, 13], [14, 27], [21, 54], [28, 78], [35, 99], [49, 134],
     [65, 161], [82, 181], [100, 194], [112, 198], [125, 200], [140, 200], [165, 195], [183, 186], [200, 171],
     [211, 156], [219, 142], [229, 119], [235, 99], [241, 73], [244, 55], [247, 36], [250, 0]], f);
-  const angle = tilt * Math.PI / 180 * (0.11 + 0.09 * Math.sin(f / 52));
+  // 牌左边向下偏右，世界坐标的 Z 旋转为正。f125、165 的上缘向右下倾斜。
+  const angle = tilt * Math.PI / 180 * lerpKeys([[7,.11],[28,.148],[49,.16],[82,.14],[125,.105],[165,.098],[211,.066],[248,.04]],f);
   const cx = lerpKeys([[7, 319], [11, 318.5], [21, 317], [35, 316], [49, 315], [90, 315], [100, 314], [190, 314], [211, 315], [235, 317], [248, 319]], f);
   const cy = lerpKeys([[7, 181], [23, 181.5], [49, 182], [110, 182], [165, 183], [200, 182.5], [241, 181.5], [249, 180]], f);
   const show = lerpKeys([[15, 0], [16, .08], [18, .36], [21, .73], [25, 1], [230, 1], [245, .76], [248, .12], [249, 0]], f);

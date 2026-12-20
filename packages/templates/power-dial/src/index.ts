@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { bool, createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CONFIRM, dialAt, route, SEG, selectionAt, STEPS } from './layout';
+import { badgeAt, CONFIRM, dialAt, route, SEG, selectionAt, STEPS } from './layout';
 
 // 八枚原创像素徽记。外圈固定为八边形，少于八项时仍按角度均分。
 const COLORS = ['#FFAA11', '#16DAFF', '#FF39DD', '#FF690B', '#46FF61', '#D528F0', '#16AFFF', '#FF1919'];
@@ -16,28 +16,32 @@ const ICONS = [
   '.....2.../...2.22../.2.2222../.2223322./..2333222/..233332./.223332../..2222.../....2....',
   '....2..../..2.2.2../.12.2.21./..22122../2..222..2/.2112112./..22222../...121.../....2....',
 ];
-const fragmentShader = `varying vec2 p;uniform float count,activeIndex,strength,confirmed,angle,pointer;uniform vec3 tint;
+const fragmentShader = `varying vec2 p;uniform float count,activeIndex,strength,confirmed,angle,pointer,flash,opening;uniform vec3 tint;
   void main(){
     float r=length(p);
     if(r<70.){
       if(pointer<=0.)discard;
       vec2 q=vec2(dot(p,vec2(cos(angle),-sin(angle))),dot(p,vec2(sin(angle),cos(angle))))/pointer;
-      float d=max(11.-length(q),min(length(q)-24.,max(14.-q.y,q.y+abs(q.x)*1.1-36.)));
-      if(d>0.)discard;
-      gl_FragColor=vec4(vec3(0.024),0.97);
+      float d=max(11.5-length(q),min(length(q)-24.5,max(17.-q.y,q.y+abs(q.x)*1.34-36.)));
+      if(d>10.)discard;
+      gl_FragColor=d>0.?vec4(vec3(0.),.39*exp(-d*.23)):vec4(vec3(.019),.975);
     }else{
       float theta=atan(p.x,p.y);
       float arc=6.28318530718/count;
       float sector=floor(theta/arc+0.5);
       float radius=r*cos(mod(theta+0.39269908,0.78539816)-0.39269908);
       float gap=r*sin(arc*0.5-abs(theta-sector*arc))-1.6;
-      float edge=min(gap,min(radius-84.,169.-radius));
-      if(edge<0.)discard;
       float weight=abs(mod(sector,count)-activeIndex)<0.1?strength:0.;
-      vec3 base=vec3(0.002);
-      vec3 fill=mix(tint*0.15,vec3(0.156),confirmed);
-      vec3 line=mix(tint,vec3(1.),confirmed);
-      gl_FragColor=vec4(mix(base,edge<3.?line:fill,weight),0.965);
+      float reach=weight*flash*9.;
+      float edge=min(gap,min(radius-84.-reach,169.+reach-radius));
+      float delay=opening*max(0.,-sin(theta))*.78;
+      edge=min(edge,radius-84.-delay*95.);
+      if(edge< -14.)discard;
+      vec3 base=vec3(.0014);
+      vec3 fill=mix(tint*.126,vec3(.148),confirmed);
+      vec3 line=mix(tint,vec3(.93),confirmed);
+      vec3 face=mix(base,edge<3.4?line:fill,weight);
+      gl_FragColor=edge<0.?vec4(vec3(0.),.41*exp(edge*.22)):vec4(face,.968);
     }
     #include <colorspace_fragment>
   }`;
@@ -52,30 +56,29 @@ const template: TemplateModule = {
     const gui = createGui(ctx, 1);
     const activeIndex = { value: 0 }, strength = { value: 0 }, confirmed = { value: 0 }, angle = { value: 0 }, pointer = { value: 0 };
     const tint = new THREE.Color();
-    const geometry = new THREE.PlaneGeometry(340, 340);
+    const flash = { value: 0 }, opening = { value: 0 };
+    const geometry = new THREE.PlaneGeometry(392, 392);
     const material = new THREE.ShaderMaterial({ fragmentShader, transparent: true, depthWrite: false,
       vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      uniforms: { count: { value: path.count }, activeIndex, strength, confirmed, angle, pointer, tint: { value: tint } },
+      uniforms: { count: { value: path.count }, activeIndex, strength, confirmed, angle, pointer, flash, opening, tint: { value: tint } },
     });
     gui.put(new THREE.Mesh(geometry, material), 0, 0);
     const labels = bool(params.labels, false);
     const icons = Array.from({ length: path.count }, (_, i) => {
-      const a = i * Math.PI * 2 / path.count;
-      const r = (labels ? 119 : 127) / Math.cos(a - Math.round(a * 4 / Math.PI) * Math.PI / 4);
-      const x = r * Math.sin(a), y = -r * Math.cos(a);
+      const { x, y } = badgeAt(100, i, path.count, labels);
       const icon = gui.quads(94, null, 1);
       const color = COLORS[i]!;
       for (let row = -6; row <= 6; row++) {
         const w = (6.5 - Math.abs(row)) * 5;
         icon.rect(row + 6, -w, row * 5 - 2.5, 2 * w, 5);
-        icon.color(row + 6, color, 0.32);
+        icon.color(row + 6, color, .13 + .09 * (1 - Math.abs(row) / 6));
       }
       const pixels = ICONS[i]!.split('/').join('');
       for (let j = 0; j < 81; j++) {
         const v = pixels[j];
         if (v === '.') continue;
         icon.rect(j + 13, (j % 9 - 4.5) * 5, (Math.floor(j / 9) - 4.5) * 5, 5, 5);
-        icon.color(j + 13, v === '3' ? '#FFFFFF' : v === '2' ? color : '#250D2D');
+        icon.color(j + 13, v === '3' || (v === '2' && i !== 7 && (j + i * 3) % 7 === 0) ? '#FFFFFF' : v === '2' ? color : '#190824');
       }
       icon.commit();
       icon.object.position.set(x, -y, 1);
@@ -97,7 +100,8 @@ const template: TemplateModule = {
     return {
       duration: win.duration, cutTime: null,
       update(t) {
-        const pose = dialAt(refFrameAt(t, win, SEG), path);
+        const f = refFrameAt(t, win, SEG);
+        const pose = dialAt(f, path);
         const state = selectionAt(refFrameAt(Math.round(t * stage.fps) / stage.fps, win, SEG), path);
         gui.root.visible = pose.scale > 0 && Math.min(t, win.duration - t) * stage.fps > 0.5;
         gui.root.position.set(pose.x * fit, -pose.y * fit, 0);
@@ -108,7 +112,15 @@ const template: TemplateModule = {
         strength.value = pose.strength;
         pointer.value = pose.pointer;
         angle.value = pose.angle;
-        icons.forEach((icon, i) => icon.object.scale.setScalar((labels ? 0.68 : 1) * (1 + (i === state.index ? pose.flash * 0.14 : 0))));
+        flash.value = pose.flash;
+        opening.value = 1 - badgeAt(f, 6, path.count, labels).reveal;
+        icons.forEach((icon, i) => {
+          const badge = badgeAt(f, i, path.count, labels);
+          const push = i === state.index ? pose.flash : 0;
+          icon.object.position.set(badge.x * (1 + .069 * push), -badge.y * (1 + .069 * push), 1);
+          icon.object.visible = badge.reveal > 0;
+          icon.object.scale.setScalar((labels ? .68 : .96) * badge.reveal);
+        });
       },
       dispose() { geometry.dispose(); material.dispose(); for (const icon of icons) icon.dispose(); },
     };

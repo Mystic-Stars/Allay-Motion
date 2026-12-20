@@ -2,7 +2,7 @@ import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 原片最后一格仍有晶光，f436 单独给透明终点。
 export const SEG = { inStart: 1, inEnd: 33, outStart: 411, outEnd: 435 };
-export const BREAKS = [7, 24, 38, 53, 60, 76, 86] as const;
+export const BREAKS = [7, 24, 38, 53, 60, 66, 77] as const;
 export const ROWS = [105, 128, 151] as const;
 export const OPEN = 89;
 export const clamp = (v: number) => Math.min(1, Math.max(0, v));

@@ -383,6 +383,9 @@ test('T-ITM-MDL-ENG-2 物品缩略图取物品栏视角：拿在手里是 specia
   const shield = await call('thumbnail', 'item', 'test:shield', 64);
   expect(shield.corner).toBe(0);
   expect(shield.opaqueFraction).toBeGreaterThan(0.05);
+  const equipped = await call('thumbnail', 'item', 'minecraft:shield', 64);
+  expect(equipped.corner).toBe(0);
+  expect(equipped.opaqueFraction).toBe(shield.opaqueFraction);
 });
 
 test('T-PICK-ENG 不在方块目录里的方块按资源栈里的方块模型画：完整方块和半砖的缩略图不同，不是占位立方体', async () => {

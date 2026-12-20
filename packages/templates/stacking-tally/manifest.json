@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.stacking-tally",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN": "拾物累加", "en": "Stacking Tally"},
   "description": {"zh-CN": "物品弹出后轻轻浮动，右下角数量逐帧增加，收尾一起缩小。", "en": "An item bobs as its count climbs in the lower right. Both shrink away together."},
   "license": "MIT",
@@ -18,10 +18,11 @@
     {"key": "start", "type": "integer", "label": {"zh-CN": "初值", "en": "Start"}, "group": "content", "default": 0, "min": 0, "max": 99},
     {"key": "pieces", "type": "integer", "label": {"zh-CN": "增加件数", "en": "Items gained"}, "group": "content", "default": 64, "min": 1, "max": 99},
     {"key": "item", "type": "item", "label": {"zh-CN": "物品", "en": "Item"}, "group": "content", "default": "minecraft:emerald"},
-    {"key": "font", "type": "font", "label": {"zh-CN": "数量字体", "en": "Count font"}, "group": "look", "default": {"family": "embedded:default", "shadow": true}},
+    {"key": "font", "type": "font", "label": {"zh-CN": "数量字体", "en": "Count font"}, "group": "look", "default": {"family": "minecraft:default", "shadow": true}},
     {"key": "scale", "type": "number", "label": {"zh-CN": "大小", "en": "Scale"}, "hint": {"zh-CN": "放不下时自动缩小", "en": "Shrinks automatically when it does not fit"}, "group": "layout", "default": 1, "min": 0.3, "max": 1.5, "step": 0.05, "ui": "slider"},
-    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "group": "timing", "default": 0.18333, "min": 0.1, "max": 3},
-    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 1.51667, "min": 0.1, "max": 12},
+    {"key": "motionBlur", "type": "boolean", "label": {"zh-CN": "运动模糊", "en": "Motion blur"}, "group": "look", "default": true, "controlsMotionBlur": true},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "进入", "en": "In"}, "group": "timing", "default": 0.18333333333333332, "min": 0.1, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "停留", "en": "Hold"}, "group": "timing", "default": 1.5166666666666666, "min": 0.1, "max": 12},
     {"key": "outDuration", "type": "duration", "label": {"zh-CN": "退出", "en": "Out"}, "group": "timing", "default": 0.25, "min": 0.1, "max": 3},
     {"key": "sound", "type": "sound", "label": {"zh-CN": "拾取声", "en": "Pickup"}, "group": "sound", "default": "minecraft:entity.item.pickup"},
     {"key": "volume", "type": "number", "label": {"zh-CN": "音量", "en": "Volume"}, "group": "sound", "default": 0.25, "min": 0, "max": 1, "step": 0.01, "ui": "slider"}

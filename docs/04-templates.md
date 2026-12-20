@@ -126,6 +126,8 @@ export interface SetupContext {
   camera: THREE.Camera;
   setCamera(camera: THREE.Camera): void;
   createStageCamera(opts: { fov: number }): THREE.PerspectiveCamera;
+  clip(object: THREE.Object3D, opts: ClipOptions): ClipHandle;
+  post(fragment: string, uniforms?: Record<string, THREE.IUniform>): PostHandle;
 
   resources: {
     texture(id: string, opts?: { filter?: 'nearest' | 'linear' }): Promise<THREE.Texture>;   // 已设好过滤和色彩空间
@@ -213,6 +215,15 @@ export interface TextOptions {
 export interface TextSpan { text: string; color?: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; obfuscated?: boolean }
 export interface FontStyle { family: string; bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; shadow?: boolean; outline?: string | null }
 export interface TextObject { object: THREE.Object3D; width: number; height: number; setOpacity(a: number): void }
+export interface ClipOptions {
+  x: number; y: number; width: number; height: number;
+  mask?: THREE.Texture; invert?: boolean;
+}
+export interface ClipHandle {
+  enabled: boolean;
+  setRect(x: number, y: number, width: number, height: number): void;
+}
+export interface PostHandle { enabled: boolean }
 export interface SpriteOptions {
   nineSlice?: [number, number, number, number]; pixelSize?: number;
   // 九宫格怎么填：'stretch'（默认）四边和中间拉伸；'tile' 照游戏的界面九宫格精灵，四边按贴图像素原大小平铺（横向从左、纵向从上，最后一块截短），
@@ -245,6 +256,14 @@ interface PlayerPose {
 单独展示装备可用 `player(null, { hideBody: true, armor: { chest: 'diamond' } })`。保留脚底原点、姿势和装备光照，省去皮肤读取与身体网格。需要各自转动时每件建一个句柄。缺少装备贴图时照常警告并跳过该件，没有装备时只留下空骨架。
 
 贴图 ID 的三种写法：`minecraft:block/stone` 走资源栈；`asset:logo.png` 取模板包 `assets/` 里的文件；`file:...` 是用户通过 `texture` 参数选的图片。`texture` 参数的值可以原样传给 `resources.texture()`。
+
+### 局部裁切和全屏后处理
+
+`setup` 中调用 `ctx.clip(object, { x, y, width, height, mask?, invert? })`，将对象下已有的网格绑定到一个裁区。仅支持 `MeshBasicMaterial`。同一网格只能绑定一次，后加入的子节点不自动继承。绑定会给这些网格换上独立的材质副本。改材质时读当前网格的 `material`，改文字或精灵的透明度仍用原有的 `setOpacity`。
+
+裁区以所处画面的中心为原点，向右、向上为正。`x`、`y` 是矩形中心，宽高为非负设计单位，矩形含左、下两边。二维遮罩平铺一次，保留 alpha 至少 0.5 的像素。反选时保留矩形外以及遮罩内的孔洞。在 `update(t)` 里按当前时间设置句柄的 `enabled` 或调用 `setRect`。裁切在投影后生效，离屏合成使用自己的设计尺寸。
+
+`ctx.post(fragment, uniforms?)` 每次 `setup` 最多注册一次。片元源码用 GLSL ES 3.00 定义 `vec4 post(vec2 uv)`。左下角是 UV 原点，`sceneColor` 和返回值均为线性预乘 RGBA，`sceneDepth` 是深度缓冲原值。`resolution` 为超采样后的纹理尺寸，`pixelScale` 为每个输出像素每边的采样数。自定义 uniform 需要在源码里声明，以普通 `{ value }` 对象传入，避开内建名和 Three 的矩阵、相机等保留名。每个子帧在 `update` 中更新这些值或切换句柄的 `enabled`。引擎释放附加缓冲和材质，模板仍需释放自建纹理。
 
 ### 最小示例
 

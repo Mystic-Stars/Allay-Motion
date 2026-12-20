@@ -37,8 +37,8 @@ export function noticeLayout(width: number, height: number) {
 
 export function offer(second: boolean, sold: boolean) {
   return {
-    costs: second ? [{ key: 'costA', x: -199 }, { key: 'costB', x: -116 }] : [{ key: 'costA', x: -148 }],
-    size: second ? 69 : 131,
+    costs: second ? [{ key: 'costA', x: -199 }, { key: 'costB', x: -116 }] : [{ key: 'costA', x: -148.5 }],
+    size: second ? 69 : 132,
     arrowX: -5.9, resultX: 136.5, sold,
     sound: sold ? 'denySound' : 'sound', volume: sold ? 'denyVolume' : 'volume',
   };
@@ -54,7 +54,14 @@ export function stateAt(f: number, frame: number, sold: boolean) {
     board: boardAt(f),
     price: tick < COST || tick >= 176 ? 0 : lerpKeys(PRICE, f),
     goods: tick < RESULT || tick >= 176 ? 0 : sold ? lerpKeys([[13, 0], [22, 1], [168, 1], [176, 0]], f) : lerpKeys(GOODS, f),
-    lift: sold || tick < LIFT ? 0 : lerpKeys([[16, 0], [20, 1], [30, 4.2], [46, 2.5], [145, 2.5], [160, 3.3], [175, 2.5]], f),
+    lift: sold || tick < LIFT ? 0 : lerpKeys([[16, 0], [20, 1], [30, 2.4], [46, 1.2], [145, 1.2], [160, 2.8], [170, 2.5], [175, 0.6]], f),
     blocked: sold && tick >= LIFT,
   };
 }
+
+// 只选中标准药水的蓝色着色层。玻璃、瓶塞、黑色投影和自定义物品不参与。
+export function liquidLayer(id: string, enabled: boolean, r: number, g: number, b: number) {
+  return enabled && id === 'minecraft:potion' && b > g * 1.5 && g > r && b > .05;
+}
+
+export const SHADOW_ALPHA = .17;

@@ -1,41 +1,385 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.cornerstone-turn",
-  "version": "1.0.0",
-  "name": { "zh-CN": "棱角试块", "en": "Cornerstone turn" },
+  "version": "1.1.0",
+  "name": {
+    "zh-CN": "棱角试块",
+    "en": "Cornerstone turn"
+  },
   "description": {
-    "zh-CN": "一只探出头的潜影贝从画面下边翻滚着升上来，转到正面停住，停着时左右轻轻转一点，最后往前倒着掉出画面下边。",
-    "en": "A peeking shulker tumbles up from the bottom, turns to face you and settles, sways a little while holding, then tips forward and drops out of the bottom."
+    "zh-CN": "装着泥土方块的紫色潜影盒从下方翻起，转到正面后轻轻侧转，再旋出画面。可调染色、开度和内装方块。",
+    "en": "A violet shulker box with a dirt block inside rises from below, turns face-on and spins out of frame. Choose the dye, opening and block."
   },
   "license": "MIT",
   "category": "overlay",
-  "tags": ["mobs", "blocks"],
+  "tags": [
+    "mobs",
+    "blocks"
+  ],
   "groups": [
-    { "key": "content", "label": { "zh-CN": "内容", "en": "Content" } },
-    { "key": "look", "label": { "zh-CN": "外观", "en": "Look" } },
-    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
-    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
   ],
   "params": [
-    { "key": "color", "type": "enum", "label": { "zh-CN": "颜色", "en": "Color" }, "group": "content", "default": "default", "options": [{ "value": "default", "label": { "zh-CN": "默认（紫）", "en": "Default (purple)" } }, { "value": "white", "label": { "zh-CN": "白色", "en": "White" } }, { "value": "orange", "label": { "zh-CN": "橙色", "en": "Orange" } }, { "value": "magenta", "label": { "zh-CN": "品红色", "en": "Magenta" } }, { "value": "light_blue", "label": { "zh-CN": "淡蓝色", "en": "Light blue" } }, { "value": "yellow", "label": { "zh-CN": "黄色", "en": "Yellow" } }, { "value": "lime", "label": { "zh-CN": "黄绿色", "en": "Lime" } }, { "value": "pink", "label": { "zh-CN": "粉红色", "en": "Pink" } }, { "value": "gray", "label": { "zh-CN": "灰色", "en": "Gray" } }, { "value": "light_gray", "label": { "zh-CN": "淡灰色", "en": "Light gray" } }, { "value": "cyan", "label": { "zh-CN": "青色", "en": "Cyan" } }, { "value": "purple", "label": { "zh-CN": "紫色", "en": "Purple" } }, { "value": "blue", "label": { "zh-CN": "蓝色", "en": "Blue" } }, { "value": "brown", "label": { "zh-CN": "棕色", "en": "Brown" } }, { "value": "green", "label": { "zh-CN": "绿色", "en": "Green" } }, { "value": "red", "label": { "zh-CN": "红色", "en": "Red" } }, { "value": "black", "label": { "zh-CN": "黑色", "en": "Black" } }] },
-    { "key": "peek", "type": "number", "label": { "zh-CN": "探出", "en": "Peek" }, "hint": { "zh-CN": "壳打开多少", "en": "How far the shell is open" }, "group": "content", "default": 0.4, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
-    { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "hint": { "zh-CN": "1 时一格约为画面高的 37%", "en": "At 1 one block is about 37% of the frame height" }, "group": "look", "default": 1, "min": 0.3, "max": 1.5, "step": 0.05, "ui": "slider" },
-    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.208, "min": 0.2, "max": 4 },
-    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 1.433, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 1.017, "min": 0.2, "max": 4 },
-    { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:block.shulker_box.open" },
-    { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
+    {
+      "key": "color",
+      "type": "enum",
+      "label": {
+        "zh-CN": "颜色",
+        "en": "Color"
+      },
+      "group": "content",
+      "default": "default",
+      "options": [
+        {
+          "value": "default",
+          "label": {
+            "zh-CN": "默认（紫）",
+            "en": "Default (purple)"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "zh-CN": "白色",
+            "en": "White"
+          }
+        },
+        {
+          "value": "orange",
+          "label": {
+            "zh-CN": "橙色",
+            "en": "Orange"
+          }
+        },
+        {
+          "value": "magenta",
+          "label": {
+            "zh-CN": "品红色",
+            "en": "Magenta"
+          }
+        },
+        {
+          "value": "light_blue",
+          "label": {
+            "zh-CN": "淡蓝色",
+            "en": "Light blue"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "zh-CN": "黄色",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "lime",
+          "label": {
+            "zh-CN": "黄绿色",
+            "en": "Lime"
+          }
+        },
+        {
+          "value": "pink",
+          "label": {
+            "zh-CN": "粉红色",
+            "en": "Pink"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh-CN": "灰色",
+            "en": "Gray"
+          }
+        },
+        {
+          "value": "light_gray",
+          "label": {
+            "zh-CN": "淡灰色",
+            "en": "Light gray"
+          }
+        },
+        {
+          "value": "cyan",
+          "label": {
+            "zh-CN": "青色",
+            "en": "Cyan"
+          }
+        },
+        {
+          "value": "purple",
+          "label": {
+            "zh-CN": "紫色",
+            "en": "Purple"
+          }
+        },
+        {
+          "value": "blue",
+          "label": {
+            "zh-CN": "蓝色",
+            "en": "Blue"
+          }
+        },
+        {
+          "value": "brown",
+          "label": {
+            "zh-CN": "棕色",
+            "en": "Brown"
+          }
+        },
+        {
+          "value": "green",
+          "label": {
+            "zh-CN": "绿色",
+            "en": "Green"
+          }
+        },
+        {
+          "value": "red",
+          "label": {
+            "zh-CN": "红色",
+            "en": "Red"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh-CN": "黑色",
+            "en": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "key": "block",
+      "type": "block",
+      "label": {
+        "zh-CN": "内装方块",
+        "en": "Block inside"
+      },
+      "group": "content",
+      "default": "minecraft:dirt",
+      "visibleWhen": {
+        "key": "peek",
+        "not": 0
+      }
+    },
+    {
+      "key": "peek",
+      "type": "number",
+      "label": {
+        "zh-CN": "开度",
+        "en": "Opening"
+      },
+      "hint": {
+        "zh-CN": "上盖抬起的高度，0 为合上",
+        "en": "Lid lift. Set to 0 to close the box."
+      },
+      "group": "content",
+      "default": 0.75,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {
+        "zh-CN": "大小",
+        "en": "Scale"
+      },
+      "hint": {
+        "zh-CN": "默认时一格约为画面短边的 33%",
+        "en": "One block covers about 33% of the shorter side at the default scale"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0.3,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider"
+    },
+    {
+      "key": "rim",
+      "type": "number",
+      "label": {
+        "zh-CN": "边缘高光",
+        "en": "Rim light"
+      },
+      "group": "look",
+      "default": 0.42,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.6666666666666667,
+      "min": 0.2,
+      "max": 4
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.3333333333333333,
+      "min": 0.2,
+      "max": 12
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 1.2833333333333334,
+      "min": 0.2,
+      "max": 4
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "出现音效",
+        "en": "Appear sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.shulker_box.open"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "exitSound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "退出音效",
+        "en": "Exit sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.shulker_box.close"
+    },
+    {
+      "key": "exitVolume",
+      "type": "number",
+      "label": {
+        "zh-CN": "退出音量",
+        "en": "Exit volume"
+      },
+      "group": "sound",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "exitSound",
+        "not": null
+      }
+    }
   ],
   "timeline": {
     "segments": [
-      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "In" } },
-      { "param": "hold", "label": { "zh-CN": "停留", "en": "Hold" } },
-      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Out" } }
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
     ]
   },
   "presets": [
-    { "key": "standard", "name": { "zh-CN": "标准演示", "en": "Standard take" }, "params": {} },
-    { "key": "closed", "name": { "zh-CN": "合上的壳", "en": "Closed shell" }, "params": { "peek": 0 } }
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "closed",
+      "name": {
+        "zh-CN": "合上的壳",
+        "en": "Closed shell"
+      },
+      "params": {
+        "peek": 0
+      }
+    }
   ],
-  "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
 }

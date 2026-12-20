@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.supply-basin-map",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "岛城头像环",
     "en": "Island portrait ring"
@@ -84,6 +84,16 @@
       "default": 14,
       "min": 2,
       "max": 14
+    },
+    {
+      "key": "variedSkins",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "空位使用不同原版皮肤",
+        "en": "Vary default skins in empty slots"
+      },
+      "group": "look",
+      "default": true
     },
     {
       "key": "radius",
@@ -259,7 +269,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.8666666666666667,
+      "default": 0.9,
       "min": 0.15,
       "max": 6
     },
@@ -283,7 +293,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.38333333333333336,
+      "default": 0.7666666666666667,
       "min": 0.15,
       "max": 6
     },

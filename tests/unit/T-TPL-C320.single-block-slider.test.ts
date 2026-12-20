@@ -11,10 +11,24 @@ const manifest = parsed.manifest;
 const defs = manifest.params!;
 
 describe('T-TPL-C320 方砖侧推', () => {
+  it('T-TPL-C320-6 默认 59 帧保留两端空场，剪辑点、方块和音效同帧对齐', () => {
+    const p = defaultParams(defs, { locale: 'en' });
+    const win = transitionWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+    expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(59);
+    expect(win.cutTime * 60).toBeCloseTo(37, 8);
+    for (let f = 1; f <= 57; f++) {
+      expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 8);
+    }
+    expect(timeAtRef(43, win, SEG) * 60).toBeCloseTo(43, 8);
+    expect(stair(refFrameAt(4 / 60, win, SEG)).front).toBeLessThan(0);
+    expect(stair(refFrameAt(5 / 60, win, SEG)).front).toBeGreaterThan(0);
+    expect(stair(refFrameAt(51 / 60, win, SEG)).front - 3 * CELL_SIZE).toBeLessThan(640);
+    expect(stair(refFrameAt(52 / 60, win, SEG)).front - 3 * CELL_SIZE).toBeGreaterThan(640);
+  });
   it('T-TPL-C320-5 默认透明，满幕实底开关与颜色可独立设置', () => {
     const defaults = defaultParams(defs, { locale: 'en' });
-    expect(defaults).toMatchObject({ solidBackdrop: false, backdropColor: '#79553C', motionBlur: false, block: 'minecraft:dirt' });
-    const custom = { ...defaults, solidBackdrop: true, backdropColor: '#12AB34', motionBlur: true };
+    expect(defaults).toMatchObject({ solidBackdrop: false, backdropColor: '#79553C', motionBlur: false, block: 'minecraft:dirt', dirtLighting: true });
+    const custom = { ...defaults, solidBackdrop: true, backdropColor: '#12AB34', motionBlur: true, dirtLighting: false };
     expect(sanitizeParams(defs, custom)).toEqual(custom);
   });
   it('T-TPL-C320-3 双语默认参数、时间段与第二套预设均合法', () => {

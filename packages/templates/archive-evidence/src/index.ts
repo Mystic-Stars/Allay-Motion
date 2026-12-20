@@ -4,7 +4,7 @@ import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { coverUv, loadImage } from '../../_lib/src/channel-image';
 import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, pose, projectionAt, SEG } from './layout';
+import { captionBox, CUES, pose, projectionAt, SEG } from './layout';
 
 // 桌面与纸面分开反投影，图片、笔触和图注共用纸面坐标。K3 接入前只接静态图片。
 const FRAGMENT = `
@@ -37,7 +37,8 @@ float notch(vec2 cell) {
       y==39.0||y==40.0||(y>=51.0&&y<57.0)) right=1.0;
   return min(min(x-left,87.0-x-right),min(y-top,63.0-y-bottom));
 }
-uniform float fit, zoom, labelWidth, loaded;
+uniform float fit, zoom, loaded;
+uniform vec4 captionRect;
 void main() {
   vec2 p=vec2(vPos.x,-vPos.y)/fit;
   float h=uStage.y/fit;
@@ -51,7 +52,7 @@ void main() {
   float base=0.72+rand2(ivec2(tile*16.0),11u)*0.35;
   if (mod(floor(tile.y*16.0),4.0)==0.0) base*=0.55;
   float light=mix(base,clamp(0.04+6.95*luma(tex.rgb),0.23,1.73),tex.a);
-  vec3 wood=vec3(0.218,0.117,0.036)*light;
+  vec3 wood=vec3(0.225,0.118,0.0405)*light;
   wood*=mix(vec3(0.99,0.885,0.81),vec3(1.0),smoothstep(0.39,0.65,light));
   float dy=(p.y+180.0-sheet.x-p.x*sheet.w)/max(1.0,sheet.y-sheet.x+p.x*(page.z-sheet.w));
   float den=max(0.1,1.0+expansion*dy);
@@ -59,13 +60,13 @@ void main() {
   float x=(p.x-mix(page.x,page.y,dy))/w+0.5;
   vec2 uv=vec2(x,dy*(1.0+expansion)/den);
   vec2 edge=min(vec2(x,dy),1.0-vec2(x,dy))*vec2(w,sheet.y-sheet.x);
-  vec2 sh=edge-vec2(0.0,sign(0.5-uv.y)*6.0);
-  wood*=1.0-0.66*smoothstep(-15.0,6.0,min(sh.x,sh.y));
+  vec2 sh=edge-vec2(0.0,sign(0.5-uv.y)*4.0);
+  wood*=1.0-0.55*smoothstep(-10.0,5.0,min(sh.x,sh.y));
   vec3 c=wood;
   if (min(edge.x,edge.y)>0.0) {
     float margin=notch(floor(uv*vec2(88.0,64.0)));
     if (margin>=0.0) {
-      c=paper*(margin<1.0 ? 0.505 : 1.0);
+      c=paper*(margin<1.0 ? 0.54 : 1.0);
       vec2 q=(uv-vec2(0.050,0.095))/vec2(0.902,0.695);
       vec2 dist=min(q,1.0-q)*vec2(w*0.89,164.0);
       if (min(dist.x,dist.y) > -12.0) {
@@ -74,11 +75,12 @@ void main() {
         vec4 pic=texture2D(photo,vec2(src.x,1.0-src.y));
         float inside=min(dist.x,dist.y)+brush;
         float coverage=smoothstep(-0.6,0.6,inside);
-        vec3 frame=mix(c,blank,0.84*(1.0-smoothstep(0.0,1.6,inside)));
+        // 无本地图片时以可调纯色填满图窗，保留相同的干刷边界。
+        vec3 frame=loaded>0.5 ? mix(c,blank,0.84*(1.0-smoothstep(0.0,1.6,inside))) : blank;
         c=mix(c,mix(frame,pic.rgb,pic.a*loaded),coverage);
       }
-      vec2 label=(uv-vec2(0.0625,0.845))/vec2(max(0.001,labelWidth),0.058);
-      if (labelWidth>0.0 && all(lessThan(abs(label-0.5),vec2(0.5)))) c*=1.0-texture2D(labelMap,label).r;
+      vec2 label=(uv-captionRect.xy)/max(vec2(.001),captionRect.zw);
+      if (captionRect.z>0.0 && all(lessThan(abs(label-0.5),vec2(0.5)))) c*=1.0-texture2D(labelMap,label).r;
     }
   }
   gl_FragColor=vec4(c,1.0);
@@ -102,7 +104,7 @@ const template: TemplateModule = {
       drift: { value: 0 }, expansion: { value: 0 }, page: { value: [0, 0, 0] },
       photo: { value: photo?.texture ?? null }, loaded: { value: Number(!!photo) }, grain: { value: wood?.texture ?? null },
       cropUv: { value: coverUv(photo?.aspect ?? 1, 16 / 9) }, labelMap: { value: label },
-      labelWidth: { value: caption ? Math.min(0.86, bmp.width * 0.00233) : 0 },
+      captionRect: { value: captionBox(caption ? bmp.width : 0) },
       paper: { value: linearColor(ctx, params.paper, '#D3BC93') }, blank: { value: linearColor(ctx, params.blank, '#201C19') },
       fit: { value: Math.min(stage.width / 640, stage.height / 360) }, zoom: { value: num(params.scale, 1) },
     };
@@ -127,7 +129,7 @@ const template: TemplateModule = {
         u.expansion.value = p.expansion;
         u.page.value = [p.farX, p.nearX, p.bottomSlope];
       },
-      dispose() { label.dispose(); layer.dispose(); },
+      dispose() { ctx.scene.remove(layer.mesh); label.dispose(); layer.dispose(); },
     };
   },
 };

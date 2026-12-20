@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.atlas-leaf-wipe",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "图页换镜",
     "en": "Atlas leaf wipe"
@@ -140,7 +140,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.26666666666666666,
+      "default": 0.5,
       "min": 0.15,
       "max": 6
     },
@@ -164,7 +164,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.2,
+      "default": 0.3,
       "min": 0.15,
       "max": 6
     },

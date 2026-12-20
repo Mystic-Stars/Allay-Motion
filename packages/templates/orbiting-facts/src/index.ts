@@ -1,7 +1,7 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
-import { SEG, clamp, leader, noteAt, smokeAt, specimen } from './layout';
+import { SEG, clamp, leader, noteAt, smokeProfile, specimen } from './layout';
 import { blockHeading } from './heading';
 import { LETTERING, MASK, ROOM } from './surface';
 
@@ -9,11 +9,11 @@ const template: TemplateModule = {
   async setup(ctx) {
     const { params } = ctx;
     const s = showcase(ctx, SEG);
-    const f = { value: 0 };
+    const f = { value: 0 }, smokeFrame = { value: 0 };
     const edge = { value: -52 };
     const upper = { value: new ctx.THREE.Vector3() };
     const lower = { value: new ctx.THREE.Vector3() };
-    s.backdrop(MASK, { f, edge, upper, lower }, true);
+    s.backdrop(MASK, { f: smokeFrame, edge, upper, lower }, true);
     s.backdrop(ROOM, { f, edge });
     // 整幅内容一起从左侧推出，擦除直边与画面共用同一条轨迹。
     const stage = s.group(0, 0);
@@ -24,9 +24,9 @@ const template: TemplateModule = {
         float inset=screen.y<.5?9.*(1.-screen.x):7.*(1.-screen.x);
         if((d.x<15.&&d.y<15.+inset)||d.y<inset)discard;
         float shine=exp(-abs(screen.x-.73)*6.)*smoothstep(.35,1.,screen.y);
-        vec3 c=mix(vec3(.006,.006,.007),vec3(.013,.004,.012),screen.y);
+        vec3 c=mix(vec3(.008,.005,.008),vec3(.015,.004,.014),screen.y);
         c+=vec3(.016,.006,.012)*shine;
-        gl_FragColor=vec4(c,.91);
+        gl_FragColor=vec4(c,.925);
         #include <colorspace_fragment>
       }`, {});
     const { THREE } = ctx;
@@ -39,12 +39,12 @@ const template: TemplateModule = {
       const tex = s.keep(new THREE.DataTexture(data.length ? data : new Uint8Array(1), Math.max(1, bmp.width), Math.max(1, bmp.height), THREE.RedFormat));
       tex.minFilter = tex.magFilter = THREE.NearestFilter;
       tex.needsUpdate = true;
-      const extent = new THREE.Vector2(i ? 217 : 74, face ? (i ? 35 : 11) : (i ? 40 : 13));
+      const extent = new THREE.Vector2(i ? 215 : 74, face ? (i ? 35 : 11) : (i ? 40 : 13));
       const progress = { value: 0 };
       const title = s.plane(page, extent.x + 18, extent.y + 16, 2, LETTERING, {
         ink: { value: tex }, green: { value: Boolean(i) }, extent: { value: extent }, progress,
       });
-      title.position.set(i ? -4 : -2, i ? (face ? 66 : 64) : 90.5, 2);
+      title.position.set(i ? -4 : -2, i ? (face ? 65.5 : 64) : 90.5, 2);
       return (frame: number) => { progress.value = clamp((frame - (i ? 24 : 25)) / (i ? 15 : 10)); };
     });
     const reach = num(params.reach, 82);
@@ -111,12 +111,14 @@ const template: TemplateModule = {
     return {
       duration: s.duration, cutTime: null, dispose: s.dispose,
       update(t) {
-        const { f: frame, visible } = s.sample(t);
+        const { f: frame, frame: center, visible } = s.sample(t);
+        const maskFrame = Math.round(center);
         f.value = frame;
+        smokeFrame.value = maskFrame;
         s.root.visible = visible;
         const p = specimen(frame);
         edge.value = p.edge;
-        const bands = smokeAt(frame);
+        const bands = smokeProfile(maskFrame);
         upper.value.set(bands[0]!, bands[1]!, bands[2]!);
         lower.value.set(bands[3]!, bands[4]!, bands[5]!);
         model.position.set(p.x, -p.y, 0); model.rotation.z = p.angle;

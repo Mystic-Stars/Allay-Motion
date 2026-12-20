@@ -31,3 +31,13 @@ it('T-TPL-C249-4 进出边缘、正文揭示和变速后跳时', () => {
   const win = overlayWindows(30, 0.3, 2, 0.7);
   for (const f of [16, 17, 18, 30, 31, 32, 203, 204, 205, 17]) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
 });
+
+it('T-TPL-C249-5 黄字两段停笔及第 203 帧上缘残留，倒拖复原', async () => {
+  const { faceAt, messageAt } = await import('../../packages/templates/summons-slip/src/layout');
+  expect([16, 17, 18, 32, 33, 34, 37, 17].map(messageAt)).toEqual([0, 0, .045, .75, .75, .84, 1, 0]);
+  expect(faceAt(187).bottom).toBeCloseTo(87.16666667);
+  expect(faceAt(195).bottom).toBeCloseTo(41.5);
+  expect(faceAt(203).bottom).toBeCloseTo(1.65);
+  expect(faceAt(204).bottom).toBeLessThan(0);
+  for (let f = 1; f <= 209; f++) expect(messageAt(f)).toBeGreaterThanOrEqual(messageAt(f - 1));
+});

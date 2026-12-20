@@ -7,7 +7,7 @@ import { tintDirection, toned } from '../../packages/templates/blade-component-p
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import {
-  BOX_START, boxAt, CUES, focusOffset, frameAt, irisAt, itemScaleAt, letterAt, LINK_Y, saturationAt, SEG, SLOT_START, slotPopAt, STAR_ROWS, STAR_START, STARS, starAt, starFill, TABLE, tableAt,
+  BOX_START, bowLift, boxAt, CUES, focusOffset, frameAt, irisAt, itemScaleAt, letterAt, LINK_Y, saturationAt, SEG, SLOT_START, slotPopAt, STAR_ROWS, STAR_START, STARS, starAt, starFill, SUBTITLE, TITLE, TABLE, tableAt,
 } from '../../packages/templates/blade-component-plan/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/blade-component-plan/manifest.json', import.meta.url), 'utf8')));
@@ -47,7 +47,7 @@ it('T-TPL-C227-2 最终只保留一个完整成品：展品停留时原大，收
   expect([0, 1, 2, 3, 4].map((i) => starFill(-1, i))).toEqual([0, 0, 0, 0, 0]);
 });
 
-it('T-TPL-C227-3 两组预设：标准演示是长弓，替用展品换成钻石镐，参数可存取，默认 469 帧', () => {
+it('T-TPL-C227-3 两组预设：标准演示是长弓，替用展品换成钻石镐，参数可存取，默认含首尾共 476 帧', () => {
   for (const locale of ['zh-CN', 'en']) {
     const [standard, alternate] = manifest.presets!.map((p) => applyPreset(manifest.params!, p, { locale }));
     expect(standard!.result).toBe('minecraft:bow');
@@ -63,7 +63,7 @@ it('T-TPL-C227-3 两组预设：标准演示是长弓，替用展品换成钻石
   }
   const d = Object.fromEntries(manifest.params!.map((p) => [p.key, p.default]));
   const win = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
-  expect(Math.round(win.duration * 60)).toBe(469);
+  expect(Math.round(win.duration * 60) + 1).toBe(476);
   expect(Math.round(win.out.end * 60)).toBe(SEG.outEnd);
 });
 
@@ -178,4 +178,27 @@ it('T-TPL-C227-6 染色保留线性亮度，暗部和高光仍在色域内', () 
       }
     }
   }
+});
+
+it('T-TPL-C227-14 开窗与收口的四角、色调检查帧和空尾逐帧对齐', () => {
+  const p = sanitizeParams(manifest.params!, {});
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  for (let f = 1; f <= 474; f++) expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 10);
+  for (const [f, radius] of [[60, 312.4], [66, 345.8], [70, 360], [441, 366.3], [447, 335], [450, 292.7]] as const) {
+    expect(Math.abs(irisAt(f) / 3 - radius)).toBeLessThan(.1);
+  }
+  expect(irisAt(466)).toBeGreaterThan(0);
+  for (let f = 467; f <= 475; f++) expect(irisAt(f)).toBe(0);
+  for (const f of [99, 202, 306, 409]) expect(bowLift(f) / 3).toBeCloseTo(7.5, 1);
+  for (const f of [151, 254, 358]) expect(bowLift(f) / 3).toBeCloseTo(-7.5, 1);
+});
+
+it('T-TPL-C227-15 小标题 f47 先于圆窗露出，字幕和题名分别占 128、178 像素', () => {
+  expect(letterAt(46, 0, 'sub')).toBe(0);
+  expect(letterAt(47, 0, 'sub')).toBeGreaterThan(0);
+  expect(letterAt(56, 5, 'sub')).toBe(0);
+  expect(letterAt(72, 7, 'sub')).toBe(1);
+  expect([SUBTITLE.maxWidth / 3, TITLE.maxWidth / 3]).toEqual([128, 178]);
+  expect(180 + SUBTITLE.y / 3).toBe(20);
+  expect(180 + TITLE.y / 3).toBe(50.5);
 });

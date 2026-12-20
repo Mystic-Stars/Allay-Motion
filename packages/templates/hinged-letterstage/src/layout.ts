@@ -1,7 +1,7 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
 // 参考片 575，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 3, inEnd: 90, outStart: 122, outEnd: 178 };
+export const SEG = { inStart: 1, inEnd: 90, outStart: 122, outEnd: 178 };
 
 // 两行退场时共用舞台中心，但两端收缩速度略有差别。用金字正面宽度换算。
 export function exitScale(f: number) {
@@ -80,5 +80,37 @@ export function hinge(f: number, index: number, count: number, rebound: number) 
   const wave = Math.sin((age-10)*.235) * rebound * Math.PI/180 * settle;
   const roll = lerpKeys([[0,-.29],[6,-.2],[12,.12],[17,.16],[25,0]],age) + wave*.38;
   const blend = lerpKeys([[31,0],[39,1]],f);
-  return { x, lift, pitch: pitch + wave*.42, yaw: yaw * settle, roll, blend, visible: at >= rank - 1.5 };
+  return { x, lift, pitch: pitch + wave*.42, yaw: yaw * settle, roll, blend, visible: f >= 3.5 && at >= rank - 1.5 };
+}
+
+// 首四帧为空。聚拢时远端翻板比近端暗而窄，接近站直后切回两行各自的回弹宽度。
+export function letterPose(f: number, index: number, count: number, center: number, rebound: number) {
+  const turn = hinge(f, index, count, rebound);
+  const { white } = pose(f);
+  const rank = count > 1 ? 8 * index / (count - 1) : 4;
+  const travel = 1 - turn.blend;
+  const shift = lerpKeys([[4, 6], [8, 7], [10, 10], [13, 9], [18, 11], [23, 6], [27, 4], [32, 5]], f);
+  const offset = lerpKeys([[4, 1], [8, 2], [10, 0], [14, -5], [18, -6], [26, -4], [31, -2]], f);
+  const lift = lerpKeys([[4, .86], [8, .92], [11, .94], [18, .91], [24, .97], [31, 1]], f);
+  const scale = turn.lift * lift * travel + white * turn.blend;
+  const depth = lerpKeys([[4, 1.22], [10, 1.16], [18, 1.06], [32, 1]], f);
+  const converge = lerpKeys([[12, 0], [16, .38], [18, .88], [21, .75], [24, .22], [27, 0]], f);
+  return {
+    ...turn,
+    x: (turn.x + shift - 320) * travel + (center * 1.008 - 4.5) * turn.blend * white,
+    y: (13 + offset + Math.min(0, (f - 10) * 1.7)) * travel + 13 * white * turn.blend,
+    scale, depth, overlap: converge * Math.sin(Math.PI * rank / 8),
+  };
+}
+
+export function goldPose(f: number) {
+  const { second, scale } = pose(f);
+  const width = second * scale;
+  const height = width * 1.028;
+  return {
+    visible: f >= 25.5 && f < 178 && width > 0,
+    width, height,
+    x: (-2 + 2 * Math.max(0, 1 - second)) * scale,
+    y: -(36.1 + 18 * (1 - second)) * scale,
+  };
 }

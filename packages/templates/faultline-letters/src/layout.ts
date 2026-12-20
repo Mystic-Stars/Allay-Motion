@@ -1,14 +1,74 @@
-import { lerpKeys } from '../../_lib/src/ref-track';
+import { lerpKeys, type Keys } from '../../_lib/src/ref-track';
 
-// 参考片 169，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 0, inEnd: 27, outStart: 315, outEnd: 346 };
+// 第 0 和 350 帧交给时间窗留白。第 1 帧已有两行首字，348 帧中心还有一个亮点。
+export const SEG = { inStart: 1, inEnd: 27, outStart: 313, outEnd: 349 };
+export const CUES = [16, 40, 342] as const;
 
-export function exitScale(f:number) {return lerpKeys([[315, 1], [321, 0.97], [327, 0.91], [333, 0.81], [336, 0.71], [339, 0.57], [342, 0.31], [345, 0.07], [346, 0]],f);}
+export function exitScale(f: number) {
+  return lerpKeys([
+    [313, 1], [315, .996], [318, .988], [321, .974], [324, .948], [327, .916],
+    [330, .871], [332, .833], [333, .81], [334, .783], [335, .753], [336, .719],
+    [337, .676], [338, .625], [339, .57], [340, .501], [341, .409], [342, .31],
+    [343, .213], [344, .132], [345, .074], [346, .039], [347, .019], [348, .006], [348.5, 0],
+  ], f);
+}
 
-export function pose(f:number,i:number,count:number) {
-  const age=f-14*i/Math.max(1,count-1);
-  return {rise:lerpKeys([[0,-96],[1,-82],[4,-48],[7,-20],[9,-9],[13,1],[17,0]],age),
-    scale:lerpKeys([[0,0],[1,.31],[3,.78],[8,1.05],[13,1]],age),
-    roll:lerpKeys([[0,.26],[8,-.04],[16,0]],age),
-    jolt:lerpKeys([[32,0],[40,1],[45,0],[50,.62],[53,0],[58,.29],[63,0]],f)};
+// 六个起跳点相隔三帧，后几个字离阅读线更近。各字的位移相对于同一条上升的行基线。
+const rises: readonly Keys[] = [
+  [[0,-93],[1,-82],[2,-72],[3,-60],[4,-48],[5,-37],[6,-28],[7,-20],[8,-14],[9,-9],[10,-5],[12,0],[15,1],[19,0]],
+  [[0,-76],[1,-66],[2,-52],[3,-39],[4,-29],[5,-20],[6,-14],[7,-8],[9,-2],[12,1],[18,0]],
+  [[0,-59],[1,-48],[2,-38],[3,-29],[4,-22],[5,-17],[6,-12],[7,-8],[9,-3],[13,0]],
+  [[0,-48],[1,-38],[2,-30],[3,-22],[4,-15],[5,-10],[6,-7],[8,-4],[11,0],[15,1],[20,0]],
+  [[0,-41],[1,-33],[2,-27],[3,-21],[4,-16],[5,-12],[6,-9],[7,-6],[9,-2],[12,1],[21,0]],
+  [[0,-41],[1,-35],[2,-29],[3,-23],[4,-17],[5,-13],[6,-9],[7,-7],[8,-4],[10,-1],[12,0]],
+];
+
+function sampleSlot(tracks: readonly Keys[], slot: number, age: number) {
+  const left = Math.floor(slot);
+  const a = lerpKeys(tracks[left]!, age);
+  if (left === slot) return a;
+  return a + (lerpKeys(tracks[Math.ceil(slot)]!, age) - a) * (slot - left);
+}
+
+export function pose(f: number, i: number, count: number) {
+  const slot = 5 * i / Math.max(1, count - 1);
+  const age = f - 3 * slot;
+  const rise = sampleSlot(rises, slot, age);
+  const baseline = lerpKeys([[1,6.5],[4,11],[7,11],[9,10.5],[13,9],[15,6],[17,3],[20,1],[24,-.8],[28,-.5],[36,0]], f);
+  const scale = lerpKeys([[.5,0],[1,.24],[2,.44],[3,.61],[4,.76],[5,.87],[6,.94],[8,.995],[10,1.015],[12,1]], age);
+  const stretch = lerpKeys([[.5,0],[1,.22],[2,.4],[3,.56],[4,.71],[5,.83],[6,.92],[7,1],[9,1.074],[11,1.09],[16,1.038],[21,1]], age);
+  const jolt = lerpKeys([[32,0],[40,1],[45,0],[50,.62],[53,0],[58,.29],[63,0]], f);
+  return {
+    rise, scale, stretch, jolt,
+    y: rise - baseline + (2.5 - slot) * .44 + Math.sin(i * 7) * jolt * .22,
+    x: (slot - 2.5) * lerpKeys([[1,2],[5,.6],[10,0]], age),
+    roll: lerpKeys([[1,-.012],[8,-.026],[16,-.014],[24,0]], age),
+  };
+}
+
+// 洋红行从 1、3、5、8、10、12 帧起跳，第 20 帧末字已接近行顶。
+const kickerTop: readonly Keys[] = [
+  [[1,236],[3,215],[5,194],[7,177],[9,168],[12,160],[16,155],[21,150],[26,148]],
+  [[1,233],[3,204],[5,181],[7,169],[9,161],[12,155],[16,151],[20,148]],
+  [[1,223],[3,195],[5,176],[7,163],[9,157],[12,151],[16,148]],
+  [[1,199],[3,178],[5,164],[7,156],[9,151],[12,148]],
+  [[1,195],[3,175],[5,161],[7,153],[9,149],[12,147],[18,148]],
+  [[1,193],[3,173],[5,159],[7,151],[9,148],[12,147],[17,148]],
+];
+export function kickerPose(f: number, i: number, count: number) {
+  const slot = 5 * i / Math.max(1, count - 1);
+  const age = f - lerpKeys([[0,0],[1,2],[2,4],[3,7],[4,9],[5,11]], slot);
+  const scale = lerpKeys([[.5,0],[1,.32],[2,.57],[3,.77],[4,.9],[6,1],[8,1.05],[13,1]], age);
+  const top = sampleSlot(kickerTop, slot, age);
+  return { scale, y: 157.5 - top - 9.5 * scale };
+}
+
+// 斜光先越过白字左端，再穿过洋红行，最后掠过右下侧壁。
+export function glintX(f: number) {
+  if (f < 73 || f > 97) return -1000;
+  return lerpKeys([[73,130],[75,177],[78,225],[81,278],[83,316],[86,364],[89,407],[92,445],[95,487],[97,520]], f);
+}
+
+export function faultWidth(gap: number) {
+  return .075 * Math.min(gap, 6) + .5 * Math.max(0, gap - 6);
 }

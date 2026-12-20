@@ -1,14 +1,20 @@
 // C156 晶门接入的纯函数：遮盖圆、揭幕洞、界面各拍的时间和位置（docs/templates/crystal-lobby.md）。
-// 节奏和曲线都按参考片逐帧量（60 fps，3.67 s）：0.08–0.6 s 像素圆从画面底边下方长大盖满（先快后慢）；
+// 节奏和曲线都按参考片逐帧量（60 fps，3.67 s）：第 4–44 帧像素圆从画面底边下方长大盖满（先快后慢）；
 // 停留里依次是上下栏滑入、服务器卡片从上方滑下、光标移过去点一下、卡片缩小再弹大变绿、上下栏退场、“加入中”标题和进度条；
-// 2.84–3.27 s 像素洞从中心打开（先快后慢）。停留里的各拍按参考片的绝对秒数换成停留段的比例，跟着停留时长伸缩。
+// 第 170–199 帧像素洞从中心附近打开（先快后慢）。停留里的各拍按参考片的绝对秒数换成停留段的比例，跟着停留时长伸缩。
 import type { TransitionWindows } from '../../_lib/src/timing';
 
-/** 参考片（60 fps，3.67 s）里三段的分界（秒）：遮盖圆 0.6 s 盖过四角，2.84 s 洞开始打开、3.27 s 开过四角 */
+/** 参考片三段的计时分界。遮盖圆最后的两角和揭幕初始的小孔会跨段 */
 const REF_IN_START = 1 / 60;
 const REF_IN_END = 0.6;
 const REF_OUT_START = 2.84;
-const REF_OUT_END = 3.27;
+const REF_OUT_END = 199.5 / 60;
+
+// 留足原片最后二十帧的空场，用户调整退出时长时连同空场一起伸缩。
+export function lobbyMotion(win: TransitionWindows): TransitionWindows {
+  const active = (199.5 - 170.4) / (218 - 170.4);
+  return { ...win, out: { start: win.out.start, end: win.out.start + (win.out.end - win.out.start) * active } };
+}
 /** 像素圆边和洞边的台阶大小（设计单位；参考片约 12 像素 / 720） */
 export const EDGE_PX = 18;
 /** 遮盖圆的圆心在底边中点正下方多远（画高的倍数；参考片逐帧拟合约 0.354） */
@@ -51,36 +57,21 @@ export function holeRadius(W: number, H: number): number {
  * 先加速、过了画面中间就明显减速，最后慢慢盖过两个上角
  */
 const COVER_KEYS: readonly (readonly [number, number])[] = [
-  [4.6 / 60, COVER_DROP],
-  [5 / 60, 0.386],
-  [7 / 60, 0.536],
-  [9 / 60, 0.71],
-  [11 / 60, 0.901],
-  [13 / 60, 1.058],
-  [15 / 60, 1.164],
-  [17 / 60, 1.258],
-  [19 / 60, 1.325],
-  [23.5 / 60, 1.42],
-  [28 / 60, 1.49],
+  [3.5 / 60, .329], [4 / 60, .3595], [5 / 60, .401], [6 / 60, .467], [7 / 60, .542],
+  [8 / 60, .631], [9 / 60, .71], [10 / 60, .821], [11 / 60, .908], [12 / 60, .982],
+  [13 / 60, 1.049], [14 / 60, 1.108], [15 / 60, 1.164], [16 / 60, 1.202], [17 / 60, 1.241],
+  [18 / 60, 1.277], [19 / 60, 1.309], [20 / 60, 1.338], [22 / 60, 1.385],
+  [24 / 60, 1.422], [26 / 60, 1.449], [28 / 60, 1.49], [31 / 60, 1.534], [34 / 60, 1.566],
 ];
 /** 参考片逐帧量出的揭幕洞半径（参考片秒数，半径 / 画高）：先快后慢 */
 const HOLE_KEYS: readonly (readonly [number, number])[] = [
-  [170.3 / 60, 0],
-  [171 / 60, 0.08],
-  [172 / 60, 0.125],
-  [173 / 60, 0.17],
-  [174 / 60, 0.251],
-  [175 / 60, 0.333],
-  [176 / 60, 0.429],
-  [177 / 60, 0.5],
-  [178 / 60, 0.601],
-  [180 / 60, 0.674],
-  [182 / 60, 0.746],
-  [184 / 60, 0.815],
-  [186 / 60, 0.863],
-  [188 / 60, 0.905],
-  [190 / 60, 0.94],
-  [193 / 60, 0.98],
+  [169.5 / 60, 0], [170 / 60, 6 / 360], [171 / 60, 17.7 / 360], [172 / 60, 34.7 / 360],
+  [173 / 60, 57.7 / 360], [174 / 60, 86.3 / 360], [175 / 60, 118 / 360], [176 / 60, 149 / 360],
+  [177 / 60, 176.3 / 360], [178 / 60, 200.3 / 360], [179 / 60, 220.3 / 360], [180 / 60, 238.2 / 360],
+  [181 / 60, 253.7 / 360], [182 / 60, 266.7 / 360], [183 / 60, 279 / 360], [184 / 60, 289.4 / 360],
+  [185 / 60, 298.6 / 360], [186 / 60, 307.2 / 360], [187 / 60, 315 / 360], [188 / 60, 322.3 / 360],
+  [190 / 60, 334.7 / 360], [192 / 60, 345.3 / 360], [194 / 60, 353.9 / 360], [196 / 60, 361.4 / 360],
+  [198 / 60, 366.4 / 360], [199 / 60, 369 / 360],
 ];
 
 /** 进入段里的时刻换成参考片的秒数 */
@@ -105,9 +96,8 @@ export function coverAt(t: number, win: TransitionWindows, R: number, H: number)
 
 /** 揭幕洞的半径：退出段按参考片的曲线，最后一个关键帧之后匀速补到 R；退出段末正好是 R，之前为 0 */
 export function holeAt(t: number, win: TransitionWindows, R: number, H: number): number {
-  if (t <= win.out.start) return 0;
   if (t >= win.out.end) return R;
-  const rt = REF_OUT_START + ((t - win.out.start) / (win.out.end - win.out.start)) * (REF_OUT_END - REF_OUT_START);
+  const rt = refTime(t, win);
   const last = HOLE_KEYS[HOLE_KEYS.length - 1]!;
   if (rt <= HOLE_KEYS[0]![0]) return 0;
   if (rt <= last[0]) return Math.min(R, lerpKeys(HOLE_KEYS, rt) * H);
@@ -148,23 +138,23 @@ export interface Beats {
 export function beats(win: TransitionWindows): Beats {
   const h = (a: number, b: number): [number, number] => [holdTime(win, a), holdTime(win, b)];
   return {
-    barsIn: [inTime(win, 0.35), inTime(win, 0.47)],
-    cardIn: h(46 / 60, 68 / 60),
+    barsIn: [inTime(win, 20 / 60), holdTime(win, 46 / 60)],
+    cardIn: h(44 / 60, 68 / 60),
     typeName: h(53 / 60, 67 / 60),
     addrIn: h(44 / 60, 60 / 60),
     cursorIn: h(73 / 60, 94 / 60),
     press: h(1.6, 1.7),
-    grow: h(1.7, 1.833),
-    settle: h(1.833, 2.0),
+    grow: h(1.7, 110 / 60),
+    settle: h(110 / 60, 2.0),
     zoom: h(2.0, 2.15),
-    selected: holdTime(win, 1.62),
+    selected: holdTime(win, 97 / 60),
     cursorOut: h(112 / 60, 122 / 60),
     cursorFade: h(116 / 60, 124 / 60),
-    barsOut: h(133 / 60, 141 / 60),
+    barsOut: h(129 / 60, 142 / 60),
     joinTitle: h(2.02, 2.25),
     progress: h(131 / 60, 2.84),
-    // 洞一开，卡片和进度条在约 3 帧里横向压扁、消失（参考片第 171–173 帧）；“加入中”标题留到被洞吞掉
-    uiOut: [win.out.start, win.out.start + (win.out.end - win.out.start) * (2.7 / 60 / (REF_OUT_END - REF_OUT_START))],
+    // 洞打开时压缩卡片与进度条，标题和卡片由同一个洞裁掉。
+    uiOut: [win.out.start, win.out.start + (win.out.end - win.out.start) * (4.6 / 60 / (REF_OUT_END - REF_OUT_START))],
   };
 }
 
@@ -177,13 +167,13 @@ export const between = (t: number, r: [number, number]): number => seg(t, r[0], 
  */
 export function cardScale(t: number, b: Beats): number {
   if (t < b.press[0]) return 1;
-  if (t < b.grow[0]) return 1 - 0.47 * smooth(between(t, b.press));
-  if (t < b.settle[0]) return 0.53 + (1.48 - 0.53) * easeOut(between(t, b.grow));
+  if (t < b.grow[0]) return lerpKeys([[0, 1], [1, .885], [2, .76], [3, .674], [4, .581], [5, .535], [6, .53]], 6 * between(t, b.press));
+  if (t < b.settle[0]) return lerpKeys([[0, .53], [1, .568], [2, .668], [3, .795], [4, 1.186], [5, 1.332], [6, 1.423], [7, 1.466], [8, 1.48]], 8 * between(t, b.grow));
   if (t < b.zoom[0]) return 1.48 - (1.48 - 1.1) * smooth(between(t, b.settle));
   return 1.1 + (1.24 - 1.1) * smooth(between(t, b.zoom));
 }
 
-/** 卡片是否已变成“选中”的绿色：按下的一半之后 */
+/** 按下后第 97 帧亮起绿色选框 */
 export const cardSelected = (t: number, b: Beats): boolean => t >= b.selected;
 
 /** 参考片逐帧读出的百分比（参考片秒数，百分比）：先慢、中间停一下、最后很快 */
@@ -204,27 +194,26 @@ const PERCENT_KEYS: readonly (readonly [number, number])[] = [
   [169 / 60, 80],
   [170 / 60, 85],
   [171 / 60, 90],
-  [172 / 60, 95],
+  [172 / 60, 95], [173 / 60, 99], [174 / 60, 100],
 ];
 
 /** 进度条的百分比（整数，0–100） */
 export function percentAt(t: number, b: Beats): number {
   if (t <= b.progress[0]) return 0;
-  const refT = 131 / 60 + between(t, b.progress) * (2.84 - 131 / 60);
-  return Math.min(100, Math.floor(lerpKeys(PERCENT_KEYS, refT)));
+  const refT = t <= b.progress[1] ? 131 / 60 + between(t, b.progress) * (2.84 - 131 / 60)
+    : REF_OUT_START + between(t, b.uiOut) * 4.6 / 60;
+  return Math.min(100, Math.floor(lerpKeys(PERCENT_KEYS, refT) + 1e-6));
 }
 
 /**
- * 卡片滑下来的剩余距离（0–1）：参考片第 46 帧出现在终点上方约 159 设计单位，之后每帧剩约 0.87（指数衰减，
- * 时间常数约 0.12 s），第 68 帧到位。归一化到这一拍的末尾正好为 0
+ * 卡片落下的剩余距离按实拍横边中点换算，f44 离终点 69 像素，f68 到位。
  */
 export function cardDrop(t: number, b: Beats): number {
   const [a, e] = b.cardIn;
   if (t <= a) return 1;
   if (t >= e) return 0;
-  const tau = 0.12 * ((e - a) / (22 / 60));
-  const end = Math.exp(-(e - a) / tau);
-  return (Math.exp(-(t - a) / tau) - end) / (1 - end);
+  return lerpKeys([[0, 69], [1, 61], [2, 54], [3, 48], [4, 42], [6, 33], [9, 22], [11, 16],
+    [16, 6], [21, 1], [24, 0]], 24 * between(t, b.cardIn)) / 69;
 }
 
 /** 光标进场：参考片逐帧量出的剩余距离（这一拍里的比例，剩余比例）：先慢、中间快、最后拖一点尾巴 */
@@ -334,4 +323,21 @@ export function sparkAt(t: number, win: TransitionWindows): { size: number; zoom
   const rt = refTime(t, win);
   const p = Math.max(0, (rt - 2.25) / 0.55);
   return { size: lerpKeys(SPARK_SIZE_KEYS, rt), zoom: 1 + 0.15 * p ** 2.5 };
+}
+
+// 参考的数字先涨，亮条在后段追上。宽度、中心和下方进度条分别测量。
+export function lobbyPose(f: number) {
+  const width = lerpKeys([[129, 400], [131, 400], [133, 396], [135, 390], [139, 385], [145, 392],
+    [150, 400], [155, 405], [160, 414], [163, 409], [166, 391], [168, 364], [169, 343],
+    [170, 313], [171, 269], [172, 197], [173, 117], [174, 54], [175, 0]], f);
+  const height = lerpKeys([[129, 101], [136, 98], [142, 98], [150, 101], [160, 105], [166, 110], [173, 118]], f);
+  const fill = lerpKeys([[131, 0], [137, .003], [140, .011], [145, .032], [150, .069], [154, .119],
+    [157, .18], [160, .267], [162, .358], [165, .58], [168, .804], [170, .896], [171, .93], [172, 1]], f);
+  const bar = lerpKeys([[131, 232], [141, 236], [150, 239], [160, 242], [165, 244], [170, 247], [173, 249]], f);
+  const center = lerpKeys([[129, 164.5], [139, 166], [150, 168], [160, 167.5], [173, 166]], f);
+  const button = lerpKeys([[20, 364], [21, 354], [22, 347], [24, 337], [26, 329], [28, 324], [32, 316],
+    [36, 311], [42, 307], [46, 306], [129, 306], [131, 307], [133, 310], [135, 314], [138, 327], [140, 350], [142, 380]], f);
+  const title = lerpKeys([[20, -25], [23, -9], [24, -3], [25, 1], [27, 7], [29, 10], [32, 15],
+    [36, 19], [42, 22], [47, 23.5], [129, 23.5], [134, 19], [138, 7], [141, -18]], f);
+  return { width, height, center, fill, bar, button, title };
 }

@@ -45,7 +45,7 @@ const template: TemplateModule = {
       update(t) {
         const f = refFrameAt(t, win, SEG);
         const a = pose(f);
-        backing.mesh.visible = sheet.mesh.visible = t > win.in.start && t < win.out.end;
+        backing.mesh.visible = sheet.mesh.visible = t > win.in.start && t < win.out.end && f < 244;
         u.uHalf.value = a.half;
         u.uY.value = a.y + extra * Math.max(0, (a.y - 45) / 280);
         u.uInk.value = a.ink;

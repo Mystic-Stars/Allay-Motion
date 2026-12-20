@@ -5,10 +5,10 @@ export const SEG = { inStart: 1, inEnd: 66, outStart: 71, outEnd: 124 };
 export const CUT = 68;
 
 const SIZE = [
-  [1,0],[2,.04],[3,.14],[4,.325],[5,.5],[6,.62],[7,.7],[8,.76],[9,.815],[10,.86],[11,.89],
+  [1,0],[2,.04],[3,.14],[4,.325],[5,.5],[6,.62],[7,.7],[8,.76],[9,.813],[10,.853],[11,.887],
   [12,.916],[13,.94],[14,.956],[15,.966],[16,.98],[17,.989],[18,.995],[19,1],
-  [107,1],[108,.995],[109,.989],[110,.978],[111,.964],[112,.946],[113,.922],[114,.893],
-  [115,.86],[116,.816],[117,.76],[118,.67],[119,.56],[120,.36],[121,.14],[122,.02],[123,0],
+  [107,1],[108,.995],[109,.989],[110,.978],[111,.964],[112,.949],[113,.926],[114,.9],
+  [115,.86],[116,.816],[117,.751],[118,.677],[119,.56],[120,.36],[121,.14],[122,.02],[123,0],
 ] as const;
 
 // 以指尖为中心拟合进入段。x 相对于右键锚点，y 从舞台顶部量起，角度为顺时针弧度。
@@ -32,13 +32,24 @@ const PRESS = [
   [74,.812],[75,.824],[76,.861],[77,.929],[78,.96],[79,.979],[80,.99],[81,.995],[82,1],
 ] as const;
 
-export function buttonPose(f: number) {
+// 整帧事件按时间轴的帧中心取值，快门只插值连续的位姿和不透明度。
+export function buttonPose(f: number, center = Math.round(f)) {
   const press = lerpKeys(PRESS, f);
   return {
-    scale: lerpKeys(SIZE, f), tipY: lerpKeys(Y, f) + 6.3 * (1 - press), tipX: lerpKeys(X, f),
-    pressed: f >= 64.5 && f < 78.5,
+    scale: center >= 2 && center <= 122 ? lerpKeys(SIZE, f) : 0, tipY: lerpKeys(Y, f) + 6.3 * (1 - press), tipX: lerpKeys(X, f),
+    pressed: center >= 65 && center <= 78,
     hand: lerpKeys(SCALE, f) * press, angle: lerpKeys(ANGLE, f),
-    alpha: lerpKeys([[9,0],[10,1],[112,1],[124,0]], f),
+    alpha: center >= 10 && center < 124 ? lerpKeys([[112,1],[124,0]], f) : 0,
     sweep: lerpKeys([[63,0],[66,1],[71,1],[74,2]], f),
+  };
+}
+
+// f40、68 分别测得指尖 y=176.12、177.22，细调绘制原点，保持点击轨迹可独立取样。
+export function controlPlacement(inset: number, pose: ReturnType<typeof buttonPose>) {
+  return {
+    left: -inset - .055, right: inset + 1.36,
+    tipX: pose.tipX - 1.38,
+    tipY: pose.tipY - 180 - .135 - .72 * (1 - pose.hand),
+    handScale: pose.hand * (3.151 / 3.145),
   };
 }

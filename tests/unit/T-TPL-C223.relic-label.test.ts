@@ -7,7 +7,7 @@ import template from '../../packages/templates/relic-label/src/index';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, bulletAt, headingCount, opening, labelAt, labelWidth, serialScale, typing } from '../../packages/templates/relic-label/src/layout';
+import { SEG, bulletAt, headingCount, opening, labelAt, labelWidth, serialScale, exhibitScale, lineLayout, typing } from '../../packages/templates/relic-label/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/relic-label/manifest.json', import.meta.url), 'utf8')));
 
@@ -117,5 +117,18 @@ it('T-TPL-C223-5 编号引线随来历、模式与时间一起开关', async () 
       expect(alpha).toEqual(Array(3).fill(expected && f > 35 ? 1 : 0));
     }
     instance.dispose?.();
+  }
+});
+
+it('T-TPL-C223-9 剑的光晕和物品等比跟随编号缩放，替换物不压缩', () => {
+  expect(exhibitScale('minecraft:diamond_sword', false)).toEqual({ x: .95, y: .98 });
+  expect(exhibitScale('minecraft:diamond_sword', true).y).toBeCloseTo(.98 * .61);
+  expect(exhibitScale('minecraft:emerald', false)).toEqual({ x: 1, y: 1 });
+  expect(lineLayout(0, 0)).toEqual({ x: 71.5, y: -58.8, width: 180 });
+  expect(lineLayout(2, 1).x + lineLayout(2, 1).width).toBeCloseTo(255.55);
+  expect(lineLayout(2, 2).y - lineLayout(2, 0).y).toBeCloseTo(22.4);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    const line = lineLayout(i, j);
+    expect(line.x + line.width).toBeLessThan(270);
   }
 });

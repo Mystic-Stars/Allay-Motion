@@ -1,3 +1,5 @@
+import { GLSL_NOISE } from '../../_lib/src/shader-kit';
+
 // 同一个弧面裁掉背景和前景，靠近两端的弯曲量单独随时间变化。
 export const VERTEX = /* glsl */ `
 varying vec2 p;
@@ -20,13 +22,8 @@ void main(){
 
 // 远景林间亮口、台阶、树冠和地面分层绘制。颜色在 sRGB 下拟合，输出前转回线性。
 export const FOREST = /* glsl */ `${WIPE}
+${GLSL_NOISE}
 uniform float zoom, aspect;
-float noise2(vec2 p0){
-  vec2 cell=floor(p0), f=fract(p0);
-  f=f*f*(3.-2.*f);
-  vec4 h=fract(sin(dot(cell,vec2(37.2,91.7))+vec4(0.,37.2,91.7,128.9))*43758.54);
-  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
-}
 float box(vec2 q,vec2 center,vec2 halfSize,float blur){
   vec2 d=abs(q-center)-halfSize;
   return 1.-smoothstep(-blur,blur,max(d.x,d.y));
@@ -37,7 +34,9 @@ void main(){
   // 按画幅裁切远景，弧形遮罩仍按整幅计算。
   vec2 extent=vec2(min(1.,aspect*9./16.),min(1.,16./(9.*aspect)));
   vec2 q=(p-vec2(480.,270.))*extent/zoom+vec2(480.,270.);
-  float fine=noise2(q/6.5), n=noise2(q/14.), clouds=noise2(q/43.);
+  float fine = vnoise(q / 6.5, 60u);
+  float n = vnoise(q / 14., 60u);
+  float clouds = vnoise(q / 43., 60u);
   float leaves=0.48*fine+0.37*n+0.15*clouds;
   vec2 r=q+vec2(8.*(n-.5),12.*(leaves-.5));
   float sky=box(r,vec2(401.,133.),vec2(23.,75.),7.);
@@ -63,7 +62,7 @@ void main(){
   float value=7.+vignette*(14.+10.*clouds);
   value+=grove*(9.+73.*leaves*leaves)*(1.-.6*tree);
   value+=vignette*max(0.,1.-length((q-vec2(384.,236.))/vec2(122.,170.)))*39.;
-  value+=terrace*(5.+21.*leaves)+ground*(3.+9.*n);
+  value+=terrace*(3.+12.*leaves)+ground*(3.+9.*n);
   value+=path*(18.+38.*leaves)*(1.-.22*depth-.24*smoothstep(752.,830.,q.x))*smoothstep(120.,295.,q.x);
   value+=box(r,vec2(363.,389.),vec2(26.,29.),12.)*(10.+16.*n);
   value+=box(r,vec2(473.,400.),vec2(5.,12.),6.)*39.;
@@ -85,16 +84,18 @@ void main(){
   float stepLight=box(r,vec2(654.,383.),vec2(11.,26.),10.);
   float core=1.-smoothstep(5.,30.,abs(lightPos.y-364.));
   float rim=1.-smoothstep(1.,24.,abs(lightPos.x-664.));
-  vec3 casing=mix(vec3(155.,23.,196.),vec3(181.,65.,231.),rim);
-  vec3 glow=mix(casing,vec3(206.,171.,216.),core);
+  vec3 casing=mix(vec3(147.,18.,188.),vec3(174.,60.,223.),rim);
+  vec3 glow=mix(casing,vec3(198.,166.,208.),core);
   float lowerRim=smoothstep(675.,700.,q.x);
   glow=mix(glow,mix(vec3(127.,27.,162.),vec3(144.,80.,169.),lowerRim),.86*smoothstep(369.,391.,q.y));
   c=mix(c,glow,lamp*.92);
   c=mix(c,mix(vec3(117.,38.,159.),vec3(166.,120.,181.),core),stepLight*.9);
   c+=vec3(51.,6.,68.)*box(r,vec2(645.,405.),vec2(36.,16.),12.)*(1.-lamp)*(.4+leaves);
-  c=mix(c,vec3(71.,39.,83.),.84*box(r,vec2(34.,398.),vec2(63.,31.),15.));
+  c=mix(c,vec3(67.,22.,85.),.84*box(r,vec2(34.,398.),vec2(63.,31.),15.));
   c+=vec3(31.,16.,36.)*box(r,vec2(8.,365.),vec2(10.,18.),8.);
   c*=1.-.6*box(r,vec2(74.,368.),vec2(41.,10.),6.);
+  // 反光低于灯芯，跟随远景推近，不跟随说明文字平移。
+  c+=vec3(15.,1.,20.)*box(r,vec2(683.,416.),vec2(24.,9.),9.);
   c+=vec3(3.,1.,4.)*(fine-.5);
   c=clamp(c/255.,0.,1.);
   c=mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));

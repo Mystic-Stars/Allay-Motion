@@ -88,8 +88,8 @@
       "key": "blank",
       "type": "color",
       "label": {
-        "zh-CN": "空槽描边",
-        "en": "Empty outline"
+        "zh-CN": "空槽底色",
+        "en": "Empty frame fill"
       },
       "group": "look",
       "default": "#201C19"

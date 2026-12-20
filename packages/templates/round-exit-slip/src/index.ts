@@ -12,7 +12,7 @@ const SPARK = {
   cluster: 6,
   cellsPerRadian: 13,
   drift: .16,
-  threshold: .93,
+  threshold: .8,
   radius: 9,
   scatter: 27,
   jitter: 9
@@ -23,7 +23,7 @@ ${GLSL_NOISE}
 varying vec2 vPos;
 uniform vec2 halfStage, badge;
 uniform vec3 accent, ink, skull;
-uniform float fit, frame, size, turn, stamp, fog, edge, sparks, titleWidth, exitAt;
+uniform float fit, frame, size, turn, stamp, fog, edge, sparks, titleWidth, exitAt, titleScale, offsetY, ember;
 uniform sampler2D letters, mark;
 float maskAt(sampler2D tex,vec2 uv) {
   if(any(lessThan(uv,vec2(0.)))||any(greaterThanEqual(uv,vec2(1.))))return 0.;
@@ -32,46 +32,50 @@ float maskAt(sampler2D tex,vec2 uv) {
 void main(){
   vec2 p=vPos/fit*vec2(1.,-1.)-badge;
   vec2 viewport=abs(vPos/halfStage);
-  float vignette=smoothstep(.56,1.65,length(viewport))*edge*fog;
-  vec4 col=vec4(accent,vignette);
+  float vignette=smoothstep(.28,1.72,length(viewport))*edge*fog;
+  // 参考角落以红通道增亮为主，保留底图的另外两通道。
+  vec4 col=vec4(max(accent,vec3(.022)),vignette);
   float angle=atan(p.y,p.x+.0001);
   float distanceToEdge=abs(p.x)+abs(p.y)*1.07;
-  float cut=length(p)+21.*sin(7.*angle)+15.*sin(13.*angle)+8.*sin(17.*angle);
-  // 第 162 帧中心只剩两条斜臂。用同一裁切边穿过白徽、底板和字面。
-  float notch=abs(abs(p.x+.5)-.42*(21.-p.y));
-  float centreCut=max(notch*4.6+29.,length(p)*2.25);
-  cut=mix(cut,centreCut,smoothstep(151.,162.,frame)*(1.-smoothstep(23.,54.,length(p))));
+  vec2 tip=p-vec2(2.,47.);
+  float theta=atan(tip.y,tip.x+.0001);
+  float tooth=abs(fract((theta+1.52)*1.27324)-.5)*2.;
+  float cut=length(tip)/mix(1.,.48+.94*tooth,smoothstep(142.,154.,frame));
+  float afterglow=smoothstep(159.,168.,frame)*ember*.43*exp(-length(tip)/max(.1,10.*ember));
+  if(afterglow>col.a)col=vec4(accent,afterglow);
   if(cut<exitAt && length(p)<180.){
-    float border=distanceToEdge-65.*stamp;
-    float pulse=(.68*exp(-abs(border)*.047)+.32*exp(-abs(border)*.016))*stamp;
-    float ring=length(p)-max(0.,(frame-4.)*4.);
-    float flame=.55*exp(-.004*ring*ring)*smoothstep(0.,12.,frame)*(1.-smoothstep(18.,32.,frame));
+    float badgeDistance=distanceToEdge-65.*stamp;
+    float pulse=exp(-abs(badgeDistance)*.047)*stamp;
+    float ring=length(p-vec2(0.,22.))-max(0.,(frame-5.)*5.);
+    float flame=.55*exp(-.004*ring*ring)*smoothstep(4.,12.,frame)*(1.-smoothstep(18.,32.,frame));
     float hot=rand1(int(floor(angle*${SPARK.cellsPerRadian}.-frame*${SPARK.drift})),${SPARK.seed}u);
     vec2 cell=(floor(p/${SPARK.cell}.)+.5)*${SPARK.cell}.;
     float spark=rand2(ivec2(floor(cell/${SPARK.cluster}.)),${SPARK.seed}u);
     float rimDist=abs(cell.x)+abs(cell.y)*1.07-65.*stamp;
     float grit=step(${SPARK.threshold},spark)*step(0.,rimDist)*step(rimDist,${SPARK.radius}.+fract(hot*${SPARK.scatter}.)*${SPARK.jitter}.);
-    col.a=max(col.a,min(1.,pulse*(.53+.44*hot)+flame+grit*stamp*sparks));
-    if(stamp>0. && (border<0.||abs(p.x)+abs(p.y-7.)*1.07<65.*stamp)){
+    col.a=max(col.a,min(1.,pulse*(.72+.18*hot)+flame+grit*stamp*sparks));
+    if(stamp>0. && (badgeDistance<0.||abs(p.x)+abs(p.y-7.)*1.07<65.*stamp)){
       vec3 rim=mix(vec3(.19,.12,.12),vec3(.087,.026,.01),smoothstep(-40.,40.,p.y));
-      col=vec4(border>0.?vec3(.012,.0009,.001):border> -5.?rim:vec3(.011,.002,.002),.98);
+      vec3 base=mix(vec3(.004,.002,.002),vec3(.045,.007,.002),smoothstep(-10.,51.,p.y));
+      col=vec4(badgeDistance>0.?vec3(.014,.0009,.001):badgeDistance> -5.?rim:base,.98);
     }
-    vec2 local=p-vec2(0.,-6.*(1.-smoothstep(3.,18.,frame)));
+    vec2 local=p-vec2(-.6,offsetY);
     vec2 q=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*local/max(.001,size);
     vec2 coord=q/vec2(55.,47.)+.5;
     float icon=maskAt(mark,coord);
     if(maskAt(mark,coord-vec2(0.,.08))>.5)col=vec4(skull*.22,1.);
     if(icon>.5)col=vec4(skull*(1.-.2*coord.y),1.);
-    float x=p.x/titleWidth+.5;
-    float rise=smoothstep(0.,7.,frame-5.-21.*x);
+    float x=(p.x+.5)/(titleWidth*titleScale)+.5;
+    float age=frame-5.5-25.*x;
+    float rise=smoothstep(0.,7.,age)*(1.+.1*exp(-.12*(age-8.)*(age-8.)));
     if(rise>.001){
-      float y=(p.y-110.)/(35.*rise)+1.;
-      float face=max(maskAt(letters,vec2(x,y)),maskAt(letters,vec2(x-.006,y)));
+      float y=(p.y-113.)/(35.*rise)+1.;
+      float face=max(maskAt(letters,vec2(x,y)),maskAt(letters,vec2(x-.008,y)));
       float shade=maskAt(letters,vec2(x,y-.16));
       if(shade>.5)col=vec4(ink*.094,1.);
       if(face>.5){
         float bevel=1.-maskAt(letters,vec2(x-.008,y-.038));
-        col=vec4(mix(ink*(1.21-.57*y),vec3(1.),bevel*.26),1.);
+        col=vec4(mix(ink*(1.19-.75*y),vec3(1.),bevel*.17),1.);
       }
     }
   }
@@ -102,8 +106,13 @@ const template: TemplateModule = {
     }
     const letters = mask(Math.max(1, bitmap.width), Math.max(1, bitmap.height), bitmap.data);
     // 角、眼窝、鼻孔和三枚齿尖，奇数列保持左右对称。
-    const rows = ['0110000000110', '1110000000111', '1111110111111', '0111111111110', '0010111110100', '0010001000100', '0010001000100', '0011110111100', '0010111110100', '0000101010000', '0000101010000'];
+    const rows = [
+      '0110000000110', '1110000000111', '1111110111111', '0111111111110',
+      '0011001001100', '0110001000110', '0110111110110', '0011110111100',
+      '0010111110100', '0000111110000', '0000101010000',
+    ];
     const mark = mask(13, 11, Uint8Array.from(rows.join(''), Number));
+    const titleScale = { value: 1 }, offsetY = { value: 0 }, ember = { value: 0 };
     const frame = {
         value: 0
       },
@@ -142,7 +151,7 @@ const template: TemplateModule = {
         turn,
         stamp,
         fog,
-        exitAt,
+        exitAt, titleScale, offsetY, ember,
         accent: colour('accent'),
         ink: colour('ink'),
         skull: colour('skull'),
@@ -179,6 +188,9 @@ const template: TemplateModule = {
         stamp.value = p.stamp;
         fog.value = p.fog;
         exitAt.value = p.cut;
+        titleScale.value = p.titleScale;
+        offsetY.value = p.offsetY;
+        ember.value = p.ember;
       },
       dispose() {
         quad.dispose();

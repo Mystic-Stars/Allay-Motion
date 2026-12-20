@@ -102,3 +102,30 @@ export function letterAt(age: number, i: number, count: number, title: boolean, 
     scale: lerpKeys([[0, .08], [2, .46], [4, .82], [6, 1.05], [10, 1]], t),
   };
 }
+
+// 翻动时露出多少纸面由 projection 决定，不能再用相同的压缩率缩小展品。
+// f101、287、463 开始看见三件工具，绘入纸上的图案比右页标题慢慢放大。
+export const REVEALS = [101, 287, 463] as const;
+export function exhibitAt(f: number, index: number) {
+  const age = f - REVEALS[index]!;
+  const size = index === 0
+    ? lerpKeys([[0, .34], [1, .48], [4, .58], [9, .69], [19, .83], [30, .91], [49, .98], [65, 1]], age)
+    : index === 1
+      ? lerpKeys([[0, .43], [3, .59], [13, .78], [23, .87], [43, .95], [68, 1]], age)
+      : lerpKeys([[0, .68], [7, .78], [17, .85], [37, .93], [57, 1]], age);
+  return { size: age >= -.5 ? size : 0, stain: age >= -.5 ? Math.min(1, size + .035) : 0 };
+}
+
+// 物品栏工具的握柄沿对角线，先转正再按各页的可见尺寸投影。替换物品按原朝向。
+export function exhibitLayout(index: number, id: string) {
+  if (index === 0 && id === 'minecraft:diamond_pickaxe') {
+    return { x: 158, y: 206, width: -248, height: 240, angle: Math.PI / 4, tint: [1.22, .87, 1.72] as const };
+  }
+  if (index === 1 && id === 'minecraft:mace') {
+    return { x: 161, y: 196, width: 236, height: 219, angle: .705, tint: [.47, .51, .6] as const };
+  }
+  if (index === 2 && id === 'minecraft:mace') {
+    return { x: 163, y: 207, width: 264, height: 185, angle: .81, tint: [.95, .085, 1.14] as const };
+  }
+  return { x: 160, y: 197, width: 186, height: 186, angle: 0, tint: null };
+}

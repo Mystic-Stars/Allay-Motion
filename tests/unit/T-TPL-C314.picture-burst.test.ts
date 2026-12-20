@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { SEG, pose, RING, CUES } from '../../packages/templates/picture-burst/src/layout';
+import { SEG, edgeCorrection, pose, RING, CUES } from '../../packages/templates/picture-burst/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/picture-burst/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C314-1 先横向膨胀再白闪，图块沿用原图坐标', () => {
@@ -77,7 +77,9 @@ it('T-TPL-C314-3 两种语言加载两组预设，参数可保存，默认 163 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(163);
+    const intervals = (Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60;
+    expect(intervals).toBeCloseTo(162, 10);
+    expect(Math.ceil(intervals - 1e-6) + 1).toBe(163);
   }
 });
 
@@ -94,4 +96,23 @@ it('T-TPL-C314-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C314-6 震颤补偿分离方块和白环，变速时首闪和退场不跨拍', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  for (const f of [13, 68, 121, 124, 126, 139, 140, 162]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 8);
+  }
+  for (const sub of [-0.8, 0, 0.8]) {
+    expect(pose(12 + sub, 64, 18, 12).visible).toBe(false);
+    expect(pose(13 + sub, 64, 18, 13).visible).toBe(true);
+    expect(pose(123 + sub, 64, 18, 123).outer).toBe(0);
+    expect(pose(124 + sub, 64, 18, 124).outer).toBe(31);
+    expect(pose(139 + sub, 64, 18, 139).outer).toBe(164.48);
+    expect(pose(140 + sub, 64, 18, 140).visible).toBe(false);
+  }
+  expect(edgeCorrection(122)).toEqual([2, 0, -2, 0]);
+  expect(edgeCorrection(126)).toEqual([-0.5, 0, -5, -1]);
+  expect(edgeCorrection(129)).toEqual([0, 0, 0, 0]);
 });

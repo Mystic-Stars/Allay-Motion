@@ -41,9 +41,12 @@ export function identify(f: number) {
   const corners = [4, 7, 10, 13].map(at => f >= at + 3 - 1e-9 ? 1 : clamp((f - at) / 3));
   const radius = lerpKeys(IRIS, f);
   const zoom = lerpKeys([[1, 1.85], [7, 1.64], [16, 1.25], [25, 1.17], [39, 1.045], [73, 1]], f);
-  const angle = lerpKeys([[7, -0.24], [16, -0.05], [25, 0.105], [39, 0.195], [73, 0.26]], f);
-  const x = lerpKeys([[7, 146], [16, 155], [25, 165], [39, 161], [73, 159]], f);
-  const y = -5 + 3 * Math.sin(f * 0.042);
+  const angle = lerpKeys([[7, -0.24], [16, -0.05], [21, .095], [25, .132], [39, .219], [56, .269], [73, .276]], f);
+  // 顶端亮边和柄心在停留段一起缓慢向右、向下漂动，以两处共同位移为准。
+  const x = lerpKeys([[7, 146], [16, 155], [21, 163], [25, 165], [32, 167], [39, 166],
+    [56, 165], [73, 165], [110, 164], [155, 162], [190, 161], [225, 161], [270, 165], [310, 164]], f);
+  const y = lerpKeys([[7, 0], [16, 5], [21, 4], [32, 2], [39, 1], [56, 0], [73, 0], [110, -2],
+    [155, -3], [190, -1], [225, -4], [270, -4], [310, -3]], f);
   return { radius, corners, ready: corners[3] === 1, zoom, angle, x, y, mix: clamp((f - 17) / 8) };
 }
 export function rowAt(f: number, index: number) {
@@ -58,4 +61,9 @@ export function letterScale(progress: number, index: number, count: number) {
   const delay = 0.7 * (index / Math.max(1, count - 1));
   const age = clamp((progress - delay) / Math.min(0.48, 1 - delay));
   return 1 - (1 - age) ** 1.65;
+}
+
+// 标称 72 × 21 的品级条中，字面占 60 × 12。自选长文本仍按宽度收缩。
+export function rankFit(width: number, height: number) {
+  return Math.min(60 / Math.max(width, 1), 13 / Math.max(height, 1));
 }

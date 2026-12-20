@@ -1,0 +1,298 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.courier-chapter",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "行旅章节屏",
+    "en": "Courier Chapter"
+  },
+  "description": {
+    "zh-CN": "三股火烟依次揭开透视标题，背向镜头的旅人与发光章名交叠，最后由烟尘抹去。",
+    "en": "Three smoke plumes reveal foreshortened type behind a backlit traveler. A rolling cloud sweeps the chapter away."
+  },
+  "license": "MIT",
+  "category": "title",
+  "tags": [
+    "player",
+    "title"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "CHAPTER ONE",
+        "en": "CHAPTER ONE"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "THE PEAK",
+        "en": "THE PEAK"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "tagline",
+      "type": "text",
+      "label": {
+        "zh-CN": "顶部题记",
+        "en": "Top line"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "THE ULTIMATE TRAVEL STORE",
+        "en": "THE ULTIMATE TRAVEL STORE"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "chapter",
+      "type": "text",
+      "label": {
+        "zh-CN": "章节号",
+        "en": "Chapter number"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "第 4 章",
+        "en": "第 4 章"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "caption",
+      "type": "text",
+      "label": {
+        "zh-CN": "章节名",
+        "en": "Chapter name"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "そのテスト",
+        "en": "そのテスト"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "章节号与章节名颜色",
+        "en": "Chapter number and name color"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#FF5422"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
+      "key": "solid",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.1333333333333333,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 0.9833333333333333,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.55,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "透明底",
+        "en": "Transparent"
+      },
+      "params": {}
+    },
+    {
+      "key": "solid",
+      "name": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "params": {
+        "solid": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

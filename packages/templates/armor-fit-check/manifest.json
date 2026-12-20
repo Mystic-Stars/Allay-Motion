@@ -1,0 +1,377 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.armor-fit-check",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "护具试穿台",
+    "en": "Armor Fit Check"
+  },
+  "description": {
+    "zh-CN": "方格标题展开，四件护具逐格现身，穿上同套装备的玩家从脚部向上显露。",
+    "en": "A checkered title unfolds over four equipment slots. The player wearing the set appears from the boots up."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "player",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin "
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "helm",
+      "type": "item",
+      "label": {
+        "zh-CN": "头盔",
+        "en": "Helmet"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_helmet",
+      "visibleWhen": {
+        "key": "layers",
+        "in": [1, 2, 3, 4]
+      }
+    },
+    {
+      "key": "chest",
+      "type": "item",
+      "label": {
+        "zh-CN": "胸甲",
+        "en": "Chestplate"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_chestplate",
+      "visibleWhen": {
+        "key": "layers",
+        "in": [2, 3, 4]
+      }
+    },
+    {
+      "key": "legs",
+      "type": "item",
+      "label": {
+        "zh-CN": "护腿",
+        "en": "Leggings"
+      },
+      "group": "content",
+      "default": "minecraft:leather_leggings",
+      "visibleWhen": {
+        "key": "layers",
+        "in": [3, 4]
+      }
+    },
+    {
+      "key": "feet",
+      "type": "item",
+      "label": {
+        "zh-CN": "靴子",
+        "en": "Boots"
+      },
+      "group": "content",
+      "default": "minecraft:netherite_boots",
+      "visibleWhen": {
+        "key": "layers",
+        "in": [4]
+      }
+    },
+    {
+      "key": "layers",
+      "type": "integer",
+      "label": {
+        "zh-CN": "装备层数",
+        "en": "Armor pieces"
+      },
+      "group": "content",
+      "default": 4,
+      "min": 0,
+      "max": 4,
+      "step": 1
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题第一行",
+        "en": "First line"
+      },
+      "group": "content",
+      "default": "Exclusive",
+      "maxLength": 20
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题第二行",
+        "en": "Second line"
+      },
+      "group": "content",
+      "default": "Armor Set",
+      "maxLength": 20
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "dye",
+      "type": "color",
+      "label": {
+        "zh-CN": "皮革染色",
+        "en": "Leather dye"
+      },
+      "group": "look",
+      "default": "#CB48BA",
+      "visibleWhen": {
+        "key": "layers",
+        "not": 0
+      }
+    },
+    {
+      "key": "pink",
+      "type": "color",
+      "label": {
+        "zh-CN": "背板颜色",
+        "en": "Backplate"
+      },
+      "group": "look",
+      "default": "#F52AE3"
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题颜色",
+        "en": "Title color"
+      },
+      "group": "look",
+      "default": "#F760E7"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 1.25,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 2.0833333333333335,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.65,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 1",
+        "en": "Cue 1"
+      },
+      "group": "sound",
+      "default": "minecraft:ui.button.click",
+      "visibleWhen": {
+        "key": "layers",
+        "not": 0
+      }
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 2",
+        "en": "Cue 2"
+      },
+      "group": "sound",
+      "default": "minecraft:item.armor.equip_netherite",
+      "visibleWhen": {
+        "key": "layers",
+        "not": 0
+      }
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 3",
+        "en": "Cue 3"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup",
+      "visibleWhen": {
+        "key": "layers",
+        "not": 0
+      }
+    },
+    {
+      "key": "sound4",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音 4",
+        "en": "Cue 4"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep",
+      "visibleWhen": {
+        "key": "layers",
+        "not": 0
+      }
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider",
+      "visibleWhen": {
+        "key": "layers",
+        "not": 0
+      }
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "上半护具",
+        "en": "Upper armor"
+      },
+      "params": {
+        "layers": 2
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

@@ -1,66 +1,181 @@
-// C207 物件挂牌 allay.builtin.inventory-nameplate（docs/templates/inventory-nameplate.md）。
-// 一座结构（默认远古城市的一座废塔，等轴正交视角）带着头顶的名牌（游戏里实体名字那种：半透明黑底、白字）一起从一点长出来，
-// 冲过头再回到原大；停着；最后一起收成一点。没有结构时画一件物品。节奏按参考片逐帧量（见 layout.ts）。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
-import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
+// C207 物件挂牌。塔楼独立投影，文字始终正对镜头。两者绕画面中心一起缩放。
+import type { SetupContext, StructureMesh, TemplateModule, TextObject } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
-import { isoStructure } from '../../_lib/src/iso-structure';
 import { overlayWindows } from '../../_lib/src/timing';
-import { appearAt, GROUP_CENTER, scaleAt, STRUCTURE_HEIGHT, STRUCTURE_OFFSET, TAG_FONT_PX, TAG_OFFSET } from './layout';
+import { appearAt, dropAt, OVERSHOOT, scaleAt, TAG_FONT_PX, TAG_TOP, TAG_X, TOWER_HEIGHT, TOWER_WIDTH, TOWER_Y } from './layout';
+import { RUIN, shadeTower, towerGrid } from './tower';
+
+type Group = InstanceType<SetupContext['THREE']['Group']>;
+
+// 量模型的实际顶点，空层、台阶、半砖和导入文件的空边都不参与定标。
+function projection(ctx: SetupContext, view: Group) {
+  const { THREE } = ctx;
+  view.updateMatrixWorld(true);
+  const p = new THREE.Vector3();
+  let left = Infinity;
+  let right = -Infinity;
+  let top = -Infinity;
+  let bottom = Infinity;
+  let near = -Infinity;
+  let far = Infinity;
+  view.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const pos = child.geometry.getAttribute('position');
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      p.set(pos.getX(i), pos.getY(i), pos.getZ(i));
+      child.localToWorld(p);
+      left = Math.min(left, p.x);
+      right = Math.max(right, p.x);
+      bottom = Math.min(bottom, p.y);
+      top = Math.max(top, p.y);
+      far = Math.min(far, p.z);
+      near = Math.max(near, p.z);
+    }
+  });
+  if (right <= left || top <= bottom) return null;
+  view.position.set(-(left + right) / 2, -(bottom + top) / 2, -(far + near) / 2);
+  return { width: right - left, height: top - bottom, depth: near - far };
+}
+
+async function buildDisplay(ctx: SetupContext) {
+  const { params, resources, THREE } = ctx;
+  const id = str(params.structure, RUIN);
+  const restore = id === RUIN && params.restoreTower !== false;
+  const grid = restore && await resources.texture('minecraft:block/deepslate_bricks', { optional: true }) ? towerGrid() : null;
+  const structure = grid ? await resources.buildStructure(grid, { shading: true }) : await resources.structure(id, { optional: true });
+  const view = new THREE.Group();
+  const azimuth = num(params.azimuth, 45);
+  const elevation = num(params.elevation, 30);
+  view.rotation.set(elevation * Math.PI / 180, -azimuth * Math.PI / 180, 0);
+  let mesh: StructureMesh | null = null;
+  if (structure && structure.blockCount > 0) {
+    mesh = structure.mesh();
+    if (grid) shadeTower(ctx, mesh, grid);
+    mesh.commit();
+    view.add(mesh.object);
+  }
+  let size = projection(ctx, view);
+  if (!size) {
+    view.clear();
+    const item = await resources.item(str(params.item, 'minecraft:lodestone'));
+    const model = item.single({ view: 'model' });
+    if (item.kind === 'item') view.rotation.set(0, 0, 0);
+    view.add(model);
+    size = projection(ctx, view) ?? { width: 1, height: 1, depth: 1 };
+  }
+
+  const unit = Math.min(TOWER_HEIGHT / size.height, 820 / size.width);
+  const width = grid && azimuth === 45 && elevation === 30 ? TOWER_WIDTH : size.width * unit;
+  const height = size.height * unit;
+  const layer = ctx.compositions.create({ width: Math.ceil(width + 160), height: Math.ceil(height + 160) });
+  const fit = new THREE.Group();
+  fit.scale.set(width / size.width, unit, Math.min(unit, 800 / Math.max(size.depth, 1)));
+  fit.add(view);
+  layer.scene.add(fit);
+  layer.setEffects({ shadow: num(params.shadow, 0.68), shadowX: 0, shadowY: -3, shadowRadius: 38 });
+  layer.object.position.y = TOWER_Y;
+  return {
+    object: layer.object, width,
+    dispose() {
+      mesh?.dispose();
+      layer.dispose();
+    },
+  };
+}
+
+function makeTag(ctx: SetupContext) {
+  const { THREE, params } = ctx;
+  const label = str(params.label, 'Custom Text');
+  const font = fontOf(params.font);
+  const tag = new THREE.Group();
+  const size = TAG_FONT_PX;
+  const lines = label.split(/\r?\n/);
+  let width = 0;
+  let height = 0;
+  for (const line of lines) {
+    const words: TextObject[] = [];
+    let lineWidth = 0;
+    let lineHeight = 8 * size;
+    // 字面之间隔三格，其中一格已经包含在上个字的前进宽度中。
+    for (const word of line.split(' ')) {
+      if (word) {
+        const text = ctx.text.create({ text: word, size, color: '#ffffff', align: 'left', font: { ...font, shadow: false } });
+        text.object.position.x = lineWidth;
+        words.push(text);
+        lineWidth += text.width;
+        lineHeight = Math.max(lineHeight, text.height);
+      }
+      lineWidth += 2 * size;
+    }
+    lineWidth -= 2 * size;
+    for (const text of words) {
+      text.object.position.x -= lineWidth / 2;
+      text.object.position.y = -height - lineHeight / 2;
+      tag.add(text.object);
+    }
+    width = Math.max(width, lineWidth);
+    height += lineHeight + size;
+  }
+  height -= size;
+  const boardWidth = width + 2.2 * size;
+  const boardHeight = height + 1.4 * size;
+  // 先把长行和多行缩入目标尺寸，再分配合成缓冲。
+  const fit = Math.min(1, 840 / boardWidth, 160 / boardHeight);
+  const type = ctx.compositions.create({ width: Math.ceil(boardWidth * fit + 48), height: Math.ceil(boardHeight * fit + 48) });
+  tag.scale.setScalar(fit);
+  tag.position.y = (height / 2 - 0.3 * size) * fit;
+  type.scene.add(tag);
+  if (font.shadow) type.setEffects({ shadow: 0.68, shadowX: 4 * fit, shadowY: -8 * fit, shadowRadius: 0 });
+  const backing = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: num(params.tagOpacity, 0.46), depthWrite: false });
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(boardWidth * fit, boardHeight * fit), backing);
+  const group = new THREE.Group();
+  group.visible = label.trim().length > 0;
+  group.add(board, type.object);
+  type.object.position.z = 1;
+  // 多行向上加高，固定挂牌和塔尖的间距。长文字等比缩小。
+  group.position.set(TAG_X, TAG_TOP - 9.4 * size + fit * boardHeight / 2, 5);
+  return {
+    object: group,
+    top: group.visible ? group.position.y + fit * boardHeight / 2 : 0,
+    width: group.visible ? boardWidth * fit : 0,
+    dispose() {
+      type.dispose();
+      board.geometry.dispose();
+      backing.dispose();
+    },
+  };
+}
 
 const template: TemplateModule = {
-  async setup(ctx: SetupContext): Promise<TemplateInstance> {
+  async setup(ctx) {
     const { THREE, stage, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.242), num(params.hold, 1.333), num(params.outDuration, 0.367));
-    const overshoot = num(params.overshoot, 0.084);
-    const k = (stage.height / 1080) * num(params.scale, 1);
-
-    const iso = await isoStructure(ctx, {
-      structure: str(params.structure, ''),
-      fallbackItem: str(params.item, 'minecraft:lodestone'),
-      azimuth: num(params.azimuth, 45),
-      elevation: num(params.elevation, 30),
-    });
-    // 结构的投影高按参考片定，名牌和结构一起缩放（都挂在 group 下，group 的原点是整体中心）
-    iso.setUnit((STRUCTURE_HEIGHT * k) / iso.height);
-    const group = new THREE.Group();
-    ctx.scene.add(group);
-    ctx.scene.remove(iso.pivot);
-    group.add(iso.pivot);
-    iso.place(STRUCTURE_OFFSET[0] * k, STRUCTURE_OFFSET[1] * k);
-
-    // 名牌：正对镜头；文字是游戏字体白字，底是 25% 不透明的黑（游戏里实体名字的样子），左右各多一个字体像素
-    const tag = new THREE.Group();
-    group.add(tag);
-    const label = str(params.label, '');
-    const text = ctx.text.create({ text: label, size: TAG_FONT_PX * k, color: '#FFFFFF', align: 'center', font: fontOf(params.font) });
-    const plane = new THREE.PlaneGeometry(1, 1);
-    const bgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: num(params.tagOpacity, 0.25), depthWrite: false });
-    const bg = new THREE.Mesh(plane, bgMat);
-    bg.scale.set(text.width + 2 * TAG_FONT_PX * k, text.height + 2 * TAG_FONT_PX * k, 1);
-    bg.position.z = -0.5;
-    tag.add(bg, text.object);
-    tag.visible = label.length > 0;
-    iso.faceCamera(tag);
-    tag.position.copy(iso.toWorld(TAG_OFFSET[0] * k, TAG_OFFSET[1] * k));
-    const groupPos = iso.toWorld(GROUP_CENTER[0] * k, GROUP_CENTER[1] * k);
-
+    const win = overlayWindows(stage.fps, num(params.inDuration, 20 / 60), num(params.hold, 74 / 60), num(params.outDuration, 28 / 60));
+    const overshoot = num(params.overshoot, OVERSHOOT);
+    const display = await buildDisplay(ctx);
+    const tag = makeTag(ctx);
+    const root = new THREE.Group();
+    root.add(display.object, tag.object);
+    ctx.scene.add(root);
+    const peak = 1 + overshoot;
+    const k = Math.min(
+      num(params.scale, 1),
+      (stage.width - 64) / (peak * Math.max(display.width, tag.width, 1)),
+      (stage.height / 2 - 24) / (peak * Math.max(tag.top, TOWER_HEIGHT / 2 - TOWER_Y)),
+    );
     if (typeof params.sound === 'string') ctx.audio.cue(params.sound, appearAt(win), { gain: num(params.volume, 0.4) });
-
     return {
       duration: win.duration,
       cutTime: null,
       update(t: number) {
         const s = scaleAt(t, win, overshoot);
-        group.visible = s > 0;
-        if (s <= 0) return;
-        group.scale.setScalar(s);
-        group.position.copy(groupPos);
+        root.visible = s > 0;
+        root.scale.setScalar(k * s);
+        root.position.y = -3 * k * dropAt(t, win);
       },
       dispose() {
-        plane.dispose();
-        bgMat.dispose();
-        iso.dispose();
+        tag.dispose();
+        display.dispose();
       },
     };
   },

@@ -4,7 +4,7 @@ import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packa
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { fractureAge, satelliteAt } from '../../packages/templates/geode-reading/src/crystal';
-import { BREAKS, copyAt, crystalAt, frameOffset, readings, rowAt, SEG, shellAt, wipeAt } from '../../packages/templates/geode-reading/src/layout';
+import { BREAKS, copyAt, crystalAt, frameOffset, readings, rowAt, SEG, shellAt, smooth, wipeAt } from '../../packages/templates/geode-reading/src/layout';
 import { columnNotes, displayInk, notes, paragraphAt } from '../../packages/templates/geode-reading/src/lettering';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/geode-reading/manifest.json', import.meta.url), 'utf8')));
@@ -157,4 +157,23 @@ it('T-TPL-C146-9 青晶先裂开再飞散，绿晶到第 97 帧已过半程，�
   expect(samples(60)).toBeCloseTo(3.35);
   expect(fractureAge(97, 6, BREAKS[6])).toBe(12);
   expect(samples(58)).toBeCloseTo(1.35);
+});
+
+it('T-TPL-C146-13 橙晶和绿晶跟随连通面断裂，后段绿晶碎片沿左上方移动', () => {
+  expect(BREAKS).toEqual([7, 24, 38, 53, 60, 66, 77]);
+  const age = (f: number, i: 5 | 6) => fractureAge(f, i, BREAKS[i]);
+  expect([63, 66, 68].map(f => age(f, 5))).toEqual([-1, 2, 5]);
+  expect(age(75, 6)).toBeLessThan(0);
+  expect(age(77, 6)).toBeCloseTo(1.9);
+  expect(age(80, 6)).toBeCloseTo(6.7);
+  expect(age(97, 6)).toBe(12);
+  expect([77, 90, 97, 77].map(f => satelliteAt(f, 6, BREAKS[6]).x)).toEqual([605, 530, 491, 605]);
+  for (const hit of BREAKS) expect(timeAtRef(hit, win, SEG) * 60).toBeCloseTo(hit, 8);
+});
+
+it('T-TPL-C146-14 R4 实拍校准：主标题在 f58 开始、f77 已完成显露', () => {
+  expect(smooth(57, 58, 77)).toBe(0);
+  expect(smooth(58, 58, 77)).toBe(0);
+  expect(smooth(77, 58, 77)).toBe(1);
+  expect(smooth(78, 58, 77)).toBe(1);
 });

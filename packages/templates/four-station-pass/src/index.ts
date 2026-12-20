@@ -1,7 +1,7 @@
 // C150 四台巡展（docs/templates/four-station-pass.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose, smoke } from './layout';
+import { CUES, SEG, pose, smoke, stationY } from './layout';
 import { coverage, forest } from './forest';
 import { materialCopies } from '../../_lib/src/material-copies';
 import { silhouette } from './defocus';
@@ -119,7 +119,6 @@ const template: TemplateModule = {
     const parts: {
       group: InstanceType<typeof THREE.Group>;
       x: number;
-      y: number;
       roll: number;
       yaw: number;
       pitch: number;
@@ -128,8 +127,8 @@ const template: TemplateModule = {
       sharp: { value: number };
     }[] = [];
     const stations = [
-      [315, 92, 5.1, -.29, -.54, .27], [299, 165, 4.9, -.29, .73, .34],
-      [291, 239, 4.5, .77, -.41, .22], [306, 292, 3.6, .29, .42, .14]
+      [315, 4.86, -.29, -.54, .27], [296, 5.08, -.29, .73, .34],
+      [290, 4.88, .77, -.41, .22], [307, 3.48, .29, .42, .14]
     ];
     for (const [i, station] of stations.entries()) {
       const id = str(params[`item${i + 1}`], '');
@@ -148,7 +147,7 @@ const template: TemplateModule = {
         size: .1,
         align: 'center'
       }).object;
-      const [x = 305, y = 170, unit = 5, roll = 0, yaw = 0, pitch = 0] = station;
+      const [x = 305, unit = 5, roll = 0, yaw = 0, pitch = 0] = station;
       model.scale.setScalar(armour ? unit : unit * 12);
       if (armour && spec?.slot === 'feet') model.position.y = 4 * unit;
       if (armour && spec?.slot === 'legs') model.position.y = 2 * unit;
@@ -190,7 +189,6 @@ const template: TemplateModule = {
         blur,
         group,
         x,
-        y,
         roll,
         yaw, pitch,
         sharp,
@@ -216,20 +214,19 @@ const template: TemplateModule = {
         frame.value = f;
         radius.value = p.r;
         centre.value = p.cy;
-        light.intensity = 21 * p.lit;
-        fill.intensity = 3.6 * p.lit + .21;
+        light.intensity = 25 * p.lit;
+        fill.intensity = 3.1 * p.lit + .38;
         for (const {
           group,
           blur,
           x,
-          y,
           roll,
           yaw, pitch,
           sharp,
           i
         } of parts) {
           const k = fit * p.r / 145;
-          group.position.set((p.cx - 320) * fit + (x - 304) * k, (180 - p.cy) * fit + (170 - y + 3 * Math.sin(f * .04 + i)) * k, i * 2);
+          group.position.set((p.cx - 320) * fit + (x - 304) * k, (180 - stationY(f, i)) * fit, i * 2);
           group.scale.setScalar(k);
           group.rotation.set(pitch, yaw + .14 * Math.sin(f * .025 + i), roll, 'ZXY');
           const amount = blur ? p.blur : 0;

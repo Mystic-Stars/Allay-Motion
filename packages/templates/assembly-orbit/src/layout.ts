@@ -48,17 +48,22 @@ export function cameraAt(f: number) {
 }
 
 /** 九格在台面上的中心（格序按行：第 1 行在 −z 一侧，从 −x 到 +x） */
-export const CELL = 0.3;
+// 第 52 帧用镜头反投影，左列的三个格心约为 (318,143)、(286,161)、(248,181)。
+const COLUMN_X = [-0.167, 0.018, 0.228];
+const ROW_Z = [-0.204, 0.011, 0.23];
 export function cellCenter(k: number) {
-  return { x: (k % 3 - 1) * CELL, z: (Math.floor(k / 3) - 1) * CELL };
+  return { x: COLUMN_X[k % 3]!, z: ROW_Z[Math.floor(k / 3)]! };
 }
 
-/** 原料放上台面的先后（格号）和帧：参考片先放左列三颗宝石（由后往前），再放前排两根棒，最后是右上四块 */
-export const PLACE_ORDER = [0, 3, 6, 7, 8, 1, 4, 2, 5];
-export const PLACE_START = [14, 18, 22, 28, 31, 34, 37, 40, 43];
-/** 一件原料落上台面的大小：从 0 弹到 1.12 再回 1 */
+/** 原料放上台面的先后（格号）和帧：参考片左列由前向后，前排两根棒与四张薄片交错出现 */
+export const PLACE_ORDER = [6, 3, 0, 7, 4, 1, 8, 5, 2];
+export const PLACE_START = [15, 19, 24, 28, 30, 32, 38, 39, 44];
+/** 一件原料落上台面的大小：近列先小后大，远列最后落定 */
 export function placePopAt(f: number, frame: number, start: number) {
-  return frame + 1e-6 < start ? 0 : lerpKeys([[0, 0.15], [2, 0.7], [4, 1.12], [7, 1]], f - start);
+  if (frame + 1e-6 < start) return 0;
+  const age = f - start;
+  if (start <= 24) return lerpKeys([[0, .1], [2, .27], [5, .49], [10, .68], [16, .84], [23, 1]], age);
+  return lerpKeys([[0, .09], [2, .31], [5, .63], [9, .86], [14, 1]], age);
 }
 
 /** f119 轻收，f125 中心已出现成品，f127 仍有残余原料，f128 只剩成品。 */
@@ -104,17 +109,17 @@ export function letterAt(f: number, i: number) {
 export function titleAt(f: number) {
   return {
     x: lerpKeys([[128, 0.525], [140, 0.516], [180, 0.5], [230, 0.49], [280, 0.484]], f),
-    y: lerpKeys([[128, 0.33], [140, 0.27], [155, 0.217], [180, 0.193], [230, 0.182]], f),
+    y: lerpKeys([[128, 0.33], [140, 0.276], [155, 0.217], [180, 0.186], [230, 0.177]], f),
     height: lerpKeys([[128, 0.188], [180, 0.187], [230, 0.189]], f),
   };
 }
 
 /** 同一亮度门限扫过台面和砖地。进场先露黄色光池，退场最后才抹去亮角。 */
 export function assembleAt(f: number) {
-  return lerpKeys([[1, 0], [2, 0.17], [3, 0.28], [4, 0.43], [5, 0.55], [6, 0.68], [8, 0.87], [10, 0.95], [14, 1]], f);
+  return lerpKeys([[1, 0], [2, 0.17], [3, 0.28], [4, 0.49], [5, 0.64], [6, 0.765], [8, 0.895], [10, 0.95], [14, 1]], f);
 }
 export function shatterAt(f: number) {
-  return lerpKeys([[277, 0], [280, 0.025], [282, 0.055], [284, 0.12], [286, 0.29], [288, 0.45], [289, 0.51], [290, 0.6], [291, 0.75], [291.7, 1]], f);
+  return lerpKeys([[277, 0], [280, 0.025], [282, 0.055], [284, 0.12], [286, 0.252], [288, 0.396], [289, 0.503], [290, 0.6], [291, 0.75], [291.7, 1]], f);
 }
 export function floorFadeAt(f: number) {
   return lerpKeys([[276, 0], [280, 0.06], [282, 0.12], [284, 0.21], [286, 0.31], [288, 0.42], [290, 0.65], [291, 0.83], [291.7, 1]], f);
@@ -134,3 +139,23 @@ export function overlayAt(f: number) {
 
 /** 声音：原料一件件落下时轻响；成品出现时一声；进出各一声 */
 export const CUES = { enter: 2, result: RESULT_FROM, exit: 280 };
+
+// 台面反投影得到的镐柄轴线。原版图标长轴是左下到右上，绕 X 放平后再沿台面旋转。
+const modelX = .568, modelY = .86, turn = 93;
+// 按真实模型两个局部轴定标，size 和 yaw 仍描述对角线方向的柄长及朝向。
+export const PICK = {
+  x: .015, z: .076, modelX, modelY, turn, thickness: .53,
+  size: Math.hypot(modelX, modelY) * Math.SQRT1_2,
+  yaw: turn + Math.atan2(modelY, modelX) * 180 / Math.PI - 45,
+};
+
+// 镐头与柄端接收两道不同的光。f180 低谷之后再增强，光心始终贴着工具。
+export function metalAt(f: number) {
+  const amount = lerpKeys([[125, 0], [132, .71], [142, .9], [154, .79], [180, .48],
+    [210, .65], [240, .92], [265, 1], [285, 1]], f);
+  return {
+    amount, shadow: .64 * (1 - lerpKeys([[278, 0], [285, .2], [288, .8], [290, 1]], f)),
+    base: 1.037, reflected: 1.002, handle: 1.061,
+  };
+}
+export const SHEET_SIZE = .246;

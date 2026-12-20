@@ -1,0 +1,129 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.constellation-recruit",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "星图入队",
+    "en": "Constellation Recruit"
+  },
+  "description": {
+    "zh-CN": "深灰队伍面板滑入，指针拖动滑块，队号转绿后头像行放大，新人弹入末格。",
+    "en": "A dark roster slides in. The pointer drags the slider, the team number turns green, and the row zooms as a recruit pops into the last slot."
+  },
+  "license": "GPL-3.0-only",
+  "category": "overlay",
+  "tags": [
+    "ui",
+    "player",
+    "team",
+    "overlay"
+  ],
+  "groups": [
+    {"key": "content", "label": {"zh-CN": "队伍", "en": "Team"}, "collapsed": false},
+    {"key": "skins", "label": {"zh-CN": "目标队头像", "en": "Selected team"}, "collapsed": true},
+    {"key": "row1", "label": {"zh-CN": "滚动第 1 排", "en": "Scrolling row 1"}, "collapsed": true},
+    {"key": "row2", "label": {"zh-CN": "滚动第 2 排", "en": "Scrolling row 2"}, "collapsed": true},
+    {"key": "row3", "label": {"zh-CN": "滚动第 3 排", "en": "Scrolling row 3"}, "collapsed": true},
+    {"key": "row4", "label": {"zh-CN": "滚动第 4 排", "en": "Scrolling row 4"}, "collapsed": true},
+    {"key": "look", "label": {"zh-CN": "外观", "en": "Appearance"}, "collapsed": true},
+    {"key": "timing", "label": {"zh-CN": "时间", "en": "Timing"}, "collapsed": false},
+    {"key": "audio", "label": {"zh-CN": "音效", "en": "Sound"}, "collapsed": true}
+  ],
+  "params": [
+    {"key": "team", "type": "text", "label": {"zh-CN": "标题", "en": "Heading"}, "group": "content", "default": {"zh-CN": "TEAMS", "en": "TEAMS"}, "maxLength": 40},
+    {"key": "teamFont", "type": "font", "label": {"zh-CN": "标题字体", "en": "Heading font"}, "group": "content", "default": {"family": "minecraft:default", "bold": true}},
+    {"key": "teamNumber", "type": "integer", "label": {"zh-CN": "目标队号", "en": "Target team number"}, "group": "content", "default": 14, "min": 2, "max": 99, "step": 1, "ui": "slider", "hint": {"zh-CN": "左上角从 1 滚到此队号。", "en": "The top-left counter runs from 1 to this number."}},
+    {"key": "numberFont", "type": "font", "label": {"zh-CN": "队号字体", "en": "Number font"}, "group": "content", "default": {"family": "minecraft:default", "bold": true}},
+    {"key": "members", "type": "integer", "label": {"zh-CN": "横排格数", "en": "Roster slots"}, "group": "content", "default": 5, "min": 2, "max": 7, "step": 1, "ui": "slider", "hint": {"zh-CN": "最后一格由新队员替换。", "en": "The recruit replaces the last portrait."}},
+    {"key": "member", "type": "text", "label": {"zh-CN": "新人名", "en": "Recruit name"}, "group": "content", "default": {"zh-CN": "", "en": ""}, "maxLength": 40, "hint": {"zh-CN": "填入后，入队时显示在下方横条内。", "en": "If filled in, the name appears in the lower bar on joining."}},
+    {"key": "memberFont", "type": "font", "label": {"zh-CN": "新人名字体", "en": "Recruit font"}, "group": "content", "default": {"family": "minecraft:default"}, "visibleWhen": {"key": "member", "not": ""}},
+    {"key": "memberSkin", "type": "skin", "label": {"zh-CN": "新人皮肤", "en": "Recruit skin"}, "group": "skins", "default": {"source": "default", "model": "wide"}},
+    {"key": "priorSkin", "type": "skin", "label": {"zh-CN": "末格原皮肤", "en": "Previous last slot"}, "group": "skins", "default": {"source": "default", "model": "wide"}},
+    {"key": "skin1", "type": "skin", "label": {"zh-CN": "队员 1", "en": "Member 1"}, "group": "skins", "default": {"source": "default", "model": "wide"}},
+    {"key": "skin2", "type": "skin", "label": {"zh-CN": "队员 2", "en": "Member 2"}, "group": "skins", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [3, 4, 5, 6, 7]}},
+    {"key": "skin3", "type": "skin", "label": {"zh-CN": "队员 3", "en": "Member 3"}, "group": "skins", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [4, 5, 6, 7]}},
+    {"key": "skin4", "type": "skin", "label": {"zh-CN": "队员 4", "en": "Member 4"}, "group": "skins", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [5, 6, 7]}},
+    {"key": "skin5", "type": "skin", "label": {"zh-CN": "队员 5", "en": "Member 5"}, "group": "skins", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [6, 7]}},
+    {"key": "skin6", "type": "skin", "label": {"zh-CN": "队员 6", "en": "Member 6"}, "group": "skins", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [7]}},
+    {"key": "row1Skin1", "type": "skin", "label": {"zh-CN": "第 1 排 · 第 1 格", "en": "Row 1 · Slot 1"}, "group": "row1", "default": {"source": "default", "model": "wide"}},
+    {"key": "row1Skin2", "type": "skin", "label": {"zh-CN": "第 1 排 · 第 2 格", "en": "Row 1 · Slot 2"}, "group": "row1", "default": {"source": "default", "model": "wide"}},
+    {"key": "row1Skin3", "type": "skin", "label": {"zh-CN": "第 1 排 · 第 3 格", "en": "Row 1 · Slot 3"}, "group": "row1", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [3, 4, 5, 6, 7]}},
+    {"key": "row1Skin4", "type": "skin", "label": {"zh-CN": "第 1 排 · 第 4 格", "en": "Row 1 · Slot 4"}, "group": "row1", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [4, 5, 6, 7]}},
+    {"key": "row1Skin5", "type": "skin", "label": {"zh-CN": "第 1 排 · 第 5 格", "en": "Row 1 · Slot 5"}, "group": "row1", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [5, 6, 7]}},
+    {"key": "row1Skin6", "type": "skin", "label": {"zh-CN": "第 1 排 · 第 6 格", "en": "Row 1 · Slot 6"}, "group": "row1", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [6, 7]}},
+    {"key": "row1Skin7", "type": "skin", "label": {"zh-CN": "第 1 排 · 第 7 格", "en": "Row 1 · Slot 7"}, "group": "row1", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [7]}},
+    {"key": "row2Skin1", "type": "skin", "label": {"zh-CN": "第 2 排 · 第 1 格", "en": "Row 2 · Slot 1"}, "group": "row2", "default": {"source": "default", "model": "wide"}},
+    {"key": "row2Skin2", "type": "skin", "label": {"zh-CN": "第 2 排 · 第 2 格", "en": "Row 2 · Slot 2"}, "group": "row2", "default": {"source": "default", "model": "wide"}},
+    {"key": "row2Skin3", "type": "skin", "label": {"zh-CN": "第 2 排 · 第 3 格", "en": "Row 2 · Slot 3"}, "group": "row2", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [3, 4, 5, 6, 7]}},
+    {"key": "row2Skin4", "type": "skin", "label": {"zh-CN": "第 2 排 · 第 4 格", "en": "Row 2 · Slot 4"}, "group": "row2", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [4, 5, 6, 7]}},
+    {"key": "row2Skin5", "type": "skin", "label": {"zh-CN": "第 2 排 · 第 5 格", "en": "Row 2 · Slot 5"}, "group": "row2", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [5, 6, 7]}},
+    {"key": "row2Skin6", "type": "skin", "label": {"zh-CN": "第 2 排 · 第 6 格", "en": "Row 2 · Slot 6"}, "group": "row2", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [6, 7]}},
+    {"key": "row2Skin7", "type": "skin", "label": {"zh-CN": "第 2 排 · 第 7 格", "en": "Row 2 · Slot 7"}, "group": "row2", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [7]}},
+    {"key": "row3Skin1", "type": "skin", "label": {"zh-CN": "第 3 排 · 第 1 格", "en": "Row 3 · Slot 1"}, "group": "row3", "default": {"source": "default", "model": "wide"}},
+    {"key": "row3Skin2", "type": "skin", "label": {"zh-CN": "第 3 排 · 第 2 格", "en": "Row 3 · Slot 2"}, "group": "row3", "default": {"source": "default", "model": "wide"}},
+    {"key": "row3Skin3", "type": "skin", "label": {"zh-CN": "第 3 排 · 第 3 格", "en": "Row 3 · Slot 3"}, "group": "row3", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [3, 4, 5, 6, 7]}},
+    {"key": "row3Skin4", "type": "skin", "label": {"zh-CN": "第 3 排 · 第 4 格", "en": "Row 3 · Slot 4"}, "group": "row3", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [4, 5, 6, 7]}},
+    {"key": "row3Skin5", "type": "skin", "label": {"zh-CN": "第 3 排 · 第 5 格", "en": "Row 3 · Slot 5"}, "group": "row3", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [5, 6, 7]}},
+    {"key": "row3Skin6", "type": "skin", "label": {"zh-CN": "第 3 排 · 第 6 格", "en": "Row 3 · Slot 6"}, "group": "row3", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [6, 7]}},
+    {"key": "row3Skin7", "type": "skin", "label": {"zh-CN": "第 3 排 · 第 7 格", "en": "Row 3 · Slot 7"}, "group": "row3", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [7]}},
+    {"key": "row4Skin1", "type": "skin", "label": {"zh-CN": "第 4 排 · 第 1 格", "en": "Row 4 · Slot 1"}, "group": "row4", "default": {"source": "default", "model": "wide"}},
+    {"key": "row4Skin2", "type": "skin", "label": {"zh-CN": "第 4 排 · 第 2 格", "en": "Row 4 · Slot 2"}, "group": "row4", "default": {"source": "default", "model": "wide"}},
+    {"key": "row4Skin3", "type": "skin", "label": {"zh-CN": "第 4 排 · 第 3 格", "en": "Row 4 · Slot 3"}, "group": "row4", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [3, 4, 5, 6, 7]}},
+    {"key": "row4Skin4", "type": "skin", "label": {"zh-CN": "第 4 排 · 第 4 格", "en": "Row 4 · Slot 4"}, "group": "row4", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [4, 5, 6, 7]}},
+    {"key": "row4Skin5", "type": "skin", "label": {"zh-CN": "第 4 排 · 第 5 格", "en": "Row 4 · Slot 5"}, "group": "row4", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [5, 6, 7]}},
+    {"key": "row4Skin6", "type": "skin", "label": {"zh-CN": "第 4 排 · 第 6 格", "en": "Row 4 · Slot 6"}, "group": "row4", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [6, 7]}},
+    {"key": "row4Skin7", "type": "skin", "label": {"zh-CN": "第 4 排 · 第 7 格", "en": "Row 4 · Slot 7"}, "group": "row4", "default": {"source": "default", "model": "wide"}, "visibleWhen": {"key": "members", "in": [7]}},
+    {"key": "starColor", "type": "color", "label": {"zh-CN": "锁定队号颜色", "en": "Final number color"}, "group": "look", "default": "#4CFD4C", "palette": "chat"},
+    {"key": "titleColor", "type": "color", "label": {"zh-CN": "标题和名字颜色", "en": "Heading and name color"}, "group": "look", "default": "#FDFDFD", "palette": "chat"},
+    {"key": "portraitLight", "type": "boolean", "label": {"zh-CN": "默认头像分色光", "en": "Accent light on default portraits"}, "group": "look", "default": true},
+    {"key": "cursor", "type": "boolean", "label": {"zh-CN": "显示鼠标指针", "en": "Show pointer"}, "group": "look", "default": true},
+    {"key": "anchor", "type": "enum", "label": {"zh-CN": "停靠位置", "en": "Anchor"}, "group": "look", "default": "center", "options": [{"value": "topLeft", "label": {"zh-CN": "左上", "en": "Top left"}}, {"value": "top", "label": {"zh-CN": "上", "en": "Top"}}, {"value": "topRight", "label": {"zh-CN": "右上", "en": "Top right"}}, {"value": "left", "label": {"zh-CN": "左", "en": "Left"}}, {"value": "center", "label": {"zh-CN": "居中", "en": "Center"}}, {"value": "right", "label": {"zh-CN": "右", "en": "Right"}}, {"value": "bottomLeft", "label": {"zh-CN": "左下", "en": "Bottom left"}}, {"value": "bottom", "label": {"zh-CN": "下", "en": "Bottom"}}, {"value": "bottomRight", "label": {"zh-CN": "右下", "en": "Bottom right"}}]},
+    {"key": "scale", "type": "number", "label": {"zh-CN": "整体缩放", "en": "Scale"}, "group": "look", "default": 1, "min": 0.5, "max": 1.5, "step": 0.01, "ui": "slider", "unit": "×", "hint": {"zh-CN": "按头像行放到最大时的边界限制缩放。", "en": "Limited by the width of the enlarged roster."}},
+    {"key": "margin", "type": "integer", "label": {"zh-CN": "安全边距", "en": "Margin"}, "group": "look", "default": 48, "min": 12, "max": 96, "step": 1, "ui": "slider", "unit": "px"},
+    {"key": "inDuration", "type": "duration", "label": {"zh-CN": "面板滑入", "en": "Slide in"}, "group": "timing", "default": 0.8, "min": 0.2, "max": 3},
+    {"key": "hold", "type": "duration", "label": {"zh-CN": "选队与入队", "en": "Select and join"}, "group": "timing", "default": 2.3, "min": 0.2, "max": 12},
+    {"key": "outDuration", "type": "duration", "label": {"zh-CN": "面板滑出", "en": "Slide out"}, "group": "timing", "default": 0.5833333333333334, "min": 0.2, "max": 3},
+    {"key": "motionBlur", "type": "boolean", "label": {"zh-CN": "运动模糊", "en": "Motion blur"}, "group": "timing", "default": true, "controlsMotionBlur": true, "hint": {"zh-CN": "按输出快门采样滑动的边框和头像。", "en": "Sample the moving panel and portraits with the output shutter."}},
+    {"key": "easing", "type": "easing", "label": {"zh-CN": "新人放大缓动", "en": "Recruit zoom easing"}, "group": "timing", "default": "linear", "hint": {"zh-CN": "线性按原片的放大轨迹播放，回弹节拍固定。", "en": "Linear follows the measured zoom. The rebound keeps its timing."}},
+    {"key": "inSound", "type": "sound", "label": {"zh-CN": "滑入音效", "en": "Entrance sound"}, "group": "audio", "default": "minecraft:entity.player.attack.sweep"},
+    {"key": "inVolume", "type": "number", "label": {"zh-CN": "滑入音量", "en": "Entrance volume"}, "group": "audio", "default": 0.32, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": {"key": "inSound", "not": null}},
+    {"key": "sound", "type": "sound", "label": {"zh-CN": "入队音效", "en": "Join sound"}, "group": "audio", "default": "minecraft:block.amethyst_block.chime"},
+    {"key": "volume", "type": "number", "label": {"zh-CN": "入队音量", "en": "Join volume"}, "group": "audio", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": {"key": "sound", "not": null}},
+    {"key": "outSound", "type": "sound", "label": {"zh-CN": "滑出音效", "en": "Exit sound"}, "group": "audio", "default": "minecraft:entity.player.attack.sweep"},
+    {"key": "outVolume", "type": "number", "label": {"zh-CN": "滑出音量", "en": "Exit volume"}, "group": "audio", "default": 0.18, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": {"key": "outSound", "not": null}}
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "面板滑入",
+          "en": "Slide in"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "选队与入队",
+          "en": "Select and join"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "面板滑出",
+          "en": "Slide out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {"key": "standard", "name": {"zh-CN": "标准演示", "en": "Standard take"}, "params": {}},
+    {"key": "binary", "name": {"zh-CN": "双星入队", "en": "Binary stars"}, "params": {"members": 2}}
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

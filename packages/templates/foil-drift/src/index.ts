@@ -1,184 +1,144 @@
-// C103 纸片浮光 allay.builtin.foil-drift（docs/templates/foil-drift.md）。
-// 三件物品（默认金胸甲、金护腿、金头盔；盔甲画成穿在身上的立体模型，胸甲照参考片的样子搭）先后弹出来排成一排，
-// 停着时一上一下地浮动、像波一样从左往右传过去；每件受光、略微俯视，背后一圈物品自己颜色的柔和光晕（剪影做高斯模糊），
-// 地上一块柔和的影子（物品越高影子越淡越窄）。最后先后缩没。轨迹和光晕按参考片量（见 layout.ts）。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
+// C103 纸片浮光。模型和光晕共用一组变换，地影只跟随缩放和高度。
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { num, str } from '../../_lib/src/gui-kit';
-import { lerpKeys, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
-import { overlayWindows } from '../../_lib/src/timing';
+import { refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { itemMap } from '../../_lib/src/split-item';
-import { armorFaces, armorOf, armorTextureId, buildArmor } from './armor';
-import { blurGrid, haloTexture, rasterFaces, texturePixels, type HaloFace } from './halo';
-import { ARMOR_VIEW, HALO, ITEMS, LIGHT, SEG, SHADOW, VIEW, itemScale } from './layout';
+import { overlayWindows } from '../../_lib/src/timing';
+import { equipment } from './armor';
+import { blurGrid, flareTexture, haloTexture, rasterFaces, texturePixels, type HaloFace } from './halo';
+import { HALO, ITEMS, SEG, VIEW, itemPose } from './layout';
 
 type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 type Material = InstanceType<SetupContext['THREE']['MeshBasicMaterial']>;
 
-const DEFAULT_ITEMS = ['minecraft:golden_chestplate', 'minecraft:golden_leggings', 'minecraft:golden_helmet'] as const;
-
-/** 影子贴图：横向的柔和椭圆（中心实、往外按高斯淡出），alpha 存在 A 通道 */
-const SHADOW_TEX = 64;
-
 interface Entry {
-  i: number;
+  index: number;
   group: Object3D;
-  model: Object3D;
   shadow: Object3D;
   shadowMat: Material;
+  flare: Material | null;
+}
+
+// 普通物品仍用引擎的立体模型。单层图标的正面只用来估算背光的颜色。
+async function ordinaryItem(ctx: SetupContext, id: string) {
+  const handle = await ctx.resources.item(id);
+  const model = handle.single({ view: 'model' });
+  const size = 116;
+  model.scale.setScalar(size);
+  model.rotation.set(VIEW.pitch, 0, 0);
+  const px = texturePixels(itemMap(ctx, handle));
+  const faces: HaloFace[] = [];
+  if (px) {
+    const w = size / 2;
+    const h = w * Math.cos(VIEW.pitch);
+    faces.push({
+      corners: [[-w, h, 0], [w, h, 0], [w, -h, 0], [-w, -h, 0]],
+      uv: [[0, 0], [px.w, 0], [px.w, px.h], [0, px.h]],
+      normal: [0, 0, 1],
+    });
+  }
+  return { model, faces, px, slot: '', tinted: false };
+}
+
+function shadowTexture(ctx: SetupContext) {
+  const { THREE } = ctx;
+  const size = 96;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const radius = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      const edge = Math.max(0, (radius - 0.65) / 0.35);
+      data[(y * size + x) * 4 + 3] = Math.round(255 * Math.exp(-5 * edge * edge));
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, scene, stage, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.608), num(params.hold, 2.175), num(params.outDuration, 0.325));
-    const k = (stage.height / 1080) * num(params.scale, 1);
-    const own: { dispose(): void }[] = [];
-
-    // 透视相机：z = 0 平面正好填满画面，物品立在 z = 0 上
-    ctx.setCamera(ctx.createStageCamera({ fov: VIEW.fov }));
-    scene.add(new THREE.AmbientLight(0xffffff, LIGHT.ambient));
-    const lamp = new THREE.PointLight(0xffffff, LIGHT.intensity, 0, 0);
-    lamp.position.set(LIGHT.x * k, LIGHT.y * k, LIGHT.z * k);
-    scene.add(lamp);
-
-    // 物品换成受光的材质（保留贴图、顶点色里的侧壁明暗）
-    const lit = (o: Object3D) => {
-      o.traverse((c) => {
-        if (!(c instanceof THREE.Mesh)) return;
-        const old = c.material;
-        if (!(old instanceof THREE.MeshBasicMaterial)) return;
-        if (!c.geometry.getAttribute('normal')) c.geometry.computeVertexNormals();
-        const mat = new THREE.MeshLambertMaterial({ map: old.map, vertexColors: old.vertexColors, alphaTest: old.alphaTest, transparent: old.transparent, side: old.side });
-        own.push(mat);
-        c.material = mat;
-      });
-    };
-
+    const win = overlayWindows(stage.fps, num(params.inDuration, 39 / 60), num(params.hold, 126 / 60), num(params.outDuration, 23 / 60));
+    // 峰值时保留两侧背光和地影的空间，避免放大后裁掉外侧护肩。
+    const requested = Math.min(stage.width / 640, stage.height / 360) * num(params.scale, 1);
+    const k = Math.min(requested, stage.width / 548, stage.height / 268);
+    const highlights = num(params.highlights, 1);
     const quad = new THREE.PlaneGeometry(1, 1);
-    own.push(quad);
-    const shData = new Uint8Array(SHADOW_TEX * SHADOW_TEX * 4);
-    for (let y = 0; y < SHADOW_TEX; y++) {
-      for (let x = 0; x < SHADOW_TEX; x++) {
-        const u = ((x + 0.5) / SHADOW_TEX - 0.5) * 2;
-        const v = ((y + 0.5) / SHADOW_TEX - 0.5) * 2;
-        const d = Math.max(0, Math.hypot(u, v) - 0.45) / 0.55;
-        const o = (y * SHADOW_TEX + x) * 4;
-        shData[o] = shData[o + 1] = shData[o + 2] = 0;
-        shData[o + 3] = Math.round(255 * Math.exp(-4 * d * d) * (d < 1 ? 1 : 0));
-      }
-    }
-    const shTex = new THREE.DataTexture(shData, SHADOW_TEX, SHADOW_TEX, THREE.RGBAFormat);
-    shTex.magFilter = THREE.LinearFilter;
-    shTex.minFilter = THREE.LinearFilter;
-    shTex.needsUpdate = true;
-    own.push(shTex);
-
-    const glowOn = params.glow !== false;
+    const shadowMap = shadowTexture(ctx);
+    const own: { dispose(): void }[] = [quad, shadowMap];
     const entries: Entry[] = [];
-    for (let i = 0; i < ITEMS.length; i++) {
-      const spec = ITEMS[i]!;
-      const id = str(params[`item${i + 1}`], DEFAULT_ITEMS[i]!).trim();
-      if (id === '') continue;
-      const handle = await ctx.resources.item(id);
 
-      // 影子：贴地不动，越高越淡越窄
-      const shadowMat = new THREE.MeshBasicMaterial({ map: shTex, color: 0x000000, transparent: true, depthWrite: false });
+    const lamp = new THREE.PointLight(0xffffff, 2.15, 0, 0);
+    lamp.position.set(-95 * k, 170 * k, 335 * k);
+    scene.add(lamp, new THREE.AmbientLight(0xfffaff, 1.63));
+
+    for (const [index, it] of ITEMS.entries()) {
+      const id = str(params[`item${index + 1}`], it.id).trim();
+      if (!id) continue;
+      const piece = (await equipment(ctx, id, it.width, it.height, own)) ?? (await ordinaryItem(ctx, id));
+      const group = new THREE.Group();
+      group.add(piece.model);
+
+      const shadowMat = new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false });
       own.push(shadowMat);
       const shadow = new THREE.Mesh(quad, shadowMat);
-      shadow.position.set((spec.x - 960) * k, (540 - SHADOW.y) * k, -60 * k);
+      shadow.position.set((it.x - 320) * k, (180 - it.shadowY) * k, -145 * k);
       shadow.renderOrder = -2;
-      scene.add(shadow);
+      scene.add(shadow, group);
 
-      const group = new THREE.Group();
-      scene.add(group);
-      // 盔甲按穿在身上的立体模型画（参考片就是这样）；别的物品是带厚度的立体物品模型
-      const armor = armorOf(id);
-      const armorTex = armor ? await ctx.resources.texture(armorTextureId(armor.slot, armor.material), { optional: true }) : null;
-      let model: Object3D;
-      // 光晕的剪影：模型朝镜头的面（模型单位）、一个模型单位多少参考片像素、模型原点相对物品中心挪了多少、贴图像素
-      let haloSrc: { faces: HaloFace[]; unit: number; shift: number; px: ReturnType<typeof texturePixels> } | null = null;
-      if (armor && armorTex) {
-        const view = ARMOR_VIEW[armor.slot];
-        const inner = buildArmor(ctx, armor.slot, armorTex, armor.material === 'leather' ? '#A06540' : null, own);
-        inner.position.y = view.shift;
-        model = new THREE.Group();
-        model.add(inner);
-        model.scale.setScalar(view.unit * k);
-        haloSrc = { faces: armorFaces(armor.slot), unit: view.unit, shift: view.shift, px: texturePixels(armorTex) };
-      } else {
-        model = handle.single({ view: 'model' });
-        lit(model);
-        model.scale.set(spec.size * k, spec.size * k, spec.size * k * VIEW.thickness);
-        const map = itemMap(ctx, handle);
-        const px = texturePixels(map);
-        if (px) {
-          const face: HaloFace = { corners: [[-0.5, 0.5, 0], [0.5, 0.5, 0], [0.5, -0.5, 0], [-0.5, -0.5, 0]], uv: [[0, 0], [px.w, 0], [px.w, px.h], [0, px.h]], normal: [0, 0, 1] };
-          haloSrc = { faces: [face], unit: spec.size, shift: 0, px };
-        }
-      }
-      model.rotation.set(VIEW.pitch, 0, 0);
-      group.add(model);
-      // 光晕：模型正面剪影（贴图的颜色）做高斯模糊的一张贴图，垫在模型后面（模型不左右转，剪影不变，setup 里算一次）；
-      // 先画光晕、再画模型（两者都在透明队列里，按 renderOrder 排）
-      if (glowOn && haloSrc?.px) {
-        const grid = blurGrid(rasterFaces(haloSrc.faces, VIEW.pitch, haloSrc.unit, haloSrc.px, HALO.cell, HALO.margin), HALO.sigma / HALO.cell);
-        const tex = haloTexture(ctx, grid, HALO.gain);
-        const hm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-        own.push(tex, hm);
-        const halo = new THREE.Mesh(quad, hm);
-        halo.scale.set(grid.W * grid.cell * k, grid.H * grid.cell * k, 1);
-        // 模型原点按俯仰转过后的位置：剪影是按模型原点画的（inner 往上挪了 shift 个模型单位）
-        halo.position.set(0, haloSrc.shift * haloSrc.unit * Math.cos(VIEW.pitch) * k, -80 * k);
+      let flare: Material | null = null;
+      if (params.glow !== false && piece.px) {
+        const grid = rasterFaces(piece.faces, 0, 3, piece.px, HALO.cell, HALO.margin);
+        const gain = !piece.tinted ? HALO.gain : piece.slot === 'head' ? 1.02 : piece.slot === 'legs' ? 1.94 : 1.64;
+        const map = haloTexture(ctx, blurGrid(grid, HALO.sigma / HALO.cell), gain);
+        const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+        const halo = new THREE.Mesh(quad, mat);
+        halo.scale.set(grid.W * grid.cell / 3, grid.H * grid.cell / 3, 1);
+        halo.position.z = -118;
         halo.renderOrder = -1;
         group.add(halo);
+        own.push(map, mat);
+        if (piece.tinted && highlights > 0) {
+          const lights = flareTexture(ctx, piece.slot);
+          flare = new THREE.MeshBasicMaterial({ map: lights, transparent: true, depthWrite: false });
+          const glow = new THREE.Mesh(quad, flare);
+          glow.scale.set(216, 216, 1);
+          glow.position.z = 118;
+          glow.renderOrder = 2;
+          group.add(glow);
+          own.push(lights, flare);
+        }
       }
-      model.traverse((c) => {
-        if (!(c instanceof THREE.Mesh)) return;
-        if (c.material instanceof THREE.Material) c.material.transparent = true;
-        c.renderOrder = 1;
-      });
-
-      entries.push({ i, group, model, shadow, shadowMat });
+      entries.push({ index, group, shadow, shadowMat, flare });
+      if (typeof params.sound === 'string') {
+        ctx.audio.cue(params.sound, timeAtRef(1 + it.delay, win, SEG), { gain: num(params.volume, 0.4) });
+      }
     }
-
-    if (typeof params.sound === 'string') {
-      for (const e of entries) ctx.audio.cue(params.sound, timeAtRef(ITEMS[e.i]!.popAt, win, SEG), { gain: num(params.volume, 0.4) });
-    }
-
-    const [low, high] = [SHADOW.opacityLow, SHADOW.opacityHigh];
-    const bobRange = (keys: readonly (readonly [number, number])[]) => {
-      const v = keys.map((p) => p[1]);
-      return [Math.min(...v), Math.max(...v)] as const;
-    };
-    const ranges = ITEMS.map((it) => bobRange(it.bob));
 
     return {
       duration: win.duration,
       cutTime: null,
-      update(t: number) {
-        const on = t > win.in.start && t < win.out.end;
-        const f = on ? refFrameAt(t, win, SEG) : Number.NaN;
-        for (const e of entries) {
-          const spec = ITEMS[e.i]!;
-          const s = on ? itemScale(e.i, f, lerpKeys) : 0;
-          const visible = s > 0;
-          e.group.visible = visible;
-          e.shadow.visible = visible;
-          if (!visible) continue;
-          const dy = lerpKeys(spec.bob, f);
-          e.group.position.set((spec.x - 960) * k, (540 - spec.y - dy) * k, 0);
-          e.group.scale.setScalar(s);
-          // 影子：dy 越小（越高）越淡越窄；跟着物品一起弹出、缩没
-          const [lo, hi] = ranges[e.i]!;
-          const h = hi > lo ? (dy - lo) / (hi - lo) : 1;
-          e.shadowMat.opacity = high + (low - high) * h;
-          const w = SHADOW.width * (1 + SHADOW.narrowPerPx * dy) * s;
-          e.shadow.scale.set(w * k, SHADOW.height * s * k, 1);
+      update(t) {
+        // 第 1 帧已可见。第 0 帧最大快门的最后一个子帧仍在半帧以内。
+        const on = t > win.in.start / 2 && t < win.out.end;
+        const frame = refFrameAt(t, win, SEG);
+        for (const entry of entries) {
+          const { group, index, shadow, shadowMat, flare } = entry;
+          const pose = itemPose(index, frame);
+          group.visible = shadow.visible = on && pose.scale > 0;
+          if (!group.visible) continue;
+          group.position.set((ITEMS[index]!.x - 320) * k, (180 - pose.y) * k, 0);
+          group.scale.setScalar(pose.scale * k);
+          shadow.scale.set(pose.shadowWidth * 1.15 * k, 23 * pose.scale * k, 1);
+          shadowMat.opacity = pose.opacity;
+          if (flare) flare.opacity = highlights;
         }
       },
       dispose() {
-        for (const o of own) o.dispose();
+        for (const resource of own) resource.dispose();
       },
     };
   },

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.signal-enchant",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"附能信号","en":"Enchant Signal"},
   "description": {"zh-CN":"附魔书伴随粉紫亮光出现，符文从书后滑出。","en":"A glowing book reveals a line of shifting runes."},
   "license": "MIT",
@@ -28,7 +28,7 @@
     {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
     {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1,"min":0.1,"max":3},
     {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":0.5666666666666667,"min":0.1,"max":20},
-    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.4166666666666667,"min":0.1,"max":3},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.43333333333333335,"min":0.1,"max":3},
     {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:block.amethyst_block.chime"},
     {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
   ],

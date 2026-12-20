@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
 import { createGui } from '../../packages/templates/_lib/src/gui-kit';
-import { CUES, SEG, focus, forestZoom, letterPose, notesLayout, pose } from '../../packages/templates/pocket-tool-label/src/layout';
+import { CUES, SEG, curtainVisible, focus, forestZoom, letterPose, notesLayout, pose, toolPose } from '../../packages/templates/pocket-tool-label/src/layout';
 import { rank } from '../../packages/templates/pocket-tool-label/src/rank';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/pocket-tool-label/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C273-1 入场弧顶从底部上推', () => {
@@ -99,7 +99,9 @@ it('T-TPL-C273-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(386);
+      const duration = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      expect(duration * 60).toBeCloseTo(385, 9);
+      expect(1 + Math.round(duration * 60)).toBe(386);
     }
   }
 });
@@ -108,4 +110,22 @@ it('T-TPL-C273-4 拉长停留后音画仍同步，倒序跳帧得到相同姿态
   const frames = CUES.flatMap(f => [f - 1, f, f + 1]);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect(frames.map(f => pose(f))).toEqual([...frames].reverse().map(f => pose(f)).reverse());
+});
+
+it('T-TPL-C273-10 默认按解码序号对齐，两端各留一帧', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  for (let frame = 384; frame >= 1; frame--) {
+    expect(refFrameAt(frame / 60, win, SEG)).toBeCloseTo(frame, 8);
+    expect(timeAtRef(frame, win, SEG) * 60).toBeCloseTo(frame, 8);
+  }
+});
+
+it('T-TPL-C273-11 空底与角注边界按实拍帧定位，替换物品不压扁', () => {
+  expect([12, 13, 372, 373, 385].map(curtainVisible)).toEqual([false, true, true, false, false]);
+  expect(notesLayout.map(note => note.textY)).toEqual([114.7, 114.7, 309.65, 309.65]);
+  expect(toolPose(70, true).x).toBe(325);
+  expect(toolPose(193, true)).toMatchObject({ x: 329.5, sx: .334, sy: 1.123 });
+  expect(toolPose(193, false)).toMatchObject({ x: 326, sx: 1, sy: 1 });
+  expect(toolPose(345, true).y).toBeCloseTo(206.6);
 });

@@ -2,8 +2,8 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
 import { itemMap } from '../../_lib/src/split-item';
-import { SEG, clamp, displayAt, gemScale, iris, noteAt, noteLetter, pillar, titleAt, titleLayout, trayAt } from './layout';
-import { CORNER, GRAY, LETTER, MASK, ROOM } from './surface';
+import { SEG, clamp, displayAt, gemScale, windowAt, noteAt, noteLetter, pillar, titleAt, titleLayout, trayAt } from './layout';
+import { CLOSE, CORNER, GRAY, LETTER, ROOM } from './surface';
 import { titleInk } from './heading';
 
 const template: TemplateModule = {
@@ -12,19 +12,22 @@ const template: TemplateModule = {
     const s = showcase(ctx, SEG);
     const f = { value: 0 };
     const radius = { value: 0 };
-    s.backdrop(MASK, { f, radius }, true);
     const fade = { value: 0 }, softness = { value: 0 };
-    s.backdrop(ROOM, { f, fade });
+    // 入场圆窗只揭背景，白字先于圆窗露头。退场则裁掉整组。
+    s.backdrop(ROOM, { f, fade, radius });
+    const opening = { value: 0 }, tailLight = { value: 0 };
+    const close = ctx.post(CLOSE, { opening, tailLight, softness, ratio: { value: ctx.stage.aspect } });
     const { THREE } = ctx;
     const id = str(params.item, '').trim();
     const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
+    const standard = id === 'minecraft:netherite_axe';
     const icon = s.group(0, 0);
     if (handle) {
       const model = handle.single({ view: 'gui', glint: false });
       model.scale.setScalar(237);
       icon.add(model);
       const map = handle.kind === 'item' ? itemMap(ctx, handle) : null;
-      if (map) s.plane(icon, 237, 237, 12, GRAY, { tex: { value: map }, fade, standard: { value: id === 'minecraft:netherite_axe' } });
+      if (map) s.plane(icon, 237, 237, 12, GRAY, { tex: { value: map }, fade, standard: { value: standard } });
     } else if (id) s.label(icon, 'item', 0, 0, 18, 237, '#F3E9CC', 'center', '?', 'font');
     const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
     const titles = ['heading', 'name'].map((key, i) => {
@@ -52,12 +55,10 @@ const template: TemplateModule = {
       });
       return (frame: number) => glyphs.forEach((glyph, j) => {
         if (!glyph) return;
-        const v = titleAt(frame, i === 1, j, letters.length);
+        const v = frame < (i ? 56.5 : 46.5) ? 0 : titleAt(frame, i === 1, j, letters.length);
         glyph.visible = v > 0;
         glyph.scale.set(v, Math.sqrt(v), 1);
         glyph.position.y = -4 * (1 - v);
-        // 开场的白字先在圆孔上方露出，退场由圆孔裁切。
-        glyph.position.z = frame < 70 ? 1820 / s.fit + i : i * 2 + 4;
       });
     });
     const cornerLights = Array.from({ length: 4 }, () => {
@@ -88,7 +89,7 @@ const template: TemplateModule = {
       const group = s.group(-37 + i * 18.5, 143.5, -144);
       group.rotation.z = Math.PI / 4;
       const chip = s.keep(s.quads(1, null)); group.add(chip.object);
-      chip.rect(0, -4.5, -4.5, 9, 9); chip.color(0, '#FFFFFF', i < 3 ? 1 : 0.23); chip.commit();
+      chip.rect(0, -4.5, -4.5, 9, 9); chip.color(0, '#FFFFFF', i < 3 ? 1 : 0.076); chip.commit();
       return (frame: number) => { group.scale.setScalar(meters ? 0 : gemScale(frame, i)); };
     });
     const notes = [0, 1].map(i => {
@@ -140,15 +141,21 @@ const template: TemplateModule = {
       update(t) {
         const { f: frame, visible } = s.sample(t);
         f.value = frame;
-        radius.value = iris(frame);
-        s.root.visible = visible && radius.value > 0;
+        const aperture = windowAt(frame);
+        s.root.visible = visible && aperture.open;
+        radius.value = frame < 410 ? aperture.radius : 375;
+        opening.value = aperture.radius;
+        tailLight.value = aperture.tail;
+        close.enabled = s.root.visible && frame > 410;
         const p = displayAt(frame);
         fade.value = p.fade;
         softness.value = p.softness;
         for (const draw of titles) draw(frame);
-        icon.rotation.z = Math.PI / 2 + 0.02 * Math.sin(frame / 34);
-        icon.position.y = meters ? 26 : -30;
-        icon.scale.setScalar(p.scale * (meters ? 0.59 : 1));
+        // 下界合金斧的透明边比参考展品宽。放大实际模型，斧柄下端越过框底，刻柱模式另留读数空间。
+        icon.rotation.z = Math.PI / 2 + .02 * Math.sin(frame / 34) - (standard && !meters ? .082 : 0);
+        icon.position.x = standard && !meters ? -7 : 0;
+        icon.position.y = meters ? 26 + .45 * p.lift : -31 + p.lift;
+        icon.scale.setScalar(p.scale * (meters ? .59 : standard ? 1.23 : 1));
         icon.visible = p.scale > 0;
         const h = meters ? 105 : 189;
         rect(0, 229, 118, 183 * p.top, 0.85, '#856164');

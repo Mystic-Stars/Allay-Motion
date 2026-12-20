@@ -2,7 +2,7 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { createGui, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { transitionClock } from '../../_lib/src/transition-clock';
-import { CUT, entranceFrame, itemPose, SEG } from './layout';
+import { CUT, SEG, sidecarAt } from './layout';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -27,9 +27,9 @@ const template: TemplateModule = {
       duration: clock.duration, cutTime: clock.cutTime,
       update(t) {
         const { f, visible, full } = clock.sample(t);
-        const opening = entranceFrame(f, t * stage.fps);
-        const p = itemPose(opening);
-        gui.root.visible = visible || (f === 0 && opening > 0);
+        const frame = t * stage.fps;
+        const p = sidecarAt(f, frame, params.edgeStart === true);
+        gui.root.visible = visible || (frame <= 1 && p.size > 0);
         icon.scale.setScalar(k * p.size);
         icon.position.x = sign * ((p.x - 320) * (stage.width / 640) - k * lead * Math.max(0, 1 - Math.abs(f - 40) / 13));
         icon.rotation.z = -sign * p.tilt * Math.PI / 180;

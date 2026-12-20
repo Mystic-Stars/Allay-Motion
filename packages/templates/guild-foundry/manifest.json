@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.guild-foundry",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "公会铸牌",
     "en": "Guild foundry"
@@ -264,7 +264,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.9333333333333333,
+      "default": 0.9166666666666666,
       "min": 0.15,
       "max": 6
     },
@@ -288,7 +288,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.6666666666666666,
+      "default": 0.6833333333333333,
       "min": 0.15,
       "max": 6
     },

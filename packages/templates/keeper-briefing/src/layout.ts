@@ -4,7 +4,7 @@ export const SEG = {
   inStart: 1,
   inEnd: 108,
   outStart: 290,
-  outEnd: 319
+  outEnd: 318
 };
 export const CUES = [17, 25, 48, 85, 100, 296] as const;
 
@@ -48,4 +48,19 @@ export function pose(f: number, i = 0) {
     radius: lerpKeys([[24, 33], [30, 34], [37, 35], [48, 36], [59, 36.5]], f),
     angle: lerpKeys([[18, .72], [26, .58], [30, .44], [33, .35], [37, .26], [42, .17], [47, .105], [54, .025], [59, 0]], f)
   };
+}
+
+// 兰花叶尖在菱形中心左偏，修正量随菱形的转角一起变化。自选物品仍居中。
+export function itemCentre(f: number, orchid: boolean) {
+  const { gemX, gemY, angle, radius } = pose(f);
+  const k = orchid ? radius / 36.5 : 0;
+  return {
+    x: gemX - k * (6 * Math.cos(angle) + 11 * Math.sin(angle)),
+    y: gemY - k * (11 * Math.cos(angle) - 6 * Math.sin(angle)),
+  };
+}
+
+// 烟尖按原帧出现，主干之间的空隙在入场中段稍晚合拢。
+export function plumeFrame(f: number) {
+  return lerpKeys([[11, 11], [14, 14], [16, 15.72], [18, 17.76], [20, 19.91], [23, 22.9], [26, 26], [35, 35]], f);
 }

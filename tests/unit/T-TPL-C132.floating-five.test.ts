@@ -1,61 +1,97 @@
-// C132 五点悬浮列 allay.builtin.floating-five 的验收测试（docs/templates/floating-five.md）。
-// 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest、默认时长、按参考片帧号的出场顺序和缩放。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { itemAppearAt, multiPoseAt, refPoint } from '../../packages/templates/_lib/src/multi-item';
-import { refDurations, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, TRACKS } from '../../packages/templates/floating-five/src/layout';
+import { frameCount } from '../../packages/engine/src/frames';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
+import { overlayWindows } from '../../packages/templates/_lib/src/timing';
+import { FLIGHTS, UNIT, rowPose, rowUnit } from '../../packages/templates/floating-five/src/layout';
 
-const manifest = (() => {
-  const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/floating-five/manifest.json'), 'utf8')));
-  if (!r.ok) throw new Error(`manifest invalid: ${JSON.stringify(r)}`);
-  return r.manifest;
-})();
+const result = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/floating-five/manifest.json'), 'utf8')));
+if (!result.ok) throw new Error(JSON.stringify(result));
+const manifest = result.manifest;
 const defs = manifest.params ?? [];
-const win = overlayWindows(60, 0.358, 0.45, 0.942);
-const pose = (i: number, f: number) => multiPoseAt(TRACKS, i, timeAtRef(f, win, SEG), win, SEG, 1080);
-const appear = (i: number) => Math.round((itemAppearAt(TRACKS, i, win, SEG) - itemAppearAt(TRACKS, 0, win, SEG)) * 60);
-void refPoint;
-void appear;
+const params = defaultParams(defs, { locale: 'zh-CN' });
+const win = overlayWindows(60, Number(params.inDuration), Number(params.hold), Number(params.outDuration));
+
+const pose = (i: number, f: number) => rowPose(i, f / 60, win, Number(params.bob), Number(params.step));
 
 describe('T-TPL-C132 五点悬浮列', () => {
-  it('manifest 合法：默认参数能装载，叠加层；5 件物品；默认时长按参考片三段、首末各留一帧', () => {
+  it('清单、双语参数、预设和含首尾的实际帧数', () => {
     expect(manifest.id).toBe('allay.builtin.floating-five');
-    expect(TRACKS.length).toBe(5);
+    expect(manifest.category).toBe('overlay');
+    expect(params).toMatchObject({ inDuration: 23 / 60, hold: 12 / 60, outDuration: 90 / 60, bob: 9, step: 48 });
+    expect(frameCount(win.duration, 60)).toBe(126);
     for (const locale of ['zh-CN', 'en'] as const) {
-      const d = defaultParams(defs, { locale });
-      expect(sanitizeParams(defs, d)).toEqual(d);
-    }
-    const r = refDurations(SEG);
-    const get = (k: string) => defs.find((d) => d.key === k)?.default;
-    expect(get('inDuration')).toBeCloseTo(r.inDuration, 3);
-    expect(get('hold')).toBeCloseTo(r.hold, 3);
-    expect(get('outDuration')).toBeCloseTo(r.outDuration, 3);
-  });
-
-  it('T-TPL-C132-1 按参考片逐帧：五件从左往右相隔 2–4 帧冒出来；浮着时排成一行；从右往左先后掉出画面', () => {
-    expect([1, 2, 3, 4].map(appear)).toEqual([2, 6, 9, 13]);
-    for (let i = 0; i < 4; i++) expect(pose(i + 1, 30).x).toBeGreaterThan(pose(i, 30).x + 200);
-    for (let i = 0; i < 5; i++) expect(Math.abs(pose(i, 30).y)).toBeLessThan(30);
-    expect(pose(4, 70).y).toBeLessThan(pose(3, 70).y);
-    expect(pose(1, 70).y).toBeLessThan(pose(0, 70).y);
-    expect(pose(4, 81).scale).toBe(0);
-    expect(pose(0, 81).scale).toBe(1);
-    for (let i = 0; i < 5; i++) expect(pose(i, 105.6).scale).toBe(0);
-  });
-
-  it('T-TPL-C132-2 首末全空（时长改变也成立）；预设没有未知键', () => {
-    for (const [i, h, o] of [[0.358, 0.45, 0.942], [0.2, 0.2, 0.2], [3, 12, 3]] as const) {
-      const w = overlayWindows(60, i, h, o);
-      for (let k = 0; k < TRACKS.length; k++) {
-        expect(multiPoseAt(TRACKS, k, 0, w, SEG, 1080).scale).toBe(0);
-        expect(multiPoseAt(TRACKS, k, w.duration, w, SEG, 1080).scale).toBe(0);
+      const defaults = defaultParams(defs, { locale });
+      expect(sanitizeParams(defs, defaults)).toEqual(defaults);
+      for (const preset of manifest.presets ?? []) {
+        const selected = { ...defaults, ...preset.params };
+        expect(sanitizeParams(defs, selected)).toEqual(selected);
       }
     }
-    const keys = new Set(defs.map((x) => x.key));
-    for (const x of manifest.presets ?? []) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
+  });
+
+  it('T-TPL-C132-1 第 1、4、7、9、11 帧冒出，回落到相同的纹素间距', () => {
+    expect(FLIGHTS.map((_, i) => params[`item${i + 1}`])).toEqual([
+      'minecraft:enchanted_book', 'minecraft:ender_eye', 'minecraft:emerald', 'minecraft:diamond', 'minecraft:dragon_breath',
+    ]);
+    for (const [i, n] of [1, 4, 7, 9, 11].entries()) {
+      expect(pose(i, n - 1).scale).toBe(0);
+      expect(pose(i, n).scale).toBeGreaterThan(0);
+      expect(pose(i, n + 1).scale).toBeGreaterThan(pose(i, n).scale);
+      expect(pose(i, n + 7).scale).toBeGreaterThan(pose(i, n + 6).scale);
+      expect(pose(i, n + 7).scale).toBeGreaterThan(pose(i, n + 8).scale);
+      expect(pose(i, 30).scale).toBeCloseTo(1, 6);
+      expect(pose(i, 30).y).toBeCloseTo(184.2, 1);
+    }
+    expect(UNIT).toBeCloseTo(87.4, 1);
+    expect(FLIGHTS.map((_, i) => pose(i, 30).x)).toEqual([145.9, 232.6, 319.8, 407, 494.2]);
+  });
+
+  it('T-TPL-C132-2 乱序回取时保持加速下落、交叠和尾部空场', () => {
+    const before = pose(4, 73);
+    expect(pose(0, 98).x).toBeCloseTo(328.3);
+    expect(pose(0, 98).y).toBeCloseTo(295.6);
+    expect(pose(0, 98).scale).toBeCloseTo(1.227);
+    expect(pose(2, 69).y).toBeGreaterThan(pose(3, 69).y);
+    expect(pose(1, 69).y).toBeGreaterThan(pose(0, 69).y);
+    expect(before.y).toBeCloseTo(297.7);
+    expect(before.x).toBeCloseTo(413.4);
+    expect(pose(4, 73)).toEqual(before);
+    expect(pose(0, 104).y).toBeGreaterThan(400);
+    // 轨迹越过下沿后才隐藏，不能仅凭越界的中心坐标认定已经隐藏。
+    for (const [i, off] of [105, 101, 89, 90, 82].entries()) {
+      expect(pose(i, off - 1).scale, `第 ${i + 1} 件末帧`).toBeGreaterThan(0);
+      expect(pose(i, off).scale, `第 ${i + 1} 件消失`).toBe(0);
+      expect(pose(i, off + 1).scale).toBe(0);
+    }
+    expect(pose(4, 75).x).toBeCloseTo(384.5);
+    expect(pose(4, 75).y).toBeCloseTo(324.4);
+    expect(pose(0, 81).scale).toBeCloseTo(1.18, 6);
+    for (let f = 105; f < 126; f++) {
+      for (let i = 0; i < 5; i++) expect(pose(i, f).scale).toBe(0);
+    }
+  });
+
+  it('T-TPL-C132-3 齐整藏品固定弹出高度，三种画幅下整排都能入画', () => {
+    expect(manifest.presets?.[1]?.params).toEqual({ bob: 0, step: 58 });
+    const still = rowPose(0, 8 / 60, win, 0, 58);
+    expect(still.y).toBeCloseTo(184.2);
+    expect(still.x).toBeLessThan(pose(0, 8).x);
+    for (const [w, h] of [[1920, 1080], [1080, 1920], [1080, 1080]] as const) {
+      const k = rowUnit(w, h, 58, 1);
+      expect((320 - still.x + still.scale * UNIT / 2) * k).toBeLessThan(w / 2);
+    }
+  });
+
+  it('T-TPL-C132-4 改时长与帧率保留快门首尾余量', () => {
+    for (const fps of [24, 30, 60]) {
+      for (const duration of [0.2, 3]) {
+        const w = overlayWindows(fps, duration, duration, duration);
+        for (let i = 0; i < 5; i++) {
+          for (const t of [0, 0.5 / fps, w.duration - 0.5 / fps, w.duration]) expect(rowPose(i, t, w, 9, 48).scale).toBe(0);
+        }
+      }
+    }
   });
 });

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
-import { CUT, SEG, buttonPose } from '../../packages/templates/button-shutter/src/layout';
-import { HAND, HAND_UNIT, KEY, KEY_UNIT, SHADOW_STEPS, shadowAtlas } from '../../packages/templates/button-shutter/src/shapes';
+import { CUT, SEG, buttonPose, controlPlacement } from '../../packages/templates/button-shutter/src/layout';
+import { HAND, HAND_UNIT, KEY, KEY_UNIT, SHADOW_STEPS, shadowAtlas, controlMask } from '../../packages/templates/button-shutter/src/shapes';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/button-shutter/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -84,5 +84,49 @@ describe('T-TPL-C151 按键合幕', () => {
     expect(buttonPose(CUT).hand).toBeCloseTo(0.8);
     expect(buttonPose(82).hand).toBe(1);
     expect(buttonPose(123).scale).toBe(0);
+  });
+  it('T-TPL-C151-8 轮廓与键面按覆盖率分通道，手指白芯、指缝和透明外圈不重叠', () => {
+    for (const hand of [false, true]) {
+      const mask = controlMask(hand);
+      const rows = hand ? HAND : KEY;
+      expect(mask.width).toBe(hand ? 19 : 13);
+      expect(mask.height).toBe(rows.length + 2);
+      const cell = (x: number, y: number) => {
+        const offset = 4 * ((y + 1) * mask.width + x + 1);
+        return Array.from(mask.pixels.slice(offset, offset + 4));
+      };
+      for (let y = -1; y < mask.height - 1; ++y) {
+        for (let x = -1; x < mask.width - 1; ++x) {
+          const glyph = rows[y]?.[x];
+          const filled = glyph && glyph !== ' ';
+          const rgba = cell(x, y);
+          expect(rgba.reduce((total, c) => total + c, 0)).toBe(filled ? 255 : 0);
+          if (hand && filled) expect(rgba[glyph === '#' ? 0 : 1]).toBe(255);
+        }
+      }
+      if (!hand) {
+        expect(cell(0, 8)).toEqual([255, 0, 0, 0]);
+        expect(cell(1, 8)).toEqual([0, 255, 0, 0]);
+        expect(cell(2, 9)).toEqual([0, 0, 255, 0]);
+        expect(cell(9, 8)).toEqual([0, 0, 0, 255]);
+        expect(cell(10, 8)).toEqual([255, 0, 0, 0]);
+      }
+    }
+  });
+  it('T-TPL-C151-9 首尾整段曝光无残影，实拍指尖锚点、按亮和淡出与按键独立', () => {
+    for (const offset of [-.49, 0, .49]) {
+      expect(buttonPose(1 + offset).scale).toBe(0);
+      expect(buttonPose(123 + offset).scale).toBe(0);
+      expect(buttonPose(123 + offset).alpha).toBeGreaterThan(0);
+      expect(buttonPose(124 + offset).alpha).toBe(0);
+      for (const f of [64, 65, 78, 79]) expect(buttonPose(f + offset).pressed).toBe(f === 65 || f === 78);
+    }
+    const rest = controlPlacement(267, buttonPose(40));
+    expect(320 + rest.left).toBeCloseTo(52.945, 3);
+    expect(320 + rest.right + rest.tipX).toBeCloseTo(586.13, 2);
+    expect(180 + rest.tipY).toBeCloseTo(176.115, 3);
+    expect(180 + controlPlacement(267, buttonPose(68)).tipY).toBeCloseTo(177.23, 2);
+    expect(controlPlacement(255, buttonPose(40)).tipX).toBe(rest.tipX);
+    expect(buttonPose(117).alpha).toBeCloseTo(7 / 12, 8);
   });
 });

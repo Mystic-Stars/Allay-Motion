@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.picture-tally",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "换图记次",
     "en": "Picture tally"
@@ -56,8 +56,8 @@
         "en": "Pictures"
       },
       "hint": {
-        "zh-CN": "每 8 帧换一张，轮流显示",
-        "en": "One picture every 8 frames, in turn"
+        "zh-CN": "约每 8 帧换一张，轮流显示",
+        "en": "Cycle through the pictures about every 8 frames"
       },
       "group": "content",
       "default": 7,
@@ -278,7 +278,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 1.392,
+      "default": 1.4333333333333333,
       "min": 0.3,
       "max": 4
     },
@@ -302,7 +302,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 1.483,
+      "default": 1.5166666666666666,
       "min": 0.3,
       "max": 4
     },

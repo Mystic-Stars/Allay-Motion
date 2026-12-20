@@ -1,0 +1,425 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.side-entry-roster",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "侧栏添名",
+    "en": "Side Entry Roster"
+  },
+  "description": {
+    "zh-CN": "弧形幕揭开横移的队伍名单，第三格弹入新人，整张名单向下滑出。",
+    "en": "A curved wipe reveals scrolling teams. A new portrait pops into the third seat before the roster slides down."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "overlay",
+    "player"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "skins",
+      "label": {
+        "zh-CN": "皮肤",
+        "en": "Skins"
+      },
+      "collapsed": true
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      },
+      "collapsed": false
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "team",
+      "type": "text",
+      "label": {
+        "zh-CN": "目标队",
+        "en": "Team"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Team Main",
+        "en": "Team Main"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "prefix",
+      "type": "text",
+      "label": {
+        "zh-CN": "队名前缀",
+        "en": "Prefix"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Team",
+        "en": "Team"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "member",
+      "type": "text",
+      "label": {
+        "zh-CN": "新人",
+        "en": "New member"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "拾荒者",
+        "en": "Scavenger"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "新人皮肤",
+        "en": "New member skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin1",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 1 皮肤",
+        "en": "Seat 1 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin2",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 2 皮肤",
+        "en": "Seat 2 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin3",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 3 皮肤",
+        "en": "Seat 3 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "skin4",
+      "type": "skin",
+      "label": {
+        "zh-CN": "席位 4 皮肤",
+        "en": "Seat 4 skin"
+      },
+      "group": "skins",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "side",
+      "type": "enum",
+      "label": {
+        "zh-CN": "移动方向",
+        "en": "Travel direction"
+      },
+      "group": "content",
+      "default": "left",
+      "options": [
+        {
+          "value": "left",
+          "label": {
+            "zh-CN": "向左",
+            "en": "Left"
+          }
+        },
+        {
+          "value": "right",
+          "label": {
+            "zh-CN": "向右",
+            "en": "Right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "gap",
+      "type": "integer",
+      "label": {
+        "zh-CN": "格间距",
+        "en": "Cell gap"
+      },
+      "group": "content",
+      "default": 12,
+      "min": 4,
+      "max": 24,
+      "step": 1
+    },
+    {
+      "key": "showName",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "显示姓名",
+        "en": "Show name"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "portraitTone",
+      "type": "number",
+      "label": { "zh-CN": "默认头像调色", "en": "Default portrait tint" },
+      "hint": { "zh-CN": "仅区分默认宽臂头像，导入的皮肤保留原色", "en": "Only tints default wide portraits. Imported skins retain their colors." },
+      "group": "skins",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 1,
+      "ui": "slider"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "队色",
+        "en": "Team colour"
+      },
+      "group": "look",
+      "default": "#FC28E2"
+    },
+    {
+      "key": "background",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "实底背景",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "backgroundColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "底板颜色",
+        "en": "Backdrop colour"
+      },
+      "group": "look",
+      "default": "#C4C4C4",
+      "visibleWhen": {
+        "key": "background",
+        "equals": true
+      }
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": false,
+        "shadow": true
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true,
+      "hint": {
+        "zh-CN": "标准及以上画质，快门角需大于 0°。",
+        "en": "Use Standard quality or higher with a positive shutter angle."
+      }
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.38333333333333336,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 4.383333333333334,
+      "min": 0.1,
+      "max": 18
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6833333333333333,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "揭幕音效",
+        "en": "Reveal sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.player.attack.sweep"
+    },
+    {
+      "key": "sound2",
+      "type": "sound",
+      "label": {
+        "zh-CN": "入队音效",
+        "en": "Join sound"
+      },
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup"
+    },
+    {
+      "key": "sound3",
+      "type": "sound",
+      "label": {
+        "zh-CN": "退场音效",
+        "en": "Exit sound"
+      },
+      "group": "sound",
+      "default": "minecraft:item.trident.throw"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "向右滚动",
+        "en": "Scroll right"
+      },
+      "params": {
+        "side": "right",
+        "gap": 20
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

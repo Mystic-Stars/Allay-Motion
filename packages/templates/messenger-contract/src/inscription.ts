@@ -65,7 +65,8 @@ export function engraved(ctx: SetupContext, char: string, height: number, ink: s
     const sides = path.map(([x, y, width], j) => {
       const a = path[Math.max(0, j - 1)]!, b = path[Math.min(path.length - 1, j + 1)]!;
       const dx = b[0] - a[0], dy = b[1] - a[1];
-      const k = width * weight / (2 * Math.hypot(dx, dy));
+      // 实拍三行的高亮笔画像素均偏多；保持字面中心和下伸部，只收细笔宽。
+      const k = .84 * width * weight / (2 * Math.hypot(dx, dy));
       return [1, -1].map(sign => [
         (x + sign * dy * k) * height * sx / 10,
         (5 - y + sign * dx * k) * height * sy / 10 - shift, 0

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.indexed-turntable",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "分面读盘",
     "en": "Indexed Turntable"
@@ -56,7 +56,14 @@
         "en": "Display item"
       },
       "group": "content",
-      "default": "minecraft:diamond"
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "patina",
+      "type": "boolean",
+      "label": { "zh-CN": "钻石剑青绿镀色", "en": "Jade diamond sword finish" },
+      "group": "look",
+      "default": true
     },
     {
       "key": "rarity",

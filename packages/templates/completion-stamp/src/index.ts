@@ -1,7 +1,7 @@
 // C283 完成回执（docs/templates/completion-stamp.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, pose, titleScale } from './layout';
+import { CUES, SEG, pose, titleScale, armorPose } from './layout';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { loadImage, containSize } from '../../_lib/src/channel-image';
 import { armorTextureId, buildArmor } from '../../_lib/src/controls/armor';
@@ -93,18 +93,18 @@ const template: TemplateModule = {
       const texture = await ctx.resources.texture(armorTextureId('chest', 'leather'), { optional: true });
       if (texture) {
         const display = new THREE.Group();
-        display.rotation.set(.19, -.46, 0, 'XYZ');
+        display.rotation.set(.13, -.39, -.035, 'XYZ');
         const dye = str(params.dye, '#2BD572');
         for (const slot of ['head', 'chest'] as const) {
           const part = buildArmor(ctx, slot, texture, dye, own);
           part.position.y = slot === 'head' ? 18 : -13;
-          part.scale.setScalar(2.47);
+          part.scale.set(2.48, 2.34, 2.42);
           display.add(part);
         }
         emblem.add(display);
-        const light = new THREE.PointLight(0xfff8de, 4, 0, 0);
-        light.position.set(-120, 180, 110);
-        emblem.add(light, new THREE.AmbientLight(0xffffff, 2.1));
+        const light = new THREE.PointLight(0xfff5be, 6.2, 0, 0);
+        light.position.set(-95, 130, 145);
+        emblem.add(light, new THREE.AmbientLight(0xadc3ff, 1.42));
       }
     }
     const font = fontOf(params.bold);
@@ -141,7 +141,7 @@ const template: TemplateModule = {
       left += (t.width + 1.4) * sx;
     }
     const detail = clipGlyph(ctx, {
-      text: str(params.detail, ''), size: 1.39, font: fontOf(params.font),
+      text: str(params.detail, ''), size: 1.28, font: fontOf(params.font),
       top: '#FFFFFF', bottom: '#F0F0F0', cells: 2, shadow: null
     });
     own.push(detail);
@@ -163,10 +163,13 @@ const template: TemplateModule = {
         drop.value = p.check;
         gui.root.position.set(-stage.width / 2 + p.x * unit, stage.height / 2 - 14 * unit, 0);
         gui.root.scale.setScalar(unit);
-        emblem.visible = p.icon > 0;
-        emblem.position.set(36 - 32 * (1 - p.icon), -47 - 44 * (1 - p.icon), 3);
-        emblem.rotation.z = (1 - p.icon) * 1.1;
-        emblem.scale.setScalar(p.icon);
+        const entry = portrait ? {
+          x: 36 - 32 * (1 - p.icon), y: 47 + 44 * (1 - p.icon), turn: (1 - p.icon) * 1.1, scale: p.icon,
+        } : armorPose(f);
+        emblem.visible = entry.scale > 0;
+        emblem.position.set(entry.x, -entry.y, 3);
+        emblem.rotation.z = entry.turn;
+        emblem.scale.setScalar(entry.scale);
         tag.forEach((t, i) => {
           const k = Math.max(0, Math.min(1, (p.text * (tag.length + 2) - i) / 2));
           t.object.visible = k > 0;
@@ -179,7 +182,7 @@ const template: TemplateModule = {
           t.object.scale.set(sx * k, k, 1);
           t.object.position.y = custom ? -47.72 + 8.1 * k : -40 - (1 - k) * 8;
         });
-        detail.object.position.y = 13.8 - p.baseline;
+        detail.object.position.y = 14.1 - p.baseline;
         detail.setOpacity(p.detail);
       },
       dispose() {

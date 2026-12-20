@@ -1,118 +1,171 @@
-// C206 物件定位签 allay.builtin.locator-tab（docs/templates/locator-tab.md）。
-// 先是一个玩家（默认皮肤）的上半身从画面下边升上来；随后切成一枚刷怪蛋（默认末影龙刷怪蛋），右上三个像素“!”从躺着立起来；
-// 停着时整体往左下挪一点，最后淡出。节奏按参考片逐帧量（见 layout.ts）。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
-import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
-import { num } from '../../_lib/src/gui-kit';
+// C206 物件定位签。人物、物品、标点在独立合成内投影，换镜时标点持续转动。
+import type { SetupContext, TemplateModule } from '@allay/template-sdk';
+import { num, skinOf, str } from '../../_lib/src/gui-kit';
 import { overlayWindows } from '../../_lib/src/timing';
-import { appearAt, EGG_CENTER, EGG_HEIGHT, HEAD_SIZE, MARK_REST_TILT, MARKS_OFFSET, poseAt, switchAt } from './layout';
+import { appearAt, figureFit, poseAt, switchAt } from './layout';
 
+const RAD = Math.PI / 180;
+const EGG = 'minecraft:ender_dragon_spawn_egg';
 type Three = SetupContext['THREE'];
-type BasicMaterial = InstanceType<Three['MeshBasicMaterial']>;
+type Group = InstanceType<Three['Group']>;
 
-/** 人物的朝向（度，0 朝镜头，正的往画面左边转）、往前俯一点看得见头顶（弧度） */
-const BODY_YAW = 30;
-const TILT_TOWARD = 0.15;
-const HEAD_TOP_BIAS = 20;
-/** 刷怪蛋贴图（26.1 的新画法）上下占满 16 个像素 */
-const EGG_PIXELS = 16;
-/** 刷怪蛋不在物品目录里，直接取贴图 */
-const EGG_TEXTURE = 'minecraft:item/ender_dragon_spawn_egg';
-/** “!”（参考片第 90 帧放大量，像素 / 1080）：白竖条 17 × 80，下面黑隔 14，白点 17 × 17，四周黑边 7；三个中心相距 38 */
-const MARK = { barW: 17, barH: 80, gap: 14, dot: 17, edge: 7, pitch: 38 } as const;
+// 外套层包含透明格，以实际可见的头顶和脚底修正投影，保留用户皮肤自己的比例。
+function fitPlayer(ctx: SetupContext, actor: Group, standard: boolean) {
+  const { THREE } = ctx;
+  const view = new THREE.Group();
+  view.rotation.x = 22 * RAD;
+  actor.scale.y = 0.46;
+  actor.traverse((part) => {
+    if (part.name === 'head') {
+      part.scale.set(standard ? 1.2 : 1, 1.7, standard ? 1.2 : 1);
+      if (standard) part.position.x -= 1.15;
+    }
+    if (part.name === 'leftLeg' || part.name === 'rightLeg') {
+      part.scale.set(standard ? 1.2 : 1, .8, standard ? 1.3 : 1);
+    }
+    if (standard && part.name === 'body') part.scale.z = 1.38;
+  });
+  view.add(actor);
+  view.updateMatrixWorld(true);
+  const point = new THREE.Vector3();
+  let left = Infinity;
+  let right = -Infinity;
+  let top = -Infinity;
+  let bottom = Infinity;
+  view.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const pos = node.geometry.getAttribute('position');
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      point.set(pos.getX(i), pos.getY(i), pos.getZ(i));
+      node.localToWorld(point);
+      left = Math.min(left, point.x);
+      right = Math.max(right, point.x);
+      top = Math.max(top, point.y);
+      bottom = Math.min(bottom, point.y);
+    }
+  });
+  const fit = new THREE.Group();
+  if (right > left && top > bottom) {
+    view.position.set(-(left + right) / 2, -(top + bottom) / 2, 0);
+    const { width, height, lift } = figureFit(standard);
+    fit.scale.set(width / (right - left), height / (top - bottom), width / (right - left));
+    fit.position.y = lift;
+  }
+  fit.add(view);
+  return fit;
+}
 
 const template: TemplateModule = {
-  async setup(ctx: SetupContext): Promise<TemplateInstance> {
-    const { THREE, stage, scene, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.575), num(params.hold, 2.4), num(params.outDuration, 0.15));
-    const k = (stage.height / 1080) * num(params.scale, 1);
-    const mats: BasicMaterial[] = [];
-
-    // 人物：默认皮肤的玩家，头的边长按参考片（一个头 8 像素 = 0.5 格）
-    const figure = new THREE.Group();
-    scene.add(figure);
-    const player = await ctx.resources.player(null, { optional: true, pose: { bodyYaw: BODY_YAW } });
-    const blockSize = (HEAD_SIZE * k) / 0.5;
-    // 绕头顶往前俯：figure 的原点在头顶中心，玩家往下放 2 格（脚底在原点）
-    const tilt = new THREE.Group();
-    tilt.rotation.x = TILT_TOWARD;
-    figure.add(tilt);
-    if (player) {
-      player.object.scale.setScalar(blockSize);
-      player.object.position.y = -2 * blockSize;
-      tilt.add(player.object);
+  async setup(ctx) {
+    const { THREE, params, scene, stage } = ctx;
+    const win = overlayWindows(stage.fps, num(params.inDuration, 40 / 60), num(params.hold, 2.4), num(params.outDuration, 29 / 60));
+    const k = num(params.scale, 1);
+    const shadow = num(params.shadow, 0.42);
+    const figure = ctx.compositions.create({ width: 720, height: 760 });
+    const skin = skinOf(params.skin);
+    // skinOf 用 null 表示由引擎选择的默认宽臂皮肤。
+    const standard = skin === null;
+    const player = await ctx.resources.player(skin, {
+      optional: true,
+      pose: {
+        bodyYaw: 44, headPitch: -5,
+        parts: { head: { z: 6 }, rightArm: { z: 23, x: -9 }, leftArm: { z: -23, x: 9 } },
+      },
+    });
+    // 冷色受光只作用在默认玩家，灯芯在外层合成，避免与皮肤一起被压暗。
+    const body = player && standard && params.lights !== false
+      ? ctx.compositions.create({ width: 600, height: 640 }) : null;
+    if (player) (body ?? figure).scene.add(fitPlayer(ctx, player.object, standard));
+    if (body) {
+      body.setEffects({ contrast: -.13, brightness: -.035, saturation: -.69, tint: .73, tintColor: 0x69647c });
+      figure.scene.add(body.object);
     }
+    figure.setEffects({ shadow, shadowX: 0, shadowY: -1, shadowRadius: 46 });
+    figure.object.scale.setScalar(k);
+    scene.add(figure.object);
 
-    // 刷怪蛋：贴图做的平面精灵（物品目录里没有刷怪蛋）；没有这张贴图时退回一件目录里的物品
-    const egg = new THREE.Group();
-    scene.add(egg);
-    const tex = await ctx.resources.texture(EGG_TEXTURE, { optional: true });
-    const eggPx = (EGG_HEIGHT * k) / EGG_PIXELS;
-    let setEggOpacity: (a: number) => void;
-    if (tex) {
-      const sprite = ctx.sprite.create(tex, { pixelSize: eggPx });
-      egg.add(sprite.object);
-      setEggOpacity = (a) => sprite.setOpacity(a);
-    } else {
-      const item = (await ctx.resources.item('minecraft:ender_eye')).single();
-      item.scale.setScalar(EGG_HEIGHT * k);
-      egg.add(item);
-      setEggOpacity = () => undefined;
-    }
-
-    // 三个“!”：白色带黑边的竖条和点，组的原点在底边中点（立起来时绕它转）
-    const marks = new THREE.Group();
-    egg.add(marks);
-    const plane = new THREE.PlaneGeometry(1, 1);
-    const white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
-    const black = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false });
-    mats.push(white, black);
-    const rect = (m: BasicMaterial, w: number, h: number, x: number, y: number, z: number) => {
-      const r = new THREE.Mesh(plane, m);
-      r.scale.set(w * k, h * k, 1);
-      r.position.set(x * k, y * k, z);
-      marks.add(r);
+    // 投影上的暖白面灯、侧灯与双色胸灯，共用一个小范围的泛光合成。
+    const rect = (parent: InstanceType<Three['Object3D']>, color: number, w: number, h: number, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color }));
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      return mesh;
     };
-    const markW = MARK.barW + 2 * MARK.edge;
-    const markH = MARK.barH + MARK.gap + MARK.dot + 2 * MARK.edge;
-    for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * MARK.pitch;
-      rect(black, markW, markH, x, markH / 2, 0);
-      rect(white, MARK.dot, MARK.dot, x, MARK.edge + MARK.dot / 2, 0.1);
-      rect(white, MARK.barW, MARK.barH, x, markH - MARK.edge - MARK.barH / 2, 0.1);
+    const lights = player && params.lights !== false ? ctx.compositions.create({ width: 360, height: 500 }) : null;
+    if (lights) {
+      const panel = new THREE.Group();
+      lights.scene.add(panel);
+      rect(panel, 0xfff7cb, 50, 30, 16, 118, 0).rotation.z = -22 * RAD;
+      rect(panel, 0xffefcc, 21, 31, -59, 92, 0).rotation.z = -17 * RAD;
+      rect(panel, 0xffefcc, 21, 31, 80, 22, 0).rotation.z = -17 * RAD;
+      // f40 四个胸灯的亮芯宽约 8 px，去掉与头灯共用的橙色外晕。
+      rect(figure.scene, 0xe500cf, 24, 36, -168, -94.5, 661);
+      rect(figure.scene, 0xe500cf, 24, 63, -120, -102, 661);
+      rect(figure.scene, 0x21ffff, 24, 36, -72, -139.5, 661);
+      rect(figure.scene, 0x21ffff, 24, 63, -25.5, -147, 661);
+      lights.object.position.set(-94, 0, 660);
+      lights.setEffects({ glow: 1.25, glowRadius: 26, shadow: 0.93, shadowColor: 0xff360b, shadowRadius: 53, shadowX: 0, shadowY: 0 });
+      figure.scene.add(lights.object);
     }
-    // 立稳（MARK_REST_TILT，顺时针）时组的中心正好在 MARKS_OFFSET：原点（底边中点）退回半个组高转过去的量
-    const rest = (MARK_REST_TILT * Math.PI) / 180;
-    marks.position.set((MARKS_OFFSET[0] - Math.sin(rest) * (markH / 2)) * k, (MARKS_OFFSET[1] - Math.cos(rest) * (markH / 2)) * k, 1);
 
+    const id = str(params.item, EGG);
+    const selected = await ctx.resources.item(id, { optional: true });
+    const handle = selected ?? await ctx.resources.item('minecraft:ender_eye');
+    const item = handle.single({ view: 'gui' });
+    // 新版蛋前视轮廓占格宽 14/16，高 16/16。保留用户物件本身的长宽比。
+    item.scale.set(selected && id === EGG ? 324 * 16 / 14 : 351, 351, 351);
+    const egg = ctx.compositions.create({ width: 580, height: 580 });
+    egg.scene.add(item);
+    const purple = selected && id === EGG ? { tint: .52, tintColor: 0xff12ff, contrast: .035 } : {};
+    egg.setEffects({ ...purple, shadow, shadowX: 0, shadowY: 0, shadowRadius: 45 });
+    egg.object.scale.setScalar(k);
+    scene.add(egg.object);
+
+    // 感叹号的白芯为 16×81，点为 16×16，二者之间留一格黑隔。
+    const marks = ctx.compositions.create({ width: 256, height: 256 });
+    const cluster = new THREE.Group();
+    marks.scene.add(cluster);
+    for (let i = -1; i <= 1; i++) {
+      const x = 41.5 * i;
+      rect(cluster, 0x000000, 32, 130, x, 0, 0);
+      rect(cluster, 0xffffff, 16, 81, x, 16.5, 1);
+      rect(cluster, 0xffffff, 16, 16, x, -49, 1);
+    }
+    marks.object.scale.setScalar(k);
+    scene.add(marks.object);
     if (typeof params.sound === 'string') {
-      ctx.audio.cue(params.sound, appearAt(win), { gain: num(params.volume, 0.4) });
-      ctx.audio.cue(params.sound, switchAt(win), { gain: num(params.volume, 0.4) });
+      const gain = num(params.volume, 0.4);
+      ctx.audio.cue(params.sound, appearAt(win), { gain });
+      ctx.audio.cue(params.sound, switchAt(win), { gain });
     }
 
     return {
       duration: win.duration,
       cutTime: null,
       update(t: number) {
-        const s = poseAt(t, win);
-        figure.visible = s.phase === 'figure' && player !== null;
-        egg.visible = s.phase === 'egg';
-        if (s.phase === 'figure' && player) {
-          // figure 的原点就是头顶中心；往前俯以后画出来的最高点比它低约 20 像素（和参考片逐帧比过），补回去
-          figure.position.set(s.figureX * k, (s.headTop + HEAD_TOP_BIAS) * k, 0);
-          const arms = player.idleArms(t * 20);
-          player.setPose({ bodyYaw: BODY_YAW, parts: { rightArm: arms.rightArm, leftArm: arms.leftArm } });
-        }
-        if (s.phase === 'egg') {
-          egg.position.set((EGG_CENTER[0] - 960 + s.driftX) * k, (540 - EGG_CENTER[1] + s.driftY) * k, 0);
-          marks.rotation.z = (-s.markTilt * Math.PI) / 180;
-          setEggOpacity(s.opacity);
-          for (const m of mats) m.opacity = s.opacity;
-        }
+        const p = poseAt(t, win);
+        figure.object.visible = p.phase === 'figure' && !!player;
+        egg.object.visible = p.phase === 'egg';
+        marks.object.visible = p.markOpacity > 0;
+        // 按画幅底边起步，到达头顶停点时同一组坐标适用于横竖方屏。
+        const entry = Math.max(0, (p.headTop - 87) / (345 - 87));
+        const correction = (stage.height / 2 - 540 * k) * entry;
+        figure.object.position.set((p.figureX - 320) * 3 * k, ((180 - p.headTop) * 3 - 277.5) * k - correction, 0);
+        egg.object.position.set((p.eggX - 320) * 3 * k, (180 - p.eggY) * 3 * k, 0);
+        item.rotation.z = -p.eggTilt * RAD;
+        egg.setOpacity(p.opacity);
+        marks.object.position.set((p.markX - 960) * k, (540 - p.markY) * k, 1);
+        cluster.rotation.z = -p.markTilt * RAD;
+        marks.setOpacity(p.markOpacity);
+        marks.setEffects({ blur: p.markBlur, shadow, shadowX: 0, shadowY: 0, shadowRadius: 21 });
       },
       dispose() {
-        plane.dispose();
-        for (const m of mats) m.dispose();
+        body?.dispose();
+        lights?.dispose();
+        figure.dispose();
+        egg.dispose();
+        marks.dispose();
       },
     };
   },

@@ -1,0 +1,298 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.signal-footnote",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "断讯脚注",
+    "en": "Signal footnote"
+  },
+  "description": {
+    "zh-CN": "带红青色边的白字瞬间切换为紫色重点词，附魔符文向外扩散。",
+    "en": "White type with split color edges cuts to a violet word as a layer of runes expands behind it."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "text",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "音效",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "first",
+      "type": "text",
+      "label": {
+        "zh-CN": "前句",
+        "en": "First phrase"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "Everything is",
+        "en": "Everything is"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "second",
+      "type": "text",
+      "label": {
+        "zh-CN": "重点词",
+        "en": "Emphasis"
+      },
+      "group": "look",
+      "default": {
+        "zh-CN": "Random",
+        "en": "Random"
+      },
+      "maxLength": 40
+    },
+    {
+      "key": "offset",
+      "type": "integer",
+      "label": {
+        "zh-CN": "色散和符文强度",
+        "en": "Fringe and runes"
+      },
+      "group": "look",
+      "default": 6,
+      "min": 0,
+      "max": 14,
+      "step": 1
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "前句字体",
+        "en": "First font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "shadow": true
+      }
+    },
+    {
+      "key": "accentFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "重点词字体",
+        "en": "Emphasis font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default",
+        "bold": true,
+        "shadow": true
+      }
+    },
+    {
+      "key": "runeFont",
+      "type": "font",
+      "label": {
+        "zh-CN": "符文字体",
+        "en": "Rune font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:alt"
+      }
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "导出时需使用标准或更高画质，快门角大于 0°。",
+        "en": "For export, use Standard quality or higher and a shutter angle above 0°."
+      },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "ink",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#EC17F5"
+    },
+    {
+      "key": "low",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "下方字幕",
+        "en": "Lower caption"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "solidBackdrop",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "满幕实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "backdropColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "底色",
+        "en": "Backdrop color"
+      },
+      "group": "look",
+      "default": "#0B0C0A"
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "Enter"
+      },
+      "group": "timing",
+      "default": 0.1,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 1.3,
+      "min": 0.1,
+      "max": 14
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Exit"
+      },
+      "group": "timing",
+      "default": 0.11666666666666667,
+      "min": 0.1,
+      "max": 6
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音",
+        "en": "Cue"
+      },
+      "group": "sound",
+      "default": "minecraft:block.note_block.hat"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "Enter"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Exit"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "标准演示",
+        "en": "Standard take"
+      },
+      "params": {}
+    },
+    {
+      "key": "alternate",
+      "name": {
+        "zh-CN": "备用样式",
+        "en": "Alternate style"
+      },
+      "params": {
+        "offset": 0,
+        "solidBackdrop": true,
+        "low": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

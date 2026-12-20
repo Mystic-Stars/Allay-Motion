@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.suspended-letterboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"悬挂字牌","en":"Suspended Letterboard"},
   "description": {"zh-CN":"双链吊牌从顶部落下，轻微回弹后收起。","en":"A sign descends on two chains, settles and lifts away."},
   "license": "MIT",
@@ -17,11 +17,11 @@
     {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
   ],
   "params": [
-    {"key":"line","type":"text","label":{"zh-CN":"文案","en":"Caption"},"group":"content","default":{"zh-CN":"100 位玩家","en":"100 Players"},"maxLength":40},
+    {"key":"line","type":"text","label":{"zh-CN":"文案","en":"Caption"},"group":"content","default":{"zh-CN":"100 Players","en":"100 Players"},"maxLength":40},
     {"key":"swing","type":"integer","label":{"zh-CN":"摆角","en":"Swing angle"},"group":"content","default":0,"min":0,"max":18},
     {"key":"rope","type":"integer","label":{"zh-CN":"绳长","en":"Rope length"},"group":"content","default":56,"min":24,"max":84},
-    {"key":"back","type":"color","label":{"zh-CN":"底色","en":"Background"},"group":"look","default":"#17091C"},
-    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default"}},
+    {"key":"back","type":"color","label":{"zh-CN":"底色","en":"Background"},"group":"look","default":"#1C0820"},
+    {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"minecraft:default"}},
     {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
     {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.1666666666666667,"min":0.1,"max":3},
     {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":8,"min":0.1,"max":20},

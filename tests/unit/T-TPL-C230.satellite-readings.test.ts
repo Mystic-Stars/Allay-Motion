@@ -55,3 +55,17 @@ it('T-TPL-C230-4 调时后分界和声音事件仍能逆向定位', () => {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
 });
+
+it('T-TPL-C230-7 真实星面在斜擦口内提前出现，停留期间按实拍投影上下浮动', () => {
+  expect(star(8, 72).scale).toBe(0);
+  expect(star(9, 72).scale).toBeGreaterThan(0);
+  for (const [f, x, y] of [[21,451.9,168.3],[40,452.2,164.4],[105,452.4,155],
+    [135,452.4,159.2],[193,452.3,170.1],[105,452.4,155]] as const) {
+    const p = star(f, 72);
+    expect(Math.abs(p.x - x)).toBeLessThan(.5);
+    expect(p.y).toBeCloseTo(y, 5);
+    expect(p.xx * p.yy - p.xy * p.yx).toBeGreaterThan(.92);
+  }
+  expect(star(135, 72).xy).toBeCloseTo(-.13);
+  expect(star(105, 110).y).toBeLessThan(star(105, 44).y);
+});

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, contour, inscriptionAt, plaque, space } from '../../packages/templates/edge-legend/src/layout';
+import { SEG, contour, inscriptionAt, plaque, shaftProjection, space } from '../../packages/templates/edge-legend/src/layout';
 
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -118,5 +118,52 @@ it('T-TPL-C262-4 调时后分界和声音事件仍能逆向定位', () => {
   const win = overlayWindows(30, 0.37, 4.2, 0.9);
   for (const f of [SEG.inStart, SEG.inEnd, SEG.outStart, SEG.outEnd, 2, 9, 20, 21, 22, 249]) {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
+  }
+});
+
+it('T-TPL-C262-10 斜向物品按柄轴投影，刻字和印章两侧留空', () => {
+  const data = new Uint8Array(16 * 16 * 4);
+  for (let j = 1; j < 15; j++) data[4 * (j * 16 + j) + 3] = 255;
+  const shaft = shaftProjection({ data, width: 16, height: 16 }, false, 14);
+  expect(shaft.angle).toBeCloseTo(Math.PI / 4);
+  expect(shaft.lean).toBeCloseTo(7 * Math.PI / 180);
+  expect(shaft.halfHeight).toBeCloseTo(77);
+  expect(shaft.halfWidth).toBeLessThan(29);
+  expect(shaft.y).toBeCloseTo(0);
+  expect(shaftProjection({ data, width: 16, height: 16 }, false, 0).lean).toBe(0);
+  expect(shaft.halfHeight * 2).toBeGreaterThan(3 * contour(null, 0, false, 14).halfHeight * 2);
+});
+
+it('T-TPL-C262-11 资源栈返回多层组时，读子网格贴图并按柄轴展开展品', async () => {
+  const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+  const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+  const pixels = new Uint8Array(16 * 16 * 4);
+  for (let i = 1; i < 15; ++i) pixels[(i * 17) * 4 + 3] = 255;
+  const texture = new THREE.DataTexture(pixels, 16, 16);
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: texture }));
+  group.add(mesh);
+  const scene = new THREE.Scene();
+  const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const instance = await template.setup({
+    THREE, scene, stage: { width: 640, height: 360, aspect: 16 / 9, fps: 60 }, params,
+    resources: { texture: async () => null, item: async () => ({ kind: 'item', single: () => group }) },
+    text: { create: () => ({ object: new THREE.Group(), width: 8, setOpacity: () => {} }) }, audio: { cue: () => {} },
+  } as unknown as SetupContext);
+  try {
+    const item = group.parent!;
+    expect(item.rotation.z).toBeCloseTo(Math.PI / 4);
+    expect(item.scale.x).toBeGreaterThan(110);
+    expect(item.parent!.rotation.z).toBeCloseTo(7 * Math.PI / 180);
+    const exhibit = item.parent!.parent!;
+    for (const f of [165, 15.2, 16, 249, 165]) {
+      instance.update(f / 60);
+      expect(exhibit.visible).toBe(f === 165 || f === 16);
+    }
+  } finally {
+    instance.dispose?.();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    texture.dispose();
   }
 });

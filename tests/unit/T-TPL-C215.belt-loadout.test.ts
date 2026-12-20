@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { refDurations } from '../../packages/templates/_lib/src/ref-track';
 import { SLOT_CARD_DURATIONS } from '../../packages/templates/_lib/src/slot-card';
 import { ROW_SEG, slotScreenY } from '../../packages/templates/_lib/src/slot-row';
+import { cellY, ITEM_SIZE, rowTiming, TAIL } from '../../packages/templates/belt-loadout/src/index';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -48,5 +49,38 @@ describe('T-TPL-C215 随身九位栏', () => {
     for (const x of presets) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
     const p = applyPreset(defs, presets[1]!, { locale: 'en' });
     for (const [k, v] of Object.entries(presets[1]!.params)) expect(p[k]).toEqual(v);
+  });
+
+  it('T-TPL-C215-3 实际时钟下的首尾、每格可见区间和音效，透明片尾不拉长动作', () => {
+    const params = defaultParams(defs, { locale: 'en' });
+    expect(params.tail).toBe(TAIL);
+    expect(manifest.timeline?.segments.map(s => s.param)).toEqual(['inDuration', 'hold', 'outDuration', 'tail']);
+    const make = (tail: number) => rowTiming(60, Number(params.inDuration), Number(params.hold), Number(params.outDuration), tail);
+    const clock = make(TAIL);
+    expect(clock.duration * 60).toBeCloseTo(204, 8);
+    const short = make(0);
+    for (let i = 0; i < 5; i++) {
+      const y = (f: number) => cellY(clock.frame(f / 60) - 4 * i);
+      expect(clock.appear(i, 5) * 60).toBeCloseTo(2 + 4 * i, 8);
+      expect(y(1 + 4 * i)).toBeNull();
+      expect(y(2 + 4 * i)).toBeCloseTo(403.8 * 3, 5);
+      expect(y(4 + 4 * i)).toBeCloseTo(363.5 * 3, 5);
+      expect(y(90)).toBe(540);
+      expect(y(164 + 4 * i)).toBeCloseTo(375 * 3, 5);
+      expect(y(165 + 4 * i)).toBeCloseTo(394.5 * 3, 5);
+      expect(y(166 + 4 * i)).toBeNull();
+    }
+    for (let f = 0; f <= 181; f++) expect(clock.frame(f / 60)).toBe(short.frame(f / 60));
+    for (let f = 182; f <= 204; f++) expect(cellY(clock.frame(f / 60) - 16)).toBeNull();
+    for (const fps of [24, 30, 60]) {
+      const other = rowTiming(fps, 0.3, 2, 0.7, 0);
+      expect(other.frame(0.5 / fps)).toBe(-1);
+      expect(other.frame(other.duration - 0.5 / fps)).toBe(-1);
+      expect(cellY(other.frame(1))).toBe(540);
+    }
+  });
+
+  it('T-TPL-C215-4 装备在 360 高画面里的图标方框约 54.6 像素', () => {
+    expect(ITEM_SIZE * 274 / 26 / 3).toBeCloseTo(54.62, 2);
   });
 });

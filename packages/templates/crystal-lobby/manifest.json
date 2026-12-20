@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.crystal-lobby",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "晶门接入", "en": "Crystal lobby" },
   "description": {
     "zh-CN": "像素台阶的圆从底边长大盖满画面（近黑底、洋红像素闪光），一段服务器列表界面：卡片滑入、光标点选、卡片变绿、“加入中”进度条；随后像素洞从中心打开。只是动画，不连任何服务器。",
@@ -26,6 +26,7 @@
     { "key": "joinTitle", "type": "text", "label": { "zh-CN": "加入中标题", "en": "Joining title" }, "group": "content", "default": { "zh-CN": "正在加入活动", "en": "JOINING EVENT" }, "maxLength": 40 },
     { "key": "nameFont", "type": "font", "label": { "zh-CN": "名字字体", "en": "Name font" }, "hint": { "zh-CN": "默认用游戏字体（粗体、带阴影）", "en": "Uses the game font (bold, shadowed) by default" }, "group": "look", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
     { "key": "uiFont", "type": "font", "referenceFont": "minecraft-five-bold", "label": { "zh-CN": "字体", "en": "Font" }, "hint": { "zh-CN": "默认用游戏字体；没有原版素材时用内嵌的像素字体", "en": "Uses the game font by default, or the embedded pixel font without vanilla assets" }, "group": "look", "default": { "family": "embedded:default", "shadow": true } },
+    { "key": "motionBlur", "type": "boolean", "controlsMotionBlur": true, "label": { "zh-CN": "动态模糊", "en": "Motion blur" }, "group": "look", "default": true },
     { "key": "nameColor", "type": "color", "label": { "zh-CN": "名字颜色", "en": "Name color" }, "group": "look", "default": "#FC5AFF" },
     { "key": "selectColor", "type": "color", "label": { "zh-CN": "选中颜色", "en": "Selected color" }, "group": "look", "default": "#36FF4A" },
     { "key": "sparkle", "type": "color", "label": { "zh-CN": "闪光颜色", "en": "Sparkle color" }, "group": "look", "default": "#FF22F4" },
@@ -33,7 +34,7 @@
     { "key": "seed", "type": "seed", "label": { "zh-CN": "闪光种子", "en": "Sparkle seed" }, "group": "look", "default": 7 },
     { "key": "inDuration", "type": "duration", "label": { "zh-CN": "盖满", "en": "Cover" }, "group": "timing", "default": 0.6, "min": 0.15, "max": 3 },
     { "key": "hold", "type": "duration", "label": { "zh-CN": "界面", "en": "Lobby" }, "hint": { "zh-CN": "界面的各拍跟着这一段伸缩；剪辑点在卡片按下的那一刻", "en": "The lobby beats stretch with this segment; the cut is when the card is pressed" }, "group": "timing", "default": 2.24, "min": 0.4, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "揭开", "en": "Reveal" }, "group": "timing", "default": 0.46, "min": 0.15, "max": 3 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "揭开", "en": "Reveal" }, "group": "timing", "default": 0.81, "min": 0.15, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "点击音效", "en": "Click sound" }, "hint": { "zh-CN": "光标点卡片时", "en": "When the cursor clicks the card" }, "group": "sound", "default": "minecraft:ui.button.click" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],

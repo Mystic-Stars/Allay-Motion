@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.polished-facet",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "抛光棱面", "en": "Polished facet" },
   "description": {
     "zh-CN": "一件有厚度的物品从画面下边升上来，边升边从侧面翻到正面，冲过头再回到原大；停着时慢慢转，退出时翻回侧面、掉出画面下边。",
@@ -18,15 +18,22 @@
     { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
   ],
   "params": [
-    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按斜着画的物品摆（碎片、剑、羽毛……）", "en": "Laid out for diagonal items (shards, swords, feathers...)" }, "group": "content", "default": "minecraft:amethyst_shard" },
+    { "key": "item", "type": "item", "label": { "zh-CN": "物品", "en": "Item" }, "hint": { "zh-CN": "按斜着画的物品摆（碎片、剑、羽毛……）", "en": "Laid out for diagonal items (shards, swords, feathers...)" }, "group": "content", "default": "minecraft:feather" },
     { "key": "scale", "type": "number", "label": { "zh-CN": "大小", "en": "Scale" }, "hint": { "zh-CN": "1 时物品长约为画高的 40%", "en": "At 1 the item is about 40% of the frame height" }, "group": "look", "default": 1, "min": 0.2, "max": 1.4, "step": 0.05, "ui": "slider" },
-    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 3, "min": 1, "max": 8, "step": 0.5, "ui": "slider" },
+    { "key": "thickness", "type": "number", "label": { "zh-CN": "厚度", "en": "Thickness" }, "hint": { "zh-CN": "按物品原来厚度的倍数", "en": "As a multiple of the item's own thickness" }, "group": "look", "default": 2, "min": 1, "max": 8, "step": 0.5, "ui": "slider" },
+    { "key": "tint", "type": "boolean", "label": { "zh-CN": "染色", "en": "Tint" }, "group": "look", "default": true },
+    { "key": "featherColor", "type": "color", "label": { "zh-CN": "羽片颜色", "en": "Feather colour" }, "group": "look", "default": "#A33CB1", "visibleWhen": { "key": "tint", "equals": true } },
+    { "key": "shaftColor", "type": "color", "label": { "zh-CN": "羽轴颜色", "en": "Feather shaft colour" }, "group": "look", "default": "#D8921D", "visibleWhen": { "key": "tint", "equals": true } },
+    { "key": "rimLight", "type": "boolean", "label": { "zh-CN": "棱光", "en": "Edge light" }, "group": "look", "default": true },
+    { "key": "rim", "type": "number", "label": { "zh-CN": "棱光强度", "en": "Edge intensity" }, "group": "look", "default": 0.45, "min": 0, "max": 0.9, "step": 0.01, "visibleWhen": { "key": "rimLight", "equals": true } },
+    { "key": "turn", "type": "integer", "label": { "zh-CN": "转角", "en": "Turn angle" }, "group": "motion", "default": 58, "min": 20, "max": 100 },
     { "key": "shadow", "type": "number", "label": { "zh-CN": "投影", "en": "Shadow" }, "group": "look", "default": 0.3, "min": 0, "max": 1, "step": 0.05, "ui": "slider" },
     { "key": "overshoot", "type": "number", "label": { "zh-CN": "回弹", "en": "Overshoot" }, "hint": { "zh-CN": "升起时冲过头多少", "en": "How far the rise overshoots" }, "group": "motion", "default": 0.139, "min": 0, "max": 0.4, "step": 0.001, "ui": "slider" },
-    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.167, "min": 0.2, "max": 3 },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "In" }, "group": "timing", "default": 1.5, "min": 0.2, "max": 3 },
     { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Hold" }, "group": "timing", "default": 1.5, "min": 0.2, "max": 12 },
-    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 1.033, "min": 0.2, "max": 3 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Out" }, "group": "timing", "default": 1.2833333333333334, "min": 0.2, "max": 3 },
     { "key": "sound", "type": "sound", "label": { "zh-CN": "出现音效", "en": "Appear sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
+    { "key": "outSound", "type": "sound", "label": { "zh-CN": "落下音效", "en": "Drop sound" }, "group": "sound", "default": "minecraft:entity.item.pickup" },
     { "key": "volume", "type": "number", "label": { "zh-CN": "音量", "en": "Volume" }, "group": "sound", "default": 0.4, "min": 0, "max": 1, "step": 0.01, "ui": "slider" }
   ],
   "timeline": {
@@ -38,7 +45,8 @@
   },
   "presets": [
     { "key": "standard", "name": { "zh-CN": "标准演示", "en": "Standard take" }, "params": {} },
-    { "key": "feather", "name": { "zh-CN": "羽毛", "en": "Feather" }, "params": { "item": "minecraft:feather" } }
+    { "key": "matte", "name": { "zh-CN": "弱棱长转", "en": "Long matte turn" }, "params": { "turn": 90, "rim": 0.15 } },
+    { "key": "feather", "name": { "zh-CN": "原色羽毛", "en": "Natural feather" }, "params": { "item": "minecraft:feather", "tint": false } }
   ],
   "defaultOutput": { "width": 1920, "height": 1080, "fps": 60 }
 }

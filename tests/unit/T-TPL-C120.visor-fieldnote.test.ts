@@ -7,6 +7,11 @@ import { SEG, pose, CUES, letterOffset, letterScale } from '../../packages/templ
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/visor-fieldnote/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C120-1 空图也由方盒轨迹控制，先过冲再回落', () => {
+  for (const [i, frame] of [9, 16, 24].entries()) {
+    expect(letterScale(frame - .51, i, frame - 1)).toBe(0);
+    expect(letterScale(frame, i, frame)).toBeGreaterThan(0);
+    expect(letterScale(frame + .25, i, frame)).toBeGreaterThan(letterScale(frame, i, frame));
+  }
   expect(letterScale(9, 0)).toBeCloseTo(0.2);
   expect(letterScale(15, 1)).toBe(0);
   expect(letterScale(16, 1)).toBeGreaterThan(0);
@@ -46,7 +51,10 @@ it('T-TPL-C120-3 两种语言加载两组预设，参数可保存，默认 225 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(225);
+    // 引擎包含 t = 0 和时长终点，224 个间隔实际输出 225 帧。
+    const duration = Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration);
+    expect(duration * 60).toBeCloseTo(224, 9);
+    expect(Math.ceil(duration * 60 - 1e-6) + 1).toBe(225);
   }
 });
 
@@ -76,4 +84,20 @@ it('T-TPL-C120-5 窄条与过冲时的左缘、各字横移、收口宽度独立
   expect(letterOffset(16, 0)).toBe(0);
   const p = pose(220, 18);
   expect((p.right - p.left) * p.scale).toBeCloseTo(91.74, 2);
+});
+
+it('T-TPL-C120-6 默认时间与参考逐帧同号，图窗下棱和双眼分开移动，末帧全空', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  for (let f = 0; f <= 224; f++) {
+    const at = refFrameAt(f / 60, win, SEG);
+    expect(at).toBeCloseTo(f, 8);
+    expect(pose(at, 18).visible).toBe(f >= 4 && f <= 223);
+  }
+  expect([7, 15, 26, 40, 60, 80].map(f => pose(f, 18).right - 1)).toEqual([70, 147, 223, 266, 293, 301]);
+  expect(pose(15, 18).depth).toBe(22.5);
+  expect(pose(15, 18).lift + pose(15, 18).drop).toBeCloseTo(77.25);
+  expect(pose(80, 18).depth).toBe(16.6);
+  expect(pose(223, 18).scale).toBeCloseTo(.075, 6);
+  expect(pose(224, 18).scale).toBe(0);
 });

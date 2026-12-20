@@ -71,3 +71,16 @@ it('T-TPL-C187-4 入口灰底先到，标题后停，乱序回取、改时长和
     for (const t of [0, win.duration]) expect(positionAt(refFrameAt(t, win, SEG)).panel).toBe(1080);
   }
 });
+
+it('T-TPL-C187-5 入口和出口空场不漏快门薄边，结果角标与火焰分开标定', () => {
+  for (const frame of [3, 239, 246]) {
+    for (const delta of [-.49, 0, .49]) expect(positionAt(frame + delta).panel).toBe(1080);
+  }
+  expect(positionAt(224.49).panel).toBe(0);
+  expect(positionAt(232).panel / 3).toBeCloseTo(268.333, 3);
+  expect(SLOTS[2].bottom).toBe(63.25);
+  expect(sample(117).fireAlpha).toBeCloseTo(.52);
+  expect(sample(118).fireAlpha).toBe(0);
+  expect(sample(119.2).result).toBeLessThan(.32);
+  expect(sample(119.8).result).toBeGreaterThan(.7);
+});

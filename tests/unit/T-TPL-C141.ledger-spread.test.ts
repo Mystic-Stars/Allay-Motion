@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { bookAt, fanAt, fanEdgeAt, impressionAt, letterAt, metricsMode, pageCenter, projection, rowAt, SEG, SHEETS, TITLES } from '../../packages/templates/ledger-spread/src/layout';
+import { bookAt, exhibitAt, exhibitLayout, fanAt, fanEdgeAt, impressionAt, letterAt, metricsMode, pageCenter, projection, rowAt, SEG, SHEETS, TITLES } from '../../packages/templates/ledger-spread/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/ledger-spread/manifest.json', import.meta.url), 'utf8')));
 const params = manifest.params!;
@@ -105,4 +105,28 @@ it('T-TPL-C141-6 扇页落稳后外缘复平，标题分两拍从聚拢到展开
   expect(subtitle(305, 3)).toEqual({ alpha: 1, offset: 0, spread: 1, scale: 1 });
   expect(letterAt(17, 0, 1, false).alpha).toBe(0);
   expect(letterAt(125, 31, 32, false).alpha).toBe(1);
+});
+
+it('T-TPL-C141-8 三次越脊后展品分别在 101、287、463 帧露出，缩放不依赖播放顺序', () => {
+  const starts = [101, 287, 463];
+  const ids = ['minecraft:diamond_pickaxe', 'minecraft:mace', 'minecraft:mace'];
+  for (const locale of ['zh-CN', 'en']) {
+    const standard = applyPreset(params, manifest.presets![0]!, { locale });
+    expect([standard.item1, standard.item2, standard.item3]).toEqual(ids);
+    expect(standard.item).toBe('minecraft:book');
+  }
+  for (const [i, f] of starts.entries()) {
+    const first = exhibitAt(f, i);
+    expect(exhibitAt(f - 1, i)).toEqual({ size: 0, stain: 0 });
+    expect(first.size).toBeGreaterThan(0);
+    expect(exhibitAt(f + 1, i).size).toBeGreaterThan(first.size);
+    expect(exhibitAt(f + 80, i)).toEqual({ size: 1, stain: 1 });
+    expect(exhibitAt(f, i)).toEqual(first);
+  }
+  const middle = exhibitLayout(1, ids[1]!);
+  const last = exhibitLayout(2, ids[2]!);
+  expect(middle.angle).toBeCloseTo(.705);
+  expect(last.width).toBeGreaterThan(middle.width);
+  expect(last.height).toBeLessThan(middle.height);
+  expect(exhibitLayout(2, 'minecraft:apple')).toMatchObject({ angle: 0, tint: null, width: 186, height: 186 });
 });

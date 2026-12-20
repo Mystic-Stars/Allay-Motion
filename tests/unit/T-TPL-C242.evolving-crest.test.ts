@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { hexBreaks, hexPoint, popScale, poseAt, SEG, shardAt } from '../../packages/templates/evolving-crest/src/layout';
+import { digitStretch, segmentInk, hexBreaks, hexPoint, popScale, poseAt, SEG, shardAt } from '../../packages/templates/evolving-crest/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -71,5 +71,35 @@ describe('T-TPL-C242 等级徽记', () => {
       expect(poseAt(0, w).visible).toBe(false);
       expect(poseAt(w.duration, w).visible).toBe(false);
     }
+  });
+
+  it('T-TPL-C242-5 按默认秒数直接取第 0–569 帧，空拍和漂移均未裁短', () => {
+    const d = defaultParams(defs, { locale: 'en' });
+    const w = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+    expect(Math.round(w.duration * 60) + 1).toBe(570);
+    const frame = (i: number) => poseAt(i / 60, w);
+    for (const i of [0, 8, 550, 551, 568, 569]) expect(frame(i).visible).toBe(false);
+    for (const i of [9, 24, 170, 311, 335, 499, 549]) expect(frame(i).frame).toBeCloseTo(i, 8);
+    expect(frame(70).x).toBeLessThan(-4);
+    expect(frame(178).x).toBeCloseTo(5.85);
+    expect(frame(338).y).toBeCloseTo(-15);
+    expect(frame(169).fill).toBe(frame(170).fill);
+    expect(frame(171).fill).toBeGreaterThan(frame(170).fill);
+  });
+
+  it('T-TPL-C242-6 开场按位拉伸，311 帧剥落，升级后第四位在 360 帧归位', () => {
+    expect(digitStretch(0, 14, true)).toBe(0);
+    expect(digitStretch(0, 15, true)).toBeGreaterThan(0);
+    expect(digitStretch(3, 24, true)).toBe(0);
+    expect(digitStretch(3, 25, true)).toBeGreaterThan(0);
+    expect(shardAt(.75, 310).on).toBe(true);
+    expect(shardAt(.75, 311).on).toBe(false);
+    expect(digitStretch(0, 334, false)).toBe(0);
+    expect(digitStretch(0, 335, false)).toBeGreaterThan(1);
+    expect(digitStretch(3, 360, false)).toBe(1);
+    expect(segmentInk(0, 3, 4)).toBe(false);
+    expect(segmentInk(2, 3, 4)).toBe(true);
+    expect(segmentInk(1, 0, 9)).toBe(false);
+    expect(segmentInk(1, 0, 1)).toBe(true);
   });
 });

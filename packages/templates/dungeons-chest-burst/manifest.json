@@ -1,0 +1,71 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-chest-burst",
+  "version": "1.0.0",
+  "name": { "zh-CN": "开宝箱", "en": "Chest Burst" },
+  "description": { "zh-CN": "《我的世界：地下城》风格的宝箱在俯视镜头下抖动开盖，物品跃出，光从箱口铺满画面后收回。", "en": "A Minecraft Dungeons style chest rattles and opens in a top-down view. Loot arcs out as light fills the frame and draws back." },
+  "license": "GPL-3.0-only",
+  "category": "transition",
+  "tags": ["dungeons", "items", "particles", "chest", "shader"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "宝箱与掉落物", "en": "Chest and loot" } },
+    { "key": "motion", "label": { "zh-CN": "光效", "en": "Light" } },
+    { "key": "layout", "label": { "zh-CN": "位置与地面", "en": "Placement and ground" }, "collapsed": true },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } },
+    { "key": "sound", "label": { "zh-CN": "音效", "en": "Sound" }, "collapsed": true }
+  ],
+  "params": [
+    { "key": "generation", "type": "enum", "label": { "zh-CN": "代际", "en": "Generation" }, "group": "content", "default": "1", "options": [
+      { "value": "1", "label": { "zh-CN": "一代", "en": "First" } },
+      { "value": "2", "label": { "zh-CN": "二代（试排）", "en": "Second (draft)" } }
+    ] },
+    { "key": "chest", "type": "enum", "label": { "zh-CN": "箱子种类", "en": "Chest type" }, "group": "content", "default": "normal", "hint": { "zh-CN": "普通箱发出金光，补给箱发出薄荷绿光，黑曜石箱发出紫光。", "en": "Regular chests glow gold, supply chests glow mint green, and obsidian chests glow violet." }, "options": [
+      { "value": "normal", "label": { "zh-CN": "普通箱", "en": "Regular" } },
+      { "value": "supply", "label": { "zh-CN": "补给箱", "en": "Supply" } },
+      { "value": "obsidian", "label": { "zh-CN": "黑曜石箱", "en": "Obsidian" } }
+    ] },
+    { "key": "items", "type": "text", "label": { "zh-CN": "喷出的物品", "en": "Loot" }, "group": "content", "default": { "zh-CN": "minecraft:emerald\nminecraft:diamond_sword\nminecraft:gold_ingot", "en": "minecraft:emerald\nminecraft:diamond_sword\nminecraft:gold_ingot" }, "maxLength": 1300, "multiline": true, "hint": { "zh-CN": "最多五个物品 ID，按从左到右排列。用换行或逗号分隔，留空只出光。", "en": "Enter up to five item IDs from left to right, separated by line breaks or commas. Clear the list for light alone." } },
+    { "key": "showLabel", "type": "boolean", "label": { "zh-CN": "显示奖励标题", "en": "Show loot caption" }, "group": "content", "default": false },
+    { "key": "label", "type": "text", "label": { "zh-CN": "奖励标题", "en": "Loot caption" }, "group": "content", "default": { "zh-CN": "战利品", "en": "Loot" }, "maxLength": 48, "visibleWhen": { "key": "showLabel", "equals": true } },
+    { "key": "font", "type": "font", "label": { "zh-CN": "标题字体", "en": "Caption font" }, "group": "content", "default": { "family": "embedded:sans", "bold": true, "outline": "#382132" }, "visibleWhen": { "key": "showLabel", "equals": true } },
+    { "key": "fill", "type": "color", "label": { "zh-CN": "满屏光底色", "en": "Burst fill" }, "group": "motion", "default": "#E87927", "palette": "dye", "hint": { "zh-CN": "控制铺满时的底色，箱口和光束的颜色跟随箱子种类。", "en": "Sets the background at the cut. The chest type controls the light at the opening and the beams." } },
+    { "key": "particles", "type": "boolean", "label": { "zh-CN": "光屑", "en": "Sparks" }, "group": "motion", "default": true },
+    { "key": "seed", "type": "seed", "label": { "zh-CN": "光屑种子", "en": "Spark seed" }, "group": "motion", "default": 18, "visibleWhen": { "key": "particles", "equals": true } },
+    { "key": "anchor", "type": "enum", "label": { "zh-CN": "画面位置", "en": "Placement" }, "group": "layout", "default": "center", "options": [
+      { "value": "topLeft", "label": { "zh-CN": "左上", "en": "Top left" } },
+      { "value": "top", "label": { "zh-CN": "上方", "en": "Top" } },
+      { "value": "topRight", "label": { "zh-CN": "右上", "en": "Top right" } },
+      { "value": "left", "label": { "zh-CN": "左侧", "en": "Left" } },
+      { "value": "center", "label": { "zh-CN": "中央", "en": "Center" } },
+      { "value": "right", "label": { "zh-CN": "右侧", "en": "Right" } },
+      { "value": "bottomLeft", "label": { "zh-CN": "左下", "en": "Bottom left" } },
+      { "value": "bottom", "label": { "zh-CN": "下方", "en": "Bottom" } },
+      { "value": "bottomRight", "label": { "zh-CN": "右下", "en": "Bottom right" } }
+    ] },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "主体缩放", "en": "Subject scale" }, "group": "layout", "default": 1.22, "min": 0.4, "max": 2.6, "step": 0.01, "unit": "×", "ui": "slider" },
+    { "key": "margin", "type": "number", "label": { "zh-CN": "边距", "en": "Margin" }, "group": "layout", "default": 36, "min": 0, "max": 180, "step": 1, "unit": "px", "ui": "slider" },
+    { "key": "showFloor", "type": "boolean", "label": { "zh-CN": "显示地面结构", "en": "Show ground structure" }, "group": "layout", "default": false },
+    { "key": "structure", "type": "structure", "label": { "zh-CN": "地面结构", "en": "Ground structure" }, "group": "layout", "default": "minecraft:trial_chambers/chamber/chamber_1", "allowImport": true, "visibleWhen": { "key": "showFloor", "equals": true }, "hint": { "zh-CN": "箱底对齐结构顶部中心，适合平顶小平台。资源缺失时保留接触阴影。", "en": "The chest rests at the top center of the structure. Choose a small flat platform. The contact shadow remains if the structure is missing." } },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "抖动、开盖与喷光", "en": "Shake, open and burst" }, "group": "timing", "default": 1.5, "min": 0.45, "max": 6 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "满屏停留", "en": "Full coverage" }, "group": "timing", "default": 0.28, "min": 0, "max": 18, "hint": { "zh-CN": "剪辑点在停留中点，设为零时仍为剪辑留出前后各一帧。", "en": "The cut is halfway through the hold. Even at zero, one frame on either side stays covered." } },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "收光", "en": "Retract" }, "group": "timing", "default": 0.78, "min": 0.2, "max": 6 },
+    { "key": "openSound", "type": "sound", "label": { "zh-CN": "开盖声", "en": "Opening sound" }, "group": "sound", "default": "minecraft:block.chest.open" },
+    { "key": "volume", "type": "number", "label": { "zh-CN": "开盖音量", "en": "Opening volume" }, "group": "sound", "default": 0.8, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "openSound", "not": null } },
+    { "key": "burstSound", "type": "sound", "label": { "zh-CN": "喷光声", "en": "Burst sound" }, "group": "sound", "default": "minecraft:entity.experience_orb.pickup" },
+    { "key": "burstVolume", "type": "number", "label": { "zh-CN": "喷光音量", "en": "Burst volume" }, "group": "sound", "default": 0.52, "min": 0, "max": 1, "step": 0.01, "ui": "slider", "visibleWhen": { "key": "burstSound", "not": null } }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "开箱", "en": "Open" } },
+      { "param": "hold", "label": { "zh-CN": "铺满", "en": "Cover" } },
+      { "param": "outDuration", "label": { "zh-CN": "收光", "en": "Retract" } }
+    ]
+  },
+  "presets": [
+    { "key": "normal", "name": { "zh-CN": "一代 · 普通箱", "en": "First · Regular chest" }, "params": { "generation": "1", "chest": "normal", "fill": "#E87927" } },
+    { "key": "supply", "name": { "zh-CN": "一代 · 补给箱", "en": "First · Supply chest" }, "params": { "generation": "1", "chest": "supply", "fill": "#177B71", "items": "minecraft:bread\nminecraft:arrow", "inDuration": 1.15, "hold": 0.2 } },
+    { "key": "obsidian", "name": { "zh-CN": "一代 · 黑曜石箱", "en": "First · Obsidian chest" }, "params": { "generation": "1", "chest": "obsidian", "fill": "#41236F", "items": "minecraft:amethyst_shard\nminecraft:emerald\nminecraft:netherite_sword\nminecraft:diamond\nminecraft:enchanted_book", "inDuration": 1.85, "hold": 0.45 } },
+    { "key": "second", "name": { "zh-CN": "二代试排 · 金苹果", "en": "Second draft · Golden apple" }, "params": { "generation": "2", "chest": "supply", "items": "minecraft:arrow\nminecraft:golden_apple\nminecraft:bow", "fill": "#156277", "inDuration": 1.22, "outDuration": 0.53 } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "showLabel": true, "font": { "family": "embedded:uniform", "bold": true, "outline": "#382132" } } }
+  ]
+}

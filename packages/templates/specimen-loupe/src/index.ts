@@ -1,122 +1,104 @@
-// C183 整物放大窗 allay.builtin.specimen-loupe（docs/templates/specimen-loupe.md）。
-// 7 × 4 格同一种物品（默认原版不死图腾），每格染一种颜色，按行从左到右一个个冒出来、冲过头再回到原大；
-// 停着给观众看；退出时一个接一个先胀一下再收没。节奏按参考片逐帧量（见 layout.ts）。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
+// C183。每格在资源模型画完后调色，保留原有的材质组、侧壁和附魔层。
 import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { sampleCues } from '../../_lib/src/cues';
 import { bool, num, str } from '../../_lib/src/gui-kit';
+import { refDurations } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { CELL_DX, CELL_DY, CELL_X0, CELL_Y0, cellScale, COLS, ITEM_HEIGHT, popTime, ROWS, TINTS } from './layout';
+import { CENTRES_X, CENTRES_Y, cellExposure, TOTEM_SIZE, COLS, GRADES, popTime, ROWS, SEG, shrinkTime } from './layout';
 
-type Three = SetupContext['THREE'];
-type Object3D = InstanceType<Three['Object3D']>;
-type Material = InstanceType<Three['Material']>;
+const TOTEM = 'minecraft:totem_of_undying';
+type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 
-/** 物品图标里物体实际的高约占边长的 0.9（不死图腾上下各空一个像素） */
-const SPRITE_FILL = 0.9;
-
-/** 染色：按贴图的亮度乘上颜色（参考片每格是同一个物件的不同配色），贴图透明的地方丢掉 */
-const TINT_VERTEX = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-const TINT_FRAGMENT = /* glsl */ `
-uniform sampler2D map;
-uniform vec3 uTint;
-uniform float uBase;
-varying vec2 vUv;
-void main() {
-  vec4 c = texture2D(map, vUv);
-  if (c.a < 0.5) discard;
-  float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-  gl_FragColor = vec4(clamp(uTint * (l / uBase), 0.0, 1.0), c.a);
-}
-`;
-
-/**
- * 只替换有贴图的基础材质。物品模型可能按贴图分成多个材质组，不能用
- * 第一个材质的贴图覆盖整张网格；没有贴图的附魔或特效层也要继续由资源栈绘制。
- */
-function tintObject(
-  THREE: Three,
-  root: Object3D,
-  color: InstanceType<Three['Color']>,
-  own: Material[],
-) {
-  const tint = (source: Material): Material => {
-    if (!(source instanceof THREE.MeshBasicMaterial) || !source.map) return source;
-    const material = new THREE.ShaderMaterial({
-      uniforms: {
-        map: { value: source.map },
-        uTint: { value: new THREE.Vector3(color.r, color.g, color.b) },
-        uBase: { value: 0.55 },
-      },
-      vertexShader: TINT_VERTEX,
-      fragmentShader: TINT_FRAGMENT,
-      transparent: source.transparent,
-      side: source.side,
-      blending: source.blending,
-      depthTest: source.depthTest,
-      depthWrite: source.depthWrite,
-    });
-    own.push(material);
-    return material;
-  };
-
-  root.traverse((o: Object3D) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    o.material = Array.isArray(o.material)
-      ? o.material.map(tint)
-      : tint(o.material);
+// 灰阶系列仍保留绿色眼睛。裁切原版模型本身的眼部，随格子一起缩放。
+// 其他物品和带附加材质组的资源模型沿用整体调色。
+function eyeDetails(ctx: SetupContext, model: Object3D, opacity: number) {
+  if (opacity <= 0 || !(model instanceof ctx.THREE.Mesh) ||
+    !(model.material instanceof ctx.THREE.MeshBasicMaterial) || model.children.length) return [];
+  const source = model.material;
+  return [-7.5, 12.5].map(offset => {
+    const eye = model.clone();
+    const material = source.clone();
+    material.transparent = true;
+    material.opacity = opacity;
+    eye.material = material;
+    eye.renderOrder = 2;
+    const clip = ctx.clip(eye, { x: 0, y: 0, width: 0, height: 0 });
+    ctx.scene.add(eye);
+    return { eye, clip, offset, material, strength: opacity };
   });
 }
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
-    const { THREE, stage, scene, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 2.55), num(params.hold, 2.8), num(params.outDuration, 0.883));
-    const overshoot = num(params.overshoot, 0.07);
+    const { params, stage } = ctx;
+    const defaults = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, defaults.inDuration),
+      num(params.hold, defaults.hold), num(params.outDuration, defaults.outDuration));
+    const overshoot = num(params.overshoot, 0.085);
     const tint = bool(params.tint, true);
-    // 整个格子按 1920 × 1080 的参考画面排，按画幅等比缩小放下
-    const k = Math.min(stage.width / 1920, stage.height / 1080) * num(params.scale, 1);
-    const unit = (ITEM_HEIGHT / SPRITE_FILL) * k;
-    const handle = await ctx.resources.item(str(params.item, 'minecraft:totem_of_undying'));
-    const own: Material[] = [];
-    const cells: Object3D[] = [];
-    for (let j = 0; j < ROWS; j++) {
-      for (let i = 0; i < COLS; i++) {
-        const obj = handle.single();
-        obj.position.set((CELL_X0 + CELL_DX * i - 960) * k, (540 - (CELL_Y0 + CELL_DY * j)) * k, 0);
-        if (tint) {
-          const color = new THREE.Color(TINTS[j * COLS + i]!);
-          tintObject(THREE, obj, color, own);
-        }
-        obj.visible = false;
-        scene.add(obj);
-        cells.push(obj);
-      }
-    }
-
-    // 音效：每个冒出来时一次（同一种声音最多 12 个，均匀抽样）
+    const unit = Math.min(stage.width / 640, stage.height / 360) * num(params.scale, 1);
+    const id = str(params.item, TOTEM);
+    const resource = await ctx.resources.item(id);
+    const centreOffset = id === TOTEM ? 2.5 : 0;
+    const modelSize = id === TOTEM ? TOTEM_SIZE : 80;
+    const shadow = num(params.shadow, 0.19);
+    const cells = Array.from({ length: ROWS * COLS }, (_, i) => {
+      const x = (CENTRES_X[i % COLS]! - 320) * unit;
+      const y = (180 - CENTRES_Y[Math.floor(i / COLS)]!) * unit;
+      const model = resource.single({ view: 'gui' });
+      model.position.y = centreOffset * unit;
+      model.scale.setScalar(modelSize * unit);
+      const layer = ctx.compositions.create({ width: 86 * unit, height: 86 * unit });
+      layer.scene.add(model);
+      layer.object.position.set(x, y, 0);
+      layer.object.visible = false;
+      ctx.scene.add(layer.object);
+      const [hue, saturation, brightness, contrast] = GRADES[i]!;
+      layer.setEffects({
+        ...(tint ? { hue, saturation, brightness, contrast } : {}),
+        // 缩放和线性采样已经柔化轮廓，减少额外模糊，补足边缘外 1–4 像素的柔影。
+        blur: 0.42 * unit, shadow: shadow * (1 + .296 * (1 - shadow)), shadowRadius: 7.4 * unit,
+        shadowX: 0, shadowY: -0.35 * unit,
+      });
+      const opacity = [0.09, 0.14, 0.21, 0.65, 1][i - 23] ?? 0;
+      const eyes = tint && id === TOTEM ? eyeDetails(ctx, model, opacity) : [];
+      return { layer, x, y, eyes };
+    });
+    const gain = num(params.volume, 0.3);
+    const arrivals = cells.map((_, i) => popTime(win, i));
+    const departures = Array.from({ length: 7 }, (_, i) => shrinkTime(win, i));
     if (typeof params.sound === 'string') {
-      for (const at of sampleCues(cells.map((_, n) => popTime(win, n)))) ctx.audio.cue(params.sound, at, { gain: num(params.volume, 0.3) });
+      const times = params.sound === params.outSound ? [...arrivals, ...departures] : arrivals;
+      for (const time of sampleCues(times)) ctx.audio.cue(params.sound, time, { gain });
+    }
+    if (typeof params.outSound === 'string' && params.outSound !== params.sound) {
+      for (const time of departures) ctx.audio.cue(params.outSound, time, { gain });
     }
 
     return {
       duration: win.duration,
       cutTime: null,
       update(t: number) {
-        cells.forEach((obj, n) => {
-          const s = cellScale(t, win, n, overshoot);
-          obj.visible = s > 0;
-          if (s > 0) obj.scale.setScalar(unit * s);
+        cells.forEach(({ layer, x, y, eyes }, i) => {
+          const { scale, opacity } = cellExposure(t, win, i, overshoot);
+          layer.setOpacity?.(opacity);
+          layer.object.visible = scale > 0;
+          layer.object.scale.setScalar(scale);
+          const pixel = scale * unit;
+          for (const { eye, clip, offset, material, strength } of eyes) {
+            eye.visible = scale > 0;
+            material.opacity = strength * opacity;
+            eye.scale.setScalar(modelSize * pixel);
+            eye.position.set(x, y + centreOffset * pixel, 1);
+            clip.setRect(x + offset * pixel, y + 12.5 * pixel, 5 * pixel, 10 * pixel);
+          }
         });
       },
       dispose() {
-        for (const m of own) m.dispose();
+        for (const { layer, eyes } of cells) {
+          for (const { material } of eyes) material.dispose();
+          layer.dispose();
+        }
       },
     };
   },

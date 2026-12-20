@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.bench-test-report",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "工艺与测值对照", "en": "Bench Test Report" },
   "description": { "zh-CN": "紫色林间展示成品。九格配方依次填入，滑出后分两行显示说明与可选读数。", "en": "Show an item against a violet forest. Nine ingredients appear in sequence before the grid slides away to reveal two notes and optional readings." },
   "license": "MIT",
@@ -41,6 +41,13 @@
       "label": { "zh-CN": "展示物品", "en": "Display item" },
       "group": "content",
       "default": "minecraft:bow"
+    },
+    {
+      "key": "polishedBow",
+      "type": "boolean",
+      "label": { "zh-CN": "弓身蓝紫染色", "en": "Indigo bow finish" },
+      "group": "look",
+      "default": true
     },
     {
       "key": "tag",

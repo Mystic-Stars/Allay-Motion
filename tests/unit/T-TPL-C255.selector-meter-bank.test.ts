@@ -7,7 +7,7 @@ import template from '../../packages/templates/selector-meter-bank/src/index';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, aperture, badgeAt, cardStep, carousel, descriptionAt, dial, gauge, order, pointerInset, positionAt } from '../../packages/templates/selector-meter-bank/src/layout';
+import { SEG, aperture, badgeAt, cardStep, carousel, descriptionAt, dial, gauge, order, panelAt, pointerInset, positionAt } from '../../packages/templates/selector-meter-bank/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/selector-meter-bank/manifest.json', import.meta.url), 'utf8')));
 
@@ -116,5 +116,18 @@ it('T-TPL-C255-5 实际换格时两个读数可见，倒拖可恢复，未改参
       expect(labels.sort()).toEqual(select ? [`A ${10 * active}`, `B ${10 * active + 5}`] : []);
     }
     instance.dispose?.();
+  }
+});
+
+it('T-TPL-C255-8 过格加速时跟随橙卡实测中轴，开合基线和片尾同步', () => {
+  expect([68, 69, 70, 71, 72, 73, 74].map(f => carousel(f).center))
+    .toEqual([171, 177.5, 185.5, 196.5, 207, 219.5, 229.5]);
+  expect(aperture(7, 1)).toBe(8);
+  expect(panelAt(55, false, 0).y).toBe(174.5);
+  expect(panelAt(55, true, 0).y).toBe(177);
+  expect(panelAt(55, false, 0, 0).y).toBe(177);
+  expect(panelAt(198, true, 1)).toEqual({ y: 175, dx: 1, height: 0 });
+  for (const [f, y] of [[239, 61.5], [246, 130.5], [250, 214.5], [253, 320.5], [254, 347.5]] as const) {
+    expect(panelAt(f, true, 1).y + dial(f, 2).drop - 319 / 2).toBeCloseTo(y);
   }
 });

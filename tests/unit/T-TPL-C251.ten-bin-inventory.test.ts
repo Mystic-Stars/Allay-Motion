@@ -72,3 +72,19 @@ describe('T-TPL-C251 / C252 两张卡的不同', () => {
     expect(D252.nametag).not.toBeNull();
   });
 });
+
+it('T-TPL-C251-4 实拍前导与尾空场不裁掉，362 帧逐帧对时', async () => {
+  const { boardAt, captionCount, contentAt, letterAt } = await import('../../packages/templates/ten-bin-inventory/src/motion');
+  const d = defaultParams(load('ten-bin-inventory').params!, { locale: 'en' });
+  expect([d.inDuration, d.hold, d.outDuration]).toEqual(D251.durations);
+  const win = overlayWindows(60, ...D251.durations);
+  const at = (n: number) => boardAt(n / 60, win, 60);
+  expect(Math.round(win.duration * 60) + 1).toBe(362);
+  for (let i = 0; i < 362; i++) expect(at(i).f).toBeCloseTo(i, 7);
+  expect([0, 17, 18, 346, 347, 361].map(i => at(i).visible)).toEqual([false, false, true, true, false, false]);
+  expect(at(332).radius / 3).toBeCloseTo(286.2);
+  expect(at(318).zoom).toBeCloseTo(1.062);
+  expect([24, 25].map(i => letterAt(i, 0).visible)).toEqual([false, true]);
+  expect([29, 30, 56].map(i => captionCount(i, 27))).toEqual([0, 4, 27]);
+  expect([45, 46, 47].map(i => contentAt(i, 2) > 0)).toEqual([false, true, true]);
+});

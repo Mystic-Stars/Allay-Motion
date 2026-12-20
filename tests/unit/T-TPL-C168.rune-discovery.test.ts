@@ -35,7 +35,9 @@ it('T-TPL-C168-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(328);
+      expect([Number(p.inDuration), Number(p.hold), Number(p.outDuration)])
+        .toEqual([85, 187, 55].map(frames => frames / 60));
+      expect(Math.ceil((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60 - 1e-6) + 1).toBe(328);
     }
   }
 });
@@ -44,4 +46,22 @@ it('T-TPL-C168-4 拉长停留后音画仍同步，倒序跳帧得到相同姿态
   const frames = CUES.flatMap(f => [f - 1, f, f + 1]);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect(frames.map(f => pose(f))).toEqual([...frames].reverse().map(f => pose(f)).reverse());
+});
+
+it('T-TPL-C168-5 线光首帧、上下字碎片和片尾按实际帧号对齐', () => {
+  const w = overlayWindows(60, 85 / 60, 187 / 60, 55 / 60);
+  expect(w.duration * 60).toBeCloseTo(327, 8);
+  for (const f of [18, 19, 27, 30, 85, 272, 315, 326, 327]) {
+    expect(refFrameAt(f / 60, w, SEG)).toBeCloseTo(f, 8);
+  }
+  expect(pose(18.49)).toMatchObject({ span: 0, beamAlpha: 0 });
+  expect(pose(19)).toMatchObject({ span: 22, beamAlpha: .33 });
+  expect(pose(22).beamAlpha).toBe(1);
+  expect(pose(26).bottom).toBe(0);
+  expect(pose(27).bottom).toBeGreaterThan(0);
+  expect(pose(29).top).toBe(0);
+  expect(pose(30).top).toBeGreaterThan(0);
+  for (let f = 273; f <= 327; f++) expect(pose(f).fade).toBeLessThan(pose(f - 1).fade);
+  expect(pose(326).fade).toBeCloseTo(.018, 6);
+  expect(pose(327).fade).toBe(0);
 });

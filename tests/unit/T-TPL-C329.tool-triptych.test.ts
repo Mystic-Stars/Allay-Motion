@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
+import type { SetupContext } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/tool-triptych/src/index';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose } from '../../packages/templates/tool-triptych/src/layout';
+import { frameCount } from '../../packages/engine/src/frames';
+import { CUES, SEG, TOOL_FIT, pose, sweepAt, triptychDuration } from '../../packages/templates/tool-triptych/src/layout';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/tool-triptych/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C329-1 圆幕半径先扩后收', () => {
   for (const [f, r] of [[10, 48.5], [20, 164.2], [30, 275.5], [40, 333.7], [175, 364.1], [182, 319.5], [190, 198.3], [194, 85], [195, 62]] as const) {
@@ -77,4 +82,50 @@ it('T-TPL-C329-6 主副标题从右收字，左沿同时向中间移动', () => 
   expect(pose(185)).toMatchObject({ titleLeft: 267, tagLeft: 300 });
   expect(pose(190).title).toBeCloseTo(1 / 7);
   expect(pose(193).title).toBe(0);
+});
+
+it('T-TPL-C329-7 F199 空场计入 200 帧，三栏斜扫高光按实测顺序经过中心', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const playback = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+  expect(frameCount(triptychDuration(playback), 60)).toBe(200);
+  expect(pose(198).opacity).toBeGreaterThan(0);
+  expect(pose(199).opacity).toBe(0);
+  for (const [i, f] of [117, 131, 136].entries()) {
+    expect(sweepAt(f - 1, i)).toBeLessThan(0);
+    expect(sweepAt(f, i)).toBe(0);
+    expect(sweepAt(f + 1, i)).toBeGreaterThan(0);
+    expect(sweepAt(175, i)).toBeGreaterThan(220);
+  }
+  expect(TOOL_FIT[1].x).toBe(-19);
+  expect(TOOL_FIT[2].width * 125).toBeCloseTo(99, 0);
+});
+
+it('T-TPL-C329-8 实例输出 200 帧，末帧整个快门内无可见图层，回跳后光带恢复', async () => {
+  const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+  const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+  const scene = new THREE.Scene();
+  const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const instance = await template.setup({
+    THREE, params, scene,
+    stage: { width: 1920, height: 1080, aspect: 16 / 9, fps: 60, pixelScale: 1 },
+    resources: { item: async () => ({ single: () => new THREE.Group() }) },
+    audio: { cue() {} },
+  } as unknown as SetupContext);
+  expect(frameCount(instance.duration, 60)).toBe(200);
+  const fog = scene.children.find(o => o.renderOrder === 500);
+  if (!(fog instanceof THREE.Mesh && fog.material instanceof THREE.ShaderMaterial)) throw new Error('缺少前景光带');
+  const sweeps = fog.material.uniforms.sweeps!.value as Float32Array;
+  instance.update(131 / 60);
+  const first = Array.from(sweeps);
+  expect(first[1]).toBe(0);
+  instance.update(198 / 60);
+  expect(fog.visible).toBe(true);
+  for (const f of [0, .24, 198.76, 199]) {
+    instance.update(f / 60);
+    expect(scene.children.some(o => o.visible)).toBe(false);
+  }
+  instance.update(131 / 60);
+  expect(Array.from(sweeps)).toEqual(first);
+  expect(fog.visible).toBe(true);
+  instance.dispose?.();
 });

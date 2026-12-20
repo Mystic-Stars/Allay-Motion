@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.item-merge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "物品汇流",
     "en": "Item merge"
   },
   "description": {
-    "zh-CN": "一件物品在正中弹出来，往左让出位置，“+”和第二件物品先后从右边弹着滑进来排成一道算式；接着算式一下子没了，正中换成一只充能苦力怕长出来，最后收成一点。",
-    "en": "An item pops out in the centre and slides left as a plus sign and a second item pop in from the right to form an equation; then the equation vanishes and a charged creeper grows in its place, finally shrinking away."
+    "zh-CN": "火药弹出并左移，加号、三叉戟依次入场。算式切换为逐渐放大的充能苦力怕，电流绕身滚动，最后迅速收小。",
+    "en": "Gunpowder pops up and slides left as a plus sign and a trident appear. The equation gives way to a charged creeper that grows, crackles with energy and shrinks away."
   },
   "license": "MIT",
   "category": "overlay",
@@ -58,8 +58,8 @@
       "group": "content",
       "default": "minecraft:gunpowder",
       "hint": {
-        "zh-CN": "第一件按圆的图标摆，第二件按斜着画的长物品摆",
-        "en": "The first slot is laid out for a round icon, the second for a long diagonal item"
+        "zh-CN": "默认火药按参考色染成绿色，可调颜色。替换物品使用自身颜色。",
+        "en": "The default gunpowder has an adjustable green tint. Other items keep their own colors."
       }
     },
     {
@@ -94,8 +94,8 @@
         "en": "Scale"
       },
       "hint": {
-        "zh-CN": "1 时第一件约为画高的 27%，苦力怕约为画高的 62%",
-        "en": "At 1 the first item is about 27% and the creeper about 62% of the frame height"
+        "zh-CN": "等比调整算式和充能实体",
+        "en": "Scales both the equation and the charged mob"
       },
       "group": "look",
       "default": 1,
@@ -105,6 +105,41 @@
       "ui": "slider"
     },
     {
+      "key": "yaw",
+      "type": "angle",
+      "label": {
+        "zh-CN": "侧转角度",
+        "en": "Side angle"
+      },
+      "group": "look",
+      "default": 0,
+      "snap": 5
+    },
+    {
+      "key": "powderColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "火药颜色",
+        "en": "Gunpowder color"
+      },
+      "group": "look",
+      "default": "#18CD11",
+      "visibleWhen": {
+        "key": "item1",
+        "equals": "minecraft:gunpowder"
+      }
+    },
+    {
+      "key": "chargeColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "电流颜色",
+        "en": "Charge color"
+      },
+      "group": "look",
+      "default": "#B2EEFF"
+    },
+    {
       "key": "thickness",
       "type": "number",
       "label": {
@@ -112,8 +147,8 @@
         "en": "Thickness"
       },
       "hint": {
-        "zh-CN": "按物品原来厚度的倍数",
-        "en": "As a multiple of the item's own thickness"
+        "zh-CN": "侧转时可见，按物品原来的厚度调整",
+        "en": "Scales the original depth, visible from the side"
       },
       "group": "look",
       "default": 2,
@@ -130,7 +165,7 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0.3,
+      "default": 0.4,
       "min": 0,
       "max": 1,
       "step": 0.05,
@@ -144,7 +179,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 2.8,
+      "default": 2.8333333333333335,
       "min": 0.2,
       "max": 3
     },
@@ -160,7 +195,7 @@
         "en": "How long the creeper stays (including growing in)"
       },
       "group": "timing",
-      "default": 1.825,
+      "default": 1.75,
       "min": 0.2,
       "max": 12
     },
@@ -172,7 +207,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.208,
+      "default": 0.31666666666666665,
       "min": 0.2,
       "max": 3
     },

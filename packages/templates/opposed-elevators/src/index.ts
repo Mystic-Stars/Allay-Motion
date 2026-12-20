@@ -1,40 +1,65 @@
-// C218 对向升降 allay.builtin.opposed-elevators（docs/templates/opposed-elevators.md）。
-// 三件物品从画面下边先后斜着升上来，到顶后一边摆正一边慢慢落下去，再先后沉出画面下边。
-// 右下各有一层淡淡的投影。轨迹按参考片逐帧量（见 layout.ts）。
-// 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
-import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
-import { num } from '../../_lib/src/gui-kit';
-import { multiItems } from '../../_lib/src/multi-item';
+import type { Composition, CompositionEffects, SetupContext, TemplateModule } from '@allay/template-sdk';
+import { num, str } from '../../_lib/src/gui-kit';
+import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { SEG, TRACKS, UNIT_RATIO } from './layout';
+import { flight, layout, SEG, SLOTS } from './layout';
+
+const DEG = Math.PI / 180;
+
+// r1 以第 38–83 帧无边缘的色块校准。仅校正原演示的物品，替换后保留其本色。
+function grade(id: string): CompositionEffects {
+  if (id === 'minecraft:gold_ingot') return { brightness: -0.014, contrast: 0.049, hue: 2.1, saturation: -0.086 };
+  if (id === 'minecraft:diamond') return { brightness: 0.022, contrast: 0.026, hue: -5.9, saturation: -0.051 };
+  return { brightness: id === 'minecraft:iron_ingot' ? -0.002 : 0 };
+}
 
 const template: TemplateModule = {
-  async setup(ctx: SetupContext): Promise<TemplateInstance> {
-    const { stage, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 0.558), num(params.hold, 1.233), num(params.outDuration, 0.458));
-    const items = await multiItems(ctx, {
-      slots: [
-        { param: 'item1', fallback: 'minecraft:gold_ingot', spriteTilt: 0 },
-        { param: 'item2', fallback: 'minecraft:diamond', spriteTilt: 0 },
-        { param: 'item3', fallback: 'minecraft:iron_ingot', spriteTilt: 0 },
-      ],
-      tracks: TRACKS,
-      seg: SEG,
-      unitRatio: UNIT_RATIO,
-      thickness: 2,
-      shadow: 0.3,
-    });
+  async setup(ctx: SetupContext) {
+    const { params, stage, THREE } = ctx;
+    const defaults = refDurations(SEG);
+    const win = overlayWindows(stage.fps, num(params.inDuration, defaults.inDuration), num(params.hold, defaults.hold), num(params.outDuration, defaults.outDuration));
+    const { unit, side } = layout(stage.width, stage.height, num(params.scale, 1));
+    const yaw = num(params.yaw, 0) * DEG;
+    const offset = side * 0.0424;
+    const layers: { layer: Composition; pivot: InstanceType<SetupContext['THREE']['Group']>; delay: number }[] = [];
+    for (const [i, slot] of SLOTS.entries()) {
+      const id = str(params[`item${i + 1}`], slot.id).trim();
+      if (!id) continue;
+      const handle = await ctx.resources.item(id);
+      const object = handle.single({ view: 'model' });
+      const pivot = new THREE.Group();
+      object.rotation.y = yaw;
+      if (handle.kind === 'item') object.scale.z = num(params.thickness, 2);
+      pivot.scale.setScalar(side);
+      pivot.add(object);
 
-    if (typeof params.sound === 'string') for (const at of items.appearTimes(win)) ctx.audio.cue(params.sound, at, { gain: num(params.volume, 0.4) });
+      // 每件独立投影，保持右下方向。画布取整到偶数像素，转动时中心不漂移。
+      const extent = handle.kind === 'item' ? 1.62 : 1.86;
+      const size = 2 * Math.ceil(side * extent * stage.pixelScale / 2) / stage.pixelScale;
+      const layer = ctx.compositions.create({ width: size, height: size });
+      layer.scene.add(pivot);
+      layer.setEffects({ ...grade(id), shadow: num(params.shadow, 0.4), shadowX: offset, shadowY: -offset, shadowRadius: 0 });
+      layer.object.position.x = (slot.x - 320) * unit;
+      ctx.scene.add(layer.object);
+      layers.push({ layer, pivot, delay: slot.delay });
+      if (typeof params.sound === 'string') ctx.audio.cue(params.sound, timeAtRef(slot.enter, win, SEG), { gain: num(params.volume, 0.4) });
+    }
 
     return {
       duration: win.duration,
       cutTime: null,
       update(t: number) {
-        items.update(t, win);
+        const frame = refFrameAt(t, win, SEG);
+        for (const { layer, pivot, delay } of layers) {
+          const pose = flight(frame - delay);
+          layer.object.visible = pose !== null && t > win.in.start && t < win.out.end;
+          if (!pose) continue;
+          layer.object.position.y = (180 - pose.y) * stage.height / 360;
+          pivot.rotation.z = -pose.tilt * DEG;
+        }
       },
       dispose() {
-        items.dispose();
+        for (const { layer } of layers) layer.dispose();
       },
     };
   },

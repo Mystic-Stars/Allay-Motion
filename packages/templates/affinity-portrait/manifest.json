@@ -1,0 +1,388 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.affinity-portrait",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "亲和属性像",
+    "en": "Affinity Portrait"
+  },
+  "description": {
+    "zh-CN": "紫雾中玩家踏步，左侧立剑，右侧卷轴展开六行说明。",
+    "en": "A walking player between an upright sword and an unfurling six-line scroll in violet mist."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": [
+    "player",
+    "overlay"
+  ],
+  "groups": [
+    {
+      "key": "content",
+      "label": {
+        "zh-CN": "内容",
+        "en": "Content"
+      }
+    },
+    {
+      "key": "look",
+      "label": {
+        "zh-CN": "外观",
+        "en": "Look"
+      }
+    },
+    {
+      "key": "timing",
+      "label": {
+        "zh-CN": "时间",
+        "en": "Timing"
+      }
+    },
+    {
+      "key": "sound",
+      "label": {
+        "zh-CN": "声音",
+        "en": "Sound"
+      },
+      "collapsed": true
+    }
+  ],
+  "params": [
+    {
+      "key": "skin",
+      "type": "skin",
+      "label": {
+        "zh-CN": "玩家皮肤",
+        "en": "Player skin"
+      },
+      "group": "content",
+      "default": {
+        "source": "default",
+        "model": "wide"
+      }
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {
+        "zh-CN": "物品 1",
+        "en": "Item 1"
+      },
+      "group": "content",
+      "default": "minecraft:diamond_sword"
+    },
+    {
+      "key": "glint",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "附魔光",
+        "en": "Glint"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": {
+        "zh-CN": "标题",
+        "en": "Title"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "元素之力",
+        "en": "ELEMENTAL"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "subtitle",
+      "type": "text",
+      "label": {
+        "zh-CN": "副标题",
+        "en": "Subtitle"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "卷轴记录",
+        "en": "SCROLL TEXT"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line1",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 1",
+        "en": "Line 1"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "紫光越过山岭，",
+        "en": "A violet glow"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line2",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 2",
+        "en": "Line 2"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "照亮林间的路。",
+        "en": "lights the trail."
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line3",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 3",
+        "en": "Line 3"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "旅人带着长剑，",
+        "en": "With sword in"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line4",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 4",
+        "en": "Line 4"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "从古老的遗迹",
+        "en": "hand, a traveller"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line5",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 5",
+        "en": "Line 5"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "踏上寻找星火",
+        "en": "sets out to find"
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "line6",
+      "type": "text",
+      "label": {
+        "zh-CN": "介绍行 6",
+        "en": "Line 6"
+      },
+      "group": "content",
+      "default": {
+        "zh-CN": "的旅途。",
+        "en": "the lost spark."
+      },
+      "maxLength": 48
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": {
+        "zh-CN": "字体",
+        "en": "Font"
+      },
+      "group": "look",
+      "default": {
+        "family": "minecraft:default"
+      }
+    },
+    {
+      "key": "titleColor",
+      "type": "color",
+      "label": {
+        "zh-CN": "标题色",
+        "en": "Title color"
+      },
+      "group": "look",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": {
+        "zh-CN": "强调色",
+        "en": "Accent"
+      },
+      "group": "look",
+      "default": "#B279FF"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
+    },
+    {
+      "key": "density",
+      "type": "number",
+      "label": {
+        "zh-CN": "紫雾背景不透明度",
+        "en": "Violet scene opacity"
+      },
+      "group": "look",
+      "default": 0.99,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "tint",
+      "type": "number",
+      "label": {
+        "zh-CN": "武器染色强度",
+        "en": "Weapon tint"
+      },
+      "group": "look",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "solid",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "group": "look",
+      "default": false
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "进入",
+        "en": "In"
+      },
+      "group": "timing",
+      "default": 0.5833333333333334,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {
+        "zh-CN": "停留",
+        "en": "Hold"
+      },
+      "group": "timing",
+      "default": 3.0833333333333335,
+      "min": 0.1,
+      "max": 20
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {
+        "zh-CN": "退出",
+        "en": "Out"
+      },
+      "group": "timing",
+      "default": 0.6,
+      "min": 0.1,
+      "max": 3
+    },
+    {
+      "key": "sound",
+      "type": "sound",
+      "label": {
+        "zh-CN": "提示音效",
+        "en": "Cue sound"
+      },
+      "group": "sound",
+      "default": "minecraft:block.amethyst_block.chime"
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {
+        "zh-CN": "音量",
+        "en": "Volume"
+      },
+      "group": "sound",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {
+        "param": "inDuration",
+        "label": {
+          "zh-CN": "进入",
+          "en": "In"
+        }
+      },
+      {
+        "param": "hold",
+        "label": {
+          "zh-CN": "停留",
+          "en": "Hold"
+        }
+      },
+      {
+        "param": "outDuration",
+        "label": {
+          "zh-CN": "退出",
+          "en": "Out"
+        }
+      }
+    ]
+  },
+  "presets": [
+    {
+      "key": "standard",
+      "name": {
+        "zh-CN": "紫雾场景",
+        "en": "Violet scene"
+      },
+      "params": {}
+    },
+    {
+      "key": "solid",
+      "name": {
+        "zh-CN": "实底",
+        "en": "Solid backdrop"
+      },
+      "params": {
+        "solid": true
+      }
+    }
+  ],
+  "defaultOutput": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  }
+}

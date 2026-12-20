@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.frame-collapse",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "格框崩落",
     "en": "Frame collapse"
   },
   "description": {
-    "zh-CN": "一块像素画盖板弹出来，像挖方块一样一级级裂开，碎成一块块掉下去，露出底下物品格里的物品。",
-    "en": "A pixel-art panel pops in, cracks stage by stage like a block being mined and crumbles away, revealing an item in the slot beneath."
+    "zh-CN": "灰色盖板随裂纹加深而摆动，碎片向外抛开，露出物品格。一道斜光掠过物品和边框。",
+    "en": "A grey panel rocks as cracks spread, then breaks into flying chips. A diagonal gleam sweeps across the revealed item and its frame."
   },
   "license": "MIT",
   "category": "overlay",
@@ -101,7 +101,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 1.842,
+      "default": 2,
       "min": 0.1,
       "max": 3
     },
@@ -113,7 +113,7 @@
         "en": "Hold"
       },
       "group": "timing",
-      "default": 1,
+      "default": 0.8,
       "min": 0.1,
       "max": 12,
       "hint": {
@@ -129,7 +129,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.225,
+      "default": 0.2833333333333333,
       "min": 0.1,
       "max": 3
     },

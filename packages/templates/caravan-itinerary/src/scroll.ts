@@ -11,9 +11,12 @@ uniform int uCount;
 uniform vec3 uPose[5];
 uniform int uEntity[5];
 float inkAt(vec2 p){
-  float stain=min(length((p-vec2(45.,120.))/vec2(310.,350.)),
-                  length((p-vec2(-220.,-160.))/vec2(360.,410.))+.21);
-  return smoothstep(stain-.035,stain+.035,1.23*uInk+.19*(fbm(p*.035,37u)-.5));
+  // 第 28 帧从右下角起墨，左上的第二团沿对角线展开。两团共用卷口的裁切。
+  vec2 source=mix(vec2(6.,119.),vec2(83.,139.),smoothstep(0.,.33,uInk));
+  float stain=min(length((p-source)/vec2(347.,311.)),
+                  length((p-vec2(-183.,-145.))/vec2(318.,359.))+.085);
+  float front=1.21*uInk+.135*(fbm(p*.034,37u)-.5);
+  return smoothstep(stain-.018,stain+.018,front);
 }
 float chipAt(vec2 p){return floor(rand2(ivec2(floor(p/13.)),91u)*3.)*3.;}
 float corner(vec2 q){return length(max(abs(q)-19.,0.))-5.;}
@@ -57,7 +60,7 @@ void main(){
   float tube=max(abs(curl)-32.5,abs(p.y)-145.);
   float d=min(paper,tube);
   if(d>24.)discard;
-  float shadow=1.-smoothstep(-4.,15.,d-p.y*.045);
+  float shadow=1.-smoothstep(-4.,10.,d-p.y*.032);
   vec4 result=vec4(.014,.009,.003,shadow*.77);
   float chip=chipAt(p);
   float grain=fbm(floor(p*.4)*.14,4u);
@@ -82,7 +85,10 @@ void main(){
   if(tube+chip*.65<0.){
     float light=1.-.78*pow(abs(curl/32.5),1.75);
     float wear=smoothstep(-40.,130.,p.y);
-    vec3 color=vec3(.334,.215,.095)*light*mix(.8+.4*grain,.29+.95*grain,wear);
+    vec3 color=vec3(.282,.172,.084)*light*mix(.78+.42*grain,.25+1.03*grain,wear);
+    // 卷筒随卷口一起平移，磨损纹理保持在筒面局部坐标内。
+    float flecks=fbm(vec2(curl,p.y)*vec2(.11,.18),31u);
+    color*=mix(.88+.24*flecks,.39+1.08*flecks,wear);
     if(tube+chip*.5> -4.||abs(p.y)>134.)color*=.27;
     result=vec4(color,1.);
   }

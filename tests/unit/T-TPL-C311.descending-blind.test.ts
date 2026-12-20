@@ -46,3 +46,26 @@ it('T-TPL-C311-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
 });
+
+it('T-TPL-C311-5 图心轨迹与摆角独立于外接框，最末的微弱残影之后留全透明帧', () => {
+  for (const [f, x, y, angle] of [
+    [1, 322.89, -34.38, 1.2583], [4, 342.51, 104.02, 0.4877],
+    [12, 348.06, 242.28, -0.3494], [70, 348, 185, 0],
+    [170, 348.24, 166.29, -0.0549], [184, 336.87, 438.19, 0.7626],
+  ] as const) {
+    const p = pose(f, 84, 5);
+    expect(p.x).toBeCloseTo(x, 4);
+    expect(p.y).toBeCloseTo(y, 4);
+    expect(p.angle).toBeCloseTo(angle, 5);
+  }
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(187);
+  for (const frame of [0, 1, 184, 185, 186]) {
+    const f = refFrameAt(frame / 60, win, SEG);
+    expect(f).toBeCloseTo(frame);
+    for (const t of [f - 0.49, f + 0.49]) {
+      expect(pose(t, 84, 5, f).visible).toBe(frame > 0 && frame < 186);
+    }
+  }
+});

@@ -1,0 +1,491 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-camp-merchant",
+  "version": "1.0.0",
+  "name": {"zh-CN":"营地商人","en":"Camp Merchant"},
+  "description": {
+    "zh-CN": "《我的世界：地下城》一代风格。光标选中商品并购买，绿宝石余额滚动减少，封签翻开后物品按稀有度发光。",
+    "en": "Buy an item from a Minecraft Dungeons camp merchant. The emerald balance counts down and a seal flips open to reveal a rarity-colored glow."
+  },
+  "license": "MIT",
+  "category": "overlay",
+  "tags": ["dungeons","ui","items","trade"],
+  "groups": [
+    {"key":"trade","label":{"zh-CN":"商人交易","en":"Trade"}},
+    {"key":"item","label":{"zh-CN":"目标商品","en":"Selected product"},"collapsed":true},
+    {"key":"details","label":{"zh-CN":"商品详情","en":"Item details"},"collapsed":true},
+    {"key":"labels","label":{"zh-CN":"界面文字","en":"Interface text"},"collapsed":true},
+    {"key":"fonts","label":{"zh-CN":"字体","en":"Fonts"},"collapsed":true},
+    {"key":"layout","label":{"zh-CN":"版式","en":"Layout"},"collapsed":true},
+    {"key":"timing","label":{"zh-CN":"时间","en":"Timing"}},
+    {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
+  ],
+  "params": [
+    {
+      "key": "merchant",
+      "type": "enum",
+      "label": {"zh-CN":"商人主题","en":"Merchant theme"},
+      "group": "trade",
+      "default": "mystery",
+      "options": [
+        {"value":"mystery","label":{"zh-CN":"神秘商人","en":"Mystery Merchant"}},
+        {"value":"luxury","label":{"zh-CN":"奢侈品商人","en":"Luxury Merchant"}},
+        {"value":"blacksmith","label":{"zh-CN":"铁匠","en":"Blacksmith"}},
+        {"value":"gift","label":{"zh-CN":"礼品包装商","en":"Gift Wrapper"}}
+      ],
+      "hint": {
+        "zh-CN": "四种主题共用神秘商人的购买流程，改变标题、面板与封签配色。",
+        "en": "All themes share the mystery purchase layout. Each changes the title, panel and seal colors."
+      }
+    },
+    {
+      "key": "goods",
+      "type": "text",
+      "label": {"zh-CN":"货架商品","en":"Stock"},
+      "group": "trade",
+      "default": {
+        "zh-CN": "iron_axe,铁斧,140,common,18\ndiamond_sword,钻石剑,280,rare,28\ncrossbow,弩,210,rare,23\niron_chestplate,铁胸甲,165,common,19\ntotem_of_undying,不死图腾,540,unique+,42\nfirework_rocket,烟花火箭,195,rare,22",
+        "en": "iron_axe,Iron Axe,140,common,18\ndiamond_sword,Diamond Sword,280,rare,28\ncrossbow,Crossbow,210,rare,23\niron_chestplate,Iron Chestplate,165,common,19\ntotem_of_undying,Totem of Undying,540,unique+,42\nfirework_rocket,Firework Arrow,195,rare,22"
+      },
+      "maxLength": 3200,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "最多六行。每行填物品 ID,名字,价格,稀有度,战力。价格为 0–999999 的整数，稀有度用 common、rare 或 unique，末尾加 + 表示镀金。空行或 - 保留空位。",
+        "en": "Up to six lines of ID,name,price,rarity,power. Price is an integer from 0 to 999999. Use common, rare or unique with an optional + for gilding. A blank line or - keeps a slot empty."
+      }
+    },
+    {
+      "key": "buy",
+      "type": "integer",
+      "label": {"zh-CN":"购买第几件","en":"Item to buy"},
+      "group": "trade",
+      "default": 2,
+      "min": 1,
+      "max": 6,
+      "hint": {"zh-CN":"每行三件，先上排再下排。空位跳过交易。","en":"Three per row, top row first. Selecting an empty slot skips the transaction."}
+    },
+    {
+      "key": "emeraldsFrom",
+      "type": "integer",
+      "label": {"zh-CN":"初始绿宝石","en":"Starting emeralds"},
+      "group": "trade",
+      "default": 1240,
+      "min": 0,
+      "max": 999999,
+      "hint": {"zh-CN":"余额不足时显示拒绝提示并保留余额。","en":"Insufficient funds trigger a refusal and keep the balance intact."}
+    },
+    {
+      "key": "currency",
+      "type": "item",
+      "label": {"zh-CN":"货币图标","en":"Currency icon"},
+      "group": "trade",
+      "default": "minecraft:emerald"
+    },
+    {
+      "key": "reveal",
+      "type": "boolean",
+      "label": {"zh-CN":"成交后翻牌","en":"Reveal after purchase"},
+      "group": "trade",
+      "default": true,
+      "hint": {"zh-CN":"购买前用封签遮住所选商品、名字和稀有度。","en":"Hide the selected item, name and rarity behind a seal until purchase."}
+    },
+    {
+      "key": "sealImage",
+      "type": "texture",
+      "label": {"zh-CN":"自定义封签","en":"Custom seal"},
+      "group": "trade",
+      "default": "",
+      "allowFile": true,
+      "hint": {
+        "zh-CN": "留空使用自动绘制的木牌，导入图片等比缩放。",
+        "en": "Leave blank for a generated wooden seal. Imported images keep their proportions."
+      },
+      "visibleWhen": {"key":"reveal","equals":true}
+    },
+    {"key":"cursor","type":"boolean","label":{"zh-CN":"显示光标","en":"Show cursor"},"group":"trade","default":true},
+    {
+      "key": "replace",
+      "type": "boolean",
+      "label": {"zh-CN":"单独替换目标商品","en":"Override selected product"},
+      "group": "item",
+      "default": false,
+      "hint": {"zh-CN":"沿用货架数据中的价格与战力。","en":"Keeps the price and power from the stock row."}
+    },
+    {
+      "key": "item",
+      "type": "item",
+      "label": {"zh-CN":"替换物品","en":"Replacement item"},
+      "group": "item",
+      "default": "minecraft:diamond_sword",
+      "visibleWhen": {"key":"replace","equals":true}
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "label": {"zh-CN":"替换名字","en":"Replacement name"},
+      "group": "item",
+      "default": {"zh-CN":"","en":""},
+      "maxLength": 48,
+      "hint": {"zh-CN":"留空沿用货架名字。","en":"Leave blank to keep the stock name."},
+      "visibleWhen": {"key":"replace","equals":true}
+    },
+    {
+      "key": "rarity",
+      "type": "enum",
+      "label": {"zh-CN":"物品稀有度","en":"Item rarity"},
+      "group": "item",
+      "default": "rare",
+      "options": [
+        {"value":"common","label":{"zh-CN":"普通","en":"Common"}},
+        {"value":"rare","label":{"zh-CN":"稀有","en":"Rare"}},
+        {"value":"unique","label":{"zh-CN":"独特","en":"Unique"}}
+      ],
+      "visibleWhen": {"key":"replace","equals":true}
+    },
+    {
+      "key": "gilded",
+      "type": "boolean",
+      "label": {"zh-CN":"镀金","en":"Gilded"},
+      "group": "item",
+      "default": false,
+      "visibleWhen": {"key":"replace","equals":true}
+    },
+    {
+      "key": "rarityLabels",
+      "type": "text",
+      "label": {"zh-CN":"稀有度标签","en":"Rarity labels"},
+      "group": "labels",
+      "default": {"zh-CN":"普通|稀有|独特","en":"COMMON|RARE|UNIQUE"},
+      "maxLength": 100,
+      "hint": {"zh-CN":"普通、稀有、独特用 | 分隔。","en":"Separate common, rare and unique with |."}
+    },
+    {
+      "key": "gildedText",
+      "type": "text",
+      "label": {"zh-CN":"镀金标签","en":"Gilded tag"},
+      "group": "labels",
+      "default": {"zh-CN":"镀金","en":"GILDED"},
+      "maxLength": 24
+    },
+    {
+      "key": "compare",
+      "type": "integer",
+      "label": {"zh-CN":"当前装备战力","en":"Equipped power"},
+      "group": "details",
+      "default": 20,
+      "min": 0,
+      "max": 9999,
+      "hint": {"zh-CN":"更强的商品显示绿色箭头。填 0 关闭比较。","en":"Stronger items show a green arrow. Set to 0 to disable comparison."}
+    },
+    {
+      "key": "stats",
+      "type": "text",
+      "label": {"zh-CN":"属性行","en":"Item stats"},
+      "group": "details",
+      "default": {"zh-CN":"sword,近战伤害 42–67\nbolt,快速攻击","en":"sword,42–67 melee damage\nbolt,Quick strikes"},
+      "maxLength": 260,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "为购买的物品填写最多三行，每行写图标,内容。可用 spiral、flame、bolt、frost、heart、sword、shield、star。",
+        "en": "Up to three lines of icon,text for the purchase. Icons include spiral, flame, bolt, frost, heart, sword, shield and star."
+      }
+    },
+    {
+      "key": "description",
+      "type": "text",
+      "label": {"zh-CN":"说明","en":"Item description"},
+      "group": "details",
+      "default": {"zh-CN":"轻巧的剑身适合连续挥击。","en":"A nimble blade."},
+      "maxLength": 100
+    },
+    {
+      "key": "bars",
+      "type": "text",
+      "label": {"zh-CN":"对比条","en":"Stat bars"},
+      "group": "details",
+      "default": {"zh-CN":"力量,0.53,0.21\n速度,0.45,0.29\n范围,0.28,-0.13","en":"POWER,0.53,0.21\nSPEED,0.45,0.29\nAREA,0.28,-0.13"},
+      "maxLength": 200,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "最多三行，每行写名称,数值,差。数值 0–1，差 −1 至 1。",
+        "en": "Up to three lines of label,value,difference. Values are 0–1 and differences are −1 to 1."
+      }
+    },
+    {
+      "key": "slots",
+      "type": "text",
+      "label": {"zh-CN":"附魔槽","en":"Enchantment slots"},
+      "group": "details",
+      "default": {"zh-CN":"flame|bolt|frost\nstar,1,暴击\n-","en":"flame|bolt|frost\nstar,1,Critical Hit\n-"},
+      "maxLength": 350,
+      "multiline": true,
+      "hint": {
+        "zh-CN": "每行一个槽。符号同属性，候选用 | 分开。已学写符号,等级,名字，空槽写 -。",
+        "en": "One slot per line. Use the stat icons. Separate choices with | or enter icon,level,name for learned enchantments. Use - for empty slots."
+      }
+    },
+    {
+      "key": "merchantNames",
+      "type": "text",
+      "label": {"zh-CN":"商人名称","en":"Merchant names"},
+      "group": "labels",
+      "default": {"zh-CN":"神秘商人|奢侈品商人|铁匠|礼品包装商","en":"Mystery Merchant|Luxury Merchant|Blacksmith|Gift Wrapper"},
+      "maxLength": 220,
+      "hint": {"zh-CN":"按主题列表的顺序写四个名字，用 | 分隔。","en":"Enter four names in theme order separated by |."}
+    },
+    {
+      "key": "mysteryLabel",
+      "type": "text",
+      "label": {"zh-CN":"未揭示商品名","en":"Sealed item name"},
+      "group": "labels",
+      "default": {"zh-CN":"神秘宝箱","en":"Mystery Box"},
+      "maxLength": 60,
+      "visibleWhen": {"key":"reveal","equals":true}
+    },
+    {
+      "key": "hiddenHint",
+      "type": "text",
+      "label": {"zh-CN":"封签说明","en":"Seal hint"},
+      "group": "labels",
+      "default": {"zh-CN":"购买后揭晓箱中的装备。","en":"Buy to discover the gear inside."},
+      "maxLength": 60,
+      "visibleWhen": {"key":"reveal","equals":true}
+    },
+    {
+      "key": "reserveLabel",
+      "type": "text",
+      "label": {"zh-CN":"保留按钮","en":"Reserve button"},
+      "group": "labels",
+      "default": {"zh-CN":"保留","en":"Reserve"},
+      "maxLength": 60
+    },
+    {
+      "key": "buyLabel",
+      "type": "text",
+      "label": {"zh-CN":"购买按钮","en":"Buy button"},
+      "group": "labels",
+      "default": {"zh-CN":"购买","en":"Buy"},
+      "maxLength": 60
+    },
+    {
+      "key": "shortLabel",
+      "type": "text",
+      "label": {"zh-CN":"余额不足","en":"Insufficient funds"},
+      "group": "labels",
+      "default": {"zh-CN":"绿宝石不足","en":"Not enough emeralds"},
+      "maxLength": 60
+    },
+    {
+      "key": "soldLabel",
+      "type": "text",
+      "label": {"zh-CN":"成交提示","en":"Purchase confirmation"},
+      "group": "labels",
+      "default": {"zh-CN":"已购买","en":"Purchased"},
+      "maxLength": 60
+    },
+    {
+      "key": "enchantLabel",
+      "type": "text",
+      "label": {"zh-CN":"附魔标题","en":"Enchantment heading"},
+      "group": "labels",
+      "default": {"zh-CN":"附魔","en":"Enchantments"},
+      "maxLength": 60
+    },
+    {
+      "key": "emptyLabel",
+      "type": "text",
+      "label": {"zh-CN":"空位提示","en":"Empty slot label"},
+      "group": "labels",
+      "default": {"zh-CN":"空槽","en":"Empty Slot"},
+      "maxLength": 60
+    },
+    {
+      "key": "glow",
+      "type": "number",
+      "label": {"zh-CN":"揭示光晕","en":"Reveal glow"},
+      "group": "layout",
+      "default": 1,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×",
+      "hint": {"zh-CN":"按稀有度上色，镀金时发出浅金色光。","en":"Uses the rarity color or pale gold for gilded gear."}
+    },
+    {
+      "key": "titleFont",
+      "type": "font",
+      "label": {"zh-CN":"标题与数字字体","en":"Title and number font"},
+      "group": "fonts",
+      "default": {"family":"embedded:default","bold":true}
+    },
+    {
+      "key": "bodyFont",
+      "type": "font",
+      "label": {"zh-CN":"正文字体","en":"Body font"},
+      "group": "fonts",
+      "default": {"family":"embedded:sans"}
+    },
+    {
+      "key": "anchor",
+      "type": "enum",
+      "label": {"zh-CN":"停靠位置","en":"Anchor"},
+      "group": "layout",
+      "default": "center",
+      "options": [
+        {"value":"topLeft","label":{"zh-CN":"左上","en":"Top left"}},
+        {"value":"top","label":{"zh-CN":"顶部","en":"Top"}},
+        {"value":"topRight","label":{"zh-CN":"右上","en":"Top right"}},
+        {"value":"left","label":{"zh-CN":"左侧","en":"Left"}},
+        {"value":"center","label":{"zh-CN":"居中","en":"Center"}},
+        {"value":"right","label":{"zh-CN":"右侧","en":"Right"}},
+        {"value":"bottomLeft","label":{"zh-CN":"左下","en":"Bottom left"}},
+        {"value":"bottom","label":{"zh-CN":"底部","en":"Bottom"}},
+        {"value":"bottomRight","label":{"zh-CN":"右下","en":"Bottom right"}}
+      ]
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "label": {"zh-CN":"界面大小","en":"Panel scale"},
+      "group": "layout",
+      "default": 1,
+      "min": 0.35,
+      "max": 2,
+      "step": 0.05,
+      "ui": "slider",
+      "unit": "×",
+      "hint": {"zh-CN":"按画幅等比缩小到能完整放下。","en":"Scales down to keep the whole panel in the frame."}
+    },
+    {
+      "key": "margin",
+      "type": "number",
+      "label": {"zh-CN":"边距","en":"Margin"},
+      "group": "layout",
+      "default": 0,
+      "min": 0,
+      "max": 250,
+      "step": 1,
+      "ui": "slider",
+      "unit": "px",
+      "hint": {"zh-CN":"随界面一起缩放的参考像素。","en":"Reference pixels, scaled with the panel."}
+    },
+    {
+      "key": "inDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡入","en":"Fade in"},
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "hold",
+      "type": "duration",
+      "label": {"zh-CN":"停留","en":"Hold"},
+      "group": "timing",
+      "default": 3.6,
+      "min": 1.2,
+      "max": 24,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "outDuration",
+      "type": "duration",
+      "label": {"zh-CN":"淡出","en":"Fade out"},
+      "group": "timing",
+      "default": 0.35,
+      "min": 0.15,
+      "max": 3,
+      "step": 0.05,
+      "unit": "s"
+    },
+    {
+      "key": "buySound",
+      "type": "sound",
+      "label": {"zh-CN":"购买音效","en":"Purchase sound"},
+      "group": "sound",
+      "default": "minecraft:entity.item.pickup",
+      "hint": {"zh-CN":"成功按下购买时播放。清空静音。","en":"Plays on a successful purchase. Clear to mute."}
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "label": {"zh-CN":"购买音量","en":"Purchase volume"},
+      "group": "sound",
+      "default": 0.75,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    },
+    {
+      "key": "merchantSound",
+      "type": "sound",
+      "label": {"zh-CN":"商人应声","en":"Merchant voice"},
+      "group": "sound",
+      "default": "minecraft:entity.villager.yes",
+      "hint": {"zh-CN":"封签翻到正面时播放。清空静音。","en":"Plays as the seal turns over. Clear to mute."}
+    },
+    {
+      "key": "voiceVolume",
+      "type": "number",
+      "label": {"zh-CN":"应声音量","en":"Voice volume"},
+      "group": "sound",
+      "default": 0.52,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": "slider"
+    }
+  ],
+  "timeline": {
+    "segments": [
+      {"param":"inDuration","label":{"zh-CN":"淡入","en":"Fade in"}},
+      {"param":"hold","label":{"zh-CN":"停留","en":"Hold"}},
+      {"param":"outDuration","label":{"zh-CN":"淡出","en":"Fade out"}}
+    ]
+  },
+  "presets": [
+    {
+      "key": "mystery",
+      "name": {"zh-CN":"神秘商人 · 翻牌","en":"Mystery Merchant · Reveal"},
+      "params": {"merchant":"mystery","reveal":true,"buy":2,"emeraldsFrom":560}
+    },
+    {
+      "key": "open-sale",
+      "name": {"zh-CN":"奢侈品商人 · 明牌","en":"Luxury Merchant · Open sale"},
+      "params": {
+        "merchant": "luxury",
+        "reveal": false,
+        "buy": 5,
+        "emeraldsFrom": 2680,
+        "stats": {"zh-CN":"heart,恢复生命值\nshield,短暂保护","en":"heart,Recover health\nshield,Brief protection"},
+        "description": {"zh-CN":"在危急时刻提供保护。","en":"Protection in a pinch."},
+        "bars": {"zh-CN":"生命,0.5,0.35","en":"HEALTH,0.5,0.35"},
+        "slots": {"zh-CN":"heart|shield|star\n-\n-","en":"heart|shield|star\n-\n-"}
+      }
+    },
+    {"key":"short","name":{"zh-CN":"绿宝石不足","en":"Insufficient emeralds"},"params":{"emeraldsFrom":72,"hold":2.6}},
+    {
+      "key": "forge",
+      "name": {"zh-CN":"铁匠 · 战斧","en":"Blacksmith · Axe"},
+      "params": {
+        "merchant": "blacksmith",
+        "buy": 1,
+        "reveal": false,
+        "stats": {"zh-CN":"sword,近战伤害 36–50","en":"sword,36–50 melee damage"},
+        "description": {"zh-CN":"沉重而有力的一击。","en":"A heavy strike."},
+        "bars": {"zh-CN":"力量,0.6,0.1\n速度,0.3,-0.16","en":"POWER,0.6,0.1\nSPEED,0.3,-0.16"}
+      }
+    },
+    {
+      "key": "force-unicode",
+      "name": {"zh-CN":"强制 Unicode 字体","en":"Force Unicode font"},
+      "params": {"titleFont":{"family":"embedded:uniform","bold":true},"bodyFont":{"family":"embedded:uniform"}}
+    }
+  ]
+}

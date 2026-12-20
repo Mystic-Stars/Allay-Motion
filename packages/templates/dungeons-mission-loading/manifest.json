@@ -1,0 +1,64 @@
+{
+  "formatVersion": 1,
+  "id": "allay.builtin.dungeons-mission-loading",
+  "version": "1.0.0",
+  "name": { "zh-CN": "关卡加载", "en": "Mission Loading" },
+  "description": {
+    "zh-CN": "《我的世界：地下城》风格：全屏的关卡插画渐显并慢慢推近，下方的暗色渐变带上是任务名、地区和轮换的提示，右下角的加载图标在转；剪辑点时插画铺满，退出时压黑再淡出。默认插画是按调色板画的方块山景，可以换成自己的图。",
+    "en": "Minecraft Dungeons style: a full-screen mission illustration fades in with a slow push, the mission name, region and rotating tips sit on a dark band at the bottom, and a loading spinner turns in the corner; the art fills the frame at the cut and fades through black on the way out. The default art is a painted blocky landscape; use your own picture if you like."
+  },
+  "license": "MIT",
+  "category": "transition",
+  "tags": ["dungeons", "loading", "mission"],
+  "groups": [
+    { "key": "content", "label": { "zh-CN": "文字", "en": "Text" } },
+    { "key": "art", "label": { "zh-CN": "插画", "en": "Art" } },
+    { "key": "style", "label": { "zh-CN": "文字样式", "en": "Text style" }, "collapsed": true },
+    { "key": "layout", "label": { "zh-CN": "版式", "en": "Layout" } },
+    { "key": "timing", "label": { "zh-CN": "时间", "en": "Timing" } }
+  ],
+  "params": [
+    { "key": "mission", "type": "text", "label": { "zh-CN": "任务名", "en": "Mission name" }, "group": "content", "default": { "zh-CN": "苦力怕森林", "en": "Creeper Woods" }, "maxLength": 60 },
+    { "key": "region", "type": "text", "label": { "zh-CN": "地区", "en": "Region" }, "hint": { "zh-CN": "任务名下面那行金色的字；留空则不显示", "en": "The gold line under the mission name; leave empty to hide" }, "group": "content", "default": { "zh-CN": "主世界", "en": "Overworld" }, "maxLength": 60 },
+    { "key": "tips", "type": "text", "label": { "zh-CN": "提示", "en": "Tips" }, "hint": { "zh-CN": "一行一条，最多 8 条，按间隔轮换；留空则不显示", "en": "One per line, up to 8, rotating at the interval; leave empty to hide" }, "group": "content", "default": { "zh-CN": "提示：翻滚可以躲开大部分攻击。\n提示：神器用完会自己冷却，不会消耗。\n提示：附魔点可以在背包里重新分配。", "en": "Tip: rolling dodges most attacks.\nTip: artifacts recharge on their own after use.\nTip: enchantment points can be reassigned in the inventory." }, "maxLength": 800, "multiline": true },
+    { "key": "tipInterval", "visibleWhen": { "key": "tips", "not": "" }, "type": "number", "label": { "zh-CN": "提示间隔", "en": "Tip interval" }, "hint": { "zh-CN": "每条提示停多少秒", "en": "Seconds per tip" }, "group": "content", "default": 2.4, "min": 0.5, "max": 20, "step": 0.1 },
+    { "key": "art", "type": "texture", "allowFile": true, "label": { "zh-CN": "插画", "en": "Illustration" }, "hint": { "zh-CN": "自己的图，铺满画面（多出的裁掉）；留空则用按下面的调色板画的山景", "en": "Your own picture, filling the frame (cropped to fit); leave empty for a painted landscape in the palette below" }, "group": "art", "default": "" },
+    { "key": "palette", "visibleWhen": { "key": "art", "equals": "" }, "type": "enum", "label": { "zh-CN": "默认插画的配色", "en": "Default art palette" }, "group": "art", "default": "forest", "options": [
+      { "value": "forest", "label": { "zh-CN": "森林（黄昏）", "en": "Forest (dusk)" } },
+      { "value": "desert", "label": { "zh-CN": "沙漠", "en": "Desert" } },
+      { "value": "nether", "label": { "zh-CN": "下界", "en": "Nether" } },
+      { "value": "snow", "label": { "zh-CN": "雪地", "en": "Snow" } },
+      { "value": "night", "label": { "zh-CN": "夜晚", "en": "Night" } }
+    ] },
+    { "key": "seed", "visibleWhen": { "key": "art", "equals": "" }, "type": "seed", "label": { "zh-CN": "随机种子", "en": "Seed" }, "hint": { "zh-CN": "默认插画里山的起伏", "en": "The hills in the default art" }, "group": "art", "default": 1 },
+    { "key": "push", "type": "number", "label": { "zh-CN": "推近", "en": "Push in" }, "hint": { "zh-CN": "整段里插画放大多少（0.08 = 8%）", "en": "How much the art zooms over the whole clip (0.08 = 8%)" }, "group": "art", "default": 0.08, "min": 0, "max": 0.4, "step": 0.01 },
+    { "key": "missionColor", "type": "color", "label": { "zh-CN": "任务名颜色", "en": "Mission color" }, "group": "style", "default": "#FFFFFF" },
+    { "key": "missionFont", "type": "font", "label": { "zh-CN": "任务名字体", "en": "Mission font" }, "hint": { "zh-CN": "游戏的标题是粗的像素风大写字；默认用游戏字体加粗近似", "en": "The game's titles are bold pixel-style capitals; approximated with the game font in bold" }, "group": "style", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "regionColor", "visibleWhen": { "key": "region", "not": "" }, "type": "color", "label": { "zh-CN": "地区颜色", "en": "Region color" }, "group": "style", "default": "#F3CD4E" },
+    { "key": "regionFont", "visibleWhen": { "key": "region", "not": "" }, "type": "font", "label": { "zh-CN": "地区字体", "en": "Region font" }, "group": "style", "default": { "family": "embedded:default", "bold": true, "shadow": true } },
+    { "key": "tipColor", "visibleWhen": { "key": "tips", "not": "" }, "type": "color", "label": { "zh-CN": "提示颜色", "en": "Tip color" }, "group": "style", "default": "#E6E6E6" },
+    { "key": "tipFont", "visibleWhen": { "key": "tips", "not": "" }, "type": "font", "label": { "zh-CN": "提示字体", "en": "Tip font" }, "hint": { "zh-CN": "游戏里正文是无衬线字", "en": "Body text in the game is sans-serif" }, "group": "style", "default": { "family": "embedded:sans", "shadow": true } },
+    { "key": "spinner", "type": "enum", "label": { "zh-CN": "加载图标", "en": "Spinner" }, "group": "layout", "default": "dots", "options": [
+      { "value": "dots", "label": { "zh-CN": "一圈方块", "en": "Ring of squares" } },
+      { "value": "none", "label": { "zh-CN": "不显示", "en": "None" } }
+    ] },
+    { "key": "spinnerColor", "type": "color", "label": { "zh-CN": "加载图标颜色", "en": "Spinner color" }, "group": "layout", "default": "#FFFFFF", "visibleWhen": { "key": "spinner", "not": "none" } },
+    { "key": "scale", "type": "number", "label": { "zh-CN": "文字大小", "en": "Text size" }, "hint": { "zh-CN": "1 是 1080p 时的大小；放不下时自动缩小", "en": "1 is the size at 1080p; shrinks automatically when it does not fit" }, "group": "layout", "default": 1, "min": 0.4, "max": 2, "step": 0.05, "ui": "slider" },
+    { "key": "inDuration", "type": "duration", "label": { "zh-CN": "进入", "en": "Enter" }, "group": "timing", "default": 0.8, "min": 0.1, "max": 5 },
+    { "key": "hold", "type": "duration", "label": { "zh-CN": "停留", "en": "Stay" }, "hint": { "zh-CN": "剪辑点在这段的中间", "en": "The cut is in the middle of this" }, "group": "timing", "default": 3.2, "min": 0.2, "max": 20 },
+    { "key": "outDuration", "type": "duration", "label": { "zh-CN": "退出", "en": "Exit" }, "hint": { "zh-CN": "前一半压黑，后一半淡到透明", "en": "Fades to black, then to transparent" }, "group": "timing", "default": 0.8, "min": 0.1, "max": 5 }
+  ],
+  "timeline": {
+    "segments": [
+      { "param": "inDuration", "label": { "zh-CN": "进入", "en": "Enter" } },
+      { "param": "hold", "label": { "zh-CN": "停留", "en": "Stay" } },
+      { "param": "outDuration", "label": { "zh-CN": "退出", "en": "Exit" } }
+    ]
+  },
+  "presets": [
+    { "key": "desert", "name": { "zh-CN": "沙漠神殿", "en": "Desert Temple" }, "params": { "mission": { "zh-CN": "沙漠神殿", "en": "Desert Temple" }, "region": { "zh-CN": "仙人掌峡谷", "en": "Cacti Canyon" }, "palette": "desert" } },
+    { "key": "nether", "name": { "zh-CN": "下界", "en": "Nether" }, "params": { "mission": { "zh-CN": "下界堡垒", "en": "Nether Fortress" }, "region": { "zh-CN": "下界", "en": "The Nether" }, "palette": "nether", "seed": 7 } },
+    { "key": "quiet", "name": { "zh-CN": "只有标题、没有提示", "en": "Title only, no tips" }, "params": { "region": "", "tips": "", "spinner": "none", "palette": "night" } },
+    { "key": "force-unicode", "name": { "zh-CN": "强制 Unicode 字体", "en": "Force Unicode font" }, "params": { "missionFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "regionFont": { "family": "embedded:uniform", "bold": true, "shadow": true }, "tipFont": { "family": "embedded:uniform", "shadow": true } } }
+  ]
+}

@@ -29,7 +29,9 @@ it('T-TPL-C312-3 两种语言加载两组预设，参数可保存，默认 188 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(188);
+    const intervals = (Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60;
+    expect(intervals).toBeCloseTo(187, 10);
+    expect(Math.ceil(intervals - 1e-6) + 1).toBe(188);
   }
 });
 
@@ -46,4 +48,27 @@ it('T-TPL-C312-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C312-5 以图心配准上冲、回摆和退场，原片 f185 至 f187 已空', () => {
+  for (const [f, x, y, angle] of [
+    [1, 318.42, 420.56, 1.2512], [4, 317.32, 274.37, 0.4845],
+    [12, 318.88, 115.45, -0.3497], [70, 318, 182, 0],
+    [170, 318.08, 165.13, -0.0555], [184, 317.33, 416.03, 0.7588],
+  ] as const) {
+    const p = pose(f, 72);
+    expect(p.x).toBeCloseTo(x, 4);
+    expect(p.y).toBeCloseTo(y, 4);
+    expect(p.angle).toBeCloseTo(angle, 5);
+  }
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  for (const frame of [0, 1, 170, 180, 184, 185, 186, 187]) {
+    const f = refFrameAt(frame / 60, win, SEG);
+    expect(f).toBeCloseTo(frame);
+    for (const time of [f - 0.49, f + 0.49]) {
+      const sample = pose(time, 72, f);
+      expect(sample.visible && !sample.cleared).toBe(frame > 0 && frame < 185);
+    }
+  }
 });

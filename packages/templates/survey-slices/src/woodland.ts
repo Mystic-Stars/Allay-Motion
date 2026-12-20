@@ -61,11 +61,15 @@ void main(){
   tone+=bush*(42.+87.*leaf+53.*crowns);
   tone*=1.-.96*smoothstep(234.,311.,r.y+16.*crowns+7.*block);
   tone+=3.5*(1.-smoothstep(310.,355.,r.y));
+  tone+=mix(23.,-9.,drift)*exp(-p.y/33.)*(1.-light);
+  tone+=10.*drift*windowAt(p.x,-10.,69.,32.)*windowAt(p.y,95.,150.,24.);
+  tone-=11.*light*smoothstep(140.,212.,tone);
   float g=clamp(tone*exposure/248.,0.,1.6);
   vec3 color=wash*sceneLight(g);
   float haze=smoothstep(146.,233.,tone);
   color+=vec3(.003,.0,.004)*haze+vec3(.011,0.,.014)*haze*light;
-  color+=vec3(.015,.0,.019)*gap*windowAt(p.y,50.,168.,49.);
+  color+=vec3(.004,0.,.005)*gap*windowAt(p.y,50.,168.,49.);
+  color+=vec3(.004,0.,.005)*(1.-light)*smoothstep(0.,104.,tone);
   color+=skyline*(.76+crowns*.34)*vec3(.51,.16,.48);
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>

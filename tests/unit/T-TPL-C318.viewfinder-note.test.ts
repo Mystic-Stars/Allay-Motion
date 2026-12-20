@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { applyPreset, sanitizeParams, TemplateManifestSchema, type SetupContext } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/viewfinder-note/src/index';
+import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { SEG, pose, CUES, noteLines } from '../../packages/templates/viewfinder-note/src/layout';
+import { SEG, pose, CUES, noteLines, noteSample } from '../../packages/templates/viewfinder-note/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/viewfinder-note/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C318-1 右侧白字先到，图标最后进入', () => {
@@ -41,7 +43,10 @@ it('T-TPL-C318-3 两种语言加载两组预设，参数可保存，默认 517 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(517);
+    const duration = Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration);
+    expect(duration * 60).toBeCloseTo(516, 9);
+    expect(Math.round(duration * 60) + 1).toBe(517);
+    expect(frameCount(duration, 60)).toBe(517);
   }
 });
 
@@ -58,4 +63,43 @@ it('T-TPL-C318-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C318-5 逐帧定位外沿与双层淡出，快门不越过空帧', () => {
+  const win = overlayWindows(60, 0.6, 7.55, 0.45);
+  for (let n = 1; n <= 515; n++) expect(refFrameAt(n / 60, win, SEG)).toBeCloseTo(n, 8);
+  expect(noteSample(6.2, 6, true).visible).toBe(false);
+  expect(noteSample(9.8, 10, true)).toMatchObject({ right: 144, exposure: 8.625 });
+  expect(noteSample(10.2, 10, false).exposure).toBe(0);
+  expect(noteSample(494, 494, true).alpha * 255).toBeCloseTo(160.14);
+  expect(noteSample(501.8, 502, true).visible).toBe(false);
+  expect(noteSample(501.2, 501, true).alpha).toBeCloseTo(0.073);
+});
+
+it('T-TPL-C318-6 旁注实际装载后含透明终点，半帧快门不泄漏', async () => {
+  const { createRequire } = await import('node:module');
+  const { pathToFileURL } = await import('node:url');
+  const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+  const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+  const scene = new THREE.Scene();
+  const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const times: number[] = [];
+  const instance = await template.setup({
+    THREE, scene, params, stage: { width: 1920, height: 1080, fps: 60 },
+    audio: { cue: (_id: string, time: number) => times.push(Math.round(60 * time)) },
+    resources: { texture: async () => null },
+    text: { rasterize: () => ({ width: 1, height: 1, data: new Uint8Array([1]) }) },
+  } as unknown as SetupContext);
+  expect(frameCount(instance.duration, 60)).toBe(517);
+  expect(times).toEqual(CUES);
+  const visible = (frame: number) => {
+    instance.update(Math.max(0, Math.min(instance.duration, frame / 60)));
+    return scene.children[0]!.visible;
+  };
+  for (const n of [7, 37, 489, 501]) expect(visible(n)).toBe(true);
+  for (const n of [0, 6, 502, 516]) {
+    for (const dt of [-0.21875, 0, 0.21875]) expect(visible(n + dt)).toBe(false);
+  }
+  expect(visible(501)).toBe(true);
+  instance.dispose?.();
 });

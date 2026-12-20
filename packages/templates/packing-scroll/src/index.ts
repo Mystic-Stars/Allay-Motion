@@ -12,12 +12,12 @@ varying vec2 vPos;
 uniform sampler2D letters;
 uniform vec3 paper, ink;
 uniform vec4 roll;
-uniform float f, fit, zoom, lean;
+uniform float f, fit, zoom, lean, glyphCount;
 uniform sampler2D first, mainItem, last;
 // 按像素透明度沿局部斜轴投影侧面。
 vec4 relief(sampler2D tex, vec2 uv) {
   for (int i=0;i<=6;i++) {
-    vec2 at=uv+float(i)*vec2(-0.011,0.009);
+    vec2 at=uv+float(i)*vec2(-0.0085,0.009);
     if (any(greaterThan(abs(at-0.5),vec2(0.5)))) continue;
     vec4 surface=texture2D(tex,at);
     if (surface.a>0.0) {
@@ -35,7 +35,8 @@ vec3 icon(vec3 c,sampler2D tex,vec2 pos,float size,float angle,vec3 dyeColor,flo
   vec4 a=relief(tex,uv);
   float shade=clamp(luma(a.rgb)*1.7,0.1,1.0);
   a.rgb=mix(a.rgb,shade*dyeColor,amount);
-  float shadow=texture2D(tex,uv-vec2(0.09,-0.08)).a;
+  vec2 shadeUv=uv-vec2(0.064,-0.062);
+  float shadow=all(lessThan(abs(shadeUv-.5),vec2(.5))) ? texture2D(tex,shadeUv).a : 0.0;
   return mix(c*(1.0-0.32*shadow),a.rgb,a.a);
 }
 float stamp(int row, vec2 uv) {
@@ -44,14 +45,14 @@ float stamp(int row, vec2 uv) {
 }
 vec3 label(vec3 c,int row,vec2 pos,vec2 dim,vec3 dye,float start) {
   vec2 uv=pos/dim+0.5;
-  float count=row==0 ? 9.0 : row==1 ? 11.0 : 15.0;
+  float count=glyphCount;
   float cell=floor(clamp(uv.x,0.0,0.999)*count);
-  float k=smoothstep(start,start+8.0,f-cell*(row==0 ? 2.25 : 1.75));
-  uv.y=(uv.y-0.5)/max(k,0.001)+0.5-1.15*(1.0-k);
-  c=mix(c,c*0.26,stamp(row,uv-vec2(0.017,0.16))*k);
+  float k=smoothstep(start,start+8.0,f-cell*18.0/max(1.0,count-1.0));
+  uv.y=(uv.y-0.5-1.18*(1.0-k))/max(k,0.001)+0.5;
+  c=mix(c,c*0.26,stamp(row,uv-vec2(0.020,0.16))*k);
   float mask=stamp(row,uv);
   if (row==0) {
-    mask=max(mask,stamp(row,uv-vec2(0.011,0.0)));
+    mask=max(mask,stamp(row,uv-vec2(0.0085,0.0)));
     mask=max(mask,stamp(row,uv-vec2(0.0,0.065)));
   }
   return mix(c,dye,mask*k);
@@ -66,34 +67,41 @@ void main() {
   float x=abs(q.x), y=abs(q.y);
   float halfH=roll.w, halfW=roll.z;
   float unit=halfH/32.0;
-  float bar=min(halfW*0.70,9.0*unit);
+  float bar=min(halfW*0.53,7.7*unit);
+  float shaft=min(halfW*0.39,4.05*unit);
   float rim=halfW-x;
-  float bite=rand1(int(floor(q.x/unit)),q.y<0.0 ? 132u : 24u);
-  float cut=halfH-unit*(bite>0.975 ? 2.0 : bite>0.8 ? 1.0 : 0.0);
+  // 撕口和折痕按纸张本地坐标固定。相邻三格共用一段断面。
+  int cell=int(floor(q.x/unit));
+  uint side=q.y<0.0 ? 132u : 24u;
+  float bite=.67*rand1(int(floor(q.x/(3.0*unit))),side)+.33*rand1(cell,side);
+  float cut=halfH-unit*(bite>0.87 ? 2.0 : bite>0.67 ? 1.0 : 0.0);
   if (rim>0.0 && y<halfH+unit*4.0) {
-    float tooth=rand1(int(floor(q.y/unit)),q.x<0.0 ? 26u : 16u);
-    float groove=bar-(tooth>0.7 ? unit : 0.0);
+    float tooth=rand1(int(floor(q.y/(unit*3.5))),q.x<0.0 ? 26u : 16u);
+    float groove=bar-(tooth>0.75 ? unit : 0.0);
+    float crease=mod(floor(q.y/unit)+(q.x<0.0 ? 4.0 : 0.0),14.0);
     if (rim<groove && y<halfH-unit) {
       vec3 c=paper;
-      if (rim<unit || rim>groove-unit || y>halfH-2.0*unit || (tooth>0.89 && rim>bar*0.52)) c*=0.47;
-      if (rim>groove-2.0*unit && tooth>0.42) c*=0.64;
-      if (rim>unit && rim<bar*0.46) c*=1.08;
+      if (rim>groove-unit || y>halfH-2.0*unit || (tooth>0.83 && rim>bar*0.63)
+          || (crease==0.0 && rim>bar*0.36)) c*=0.48;
+      if (rim>groove-2.0*unit && tooth>0.68) c*=0.69;
+      if (rim<bar*0.77) c*=1.05;
       outCol=vec4(c,1.0);
-    } else if (rim>=groove && rim<bar+unit*3.0) {
-      vec3 wood=rim>bar+unit*2.0 ? vec3(0.045,0.018,0.006) : vec3(0.147,0.071,0.026);
-      if (q.y>halfH+2.8*unit) wood*=0.33;
+    } else if (rim>=groove && rim<bar+shaft) {
+      vec3 wood=rim<bar+shaft*.41 ? vec3(0.038,0.017,0.006) : vec3(0.119,0.059,0.021);
+      if (q.y>halfH+3.6*unit) wood*=0.38;
       outCol=vec4(wood,1.0);
-    } else if (rim>=bar+unit*3.0 && y<=cut) {
-      vec3 c=paper;
+    } else if (rim>=bar+shaft && y<=cut) {
+      vec3 c=paper*vec3(1.036,1.017,1.012);
       float depth=(cut-y)/unit;
-      if (depth<1.0 || (bite>0.96 && depth<2.0)) c*=0.48;
+      if (depth<1.0 || (bite>0.83 && depth<2.0)) c*=0.48;
       if (q.y>0.0 && depth<1.0) c*=0.46;
-      if (depth<3.0 && bite>0.91) c*=0.67;
-      c=label(c,0,q+vec2(0,70),vec2(172,22),ink,40.0);
-      float gain=smoothstep(44.0,52.0,f)*(1.0+0.12*exp(-abs(f-54.0)*0.28));
-      c=icon(c,first,q+vec2(106,-26),85.0*gain,-0.1,vec3(0.29,0.03,0.78),defaultTint.x);
-      c=icon(c,mainItem,(q-vec2(3,23))*vec2(1.54,0.92),138.0*gain,0.09,vec3(0.04,0.93,0.67),defaultTint.y);
-      c=icon(c,last,q-vec2(115,30),88.0*gain,0.67,vec3(0.89,0.91,1.0),defaultTint.z);
+      if (depth<3.0 && bite>0.79) c*=0.67;
+      c=label(c,0,q+vec2(-2.5,71.1),vec2(171,21.3),ink,40.0);
+      float gain=smoothstep(43.5,51.5,f)*(1.0+0.076*exp(-abs(f-54.0)*0.28));
+      float rock=0.018*sin((f-65.0)*0.056);
+      c=icon(c,first,q+vec2(111,-24),76.0*gain,0.46+rock,vec3(0.29,0.03,0.78),defaultTint.x);
+      c=icon(c,mainItem,(q-vec2(-1,19))*vec2(1.60,0.94),129.0*gain,0.04+rock,vec3(0.024,0.80,0.55),defaultTint.y);
+      c=icon(c,last,q-vec2(113,27),95.0*gain,1.36+rock,vec3(0.89,0.91,1.0),defaultTint.z);
       outCol=vec4(c,1.0);
     }
   }
@@ -130,8 +138,9 @@ const template: TemplateModule = {
     };
     const [first, mainItem, last] = await Promise.all(['item1', 'item2', 'item3'].map(get));
     const u = {
-      letters: { value: letters }, fit: { value: Math.min(stage.width / 460, stage.height / 360) }, zoom: { value: num(params.scale, 1) },
-      paper: { value: linearColor(ctx, params.paper, '#D1BC96') }, ink: { value: linearColor(ctx, params.ink, '#FFFFFF') },
+      letters: { value: letters }, glyphCount: { value: Math.max(1, Array.from(str(params.title, '').trim()).length) },
+      fit: { value: Math.min(stage.width / 460, stage.height / 360) }, zoom: { value: num(params.scale, 1) },
+      paper: { value: linearColor(ctx, params.paper, '#CFBC98') }, ink: { value: linearColor(ctx, params.ink, '#FFFFFF') },
       roll: { value: [0, 0, 0, 0] }, lean: { value: 0 }, f: { value: 0 },
       defaultTint: { value: [Number(params.item1 === 'minecraft:enchanted_book'), Number(params.item2 === 'minecraft:flow_banner_pattern'), Number(params.item3 === 'minecraft:paper')] },
       first: { value: first }, mainItem: { value: mainItem }, last: { value: last },
@@ -148,7 +157,7 @@ const template: TemplateModule = {
         const p = pose(f);
         layer.mesh.visible = visible && p.visible;
         u.f.value = f;
-        u.roll.value = [p.x, p.y, p.halfW, p.halfH];
+        u.roll.value = [p.x, p.y, p.outside, p.halfH];
         u.lean.value = p.lean;
 
       },

@@ -9,9 +9,9 @@ import { columnNotes, lettering, notes, paragraphAt } from './lettering';
 
 // 随外围晶体依次变色，读帧回到紫色。色值在 sRGB 中插值后交给洞窟材质。
 const lightKeys = [
-  [1, 52, 32, 50], [14, 68, 26, 32], [20, 74, 11, 12], [25, 78, 37, 15], [32, 80, 77, 13],
-  [42, 74, 14, 45], [50, 6, 90, 74], [58, 34, 51, 24], [60, 60, 50, 16], [70, 32, 78, 7], [78, 36, 20, 53],
-  [84, 43, 0, 61], [97, 48, 0, 68], [145, 44, 0, 62], [175, 60, 0, 87], [190, 68, 0, 94],
+  [1, 52, 32, 50], [14, 59, 22, 26], [20, 67, 9, 12], [25, 74, 33, 15], [32, 76, 67, 14],
+  [42, 74, 14, 45], [50, 6, 90, 74], [58, 46, 55, 28], [60, 60, 50, 16], [66, 66, 52, 8], [70, 31, 72, 8], [72, 16, 76, 8], [76, 30, 37, 38], [80, 42, 0, 60],
+  [84, 43, 0, 61], [97, 55, 0, 80], [108, 61, 0, 90], [135, 64, 0, 92], [145, 60, 0, 86], [175, 60, 0, 87], [190, 68, 0, 94],
   [255, 56, 0, 82], [315, 60, 0, 86], [410, 62, 0, 92], [420, 82, 0, 119],
 ] as const;
 const channels = ([1, 2, 3] as const).map(i => lightKeys.map(k => [k[0], k[i]] as const));
@@ -105,7 +105,7 @@ const template: TemplateModule = {
       const upper = new THREE.Group();
       board.add(upper);
       upper.add(light);
-      const title = line(board, 'title', text('title'), 0, 0, 9.25, 432, '#D00FF7', true);
+      const title = line(board, 'title', text('title'), 0, -1, 9.25, 432, '#D00FF7', true);
       const runes = line(board, 'runes', text('runes'), 3, -41, 2.55, 344, '#D812E1');
       const desc = notes(text('description'), 40, 2).map((s, i) => line(board, 'description', s, 2, 94 + 22 * i, 2.17, 487, '#FFF9FF'));
       const columns = ['left', 'right'].map((key, i) => {
@@ -177,17 +177,17 @@ const template: TemplateModule = {
         board.position.set(wide ? b.x - 640 : -360 + 810 * (1 - smooth(f, 68, 121)), wide ? 360 - b.y : 38 + 160 * (1 - move), 150);
         board.rotation.z = b.tilt;
         board.scale.setScalar(wide ? b.scale : Math.min(1.025, b.scale));
-        title(smooth(f, 68, 80));
+        title(smooth(f, 58, 77));
         runes(smooth(f, 186, 211));
         desc.forEach((write, i) => write(smooth(f, 102 + i * 6, 130 + i * 7)));
         const dy = frameOffset(f);
         ink.rect(0, -35, dy - 78, 790, 245);
         upper.position.y = -dy;
-        ink.color(0, '#06000A', b.panel * .36);
+        ink.color(0, '#0B0013', b.panel * .29);
         const raise = 14 * (1 - smooth(f, 171, 202)) + 20 * smooth(f, 411, 422);
         lower.position.y = raise;
         ink.rect(1, -35, 185 - raise, 790, 300);
-        ink.color(1, '#040008', b.panel * .74);
+        ink.color(1, '#08000F', b.panel * .69);
         reveal.value = smooth(f, 70, 95);
         border.value = smooth(f, 187, 210);
         icons.value = smooth(f, 177, 204);

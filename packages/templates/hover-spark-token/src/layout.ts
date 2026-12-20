@@ -1,42 +1,56 @@
-// C181 悬点拾光的轨迹（docs/templates/hover-spark-token.md）。按参考片的帧号逐帧量（60 fps，380 帧；和第 0 帧做差，
-// 按像素的二阶矩求质心、主轴、长短轴）：第 12 帧从一点长出来，第 44 帧冲到 1.054 倍，第 80 帧回到原大；
-// 角度一直偏右约 38°；整段上下浮动 ±20 像素（约 102 帧一个来回，第 48、152、256 帧在最高处）；
-// 第 160–192 帧一道白光从下端扫到上端；第 324–362 帧缩成一点。
+// C181。参考空间 640 × 360。含首末帧共 380 帧。
 import { lerpKeys, refFrameAt, timeAtRef, type Keys, type RefSegments } from '../../_lib/src/ref-track';
-import type { ItemPose } from '../../_lib/src/item-track';
 import type { Windows } from '../../_lib/src/timing';
 
-export const SEG: RefSegments = { inStart: 11, inEnd: 80, outStart: 324, outEnd: 362 };
-/** 稳住时长轴占画高的比例（参考片 820 / 1080） */
-export const LENGTH_RATIO = 820 / 1080;
-/** 浮动：中心（设计单位，+y 向上）、振幅、周期（帧）、最低点所在的帧 */
-const BOB_CENTER = 34;
-const BOB_AMP = 20;
-const BOB_PERIOD = 102;
-const BOB_LOW = 104;
-const X = -52;
-const TILT = 38.3;
+export const SEG: RefSegments = { inStart: 1, inEnd: 80, outStart: 324, outEnd: 378 };
+export const HEIGHT = 237;
+export const TILT = 39.06;
 
-const SCALE_KEYS: Keys = [[11, 0], [12, 0.049], [16, 0.116], [20, 0.246], [24, 0.584], [28, 0.854], [32, 0.956], [36, 1.009], [40, 1.039], [44, 1.054], [48, 1.052], [52, 1.033], [56, 1.021], [60, 1.017], [64, 1.015], [72, 1.011], [80, 1], [324, 1], [328, 0.996], [332, 0.979], [336, 0.95], [340, 0.916], [344, 0.87], [348, 0.788], [352, 0.674], [356, 0.515], [360, 0.217], [362, 0]];
-/** 高光带（帧号，沿长轴的位置 −1 下端 … 1 上端） */
-const SHEEN_FROM = 160;
-const SHEEN_TO = 192;
+// 以外框高度量缩放，避免扫光期间对比度下降造成的轮廓面积波动。
+const SIZE: Keys = [
+  [8.5, 0], [9, 2], [10, 3], [11, 8], [12, 10], [13, 13], [14, 16], [15, 21],
+  [16, 29], [17, 34], [18, 40], [19, 49], [20, 59], [21, 71], [22, 90], [23, 112],
+  [24, 137], [25, 159], [26, 176], [27, 189], [28, 199], [29, 207], [30, 214],
+  [31, 219], [32, 224], [34, 231], [36, 236], [38, 240], [40, 244], [42, 245.5],
+  [44, 246.5], [48, 246], [50, 244], [52, 242], [55, 239], [60, 238], [64, 237],
+  [324, 237], [326, 236], [328, 235], [330, 233], [332, 231], [334, 228],
+  [336, 224], [338, 221], [340, 215], [342, 209], [344, 202], [346, 194],
+  [347, 189], [348, 184], [349, 179], [350, 173], [351, 165], [352, 159],
+  [353, 151], [354, 141], [355, 132], [356, 122], [357, 108], [358, 92],
+  [359, 75], [360, 50], [360.7, 0],
+];
 
-/** t 时刻的姿态（H 是画高：参考片按 1080 量，按画高等比换算）；overshoot 按参考片的 0.054 为 1 倍 */
-export function poseAt(t: number, win: Windows, H: number, overshoot: number, bob: number): ItemPose {
-  if (t <= win.in.start || t >= win.out.end) return { x: 0, y: 0, scale: 0, tilt: 0, width: 1 };
+const FLOAT: Keys = [
+  [9, 181], [18, 180], [21, 179.5], [24, 177.5], [27, 175.5], [32, 175],
+  [36, 174.4], [47, 173.8], [51, 174], [60, 176], [72, 179.5], [84, 184],
+  [96, 186.5], [101, 186.7], [108, 186], [120, 182.5], [138, 176.5],
+  [147, 174.2], [152, 174], [157, 174.2], [171, 178], [180, 181], [189, 185],
+  [198, 186.5], [205, 186.7], [210, 186.5], [219, 184.5], [240, 177.5],
+  [249, 174.7], [256, 174.1], [264, 175], [276, 178.5], [294, 185],
+  [302, 186.2], [307, 186.7], [312, 186.5], [324, 183.5], [336, 180],
+  [344, 178], [352, 177.5], [357, 178], [360, 180],
+];
+
+// 沿弓的有符号距离。光带先擦过下梢，移过握把时提速，末端逐渐收窄。
+const SWEEP: Keys = [
+  [143, -196], [150, -168], [156, -147], [161, -128], [166, -107],
+  [170, -78], [174, -49], [176, -29], [178, -2], [181, 31],
+  [184, 60], [187, 85], [191, 121], [194, 145], [199, 187],
+];
+
+export function poseAt(t: number, win: Windows, height: number, overshoot: number, bob: number) {
   const f = refFrameAt(t, win, SEG);
-  const k = H / 1080;
-  const s = lerpKeys(SCALE_KEYS, f);
-  const sheen = f >= SHEEN_FROM && f <= SHEEN_TO ? -1.3 + (2.6 * (f - SHEEN_FROM)) / (SHEEN_TO - SHEEN_FROM) : undefined;
+  const size = lerpKeys(SIZE, f);
+  const scale = size > HEIGHT ? 1 + (size - HEIGHT) * overshoot / 9.5 : size / HEIGHT;
+  const visible = t > win.in.start && t < win.out.end && scale > 0;
+  const unit = height / 360;
   return {
-    x: X * k,
-    y: (BOB_CENTER - BOB_AMP * bob * Math.cos((2 * Math.PI * (f - BOB_LOW)) / BOB_PERIOD)) * k,
-    scale: s > 1 ? 1 + (s - 1) * (overshoot / 0.054) : s,
-    tilt: TILT,
-    width: 1,
-    ...(sheen === undefined ? {} : { sheen }),
+    scale: visible ? scale : 0,
+    x: 0.5 * scale * unit,
+    y: (-0.4 + (180.4 - lerpKeys(FLOAT, f)) * bob) * unit,
+    sheen: visible && f >= 143 && f <= 199 ? lerpKeys(SWEEP, f) : undefined,
   };
 }
 
-export const appearAt = (win: Windows): number => timeAtRef(SEG.inStart, win, SEG);
+export const appearAt = (win: Windows): number => timeAtRef(9, win, SEG);
+export const exitAt = (win: Windows): number => timeAtRef(358, win, SEG);

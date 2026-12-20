@@ -771,13 +771,15 @@ export function makeCrisp(text: TextObject): void {
 export function textObjectFrom(tex: THREE.Texture, geometry: THREE.BufferGeometry, width: number, height: number): TextObject {
   const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
   const group = new THREE.Group();
-  group.add(new THREE.Mesh(geometry, material));
+  const mesh = new THREE.Mesh(geometry, material);
+  group.add(mesh);
   return {
     object: group,
     width,
     height,
     setOpacity(a) {
-      material.opacity = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 0));
+      // clip() 可能已为文字换入独立的材质副本。
+      mesh.material.opacity = Math.min(1, Math.max(0, Number.isFinite(a) ? a : 0));
     },
   };
 }

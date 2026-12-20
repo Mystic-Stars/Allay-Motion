@@ -1,18 +1,19 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { bool, fontOf, num, str } from '../../_lib/src/gui-kit';
-import { formula, sheetSample } from '../../_lib/src/nine-grid';
-import { annotationPose, noteAt, noteLift, SEG } from './layout';
+import { annotatedSheetAt, sheetSample } from '../../_lib/src/nine-grid';
+import { annotationPose, coverOpacity, noteAt, noteLift } from './layout';
+import { annotatedGrid, sheetTravel } from './sheet';
 
 const template: TemplateModule = {
   async setup(ctx) {
     const { params, THREE } = ctx;
     const detail = str(params.detail, '').trim();
     const target = detail ? num(params.pointAt, 4) : 4;
-    const sheet = await formula(ctx, SEG, { target });
+    const sheet = await annotatedGrid(ctx, target);
     const { clock, vertical, result, gui } = sheet;
     const cover = gui.quads(1, null, 80);
     cover.rect(0, -212, -209, 424, 419);
-    cover.color(0, '#C4C4C4');
+    cover.color(0, '#C5C5C5');
     cover.commit();
     const own: { dispose(): void }[] = [];
     const offset = { value: 0 };
@@ -29,8 +30,8 @@ const template: TemplateModule = {
         const k = Math.min(size / 2, 196 / w, (wrap ? 39 : 18) / h);
         return { ink, size: new THREE.Vector2(w * k, h * k) };
       }
-      const title = mask(label, 'captionFont', 1.7, false);
-      const body = mask(detail, 'detailFont', 1.32, true);
+      const title = mask(label, 'captionFont', 1.78, false);
+      const body = mask(detail, 'detailFont', 1.37, true);
       const geometry = new THREE.PlaneGeometry(218, 74);
       const material = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false,
@@ -41,10 +42,10 @@ const template: TemplateModule = {
           void main(){
             if(!portrait&&p.x+offset < -21.)discard;
             vec2 d=abs(p-vec2(109.,37.))-vec2(109.,37.);
-            float distanceToEdge=max(max(d.x,d.y),d.x+d.y+7.);
+            float distanceToEdge=max(max(d.x,d.y),d.x+d.y+5.);
             if(distanceToEdge>0.)discard;
-            vec3 c=distanceToEdge> -2.?vec3(0.001):distanceToEdge> -6.?vec3(0.017,0.,0.048):vec3(0.003,0.,0.008);
-            vec2 a=p-vec2(10.,11.),b=p-vec2(10.,30.);
+            vec3 c=distanceToEdge> -2.?vec3(0.):distanceToEdge> -6.5?vec3(0.008,0.,0.033):vec3(0.00273,0.,0.00605);
+            vec2 a=p-vec2(10.,12.5),b=p-vec2(10.,31.5);
             c=mix(c,vec3(0.09,0.,0.08),readInk(title,a-2.,ts));
             c=mix(c,vec3(1.,0.024,0.86),readInk(title,a,ts));
             c=mix(c,vec3(0.57),readInk(body,b,bs));
@@ -70,15 +71,16 @@ const template: TemplateModule = {
         const sample = clock.sample(t);
         const { f, frame } = sample;
         const p = noteAt(f, vertical, target, detail, frame);
-        sheet.draw(sample, p.x, p.y, p.zoom);
+        sheet.draw(sample, p.x, p.y, p.zoom, t);
         gui.root.visible = gui.root.visible && p.input > 0;
-        cover.setOpacity(1 - p.input);
+        cover.setOpacity(coverOpacity(p.input));
         note.visible = p.note;
-        offset.value = p.offset;
-        const lift = noteLift(sheetSample(f, frame, params.motionBlur !== false));
+        const motion = sheetSample(f, frame, params.motionBlur !== false);
+        const lift = noteLift(motion) + sheetTravel(motion) - annotatedSheetAt(motion).y;
         const pose = annotationPose(f, vertical, p, lift * ctx.stage.height / (360 * result.root.scale.y));
+        offset.value = pose.clipOffset;
         note.position.x = pose.x;
-        note.position.y = pose.y;
+        note.position.y = pose.y + (vertical ? 0 : .5 * pose.scale);
         note.scale.setScalar(pose.scale);
         leader.object.position.x = pose.startX;
         leader.object.position.y = pose.startY;

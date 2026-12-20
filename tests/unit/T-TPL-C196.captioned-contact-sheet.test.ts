@@ -1,9 +1,10 @@
+import { frameCount } from '../../packages/engine/src/frames';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { SEG, pose, noteAt, CUES } from '../../packages/templates/captioned-contact-sheet/src/layout';
+import { SEG, pose, noteAt, photoHeights, CUES } from '../../packages/templates/captioned-contact-sheet/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/captioned-contact-sheet/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C196-1 透视相纸先升后降，双相片错拍进入，右框后到', () => {
@@ -48,7 +49,9 @@ it('T-TPL-C196-3 两种语言加载两组预设，参数可保存，默认 351 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(351);
+    const seconds = Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration);
+    expect(seconds * 60).toBeCloseTo(350, 8);
+    expect(frameCount(seconds, 60)).toBe(351);
   }
 });
 
@@ -65,4 +68,17 @@ it('T-TPL-C196-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C196-5 两张相纸分别落稳，行内前沿按参考帧展开', () => {
+  expect(photoHeights(115).rear).toBe(201);
+  expect(photoHeights(132)).toEqual({ front: 188, rear: 181 });
+  expect(photoHeights(263)).toEqual({ front: 178, rear: 178 });
+  expect(pose(263).angle).toBe(pose(300).angle);
+  for (const [i, start] of [156, 214, 272].entries()) {
+    expect(noteAt(start - 1, i)).toBe(0);
+    expect(noteAt(start + 9, i)).toBeCloseTo(.31);
+    expect(noteAt(start + 14, i)).toBeCloseTo(.51);
+    expect(noteAt(start + 42, i)).toBe(1);
+  }
 });

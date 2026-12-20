@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.party-trails",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "多人行迹图",
     "en": "Party trails"
@@ -242,7 +242,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.8333333333333334,
+      "default": 0.8833333333333333,
       "min": 0.15,
       "max": 6
     },
@@ -266,7 +266,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.5333333333333333,
+      "default": 0.5666666666666667,
       "min": 0.15,
       "max": 6
     },

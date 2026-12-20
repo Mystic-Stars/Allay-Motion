@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
-import { CUT, SEG, boardPose, exposureBand } from '../../packages/templates/swatch-backcloth/src/layout';
+import { CUT, SEG, boardPose, boardVisible, exposureBand } from '../../packages/templates/swatch-backcloth/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/swatch-backcloth/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -84,4 +84,20 @@ describe('T-TPL-C157 布景换幕', () => {
     expect(boardPose(334,28).grainRight).toBeCloseTo(209.5);
     expect(boardPose(335,28).right).toBe(64);
   });
+});
+
+it('T-TPL-C157-6 按解码序号保留完整 363 帧、剪辑点和首尾空场', () => {
+  const d = refDurations(SEG);
+  const win = transitionWindows(60, d.inDuration, d.hold, d.outDuration, (CUT - SEG.inEnd) / (SEG.outStart - SEG.inEnd));
+  expect(win.duration * 60).toBeCloseTo(362, 9);
+  expect(win.cutTime * 60).toBeCloseTo(180, 9);
+  for (let n = 0; n <= 362; n++) {
+    const f = refFrameAt(n / 60, win, SEG);
+    expect(f).toBeCloseTo(n, 9);
+    expect(boardVisible(f)).toBe(n >= 5 && n <= 335);
+  }
+  expect(boardPose(5, 28).edge).toBeCloseTo(-15.08);
+  for (const n of [25, 33, 330, 335]) {
+    for (const drift of [-1e-12, 1e-12]) expect(exposureBand(n + .03125, n + drift, 1)?.slide).toBe(n >= 330);
+  }
 });

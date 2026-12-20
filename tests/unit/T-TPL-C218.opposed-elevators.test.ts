@@ -1,58 +1,123 @@
-// C218 对向升降 allay.builtin.opposed-elevators 的验收测试（docs/templates/opposed-elevators.md）。
-// 画面本身由 test:engine 的 T-TPL-3、4、5 检查；这里测 manifest、默认时长、按参考片帧号的出场顺序和缩放。
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { itemAppearAt, multiPoseAt, refPoint } from '../../packages/templates/_lib/src/multi-item';
-import { refDurations, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { frameCount } from '../../packages/engine/src/frames';
+import { applyPreset, defaultParams, parseManifest, sanitizeParams, type SetupContext } from '../../packages/template-sdk/src/index';
+import template from '../../packages/templates/opposed-elevators/src/index';
+import { flight, layout, SEG, SIDE, SLOTS } from '../../packages/templates/opposed-elevators/src/layout';
+import { refDurations, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, TRACKS } from '../../packages/templates/opposed-elevators/src/layout';
-import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
-const manifest = (() => {
-  const r = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/opposed-elevators/manifest.json'), 'utf8')));
-  if (!r.ok) throw new Error(`manifest invalid: ${JSON.stringify(r)}`);
-  return r.manifest;
-})();
+const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/opposed-elevators/manifest.json', import.meta.url), 'utf8')));
+if (!parsed.ok) throw new Error(JSON.stringify(parsed));
+const manifest = parsed.manifest;
 const defs = manifest.params ?? [];
-const win = overlayWindows(60, 0.558, 1.233, 0.458);
-const pose = (i: number, f: number) => multiPoseAt(TRACKS, i, timeAtRef(f, win, SEG), win, SEG, 1080);
-const appear = (i: number) => Math.round((itemAppearAt(TRACKS, i, win, SEG) - itemAppearAt(TRACKS, 0, win, SEG)) * 60);
-void refPoint;
+const defaults = defaultParams(defs, { locale: 'en' });
+const win = overlayWindows(60, Number(defaults.inDuration), Number(defaults.hold), Number(defaults.outDuration));
 
-describe('T-TPL-C218 对向升降', () => {
-  it('manifest 合法：默认参数能装载，叠加层；3 件物品；默认时长按参考片三段、首末各留一帧', () => {
+const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
+
+describe('C218 对向升降', () => {
+  it('双语参数和预设合法，默认 147 帧含首末端点', () => {
     expect(manifest.id).toBe('allay.builtin.opposed-elevators');
-    expect(TRACKS.length).toBe(3);
+    expect(manifest.category).toBe('overlay');
     for (const locale of ['zh-CN', 'en'] as const) {
-      const d = defaultParams(defs, { locale });
-      expect(sanitizeParams(defs, d)).toEqual(d);
-    }
-    const r = refDurations(SEG);
-    const get = (k: string) => defs.find((d) => d.key === k)?.default;
-    expect(get('inDuration')).toBeCloseTo(r.inDuration, 3);
-    expect(get('hold')).toBeCloseTo(r.hold, 3);
-    expect(get('outDuration')).toBeCloseTo(r.outDuration, 3);
-  });
-
-  it('T-TPL-C218-1 按参考片逐帧：三件相隔 10 帧升上来；第 50–75 帧最高；先后沉出画面下边', () => {
-    expect([1, 2].map(appear)).toEqual([10, 20]);
-    expect(pose(0, 54).y).toBeGreaterThan(pose(0, 20).y);
-    expect(pose(0, 54).y).toBeGreaterThan(pose(0, 100).y);
-    expect(pose(2, 74).y).toBeGreaterThan(pose(2, 120).y);
-    for (const i of [0, 1, 2]) expect(pose(i, 60).scale).toBeCloseTo(1, 1);
-    for (const i of [0, 1, 2]) expect(pose(i, 137.6).scale).toBe(0);
-  });
-
-  it('T-TPL-C218-2 首末全空（时长改变也成立）；预设没有未知键', () => {
-    for (const [i, h, o] of [[0.558, 1.233, 0.458], [0.2, 0.2, 0.2], [3, 12, 3]] as const) {
-      const w = overlayWindows(60, i, h, o);
-      for (let k = 0; k < TRACKS.length; k++) {
-        expect(multiPoseAt(TRACKS, k, 0, w, SEG, 1080).scale).toBe(0);
-        expect(multiPoseAt(TRACKS, k, w.duration, w, SEG, 1080).scale).toBe(0);
+      const values = defaultParams(defs, { locale });
+      expect(sanitizeParams(defs, values)).toEqual(values);
+      for (const preset of manifest.presets ?? []) {
+        expect(applyPreset(defs, preset, { locale })).toMatchObject(preset.params);
       }
     }
-    const keys = new Set(defs.map((x) => x.key));
-    for (const x of manifest.presets ?? []) for (const k of Object.keys(x.params)) expect(keys.has(k)).toBe(true);
+    expect(defaults).toMatchObject(refDurations(SEG));
+    expect(frameCount(win.duration, 60)).toBe(147);
+    for (let n = 1; n < 146; n++) expect(refFrameAt(n / 60, win, SEG)).toBeCloseTo(n, 8);
+  });
+
+  it('T-TPL-C218-1 三件等尺寸在画外起落，在第 52、62、72 帧依次摆正', () => {
+    expect(SIDE * 3).toBe(400);
+    expect(SLOTS.map((s) => s.x * 3)).toEqual([504, 960, 1432]);
+    for (const [i, peak] of [52, 62, 72].entries()) {
+      const pose = (n: number) => flight(refFrameAt(n / 60, win, SEG) - SLOTS[i]!.delay)!;
+      expect(pose(peak - 1).y).toBeGreaterThan(180);
+      expect(pose(peak).y).toBeCloseTo(180, 6);
+      expect(pose(peak).tilt).toBeCloseTo(0, 6);
+      expect(pose(peak + 1).y).toBeGreaterThan(180);
+      expect(pose(peak + 1).tilt).toBeGreaterThan(0);
+    }
+    expect(flight(5)!.y).toBeGreaterThan(360);
+    expect(flight(20)!.y).toBeCloseTo(233.3, 0);
+    expect(flight(117)!.y).toBeCloseTo(396.6, 1);
+  });
+
+  it('T-TPL-C218-2 三种画幅下，外件在展示时完整入画', () => {
+    for (const [width, height] of [[1920, 1080], [1080, 1920], [1080, 1080]] as const) {
+      for (const scale of [0.2, 1, 1.5]) {
+        const { unit, side } = layout(width, height, scale);
+        for (const slot of SLOTS) expect(Math.abs(slot.x - 320) * unit + side * 0.6).toBeLessThan(width / 2);
+      }
+    }
+  });
+
+  it('T-TPL-C218-3/4 实例按原片时刻触发提示音、转动钻石并可逆取帧，极限时长首尾透明', async () => {
+    for (const duration of [null, 0.2, 3]) {
+      const scene = new THREE.Scene();
+      const cues: number[] = [];
+      const pivots: InstanceType<typeof THREE.Scene>[] = [];
+      const ids: string[] = [];
+      const instance = await template.setup({
+        THREE, scene,
+        params: duration ? { ...defaults, inDuration: duration, hold: duration === 3 ? 12 : duration, outDuration: duration } : defaults,
+        stage: { width: 640, height: 360, pixelScale: 1 / 3, fps: 60 },
+        resources: { item: async (id: string) => {
+          ids.push(id);
+          return { kind: 'item', single: () => new THREE.Group() };
+        } },
+        compositions: { create() {
+          const surface = new THREE.Scene();
+          pivots.push(surface);
+          return { scene: surface, object: new THREE.Group(), setEffects() {}, dispose() {} };
+        } },
+        audio: { cue(_id: string, time: number) { cues.push(time * 60); } },
+      } as unknown as SetupContext);
+      expect(instance.cutTime).toBeNull();
+      expect(ids).toEqual(['minecraft:gold_ingot', 'minecraft:diamond', 'minecraft:iron_ingot']);
+      for (const t of [0, 0.5 / 60, instance.duration - 0.5 / 60, instance.duration]) {
+        instance.update(t);
+        expect(scene.children.every((child) => !child.visible)).toBe(true);
+      }
+      if (!duration) {
+        expect(cues.map(Math.round)).toEqual([4, 15, 24]);
+        const at = (n: number) => {
+          instance.update(n / 60);
+          const gem = pivots[1]!.children[0]!;
+          return [scene.children[1]!.position.y, gem.rotation.z, gem.scale.x];
+        };
+        const samples = [61, 62, 63].map(at);
+        expect(at(30)[1]).toBeCloseTo(11.7 * Math.PI / 180, 2);
+        expect(at(106)[0]).toBeCloseTo(-52.68, 1);
+        expect([61, 62, 63].map(at)).toEqual(samples);
+        expect(at(62)[2]).toBeCloseTo(400 / 3);
+        // 最后可见帧按画面下沿量取。随后模型仍在移动，不能靠提前隐藏模拟出画。
+        for (const [slot, last] of [118, 128, 138].entries()) {
+          const layer = scene.children[slot]!;
+          const pivot = pivots[slot]!.children[0]!;
+          for (const [delta, center, angle] of [[-1, 396.6, 30.3], [0, 410.4, 31.6], [1, 427.4, 33]] as const) {
+            instance.update((last + delta) / 60);
+            expect(layer.visible).toBe(true);
+            expect(180 - layer.position.y).toBeCloseTo(center, 5);
+            expect(-pivot.rotation.z * 180 / Math.PI).toBeCloseTo(angle, 5);
+            expect(pivot.scale.x).toBeCloseTo(400 / 3, 6);
+          }
+          instance.update((last + 7) / 60);
+          expect(layer.visible).toBe(false);
+          instance.update(last / 60);
+          expect(layer.visible).toBe(true);
+          expect(180 - layer.position.y).toBeCloseTo(410.4, 5);
+        }
+      }
+      instance.dispose?.();
+    }
   });
 });

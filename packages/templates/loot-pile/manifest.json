@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.loot-pile",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "拾物垒堆",
     "en": "Loot pile"
@@ -109,8 +109,8 @@
         "en": "Scale"
       },
       "hint": {
-        "zh-CN": "1 时一件物品约为画高的 31%",
-        "en": "At 1 each item is about 31% of the frame height"
+        "zh-CN": "默认模型边长约为画高的 32%",
+        "en": "At 1, item size is about 32% of the frame height"
       },
       "group": "look",
       "default": 1,
@@ -131,7 +131,7 @@
         "en": "As a multiple of the item's own thickness"
       },
       "group": "look",
-      "default": 2,
+      "default": 1,
       "min": 1,
       "max": 8,
       "step": 0.5,
@@ -145,11 +145,22 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0.3,
+      "default": 0.33,
       "min": 0,
       "max": 1,
       "step": 0.05,
       "ui": "slider"
+    },
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "运动模糊",
+        "en": "Motion blur"
+      },
+      "group": "look",
+      "default": true,
+      "controlsMotionBlur": true
     },
     {
       "key": "inDuration",
@@ -159,7 +170,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 1.342,
+      "default": 1.4166666666666667,
       "min": 0.2,
       "max": 3
     },
@@ -175,7 +186,7 @@
         "en": "How long the pile holds"
       },
       "group": "timing",
-      "default": 3.233,
+      "default": 3.15,
       "min": 0.2,
       "max": 12
     },
@@ -187,7 +198,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.492,
+      "default": 0.5666666666666667,
       "min": 0.2,
       "max": 3
     },
@@ -195,12 +206,12 @@
       "key": "sound",
       "type": "sound",
       "label": {
-        "zh-CN": "出现音效",
-        "en": "Appear sound"
+        "zh-CN": "弹出和收回音效",
+        "en": "Pop and retract sound"
       },
       "hint": {
-        "zh-CN": "每件出现时各响一次",
-        "en": "Plays once as each item appears"
+        "zh-CN": "五次弹出，收尾合并为三响",
+        "en": "Five pops and three grouped exit cues"
       },
       "group": "sound",
       "default": "minecraft:entity.item.pickup"

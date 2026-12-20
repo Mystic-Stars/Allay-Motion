@@ -63,7 +63,7 @@ export function displayLetter(ctx: SetupContext, gui: Gui, font: FontStyle, ch: 
     layer.rect(i, x + 6.5, y + 6.5, s.width * size, size);
     layer.color(i, '#040800');
     layer.rect(i + strokes.length, x, y, s.width * size, size);
-    layer.color(i + strokes.length, '#47FE02');
+    layer.color(i + strokes.length, '#45FD00');
   }
   layer.commit();
   return { object: layer.object, width: (cols + 1) * size, setOpacity: layer.setOpacity, dispose: layer.dispose };

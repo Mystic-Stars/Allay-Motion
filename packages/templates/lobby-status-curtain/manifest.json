@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.lobby-status-curtain",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "大厅状态幕",
     "en": "Lobby status curtain"
@@ -281,7 +281,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.9,
+      "default": 0.95,
       "min": 0.15,
       "max": 6
     },
@@ -305,7 +305,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.9833333333333333,
+      "default": 1,
       "min": 0.15,
       "max": 6
     },

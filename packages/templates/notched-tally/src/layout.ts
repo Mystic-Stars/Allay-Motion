@@ -34,3 +34,28 @@ export function cueFrames(start: number, end: number): number[] {
   }
   return frames;
 }
+
+// 先在色差通道配准羽轴与羽片，再把变换的中心从可见轮廓换回图标中心。
+// 坐标朝右、朝上为正。投影只用于羽毛，不能把签条和数字一并移走。
+const FEATHER_DX: Keys = [
+  [1, -7.8], [2, -12.5], [5, -21], [10, -23], [12, -24], [14, -26.6],
+  [16, -24.2], [21, -24], [24, -25.1], [30, -24], [36, -22.6], [42, -21.5],
+  [48, -20.2], [56, -19.6],
+];
+const FEATHER_BLUR: Keys = [[1, 5.5], [3, 3.5], [8, 2.1], [14, 2.3], [20, 2.1], [29, 1.6], [56, 1.2]];
+
+export function featherAt(f: number) {
+  const pose = poseAt(f);
+  return {
+    x: pose.x - 10 * pose.scale + lerpKeys(FEATHER_DX, f),
+    y: 0.6,
+    blur: lerpKeys(FEATHER_BLUR, f),
+    // 参考片停稳后羽轴有约 3° 的额外倾斜，两个方向的放大率不同。
+    xx: 1.048, xy: -0.06, yx: 0.043, yy: f <= 31 ? 1.022 : 1.022 + 0.008 * clamp((f - 31) / 25),
+  };
+}
+
+// 展开过程中数字占据的宽度比按底板等比缩放略小。
+export function digitInset(f: number) {
+  return lerpKeys([[14, 1.5], [21, 2.4], [25, 2], [31, 1.2], [36, 0.3], [45, 0], [56, -0.3]], f);
+}

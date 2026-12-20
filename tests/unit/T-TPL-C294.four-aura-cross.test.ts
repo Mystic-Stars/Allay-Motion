@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose } from '../../packages/templates/four-aura-cross/src/layout';
+import { CUES, SEG, exhibitAt, pose } from '../../packages/templates/four-aura-cross/src/layout';
 import { headingAlpha } from '../../packages/templates/four-aura-cross/src/heading';
 import { blurredItem } from '../../packages/templates/four-aura-cross/src/defocus';
 
@@ -63,7 +63,7 @@ it('T-TPL-C294-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(175);
+      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60) + 1).toBe(175);
     }
   }
 });
@@ -72,4 +72,13 @@ it('T-TPL-C294-4 拉长停留后音画仍同步，倒序跳帧得到相同姿态
   const frames = CUES.flatMap(f => [f - 1, f, f + 1]);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect(frames.map(f => pose(f))).toEqual([...frames].reverse().map(f => pose(f)).reverse());
+});
+
+it('T-TPL-C294-8 只镜像重锤，四件物品按独立尺寸漂浮并在第 169 帧清空', () => {
+  const parts = [0, 1, 2, 3].map(i => exhibitAt(88, i));
+  expect(parts.map(p => p.size)).toEqual([137, 195, 159, 127]);
+  expect(parts.map(p => p.mirrored)).toEqual([true, false, false, false]);
+  expect(exhibitAt(150, 1).roll).toBeGreaterThan(exhibitAt(132, 1).roll);
+  expect(exhibitAt(88, 1)).toEqual(parts[1]);
+  for (let f = 169; f <= 174; f++) expect(pose(f).alpha).toBe(0);
 });

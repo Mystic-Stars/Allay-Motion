@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.swatch-backcloth",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "布景换幕",
     "en": "Swatch backcloth"
@@ -139,7 +139,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.5166666666666667,
+      "default": 0.5666666666666667,
       "min": 0.15,
       "max": 6
     },
@@ -163,7 +163,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.2,
+      "default": 0.6166666666666667,
       "min": 0.15,
       "max": 6
     },

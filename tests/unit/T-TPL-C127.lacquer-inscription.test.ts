@@ -1,9 +1,10 @@
+import { frameCount, subframeTimes } from '../../packages/engine/src/frames';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { descriptionSpans, inscription, SEG, pose, exitScale, secondScale, shineX } from '../../packages/templates/lacquer-inscription/src/layout';
+import { descriptionSpans, inscription, SEG, pose, exitScale, secondScale, shineX, projectFace, visibleAt } from '../../packages/templates/lacquer-inscription/src/layout';
 import { brushRows } from '../../packages/templates/lacquer-inscription/src/letters';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/lacquer-inscription/manifest.json', import.meta.url), 'utf8')));
@@ -34,6 +35,31 @@ describe('T-TPL-C127 漆木双行铭文', () => {
         expect(refFrameAt(index / 60, win, SEG)).toBeCloseTo(frame);
       }
     }
+  });
+  it('T-TPL-C127-8 双端点共 144 帧，第一帧即展开，129 至 143 保持透明', () => {
+    const p = defaultParams(defs, { locale: 'en' });
+    const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+    expect(frameCount(win.duration, 60)).toBe(144);
+    expect(SEG).toEqual({ inStart: 1, inEnd: 49, outStart: 106, outEnd: 142 });
+    for (let i = 143; i >= 0; i--) {
+      const f = refFrameAt(i / 60, win, SEG);
+      expect(f).toBeCloseTo(i, 9);
+      expect(visibleAt(i / 60, 60, win.duration, f)).toBe(i >= 1 && i <= 128);
+      for (const t of subframeTimes(i / 60, 8, 360, 60, win.duration)) {
+        expect(visibleAt(t, 60, win.duration, refFrameAt(t, win, SEG))).toBe(i >= 1 && i <= 128);
+      }
+    }
+    expect([11, 18, 121].map(f => Math.round(timeAtRef(f, win, SEG) * 60))).toEqual([11, 18, 121]);
+  });
+  it('T-TPL-C127-9 方笔从上到下展开，顶沿、腰线与下沿按实测透视投影', () => {
+    const top = projectFace(-170.5, 39.47);
+    const bottom = projectFace(-170.5, -39.47);
+    expect(160 - top.y).toBeCloseTo(120.76, 1);
+    expect(160 - projectFace(0, 0).y).toBeCloseTo(159.26, 2);
+    expect(160 - bottom.y).toBeCloseTo(199.7, 1);
+    expect(317.5 + bottom.x).toBeCloseTo(143.67, 2);
+    expect(317.5 + top.x).toBeCloseTo(150.33, 2);
+    expect(projectFace(170.5, 39.47).x).toBeCloseTo(-top.x, 8);
   });
   it('改变时长后仍按原片节拍换算', () => {
     const win = overlayWindows(30, 0.35, 2, 0.25);

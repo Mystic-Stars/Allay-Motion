@@ -4,7 +4,7 @@ import { bool, createGui, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { shaderQuad } from '../../_lib/src/shader-kit';
 import { lerpKeys } from '../../_lib/src/ref-track';
 import { transitionClock } from '../../_lib/src/transition-clock';
-import { CUT, DROP_SIZE, dropY, heroY, RAIN, SEG } from './layout';
+import { CUT, DROP_SIZE, dropY, FALL_END, FALL_START, fallTime, heroY, RAIN, SEG } from './layout';
 
 // 由半心本身的明暗得到另一侧的灰阶，保持资源提供的轮廓和透明孔。
 const palette = /* glsl */ `
@@ -15,9 +15,9 @@ void main() {
   vec4 fg = texture2D(uFill, vUv);
   vec4 reflected = texture2D(uFill, vec2(1. - vUv.x, vUv.y));
   if (bg.r > .01 && bg.r < .03 && abs(bg.r-bg.g)+abs(bg.g-bg.b)<.003 && reflected.a>.99)
-    bg.rgb = vec3(mix(.0144,.0482,clamp((reflected.r-.117)/.883,0.,1.)));
+    bg.rgb = vec3(reflected.r < .2 ? .01444 : reflected.r < .7 ? .03434 : .04971);
   if (fg.r > .1 && fg.g < .01 && fg.b < .01)
-    fg.rgb = vec3(fg.r < .2 ? .179 : fg.r < .7 ? .462 : .775, 0., 0.);
+    fg.rgb = vec3(fg.r < .2 ? .178 : fg.r < .7 ? .468 : .768, 0., fg.r < .2 ? 0. : .0006);
   float a = fg.a + bg.a * (1. - fg.a);
   if (a == 0.) discard;
   gl_FragColor = vec4((fg.rgb*fg.a + bg.rgb*bg.a*(1.-fg.a))/a, a);
@@ -83,12 +83,15 @@ const template: TemplateModule = {
     const hero = makeDrop(heroSize, 100);
     hero.rotation.z = -.09 * Math.PI / 180;
     const shift = (num(params.impactLine, 0.74) - 0.74) * 360;
+    const blur = bool(params.motionBlur, true);
     clock.cue(77);
     return {
       duration: clock.duration, cutTime: clock.cutTime,
       update(t) {
-        const { f, visible, full } = clock.sample(t);
-        gui.root.visible = visible;
+        const { f: phase, visible, full } = clock.sample(t);
+        const { f } = clock.sample(fallTime(t, stage.fps, blur));
+        gui.root.visible = visible && (full || (phase >= FALL_START && phase < FALL_END));
+        if (!gui.root.visible) return;
         for (const [i, obj] of drops.entries()) {
           obj.position.y = 180 - dropY(RAIN[i]!, f);
           obj.visible = Math.abs(obj.position.y) < 180 + small * DROP_SIZE * Math.SQRT1_2;
@@ -96,7 +99,7 @@ const template: TemplateModule = {
         const y = heroY(f);
         hero.position.y = 180 - y - shift * lerpKeys([[59,0],[71,1],[75,1],[87,0]], f);
         hero.visible = Math.abs(hero.position.y) < 180 + heroSize * 0.65;
-        curtain.object.position.y = full ? 0 : 364 * lerpKeys([[68,1],[71,0],[75,0],[78,-1]], f);
+        curtain.object.position.y = full ? 0 : 364 * lerpKeys([[68,1],[71,0],[75,0],[78,-1]], phase);
       },
       dispose() { heart?.dispose(); curtain.dispose(); },
     };

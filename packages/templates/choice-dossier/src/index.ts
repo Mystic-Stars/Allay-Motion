@@ -3,10 +3,10 @@ import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { lerpKeys } from '../../_lib/src/ref-track';
 import { showcase } from '../../_lib/src/showcase';
-import { aperture, clamp, headingPose, position, reveal, SEG, selection, stoneHeight } from './layout';
+import { aperture, clamp, displayStyle, dossierPose, headingPose, position, reveal, SEG, selection, stoneHeight } from './layout';
 import { blockLetter, blockTitle } from './heading';
 import { gridRadii } from './opening';
-import { CARD, MASK, PANEL, STONE, WALL } from './surface';
+import { CARD, ITEM_FRAGMENT, ITEM_VERTEX, MASK, PANEL, STONE, WALL } from './surface';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -14,6 +14,20 @@ const template: TemplateModule = {
     const f = { value: 0 }, reach = { value: 0 };
     const chosen = num(ctx.params.selected, 2);
     const keys = selection(chosen);
+    const tintStrength = num(ctx.params.tintStrength, 0.94);
+    const lightItem = (object: InstanceType<typeof ctx.THREE.Object3D>, palette: number) => {
+      if (palette === 0 || tintStrength === 0) return;
+      object.traverse(node => {
+        if (!(node instanceof ctx.THREE.Mesh) || !(node.material instanceof ctx.THREE.MeshBasicMaterial)
+          || !node.material.map || node.material.color.getHex() !== 0xffffff) return;
+        const geometry: InstanceType<typeof ctx.THREE.BufferGeometry> = node.geometry;
+        if (!geometry.getAttribute('color')) return;
+        node.material = s.keep(new ctx.THREE.ShaderMaterial({
+          vertexColors: true, transparent: true, vertexShader: ITEM_VERTEX, fragmentShader: ITEM_FRAGMENT,
+          uniforms: { itemMap: { value: node.material.map }, palette: { value: palette }, tintStrength: { value: tintStrength } },
+        }));
+      });
+    };
     const exit = { value: 0 }, radii = { value: gridRadii(0) };
     s.backdrop(MASK, { f, aperture: exit, radii }, true);
     const slide = { value: 0 };
@@ -63,21 +77,25 @@ const template: TemplateModule = {
     const heading = headline(choose, 'heading', false);
     const panels = await Promise.all(['#7F000A', '#9B034B', '#006F95', '#59048C'].map(async (tone, i) => {
       const group = s.group(0, 0, 0, choose);
-      const tint = { value: new ctx.THREE.Color(['#490307', '#490026', '#06364B', '#28014D'][i]!) };
+      const tint = { value: new ctx.THREE.Color(['#4B0004', '#500028', '#053B52', '#2E0052'][i]!) };
       s.plane(group, 202, 264, -40, CARD, { tint });
       const pivot = s.group(0, -3, 0, group);
       const icon = s.group(0, 0, 0, pivot);
       const id = str(ctx.params[`slot${i + 1}`], '').trim();
       const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
+      const style = displayStyle(id, i);
       if (handle) {
         const model = handle.single({ view: 'model', glint: false });
-        model.scale.setScalar(110);
+        model.scale.setScalar(style.size);
+        lightItem(model, style.palette);
+        model.rotation.z = Math.PI / 4;
+        icon.scale.x = style.width;
         icon.add(model);
       } else if (id) {
         s.label(icon, `slot${i + 1}`, 0, 0, 8, 78, '#BCD8FF', 'center', '?', 'font');
       }
       // 选择卡中的展品是带厚度的模型，停稳时保留轻微俯视和偏航。
-      icon.rotation.set(.13, [-.34, .27, -.29, .36][i]!, Math.PI / 4);
+      icon.rotation.set(.13, [-.34, .27, -.29, .36][i]!, handle ? 0 : Math.PI / 4);
       const shadow = s.plane(group, 118, 18, -28, `varying vec2 screen;
         void main(){vec2 p=(screen-.5)*2.;
           gl_FragColor=vec4(.01,.005,.02,.36*(1.-smoothstep(.02,1.,dot(p,p))));
@@ -102,9 +120,12 @@ const template: TemplateModule = {
     const model = s.group(0, 0, 0, sheet);
     const mainId = str(ctx.params[keys.item], '').trim();
     const mainHandle = mainId ? await ctx.resources.item(mainId, { optional: true }) : null;
+    const mainStyle = displayStyle(mainId, chosen - 1);
     if (mainHandle) {
       const mesh = mainHandle.single({ view: 'model', glint: false });
-      mesh.scale.setScalar(176);
+      mesh.scale.setScalar(mainStyle.palette === 1 ? 181 : 176);
+      mesh.rotation.z = Math.PI / 4;
+      lightItem(mesh, mainStyle.palette);
       model.add(mesh);
     } else if (mainId) {
       s.label(model, keys.item, 0, 0, 10, 120, '#F3E9CC', 'center', '?', 'font');
@@ -124,10 +145,10 @@ const template: TemplateModule = {
     mark.rect(0, -8.5, -8.5, 17, 17); mark.color(0, '#FFFDFE');
     mark.rect(1, -7, -7, 14, 14); mark.color(1, '#CF0FBA'); mark.commit();
     const cards = await Promise.all([0, 1].map(async side => {
-      const holder = s.group(25 + 182 * side, 48, 0, sheet);
+      const holder = s.group(side === 0 ? 24.5 : 207, 48, 0, sheet);
       const halfHeight = { value: 0 }, radius = { value: 0 }, fill = { value: 0 }, plus = { value: 0 };
       s.plane(holder, 150, 188, -60, PANEL, { halfHeight, radius, fill, plus, side: { value: side } });
-      const line = s.group(-64, -79, 2, holder);
+      const line = s.group(side === 0 ? -64 : -67, -79, 2, holder);
       let width = 0;
       const letters = Array.from(segmenter.segment(str(ctx.params[`skill${side + 1}`], '')), ({ segment }) => {
         if (!segment.trim()) { width += 5; return null; }
@@ -164,7 +185,7 @@ const template: TemplateModule = {
       duration: s.duration, cutTime: null, dispose: s.dispose,
       update(t) {
         const { visible, f: frame } = s.sample(t);
-        s.root.visible = visible && frame >= 2 && frame < 525;
+        s.root.visible = visible && frame > 1 && frame < 524.5;
         f.value = frame;
         slide.value = 53 - stoneHeight(frame);
         exit.value = aperture(frame);
@@ -177,18 +198,17 @@ const template: TemplateModule = {
         heading(frame);
         title(frame);
         gem.scale.setScalar(clamp((frame - 274) / 12));
-        model.position.x = lerpKeys([[273, -3], [279, -24], [286, -51], [296, -96], [304, -156], [316, -192]], frame);
-        model.position.y = lerpKeys([[263, -4], [276, 1], [286, -11], [306, -2], [324, 0]], frame);
-        model.scale.setScalar(lerpKeys([[263, 0.625], [278, 0.58], [291, 0.74], [305, 0.93], [320, 1]], frame));
-        model.rotation.x = lerpKeys([[263, .12], [286, .22], [320, .16], [390, .14]], frame);
-        model.rotation.y = lerpKeys([[263, -.36], [286, -.58], [320, -.44], [390, -.4]], frame);
-        model.rotation.z = lerpKeys([[263, 0.785], [274, 0.93], [286, 1.72], [300, 3.61], [308, 5.29], [318, 6.51], [332, 6.75], [390, 6.87]], frame);
+        const pose = dossierPose(frame);
+        model.position.set(pose.x, pose.y, 0);
+        const width = mainStyle.palette === 1 ? pose.width : mainStyle.width;
+        model.scale.set(width * pose.size, pose.size, pose.size);
+        model.rotation.set(pose.pitch, pose.yaw, pose.tilt - (mainHandle ? Math.PI / 4 : 0));
         sides.forEach(([x, y, w, h, start, end], i) => {
           const p = clamp((frame - start) / (end - start));
           const dx = i === 4 ? w * (1 - p) / 2 : i === 0 || i === 5 ? w * (1 - p) : 0;
           const dy = i === 3 || i === 8 ? h * (1 - p) : 0;
           ink.rect(i, x + dx, y + dy, w * (w > 3 ? p : 1), h * (h > 3 ? p : 1));
-          ink.color(i, i === 4 ? '#FFFFFF' : i < 5 ? '#F5DAEE' : '#EA50C7');
+          ink.color(i, i === 4 ? '#BB86B0' : i < 5 ? '#F5DAEE' : '#EA50C7');
         });
         ink.commit();
         cards.forEach(pose => pose(frame));

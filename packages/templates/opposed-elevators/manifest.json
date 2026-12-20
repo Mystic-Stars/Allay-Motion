@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.opposed-elevators",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "对向升降",
     "en": "Opposed elevators"
   },
   "description": {
-    "zh-CN": "三件物品从画面下边先后斜着升上来，到顶后一边摆正一边慢慢落下去，再先后沉出画面下边。",
-    "en": "Three items rise from the bottom edge one after another at a tilt, straighten as they slowly sink back, then drop out of frame in turn."
+    "zh-CN": "金锭、钻石和铁锭从下沿依次升起，越过最高点后向另一侧倾斜，依次落回画外。",
+    "en": "A gold ingot, a diamond and an iron ingot rise in sequence, tilt the other way as they crest and fall below the frame."
   },
   "license": "MIT",
   "category": "overlay",
@@ -47,6 +47,21 @@
     }
   ],
   "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "起落时按快门角采样。导出请选择标准或更高画质。",
+        "en": "Samples the rise and fall over the shutter interval. Use Standard quality or higher for export."
+      },
+      "group": "look",
+      "default": true
+    },
     {
       "key": "item1",
       "type": "item",
@@ -89,8 +104,8 @@
         "en": "Scale"
       },
       "hint": {
-        "zh-CN": "1 时一件物品约为画高的 39%",
-        "en": "At 1 each item is about 39% of the frame height"
+        "zh-CN": "横屏默认边长约为画高的 37%",
+        "en": "The default side length is 37% of the landscape frame height"
       },
       "group": "look",
       "default": 1,
@@ -100,6 +115,17 @@
       "ui": "slider"
     },
     {
+      "key": "yaw",
+      "type": "angle",
+      "label": {
+        "zh-CN": "侧转角度",
+        "en": "Side angle"
+      },
+      "group": "look",
+      "default": 0,
+      "snap": 5
+    },
+    {
       "key": "thickness",
       "type": "number",
       "label": {
@@ -107,8 +133,8 @@
         "en": "Thickness"
       },
       "hint": {
-        "zh-CN": "按物品原来厚度的倍数",
-        "en": "As a multiple of the item's own thickness"
+        "zh-CN": "物品侧转时可见，按原厚度的倍数调整",
+        "en": "Scales the original depth, visible from the side"
       },
       "group": "look",
       "default": 2,
@@ -125,7 +151,7 @@
         "en": "Shadow"
       },
       "group": "look",
-      "default": 0.3,
+      "default": 0.4,
       "min": 0,
       "max": 1,
       "step": 0.05,
@@ -139,7 +165,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.558,
+      "default": 0.6166666666666667,
       "min": 0.2,
       "max": 3
     },
@@ -155,7 +181,7 @@
         "en": "The motion while holding stretches with it"
       },
       "group": "timing",
-      "default": 1.233,
+      "default": 1.2333333333333334,
       "min": 0.2,
       "max": 12
     },
@@ -167,7 +193,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.458,
+      "default": 0.5833333333333334,
       "min": 0.2,
       "max": 3
     },

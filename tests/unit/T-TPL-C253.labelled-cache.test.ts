@@ -75,3 +75,15 @@ describe('T-TPL-C253 带签物堆', () => {
     }
   });
 });
+
+it('T-TPL-C253-4 第 1 帧前景、后 3 帧黑牌残边与透明终点', async () => {
+  const { lastPlate, EXIT_DX } = await import('../../packages/templates/labelled-cache/src/layout');
+  const d = refDurations(SEG);
+  const w = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+  expect(Math.round(w.duration * 60) + 1).toBe(180);
+  for (let i = 0; i < 180; i++) expect(refFrameAt(i / 60, w, SEG)).toBeCloseTo(i, 7);
+  expect(lerpKeys(ITEMS[3]!.s, refFrameAt(1 / 60, w, SEG))).toBeGreaterThan(0);
+  expect(lerpKeys(EXIT_DX, 174)).toBe(14.5);
+  expect([176, 177, 178, 179].map(f => lastPlate(f).width)).toEqual([43, 32, 14, 0]);
+  expect(lastPlate(178)).toEqual({ width: 14, height: 3, x: 340 });
+});
