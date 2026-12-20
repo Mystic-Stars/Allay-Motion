@@ -26,7 +26,7 @@ export function labelPose(frame: number, chapter: boolean) {
     y: lerpKeys(chapter ? chapterY : captionY, frame),
     angle: lerpKeys(tilt, frame),
     reveal: chapter ? ramp(frame, 49, 67) : ramp(frame, 62, 82),
-    opacity: (chapter ? 0.57 : 0.73) * (1 - ramp(frame, 244, chapter ? 253 : 252)),
+    opacity: (chapter ? .54 : .66) * (1 - ramp(frame, 244, chapter ? 253 : 252)),
   };
 }
 
@@ -108,7 +108,7 @@ function lettering(ctx: SetupContext, key: 'chapter' | 'caption') {
   const geometry = new ctx.THREE.BufferGeometry();
   geometry.setAttribute('position', new ctx.THREE.BufferAttribute(new Float32Array(vertices), 3));
   geometry.setIndex(indices);
-  const lineHeight = caption ? 5.1 : 7.7;
+  const lineHeight = caption ? 4.9 : 7.35;
   const lineWidth = Math.min(caption ? 111 : 41.5, width / height * lineHeight);
   return { geometry, lineWidth, lineHeight };
 }

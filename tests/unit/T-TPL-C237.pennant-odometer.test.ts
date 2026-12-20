@@ -10,7 +10,7 @@ import { frameTime } from '../../packages/templates/_lib/src/digit-slots';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/pennant-odometer/src/index';
-import { digitCenters, pennantAt, printAt } from '../../packages/templates/pennant-odometer/src/motion';
+import { digitCenters, foldEdge, pennantAt, printAt } from '../../packages/templates/pennant-odometer/src/motion';
 
 const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
 const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
@@ -68,6 +68,12 @@ describe('T-TPL-C237 旗边记数', () => {
     expect(pose(175).rod).toBeCloseTo(138.85);
     expect(pose(175).digitY).toBeCloseTo(87.93);
     expect(pose(200).center).toBeCloseTo(317.12);
+    expect(pose(95).center).toBeCloseTo(318.96, 4);
+    expect(pose(175).center).toBeCloseTo(318.32, 4);
+    for (const n of [90, 95, 120, 160, 175, 200]) {
+      expect(pose(n).fold).toBe(323);
+      expect(pose(n).rod - pose(n).digitY).toBeCloseTo(50.92, 5);
+    }
     expect(pose(228).fold).toBeCloseTo(197.3);
   });
   it('T-TPL-C237-3 双语预设可加载，第二组参数反向计分', () => {
@@ -82,6 +88,7 @@ describe('T-TPL-C237 旗边记数', () => {
   });
   it('T-TPL-C237-4 按原片核对跨位、反向拖动、首末帧和改时长', () => {
     expect(frameCount(win.duration, 60)).toBe(253);
+    expect(win.duration * 60).toBeCloseTo(252, 8);
     expect([70, 71, 72, 74, 75, 79, 80, 81, 82, 104, 115, 126, 148, 157, 158, 159, 160].map(score))
       .toEqual([0, 0, 1, 3, 5, 9, 10, 11, 13, 38, 50, 63, 88, 98, 99, 100, 100]);
     const changed = overlayWindows(30, 0.6, 3, 0.8);
@@ -127,5 +134,17 @@ describe('T-TPL-C237 旗边记数', () => {
     expect(shade.font).toMatchObject({ family: 'system:sans', bold: false });
     expect(shade.size).toBeCloseTo(8.05 * 4);
     expect(shade.size * shade.object.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(8.05 * 1080 / 335);
+  });
+
+  it('T-TPL-C237-8 反折尖端与印花使用相同裁切位置，布面不提前展开', () => {
+    const tip = (n: number) => foldEdge(pose(n).rod, pose(n).fold).tip;
+    for (const [n, edge] of [[24, 34], [28, 114], [35, 213], [223, 218], [24, 34]] as const) {
+      expect(Math.abs(tip(n) - edge)).toBeLessThan(1);
+    }
+    expect(tip(35)).toBeGreaterThan(printAt(pose(35).rod, pose(35).fold).y + 26.88);
+    expect(tip(223)).toBeLessThan(printAt(pose(223).rod, pose(223).fold).y + 26.88);
+    expect(tip(175)).toBeGreaterThan(pose(175).fold);
+    expect(defaults.motionBlur).toBe(true);
+    expect(sanitizeParams(params, { ...defaults, motionBlur: false }).motionBlur).toBe(false);
   });
 });

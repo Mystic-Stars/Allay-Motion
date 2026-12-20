@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, CUES, pose } from '../../packages/templates/barter-itinerary/src/layout';
+import { SEG, CUES, iconCenters, iconVisibility, pose } from '../../packages/templates/barter-itinerary/src/layout';
 import { arrowhead, tip } from '../../packages/templates/barter-itinerary/src/ribbon';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/barter-itinerary/manifest.json', import.meta.url), 'utf8')));
@@ -30,6 +30,10 @@ describe('T-TPL-C276 连续换物路', () => {
   it('T-TPL-C276-4 默认时间轴的事件和前后帧可按原片帧号逆向定位', () => {
     const d = refDurations(SEG);
     const win = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+    expect(win.duration * 60).toBeCloseTo(324, 9);
+    expect(1 + Math.round(win.duration * 60)).toBe(325);
+    expect(SEG.inStart).toBe(1);
+    expect(SEG.outEnd).toBe(323);
     for (const event of [...CUES, 35, 64, 89, 91, 257, 262, 276, 296].reverse()) {
       for (const frame of [event + 1, event - 1, event]) {
         const index = frame + 1 - SEG.inStart;
@@ -37,6 +41,19 @@ describe('T-TPL-C276 连续换物路', () => {
         expect(refFrameAt(index / 60, win, SEG)).toBeCloseTo(frame);
       }
     }
+  });
+  it('T-TPL-C276-5 第 0–4、302–324 帧保持空白，图腾在 89–276 帧可见', () => {
+    expect(defaultParams(defs).roseTotem).toBe(true);
+    const win = overlayWindows(60, 2, 137 / 60, 67 / 60);
+    for (let i = 324; i >= 0; i--) {
+      const f = refFrameAt(i / 60, win, SEG);
+      expect(f).toBeCloseTo(i, 8);
+      expect(iconVisibility(f)).toEqual({ first: i >= 5 && i <= 301, last: i >= 89 && i <= 276 });
+    }
+    expect(iconCenters(160, true, true).end).toBe(275);
+    expect(iconCenters(160, false, false).end).toBe(279);
+    expect(iconCenters(89, true, true).end).toBe(408);
+    expect(iconCenters(5, true, true).start).toBeCloseTo(-38.8);
   });
   it('改变时长后仍按原片节拍换算', () => {
     const win = overlayWindows(30, 0.35, 2, 0.25);

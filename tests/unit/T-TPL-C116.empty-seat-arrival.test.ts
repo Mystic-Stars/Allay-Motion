@@ -15,7 +15,7 @@ import {
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/empty-seat-arrival/src/index';
-import { board, CUES, joining, rowOffset, SEG } from '../../packages/templates/empty-seat-arrival/src/layout';
+import { board, CUES, holesAt, joining, rowOffset, SEG } from '../../packages/templates/empty-seat-arrival/src/layout';
 import { aperture, bar, bg, dissolve, fallbackFace, frame, grip, pointer, track, vacant } from '../../packages/templates/empty-seat-arrival/src/stage';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(
@@ -477,5 +477,26 @@ it('T-TPL-C116-12 短姓名在新人过冲峰值也与头像、上框留有间�
     expect(text.top).toBeGreaterThan(run.bounds(run.view.object).top);
     expect(text.bottom).toBeLessThan(run.bounds(run.heads.at(-1)!.object).top);
   }
+  run.dispose();
+});
+
+it('T-TPL-C116-13 首个菱形在 f4 打开，f376 仍保留右侧，f382 已清空', async () => {
+  expect([3, 4, 381, 382].map(f => board(f).visible)).toEqual([false, true, true, false]);
+  expect(holesAt(4).radius).toBeLessThan(40);
+  expect(holesAt(10)).toMatchObject({ radius: 3.91, spread: 16.75 });
+  expect(board(10).rimHeight).toBe(197);
+  // y20 这一行的孔心在入场时为 x40、120…，退场时改为 x60、140…。
+  expect((320 + holesAt(10).originX) % 80).toBe(40);
+  expect((320 + holesAt(376).originX) % 80).toBe(60);
+  expect([375, 376, 377, 380, 381].map(f => holesAt(f).front)).toEqual([322, 374, 437, 682, 838]);
+  const run = await setup();
+  const wipe = run.layers(dissolve)[0]!;
+  for (const f of [4, 10, 376, 381, 382, 376]) {
+    run.at(f);
+    expect(run.visible(wipe.object)).toBe(f !== 382);
+    if (f === 376) expect(wipe.material.uniforms.holes!.value).toMatchObject({ z: 374, w: .07 });
+  }
+  run.at(311);
+  expect(run.items[0]!.object.rotation.y).toBeCloseTo(Math.PI);
   run.dispose();
 });

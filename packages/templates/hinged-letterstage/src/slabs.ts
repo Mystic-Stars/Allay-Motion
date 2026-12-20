@@ -5,15 +5,15 @@ import type { LetterStyle } from '../../_lib/src/extruded-title';
 const glyphs: Record<string, readonly string[]> = {
   M: ['##000##','###0###','#######','##0#0##','##000##'],
   I: ['##','##','##','##','##'],
-  N: ['###00##','####0##','#######','##0####','##00###'],
+  N: ['####000###','#####00###','###0##0###','###00#####','###000####'],
   E: ['#####','##000','#####','##000','#####'],
   S: ['#####','##000','#####','000##','#####'],
   H: ['##0##','##0##','#####','##0##','##0##'],
   A: ['#####','##0##','##0##','#####','##0##'],
   F: ['#####','##000','#####','##000','##000'],
-  T: ['#####','0###0','0###0','0###0','0###0'],
+  T: ['#######','00###00','00###00','00###00','00###00'],
   C: ['#####','##000','##000','##000','#####'],
-  V: ['##0##','##0##','##0##','#####','0###0'],
+  V: ['###00###','###00###','###00###','0######0','000##000'],
   L: ['##000','##000','##000','##000','#####'],
   O: ['#####','##0##','##0##','##0##','#####'],
 };
@@ -53,7 +53,10 @@ export function slabs(ctx: SetupContext, style: LetterStyle, gold: boolean) {
     const solid = (x: number, y: number) => rows[y]?.[x] === '#';
     for (const [y, line] of rows.entries()) for (let x = 0; x < line.length; x++) {
       if (!solid(x, y)) continue;
-      const l = x * cell - width / 2, r = l + cell;
+      // 侧笔向内扩展，补足正投影时的笔画宽度，字间留缝保持不变。
+      const inset = gold ? 1.55 : .95;
+      const l = x * cell - width / 2 - (x > 0 && !solid(x-1,y) ? inset : 0);
+      const r = (x + 1) * cell - width / 2 + (x + 1 < line.length && !solid(x+1,y) ? inset : 0);
       const top = style.height / 2 - y * h, bottom = top - h;
       const a: Point = [l, top, 0], b: Point = [r, top, 0], c: Point = [r, bottom, 0], d: Point = [l, bottom, 0];
       const back = (point: Point): Point => [

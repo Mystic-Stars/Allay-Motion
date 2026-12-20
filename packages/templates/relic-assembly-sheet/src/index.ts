@@ -3,10 +3,11 @@ import { backdrop } from './backdrop';
 import { heading } from './heading';
 import { lowerEdgeAt, revealFragment } from './star-reveal';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { materialCopies } from '../../_lib/src/material-copies';
 import { trackedItem } from '../../_lib/src/item-track';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import {
-  CUES, FRAME, frameAt, ITEM_HEIGHT, itemAt, linkAt, PANEL, panelAt, SEG, SLOT_START, slotPopAt,
+  CUES, FRAME, frameAt, ITEM_HEIGHT, itemAt, relicPose, linkAt, PANEL, panelAt, SEG, SLOT_START, slotPopAt,
   starBarAt, STAR_ROWS, STARS, starFill,
 } from './layout';
 
@@ -123,7 +124,27 @@ const template: TemplateModule = {
     // ---- 物品（有厚度、带投影） ----
     const id = str(params.result, 'minecraft:golden_axe').trim();
     const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
-    const item = handle ? keep(trackedItem(ctx, handle, { spriteTilt: 0, unit: (ITEM_HEIGHT * 16) / 15 * fit, thickness: 1, shadow: 0.4, shadowOffset: 0.02, restYaw: 24 })) : null;
+    const gold = id === 'minecraft:golden_axe' && handle?.kind === 'item';
+    const item = handle ? keep(trackedItem(ctx, handle, {
+      spriteTilt: gold ? -45 : 0, mirror: gold, unit: (gold ? 528 : ITEM_HEIGHT * 16 / 15) * fit,
+      thickness: 1, shadow: .4, shadowOffset: .02, restYaw: 24,
+    })) : null;
+    // 仅调本次展品材质。阴影、替换物品、槽位和共享贴图保持原色。
+    if (gold) keep(materialCopies(THREE, ctx.scene, m => {
+      if (!(m instanceof THREE.MeshBasicMaterial) || !m.map || m.color.r === 0) return;
+      const before = m.onBeforeCompile.bind(m);
+      const key = m.customProgramCacheKey();
+      m.onBeforeCompile = (shader, renderer) => {
+        before(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>', `
+          vec3 metal = gl_FragColor.rgb;
+          float shine = smoothstep(.46, .93, metal.g);
+          vec3 copper = vec3(metal.r*1.36, metal.g*.61, metal.b*.79);
+          gl_FragColor.rgb = min(vec3(1.), copper + vec3(.19,.4,.48)*shine);
+          #include <colorspace_fragment>`);
+      };
+      m.customProgramCacheKey = () => key + '|relic-gold';
+    }));
 
     // ---- 展示框 ----
     const frameQuads = gui.quads(8, null, 5);
@@ -197,7 +218,8 @@ const template: TemplateModule = {
 
         const p = itemAt(f);
         const ix = p.x + itemShift.x, iy = p.y + itemShift.y;
-        item?.update({ x: ix * fit, y: -iy * fit, scale: visible ? p.scale : 0, tilt: 0, width: 1 });
+        const pose = gold ? relicPose(f) : { dx: 0, dy: 0, tilt: 0 };
+        item?.update({ x: (ix + pose.dx) * fit, y: -(iy + pose.dy) * fit, scale: visible ? p.scale : 0, tilt: pose.tilt, width: 1 });
 
         // 展示框跟着物品
         const fx = ix + FRAME.dx, fy = iy + FRAME.dy;
@@ -213,7 +235,7 @@ const template: TemplateModule = {
           q.rect(4 + i, cx - s / 2, cy - s / 2, s, s);
           q.color(4 + i, '#FFFFFF');
         }
-        for (let i = 0; i < 4; i++) q.color(i, '#D2CCCA', 0.29);
+        for (let i = 0; i < 4; i++) q.color(i, '#E2C4B2', .30);
         q.commit();
 
         // 星条
@@ -256,7 +278,7 @@ const template: TemplateModule = {
           const y0 = sy + STARS.h / 2 + 6, y1 = py - PANEL.h / 2 - 6;
           linkQuads.rect(0, sx - 5, y0, 10, Math.max(0, y1 - y0) * link);
         }
-        linkQuads.color(0, '#D2CCCA', 0.09);
+        linkQuads.color(0, '#E3C3AF', .105);
         linkQuads.commit();
 
         sub.update(f);

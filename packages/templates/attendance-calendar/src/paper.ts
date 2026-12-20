@@ -1,5 +1,5 @@
 import type { SetupContext } from '@allay/template-sdk';
-import { AXIS, FRONT, HEIGHT, pageAt } from './layout';
+import { AXIS, FRONT, HEIGHT, paperAt } from './layout';
 
 // 灰纸、凹槽与装订件采用同一投影。这里的纵坐标从装订轴向下量，单位为 360 高的画面像素。
 const PAPER = `
@@ -13,18 +13,18 @@ const PAPER = `
     float top = y+(badge ? 10.1 : 6.2);
     float bottom = (badge ? 68.25 : 63.95)-y;
     float rim = min(top,side);
-    if (rim < (badge ? 2.4 : 3.15) || bottom < 2.25) return red*vec3(.084,.09,.14);
+    if (rim < (badge ? 2.4 : 3.15) || bottom < 1.7) return red*vec3(.084,.09,.14);
     if (bottom < 7.5) return red*vec3(.306,.31,.36);
     float inset = min(side,top);
     float shine = badge ? 9.5 : 9.3;
     if (x < 0. && max(top,side)<shine+2. && min(top,side)<shine-.3) return vec3(1.);
     vec3 c = red;
-    if (inset < shine && y<27.) c = red*vec3(1.32,1.32,1.45);
+    if (inset < shine && y<27.) c = red*vec3(1.32,1.32,1.45)*(1.+.26*exp(-max(0.,inset-3.1)/2.));
     else if (top < 15. || side < 15.) c = red*vec3(1.035,1.,1.);
     float border = badge ? 9.7 : 15.;
     float inner = min(inset-border,bottom-(badge ? 14.6 : 19.9));
     if (inner >= 0.) {
-      c = red*vec3(.51,.5,.47);
+      c = red*vec3(.5,.5,.46);
       if (inner < 3.1) c = red*(y>26. ? vec3(1.36,1.3,1.52) : vec3(.35,.35,.38));
       else c *= 1.-.16*exp(-(inner-3.)*.48);
     }
@@ -41,19 +41,19 @@ const PAPER = `
     float alpha = 1.;
     bool tab = ax < 226.25 && y >= -6.2 && y < 63.95;
     bool badge = ax < 36.85 && y >= -10.1 && y < 68.25;
-    bool ring = ax>52. && ax<209. && abs(mod(ax+14.45,28.9)-14.45)<4.;
+    bool ring = ax>52. && ax<209. && abs(mod(ax+14.5-step(0.,x)*.45,29.)-14.5)<3.9;
     if (ring && y>=-20.1 && y<2.) {
       c = vec3(y < -6.45 ? .88 : .62);
     } else if (badge || tab) {
       c = binding(x,y);
     } else if (ax < 213.15 && y>=0. && y<214. && !(ax>210. && y>=210.5)) {
-      c = vec3(x < -207.1 && y<207.5 ? 1. : y>=207.5 || x>206.65 ? .0865 : .552);
+      c = vec3(x < -207.1 && y<209.5 ? 1. : y>=209.5 || x>206.65 ? .0865 : .558);
       float dx = x-.52;
       if (abs(dx)<200.62 && y>=80.1 && y<145.4) {
         float u = mod(dx+200.62,66.8733);
         bool dark = u<4.28 || y<83.32;
         bool light = u>62.65 || y>142.52;
-        c = vec3(dark && light ? .34 : dark ? .082 : light ? 1. : .342);
+        c = vec3(dark && light ? .34 : dark ? .055 : light ? 1. : .346);
       } else if (abs(dx)<115.76 && y>=156.95 && y<199.84) {
         float d = min(dx+115.76,y-156.95);
         float b = min(115.76-dx,199.84-y);
@@ -62,7 +62,7 @@ const PAPER = `
     } else {
       vec2 dist = max(vec2((ax-213.15)*w,p.y-height-1.3),0.);
       if (p.y<0.) discard;
-      alpha = (front>.5 ? .48 : .73)*exp(-dot(dist,dist)/17.);
+      alpha = (front>.5 ? .48 : .81)*exp(-dot(dist,dist)/23.);
       if (alpha<.003) discard;
       c = vec3(0.);
     }
@@ -95,7 +95,8 @@ export function makePages(ctx: SetupContext, accent: string) {
     pages,
     update(f: number) {
       pages.forEach(({ mesh, height, flare }, i) => {
-        const page = pageAt(f, i);
+        const page = paperAt(f, i);
+        mesh.position.y = 180 - page.axis - HEIGHT / 2;
         mesh.visible = page.visible;
         height.value = page.height;
         flare.value = page.flare;

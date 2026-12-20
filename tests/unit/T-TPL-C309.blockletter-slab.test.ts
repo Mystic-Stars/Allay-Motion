@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { SEG, pose, exitScale, faceAngle } from '../../packages/templates/blockletter-slab/src/layout';
 
@@ -62,4 +63,27 @@ describe('T-TPL-C309 厚体字坯', () => {
     expect(pose(57,6,7).y).toBe(0);
     expect(exitScale(SEG.outEnd)).toBe(0);
   });
+});
+
+it('T-TPL-C309-5 默认 231 帧，七字同排，首字和末字按原帧起跳，尾部保留空场', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  expect(String(p.line)).toHaveLength(7);
+  expect(String(p.line).endsWith('?')).toBe(true);
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(frameCount(win.duration, 60)).toBe(231);
+  for (const f of [1, 7, 8, 12, 24, 31, 43, 199, 223, 227, 228, 229]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 9);
+    expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 9);
+  }
+  for (const [f, w] of [[210, 323], [215, 300], [221, 235], [223, 194], [225, 131], [226, 88], [227, 50]] as const) {
+    expect(Math.abs(exitScale(f) * 340 - w)).toBeLessThan(1);
+  }
+  expect([228, 229, 230].map(exitScale)).toEqual([0, 0, 0]);
+});
+
+it('T-TPL-C309-6 首字先露淡影，其余字位不会一起提前出现', () => {
+  expect(pose(2, 0, 7).opacity).toBe(0);
+  expect(pose(6, 0, 7).opacity).toBeCloseTo(.047, 6);
+  expect(pose(7, 0, 7).opacity).toBeCloseTo(.081, 6);
+  for (let i = 1; i < 7; i++) expect(pose(7, i, 7).opacity).toBe(0);
 });

@@ -6,7 +6,7 @@ import { makeTextAtlas } from '../../_lib/src/text-atlas';
 import { finish } from './print';
 
 // 沿菱格对角线取孔径。半径以 100 像素为单位，外圈比中心晚合拢。
-const aperture: Keys = [[1, 41.6], [2, 32.6], [3, 25.4], [4, 18.1], [5, 12.9],
+const aperture: Keys = [[1, 43.15], [2, 33.45], [3, 26.15], [4, 18.8], [5, 13.38],
   [6, 8.2], [7, 5.4], [8, 3.1], [9, 2], [10, 1], [13, -.5], [16, -1.6],
   [20, -3.1], [24, -4.7], [28, -6.7], [32, -8.3], [36, -10.1], [40, -12.1], [44, -15.2]];
 const slope: Keys = [[1, .2], [2, 2.1], [4, 2.6], [6, 1.5], [8, 1.4], [13, .3], [20, 0]];
@@ -34,14 +34,15 @@ const template: TemplateModule = {
     const s = showcase(ctx, { inStart: 1, inEnd: 44, outStart: 120, outEnd: 146 });
     const player = await ctx.resources.player(skinOf(params.skin), { optional: true });
     // 枢轴在双肩之间。绕这里转身，头先于躯干转向，双脚始终在画面下边缘之外。
-    const pose = s.group(18, -47);
+    const pose = s.group(18, -40);
     if (player) {
       pose.add(player.object);
-      player.object.scale.set(192, 190, 192);
-      player.object.position.y = -24.016 * 190 * .9375 / 16;
+      player.object.scale.set(199, 201, 199);
+      player.object.position.y = -24.016 * 201 * .9375 / 16;
     }
     const title = str(params.title, '').trim();
-    const letters = s.keep(makeTextAtlas(ctx, [title], { ...fontOf(params.font), shadow: false }));
+    const font = fontOf(params.font);
+    const letters = s.keep(makeTextAtlas(ctx, [title], { ...font, shadow: false }));
     letters.magFilter = THREE.LinearFilter;
     letters.minFilter = THREE.LinearFilter;
     const iris = { value: 0 };
@@ -49,8 +50,10 @@ const template: TemplateModule = {
     const letterY = { value: 0 };
     const lift = { value: 0 };
     const holes = { value: new THREE.Vector3() };
+    const pitch = { value: new THREE.Vector4(350.76, 9.11, .52, 191.42) };
     const post = ctx.post(finish, {
-      iris, ring, letterY, lift, holes,
+      iris, ring, letterY, lift, holes, pitch,
+      heavy: { value: font.family === 'minecraft:default' && font.bold === true },
       letters: { value: letters },
       wordWidth: { value: Math.min(212, Array.from(title).length * 28) },
       accent: { value: new THREE.Color(rgbOf(params.accent, '#FC175D')) },
@@ -70,15 +73,15 @@ const template: TemplateModule = {
         const yaw = lerpKeys(shoulders, f);
         const turn = lerpKeys(heading, f);
         const lean = (8 - yaw) / 35;
-        pose.position.x = 19 - 18 * lean;
+        pose.position.x = 20 - 13 * lean;
         pose.scale.x = lerpKeys(breadth, f);
         pose.rotation.z = .01 - .038 * lean;
         player?.setPose({
-          bodyYaw: yaw, headYaw: turn - yaw, headPitch: -12,
+          bodyYaw: yaw, headYaw: turn - yaw, headPitch: 9,
           parts: {
             head: { z: 1.6 - lean * 3 },
-            rightArm: { x: 1, z: 13 - lean * 2 },
-            leftArm: { x: -8, z: -10 - lean * 6 },
+            rightArm: { x: 1, z: 11 - lean * 5 },
+            leftArm: { x: -6, z: -14 - lean * 2 },
             rightLeg: { z: 4 }, leftLeg: { z: -4 },
           },
         });

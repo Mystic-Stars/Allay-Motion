@@ -31,7 +31,7 @@ void main() {
   }
   if (base<=0.) {
     float luminosity=.5+.5*cos(.065*p.x+.04*p.y);
-    c=mix(vec3(.01,.054,.04),vec3(.019,.081,.061),luminosity);
+    c=mix(vec3(.009,.047,.037),vec3(.017,.073,.055),luminosity);
     // 沿边走完一圈，保留末席到达前左边的开口。
     float arc=abs(body.y)>41. ? (body.y<0.?body.x+192.:660.-body.x)
                               : (body.x>0.?426.+body.y:894.-body.y);
@@ -60,8 +60,10 @@ void main() {
   vec2 crossPoint=abs(p);
   if(min(crossPoint.x,crossPoint.y)<4.7 && max(crossPoint.x,crossPoint.y)<19.3)
     c=vec3(.0014,.024,.015);
-  c+=tint*.03*exp(-inner*.30);
-  c=mix(c,tint,1.-smoothstep(.88,1.76,inner));
+  // 描边内侧有一条暗缝，离边 3 像素处才恢复为柔光。
+  c+=tint*.034*exp(-inner*.30);
+  c*=1.-.48*exp(-pow(abs(inner-1.7)/.55,2.));
+  c=mix(c,tint,1.-smoothstep(.86,1.47,inner));
   gl_FragColor=vec4(c,1.);
 }`;
 
@@ -76,15 +78,15 @@ void main() {
 // 面板上的斜向反光，扫过顶部短牌后继续沿五格向右移动。
 export const shine = /* glsl */ `
 varying vec2 screen;
-uniform float gleam;
+uniform float gleam, pitch;
 uniform vec3 tint;
 void main() {
   vec2 p=screen*vec2(384.,119.)+vec2(18.,13.4);
   if(p.y<48.5 && (p.x>178. || p.y>44.5))discard;
-  float x=p.x+.91*(p.y-51.)-gleam;
+  float x=p.x+.855*(p.y-51.)-gleam;
   float diffuse=exp(-x*x/410.);
   float streak=exp(-x*x/45.)+.46*exp(-(x-14.)*(x-14.)/16.);
   float k=.056*diffuse+.028*streak;
-  if (p.y>61. && p.y<118. && mod(p.x-21.,75.2)>10. && mod(p.x-21.,75.2)<64.) k*=1.85;
+  if (p.y>61. && p.y<118. && abs(mod(p.x-21.5,pitch)-pitch*.5)<min(27.,pitch*.36)) k*=1.15;
   gl_FragColor=vec4(tint,k);
 }`;

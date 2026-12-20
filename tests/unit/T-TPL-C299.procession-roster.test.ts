@@ -78,3 +78,74 @@ it('T-TPL-C299-6 两种语言的默认说明都按五行出现在队伍下方', 
     } finally { s.instance.dispose?.(); }
   }
 });
+
+it('T-TPL-C299-7 竖屏和方屏擦幕在切换前扫过四角，横屏保留取样轨迹', async () => {
+  for (const [width, height] of [[1080, 1920], [1080, 1080], [1920, 1080]] as const) {
+    const wipe = { enabled: false };
+    let reach: { value: unknown } | undefined;
+    const withPost: TemplateModule = {
+      setup: ctx => template.setup({
+        ...ctx, stage: { ...ctx.stage, width, height, aspect: width / height },
+        post: (_fragment, uniforms) => {
+          reach = uniforms?.reach;
+          return wipe;
+        },
+      }),
+    };
+    const s = await mountPortrait(withPost, 'procession-roster');
+    try {
+      const at = (f: number) => {
+        s.at(f);
+        expect(wipe.enabled).toBe(true);
+        return Number(reach?.value);
+      };
+      expect(at(7)).toBeCloseTo(145);
+      if (width > height) {
+        expect(at(18)).toBeCloseTo(319);
+        expect(at(188)).toBeCloseTo(-254);
+      } else {
+        const enter = at(23), exit = -at(190);
+        expect(at(18)).toBeLessThan(enter);
+        expect(-at(185)).toBeLessThan(exit);
+        // 用噪声最大正偏移和羽化内沿，检查最不利的透明度。
+        for (const x of [0, 640]) for (const y of [180 - 320 * height / width, 180 + 320 * height / width]) {
+          const dist = Math.min(Math.hypot((x - 648) * .73, (y - 179) * .89),
+            Math.hypot((x - 117) * .83, (y - 367) * .85), Math.hypot((x - 306) * .93, y - 392) + 16);
+          expect(Math.min(enter, exit) - 36).toBeGreaterThanOrEqual(dist + 59);
+        }
+        expect(at(23.75)).toBeCloseTo(enter);
+        expect(-at(190.75)).toBeCloseTo(exit);
+        expect(at(23)).toBeCloseTo(enter);
+      }
+      s.at(24);
+      expect(wipe.enabled).toBe(false);
+      expect(s.root.visible).toBe(true);
+      s.at(192);
+      expect(s.root.visible).toBe(false);
+    } finally { s.instance.dispose?.(); }
+  }
+});
+
+it('T-TPL-C299-8 横屏保留首尾两次烟幕曝光，分段加速不影响倒拖', async () => {
+  const wipe = { enabled: false };
+  let reach: { value: unknown } | undefined;
+  const sampled: TemplateModule = { setup: ctx => template.setup({ ...ctx, post: (_, u) => {
+    reach = u?.reach;
+    return wipe;
+  } }) };
+  const s = await mountPortrait(sampled, 'procession-roster');
+  try {
+    for (const [f, radius] of [[1,69.5],[2,89],[7,145],[14,283],[179,-106],[186,-197],
+      [188,-254],[191,-324],[2,89]] as const) {
+      s.at(f);
+      expect(wipe.enabled).toBe(true);
+      expect(s.root.visible).toBe(true);
+      expect(Number(reach?.value)).toBeCloseTo(radius);
+    }
+    for (const f of [0,.49,191.51,192]) {
+      s.at(f);
+      expect(s.root.visible).toBe(false);
+      expect(wipe.enabled).toBe(false);
+    }
+  } finally { s.instance.dispose?.(); }
+});

@@ -7,8 +7,8 @@ import type { FontStyle, SetupContext, TemplateInstance, TemplateModule, TextObj
 import { fontOf, num, rgbOf, spaceWidth, str } from '../../_lib/src/gui-kit';
 import { linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { transitionWindows } from '../../_lib/src/timing';
-import { BACKDROP_FRAGMENT } from './backdrop';
-import { beats, between, cardDrop, cardScale, cardSelected, COVER_DROP, coverAt, coverRadius, cursorAt, CUT_AT, easeOut, EDGE_PX, holeAt, holeRadius, percentAt, popScale, revealOrder, sparkAt } from './layout';
+import { BACKDROP_FRAGMENT, LOBBY_MASK } from './backdrop';
+import { beats, between, cardDrop, cardScale, cardSelected, COVER_DROP, coverAt, coverRadius, cursorAt, CUT_AT, easeOut, EDGE_PX, holeAt, holeRadius, lerpKeys, lobbyMotion, lobbyPose, percentAt, refTime, popScale, revealOrder, sparkAt } from './layout';
 
 type Three = SetupContext['THREE'];
 type Object3D = InstanceType<Three['Object3D']>;
@@ -22,29 +22,34 @@ interface CharRow {
   width: number;
 }
 
+const smoothAddress = (p: number) => .3 * easeOut(p) + .7 * p;
+
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, stage, scene, params } = ctx;
     const W = stage.width;
     const H = stage.height;
     // 剪辑点放在参考片的 1.6 s（停留段的 0.446 处，卡片按下的那一刻）
-    const win = transitionWindows(stage.fps, num(params.inDuration, 0.6), num(params.hold, 2.24), num(params.outDuration, 0.46), CUT_AT);
+    const win = lobbyMotion(transitionWindows(stage.fps, num(params.inDuration, 0.6), num(params.hold, 2.24), num(params.outDuration, 0.81), CUT_AT));
     const b = beats(win);
     const font = fontOf(params.uiFont);
     const R1 = coverRadius(W, H);
     const R2 = holeRadius(W, H);
 
+    const mask = {
+      opening: { value: 0 }, reveal: { value: 0 }, stepWidth: { value: EDGE_PX },
+      coverCenter: { value: -H * (.5 + COVER_DROP + 2.5 / 360) },
+      viewSize: { value: new THREE.Vector2(W, H) }, feather: { value: 0 },
+    };
+    const aperture = ctx.post(LOBBY_MASK, mask);
     // 底幕
     const quad = shaderQuad(ctx, {
       fragment: BACKDROP_FRAGMENT,
       uniforms: {
-        uCover: { value: 0 },
-        uCoverY: { value: -H * (0.5 + COVER_DROP) },
-        uHole: { value: 0 },
-        uEdge: { value: EDGE_PX },
+        uGlow: { value: 0 },
         uTime: { value: 0 },
         // 闪光网格：参考片每行间距约 146.6、行内间距约 296（1080 高的设计单位），隔行错开半格，正中没有
-        uCell: { value: new THREE.Vector2(296, 146.6) },
+        uCell: { value: new THREE.Vector2(296, 147) },
         uZoom: { value: 1 },
         uSize: { value: 1 },
         uDot: { value: 19 },
@@ -111,17 +116,18 @@ const template: TemplateModule = {
     scene.add(top);
     // 上下栏几乎全黑（参考片取样 #050407），闪光只隐约透出
     const barMat = mat('#050407');
-    rect(top, barMat, W, 156, 0, 0);
-    label(top, str(params.title, '').toUpperCase(), 5.8 * k, '#F0E44A', 0, 5);
+    rect(top, barMat, W, 168, 0, 0);
+    const titleText = label(top, str(params.title, '').toUpperCase(), 5.8 * k, '#FFF75B', 0, 11);
+    titleText.object.scale.set(Math.min(1.055, (W - 24) / Math.max(1, titleText.width)), .86, 1);
 
     // 下栏：两侧箭头框、两个按钮
     const bottom = new THREE.Object3D();
     scene.add(bottom);
     const bottomBarMat = mat('#050407');
     rect(bottom, bottomBarMat, W, 204, 0, 0);
-    const btnMat = mat('#242424');
+    const btnMat = mat('#242125');
     const btnEdgeMat = mat('#8C8C8C');
-    const btnDarkMat = mat('#1A1A1A');
+    const btnDarkMat = mat('#242125');
     const arrowX = W / 2 - 100 * kb;
     rect(bottom, btnMat, 129 * kb, 123 * kb, -arrowX, 3);
     // 参考片里除了左箭头框，其余都比画面中线对称的位置往右偏约 9 设计单位
@@ -137,8 +143,8 @@ const template: TemplateModule = {
     // 服务器卡片
     const card = new THREE.Object3D();
     scene.add(card);
-    const cardW = 960;
-    const cardH = 240;
+    const cardW = 956;
+    const cardH = 232;
     const edgeMat = mat('#EDEDED');
     const fillMat = mat('#1F1E23');
     const edgeOff = new THREE.Color('#EDEDED');
@@ -153,7 +159,7 @@ const template: TemplateModule = {
     rect(card, edgeMat, E, cardH, cardW / 2 + E / 2, 0);
     rect(card, fillMat, cardW, cardH, 0, 0, 0.1);
     // 图标框（参考片取样）：青色的边、底边金色，里面上紫下蓝的竖向渐变
-    const iconX = -cardW / 2 + 108;
+    const iconX = -cardW / 2 + 114;
     const tileGeo = new THREE.PlaneGeometry(1, 1);
     geos.push(tileGeo);
     const top3 = new THREE.Color('#5E1A66');
@@ -179,7 +185,7 @@ const template: TemplateModule = {
     rect(card, tileGold, 168, TE, iconX, -84 + TE / 2, 0.25);
     rect(card, tileEdge, TE, 168 - 2 * TE, iconX - 84 + TE / 2, 0, 0.25);
     rect(card, tileEdge, TE, 168 - 2 * TE, iconX + 84 - TE / 2, 0, 0.25);
-    const icon = (await ctx.resources.item(str(params.icon, 'minecraft:amethyst_shard'))).single();
+    const icon = (await ctx.resources.item(str(params.icon, 'minecraft:amethyst_shard'))).single({ view: 'gui' });
     icon.scale.setScalar(136);
     icon.position.set(iconX, 0, 2);
     card.add(icon);
@@ -201,6 +207,10 @@ const template: TemplateModule = {
     nameRow.group.position.set(-cardW / 2 + 238, 22, 0.3);
     const addrRow = charRow(card, str(params.address, '').toUpperCase(), 5, '#CFCFCF');
     addrRow.group.position.set(-cardW / 2 + 238, -44, 0.3);
+    nameRow.group.scale.set(Math.min(1, 680 / Math.max(1, nameRow.width)), 1.08, 1);
+    const addrScale = Math.min(1, 360 / Math.max(1, addrRow.width));
+    addrRow.group.scale.set(addrScale, .85, 1);
+    addrRow.group.position.y = -53;
     const nameX = nameRow.chars.map((c) => c.object.position.x);
     const nameRank = revealOrder(nameRow.chars.length, Math.round(num(params.seed, 7)));
     const addrX = -cardW / 2 + 238;
@@ -262,37 +272,42 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: win.cutTime,
       update(t: number) {
-        (u.uCover as { value: number }).value = coverAt(t, win, R1, H);
-        (u.uHole as { value: number }).value = holeAt(t, win, R2, H);
-        (u.uTime as { value: number }).value = t;
+        const centerTime = Math.round(t * stage.fps) / stage.fps;
+        const f = refTime(t, win) * 60, frame = refTime(centerTime, win) * 60;
+        const pose = lobbyPose(f);
         const sp = sparkAt(t, win);
+        const covered = t > win.in.start && t < win.out.end && frame >= 4 - 1e-6 && frame < 200 - 1e-6;
+        quad.mesh.visible = covered;
+        aperture.enabled = covered && (f < 44 || f >= 169.5);
+        // 圆已经顶到上缘时，两角还要再刷约八帧。短停留时仍给剪辑点留足快门余量。
+        const corner = lerpKeys([[28, 536.4], [31, 552.2], [34, 563.8], [36, 570], [38, 576],
+          [41, 581], [43, 584], [44, 595]], f);
+        mask.opening.value = f < 28 ? coverAt(t, win, R1, H) : f < 44 ? Math.min(R1, corner * H / 360) : R1;
+        mask.reveal.value = holeAt(t, win, R2, H);
+        mask.stepWidth.value = H / 360 * lerpKeys([[4, 6], [20, 7], [169, 6.6], [178, 8.8], [186, 9.8], [199, 11]], f);
+        mask.feather.value = params.motionBlur !== false && f < 44 ? H / 360 * lerpKeys([[4, 5], [9, 11], [18, 6], [36, 3], [44, 0]], f) : 0;
+        if (Math.abs(t - win.cutTime) * stage.fps <= 1.5) aperture.enabled = false;
+        (u.uTime as { value: number }).value = f / 60;
         (u.uSize as { value: number }).value = sp.size;
         (u.uZoom as { value: number }).value = sp.zoom;
+        (u.uGlow as { value: number }).value = lerpKeys([[20, .32], [36, .29], [60, .132], [85, .074], [130, .023], [155, .014], [175, .09], [190, .32]], f);
 
-        // 洞开始后卡片和进度条横向压扁消失（squash 从 1 到 0）；界面的不透明度不变
-        const squash = 1 - between(t, b.uiOut);
-        const ui = squash > 0 ? 1 : 0;
-        const holeR = holeAt(t, win, R2, H);
-        const covered = t > win.in.start && t < win.out.end;
-
-        // 上下栏：跟着遮盖圆滑入，停留后段滑出
-        const barIn = easeOut(between(t, b.barsIn));
-        const barOut = between(t, b.barsOut) ** 2;
-        const barShow = barIn * (1 - barOut);
-        top.visible = bottom.visible = covered && barShow > 0 && ui > 0;
-        top.position.set(0, H / 2 - 78 + 156 * (1 - barShow), 5);
-        bottom.position.set(0, -H / 2 + 102 - 204 * (1 - barShow), 5);
+        const ui = covered && frame < 175 - 1e-6 ? 1 : 0;
+        top.visible = bottom.visible = ui > 0 && frame >= 20 - 1e-6 && frame < 142 - 1e-6;
+        top.position.set(0, H / 2 - 11 - pose.title * 3, 5);
+        bottom.position.set(0, -H / 2 + (360 - pose.button) * 3 - 70.5, 5);
         barMat.opacity = bottomBarMat.opacity = 0.97 * ui;
         btnMat.opacity = btnEdgeMat.opacity = btnDarkMat.opacity = ui;
 
         // 卡片：滑下来、按下、变绿放大
-        const cin = t > b.cardIn[0] ? 1 : 0;
-        const s = cardScale(t, b) * k;
-        card.visible = t > b.cardIn[0] && ui > 0;
-        // 参考片卡片出现在终点上方约 159 设计单位，按指数衰减滑到位
-        card.position.set(0, 45 + 159 * cardDrop(t, b), 3);
-        card.scale.set(s * squash, s, 1);
-        const sel = cardSelected(t, b);
+        const cin = frame >= 44 - 1e-6 ? 1 : 0;
+        const s = (f < 129 ? cardScale(t, b) : pose.height * 3 / (cardH + 2 * E)) * k;
+        const sx = f < 129 ? s : pose.width * 3 / (cardW + 2 * E) * k;
+        const centerY = (180 - pose.center + 69 * cardDrop(t, b)) * 3;
+        card.visible = cin > 0 && ui > 0;
+        card.position.set(0, centerY, 3);
+        card.scale.set(sx, s, 1);
+        const sel = cardSelected(centerTime + 1e-9, b);
         edgeMat.color.copy(sel ? edgeOn : edgeOff);
         fillMat.color.copy(sel ? fillOn : fillOff);
         edgeMat.opacity = cin * ui;
@@ -307,11 +322,11 @@ const template: TemplateModule = {
           c.object.position.x = nameX[i]! + (c.width * (1 - sc)) / 2;
           c.setOpacity(ui);
         });
-        const ai = easeOut(between(t, b.addrIn));
-        const ax = addrX - addrRow.width * (1 - ai);
+        const ai = smoothAddress(between(t, b.addrIn));
+        const ax = addrX - (addrRow.width * addrScale + addrX - iconRight) * (1 - ai);
         addrRow.group.position.x = ax;
         addrRow.chars.forEach((c) => {
-          c.object.visible = ai > 0 && ax + c.object.position.x + c.width / 2 > iconRight;
+          c.object.visible = ai > 0 && ax + (c.object.position.x + c.width / 2) * addrScale > iconRight;
           c.setOpacity(ui * Math.min(1, ai * 3));
         });
 
@@ -323,29 +338,28 @@ const template: TemplateModule = {
         cursorEdgeMat.opacity = 0.35 * cur.opacity * ui;
 
         // “加入中”标题（逐字）、进度条、百分比
-        const cardHalf = (cardH / 2) * s;
-        joinRow.group.position.set(-(joinRow.width * k) / 2, 45 + cardHalf + 90 * k, 6);
-        joinRow.group.scale.setScalar(k);
+        const joinZoom = lerpKeys([[131, .99], [150, 1.07], [160, 1.13], [175, 1.3]], f) * k;
+        const joinY = lerpKeys([[131, 94], [150, 92], [160, 89], [170, 79], [175, 73]], f);
+        joinRow.group.position.set(-(joinRow.width * joinZoom) / 2, (180 - joinY) * 3, 6);
+        joinRow.group.scale.set(joinZoom, joinZoom * .8, 1);
         const jt = Math.floor(between(t, b.joinTitle) * joinRow.chars.length + 1e-9);
         joinRow.chars.forEach((c, i) => {
-          // 标题留到被洞吞掉：字的中心落进洞里就藏起来
-          const cxw = joinRow.group.position.x + (c.object.position.x + c.width / 2) * k;
-          c.object.visible = i < jt && Math.hypot(cxw, joinRow.group.position.y) > holeR;
+          c.object.visible = covered && frame < 180 && i < jt;
           c.setOpacity(1);
         });
         // 百分比按帧取整：一帧里的运动模糊子帧取同一个数，不叠影
         const pct = percentAt(Math.round(t * stage.fps) / stage.fps, b);
-        progress.visible = t >= b.progress[0] && ui > 0;
+        progress.visible = centerTime >= b.progress[0] - 1e-9 && ui > 0;
+        const squash = sx / Math.max(.001, s);
         progress.scale.x = squash;
-        // 参考片的进度条约卡片宽的 0.67，百分比从卡片宽的 0.82 处开始
-        const trackW = cardW * 0.67 * s;
-        const left = -(cardW / 2) * s;
-        progress.position.set(0, 45 - cardHalf - 55 * k, 6);
-        track.scale.set(trackW, 24 * k, 1);
+        const left = -(cardW / 2 + E) * s;
+        const trackW = -left * 1.455;
+        progress.position.set(0, (180 - pose.bar) * 3, 6);
+        track.scale.set(trackW, 27 * k, 1);
         track.position.x = left + trackW / 2;
-        fillBar.visible = pct > 0;
-        fillBar.scale.set(Math.max(1e-3, (trackW * pct) / 100), 24 * k, 1);
-        fillBar.position.x = left + (trackW * pct) / 200;
+        fillBar.visible = pose.fill > 0;
+        fillBar.scale.set(Math.max(1e-3, trackW * pose.fill), 27 * k, 1);
+        fillBar.position.x = left + trackW * pose.fill / 2;
         trackMat.opacity = progMat.opacity = ui;
         const txt = String(pct);
         let x = left + cardW * 0.82 * s;
@@ -355,16 +369,16 @@ const template: TemplateModule = {
             const o = pctSlots[sIdx]![d]!;
             o.object.visible = on;
             if (on) {
-              o.object.scale.setScalar(k);
+              o.object.scale.set(k * .92, k * .85, 1);
               o.object.position.set(x, 0, 1);
               o.setOpacity(ui);
             }
           }
-          if (sIdx < txt.length) x += pctSlots[sIdx]![Number(txt[sIdx])]!.width * k;
+          if (sIdx < txt.length) x += pctSlots[sIdx]![Number(txt[sIdx])]!.width * k * .92;
         }
         // 百分号小一号、底边对齐（参考片）
         pctSign.object.scale.setScalar(k * 0.55);
-        pctSign.object.position.set(x, -pctSign.height * k * 0.225, 1);
+        pctSign.object.position.set(x, -pctSign.height * k * .35, 1);
         pctSign.setOpacity(ui);
         for (const { obj, base } of texts) obj.setOpacity(base * ui);
       },

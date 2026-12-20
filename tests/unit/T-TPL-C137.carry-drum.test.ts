@@ -10,7 +10,7 @@ import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../..
 import { frameTime } from '../../packages/templates/_lib/src/digit-slots';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { panelLayout, poseAt, readingAt, revealAt, SEG } from '../../packages/templates/carry-drum/src/layout';
+import { digitPoseAt, haloAt, panelLayout, poseAt, readingAt, revealAt, SEG } from '../../packages/templates/carry-drum/src/layout';
 
 const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
 const THREE = await import(pathToFileURL(resolve('three')).href) as SetupContext['THREE'];
@@ -70,6 +70,7 @@ describe('T-TPL-C137 进位滚轮', () => {
     expect(poseAt(148).alpha).toBeGreaterThan(0);
     for (const f of [0, 149, 162]) expect(poseAt(f).alpha).toBe(0);
     expect(frameCount(win.duration, 60)).toBe(163);
+    expect(win.duration * 60).toBeCloseTo(162, 8);
   });
 
   it('T-TPL-C137-5 进位时数字和底板整体换字，首尾快门透明', async () => {
@@ -93,8 +94,24 @@ describe('T-TPL-C137 进位滚轮', () => {
         expect(Array.from(digits.slice(0, places)).join('')).toBe(n === 2 ? '3' : n === 85 ? '99' : '100');
         expect(uniforms.fade!.value).toBeCloseTo(n === 2 ? 0.11 : n === 148 ? 0.346 : 1, 3);
         expect(root.position.y).toBeCloseTo(n === 2 ? -193.5 : 0);
+        expect(root.position.x).toBeCloseTo(2.7);
+        expect(uniforms.haloFade!.value).toBeCloseTo(haloAt(n), 3);
+        const offsets = uniforms.offsets!.value as Float32Array;
+        for (let i = 0; i < places; i++) {
+          const pos = digitPoseAt(n, i);
+          expect(offsets[2 * i]).toBeCloseTo(pos.x, 3);
+          expect(offsets[2 * i + 1]).toBeCloseTo(pos.y, 3);
+        }
       }
       instance.dispose?.();
     }
+  });
+
+  it('T-TPL-C137-6 弹入支点跟随字格，外晕在 f149 与底板一起消失', () => {
+    expect(digitPoseAt(8, 1)).toEqual({ size: 0.25, x: 9, y: 27.9 });
+    expect(digitPoseAt(18, 1).y).toBeCloseTo(-2.7, 6);
+    for (const i of [0, 1, 2]) expect(digitPoseAt(86, i)).toEqual({ size: 1, x: 0, y: 0.9 });
+    expect([85, 86, 143, 145, 149, 162].map(haloAt)).toEqual([1, 1.04, 1.04, 0.9, 0, 0]);
+    expect(haloAt(145)).toBeGreaterThan(poseAt(145).alpha);
   });
 });

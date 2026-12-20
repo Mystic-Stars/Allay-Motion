@@ -5,7 +5,7 @@
 // 一圈七件从正上方起顺时针在第 48、51、58、63、68、73、78 帧先后冒出来，各自冲到约 1.1 倍再回到原大（半径约 370 像素）；
 // 整圈来回摆（上面那件的 x 在约 947–1005 之间，约 4 秒一个来回）；第 243 帧起按同样的顺序鼓到 1.1 倍再收成一点，第 282–286 帧中间的瓶子鼓起，第 294 帧后收没。
 import type { ItemKeys } from '../../_lib/src/multi-item';
-import type { RefSegments } from '../../_lib/src/ref-track';
+import { lerpKeys, type RefSegments } from '../../_lib/src/ref-track';
 
 // 0 和 479 都是输出帧。分段按完整片长换算，7.5–294.5 是可见动作，不能把它拉满时间窗。
 export const SEG: RefSegments = { inStart: 1, inEnd: 92, outStart: 237, outEnd: 478 };
@@ -13,8 +13,27 @@ export const SEG: RefSegments = { inStart: 1, inEnd: 92, outStart: 237, outEnd: 
 /** 停留时一个图标边长占画高的比例（按各件贴图的长轴换算出的平均） */
 export const UNIT_RATIO = 250 / 1080;
 
-// 从正上方起顺时针。沿用旧版各槽的颜色顺序，按果实本身的明暗分色。
-export const FRUIT_COLORS = [0xe7ddea, 0x75687d, 0xed68ce, 0xad6af0, 0x6884f6, 0x87d7ff, 0x55d5d2] as const;
+// F100、150、224 去掉轮廓后，果肉的目标均色。原版底色带紫，在线性空间补偿绿色损失。
+export const FRUIT_COLORS = [0x727272, 0x3e333f, 0x714a71, 0x63417e, 0x4a4487, 0x445b80, 0x4e7e84] as const;
+export const FRUIT_BASE = 0x744f7d;
+
+// 640×360 下的瓶体中心残差。最初四帧的瓶身在画面下方，不能用已露出部分的质心定位。
+const bottleX = [[8,-9],[10,-5],[13,-2],[20,-3.5],[45,-5],[80,-5.5],[115,-6.5],[140,-8],[175,-7],
+  [195,-5],[225,-3],[245,-1],[276,1],[279,-5],[294,-5]] as const;
+const bottleY = [[8,36],[9,33],[10,24],[11,17],[12,7],[13,1],[16,0],[60,-1],[100,-3],[135,-7],
+  [150,-6],[175,-4],[195,-3],[225,4],[240,5],[266,1],[276,3],[279,-2],[287,-1],[294,-7]] as const;
+
+export function iconFit(f: number, slot: number) {
+  if (slot === 0) {
+    return {
+      x: lerpKeys(bottleX, f), y: lerpKeys(bottleY, f),
+      size: lerpKeys([[8, 1.14], [13, 1.15], [15, 1.12], [45, 1.13], [180, 1.14],
+        [240, 1.09], [276, 1.06], [285, 1.11], [294, 1.04]], f),
+    };
+  }
+  // 左上两颗的浅色枝杈不计入深色果肉的高度。各槽共用同一模型原点。
+  return { x: -4, y: -2.5, size: 1.2 };
+}
 
 /** 换算轨迹和图标时共用同一把尺。外围图标中心相对舞台中心最远横移约 416、纵移约 357，另留弹跳和投影的空间。 */
 export function ringHeight(width: number, height: number, scale: number): number {

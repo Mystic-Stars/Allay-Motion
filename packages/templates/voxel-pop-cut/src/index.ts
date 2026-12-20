@@ -4,7 +4,7 @@ import { bool, num, str } from '../../_lib/src/gui-kit';
 import { numberedIds, spriteFrames, spriteParticles } from '../../_lib/src/particle-sprites';
 import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { transitionClock } from '../../_lib/src/transition-clock';
-import { blockPose, CUT, RELEASE, SEG, SMOKE, singleAt, smoke, speckStart } from './layout';
+import { blockPose, chipScale, CUT, RELEASE, SEG, SMOKE, singleAt, smoke, speckStart } from './layout';
 import { flakes } from './flakes';
 
 import { cloud } from './cloud';
@@ -32,7 +32,7 @@ bool particle(inout Particle p){
 const crumbs = /* glsl */ `
 attribute vec4 aTrack,aChip;
 attribute vec2 aVelocity;
-uniform float uK,uRadius;
+uniform float uK,uRadius,uChipScale;
 uniform vec4 uSingles[${SMOKE.singles.length}];
 bool particle(inout Particle p){
   if(uTime<aChip.x || uTime>=aChip.y)return false;
@@ -46,7 +46,7 @@ bool particle(inout Particle p){
   vec2 pos=mix(aTrack.xy,aTrack.zw,(min(uTime,55.)-${SMOKE.chipFrame}.)/12.);
   pos+=aVelocity*max(0.,uTime-55.);
   p.pos=uK*uRadius*pos;
-  p.size=uK*aChip.z*smoothstep(aChip.x,aChip.x+4.,uTime);
+  p.size=uK*uChipScale*aChip.z*smoothstep(aChip.x,aChip.x+4.,uTime);
   p.rot=-.0005*pos.x;
   p.tint=vec3(aChip.w);
   return true;
@@ -61,12 +61,12 @@ const smokeCore = /* glsl */ `
 ${GLSL_COMMON}
 varying vec2 vPos;
 uniform vec3 uBack;
-uniform float uAlpha,uCore,uHole,uWeight,uK,uRadius;
+uniform float uAlpha,uCore,uCoreY,uHole,uWeight,uK,uRadius;
 uniform vec2 uDrift;
 void main(){
   gl_FragColor=vec4(uBack,uAlpha);
   if(uWeight<=0.)return;
-  vec2 p=vPos/(uK*uRadius)-uDrift*vec2(.35,.33);
+  vec2 p=vPos/(uK*uRadius)-vec2(uDrift.x*.24,uCoreY);
   float cell=${SMOKE.step}.;
   ivec2 tile=ivec2(floor(p/cell));
   float d=length(snapTo(p,cell)*vec2(.90,1.));
@@ -79,7 +79,7 @@ void main(){
   // 两侧的斜缝随爆心加宽，中间留出亮脊。
   float streak=min(abs(c.x+62.-c.y*.19),abs(c.x-31.+c.y*.47)+abs(c.y-11.)*.15);
   if(streak<ragged*22.+6. && d>22. && uHole<25. && diagonal<8.) hollow=true;
-  float tone=hollow?.034:mix(${SMOKE.light[0]},${SMOKE.light[1]},rand2(tile,27u));
+  float tone=hollow?.022:mix(${SMOKE.light[0]},${SMOKE.light[1]},rand2(tile,27u));
   gl_FragColor=straight(over(pm(vec3(tone),uWeight),pm(uBack,uAlpha)));
 }`;
 const template: TemplateModule = {
@@ -122,10 +122,11 @@ const template: TemplateModule = {
       chip.set([start, path[path.length - 1]![0], -i - 1, Math.min(4, path[0]![0] - start)], 4 * (pieces + i));
       return new ctx.THREE.Vector4();
     });
-    const bits=spriteParticles(ctx,{count:total,frames:[],motion:crumbs,uniforms:{...u,uSingles:{value:singles}},
+    const uChipScale = { value: 1 };
+    const bits=spriteParticles(ctx,{count:total,frames:[],motion:crumbs,uniforms:{...u,uChipScale,uSingles:{value:singles}},
       attributes:{aTrack:{data:track,size:4},aChip:{data:chip,size:4},aVelocity:{data:velocity,size:2}},renderOrder:1});
     const alpha={value:0};
-    const core={uCore:{value:0},uHole:{value:0},uWeight:{value:0}};
+    const core={uCore:{value:0},uCoreY:{value:0},uHole:{value:0},uWeight:{value:0}};
     const curtain=shaderQuad(ctx,{fragment:smokeCore,renderOrder:-600,uniforms:{...core,
       uK:u.uK,uRadius:u.uRadius,uDrift:u.uDrift,uBack:{value:linearColor(ctx,params.back,'#0B0B0B')},uAlpha:alpha}});
     // 单实例可独立调透明度，并与烟团在同一透明队列里按绘制顺序叠放。
@@ -142,12 +143,16 @@ const template: TemplateModule = {
     return {
       duration:clock.duration,cutTime:clock.cutTime,
       update(t){
-        const { f, visible, full: held } = clock.sample(t);
+        const { f: frame, full: held } = clock.sample(t);
+        // 第一帧已经起爆。半帧保护端点，整帧取样消除浮点尾差造成的寿命错帧。
+        const visible = Math.min(t, clock.duration - t) * stage.fps > .5;
+        const f = Math.abs(frame - Math.round(frame)) < 1e-7 ? Math.round(frame) : frame;
         // 低帧率下剪辑帧需取整，两侧各一帧还要留出半帧曝光时间。
         const full = held || Math.abs(t * stage.fps - Math.round(clock.cutTime * stage.fps)) <= 1.5;
         const p=smoke(f);
         particles.setVisible(visible); particles.setTime(f);
         bits.setVisible(visible); bits.setTime(f);
+        uChipScale.value = chipScale(f);
         singles.forEach((v, i) => {
           const speck = singleAt(i, f);
           v.set(speck.x - 320, 180 - speck.y, speck.size, speck.tint);
@@ -155,7 +160,7 @@ const template: TemplateModule = {
         u.uDrift.value.set(p.x,p.y);
         rings.update(f,visible);
         flakesLayer.update(f,visible);
-        core.uCore.value=p.core;core.uHole.value=p.hole;core.uWeight.value=p.weight;
+        core.uCore.value=p.core;core.uCoreY.value=p.coreY;core.uHole.value=p.hole;core.uWeight.value=p.weight;
         u.uSize.value=p.size; u.uSpread.value=p.spread;
         curtain.mesh.visible=visible; alpha.value=full ? 1 : p.alpha;
         if (mark) {

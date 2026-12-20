@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { frameCount } from '../../packages/engine/src/frames';
 import type { ParamValues, TemplateModule } from '../../packages/template-sdk/src/index';
 import manifest from '../../packages/templates/courier-chapter/manifest.json';
 import template from '../../packages/templates/courier-chapter/src/index';
@@ -37,14 +38,19 @@ async function mount(solid = false, missing = false, width = 640, height = 360, 
 it('T-TPL-C269-1 首末帧、默认皮肤、分段时长与声音', async () => {
   const { at, instance, players, root, post, uniforms, cues } = await mount();
   try {
-    expect(instance.duration * 60).toBeCloseTo(159);
-    expect(Math.round(instance.duration * 60) + 1).toBe(160);
+    expect(instance.duration * 60).toBeCloseTo(160, 9);
+    expect(frameCount(instance.duration, 60)).toBe(161);
     expect(instance.cutTime).toBeNull();
     expect(players[0]!.skin).toBeNull();
     expect(uniforms.solid!.value).toBe(false);
     expect(uniforms.ink!.value).toMatchObject({ r: 1, g: 1, b: 1 });
     expect(cues.map(t => Math.round(t * 60))).toEqual([15, 141]);
-    for (const n of [0, .49, 159 - .49, 159]) {
+    for (const n of [158, 159, 159.49]) {
+      at(n);
+      expect(root.visible && post.enabled).toBe(true);
+      expect(uniforms.frame!.value).toBeCloseTo(n, 9);
+    }
+    for (const n of [0, .49, 160 - .49, 160]) {
       at(n);
       expect(root.visible).toBe(false);
       expect(post.enabled).toBe(false);
@@ -122,5 +128,29 @@ it('T-TPL-C269-5 章节号与章节名共用原色值参数，自选细臂皮肤
     });
     expect(uniforms.ink!.value).toMatchObject({ r: 0, g: 1, b: 0 });
     expect(players[0]!.skin).toEqual(skin);
+    expect(uniforms.neutralCoat!.value).toBe(false);
   } finally { instance.dispose?.(); }
+});
+
+it('T-TPL-C269-7 两种底色共用非负烟团半径，残烟留到 f159，f160 透明', async () => {
+  for (const solid of [false, true]) {
+    const { at, instance, uniforms, post } = await mount(solid);
+    try {
+      expect(uniforms.solid!.value).toBe(solid);
+      expect(uniforms.neutralCoat!.value).toBe(true);
+      for (const f of [12.75, 13, 13.25, 14, 21, 22, 26, 13]) {
+        at(f);
+        const { z, w } = uniforms.plumes!.value as { z: number; w: number };
+        expect(z).toBeGreaterThanOrEqual(0);
+        expect(w).toBeGreaterThanOrEqual(0);
+        expect(z > 0).toBe(f > 13);
+        expect(w > 0).toBe(f > 21);
+      }
+      at(159);
+      expect(post.enabled).toBe(true);
+      expect(uniforms.smoke!.value).toMatchObject({ x: .023, y: .18 });
+      at(160);
+      expect(post.enabled).toBe(false);
+    } finally { instance.dispose?.(); }
+  }
 });

@@ -66,6 +66,21 @@ describe('T-TPL-C117 棱角试块', () => {
       const scene = new THREE.Scene();
       const shell = new THREE.Group();
       const filling = new THREE.Group();
+      // 合成的两面：第一面是迎光的局部 +Z，第二面沿 X。两面不能一起提亮。
+      const cube = new THREE.BufferGeometry();
+      cube.setAttribute('position', new THREE.Float32BufferAttribute([
+        0,0,1, 1,0,1, 1,1,1, 0,1,1, 0,0,0, 0,0,1, 0,1,1, 0,1,0,
+      ], 3));
+      cube.setAttribute('color', new THREE.Float32BufferAttribute(Array(24).fill(.5), 3));
+      cube.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
+      cube.addGroup(0, 6, 0);
+      cube.addGroup(6, 6, 0);
+      filling.add(new THREE.Mesh(cube, new THREE.MeshBasicMaterial()));
+      const keyLight = new THREE.Vector3();
+      const tint = new THREE.Vector3(1,1,1);
+      shell.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({
+        uniforms: { light0: { value: keyLight }, tint: { value: tint } },
+      })));
       const cues: number[] = [];
       const instance = await template.setup({
         THREE, scene, params: defaults, stage: { width, height, fps: 60 },
@@ -91,6 +106,14 @@ describe('T-TPL-C117 棱角试块', () => {
       } as unknown as SetupContext);
       expect(cues.map(Math.round)).toEqual([46, 235]);
       expect(filling.parent).toBe(shell.parent);
+      expect(filling.rotation.y).toBeCloseTo(Math.PI / 2);
+      expect(filling.scale.x).toBeCloseTo(.85);
+      const lighting = cube.getAttribute('color');
+      for (let i = 0; i < 8; i++) {
+        expect(lighting.getX(i)).toBeCloseTo(i < 4 ? .81 : .5, 6);
+        expect(lighting.getZ(i)).toBeCloseTo(i < 4 ? .865 : .5, 6);
+      }
+      expect(tint.toArray()).toEqual([1.165, .801, 1.31]);
       expect(shell.position.y).toBeCloseTo(-0.6875);
       const group = scene.children[0]!;
       instance.update(29 / 60);
@@ -98,6 +121,13 @@ describe('T-TPL-C117 棱角试块', () => {
       instance.update(78 / 60);
       expect(group.scale.x).toBeCloseTo(118.43 * 3, 3);
       expect(group.rotation.order).toBe('ZXY');
+      const lightAt78 = keyLight.clone();
+      for (const f of [117, 180, 235, 78]) {
+        instance.update(f / 60);
+        const local = keyLight.clone().applyQuaternion(group.quaternion.clone().invert());
+        expect(local.distanceTo(new THREE.Vector3(-.719, .65, 1))).toBeLessThan(1e-9);
+      }
+      expect(keyLight.distanceTo(lightAt78)).toBeLessThan(1e-9);
       instance.update(245 / 60);
       expect(group.visible).toBe(false);
       instance.dispose?.();

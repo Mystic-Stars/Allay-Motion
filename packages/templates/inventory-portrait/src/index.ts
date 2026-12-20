@@ -1,8 +1,8 @@
 import type { TemplateModule } from '@allay/template-sdk';
-import { bool, num, str } from '../../_lib/src/gui-kit';
+import { bool, num, skinOf, str } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
-import { CUES, inspect, SEG } from './layout';
-import { bloom, cavern, shadow, wipe } from './cavern';
+import { CUES, inspect, portrait, SEG } from './layout';
+import { bloom, cavern, finish, shadow, wipe } from './cavern';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -17,17 +17,23 @@ const template: TemplateModule = {
     const size = {value:new THREE.Vector2(w,h)};
     const frame = {value:0}, zoom={value:0};
     const light = {value:new THREE.Color(str(params.light,'#AE006D'))};
-    const cave = {value:0};
-    const bg = plane(root,w*2,h*2,-distance,cavern,{size,frame,zoom,light,cave});
+    const cave = {value:0}, wall = {value:0};
+    const bg = plane(root,w*2,h*2,-distance,cavern,{size,frame,zoom,light,cave,wall});
     bg.renderOrder=-200;
     const amount={value:0};
     const mask=plane(root,w*(1-580/distance),h*(1-580/distance),580,wipe,{size,amount},true);
-    const skin = params.skin;
-    const player = await ctx.resources.player(
-      skin && typeof skin === 'object' && !Array.isArray(skin) && skin.source === 'user' && typeof skin.id === 'string'
-        ? { source:'user',id:skin.id,model:skin.model==='slim'?'slim':'wide' }
-        : skin && typeof skin === 'object' && !Array.isArray(skin) && skin.model === 'slim'
-          ? {source:'default',model:'slim'}:null);
+    const skin = skinOf(params.skin);
+    const player = await ctx.resources.player(skin);
+    const subject = { value: new THREE.Vector3() };
+    const exposure = { value: 0 };
+    const lens = { value: new THREE.Vector2(camera.near / fit, camera.far / fit) };
+    const grade = ctx.post(finish, {
+      size, lens, subject, exposure,
+      lamp: { value: num(params.lighting, 1) },
+      skinLight: { value: typeof skin === 'object' && skin?.source === 'user' ? .18 : 1 },
+      tintedBlade: { value: params.held === 'minecraft:netherite_sword' },
+      tintedDesk: { value: params.table === 'minecraft:crafting_table' },
+    });
     const figure = group(0,0,-540);
     figure.add(player.object);
     const desk = group(0,0);
@@ -49,10 +55,10 @@ const template: TemplateModule = {
     const blade=group(0,0,46);
     if(item){
       const model=item.single({view:'model',glint:bool(params.enchanted,true)});
-      model.rotation.set(.28,-.16,Math.PI-.11);
+      model.rotation.set(.28,-.16,Math.PI-.142);
       blade.add(model);
     }
-    const aura=plane(blade,.94,.69, .28,bloom,{reach:{value:.98}});
+    const aura=plane(blade,1.04,.7, .28,bloom,{reach:{value:.52}});
     if(aura.material instanceof THREE.ShaderMaterial) aura.material.blending=THREE.AdditiveBlending;
     aura.visible=!!item;
     const magnification=num(params.zoom,1.8);
@@ -64,7 +70,11 @@ const template: TemplateModule = {
         const nearest=Math.round(sample);
         const f=Math.abs(sample-nearest)<1e-9?nearest:sample;
         const p=inspect(f,magnification);
-        root.visible=visible&&p.dissolve>0;
+        root.visible=visible && p.exposure > 0;
+        grade.enabled = root.visible;
+        exposure.value = p.exposure;
+        wall.value = p.wall;
+        subject.value.set(p.width, p.rear, p.top);
         frame.value=f;
         cave.value=p.cave;
         bg.visible=p.cave>0;
@@ -78,13 +88,14 @@ const template: TemplateModule = {
         desk.position.set(-2,-front,0);
         warmth.scale.set(p.width*.97,118,1);
         warmth.position.set(-2,-front-29,12);
-        const unit=11.7*Math.pow(p.width/284,.67)*(1+540/distance);
-        figure.position.set(3,(176-p.top)*(1+540/distance)-32*unit,-540);
-        player.object.scale.setScalar(unit*16/.9375);
-        player.setPose({headPitch:11+4*Math.sin(.017*f),headYaw:1.8*Math.cos(f*.015),
-          parts:{rightArm:{x:-p.arm*.91,z:11,y:7},leftArm:{x:-p.arm*.91,z:-11,y:-7}}});
+        const actor = portrait(f, distance, p);
+        figure.position.set(actor.x, actor.y, -540);
+        player.object.scale.setScalar(actor.unit * 16 / .9375);
+        player.setPose({ headPitch: actor.pitch, headYaw: 1.8 * Math.cos(f * .015),
+          parts: { rightArm: { x: -actor.reach, z: actor.spread, y: 7 },
+            leftArm: { x: -actor.reach, z: -actor.spread, y: -7 } } });
         blade.scale.setScalar(p.blade*.895*(1-46/distance));
-        blade.position.set(-2,(180-p.bottom+.366*p.blade)*(1-46/distance),46);
+        blade.position.set(-2,(180-p.bottom+.354*p.blade)*(1-46/distance),46);
       },
       dispose:scene.dispose,
     };

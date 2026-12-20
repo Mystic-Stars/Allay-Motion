@@ -53,7 +53,7 @@ varying vec2 screen;
 uniform float softness,size;
 void main(){
   vec2 d=abs(screen-.5)*28.-size*.5;
-  float width=max(.01,softness*4.8);
+  float width=max(.01,softness*4.1);
   vec2 edge=1.-smoothstep(vec2(-width),vec2(width),d);
   gl_FragColor=vec4(vec3(.98,.96,.98),edge.x*edge.y*softness);
   #include <colorspace_fragment>
@@ -67,13 +67,27 @@ void main(){
   vec4 t=texture2D(tex,vec2(screen.x,1.-screen.y));
   if(t.a<.5)discard;
   float l=dot(t.rgb,vec3(.27,.59,.14));
-  vec3 color=mix(vec3(.004,.001,.008),vec3(.27,.006,.078),smoothstep(.012,.14,l));
-  color+=vec3(.33,.01,.08)*smoothstep(.52,.92,screen.y)*smoothstep(.04,.2,l);
+  // 以运行时斧面明暗分出暗钢与红刃，保留原模型的孔洞和斧柄。
+  float steel=smoothstep(.009,.093,l);
+  float edge=smoothstep(.56,.9,screen.x)*smoothstep(.028,.095,l);
+  vec3 color=mix(vec3(.005,.001,.009),vec3(.115,.008,.056),steel);
+  color+=vec3(.43,.013,.042)*edge;
   float gray=dot(color,vec3(.32,.54,.14));
   gl_FragColor=standard?vec4(mix(color,vec3(gray),fade),.89+.11*fade):vec4(vec3(l),fade);
   #include <colorspace_fragment>
 }`;
+// 按一个格子沿半径方向的投影宽度估算覆盖率。中央四格最后同时退光。
+const WINDOW = /* glsl */ `
+float coverage(vec2 uv, float r, float tail, float ratio) {
+  vec2 size=vec2(ratio,1.)*(734./length(vec2(ratio,1.)))/60.;
+  vec2 p=(floor(uv*60.)-29.5)*size;
+  float d=length(p);
+  float width=length(size*p/max(.01,d));
+  float a=clamp(.5+(r-d)/max(width,6.),0.,1.);
+  return all(lessThan(abs(p),size)) ? max(a,tail) : a;
+}`;
 export const ROOM = /* glsl */ `${UV}
+${WINDOW}
 uniform float fade;
 float glow(vec2 p){return exp(-dot(p,p));}
 float wall(vec2 p,vec2 center,vec2 extent){
@@ -81,6 +95,8 @@ float wall(vec2 p,vec2 center,vec2 extent){
   return 1.-smoothstep(-10.,10.,max(d.x,d.y));
 }
 void main(){
+  float a=coverage(screen,radius,0.,aspect);
+  if(a<=0.)discard;
   vec2 p=(screen-.5)*max(vec2(640.,360.),vec2(aspect*360.,640./aspect))+vec2(320.,180.);
   vec2 q=p-vec2(320.,180.);
   vec2 uv=p+vec2(f*.024,0.);
@@ -114,17 +130,32 @@ void main(){
   light+=(87.+63.*fog)*glow((p-vec2(388.,170.))/vec2(47.,52.));
   light+=44.*glow((p-vec2(20.,123.))/vec2(17.,18.));
   light+=(51.+17.*swirl)*glow((p-vec2(320.,347.))/vec2(77.,32.));
+  // 左上第二团红雾、右侧台阶反光和下方横梁之间的暗缝。
+  light+=30.*glow((p-vec2(206.,32.))/vec2(42.,42.));
+  light+=22.*glow((p-vec2(613.,204.))/vec2(30.,68.));
+  light-=20.*wall(p,vec2(103.,239.),vec2(17.,29.));
   light*=1.-.82*smoothstep(.69,1.21,length(q/vec2(314.,275.)));
   light=max(light,5.);
-  vec3 c=vec3(light,.063*light,.206*light);
+  vec3 c=vec3(light,.051*light,.224*light);
   c=mix(c,vec3(dot(c,vec3(.405,.475,.12))),fade);
-  gl_FragColor=vec4(lin(c),1.);
+  gl_FragColor=vec4(lin(c),a);
   #include <colorspace_fragment>
 }`;
-export const MASK = /* glsl */ `${UV}
-void main(){
-  vec2 grid=vec2(60.);
-  vec2 p=((floor(screen*grid)+.5)/grid-.5)*vec2(aspect,1.);
-  if(length(p)*734./length(vec2(aspect,1.))<radius)discard;
-  gl_FragColor=vec4(0.);
+
+// 退场时连同侧注、框线和物品一起失焦，再收圆窗。采样保持线性预乘，透明格不串色。
+export const CLOSE = /* glsl */ `
+${WINDOW}
+uniform float opening, tailLight, softness, ratio;
+vec4 post(vec2 uv) {
+  float a=coverage(uv,opening,tailLight,ratio);
+  if(a<=0.)return vec4(0.);
+  vec2 stepUV=softness*vec2(1.6,1.05)/vec2(640.,360.);
+  vec4 c=4.*texture(sceneColor,uv);
+  for(int i=0;i<4;i++){
+    float angle=float(i)*1.57079633;
+    vec2 axis=vec2(cos(angle),sin(angle));
+    c+=2.*texture(sceneColor,uv+stepUV*axis);
+    c+=texture(sceneColor,uv+stepUV*(axis+vec2(-axis.y,axis.x)));
+  }
+  return c*(a/16.);
 }`;

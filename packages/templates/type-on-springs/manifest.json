@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.type-on-springs",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "字块弹簧",
     "en": "Type on springs"
@@ -97,7 +97,7 @@
         "en": "Title top"
       },
       "group": "look",
-      "default": "#FFADDF"
+      "default": "#FCB5BF"
     },
     {
       "key": "headlineBottom",
@@ -107,7 +107,7 @@
         "en": "Title bottom"
       },
       "group": "look",
-      "default": "#CC00DE"
+      "default": "#E800EC"
     },
     {
       "key": "headlineSide",
@@ -117,7 +117,7 @@
         "en": "Title sides"
       },
       "group": "look",
-      "default": "#44004D"
+      "default": "#350041"
     },
     {
       "key": "bounce",
@@ -151,7 +151,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 0.8333333333333334,
+      "default": 0.8166666666666667,
       "min": 0.15,
       "max": 6
     },

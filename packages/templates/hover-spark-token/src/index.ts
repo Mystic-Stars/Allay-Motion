@@ -12,10 +12,11 @@ function placeBow(ctx: SetupContext, model: Object3D, unit: number, flat: boolea
   const { THREE, params } = ctx;
   const align = new THREE.Group();
   align.rotation.z = Math.PI / 4;
-  align.scale.z = flat ? 0.75 : 1;
+  // 先按实际侧壁厚度投影再取界限，否则薄弦会被缩进外框，较厚的物品还可能切到合成边缘。
+  align.scale.z = flat ? num(params.thickness, .25) : 1;
   align.add(model);
   const turn = new THREE.Group();
-  turn.rotation.set(0, -55 * RAD, -TILT * RAD, 'ZYX');
+  turn.rotation.set(0, (flat ? -59 : -55) * RAD, -TILT * RAD, 'ZYX');
   turn.add(align);
   turn.updateMatrixWorld(true);
 
@@ -48,14 +49,13 @@ function placeBow(ctx: SetupContext, model: Object3D, unit: number, flat: boolea
   const fit = new THREE.Group();
   fit.add(turn);
   if (right > left && top > bottom) {
-    const sx = 196 * unit / (right - left);
-    const sy = 234 * unit / (top - bottom);
+    const sx = 196.5 * unit / (right - left);
+    const sy = 234.5 * unit / (top - bottom);
     fit.scale.set(sx, sy, Math.min(sx, sy));
     fit.position.set(-2.5 * unit - sx * (left + right) / 2, 1.5 * unit - sy * (top + bottom) / 2, 0);
   } else {
     fit.scale.setScalar(213 * unit);
   }
-  if (flat) align.scale.z = num(params.thickness, 0.75);
   return fit;
 }
 
@@ -97,14 +97,14 @@ const template: TemplateModule = {
     const tint = bool(params.tint, true);
     const shine = bool(params.sheen, true);
     base.setEffects({
-      brightness: tint ? 0.425 : 0, contrast: tint ? 0.65 : 0, saturation: tint ? -0.27 : 0,
-      blur: 0.88 * unit, shadow: num(params.shadow, 0.38),
-      shadowX: 3 * unit, shadowY: -2.4 * unit, shadowRadius: 6.5 * unit,
+      brightness: tint ? .388 : 0, contrast: tint ? .62 : 0, saturation: tint ? -.08 : 0,
+      blur: .54 * unit, shadow: num(params.shadow, .26),
+      shadowX: 4.25 * unit, shadowY: -2.4 * unit, shadowRadius: 5.75 * unit,
     });
 
     const mask = shine || tint ? compose() : null;
     const light = mask ? compose() : null;
-    const sweep = shine ? strip(ctx, unit, 78, '#FFFFFF', [0, 0.04, 0.33, 0.7, 0.84, 0.7, 0.33, 0.04, 0]) : null;
+    const sweep = shine ? strip(ctx, unit, 78, '#FFFFFF', [0, .04, .30, .61, .78, .61, .30, .04, 0]) : null;
     if (mask && light) {
       mask.scene.add(model.clone());
       light.setMatte(mask, 'alpha');
@@ -113,7 +113,7 @@ const template: TemplateModule = {
       if (tint) {
         const colour = rgbOf(params.accentColor, '#9B1CDE');
         light.scene.add(strip(ctx, unit, 312, colour,
-          [0.65, 0.78, 0.06, 0.12, 0.42, 0.76, 0.12, 0.52, 0.1, 0.77, 0.48, 0.18, 0.51]));
+          [.49, .56, .04, .15, .48, .31, .17, .55, .11, .54, .45, .23, .37]));
       }
       if (sweep) {
         sweep.renderOrder = 1;
@@ -135,6 +135,8 @@ const template: TemplateModule = {
         if (sweep) {
           const distance = (pose.sheen ?? 0) * unit;
           sweep.visible = pose.sheen !== undefined;
+          // 收束时窄光带只擦过梢部，避免弓臂两侧同时大面积泛白。
+          sweep.scale.y = 1 - .27 * Math.min(1, Math.abs(pose.sheen ?? 0) / 150);
           sweep.position.set(distance * Math.sin(TILT * RAD), distance * Math.cos(TILT * RAD), 0);
         }
         if (light) light.object.visible = tint || pose.sheen !== undefined;

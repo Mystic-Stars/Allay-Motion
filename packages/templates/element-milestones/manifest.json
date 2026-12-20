@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.element-milestones",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "元素里程槽",
     "en": "Element milestones"
@@ -90,8 +90,8 @@
         "en": "Runes"
       },
       "hint": {
-        "zh-CN": "用附魔台的标准银河字母显示，最多 3 行",
-        "en": "Shown in the enchanting table alphabet, up to 3 lines"
+        "zh-CN": "最多 3 行。可自动用本机附魔台字形显示英文字母",
+        "en": "Up to 3 lines. Latin letters can use local enchanting glyphs"
       },
       "group": "content",
       "default": "quest log\nnew task",
@@ -457,6 +457,16 @@
       }
     },
     {
+      "key": "autoRunes",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "默认拉丁字母使用原版符文",
+        "en": "Use vanilla runes for default Latin text"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
       "key": "runeFont",
       "type": "font",
       "label": {
@@ -464,8 +474,8 @@
         "en": "Rune font"
       },
       "hint": {
-        "zh-CN": "参考片用的是原版的 minecraft:alt（附魔台的符文），“标准演示”预设里就是它；默认用内嵌字体，没有原版素材时也不缺字体",
-        "en": "The reference uses the vanilla minecraft:alt font (enchanting-table runes), as in the Standard take preset; the default is the embedded font, which is always available"
+        "zh-CN": "默认样式优先用本机附魔符文，缺图或关闭自动符文时用所选字体",
+        "en": "The default style uses local runes if available. This font is used when runes are missing or turned off"
       },
       "group": "look",
       "default": {
@@ -516,7 +526,7 @@
         "en": "In"
       },
       "group": "timing",
-      "default": 0.575,
+      "default": 0.6666666666666666,
       "min": 0.2,
       "max": 3
     },
@@ -544,7 +554,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.667,
+      "default": 0.7666666666666667,
       "min": 0.2,
       "max": 3
     }

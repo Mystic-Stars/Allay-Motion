@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { cueFrames, poseAt, SEG, tallyAt } from '../../packages/templates/notched-tally/src/layout';
+import { cueFrames, digitInset, featherAt, poseAt, SEG, tallyAt } from '../../packages/templates/notched-tally/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/notched-tally/manifest.json'), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -44,5 +44,19 @@ describe('T-TPL-C198 刻痕计数签', () => {
     expect([47, 48, 49, 108, 47].map((f) => tallyAt(f, 3, 12).rest)).toEqual([4, 0, 0, 2, 4]);
     const changed = overlayWindows(30, 0.3, 2, 0.4);
     for (const f of [14, 35, 47, 88, 123, 131]) expect(refFrameAt(timeAtRef(f, changed, SEG), changed, SEG)).toBeCloseTo(f);
+  });
+
+  it('T-TPL-C198-5 羽毛独立左移，签条不跟着偏移，急速弹入和稳定段各用自己的柔化宽度', () => {
+    const x = (f: number) => 320 + featherAt(f).x / 2;
+    expect(x(1)).toBeCloseTo(317.03, 1);
+    expect(x(14)).toBeCloseTo(293.66, 1);
+    expect(x(60)).toBeCloseTo(243.2, 1);
+    expect(320 + poseAt(60).right / 2).toBe(426.5);
+    expect(featherAt(1).blur).toBeGreaterThan(featherAt(60).blur * 4);
+    expect(featherAt(120)).toEqual(featherAt(60));
+    expect(featherAt(60).xx * featherAt(60).yy - featherAt(60).xy * featherAt(60).yx).toBeGreaterThan(1);
+    expect(digitInset(25)).toBe(2);
+    expect(digitInset(60)).toBeCloseTo(-0.3, 5);
+    expect(poseAt(132).itemAlpha).toBeGreaterThan(poseAt(132).panelAlpha);
   });
 });

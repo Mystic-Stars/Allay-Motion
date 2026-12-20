@@ -197,3 +197,20 @@ it('T-TPL-C170-4 调时后分界和声音事件仍能逆向定位', () => {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
 });
+
+it('T-TPL-C170-13 开孔与白圈分离，f300 过画面底部，f303 起全空', () => {
+  const d = refDurations(SEG);
+  const w = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+  expect(Math.ceil(w.duration * 60 - 1e-6) + 1).toBe(318);
+  for (const [f, x, y] of [[295, 289, 276], [297, 290.5, 297], [300, 306.5, 337], [302, 336, 368]] as const) {
+    const p = sceneAt(refFrameAt(f / 60, w, SEG));
+    expect(p.x).toBeCloseTo(x, 6);
+    expect(p.y).toBeCloseTo(y, 6);
+    expect(p.iris).toBe(370);
+    expect(p.visible).toBe(true);
+    expect(p.y - p.pointerScale * 13).toBeLessThan(360);
+  }
+  expect(sceneAt(2.49).visible).toBe(false);
+  expect(sceneAt(3).visible).toBe(true);
+  for (let f = 303; f < 318; f++) expect(sceneAt(f)).toMatchObject({ visible: false, pointerScale: 0 });
+});

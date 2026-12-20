@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { lerpKeys, refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { crackU } from '../../packages/templates/_lib/src/split-item';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { CRACK, HALVES, SEG, SPLIT_FRAME, WHOLE } from '../../packages/templates/hinge-split/src/layout';
+import { frameCount } from '../../packages/engine/src/frames';
+import { BREAK_FRAME, CRACK, HALVES, LAST_TRACE, pieceAt, SEG, softnessAt, SPLIT_FRAME, WHOLE } from '../../packages/templates/hinge-split/src/layout';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -41,7 +42,7 @@ describe('T-TPL-C200 两半断件', () => {
     expect(v(20)).toBeGreaterThan(v(40));
   });
 
-  it('T-TPL-C200-2 第 69 帧断开：两半从整件的位置出发，左半往左、右半往右，都差不多是直的，左半横向变窄', () => {
+  it('T-TPL-C200-2 第 67 帧合拢后断开：两半从整件的位置出发，左半往左、右半往右，都差不多是直的，左半横向变窄', () => {
     expect(SPLIT_FRAME).toBeGreaterThan(SEG.inEnd);
     for (const k of [HALVES.left, HALVES.right]) {
       expect(lerpKeys(k.x, SPLIT_FRAME)).toBeCloseTo(WHOLE.x, 0);
@@ -49,7 +50,7 @@ describe('T-TPL-C200 两半断件', () => {
     }
     expect(lerpKeys(HALVES.left.x, 100)).toBeLessThan(WHOLE.x - 10);
     expect(lerpKeys(HALVES.right.x, 100)).toBeGreaterThan(WHOLE.x + 50);
-    // 转角按参考片两半外边的斜率量：左半不转，右半慢慢顺时针转到约 1.3°
+    // 独立自转分量，左右反向的张角由 pieceAt 叠加后另测
     expect(lerpKeys(HALVES.left.tilt, 90)).toBe(0);
     expect(lerpKeys(HALVES.right.tilt, 90)).toBeGreaterThan(0);
     expect(lerpKeys(HALVES.right.tilt, 111)).toBeGreaterThan(lerpKeys(HALVES.right.tilt, 90));
@@ -81,5 +82,26 @@ describe('T-TPL-C200 两半断件', () => {
       const w = overlayWindows(60, i, h, o);
       for (const f of [10, SPLIT_FRAME, 100]) expect(refFrameAt(timeAtRef(f, w, SEG), w, SEG)).toBeCloseTo(f, 6);
     }
+  });
+
+  it('T-TPL-C200-5 完整 146 帧，撞击前后按解码帧号取样，片尾空场不拉长下落', () => {
+    const d = defaultParams(defs, { locale: 'en' });
+    const w = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
+    expect(frameCount(w.duration, 60)).toBe(146);
+    for (let f = 1; f <= 144; f++) expect(refFrameAt(f / 60, w, SEG)).toBeCloseTo(f, 9);
+    expect(timeAtRef(BREAK_FRAME, w, SEG) * 60).toBeCloseTo(68, 9);
+    expect(LAST_TRACE).toBe(121);
+    expect(lerpKeys(WHOLE.y, 4) / 3 - 52.5).toBeCloseTo(349.17, 1);
+    expect(lerpKeys(WHOLE.y, 66)).toBe(540);
+    const gap = (f: number) => (pieceAt('right', f).x - pieceAt('left', f).x) / 3;
+    expect(gap(67)).toBe(0);
+    expect(gap(68)).toBeCloseTo(4.27, 1);
+    expect(gap(69)).toBeCloseTo(12.5, 1);
+    expect(gap(84)).toBeCloseTo(47.03, 1);
+    expect(pieceAt('left', 78).y).toBeGreaterThan(pieceAt('left', 79).y + 15);
+    expect(pieceAt('left', 90).tilt).toBeCloseTo(-1.83, 2);
+    expect(pieceAt('right', 111).tilt).toBeCloseTo(6.2, 2);
+    expect(softnessAt(68)).toBeGreaterThan(softnessAt(67) * 8);
+    for (const side of ['left', 'right'] as const) expect(pieceAt(side, 122).y - 180).toBeGreaterThan(1080);
   });
 });

@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { enchantmentFont } from '../../_lib/src/enchantment-book';
 import { showcase } from '../../_lib/src/showcase';
-import { CROSS, SEG, aperture, badgeAt, cardStep, carousel, clamp, descriptionAt, dial, gauge, order, pointerInset, positionAt } from './layout';
+import { CROSS, SEG, aperture, badgeAt, cardStep, carousel, clamp, descriptionAt, dial, gauge, order, panelAt, pointerInset, positionAt } from './layout';
 import { ARROW, CREST, PANEL, POINTER, WINDOW } from './surface';
 
 const template: TemplateModule = {
@@ -22,8 +22,8 @@ const template: TemplateModule = {
       const size = { value: new ctx.THREE.Vector3() };
       s.plane(card, 416, 326, -165, PANEL, { size, orange: { value: slot === 2 }, a: { value: new ctx.THREE.Color(a!) }, b: { value: new ctx.THREE.Color(b!) }, c: { value: new ctx.THREE.Color(c!) } });
       const mask = s.plane(card, 416, 326, 150, WINDOW, { size }, true);
-      const item = await s.item(card, `slot${slot}`, 135, slot === 3);
-      item.rotation.z = slot === 4 ? 0.62 : 0.65;
+      const icon = s.group(0, 0, 0, card);
+      const item = await s.item(icon, `slot${slot}`, 135, slot === 3);
       const mark = slot === 2 && params.crest === true && params.icon2 === 'minecraft:glowstone_dust'
         ? s.plane(card, 25, 25, 1, CREST, {}) : await s.item(card, `icon${slot}`, 27);
       const key = `name${slot}`;
@@ -52,24 +52,28 @@ const template: TemplateModule = {
         const expand = show ? p.expand : measured.expand;
         const z = center ? expand : 0;
         const w = center && !show ? measured.width : 140 + focus * 18 + z * 250;
-        const h = 210 + focus * 28 + z * 81;
+        const face = panelAt(frame, center, z, focus);
+        const h = 210 + focus * 28 + z * 81 + face.height;
         const opening = aperture(frame, step);
         const x = show ? step * 162.5 + (center ? 0 : Math.sign(step) * 129 * expand)
           : positionAt(frame, index, measured.center) - 320;
         card.visible = opening > 0 && Math.abs(x) < 320 + w / 2 && (center || expand < 0.97);
-        card.position.set(x, 5 * clamp((frame - 3) / 14) - p.drop, 15 * focus);
+        card.position.set(x + face.dx, 180 - face.y - p.drop, 15 * focus);
         mask.visible = opening < h;
         size.value.set(w, h, opening);
         const scale = h / 216;
-        item.position.set(-93 * z, h * 0.096, 0);
-        item.scale.setScalar(scale * (slot === 2 ? 0.97 : 0.89));
+        icon.position.set(-93 * z, h * .09, 0);
+        // 物品来自用户的资源栈。只在换格时让图标略微倾向滑动方向。
+        item.rotation.z = (slot === 4 ? .62 : .65) - .045 * clamp(1 - Math.abs(frame - 74) / 12);
+        icon.scale.setScalar(scale * (slot === 2 ? .965 : .855));
+        if (slot === 2 && params.slot2 === 'minecraft:blaze_rod') icon.scale.x *= 1.28;
         const badge = badgeAt(frame, focus, z);
         const titleScale = Math.min(badge.titleScale, (w - 47 - z * 22) / Math.max(1, span));
         title.position.set(-w / 2 + 40 + 6 * focus + 16 * z, -h * 0.39 + 3 * focus - 3 * z, 2);
-        title.scale.setScalar(titleScale);
+        title.scale.set(titleScale, titleScale * .86, 1);
         if (number) {
           number.holder.visible = badge.scale > 0;
-          number.holder.position.set(numberX, -badge.drop / titleScale, 2);
+          number.holder.position.set(numberX, -badge.drop / title.scale.y, 2);
           number.holder.scale.setScalar(badge.scale);
         }
         mark.position.set(-w / 2 + 22 + 3 * focus + z * 10, -h * 0.38 + 2 * z, 0);
@@ -113,7 +117,7 @@ const template: TemplateModule = {
         '#FFFBF2', 'right', `${caption} ${value}`, 'titleFont')) : [];
       return (frame: number, center: number, drop: number) => {
         const a = clamp((frame - 130 - i * 8) / 29);
-        row.position.y = 55 - 50 * i - drop;
+        row.position.y = 55 - 50 * i - drop - panelAt(frame, true, 1).y + 175;
         row.scale.setScalar(show ? a : 1);
         arrow.visible = show || frame >= 156 + i * 5;
         const typed = descriptionAt(frame, i);
@@ -148,7 +152,7 @@ const template: TemplateModule = {
       update(t) {
         const { f: frame, frame: center, visible } = s.sample(t);
         const p = dial(frame, select);
-        s.root.visible = visible && frame < 255;
+        s.root.visible = visible && center < 255;
         for (const draw of cards) draw(frame);
         for (const draw of rows) draw(frame, center, p.drop);
         inset.value = pointerInset(frame);

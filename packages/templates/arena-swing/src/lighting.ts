@@ -21,15 +21,15 @@ float haze(vec2 p,vec2 radius) {
 void main() {
   vec2 p=screen*vec2(640.,360.);
   float dist=frameDistance(p);
-  float stroke=1.-smoothstep(1.17,1.97,dist);
+  float stroke=1.-smoothstep(1.02,1.83,dist);
   float pink=.5+.5*cos(p.x*.0125+p.y*.021);
-  vec3 border=rim*mix(vec3(.77,.38,.94),vec3(1.,1.18,1.),pink);
+  vec3 border=rim*mix(vec3(.79,.44,.94),vec3(1.,1.04,1.),pink);
   vec2 q=p-vec2(320.,180.-rise);
   float nearFace=haze(p-head,vec2(5.3,5.9)*zoom);
   vec3 color=base*(.7+.4*haze(q,vec2(380.,230.)));
   color+=vec3(.006,.06,.068)*nearFace;
-  color+=shine*(vec3(.087,.006,.091)*haze(q+vec2(0.,49.),vec2(220.,60.))
-              +vec3(.048,.044,.051)*haze(q-vec2(0.,44.),vec2(205.,73.)));
+  color+=shine*(vec3(.055,.006,.063)*haze(q+vec2(0.,49.),vec2(204.,54.))
+              +vec3(.038,.034,.042)*haze(q-vec2(0.,44.),vec2(205.,73.)));
   color+=.003*border*exp(-max(0.,dist)*.25);
   gl_FragColor=vec4(mix(color,border,stroke),1.);
 }`;
@@ -38,7 +38,7 @@ void main() {
 export const FINISH = `
 uniform vec2 span, head, flankL, flankR;
 uniform vec3 costume, solidColor;
-uniform float zoom, wipe, bottom, streak, solid, lit, leftUnit, rightUnit;
+uniform float zoom, visor, wipe, bottom, streak, solid, lit, leftUnit, rightUnit;
 vec3 grade(vec3 c,vec2 p) {
   float value=sqrt(max(0.,dot(c,vec3(.32,.55,.13))));
   vec2 d=(p-head)/zoom;
@@ -48,19 +48,23 @@ vec3 grade(vec3 c,vec2 p) {
   bool blade=c.g>c.r*1.55 && c.b>c.r*1.35 && c.g>.32;
   if(dl.y>-5. && abs(dl.x+.25*dl.y)<10. && dl.y<27. && p.x<head.x-5.*zoom){
     vec3 side=mix(vec3(.21,.003,.56),vec3(1.,.004,1.3),lit);
-    if(!blade) c=mix(c,side*(.08+2.8*value*value)*(.62+.38*cos(dl.y*.22)),costume.y);
+    if(!blade) c=mix(c,side*(.23+2.7*value*value)*(.75+.25*cos(dl.y*.22)),costume.y);
   } else if(dr.y>-5. && abs(dr.x-.24*dr.y)<10. && dr.y<27. && p.x>head.x+5.*zoom) {
     vec3 side=dr.y<1.?vec3(.36,.12,.17):vec3(1.9,.015,.028);
     if(dr.y>13.) side=vec3(.19,.074,.098);
-    if(!blade && value<.82) c=mix(c,side*(.08+2.4*value*value),costume.z);
+    if(!blade && value<.82) c=mix(c,side*(.12+2.8*value*value),costume.z);
   } else if(abs(d.x)<14. && d.y>-9. && d.y<32.) {
     float y=d.y+.12*d.x;
-    vec3 key=mix(vec3(.02,.59,.97),vec3(.004,.99,.56),smoothstep(-3.,4.,y));
-    key=mix(key,vec3(.005,.17,.119),smoothstep(4.,10.,y));
+    vec3 key=mix(vec3(.038,.75,1.27),vec3(.042,.81,.40),smoothstep(-3.,1.2,y));
+    key=mix(key,vec3(.028,.108,.089),smoothstep(1.,6.3,y));
     key=mix(key,vec3(.005,.071,.11),smoothstep(10.,17.,y));
     key=mix(key,vec3(.42,.24,.056),smoothstep(22.,26.,y));
-    vec3 litColor=key*min(1.7,.16+2.25*value);
-    float band=(1.-smoothstep(.92,1.59,abs(y+1.15)))*(1.-smoothstep(3.3,4.3,abs(d.x+.55)));
+    // 保留皮肤的明暗级，头部下半段提前进入阴影。亮带随近景和水平转动一起偏移。
+    float jaw=smoothstep(.65,2.3,y)*(1.-smoothstep(3.6,4.4,y));
+    vec3 litColor=key*min(1.95,.15+2.75*value*value+.55*value);
+    litColor*=1.-.16*jaw;
+    litColor+=vec3(.022,.016,.013)*jaw;
+    float band=(1.-smoothstep(1.06,1.5,abs(y-visor)))*(1.-smoothstep(3.5,4.24,abs(d.x+.55)));
     litColor+=band*vec3(1.4,1.64,1.7);
     c=mix(c,litColor,costume.x);
   }
@@ -81,7 +85,7 @@ vec4 post(vec2 uv){
     vec4 sum=scene;
     for(int i=1;i<=6;i++){
       vec2 stepUv=vec2(0.,float(i)*streak/(6.*span.y));
-      sum+=sampleStage(uv+stepUv)+sampleStage(uv-stepUv);
+      sum+=sampleStage(clamp(uv+stepUv,vec2(0.),vec2(1.)))+sampleStage(clamp(uv-stepUv,vec2(0.),vec2(1.)));
     }
     scene=sum/13.;
   }

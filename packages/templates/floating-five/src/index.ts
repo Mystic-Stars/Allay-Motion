@@ -3,6 +3,7 @@ import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/temp
 import { num, str } from '../../_lib/src/gui-kit';
 import { refDurations, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
+import { bookLight, itemFinish } from './finish';
 import { FLIGHTS, SEG, UNIT, rowPose, rowUnit } from './layout';
 
 const template: TemplateModule = {
@@ -15,7 +16,7 @@ const template: TemplateModule = {
     const bob = num(params.bob, 9);
     const thickness = num(params.thickness, 1);
     const unit = rowUnit(stage.width, stage.height, step, size);
-    const items: { i: number; layer: ReturnType<SetupContext['compositions']['create']> }[] = [];
+    const items: { i: number; light: ReturnType<typeof bookLight> | null; layer: ReturnType<SetupContext['compositions']['create']> }[] = [];
     for (const [i, flight] of FLIGHTS.entries()) {
       const id = str(params[`item${i + 1}`], flight.id).trim();
       if (!id) continue;
@@ -32,15 +33,16 @@ const template: TemplateModule = {
         model.rotation.y = (thickness - 1) * Math.PI / 90;
         model.scale.set(edge, edge, edge * thickness);
       }
+      const light = id === 'minecraft:enchanted_book' ? bookLight(ctx, model) : null;
       layer.scene.add(model);
       layer.setEffects({
-        shadow: num(params.shadow, 0.5),
+        ...itemFinish(id, num(params.shadow, 0.5)),
         shadowX: 0, shadowY: -unit, shadowRadius: 13 * unit,
-        ...(id === 'minecraft:enchanted_book' ? { hue: -9, brightness: 0.04 } : {}),
       });
-      layer.object.renderOrder = i === 4 ? 0 : i + 1;
+      // f75–77 瓶塞先盖住钻石下沿，接着从绿宝石前面划过。
+      layer.object.renderOrder = i + 1;
       ctx.scene.add(layer.object);
-      items.push({ i, layer });
+      items.push({ i, layer, light });
       if (typeof params.sound === 'string') {
         ctx.audio.cue(params.sound, timeAtRef(flight.start, win, SEG), { gain: num(params.volume, 0.4) });
       }
@@ -50,15 +52,19 @@ const template: TemplateModule = {
       duration: win.duration,
       cutTime: null,
       update(t: number) {
-        for (const { i, layer } of items) {
+        for (const { i, layer, light } of items) {
           const pose = rowPose(i, t, win, bob, step);
+          light?.update(pose.f);
           layer.object.visible = pose.scale > 0;
           layer.object.position.set((pose.x - 320) * unit, (180 - pose.y) * stage.height / 360, 0);
           layer.object.scale.setScalar(size * pose.scale);
         }
       },
       dispose() {
-        for (const { layer } of items) layer.dispose();
+        for (const { layer, light } of items) {
+          light?.dispose();
+          layer.dispose();
+        }
       },
     };
   },

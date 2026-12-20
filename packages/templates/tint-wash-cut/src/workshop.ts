@@ -1,5 +1,5 @@
 import type { SetupContext } from '@allay/template-sdk';
-import { rgbOf, str } from '../../_lib/src/gui-kit';
+import { bool, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { cameraAt, LENS, roomGrid } from './room';
 
 // 第 99 帧的吊灯和晶簇是两处局部光源。近黑的炉口与木板都要保留暗部层次。
@@ -8,13 +8,22 @@ const GRADE = /* glsl */ `
 uniform vec3 wash;
 uniform vec2 span;
 uniform float lens;
-uniform bool photo;
+uniform bool photo, reverseIris;
+uniform vec2 cell;
+uniform float radius;
+float coverage(vec2 uv) {
+  if (radius < 0.) return 1.;
+  vec2 q = (floor((uv - .5) * span / cell) + .5) * cell;
+  float distanceToCentre = length(q) * length(vec2(640.,360.)) / length(span);
+  float d = reverseIris ? 370. - distanceToCentre : distanceToCentre;
+  return clamp(.5 + (radius - d) / 10., 0., 1.);
+}
 float pool(vec2 p, vec2 center, vec2 radius) {
   vec2 d = (p - center) / radius;
   return exp(-dot(d,d));
 }
 vec4 post(vec2 uv) {
-  vec4 scene = texture(sceneColor, uv);
+  vec4 scene = texture(sceneColor, uv) * coverage(uv);
   if (scene.a <= 0.0) return scene;
   vec3 base = scene.rgb / scene.a;
   if (photo) return vec4(mix(base, wash, .22) * scene.a, scene.a);
@@ -30,16 +39,28 @@ vec4 post(vec2 uv) {
   float lintel = pool(p, vec2(226., 111.), vec2(79., 48.));
   float cabinet = pool(p, vec2(490., 203.), vec2(76., 66.));
   float chest = pool(p, vec2(306., 358.), vec2(86., 30.));
-  float falloff = .72 + .58 * wall + .22 * counter - .43 * column + .64 * lintel + .41 * cabinet;
-  float lum = pow(max(light, 0.), .87) * falloff + .039 * recess;
+  float window = pool(p, vec2(568.,159.), vec2(40.,51.));
+  float stone = pool(p, vec2(549.,54.), vec2(155.,104.));
+  float sill = pool(p, vec2(561.,255.), vec2(112.,53.));
+  float arch = pool(p, vec2(198.,30.), vec2(61.,61.));
+  float coals = pool(p, vec2(107.,251.), vec2(23.,13.));
+  float falloff = .78 + .63 * wall + .15 * counter + .12 * column + .45 * lintel + .21 * cabinet;
+  falloff += 1.44 * stone + 1.05 * sill + .68 * arch;
+  falloff *= 1. - .74 * window;
+  float lum = pow(max(light, 0.), .87) * falloff + .012 * recess;
   vec3 tint = mix(wash, vec3(.64,.23,.63), .12);
   vec3 c = lum * tint + .054 * base;
   float timber = smoothstep(.014, .085, base.r - base.b);
   c *= mix(vec3(1.), vec3(1.04, .90, .76), timber);
-  c += lamp * (.14 + 1.70 * light) * (tint + vec3(.24, .15, .08));
-  c += crystals * (.126 + 2.44 * light) * (tint + vec3(.10,.076,.22));
+  c += lamp * (.055 + 1.45 * light) * (tint + vec3(.24, .15, .08));
+  c += crystals * (.064 + 1.68 * light) * (tint + vec3(.10,.076,.22));
   c += chest * (.069 + .48 * light) * vec3(.73,.32,.71);
   c += .19 * light * light * vec3(.92,.74,1.);
+  // 柜台前沿背光，炉底和门洞压暗。所有光池共用与实景相同的镜头倍率。
+  c *= 1. - .92 * smoothstep(.14, .72, coals);
+  c *= 1. - .36 * pool(p, vec2(91.,296.), vec2(119.,24.));
+  c *= 1. - .30 * pool(p, vec2(204.,146.), vec2(85.,22.));
+  c *= mix(vec3(1.), vec3(.99,.97,1.15), min(1., stone + sill + crystals));
   return vec4(clamp(c, 0., 1.) * scene.a, scene.a);
 }`;
 
@@ -64,7 +85,13 @@ export async function workshop(ctx: SetupContext) {
   const imageMaterial = new THREE.MeshBasicMaterial({ map: image, transparent: true, depthWrite: false });
   const lens = { value: 1 };
   const heightInFrame = Math.min(360, 640 / stage.aspect);
+  const radius = { value: -1 };
+  const reverseIris = { value: false };
+  const returning = bool(params.returning, false);
+  const band = Math.max(.01, num(params.band, 36)) / 36 * heightInFrame / 360;
+  const cell = params.axis === 'vertical' ? new THREE.Vector2(6, 640 / 60) : new THREE.Vector2(640 / 60, 6);
   const grade = ctx.post(GRADE, {
+    radius, reverseIris, cell: { value: cell.multiplyScalar(band) },
     lens,
     wash: { value: new THREE.Color(rgbOf(params.tint, '#C67DE2')) },
     span: { value: new THREE.Vector2(heightInFrame * stage.aspect, -heightInFrame) },
@@ -79,7 +106,9 @@ export async function workshop(ctx: SetupContext) {
   camera.add(back, photo);
   scene.add(camera, room.object);
   return {
-    update(visible: boolean, f: number) {
+    update(visible: boolean, f: number, apertureRadius: number, closing: boolean) {
+      radius.value = apertureRadius;
+      reverseIris.value = returning && closing;
       room.object.visible = camera.visible = visible;
       const view = cameraAt(f, stage.aspect);
       grade.enabled = visible;

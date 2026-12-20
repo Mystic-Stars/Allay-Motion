@@ -27,6 +27,16 @@ const arrival = [
   [87, 50.3], [89, 49], [91, 47.6], [94, 46], [98, 44.9], [105, 44.1], [110, 44],
 ] as const;
 
+export function titleLayout(width: number) {
+  const fit = Math.min(1, 127 / Math.max(1, width));
+  return { x: 41.05, y: 48.65, scaleX: fit, scaleY: .976 * fit };
+}
+
+// 禁用符号外宽约 34、外高约 35，席位变窄时只收横向格距。
+export function vacancyLayout(pitch: number) {
+  return { dx: 2.61 * pitch / 60.96, dy: 2.66 };
+}
+
 export function pose(f: number, current = 3) {
   const slots = Math.max(5, current + 1);
   const step = 304.8 / slots;
@@ -34,8 +44,8 @@ export function pose(f: number, current = 3) {
   const centres = Array.from({ length: slots }, (_, i) => 34.1 + (i + .5) * step);
   const faces = slots === 5 ? [63.5, 125.3, 185.2, 246.8, 307.8] : centres;
   const gleam = lerpKeys([
-    [69, -90], [74, -25], [77, 22], [80, 74], [83, 124], [86, 171], [89, 212],
-    [92, 248], [95, 277], [98, 305], [102, 335], [110, 374], [120, 402], [134, 436],
+    [69, -90], [74, -25], [77, 22], [80, 74], [82, 108], [83, 124], [86, 168], [89, 206], [90, 217],
+    [92, 248], [95, 269], [98, 294], [102, 322], [108, 353], [110, 362], [114, 381], [120, 402], [134, 436],
   ], f);
   return {
     x: lerpKeys(slide, f), step, centres, faces, gleam,

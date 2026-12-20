@@ -2,22 +2,28 @@
 import type { SetupContext, TemplateModule } from '@allay/template-sdk';
 import { num, skinOf, str } from '../../_lib/src/gui-kit';
 import { overlayWindows } from '../../_lib/src/timing';
-import { appearAt, poseAt, switchAt } from './layout';
+import { appearAt, figureFit, poseAt, switchAt } from './layout';
 
 const RAD = Math.PI / 180;
 const EGG = 'minecraft:ender_dragon_spawn_egg';
 type Three = SetupContext['THREE'];
 type Group = InstanceType<Three['Group']>;
 
-// 先摆姿势，再将完整投影放进第 60 帧的 170×185 区域。外套层也参与测量。
-function fitPlayer(ctx: SetupContext, actor: Group) {
+// 外套层包含透明格，以实际可见的头顶和脚底修正投影，保留用户皮肤自己的比例。
+function fitPlayer(ctx: SetupContext, actor: Group, standard: boolean) {
   const { THREE } = ctx;
   const view = new THREE.Group();
   view.rotation.x = 22 * RAD;
   actor.scale.y = 0.46;
   actor.traverse((part) => {
-    if (part.name === 'head') part.scale.y = 1.7;
-    if (part.name === 'leftLeg' || part.name === 'rightLeg') part.scale.y = 0.8;
+    if (part.name === 'head') {
+      part.scale.set(standard ? 1.2 : 1, 1.7, standard ? 1.2 : 1);
+      if (standard) part.position.x -= 1.15;
+    }
+    if (part.name === 'leftLeg' || part.name === 'rightLeg') {
+      part.scale.set(standard ? 1.2 : 1, .8, standard ? 1.3 : 1);
+    }
+    if (standard && part.name === 'body') part.scale.z = 1.38;
   });
   view.add(actor);
   view.updateMatrixWorld(true);
@@ -42,7 +48,9 @@ function fitPlayer(ctx: SetupContext, actor: Group) {
   const fit = new THREE.Group();
   if (right > left && top > bottom) {
     view.position.set(-(left + right) / 2, -(top + bottom) / 2, 0);
-    fit.scale.set(510 / (right - left), 555 / (top - bottom), 510 / (right - left));
+    const { width, height, lift } = figureFit(standard);
+    fit.scale.set(width / (right - left), height / (top - bottom), width / (right - left));
+    fit.position.y = lift;
   }
   fit.add(view);
   return fit;
@@ -55,20 +63,30 @@ const template: TemplateModule = {
     const k = num(params.scale, 1);
     const shadow = num(params.shadow, 0.42);
     const figure = ctx.compositions.create({ width: 720, height: 760 });
-    const player = await ctx.resources.player(skinOf(params.skin), {
+    const skin = skinOf(params.skin);
+    // skinOf 用 null 表示由引擎选择的默认宽臂皮肤。
+    const standard = skin === null;
+    const player = await ctx.resources.player(skin, {
       optional: true,
       pose: {
         bodyYaw: 44, headPitch: -5,
         parts: { head: { z: 6 }, rightArm: { z: 23, x: -9 }, leftArm: { z: -23, x: 9 } },
       },
     });
-    if (player) figure.scene.add(fitPlayer(ctx, player.object));
+    // 冷色受光只作用在默认玩家，灯芯在外层合成，避免与皮肤一起被压暗。
+    const body = player && standard && params.lights !== false
+      ? ctx.compositions.create({ width: 600, height: 640 }) : null;
+    if (player) (body ?? figure).scene.add(fitPlayer(ctx, player.object, standard));
+    if (body) {
+      body.setEffects({ contrast: -.13, brightness: -.035, saturation: -.69, tint: .73, tintColor: 0x69647c });
+      figure.scene.add(body.object);
+    }
     figure.setEffects({ shadow, shadowX: 0, shadowY: -1, shadowRadius: 46 });
     figure.object.scale.setScalar(k);
     scene.add(figure.object);
 
     // 投影上的暖白面灯、侧灯与双色胸灯，共用一个小范围的泛光合成。
-    const rect = (parent: Group, color: number, w: number, h: number, x: number, y: number, z: number) => {
+    const rect = (parent: InstanceType<Three['Object3D']>, color: number, w: number, h: number, x: number, y: number, z: number) => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color }));
       mesh.position.set(x, y, z);
       parent.add(mesh);
@@ -81,12 +99,13 @@ const template: TemplateModule = {
       rect(panel, 0xfff7cb, 50, 30, 16, 118, 0).rotation.z = -22 * RAD;
       rect(panel, 0xffefcc, 21, 31, -59, 92, 0).rotation.z = -17 * RAD;
       rect(panel, 0xffefcc, 21, 31, 80, 22, 0).rotation.z = -17 * RAD;
-      rect(panel, 0xe500cf, 21, 34, -66, -94, 0);
-      rect(panel, 0xe500cf, 21, 51, -24, -104, 0);
-      rect(panel, 0x21ffff, 22, 32, 22, -139, 0);
-      rect(panel, 0x21ffff, 22, 52, 66, -148, 0);
+      // f40 四个胸灯的亮芯宽约 8 px，去掉与头灯共用的橙色外晕。
+      rect(figure.scene, 0xe500cf, 24, 36, -168, -94.5, 661);
+      rect(figure.scene, 0xe500cf, 24, 63, -120, -102, 661);
+      rect(figure.scene, 0x21ffff, 24, 36, -72, -139.5, 661);
+      rect(figure.scene, 0x21ffff, 24, 63, -25.5, -147, 661);
       lights.object.position.set(-94, 0, 660);
-      lights.setEffects({ glow: 1.7, glowRadius: 32, shadow: 0.72, shadowColor: 0xff490f, shadowRadius: 38, shadowX: 0, shadowY: 0 });
+      lights.setEffects({ glow: 1.25, glowRadius: 26, shadow: 0.93, shadowColor: 0xff360b, shadowRadius: 53, shadowX: 0, shadowY: 0 });
       figure.scene.add(lights.object);
     }
 
@@ -98,7 +117,8 @@ const template: TemplateModule = {
     item.scale.set(selected && id === EGG ? 324 * 16 / 14 : 351, 351, 351);
     const egg = ctx.compositions.create({ width: 580, height: 580 });
     egg.scene.add(item);
-    egg.setEffects({ shadow, shadowX: 0, shadowY: 0, shadowRadius: 43 });
+    const purple = selected && id === EGG ? { tint: .52, tintColor: 0xff12ff, contrast: .035 } : {};
+    egg.setEffects({ ...purple, shadow, shadowX: 0, shadowY: 0, shadowRadius: 45 });
     egg.object.scale.setScalar(k);
     scene.add(egg.object);
 
@@ -141,6 +161,7 @@ const template: TemplateModule = {
         marks.setEffects({ blur: p.markBlur, shadow, shadowX: 0, shadowY: 0, shadowRadius: 21 });
       },
       dispose() {
+        body?.dispose();
         lights?.dispose();
         figure.dispose();
         egg.dispose();

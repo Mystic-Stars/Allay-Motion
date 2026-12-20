@@ -3,32 +3,31 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { showcase } from '../../_lib/src/showcase';
-import { SEG, captionAt, clamp, lamps } from './layout';
+import { SEG, captionAt, lamps } from './layout';
 import { MASK, ROOM } from './surface';
 
 const template: TemplateModule = {
   async setup(ctx) {
     const { params } = ctx;
     const s = showcase(ctx, SEG);
-    const f = { value: 0 };
-    const edge = { value: 346 };
-    s.backdrop(MASK, { f, edge }, true);
-    s.backdrop(ROOM, { f });
+    const f = { value: 0 }, edge = { value: 350 }, centerY = { value: 640 };
+    const first = { value: 0 }, second = { value: 0 };
+    s.backdrop(MASK, { edge, centerY }, true);
+    s.backdrop(ROOM, { f, first, second });
     const angle = num(params.angle, 30);
-    const icon = s.keep(await shadowIcon(ctx, 'item', '?', 0.045, 0.53));
-    s.root.add(icon.root);
-    const beams = [0, 1].map(i => {
-      const strength = { value: 0 };
-      const plane = s.plane(s.root, 400, 256, -270, `varying vec2 screen; uniform float strength,side;
-        void main(){float y=screen.y; float halfWidth=.442-.211*y;
-          float area=1.-smoothstep(halfWidth-.004,halfWidth,abs(screen.x-.5));
-          vec3 col=mix(vec3(.67,.46,.27),vec3(.74,.53,.31),side);
-          gl_FragColor=vec4(col,area*y*y*.32*strength);
-          #include <colorspace_fragment>
-        }`, { strength, side: { value: i } });
-      plane.position.set(i ? 2 : -2, -38, -270);
-      return strength;
-    });
+    const bow = params.item === 'minecraft:bow';
+    const icon = s.keep(await shadowIcon(ctx, 'item', '?', 0, .69));
+    const mount = s.group(0, 0);
+    mount.add(icon.root);
+    const [shadow, face] = icon.root.children;
+    if (bow) {
+      face?.traverse(node => {
+        if (!(node instanceof ctx.THREE.Mesh)) return;
+        for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+          if (material instanceof ctx.THREE.MeshBasicMaterial) material.color.multiplyScalar(1.65);
+        }
+      });
+    }
     const font = fontOf(params.titleFont);
     const names = ['first', 'second'].map(key => {
       const name = str(params[key], '').trim();
@@ -49,6 +48,7 @@ const template: TemplateModule = {
           face.object.visible = p.scale > 0;
         };
       });
+      holder.position.y = -1.5;
       holder.scale.x = Math.min(1.13, (name === 'Item Name' ? 155 : 271) / Math.max(1, width - 1.6));
       return (frame: number, active: boolean) => {
         holder.visible = active;
@@ -64,12 +64,19 @@ const template: TemplateModule = {
         f.value = frame;
         s.root.visible = visible;
         const pose = lamps(frame, angle, params.secondLamp !== false, center);
-        edge.value = pose.top;
-        icon.root.position.set(-24, -23 - pose.fall, 0);
-        icon.root.scale.setScalar(186);
-        icon.root.rotation.z = 0.6 + pose.angle;
-        const power = clamp((frame - 18) / 35);
-        beams[0]!.value = power * pose.first; beams[1]!.value = power * pose.second;
+        edge.value = pose.edge;
+        centerY.value = pose.centerY;
+        const roll = (bow ? .66 : .6) + pose.angle;
+        mount.position.set(bow && face ? -16 : -24, -23 - pose.fall, 0);
+        mount.scale.x = bow && face ? 1.18 : 1;
+        icon.root.rotation.z = roll;
+        // 展品与影子共用外层水平缩放，投影偏移沿画面竖直向下。
+        icon.root.scale.setScalar(pose.size);
+        if (shadow && face) {
+          shadow.position.set(-.058 * Math.sin(roll), -.058 * Math.cos(roll), -.1);
+        }
+        first.value = pose.power * pose.first;
+        second.value = pose.power * pose.second;
         names.forEach((draw, i) => draw(frame, pose.index === i));
       },
     };

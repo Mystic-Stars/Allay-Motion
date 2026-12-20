@@ -24,7 +24,9 @@ void main(){
   haze+=.40*bell((p-vec2(589.,157.))/vec2(70.,123.));
   haze+=.49*bell((p-vec2(297.,310.))/vec2(57.,62.));
   haze*=1.-.32*bell((p-vec2(249.,110.))/vec2(33.,39.));
-  vec3 c=vec3(1.,4.,2.)+haze*vec3(40.,121.,67.);
+  vec3 c=vec3(1.,4.,2.)+haze*vec3(39.,119.,66.);
+  c+=vec3(18.,60.,32.)*bell((p-vec2(244.,192.))/vec2(46.,33.));
+  c+=vec3(18.,34.,30.)*bell((p-vec2(244.,65.))/vec2(27.,17.));
   c+=vec3(10.,33.,18.)*bell((p-vec2(59.,284.))/vec2(109.,46.))*fog;
   vec2 warp=vec2(noise(v/25.),noise(v/25.+13.))-.5;
   warp+=.5*(vec2(noise(v/13.),noise(v/11.+9.))-.5);
@@ -52,6 +54,8 @@ float strand(vec2 g,float width){
   float y=g.y+clamp(f-18.,-6.,9.)*2.;
   float early=max(0.,1.-abs(f-18.)*.15);
   float spread=.5*width;
+  // f15–18 上方各股还没有汇合，尤其是 y168 的窄缝。
+  spread-=4.*bell(vec2((y-168.)/27.,(f-17.)/1.7));
   spread+=4.*bell(vec2((y-104.)/65.,(f-19.)/3.8));
   spread+=4.*bell(vec2((y-222.)/61.,(f-16.)/2.6));
   spread-=5.*bell(vec2((y-275.)/45.,(f-20.)/2.));
@@ -60,19 +64,21 @@ float strand(vec2 g,float width){
   float a=abs(x-26.-6.*sin(y*.048))-spread;
   a=min(a,length((vec2(x,y)-vec2(62.,72.))*vec2(.86,1.18))-spread-12.);
   float b=153.+12.*sin(y*.048-1.6)-63.*smoothstep(244.,339.,y);
+  b-=12.*bell(vec2((y-239.)/40.,0.));
   float d=abs(x-b)-spread+4.-12.*bell(vec2((y-161.)/33.,0.));
   d=min(d,length((vec2(x,y)-vec2(185.,167.))*vec2(.85,1.))-spread+4.);
   float c=abs(x-213.-6.*sin(y*.035-3.6)+20.*smoothstep(270.,336.,y))-spread+5.;
   c=min(c,length((vec2(x,y)-vec2(230.,252.))*vec2(.68,.94))-spread-6.);
   float spiral=length((vec2(x,y)-vec2(291.,213.))*vec2(.9,1.));
   float curve=abs(spiral-41.)-spread*.46+3.+max(0.,(y-238.)*.6);
+  curve=min(curve,abs(x-263.)+abs(y-168.)*.6-.35*spread-4.);
   float e=abs(x-342.-22.*sin(y*.041+1.2)-17.*sin(y*.013-1.7))-spread+10.;
   e=min(e,length((vec2(x,y)-vec2(338.,183.))*vec2(.56,1.))-spread-2.);
   e=min(e,length((vec2(x,y)-vec2(325.,332.))*vec2(.86,1.))-spread-7.);
-  float h=abs(x-423.-10.*sin(y*.043+3.8))-spread+5.;
+  float h=abs(x-423.-10.*sin(y*.043+3.8)-15.*bell(vec2((y-166.)/36.,0.)))-spread+5.;
   h=min(h,length((vec2(x,y)-vec2(443.,16.))*vec2(.53,1.))-spread-9.);
   float j=abs(x-541.+9.*sin(y*.021)-17.*bell(vec2((y-250.)/33.,0.)))-spread-3.;
-  j=min(j,length((vec2(x,y)-vec2(521.,164.))*vec2(.72,1.16))-spread-6.);
+  j=min(j,length((vec2(x,y)-vec2(521.,164.))*vec2(.72,1.16))-spread-6.+10.*early);
   j=min(j,length((vec2(x,y)-vec2(509.,312.))*vec2(.7,1.))-spread-5.);
   float k=abs(x-652.+17.*smoothstep(152.,328.,y))-spread+14.;
   float dist=min(min(min(a,d),min(c,curve)),min(min(e,h),min(j,k)));
@@ -96,7 +102,7 @@ void main(){
       if(f>=12.&&((stem<3.+4.*t&&g.y>294.-25.*t&&g.y<326.-4.*t)||
           hook<8.*t||left<4.+2.*t&&g.y>350.-23.*t||right<3.*t&&g.y>349.-26.*t||
           loop<4.*t&&g.y>345.-24.*t))discard;
-    }else if(width>=100.||(width>0.&&strand(g,width)<0.))discard;
+    }else if(width>=100.||(width>0.&&g.y>max(0.,127.-61.*(f-15.))&&strand(g,width)<0.))discard;
   }
   gl_FragColor=vec4(0.);
 }`;

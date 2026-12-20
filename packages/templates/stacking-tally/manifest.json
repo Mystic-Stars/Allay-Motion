@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.stacking-tally",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN": "拾物累加", "en": "Stacking Tally"},
   "description": {"zh-CN": "物品弹出后轻轻浮动，右下角数量逐帧增加，收尾一起缩小。", "en": "An item bobs as its count climbs in the lower right. Both shrink away together."},
   "license": "MIT",

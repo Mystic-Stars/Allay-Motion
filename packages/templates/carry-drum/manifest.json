@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.carry-drum",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN": "进位滚轮", "en": "Carry Drum"},
   "description": {"zh-CN": "紫色圆角计数牌上浮，数字逐位弹出，跨位时整帧换字。可加固定前缀。", "en": "A violet counter rises as its digits pop into view. The reading changes on whole frames, with an optional fixed prefix."},
   "license": "MIT",

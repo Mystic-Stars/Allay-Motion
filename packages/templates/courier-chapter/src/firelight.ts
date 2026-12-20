@@ -5,7 +5,8 @@ export const SPARKS = { spacing: 111, rise: 2.55, length: 12, width: 1.25 };
 
 export const finish = /* glsl */ `
 ${GLSL_NOISE}
-uniform vec2 canvas;
+uniform vec2 canvas, smoke;
+uniform bool neutralCoat;
 uniform vec3 runner, ink, accent;
 uniform vec4 plumes, sparks;
 uniform float frame;
@@ -13,6 +14,7 @@ uniform bool solid;
 uniform sampler2D letters;
 
 float ellipse(vec2 delta, vec2 radius) {
+  if (min(radius.x, radius.y) <= 0.) return 900.;
   return (length(delta / max(radius, vec2(1.))) - 1.) * min(radius.x, radius.y);
 }
 
@@ -20,13 +22,15 @@ float reveal(vec2 p) {
   if (frame < 69.) {
     float warp = fbm(p * .034 + vec2(.1, frame * .013), 36u) - .5;
     float turbulence = vnoise(p * .013, 72u) - .5;
-    vec2 q = p + vec2(warp * 33., turbulence * 46. + warp * 17.);
+    float growth = smoothstep(1., 13., frame);
+    vec2 q = p + vec2(warp * 35., turbulence * 39. + warp * 16.) * (.34 + .66 * growth);
     float x = mix(315., 349., smoothstep(1., 6., frame));
-    float top = ellipse(q - vec2(x, 0.), plumes.xy);
-    float r = ellipse(q - vec2(544., 360.), vec2(plumes.z * .96 + 14., plumes.z));
+    float top = ellipse(q - vec2(x - .16 * min(p.y, 164.), 0.), plumes.xy);
+    top -= smoothstep(24., 42., frame) * 21. * smoothstep(110., 205., p.y);
+    float r = ellipse(q - vec2(537., 360.), vec2(plumes.z * .99 + 16., plumes.z));
     float l = ellipse(q - vec2(145., 360.), vec2(plumes.w * 1.04 + 15., plumes.w));
-    float d = min(top, min(frame < 13. ? 900. : r, frame < 22. ? 900. : l));
-    float soften = 3. + 21. * smoothstep(25., 52., frame);
+    float d = min(top, min(r, l));
+    float soften = 5. + 22. * smoothstep(24., 52., frame);
     return mix(1. - smoothstep(-soften, soften, d), 1., smoothstep(53., 69., frame));
   }
   if (frame <= 126.) return 1.;
@@ -34,17 +38,20 @@ float reveal(vec2 p) {
   float f = frame - 127.;
   float n = fbm(p * .022 + vec2(frame * .047, .01), 93u) - .5;
   vec2 q = p + n * vec2(52., 64.);
-  float east = length((q - vec2(693., 116.)) * vec2(.82, 1.)) - max(0., f - 3.) * 16.;
-  float heel = length((q - vec2(211., 408.)) * vec2(.72, 1.)) - f * 13.8;
-  float west = length((q - vec2(-6., 253.)) * vec2(.78, 1.)) - max(0., f - 7.) * 13.7;
-  float seam = 213. + (18. - f) * 23. - q.y - q.x * .33;
-  float d = min(min(east, west), min(heel, seam));
-  float veil = smoothstep(-55., 32., d);
+  // 先收右缘和左下，再从脚后切入，右下的火光多保留数帧。
+  float east = length((q - vec2(663., 135.)) * vec2(.87, 1.)) - max(0., f - 3.) * 15.6;
+  float heel = length((q - vec2(104., 378.)) * vec2(.85, 1.)) - max(0., f - 2.) * 16.5;
+  float toe = length((q - vec2(301., 372.)) * vec2(.83, 1.)) - max(0., f - 6.) * 14.6;
+  float seam = 279. + (15. - f) * 23. - q.y - q.x * .29;
+  float d = min(min(east, toe), min(heel, seam));
+  float veil = smoothstep(-31., 30., d);
   veil = max(veil, (1. - smoothstep(16., 24., f)) *
-    (1. - smoothstep(18., 82., length(q - vec2(447., 340.)))));
-  float trail = (.14 + .26 * n) * (1. - smoothstep(13., 32., f));
-  float wisp = exp(-max(0., min(p.x, p.y * 2.5)) * .022) * (.27 + .28 * n);
-  return max(veil, max(trail, wisp)) * (1. - smoothstep(27., 32., f));
+    (1. - smoothstep(19., 89., length(q - vec2(432., 342.)))));
+  float side = exp(-max(0., min(p.x, 640. - p.x)) / 60.);
+  float upper = exp(-max(0., p.y) / 43.);
+  float fringe = max(.55 * side, upper * (.44 + .78 * smoothstep(400., 604., p.x)));
+  float mist = (smoke.x + smoke.y * fringe) * clamp(1. + .9 * n, .4, 1.5);
+  return max(veil * (1. - smoothstep(21., 25., f)), mist);
 }
 
 float textAt(vec2 uv, float row) {
@@ -67,7 +74,8 @@ float brush(vec2 p, vec2 span, float row) {
   vec2 uv = p / span + .5;
   uv.x += (uv.y - .5) * .039;
   uv.y += .025 * sin(uv.x * 28.) + .014 * sin(uv.x * 51. + 3. * uv.y);
-  return textAt(uv, row);
+  vec2 d = vec2(1.35 / span.x, 1.05 / span.y);
+  return max(textAt(uv, row), max(textAt(uv + d, row), textAt(uv - d, row)));
 }
 
 float ember(vec2 p) {
@@ -89,11 +97,15 @@ vec3 backdrop(vec2 p) {
   vec3 sky = vec3(11., 10., 11.) + vec3(170., 37., 21.) * heat * (.81 + cloud * .44);
   sky += vec3(112., 63., 18.) * flare * (.08 + cloud * 1.2);
   sky += vec3(118., 18., 10.) * smoothstep(126., 280., p.y + (cloud - .5) * 115.);
+  float ignition = smoothstep(12., 50., frame);
+  sky *= mix(vec3(.53,.62,.75), vec3(1.), ignition);
+  sky *= 1. - .34 * smoothstep(178., 320., abs(q.x)) * (1. - smoothstep(220., 311., p.y));
+  sky += vec3(89., 19., 11.) * smoothstep(284., 355., p.y);
   sky = min(sky, vec3(239., 136., 67.));
   float chapter = poster(p - vec2(0., 51.), vec2(518., 79.), 0., 11.);
   float theme = poster(p - vec2(0., 145.5), vec2(606., 187.5), 1., 8.);
   float note = textAt((p - vec2(214., 32.)) / vec2(197., 10.), 2.);
-  sky *= mix(vec3(1.), vec3(.41, .57, .57), max(max(chapter, theme), note));
+  sky *= mix(vec3(1.), vec3(.48, .58, .62), max(max(chapter, theme), note));
   vec2 label = p - vec2(316., 114.);
   vec2 caption = p - vec2(317., 241.);
   float glow = exp(-pow(length(label / vec2(45., 17.)), 2.)) * .44;
@@ -103,13 +115,13 @@ vec3 backdrop(vec2 p) {
   float floorLine = 301. + .00016 * q.x * q.x + (cloud - .5) * 9.;
   float shade = smoothstep(floorLine - 2., floorLine + 3., p.y) * exp(-abs(q.x) * .004);
   sky *= 1. - .74 * shade;
-  float smoke = fbm(p * .037 + vec2(-frame * .009, frame * .016), 811u);
+  float billow = fbm(p * .037 + vec2(-frame * .009, frame * .016), 811u);
   float tongue = 57. * exp(-pow(abs(p.x - 271. + frame * .05) / 39., 2.));
-  float bank = p.y + tongue + (smoke - .5) * 77. + (cloud - .5) * 48.;
-  float fire = smoothstep(287., 350., bank) * (1. - smoothstep(173., 247., abs(p.x - 263.) + 24. * (smoke - .5)));
-  sky = mix(sky, vec3(246., 134. + 54. * smoothstep(311., 350., p.y), 41. + 28. * smoke), fire);
+  float bank = p.y + tongue + (billow - .5) * 77. + (cloud - .5) * 48.;
+  float fire = smoothstep(287., 350., bank) * (1. - smoothstep(173., 247., abs(p.x - 263.) + 24. * (billow - .5)));
+  sky = mix(sky, vec3(246., 134. + 54. * smoothstep(311., 350., p.y), 46. + 43. * billow), fire);
   vec3 tint = sqrt(accent / vec3(1., .08866, .016));
-  vec3 color = pow(clamp(sky / 255., 0., 1.), vec3(2.2)) * tint;
+  vec3 color = pow((clamp(sky, vec3(11.), vec3(255.)) + 14.025) / 269.025, vec3(2.4)) * tint;
   return mix(color, ink, glyph);
 }
 
@@ -123,8 +135,15 @@ vec4 post(vec2 uv) {
   if (actor.a > 0.) {
     vec2 local = (p - runner.xy) / runner.z;
     float rim = max(smoothstep(.052, .156, abs(local.x)), 1. - smoothstep(0., .129, local.y));
-    vec3 lit = actor.rgb * vec3(1.32, .95, .62) + vec3(.05, .018, .003);
+    vec3 lit = actor.rgb * vec3(1.32, .95, .62) + vec3(.05, .018, .003) * actor.a;
     lit += vec3(.71, .41, .105) * rim * actor.a;
+    // 保留真实皮肤和手臂明暗。默认皮肤的衣服受正面暖光，用户选择的皮肤保留原色。
+    if (neutralCoat) {
+      float cloth = smoothstep(.24, .28, local.y) * (1. - smoothstep(.1, .155, abs(local.x)));
+      float light = dot(actor.rgb, vec3(.23, .66, .11));
+      vec3 ivory = vec3(1., .91, .82) * (.47 * actor.a + .89 * light);
+      lit = mix(lit, ivory, cloth * .88);
+    }
     color = color * (1. - actor.a) + lit;
   }
   color += vec3(1., .245, .035) * ember(p);

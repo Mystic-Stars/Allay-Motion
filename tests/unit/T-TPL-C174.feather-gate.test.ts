@@ -8,7 +8,7 @@ import {
 } from '../../packages/template-sdk/src/index';
 import template from '../../packages/templates/feather-gate/src/index';
 import {
-  choreography, CUE, letterPose, placement, SEG, splitText, titleSlots, wingPose,
+  choreography, CUE, letterPose, metalAt, placement, SEG, splitText, titleSlots, wingPose,
 } from '../../packages/templates/feather-gate/src/layout';
 import { labelPose } from '../../packages/templates/feather-gate/src/labels';
 import { refDurations, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
@@ -273,5 +273,40 @@ describe('T-TPL-C174 羽门题屏', () => {
     expect(Math.abs(top - 157.5)).toBeLessThan(1);
     expect(top - bottom).toBeGreaterThan(1);
     take.instance.dispose!();
+  });
+  it('T-TPL-C174-9 开头铜色亮度、读帧焦点和最后残弧按各自时间变化', async () => {
+    const app = await mount();
+    const material = app.meshes[5]!.material as Shader;
+    const exposure = material.uniforms.exposure!.value as InstanceType<typeof THREE.Vector3>;
+    for (const f of [1, 2, 23, 140, 279, 140, 2]) {
+      app.at(f);
+      const sample = metalAt(f);
+      expect(exposure.toArray()).toEqual([sample.red, sample.green, sample.warmth]);
+      expect(app.layer.setEffects.mock.lastCall![0].blur).toBeCloseTo(sample.blur * app.root.scale.x);
+    }
+    expect(metalAt(1).red).toBeCloseTo(1.64);
+    expect(metalAt(2).green).toBeCloseTo(1.28);
+    expect(metalAt(140)).toMatchObject({ blur: .64, glow: .044, red: 1, green: 1, warmth: 1 });
+    expect(metalAt(279).warmth).toBeCloseTo(.24);
+    expect(app.at(280).every(m => !m.visible)).toBe(true);
+    app.instance.dispose!();
+  });
+
+  it('T-TPL-C174-10 羽根进场亮度独立变化，左右投影和阅读时刻保持不变', async () => {
+    const app = await mount();
+    const view = placement(app.ctx.stage, 'center', 1, 48, .68);
+    for (const f of [19, 23, 28, 32, 140, 279]) {
+      app.at(f);
+      for (const [i, side] of (['left', 'right'] as const).entries()) {
+        const p = wingPose(f, side, .68, view);
+        const center = (app.meshes[i + 1]!.material as Shader).uniforms.center!.value as InstanceType<typeof THREE.Vector3>;
+        expect(center.x).toBeCloseTo(p.x);
+        expect(center.y).toBeCloseTo(p.y);
+        expect(center.z).toBeCloseTo(p.opacity * metalAt(f).wing);
+      }
+    }
+    expect(metalAt(23).wing).toBeCloseTo(.532);
+    expect(metalAt(32).wing).toBe(1);
+    app.instance.dispose!();
   });
 });

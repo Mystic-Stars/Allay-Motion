@@ -10,40 +10,63 @@ type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 type Point = [number, number, number];
 type Owned = { dispose(): void }[];
 
-const STEEL = [83, 84, 108];
-const SILVER = [161, 201, 223];
-const RED = [232, 22, 66];
-const GOLD = [255, 228, 43];
+const STEEL = [77, 76, 99];
+const SEAM = [48, 42, 62];
+const SILVER = [143, 177, 199];
+const RED = [218, 18, 65];
+const CRIMSON = [151, 21, 57];
+const GOLD = [255, 214, 56];
 
-// 对下界合金原有印迹分区染色。保留每个纹素的亮度差和原始透明度。
+// 原版穿戴层的 UV 以 64 × 32 计。只给已有的不透明材质分区调色，
+// 正面与背面分别取色，镜像肢体沿用同一个展开图。开口里的后壁保留纵深。
 function dyeAt(slot: ArmorSlot, u: number, v: number) {
   if (slot === 'head') {
-    const row = v % 16;
-    if (row === 10) return GOLD;
-    if (row <= 11) return RED;
-    return row === 13 ? SILVER : STEEL;
+    const col = u % 32;
+    if (v < 8) return STEEL;
+    const front = col >= 8 && col < 16;
+    const back = col >= 24;
+    if (v >= 13) return back ? CRIMSON : (col === 9 || col === 14 ? SILVER : SEAM);
+    if (v === 12) return back ? RED : STEEL;
+    if (front || back) return v === 8 ? CRIMSON : RED;
+    return v === 10 ? CRIMSON : STEEL;
   }
   if (slot === 'legs') {
-    if (u >= 16) return v >= 29 ? RED : STEEL;
-    if (v < 23) return RED;
-    if (v === 25 || v === 26) return GOLD;
-    return v === 29 ? SILVER : STEEL;
+    // 腰带和腿筒共享一层贴图。金色只在正面的护膝上，侧、背面仍为钢色。
+    if (u >= 16) {
+      if (v >= 29) return v === 31 ? CRIMSON : RED;
+      return v === 27 ? STEEL : SEAM;
+    }
+    const front = u >= 4 && u < 8;
+    if (v < 22) return v === 21 ? CRIMSON : RED;
+    if (!front) return SEAM;
+    if (v === 25 && (u === 5 || u === 6)) return GOLD;
+    if (v === 26 || v === 30) return SEAM;
+    return v === 28 || v === 29 ? SILVER : STEEL;
   }
-  if (u >= 40) return v % 3 === 1 ? STEEL : RED;
-  if (v >= 28) return RED;
-  return v === 22 || v === 24 ? SILVER : STEEL;
+  // 护肩与胸甲处在不同的面上，钢色内沿隔开两处红漆。下摆保留甲片的暗缝。
+  if (u >= 40) {
+    if (v < 20) return RED;
+    if (u >= 44 && u < 46) return v === 22 ? SILVER : STEEL;
+    if (v === 20 || v === 23) return CRIMSON;
+    return v === 26 ? RED : SEAM;
+  }
+  if (v >= 29) return u % 3 === 0 ? CRIMSON : RED;
+  if (v === 23 || v === 28) return SEAM;
+  if (v === 22 || v === 25) return SILVER;
+  return STEEL;
 }
 
 export function dyeArmor(px: HaloPixels, slot: ArmorSlot): HaloPixels {
   const data = px.data.slice();
   for (let y = 0; y < px.h; y++) {
-    const v = Math.floor(((px.h - 1 - y) * 32) / px.h);
+    const row = px.rowZeroAtBottom ? px.h - 1 - y : y;
+    const v = Math.floor((row * 32) / px.h);
     for (let x = 0; x < px.w; x++) {
       const p = (y * px.w + x) * 4;
       if (!data[p + 3]) continue;
       const tone = dyeAt(slot, Math.floor((x * 64) / px.w), v);
       const lightness = (data[p]! + 2 * data[p + 1]! + data[p + 2]!) / 4;
-      const gain = Math.min(1.4, 0.46 + lightness / 130);
+      const gain = Math.min(1.48, 0.33 + lightness / 105);
       for (let i = 0; i < 3; i++) data[p + i] = Math.min(255, Math.round(tone[i]! * gain));
     }
   }
@@ -75,7 +98,7 @@ function projection(ctx: SetupContext, model: Object3D, px: HaloPixels): HaloFac
 }
 
 // 用实际有墨的范围定尺寸。腰带上方和护臂末端常有几排全透明的纹素。
-function fitModel(model: Object3D, faces: HaloFace[], px: HaloPixels, width: number, height: number) {
+function fitModel(model: Object3D, faces: HaloFace[], px: HaloPixels, width: number, height: number, lift: number) {
   const samples = 12;
   const { W, H, rgba } = rasterFaces(faces, 0, samples, px, 1, 1);
   let left = W;
@@ -95,7 +118,7 @@ function fitModel(model: Object3D, faces: HaloFace[], px: HaloPixels, width: num
   const sx = (width * samples) / (right - left);
   const sy = (height * samples) / (bottom - top);
   const dx = ((W - left - right) * sx) / (2 * samples);
-  const dy = ((top + bottom - H) * sy) / (2 * samples);
+  const dy = ((top + bottom - H) * sy) / (2 * samples) + lift;
   model.scale.set(sx, sy, sx);
   model.position.set(dx, dy, 0);
   const transform = ([x, y, z]: readonly number[]): Point => [x! * sx + dx, y! * sy + dy, z! * sx];
@@ -114,10 +137,11 @@ export async function equipment(ctx: SetupContext, id: string, width: number, he
   const pixels = texturePixels(source);
   if (!pixels) return null;
   const legs = { rightLeg: { z: VIEW.legAngle }, leftLeg: { z: -VIEW.legAngle } };
+  const arms = { rightArm: { z: 4 }, leftArm: { z: -4 } };
   const player = await resources.player(null, {
     hideBody: true,
     armor: { [slot]: material as ArmorMaterial },
-    pose: { parts: slot === 'legs' ? legs : {} },
+    pose: { parts: slot === 'legs' ? legs : slot === 'chest' ? arms : {} },
   });
   const tinted = ctx.params.crimson !== false && material === 'netherite' && slot !== 'feet';
   const px = tinted ? dyeArmor(pixels, slot) : pixels;
@@ -144,6 +168,8 @@ export async function equipment(ctx: SetupContext, id: string, width: number, he
   const model = new THREE.Group();
   model.add(tilted);
   const faces = projection(ctx, model, px);
-  fitModel(model, faces, px, width, height);
+  // 冠光高过头盔。给光留出上方空间，缩放和偏移同时应用到三维实体与光晕采样面。
+  const crest = tinted && slot === 'head';
+  fitModel(model, faces, px, crest ? width * 0.8 : width, crest ? height * 0.82 : height, crest ? -9 : 0);
   return { model, faces, px, tinted, slot };
 }

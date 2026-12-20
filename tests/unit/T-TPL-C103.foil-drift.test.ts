@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { PlayerOptions, SetupContext } from '../../packages/template-sdk/src/index';
-import { frameCount } from '../../packages/engine/src/frames';
+import { frameCount, subframeTimes } from '../../packages/engine/src/frames';
 import template from '../../packages/templates/foil-drift/src/index';
 import { describe, expect, it } from 'vitest';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { armorBoxes, armorFaces, armorOf, armorTextureId, boxFaces, dyeArmor } from '../../packages/templates/foil-drift/src/armor';
-import { blurGrid, haloAlpha, rasterFaces } from '../../packages/templates/foil-drift/src/halo';
+import { blurGrid, haloAlpha, rasterFaces, type HaloFace } from '../../packages/templates/foil-drift/src/halo';
 import { HALO, ITEMS, SEG, VIEW, itemPose } from '../../packages/templates/foil-drift/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
@@ -59,6 +59,11 @@ describe('T-TPL-C103 纸片浮光', () => {
     expect(itemPose(1, 1).scale).toBeCloseTo(0.073);
     expect(itemPose(0, 4).scale).toBeCloseTo(0.023, 3);
     expect(itemPose(2, 5).scale).toBeCloseTo(0.073);
+    expect(itemPose(1, 17).scale).toBeCloseTo(1.1105, 6);
+    expect(itemPose(1, 100).scale).toBe(1);
+    for (let n = 37; n <= 164; n++) {
+      for (const i of [0, 1, 2]) expect(itemPose(i, n).scale).toBe(1);
+    }
     expect(itemPose(1, 17).scale).toBeGreaterThan(itemPose(1, 16).scale);
     expect(itemPose(1, 17).scale).toBeGreaterThan(itemPose(1, 18).scale);
     expect(itemPose(2, 21).scale).toBeCloseTo(1.1105, 4);
@@ -145,6 +150,38 @@ describe('T-TPL-C103 纸片浮光', () => {
     }
   });
 
+  it('T-TPL-C103-7 镜像腿筒共用两格膝灯，侧面不染金，透孔与原版明暗保留', () => {
+    const pixels = new Uint8Array(64 * 32 * 4).fill(74);
+    const index = (u: number, v: number) => ((31 - v) * 64 + u) * 4;
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+    pixels[index(3, 25) + 3] = 0;
+    pixels.fill(45, index(6, 25), index(6, 25) + 3);
+    const dyed = dyeArmor({ data: pixels, w: 64, h: 32, rowZeroAtBottom: true }, 'legs');
+    const at = (u: number, v: number) => dyed.data.slice(index(u, v), index(u, v) + 4);
+    const gold = Array.from({ length: 16 }, (_, u) => u).filter(u => at(u, 25)[1]! > 150 && at(u, 25)[2]! < 90);
+    expect(gold).toEqual([5, 6]);
+    expect(at(5, 25)[0]).toBeGreaterThan(at(6, 25)[0]!);
+    expect(at(3, 25)[3]).toBe(0);
+    expect(at(5, 26)[1]).toBeLessThan(80);
+    expect(at(5, 28)[2]).toBeGreaterThan(at(5, 28)[0]!);
+    expect(pixels[index(5, 25)]).toBe(74);
+  });
+
+  it('T-TPL-C103-8 两片交叉时逐点取最近的面，反过来提交仍取同一层', () => {
+    const face = (u: number, z: number): HaloFace => ({
+      corners: [[-4, 3, z], [4, 3, -z], [4, -3, -z], [-4, -3, z]],
+      uv: [[u, 0], [u, 0], [u, 0], [u, 0]], normal: [0, 0, 1],
+    });
+    const px = { data: new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255]), w: 2, h: 1, rowZeroAtBottom: true };
+    const faces = [face(0, 2), face(1, -2)];
+    const a = rasterFaces(faces, 0, 1, px, 1, 0);
+    const b = rasterFaces(faces.reverse(), 0, 1, px, 1, 0);
+    expect(a.rgba).toEqual(b.rgba);
+    const color = (x: number) => Array.from(a.rgba.slice(4 * (4 * a.W + x), 4 * (4 * a.W + x + 1)));
+    expect(color(1)).toEqual([1, 0, 0, 1]);
+    expect(color(6)).toEqual([0, 0, 1, 1]);
+  });
+
   it('T-TPL-C103-6 公开装备接口独立装载，保留原始纹素与透明孔，回跳到第 48 帧时复现姿势与亮度', async () => {
     const params = defaultParams(defs, { locale: 'en' });
     const scene = new THREE.Scene();
@@ -170,6 +207,8 @@ describe('T-TPL-C103 纸片浮光', () => {
     expect(equipment.every((e) => e.hideBody)).toBe(true);
     expect(equipment[1]?.pose?.parts?.rightLeg?.z).toBe(9);
     expect(equipment[1]?.pose?.parts?.leftLeg?.z).toBe(-9);
+    expect(equipment[2]?.pose?.parts?.rightArm?.z).toBe(4);
+    expect(equipment[2]?.pose?.parts?.leftArm?.z).toBe(-4);
     const groups = scene.children.filter((child) => child instanceof THREE.Group);
     const at = (n: number) => {
       instance.update(n / 60);
@@ -177,9 +216,25 @@ describe('T-TPL-C103 纸片浮光', () => {
     };
     expect(at(0)).toEqual([null, null, null]);
     expect(at(1).map(Boolean)).toEqual([false, true, false]);
+    expect(at(2).map(Boolean)).toEqual([false, true, false]);
+    expect(at(3).map(Boolean)).toEqual([true, true, true]);
     const pose = at(48);
     expect(pose[1]?.[1]).toBeCloseTo(-49.5);
+    const shadows = scene.children.filter(c => c instanceof THREE.Mesh);
+    expect(shadows).toHaveLength(3);
+    expect(shadows[0]!.scale.x / 3).toBeCloseTo(1.15 * itemPose(0, 48).shadowWidth, 5);
+    expect(shadows[2]!.scale.y / 3).toBe(23);
+    expect(at(100)[1]?.[2]).toBe(3);
+    expect(at(182).map(Boolean)).toEqual([true, true, true]);
     expect(at(183).map(Boolean)).toEqual([true, false, true]);
+    expect(at(186).map(Boolean)).toEqual([true, false, true]);
+    expect(at(187)).toEqual([null, null, null]);
+    for (const n of [0, 188]) {
+      for (const t of subframeTimes(n / 60, 16, 360, 60, instance.duration)) {
+        instance.update(t);
+        expect([...groups, ...shadows].every(v => !v.visible)).toBe(true);
+      }
+    }
     expect(at(188)).toEqual([null, null, null]);
     expect(at(48)).toEqual(pose);
     const dyed = dyeArmor({ data: pixels, w: 64, h: 32, rowZeroAtBottom: true }, 'legs');

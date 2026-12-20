@@ -39,17 +39,17 @@ export function eventModels(ctx: SetupContext) {
       if (id === 'minecraft:diamond_sword') {
         // 剑柄在下沿分开，左柄的剑刃处在交叉点前方。
         const back = item.single({ view: 'gui', glint: true });
-        back.scale.set(-41.4, 41.4, 41.4);
+        back.scale.set(-40.6, 39.5, 40.6);
         back.position.set(2.6, -2.3, -4);
         const blade = item.single({ view: 'gui', glint: true });
-        blade.scale.setScalar(41.4);
+        blade.scale.set(40.6, 39.5, 40.6);
         blade.position.set(-2.6, -2.3, 0);
         model.add(back, blade);
       } else if (id === 'minecraft:experience_bottle') {
         // 参考的两支绿色道具斜向右上，原版瓶身较宽，按瓶身轴线收窄。
         const bottle = item.single({ view: 'gui', glint: false });
-        bottle.scale.set(29.6, 50.6, 42);
-        bottle.position.set(-0.93, 1.58, 0);
+        bottle.scale.set(24, 55, 42);
+        bottle.position.set(.4, 2.2, 0);
         model.rotation.z = -Math.PI / 4;
         model.add(bottle);
       } else {

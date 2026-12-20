@@ -7,7 +7,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { alphaOf, createGui, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import {
-  ARROW, BAR, barTint, COUNT, CUES, durabilityBar, EDGE, FIELD, HAMMER, HAMMER_ART, HAMMER_INK, ITEM, offsetAt, PLUS, POP_START, popAt, repairedOf, SEG, SLOT, slotCenter, SLOTS, TITLE,
+  armorLight, ARROW, BAR, barTint, COUNT, CUES, durabilityBar, EDGE, FIELD, HAMMER, HAMMER_ART, HAMMER_INK, ICONS, ITEM, offsetAt, PLUS, POP_START, popAt, repairedOf, SEG, SLOT, slotCenter, SLOTS, TITLE,
 } from './layout';
 
 const INK: Record<string, string> = HAMMER_INK;
@@ -66,6 +66,7 @@ const template: TemplateModule = {
     const titleText = str(params.title, '').trim();
     if (titleText) {
       const title = line(titleText, fontOf(params.titleFont), TITLE.size, rgbOf(params.titleColor, '#3A3A3A'));
+      title.object.scale.setScalar(Math.min(1, FIELD.w / Math.max(1, title.width)));
       gui.put(title.object, TITLE.x, TITLE.y, -20);
     }
     const field = keep(gui.quads(6, null, -40));
@@ -92,7 +93,7 @@ const template: TemplateModule = {
       const label = new THREE.Group();
       shadow.object.position.set(FIELD.size, -FIELD.size, -1);
       label.add(shadow.object, t.object);
-      label.scale.set(s, s, 1);
+      label.scale.set(s, s * .994, 1);
       gui.put(label, FIELD.textX, FIELD.textY, -20);
     }
 
@@ -126,9 +127,30 @@ const template: TemplateModule = {
       // 原片两件钻石胸甲都有流动附魔光，换成别的物品时保留物品本身的效果。
       const icon = h.single(slot !== 1 && id === 'minecraft:diamond_chestplate'
         ? { view: 'gui', glint: true } : { view: 'gui' });
-      icon.scale.setScalar(ITEM);
-      icon.position.set(slot === 1 ? -1 : .5, 3.5, 0);
+      const pose = ICONS[slot]!;
+      icon.scale.setScalar(ITEM * pose.scale);
+      icon.position.set(pose.dx, pose.dy, 0);
       holder.add(icon);
+      const light = { value: 0 };
+      // 沿用真实网格、透明度和滚动附魔层，耐久条在补光之上。
+      if (slot !== 1 && id === 'minecraft:diamond_chestplate' && h.kind === 'item') {
+        icon.traverse((child) => {
+          if (!(child instanceof THREE.Mesh) || !(child.material instanceof THREE.MeshBasicMaterial) || !child.material.map) return;
+          const shine = keep(new THREE.ShaderMaterial({
+            uniforms: { mask: { value: child.material.map }, light },
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+            vertexShader: `varying vec2 vUv;
+              void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+            fragmentShader: `varying vec2 vUv; uniform sampler2D mask; uniform float light;
+              void main(){
+                vec4 c=texture2D(mask,vUv);
+                if(c.a<0.1) discard;
+                gl_FragColor=vec4(light*vec3(1.,0.12+c.g,1.15),c.a);
+              }`,
+          }));
+          child.add(new THREE.Mesh(child.geometry, shine));
+        });
+      }
       const bar = durability === null ? null : durabilityBar(durability);
       if (bar) {
         const q = keep(gui.quads(3, null, 0));
@@ -159,7 +181,7 @@ const template: TemplateModule = {
       }
       const c = slotCenter(slot);
       gui.put(holder, c.x, c.y, 10);
-      return holder;
+      return { holder, light };
     };
     const pieces = [
       await piece('tool', 'minecraft:diamond_chestplate', 0, before, 1),
@@ -183,8 +205,9 @@ const template: TemplateModule = {
         pieces.forEach((h, i) => {
           if (!h) return;
           const k = popAt(f, frame, POP_START[i]!);
-          h.visible = k > 0;
-          h.scale.setScalar(Math.max(1e-4, k));
+          h.light.value = armorLight(f - POP_START[i]!);
+          h.holder.visible = k > 0;
+          h.holder.scale.setScalar(Math.max(1e-4, k));
         });
       },
       dispose() {

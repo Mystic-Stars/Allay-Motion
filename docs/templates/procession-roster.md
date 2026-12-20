@@ -8,6 +8,12 @@
 
 Choose **Wipes over transparency** to show the footage underneath, or **Wipes over a dark background** to fill those areas with a dark color. Both presets show the mountain landscape and screens across the full frame during the hold and leave the first and last frames transparent.
 
+## 竖屏和方屏擦幕
+
+竖屏和方屏保持队列、山景和噪声的原坐标。第 7 帧后按实际画高延长擦入行程，第 174 帧后延长擦出行程。三路距离取最小值，按东侧起点到最远角的距离再加 59 的噪声上限和 36 的羽化余量即可覆盖全画面。第 23 帧已完全揭开，第 24 帧关闭后处理。第 190 帧已擦完，实底预设此时只剩深色底。横屏另校下沿和右侧的推进时序。
+
+`T-TPL-C299-7` 检查三种画幅的擦幕参数、四角距离、切换前子帧和倒拖。竖屏与方屏修后实拍待复核。
+
 ## 原片证据
 
 按 `reference-pts/C299.json` 的 SHA-256 核对本机原片，按 n 解码，Lanczos 缩到 640 × 360。193 张图对应第 0–192 帧，时间轴为 29 + 133 + 30 个帧间隔，末端 3.2 秒。首版多计了一个间隔。第 0 帧右侧和下边已露出局部，成片首末须透明。以第 192 帧估计空场，第 2、7、9、11、14 帧偏离棋盘超过 29 级的面积约为 24%、59%、74%、83%、94%。第 174–191 帧向相反方向消退。按两侧和下沿三个起点扩散，以分形噪声改变羽化边缘。
@@ -24,3 +30,9 @@ Choose **Wipes over transparency** to show the footage underneath, or **Wipes ov
 draft1 共 194 张，初测以深灰替代首帧已有内容的棋盘，原片 193 帧整幅平均绝对误差 69.11。第 45 帧旧画面缺少屏画和装备栏，第 93 帧旧头像提前补齐，第 112 帧旧人数变成 5/5。修订后须用新实拍核对烟幕边缘、屏风明暗、门架高度、字宽与替换皮肤轮廓。遮罩按人物头、肩臂、腿及单个侧栏头像给出未扩边框，文字和画面结构照常参与比较。端点、音频、显卡成片与剪辑软件效果由主控复核。
 
 The five players and their portraits use runtime skin slots. The fifth player emerges on frame 92, the last portrait starts on frame 95 and the displayed count stays at 4/5. The 193-frame take includes both endpoints.
+
+## 2026-12-19 横屏返修
+
+193 帧按序号对照，取同规格的空场棋盘估计底色。R1 合成后整幅 MAE 均值 35.26。按 RGB 通道绝对差之和 ≥84，f2 前景占比实拍 16.5%、参考 24.7%，f179 为 83.5% 和 74.4%，f191 为 0.4% 和 4.7%。横屏改为保留 f1、191 的有效曝光，修正下沿和右侧烟幕，保留 f7、18、188 的行程锚点。f95 标题区偏薄，地面中央红通道均值约 118、参考 165，已补标题数字笔重、地面反射与左右屏画明暗。原版五人皮肤与参考服饰不同，烟幕噪声、字体、改后 MAE 和边线待重拍。
+
+The landscape wipe keeps visible smoke on frames 1 and 191. Portrait and square travel limits are unchanged.

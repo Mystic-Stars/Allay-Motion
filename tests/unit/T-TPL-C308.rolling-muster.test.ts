@@ -419,3 +419,19 @@ it('T-TPL-C308-14 停靠队号超出总数时，实际末队的名称和第五�
   expect(run.visibleText()).not.toContain('未到');
   run.instance.dispose?.();
 });
+
+it('T-TPL-C308-15 拖动帧内六条纹和箭头保持清晰，头像卷动仍连续，首帧与末帧不串号', () => {
+  const target = selection({ count: 14, selected: 14 });
+  for (const f of [81, 82, 86, 91, 100, 115, 123]) {
+    const before = pose(f - .24, target, f - .24, f);
+    const after = pose(f + .24, target, f + .24, f);
+    expect(before.grip).toBeCloseTo(after.grip, 8);
+    expect(before.pointerX).toBeCloseTo(after.pointerX, 8);
+    expect(before.pointerY).toBeCloseTo(after.pointerY, 8);
+    expect(after.scroll).toBeGreaterThan(before.scroll);
+  }
+  expect(pose(82, target).grip).toBeCloseTo(230.1, 6);
+  expect(pose(82, target).pointerX).toBeCloseTo(252.9667, 3);
+  expect(pose(269, target).panelScale).toBeCloseTo((320 - 45.9) / 280.5);
+  expect(pose(220, target).signX).toBeCloseTo(225.367, 2);
+});

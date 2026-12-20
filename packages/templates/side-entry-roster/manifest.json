@@ -216,6 +216,18 @@
       "default": false
     },
     {
+      "key": "portraitTone",
+      "type": "number",
+      "label": { "zh-CN": "默认头像调色", "en": "Default portrait tint" },
+      "hint": { "zh-CN": "仅区分默认宽臂头像，导入的皮肤保留原色", "en": "Only tints default wide portraits. Imported skins retain their colors." },
+      "group": "skins",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 1,
+      "ui": "slider"
+    },
+    {
       "key": "accent",
       "type": "color",
       "label": {

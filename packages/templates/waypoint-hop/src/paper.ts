@@ -15,8 +15,8 @@ void main(){
   vec2 d = vec2(226.,137.)-abs(p);
   int col = int(clamp(floor(p.x+226.),0.,451.));
   int row = int(clamp(floor(p.y+137.),0.,273.));
-  vec2 h = texelFetch(uBorder,ivec2(col,p.y<0.?0:1),0).rg*255.;
-  vec2 v = texelFetch(uBorder,ivec2(row,p.x<0.?2:3),0).rg*255.;
+  vec3 h = texelFetch(uBorder,ivec2(col,p.y<0.?0:1),0).rgb*255.;
+  vec3 v = texelFetch(uBorder,ivec2(row,p.x<0.?2:3),0).rgb*255.;
   float edge = min(d.x-v.x,d.y-h.x);
   if(edge<0.){
     // 右下方约 6 像素的投影，左上方只有柔边。沿凹槽取阴影，避免整条黑带。
@@ -26,7 +26,8 @@ void main(){
     gl_FragColor = vec4(0.,0.,0.,shade);
     return;
   }
-  vec3 color = edge<4.6 ? vec3(.317,.239,.148) : vec3(.651,.503,.304);
+  float ink = min(d.x-v.x-v.z,d.y-h.x-h.z);
+  vec3 color = mix(vec3(.323,.235,.139),vec3(.666,.503,.305),smoothstep(4.,5.1,ink));
   if(d.x>=v.y && d.y>=h.y){
     vec2 size = max(vec2(textureSize(uImage,0)),vec2(1.));
     vec2 uv = .5+vec2(p.x,-p.y)/(size*max(452./size.x,274./size.y)*uZoom);

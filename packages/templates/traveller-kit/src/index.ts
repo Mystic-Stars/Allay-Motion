@@ -44,7 +44,12 @@ export default portrait(32, 151, 179, async s => {
     extent, frame: s.frame, accent, topSize, bottomSize, border,
   });
   panel.renderOrder = -50;
-  const wipe = s.ctx.post(veil, { extent, reach, leaving, solid });
+  const wipe = s.ctx.post(veil, { extent, reach, leaving, solid, frame: s.frame });
+  // 竖屏和方屏的设计宽度为 640。入场从下沿、退场从右侧量到最远角，
+  // 再为噪声和羽化内沿留量。退场还取下沿距离的较小值，只会更早扫到。
+  const halfHeight = extent.value.y / 2;
+  const fullIn = Math.ceil(Math.hypot(344 * .91, (halfHeight + 195) * .84) + 56.5 + 38);
+  const fullOut = Math.ceil(Math.hypot(638 * .86, (halfHeight + 54) * .91) + 56.5 + 38);
   const cube = s.keep(new THREE.BoxGeometry(1, 1, 1));
   const faces = flecks.colors.map(color => s.keep(new THREE.MeshBasicMaterial({
     color, transparent: true, opacity: flecks.alpha, depthWrite: false,
@@ -56,7 +61,7 @@ export default portrait(32, 151, 179, async s => {
     s.group(0,0,-300-i).add(mesh);
     return mesh;
   });
-  const { player, holder } = await s.actor(172, 490, 449);
+  const { player, holder } = await s.actor(172, 490, 460);
   const paper = str(params.titleColor,'#F6FEF4');
   const caption = str(params.title,'').trim();
   const font = fontOf(params.font);
@@ -71,6 +76,13 @@ export default portrait(32, 151, 179, async s => {
     glyph.object.position.y = 17.5;
     glyph.object.scale.x = width / Math.max(glyph.width,1);
     group.add(glyph.object);
+    if (standard) {
+      for (const shift of [-1, 1]) {
+        const copy = glyph.object.clone();
+        copy.position.x += shift;
+        group.add(copy);
+      }
+    }
     return group;
   });
   const subtitle = s.label('subtitle',318,82.3,1.55,51,paper,'left');
@@ -90,20 +102,33 @@ export default portrait(32, 151, 179, async s => {
     items.push(await s.item(i ? `item${i+1}` : 'item',col.x,176.4,col.size,'gui'));
   }
   s.cue(23);
+  const first = s.sample(.5 / stage.fps).f;
+  const last = s.sample(s.duration - .5 / stage.fps).f;
   return f => {
+    if (stage.width > stage.height) s.root.visible = f > first && f < last;
     wipe.enabled = s.root.visible && (f<19 || f>157);
     leaving.value = f>157;
     reach.value = leaving.value
       ? lerpKeys([[157,-45],[160,2],[163,52],[166,99],[169,137],[171,169],[173,210],[175,259],[178,332]],f)
       : lerpKeys([[0,43],[2,91],[4,132],[6,177],[8,232],[10,287],[12,340],[14,382],[18,481]],f);
+    if (stage.width <= stage.height) {
+      const full = leaving.value ? fullOut : fullIn;
+      reach.value += (full - reach.value) * (leaving.value ? rise(f, 160, 177) : rise(f, 6, 18));
+    }
+    if (stage.width > stage.height) {
+      reach.value += leaving.value
+        ? lerpKeys([[157,0],[160,9],[163,24],[165,30],[168,32],[170,22],[172,6],[174,0],[175,0],[177,3],[178,16]], f)
+        : lerpKeys([[0,15],[2,11],[4,6],[6,0],[8,-3],[10,-10],[12,-12],[14,0]], f);
+    }
     border.value = lerpKeys([[8,0],[10,73],[13,189],[15,300],[18,432],[24,449],[32,509],[42,533]],f);
     const angle = lerpKeys([[1,-.24],[6,-.201],[10,-.131],[15,-.073],[21,-.035],[28,-.012],[40,0]],f);
     holder.rotation.z = angle;
     holder.position.set(172 - 320 + 256*Math.sin(angle),180 - 234 - 256*Math.cos(angle),0);
-    holder.scale.x = .902;
+    holder.scale.x = .93;
     const turn = lerpKeys([[3,-27],[10,-19],[15,-10],[21,0],[27,8],[36,14],[54,16],[80,16],
       [96,12],[108,5],[121,0],[137,-2],[158,-2],[176,1]],f);
     const arm = lerpKeys([[4,9],[15,6],[27,4],[52,2],[80,.6],[110,2.7],[137,4.8],[172,1.8]],f);
+    holder.position.x -= .23 * turn;
     player?.setPose({ bodyYaw: 3, headYaw: turn-3, headPitch: 3+2*Math.cos(.04*f),
       parts: { head: { z: -turn*.21 }, rightArm: { z: arm }, leftArm: { z: -arm } } });
     title.forEach((group,i) => {

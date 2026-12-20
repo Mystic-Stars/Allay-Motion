@@ -1,6 +1,6 @@
 import type { FontStyle, SetupContext } from '@allay/template-sdk';
 import { rgbOf } from '../../_lib/src/gui-kit';
-import { secondScale, shineX } from './layout';
+import { projectFace, secondScale, shineX } from './layout';
 
 // 自绘方笔字的横画和竖画，共用十行底线。更换字体或开启字形样式后由 SDK 排字。
 const BRUSH: Record<string, readonly string[]> = {
@@ -53,13 +53,16 @@ void main() {
   vec3 col = vec3(0.);
   if (vDepth > -.001) {
     float t = clamp((y + 39.5) / 79., 0., 1.);
+    t += .025 * sin(3.14159265 * t);
     col = pow(mix(pow(uTop,vec3(.45455)),pow(uBottom,vec3(.45455)),t),vec3(2.2));
     float band = abs(vFace.x + .75 * y - uShine);
     float flash = .56 * (1. - smoothstep(31., 42., band));
     col = pow(mix(sqrt(col),vec3(1.),flash),vec3(2.));
   } else if (vDepth > -1.5) {
-    float intensity = clamp((77. - y) / 102., .12, 1.1);
-    col = uSide * pow(intensity, 2.05);
+    float intensity = clamp((70. - y) / 81., .12, .96);
+    vec3 paint = 1.055 * pow(max(uSide, vec3(0.)), vec3(1./2.4)) - .055;
+    vec3 shade = max(paint, vec3(0.)) * intensity;
+    col = mix(shade / 12.92, pow((shade + .055) / 1.055, vec3(2.4)), step(vec3(.04045), shade));
   }
   gl_FragColor = vec4(col, 1.);
 }`;
@@ -72,9 +75,9 @@ export function letters(ctx: SetupContext, text: string, font: FontStyle, drop: 
   const lines = Math.max(1, ...glyphs.map(g => g.h));
   const spacing = Math.max(0.4, lines * .04);
   const cols = glyphs.reduce((n, g) => n + g.w + spacing, 0) - spacing;
-  const dx = 338.8 / Math.max(1, cols), dy = 79 / lines;
+  const dx = 340.2 / Math.max(1, cols), dy = 78.6 / lines;
   const positions: number[] = [], delayed: number[] = [], offsets: number[] = [], indices: number[] = [];
-  let cursor = -169.4, second = 0, delay = 0;
+  let cursor = -170.1, second = 0, delay = 0;
   function vertex(p: Point, ox = 0, oy = 0) {
     positions.push(...p); offsets.push(ox, oy); delayed.push(delay);
     return delayed.length - 1;
@@ -101,7 +104,8 @@ export function letters(ctx: SetupContext, text: string, font: FontStyle, drop: 
     }
   }
   function front(x: number, y: number): Point {
-    return [x * (1 - .00064 * y), y, 0];
+    const face = projectFace(x, y);
+    return [face.x, face.y, 0];
   }
   function rear(point: Point): Point {
     const [x,y] = point;
@@ -113,10 +117,14 @@ export function letters(ctx: SetupContext, text: string, font: FontStyle, drop: 
     if (delay) second = cursor + g.w * dx / 2;
     for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w;) {
       if (!g.ink(x, y)) { x++; continue; }
-      const left = cursor + x * dx;
+      // 相接笔画稍有重叠，同一字内相邻行不能露出背层。
+      const bleed = Math.min(.4, dx * .05);
+      const left = cursor + x * dx - bleed;
       do { x++; } while (x < g.w && g.ink(x, y));
-      const right = cursor + x * dx, top = (g.h - y) * dy - 39.5;
-      const a = front(left,top), b = front(right,top), c = front(right,top-dy), d = front(left,top-dy);
+      const right = cursor + x * dx + bleed, top = (g.h - y) * dy - 39.3;
+      const overlap = Math.min(.17, dy * .025);
+      const a = front(left,top+overlap), b = front(right,top+overlap);
+      const c = front(right,top-dy-overlap), d = front(left,top-dy-overlap);
       const aa = rear(a), bb = rear(b), cc = rear(c), dd = rear(d);
       quad(a,b,c,d); quad(aa,bb,cc,dd);
       quad(a,d,dd,aa); quad(b,c,cc,bb); quad(c,d,dd,cc);

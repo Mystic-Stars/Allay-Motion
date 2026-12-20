@@ -32,7 +32,7 @@ function nameplate(ctx: SetupContext, root: Node, shot: Shot, rig: Rig) {
     if (!text) return null;
     const label = ctx.text.create({ text, font, align: 'center', size: 3, color, shadow: false });
     // 在原版字体上，墨迹起点比内容框的左上角略偏左上，补偿按字格一起缩放。
-    label.object.position.set(1.8, -1.45, 0);
+    label.object.position.set(1.8, -1.95, 0);
     label.object.scale.y = 1.085;
     label.object.renderOrder = 21;
     holder.add(label.object);
@@ -65,7 +65,7 @@ function nameplate(ctx: SetupContext, root: Node, shot: Shot, rig: Rig) {
     );
     holder.scale.setScalar(plateScale * scale);
     panel.scale.set(width + 33, Math.max(39, height + 12), 1);
-    black.opacity = .4 * Math.sqrt(label.opacity);
+    black.opacity = .26 * Math.sqrt(label.opacity);
   }
   return {
     update,
@@ -130,7 +130,7 @@ function lighting(ctx: SetupContext, root: Node, shot: Shot, rig: Rig) {
     uniforms.daylight.value = lerpKeys(skyLevel, f);
     uniforms.lift.value = lerpKeys(skyLift, f);
     uniforms.dolly.value = lerpKeys(skyZoom, f);
-    lineGain.value = shot.lines && params.outline !== false ? (f < 120.5 ? .64 : 2.55) : 0;
+    lineGain.value = shot.lines && params.outline !== false ? (f < 120.5 ? .64 : 3.05) : 0;
     post.enabled = shot.visible;
   }
   return {

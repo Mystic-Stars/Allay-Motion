@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { SEG, pose, ARROW, CUES, wipeBounds, LETTERS, noteAt, prefixOpacity } from '../../packages/templates/margin-slide/src/layout';
+import { SEG, pose, ARROW, CUES, wipeBounds, LETTERS, noteAt, prefixOpacity, reflectionPose } from '../../packages/templates/margin-slide/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/margin-slide/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C265-1 实体和图像使用相同的推进节奏', () => {
@@ -31,10 +31,12 @@ it('T-TPL-C265-2 箭头停稳后斜向擦除，最后透明', () => {
   expect(wipeBounds(26, 3)).toEqual([133, 640]);
   expect(wipeBounds(182, 1)).toEqual([283, 409]);
   expect(wipeBounds(360, 3)).toEqual([0, 524]);
-  expect(pose(162).visible).toBe(false);
+  expect(pose(162).visible).toBe(true);
+  expect(pose(163).visible).toBe(false);
+  expect(pose(0).visible).toBe(false);
 });
 
-it('T-TPL-C265-3 两种语言加载两组预设，参数可保存，默认 163 帧', () => {
+it('T-TPL-C265-3 两种语言加载两组预设，参数可保存，163 帧后追加透明尾帧', () => {
   for (const locale of ['zh-CN', 'en']) {
     const [a, b] = manifest.presets!.map(p => applyPreset(manifest.params!, p, { locale }));
     expect(a).not.toEqual(b);
@@ -78,4 +80,14 @@ it('T-TPL-C265-5 侧标每五帧更新，两行按各自的字心和基线弹入
   expect(noteAt(75, 1).slice(0, 3)).toEqual([-49, 1, 21]);
   expect(noteAt(80, 1)[2]).toBe(20);
   expect(noteAt(150, 12)).toEqual(noteAt(154, 12));
+});
+
+it('T-TPL-C265-6 镜面以脚底为轴，白角保持三帧，透明首尾不漏子帧', () => {
+  expect(reflectionPose(pose(78).k, 20)).toEqual({ floor: 153.5, size: 1, reflectedHeight: -.76 });
+  expect(reflectionPose(1, 42).floor).toBeLessThan(reflectionPose(1, 20).floor);
+  expect(reflectionPose(2, 20).floor).toBe(307);
+  for (const f of [160,161,162,162.24]) {
+    expect(pose(f)).toMatchObject({ tick: 160, wipe: 296, visible: true });
+  }
+  expect([.24,.76,162.76,163].map(f => pose(f).visible)).toEqual([false,true,false,false]);
 });

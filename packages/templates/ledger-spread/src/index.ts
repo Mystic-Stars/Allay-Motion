@@ -3,7 +3,7 @@ import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { refDurations, refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { overlayWindows } from '../../_lib/src/timing';
-import { bookAt, clamp, fanAt, fanEdgeAt, impressionAt, letterAt, metricsMode, pageCenter, projection, rowAt, SEG, SHEETS, TITLES } from './layout';
+import { bookAt, clamp, exhibitAt, exhibitLayout, fanAt, fanEdgeAt, impressionAt, letterAt, metricsMode, pageCenter, projection, rowAt, SEG, SHEETS, TITLES } from './layout';
 import { PAPER, VERTEX } from './paper';
 
 const themes = [
@@ -138,11 +138,24 @@ const template: TemplateModule = {
         });
       };
     }
-    async function place(leaf: Page, key: string, x: number, y: number, size: number) {
+    async function place(leaf: Page, key: string, x: number, y: number, size: number, entry?: number) {
       const id = text(key);
       const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
       const group = new THREE.Group();
       const item = handle?.single() ?? ctx.text.create({ text: '?', align: 'center', size: .08, color: leaf.theme[1] }).object;
+      if (entry !== undefined && handle) {
+        const { angle, tint } = exhibitLayout(entry, id);
+        item.rotation.z = angle;
+        // 只改当前展示实例的材质副本。保留原版物品完整模型、贴图、透明边和资源包替换。
+        if (tint) item.traverse(part => {
+          if (!(part instanceof THREE.Mesh) || !(part.material instanceof THREE.MeshBasicMaterial)) return;
+          const material = keep(part.material.clone());
+          material.color.r *= tint[0];
+          material.color.g *= tint[1];
+          material.color.b *= tint[2];
+          part.material = material;
+        });
+      }
       group.add(item);
       group.position.set(x, -y, .7);
       group.scale.set(size, size, 1.2);
@@ -163,8 +176,9 @@ const template: TemplateModule = {
       if (i && metrics) break;
       const left = page(-1, i), right = page(1, i);
       const key = i + 1;
-      const size = metrics ? 211 : [186, 229, 207][i]!;
-      const main = await place(left, i ? `item${key}` : 'item', 160, metrics ? 175 : 197, size);
+      const itemKey = metrics ? 'item' : 'item' + key;
+      const layout = metrics ? { x: 160, y: 175, width: 211, height: 211 } : exhibitLayout(i, text(itemKey));
+      const main = await place(left, itemKey, layout.x, layout.y, 1, metrics ? undefined : i);
       const actions: ((f: number) => void)[] = [];
       if (metrics) {
         line(left, 'name', text('name'), 3.6, 160, 323, 235, left.theme[1], left.theme[2]);
@@ -201,10 +215,11 @@ const template: TemplateModule = {
         await place(right, `second${key}`, 203, 278.5, 66);
       }
       spreads.push({ left, right, update(f: number) {
-        const p = impressionAt(f - (metrics ? 78 : start));
+        const p = metrics ? impressionAt(f - 78) : exhibitAt(f, i);
+        const scale = 'item' in p ? p.item : p.size;
         left.stain.value = p.stain;
-        main.visible = p.item > 0;
-        main.scale.set(size * p.item, size * p.item, 1.2);
+        main.visible = scale > 0;
+        main.scale.set(layout.width * scale, layout.height * scale, 1.2);
         for (const draw of actions) draw(f);
       } });
     }

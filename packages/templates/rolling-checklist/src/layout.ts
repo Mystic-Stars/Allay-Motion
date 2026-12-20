@@ -8,7 +8,7 @@ export function useBlockHeading(text: string, font: FontStyle) {
     && !font.underline && !font.strikethrough && !font.shadow && !font.outline;
 }
 
-export const SEG = { inStart: 1, inEnd: 86, outStart: 245, outEnd: 331 };
+export const SEG = { inStart: 1, inEnd: 86, outStart: 245, outEnd: 330 };
 export const CUES = [34, 69, 274, 316];
 // 从亮纸外缘拟合两条直线。列为帧号、y=60 处的横向中心与半宽、左右斜率、两个木轴的中心高度。
 const SIDES = [

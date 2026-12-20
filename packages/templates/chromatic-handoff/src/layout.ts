@@ -48,15 +48,16 @@ export function sample(f: number, frame = f) {
   const second = frame >= 63;
   const width = lerpKeys(second ? secondWidth : firstWidth, f);
   const height = lerpKeys(second ? secondHeight : firstHeight, f);
-  const x = second ? 320 - .009 * width : 320.7 - .0048 * width;
-  const y = second ? 180 - .1 * height : 179.2 - .08 * height;
+  const x = second ? 320 - .0101 * width : 320.7 - .0048 * width
+    - lerpKeys([[13, 0], [21, .78], [25, .56], [35, 0]], f);
+  const y = second ? 180 - .112 * height : 179.2 - .08 * height;
   return {
     second, width, height, x, y,
     radius: lerpKeys(aperture, f),
     tint: lerpKeys([[21, 0], [46, 1]], f),
     start: lerpKeys([[21, 365], [30, 245], [38, 213], [46, 171], [55, 135], [62, 53]], f),
     end: lerpKeys([[21, 513], [30, 570], [38, 581], [46, 545], [55, 519], [62, 542]], f),
-    echo: second ? 0 : lerpKeys([[11, 0], [17, .009], [20, .026], [26, .033], [41, .027], [55, .012], [62, .003]], f),
+    echo: second ? 0 : lerpKeys([[11, 0], [17, .009], [20, .021], [26, .028], [41, .024], [55, .011], [62, .003]], f),
   };
 }
 
@@ -77,4 +78,13 @@ export function fitLine(width: number, limit: number) {
 export function srgbChannels(hex: string): [number, number, number] {
   const rgb = Number.parseInt(hex.slice(1, 7), 16);
   return [(rgb >>> 16) / 255, ((rgb >>> 8) & 255) / 255, (rgb & 255) / 255];
+}
+
+// 文字在缩放中仍有独立的字间缝隙，细笔画和句点按同一像素边界采样。
+export function faceMetrics(f: number, second: boolean) {
+  const inset = second
+    ? lerpKeys([[63, .3], [70, .08], [180, .08], [192, .35], [198, 0]], f)
+    : lerpKeys([[1, 0], [10, .45], [16, 1.1], [21, .85], [29, .35], [40, .12], [62, .12]], f);
+  const coolShift = second ? lerpKeys([[63, 0], [78, 6], [100, 10]], f) : 0;
+  return { inset, coolShift };
 }

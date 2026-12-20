@@ -16,3 +16,9 @@ draft1 为 194 帧，f4–188 可见，未扣替代区的全片平均 RGB 误差
 ## English
 
 The red roster lasts 193 frames at 60 fps. The last existing member appears on frame 74, followed by the applicant on frame 77. Their portraits peak on frames 84 and 87. The Empty team preset places the applicant in the first slot. Skins, lettering, red accent, timing, background, motion blur, pointer and sound cues are editable. A new capture is pending.
+
+## 2026-12-19 真实资源逐帧返修
+
+r1 与参考各 193 帧。参考 f0 作底，整幅 RGB MAE 平均 2.847、最高 4.386（f85），包含定制皮肤差异。f68 题签 x35–155、y35–61 的 MAE 为 32.81，白字实拍 y40–57，参考 y39–55。末槽以红通道低于 155 量得禁用图标实拍 31×32、参考 34×35。底边 x241–323、y159–171 实拍平均灰度约 191，参考 186。f90 亮纹在 y70 的壳面增亮偏弱，头像高光偏粉。
+
+题签上移 1.25 像素，词间距减少 0.25，禁用符号按槽宽调整横向格距。加深凹槽、延长底部柔影，重排扫光后半段，减弱头像上的粉光。f74、77、84、87 的入队顺序和可换皮肤保留。以上均为 r1 实测，待复拍标题、禁用符号、扫光与第 187 帧出画边缘。

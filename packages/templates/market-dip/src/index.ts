@@ -45,7 +45,7 @@ function amountAtlas(ctx: SetupContext, font: FontStyle) {
 }
 
 const graph = `varying vec2 p;
-uniform float edge, opacity, stock, cursorY, wash;
+uniform float edge, opacity, stock, cursorY, wash, halo;
 uniform vec4 heights;
 uniform vec3 stroke;
 
@@ -64,27 +64,30 @@ float glyph(vec2 pixel) {
   q = mat2(1., -angle, angle, 1.) * q;
   q.x += 0.011 * cos(frame * 0.29 + slot * 4.7);
   q.y += 0.009 * sin(frame * 0.32 + slot * 1.7);
-  q.x /= 0.914;
+  q.x /= 0.924;
   if (id == 10.) q.y *= 0.84;
   q += 0.5;
   if (min(q.x, q.y) < 0. || max(q.x, q.y) >= 1.) return 0.;
   return texture2D(atlas, vec2((id + q.x) / 12., q.y)).r;
 }
 vec3 amount(vec3 base) {
-  float height = pitch * 1.058;
+  float height = pitch * 1.063;
   vec2 center = vec2(320.5, 219. - pitch * 0.06 - height * 0.5);
   vec2 local = p - center;
   vec2 gap = max(abs(local) - vec2((count - 1.) * pitch * 0.5, 1.), 0.);
   float glow = exp(-dot(gap, gap) / (pitch * pitch * 0.95));
-  base += max(face - vec3(64.), vec3(0.)) * glow * 0.4;
+  base += max(face - vec3(64.), vec3(0.)) * glow * .36;
+  base.gb *= 1. - .13 * glow * wash;
   vec2 uv = local / vec2(pitch, height) + vec2(count * 0.5, 0.5);
   if (uv.x < -0.04 || uv.x > count + 0.16 || abs(uv.y - 0.5) > 0.68) return base;
-  vec2 offset = vec2(0.087, 0.095);
-  float side = amountShadow ? max(glyph(uv - offset * 0.5), glyph(uv - offset)) : 0.;
+  vec2 offset = vec2(0.088, 0.094);
+  float side = amountShadow ? max(max(glyph(uv - offset * .33), glyph(uv - offset * .67)), glyph(uv - offset)) : 0.;
   float blur = (0.46 + 0.9 * pow(abs(sin(uv.x * 2.2 + frame * 0.097)), 8.)) / pitch;
   vec2 stepUV = vec2(blur, blur * 0.77);
   float cover = (glyph(uv + stepUV) + glyph(uv - stepUV)
     + glyph(uv + vec2(stepUV.x, -stepUV.y)) + glyph(uv + vec2(-stepUV.x, stepUV.y))) * 0.25;
+  // 在已有字形上扩少许墨迹，缓解高反差字面出现的针孔，保留数字内孔。
+  cover = max(cover, .86 * glyph(uv));
   vec3 ink = face * mix(0.76, 1., smoothstep(0., 1.4, uv.x));
   return mix(mix(base, ink * 0.78, side), ink, cover);
 }
@@ -141,7 +144,9 @@ void main() {
   vec3 color = background();
   float glow = exp(-pow(max(0., d) / 37., 1.65));
   float strength = max(0., max(stroke.r, stroke.g) - 135.);
-  color += (stroke - vec3(81.)) * (stroke.g > stroke.r ? 0.22 : 0.52) * strength / 95. * glow;
+  float falloff = stock > .5 ? (stroke.g > stroke.r ? .22 : .52) : halo;
+  vec3 spill = stroke.g > stroke.r ? vec3(14., 177., 1.) : vec3(stroke.r - 81., -27., -25.);
+  color += spill * falloff * strength / 95. * glow;
   color = mix(color, stroke, 1. - smoothstep(-0.65, 0.65, d));
   if (stock > 0.5) {
     if (abs(p.y - 296.) < 0.65 && d > 4.) color = vec3(178.);
@@ -181,7 +186,7 @@ const template: TemplateModule = {
       stock: { value: Number(stock) }, heights: { value: new THREE.Vector4(...series.heights) },
       atlas: { value: atlas }, amountShadow: { value: font.shadow ?? true },
       digits: { value: digits }, count: { value: 0 },
-      pitch: { value: 0 }, frame: { value: 0 }, wash: { value: 0 },
+      pitch: { value: 0 }, frame: { value: 0 }, wash: { value: 0 }, halo: { value: 0 },
       stroke: { value: new THREE.Vector3() }, face: { value: new THREE.Vector3() },
     };
     const geometry = new THREE.PlaneGeometry(stage.width / unit, stage.height / unit);
@@ -228,6 +233,7 @@ const template: TemplateModule = {
         uniforms.frame.value = f;
         uniforms.opacity.value = pose.alpha;
         uniforms.wash.value = pose.wash;
+        uniforms.halo.value = pose.halo;
         if (stock) {
           const line = stockAt(f, values);
           const segment = Math.min(2, Math.floor(line.edge));

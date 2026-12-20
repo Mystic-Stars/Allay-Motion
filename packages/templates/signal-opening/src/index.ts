@@ -2,7 +2,7 @@ import type { FontStyle, SetupContext, TemplateModule } from '@allay/template-sd
 import { bool, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { GLSL_COMPOSITE, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
-import { CUES, SEG, entry, lineWidth, sample } from './layout';
+import { CUES, SEG, advance, entry, inkSize, sample } from './layout';
 
 // 以半个字体像素为一格。红通道是笔画，绿、蓝通道逐列保存该字的起落时刻。
 function buildLine(ctx: SetupContext, text: string, font: FontStyle, title: boolean) {
@@ -19,12 +19,11 @@ function buildLine(ctx: SetupContext, text: string, font: FontStyle, title: bool
     const bitmap = ctx.text.rasterize({ text: char, font, cells: 2, size: 2 });
     const x = cursor;
     const first = bitmap.data.indexOf(1);
-    cursor += bitmap.width;
+    cursor += advance(bitmap.width, !char.trim(), spread);
     if (first < 0) return null;
     const { start, end } = entry(rank++, count);
     top = Math.min(top, Math.floor(first / bitmap.width));
     bottom = Math.max(bottom, Math.floor(bitmap.data.lastIndexOf(1) / bitmap.width) + 1);
-    cursor += spread ? spread - 1 : 0;
     for (let i = first; i < bitmap.data.length; i++) {
       if (bitmap.data[i]) right = Math.max(right, x + i % bitmap.width + 1 + spread);
     }
@@ -91,7 +90,8 @@ const template: TemplateModule = {
         time.value = f;
         second.value = state.second;
         letters.value = line.texture;
-        size.value.set(lineWidth(line.width, state.width, state.second ? 130 : 62), state.height);
+        const ink = inkSize(line.width, state);
+        size.value.set(ink.width, ink.height);
         wipe.value.set(state.edge, state.softness);
       },
       dispose() {
@@ -128,11 +128,13 @@ float mask(vec2 p) {
     vec2 beat = texelFetch(letters, ivec2(column, 0), 0).gb * 25.5;
     float progress = clamp((time - beat.x) / max(.1, beat.y - beat.x), 0., 1.);
     uv.y -= .82 * pow(1. - progress, 2.4);
-    if (p.y > 20. || time < beat.x - .15) return 0.;
+    if (p.y > 20. || beat.y == 0. || time < beat.x - .15) return 0.;
   }
   vec2 q = uv * vec2(dim) - .5;
   ivec2 i = ivec2(floor(q));
-  vec2 k = smoothstep(vec2(.18), vec2(.82), fract(q));
+  // 固定约一输出像素的过渡宽度，避免放大后的方角被线性过滤磨圆。
+  vec2 halfPixel = clamp(.62 * fwidth(p) * vec2(dim) / size, vec2(.04), vec2(.5));
+  vec2 k = smoothstep(.5 - halfPixel, .5 + halfPixel, fract(q));
   return mix(mix(texel(i, dim), texel(i + ivec2(1,0), dim), k.x),
              mix(texel(i + ivec2(0,1), dim), texel(i + ivec2(1), dim), k.x), k.y);
 }
@@ -144,7 +146,7 @@ void main() {
   vec2 p = (vUv - .5) * view * vec2(1., -1.);
   p.x += .5 + (italic ? .22 * p.y : 0.);
   vec2 screen = 2. * vUv - 1.;
-  float shade = 1. + .09 * screen.y - .6 * smoothstep(.95, 1.45, length(screen));
+  float shade = 1. + .09 * screen.y - .66 * smoothstep(.94, 1.43, length(screen));
   vec4 layer = solidBackdrop ? vec4(backdropColor * shade, 1.) : vec4(0.);
   if (size.x > 0. && all(lessThan(abs(p), size * .5 + 12.))) {
     float a = mask(p);

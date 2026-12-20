@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { frameCount } from '../../packages/engine/src/frames';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
@@ -21,7 +22,7 @@ it('T-TPL-C297-2 失色和外移分开计算，不整体淡出', () => {
   expect(pose(110, 33).visible).toBe(true);
 });
 
-it('T-TPL-C297-3 两种语言加载两组预设，参数可保存，默认 113 帧', () => {
+it('T-TPL-C297-3 两种语言加载两组预设，参数可保存，默认 113 个间隔并含透明尾帧', () => {
   for (const locale of ['zh-CN', 'en']) {
     const [a, b] = manifest.presets!.map(p => applyPreset(manifest.params!, p, { locale }));
     expect(a).not.toEqual(b);
@@ -50,4 +51,19 @@ it('T-TPL-C297-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C297-5 末帧残片保留完整快门，新增透明帧不改变两片的坠落速度', () => {
+  const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(params.inDuration), Number(params.hold), Number(params.outDuration));
+  expect(frameCount(win.duration, 60)).toBe(114);
+  for (const [f, y] of [[82,123],[98,194],[108,291],[110,318],[111,336],[112,357]] as const) {
+    const p = pose(refFrameAt(f / 60, win, SEG), 33);
+    expect(p.y).toBeCloseTo(y);
+    expect(p.visible).toBe(true);
+  }
+  expect(pose(112.49, 33).visible).toBe(true);
+  expect(pose(112.51, 33).visible).toBe(false);
+  expect(pose(.49, 33).visible).toBe(false);
+  expect(pose(82, 33).shake).toBe(15);
 });

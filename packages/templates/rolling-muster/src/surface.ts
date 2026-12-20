@@ -29,8 +29,8 @@ export function hangingFrame(s: Stage, plate: Node) {
     void main() {
       vec2 p = screen * vec2(190., 65.) - vec2(2.);
       vec2 t = vec2(p.x, p.y - .0034 * (p.x - 55.));
-      float tag = max(box(t, vec4(52.,11.9,181.25,49.45)),
-                  max(box(t, vec4(52.,14.,183.4,47.35)), box(t, vec4(52.,16.,185.4,45.3))));
+      float tag = max(box(t, vec4(52.,11.9,181.55,49.45)),
+                  max(box(t, vec4(52.,14.,183.4,47.35)), box(t, vec4(52.,16.,185.92,45.3))));
       float c = 2.;
       c = mix(c, 84., max(box(t, vec4(53.,14.,181.25,47.35)), box(t, vec4(53.,16.,183.4,45.3))));
       c = mix(c, 196., max(box(t, vec4(53.,14.,179.25,44.65)), box(t, vec4(53.,14.,181.25,42.6))));
@@ -53,12 +53,12 @@ export function slider(s: Stage, rail: Node) {
   const track = s.plane(rail, 232, 33, 0, COVERAGE + `
     void main() {
       vec2 p = screen * vec2(232.,33.) - vec2(2.);
-      float a = box(p, vec4(0.,0.,227.35,28.55));
-      float c = mix(57., 253., box(p, vec4(0.,2.04,225.27,28.55)));
+      float a = box(p, vec4(0.,0.,227.35,28.72));
+      float c = mix(57., 253., box(p, vec4(0.,2.04,225.27,28.72)));
       c = mix(c, 137., box(p, vec4(2.05,2.04,225.27,26.48)));
       gl_FragColor = gray(c, a);
     }`, {});
-  track.position.set(319.25, -252.92, 0);
+  track.position.set(319.29, -253.05, 0);
   track.renderOrder = 2;
   const grip = s.plane(rail, 32, 28, 0, COVERAGE + `
     void main() {
@@ -72,7 +72,7 @@ export function slider(s: Stage, rail: Node) {
       gl_FragColor = gray(c, box(p, vec4(0.,0.,28.55,24.48)));
     }`, {});
   grip.renderOrder = 3;
-  grip.position.y = -252.57;
+  grip.position.y = -252.85;
   return grip;
 }
 
@@ -170,8 +170,8 @@ export function rosterFrame(ctx: SetupContext, s: Stage, page: Node) {
       vec3 color = mix(vec3(linearGray(c)), field, inside * inside);
       for (int i = 0; i < 6; i++) {
         float x = 319.55 + (float(i) - 2.5) * pitch;
-        color = mix(color, vec3(linearGray(89.)), box(p, vec4(x-3.45,134.76,x+3.5,182.12)));
-        color = mix(color, vec3(linearGray(250.)), box(p, vec4(x,134.76,x+3.5,182.12)));
+        color = mix(color, vec3(linearGray(89.)), box(p, vec4(x-3.45,134.21,x+3.5,182.03)));
+        color = mix(color, vec3(linearGray(250.)), box(p, vec4(x,134.21,x+3.5,182.03)));
       }
       gl_FragColor = vec4(color, 1. - pow(1. - body, 1.8));
     }`, {

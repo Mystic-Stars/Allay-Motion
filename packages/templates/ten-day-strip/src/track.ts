@@ -8,6 +8,13 @@ export const DELAYS = [0, 1, 3, 5, 7, 13, 20] as const;
 export const FRONT = DELAYS.length - 1;
 export const HEIGHT = 198;
 export const AXIS = 82.67;
+export const RINGS = { pitch: 21.48, halfWidth: 2.96, top: -6.55, bottom: 9.56 };
+
+// 用纸边速度估计翻页时的纵向拖影，静止段精确退回单次采样。
+export function pageTravel(f: number, index: number) {
+  const start = pagePose(f - .25, index), end = pagePose(f + .25, index);
+  return { height: end.height - start.height, flare: end.flare - start.flare };
+}
 
 // 同一动作在各层依次出现。量纸边而非投影下沿，快落地时按运动模糊的中心取值。
 const BOTTOM: Keys = [

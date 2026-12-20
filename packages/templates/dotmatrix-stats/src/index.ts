@@ -1,7 +1,7 @@
 // C287 点阵属性带（docs/templates/dotmatrix-stats.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { recipeClock } from '../../_lib/src/recipe-grid';
-import { CUES, SEG, heading, letterScale, noteDrift, noteOffset, pose, rankStrokes, stripeEdges } from './layout';
+import { CUES, SEG, exposureRadius, staffPosition, heading, letterScale, noteDrift, noteOffset, pose, rankStrokes, stripeEdges } from './layout';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { recipePiece } from '../../_lib/src/recipe-grid';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
@@ -20,6 +20,24 @@ void main(){
   float vignette=1.-.495*fade.x-.435*fade.y+.29*fade.x*fade.y;
   gl_FragColor=vec4(dark*(light?vec3(1.73,1.,2.23):vec3(1.))*vignette,1.);
 
+  #include <colorspace_fragment>
+}`;
+// 法杖的头部和握柄来自同一张重锤物品贴图，按亮度分区着色，透明像素保持透明。
+const staff = `
+varying vec2 vUv;
+uniform sampler2D item;
+uniform vec3 tint;
+void main() {
+  vec2 p=(vUv-.5)*vec2(232.,318.);
+  float top=smoothstep(14.,39.,p.y);
+  vec2 q=p/vec2(mix(112.,202.,top),210.);
+  vec2 uv=vec2(q.x+q.y,q.y-q.x)*.70710678+.5;
+  if(any(greaterThan(abs(uv-.5),vec2(.5)))) discard;
+  vec4 texel=texture2D(item,uv);
+  if(texel.a<.01) discard;
+  float lum=dot(texel.rgb,vec3(.21,.72,.07));
+  vec3 dye=mix(vec3(.63,.28,.13),tint,top);
+  gl_FragColor=vec4(mix(texel.rgb,lum*dye*1.44,.8),texel.a);
   #include <colorspace_fragment>
 }`;
 const template: TemplateModule = {
@@ -92,7 +110,22 @@ const template: TemplateModule = {
     bg.mesh.position.z = -800;
     own.push(bg);
     bg.material.depthTest = true;
-    const piece = await recipePiece(ctx, gui, 'item', -153, 8, 234, 0, undefined, 'model');
+    const mace = params.item === 'minecraft:mace'
+      ? await ctx.resources.texture('minecraft:item/mace', { optional: true }) : null;
+    const piece = mace ? null : await recipePiece(ctx, gui, 'item', -153, 8, 234, 0, undefined, 'model');
+    let prop: InstanceType<typeof THREE.Mesh> | null = null;
+    if (mace) {
+      const geometry = new THREE.PlaneGeometry(232, 318);
+      const material = new THREE.ShaderMaterial({
+        uniforms: { item: { value: mace }, tint: tint('ink') }, transparent: true, depthWrite: false,
+        vertexShader: `varying vec2 vUv;
+        void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: staff,
+      });
+      prop = new THREE.Mesh(geometry, material);
+      gui.root.add(prop);
+      own.push(geometry, material);
+    }
     const tile = gui.quads(1, null, 10);
     own.push(tile);
     tile.rect(0, 11, -130, 86, 19);
@@ -140,7 +173,7 @@ const template: TemplateModule = {
         }) : null;
         if (heavy) own.push(heavy);
         const t = heavy ?? ctx.text.create({
-          text, size: 1.96, align: 'center', font: info, color: '#FBF4FF'
+          text, size: defaultInfo ? 1.83 : 1.96, align: 'center', font: info, color: '#FBF4FF'
         });
         return {
           t,
@@ -182,21 +215,26 @@ const template: TemplateModule = {
         gui.root.visible = visible;
         bg.mesh.visible = visible;
         centre.value.set(p.cx, p.cy);
-        // 快门后半段不得在停留末帧提前挖孔。
-        b.value = frame > SEG.outStart + 1e-6 ? p.hole : 0;
+        b.value = exposureRadius(f, frame);
         holeCenter.value.set(p.holeX, p.holeY);
         tile.object.position.x = p.tagX - 331;
         rank.object.position.x = defaultRarity ? p.tagX - 320 : p.tagX + 43 - 320;
         tile.setOpacity(p.tag);
         // 底牌淡入时深色字已经挖空，不能和底牌再次叠乘同一个透明度。
         rank.setOpacity(Math.min(1, p.tag * 6));
-        const shard = params.item === 'minecraft:amethyst_shard';
-        piece.holder.position.set(p.x - 320, 180 - p.y, 0);
-        const roll = shard ? 1.06 : .99 + .05 * Math.sin(f * .045);
-        piece.holder.rotation.set(.13, -.21, roll, 'ZXY');
-        piece.pose(1);
-        if (shard) piece.holder.scale.set(1.218, 1.16, 1);
-        else piece.holder.scale.x = .9;
+        if (prop) {
+          const at = staffPosition(f);
+          prop.position.set(at.x - 320, 180 - at.y, 0);
+          prop.rotation.z = at.angle;
+        }
+        if (piece) {
+          const shard = params.item === 'minecraft:amethyst_shard';
+          piece.holder.position.set(p.x - 320, 180 - p.y, 0);
+          piece.holder.rotation.set(.13, -.21, shard ? 1.06 : .99 + .05 * Math.sin(f * .045), 'ZXY');
+          piece.pose(1);
+          if (shard) piece.holder.scale.set(1.218, 1.16, 1);
+          else piece.holder.scale.x = .9;
+        }
         for (const {
           i,
           glyphs, origins, defaultInfo,
@@ -214,7 +252,7 @@ const template: TemplateModule = {
             if (defaultInfo) t.object.position.x = origins[j]! + noteDrift(f, i, k);
             t.object.position.y = i < 2 ? 47 - i * 61.5 + 24 * k - (custom ? 0 : 3.5) : -64.5 - (i - 2) * 30.5 + 7 * k;
             t.object.visible = k > 0;
-            t.object.scale.set(sx * k, k, 1);
+            t.object.scale.set(sx * k, k * (defaultInfo ? 1.03 : 1), 1);
           }
         }
       },

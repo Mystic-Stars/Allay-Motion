@@ -3,7 +3,7 @@ import { coverUv, loadImage } from '../../_lib/src/channel-image';
 import { fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { armorOf } from '../../_lib/src/controls/armor';
 import { showcase } from '../../_lib/src/showcase';
-import { CUES, inspect, pose, SEG, vertical } from './layout';
+import { CUES, inspect, matOpacity, pose, SEG, vertical } from './layout';
 import { mask, paper, rules } from './paper';
 
 function headArmor(id: string): PlayerArmor {
@@ -62,12 +62,12 @@ const template: TemplateModule = {
     const columns = s.group(0, 0, 115);
     const line = { value: 0 }, tag = { value: 0 }, border = { value: 0 }, note = { value: 0 };
     const divider = { value: 0 }, outline = { value: 0 }, picture = { value: 0 };
-    const photoOffset = { value: 0 }, button = { value: 0 };
+    const photoOffset = { value: 0 }, matAlpha = { value: 0 }, button = { value: 0 };
     const image = await loadImage(ctx, params.picture);
     const [u, v, r, b] = coverUv(image?.aspect ?? 1, 190 / 134);
     const ink = rgbOf(params.ink, '#111012');
     const overlay = s.plane(columns, 640, 360, 0, rules, {
-      line, tag, border, note, picture, photoOffset, button, rules: divider, outline,
+      line, tag, border, note, picture, photoOffset, button, matAlpha, rules: divider, outline,
       ink: color('ink', ink), loaded: { value: !!image }, image: { value: image?.texture ?? null },
       startUv: { value: new THREE.Vector2(u, v) }, deltaUv: { value: new THREE.Vector2(r - u, b - v) },
     });
@@ -144,6 +144,8 @@ const template: TemplateModule = {
         body.position.set(q.x - 180, 180 - q.foot, 0);
         waist.rotation.z = q.lean * Math.PI / 180;
         body.rotation.x = .108;
+        // 保留皮肤和头盔的立体厚度，收窄正投影视图中角色的横向跨度。
+        body.scale.x = .94;
         player?.setPose({
           bodyYaw: q.yaw, headYaw: -5, headPitch: 1,
           parts: {
@@ -159,6 +161,7 @@ const template: TemplateModule = {
         border.value = p.border;
         note.value = p.note;
         picture.value = p.picture;
+        matAlpha.value = matOpacity(f);
         button.value = p.button;
         photoOffset.value = p.photoOffset;
         serial.holder.position.x = serial.x + p.serialOffset;

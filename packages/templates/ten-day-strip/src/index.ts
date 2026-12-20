@@ -18,7 +18,7 @@ function heading(ctx: SetupContext, scale: number) {
   for (const part of spaced ? Array.from(text) : [text]) {
     if (!part) continue;
     if (part === ' ') {
-      x += 11.5;
+      x += 10.5;
       continue;
     }
     const options = { text: part, font: { ...font, shadow: false }, size };
@@ -94,7 +94,7 @@ const template: TemplateModule = {
         const pose = pagePose(f, FRONT);
         front.visible = pose.visible;
         if (!front.visible) return;
-        place(title, pose, -149.7, 30, 9);
+        place(title, pose, -149.7, 30.4, 9);
         cells.forEach(({ x, y, icon, number }, i) => {
           place(number.object, pose, (i % 5 - 2) * 57.73 + 25.3, i < 5 ? 111 : 167.67, 90);
           const k = stampScale(f, i, limit);

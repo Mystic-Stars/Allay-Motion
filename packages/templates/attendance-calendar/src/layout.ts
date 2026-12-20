@@ -39,6 +39,19 @@ export function pageAt(f: number, index: number) {
   return { height, flare, scale: lerpKeys(SCALE, f), visible };
 }
 
+// 前五页的装订轴与正页不同。第 6、12 帧背页环顶比原实拍低约 6 像素，
+// 下沿仅低约 2 像素。轴和高度各自补偿，避免平移时重复增加下沿位移。
+export function paperAt(f: number, index: number) {
+  const page = pageAt(f, index);
+  if (index === FRONT) return { ...page, axis: AXIS };
+  const shift = lerpKeys([[2, 6.4], [6, 6], [12, 5.8], [18, 5.3], [28, 5.1]], f);
+  const travel = Math.min(1, page.height / 25);
+  return {
+    ...page, axis: AXIS + shift,
+    height: Math.max(0, page.height - (shift - 2) * travel),
+  };
+}
+
 // 消失点在画面中心。纸张左偏 10.5 像素，翻向镜头时下沿进一步左移。
 export function project(page: ReturnType<typeof pageAt>, x: number, y: number) {
   const v = (y - AXIS) / HEIGHT;

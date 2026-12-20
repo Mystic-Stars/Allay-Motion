@@ -1,7 +1,7 @@
 import type { SetupContext } from '@allay/template-sdk';
-import { bool, fontOf, rgbOf } from '../../_lib/src/gui-kit';
+import { bool, fontOf, num, rgbOf } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
-import { CUES, SEG } from './layout';
+import { CUES, portraitTone, SEG } from './layout';
 
 type Node = InstanceType<SetupContext['THREE']['Object3D']>;
 
@@ -90,17 +90,18 @@ export function roster(ctx: SetupContext) {
       rect(x - 35.4, 163.45, 70.8, 71.7, '#898989');
       rect(x - 35.4, 163.45, 67.1, 3.7, '#343434');
       rect(x - 35.4, 167.15, 3.7, 64.3, '#343434');
-      rect(x - 31.7, 231.45, 67.1, 3.7, white);
-      rect(x + 31.7, 167.15, 3.7, 64.3, white);
+      rect(x - 31.7, 231.78, 67.1, 3.9, white);
+      rect(x + 31.95, 167.45, 3.45, 64.33, white);
     }
     q.commit();
   }
 
-  function label(parent: Node, text: string, y: number, size: number, width: number, color: string) {
+  function label(parent: Node, text: string, y: number, size: number, width: number, color: string, x = 0) {
     if (!text.trim()) return;
     const font = fontOf(params.font);
-    const holder = s.group(-0.75, y, 110, parent);
+    const holder = s.group(x, y, 110, parent);
     holder.scale.x = 0.945;
+    holder.scale.y = 0.977;
     function line(fill: string, dx: number, dy: number, z: number) {
       const label = ctx.text.create({
         text, font: { ...font, shadow: false }, size, align: 'center', color: fill,
@@ -113,7 +114,33 @@ export function roster(ctx: SetupContext) {
     line('#FFFFFF', 0, 0, 1);
   }
 
-  async function head(parent: Node, key: string, x: number, depth: number) {
+  // 在独立材质上做显示色域的调色，相同的宽臂默认皮肤也能辨认新人交接。
+  function toneHead(root: Node, tone: number | null) {
+    const strength = num(params.portraitTone, 1);
+    if (strength <= 0) return;
+    const target = new THREE.Vector3();
+    if (tone !== null) target.set(tone >> 16, (tone >> 8) & 255, tone & 255).multiplyScalar(1 / 255);
+    root.traverse(part => {
+      if (!(part instanceof THREE.Mesh) || !(part.material instanceof THREE.ShaderMaterial)) return;
+      const source = part.material;
+      const material = s.keep(source.clone());
+      material.uniforms = { ...source.uniforms, portrait: { value: target },
+        amount: { value: strength }, neutral: { value: tone === null } };
+      material.fragmentShader = 'uniform vec3 portrait; uniform float amount; uniform bool neutral;\n' +
+        source.fragmentShader.replace('#include <colorspace_fragment>', `
+          vec3 src = sRGBTransferOETF(gl_FragColor).rgb;
+          float gray = dot(src,vec3(0.299,0.587,0.114));
+          vec3 natural = src*vec3(0.72,0.77,0.76)+vec3(0.142,0.13,0.136);
+          vec3 dyed = portrait+(gray-0.39)*0.78+(src-vec3(gray))*0.16;
+          vec3 result = mix(src,clamp(neutral ? natural : dyed,0.,1.),amount);
+          gl_FragColor = sRGBTransferEOTF(vec4(result,gl_FragColor.a));
+          #include <colorspace_fragment>
+        `);
+      part.material = material;
+    });
+  }
+
+  async function head(parent: Node, key: string, x: number, depth: number, team: number, seat: number) {
     const skin = params[key];
     const model = skin && typeof skin === 'object' && !Array.isArray(skin) ? skin : null;
     const chosen = model?.model === 'slim' ? 'slim' : 'wide';
@@ -125,6 +152,9 @@ export function roster(ctx: SetupContext) {
     });
     const group = s.group(x - 2.05, FACE_Y, depth, parent);
     if (skull) {
+      if (model?.source !== 'user' && chosen === 'wide') {
+        toneHead(skull.object, portraitTone(team, seat, key === 'skin'));
+      }
       const shadow = s.keep(s.quads(1, null, 1));
       shadow.rect(0, 2.2 - FACE_SIZE / 2, 2.2 - FACE_SIZE / 2, FACE_SIZE, FACE_SIZE);
       shadow.color(0, '#444444');

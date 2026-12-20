@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.item-rain",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "掉落物阵雨",
     "en": "Item rain"
@@ -69,8 +69,8 @@
         "en": "Density"
       },
       "hint": {
-        "zh-CN": "1 时一秒落 60 件（同屏约 20 件）",
-        "en": "At 1, 60 items fall per second (about 20 on screen)"
+        "zh-CN": "1 使用逐件测出的落点和时间，调低减少件数，调高增加件数",
+        "en": "1 follows the measured drops. Lower values thin the shower and higher values add drops."
       },
       "group": "content",
       "default": 1,
@@ -188,6 +188,18 @@
       "max": 3
     },
     {
+      "key": "tail",
+      "type": "duration",
+      "label": {
+        "zh-CN": "透明片尾",
+        "en": "Transparent tail"
+      },
+      "group": "timing",
+      "default": 0.3823333333333333,
+      "min": 0,
+      "max": 3
+    },
+    {
       "key": "sound",
       "type": "sound",
       "label": {
@@ -195,8 +207,8 @@
         "en": "Appear sound"
       },
       "hint": {
-        "zh-CN": "每件出现时各响一次",
-        "en": "Plays once as each item appears"
+        "zh-CN": "开始下落时响一次",
+        "en": "Plays once when the shower starts"
       },
       "group": "sound",
       "default": "minecraft:entity.item.pickup"
@@ -237,6 +249,13 @@
         "label": {
           "zh-CN": "退出",
           "en": "Out"
+        }
+      },
+      {
+        "param": "tail",
+        "label": {
+          "zh-CN": "透明片尾",
+          "en": "Transparent tail"
         }
       }
     ]

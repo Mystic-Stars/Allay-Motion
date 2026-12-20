@@ -56,3 +56,22 @@ it('T-TPL-C258-4 调时后分界和声音事件仍能逆向定位', () => {
     expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   }
 });
+
+it('T-TPL-C258-7 变半径弧幕按中线与两侧的弦同时开合，暖光在弓梢到位后才照足', () => {
+  for (const [f, y, side, expected] of [[7, 167, 240, 237], [10, 92, 280, 172],
+    [15, 16, 240, 64], [267, 25, 240, 74], [271, 101, 240, 160], [277, 316, 120, 340]] as const) {
+    const p = lamps(f, 30, true);
+    expect(Math.abs(p.edge - y)).toBeLessThan(1);
+    const chord = p.centerY - Math.sqrt((p.centerY - p.edge) ** 2 - side ** 2);
+    expect(Math.abs(chord - expected)).toBeLessThan(1);
+  }
+  expect(lamps(280, 30, true).edge).toBeLessThan(360);
+  expect(lamps(281, 30, true).edge).toBeGreaterThan(360);
+  expect(lamps(20, 30, true)).toMatchObject({ fall: 103, size: 152, power: .13 + (.24 - .13) * 5 / 9 });
+  expect(lamps(64, 30, true)).toMatchObject({ fall: 0, size: 185 });
+  expect(lamps(80, 30, true).power).toBe(1);
+  for (const f of [124, 135, 140, 156, 135]) {
+    const p = lamps(f, 30, true);
+    expect(p.first + p.second).toBeCloseTo(1, 12);
+  }
+});

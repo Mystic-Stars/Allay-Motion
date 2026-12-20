@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { CUES, SEG, entry, lineWidth, sample } from '../../packages/templates/signal-opening/src/layout';
+import { CUES, SEG, advance, entry, inkSize, lineWidth, sample } from '../../packages/templates/signal-opening/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/signal-opening/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -66,5 +66,20 @@ describe('T-TPL-C244 失真开场题', () => {
       headline: 'MINESHAFT', subtitle: 'This is', ink: '#92FF58',
       font: { family: 'minecraft:default' },
     });
+  });
+
+  it('T-TPL-C244-5 单独栅格化的空格恢复词间距，切题后单独修正边界', () => {
+    const cells = [12, 12, 4, 12, 2, 4, 10].reduce((x, w, i) => x + advance(w, i === 4, 0), 0);
+    expect(cells).toBe(62);
+    expect(advance(2, true, 0)).toBe(8);
+    expect(advance(12, true, 0)).toBe(12);
+    expect(advance(12, false, 4)).toBe(15);
+    expect(inkSize(cells, sample(28)).width).toBe(147);
+    expect(inkSize(cells, sample(52)).width).toBe(158);
+    expect(inkSize(130, sample(53))).toEqual({ width: 269, height: 34.5 });
+    expect(inkSize(130, sample(108))).toEqual({ width: 395, height: 42 });
+    expect(inkSize(0, sample(108)).width).toBe(0);
+    expect(sample(127).edge).toBeGreaterThan(122);
+    expect(sample(128).edge + sample(128).softness).toBeLessThan(122);
   });
 });

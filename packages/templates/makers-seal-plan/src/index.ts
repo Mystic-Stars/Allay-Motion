@@ -3,8 +3,8 @@ import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { trackedItem } from '../../_lib/src/item-track';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import {
-  abilityTypeAt, BODY, CORNER, cornerAt, CUES, GRID, GUARD_OFFSET, guardAt, HEAD, headingScaleAt, ICON_START, iconPopAt, irisAt, ITEM_UNIT, loreTypeAt,
-  page1ShiftAt, page2ShiftAt, page3OffsetAt, ratingOf, SEG, SLOT_START, slotPopAt, statBarAt, statTypeAt, SUN, sunAt, tiltAt, widthAt,
+  abilityTypeAt, BODY, CORNER, cornerAt, CUES, GRID, bladeAt, haloAt, HEAD, headingScaleAt, ICON_START, iconPopAt, irisAt, ITEM_UNIT, loreTypeAt,
+  page1ShiftAt, page2ShiftAt, page3OffsetAt, ratingOf, SEG, SLOT_START, slotPopAt, statBarAt, statTypeAt, SUN, sunAt,
 } from './layout';
 
 // 舞台坐标换成参考单位（1920×1080 铺满，原点在中心，y 向下）
@@ -20,6 +20,7 @@ const CIRCLES = /* glsl */ `
 uniform vec2 uSun;
 uniform float uSunR;
 uniform float uIris;
+uniform float uHalo;
 uniform float uAA;
 varying vec2 vP;
 `;
@@ -59,7 +60,7 @@ void main() {
   float ds = length(vP - uSun);
   float softness = min(25.0, uSunR * 0.17);
   float sun = uSunR > 0.0 ? 1.0 - smoothstep(-softness, softness, ds - uSunR - 5.0) : 0.0;
-  float inIris = uIris > 0.0 ? clamp(0.5 - (ds - uIris) / uAA, 0.0, 1.0) : 0.0;
+  float inIris = uHalo > 0.0 ? clamp(0.5 - (ds - uHalo) / uAA, 0.0, 1.0) : 0.0;
   float a = max(sun, inIris);
   if (a <= 0.0) discard;
   float cloud = fbm(p / vec2(185.0, 142.0));
@@ -95,10 +96,10 @@ void main() {
     trunk += fork + band(t.x - t.y * 0.045, 7.0 + 0.024 * max(t.y, 0.0), 17.0) * smoothstep(-20.0, 34.0, t.y);
   }
   float roof = smoothstep(436.0, 539.0, q.y + 127.0 * blk(vec2(q.x / 86.0, 1.0))) * (1.0 - smoothstep(705.0, 772.0, q.y));
-  c -= vec3(0.103, 0.099, 0.006) * woods * (0.39 * min(1.6, trunk) + 0.49 * smoothstep(0.37, 0.9, branches) + 0.29 * roof);
+  c -= vec3(0.103, 0.099, 0.006) * woods * (0.61 * min(1.6, trunk) + 0.68 * smoothstep(0.37, 0.9, branches) + 0.39 * roof);
   c -= vec3(0.075, 0.048, 0.009) * roof * (0.16 + 0.68 * blk(q / vec2(104.0, 80.0))) * (1.0 - left);
   // 横梁下方是两段错开的红色阴影。路面整体比屋脊偏暖。
-  c -= vec3(0.046, 0.012, 0.008) * band(q.y - 723.0, 24.0, 28.0) * smoothstep(500.0, 765.0, q.x);
+  c -= vec3(0.046, 0.051, 0.008) * band(q.y - 723.0, 24.0, 28.0) * smoothstep(500.0, 765.0, q.x);
   c += vec3(0.017, 0.089, 0.01) * smoothstep(730.0, 861.0, p.y) * (1.0 - left);
   c -= vec3(0.036, 0.152, 0.022) * softRect(q, vec2(1850.0, 984.0), vec2(220.0, 54.0), 42.0);
   c += vec3(0.103, 0.092, 0.063) * (mottled * 0.45 + cloud - 0.52) * (0.22 + 0.78 * horizon);
@@ -117,6 +118,9 @@ void main() {
   c = mix(c, vec3(0.944, 0.803, 0.411), min(1.0, glow * haze));
   c += vec3(0.12, 0.14, 0.19) * exp(-max(ds - uSunR, 0.0) / 38.0);
   c -= vec3(0.112, 0.108, 0.082) * softRect(q, vec2(1462.0, 186.0), vec2(67.0, 54.0), 60.0);
+  // 夕照下沿比上沿暖，路面在日轮下方有一道横向散光。
+  c += vec3(.048,.082,.015) * softRect(q,vec2(1320.,871.),vec2(330.,61.),114.);
+  c -= vec3(.059,.044,.003) * softRect(q,vec2(1745.,665.),vec2(126.,97.),81.);
   c = mix(clamp(c, 0.0, 1.0), vec3(1.0), sun);
   // 圆窗外只有太阳
   c = mix(vec3(1.0), c, inIris);
@@ -237,7 +241,7 @@ const template: TemplateModule = {
     const keep = <T extends { dispose(): void }>(x: T) => (own.push(x), x);
 
     // ---- 背景和圆窗遮罩（舞台坐标，铺满） ----
-    const circles = { uScale: { value: cover }, uSun: { value: new THREE.Vector2(SUN.x, SUN.y) }, uSunR: { value: 0 }, uIris: { value: 0 }, uAA: { value: 1 / (cover * stage.pixelScale) } };
+    const circles = { uScale: { value: cover }, uSun: { value: new THREE.Vector2(SUN.x, SUN.y) }, uSunR: { value: 0 }, uIris: { value: 0 }, uHalo: { value: 0 }, uAA: { value: 1 / (cover * stage.pixelScale) } };
     const sheet = keep(new THREE.PlaneGeometry(stage.width, stage.height));
     const backdrop = new THREE.Mesh(sheet, keep(new THREE.ShaderMaterial({ uniforms: circles, vertexShader: VERTEX, fragmentShader: BACKDROP, transparent: true, depthWrite: false, depthTest: false })));
     backdrop.position.z = -2000;
@@ -251,7 +255,7 @@ const template: TemplateModule = {
     // ---- 物品 ----
     const id = str(params.result, 'minecraft:netherite_sword').trim();
     const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
-    const item = handle ? keep(trackedItem(ctx, handle, { spriteTilt: 45, unit: ITEM_UNIT * fit, thickness: 2, shadow: 0, restYaw: 30 })) : null;
+    const item = handle ? keep(trackedItem(ctx, handle, { spriteTilt: 45, unit: ITEM_UNIT * fit, thickness: 1.35, shadow: 0, restYaw: 30 })) : null;
 
     // ---- 文字行 ----
     type Line = { mesh: InstanceType<typeof THREE.Mesh>; cuts: number[]; drop: number; uniforms: { uCut: { value: number }; uReveal: { value: number }; uOpacity: { value: number } } };
@@ -430,7 +434,7 @@ const template: TemplateModule = {
     const titleFit = Math.min(1, (HEAD.w - 40) / Math.max(1, titleW));
     let titleX = HEAD.x + (HEAD.w - titleW * titleFit) / 2 + 12;
     for (const letter of title) {
-      gui.put(letter.object, titleX + letter.width * titleFit / 2, HEAD.y + 119, 120);
+      gui.put(letter.object, titleX + letter.width * titleFit / 2, HEAD.y + 125, 120);
       titleX += letter.width * titleFit;
     }
 
@@ -453,7 +457,7 @@ const template: TemplateModule = {
     gui.root.add(page2);
     // 参考片第 250 帧：每段字比属性页大（一个字约 14 像素宽），左边起 30，三段第一行中线相隔 137、行距 36.5
     const abilities = [1, 2, 3].map((i) => {
-      const scaleX = i === 3 ? 0.61 : 0.648;
+      const scaleX = i === 3 ? 0.61 : 0.621;
       return wrap(str(params[`ability${i}`], ''), params.font, 3.75, BODY.w - 40, scaleX).slice(0, 3).map((t) => makeLine(t, params.font, 3.75, white, bodyClip, scaleX));
     });
     const abilityY = [BODY.y + 46, BODY.y + 182, BODY.y + 319];
@@ -474,7 +478,7 @@ const template: TemplateModule = {
       if (!h) return null;
       const holder = new THREE.Group();
       const icon = h.single({ view: 'gui', glint: false });
-      icon.scale.setScalar(84);
+      icon.scale.setScalar(102);
       holder.add(icon);
       holder.position.set(BODY.x + 80 + (i - 1) * 112, -(BODY.y + 447), 10);
       page2.add(holder);
@@ -522,16 +526,16 @@ const template: TemplateModule = {
       update(t) {
         const { f, frame, visible } = clock.sample(t);
         circles.uSunR.value = sunAt(f);
-        circles.uIris.value = irisAt(f);
+        circles.uIris.value = frame < 12 ? 0 : irisAt(f);
+        circles.uHalo.value = haloAt(f);
         const on = visible && (circles.uSunR.value > 0 || circles.uIris.value > 0);
         backdrop.visible = on;
         mask.visible = on;
         gui.root.visible = on && circles.uIris.value > 0;
 
         if (item) {
-          const g = guardAt(f), tilt = tiltAt(f), r = (tilt * Math.PI) / 180;
-          const cx = g.x + Math.sin(r) * GUARD_OFFSET * ITEM_UNIT, cy = g.y - Math.cos(r) * GUARD_OFFSET * ITEM_UNIT;
-          item.update({ x: cx * fit, y: -cy * fit, scale: on && f >= 12 ? 1 : 0, tilt, width: widthAt(f) });
+          const blade = bladeAt(f);
+          item.update({ ...blade, x: blade.x * fit, y: -blade.y * fit, scale: on && frame >= 12 ? 1 : 0 });
         }
 
         title.forEach((letter, i) => {

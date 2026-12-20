@@ -16,10 +16,20 @@ f60、115、175 人物转身时可见头侧和手臂厚度，采用公开 `playe
 
 人物和地面投影共用“显示头盔”（`helmet`）与“头盔物品”（`helmetItem`）的解析结果。在 640×360 设计坐标下，戴盔时保留原来宽 66 像素的扁八角帽檐。关闭开关或选到非头盔物品时，头部投影改为横截面宽 42 像素的方头轮廓，随身体倾斜并与肩部相接。
 
-插画默认空槽，用户图片按 190:134 居中裁切并转灰度。替代物按原片衣服与盘面的色差提取扫描带，另标出头饰和插画内区，保留按钮、界面及投影。叶形水印省略。
+插画参数默认留空，未选图时显示中性灰底纸，用户图片按 190:134 居中裁切并转灰度。替代物按原片衣服与盘面的色差提取扫描带，另标出头饰和插画内区，保留按钮、界面及投影。叶形水印省略。
 
-draft1 多一帧，入场晚一帧。未扣替代物的全片 RGB 平均误差 15.02079，最大 20.52254。f60 原盘 y100 的蓝通道约 110，实拍约 131，f175 双手偏向脸内侧，脚底右移约 24 像素。fix1 校正圆幕、盘色、动作和信息区，待主控复拍核对。仍需区分替换皮肤、帽形、插画空槽和实际布局误差。
+早期草稿记录（与下方 r1 分开）。draft1 多一帧，入场晚一帧。未扣替代物的全片 RGB 平均误差 15.02079，最大 20.52254。f60 原盘 y100 的蓝通道约 110，实拍约 131，f175 双手偏向脸内侧，脚底右移约 24 像素。fix1 校正圆幕、盘色、动作和信息区，待主控复拍核对。仍需区分替换皮肤、帽形、插画空槽和实际布局误差。
 
 ## English
 
 The 300-frame title opens through a circular aperture. A rigged player waves in front of a printed gradient disc. The shallow preset changes the viewing angle. The helmet, skin, font, text, illustration, colors and audio are editable. Turning off Show helmet or selecting a non-helmet item replaces the wide brim in the ground shadow with a narrower, square head silhouette. Imported artwork is cropped to the rounded grayscale frame. A new capture is pending.
+
+## 2026-12-19 真实资源 r1 逐帧返修
+
+以下均为返修前实测。英文默认参数，原版资源 26.2，60 fps，640×360。按解码序号逐帧把 r1 直通透明度合成到参考首帧棋盘，不扣除替换物或水印。共比较 300 帧，整幅 RGB MAE 均值 12.819，最高 16.892（f40）。f175 整幅 15.299，固定区 x49–100、y74–169 为 4.690。返修后还没有实拍，不能据此判断达标。
+
+f60 外圆已覆盖全画面，内盘在 y150 的左右界两边均为 x36–319。原片伸手最右约 x264，r1 到 x281。f175 另一侧手臂也过伸。f60 右栏空图位置 (522,185) 附近的红通道中值，原片约 149，r1 为 234。f289 原片外圆 x104–247，r1 为 x105–246。
+
+保留原有半径锚点、头盔开关和图片裁切，细调 f260、289、290 外圆。收拢身体朝向和抬臂，修正脚底轨迹与 f282–287 的淡出。调整纸面、方点和双色盘。未选图时以独立淡入淡出的中性灰纸保留右栏层次，不载入插图。复拍需核对 f60、115、175 的手势、投影和按钮。定制皮肤、斗笠与原插画缺失，仍使用用户可换的玩家、头盔和图片槽。
+
+The aperture, hand reach and foot positions were adjusted. An empty picture slot now shows neutral gray paper. No source artwork is included. Check the new pose and shadow in a fresh capture.

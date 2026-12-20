@@ -78,10 +78,10 @@ export function labels(ctx: SetupContext, stage: Stage, page: Node) {
     if (!digits.has(text)) {
       digits.set(text, lettering(ctx, text, font, 67, 125, text.length === 1 ? 58 : 125));
       const shadow = stage.group(0, 0, 0, page);
-      if (!font.shadow && !font.outline) digits.get(text)?.(shadow, '#212121', 368, 199.5, 2, true);
+      if (!font.shadow && !font.outline) digits.get(text)?.(shadow, '#212121', 366.5, 199.5, 2, true);
       shadows.set(text, shadow);
     }
-    digits.get(text)?.(face, value.color, 365, 196.5, 3, true);
+    digits.get(text)?.(face, value.color, 363.5, 196.5, 3, true);
     return { face, text };
   });
   return (frame: number, joined: boolean) => {

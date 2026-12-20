@@ -7,7 +7,7 @@ import { applyPreset, defaultParams, parseManifest, sanitizeParams, type SetupCo
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/mosaic-countdown/src/index';
-import { beatAt, blockInk, digitAt, dotAt, finishAt, finishInk, PARTICLES, pixel, SEG, streakAt } from '../../packages/templates/mosaic-countdown/src/layout';
+import { beatAt, blockInk, digitAt, dotAt, exposureAt, finishAt, finishInk, PARTICLES, pixel, SEG, streakAt } from '../../packages/templates/mosaic-countdown/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/mosaic-countdown/manifest.json'), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -126,4 +126,18 @@ describe('T-TPL-C286 点阵倒计时', () => {
       expect(refFrameAt(timeAtRef(f, changed, SEG), changed, SEG)).toBeCloseTo(f);
     }
   });
+});
+
+it('T-TPL-C286-9 三拍首笔、末拍上冲和星芒曝光互不提前', () => {
+  for (const [i, start] of [5, 84, 160].entries()) {
+    expect(digitAt(start - 1, i, 3).scale).toBe(0);
+    expect(digitAt(start, i, 3).alpha).toBeCloseTo(i ? .59 : 1);
+    expect(digitAt(start + 3, i, 3).alpha).toBe(1);
+  }
+  expect(digitAt(65, 0, 3).x).toBeCloseTo(-7.73);
+  expect(finishAt(240).alpha).toBe(0);
+  expect(finishAt(241).alpha).toBe(1);
+  expect(exposureAt(301)).toMatchObject({ wash: 0, lift: 6 });
+  expect(exposureAt(302).wash).toBeCloseTo(.16);
+  expect([323, 325, 327, 328].map(f => exposureAt(f).tail)).toEqual([.84, .48, .22, 0]);
 });

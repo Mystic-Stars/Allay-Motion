@@ -1,9 +1,19 @@
 // C196，参考片 165，坐标按 640 × 360 量取。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 75, outStart: 321, outEnd: 350 };
+export const SEG = { inStart: 1, inEnd: 75, outStart: 321, outEnd: 349 };
 export const CUES = [16, 40, 50, 58, 117, 318];
-export const noteAt = (f: number, index: number) => Math.min(1, Math.max(0, (f - 156 - 58 * index) / 42));
+// 首行向右排出，第二行在首行尚未结束前从小字长到原高。
+export function noteAt(f: number, index: number) {
+  return lerpKeys([[0, 0], [4, .12], [9, .31], [14, .51], [24, .76], [30, .91], [42, 1]], f - 156 - 58 * index);
+}
+
+export function photoHeights(f: number) {
+  return {
+    rear: lerpKeys([[107, 181], [110, 192], [115, 201], [120, 187], [125, 185], [132, 181], [145, 178]], f),
+    front: lerpKeys([[120, 179], [132, 188], [137, 181], [145, 179], [165, 178]], f)
+  };
+}
 export function pose(f: number) {
   // 首幕以 x=385 的上沿、x=395 的下沿为基点。仰角随升降改变。
   const top = lerpKeys([
@@ -41,6 +51,6 @@ export function pose(f: number) {
   const front = lerpKeys([[121, -124], [125, -41], [130, 52], [137, 94], [145, 116], [155, 127], [169, 136]], f);
   const back = lerpKeys([[106, -139], [112, -32], [117, 55], [120, 91], [127, 118], [137, 145], [152, 162], [170, 167]], f);
   const panel = lerpKeys([[127, 861], [132, 796], [134, 779], [136, 705], [138, 658], [139, 633], [141, 590], [143, 558], [145, 538], [150, 504], [156, 483], [162, 471], [174, 460], [186, 459]], f);
-  const angle = lerpKeys([[123, -0.54], [130, -0.19], [137, -0.07], [145, -0.02], [156, 0.05], [170, 0.09]], f) + 0.012 * Math.sin((f - 162) * 0.103);
+  const angle = lerpKeys([[123, -.54], [130, -.19], [137, -.07], [145, -.02], [156, .05], [170, .088]], f);
   return { top, slope, bottom, baseline, outline, iris, front, back, panel, angle };
 }

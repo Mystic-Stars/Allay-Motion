@@ -78,3 +78,15 @@ describe('T-TPL-C145 公会铸牌', () => {
     expect(exitScale(SEG.outEnd)).toBe(0);
   });
 });
+
+it('T-TPL-C145-5 首帧余量不后移翻字、蓝字和收尾', () => {
+  const d = refDurations(SEG);
+  const w = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+  expect(w.duration * 60).toBeCloseTo(179);
+  for (const frame of [1, 11, 16, 18, 20, 26, 47, 155, 173, 176, 177]) {
+    expect(refFrameAt(frame / 60, w, SEG)).toBeCloseTo(frame, 8);
+  }
+  expect(pose(3, 2, 8).unfold).toBeCloseTo(371 - 490 / 16 - 320);
+  expect(exitScale(177)).toBeCloseTo(.07);
+  expect(exitScale(178)).toBe(0);
+});

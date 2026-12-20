@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.trade-ticket",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "村庄交易票",
     "en": "Trade Ticket"
@@ -100,6 +100,20 @@
       },
       "group": "content",
       "default": "minecraft:potion"
+    },
+    {
+      "key": "tintPotion",
+      "type": "boolean",
+      "label": { "zh-CN": "药液染色", "en": "Tint potion liquid" },
+      "group": "look",
+      "default": true
+    },
+    {
+      "key": "potionColor",
+      "type": "color",
+      "label": { "zh-CN": "药液底色", "en": "Potion base color" },
+      "group": "look",
+      "default": "#A41578"
     },
     {
       "key": "resultQty",

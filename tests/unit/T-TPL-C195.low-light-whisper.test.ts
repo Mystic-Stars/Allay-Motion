@@ -18,7 +18,7 @@ const defs = manifest.params!;
 const defaults = defaultParams(defs);
 const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
 const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
-const events = [2, 9, 15, 20, 22, 35, 38, 105, 210, 314, 401, 402, 407, 413];
+const events = [2, 3, 4, 6, 8, 9, 10, 12, 14, 15, 20, 22, 35, 38, 60, 105, 210, 314, 394, 401, 402, 407, 413, 415, 416];
 
 // 只构造公开场景，取实际的可见性、着色器参数和提示时刻，不创建 WebGL 上下文。
 async function mount(changes: ParamValues = {}, fps = 60, width = 1920, height = 1080) {
@@ -77,11 +77,14 @@ describe('T-TPL-C195 暗处低语', () => {
     const holds = [105, 210, 314].map(f => sample(f));
     for (const pose of holds) expect(pose).toMatchObject({ rise: 1, tear: 0, scale: 1, fade: 1 });
     expect(new Set(holds.map(pose => pose.drift)).size).toBe(3);
-    expect(sample(402).fade).toBe(1);
+    expect(sample(401).fade).toBe(1);
+    expect(sample(402).fade).toBe(14 / 15);
     expect(sample(407).tear).toBe(1);
     expect(sample(407).fade).toBeGreaterThan(0);
     expect(sample(407).fade).toBeLessThan(1);
-    expect(sample(413).fade).toBe(0);
+    expect(sample(413).fade).toBe(3 / 15);
+    expect(sample(415).fade).toBe(1 / 15);
+    expect(sample(416).fade).toBe(0);
   });
   it('T-TPL-C195-3 两套预设从入口直取 0–419，每帧对应参考片同号帧', async () => {
     for (const preset of manifest.presets!) {
@@ -95,8 +98,13 @@ describe('T-TPL-C195 暗处低语', () => {
         expect(timeAtRef(f, win, SEG)).toBeCloseTo(t, 12);
         expect(refFrameAt(t, win, SEG)).toBeCloseTo(f, 10);
         const state = at(t);
-        expect(state.visible, `默认第 ${f} 帧`).toBe(f > 2 && f < 413);
+        expect(state.visible, `默认第 ${f} 帧`).toBe(f > 2 && f < 416);
         expect(state.drift).toBeCloseTo(f / 48, 10);
+        expect(state.fade).toBe(f <= 401 ? 1 : f >= 416 ? 0 : (416 - f) / 15);
+        const poses = uniforms.poses!.value as Float32Array;
+        for (const [lane, first] of [3, 4, 6, 8, 10, 12].entries()) {
+          expect(poses[lane * 4 + 3]).toBe(f >= first ? 1 : 0);
+        }
       }
       expect(cue).toHaveBeenCalledTimes(1);
       expect(cue).toHaveBeenCalledWith(defaults.sound, expect.closeTo(15 / 60, 12), { gain: .3 });
@@ -119,7 +127,7 @@ describe('T-TPL-C195 暗处低语', () => {
         expect(refFrameAt(t, win, SEG)).toBeCloseTo(f, 10);
         const state = at(t);
         const expected = sample(f);
-        expect(state.visible, `${fps} fps 第 ${f} 帧，反算 ${refFrameAt(t, win, SEG)}`).toBe(f > 2 && f < 413);
+        expect(state.visible, `${fps} fps 第 ${f} 帧，反算 ${refFrameAt(t, win, SEG)}`).toBe(f > 2 && f < 416);
         for (const k of ['rise', 'tear', 'scale', 'fade', 'drift'] as const) {
           expect(state[k]).toBeCloseTo(expected[k], 10);
         }
@@ -141,10 +149,13 @@ describe('T-TPL-C195 暗处低语', () => {
     const texture = main.uniforms.letters!.value as InstanceType<typeof THREE.DataTexture>;
     const { width, height, data } = texture.image;
     if (!(data instanceof Uint8Array)) throw new Error('缺少斜刷墨迹');
+    // 把六条纹理行映回同一坐标系，避免把行距算进字高。
+    expect(height % 6).toBe(0);
+    const row = height / 6;
     let left = width, right = 0, top = height, bottom = 0;
     for (let i = 0; i < width * height; i++) {
       if (data[i * 4 + 1]! < 128) continue;
-      const x = i % width, y = Math.floor(i / width);
+      const x = i % width, y = Math.floor(i / width) % row;
       left = Math.min(left, x);
       right = Math.max(right, x);
       top = Math.min(top, y);
@@ -153,7 +164,7 @@ describe('T-TPL-C195 暗处低语', () => {
     expect(Math.abs(right - left + 1 - 366)).toBeLessThan(6);
     expect(Math.abs((left + right + 1 - width) / 2)).toBeLessThan(4);
     expect(bottom - top).toBeGreaterThan(100);
-    expect(Math.min(left, width - right - 1, top, height - bottom - 1)).toBeGreaterThan(20);
+    expect(Math.min(left, width - right - 1, top, row - bottom - 1)).toBeGreaterThan(20);
     main.instance.dispose?.();
     const long = await mount({ line: 'W'.repeat(39) + 'T', sound: null });
     expect(long.uniforms.lineWidth!.value).toBe(540);
@@ -177,5 +188,71 @@ describe('T-TPL-C195 暗处低语', () => {
     const blank = await mount({ line: '  ' });
     expect(blank.at(210 / 60).visible).toBe(false);
     expect(blank.scene.children).toHaveLength(0);
+  });
+  it('T-TPL-C195-6 黑带右起横扫，逐字错峰弹起，回拖可重现毛边和字位', async () => {
+    const { at, uniforms, instance } = await mount();
+    function read(f: number) {
+      at(f / 60);
+      return {
+        front: uniforms.front!.value as number,
+        poses: Array.from(uniforms.poses!.value as Float32Array),
+        edges: Array.from(uniforms.edges!.value as Float32Array),
+      };
+    }
+    expect(Array.from({ length: 11 }, (_, i) => read(i + 3).front))
+      .toEqual([634, 604, 553, 463, 354, 265, 189, 134, 93, 52, 18]);
+    expect(read(14).front).toBeLessThan(0);
+    const entry = read(8);
+    // 以 W 的静止横坐标 187、字面基准高 168 为锚点，核对真正送给着色器的变换。
+    expect(320 + entry.poses[0]! - 133 * entry.poses[2]!).toBeCloseTo(210, 3);
+    expect(168 + entry.poses[1]!).toBeCloseTo(162, 0);
+    expect(read(15).poses[2]).toBeCloseTo(1.248, 5);
+    expect(read(15).poses[22]).toBeCloseTo(.64, 2);
+    expect(read(24).poses[22]).toBeCloseTo(1.24749, 5);
+    expect(read(30).poses[2]).toBeCloseTo(.93, 5);
+    const hold = read(210);
+    expect(read(105).edges).not.toEqual(hold.edges);
+    expect(read(314).edges).not.toEqual(hold.edges);
+    expect(hold.poses).toEqual(Array.from({ length: 6 }, () => [0, 0, 1, 1]).flat());
+    for (const f of [105, 210, 314, 394, 401, 407, 415]) {
+      const { edges, poses } = read(f);
+      expect(poses).toEqual(hold.poses);
+      expect(edges).toHaveLength(130);
+      for (let i = 0; i < edges.length; i += 2) {
+        expect(edges[i]).toBeGreaterThan(54);
+        expect(edges[i]).toBeLessThan(100);
+        expect(edges[i + 1]).toBeGreaterThan(250);
+        expect(edges[i + 1]).toBeLessThan(305);
+      }
+    }
+    expect(read(8)).toEqual(entry);
+    expect(read(210)).toEqual(hold);
+    instance.dispose?.();
+  });
+
+  it('T-TPL-C195-7 暗光由各字的墨迹生成，关阴影不改变笔画', async () => {
+    const lit = await mount();
+    const unlit = await mount({ font: { family: 'embedded:default', shadow: false } });
+    const map = (target: typeof lit) =>
+      (target.uniforms.letters!.value as InstanceType<typeof THREE.DataTexture>).image;
+    const { width, height, data } = map(lit);
+    const off = map(unlit).data;
+    if (!(data instanceof Uint8Array && off instanceof Uint8Array)) throw new Error('缺少斜刷墨迹');
+    const rowSize = width * height / 6;
+    for (let lane = 0; lane < 6; lane++) {
+      let ink = 0, halo = 0, changed = 0, disabled = 0;
+      for (let j = lane * rowSize * 4; j < (lane + 1) * rowSize * 4; j += 4) {
+        if (data[j + 1]! > 127) ink++;
+        if (data[j + 1] === 0 && data[j + 2]! > 12) halo++;
+        if (data[j] !== off[j] || data[j + 1] !== off[j + 1]) changed++;
+        disabled += off[j + 2]!;
+      }
+      expect(ink).toBeGreaterThan(800);
+      expect(halo).toBeGreaterThan(ink);
+      expect(changed).toBe(0);
+      expect(disabled).toBe(0);
+    }
+    lit.instance.dispose?.();
+    unlit.instance.dispose?.();
   });
 });

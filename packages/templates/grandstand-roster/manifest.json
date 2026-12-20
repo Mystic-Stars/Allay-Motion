@@ -519,6 +519,16 @@
       "default": "#FA6F82"
     },
     {
+      "key": "stageLights",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "分席舞台灯",
+        "en": "Individual stage lights"
+      },
+      "group": "look",
+      "default": true
+    },
+    {
       "key": "sparks",
       "type": "boolean",
       "label": {
@@ -560,7 +570,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.38333333333333336,
+      "default": 0.4,
       "min": 0.1,
       "max": 5
     },

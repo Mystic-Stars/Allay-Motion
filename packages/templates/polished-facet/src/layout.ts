@@ -85,6 +85,21 @@ const yaw = track(6);
 const BOUNCE: Keys = [[46, 0], [50, 0.34], [56, 0.8], [63, 0.995], [68, 1], [75, 0.94],
   [85, 0.78], [100, 0.5], [115, 0.27], [130, 0.13], [150, 0.03], [165, 0]];
 
+// 原版羽毛比展品窄。按实拍短轴补偿模型横截面，在投影拟合前完成，避免直接拉长屏幕坐标。
+// 画幅外只看得见羽尖的一段，横向偏差不能靠整件物品的中心推断。
+const SPAN: Keys = [[22, 1], [27, 1], [30, 1.65], [32, 2.05], [35, 1.95], [37, 1.4],
+  [39, 1.1], [62, 1.09], [90, 1.16], [112, 1.22], [180, 1.2], [200, 1.15],
+  [214, 1.06], [222, 1.15], [226, 1.12], [234, 1.08], [241, 1]];
+const TIP_OFFSET: Keys = [[22, -8.5], [24, -6], [26, -4], [29, 0], [236, 0], [238, -2], [241, -7]];
+
+export function sectionAt(f: number) {
+  return {
+    span: lerpKeys(SPAN, f),
+    depth: lerpKeys([[31, 1], [37, 1.17], [39, 1.17], [47, 1], [218, 1], [225, 1.08], [227, 1.08], [233, 1]], f),
+    tip: lerpKeys(TIP_OFFSET, f),
+  };
+}
+
 export function poseAt(t: number, win: Windows, height: number, overshoot: number) {
   const f = refFrameAt(t, win, SEG);
   const x0 = lerpKeys(left, f);
@@ -95,6 +110,7 @@ export function poseAt(t: number, win: Windows, height: number, overshoot: numbe
   const pulse = lerpKeys(BOUNCE, f);
   const scale = (1 + pulse * overshoot) / (1 + pulse * 0.139);
   return {
+    frame: f,
     visible: t > win.in.start && t < win.out.end && f > 21 && f < 242,
     x: ((x0 + x1) / 2 - 320) * unit,
     y: (180 - (y0 + y1) / 2) * unit,

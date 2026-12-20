@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { benchAt, benchPlan, benchSample, buttonColor, COLUMN, ingredientTrack, insertAt, letterAt, patternOf, resultLight } from '../../packages/templates/custom-bench-plan/src/layout';
+import { ARROW_RECTS, pieceFit, benchAt, benchPlan, benchSample, buttonColor, COLUMN, ingredientTrack, insertAt, letterAt, patternOf, resultLight } from '../../packages/templates/custom-bench-plan/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/custom-bench-plan/manifest.json', import.meta.url), 'utf8')));
 const defaults = sanitizeParams(manifest.params!, {});
@@ -173,4 +173,26 @@ it('T-TPL-C241-10 底格与中格先后回弹，非标准图样沿用八帧间�
       expect(insertAt(start + 24, start + 24, start, track).scale).toBe(1);
     }
   }
+});
+
+it('T-TPL-C241-11 推近时格盘对准原片三行格心，箭头保留四级台阶', () => {
+  for (const [frame, rows] of [[60, [148, 203, 258]], [68, [139, 194, 249]]] as const) {
+    const p = at(frame);
+    rows.forEach((expected, i) => {
+      const y = p.top + (111 + (11 + (i - 1) * 44.5) * p.controls - p.rise) * p.scale;
+      expect(Math.abs(y - expected)).toBeLessThan(1);
+    });
+  }
+  const p = at(200);
+  expect(ARROW_RECTS.map(([x]) => Math.round(320 + p.x + (23 + x) * p.scale))).toEqual([326, 342, 346, 350, 354]);
+  expect(ARROW_RECTS.map(rect => rect[3])).toEqual([12, 28, 20, 12, 4]);
+});
+
+it('T-TPL-C241-12 仅标准原料启用附魔和留边补偿，用户选图与通用图样保持原尺寸', () => {
+  expect(pieceFit('top', 'minecraft:diamond')).toMatchObject({ size: 38, y: -1.25, glint: false });
+  expect(pieceFit('middle', 'minecraft:nether_star')).toMatchObject({ x: 2, glint: true });
+  expect(pieceFit('bottom', 'minecraft:stick').glint).toBe(true);
+  expect(pieceFit('result', 'minecraft:packed_ice')).toMatchObject({ size: 35, y: -1.5 });
+  expect(pieceFit('result', 'minecraft:chest').size).toBe(38);
+  expect(pieceFit('other', 'minecraft:stick')).toEqual({ size: 35, x: 0, y: 0, glint: false });
 });

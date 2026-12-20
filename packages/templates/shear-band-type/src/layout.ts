@@ -37,7 +37,7 @@ const fall = [
 
 export function sample(f: number) {
   const drop = lerpKeys(fall, f);
-  return { drop, stretch: 1 + drop / 2050, visible: f >= 2.5 && f < 281.5 };
+  return { drop, stretch: 1 + drop / 3900, visible: f >= 2.5 && f < 281.5 };
 }
 
 /** 自定义长度时在相邻两条实测轨迹间插值，空格只参与排版。 */

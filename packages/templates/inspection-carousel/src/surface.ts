@@ -4,7 +4,7 @@ uniform float radius,aspect,f;
 void main(){
   vec2 p=(screen-.5)*vec2(aspect,1.)*360.;
   // 揭幕圆心在画面下方。退出从中间挖孔，边角最后消失。
-  if(f<357.?length(p-vec2(0.,349.))<radius:length(p)*2.04/length(vec2(aspect,1.))>radius)discard;
+  if(f<357.?length(p-vec2(0.,300.))<radius:length(p)*2.04/length(vec2(aspect,1.))>radius)discard;
   gl_FragColor=vec4(0.);
 }`;
 
@@ -29,7 +29,7 @@ void main(){
   float n=noise(p/13.)+.6*noise(p/7.)-.8;
   float detail=noise(p/vec2(42.,28.))-.5;
   vec2 rough=p+vec2(9.*noise(p/21.),11.*noise(p/16.))-vec2(5.);
-  float sky=161.+48.*glow((p-vec2(382.,55.))/vec2(98.,22.));
+  float sky=161.+35.*glow((p-vec2(382.,55.))/vec2(98.,22.));
   float skyline=54.+5.*cos(p.x*.03)+4.*sin(p.x*.08)+13.*(noise(p/21.)-.5);
   float trees=smoothstep(skyline-5.,skyline+6.,rough.y);
   trees=max(trees,box(rough,vec2(44.,67.),vec2(67.,54.)));
@@ -46,6 +46,7 @@ void main(){
   float blue=mix(sky,horizon,trees);
   blue-=trees*(31.*(1.-smoothstep(28.,199.,p.x))+23.*glow((p-vec2(475.,35.))/vec2(61.,42.)));
   blue-=30.*glow((p-vec2(526.,7.))/vec2(75.,60.));
+  blue-=16.*glow((p-vec2(183.,56.))/vec2(61.,54.));
   blue+=21.*glow((p-vec2(238.,174.))/vec2(114.,85.));
   blue+=17.*glow((p-vec2(408.,148.))/vec2(35.,59.));
   blue-=42.*box(rough,vec2(585.,142.),vec2(67.,39.));
@@ -80,7 +81,16 @@ void main(){
   blue+=(11.*n+6.*detail);
   blue*=1.-.42*smoothstep(192.,363.,abs(p.x-320.));
   blue*=1.-.18*smoothstep(272.,360.,p.y);
-  vec3 c=vec3(.435*blue+1.,.46*blue-10.,blue);
+  // 稳定段的石阶反光延伸到卡名后面。树冠的右侧有一条被暗角压住的天光。
+  blue+=23.*glow((p-vec2(54.,245.))/vec2(103.,171.));
+  blue+=38.*glow((p-vec2(553.,63.))/vec2(72.,17.));
+  blue+=18.*glow((p-vec2(607.,75.))/vec2(45.,94.));
+  blue+=30.*box(block,vec2(337.,304.),vec2(78.,18.));
+  blue+=27.*box(block,vec2(420.,265.),vec2(31.,11.));
+  blue+=15.*glow((p-vec2(311.,317.))/vec2(98.,48.));
+  blue+=17.*glow((p-vec2(555.,343.))/vec2(96.,25.));
+  blue-=19.*glow((p-vec2(582.,215.))/vec2(57.,40.));
+  vec3 c=vec3(.444*blue+1.8,.47*blue-8.,blue);
   c.g+=max(0.,(85.-blue)*.125);
   gl_FragColor=vec4(pow((max(vec3(0.),c)/255.+.055)/1.055,vec3(2.4)),1.);
   #include <colorspace_fragment>
@@ -133,10 +143,27 @@ void main(){
   if(pixel.a<.5)discard;
   float value=dot(pixel.rgb,vec3(.28,.58,.14));
   if(bow)value=pow(value,.49)*1.52;
-  vec3 color=mix(vec3(.002,.006,.025),vec3(.095,.20,.58),smoothstep(.012,.24,value));
-  color=mix(color,vec3(.88,.96,1.),smoothstep(.47,.94,value));
+  vec3 color=mix(vec3(.002,.006,.025),vec3(.105,.17,.82),smoothstep(.012,.24,value));
+  color=mix(color,vec3(.88,.96,1.),smoothstep(.48,.98,value));
   float glint=1.-texture2D(tex,vec2(screen.x-.014,1.-screen.y+.014)).a;
-  color=mix(color,vec3(.94,.99,1.),glint*smoothstep(.09,.35,value));
+  color=mix(color,vec3(.94,.99,1.),glint*smoothstep(.09,.35,value)*.46);
   gl_FragColor=vec4(color,.93);
   #include <colorspace_fragment>
 }`;
+
+// 仅在穿戴模型投影内将原版钻石的青绿色反射调为冷蓝色，保留原材质的高光与暗部。
+export const ARMOR_LIGHT = /* glsl */ `
+uniform vec2 stageSpan;
+uniform float suitX, suitScale;
+vec4 post(vec2 uv) {
+  vec4 s=texture(sceneColor,uv);
+  vec2 p=(uv-.5)*stageSpan-vec2(suitX,0.);
+  if(s.a<.01||any(greaterThan(abs(p),vec2(46.,60.)*suitScale)))return s;
+  vec3 rgb=s.rgb/s.a;
+  float cyan=smoothstep(.012,.105,rgb.g-rgb.r)*smoothstep(.002,.059,rgb.g-rgb.b*.67);
+  float light=clamp(rgb.g,0.,1.);
+  vec3 steel=mix(vec3(.018,.036,.088),vec3(.16,.30,.58),light);
+  steel+=vec3(.33,.46,.46)*light*light;
+  return vec4(mix(rgb,min(vec3(1.),steel),cyan)*s.a,s.a);
+}
+`;

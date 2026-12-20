@@ -10,7 +10,7 @@ import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../..
 import { frameTime } from '../../packages/templates/_lib/src/digit-slots';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { pickupFrames, poseAt, SEG, tallyAt } from '../../packages/templates/stacking-tally/src/layout';
+import { pickupFrames, poseAt, SEG, tallyAt, tallyVisible } from '../../packages/templates/stacking-tally/src/layout';
 
 const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
 const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
@@ -113,9 +113,23 @@ describe('T-TPL-C152 拾物累加', () => {
       expect(material.color.g).toBeCloseTo(poseAt(frame(n)).greenGain);
       expect(layer.object.position.y).toBeCloseTo(poseAt(frame(n)).y);
     }
+    for (const t of [109 - .21875, 109, 109 + .21875, 108 + .21875, 109 - .21875]) {
+      instance.update(t / 60);
+      expect(layer.object.visible).toBe(Math.round(t) === 108);
+    }
     instance.dispose?.();
     expect(layer.dispose).toHaveBeenCalledOnce();
     gem.geometry.dispose();
     material.dispose();
   });
+});
+
+it('T-TPL-C152-7 回缩轮廓、亮部色平衡和末次快门', () => {
+  for (const [f, h] of [[38, 106.1], [45, 110.1], [46, 106.6], [57, 106.3], [62, 109.1]] as const) {
+    const p = poseAt(frame(f));
+    expect(Math.abs(p.scale * p.gemSize / 4 - h)).toBeLessThan(0.6);
+  }
+  expect(poseAt(59).redGain).toBeCloseTo(4.43);
+  expect(poseAt(59).blueGain).toBeCloseTo(1.48);
+  expect([108, 109, 117, 108].map((n) => tallyVisible(frame(n)))).toEqual([true, false, false, true]);
 });

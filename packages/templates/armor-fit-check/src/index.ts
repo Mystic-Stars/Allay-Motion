@@ -1,4 +1,4 @@
-import type { PlayerArmor, TemplateModule } from '@allay/template-sdk';
+import type { PlayerArmor, SetupContext, TemplateModule } from '@allay/template-sdk';
 import { showcase } from '../../_lib/src/showcase';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
@@ -19,30 +19,68 @@ const template: TemplateModule = {
     const banner=group(0,37.5,-88,card);
     const board=group(-2,175.5,-98,card);
     const titleSize={value:new THREE.Vector2(226,89)},backSize={value:new THREE.Vector2(204,235)};
-    const title=plane(banner,1,1,0,header,{size:titleSize,low:{value:.64},checkSize:{value:13.5},ink:{value:new THREE.Color('#323232')}});
+    const title=plane(banner,1,1,0,header,{size:titleSize,low:{value:.64},checkSize:{value:13.5},ink:{value:new THREE.Color('#343434')}});
     const back=plane(board,1,1,0,header,{size:backSize,low:{value:.91},checkSize:{value:13.5},ink:{value:new THREE.Color(str(params.pink,'#F52AE3')).multiplyScalar(1.07)}});
     back.renderOrder=-99;
     title.renderOrder=-90;
     const panel=group(0,167,-50,card);
     plane(panel,114,238,0,column,{bottom}).renderOrder=-50;
     const armor:PlayerArmor={};
+    const metal:PlayerArmor={};
+    // 只在单独的装备实例上调光，材质副本复用资源栈贴图，不改皮肤和其他槽位。
+    function finish(object: InstanceType<SetupContext['THREE']['Object3D']>, leather = false) {
+      const dye = new THREE.Color(str(params.dye, '#CB48BA'));
+      const copies = new Map<InstanceType<typeof THREE.Material>, InstanceType<typeof THREE.Material>>();
+      function copy(source: InstanceType<typeof THREE.Material>) {
+        const existing = copies.get(source);
+        if (existing) return existing;
+        const material = scene.keep(source.clone());
+        if (material instanceof THREE.ShaderMaterial && source instanceof THREE.ShaderMaterial) {
+          material.uniforms = source.uniforms;
+        }
+        const baseKey = source.customProgramCacheKey();
+        material.customProgramCacheKey = () => baseKey + (leather ? '|leatherIcon' : '|darkMetal');
+        material.onBeforeCompile = (shader, renderer) => {
+          source.onBeforeCompile(shader, renderer);
+          shader.uniforms.leatherDye = { value: dye };
+          const light = leather
+            ? 'gl_FragColor.rgb = leatherDye * min(1., gl_FragColor.r * 4.8);'
+            : 'gl_FragColor.rgb *= vec3(.155,.112,.21) + .65 * smoothstep(.03,.16,gl_FragColor.r);';
+          shader.fragmentShader = 'uniform vec3 leatherDye;\n' + shader.fragmentShader.replace(
+            '#include <colorspace_fragment>', light + '\n#include <colorspace_fragment>');
+        };
+        copies.set(source, material);
+        return material;
+      }
+      object.traverse(node => {
+        if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(copy) : copy(node.material);
+      });
+    }
     const icons: InstanceType<typeof THREE.Group>[]=[];
     for(const [i,slot] of SLOTS.entries()){
       if(i>=layers)break;
       const id=str(params[KEYS[i]!],'').trim();
       const piece=wearable(id,slot,str(params.dye,'#CB48BA'));
-      if(piece)armor[slot]=piece;
+      if(piece==='netherite')metal[slot]=piece;
+      else if(piece)armor[slot]=piece;
       const icon=group(0,-65+i*42,26,panel);
       if(slot==='head'&&piece){
         // 第一格能看见盔顶和两侧，使用空头盔模型。其余三格为正对镜头的物品栏图标。
         const helmet=await ctx.resources.player(null,{hideBody:true,armor:{head:typeof piece==='string'?piece:{material:'leather',color:piece.color}},pose:{bodyYaw:44}});
-        helmet.object.scale.setScalar(42);
-        helmet.object.position.y=-71;
+        if(piece==='netherite')finish(helmet.object);
+        helmet.object.scale.setScalar(46);
+        helmet.object.position.y=-77.6;
         icon.rotation.x=.42;
         icon.add(helmet.object);
       }else{
         const item=id?await ctx.resources.item(id,{optional:true}):null;
-        if(item){const mesh=item.single({view:'gui'});mesh.scale.setScalar(41);icon.add(mesh);}
+        if(item){
+          const mesh=item.single({view:'gui'});
+          if(piece==='netherite')finish(mesh);
+          if(typeof piece==='object'&&piece.material==='leather')finish(mesh,true);
+          mesh.scale.setScalar(slot==='chest'?45:42);
+          icon.add(mesh);
+        }
       }
       icons.push(icon);
     }
@@ -56,6 +94,12 @@ const template: TemplateModule = {
     stand.rotation.x=.42;
     player.object.scale.setScalar(100);
     stand.add(player.object);
+    if(Object.keys(metal).length){
+      const shell=await ctx.resources.player(null,{hideBody:true,armor:metal,pose:{bodyYaw:39}});
+      shell.object.scale.copy(player.object.scale);
+      finish(shell.object);
+      stand.add(shell.object);
+    }
     // 背板和装备栏先画完，再在透明队列写遮罩，最后画穿戴模型。
     const reveal={value:320};
     const wipe=plane(root,stage.width/fit,stage.height/fit,350,`
@@ -74,12 +118,14 @@ const template: TemplateModule = {
     const titles=['title','subtitle'].map((key,row)=>{
       const chars=Array.from(str(params[key],'').trim());
       const line=group(0,row?50.8:22.3,170,card);
+      // 头几帧字脚还在装备栏上方，需排在栏底之后、人物遮罩之前。
       const glyphs=chars.map(text=>scene.keep(clipGlyph(ctx,{text,size:2,font:fontOf(params.font),top:'#FB63EB',bottom:str(params.ink,'#F760E7'),cells:2,thicken:2,thickenY:1,shadow:{color:'#070307',offset:1},edgeLight:.1})));
       const total=glyphs.reduce((sum,g)=>sum+g.width+2,0)-2;
       const factor=Math.min(1.55,(row?140:136)/Math.max(1,total));
       let x=-total*.5;
       const glyphData=glyphs.map(g=>{
         const cx=x+g.width/2;
+        g.object.renderOrder=175;
         line.add(g.object); x+=g.width+2;
         return {g,cx};
       });

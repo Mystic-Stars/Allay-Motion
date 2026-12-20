@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { SEG, pose, CUES } from '../../packages/templates/packing-scroll/src/layout';
@@ -28,7 +29,10 @@ it('T-TPL-C306-3 两种语言加载两组预设，参数可保存，默认 271 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(271);
+    const duration = Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration);
+    expect(duration * 60).toBeCloseTo(270, 9);
+    expect(frameCount(duration, 60)).toBe(271);
+    expect(SEG.outEnd).toBe(269);
   }
 });
 
@@ -45,4 +49,15 @@ it('T-TPL-C306-4 变速后三段事件和相邻帧仍可乱序取样', () => {
   const poses = frames.map(sample);
   for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f);
   expect([...frames].reverse().map(sample).reverse()).toEqual(poses);
+});
+
+it('T-TPL-C306-5 两轴逐帧加速，读帧右低左高，合卷后改变倾角再落下', () => {
+  for (const [f, w] of [[34, 94.2], [50,192], [51,215], [52,243], [53,275],
+    [54,306], [55,328], [208,267], [209,232], [210,194], [211,161], [212,138]] as const) {
+    expect(pose(f).outside * 2).toBeCloseTo(w, 5);
+  }
+  expect(pose(120)).toMatchObject({ x: 322, y: 186.5, lean: .018 });
+  expect(pose(130).lean).toBeGreaterThan(pose(120).lean);
+  expect(pose(224).lean).toBeCloseTo(-.029);
+  expect([3,4,257,258].map(f => pose(f).visible)).toEqual([false,true,true,false]);
 });

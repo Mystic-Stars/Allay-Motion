@@ -1,5 +1,5 @@
 import type { TemplateModule } from '@allay/template-sdk';
-import { bool, fontOf, num, str } from '../../_lib/src/gui-kit';
+import { bool, fontOf, num, skinOf, str } from '../../_lib/src/gui-kit';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { showcase } from '../../_lib/src/showcase';
 import { CUES, SEG, shot, slot, STREAKS } from './layout';
@@ -18,17 +18,28 @@ const template: TemplateModule = {
     const tone = { value: new THREE.Vector3(red.r ** .455, red.g ** .455, red.b ** .455) };
     scene.backdrop(stage, { size, frame, tone, light }).renderOrder = -50;
     // 整幅合成后再裁烟边，避免遮罩深度被剪影层误判为玩家。
-    const curtain = ctx.post(wipe, { size, frame, tone, smoke, opacity });
+    const aperture = { value: 0 }, smokeAge = { value: 0 };
+    const curtain = ctx.post(wipe, { size, frame, tone, smoke, opacity, aperture, smokeAge });
     const count = num(params.memberCount, 9);
     const members = [];
     const shine = { value: 0 };
     for (let i = 0; i < count; i++) {
-      const skin = params[`skin${i + 1}`];
-      const player = await ctx.resources.player(
-        skin && typeof skin === 'object' && !Array.isArray(skin) && skin.source === 'user' && typeof skin.id === 'string'
-          ? { source: 'user', id: skin.id, model: skin.model === 'slim' ? 'slim' : 'wide' }
-          : skin && typeof skin === 'object' && !Array.isArray(skin) && skin.model === 'slim'
-            ? { source: 'default', model: 'slim' } : null);
+      const skin = skinOf(params[`skin${i + 1}`]);
+      const player = await ctx.resources.player(skin);
+      // 明亮的正面补光只给默认模型，用户皮肤保留原来的灯光。
+      if (!skin && bool(params.stageLights, true)) {
+        const gain = [1.03, 1.31, .75, 1.25, 1.44, 1.12, 1.03, 1.07, 1.27][i] ?? 1;
+        player.object.traverse(part => {
+          if (!(part instanceof THREE.Mesh)) return;
+          for (const mat of Array.isArray(part.material) ? part.material : [part.material]) {
+            if (!(mat instanceof THREE.ShaderMaterial)) continue;
+            const key = mat.uniforms.light0?.value;
+            if (key instanceof THREE.Vector3) key.set(.28, .6, .75);
+            const tint = mat.uniforms.tint?.value;
+            if (tint instanceof THREE.Vector3) tint.set(gain, gain * .945, gain);
+          }
+        });
+      }
       const body = group(0, 0);
       body.add(player.object);
       player.object.scale.setScalar(1 / 1.875);
@@ -81,9 +92,11 @@ const template: TemplateModule = {
         frame.value = f;
         smoke.value = p.smoke;
         opacity.value = p.opacity;
+        aperture.value = p.aperture;
+        smokeAge.value = p.smokeAge;
         curtain.enabled = visible && (f < 13 || p.smoke > 0);
         light.value = p.light;
-        shine.value = .33 * p.color;
+        shine.value = .14 * p.color;
         shade.value = 1 - p.color;
         layer.visible = p.color < 1;
         for (const [i, { body, player, glow, label }] of actors.entries()) {
@@ -91,12 +104,14 @@ const template: TemplateModule = {
           body.visible = glow.visible = at.visible;
           const foot = 180 - at.y - at.height / 2;
           body.position.set(at.x - 320, foot, at.z);
-          body.scale.setScalar(at.height);
+          // 肩宽约为身高的 0.45，脚下窄反射随队员一起落位。
+          body.scale.set(at.height * .9, at.height, at.height);
           const swing = 3 * Math.sin(.054 * f + i * 1.78);
-          player.setPose({ bodyYaw: -at.yaw * .3, headYaw: at.yaw, headPitch: swing,
-            parts: { leftArm: { z: -4, x: swing }, rightArm: { z: 4, x: -swing } } });
+          player.setPose({ bodyYaw: at.yaw * .48, headYaw: at.yaw * .52, headPitch: swing * .55,
+            parts: { leftArm: { z: -1.1, x: swing }, rightArm: { z: 1.1, x: -swing },
+              leftLeg: { z: -1.9 }, rightLeg: { z: 1.9 } } });
           glow.position.set(at.x - 320, foot - at.height * .05, -105);
-          glow.scale.set(at.height * .92, at.height * .45, 1);
+          glow.scale.set(at.height * .55, at.height * .32, 1);
           if (label) {
             label.holder.visible = at.visible && p.color > 0;
             label.holder.position.set(at.x - 320, foot - 7 * p.scale, 94);
@@ -107,13 +122,13 @@ const template: TemplateModule = {
         for (const { holder, row, glyphs, width } of lines) {
           const progress = row ? p.subtitle : p.title;
           const length = row ? Math.min(230, width * .6) : p.titleWidth;
-          holder.position.set((row ? 0 : -6 + p.scale * 4) - length / 2, row ? -127 : 30 + (p.titleWidth - 106) * .23, 99);
-          holder.scale.set(length / width, row ? .5 : p.titleWidth / 132, 1);
+          holder.position.set((row ? 0 : -6 + p.scale * 4) - length / 2, row ? -127 : 30 + (p.titleWidth - 106) * .228, 99);
+          holder.scale.set(length / width, row ? .54 : p.titleWidth / 129, 1);
           for (const [j, g] of glyphs.entries()) {
             const k = Math.min(1, Math.max(0, progress * glyphs.length - j));
             g.object.visible = k > 0;
             g.object.scale.setScalar(k);
-            g.setOpacity(k * (row ? .94 : .64));
+            g.setOpacity(k * (row ? .95 : .47));
           }
         }
         for (const d of dots) {

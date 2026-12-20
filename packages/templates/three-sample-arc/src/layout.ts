@@ -1,6 +1,6 @@
 // C274 三样展弧，参考片 48 的帧号，从零开始。坐标以 640 × 360 左上角为原点。
 import { lerpKeys } from '../../_lib/src/ref-track';
-export const SEG = { inStart: 1, inEnd: 93, outStart: 294, outEnd: 358 };
+export const SEG = { inStart: 1, inEnd: 93, outStart: 294, outEnd: 357 };
 export const CUES = [4, 12, 32, 332] as const;
 
 export function pose(f: number) {
@@ -67,3 +67,15 @@ export function captionPose(f: number, i: number, index: number, count: number) 
     x: i === 1 ? 0 : -5 * lerpKeys([[0, 1], [35, 0]], age)
   };
 }
+
+// 各列的可见包围盒不同。校正放在旋转外层，避免拉伸改变旋转轴。
+export function framing(item: string, i: number, f: number) {
+  if (i === 0 && item === 'minecraft:shears') return { sx: 1.08, sy: 1.49, dx: -1, dy: 5.5 };
+  if (i === 1 && item === 'minecraft:leather_chestplate') {
+    return { sx: 1, sy: 1.044, dx: 1, dy: lerpKeys([[44,8],[60,9],[93,6],[129,6.5],[294,7]], f) };
+  }
+  if (i === 2 && item === 'minecraft:golden_boots') return { sx: .944, sy: 1.412, dx: -2.35, dy: 5.4 };
+  return { sx: 1, sy: 1, dx: 0, dy: 0 };
+}
+
+export const panelVisible = (frame: number) => frame >= 1 - 1e-6 && frame < 345 - 1e-6;

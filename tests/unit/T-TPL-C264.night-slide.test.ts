@@ -61,7 +61,10 @@ it('T-TPL-C264-3 两种语言加载两组预设，参数可保存，默认 300 �
     for (const p of [a!, b!]) {
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), { locale })).toEqual(p);
     }
-    expect(Math.round((Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration)) * 60)).toBe(300);
+    // 输出帧包含 t=0，300 帧对应 299 个间隔。
+    const duration = Number(a!.inDuration) + Number(a!.hold) + Number(a!.outDuration);
+    expect(duration * 60).toBeCloseTo(299, 10);
+    expect(Math.round(duration * 60) + 1).toBe(300);
   }
 });
 
@@ -87,4 +90,20 @@ it('T-TPL-C264-5 题签边框和文字分别对齐，第二排在字牌滑入时
   expect(pose(240)).toMatchObject({ labelWidth: 186, captionY: 55.5 });
   expect(pose(260).labelWidth).toBeCloseTo(190.5);
   expect(letterAt(50, 5)[1]! * pose(50).size + 180).toBeGreaterThan(118);
+});
+
+it('T-TPL-C264-6 末帧在第 299 帧，尾部淡出保持整帧，字宽与纵向起跳分开', () => {
+  const win = overlayWindows(60, 105 / 60, 145 / 60, 49 / 60);
+  expect(SEG.outEnd).toBe(298);
+  for (const f of [3, 18, 31, 135, 250, 276, 285, 288, 289, 299]) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 9);
+  }
+  expect(pose(288.24).alpha).toBe(.025);
+  expect(pose(288.76).alpha).toBe(0);
+  expect(pose(299).alpha).toBe(0);
+  expect(letterAt(27, 5)[2]).toBe(0);
+  expect(letterAt(31, 5)[2]!).toBeGreaterThan(20);
+  expect(letterAt(135, 0)[2]!).toBeCloseTo(43.65, 1);
+  const last = letterAt(135, 4);
+  expect(Math.floor((last[0]! + last[2]!) * pose(135).size + 319.5)).toBe(445);
 });

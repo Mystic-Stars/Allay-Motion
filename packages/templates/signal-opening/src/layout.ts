@@ -42,3 +42,15 @@ export function sample(f: number, frame = f) {
 export function lineWidth(measured: number, target: number, nominal: number) {
   return Math.min(520, target * measured / nominal);
 }
+
+// 单字栅格化时，纯空格只返回占位窄格。恢复四个字体像素的词间进位。
+export function advance(cells: number, whitespace: boolean, spread: number) {
+  return whitespace ? Math.max(8, cells) : cells + Math.max(0, spread - 1);
+}
+
+/** 线性采样会把首末半格的边缘染亮。按设计像素扣掉溢出的覆盖宽度。 */
+export function inkSize(columns: number, state: ReturnType<typeof sample>) {
+  const w = lineWidth(columns, state.width, state.second ? 130 : 62);
+  const trim = state.second ? 1 : 0;
+  return { width: Math.max(0, w - trim), height: state.height - trim * .5 };
+}

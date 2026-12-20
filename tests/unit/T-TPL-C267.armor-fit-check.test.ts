@@ -88,6 +88,8 @@ it('T-TPL-C267-7 公开入口按帧显露护具、两行字与人物，回拖后
   const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
   const scene = new THREE.Scene();
   const player = new THREE.Group();
+  const metal = new THREE.Group();
+  const fittings: PlayerOptions[] = [];
   const icons: InstanceType<typeof THREE.Group>[] = [];
   const cues: number[] = [];
   function icon() {
@@ -100,7 +102,10 @@ it('T-TPL-C267-7 公开入口按帧显露护具、两行字与人物，回拖后
     audio: { cue: (_id: string, t: number) => cues.push(t) },
     text: { rasterize: () => ({ width: 1, height: 1, data: Uint8Array.of(1) }) },
     resources: {
-      player: (_skin: unknown, opts: PlayerOptions) => ({ object: opts.hideBody ? icon() : player }),
+      player: (_skin: unknown, opts: PlayerOptions) => {
+        fittings.push(opts);
+        return { object: !opts.hideBody ? player : opts.armor?.chest ? metal : icon() };
+      },
       item: () => ({ single: icon }),
     },
   } as unknown as SetupContext);
@@ -111,6 +116,16 @@ it('T-TPL-C267-7 公开入口按帧显露护具、两行字与人物，回拖后
     expect(cues).toHaveLength(CUES.length);
     cues.forEach((t, i) => expect(t).toBeCloseTo(CUES[i]! / 60, 12));
     expect(icons).toHaveLength(4);
+    expect(fittings).toEqual([
+      { hideBody: true, armor: { head: 'netherite' }, pose: { bodyYaw: 44 } },
+      { armor: { legs: { material: 'leather', color: '#CB48BA' } }, pose: { bodyYaw: 39 } },
+      { hideBody: true, armor: { head: 'netherite', chest: 'netherite', feet: 'netherite' }, pose: { bodyYaw: 39 } },
+    ]);
+    expect(metal.parent).toBe(player.parent);
+    expect(metal.scale.toArray()).toEqual([100, 100, 100]);
+    expect(metal.scale.toArray()).toEqual(player.scale.toArray());
+    expect(icons[0]!.scale.x).toBe(46);
+    expect(icons[1]!.scale.x).toBe(45);
     const slots = icons.map(obj => obj.parent!);
     const panel = slots[0]!.parent!;
     const stand = player.parent!;

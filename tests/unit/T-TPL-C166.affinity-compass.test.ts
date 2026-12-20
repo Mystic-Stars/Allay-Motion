@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { captionAt, dialAt, HUB, LOCK, meterMode, NEEDLE, openingAt, SEG, slideAt, slotAt, sweepAt, wheelAt } from '../../packages/templates/affinity-compass/src/layout';
+import { captionAt, dialAt, HUB, jewelAt, revealAt, LOCK, meterMode, NEEDLE, openingAt, SEG, slideAt, slotAt, sweepAt, wheelAt } from '../../packages/templates/affinity-compass/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/affinity-compass/manifest.json', import.meta.url), 'utf8')));
 const params = manifest.params!;
@@ -104,4 +104,25 @@ it('T-TPL-C166-7 八框保留各自的倾角，锁定后倒放不跳转', () => 
   }
   expect(angles(226)).toEqual(locked);
   expect(angles(164)).toEqual(locked);
+});
+
+it('T-TPL-C166-8 首个独立格从 f6 出现，f276 保留拖尾，f277 后清空', () => {
+  expect(revealAt(5.49).visible).toBe(false);
+  expect(revealAt(6).visible).toBe(true);
+  expect(revealAt(6).leading).toBeGreaterThan(.05);
+  expect(revealAt(7).leading).toBe(1);
+  for (let f = 7; f <= 43; f++) expect(openingAt(f)).toBeGreaterThan(openingAt(f - 1));
+  expect(openingAt(30)).toBeCloseTo(.97);
+  expect(revealAt(276).visible).toBe(true);
+  for (let f = 277; f <= 286; f++) expect(revealAt(f).visible).toBe(false);
+});
+
+it('T-TPL-C166-9 钻石沿屏幕竖轴伸展，分离外框旋转与物品投影', () => {
+  expect(jewelAt(80)).toEqual({ width: 1, height: 1, x: -0, y: -0 });
+  const pose = jewelAt(226);
+  expect(Math.abs(43 * pose.width - 30)).toBeLessThanOrEqual(1);
+  expect(Math.abs(40 * pose.height - 65)).toBeLessThanOrEqual(1);
+  expect(jewelAt(LOCK)).toEqual(pose);
+  expect(jewelAt(135).height).toBeGreaterThan(1);
+  expect(jewelAt(226)).toEqual(pose);
 });

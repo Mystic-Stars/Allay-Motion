@@ -45,16 +45,19 @@ vec4 surface(vec2 xy) {
   if (max(abs(xy.x), abs(xy.y)) >= 0.5) return vec4(0.0);
   vec4 paint = texture2D(map, xy + 0.5);
   vec2 local = xy * (30.0 / 26.0);
+  // 末次震动先震落外缘的裂纹，内层沿纵向开口。残留裂纹沿用原版贴图的格点。
+  vec2 tile = floor(16.0 * (local + 0.5)) - 7.5;
+  float radius = max(abs(tile.x), abs(tile.y));
+  float delay = mod(tile.x * 3.0 + floor(tile.y * 0.5) * 2.0, 5.0);
   if (fragmentAge >= 0.0) {
-    // 破裂后的头几帧里，留在格内的方片逐列露出中央空隙。
-    vec2 tile = floor(16.0 * (local + 0.5)) - 7.5;
-    float radius = max(abs(tile.x), abs(tile.y));
-    if (radius > 7.5 || radius < 1.3 + fragmentAge * 0.72) return vec4(0.0);
-    float life = 1.8 + mod(5.0 * tile.x + 3.0 * tile.y, 7.0);
-    if (fragmentAge > life) return vec4(0.0);
+    if (radius > 7.5) return vec4(0.0);
+    float slit = abs(tile.x) + max(0.0, abs(tile.y) - 2.5);
+    if (slit < 1.0 + max(0.0, fragmentAge - 3.0) * 0.92) return vec4(0.0);
+    if (fragmentAge > 2.5 + delay - 0.32 * radius) return vec4(0.0);
     paint = vec4(vec3(0.5583), 1.0);
   }
-  if (showCrack > 0.5 && max(abs(local.x), abs(local.y)) < 0.5) {
+  bool loose = fragmentAge >= -1.0 && radius >= 5.5 && delay < 2.0;
+  if (!loose && showCrack > 0.5 && max(abs(local.x), abs(local.y)) < 0.5) {
     vec4 k = texture2D(crack, local + 0.5);
     if (k.a > 0.1) {
       float ink = mix(0.04817, 0.0185, smoothstep(0.08, 0.27, k.r));
@@ -89,10 +92,10 @@ void main() {
   vec4 panel = texture2D(map, vUv);
   if (panel.a < 0.5) discard;
   float d = (vUv.x + 1.0 - vUv.y) * 0.5;
-  float r = (d - center) / 0.093;
+  float r = (d - center) / 0.078;
   float glow = exp(-0.5 * r * r);
   // 黑色轮廓拾取很少的白光，槽内和浅灰斜面更亮。
-  float alpha = mix(0.075, 0.49, smoothstep(0.0, 0.5, panel.r));
+  float alpha = mix(0.044, 0.69, smoothstep(0.0, 0.28, panel.r));
   gl_FragColor = vec4(vec3(1.0), alpha * glow);
 }
 `;

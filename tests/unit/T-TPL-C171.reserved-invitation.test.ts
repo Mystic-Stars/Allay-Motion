@@ -13,6 +13,7 @@ import {
   COUNTS, CUES, FACE, MAIN, ROW_OFFSET, SEG, SLOT_X, disintegrate, faceScale,
   frontY, glintX, gridWidth, mainY, placement, radius, thumbBottom,
 } from '../../packages/templates/reserved-invitation/src/layout';
+import { headingY } from '../../packages/templates/reserved-invitation/src/lettering';
 import { skinOf } from '../../packages/templates/reserved-invitation/src/portraits';
 
 const path = new URL('../../packages/templates/reserved-invitation/manifest.json', import.meta.url);
@@ -265,5 +266,37 @@ describe('T-TPL-C171 预留席入队', () => {
       }
       app.instance.dispose?.();
     }
+  });
+  it('T-TPL-C171-7 标题沿实测基线上下摆动，扫光与队框共用横向中心', async () => {
+    const app = await mount();
+    const poses = app.heading.uLetters!.value as InstanceType<typeof THREE.Vector4>[];
+    for (const [f, first, fourth] of [[170, 43.5, 43.5], [106, 47, 44], [64, 44, 46]] as const) {
+      app.sample(f / 60);
+      expect(poses[14]!.y).toBeCloseTo(first);
+      expect(Math.abs(poses[17]!.y - fourth)).toBeLessThan(.6);
+      expect(poses[15]!.y).toBeCloseTo(headingY(f, 1));
+    }
+    app.sample(140 / 60);
+    expect(app.sheen.position.x + 320).toBeCloseTo(314.04);
+    expect(180 - app.sheen.position.y).toBeCloseTo(mainY(140));
+    const tex = app.heading.uGlyphs!.value as InstanceType<typeof THREE.DataTexture>;
+    const bytes = tex.image.data;
+    if (!(bytes instanceof Uint8Array)) throw new Error('标题缺少字面');
+    const ink = (letter: number, x: number, y: number) => bytes[4 * ((64 + y) * tex.image.width + letter * 64 + x)];
+    expect([ink(1, 53, 19), ink(1, 53, 32), ink(1, 53, 44)]).toEqual([0, 255, 0]);
+    expect([ink(2, 32, 20), ink(2, 32, 37), ink(2, 32, 57)]).toEqual([0, 255, 0]);
+    app.instance.dispose?.();
+  });
+
+  it('T-TPL-C171-8 圆窗按整帧收缩，快门内不切换网格或残留到末尾', async () => {
+    const app = await mount();
+    for (const [f, r] of [[198, 230.4], [201, 88.9], [202, 67.5], [205, 28.2], [208, 9.5]] as const) {
+      for (const dt of [-.24, 0, .24]) {
+        app.sample((f + dt) / 60);
+        expect(app.closing.uRadius!.value).toBe(r);
+      }
+    }
+    for (let f = 193; f <= 213; f++) expect(radius(f)).toBeLessThan(radius(f - 1));
+    app.instance.dispose?.();
   });
 });

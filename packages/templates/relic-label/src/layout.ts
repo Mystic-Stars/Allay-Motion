@@ -6,6 +6,18 @@ export function serialScale(showSerial: boolean) {
   // 偏转后仍按整个图标对角线为编号预留底部空间。
   return showSerial ? 0.61 : 1;
 }
+// 原版剑比参考展品略宽。只修正这一件，换物品和编号模式仍按各自的安全区排版。
+export function exhibitScale(item: string, numbered: boolean) {
+  const fit = serialScale(numbered);
+  return item === 'minecraft:diamond_sword' ? { x: .95 * fit, y: .98 * fit } : { x: fit, y: fit };
+}
+
+export function lineLayout(group: number, row: number) {
+  const dx = [[-.5, -.2], [1.3, 1.1], [1.3, 1.55, -.25]][group]?.[row] ?? 0;
+  const width = [[180, 77], [181, 133], [180, 182, 24]][group]?.[row] ?? 186;
+  const y = [-58.8, -16.85, 27.6][group]! + row * 11.2;
+  return { x: 72 + dx, y, width };
+}
 // 展签左缘不动，右缘随最长一行变化。无编号时保留原片固定灰框。
 export function labelWidth(numbered: boolean, heading: number, body: number) {
   return numbered ? Math.max(154, Math.min(241, Math.ceil(Math.max(heading + 59, body + 48)))) : 241;

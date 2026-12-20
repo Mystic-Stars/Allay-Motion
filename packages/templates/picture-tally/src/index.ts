@@ -1,5 +1,5 @@
 // C148 换图记次 allay.builtin.picture-tally（docs/templates/picture-tally.md）。
-// 一块平面方块贴图从画面下边斜着升上来、摆正停在中心，再反向歪着落下去；贴图每 8 帧换一张、七张轮流，
+// 一块平面方块贴图从画面下边斜着升上来、摆正停在中心，再反向歪着落下去；贴图约每 8 帧换一张、七张轮流，
 // 右下的数量一直往上数。节奏按参考片 127 的帧号逐帧量（见 layout.ts）。
 // 只用公开的模板接口：THREE 和所有辅助函数都从 ctx 拿，只从 template-sdk 做类型导入（04-templates.md 4.9）。
 import type { SetupContext, TemplateInstance, TemplateModule, TextObject } from '@allay/template-sdk';
@@ -23,13 +23,13 @@ const DEFAULT_IMAGES = [
 /** 数量最多几位 */
 const MAX_DIGITS = 4;
 const GLYPHS = '0123456789';
-/** 投影：比贴图四边各大出 50 像素的柔和黑影 */
-const SHADOW_SPREAD = 50;
+/** 投影：比贴图四边各大出 96 像素的柔和黑影 */
+const SHADOW_SPREAD = 96;
 
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { THREE, stage, scene, params } = ctx;
-    const win = overlayWindows(stage.fps, num(params.inDuration, 1.392), num(params.hold, 0.1), num(params.outDuration, 1.483));
+    const win = overlayWindows(stage.fps, num(params.inDuration, 86 / 60), num(params.hold, 0.1), num(params.outDuration, 91 / 60));
     const k = (stage.height / 1080) * num(params.scale, 1);
     const from = Math.max(0, Math.round(num(params.from, 5)));
     const to = Math.max(0, Math.round(num(params.to, 59)));
@@ -43,7 +43,7 @@ const template: TemplateModule = {
     const shadowTex = softRectTexture(ctx, FACE / (FACE + 2 * SHADOW_SPREAD));
     own.push(shadowTex);
     const shadowGeo = new THREE.PlaneGeometry(FACE + 2 * SHADOW_SPREAD, FACE + 2 * SHADOW_SPREAD);
-    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: num(params.shadow, 0.3), depthWrite: false });
+    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: 0.72 * num(params.shadow, 0.3), depthWrite: false });
     own.push(shadowGeo, shadowMat);
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.position.z = -2;
@@ -52,11 +52,28 @@ const template: TemplateModule = {
     // 贴图：每张一块平面，按当前序号只显示一块；缺贴图的那张退回灰色
     const faceGeo = new THREE.PlaneGeometry(FACE, FACE);
     own.push(faceGeo);
+    const shine = { value: -1 };
     const faces: InstanceType<typeof THREE.Mesh>[] = [];
     for (let i = 0; i < count; i++) {
       const id = str(params[`image${i + 1}`], DEFAULT_IMAGES[i] ?? DEFAULT_IMAGES[0]!);
       const tex = id.trim() === '' ? null : await ctx.resources.texture(id, { optional: true });
       const mat = new THREE.MeshBasicMaterial(tex ? { map: tex, transparent: true, alphaTest: 0.1 } : { color: 0x8b8b8b });
+      // 扫光在图片自身坐标内计算，保留资源栈动画的 UV 变换和用户图片的透明度。
+      if (tex) {
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uShine = shine;
+          shader.vertexShader = 'varying vec2 tallyUv;\n' + shader.vertexShader.replace(
+            '#include <uv_vertex>', '#include <uv_vertex>\n tallyUv = uv;',
+          );
+          shader.fragmentShader = 'varying vec2 tallyUv; uniform float uShine;\n' + shader.fragmentShader.replace(
+            '#include <map_fragment>', `#include <map_fragment>
+              float d = (tallyUv.x + 0.72 * tallyUv.y - uShine) / 0.124;
+              float beam = exp(-0.5 * d * d);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), beam * (0.087 + 0.55 * diffuseColor.g));
+            `,
+          );
+        };
+      }
       own.push(mat);
       const mesh = new THREE.Mesh(faceGeo, mat);
       mesh.visible = false;
@@ -103,6 +120,7 @@ const template: TemplateModule = {
         const p = poseAt(t, win, from, to);
         root.visible = p.visible;
         if (!p.visible) return;
+        shine.value = p.shine;
         root.scale.setScalar(k);
         root.position.set(p.x * k, p.y * k, 0);
         root.rotation.z = p.tilt * DEG;

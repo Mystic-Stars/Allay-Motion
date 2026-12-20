@@ -5,6 +5,7 @@ import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../..
 import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { lengthenTail } from '../../packages/templates/suspended-letterboard/src/label';
 import { BOARD, hangingAt, suspension, SEG } from '../../packages/templates/suspended-letterboard/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/suspended-letterboard/manifest.json'), 'utf8')));
@@ -62,4 +63,17 @@ describe('T-TPL-C193 悬挂字牌', () => {
       expect(Math.abs(320 + x + BOARD.width * scale / 2 - right)).toBeLessThan(0.4);
     }
   });
+});
+
+it('T-TPL-C193-5 延伸下伸笔画时保留字形的分叉和末笔，不改资源位图', () => {
+  const raw = { width: 6, height: 8, data: Uint8Array.from({ length: 48 }, (_, i) => i) };
+  const result = lengthenTail(raw);
+  expect(result.height).toBe(9);
+  expect(result.data.slice(0, 30)).toEqual(raw.data.slice(0, 30));
+  expect(result.data.slice(30, 36)).toEqual(raw.data.slice(24, 30));
+  expect(result.data.slice(36)).toEqual(raw.data.slice(30));
+  expect(raw.data).toHaveLength(48);
+  expect(lengthenTail(result)).toBe(result);
+  const custom = { ...raw, width: 8 };
+  expect(lengthenTail(custom)).toBe(custom);
 });

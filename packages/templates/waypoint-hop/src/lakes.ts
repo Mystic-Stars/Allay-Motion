@@ -122,7 +122,7 @@ export function terrainPixels(rng: Rng) {
     let color = meadow ? 0x6e9036 : valley ? 0x86b345 : upland ? 0x71913a : 0x5da431;
     let light = 1 + shade * (meadow ? .16 : .26);
     if (zone === 1) {
-      color = 0xf2e7a5;
+      color = 0xf5eaa8;
       light = 1 + shade * .085;
       // 沙坡的石斑与短崖。
       if (grain < -.65 && block > .63) light *= .74;
@@ -141,7 +141,7 @@ export function terrainPixels(rng: Rng) {
       // 横湖中央有两个相连的深坑，南段深水随河道偏移，出海口重新变浅。
       const basin = Math.min(Math.hypot(x - 286, y - 172) - 8, Math.hypot((x - 300) * .52, y - 175) - 6);
       const channel = Math.abs(x - 240 - 7 * Math.sin((y - 220) * .17));
-      color = 0x274885;
+      color = 0x263f7c;
       light = 1 + .055 * block + .04 * slope;
       if (basin < 1.5 + block) color = basin < -3 ? 0x0c1731 : 0x182d61;
       if (x < 265 && y >= 205) {
@@ -161,14 +161,16 @@ export function terrainPixels(rng: Rng) {
       const sandbank = meadow && x < 246 || x > 360 && y > 253 && block > .47;
       color = sandbank ? 0xe6dfae : x > 360 ? 0x4d703d : 0x92af59;
     } else {
-      const northGrove = x > 149 + 4 * slope && x < 205 + 4 * block && y < 111 - (x - 180) * .2;
+      const northGrove = x > 149 + 4 * slope && x < 193 + 4 * block && y < 111 - (x - 180) * .46;
+      const foothill = x >= 189 && x < 246 && y < 139 + 5 * slope;
       const birch = x < 257 && y > 112 || Math.hypot(x - 317, (y - 226) * .91) < 37;
       const forest = x > 348 && y > 174 || x < 263 && y < 144 || x > 400 && x < 450 && y > 87 || birch;
       if (!meadow && !valley && !upland && (northGrove || forest || slope > .28)) {
         const crown = sample((x + (y & 1)) >> 2, (y + (x & 1)) >> 2);
         const highland = y < 186 && !birch || x > 394 && x < 432 && y > 232 || x < 380 && y > 251;
-        color = northGrove ? 0x197c0b : birch ? 0x4f7e29 : highland ? 0x578c36 : crown > .49 ? 0x218515 : 0x3e8e20;
+        color = northGrove ? 0x197c0b : foothill ? 0x66953d : birch ? 0x4f7e29 : highland ? 0x578c36 : crown > .49 ? 0x218515 : 0x3e8e20;
         light = 1 + .26 * grain + .12 * crown + .16 * block;
+        if (foothill && slope > .4 && grain > .25) color = 0xafd878;
         if (grain > (birch ? .8 : .91) && block > .15) color = birch ? 0xbec395 : 0x92b977;
       }
     }
@@ -185,7 +187,7 @@ export function terrainPixels(rng: Rng) {
     // 东北灰绿断崖在 y108 附近折回，露岩偏向西侧。
     const cliff = Math.abs(x - 465 - (y - 108) ** 2 * .014 - slope * 1.6);
     if (!zone && y >= 86 && y <= 146 && cliff < 19 - Math.abs(y - 116) * .35) {
-      color = cliff < 1.5 && grain > -.6 ? 0x96b5a0 : cliff < 7 ? 0x47684b : 0x52713e;
+      color = cliff < 1.5 && grain > -.6 ? 0x96b5a0 : cliff < 7 ? 0x4f7050 : 0x5e7c43;
     }
     // 左上角沿斜岸进水，南侧石阶在水面上错成三层。
     const dx = x - 149, dy = y - 212;
@@ -260,6 +262,8 @@ export function terrainPixels(rng: Rng) {
 export function lakes(ctx: SetupContext) {
   const map = new ctx.THREE.DataTexture(terrainPixels(ctx.random('lakes')), width, height, ctx.THREE.RGBAFormat);
   map.colorSpace = ctx.THREE.SRGBColorSpace;
+  // 纸面在停留段也有亚像素平移，避免细树冠和溪流整行跳动。用户地图保留自己的采样。
+  map.magFilter = map.minFilter = ctx.THREE.LinearFilter;
   map.needsUpdate = true;
   return map;
 }

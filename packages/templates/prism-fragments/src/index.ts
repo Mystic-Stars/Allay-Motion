@@ -5,7 +5,7 @@ import { overlayWindows } from '../../_lib/src/timing';
 import { cutModel } from './cut';
 import { fracture, SHARDS } from './fracture';
 import { BREAK, bucketPose, sceneUnit, SEG, SHADOW, SIZE } from './layout';
-import { FLIGHT, flightAt } from './motion';
+import { FLIGHT, flightAt, shardScale } from './motion';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -20,13 +20,15 @@ const template: TemplateModule = {
     const item = await ctx.resources.item(str(params.item, 'minecraft:axolotl_bucket'));
     const whole = item.single({ view: 'gui' });
     // 第 60 帧额头、浅灰桶壁、蓝水面与原版的中位色差。保持多层和染色材质的相对明暗。
+    const corrected = new Set<InstanceType<typeof THREE.MeshBasicMaterial>>();
     whole.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       for (const material of materials) {
-        if (material instanceof THREE.MeshBasicMaterial) {
+        if (material instanceof THREE.MeshBasicMaterial && !corrected.has(material)) {
+          corrected.add(material);
           const c = material.color;
-          c.setRGB(c.r * 0.962, c.g * 0.95, c.b * 0.984);
+          c.setRGB(c.r * 0.964, c.g * 0.947, c.b * 0.979);
         }
       }
     });
@@ -67,7 +69,7 @@ const template: TemplateModule = {
 
         const rise = Math.max(0, (pose.y - 150) / 116);
         const offset = Math.max(0, scale - 1) * SIZE * 0.5 * rise;
-        local.object.position.set(pose.x * unit, -(pose.y + offset) * stage.height / 360, 0);
+        local.object.position.set(pose.x * unit, -(pose.y + offset - Math.min(1.7, Math.max(0, (14 - f) * .19))) * stage.height / 360, 0);
         if (soft) {
           local.setEffects({
             ...SHADOW,
@@ -77,11 +79,13 @@ const template: TemplateModule = {
         }
         if (!pose.broken) return;
 
+        const fragmentSize = (size / 24) * (pattern === SHARDS ? shardScale(f) : 1);
         for (const [i, part] of shards.entries()) {
           const state = flightAt(pattern[i]!, i, f, seed, spread);
           const { root, lights } = part;
           root.visible = state.visible;
           if (!root.visible) continue;
+          root.scale.setScalar(fragmentSize);
           root.position.set((state.x - 320) * unit, (180 - state.y) * unit, 0);
           axis.set(Math.cos(state.axis), Math.sin(state.axis), FLIGHT.tilt * Math.sin(2 * state.axis)).normalize();
           root.quaternion.setFromAxisAngle(axis, state.spin);
@@ -95,6 +99,13 @@ const template: TemplateModule = {
         }
       },
       dispose() {
+        // 拆下后即使当前帧已切到主场景，也要释放切出来的几何体和克隆材质。
+        debris.parent?.remove(debris);
+        debris.traverse(o => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.geometry.dispose();
+          for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose();
+        });
         local.dispose();
       },
     };

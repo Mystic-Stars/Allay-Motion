@@ -2,7 +2,7 @@ import type { SetupContext, TemplateModule } from '@allay/template-sdk';
 import { bool, fontOf, num, skinOf, str } from '../../_lib/src/gui-kit';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { showcase } from '../../_lib/src/showcase';
-import { corners, CUES, member, SEG, shot, SPARKS, titleLetter } from './layout';
+import { corners, CUES, KEY_LIGHTS, member, SEG, shot, SPARKS, titleLetter } from './layout';
 import { backdrop, divider, finish, flash, panel, shadow } from './stage';
 
 type Scene = ReturnType<typeof showcase>;
@@ -39,8 +39,8 @@ function lettering(ctx: SetupContext, scene: Scene) {
     const chars = Array.from(segments.segment(text), g => g.segment);
     const weights = isCount && chars.length === 3 ? [29, 23, 17] : chars.map(() => 1);
     const total = weights.reduce((sum, w) => sum + w, 0);
-    const width = (isCount ? 70 : 62) / total;
-    let x = -(isCount ? 35 : 31);
+    const width = (isCount ? 72 : 65) / total;
+    let x = -(isCount ? 35 : 32);
     return chars.map((char, i) => {
       const glyph = scene.keep(clipGlyph(ctx, {
         text: char, size: 2, cells: 2, font: titleFont, top: ink, bottom: ink,
@@ -48,10 +48,10 @@ function lettering(ctx: SetupContext, scene: Scene) {
       }));
       const w = weights[i]! * width;
       const h = isCount ? [33, 26, 20][i] ?? 20 : 21;
-      glyph.object.position.set(x + w / 2, (isCount ? -21 : -14) + h / 2, 2);
+      glyph.object.position.set(x + w / 2, (isCount ? -22.5 : -15.5) + h / 2, 2);
       parent.add(glyph.object);
       x += w;
-      return { glyph, index: i, sx: (w - 1) / glyph.width, sy: h / glyph.height };
+      return { glyph, index: i, sx: (w - .6) / glyph.width, sy: (h + 1) / glyph.height };
     });
   }
   const count = digits(str(params.count, '5/5'), left, true);
@@ -61,10 +61,10 @@ function lettering(ctx: SetupContext, scene: Scene) {
   const names = bounds.slice(1).map((end, i) => {
     const start = bounds[i]!;
     if (i) plane(roster, 1.3, 16, 1, divider, {}).position.x = start;
-    const word = scene.label(roster, `name${i + 1}`, (start + end) / 2, 0, 1.35, end - start - 9, ink, 'center', undefined, 'font');
+    const word = scene.label(roster, `name${i + 1}`, (start + end) / 2, 0, 1.48, end - start - 7, ink, 'center', undefined, 'font');
     return { word, start, end };
   });
-  const caption = scene.label(root, 'caption', 2, 116, 1.17, 97, ink, 'center', undefined, 'font');
+  const caption = scene.label(root, 'caption', 2, 116, 1.34, 97, ink, 'center', undefined, 'font');
   caption.holder.position.z = 270;
   const captionClip = ctx.clip(caption.line.object, { x: 0, y: 0, width: 0, height: 0 });
 
@@ -72,9 +72,9 @@ function lettering(ctx: SetupContext, scene: Scene) {
   const title = Array.from(segments.segment(str(params.title, 'VICTORY')), g => g.segment);
   const glyphs = title.map(text => scene.keep(clipGlyph(ctx, {
     text, size: 2, cells: 2, font: titleFont, top: '#FFFFFF', bottom: '#FFFEF3',
-    thicken: 3, thickenY: 1, bevel: true, wideEdge: true, edgeLight: .7, shadow: null,
+    thicken: 3, thickenY: 2, bevel: true, wideEdge: true, edgeLight: .7, shadow: null,
   })));
-  const gap = .52;
+  const gap = .32;
   const total = Math.max(1, glyphs.reduce((sum, g) => sum + g.width + gap, -gap));
   const height = Math.max(1, ...glyphs.map(g => g.height));
   let x = -total / 2;
@@ -83,7 +83,7 @@ function lettering(ctx: SetupContext, scene: Scene) {
     line.add(glyph.object);
     x += glyph.width + gap;
   }
-  line.scale.x = Math.min(326 / total, 5);
+  line.scale.x = Math.min(329 / total, 5);
 
   return (p: Shot) => {
     const c = corners(p.camera);
@@ -111,7 +111,7 @@ function lettering(ctx: SetupContext, scene: Scene) {
       const pose = titleLetter(p.camera, i * 6 / Math.max(1, glyphs.length - 1));
       glyph.object.position.y = 180 - pose.y;
       glyph.object.visible = pose.scale > 0;
-      glyph.object.scale.set(pose.scale, pose.scale * 50 / height, 1);
+      glyph.object.scale.set(pose.scale, pose.scale * 52 / height, 1);
       glyph.setOpacity(Math.min(1, pose.scale * 1.85));
     }
     roster.position.y = 180 - p.barTop - 16;
@@ -145,11 +145,25 @@ const template: TemplateModule = {
     const radius = { value: 0 };
     const opacity = { value: 0 };
     const smoke = { value: 0 };
-    const post = ctx.post(finish, { size, frame, radius, opacity, light, smoke });
+    const mistAge = { value: 0 };
+    const post = ctx.post(finish, { size, frame, radius, opacity, light, smoke, mistAge });
 
     const players = [];
     for (let i = 1; i <= 5; i++) {
-      const player = await ctx.resources.player(skinOf(params[`skin${i}`]));
+      const skin = skinOf(params[`skin${i}`]);
+      const player = await ctx.resources.player(skin);
+      // 只为默认皮肤配席位灯色，保留用户皮肤本色和实体自身的逐面明暗。
+      if (bool(params.stageLights, true) && !skin) {
+        const key = KEY_LIGHTS[i - 1]!;
+        player.object.traverse(part => {
+          if (!(part instanceof THREE.Mesh)) return;
+          for (const mat of Array.isArray(part.material) ? part.material : [part.material]) {
+            if (!(mat instanceof THREE.ShaderMaterial)) continue;
+            const tint = mat.uniforms.tint?.value;
+            if (tint instanceof THREE.Vector3) tint.set(key[0], key[1], key[2]);
+          }
+        });
+      }
       root.add(player.object);
       players.push(player);
     }
@@ -185,15 +199,17 @@ const template: TemplateModule = {
         radius.value = p.radius;
         cameraFrame.value = p.camera;
         smoke.value = p.smoke;
+        mistAge.value = p.mistAge;
         light.value = p.light;
         dark.value = 1 - p.color ** 2.2;
         for (const [i, actor] of actors.entries()) {
           const m = member(f, i, rise, p);
           actor.object.position.set(m.x - 320, 180 - m.base, m.z);
-          actor.object.scale.setScalar(m.height / 1.875);
+          const unit = m.height / 1.875;
+          actor.object.scale.set(unit * m.width, unit, unit);
           actor.setPose({
-            bodyYaw: (i - 2) * 4, headYaw: m.yaw - (i - 2) * 4, headPitch: m.pitch,
-            parts: { head: { z: m.roll }, leftArm: { z: -2.8 }, rightArm: { z: 2.8 } },
+            bodyYaw: m.bodyYaw, headYaw: m.yaw - m.bodyYaw, headPitch: m.pitch,
+            parts: { head: { z: m.roll }, leftArm: { z: -1.2, x: 2 }, rightArm: { z: 1.2, x: -2 } },
           });
         }
         updateText(p);
@@ -203,7 +219,7 @@ const template: TemplateModule = {
           s.streak.position.set(Math.cos(a) * s.radius, Math.sin(a) * s.radius * .62, 232);
           s.streak.rotation.z = a + Math.PI / 2;
           s.streak.scale.set(s.length, SPARKS.width, 1);
-          s.alpha.value = Math.sin(Math.PI * age / SPARKS.lifetime) ** 3 * p.light;
+          s.alpha.value = .44 * Math.sin(Math.PI * age / SPARKS.lifetime) ** 3 * p.light;
         }
       },
       dispose: scene.dispose,

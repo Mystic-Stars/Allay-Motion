@@ -3,11 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { enchantmentFont } from '../../packages/templates/_lib/src/enchantment-book';
 import {
-  affordable, bookFlipAt, bookOpenAt, CLEAR, CLICK, cursorAt, enterOffsetAt, exitOffsetAt, HOVER, ITEM_START, LAPIS_START, materialVisible, OFFERS_FROM, pageFlips, popAt, rowTop, SEG,
-  stockAfter, zoomAt,
+  affordable, BADGE, bookFlipAt, bookOpenAt, CLEAR, CLICK, CURSOR_SHOW, cursorAt, enterOffsetAt, exitOffsetAt, highlightAt, HOVER, iconSize, ITEM, ITEM_START, LAPIS_START, materialVisible, OFFERS_FROM, pageFlips, popAt, rowTop, SEG,
+  stockAfter, TITLE, zoomAt,
 } from '../../packages/templates/lectern-workroom/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/lectern-workroom/manifest.json', import.meta.url), 'utf8')));
@@ -51,6 +52,8 @@ it('T-TPL-C185-3 两组预设：标准演示和材料不足，第二组实际传
   const d = Object.fromEntries(manifest.params!.map((p) => [p.key, p.default]));
   const win = overlayWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration));
   expect(Math.round(win.duration * 60)).toBe(SEG.outEnd + 1);
+  expect(Math.ceil(win.duration * 60 - 1e-6) + 1).toBe(298);
+  for (let f = 0; f < 298; f++) expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 7);
 });
 
 it('T-TPL-C185-4 事件前、当、后一帧可复现，乱序回取一样；先后顺序和参考片一致；首末都在画外', () => {
@@ -111,4 +114,26 @@ it('T-TPL-C185-6 只为附魔字体查询可选图集，缺图或字格尺寸无
   }
   for (const size of [128, 256]) expect(await enchantmentFont(context({ width: size, height: size }), font)).toBe(font);
   expect(calls).toBe(8);
+});
+
+it('T-TPL-C185-7 高亮从半亮过渡，成交先熄高亮再收报价，余额不足时始终关闭', () => {
+  const frames = [134, 135, 136, 187, 188, 189, 135];
+  expect(frames.map(f => highlightAt(f - 1e-10, true))).toEqual([0, .5, 1, 1, 0, 0, .5]);
+  expect(frames.map(f => highlightAt(f, false))).toEqual(frames.map(() => 0));
+  expect([CLICK, CLEAR]).toEqual([188, 189]);
+  expect(materialVisible(188 - 1e-10, true, 61, false)).toBe(false);
+  expect(CURSOR_SHOW).toEqual({ from: 125, to: 251 });
+  expect(cursorAt(250, 3).y).toBe(418);
+  expect(bookOpenAt(96)).toBe(1);
+});
+
+it('T-TPL-C185-8 实拍标题、徽章、物品透明留边和灰底轨迹分开校准', () => {
+  expect(Math.round(280 * TITLE.advance)).toBe(267);
+  expect(BADGE).toEqual({ dx: 12, dy: 8 });
+  expect(iconSize('minecraft:lapis_lazuli') / ITEM).toBeCloseTo(1.25);
+  expect(iconSize('minecraft:diamond_sword') / ITEM).toBeCloseTo(1.05);
+  expect(iconSize('minecraft:stone')).toBe(ITEM);
+  expect([3, 6, 8, 10].map(f => enterOffsetAt(f) / 3)).toEqual([357, 302, 226, 165]);
+  expect([277, 278, 279, 280, 286].map(f => exitOffsetAt(f) / 3)).toEqual([1, 27, 140, 329, 634]);
+  expect(exitOffsetAt(287 - .21875)).toBeGreaterThan(1920);
 });

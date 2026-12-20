@@ -35,7 +35,7 @@ it('T-TPL-C260-2 空权益没有单独的标点和行位', () => {
   expect(pose(280).radius).toBeCloseTo(36);
 });
 
-it('T-TPL-C260-3 两种语言加载两组预设，参数可保存，默认 292 帧', () => {
+it('T-TPL-C260-3 两种语言加载两组预设，参数可保存，292 帧内容后另留一帧透明', () => {
   for (const locale of ['zh-CN', 'en']) {
     const [a, b] = manifest.presets!.map(p => applyPreset(manifest.params!, p, { locale }));
     expect(a).not.toEqual(b);
@@ -83,5 +83,17 @@ it('T-TPL-C260-6 收口逐帧保持，最后一个可见圆窗仍有直径', () 
   expect(pose(268)).toMatchObject({ apertureX: 311, radius: 177 });
   expect(pose(274)).toMatchObject({ apertureX: 311, radius: 88 });
   expect(pose(289.8)).toMatchObject({ radius: 2.6, visible: true });
-  expect(pose(291)).toMatchObject({ radius: 0, visible: false });
+  expect(pose(291)).toMatchObject({ radius: 1.32, visible: true });
+  expect(pose(292)).toMatchObject({ radius: 0, visible: false });
+  expect(pose(0)).toMatchObject({ radius: 0, visible: false });
+});
+
+it('T-TPL-C260-7 水孔和钻石各自定位，末端快门不提前清空', () => {
+  expect(pose(32).lipWidth).toBeGreaterThan(102);
+  expect(pose(146)).toMatchObject({ lipWidth: 92.4, lipX: 310.5, tokenX: 1.57, tokenY: 94.05 });
+  expect(pose(244).lipX - pose(244).lipWidth).toBeCloseTo(220.7);
+  expect(pose(291.24).visible).toBe(true);
+  expect(pose(291.76).visible).toBe(false);
+  expect(pose(.24).visible).toBe(false);
+  expect(pose(290).radius).toBeGreaterThan(pose(291).radius);
 });

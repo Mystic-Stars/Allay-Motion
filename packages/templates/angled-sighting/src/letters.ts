@@ -39,10 +39,20 @@ function advanceWidth(char: string, ratio: number, small: boolean, game: boolean
 // 七行位图的横画与竖画等粗，上、中、下三道横画约为 6.5、7、8.5 像素。
 const rowEdges = [0.215, 0.28, 0.34, 0.57, 0.645, 0.72, 1];
 
-function sourceRow(v: number, height: number, project: boolean) {
+// 有的资源栈把中横放在第三行。测量各行墨迹，在排版时把中横映到 34%–57% 字高。
+// 只改采样位置，保留字体本身的笔画；小字按七行等高取样。
+export function middleRow(coverage: readonly number[]) {
+  const middle = coverage[3]!;
+  if (coverage[2]! > middle && coverage[2]! > coverage[1]!) return 2;
+  if (coverage[4]! > middle && coverage[4]! > coverage[5]!) return 4;
+  return 3;
+}
+
+function sourceRow(v: number, height: number, project: boolean, middle: number) {
   if (!project) return Math.floor(v * height);
   const row = rowEdges.findIndex(edge => v < edge);
-  return Math.floor((row + 0.5) * height / 7);
+  const source = row === 3 ? middle : row === middle ? (middle < 3 ? 1 : 5) : row;
+  return Math.floor((source + 0.5) * height / 7);
 }
 
 export function letterStrip(ctx: SetupContext, text: string, font: FontStyle, small: boolean) {
@@ -77,10 +87,18 @@ export function letterStrip(ctx: SetupContext, text: string, font: FontStyle, sm
     const first = Math.round((PADDING + start) * DENSITY);
     const end = Math.round((PADDING + start + span) * DENSITY);
     const narrow = game && !small && char === 'I';
-    const project = game && bounds.height === 14 && /^[A-Z0-9]$/.test(char);
+    const project = !small && game && bounds.height === 14 && /^[A-Z0-9]$/.test(char);
+    const middle = project && /^[HEFS]$/.test(char)
+      ? middleRow(Array.from({ length: 7 }, (_, r) => {
+        const offset = (bounds.top + 2 * r + 1) * glyph.width + bounds.left;
+        let weight = 0;
+        for (let x = 0; x < bounds.width; x++) if (glyph.data[offset + x]) weight++;
+        return weight;
+      }))
+      : 3;
     for (let y = 0; y < height * DENSITY; y++) {
       const v = (y + 0.5) / (height * DENSITY);
-      const row = bounds.top + sourceRow(v, bounds.height, project);
+      const row = bounds.top + sourceRow(v, bounds.height, project, middle);
       const shift = font.italic ? Math.round((0.5 - v) * height * DENSITY * 0.23) : 0;
       const target = (PADDING * DENSITY + y) * columns + shift;
       for (let x = first; x < end; x++) {

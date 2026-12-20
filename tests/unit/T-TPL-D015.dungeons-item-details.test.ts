@@ -29,6 +29,7 @@ async function replay(params: ParamValues, fps = 60) {
   const scene = new THREE.Scene();
   const reads: string[] = [];
   const art = new THREE.Group();
+  const labels = new Map<string, { object: InstanceType<typeof THREE.Group>; height: number }>();
   const ctx = {
     THREE, scene, stage, params,
     resources: {
@@ -39,9 +40,17 @@ async function replay(params: ParamValues, fps = 60) {
       },
     },
     text: {
-      create({ text, size }: TextOptions) {
+      create({ text, size, maxWidth, font }: TextOptions) {
         const object = new THREE.Group();
-        return { object, width: String(text).length * size * 7, height: size * 9, setOpacity(a: number) { object.userData.alpha = a; } };
+        const rows = String(text).split('\n');
+        const widths = rows.map(row => row.length * size * 7);
+        const width = Math.min(maxWidth ?? Infinity, Math.max(...widths));
+        const lines = widths.reduce((n, w) => n + Math.max(1, Math.ceil(w / (maxWidth ?? Infinity))), 0);
+        // 强制 Unicode 模拟 8 个字体像素的字身和 1 个像素的行间距。
+        const uniform = typeof font === 'object' && font.family === 'embedded:uniform';
+        const height = (9 * lines - (uniform ? 1 : 0)) * size;
+        labels.set(String(text), { object, height });
+        return { object, width, height, setOpacity(a: number) { object.userData.alpha = a; } };
       },
     },
     audio: { cue() {} },
@@ -65,7 +74,15 @@ async function replay(params: ParamValues, fps = 60) {
     instance.update(t);
     return slots.map((slot) => Math.min(...slot.map((m) => m.opacity)));
   }
-  return { instance, win, take, art, reads };
+  function bounds(text: string) {
+    const { object, height } = labels.get(text)!;
+    expect(object.parent).not.toBeNull();
+    expect(object.scale.x).toBeCloseTo(object.scale.y);
+    const center = -object.position.y / k;
+    const half = height * object.scale.y / (2 * k);
+    return { top: center - half, bottom: center + half, scale: object.scale.y, alpha: object.userData.alpha as number };
+  }
+  return { instance, win, take, art, reads, bounds };
 }
 
 describe('T-TPL-D015 物品详情', () => {
@@ -170,6 +187,49 @@ describe('T-TPL-D015 物品详情', () => {
         expect(r.take(t)).toEqual([1, 1, 1]);
         r.instance.dispose?.();
       }
+    }
+  });
+
+  it('T-TPL-D015-9 五条属性下保留整段说明，换行后仍与属性条标题分开', async () => {
+    const preset = manifest.presets!.find(p => p.key === 'force-unicode')!;
+    const params = applyPreset(defs, preset, { locale: 'en' });
+    const description = 'AAAA\nBBBB\nCCCC\nMMMMMMMMMM\nMMMMMMMMMM';
+    for (const text of [description, 'W'.repeat(160), 'Short']) {
+      const r = await replay({ ...params, name: 'A', stats: '一\n二\n三\n四\n五', description: text, bars: 'POWER,1,0' });
+      try {
+        r.take(2);
+        const desc = r.bounds(text);
+        expect(desc.top).toBeCloseTo(416.88);
+        expect(desc.top).toBeGreaterThan(r.bounds('五').bottom);
+        expect(desc.bottom).toBeLessThan(r.bounds('POWER').top);
+        expect(r.bounds('POWER').top).toBeCloseTo(PANEL.bars.labelY);
+        expect(desc.scale).toBeGreaterThan(0);
+        expect(desc.alpha).toBe(1);
+        if (text === 'Short') expect(desc.scale).toBe(1);
+        else expect(desc.bottom).toBeCloseTo(PANEL.bars.labelY - 6);
+        r.take(0);
+        expect(r.bounds(text).alpha).toBe(0);
+        r.take(2);
+        expect(r.bounds(text)).toEqual(desc);
+      } finally { r.instance.dispose?.(); }
+    }
+  });
+
+  it('T-TPL-D015-10 长名字和长属性各自收进分区，关闭属性条后说明可用到附魔标题上方', async () => {
+    const name = '甲'.repeat(60), stat = '乙'.repeat(80), description = '说明\n'.repeat(7).trim();
+    for (const bars of ['POWER,1,0', '']) {
+      const r = await replay({ ...defaults, name, stats: [stat, '二', '三', '四', '五'].join('\n'), description, bars });
+      try {
+        r.take(2);
+        const title = r.bounds(name), first = r.bounds(stat), desc = r.bounds(description);
+        expect(title.top).toBeCloseTo(PANEL.name.y);
+        expect(title.bottom).toBeLessThan(first.top);
+        expect(first.bottom).toBeLessThan(r.bounds('二').top);
+        expect(desc.top).toBeGreaterThan(r.bounds('五').bottom);
+        const next = r.bounds(bars ? 'POWER' : String(defaults.enchantLabel));
+        expect(desc.bottom).toBeCloseTo(next.top - 6);
+        expect(desc.bottom).toBeGreaterThan(desc.top);
+      } finally { r.instance.dispose?.(); }
     }
   });
 

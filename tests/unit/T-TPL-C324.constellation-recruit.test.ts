@@ -10,7 +10,7 @@ import {
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/constellation-recruit/src/index';
-import { CUES, FACE, placement, pose, SEG, slotX } from '../../packages/templates/constellation-recruit/src/layout';
+import { CUES, FACE, placement, portraitLight, pose, SEG, slotX } from '../../packages/templates/constellation-recruit/src/layout';
 import { counter } from '../../packages/templates/constellation-recruit/src/lettering';
 import { compactStrokes } from '../../packages/templates/constellation-recruit/src/heading';
 import { randomParamSets } from '../engine/random-params';
@@ -336,4 +336,21 @@ it('T-TPL-C324-10 非整帧退场时同一快门内先连续下沉，进入尾�
   }
   expect(rig.sample(13 / fps).root).toBe(true);
   rig.instance.dispose?.();
+});
+
+it('T-TPL-C324-11 目标席位分色光跟随头颅，旧头像与用户皮肤保持原色', async () => {
+  expect(defaults.portraitLight).toBe(true);
+  expect(portraitLight('priorSkin', false)).toBeUndefined();
+  expect(portraitLight('memberSkin', true)).toBeUndefined();
+  expect(portraitLight('memberSkin', false)?.[1]).toBeGreaterThan(.3);
+  const lights = [1, 2, 3, 4].map(i => portraitLight(`skin${i}`, false)?.[0]);
+  expect(new Set(lights).size).toBe(4);
+  for (const enabled of [true, false]) {
+    const rig = await setup({ ...defaults, portraitLight: enabled });
+    rig.sample(137 / 60);
+    const recruit = rig.heads.at(-1)!.parent!;
+    expect(recruit.children.some(node => node.renderOrder === 60)).toBe(enabled);
+    expect(recruit.scale.x).toBeCloseTo(1.316);
+    rig.instance.dispose?.();
+  }
 });

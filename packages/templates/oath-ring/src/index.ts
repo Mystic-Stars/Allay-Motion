@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { bool, fontOf, num, rgbOf } from '../../_lib/src/gui-kit';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { roster } from './roster';
-import { CUES, SEG, pose, seatLayout } from './layout';
+import { CUES, SEG, headingLayout, pose, seatLayout } from './layout';
 import { plate, portraitShadow, seat, shine } from './panel';
 
 const template: TemplateModule = {
@@ -19,17 +19,17 @@ const template: TemplateModule = {
     const backing = r.plane(panel, 440, 168, 0, plate, { tint, edge });
     backing.position.set(210, -72, 0);
     backing.renderOrder = -5;
-    const light = r.plane(panel, 384, 119, 92, shine, { tint, gleam });
+    const light = r.plane(panel, 384, 119, 92, shine, { tint, gleam, pitch: { value: 376 / count } });
     light.position.set(210, -72.9, 92);
     light.renderOrder = 10;
 
-    // 队名按词排，保留 9 像素空隙。游戏字体七行字面压到实拍的 15 像素。
+    // 只加厚横笔半个字体像素，字距和可编辑的游戏字体不变。
     const words = r.text('team').trim().split(/\s+/u).filter(Boolean);
-    const heading = r.group(24.2, 30.5, 58, panel);
+    const heading = r.group(0, 0, 58, panel);
     let advance = 0;
     for (const word of words) {
       const glyph = r.keep(clipGlyph(ctx, {
-        text: word, font: fontOf(params.font), size: 3.04, cells: 2,
+        text: word, font: fontOf(params.font), size: 3.04, cells: 2, thickenY: 1,
         top: hue, bottom: hue, edgeLight: .024,
         shadow: { color: '#08251D', offset: .96 },
       }));
@@ -37,12 +37,13 @@ const template: TemplateModule = {
       glyph.object.position.x = advance + glyph.width / 2;
       advance += glyph.width + 6.1;
     }
-    const fit = Math.min(1, 137 / Math.max(1, advance - 6.1));
-    heading.scale.set(fit, fit * .708, 1);
+    const title = headingLayout(advance - 6.1);
+    heading.position.set(title.x, -title.y, 58);
+    heading.scale.set(title.scaleX, title.scaleY, 1);
 
     const heads = await Promise.all(Array.from({ length: count }, async (_, i) => {
-      const { centre, face, width, size, pitch } = seatLayout(count, i);
-      const cell = r.plane(panel, width, 72.3, 2, seat, { tint });
+      const { centre, face, width, height, size, pitch } = seatLayout(count, i);
+      const cell = r.plane(panel, width, height, 2, seat, { tint });
       cell.position.set(centre, -91.25, 2);
       cell.renderOrder = -4;
       const head = await r.head(panel, `skin${i + 1}`, face, 89.4, size);

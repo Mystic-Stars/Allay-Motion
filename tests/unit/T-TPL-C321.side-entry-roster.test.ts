@@ -7,7 +7,7 @@ import { applyPreset, defaultParams, sanitizeParams, TemplateManifestSchema, typ
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import template from '../../packages/templates/side-entry-roster/src/index';
-import { CUES, SEG, pose, teamX } from '../../packages/templates/side-entry-roster/src/layout';
+import { CUES, SEG, pose, portraitTone, teamX, TITLE_CENTER } from '../../packages/templates/side-entry-roster/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(
   new URL('../../packages/templates/side-entry-roster/manifest.json', import.meta.url), 'utf8',
@@ -122,4 +122,16 @@ it('T-TPL-C321-4 正常装载三画幅，检查实体交接、弧形揭幕与整
   expect(pose(22).top + pose(22).curve).toBeGreaterThan(0);
   expect(pose(23).top + pose(23).curve).toBeLessThan(0);
   expect(pose(297).fall).toBeCloseTo(243.5);
+});
+
+it('T-TPL-C321-5 第三席新人独立调色，保留普通头像和队名的实拍锚点', () => {
+  expect(defaults.portraitTone).toBe(1);
+  expect(sanitizeParams(defs, { ...defaults, portraitTone: 0 }).portraitTone).toBe(0);
+  expect(portraitTone(3, 2)).toBeNull();
+  expect(portraitTone(3, 3)).toBeNull();
+  expect(portraitTone(4, 0)).toBeNull();
+  expect(portraitTone(3, 2, true)).toBe(0xf6b400);
+  expect(portraitTone(0, 1)).not.toBe(portraitTone(1, 1));
+  expect(TITLE_CENTER.x + 320 + pose(245).x).toBeCloseTo(320.95);
+  expect(TITLE_CENTER.y).toBeCloseTo(104.35);
 });

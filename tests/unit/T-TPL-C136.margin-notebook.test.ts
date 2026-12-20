@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
-import { annotation, bookAt, fan, leafProjection, SEG, TURN_SOUNDS } from '../../packages/templates/margin-notebook/src/layout';
+import { annotation, bookAt, driftAt, fan, leafProjection, pageLift, SEG, TURN_SOUNDS } from '../../packages/templates/margin-notebook/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(join(import.meta.dirname, '../../packages/templates/margin-notebook/manifest.json'), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -75,4 +75,29 @@ it('T-TPL-C136-6 封面、跨页插图和关闭快门与正文独立保存', () 
   expect(d.motionBlur).toBe(true);
   const saved = { ...d, coverImage: 'minecraft:item/apple', image2: 'minecraft:item/book', motionBlur: false };
   expect(sanitizeParams(params, JSON.parse(JSON.stringify(saved)), { locale: 'en' })).toEqual(saved);
+});
+
+it('T-TPL-C136-7 按翻起页外缘核对合书和翻页透视，f1188 仍有封底', () => {
+  for (let i = 0; i < 7; i++) {
+    const pose = bookAt(268 + 120 * i, 8);
+    expect(168 * Math.cos(pose.phase * Math.PI)).toBeCloseTo(80, 6);
+    const sheet = leafProjection(-pose.phase * Math.PI, pageLift(pose.local), 1);
+    expect(103 / (1 + sheet.perspective * 168)).toBeCloseTo(123.188, 3);
+  }
+  expect(bookAt(1105, 8).closing).toBeCloseTo(0.12, 6);
+  expect(bookAt(1110, 8).closing).toBeLessThan(.5);
+  expect(bookAt(1111, 8).closing).toBeGreaterThan(.5);
+  expect(bookAt(1188, 8).drop + 180 - 103).toBe(347);
+  expect(bookAt(1189, 8).drop + 180 - 103).toBeGreaterThan(360);
+  expect(driftAt(1160).x).toBe(6);
+  expect(168 * Math.cos(fan(83, 0) * Math.PI)).toBeCloseTo(-134, 0);
+});
+
+it('T-TPL-C136-8 左右页眉以当前语言初始化，分别保存，不改变正文或原注释行', () => {
+  for (const locale of ['zh-CN', 'en'] as const) {
+    const original = defaultParams(params, { locale });
+    expect([original.leftHeading, original.rightHeading]).toEqual(locale === 'en' ? ['Left Page', 'Right Page'] : ['左页', '右页']);
+    const custom = { ...original, leftHeading: 'A', rightHeading: 'B', noteLine: 4 };
+    expect(sanitizeParams(params, custom, { locale })).toEqual(custom);
+  }
 });

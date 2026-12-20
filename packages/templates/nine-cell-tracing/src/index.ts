@@ -1,13 +1,13 @@
 import type { TemplateModule } from '@allay/template-sdk';
 import { num } from '../../_lib/src/gui-kit';
-import { nineGrid, PANEL_GROW } from '../../_lib/src/nine-grid';
+import { PANEL_GROW } from '../../_lib/src/nine-grid';
 import { recipeClock, recipePiece } from '../../_lib/src/recipe-grid';
-import { events, scaleAt, SEG } from './layout';
-import { panelAt } from './panel';
+import { events, iconSize, scaleAt, SEG } from './layout';
+import { panelAt, tracingGrid } from './panel';
 
 const template: TemplateModule = {
   async setup(ctx) {
-    const grid = nineGrid(ctx);
+    const grid = tracingGrid(ctx);
     const { THREE, stage } = ctx;
     // 包含 3 单位黑框，右、下沿的外扩量各有一半落在中心偏移上。
     const vertical = stage.height > stage.width;
@@ -33,9 +33,13 @@ const template: TemplateModule = {
     const pieces = await Promise.all([...inputs, result].map(async (start, i) => {
       const output = i === inputs.length;
       const { x, y } = grid.positions[output ? 9 : i]!;
-      // 只收小格中物品，数量仍按原格距锚在右下角。
-      const size = output ? (ctx.params.result === 'minecraft:golden_axe' ? 86 : 78) : 47 * .88;
-      const item = await recipePiece(ctx, grid.gui, output ? 'result' : `cell${i + 1}`, x, y, size, output ? 0 : i + 1, 47);
+      const key = output ? 'result' : `cell${i + 1}`;
+      const size = iconSize(ctx.params[key], output);
+      const item = await recipePiece(ctx, grid.gui, key, x, y, size, output ? 0 : i + 1, 47);
+      if (output) {
+        item.holder.position.x += 1;
+        item.holder.position.y += .6;
+      }
       return { item, output, start };
     }));
     clock.cue(21, 'moveSound', 'moveVolume');
@@ -53,7 +57,7 @@ const template: TemplateModule = {
         for (const { item, output, start } of pieces) {
           const scale = scaleAt(f, frame, start, output);
           // 放大数字时保留原来的右下锚点，避免下沿随字号移出格子。
-          item.pose(scale, scale * (52 / 47), scale);
+          item.pose(scale, scale * (52 / 47), scale * .99);
         }
       },
       dispose() { grid.dispose(); shadow.dispose(); plane.dispose(); },

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
-import { beats, cardScale, cardSelected, COVER_DROP, coverAt, coverRadius, CUT_AT, EDGE_PX, holeAt, holeRadius, holdTime, percentAt } from '../../packages/templates/crystal-lobby/src/layout';
+import { beats, cardScale, cardSelected, COVER_DROP, coverAt, coverRadius, CUT_AT, EDGE_PX, holeAt, holeRadius, holdTime, lobbyMotion, lobbyPose, percentAt, refTime } from '../../packages/templates/crystal-lobby/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type ParamValue } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -33,7 +33,7 @@ describe('T-TPL-C156 晶门接入', () => {
     expect(parseManifest({ ...manifest, params }).ok).toBe(false);
   });
 
-  it('manifest 合法：真转场，默认 3.3 s，剪辑点在参考片的 1.6 s；两种语言的文案', () => {
+  it('manifest 合法：真转场，保留 3.3 s 配置，剪辑点在参考片的 1.6 s；两种语言的文案', () => {
     expect(manifest.category).toBe('transition');
     for (const locale of ['zh-CN', 'en'] as const) {
       const d = defaultParams(defs, { locale });
@@ -125,4 +125,38 @@ describe('T-TPL-C156 晶门接入', () => {
       prev = p;
     }
   });
+});
+
+it('T-TPL-C156-5 默认完整 220 帧，低覆盖刷入、穿透卡片和末段空场', () => {
+  const d = defaultParams(defs, { locale: 'en' });
+  const w = lobbyMotion(transitionWindows(60, Number(d.inDuration), Number(d.hold), Number(d.outDuration), CUT_AT));
+  expect(d.motionBlur).toBe(true);
+  expect(w.duration * 60).toBeCloseTo(219);
+  expect(w.cutTime * 60).toBeCloseTo(96);
+  expect(w.out.end * 60).toBeCloseTo(199.5);
+  for (const f of [4, 44, 96, 150, 170, 171, 178, 199]) expect(refTime(f / 60, w) * 60).toBeCloseTo(f);
+  const r = coverRadius(1920, 1080), h = holeRadius(1920, 1080);
+  expect(coverAt(3 / 60, w, r, 1080)).toBe(0);
+  expect(coverAt(4 / 60, w, r, 1080)).toBeGreaterThan(1080 * COVER_DROP);
+  expect(holeAt(169 / 60, w, h, 1080)).toBe(0);
+  for (const [f, radius] of [[170, 6], [171, 17.7], [178, 200.3], [186, 307.2], [199, 369]] as const) {
+    expect(holeAt(f / 60, w, h, 1080) / 3).toBeCloseTo(radius);
+  }
+  expect(holeAt(200 / 60, w, h, 1080)).toBe(h);
+});
+
+it('T-TPL-C156-6 分开量上下栏、弹起、填充和读数', () => {
+  const timing = beats(lobbyMotion(transitionWindows(60, .6, 2.24, .81, CUT_AT)));
+  expect(timing.cardIn[0] * 60).toBeCloseTo(44);
+  expect([22, 24, 36, 46, 135, 138].map(f => lobbyPose(f).button)).toEqual([347, 337, 311, 306, 314, 327]);
+  expect(cardSelected(96 / 60, timing)).toBe(false);
+  expect(cardSelected(97 / 60 + 1e-9, timing)).toBe(true);
+  expect(cardScale(104 / 60, timing)).toBeCloseTo(.668);
+  expect(cardScale(110 / 60, timing)).toBeCloseTo(1.48);
+  expect([150, 160, 171, 172, 173, 175].map(f => lobbyPose(f).width)).toEqual([400, 414, 269, 197, 117, 0]);
+  for (const [f, width] of [[150, 20], [160, 81], [165, 167], [168, 213], [170, 204], [171, 182]] as const) {
+    const p = lobbyPose(f);
+    expect(Math.abs(p.fill * p.width * .7275 - width)).toBeLessThan(1);
+  }
+  expect([150, 170, 171, 172].map(f => percentAt(f / 60, timing))).toEqual([19, 85, 90, 95]);
 });

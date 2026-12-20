@@ -21,3 +21,11 @@ draft1 实拍有 207 帧，默认缺圆幕，首帧棋盘合成口径下报告�
 ## English
 
 Reference 517 contains 205 frames at 60 fps. The dark iris expands around (322.4, 186.6) in the 640 × 360 reference. White text turns pink and violet between frames 21 and 46. A hard cut on frame 63 replaces it with cool gray text. The iris starts uncovering the corners on frame 169 and disappears on 201. Disable the iris for a text-only overlay. The two fonts and both gradients are editable. Cues follow frames 11, 63 and 190. There are no items or particles. Revised capture and editor checks are pending.
+
+## 2026-12-19 真实资源复核
+
+r1 与参考各 205 帧，以参考第 204 帧棋盘合成。返修前全幅平均 MAE 为 1.826，固定区 [160,154,475,201) 为 5.992，整幅峰值在第 21 帧。第 8、38、190、197 帧按暗区左右边采样的圆半径差均不足 1 px，保留圆幕轨迹。第 16 帧实拍字面比参考宽约 5 px，相邻竖笔粘连。第 22 帧上方余影红通道第 90 百分位约 49，参考 42。调整入场墨迹内收量、中心和余影强度，方角按屏幕像素过滤。
+
+第 63 帧换句正确。第 107 帧参考框 [169,161,464,192)，实拍 [169,161,465,193)，首字和中段冷灰偏暗。按字高修正后句基线，向右平移冷灰渐变端点。第 0 帧仍按约定透明。以上为旧版测量，需复拍小字号、余影和句点。
+
+The iris timing is unchanged. Letter edges, echo intensity, the second baseline and gradient placement have been adjusted. The measurements predate the repair.

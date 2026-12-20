@@ -55,3 +55,26 @@ export function project(pose: ReturnType<typeof pagePose>, x: number, y: number)
 export function dayCell(i: number) {
   return { x: (i % 5 - 2) * 57.7 - 0.55, y: i < 5 ? 91.6 : 148.6 };
 }
+
+// 背页的亮面和下沿黑带相间。越接近水平，投影的厚度越要随纸高一起压缩。
+export function sheetLight(index: number) {
+  return index === FRONT ? 1 : index % 2 === 0 ? .368 : .645;
+}
+
+export function calendarBlur(f: number) {
+  const scale = calendarScale(f);
+  const shrink = Math.max(0, calendarScale(f - .25) - calendarScale(f + .25));
+  return .48 + Math.min(50, 155 * shrink / Math.max(.1, scale));
+}
+
+// 物品栏视角的几何中心不同于可见纹理的中心。以格内坐标修正，换物品时一并换锚点。
+export function modelOffset(id: string) {
+  switch (id) {
+    case 'minecraft:chest': return { x: -.45, y: -.15 };
+    case 'minecraft:crafting_table': return { x: -.8, y: 0 };
+    case 'minecraft:netherrack': return { x: -1, y: -.15 };
+    case 'minecraft:diamond_sword': return { x: -.55, y: .5 };
+    case 'minecraft:end_portal_frame': return { x: -1, y: -.8 };
+    default: return { x: 0, y: 0 };
+  }
+}

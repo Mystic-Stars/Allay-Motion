@@ -16,3 +16,9 @@ draft1 共 194 帧，f5–187 可见，原片为 f6–186。未扣替代区的�
 ## English
 
 The default take spans frames 0–192 at 60 fps. Five editable player heads slide in on a jade panel. The final pair enters on frames 77 and 78 and reaches peak size on frames 87 and 88. The Duo preset uses two seats. The game font, skin slots, name labels, accent, background, timing, motion blur and cues are editable. The revised take awaits a new capture.
+
+## 2026-12-19 真实资源逐帧返修
+
+r1 与参考均为 193 帧。按 f0 棋盘底合成，未扣除头像或水印，整幅 RGB MAE 平均 4.686，峰值 7.364（f88）。f68 题签区 x18–177、y13–44 的 MAE 为 19.36，字面主体在 y22–36，参考 y21–35。下沿 x246–396、y126–131 实拍平均绿通道 118.7，参考 109.4。f90 斜光在 y129 的亮带偏左，f96 仍可见偏差。
+
+上移题签，使用运行时字形加厚半格横笔并压缩行高。槽高改为 71.8，框内补暗缝，降低底板亮度，按实际席距计算扫光范围，修正斜率与后半段位置。默认头像依旧来自资源栈，参考的五套定制皮肤与水印不带入。待用相同帧号复拍 f68、77–88、90、96、114，重点检查字体笔形、框线和头像投影。以上读数只描述 r1。

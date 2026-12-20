@@ -27,13 +27,16 @@ function bitmap(ctx: SetupContext) {
   const pixels = new Uint8Array(width * 64 * 4);
   glyphs.forEach(({ ch, raster, x0, y0, w, h }, i) => {
     if (w <= 0 || h <= 0) return;
-    const lift = /^[acegmnopqrsuvwxyz]$/.test(ch) ? 6 : 0;
-    const weight = font.bold ? 7 : 5;
+    const lift = /^[acegmnopqrsuvwxyz]$/.test(ch) ? 4 : 0;
+    const stem = ch === 't';
+    const weight = font.bold ? 11 : 9;
     for (let y = lift; y < 64; y++) {
       const row = Math.floor((y - lift) * h / (64 - lift)) + y0;
       for (let x = 0; x < cell - 3; x++) {
-        const end = Math.min(w - 1, Math.floor(x * w / (cell - 3 - weight)));
-        const begin = Math.max(0, Math.floor((x - weight) * w / (cell - 3 - weight)));
+        // 首枚 t 的纵笔贴近左边，横臂朝内伸展。按字格重新定位墨迹，其他字体仍读取实际栅格。
+        const local = stem && i === 0 ? Math.min(cell - 4, x * .78 + 9) : x;
+        const end = Math.min(w - 1, Math.floor(local * w / (cell - 3 - weight)));
+        const begin = Math.max(0, Math.floor((local - weight) * w / (cell - 3 - weight)));
         for (let px = begin; px <= end; px++) {
           if (!raster.data[row * raster.width + x0 + px]) continue;
           pixels[((63 - y) * width + i * cell + x) * 4 + 3] = 255;
@@ -56,11 +59,11 @@ export function lettering(ctx: SetupContext, s: ReturnType<typeof showcase>) {
     uniform vec3 pink;
     uniform float opacity,white;
     void main(){
-      float u=(screen.x-.5)/mix(.844,1.,screen.y)+.5;
+      float u=(screen.x-.5)/mix(.895,1.034,screen.y)+.5;
       if(u<0. || u>=1. || texture2D(glyphs,vec2(u,1.-screen.y)).a<.5) discard;
       vec3 top=mix(pink*vec3(.57,.39,1.),pink,white);
-      vec3 foot=mix(vec3(.88,.38,.88),vec3(1.),white);
-      vec3 c=mix(top,foot,smoothstep(.02,.99,screen.y));
+      vec3 foot=mix(vec3(.90,.36,.88),vec3(.96,.92,.98),white);
+      vec3 c=mix(top,foot,smoothstep(.07,1.,screen.y));
       gl_FragColor=vec4(c,opacity);
     }`, {
     glyphs: { value: s.keep(bitmap(ctx)) },
@@ -70,9 +73,9 @@ export function lettering(ctx: SetupContext, s: ReturnType<typeof showcase>) {
   return (p: ReturnType<typeof inspect>) => {
     group.visible = p.title > 0;
     group.position.set(-1, p.rise, -195);
-    group.scale.set(p.width, p.height, 1);
+    group.scale.set(p.width * .94, p.height * .94, 1);
     group.rotation.z = p.tilt;
     opacity.value = p.title;
-    white.value = p.white;
+    white.value = Math.min(.86, p.white);
   };
 }

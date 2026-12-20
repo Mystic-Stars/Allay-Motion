@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.recipe-chalkline",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"工艺连线图","en":"Recipe Chalkline"},
   "description": {"zh-CN":"全屏工单从下方升起，原料依次弹入九格，箭头指向成品。","en":"A full-screen recipe rises from below and fills one slot at a time."},
   "license": "MIT",
@@ -18,6 +18,7 @@
   ],
   "params": [
     {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
+    {"key":"styleItems","type":"boolean","label":{"zh-CN":"演示物品调色与倾角","en":"Style demo items"},"hint":{"zh-CN":"关闭后按物品栏原色和朝向展示。","en":"Turn off for the original inventory colors and orientation."},"group":"look","default":true},
     {"key":"heading","type":"text","label":{"zh-CN":"标题","en":"Heading"},"group":"content","default":{"zh-CN":"合成","en":"Crafting"},"maxLength":40},
     {"key":"headingFont","type":"font","label":{"zh-CN":"标题字体","en":"Heading font"},"group":"look","default":{"family":"embedded:default"}},
     {"key":"cell1","type":"item","label":{"zh-CN":"原料 1","en":"Ingredient 1"},"group":"content","default":"minecraft:diamond"},

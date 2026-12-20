@@ -16,7 +16,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, bulletScale, heading, letterScale, noteDrift, noteOffset, pose, rankStrokes, stripeEdges } from '../../packages/templates/dotmatrix-stats/src/layout';
+import { CUES, SEG, exposureRadius, staffPosition, bulletScale, heading, letterScale, noteDrift, noteOffset, pose, rankStrokes, stripeEdges } from '../../packages/templates/dotmatrix-stats/src/layout';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/dotmatrix-stats/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C287-1 左下圆面覆盖右上角后反向开孔', () => {
   const coversCorner = (f: number) => {
@@ -47,7 +47,7 @@ it('T-TPL-C287-2 字母和说明顺序错开', () => {
   expect(letterScale(83, 4, 0, 13)).toBe(0);
   expect(pose(83, 4).bullet).toBeGreaterThan(0);
 });
-it('T-TPL-C287-3 双语预设可往返，默认总帧数和参考片一致', () => {
+it('T-TPL-C287-3 双语预设可往返，默认 161 个帧间隔含补空终点', () => {
   for (const locale of ['zh-CN', 'en']) {
     const values = manifest.presets!.map(p => applyPreset(manifest.params!, p, {
       locale
@@ -142,4 +142,26 @@ it('T-TPL-C287-10 三条斜带逐格变宽，退场孔心随半径向右下移�
   for (const [f, x, y] of [[134, 315.9, 177.85], [140, 317.1, 179.15], [144, 318.35, 180.25], [160, 320.15, 181.9]] as const) {
     expect(Math.hypot(pose(f).holeX - x, pose(f).holeY - y)).toBeLessThan(.25);
   }
+});
+
+it('T-TPL-C287-11 第 133 帧中央四格打开、外围曝光部分透出，最后一帧保留四角，另加一个透明端点', () => {
+  const holes = (frame: number) => {
+    const p = pose(frame);
+    const r = exposureRadius(frame, frame);
+    let count = 0;
+    for (let x = 0; x < 75; x++) for (let y = 0; y < 75; y++) {
+      if (Math.hypot((x + .5) * 640 / 75 - p.holeX, (y + .5) * 360 / 75 - p.holeY) < r) count++;
+    }
+    return count;
+  };
+  expect(exposureRadius(132.24, 132)).toBe(0);
+  expect(holes(133)).toBe(4);
+  expect(exposureRadius(133.22, 133)).toBeGreaterThan(Math.hypot(640 / 150, 7.2));
+  expect(holes(134)).toBeGreaterThan(6);
+  expect(holes(160)).toBeLessThan(75 * 75);
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  expect(p.item).toBe('minecraft:mace');
+  expect(staffPosition(120)).toEqual(staffPosition(42));
+  expect(staffPosition(20).x).toBeCloseTo(73.5);
+  expect(Math.round(60 * (Number(p.inDuration) + Number(p.hold) + Number(p.outDuration))) + 1).toBe(162);
 });

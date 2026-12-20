@@ -8,8 +8,9 @@ import type { Windows } from '../../_lib/src/timing';
 export const SEG: RefSegments = { inStart: 1, inEnd: 13, outStart: 101, outEnd: 122 };
 /** 稳住时长轴占画高的比例（参考片 509 / 1080） */
 export const LENGTH_RATIO = 509 / 1080;
-const X = -42;
-const Y = 10;
+// 物品格原点与不透明部分的中心不同。偏移量必须跟着物品一起收缩。
+const X = -34.8;
+const Y = -0.75;
 /** 长轴偏离竖直 82°、弩头朝左：原版贴图左右翻过来以后再转半圈（−98°） */
 const TILT = -98;
 
@@ -17,11 +18,24 @@ const SCALE_KEYS: Keys = [[0.5, 0], [1, 0.031], [2, 0.175], [3, 0.574], [4, 0.89
 
 /** t 时刻的姿态（H 是画高）；overshoot 按参考片入场的 0.077 为 1 倍，只伸缩入场冲过头的那一段 */
 export function poseAt(t: number, win: Windows, H: number, overshoot: number): ItemPose {
-  if (t <= win.in.start || t >= win.out.end) return { x: 0, y: 0, scale: 0, tilt: 0, width: 1 };
+  if (t <= win.in.start / 2 || t >= win.out.end) return { x: 0, y: 0, scale: 0, tilt: 0, width: 1 };
   const f = refFrameAt(t, win, SEG);
   const k = H / 1080;
   const s = lerpKeys(SCALE_KEYS, f);
-  return { x: X * k, y: Y * k, scale: f < 13 && s > 1 ? 1 + (s - 1) * (overshoot / 0.077) : s, tilt: TILT, width: 1 };
+  const scale = f < 13 && s > 1 ? 1 + (s - 1) * (overshoot / 0.077) : s;
+  return { x: X * k * scale, y: Y * k * scale, scale, tilt: TILT, width: 1 };
 }
 
 export const appearAt = (win: Windows): number => timeAtRef(SEG.inStart, win, SEG);
+
+// 第 122 帧只有中心 2×2 的残留覆盖。主体收完后，用同一件物品的缩小投影淡到透明。
+export function exposureAt(t: number, win: Windows, height: number, overshoot: number) {
+  const pose = poseAt(t, win, height, overshoot);
+  // 退出拉长时一帧对应的参考帧间隔很小。仍要给实际输出的最后半帧留空。
+  if (t >= (win.out.end + win.duration) / 2) return { ...pose, scale: 0, opacity: 0 };
+  const f = refFrameAt(t, win, SEG);
+  const tail = Math.max(0, Math.min(1, 122.35 - f));
+  if (f <= 121 || tail === 0) return { ...pose, opacity: pose.scale > 0 ? 1 : 0 };
+  const scale = lerpKeys([[121, 0.033], [122, 0.013], [122.35, 0]], f);
+  return { ...pose, scale, x: X * height / 1080 * scale, y: Y * height / 1080 * scale, opacity: tail };
+}

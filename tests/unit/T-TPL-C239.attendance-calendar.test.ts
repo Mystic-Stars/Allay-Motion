@@ -8,7 +8,7 @@ import { frameCount } from '../../packages/engine/src/frames';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import template from '../../packages/templates/attendance-calendar/src/index';
-import { attendanceAt, AXIS, FRONT, pageAt, project, slotAt, STAMPS, SEG } from '../../packages/templates/attendance-calendar/src/layout';
+import { attendanceAt, AXIS, FRONT, pageAt, paperAt, project, slotAt, STAMPS, SEG } from '../../packages/templates/attendance-calendar/src/layout';
 
 const { resolve } = createRequire(new URL('../../packages/engine/package.json', import.meta.url));
 const THREE = await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href) as SetupContext['THREE'];
@@ -71,6 +71,7 @@ describe('T-TPL-C239 日历点名', () => {
   });
   it('默认帧数包含端点，变速后的各段可反解', () => {
     expect(frameCount(win.duration, 60)).toBe(190);
+    expect(win.duration * 60).toBeCloseTo(189, 8);
     const changed = overlayWindows(30, .43, 2.1, .65);
     for (const f of [SEG.inEnd, SEG.outStart, 15, SEG.outEnd, 15]) {
       expect(refFrameAt(timeAtRef(f, changed, SEG), changed, SEG)).toBeCloseTo(f);
@@ -126,5 +127,19 @@ describe('T-TPL-C239 日历点名', () => {
       expect(date).toBe(daily ? String(state.date) : '');
     }
     instance.dispose?.();
+  });
+
+  it('T-TPL-C239-6 背页环顶与下沿分开校正，正页保持物品投影坐标', () => {
+    expect(defaults.motionBlur).toBe(true);
+    for (const [n, top] of [[6, 61], [12, 57], [17, 56]] as const) {
+      const back = paperAt(n, 0);
+      const ring = back.axis - 20.1 * back.height / (back.flare * 214 + 20.1 * (back.flare - 1));
+      expect(Math.abs(ring - top)).toBeLessThan(1);
+      expect(back.axis + back.height).toBeCloseTo(AXIS + pageAt(n, 0).height + 2, 6);
+    }
+    for (const n of [17, 20, 28, 39, 60, 98, 185, 17]) {
+      expect(paperAt(n, FRONT)).toEqual({ ...pageAt(n, FRONT), axis: AXIS });
+    }
+    for (let i = 0; i < FRONT; i++) expect(paperAt(0, i).height).toBe(0);
   });
 });

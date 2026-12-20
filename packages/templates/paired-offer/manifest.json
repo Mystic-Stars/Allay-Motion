@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.paired-offer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "并排出示",
     "en": "Paired offer"
@@ -144,6 +144,20 @@
       "max": 1,
       "step": 0.05,
       "ui": "slider"
+    },
+    {
+      "key": "colorMatch",
+      "type": "boolean",
+      "label": {
+        "zh-CN": "钥匙调色",
+        "en": "Key colour correction"
+      },
+      "hint": {
+        "zh-CN": "分别调整试炼钥匙与不祥试炼钥匙的铜色和青绿色。关闭后使用资源包原色。",
+        "en": "Adjust copper and teal tones on the two trial keys. Turn off to keep resource pack colours."
+      },
+      "group": "look",
+      "default": true
     },
     {
       "key": "motionBlur",

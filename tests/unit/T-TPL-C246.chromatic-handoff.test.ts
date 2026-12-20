@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { CUES, SEG, fitLine, spacing, srgbChannels, sample } from '../../packages/templates/chromatic-handoff/src/layout';
+import { CUES, SEG, faceMetrics, fitLine, spacing, srgbChannels, sample } from '../../packages/templates/chromatic-handoff/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/chromatic-handoff/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -80,5 +80,18 @@ describe('T-TPL-C246 渐色换句', () => {
     expect(srgbChannels('#3C00FC')).toEqual([60 / 255, 0, 252 / 255]);
     expect(srgbChannels('#657599')).toEqual([101 / 255, 117 / 255, 153 / 255]);
     expect(srgbChannels('#808080')).toEqual([128 / 255, 128 / 255, 128 / 255]);
+  });
+
+  it('T-TPL-C246-6 放大时收紧笔画，硬切后单独校准基线与渐变', () => {
+    expect(faceMetrics(16, false).inset).toBeCloseTo(1.1);
+    expect(faceMetrics(21, false).inset).toBeGreaterThan(faceMetrics(41, false).inset);
+    expect(sample(22).echo).toBeLessThan(.024);
+    expect(faceMetrics(63, true).coolShift).toBe(0);
+    expect(faceMetrics(107, true).coolShift).toBe(10);
+    expect(sample(107).y).toBeCloseTo(176.528, 3);
+    expect(sample(107).x).toBeCloseTo(317.0205, 4);
+    expect(sample(107).y + sample(107).height / 2).toBeLessThan(192.1);
+    expect(sample(200).radius).toBeGreaterThan(0);
+    expect(sample(201).radius).toBe(0);
   });
 });

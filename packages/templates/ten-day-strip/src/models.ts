@@ -18,7 +18,7 @@ export function slotModels(ctx: SetupContext) {
       if (portal) {
         const frame = portal.mesh();
         frames.push(frame);
-        frame.object.position.set(-0.5, -0.42, -0.5);
+        frame.object.position.set(-0.5, -0.403, -0.5);
         holder.rotation.set(Math.PI / 6, -Math.PI / 4, 0);
         holder.scale.setScalar(29.6);
         holder.add(frame.object);
@@ -39,14 +39,20 @@ export function slotModels(ctx: SetupContext) {
       holder.add(model);
       if (id === 'minecraft:diamond') {
         // 参考晶体的长轴朝右上方，压窄原版钻石后再旋转。
-        model.scale.set(24, 54, 39);
+        model.scale.set(24.6, 56.5, 39);
+        model.position.set(1.65, .45, 0);
+        model.traverse(node => {
+          if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshBasicMaterial) {
+            node.material.color.multiplyScalar(.76);
+          }
+        });
         holder.rotation.z = -0.75;
       } else if (crossed) {
         const back = item.single({ view: 'gui', glint: true });
-        model.scale.setScalar(42.6);
-        back.scale.set(-42.6, 42.6, 42.6);
-        model.position.set(-2, -1.7, 0);
-        back.position.set(2, -1.7, -3);
+        model.scale.setScalar(39.2);
+        back.scale.set(-39.2, 39.2, 39.2);
+        model.position.set(-2.5, -4.2, 0);
+        back.position.set(3.8, -4.2, -3);
         holder.add(back);
       } else {
         model.scale.setScalar(47.3);

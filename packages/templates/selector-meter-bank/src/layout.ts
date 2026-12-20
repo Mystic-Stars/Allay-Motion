@@ -22,7 +22,8 @@ export function dial(f: number, select: number) {
 // 默认动画以橙色正面的中线为准，右下另有约 4 单位的暗面。数字模式仍在 f79 过格。
 export function carousel(f: number) {
   const center = lerpKeys([
-    [60, 157.5], [64, 159.5], [67, 167], [68, 171], [72, 207], [76, 246.5],
+    [60, 157.5], [62, 157.5], [64, 159.5], [65, 161], [66, 163], [67, 167], [68, 171],
+    [69, 177.5], [70, 185.5], [71, 196.5], [72, 207], [73, 219.5], [74, 229.5], [75, 238.5], [76, 246.5],
     [78, 259.5], [79, 264.5], [80, 269], [84, 284.5], [88, 295.5], [92, 302.5],
     [96, 308], [99, 311], [104, 314.5], [108, 316.5], [112, 318.5], [123, 320],
     [128, 318], [132, 315.5], [136, 314], [143, 315.5], [156, 319], [177, 320],
@@ -39,7 +40,7 @@ export function aperture(f: number, distance: number) {
   const d = Math.min(2, Math.round(Math.abs(distance)));
   if (d === 0) return lerpKeys([[0, 0], [1, 1], [4, 10], [6, 28], [8, 59], [10, 99], [12, 133],
     [14, 156], [16, 173], [20, 196], [26, 218], [34, 233], [42, 239], [55, 320]], f);
-  if (d === 1) return lerpKeys([[3, 0], [4, 3], [8, 16], [10, 37], [12, 72], [14, 100], [16, 129],
+  if (d === 1) return lerpKeys([[3, 0], [4, 3], [7, 8], [8, 15], [10, 37], [12, 72], [14, 100], [16, 129],
     [20, 157], [26, 183], [30, 194], [38, 205], [48, 210], [55, 320]], f);
   return lerpKeys([[6, 0], [7, 2], [10, 8], [14, 31], [16, 56], [18, 83], [20, 109], [26, 151],
     [30, 168], [38, 190], [48, 204], [55, 210], [60, 320]], f);
@@ -64,8 +65,10 @@ export function pointerInset(f: number) {
 export function positionAt(f: number, index: number, center: number) {
   if (!index) return center;
   const slide = clamp((center - 157.5) / 162.5);
-  const spacing = index < 0 ? 154 + 7 * slide : 162.5 - 5 * slide;
-  const rest = center + Math.sign(index) * (spacing + (Math.abs(index) - 1) * 155);
+  const settle = lerpKeys([[66, 0], [74, 1], [80, .28], [93, 0]], f);
+  const spacing = index < 0 ? 154 + 7 * slide - 3 * settle : 162.5 - 5 * slide + 2 * settle;
+  const gap = index < 0 ? 160 : 157;
+  const rest = center + Math.sign(index) * (spacing + (Math.abs(index) - 1) * gap);
   if (f <= 123) return rest;
   // 两侧分别量取，不让中卡自身的小幅左偏带动两张邻卡。
   const side = index < 0
@@ -92,4 +95,12 @@ export function gauge(f: number, select: number, values: number[], center = f) {
   const from = values[select % 3]!, value = values[p.active - 1]!;
   const early = clamp((f - 28) / 12) * clamp((124 - f) / 10);
   return { x: 0, value, early, active: p.active, length: 172 * (from + (values[select - 1]! - from) * clamp((f - CROSS) / 16)) / 100 };
+}
+
+// 橙卡和两翼的基线比开场紫卡低，展开后收拢到 y175。退场时上下圆角一起离开。
+export function panelAt(f: number, selected: boolean, expansion: number, focus = 1) {
+  const lift = lerpKeys([[1, 180], [10, 179], [16, 177], [32, 175], [55, 174.5], [81, 177]], f);
+  const y = selected ? 177 - 2 * expansion : 177 + (lift - 177) * focus;
+  const tail = lerpKeys([[239, 0], [246, 2], [250, 4], [253, 5], [254, 3], [255, 0]], f);
+  return { y: y + tail, dx: expansion, height: expansion * (1 - expansion) * 11 };
 }

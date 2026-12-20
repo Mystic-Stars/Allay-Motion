@@ -65,7 +65,10 @@ export function digitAt(f: number, index: number, start: number) {
   const elapsed = phase - fadeStart;
   const scale = lerpKeys(HEIGHT, age) / 134;
   const alpha = lerpKeys(FADE, elapsed);
-  return { scale, alpha, x: -5 - 2 * scale, y: -2.5 + 0.5 * scale };
+  // 初生时只有几像素，旧稿的冷色两拍一下子就有整笔的饱和度。
+  const reveal = lerpKeys([[4, 0], [5, index === 0 ? 1 : .59], [6, index === 0 ? 1 : .86], [8, 1]], age);
+  const shift = start === 3 ? [-.73, -.65, -.84][index]! : 0;
+  return { scale, alpha: alpha * reveal, x: -5 - 2 * scale + shift, y: -2.5 + 0.5 * scale };
 }
 
 const WORD_TOP: Keys = [
@@ -194,4 +197,13 @@ export function finishInk(x: number, y: number) {
   if (y < 8 && Math.abs(x - 204) < (8 - y) * 1.55) return false;
   if (x >= 200 && x < 233 && Math.abs(y - 89) < (233 - x) * 0.14) return false;
   return x < 235 || Math.abs(y - 65) > (x - 235) * 0.45;
+}
+
+// 星核与全屏闪光分开。f300、301 仍能看见原来的棋盘，f325 后远端光线快速消退。
+export function exposureAt(f: number) {
+  return {
+    wash: lerpKeys([[301, 0], [302, .16], [303, .68], [305, .9], [309, 1], [322, 1], [325, .85], [327, .32], [328, 0]], f),
+    tail: lerpKeys([[321, 1], [323, .84], [324, .67], [325, .48], [326, .36], [327, .22], [328, 0]], f),
+    lift: lerpKeys([[299, 0], [300, 4], [301, 6], [302, 5], [303, 0]], f),
+  };
 }

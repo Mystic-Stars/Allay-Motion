@@ -14,6 +14,7 @@ import { decodePng, encodePng } from '../../scripts/mascot-bake/png';
 import { parseManifest, TemplateManifestSchema, type FrameQuality, type TemplateManifest } from '../../packages/template-sdk/src/index';
 import type { Harness } from './harness/harness';
 import { prng, randomParamSets } from './random-params';
+import { defaultTakes } from './reference-frames';
 import { probeRenderTargets, type RtProbeVerdict } from './rt-probe';
 import { selectionFromEnv, selectTemplateIds } from './shard';
 import { isSoftwareRenderer } from './software';
@@ -183,6 +184,12 @@ test('T-TPL-3 每个内置模板、三种画幅、默认参数：无警告，通
       const r = await call('tplCheck', id, { width: a.width, height: a.height, fps: 60 }, STANDARD, {}, true, sample);
       const where = `${id} ${a.name}`;
       expect(r.warnings, `${where} warnings`).toEqual([]);
+      const take = defaultTakes.get(id);
+      if (take) {
+        expect(manifest.defaultOutput?.fps, `${where} ${take.card} 原片帧率`).toBe(take.fps);
+        // 既有三画幅检查全程保持 60 fps。C209 的时长是 149/50 秒，对应 180 个 60 fps 输出帧。
+        expect(r.total, `${where} ${take.card} 实际输出帧数`).toBe(take.fps === 60 ? take.frames : 180);
+      }
       // 逐字节的 T-ENG-1：探针证明这块显卡会写坏渲染目标时跳过（rt-probe 注解里有探针的结果）
       if (rt.stable) {
         expect(r.mismatched, `${where} T-ENG-1 mismatched frames ${JSON.stringify(r.debug)}`).toEqual([]);
@@ -290,6 +297,15 @@ function alphaRange(data: string): [number, number] {
   }
   return [min, max];
 }
+
+templateTest('T-TPL-C209-8 50 fps 的第 148 帧仍有说明框，额外一帧全透明', ['allay.builtin.captioned-specimen'], async (id) => {
+  const result = await call('tplFrames', id, { width: 640, height: 360, fps: 50 }, STANDARD, {}, 148, 2);
+  expect(result.warnings).toEqual([]);
+  expect(result.total).toBe(150);
+  expect(result.frames).toHaveLength(2);
+  expect(alphaRange(result.frames[0]!)[1]).toBeGreaterThan(0);
+  expect(alphaRange(result.frames[1]!)).toEqual([0, 0]);
+});
 
 templateTest('T-TPL-C320-7 剪辑点三行六条边在原位，补光只影响泥土且保留幕色', ['allay.builtin.single-block-slider'], async (id) => {
   const output = { width: 640, height: 360, fps: 60 };

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.inventory-nameplate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "物件挂牌", "en": "Inventory nameplate" },
   "description": {
     "zh-CN": "石塔带着半透明名牌弹出，回落后停留，随后一起收至画面中心。可替换结构、物品与文字。",

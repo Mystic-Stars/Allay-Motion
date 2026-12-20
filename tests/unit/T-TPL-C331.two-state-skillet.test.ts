@@ -56,3 +56,18 @@ it('T-TPL-C331-4 原时长含终点为 247 帧，调时和倒序取样保持每�
     for (const f of frames) expect(refFrameAt(timeAtRef(f, win, SEG), win, SEG)).toBeCloseTo(f, 6);
   }
 });
+
+it('T-TPL-C331-5 生熟交接各自保持朝向，实测弹跳和晚段漂移按鱼身独立配准', () => {
+  expect(stateAt(30, 30)).toMatchObject({ x: 487.4, y: 266.5, angle: -3 });
+  expect(stateAt(71.49, 71)).toMatchObject({ x: 476.3, y: 270.3, angle: -3.04 });
+  expect(stateAt(71.51, 72)).toMatchObject({ x: 484.4, y: 265, angle: -3.02 });
+  expect(stateAt(76, 76).angle).toBeCloseTo(-6.19, 6);
+  expect(stateAt(80, 80).angle).toBeCloseTo(1.52, 6);
+  expect(stateAt(180, 180).angle).toBeCloseTo(-.71, 6);
+  const [upper, lower] = plumes(4);
+  expect(particleAt(upper!, 90, 90).y).toBe(159);
+  expect(particleAt(lower!, 128, 128).y).toBe(115);
+  const tail = plumes(4).filter(t => t[8] === 'tail');
+  expect(tail).toHaveLength(2);
+  for (const t of tail) expect(particleAt(t, 230, 230).size).toBeGreaterThan(particleAt(t, 150, 150).size);
+});

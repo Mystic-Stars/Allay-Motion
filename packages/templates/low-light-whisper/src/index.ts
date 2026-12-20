@@ -1,10 +1,11 @@
-// C195 暗处低语。斜刷、字形和暗光在同一个字框里合成。
+// C195 暗处低语。底带、残影、发光和字面在同一个透明层内合成。
 import type { TemplateModule } from '@allay/template-sdk';
 import { bool, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { GLSL_COMMON, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
-import { lettering } from './brush';
-import { CUES, SEG, sample } from './layout';
+import { laneHeight, lettering } from './brush';
+import { CUES, glyphPose, LANES, SEG, sample } from './layout';
+import { sampleEdges, SPANS } from './strip';
 
 const template: TemplateModule = {
   setup(ctx) {
@@ -14,12 +15,16 @@ const template: TemplateModule = {
     const font = fontOf(params.font);
     const letters = lettering(ctx, str(params.line, '').trim(), font);
     if (!letters) return { duration: clock.duration, cutTime: null, update: () => undefined };
-    const initial = sample(0);
-    const rise = { value: initial.rise };
-    const tear = { value: initial.tear };
-    const scale = { value: initial.scale };
-    const fade = { value: initial.fade };
-    const drift = { value: initial.drift };
+    const rise = { value: 0 };
+    const tear = { value: 0 };
+    const scale = { value: 1 };
+    const fade = { value: 1 };
+    const drift = { value: 0 };
+    const front = { value: 0 };
+    const feather = { value: 1 };
+    const strip = bool(params.strip, true);
+    const edges = new Float32Array(2 * (SPANS + 1));
+    const poses = new Float32Array(4 * LANES);
     const sheet = shaderQuad(ctx, {
       fragment,
       uniforms: {
@@ -30,9 +35,10 @@ const template: TemplateModule = {
         slant: { value: letters.brush ? 0 : font.italic ? .28 : .14 },
         fray: { value: num(params.fray, 3) },
         tone: { value: linearColor(ctx, params.tone, '#FF4947') },
-        strip: { value: bool(params.strip, true) },
+        strip: { value: strip },
         shadow: { value: font.shadow !== false },
-        rise, tear, scale, fade, drift,
+        edges: { value: edges }, poses: { value: poses },
+        rise, tear, scale, fade, drift, front, feather,
       },
     });
     sheet.mesh.visible = false;
@@ -48,6 +54,19 @@ const template: TemplateModule = {
         scale.value = state.scale;
         fade.value = state.fade;
         drift.value = state.drift;
+        front.value = state.front;
+        feather.value = state.feather;
+        if (strip) sampleEdges(state.f, state.shift * .76, edges);
+        for (let i = 0; i < letters.centers.length; i++) {
+          const { dx, dy, zoom, alpha } = glyphPose(state, i, letters.fit);
+          const center = letters.centers[i]!;
+          // 逆变换：从画面坐标回到字格。整行字体仍保留字距，限制其放大幅度。
+          const size = letters.brush ? zoom : Math.min(zoom, state.scale);
+          poses[4 * i] = dx + center * (1 - size);
+          poses[4 * i + 1] = dy;
+          poses[4 * i + 2] = size;
+          poses[4 * i + 3] = alpha;
+        }
       },
       dispose() {
         ctx.scene.remove(sheet.mesh);
@@ -64,84 +83,106 @@ ${GLSL_COMMON}
 varying vec2 vUv;
 uniform sampler2D letters;
 uniform bool strip, brush, shadow;
-uniform float fray, lineWidth, fit, slant, rise, tear, scale, fade, drift;
+uniform float fray, lineWidth, fit, slant, tear, fade, drift, front, feather;
 uniform vec3 tone;
+uniform vec2 edges[${SPANS + 1}];
+uniform vec4 poses[${LANES}];
 vec4 layer = vec4(0.);
 void paint(vec3 c, float a) { layer = over(pm(c, clamp(a, 0., 1.)), layer); }
 
-// 上下边各沿自己的噪声场移动。只在边缘计算粗缺口、细纤维和散点。
-void backdrop(vec2 p) {
-  p.y += 1.5;
-  float openAmount = smoothstep(0., .54, rise);
-  float depth = 101.5 * openAmount - abs(p.y);
-  if (depth < -30.) return;
-  float cover = 1.;
-  if (depth < 30.) {
-    vec2 q = p + vec2(13. * sign(p.y), 9.) * drift;
-    float chips = 41. * (fbm(q / vec2(23., 15.), 31u) - .5);
-    float fibers = 10. * (vnoise(q / 3., 17u) - .5) + 6. * (rand2(ivec2(floor(p * 1.5)), 3u) - .5);
-    cover = smoothstep(-.65, .65, depth + (chips + fibers) * openAmount);
-  }
-  float cloud = vnoise(p / vec2(53., 28.), 53u) - .5;
-  float grit = rand2(ivec2(floor(p)), 7u) - .5;
-  paint(vec3(.008 + .003 * cloud + .0015 * grit), cover * (.95 + .012 * cloud) * openAmount * fade);
+// 样条决定毛边的大轮廓，碎屑随时间在原地起落。超宽画面向两侧镜像延伸。
+vec2 edgeAt(float x) {
+  float u = 1. - abs(mod(x / 640., 2.) - 1.);
+  float k = u * ${SPANS}.;
+  int i = min(int(k), ${SPANS - 1});
+  float t = k - float(i);
+  vec2 a = edges[max(0, i - 1)], b = edges[i];
+  vec2 c = edges[i + 1], d = edges[min(${SPANS}, i + 2)];
+  vec2 m = .5 * (c - a), n = .5 * (d - b);
+  return b + t * (m + t * (3. * (c - b) - 2. * m - n + t * (2. * (b - c) + m + n)));
 }
 
-// 采样范围包含光晕余量。错边、擦除和亮边都在此范围内完成。
-vec4 mask(vec2 p, float lod) {
-  vec2 uv = p / vec2(textureSize(letters, 0)) + .5;
-  if (any(lessThan(uv, vec2(0.))) || any(greaterThanEqual(uv, vec2(1.)))) return vec4(0.);
-  return textureLod(letters, uv, lod);
+void backdrop(vec2 p, float width) {
+  float x = p.x + 320.;
+  float y = p.y + 180.;
+  float leading = p.x + width * (.5 - front / 640.);
+  if (y < 36. || y > 310. || leading < -feather - 15.) return;
+  vec2 edge = edgeAt(x);
+  float depth = min(y - edge.x, edge.y - y);
+  if (depth < -15.) return;
+  float cover = 1.;
+  if (depth < 14.) {
+    vec2 q = p + vec2(1.4, -2.2) * drift;
+    float flecks = fbm(q / vec2(6.4, 5.6), 31u) - .5;
+    float dust = rand2(ivec2(floor(p * 1.4)), 7u) - .5;
+    float broken = depth + 14. * flecks + 2.8 * dust;
+    cover = smoothstep(-.6, .6, broken);
+  }
+  if (leading < feather + 15.) {
+    float dry = 26. * (fbm(p / 13., 71u) - .5) + 6. * (vnoise(p / 2., 91u) - .5);
+    cover *= smoothstep(-feather, feather, leading + dry);
+  }
+  paint(vec3(7. / 255.), .88 * cover);
+}
+
+// 纹理行分开裁切，避免上一字的收笔、投影或暗光进入下一行。
+vec4 stamp(vec2 p, int i, float lod) {
+  vec2 box = vec2(float(textureSize(letters, 0).x), ${laneHeight}.);
+  if (any(greaterThanEqual(abs(p), .5 * box - 1.))) return vec4(0.);
+  vec2 uv = p + .5 * box + vec2(0., float(i) * box.y);
+  return textureLod(letters, uv / vec2(textureSize(letters, 0)), lod);
 }
 
 void lettering(vec2 p) {
-  p.y += 12. - 42. * (1. - rise);
-  p.x += slant * p.y;
-  vec2 box = vec2(textureSize(letters, 0));
-  vec2 margins = .5 * box - abs(p);
-  float bound = smoothstep(0., 15., min(margins.x, margins.y));
-  if (bound <= 0.) return;
-  // 左起写入、从末字擦退。读帧时光晕在两侧也保持完整。
-  float x = p.x / box.x + .5;
-  float reveal = 1. - smoothstep(-.12, .12, x - (1.24 * min(rise, fade) - .12));
-  float opacity = bound * reveal * fade;
-  if (opacity <= 0.) return;
+  p.y += 12.;
+  if (abs(p.y) > 164. || abs(p.x) > .5 * lineWidth + 112.) return;
+  float glow = 0., silhouette = 0., body = 0., depth = -5.;
+  float amount = min(fray / 3., 1.8) * fit;
+  for (int i = 0; i < ${LANES}; i++) {
+    vec4 pose = poses[i];
+    if (pose.w <= 0.) continue;
+    vec2 q = (p - pose.xy) / pose.z;
+    q.x += slant * q.y;
+    float lod = max(brush ? 0. : .85 * fit, -log2(pose.z));
+    vec4 mark = stamp(q, i, lod);
+    if (shadow) {
+      glow += .5 * mark.b * pose.w;
+      vec2 offset = vec2(2.2, 8.4) * fit / pose.z;
+      silhouette = max(silhouette, stamp(q - offset, i, max(.5, lod)).g * pose.w);
+    }
+    if (mark.r <= 0.) continue;
+    // 毛边跟着笔走，错位仅作用于干笔，不撕开整行。
+    float d = (mark.r - .5) * (brush ? 8. : 5.);
+    // 远处细笔小于一个纹素时，距离场会被空白平均掉，转用本级实墨覆盖率。
+    if (brush) d = mix(d, (mark.g - .5) * 1.65, smoothstep(.35, 2., lod));
+    if (amount > 0. && abs(d) < 3.95) {
+      float grain = rand2(ivec2(floor(q * 1.6)), 19u) - .5;
+      float tooth = vnoise(q * vec2(.83, .53), 29u) - .5;
+      float dry = brush ? 1. - mark.a : 0.;
+      float split = rand1(int(floor(q.y / 2.)), 47u) - .5;
+      d += amount * (1.8 * grain + 1.35 * tooth + dry * (2.6 * grain + 1.4 * split * tear));
+    }
+    depth = max(depth, d);
+    body = max(body, smoothstep(-.75, .75, d) * pose.w);
+  }
+  vec3 rgb = sRGBTransferOETF(vec4(tone, 1.)).rgb;
   if (shadow) {
-    float broad = mask(p, 4.9).g;
-    float nearGlow = mask(p, 3.7).g;
-    paint(tone * tone, (.24 * broad + .16 * nearGlow) * opacity);
+    paint(vec3(0.), .68 * silhouette);
+    paint(rgb * rgb * rgb, .98 * glow);
   }
-  // 错位只带起局部的薄边。底带、暗光与完整笔心不随错位跳动。
-  float cluster = 1. - smoothstep(.04, .21, abs(p.x / lineWidth + .18 * sign(tear)));
-  float split = rand1(int(floor(p.y / 3.)), 47u) - .5;
-  float amount = min(1., fray / 3.) * fit;
-  float grain = rand2(ivec2(floor(p * 1.7)), 19u) - .5;
-  float tooth = vnoise(p * vec2(.74, .53), 29u) - .5;
-  vec2 q = p + amount * vec2(1.6 * tooth, 1.1 * grain);
-  float lod = brush ? 0. : .85 * fit;
-  vec4 mark = mask(q, lod);
-  if (fray > 0. && cluster > 0. && abs(tear) > 0.) {
-    vec2 delta = vec2(3.2 * fray * tear * split * cluster * fit, 0.);
-    mark = mix(mask(q + delta, lod), mark, smoothstep(.53, .84, mark.r));
-  }
-  if (mark.r <= 0.) return;
-  float d = (mark.r - .5) * (brush ? 8. : 5.);
-  // 距笔心相等的采样点属于同一根刷毛，提笔时露出细线和断墨。
-  float strand = vnoise(vec2(mark.b * 44., dot(q, vec2(.09, .07))), 41u);
-  float dry = brush ? (1. - mark.a) * (strand - .47) : 0.;
-  d += amount * (1.9 * grain + 1.35 * tooth + 4.5 * dry);
-  float body = smoothstep(-.6, .6, d);
-  float rim = 1. - smoothstep(.1, 1.75, abs(d));
-  float light = max(tone.r, max(tone.g, tone.b));
-  vec3 ink = mix(tone, tone * tone, .14) * (.92 + .12 * tooth + .06 * grain);
-  paint(mix(ink, vec3(light), .36), rim * opacity * (.58 + .52 * grain));
-  paint(mix(ink, vec3(light), .24 * rim), body * opacity);
+  // 实色笔心与浅色飞白的亮度分开，细笔锋保持可见。
+  float light = max(rgb.r, max(rgb.g, rgb.b));
+  float rim = .52 * exp(-.61 * max(0., depth));
+  vec3 ink = pow(rgb, vec3(1.16));
+  paint(mix(ink, vec3(light), rim), body);
 }
 void main() {
   vec2 view = uStage / min(uStage.x / 640., uStage.y / 360.);
   vec2 p = (vUv - .5) * view * vec2(1., -1.);
-  if (strip) backdrop(p);
-  lettering(p / scale);
-  gl_FragColor = straight(layer);
+  if (strip) backdrop(p, view.x);
+  lettering(p);
+  // 先在显示色域内完成笔触叠色，再一次性淡出整层。交给引擎的是线性直通颜色。
+  gl_FragColor = sRGBTransferEOTF(straight(layer));
+  gl_FragColor.a *= fade;
   #include <colorspace_fragment>
 }`;

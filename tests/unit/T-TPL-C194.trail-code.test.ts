@@ -1,3 +1,4 @@
+import { frameCount } from '../../packages/engine/src/frames';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
@@ -7,7 +8,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, pose, wallPose } from '../../packages/templates/trail-code/src/layout';
+import { CUES, SEG, pose, printSample, wallPose } from '../../packages/templates/trail-code/src/layout';
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/trail-code/manifest.json', import.meta.url), 'utf8')));
 it('T-TPL-C194-1 砖墙先下落，三张照片错拍入场', () => {
   expect([12, 15, 18, 20, 22, 25].map(f => wallPose(f).edge)).toEqual([8, 51, 108, 156, 213, 325]);
@@ -82,7 +83,9 @@ it('T-TPL-C194-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(325);
+      const seconds = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      expect(seconds * 60).toBeCloseTo(324, 8);
+      expect(frameCount(seconds, 60)).toBe(325);
     }
   }
 });
@@ -144,4 +147,16 @@ it('T-TPL-C194-5 三框上缘朝前，缺图保留空槽，横图裁切后逐框
     instance.dispose?.();
     texture.dispose();
   }
+});
+
+it('T-TPL-C194-9 首个纸边按中心帧开关，左右两窗独立恢复颜色', () => {
+  for (const [index, first] of [82, 77, 85].entries()) {
+    expect(printSample(first - .8, first - 1, index).visible).toBe(false);
+    expect(printSample(first - .2, first, index).visible).toBe(true);
+    expect(printSample(first + .2, first, index).time).toBeCloseTo(first + .024);
+    expect(printSample(165.2, 165, index).time).toBeCloseTo(165.2);
+  }
+  expect([105, 106, 109, 114].map(f => pose(f, 0).colour)).toEqual([0, .085, .44, 1]);
+  expect([158, 159, 163, 168].map(f => pose(f, 2).colour)).toEqual([0, .04, .48, 1]);
+  expect(pose(114, 2).colour).toBe(0);
 });

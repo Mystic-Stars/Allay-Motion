@@ -40,4 +40,15 @@ describe('T-TPL-C278 边栏目标', () => {
     const alt = overlayWindows(30, 1, 2, 1);
     for (const f of [9, 10, 11, 67, 68, 69, 70, 71, 160, 161, 162, 68]) expect(refFrameAt(timeAtRef(f, alt, SEG), alt, SEG)).toBeCloseTo(f);
   });
+  it('T-TPL-C278-5 入场底沿、钻石和退场波峰各按实拍帧定位', () => {
+    expect(objectiveAt(8).icon).toBe(0);
+    expect(objectiveAt(9).icon).toBeGreaterThan(0);
+    expect([10, 15, 60, 68].map(f => objectiveAt(f).bottom)).toEqual([44.5, 68, 96, 92]);
+    expect(objectiveAt(67).angle).toBeGreaterThan(objectiveAt(70).angle);
+    expect(objectiveAt(76).angle).toBeGreaterThan(objectiveAt(73).angle);
+    for (const [f, y] of [[155, 92], [157, 83], [159, 61], [161, 22], [162, 10.5]] as const) {
+      expect(9 + 83 * Math.min(1, objectiveAt(f).wipe)).toBeCloseTo(y, 5);
+    }
+    expect(objectiveAt(163).wipe).toBeLessThan(0);
+  });
 });

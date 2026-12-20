@@ -1,5 +1,6 @@
 import type { SetupContext } from '@allay/template-sdk';
 import { HALO, VERTEX } from './cave';
+import { lerpKeys } from '../../_lib/src/ref-track';
 import { clamp, smooth } from './layout';
 
 // 每块晶面都是有背面和侧壁的三棱柱。片心和角速度随顶点一起上传，倒放也从初态算。
@@ -19,7 +20,7 @@ void main(){
   vec3 n=normal*c+cross(axis,normal)*s+axis*dot(axis,normal)*(1.-c);
   // 裂开时向各自片心收缩，片间透出洞窟暗色，随后碎片继续飞散。
   float opening=smoothstep(0.,.085,t);
-  float gap=opening*mix(.18,.075,smoothstep(.13,.41,t));
+  float gap=opening*mix(.155,.082,smoothstep(.13,.41,t));
   vec3 v=r*(1.-gap)*(1.-smoothstep(.26,1.,t))+vec3(center,0.);
   v.xy+=t*(center*.49+spin.xy*.34);
   v.y+=.23*t-.72*t*t;
@@ -122,7 +123,7 @@ void main(){
   if(u.y>0.) color=mix(color,mix(face(cell+vec2(0.,1.)),face(cell+1.),u.x),u.y);
   // 背面从底部的深紫过渡到右上方的反光，保留侧壁相对正面的明暗台阶。
   float bounce=smoothstep(.02,.86,tile.y);
-  vec3 wall=mix(vec3(.022,.001,.14),vec3(.048,.0014,.17),bounce);
+  vec3 wall=mix(vec3(.022,.001,.155),vec3(.045,.0014,.17),bounce);
   wall.r+=.012*smoothstep(.84,1.,tile.y);
   gl_FragColor=vec4(mix(color,wall,side),1.);
   #include <colorspace_fragment>
@@ -197,7 +198,7 @@ export function crystalFactory(ctx: SetupContext, keep: <T extends { dispose(): 
     group.add(halo);
     return { group, seam, power, fracture(age: number) {
       elapsed.value = age / 24;
-      power.value = .21 * (1 - smooth(age, 0, 12));
+      power.value = .17 * (1 - smooth(age, 0, 10));
       group.visible = age < 27;
     } };
   };
@@ -205,22 +206,26 @@ export function crystalFactory(ctx: SetupContext, keep: <T extends { dispose(): 
 
 // 碎裂由外缘向内扩展，脆裂声在开裂后到达峰值。第 58 帧青晶已有缝隙，轮廓仍连在一起。
 export function fractureAge(f: number, i: number, hit: number) {
-  return f - hit + [0, 1, 3, 4, 3.35, 1, 1][i]!;
+  // 绿晶先急裂再悬停，f77 和 f78 最大连通亮面骤降，到 f97 才进入衰减尾段。
+  if (i === 6) return lerpKeys([[-45, -45], [-2, -1], [0, 1.9], [1, 3.6], [3, 6.7],
+    [6, 8.6], [13, 9.4], [18, 10.4], [20, 12], [25, 17], [35, 27]], f - hit);
+  if (i === 5) return lerpKeys([[-35, -35], [-3, -1], [0, 2], [2, 5], [6, 9], [14, 13], [28, 27]], f - hit);
+  return f - hit + [0, 1, 3, 4, 3.35][i]!;
 }
 
 export function satelliteAt(f: number, i: number, hit: number) {
   const { x, y, angle } = SATELLITES[i]!;
   // 原片的下一颗在前一颗碎裂前就从主晶体后方探出，绿晶从上方移向左侧。
-  const lead = [32, 32, 41, 39, 42, 40, 46][i]!;
+  const lead = [32, 32, 41, 39, 42, 30, 37][i]!;
   const progress = smooth(f, hit - lead, hit - 10);
   const u = .23 + .77 * progress;
   const drift = smooth(f, hit - 15, hit + 7);
   const top = i === 6;
   return {
-    x: top ? 650 + 54 * progress - 205 * drift : 625 + (x - 625) * u - (i === 5 ? 101 * drift : 0)
+    x: top ? lerpKeys([[40, 650], [58, 679], [71, 632], [77, 605], [82, 576], [90, 530], [97, 491], [108, 441]], f) : 625 + (x - 625) * u - (i === 5 ? 101 * drift : 0)
       + (i === 1 ? 219 * (1 - smooth(f, 12, 30)) : i === 3 ? 136 * (1 - smooth(f, 31, 51)) : 0),
-    y: top ? 388 - 189 * smooth(f, 42, 59) - 31 * drift : 388 + (y - 388) * u - 18 * Math.sin(Math.PI * progress),
-    size: (top ? 318 : 305) * clamp((f - hit + lead) / 13),
+    y: top ? 388 - 191 * smooth(f, 42, 59) - 39 * drift : 388 + (y - 388) * u - 18 * Math.sin(Math.PI * progress),
+    size: (top ? 318 : i === 5 ? 277 : 305) * clamp((f - hit + lead) / 13),
     angle: top ? -.49 - .03 * drift : angle * u,
   };
 }

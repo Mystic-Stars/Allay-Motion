@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.specimen-loupe",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": { "zh-CN": "整物放大窗", "en": "Specimen loupe" },
   "description": {
     "zh-CN": "7 × 4 格同一种物品，每格一种颜色，按行从左到右一个个冒出来、冲过头再回到原大；退出时一个接一个先胀一下再收没。",

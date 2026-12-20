@@ -3,7 +3,7 @@ import { num, str } from '../../_lib/src/gui-kit';
 import { buildLabel } from './labels';
 import { buildTitle } from './letters';
 import { buildLight } from './light';
-import { choreography, letterPose, ramp, readLayout, titleSlots, wingPose } from './layout';
+import { choreography, letterPose, metalAt, readLayout, titleSlots, wingPose } from './layout';
 import { buildWings } from './wings';
 
 const template: TemplateModule = {
@@ -42,21 +42,22 @@ const template: TemplateModule = {
         // 覆盖首帧最大快门的半帧区间，第 1 帧中心已有模糊的铜色弧线。
         root.visible = t > windows.in.start / 2 && t < windows.out.end;
         layer.object.visible = root.visible;
-        const rush = 1 - ramp(frame, 1, 15);
-        const fall = ramp(frame, 265, 275) * (1 - ramp(frame, 275, 279));
+        const metal = metalAt(frame);
         layer.setEffects({
-          blur: layout.unit * (.96 + 4.35 * rush * rush + 1.25 * fall),
-          glow: .078 * glow,
+          blur: layout.unit * metal.blur,
+          glow: metal.glow * glow,
           glowRadius: 5.8 * layout.unit,
         });
         const poses = slots.map(slot => letterPose(frame, slot, layout));
         const left = wingPose(frame, 'left', span, layout);
         const right = wingPose(frame, 'right', span, layout);
+        left.opacity *= metal.wing;
+        right.opacity *= metal.wing;
         light.update(frame, poses, left, right);
         wings.update(frame, left, right);
         chapter.update(frame);
         caption.update(frame);
-        title.update(frame, poses);
+        title.update(frame, poses, metal);
       },
       dispose() {
         layer.scene.remove(root);

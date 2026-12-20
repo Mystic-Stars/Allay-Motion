@@ -9,8 +9,8 @@ import {
 } from '../../packages/template-sdk/src/index';
 import template from '../../packages/templates/community-drive/src/index';
 import { cardCenter, cursorPoint, layout, viewport } from '../../packages/templates/community-drive/src/layout';
-import { cardAt, CARD_FRAMES, chatOffset, clock, cursorAt, funds, panelAt, streamAt } from '../../packages/templates/community-drive/src/motion';
-import { jumpAt, playerSkin } from '../../packages/templates/community-drive/src/players';
+import { cardAt, CARD_FRAMES, chatOffset, clock, cursorAt, funds, panelAt, profileReveal, streamAt } from '../../packages/templates/community-drive/src/motion';
+import { flightAt, jumpAt, playerSkin } from '../../packages/templates/community-drive/src/players';
 import { chatLine, clockLabel } from '../../packages/templates/community-drive/src/page';
 import { dropAt, RAIN } from '../../packages/templates/community-drive/src/feed';
 
@@ -387,4 +387,22 @@ it('T-TPL-C330-8 变速后仍有实际输出帧能读到末行，短列表不滚
     expect(rig.take(t)).toEqual(read);
     rig.instance.dispose?.();
   }
+});
+
+it('T-TPL-C330-9 首帧曝光、按压反馈和频道揭示按实拍对齐，台面推近保持足底位置', () => {
+  for (const start of CARD_FRAMES) {
+    expect(cardAt(start - .51, start, false).visible).toBe(false);
+    for (const dt of [-.49, -.125, 0]) {
+      expect(cardAt(start + dt, start, false)).toMatchObject({ visible: true, width: 29, height: 42 });
+    }
+  }
+  expect(cardAt(229, 163, true).green).toBeCloseTo(.76, 6);
+  expect(cardAt(252, 163, true).green).toBeCloseTo(.74, 6);
+  expect(cardAt(229, 163, false).green).toBe(0);
+  expect(profileReveal(116).clock * 39.5).toBeCloseTo(22.91, 5);
+  expect(profileReveal(139).clock * 39.5).toBeCloseTo(31.205, 5);
+  expect(profileReveal(126).title * 163).toBeCloseTo(154.85, 5);
+  expect(profileReveal(153)).toEqual({ clock: 1, title: 1, viewers: 1 });
+  expect(flightAt(42).spread).toBeCloseTo(.23, 6);
+  expect(jumpAt(346)).toMatchObject({ x: 386, feet: 354, size: 139 });
 });

@@ -27,7 +27,7 @@ vec3 headColor(vec2 uv, bool front, bool leftFace) {
   float frost=0.80+0.28*gleam+0.06*rand2(ivec2(cell),120u);
   vec3 base=mix(panel,blank,0.14+0.31*uv.x)*frost;
   if (front) {
-    bool eye=(cell.x==1.0 || cell.x==2.0 || cell.x==5.0 || cell.x==6.0) && (cell.y==5.0 || cell.y==6.0);
+    bool eye=abs(uv.x-0.5)<0.366 && (cell.x==1.0 || cell.x==2.0 || cell.x==5.0 || cell.x==6.0) && (cell.y==5.0 || cell.y==6.0);
     bool glint=cell.y==1.0 && (cell.x<2.0 || cell.x>5.0);
     if (eye) return cell.y==6.0 ? vec3(0.986) : cell.x<4.0 ? vec3(0.80,0.95,0.98) : vec3(0.88,0.98,0.98);
     if (glint) {
@@ -53,7 +53,7 @@ vec3 headColor(vec2 uv, bool front, bool leftFace) {
   base.b=0.98;
   return base;
 }
-uniform float rightEdge, cube, k, shift, lift, count, opacity;
+uniform float rightEdge, cube, k, shift, lift, count, opacity, depthY;
 uniform sampler2D letters;
 uniform float rows;
 float ink(float row, vec2 q, vec2 size) {
@@ -71,12 +71,12 @@ void main() {
   vec2 p=vec2(vPos.x+uStage.x*0.5,uStage.y*0.5-vPos.y)/fit;
   p=(p-vec2(140,79))/(zoom*k)+vec2(140,79);
   float left=leftEdge;
-  vec2 d=min(p-vec2(left,34),vec2(rightEdge,125.34)-p);
+  vec2 d=min(p-vec2(left,34),vec2(rightEdge,125.18)-p);
   float edge=min(d.x,d.y);
   float glow=exp(-length(min(d,0.0))/13.0)*exp(-pow(abs(p.x-133.0)/107.0,2.0));
   float cap=exp(-pow(abs(p.x-174.0)/110.0,2.0))*exp(-abs(p.y-30.0)/19.0);
   float spread=mix(1.0,0.923,smoothstep(40.0,65.0,f));
-  vec4 c=vec4(panel,(0.143*glow+0.107*cap)*smoothstep(5.0,30.0,f)*spread);
+  vec4 c=vec4(panel*vec3(0.73,0.66,1.26),(0.143*glow+0.107*cap)*smoothstep(5.0,30.0,f)*spread);
   if (edge>0.0) {
     float u=(p.y-34.0)/91.0;
     float center=exp(-pow(abs(p.x-208.0)/79.0,2.0));
@@ -94,11 +94,19 @@ void main() {
     base*=1.0-0.16*smoothstep(0.84,0.96,u)*smoothstep(264.0,299.0,p.x);
     vec3 lip=panel*vec3(0.95,0.75,1.37)*(0.76+0.30*center+0.22*nearHead);
     base=mix(base,lip,smoothstep(120.3,124.0,p.y));
+    // 图窗周围的蓝光在左右露出的底板上最亮。右端有一层窄暗带，底部反光独立衰减。
+    float bloom=exp(-pow(abs(p.x-107.0)/59.0,2.0)-pow(abs(p.y-77.0)/16.0,2.0))*smoothstep(9.0,22.0,f);
+    base+=vec3(0.23,0.25,0.42)*bloom;
+    float lower=smoothstep(85.0,111.0,p.y)*(1.0-smoothstep(119.0,123.0,p.y));
+    base+=lower*(vec3(0.017,0.014,0.042)*center+vec3(0.0,0.0,0.22)*(1.0-smoothstep(56.0,87.0,p.x)));
+    base*=1.0-vec3(0.18,0.19,0.125)*exp(-pow(abs(p.x-296.0)/6.2,2.0))*(1.0-smoothstep(99.0,118.0,p.y));
+    base.g*=0.956;
     float opening=1.0-smoothstep(4.0,7.0,f);
     float ridge=exp(-abs(p.x-left-1.3)/2.3);
     base+=vec3(0.2,0.18,0.36)*ridge*(1.0-0.52*u);
-    base*=1.0-0.19*exp(-pow(abs(p.y-119.4)/3.15,2.0));
+    base*=1.0-0.105*exp(-pow(abs(p.y-119.4)/3.15,2.0));
     if (min(d.x,p.y-34.0)<0.93) base*=mix(0.29,0.88,opening);
+    if (p.y<35.0) base.b*=mix(0.67,1.0,opening);
     // 初露时亮带斜穿窄条，光峰从左缘向右缘错开；两端较暗。
     float x=p.x-left;
     float line=exp(-pow(abs(p.y-77.6-1.15*x)/6.1,2.0));
@@ -113,8 +121,8 @@ void main() {
     q.y-=0.024*q.x;
     q.x/=1.0+0.012*clamp(1.0-abs(q.y)/34.0,0.0,1.0);
     vec2 uv=q/vec2(74,67)+0.5;
-    float depth=max(0.0,max(-q.x-37.0,q.y-33.5))/16.0;
-    vec2 st=uv+vec2(16.0/74.0,-16.0/67.0)*depth;
+    float depth=max(0.0,max((-q.x-37.0)/16.0,(q.y-33.5)/depthY));
+    vec2 st=uv+vec2(16.0/74.0,-depthY/67.0)*depth;
     if (max(abs(st.x-0.5),abs(st.y-0.5))<0.501 && depth<=1.0) {
       vec2 side=uv.x<0.0 && depth>0.0 && st.x<0.001 ? vec2(depth,st.y) : vec2(st.x,depth);
       vec2 coord=depth>0.0 ? side : uv;
@@ -122,7 +130,11 @@ void main() {
       vec3 face=hasImage>0.5 ? mix(blank,tex.rgb,tex.a) : headColor(coord,depth==0.0,st.x<0.001);
       bool bottom=depth>0.0 && st.y>0.999;
       vec3 col=face*(depth==0.0 ? 1.0 : bottom ? 0.18 : 0.98);
-      if (bottom) col*=vec3(0.67,0.79,0.97)*(0.65+0.45*depth+0.21*st.x);
+      if (bottom) col*=vec3(0.70,0.71,0.97)*(0.77+0.10*depth+0.29*st.x);
+      if (hasImage<0.5 && !bottom) {
+        col.g*=0.966;
+        if (depth>0.0) col.r+=0.018;
+      }
       if (depth>0.0 && !bottom) {
         col+=vec3(0.037,0.032,0.01)*smoothstep(0.56,0.96,depth);
         col*=1.0-0.32*exp(-pow(abs(st.y-0.76)/0.018,2.0));
@@ -134,7 +146,7 @@ void main() {
         col+=vec3(0.21,0.2,0.0)*exp(-abs(q.x-36.0)/2.05);
       }
       float rim=min(min(coord.x,1.0-coord.x)*(depth>0.0 && st.x<0.001 ? 16.0 : 73.0),min(coord.y,1.0-coord.y)*(depth>0.0 && st.y>0.999 ? 16.0 : 66.0));
-      float edgeLight=bottom ? 0.10 : depth>0.0 ? 0.24+0.33*depth :
+      float edgeLight=bottom ? 0.075 : depth>0.0 ? 0.17+0.26*depth :
         q.y< -31.5 || q.x>35.0 ? 1.0 : q.y>31.0 ? 0.31 : 0.32;
       c=vec4(mix(col,vec3(0.92,0.97,1.0),edgeLight*(1.0-smoothstep(0.30,1.96,rim))),1.0);
     } else if (q.y< -33.5 && q.y> -35.2 && abs(q.x)<19.5) {
@@ -155,7 +167,7 @@ void main() {
     if (count==3.0) x+=letterX[int(cell)];
     if (blockType>0.5) {
       x+=cell==1.0 ? 0.32 : cell==2.0 ? -0.34 : -0.06;
-      q.y+=cell==0.0 ? 0.01 : cell==2.0 ? 0.54 : 0.0;
+      q.y+=cell==0.0 ? 0.32+1.25*(1.0-smoothstep(9.0,18.0,f)) : cell==2.0 ? -0.18 : 0.0;
     }
     q=(q-vec2(x,22.0))/a+vec2(0,22.0);
     // 每个字有单独的图集行和裁切范围，粗笔画不能越过字间空白。
@@ -176,9 +188,9 @@ void main() {
       white=stroke ? 1.0 : 0.0;
     }
     if (white>0.0) {
-      if (j==0) c=vec4(0.98,0.99,1.0,1.0);
+      if (j==0) c=vec4(0.99,0.974,1.0,1.0);
       else if (edge>0.0) {
-        vec3 shade=panel*vec3(0.66,0.56,0.48);
+        vec3 shade=panel*vec3(0.83,0.65,0.49);
         float strength=smoothstep(47.0,104.0,p.y);
         c=vec4(mix(c.rgb,shade,mix(0.26,0.88,strength)),1.0);
       }
@@ -194,7 +206,9 @@ const template: TemplateModule = {
     const clock = recipeClock(ctx, SEG);
     const pic = await loadImage(ctx, params.image);
     // 文字只在初始化时光栅化。逐行裁掉上下空白，保留空行的索引。
-    const lines = ['', ...Array.from(str(params.caption, ''))];
+    const parts = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(str(params.caption, ''));
+    const lines = ['', ...Array.from(parts, part => part.segment)];
+    const zoom = num(params.scale, 1);
     const letters = makeTextAtlas(ctx, lines, fontOf(params.font));
     const shellId = str(params.shell, '');
     const shell = !pic && shellId ? await ctx.resources.texture(shellId, { optional: true }) : null;
@@ -202,18 +216,18 @@ const template: TemplateModule = {
       bounce: { value: [0, 0, 0] }, letterX: { value: [0, 0, 0] }, leftEdge: { value: 0 },
       shell: { value: shell }, hasShell: { value: Number(!!shell) },
       blockType: { value: Number(params.caption === 'POV' && fontOf(params.font).family === 'minecraft:default') },
-      fit: { value: Math.min(stage.width / 360, stage.height / 360) },
-      zoom: { value: num(params.scale, 1) },
+      fit: { value: Math.min(stage.width / Math.max(360, 140 + 166 * zoom), stage.height / 360) },
+      zoom: { value: zoom },
       f: { value: 0 },
       blank: { value: linearColor(ctx, params.blank, '#7585F7') },
       photo: { value: pic?.texture ?? null },
       hasImage: { value: pic ? 1 : 0 },
-      crop: { value: coverUv(pic?.aspect ?? 1, 1) },
+      crop: { value: coverUv(pic?.aspect ?? 1, 74 / 67) },
       rightEdge: { value: 0 },
       cube: { value: 0 },
       k: { value: 0 },
       shift: { value: 0 },
-      lift: { value: 0 }, opacity: { value: 0 },
+      lift: { value: 0 }, depthY: { value: 16.6 }, opacity: { value: 0 },
       count: { value: Math.max(1, lines.length - 1) },
       panel: { value: linearColor(ctx, params.panel, '#5157DF') },
       letters: { value: letters },
@@ -225,18 +239,19 @@ const template: TemplateModule = {
       duration: clock.duration,
       cutTime: null,
       update(t) {
-        const { f, visible } = clock.sample(t);
+        const { f, frame, visible } = clock.sample(t);
         const p = pose(f, num(params.parallax, 18));
         layer.mesh.visible = visible && p.visible;
         uniforms.f.value = f;
-        uniforms.bounce.value = [letterScale(f, 0), letterScale(f, 1), letterScale(f, 2)];
+        uniforms.bounce.value = [letterScale(f, 0, frame), letterScale(f, 1, frame), letterScale(f, 2, frame)];
         uniforms.letterX.value = [0, letterOffset(f, 1), letterOffset(f, 2)];
         uniforms.leftEdge.value = p.left;
         uniforms.rightEdge.value = p.right;
         uniforms.cube.value = p.cube;
         uniforms.k.value = p.scale;
         uniforms.shift.value = p.shift;
-        uniforms.lift.value = p.lift;
+        uniforms.lift.value = p.lift + p.drop;
+        uniforms.depthY.value = p.depth;
         uniforms.opacity.value = p.opacity;
       },
       dispose() { letters.dispose(); layer.dispose(); },

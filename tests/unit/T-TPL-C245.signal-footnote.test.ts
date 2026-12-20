@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { CUES, SEG, lineWidth, sample } from '../../packages/templates/signal-footnote/src/layout';
+import { CUES, SEG, lineWidth, sample, trackingAt } from '../../packages/templates/signal-footnote/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/signal-footnote/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -20,7 +20,8 @@ describe('T-TPL-C245 断讯脚注', () => {
       const durations = refDurations(SEG);
       expect(values).toMatchObject(durations);
       const seconds = durations.inDuration + durations.hold + durations.outDuration;
-      expect(seconds * 60).toBeCloseTo(90);
+      expect(SEG.outEnd).toBe(90);
+      expect(seconds * 60).toBeCloseTo(91, 8);
       for (const preset of manifest.presets!) {
         const input = { ...values, ...preset.params };
         expect(sanitizeParams(defs, input)).toEqual(input);
@@ -66,5 +67,18 @@ describe('T-TPL-C245 断讯脚注', () => {
       accentFont: { family: 'minecraft:default', bold: true },
       runeFont: { family: 'minecraft:alt' },
     });
+  });
+
+  it('T-TPL-C245-5 行中竖笔先行，90 帧紫字完整，91 帧留作透明端点', () => {
+    const d = refDurations(SEG);
+    const w = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+    expect(timeAtRef(90, w, SEG) * 60).toBeCloseTo(90, 8);
+    expect(w.duration - timeAtRef(90, w, SEG)).toBeCloseTo(1 / 60, 10);
+    expect(sample(90)).toMatchObject({ second: true, width: 226, runeWidth: 424 });
+    expect(trackingAt(1, false).shift).toBeCloseTo(3.9);
+    expect(trackingAt(41, false).shift).toBeLessThan(0);
+    expect(trackingAt(42, true).shift).toBeCloseTo(2.8);
+    expect(trackingAt(55, true).shift).toBeGreaterThan(trackingAt(70, true).shift);
+    expect(trackingAt(90, true).shift).toBe(0);
   });
 });

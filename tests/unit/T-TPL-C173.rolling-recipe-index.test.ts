@@ -7,8 +7,11 @@ import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packa
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
+import { refDurations, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
+import { overlayWindows } from '../../packages/templates/_lib/src/timing';
+import recipe from '../../packages/templates/rolling-recipe-index/src/index';
 import { titleGlyph } from '../../packages/templates/rolling-recipe-index/src/title-glyph';
-import { CARD_FROM, cardAt, cardBottomBiasAt, lagAt, PAGE, popAt, POP_START, rarityAt, rollAt, SEG, slotAlphaAt, swapAt, SWAP, TITLE_Y, titleDropAt, titleLetterAt, titleOpacity, titleXAt } from '../../packages/templates/rolling-recipe-index/src/layout';
+import { CARD_FROM, cardAt, cardBottomBiasAt, cardVisible, gridPose, gridTravel, ingredientScale, lagAt, nameTrail, PAGE, resultPose, popAt, POP_START, rarityAt, rollAt, SEG, slotAlphaAt, swapAt, SWAP, TITLE_Y, titleDropAt, titleLetterAt, titleOpacity, titleXAt } from '../../packages/templates/rolling-recipe-index/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/rolling-recipe-index/manifest.json', import.meta.url), 'utf8')));
 
@@ -205,4 +208,84 @@ it('T-TPL-C173-6 标题首字向左滑开，后半行依次升起，短句和长
       expect(titleLetterAt(110, count - 1, count)).toBe(.5);
     }
   }
+});
+
+it('T-TPL-C173-11 第 354 帧仍可见两肩，紧接着只有一个透明尾帧', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const d = refDurations(SEG);
+  expect(p).toMatchObject(d);
+  const win = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+  expect(Math.round(win.duration * 60) + 1).toBe(356);
+  for (let i = 0; i <= 355; i++) {
+    const frame = refFrameAt(i / 60, win, SEG);
+    expect(frame).toBeCloseTo(i, 8);
+    expect(cardVisible(frame, frame, i > 0 && i < 355)).toBe(i >= 5 && i <= 354);
+  }
+  const end = cardAt(354);
+  expect(end.top + end.bite).toBeGreaterThan(end.bottom);
+  expect(end.bottom - end.top).toBe(17);
+  expect(cardVisible(354.23, 354, true)).toBe(true);
+  expect(cardVisible(354.77, 355, true)).toBe(false);
+});
+
+it('T-TPL-C173-12 九格不同拍起跳，末影之眼回落后再弹起，翻页加速时与圆盘分离', () => {
+  expect(POP_START).toEqual([29, 23, 19, 17, 17, 29, 34, 38, 34]);
+  for (const [i, start] of POP_START.entries()) {
+    expect(ingredientScale(start - 1, start - 1, i)).toBe(0);
+    expect(ingredientScale(start, start, i)).toBeGreaterThan(0);
+    expect(ingredientScale(125, 125, i)).toBeCloseTo(1.082, 5);
+  }
+  for (const [f, i] of [[29, 3], [31, 2], [37, 1], [47, 6], [51, 7]] as const) {
+    expect(ingredientScale(f, f, i)).toBeCloseTo(1.38, 4);
+  }
+  expect(ingredientScale(39, 39, 3)).toBeCloseTo(.977);
+  expect(ingredientScale(49, 49, 3)).toBeCloseTo(1.123);
+  expect(gridPose(24).slotHeight).toBeLessThan(gridPose(24).slotWidth);
+  expect(gridPose(125)).toMatchObject({ slotHeight: 1, slotWidth: 1, scale: 1, dy: 0 });
+  expect(gridTravel(186)).toBeGreaterThan(0);
+  expect(gridTravel(216) - rollAt(216)).toBeCloseTo(14.2);
+  expect(nameTrail(228, 7, 8)).toBeLessThan(-14);
+  expect(nameTrail(228, 0, 8)).toBe(0);
+  expect(resultPose(216).disc).toBeCloseTo(1.14);
+  expect(resultPose(240).item).toBeLessThan(resultPose(290).item);
+  expect(resultPose(290).disc).toBe(1);
+});
+
+it('T-TPL-C173-13 铁剑始终随首页滚出，第二页先见红盘再见成品，回跳恢复遮挡', async () => {
+  const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+  const THREE = (await import(new URL('./three.module.js', pathToFileURL(resolve('three'))).href)) as SetupContext['THREE'];
+  const layers: { scene: InstanceType<typeof THREE.Scene>; object: InstanceType<typeof THREE.Group> }[] = [];
+  const scene = new THREE.Scene();
+  const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const instance = await recipe.setup({
+    THREE, scene, params: { ...params, name: '', title: '', rarity: '' },
+    stage: { width: 640, height: 360, pixelScale: 1, fps: 60, aspect: 16 / 9 },
+    audio: { cue() {} },
+    resources: { item: (id: string) => ({ single() { const item = new THREE.Group(); item.name = id; return item; } }) },
+    compositions: { create() {
+      const layer = { scene: new THREE.Scene(), object: new THREE.Group(), setEffects() {}, dispose() {} };
+      layers.push(layer);
+      return layer;
+    } },
+  } as unknown as SetupContext);
+  const [grid, result] = layers;
+  const core = grid!.scene.getObjectByName('minecraft:iron_sword')!;
+  const disc = result!.object.parent!.children[0]!;
+  expect(grid!.scene.getObjectByName('minecraft:diamond_sword')).toBeUndefined();
+  expect(result!.scene.getObjectByName('minecraft:diamond_sword')).toBeDefined();
+  for (const f of [173, 174, 190, 209, 210, 211, 212, 214, 250, 174, 211]) {
+    instance.update(f / 60);
+    expect(core.parent!.visible).toBe(true);
+    expect(disc.visible).toBe(f >= 210);
+    expect(result!.object.visible).toBe(f >= 212);
+    if (f === 212) {
+      const bottom = 180 - disc.parent!.position.y - disc.position.y + 40 * disc.scale.y;
+      expect(Math.abs(bottom - 96)).toBeLessThan(1);
+    }
+  }
+  instance.update(354 / 60);
+  expect(scene.children[0]!.visible).toBe(true);
+  instance.update(355 / 60);
+  expect(scene.children[0]!.visible).toBe(false);
+  instance.dispose?.();
 });

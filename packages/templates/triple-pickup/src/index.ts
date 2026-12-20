@@ -1,8 +1,9 @@
 // C107 三拍拾取。自制方孔币用资源栈的圆形海洋之心代替。
-import type { Composition, SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
+import type { SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
 import { cueFrames, SEG, tokenPose, TOKENS, windows } from './layout';
+import { coinFinish } from './finish';
 
 type Model = InstanceType<SetupContext['THREE']['Object3D']>;
 const ROUND_ITEM = 'minecraft:heart_of_the_sea';
@@ -52,6 +53,7 @@ function fitRoundModel(ctx: SetupContext, model: Model, diameter: number) {
 function tokenLayer(ctx: SetupContext, size: number, color: string, model: Model, round: boolean) {
   const side = Math.ceil(144 * size);
   const layer = ctx.compositions.create({ width: side, height: side });
+  const finish = round ? coinFinish(ctx, model, 100 * size, color) : null;
   if (round) {
     layer.scene.add(fitRoundModel(ctx, model, 100 * size));
     ctx.clip(model, { x: 0, y: 0, width: 14.25 * size, height: 14.25 * size, invert: true });
@@ -62,13 +64,11 @@ function tokenLayer(ctx: SetupContext, size: number, color: string, model: Model
     layer.scene.add(group);
   }
   layer.setEffects({
-    blur: 1.05 * size, shadow: num(ctx.params.shadow, 0.75), shadowRadius: 5.5 * size,
+    blur: (round ? 0.36 : 1.05) * size, shadow: num(ctx.params.shadow, 0.75), shadowRadius: 5.5 * size,
     shadowX: size, shadowY: -1.8 * size,
-    tint: round ? 1 : 0, tintColor: Number.parseInt(color.slice(1), 16),
-    brightness: round ? 0.15 : 0, contrast: round ? 0.6 : 0,
   });
   ctx.scene.add(layer.object);
-  return layer;
+  return { layer, finish };
 }
 
 const template: TemplateModule = {
@@ -79,7 +79,7 @@ const template: TemplateModule = {
     const spacing = num(params.rowGap, 42);
     const scale = num(params.scale, 1);
     const unit = Math.min(stage.height / 360, stage.width / (66 + 144 * spacing / 42 + 130 * scale));
-    const slots: { index: number; layer: Composition }[] = [];
+    const slots: (ReturnType<typeof tokenLayer> & { index: number })[] = [];
     for (const [index, token] of TOKENS.entries()) {
       const id = str(params[`item${index + 1}`], ROUND_ITEM);
       if (!id.trim()) continue;
@@ -88,10 +88,10 @@ const template: TemplateModule = {
       const model = item.single(round ? { view: 'model', glint: false } : { view: 'model' });
       if (item.kind === 'item') {
         model.scale.z = num(params.thickness, 2);
-        model.rotation.x = -0.23;
+        model.rotation.x = round ? -0.035 : -0.23;
       }
       const color = rgbOf(params[`color${index + 1}`], token.color);
-      slots.push({ index, layer: tokenLayer(ctx, unit * scale, color, model, round) });
+      slots.push({ index, ...tokenLayer(ctx, unit * scale, color, model, round) });
     }
     if (typeof params.sound === 'string' && slots.length) {
       for (const frame of cueFrames(stagger)) {
@@ -113,7 +113,10 @@ const template: TemplateModule = {
         }
       },
       dispose() {
-        for (const { layer } of slots) layer.dispose();
+        for (const { layer, finish } of slots) {
+          finish?.dispose();
+          layer.dispose();
+        }
       },
     };
   },

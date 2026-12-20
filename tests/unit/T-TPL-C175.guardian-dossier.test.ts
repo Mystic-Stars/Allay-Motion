@@ -5,6 +5,7 @@ import template from '../../packages/templates/guardian-dossier/src/index';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { frameCount, subframeTimes } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import { CUES, SEG, pose } from '../../packages/templates/guardian-dossier/src/layout';
@@ -30,7 +31,10 @@ it('T-TPL-C175-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(243);
+      const duration = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      // 首末两帧都计入输出，N 帧只有 N−1 个时间间隔。
+      expect(duration * 60).toBeCloseTo(242, 10);
+      expect(frameCount(duration, 60)).toBe(243);
     }
   }
 });
@@ -49,6 +53,7 @@ it('T-TPL-C175-6 六组导航分开对齐，两行光晕由各自的字形生成
   const ctx = {
     THREE, scene, stage: { width: 640, height: 360, fps: 60 },
     params: applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' }),
+    resources: { player: async () => null },
     audio: { cue() {} }, text: { create() {
       const object = new THREE.Group();
       labels.push(object);
@@ -87,6 +92,7 @@ it('T-TPL-C175-5 按手动矩阵量生物，照片优先，照片丢失再取生
       THREE, scene: new THREE.Scene(), stage: { width: 1920, height: 1080, fps: 60 },
       params: { ...params, portrait: preset ? 'fixture:portrait' : '' }, audio: { cue() {} },
       resources: {
+        player: async () => null,
         texture: async () => withImage ? portrait : null,
         entity: async (id: string) => { ids.push(id); return { object, setPose() {} }; }
       },
@@ -102,5 +108,64 @@ it('T-TPL-C175-5 按手动矩阵量生物，照片优先，照片丢失再取生
     portrait.dispose();
     body.geometry.dispose();
     body.material.dispose();
+  }
+});
+
+it('T-TPL-C175-7 从 F1 开缝，F46 全开，第二次打光与左侧烟分开，F234 闭合', () => {
+  expect([1, 2, 7, 10, 231, 232, 234].map(f => pose(f).open)).toEqual([10, 22, 111, 211, 77, 53, 0]);
+  expect(pose(45).open).toBeLessThan(645);
+  expect(pose(46).open).toBeGreaterThanOrEqual(645);
+  expect(pose(161).flare).toBeGreaterThan(pose(141).flare);
+  expect(pose(193).flash).toBeGreaterThan(pose(24).flash);
+  expect(pose(90).flash).toBe(0);
+  expect(pose(216).flash).toBe(0);
+});
+
+it('T-TPL-C175-8 缺立绘可用原版重甲玩家，关掉后不取装备，整段恰好 243 帧', async () => {
+  const resolve = createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve;
+  const THREE = (await import(pathToFileURL(resolve('three')).href)) as SetupContext['THREE'];
+  const params = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  expect(params.armored).toBe(true);
+  for (const armored of [true, false]) {
+    const scene = new THREE.Scene(), model = new THREE.Group(), overlay = new THREE.Group();
+    const layer = new THREE.Scene(), items: string[] = [];
+    const poses: unknown[] = [];
+    let disposed = 0;
+    const inst = await template.setup({
+      THREE, scene, stage: { width: 640, height: 360, fps: 60 }, params: { ...params, armored },
+      audio: { cue() {} }, text: { create: () => ({ object: new THREE.Group(), width: 20, setOpacity() {} }) },
+      resources: {
+        player: async (skin: unknown, options: unknown) => {
+          expect(armored).toBe(true);
+          expect(skin).toBeNull();
+          expect(options).toMatchObject({ armor: { head: 'netherite' }, items: { offHand: 'minecraft:shield' } });
+          return { object: model, setPose(p: unknown) { poses.push(p); } };
+        },
+        item: async (id: string) => {
+          items.push(id);
+          return { single(opts: unknown) { expect(opts).toMatchObject({ view: 'model' }); return new THREE.Group(); } };
+        },
+      },
+      compositions: { create: () => ({ scene: layer, object: overlay, setEffects() {}, dispose() { disposed++; } }) },
+    } as unknown as SetupContext);
+    expect(frameCount(inst.duration, 60)).toBe(243);
+    expect(items).toEqual(armored ? ['minecraft:netherite_sword'] : []);
+    if (armored) {
+      expect(model.parent?.parent).toBe(layer);
+      for (const edge of [0, inst.duration]) {
+        for (const t of subframeTimes(edge, 8, 360, 60, inst.duration)) {
+          inst.update(t);
+          expect(overlay.parent!.visible).toBe(false);
+        }
+      }
+      inst.update(90 / 60);
+      expect(overlay.parent!.visible).toBe(true);
+      const hold = poses.at(-1);
+      inst.update(196 / 60);
+      inst.update(90 / 60);
+      expect(poses.at(-1)).toEqual(hold);
+    }
+    inst.dispose?.();
+    expect(disposed).toBe(Number(armored));
   }
 });

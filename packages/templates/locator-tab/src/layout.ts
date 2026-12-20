@@ -80,3 +80,8 @@ export function poseAt(t: number, win: Windows) {
 
 export const switchAt = (win: Windows): number => timeAtRef(SWITCH, win, SEG);
 export const appearAt = (win: Windows): number => timeAtRef(7, win, SEG);
+
+// f40、60 和 71 的默认实边较外套几何框窄 9 px、矮 8 px，顶部透明格约占 6 px。
+export function figureFit(standard: boolean) {
+  return standard ? { width: 534, height: 579, lift: 6 } : { width: 510, height: 555, lift: 0 };
+}

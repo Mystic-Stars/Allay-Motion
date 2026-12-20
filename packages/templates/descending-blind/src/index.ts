@@ -9,7 +9,7 @@ import { CUES, pose, SEG } from './layout';
 const FRAGMENT = `
 ${GLSL_COMMON}
 varying vec2 vPos;
-uniform float fit, zoom, f, hasImage;
+uniform float fit, zoom, hasImage;
 uniform vec3 blank;
 uniform vec4 crop;
 uniform sampler2D photo;
@@ -42,7 +42,6 @@ const template: TemplateModule = {
     const uniforms = {
       fit: { value: Math.min(stage.width / 328, stage.height / 360) },
       zoom: { value: num(params.scale, 1) },
-      f: { value: 0 },
       blank: { value: linearColor(ctx, params.blank, '#B93C31') },
       photo: { value: pic?.texture ?? null },
       hasImage: { value: pic ? 1 : 0 },
@@ -58,10 +57,9 @@ const template: TemplateModule = {
       duration: clock.duration,
       cutTime: null,
       update(t) {
-        const { f, visible } = clock.sample(t);
-        const p = pose(f, num(params.drop, 84), num(params.swing, 5));
+        const { f, frame, visible } = clock.sample(t);
+        const p = pose(f, num(params.drop, 84), num(params.swing, 5), frame);
         layer.mesh.visible = visible && p.visible;
-        uniforms.f.value = f;
         uniforms.angle.value = p.angle;
         uniforms.x.value = p.x;
         uniforms.y.value = p.y;

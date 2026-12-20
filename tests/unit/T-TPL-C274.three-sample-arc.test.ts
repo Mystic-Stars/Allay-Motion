@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
-import { CUES, SEG, captionPose, letterScale, pose, samplePose } from '../../packages/templates/three-sample-arc/src/layout';
+import { CUES, SEG, captionPose, framing, letterScale, panelVisible, pose, samplePose } from '../../packages/templates/three-sample-arc/src/layout';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
@@ -33,7 +33,9 @@ it('T-TPL-C274-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(359);
+      const duration = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      expect(duration * 60).toBeCloseTo(358, 9);
+      expect(1 + Math.round(duration * 60)).toBe(359);
     }
   }
 });
@@ -101,4 +103,25 @@ it('T-TPL-C274-7 扫光只改实例材质，乱序跳帧后恢复同一束光', 
   instance.dispose?.();
   geom.dispose();
   shared.dispose();
+});
+
+it('T-TPL-C274-8 默认按解码序号对齐，两端各留一帧', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  for (let frame = 357; frame >= 1; frame--) {
+    expect(refFrameAt(frame / 60, win, SEG)).toBeCloseTo(frame, 8);
+    expect(timeAtRef(frame, win, SEG) * 60).toBeCloseTo(frame, 8);
+  }
+});
+
+it('T-TPL-C274-9 三栏分别校正高宽，换物不沿用旧物品形变，345 帧全空', () => {
+  expect([0, 1, 344, 345, 358].map(panelVisible)).toEqual([false, true, true, false, false]);
+  const a = framing('minecraft:shears', 0, 179);
+  const b = framing('minecraft:leather_chestplate', 1, 179);
+  const c = framing('minecraft:golden_boots', 2, 179);
+  expect(Math.round(57 * a.sy)).toBe(85);
+  expect(Math.round(55 * c.sy)).toBe(78);
+  expect(b.dy).toBeGreaterThan(6);
+  expect(framing('minecraft:leather_chestplate', 1, 60).dy).toBe(9);
+  for (let i = 0; i < 3; i++) expect(framing('minecraft:amethyst_shard', i, 179)).toEqual({ sx: 1, sy: 1, dx: 0, dy: 0 });
 });

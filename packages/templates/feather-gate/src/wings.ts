@@ -44,7 +44,9 @@ function wingGeometry(ctx: SetupContext, count: number) {
       const t = i / intervals;
       const x = edge(0, 0, t), y = edge(0, 1, t);
       const dx = edge(1, 0, t) - x, dy = edge(1, 1, t) - y;
-      const thickness = split ? Math.min(1.15, 6 / count) : 1;
+      // 主羽保留两条亮脊，次羽从翼尖到翼根逐渐收窄，避免柔光填平暗缝。
+      const taper = rank > 0 ? .9 - .085 * t : .97;
+      const thickness = split ? taper * Math.min(1.15, 6 / count) : 1;
       for (const across of [0, 1]) {
         const v = 0.5 + (across - 0.5) * thickness;
         positions.push((x + dx * v - 100) / 51.5, (y + dy * v - 155) / 29, rank);
@@ -116,18 +118,18 @@ const fragmentShader = `
     float t = feather.x;
     float v = feather.y;
     float spine = local.z == 0. ? .37 : .46 + .05 * sin(3.14159*t);
-    float line = (1.-smoothstep(.068,.165,abs(v-spine))) *
+    float line = (1.-smoothstep(.08,.185,abs(v-spine))) *
                  smoothstep(.10,.24,t) * (1.-smoothstep(.86,1.,t)) * feather.z;
     float edges = smoothstep(0.,.16,min(v,1.-v));
     float ridge = .94 + .13 * cos(11.*v-.9) - .11 * v;
-    float shade = mix(1.,.09,smoothstep(.67,.96,local.x));
-    float flash = .70 + .37 * sin(3.14*t);
-    vec3 color = wingColor * ridge * flash * shade * (.75 + .28*edges);
+    float shade = mix(1.,.055,smoothstep(.58,.94,local.x));
+    float flash = .67 + .47 * sin(3.14*t);
+    vec3 color = wingColor * vec3(1.03,1.,.91) * ridge * flash * shade * (.75 + .28*edges);
     color += vec3(.12,.10,.055) * (1.-edges) * shade;
     color *= 1.-.98*line;
     if (local.z < -1.5) color *= .30 + 1.27 * edges;
     if (local.z == -1.) color *= .72;
-    float alpha = center.z * smoothstep(-2.,32.,screenY) * (1.-smoothstep(290.,345.,screenY));
+    float alpha = center.z * smoothstep(-2.,35.,screenY) * (1.-smoothstep(290.,345.,screenY));
     if (alpha < .001) discard;
     gl_FragColor = vec4(color,alpha);
   }`;

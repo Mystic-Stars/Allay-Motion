@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.traveller-passport",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "旅人证件",
     "en": "Traveller Passport"
@@ -219,7 +219,7 @@
         "en": "Out"
       },
       "group": "timing",
-      "default": 0.2833333333333333,
+      "default": 0.26666666666666666,
       "min": 0.1,
       "max": 3
     },

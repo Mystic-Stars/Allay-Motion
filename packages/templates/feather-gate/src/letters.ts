@@ -1,6 +1,6 @@
 import type { FontStyle, SetupContext } from '@allay/template-sdk';
 import { bool, fontOf, rgbOf } from '../../_lib/src/gui-kit';
-import type { Pose, TitleSlot } from './layout';
+import type { metalAt, Pose, TitleSlot } from './layout';
 
 type Point = readonly [x: number, y: number];
 type Step = Point | readonly [x1: number, y1: number, x2: number, y2: number, x: number, y: number];
@@ -59,12 +59,12 @@ const capitals: Record<string, Point[][]> = {
     path([20.1, 30], [14, 65], [25.2, 65]),
   ],
   R: [
-    path([4, .5], [26, .5], [37, .5, 40, 8, 40, 21], [40, 34, 35, 40, 28, 43],
-      [33, 55, 29, 84, 40, 93], [31, 93], [23, 86, 28, 51, 20, 42],
+    path([4, .9], [26, .9], [37, .9, 40, 8, 40, 21], [40, 34, 35, 40, 27, 43],
+      [32, 54, 31, 84, 40, 93], [35, 93], [28, 86, 29, 51, 21, 42],
       [17, 42], [15, 88], [15, 91, 16, 92, 18, 93], [0, 93],
       [2, 91, 3, 89, 3, 86], [6, 10], [6, 5, 5, 3, 4, .5]),
-    path([18.3, 7], [17.1, 35], [22, 35], [29, 35, 31, 30, 31, 20],
-      [31, 11, 28, 7, 23, 7]),
+    path([17.5, 6], [16.3, 36], [22, 36], [30, 36, 33, 30, 33, 20],
+      [33, 11, 28, 6, 23, 6]),
   ],
   U: [path([0, 1], [16, 1], [13, 3, 13, 7, 13, 11], [12, 63],
     [12, 81, 14, 87, 21, 87], [28, 87, 30, 78, 30, 63], [31, 11],
@@ -122,8 +122,8 @@ function metalGeometry(ctx: SetupContext, slots: TitleSlot[]) {
         quad(a, b, [b[0] - nx * inset, b[1] - ny * inset],
           [a[0] - nx * inset, a[1] - ny * inset], 3, -.72 * nx - .61 * ny);
       }
-      const rimX = nx * 0.28;
-      const rimY = ny * 0.26;
+      const rimX = nx * .19;
+      const rimY = ny * .17;
       quad([a[0] - rimX, a[1] - rimY], [b[0] - rimX, b[1] - rimY],
         [b[0] + rimX, b[1] + rimY], [a[0] + rimX, a[1] + rimY], 2, 0.52 - 0.38 * nx - 0.22 * ny);
     }
@@ -213,7 +213,7 @@ const vertexShader = `
     vec3 center = centers[index];
     vec2 xy = center.xy + position.x * across[index].xy + position.y * down[index].xy;
     // 斜投影：字越高，能看到的下侧越深。背面的横向消失点靠向画幅中央。
-    vec2 depth = vec2((320. - xy.x) * .027, 8.45 + (170. - xy.y) * .026);
+    vec2 depth = vec2((320. - xy.x) * .031, 8.85 + (170. - xy.y) * .026);
     xy -= depth * position.z * down[index].z;
     projected = vec3(xy, center.z);
     surface = paint.yzw;
@@ -223,7 +223,7 @@ const vertexShader = `
   }`;
 
 const fragmentShader = `
-  uniform vec3 faceColor, sideColor;
+  uniform vec3 faceColor, sideColor, exposure;
   uniform float frame;
   varying vec3 local, projected;
   varying vec3 surface;
@@ -238,7 +238,7 @@ const fragmentShader = `
     float bevel = sin(11. * local.x - 1.9 * t + .035 * projected.x);
     float center = 1. - smoothstep(38.,100.,abs(projected.x - 305.));
     float warmEdge = smoothstep(.36,1.,t);
-    vec3 warm = mix(vec3(.955,1.035,1.40),vec3(.925,.73,.49),warmEdge);
+    vec3 warm = mix(vec3(.963,1.012,1.33),vec3(.916,.70,.46),warmEdge);
     warm.g += center * (.055 + .09 * smoothstep(.35,.85,t));
     warm.b -= .16 * smoothstep(.14,.48,t) * (1. - smoothstep(.6,.91,t));
     vec3 metal = faceColor * warm * (.961 + .057 * sheen + .035 * bevel + .04 * highlight);
@@ -246,20 +246,21 @@ const fragmentShader = `
     metal += vec3(.048,.028,.006) * highlight;
     if (surface.x > 2.5) {
       float shine = (1. - smoothstep(0.,1.,surface.z)) * surface.y;
-      metal += vec3(.28,.23,.12) * shine;
+      metal += vec3(.34,.27,.13) * shine;
     } else if (surface.x > 1.5) {
       metal = mix(metal, vec3(1., .91, .60), clamp(surface.y, 0., 1.) * .70);
     } else if (surface.x > .5) {
-      float bounce = .59 + .60 * (1. - t) + .14 * cos(5. * local.x);
+      float bounce = .48 + .57 * (1. - t) + .14 * cos(5. * local.x);
       metal = sideColor * (.44 + .78 * surface.y) * bounce * (1. + .36 * local.z);
       metal += vec3(.21,.115,.021) * smoothstep(.90,1.,-local.z) * max(0.,surface.y);
-      metal += vec3(.10,.04,.004) * smoothstep(-.21,0.,local.z);
+      metal += vec3(.078,.03,.003) * smoothstep(-.21,0.,local.z);
     }
     // 飞近时字面先见铜色反光，进入焦平面后转黄。落到下沿时先褪冷光。
     float cold = smoothstep(.5,4.6,frame);
     metal *= mix(vec3(.30,.11,.05),vec3(1.),cold);
     metal.gb *= mix(vec2(.63,.46),vec2(1.),smoothstep(2.,22.,frame));
-    metal.gb *= 1. - .42*smoothstep(282.,335.,projected.y);
+    metal.rg *= exposure.xy;
+    metal.gb *= 1. - .42 * exposure.z * smoothstep(282.,335.,projected.y);
     gl_FragColor = vec4(clamp(metal, 0., 1.), alpha);
   }`;
 
@@ -271,11 +272,12 @@ export function buildTitle(ctx: SetupContext, slots: TitleSlot[]) {
   const down = Array.from({ length: count }, () => new THREE.Vector3());
   const frame = { value: 0 };
   const geometry = metalGeometry(ctx, slots);
+  const exposure = new THREE.Vector3(1, 1, 1);
   const material = new THREE.ShaderMaterial({
     defines: { COUNT: count }, vertexShader, fragmentShader,
     side: THREE.DoubleSide, transparent: true, depthWrite: true,
     uniforms: {
-      centers: { value: centers }, across: { value: across }, down: { value: down }, frame,
+      centers: { value: centers }, across: { value: across }, down: { value: down }, frame, exposure: { value: exposure },
       faceColor: { value: new THREE.Color(rgbOf(params.faceColor, '#E4CF68')) },
       sideColor: { value: new THREE.Color(rgbOf(params.sideColor, '#A75205')) },
     },
@@ -285,7 +287,8 @@ export function buildTitle(ctx: SetupContext, slots: TitleSlot[]) {
   mesh.renderOrder = 30;
   return {
     mesh,
-    update(f: number, poses: Pose[]) {
+    update(f: number, poses: Pose[], metal: ReturnType<typeof metalAt>) {
+      exposure.set(metal.red, metal.green, metal.warmth);
       frame.value = f;
       mesh.visible = poses.some(p => p.opacity > 0);
       poses.forEach((pose, i) => {

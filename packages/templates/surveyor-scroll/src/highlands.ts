@@ -94,10 +94,10 @@ export function highlands(ctx: SetupContext) {
       const north = y<82+rough && x>398+rough && x<473+rough;
       const east = x>387+rough && x<493+rough && !north;
       const island = Math.hypot(x-321,y-177);
-      let color = west ? 0x58482d : east ? 0x3a4753 : green ? 0x435431 : 0x544d39;
+      let color = west ? 0x58482d : east ? 0x545e4f : green ? 0x435431 : 0x544d39;
       let light = 1 + .23*grain + .15*block + .12*slope;
       if (ridge || south || (Math.hypot(x-431,y-203)<11+rough)) {
-        color = 0xf9f7f3;
+        color = south ? 0xedeae5 : 0xf9f7f3;
         light = 1 + .041*block + .06*grain;
         if (grain + .4*block > (south ? 1.18 : .79)) color = south ? 0xc5c1b9 : 0x5d4c3c;
         zones[k] = south ? 8 : 9;
@@ -130,7 +130,7 @@ export function highlands(ctx: SetupContext) {
     const cluster = sample(cx>>3,cy>>3);
     if (sample(y>>1,x>>1) < (zone===9 ? .87 : -.57) + .35*cluster) continue;
     const east = cx>389 && cx<497;
-    const color = east ? 0x152027 : cx < 275 ? 0x211e14 : 0x182016;
+    const color = east ? 0x293332 : cx < 275 ? 0x211e14 : 0x182016;
     const radius = zone===9 ? 1.3 : 2+sample(y,x)*.72;
     for (let v=-3; v<=3; v++) for (let u=-3; u<=3; u++) {
       const grain = sample(cx+u,cy+v);

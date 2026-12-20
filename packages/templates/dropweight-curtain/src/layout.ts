@@ -1,5 +1,5 @@
 // 参考片 129，60 fps，左上角为原点，按 640 × 360 量。
-export const SEG = { inStart: 7, inEnd: 71, outStart: 75, outEnd: 89 };
+export const SEG = { inStart: 1, inEnd: 71, outStart: 75, outEnd: 169 };
 export const CUT = 73;
 export const DROP_SIZE = 90;
 
@@ -48,3 +48,15 @@ const HERO = [
 export function heroY(f: number) {
   return heightAt(HERO, f - 59);
 }
+
+// 标准快门下，大心在第 68 帧的曝光宽度实拍 19.14、参考 24.26。
+// 只展宽运动物体的子帧行程，保留整帧中心、两帧分界和剪辑/声音时刻。
+export function fallTime(t: number, fps: number, blur: boolean) {
+  if (!blur) return t;
+  const offset = t * fps - Math.round(t * fps);
+  return t + Math.sign(offset) * .25 * Math.min(Math.abs(offset), .5 - Math.abs(offset)) / fps;
+}
+
+// 第一颗从第 7 帧进入，最后一颗大心在第 87 帧离开；尾段保持空场。
+export const FALL_START = 6.5;
+export const FALL_END = 87.5;

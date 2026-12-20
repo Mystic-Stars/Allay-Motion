@@ -43,7 +43,11 @@ void main() {
     float side=signX*(q.x-seam);
     vec2 d=abs(q)-size*0.5;
     float outside=max(d.x,d.y);
-    if (side>=0.0 && outside<8.0 && outside>0.0 && hasImage<0.5) shadow=max(shadow,0.29*exp(-outside*0.44));
+    if (side>=0.0 && outside<8.0 && outside>0.0) {
+      // 只由相邻图像的不透明边缘投影，透明图片不留下实心矩形。
+      float edgeAlpha=hasImage<0.5 ? 1.0 : picture(clamp(uv,vec2(.001),vec2(.999))).a;
+      shadow=max(shadow,edgeAlpha*.29*exp(-outside*.44));
+    }
     if ((side<0.0 || (side==0.0 && j==0)) || outside>0.0) continue;
     vec4 tex=picture(uv);
     tex.rgb=mix(tex.rgb,vec3(luma(tex.rgb)),gray);

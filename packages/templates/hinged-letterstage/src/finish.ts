@@ -24,16 +24,18 @@ void main() {
       float stripe = fract(col * .618034);
       float edge = .72 - .13 * step(.64, stripe);
       float gleam = step(.78, fract(stripe + floor(t*12.)*.381966));
-      float level = clamp(.96*t + .14*smoothstep(edge-.015,edge+.015,t),0.,1.);
+      float level = clamp(.85*t + .19*smoothstep(edge-.015,edge+.015,t),0.,1.);
       ink = mix(uTop, uBottom, vec3(level,level,.28*t+.72*smoothstep(.53,.86,t)));
       ink *= .97 + .06*stripe;
       ink = mix(ink, vec3(1.,.94,.4), .22*gleam*step(.24,t)*step(t,edge));
     } else {
       float band = fract((x - t*32.)/38. + .6);
-      float shine = smoothstep(.42,.45,band)*(1.-smoothstep(.8,.84,band));
-      ink = mix(uTop, uBottom, 1.-(1.-shine*.83)*(1.-smoothstep(0.,.48,t)));
+      float shine = smoothstep(.32,.48,band)*(1.-smoothstep(.72,.87,band));
+      ink = mix(uTop, uBottom, 1.-(1.-shine*.69)*(1.-smoothstep(0.,.48,t)));
     }
   }
+  // 越深入侧壁越暗，缩小字底的透亮缝，保留可调的正面和侧面色。
+  if (vPoint.z < -.001) ink *= mix(.89,.22,smoothstep(0.,22.,-vPoint.z));
   gl_FragColor = vec4(ink,1.);
 }`;
 
@@ -44,7 +46,7 @@ uniform vec2 uHalf;
 void main(){
   vec2 p = abs(vUv-.5)*(2.*uHalf+26.) - uHalf;
   float d = length(max(p,0.))+min(max(p.x,p.y),0.);
-  gl_FragColor=vec4(0.,0.,0.,.37*(1.-smoothstep(-5.,5.,d)));
+  gl_FragColor=vec4(0.,0.,0.,.49*(1.-smoothstep(-3.,6.,d)));
 }`;
 
 export function finish(ctx: SetupContext, style: LetterStyle, gold: boolean) {

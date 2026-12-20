@@ -1,11 +1,41 @@
 // C108 三件环行。每只箱子有独立的透视相机和投影，保持平移时各自的消失点。
-import type { Composition, SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
+import type { BlockHandle, Composition, SetupContext, TemplateInstance, TemplateModule } from '@allay/template-sdk';
 import { bool, fontOf, num, rgbOf, str } from '../../_lib/src/gui-kit';
 import { refFrameAt, timeAtRef } from '../../_lib/src/ref-track';
-import { cratePose, CUES, SEG, VIEW, windows } from './layout';
+import { materialCopies } from '../../_lib/src/material-copies';
+import { cratePose, CUES, projectedScale, SEG, VIEW, windows } from './layout';
 
 type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 const RAD = Math.PI / 180;
+
+// 木桶两侧的箍带在 R1 形成了两条额外黑带。侧面只取木桶中间的木纹，顶面保留盖板纹理。
+function barrelFinish(ctx: SetupContext, block: BlockHandle, model: Object3D) {
+  const side = block.faceTexture('west');
+  const lid = block.faceTexture('up');
+  return materialCopies(ctx.THREE, model, material => {
+    if (!(material instanceof ctx.THREE.MeshBasicMaterial) || !material.map) return;
+    const wall = material.map === side;
+    if (!wall && material.map !== lid) return;
+    const key = material.customProgramCacheKey();
+    const before = material.onBeforeCompile.bind(material);
+    material.customProgramCacheKey = () => key + (wall ? '|crate-wall' : '|crate-lid');
+    material.onBeforeCompile = (shader, renderer) => {
+      before(shader, renderer);
+      if (wall) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+        diffuseColor *= texture2D(map, vec2(vMapUv.x, .32 + .36 * vMapUv.y));
+      `);
+      const grade = wall
+        ? 'wood *= vec3(1.39, 1.36, 1.17);'
+        : 'wood = (wood - vec3(.56, .415, .24)) * 1.55 + vec3(.49, .32, .14);';
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
+        #include <color_fragment>
+        vec3 wood = sRGBTransferOETF(diffuseColor).rgb;
+        ${grade}
+        diffuseColor.rgb = sRGBTransferEOTF(vec4(clamp(wood, 0., 1.), 1.)).rgb;
+      `);
+    };
+  });
+}
 
 // 牌板、四周木框和金属件都附着在方块的本地坐标系里。顶面、左侧和正面的明度分别计算。
 function frameCrate(ctx: SetupContext, crate: Object3D, slot: number) {
@@ -33,7 +63,7 @@ function frameCrate(ctx: SetupContext, crate: Object3D, slot: number) {
   }
 
   // 正面深色牌板，木钉各四颗。顶部、左侧露出木桶的木纹。
-  part('#5b3518', 0, 0, 0.502, 0.79, 0.77, 0.012);
+  part('#553216', 0, 0, 0.502, 0.79, 0.77, 0.012);
   for (const sign of [-1, 1]) {
     part('#a66a37', 0, sign * 0.442, 0.501, 1, 0.116, 0.008);
     part('#a66a37', sign * 0.446, 0, 0.502, 0.108, 0.78, 0.01);
@@ -44,7 +74,10 @@ function frameCrate(ctx: SetupContext, crate: Object3D, slot: number) {
       part('#a26734', x, sign * 0.311, 0.509, 0.117, 0.054, 0.012);
     }
   }
-  for (const z of [-0.2, 0, 0.2]) part('#603718', -0.503, 0, z, 0.011, 0.773, 0.035);
+  for (const z of [-0.2, 0, 0.2]) {
+    part('#603718', -0.503, 0, z, 0.011, 0.773, 0.035);
+    part('#593317', 0, 0.502, z, 0.772, 0.008, 0.035);
+  }
   if (slot === 1) return;
   const cap = slot === 0 ? rgbOf(params.leftTrim, '#42d1b4') : rgbOf(params.rightTrim, '#ed1035');
   for (const x of [-1, 1]) {
@@ -68,8 +101,8 @@ async function emblem(ctx: SetupContext, crate: Object3D, slot: number, size: nu
     const mark = ctx.text.create({
       text: str(params.label, '?'), font: fontOf(params.font), color: ink, align: 'center', size: 4 * size,
     });
-    mark.object.scale.setScalar(Math.min(0.27 / Math.max(mark.width, 1), 0.41 / Math.max(mark.height, 1)));
-    mark.object.position.set(0, 0, 0.518);
+    mark.object.scale.setScalar(Math.min(0.33 / Math.max(mark.width, 1), 0.5 / Math.max(mark.height, 1)));
+    mark.object.position.set(0.025, -0.022, 0.518);
     crate.add(mark.object);
     return;
   }
@@ -81,9 +114,9 @@ async function emblem(ctx: SetupContext, crate: Object3D, slot: number, size: nu
   const stamp = ctx.compositions.create({ width: side, height: side });
   item.scale.setScalar(side);
   stamp.scene.add(item);
-  stamp.setEffects({ brightness: 0.86, contrast: -0.7, tint: 1, tintColor: Number.parseInt(ink.slice(1), 16) });
-  stamp.object.scale.setScalar((slot === 0 ? 0.59 : 0.5) / side);
-  stamp.object.position.set(0, 0, 0.518);
+  stamp.setEffects({ brightness: 0.94, contrast: -0.35, tint: 1, tintColor: Number.parseInt(ink.slice(1), 16) });
+  stamp.object.scale.setScalar((slot === 0 ? 0.54 : 0.45) / side);
+  stamp.object.position.set(slot === 0 ? 0.008 : -0.025, -0.028, 0.518);
   crate.add(stamp.object);
   return stamp;
 }
@@ -101,9 +134,12 @@ async function buildCrate(ctx: SetupContext, id: string, slot: number, size: num
   crate.rotation.set(pitch * RAD, VIEW.yaw * RAD, 0);
   const block = await ctx.resources.block(id, { shading: true, optional: true });
   let stamp: Composition | undefined;
+  let wood: ReturnType<typeof barrelFinish> | undefined;
   if (block) {
-    crate.add(block.single());
+    const model = block.single();
+    crate.add(model);
     if (id === 'minecraft:barrel' && bool(params.details, true)) {
+      wood = barrelFinish(ctx, block, model);
       frameCrate(ctx, crate, slot);
       stamp = await emblem(ctx, crate, slot, size);
     }
@@ -115,11 +151,11 @@ async function buildCrate(ctx: SetupContext, id: string, slot: number, size: num
   }
   layer.scene.add(crate);
   layer.setEffects({
-    blur: 1.05 * size, shadow: num(params.shadow, 0.55),
+    blur: (wood ? 0.38 : 1.05) * size, shadow: num(params.shadow, 0.55),
     shadowX: 1.4 * size, shadowY: -1.5 * size, shadowRadius: 12 * size,
   });
   ctx.scene.add(layer.object);
-  return { slot, layer, stamp };
+  return { slot, layer, stamp, wood };
 }
 
 const template: TemplateModule = {
@@ -144,18 +180,20 @@ const template: TemplateModule = {
       cutTime: null,
       update(t) {
         const frame = refFrameAt(t, win, SEG);
-        for (const { slot, layer } of crates) {
+        for (const { slot, layer, wood } of crates) {
           const pose = cratePose(slot, frame, radius);
           layer.object.visible = pose.scale > 0;
           if (!layer.object.visible) continue;
-          const x = pose.x - 1.15 * pose.scale * scale;
-          const y = pose.y - 4.3 * pose.scale * scale;
+          const projected = projectedScale(slot, pose.scale, !!wood);
+          const x = pose.x - 1.15 * projected.x * scale;
+          const y = pose.y - 4.3 * projected.y * scale;
           layer.object.position.set((x - 320) * unit, (180 - y) * unit, slot);
-          layer.object.scale.setScalar(pose.scale);
+          layer.object.scale.set(projected.x, projected.y, 1);
         }
       },
       dispose() {
-        for (const { layer, stamp } of crates) {
+        for (const { layer, stamp, wood } of crates) {
+          wood?.dispose();
           layer.dispose();
           stamp?.dispose();
         }

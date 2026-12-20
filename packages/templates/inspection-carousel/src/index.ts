@@ -3,8 +3,8 @@ import { clipGlyph } from '../../_lib/src/clip-glyph';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
 import { armorOf, armorTextureId, buildArmor } from '../../_lib/src/controls/armor';
-import { cardAt, glyphAt, labelAt, opening, sceneryScale, SEG } from './layout';
-import { COOL, MASK, TRIM, VIEW } from './surface';
+import { cardAt, frameStyle, glyphAt, irisAt, labelAt, sceneryScale, SEG } from './layout';
+import { ARMOR_LIGHT, COOL, MASK, TRIM, VIEW } from './surface';
 
 const template: TemplateModule = {
   async setup(ctx) {
@@ -25,8 +25,7 @@ const template: TemplateModule = {
       // 边框和内底分开，边线不叠在内底上。
       ink.rect(0, -50, -83, 100, 1.3); ink.rect(1, -50, 81.7, 100, 1.3);
       ink.rect(2, -50, -81.7, 1.3, 163.4); ink.rect(3, 48.7, -81.7, 1.3, 163.4);
-      for (let k = 0; k < 4; k++) ink.color(k, '#F2F4FF', 0.96);
-      ink.rect(4, -48.7, -81.7, 97.4, 163.4); ink.color(4, '#060509', 0.92); ink.commit();
+      ink.rect(4, -48.7, -81.7, 97.4, 163.4);
       const key = `slot${i + 1}`;
       const id = str(ctx.params[key], '').trim();
       const standard = id === ['minecraft:bow', 'minecraft:diamond_chestplate', 'minecraft:iron_sword'][i];
@@ -36,14 +35,21 @@ const template: TemplateModule = {
       const leggings = i === 1 && standard && texture
         ? await ctx.resources.texture(armorTextureId('legs', 'diamond'), { optional: true }) : null;
       const player = leggings ? await ctx.resources.player(null, {
-        hideBody: true, optional: true, pose: { bodyYaw: 24, headYaw: -8, headPitch: 7 },
+        hideBody: true, optional: true, pose: {
+          bodyYaw: 33, headYaw: -5, headPitch: 4,
+          parts: { leftArm: { z: -8 }, rightArm: { z: 8 }, leftLeg: { z: -7 }, rightLeg: { z: 7 } },
+        },
         armor: { head: 'diamond', chest: 'diamond', legs: 'diamond', feet: 'diamond' },
       }) : null;
+      const suitX = { value: 0 }, suitScale = { value: 0 };
+      if (player) ctx.post(ARMOR_LIGHT, {
+        suitX, suitScale, stageSpan: { value: new ctx.THREE.Vector2(ctx.stage.width / s.fit, ctx.stage.height / s.fit) },
+      });
       if (handle || texture) {
         if (player) {
           // f160 的中卡放大 1.46 倍，脚底在局部中心下方约 48。
-          player.object.scale.set(58, 50, 58);
-          player.object.position.y = -48;
+          player.object.scale.set(60, 50, 60);
+          player.object.position.set(0.7, -51.4, 0);
           holder.add(player.object);
         } else if (armor && texture) {
           const own: { dispose(): void }[] = [];
@@ -57,12 +63,13 @@ const template: TemplateModule = {
           const icon = s.group(0, 0, 0, mount);
           const model = handle.single({ view: 'model', glint: false });
           const bow = i === 0;
-          const size = standard ? (bow ? 112 : 103) : 82;
+          const size = standard ? (bow ? 107 : 110) : 82;
           model.scale.setScalar(size);
           icon.add(model);
           icon.rotation.set(.14, bow ? -.39 : .37, standard ? (bow ? .24 : .36) : 0);
           if (standard) {
-            mount.scale.x = bow ? .91 : .79;
+            mount.scale.x = bow ? 1.10 : .99;
+            mount.position.set(bow ? 0 : -3, bow ? -2 : 2.5, 0);
             // 平面物品厚 1/16 格。让银蓝反光和正面共用旋转中心。
             if (model instanceof ctx.THREE.Mesh && model.material instanceof ctx.THREE.MeshBasicMaterial && model.material.map) {
               s.plane(icon, size, size, size / 32 + .05, COOL, { tex: { value: model.material.map }, bow: { value: bow } });
@@ -86,7 +93,7 @@ const template: TemplateModule = {
         if (!segment.trim()) { width += 10; return null; }
         const glyph = s.keep(clipGlyph(ctx, {
           text: segment, size: 2.37, cells: 2, font: fontOf(ctx.params.font),
-          top: '#99C6FF', bottom: '#4B72E8', bevel: true, wideEdge: true, edgeLight: 1,
+          top: '#87B6FF', bottom: '#4464EB', bevel: true, wideEdge: true, edgeLight: 1,
           shadow: { color: '#162344', offset: 1.45 },
         }));
         label.add(glyph.object);
@@ -97,7 +104,7 @@ const template: TemplateModule = {
       width = Math.max(1, width - 1.6);
       label.scale.x = Math.min(1.025, 79.5 / width);
       label.position.x = -width * label.scale.x / 2 + 0.7;
-      label.position.y += 0.4;
+      label.position.y -= 0.3;
       return (frame: number) => {
         const p = cardAt(frame, i, stop, count);
         // 过格时旧名和新名在各自卡片下面短暂交叠，静止时只有一张显示。
@@ -109,6 +116,13 @@ const template: TemplateModule = {
           entry.glyph.object.position.y = -pose.drop / Math.max(p.scale, 0.1);
           entry.glyph.setOpacity(opacity * pose.opacity);
         }
+        const style = frameStyle(p.focus);
+        ink.object.scale.set(style.width, style.width, 1);
+        for (let k = 0; k < 4; k++) ink.color(k, '#F2F7FF', style.edge);
+        ink.color(4, '#070509', style.face);
+        ink.commit();
+        suitX.value = p.x;
+        suitScale.value = p.scale;
         holder.visible = p.scale > 0;
         holder.scale.setScalar(p.scale);
         holder.position.set(p.x, 0, 115 * p.focus);
@@ -123,8 +137,8 @@ const template: TemplateModule = {
         const sample = s.sample(t);
         f.value = sample.f;
         zoom.value = sceneryScale(sample.f);
-        radius.value = opening(sample.f);
-        s.root.visible = sample.visible && sample.f < 406 && (sample.f >= 357 || radius.value > 0);
+        radius.value = irisAt(sample.f);
+        s.root.visible = sample.visible && sample.f < 407.5 && (sample.f >= 357 || radius.value > 0);
         trim.visible = sample.f >= 20;
         for (const pose of cards) pose(sample.f);
       },

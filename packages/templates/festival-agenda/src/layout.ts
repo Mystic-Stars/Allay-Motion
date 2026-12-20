@@ -1,6 +1,6 @@
 // C300 庆典日程签，参考片 219 的帧号，从零开始。坐标以 640 × 360 左上角为原点。
 import { lerpKeys } from '../../_lib/src/ref-track';
-export const SEG = { inStart: 1, inEnd: 92, outStart: 124, outEnd: 165 };
+export const SEG = { inStart: 1, inEnd: 92, outStart: 124, outEnd: 164 };
 export const CUES = [23, 58, 73, 87, 156] as const;
 
 // 帧、红绸上沿和下沿、从前往后五张纸的可见下沿。格缝周期突然变小时进入下一页。
@@ -44,7 +44,7 @@ export function foldAt(f: number) {
     [33, 214], [34, 206], [35, 196], [37, 182], [39, 176], [41, 201]], f);
   const middle = lerpKeys([[0, 222], [16, 218], [22, 218], [25, 206], [28, 193], [30, 172], [32, 166]], f);
   const back = lerpKeys([[0, 222], [16, 214], [19, 201], [22, 185], [28, 175]], f);
-  const roll = lerpKeys([[0, .92], [10, .93], [16, 1.03], [24, 1.01], [32, 1.025], [40, 1]], f);
+  const roll = lerpKeys([[0, .92], [10, .93], [16, .98], [24, 1.01], [32, 1.025], [40, 1]], f);
   return [
     [at(1), at(2), .99 * roll, roll],
     [at(2), at(3), upper, lower],

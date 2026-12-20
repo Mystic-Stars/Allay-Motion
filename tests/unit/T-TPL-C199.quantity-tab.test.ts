@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { frameCount } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { BOX_SIDE, FONT_PX, LABEL_TOP, labelLeft, poseAt, quantityText } from '../../packages/templates/quantity-tab/src/layout';
+import { BOX_HEIGHT, BOX_SIDE, FACE_GAIN, FONT_PX, LABEL_TOP, labelLeft, LID_EDGE, poseAt, quantityText, radialSpread } from '../../packages/templates/quantity-tab/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams, type ParamValue } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -65,5 +65,18 @@ describe('T-TPL-C199 数量角签', () => {
       expect(poseAt(0, w, 1, 64, 0.13).scale).toBe(0);
       expect(poseAt(w.duration, w, 1, 64, 0.13).scale).toBe(0);
     }
+  });
+
+  it('T-TPL-C199-5 稳定段盒高及三面补光，读数换位不产生径向拖影', () => {
+    const height = (BOX_HEIGHT * Math.cos(Math.PI / 6) + BOX_SIDE * Math.SQRT1_2) * pose(84).scale / 3;
+    expect(Math.abs(height - 154)).toBeLessThan(1);
+    expect(180 - LID_EDGE * pose(84).scale / 3).toBeCloseTo(173, 0);
+    expect(FACE_GAIN.left[2]).toBeGreaterThan(FACE_GAIN.right[2]);
+    expect(FACE_GAIN.top[2]).toBeGreaterThan(FACE_GAIN.top[0]);
+    for (let f = 22; f <= 79; f++) expect(radialSpread(at(f), win)).toBe(0);
+    expect(radialSpread(at(126), win)).toBeGreaterThan(radialSpread(at(124), win) * 4);
+    expect(radialSpread(at(126), win)).toBeCloseTo(0.175, 4);
+    expect(radialSpread(win.duration, win)).toBe(0);
+    expect(radialSpread(at(84), win)).toBe(0);
   });
 });

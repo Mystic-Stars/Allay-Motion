@@ -1,7 +1,7 @@
 // C192 任务收件格（docs/templates/quest-inbox.md）
 import type { TemplateModule } from '@allay/template-sdk';
 import { iconTile } from './badge';
-import { CUES, SEG, pose } from './layout';
+import { CUES, SEG, itemPose, pose, titleLetter } from './layout';
 import { createGui, fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock, recipeInk, recipePiece } from '../../_lib/src/recipe-grid';
 import { clipGlyph } from '../../_lib/src/clip-glyph';
@@ -19,9 +19,9 @@ const template: TemplateModule = {
     const panel = gui.quads(6, null, -90);
     const { rect } = recipeInk(panel);
     for (const [i, color] of ['#000000', '#838383', str(params.back, '#202020')].entries()) {
-      const inset = i * 3.8;
+      const inset = i * 3.65;
       const y = -39.5 + inset;
-      const w = 280 - 2 * inset, h = 79 - 2 * inset;
+      const w = 279.6 - 2 * inset, h = 79 - 2 * inset;
       rect(inset + 3.8, y, w - 7.6, h, color);
       rect(inset, y + 3.8, w, h - 7.6, color);
     }
@@ -36,21 +36,21 @@ const template: TemplateModule = {
       const color = str(params.titleColor, '#35FF00');
       const letter = clipGlyph(ctx, {
         text, font: fontOf(params.font), size: 1.85, top: color, bottom: color,
-        shadow: { color: '#0A5403', offset: 1 / 1.85 }
+        shadow: { color: '#114A0B', offset: .82 }
       });
       return {
         letter,
-        w: text.trim() ? letter.width + 1.1 : 7
+        w: text.trim() ? letter.width : 4.4
       };
     });
     const width = title.reduce((sum, v) => sum + v.w, 0);
-    const sx = Math.min(1.52, 184 / Math.max(1, width));
+    const sx = Math.min(1.38, 184.6 / Math.max(1, width));
     let left = 36;
     for (const {
       letter,
       w
     } of title) {
-      letter.object.scale.x = sx;
+      letter.object.scale.set(sx, 1.04, 1);
       gui.put(letter.object, left + letter.width * sx / 2, -12, 45);
       copy.add(letter.object);
       left += w * sx;
@@ -66,8 +66,8 @@ const template: TemplateModule = {
         offset: 1
       }
     });
-    const dx = Math.min(1.15, 220 / Math.max(1, detail.width));
-    detail.object.scale.set(dx, 1, 1);
+    const dx = Math.min(1.10, 220 / Math.max(1, detail.width));
+    detail.object.scale.set(dx, 1.04, 1);
     gui.put(detail.object, 36 + detail.width * dx / 2, 11, 45);
     copy.add(detail.object);
     return {
@@ -75,35 +75,36 @@ const template: TemplateModule = {
       cutTime: null,
       update(t) {
         const {
-          f,
+          f, frame,
           visible
         } = clock.sample(t);
-        const p = pose(f);
+        // 参考的图标格在横移最快时仍有硬边，字母与说明保留各自的连续动画。
+        const p = pose(frame + .18 * (f - frame));
         const k = unit * p.scale;
         gui.root.visible = visible && p.x < 650;
         gui.root.scale.setScalar(k);
-        gui.root.position.set(stage.width / 2 + (p.x - 640) * unit, stage.height / 2 - 47 * unit, 0);
+        gui.root.position.set(stage.width / 2 + (p.x - 640) * unit, stage.height / 2 - 47.48 * unit, 0);
         panel.object.position.x = copy.position.x = (p.panel - p.x) / p.scale;
         badge.object.visible = p.pop > 0;
         badge.object.position.x = 32 * p.pop;
         badge.object.scale.setScalar(p.pop);
-        const iconX = p.iconX / p.scale + (redstone ? 3 : 6) * p.icon;
-        badge.shadow.set(iconX / Math.max(.01, p.pop) - 32, p.iconY, p.icon);
+        const model = itemPose(p, redstone);
+        badge.shadow.set(model.shadowX, model.shadowY, p.icon);
         icon.pose(p.icon);
-        icon.holder.position.set(iconX, -p.iconY, 4);
-        if (redstone) {
-          icon.holder.scale.x *= .89;
-          icon.holder.rotation.z = .29 * p.icon;
-        }
+        icon.holder.position.set(model.x, -model.y, 4);
+        icon.holder.scale.set(model.sx * p.icon, model.sy * p.icon, p.icon);
+        icon.holder.rotation.z = redstone ? .29 * p.icon : 0;
         for (const [i, {
           letter
         }] of title.entries()) {
-          const wave = Math.max(0, Math.min(1, (i * 2.7 + 11 - f) / 14));
-          letter.object.position.y = 12 + wave * 9;
-          letter.object.rotation.z = .32 * wave;
+          const wave = titleLetter(f, i * Math.min(1, 12 / Math.max(1, title.length - 1)));
+          letter.object.position.y = 11.45 + wave.rise;
+          letter.object.scale.set(sx * wave.scale, 1.04 * wave.scale, 1);
+          letter.object.visible = wave.scale > 0;
         }
-        detail.object.position.y = -p.y;
-        detail.setClipY(stage.height / 2 - 47 * unit - 29.5 * k);
+        detail.object.visible = frame >= 47 - 1e-6;
+        detail.object.position.y = -pose(f).y;
+        detail.setClipY(gui.root.position.y - 30.65 * k);
       },
       dispose() {
         badge.dispose();

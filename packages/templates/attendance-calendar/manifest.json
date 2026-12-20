@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.attendance-calendar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"日历点名","en":"Attendance Calendar"},
   "description": {"zh-CN":"装订日历逐页落下，六件物品依次出现，人数随进度变化。","en":"Bound pages flip down as six items appear and the headcount changes."},
   "license": "MIT",
@@ -17,6 +17,7 @@
     {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
   ],
   "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
     {"key":"daily","type":"boolean","label":{"zh-CN":"按换日更新人数","en":"Change count on new day"},"group":"content","default":false},
     {"key":"day","type":"integer","label":{"zh-CN":"起始日","en":"First day"},"group":"content","default":5,"min":1,"max":30},
     {"key":"before","type":"integer","label":{"zh-CN":"旧人数","en":"Previous count"},"group":"content","default":100,"min":0,"max":999},

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.surveyor-scroll",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "测绘长卷",
     "en": "Surveyor scroll"
@@ -243,7 +243,7 @@
         "en": "Enter"
       },
       "group": "timing",
-      "default": 1.2666666666666666,
+      "default": 1.2833333333333334,
       "min": 0.15,
       "max": 6
     },
@@ -267,7 +267,7 @@
         "en": "Exit"
       },
       "group": "timing",
-      "default": 0.85,
+      "default": 1.0666666666666667,
       "min": 0.15,
       "max": 6
     },

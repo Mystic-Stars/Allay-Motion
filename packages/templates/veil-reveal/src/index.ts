@@ -2,7 +2,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { num, str } from '../../_lib/src/gui-kit';
 import { showcase } from '../../_lib/src/showcase';
 import { itemMap } from '../../_lib/src/split-item';
-import { SEG, clamp, DUST, unveiling } from './layout';
+import { SEG, clamp, DUST, keyAt, unveiling } from './layout';
 import { neon } from './neon';
 
 const template: TemplateModule = {
@@ -22,10 +22,13 @@ const template: TemplateModule = {
         float grid=1.-smoothstep(.008,.033,min(q.x,q.y));
         float y=screen.y;
         float light=exp(-abs(p.x)/73.);
-        vec3 c=mix(vec3(9.,1.,32.),vec3(15.,3.,79.),y)+vec3(4.,3.,39.)*light;
+        float open=clamp((bounds.x-446.)/194.,0.,1.);
+        vec3 c=mix(vec3(10.,1.,30.),vec3(15.,2.,78.),y)+vec3(4.,3.,26.)*light;
+        c+=open*mix(vec3(6.,2.,31.),vec3(0.,0.,14.),y);
+        c+=vec3(4.,0.,19.)*exp(-abs(p.y)/119.-abs(p.x)/178.);
         c+=grid*vec3(4.,3.,13.)*(.19+.65*y);
         c+=vec3(7.,3.,10.)*exp(-abs(p.x+134.)/102.)*y;
-        if(k>6.&&k<8.)c+=vec3(34.,12.,117.)*(.72+.4*screen.x);
+        if(k>6.+open&&k<8.+open)c+=vec3(34.,12.,117.)*(.72+.4*screen.x);
         gl_FragColor=vec4(pow((c/255.+.055)/1.055,vec3(2.4)),1.);
         if(cover)gl_FragColor.rgb=mix(gl_FragColor.rgb,tint,.55*exp(-abs(p.y-hem)));
         #include <colorspace_fragment>
@@ -40,9 +43,9 @@ const template: TemplateModule = {
     const keyItems = await Promise.all([0, 1].map(async i => {
       const holder = s.group(i ? 127 : -130, 10, 0, group);
       const key = await s.item(holder, `key${i + 1}`, 105);
-      key.rotation.z = i ? -.37 : .28;
-      s.label(holder, `note${i + 1}`, 0, 93, 2.1, 114, '#FFFFFF', 'center', undefined, 'font');
-      return holder;
+      const note = s.label(holder, `note${i + 1}`, 0, 93, 1.72, 114, '#FFFFFF', 'center', undefined, 'font');
+      note.holder.scale.x = 1.32;
+      return { holder, key, note };
     }));
     const id = str(params.item, '').trim();
     const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
@@ -78,21 +81,24 @@ const template: TemplateModule = {
         const { f: frame, frame: center, visible } = s.sample(t);
         const p = unveiling(frame, lift);
         s.root.visible = visible && p.width > 0 && center < 410;
-        group.position.y = -unveiling(center, lift).drop;
+        group.position.y = -p.drop;
         bounds.value.set(p.width, p.height, p.edge);
         for (const draw of titles) draw(frame);
         const zoom = clamp((p.width - 446) / 211);
-        keyItems.forEach((key, i) => {
-          key.position.x = (i ? 127 : -130) * (1 + 1.56 * zoom + .71 * clamp((frame - 237) / 12));
-          key.scale.setScalar(clamp((frame - 12 - 2 * i) / 10));
+        keyItems.forEach(({ holder, key, note }, i) => {
+          const pose = keyAt(frame, i === 1, p.width);
+          holder.position.x = pose.x;
+          key.rotation.z = pose.angle;
+          note.line.setOpacity(pose.note);
+          holder.scale.setScalar(clamp((frame - 12 - 2 * i) / 10));
         });
         relic.visible = p.exposed > 0;
         relic.scale.setScalar(211 * p.scale);
-        turn.value = .95 - .8 * clamp((frame - 227) / 42);
+        turn.value = .95 - 1.085 * clamp((frame - 227) / 42);
         relic.rotation.set(0, p.yaw - Math.PI, turn.value);
         for (const cloth of covers) cloth.visible = p.exposed > 0 && p.exposed < 1;
         for (let i = 0; i < 4; i++) {
-          const a = clamp((frame - 50 - 9 * i) / 19);
+          const a = clamp((frame - 50 - 9 * i) / 19) * clamp((237 - frame) / 14);
           border.rect(i, i === 1 ? 47 : -48, i === 2 ? 104 : -64, i % 2 ? 1 : 96 * a, i % 2 ? 169 * a : 1);
           border.color(i, '#D7CFFF', a * (1 - zoom) * .72);
         }

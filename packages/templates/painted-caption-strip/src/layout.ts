@@ -8,7 +8,7 @@ export const PLATE_HEIGHT = 50.32;
 
 // 沿底签上部没有笔画的一行测覆盖宽度。收拢时高度始终不变。
 const opening: Keys = [
-  [6.5, 0], [7, .34], [8, .83], [9, 1.88], [10, 4.8], [11, 9.8], [12, 20.8],
+  [6.5, 0], [7, .34], [8, .83], [9, 2.16], [10, 4.8], [11, 9.8], [12, 20.8],
   [13, 36.1], [14, 57.5], [15, 81.4], [16, 99.6], [18, 130.5], [20, 157.7],
   [22, 182], [24, 203.65], [26, 222.8], [28, 239.7], [30, 254.5], [32, 267.5],
   [34, 278.7], [36, 288.4], [38, 296.7], [40, 303.6], [42, 309.3], [44, 313.9],
@@ -59,6 +59,8 @@ export function sample(f: number) {
   const plate = lerpKeys(opening, f) / 323.8;
   return {
     plate,
+    // 开合的短竖线偏右半像素，宽签和完整文字仍以舞台中心定位。
+    plateX: lerpKeys([[6, .46], [12, .46], [22, 0], [205, 0], [208, .37], [211, 0]], f),
     scale: f < SEG.outStart ? lerpKeys(scale, f) : plate,
     tightening: lerpKeys(tightening, f),
     start: lerpKeys(tintStart, f),
@@ -69,13 +71,14 @@ export function sample(f: number) {
 
 export function glyphAt(f: number, index: number, count: number, center: number, width: number, state = sample(f)) {
   const order = count > 1 ? index / (count - 1) : .5;
-  const age = f - 18 - (count > 1 ? order * 12 : 0);
+  const delay = lerpKeys([[0, 0], [.33, 3.4], [.67, 7.7], [1, 12]], order);
+  const age = f - 18 - (count > 1 ? delay : 0);
   const size = state.scale * lerpKeys(growth, age);
   const squeeze = state.tightening * Math.min(1, width / (71 * CELL));
   const x = center * state.scale - (order * 2 - 1) * squeeze + .4 * state.scale;
   return {
     x,
-    baseline: -5.6 + 15.6 * state.scale,
+    baseline: -5.6 + 15.6 * state.scale - .23 * (1 - Math.min(1, state.scale)),
     size,
     alpha: lerpKeys([[0, 0], [1, .25], [2, .82], [3, 1]], age),
   };

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
-import { SEG, ARRIVALS, dock, pieceAt, trayAt } from '../../packages/templates/quick-slot-tooltip/src/layout';
+import { SEG, FIT, ARRIVALS, dock, pieceAt, trayAt } from '../../packages/templates/quick-slot-tooltip/src/layout';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { armorOf, armorTextureId } from '../../packages/templates/_lib/src/controls/armor';
@@ -50,4 +50,15 @@ it('T-TPL-C295-4 变速、倒拖、重复采样', () => {
   sample(SEG.outEnd);
   sample(SEG.inStart);
   expect(sample(frame)).toEqual(before);
+});
+
+it('T-TPL-C295-5 第 44 帧四件装备分别对齐轮廓，底板与末段淡出逐帧变化', () => {
+  expect(55 * FIT.head.width).toBeCloseTo(51, 0);
+  expect(42 * FIT.head.height).toBeCloseTo(50, 0);
+  expect(FIT.head.y).toBe(-5);
+  expect(31 * FIT.legs.width).toBeCloseTo(42, 0);
+  expect(FIT.feet.height).toBeLessThan(FIT.chest.height);
+  expect(trayAt(44).scale * 313).toBeCloseTo(317);
+  expect(trayAt(120).scale * 313).toBeCloseTo(332);
+  for (let f = 200; f <= 206; f++) expect(trayAt(f).alpha).toBeLessThan(trayAt(f - 1).alpha);
 });

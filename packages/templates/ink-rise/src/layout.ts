@@ -1,7 +1,7 @@
-// C247，参考片 23。采用零基的参考帧号，首末各留一帧曝光余量。
+// C247，参考片 23。采用零基的参考帧号，第 192 帧保留文字，193 帧为透明端点。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 66, outStart: 186, outEnd: 191 };
+export const SEG = { inStart: 1, inEnd: 66, outStart: 186, outEnd: 192 };
 export const CUES = [10] as const;
 
 // 从各字中心的水平位移中拆出整行共同左移和单字弹起时的偏移。
@@ -21,7 +21,7 @@ const baseline = [
   [32, 1.15], [36, .7], [40, .15], [44, 0],
 ] as const;
 const growth = [
-  [2.5, .1], [3, .18], [4, .32], [5, .46], [6, .59], [7, .71], [8, .81],
+  [2.5, .14], [3, .2], [4, .32], [5, .46], [6, .59], [7, .71], [8, .81],
   [9, .9], [10, .98], [11, 1.04], [12, 1.085], [13, 1.12], [15, 1.145],
   [17, 1.135], [19, 1.105], [21, 1.07], [24, 1.026], [27, .996],
   [30, .983], [33, .985], [37, .995], [42, 1],
@@ -48,8 +48,10 @@ export function glyphPose(f: number, index: number, count: number, lift: number)
     dx: lerpKeys(sway, age),
     dy: lerpKeys(baseline, age) * lift / 14,
     scale: lerpKeys(growth, age),
+    // 亮边靠笔画内部。稳定后上沿比首轮高约 0.4 像素，字脚原地不动。
+    heightFactor: lerpKeys([[16, 1], [30, 1.011]], age),
     tint: lerpKeys([[3, 0], [7, .32], [10, .9], [12, 1]], age),
-    alpha: lerpKeys([[2.5, 0], [3, .45], [4, .61], [5, .73], [6, .8], [8, .92], [10, 1]], age),
+    alpha: lerpKeys([[2.5, 0], [2.78, .44], [3, .45], [3.22, .55], [4, .65], [5, .78], [6, .86], [8, .965], [10, 1]], age),
   };
 }
 

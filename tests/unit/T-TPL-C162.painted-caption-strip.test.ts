@@ -103,3 +103,26 @@ describe('T-TPL-C162 渐染底签', () => {
     }
   });
 });
+
+it('T-TPL-C162-5 竖线从半像素处展开，静止读帧居中，退出时回到窄签', () => {
+  const narrow = sample(9);
+  expect(narrow.plateX).toBeCloseTo(.46);
+  expect(narrow.plate * 323.8).toBeCloseTo(2.16);
+  expect(sample(150).plateX).toBe(0);
+  expect(sample(208).plateX).toBeCloseTo(.37);
+  expect(sample(211).plate).toBe(0);
+  expect(glyphAt(24, 5, 16, 0, 275.48).size).toBeGreaterThan(.4);
+});
+it('T-TPL-C162-6 宽小写的两处字腔保持透明，只有已有中竖延长到底', () => {
+  const source = { width: 10, height: 10, data: new Uint8Array(100) };
+  for (let y = 0; y < 10; y++) {
+    source.data.fill(1, y * 10, y * 10 + 2);
+    source.data.fill(1, y * 10 + 8, y * 10 + 10);
+  }
+  const blank = lettering('m', source, true);
+  expect(blank.pixels.at(-8)).toBe(0);
+  source.data.fill(1, 44, 46);
+  source.data.fill(1, 54, 56);
+  const glyph = lettering('m', source, true);
+  expect([...glyph.pixels.slice(-14)]).toEqual([255,255,0,0,0,0,255,255,0,0,0,0,255,255]);
+});

@@ -19,7 +19,7 @@ uniform float pixelLabel, pixelRank, shore, viewScale, crossbar, tagWidth;
 uniform float tilt, top, water, apertureY, halfWidth, radius, rays, hasToken, benefitCount;
 uniform vec3 sky, iconPose, rankPose;
 uniform vec2 sunCenter;
-uniform float apertureX;
+uniform float apertureX, lipX;
 uniform sampler2D token;
 // 三层山脊的 x 步长为 16，卡后遮挡区由两端插值。
 const vec3 ridges[41]=vec3[41](
@@ -49,7 +49,7 @@ vec4 picture(vec2 uv) {
 
 // 原片的角标和卡面字体不同。03 的数字格为 5 × 7，零的内孔有斜笔。
 float cornerText(vec2 p) {
-  float x=p.x, y=p.y-18.0;
+  float x=p.x, y=p.y-18.35;
   if (y<0.0 || y>=27.0) return 0.0;
   if (x>=0.0 && x<20.0) return float(y<6.0 || (x>=5.5 && x<14.0));
   if (x>=23.0 && x<30.5) return 1.0;
@@ -75,7 +75,7 @@ void main() {
   // 天色按亮度曲线插值，湖岸以上三层远山跟随推镜。
   vec2 scene=(a-vec2(319.5,180.0))/viewScale+vec2(319.5,180.0);
   float t=clamp(scene.y/200.0,0.0,1.0);
-  vec3 col=mix(sky,vec3(0.331,0.776,0.891),vec3(t*(0.69+0.31*t),t,t));
+  vec3 col=mix(sky,vec3(0.337,0.787,0.907),vec3(t*(0.69+0.31*t),t,t));
   float x=clamp(scene.x/16.0,0.0,39.999);
   int ix=int(x);
   vec3 ridge=mix(ridges[ix],ridges[ix+1],fract(x));
@@ -90,7 +90,7 @@ void main() {
       (gate.y>82.0 && a.y<shore && pillar<7.7) ||
       (gate.x<111.0-max(0.0,roof-8.0)*0.42 && abs(roof-12.0)<7.0) ||
       (gate.x>64.0 && gate.x<76.0 && gate.y>92.0 && gate.y<106.0)) {
-    vec3 gateInk=mix(vec3(0.127,0.558,0.723),vec3(0.143,0.62,0.766),1.0-smoothstep(40.0,120.0,f));
+    vec3 gateInk=mix(vec3(0.129,0.566,0.733),vec3(0.156,0.639,0.793),1.0-smoothstep(40.0,120.0,f));
     col=mix(col,gateInk,smoothstep(12.0,44.0,f));
   }
   float sun=length(a-sunCenter)/viewScale;
@@ -104,15 +104,15 @@ void main() {
     col=mix(col,mix(vec3(0.465,0.817,0.907),lake,nearShore),nearWater);
     if (a.y<shore+1.85) col=mix(col,light,0.21*nearShore);
     if (abs(abs(a.x-319.5)-72.0)<7.5 && a.y<water) col*=vec3(0.76,0.91,0.96);
-    float dist=length((a-vec2(310,water))/vec2(1,0.101));
+    float dist=length((a-vec2(lipX,water))/vec2(1,0.103));
     float wave=sin(dist*0.22-f*0.11)*exp(-abs(dist-116.0)/57.0);
     col+=vec3(0.021*wave)*(1.0-smoothstep(46.0,105.0,f));
-    float ripple=abs(dist-halfWidth-18.0-12.0*sin(f*0.1));
+    float ripple=abs(dist-halfWidth-mix(34.5,18.,smoothstep(32.,65.,f)));
     col=mix(col,light,0.42*(1.0-smoothstep(0.4,3.4,ripple))*(1.0-smoothstep(55.0,100.0,f)));
     if (dist<halfWidth+3.0) col=mix(col,light,0.47*(1.0-smoothstep(0.0,3.0,dist-halfWidth)));
     if (dist<halfWidth) col=vec3(0.0034,0.031,0.080);
-    float lip=a.y-water-0.102*sqrt(max(0.0,halfWidth*halfWidth-(a.x-310.0)*(a.x-310.0)));
-    if (lip>0.0 && abs(a.x-310.0)<halfWidth) col=mix(col,light,0.24*exp(-lip/3.2));
+    float lip=a.y-water-0.102*sqrt(max(0.0,halfWidth*halfWidth-(a.x-lipX)*(a.x-lipX)));
+    if (lip>0.0 && abs(a.x-lipX)<halfWidth) col=mix(col,light,0.24*exp(-lip/3.2));
   }
   for (int i=0;i<${PETALS.count};i++) {
     float h=rand1(i,${PETALS.seed}u);
@@ -174,7 +174,7 @@ void main() {
           card=mix(card,img.rgb,img.a);
         } else if (hasToken>0.0) {
           if (length(m)>1.0 && fract(atan(m.y,m.x)*rays/6.283185)<0.16) card=mix(blank,light,raysOpacity);
-          vec2 iconUv=(q-iconPose.xy)*vec2(1,-1)/iconPose.z;
+          vec2 iconUv=(q-iconPose.xy)*vec2(1.008,-.981)/iconPose.z;
           if (max(abs(iconUv.x),abs(iconUv.y))<0.5) {
             vec4 item=texture2D(token,iconUv+0.5);
             card=mix(card,item.rgb,item.a);
@@ -206,12 +206,13 @@ void main() {
     }
     for (int j=0;j<4;j++) {
       float i=float(j);
-      vec2 r=q-vec2(-56,178.95+8.35*i);
+      vec2 r=q-vec2(-56,178.65+8.55*i);
       if (i<benefitCount && max(abs(r.x),abs(r.y))<1.9 && min(abs(r.x),abs(r.y))<0.62) textMask=1.0;
-      float lineWidth=i==3.0 ? 62.0 : (i==0.0 ? 69.0 : 72.0);
+      float lineWidth=i==3.0 ? 64.5 : (i==0.0 ? 69.0 : 72.0);
       vec2 pos=r-vec2(4.2+lineWidth*0.5,0);
-      vec2 dim=vec2(lineWidth,4.7);
+      vec2 dim=vec2(lineWidth,5.05);
       float stroke=ink(5.0+i,pos,dim);
+      if (!reflection) stroke=max(stroke,0.68*ink(5.0+i,pos-vec2(.25,0.),dim));
       if (reflection) {
         // 湖面上的倒字比正文宽软，沿近岸水波分散覆盖率。
         for (int k=0;k<6;k++) {
@@ -228,7 +229,7 @@ void main() {
       card*=vec3(0.74,0.83,0.88);
       if (abs(a.x-319.5)>62.0) card*=vec3(0.36,0.77,0.85);
     }
-    col=mix(col,card,reflection ? 0.36*smoothstep(0.0,2.6,length((a-vec2(310,water))/vec2(1,0.101))-halfWidth)*(1.0-smoothstep(0.0,112.0,a.y-water)) : 1.0);
+    col=mix(col,card,reflection ? 0.36*smoothstep(0.0,2.6,length((a-vec2(lipX,water))/vec2(1,0.101))-halfWidth)*(1.0-smoothstep(0.0,112.0,a.y-water)) : 1.0);
   }
   vec4 c=vec4(col,1.0);
   gl_FragColor=c;
@@ -265,7 +266,7 @@ const template: TemplateModule = {
       headerInk: { value: 0 }, raysOpacity: { value: 0 }, sideInk: { value: 0 },
       shore: { value: 0 }, viewScale: { value: 1 }, crossbar: { value: 0 }, tagWidth: { value: 0 },
       tilt: { value: 0 }, top: { value: 0 },
-      water: { value: 0 }, apertureY: { value: 0 }, halfWidth: { value: 0 },
+      lipX: { value: 310 }, water: { value: 0 }, apertureY: { value: 0 }, halfWidth: { value: 0 },
       radius: { value: 0 }, apertureX: { value: 0 },
       iconPose: { value: [0, 0, 1] }, rankPose: { value: [0, 0, 1] }, sunCenter: { value: [0, 0] },
       sky: { value: linearColor(ctx, params.sky, '#55D0E7') },
@@ -297,7 +298,8 @@ const template: TemplateModule = {
         uniforms.tilt.value = p.tilt;
         uniforms.water.value = p.water;
         uniforms.apertureY.value = p.apertureY;
-        uniforms.halfWidth.value = p.halfWidth;
+        uniforms.halfWidth.value = p.lipWidth;
+        uniforms.lipX.value = p.lipX;
         uniforms.radius.value = p.radius;
         uniforms.apertureX.value = p.apertureX;
         uniforms.iconPose.value = [p.tokenX, p.tokenY, p.tokenSize];

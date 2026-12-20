@@ -18,11 +18,11 @@ void main() {
   vec3 rim=mix(deep,bright,lit);
   if(edge<4.2)rim*=.65;
   if(edge<3.55)rim=vec3(0.);
-  vec2 d=(p-shadow.xy)/vec2(14.5,16.5);
-  float shadowAmount=exp(-dot(d,d)*.59)*shadow.z;
+  vec2 d=(p-shadow.xy)/vec2(18.,18.5);
+  float shadowAmount=(1.-smoothstep(.66,1.55,length(d)))*shadow.z;
   vec3 color=face*vec3(.65+.14*falloff,1.15,1.3+falloff*1.7);
-  color*=1.-.96*shadowAmount;
-  if(edge<7.6)color=rim*(1.-.41*shadowAmount);
+  color*=1.-.985*shadowAmount;
+  if(edge<7.6)color=rim*(1.-.52*shadowAmount);
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>
 }`;

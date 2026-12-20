@@ -68,7 +68,7 @@ vec3 brush(vec3 c,vec2 p){
   vec2 q=(p-vec2(160.,metrics>.5?177.:197.))/stain;
   if(metrics>.5)q/=.78;
   if(max(abs(q.x),abs(q.y))>165.)return c;
-  float r=dab(q-vec2(0.,9.),vec2(96.,93.));
+  float r=dab(q-vec2(0.,7.),vec2(96.,94.));
   vec2 right=vec2(q.x+.32*q.y,q.y-.18*q.x);
   vec2 left=vec2(q.x-.22*q.y,q.y+.32*q.x);
   r=min(r,dab(right-vec2(71.,-17.),vec2(39.,85.)));
@@ -78,19 +78,19 @@ vec3 brush(vec3 c,vec2 p){
   r=min(r,dab(q-vec2(-50.,66.),vec2(43.,43.)));
   r=min(r,dab(left-vec2(59.,56.),vec2(42.,56.)));
   // 上下两处笔锋略偏心，左下和右侧各留一道弯曲的纸白。
-  float tip=abs(q.x-(q.y<0.?-8.:5.))-.31*(160.-abs(q.y));
-  r=min(r,max(tip,abs(q.y)-147.));
+  float tip=abs(q.x-(q.y<0.?-8.:5.))-.31*(154.-abs(q.y));
+  r=min(r,max(tip,abs(q.y)-(q.y<0.?146.:114.)));
   r=min(r,dab(q-vec2(-8.,-123.),vec2(14.,29.)));
   vec2 dir=abs(q.x)>65.?vec2(q.x,q.y-.24*q.x):vec2(q.y,q.x+.16*q.y);
   float fiber=noise(dir/vec2(8.,1.15));
-  float grit=grain(floor(q*1.65));
+  float grit=grain(floor(q*.92));
   r+=12.*(noise(q/12.)-.5)+8.*(noise(q/4.)-.5)+8.*(fiber-.5)+4.*(grit-.5);
   float gap=max(abs(q.x+46.+.21*(q.y-64.))-.107*(q.y-63.),64.-q.y);
   gap=min(gap,max(abs(q.y+.47*(q.x-87.)-7.)-.23*(q.x-80.),81.-q.x));
   r=max(r,-gap+1.6*(fiber-.5));
   float alpha=1.-smoothstep(-8.,4.,r);
   float pigment=noise(q/22.)+.47*(noise(q/5.)-.5)+.38*(noise(q/1.3)-.5);
-  vec3 ochre=mix(vec3(240,201,150),vec3(199,151,97),pigment+.001*q.x);
+  vec3 ochre=mix(vec3(242,206,158),vec3(204,157,103),pigment+.001*q.x);
   ochre+=(grit-.5)*vec3(34,44,53)+vec3(14,16,19)*(fiber-.5);
   ochre-=vec3(41,56,57)*smoothstep(.68,.95,noise(q/2.4))*step(.55,grit);
   return mix(c,ochre,alpha*(.96-.15*step(.95,grit)));

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.profile-handoff",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"身份交接窗","en":"Profile Handoff"},
   "description": {"zh-CN":"指针选中第二行，活动框从第一行滑到第二行。","en":"The pointer selects the second row and the active frame slides into place."},
   "license": "MIT",
@@ -19,7 +19,7 @@
   "params": [
     {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"动态模糊","en":"Motion blur"},"hint":{"zh-CN":"导出时需使用标准或更高画质，快门角大于 0°。","en":"For export, use Standard quality or higher and a shutter angle above 0°."},"group":"look","default":true},
     {"key":"old","type":"text","label":{"zh-CN":"原身份","en":"First name"},"group":"content","default":{"zh-CN":"玩家名","en":"Username"},"maxLength":40},
-    {"key":"new","type":"text","label":{"zh-CN":"新身份","en":"Second name"},"group":"content","default":{"zh-CN":"记录员","en":"Recorder"},"maxLength":40},
+    {"key":"new","type":"text","label":{"zh-CN":"新身份","en":"Second name"},"group":"content","default":{"zh-CN":"记录员","en":"Bomboclat"},"maxLength":40},
     {"key":"newFont","type":"font","label":{"zh-CN":"新身份字体","en":"Second name font"},"group":"look","default":{"family":"embedded:default"}},
     {"key":"oldPortrait","type":"texture","label":{"zh-CN":"旧头像","en":"First portrait"},"group":"content","default":"","allowFile":true},
     {"key":"newPortrait","type":"texture","label":{"zh-CN":"新头像","en":"Second portrait"},"group":"content","default":"","allowFile":true},
@@ -34,7 +34,7 @@
     {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
     {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.1333333333333333,"min":0.1,"max":3},
     {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":0.5666666666666667,"min":0.1,"max":20},
-    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.55,"min":0.1,"max":3},
+    {"key":"outDuration","type":"duration","label":{"zh-CN":"退出","en":"Out"},"group":"timing","default":0.5666666666666667,"min":0.1,"max":3},
     {"key":"sound","type":"sound","label":{"zh-CN":"提示音","en":"Cue"},"group":"sound","default":"minecraft:ui.button.click"},
     {"key":"volume","type":"number","label":{"zh-CN":"音量","en":"Volume"},"group":"sound","default":0.3,"min":0,"max":1,"step":0.01,"ui":"slider"}
   ],

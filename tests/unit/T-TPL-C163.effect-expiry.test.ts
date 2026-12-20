@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { timeAtRef } from '../../packages/templates/_lib/src/ref-track';
+import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { formatDuration, poseAt, SEG } from '../../packages/templates/effect-expiry/src/layout';
+import { formatDuration, poseAt, rollingTime, SEG } from '../../packages/templates/effect-expiry/src/layout';
 import { applyPreset, defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 
 const manifest = (() => {
@@ -27,7 +27,7 @@ describe('T-TPL-C163 状态到期牌', () => {
   });
 
   it('T-TPL-C163-1 按参考片逐帧：第 13 帧过头约 1.03 倍，第 23–154 帧停在 1 倍，第 177 帧缩没', () => {
-    expect(pose(13).scale).toBeCloseTo(1.028, 3);
+    expect(pose(13).scale).toBeCloseTo(1.035, 3);
     for (const f of [23, 60, 154]) expect(pose(f).scale).toBeCloseTo(1, 3);
     expect(pose(163).scale).toBeGreaterThan(1.02);
     expect(pose(176.9).scale).toBeLessThan(0.03);
@@ -54,4 +54,29 @@ describe('T-TPL-C163 状态到期牌', () => {
       expect(poseAt(w.duration, w, 0, 1).visible).toBe(false);
     }
   });
+});
+
+it('T-TPL-C163-4 默认 192 帧，f177 开始完整保留空尾，快缩不拖后一帧', () => {
+  const d = refDurations(SEG);
+  expect(defaultParams(defs, { locale: 'en' })).toMatchObject({ ...d, rollSeconds: true });
+  const windows = overlayWindows(60, d.inDuration, d.hold, d.outDuration);
+  expect(Math.ceil(windows.duration * 60 - 1e-6) + 1).toBe(192);
+  for (let f = 0; f <= 191; f++) {
+    expect(refFrameAt(f / 60, windows, SEG)).toBeCloseTo(f, 8);
+    expect(poseAt(f / 60, windows, 0, 3600).visible).toBe(f > 1 && f < 177);
+  }
+  for (const [f, scale] of [[7, .626], [8, .814], [13, 1.035], [174, .455], [175, .155], [176, .018]] as const) {
+    expect(poseAt(f / 60, windows, 0, 3600).scale).toBeCloseTo(scale, 5);
+  }
+});
+
+it('T-TPL-C163-5 分栏读数与时长计数分开，倒放及改参不依赖上一帧', () => {
+  const keys = [[12, '0:00'], [13, '0:04'], [14, '0:07'], [15, '1:11'], [18, '2:22'],
+    [30, '6:08'], [60, '18:00'], [90, '29:53'], [138, '47:52'], [146, '50:22'],
+    [171, '59:56'], [172, '60:00']] as const;
+  for (const [f, text] of [...keys, ...[...keys].reverse()]) expect(rollingTime(f, 0, 3600)).toBe(text);
+  expect(rollingTime(12, 61, 11)).toBe('1:01');
+  expect(rollingTime(172, 61, 11)).toBe('0:11');
+  expect(rollingTime(88, 95, 95)).toBe('1:35');
+  expect(applyPreset(defs, manifest.presets![1]!, { locale: 'en' })).toMatchObject({ from: 30, to: 0, rollSeconds: false });
 });

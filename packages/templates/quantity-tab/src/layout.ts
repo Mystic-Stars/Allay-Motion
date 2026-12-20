@@ -7,6 +7,16 @@ export const FONT_PX = 9.27;
 export const LABEL_X = 141.8;
 export const LABEL_TOP = -105;
 export const BOX_SIDE = 244.5;
+export const BOX_HEIGHT = 239;
+export const LID_EDGE = BOX_HEIGHT * Math.sqrt(3) / 4 - BOX_SIDE * Math.SQRT2 / 4;
+
+// 相机对着盒心，倾斜投影下两条盖沿都是一横两纵的倒数斜率。
+// 由三面非色带区的中间调换算为线性增益，原版纹理仍决定明暗细节。
+export const FACE_GAIN = {
+  top: [1.83, 1.04, 2.34],
+  left: [2.26, 1.09, 3.15],
+  right: [1.69, 0.87, 2.22],
+} as const;
 export const DEFAULT_ITEM = 'minecraft:purple_shulker_box';
 
 // 由色彩轮廓面积的平方根拟合，数字换位会遮住少量盒角，另用顶、底边校准。
@@ -40,3 +50,13 @@ export function labelLeft(width: number): number {
 
 export const quantityText = (v: number): string => `x${Math.max(0, Math.round(v))}`;
 export const appearAt = (win: Windows): number => timeAtRef(1, win, SEG);
+
+// 读数与盒身一起向中心收回。限制高速段的径向采样跨度，不跨帧读取其它读数。
+const SPREAD: Keys = [
+  [1, 0.36], [2, 0.19], [3, 0.105], [5, 0.04], [8, 0.007], [11, 0],
+  [122, 0], [123, 0.012], [124, 0.034], [125, 0.082], [126, 0.175], [127, 0.184],
+  [129, 0.16], [132, 0.21], [133, 0.28], [134, 0],
+];
+export function radialSpread(t: number, win: Windows) {
+  return t <= win.in.start / 2 || t >= win.out.end ? 0 : lerpKeys(SPREAD, refFrameAt(t, win, SEG));
+}

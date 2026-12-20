@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.market-dip",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"库存跌幅图","en":"Market Dip"},
   "description": {"zh-CN":"折线从左向右绘出跌势，中央显示变化额，也可输入四笔库存余额。","en":"A line traces a fall behind a large loss counter. Switch to four inventory balances to show a recovery."},
   "license": "MIT",

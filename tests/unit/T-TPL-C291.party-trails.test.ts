@@ -7,7 +7,7 @@ import template from '../../packages/templates/party-trails/src/index';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { SEG, pose, trailPoint, framing } from '../../packages/templates/party-trails/src/layout';
+import { paperVisible, SEG, pose, trailPoint, framing } from '../../packages/templates/party-trails/src/layout';
 import { createRng } from '../../packages/engine/src/random';
 import { rimPixels } from '../../packages/templates/party-trails/src/paper';
 import { valleyPixels } from '../../packages/templates/party-trails/src/valley';
@@ -177,4 +177,17 @@ describe('T-TPL-C291 多人行迹图', () => {
       }
     });
   });
+});
+
+it('T-TPL-C291-8 从第 5 帧露纸到第 260 帧退纸，镜头和三个声峰同帧', () => {
+  const p = defaultParams(defs, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  expect(Math.round(win.duration * 60) + 1).toBe(265);
+  for (const frame of [0, 4, 5, 22, 114, 123, 128, 260, 261, 264]) {
+    const f = refFrameAt(frame / 60, win, SEG);
+    expect(f).toBeCloseTo(frame);
+    expect(paperVisible(f)).toBe(frame >= 5 && frame <= 260);
+  }
+  expect(pose(123)).toMatchObject({ pan: 498, north: 192 });
+  expect(pose(200)).toMatchObject({ pan: 956, north: 365 });
 });

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.detent-slider",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"档位滑钮","en":"Detent Slider"},
   "description": {"zh-CN":"亮色箭头滑过字面，露出新文字，在目标档闪光。","en":"A bright arrow slides across the caption and sparkles as the new text appears."},
   "license": "MIT",

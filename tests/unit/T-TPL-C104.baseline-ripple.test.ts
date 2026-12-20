@@ -285,3 +285,49 @@ describe('T-TPL-C104 基线轻浪', () => {
     }
   });
 });
+
+it('T-TPL-C104-10 实拍字面居中，词缝收紧时不改变逐字节拍或基线', async () => {
+  const { instance, letters, root } = await mount();
+  try {
+    instance.update(60 / 60);
+    root.updateMatrixWorld(true);
+    const centers = letters.map(({ mesh }) => {
+      const p = mesh.getWorldPosition(new THREE.Vector3());
+      return [320 + p.x / 3, 180 - p.y / 3];
+    });
+    for (const [i, x, y] of [[0, 121, 176], [2, 201, 176.5], [5, 333, 175.5], [6, 392.5, 177], [8, 472, 176]] as const) {
+      expect(Math.abs(centers[i]![0]! - x)).toBeLessThan(1);
+      expect(Math.abs(centers[i]![1]! - y)).toBeLessThan(1);
+    }
+    const rim = letters[0]!.uniforms.rim!.value;
+    if (!(rim instanceof THREE.Color)) throw new Error('未生成描边色');
+    expect(rim.getHex() >> 16).toBeGreaterThanOrEqual(86);
+    expect(rim.getHex() >> 16).toBeLessThanOrEqual(91);
+    expect(rim.getHex() & 0xffff).toBe(0);
+  } finally { instance.dispose?.(); }
+});
+
+it('T-TPL-C104-11 七行字形压成五行时保留两侧竖笔、腰线和下方字腔', () => {
+  // 生成一条偏上横杠及两段错开的竖笔，暴露等距抽行漏掉第二行的问题。
+  const data = new Uint8Array(5 * 7);
+  data[0] = data[5] = data[24] = data[34] = 1;
+  data.fill(1, 11, 14);
+  const ctx = {
+    THREE, params: defaults, text: { rasterize: () => ({ width: 5, height: 7, data }) },
+  } as unknown as SetupContext;
+  for (const letter of ['S', 'E']) {
+    const glyph = letterInk(ctx, letter)!;
+    try {
+      const { data: field, width, height } = glyph.field.image;
+      if (!(field instanceof Uint8Array)) throw new Error('缺少字形字节');
+      const inside = (x: number, y: number) => field[Math.floor(y + height / 2) * width + Math.floor(x + width / 2)]! < 128;
+      expect(inside(-11, 10)).toBe(true);
+      expect(inside(8, 10)).toBe(false);
+      expect(inside(-13, 0)).toBe(true);
+      expect(inside(10, 0)).toBe(true);
+      expect(inside(15, 0)).toBe(letter === 'S');
+      expect(inside(-11, -10)).toBe(false);
+      expect(inside(11, -10)).toBe(true);
+    } finally { glyph.field.dispose(); }
+  }
+});

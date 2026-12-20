@@ -4,7 +4,7 @@ import { recipeClock, recipePiece } from '../../_lib/src/recipe-grid';
 import { createGui, num, str, fontOf } from '../../_lib/src/gui-kit';
 import { shaderQuad } from '../../_lib/src/shader-kit';
 import { blurAlpha } from '../../_lib/src/soft-silhouette';
-import { CUES, SEG, pose, textPose } from './layout';
+import { CUES, SEG, pose, swordPose, textPose } from './layout';
 import { panel } from './panel';
 import { materialCopies } from '../../_lib/src/material-copies';
 
@@ -38,11 +38,27 @@ const template: TemplateModule = {
     const own: { dispose(): void }[] = [];
     own.push(bg, plane, mask);
     const icon = await recipePiece(ctx, gui, 'item', 46, 54, 79, 0, undefined, 'model');
-    icon.holder.rotation.set(.16, -.32, 1.24, 'ZXY');
+    const standard = params.item === 'minecraft:iron_sword';
+    icon.holder.rotation.set(.16, -.32, standard ? swordPose(0).rotation : 1.24, 'ZXY');
     const surfaces = new Set<InstanceType<typeof THREE.Material>>();
     const copies = materialCopies(THREE, icon.holder, material => {
       material.transparent = true;
       surfaces.add(material);
+      if (!standard || !(material instanceof THREE.MeshBasicMaterial) || !material.map) return;
+      const before = material.onBeforeCompile.bind(material);
+      const key = material.customProgramCacheKey();
+      // 仅在原版铁剑的明亮金属上反射本卡光带，暗部和刃尖保留原材质的明暗关系。
+      const glow = { value: new THREE.Color(str(params.accent, '#E20859')) };
+      material.onBeforeCompile = (shader, renderer) => {
+        before(shader, renderer);
+        shader.uniforms.bladeGlow = glow;
+        shader.fragmentShader = 'uniform vec3 bladeGlow;\n' + shader.fragmentShader.replace('#include <colorspace_fragment>', `
+          float metal = gl_FragColor.g;
+          float shine = smoothstep(.27,.56,metal)*(1.-smoothstep(.8,.98,metal));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,bladeGlow*(.6+metal),.91*shine);
+          #include <colorspace_fragment>`);
+      };
+      material.customProgramCacheKey = () => key + '|commission-reflection';
     });
     own.push(copies);
 
@@ -54,7 +70,7 @@ const template: TemplateModule = {
       const sx = Math.min(1.55, limit / Math.max(1, line.width));
       const width = line.width * sx;
       const x = 103.5;
-      gui.put(line.object, x, y, 130);
+      gui.put(line.object, x + (i === 0 ? 0 : .7), y, 130);
       const cover = new THREE.Mesh(plane, mask);
       gui.put(cover, x, y, 132);
       // 保留引擎的整行字距、样式和字体回退。仅用无阴影的字面计算标题外发光。
@@ -86,19 +102,19 @@ const template: TemplateModule = {
         line.object.scale.set(sx, q.scaleY, 1);
         line.object.position.y = -y - (i === 0 ? 0 : 4 * (1 - q.scaleY));
         line.setOpacity(alpha);
-        if (glow) glow.opacity = .44 * alpha;
+        if (glow) glow.opacity = .24 * alpha;
         cover.visible = line.object.visible && q.fraction < 1 - 1e-6;
         const left = x + width * q.fraction;
         cover.position.x = (left + 308) / 2;
         cover.scale.set(308 - left, i === 0 ? 41 : 11, 1);
       };
     }
-    const lines = [label(0, 'title', 21.7, 2.17, 141), label(1, 'first', 52.25, 1.12, 188), label(2, 'second', 63.25, 1.12, 173)];
+    const lines = [label(0, 'title', 21.7, 2.17, 141), label(1, 'first', 52.25, 1.12, 187), label(2, 'second', 63.25, 1.12, 172)];
     return {
       duration: clock.duration,
       cutTime: null,
       update(t) {
-        const { f, visible } = clock.sample(t);
+        const { f, frame, visible } = clock.sample(t);
         const p = pose(f);
         gui.root.visible = visible;
         bg.mesh.visible = visible && (p.flash > 1e-6 || p.open * p.opacity > 1e-6);
@@ -108,9 +124,9 @@ const template: TemplateModule = {
         slide.opacity.value = p.opacity;
         slide.start.value = p.start;
         slide.end.value = p.end;
-        slide.flash.value = p.flash;
+        slide.flash.value = frame < 5.5 ? 0 : p.flash;
         gui.root.position.set(-stage.width / 2 + p.x * unit, stage.height / 2 - 12 * unit, 0);
-        icon.holder.position.y = -52.5 - p.dy;
+        icon.holder.position.y = -swordPose(p.dy).y;
         icon.pose(p.reveal);
         for (const material of surfaces) material.opacity = p.open * p.opacity;
         for (const show of lines) show(f, p.opacity);

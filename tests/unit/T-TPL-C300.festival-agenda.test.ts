@@ -1,3 +1,4 @@
+import { frameCount } from '../../packages/engine/src/frames';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
@@ -49,7 +50,9 @@ it('T-TPL-C300-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(166);
+      const duration = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      expect(duration * 60).toBeCloseTo(165, 9);
+      expect(frameCount(duration, 60)).toBe(166);
     }
   }
 });
@@ -86,6 +89,11 @@ it('T-TPL-C300-5 纸面保留方块深度，十个格子和四个镜像在跳帧
       return [holder.position.x, holder.position.y, holder.scale.x, holder.scale.y];
     });
   };
+  expect(frameCount(instance.duration, 60)).toBe(166);
+  for (const f of [161, 161.49, 161.51, 162, 163, 164, 165, 0]) {
+    sample(f);
+    expect(sheet!.visible).toBe(f > 0 && f < 161.5);
+  }
   const open = sample(100);
   expect(open).toHaveLength(14);
   expect(open.filter(([, , sx]) => sx === -1)).toHaveLength(4);
@@ -176,4 +184,12 @@ it('T-TPL-C300-7 回弹期间十格的屏幕坐标可反投影到原来的两排
   }
   expect(cellCenter(pose(50).faces[1], 2).y).toBeCloseTo(172, 0);
   expect(cellCenter(pose(50).faces[1], 7).y).toBeCloseTo(226, 0);
+});
+
+it('T-TPL-C300-8 缩短一帧空场后，出场段与 f156 提示音仍对应同号帧', () => {
+  const p = applyPreset(manifest.params!, manifest.presets![0]!, { locale: 'en' });
+  const win = overlayWindows(60, Number(p.inDuration), Number(p.hold), Number(p.outDuration));
+  for (let f = 0; f <= 165; f++) expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 9);
+  for (const f of CUES) expect(timeAtRef(f, win, SEG) * 60).toBeCloseTo(f, 9);
+  expect(pose(16).faces[0][3] * 466).toBeCloseTo(456.68);
 });

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.objective-prefix",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {"zh-CN":"目标前缀","en":"Objective Prefix"},
   "description": {"zh-CN":"白色前缀和金色目标在左上角逐字弹出，分两拍收回。","en":"A white heading and gold objective pop in letter by letter and retract in two beats."},
   "license": "MIT",
@@ -17,6 +17,7 @@
     {"key":"sound","label":{"zh-CN":"音效","en":"Sound"},"collapsed":true}
   ],
   "params": [
+    {"key":"motionBlur","type":"boolean","controlsMotionBlur":true,"label":{"zh-CN":"收束动态模糊","en":"Retraction motion blur"},"group":"look","default":true},
     {"key":"prefix","type":"text","label":{"zh-CN":"前缀","en":"Heading"},"group":"content","default":{"zh-CN":"NEW OBJECTIVE","en":"NEW OBJECTIVE"},"maxLength":40},
     {"key":"action","type":"text","label":{"zh-CN":"动作","en":"Action"},"group":"content","default":{"zh-CN":"TASK GOES HERE","en":"TASK GOES HERE"},"maxLength":120,"multiline":true},
     {"key":"actionFont","type":"font","label":{"zh-CN":"动作字体","en":"Action font"},"group":"content","default":{"family":"embedded:default","bold":true}},
@@ -24,7 +25,7 @@
     {"key":"colon","type":"boolean","label":{"zh-CN":"添加冒号","en":"Append colon"},"group":"content","default":false},
     {"key":"font","type":"font","label":{"zh-CN":"字体","en":"Font"},"group":"look","default":{"family":"embedded:default","bold":true}},
     {"key":"ink","type":"color","label":{"zh-CN":"前缀字色","en":"Heading color"},"group":"look","default":"#FFFFFF","palette":"chat"},
-    {"key":"actionInk","type":"color","label":{"zh-CN":"动作字色","en":"Action color"},"group":"look","default":"#F6D65B","palette":"chat"},
+    {"key":"actionInk","type":"color","label":{"zh-CN":"动作字色","en":"Action color"},"group":"look","default":"#F7D95E","palette":"chat"},
     {"key":"scale","type":"number","label":{"zh-CN":"大小","en":"Scale"},"hint":{"zh-CN":"放不下时自动缩小","en":"Shrinks automatically when it does not fit"},"group":"layout","default":1,"min":0.3,"max":1.5,"step":0.05,"ui":"slider"},
     {"key":"inDuration","type":"duration","label":{"zh-CN":"进入","en":"In"},"group":"timing","default":1.1166666666666667,"min":0.1,"max":3},
     {"key":"hold","type":"duration","label":{"zh-CN":"停留","en":"Hold"},"group":"timing","default":3.8333333333333335,"min":0.6,"max":20},

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.prism-fragments",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "棱片碎物",
     "en": "Prism fragments"

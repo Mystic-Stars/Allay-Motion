@@ -56,7 +56,7 @@ const PANEL_LEFT: Keys = [
   [131, 81.8], [132, 81.25], [133, 79.7], [134, 76.7], [135, 72], [136, 66.6],
   [137, 61.6], [138, 57.5], [139, 54], [140, 51.55], [141, 49.4], [143, 46.25],
   [145, 43.75], [147, 42.25], [149, 40.9], [152, 39.85], [155, 39.5], [185, 39.6],
-  [247, 39.6], [254, 40.15], [258, 40.65], [262, 41.85], [265, 43.4], [269, 46.15],
+  [247, 39.6], [254, 40.15], [258, 40.65], [262, 41.85], [265, 43.4], [269, 45.9],
   [272, 49.2], [274, 51.8], [276, 55.55], [278, 60.8], [279, 64.45], [280, 68.7],
   [281, 73], [282, 77.7], [283, 81.15], [284, 82.2],
 ];
@@ -154,9 +154,12 @@ export function pose(f: number, target: ReturnType<typeof selection>, approach =
   const zoom = (320 - lerpKeys(LEFT_BRACKET, f)) / (320 - 63.16);
   const panelLeft = f < 131 ? 320 - 237.75 * zoom : lerpKeys(PANEL_LEFT, f);
   const initialGrip = 320 - 103.1 * zoom;
-  const drag = f < 81 ? initialGrip : lerpKeys(GRIP_LEFT, f);
+  // 实拍 f82 快门内横跨约 7 px，原片仍能分清六条纹。只对拖动控件锁定帧中心，
+  // 卷动、调色、放大和全屏横移继续使用连续子帧。
+  const dragging = centerFrame >= 81 - 1e-7;
+  const drag = dragging ? lerpKeys(GRIP_LEFT, centerFrame) : initialGrip;
   const grip = initialGrip + target.fraction * (drag - initialGrip);
-  const pointerX = f < 81 ? lerpKeys(POINTER_X, approach) : grip + lerpKeys(GRAB_OFFSET, f);
+  const pointerX = dragging ? grip + lerpKeys(GRAB_OFFSET, centerFrame) : lerpKeys(POINTER_X, approach);
   // 同一快门内始终显示一组数字和名称，避免相邻两队的文字重影。
   const ticks = COUNTER_FRAMES.filter(frame => centerFrame + 1e-7 >= frame).length;
   const counter = 1 + Math.floor(ticks * (target.selected - 1) / COUNTER_FRAMES.length);
@@ -165,12 +168,12 @@ export function pose(f: number, target: ReturnType<typeof selection>, approach =
     visible: f > 3 + 1e-7 && f < 293 - 1e-7,
     arcTop: lerpKeys(ARC_TOP, f), arcX: lerpKeys(ARC_X, f), radius: lerpKeys(RADIUS, f),
     shift: departure(f), smear: (departure(f + .5) - departure(f - .5)) / 16, zoom,
-    signX: lerpKeys(SIGN_X, f), signY: bottom - 60.3 * zoom,
+    signX: lerpKeys(SIGN_X, f) - .22, signY: bottom - 60.3 * zoom + .18,
     signScaleX: f < 54 ? lerpKeys(SIGN_WIDTH, f) / 185.45 : zoom,
     panelScale: (320 - panelLeft) / 280.5,
     counter, digitColor: colorAt(DIGITS, f),
     field: f >= 124 - 1e-7 ? target.field : '#' + colorAt(FIELD, f).toString(16).padStart(6, '0'),
-    grip, pointerX, pointerY: lerpKeys(POINTER_Y, f < 81 ? approach : f),
+    grip, pointerX, pointerY: lerpKeys(POINTER_Y, dragging ? centerFrame : approach),
     scroll: lerpKeys(SCROLL, f) * (target.rows - 1) / 6,
     joinWidth: lerpKeys(JOIN_WIDTH, f), joined: centerFrame + 1e-7 >= 193,
   };

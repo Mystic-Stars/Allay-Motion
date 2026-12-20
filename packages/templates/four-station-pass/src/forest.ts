@@ -5,7 +5,7 @@ uniform float retreat, fade, frame;
 float coverage(vec2 p,float mist){
   if(frame>=56.){
     float wave=40.*(cos((p.x-300.)*.0129)-1.)+.019*(p.x-300.);
-    return fade*smoothstep(-95.,95.,p.y-retreat-wave);
+    return fade*smoothstep(-105.,105.,p.y-retreat-wave+min(0.,wave*.18));
   }
   // 让枝状烟丝随烟头移动，避免露出一张静止的噪声图。
   vec2 flow=p+vec2(frame*2.1,frame*3.7);
@@ -21,8 +21,12 @@ float coverage(vec2 p,float mist){
   // 月下的两股烟在底边留出一条缝，缝顶在第 23 帧升到约 y310。
   float reach=319.+3.6*max(0.,frame-5.)+111.*smoothstep(24.,31.,frame);
   float gap=smoothstep(16.,26.,frame)*(1.-smoothstep(26.,30.,frame));
-  float lower=min(y-bottom,reach-x-.28*max(0.,y-305.)*gap);
-  float side=x-east;
+  float lift=24.*smoothstep(29.,33.,frame)*(1.-smoothstep(37.,42.,frame))*(1.-smoothstep(110.,175.,x));
+  float lower=min(y-bottom+lift,reach-x-.28*max(0.,y-305.)*gap);
+  // 右上先从最右侧掠入，随后才覆盖靠近月面的左叉。
+  float crown=1.-smoothstep(38.,104.,y);
+  float gust=smoothstep(11.,18.,frame)*(1.-smoothstep(21.,28.,frame));
+  float side=x-east-62.*crown*gust;
   float mask=max(lower,side);
   float cover=smoothstep(-41.,38.,mask+17.*curl);
   float deep=smoothstep(0.,100.,mask);
@@ -34,6 +38,9 @@ float coverage(vec2 p,float mist){
   float density=.84+.17*deep-left*west-right*(.03+.125*foot);
   density-=top*(.22+.18*right)*(1.-.75*smoothstep(31.,43.,frame));
   density-=.27*right*foot*(1.-smoothstep(10.,15.,frame));
+  density+=.28*top*smoothstep(550.,603.,x)*(1.-smoothstep(34.,41.,frame));
+  density-=.13*(1.-smoothstep(102.,173.,x))*smoothstep(48.,170.,y)*(1.-smoothstep(34.,43.,frame));
+  density-=.065*top*smoothstep(300.,470.,x)*(1.-smoothstep(534.,597.,x));
   density+=.12*(mist-.5)+.18*curl+.044*wisp;
   // 右上角是先从右向左卷入的烟尾，随后又露出棋盘。
   float pocket=exp(-pow(abs((x-577.)/68.),2.)-pow(abs(y/40.),2.));
@@ -72,6 +79,8 @@ vec3 woodland(vec2 q,float mist){
   light+=.57*embers*exp(-abs(q.y-1.)*4.4);
   float canopy=smoothstep(-1.,-.42,q.y)*(1.-smoothstep(-.35,.08,q.y));
   light+=.029*canopy*shade*exp(-abs(d-1.4)*2.);
+  // 右林侧光集中在树冠高度，避免把最外缘夜色一起抬亮。
+  light+=.073*exp(-pow(abs((q.x-1.57)/.43),2.)-pow(abs((q.y+.14)/.54),2.))*(.42+shade);
   vec3 sky=wood*(.95+.16*mist)+rim*vec3(1.,.55,.79)*light;
   sky+=night*(.005+.012*cloud)*vec3(1.9,.66,.77)*exp(-abs(q.x+.8));
   vec3 col=mix(face,sky,max(branches,smoothstep(.985,1.009,d)));

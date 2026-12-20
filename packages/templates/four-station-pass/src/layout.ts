@@ -5,7 +5,7 @@ export const SEG = {
   inStart: 1,
   inEnd: 38,
   outStart: 92,
-  outEnd: 181
+  outEnd: 180
 };
 export const CUES = [23, 165] as const;
 
@@ -33,8 +33,20 @@ const tracks = ([1, 2, 3] as const).map(i => camera.map(key => [key[0], key[i]] 
 
 export function pose(f: number) {
   return {
-    blur: lerpKeys([[124, 0], [141, .32], [150, .78], [158, 1]], f),
+    blur: lerpKeys([[124, 0], [141, .57], [150, .88], [158, 1]], f),
     cx: lerpKeys(tracks[0]!, f), cy: lerpKeys(tracks[1]!, f), r: lerpKeys(tracks[2]!, f),
     lit: lerpKeys([[1, 1], [78, 1], [109, .71], [125, .32], [146, .015], [160, 0]], f)
   };
+}
+
+// 四件外壳各自浮动。解码序号对应的包围盒中心，已扣除模型自身的投影偏移。
+const levels = [
+  [1, 93, 168, 243, 295], [38, 88, 166, 240, 292], [56, 89, 168, 239, 293],
+  [76, 92, 169, 240, 294], [90, 93, 171, 241, 295], [105, 96, 178, 246, 299],
+  [115, 99, 182, 250, 303], [130, 111, 191, 258, 311], [141, 123, 201, 266, 318],
+  [158, 150, 219, 281, 326], [163, 160, 225, 284, 330], [175, 186, 242, 298, 342],
+] as const;
+const heights = ([1, 2, 3, 4] as const).map(i => levels.map(row => [row[0], row[i]] as const));
+export function stationY(f: number, i: number) {
+  return lerpKeys(heights[i]!, f);
 }

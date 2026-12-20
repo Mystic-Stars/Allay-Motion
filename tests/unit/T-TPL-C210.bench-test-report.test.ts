@@ -95,3 +95,27 @@ it('T-TPL-C210-4 420 帧包含时长终点，弧边、文字、盘和展品乱�
     for (const f of events) expect(refFrameAt(timeAtRef(f, w, SEG), w, SEG)).toBeCloseTo(f, 6);
   }
 });
+
+it('T-TPL-C210-7 弧边通过第 6 帧实测中线，两行说明使用各自的首帧亮度和到达时刻', () => {
+  expect(wipeAt(6)).toEqual({ middle: 442, bend: 60, direction: 1 });
+  expect(wipeAt(398)).toEqual({ middle: -26, bend: 32, direction: -1 });
+  expect(plateAt(16, 16).alpha).toBeCloseTo((2 / 9) ** 2.55, 9);
+  expect(plateAt(114, 114).alpha).toBeCloseTo(0.655 ** 2.55, 9);
+  expect(plateAt(121, 121).alpha).toBe(0);
+  for (const [frame, line, alpha] of [[122, 0, 0.037], [124, 0, 0.362], [126, 0, 1],
+    [184, 1, 0.362], [185, 1, 0.694], [186, 1, 1]] as const) {
+    expect(rowAt(frame, frame, line).alpha).toBeCloseTo(alpha, 9);
+  }
+});
+
+it('T-TPL-C210-8 弓弦角度与悬浮同步，地面投影在两轮中回到同一高度', () => {
+  expect(sanitizeParams(params, {}).polishedBow).toBe(true);
+  expect(sanitizeParams(params, { polishedBow: false }).polishedBow).toBe(false);
+  expect(exhibitAt(8).x).toBe(186);
+  for (const f of [50, 250]) {
+    expect(exhibitAt(f).tilt).toBeCloseTo(45.95, 8);
+    expect(exhibitAt(f).shadowLift).toBeCloseTo(4, 8);
+    expect(exhibitAt(f + 100).tilt).toBeCloseTo(44.05, 8);
+    expect(exhibitAt(f + 100).shadowLift).toBeCloseTo(23, 8);
+  }
+});

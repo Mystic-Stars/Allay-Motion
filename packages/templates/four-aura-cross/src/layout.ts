@@ -4,7 +4,7 @@ export const SEG = {
   inStart: 1,
   inEnd: 48,
   outStart: 132,
-  outEnd: 174
+  outEnd: 173
 };
 export const CUES = [17, 152, 160] as const;
 export function pose(f: number, i = 0) {
@@ -25,4 +25,13 @@ export function pose(f: number, i = 0) {
     focus: lerpKeys([[4, 0], [12, .4], [29, 1], [143, 1], [158, .32], [166, .06], [169, 0]], f),
     title: lerpKeys([[4, -48], [12, -7], [17, 22], [20, 30], [24, 38], [27, 43], [30, 47], [35, 53], [40, 57], [48, 59], [59, 62], [133, 62], [145, 61], [150, 57], [155, 52], [158, 40], [163, -17], [168, -43]], f)
   };
+}
+
+// 同一变换同时施加到运行时模型、轮廓光和失焦层，避免三层错开。
+export function exhibitAt(f: number, index: number) {
+  const spin = .055 * Math.sin(f * .04 + index);
+  const roll = [.06, .55, .23, -.31][index] ?? 0;
+  const size = [137, 195, 159, 127][index] ?? 128;
+  const turn = lerpKeys([[132, 0], [145, .09], [150, .2], [158, .06], [166, 0]], f);
+  return { size, roll: roll + spin + (index === 1 ? turn : 0), mirrored: index === 0 };
 }

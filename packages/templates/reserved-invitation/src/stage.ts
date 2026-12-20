@@ -14,7 +14,7 @@ float edges(float y) {
   return smoothstep(36., 64., y) * (1. - smoothstep(314., 355., y));
 }
 float chroma(float y) {
-  return smoothstep(41., 90., y) * (1. - smoothstep(269., 342., y));
+  return smoothstep(41., 90., y) * (1. - smoothstep(287., 340., y));
 }
 `;
 
@@ -41,9 +41,6 @@ uniform bool uJoined;
 float inside(vec2 p, vec2 halfSize) {
   return step(max(abs(p.x) - halfSize.x, abs(p.y) - halfSize.y), 0.);
 }
-float stroke(vec2 p, vec2 halfSize, float thickness) {
-  return inside(p, halfSize) - inside(p, halfSize - thickness);
-}
 vec3 background(vec2 pos) {
   vec2 q = pos * (360. / min(uStage.x, uStage.y));
   vec2 dir = q / vec2(248., 185.);
@@ -52,7 +49,9 @@ vec3 background(vec2 pos) {
   uint seed = uint(uSeed);
   float cell = rand2(ivec2(tile), seed);
   float coarse = rand2(ivec2(floor((tile + 1.) / 2.)), seed + 7u);
-  float grain = (cell - .5) * 13. + (coarse - .5) * 12.;
+  float grain = (cell - .5) * 10. + (coarse - .5) * 10.;
+  // 名单背后有一道暗晕，屏幕两侧保留相同的底色。
+  radial *= 1. - .18 * exp(-dot(q / vec2(172., 125.), q / vec2(172., 125.)));
   return max(vec3(0.), mix(vec3(6.), uBackground + grain, radial));
 }
 float reveal(vec2 uv) {
@@ -80,14 +79,19 @@ vec3 bezel(vec2 p, vec3 rim, vec3 fill, vec3 base) {
     float reflection = 1. - smoothstep(.63, 1.31, abs(y + 26.1));
     c = mix(rim, vec3(255.), reflection * .91);
   }
-  if (x < 113.8 && y > 22.1 && y < 24.5) c = mix(rim, vec3(255.), .53);
-  if (x < 116.1 && y >= -22.8 && y <= 22.) c = fill * .41;
+  if (x < 113.8 && y > 22.1 && y < 25.2) {
+    float glint = 1. - smoothstep(.44, 1.8, abs(y - 23.75));
+    c = mix(rim, vec3(255.), .56 * glint);
+  }
+  if (x < 116.1 && y >= -22.2 && y <= 22.45) c = fill * .38;
   if (x < 113.6 && y >= -20.1 && y <= 19.7) {
-    c = fill;
+    float lip = smoothstep(17., 20.2, abs(y));
+    c = fill * (1. - .29 * lip);
+    if (x > 110.) c *= mix(1., .72, smoothstep(109., 114., x));
     // 每道分隔条左半亮、右半暗，顶底都缩进一格。
     if (abs(y) < 17.6 && x < 90.) {
       float split = mod(p.x, 44.95) - 22.475;
-      if (abs(split) < 2.16) c = split < 0. ? rim * .74 : fill * .58;
+      if (abs(split) < 2.16) c = split < 0. ? rim * vec3(.68, .65, .75) : fill * .54;
     }
   }
   return c;
@@ -111,7 +115,9 @@ vec4 roster(vec2 p) {
   vec2 border = d + vec2(0., 1.78);
   vec2 extent = vec2(129., 38.);
   vec4 paint = vec4(0., 0., 0., inside(border, extent) * .48);
-  if (stroke(border, extent, .84) > .5) paint = vec4(253., 253., 253., .91);
+  float edge = max(abs(border.x) - extent.x, abs(border.y) - extent.y);
+  float line = 1. - smoothstep(.15, .83, abs(edge + .42));
+  paint = mix(paint, vec4(244., 244., 244., .88), line);
   if (abs(d.x) < 123.3 && d.y >= -30.25 && d.y <= 31.55 && row < 9) {
     paint = vec4(bezel(d, rim, fill, vec3(21.)), 1.);
   }
@@ -152,18 +158,19 @@ float controls(vec2 p) {
   ink += bracket(p, vec2(160.7, 331.4), vec2(1., -1.), 30.5);
   if (uFrame > 8. && p.x >= 157.6 && p.x < 168.45 && p.y >= 99.6 && p.y <= 271.3) {
     float t = mod(p.y - uTicks + 5.3333, 10.66667) - 5.3333;
-    ink += (1. - smoothstep(.22, .67, abs(t))) * step(270. - 20. * (uFrame - 8.), p.y);
+    ink += .73 * (1. - smoothstep(.1, .96, abs(t))) * step(270. - 20. * (uFrame - 8.), p.y);
   }
-  if (p.x >= 458.9 && p.x < 480.35 && p.y >= 115.5 && p.y < 273.1) {
+  if (p.x >= 458.5 && p.x < 480.5 && p.y >= 115.25 && p.y < 273.1) {
     // 从右侧向下绕出一周，最后接通上沿。
     vec2 q = p - vec2(458.9, 115.5);
     float along = 400.;
-    if (q.x > 20.72) along = q.y;
+    if (q.x > 20.35) along = q.y;
     else if (q.y > 156.88) along = 157.6 + 21.45 - q.x;
-    else if (q.x < .73) along = 179.05 + 157.6 - q.y;
-    else if (q.y < .73) along = 336.65 + q.x;
-    ink += .77 * step(along, uRail);
-    if (p.x >= 461.93 && p.x < 477.4 && p.y >= max(115.7, uThumb - 38.2) && p.y < uThumb) ink = 1.;
+    else if (q.x < 1.) along = 179.05 + 157.6 - q.y;
+    else if (q.y < 1.5) along = 336.65 + q.x;
+    float rail = q.x > 20.35 ? .57 : q.y > 156.88 ? .66 : q.x < 1. ? .77 : .57;
+    ink += rail * step(along, uRail);
+    if (p.x >= 461.77 && p.x < 477.36 && p.y >= max(115.7, uThumb - 38.1) && p.y < uThumb) ink = 1.;
   }
   return clamp(ink, 0., 1.);
 }

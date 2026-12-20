@@ -28,7 +28,11 @@ export function tridentFinish(ctx: SetupContext, model: Model, id: string) {
       shader.fragmentShader = `varying vec3 edgeLegendPoint;\nuniform float edgeLegendTime;\nuniform float edgeLegendActive;\n${shader.fragmentShader}`.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-          float shaftY=clamp(edgeLegendPoint.y+.5,0.,1.);
+          // 柄轴由物品原始的左下到右上对角线给出；不改变 alpha 或轮廓。
+          float shaftY=clamp(.5+.5*(edgeLegendPoint.x+edgeLegendPoint.y),0.,1.);
+          float tip=smoothstep(.54,.78,shaftY);
+          diffuseColor.rgb *= mix(vec3(.46,.51,.65),vec3(.93,1.5,1.53),tip);
+          diffuseColor.rgb += vec3(0.,.12,.106)*tip;
           float ringPhase=fract(shaftY*5.5-edgeLegendTime*.32);
           float ring=1.-smoothstep(.035,.105,abs(ringPhase-.5));
           float sweep=exp(-abs(fract(shaftY-edgeLegendTime*.18)-.5)*8.);

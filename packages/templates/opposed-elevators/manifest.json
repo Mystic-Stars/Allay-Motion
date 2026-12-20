@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "allay.builtin.opposed-elevators",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
     "zh-CN": "对向升降",
     "en": "Opposed elevators"
@@ -47,6 +47,21 @@
     }
   ],
   "params": [
+    {
+      "key": "motionBlur",
+      "type": "boolean",
+      "controlsMotionBlur": true,
+      "label": {
+        "zh-CN": "动态模糊",
+        "en": "Motion blur"
+      },
+      "hint": {
+        "zh-CN": "起落时按快门角采样。导出请选择标准或更高画质。",
+        "en": "Samples the rise and fall over the shutter interval. Use Standard quality or higher for export."
+      },
+      "group": "look",
+      "default": true
+    },
     {
       "key": "item1",
       "type": "item",

@@ -32,7 +32,7 @@ const template: TemplateModule = {
         const id = str(params[key], '').trim();
         const handle = id ? await ctx.resources.item(id, { optional: true }) : null;
         const model = s.group(0, 0, 0, icon);
-        model.rotation.set(.13, [-.33, .26, -.32, .39, -.38, .28][i]!, [.72, .65, .86, .79, .73, .8][i]!);
+        model.rotation.set(.13, [-.33, .26, -.32, .39, -.38, .28][i]!, ([.72, .65, .86, .79, .73, .8][i]! + (id === slots[i] ? [.08, -.05, .19, -.064, .13, .03][i]! : 0)));
         if (handle) {
           const mesh = handle.single({ view: 'model', glint: i === 3 && id === slots[i] });
           mesh.scale.setScalar(134);
@@ -64,14 +64,15 @@ const template: TemplateModule = {
         fade.value = card.fade;
         if (shadowInk) shadowInk.opacity = .41 * card.fade;
         slant.value = Math.max(-1, Math.min(1, x));
-        icon.position.y = -5 + Math.sin((f + 12 * i) / 17) * 6;
+        icon.position.y = (i === 2 ? 5 : -4) + Math.sin((f + 12 * i) / 17) * 6;
         if (faceted) {
           icon.rotation.z = 0.057 * Math.sin(f / 30 + i);
           icon.scale.setScalar(card.fade);
         } else {
           // 先转向，再沿卡片坐标压窄。否则斜放物品的长边也会被横向缩短。
-          const narrow = [0.88, 0.64, 0.91, 0.78, 0.73, 0.9][i]!;
-          icon.scale.set(card.fade * narrow, card.fade * (i === 3 ? 1.03 : 1.12), card.fade);
+          const local = params[key] === slots[i];
+          const narrow = local ? [1.12, .76, 1.22, .98, .64, 1.24][i]! : .92;
+          icon.scale.set(card.fade * narrow, card.fade * (local ? [1.04, 1.13, 1.23, 1, 1.01, .95][i]! : 1.1), card.fade);
         }
       };
     }));
@@ -123,8 +124,8 @@ const template: TemplateModule = {
       duration: s.duration, cutTime: null, dispose: s.dispose,
       update(t) {
         const { f, visible } = s.sample(t);
-        s.root.visible = visible && f > 1 && f < 299;
         const state = sceneAt(f);
+        s.root.visible = visible && state.visible;
         frame.value = f; radius.value = state.iris;
         shift.value = path.step === 0 ? 0 : state.blend;
         ring.position.set(state.pan, 27 - state.drop, 0);
@@ -137,9 +138,9 @@ const template: TemplateModule = {
         for (const draw of captions) draw(f);
         // 退场挖孔之后仍要画指针，深度遮罩在不透明物体之前写入。
         pointer.renderOrder = 500;
-        pointer.visible = f >= 18;
+        pointer.visible = state.pointerScale > 0;
         pointer.position.set(state.x - 320, 180 - state.y, 1820 / s.fit);
-        pointer.scale.setScalar(clamp((f - 18) / 7) * clamp((299 - f) / 6) * (1 - 0.29 * exit));
+        pointer.scale.setScalar(state.pointerScale);
       },
     };
   },

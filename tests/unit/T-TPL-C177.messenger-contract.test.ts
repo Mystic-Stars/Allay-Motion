@@ -6,6 +6,7 @@ import { engraved, inscription } from '../../packages/templates/messenger-contra
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
+import { frameCount, subframeTimes } from '../../packages/engine/src/frames';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { timeAtRef, refFrameAt } from '../../packages/templates/_lib/src/ref-track';
 import { CUES, SEG, pose, titleOpacity } from '../../packages/templates/messenger-contract/src/layout';
@@ -113,7 +114,10 @@ it('T-TPL-C177-3 双语预设可往返，默认总帧数和参考片一致', () 
       expect(sanitizeParams(manifest.params!, JSON.parse(JSON.stringify(p)), {
         locale
       })).toEqual(p);
-      expect(Math.round((Number(p.inDuration) + Number(p.hold) + Number(p.outDuration)) * 60)).toBe(170);
+      const duration = Number(p.inDuration) + Number(p.hold) + Number(p.outDuration);
+      // 首末两帧都计入输出，N 帧只有 N−1 个时间间隔。
+      expect(duration * 60).toBeCloseTo(169, 10);
+      expect(frameCount(duration, 60)).toBe(170);
     }
   }
 });
@@ -183,15 +187,28 @@ it('T-TPL-C177-11 玩家默认使用粗手臂，皮肤库和细手臂设置能�
     const instance = await template.setup({
       THREE, scene, stage: { width: 640, height: 360, fps: 60 }, params: { ...defaults, skin },
       audio: { cue() {} }, text: { create: () => ({ object: new THREE.Group(), width: 8, setOpacity() {} }) },
+      compositions: { create: () => ({ scene: new THREE.Scene(), object: new THREE.Group(), setEffects() {}, dispose() {} }) },
       resources: {
         item: async () => null,
         player: async (value: unknown, options: unknown) => {
           expect(value).toEqual(skin === defaults.skin ? null : skin);
           expect(options).toMatchObject({ optional: true, armor: { head: 'iron', chest: 'iron', legs: 'netherite', feet: 'netherite' }, pose: { bodyYaw: -28 } });
+          expect(options).toMatchObject({ pose: { parts: { rightArm: { y: -34 }, leftArm: { y: 60 } } } });
           return { object };
         }
       }
     } as unknown as SetupContext);
+    expect(frameCount(instance.duration, 60)).toBe(170);
+    const root = scene.children[0]!;
+    for (const edge of [0, instance.duration]) {
+      for (const t of subframeTimes(edge, 16, 360, 60, instance.duration)) {
+        instance.update(t);
+        expect(root.visible).toBe(false);
+      }
+    }
+    instance.update(168 / 60);
+    expect(root.visible).toBe(true);
+    expect(root.scale.y).toBeCloseTo(.186, 8);
     instance.update(80 / 60);
     expect(object.parent).toBeTruthy();
     expect(object.scale.y).toBe(79);
@@ -201,4 +218,18 @@ it('T-TPL-C177-11 玩家默认使用粗手臂，皮肤库和细手臂设置能�
     expect(object.localToWorld(new THREE.Vector3())).toEqual(feet);
     instance.dispose?.();
   }
+});
+
+it('T-TPL-C177-12 F25 展开，F130 停留结束，F168 保留末次收缩，F169 空场', () => {
+  expect(SEG).toEqual({ inStart: 1, inEnd: 80, outStart: 130, outEnd: 168 });
+  const win = overlayWindows(60, 80 / 60, 50 / 60, 39 / 60);
+  for (let f = 0; f < 170; f++) {
+    expect(refFrameAt(f / 60, win, SEG)).toBeCloseTo(f, 9);
+  }
+  expect(pose(25).open).toBeGreaterThan(0);
+  expect(pose(32).rise).toBe(.98);
+  expect(pose(36).rise).toBe(1);
+  expect(pose(130).size).toBe(1);
+  expect(pose(168).size).toBe(.186);
+  expect(pose(169).size).toBe(0);
 });

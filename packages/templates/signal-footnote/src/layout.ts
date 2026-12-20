@@ -1,7 +1,7 @@
-// C245，参考片 333，帧号从零开始。透明端点计入 91 帧。
+// C245，参考片 333，帧号从零开始。保留第 90 帧正文，另加第 91 帧透明端点。
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 6, outStart: 84, outEnd: 89 };
+export const SEG = { inStart: 1, inEnd: 6, outStart: 84, outEnd: 90 };
 export const CUES = [3, 44] as const;
 
 const firstWidth = [
@@ -36,4 +36,13 @@ export function sample(f: number, frame = f) {
 
 export function lineWidth(measured: number, target: number, nominal: number) {
   return Math.min(520, target * measured / nominal);
+}
+
+// 量首尾两字和行中竖笔。行中在起跳时先行，收稳时趋近等距，外缘保持不动。
+export function trackingAt(f: number, second: boolean) {
+  const shift = second
+    ? lerpKeys([[42, 2.8], [47, 1.9], [55, 1.3], [70, .45], [90, 0]], f)
+    : lerpKeys([[1, 3.9], [8, 2.9], [15, 1.7], [23, .7], [32, 0], [41, -.7]], f);
+  const trim = second ? .35 : lerpKeys([[3, 0], [12, 1.5], [29, 1.5], [41, .5]], f);
+  return { shift, trim };
 }

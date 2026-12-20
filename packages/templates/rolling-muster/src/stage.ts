@@ -157,7 +157,7 @@ export function controls(ctx: SetupContext, s: Stage, parent: Node, place: Place
     knob.position.x = 320 + (p.grip - 320) / p.zoom + 13;
     const approach = Math.max(0, Math.min(1, (p.pointerY - 258) / 82));
     const pointerY = p.pointerY + (railShift + (extra - railShift) * approach) * p.zoom;
-    arrow.position.set(p.pointerX, -pointerY, 12);
+    arrow.position.set(p.pointerX, -pointerY - .48, 12);
     arrow.scale.setScalar(p.zoom);
     arrow.rotation.z = .2 * approach;
   };
@@ -221,7 +221,7 @@ export function placard(ctx: SetupContext, s: Stage, parent: Node, place: Placem
     if (title && !titles.has(id)) {
       const label = title === 'Teams' ? gameCaption(ctx, s, tag, title, fontOf(params[`${id}Font`])) : null;
       if (label) {
-        label.position.set(46.1, -19.06, 2);
+        label.position.set(46.28, -18.64, 2);
         titles.set(id, label);
       } else {
         const line = caption(ctx, id, title, 'left', 2.545, 109, 23, '#525252');

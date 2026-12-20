@@ -35,11 +35,22 @@ export function lettering(text: string, source: TextBitmap, game: boolean) {
     if (i >= target - 2) return i + actual - target;
     return 2 + Math.floor((i - 1.5) * (actual - 4) / (target - 4));
   }
+  const wide = game && text === 'm' && actualW >= 8 && w > actualW;
+  const middle = Math.floor(actualH / 2);
   for (let y = 0; y < h; y++) {
-    const row = axis(y, h, actualH);
+    // t 的横笔在上部。保留顶端两半格，避免下移到小写字腹。
+    let row = axis(y, h, actualH);
+    if (game && text === 't' && y >= 2 && y < h - 2) row = Math.min(actualH - 3, row + 1);
     for (let x = 0; x < w; x++) {
-      const col = axis(x, w, actualW);
-      pixels[y * w + x] = source.data[(top + row) * source.width + left + col]! * 255;
+      // 拉宽 m 时只拉伸字腔，中竖仍为一格。向下延长已有中竖，不在空墨迹上添笔。
+      const central = Math.abs(x + .5 - w / 2) < 1;
+      const col = !wide ? axis(x, w, actualW)
+        : central ? Math.floor(actualW / 2) - (x < w / 2 ? 1 : 0)
+        : x < w / 2 ? Math.min(x, Math.floor(actualW / 2) - 2)
+        : Math.max(actualW - w + x, Math.floor(actualW / 2) + 1);
+      const at = (v: number) => source.data[(top + v) * source.width + left + col]!;
+      const extend = wide && central && middle > 0 && row > middle && at(middle) && at(middle - 1);
+      pixels[y * w + x] = extend || at(row) ? 255 : 0;
     }
   }
   return { width, height, pixels };

@@ -56,6 +56,26 @@ const entry = [
   [188, 33.6],
 ] as const;
 
+// 参考片中弧肩比抛物线更平，靠近两端后才加速下弯。末三帧弧顶偏左。
+export function arcAt(f: number, top: number) {
+  const center = lerpKeys([[219, 318], [222, 317.5], [223, 314.5]], f);
+  const rise = 76.5 + .119 * top;
+  const shoulder = lerpKeys([[4, .90], [5, .87], [8, .78], [12, .81], [20, .83], [34, .9],
+    [193, .9], [210, .83], [220, .79], [221, .88], [222, .86], [223, .77]], f);
+  return { center, rise, shoulder };
+}
+
+export function tagAt(index: number) {
+  return index === 7 ? { x: 140.75, y: 17.1, size: 2.32 } : { x: 141.5, y: 16.85, size: 2.29 };
+}
+
+// 槽位宽度和头像使用同一节距，防止多人队伍在末格累计偏移。
+export function seatAt(index: number, slots: number) {
+  const step = 252.5 / slots;
+  const left = 197.8 + index * step;
+  return { left, step, center: left + step / 2 - .6, size: Math.min(step * .76, FACE) };
+}
+
 export function pose(f: number, left = 6, right = 4) {
   const moved = f >= 134.5;
   return {

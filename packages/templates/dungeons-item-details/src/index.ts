@@ -9,6 +9,32 @@ import { createItemPanel, parseSlot, parseStat, PANEL } from '../../_lib/src/dun
 import { readRarity } from '../../_lib/src/dungeons/rarity';
 import { PAD, panelBlock, parseBars } from './layout';
 
+// 共享面板按名字、属性、说明的顺序排版。只给本卡的三个限宽区补高度约束，
+// 把缩放后的尺寸交回面板定位，保留原来的文字、换行和逐行淡入。
+function detailText(ctx: SetupContext, k: number, rows: number, hasDescription: boolean, hasBars: boolean): SetupContext['text'] {
+  const { name, stat, desc, bars, enchant } = PANEL;
+  const bottom = (hasBars ? bars.labelY : enchant.headY) - 6;
+  // 名字与说明共享余高，属性各占一个行距。说明顶端的额外间隔与 stat.gap 相等。
+  const available = (bottom - name.y - stat.gap - rows * stat.pitch) * k;
+  let nameHeight = 0;
+  return {
+    ...ctx.text,
+    create(opts) {
+      const line = ctx.text.create(opts);
+      if (opts.maxWidth === undefined) return line;
+      const title = opts.maxWidth === name.maxW * k;
+      let limit = stat.icon * k;
+      if (title) limit = available - (hasDescription ? stat.icon * k : 0);
+      else if (opts.maxWidth === desc.maxW * k) limit = available - nameHeight;
+      const scale = line.height > limit ? limit / line.height : 1;
+      if (title) nameHeight = line.height * scale;
+      if (scale === 1) return line;
+      line.object.scale.multiplyScalar(scale);
+      return { ...line, width: line.width * scale, height: line.height * scale };
+    },
+  };
+}
+
 const template: TemplateModule = {
   async setup(ctx: SetupContext): Promise<TemplateInstance> {
     const { stage, params } = ctx;
@@ -20,7 +46,11 @@ const template: TemplateModule = {
     const item = art && itemId ? await ctx.resources.item(itemId, { optional: true }) : null;
     const power = Math.round(num(params.power, 18));
     const compare = Math.round(num(params.compare, 0));
-    const panel = createItemPanel(ctx, k, {
+    const stats = linesOf(params.stats, 5).map(parseStat);
+    const description = str(params.description, '');
+    const bars = parseBars(str(params.bars, ''));
+    const text = detailText(ctx, k, stats.length, !!description.trim(), bars.length > 0);
+    const panel = createItemPanel({ ...ctx, text }, k, {
       name: str(params.name, ''),
       rarity: readRarity(params.rarity),
       gilded: bool(params.gilded, false),
@@ -28,9 +58,7 @@ const template: TemplateModule = {
       gildedLabel: str(params.gildedText, ''),
       power,
       better: compare > 0 && power > compare,
-      stats: linesOf(params.stats, 5).map(parseStat),
-      description: str(params.description, ''),
-      bars: parseBars(str(params.bars, '')),
+      stats, description, bars,
       enchantLabel: str(params.enchantLabel, ''),
       emptyLabel: str(params.emptyLabel, ''),
       slots: str(params.slots, '').split('\n').slice(0, 3).map(parseSlot),

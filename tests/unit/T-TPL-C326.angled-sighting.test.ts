@@ -7,6 +7,7 @@ import { applyPreset, defaultParams, sanitizeParams, TemplateManifestSchema, typ
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import template from '../../packages/templates/angled-sighting/src/index';
+import { middleRow } from '../../packages/templates/angled-sighting/src/letters';
 import { anchorY, CUES, MAIN_WIDTH, SEG, sample } from '../../packages/templates/angled-sighting/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(
@@ -142,4 +143,11 @@ it('T-TPL-C326-4 原片 241 的主标题、分隔线、题眉依次出现并分�
   const before = frames.map(at);
   expect(frames.reverse().map(at).reverse()).toEqual(before);
   instance.dispose?.();
+});
+
+it('T-TPL-C326-5 资源字形中的提前或推迟中横都落到字面中段，等宽竖画不变', () => {
+  expect(middleRow([12, 4, 10, 4, 4, 4, 12])).toBe(2);
+  expect(middleRow([12, 4, 4, 10, 4, 4, 12])).toBe(3);
+  expect(middleRow([12, 4, 4, 4, 10, 4, 12])).toBe(4);
+  expect(middleRow([4, 4, 4, 4, 4, 4, 4])).toBe(3);
 });

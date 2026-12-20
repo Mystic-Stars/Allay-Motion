@@ -6,11 +6,11 @@ import { flight, layout, SEG, SLOTS } from './layout';
 
 const DEG = Math.PI / 180;
 
-// 原片第 62 帧内部色块与本机资源栈实拍的差值。换物品后保留该物品本色。
+// r1 以第 38–83 帧无边缘的色块校准。仅校正原演示的物品，替换后保留其本色。
 function grade(id: string): CompositionEffects {
   if (id === 'minecraft:gold_ingot') return { brightness: -0.014, contrast: 0.049, hue: 2.1, saturation: -0.086 };
-  if (id === 'minecraft:diamond') return { brightness: 0.022, contrast: 0.027, hue: -6.25, saturation: -0.036 };
-  return { brightness: id === 'minecraft:iron_ingot' ? -0.005 : 0 };
+  if (id === 'minecraft:diamond') return { brightness: 0.022, contrast: 0.026, hue: -5.9, saturation: -0.051 };
+  return { brightness: id === 'minecraft:iron_ingot' ? -0.002 : 0 };
 }
 
 const template: TemplateModule = {

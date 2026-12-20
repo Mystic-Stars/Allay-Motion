@@ -170,3 +170,18 @@ export function letterPose(frame: number, slot: TitleSlot, layout: Layout) {
   pose.by *= slot.height;
   return containX(pose, layout);
 }
+
+// 开头两帧是失焦的铜色弧，读帧要分清羽缝；末帧残弧恢复暖金色。
+export function metalAt(frame: number) {
+  const rush = 1 - ramp(frame, 1, 15);
+  const fall = ramp(frame, 265, 275) * (1 - ramp(frame, 275, 279));
+  const copper = 1 - ramp(frame, 2, 6);
+  return {
+    blur: .64 + 4.65 * rush * rush + 1.13 * fall,
+    glow: .044 + .028 * rush,
+    red: 1 + .64 * copper,
+    green: 1 + .28 * copper,
+    warmth: 1 - .76 * ramp(frame, 274, 279),
+    wing: .48 + .52 * ramp(frame, 22, 32),
+  };
+}

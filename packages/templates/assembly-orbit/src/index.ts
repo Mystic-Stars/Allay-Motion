@@ -10,7 +10,7 @@ import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
 import { GLSL_NOISE } from '../../_lib/src/shader-kit';
 import {
-  assembleAt, cameraAt, cellCenter, CUES, floorFadeAt, FOV, glintAt, letterAt, lightAt, MERGE, mergeAt, mistAt, overlayAt, PLACE_ORDER, PLACE_START, placePopAt, RESULT_FROM, resultAt,
+  assembleAt, cameraAt, cellCenter, CUES, floorFadeAt, FOV, glintAt, letterAt, lightAt, MERGE, mergeAt, mistAt, overlayAt, PICK, PLACE_ORDER, PLACE_START, placePopAt, RESULT_FROM, metalAt, SHEET_SIZE, resultAt,
   ringAt, SEG, shatterAt, titleAt,
 } from './layout';
 
@@ -66,7 +66,7 @@ vec4 lightTable(vec4 t) {
     float nearCorner = smoothstep(-0.55, 0.75, dot(vPos.xz, vec2(0.85, 0.68)));
     // 深木框留暗，框内红光照亮格线。近角受地面反光最强。
     c = t.rgb * uWarm * vec3(1.18, 0.42, 0.42) * (0.92 + 0.47 * nearCorner);
-    c += vec3(0.19, 0.002, 0.005) * (1.0 - smoothstep(0.31, 0.46, e));
+    c += vec3(0.095 + .18 * uSpill, 0.002, 0.005) * (1.0 - smoothstep(0.31, 0.46, e));
     c += t.rgb * vec3(3.6, 3.8, 1.35) * smoothstep(0.345, 0.49, e) * (0.4 + 1.45 * nearCorner) * smoothstep(0.04, 0.24, t.r);
     c += vec3(0.18, 0.025, 0.005) * nearCorner * smoothstep(0.055, 0.22, t.r);
     // 高光沿前角两条边各延伸约两格。用到外沿和内侧缺口的距离柔化边缘，保留深木框。
@@ -91,21 +91,22 @@ vec4 lightTable(vec4 t) {
     // 左侧向外渐暗，转角和右侧受暖光；上沿红光、台脚黄光各自衰减。
     float y = vPos.y;
     float side = uFace < 1.5 ? smoothstep(-0.5, 0.44, vPos.x) : 1.0;
-    float factor = mix(0.052, 0.75, side) * (0.55 + 0.45 * y);
+    float factor = mix(0.085, 0.84, side) * (0.65 + 0.35 * y);
     // 正面中央的木条处在台檐阴影里，临近右棱才转亮，保留台脚的黄色反射。
     float shadow = smoothstep(0.18, 0.57, y) * (1.0 - smoothstep(0.19, 0.47, vPos.x));
-    if (uFace < 1.5) factor *= 1.0 - 0.58 * shadow;
+    if (uFace < 1.5) factor *= 1.0 - 0.45 * shadow;
     c = t.rgb * uWarm * vec3(1.0, 0.57, 0.46) * factor;
     c += (t.rgb + 0.019) * vec3(0.45, 0.19, 0.02) * exp(-y * 15.0);
     c += vec3(0.19, 0.004, 0.006) * exp(-8.0 * (1.0-y) - 32.0 * vPos.x * vPos.x);
-    c += vec3(0.018, 0.002, 0.001) * side + vec3(0.065, 0.027, 0.02) * rim;
+    c += vec3(.044,.009,.004) * (1. - side) * (.44 + .56 * y);
+    c += vec3(0.023, 0.003, 0.0018) * side + vec3(0.065, 0.027, 0.02) * rim;
   }
   c = 1.0 - exp(-1.4 * c);
   float a = coverage(c, floor(vUv * 16.0) + uFace * 27.0, uCut);
   if (uFace > 0.5) {
     // 入场时朝右的亮木条先出现。退出时左侧的暗面先退。
     float right = step(1.5, uFace);
-    float cut = uCut + mix(0.09 * (1.0 - right), -0.095 * right, uEntering);
+    float cut = uCut + mix(0.046 * (1.0 - right), -0.095 * right, uEntering);
     a *= 1.0 - smoothstep(0.29, 0.64, cut);
     if (right * uEntering > 0.0) a = max(a, smoothstep(0.06, 0.21, c.g) * (1.0 - smoothstep(0.53, 0.78, uCut)));
   }
@@ -210,6 +211,8 @@ void main() {
   // 右后排砖缝也接到漫反射，窄缝仍比两侧暗。保留石面原来的凹凸和颗粒。
   float reflectedLight = uReflection * uSpill * exp(-dot(patchDist, patchDist));
   c += reflectedLight * mix(vec3(1.62, .52, .023), vec3(2.48, 1.08, .012), smoothstep(.02, .15, stone));
+  // 右后排不在金色光池内，压回过量的绿色反射。
+  c.g *= 1. - .44 * uSpill * smoothstep(.18,.52,p.x) * (1. - smoothstep(-.3,.03,p.y));
   float mist = smoothstep(1.7, 4.65, d);
   c *= 1.0 - 0.82 * mist;
   // 沿镜头至台心的轴线照亮远砖，保留两侧暗角。
@@ -310,8 +313,8 @@ const mixHex = (a: string, b: string, k: number) => {
   return '#' + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, '0')).join('');
 };
 
-// 参考片 207 中紫色薄片和银紫色长剑的亮度来自物品本身。保留原有挤出、侧壁、透明度和光效层。
-function illuminate(ctx: SetupContext, object: InstanceType<SetupContext['THREE']['Object3D']>, tint: string, intensity: number) {
+// 参考片 207 中紫色薄片和银紫色镐的亮度来自物品本身。保留原有挤出、侧壁、透明度和光效层。
+function illuminate(ctx: SetupContext, object: InstanceType<SetupContext['THREE']['Object3D']>, tint: string, intensity: number, shine?: { value: number }) {
   const light = new ctx.THREE.Color(tint).multiplyScalar(intensity);
   object.traverse(node => {
     if (!(node instanceof ctx.THREE.Mesh)) return;
@@ -319,15 +322,27 @@ function illuminate(ctx: SetupContext, object: InstanceType<SetupContext['THREE'
       if (!(mat instanceof ctx.THREE.MeshBasicMaterial)) continue;
       const before = mat.onBeforeCompile.bind(mat);
       const key = mat.customProgramCacheKey();
-      mat.customProgramCacheKey = () => key + '|orbit-metal';
+      mat.customProgramCacheKey = () => key + (shine ? '|orbit-pick' : '|orbit-metal');
       mat.onBeforeCompile = (...[shader, renderer]: Parameters<Material['onBeforeCompile']>) => {
         before(shader, renderer);
         shader.uniforms.orbitLight = { value: light };
+        if (shine) {
+          shader.uniforms.orbitShine = shine;
+          shader.vertexShader = 'varying float orbitAxis;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n orbitAxis = (position.x + position.y) * .5;');
+          shader.fragmentShader = 'varying float orbitAxis; uniform float orbitShine;\n' + shader.fragmentShader;
+        }
         shader.fragmentShader = 'uniform vec3 orbitLight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
           #include <opaque_fragment>
           float level = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, orbitLight * level, .86);
           gl_FragColor.rgb += vec3(.32, .21, .4) * smoothstep(.45, .82, level);
+          ${shine ? `
+            float endLight = 1. - smoothstep(-.38,-.11,orbitAxis);
+            float headLight = smoothstep(.08,.29,orbitAxis);
+            float metal = .23 + .77 * smoothstep(.008,.12,level);
+            gl_FragColor.rgb += metal * orbitShine * (vec3(1.42,.62,1.26)*endLight + vec3(.22,.18,.48)*headLight);
+          ` : ''}
         `);
       };
     }
@@ -431,14 +446,34 @@ const template: TemplateModule = {
     const ITEM = 0.177;
     const accents = parts.map((part, k) => part ? glow([1, 2, 4, 5].includes(k) ? '#D26BFF' : '#FF9071', true) : null);
 
-    // ---- 成品：平躺，刀尖朝 -x 略偏后（参考片第 230 帧），抬高一点，加厚 ----
-    const resultId = str(params.result, 'minecraft:iron_sword').trim();
+    // ---- 成品：镐头朝左后方，柄尾指向画面右下；其他物品保持原有的平放参数 ----
+    const resultId = str(params.result, 'minecraft:diamond_pickaxe').trim();
+    const pick = resultId === 'minecraft:diamond_pickaxe';
     const rh = resultId ? await ctx.resources.item(resultId, { optional: true }) : null;
     const resultModel = rh?.single({ view: 'model' });
-    if (resultModel && resultId === 'minecraft:iron_sword') illuminate(ctx, resultModel, '#EFC8FF', 1.95);
+    const shine = { value: 0 };
+    if (resultModel && pick) illuminate(ctx, resultModel, '#E7C3FF', 2.42, shine);
+    else if (resultModel && resultId === 'minecraft:iron_sword') illuminate(ctx, resultModel, '#EFC8FF', 1.95);
     const product = resultModel ? flat(resultModel) : null;
-    if (product) product.rotation.y = (118 * Math.PI) / 180;
-    const RESULT_SIZE = 0.61;
+    // 投影与实体共用选中物品的轮廓，沿台面压扁到薄层，不再产生另一件成品。
+    const contact = block && pick && rh ? flat(rh.single({ view: 'model' })) : null;
+    const shadowMaterials: Material[] = [];
+    contact?.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.renderOrder = 1;
+      for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (!(mat instanceof THREE.MeshBasicMaterial)) continue;
+        mat.color.set('#3E1028');
+        mat.transparent = true;
+        mat.depthWrite = false;
+        shadowMaterials.push(mat);
+      }
+    });
+    const headGlow = glow('#C395FF');
+    const glintLine = glow('#FFD7FF');
+    if (product) product.rotation.y = (pick ? PICK.turn : 118) * Math.PI / 180;
+    if (contact && product) contact.rotation.y = product.rotation.y;
+    if (resultModel) resultModel.scale.z = pick ? PICK.thickness : .94;
 
     // 成品保持原大，退场时按各材质原有的透明度和裁切阈值淡出。
     const layers = new Map<Exclude<InstanceType<typeof THREE.Mesh>['material'], unknown[]>, { opacity: number; alphaTest: number }>();
@@ -550,7 +585,7 @@ const template: TemplateModule = {
         const tanV = Math.tan((fov * Math.PI) / 360);
         bgUniforms.uGlowAt.value.set(0.5 + (0.5 * p.x) / (-p.z * tanV * stage.aspect), 0.5 + (0.5 * p.y) / (-p.z * tanV));
         const alive = overlay.product;
-        rimGlow.m.opacity = block ? 0.11 * (1 - enter) * (1 - sh) : 0;
+        rimGlow.m.opacity = block ? (.11 + .12 * lightAt(f).spill) * (1 - enter) * (1 - sh) : 0;
 
         // 原料
         const m = mergeAt(f);
@@ -562,44 +597,60 @@ const template: TemplateModule = {
           const ang = swirl * m ** 4, ca = Math.cos(ang), sa = Math.sin(ang);
           const x = (c.x * ca - c.z * sa) * (1 - m), z = (c.x * sa + c.z * ca) * (1 - m);
           h.position.set(x, 1.006 + 0.002 * k + lift * Math.sin(Math.PI * m), z);
-          const stickAngle = k === 7 ? -1.63 : k === 8 ? -1.03 : 0;
+          const sheet = params[`slot${k + 1}`] === 'minecraft:paper';
+          const stickAngle = sheet ? Math.PI / 4 : k === 7 ? -1.63 : k === 8 ? -1.03 : 0;
           h.rotation.y = stickAngle + ang;
-          h.scale.setScalar(ITEM * pop * (1 - 0.92 * m) * alive);
+          h.scale.setScalar((sheet ? SHEET_SIZE : ITEM) * pop * (1 - 0.92 * m) * alive);
           h.visible = pop > 0 && f < MERGE.end && alive > 0;
           const accent = accents[k];
           if (accent) {
             accent.s.visible = h.visible;
             accent.s.position.set(x, 1.002, z);
             accent.s.scale.setScalar(0.53 * pop * (1 - m));
-            accent.m.opacity = 0.88 * (1 - m);
+            accent.m.opacity = (sheet ? .42 : .53) * pop * (1 - m);
           }
         });
 
         // 成品
         const r = resultAt(f, frame);
+        const metal = metalAt(f);
+        const after = product ? Math.min(1, Math.max(0, (f - RESULT_FROM) / 8)) : 0;
+        const power = pick ? metal.amount * after * alive : 0;
+        shine.value = power;
         if (product) {
           product.visible = r > 0 && alive > 0;
-          product.position.set(0.012, 1.025 + 0.021 * r, 0.104);
+          product.position.set(pick ? PICK.x : .012, pick ? metal.base : 1.025 + .021 * r, pick ? PICK.z : .104);
           for (const [mat, base] of layers) {
             mat.opacity = base.opacity * alive;
-            mat.alphaTest = base.alphaTest * Math.max(0.001, alive);
+            mat.alphaTest = base.alphaTest * Math.max(.001, alive);
           }
-          const s = RESULT_SIZE * r;
-          product.scale.set(s, s, s);
-          (product.children[0] as InstanceType<typeof THREE.Object3D>).scale.z = 0.94;
+          if (pick) product.scale.set(PICK.modelX * r, PICK.size * r, PICK.modelY * r);
+          else product.scale.setScalar(.61 * r);
+          if (contact) {
+            contact.visible = product.visible && metal.shadow > 0;
+            contact.position.set(PICK.x - .009, metal.reflected, PICK.z + .014);
+            contact.scale.set(PICK.modelX * r, .018 * r, PICK.modelY * r);
+            for (const mat of shadowMaterials) mat.opacity = metal.shadow * alive;
+          }
         }
-        const after = product ? Math.min(1, Math.max(0, (f - RESULT_FROM) / 8)) : 0;
-        resultGlow.m.opacity = 0.52 * after * alive;
-        resultGlow.s.scale.set(0.94, 0.55, 1);
+        // 金属边光沿工具两端发散。台面中央保持暗红，不把空隙整片染粉。
+        resultGlow.m.opacity = (pick ? .13 : .52) * after * alive;
+        resultGlow.s.scale.set(.94, .55, 1);
+        headGlow.s.position.set(-.213, metal.handle, .012);
+        headGlow.s.scale.set(.57, .29, 1);
+        headGlow.m.opacity = .52 * power;
+        glintLine.s.position.set(.343, metal.handle + .006, .258);
+        glintLine.s.scale.set(.44, .046, 1);
+        glintLine.m.opacity = .76 * power;
         const glint = glintAt(f);
         tableUniforms.uGlint.value.set(glint.x, glint.z);
         const light = lightAt(f);
         floorUniforms.uPool.value = light.pool;
         floorUniforms.uSpill.value = light.spill;
         bgUniforms.uPurple.value = light.violet;
-        hiltGlow.s.position.set(0.3, 1.1, 0.18);
-        hiltGlow.m.opacity = 0.46 * after * alive * (0.85 + 0.15 * Math.sin(f / 9));
-        hiltGlow.s.scale.set(0.34, 0.19, 1);
+        hiltGlow.s.position.set(pick ? .343 : .3, pick ? metal.handle : 1.085, pick ? .258 : .18);
+        hiltGlow.m.opacity = pick ? .6 * power : .46 * after * alive * (.85 + .15 * Math.sin(f / 9));
+        hiltGlow.s.scale.set(pick ? .31 : .34, pick ? .16 : .19, 1);
 
         const ringState = ringAt(f);
         tableUniforms.uRadius.value = ringState.radius;

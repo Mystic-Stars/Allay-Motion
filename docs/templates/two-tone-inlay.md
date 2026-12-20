@@ -26,3 +26,11 @@ draft1 实拍 301 帧，原片 299 帧，同帧全片平均 RGB 绝对误差 14.
 ## English
 
 Reference 284 has 299 frames at 60 fps, including both endpoints. The nine letters in “Pixelated” bounce up in pairs of alternating colors, sway independently, then drop from right to left. Edit the text, game font, pair colors, highlight split, shadow, motion blur and sound. The alternate preset moves the split to 0.72. The first and last letter peak at frames 10 and 31 on entry, then 287 and 273 on exit. Game audio cues start at frames 10 and 284. The first capture was two frames too long and cropped narrow letters. The revised render awaits capture and editorial review.
+
+## 2026-12-19 原版资源逐帧返修
+
+本轮参考、R1 各 299 帧，按解码序号同帧核对。旧 `frames.json` 整幅 RGB MAE 均值 3.41653，峰值 3.89180（f20），固定区 299 帧超限。外框首末同为 f1、296，保留现有错拍和摆动。f149 外框原片 [92,135,551,235)，实拍 [93,136,550,234)，中位 RGB 分别为 (136,148,92) 与 (127,142,77)。第二个 e 的下横、高光和背面偏暗，P 下部 (116,203) 处五像素方窗中位 RGB 原片 (126,255,74)，实拍 (78,223,49)。
+
+上沿距离计算过去把已扩大的影子当作上一行笔画。现先扫描全部墨迹，再独立外扩绿通道的影子，增加下沿反光、橙字斜亮带和绿字底部亮度，轻微加宽柔影并校正背面落差。专测锁定两条孤立横笔的亮边和透明间隙。原片折射、局部颜色和边界仍需新实拍验证。
+
+The 299-frame capture showed missing highlights on internal strokes. The new pass keeps ink separate from the expanded shadow and corrects the lower reflections. Render verification is pending.

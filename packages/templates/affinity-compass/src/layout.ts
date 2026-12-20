@@ -26,8 +26,9 @@ export function sweepAt(f: number, step: number, enabled: boolean) {
   return Math.min(96, travel * .18 * ease(travel, 8, 32));
 }
 export function openingAt(f: number) {
-  return lerpKeys([[6, -.5], [7, -.27], [8, .005], [12, .25], [16, .46], [20, .63], [24, .76], [28, .87],
-    [32, .98], [35, 1.07], [39, 1.18], [43, 1.3]], f);
+  return lerpKeys([[6, -.5], [7, -.145], [8, -.015], [9, .073], [10, .143], [12, .259],
+    [14, .361], [16, .447], [18, .537], [20, .624], [22, .702], [24, .766], [27, .86],
+    [28, .89], [30, .97], [32, 1.026], [35, 1.09], [39, 1.18], [43, 1.3]], f);
 }
 
 // 以中心环的中线为半径。八个外框的角度按整圈展开，保留停稳前的两次回摆。
@@ -43,7 +44,7 @@ export function wheelAt(f: number) {
     [120, 358.5], [124, 399.7], [128, 430.5], [132, 452.3], [136, 467.6], [140, 478.6], [144, 487.3], [148, 493.4],
     [152, 496.4], [LOCK, 497.3]], f);
   return { x, y: 271 + ease(f, 106, 145), radius, angle: (degrees - 495) * Math.PI / 180,
-    focus: ease(f, 128, 146), blur: ease(f, 132, 151) };
+    focus: ease(f, 126, 143), blur: ease(f, 132, 151) };
 }
 
 // 局部坐标按内环半径 72 标定，镜头推近时统一缩放。框和内容各自旋转。
@@ -87,4 +88,16 @@ export function dialAt(f: number, count: number, selected: number, values: reado
     return { value, angle, radius, x: 196 * x, y: 199 * y, chosen: i === index };
   });
   return { index, step, grow, rows, pointer: rows[index]!.angle - TAU * (1 - amount) };
+}
+
+
+// 第一个孤立的格子位于右下，背景连成一片后并回遮罩。
+export function revealAt(f: number) {
+  return { visible: f >= 5.5 && f < 276.5, leading: ease(f, 5.7, 6.8), opening: openingAt(f) };
+}
+
+// 外框与图标分别旋转，只校准第一格的默认钻石。变更物品时恢复等比。
+export function jewelAt(f: number) {
+  const t = ease(f, 124, 155);
+  return { width: 1 - .31 * t, height: 1 + .64 * t, x: -2.4 * t, y: -.8 * t };
 }

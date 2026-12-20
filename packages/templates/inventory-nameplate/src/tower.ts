@@ -44,6 +44,15 @@ export function towerGrid(): StructureInput {
         if (radius === 4) place(x, 8, z, 'deepslate_brick_slab[type=bottom,waterlogged=false]');
       }
       if (diagonal <= 7) place(x, 13, z, tile);
+      // f60 底座实宽 106 px、挑台 94 px、屋顶 118 px。每格斜投影约 5.83 px。
+      // 柱脚的上半砖向外挑一格，最底层四角仍为空。
+      if (radius === 4 && diagonal === 7) {
+        place(x, 0, z, top);
+        place(x, 1, z, tile);
+        place(x, 7, z, brick);
+        place(x, 8, z, bottom);
+      }
+      if (radius === 4 && diagonal === 6) place(x, 7, z, brick);
     }
   }
 
@@ -51,6 +60,14 @@ export function towerGrid(): StructureInput {
     for (const sz of [-1, 1]) {
       const eastWest = sx > 0 ? 'east' : 'west';
       const northSouth = sz > 0 ? 'south' : 'north';
+      // 外挑两格的切角台阶收在立柱下，不挤占梯井。
+      for (let i = 1; i <= 3; i++) {
+        for (const y of [0, 1]) {
+          const state = y === 0 && i === 3 ? top : tile;
+          place(5 * sx, y, i * sz, state);
+          place(i * sx, y, 5 * sz, state);
+        }
+      }
       for (let y = 2; y < 8; y++) {
         place(3 * sx, y, 3 * sz, pillar);
         place(2 * sx, y, 3 * sz, 'ladder[facing=' + (sx > 0 ? 'west' : 'east') + ',waterlogged=false]');
@@ -60,7 +77,10 @@ export function towerGrid(): StructureInput {
         place(3 * sx, y, 2 * sz, 'ladder[facing=' + eastWest + ',waterlogged=false]');
         place(2 * sx, y, 3 * sz, 'ladder[facing=' + northSouth + ',waterlogged=false]');
         if (y < 13) {
-          place(3 * sx, y, 3 * sz, y < 10 ? 'chiseled_deepslate' : post);
+          if (y < 10) place(3 * sx, y, 3 * sz, 'chiseled_deepslate');
+          // 把细柱移出两道梯井前方，露出梯级和檐下间隙。
+          place(4 * sx, y, 3 * sz, post);
+          place(3 * sx, y, 4 * sz, post);
           place(4 * sx, y, sz, post);
           place(sx, y, 4 * sz, post);
         }
@@ -73,6 +93,10 @@ export function towerGrid(): StructureInput {
 
   // 屋顶的井字梁，两条方向均越过外墙一格，檐口由台阶和上下半砖收边。
   for (const sign of [-1, 1]) {
+    for (const y of [0, 1]) {
+      place(5 * sign, y, 0, tile);
+      place(0, y, 5 * sign, tile);
+    }
     for (let i = -5; i <= 5; i++) {
       place(i, 19, 2 * sign, tile);
       place(2 * sign, 19, i, tile);
@@ -126,7 +150,8 @@ export function shadeTower(ctx: SetupContext, mesh: StructureMesh, grid: Structu
       }
       const roof = occupied(x, y + 2, z) || occupied(x - 1, y + 2, z - 1);
       const occlusion = 1 - 0.13 * Math.max(0, neighbors - 4);
-      const gain = (roof ? 0.64 : 0.86) * occlusion;
+      const ambient = y <= 2 ? .68 : y >= 8 && y <= 13 ? 1.16 : 1;
+      const gain = (roof ? 0.64 : 0.86) * occlusion * ambient;
       color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
     }
     color.needsUpdate = true;

@@ -133,7 +133,7 @@ const template: TemplateModule = {
         members.update(frame, center, visible);
         glint.value = glintX(frame);
         sweep.mesh.visible = visible && shine && frame >= SWEEP && frame < 158;
-        sweep.mesh.position.set(x, y + (180 - center) * unit, 2);
+        sweep.mesh.position.set(x - 5.96 * unit, y + (180 - center) * unit, 2);
         header.mesh.visible = visible && frame > 4;
         titles.update(frame);
       },

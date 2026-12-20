@@ -1,6 +1,6 @@
 import { lerpKeys } from '../../_lib/src/ref-track';
 
-export const SEG = { inStart: 1, inEnd: 90, outStart: 265, outEnd: 299 };
+export const SEG = { inStart: 1, inEnd: 90, outStart: 265, outEnd: 298 };
 export const CUES = [2, 99, 126, 292];
 
 // 原片角色和布景每秒换 14 张，首尾的遮罩另有自己的节拍。
@@ -18,13 +18,31 @@ export function pose(frame: number, lift = 32) {
   const stride = lerpKeys([[9,0],[18,5],[26,10],[39,16],[56,19],[90,20]],f);
   const name = lerpKeys([[18,0],[22,.06],[30,.2],[39,.51],[48,.76],[60,1]],f);
   const line = lerpKeys([[86,0],[90,.18],[95,.5],[99,.72],[103,.89],[108,1]], f);
-  const offset = lerpKeys([[108,0],[120,.5],[138,1.5],[150,2],[180,0],[198,-.5],[228,2],[250,1],[270,0]], f);
+  const offset = lerpKeys([[108,0],[120,1],[133,2],[146,2.5],[155,2],[180,0],[198,-.5],[219,2],[228,2],[250,1],[270,0]], f);
+  // 引线尖端和框口不等速。f95 线已越过标题中点，f108 接近手背。
+  const lineX = lerpKeys([[86,574],[90,556],[95,461],[99,408],[103,386],[108,370],[112,362]], f);
+  const ring = lerpKeys([[86,0],[90,.075],[95,.54],[99,.77],[103,.925],[108,1]], f);
+  const tagY = lerpKeys([[18,10],[39,6],[60,7],[90,2],[112,1],[150,-1],[180,0],[245,1]], f);
   const wrist = 21 + (lift - 32);
-  return { f, x, y, height, head, turn, stride, name, line, offset, wrist,
+  return { f, x, y, height, head, turn, stride, name, line, lineX, ring, offset, wrist, tagY,
     show: frame >= 8.5 && frame < 294.5,
     horizon: lerpKeys([[9,287],[18,288],[39,292],[65,290],[90,283],[125,276],[155,273],[180,274],[219,278],[266,276]], f) };
 }
 
-export function letterScale(f: number, i: number) {
-  return lerpKeys([[108,0],[112,.4],[116,.84],[120,.98],[125,1]], f-i*5.35);
+export function letterScale(f: number, i: number, count = 4) {
+  // 两行从各自基线同时长出。第四列比第二、三列多一拍小字。
+  const delay = count === 4 ? [0, 4.2, 8.1, 13.5][i]! : 13.5 * i / Math.max(1, count - 1);
+  return lerpKeys([[108,0],[110,.13],[112,.4],[116,.84],[120,.98],[125,1]], f - delay);
+}
+
+// 在握把空间调整前伸量。柄的方向和宽度分别拟合，避免把叉尖也等比放大。
+export function weaponPose(f: number) {
+  return {
+    x: lerpKeys([[9,-5.8],[13,-6.8],[18,-8.1],[22,-9.3],[26,-10.2],[30,-11.1],[39,-12.7],
+      [52,-14.1],[65,-14.7],[108,-14.6],[155,-14.3],[210,-14.1],[279,-14.2]], f),
+    y: lerpKeys([[9,-1.2],[18,-1.1],[26,-1],[39,-.3],[52,.4],[65,.9],[78,1.6],
+      [90,2.7],[108,3.1],[133,2.45],[155,2.1],[180,2.95],[219,2.35],[266,2.65]], f),
+    length: lerpKeys([[9,.56],[18,.67],[26,.78],[39,.94],[52,1.035],[65,1.095],[125,1.09],[180,1.07]], f),
+    angle: lerpKeys([[9,1.99],[22,2.03],[39,2.04],[78,2.035],[108,2.01],[180,2.02]], f),
+  };
 }

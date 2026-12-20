@@ -62,6 +62,7 @@ function crowd(d: Drawing, parent: Node, model: Node, poses: Matrix[]) {
 
 export function flightAt(f: number) {
   return {
+    spread: lerpKeys([[0, .16], [42, .23], [85, .12], [142, .17]], f),
     x: lerpKeys([[0, 366], [10, 399], [18, 421], [26, 432], [34, 429], [43, 415], [53, 399],
       [61, 381], [71, 365], [82, 348], [97, 320], [108, 301], [117, 285], [128, 281], [142, 300]], f),
     y: lerpKeys([[0, 194], [12, 180], [25, 160], [38, 155], [50, 162], [63, 179], [83, 186],
@@ -73,7 +74,7 @@ export function flightAt(f: number) {
 }
 
 const GLIDE: PlayerPose = {
-  elytraSpread: 1, headPitch: -41,
+  elytraSpread: .18, headPitch: -41,
   parts: { rightArm: { z: 53 }, leftArm: { z: -53 }, rightLeg: { x: 7 }, leftLeg: { x: -7 } },
 };
 
@@ -135,13 +136,13 @@ export async function flight(d: Drawing, parent: Node) {
     distant.scale.setScalar(3.3 - 2.25 * spread - .16 * t);
     distant.rotation.z = .07 - .18 * t;
     models[0]!.player?.setPose({
-      elytraSpread: 1, headPitch: -19 + 12 * Math.sin(f * .051),
+      elytraSpread: main.spread, headPitch: -19 + 12 * Math.sin(f * .051),
       parts: { rightArm: { z: 58, x: 8 }, leftArm: { z: -58, x: -5 }, leftLeg: { x: -7 }, rightLeg: { x: 12 } },
     });
     pilot(0, main.x, main.y, 103 + 12 * t, main.pitch, main.roll, 7);
     pilot(1, lerpKeys([[0, 166], [33, 129], [60, 166], [86, 198], [142, 179]], f),
       lerpKeys([[0, 176], [36, 205], [62, 176], [88, 123], [115, 71], [142, 52]], f),
-      26 + 47 * t, 74, -15 + 12 * t, -8);
+      19 + 49 * t, 74, -15 + 12 * t, -8);
     pilot(2, 197 + t * 197, lerpKeys([[0, -130], [38, 13], [80, 96], [142, 115]], f),
       31, 25 + 32 * t, -8 + 31 * t, 9);
     pilot(3, 316 + 196 * t, lerpKeys([[0, 404], [35, 253], [60, 239], [100, 226], [142, 214]], f),
@@ -156,7 +157,8 @@ export function jumpAt(f: number) {
   const step = smooth(phase(f, 312, 325)) * (1 - smooth(phase(f, 334, 346)));
   const feet = 326 + 12 * (1 - phase(f, 235, 306)) + 19 * phase(f, 308, 346) - jump;
   const angle = lerpKeys([[286, 12], [301, -13], [307, -21], [313, 10], [318, 23], [325, -4], [335, -22], [347, 7]], f);
-  return { x: 365 + 12 * phase(f, 303, 343), feet, raise, step, tilt, angle };
+  const zoom = phase(f, 304, 346);
+  return { x: 365 + 21 * phase(f, 303, 343), feet: feet + 9 * zoom, size: 102 + 37 * zoom, raise, step, tilt, angle };
 }
 
 export async function podiumActor(d: Drawing, parent: Node) {
@@ -190,7 +192,7 @@ export async function podiumActor(d: Drawing, parent: Node) {
     layer.visible = f >= 235;
     const pose = jumpAt(f);
     const roll = pose.tilt * DEG;
-    pivot.scale.setScalar(104 + 24 * phase(f, 304, 346));
+    pivot.scale.setScalar(pose.size);
     pivot.position.set(pose.x + Math.sin(roll) * 106, -pose.feet, 87);
     pivot.rotation.set(-.08, -.16, roll, 'ZYX');
     hero?.setPose({
@@ -210,7 +212,7 @@ export async function podiumActor(d: Drawing, parent: Node) {
     // 上面得到的是合成坐标，转回直播窗的局部坐标。
     const factor = parent.scale.x;
     staff.position.set((grip.x - parent.position.x) / factor, (grip.y - parent.position.y) / factor + 162 * (1 - catchUp), 125);
-    staff.scale.set(.78, 1.42, 1);
+    staff.scale.set(.78, 2.65, 1);
     staff.rotation.z = -.06 + .27 * (1 - catchUp) + .16 * Math.sin((f - 332) * .16);
   };
 }

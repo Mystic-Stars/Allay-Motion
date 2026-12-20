@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultParams, parseManifest, sanitizeParams } from '../../packages/template-sdk/src/index';
 import { refDurations, refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { transitionWindows } from '../../packages/templates/_lib/src/timing';
-import { CUT, SEG, RAIN, DROP_SIZE, dropY, heroY } from '../../packages/templates/dropweight-curtain/src/layout';
+import { CUT, SEG, RAIN, DROP_SIZE, dropY, FALL_END, FALL_START, fallTime, heroY } from '../../packages/templates/dropweight-curtain/src/layout';
 
 const parsed = parseManifest(JSON.parse(readFileSync(new URL('../../packages/templates/dropweight-curtain/manifest.json', import.meta.url), 'utf8')));
 if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -61,5 +61,30 @@ describe('T-TPL-C172 坠物压幕', () => {
     expect(heroY(87)).toBeCloseTo(643.7);
     expect(heroY(88)).toBeGreaterThan(648);
     for (let f = 59; f < 89; f++) expect(heroY(f + 1)).toBeGreaterThan(heroY(f));
+  });
+  it('T-TPL-C172-8 保留全部 171 帧和空尾，敲击与剪辑点分别落在第 77、73 帧', () => {
+    const d = refDurations(SEG);
+    const win = transitionWindows(60, d.inDuration, d.hold, d.outDuration);
+    expect(Math.round(win.duration * 60) + 1).toBe(171);
+    expect(win.cutTime * 60).toBeCloseTo(73, 9);
+    expect(timeAtRef(77, win, SEG) * 60).toBeCloseTo(77, 9);
+    for (let i = 0; i <= 170; i++) {
+      const f = refFrameAt(i / 60, win, SEG);
+      expect(f).toBeCloseTo(i, 9);
+      expect(f >= FALL_START && f < FALL_END).toBe(i >= 7 && i <= 87);
+      if (i >= 88) expect(heroY(f - .31) - 288).toBeGreaterThan(360);
+    }
+  });
+  it('T-TPL-C172-9 曝光连续单调，关闭模糊恢复原轨迹，子帧不跨事件边界', () => {
+    for (const fps of [24, 30, 60]) {
+      for (let k = 0; k <= 32; k++) {
+        const t = (72.5 + k / 32) / fps;
+        expect(fallTime(t, fps, false)).toBe(t);
+        expect(fallTime(t, fps, true)).toBeGreaterThan(fallTime(t - 1 / (32 * fps), fps, true));
+        if (k % 16 === 0) expect(fallTime(t, fps, true)).toBeCloseTo(t, 10);
+      }
+    }
+    const y = (f: number) => heroY(fallTime(f / 60, 60, true) * 60);
+    expect(y(68.25) - y(67.75)).toBeCloseTo(24.1875, 4);
   });
 });

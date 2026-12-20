@@ -3,7 +3,7 @@ import type { TemplateModule } from '@allay/template-sdk';
 import { num, str } from '../../_lib/src/gui-kit';
 import { GLSL_FRAME, animatedFrame, linearColor, shaderQuad } from '../../_lib/src/shader-kit';
 import { transitionClock } from '../../_lib/src/transition-clock';
-import { boardPose, CUT, exposureBand, SEG } from './layout';
+import { boardPose, boardVisible, CUT, exposureBand, SEG } from './layout';
 
 const fragment = /* glsl */ `
 ${GLSL_FRAME}
@@ -43,13 +43,14 @@ void main() {
     } else {
       // 参考的最右一片木板在平铺交界处向左合拢，校正局限在平铺坐标内。
       vec2 uv = vec2(p.x, -p.y) / uPeriod + vec2(0.374, -0.195);
-      uv.x += (1.67 / 223.) * step(1., uv.x);
+      if (uSpruce) uv.x += (1.67 / 223.) * step(1., uv.x);
       tex = tileFrameMix(uMap, uOff, uNext, uRep, uMix, uv);
-      tex.rgb *= vec3(0.916, 0.94, 1.0);
-      // 只提亮中间调，不再将浅木纹一起推亮。
-      float mid = smoothstep(.1,.143,tex.r)*(1.-smoothstep(.143,.19,tex.r));
-      tex.rgb += mid*vec3(.0057,.0022,.00065);
       if (uSpruce) {
+        // 只校准原版云杉的中间调，替换的平铺贴图保留自己的配色和连续相位。
+        tex.rgb *= vec3(0.916, 0.94, 1.0);
+        float mid = smoothstep(.1,.143,tex.r)*(1.-smoothstep(.143,.19,tex.r));
+        tex.rgb += mid*vec3(.0057,.0022,.00065);
+        tex.g *= mix(.974, 1., smoothstep(.082,.095,tex.g));
         tex.r -= .0032 * smoothstep(.17, .177, tex.r);
         // 原片快速移动的木边饱和度降低，保留绿色亮度。只调整木板，替图不参与。
         tex.r = mix(tex.r, tex.g, .56 * sqrt(fade));
@@ -76,7 +77,7 @@ const template: TemplateModule = {
     const tilt = num(params.offset, 28);
     const u = {
       uBand: { value: new ctx.THREE.Vector2() }, uTravel: { value: new ctx.THREE.Vector2() },
-      uSlide: { value: false }, uSpruce: { value: id === 'minecraft:block/spruce_planks' },
+      uSlide: { value: false }, uSpruce: { value: !photo && id === 'minecraft:block/spruce_planks' },
       uGrainY: { value: 0 }, uEdge: { value: 0 }, uRight: { value: 1 }, uGrainRight: { value: 1 }, uSlope: { value: 0 }, uZoom: { value: 1 }, uFull: { value: false },
       uBacking: { value: linearColor(ctx, params.weave, '#6E5231') }, uPhoto: { value: !!photo },
       uMap: { value: texture }, uLoaded: { value: !!texture }, uOff: frame.off, uNext: frame.next, uRep: frame.rep, uMix: frame.mix,
@@ -93,11 +94,12 @@ const template: TemplateModule = {
       duration: clock.duration, cutTime: clock.cutTime,
       update(t) {
         const { f, visible, full } = clock.sample(t);
-        sheet.mesh.visible = visible;
-        const p = boardPose(f, tilt);
         const center = Math.round(t * stage.fps) / stage.fps;
+        const frameAtCenter = clock.sample(center).f;
+        sheet.mesh.visible = visible && (full || boardVisible(frameAtCenter));
+        const p = boardPose(f, tilt);
         const band = !full && params.motionBlur !== false
-          ? exposureBand(f, clock.sample(center).f, clock.sample(t + .5 / stage.fps).f - clock.sample(t - .5 / stage.fps).f)
+          ? exposureBand(f, frameAtCenter, clock.sample(t + .5 / stage.fps).f - clock.sample(t - .5 / stage.fps).f)
           : null;
         u.uSlide.value = band?.slide ?? false;
         u.uBand.value.set(band?.low ?? 0, band?.high ?? 0);

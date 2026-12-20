@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { applyPreset, sanitizeParams, TemplateManifestSchema } from '../../packages/template-sdk/src/index';
 import { refFrameAt, timeAtRef } from '../../packages/templates/_lib/src/ref-track';
 import { overlayWindows } from '../../packages/templates/_lib/src/timing';
-import { barAt, CONFIRM, copyAt, copyScale, LABELS, letterAt, meters, poseAt, runeSlot, SEG, TRACK, wipeAt } from '../../packages/templates/turntable-readout/src/layout';
+import { bladeAt, barAt, CONFIRM, copyAt, copyScale, LABELS, letterAt, meters, poseAt, runeSlot, SEG, TRACK, wipeAt } from '../../packages/templates/turntable-readout/src/layout';
 
 const manifest = TemplateManifestSchema.parse(JSON.parse(readFileSync(new URL('../../packages/templates/turntable-readout/manifest.json', import.meta.url), 'utf8')));
 const params = manifest.params!;
@@ -109,4 +109,19 @@ it('T-TPL-C114-4 默认含终点 404 帧，揭露、逐字、确认和收尺均�
     expect(letterAt(start + 3, start, 0, 13, false).alpha).toBe(1);
     expect(letterAt(start + 3, start, 12, 13, false).alpha).toBe(0);
   }
+});
+
+it('T-TPL-C114-8 默认铁剑的尖端、长轴与红光按帧定位，替换时保留物品参数', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    expect(sanitizeParams(params, {}, { locale })).toMatchObject({ item: 'minecraft:iron_sword', bladeColor: '#FF142D' });
+    expect(sanitizeParams(params, { item: 'minecraft:diamond_pickaxe' }, { locale }).item).toBe('minecraft:diamond_pickaxe');
+  }
+  expect([30, 31, 32, 42, 65, 85].map(f => bladeAt(f).y)).toEqual([345, 324, 304, 170, 50, 14]);
+  const p = bladeAt(210);
+  expect(p.x).toBe(234);
+  expect(p.y).toBe(12);
+  expect(p.x - Math.sin(p.tilt) * p.length).toBeCloseTo(123, 8);
+  expect(p.y + Math.cos(p.tilt) * p.length).toBeCloseTo(321, 8);
+  expect([254, 255, 256].map(f => bladeAt(f).sweep)).toEqual([1/16, 0, -1/16]);
+  expect(bladeAt(210)).toEqual(p);
 });
