@@ -31,7 +31,10 @@ import { optionalModules } from './app/core';
 import { useCrashRequests } from './app/ErrorBoundary';
 import { clampStillSize, renderStillPng, STILL_FAST } from './engine-host/still';
 import { EngineHost } from './engine-host/EngineHost';
-import { createResolver, loadStamp } from './engine-host/resource-client';
+import { createResolver, decodeImage, loadStamp } from './engine-host/resource-client';
+import { decodePngHere } from './engine-host/png-decode-protocol';
+import { copyForTransfer } from './engine-host/payload-buffers';
+import { embeddedSansStylesheets, parseFontFaces, parseFontFacesCached } from '@allay/ui/lib/embedded-sans';
 import { useDevStore, type ReloadPhase, type ReloadRecord, type TemplateRef } from './stores/devStore';
 import { undoInfo, type UndoOrigin } from './stores/projectStore';
 
@@ -63,6 +66,20 @@ export interface AllayTestHooks {
   previewLoads(): number;
   transport(): { time: number; playing: boolean; duration: number; cutTime: number | null };
   setTime(t: number): void;
+  /** 播放、暂停（和走带控件的播放键一样） */
+  setPlaying(on: boolean): void;
+  /** 状态栏的实测预览帧率（播放时最近约 1 秒的滑动平均；暂停时 null） */
+  previewFps(): number | null;
+  /**
+   * T-PERF-1：资源栈里的这些贴图分别经解码 Worker（界面用的那条路）和在当前线程直接 decodePng 解一遍，
+   * 报每张的尺寸、像素是否逐字节一致，两种做法的总耗时（ms），以及解码期间主线程最长一次没能响应消息的时间（maxGap，ms）
+   */
+  /**
+   * T-PERF-2：embedded:sans 载荷的大小，交给引擎前复制一次的代价（改前每次 structuredClone、改后 copyForTransfer），
+   * 和四张样式表的 @font-face 解析（不缓存、缓存命中）的耗时（ms，各做 rounds 次取平均）
+   */
+  embeddedSansCost(rounds?: number): Promise<{ faces: number; bytes: number; cloneMs: number; copyMs: number; parseMs: number; parseCachedMs: number } | null>;
+  pngDecodeCheck(ids: string[], rounds?: number): Promise<{ results: { id: string; width: number; height: number; equal: boolean }[]; workerMs: number; mainMs: number; workerMaxGap: number; mainMaxGap: number }>;
   /** 读回预览画布（预乘 alpha，顶部在前）的像素统计 */
   previewStats(t: number): Promise<{ width: number; height: number; maxAlpha: number; minAlpha: number }>;
   /** 预览画布上 (fx, fy)（0–1 的相对位置，左上为原点）的像素，预乘 alpha */
@@ -252,6 +269,73 @@ export function installTestHooks(): void {
       return { time: s.time, playing: s.playing, duration: s.duration, cutTime: s.cutTime };
     },
     setTime: (t) => useTransportStore.getState().setTime(t),
+    setPlaying: (on) => useTransportStore.getState().setPlaying(on),
+    previewFps: () => usePreviewStore.getState().measuredFps,
+    async embeddedSansCost(rounds = 5) {
+      const payload = await createResolver(() => null)('font', 'embedded:sans');
+      if (!payload || payload.kind !== 'vector-set') return null;
+      const avg = (fn: () => void) => {
+        const t = performance.now();
+        for (let i = 0; i < rounds; i++) fn();
+        return (performance.now() - t) / rounds;
+      };
+      const sheets = embeddedSansStylesheets();
+      for (const x of sheets) parseFontFacesCached(x.css, x.group, x.weight);
+      return {
+        faces: payload.faces.length,
+        bytes: payload.faces.reduce((n, f) => n + f.data.byteLength, 0),
+        cloneMs: avg(() => structuredClone(payload)),
+        copyMs: avg(() => copyForTransfer(payload)),
+        parseMs: avg(() => sheets.forEach((x) => parseFontFaces(x.css, x.group, x.weight))),
+        parseCachedMs: avg(() => sheets.forEach((x) => parseFontFacesCached(x.css, x.group, x.weight))),
+      };
+    },
+    async pngDecodeCheck(ids, rounds = 1) {
+      const raws: { id: string; png: Uint8Array }[] = [];
+      for (const id of ids) {
+        const raw = await window.allay.resources.readTexture(id);
+        if (raw) raws.push({ id, png: raw.png });
+      }
+      // 主线程探针：一直经 MessageChannel 给自己发消息，记下两次收到之间最长的间隔
+      const probe = () => {
+        const ch = new MessageChannel();
+        let last = performance.now();
+        let max = 0;
+        let on = true;
+        ch.port1.onmessage = () => {
+          const now = performance.now();
+          max = Math.max(max, now - last);
+          last = now;
+          if (on) ch.port2.postMessage(0);
+        };
+        ch.port2.postMessage(0);
+        return () => {
+          on = false;
+          ch.port1.close();
+          return max;
+        };
+      };
+      let viaWorker: { width: number; height: number; data: Uint8Array }[] = [];
+      let stop = probe();
+      let t = performance.now();
+      for (let i = 0; i < rounds; i++) viaWorker = await Promise.all(raws.map((r) => decodeImage(r.png)));
+      const workerMs = performance.now() - t;
+      const workerMaxGap = stop();
+      let here: { width: number; height: number; data: Uint8Array }[] = [];
+      stop = probe();
+      t = performance.now();
+      for (let i = 0; i < rounds; i++) here = await Promise.all(raws.map((r) => decodePngHere(r.png)));
+      const mainMs = performance.now() - t;
+      const mainMaxGap = stop();
+      const results = raws.map((r, i) => {
+        const a = viaWorker[i]!;
+        const b = here[i]!;
+        let equal = a.width === b.width && a.height === b.height && a.data.length === b.data.length;
+        for (let k = 0; equal && k < a.data.length; k++) if (a.data[k] !== b.data[k]) equal = false;
+        return { id: r.id, width: a.width, height: a.height, equal };
+      });
+      return { results, workerMs, mainMs, workerMaxGap, mainMaxGap };
+    },
     async previewStats(t) {
       const px = await previewEngine.readPreview(t);
       let maxAlpha = 0;
