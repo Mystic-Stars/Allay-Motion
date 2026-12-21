@@ -23,6 +23,7 @@ import {
 } from '@allay/template-sdk';
 import * as Comlink from 'comlink';
 import { createEngineWorker } from './create-worker';
+import { payloadBuffers } from './payload-buffers';
 import { analyzeTemplateCode } from '../../shared/template-code';
 
 export const WATCHDOG_MS = { load: 10_000, previewFrame: 5_000, exportFrame: 30_000 } as const;
@@ -65,27 +66,6 @@ export interface EngineHostOptions {
 }
 
 let workerSeq = 0;
-
-/** 载荷里所有可以零拷贝转移的缓冲（去重：同一个 ArrayBuffer 只能列一次） */
-export function payloadBuffers(payload: ResourcePayload): ArrayBuffer[] {
-  const views: ArrayBufferView[] = [];
-  if (payload.kind === 'rgba') views.push(payload.data);
-  else if (payload.kind === 'font') {
-    for (const p of payload.providers) {
-      if (p.type === 'bitmap') views.push(p.image.data);
-      else if (p.type === 'glyphs') views.push(p.codepoints, p.metrics, p.offsets, p.bits);
-    }
-  } else if (payload.kind === 'bdf') views.push(payload.codepoints, payload.metrics, payload.offsets, payload.bits);
-  else if (payload.kind === 'vector') views.push(payload.data);
-  else if (payload.kind === 'structure') {
-    const blocks = (payload.data as { blocks?: unknown } | null)?.blocks;
-    if (ArrayBuffer.isView(blocks)) views.push(blocks);
-  }
-  // 'sound'（音效变体表）是普通对象，没有可转移的缓冲
-  const set = new Set<ArrayBuffer>();
-  for (const v of views) if (v.buffer instanceof ArrayBuffer) set.add(v.buffer);
-  return [...set];
-}
 
 export class EngineHost {
   readonly mode: EngineMode;

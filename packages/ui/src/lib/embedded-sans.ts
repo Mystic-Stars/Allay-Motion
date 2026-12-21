@@ -35,9 +35,39 @@ export function parseFontFaces(css: string, group: EmbeddedSansGroup, weight: 50
   return out;
 }
 
-/** 全部字体文件：拉丁组（IBM Plex Sans）在前，汉字组（Noto Sans SC）在后 */
+/**
+ * parseFontFaces 的结果按样式表内容缓存（T-PERF-2）：四张样式表加起来几百个 @font-face，每次重跑正则要四十来毫秒主线程。
+ * 键是样式表全文加组和字重，内容一变（开发时热更新、换了字体包）自然不命中；只留最近用过的几份，不会越积越多
+ */
+const parsedFaces = new Map<string, readonly EmbeddedSansFile[]>();
+const PARSED_FACES_LIMIT = 8;
+
+export function parseFontFacesCached(css: string, group: EmbeddedSansGroup, weight: 500 | 600): readonly EmbeddedSansFile[] {
+  const key = `${group}|${weight}|${css}`;
+  let hit = parsedFaces.get(key);
+  if (hit) {
+    parsedFaces.delete(key);
+  } else {
+    hit = Object.freeze(parseFontFaces(css, group, weight).map((f) => Object.freeze(f)));
+    if (parsedFaces.size >= PARSED_FACES_LIMIT) parsedFaces.delete(parsedFaces.keys().next().value!);
+  }
+  parsedFaces.set(key, hit);
+  return hit;
+}
+
+/** 四张 @font-face 样式表：拉丁组（IBM Plex Sans）在前，汉字组（Noto Sans SC）在后 */
+export function embeddedSansStylesheets(): readonly { css: string; group: EmbeddedSansGroup; weight: 500 | 600 }[] {
+  return [
+    { css: plex500, group: 'latin', weight: 500 },
+    { css: plex600, group: 'latin', weight: 600 },
+    { css: noto500, group: 'cjk', weight: 500 },
+    { css: noto600, group: 'cjk', weight: 600 },
+  ];
+}
+
+/** 全部字体文件，顺序同 embeddedSansStylesheets */
 export function embeddedSansFiles(): EmbeddedSansFile[] {
-  return [...parseFontFaces(plex500, 'latin', 500), ...parseFontFaces(plex600, 'latin', 600), ...parseFontFaces(noto500, 'cjk', 500), ...parseFontFaces(noto600, 'cjk', 600)];
+  return embeddedSansStylesheets().flatMap((s) => parseFontFacesCached(s.css, s.group, s.weight));
 }
 
 /** data: 地址（小文件被 Vite 内联了）直接解码；其余用 fetch 读同源的产物 */
