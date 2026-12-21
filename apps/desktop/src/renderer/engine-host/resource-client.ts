@@ -26,6 +26,7 @@ async function loadStructurePayload(id: string): Promise<ResourcePayload | null>
   return s ? { kind: 'structure', data: s.data, baked: s.baked, warnings: s.warnings.slice(0, 200) } : null;
 }
 import { assetKey, type AssetSource } from '../templates/catalog';
+import { copyForTransfer } from './payload-buffers';
 import { decodePngOffThread } from './png-decoder';
 
 /**
@@ -255,5 +256,5 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
     p = entry;
   }
   const payload = await p;
-  return payload ? structuredClone(payload) : null;
+  return payload ? copyForTransfer(payload) : null;
 }
