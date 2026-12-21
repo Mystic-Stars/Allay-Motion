@@ -1,7 +1,7 @@
 // 宿主一侧的 resolveResource（docs/02-engine.md 2.3、01-product-architecture.md 1.5）：
 // 引擎 Worker 要资源 → 这里经 IPC 向主进程的资源栈要原始文件 → 在渲染进程里解码 → 交给 Worker。
 // Worker 自己不能读任何东西。解码结果按 resourceStamp 缓存；资源栈一变就清空。
-import { decodePng, type DecodedImage } from '@allay/assets';
+import type { DecodedImage } from '@allay/assets';
 import {
   EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
@@ -26,15 +26,14 @@ async function loadStructurePayload(id: string): Promise<ResourcePayload | null>
   return s ? { kind: 'structure', data: s.data, baked: s.baked, warnings: s.warnings.slice(0, 200) } : null;
 }
 import { assetKey, type AssetSource } from '../templates/catalog';
+import { decodePngOffThread } from './png-decoder';
 
-/** 浏览器自带的 zlib 解压，给 PNG 解码用（不需要 WebAssembly，CSP 不用放宽） */
-async function inflate(data: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
+/**
+ * PNG 解码（直通 alpha，@allay/assets 的 decodePng）。解压和去滤波在专用 Worker 里做，不占主线程（T-PERF-1）；
+ * 解压用浏览器自带的 DecompressionStream（不需要 WebAssembly，CSP 不用放宽）
+ */
 export function decodeImage(png: Uint8Array): Promise<DecodedImage> {
-  return decodePng(png, inflate);
+  return decodePngOffThread(png);
 }
 
 let cacheStamp = '';
