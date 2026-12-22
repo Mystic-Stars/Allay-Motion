@@ -1,6 +1,6 @@
 import type { ShaderLayer, ShaderPackData } from '@allay/template-sdk';
 import { GlslError, preprocess, standardMacros, unsupportedError, unsupportedReasons } from './preprocess';
-import { matchVaryings, translate, uniformDefaults } from './glsl';
+import { matchVaryings, retypeVaryings, translate, uniformDefaults } from './glsl';
 import { outputs, targetNames } from './targets';
 import { parseDirectives, parseLang, parseProperties, scanOptions, type ParsedShaderProperties } from './properties';
 
@@ -143,8 +143,9 @@ export function prepare(data: ShaderPackData, options: Record<string, string>) {
     const directives = parseDirectives((vert + '\n' + frag).replace(/^\s*#.*$/gm, ''));
     if (directives.targets.some((n) => n < 0 || n > 15) || new Set(directives.targets).size !== directives.targets.length) throw new Error(`${name}: invalid RENDERTARGETS`);
     Object.assign(constants, directives.constants);
-    const vertex = translateStage(vert, vertexPath, 'vertex', fullscreen);
     let fragment = translateStage(frag, file, 'fragment', fullscreen);
+    const vertex = matchVaryings(translateStage(vert, vertexPath, 'vertex', fullscreen), fragment);
+    fragment = retypeVaryings(vertex, fragment);
     const alpha = config.properties[`alphaTest.${name}`]?.split(/\s+/);
     const output = /\bout\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)/.exec(fragment)?.[1];
     if (alpha && alpha[0] !== 'off') {
@@ -158,7 +159,7 @@ export function prepare(data: ShaderPackData, options: Record<string, string>) {
       // 三维场景里物体的整体不透明度用 4 × 4 有序抖动表现，和引擎自己的灯光一致（lighting.ts）
       fragment = fragment.replace(/\bvoid\s+main\s*\(/, 'void amBody(') + DITHER;
     }
-    programs.set(name, { ...directives, name, fullscreen, vertex: matchVaryings(vertex, fragment), fragment, written: new Set([...fragment.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\b/g)].map((m) => Number(m[1]))), defaults: { ...uniformDefaults(vert), ...uniformDefaults(frag) } });
+    programs.set(name, { ...directives, name, fullscreen, vertex, fragment, written: new Set([...fragment.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\b/g)].map((m) => Number(m[1]))), defaults: { ...uniformDefaults(vert), ...uniformDefaults(frag) } });
   }
   if (!programs.size) throw new Error('No Overworld vertex/fragment programs');
   const post = (prefix: string) => [...programs.values()].filter((p) => p.name.startsWith(prefix))

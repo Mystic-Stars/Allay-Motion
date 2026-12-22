@@ -2,7 +2,8 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { matchVaryings, translate, uniformDefaults } from '../../packages/engine/src/shaders/glsl';
+import { matchVaryings, retypeVaryings, translate, uniformDefaults } from '../../packages/engine/src/shaders/glsl';
+import { preprocess } from '../../packages/engine/src/shaders/preprocess';
 import { parseDirectives } from '../../packages/engine/src/shaders/properties';
 import { compileExpression } from '../../packages/engine/src/shaders/expression';
 import { prepare } from '../../packages/engine/src/shaders/programs';
@@ -37,6 +38,56 @@ describe('T-ENG-SHADER-5 真包写法：转译', () => {
     const vertex = 'out vec2 a;\nvoid main(){ a = vec2(0.0); gl_Position = vec4(0.0); }';
     const fragment = 'in vec2 a;\nin vec3 missing;\nout vec4 c;\nvoid main(){ c = vec4(missing, a.x); }';
     expect(matchVaryings(vertex, fragment)).toMatch(/out vec3 missing;/);
+  });
+});
+
+describe('T-ENG-SHADER-5 真包写法：更多 GLSL 差异', () => {
+  const body = (code: string, version = '#version 330') => flat(translate(`${version}\nout vec4 c;\n${code}`, 'fragment', true));
+  it('switch 的条件和 case 统一成 int', () => {
+    const out = body('uniform float id;\nvoid main(){ switch(uint(id)) { case 10021: c = vec4(1.0); break; default: c = vec4(0.0); } }');
+    expect(out).toContain('switch(int(uint(id)))');
+    expect(out).toContain('case int(10021):');
+  });
+  it('非方阵乘向量按行数定类型，不再把另一边截短', () => {
+    const out = body('uniform mat2x3 m;\nuniform float f;\nvoid main(){ vec3 a = vec3(2.0) * (m * vec2(f)) * vec3(f); c = vec4(a, 1.0); }');
+    expect(out).toContain('vec3(2.0) * (m * vec2(f)) * vec3(f)');
+  });
+  it('ES 没有的位操作和带偏移的 textureGather 补上', () => {
+    const out = body('uniform sampler2D s;\nuniform sampler2DShadow z;\nvoid main(){ uint b = bitfieldInsert(0u, 3u, 8, 8); ivec2 o[4] = ivec2[4](ivec2(0), ivec2(1), ivec2(2), ivec2(3)); c = textureGatherOffsets(s, vec2(0.5), o) + textureGather(z, vec2(0.5), 0.5) + float(bitfieldExtract(b, 8, 8)); }');
+    for (const name of ['uint am_bitfieldInsert(', 'uint am_bitfieldExtract(', 'vec4 am_textureGatherOffsets(', 'vec4 am_textureGather(sampler2DShadow']) expect(out).toContain(name);
+  });
+  it('函数后面多写的分号去掉；旧版本里的 uvec3、layout、texture() 按关键字和函数处理', () => {
+    expect(body('float f() { return 1.0; };\nvoid main(){ c = vec4(f()); }')).not.toMatch(/\} ?;/);
+    const old = flat(translate('#version 120\nlayout(location = 0) out vec4 c;\nuniform sampler2D s;\nvoid main(){ uvec3 v = uvec3(1); c = texture(s, vec2(0.5)) + float(v.x); }', 'fragment', true));
+    expect(old).toContain('uvec3 v = uvec3(1)');
+    expect(old).toContain('layout(location = 0) out vec4 c');
+    expect(old).toContain('texture(s, vec2(0.5))');
+  });
+  it('两个阶段的 varying 分量数不同时以片元为准', () => {
+    const vertex = 'out vec4 tone;\nvoid main() {\n tone = vec4(1.0);\n}\n';
+    const fragment = 'in vec3 tone;\nout vec4 c;\nvoid main(){ c = vec4(tone, 1.0); }';
+    const linked = matchVaryings(vertex, fragment);
+    expect(linked).toContain('out vec3 am_t_tone;');
+    expect(flat(linked)).toMatch(/am_t_tone = tone\.xyz; \}/);
+    expect(retypeVaryings(linked, fragment)).toBe('in vec3 am_t_tone;\nout vec4 c;\nvoid main(){ c = vec4(am_t_tone, 1.0); }');
+  });
+});
+
+describe('T-ENG-SHADER-5 真包写法：预处理', () => {
+  const run = (code: string, options = {}) => flat(preprocess({ 'a.fsh': code }, 'a.fsh', options, 12101));
+  it('选项只改带可选值列表的那一行，预设里重新定义的同名值保留', () => {
+    const code = '#define STYLE -1 // [-1 1 2]\n#if STYLE == -1\n#undef STYLE\n#define STYLE 2\n#endif\nint s = STYLE;';
+    expect(run(code, { STYLE: '-1' })).toContain('int s = 2;');
+    expect(run(code, { STYLE: '1' })).toContain('int s = 1;');
+  });
+  it('#if 里多余的记号、只有名字的宏、属性函数不报错', () => {
+    expect(run('#define A 3\n#if A = 200\nint x;\n#endif')).toContain('int x;');
+    expect(run('#if defined IS_IRIS && IS_IRIS\nint x;\n#else\nint y;\n#endif')).toContain('int y;');
+    expect(run('#if in(biome, BIOME_PLAINS)\nint x;\n#else\nint y;\n#endif')).toContain('int y;');
+  });
+  it('注释结尾的几个反斜杠只接一行', () => {
+    const out = translate(preprocess({ 'a.fsh': '#version 330\nout vec4 c;\nvoid main(){\n// --- \\\\\\\n\nfloat n = 1.0;\nc = vec4(n); }' }, 'a.fsh', {}, 12101), 'fragment', true);
+    expect(out).toContain('float n = 1.0;');
   });
 });
 

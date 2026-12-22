@@ -142,6 +142,13 @@ vec4 am_shadow2DProj(sampler2DShadow s, vec4 c) { return vec4(textureProj(s, c))
 vec4 am_shadow2DProjLod(sampler2DShadow s, vec4 c, float l) { return vec4(textureProjLod(s, c, l)); }`;
 
 /** ES 3.00 没有、光影包常用的函数。键是原名，值是补上的实现（函数名都加了 am_ 前缀）。 */
+/** textureGather 的带偏移版本。Offsets 的每一项取左下那个纹素。 */
+function gather(suffix: string, param: string, ...at: [string, string, string, string]) {
+  const fetch = (base: string, off: string, c: string) => `texelFetch(s, clamp(i0 + ${base} ${off}, ivec2(0), m), 0)[${c}]`;
+  const f = (args: string, c: string) => `vec4 am_textureGather${suffix}(sampler2D s, vec2 uv, ${param}${args}) { ivec2 size = textureSize(s, 0); ivec2 i0 = ivec2(floor(uv * vec2(size) - 0.5)); ivec2 m = size - 1; return vec4(${['ivec2(0, 1)', 'ivec2(1, 1)', 'ivec2(1, 0)', 'ivec2(0, 0)'].map((b, i) => fetch(b, at[i]!, c)).join(', ')}); }`;
+  return `${f('', '0')}\n${f(', int c', 'c')}`;
+}
+
 const POLYFILLS: Record<string, string> = {
   fma: ['float', 'vec2', 'vec3', 'vec4'].map((t) => `${t} am_fma(${t} a, ${t} b, ${t} c) { return a * b + c; }`).join('\n'),
   ldexp: [
@@ -162,6 +169,16 @@ const POLYFILLS: Record<string, string> = {
     'uint am_packSnorm4x8(vec4 v) { uvec4 b = uvec4(ivec4(round(clamp(v, -1.0, 1.0) * 127.0))) & 255u; return b.x | (b.y << 8u) | (b.z << 16u) | (b.w << 24u); }',
   unpackSnorm4x8:
     'vec4 am_unpackSnorm4x8(uint p) { ivec4 b = ivec4(uvec4(p << 24u, p << 16u, p << 8u, p)) >> 24; return clamp(vec4(b) / 127.0, -1.0, 1.0); }',
+  bitfieldExtract: ['int', 'uint', ...[2, 3, 4].flatMap((n) => [`ivec${n}`, `uvec${n}`])]
+    .map((t) => `${t} am_bitfieldExtract(${t} v, int o, int b) { return b == 0 ? ${t}(0) : (v << (32 - o - b)) >> (32 - b); }`)
+    .join('\n'),
+  bitfieldInsert: ['int', 'uint', ...[2, 3, 4].flatMap((n) => [`ivec${n}`, `uvec${n}`])]
+    .map((t) => `${t} am_bitfieldInsert(${t} v, ${t} n, int o, int b) { uint m = b >= 32 ? 0xffffffffu : ((1u << b) - 1u) << o; return (v & ${t}(~m)) | ((n << o) & ${t}(m)); }`)
+    .join('\n'),
+  bitfieldReverse: 'uint am_bitfieldReverse(uint v) { v = ((v >> 1) & 0x55555555u) | ((v & 0x55555555u) << 1); v = ((v >> 2) & 0x33333333u) | ((v & 0x33333333u) << 2); v = ((v >> 4) & 0x0f0f0f0fu) | ((v & 0x0f0f0f0fu) << 4); v = ((v >> 8) & 0x00ff00ffu) | ((v & 0x00ff00ffu) << 8); return (v >> 16) | (v << 16); }',
+  bitCount: 'int am_bitCount(uint v) { v = v - ((v >> 1) & 0x55555555u); v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u); return int((((v + (v >> 4)) & 0x0f0f0f0fu) * 0x01010101u) >> 24); }\nint am_bitCount(int v) { return am_bitCount(uint(v)); }',
+  textureGatherOffset: gather('Offset', 'ivec2 o', '+ o', '+ o', '+ o', '+ o'),
+  textureGatherOffsets: gather('Offsets', 'ivec2 o[4]', '+ o[0] - ivec2(0, 1)', '+ o[1] - ivec2(1, 1)', '+ o[2] - ivec2(1, 0)', '+ o[3]'),
   textureGather: `vec4 am_textureGather(sampler2D s, vec2 uv, int c) {
   ivec2 size = textureSize(s, 0);
   ivec2 i0 = ivec2(floor(uv * vec2(size) - 0.5));
@@ -172,7 +189,13 @@ const POLYFILLS: Record<string, string> = {
   vec4 e = texelFetch(s, clamp(i0, ivec2(0), m), 0);
   return vec4(a[c], b[c], d[c], e[c]);
 }
-vec4 am_textureGather(sampler2D s, vec2 uv) { return am_textureGather(s, uv, 0); }`,
+vec4 am_textureGather(sampler2D s, vec2 uv) { return am_textureGather(s, uv, 0); }
+vec4 am_textureGather(sampler2DShadow s, vec2 uv, float z) {
+  vec2 size = vec2(textureSize(s, 0));
+  vec2 p = (floor(uv * size - 0.5) + 0.5) / size;
+  vec2 d = 1.0 / size;
+  return vec4(texture(s, vec3(p + vec2(0.0, d.y), z)), texture(s, vec3(p + d, z)), texture(s, vec3(p + vec2(d.x, 0.0), z)), texture(s, vec3(p, z)));
+}`,
 };
 
 const FULLSCREEN_PROJECTION = 'mat4(2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, -1.0, -1.0, -1.0, 1.0)';
@@ -507,6 +530,11 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
 
   for (const item of items) {
     const first = sig[item.a] as Tok;
+    // 函数体后面多写的分号，ES 不收
+    if (first.v === ';' && item.a === item.b) {
+      rep.set(item.a, '');
+      continue;
+    }
     if (first.v === 'precision') {
       removeRange(item.a, item.b);
       continue;
@@ -713,7 +741,7 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
       set(mapped);
       continue;
     }
-    if (v === 'texture' && (version < 130 || (textureIsSampler && !call))) {
+    if (v === 'texture' && !call && (version < 130 || textureIsSampler)) {
       set(TEXTURE_UNIFORM_ALIAS);
       continue;
     }
@@ -771,6 +799,8 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
     }
     // 驱动在旧版本里也认 `flat in` / `flat varying`（EXT_gpu_shader4），后面紧跟着类型或存储限定时按关键字处理
     if ((v === 'flat' || v === 'smooth') && sig[i + 1]?.k === 'id') continue;
+    // 加载器把旧版本的程序都升到 330，所以低版本里写 uint、uvec3 也当类型用
+    if (version < 130 && ((v === 'layout' && call) || (/^(?:uint|uvec[234])$/.test(v) && (call || sig[i + 1]?.k === 'id')))) continue;
     if (ES_RESERVED.has(v) || (version < 130 && KEYWORDS_130.has(v))) {
       set(`am_r_${v}`);
       continue;
@@ -951,18 +981,39 @@ export function matchVaryings(vertex: string, fragment: string): string {
   const outputs = globals(vertex, 'out');
   const missing: string[] = [];
   const clear: string[] = [];
+  const copy: string[] = [];
   for (const [name, { type, flat, array }] of globals(fragment, 'in')) {
     const have = outputs.get(name);
     if (!have) {
       missing.push(`${flat ? 'flat ' : ''}out ${type} ${name}${array};`);
       if (!array) clear.push(`${name} = ${type}(0);`);
-    } else if (have.flat !== flat) {
+      continue;
+    }
+    if (have.type !== type && !array && !have.array) {
+      // 分量个数不同：另写一个片元那边的类型，在顶点 main 的结尾赋值；片元侧的名字跟着换（见 retype）
+      const [from, to] = [dimOf(have.type), dimOf(type)];
+      if (from > 0 && to > 0 && baseOf(have.type) === baseOf(type)) {
+        const value = to <= from ? `${name}${to < from ? `.${'xyzw'.slice(0, to)}` : ''}` : `${type}(${name}, ${Array.from({ length: to - from }, () => '0').join(', ')})`;
+        missing.push(`${flat ? 'flat ' : ''}out ${type} ${RETYPED}${name};`);
+        copy.push(`${RETYPED}${name} = ${value};`);
+      }
+      continue;
+    }
+    if (have.flat !== flat) {
       const declared = new RegExp(`\\b(?:(?:flat|smooth)\\s+)?out\\s+((?:(?:highp|mediump|lowp)\\s+)?${type}\\s+[^;]*\\b${name}\\b[^;]*;)`);
       vertex = vertex.replace(declared, `${flat ? 'flat ' : ''}out $1`);
     }
   }
   if (!missing.length) return vertex;
-  return `${missing.join('\n')}\n${vertex}`.replace(/\bvoid main\(\) \{(?![\s\S]*\bvoid main\(\) \{)/, `void main() { ${clear.join(' ')}`);
+  const out = `${missing.join('\n')}\n${vertex}`.replace(/\bvoid main\(\) \{(?![\s\S]*\bvoid main\(\) \{)/, `void main() { ${clear.join(' ')}`);
+  return copy.length ? out.replace(/\}\s*$/, `  ${copy.join(' ')}\n}\n`) : out;
+}
+
+const RETYPED = 'am_t_';
+/** matchVaryings 给换了类型的 varying 另起了名字，片元程序跟着换。 */
+export function retypeVaryings(vertex: string, fragment: string): string {
+  for (const [, name] of vertex.matchAll(new RegExp(`\\bout \\w+ ${RETYPED}(\\w+);`, 'g'))) fragment = fragment.replace(new RegExp(`(?<![\\w.])${name}\\b`, 'g'), `${RETYPED}${name}`);
+  return fragment;
 }
 
 /** 把 vec4 表达式换成声明的 attribute 类型。 */
@@ -1050,8 +1101,16 @@ function vecType(base: Base, n: number): Ty {
   return `${{ f: '', i: 'i', u: 'u', b: 'b' }[base]}vec${n}`;
 }
 
-function arithResult(a: Ty, b: Ty): Ty {
+function arithResult(a: Ty, b: Ty, multiply = false): Ty {
   if (a === '?' || b === '?') return '?';
+  if (multiply) {
+    // matCxR：C 列 R 行
+    const [ma, mb] = [a, b].map((t) => /^mat([234])(?:x([234]))?$/.exec(t));
+    const rows = ma ? (ma[2] ?? ma[1]) : undefined;
+    if (ma && mb) return canonical(`mat${mb[1]}x${rows}`);
+    if (ma && dimOf(b) > 1) return `vec${rows}`;
+    if (mb && dimOf(a) > 1) return `vec${mb[1]}`;
+  }
   if (a === b) return a;
   if (isMat(a) && dimOf(b) > 1) return b;
   if (dimOf(a) > 1 && isMat(b)) return a;
@@ -1496,14 +1555,19 @@ class Typer {
         return;
       case 'switch':
         this.pos++;
+        // 桌面 GLSL 允许 switch(uint) 配 int 的 case，ES 要求类型一致：都转成 int
+        this.edits.push({ kind: 'suf', at: this.pos, text: 'int(' });
         this.expect('(');
         this.expr();
+        this.edits.push({ kind: 'pre', at: this.pos, text: ')' });
         this.expect(')');
         this.expect('{');
         this.scopes.push(new Map());
         while (!this.accept('}')) {
           if (this.accept('case')) {
+            this.edits.push({ kind: 'pre', at: this.pos, text: 'int(' });
             this.expr();
+            this.edits.push({ kind: 'pre', at: this.pos, text: ')' });
             this.expect(':');
           } else if (this.accept('default')) this.expect(':');
           else this.statement();
@@ -1586,7 +1650,7 @@ class Typer {
       else if (v === '<<' || v === '>>') ty = left.ty;
       else {
         this.mix(left, right, prec >= 10);
-        ty = prec === 7 || prec === 8 ? 'bool' : arithResult(left.ty, right.ty);
+        ty = prec === 7 || prec === 8 ? 'bool' : arithResult(left.ty, right.ty, v === '*');
       }
       left = { s: left.s, e: right.e, ty, isConst: left.isConst && right.isConst };
     }

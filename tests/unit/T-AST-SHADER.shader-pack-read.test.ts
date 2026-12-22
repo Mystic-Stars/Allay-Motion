@@ -22,6 +22,7 @@ function packFiles(prefix = ''): Record<string, Uint8Array | string> {
     [`${prefix}shaders/shaders.properties`]: '\uFEFFsliders=BRIGHTNESS\n',
     [`${prefix}shaders/lang/en_us.lang`]: 'option.BRIGHTNESS=Brightness\n',
     [`${prefix}shaders/textures/noise.png`]: solidPng('#808080'),
+    [`${prefix}shaders/lib/common.h`]: '#define PI 3.14\n',
     [`${prefix}shaders/notes.txt`]: 'not collected',
     [`${prefix}README.md`]: 'outside shaders/',
   };
@@ -68,7 +69,7 @@ describe('T-AST-SHADER 本机光影包', () => {
 
     const data = await svc.read(list[0]!.id);
     expect(data).not.toBeNull();
-    expect(Object.keys(data!.files).sort()).toEqual(['final.fsh', 'final.vsh', 'lang/en_us.lang', 'shaders.properties']);
+    expect(Object.keys(data!.files).sort()).toEqual(['final.fsh', 'final.vsh', 'lang/en_us.lang', 'lib/common.h', 'shaders.properties']);
     expect(data!.files['final.fsh']).toBe(FSH);
     expect(data!.files['shaders.properties']).toBe('sliders=BRIGHTNESS\n'); // 去掉 BOM
     expect(Object.keys(data!.textures)).toEqual(['textures/noise.png']);
