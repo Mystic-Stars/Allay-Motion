@@ -1,3 +1,5 @@
+import { GLSL_NOISE } from '../../_lib/src/shader-kit';
+
 // 同一个弧面裁掉背景和前景，靠近两端的弯曲量单独随时间变化。
 export const VERTEX = /* glsl */ `
 varying vec2 p;
@@ -18,15 +20,11 @@ void main(){
   gl_FragColor=vec4(0.);
 }`;
 
+// 噪声用整数哈希（shader-kit.ts），不用 fract(sin())：后者随显卡变（docs/decisions.md 2026-12-22）。
 // 远景林间亮口、台阶、树冠和地面分层绘制。颜色在 sRGB 下拟合，输出前转回线性。
-export const FOREST = /* glsl */ `${WIPE}
+export const FOREST = /* glsl */ `${WIPE}${GLSL_NOISE}
 uniform float zoom, aspect;
-float noise2(vec2 p0){
-  vec2 cell=floor(p0), f=fract(p0);
-  f=f*f*(3.-2.*f);
-  vec4 h=fract(sin(dot(cell,vec2(37.2,91.7))+vec4(0.,37.2,91.7,128.9))*43758.54);
-  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
-}
+float noise2(vec2 p0){ return vnoise(p0,41u); }
 float box(vec2 q,vec2 center,vec2 halfSize,float blur){
   vec2 d=abs(q-center)-halfSize;
   return 1.-smoothstep(-blur,blur,max(d.x,d.y));
