@@ -258,3 +258,62 @@ test('T-ANIM-3D-10 预览与导出一致，连续两次导出逐字节一致，�
     removeUserDataDir(dir);
   }
 });
+
+test('T-ANIM-3D-11 布置灯光、画面开关、对焦目标、曝光关键帧；撤销、保存重开画面不变', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const file = join(dir, 'look.allay');
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: file });
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { blank: true, duration: 0.5, output: { width: 320, height: 180, fps: 24 } });
+    const scene = (await dispatch(page, 'animAddScene', {})) as string;
+    const box = (await dispatch(page, 'animAddLayer', { type: 'block', parent: scene })) as string;
+    await dispatch(page, 'animUpdateLayer', { layer: box, fields: { name: 'Box', size: 300 } });
+    await page.getByTestId('anim-layer').filter({ hasText: /三维场景|3D scene/i }).first().click();
+    await ready(page);
+    const plain = await hash(page, 0);
+    await expect(page.getByTestId('anim-look')).not.toBeChecked();
+
+    // 预设：四盏灯，画面处理打开
+    await page.getByTestId('anim-scene-preset').click();
+    await page.getByTestId('anim-scene-preset-sunset').click();
+    await expect(page.getByTestId('anim-layer')).toHaveCount(6);
+    await expect(page.getByTestId('anim-look')).toBeChecked();
+    await ready(page);
+    const sunset = await hash(page, 0);
+    expect(sunset).not.toBe(plain);
+    // 天空铺满画面
+    expect((await page.evaluate(() => window.__allayTest!.previewPixel(0, 0.05, 0.05)))[3]).toBe(255);
+
+    // 对焦目标、关掉微粒
+    await page.getByTestId('anim-look-target').getByText('Box').click();
+    await page.getByTestId('anim-look-motes').click();
+    const group = async () => (await doc(page)).layers.find((l) => l.id === scene)!;
+    await expect.poll(async () => { const g = await group(); return g.type === 'group' && [g.look?.focus?.target, g.look?.motes]; }).toEqual([box, undefined]);
+
+    // 曝光打两个关键帧：开头和结尾亮度不同
+    await dispatch(page, 'animSetKeyframe', { layer: scene, prop: 'exposure', t: 0, v: 0 });
+    await dispatch(page, 'animSetKeyframe', { layer: scene, prop: 'exposure', t: 0.5, v: -3 });
+    await ready(page);
+    const corner = (t: number) => page.evaluate((at) => window.__allayTest!.previewPixel(at, 0.05, 0.05), t);
+    const [a, b] = [await corner(0), await corner(0.45)];
+    expect(b[0]! + b[1]! + b[2]!).toBeLessThan((a[0]! + a[1]! + a[2]!) / 2);
+    await page.screenshot({ path: test.info().outputPath('scene-look.png') });
+
+    const before = [await hash(page, 0), await hash(page, 0.25), await hash(page, 0.45)];
+    const saved = await doc(page);
+    await dispatch(page, 'saveProject');
+    await expect(page.getByTestId('project-name')).toHaveText('look');
+    await dispatch(page, 'newProject');
+    await expect(page.getByTestId('anim-timeline')).toHaveCount(0);
+    await dispatch(page, 'openProject');
+    await expect(page.getByTestId('anim-layer')).toHaveCount(6);
+    await ready(page);
+    expect(await doc(page)).toEqual(saved);
+    expect([await hash(page, 0), await hash(page, 0.25), await hash(page, 0.45)]).toEqual(before);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
