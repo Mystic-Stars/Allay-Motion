@@ -173,6 +173,14 @@ function readsHistory(programs: Map<string, Program>, flow: Record<'prepare' | '
 }
 
 const vector = (value: string | undefined) => value?.match(/\d*\.?\d+(?=\s*[,)])/g)?.map(Number);
+/**
+ * BSL 和由它改出来的包，自动曝光每帧只向目标走固定的百分之几，和 frameTime 无关，要上百帧才稳定。
+ * 每个输出帧都从空的历史开始，预热时让它走快些（amAdapt），出图那一遍为 0，照包自己的速度。
+ */
+const ADAPT = /\bmix\(\s*tempExposure\s*,\s*sqrt\(\s*exposure\s*\)\s*,([^,()]+)\)/;
+const adaptFast = (source: string) => ADAPT.test(source)
+  ? source.replace(ADAPT, 'mix(tempExposure, sqrt(exposure), max(float($1), amAdapt))').replace(/\bvoid\s+main\s*\(/, 'uniform float amAdapt;\n$&')
+  : source;
 const comparison = (spec: string | undefined) => {
   if (!spec) return undefined;
   const [op, value] = spec.split(/\s+/);
@@ -191,7 +199,7 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
   if (paths.size > 128) throw new Error('More than 128 shader programs');
   let length = 0;
   const expand = (file: string) => {
-    const source = preprocess(files, file, config.optionValues, mcVersion, { extraDefines: extra });
+    const source = adaptFast(preprocess(files, file, config.optionValues, mcVersion, { extraDefines: extra }));
     length += source.length;
     if (length > 32 * 1024 * 1024) throw new Error('Expanded shader pack exceeds 32 Mi characters');
     return source;

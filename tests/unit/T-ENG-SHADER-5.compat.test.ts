@@ -237,6 +237,16 @@ describe('T-ENG-SHADER-5 真包写法：选项和缓冲规则', () => {
     data.files['shadow.fsh'] = '#version 330\nlayout(location = 0) out vec4 unused;\nlayout(location = 1) out vec4 used;\n/* RENDERTARGETS: 0,1 */\nvoid main(){ used = vec4(1.0); }';
     expect([...prepare(data, {}).programs.get('shadow')!.written!]).toEqual([1]);
   });
+  it('每帧固定走百分之几的自动曝光，预热时走快些', () => {
+    const { data } = shaderFixture();
+    data.files['final.fsh'] = `#version 120
+#define SPEED 0.02
+uniform sampler2D colortex0;
+void main(){ float tempExposure = 1.0, exposure = 4.0; gl_FragColor = vec4(mix(tempExposure, sqrt(exposure), SPEED)); }`;
+    const text = flat(prepare(data, {}).programs.get('final')!.fragment);
+    expect(text).toMatch(/max\(float\( ?0\.02 ?\), ?amAdapt\)/);
+    expect(text).toMatch(/uniform (?:highp )?float amAdapt;/);
+  });
   it('光影要用游戏贴图时给自制的替代：云是格子，图集是白色，其余是紫黑格', () => {
     expect(gameTexture('minecraft:textures/environment/clouds.png')).toMatchObject({ width: 256, height: 256 });
     expect([...gameTexture('minecraft:textures/atlas/blocks.png').data]).toEqual([255, 255, 255, 255]);

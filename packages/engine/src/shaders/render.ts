@@ -169,6 +169,8 @@ export const WARMUPS = [2, 4, 8, 16] as const;
  * 第一遍历史是空的，仍用大步长，按指数趋近的包一遍就到位。
  */
 const SETTLE = 0.5;
+/** 预热时自动曝光每遍至少走这么多（programs.ts 的 adaptFast） */
+const ADAPT = 0.5;
 /** 体素光照每遍只传播一格，走完 15 级至少要这么多遍。预热不够时先单独推进光照 */
 const SPREAD = 14;
 const stage = {
@@ -383,7 +385,7 @@ export class ShaderRenderer {
       const values = {
         ...this.values, renderStage: RENDER_STAGES.indexOf(stage[info.layer]), modelViewMatrix, normalMatrix, projectionMatrix, modelMatrix, amLampModelView, amCamera: shadow ? this.shadowRotation : this.frame.rotation,
         entityId: mappedId(pack.config.ids.entity, info.id), blockEntityId: mappedId(pack.config.ids.block, info.id), heldItemId: mappedId(pack.config.ids.item, info.id),
-        alphaTestRef: mat.alphaTest, amAlphaRef: cutoff(info, mat), amOpacity: surfaceOf(mat).x, amMapMatrix: uvMatrix(mat), atlasSize: [map.width, map.height], entityColor: overlayOf(mat)
+        alphaTestRef: Math.max(mat.alphaTest, cutoff(info, mat), 0), amAlphaRef: cutoff(info, mat), amOpacity: surfaceOf(mat).x, amMapMatrix: uvMatrix(mat), atlasSize: [map.width, map.height], entityColor: overlayOf(mat)
       };
       this.dev.bind(program, values, (name, target) => this.sampler(pass, name, target, map, colors), (name) => this.storage(name));
       this.geometry.draw(program, draw, mat, start, count, pass === base || props.oldLighting === 'true');
@@ -543,7 +545,7 @@ export class ShaderRenderer {
       amLampPosition: sky.values.amLightPosition, amLampLevel: sky.values.amLightLevel, amWarp: frame.warp, amLamps: lamps,
       [FOG_UNIFORMS.color]: [...sky.values.fogColor, 1], [FOG_UNIFORMS.start]: frame.far * 0.75,
       [FOG_UNIFORMS.end]: frame.far, [FOG_UNIFORMS.density]: 0, fogStart: frame.far * 0.75, fogEnd: frame.far, fogMode: 9729, fogShape: 0, renderStage: 0,
-      frameTimeCounter: CLOCK + t, frameTime: !remaining ? 1 / fps : !fresh ? SETTLE : 10, frameCounter: Math.floor((CLOCK + t) * fps + 1e-6) - remaining, rainStrength: 0, wetness: 0,
+      amAdapt: remaining ? ADAPT : 0, frameTimeCounter: CLOCK + t, frameTime: !remaining ? 1 / fps : !fresh ? SETTLE : 10, frameCounter: Math.floor((CLOCK + t) * fps + 1e-6) - remaining, rainStrength: 0, wetness: 0,
       viewWidth: width, viewHeight: height, aspectRatio: width / height, near: 0.05, far: frame.far, screenBrightness: 1,
       [CAMERA_POSITION_UNIFORM]: cameraPosition, previousCameraPosition: cameraPosition,
       cameraPositionInt: whole, previousCameraPositionInt: whole, cameraPositionFract: fract, previousCameraPositionFract: fract, chunkOffset: [0, 0, 0],
