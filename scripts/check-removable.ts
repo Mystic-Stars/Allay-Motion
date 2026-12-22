@@ -2,8 +2,7 @@
 // （--mode=empty 时换成一个空目录），在这个状态下跑完整的 pnpm check，证明主程序不依赖任何可选模块。
 // 跑完（无论成败、包括 Ctrl+C）把目录和 lockfile 原样放回。CI 手动勾选 check_removable 时运行。
 //
-// 目录里有模块时，挪走后先用 pnpm install --offline 刷新依赖（不联网：包都已经在本机的 store 里），
-// 放回后再按原来的 lockfile 装一次。第三方许可清单也按拆掉后的依赖重新生成，跑完放回原样。
+// 目录里有模块时，挪走后和放回后各按仓库里的 lockfile 装一次依赖（REINSTALL），不联网。第三方许可清单也按拆掉后的依赖重新生成，跑完放回原样。
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +14,13 @@ const OPTIONAL = join(ROOT, 'packages', 'optional');
 const LOCKFILE = join(ROOT, 'pnpm-lock.yaml');
 /** 第三方许可清单（提交进仓库）：可选模块的依赖也在里面，模块拆掉后要重新生成，跑完放回 */
 const THIRD_PARTY = join(ROOT, 'apps/desktop/src/renderer/features/settings/third-party-licenses.json');
+
+/**
+ * 挪走后、放回后都用这一条刷新依赖。锁文件不改：里面多出来的可选模块条目 pnpm 会跳过，只卸掉它们的依赖。
+ * 不能用 --no-frozen-lockfile：那要重新解析版本，需要 registry 的元数据缓存，而干净环境（CI）按 lockfile 装过一遍后
+ * 只有包、没有元数据，离线时必然报 ERR_PNPM_NO_OFFLINE_META（docs/decisions.md 2026-12-22）
+ */
+export const REINSTALL: readonly string[] = ['install', '--offline', '--frozen-lockfile'];
 
 export type RemovableMode = 'missing' | 'empty';
 
@@ -37,7 +43,7 @@ function move(from: string, to: string): void {
   }
 }
 
-function run(cmd: string, args: string[]): number {
+function run(cmd: string, args: readonly string[]): number {
   console.log(`[check:removable] $ ${cmd} ${args.join(' ')}`);
   const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32', env: process.env });
   return r.status ?? 1;
@@ -72,7 +78,7 @@ export function main(argv: string[]): number {
     if (had) move(OPTIONAL, saved);
     if (mode === 'empty') mkdirSync(OPTIONAL);
     console.log(`[check:removable] packages/optional ${mode === 'empty' ? '换成空目录' : '已移走'}（原有模块：${modules.length > 0 ? modules.join('、') : '无'}）`);
-    if (modules.length > 0 && run('pnpm', ['install', '--offline', '--no-frozen-lockfile']) !== 0) return 1;
+    if (modules.length > 0 && run('pnpm', REINSTALL) !== 0) return 1;
     // 拆掉以后的产品就是这样：许可清单里没有可选模块的依赖（M8.third-party 核对清单与依赖一致）
     if (modules.length > 0 && run('pnpm', ['licenses:gen']) !== 0) return 1;
     // 要跑的检查脚本：缺省是完整的 pnpm check；CI 没有显卡，传 ALLAY_CHECK_SCRIPT=check:ci 只跑不需要显卡的部分
@@ -84,7 +90,7 @@ export function main(argv: string[]): number {
     restore();
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
-    if (modules.length > 0) run('pnpm', ['install', '--offline', '--frozen-lockfile']);
+    if (modules.length > 0) run('pnpm', REINSTALL);
   }
 }
 

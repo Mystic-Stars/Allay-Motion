@@ -8,6 +8,22 @@ import { decodeAllRgba } from '../export/ffmpeg';
 import { launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, requirePinnedFfmpeg } from './helpers';
 
 const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate(), undefined, { timeout: 30000 });
+/**
+ * 等工作区的布局停下来。进入动画模式时时间轴有一段高度过渡，预览框跟着缩小；`previewUpToDate` 只管画面，不管布局，
+ * 过渡没走完就量坐标，后面的点击和拖动都会落在错的位置
+ */
+const layoutSettled = (page: Page) => page.waitForFunction(() => {
+  const slot = document.querySelector<HTMLElement>('[data-testid="timeline-slot"]');
+  const overlay = document.querySelector('[data-testid="anim-stage-overlay"]');
+  if (!slot || !overlay || slot.dataset.mode !== 'animation' || slot.offsetHeight < 280 || slot.getAnimations().length > 0) return false;
+  // 预览框由 ResizeObserver 之后的一次重画更新：连续 5 帧不变才算
+  const { x, y, width, height } = overlay.getBoundingClientRect();
+  const key = [x, y, width, height].join();
+  const w = window as unknown as { __layoutKey?: string; __layoutSame?: number };
+  w.__layoutSame = w.__layoutKey === key ? (w.__layoutSame ?? 0) + 1 : 0;
+  w.__layoutKey = key;
+  return w.__layoutSame >= 5;
+}, undefined, { timeout: 10_000 });
 async function dispatch(page: Page, id: string, input?: unknown) {
   const result = await page.evaluate(({ id, input }) => window.__allayTest!.dispatch(id, input), { id, input });
   if (!result.ok) throw new Error(`${id}: ${result.message}`);
@@ -1652,7 +1668,7 @@ test('T-ANIM-81 检查器编辑镜头、帧单位、轨道定位、模式保留�
     expect(saved.keys[1]).toMatchObject({ t: 0.75, roll: 45, orbit: 35, fov: 40 });
     await ready(page);
     await expect(page.getByTestId('resources-onboarding')).toHaveCount(0);
-    await page.screenshot({ path: test.info().outputPath('camera-path.png'), animations: 'disabled' });
+    await archiveShot(page, test.info().outputPath('camera-path.png'));
     await modes.first().click();
     await expect(keys).toHaveCount(0);
     await modes.last().click();
@@ -1901,14 +1917,18 @@ async function roleOption(page: Page, id: string, name: RegExp) {
 }
 
 /**
- * 只留档、不判定的局部截图：整页截图再裁到元素的方框。软件渲染（CI 的 WARP）下，带模糊、投影的合成预览占着 GPU 进程，
- * 截图要等的新一帧可能 30 秒都出不来（本机 WARP 偶发复现，显卡上没有）。留档不该让测试失败：截不到就记一条注释
+ * 只留档、不判定的截图。软件渲染（CI 的 WARP）下，带模糊、投影的合成预览占着 GPU 进程，
+ * 截图要等的新一帧可能 30 秒都出不来（本机 WARP 偶发复现；没有桌面的 SSH 会话里界面合成退回软件，也偶发）。留档不该让测试失败：截不到就记一条注释
  */
-async function clipShot(page: Page, el: Locator, path: string) {
-  const box = (await el.boundingBox())!;
-  await page.screenshot({ path, clip: box, animations: 'disabled', timeout: 15_000 }).catch((error: unknown) => {
+async function archiveShot(page: Page, path: string, clip?: { x: number; y: number; width: number; height: number }) {
+  await page.screenshot({ path, ...(clip ? { clip } : {}), animations: 'disabled', timeout: 15_000 }).catch((error: unknown) => {
     test.info().annotations.push({ type: 'screenshot skipped', description: `${path}: ${(error as Error).message.split('\n')[0]}` });
   });
+}
+
+/** 局部的留档截图：整页截图再裁到元素的方框 */
+async function clipShot(page: Page, el: Locator, path: string) {
+  await archiveShot(page, path, (await el.boundingBox())!);
 }
 
 /** 元素的位置连续两次读取相同（布局落定）后返回方框：拖动前用，避免按过渡中的位置算起点 */
@@ -1928,7 +1948,7 @@ async function settledBox(el: Locator) {
 async function roleShot(page: Page, name: string) {
   await ready(page);
   await page.mouse.move(1, 1);
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`), animations: 'disabled' });
+  await archiveShot(page, test.info().outputPath(`${name}.png`));
 }
 
 test('T-ANIM-86 玩家皮肤导入、参数、动作设键、装备、撤销与重开', async () => {
@@ -2141,6 +2161,7 @@ test('T-ANIM-88 角色透视点选拖动、跟踪、倒放与半透明 PNG 逐�
     const camera = { type: 'perspective', fov: 30, motion };
     await dispatch(page, 'animUpdateDoc', { camera });
     await ready(page);
+    await layoutSettled(page);
     const stage = (await page.getByTestId('anim-stage-overlay').boundingBox())!;
     const outline = page.locator(`[data-testid="anim-stage-outline"][data-layer="${layer}"]`);
     const box = (await outline.boundingBox())!;
