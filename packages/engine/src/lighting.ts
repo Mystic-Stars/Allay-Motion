@@ -468,7 +468,8 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
       const env = u.uLitEnv!.value as Vector3[];
       // 没开天空时倒映环境光
       if (look.sky) [look.top, look.horizon, look.ground].forEach((c, i) => env[i]!.copy(c));
-      else for (const c of env) state ? c.copy(state.ambient) : c.set(0, 0, 0);
+      else if (state) for (const c of env) c.copy(state.ambient);
+      else for (const c of env) c.set(0, 0, 0);
     }
     u.uLitShadow!.value = null;
     u.uLitShadowIndex!.value = -1;
