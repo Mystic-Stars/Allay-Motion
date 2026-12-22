@@ -203,6 +203,22 @@ test('T-ANIM-10 代码窗口：安全设置与主窗口相同、只能调一个�
   await ready(page);
   await dispatch(page, 'animNew');
   await ready(page);
+  // 模块不在：不提供代码窗口（命令不可用、菜单项灰掉），“编辑代码”改开主窗口里的代码面板，照样能改；窗口的安全设置无从检查
+  if (!HAS_CODE_EDITOR) {
+    const refused = await page.evaluate(() => window.__allayTest!.dispatch('animOpenCodeWindow'));
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining('not available') as unknown });
+    await page.getByRole('button', { name: /^(视图|View)$/ }).click();
+    await expect(page.getByTestId('menu-anim-code-window')).toHaveAttribute('data-disabled', '');
+    await page.keyboard.press('Escape');
+    await dispatch(page, 'animEditCode');
+    const plain = page.getByTestId('anim-code-plain');
+    await expect(plain).toBeVisible();
+    const { text } = await animText(page);
+    await plain.fill(text.replace(/"duration": 2,/, '"duration": 3,'));
+    await page.waitForFunction(() => window.__allayTest!.transport().duration === 3, undefined, { timeout: 10_000 });
+    expect(app.windows().filter((w) => w.url().endsWith('/code.html'))).toHaveLength(0);
+    return;
+  }
   const codePromise = app.waitForEvent('window', { predicate: (p) => p.url().endsWith('/code.html') });
   await dispatch(page, 'animOpenCodeWindow');
   const code = await codePromise;
@@ -237,21 +253,6 @@ test('T-ANIM-10 代码窗口：安全设置与主窗口相同、只能调一个�
   });
   // 只放行 codeWindow:send 一个通道（连 app.info 也不行）
   expect(denied).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
-
-  // 模块不在：窗口说明没有编辑器、不能编辑，但仍跟着主窗口的状态，也能由主窗口关掉
-  if (!HAS_CODE_EDITOR) {
-    await expect(code.getByTestId('code-window')).toContainText(/没有装代码编辑器模块|The code editor module \(optional\) isn’t installed/);
-    await expect(code.locator('.cm-content')).toHaveCount(0);
-    const { text: original } = await animText(page);
-    await dispatch(page, 'animToggleCode');
-    const plain = page.getByTestId('anim-code-plain');
-    await plain.fill('{ oops }');
-    await expect(code.getByTestId('code-window')).toHaveAttribute('data-status', 'invalid', { timeout: 10_000 });
-    await plain.fill(original);
-    await expect(code.getByTestId('code-window')).toHaveAttribute('data-status', 'synced', { timeout: 10_000 });
-    await closeCodeWindow(app, page);
-    return;
-  }
 
   // 主窗口 → 代码窗口：加一个色块，代码里立刻有它
   await dispatch(page, 'animAddLayer', { type: 'rect' });
