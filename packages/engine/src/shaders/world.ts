@@ -7,6 +7,15 @@ import { ShaderRenderer } from './render';
 import { splitScene } from './scene';
 import { closeTextures, decodeTextures, type TextureSources } from './textures';
 
+/** 试画让显卡重置时，浏览器会把主画面的上下文也一起丢掉，过一会儿自动恢复，Three 随后重新上传。要等它回来才能接着画 */
+async function restored(renderer: THREE.WebGLRenderer) {
+  const gl = renderer.getContext();
+  // 丢失的通知是异步来的，先让它到
+  await new Promise((resolve) => { setTimeout(resolve, 50); });
+  for (let i = 0; i < 100 && gl.isContextLost(); i++) await new Promise((resolve) => { setTimeout(resolve, 100); });
+  if (gl.isContextLost()) throw new Error('WebGL context lost');
+}
+
 /** 链接程序归 Worker 所有。场景和光照可独立替换，模板只收到公开设定的副本。 */
 export class ShaderWorld {
   private pack?: Pack;
@@ -82,6 +91,7 @@ export class ShaderWorld {
         this.resize(renderer, target);
       } catch (error) {
         this.release();
+        await restored(renderer);
         if (!this.openPort) throw error;
         await this.connect(shader.data, shader.settings.options, renderer, target, error);
       }
