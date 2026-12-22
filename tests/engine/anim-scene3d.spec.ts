@@ -1,0 +1,117 @@
+// 动画编辑器的三维场景在真的引擎里画出来（docs/animation-editor.md 第 12 节，T-ANIM-3D-5 至 T-ANIM-3D-8）：文档 → 生成的模板 → 引擎 Worker。
+// 方块、贴图、结构都是 tests/engine/harness/fake-resources.ts 里拼出来的。
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import type { Harness } from './harness/harness';
+import { probeRenderTargets, type RtProbeVerdict } from './rt-probe';
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const ELECTRON = createRequire(join(ROOT, 'apps/desktop/package.json'))('electron') as string;
+
+const N1 = { subframes: 1, shutterAngle: 180 };
+const N8 = { subframes: 8, shutterAngle: 180 };
+
+let app: ElectronApplication;
+let page: Page;
+let rt: RtProbeVerdict;
+
+test.beforeAll(async () => {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE' && k !== 'NODE_OPTIONS') env[k] = v;
+  app = await electron.launch({ executablePath: ELECTRON, args: [join(import.meta.dirname, 'electron-main.mjs')], env });
+  page = await app.firstWindow();
+  await page.waitForFunction(() => window.harnessReady === true);
+  rt = await probeRenderTargets(app, page);
+  console.log(`[anim-scene3d] ${rt.summary}`);
+});
+
+test.afterAll(async () => {
+  await app?.close();
+});
+
+/** 逐字节判定的测试开头调用（同 engine.spec.ts） */
+function requireStableRenderTargets(): void {
+  test.info().annotations.push({ type: 'rt-probe', description: rt.summary });
+  test.skip(!rt.stable, rt.summary);
+}
+
+type Fn = { [K in keyof Harness]: Harness[K] extends (...a: infer A) => infer R ? (...a: A) => R : never };
+function call<K extends keyof Harness>(name: K, ...args: Parameters<Fn[K]>): Promise<Awaited<ReturnType<Fn[K]>>> {
+  return page.evaluate(
+    ([n, a]) => (window.harness[n as keyof Harness] as (...x: unknown[]) => unknown)(...(a as unknown[])),
+    [name, args] as const,
+  ) as Promise<Awaited<ReturnType<Fn[K]>>>;
+}
+
+const OUT_S = { width: 640, height: 360, fps: 30 };
+const scene = { id: 's', name: 'S', type: 'group', composite: true, scene3d: true, props: {} };
+const cube = (id: string, block: string, props: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ id, name: id, type: 'block', block, size: 240, props, ...extra });
+const lights = [
+  { id: 'sky', name: 'sky', type: 'light', kind: 'ambient', parent: 's', props: { intensity: 0.35 } },
+  { id: 'sun', name: 'sun', type: 'light', kind: 'directional', castShadow: true, parent: 's', props: { rotX: 40, rotZ: { keys: [{ t: 0, v: 10 }, { t: 1, v: 50 }] } } },
+  { id: 'lamp', name: 'lamp', type: 'light', kind: 'point', color: '#FFB060', range: 700, parent: 's', props: { x: 200, y: 120, z: 260, intensity: { keys: [{ t: 0, v: 0 }, { t: 1, v: 3 }] } } },
+];
+const pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 40 };
+const camera = {
+  type: 'perspective',
+  fov: 40,
+  motion: { curve: 'linear', keys: [{ ...pose, t: 0, yaw: -8, pitch: -12, y: 200 }, { ...pose, t: 1, yaw: 10, pitch: -18, x: -200, y: 380, fov: 50 }] },
+};
+/** 一排方块的结构、两块方块、物品、玩家、灯，镜头绕着走 */
+const full = [
+  scene,
+  { id: 'row', name: 'row', type: 'structure', structure: 'minecraft:test/row', size: 90, parent: 's', props: { y: { keys: [{ t: 0, v: -300 }, { t: 1, v: -160 }] } } },
+  cube('a', 'test:brick', { x: -260, rotY: { keys: [{ t: 0, v: 0 }, { t: 1, v: 90 }] } }, { parent: 's' }),
+  cube('b', 'test:grass', { x: 160, z: -260, opacity: 0.6 }, { parent: 's' }),
+  { id: 'gem', name: 'gem', type: 'item', item: 'minecraft:diamond', size: 160, parent: 's', props: { y: 200, z: 100, emission: 0.3 } },
+  { id: 'steve', name: 'steve', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'walk', size: 150, parent: 's', props: { x: 380, z: 60 } },
+  ...lights,
+];
+
+test('T-ANIM-3D-5 场景里按深度遮挡，交换图层顺序画面逐字节不变；场景外的玩家照旧按图层顺序盖上去', async () => {
+  requireStableRenderTargets();
+  const near = (parent?: string) => cube('near', 'test:brick', { x: 40, z: 300 }, parent ? { parent } : {});
+  const far = (parent?: string) => ({ id: 'far', name: 'far', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'still', size: 200, props: { z: -300 }, ...(parent ? { parent } : {}) });
+  const code = (layers: unknown[]) => call('animCode', layers, { camera: { type: 'perspective', fov: 40 } });
+  const [a, b, flatA, flatB] = await Promise.all([code([scene, near('s'), far('s'), ...lights]), code([scene, far('s'), near('s'), ...lights]), code([near(), far()]), code([far(), near()])]);
+  for (const r of await call('compCompareCode', a, b, OUT_S, N8, [0, 15])) {
+    expect(r.nonEmpty).toBeGreaterThan(2000);
+    expect(r.differing).toBe(0);
+  }
+  expect((await call('compCompareCode', flatA, flatB, OUT_S, N1, [0]))[0]!.differing).toBeGreaterThan(1000);
+});
+
+test('T-ANIM-3D-6 结构、方块、物品、玩家、灯和镜头运动：乱序逐字节一致，预览与导出一致', async () => {
+  requireStableRenderTargets();
+  const code = await call('animCode', full, { camera });
+  const r = await call('compFrames', code, '', OUT_S, N8, [3, 24, 12, 3, 12, 24], []);
+  expect(r.phase, r.message).toBe('ok');
+  const h = r.frames.map((x) => x.hash);
+  expect(new Set(h).size).toBe(3);
+  expect([h[3], h[4], h[5]]).toEqual([h[0], h[2], h[1]]);
+  for (const p of await call('compPreviewVsExport', code, '', OUT_S, [0, 13])) {
+    expect(p.nonEmpty).toBeGreaterThan(5000);
+    expect(p.alpha).toBeLessThanOrEqual(1);
+    expect(p.premul).toBeLessThanOrEqual(1);
+  }
+});
+
+test('T-ANIM-3D-7 灯只照自己的场景：场景外的方块、物品、玩家、结构逐字节不变', async () => {
+  requireStableRenderTargets();
+  const outside = full.filter((l) => l !== scene && l.type !== 'light').map((l) => ({ ...l, parent: undefined, props: { ...l.props, emission: undefined } }));
+  // 同一批东西和灯再放进一个场景，场景整个挪到画面外
+  const inside = full.map((l) => ({ ...l, id: `in-${l.id}`, ...('parent' in l ? { parent: 'in-s' } : { props: { y: 100000 } }) }));
+  const [a, b] = await Promise.all([call('animCode', outside), call('animCode', [...outside, ...inside])]);
+  for (const r of await call('compCompareCode', a, b, OUT_S, N8, [0, 15])) {
+    expect(r.nonEmpty).toBeGreaterThan(5000);
+    expect(r.differing).toBe(0);
+  }
+});
+
+test('T-ANIM-3D-8 方块图层的方块状态选中对应的模型', async () => {
+  const code = (block: string, state?: Record<string, string>) => call('animCode', [cube('b', block, {}, state ? { state } : {})]);
+  const [on, off, plank] = await Promise.all([code('test:lamp', { lit: 'true' }), code('test:lamp', { lit: 'false' }), code('test:plank')]);
+  expect((await call('compCompareCode', off, plank, OUT_S, N1, [0]))[0]).toMatchObject({ differing: 0 });
+  expect((await call('compCompareCode', on, off, OUT_S, N1, [0]))[0]!.differing).toBeGreaterThan(1000);
+});
