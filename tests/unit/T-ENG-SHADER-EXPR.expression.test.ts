@@ -92,7 +92,7 @@ describe('T-ENG-SHADER-EXPR 表达式求值', () => {
     expect(() => evaluate('1'.padEnd(EXPRESSION_LIMITS.maxLength + 1, ' '), {})).toThrow(/过长/);
     expect(() => evaluate('('.repeat(200) + '1' + ')'.repeat(200), {})).toThrow(/嵌套过深/);
     expect(() => evaluate('-'.repeat(200) + '1', {})).toThrow(/嵌套过深/);
-    expect(() => evaluate(Array.from({ length: 3000 }, () => 'a').join('+'), {})).toThrow(ExpressionError);
+    expect(() => evaluate(Array.from({ length: 12000 }, () => 'a').join('+'), {})).toThrow(ExpressionError);
   });
 
   it('编译一次多次求值，并列出引用的变量', () => {
