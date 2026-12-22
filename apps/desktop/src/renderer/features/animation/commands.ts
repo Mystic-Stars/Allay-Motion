@@ -4,11 +4,11 @@
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { editTime, editDuration } from './composition';
-import { AppWindow, ArrowSquareOut, ArrowsClockwise, Code, FilmSlate, Plus, Stack, TreeStructure } from '@phosphor-icons/react';
+import { AppWindow, ArrowSquareOut, ArrowsClockwise, Code, CubeFocus, FilmSlate, Plus, Stack, TreeStructure } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { defaultShape } from '../../../shared/animation/path';
-import { MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_TYPES, LayerSchema, newAnimationDoc, parseAnimation, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
@@ -24,6 +24,7 @@ import { askConfirm } from '../project/confirm';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
+import { addScene, isScene, sceneForNew } from '../../../shared/animation/scene3d';
 import { useAnimationUi } from './uiState';
 import { codeWindowAvailable, editCode, openCodeWindow, openExternal } from './codeWindow';
 
@@ -57,6 +58,10 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, points: defaultShape(), props: {} });
     case 'image':
       return LayerSchema.parse({ id, name, type, image: '', width: 256, height: 256, props: {} });
+    case 'structure':
+      return LayerSchema.parse({ id, name, type, props: { y: -200 } });
+    case 'light':
+      return LayerSchema.parse({ id, name, type, props: { x: -200, y: 300, z: 300 } });
     case 'null':
     case 'group':
       return LayerSchema.parse({ id, name, type, props: {} });
@@ -90,14 +95,35 @@ export async function newAnimation({ name = t('anim.defaultName'), output, ...op
 
 export function addLayer(type: LayerType, patch: Partial<Layer> = {}): string | null {
   let id: string | null = null;
+  const cur = currentAnimation();
+  const ui = useAnimationUi.getState();
+  // 选中了三维场景（或场景里的东西）时加到场景里；灯光只能放在场景里
+  const scene = cur ? sceneForNew(cur.doc, type, ui.inside, ui.layer) : null;
+  if (type === 'light' && !scene && !patch.parent) {
+    notify('error', t('anim.scene3d.lightNeedsScene'));
+    return null;
+  }
   const ok = editDoc((doc) => {
     id = nextLayerId(doc, type);
-    const parent = useAnimationUi.getState().inside;
+    const parent = scene ?? ui.inside;
     doc.layers.push({ ...defaultLayer(type, id), ...(parent && { parent }), ...patch, id, type } as Layer);
   });
   if (!ok || !id) return null;
   useAnimationUi.getState().select({ layer: id, key: null });
   return id;
+}
+
+/** 新建三维场景（docs/animation-editor.md 12.2） */
+export function newScene({ name = t('anim.scene3d.name'), lights = true }: { name?: string | undefined; lights?: boolean | undefined } = {}): string | null {
+  const cur = currentAnimation();
+  if (!cur) return null;
+  const inside = useAnimationUi.getState().inside;
+  // 场景里不能再套场景
+  if (inside && isScene(cur.doc.layers.find((l) => l.id === inside))) return null;
+  const r = addScene(cur.doc, name, lights ? { ambient: t('anim.scene3d.kinds.ambient'), sun: t('anim.scene3d.kinds.directional') } : null, inside);
+  if (!replaceDoc(r.doc)) return null;
+  useAnimationUi.getState().select({ layer: r.id, key: null });
+  return r.id;
 }
 
 function layerIndex(id: string): number {
@@ -206,9 +232,23 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.addLayer',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ type: z.enum(LAYER_TYPES) }),
+    // parent 不写时放进当前打开的合成；选中了三维场景时放进那个场景。light 是灯的种类，只用于灯光图层
+    input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional() }).refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"'),
     output: z.string().nullable(),
-    run: ({ type }) => addLayer(type),
+    run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light !== 'point' && { props: light === 'directional' ? { rotX: 40, rotZ: 30 } : { intensity: 0.4 } }) }) }),
+  }),
+  defineCommand({
+    id: 'animAddScene',
+    titleKey: 'anim.commands.addScene',
+    category: 'edit',
+    icon: CubeFocus,
+    effect: 'write',
+    undoLabelKey: 'anim.history.addLayer',
+    enabled: isAnimationActive,
+    // lights 缺省 true：带一盏环境光和一盏投影子的平行光
+    input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), lights: z.boolean().optional() }).optional(),
+    output: z.string().nullable(),
+    run: (input) => newScene(input),
   }),
   defineCommand({
     id: 'animRemoveLayer',

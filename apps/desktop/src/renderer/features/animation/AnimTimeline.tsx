@@ -30,7 +30,7 @@ import { formatTimecode, usePlayback } from '../transport/TransportBar';
 import { GraphEditor } from './GraphEditor';
 import { HistoryList } from './HistoryList';
 import { keyRefsOf, TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
-import { LAYER_ICONS } from './LayersPanel';
+import { layerIcon } from './LayersPanel';
 import { currentAnimation, replaceDoc } from './source';
 import { trackPointer } from './pointer';
 import { useEditDoc, useEditTime, seekEditTime, timelineDoc, editTime } from './composition';
@@ -706,7 +706,7 @@ export function AnimTimeline() {
               const open = !!expanded[layer.id];
               const from = fx(rl.from ?? 0);
               const to = fx(Math.min(rl.to ?? duration, duration));
-              const LayerIcon = LAYER_ICONS[layer.type];
+              const LayerIcon = layerIcon(layer);
               const isSelLayer = selectedLayers.includes(layer.id);
               return (
                 <div key={layer.id} data-testid="anim-track" data-layer={layer.id} data-tag={layer.tagColor}>
