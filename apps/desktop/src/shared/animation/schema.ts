@@ -494,6 +494,8 @@ const CameraPoseSchema = z.strictObject({
   x: cameraOffset, y: cameraOffset, z: cameraOffset,
   pitch: cameraAngle, yaw: cameraAngle, roll: cameraAngle, orbit: cameraAngle,
   fov: finite.min(5).max(120),
+  /** 看向目标的程度：1 对准目标，0 只用自己的俯仰和偏航；没有目标时不起作用 */
+  aim: finite.min(0).max(1).optional(),
 });
 export const CAMERA_CURVES = ['linear', 'smooth', 'hermite'] as const;
 const CameraKeySchema = CameraPoseSchema.extend({ t: finite.min(0).max(MAX_ANIMATION_DURATION) });
@@ -503,6 +505,10 @@ const PerspectiveSchema = z.strictObject({
     keys: z.array(CameraKeySchema).min(1).max(MAX_KEYS).refine((keys) => keys.every((k, i) => !i || k.t > keys[i - 1]!.t), 'camera keys must be strictly ordered'),
     curve: z.enum(CAMERA_CURVES).default('linear'),
     target: z.string().regex(LAYER_ID_RE).optional(),
+    /** 看向目标原点旁边的一点（设计单位，世界方向）：角色的原点在身体中间，看脸就往上挪 */
+    targetOffset: z.strictObject({ x: cameraOffset.default(0), y: cameraOffset.default(0), z: cameraOffset.default(0) }).optional(),
+    /** 跟着目标走：关键帧里的位置从目标算起，不从舞台原点算起 */
+    follow: z.boolean().optional(),
     shake: finite.min(0).max(200).default(0),
   }).optional(),
 });

@@ -1,4 +1,4 @@
-import { isHumanoid, isRoleProp } from '../../../shared/animation/roles';
+import { isGrip, isHumanoid, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { ParamGroup } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
 import { ANIM_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
@@ -11,8 +11,15 @@ export function jointName(layer: Layer, joint: string): string {
   return joint;
 }
 
+/** 手持微调的一条在自己那组里的短名：X、旋转 X、缩放 */
+export function gripLabel(t: (key: string) => string, prop: string): string {
+  const part = prop.replace(/^(mainHand|offHand)/, '');
+  return t(`anim.propNames.${part[0]!.toLowerCase()}${part.slice(1)}`);
+}
+
 export function propLabel(t: (key: string) => string, layer: Layer, prop: AnimProp): string {
-  if (isRoleProp(prop) && prop !== 'stride') return `${t(`anim.role.${jointName(layer, prop.slice(0, -1))}`)} ${prop.slice(-1)}`;
+  if (isRotation(prop)) return `${t(`anim.role.${jointName(layer, prop.slice(0, -1))}`)} ${prop.slice(-1)}`;
+  if (isGrip(prop)) return `${t(`anim.role.${prop.startsWith('mainHand') ? 'mainHand' : 'offHand'}`)} ${gripLabel(t, prop)}`;
   return t(`anim.propNames.${prop}`);
 }
 

@@ -731,7 +731,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
-    const opts = { armor: def.armor, items: def.items };
+    // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
+    const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined);
+    const human = player || rig.parts.rightArm === 'right_arm';
+    const bendTracks = human ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
+    const bends = {};
+    const grip = {};
+    const gripTracks = [];
+    for (const hand of human ? ['mainHand', 'offHand'] : []) {
+      for (const [part, key] of [['X', 'x'], ['Y', 'y'], ['Z', 'z'], ['RotX', 'rotX'], ['RotY', 'rotY'], ['RotZ', 'rotZ'], ['Scale', 'scale']]) {
+        if (!has(hand + part)) continue;
+        if (!grip[hand]) grip[hand] = {};
+        gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
+      }
+    }
+    const opts = { armor: def.armor, items: def.items, ...(bendTracks.length > 0 ? { bend: true } : {}) };
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
@@ -750,7 +764,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     });
     const controls = {};
     for (const [key, value] of Object.entries(def.controls || {})) controls[key] = Number(value);
-    const pose = player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls };
+    const pose = { ...(player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls }), ...(bendTracks.length > 0 ? { bends } : {}), ...(gripTracks.length > 0 ? { grip } : {}) };
     // 狐狸坐下、睡觉时不播放步态，动作和速度也不起作用（检查器同时禁用这两项）
     const resting = !player && def.entity === 'minecraft:fox' && (def.controls?.pose === 1 || def.controls?.pose === 2);
     const action = resting ? 'still' : def.action;
@@ -771,6 +785,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         j.rotation.y = sample(j.y, t);
         j.rotation.z = sample(j.z, t);
       }
+      for (const b of bendTracks) bends[b.name] = sample(b.track, t);
+      for (const g of gripTracks) g.to[g.key] = sample(g.track, t);
       if (player) {
         if (action !== 'still') {
           const idle = handle.idleArms(age);

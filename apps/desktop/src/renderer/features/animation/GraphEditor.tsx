@@ -1,5 +1,5 @@
 import { propLabel } from './InspectorFields';
-import { ROTATIONS } from '../../../shared/animation/roles';
+import { BENDS, GRIPS, ROTATIONS } from '../../../shared/animation/roles';
 // 曲线视图（图表编辑器，docs/animation-editor.md 6.5）：时间轴的另一种视图。
 // 左侧列出选中图层（没选时是全部图层）有关键帧的属性，点一下显示或隐藏；右侧把显示的属性叠在同一张图上，
 // 每条属性一种颜色（只用设计变量里已有的颜色）。纵轴自动取显示的曲线的范围；“各自的纵轴”打开时每条曲线各用自己的
@@ -66,6 +66,8 @@ const COLORS: Record<AnimProp, string> = {
   warmth: 'var(--danger)',
   vignette: 'var(--stage-hold)',
   ...Object.fromEntries(ROTATIONS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : 'var(--danger)'])) as Record<typeof ROTATIONS[number], string>,
+  ...Object.fromEntries(BENDS.map((p) => [p, 'var(--cue)'])) as Record<typeof BENDS[number], string>,
+  ...Object.fromEntries(GRIPS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : p.endsWith('Z') ? 'var(--danger)' : 'var(--primary-text)'])) as Record<typeof GRIPS[number], string>,
   stride: 'var(--primary-text)',
 };
 
