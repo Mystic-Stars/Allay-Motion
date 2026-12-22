@@ -1,7 +1,7 @@
 // MCP 2025-11-25 的有状态 stdio 子集。工具表是白名单，永远不把客户端的字符串当成宿主命令。
 import type { LocalServiceHost } from '@allay/host-api';
 import { z } from 'zod';
-import { animationTools, AnimationReply, parseAction } from './animation';
+import { animationTools, callTool, isTool, MAX_DOCUMENT_MESSAGE, MAX_MESSAGE, toolOf } from './animation';
 
 export const VERSION = '2025-11-25';
 const TOOL = {
@@ -29,7 +29,7 @@ function error(id: string | number | null, code: number, message: string) {
 
 export function createSession(read: LocalServiceHost['sdkMetadata'], connected: () => void = () => undefined, animation?: LocalServiceHost['animation']) {
   let phase: 'new' | 'initializing' | 'ready' = 'new';
-  return async (line: string) => {
+  const receive = async (line: string) => {
     let raw: unknown;
     try {
       raw = JSON.parse(line);
@@ -60,13 +60,11 @@ export function createSession(read: LocalServiceHost['sdkMetadata'], connected: 
     const call = Call.safeParse(params);
     if (!call.success) return invalid();
     const { name, arguments: args = {} } = call.data;
+    if (Buffer.byteLength(line) > MAX_MESSAGE && !(isTool(name) && toolOf(name).largeInput)) return error(id, -32600, 'Message too large');
     try {
       if (name !== TOOL.name) {
-        const action = parseAction(name, args);
-        if (!action || !animation) return invalid();
-        const reply = AnimationReply.parse(await animation(action));
-        if ('error' in reply) return result({ isError: true, content: [{ type: 'text', text: reply.error }] });
-        return result({ content: [{ type: 'text', text: JSON.stringify(reply) }], structuredContent: reply });
+        if (!isTool(name) || !animation) return invalid();
+        return result(await callTool(name, args, animation));
       }
       if (!Empty.safeParse(args).success) return invalid();
       const data = Metadata.parse(await read());
@@ -76,4 +74,6 @@ export function createSession(read: LocalServiceHost['sdkMetadata'], connected: 
       return result({ isError: true, content: [{ type: 'text', text: 'Tool unavailable' }] });
     }
   };
+  /** 下一行最多多少字节：握手完成之前一律用小的上限；之后先按大的收，是不是能带整份文档的工具解析后再查 */
+  return Object.assign(receive, { limit: () => (phase === 'ready' && animation ? MAX_DOCUMENT_MESSAGE : MAX_MESSAGE) });
 }
