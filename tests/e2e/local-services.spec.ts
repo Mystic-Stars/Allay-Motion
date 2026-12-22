@@ -9,6 +9,18 @@ import { SdkMetadataSchema } from '../../apps/desktop/src/shared/local-services'
 import { decodeFrame } from '../export/ffmpeg';
 import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
 
+const TOOLS = [
+  'get_template_api', 'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas',
+  'list_assets', 'render_frames', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
+];
+/** 透视镜头推近：两个关键帧 */
+const POSE = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 40 };
+const CAMERA = { type: 'perspective', fov: 40, motion: { keys: [{ t: 0, ...POSE }, { t: 1, ...POSE, x: 60, yaw: 5 }] } };
+const Failed = z.object({ error: z.string(), hint: z.string(), revision: z.number().optional(), issues: z.array(z.object({ path: z.string(), message: z.string() })).optional() });
+const Content = z.array(z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string() }), z.object({ type: z.literal('image'), data: z.string(), mimeType: z.string() }),
+]));
+
 // 只启动本次本地构建的桥。配置由测试替身截获，不写系统剪贴板，也不启动第三方客户端。
 async function mockClient(app: ElectronApplication, id: string) {
   const bridge = join(ROOT, 'apps/desktop/out/main/bridges', `${id}.cjs`);
@@ -33,23 +45,27 @@ async function mockClient(app: ElectronApplication, id: string) {
     send('notifications/initialized', {});
     send('tools/list', {}, 2);
     const listing = z.object({ id: z.literal(2), result: z.object({ tools: z.array(z.object({ name: z.string() })) }) }).parse(await receive());
-    expect(listing.result.tools.map((tool) => tool.name)).toEqual(['get_template_api', 'create_animation', 'add_shape', 'edit_shape', 'set_keyframe', 'seek_preview', 'start_export', 'get_export', 'cancel_export']);
+    expect(listing.result.tools.map((tool) => tool.name)).toEqual(TOOLS);
     send('tools/call', { name: 'get_template_api', arguments: {} }, 3);
     const reply = z.object({ id: z.literal(3), result: z.object({ structuredContent: SdkMetadataSchema }) }).parse(await receive());
     expect(reply.result.structuredContent.members).toContain('ease');
     send('tools/call', { name: 'get_project' }, 4);
     expect(await receive()).toMatchObject({ id: 4, error: { code: -32602 } });
     let requestId = 4;
-    const call = async (name: string, args: object = {}) => {
+    const content = async (name: string, args: object = {}) => {
       send('tools/call', { name, arguments: args }, ++requestId);
-      const response = z.object({ id: z.literal(requestId), result: z.object({
-        isError: z.boolean().optional(), structuredContent: z.unknown().optional(), content: z.array(z.object({ text: z.string() })),
-      }) }).parse(await receive()).result;
-      if (response.isError) return response.content[0]!.text;
-      expect(response.content[0]!.text).toBe(JSON.stringify(response.structuredContent));
-      return response.structuredContent;
+      return z.object({ id: z.literal(requestId), result: z.object({ isError: z.boolean().optional(), content: Content }) }).parse(await receive()).result;
     };
-    return { closed, call };
+    /** 成功时是结果，失败时只取错误码 */
+    const call = async (name: string, args: object = {}): Promise<unknown> => {
+      const { isError, content: [first] } = await content(name, args);
+      if (first?.type !== 'text') throw new Error('Expected text');
+      const value: unknown = JSON.parse(first.text);
+      return isError ? Failed.parse(value).error : value;
+    };
+    const write = async (name: string, args: object) => z.object({ revision: z.number(), ids: z.array(z.string()).optional() }).parse(await call(name, args));
+    const frames = async (args: object) => (await content('render_frames', args)).content.flatMap((c) => (c.type === 'image' ? [c] : []));
+    return { closed, call, write, frames };
   } catch (error) {
     child.kill();
     throw error;
@@ -129,13 +145,13 @@ test('T-DEV-4 本地服务的双语设置、确认、模拟连接、重连和停
   }
 });
 
-test('T-MCP 本次授权空白动画的形状、关键帧、本机预览像素、导出和撤权', async () => {
+test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧、再改、保存、导出和撤权', async () => {
   test.setTimeout(240_000);
   const dir = makeUserDataDir();
   const out = join(dir, 'exports');
   mkdirSync(out);
   const { page, app } = await launchApp(dir, {
-    ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates'), ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg(),
+    ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates'), ALLAY_E2E_EXPORT_TARGET: out, ALLAY_E2E_PROJECT_PATH: join(dir, 'mcp.allay'), ALLAY_FFMPEG: requirePinnedFfmpeg(),
   });
   try {
     const entries = await page.evaluate(() => window.allay.host.services());
@@ -153,32 +169,74 @@ test('T-MCP 本次授权空白动画的形状、关键帧、本机预览像素�
       native.showMessageBox = async (_win: unknown, opts: { defaultId: number; cancelId: number; message: string; detail: string }) => {
         if (opts.defaultId !== 0 || opts.cancelId !== 0) throw new Error('Unsafe dialog default');
         let allow = opts.message === text.prompt || opts.message === text.copy;
-        if (opts.message === text.grant && opts.detail === text.grantWarning) allow = ++grants > 1;
+        if ([text.grantNew, text.grantOpen.replace('{name}', 'Mine')].includes(opts.message) && opts.detail === text.grantWarning) allow = ++grants > 1;
         if (opts.message === text.exportPrompt && opts.detail === text.exportWarning) allow = ++exports > 1;
         return { response: allow ? 1 : 0 };
       };
       clipboard.writeText = async (value: string) => { (globalThis as { testClipboard?: string }).testClipboard = value; };
     }, messages.en);
-    const act = (action: 'start' | 'copy' | 'grant' | 'disconnect' | 'stop') => page.evaluate(({ id, action }) => window.allay.host.serviceAction(id, action), { id, action });
+    const act = (action: 'start' | 'copy' | 'grant' | 'revoke' | 'disconnect' | 'stop') => page.evaluate(({ id, action }) => window.allay.host.serviceAction(id, action), { id, action });
     await act('start');
     await act('copy');
     const first = await mockClient(app, id);
-    const { call } = first;
-    const create = () => call('create_animation', { duration: 1 });
+    const { call, write, frames } = first;
+    const chip = page.getByTestId(`status-service-${id}`);
     await act('grant');
-    expect(await create()).toBe('inactive');
+    expect(await call('create_animation', { duration: 1 })).toBe('inactive');
+    expect(await call('get_animation')).toBe('inactive');
+    await expect(chip).toHaveCount(0);
     await page.evaluate(() => window.__allayTest!.dispatch('settings', { page: 'developer' }));
     await page.getByTestId(`service-${id}-grant`).click();
     await expect(page.getByTestId(`service-${id}-status`)).toHaveText(messages.en.editing);
     await page.keyboard.press('Escape');
-    expect(await create()).toEqual({ ok: true });
-    expect(await create()).toBe('invalid');
-    expect(await call('add_shape', { type: 'rect' })).toEqual({ layer: 'rect-1' });
-    const layer = 'rect-1';
-    expect(await call('edit_shape', { layer, width: 460, height: 300, color: '#ff0000' })).toEqual({ ok: true });
-    for (const [t, v] of [[0, 0], [1, 700]]) {
-      expect(await call('set_keyframe', { layer, prop: 'x', t, v, ease: 'linear' })).toEqual({ ok: true });
-    }
+    await expect(chip).toContainText(messages.en.editing);
+
+    // 格式和素材目录：编号都从连接里查
+    expect(JSON.stringify(await call('get_animation_format'))).toContain('"camera"');
+    expect(JSON.stringify(await call('get_animation_format', { layer: 'block' }))).toContain('"block"');
+    const assets = async (kind: string, query: string) => z.object({ items: z.array(z.object({ id: z.string() })) }).parse(await call('list_assets', { kind, query })).items.map((i) => i.id);
+    expect(await assets('block', 'minecraft:stone')).toContain('minecraft:stone');
+    expect(await assets('item', 'diamond sword')).toContain('minecraft:diamond_sword');
+
+    let { revision } = await write('create_animation', { name: 'Mine', duration: 1 });
+    ({ revision } = await write('edit_layers', { revision, operations: [
+      { op: 'add', layer: { id: 'cube', type: 'block', block: 'minecraft:stone', size: 300, props: { x: -400, rotX: 20, rotY: 45 } } },
+      { op: 'add', layer: { id: 'sword', type: 'item', item: 'minecraft:diamond_sword', size: 300, props: { x: 400 } } },
+      { op: 'add', layer: { id: 'title', type: 'text', text: 'Hello', size: 10 } },
+      { op: 'setKey', id: 'title', prop: 'y', t: 0, v: -300, ease: 'cubicOut' }, { op: 'setKey', id: 'title', prop: 'y', t: 1, v: 300 },
+    ] }));
+    ({ revision } = await write('update_animation', { revision, changes: { camera: CAMERA } }));
+    /** 每张图里不透明的像素数 */
+    const coverage = (images: { data: string; mimeType: string }[]) => page.evaluate(async (list) => Promise.all(list.map(async ({ data, mimeType }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: mimeType }));
+      const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+      g.drawImage(bitmap, 0, 0);
+      const px = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      let count = 0;
+      for (let i = 3; i < px.length; i += 4) if (px[i]! > 200) count++;
+      return { width: bitmap.width, height: bitmap.height, count };
+    })), images);
+    const shots = await frames({ times: [0, 0.9], maxEdge: 480 });
+    const drawn = await coverage(shots);
+    expect(drawn).toMatchObject([{ width: 480, height: 270 }, { width: 480, height: 270 }]);
+    for (const { count } of drawn) expect(count).toBeGreaterThan(500);
+    expect(shots[0]!.data).not.toBe(shots[1]!.data);
+    const [solid] = await coverage(await frames({ times: [0], maxEdge: 160, background: '#00ff00' }));
+    expect(solid!.count).toBe(160 * 90);
+
+    // 再改：删掉方块后画面跟着变；有未保存修改时不能另建，保存后可以
+    ({ revision } = await write('edit_layers', { revision, operations: [{ op: 'remove', id: 'cube' }] }));
+    const [after] = await coverage(await frames({ times: [0], maxEdge: 480 }));
+    expect(after!.count).toBeGreaterThan(0);
+    expect(after!.count).toBeLessThan(drawn[0]!.count);
+    expect(await call('create_animation', { duration: 1 })).toBe('unsaved');
+    expect(await call('save_animation')).toEqual({ saved: true });
+    expect(existsSync(join(dir, 'mcp.allay'))).toBe(true);
+    ({ revision } = await write('create_animation', { name: 'Mine', duration: 1 }));
+    ({ revision } = await write('edit_layers', { revision, operations: [
+      { op: 'add', layer: { id: 'rect-1', type: 'rect', width: 460, height: 300, color: '#ff0000' } },
+      { op: 'setKey', id: 'rect-1', prop: 'x', t: 0, v: 0 }, { op: 'setKey', id: 'rect-1', prop: 'x', t: 1, v: 700 },
+    ] }));
     await page.waitForFunction(() => window.__allayTest!.previewUpToDate());
     await expect(page.getByTestId('preview-frame')).toBeVisible();
     for (const t of [0, 0.8]) {
@@ -216,20 +274,30 @@ test('T-MCP 本次授权空白动画的形状、关键帧、本机预览像素�
     const [r, g, b, a] = center(start);
     expect([r! > 245, g! < 10, b! < 10, a]).toEqual([true, true, true, 255]);
     expect(center(decodeFrame(file, 'rgba', 48))[3]).toBe(0);
+    // 用户手改不撤权，旧修订号的写入被拒绝，用户的改动还在
     await page.evaluate(() => window.__allayTest!.dispatch('animAddLayer', { type: 'ellipse' }));
-    const revision = () => page.evaluate(() => window.__allayTest!.project().revision);
-    const before = await revision();
-    expect(await call('add_shape', { type: 'line' })).toBe('inactive');
+    const rename = (at: number) => ({ revision: at, operations: [{ op: 'update', id: 'rect-1', fields: { name: 'Box' } }] });
+    expect(await call('edit_layers', rename(revision))).toBe('conflict');
+    const now = z.object({ revision: z.number(), animation: z.object({ layers: z.array(z.object({ id: z.string() })) }) }).parse(await call('get_animation'));
+    expect(now.animation.layers.map((l) => l.id)).toEqual(['rect-1', 'ellipse-1']);
+    await write('edit_layers', rename(now.revision));
+    // 状态栏一键撤销，连接还在；重新授权已打开的动画，确认框写着它的名字
+    await page.getByTestId(`status-service-${id}-revoke`).click();
+    await expect(chip).toHaveCount(0);
+    expect(await call('get_animation')).toBe('inactive');
+    await act('grant');
+    await expect(chip).toBeVisible();
+    expect(await call('get_animation', { outline: true })).toHaveProperty('animation');
+    // 换成别的动画立即撤销，状态跟着变
+    await page.evaluate(() => window.__allayTest!.dispatch('undo'));
+    expect(await call('get_animation', { outline: true })).toHaveProperty('animation');
+    expect(await call('save_animation')).toEqual({ saved: true });
+    await page.evaluate(() => window.__allayTest!.dispatch('animNew', { name: 'Other' }));
+    await expect(chip).toHaveCount(0);
+    expect(await call('get_animation')).toBe('inactive');
     await act('disconnect');
     await first.closed;
-    await act('copy');
-    const second = await mockClient(app, id);
-    expect(await second.call('get_export')).toBe('inactive');
-    await act('grant');
-    expect(await second.call('create_animation', { duration: 1 })).toBe('inactive');
-    expect(await revision()).toBe(before);
     await act('stop');
-    await second.closed;
   } finally {
     await app.close();
     removeUserDataDir(dir);
