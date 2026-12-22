@@ -61,6 +61,7 @@ import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
 import { SUPERSAMPLE } from './pipeline';
+import { patchVertexColorAlpha } from './vertex-color';
 import { waitForWebGL2 } from './webgl-ready';
 
 /** 宿主实现的回调，经 Comlink.proxy 传入（2.3） */
@@ -246,6 +247,7 @@ export class Engine implements EngineApi {
     );
     this.guard = new DeterminismGuard(opts.strictDeterminism === true);
     THREE.ColorManagement.enabled = true;
+    patchVertexColorAlpha();
 
     let canvas: OffscreenCanvas;
     if (this.mode === 'preview') {
