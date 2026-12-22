@@ -70,18 +70,19 @@ const PRESETS: Record<ScenePreset, Preset> = {
   sunset: {
     lights: {
       key: { color: '#FFB070', intensity: 4.2, rotX: -79, rotY: -20 },
-      sky: { color: '#8E92D0', intensity: 0.6 },
-      bounce: { color: '#E0A088', intensity: 0.35, rotX: 125, rotY: 20 },
+      sky: { color: '#8E92D0', intensity: 0.42 },
+      bounce: { color: '#E0A088', intensity: 0.16, rotX: 125, rotY: 20 },
       rim: { color: '#A080FF', intensity: 0.65, rotX: -58, rotY: 82 },
     },
     look: {
-      sky: { top: '#7E78A0', horizon: '#F2CFA0', ground: '#8A7468', sunSize: 1, sunGlow: 0.8, cloudColor: '#F4DCC4' },
+      sky: { top: '#5A64AE', horizon: '#D2AEB2', ground: '#8A7468', sunSize: 1, sunGlow: 0.8, glowColor: '#FFCF8A', glowSize: 0.36, curve: 0.42, cloudColor: '#F4DCC4' },
       fog: { near: 900, far: 9000, height: 1800, base: -300, scatter: 0.6 },
       focus: {},
       bloom: { threshold: 0.95, radius: 0.75 },
       motes: { count: 260, size: 1.7, spread: 1700, color: '#FFD9A0' },
+      ao: {}, edge: {}, shine: {},
     },
-    props: { clouds: 0.5, fog: 0.75, aperture: 7, bloom: 0.5, motes: 5, exposure: 0.15, warmth: 0.02, vignette: 0.3 },
+    props: { clouds: 0.5, fog: 0.75, aperture: 7, bloom: 0.5, motes: 5, ao: 1.2, edge: 0.8, shine: 1, exposure: 0.15, warmth: 0.02, vignette: 0.3 },
   },
   day: {
     lights: {
@@ -94,8 +95,9 @@ const PRESETS: Record<ScenePreset, Preset> = {
       sky: { top: '#4C86E8', horizon: '#C4DCFF', ground: '#8FA08C', sunSize: 1.6, sunGlow: 0.35, cloudStyle: 'blocky' },
       fog: { near: 2500, far: 16000, scatter: 0.15 },
       bloom: { threshold: 1.1, radius: 0.5 },
+      ao: {}, edge: {}, shine: {},
     },
-    props: { clouds: 0.4, fog: 0.75, bloom: 0.2, vignette: 0.1 },
+    props: { ao: 1, edge: 0.6, shine: 0.8, clouds: 0.4, fog: 0.75, bloom: 0.2, vignette: 0.1 },
   },
   night: {
     lights: {
@@ -109,8 +111,9 @@ const PRESETS: Record<ScenePreset, Preset> = {
       fog: { near: 800, far: 9000, scatter: 0.15 },
       bloom: { threshold: 0.7, radius: 0.8 },
       motes: { count: 120, size: 2.4, color: '#FFE08A' },
+      ao: {}, edge: {}, shine: {},
     },
-    props: { clouds: 0.35, fog: 0.85, bloom: 0.8, motes: 3, warmth: -0.05, vignette: 0.35 },
+    props: { ao: 1, edge: 1.5, shine: 1, clouds: 0.35, fog: 0.85, bloom: 0.8, motes: 3, warmth: -0.05, vignette: 0.35 },
   },
 };
 
@@ -159,6 +162,9 @@ export function lookProps(look: SceneLook | undefined): AnimProp[] {
     ...(look.focus ? (['focus', 'aperture'] as const) : []),
     ...(look.bloom ? (['bloom'] as const) : []),
     ...(look.motes ? (['motes'] as const) : []),
+    ...(look.ao ? (['ao'] as const) : []),
+    ...(look.edge ? (['edge'] as const) : []),
+    ...(look.shine ? (['shine'] as const) : []),
     'exposure', 'warmth', 'vignette',
   ];
 }
