@@ -172,6 +172,7 @@ export const IPC_ARGS = {
   [IPC.folders.get]: z.tuple([]),
   [IPC.folders.choose]: z.tuple([FolderKindSchema]),
   [IPC.folders.reset]: z.tuple([FolderKindSchema]),
+  [IPC.gl.connect]: z.tuple([z.int().min(1)]),
   [IPC.updates.state]: z.tuple([]),
   [IPC.updates.check]: z.tuple([]),
   [IPC.updates.download]: z.tuple([]),

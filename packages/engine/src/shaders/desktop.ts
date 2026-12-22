@@ -202,7 +202,10 @@ export function desktopStage(source: string, stage: DesktopStage, { fullscreen, 
     const output = first ? (first.type === 'vec4' ? first.name : undefined) : /\bgl_FragColor\b/.test(body) ? 'gl_FragColor' : /\bgl_FragData\b/.test(body) ? 'gl_FragData[0]' : undefined;
     if (output && alpha !== false) {
       if (alpha) tail.push(` if(!(${output}.a ${alpha}))discard;`);
-      else tail.splice(1, 0, 'uniform float amAlphaRef;'), tail.push(` if(${output}.a<=amAlphaRef)discard;`);
+      else {
+        tail.splice(1, 0, 'uniform float amAlphaRef;');
+        tail.push(` if(${output}.a<=amAlphaRef)discard;`);
+      }
     }
     tail.push('}');
   } else tail.push('void main(){am_main();}');

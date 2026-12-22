@@ -139,6 +139,24 @@ function halfFloatTarget(width: number, height: number, samples: number, depth: 
   return rt;
 }
 
+/** 没有光影进程时一口气画完 */
+function finish<T>(steps: Generator<Promise<void>, T>): T {
+  const step = steps.next();
+  if (step.done) return step.value;
+  void step.value.catch(() => undefined);
+  steps.return(undefined as never);
+  throw new Error('this frame needs the shader process');
+}
+
+async function finishAsync<T>(steps: Generator<Promise<void>, T>): Promise<T> {
+  let step = steps.next();
+  while (!step.done) {
+    await step.value;
+    step = steps.next();
+  }
+  return step.value;
+}
+
 export interface PipelineRenderOptions {
   scene: Scene;
   camera: Camera;
@@ -271,8 +289,11 @@ export class FramePipeline {
     }
   }
 
-  /** 渲染所有子帧，返回存着线性、预乘 alpha 结果的纹理 */
-  private renderSubframes(opts: PipelineRenderOptions): Texture {
+  /**
+   * 渲染所有子帧，返回存着线性、预乘 alpha 结果的纹理。
+   * 光影在独立进程里画时，一个子帧画到要等结果的地方就 yield，等到以后把同一个子帧从 update 开始重画。
+   */
+  private *renderSubframes(opts: PipelineRenderOptions): Generator<Promise<void>, Texture> {
     const { renderer } = this;
     opts.world?.beginFrame();
     const n = opts.times.length;
@@ -286,14 +307,20 @@ export class FramePipeline {
     this.accumulate.uniforms.uScale!.value = this.scale;
     outputPixelUniform.value = this.scale;
     for (let k = 0; k < n; k++) {
-      try {
-        opts.update(opts.times[k]!);
-        renderer.setRenderTarget(this.sceneRT);
-        renderer.clear(true, true, false);
-        if (!opts.world?.render(renderer, this.sceneRT, opts.scene, opts.camera, opts.times[k]!)) renderer.render(opts.scene, opts.camera);
-      } finally {
-        opts.afterScene?.();
+      for (;;) {
+        opts.world?.beginPass();
+        try {
+          opts.update(opts.times[k]!);
+          renderer.setRenderTarget(this.sceneRT);
+          renderer.clear(true, true, false);
+          if (!opts.world?.render(renderer, this.sceneRT, opts.scene, opts.camera, opts.times[k]!)) renderer.render(opts.scene, opts.camera);
+        } finally {
+          opts.afterScene?.();
+        }
+        if (!opts.world?.pending) break;
+        yield opts.world.settle();
       }
+      opts.world?.endPass();
 
       renderer.setRenderTarget(this.accumRT);
       this.passMesh.material = this.accumulate;
@@ -314,11 +341,19 @@ export class FramePipeline {
 
   /** 预览：画到 canvas（默认帧缓冲） */
   renderToCanvas(opts: PipelineRenderOptions, key?: string): boolean {
+    return finish(this.canvasSteps(opts, key));
+  }
+
+  renderToCanvasAsync(opts: PipelineRenderOptions, key?: string): Promise<boolean> {
+    return finishAsync(this.canvasSteps(opts, key));
+  }
+
+  private *canvasSteps(opts: PipelineRenderOptions, key?: string): Generator<Promise<void>, boolean> {
     const autoClear = this.renderer.autoClear;
     this.renderer.autoClear = false;
     try {
       const hit = key === undefined ? undefined : this.previewFrames.get(key);
-      const source = hit?.texture ?? this.renderSubframes(opts);
+      const source = hit?.texture ?? (yield* this.renderSubframes(opts));
       this.renderer.setRenderTarget(null);
       this.runResolve(source, 'preview', false, [0, 0, 0]);
       if (key !== undefined) {
@@ -346,11 +381,19 @@ export class FramePipeline {
    * background 是线性 RGB，只在 opaque 模式下用。
    */
   renderToPixels(opts: PipelineRenderOptions, mode: Exclude<ResolveMode, 'preview'>, background: readonly [number, number, number]): Uint8Array<ArrayBuffer> {
+    return finish(this.pixelSteps(opts, mode, background));
+  }
+
+  renderToPixelsAsync(opts: PipelineRenderOptions, mode: Exclude<ResolveMode, 'preview'>, background: readonly [number, number, number]): Promise<Uint8Array<ArrayBuffer>> {
+    return finishAsync(this.pixelSteps(opts, mode, background));
+  }
+
+  private *pixelSteps(opts: PipelineRenderOptions, mode: Exclude<ResolveMode, 'preview'>, background: readonly [number, number, number]): Generator<Promise<void>, Uint8Array<ArrayBuffer>> {
     if (!this.outRT) throw new Error('this pipeline has no output target');
     const autoClear = this.renderer.autoClear;
     this.renderer.autoClear = false;
     try {
-      const source = this.renderSubframes(opts);
+      const source = yield* this.renderSubframes(opts);
       this.renderer.setRenderTarget(this.outRT);
       this.runResolve(source, mode, true, background);
       const pixels = new Uint8Array(this.width * this.height * 4);

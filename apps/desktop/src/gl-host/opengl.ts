@@ -47,7 +47,8 @@ function context() {
   pfd.writeUInt32LE(0x24, 4); // PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL
   pfd[9] = 32;
   pfd[23] = 24;
-  const window = createWindow(0, 'STATIC', '', 0, 0, 0, 16, 16, null, null, null, null);
+  // 只收消息的窗口（父窗口 HWND_MESSAGE）：这里没有消息循环，普通窗口会拖住系统的广播消息
+  const window = createWindow(0, 'STATIC', '', 0, 0, 0, 16, 16, -3n, null, null, null);
   const dc = window && getDc(window);
   if (!dc || !setFormat(dc, choose(dc, pfd), pfd)) throw new Error('No OpenGL pixel format');
   const first = create(dc);
@@ -73,6 +74,8 @@ function context() {
 export interface HostGL extends NativeGL {
   readonly renderer: string;
   readonly vendor: string;
+  /** 显卡重置过，上下文已经失效 */
+  lost(): boolean;
 }
 
 export function openGL(): HostGL {
@@ -132,6 +135,7 @@ export function openGL(): HostGL {
   const programSize = lazy('void glGetProgramiv(uint32 id, uint32 name, _Out_ int* v)');
   const drawBuffers = lazy('void glDrawBuffers(int n, const uint32* list)');
   const attrib = lazy('void glVertexAttribPointer(uint32 at, int size, uint32 type, uint8 normalized, int stride, intptr offset)');
+  const reset = lazy('uint32 glGetGraphicsResetStatus()');
   const store = i('glPixelStorei', 2);
   const mask = (name: string, count: number) => lazy(`void ${name}(${Array.from({ length: count }, (_, k) => `uint8 a${k}`).join(', ')})`);
   const colorMask = mask('glColorMask', 4), depthMask = mask('glDepthMask', 1);
@@ -149,6 +153,7 @@ export function openGL(): HostGL {
     native: true as const,
     ...CONSTANTS,
     getError: lazy('uint32 glGetError()'),
+    lost: () => reset() !== 0,
     isContextLost: () => false,
     getExtension: (name: string) => name === 'OES_draw_buffers_indexed' ? indexed : {},
     getParameter: (name: number) => integer(name),

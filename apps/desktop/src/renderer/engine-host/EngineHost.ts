@@ -22,6 +22,7 @@ import {
   type ThumbRequest,
 } from '@allay/template-sdk';
 import * as Comlink from 'comlink';
+import { hasGlHost, openShaderPort } from './gl-port';
 import { createEngineWorker } from './create-worker';
 import { payloadBuffers } from './payload-buffers';
 import { analyzeTemplateCode } from '../../shared/template-code';
@@ -118,11 +119,15 @@ export class EngineHost {
         // 载荷交给 Worker 后在这里就不能再用了：调用方每次都要给一份新的（缓存里的要先复制）
         return payload ? Comlink.transfer(payload, payloadBuffers(payload)) : null;
       },
+      openShaderPort: async () => {
+        const port = await openShaderPort();
+        return Comlink.transfer(port, [port]);
+      },
       log: (level, message) => opts.log?.(level, String(message).slice(0, 2000)),
     };
     const canvas = opts.mode === 'preview' ? opts.canvas?.transferControlToOffscreen() : undefined;
     if (opts.mode === 'preview' && !canvas) throw new Error('preview engine needs a canvas');
-    const init = { canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true };
+    const init = { canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true, shaderPort: hasGlHost() };
     try {
       await host.call('init', Math.max(host.timeouts.load, INIT_WATCHDOG_MS), () => host.api.init(Comlink.transfer(init, canvas ? [canvas] : []), Comlink.proxy(callbacks)));
     } catch (error) {

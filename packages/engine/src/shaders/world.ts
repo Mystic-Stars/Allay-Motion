@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { sameShaderProgram, shaderIssueOf, type LoadRequest, type ShaderIssue, type ShaderScene, type ShaderSettings } from '@allay/template-sdk';
+import { sameShaderProgram, shaderIssueOf, type LoadRequest, type ShaderIssue, type ShaderPackData, type ShaderScene, type ShaderSettings } from '@allay/template-sdk';
 import { prepare, type Pack } from './programs';
+import { RemoteShader } from './remote';
 import { ShaderRenderer } from './render';
 import { splitScene } from './scene';
 import { closeTextures, decodeTextures, type TextureSources } from './textures';
@@ -12,6 +13,10 @@ export class ShaderWorld {
   private settings?: ShaderSettings;
   private version?: number;
   private active?: ShaderRenderer;
+  /** WebGL2 画不了的包交给独立的 OpenGL 进程。和 active 只会有一个 */
+  private remote?: RemoteShader;
+  /** 宿主给的通道，接到独立的 OpenGL 进程。打不开时抛出原因 */
+  openPort?: () => Promise<MessagePort>;
   private fps = 60;
   private strict = false;
   /** 历史缓冲里是哪个场景的画面。换输出帧或换场景时清空，历史从零开始 */
@@ -25,6 +30,7 @@ export class ShaderWorld {
 
   resetScene() {
     this.active?.resetScene();
+    this.remote?.resetScene();
     this.scene = undefined;
   }
   beginFrame() {
@@ -32,9 +38,21 @@ export class ShaderWorld {
     this.skyDrawn = false;
     this.issue = this.settings?.enabled ? this.loadIssue : undefined;
   }
+  /** 画面要等独立进程，帧管线走异步 */
+  get remoted() { return !!this.remote && !!this.settings?.enabled; }
+  get pending() { return this.remote?.pending ?? false; }
+  beginPass() { this.remote?.begin(); }
+  endPass() { this.remote?.finish(); }
+  /** 失败时记下原因，不抛出：重画这一步时按普通方式画，导出则在那里报错 */
+  async settle() {
+    try { await this.remote?.settle(); } catch (error) {
+      this.release();
+      this.issue = this.loadIssue = { code: 'draw', detail: String(error).slice(0, 2048) };
+    }
+  }
   update(settings: ShaderSettings) {
     if (!sameShaderProgram(this.settings, settings)) throw new Error('Shader program changed');
-    if (!settings.enabled && this.settings?.enabled) this.active?.suspend();
+    if (!settings.enabled && this.settings?.enabled) { this.active?.suspend(); this.remote?.suspend(); }
     this.settings = settings;
     if (settings.enabled && !this.pack) this.loadIssue ??= { code: 'missing' };
     this.beginFrame();
@@ -56,16 +74,46 @@ export class ShaderWorld {
       return;
     }
     try {
+      try {
+        this.pack = prepare(shader.data, shader.settings.options);
+        this.images = await decodeTextures(this.pack, shader.data);
+        this.resize(renderer, target);
+      } catch (error) {
+        this.release();
+        if (!this.openPort) throw error;
+        await this.connect(shader.data, shader.settings.options, renderer, target, error);
+      }
       this.version = shader.data.mcVersion;
-      this.pack = prepare(shader.data, shader.settings.options);
-      this.images = await decodeTextures(this.pack, shader.data);
-      this.resize(renderer, target);
     } catch (error) {
       this.release();
       this.issue = this.loadIssue = shaderIssueOf(error) ?? { code: 'load', detail: String(error).slice(0, 2048) };
     }
   }
+  /** reason 是 WebGL2 画不了的原因。这台电脑也开不了 OpenGL 进程时两个原因都要告诉用户 */
+  private async connect(data: ShaderPackData, options: Record<string, string>, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, reason: unknown) {
+    const pack = prepare(data, options, true);
+    const images = await decodeTextures(pack, data);
+    let remote: RemoteShader | undefined;
+    try {
+      const port = await this.openPort!().catch((error: unknown) => {
+        throw Object.assign(new Error('no native renderer'), { shaderIssue: { code: 'native', detail: `${error instanceof Error ? error.message : String(error)}\n${reason instanceof Error ? reason.message : String(reason)}`.slice(0, 2048) } satisfies ShaderIssue });
+      });
+      remote = new RemoteShader(renderer, port, target.width, target.height);
+      await remote.load(data, options, images);
+    } catch (error) {
+      remote?.dispose();
+      throw error;
+    } finally { closeTextures(images); }
+    this.pack = pack;
+    this.remote = remote;
+  }
   private resize(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget) {
+    if (this.remote) {
+      if (this.remote.width === target.width && this.remote.height === target.height) return;
+      this.history = undefined;
+      this.remote.resize(target.width, target.height);
+      return;
+    }
     if (this.active?.width === target.width && this.active.height === target.height) return;
     if (this.active) {
       // 三维场景的合成可以和主画面不一样大。程序照用，只换渲染目标
@@ -108,6 +156,8 @@ export class ShaderWorld {
   }
   /** 没有可画的世界物体时返回 false；画失败时清空目标并返回 undefined */
   private draw(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, light: ShaderScene['light'], points: readonly THREE.Vector4[] = []) {
+    // 前面的画面还没回来：这一步反正要重画，后面的场景可能还要用到前面的结果
+    if (this.pending) return true;
     const layers = splitScene(scene, camera);
     // 模板自己铺了底色或做了天空时不画
     const sky = this.settings?.sky === true && !scene.background && !layers.world.some((draw) => draw.info.layer.startsWith('sky'));
@@ -118,14 +168,24 @@ export class ShaderWorld {
       renderer.setRenderTarget(target);
       layers.onlyWorld();
       renderer.render(scene, camera);
-      this.active!.render(target, camera, layers.world, { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime }, t, this.fps, this.history !== scene, points, sky);
-      this.history = scene;
+      const settings = { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime };
+      const fresh = this.history !== scene;
+      if (this.remote) {
+        if (!this.remote.render(target, camera, layers.world, settings, t, this.fps, fresh, points, sky)) {
+          this.history = scene;
+          return true;
+        }
+      } else {
+        this.active!.render(target, camera, layers.world, settings, t, this.fps, fresh, points, sky);
+        this.history = scene;
+      }
       if (layers.overlay.length) {
         layers.onlyOverlay();
         renderer.render(scene, camera);
       }
       return true;
     } catch (error) {
+      if (this.remote) this.release();
       this.active?.dispose();
       this.active = undefined;
       this.issue = { code: 'draw', detail: String(error).slice(0, 2048) };
@@ -138,6 +198,8 @@ export class ShaderWorld {
   private release() {
     this.active?.dispose();
     this.active = undefined;
+    this.remote?.dispose();
+    this.remote = undefined;
     closeTextures(this.images);
     this.pack = undefined;
     this.version = undefined;
