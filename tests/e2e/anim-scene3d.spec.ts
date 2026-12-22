@@ -175,21 +175,41 @@ test('T-ANIM-3D-10 预览与导出一致，连续两次导出逐字节一致，�
     expect([size.width, size.height]).toEqual([W, H]);
     expect(size.maxAlpha).toBe(255);
 
-    // 拖时间轴：和用户看到的一样，设时间、等画好、截画布
-    const canvas = page.getByTestId('preview-canvas').first();
-    const shot = async (i: number) => {
+    // 拖时间轴：设时间、等画好，再从屏幕上那块画布里读像素（不截图：界面的弹层会盖住画布，隐藏的窗口也不一定出图）
+    const shown = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="preview-canvas"]')!;
+        const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!;
+        copy.drawImage(canvas, 0, 0);
+        const px = copy.getImageData(0, 0, canvas.width, canvas.height).data;
+        let h = 0x811c9dc5;
+        for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i]!, 0x01000193);
+        return h >>> 0;
+      });
+    const drag = async (i: number) => {
       await seek(page, i / FPS);
       await page.evaluate((t) => window.__allayTest!.previewCacheHit(t), i / FPS);
-      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
-      return { hash: await hash(page, i / FPS), image: (await canvas.screenshot()).toString('base64') };
     };
     const order = Array.from({ length: FRAMES }, (_, i) => i);
-    const forward = [];
-    for (const i of order) forward.push(await shot(i));
+    // 先停在最后一帧，第 0 帧也就等得到变化
+    await drag(FRAMES - 1);
+    await expect.poll(async () => (await shown()) === (await shown())).toBe(true);
+    const blank = await shown();
+    const forward: { hash: string; shown: number }[] = [];
+    for (const i of order) {
+      await drag(i);
+      // 每一帧都和上一帧不同：等画布换成新的一帧
+      let now = 0;
+      await expect.poll(async () => (now = await shown()) !== (forward[i - 1]?.shown ?? blank)).toBe(true);
+      forward.push({ hash: await hash(page, i / FPS), shown: now });
+    }
     expect(new Set(forward.map((f) => f.hash)).size).toBe(FRAMES);
-    expect(new Set(forward.map((f) => f.image)).size).toBe(FRAMES);
-    for (const i of [...order].reverse()) expect(await shot(i), `倒着拖到第 ${i} 帧`).toEqual(forward[i]);
-    for (const i of [7, 1, 11, 4, 12, 0, 6]) expect(await shot(i), `跳到第 ${i} 帧`).toEqual(forward[i]);
+    expect(new Set(forward.map((f) => f.shown)).size).toBe(FRAMES);
+    for (const i of [...order].reverse().concat([7, 1, 11, 4, 12, 0, 6])) {
+      await drag(i);
+      await expect.poll(shown, { message: `拖回第 ${i} 帧，画布上的画面` }).toBe(forward[i]!.shown);
+      expect(await hash(page, i / FPS), `拖回第 ${i} 帧，重新画一遍`).toBe(forward[i]!.hash);
+    }
 
     // 导出两遍（含运动模糊的标准质量），再导一遍单子帧的草稿和预览比
     const run = async (quality: string, fileName: string) => {
