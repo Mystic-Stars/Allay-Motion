@@ -4141,3 +4141,9 @@ v0.4.0 发版时 CI（Windows、无显卡、WARP）上 T-GAL-11（冷滚动 53�
 - **根因**：挪走模块后跑的是 `pnpm install --offline --no-frozen-lockfile`，它要重新解析版本，需要 registry 的元数据缓存。干净环境按 lockfile 装过一遍后只有包、没有元数据，必然报 `ERR_PNPM_NO_OFFLINE_META`。开发机上平时有元数据，所以没发现。
 - **改法**：挪走后也按仓库里的 lockfile 装（`--offline --frozen-lockfile`）。锁文件里多出来的可选模块条目 pnpm 会跳过，只卸掉它们的依赖。试过先从锁文件里剪掉这些条目，不行：锁文件变了以后 pnpm 要重新核对，同样要元数据。
 - `T-DEV-6`、`T-ANIM-10` 测到可选的代码编辑器。目录里没有它时改验“模块不在”的行为：没有打开代码的入口，外部编辑器改文件照样热重载；代码窗口说明没有编辑器，但仍跟着主窗口的状态。期望值看磁盘上的目录，不看应用自己报的结果，模块在而应用没认出来时照样失败。
+
+**整套端到端测试加载不起来**
+
+- **根因**：`c77b396c` 让动画的 schema 引用了 `@allay/assets`。`apps/desktop` 不是 ESM 包，Playwright 把测试引用到的 `src/shared` 按 CJS 装载，`@allay/assets` 的源码跟着按 CJS 进了缓存，后面的用例再按 ESM 引用同一份文件时取不到导出。只跑单个文件没事，`pnpm test:e2e` 一条都跑不了。
+- **改法**：给 `apps/desktop/src/shared` 加一个只写 `"type": "module"` 的 `package.json`（里面本来就全是 ESM 写法）。没有给整个 `apps/desktop` 改类型，那会改变主进程和预加载脚本的构建产物。
+- 端到端不在 GitHub 上跑，加载失败没有人看得到，所以加了单元测试 `T-E2E-LOAD`：只列出全部端到端和引擎用例，任何一个文件加载失败就不通过。
