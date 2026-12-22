@@ -43,7 +43,7 @@ const base: Program = {
 // 包的 alpha 可能另有用途，只在原几何确实半透明时校正，最终覆盖率始终取 Three 的原材质。
 const foreground = `vec3 straight(vec4 c,float a){return a>0. && a<1. && c.a>0. && c.a<1. ? c.rgb/c.a : c.rgb;}`;
 // 只写颜色，Three 的深度原样留给之后的叠层。
-const resolve: Program = {
+export const resolve: Program = {
   name: 'resolve', targets: [], constants: {}, fullscreen: true,
   vertex: `in vec3 position; void main(){gl_Position=vec4(position.xy*2.-1.,0.,1.);}`,
   fragment: `precision highp float; precision highp sampler2D;
@@ -135,20 +135,20 @@ function cutoff(info: Draw['info'], material: THREE.Material) {
   return material.alphaTest > 0 || material instanceof THREE.ShaderMaterial || material.userData.render === 'cutout' ? 0.1 : -1;
 }
 /** 玩家和生物用自己的着色器材质，贴图放在 uniform 里 */
-function mapOf(material: THREE.Material): THREE.Texture | null {
+export function mapOf(material: THREE.Material): THREE.Texture | null {
   if (material instanceof THREE.ShaderMaterial) {
     const value: unknown = material.uniforms.map?.value;
     return value instanceof THREE.Texture ? value : null;
   }
   return 'map' in material && material.map instanceof THREE.Texture ? material.map : null;
 }
-function uvMatrix(material: THREE.Material) {
+export function uvMatrix(material: THREE.Material) {
   if (!(material instanceof THREE.ShaderMaterial)) return mapOf(material)?.matrix ?? identityUv;
   const offset: unknown = material.uniforms.uvOffset?.value;
   return offset instanceof THREE.Vector2 ? new THREE.Matrix3().makeTranslation(offset.x, offset.y) : identityUv;
 }
 /** 受伤的红色叠加 */
-function overlayOf(material: THREE.Material) {
+export function overlayOf(material: THREE.Material) {
   const value: unknown = material instanceof THREE.ShaderMaterial ? material.uniforms.overlay?.value : undefined;
   return value instanceof THREE.Vector4 ? value.toArray() : [0, 0, 0, 0];
 }

@@ -13,7 +13,7 @@ export interface RawTexture {
   depth: number;
   format: number;
   type: number;
-  data: Uint8Array<ArrayBuffer>;
+  data: Uint8Array;
 }
 export interface TextureSource {
   /** RGBA 字节也可以，独立进程里没有 ImageBitmap */
