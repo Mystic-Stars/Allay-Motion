@@ -237,9 +237,9 @@ export interface AllayApi {
     openRequested(token: string): Promise<ProjectOpenResult>;
     openRecent(id: string): Promise<ProjectOpenResult>;
     /** 保存到句柄对应的文件；句柄为 null 时弹出保存对话框 */
-    save(handle: string | null, data: ProjectData): Promise<ProjectSaveResult>;
-    /** 弹出保存对话框 */
-    saveAs(data: ProjectData): Promise<ProjectSaveResult>;
+    save(handle: string | null, data: ProjectData, grant?: string): Promise<ProjectSaveResult>;
+    /** 弹出保存对话框。grant 是外部客户端的授权编号：写盘前授权已收回时不写，按取消返回 */
+    saveAs(data: ProjectData, grant?: string): Promise<ProjectSaveResult>;
     recents(): Promise<RecentProject[]>;
   };
   host: {

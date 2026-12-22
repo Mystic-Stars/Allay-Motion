@@ -218,6 +218,16 @@ export class ProjectService {
     return this.handles.get(handle) ?? null;
   }
 
+  /**
+   * 选好位置再写。外部客户端发起的保存带 allowed：对话框开着时用户收回了授权，选完也不写；
+   * 已经开始写盘的那一次写完（原子替换，不会留半个文件）
+   */
+  async savePicked(pick: () => Promise<string | null> | string, data: ProjectData, allowed: () => boolean = () => true): Promise<ProjectSaveResult> {
+    if (!allowed()) return { canceled: true };
+    const path = await pick();
+    return path && allowed() ? this.saveTo(path, data) : { canceled: true };
+  }
+
   /** 写到一个路径（来自主进程的保存对话框或已有句柄） */
   saveTo(path: string, data: ProjectData): Promise<ProjectSaveResult> {
     return this.serial(async () => {

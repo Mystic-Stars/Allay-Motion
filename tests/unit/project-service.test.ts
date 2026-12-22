@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -32,6 +32,20 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('工程文件', () => {
+  it('对话框开着时收回授权，选完位置也不写；已经开始写的写完', async () => {
+    const svc = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
+    const file = join(dir, 'a.allay');
+    let granted = true;
+    expect(await svc.savePicked(async () => { granted = false; return file; }, data({}), () => granted)).toEqual({ canceled: true });
+    expect(existsSync(file)).toBe(false);
+    granted = true;
+    const saving = svc.savePicked(() => file, data({}), () => granted);
+    await Promise.resolve();
+    granted = false;
+    expect(await saving).toMatchObject({ ok: true });
+    expect(await svc.openPath(file)).toMatchObject({ ok: true });
+  });
+
   it('保存后再打开，参数、输出、导出设置原样回来；格式与 1.9 一致', async () => {
     const svc = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
     const file = join(dir, 'a.allay');

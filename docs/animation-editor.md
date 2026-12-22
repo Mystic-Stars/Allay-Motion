@@ -347,7 +347,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 ## 7. 命令
 
-全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。这就是将来内置 agent 或 MCP 的工具面（这次不做 MCP，H-MCP 未批准）。
+全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。MCP 本地连接（`docs/code-editing-and-mcp-plan.md` 第 10 节）经 `local.animation` 提交整份文档或一批图层操作，规则复用同一批纯函数。
 
 | 类别 | 命令 |
 |---|---|

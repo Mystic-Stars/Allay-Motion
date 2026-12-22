@@ -33,6 +33,7 @@ import { HostCommandChannel } from './host-commands';
 import { discoverServices, LocalServices } from './local-services';
 import { SdkMetadataSchema } from '../shared/local-services';
 import { AnimationResult, LocalAnimationRequest } from '../shared/local-animation';
+import { MAX_HOST_COMMAND_OUTPUT } from '../shared/host-commands';
 import { filesFromArgv, filesFromOpenEvent, OpenFileQueue } from './open-files';
 import { Splash } from './splash';
 import { createMainWindow } from './window';
@@ -197,14 +198,17 @@ if (!app.requestSingleInstanceLock()) {
 
   const services = new LocalServices(discoverServices(), {
     enabled: () => settings.ui.devMode && !!mainWindow && !mainWindow.isDestroyed(),
-    confirm: async (messages, action) => {
+    confirm: async (messages, action, name = '') => {
       const win = mainWindow;
       if (!win || win.isDestroyed()) return false;
       const language = settings.ui.language === 'system' ? (app.getPreferredSystemLanguages()[0] ?? app.getLocale()) : settings.ui.language;
       const text = messages[language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'];
       const [message, detail, allow] = {
         start: [text.prompt, text.detail, text.allow], copy: [text.copy, text.warning, text.copy],
-        grant: [text.grant, text.grantWarning, text.grant], export: [text.exportPrompt, text.exportWarning, text.exportAllow],
+        grantNew: [text.grantNew, text.grantWarning, text.grant],
+        // 动画名是用户内容：只当普通文字填进去
+        grantOpen: [text.grantOpen.split('{name}').join(name.replace(/\s+/g, ' ')), text.grantWarning, text.grant],
+        export: [text.exportPrompt, text.exportWarning, text.exportAllow],
       }[action] as [string, string, string];
       const answer = await dialog.showMessageBox(win, {
         type: 'question', title: text.title, message, detail,
@@ -213,8 +217,14 @@ if (!app.requestSingleInstanceLock()) {
       return answer.response === 1;
     },
     animation: async (request) => {
-      const result = await hostCommands.run('local.animation', LocalAnimationRequest.parse(request));
-      return result.ok ? AnimationResult.parse(result.output) : { error: 'inactive' };
+      const { action } = LocalAnimationRequest.parse(request);
+      const name = typeof action === 'object' && 'name' in action ? action.name : null;
+      const result = await hostCommands.run('local.animation', request, name === 'render_frames'
+        ? { timeoutMs: 180_000, maxOutputChars: MAX_HOST_COMMAND_OUTPUT }
+        // 保存、开始导出时应用里可能有对话框在等用户
+        : name === 'save_animation' || name === 'start_export' ? { timeoutMs: 600_000 } : { timeoutMs: 60_000 });
+      if (result.ok) return AnimationResult.parse(result.output);
+      return { error: result.error === 'no-window' ? 'inactive' : 'failed' };
     },
     copy: (id, env) => {
       const base = app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked', 'out', 'main') : __dirname;
@@ -336,6 +346,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       presets,
       projects,
+      editGranted: (grant) => services.granted(grant),
       projectPathForTests: testSwitches.projectPath,
       testHooks: testSwitches.testHooks,
       getMainWindow: () => mainWindow,

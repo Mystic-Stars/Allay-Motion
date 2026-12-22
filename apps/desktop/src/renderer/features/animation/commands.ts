@@ -1,6 +1,6 @@
 // 动画工作区的类型化命令（docs/code-editing-and-mcp-plan.md H2；docs/animation-editor.md 第 7 节）。
 // 界面按钮、命令面板、将来内置的 agent 或 MCP 调的是同一套命令：入参、返回值都有 zod schema，write 命令进撤销历史。
-// 这里不做 MCP（H-MCP 未批准），只把命令层准备好。
+// MCP 本地连接走 app/localAnimation.ts，和这里共用文档操作的纯函数。
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { editTime, editDuration } from './composition';
