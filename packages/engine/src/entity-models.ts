@@ -150,15 +150,29 @@ export interface EntityModelDef {
    * 不写 variants 时贴图是成年的 ID 加 `_baby`；layers、variantParts、blocks 不继承（幼年不画鞍这些层）。没有这一项的实体幼年仍整体缩小一半
    */
   baby?: BabyModelDef;
+  /** 整个模型换过的生物（兔子）：资源栈里只有旧版本的贴图时用的旧模型，写了的项盖过现在的。只改名或挪了贴图位置的不写在这里，见 entity-textures.ts */
+  older?: Partial<Omit<EntityModelDef, 'id' | 'baby' | 'older' | 'variants'>> &
+    Pick<EntityModelDef, 'variants'> & {
+      /** 贴图名没变、只有布局变了时（蝙蝠）：贴图上这一点（0–1，v 朝下）在旧布局里不透明、在现在的布局里透明，凭它认出是旧的 */
+      opaqueAt?: readonly [number, number];
+    };
 }
 
 /** EntityModelDef.baby：盖过成年定义的那些项 */
-export type BabyModelDef = Partial<Omit<EntityModelDef, 'id' | 'baby'>>;
+export type BabyModelDef = Partial<Omit<EntityModelDef, 'id' | 'baby' | 'older'>>;
+
+/** 旧版本素材用的完整定义（见 EntityModelDef.older）；模型没换过的返回 null */
+export function olderModelDef(def: EntityModelDef): EntityModelDef | null {
+  if (!def.older) return null;
+  const { baby: _baby, older, ...current } = def;
+  const { opaqueAt: _opaqueAt, ...model } = older;
+  return { ...current, ...model };
+}
 
 /** 幼年用的完整定义（见 EntityModelDef.baby）；没有专门模型的返回 null */
 export function babyModelDef(def: EntityModelDef): EntityModelDef | null {
   if (!def.baby) return null;
-  const { layers: _layers, variantParts: _variantParts, blocks: _blocks, baby, ...adult } = def;
+  const { layers: _layers, variantParts: _variantParts, blocks: _blocks, older: _older, baby, ...adult } = def;
   return { ...adult, variants: Object.fromEntries(Object.entries(def.variants).map(([k, v]) => [k, `${v}_baby`])), ...baby };
 }
 
@@ -2792,6 +2806,49 @@ function rabbitApply(c: Readonly<Record<string, number>>, p: Record<string, Part
   if (tilt > 0) applyKeyframes(RABBIT_IDLE_HEAD_TILT, tilt / 20, p);
 }
 
+const RABBIT_KINDS = ['brown', 'white', 'black', 'white_splotched', 'gold', 'salt', 'toast', 'caerbannog'] as const;
+
+const OLDER_RABBIT_EAR = 0.2617994;
+
+/** 26.1 以前的兔子（64 × 32，整个模型按 0.6 缩小）：头、耳朵、鼻子各是一个部件，后腿分大腿和脚 */
+function olderRabbitParts(): ModelPart[] {
+  const tilt = -0.34906584;
+  const haunch = (name: string, u: number, x: number): ModelPart => ({ name, pivot: [x, 17.5, 3.7], rotation: [tilt, 0, 0], boxes: [box([u, 15], [-1, 0, 0], [2, 4, 5])] });
+  const foot = (name: string, u: number, x: number): ModelPart => ({ name, pivot: [x, 17.5, 3.7], boxes: [box([u, 24], [-1, 5.5, -3.7], [2, 1, 7])] });
+  const front = (name: string, u: number, x: number): ModelPart => ({ name, pivot: [x, 17, -1], rotation: [-0.17453292, 0, 0], boxes: [box([u, 15], [-1, 0, -1], [2, 7, 2])] });
+  return [
+    foot('left_hind_foot', 26, 3),
+    foot('right_hind_foot', 8, -3),
+    haunch('left_haunch', 30, 3),
+    haunch('right_haunch', 16, -3),
+    { name: 'body', pivot: [0, 19, 8], rotation: [tilt, 0, 0], boxes: [box([0, 0], [-3, -2, -10], [6, 5, 10])] },
+    front('left_front_leg', 8, 3),
+    front('right_front_leg', 0, -3),
+    { name: 'head', pivot: [0, 16, -1], boxes: [box([32, 0], [-2.5, -4, -5], [5, 4, 5])] },
+    { name: 'right_ear', pivot: [0, 16, -1], rotation: [0, -OLDER_RABBIT_EAR, 0], boxes: [box([52, 0], [-2.5, -9, -1], [2, 5, 1])] },
+    { name: 'left_ear', pivot: [0, 16, -1], rotation: [0, OLDER_RABBIT_EAR, 0], boxes: [box([58, 0], [0.5, -9, -1], [2, 5, 1])] },
+    { name: 'tail', pivot: [0, 20, 7], rotation: [-0.3490659, 0, 0], boxes: [box([52, 6], [-1.5, -1.5, 0], [3, 3, 2])] },
+    { name: 'nose', pivot: [0, 16, -1], boxes: [box([32, 9], [-0.5, -2.5, -5.5], [1, 1, 1])] },
+  ];
+}
+
+/**
+ * 旧兔子的动作：头、耳朵、鼻子一起按 headYaw、headPitch 转；跳的时候腿按 sin(π·进度) 摆。
+ * hop 的一轮和现在的动画一样长（RABBIT_HOP）；歪头是新模型才有的动作，tilt 不起作用
+ */
+function olderRabbitApply(c: Readonly<Record<string, number>>, p: Record<string, PartState>): void {
+  const x = (c.headPitch ?? 0) * deg;
+  const y = (c.headYaw ?? 0) * deg;
+  p.head!.rotation = [x, y, 0];
+  p.nose!.rotation = [x, y, 0];
+  p.right_ear!.rotation = [x, y - OLDER_RABBIT_EAR, 0];
+  p.left_ear!.rotation = [x, y + OLDER_RABBIT_EAR, 0];
+  const jump = Math.sin(((Math.max(0, c.hop ?? 0) / (RABBIT_HOP.length * 20)) % 1) * PI);
+  p.left_haunch!.rotation[0] = p.right_haunch!.rotation[0] = (jump * 50 - 21) * deg;
+  p.left_hind_foot!.rotation[0] = p.right_hind_foot!.rotation[0] = jump * 50 * deg;
+  p.left_front_leg!.rotation[0] = p.right_front_leg!.rotation[0] = (jump * -40 - 11) * deg;
+}
+
 /** 幼狐的尾根系在躯干后端，嘴边物品挂在鼻尖。 */
 function foxKitParts(): ModelPart[] {
   const parts: ModelPart[] = [
@@ -3719,6 +3776,56 @@ function batParts(): ModelPart[] {
       ],
     },
   ];
+}
+
+/** 1.20.3 以前的蝙蝠（64 × 64，整个模型按 0.35 缩小）：翅膀分两节，都有厚度 */
+function olderBatParts(): ModelPart[] {
+  return [
+    {
+      name: 'head',
+      pivot: [0, 0, 0],
+      boxes: [box([0, 0], [-3, -3, -3], [6, 6, 6])],
+      children: [
+        { name: 'right_ear', pivot: [0, 0, 0], boxes: [box([24, 0], [-4, -6, -2], [3, 4, 1])] },
+        { name: 'left_ear', pivot: [0, 0, 0], boxes: [box([24, 0], [1, -6, -2], [3, 4, 1], { mirror: true })] },
+      ],
+    },
+    {
+      name: 'body',
+      pivot: [0, 0, 0],
+      boxes: [box([0, 16], [-3, 4, -3], [6, 12, 6]), box([0, 34], [-5, 16, 0], [10, 6, 1])],
+      children: [
+        { name: 'right_wing', pivot: [0, 0, 0], boxes: [box([42, 0], [-12, 1, 1.5], [10, 16, 1])], children: [{ name: 'right_wing_tip', pivot: [-12, 1, 1.5], boxes: [box([24, 16], [-8, 1, 0], [8, 12, 1])] }] },
+        {
+          name: 'left_wing',
+          pivot: [0, 0, 0],
+          boxes: [box([42, 0], [2, 1, 1.5], [10, 16, 1], { mirror: true })],
+          children: [{ name: 'left_wing_tip', pivot: [12, 1, 1.5], boxes: [box([24, 16], [0, 1, 0], [8, 12, 1], { mirror: true })] }],
+        },
+      ],
+    },
+  ];
+}
+
+/** 旧蝙蝠的动作：飞的时候翅膀按 cos 扇、身子前后晃；倒挂时翅膀裹在身前 */
+function olderBatApply(c: Readonly<Record<string, number>>, p: Record<string, PartState>): void {
+  const age = c.age ?? 0;
+  let wing = Math.cos(age * 74.48451 * deg) * PI * 0.25;
+  let tip = wing * 0.5;
+  if ((c.resting ?? 0) >= 0.5) {
+    p.head!.rotation = [0, PI - (c.headYaw ?? 0) * deg, PI];
+    p.head!.position = [0, -2, 0];
+    p.body!.rotation[0] = PI;
+    p.right_wing!.position = [-3, 0, 3];
+    p.left_wing!.position = [3, 0, 3];
+    p.right_wing!.rotation[0] = p.left_wing!.rotation[0] = -0.15707964;
+    wing = -1.2566371;
+    tip = -1.7278761;
+  } else p.body!.rotation[0] = PI / 4 + Math.cos(age * 0.1) * 0.15;
+  p.right_wing!.rotation[1] = wing;
+  p.left_wing!.rotation[1] = -wing;
+  p.right_wing_tip!.rotation[1] = tip;
+  p.left_wing_tip!.rotation[1] = -tip;
 }
 
 /**
@@ -10373,11 +10480,18 @@ export const ALL_ENTITY_MODELS: Readonly<Record<string, EntityModelDef>> = {
   'minecraft:rabbit': {
     id: 'minecraft:rabbit',
     texSize: [64, 64],
-    variants: Object.fromEntries(['brown', 'white', 'black', 'white_splotched', 'gold', 'salt', 'toast', 'caerbannog'].map((k) => [k, `minecraft:entity/rabbit/rabbit_${k}`])),
+    variants: Object.fromEntries(RABBIT_KINDS.map((k) => [k, `minecraft:entity/rabbit/rabbit_${k}`])),
     space: { kind: 'entity' },
     parts: rabbitParts(),
     controls: { ...HEAD_CONTROLS, hop: 0, tilt: 0 },
     apply: rabbitApply,
+    older: {
+      texSize: [64, 32],
+      variants: Object.fromEntries(RABBIT_KINDS.map((k) => [k, `minecraft:entity/rabbit/${k}`])),
+      space: { kind: 'entity', scale: 0.6 },
+      parts: olderRabbitParts(),
+      apply: olderRabbitApply,
+    },
   },
   // 狐狸（FoxRenderer、AdultFoxModel）：红狐、雪狐；睡着时游戏换成 *_sleep 的贴图（闭眼），这里是变种 red_sleeping、snow_sleeping，配 pose 2 用
   'minecraft:fox': {
@@ -10478,6 +10592,15 @@ export const ALL_ENTITY_MODELS: Readonly<Record<string, EntityModelDef>> = {
       const resting = (c.resting ?? 0) >= 0.5;
       if (resting) p.head!.rotation[1] = (c.headYaw ?? 0) * deg;
       applyKeyframes(resting ? BAT_RESTING : BAT_FLYING, (c.age ?? 0) / 20, p);
+    },
+    older: {
+      opaqueAt: [1.5 / 32, 12.5 / 32],
+      texSize: [64, 64],
+      variants: { default: 'minecraft:entity/bat/bat' },
+      space: { kind: 'entity', scale: 0.35 },
+      parts: olderBatParts(),
+      apply: olderBatApply,
+      rootPose: (c) => [{ t: [0, (c.resting ?? 0) >= 0.5 ? -0.1 : Math.cos((c.age ?? 0) * 0.3) * 0.1, 0] }],
     },
   },
   // 鳕鱼（CodRenderer、CodModel）：贴图 fish/cod；尾鳍 yRot = −amp·0.45·sin(0.6·age)（离开水时 amp 1.5），整体摆动和侧躺在 fishRootPose

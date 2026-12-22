@@ -77,7 +77,15 @@ export async function launchApp(userDataDir: string, extraEnv: Record<string, st
   if (!opts.firstRun) seedSettings(userDataDir);
   const app = await electron.launch({ executablePath: ELECTRON_PATH, args: [DESKTOP_DIR, ...(opts.args ?? [])], env, cwd: DESKTOP_DIR });
   const page = await app.firstWindow();
-  await page.waitForSelector(opts.waitFor ?? '[data-testid="topbar"]');
+  const waitFor = opts.waitFor ?? '[data-testid="topbar"]';
+  try {
+    await page.waitForSelector(waitFor);
+  } catch (error) {
+    // 照样失败，但写清楚页面上是什么（说明页、错误页还是空白），并关掉应用：调用者还没拿到它，关不了
+    const seen = await page.evaluate(() => document.body.innerText.trim().slice(0, 300)).catch((e: unknown) => `读不到页面：${String(e)}`);
+    await app.close().catch(() => undefined);
+    throw new Error(`应用启动后没有等到 ${waitFor}，页面上是：${seen || '（空白）'}`, { cause: error });
+  }
   await adaptToRenderer(page);
   return { app, page };
 }
