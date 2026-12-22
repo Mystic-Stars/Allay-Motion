@@ -25,7 +25,11 @@ function serve(port: MessagePortMain) {
 
 try {
   gl = openGL();
-  parentPort.on('message', ({ ports }) => { if (ports[0]) serve(ports[0]); });
+  parentPort.on('message', ({ data, ports }) => {
+    if (!ports[0]) return;
+    serve(ports[0]);
+    parentPort.postMessage({ type: 'serving', id: data as number });
+  });
   parentPort.postMessage({ type: 'ready', renderer: `${gl.renderer} (${gl.vendor})` });
 } catch (error) {
   parentPort.postMessage({ type: 'unavailable', reason: String(error instanceof Error ? error.message : error).slice(0, 1024) });

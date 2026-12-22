@@ -7,6 +7,7 @@ import type { Logger } from './logger';
 const messageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ready'), renderer: z.string().max(1024) }),
   z.strictObject({ type: z.literal('unavailable'), reason: z.string().max(1024) }),
+  z.strictObject({ type: z.literal('serving'), id: z.int() }),
   z.strictObject({ type: z.literal('idle') }),
 ]);
 const START_TIMEOUT_MS = 30_000;
@@ -15,6 +16,9 @@ const IDLE_MS = 60_000;
 export class GlHost {
   private host?: Promise<UtilityProcess>;
   private child?: UtilityProcess;
+  private seq = 0;
+  /** 等进程接下端口的调用 */
+  private readonly waiting = new Map<number, (error?: Error) => void>();
   private idle?: ReturnType<typeof setTimeout>;
   constructor(private readonly log: Logger) {}
 
@@ -25,7 +29,21 @@ export class GlHost {
     const child = await (this.host ??= this.start());
     clearTimeout(this.idle);
     const { port1, port2 } = new MessageChannelMain();
-    child.postMessage(null, [port1]);
+    const id = ++this.seq;
+    await new Promise<void>((resolve, reject) => {
+      // 卡死的进程（着色器死循环等）不会应答：结束它，下次另开一个
+      const timer = setTimeout(() => {
+        if (this.child === child) this.stop();
+        done(new Error('the OpenGL process is not responding'));
+      }, START_TIMEOUT_MS);
+      const done = (error?: Error) => {
+        clearTimeout(timer);
+        this.waiting.delete(id);
+        if (error) reject(error); else resolve();
+      };
+      this.waiting.set(id, done);
+      child.postMessage(id, [port1]);
+    });
     return port2;
   }
   private start(): Promise<UtilityProcess> {
@@ -48,6 +66,8 @@ export class GlHost {
         } else if (message?.type === 'unavailable') {
           this.log.warn('gl-host', 'unavailable', { reason: message.reason });
           fail(message.reason);
+        } else if (message?.type === 'serving') {
+          this.waiting.get(message.id)?.();
         } else if (message?.type === 'idle') {
           clearTimeout(this.idle);
           this.idle = setTimeout(() => { if (this.child === child) this.stop(); }, IDLE_MS);
@@ -56,6 +76,7 @@ export class GlHost {
       child.once('exit', (code) => {
         this.log.info('gl-host', 'exited', { code });
         fail('the OpenGL process exited');
+        for (const done of [...this.waiting.values()]) done(new Error('the OpenGL process exited'));
       });
     });
   }

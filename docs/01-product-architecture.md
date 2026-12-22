@@ -124,11 +124,13 @@ docs/
  ├ 窗口、对话框、文件关联                                     ├ 预览引擎 Worker（常驻，画到预览画布）
  ├ 资源层：内置目录、zip、文件夹、游戏 jar                    ├ 导出引擎 Worker（导出时创建）
  ├ 工程、预设、模板、设置的读写                               ├ 杂务引擎 Worker（缩略图、模板试运行）
+ ├ OpenGL 渲染进程（utilityProcess，用到时才开）               │
  └ FFmpeg 子进程（stdin 接收原始帧）                          └ Web Audio（预览播放、离线混音）
 ```
 
 - 模板代码只在引擎 Worker 里运行。
 - 贴图等资源由主线程向主进程要，再交给 Worker。Worker 自己不能读任何东西。
+- OpenGL 渲染进程只画 WebGL2 画不了的光影包（`02-engine.md` 2.13）。每个引擎 Worker 经主进程要一条私有端口，之后直接和它收发，每条消息两端都用 zod 校验。这个进程的代码不联网、不读写文件；崩溃或卡死只影响光影，画面退回普通渲染。端口过不了 `contextBridge`，由 preload 用同源的 `window.postMessage` 转交，页面仍只有 `window.allay` 一个接口。
 - 导出的像素从 Worker 零拷贝传到主线程，再经 IPC 到主进程，写进 FFmpeg 的 stdin。
 - 窗口设 `backgroundThrottling: false`，保证最小化时导出照常进行。
 
