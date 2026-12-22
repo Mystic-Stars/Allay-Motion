@@ -5,7 +5,7 @@
 import { frameCount } from '@allay/engine/frames';
 import { loadShader } from '../../engine-host/shaders';
 import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type OutputSettings, type ParamValues } from '@allay/template-sdk';
-import type { ExportFailure, ExportPreset } from '../../../shared/export';
+import type { ExportFailure, ExportPreset, ExportStepResult } from '../../../shared/export';
 import { EngineHost, EngineUnresponsiveError } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { TemplateSource } from '../../templates/catalog';
@@ -112,6 +112,14 @@ async function loadForExport(host: EngineHost, req: Pick<ExportRequest, 'shader'
   return loaded;
 }
 
+/**
+ * 同时在路上的 writeFrame 最多几个。1080p 一帧 8 MB，跨进程传一趟就要十几毫秒，比渲染和写 FFmpeg 都慢；
+ * 等回执再渲染、再传下一帧时，几边轮流空等。主进程按到达顺序写（export-job.ts）。
+ */
+export const WRITES_IN_FLIGHT = 3;
+
+type WriteOutcome = { frame: number; step: ExportStepResult } | { frame: number; thrown: unknown };
+
 export class ExportRun {
   private canceled = false;
   private resolveCanceled!: () => void;
@@ -193,24 +201,34 @@ export class ExportRun {
       eta.mark(performance.now());
       let cutMinAlpha: number | null = null;
       this.onProgress({ stage: 'rendering', written: 0, total, etaSeconds: null });
-      for (let i = 0; i < total; i++) {
-        frame = i;
-        const pixels = await host.renderFrame(i, quality, opaque);
+      const jobId = start.job.jobId;
+      // 队头是最早发出、还没确认的一帧。结果不论成败都兑现，免得排在后面的失败没人接
+      const writes: Promise<WriteOutcome>[] = [];
+      for (let i = 0; i < total || writes.length > 0; i++) {
+        if (i < total) {
+          frame = i;
+          const pixels = await host.renderFrame(i, quality, opaque);
+          if (this.canceled) return { kind: 'canceled' };
+          if (i === cutFrame && !opaque) cutMinAlpha = minAlpha(pixels);
+          writes.push(window.allay.export.writeFrame(jobId, pixels).then((step) => ({ frame: i, step }), (thrown: unknown) => ({ frame: i, thrown })));
+          if (writes.length < WRITES_IN_FLIGHT) continue;
+        }
+        const wrote = await writes.shift()!;
         if (this.canceled) return { kind: 'canceled' };
-        if (i === cutFrame && !opaque) cutMinAlpha = minAlpha(pixels);
-        const step = await window.allay.export.writeFrame(start.job.jobId, pixels);
-        if (!step.ok) return { kind: 'failed', error: step.error, frame: i };
+        frame = wrote.frame;
+        if ('thrown' in wrote) throw wrote.thrown;
+        if (!wrote.step.ok) return { kind: 'failed', error: wrote.step.error, frame };
+        const written = frame + 1;
         eta.mark(performance.now());
-        this.onProgress({ stage: 'rendering', written: i + 1, total, etaSeconds: eta.eta(total - i - 1) });
-        if (exportGate) await Promise.race([exportGate(i + 1), this.canceledSignal]);
+        this.onProgress({ stage: 'rendering', written, total, etaSeconds: eta.eta(total - written) });
+        if (exportGate) await Promise.race([exportGate(written), this.canceledSignal]);
         if (this.canceled) return { kind: 'canceled' };
       }
       frame = null;
 
       // 4. 封装
       this.onProgress({ stage: 'muxing', written: total, total, etaSeconds: 0 });
-      const done = await window.allay.export.finish(start.job.jobId);
-      const jobId = start.job.jobId;
+      const done = await window.allay.export.finish(jobId);
       this.jobId = null;
       if (!done.ok) return { kind: 'failed', error: done.error, frame: null };
       return {

@@ -182,4 +182,24 @@ describe('导出任务的命令', () => {
     expect(snap.error!.detail).toContain('boom');
     expect(calls.canceled).toEqual([JOB]);
   });
+
+  it('T-EXP-PIPE 写某一帧失败：几帧同时在路上时，报的仍是最先失败的那一帧，进度停在它前面', async () => {
+    let n = 0;
+    let inFlight = 0;
+    let most = 0;
+    const api = (globalThis as unknown as { window: { allay: { export: { writeFrame: unknown } } } }).window.allay.export;
+    api.writeFrame = async () => {
+      const i = n++;
+      most = Math.max(most, ++inFlight);
+      // 后发的先回来，也不能抢在前面报
+      await new Promise((r) => setTimeout(r, i === 7 ? 20 : 1));
+      inFlight--;
+      if (i > 7) throw new Error('job is gone');
+      return i === 7 ? { ok: false, error: { code: 'disk-full', detail: 'full' } } : { ok: true };
+    };
+    const { taskId } = (await dispatch('exportTask.start')) as { taskId: string };
+    await waitFor(() => tasks.getExportTask(taskId)?.status === 'failed');
+    expect(tasks.getExportTask(taskId)).toMatchObject({ written: 7, error: { code: 'disk-full', frame: 7 } });
+    expect(most).toBe(3);
+  });
 });
