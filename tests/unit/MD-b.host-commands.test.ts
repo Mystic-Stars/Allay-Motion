@@ -1,7 +1,7 @@
 // H11：主进程到界面的命令通道（docs/code-editing-and-mcp-plan.md H11）。两端都按 schema 校验：
 // 主进程一侧（HostCommandChannel）只认自己发出去的 requestId、格式对的结果；界面一侧先校验请求，再经 dispatch 执行。
 import { describe, expect, it, vi } from 'vitest';
-import { HostCommandChannel } from '../../apps/desktop/src/main/host-commands';
+import { HostCommandChannel, OversizedResultError } from '../../apps/desktop/src/main/host-commands';
 import type { Logger } from '../../apps/desktop/src/main/logger';
 import { handleHostCommand } from '../../apps/desktop/src/renderer/app/mainCommands';
 import { registerCommand } from '../../apps/desktop/src/renderer/app/registry';
@@ -33,7 +33,10 @@ describe('H11 主进程一侧', () => {
     const output = 'x'.repeat(MAX_HOST_COMMAND_JSON);
     const small = ch.run('a');
     const large = ch.run('b', undefined, { maxOutputChars: MAX_HOST_COMMAND_OUTPUT });
-    for (const { requestId } of sent) ch.receive({ requestId, ok: true, output });
+    const [a, b] = sent;
+    expect(() => ch.receive({ requestId: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', ok: true, output })).toThrow(OversizedResultError);
+    expect(() => ch.receive({ requestId: a!.requestId, ok: true, output })).toThrow(OversizedResultError);
+    expect(ch.receive({ requestId: b!.requestId, ok: true, output })).toBe(true);
     await expect(small).resolves.toMatchObject({ ok: false, error: 'invalid-output' });
     await expect(large).resolves.toEqual({ ok: true, output });
     expect(HostCommandResultSchema.safeParse({ requestId: sent[0]!.requestId, ok: true, output: 'x'.repeat(MAX_HOST_COMMAND_OUTPUT) }).success).toBe(false);
