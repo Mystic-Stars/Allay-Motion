@@ -88,9 +88,9 @@ export const isKeyed = <T extends { keys: readonly unknown[] }>(track: number | 
 export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
 /**
  * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、云量、云的平移、
- * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
+ * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
-export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'exposure', 'warmth', 'vignette'] as const;
+export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'exposure', 'warmth', 'vignette'] as const;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
 export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
@@ -99,7 +99,7 @@ export const PROP_DEFAULTS: Record<AnimProp, number> = {
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
   emission: 0, intensity: 1, colorMix: 0,
-  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, exposure: 0, warmth: 0, vignette: 0,
+  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, exposure: 0, warmth: 0, vignette: 0,
 };
 
 const PropsSchema = z
@@ -235,6 +235,10 @@ export const SceneLookSchema = z.strictObject({
     /** 太阳盘的半径（度，0 是不画）、周围的光晕 */
     sunSize: finite.min(0).max(45).default(1.5),
     sunGlow: finite.min(0).max(4).default(0.6),
+    /** 太阳那一侧换成的颜色；不写时只有光晕。glowSize 是范围，curve 越大地平线的颜色伸得越高 */
+    glowColor: hex.optional(),
+    glowSize: finite.min(0).max(1).default(0.5),
+    curve: finite.min(0.1).max(4).default(0.55),
     /** soft 是拉长的薄云，blocky 是方块云；cloudSpeed 是每秒飘多少（0.01 是慢慢飘） */
     cloudStyle: z.enum(['soft', 'blocky']).default('soft'),
     cloudColor: hex.default('#FFFFFF'),
@@ -263,6 +267,10 @@ export const SceneLookSchema = z.strictObject({
     drift: z.strictObject({ x: finite.min(-10_000).max(10_000), y: finite.min(-10_000).max(10_000), z: finite.min(-10_000).max(10_000) }).default({ x: 12, y: 8, z: 0 }),
     seed: z.int().min(0).max(2 ** 31 - 1).default(1),
   }).optional(),
+  /** 环境光遮蔽：radius 是多远以内的东西算挡住；边缘亮边：width 是亮边的宽度；高光：盔甲、金属和附魔物品 */
+  ao: z.strictObject({ radius: finite.min(1).max(10_000).default(60) }).optional(),
+  edge: z.strictObject({ width: finite.min(0.1).max(200).default(3) }).optional(),
+  shine: z.strictObject({}).optional(),
   /** soft 压住过亮的高光，clip 直接截断 */
   tone: z.enum(['soft', 'clip']).default('soft'),
 });

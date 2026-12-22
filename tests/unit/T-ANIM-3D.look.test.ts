@@ -44,6 +44,15 @@ describe('T-ANIM-3D-LOOK 格式', () => {
     expect(LOOK_LIMITS.motes).toBe(600);
   });
 
+  it('遮蔽、亮边、高光不写就是关：不列属性，也不交给引擎', async () => {
+    const d = make([scene({ look: { sky: {} }, props: { ao: 2, edge: 2, shine: 2 } })], { camera: lens });
+    expect(shownProps(d.layers[0]!)).not.toContain('ao');
+    const run = await runAnimation(d);
+    run.instance.update(0);
+    for (const k of ['occlusion', 'edge', 'shine']) expect(run.compositions[0]!.look).not.toHaveProperty(k);
+    expect(run.compositions[0]!.look!.sky).not.toHaveProperty('glowColor');
+  });
+
   it('没有画面处理的文档存盘时不多出字段', () => {
     expect(serializeAnimation(make([scene()]))).not.toContain('look');
   });
@@ -60,13 +69,14 @@ describe('T-ANIM-3D-LOOK 格式', () => {
 describe('T-ANIM-3D-LOOK 运行时', () => {
   it('每一帧交给引擎的值按关键帧来，乱序求值相同；没有 look 的场景不调用 setLook', async () => {
     const d = make([scene({
-      look: { sky: { top: '#000000', topTo: '#FFFFFF', cloudSpeed: 0.1 }, fog: {}, bloom: {}, motes: {} },
-      props: { skyMix: { keys: [{ t: 0, v: 0 }, { t: 1, v: 1 }] }, exposure: { keys: [{ t: 0, v: -1 }, { t: 1, v: 1 }] }, fog: 0.3 },
+      look: { sky: { top: '#000000', topTo: '#FFFFFF', cloudSpeed: 0.1, glowColor: '#FFCF8A' }, fog: {}, bloom: {}, motes: {}, ao: {}, edge: { width: 5 }, shine: {} },
+      props: { skyMix: { keys: [{ t: 0, v: 0 }, { t: 1, v: 1 }] }, exposure: { keys: [{ t: 0, v: -1 }, { t: 1, v: 1 }] }, fog: 0.3, ao: { keys: [{ t: 0, v: 0 }, { t: 1, v: 2 }] } },
     })], { camera: lens });
     const run = await runAnimation(d);
     run.instance.update(0.5);
     const look = structuredClone(run.compositions[0]!.look!);
-    expect(look).toMatchObject({ time: 0.5, exposure: 0, sky: { top: 0x808080, opacity: 1, clouds: PROP_DEFAULTS.clouds, cloudShift: [0.05, 0] }, fog: { amount: 0.3, near: 600 }, bloom: { strength: PROP_DEFAULTS.bloom }, motes: { brightness: PROP_DEFAULTS.motes, count: 200 }, tone: 'soft' });
+    expect(look).toMatchObject({ time: 0.5, exposure: 0, sky: { top: 0x808080, opacity: 1, clouds: PROP_DEFAULTS.clouds, cloudShift: [0.05, 0] }, fog: { amount: 0.3, near: 600 }, bloom: { strength: PROP_DEFAULTS.bloom }, motes: { brightness: PROP_DEFAULTS.motes, count: 200 }, occlusion: { strength: 1, radius: 60 }, edge: { strength: 1, width: 5 }, shine: 1, tone: 'soft' });
+    expect(look.sky).toMatchObject({ glowColor: 0xffcf8a, glowSize: 0.5, curve: 0.55 });
     // 不写雾的颜色：跟着天空，由引擎取
     expect(look.fog).not.toHaveProperty('color');
     expect(look.focus).toBeUndefined();

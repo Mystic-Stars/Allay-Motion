@@ -1,4 +1,4 @@
-// 检查器里三维场景的画面处理（docs/animation-editor.md 12.8、12.9）：灯光预设、天空、雾、景深、泛光、微粒。
+// 检查器里三维场景的画面处理（docs/animation-editor.md 12.8、12.9）：灯光预设、天空、雾、景深、泛光、微粒、遮蔽、亮边、高光。
 // 能做关键帧的数值（浓淡、曝光、光圈……）在“属性”里，这里只放开关、颜色和尺寸。
 import { BooleanField, ColorField, EnumField, ScrubNumberField } from '@allay/ui/editor';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
@@ -13,7 +13,7 @@ import { patchLayer, Row } from './InspectorFields';
 
 /** 没选对焦目标。图层 id 里不会有下划线 */
 const ORIGIN = '__origin__';
-type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine';
 
 export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
@@ -75,6 +75,7 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
               {color('top', sky.top, (top) => patch('sky', { top }))}
               {color('horizon', sky.horizon, (horizon) => patch('sky', { horizon }))}
               {color('ground', sky.ground, (ground) => patch('sky', { ground }))}
+              {number('curve', sky.curve, { min: 0.1, max: 4, step: 0.01 }, (curve) => patch('sky', { curve }))}
               <Row label={label('second')}>
                 <Switch
                   checked={second}
@@ -95,6 +96,23 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
               )}
               {number('sunSize', sky.sunSize, { min: 0, max: 45, step: 0.1 }, (sunSize) => patch('sky', { sunSize }))}
               {number('sunGlow', sky.sunGlow, { min: 0, max: 4, step: 0.05 }, (sunGlow) => patch('sky', { sunGlow }))}
+              <Row label={label('sunSide')}>
+                <Switch
+                  checked={sky.glowColor !== undefined}
+                  aria-label={label('sunSide')}
+                  data-testid="anim-look-sunSide"
+                  onCheckedChange={(on) => {
+                    const { glowColor: _c, ...rest } = sky;
+                    save({ ...look, sky: on ? { ...rest, glowColor: '#FFCF8A' } : rest });
+                  }}
+                />
+              </Row>
+              {sky.glowColor !== undefined && (
+                <>
+                  {color('glowColor', sky.glowColor, (glowColor) => patch('sky', { glowColor }))}
+                  {number('glowSize', sky.glowSize, { min: 0, max: 1, step: 0.01 }, (glowSize) => patch('sky', { glowSize }))}
+                </>
+              )}
               <Row label={label('cloudStyle')}>
                 <EnumField value={sky.cloudStyle} label={label('cloudStyle')} testId="anim-look-cloudStyle" options={(['soft', 'blocky'] as const).map((v) => ({ value: v, label: label(`cloudStyles.${v}`) }))} onChange={(v) => patch('sky', { cloudStyle: v === 'blocky' ? 'blocky' : 'soft' })} />
               </Row>
@@ -148,6 +166,9 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
               {color('color', look.motes.color, (v) => patch('motes', { color: v }))}
             </>
           ))}
+          {part('ao', look.ao && number('aoRadius', look.ao.radius, { min: 1, max: 10_000, step: 1 }, (radius) => patch('ao', { radius })))}
+          {part('edge', look.edge && number('edgeWidth', look.edge.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('edge', { width })))}
+          {part('shine', null)}
           <Row label={label('tone')}>
             <BooleanField value={look.tone === 'soft'} label={label('tone')} testId="anim-look-tone" onChange={(on) => save({ ...look, tone: on ? 'soft' : 'clip' })} />
           </Row>
