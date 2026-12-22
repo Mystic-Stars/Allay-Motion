@@ -1,4 +1,5 @@
 // 工程只记选择。文件内容只走宿主协议，不进入模板的运行时契约。
+import { MAX_DURATION_SECONDS } from './limits';
 import { z } from 'zod';
 
 const MiB = 1024 * 1024;
@@ -31,7 +32,7 @@ export const shaderPackDataSchema = z.strictObject({
 export type ShaderPackData = z.infer<typeof shaderPackDataSchema>;
 
 const axis = z.number().min(-1e6).max(1e6);
-const seconds = z.number().min(0).max(30);
+const seconds = z.number().min(0).max(MAX_DURATION_SECONDS);
 export const shaderSceneSchema = z.strictObject({
   worldTime: z.strictObject({ start: z.int().min(0).max(23999), speed: z.number().min(-24000).max(24000) }).optional(),
   interval: z.strictObject({ from: seconds, to: seconds }).refine((i) => i.from <= i.to).optional(),
