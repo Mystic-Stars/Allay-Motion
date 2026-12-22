@@ -8,6 +8,7 @@
 import { FACES, positionHash, pickWeighted, type BakedBlock, type BakedQuad, type Face } from '@allay/assets';
 import * as THREE from 'three';
 import { FACE_SHADE, makeMaterial } from './blocks';
+import { registerLit } from './lighting';
 import { textureInfo, type TextureInfo } from './resources';
 
 export type RenderClass = 'opaque' | 'cutout' | 'translucent';
@@ -48,6 +49,8 @@ export interface PlanOptions {
   maxTriangles?: number;
   /** 某些格子自己的烘焙结果，代替调色板那一项（带方块实体数据的旗帜、陶罐：blockEntityCells） */
   cells?: ReadonlyMap<number, BakedBlock>;
+  /** 方块状态的发光等级（0–15）；给了时规划里带逐顶点的发光（带灯光的合成用） */
+  luminanceOf?(state: string): number;
 }
 
 /** 一组面（同一张贴图、同一种渲染类型）的顶点 */
@@ -61,6 +64,8 @@ export interface PlanGroup {
   colors: Float32Array;
   /** 每个顶点 1 个：方块序号（StructureMesh.setBlock 用，6.2） */
   blockIds: Float32Array;
+  /** 每个顶点 1 个：发光等级 ÷ 15。只在 PlanOptions.luminanceOf 给了时有 */
+  luminance?: Float32Array;
   quadCount: number;
 }
 
@@ -108,6 +113,7 @@ interface Builder {
   uv: Floats;
   col: Floats;
   ids: Floats;
+  lum: Floats | null;
   quads: number;
 }
 
@@ -148,6 +154,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
     return { baked: b, fullFaces: full, selfCull, hidden: hide.has(b.name) || b.parts.length === 0 };
   };
   const eff = baked.map(effective);
+  const glow = opts.luminanceOf ? grid.palette.map((s) => opts.luminanceOf!(s) / 15) : null;
   const cellEff = new Map<number, Effective | null>();
   const shared = new Map<BakedBlock, Effective | null>();
   for (const [cell, b] of opts.cells ?? []) {
@@ -193,7 +200,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
             const key = `${render}|${q.texture}`;
             let g = groups.get(key);
             if (!g) {
-              g = { texture: q.texture, render, pos: new Floats(), uv: new Floats(), col: new Floats(), ids: new Floats(64), quads: 0 };
+              g = { texture: q.texture, render, pos: new Floats(), uv: new Floats(), col: new Floats(), ids: new Floats(64), lum: glow ? new Floats(64) : null, quads: 0 };
               groups.set(key, g);
             }
             const k = q.shade && shading ? FACE_SHADE[q.dir] : 1;
@@ -204,6 +211,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
               g.uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
               g.col.push(c[0]!, c[1]!, c[2]!);
               g.ids.push(id);
+              g.lum?.push(glow![p]!);
             }
             g.quads++;
             triangles += 2;
@@ -218,7 +226,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
   const order: Record<RenderClass, number> = { opaque: 0, cutout: 1, translucent: 2 };
   const list = [...groups.values()].sort((a, b) => order[a.render] - order[b.render] || (a.texture < b.texture ? -1 : a.texture > b.texture ? 1 : 0));
   return {
-    groups: list.map((g) => ({ texture: g.texture, render: g.render, positions: g.pos.done(), uvs: g.uv.done(), colors: g.col.done(), blockIds: g.ids.done(), quadCount: g.quads })),
+    groups: list.map((g) => ({ texture: g.texture, render: g.render, positions: g.pos.done(), uvs: g.uv.done(), colors: g.col.done(), blockIds: g.ids.done(), ...(g.lum ? { luminance: g.lum.done() } : {}), quadCount: g.quads })),
     triangles,
     blockCount: blockCells.length,
     blockCells: Uint32Array.from(blockCells),
@@ -336,11 +344,13 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   const uv = new Float32Array(quads * 8);
   const col = new Float32Array(quads * 12);
   const ids = new Float32Array(quads * 4);
+  const lum = groups.some((g) => g.luminance) ? new Float32Array(quads * 4) : null;
   let o = 0;
   for (const g of groups) {
     pos.set(g.positions, o * 3);
     col.set(g.colors, o * 3);
     ids.set(g.blockIds, o);
+    if (lum && g.luminance) lum.set(g.luminance, o);
     for (let i = 0; i < g.quadCount * 4; i++) {
       const u = g.uvs[i * 2]!;
       const v = g.uvs[i * 2 + 1]!;
@@ -357,6 +367,7 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geom.setAttribute('blockId', new THREE.BufferAttribute(ids, 1));
+  if (lum) geom.setAttribute('luminance', new THREE.BufferAttribute(lum, 1));
   geom.setIndex(new THREE.BufferAttribute(index, 1));
   geom.computeBoundingSphere();
   return geom;
@@ -380,6 +391,8 @@ function sortTranslucent(mesh: THREE.Mesh): void {
   const inverse = new THREE.Matrix4();
   let lastKey = '';
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    // 画阴影贴图时不混合，顺序无所谓（lighting.ts）
+    if (camera.userData.shadowPass === true) return;
     inverse.copy(mesh.matrixWorld).invert();
     local.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse);
     const key = `${local.x},${local.y},${local.z}`;
@@ -442,6 +455,7 @@ export function buildStructureObject(plan: StructurePlan, textures: ReadonlyMap<
     // 半透明的面写深度：全透明的像素要丢掉，不然它挡住后画的、离得更远的面（旗帜的图案层按贴图 ID 分组画，
     // 后一层的透明处会盖掉前一层）。游戏的半透明着色器同样丢掉 alpha 很低的像素
     if (render === 'translucent') material.alphaTest = TRANSLUCENT_DISCARD;
+    if (geom.hasAttribute('luminance')) registerLit(material, { kind: 'surface', luminance: true });
     const mesh = new THREE.Mesh(geom, material);
     // 同一个结构里组的绘制顺序固定（renderOrder 按加入的顺序），透明队列不靠包围球排
     mesh.renderOrder = group.children.length;

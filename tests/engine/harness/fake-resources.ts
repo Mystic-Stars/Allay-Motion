@@ -124,6 +124,31 @@ const STRUCTURE_FILES: Record<string, unknown> = {
 };
 const readStructureJson: ReadJson = async (path) => STRUCTURE_FILES[path] ?? null;
 
+// 三维场景（tests/fixtures/templates/scene3d.js）：几种有花纹的整方块。荧石只借它的 ID（发光等级按 ID 认），贴图是下面现画的
+const SCENE_FILES: Record<string, unknown> = Object.fromEntries(
+  ['test:grass', 'test:brick', 'test:plank', 'test:leaf', 'minecraft:glowstone'].flatMap((id) => {
+    const [ns, name] = id.split(':');
+    return [
+      [`assets/${ns}/blockstates/${name}.json`, { variants: { '': { model: `${ns}:block/${name}` } } }],
+      [`assets/${ns}/models/block/${name}.json`, cubeModel(`test:scene/${name}`)],
+    ];
+  }),
+);
+// 有两种状态的方块：lit=true 是荧石的贴图，lit=false 是木板的（T-ANIM-3D-8 的方块状态）
+SCENE_FILES['assets/test/blockstates/lamp.json'] = { variants: { 'lit=false': { model: 'test:block/plank' }, 'lit=true': { model: 'minecraft:block/glowstone' } } };
+const readBlockJson: ReadJson = async (path) => SCENE_FILES[path] ?? readStructureJson(path);
+
+/** 三维场景的贴图：按坐标算出来的花纹 */
+function scenePixel(name: string, x: number, y: number): [number, number, number, number] {
+  const n = (Math.imul(x * 7 + y * 131 + 17, 2654435761) >>> 24) / 255;
+  const mul = (c: [number, number, number], k: number): [number, number, number, number] => [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k), 255];
+  if (name === 'grass') return mul([112, 160, 72], 0.86 + n * 0.28);
+  if (name === 'brick') return y % 4 === 3 || (x + (y >> 2) * 4) % 8 === 7 ? [178, 166, 152, 255] : mul([164, 82, 62], 0.88 + n * 0.24);
+  if (name === 'plank') return y % 4 === 3 ? [96, 68, 40, 255] : mul([170, 126, 76], 0.92 + n * 0.16);
+  if (name === 'leaf') return n < 0.28 ? [0, 0, 0, 0] : mul([70, 128, 52], 0.7 + n * 0.5);
+  return mul([255, 208, 120], 0.85 + n * 0.15);
+}
+
 /**
  * 收纳袋（原版 1.21.2 起，物品目录里没有，靠物品定义画）：收纳袋和 16 色收纳袋各一个平面物品定义，
  * 贴图走下面的纯色假贴图。用到收纳袋的内置模板（treasure-ring、vacant-sockets）在测试里照常画出来
@@ -185,8 +210,8 @@ export async function fakeResolveResource(kind: ResourceKind, id: string): Promi
   if (kind === 'structure') return fakeStructure(id);
   if (kind === 'item-model') return fakeItemModel(id);
   // 不在方块目录里的方块（docs/03-assets.md 3.7.2）：只有上面虚构的 test: 方块状态（原版 ID 照旧没有，别的测试不受影响）
-  if (kind === 'block-model' && id.startsWith('test:')) {
-    const baked = (await bakeBlockStates([id], readStructureJson)).blocks[0];
+  if (kind === 'block-model' && (id.startsWith('test:') || id === 'minecraft:glowstone')) {
+    const baked = (await bakeBlockStates([id], readBlockJson)).blocks[0];
     return baked && baked.fallback !== 'placeholder' ? { kind: 'block-model', data: baked } : null;
   }
   if (kind === 'font' && id === EMBEDDED_UNIFONT_RESOURCE_ID) return structuredClone(await embeddedUnifont());
@@ -212,6 +237,7 @@ export async function fakeResolveResource(kind: ResourceKind, id: string): Promi
   }
   if (kind !== 'texture') return null;
   if (id.includes('does_not_exist') || id.includes('missing') || missingTextures.has(id)) return null;
+  if (id.startsWith('test:scene/')) return { kind: 'rgba', width: 16, height: 16, data: image(16, 16, (x, y) => scenePixel(id.slice('test:scene/'.length), x, y)) };
   if (id === 'test:anim') {
     const data = image(16, 64, (_x, y) => [...ANIM_COLORS[y >> 4]!, 255]);
     return { kind: 'rgba', width: 16, height: 64, data, mcmeta: JSON.stringify({ animation: { frametime: 2 } }) };

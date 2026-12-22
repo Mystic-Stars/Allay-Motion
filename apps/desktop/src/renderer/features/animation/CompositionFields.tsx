@@ -2,6 +2,7 @@ import { Switch } from '@allay/ui/components/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useTranslation } from 'react-i18next';
 import { type AnimationDoc, type Layer } from '../../../shared/animation/schema';
+import { sceneOf } from '../../../shared/animation/scene3d';
 import { Row, patchLayer } from './InspectorFields';
 import { GroupClockFields } from './GroupClockFields';
 import { EffectFields } from './EffectFields';
@@ -12,13 +13,19 @@ export function CompositionFields({ doc, layer }: { doc: AnimationDoc; layer: La
   if (layer.type === 'group') return (
     <>
       <Row label={t('anim.composition.composite')}>
-        <Switch checked={!!layer.composite} aria-label={t('anim.composition.composite')} data-testid="anim-group-composite" onCheckedChange={(on) => patchLayer(layer.id, on ? { composite: true } : { composite: null, offset: null, length: null, remap: null })} />
+        <Switch checked={!!layer.composite} aria-label={t('anim.composition.composite')} data-testid="anim-group-composite" onCheckedChange={(on) => patchLayer(layer.id, on ? { composite: true } : { composite: null, scene3d: null, offset: null, length: null, remap: null })} />
       </Row>
+      {layer.composite && (
+        <Row label={t('anim.scene3d.name')}>
+          <Switch checked={!!layer.scene3d} aria-label={t('anim.scene3d.name')} data-testid="anim-group-scene3d" onCheckedChange={(on) => patchLayer(layer.id, { scene3d: on ? true : null })} />
+        </Row>
+      )}
+      {layer.scene3d && <p className="pb-1 text-xs leading-snug text-fg-subtle">{t(doc.camera.type === 'ortho' ? 'anim.scene3d.hintOrtho' : 'anim.scene3d.hint')}</p>}
       {layer.composite && <GroupClockFields doc={doc} layer={layer} />}
       {layer.composite && <EffectFields layer={layer} />}
     </>
   );
-  if (layer.type === 'null') return null;
+  if (layer.type === 'null' || layer.type === 'light' || sceneOf(doc, layer.id) !== null) return null;
   if (layer.type === 'adjust') return <EffectFields layer={layer} />;
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
   const container = (l: Layer) => {
@@ -29,7 +36,7 @@ export function CompositionFields({ doc, layer }: { doc: AnimationDoc; layer: La
     return undefined;
   };
   const options = doc.layers.filter((l) => {
-    if (l.type === 'group' || l.type === 'null' || l.type === 'adjust' || container(layer) !== container(l)) return false;
+    if (l.type === 'group' || l.type === 'null' || l.type === 'adjust' || l.type === 'light' || container(layer) !== container(l)) return false;
     for (let id: string | undefined = l.id; id; id = byId.get(id)?.matte?.source) if (id === layer.id) return false;
     return true;
   });

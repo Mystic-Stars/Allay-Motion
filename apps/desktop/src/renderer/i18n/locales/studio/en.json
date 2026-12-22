@@ -263,7 +263,8 @@
       "stepForward": "Next frame (→, Shift for 10)",
       "setKeysEase": "Set keyframe easing",
       "enterComposition": "Open composition",
-      "exitComposition": "Go to parent composition"
+      "exitComposition": "Go to parent composition",
+      "addScene": "Add 3D scene"
     },
     "history": {
       "new": "New animation",
@@ -302,7 +303,9 @@
       "line": "Line",
       "image": "Image",
       "adjust": "Adjustment",
-      "shape": "Shape"
+      "shape": "Shape",
+      "structure": "Structure",
+      "light": "Light"
     },
     "layers": {
       "splitSuffix": " (split)",
@@ -530,7 +533,10 @@
       "hue": "Hue",
       "saturation": "Saturation",
       "tint": "Tint",
-      "shadow": "Drop shadow"
+      "shadow": "Drop shadow",
+      "emission": "Emission",
+      "intensity": "Intensity",
+      "colorMix": "Color mix"
     },
     "timeline": {
       "region": "Animation timeline",
@@ -598,7 +604,9 @@
         "text": "Text",
         "color": "Color",
         "font": "Font",
-        "sound": "Sound"
+        "sound": "Sound",
+        "structure": "Structure",
+        "texture": "Texture"
       }
     },
     "sounds": {
@@ -736,6 +744,31 @@
       "addPoint": "Add point",
       "removePoint": "Remove point",
       "hint": "Select a point to remove it or add one after it. Double-click to switch between a corner and a smooth point. Alt-drag a point to create handles or a handle to move it independently. Open shapes need a stroke."
+    },
+    "scene3d": {
+      "name": "3D scene",
+      "hint": "Blocks, items, players, creatures and structures in a scene share one space: nearer things hide farther ones, and the lights in the scene light them. Without lights they keep their usual shading.",
+      "hintOrtho": "Nearer things in the scene hide farther ones, and the lights in the scene light them. To move a camera through it, switch the camera to Perspective under Whole animation.",
+      "kind": "Kind",
+      "kinds": {
+        "ambient": "Ambient light",
+        "directional": "Directional light",
+        "point": "Point light"
+      },
+      "colorTo": "Mix to",
+      "range": "Range",
+      "castShadow": "Cast shadows",
+      "shadowDistance": "Shadow distance",
+      "blockSize": "Block size",
+      "structureHint": "Structures you build or import stay on this computer. The project only remembers which one it uses, so import it again on another computer.",
+      "state": "Block state",
+      "stateInvalid": "Write it like facing=north, half=top, in lowercase",
+      "lightNeedsScene": "Lights only work inside a 3D scene. Add or select a 3D scene first.",
+      "lightHints": {
+        "ambient": "Lights the whole scene evenly.",
+        "directional": "Shines from one direction like the sun; straight down when not rotated. Only one per scene can cast shadows.",
+        "point": "Shines outward from the layer position up to its range. It casts no shadows."
+      }
     }
   },
   "cover": {

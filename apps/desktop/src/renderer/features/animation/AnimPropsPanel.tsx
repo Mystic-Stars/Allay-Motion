@@ -27,6 +27,7 @@ import {
   SoundField,
   SpatialAudioRow,
   SkinField,
+  StructureField,
   TextField,
   TextureField,
   type EasingValue,
@@ -63,6 +64,8 @@ import { propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields
 import { CompositionFields } from './CompositionFields';
 import { MaskSection } from './MaskSection';
 import { LinkFields } from './LinkFields';
+import { BlockStateRow, LightFields, StructureFields } from './SceneFields';
+import { blockPatch, formatStateProps, isScene, sceneOf } from '../../../shared/animation/scene3d';
 
 const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; max?: number }> = {
   ...Object.fromEntries(ROTATIONS.map((prop) => [prop, { step: 1, unit: '°' }])) as Record<typeof ROTATIONS[number], { step: number; unit: string }>,
@@ -85,6 +88,9 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   saturation: { step: 0.01, min: -1, max: 1 },
   tint: { step: 0.01, min: 0, max: 1 },
   shadow: { step: 0.01, min: 0, max: 1 },
+  emission: { step: 0.01, min: 0, max: 64 },
+  intensity: { step: 0.01, min: 0, max: 64 },
+  colorMix: { step: 0.01, min: 0, max: 1 },
 };
 
 function useDocs(): { doc: AnimationDoc; resolved: ResolvedDoc } | null {
@@ -207,6 +213,8 @@ function ParamDefault({ p }: { p: AnimParam }) {
       return <SkinField value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'sound':
       return <SoundField value={p.default} onChange={(v) => v && set(v)} label={label} testId={`anim-param-default-${p.key}`} />;
+    case 'structure':
+      return <StructureField value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
     case 'texture':
       // 参数的默认值只能是资源栈里的贴图（本机图片是用户在模板的属性面板里选的）
       return <TextureField value={p.default} onChange={set} label={label} testId={`anim-param-default-${p.key}`} />;
@@ -340,16 +348,18 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
   const field = (name: FieldName, value: unknown) => setBindable(doc, { kind: 'field', layer: layer.id, field: name }, value, () => set({ [name]: value }));
   const bind = (name: FieldName, label: string) => <BindButton doc={doc} target={{ kind: 'field', layer: layer.id, field: name }} label={`${layer.name} · ${label}`} />;
   const r = resolvedLayer;
+  const inScene = sceneOf(doc, layer.id) !== null;
   return (
-    <Group id="content" title={t('anim.props.content')} extra={t(`anim.layerTypes.${layer.type}`)}>
+    <Group id="content" title={t('anim.props.content')} extra={isScene(layer) ? t('anim.scene3d.name') : t(`anim.layerTypes.${layer.type}`)}>
       <Row label={t('anim.props.name')}>
         <TextField value={layer.name} maxLength={60} label={t('anim.props.name')} testId="anim-layer-name" onChange={(v) => v.trim() && set({ name: v.trim() })} />
       </Row>
       {r.type === 'block' && (
         <>
           <Row label={t('anim.layerTypes.block')} bind={bind('block', t('anim.layerTypes.block'))}>
-            <BlockPicker value={r.block} onChange={(v) => field('block', v)} label={t('anim.layerTypes.block')} testId="anim-layer-block" />
+            <BlockPicker value={r.block} onChange={(v) => setBindable(doc, { kind: 'field', layer: layer.id, field: 'block' }, v, () => set(blockPatch(layer, v)))} label={t('anim.layerTypes.block')} testId="anim-layer-block" />
           </Row>
+          {layer.type === 'block' && <BlockStateRow key={`${layer.id}.${formatStateProps(layer.state)}`} state={layer.state} set={set} />}
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
           </Row>
@@ -365,6 +375,8 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           </Row>
         </>
       )}
+      {r.type === 'structure' && <StructureFields resolved={r} field={field} bind={bind} />}
+      {r.type === 'light' && layer.type === 'light' && <LightFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
         <SkinField value={r.skin} onChange={(v) => field('skin', v)} label={t('anim.props.skin')} testId="anim-player-skin" />
       </Row>}
@@ -411,7 +423,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       )}
       {r.type === 'shape' && layer.type === 'shape' && <FreeShapeFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'image' && layer.type === 'image' && <ImageFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
-      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && (
+      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && r.type !== 'structure' && r.type !== 'light' && !inScene && (
         <Row label={t('anim.props.blend')}>
           <EnumField
             value={(layer as { blend?: string }).blend ?? 'normal'}
@@ -473,7 +485,7 @@ function CharsFields({ layer, set }: { layer: Extract<Layer, { type: 'text' }>; 
   );
 }
 
-type FieldName = Extract<BindTarget, { kind: 'field' }>['field'];
+export type FieldName = Extract<BindTarget, { kind: 'field' }>['field'];
 
 /**
  * 图片图层（docs/animation-editor.md 4.7）：从资源栈选贴图（原版贴图、GUI 精灵），或导入本机图片；
@@ -958,7 +970,7 @@ export function AnimPropsPanel() {
               </>}
               <Group id="transform" title={t('anim.props.transform')}>
                 {/* progress 只在图层有路径时有意义 */}
-                {shownProps(layer).filter((prop) => !isRoleProp(prop)).map((p) => (
+                {shownProps(layer, sceneOf(doc, layer.id) !== null).filter((prop) => !isRoleProp(prop)).map((p) => (
                   <PropRow key={`${layer.id}.${p}`} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={p} />
                 ))}
               </Group>

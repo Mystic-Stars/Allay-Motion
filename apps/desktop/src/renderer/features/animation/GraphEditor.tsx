@@ -50,6 +50,9 @@ const COLORS: Record<AnimProp, string> = {
   saturation: 'var(--cue)',
   tint: 'var(--stage-exit)',
   shadow: 'var(--amethyst)',
+  emission: 'var(--mark)',
+  intensity: 'var(--warning)',
+  colorMix: 'var(--cue)',
   ...Object.fromEntries(ROTATIONS.map((p) => [p, p.endsWith('X') ? 'var(--mark)' : p.endsWith('Y') ? 'var(--stage-enter)' : 'var(--danger)'])) as Record<typeof ROTATIONS[number], string>,
   stride: 'var(--primary-text)',
 };

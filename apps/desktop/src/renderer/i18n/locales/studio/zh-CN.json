@@ -262,7 +262,8 @@
       "stepForward": "下一帧（→，Shift 十帧）",
       "setKeysEase": "设置关键帧的缓动",
       "enterComposition": "进入子合成",
-      "exitComposition": "返回上一级合成"
+      "exitComposition": "返回上一级合成",
+      "addScene": "添加三维场景"
     },
     "history": {
       "new": "新建动画",
@@ -301,7 +302,9 @@
       "line": "线段",
       "image": "图片",
       "adjust": "调整层",
-      "shape": "形状"
+      "shape": "形状",
+      "structure": "结构",
+      "light": "灯光"
     },
     "layers": {
       "splitSuffix": " 后段",
@@ -528,7 +531,10 @@
       "hue": "色相",
       "saturation": "饱和度",
       "tint": "着色",
-      "shadow": "投影"
+      "shadow": "投影",
+      "emission": "自发光",
+      "intensity": "亮度",
+      "colorMix": "颜色过渡"
     },
     "timeline": {
       "region": "动画时间轴",
@@ -594,7 +600,9 @@
         "text": "文字",
         "color": "颜色",
         "font": "字体",
-        "sound": "音效"
+        "sound": "音效",
+        "structure": "结构",
+        "texture": "贴图"
       }
     },
     "sounds": {
@@ -728,6 +736,31 @@
       "addPoint": "加点",
       "removePoint": "删点",
       "hint": "选中点后可删除该点或在它后面加点。双击切换角点和平滑点。按住 Alt 拖点可拉出手柄，拖手柄可单独调整一侧。开放形状需打开描边。"
+    },
+    "scene3d": {
+      "name": "三维场景",
+      "hint": "场景里的方块、物品、玩家、生物和结构共用一个空间，按远近互相遮挡，由场景里的灯照亮。没有灯时保留原来的明暗。",
+      "hintOrtho": "场景里的东西按远近互相遮挡，由场景里的灯照亮。要让镜头在场景里移动，先在“整段动画”里把相机换成透视。",
+      "kind": "种类",
+      "kinds": {
+        "ambient": "环境光",
+        "directional": "平行光",
+        "point": "点光源"
+      },
+      "colorTo": "过渡到",
+      "range": "照射范围",
+      "castShadow": "投影子",
+      "shadowDistance": "影子距离",
+      "blockSize": "每格大小",
+      "structureHint": "在应用里搭的和导入的结构存在这台电脑上，工程只记下用的是哪一个，换电脑要重新导入。",
+      "state": "方块状态",
+      "stateInvalid": "写成 facing=north, half=top 这样，用英文小写",
+      "lightNeedsScene": "灯光只能放在三维场景里。先添加或选中一个三维场景。",
+      "lightHints": {
+        "ambient": "均匀照亮整个场景。",
+        "directional": "像太阳一样从同一个方向照过来，不转时从正上方往下照。一个场景里只能有一盏投影子。",
+        "point": "从图层的位置向四周照，到照射范围为止，不投影子。"
+      }
     }
   },
   "cover": {

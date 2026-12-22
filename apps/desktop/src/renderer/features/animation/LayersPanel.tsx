@@ -4,17 +4,18 @@
 // - 拖动排序：拖到两行之间是挪位置，拖到组那一行的中间是放进组里（成为它的子图层）。锁定的图层不能拖。
 // - 标题行右侧的 + 加图层；底部一行是成组、解组、复制、删除（与快捷键 Ctrl+G、Ctrl+Shift+G、Ctrl+D、Delete 同一组命令）。
 import { Button } from '@allay/ui/components/button';
-import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
+import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuSeparator, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { ScrollArea } from '@allay/ui/components/misc';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { BezierCurve, Crosshair, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
+import { BezierCurve, CastleTurret, Crosshair, CubeFocus, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
 import { ALIGNMENTS } from '../../../shared/animation/layer-edit';
 import { layerTree, type TreeEntry } from '../../../shared/animation/layers';
-import { LAYER_TYPES, type LayerType } from '../../../shared/animation/schema';
+import { isScene, sceneForNew } from '../../../shared/animation/scene3d';
+import { LAYER_TYPES, LIGHT_KINDS, SCENE_LAYER_TYPES, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
 import { trackPointer } from './pointer';
@@ -25,7 +26,9 @@ import { canParent } from './parenting';
 import { currentAnimation } from './source';
 import { PickWhip } from './PickWhip';
 
-export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
+export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, light: Lightbulb, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
+/** 三维场景是整组合成的一种，图标单独给 */
+export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : LAYER_ICONS[layer.type]);
 
 const ROW_H = 32;
 const INDENT = 14;
@@ -33,16 +36,32 @@ const INDENT = 14;
 
 export function LayersActions() {
   const { t } = useTranslation();
+  const doc = useEditDoc();
+  const inside = useAnimationUi((s) => s.inside);
+  const selected = useAnimationUi((s) => s.layer);
+  const inScene = !!doc && isScene(doc.layers.find((l) => l.id === inside));
+  const canLight = !!doc && sceneForNew(doc, 'light', inside, selected) !== null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.layers.add')} title={t('anim.layers.add')} data-testid="anim-add-layer" />}>
         <Plus size={ICON.md - 1} />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-44">
-        {LAYER_TYPES.map((type) => (
-          <DropdownMenuItem key={type} onClick={() => trigger('animAddLayer', { type })} data-testid={`anim-add-${type}`}>
+        {LAYER_TYPES.filter((type) => type !== 'light').map((type) => (
+          <DropdownMenuItem key={type} disabled={inScene && !SCENE_LAYER_TYPES.includes(type)} onClick={() => trigger('animAddLayer', { type })} data-testid={`anim-add-${type}`}>
             <DropdownMenuItemIcon icon={LAYER_ICONS[type]} />
             {t(`anim.layerTypes.${type}`)}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={inScene} onClick={() => trigger('animAddScene')} data-testid="anim-add-scene">
+          <DropdownMenuItemIcon icon={CubeFocus} />
+          {t('anim.scene3d.name')}
+        </DropdownMenuItem>
+        {LIGHT_KINDS.map((light) => (
+          <DropdownMenuItem key={light} disabled={!canLight} title={canLight ? undefined : t('anim.scene3d.lightNeedsScene')} onClick={() => trigger('animAddLayer', { type: 'light', light })} data-testid={`anim-add-light-${light}`}>
+            <DropdownMenuItemIcon icon={Lightbulb} />
+            {t(`anim.scene3d.kinds.${light}`)}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -90,7 +109,7 @@ function Row({ entry, order, onDragStart, dragging }: { entry: TreeEntry; order:
   const primary = active === layer.id;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(layer.name);
-  const LayerIcon = LAYER_ICONS[layer.type];
+  const LayerIcon = layerIcon(layer);
   const rename = () => {
     if (layer.locked || editing) return;
     setDraft(layer.name);
