@@ -27,6 +27,11 @@ import { payloadBuffers } from './payload-buffers';
 import { analyzeTemplateCode } from '../../shared/template-code';
 
 export const WATCHDOG_MS = { load: 10_000, previewFrame: 5_000, exportFrame: 30_000 } as const;
+/**
+ * 开着光影时各项时限至少这么长。cold：装载要编译几十个程序，第一次画到某种几何时驱动还会再编译一次，慢的显卡要几十秒；
+ * warm：画出过一帧以后，留够换场景时新增的几何再编译的时间，模板写出死循环时仍能较快发现
+ */
+export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as const;
 export type WatchdogTimeouts = { [K in keyof typeof WATCHDOG_MS]: number };
 
 /** 模板在时限内没有返回：Worker 已被终止 */
@@ -73,6 +78,7 @@ export class EngineHost {
   private readonly port: MessagePort;
   private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader'>>;
   private timeouts: WatchdogTimeouts;
+  private shaded: keyof typeof SHADER_WATCHDOG_MS = 'off';
   private deadError: EngineUnresponsiveError | EngineCrashedError | null = null;
   private released = false;
   private rejectDeath!: (error: Error) => void;
@@ -126,6 +132,10 @@ export class EngineHost {
   }
 
   /** 改看门狗时限，之后发起的调用生效（端到端测试在软件渲染下放宽用；产品不调用） */
+  private limit(kind: keyof WatchdogTimeouts): number {
+    return Math.max(this.timeouts[kind], SHADER_WATCHDOG_MS[this.shaded]);
+  }
+
   setTimeouts(timeouts: Partial<WatchdogTimeouts>): void {
     this.timeouts = { ...this.timeouts, ...timeouts };
   }
@@ -136,43 +146,45 @@ export class EngineHost {
    */
   async load(req: LoadRequest): Promise<LoadResult> {
     const rules = await analyzeTemplateCode(req.code);
-    const result = LoadResultSchema.parse(await this.call('load', this.timeouts.load, () => this.api.load(req)));
+    this.shaded = req.shader?.settings.enabled && req.shader.data ? 'cold' : 'off';
+    const result = LoadResultSchema.parse(await this.call('load', this.limit('load'), () => this.api.load(req)));
     return { ...result, diagnostics: rules };
   }
 
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null) {
-    return shaderIssueSchema.optional().parse(await this.call('setShader', this.timeouts.load, () => this.api.setShader(settings, data)));
+    this.shaded = settings.enabled ? 'cold' : 'off';
+    return shaderIssueSchema.optional().parse(await this.call('setShader', this.limit('load'), () => this.api.setShader(settings, data)));
   }
 
   async setParams(params: ParamValues): Promise<LoadResult> {
-    return LoadResultSchema.parse(await this.call('setParams', this.timeouts.load, () => this.api.setParams(params)));
+    return LoadResultSchema.parse(await this.call('setParams', this.limit('load'), () => this.api.setParams(params)));
   }
 
   async resize(width: number, height: number): Promise<void> {
-    await this.call('resize', this.timeouts.previewFrame, () => this.api.resize(width, height));
+    await this.call('resize', this.limit('previewFrame'), () => this.api.resize(width, height));
   }
 
   async render(t: number, quality?: FrameQuality): Promise<FrameStats> {
-    return FrameStatsSchema.parse(await this.call('render', this.timeouts.previewFrame, () => this.api.render(t, quality)));
+    return FrameStatsSchema.parse(await this.call('render', this.limit('previewFrame'), () => this.api.render(t, quality)));
   }
 
   /** 导出一帧：直通 alpha 的 RGBA8，第一行是顶部 */
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<Uint8Array<ArrayBuffer>> {
-    const buf = await this.call('renderFrame', this.timeouts.exportFrame, () => this.api.renderFrame(index, quality, opaque));
+    const buf = await this.call('renderFrame', this.limit('exportFrame'), () => this.api.renderFrame(index, quality, opaque));
     if (!(buf instanceof ArrayBuffer)) throw new EngineCrashedError('renderFrame returned no pixels');
     return new Uint8Array(buf);
   }
 
   /** 方块、物品的缩略图（杂务或导出引擎） */
   async renderThumbnail(req: ThumbRequest): Promise<ImageBitmap> {
-    const bitmap = await this.call('renderThumbnail', this.timeouts.exportFrame, () => this.api.renderThumbnail(req));
+    const bitmap = await this.call('renderThumbnail', this.limit('exportFrame'), () => this.api.renderThumbnail(req));
     if (!(bitmap instanceof ImageBitmap)) throw new EngineCrashedError('renderThumbnail returned no image');
     return bitmap;
   }
 
   /** 诊断与测试用：画一帧预览并读回画布像素（预乘 alpha） */
   async readPreview(t: number): Promise<Uint8Array<ArrayBuffer>> {
-    const buf = await this.call('readPreview', this.timeouts.previewFrame, () => this.api.readPreview(t));
+    const buf = await this.call('readPreview', this.limit('previewFrame'), () => this.api.readPreview(t));
     if (!(buf instanceof ArrayBuffer)) throw new EngineCrashedError('readPreview returned no pixels');
     return new Uint8Array(buf);
   }
@@ -182,7 +194,7 @@ export class EngineHost {
    * 杂务或导出引擎；时限按每帧的导出时限累计。
    */
   async checkDeterminism(probe: number, others: number[], quality: FrameQuality): Promise<TemplateDiagnostic | null> {
-    const budget = this.timeouts.exportFrame * (others.length + 2);
+    const budget = this.limit('exportFrame') * (others.length + 2);
     const result: unknown = await this.call('checkDeterminism', budget, async (): Promise<unknown> => this.api.checkDeterminism(probe, others, quality));
     return result === null ? null : TemplateDiagnosticSchema.parse(result);
   }
@@ -219,7 +231,9 @@ export class EngineHost {
     if (this.deadError) throw this.deadError;
     const timer = setTimeout(() => this.die(new EngineUnresponsiveError(operation, timeoutMs)), timeoutMs);
     try {
-      return await Promise.race([fn(), this.death]);
+      const result = await Promise.race([fn(), this.death]);
+      if (this.shaded === 'cold' && (operation === 'render' || operation === 'renderFrame' || operation === 'readPreview')) this.shaded = 'warm';
+      return result;
     } catch (error) {
       // Worker 交来的诊断是线程边界外的数据：不合 schema 就去掉（2.3 的校验约定）
       if (error && typeof error === 'object' && 'diagnostic' in error && !(error instanceof EngineUnresponsiveError)) {
