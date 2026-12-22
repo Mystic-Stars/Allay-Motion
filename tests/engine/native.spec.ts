@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { HostSession } from '../../packages/engine/src/shaders/session';
 import type { FrameRequest, HostReply } from '../../packages/template-sdk/src/index';
-import { nativeFixture } from '../fixtures/native-pack';
+import { conventionsFixture, nativeFixture } from '../fixtures/native-pack';
 
 // 在 Node 里直接开原生 OpenGL 4.6，走和独立进程相同的消息。只有 64 位 Windows 有这个后端。
 test.skip(process.platform !== 'win32' || process.arch !== 'x64', '原生 OpenGL 后端只在 64 位 Windows 上有');
@@ -25,7 +25,7 @@ function frame(seq: number, fresh = true): FrameRequest {
   };
 }
 
-test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、可读写图像、三维贴图、坏消息和重复渲染', async () => {
+test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、可读写图像、三维贴图、加载器的约定、坏消息和重复渲染', async () => {
   const { openGL } = await import('../../apps/desktop/src/gl-host/opengl');
   const replies: HostReply[] = [];
   const session = new HostSession(openGL(), { post: (message) => replies.push(message) });
@@ -50,6 +50,17 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
     expect(send(bad)).toMatchObject({ type: 'error', seq: 5, message: expect.stringContaining('index out of range') });
     expect(send({ ...frame(6), width: 1e9 })).toMatchObject({ type: 'error', seq: 6, message: expect.stringContaining('invalid request') });
     expect(send(frame(7))).toMatchObject({ type: 'pixels', seq: 7 });
+    // 换一个包：顶点坐标、提前翻转、同组贴图和全屏 tex 照加载器的约定
+    const conventions = conventionsFixture();
+    expect(send({ type: 'load', seq: 9, data: conventions, options: {}, width: SIZE, height: SIZE, images: [
+      ['texture.composite.colortex5', { blur: false, clamp: true, pixels: { target: 0x0de1, internal: 'RGBA8', width: 1, height: 1, depth: 1, format: 0x1908, type: 0x1401, data: conventions.textures['zero.dat'] } }],
+    ] })).toMatchObject({ type: 'ready' });
+    const wide = frame(10);
+    wide.geometries[0]!.attributes[0]!.array = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
+    const checked = send(wide);
+    if (checked?.type !== 'pixels') throw new Error(JSON.stringify(checked));
+    const v = new Uint32Array(checked.data.buffer, checked.data.byteOffset)[32 * SIZE + 32]!;
+    expect([v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023]).toEqual([1023, 1023, 1023]);
     session.receive({ type: 'reset' });
     expect(send({ ...frame(8), geometries: [] })).toMatchObject({ type: 'error', seq: 8, message: expect.stringContaining('unknown geometry') });
   } finally { session.dispose(); }

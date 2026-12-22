@@ -18,6 +18,22 @@ export function colorIndex(name: string) {
 const sourceOf = (p: Program) => [p.vertex, p.fragment, p.geometry, p.tessControl, p.tessEval, ...(p.compute ?? []).map((c) => c.source)].join('\n');
 export function outputs(pass: Program) { return pass.computeOnly ? [] : pass.targets.length ? pass.targets : [0]; }
 
+/**
+ * 一遍后处理之后要翻转的缓冲，照 Iris 的规则：写过的缓冲默认翻一次，flip.<程序>.<缓冲>=false 时不翻；
+ * =true 时无论写没写都再翻一次。stage 可以是 `deferred_pre` 这样的名字，指整组开始之前，那里没有写过的缓冲。
+ */
+export function flips(pack: Pack, stage: string, drawn: readonly number[] = []): number[] {
+  const shadow = stage.startsWith('shadow');
+  const explicit = new Map<number, boolean>();
+  for (const [key, value] of Object.entries(pack.config.properties)) {
+    if (!key.startsWith(`flip.${stage}.`)) continue;
+    const name = key.slice(stage.length + 6);
+    const i = shadow && /^shadowcolor\d$/.test(name) ? Number(name.slice(11)) : colorIndex(name);
+    if (i >= 0) explicit.set(i, value === 'true');
+  }
+  return [...drawn.filter((i) => explicit.get(i) !== false), ...[...explicit].filter(([, on]) => on).map(([i]) => i)];
+}
+
 /** 一个子帧内读写分离。下一子帧重置全部槽位和交换方向，包含 Clear=false 的历史目标。 */
 export class Targets {
   readonly coverage: Image;
@@ -56,8 +72,8 @@ export class Targets {
     const shadowSize = pack.programs.has('shadow') ? Number(constants.shadowMapResolution ?? 1024) : 1;
     this.shadow = [dev.image(shadowSize, shadowSize, 'DEPTH')];
     if (/\b(?:shadowtex1(?:HW)?|watershadow)\b/.test(sources)) this.shadow.push(dev.image(shadowSize, shadowSize, 'DEPTH'));
-    const shadowPost = new Set(pack.shadowcomp.flatMap(outputs));
-    const shadowTargets = new Set([0, ...shadowPost, ...(pack.programs.get('shadow')?.targets ?? [])]);
+    const shadowPost = new Set([...pack.shadowcomp.flatMap(outputs), ...['shadowcomp_pre', ...pack.shadowcomp.map((p) => p.name)].flatMap((stage) => flips(pack, stage))]);
+    const shadowTargets = new Set([0, ...shadowPost, ...[...pack.programs.values()].filter((p) => /^shadow(?:_|$)/.test(p.name)).flatMap((p) => p.targets)]);
     for (let i = 1; i < shadowLimit; i++) if (new RegExp(`\\bshadowcolor(?:img)?${i}\\b`).test(sources)) shadowTargets.add(i);
     for (const i of shadowTargets) {
       if (i >= shadowLimit) throw new Error(`Unsupported shadowcolor${i}`);
@@ -70,6 +86,7 @@ export class Targets {
       if (pass.name === 'final' || pass.name.startsWith('shadow')) continue;
       for (const i of outputs(pass)) { targets.add(i); if (pass.fullscreen) doubled.add(i); }
     }
+    for (const stage of ['begin_pre', 'prepare_pre', 'deferred_pre', 'composite_pre', ...[...pack.programs.keys()].filter((name) => !name.startsWith('shadow'))]) for (const i of flips(pack, stage)) { targets.add(i); doubled.add(i); }
     if (isNative(gl)) for (let i = 0; i < 16; i++) if (new RegExp(`\\b(?:colorimg${i}|${targetNames(i).join('|')})\\b`).test(sources)) targets.add(i);
     for (const i of targets) {
       const names = targetNames(i);
