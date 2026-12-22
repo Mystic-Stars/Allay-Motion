@@ -153,7 +153,7 @@ export interface EditorHost {
 |---|---|---|
 | H-CODE-SCOPE | P0（模板开发模式）是否纳入这次交付。它在 `docs/08-milestones.md` 里原是“之后的方向”第 1 条，不在 v1 范围内 | **已确认纳入**（用户 2026-11-13 答复“纳入”），排在 M7 之后、M8 之前 |
 | H-CODE-EDITOR | 是否做 P1 内嵌编辑器 | **已决定做**（用户 2026-11-15 的反馈清单：“允许直接在软件里纯代码编辑模板和动画”）。默认随开发模式开启 |
-| ★ H-MCP | 是否允许真实客户端、工程数据、模板源码或画面共享 | 用户已要求实现本地连接；默认只读，用户可以单独授权本次连接创建和编辑一段动画，每次导出另行确认。外部客户端实测、敏感内容共享未授权 |
+| ★ H-MCP | 是否允许真实客户端、工程数据、模板源码或画面共享 | **动画工程内容和预览画面已批准**经 MCP 传给 Claude（用户 2026-12-22 答复“允许”），另含编辑要用的素材编号目录。模板源码、资源包文件内容、本机路径、其他工程不在范围内。启动、每次授权、每次导出仍由用户在原生确认框里点 |
 
 ## 8. 不做的事
 
@@ -183,28 +183,66 @@ export interface EditorHost {
 2. 选择「启动」，阅读系统确认框。取消时不加载服务，不创建端点。选择「允许本次启动」后进入「正在等待本地客户端」。每次启动都要确认。
 3. 选择「复制连接配置」，确认临时令牌的剪贴板提示。将复制的 JSON 中的 `mcpServers.mcp` 条目合并到受信任的本地客户端的 stdio 配置。保留它的 `command`、`args`、`env`。如客户端找不到 `node`，可在客户端里将 `command` 换成本机 Node 的完整路径。不要把配置粘贴到聊天、日志、同步设置或仓库里。剪贴板历史和客户端可能保留配置，使用后请从客户端移除失效条目。
 4. 从客户端启动桥。认证后发送 `initialize` 和 `notifications/initialized`，应用显示「本地客户端已连接」。用 `tools/list` 查看工具列表。默认只可用 `tools/call` 调用 `get_template_api`，参数为 `{}`。返回公开的 `formatVersion`、`members`、`easings`。
-5. 若要在本机制作动画，请先确保当前工程没有未保存的修改、没有打开已保存的工程或已有动画，也没有进行中的导出。在开发页点击「允许创建动画」并在原生对话框确认。每次连接只能新建一次。手动编辑、保存或切换工程会终止该授权。
-6. 客户端自行退出后可用本次配置重连，但必须重新取得动画授权。应用中选择「断开」会释放客户端并轮换令牌，重连前需重新复制配置。选择「停止」、关闭开发模式、重载主窗口或退出应用会关闭管道并废弃凭据。关闭设置页本身不会停止服务。
+5. 若要让客户端读写动画，在开发页点击「允许读写动画」并在原生对话框确认。已经打开的动画也可以授权，对话框写明动画名；没有打开动画时授权的是新建（当前工程有未保存的修改时不能授权）。每次授权都要点一次，默认按钮是取消。
+6. 授权期间状态栏一直显示「客户端可读写当前动画」，旁边的「撤销授权」一点就收回，连接还在。同一条动画里手动修改、保存都不影响授权；换成别的工程或动画、断开、停止、关闭开发模式、重载窗口都会收回。
+7. 客户端自行退出后可用本次配置重连，但必须重新取得动画授权。应用中选择「断开」会释放客户端并轮换令牌，重连前需重新复制配置。选择「停止」、关闭开发模式、重载主窗口或退出应用会关闭端口并废弃凭据。关闭设置页本身不会停止服务。
 
-### 一段本机动画的调用顺序
+### 工具
 
-以下均通过 `tools/call` 调用，仅用于本次连接新建的动画。
+以下均通过 `tools/call` 调用。除 `get_template_api` 外都要先授权。结果是一段 JSON 文本，`render_frames` 另带图片。
 
-| 工具 | 参数示例 | 结果或限制 |
+| 工具 | 作用 | 说明 |
 |---|---|---|
-| `create_animation` | `{"duration":1}` | 新建 0.1 至 30 秒的空白动画，使用应用默认画布 |
-| `add_shape` | `{"type":"rect"}` | 返回本次生成的图层 id，也支持 `ellipse`、`line` |
-| `edit_shape` | `{"layer":"rect-1","width":460,"height":300,"color":"#ff0000"}` | 同时设尺寸与填色 |
-| `set_keyframe` | `{"layer":"rect-1","prop":"x","t":0,"v":0,"ease":"linear"}` | 以秒为单位，重复设置同一时刻会更新值。支持 x、y、rotZ、scale 和 opacity |
-| `seek_preview` | `{"t":0.8}` | 暂停并定位应用内预览，只返回秒数，不返回画面 |
-| `start_export` | `{}` | 每次由用户在应用中确认，使用应用的导出目录和默认设置 |
-| `get_export`、`cancel_export` | `{}` | 只针对本次连接最近启动的任务，只返回状态和进度 |
+| `get_template_api` | 公开的 SDK 成员名和缓动名 | 不需要授权 |
+| `get_animation_format` | 动画文档的格式 | 从 `schema.ts` 生成的 JSON Schema、单位约定、上限；带 `layer` 时给一种图层的字段。新的图层类型自动出现 |
+| `get_animation` | 读当前动画 | 文档、画布、时长、修订号、有没有未保存修改。`outline` 只列图层；`layers` 只取几个图层 |
+| `create_animation` | 新建空白动画 | 同一连接可以建多条。当前动画有未保存修改时返回 `unsaved` |
+| `set_animation` | 换整份文档 | 带修订号 |
+| `update_animation` | 改顶层字段 | 名字、时长、分类、镜头、音效、标记、参数等；`null` 去掉一个字段 |
+| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`，最多 200 步。任一步不成立则整批不做，成功是一步撤销 |
+| `set_canvas` | 改画布 | 宽、高、帧率 |
+| `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、缓动。按编号和中英文名搜索，每页最多 200 条 |
+| `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊 |
+| `seek_preview` | 定位应用内的预览 | 只返回秒数 |
+| `save_animation` | 保存 | 第一次由用户在对话框里选位置，之后写回同一个文件 |
+| `start_export`、`get_export`、`cancel_export` | 导出 | 每次由用户确认；只返回本连接最近一次任务的状态和进度 |
 
-工具清单固定。未授权或失去工程控制时返回 `inactive`，预览尚未装载或已有导出时返回 `busy`，参数与当前动画不符时返回 `invalid`，取消确认或没有导出任务时返回 `unavailable`。断开会请求取消本连接尚在运行的导出，保留新建的动画供本机用户继续编辑。
+典型顺序：`get_animation_format` → `create_animation`（或 `get_animation`）→ `list_assets` → `edit_layers` → `render_frames` → 再改 → `save_animation`。写入的例子：
+
+```json
+{"revision": 12, "operations": [
+  {"op": "add", "layer": {"id": "cube", "type": "block", "block": "minecraft:stone", "size": 300}},
+  {"op": "setKey", "id": "cube", "prop": "rotY", "t": 0, "v": 0, "ease": "cubicOut"},
+  {"op": "setKey", "id": "cube", "prop": "rotY", "t": 1, "v": 180}
+]}
+```
+
+失败时 `isError` 为真，文本是 `{error, hint, issues?, revision?}`。`issues` 的 `path` 指到字段（如 `operations.1.fields.size`）。
+
+| 错误码 | 意思 |
+|---|---|
+| `inactive` | 没有授权，或授权已收回 |
+| `conflict` | 读过之后动画又变了，带当前修订号，什么都没改 |
+| `invalid` | 参数或文档不合格式，什么都没改 |
+| `unsaved` | 有未保存修改，不能另建 |
+| `busy` | 正在导出、预览还没装载好、用户正在拖动，或代码视图里有没改完的文本 |
+| `unavailable` | 用户拒绝了，或没有可操作的对象 |
+| `tooLarge` | 文档或画面超过上限 |
+| `failed` | 应用没做成（含超时），授权不受影响 |
+
+### 编辑器里有、这里还没有的
+
+- 方块状态（朝向、开合等）：方块图层的格式本身没有这个字段，编辑器里也不能设。
+- 新增本机图片、导入字体、导入音效、皮肤和视频：只能由用户在应用里选，客户端只看得到占位，可以沿用已有的。
+- 转为模板、封面导出、光影设置、导出预设和画质：仍在应用里操作。
+- 听声音：能加音效、调时间和音量，不能试听。
 
 ### 接口与授权边界
 
 - `packages/optional/mcp/src/service.json` 提供双语说明，主进程按目录发现 `service.ts`，确认后才加载。只允许主窗口主框架通过 `host.services()` 和 `host.serviceAction(id, action)` 获取状态或请求启停、断开、复制配置和授权。令牌不传给渲染进程。删除 `packages/optional/mcp`，刷新工作区锁文件后重新构建即可移除该功能。
-- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息，最多 64 KiB。经 H11 命令 `sdk.metadata` 读取公开 SDK 成员名和缓动名。受限动画命令经 `local.animation` 检查连接和当前工程。没有读取工程、源码、素材、画面或路径的接口，不接受任意命令、代码、路径和删除操作。客户端可能向云端模型转发数据，敏感能力需另行确认 H-MCP。
+- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录 512 KiB，格式说明 1 MiB，文档 2 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
+- 动画操作经 H11 命令 `local.animation` 在界面端执行，入参和结果在 MCP 模块、主进程、界面三处各自校验。没有执行代码、联网、读写任意路径的工具。动画文档里没有放代码的字段，出现多余字段一律拒绝。
+- 本机引用不外传：文档交给客户端之前，本机图片（`file:`、`asset:`）、导入的字体和音效、皮肤和视频库的编号都换成 `local:image-1` 这样的占位，写回时还原。按值的样子识别，不看图层类型。编造的占位和直接写入的本机引用会被拒绝。
+- 取帧在独立的杂务 Worker 里走 `openStill`，和预览、导出是同一份引擎代码，带上工程的光影。
 - 客户端使用独立 Node 启动 `out/main/bridges/mcp.cjs`（安装后在 `app.asar.unpacked` 内）。桥从环境变量 `LOCAL_MCP_PORT`、`LOCAL_MCP_TOKEN` 读取本次配置，地址写死为 `127.0.0.1`，不接受其他地址。应用只绑定 `127.0.0.1` 上由系统分配的随机端口（不用 `localhost`、`0.0.0.0` 或 IPv6），并拒绝非回环来源的连接；另用 256 位随机令牌认证（定长比较），3 秒内须完成认证和握手。每次只允许一个客户端，没有 UDP。两个平台做法相同。令牌不进入命令行、日志或应用的设置文件。
-- 运行 `pnpm exec vitest run packages/optional/mcp/src/service.test.ts tests/unit/T-DEV-4.local-services.test.ts tests/unit/ipc.test.ts` 做针对性验证。构建后运行 `pnpm exec playwright test tests/e2e/local-services.spec.ts tests/e2e/ipc.spec.ts` 验证桌面接线。测试仅使用自建模拟客户端，端到端测试使用隔离的空模板目录，替换确认框与系统剪贴板，不接入任何真实外部客户端。
+- 运行 `pnpm exec vitest run packages/optional/mcp/src/service.test.ts tests/unit/T-DEV-4 tests/unit/MD-b.host-commands.test.ts tests/unit/ipc.test.ts` 做针对性验证。构建后运行 `pnpm exec playwright test tests/e2e/local-services.spec.ts tests/e2e/ipc.spec.ts` 验证桌面接线。测试仅使用自建模拟客户端，端到端测试使用隔离的空模板目录，替换确认框与系统剪贴板，不接入任何真实外部客户端。
