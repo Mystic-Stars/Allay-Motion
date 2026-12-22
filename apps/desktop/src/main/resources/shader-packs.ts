@@ -34,6 +34,8 @@ export interface ShaderPackLimits {
   textBytes: number;
   /** 单张 PNG */
   pngBytes: number;
+  /** 单个原始格式的贴图：没有压缩，三维查找表常有十几 MB */
+  dataBytes: number;
   /** 文本合计 */
   textTotal: number;
   /** 文本加贴图合计 */
@@ -61,6 +63,7 @@ export interface ShaderPackLimits {
 export const SHADER_PACK_LIMITS: Readonly<ShaderPackLimits> = {
   textBytes: 2 * MiB,
   pngBytes: 16 * MiB,
+  dataBytes: 32 * MiB,
   textTotal: 16 * MiB,
   total: 64 * MiB,
   files: 4096,
@@ -155,13 +158,15 @@ export function findZipShaderRoot(paths: Iterable<string>): string | null {
   return wrapped === null ? null : `${wrapped}/shaders/`;
 }
 
+const entryLimit = (kind: EntryKind, limits: ShaderPackLimits) => ({ text: limits.textBytes, png: limits.pngBytes, data: limits.dataBytes })[kind];
+
 async function openZipSource(file: string, limits: ShaderPackLimits, deadline: Deadline): Promise<PackSource> {
   const st = await stat(file).catch(() => null);
   if (!st?.isFile()) throw new ShaderPackProblem('unreadable');
   if (st.size > limits.zipFileBytes) throw new ShaderPackProblem('too-large');
   let zip: ZipArchive;
   try {
-    zip = await openZip(file, { maxEntries: limits.zipEntries, maxEntryBytes: limits.pngBytes });
+    zip = await openZip(file, { maxEntries: limits.zipEntries, maxEntryBytes: Math.max(limits.pngBytes, limits.dataBytes) });
   } catch (err) {
     if (err instanceof ZipRejectedError) throw new ShaderPackProblem(err.message.startsWith('条目太多') ? 'too-many-files' : 'rejected');
     throw new ShaderPackProblem('unreadable');
@@ -279,8 +284,8 @@ async function openFolderSource(dir: string, limits: ShaderPackLimits, deadline:
       checkPath(path);
       const st = await lstat(full).catch(() => null);
       if (!st?.isFile()) continue;
-      if (kind === 'data' && st.size > limits.pngBytes) continue;
-      if (st.size > (kind === 'text' ? limits.textBytes : limits.pngBytes)) throw new ShaderPackProblem('too-large');
+      if (kind === 'data' && st.size > limits.dataBytes) continue;
+      if (st.size > entryLimit(kind, limits)) throw new ShaderPackProblem('too-large');
       entries.push({ path, kind, ref: full });
       stampLines.push(`${path}:${st.size}:${st.mtimeMs}`);
       if (entries.length > limits.files) throw new ShaderPackProblem('too-many-files');
@@ -306,7 +311,7 @@ async function loadContent(source: PackSource, limits: ShaderPackLimits, deadlin
   let total = 0;
   for (const entry of [...source.entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
     check(deadline);
-    const bytes = await source.read(entry, entry.kind === 'text' ? limits.textBytes : limits.pngBytes);
+    const bytes = await source.read(entry, entryLimit(entry.kind, limits));
     check(deadline);
     // data 是后来才收的。不计入 id，否则已保存的工程会找不到原来的包
     if (entry.kind !== 'data') id.update(`${entry.path}\0${entry.kind}\0${createHash('sha256').update(bytes).digest('hex')}\n`);

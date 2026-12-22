@@ -11,7 +11,7 @@ export const shaderPackInfoSchema = z.strictObject({ id: shaderPackIdSchema, nam
 export type ShaderPackInfo = z.infer<typeof shaderPackInfoSchema>;
 export const shaderPackDataSchema = z.strictObject({
   files: z.record(shaderPackPathSchema, z.string().max(2 * MiB)),
-  textures: z.record(shaderPackPathSchema, z.instanceof(Uint8Array).refine((b) => b.byteLength <= 16 * MiB)),
+  textures: z.record(shaderPackPathSchema, z.instanceof(Uint8Array).refine((b) => b.byteLength <= 32 * MiB)),
   mcVersion: z.int().min(10000).max(9999999),
 }).refine(({ files, textures }) => {
   if (Object.keys(files).length + Object.keys(textures).length > 4096) return false;
