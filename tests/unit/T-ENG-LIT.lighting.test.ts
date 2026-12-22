@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { blockLuminance } from '../../packages/assets/src/index';
 import { makeMaterial } from '../../packages/engine/src/blocks';
-import { fitShadowCamera, LightRig, LightState, originalCompile } from '../../packages/engine/src/lighting';
+import { fadePasses, fitShadowCamera, LightRig, LightState, originalCompile, sceneOpacities, setSurface } from '../../packages/engine/src/lighting';
 import { createEntityMaterial } from '../../packages/engine/src/player-model';
 import { createStageCamera } from '../../packages/engine/src/stage';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
@@ -58,6 +58,80 @@ describe('T-ENG-LIT 灯光', () => {
     expect(() => s.set({ point: [{ position: [0, Number.NaN, 0], range: 1 }] })).toThrow(/finite/);
     s.set(null);
     expect(s.on).toBe(false);
+  });
+
+  it('T-ENG-LIT-12 投影子的点光源多过 4 盏时取离镜头最近的，换盏时影子先淡到 0，和设灯的先后无关', () => {
+    const s = new LightState();
+    const lamp = (x: number, castShadow = true) => ({ position: [x, 0, 0] as const, range: 100, castShadow });
+    const cam = new THREE.PerspectiveCamera();
+    const pick = (x: number) => {
+      cam.position.set(x, 0, 0);
+      cam.updateMatrixWorld(true);
+      s.pickShadows(cam);
+      return new Map(s.order.slice(0, s.pointShadows).map((l, i) => [s.point[l]!.x, s.strength[i]!]));
+    };
+    // 不超过 4 盏：照旧都投，没勾选的排在后面
+    s.set({ point: [lamp(5, false), lamp(10), lamp(20)] });
+    expect([...pick(0)]).toEqual([[10, 1], [20, 1]]);
+    expect(s.order).toEqual([1, 2, 0]);
+    s.set({ point: [0, 100, 200, 300, 400, 500].map((x) => lamp(x)) });
+    expect([...pick(-100).keys()]).toEqual([0, 100, 200, 300]);
+    expect(pick(-100).get(0)).toBe(1);
+    // 镜头慢慢移过去：每盏灯影子的浓淡连续变化
+    let last = pick(0);
+    for (let x = 1; x <= 500; x++) {
+      const now = pick(x);
+      expect(now.size).toBe(4);
+      for (const l of new Set([...last.keys(), ...now.keys()])) expect(Math.abs((now.get(l) ?? 0) - (last.get(l) ?? 0))).toBeLessThan(0.1);
+      last = now;
+    }
+    const half = pick(180);
+    pick(400);
+    expect(pick(180)).toEqual(half);
+  });
+
+  it('T-ENG-LIT-13 半透明的阈值：平均下来就是不透明度；取值少时分段准确，子帧够多时不多画', () => {
+    // 一个输出像素（2 × 2 个超采样像素）里画出来的比例
+    const cover = (o: number, all: number[] | null, n: number, cell: number) => {
+      let sum = 0;
+      for (let k = 0; k < n; k++) for (const p of fadePasses(all, k, n)) for (let q = 0; q < 4; q++) if (o >= p.base + p.quad * ((q + p.turn) & 3) + (p.fine * (cell + 0.5)) / 16) sum += p.weight / 4 / n;
+      return sum;
+    };
+    expect(fadePasses([], 0, 1)).toHaveLength(1);
+    expect(fadePasses([0.3], 0, 1)).toHaveLength(2);
+    expect(fadePasses(null, 0, 1)).toHaveLength(4);
+    for (const n of [4, 8, 16, 32]) expect(fadePasses([0.3], 0, n)).toHaveLength(1);
+    for (const o of [0.02, 0.3, 0.5, 0.77, 0.99]) {
+      expect(cover(o, [0.9, o], 1, 5)).toBeCloseTo(o);
+      for (const n of [1, 2, 3, 4, 5, 8, 16]) {
+        const cells = Array.from({ length: 16 }, (_, c) => cover(o, null, n, c));
+        // 相邻像素之间最多差一级
+        const step = 1 / (4 * n * fadePasses(null, 0, n).length);
+        expect(Math.max(...cells) - Math.min(...cells)).toBeLessThanOrEqual(step + 1e-9);
+        expect(Math.abs(cells.reduce((a, b) => a + b) / 16 - o)).toBeLessThanOrEqual(step / 16 + 1e-9);
+      }
+    }
+  });
+
+  it('T-ENG-LIT-14 数场景里的不透明度：看不见的、没登记的不算，太多时不逐个数', () => {
+    const scene = new THREE.Scene();
+    const add = (opacity: number) => {
+      const o = new THREE.Mesh(new THREE.BufferGeometry(), makeMaterial(new THREE.Texture(), 'opaque', false, true));
+      setSurface(o, { opacity });
+      scene.add(o);
+      return o;
+    };
+    add(1);
+    add(0);
+    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ opacity: 0.4 })));
+    expect(sceneOpacities(scene, 4)).toEqual([]);
+    add(0.5);
+    add(0.5);
+    add(0.25).visible = false;
+    expect(sceneOpacities(scene, 4)).toEqual([0.5]);
+    add(0.6);
+    expect(sceneOpacities(scene, 4)).toEqual([0.5, 0.6]);
+    expect(sceneOpacities(scene, 1)).toBeNull();
   });
 
   it('T-ENG-LIT-10 只改放进带灯光的合成里的材质，每份材质只改一次；别的材质的着色器程序不变', () => {

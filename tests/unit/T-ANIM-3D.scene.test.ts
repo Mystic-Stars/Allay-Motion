@@ -57,14 +57,14 @@ describe('T-ANIM-3D-1 格式第 3 版', () => {
 
   it('灯的数量上限与引擎相同；投影子的灯一个场景最多一盏平行光、四盏点光源', () => {
     expect(MAX_SCENE_LIGHTS).toEqual({ ambient: LIGHT_LIMITS.ambient, directional: LIGHT_LIMITS.directional, point: LIGHT_LIMITS.point });
-    expect(MAX_SHADOW_LIGHTS.point).toBe(LIGHT_LIMITS.pointShadows);
+    expect(MAX_SHADOW_LIGHTS.point).toBe(LIGHT_LIMITS.point);
     const many = (n: number) => [scene(), ...Array.from({ length: n }, (_, i) => light(`l${i}`, 'point'))];
     expect(errorsOf(many(16))).toEqual([]);
     expect(errorsOf(many(17)).join()).toContain('at most 16 point lights');
     expect(errorsOf([scene(), light('a', 'directional', { castShadow: true }), light('b', 'directional', { castShadow: true })]).join()).toContain('at most 1 directional light');
     const lamps = (n: number) => [scene(), light('sun', 'directional', { castShadow: true }), ...Array.from({ length: n }, (_, i) => light(`p${i}`, 'point', { castShadow: true }))];
     expect(errorsOf(lamps(MAX_SHADOW_LIGHTS.point))).toEqual([]);
-    expect(errorsOf(lamps(MAX_SHADOW_LIGHTS.point + 1)).join()).toContain('at most 4 point light');
+    expect(errorsOf(lamps(MAX_SHADOW_LIGHTS.point + 1)).join()).toContain('at most 16 point light');
   });
 
   it('场景里的角色、结构不另占整幅合成；场景外的各占一份', () => {

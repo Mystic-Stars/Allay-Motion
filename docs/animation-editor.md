@@ -484,7 +484,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 |---|---|
 | `kind` | `ambient` 环境光（最多 8 盏）、`directional` 平行光（最多 4 盏）、`point` 点光源（最多 16 盏） |
 | `color`、`colorTo` | 颜色；给了 `colorTo` 时按 `colorMix` 属性（0–1）过渡 |
-| `castShadow`、`shadowDistance` | 平行光（一个场景最多一盏）和点光源（最多四盏）可以投影子。`shadowDistance` 只用于平行光：影子画到离镜头多远（设计单位，缺省 4000），越远影子的边越粗 |
+| `castShadow`、`shadowDistance` | 平行光（一个场景最多一盏）和点光源可以投影子。勾选的点光源超过四盏时，同一刻取离镜头最近的四盏，换盏时影子平滑淡出。`shadowDistance` 只用于平行光：影子画到离镜头多远（设计单位，缺省 4000），越远影子的边越粗 |
 | `range` | 点光源照多远（设计单位，乘上级的缩放），到这里衰减为 0 |
 
 - 只能放在三维场景里。灯光图层不能用复制器、混合方式和遮罩。

@@ -640,7 +640,7 @@ export interface CompositionLighting {
    * shadowDistance 是影子画到离镜头多远（舞台单位，缺省 4000），越远影子的边越粗
    */
   directional?: readonly { direction: readonly [number, number, number]; color?: number; intensity?: number; castShadow?: boolean; shadowDistance?: number }[];
-  /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，一个合成里最多 4 个 */
+  /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，同一刻最多 4 个：再多时取离镜头最近的 4 个 */
   point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number; castShadow?: boolean }[];
 }
 

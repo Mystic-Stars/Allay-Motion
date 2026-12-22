@@ -1,5 +1,5 @@
 // 离屏合成里的动态灯光（docs/02-engine.md 2.12.1）：ctx.compositions.create({ lighting: true }) 的场景里，
-// 引擎做的方块、结构、物品、玩家和生物按环境光、平行光（可投影子）、点光源着色，不透明度用有序抖动。
+// 引擎做的方块、结构、物品、玩家和生物按环境光、平行光（可投影子）、点光源着色，整体不透明度按阈值丢片元（见 fadePasses）。
 //
 // 只有放进这种合成的材质才会被改（Compositor 在编译和画之前调 patchScene），别处的材质、着色器程序都和原来一样。
 // 引擎里做材质的地方用 registerLit 登记；模板自己做的材质不登记，照原样画。
@@ -21,6 +21,7 @@ import {
   Vector4,
   PerspectiveCamera,
   WebGLRenderTarget,
+  type BufferAttribute,
   type Camera,
   type IUniform,
   type Material,
@@ -47,6 +48,8 @@ export interface LitKind {
 }
 
 const registry = new WeakMap<Material, LitKind>();
+/** 逐方块、逐实例的不透明度：材质 → 这时候的全部取值 */
+const partOpacities = new WeakMap<Material, (visit: (opacity: number) => boolean) => void>();
 const surfaces = new WeakMap<Material, Vector2>();
 /** 改过的材质原来的着色器修补：从它再做一份材质时（结构的逐方块变换）接在原来的后面，不叠两遍 */
 const originals = new WeakMap<Material, { compile: Material['onBeforeCompile']; key: string }>();
@@ -60,6 +63,11 @@ export function originalCompile(material: Material): { compile: Material['onBefo
 export function registerLit<T extends Material>(material: T, kind: LitKind = { kind: 'surface' }): T {
   registry.set(material, kind);
   return material;
+}
+
+/** 登记一个材质里逐方块的不透明度（结构的 setBlock）。visit 返回 false 时不用再给了 */
+export function registerPartOpacities(material: Material, each: (visit: (opacity: number) => boolean) => void): void {
+  partOpacities.set(material, each);
 }
 
 export function litKindOf(material: Material): LitKind | undefined {
@@ -92,6 +100,67 @@ export function setSurface(object: Object3D, surface: CompositionSurface): void 
   });
 }
 
+// ---- 半透明 ----
+//
+// 整体不透明度不混合（角色由相交的部件组成，排不出顺序），而是按阈值取舍：不透明度小于阈值的片元不画。
+// 阈值取遍 0–1 再平均，就是准确的半透明，遮挡、雾、景深也都各按自己的深度算。一个子帧里：
+// - 场景里半透明的取值只有一两种时，每段画一遍、按段长加权，结果是准确的；
+// - 取值多、或者子帧够多时，2 × 2 个超采样像素各占一段（降采样时正好平均掉），几遍、几个子帧再把每段分细。
+
+/** 一遍：weight 是这一遍的权重；阈值 = base + quad × 格号（0–3）+ fine × 点阵（0–1）；turn 是格号转几格 */
+export interface FadePass { weight: number; base: number; quad: number; fine: number; turn: number }
+const SOLID: readonly FadePass[] = Object.freeze([Object.freeze({ weight: 1, base: 0.5, quad: 0, fine: 0, turn: 0 })]);
+
+/** 子帧少的时候，同一个子帧最多画几遍 */
+export const fadeLimit = (subframes: number): number => (subframes >= 4 ? 1 : subframes === 1 ? 4 : 2);
+
+/** opacities：场景里 0–1 之间的不同取值；null 是太多，不逐个数了 */
+export function fadePasses(opacities: readonly number[] | null, subframe: number, subframes: number): readonly FadePass[] {
+  if (opacities?.length === 0) return SOLID;
+  const limit = fadeLimit(subframes);
+  if (opacities && opacities.length + 1 <= limit) {
+    const cuts = [0, ...[...opacities].sort((a, b) => a - b), 1];
+    return cuts.slice(1).map((to, i) => ({ weight: to - cuts[i]!, base: (to + cuts[i]!) / 2, quad: 0, fine: 0, turn: 0 }));
+  }
+  // 子帧的先后打散，免得阈值跟着快门里的运动走
+  let step = Math.max(1, Math.round(subframes * 0.382));
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  while (gcd(step, subframes) !== 1) step++;
+  const order = (subframe * step) % subframes;
+  return Array.from({ length: limit }, (_, i) => ({ weight: 1 / limit, base: (i + order / subframes) / (4 * limit), quad: 0.25, fine: 1 / (4 * limit * subframes), turn: subframe % 4 }));
+}
+
+/** 场景里看得见的东西有哪些 0–1 之间的不透明度；超过 max 种时返回 null */
+export function sceneOpacities(scene: Object3D, max: number): number[] | null {
+  const found: number[] = [];
+  const add = (o: number): boolean => {
+    if (o > 0 && o < 1 && !found.some((x) => Math.abs(x - o) < 1 / 512)) found.push(o);
+    return found.length <= max;
+  };
+  const visit = (o: Object3D): boolean => {
+    if (!o.visible) return true;
+    if (o instanceof Mesh) {
+      const list = (Array.isArray(o.material) ? o.material : [o.material]) as Material[];
+      const instances = (o as { isInstancedMesh?: boolean }).isInstancedMesh ? (o.geometry.getAttribute('instanceOpacity') as BufferAttribute | undefined) : undefined;
+      for (const m of list) {
+        if (!m || !registry.has(m)) continue;
+        // 实体的着色器不看 material.opacity
+        const whole = surfaceOf(m).x * (m instanceof ShaderMaterial ? 1 : m.opacity);
+        const parts = partOpacities.get(m);
+        if (parts) {
+          parts((k) => add(whole * k));
+          if (found.length > max) return false;
+        } else if (instances) {
+          const count = (o as unknown as { count: number }).count;
+          for (let i = 0; i < count; i++) if (!add(whole * instances.getX(i))) return false;
+        } else if (!add(whole)) return false;
+      }
+    }
+    return o.children.every(visit);
+  };
+  return visit(scene) ? found : null;
+}
+
 // ---- 着色器 ----
 
 const VARYING = 'varying highp vec3 vLitPos;\n';
@@ -100,12 +169,19 @@ const VARYING = 'varying highp vec3 vLitPos;\n';
 const FRAGMENT_COMMON = /* glsl */ `
 uniform highp int uLitMode;
 uniform vec2 uLitSurface;
-uniform highp ivec2 uLitShift;
+uniform highp vec4 uLitCut;
 const float LIT_BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 void litDither(float k) {
   if (k >= 1.0) return;
-  ivec2 p = (ivec2(gl_FragCoord.xy) + uLitShift) % 4;
-  if (k < (LIT_BAYER[p.y * 4 + p.x] + 0.5) / 16.0) discard;
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  // 阴影贴图：4 × 4 点阵，取影子时正好平均 4 × 4 格
+  ivec2 p = (uLitMode == 3 ? c : c >> 1) % 4;
+  float t = (LIT_BAYER[p.y * 4 + p.x] + 0.5) / 16.0;
+  if (uLitMode != 3) {
+    int q = ((c.x & 1) * 2) ^ ((c.y & 1) * 3);
+    t = uLitCut.x + uLitCut.y * float((q + int(uLitCut.w)) & 3) + uLitCut.z * t;
+  }
+  if (k < t) discard;
 }
 `;
 
@@ -123,6 +199,7 @@ uniform highp mat4 uLitShadowMatrix;
 uniform highp vec3 uLitShadowInfo; // 贴图上一格的 uv、一格的世界长度、深度偏移
 uniform highp sampler2DShadow uLitShadow;
 uniform highp int uLitPtShadows; // 前几盏点光源投影子
+uniform float uLitPtStrength[${LIGHT_LIMITS.pointShadows}];
 uniform highp float uLitPtRows;
 uniform highp sampler2DShadow uLitPtShadow;
 // 点光源的影子：从灯看过去落在哪个面的小格里（六个面的朝向同 LightRig.pointCamera）
@@ -150,9 +227,9 @@ float litPointShadow(int i, vec3 n, highp vec3 to, float slope) {
   highp vec2 at = (vec2(face, float(i)) + uv) / size;
   highp vec2 texel = 1.0 / (T * size);
   float sum = 0.0;
-  for (int y = -1; y <= 1; y++)
-    for (int x = -1; x <= 1; x++) sum += texture(uLitPtShadow, vec3(at + vec2(float(x), float(y)) * texel, z));
-  return sum / 9.0;
+  for (int y = 0; y < 4; y++)
+    for (int x = 0; x < 4; x++) sum += texture(uLitPtShadow, vec3(at + (vec2(float(x), float(y)) - 1.5) * texel, z));
+  return sum / 16.0;
 }
 float litShadow(vec3 n, float slope) {
   vec3 p = (uLitShadowMatrix * vec4(vLitPos + n * uLitShadowInfo.y * (0.75 + 1.5 * slope), 1.0)).xyz;
@@ -161,10 +238,11 @@ float litShadow(vec3 n, float slope) {
   if (inside <= 0.0 || p.z >= 1.0) return 1.0;
   float z = p.z - uLitShadowInfo.z;
   float sum = 0.0;
-  for (int y = -1; y <= 1; y++)
-    for (int x = -1; x <= 1; x++) sum += texture(uLitShadow, vec3(p.xy + vec2(float(x), float(y)) * uLitShadowInfo.x, z));
+  // 4 × 4 格：半透明的东西在阴影贴图里是 4 × 4 的点阵，正好平均成均匀的一片
+  for (int y = 0; y < 4; y++)
+    for (int x = 0; x < 4; x++) sum += texture(uLitShadow, vec3(p.xy + (vec2(float(x), float(y)) - 1.5) * uLitShadowInfo.x, z));
   // 靠近阴影范围的边上淡出，免得有一条硬边
-  return mix(1.0, sum / 9.0, clamp(inside / 0.05, 0.0, 1.0));
+  return mix(1.0, sum / 16.0, clamp(inside / 0.05, 0.0, 1.0));
 }
 // 照到这一点的光（线性）。emission 是自发光
 vec3 litLight(float emission) {
@@ -193,7 +271,7 @@ vec3 litLight(float emission) {
     float fall = 1.0 - x * x;
     float d = dist > 0.0 ? max(0.0, dot(n, to / dist)) : 1.0;
     if (d <= 0.0) continue;
-    if (i < uLitPtShadows) d *= litPointShadow(i, n, to, sqrt(1.0 - min(d * d, 1.0)));
+    if (i < uLitPtShadows) d *= mix(1.0, litPointShadow(i, n, to, sqrt(1.0 - min(d * d, 1.0))), uLitPtStrength[i]);
     sum += uLitPointColor[i] * d * fall * fall;
   }
   return sum + emission;
@@ -209,6 +287,9 @@ function swap(source: string, from: string, to: string): string {
 /** 附魔光效（glint.ts）里取底色、截断的两句 */
 export const GLINT_BASE_LINE = 'vec3 b = hasMask > 0.5 ? toSrgb(base.rgb) : vec3(0.5);';
 export const GLINT_ADD_LINE = 'gl_FragColor = vec4(max(toLinear(min(b + s * s, vec3(1.0))) - toLinear(b), vec3(0.0)), 1.0);';
+
+/** 结构逐方块的抖动（structures.ts）那一句 */
+export const STRUCTURE_FADE_LINE = 'if (k < 1.0) {';
 
 export const ENTITY_SHADE_LINE = 'float l = min(1.0, (max(0.0, dot(light0, n)) + max(0.0, dot(light1, n))) * 0.6 + 0.4);';
 
@@ -227,7 +308,8 @@ export class LightRig {
     uLitShadowMatrix: { value: new Matrix4() },
     uLitShadowInfo: { value: new Vector3() },
     uLitShadow: { value: null },
-    uLitShift: { value: new Vector2() },
+    uLitCut: { value: new Vector4(0.5, 0, 0, 0) },
+    uLitPtStrength: { value: Array.from({ length: LIGHT_LIMITS.pointShadows }, () => 1) },
     uLitPtShadows: { value: 0 },
     uLitPtRows: { value: 1 },
     uLitPtShadow: { value: null },
@@ -284,6 +366,9 @@ export class LightRig {
         }
       } else {
         const instanced = f.includes('vInstanceOpacity');
+        // 结构逐方块的不透明度原来自己抖动，在这里和别的合在一起算
+        const blocks = f.includes('vBlockOpacity');
+        if (blocks) f = swap(f, STRUCTURE_FADE_LINE, STRUCTURE_FADE_LINE.replace('k < 1.0', 'uLitMode == 0 && k < 1.0'));
         f = swap(f, '#include <common>', `#include <common>\n${head}`);
         // 整体不透明度改由抖动表现：alphaTest 只看贴图自己的 alpha，不混合，前后遮挡与画的顺序无关
         f = swap(f, 'vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, uLitMode == 0 ? opacity : 1.0 );');
@@ -291,7 +376,7 @@ export class LightRig {
         f = swap(
           f,
           '#include <alphahash_fragment>',
-          `if (uLitMode != 0) litDither(opacity * uLitSurface.x${instanced ? ' * vInstanceOpacity' : ''} * (uLitMode == 3 ? diffuseColor.a : 1.0));\n#include <alphahash_fragment>`,
+          `if (uLitMode != 0) litDither(opacity * uLitSurface.x${instanced ? ' * vInstanceOpacity' : ''}${blocks ? ' * vBlockOpacity * uStructOpacity' : ''} * (uLitMode == 3 ? diffuseColor.a : 1.0));\n#include <alphahash_fragment>`,
         );
         if (lit) {
           v = swap(v, '#include <common>', `#include <common>\n${VARYING}${kind.luminance ? 'attribute float luminance;\nvarying float vLitLuminance;\n' : ''}`);
@@ -336,10 +421,12 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
       (u.uLitDir!.value as Vector3[])[i]!.copy(state.dir[i]!);
       (u.uLitDirColor!.value as Vector3[])[i]!.copy(state.dirColor[i]!);
     }
+    state.pickShadows(camera);
     for (let i = 0; i < state.pointCount; i++) {
-      (u.uLitPoint!.value as Vector4[])[i]!.copy(state.point[i]!);
-      (u.uLitPointColor!.value as Vector3[])[i]!.copy(state.pointColor[i]!);
+      (u.uLitPoint!.value as Vector4[])[i]!.copy(state.point[state.order[i]!]!);
+      (u.uLitPointColor!.value as Vector3[])[i]!.copy(state.pointColor[state.order[i]!]!);
     }
+    for (let i = 0; i < state.pointShadows; i++) (u.uLitPtStrength!.value as number[])[i] = state.strength[i]!;
     if (state.shadowIndex < 0) return null;
     const cam = this.shadowCamera;
     const texel = fitShadowCamera(cam, camera, state.dir[state.shadowIndex]!, state.shadowDistance, SHADOW_MAP_SIZE);
@@ -348,16 +435,15 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     return cam;
   }
 
-  /** 第几个子帧：抖动的图案每个子帧挪一格，几个子帧平均下来颗粒就平了。第 0 个子帧不挪 */
-  setSubframe(k: number): void {
-    const p = k % 4;
-    (this.uniforms.uLitShift!.value as Vector2).set(p === 1 || p === 2 ? 2 : 0, p === 1 || p === 3 ? 2 : 0);
+  /** 半透明的东西这一遍按什么阈值取舍 */
+  setFade(p: FadePass): void {
+    (this.uniforms.uLitCut!.value as Vector4).set(p.base, p.quad, p.fine, p.turn);
   }
 
   /** 第 i 盏点光源第 face 个面（+X −X +Y −Y +Z −Z）的阴影相机 */
   pointCamera(state: LightState, i: number, face: number): PerspectiveCamera {
     const cam = this.faceCamera;
-    const p = state.point[i]!;
+    const p = state.point[state.order[i]!]!;
     const [fx, fy, fz] = FACES[face]!;
     cam.near = Math.max(p.w * 0.002, 0.5);
     cam.far = p.w;
@@ -476,6 +562,9 @@ export function fitShadowCamera(out: OrthographicCamera, view: Camera, toLight: 
 
 // ---- setLighting 的状态 ----
 
+/** 离落选的那盏还差这么多（占距离的比例）时开始淡 */
+const SHADOW_FADE = 0.15;
+
 /** 一个合成当前的灯：从模板给的对象里抄出来（模板可以每帧改同一个对象） */
 export class LightState {
   on = false;
@@ -486,8 +575,12 @@ export class LightState {
   pointCount = 0;
   readonly point = Array.from({ length: LIGHT_LIMITS.point }, () => new Vector4(0, 0, 0, 1));
   readonly pointColor = Array.from({ length: LIGHT_LIMITS.point }, () => new Vector3());
-  /** 前几盏点光源投影子（投影子的排在前面） */
+  private readonly casts = Array.from({ length: LIGHT_LIMITS.point }, () => false);
+  /** 画的时候的顺序（下标指向 point）：这一刻投影子的排在前面。pickShadows 填 */
+  readonly order: number[] = [];
+  /** 前几盏点光源投影子，和各自影子的浓淡 */
   pointShadows = 0;
+  readonly strength: number[] = [];
   shadowIndex = -1;
   shadowDistance = DEFAULT_SHADOW_DISTANCE;
   private readonly tmp = new Vector3();
@@ -524,19 +617,37 @@ export class LightState {
       this.dirCount++;
     }
     this.pointCount = 0;
-    this.pointShadows = 0;
-    if (point.filter((l) => l.castShadow === true).length > LIGHT_LIMITS.pointShadows) throw new RangeError(`at most ${LIGHT_LIMITS.pointShadows} point lights may cast shadows in a composition`);
-    for (const casts of [true, false]) for (const l of point) {
-      if ((l.castShadow === true) !== casts) continue;
+    for (const l of point) {
       const i = this.pointCount;
       const range = finite(l.range, 0, 0, 1e6);
       lightColor(this.pointColor[i]!, l.color, l.intensity);
       if (range <= 0 || this.pointColor[i]!.lengthSq() === 0) continue;
       vec(this.tmp, l.position);
       this.point[i]!.set(this.tmp.x, this.tmp.y, this.tmp.z, range);
+      this.casts[i] = l.castShadow === true;
       this.pointCount++;
-      if (casts) this.pointShadows++;
     }
+  }
+
+  /**
+   * 投影子的点光源多过上限时，取离镜头最近的几盏。快被换下去的那盏影子先淡掉（和第一盏落选的一样远时正好为 0），
+   * 镜头移动时影子不会突然出现或消失。只看这一刻的灯和镜头
+   */
+  pickShadows(camera: Camera): void {
+    const { order, strength, casts, tmp } = this;
+    const eye = tmp.setFromMatrixPosition(camera.matrixWorld);
+    const far = (i: number) => Math.hypot(this.point[i]!.x - eye.x, this.point[i]!.y - eye.y, this.point[i]!.z - eye.z);
+    order.length = 0;
+    strength.length = 0;
+    for (let i = 0; i < this.pointCount; i++) if (casts[i]) order.push(i);
+    const max = LIGHT_LIMITS.pointShadows;
+    this.pointShadows = Math.min(max, order.length);
+    if (order.length > max) {
+      order.sort((a, b) => far(a) - far(b) || a - b);
+      const next = far(order[max]!);
+      for (let i = 0; i < max; i++) strength.push(next > 0 ? Math.min(1, (next - far(order[i]!)) / (next * SHADOW_FADE)) : 1);
+    } else for (let i = 0; i < order.length; i++) strength.push(1);
+    for (let i = 0; i < this.pointCount; i++) if (!casts[i]) order.push(i);
   }
 }
 

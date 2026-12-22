@@ -461,7 +461,7 @@ export class Engine implements EngineApi {
         // 合成按这个子帧的状态画进各自的缓冲（引擎自己的代码，不在确定性拦截里）
         if (active.compositor) {
           try {
-            active.compositor.render(active.scene, tk, k);
+            active.compositor.render(active.scene, tk, k, this.times.length);
           } catch (error) {
             if (error instanceof CompositionError) throw new TemplateError(`template update(${tk}) failed: ${error.message}`, { kind: 'update', severity: 'error', code: error.code, message: error.message, t: tk }, { cause: error });
             throw error;

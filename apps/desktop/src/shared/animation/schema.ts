@@ -187,8 +187,8 @@ export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player
 export const LIGHT_KINDS = ['ambient', 'directional', 'point'] as const;
 /** 一个三维场景里每种灯最多几个（同引擎的上限） */
 export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16 };
-/** 一个三维场景里投影子的灯最多几盏 */
-export const MAX_SHADOW_LIGHTS = { directional: 1, point: 4 } as const;
+/** 一个三维场景里投影子的灯最多几盏。点光源不限：同一刻引擎取离镜头最近的 4 盏 */
+export const MAX_SHADOW_LIGHTS = { directional: 1, point: MAX_SCENE_LIGHTS.point } as const;
 
 // ---- 形状的填充、描边，和混合方式（第三轮）----
 
