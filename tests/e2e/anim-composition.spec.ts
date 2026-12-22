@@ -1668,7 +1668,7 @@ test('T-ANIM-81 检查器编辑镜头、帧单位、轨道定位、模式保留�
     expect(saved.keys[1]).toMatchObject({ t: 0.75, roll: 45, orbit: 35, fov: 40 });
     await ready(page);
     await expect(page.getByTestId('resources-onboarding')).toHaveCount(0);
-    await page.screenshot({ path: test.info().outputPath('camera-path.png'), animations: 'disabled' });
+    await archiveShot(page, test.info().outputPath('camera-path.png'));
     await modes.first().click();
     await expect(keys).toHaveCount(0);
     await modes.last().click();
@@ -1917,14 +1917,18 @@ async function roleOption(page: Page, id: string, name: RegExp) {
 }
 
 /**
- * 只留档、不判定的局部截图：整页截图再裁到元素的方框。软件渲染（CI 的 WARP）下，带模糊、投影的合成预览占着 GPU 进程，
- * 截图要等的新一帧可能 30 秒都出不来（本机 WARP 偶发复现，显卡上没有）。留档不该让测试失败：截不到就记一条注释
+ * 只留档、不判定的截图。软件渲染（CI 的 WARP）下，带模糊、投影的合成预览占着 GPU 进程，
+ * 截图要等的新一帧可能 30 秒都出不来（本机 WARP 偶发复现；没有桌面的 SSH 会话里界面合成退回软件，也偶发）。留档不该让测试失败：截不到就记一条注释
  */
-async function clipShot(page: Page, el: Locator, path: string) {
-  const box = (await el.boundingBox())!;
-  await page.screenshot({ path, clip: box, animations: 'disabled', timeout: 15_000 }).catch((error: unknown) => {
+async function archiveShot(page: Page, path: string, clip?: { x: number; y: number; width: number; height: number }) {
+  await page.screenshot({ path, ...(clip ? { clip } : {}), animations: 'disabled', timeout: 15_000 }).catch((error: unknown) => {
     test.info().annotations.push({ type: 'screenshot skipped', description: `${path}: ${(error as Error).message.split('\n')[0]}` });
   });
+}
+
+/** 局部的留档截图：整页截图再裁到元素的方框 */
+async function clipShot(page: Page, el: Locator, path: string) {
+  await archiveShot(page, path, (await el.boundingBox())!);
 }
 
 /** 元素的位置连续两次读取相同（布局落定）后返回方框：拖动前用，避免按过渡中的位置算起点 */
@@ -1944,7 +1948,7 @@ async function settledBox(el: Locator) {
 async function roleShot(page: Page, name: string) {
   await ready(page);
   await page.mouse.move(1, 1);
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`), animations: 'disabled' });
+  await archiveShot(page, test.info().outputPath(`${name}.png`));
 }
 
 test('T-ANIM-86 玩家皮肤导入、参数、动作设键、装备、撤销与重开', async () => {
