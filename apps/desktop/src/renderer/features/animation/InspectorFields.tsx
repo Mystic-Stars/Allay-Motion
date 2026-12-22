@@ -1,7 +1,7 @@
 import { isHumanoid, isRoleProp } from '../../../shared/animation/roles';
 import { ParamGroup } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
-import { ANIM_PROPS, EFFECT_PROPS, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { ANIM_PROPS, EFFECT_PROPS, LIGHT_PROPS, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 
 // 同一条旋转轨随模型切换名称，轨道 ID 和已有关键帧保持不变。
@@ -49,10 +49,17 @@ function drawable(layer: Layer): boolean {
   return layer.type === 'line' || ((layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'shape') && layer.stroke !== undefined);
 }
 
-/** 检查器里列出的属性：效果只给整组合成和调整层；调整层没有变换，只有不透明度和效果 */
-export function shownProps(layer: Layer): AnimProp[] {
+/** 检查器里列出的属性：效果只给整组合成和调整层；调整层没有变换，只有不透明度和效果。
+ * 灯只列对它起作用的；自发光只给三维场景里画出来的东西（inScene） */
+export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const effects = layer.type === 'adjust' || (layer.type === 'group' && layer.composite === true);
   if (layer.type === 'adjust') return ['opacity', ...EFFECT_PROPS];
+  if (layer.type === 'light') {
+    const place: AnimProp[] = layer.kind === 'point' ? ['x', 'y', 'z'] : layer.kind === 'directional' ? ['rotX', 'rotY', 'rotZ'] : [];
+    return [...place, ...(layer.path && layer.kind === 'point' ? ['progress' as const] : []), 'intensity', ...(layer.colorTo ? ['colorMix' as const] : [])];
+  }
   const effect = new Set<AnimProp>(EFFECT_PROPS);
-  return ANIM_PROPS.filter((p) => (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects));
+  const light = new Set<AnimProp>(LIGHT_PROPS);
+  const glows = inScene && layer.type !== 'group' && layer.type !== 'null' && SCENE_LAYER_TYPES.includes(layer.type);
+  return ANIM_PROPS.filter((p) => (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
 }
