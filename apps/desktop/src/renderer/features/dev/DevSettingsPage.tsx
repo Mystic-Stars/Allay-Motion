@@ -6,10 +6,11 @@ import { EnumField } from '@allay/ui/editor';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CodeEditorKind, EditorInfo } from '../../../shared/code-window';
-import { ServicesSchema, type ServiceAction, type ServiceInfo } from '../../../shared/local-services';
+import type { ServiceAction } from '../../../shared/local-services';
 import { useUiStore } from '../../stores/uiStore';
 import { SettingsPageHeader, SettingsRow, SettingsSection } from '../settings/layout';
 import { setDevMode } from './devMode';
+import { useLocalServices } from './localServices';
 
 /** 这次构建里发现的可选模块（目录名），由 core.tsx 交进来，避免这里引用模块管理器 */
 let availableModules: readonly string[] = [];
@@ -50,23 +51,7 @@ function CodeEditorChoice() {
 
 function LocalServiceSettings({ enabled }: { enabled: boolean }) {
   const { i18n } = useTranslation();
-  const [services, setServices] = useState<ServiceInfo[]>([]);
-  useEffect(() => {
-    let revision = 0;
-    const refresh = () => {
-      const request = ++revision;
-      void window.allay.host.services().then((result) => {
-        const parsed = ServicesSchema.safeParse(result);
-        if (request === revision && parsed.success) setServices(parsed.data);
-      });
-    };
-    const unsubscribe = window.allay.host.onServicesChanged(refresh);
-    refresh();
-    return () => {
-      revision++;
-      unsubscribe();
-    };
-  }, []);
+  const services = useLocalServices();
   return services.map(({ id, messages, status }) => {
     const text = messages[i18n.language === 'zh-CN' ? 'zh-CN' : 'en'];
     const button = (action: ServiceAction) => (
@@ -78,7 +63,8 @@ function LocalServiceSettings({ enabled }: { enabled: boolean }) {
       <SettingsSection key={id} title={text.title} description={text.detail} testId={`service-${id}`}>
         <SettingsRow label={<span role="status" data-testid={`service-${id}-status`}>{text[status]}</span>}>
           {status === 'listening' && button('copy')}
-          {status === 'connected' && button('grant')}
+          {(status === 'connected' || status === 'blocked') && button('grant')}
+          {status === 'editing' && button('revoke')}
           {['connected', 'editing', 'blocked'].includes(status) && button('disconnect')}
           {status === 'off' || status === 'failed' ? button('start') : button('stop')}
         </SettingsRow>

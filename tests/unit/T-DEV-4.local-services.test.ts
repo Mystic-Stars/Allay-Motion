@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import type { AnimationResult, LocalAnimationRequest } from '../../apps/desktop/src/shared/local-animation';
 import type { LocalServiceHost } from '../../packages/host-api/src/index';
 import { discoverServices, LocalServices } from '../../apps/desktop/src/main/local-services';
 import { IPC_ARGS } from '../../apps/desktop/src/shared/ipc-contract';
@@ -16,7 +17,7 @@ function fixture() {
   const host = {
     enabled: vi.fn(() => true), confirm: vi.fn(async () => true), changed: vi.fn(), copy: vi.fn(async () => undefined),
     sdkMetadata: vi.fn(async () => ({ formatVersion: 1 as const, members: [], easings: [] })),
-    animation: vi.fn(async () => ({ ok: true as const })),
+    animation: vi.fn(async ({ action }: LocalAnimationRequest): Promise<AnimationResult> => (action === 'describe' ? { target: 'a@', title: 'Mine' } : { ok: true })),
   };
   const manager = new LocalServices(entries, host);
   const status = () => ServicesSchema.parse(manager.list())[0]?.status;
@@ -117,7 +118,8 @@ describe('T-DEV-4 主进程可选服务', () => {
     await manager.act('fake', 'grant');
     expect(status()).toBe('editing');
     expect(await create()).toEqual({ ok: true });
-    expect(await create()).toEqual({ error: 'invalid' });
+    expect(await create()).toEqual({ ok: true });
+    expect(host.confirm).toHaveBeenLastCalledWith(expect.anything(), 'grantOpen', 'Mine');
     await expect(client.animation!({ name: 'start_export', args: { path: 'private' } })).rejects.toThrow();
     const exporting = client.animation!({ name: 'start_export', args: {} });
     await manager.act('fake', 'disconnect');
@@ -126,6 +128,49 @@ describe('T-DEV-4 主进程可选服务', () => {
     expect(await create()).toEqual({ error: 'inactive' });
     expect(host.animation).not.toHaveBeenCalledWith(expect.objectContaining({ action: expect.objectContaining({ name: 'start_export' }) }));
     expect(host.animation).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'revoke' }));
+    manager.stopAll();
+  });
+
+  it('一键撤销后连接还在，旧授权的请求作废，重新授权要再点一次；失去工程时状态立即退回', async () => {
+    const { manager, host, activate, status } = fixture();
+    await manager.act('fake', 'start');
+    const client = activate.mock.calls[0]![0];
+    client.connected();
+    const read = () => client.animation!({ name: 'get_animation', args: {} });
+    await manager.act('fake', 'grant');
+    const first = host.animation.mock.lastCall![0].connection;
+    let finish = (_: AnimationResult) => {};
+    host.animation.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const late = read();
+    await manager.act('fake', 'revoke');
+    finish({ ok: true });
+    expect(await late).toEqual({ error: 'inactive' });
+    expect(status()).toBe('connected');
+    expect(await read()).toEqual({ error: 'inactive' });
+    await manager.act('fake', 'grant');
+    expect(status()).toBe('editing');
+    expect(host.animation.mock.lastCall![0].connection).not.toBe(first);
+    host.animation.mockResolvedValueOnce({ error: 'inactive' });
+    await read();
+    expect(status()).toBe('connected');
+    manager.stopAll();
+  });
+
+  it('拒绝授权不读工程；没有打开动画时问的是新建；不能授权时可以再试', async () => {
+    const { manager, host, activate, status } = fixture();
+    await manager.act('fake', 'start');
+    activate.mock.calls[0]![0].connected();
+    host.confirm.mockResolvedValueOnce(false);
+    host.animation.mockResolvedValueOnce({ target: null, title: null });
+    await manager.act('fake', 'grant');
+    expect(host.confirm).toHaveBeenLastCalledWith(expect.anything(), 'grantNew');
+    expect(host.animation).toHaveBeenCalledTimes(1);
+    expect(status()).toBe('connected');
+    host.animation.mockResolvedValueOnce({ error: 'inactive' });
+    await manager.act('fake', 'grant');
+    expect(status()).toBe('blocked');
+    await manager.act('fake', 'grant');
+    expect(status()).toBe('editing');
     manager.stopAll();
   });
 

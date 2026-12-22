@@ -1,37 +1,128 @@
 import { z } from 'zod';
 
-// 与宿主分别校验协议边界。只列出调用方可以控制的字段。
+// 与宿主分别校验协议边界：这里只列调用方可以控制的字段，动画文档的内容由宿主按自己的 schema 完整校验。
 const empty = z.strictObject({});
-const layer = z.string().regex(/^(rect|ellipse|line)-[1-9][0-9]{0,2}$/);
+const layer = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 const t = z.number().min(0).max(30);
-const size = z.number().min(1).max(4000);
-const definitions = [
-  ['create_animation', 'Create one blank animation after the user allows creation in the app. Duration in seconds.', z.strictObject({ duration: z.number().min(0.1).max(30) })],
-  ['add_shape', 'Add a geometric shape to this connection’s animation. Returns its layer ID.', z.strictObject({ type: z.enum(['rect', 'ellipse', 'line']) })],
-  ['edit_shape', 'Set shape dimensions and RGB fill.', z.strictObject({ layer, width: size, height: size, color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })],
-  ['set_keyframe', 'Set or replace a keyframe at t seconds. Opacity 0–1, scale 0–20, rotZ in degrees.', z.strictObject({
-    layer, prop: z.enum(['x', 'y', 'rotZ', 'scale', 'opacity']), t, v: z.number().min(-8000).max(8000),
-    ease: z.enum(['linear', 'quadIn', 'quadOut', 'cubicIn', 'cubicOut', 'hold']).optional(),
-  })],
-  ['seek_preview', 'Pause the local preview and seek to t seconds. No image is returned.', z.strictObject({ t })],
-  ['start_export', 'Request confirmation in the app to export this animation with local settings.', empty],
-  ['get_export', 'Read progress for the most recent export started by this connection.', empty],
-  ['cancel_export', 'Cancel the most recent export started by this connection.', empty],
-] as const;
+const revision = z.int().min(0).describe('Revision returned by the last read or write');
+const fields = z.record(z.string().max(64), z.json());
+const index = z.int().min(0).max(256);
+const canvas = { width: z.int().min(16).max(4096), height: z.int().min(16).max(4096), fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]) };
+const prop = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/).describe('Animatable property name, see get_animation_format');
+const operation = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('add'), layer: fields.describe('Layer object. id and name are optional'), index: index.optional() }),
+  z.strictObject({ op: z.literal('update'), id: layer, fields: fields.describe('Changed fields only. null removes a field. props merge one by one. parent: null detaches') }),
+  z.strictObject({ op: z.literal('remove'), id: layer }),
+  z.strictObject({ op: z.literal('duplicate'), id: layer }),
+  z.strictObject({ op: z.literal('move'), id: layer, index }),
+  z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: z.union([z.string().max(32), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional() }),
+  z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
+]);
 
-export const animationTools = definitions.map(([name, description, schema]) => ({
-  name, description, inputSchema: z.toJSONSchema(schema, { target: 'draft-7' }),
-  annotations: { readOnlyHint: name === 'get_export', openWorldHint: false },
+const KIB = 1024;
+/** 一条消息的缺省上限；整份文档和画面按工具单独放宽 */
+export const MAX_MESSAGE = 64 * KIB;
+/** 能带整份文档的写入工具，请求最多这么大 */
+export const MAX_DOCUMENT_MESSAGE = 960 * KIB;
+
+const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional() });
+const Ok = z.strictObject({ ok: z.literal(true) });
+const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) });
+const Frames = z.strictObject({
+  revision, width: z.int(), height: z.int(),
+  frames: z.array(z.strictObject({ t, mimeType: z.enum(['image/png', 'image/webp']), data: z.string().max(2_800_000).refine((v) => !/[^A-Za-z0-9+/=]/.test(v)) })).min(1).max(6),
+});
+
+interface Tool { description: string; input: z.ZodType; reply: z.ZodType; readOnly?: boolean; largeInput?: boolean; maxReply?: number }
+
+// 固定白名单。每个工具只认自己的结果形状，多出来的字段（路径、任务快照、内部错误）一律不转发。
+const tools = {
+  get_animation_format: {
+    description: 'Read the animation document format: units, limits, layer types and the JSON Schema of the document. Pass layer to get the schema of one layer type. Read this before writing.',
+    input: z.strictObject({ layer: z.string().max(32).optional() }), reply: z.strictObject({ format: z.json() }), readOnly: true, maxReply: 1024 * KIB,
+  },
+  get_animation: {
+    description: 'Read the open animation: document, canvas, duration, revision and whether it has unsaved changes. outline lists layers without their contents. layers limits the result to some layer ids.',
+    input: z.strictObject({ outline: z.boolean().optional(), layers: z.array(layer).min(1).max(256).optional() }),
+    reply: z.strictObject({ revision, canvas: z.strictObject(canvas), duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }), readOnly: true, maxReply: 2048 * KIB,
+  },
+  create_animation: {
+    description: 'Create a blank animation and open it in the app. Fails with "unsaved" while the current one has unsaved changes. Duration in seconds.',
+    input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(30), category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: z.strictObject(canvas).optional() }), reply: Written,
+  },
+  set_animation: {
+    description: 'Replace the whole animation document. One undo step.',
+    input: z.strictObject({ revision, animation: fields }), reply: Written, largeInput: true,
+  },
+  update_animation: {
+    description: 'Change top-level document fields such as name, duration, camera, sounds, markers or params. Each given field is replaced as a whole. null removes it. Use edit_layers for layers. One undo step.',
+    input: z.strictObject({ revision, changes: fields }), reply: Written, largeInput: true,
+  },
+  edit_layers: {
+    description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers.',
+    input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, largeInput: true,
+  },
+  set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written },
+  list_assets: {
+    description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures and easing names. query matches ids and English or Chinese names.',
+    input: z.strictObject({ kind: z.enum(['block', 'item', 'entity', 'sound', 'font', 'texture', 'easing']), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(200).optional() }),
+    reply: z.strictObject({ total: z.int(), offset: z.int(), items: z.array(z.strictObject({ id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(), variants: z.array(z.string().max(64)).max(64).optional(), baby: z.boolean().optional() })).max(200) }),
+    readOnly: true, maxReply: 512 * KIB,
+  },
+  render_frames: {
+    description: 'Render 1 to 6 moments with the same engine as preview and export, returned as images. maxEdge limits the longest side (default 640, at most 1024). Frames are transparent unless background is set. motionBlur uses the export quality and is slower.',
+    input: z.strictObject({ times: z.array(t).min(1).max(6), maxEdge: z.int().min(64).max(1024).optional(), background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional() }),
+    reply: Frames, readOnly: true, maxReply: 18 * 1024 * KIB,
+  },
+  seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },
+  save_animation: { description: 'Save the animation. The user picks the file in the app the first time.', input: empty, reply: z.strictObject({ saved: z.boolean() }) },
+  start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app.', input: empty, reply: Ok },
+  get_export: { description: 'Read progress of the last export started by this connection.', input: empty, reply: Export, readOnly: true },
+  cancel_export: { description: 'Cancel the last export started by this connection.', input: empty, reply: Export },
+} as const satisfies Record<string, Tool>;
+
+export type ToolName = keyof typeof tools;
+export const isTool = (name: string): name is ToolName => Object.hasOwn(tools, name);
+export const toolOf = (name: ToolName): Tool => tools[name];
+
+export const animationTools = Object.entries<Tool>(tools).map(([name, tool]) => ({
+  name, description: tool.description, inputSchema: z.toJSONSchema(tool.input, { target: 'draft-7', io: 'input' }),
+  annotations: { readOnlyHint: tool.readOnly === true, destructiveHint: false, openWorldHint: false },
 }));
 
-export function parseAction(name: string, args: unknown) {
-  const schema = definitions.find(([key]) => name === key)?.[2];
-  const result = schema?.safeParse(args);
-  return result?.success ? { name, args: result.data } : null;
-}
+const Issues = z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20);
+const Failure = z.strictObject({ error: z.enum(['inactive', 'busy', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge']), issues: Issues.optional(), revision: revision.optional() });
+type ErrorCode = z.infer<typeof Failure>['error'];
 
-export const AnimationReply = z.union([
-  z.strictObject({ ok: z.literal(true) }), z.strictObject({ layer }), z.strictObject({ time: t }),
-  z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) }),
-  z.strictObject({ error: z.enum(['inactive', 'busy', 'unavailable', 'invalid']) }),
-]);
+/** 客户端看到错误码之外还要知道下一步怎么办 */
+const HINTS: Record<ErrorCode, string> = {
+  inactive: 'Not allowed to edit an animation. Ask the user to allow it in the app: Settings, Developer.',
+  busy: 'The app is exporting, loading, or the user is in the middle of an edit. Try again shortly.',
+  unavailable: 'Nothing to act on, or the user declined.',
+  invalid: 'The input was rejected and nothing changed. See issues.',
+  conflict: 'The animation changed since you read it. Read it again, then redo the edit with the new revision.',
+  unsaved: 'The current animation has unsaved changes. Save it first, or ask the user.',
+  failed: 'The app could not finish this. Check the state before retrying.',
+  tooLarge: 'The result or document is too large. Use fewer or smaller frames, or a smaller document.',
+};
+
+const failure = (error: ErrorCode, more: { issues?: z.infer<typeof Issues> | undefined; revision?: number | undefined } = {}) => ({
+  isError: true, content: [{ type: 'text', text: JSON.stringify({ error, hint: HINTS[error], ...more }) }],
+});
+
+export async function callTool(name: ToolName, args: unknown, animation: (action: unknown) => Promise<unknown>) {
+  const tool = toolOf(name);
+  const input = tool.input.safeParse(args);
+  if (!input.success) return failure('invalid', { issues: input.error.issues.slice(0, 20).map((i) => ({ path: i.path.join('.').slice(0, 300), message: i.message.slice(0, 500) })) });
+  const raw = await animation({ name, args: input.data });
+  const failed = Failure.safeParse(raw);
+  if (failed.success) return failure(failed.data.error, { issues: failed.data.issues, revision: failed.data.revision });
+  const reply = tool.reply.parse(raw);
+  let content: object[];
+  if (name === 'render_frames') {
+    const { frames, ...info } = Frames.parse(reply);
+    content = [{ type: 'text', text: JSON.stringify({ ...info, times: frames.map((f) => f.t) }) }, ...frames.map((f) => ({ type: 'image', data: f.data, mimeType: f.mimeType }))];
+  } else content = [{ type: 'text', text: JSON.stringify(reply) }];
+  if (Buffer.byteLength(JSON.stringify(content)) > (tool.maxReply ?? MAX_MESSAGE)) return failure('tooLarge');
+  return { content };
+}
