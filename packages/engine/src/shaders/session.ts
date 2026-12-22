@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { surfaceOf } from '../lighting';
 import type { NativeGL } from './device';
 import { prepare } from './programs';
-import { hostRequestSchema, type FrameRequest, type HostPort } from './protocol';
+import { hostRequestSchema, type FrameRequest, type HostPort } from '@allay/template-sdk';
 import { ShaderRenderer } from './render';
 import type { Draw, Layer } from './scene';
 import type { TextureSources } from './textures';

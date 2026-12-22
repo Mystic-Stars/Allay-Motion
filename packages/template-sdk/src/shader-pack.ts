@@ -50,7 +50,7 @@ export type ShaderSettings = z.infer<typeof shaderSettingsSchema>;
 
 /** 技术细节只给可展开的诊断区。界面按 code 翻译说明。 */
 export const shaderIssueSchema = z.strictObject({
-  code: z.enum(['missing', 'compute', 'geometry', 'tessellation', 'unsupported', 'load', 'draw', 'timeout', 'options']),
+  code: z.enum(['missing', 'compute', 'geometry', 'tessellation', 'unsupported', 'load', 'draw', 'timeout', 'options', 'native']),
   detail: z.string().max(2048).optional(),
 });
 export type ShaderIssue = z.infer<typeof shaderIssueSchema>;

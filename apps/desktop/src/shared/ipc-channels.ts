@@ -160,6 +160,11 @@ export const IPC = {
     reset: 'folders:reset',
   },
   /** 自动更新（docs/decisions.md“自动更新”） */
+  gl: {
+    connect: 'gl:connect',
+    /** 主进程 → preload：带着端口的消息，preload 转交给页面 */
+    port: 'gl:port',
+  },
   updates: {
     state: 'updates:state',
     check: 'updates:check',
@@ -335,6 +340,7 @@ export const INVOKE_CHANNELS = [
   IPC.folders.get,
   IPC.folders.choose,
   IPC.folders.reset,
+  IPC.gl.connect,
   IPC.updates.state,
   IPC.updates.check,
   IPC.updates.download,

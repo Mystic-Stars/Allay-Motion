@@ -150,6 +150,9 @@ const api = {
     choose: invoke(IPC.folders.choose),
     reset: invoke(IPC.folders.reset),
   },
+  gl: {
+    connect: invoke(IPC.gl.connect),
+  },
   updates: {
     state: invoke(IPC.updates.state),
     check: invoke(IPC.updates.check),
@@ -228,3 +231,9 @@ const api = {
 } as unknown as AllayApi;
 
 contextBridge.exposeInMainWorld('allay', api);
+
+// 端口过不了 contextBridge，只能用 postMessage 交给同源的页面
+const page = globalThis as unknown as { postMessage(message: unknown, origin: '/', ports: readonly unknown[]): void };
+ipcRenderer.on(IPC.gl.port, (event, id: unknown) => {
+  page.postMessage({ type: 'allay:gl-port', id }, '/', event.ports);
+});

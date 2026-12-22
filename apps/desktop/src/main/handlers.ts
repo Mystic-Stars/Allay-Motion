@@ -28,6 +28,7 @@ import type { TemplateDevService } from './templates/dev-service';
 import { OversizedResultError, type HostCommandChannel } from './host-commands';
 import type { OpenFileQueue } from './open-files';
 import type { FolderService } from './folders';
+import type { GlHost } from './gl-host';
 import type { UpdateService } from './updates/service';
 
 const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
@@ -62,6 +63,7 @@ export interface HandlerDeps {
   folders: FolderService;
   /** 自动更新（docs/decisions.md“自动更新”） */
   updates: UpdateService;
+  glHost: GlHost;
   /** 界面就绪（host.ready） */
   onRendererReady(): void;
   presets: PresetStore;
@@ -94,7 +96,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, glHost, onRendererReady, presets, projects, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -435,6 +437,17 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.folders.get, () => folders.all());
   handle(IPC.folders.choose, (_event, kind) => folders.choose(kind));
   handle(IPC.folders.reset, (_event, kind) => folders.reset(kind));
+
+  // ---- gl：光影的独立渲染进程 ----
+  handle(IPC.gl.connect, async (event, id) => {
+    try {
+      const port = await glHost.connect();
+      event.sender.postMessage(IPC.gl.port, id, [port]);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: String(error instanceof Error ? error.message : error).slice(0, 1024) };
+    }
+  });
 
   // ---- updates：联网只在主进程（docs/decisions.md“自动更新”）----
   handle(IPC.updates.state, () => updates.current);

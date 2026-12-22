@@ -1651,6 +1651,7 @@
       "draw": "The shader failed to render. Adjust its settings or turn shaders off before exporting.",
       "timeout": "Reading shader options timed out. Rescan to try again.",
       "options": "Could not read shader options.",
+      "native": "This pack needs OpenGL 4.6, which this computer's graphics card, driver or system does not support. Update the graphics driver and try again, or choose another pack.",
       "details": "Technical details"
     },
     "reasons": {

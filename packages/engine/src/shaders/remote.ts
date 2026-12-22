@@ -5,7 +5,7 @@ import type { ShaderPackData, ShaderScene } from '@allay/template-sdk';
 import { surfaceOf } from '../lighting';
 import { Device, type GL, type Image } from './device';
 import { Geometry } from './geometry';
-import { hostReplySchema, type FrameRequest, type HostReply, type HostRequest } from './protocol';
+import { hostReplySchema, type FrameRequest, type HostReply, type HostRequest } from '@allay/template-sdk';
 import { mapOf, overlayOf, resolve, uvMatrix } from './render';
 import type { Draw } from './scene';
 import type { TextureSources } from './textures';

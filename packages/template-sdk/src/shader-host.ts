@@ -1,7 +1,7 @@
 // 引擎 Worker 和独立渲染进程（apps/desktop/src/gl-host）之间的消息。两端各自校验收到的内容。
 // 场景以快照传过去：几何和贴图只在新建或改变时传一次，其余每帧传。
 import { z } from 'zod';
-import { shaderPackDataSchema, shaderSceneSchema } from '@allay/template-sdk';
+import { shaderPackDataSchema, shaderSceneSchema } from './shader-pack';
 
 const id = z.int().min(0);
 const size = z.int().min(1).max(16384);
