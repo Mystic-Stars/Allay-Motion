@@ -69,17 +69,32 @@ const full = [
   ...lights,
 ];
 
-test('T-ANIM-3D-5 场景里按深度遮挡，交换图层顺序画面逐字节不变；场景外的玩家照旧按图层顺序盖上去', async () => {
+test('T-ANIM-3D-5 场景里按深度遮挡，交换图层顺序画面逐字节不变；场景外照旧只看图层顺序，不比远近', async () => {
   requireStableRenderTargets();
-  const near = (parent?: string) => cube('near', 'test:brick', { x: 40, z: 300 }, parent ? { parent } : {});
-  const far = (parent?: string) => ({ id: 'far', name: 'far', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'still', size: 200, props: { z: -300 }, ...(parent ? { parent } : {}) });
   const code = (layers: unknown[]) => call('animCode', layers, { camera: { type: 'perspective', fov: 40 } });
-  const [a, b, flatA, flatB] = await Promise.all([code([scene, near('s'), far('s'), ...lights]), code([scene, far('s'), near('s'), ...lights]), code([near(), far()]), code([far(), near()])]);
+  const near = cube('near', 'test:brick', { x: 40, z: 300 }, { parent: 's' });
+  const far = { id: 'far', name: 'far', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'still', size: 200, parent: 's', props: { z: -300 } };
+  const [a, b] = await Promise.all([code([scene, near, far, ...lights]), code([scene, far, near, ...lights])]);
   for (const r of await call('compCompareCode', a, b, OUT_S, N8, [0, 15])) {
     expect(r.nonEmpty).toBeGreaterThan(2000);
     expect(r.differing).toBe(0);
   }
-  expect((await call('compCompareCode', flatA, flatB, OUT_S, N1, [0]))[0]!.differing).toBeGreaterThan(1000);
+
+  // 场景外：近处一个玩家、远处一只猪，谁在图层表后面谁盖在上面。取重叠处的一点，和只有上面那一层时的颜色相同
+  const front = { ...far, id: 'front', parent: undefined, props: { z: 300 } };
+  const back = { id: 'back', name: 'back', type: 'entity', entity: 'minecraft:pig', action: 'still', size: 400, props: { z: -300 } };
+  const [both, swapped, onlyFront, onlyBack] = await Promise.all([code([front, back]), code([back, front]), code([front]), code([back])]);
+  const centre = async (c: string) => {
+    const r = await call('compFrames', c, '', OUT_S, N1, [0], [[320, 180]]);
+    expect(r.phase, r.message).toBe('ok');
+    return r.frames[0]!.pixels[0]!;
+  };
+  const [p, q, f, k] = [await centre(both), await centre(swapped), await centre(onlyFront), await centre(onlyBack)];
+  expect(f[3]).toBe(255);
+  expect(k[3]).toBe(255);
+  expect(f).not.toEqual(k);
+  expect(p, '猪在上面，虽然它更远').toEqual(k);
+  expect(q, '玩家在上面').toEqual(f);
 });
 
 test('T-ANIM-3D-6 结构、方块、物品、玩家、灯和镜头运动：乱序逐字节一致，预览与导出一致', async () => {
