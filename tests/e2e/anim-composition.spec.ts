@@ -8,6 +8,22 @@ import { decodeAllRgba } from '../export/ffmpeg';
 import { launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, requirePinnedFfmpeg } from './helpers';
 
 const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate(), undefined, { timeout: 30000 });
+/**
+ * 等工作区的布局停下来。进入动画模式时时间轴有一段高度过渡，预览框跟着缩小；`previewUpToDate` 只管画面，不管布局，
+ * 过渡没走完就量坐标，后面的点击和拖动都会落在错的位置
+ */
+const layoutSettled = (page: Page) => page.waitForFunction(() => {
+  const slot = document.querySelector<HTMLElement>('[data-testid="timeline-slot"]');
+  const overlay = document.querySelector('[data-testid="anim-stage-overlay"]');
+  if (!slot || !overlay || slot.dataset.mode !== 'animation' || slot.offsetHeight < 280 || slot.getAnimations().length > 0) return false;
+  // 预览框由 ResizeObserver 之后的一次重画更新：连续 5 帧不变才算
+  const { x, y, width, height } = overlay.getBoundingClientRect();
+  const key = [x, y, width, height].join();
+  const w = window as unknown as { __layoutKey?: string; __layoutSame?: number };
+  w.__layoutSame = w.__layoutKey === key ? (w.__layoutSame ?? 0) + 1 : 0;
+  w.__layoutKey = key;
+  return w.__layoutSame >= 5;
+}, undefined, { timeout: 10_000 });
 async function dispatch(page: Page, id: string, input?: unknown) {
   const result = await page.evaluate(({ id, input }) => window.__allayTest!.dispatch(id, input), { id, input });
   if (!result.ok) throw new Error(`${id}: ${result.message}`);
@@ -2141,6 +2157,7 @@ test('T-ANIM-88 角色透视点选拖动、跟踪、倒放与半透明 PNG 逐�
     const camera = { type: 'perspective', fov: 30, motion };
     await dispatch(page, 'animUpdateDoc', { camera });
     await ready(page);
+    await layoutSettled(page);
     const stage = (await page.getByTestId('anim-stage-overlay').boundingBox())!;
     const outline = page.locator(`[data-testid="anim-stage-outline"][data-layer="${layer}"]`);
     const box = (await outline.boundingBox())!;

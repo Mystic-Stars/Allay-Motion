@@ -342,6 +342,8 @@ test('T-GAL-10 “标题”类别：模板库、属性面板、时间轴、导�
     await page.getByTestId('gallery-tab-title').click();
     const card = page.getByTestId('template-user.e2e.opener');
     await expect(card).toBeVisible();
+    // 封面只给滚动到附近的卡片生成；内置的标题模板多了以后，这张不在第一屏
+    await card.scrollIntoViewIfNeeded();
     await expect(card.locator('img')).toBeVisible({ timeout: 30_000 });
     await expect(card).toHaveAttribute('title', /标题 · 频道包装/);
     await card.click();
