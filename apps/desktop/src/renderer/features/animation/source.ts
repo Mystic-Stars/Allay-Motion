@@ -4,6 +4,7 @@
 // 可视化编辑：改文档对象 → 序列化成文本；代码编辑：改文本 → 解析得过就换文档。两边改的是同一份文本。
 import { useAnimationUi } from './uiState';
 import i18next from 'i18next';
+import type { z } from 'zod';
 import { draftManifest, draftTemplateCode } from '../../../shared/animation/compile';
 import { toLocalTime, toOuterTime } from '../../../shared/animation/composition-time';
 import { AnimationDocSchema, COMPOSITION_LIMIT_ERROR, DOC_PARAM, MAX_ANIMATION_CHARS, parseAnimation, serializeAnimation, type AnimationDoc } from '../../../shared/animation/schema';
@@ -72,6 +73,25 @@ export function editDoc(mutate: (doc: AnimationDoc) => void): boolean {
   if (next.animation!.text === cur.text) return true;
   commitSource(cur.source, next);
   return true;
+}
+
+/**
+ * 外部客户端提交的整份文档（主时间轴的原始文档，不经“进入合成”的换算）：校验通过才提交，一次一步撤销；
+ * 不通过时原样返回 zod 的错误，由调用方转成能定位到字段的问题。全程同步，撤销记录的来源才标得上。
+ */
+export function commitDocument(raw: unknown): z.ZodError | 'too-large' | null {
+  const cur = useProjectStore.getState().template;
+  if (!cur?.animation) throw new Error('no animation');
+  const parsed = AnimationDocSchema.safeParse(raw);
+  if (!parsed.success) return parsed.error;
+  const text = serializeAnimation(parsed.data);
+  if (text.length > MAX_ANIMATION_CHARS) return 'too-large';
+  if (text === cur.animation.text) return null;
+  // 正在编辑的合成被删掉时退回主时间轴
+  const { inside } = useAnimationUi.getState();
+  if (inside && !parsed.data.layers.some((l) => l.id === inside)) useAnimationUi.setState({ inside: null });
+  commitSource(cur, sourceFromDoc(cur.ref, parsed.data, text, undefined, cur.animation.origin));
+  return null;
 }
 
 /** 整份换成另一份文档（多个关键帧、参数这类一次改好几处的操作用）：校验通过才提交，一次一步撤销 */

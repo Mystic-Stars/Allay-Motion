@@ -1,8 +1,8 @@
 // “渲染某一时刻为一张图”的统一接口（docs/code-editing-and-mcp-plan.md H4）：在杂务（或导出）Worker 里装载模板，
 // 按帧号或时刻渲染成直通 alpha 的 RGBA 图，尺寸有上限（最长边不超过 STILL_MAX_EDGE，超过时等比缩小）。
-// 模板封面和悬停预览、评审截图、测试钩子都经它；将来可能的 MCP 的 render_frames 也只会经它（届时再收紧上限）。
+// 模板封面和悬停预览、评审截图、测试钩子都经它；本地连接的 render_frames 也只经它（尺寸和张数另有更小的上限）。
 import { frameCount } from '@allay/engine/frames';
-import type { FrameQuality, ParamValues } from '@allay/template-sdk';
+import type { FrameQuality, LoadRequest, Opaque, ParamValues } from '@allay/template-sdk';
 import type { TemplateSource } from '../templates/catalog';
 import { EngineHost } from './EngineHost';
 import { createResolver, loadStamp } from './resource-client';
@@ -23,6 +23,10 @@ export interface StillRequest {
   fps: number;
   maxEdge?: number;
   locale: string;
+  /** 工程的光影；缺省不用 */
+  shader?: LoadRequest['shader'];
+  /** 垫一层不透明的底色（和绿幕导出同一条路径）；缺省是透明底 */
+  opaque?: Opaque;
 }
 
 export interface StillSession {
@@ -54,13 +58,13 @@ export function clampStillSize(width: number, height: number, maxEdge = STILL_MA
 export async function openStill(host: EngineHost, req: StillRequest): Promise<StillSession> {
   const size = clampStillSize(req.width, req.height, req.maxEdge);
   const output = { ...size, fps: req.fps };
-  const loaded = await host.load({ manifest: req.source.manifest, code: req.source.code, params: req.params, output, resourceStamp: loadStamp(req.source.assets), locale: req.locale });
+  const loaded = await host.load({ manifest: req.source.manifest, code: req.source.code, params: req.params, output, resourceStamp: loadStamp(req.source.assets), locale: req.locale, ...(req.shader && { shader: req.shader }) });
   const total = frameCount(loaded.duration, req.fps);
   let rendered = 0;
   const frame = async (index: number, quality: FrameQuality = STILL_FAST): Promise<ImageData> => {
     if (++rendered > STILL_MAX_FRAMES) throw new Error(`still session exceeds ${STILL_MAX_FRAMES} frames`);
     const i = Math.min(total - 1, Math.max(0, Math.round(index)));
-    const px = await host.renderFrame(i, quality);
+    const px = await host.renderFrame(i, quality, req.opaque);
     return new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), size.width, size.height);
   };
   return {
