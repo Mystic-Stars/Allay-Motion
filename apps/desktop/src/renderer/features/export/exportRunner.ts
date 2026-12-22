@@ -5,7 +5,7 @@
 import { frameCount } from '@allay/engine/frames';
 import { loadShader } from '../../engine-host/shaders';
 import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type OutputSettings, type ParamValues } from '@allay/template-sdk';
-import type { ExportFailure, ExportPreset } from '../../../shared/export';
+import type { ExportFailure, ExportPreset, ExportStepResult } from '../../../shared/export';
 import { EngineHost, EngineUnresponsiveError } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { TemplateSource } from '../../templates/catalog';
@@ -65,7 +65,7 @@ export interface ExportDone {
 export type ExportOutcome = ExportDone | { kind: 'canceled' } | { kind: 'failed'; error: ExportFailure; frame: number | null; shaderIssue?: ShaderIssue };
 
 /**
- * 每写完一帧后调用的闸门，只给自动化测试用（test-hooks 里的 pauseExportAfter）：让导出停在确定的一帧上，
+ * 每写完一帧后调用的闸门，只给自动化测试用（test-hooks 里的 pauseExportAfter）：让进度停在确定的一帧上（后面最多 WRITES_IN_FLIGHT - 1 帧可能已经发出），
  * 测试就不必假设“导出慢到来得及点取消”。正式运行时为 null，导出不等待任何东西。
  */
 export type ExportGate = (written: number) => Promise<void>;
@@ -111,6 +111,21 @@ async function loadForExport(host: EngineHost, req: Pick<ExportRequest, 'shader'
   if (loaded.shaderIssue) throw Object.assign(new Error(loaded.shaderIssue.code), { shaderIssue: loaded.shaderIssue });
   return loaded;
 }
+
+/**
+ * 同时在路上的 writeFrame 最多几个。1080p 一帧 8 MB，跨进程传一趟就要十几毫秒，比渲染和写 FFmpeg 都慢；
+ * 等回执再渲染、再传下一帧时，几边轮流空等。主进程按到达顺序写（export-job.ts）。
+ */
+export const WRITES_IN_FLIGHT = 3;
+/** 在路上的帧合计最多占多少内存：4K（33 MB 一帧）还能放 3 帧，最大的 4096×4096（64 MiB 一帧）只放 2 帧 */
+const IN_FLIGHT_BYTES = 128 * 1024 * 1024;
+
+export function writesInFlight(width: number, height: number): number {
+  return Math.max(1, Math.min(WRITES_IN_FLIGHT, Math.floor(IN_FLIGHT_BYTES / (width * height * 4))));
+}
+
+/** at 是收到回执的时刻：估剩余时间用它，不用轮到处理它的时刻 */
+type WriteOutcome = { frame: number; at: number } & ({ step: ExportStepResult } | { thrown: unknown });
 
 export class ExportRun {
   private canceled = false;
@@ -193,24 +208,52 @@ export class ExportRun {
       eta.mark(performance.now());
       let cutMinAlpha: number | null = null;
       this.onProgress({ stage: 'rendering', written: 0, total, etaSeconds: null });
-      for (let i = 0; i < total; i++) {
-        frame = i;
-        const pixels = await host.renderFrame(i, quality, opaque);
+      const jobId = start.job.jobId;
+      // 队头是最早发出、还没确认的一帧。结果不论成败都兑现，免得排在后面的失败没人接
+      const writes: Promise<WriteOutcome>[] = [];
+      const maxWrites = writesInFlight(req.output.width, req.output.height);
+      // 渲染失败时先等前面几帧的回执：它们里面有写失败的，要报的是那个更早的错误
+      let renderFailure: { frame: number; error: unknown } | null = null;
+      for (let i = 0; (i < total && !renderFailure) || writes.length > 0; i++) {
+        if (i < total && !renderFailure) {
+          frame = i;
+          try {
+            const pixels = await host.renderFrame(i, quality, opaque);
+            if (this.canceled) return { kind: 'canceled' };
+            if (i === cutFrame && !opaque) cutMinAlpha = minAlpha(pixels);
+            writes.push(
+              window.allay.export.writeFrame(jobId, pixels).then(
+                (step) => ({ frame: i, at: performance.now(), step }),
+                (thrown: unknown) => ({ frame: i, at: performance.now(), thrown }),
+              ),
+            );
+          } catch (error) {
+            if (this.canceled) return { kind: 'canceled' };
+            renderFailure = { frame: i, error };
+            continue;
+          }
+          if (writes.length < maxWrites) continue;
+        }
+        const wrote = await writes.shift()!;
         if (this.canceled) return { kind: 'canceled' };
-        if (i === cutFrame && !opaque) cutMinAlpha = minAlpha(pixels);
-        const step = await window.allay.export.writeFrame(start.job.jobId, pixels);
-        if (!step.ok) return { kind: 'failed', error: step.error, frame: i };
-        eta.mark(performance.now());
-        this.onProgress({ stage: 'rendering', written: i + 1, total, etaSeconds: eta.eta(total - i - 1) });
-        if (exportGate) await Promise.race([exportGate(i + 1), this.canceledSignal]);
+        frame = wrote.frame;
+        if ('thrown' in wrote) throw wrote.thrown;
+        if (!wrote.step.ok) return { kind: 'failed', error: wrote.step.error, frame };
+        const written = frame + 1;
+        eta.mark(wrote.at);
+        this.onProgress({ stage: 'rendering', written, total, etaSeconds: eta.eta(total - written) });
+        if (exportGate) await Promise.race([exportGate(written), this.canceledSignal]);
         if (this.canceled) return { kind: 'canceled' };
+      }
+      if (renderFailure) {
+        frame = renderFailure.frame;
+        throw renderFailure.error;
       }
       frame = null;
 
       // 4. 封装
       this.onProgress({ stage: 'muxing', written: total, total, etaSeconds: 0 });
-      const done = await window.allay.export.finish(start.job.jobId);
-      const jobId = start.job.jobId;
+      const done = await window.allay.export.finish(jobId);
       this.jobId = null;
       if (!done.ok) return { kind: 'failed', error: done.error, frame: null };
       return {

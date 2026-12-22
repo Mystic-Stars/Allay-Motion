@@ -2,7 +2,7 @@
 // 不依赖 Electron；对话框、IPC、休眠阻止在 export-service.ts。
 //
 // - 输出先写到 <目标>.partial（PNG 序列是 <目录>/<名字>.partial/），成功后改名。
-// - writeFrame 在数据写进 stdin、且（缓冲满时）等到 drain 之后才返回，内存里最多一两帧。
+// - writeFrame 在数据写进 stdin、且（缓冲满时）等到 drain 之后才返回；同时发来的几帧排队写。
 // - 取消、失败：杀掉 FFmpeg，等它退出，删除 .partial。任何结局都不留下临时文件（包括有音轨时的临时 WAV）。
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { once } from 'node:events';
@@ -77,6 +77,8 @@ export class ExportJob {
   private stderrLines: string[] = [];
   private state: State = 'idle';
   private written = 0;
+  /** 最近一次 writeFrame；下一帧等它写完（成败都算） */
+  private lastWrite: Promise<void> = Promise.resolve();
   private spawnError: NodeJS.ErrnoException | null = null;
   private stdinError: Error | null = null;
   private readonly frameBytes: number;
@@ -214,8 +216,17 @@ export class ExportJob {
     }
   }
 
-  /** 写一帧；FFmpeg 已经退出或写失败时，杀进程、清理并抛出 ExportJobError */
-  async writeFrame(pixels: Uint8Array): Promise<void> {
+  /**
+   * 写一帧；FFmpeg 已经退出或写失败时，杀进程、清理并抛出 ExportJobError。
+   * 渲染进程会同时发来几帧（exportRunner.ts 的 WRITES_IN_FLIGHT），按到达顺序一帧写完再写下一帧
+   */
+  writeFrame(pixels: Uint8Array): Promise<void> {
+    const write = this.lastWrite.then(() => this.writeOne(pixels));
+    this.lastWrite = write.catch(() => undefined);
+    return write;
+  }
+
+  private async writeOne(pixels: Uint8Array): Promise<void> {
     if (this.state !== 'running' || !this.proc) throw new Error(`cannot write a frame while ${this.state}`);
     if (pixels.byteLength !== this.frameBytes) {
       await this.fail({ code: 'frame-mismatch', detail: `expected ${this.frameBytes} bytes, got ${pixels.byteLength}` });
