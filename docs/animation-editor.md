@@ -522,11 +522,14 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 | 部分 | 字段 | 可做关键帧的属性（缺省） |
 |---|---|---|
-| `sky` | `top`、`horizon`、`ground` 和第二组颜色 `topTo`、`horizonTo`、`groundTo`；`sunSize`（度）、`sunGlow`；`cloudStyle`（`soft` / `blocky`）、`cloudColor`、`cloudSpeed` | `sky` 不透明度（1）、`skyMix` 换到第二组颜色（0）、`clouds` 云量（0.4）、`cloudShift`（0） |
+| `sky` | `top`、`horizon`、`ground` 和第二组颜色 `topTo`、`horizonTo`、`groundTo`；`curve`：地平线的颜色伸多高；`sunSize`（度）、`sunGlow`；`glowColor`、`glowSize`：太阳那一侧换成的颜色和范围；`cloudStyle`（`soft` / `blocky`）、`cloudColor`、`cloudSpeed` | `sky` 不透明度（1）、`skyMix` 换到第二组颜色（0）、`clouds` 云量（0.4）、`cloudShift`（0） |
 | `fog` | `color`（不写时跟着天空）、`colorTo`、`near`、`far`、`height`、`base`、`scatter` | `fog` 浓度（0.8） |
 | `focus` | `target`：对焦的图层，不写时是场景中心 | `focus` 前后偏移（0）、`aperture` 糊开的半径（8，0 是全清楚） |
 | `bloom` | `threshold`、`radius` | `bloom` 强度（0.5） |
 | `motes` | `count`、`size`、`spread`、`color`、`drift`、`seed` | `motes` 亮度（4） |
+| `ao` | `radius`：多远以内的东西算挡住（60） | `ao` 缝隙、墙角、脚下压暗（1） |
+| `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
+| `shine` | 无 | `shine` 盔甲、金属和附魔物品的高光（1） |
 | 总是有 | `tone`（`soft` / `clip`） | `exposure` 曝光，单位是档（0）、`warmth` 色温（0）、`vignette` 暗角（0） |
 
 - 只能写在三维场景上。属性写在场景这个图层的 `props` 里，和别的属性一样打关键帧、经 MCP 读写。关掉某一部分时它的关键帧留着，只是不起作用。
