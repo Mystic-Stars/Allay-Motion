@@ -62,6 +62,8 @@ import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
 import { SUPERSAMPLE } from './pipeline';
+import { patchVertexColorAlpha } from './vertex-color';
+import { waitForWebGL2 } from './webgl-ready';
 
 /** 宿主实现的回调，经 Comlink.proxy 传入（2.3） */
 export interface HostCallbacks {
@@ -246,6 +248,7 @@ export class Engine implements EngineApi {
     );
     this.guard = new DeterminismGuard(opts.strictDeterminism === true);
     THREE.ColorManagement.enabled = true;
+    patchVertexColorAlpha();
 
     let canvas: OffscreenCanvas;
     if (this.mode === 'preview') {
@@ -255,6 +258,8 @@ export class Engine implements EngineApi {
       // 导出和杂务只渲染到离屏目标，默认帧缓冲用不到
       canvas = new OffscreenCanvas(1, 1);
     }
+    // GPU 进程正在重启时先等它回来；仍然没有就照常往下走，由 Three 报出原来的错误
+    if (!(await waitForWebGL2())) host.log('error', 'WebGL2 is not available');
     const renderer = new THREE.WebGLRenderer({
       canvas,
       alpha: true,
