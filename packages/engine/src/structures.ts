@@ -4,8 +4,9 @@
 // 逐方块变换：一张 RGBA32F 的数据贴图，每个方块两个像素：(dx, dy, dz, scale)、(cx, cy, cz, opacity)，
 // 顶点着色器按顶点的 blockId 取（texelFetch）。不透明度 < 1 用有序抖动丢片元（4×4 Bayer，阈值按屏幕像素和方块序号定，确定），
 // 不改成半透明混合，整个结构不用排序。没调过 setBlock / setOpacity 的网格不建这张贴图（零开销）。
+import { litKindOf, originalCompile, registerLit } from './lighting';
 import { markLayer } from './shaders/scene';
-import { missingBlockModel, PLACEHOLDER_TEXTURE, structureFromGrid, type BakedBlock } from '@allay/assets';
+import { blockLuminance, missingBlockModel, PLACEHOLDER_TEXTURE, structureFromGrid, type BakedBlock } from '@allay/assets';
 import { BuildStructureOptionsSchema, StructureInputSchema, type SetupContext, type StructureHandle, type StructureMesh, type StructureOptions } from '@allay/template-sdk';
 import { prepareStructure, type LoadedStructure, type PlannedStructure } from './structure-payload';
 import * as THREE from 'three';
@@ -26,7 +27,7 @@ const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** 给结构材质加逐方块变换的着色器修补（在方块材质原来的修补之后） */
 function patchStructureMaterial(base: THREE.Material, xform: THREE.DataTexture, width: number, opacity: { value: number }): THREE.Material {
   const m = base.clone() as THREE.MeshBasicMaterial;
-  const prev = base.onBeforeCompile;
+  const { compile: prev, key } = originalCompile(base);
   m.onBeforeCompile = (shader, renderer) => {
     prev.call(m, shader, renderer);
     shader.uniforms.uBlockXform = { value: xform };
@@ -75,8 +76,8 @@ const float BAYER4[16] = float[16](${BAYER4.map((v) => `${v}.0`).join(', ')});`,
 }`,
       );
   };
-  m.customProgramCacheKey = () => `${base.customProgramCacheKey()}|allay-structure-${width}`;
-  return m;
+  m.customProgramCacheKey = () => `${key}|allay-structure-${width}`;
+  return registerLit(m, litKindOf(base));
 }
 
 /** ctx.resources.structure(id, opts)（04-templates.md 4.5、docs/structures.md 6.2） */
@@ -142,7 +143,8 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
   const hide = opts?.hide ?? [];
   const shading = opts?.shading !== false;
   const cutaway = opts?.cutaway === true;
-  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}`;
+  const luminance = opts?.luminance === true;
+  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}`;
   const compute = async (): Promise<PlannedStructure> => {
     // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
     const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn, cache ? undefined : own);
@@ -173,7 +175,7 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       if (cache) warn(`structure ${id}: ${message}`);
       else loaded.warnings.push(message.slice(0, 500));
     }
-    const plan = planStructureMesh(loaded.data, loaded.baked, { shading, hide, renderOf: (t) => textureRenderClass(textures.get(t)!), keepInterior: cutaway, cells: signs.cells });
+    const plan = planStructureMesh(loaded.data, loaded.baked, { shading, hide, renderOf: (t) => textureRenderClass(textures.get(t)!), keepInterior: cutaway, cells: signs.cells, ...(luminance ? { luminanceOf: blockLuminance } : {}) });
     return { plan, textures };
   };
   // 即时结构的序号只在本次 setup 内有效，不能当作资源分代的缓存键。

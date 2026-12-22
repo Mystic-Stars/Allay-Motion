@@ -15,4 +15,5 @@ export const BuildStructureOptionsSchema = z.strictObject({
   hide: boundedList(1024).pipe(z.array(z.string().max(256))).optional(),
   shading: z.boolean().optional(),
   cutaway: z.boolean().optional(),
+  luminance: z.boolean().optional(),
 });

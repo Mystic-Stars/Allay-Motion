@@ -5,6 +5,7 @@
 //   o0 = (毫秒 mod 110000) / 110000，o1 = (毫秒 mod 30000) / 30000。s：物品 8（对图集坐标），实体 0.5，盔甲 0.16；
 // - 混合：结果 = 光效² + 原来的颜色（源因子取源颜色、目标因子 1，在 sRGB 里），光效先乘强度（默认 0.75）；不写深度、不剔除背面。
 // 画面是时间的纯函数：毫秒数取模板时间 t，不读真实时间。
+import { registerLit } from './lighting';
 import * as THREE from 'three';
 
 export const GLINT_TEXTURES = { item: 'minecraft:misc/enchanted_glint_item', armor: 'minecraft:misc/enchanted_glint_armor' } as const;
@@ -135,7 +136,7 @@ void main() {
 
 /** 光效材质：glint 是光效贴图（需要重复铺开），mask 是底下那层的贴图（看透明度），maskCut 是底层的透明阈值 */
 export function createGlintMaterial(glint: THREE.Texture, mask: THREE.Texture | null, kind: GlintKind, clock: GlintClock = STILL, maskCut = 0.1): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  return registerLit(new THREE.ShaderMaterial({
     uniforms: {
       glint: { value: glint },
       mask: { value: mask ?? WHITE },
@@ -152,7 +153,7 @@ export function createGlintMaterial(glint: THREE.Texture, mask: THREE.Texture | 
     depthFunc: THREE.LessEqualDepth,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-  });
+  }), { kind: 'unlit' });
 }
 
 const WHITE = (() => {

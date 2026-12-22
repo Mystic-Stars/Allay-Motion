@@ -1,6 +1,7 @@
 // 物品（docs/02-engine.md 2.8）：把 16×16 贴图按不透明像素挤出 1 像素厚度的网格。
 // 正反面各一层（用 alphaTest 抠出形状），四周补侧壁；同一行（列）上相邻、同色、同朝向的侧壁合并成一个四边形。
 // 高度为 1，厚度为 1/16，中心在原点。方块 ID 按方块渲染（03-assets.md 3.7），物品栏视角见 blocks.ts 的 createBlockItem。
+import { registerLit } from './lighting';
 import { markLayer } from './shaders/scene';
 import { getBlock, getItem, itemRequiredTextures, normalizeResourceId, PLACEHOLDER_TEXTURE, type BakedQuad, type ItemDisplay, type ItemModelPart, type RenderType, type ResolvedItemModel } from '@allay/assets';
 import type { ItemHandle } from '@allay/template-sdk';
@@ -28,7 +29,8 @@ function pixelAt(info: TextureInfo, x: number, y: number): number {
 }
 
 /** 物品网格。纯函数：同一张图永远得到同一个几何体 */
-export function buildItemGeometry(info: TextureInfo): THREE.BufferGeometry {
+export function buildItemGeometry(info: TextureInfo, shading = true): THREE.BufferGeometry {
+  const wall = shading ? WALL_SHADE : { top: 1, bottom: 1, left: 1, right: 1 };
   const W = info.frameWidth;
   const H = info.frameHeight;
   const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && (info.pixels[(y * info.width + x) * 4 + 3] ?? 0) >= 128;
@@ -76,8 +78,8 @@ export function buildItemGeometry(info: TextureInfo): THREE.BufferGeometry {
         while (x1 < W && exposed(x1) && pixelAt(info, x1, y) === c) x1++;
         const yy = dir === 'top' ? Y(y) : Y(y + 1);
         const vc = V(y + 0.5);
-        if (dir === 'top') quad([[X(x), yy, zf], [X(x1), yy, zf], [X(x1), yy, -zf], [X(x), yy, -zf]], [U(x), vc, U(x1), vc, U(x1), vc, U(x), vc], WALL_SHADE.top);
-        else quad([[X(x), yy, -zf], [X(x1), yy, -zf], [X(x1), yy, zf], [X(x), yy, zf]], [U(x), vc, U(x1), vc, U(x1), vc, U(x), vc], WALL_SHADE.bottom);
+        if (dir === 'top') quad([[X(x), yy, zf], [X(x1), yy, zf], [X(x1), yy, -zf], [X(x), yy, -zf]], [U(x), vc, U(x1), vc, U(x1), vc, U(x), vc], wall.top);
+        else quad([[X(x), yy, -zf], [X(x1), yy, -zf], [X(x1), yy, zf], [X(x), yy, zf]], [U(x), vc, U(x1), vc, U(x1), vc, U(x), vc], wall.bottom);
         x = x1;
       }
     }
@@ -97,8 +99,8 @@ export function buildItemGeometry(info: TextureInfo): THREE.BufferGeometry {
         while (y1 < H && exposed(y1) && pixelAt(info, x, y1) === c) y1++;
         const xx = dir === 'left' ? X(x) : X(x + 1);
         const uc = U(x + 0.5);
-        if (dir === 'left') quad([[xx, Y(y1), -zf], [xx, Y(y1), zf], [xx, Y(y), zf], [xx, Y(y), -zf]], [uc, V(y1), uc, V(y1), uc, V(y), uc, V(y)], WALL_SHADE.left);
-        else quad([[xx, Y(y1), zf], [xx, Y(y1), -zf], [xx, Y(y), -zf], [xx, Y(y), zf]], [uc, V(y1), uc, V(y1), uc, V(y), uc, V(y)], WALL_SHADE.right);
+        if (dir === 'left') quad([[xx, Y(y1), -zf], [xx, Y(y1), zf], [xx, Y(y), zf], [xx, Y(y), -zf]], [uc, V(y1), uc, V(y1), uc, V(y), uc, V(y)], wall.left);
+        else quad([[xx, Y(y1), zf], [xx, Y(y1), -zf], [xx, Y(y), -zf], [xx, Y(y), zf]], [uc, V(y1), uc, V(y1), uc, V(y), uc, V(y)], wall.right);
         y = y1;
       }
     }
@@ -117,7 +119,7 @@ export function buildItemGeometry(info: TextureInfo): THREE.BufferGeometry {
  * 只有全透明、全不透明像素的贴图和以前的镂空一样
  */
 function itemLayerMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.1, transparent: true });
+  return registerLit(new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.1, transparent: true }));
 }
 
 /** ctx.resources.item(id, { optional })（04-templates.md 4.5） */
@@ -157,7 +159,7 @@ async function createItemHandleBase(resources: EngineResources, id: string, warn
   const def = getItem(id);
   if (!def && getBlock(id)) {
     const block = await createBlockItem(resources, id, warn);
-    return { kind: 'block', single: (opts) => (itemView(opts) === 'gui' ? block.gui() : block.model()) };
+    return { kind: 'block', single: (opts) => (itemView(opts) === 'gui' ? block.gui() : block.model(opts?.shading !== false)) };
   }
   let texture: THREE.Texture;
   if (def) {
@@ -174,7 +176,7 @@ async function createItemHandleBase(resources: EngineResources, id: string, warn
     single(opts) {
       itemView(opts);
       const material = itemLayerMaterial(displayTexture(texture));
-      return new THREE.Mesh(buildItemGeometry(info), material);
+      return new THREE.Mesh(buildItemGeometry(info, opts?.shading !== false), material);
     },
   };
 }
@@ -225,7 +227,7 @@ async function createModelItem(resources: EngineResources, resolved: ResolvedIte
     for (const t of partTextures(part, banner)) if (!textures.has(t)) textures.set(t, await resources.texture(t, warn));
   }
   const tex = (id: string) => textures.get(id) ?? resources.placeholderTexture();
-  const build = (parts: readonly ItemModelPart[], view: 'model' | 'gui'): THREE.Object3D => {
+  const build = (parts: readonly ItemModelPart[], view: 'model' | 'gui', shading: boolean): THREE.Object3D => {
     const group = new THREE.Group();
     let layer = 0;
     for (const part of parts) {
@@ -242,14 +244,14 @@ async function createModelItem(resources: EngineResources, resolved: ResolvedIte
             material.polygonOffsetFactor = -layer;
             material.polygonOffsetUnits = -layer;
           }
-          group.add(new THREE.Mesh(buildItemGeometry(info), material));
+          group.add(new THREE.Mesh(buildItemGeometry(info, shading), material));
           layer++;
         }
       } else if (part.type === 'special') {
         const o = buildSpecialObject(part, view, tex, banner);
         if (o) group.add(o);
       } else {
-        group.add(buildElementsObject(part, view, tex));
+        group.add(buildElementsObject(part, view, tex, shading));
       }
     }
     return group;
@@ -258,7 +260,7 @@ async function createModelItem(resources: EngineResources, resolved: ResolvedIte
     kind: resolved.model.some((p) => p.type !== 'generated') ? 'block' : 'item',
     single(opts) {
       const view = itemView(opts);
-      return build(view === 'gui' ? resolved.gui : resolved.model, view);
+      return build(view === 'gui' ? resolved.gui : resolved.model, view, opts?.shading !== false);
     },
   };
 }
@@ -267,7 +269,7 @@ async function createModelItem(resources: EngineResources, resolved: ResolvedIte
  * 带元素的物品模型：面按贴图分组，中心挪到原点（同方块物品，边长 1 的格子）。
  * gui 视角按模型的 display.gui 转、移、缩（没写时同方块物品的物品栏视角），面明暗用物品栏的那套
  */
-function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>, view: 'model' | 'gui', tex: (id: string) => THREE.Texture): THREE.Object3D {
+function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>, view: 'model' | 'gui', tex: (id: string) => THREE.Texture, shading: boolean): THREE.Object3D {
   const shades = view === 'gui' ? GUI_FACE_SHADE : FACE_SHADE;
   const byTexture = new Map<string, BakedQuad[]>();
   for (const q of part.quads) {
@@ -286,7 +288,7 @@ function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>,
     const start = index.length;
     for (const q of byTexture.get(key)!) {
       const base = pos.length / 3;
-      const k = q.shade ? shades[q.dir] : 1;
+      const k = q.shade && shading ? shades[q.dir] : 1;
       const t = q.tint ?? [1, 1, 1];
       const c = [srgbToLinear(k * t[0]), srgbToLinear(k * t[1]), srgbToLinear(k * t[2])] as const;
       for (let i = 0; i < 4; i++) {
@@ -344,7 +346,7 @@ function guiDisplay(mesh: THREE.Object3D, d: ItemDisplay | null): THREE.Object3D
 }
 
 /** single() 的 view 参数（04-templates.md 4.5）；不认识的值抛 TypeError */
-function itemView(opts: { view?: 'model' | 'gui'; glint?: boolean } | undefined): 'model' | 'gui' {
+function itemView(opts: { view?: 'model' | 'gui' } | undefined): 'model' | 'gui' {
   const view = opts?.view ?? 'model';
   if (view !== 'model' && view !== 'gui') throw new TypeError(`invalid item view: ${String(view)}`);
   return view;

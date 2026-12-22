@@ -12,6 +12,7 @@
 // - 明暗：两个方向光，亮度 = min(1, (max(0, L0·n) + max(0, L1·n)) × 0.6 + 0.4)，在 sRGB 里乘；贴图透明度 < 0.1 的像素不画（外套的空处）。
 import { markLayer } from './shaders/scene';
 import type { PartRotation, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
+import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { attachArmor, poseElytra } from './player-armor';
 import { makeDataTexture, textureInfo } from './resources';
@@ -184,7 +185,7 @@ void main() {
 
 /** 实体的材质（玩家和 F5 的生物、方块实体共用）：游戏实体的两盏光、在 sRGB 里乘明暗、透明度 < 0.1 的像素不画 */
 export function createEntityMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  return registerLit(new THREE.ShaderMaterial({
     uniforms: {
       map: { value: texture },
       light0: { value: new THREE.Vector3(...LEVEL_LIGHTS[0]) },
@@ -197,7 +198,7 @@ export function createEntityMaterial(texture: THREE.Texture): THREE.ShaderMateri
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     side: THREE.DoubleSide,
-  });
+  }));
 }
 
 /** 光的方向（指向光源，单位向量），在 object 所在的坐标系里 */

@@ -1052,6 +1052,13 @@
           "optional": true,
           "signature": "cutaway?: boolean;",
           "doc": "剖开看（docs/structures.md 13.7）：不剔除方块之间互相挡住的面，用 setBlock 藏起一部分方块（顶盖、近处的墙、某层以上）时\n露出来的是里面方块的面而不是空洞。三角形大约多 3–6 倍，默认 false"
+        },
+        {
+          "name": "luminance",
+          "kind": "property",
+          "optional": true,
+          "signature": "luminance?: boolean;",
+          "doc": "带上每个方块的发光等级（灯笼、荧石、点着的熔炉……），默认 false。放进带灯光的合成时，Composition.setSurface 的 emission\n只加在会发光的方块上，按等级 ÷ 15 折算；不开时加在整个结构上"
         }
       ]
     },
@@ -1203,8 +1210,8 @@
           "name": "single",
           "kind": "method",
           "optional": false,
-          "signature": "single(opts?: { view?: 'model' | 'gui'; glint?: boolean }): THREE.Object3D;",
-          "doc": "view 省略或为 'model'：物品是高度为 1、厚度为 1/16、中心在原点的平面物品；方块是边长为 1 的立方体（同 BlockHandle.single()）。\n\nview 为 'gui'：游戏物品栏、快捷栏、合成格里的画法，物品格子（16 像素）的边长为 1，中心在原点，正对默认相机（−z 方向看）。\n平面物品和 'model' 相同；方块是斜视角的小方块：按游戏的 display.gui 绕 X 轴 30°、绕 Y 轴 225°（看得见顶、东、北三面），\n缩到 0.625，三面明暗按游戏界面里的光照（顶 1、左 0.65、右 0.4，sRGB 系数）。返回的是一个 Group，\n模板设它的位置、缩放、朝向不会盖掉里面的视角。游戏的界面是正交投影（同默认相机）；换成透视相机时方块会略有透视。\n\nglint：附魔光效（游戏的样子：光效贴图斜着滚动、叠加上去，随模板时间 t 走）。不写时按物品自带的：附魔金苹果、附魔书、\n成书、附魔之瓶、下界之星、末影水晶、调试棒默认就有。没有原版素材时不画光效。"
+          "signature": "single(opts?: { view?: 'model' | 'gui'; glint?: boolean; shading?: boolean }): THREE.Object3D;",
+          "doc": "view 省略或为 'model'：物品是高度为 1、厚度为 1/16、中心在原点的平面物品；方块是边长为 1 的立方体（同 BlockHandle.single()）。\n\nview 为 'gui'：游戏物品栏、快捷栏、合成格里的画法，物品格子（16 像素）的边长为 1，中心在原点，正对默认相机（−z 方向看）。\n平面物品和 'model' 相同；方块是斜视角的小方块：按游戏的 display.gui 绕 X 轴 30°、绕 Y 轴 225°（看得见顶、东、北三面），\n缩到 0.625，三面明暗按游戏界面里的光照（顶 1、左 0.65、右 0.4，sRGB 系数）。返回的是一个 Group，\n模板设它的位置、缩放、朝向不会盖掉里面的视角。游戏的界面是正交投影（同默认相机）；换成透视相机时方块会略有透视。\n\nglint：附魔光效（游戏的样子：光效贴图斜着滚动、叠加上去，随模板时间 t 走）。不写时按物品自带的：附魔金苹果、附魔书、\n成书、附魔之瓶、下界之星、末影水晶、调试棒默认就有。没有原版素材时不画光效。\n\nshading：面明暗（同 BlockHandle 的 shading），默认 true；放进带灯光的合成、由灯光决定明暗时传 false。"
         }
       ]
     },
@@ -1619,6 +1626,58 @@
           "optional": true,
           "signature": "camera?: 'ortho' | { fov: number };",
           "doc": "合成的相机：'ortho'（默认）是刚好覆盖 width × height 的正交相机，原点在合成中心、+y 向上，和舞台的默认相机同一种放法；\n{ fov } 是透视相机，同 ctx.createStageCamera，使 z = 0 平面恰好填满合成"
+        },
+        {
+          "name": "lighting",
+          "kind": "property",
+          "optional": true,
+          "signature": "lighting?: boolean;",
+          "doc": "带灯光的合成：场景里引擎做的方块、结构、物品、玩家和生物按 setLighting 给的灯着色，可以互相投影子；\n半透明改用有序抖动，前后遮挡与添加的顺序无关。模板自己做的材质照原样画。默认 false"
+        }
+      ]
+    },
+    "CompositionLighting": {
+      "doc": "灯的颜色是 0xRRGGBB（sRGB，缺省白色），强度 0–64（缺省 1，光在线性空间里相加）",
+      "members": [
+        {
+          "name": "ambient",
+          "kind": "property",
+          "optional": true,
+          "signature": "ambient?: readonly { color?: number; intensity?: number }[];",
+          "doc": "环境光：各面均匀地亮，带着游戏的面明暗（顶 1、底 0.5、南北 0.8、东西 0.6）。最多 8 个，加在一起"
+        },
+        {
+          "name": "directional",
+          "kind": "property",
+          "optional": true,
+          "signature": "directional?: readonly { direction: readonly [number, number, number]; color?: number; intensity?: number; castShadow?: boolean; shadowDistance?: number }[];",
+          "doc": "平行光（太阳、月亮），最多 4 个。direction 是光射去的方向。castShadow 投影子，一个合成里最多一个；\nshadowDistance 是影子画到离镜头多远（舞台单位，缺省 4000），越远影子的边越粗"
+        },
+        {
+          "name": "point",
+          "kind": "property",
+          "optional": true,
+          "signature": "point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number }[];",
+          "doc": "点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。不投影子"
+        }
+      ]
+    },
+    "CompositionSurface": {
+      "doc": "带灯光的合成里一个对象的表面",
+      "members": [
+        {
+          "name": "opacity",
+          "kind": "property",
+          "optional": true,
+          "signature": "opacity?: number;",
+          "doc": "不透明度 0–1，用 4 × 4 有序抖动表现（影子也跟着变淡），缺省 1"
+        },
+        {
+          "name": "emission",
+          "kind": "property",
+          "optional": true,
+          "signature": "emission?: number;",
+          "doc": "自发光：不靠灯也有自己颜色的这么多倍亮，0–64，缺省 0"
         }
       ]
     },
@@ -1797,6 +1856,20 @@
           "optional": false,
           "signature": "setEffects(effects: CompositionEffects): void;",
           "doc": "设置效果（见 CompositionEffects），每个子帧可以改；取值超出范围时钳住，非有限数当 0。\n开着效果时这个合成另要一到两个同尺寸的缓冲，计入 limits.maxPixels"
+        },
+        {
+          "name": "setLighting",
+          "kind": "method",
+          "optional": false,
+          "signature": "setLighting(lighting: CompositionLighting | null): void;",
+          "doc": "设置灯，每个子帧可以改（可以一直传同一个对象，引擎抄一份）。只有 { lighting: true } 的合成能调。\nnull（也是初始值）：没有灯，保留烘在方块、物品、生物上的明暗。给了灯时明暗全由灯决定，所以方块、结构、物品要用\n{ shading: false } 取。投影子要一张 4096 × 4096 的阴影贴图，全部合成共用，计入 limits.maxPixels"
+        },
+        {
+          "name": "setSurface",
+          "kind": "method",
+          "optional": false,
+          "signature": "setSurface(object: THREE.Object3D, surface: CompositionSurface): void;",
+          "doc": "设置 object（含子对象）里引擎材质的不透明度和自发光。只有 { lighting: true } 的合成能调"
         },
         {
           "name": "dispose",
