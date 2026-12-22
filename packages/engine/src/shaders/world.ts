@@ -3,12 +3,12 @@ import { sameShaderProgram, shaderIssueOf, type LoadRequest, type ShaderIssue, t
 import { prepare, type Pack } from './programs';
 import { ShaderRenderer } from './render';
 import { splitScene } from './scene';
-import { decodeTextures } from './targets';
+import { closeTextures, decodeTextures, type TextureSources } from './textures';
 
 /** 链接程序归 Worker 所有。场景和光照可独立替换，模板只收到公开设定的副本。 */
 export class ShaderWorld {
   private pack?: Pack;
-  private images = new Map<string, ImageBitmap>();
+  private images: TextureSources = new Map();
   private settings?: ShaderSettings;
   private version?: number;
   private active?: ShaderRenderer;
@@ -138,8 +138,7 @@ export class ShaderWorld {
   private release() {
     this.active?.dispose();
     this.active = undefined;
-    for (const bitmap of this.images.values()) bitmap.close();
-    this.images.clear();
+    closeTextures(this.images);
     this.pack = undefined;
     this.version = undefined;
   }

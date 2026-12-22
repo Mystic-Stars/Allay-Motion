@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Device, Linked } from './device';
+import { isNative, type Device, type Linked } from './device';
 import type { Draw } from './scene';
 import type { Pack } from './programs';
 import { blockLuminance } from '@allay/assets';
@@ -167,6 +167,11 @@ export class Geometry {
     this.derived.set(g, derived);
     return derived;
   }
+  /** 单个方块的中心。模型可以比整格小（按钮、半砖），这时取包围盒中心所在的那一格 */
+  middle(g: THREE.BufferGeometry): [number, number, number] {
+    if (!g.boundingBox) g.computeBoundingBox();
+    return g.boundingBox!.getCenter(new THREE.Vector3()).toArray();
+  }
   screen(program: Linked) {
     this.reset();
     const gl = this.device.gl;
@@ -227,7 +232,7 @@ export class Geometry {
           continue;
         }
       }
-      if (name === 'amColor' || name === 'mc_Entity' || name === 'amLight' || name === 'mc_midTexCoord' || (name === 'position' && transform)) {
+      if (name === 'amColor' || name === 'mc_Entity' || name === 'amLight' || name === 'mc_midTexCoord' || name === 'at_midBlock' || (name === 'position' && transform)) {
         const size = name === 'position' ? 3 : name === 'mc_midTexCoord' || name === 'amLight' ? 2 : 4;
         const key = id + name + (name === 'amColor' ? `${material.id}${unshade ? '/flat' : ''}` : '');
         const stamp = name === 'amColor' || name === 'position'
@@ -237,6 +242,7 @@ export class Geometry {
         else {
           const data = new Float32Array(pos.count * size);
           const normal = unshade && name === 'amColor' ? g.getAttribute('normal') ?? this.tangents(g).getAttribute('normal') : undefined;
+          const middle = name === 'at_midBlock' ? this.middle(g) : undefined;
           for (let i = 0; i < pos.count; i++) {
             const k = i * size;
             const cell = block?.getX(i) ?? 0;
@@ -254,6 +260,10 @@ export class Geometry {
             } else if (name === 'amLight') {
               data[k] = blockLight(info.blockAt?.(cell)) * 16;
               data[k + 1] = 240;
+            } else if (name === 'at_midBlock') {
+              const center = info.centerAt?.(cell) ?? middle!;
+              for (let a = 0; a < 3; a++) data[k + a] = (center[a]! - pos.getComponent(i, a)) * 64;
+              data[k + 3] = blockLight(info.blockAt?.(cell) ?? info.id);
             } else if (name === 'mc_Entity') data[k] = mappedId(ids, info.blockAt?.(cell));
             else if (name === 'position' && transform) {
               for (let a = 0; a < 3; a++) {
@@ -282,10 +292,12 @@ export class Geometry {
       this.upload(id + name, gl.ARRAY_BUFFER, attr.array, attr.version);
       this.stream(loc, attr.itemSize);
     }
+    const mode = program.patches && isNative(gl) ? 0x000e : gl.TRIANGLES;
+    if (mode !== gl.TRIANGLES && isNative(gl)) gl.patchVertices(3);
     if (g.index) {
       const index = g.index.array;
       this.upload(id + 'indices', gl.ELEMENT_ARRAY_BUFFER, index instanceof Uint32Array ? index : new Uint32Array(index), g.index.version);
-      gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * 4, instances);
-    } else gl.drawArraysInstanced(gl.TRIANGLES, start, count, instances);
+      gl.drawElementsInstanced(mode, count, gl.UNSIGNED_INT, start * 4, instances);
+    } else gl.drawArraysInstanced(mode, start, count, instances);
   }
 }

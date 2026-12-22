@@ -1,11 +1,17 @@
 import type { ShaderLayer, ShaderPackData } from '@allay/template-sdk';
 import { GlslError, preprocess, standardMacros, unsupportedError, unsupportedReasons } from './preprocess';
+import { desktopStage, type DesktopStage } from './desktop';
 import { matchVaryings, retypeVaryings, translate, uniformDefaults } from './glsl';
 import { outputs, targetNames } from './targets';
 import { parseDirectives, parseLang, parseProperties, scanOptions, type ParsedShaderProperties } from './properties';
 
-function macros(version: number) {
-  return Object.fromEntries(Object.entries(standardMacros(version)).map(([name, value]) => [name, Number(value || 1)]));
+/** 独立进程里的 OpenGL 4.6 多出来的能力。包据此选择带计算着色器、体素光照的分支。 */
+const NATIVE_MACROS: Record<string, string> = {
+  MC_GL_VERSION: '460', MC_GLSL_VERSION: '460',
+  ...Object.fromEntries(['SEPARATE_HARDWARE_SAMPLERS', 'PER_BUFFER_BLENDING', 'COMPUTE_SHADERS', 'TESSELLATION_SHADERS', 'SSBO', 'CUSTOM_IMAGES', 'HIGHER_SHADOWCOLOR', 'REVERSED_CULLING', 'BLOCK_EMISSION_ATTRIBUTE'].map((name) => [`IRIS_FEATURE_${name}`, ''])),
+};
+function macros(version: number, extra: Record<string, string> = {}) {
+  return Object.fromEntries(Object.entries({ ...standardMacros(version), ...extra }).map(([name, value]) => [name, Number(value || 1)]));
 }
 
 /**
@@ -45,10 +51,26 @@ export interface Program {
   vertex: string;
   fragment: string;
   fullscreen: boolean;
+  /** 以下只在独立进程的 OpenGL 里有 */
+  geometry?: string;
+  tessControl?: string;
+  tessEval?: string;
+  /** 这一步先跑的计算程序 */
+  compute?: ComputeProgram[];
+  /** 只有计算程序、没有顶点和片元 */
+  computeOnly?: boolean;
   /** 片元程序写出的输出序号 */
   written?: ReadonlySet<number>;
   /** `uniform float x = 1.0;` 里写的默认值，包和引擎都没给值时生效。 */
   defaults?: Record<string, number[]>;
+}
+export interface ComputeProgram {
+  name: string;
+  source: string;
+  /** 固定的工作组数 */
+  groups?: number[];
+  /** 或者按画面尺寸的比例算 */
+  render?: number[];
 }
 // 引擎的分层只会用到这些几何程序。描边线、天气、附魔光等没有对应的物体，不翻译也不编译。
 const DRAWN = new Set(Object.entries(fallback).flatMap(([layer, rest]) => [layer, ...rest]).map((name) => `gbuffers_${name}`));
@@ -76,7 +98,7 @@ function translateStage(source: string, file: string, stage: 'vertex' | 'fragmen
 }
 
 // 每个通道只选一个目录，阶段诊断和实际编译共用这一选择。计算通道可以独立存在，_a…_z 跟随主通道开关。
-function overworldPrograms(files: Record<string, string>, enabled: ParsedShaderProperties['enabled']) {
+function overworldPrograms(files: Record<string, string>, enabled: ParsedShaderProperties['enabled'], native: boolean) {
   const selected = new Map<string, { path: string; compute: string[] }>();
   for (const file of Object.keys(files).sort()) {
     const graphics = /^(world0\/)?(gbuffers_\w+|shadow|(?:deferred|composite|prepare|shadowcomp)\d*|final)\.fsh$/.exec(file);
@@ -94,12 +116,13 @@ function overworldPrograms(files: Record<string, string>, enabled: ParsedShaderP
     }
     if (compute) pass.compute.push(file);
   }
-  const paths = new Map<string, string>();
+  if (native) return new Map([...selected].filter(([name, { path, compute }]) => compute.length || (Object.hasOwn(files, `${path}.fsh`) && (!name.startsWith('gbuffers_') || DRAWN.has(name)))));
+  const paths = new Map<string, { path: string; compute: string[] }>();
   const stages: string[] = [];
   for (const [name, { path, compute }] of selected) {
     stages.push(...compute);
     if (!Object.hasOwn(files, `${path}.fsh`) || (name.startsWith('gbuffers_') && !DRAWN.has(name))) continue;
-    paths.set(name, `${path}.fsh`);
+    paths.set(name, { path, compute: [] });
     for (const ext of ['gsh', 'tcs', 'tes']) {
       const file = `${path}.${ext}`;
       if (Object.hasOwn(files, file)) stages.push(file);
@@ -125,21 +148,41 @@ function readsHistory(programs: Map<string, Program>, flow: Record<'prepare' | '
   return false;
 }
 
-export function prepare(data: ShaderPackData, options: Record<string, string>) {
+const vector = (value: string | undefined) => value?.match(/\d*\.?\d+(?=\s*[,)])/g)?.map(Number);
+const comparison = (spec: string | undefined) => {
+  if (!spec) return undefined;
+  const [op, value] = spec.split(/\s+/);
+  const symbols: Record<string, string> = { GREATER: '>', GEQUAL: '>=', LESS: '<', LEQUAL: '<=', EQUAL: '==', NOTEQUAL: '!=' };
+  return symbols[op!] && Number.isFinite(Number(value)) ? `${symbols[op!]} ${Number(value).toFixed(8)}` : false;
+};
+
+/** native：给独立进程里的 OpenGL 4.6 准备，源码不转成 ES。 */
+export function prepare(data: ShaderPackData, options: Record<string, string>, native = false) {
   const { files, mcVersion } = data;
-  const config = parseProperties(files, options, mcVersion, macros(mcVersion));
-  const paths = overworldPrograms(files, config.enabled);
+  const extra = native ? NATIVE_MACROS : {};
+  const config = parseProperties(files, options, mcVersion, macros(mcVersion, extra));
+  const paths = overworldPrograms(files, config.enabled, native);
   const programs = new Map<string, Program>();
   const constants: Record<string, string> = Object.create(null);
   if (paths.size > 128) throw new Error('More than 128 shader programs');
   let length = 0;
-  for (const [name, file] of paths) {
-    const fullscreen = name !== 'shadow' && !name.startsWith('gbuffers_');
-    const vertexPath = file.slice(0, -3) + 'vsh';
-    const vert = preprocess(files, vertexPath, config.optionValues, mcVersion);
-    const frag = preprocess(files, file, config.optionValues, mcVersion);
-    length += vert.length + frag.length;
+  const expand = (file: string) => {
+    const source = preprocess(files, file, config.optionValues, mcVersion, { extraDefines: extra });
+    length += source.length;
     if (length > 32 * 1024 * 1024) throw new Error('Expanded shader pack exceeds 32 Mi characters');
+    return source;
+  };
+  for (const [name, { path, compute }] of paths) {
+    const fullscreen = name !== 'shadow' && !name.startsWith('gbuffers_');
+    const vertexPath = `${path}.vsh`, file = `${path}.fsh`;
+    if (native) {
+      const program = desktopProgram(name, path, compute, fullscreen, files, expand, config.properties);
+      Object.assign(constants, program.constants);
+      programs.set(name, program);
+      continue;
+    }
+    const vert = expand(vertexPath);
+    const frag = expand(file);
     const directives = parseDirectives((vert + '\n' + frag).replace(/^\s*#.*$/gm, ''));
     if (directives.targets.some((n) => n < 0 || n > 15) || new Set(directives.targets).size !== directives.targets.length) throw new Error(`${name}: invalid RENDERTARGETS`);
     Object.assign(constants, directives.constants);
@@ -164,7 +207,35 @@ export function prepare(data: ShaderPackData, options: Record<string, string>) {
   if (!programs.size) throw new Error('No Overworld vertex/fragment programs');
   const post = (prefix: string) => [...programs.values()].filter((p) => p.name.startsWith(prefix))
     .sort((a, b) => Number(a.name.slice(prefix.length)) - Number(b.name.slice(prefix.length)));
-  const flow = { prepare: post('prepare'), shadowcomp: post('shadowcomp'), deferred: post('deferred'), composite: post('composite') };
-  return { config, programs, constants, history: readsHistory(programs, flow, constants), ...flow };
+  const flow = { setup: post('setup'), begin: post('begin'), prepare: post('prepare'), shadowcomp: post('shadowcomp'), deferred: post('deferred'), composite: post('composite') };
+  return { config, programs, constants, native, history: native || readsHistory(programs, flow, constants), ...flow };
 }
 export type Pack = ReturnType<typeof prepare>;
+
+/** 桌面 OpenGL 的一步：可以带几何、细分程序，前面可以有几个计算程序，也可以只有计算程序。 */
+function desktopProgram(name: string, path: string, compute: string[], fullscreen: boolean, files: Record<string, string>, expand: (file: string) => string, properties: Record<string, string>): Program {
+  const constants: Record<string, string> = Object.create(null);
+  const clean = (source: string) => source.replace(/^\s*#.*$/gm, '');
+  const stage = (ext: string, kind: DesktopStage) => {
+    const file = `${path}.${ext}`;
+    if (!Object.hasOwn(files, file)) return undefined;
+    const source = expand(file);
+    try { return { source, text: desktopStage(glslSource(source), kind, { fullscreen, alpha: comparison(properties[`alphaTest.${name}`]) }) }; }
+    catch (error) { throw new Error(`${file}: ${String(error)}`, { cause: error }); }
+  };
+  const programs = compute.map((file): ComputeProgram => {
+    const source = expand(file);
+    const { constants: own } = parseDirectives(clean(source));
+    Object.assign(constants, own);
+    return { name: file, source: desktopStage(glslSource(source), 'compute', { fullscreen: true }), groups: vector(own.workGroups), render: vector(own.workGroupsRender) };
+  });
+  const fragment = stage('fsh', 'fragment');
+  const base = { name, constants, fullscreen, compute: programs };
+  if (!fragment) return { ...base, targets: [], vertex: '', fragment: '', computeOnly: true };
+  const vertex = stage('vsh', 'vertex');
+  if (!vertex) throw new GlslError('include-missing', `${path}.vsh`);
+  const directives = parseDirectives(clean(`${vertex.source}\n${fragment.source}`));
+  if (directives.targets.some((n) => n < 0 || n > 15) || new Set(directives.targets).size !== directives.targets.length) throw new Error(`${name}: invalid RENDERTARGETS`);
+  Object.assign(constants, directives.constants);
+  return { ...base, targets: directives.targets, vertex: vertex.text, fragment: fragment.text, geometry: stage('gsh', 'geometry')?.text, tessControl: stage('tcs', 'tessControl')?.text, tessEval: stage('tes', 'tessEval')?.text };
+}
