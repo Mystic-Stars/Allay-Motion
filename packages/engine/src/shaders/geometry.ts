@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { isNative, type Device, type Linked } from './device';
 import type { Draw } from './scene';
 import type { Pack } from './programs';
+import type { PackView } from './frame';
 import { blockLuminance } from '@allay/assets';
 import { surfaceOf } from '../lighting';
 import { LAMPS } from './glsl';
@@ -171,6 +172,36 @@ export class Geometry {
   middle(g: THREE.BufferGeometry): [number, number, number] {
     if (!g.boundingBox) g.computeBoundingBox();
     return g.boundingBox!.getCenter(new THREE.Vector3()).toArray();
+  }
+  /**
+   * 体素光照按“世界坐标取整”把方块放进格子，要求方块中心落在 .5 上。模板里的方块可以摆在任意位置，
+   * 这里算出镜头坐标要挪多少（不到半格）才能让多数方块对齐。挪的只是包看到的世界坐标，画面不动。
+   */
+  alignment(draws: readonly Draw[], { scale, eye }: PackView, camera: THREE.Vector3): THREE.Vector3 {
+    const votes = new Map<string, { n: number; delta: THREE.Vector3 }>();
+    const p = new THREE.Vector3(), m = new THREE.Matrix4();
+    const vote = () => {
+      const delta = new THREE.Vector3();
+      p.multiplyScalar(scale).sub(eye).add(camera);
+      for (let a = 0; a < 3; a++) {
+        const d = 0.5 - (p.getComponent(a) - Math.floor(p.getComponent(a)));
+        delta.setComponent(a, d);
+      }
+      const key = delta.toArray().map((v) => THREE.MathUtils.euclideanModulo(Math.round(v * 16), 16)).join();
+      const entry = votes.get(key);
+      if (entry) entry.n++;
+      else votes.set(key, { n: 1, delta });
+    };
+    for (const { mesh, info } of draws) {
+      if (!EMITS.has(info.layer)) continue;
+      const middle = this.middle(mesh.geometry as THREE.BufferGeometry);
+      if (mesh instanceof THREE.InstancedMesh) {
+        for (let i = 0; i < Math.min(mesh.count, 256); i++) { mesh.getMatrixAt(i, m); p.fromArray(middle).applyMatrix4(m).applyMatrix4(mesh.matrixWorld); vote(); }
+      } else { p.fromArray(info.centerAt?.(0) ?? middle).applyMatrix4(mesh.matrixWorld); vote(); }
+    }
+    let best: { n: number; delta: THREE.Vector3 } | undefined;
+    for (const entry of votes.values()) if (!best || entry.n > best.n) best = entry;
+    return best?.delta ?? new THREE.Vector3();
   }
   screen(program: Linked) {
     this.reset();

@@ -159,7 +159,9 @@ const materialsOf = (mesh: THREE.Mesh) => Array.isArray(mesh.material) ? mesh.ma
 const CLOCK = 60;
 /** 有历史缓冲的包每个输出帧先画几遍再出图 */
 const WARMUP = 2;
-/** 体素光照每遍只传播一格。预热前先单独把它推进这么多步，光能走完 15 级 */
+/** 要用独立进程的包多半把云、反射分摊到十几帧里累积，遍数少了天空偏暗、有网点 */
+const NATIVE_WARMUP = 16;
+/** 体素光照每遍只传播一格，走完 15 级至少要这么多遍。预热不够时先单独推进光照 */
 const SPREAD = 14;
 const stage = {
   basic: 'NONE', textured: 'PARTICLES', skybasic: 'SKY', skytextured: 'CUSTOM_SKY', terrain: 'TERRAIN_SOLID',
@@ -189,8 +191,11 @@ export class ShaderRenderer {
   private sky?: Sky;
   private opaque = false;
   private computes?: Computes;
+  /** 出图前先画几遍。高质量导出时调大，让累积类效果收敛 */
+  warmup: number;
   constructor(private readonly renderer: Surface, private readonly pack: Pack, public width: number, public height: number, private readonly images: TextureSources) {
     this.gl = renderer.getContext() as GL;
+    this.warmup = this.native ? NATIVE_WARMUP : WARMUP;
     // 上一个包装载失败或被换掉时，它的程序可能还在后台编译，这时删除会留下一个错误码。不算这个包的错
     while (!this.gl.isContextLost() && this.gl.getError() !== this.gl.NO_ERROR);
     this.dev = new Device(this.gl);
@@ -470,14 +475,14 @@ export class ShaderRenderer {
    */
   render(target: THREE.WebGLRenderTarget | null, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh = true, points: readonly THREE.Vector4[] = [], opaque = false) {
     this.opaque = opaque;
-    const passes = fresh && this.pack.history ? WARMUP + 1 : 1;
+    const passes = fresh && this.pack.history ? this.warmup + 1 : 1;
     const b = this.allocate();
     if (!this.native) {
       this.renderer.setRenderTarget(target);
       this.gl.bindTexture(this.gl.TEXTURE_2D, b.coverage.handle);
       this.gl.copyTexSubImage2D(this.gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.width, this.height);
     }
-    const spread = fresh && b.storage?.images.size && this.pack.shadowcomp.length ? SPREAD : 0;
+    const spread = fresh && b.storage?.images.size && this.pack.shadowcomp.length ? Math.max(0, SPREAD - this.warmup) : 0;
     for (let i = -spread; i < passes; i++) this.pass(target, camera, draws, settings, t, fps, fresh && i === -spread, passes - 1 - i, points, i < 0);
   }
   private pass(target: THREE.WebGLRenderTarget | null, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, remaining: number, points: readonly THREE.Vector4[], lightOnly = false) {
@@ -490,6 +495,7 @@ export class ShaderRenderer {
     this.geometry.beginPass();
     const lamps = this.geometry.lamps(draws, new THREE.Matrix4().multiplyMatrices(frame.view, new THREE.Matrix4().makeScale(frame.scale, frame.scale, frame.scale)), new THREE.Vector3(0, 0, -frame.focus), points);
     const { cameraPosition } = sky.values;
+    if (this.live.storage?.images.size) cameraPosition.add(this.geometry.alignment(draws, frame, cameraPosition));
     const whole = cameraPosition.toArray().map(Math.floor), fract = cameraPosition.toArray().map((v) => v - Math.floor(v));
     const inverse = frame.rotation.clone().transpose();
     this.values = {
