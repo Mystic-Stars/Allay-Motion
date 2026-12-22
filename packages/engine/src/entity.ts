@@ -3,6 +3,7 @@
 import { markLayer } from './shaders/scene';
 import type { ItemModelPart } from '@allay/assets';
 import type { EntityHandle, EntityOptions, EntityPose } from '@allay/template-sdk';
+import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { boxesGeometry, buildBoxModel } from './box-model';
 import type { GlintClock } from './glint';
@@ -93,8 +94,8 @@ export interface EntityModel {
 /** 一层的材质：cutout 和本体一样（可染色）；translucent 半透明；eyes 不受光、加法混合 */
 function layerMaterial(layer: ModelLayer, texture: THREE.Texture, color: string | undefined): THREE.Material {
   if (layer.kind === 'eyes')
-    return new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color().setRGB(...srgb(layer.tint ?? '#FFFFFF'), THREE.SRGBColorSpace), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  if (layer.kind === 'emissive') return new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    return registerLit(new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color().setRGB(...srgb(layer.tint ?? '#FFFFFF'), THREE.SRGBColorSpace), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), { kind: 'unlit' });
+  if (layer.kind === 'emissive') return registerLit(new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }), { kind: 'unlit' });
   const m = createEntityMaterial(texture);
   setEntityLights(m, LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
   if (layer.tint) (m.uniforms.tint!.value as THREE.Vector3).set(...srgb(color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : layer.tint));

@@ -66,7 +66,7 @@
 
 | 类型 | 内容字段 | 说明 |
 |---|---|---|
-| `block` | `block`、`size`（边长） | 方块目录里的方块，立方体；没有混合方式（用引擎的实例材质） |
+| `block` | `block`、`state`（方块状态，12.4）、`size`（边长） | 方块目录里的方块，立方体；没有混合方式（用引擎的实例材质） |
 | `item` | `item`、`size`（高） | 物品 |
 | `player` | `skin`、`size`、`action`、`speed`、`crouch`、`elytraSpread`、`items`、`armor` | 玩家，`size` 为一格的设计单位数（6.21） |
 | `entity` | `entity`、`variant`、`baby`、`color`、`controls`、`size`、`action`、`speed`、`items`、`armor` | 生物，按模型限制变种、控制和装备（6.21） |
@@ -76,7 +76,9 @@
 | `line` | `width`（长）、`height`（粗）、`color` / `gradient`、`cap`（round / butt） | 线段 |
 | `shape` | `points`（2–64 个点，手柄相对所在的点）、`closed`（缺省 true）、`color` / `gradient`、`stroke`、`mask` | 自由贝塞尔形状，点在图层自己的坐标里（6.18） |
 | `image` | `image`（贴图 ID、`asset:`、`file:` 或空）、`width`、`height`、`nineSlice`、`pixelSize` | 原版贴图、GUI 精灵、模板包里的图片、本机图片；九宫格边框按贴图像素 |
-| `group` | `composite`、`offset`、`length`、`remap`、`glowRadius`、`tintColor`、`shadowStyle` | 普通组传递变换，整组合成另有局部时钟和离屏效果（6.15） |
+| `structure` | `structure`、`size`（一格多少设计单位） | 结构，原点在底面中心（12.2） |
+| `light` | `kind`、`color`、`colorTo`、`castShadow`、`shadowDistance`、`range` | 灯光，只能在三维场景里（12.3） |
+| `group` | `composite`、`scene3d`（12.1）、`offset`、`length`、`remap`、`glowRadius`、`tintColor`、`shadowStyle` | 普通组传递变换，整组合成另有局部时钟和离屏效果（6.15） |
 | `adjust` | `glowRadius`、`tintColor`、`shadowStyle` | 调整层处理同合成下方画面（4.6） |
 | `null` | 无 | 空对象只传递变换、可见性和不透明度，可加运动路径，禁止复制器与遮罩（6.16） |
 
@@ -94,7 +96,7 @@
 ### 3.4 参数与绑定
 
 - 值可以写成 `{"$param": 键}`，绑定到顶层 `params` 表里的参数（键 `animationSource` 保留给编辑时的预览，5.5）。能绑定的地方：图层的方块、物品、玩家皮肤、文字、颜色、字体、大小（宽、高、圆角）、图片，常量属性，某个关键帧的值，整段时长，音效。
-- 参数类型：number、duration、block、item、text、color、font、sound、texture、skin，与 manifest 的参数类型一一对应；转成模板后 texture 参数允许用户选本机图片（`allowFile`）。
+- 参数类型：number、duration、block、item、text、color、font、sound、texture、skin、structure，与 manifest 的参数类型一一对应；转成模板后 texture 参数允许用户选本机图片（`allowFile`）。
 - **时长参数**：整段时长绑定到 duration 参数时，所有时刻（关键帧、可见区间、音效、剪辑点）按“取值 ÷ 默认值”等比伸缩，转成模板后时间轴上画成一段可拖。
 - **字体**：引擎只在 setup 之前载入 font 参数里出现的字体，所以用了非默认字体、又没暴露成参数的文字图层，生成 manifest 时每种字体自动加一个 font 参数（`autoFont1`…，在收起的“字体”分组里）。
 - **求值的两份实现**：编辑器用 `resolve.ts` 的 `resolveDoc`，Worker 用 `runtime.template.js` 的 `resolveAnimation`，规则相同（T-ANIM-11 用同一组输入核对）。
@@ -341,7 +343,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 生物首批开放猪、牛、羊、狐狸、僵尸、骷髅。猪牛可选气候，成年猪可装鞍，羊可选原版 16 种染料色，狐狸可选毛色和站坐睡蹲四种姿势，僵尸与骷髅可选攻击姿势。幼年的猪、牛、羊、狐狸使用专门模型，另两种按成年模型缩小。切换种类或年龄时，命令层（`animUpdateLayer`，界面和将来的 agent / MCP 共用）调用 `shared/animation/roles.ts` 的 `retargetCreature` 清除新种类不支持的字段，其余保留：僵尸与骷髅互换保留装备和攻击姿势，换到狐狸只留主手物品，换到猪牛羊清空装备；变种只在新种类也有时保留（猪与牛的气候）；鞍只给成年猪，羊毛颜色只给羊，姿势只给狐狸。同一次补丁里显式给出的不兼容字段不清理，照常被 schema 拒绝。整次切换是一步撤销（T-ANIM-89）。
 - 玩家、僵尸和骷髅可以装备双手物品、头戴物品与盔甲。狐狸只开放嘴里叼的物品。玩家胸部选择鞘翅后可以调展翅程度，蹲下时按蹲姿收翅。动作、速度、装备和姿势开关是图层设置。
 - 静止、待机、行走、奔跑可叠加头、躯干和四肢的 XYZ 旋转，单位为度。先选部件，再点轴旁边的菱形设键。四足动物的前腿对应手臂轨，后腿对应腿轨。行走和奔跑还可为步幅设键，范围 0–1。步态不移动图层，前进距离由位置或路径决定。狐狸坐下或睡觉时不播放步态，动作和速度也不起作用（运行时按静止处理），检查器把这两项变暗并禁用，下面在值那一列说明原因；切回站立或蹲下即可看到步态。合成的局部时间统一驱动步态和关键帧，支持停帧和倒放。
-- 每个角色占用一个整幅离屏合成，与整组合成、调整层、需要离屏的混合和遮罩共享 8 份上限。同一角色兼作遮罩只计一次。各角色按图层顺序合成，不与其他图层逐像素比较三维深度。可用数量还受输出尺寸和引擎像素预算限制。角色不支持复制器。
+- 每个角色占用一个整幅离屏合成，与整组合成、调整层、需要离屏的混合和遮罩共享 8 份上限。同一角色兼作遮罩只计一次。各角色按图层顺序合成，不与其他图层逐像素比较三维深度；要互相遮挡就放进三维场景（第 12 节），在场景里不另占合成。可用数量还受输出尺寸和引擎像素预算限制。角色不支持复制器。
 
 ## 7. 命令
 
@@ -351,7 +353,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 |---|---|
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
-| 图层 | `animAddLayer { type }`、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
+| 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
 | 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animCloseLoop { layer, prop }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
@@ -454,3 +456,72 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 第一期（2026-11-15 的反馈）：文档、四种图层、八个属性、关键帧、预览、代码双向、转为模板、命令。
 - 第二轮反馈（2026-11-19）：界面原地变形、代码窗口、实时预览、外部编辑器（6.1、6.11、6.12）。用户原话（经主控转达）：“动画编辑器我先要的效果是启动逐渐变样成专业的软件界面，部分模板的便携功能隐藏消失，被专业的功能出现替代，然后代码编辑器是另开个窗口实时双向同步查看，允许开启实时预览功能（动画在哪一帧使用了哪段代码，自动跳转标记）（允许使用别的编辑器打开，如 vs code。默认打开应用自带的）”。
 - 第三轮（2026-11-19 起，三批，12 项；用户的要求是“完善动画编辑器内容”，把第一期时列的第二期、第三期全部做完）：第一批暴露为参数、音效轨、曲线视图、多个关键帧；第二批图层、预览里直接变换、复制器、路径、新图层类型；第三批性能、模板往返、时间轴、命令和收尾。
+
+## 12. 三维场景
+
+状态：第一批已实现（2026-12-22）：场景容器、共用深度、结构图层、环境光、平行光与影子、点光源、自发光、方块状态。取舍、帧时间和显存见 `docs/decisions.md`“动画编辑器的三维场景”。引擎一侧见 `docs/02-engine.md` 2.12.1。
+
+还没做的：雾、天空、景深、曝光、暗角、粒子、挂接到部件、聚光灯、30 秒以上的时长（第二批）；反光地面、描边线稿（第三批）。
+
+### 12.1 场景
+
+- 整组合成（6.15）加上 `scene3d: true` 就是三维场景。对外仍是一个图层，局部时钟、`remap`、效果、混合方式和占一份离屏合成都不变。
+- 子孙里的方块、物品、玩家、生物、结构画进同一个场景，按深度互相遮挡，和图层顺序无关。角色和结构在场景里不再各占一份合成。
+- 场景里能放：方块、物品、玩家、生物、结构、灯光、空对象和普通的组。文字、形状、图片、调整层、整组合成，以及混合方式、轨道遮罩，由 schema 报错。
+- 不透明度在场景里用 4 × 4 有序抖动表现，影子也跟着变淡。
+- 镜头是整个动画的镜头（6.20）。场景没有自己的镜头。
+- 没有灯时保留烘在方块、物品、角色上的明暗；有任何一盏灯（包括暂时熄灭的）时明暗全由灯决定。
+
+### 12.2 结构图层
+
+`structure`（结构 ID，可绑定 structure 参数，缺省是空）、`size`（一格多少设计单位，缺省 80）。原点在结构底面的中心，整个结构当一个对象做动画，变换和关键帧同其他图层。`.litematic`、`.schem`、`.nbt`、应用里搭的和游戏里的原版结构都从选择器选。
+
+放在场景外时不受光，自己压平成一层，占一份离屏合成。没选结构时什么都不画；这台电脑上没有这个结构时不画，并给一条警告。
+
+### 12.3 灯光图层
+
+| 字段 | 说明 |
+|---|---|
+| `kind` | `ambient` 环境光（最多 8 盏）、`directional` 平行光（最多 4 盏）、`point` 点光源（最多 16 盏） |
+| `color`、`colorTo` | 颜色；给了 `colorTo` 时按 `colorMix` 属性（0–1）过渡 |
+| `castShadow`、`shadowDistance` | 平行光投影子，一个场景最多一盏；影子画到离镜头多远（设计单位，缺省 4000），越远影子的边越粗 |
+| `range` | 点光源照多远（设计单位，乘上级的缩放），到这里衰减为 0 |
+
+- 只能放在三维场景里。灯光图层不能用复制器、混合方式和遮罩。
+- 可做关键帧的属性：`intensity`（0–64，缺省 1）、`colorMix`，以及位置和旋转。平行光的方向是图层自己的 −Y：不旋转时从正上方往下照。点光源的位置就是图层的位置。
+- 隐藏的、在出入点以外的灯不亮；独显别的图层时灯照常亮。
+- 灯不照场景外的东西（T-ENG-LIT-7、T-ANIM-3D-7 逐字节核对）。
+- 预览里点光源有一个十字标记可以拖，环境光和平行光从图层面板选。
+
+`emission`（0–64，缺省 0）是方块、物品、玩家、生物、结构在场景里的自发光属性，可做关键帧。结构图层只加在会发光的方块上，按游戏里的发光等级 ÷ 15 折算（荧石、灯笼、点着的熔炉……）。自发光只让自己变亮，不照亮旁边。
+
+### 12.4 方块状态
+
+方块图层的 `state`：`{ 属性: 值 }`，如 `{ "facing": "north", "lit": "true" }`，最多 16 项，写法用结构调色板同一份校验（`BlockStatePropsSchema`）。不写就是方块的默认状态，画面和以前一样。换成别的方块时清掉。检查器里写成 `facing=north, lit=true`。它不限于三维场景。
+
+### 12.5 命令
+
+- `animAddScene { name?, lights? }`：加一个三维场景，缺省带一盏环境光和一盏投影子的平行光。返回场景的 id。
+- `animAddLayer { type, parent?, light? }`：`parent` 指定放进哪个组，`light` 是灯的种类（只在 `type: "light"` 时能写）。不写 `parent` 时，能放进场景的图层跟随当前选中的场景；灯找不到唯一的场景时加不上，返回 null。
+- 其余沿用已有命令：`animUpdateLayer` 改 `structure`、`state`、`castShadow` 等字段，`animSetPropValues`、`animSetKeyframe` 改 `intensity`、`emission` 等属性。
+
+### 12.6 格式第 3 版
+
+第 2 版读入时只改版本号，第 1 版先迁到 2 再迁到 3，画面不变。第 4 版及以上拒绝。
+
+### 12.7 验收
+
+| 编号 | 内容 | 测试 |
+|---|---|---|
+| T-ANIM-3D-1 | 第 1、2 版迁移；场景里能放什么、灯的数量；合成份数；方块状态的校验 | `tests/unit/T-ANIM-3D.scene.test.ts` |
+| T-ANIM-3D-2 | 结构、灯的颜色和范围绑定参数；`resolveDoc` 与 Worker 求值一致，含时长伸缩 | 同上 |
+| T-ANIM-3D-3 | Worker 里的场景、灯的位置和方向、隐藏和独显、缺结构的警告、方块状态的 ID | 同上 |
+| T-ANIM-3D-4 | 场景里点选最近的；新图层放进哪个场景；命令和撤销 | 同上 |
+| T-ANIM-3D-5 | 场景里按深度遮挡，交换图层顺序逐字节不变；场景外只看图层顺序，不比远近 | `tests/engine/anim-scene3d.spec.ts` |
+| T-ANIM-3D-6 | 结构、方块、物品、玩家、灯、运镜：乱序逐字节一致，预览与导出一致 | 同上 |
+| T-ANIM-3D-7 | 场景外的方块、物品、玩家、结构逐字节不变 | 同上 |
+| T-ANIM-3D-8 | 方块状态选中对应的模型 | 同上 |
+| T-ANIM-3D-9 | 加场景、放结构、加灯、镜头关键帧、保存重开、导出 PNG 序列并回读 | `tests/e2e/anim-scene3d.spec.ts` |
+| T-ANIM-3D-10 | 倒着拖、跳着拖和顺着放逐字节一致；连续两次导出逐字节一致；预览与导出一致 | 同上 |
+
+夹具只用拼出来的方块和现画的贴图。用本机 1.21.1 的原版素材手动画过一个村庄场景（截图不进仓库）。旧动画与改动前的逐帧对照见 `decisions.md`。没有验证的：真实剪辑软件、大型结构在低端显卡上的帧率。

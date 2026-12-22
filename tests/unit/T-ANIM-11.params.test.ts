@@ -47,7 +47,7 @@ function runtimeResolve(doc: unknown, values: Record<string, unknown>): unknown 
 }
 
 describe('T-ANIM-11 格式第 2 版', () => {
-  it('第 1 版的文档原样读入：版本号变 2，音效按序号补上 id，其余不变', () => {
+  it('第 1 版的文档原样读入：版本号变成最新，音效按序号补上 id，其余不变', () => {
     const r = parseAnimation(JSON.stringify(V1));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -61,7 +61,7 @@ describe('T-ANIM-11 格式第 2 版', () => {
   });
 
   it('更高的版本拒绝', () => {
-    expect(parseAnimation(JSON.stringify({ ...V1, formatVersion: 3 })).ok).toBe(false);
+    expect(parseAnimation(JSON.stringify({ ...V1, formatVersion: ANIMATION_FORMAT_VERSION + 1 })).ok).toBe(false);
   });
 
   it('绑定必须指向存在、类型对得上的参数；参数键不重复；默认值在范围内', () => {

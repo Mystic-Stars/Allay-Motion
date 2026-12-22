@@ -5,13 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { PickWhip } from './PickWhip';
 import { type AnimationDoc, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { canLink } from '../../../shared/animation/property-links';
+import { sceneOf } from '../../../shared/animation/scene3d';
 import { propLabel, Row, patchLayer, shownProps } from './InspectorFields';
 
 export function LinkFields({ doc, layer, prop }: { doc: AnimationDoc; layer: Layer; prop: AnimProp }) {
   const { t } = useTranslation();
   const link = layer.links?.[prop];
   const sources = doc.layers;
-  const available = (l: Layer) => shownProps(l).filter((p) => canLink(doc.layers, layer.id, prop, l, p));
+  const available = (l: Layer) => shownProps(l, sceneOf(doc, l.id) !== null).filter((p) => canLink(doc.layers, layer.id, prop, l, p));
   const source = sources.find((l) => l.id === link?.source);
   const name = (l: Layer) => sources.some((other) => other.name === l.name && other.id !== l.id) ? `${l.name} · ${l.id}` : l.name;
   const update = (next?: typeof link) => {

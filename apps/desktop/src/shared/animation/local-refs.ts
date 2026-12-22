@@ -4,7 +4,7 @@
 import { FILE_REF_RE, USER_FONT_RE } from '@allay/template-sdk';
 import { z } from 'zod';
 
-/** 本机图片、模板包图片、导入的字体和音效、皮肤库和视频库的编号（内容的 SHA-256） */
+/** 本机图片、模板包图片、导入的字体和音效、皮肤库和视频库的编号（内容的 SHA-256）。用户的结构和字体写法相同，见 refKind */
 const KINDS: readonly [kind: string, match: (v: string) => boolean][] = [
   ['image', (v) => FILE_REF_RE.test(v) || v.startsWith('asset:')],
   ['font', (v) => USER_FONT_RE.test(v)],
@@ -63,12 +63,19 @@ function childSchemas(schemas: readonly z.core.$ZodType[], key: string | number,
   });
 }
 
+const accepts = (schemas: readonly z.core.$ZodType[], v: string) => schemas.some((s) => (s as z.core.$ZodTypes)._zod.def.type === 'string' && z.safeParse(s, v).success);
 /** 任何编号都不会是这一个字符，收得下它的就是普通文字 */
-const isText = (schemas: readonly z.core.$ZodType[]) => schemas.some((s) => (s as z.core.$ZodTypes)._zod.def.type === 'string' && z.safeParse(s, '?').success);
+const isText = (schemas: readonly z.core.$ZodType[]) => accepts(schemas, '?');
 
-/** 对每个只能写编号的位置上的字符串调用 fn */
-function walk(value: unknown, schemas: readonly z.core.$ZodType[], path: string, fn: (v: string, path: string) => string): unknown {
-  if (typeof value === 'string') return kindOf(value) && !isText(schemas) ? fn(value, path) : value;
+/** 导入的字体和用户的结构都是 user:<哈希>，看这个位置收什么：游戏里的结构只有 minecraft 命名空间，字体哪个都行 */
+const refKind = (kind: string, schemas: readonly z.core.$ZodType[]) => (kind === 'font' && accepts(schemas, 'minecraft:a/b') && !accepts(schemas, 'pack:a/b') ? 'structure' : kind);
+
+/** 对每个只能写编号的位置上的字符串调用 fn；kind 是占位里写的种类 */
+function walk(value: unknown, schemas: readonly z.core.$ZodType[], path: string, fn: (v: string, path: string, kind: string) => string): unknown {
+  if (typeof value === 'string') {
+    const kind = kindOf(value);
+    return kind && !isText(schemas) ? fn(value, path, refKind(kind, schemas)) : value;
+  }
   if (typeof value !== 'object' || value === null) return value;
   const at = (k: string | number) => (path ? `${path}.${k}` : String(k));
   if (Array.isArray(value)) return value.map((v, i) => walk(v, childSchemas(schemas, i, value), at(i), fn));
@@ -83,8 +90,7 @@ export class LocalRefs {
 
   /** schema 是 value 的格式（整份文档或其中一块） */
   hide<T>(value: T, schema: z.core.$ZodType): T {
-    return walk(value, unwrap(schema), '', (v) => {
-      const kind = kindOf(v)!;
+    return walk(value, unwrap(schema), '', (v, _path, kind) => {
       const known = this.names.get(v);
       if (known) return known;
       const n = (this.counts.get(kind) ?? 0) + 1;
@@ -105,7 +111,7 @@ export class LocalRefs {
         if (original === undefined) issues.push({ path, message: `unknown placeholder "${v}"` });
         return original ?? v;
       }
-      issues.push({ path, message: 'local files, imported fonts, sounds and skins can only be chosen by the user in the app' });
+      issues.push({ path, message: 'local files, imported fonts, sounds, skins and structures can only be chosen by the user in the app' });
       return v;
     }) as T;
     return { value: out, issues };

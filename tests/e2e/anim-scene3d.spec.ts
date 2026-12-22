@@ -1,0 +1,260 @@
+// T-ANIM-3D-9：三维场景从头到尾走一遍（docs/animation-editor.md 第 12 节）——在图层菜单里加场景、放一个应用里存的结构、
+// 加点光源、镜头打关键帧、保存重开画面不变、导出透明 PNG 序列并回读。
+// T-ANIM-3D-10：同一个场景的预览、导出、来回拖时间轴画面一致。
+// 结构用自拼的方块，没有原版素材；产物在测试自己的临时目录里。
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { AnimationDocSchema } from '../../apps/desktop/src/shared/animation/schema';
+import { decodeAllRgba } from '../export/ffmpeg';
+import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
+
+const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30_000 });
+const hash = (page: Page, t: number) => page.evaluate((time) => window.__allayTest!.previewHash(time), t);
+const seek = (page: Page, t: number) => page.evaluate((time) => window.__allayTest!.setTime(time), t);
+async function dispatch(page: Page, id: string, input?: unknown): Promise<unknown> {
+  const r = await page.evaluate(({ id, input }) => window.__allayTest!.dispatch(id, input), { id, input });
+  if (!r.ok) throw new Error(`${id}: ${r.message}`);
+  return r.output;
+}
+async function doc(page: Page) {
+  const { text } = (await dispatch(page, 'animGet')) as { text: string };
+  return AnimationDocSchema.parse(JSON.parse(text));
+}
+
+test('T-ANIM-3D-9 加场景、放结构、加灯、镜头关键帧、保存重开、导出', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const out = join(dir, 'exports');
+  const file = join(dir, 'scene.allay');
+  mkdirSync(out);
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: file, ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { blank: true, duration: 0.5, output: { width: 160, height: 96, fps: 24 } });
+    // 一间 5 × 4 × 5 的小屋：地板加一圈墙
+    const id = await page.evaluate(async () => {
+      const [X, Y, Z] = [5, 4, 5];
+      const blocks = new Uint16Array(X * Y * Z);
+      for (let y = 0; y < Y; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) if (y === 0 || x === 0 || z === 0) blocks[(y * Z + z) * X + x] = y === 0 ? 1 : 2;
+      const r = await window.allay.structures.save({ name: 'E2E room', size: [X, Y, Z], palette: ['minecraft:air', 'minecraft:stone', 'minecraft:oak_log[axis=x]'], blocks, order: null, dataVersion: null });
+      if (!r.ok) throw new Error(r.error);
+      return r.structure.id;
+    });
+
+    // 还没有场景：灯光加不了
+    await page.getByTestId('anim-add-layer').click();
+    await expect(page.getByTestId('anim-add-light-point')).toHaveAttribute('data-disabled');
+    await page.getByTestId('anim-add-scene').click();
+    await expect(page.getByTestId('anim-layer')).toHaveCount(3);
+    await expect(page.getByTestId('anim-group-scene3d')).toBeChecked();
+
+    // 放结构（选中着场景，直接进场景）
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId('anim-add-structure').click();
+    await expect(page.getByTestId('anim-layer-structure')).toBeVisible();
+    const structure = (await doc(page)).layers.find((l) => l.type === 'structure')!;
+    await ready(page);
+    const empty = await hash(page, 0);
+    await dispatch(page, 'animUpdateLayer', { layer: structure.id, fields: { structure: id, size: 120 } });
+    await expect(page.getByTestId('anim-layer-structure')).toContainText('E2E room');
+    await ready(page);
+    const placed = await hash(page, 0);
+    expect(placed).not.toBe(empty);
+
+    // 加灯：亮度打两个关键帧
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId('anim-add-light-point').click();
+    await expect(page.getByTestId('anim-light-range')).toBeVisible();
+    const lamp = (await doc(page)).layers.find((l) => l.type === 'light' && l.kind === 'point')!;
+    expect(lamp.parent).toBe(structure.parent);
+    await dispatch(page, 'animSetKeyframe', { layer: lamp.id, prop: 'intensity', t: 0, v: 0 });
+    await dispatch(page, 'animSetKeyframe', { layer: lamp.id, prop: 'intensity', t: 0.5, v: 6 });
+    await ready(page);
+    expect(await hash(page, 0)).toBe(placed);
+    expect(await hash(page, 0.4)).not.toBe(placed);
+
+    // 镜头：换成透视，打两个关键帧
+    await page.getByTestId('anim-back-to-doc').click();
+    await page.getByTestId('anim-camera-type').getByText(/透视|Perspective/).click();
+    await seek(page, 0);
+    await page.getByTestId('anim-camera-start').click();
+    const camera = (await doc(page)).camera;
+    if (camera.type !== 'perspective' || !camera.motion) throw new Error('camera has no keyframe');
+    const first = camera.motion.keys[0]!;
+    await dispatch(page, 'animUpdateDoc', { camera: { ...camera, motion: { ...camera.motion, keys: [first, { ...first, t: 0.5, x: 300, y: 260, yaw: 12, pitch: -16 }] } } });
+    await ready(page);
+    const before = [await hash(page, 0), await hash(page, 0.25), await hash(page, 0.45)];
+    expect(new Set(before).size).toBe(3);
+
+    // 保存、换成别的工程、重开
+    await dispatch(page, 'saveProject');
+    await expect(page.getByTestId('project-name')).toHaveText('scene');
+    const saved = await doc(page);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ animation: { formatVersion: 3 } });
+    await dispatch(page, 'newProject');
+    await expect(page.getByTestId('anim-timeline')).toHaveCount(0);
+    await dispatch(page, 'openProject');
+    await expect(page.getByTestId('anim-layer')).toHaveCount(5);
+    await ready(page);
+    expect(await doc(page)).toEqual(saved);
+    expect([await hash(page, 0), await hash(page, 0.25), await hash(page, 0.45)]).toEqual(before);
+
+    // 导出
+    await page.getByTestId('topbar-export').click();
+    const card = page.getByTestId('export-preset-png-sequence');
+    await expect(card).toHaveAttribute('data-state', 'ok', { timeout: 30_000 });
+    await card.click();
+    await page.getByTestId('export-start').click();
+    await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: 60_000 });
+    const seq = (await page.getByTestId('export-path').textContent())!;
+    const files = readdirSync(seq).sort();
+    expect(files).toHaveLength(13);
+    const light: number[] = [];
+    for (const i of [0, 11]) {
+      await decodeAllRgba(join(seq, files[i]!), 160 * 96 * 4, (rgba) => {
+        let ink = 0;
+        let sum = 0;
+        for (let k = 0; k < rgba.length; k += 4) {
+          if (rgba[k + 3]! === 0) continue;
+          ink++;
+          sum += rgba[k]! + rgba[k + 1]! + rgba[k + 2]!;
+        }
+        // 有画面，也有透明的地方
+        expect(ink).toBeGreaterThan(500);
+        expect(ink).toBeLessThan(160 * 96);
+        light.push(sum / ink);
+      });
+    }
+    // 点光源亮起来了
+    expect(light[1]!).toBeGreaterThan(light[0]!);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+interface Task {
+  status: string;
+  error?: unknown;
+  result?: { path: string; frames: number };
+}
+
+test('T-ANIM-3D-10 预览与导出一致，连续两次导出逐字节一致，倒着拖、跳着拖和顺着放一致', async () => {
+  test.setTimeout(180_000);
+  const [W, H, FPS, FRAMES] = [640, 360, 24, 13];
+  const dir = makeUserDataDir();
+  const out = join(dir, 'exports');
+  mkdirSync(out);
+  // 预览按 100% 显示：画布和输出一样大，可以逐像素比
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, editor: { zoom: '100' } } }));
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { blank: true, duration: 0.5, output: { width: W, height: H, fps: FPS } });
+    const block = (id: string, x: number, props: Record<string, unknown> = {}) => ({ id, name: id, type: 'block', block: 'minecraft:stone', size: 200, parent: 's', props: { x, ...props } });
+    const pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 40 };
+    const text = JSON.stringify({
+      ...(await doc(page)),
+      camera: { type: 'perspective', fov: 40, motion: { curve: 'smooth', keys: [{ ...pose, t: 0, y: 200, pitch: -14, yaw: -8 }, { ...pose, t: 0.5, x: 200, y: 320, pitch: -18, yaw: 9 }] } },
+      layers: [
+        { id: 's', name: 'S', type: 'group', composite: true, scene3d: true, props: {} },
+        block('ground', 0, { y: -900, scale: 6 }),
+        block('a', -220, { rotY: { keys: [{ t: 0, v: 0 }, { t: 0.5, v: 80 }] } }),
+        block('b', 200, { z: -200, opacity: 0.6 }),
+        { id: 'p', name: 'P', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'walk', size: 150, parent: 's', props: { y: -40, z: 120 } },
+        { id: 'sky', name: 'sky', type: 'light', kind: 'ambient', parent: 's', props: { intensity: 0.4 } },
+        { id: 'sun', name: 'sun', type: 'light', kind: 'directional', castShadow: true, parent: 's', props: { rotX: 35, rotZ: { keys: [{ t: 0, v: 20 }, { t: 0.5, v: 50 }] } } },
+        { id: 'lamp', name: 'lamp', type: 'light', kind: 'point', color: '#FFA040', range: 900, parent: 's', props: { x: 100, y: 60, z: 260, intensity: { keys: [{ t: 0, v: 0 }, { t: 0.5, v: 4 }] } } },
+        { id: 'title', name: 'title', type: 'text', text: 'SCENE', size: 12, props: { y: 380 } },
+      ],
+    });
+    expect(await dispatch(page, 'animSetText', { text })).toMatchObject({ ok: true });
+    await ready(page);
+    const size = await page.evaluate(() => window.__allayTest!.previewStats(0.25));
+    expect([size.width, size.height]).toEqual([W, H]);
+    expect(size.maxAlpha).toBe(255);
+
+    // 拖时间轴：设时间、等画好，再从屏幕上那块画布里读像素（不截图：界面的弹层会盖住画布，隐藏的窗口也不一定出图）
+    const shown = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="preview-canvas"]')!;
+        const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!;
+        copy.drawImage(canvas, 0, 0);
+        const px = copy.getImageData(0, 0, canvas.width, canvas.height).data;
+        let h = 0x811c9dc5;
+        for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i]!, 0x01000193);
+        return h >>> 0;
+      });
+    const drag = async (i: number) => {
+      await seek(page, i / FPS);
+      await page.evaluate((t) => window.__allayTest!.previewCacheHit(t), i / FPS);
+    };
+    const order = Array.from({ length: FRAMES }, (_, i) => i);
+    // 先停在最后一帧，第 0 帧也就等得到变化
+    await drag(FRAMES - 1);
+    await expect.poll(async () => (await shown()) === (await shown())).toBe(true);
+    const blank = await shown();
+    const forward: { hash: string; shown: number }[] = [];
+    for (const i of order) {
+      await drag(i);
+      // 每一帧都和上一帧不同：等画布换成新的一帧
+      let now = 0;
+      await expect.poll(async () => (now = await shown()) !== (forward[i - 1]?.shown ?? blank)).toBe(true);
+      forward.push({ hash: await hash(page, i / FPS), shown: now });
+    }
+    expect(new Set(forward.map((f) => f.hash)).size).toBe(FRAMES);
+    expect(new Set(forward.map((f) => f.shown)).size).toBe(FRAMES);
+    for (const i of [...order].reverse().concat([7, 1, 11, 4, 12, 0, 6])) {
+      await drag(i);
+      await expect.poll(shown, { message: `拖回第 ${i} 帧，画布上的画面` }).toBe(forward[i]!.shown);
+      expect(await hash(page, i / FPS), `拖回第 ${i} 帧，重新画一遍`).toBe(forward[i]!.hash);
+    }
+
+    // 导出两遍（含运动模糊的标准质量），再导一遍单子帧的草稿和预览比
+    const run = async (quality: string, fileName: string) => {
+      const { taskId } = (await dispatch(page, 'exportTask.start', { preset: 'png-sequence', quality, fileName })) as { taskId: string };
+      const task = async () => (await dispatch(page, 'exportTask.get', { taskId })) as Task;
+      await expect.poll(async () => (await task()).status, { timeout: 60_000 }).toMatch(/^(done|failed|canceled)$/);
+      const t = await task();
+      expect(t.status, JSON.stringify(t.error)).toBe('done');
+      const files = readdirSync(t.result!.path).sort();
+      expect(files).toHaveLength(FRAMES);
+      const frames: Buffer[] = [];
+      for (const f of files) await decodeAllRgba(join(t.result!.path, f), W * H * 4, (rgba) => void frames.push(Buffer.from(rgba)));
+      return frames;
+    };
+    const first = await run('standard', 'one');
+    const second = await run('standard', 'two');
+    for (const i of order) expect(first[i]!.equals(second[i]!), `两次导出的第 ${i} 帧`).toBe(true);
+
+    const draft = await run('draft', 'draft');
+    const points: [number, number][] = [];
+    for (let y = 5; y < H; y += 20) for (let x = 5; x < W; x += 20) points.push([x, y]);
+    let drawn = 0;
+    for (const i of [0, 6, 12]) {
+      const preview = await page.evaluate(
+        async ({ t, points, W, H }) => {
+          const px: number[][] = [];
+          for (const [x, y] of points) px.push(await window.__allayTest!.previewPixel(t, (x! + 0.5) / W, (y! + 0.5) / H));
+          return px;
+        },
+        { t: i / FPS, points, W, H },
+      );
+      let worst = 0;
+      points.forEach(([x, y], n) => {
+        const o = (y * W + x) * 4;
+        const alpha = draft[i]![o + 3]!;
+        if (alpha > 0) drawn++;
+        worst = Math.max(worst, Math.abs(alpha - preview[n]![3]!));
+        // 预览读回的是预乘 alpha，导出的是直通 alpha
+        for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(Math.round((draft[i]![o + c]! * alpha) / 255) - preview[n]![c]!));
+      });
+      expect(worst, `第 ${i} 帧预览与导出的最大差`).toBeLessThanOrEqual(1);
+    }
+    expect(drawn).toBeGreaterThan(points.length);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});

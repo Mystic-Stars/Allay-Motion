@@ -1,6 +1,8 @@
 // 离屏合成（tests/engine/compositor.spec.ts，docs/02-engine.md 2.12）的测试函数：模板源码由 spec 从
 // tests/fixtures/templates/compositor.js 读出后传进来，按 scenario 参数选场景。像素在页面里算好统计量再交回。
 import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
+import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
+import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { FAKE_STAMP, fakeResolveResource } from './fake-resources';
 import { diagnosticOf, TemplateManifestSchema, type FrameQuality, type OutputSettings } from '../../../packages/template-sdk/src/index';
 
@@ -33,6 +35,32 @@ async function exportHost(code: string, scenario: string, output: OutputSettings
   } catch (error) {
     host.dispose();
     throw error;
+  }
+}
+
+async function compareHosts(a: [code: string, scenario: string], b: [code: string, scenario: string], output: OutputSettings, quality: FrameQuality, indices: number[]) {
+  const ea = await exportHost(a[0], a[1], output);
+  const eb = await exportHost(b[0], b[1], output);
+  try {
+    const out: { index: number; differing: number; maxDiff: number; nonEmpty: number }[] = [];
+    for (const index of indices) {
+      const x = await ea.host.renderFrame(index, quality);
+      const y = await eb.host.renderFrame(index, quality);
+      let differing = 0;
+      let maxDiff = 0;
+      let nonEmpty = 0;
+      for (let k = 0; k < x.length; k++) {
+        const d = Math.abs(x[k]! - y[k]!);
+        if (d) differing++;
+        if (d > maxDiff) maxDiff = d;
+        if ((k & 3) === 3 && x[k]! > 0) nonEmpty++;
+      }
+      out.push({ index, differing, maxDiff, nonEmpty });
+    }
+    return out;
+  } finally {
+    ea.host.dispose();
+    eb.host.dispose();
   }
 }
 
@@ -77,31 +105,51 @@ export const compositorHarness = {
     }
   },
 
-  /** 两个场景同一帧逐字节比较（例如原位显示的合成与直接画）：每帧不同的字节数和最大差 */
-  async compCompare(code: string, a: string, b: string, output: OutputSettings, quality: FrameQuality, indices: number[]) {
-    const ea = await exportHost(code, a, output);
-    const eb = await exportHost(code, b, output);
+  /** 逐帧渲染的耗时（毫秒，含读回），先画 warm 帧预热 */
+  async compTiming(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, warm: number, frames: number) {
+    const { host, loaded } = await exportHost(code, scenario, output);
     try {
-      const out: { index: number; differing: number; maxDiff: number; nonEmpty: number }[] = [];
-      for (const index of indices) {
-        const x = await ea.host.renderFrame(index, quality);
-        const y = await eb.host.renderFrame(index, quality);
-        let differing = 0;
-        let maxDiff = 0;
-        let nonEmpty = 0;
-        for (let k = 0; k < x.length; k++) {
-          const d = Math.abs(x[k]! - y[k]!);
-          if (d) differing++;
-          if (d > maxDiff) maxDiff = d;
-          if ((k & 3) === 3 && x[k]! > 0) nonEmpty++;
-        }
-        out.push({ index, differing, maxDiff, nonEmpty });
+      const ms: number[] = [];
+      for (let i = -warm; i < frames; i++) {
+        const start = performance.now();
+        await host.renderFrame(Math.max(0, i) % output.fps, quality);
+        if (i >= 0) ms.push(performance.now() - start);
       }
-      return out;
+      return { ms, warnings: loaded.warnings };
     } finally {
-      ea.host.dispose();
-      eb.host.dispose();
+      host.dispose();
     }
+  },
+
+  /** 一帧存成 PNG（base64）：截图用 */
+  async compPng(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, index: number) {
+    const { host } = await exportHost(code, scenario, output);
+    try {
+      const buf = await host.renderFrame(index, quality);
+      const canvas = new OffscreenCanvas(output.width, output.height);
+      canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(buf), output.width, output.height), 0, 0);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    } finally {
+      host.dispose();
+    }
+  },
+
+  /** 动画文档（补上缺省的头）生成的模板源码，交给这里的其他函数画 */
+  animCode(layers: unknown[], extra: Record<string, unknown> = {}) {
+    return Promise.resolve(animationTemplateCode(AnimationDocSchema.parse({ ...newAnimationDoc('Scene', 'B'), layers, ...extra })));
+  },
+
+  /** 两份模板源码同一帧逐字节比较 */
+  compCompareCode(a: string, b: string, output: OutputSettings, quality: FrameQuality, indices: number[]) {
+    return compareHosts([a, ''], [b, ''], output, quality, indices);
+  },
+
+  /** 两个场景同一帧逐字节比较（例如原位显示的合成与直接画）：每帧不同的字节数和最大差 */
+  compCompare(code: string, a: string, b: string, output: OutputSettings, quality: FrameQuality, indices: number[]) {
+    return compareHosts([code, a], [code, b], output, quality, indices);
   },
 
   /** 预览画布读回（预乘 alpha）与导出（直通 alpha）在同一 t、同一分辨率、N = 1 时比较：alpha 和预乘域的最大差 */

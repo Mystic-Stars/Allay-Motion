@@ -3,16 +3,19 @@
 // 经与内置模板、用户模板同一条装载路径交给引擎 Worker（AGENTS.md 硬性规则 2、3、5）。
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
-import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, LocalizedStringSchema, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
+import { BlockStatePropsSchema } from '@allay/assets';
+import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, isStructureId, LocalizedStringSchema, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { PathPointSchema, PathSchema } from './path';
 
 export const ANIMATION_KIND = 'allay-animation';
 /**
  * 格式版本。2（2026-11 第三轮）：值可以绑定到参数（{"$param": 键}）、参数表、音效的 id / 速率 / 空间位置。
- * 第 1 版的文档读入时迁移（版本号改成 2，音效补上 id；第 1 版的写法在第 2 版里都合法）。更高的版本拒绝
+ * 3（2026-12 三维场景，docs/animation-editor.md 第 12 节）：整组合成可以是三维场景（scene3d），新增结构和灯光图层、
+ * 自发光和灯的属性、方块图层的方块状态。
+ * 旧版本读入时逐版迁移（1 → 2 给音效补上 id，2 → 3 只改版本号；旧写法在新版里都合法，画面不变）。更高的版本拒绝
  */
-export const ANIMATION_FORMAT_VERSION = 2;
+export const ANIMATION_FORMAT_VERSION = 3;
 export const MAX_PARAMS = 32;
 /**
  * 编辑时的预览模板把文档放在这个隐藏的参数里（docs/animation-editor.md 第 8 节）：改文档只是改参数值，
@@ -76,13 +79,19 @@ export const isKeyed = <T extends { keys: readonly unknown[] }>(track: number | 
  * 调色与投影（同样只给整组合成和调整层，缺省 0 是关）：brightness 亮度 −1–1，contrast 对比度 −1–1，hue 色相旋转 −180–180 度，
  * saturation 饱和度 −1–1（−1 是灰度），tint 着色强度 0–1（颜色是字段 tintColor），shadow 投影不透明度 0–1（样式是字段 shadowStyle）
  */
+/**
+ * 三维场景里用的属性：emission 自发光（0–64，缺省 0；结构图层只加在会发光的方块上）；intensity 灯的强度（0–64，缺省 1）；
+ * colorMix 灯的颜色从 color 过渡到 colorTo（0–1，缺省 0）
+ */
+export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, ...ROLE_PROPS] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...ROLE_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
+  emission: 0, intensity: 1, colorMix: 0,
 };
 
 const PropsSchema = z
@@ -164,7 +173,12 @@ const LayerBase = {
   path: PathSchema.optional(),
 };
 
-export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'group', 'adjust', 'null'] as const;
+export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'light', 'group', 'adjust', 'null'] as const;
+/** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
+export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'light', 'group', 'null'];
+export const LIGHT_KINDS = ['ambient', 'directional', 'point'] as const;
+/** 一个三维场景里每种灯最多几个（同引擎的上限） */
+export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16 };
 
 // ---- 形状的填充、描边，和混合方式（第三轮）----
 
@@ -226,8 +240,8 @@ export type LayerType = (typeof LAYER_TYPES)[number];
 
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
-  /** 方块：边长 size 设计单位的立方体 */
-  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), size: bindable(finite.min(1).max(4000)).default(160) }),
+  /** 方块：边长 size 设计单位的立方体。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
+  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), size: bindable(finite.min(1).max(4000)).default(160) }),
   /** 物品：高 size 设计单位 */
   z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), size: bindable(finite.min(1).max(4000)).default(200), blend }),
   z.strictObject({
@@ -312,6 +326,27 @@ export const LayerSchema = z.discriminatedUnion('type', [
     pixelSize: finite.min(0.25).max(100).default(8),
     blend,
   }),
+  /**
+   * 结构（第 3 版）：导入的、在应用里搭的或原版的结构，一格 size 设计单位，原点在底面中心，当一个整体做动画。
+   * 工程里只记结构的 ID（同结构参数）：没选、这台电脑上没有时不画。不能复制
+   */
+  z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), size: bindable(finite.min(1).max(4000)).default(80) }),
+  /**
+   * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
+   * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止。颜色 color（有 colorTo 时按 colorMix 过渡），亮度是属性 intensity
+   */
+  z.strictObject({
+    ...LayerBase,
+    type: z.literal('light'),
+    kind: z.enum(LIGHT_KINDS).default('point'),
+    color: bindable(hex).default('#FFFFFF'),
+    colorTo: hex.optional(),
+    /** 只有平行光投影子，一个场景里最多一个 */
+    castShadow: z.boolean().default(false),
+    /** 影子画到离镜头多远（设计单位）：越远影子的边越粗 */
+    shadowDistance: finite.min(100).max(100_000).default(4000),
+    range: bindable(finite.min(1).max(100_000)).default(800),
+  }),
   /** 空对象只传递变换和可见性，不绘制也不创建合成。 */
   z.strictObject({ ...LayerBase, type: z.literal('null') }),
   /** 组：只有变换，不画任何东西；子图层用 parent 指向它 */
@@ -320,6 +355,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     ...LayerBase,
     type: z.literal('group'),
     composite: z.boolean().optional(),
+    /** 三维场景（第 3 版，只用于整组合成）：子层放在同一个空间里，按深度互相遮挡，由场景里的灯照亮、互相投影子 */
+    scene3d: z.boolean().optional(),
     offset: finite.min(-MAX_ANIMATION_DURATION).max(MAX_ANIMATION_DURATION).optional(),
     /** 整组合成自己的时长（秒，组内时刻）：组内时刻落在 [0, length) 之外时子层不画 */
     length: finite.min(1 / 240).max(MAX_ANIMATION_DURATION).optional(),
@@ -359,7 +396,7 @@ const paramBase = {
   label: LocalizedStringSchema,
   group: z.string().max(64).optional(),
 };
-export const ANIM_PARAM_TYPES = ['number', 'duration', 'block', 'item', 'text', 'color', 'font', 'sound', 'texture', 'skin', 'video'] as const;
+export const ANIM_PARAM_TYPES = ['number', 'duration', 'block', 'item', 'text', 'color', 'font', 'sound', 'texture', 'skin', 'video', 'structure'] as const;
 export type AnimParamType = (typeof ANIM_PARAM_TYPES)[number];
 export const AnimParamSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...paramBase, type: z.literal('number'), default: finite, min: finite, max: finite, step: finite.positive().optional(), unit: z.string().max(16).optional() }),
@@ -373,18 +410,21 @@ export const AnimParamSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...paramBase, type: z.literal('skin'), default: SkinValueSchema }),
   z.strictObject({ ...paramBase, type: z.literal('video'), default: VideoValueSchema }),
   z.strictObject({ ...paramBase, type: z.literal('sound'), default: resourceId }),
+  /** 结构参数（第 3 版，结构图层用） */
+  z.strictObject({ ...paramBase, type: z.literal('structure'), default: z.string().max(256).refine(isStructureId, 'must be a structure id') }),
   /** 贴图参数（第三轮，图片图层用）：转为模板后用户可以从资源栈选，或选本机图片（manifest 里 allowFile） */
   z.strictObject({ ...paramBase, type: z.literal('texture'), default: textureRef }),
 ]);
 export type AnimParam = z.infer<typeof AnimParamSchema>;
 
-/** 第 1 版 → 第 2 版：版本号改成 2，音效按序号补上 id。其他版本、不是对象的原样交给 schema（照常报错） */
+/** 逐版迁移：1 → 2 音效按序号补上 id；2 → 3 只改版本号。其他版本、不是对象的原样交给 schema（照常报错） */
 export function migrateAnimation(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw;
   const doc = raw as Record<string, unknown>;
+  if (doc.formatVersion === 2) return { ...doc, formatVersion: 3 };
   if (doc.formatVersion !== 1) return raw;
   const sounds = Array.isArray(doc.sounds) ? doc.sounds.map((snd: unknown, i) => (typeof snd === 'object' && snd !== null && !('id' in snd) ? { id: `sound-${i + 1}`, ...snd } : snd)) : doc.sounds;
-  return { ...doc, formatVersion: 2, ...(sounds !== undefined ? { sounds } : {}) };
+  return migrateAnimation({ ...doc, formatVersion: 2, ...(sounds !== undefined ? { sounds } : {}) });
 }
 
 /** 透视镜头的 z 是相对初始相机的位移。镜头关键帧始终使用主合成时钟。 */
@@ -471,7 +511,7 @@ export const AnimationDocShape = z
     if (doc.cutTime !== null && duration !== null && doc.cutTime > duration) ctx.addIssue({ code: 'custom', path: ['cutTime'], message: 'cutTime must not exceed duration' });
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
-      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
       if (l.repeat?.blocks && l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat', 'blocks'], message: 'only block layers can use a block list' });
     });
@@ -544,9 +584,35 @@ export const AnimationDocShape = z
       }
       return undefined;
     };
+    const lights = new Map<string, Record<(typeof LIGHT_KINDS)[number], number>>();
+    const shadowed = new Set<string>();
     doc.layers.forEach((l, i) => {
-      if (l.type === 'player' || l.type === 'entity') offscreen.add(l.id);
-      else if (ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
+      const box = container(l.id);
+      const parentBox = box === undefined ? undefined : byId.get(box);
+      const scene = parentBox?.type === 'group' && parentBox.scene3d ? parentBox.id : null;
+      if (l.type === 'group' && l.scene3d && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'scene3d'], message: 'a 3D scene needs a composite group' });
+      if (l.type !== 'light' && LIGHT_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'intensity and colorMix require a light' });
+      if (l.type === 'light') {
+        if (scene === null) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a light must be inside a 3D scene' });
+        else {
+          const n = lights.get(scene) ?? { ambient: 0, directional: 0, point: 0 };
+          lights.set(scene, n);
+          if (++n[l.kind] > MAX_SCENE_LIGHTS[l.kind]) ctx.addIssue({ code: 'custom', path: ['layers', i, 'kind'], message: `at most ${MAX_SCENE_LIGHTS[l.kind]} ${l.kind} lights in a 3D scene` });
+          if (l.kind === 'directional' && l.castShadow) {
+            if (shadowed.has(scene)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'castShadow'], message: 'only one light in a 3D scene can cast shadows' });
+            shadowed.add(scene);
+          }
+        }
+      }
+      if (scene !== null) {
+        // 三维场景里的东西直接画进场景的深度里，压平之后才能做的混合、遮罩、嵌套合成都不适用
+        if (!SCENE_LAYER_TYPES.includes(l.type) || (l.type === 'group' && l.composite)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: `a ${l.type === 'group' ? 'composite group' : l.type} layer cannot be inside a 3D scene` });
+        if ('blend' in l && l.blend !== undefined && l.blend !== 'normal') ctx.addIssue({ code: 'custom', path: ['layers', i, 'blend'], message: 'layers inside a 3D scene cannot use blend modes' });
+        if (l.matte) ctx.addIssue({ code: 'custom', path: ['layers', i, 'matte'], message: 'layers inside a 3D scene cannot use track mattes' });
+      }
+      // 场景外的角色、结构各自压平成一层；场景里的共用场景那一份缓冲
+      if (scene === null && (l.type === 'player' || l.type === 'entity' || l.type === 'structure')) offscreen.add(l.id);
+      if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
       if ('blend' in l && (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference')) offscreen.add(l.id);
       if ((l.type === 'group' && l.composite) || l.type === 'adjust') offscreen.add(l.id);
       if (l.type === 'group' && l.offset && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'offset'], message: 'offset needs a composite group' });
@@ -556,7 +622,7 @@ export const AnimationDocShape = z
       if (!l.matte) return;
       const src = byId.get(l.matte.source);
       const path = ['layers', i, 'matte', 'source'];
-      if (!src || l.type === 'null' || src.type === 'null' || l.type === 'group' || src.type === 'group' || l.type === 'adjust' || src.type === 'adjust' || container(l.id) !== container(src.id)) {
+      if (!src || l.type === 'null' || src.type === 'null' || l.type === 'group' || src.type === 'group' || l.type === 'adjust' || src.type === 'adjust' || l.type === 'light' || src.type === 'light' || container(l.id) !== container(src.id)) {
         ctx.addIssue({ code: 'custom', path, message: 'matte needs a drawing layer in the same composition' });
         return;
       }
@@ -580,7 +646,7 @@ export const AnimationDocShape = z
     });
   });
 
-/** 读入时先迁移旧版本（第 1 版 → 第 2 版），再校验 */
+/** 读入时先逐版迁移旧版本，再校验 */
 export const AnimationDocSchema = z.preprocess(migrateAnimation, AnimationDocShape);
 export type AnimationDoc = z.infer<typeof AnimationDocShape>;
 
@@ -598,6 +664,7 @@ export const BINDABLE_TYPES = {
   sound: ['sound'],
   texture: ['texture'],
   skin: ['skin'],
+  structure: ['structure'],
 } as const satisfies Record<string, readonly AnimParamType[]>;
 export type BindingKind = keyof typeof BINDABLE_TYPES;
 
@@ -635,7 +702,12 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
       at([...base, 'height'], l.height, 'number');
     }
     if (l.type === 'player') at([...base, 'skin'], l.skin, 'skin');
-    if (l.type === 'block' || l.type === 'item' || l.type === 'text' || l.type === 'player' || l.type === 'entity') at([...base, 'size'], l.size, 'number');
+    if (l.type === 'structure') at([...base, 'structure'], l.structure, 'structure');
+    if (l.type === 'light') {
+      at([...base, 'color'], l.color, 'color');
+      at([...base, 'range'], l.range, 'number');
+    }
+    if (l.type === 'block' || l.type === 'item' || l.type === 'text' || l.type === 'player' || l.type === 'entity' || l.type === 'structure') at([...base, 'size'], l.size, 'number');
     for (const [prop, track] of Object.entries(l.props)) {
       if (isParamRef(track)) at([...base, 'props', prop], track, 'number');
       else if (isKeyed(track)) track.keys.forEach((k, j) => at([...base, 'props', prop, 'keys', j, 'v'], k.v, 'number'));

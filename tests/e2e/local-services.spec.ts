@@ -230,6 +230,27 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
     const [after] = await coverage(await frames({ times: [0], maxEdge: 480 }));
     expect(after!.count).toBeGreaterThan(0);
     expect(after!.count).toBeLessThan(drawn[0]!.count);
+    // 三维场景：灯光、方块状态写得进去，画面跟着灯变亮
+    expect(JSON.stringify(await call('get_animation_format', { layer: 'group' }))).toContain('"scene3d"');
+    expect(JSON.stringify(await call('get_animation_format', { layer: 'light' }))).toContain('"castShadow"');
+    ({ revision } = await write('edit_layers', { revision, operations: [
+      { op: 'add', layer: { id: 'scene', type: 'group', composite: true, scene3d: true } },
+      { op: 'add', layer: { id: 'stove', type: 'block', block: 'minecraft:furnace', state: { facing: 'south', lit: 'true' }, size: 300, parent: 'scene', props: { x: -400 } } },
+      { op: 'add', layer: { id: 'sky', type: 'light', kind: 'ambient', parent: 'scene' } },
+      { op: 'setKey', id: 'sky', prop: 'intensity', t: 0, v: 0 }, { op: 'setKey', id: 'sky', prop: 'intensity', t: 1, v: 1 },
+    ] }));
+    expect(await call('get_animation', { layers: ['stove', 'sky'] })).toMatchObject({ animation: { formatVersion: 3, layers: [{ state: { facing: 'south', lit: 'true' } }, { kind: 'ambient', parent: 'scene' }] } });
+    const lit = await frames({ times: [0, 1], maxEdge: 480 });
+    const peak = await page.evaluate(async (list) => Promise.all(list.map(async ({ data, mimeType }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: mimeType }));
+      const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+      g.drawImage(bitmap, 0, 0);
+      // 炉子那一块：画面中心往左 400 个设计单位
+      const px = g.getImageData(Math.round(bitmap.width / 2 - 100) - 10, Math.round(bitmap.height / 2) - 10, 20, 20).data;
+      return { bright: Math.max(...px.filter((_, i) => i % 4 !== 3)), alpha: Math.min(...px.filter((_, i) => i % 4 === 3)) };
+    })), lit);
+    expect(peak[0]).toEqual({ bright: 0, alpha: 255 });
+    expect(peak[1]!.bright).toBeGreaterThan(60);
     expect(await call('create_animation', { duration: 1 })).toBe('unsaved');
     expect(await call('save_animation')).toEqual({ saved: true, unsaved: false });
     expect(existsSync(join(dir, 'mcp.allay'))).toBe(true);

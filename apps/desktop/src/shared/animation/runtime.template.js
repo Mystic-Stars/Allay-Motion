@@ -73,8 +73,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -686,7 +686,49 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
 
   const isRole = (def) => def.type === 'player' || def.type === 'entity';
   // 角色的着色器、装备和动态附层由引擎维护。只对最终合成结果做透明度、混合和遮罩。
-  async function roleDraw(def, surface, tracks) {
+  /**
+   * 一个整体（角色、结构、三维场景里的物品）怎么按不透明度显示：场景外自己压平成一层，调那一层的不透明度；
+   * 三维场景里直接画进场景的深度，不透明度和自发光交给 setSurface
+   */
+  function presenter(def, surface, stage, tracks, object) {
+    if (surface) {
+      return (visible, opacity) => {
+        surface.object.visible = visible;
+        surface.setOpacity(visible ? opacity : 0);
+      };
+    }
+    const state = { opacity: 1, emission: 0 };
+    return (visible, opacity, t) => {
+      if (!visible) return;
+      state.opacity = opacity;
+      state.emission = Math.max(0, sample(tracks.emission, t));
+      stage.setSurface(object, state);
+    };
+  }
+  /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
+  async function structureDraw(def, surface, stage, tracks) {
+    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage }) : null;
+    if (!handle) {
+      if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
+      if (surface) surface.object.visible = false;
+      return { draws: [{ apply: () => undefined }], commit: () => undefined, unit: 1 };
+    }
+    const mesh = handle.mesh();
+    mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
+    const holder = new THREE.Object3D();
+    holder.matrixAutoUpdate = false;
+    holder.add(mesh.object);
+    (surface || stage).scene.add(holder);
+    const present = presenter(def, surface, stage, tracks, holder);
+    const apply = (visible, opacity, m, _draw, t) => {
+      holder.visible = visible;
+      holder.matrix.copy(m);
+      holder.matrixWorldNeedsUpdate = true;
+      present(visible, opacity, t);
+    };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size };
+  }
+  async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
     const opts = { armor: def.armor, items: def.items };
@@ -698,7 +740,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     pivot.position.y = -(def.baby ? rig.baby : rig.size)[1] / 2;
     pivot.add(handle.object);
     holder.add(pivot);
-    surface.scene.add(holder);
+    (surface || stage).scene.add(holder);
+    const present = presenter(def, surface, stage, tracks, holder);
     const parts = {};
     const joints = Object.entries(rig.parts).map(([name, part]) => {
       const rotation = { x: 0, y: 0, z: 0 };
@@ -716,8 +759,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const hasAge = !player && handle.controls.includes('age');
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
-      surface.object.visible = visible;
-      surface.setOpacity(visible ? opacity : 0);
+      present(visible, opacity, t);
       holder.matrix.copy(m);
       holder.matrixWorldNeedsUpdate = true;
       const seconds = t * def.speed;
@@ -764,10 +806,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   }
 
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
-  async function drawsOf(def, index, copies, destination) {
-    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+  async function drawsOf(def, index, copies, destination, stage, tracks) {
+    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     if (def.type === 'block') {
-      const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block];
+      const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block + stateSuffix(def.state)];
       // 同一种方块的各份共用一组实例
       const groups = new Map();
       copies.forEach((c, i) => {
@@ -778,13 +820,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       const draws = new Array(copies.length);
       const insts = [];
       for (const [id, members] of groups) {
-        const inst = (await ctx.resources.block(id)).instanced(members.length);
+        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit) })).instanced(members.length);
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
         holder.add(inst.object);
         destination.add(holder);
         // 这一组里有没有可见的份：没有时整组不画（commit 时写到 object.visible）
-        const group = { inst, any: false };
+        const group = { inst, any: false, holder };
         insts.push(group);
         members.forEach((copy, k) => {
           draws[copy] = {
@@ -798,8 +840,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           };
         });
       }
-      const commit = () => {
+      const glow = { emission: 0 };
+      const commit = (t) => {
+        if (stage) glow.emission = Math.max(0, sample(tracks.emission, t));
         for (const g of insts) {
+          if (stage && g.any) stage.setSurface(g.holder, glow);
           g.inst.object.visible = g.any;
           g.any = false;
           g.inst.commit();
@@ -814,7 +859,22 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       let setOpacity;
       let setDraw = () => undefined;
       let maskBox = null;
-      if (def.type === 'item') {
+      if (def.type === 'item' && stage) {
+        const obj = (await ctx.resources.item(def.item)).single({ shading: !stage.lit });
+        holder.add(obj);
+        const present = presenter(def, null, stage, tracks, holder);
+        holder.matrixAutoUpdate = false;
+        destination.add(holder);
+        draws.push({
+          apply: (visible, opacity, m, _draw, t) => {
+            holder.visible = visible;
+            holder.matrix.copy(m);
+            holder.matrixWorldNeedsUpdate = true;
+            present(visible, opacity, t);
+          },
+        });
+        continue;
+      } else if (def.type === 'item') {
         const obj = (await ctx.resources.item(def.item)).single();
         const mats = ownMaterials(obj);
         for (const m of mats) applyBlend(m.material, def.blend);
@@ -929,21 +989,33 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const sources = new Set(doc.layers.filter((l) => l.matte).map((l) => l.matte.source));
   const surfaces = new Map();
   const camera = doc.camera && doc.camera.type === 'perspective' ? { fov: doc.camera.fov } : 'ortho';
-  for (const def of doc.layers) {
-    const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
-    if (isRole(def) || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create({ camera }));
-  }
-  // 整组合成给子层一个自己的时间轴（同 composition-time.ts 的 childTime）：组内时刻 = 组的时刻 − offset，
-  // 或按时间重映射取值；有 length 时组内时刻落在 [0, length) 之外的子层不画
-  function retimes(def) {
-    return !!def && def.composite === true && (!!def.remap || (typeof def.offset === 'number' && def.offset !== 0));
-  }
   /** 所在的整组合成（没有时是 null，即最外层） */
   function containerOf(def) {
     for (let parent = definitions.get(def.parent); parent; parent = definitions.get(parent.parent)) {
       if (parent.composite) return parent.id;
     }
     return null;
+  }
+  // 三维场景：带灯光的合成，里面的东西直接画进它的场景，共用一份深度。没有灯光图层时保留方块烘好的明暗
+  const stages = new Map();
+  const inStage = (def) => {
+    const box = containerOf(def);
+    return box !== null && definitions.get(box).scene3d === true;
+  };
+  for (const def of doc.layers) {
+    const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
+    const flat = (isRole(def) || def.type === 'structure') && !inStage(def);
+    if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera, lighting: true } : { camera }));
+    if (def.scene3d) {
+      const comp = surfaces.get(def.id);
+      const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
+      stages.set(def.id, { scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [] } : null });
+    }
+  }
+  // 整组合成给子层一个自己的时间轴（同 composition-time.ts 的 childTime）：组内时刻 = 组的时刻 − offset，
+  // 或按时间重映射取值；有 length 时组内时刻落在 [0, length) 之外的子层不画
+  function retimes(def) {
+    return !!def && def.composite === true && (!!def.remap || (typeof def.offset === 'number' && def.offset !== 0));
   }
   const indexOf = new Map(doc.layers.map((l, i) => [l.id, i]));
   /**
@@ -957,6 +1029,43 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       if (a.type === 'adjust' && containerOf(a) === box) return surfaces.get(a.id).scene;
     }
     return box === null ? scene : surfaces.get(box).scene;
+  }
+  /** 灯光图层在 setLighting 的参数里占的那一项（每帧改它，不分配）；颜色按 colorMix 从 color 过渡到 colorTo */
+  function lightOf(def, stage) {
+    const from = parseInt(def.color.slice(1), 16);
+    const entry = { color: from, intensity: 0 };
+    if (def.kind === 'directional') Object.assign(entry, { direction: [0, -1, 0], castShadow: def.castShadow === true, shadowDistance: def.shadowDistance });
+    if (def.kind === 'point') Object.assign(entry, { position: [0, 0, 0], range: def.range });
+    stage.lighting[def.kind].push(entry);
+    return { entry, from, to: typeof def.colorTo === 'string' ? parseInt(def.colorTo.slice(1), 16) : from };
+  }
+  function lightAt(l, t) {
+    const { entry, from, to } = l.light;
+    const e = l.world.elements;
+    // 看不见（隐藏、不在出入点里、不透明度为 0）的灯不亮；独显只管画出来的东西，不关灯
+    entry.intensity = l.visible ? Math.min(64, Math.max(0, sample(l.tracks.intensity, t))) * l.opacity : 0;
+    if (to !== from) {
+      const k = Math.min(1, Math.max(0, sample(l.tracks.colorMix, t)));
+      const mix = (s) => Math.round(((from >> s) & 255) * (1 - k) + ((to >> s) & 255) * k) << s;
+      entry.color = mix(16) | mix(8) | mix(0);
+    }
+    if (entry.direction) {
+      // 不转时从正上方往下照（局部 −Y）
+      entry.direction[0] = -e[4];
+      entry.direction[1] = -e[5];
+      entry.direction[2] = -e[6];
+    }
+    if (entry.position) {
+      entry.position[0] = e[12];
+      entry.position[1] = e[13];
+      entry.position[2] = e[14];
+      entry.range = l.def.range * Math.hypot(e[0], e[1], e[2]);
+    }
+  }
+  /** 方块状态写在方块 ID 后面：[facing=north,half=top]，键按字母序（同结构的调色板） */
+  function stateSuffix(state) {
+    const keys = state ? Object.keys(state).sort() : [];
+    return keys.length > 0 ? `[${keys.map((k) => `${k}=${state[k]}`).join(',')}]` : '';
   }
   const layers = [];
   for (let index = 0; index < doc.layers.length; index++) {
@@ -975,7 +1084,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     }
     // 非普通混合必须作用于最终输出，不能在透明的离屏底色上先混合。
     const drawing = surface && def.blend ? { ...def, blend: 'normal' } : def;
-    const built = isRole(def) ? await roleDraw(def, surface, tracks) : await drawsOf(drawing, index, copies, surface ? surface.scene : destination);
+    const stage = stages.get(containerOf(def)) || null;
+    const built = isRole(def) ? await roleDraw(def, surface, stage, tracks)
+      : def.type === 'structure' ? await structureDraw(def, surface, stage, tracks)
+        : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);
     layers.push({
       def,
       surface,
@@ -983,6 +1095,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       copies,
       draws: built.draws,
       commit: built.commit,
+      light: def.type === 'light' ? lightOf(def, stage) : null,
       unit: built.unit,
       from: typeof def.from === 'number' ? def.from : 0,
       to: typeof def.to === 'number' ? def.to : Infinity,
@@ -1177,8 +1290,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           matrix.multiplyMatrices(copyM, unitM);
           l.draws[i].apply(inside && opacity > 0 && shown, opacity, matrix, sample(l.tracks.draw, tt), tt);
         }
-        l.commit();
+        l.commit(t);
+        if (l.light) lightAt(l, t);
       }
+      for (const stage of stages.values()) stage.comp.setLighting(stage.lighting);
       if (motion) updateCamera(outer);
     },
     dispose() {
