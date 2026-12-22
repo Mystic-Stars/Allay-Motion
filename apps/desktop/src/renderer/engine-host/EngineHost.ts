@@ -32,6 +32,11 @@ export const WATCHDOG_MS = { load: 10_000, previewFrame: 5_000, exportFrame: 30_
  * warm：画出过一帧以后，留够换场景时新增的几何再编译的时间，模板写出死循环时仍能较快发现
  */
 export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as const;
+/**
+ * 初始化的时限。所有引擎共用一个显卡进程：另一个引擎正在编译光影时，新引擎建 WebGL 上下文要排在它后面。
+ * 这一步不运行模板代码，不会遇到死循环，所以给足时间
+ */
+export const INIT_WATCHDOG_MS = 90_000;
 export type WatchdogTimeouts = { [K in keyof typeof WATCHDOG_MS]: number };
 
 /** 模板在时限内没有返回：Worker 已被终止 */
@@ -119,7 +124,7 @@ export class EngineHost {
     if (opts.mode === 'preview' && !canvas) throw new Error('preview engine needs a canvas');
     const init = { canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true };
     try {
-      await host.call('init', host.timeouts.load, () => host.api.init(Comlink.transfer(init, canvas ? [canvas] : []), Comlink.proxy(callbacks)));
+      await host.call('init', Math.max(host.timeouts.load, INIT_WATCHDOG_MS), () => host.api.init(Comlink.transfer(init, canvas ? [canvas] : []), Comlink.proxy(callbacks)));
     } catch (error) {
       host.dispose();
       throw error;
