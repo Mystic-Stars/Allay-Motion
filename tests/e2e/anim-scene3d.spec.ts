@@ -355,10 +355,9 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     expect(y).toBeCloseTo(-100 + (ROLES.player.size[1] * 100) / 2, 1);
     await dispatch(page, 'undo');
     expect((await layer()).props.y).toEqual(y0);
-    await dispatch(page, 'redo');
+    // 整段贴地：一路都是平的，只写一个数
     await page.getByTestId('anim-role-ground-path').click();
-    // 一路都是平的：只留两头
-    await expect.poll(async () => (await layer()).props.y).toMatchObject({ keys: [{ t: 0, v: expect.closeTo(y, 1) }, { t: 1, v: expect.closeTo(y, 1) }] });
+    await expect.poll(async () => (await layer()).props.y).toBe(y);
 
     // 弯肘：选右臂后出现，改成 90
     await page.getByTestId('anim-role-joint').click();
