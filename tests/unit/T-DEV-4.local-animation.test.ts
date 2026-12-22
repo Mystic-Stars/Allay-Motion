@@ -205,8 +205,8 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(await invoke({ name: 'set_canvas', args: { revision: project().revision, width: 640, height: 360, fps: 30 } })).toHaveProperty('revision');
     expect(project().output).toEqual({ width: 640, height: 360, fps: 30 });
     const now = project();
-    for (const changes of [{ layers: [] }, { formatVersion: 1 }, { duration: 99 }, { script: 'x' }] as Record<string, never>[]) {
-      expect(await invoke({ name: 'update_animation', args: { revision: now.revision, changes } })).toMatchObject({ error: 'invalid', issues: [{}] });
+    for (const changes of [{ layers: [] }, { formatVersion: 1 }, { duration: 99 }, { script: 'x' }]) {
+      expect(await invoke(AnimationAction.parse({ name: 'update_animation', args: { revision: now.revision, changes } }))).toMatchObject({ error: 'invalid', issues: [{}] });
     }
     expect(project()).toBe(now);
     expect((await get({ outline: true })).animation.layers).toEqual([{ id: 'a', name: 'A', type: 'null' }]);

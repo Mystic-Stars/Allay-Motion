@@ -25,7 +25,7 @@ import type { ProjectService } from './project/service';
 import { PROJECT_EXTENSION, type ProjectOpenResult, type ProjectSaveResult } from '../shared/project';
 import type { TemplateService } from './templates/service';
 import type { TemplateDevService } from './templates/dev-service';
-import type { HostCommandChannel } from './host-commands';
+import { OversizedResultError, type HostCommandChannel } from './host-commands';
 import type { OpenFileQueue } from './open-files';
 import type { FolderService } from './folders';
 import type { UpdateService } from './updates/service';
@@ -355,7 +355,14 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.animations.syncFile, (_event, req) => externalEditor.syncFile(req.key, req.text));
 
   // ---- 主进程到界面的命令通道（H11）：界面交回结果 ----
-  handle(IPC.host.commandResult, (_event, result) => hostCommands.receive(result));
+  handle(IPC.host.commandResult, (_event, result) => {
+    try {
+      return hostCommands.receive(result);
+    } catch (error) {
+      if (error instanceof OversizedResultError) throw new IpcRejected('invalid arguments');
+      throw error;
+    }
+  });
   handle(IPC.host.ready, () => onRendererReady());
 
   // ---- project（1.9）----

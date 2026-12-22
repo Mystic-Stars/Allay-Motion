@@ -7,6 +7,13 @@ import type { Logger } from './logger';
 
 export const HOST_COMMAND_TIMEOUT_MS = 15_000;
 
+/** 界面交回的结果超过这次调用的上限（handlers.ts 转成 IPC 的“参数不合格”） */
+export class OversizedResultError extends Error {
+  constructor() {
+    super('command result too large');
+  }
+}
+
 interface Pending {
   resolve(outcome: HostCommandOutcome): void;
   timer: ReturnType<typeof setTimeout>;
@@ -59,11 +66,12 @@ export class HostCommandChannel {
     }
     const { requestId, ...rest } = parsed.data;
     const pending = this.pending.get(requestId);
-    if (!pending) return false;
-    if (rest.ok && rest.output !== undefined && JSON.stringify(rest.output).length > pending.maxOutputChars) {
+    // 只有自己发起、写明了更大上限的调用能交回大结果；其余的和畸形参数一样拒绝
+    if (rest.ok && rest.output !== undefined && JSON.stringify(rest.output).length > (pending?.maxOutputChars ?? MAX_HOST_COMMAND_JSON)) {
       this.settle(requestId, { ok: false, error: 'invalid-output', message: 'result too large' });
-      return true;
+      throw new OversizedResultError();
     }
+    if (!pending) return false;
     this.settle(requestId, rest.ok ? (rest.output === undefined ? { ok: true } : { ok: true, output: rest.output }) : { ok: false, error: rest.error, message: rest.message });
     return true;
   }
