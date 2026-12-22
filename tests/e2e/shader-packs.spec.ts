@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { shaderFixture } from '../fixtures/shader-pack';
+import { nativeFixture } from '../fixtures/native-pack';
 import { launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
 
 test('T-ENG-SHADER-UI 无包灯光、键盘选包、分组与预设、跨模板保留和关闭', async () => {
@@ -70,7 +71,8 @@ profile.VIVID=鲜明`;
     await expect(group.locator('[tabindex="0"]')).toHaveCount(1);
     await future.press('Space');
     await expect(future).toBeChecked();
-    await expect(page.locator('[data-testid="shader-issue"][data-code="compute"]')).toBeVisible({ timeout: 30_000 });
+    // 只有一个空的计算着色器，独立的 OpenGL 进程也画不出东西
+    await expect(page.locator('[data-testid="shader-issue"][data-code="load"]')).toBeVisible({ timeout: 30_000 });
     await expect(button).not.toHaveAttribute('data-state-on', 'true');
     await future.press('ArrowDown');
     await expect(pack).toBeFocused();
@@ -168,5 +170,56 @@ profile.VIVID=鲜明`;
     await expect(button).not.toHaveAttribute('data-state-on', 'true');
     await expect(page.getByTestId('shader-needs-pack')).toBeVisible();
     await expect(page.getByTestId('shader-light')).toHaveAttribute('aria-checked', 'true');
+  } finally { await app.close(); removeUserDataDir(dir); }
+});
+
+test('T-ENG-SHADER-10 要计算着色器的包由独立的 OpenGL 进程画：预览、重复渲染、进程崩溃后回退并能重新启用', async () => {
+  test.skip(process.platform !== 'win32' || process.arch !== 'x64', '原生 OpenGL 后端只在 64 位 Windows 上有');
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const root = join(dir, 'game', '.minecraft', 'shaderpacks', 'Counter', 'shaders');
+  mkdirSync(root, { recursive: true });
+  const { data } = nativeFixture();
+  for (const [name, content] of [...Object.entries(data.files), ...Object.entries(data.textures)]) writeFileSync(join(root, name), content);
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_GAME_APPDATA: join(dir, 'game') });
+  const ready = () => expect.poll(() => page.evaluate(() => window.__allayTest!.previewUpToDate()), { timeout: 30_000 }).toBe(true);
+  const covered = () => page.evaluate(async () => {
+    const h = window.__allayTest!, { cutTime, duration } = h.transport();
+    const t = cutTime ?? duration / 2;
+    return { pixel: await h.previewPixel(t, 0.5, 0.5), hashes: [await h.previewHash(t), await h.previewHash(t)] };
+  });
+  try {
+    await ready();
+    const entry = (await page.evaluate(() => window.__allayTest!.templates()) as { id: string; version: string }[]).find((t) => t.id === 'allay.builtin.block-wipe')!;
+    await page.evaluate((t) => window.__allayTest!.selectTemplate(t.id, t.version), entry);
+    await ready();
+    const plain = await covered();
+    const button = page.getByTestId('shaders-button');
+    await button.click();
+    await page.getByTestId('shader-pack').click();
+    await expect(button).toHaveAttribute('data-state-on', 'true', { timeout: 60_000 });
+    await expect(page.getByTestId('shader-issue')).toHaveCount(0);
+    await ready();
+    // 绿来自三维贴图，蓝来自计算着色器写的图像
+    const shaded = await covered();
+    expect(shaded.pixel.slice(1)).toEqual([255, 255, 255]);
+    expect(shaded.hashes[0]).toBe(shaded.hashes[1]);
+    expect(shaded.hashes[0]).not.toBe(plain.hashes[0]);
+
+    // 从外面结束渲染进程：画面退回普通渲染并说明原因，应用照常
+    const pid = await app.evaluate(({ app }) => app.getAppMetrics().find((m) => m.serviceName === 'shader-renderer' || m.name === 'shader-renderer')?.pid);
+    expect(pid).toBeGreaterThan(0);
+    process.kill(pid!);
+    await expect.poll(async () => (await covered()).hashes[0], { timeout: 30_000 }).toBe(plain.hashes[0]);
+    await page.evaluate(() => window.__allayTest!.setTime(0.3));
+    await expect(page.locator('[data-testid="shader-issue"][data-code="draw"]')).toBeVisible();
+    await page.getByTestId('shader-enabled').click();
+    await expect(page.getByTestId('shader-enabled')).toHaveAttribute('aria-checked', 'false');
+    await ready();
+    await page.getByTestId('shader-enabled').click();
+    await expect(button).toHaveAttribute('data-state-on', 'true', { timeout: 60_000 });
+    await expect(page.getByTestId('shader-issue')).toHaveCount(0);
+    await ready();
+    expect((await covered()).hashes[0]).toBe(shaded.hashes[0]);
   } finally { await app.close(); removeUserDataDir(dir); }
 });

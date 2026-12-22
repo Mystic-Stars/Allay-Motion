@@ -338,6 +338,7 @@ const MALFORMED: Record<string, unknown[][]> = {
   'folders.choose': [[], [null], [42], ['C:\\Windows'], ['downloads'], [{ kind: 'project' }], ['project', 'extra']],
   'folders.reset': [[], [null], [42], ['C:\\Windows'], ['downloads'], ['project', 'extra']],
   // 自动更新：全部无参数；合法的 check/download 会联网、install 会重启，这里只发畸形参数
+  'gl.connect': [[], [0], ['1'], [1.5], [1, 2], [null]],
   'updates.state': [[1], ['x'], [null]],
   'updates.check': [[1], [true], ['force']],
   'updates.download': [[1], [null], [{}]],
