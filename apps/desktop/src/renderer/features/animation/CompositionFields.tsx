@@ -6,6 +6,7 @@ import { sceneOf } from '../../../shared/animation/scene3d';
 import { Row, patchLayer } from './InspectorFields';
 import { GroupClockFields } from './GroupClockFields';
 import { EffectFields } from './EffectFields';
+import { LookFields } from './LookFields';
 
 /** 轨道遮罩按合成内的图层 id 绑定。排除自己与会形成环的来源。 */
 export function CompositionFields({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
@@ -13,14 +14,15 @@ export function CompositionFields({ doc, layer }: { doc: AnimationDoc; layer: La
   if (layer.type === 'group') return (
     <>
       <Row label={t('anim.composition.composite')}>
-        <Switch checked={!!layer.composite} aria-label={t('anim.composition.composite')} data-testid="anim-group-composite" onCheckedChange={(on) => patchLayer(layer.id, on ? { composite: true } : { composite: null, scene3d: null, offset: null, length: null, remap: null })} />
+        <Switch checked={!!layer.composite} aria-label={t('anim.composition.composite')} data-testid="anim-group-composite" onCheckedChange={(on) => patchLayer(layer.id, on ? { composite: true } : { composite: null, scene3d: null, look: null, offset: null, length: null, remap: null })} />
       </Row>
       {layer.composite && (
         <Row label={t('anim.scene3d.name')}>
-          <Switch checked={!!layer.scene3d} aria-label={t('anim.scene3d.name')} data-testid="anim-group-scene3d" onCheckedChange={(on) => patchLayer(layer.id, { scene3d: on ? true : null })} />
+          <Switch checked={!!layer.scene3d} aria-label={t('anim.scene3d.name')} data-testid="anim-group-scene3d" onCheckedChange={(on) => patchLayer(layer.id, on ? { scene3d: true } : { scene3d: null, look: null })} />
         </Row>
       )}
       {layer.scene3d && <p className="pb-1 text-xs leading-snug text-fg-subtle">{t(doc.camera.type === 'ortho' ? 'anim.scene3d.hintOrtho' : 'anim.scene3d.hint')}</p>}
+      {layer.scene3d && <LookFields doc={doc} layer={layer} />}
       {layer.composite && <GroupClockFields doc={doc} layer={layer} />}
       {layer.composite && <EffectFields layer={layer} />}
     </>

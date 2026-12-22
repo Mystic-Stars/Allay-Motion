@@ -91,6 +91,18 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   emission: { step: 0.01, min: 0, max: 64 },
   intensity: { step: 0.01, min: 0, max: 64 },
   colorMix: { step: 0.01, min: 0, max: 1 },
+  sky: { step: 0.01, min: 0, max: 1 },
+  skyMix: { step: 0.01, min: 0, max: 1 },
+  clouds: { step: 0.01, min: 0, max: 1 },
+  cloudShift: { step: 0.01 },
+  fog: { step: 0.01, min: 0, max: 1 },
+  focus: { step: 5 },
+  aperture: { step: 0.5, min: 0, max: 96 },
+  bloom: { step: 0.01, min: 0, max: 8 },
+  motes: { step: 0.1, min: 0, max: 64 },
+  exposure: { step: 0.05, min: -8, max: 8 },
+  warmth: { step: 0.01, min: -1, max: 1 },
+  vignette: { step: 0.01, min: 0, max: 1 },
 };
 
 function useDocs(): { doc: AnimationDoc; resolved: ResolvedDoc } | null {
