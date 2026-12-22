@@ -789,7 +789,7 @@ export class Compositor {
         renderer.setClearColor(0x000000, 0);
         renderer.clear(true, true, false);
         renderer.render(n.scene, n.camera);
-        if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width);
+        if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width, this.rig!.sun);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
       }
       if (sum) this.addTo(rt, sum, 1, false);
@@ -820,7 +820,7 @@ export class Compositor {
     const rig = this.rig!;
     rig.patchScene(n.scene);
     n.camera.updateMatrixWorld();
-    const camera = rig.apply(state, n.camera);
+    const camera = rig.apply(state, n.camera, n.look);
     if (state.on && state.pointShadows > 0) this.pointShadows(n, state);
     if (!camera) return;
     if (!this.shadow) {

@@ -1,5 +1,5 @@
-// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-9）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
-// 点光源的影子、受光的附魔光效、乱序逐字节一致、预览与导出一致。场景在 tests/fixtures/templates/scene3d-look.js，方块和贴图都是拼出来的。
+// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-13）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
+// 点光源的影子、受光的附魔光效、遮蔽、边缘亮边、高光、太阳一侧的天空、乱序逐字节一致、预览与导出一致。场景在 tests/fixtures/templates/scene3d-look.js，方块和贴图都是拼出来的。
 // 输出 192 × 108：1 像素 = 10 设计单位。
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -154,14 +154,43 @@ test('T-ENG-LOOK-8 附魔光效按受光后的颜色加：暗处和亮处加的�
   expect(Math.abs((await extra(' dark')) - bright)).toBeLessThan(bright * 0.1);
 });
 
+test('T-ENG-LOOK-10 遮蔽：方块脚下的地板变暗，远处的地板、高处的墙面不变', async () => {
+  const points = [at(0, -138), at(730, -51), at(0, 6)]; // 墙根、远处、墙面高处
+  const [on, off] = [await pixels('corner', 0, points), await pixels('corner off', 0, points)];
+  expect(sum(on[0]!)).toBeLessThan(sum(off[0]!) * 0.9);
+  near(on[1]!, off[1]!, 2);
+  near(on[2]!, off[2]!, 2);
+});
+
+test('T-ENG-LOOK-11 边缘亮边：太阳在背后时上缘亮一条，中间不变；太阳被墙挡住时没有', async () => {
+  const points = [at(0, 135), at(0, 0)]; // 上缘以内、中间
+  const [on, off, blocked] = [await pixels('edge', 0, points), await pixels('edge off', 0, points), await pixels('edge blocked', 0, points)];
+  expect(sum(on[0]!)).toBeGreaterThan(sum(off[0]!) + 30);
+  near(on[1]!, off[1]!, 1);
+  near(blocked[0]!, off[0]!, 3);
+});
+
+test('T-ENG-LOOK-12 高光只在盔甲、金属和宝石物品上，方块不变', async () => {
+  const c = [at(0, 0)];
+  expect(sum((await pixels('shine', 0, c))[0]!)).toBeGreaterThan(sum((await pixels('shine off', 0, c))[0]!) + 30);
+  expect(await pixels('shine block', 0, c)).toEqual(await pixels('shine block off', 0, c));
+});
+
+test('T-ENG-LOOK-13 天空朝太阳的一侧换成另一种颜色，背着太阳的一侧几乎不变', async () => {
+  const points = [at(-900, 0), at(900, 0)];
+  const [on, off] = [await pixels('sunside', 0, points), await pixels('sunside off', 0, points)];
+  expect(on[0]![0]!).toBeGreaterThan(off[0]![0]! + 30);
+  expect(Math.abs(on[1]![0]! - off[1]![0]!)).toBeLessThan(12);
+});
+
 test('T-ENG-LOOK-9 全部打开时乱序、每帧多个子帧逐字节一致；预览与导出一致', async () => {
-  for (const r of await call('compPreviewVsExport', CODE, 'dusk', { width: 384, height: 216, fps: 30 }, [0, 13])) {
+  for (const r of await call('compPreviewVsExport', CODE, 'dusk surf', { width: 384, height: 216, fps: 30 }, [0, 13])) {
     expect(r.nonEmpty).toBeGreaterThan(80_000);
     expect(r.alpha).toBeLessThanOrEqual(1);
     expect(r.premul).toBeLessThanOrEqual(1);
   }
   requireStableRenderTargets();
-  for (const s of ['dusk', 'dusk blocky', 'motes blur']) {
+  for (const s of ['dusk surf', 'dusk blocky', 'motes blur']) {
     const r = await call('compFrames', CODE, s, OUT, N8, [3, 20, 11, 3, 11, 20], []);
     expect(r.phase, r.message).toBe('ok');
     const h = r.frames.map((x) => x.hash);

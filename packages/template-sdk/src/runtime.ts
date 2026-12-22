@@ -697,6 +697,11 @@ export interface CompositionLook {
     /** 太阳盘的半径（度，0–45）、太阳周围的光晕（0–4），缺省 0 */
     sunSize?: number;
     sunGlow?: number;
+    /** 太阳那一侧的天空换成这个颜色，多少由 sunGlow（到 1 为止）定，范围 glowSize 0–1（缺省 0.5）；不给时只有太阳周围的光晕 */
+    glowColor?: number;
+    glowSize?: number;
+    /** horizon 往上过渡到 top 的快慢（0.1–4，缺省 0.55），越大地平线的颜色伸得越高 */
+    curve?: number;
     /** 云量 0–1，缺省 0；soft 是拉长的薄云，blocky 是方块云；cloudShift 是云的平移 */
     clouds?: number;
     cloudColor?: number;
@@ -721,6 +726,12 @@ export interface CompositionLook {
   bloom?: { strength: number; threshold?: number; radius?: number };
   /** 空中的微粒：镜头周围边长 spread 的范围里 count 个（最多 600），按 drift（每秒的位移）飘 */
   motes?: { brightness: number; count?: number; size?: number; spread?: number; color?: number; drift?: readonly [number, number, number]; seed?: number };
+  /** 环境光遮蔽：缝隙、墙角、脚下压暗。strength 0–4，radius 是多远以内的东西算挡住（设计单位，缺省 60） */
+  occlusion?: { strength: number; radius?: number };
+  /** 边缘亮边：朝太阳的棱角和轮廓被照亮一条。strength 0–8，width 是宽度（设计单位，缺省 3）。要有平行光 */
+  edge?: { strength: number; width?: number };
+  /** 盔甲、金属和附魔物品的高光和天空倒影 0–4，缺省 0 */
+  shine?: number;
   /** 曝光（档，±8）、色温（−1 冷 – 1 暖）、暗角（0–1），缺省 0 */
   exposure?: number;
   warmth?: number;
@@ -731,7 +742,7 @@ export interface CompositionLook {
 
 /** 带灯光的合成里一个对象的表面 */
 export interface CompositionSurface {
-  /** 不透明度 0–1，用 4 × 4 有序抖动表现（影子也跟着变淡），缺省 1 */
+  /** 不透明度 0–1（影子也跟着变淡），缺省 1 */
   opacity?: number;
   /** 自发光：不靠灯也有自己颜色的这么多倍亮，0–64，缺省 0 */
   emission?: number;

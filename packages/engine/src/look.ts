@@ -1,5 +1,5 @@
 // 三维场景的画面处理（docs/02-engine.md 2.12.2）：Composition.setLook 背后的实现。场景画完以后，按它的深度依次做
-// 天空与雾 → 景深 → 微粒 → 泛光 → 曝光、色温、暗角、高光压缩，结果写回合成自己的缓冲。
+// 环境光遮蔽、边缘亮边、天空与雾 → 景深 → 微粒 → 泛光 → 曝光、色温、暗角、高光压缩，结果写回合成自己的缓冲。
 //
 // 只有调过 setLook 的合成才会走到这里，别的合成一条通道都不多。缓冲在画每个合成时当场用完，尺寸相同的合成共用一套。
 // 随机的东西（云、微粒）全由整数哈希、模板给的 time 和镜头算出来，不读真实时间（硬性规则 2）。
@@ -16,6 +16,7 @@ import {
   LinearFilter,
   Matrix4,
   Mesh,
+  NearestFilter,
   NoBlending,
   OneFactor,
   OrthographicCamera,
@@ -23,6 +24,7 @@ import {
   RedFormat,
   RGBAFormat,
   Scene,
+  UnsignedByteType,
   Vector2,
   Vector3,
   Vector4,
@@ -33,9 +35,10 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CompositionLook } from '@allay/template-sdk';
-import type { LightState } from './lighting';
+import { createShadowTarget, type LightState, type SunShadow } from './lighting';
+import { AO_BLUR_FRAGMENT, AO_FRAGMENT, SURFACE } from './look-surface';
 
-export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 600, distance: 1_000_000 });
+export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 600, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4 });
 /** 景深每个像素取的点数；泛光的层数 */
 const DOF_TAPS = 48;
 const BLOOM_LEVELS = 5;
@@ -64,6 +67,12 @@ export class LookState {
   /** 太阳盘的半径（度）、光晕 */
   sunSize = 0;
   sunGlow = 0;
+  /** 太阳那一侧天空的颜色；没给时 glow 为 false，只把太阳的颜色加上去 */
+  glow = false;
+  readonly glowColor = new Vector3();
+  glowSize = 0.5;
+  /** 地平线的颜色往上过渡的快慢 */
+  curve = 0.55;
   clouds = 0;
   cloudBlocky = false;
   readonly cloudColor = new Vector3();
@@ -88,6 +97,12 @@ export class LookState {
   moteSeed = 1;
   readonly moteColor = new Vector3();
   readonly moteDrift = new Vector3();
+  occlusion = 0;
+  occlusionRadius = 60;
+  edge = 0;
+  edgeWidth = 3;
+  /** 盔甲和物品的高光，lighting.ts 用 */
+  shine = 0;
   exposure = 1;
   warmth = 0;
   vignette = 0;
@@ -99,7 +114,7 @@ export class LookState {
       return;
     }
     if (typeof look !== 'object') throw new TypeError('setLook() expects an object or null');
-    const { sky, fog, focus, bloom, motes } = look;
+    const { sky, fog, focus, bloom, motes, occlusion, edge } = look;
     this.on = true;
     this.time = num(look.time, 0, -1e6, 1e6);
     this.sky = !!sky;
@@ -111,6 +126,10 @@ export class LookState {
     this.skyOpacity = num(sky?.opacity, 1, 0, 1);
     this.sunSize = num(sky?.sunSize, 0, 0, 45);
     this.sunGlow = num(sky?.sunGlow, 0, 0, 4);
+    this.glow = sky?.glowColor !== undefined;
+    rgb(this.glowColor, sky?.glowColor, 0xffd9a0);
+    this.glowSize = num(sky?.glowSize, 0.5, 0, 1);
+    this.curve = num(sky?.curve, 0.55, 0.1, 4);
     this.clouds = num(sky?.clouds, 0, 0, 1);
     this.cloudBlocky = sky?.cloudStyle === 'blocky';
     rgb(this.cloudColor, sky?.cloudColor, 0xffffff);
@@ -135,6 +154,11 @@ export class LookState {
     this.moteSeed = Math.round(num(motes?.seed, 1, 0, 2 ** 31 - 1));
     rgb(this.moteColor, motes?.color, 0xffe2b0);
     triple(this.moteDrift, motes?.drift);
+    this.occlusion = num(occlusion?.strength, 0, 0, LOOK_LIMITS.occlusion);
+    this.occlusionRadius = num(occlusion?.radius, 60, 1, 10_000);
+    this.edge = num(edge?.strength, 0, 0, LOOK_LIMITS.edge);
+    this.edgeWidth = num(edge?.width, 3, 0.1, 200);
+    this.shine = num(look.shine, 0, 0, LOOK_LIMITS.shine);
     this.exposure = 2 ** num(look.exposure, 0, -LOOK_LIMITS.exposure, LOOK_LIMITS.exposure);
     this.warmth = num(look.warmth, 0, -1, 1);
     this.vignette = num(look.vignette, 0, 0, 1);
@@ -198,10 +222,12 @@ uint hash(uvec3 p) {
 float rnd(ivec2 p, int k) { return float(hash(uvec3(uint(p.x + 65536), uint(p.y + 65536), uint(k))) >> 8u) / 16777215.0; }
 `;
 
-const AIR = (dof: boolean) => /* glsl */ `${HEAD}
+const AIR = (dof: boolean, ao: boolean, edge: boolean) => /* glsl */ `${HEAD}
 uniform sampler2D tColor;
-${VIEW}${COC}${HASH}
+${VIEW}${COC}${HASH}${SURFACE(ao, edge)}
 uniform float uExposure;
+uniform vec4 uGlow; // 太阳那一侧的颜色、多少
+uniform vec2 uGlowShape; // 指数、地平线过渡的指数
 uniform float uSky;
 uniform vec3 uTop;
 uniform vec3 uHorizon;
@@ -235,8 +261,12 @@ float fbm(vec2 p) {
   }
   return s / 0.96875;
 }
-vec3 gradient(vec3 dir) {
-  return dir.y >= 0.0 ? mix(uHorizon, uTop, pow(dir.y, 0.55)) : mix(uHorizon, uGround, min(1.0, pow(-dir.y, 0.5) * 1.6));
+// 太阳那一侧：地平线附近换得多，天顶换得少
+vec3 sunSide(vec3 c, float mu, float y) {
+  return mix(c, uGlow.rgb, uGlow.a * uSun.w * pow(max(0.0, 0.5 + 0.5 * mu), uGlowShape.x) * (1.0 - 0.55 * clamp(y, 0.0, 1.0)));
+}
+vec3 gradient(vec3 dir, float mu) {
+  return sunSide(dir.y >= 0.0 ? mix(uHorizon, uTop, pow(dir.y, uGlowShape.y)) : mix(uHorizon, uGround, min(1.0, pow(-dir.y, 0.5) * 1.6)), mu, dir.y);
 }
 vec3 halo(float mu) {
   float m = max(mu, 0.0);
@@ -271,7 +301,7 @@ vec4 clouds(vec3 dir, float mu) {
   return vec4(c, d * edge);
 }
 vec3 fogTone(vec3 dir, float mu) {
-  vec3 base = uFogAuto > 0.5 ? mix(uHorizon, gradient(dir), 0.35) + halo(mu) * 0.5 : uFogColor;
+  vec3 base = uFogAuto > 0.5 ? mix(sunSide(uHorizon, mu, 0.0), gradient(dir, mu), 0.35) + halo(mu) * 0.5 : uFogColor;
   return base + uSunColor * uSun.z * uSun.w * (0.45 * pow(max(mu, 0.0), 3.0) + 0.6 * pow(max(mu, 0.0), 14.0));
 }
 float fogAt(float dist, float y0, float y1) {
@@ -296,12 +326,12 @@ void main() {
   vec3 dir = skyRay(uv);
   float mu = dot(dir, uSunDir);
   float dist = uOrtho > 0.5 ? -view.z : length(view);
-  if (hit && uFog > 0.0) {
+${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge ? '  if (hit) c.rgb += edgeLight(c.rgb, at, view) * c.a;\n' : ''}  if (hit && uFog > 0.0) {
     float y0 = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
     c.rgb = mix(c.rgb, fogTone(dir, mu) * c.a, fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y));
   }
   if (uSky > 0.0 && c.a < 1.0) {
-    vec3 sky = gradient(dir) + halo(mu);
+    vec3 sky = gradient(dir, mu) + halo(mu);
     vec4 cl = clouds(dir, mu);
     if (uSun.x > 0.0 && uSun.w > 0.0) {
       float r = acos(clamp(mu, -1.0, 1.0));
@@ -562,6 +592,8 @@ interface Targets {
   half: WebGLRenderTarget | null;
   blur: WebGLRenderTarget | null;
   motes: WebGLRenderTarget | null;
+  /** 遮蔽：算的一张、平均过的一张 */
+  ao: [WebGLRenderTarget, WebGLRenderTarget] | null;
   bloom: WebGLRenderTarget[];
   /** 折成合成缓冲像素（每像素 12 字节）的显存 */
   pixels: number;
@@ -576,11 +608,13 @@ export interface LookBudget {
 const halfOf = (n: number) => Math.max(1, Math.ceil(n / 2));
 
 /** 这些设置在 w × h 的缓冲上要多少显存（折成每像素 12 字节的合成缓冲像素） */
-export function lookPixels(w: number, h: number, on: { dof: boolean; motes: boolean; bloom: boolean }): number {
+interface Parts { dof: boolean; motes: boolean; bloom: boolean; ao: boolean }
+export function lookPixels(w: number, h: number, on: Parts): number {
   const half = halfOf(w) * halfOf(h);
   let bytes = w * h * (on.dof ? 10 : 8);
   if (on.dof) bytes += half * 20;
   if (on.motes) bytes += half * 8;
+  if (on.ao) bytes += half * 2;
   if (on.bloom) bytes += half * 0.25 * 1.34 * 8;
   return Math.ceil(bytes / 12);
 }
@@ -593,6 +627,7 @@ export class LookRig {
   private readonly moteMesh: Mesh<InstancedBufferGeometry, RawShaderMaterial>;
   private readonly materials = new Map<string, RawShaderMaterial>();
   private targets: Targets | null = null;
+  private blank: WebGLRenderTarget | null = null;
   private readonly invProj = new Matrix4();
   private readonly sunDir = new Vector3();
   private readonly sunColor = new Vector3();
@@ -660,8 +695,8 @@ export class LookRig {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private prepare(w: number, h: number, on: { dof: boolean; motes: boolean; bloom: boolean }): Targets {
-    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}`;
+  private prepare(w: number, h: number, on: Parts): Targets {
+    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}${on.ao ? 'o' : ''}`;
     if (this.targets?.key === key) return this.targets;
     this.free();
     const pixels = lookPixels(w, h, on);
@@ -671,6 +706,7 @@ export class LookRig {
       if (withCoc) rt.textures[1]!.format = RedFormat;
       return rt;
     };
+    const mask = () => new WebGLRenderTarget(halfOf(w), halfOf(h), { type: UnsignedByteType, format: RedFormat, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter });
     const hw = halfOf(w);
     const hh = halfOf(h);
     const bloom: WebGLRenderTarget[] = [];
@@ -681,6 +717,7 @@ export class LookRig {
       half: on.dof ? make(hw, hh, true) : null,
       blur: on.dof ? make(hw, hh, true) : null,
       motes: on.motes ? make(hw, hh) : null,
+      ao: on.ao ? [mask(), mask()] : null,
       bloom,
       pixels,
     };
@@ -689,8 +726,8 @@ export class LookRig {
   }
 
   /** rt 里是刚画好的场景（带深度贴图），处理完写回 rt。unit 是一个设计单位几个缓冲像素 */
-  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number): void {
-    const on = { dof: s.blurs, motes: s.floats, bloom: s.bloom > 0 };
+  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null): void {
+    const on = { dof: s.blurs, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 };
     const { width: w, height: h } = rt;
     const T = this.prepare(w, h, on);
     const { renderer } = this;
@@ -707,7 +744,28 @@ export class LookRig {
     const aperture = (s.aperture * unit) / 2;
     const size = new Vector2(w, h);
     const view = { tDepth: depth, uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: ortho ? 1 : 0, uSize: size };
-    this.pass(T.air, this.material(`air${on.dof}`, () => AIR(on.dof)), {
+    // 离镜头 1 远处（正交相机是哪里都一样）一个设计单位几个像素
+    const scale = (camera.projectionMatrix.elements[5]! * h) / 2;
+    const edge = s.edge > 0 && sun >= 0;
+    const surface: Record<string, unknown> = {};
+    if (T.ao) {
+      const reach = new Vector3(s.occlusionRadius, scale, ortho ? 1 : 0);
+      this.pass(T.ao[0], this.material('ao', () => AO_FRAGMENT(HEAD, VIEW)), { ...view, uReach: reach });
+      this.pass(T.ao[1], this.material('aoBlur', () => AO_BLUR_FRAGMENT(HEAD, VIEW)), { ...view, uReach: reach, tAo: T.ao[0].texture });
+      Object.assign(surface, { tAo: T.ao[1].texture, uAo: s.occlusion });
+    }
+    if (edge)
+      Object.assign(surface, {
+        uEdge: new Vector4(s.edge, s.edgeWidth, scale, ortho ? 1 : 0),
+        uEdgeLight: light!.dirColor[sun]!,
+        uEdgeSun: this.sunDir.clone().transformDirection(camera.matrixWorldInverse),
+        tShadow: shadow?.map ?? this.noShadow(),
+        uShadowMatrix: shadow?.matrix ?? new Matrix4(),
+        uShadowTexel: shadow?.texel ?? 0,
+        uShadowed: shadow ? 1 : 0,
+      });
+    this.pass(T.air, this.material(`air${on.dof}${on.ao}${edge}`, () => AIR(on.dof, on.ao, edge)), {
+      ...surface,
       ...view,
       tColor: rt.texture,
       uFocus: s.focus,
@@ -720,6 +778,8 @@ export class LookRig {
       uSunDir: this.sunDir,
       uSunColor: this.sunColor,
       uSun: new Vector4((s.sunSize * Math.PI) / 180, s.sunGlow, s.fogScatter, sun >= 0 ? 1 : 0),
+      uGlow: new Vector4(s.glowColor.x, s.glowColor.y, s.glowColor.z, s.glow ? Math.min(1, s.sunGlow) : 0),
+      uGlowShape: new Vector2(2 ** (5 - 5 * s.glowSize), s.curve),
       uCloud: new Vector4(s.clouds, s.cloudBlocky ? 1 : 0, s.cloudShift.x, s.cloudShift.y),
       uCloudColor: s.cloudColor,
       uFog: s.fog,
@@ -768,6 +828,11 @@ export class LookRig {
     this.unbind();
   }
 
+  /** 太阳不投影子时占位的空阴影贴图 */
+  private noShadow(): Texture {
+    return (this.blank ??= createShadowTarget(1, 1)).depthTexture!;
+  }
+
   /** 不留贴图引用：模板代码拿不到任何合成缓冲 */
   private unbind(): void {
     for (const m of [...this.materials.values(), this.moteMesh.material]) for (const k in m.uniforms) if (k.startsWith('t')) m.uniforms[k]!.value = null;
@@ -776,7 +841,7 @@ export class LookRig {
   free(): void {
     const T = this.targets;
     if (!T) return;
-    for (const rt of [T.air, T.half, T.blur, T.motes, ...T.bloom]) rt?.dispose();
+    for (const rt of [T.air, T.half, T.blur, T.motes, ...(T.ao ?? []), ...T.bloom]) rt?.dispose();
     this.budget.add(-T.pixels);
     this.targets = null;
   }
@@ -785,6 +850,8 @@ export class LookRig {
     this.free();
     for (const m of this.materials.values()) m.dispose();
     this.materials.clear();
+    this.blank?.dispose();
+    this.blank = null;
     this.mesh.geometry.dispose();
     this.moteMesh.geometry.dispose();
     this.moteMesh.material.dispose();
