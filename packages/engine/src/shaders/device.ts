@@ -133,7 +133,7 @@ export class Device {
       R8_SNORM: norm16.snorm ? [gl.R8_SNORM, 1] : [gl.R16F, 2], RG8_SNORM: norm16.snorm ? [gl.RG8_SNORM, 2] : [gl.RG16F, 4],
       RGB8_SNORM: norm16.snorm ? [gl.RGBA8_SNORM, 4] : [gl.RGBA16F, 8], RGBA8_SNORM: norm16.snorm ? [gl.RGBA8_SNORM, 4] : [gl.RGBA16F, 8],
       R16_SNORM: [gl.R32F, 4], RG16_SNORM: [gl.RG32F, 8], RGB16_SNORM: [gl.RGBA32F, 16], RGBA16_SNORM: [gl.RGBA32F, 16],
-      R3_G3_B2: [gl.RGBA8, 4], RGB5_A1: [gl.RGB5_A1, 2], RGBA2: [gl.RGBA8, 4], RGBA4: [gl.RGBA4, 2], RGB9_E5: [gl.RGBA16F, 8], RGB10_A2UI: [gl.RGB10_A2UI, 4],
+      R3_G3_B2: [gl.RGBA8, 4], RGB5_A1: [gl.RGB5_A1, 2], RGB565: [gl.RGB565, 2], RGBA2: [gl.RGBA8, 4], RGBA4: [gl.RGBA4, 2], RGB9_E5: [gl.RGBA16F, 8], RGB10_A2UI: [gl.RGB10_A2UI, 4],
       R8I: [gl.R8I, 1], RG8I: [gl.RG8I, 2], RGB8I: [gl.RGBA8I, 4], RGBA8I: [gl.RGBA8I, 4], R8UI: [gl.R8UI, 1], RG8UI: [gl.RG8UI, 2], RGB8UI: [gl.RGBA8UI, 4], RGBA8UI: [gl.RGBA8UI, 4],
       R16I: [gl.R16I, 2], RG16I: [gl.RG16I, 4], RGB16I: [gl.RGBA16I, 8], RGBA16I: [gl.RGBA16I, 8], R16UI: [gl.R16UI, 2], RG16UI: [gl.RG16UI, 4], RGB16UI: [gl.RGBA16UI, 8], RGBA16UI: [gl.RGBA16UI, 8],
       R32I: [gl.R32I, 4], RG32I: [gl.RG32I, 8], RGB32I: [gl.RGBA32I, 16], RGBA32I: [gl.RGBA32I, 16], R32UI: [gl.R32UI, 4], RG32UI: [gl.RG32UI, 8], RGB32UI: [gl.RGBA32UI, 16], RGBA32UI: [gl.RGBA32UI, 16],

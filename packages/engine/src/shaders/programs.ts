@@ -1,15 +1,23 @@
 import type { ShaderLayer, ShaderPackData } from '@allay/template-sdk';
 import { GlslError, preprocess, standardMacros, unsupportedError, unsupportedReasons } from './preprocess';
-import { desktopStage, type DesktopStage } from './desktop';
+import { desktopStage, type DesktopStage, linkVaryings } from './desktop';
 import { matchVaryings, retypeVaryings, translate, uniformDefaults } from './glsl';
 import { outputs, targetNames } from './targets';
-import { parseDirectives, parseLang, parseProperties, scanOptions, type ParsedShaderProperties } from './properties';
+import { overworldFolder, parseDirectives, parseLang, parseProperties, scanOptions, type ParsedShaderProperties } from './properties';
 
 /** 独立进程里的 OpenGL 4.6 多出来的能力。包据此选择带计算着色器、体素光照的分支。 */
 const NATIVE_MACROS: Record<string, string> = {
-  MC_GL_VERSION: '460', MC_GLSL_VERSION: '460',
+  MC_GL_VERSION: '460', MC_GLSL_VERSION: '460', MAX_COLOR_BUFFERS: '16',
   ...Object.fromEntries(['SEPARATE_HARDWARE_SAMPLERS', 'PER_BUFFER_BLENDING', 'COMPUTE_SHADERS', 'TESSELLATION_SHADERS', 'SSBO', 'CUSTOM_IMAGES', 'HIGHER_SHADOWCOLOR', 'REVERSED_CULLING', 'BLOCK_EMISSION_ATTRIBUTE'].map((name) => [`IRIS_FEATURE_${name}`, ''])),
 };
+/** 原生驱动各有各的脾气，包按厂商绕开，所以这一路报真实的厂商。WebGL2 那一路一律是“其他”。 */
+function driverMacros({ vendor, renderer }: Driver): Record<string, string> {
+  const pick = (text: string, table: [RegExp, string][]) => table.find(([start]) => start.test(text))?.[1] ?? 'OTHER';
+  const brand = pick(vendor, [[/^ati/i, 'ATI'], [/^intel/i, 'INTEL'], [/^nvidia/i, 'NVIDIA'], [/^amd/i, 'AMD'], [/^x\.org/i, 'XORG']]);
+  const card = pick(renderer, [[/^(?:amd|ati|radeon)/i, 'RADEON'], [/^gallium/i, 'GALLIUM'], [/^intel/i, 'INTEL'], [/^(?:geforce|nvidia)/i, 'GEFORCE'], [/^(?:quadro|nvs)/i, 'QUADRO'], [/^mesa/i, 'MESA']]);
+  return { [`MC_GL_VENDOR_${brand}`]: '', [`MC_GL_RENDERER_${card}`]: '' };
+}
+export interface Driver { vendor: string; renderer: string }
 function macros(version: number, extra: Record<string, string> = {}) {
   return Object.fromEntries(Object.entries({ ...standardMacros(version), ...extra }).map(([name, value]) => [name, Number(value || 1)]));
 }
@@ -36,12 +44,18 @@ const fallback: Record<Exclude<ShaderLayer, 'overlay'>, string[]> = {
   block: ['terrain', 'textured_lit', 'textured', 'basic'], hand: ['textured_lit', 'textured', 'basic'],
   water: ['terrain', 'textured_lit', 'textured', 'basic'],
 };
-export function resolveLayer(layer: ShaderLayer, programs: Map<string, Program>) {
-  if (layer !== 'overlay') for (const name of [layer, ...fallback[layer]]) {
+/** cut：材质有没有透明裁剪。包可以给实心和镂空的方块各写一个程序 */
+export function resolveLayer(layer: ShaderLayer, programs: Map<string, Program>, cut = false) {
+  if (layer !== 'overlay') for (const name of [...(layer === 'terrain' ? [cut ? 'terrain_cutout' : 'terrain_solid'] : []), layer, ...fallback[layer]]) {
     const pass = programs.get(`gbuffers_${name}`);
     if (pass) return pass;
   }
   return undefined;
+}
+
+const SHADOW_KIND: Partial<Record<ShaderLayer, string>> = { water: 'water', entities: 'entities', hand: 'entities', block: 'block' };
+export function resolveShadow(layer: ShaderLayer, programs: Map<string, Program>, cut = false) {
+  return programs.get(`shadow_${SHADOW_KIND[layer] ?? (cut ? 'cutout' : 'solid')}`) ?? programs.get('shadow');
 }
 
 export interface Program {
@@ -73,7 +87,16 @@ export interface ComputeProgram {
   render?: number[];
 }
 // 引擎的分层只会用到这些几何程序。描边线、天气、附魔光等没有对应的物体，不翻译也不编译。
-const DRAWN = new Set(Object.entries(fallback).flatMap(([layer, rest]) => [layer, ...rest]).map((name) => `gbuffers_${name}`));
+const DRAWN = new Set([...Object.entries(fallback).flatMap(([layer, rest]) => [layer, ...rest]), 'terrain_solid', 'terrain_cutout'].map((name) => `gbuffers_${name}`));
+
+/** 程序真正写的输出序号。声明了却没用到的会被驱动去掉，WebGL2 不许它还开着绘制缓冲。 */
+function writtenOutputs(fragment: string) {
+  const out = new Set<number>();
+  for (const [, location, name] of fragment.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\s+(?:\w+\s+)*?(\w+)\s*(?:\[[^\]]*\]\s*)?;/g)) {
+    if ([...fragment.matchAll(new RegExp(`\\b${name}\\b`, 'g'))].length > 1) out.add(Number(location));
+  }
+  return out;
+}
 
 const DITHER = `
 uniform highp float amOpacity;
@@ -98,19 +121,20 @@ function translateStage(source: string, file: string, stage: 'vertex' | 'fragmen
 }
 
 // 每个通道只选一个目录，阶段诊断和实际编译共用这一选择。计算通道可以独立存在，_a…_z 跟随主通道开关。
-function overworldPrograms(files: Record<string, string>, enabled: ParsedShaderProperties['enabled'], native: boolean) {
+function overworldPrograms(files: Record<string, string>, folder: string, enabled: ParsedShaderProperties['enabled'], native: boolean) {
   const selected = new Map<string, { path: string; compute: string[] }>();
   for (const file of Object.keys(files).sort()) {
-    const graphics = /^(world0\/)?(gbuffers_\w+|shadow|(?:deferred|composite|prepare|shadowcomp)\d*|final)\.fsh$/.exec(file);
-    const compute = /^(world0\/)?((?:setup|begin|prepare|deferred|composite|shadowcomp)\d*|shadow|final)(_[a-z])?\.csh$/.exec(file);
+    if (!file.startsWith(folder)) continue;
+    const entry = file.slice(folder.length);
+    const graphics = /^(gbuffers_\w+|shadow(?:_(?:solid|cutout|water|entities|block))?|(?:deferred|composite|prepare|shadowcomp)\d*|final)\.fsh$/.exec(entry);
+    const compute = /^((?:setup|begin|prepare|deferred|composite|shadowcomp)\d*|shadow|final)(_[a-z])?\.csh$/.exec(entry);
     const match = graphics ?? compute;
     if (!match) continue;
-    const name = match[2]!;
-    const path = (match[1] ?? '') + name;
-    if (!enabled(path) || (compute?.[3] && !enabled(path + compute[3]))) continue;
-    // 排序后 world0/ 在根目录的同名程序后面，覆盖它的所有阶段。
+    const name = match[1]!;
+    const path = folder + name;
+    if (!enabled(path) || (compute?.[2] && !enabled(path + compute[2]))) continue;
     let pass = selected.get(name);
-    if (pass?.path !== path) {
+    if (!pass) {
       pass = { path, compute: [] };
       selected.set(name, pass);
     }
@@ -157,11 +181,11 @@ const comparison = (spec: string | undefined) => {
 };
 
 /** native：给独立进程里的 OpenGL 4.6 准备，源码不转成 ES。 */
-export function prepare(data: ShaderPackData, options: Record<string, string>, native = false) {
+export function prepare(data: ShaderPackData, options: Record<string, string>, native: Driver | boolean = false) {
   const { files, mcVersion } = data;
-  const extra = native ? NATIVE_MACROS : {};
+  const extra: Record<string, string> = native ? { ...NATIVE_MACROS, ...driverMacros(native === true ? { vendor: '', renderer: '' } : native) } : { MC_GL_VENDOR_OTHER: '', MC_GL_RENDERER_OTHER: '' };
   const config = parseProperties(files, options, mcVersion, macros(mcVersion, extra));
-  const paths = overworldPrograms(files, config.enabled, native);
+  const paths = overworldPrograms(files, overworldFolder(files, config.macros), config.enabled, !!native);
   const programs = new Map<string, Program>();
   const constants: Record<string, string> = Object.create(null);
   if (paths.size > 128) throw new Error('More than 128 shader programs');
@@ -173,7 +197,7 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
     return source;
   };
   for (const [name, { path, compute }] of paths) {
-    const fullscreen = name !== 'shadow' && !name.startsWith('gbuffers_');
+    const fullscreen = !/^(?:shadow$|shadow_|gbuffers_)/.test(name);
     const vertexPath = `${path}.vsh`, file = `${path}.fsh`;
     if (native) {
       const program = desktopProgram(name, path, compute, fullscreen, files, expand, config.properties);
@@ -190,7 +214,8 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
     const vertex = matchVaryings(translateStage(vert, vertexPath, 'vertex', fullscreen), fragment);
     fragment = retypeVaryings(vertex, fragment);
     const alpha = config.properties[`alphaTest.${name}`]?.split(/\s+/);
-    const output = /\bout\s+(?:(?:highp|mediump|lowp)\s+)?vec4\s+(\w+)/.exec(fragment)?.[1];
+    // 加载器只给 gl_FragColor / gl_FragData 这种写法补裁剪，自己声明输出的包自己裁
+    const output = /\bout vec4 (am_FragData0);/.exec(fragment)?.[1];
     if (alpha && alpha[0] !== 'off') {
       const op: Record<string, string> = { GREATER: '>', GEQUAL: '>=', LESS: '<', LEQUAL: '<=', EQUAL: '==', NOTEQUAL: '!=' };
       if (output && op[alpha[0]!] && Number.isFinite(Number(alpha[1]))) {
@@ -202,13 +227,13 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
       // 三维场景里物体的整体不透明度用 4 × 4 有序抖动表现，和引擎自己的灯光一致（lighting.ts）
       fragment = fragment.replace(/\bvoid\s+main\s*\(/, 'void amBody(') + DITHER;
     }
-    programs.set(name, { ...directives, name, fullscreen, vertex, fragment, written: new Set([...fragment.matchAll(/layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\b/g)].map((m) => Number(m[1]))), defaults: { ...uniformDefaults(vert), ...uniformDefaults(frag) } });
+    programs.set(name, { ...directives, name, fullscreen, vertex, fragment, written: writtenOutputs(fragment), defaults: { ...uniformDefaults(vert), ...uniformDefaults(frag) } });
   }
   if (!programs.size) throw new Error('No Overworld vertex/fragment programs');
   const post = (prefix: string) => [...programs.values()].filter((p) => p.name.startsWith(prefix))
     .sort((a, b) => Number(a.name.slice(prefix.length)) - Number(b.name.slice(prefix.length)));
   const flow = { setup: post('setup'), begin: post('begin'), prepare: post('prepare'), shadowcomp: post('shadowcomp'), deferred: post('deferred'), composite: post('composite') };
-  return { config, programs, constants, native, history: native || readsHistory(programs, flow, constants), ...flow };
+  return { config, programs, constants, native: !!native, history: !!native || readsHistory(programs, flow, constants), ...flow };
 }
 export type Pack = ReturnType<typeof prepare>;
 
@@ -234,8 +259,11 @@ function desktopProgram(name: string, path: string, compute: string[], fullscree
   if (!fragment) return { ...base, targets: [], vertex: '', fragment: '', computeOnly: true };
   const vertex = stage('vsh', 'vertex');
   if (!vertex) throw new GlslError('include-missing', `${path}.vsh`);
+  const geometry = stage('gsh', 'geometry')?.text, tessControl = stage('tcs', 'tessControl')?.text, tessEval = stage('tes', 'tessEval')?.text;
+  // 中间没有别的阶段时，两头的 varying 照加载器的做法对齐
+  const linked = geometry || tessControl || tessEval ? { vertex: vertex.text, fragment: fragment.text } : linkVaryings(vertex.text, fragment.text);
   const directives = parseDirectives(clean(`${vertex.source}\n${fragment.source}`));
   if (directives.targets.some((n) => n < 0 || n > 15) || new Set(directives.targets).size !== directives.targets.length) throw new Error(`${name}: invalid RENDERTARGETS`);
   Object.assign(constants, directives.constants);
-  return { ...base, targets: directives.targets, vertex: vertex.text, fragment: fragment.text, geometry: stage('gsh', 'geometry')?.text, tessControl: stage('tcs', 'tessControl')?.text, tessEval: stage('tes', 'tessEval')?.text };
+  return { ...base, targets: directives.targets, ...linked, geometry, tessControl, tessEval };
 }

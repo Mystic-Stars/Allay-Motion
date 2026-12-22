@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { surfaceOf } from '../lighting';
 import type { NativeGL } from './device';
-import { prepare } from './programs';
+import { prepare, type Driver } from './programs';
 import { hostRequestSchema, type FrameRequest, type HostPort } from '@allay/template-sdk';
 import { ShaderRenderer } from './render';
 import type { Draw, Layer } from './scene';
@@ -17,7 +17,7 @@ export class HostSession {
   private readonly textures = new Map<number, THREE.DataTexture>();
   private readonly materials = new Map<number, THREE.Material>();
   private readonly meshes = new Map<number, Mesh>();
-  constructor(private readonly gl: NativeGL & { renderer: string }, private readonly port: HostPort) {}
+  constructor(private readonly gl: NativeGL & Driver, private readonly port: HostPort) {}
 
   receive(raw: unknown) {
     const parsed = hostRequestSchema.safeParse(raw);
@@ -30,7 +30,7 @@ export class HostSession {
       else if (request.type === 'load') {
         this.dispose();
         const surface = { getContext: () => this.gl, resetState() { /* 没有别人用这个上下文 */ }, setRenderTarget() { /* 结果留在自己的缓冲里 */ } };
-        this.renderer = new ShaderRenderer(surface, prepare(request.data, request.options, true), request.width, request.height, new Map(request.images) as TextureSources);
+        this.renderer = new ShaderRenderer(surface, prepare(request.data, request.options, this.gl), request.width, request.height, new Map(request.images) as TextureSources);
         this.port.post({ type: 'ready', seq, renderer: this.gl.renderer.slice(0, 512) });
       } else {
         const data = this.frame(request);

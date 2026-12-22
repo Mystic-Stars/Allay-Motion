@@ -66,12 +66,38 @@ void main(){
     },
   };
 }
-/** 左半个画面是一块世界方块 */
-export const nativeTemplate = `export default { setup(ctx) {
-  const T=ctx.THREE;
-  const plane = new T.Mesh(new T.PlaneGeometry(ctx.stage.width/2,ctx.stage.height), new T.MeshBasicMaterial({color:0xffffff}));
-  plane.position.x = -ctx.stage.width/4;
-  ctx.setShaderLayer(plane,'terrain','minecraft:stone');
-  ctx.scene.add(plane);
-  return {duration:1,update(){}};
-}}`;
+/**
+ * 加载器的约定，一格一项。方块左半边在 x < 0，占画面左半；每个结果写进 colortex 的一个通道，最后拼成一个颜色。
+ * 红：gl_Vertex 是以镜头为原点的世界坐标，gl_ModelViewMatrix 就是镜头的 gbufferModelView；绿：flip.deferred_pre 让 deferred 之后的读取落到另一份空白缓冲；
+ * 蓝：同一组里写过 colortex5 以后读到的是缓冲，不再是 texture.composite.colortex5 指定的贴图，且全屏程序的 tex 是 colortex0。
+ */
+export function conventionsFixture(): NonNullable<FixtureShader['data']> {
+  return {
+    mcVersion: 12001, textures: { 'zero.dat': new Uint8Array(4) }, files: {
+      'shaders.properties': `flip.deferred_pre.colortex2 = true
+texture.composite.colortex5 = zero.dat TEXTURE_2D RGBA8 1 1 RGBA UNSIGNED_BYTE`,
+      'gbuffers_terrain.vsh': `#version 120
+uniform mat4 gbufferModelView;
+varying float ok;
+void main(){ ok = gl_Vertex.z < -1.0 && distance(gl_ModelViewMatrix * gl_Vertex, gbufferModelView * gl_Vertex) < 0.001 ? 1.0 : 0.0; gl_Position = gl_ProjectionMatrix * gl_ModelViewMatrix * gl_Vertex; }`,
+      'gbuffers_terrain.fsh': `#version 120
+varying float ok;
+/* DRAWBUFFERS:23 */
+void main(){ gl_FragData[0] = vec4(1.0); gl_FragData[1] = vec4(ok, 0.0, 0.0, 1.0); }`,
+      'deferred.vsh': post,
+      'deferred.fsh': `#version 120
+uniform sampler2D colortex2;
+/* DRAWBUFFERS:4 */
+void main(){ gl_FragData[0] = vec4(1.0 - texture2D(colortex2, vec2(0.5)).r); }`,
+      'composite.vsh': post,
+      'composite.fsh': `#version 120
+/* DRAWBUFFERS:05 */
+void main(){ gl_FragData[0] = vec4(1.0); gl_FragData[1] = vec4(1.0); }`,
+      'composite1.vsh': post,
+      'composite1.fsh': `#version 120
+uniform sampler2D tex, colortex3, colortex4, colortex5;
+/* DRAWBUFFERS:0 */
+void main(){ vec2 p = vec2(0.5); gl_FragColor = vec4(texture2D(colortex3, p).r, texture2D(colortex4, p).r, texture2D(tex, p).r * texture2D(colortex5, p).r, 1.0); }`,
+    },
+  };
+}
