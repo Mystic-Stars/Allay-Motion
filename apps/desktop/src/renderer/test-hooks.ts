@@ -90,7 +90,7 @@ export interface AllayTestHooks {
   thumbnail(kind: ThumbKind, id: string, size: ThumbSize): Promise<{ source: string; width: number; height: number; stamp: string } | null>;
   /** 预览看门狗的时限（毫秒），测试可以调短 */
   setPreviewTimeouts(t: { load?: number; previewFrame?: number }): void;
-  /** 下一次导出写完第 n 帧后停住（FFmpeg 仍在运行），直到 resumeExport 或取消；null 取消这个设置 */
+  /** 下一次导出确认写完第 n 帧后停住（FFmpeg 仍在运行，后面最多两帧可能已经发出），直到 resumeExport 或取消；null 取消这个设置 */
   pauseExportAfter(n: number | null): void;
   /** 导出当前停在第几帧（已写入的帧数）；没有停住时为 null */
   exportPausedAt(): number | null;
