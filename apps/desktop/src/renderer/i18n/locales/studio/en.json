@@ -264,7 +264,8 @@
       "setKeysEase": "Set keyframe easing",
       "enterComposition": "Open composition",
       "exitComposition": "Go to parent composition",
-      "addScene": "Add 3D scene"
+      "addScene": "Add 3D scene",
+      "scenePreset": "Set up scene lighting"
     },
     "history": {
       "new": "New animation",
@@ -280,7 +281,8 @@
       "title": "Undo history",
       "hint": "Click a step to go back to it; you can still redo afterwards.",
       "start": "Start",
-      "byAgent": "Assistant"
+      "byAgent": "Assistant",
+      "scenePreset": "Set up lighting"
     },
     "errors": {
       "invalidEdit": "That change isn't valid and wasn't applied: {{reason}}",
@@ -433,7 +435,19 @@
       "shadowRadiusShort": "S",
       "outline": "Outline",
       "outlineColor": "Outline color",
-      "outlineWidth": "Outline width"
+      "outlineWidth": "Outline width",
+      "sky": "Sky",
+      "skyMix": "Sky mix",
+      "clouds": "Clouds",
+      "cloudShift": "Cloud shift",
+      "fog": "Fog",
+      "focus": "Focus offset",
+      "aperture": "Depth blur",
+      "bloom": "Bloom",
+      "motes": "Dust",
+      "exposure": "Exposure",
+      "warmth": "Warmth",
+      "vignette": "Vignette"
     },
     "role": {
       "pig": "Pig",
@@ -767,7 +781,61 @@
       "lightHints": {
         "ambient": "Lights the whole scene evenly.",
         "directional": "Shines from one direction like the sun; straight down when not rotated. Only one per scene can cast shadows.",
-        "point": "Shines outward from the layer position up to its range. It casts no shadows."
+        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Up to four per scene can cast shadows."
+      },
+      "presetLights": {
+        "key": "Key light",
+        "sky": "Sky light",
+        "bounce": "Warm bounce",
+        "rim": "Rim light"
+      },
+      "preset": "Lighting setup",
+      "presetPick": "Choose…",
+      "presets": {
+        "sunset": "Back-lit sunset",
+        "day": "Clear day",
+        "night": "Moonlit night"
+      },
+      "presetHint": "Adds key, sky, bounce and rim lights and sets the sky and fog. Replaces the ambient and directional lights in this scene; point lights stay.",
+      "look": {
+        "title": "Look",
+        "enable": "Scene look",
+        "sky": "Sky",
+        "top": "Top",
+        "horizon": "Horizon",
+        "ground": "Ground",
+        "second": "Second colours",
+        "sunSize": "Sun size",
+        "sunGlow": "Sun glow",
+        "cloudStyle": "Cloud style",
+        "cloudColor": "Cloud colour",
+        "cloudSpeed": "Cloud speed",
+        "fog": "Fog",
+        "fogColor": "Fog colour",
+        "fogAuto": "Follow the sky",
+        "near": "Start",
+        "far": "Full",
+        "height": "Fog height",
+        "base": "Base height",
+        "scatter": "Sun in fog",
+        "focus": "Depth of field",
+        "target": "Focus on",
+        "origin": "Scene centre",
+        "bloom": "Bloom",
+        "threshold": "Threshold",
+        "radius": "Spread",
+        "motes": "Dust",
+        "count": "Count",
+        "size": "Size",
+        "spread": "Area",
+        "color": "Colour",
+        "drift": "Drift",
+        "tone": "Soft highlights",
+        "cloudStyles": {
+          "soft": "Wispy",
+          "blocky": "Blocky"
+        },
+        "hint": "The sun follows the shadow-casting directional light. Amounts and exposure are under Properties and can be keyframed."
       }
     }
   },

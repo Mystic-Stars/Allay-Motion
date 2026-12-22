@@ -206,7 +206,7 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(await invoke({ name: 'set_canvas', args: { revision: project().revision, width: 640, height: 360, fps: 30 } })).toHaveProperty('revision');
     expect(project().output).toEqual({ width: 640, height: 360, fps: 30 });
     const now = project();
-    for (const changes of [{ layers: [] }, { formatVersion: 1 }, { duration: 99 }, { script: 'x' }]) {
+    for (const changes of [{ layers: [] }, { formatVersion: 1 }, { duration: 999 }, { script: 'x' }]) {
       expect(await invoke(AnimationAction.parse({ name: 'update_animation', args: { revision: now.revision, changes } }))).toMatchObject({ error: 'invalid', issues: [{}] });
     }
     expect(project()).toBe(now);
@@ -261,10 +261,12 @@ describe('T-DEV-4 读写当前动画', () => {
       { op: 'add', layer: { id: 'sun', type: 'light', kind: 'directional', castShadow: true, parent: 's', props: { rotX: 40 } } },
       { op: 'setKey', id: 'sun', prop: 'intensity', t: 0, v: 0 }, { op: 'setKey', id: 'sun', prop: 'intensity', t: 1, v: 2 },
       { op: 'update', id: 'sun', fields: { color: '#FFD0A0', shadowDistance: 2000 } },
+      { op: 'update', id: 's', fields: { look: { sky: { top: '#223355' }, fog: {}, focus: { target: 'lamp' } } } },
+      { op: 'setKey', id: 's', prop: 'fog', t: 0, v: 0.2 }, { op: 'setKey', id: 's', prop: 'fog', t: 1, v: 0.9 },
     ])).toMatchObject({ ids: ['s', 'structure-1', 'structure-2', 'lamp', 'sun'] });
     const at = (id: string) => doc().layers.find((l) => l.id === id);
     expect(doc().formatVersion).toBe(3);
-    expect(at('s')).toMatchObject({ scene3d: true });
+    expect(at('s')).toMatchObject({ scene3d: true, look: { sky: { top: '#223355', cloudStyle: 'soft' }, focus: { target: 'lamp' } }, props: { fog: { keys: [{ t: 0, v: 0.2 }, { t: 1, v: 0.9 }] } } });
     expect(at('town')).toMatchObject({ structure: mine, parent: 's' });
     expect(at('structure-2')).toMatchObject({ structure: mine });
     expect(at('lamp')).toMatchObject({ state: { facing: 'north', lit: 'true' } });
@@ -281,6 +283,7 @@ describe('T-DEV-4 读写当前动画', () => {
       [{ op: 'add', layer: { type: 'light', kind: 'point' } }, 'layers.6.parent'],
       [{ op: 'add', layer: { type: 'text', text: 'x', parent: 's' } }, 'layers.6.parent'],
       [{ op: 'add', layer: { type: 'light', kind: 'directional', castShadow: true, parent: 's' } }, 'layers.6.castShadow'],
+      [{ op: 'update', id: 's', fields: { look: { focus: { target: 'nobody' } } } }, 'layers.0.look.focus.target'],
       [{ op: 'update', id: 'town', fields: { structure: mine } }, 'operations.0.fields.structure'],
       [{ op: 'update', id: 'town', fields: { structure: '../secret.nbt' } }, 'operations.0.fields.structure'],
       [{ op: 'update', id: 'lamp', fields: { state: { facing: 1 } } }, 'operations.0.fields.state.facing'],

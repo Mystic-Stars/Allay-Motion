@@ -263,7 +263,8 @@
       "setKeysEase": "设置关键帧的缓动",
       "enterComposition": "进入子合成",
       "exitComposition": "返回上一级合成",
-      "addScene": "添加三维场景"
+      "addScene": "添加三维场景",
+      "scenePreset": "布置灯光"
     },
     "history": {
       "new": "新建动画",
@@ -279,7 +280,8 @@
       "title": "撤销历史",
       "hint": "点哪一步就回到那一步，之后还能重做回来。",
       "start": "开始",
-      "byAgent": "助手"
+      "byAgent": "助手",
+      "scenePreset": "布置灯光"
     },
     "errors": {
       "invalidEdit": "这个修改不合规，没有生效：{{reason}}",
@@ -431,7 +433,19 @@
       "shadowRadiusShort": "柔",
       "outline": "描边",
       "outlineColor": "描边颜色",
-      "outlineWidth": "描边宽度"
+      "outlineWidth": "描边宽度",
+      "sky": "天空",
+      "skyMix": "天色过渡",
+      "clouds": "云量",
+      "cloudShift": "云的平移",
+      "fog": "雾",
+      "focus": "对焦偏移",
+      "aperture": "景深",
+      "bloom": "泛光",
+      "motes": "微粒",
+      "exposure": "曝光",
+      "warmth": "色温",
+      "vignette": "暗角"
     },
     "role": {
       "pig": "猪",
@@ -759,7 +773,61 @@
       "lightHints": {
         "ambient": "均匀照亮整个场景。",
         "directional": "像太阳一样从同一个方向照过来，不转时从正上方往下照。一个场景里只能有一盏投影子。",
-        "point": "从图层的位置向四周照，到照射范围为止，不投影子。"
+        "point": "从图层的位置向四周照，到照射范围为止。不投影子时光会穿过墙；一个场景里最多四盏投影子。"
+      },
+      "presetLights": {
+        "key": "主光",
+        "sky": "天光",
+        "bounce": "暖色反光",
+        "rim": "轮廓逆光"
+      },
+      "preset": "布置灯光",
+      "presetPick": "选一套…",
+      "presets": {
+        "sunset": "逆光黄昏",
+        "day": "晴天",
+        "night": "月夜"
+      },
+      "presetHint": "放好主光、天光、反光和轮廓光，并设好天空和雾。场景里原来的环境光和平行光会被换掉，点光源留着。",
+      "look": {
+        "title": "画面",
+        "enable": "画面处理",
+        "sky": "天空",
+        "top": "天顶",
+        "horizon": "地平线",
+        "ground": "地面",
+        "second": "第二组颜色",
+        "sunSize": "太阳大小",
+        "sunGlow": "太阳光晕",
+        "cloudStyle": "云的样子",
+        "cloudColor": "云的颜色",
+        "cloudSpeed": "云的速度",
+        "fog": "雾",
+        "fogColor": "雾的颜色",
+        "fogAuto": "跟随天空",
+        "near": "开始",
+        "far": "最浓",
+        "height": "雾的高度",
+        "base": "起点高度",
+        "scatter": "透光",
+        "focus": "景深",
+        "target": "对焦目标",
+        "origin": "场景中心",
+        "bloom": "泛光",
+        "threshold": "起点亮度",
+        "radius": "扩散",
+        "motes": "微粒",
+        "count": "数量",
+        "size": "大小",
+        "spread": "范围",
+        "color": "颜色",
+        "drift": "飘动",
+        "tone": "压住高光",
+        "cloudStyles": {
+          "soft": "薄云",
+          "blocky": "方块云"
+        },
+        "hint": "太阳的方向和颜色跟着投影子的平行光。浓淡、曝光这些在“属性”里调，可以打关键帧。"
       }
     }
   },

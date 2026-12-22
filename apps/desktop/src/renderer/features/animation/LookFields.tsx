@@ -1,0 +1,159 @@
+// 检查器里三维场景的画面处理（docs/animation-editor.md 12.8、12.9）：灯光预设、天空、雾、景深、泛光、微粒。
+// 能做关键帧的数值（浓淡、曝光、光圈……）在“属性”里，这里只放开关、颜色和尺寸。
+import { BooleanField, ColorField, EnumField, ScrubNumberField } from '@allay/ui/editor';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
+import { Button } from '@allay/ui/components/button';
+import { Switch } from '@allay/ui/components/switch';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { focusTargets, SCENE_PRESETS } from '../../../shared/animation/scene3d';
+import { SceneLookSchema, type AnimationDoc, type Layer, type SceneLook } from '../../../shared/animation/schema';
+import { trigger } from '../../app/registry';
+import { patchLayer, Row } from './InspectorFields';
+
+/** 没选对焦目标。图层 id 里不会有下划线 */
+const ORIGIN = '__origin__';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes';
+
+export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
+  const { t } = useTranslation();
+  const look = layer.look;
+  const label = (key: string) => t(`anim.scene3d.look.${key}`);
+  const save = (next: SceneLook | null) => patchLayer(layer.id, { look: next });
+  const toggle = (part: Part, on: boolean) => {
+    if (!look) return;
+    const { [part]: _off, ...rest } = look;
+    save(on ? SceneLookSchema.parse({ ...rest, [part]: {} }) : rest);
+  };
+  const patch = <K extends Part>(part: K, fields: Partial<NonNullable<SceneLook[K]>>) => {
+    if (look?.[part]) save({ ...look, [part]: { ...look[part], ...fields } });
+  };
+  const number = (key: string, value: number, range: { min: number; max: number; step: number }, onChange: (v: number) => void) => (
+    <Row label={label(key)}>
+      <ScrubNumberField value={value} {...range} label={label(key)} testId={`anim-look-${key}`} onChange={onChange} />
+    </Row>
+  );
+  const color = (key: string, value: string, onChange: (v: string) => void) => (
+    <Row label={label(key)}>
+      <ColorField value={value} label={label(key)} testId={`anim-look-${key}`} onChange={onChange} />
+    </Row>
+  );
+  const part = (key: Part, children: ReactNode) => (
+    <>
+      <Row label={label(key)}>
+        <Switch checked={!!look?.[key]} aria-label={label(key)} data-testid={`anim-look-${key}`} onCheckedChange={(on) => toggle(key, on)} />
+      </Row>
+      {children && <div className="border-l border-border pl-2.5">{children}</div>}
+    </>
+  );
+  const sky = look?.sky;
+  const fog = look?.fog;
+  const second = !!sky && (sky.topTo !== undefined || sky.horizonTo !== undefined || sky.groundTo !== undefined);
+
+  return (
+    <>
+      <Row label={t('anim.scene3d.preset')}>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="secondary" size="sm" className="w-full justify-start" data-testid="anim-scene-preset" />}>{t('anim.scene3d.presetPick')}</DropdownMenuTrigger>
+          <DropdownMenuContent className="w-44">
+            {SCENE_PRESETS.map((preset) => (
+              <DropdownMenuItem key={preset} data-testid={`anim-scene-preset-${preset}`} onClick={() => trigger('animApplyScenePreset', { preset, scene: layer.id })}>
+                {t(`anim.scene3d.presets.${preset}`)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </Row>
+      <p className="pb-1 text-xs leading-snug text-fg-subtle">{t('anim.scene3d.presetHint')}</p>
+      <Row label={label('enable')}>
+        <Switch checked={!!look} aria-label={label('enable')} data-testid="anim-look" onCheckedChange={(on) => save(on ? SceneLookSchema.parse({ sky: {}, fog: {} }) : null)} />
+      </Row>
+      {look && (
+        <>
+          {part('sky', sky && (
+            <>
+              {color('top', sky.top, (top) => patch('sky', { top }))}
+              {color('horizon', sky.horizon, (horizon) => patch('sky', { horizon }))}
+              {color('ground', sky.ground, (ground) => patch('sky', { ground }))}
+              <Row label={label('second')}>
+                <Switch
+                  checked={second}
+                  aria-label={label('second')}
+                  data-testid="anim-look-second"
+                  onCheckedChange={(on) => {
+                    const { topTo: _t, horizonTo: _h, groundTo: _g, ...rest } = sky;
+                    save({ ...look, sky: on ? { ...rest, topTo: '#1A2048', horizonTo: '#6A4A78', groundTo: '#1C1A28' } : rest });
+                  }}
+                />
+              </Row>
+              {second && (
+                <>
+                  {color('top', sky.topTo ?? sky.top, (topTo) => patch('sky', { topTo }))}
+                  {color('horizon', sky.horizonTo ?? sky.horizon, (horizonTo) => patch('sky', { horizonTo }))}
+                  {color('ground', sky.groundTo ?? sky.ground, (groundTo) => patch('sky', { groundTo }))}
+                </>
+              )}
+              {number('sunSize', sky.sunSize, { min: 0, max: 45, step: 0.1 }, (sunSize) => patch('sky', { sunSize }))}
+              {number('sunGlow', sky.sunGlow, { min: 0, max: 4, step: 0.05 }, (sunGlow) => patch('sky', { sunGlow }))}
+              <Row label={label('cloudStyle')}>
+                <EnumField value={sky.cloudStyle} label={label('cloudStyle')} testId="anim-look-cloudStyle" options={(['soft', 'blocky'] as const).map((v) => ({ value: v, label: label(`cloudStyles.${v}`) }))} onChange={(v) => patch('sky', { cloudStyle: v === 'blocky' ? 'blocky' : 'soft' })} />
+              </Row>
+              {color('cloudColor', sky.cloudColor, (cloudColor) => patch('sky', { cloudColor }))}
+              {number('cloudSpeed', sky.cloudSpeed, { min: -2, max: 2, step: 0.005 }, (cloudSpeed) => patch('sky', { cloudSpeed }))}
+            </>
+          ))}
+          {part('fog', fog && (
+            <>
+              <Row label={label('fogAuto')}>
+                <BooleanField
+                  value={fog.color === undefined}
+                  label={label('fogAuto')}
+                  testId="anim-look-fogAuto"
+                  onChange={(auto) => {
+                    const { color: _c, colorTo: _to, ...rest } = fog;
+                    save({ ...look, fog: auto ? rest : { ...rest, color: sky?.horizon ?? '#C0D8FF' } });
+                  }}
+                />
+              </Row>
+              {fog.color !== undefined && color('fogColor', fog.color, (v) => patch('fog', { color: v }))}
+              {number('near', fog.near, { min: 0, max: Math.min(100_000, fog.far - 1), step: 20 }, (near) => patch('fog', { near }))}
+              {number('far', fog.far, { min: fog.near + 1, max: 1_000_000, step: 50 }, (far) => patch('fog', { far }))}
+              {number('height', fog.height, { min: 0, max: 100_000, step: 20 }, (height) => patch('fog', { height }))}
+              {fog.height > 0 && number('base', fog.base, { min: -100_000, max: 100_000, step: 20 }, (base) => patch('fog', { base }))}
+              {number('scatter', fog.scatter, { min: 0, max: 4, step: 0.05 }, (scatter) => patch('fog', { scatter }))}
+            </>
+          ))}
+          {part('focus', look.focus && (
+            <Row label={label('target')}>
+              <EnumField
+                value={look.focus.target ?? ORIGIN}
+                label={label('target')}
+                testId="anim-look-target"
+                options={[{ value: ORIGIN, label: label('origin') }, ...focusTargets(doc, layer.id).map((l) => ({ value: l.id, label: l.name }))]}
+                onChange={(v) => save({ ...look, focus: v === ORIGIN ? {} : { target: v } })}
+              />
+            </Row>
+          ))}
+          {part('bloom', look.bloom && (
+            <>
+              {number('threshold', look.bloom.threshold, { min: 0, max: 64, step: 0.05 }, (threshold) => patch('bloom', { threshold }))}
+              {number('radius', look.bloom.radius, { min: 0, max: 1, step: 0.01 }, (radius) => patch('bloom', { radius }))}
+            </>
+          ))}
+          {part('motes', look.motes && (
+            <>
+              {number('count', look.motes.count, { min: 1, max: 600, step: 1 }, (count) => patch('motes', { count: Math.round(count) }))}
+              {number('size', look.motes.size, { min: 0.1, max: 200, step: 0.1 }, (size) => patch('motes', { size }))}
+              {number('spread', look.motes.spread, { min: 10, max: 100_000, step: 20 }, (spread) => patch('motes', { spread }))}
+              {color('color', look.motes.color, (v) => patch('motes', { color: v }))}
+            </>
+          ))}
+          <Row label={label('tone')}>
+            <BooleanField value={look.tone === 'soft'} label={label('tone')} testId="anim-look-tone" onChange={(on) => save({ ...look, tone: on ? 'soft' : 'clip' })} />
+          </Row>
+          <p className="pt-1 text-xs leading-snug text-fg-subtle">{label('hint')}</p>
+        </>
+      )}
+    </>
+  );
+}

@@ -65,7 +65,7 @@ describe('T-ANIM-74 重映射段', () => {
       expect(next.keys[1]!.ease).toBe('quadIn');
       for (const t of [0.7, 0, 0.3, 0.7]) expect(sampleTrack(next, 0, t, () => (x) => x)).toBeCloseTo(0.5 + t * speed);
     }
-    for (const v of [-1, 31, NaN, Infinity]) expect(retimeSegment(track, 0, v)).toBeNull();
+    for (const v of [-1, 301, NaN, Infinity]) expect(retimeSegment(track, 0, v)).toBeNull();
     expect(track.keys[0]!.ease).toBe('hold');
   });
   it('移动键限制在父轴和相邻键之间，保留原缓动和局部值', () => {

@@ -24,7 +24,7 @@ import { askConfirm } from '../project/confirm';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
-import { addScene, isScene, sceneForNew } from '../../../shared/animation/scene3d';
+import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
 import { useAnimationUi } from './uiState';
 import { codeWindowAvailable, editCode, openCodeWindow, openExternal } from './codeWindow';
 
@@ -124,6 +124,23 @@ export function newScene({ name = t('anim.scene3d.name'), lights = true }: { nam
   if (!replaceDoc(r.doc)) return null;
   useAnimationUi.getState().select({ layer: r.id, key: null });
   return r.id;
+}
+
+/** 给场景放一套灯和画面处理（12.8）。scene 不写时用打开着的、选中的或选中图层所在的场景，整份文档只有一个场景时就用它 */
+export function applyPreset(preset: ScenePreset, { scene, look = true }: { scene?: string | undefined; look?: boolean | undefined } = {}): string | null {
+  const cur = currentAnimation();
+  if (!cur) return null;
+  const ui = useAnimationUi.getState();
+  const id = scene ?? sceneForNew(cur.doc, 'light', ui.inside, ui.layer) ?? (ui.layer ? sceneOf(cur.doc, ui.layer) : null);
+  if (!id) {
+    notify('error', t('anim.scene3d.lightNeedsScene'));
+    return null;
+  }
+  const names = Object.fromEntries(PRESET_LIGHTS.map((k) => [k, t(`anim.scene3d.presetLights.${k}`)])) as Record<PresetLight, string>;
+  const next = applyScenePreset(cur.doc, id, preset, names, look);
+  if (!next || !replaceDoc(next)) return null;
+  useAnimationUi.getState().select({ layer: id, key: null });
+  return id;
 }
 
 function layerIndex(id: string): number {
@@ -249,6 +266,18 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), lights: z.boolean().optional() }).optional(),
     output: z.string().nullable(),
     run: (input) => newScene(input),
+  }),
+  defineCommand({
+    id: 'animApplyScenePreset',
+    titleKey: 'anim.commands.scenePreset',
+    effect: 'write',
+    undoLabelKey: 'anim.history.scenePreset',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // look 缺省 true：连同天空、雾、景深这些一起设；false 时只换灯
+    input: z.strictObject({ preset: z.enum(SCENE_PRESETS), scene: LayerIdInput.optional(), look: z.boolean().optional() }),
+    output: z.string().nullable(),
+    run: ({ preset, ...options }) => applyPreset(preset, options),
   }),
   defineCommand({
     id: 'animRemoveLayer',
