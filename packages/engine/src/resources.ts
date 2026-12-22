@@ -33,6 +33,7 @@ import {
   type VectorFontSetPayload,
 } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { loadWithOlderNames } from './entity-textures';
 import { glintOffsetAt } from './glint';
 import { ResolvedItemModelSchema, type ResolvedItemModel } from '@allay/assets';
 import { parseStructurePayload, type LoadedStructure, type PlanCache, type PlannedStructure } from './structure-payload';
@@ -473,9 +474,12 @@ export class EngineResources {
   }
 
   private async fetchTexture(id: string, filter: TextureFilter): Promise<THREE.Texture | null> {
-    const raw = await this.resolve('texture', id);
-    if (raw === null) return null;
-    const payload = TexturePayloadSchema.parse(raw);
+    // 实体贴图在各版本之间改过名、换过布局：按资源栈里实际有的取（entity-textures.ts）
+    const payload = await loadWithOlderNames(id, async (name) => {
+      const raw = await this.resolve('texture', name);
+      return raw === null ? null : TexturePayloadSchema.parse(raw);
+    });
+    if (payload === null) return null;
     let animation: AnimationLayout | null = null;
     let nineSlice: NineSlice | null = null;
     if (payload.mcmeta !== undefined) {
