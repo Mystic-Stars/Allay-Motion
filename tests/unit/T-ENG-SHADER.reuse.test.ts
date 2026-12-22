@@ -11,6 +11,7 @@ vi.mock('../../packages/engine/src/shaders/render', () => ({
     dispose = events.dispose;
   },
 }));
+vi.mock('../../packages/engine/src/shaders/rehearse', () => ({ rehearse: () => undefined }));
 
 it('T-ENG-SHADER-REUSE 仅包、版本、选项变化重编，切场景清网格，停用释放渲染目标', async () => {
   const world = new ShaderWorld();
