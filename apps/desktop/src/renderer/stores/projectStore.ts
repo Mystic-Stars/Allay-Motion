@@ -76,6 +76,8 @@ interface ProjectState {
   name: string | null;
   /** 主进程签发的工程句柄（打开或保存过）；null 表示还没有对应的文件 */
   handle: string | null;
+  /** 每次新建或打开工程（reset）加一：异步操作回来时据此认出还是不是同一个工程 */
+  epoch: number;
   /** 模板、参数或输出每变一次加一，预览据此重新装载或改参数 */
   revision: number;
   /** 模板或输出每变一次加一：这时预览要重新装载，只改参数时走 setParams */
@@ -137,6 +139,7 @@ export const useProjectStore = create<ProjectState>()(
       exportSettings: DEFAULT_EXPORT,
       name: null,
       handle: null,
+      epoch: 0,
       revision: 0,
       structureRevision: 0,
       savedRevision: 0,
@@ -201,6 +204,7 @@ export const useProjectStore = create<ProjectState>()(
             exportSettings,
             name,
             handle,
+            epoch: s.epoch + 1,
             revision,
             structureRevision: s.structureRevision + 1,
             savedRevision: revision,

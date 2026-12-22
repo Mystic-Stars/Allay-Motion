@@ -16,7 +16,7 @@ export interface Disposable {
 /** 独立于编辑器的主进程模块，只在本次明确同意后启动。没有通用命令执行入口。 */
 export interface LocalServiceHost {
   sdkMetadata(): Promise<{ formatVersion: 1; members: string[]; easings: string[] }>;
-  /** 仅允许几何动画的固定操作，宿主逐项校验并跟踪本连接的新建工程。 */
+  /** 当前动画的固定操作（读写、素材目录、取帧、导出），宿主逐项校验，只在用户授权后有效。 */
   animation?(action: unknown): Promise<unknown>;
   connected(): void;
   disconnected(): void;

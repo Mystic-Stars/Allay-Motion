@@ -1,22 +1,39 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { z } from 'zod';
+import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { defineCommand, dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
-import { previewEngine } from '../../apps/desktop/src/renderer/features/preview/previewEngine';
-import { ANIMATION_COMMANDS } from '../../apps/desktop/src/renderer/features/animation/workspace';
-import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
+import { renderFrames } from '../../apps/desktop/src/renderer/app/localFrames';
 import { localAnimationCommand } from '../../apps/desktop/src/renderer/app/localAnimation';
-import { clearHistory, isDirty, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
-import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
-import type { LocalAnimationRequest } from '../../apps/desktop/src/shared/local-animation';
+import { ANIMATION_COMMANDS } from '../../apps/desktop/src/renderer/features/animation/workspace';
+import { draftRef, setAnimationText, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
+import { previewEngine } from '../../apps/desktop/src/renderer/features/preview/previewEngine';
+import { saveProject } from '../../apps/desktop/src/renderer/features/project/actions';
+import { beginGesture, clearHistory, endGesture, isDirty, undo, undoInfo, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
+import { AnimationDocSchema, newAnimationDoc, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationAction, type LocalAnimationRequest } from '../../apps/desktop/src/shared/local-animation';
 
-vi.mock('../../apps/desktop/src/renderer/features/preview/previewEngine', () => ({ previewEngine: { retry: vi.fn() } }));
+vi.mock('../../apps/desktop/src/renderer/features/preview/previewEngine', () => ({ previewEngine: { retry: vi.fn(), requestRender: vi.fn() } }));
+vi.mock('../../apps/desktop/src/renderer/app/localFrames', () => ({ renderFrames: vi.fn(async () => ({ width: 64, height: 36, frames: [{ t: 0, mimeType: 'image/png', data: 'AAAA' }] })) }));
+vi.mock('../../apps/desktop/src/renderer/features/project/actions', async (load) => ({ ...await load<object>(), saveProject: vi.fn() }));
+
 let connection: string;
-const invoke = (action: LocalAnimationRequest['action'], id = connection) => dispatch('local.animation', { connection: id, action }, { source: 'main' });
-const create = () => invoke({ name: 'create_animation', args: { duration: 1 } });
-const shape = { name: 'add_shape', args: { type: 'ellipse' } } as const;
+type Action = LocalAnimationRequest['action'];
+const invoke = (action: Action, id = connection) => dispatch('local.animation', { connection: id, action }, { source: 'main' });
 const project = useProjectStore.getState;
+const doc = () => project().template!.animation!.doc;
+const open = (name = 'Local', patch: Partial<AnimationDoc> = {}, handle: string | null = null) => project().reset({ template: sourceFromDoc(draftRef(), AnimationDocSchema.parse({ ...newAnimationDoc(name, undefined, { blank: true, duration: 2 }), ...patch })), name: null, handle });
+/** 主进程的两步：先问现在开着什么，用户点了允许再授权 */
+const grant = async () => {
+  const seen = z.object({ target: z.string().nullable(), title: z.string().nullable() }).parse(await invoke('describe'));
+  expect(await invoke({ grant: seen.target })).toEqual({ ok: true });
+  return seen;
+};
+const create = () => invoke({ name: 'create_animation', args: { duration: 1 } });
+const get = async (args = {}) => z.object({ revision: z.number(), animation: z.record(z.string(), z.unknown()), unsaved: z.boolean(), codeEditPending: z.boolean() }).parse(await invoke({ name: 'get_animation', args }));
+const edit = (operations: object[], revision = project().revision) => invoke(AnimationAction.parse({ name: 'edit_layers', args: { revision, operations } }));
+const save = () => invoke({ name: 'save_animation', args: {} });
+const rect = { op: 'add', layer: { type: 'rect', width: 100, height: 50 } };
 
 beforeAll(async () => {
   await initI18n('en');
@@ -26,41 +43,289 @@ beforeEach(() => {
   connection = randomUUID();
   useProjectStore.setState(useProjectStore.getInitialState(), true);
   clearHistory();
+  vi.mocked(saveProject).mockReset();
 });
 afterEach(async () => { await invoke('revoke'); });
 
-describe('T-DEV-4 连接只能控制自己新建的空白动画', () => {
-  it('已有未保存改动、已保存文件和已有动画都不授权，不调用放弃对话框', async () => {
+describe('T-DEV-4 授权只针对用户点过的那条动画', () => {
+  it('没授权时读不到、写不了任何东西；确认框要写的只有动画名', async () => {
+    open('Mine');
+    const before = project();
+    for (const action of [
+      { name: 'get_animation', args: {} }, { name: 'get_animation_format', args: {} }, { name: 'list_assets', args: { kind: 'easing' } },
+      { name: 'render_frames', args: { times: [0] } }, { name: 'set_canvas', args: { revision: before.revision, width: 64, height: 64, fps: 30 } },
+      { name: 'create_animation', args: { duration: 1 } }, { name: 'save_animation', args: {} }, { name: 'start_export', args: {} },
+    ] as Action[]) expect(await invoke(action)).toEqual({ error: 'inactive' });
+    expect(await invoke('describe')).toEqual({ target: `${before.template!.ref.id}@`, title: 'Mine' });
+    expect(project()).toBe(before);
+    expect(renderFrames).not.toHaveBeenCalled();
+  });
+
+  it('已打开、有未保存修改的动画可以授权；确认期间换了工程就不授权', async () => {
+    open('A');
     project().setOutput({ ...project().output, width: 640 });
     expect(isDirty(project())).toBe(true);
-    expect(await invoke('grant')).toEqual({ error: 'inactive' });
-    project().markSaved('local', randomUUID());
-    expect(await invoke('grant')).toEqual({ error: 'inactive' });
-    project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Local')), name: null, handle: null });
+    const { target } = z.object({ target: z.string() }).parse(await invoke('describe'));
+    open('B');
+    expect(await invoke({ grant: target })).toEqual({ error: 'inactive' });
+    expect(await invoke({ grant: null })).toEqual({ error: 'inactive' });
+    expect((await grant()).title).toBe('B');
+    expect((await get()).animation.name).toBe('B');
+    expect(await invoke({ name: 'get_animation', args: {} }, randomUUID())).toEqual({ error: 'inactive' });
+  });
+
+  it('没有动画、工程有未保存修改时不授权；授权后还没新建时的本机改动会撤销', async () => {
+    project().setOutput({ ...project().output, width: 640 });
+    expect(await invoke('describe')).toEqual({ error: 'inactive' });
+    useProjectStore.setState(useProjectStore.getInitialState(), true);
+    expect(await grant()).toEqual({ target: null, title: null });
+    project().setOutput({ ...project().output, width: 640 });
     const before = project();
-    expect(await invoke('grant')).toEqual({ error: 'inactive' });
     expect(await create()).toEqual({ error: 'inactive' });
     expect(project()).toBe(before);
   });
 
-  it('新建后不能换连接或第二次新建，断开后保留动画，不能再写', async () => {
-    expect(await invoke('grant')).toEqual({ ok: true });
-    expect(await create()).toEqual({ ok: true });
-    expect(project().template?.animation?.doc).toMatchObject({ layers: [], duration: 1 });
-    // 与本机新建一致：空白动画算干净；第一次编辑后算未保存，离开时会走放弃确认
-    expect(isDirty(project())).toBe(false);
-    expect(await create()).toEqual({ error: 'invalid' });
-    expect(await invoke(shape, randomUUID())).toEqual({ error: 'inactive' });
-    expect(await invoke(shape)).toEqual({ layer: 'ellipse-1' });
-    expect(isDirty(project())).toBe(true);
-    expect(await invoke({ name: 'set_keyframe', args: { layer: 'ellipse-1', prop: 'opacity', t: 2, v: 1 } })).toEqual({ error: 'invalid' });
-    const before = project();
-    await invoke('revoke');
-    expect(await invoke(shape)).toEqual({ error: 'inactive' });
-    expect(project()).toBe(before);
+  it('同一条动画里用户手改、撤销、保存都不撤销授权，用旧修订号写入得到 conflict', async () => {
+    open();
+    await grant();
+    const { revision } = await get();
+    await dispatch('animAddLayer', { type: 'ellipse' });
+    const mine = doc();
+    expect(await edit([rect], revision)).toEqual({ error: 'conflict', revision: project().revision });
+    expect(doc()).toBe(mine);
+    project().markSaved('file', randomUUID());
+    undo();
+    expect(await edit([rect])).toMatchObject({ ids: ['rect-1'] });
+    expect(doc().layers.map((l) => l.id)).toEqual(['rect-1']);
   });
 
-  it('仅返回本次任务的进度，断开只取消本连接的导出', async () => {
+  it('打开别的工程、别的动画或同一动画的另一份文件都撤销，换回来也不恢复', async () => {
+    for (const change of [
+      () => open('Other'),
+      () => project().reset({ template: sourceFromDoc(project().template!.ref, { ...doc(), name: 'Copy' }), name: 'copy', handle: randomUUID() }),
+      () => useProjectStore.setState({ template: null }),
+    ]) {
+      open();
+      await grant();
+      const owned = project();
+      change();
+      const other = project();
+      expect(await invoke({ name: 'get_animation', args: {} })).toEqual({ error: 'inactive' });
+      useProjectStore.setState(owned, true);
+      expect(await edit([rect])).toEqual({ error: 'inactive' });
+      expect(other).not.toBe(owned);
+    }
+  });
+
+  it('撤销后不能再写，动画保留', async () => {
+    open();
+    await grant();
+    await edit([rect]);
+    await invoke('revoke');
+    const before = project();
+    expect(await edit([rect])).toEqual({ error: 'inactive' });
+    expect(project()).toBe(before);
+  });
+});
+
+describe('T-DEV-4 新建', () => {
+  it('没有未保存修改时可以连着新建，有修改时拒绝；空白、干净、一次提交', async () => {
+    await grant();
+    const seen: ReturnType<typeof project>[] = [];
+    const stop = useProjectStore.subscribe((state) => { seen.push(state); });
+    try {
+      expect(await create()).toEqual({ revision: project().revision });
+      expect(seen).toHaveLength(1);
+      expect(doc()).toMatchObject({ layers: [], duration: 1 });
+      expect(isDirty(project())).toBe(false);
+      const first = project().template!.ref.id;
+      expect(await invoke({ name: 'create_animation', args: { name: 'Two', duration: 3, category: 'transition', canvas: { width: 640, height: 360, fps: 30 } } })).toHaveProperty('revision');
+      expect(project().template!.ref.id).not.toBe(first);
+      expect(doc()).toMatchObject({ name: 'Two', category: 'transition', cutTime: 1.5 });
+      expect(project().output).toEqual({ width: 640, height: 360, fps: 30 });
+      await edit([rect]);
+      const before = project();
+      expect(await create()).toEqual({ error: 'unsaved' });
+      expect(project()).toBe(before);
+    } finally {
+      stop();
+    }
+  });
+
+  it('并发撤权先到时不新建；新建发起后立刻换工程，不会在之后补写', async () => {
+    await grant();
+    const before = project();
+    expect(await Promise.all([invoke('revoke'), create()])).toEqual([{ ok: true }, { error: 'inactive' }]);
+    expect(project()).toBe(before);
+    await grant();
+    const pending = create();
+    open('Other');
+    const local = project();
+    await pending;
+    expect(project()).toBe(local);
+    expect(await edit([rect])).toEqual({ error: 'inactive' });
+  });
+});
+
+describe('T-DEV-4 读写当前动画', () => {
+  it('一批图层修改是一步撤销，来源是外部；任一步不成立整批不做，问题指到字段', async () => {
+    open();
+    await grant();
+    expect(await edit([
+      { op: 'add', layer: { type: 'block', block: 'minecraft:stone', size: 160 } },
+      { op: 'add', layer: { type: 'text', id: 'title', text: 'Hi', size: 8 } },
+      { op: 'update', id: 'title', fields: { parent: 'block-1', props: { y: 200 } } },
+      { op: 'setKey', id: 'title', prop: 'x', t: 0, v: -100, ease: 'cubicOut' }, { op: 'setKey', id: 'title', prop: 'x', t: 1, v: 100 },
+      { op: 'duplicate', id: 'title' }, { op: 'move', id: 'title-1', index: 0 },
+    ])).toMatchObject({ ids: ['block-1', 'title', 'title-1'] });
+    expect(doc().layers.map((l) => l.id)).toEqual(['title-1', 'block-1', 'title']);
+    expect(doc().layers[2]).toMatchObject({ parent: 'block-1', props: { y: 200, x: { keys: [{ t: 0, v: -100, ease: 'cubicOut' }, { t: 1, v: 100 }] } } });
+    expect(undoInfo().undo).toEqual({ labelKey: 'command.items.localAnimation', source: 'main' });
+    const before = project();
+    for (const [operations, path] of [
+      [[rect, { op: 'update', id: 'title', fields: { size: 'big' } }], 'operations.1.fields.size'],
+      [[{ op: 'add', layer: { type: 'rect', width: 1, height: 1, code: 'alert(1)' } }], 'operations.0.layer'],
+      [[{ op: 'update', id: 'title', fields: { props: { x: { keys: [{ t: 0, v: 'no' }] } } } }], 'operations.0.fields.props.x.keys.0.v'],
+      [[{ op: 'remove', id: 'nope' }], 'operations.0.id'],
+      [[{ op: 'update', id: 'title', fields: { type: 'rect' } }], 'operations.0.fields.type'],
+      [[{ op: 'removeKey', id: 'title', prop: 'x', t: 0.5 }], 'operations.0.t'],
+    ] as const) expect(await edit([...operations])).toMatchObject({ error: 'invalid', issues: [{ path }] });
+    expect(project()).toBe(before);
+    undo();
+    expect(doc().layers).toEqual([]);
+  });
+
+  it('整份写入、改顶层字段、改画布；类型和图层不能从顶层改', async () => {
+    open();
+    await grant();
+    const { animation, revision } = await get();
+    expect(await invoke({ name: 'set_animation', args: { revision, animation: { ...animation, name: 'New', layers: [{ id: 'a', name: 'A', type: 'null', props: {} }] } as never } })).toEqual({ revision: project().revision });
+    const camera = { type: 'perspective', fov: 40 };
+    expect(await invoke({ name: 'update_animation', args: { revision: project().revision, changes: { camera, markers: [{ id: 'beat', t: 0.5 }] } } })).toHaveProperty('revision');
+    expect(doc()).toMatchObject({ name: 'New', camera, markers: [{ id: 'beat', t: 0.5 }], layers: [{ id: 'a' }] });
+    expect(await invoke({ name: 'set_canvas', args: { revision: project().revision, width: 640, height: 360, fps: 30 } })).toHaveProperty('revision');
+    expect(project().output).toEqual({ width: 640, height: 360, fps: 30 });
+    const now = project();
+    for (const changes of [{ layers: [] }, { formatVersion: 1 }, { duration: 99 }, { script: 'x' }]) {
+      expect(await invoke(AnimationAction.parse({ name: 'update_animation', args: { revision: now.revision, changes } }))).toMatchObject({ error: 'invalid', issues: [{}] });
+    }
+    expect(project()).toBe(now);
+    expect((await get({ outline: true })).animation.layers).toEqual([{ id: 'a', name: 'A', type: 'null' }]);
+    expect(await invoke({ name: 'get_animation', args: { layers: ['zz'] } })).toMatchObject({ error: 'invalid', issues: [{ path: 'layers.0' }] });
+  });
+
+  it('本机图片、皮肤和导入的字体换成占位；写回时还原，编造的占位和本机引用被拒绝', async () => {
+    const image = `file:${randomUUID()}`;
+    const font = `user:${'a'.repeat(32)}`;
+    const layers = [
+      { id: 'pic', name: 'P', type: 'image', image, width: 10, height: 10, props: {} },
+      { id: 'txt', name: 'T', type: 'text', text: 'Hi', size: 8, font: { family: font }, props: {} },
+    ];
+    open('Local', { layers } as unknown as Partial<AnimationDoc>);
+    const original = structuredClone(doc());
+    await grant();
+    const { animation, revision } = await get();
+    const sent = JSON.stringify(animation);
+    expect(sent).not.toContain(image);
+    expect(sent).not.toContain(font);
+    expect(animation.layers).toMatchObject([{ image: 'local:image-1' }, { font: { family: 'local:font-1' } }]);
+    expect(await invoke({ name: 'set_animation', args: { revision, animation: { ...animation, name: 'Renamed' } as never } })).toHaveProperty('revision');
+    expect(doc().layers).toEqual(original.layers);
+    expect(await edit([{ op: 'add', layer: { type: 'image', image: 'local:image-1', width: 5, height: 5 } }])).toMatchObject({ ids: ['image-1'] });
+    expect(doc().layers[2]).toMatchObject({ image });
+    expect(await edit([{ op: 'update', id: 'txt', fields: { text: 'local:image-1', name: 'local:image-1' } }])).toHaveProperty('revision');
+    expect(doc().layers[1]).toMatchObject({ text: 'local:image-1', name: 'local:image-1' });
+    const again = await get();
+    expect(await invoke({ name: 'set_animation', args: { revision: again.revision, animation: again.animation as never } })).toHaveProperty('revision');
+    expect(doc().layers.slice(0, 2)).toMatchObject([{ image }, { text: 'local:image-1' }]);
+    // 旧版本的文档会先迁移，文字同样不会变成真实编号
+    const old = await get();
+    expect(await invoke({ name: 'set_animation', args: { revision: old.revision, animation: { ...(old.animation as object), formatVersion: 1 } as never } })).toHaveProperty('revision');
+    expect(doc().layers.slice(0, 2)).toMatchObject([{ image }, { text: 'local:image-1' }]);
+    for (const value of ['local:image-9', image, `file:${randomUUID()}`, 'asset:x.png']) {
+      expect(await edit([{ op: 'update', id: 'pic', fields: { image: value } }])).toMatchObject({ error: 'invalid', issues: [{ path: 'operations.0.fields.image' }] });
+    }
+  });
+
+  it('用户正在拖动或代码没改完时返回 busy，不丢用户的输入，也不转发没改完的文本', async () => {
+    open();
+    await grant();
+    beginGesture();
+    expect(await edit([rect])).toEqual({ error: 'busy' });
+    endGesture();
+    setAnimationText('{ "secret": ');
+    expect(await edit([rect])).toEqual({ error: 'busy' });
+    expect(project().template!.animation!.text).toContain('secret');
+    const seen = await get();
+    expect(seen.codeEditPending).toBe(true);
+    expect(JSON.stringify(seen)).not.toContain('secret');
+  });
+
+  it('取帧的时刻不能超过时长；画完之前撤权就不返回画面', async () => {
+    open();
+    await grant();
+    expect(await invoke({ name: 'render_frames', args: { times: [0, 2.5] } })).toMatchObject({ error: 'invalid', issues: [{ path: 'times.1' }] });
+    expect(await invoke({ name: 'render_frames', args: { times: [0] } })).toMatchObject({ revision: project().revision, frames: [{ t: 0 }] });
+    vi.mocked(renderFrames).mockImplementationOnce(async () => {
+      open('Other');
+      return { width: 1, height: 1, frames: [{ t: 0, mimeType: 'image/png', data: 'AAAA' }] };
+    });
+    expect(await invoke({ name: 'render_frames', args: { times: [0] } })).toEqual({ error: 'inactive' });
+    for (const args of [{ times: [] }, { times: [0, 0, 0, 0, 0, 0, 0] }, { times: [0], maxEdge: 1025 }]) expect(AnimationAction.safeParse({ name: 'render_frames', args }).success).toBe(false);
+  });
+
+  it('保存位置由用户选：第一次总是另存为，之后写回同一个文件，带上授权编号', async () => {
+    open('Local', {}, randomUUID());
+    await grant();
+    const handle = randomUUID();
+    vi.mocked(saveProject).mockImplementation(async () => { project().markSaved('x', handle); return { handle, current: true }; });
+    expect(await save()).toEqual({ saved: true, unsaved: false });
+    expect(await save()).toEqual({ saved: true, unsaved: false });
+    expect(vi.mocked(saveProject).mock.calls).toEqual([[true, connection], [false, connection]]);
+    vi.mocked(saveProject).mockResolvedValue(null);
+    expect(await save()).toEqual({ saved: false, unsaved: false });
+  });
+
+  it('保存期间拒绝写入、新建和第二次保存；用户改过的仍是未保存，也不把用户原来的文件当成客户端选过的', async () => {
+    open('Local', {}, randomUUID());
+    await grant();
+    let finish = (_: Awaited<ReturnType<typeof saveProject>>) => {};
+    vi.mocked(saveProject).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = save();
+    expect(await edit([rect])).toEqual({ error: 'busy' });
+    expect(await create()).toEqual({ error: 'busy' });
+    expect(await save()).toEqual({ error: 'busy' });
+    await dispatch('animAddLayer', { type: 'ellipse' });
+    finish({ handle: randomUUID(), current: false });
+    expect(await first).toEqual({ saved: true, unsaved: true });
+    vi.mocked(saveProject).mockResolvedValue(null);
+    await save();
+    expect(vi.mocked(saveProject)).toHaveBeenLastCalledWith(true, connection);
+    expect(await edit([rect])).toHaveProperty('revision');
+  });
+
+  it('链接着的属性不能悄悄改；同一步里去掉链接就可以', async () => {
+    open();
+    await grant();
+    await edit([rect, { op: 'add', layer: { type: 'rect', id: 'follow', width: 1, height: 1, links: { x: { source: 'rect-1', prop: 'x' } } } }]);
+    expect(await edit([{ op: 'update', id: 'follow', fields: { props: { x: 5 } } }])).toMatchObject({ error: 'invalid', issues: [{ path: 'operations.0.fields.props.x' }] });
+    expect(await edit([{ op: 'update', id: 'follow', fields: { links: null, props: { x: 5 } } }])).toHaveProperty('revision');
+  });
+
+  it('素材目录可搜索、分页，生物带变种', async () => {
+    open();
+    await grant();
+    const list = (args: object) => invoke(AnimationAction.parse({ name: 'list_assets', args }));
+    expect(await list({ kind: 'entity', query: 'fox' })).toEqual({ total: 1, offset: 0, items: [{ id: 'minecraft:fox', variants: ['red', 'snow'], baby: true }] });
+    const page = z.object({ total: z.number(), items: z.array(z.object({ id: z.string() })) });
+    const first = page.parse(await list({ kind: 'easing', limit: 2 }));
+    const second = page.parse(await list({ kind: 'easing', limit: 2, offset: 2 }));
+    expect(first.items).toHaveLength(2);
+    expect(second.items[0]).not.toEqual(first.items[0]);
+    expect(page.parse(await list({ kind: 'easing', query: 'hold' })).items).toEqual([{ id: 'hold' }]);
+  });
+
+  it('仅返回本次任务的进度，撤权只取消本连接的导出', async () => {
     const taskId = randomUUID();
     const cancel = vi.fn((_input: { taskId: string }) => undefined);
     const input = z.strictObject({ taskId: z.uuid() });
@@ -70,9 +335,10 @@ describe('T-DEV-4 连接只能控制自己新建的空白动画', () => {
       registerCommand(defineCommand({ id: 'exportTask.cancel', titleKey: 'test', effect: 'read', input, run: cancel })),
     ];
     try {
-      await invoke('grant');
-      await create();
-      Object.defineProperty(previewEngine, 'loadedProjectRevision', { value: project().revision, configurable: true });
+      open();
+      await grant();
+      expect(await invoke({ name: 'get_export', args: {} })).toEqual({ error: 'unavailable' });
+      Object.defineProperty(previewEngine, 'loadedProjectRevision', { get: () => project().revision, configurable: true });
       expect(await invoke({ name: 'start_export', args: {} })).toEqual({ ok: true });
       expect(await invoke({ name: 'get_export', args: {} })).toEqual({ status: 'rendering', progress: 0.5 });
       expect(await invoke({ name: 'cancel_export', args: {} }, randomUUID())).toEqual({ error: 'inactive' });
@@ -82,87 +348,5 @@ describe('T-DEV-4 连接只能控制自己新建的空白动画', () => {
     } finally {
       for (const dispose of remove) dispose();
     }
-  });
-
-  it('授权后尚未新建时的本机改动也会撤权', async () => {
-    expect(await invoke('grant')).toEqual({ ok: true });
-    project().setOutput({ ...project().output, width: 640 });
-    const before = project();
-    expect(await create()).toEqual({ error: 'inactive' });
-    expect(project()).toBe(before);
-  });
-
-  it('新建全程同步：只提交一次空白文档，不经示例图层；并发撤权或换工程时不覆盖工程', async () => {
-    const seen: ReturnType<typeof project>[] = [];
-    const stop = useProjectStore.subscribe((state) => { seen.push(state); });
-    try {
-      // 撤权与新建在同一轮排队：撤权先到，新建不能在之后覆盖工程
-      expect(await invoke('grant')).toEqual({ ok: true });
-      const before = project();
-      const [revoked, created] = await Promise.all([invoke('revoke'), create()]);
-      expect([revoked, created]).toEqual([{ ok: true }, { error: 'inactive' }]);
-      expect(project()).toBe(before);
-      expect(seen).toEqual([]);
-
-      // 授权后另一处换了工程（例如放弃对话框间隔里打开别的文件），新建同样不写
-      expect(await invoke('grant')).toEqual({ ok: true });
-      project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Other')), name: null, handle: null });
-      const other = project();
-      seen.length = 0;
-      expect(await create()).toEqual({ error: 'inactive' });
-      expect(project()).toBe(other);
-      expect(seen).toEqual([]);
-
-      // 干净工程上的正常新建：恰好一次 reset，修订号只加一，中途没有任何带示例图层的状态
-      useProjectStore.setState(useProjectStore.getInitialState(), true);
-      clearHistory();
-      expect(await invoke('grant')).toEqual({ ok: true });
-      const start = project().revision;
-      seen.length = 0;
-      vi.mocked(previewEngine.retry).mockClear();
-      expect(await create()).toEqual({ ok: true });
-      expect(seen).toHaveLength(1);
-      expect(seen[0]!.template?.animation?.doc).toMatchObject({ layers: [], duration: 1 });
-      expect(project().revision).toBe(start + 1);
-      expect(previewEngine.retry).toHaveBeenCalledOnce();
-      expect(await invoke(shape)).toEqual({ layer: 'ellipse-1' });
-    } finally {
-      stop();
-    }
-  });
-
-  it.each(['撤权', '换工程'])('新建已发起但还没收到回复时立即%s，不会在之后补写工程', async (change) => {
-    expect(await invoke('grant')).toEqual({ ok: true });
-    const pending = create();
-    // 故意不 await，让本机操作落在旧版等待 confirmDiscard 的间隔内。
-    const submitted = project();
-    const revoke = change === '撤权' ? invoke('revoke') : undefined;
-    if (change === '换工程') {
-      project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Other')), name: null, handle: null });
-    }
-    const local = project();
-    const writes = vi.fn();
-    const stop = useProjectStore.subscribe(writes);
-    try {
-      const result = await pending;
-      if (revoke) expect(await revoke).toEqual({ ok: true });
-      expect(writes).not.toHaveBeenCalled();
-      expect(project()).toBe(local);
-      expect(submitted.template?.animation?.doc).toMatchObject({ layers: [], duration: 1 });
-      expect(result).toEqual({ ok: true });
-      expect(await invoke(shape)).toEqual({ error: 'inactive' });
-    } finally {
-      stop();
-    }
-  });
-
-  it('切换到不同工程，甚至恢复原始状态对象也不恢复授权', async () => {
-    await invoke('grant');
-    expect(await create()).toEqual({ ok: true });
-    const owned = project();
-    project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Other')), name: null, handle: null });
-    expect(await invoke(shape)).toEqual({ error: 'inactive' });
-    useProjectStore.setState(owned, true);
-    expect(await invoke(shape)).toEqual({ error: 'inactive' });
   });
 });

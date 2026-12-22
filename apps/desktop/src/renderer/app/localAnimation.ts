@@ -1,22 +1,45 @@
+// 本地连接对当前动画的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
+// 授权针对用户在确认框里点过的那一条动画：同一条动画里用户自己改、保存都不撤销，靠修订号防止覆盖；
+// 换成别的工程就撤销。没授权时不读工程的任何字段（只有确认框要写的动画名交给主进程，不交给客户端）。
 import i18next from 'i18next';
-import { AnimationResult, LocalAnimationRequest } from '../../shared/local-animation';
-import { newAnimationDoc } from '../../shared/animation/schema';
+import { AnimationResult, LocalAnimationRequest, type AnimationAction } from '../../shared/local-animation';
+import { animationFormat } from '../../shared/animation/format';
+import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
+import { applyLayerOperations } from '../../shared/animation/layer-operations';
+import { LocalRefs } from '../../shared/animation/local-refs';
+import { docDuration } from '../../shared/animation/resolve';
+import { AnimationDocShape, migrateAnimation, newAnimationDoc } from '../../shared/animation/schema';
+import { ServicesSchema } from '../../shared/local-services';
 import { clearHistory, isDirty, useProjectStore } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
-import { draftRef, sourceFromDoc } from '../features/animation/source';
+import { updateLayer } from '../features/animation/commands-edit';
+import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { previewEngine } from '../features/preview/previewEngine';
+import { saveProject } from '../features/project/actions';
+import { listAssets } from './localAssets';
 import { defineCommand, dispatch } from './registry';
 
+type Project = ReturnType<typeof useProjectStore.getState>;
 type Access = {
   connection: string;
-  project: ReturnType<typeof useProjectStore.getState>;
-  duration?: number;
+  /** 授权的动画（模板标识）；null 是授权时没有打开动画，只能新建 */
+  animation: string | null;
+  refs: LocalRefs;
+  /** 本连接请用户存过的文件：再存时不用重新选位置 */
+  savedHandle?: string | null;
   taskId?: string;
   unsubscribe?: () => void;
 };
 let access: Access | undefined;
+/** 客户端请求的保存还没结束（用户可能还在选位置）：这时不接受别的写入，写进文件的和现在的才对得上 */
+let saving = false;
+
+const animationId = (p: Project) => (p.template?.animation ? p.template.ref.id : null);
+const targetOf = (p: Project) => (p.template?.animation ? `${p.template.ref.id}@${p.handle ?? ''}` : null);
+/** 还没打开动画时，新建会离开当前工作区，有没保存的改动就不给授权 */
+const grantable = (p: Project) => !exportTaskActive() && (animationId(p) !== null || !isDirty(p));
 
 function release(owner: Access) {
   if (access !== owner) return;
@@ -25,19 +48,127 @@ function release(owner: Access) {
   if (owner.taskId) void dispatch('exportTask.cancel', { taskId: owner.taskId }, { source: 'main' }).catch(() => undefined);
 }
 
-// 每次用同一个不可变状态对象比对，连手动修改后撤销、保存为新文件也不能恢复旧授权。
+/** 用户换了工程：除了撤销，还要让主进程的状态（设置页、状态栏）马上跟上 */
+function releaseByUser(owner: Access) {
+  release(owner);
+  const host = typeof window === 'undefined' ? undefined : window.allay?.host;
+  void host?.services().then((raw) => {
+    for (const s of ServicesSchema.parse(raw)) if (s.status === 'editing') void host.serviceAction(s.id, 'revoke');
+  }).catch(() => undefined);
+}
+
 function watch(owner: Access) {
-  owner.project = useProjectStore.getState();
-  owner.unsubscribe = useProjectStore.subscribe((state) => {
-    if (state !== owner.project) release(owner);
+  owner.unsubscribe = useProjectStore.subscribe((state, prev) => {
+    // 还没有动画时任何变动都撤销；有动画时看是不是还是那一条：换了标识，或者连文件带内容一起换掉（打开了副本）
+    const same = owner.animation !== null && animationId(state) === owner.animation && (state.handle === prev.handle || state.template === prev.template);
+    if (!same) releaseByUser(owner);
   });
+}
+
+const invalid = (path: string, message: string): AnimationResult => ({ error: 'invalid', issues: [{ path, message }] });
+const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: 'invalid', issues: issues.map((i) => ({ path: i.path.slice(0, 300), message: i.message.slice(0, 500) })).slice(0, 20) });
+const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
+
+function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
+  if (saving || exportTaskActive()) return { error: 'busy' };
+  if (isDirty(useProjectStore.getState())) return { error: 'unsaved' };
+  // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
+  // 这里从校验到 reset 全程同步，中间没有让出事件循环。
+  const doc = newAnimationDoc(args.name ?? i18next.t('anim.defaultName'), undefined, { blank: true, duration: args.duration, ...(args.category && { category: args.category }) });
+  const template = sourceFromDoc(draftRef(), doc);
+  owner.unsubscribe?.();
+  useProjectStore.getState().reset({ template, ...(args.canvas && { output: args.canvas }), name: null, handle: null, locale: i18next.language });
+  clearHistory();
+  // 与 features/animation/commands.ts 的 newAnimation 相同的界面复位：不留在旧合成里、不处于录制状态。
+  useTransportStore.getState().setPlaying(false);
+  useTransportStore.getState().setTime(0);
+  useAnimationUi.setState({ zoom: null, view: 'keys', expanded: {}, inside: null, recording: false });
+  useAnimationUi.getState().select({ layer: null, key: null });
+  owner.animation = template.ref.id;
+  owner.refs = new LocalRefs();
+  watch(owner);
+  previewEngine.retry();
+  return { revision: useProjectStore.getState().revision };
+}
+
+type Write = Extract<AnimationAction, { name: 'set_animation' | 'update_animation' | 'edit_layers' | 'set_canvas' }>;
+
+/** 写入：全程同步，撤销记录才标得上来源，也不会和用户的操作交错 */
+function write(owner: Access, project: Project, action: Write): AnimationResult {
+  const animation = project.template!.animation!;
+  if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
+  // 代码视图里有没改完的文本、正在拖动、正在导出：写入会丢掉用户的输入或打乱这一步撤销
+  if (saving || animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
+  let ids: string[] | undefined;
+  if (action.name === 'set_canvas') {
+    const { width, height, fps } = action.args;
+    project.setOutput({ width, height, fps });
+  } else {
+    let next: unknown;
+    if (action.name === 'set_animation') {
+      // 先迁移旧版本：格式对不上时分不清文字和引用
+      const restored = owner.refs.restore(migrateAnimation(action.args.animation), AnimationDocShape);
+      if (restored.issues.length > 0) return rejected(restored.issues);
+      next = restored.value;
+    } else if (action.name === 'update_animation') {
+      const restored = owner.refs.restore(action.args.changes, AnimationDocShape);
+      if (restored.issues.length > 0) return rejected(restored.issues);
+      const fixed = ['kind', 'formatVersion', 'layers'].find((k) => k in restored.value);
+      if (fixed) return invalid(fixed, 'cannot be changed with this tool');
+      const doc: Record<string, unknown> = { ...animation.doc };
+      for (const [k, v] of Object.entries(restored.value)) {
+        if (v === null) delete doc[k];
+        else doc[k] = v;
+      }
+      next = doc;
+    } else {
+      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
+      if (!edited.ok) return rejected(edited.issues);
+      next = edited.doc;
+      ids = edited.ids;
+    }
+    const error = commitDocument(next);
+    if (error === 'too-large') return { error: 'tooLarge' };
+    if (error) return rejected(fieldIssues(error));
+  }
+  return { revision: useProjectStore.getState().revision, ...(ids && { ids }) };
+}
+
+function read(owner: Access, project: Project, { outline, layers }: Extract<AnimationAction, { name: 'get_animation' }>['args']): AnimationResult {
+  const { doc, issues } = project.template!.animation!;
+  const missing = layers?.findIndex((id) => !doc.layers.some((l) => l.id === id)) ?? -1;
+  if (missing >= 0) return invalid(`layers.${missing}`, 'unknown layer');
+  const picked = layers ? doc.layers.filter((l) => layers.includes(l.id)) : doc.layers;
+  const shown = outline
+    ? picked.map((l) => ({ id: l.id, name: l.name, type: l.type, ...(l.parent !== undefined && { parent: l.parent }), ...(l.from !== undefined && { from: l.from }), ...(l.to !== undefined && { to: l.to }), ...(l.hidden && { hidden: true }) }))
+    : picked;
+  const { width, height, fps } = project.output;
+  return AnimationResult.parse({
+    revision: project.revision, canvas: { width, height, fps }, duration: docDuration(doc), unsaved: isDirty(project), codeEditPending: issues.length > 0,
+    // 经 JSON 去掉值为 undefined 的字段
+    animation: owner.refs.hide(JSON.parse(JSON.stringify({ ...doc, layers: shown })), AnimationDocShape),
+  });
+}
+
+/** 刚写完时预览还在换：等一小会儿，免得客户端反复重试 */
+async function previewReady(): Promise<boolean> {
+  for (let i = 0; i < 30; i++) {
+    if (previewEngine.loadedProjectRevision === useProjectStore.getState().revision) return true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
 }
 
 async function run({ connection, action }: LocalAnimationRequest): Promise<AnimationResult> {
   const project = useProjectStore.getState();
-  if (action === 'grant') {
-    if (access || isDirty(project) || project.handle || project.template?.animation || exportTaskActive()) return { error: 'inactive' };
-    access = { connection, project };
+  if (action === 'describe') {
+    if (!grantable(project)) return { error: 'inactive' };
+    return { target: targetOf(project), title: project.template?.animation?.doc.name ?? null };
+  }
+  if (typeof action === 'object' && 'grant' in action) {
+    // 确认框开着的时候换了工程：用户同意的不是现在这一条
+    if (access || !grantable(project) || action.grant !== targetOf(project)) return { error: 'inactive' };
+    access = { connection, animation: animationId(project), refs: new LocalRefs() };
     watch(access);
     return { ok: true };
   }
@@ -47,33 +178,51 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     release(owner);
     return { ok: true };
   }
-  if (owner.project !== project) {
-    release(owner);
-    return { error: 'inactive' };
+  const held = () => access === owner;
+  if (action.name === 'get_animation_format') {
+    const format = animationFormat(action.args.layer);
+    return format === null ? invalid('layer', 'unknown layer type') : AnimationResult.parse({ format: JSON.parse(JSON.stringify(format)) });
   }
-  const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
-  try {
-    if (action.name === 'create_animation') {
-      if (owner.duration !== undefined || exportTaskActive() || isDirty(project)) return { error: 'invalid' };
-      // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
-      // 这里从校验到 reset 全程同步，中间没有让出事件循环；文档只来自固定的空白模板，不接受外部文档或代码。
-      const doc = newAnimationDoc(i18next.t('anim.defaultName'), undefined, { blank: true, duration: action.args.duration });
-      if (access !== owner || useProjectStore.getState() !== owner.project) throw new Error('Project changed');
-      owner.unsubscribe?.();
-      useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), name: null, handle: null, locale: i18next.language });
-      clearHistory();
-      // 与 features/animation/commands.ts 的 newAnimation 相同的界面复位：不留在旧合成里、不处于录制状态。
-      useTransportStore.getState().setPlaying(false);
-      useTransportStore.getState().setTime(0);
-      useAnimationUi.setState({ zoom: null, view: 'keys', expanded: {}, inside: null, recording: false });
-      useAnimationUi.getState().select({ layer: null, key: null });
-      owner.duration = action.args.duration;
-      watch(owner);
-      previewEngine.retry();
-      return { ok: true };
+  if (action.name === 'create_animation') return create(owner, action.args);
+  if (action.name === 'list_assets') {
+    const page = await listAssets(action.args);
+    return held() ? page : { error: 'inactive' };
+  }
+  const template = project.template;
+  if (!template?.animation) return { error: 'unavailable' };
+  switch (action.name) {
+    case 'get_animation':
+      return read(owner, project, action.args);
+    case 'set_animation':
+    case 'update_animation':
+    case 'edit_layers':
+    case 'set_canvas':
+      return write(owner, project, action);
+    case 'render_frames': {
+      const duration = docDuration(template.animation.doc);
+      const late = action.args.times.findIndex((t) => t > duration);
+      if (late >= 0) return invalid(`times.${late}`, 'must not be after the end');
+      if (exportTaskActive()) return { error: 'busy' };
+      const { renderFrames } = await import('./localFrames');
+      const out = await renderFrames({ ...project, template }, i18next.language, action.args, held);
+      if (!out || !held()) return { error: 'inactive' };
+      return out === 'too-large' ? { error: 'tooLarge' } : { revision: project.revision, ...out };
     }
-    if (owner.duration === undefined || !project.template?.animation) return { error: 'inactive' };
-    if (action.name === 'get_export' || action.name === 'cancel_export') {
+    case 'save_animation': {
+      if (saving) return { error: 'busy' };
+      saving = true;
+      try {
+        const file = await saveProject(project.handle === null || project.handle !== owner.savedHandle, owner.connection);
+        if (!held()) return { error: 'inactive' };
+        if (file?.current) owner.savedHandle = file.handle;
+        // 等待期间用户又改过：文件是开始保存时的那一份，工程仍是未保存
+        return { saved: file !== null, unsaved: isDirty(useProjectStore.getState()) };
+      } finally {
+        saving = false;
+      }
+    }
+    case 'get_export':
+    case 'cancel_export': {
       if (!owner.taskId) return { error: 'unavailable' };
       const input = { taskId: owner.taskId };
       if (action.name === 'cancel_export') await invoke('exportTask.cancel', input);
@@ -81,11 +230,15 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       // 不能转发任务快照。它包含路径、文件名和详细错误。
       return task ? { status: task.status, progress: task.progress } : { error: 'unavailable' };
     }
-    if (exportTaskActive()) return { error: 'busy' };
-    if (action.name === 'seek_preview' || action.name === 'start_export') {
-      if (previewEngine.loadedProjectRevision !== project.revision) return { error: 'busy' };
+    case 'seek_preview':
+    case 'start_export': {
+      if (exportTaskActive()) return { error: 'busy' };
+      if (action.name === 'seek_preview' && action.args.t > docDuration(template.animation.doc)) return invalid('t', 'must not be after the end');
+      const ready = await previewReady();
+      if (!held()) return { error: 'inactive' };
+      // 等待期间用户可能自己开始了导出
+      if (!ready || exportTaskActive()) return { error: 'busy' };
       if (action.name === 'seek_preview') {
-        if (action.args.t > owner.duration) return { error: 'invalid' };
         const transport = useTransportStore.getState();
         transport.setPlaying(false);
         transport.setTime(action.args.t);
@@ -93,36 +246,13 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
         return { time: useTransportStore.getState().time };
       }
       const task = await invoke('exportTask.start') as { taskId: string };
-      if (access !== owner) {
+      if (!held()) {
         await invoke('exportTask.cancel', task);
         return { error: 'inactive' };
       }
       owner.taskId = task.taskId;
       return { ok: true };
     }
-    const doc = project.template.animation.doc;
-    const args = action.args;
-    if ('layer' in args && !doc.layers.some((l) => l.id === args.layer)) return { error: 'invalid' };
-    if (action.name === 'set_keyframe') {
-      const { t, prop, v } = action.args;
-      if (t > owner.duration || (prop === 'opacity' && (v < 0 || v > 1)) || (prop === 'scale' && (v < 0 || v > 20))) return { error: 'invalid' };
-    }
-    // 图层命令在 dispatch 首次 await 前同步提交。只在此次同步调用中暂停对工程变动的监听。
-    owner.unsubscribe?.();
-    let result: Promise<unknown>;
-    if (action.name === 'add_shape') result = invoke('animAddLayer', action.args);
-    else if (action.name === 'edit_shape') {
-      const { layer, ...fields } = action.args;
-      result = invoke('animUpdateLayer', { layer, fields });
-    } else result = invoke('animSetKeyframe', action.args);
-    watch(owner);
-    const output = await result;
-    if (access !== owner) return { error: 'inactive' };
-    if (typeof output === 'string') return { layer: output };
-    return output === true ? { ok: true } : { error: 'invalid' };
-  } catch {
-    release(owner);
-    return { error: 'inactive' };
   }
 }
 

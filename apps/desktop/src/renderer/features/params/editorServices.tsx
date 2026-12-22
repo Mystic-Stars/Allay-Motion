@@ -19,7 +19,7 @@ import { previewAudio } from '../../audio/app-audio';
 import { importSounds, prepareSound, removeImportedSound, useSoundLibraryStore } from '../../audio/sound-library';
 import { thumbnails } from '../thumbnails/thumbnails';
 import { useGameLangTables } from '../structure-editor/item-names';
-import { BLOCK_GROUPS, buildBlockEntries, buildItemEntries, ITEM_GROUPS, sourceGroups } from './picker-catalog';
+import { BLOCK_GROUPS, buildBlockEntries, buildItemEntries, GAME_FONTS, ITEM_GROUPS, sourceGroups } from './picker-catalog';
 
 /**
  * 选择器的完整清单（docs/03-assets.md 3.7.2）：资源栈一变就向主进程重新要（主进程按 stamp 缓存），
@@ -83,9 +83,6 @@ function texturePreview(value: string): Promise<string | null> {
   }
   return p;
 }
-
-/** 字体参数里可选的游戏字体（资源栈里的字体 ID）和内置字体；显示名在 editor.font.families 下 */
-const GAME_FONTS = ['minecraft:default', 'minecraft:uniform', 'minecraft:alt', 'minecraft:illageralt'] as const;
 
 /** 用户导入的字体列表（主进程的 fonts.list），导入后刷新 */
 function useUserFonts(): [UserFontInfo[], () => Promise<string | null>] {
