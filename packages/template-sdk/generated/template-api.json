@@ -727,6 +727,126 @@
           "optional": true,
           "signature": "crouch?: boolean;",
           "doc": "蹲下（游戏的潜行姿势）：身体前倾、头和手臂跟着下来、腿往后，整个人矮 2 像素；pose.parts 的转动加在蹲下的姿势上。\n穿着鞘翅时翅膀换成蹲下的样子（这时 elytraSpread 不起作用，同游戏）"
+        },
+        {
+          "name": "bends",
+          "kind": "property",
+          "optional": true,
+          "signature": "bends?: LimbBends;",
+          "doc": "肘和膝盖弯多少度（0–150，0 是伸直）；创建时要写 bend: true，否则不起作用"
+        },
+        {
+          "name": "grip",
+          "kind": "property",
+          "optional": true,
+          "signature": "grip?: HeldGrip;",
+          "doc": "手里的东西在原来的放法上再挪、再转、再放大"
+        }
+      ]
+    },
+    "LimbBends": {
+      "doc": "弯肘、弯膝（度，0–150）：前臂往前弯，小腿往后弯。游戏的模型没有关节，这是把手臂和腿从中间切开做的",
+      "members": [
+        {
+          "name": "rightElbow",
+          "kind": "property",
+          "optional": true,
+          "signature": "rightElbow?: number;",
+          "doc": ""
+        },
+        {
+          "name": "leftElbow",
+          "kind": "property",
+          "optional": true,
+          "signature": "leftElbow?: number;",
+          "doc": ""
+        },
+        {
+          "name": "rightKnee",
+          "kind": "property",
+          "optional": true,
+          "signature": "rightKnee?: number;",
+          "doc": ""
+        },
+        {
+          "name": "leftKnee",
+          "kind": "property",
+          "optional": true,
+          "signature": "leftKnee?: number;",
+          "doc": ""
+        }
+      ]
+    },
+    "HandGrip": {
+      "doc": "手里一件东西的微调：绕握着的地方，在游戏的放法之后加。位移的单位是皮肤像素（1/16 格），按手臂垂下时角色自己的方向：x 往角色的左边、y 往上、z 往前；转角是度，和部件的转动同向",
+      "members": [
+        {
+          "name": "x",
+          "kind": "property",
+          "optional": true,
+          "signature": "x?: number;",
+          "doc": ""
+        },
+        {
+          "name": "y",
+          "kind": "property",
+          "optional": true,
+          "signature": "y?: number;",
+          "doc": ""
+        },
+        {
+          "name": "z",
+          "kind": "property",
+          "optional": true,
+          "signature": "z?: number;",
+          "doc": ""
+        },
+        {
+          "name": "rotX",
+          "kind": "property",
+          "optional": true,
+          "signature": "rotX?: number;",
+          "doc": ""
+        },
+        {
+          "name": "rotY",
+          "kind": "property",
+          "optional": true,
+          "signature": "rotY?: number;",
+          "doc": ""
+        },
+        {
+          "name": "rotZ",
+          "kind": "property",
+          "optional": true,
+          "signature": "rotZ?: number;",
+          "doc": ""
+        },
+        {
+          "name": "scale",
+          "kind": "property",
+          "optional": true,
+          "signature": "scale?: number;",
+          "doc": ""
+        }
+      ]
+    },
+    "HeldGrip": {
+      "doc": "",
+      "members": [
+        {
+          "name": "mainHand",
+          "kind": "property",
+          "optional": true,
+          "signature": "mainHand?: HandGrip;",
+          "doc": ""
+        },
+        {
+          "name": "offHand",
+          "kind": "property",
+          "optional": true,
+          "signature": "offHand?: HandGrip;",
+          "doc": ""
         }
       ]
     },
@@ -767,6 +887,13 @@
           "optional": true,
           "signature": "items?: HeldItems;",
           "doc": "手里拿的东西（右手是主手）；拿着东西的那只手按游戏的 ITEM 姿势往前抬 18°（加在 pose.parts 上）"
+        },
+        {
+          "name": "bend",
+          "kind": "property",
+          "optional": true,
+          "signature": "bend?: boolean;",
+          "doc": "给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样"
         }
       ]
     },
@@ -901,6 +1028,13 @@
           "doc": "手里拿的东西（右手是主手），放法照游戏的 ItemInHandLayer：人形的怪（僵尸、骷髅、猪灵几家、僵尸村民）和灾厄村民一家；\n手臂姿势照各自的渲染器（僵尸照旧平举；骷髅 aggressive 时主手拿弓就端弓，控制量 bow 跟着手里的物品，pose.controls 写了以写的为准；\n灾厄村民、猪灵的手势仍用 armPose）。卫道士只在 armPose 不是交叉时、唤魔者只在施法时、幻术师只在施法或拉弓时画手里的东西（同游戏）。\n狐狸、海豚叼在嘴里，熊猫坐着时抱在爪子里（只认 mainHand，按物品掉在地上的样子画）。别的实体不认这一项（记一条警告）"
         },
         {
+          "name": "bend",
+          "kind": "property",
+          "optional": true,
+          "signature": "bend?: boolean;",
+          "doc": "给四肢加上肘和膝盖（pose.bends）：只有人形的（有 right_arm、left_arm、right_leg、left_leg）能用，别的记一条警告"
+        },
+        {
           "name": "pose",
           "kind": "property",
           "optional": true,
@@ -946,6 +1080,20 @@
           "optional": true,
           "signature": "hurt?: number;",
           "doc": "受伤的红色（0–1）"
+        },
+        {
+          "name": "bends",
+          "kind": "property",
+          "optional": true,
+          "signature": "bends?: LimbBends;",
+          "doc": "弯肘、弯膝，同 PlayerPose.bends（创建时要写 bend: true）"
+        },
+        {
+          "name": "grip",
+          "kind": "property",
+          "optional": true,
+          "signature": "grip?: HeldGrip;",
+          "doc": "手里的东西的微调，同 PlayerPose.grip（叼在嘴里、抱在爪子里的不认）"
         }
       ]
     },
