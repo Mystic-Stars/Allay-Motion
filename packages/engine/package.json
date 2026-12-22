@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./frames": "./src/frames.ts"
+    "./frames": "./src/frames.ts",
+    "./shaders": "./src/shaders/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"
