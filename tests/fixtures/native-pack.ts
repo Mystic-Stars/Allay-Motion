@@ -1,0 +1,77 @@
+// 原创光影夹具，用到只有独立 OpenGL 进程才有的功能。每个结果只在功能真的生效时才是满值：
+// 红 = 计算着色器从可读写缓冲里数出的方块像素数正确；绿 = 三维查找表贴图取到指定的一格；蓝 = 计算着色器写进可读写图像的值读得回来。
+// 没有几何着色器时方块是黑的，计数因此为零。
+import type { LoadRequest } from '../../packages/template-sdk/src';
+
+type FixtureShader = NonNullable<LoadRequest['shader']>;
+const post = `#version 330 compatibility
+out vec2 coord;
+void main(){ coord = gl_MultiTexCoord0.xy; gl_Position = ftransform(); }`;
+
+export function nativeFixture(): FixtureShader & { data: NonNullable<FixtureShader['data']> } {
+  const lut = new Uint8Array(2 * 2 * 2 * 4);
+  lut.set([0, 255, 0, 255], (1 + 0 * 2 + 1 * 4) * 4);
+  return {
+    settings: { enabled: true, packId: 'b'.repeat(64), name: 'Counter', options: {}, worldTime: { start: 6000, speed: 0 } },
+    data: {
+      mcVersion: 12001, textures: { 'lut.dat': lut }, files: {
+        'shaders.properties': `image.cells = cellSampler RED_INTEGER R32UI UNSIGNED_INT true false 4 4 4
+bufferObject.0 = 16
+texture.composite.colortex5 = lut.dat TEXTURE_3D RGBA8 2 2 2 RGBA UNSIGNED_BYTE`,
+        'begin.csh': `#version 460 compatibility
+layout(local_size_x = 1) in;
+const ivec3 workGroups = ivec3(1, 1, 1);
+layout(std430, binding = 0) buffer Counter { uint total; };
+void main(){ total = 0u; }`,
+        // colortex0 每帧清成雾的颜色，所以方块画进清成黑色的 colortex2
+        'gbuffers_terrain.vsh': `#version 330 compatibility
+void main(){ gl_Position = ftransform(); }`,
+        'gbuffers_terrain.gsh': `#version 330 compatibility
+layout(triangles) in;
+layout(triangle_strip, max_vertices = 3) out;
+out float lit;
+void main(){ for (int i = 0; i < 3; i++) { gl_Position = gl_in[i].gl_Position; lit = 1.0; EmitVertex(); } EndPrimitive(); }`,
+        // max(整数, 小数) 在桌面 GLSL 里合法，有的驱动却报重载不明确
+        'gbuffers_terrain.fsh': `#version 330 compatibility
+in float lit;
+/* RENDERTARGETS: 2 */
+layout(location = 0) out vec4 color;
+void main(){ color = vec4(lit * max(1, 0.5), 0.0, 0.0, 1.0); }`,
+        'composite.csh': `#version 460 compatibility
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+layout(std430, binding = 0) buffer Counter { uint total; };
+layout(r32ui) uniform uimage3D cells;
+uniform sampler2D colortex2;
+uniform float viewWidth, viewHeight;
+void main(){
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (p.x < int(viewWidth) && p.y < int(viewHeight) && texelFetch(colortex2, p, 0).r > 0.5) atomicAdd(total, 1u);
+  if (p == ivec2(0)) imageStore(cells, ivec3(1, 2, 3), uvec4(7u));
+}`,
+        'composite.vsh': post,
+        'composite.fsh': `#version 460 compatibility
+in vec2 coord;
+layout(std430, binding = 0) buffer Counter { uint total; };
+uniform usampler3D cellSampler;
+uniform sampler3D colortex5;
+uniform float viewWidth, viewHeight;
+/* RENDERTARGETS: 0 */
+layout(location = 0) out vec4 color;
+void main(){
+  float share = float(total) / (viewWidth * viewHeight);
+  color = vec4(abs(share - 0.5) < 0.02 ? 1.0 : 0.0, texelFetch(colortex5, ivec3(1, 0, 1), 0).g, texelFetch(cellSampler, ivec3(1, 2, 3), 0).r == 7u ? 1.0 : 0.0, 1.0);
+}`,
+      },
+    },
+  };
+}
+/** 左半个画面是一块世界方块 */
+export const nativeTemplate = `export default { setup(ctx) {
+  const T=ctx.THREE;
+  const plane = new T.Mesh(new T.PlaneGeometry(ctx.stage.width/2,ctx.stage.height), new T.MeshBasicMaterial({color:0xffffff}));
+  plane.position.x = -ctx.stage.width/4;
+  ctx.setShaderLayer(plane,'terrain','minecraft:stone');
+  ctx.scene.add(plane);
+  return {duration:1,update(){}};
+}}`;
