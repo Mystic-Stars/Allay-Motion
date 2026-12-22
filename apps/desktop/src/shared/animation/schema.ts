@@ -407,7 +407,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     kind: z.enum(LIGHT_KINDS).default('point'),
     color: bindable(hex).default('#FFFFFF'),
     colorTo: hex.optional(),
-    /** 环境光不投影子。一个场景里最多一盏平行光、四盏点光源投影子 */
+    /** 环境光不投影子。一个场景里最多一盏平行光投影子；点光源不限，同一刻引擎取离镜头最近的 4 盏 */
     castShadow: z.boolean().default(false),
     /** 影子画到离镜头多远（设计单位）：越远影子的边越粗 */
     shadowDistance: finite.min(100).max(100_000).default(4000),
