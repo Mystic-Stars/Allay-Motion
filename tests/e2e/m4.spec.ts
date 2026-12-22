@@ -219,6 +219,31 @@ async function overflowing(page: Page): Promise<string[]> {
 const RAW_KEY = /\b(?:topbar|gallery|templates|preview|transport|params|export|resources|settings|command|editor|project|output|common|shortcuts|layout|anim)\.[a-zA-Z][\w.-]*\b/;
 
 for (const language of ['zh-CN', 'en'] as const) {
+  test(`T-UI-4 ${language}：顶栏在各种窗口宽度下，工程名都不叠在两侧的按钮上`, async () => {
+    const ctx = await start({ language });
+    const { app, page } = ctx;
+    try {
+      for (const width of [1120, 1280, 1600]) {
+        await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 700), width);
+        await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+        const overlap = await page.evaluate(() => {
+          const bar = document.querySelector('[data-testid="topbar"]')!;
+          const name = bar.querySelector('[data-testid="project-name"]')!.getBoundingClientRect();
+          return [...bar.querySelectorAll('button')].filter((b) => {
+            const r = b.getBoundingClientRect();
+            return r.width > 0 && r.left < name.right && r.right > name.left;
+          }).map((b) => b.textContent);
+        });
+        expect(overlap, `${width} px`).toEqual([]);
+        await expect(page.getByTestId('project-name')).toBeInViewport({ ratio: 1 });
+      }
+    } finally {
+      await stop(ctx);
+    }
+  });
+}
+
+for (const language of ['zh-CN', 'en'] as const) {
   test(`T-UI-4 ${language}：最小窗口下没有缺失的文案键，没有文字溢出`, async () => {
     const ctx = await start({ language });
     const { app, page } = ctx;
