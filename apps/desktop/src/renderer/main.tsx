@@ -5,7 +5,8 @@ import './app.css';
 import { App } from './app/App';
 import { installGlobalErrorLogging } from './app/diagnostics';
 import { ErrorBoundary } from './app/ErrorBoundary';
-import { hasWebGL2, NoWebGL } from './app/NoWebGL';
+import { waitForWebGL2 } from '@allay/engine/webgl-ready';
+import { NoWebGL } from './app/NoWebGL';
 import { registerCore } from './app/core';
 import { applyThemeToDocument } from './app/useThemeSync';
 import { initI18n, resolveLanguage, setSystemLocale } from './i18n';
@@ -54,7 +55,8 @@ async function bootstrap(): Promise<void> {
   document.documentElement.lang = language;
 
   // 模板列表与默认模板（内置的旗舰模板）。预览引擎等 projectStore 里有了模板再装载
-  const webgl2 = hasWebGL2();
+  // GPU 进程正在重启时会暂时取不到，隔一会儿再试；试完仍没有才显示说明页
+  const webgl2 = await waitForWebGL2();
   const initial = webgl2 ? loadInitialTemplate(language).catch((error: unknown) => console.error('[templates] initial load failed', error)) : Promise.resolve();
 
   // 设置可能在别处被改（以后的设置对话框、测试），以主进程推来的为准

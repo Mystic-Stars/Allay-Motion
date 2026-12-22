@@ -158,6 +158,58 @@ test('M8 关于页：非官方声明、悦灵图像的来源、FFmpeg 的来源�
   }
 });
 
+/** 让页面主线程取不到 WebGL2（和 GPU 进程正在重启时一样，getContext 返回 null），直到 sessionStorage 里的时刻过去 */
+async function blockWebGL2(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const real = OffscreenCanvas.prototype.getContext as (this: OffscreenCanvas, ...args: unknown[]) => unknown;
+    const until = sessionStorage.getItem('webgl-back') === 'after-start' ? performance.now() + 600 : Infinity;
+    const blocked = () => sessionStorage.getItem('webgl-back') !== 'yes' && performance.now() < until;
+    OffscreenCanvas.prototype.getContext = function (this: OffscreenCanvas, ...args: unknown[]) {
+      if (args[0] === 'webgl2' && blocked()) {
+        sessionStorage.setItem('webgl-denied', 'yes');
+        return null;
+      }
+      return real.apply(this, args);
+    } as typeof OffscreenCanvas.prototype.getContext;
+  });
+}
+
+test('M8 启动时 WebGL2 暂时取不到：隔一会儿再试，照常进入界面', async () => {
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await blockWebGL2(page);
+    await page.evaluate(() => sessionStorage.setItem('webgl-back', 'after-start'));
+    await page.reload();
+    await expect(page.getByTestId('topbar')).toBeVisible();
+    await expect(page.getByTestId('no-webgl')).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('webgl-denied')), '确实拦过').toBe('yes');
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('M8 WebGL2 一直取不到：说明页上可以重试，恢复后重试就进入界面', async () => {
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await blockWebGL2(page);
+    await page.reload();
+    await expect(page.getByTestId('no-webgl')).toBeVisible();
+    await page.getByTestId('no-webgl-retry').click();
+    await expect(page.getByTestId('no-webgl-retry')).toBeDisabled();
+    await expect(page.getByTestId('no-webgl-retry-result')).toHaveText(/\S/);
+    await expect(page.getByTestId('no-webgl-retry')).toBeEnabled();
+    await page.evaluate(() => sessionStorage.setItem('webgl-back', 'yes'));
+    await page.getByTestId('no-webgl-retry').click();
+    await expect(page.getByTestId('topbar')).toBeVisible();
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('M8 WebGL2 不可用：显示说明页和诊断信息，不白屏', async () => {
   const dir = makeUserDataDir();
   const { app, page } = await launchApp(dir, { ALLAY_E2E_NO_WEBGL: '1' }, { waitFor: '[data-testid="no-webgl"]' });

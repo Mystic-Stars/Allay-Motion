@@ -17,6 +17,8 @@ export interface PreviewViewportProps {
   /** 画布的 CSS 尺寸 */
   width: number;
   height: number;
+  /** 画面左边留的空（px），缺省 PREVIEW_INSET.left；左下角浮着东西时调大，让画面避开它 */
+  insetLeft?: number;
   stageRef: Ref<HTMLDivElement>;
   stageLabel: string;
   /** 左上的标题 */
@@ -44,7 +46,7 @@ function Guides() {
 }
 
 export const PreviewViewport = forwardRef(function PreviewViewport(
-  { background, solidColor, guides, width, height, stageRef, stageLabel, title, info, toolbar, children, label, scrollable }: PreviewViewportProps,
+  { background, solidColor, guides, width, height, insetLeft = PREVIEW_INSET.left, stageRef, stageLabel, title, info, toolbar, children, label, scrollable }: PreviewViewportProps,
   ref: Ref<HTMLElement>,
 ) {
   return (
@@ -53,7 +55,7 @@ export const PreviewViewport = forwardRef(function PreviewViewport(
       {info && <div className="absolute top-3 right-3.5 z-20 text-xs text-fg-subtle">{info}</div>}
       <div
         className={cn('flex min-h-0 flex-1', scrollable ? 'overflow-auto' : 'items-center justify-center overflow-hidden')}
-        style={{ padding: `${PREVIEW_INSET.top}px ${PREVIEW_INSET.right}px ${PREVIEW_INSET.bottom}px ${PREVIEW_INSET.left}px` }}
+        style={{ padding: `${PREVIEW_INSET.top}px ${PREVIEW_INSET.right}px ${PREVIEW_INSET.bottom}px ${insetLeft}px` }}
       >
         <div className={cn('relative shrink-0 overflow-hidden rounded-[2px]', scrollable && 'm-auto')} style={{ width, height }} data-testid="preview-frame" data-background={background}>
           <div className={cn('absolute inset-0', background === 'checker' && 'preview-checker')} style={background === 'solid' ? { background: solidColor } : undefined} aria-hidden="true" />
