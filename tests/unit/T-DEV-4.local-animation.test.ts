@@ -247,6 +247,53 @@ describe('T-DEV-4 读写当前动画', () => {
     }
   });
 
+  it('三维内容能读能写：场景、结构、灯光、方块状态；格式是第 3 版，旧版文档照收，放错地方时指到字段', async () => {
+    const mine = `user:${'3'.repeat(32)}`;
+    open('Local', { layers: [{ id: 'town', name: 'T', type: 'structure', structure: mine, size: 80, props: {} }] } as unknown as Partial<AnimationDoc>);
+    await grant();
+    expect(JSON.stringify(await get())).not.toContain(mine);
+    expect(await edit([
+      { op: 'add', layer: { id: 's', type: 'group', composite: true, scene3d: true } },
+      { op: 'update', id: 'town', fields: { parent: 's' } },
+      { op: 'add', layer: { type: 'structure', structure: 'minecraft:igloo/top', parent: 's', props: { emission: 1 } } },
+      { op: 'add', layer: { type: 'structure', structure: 'local:structure-1', parent: 's' } },
+      { op: 'add', layer: { id: 'lamp', type: 'block', block: 'minecraft:furnace', state: { facing: 'north', lit: 'true' }, parent: 's' } },
+      { op: 'add', layer: { id: 'sun', type: 'light', kind: 'directional', castShadow: true, parent: 's', props: { rotX: 40 } } },
+      { op: 'setKey', id: 'sun', prop: 'intensity', t: 0, v: 0 }, { op: 'setKey', id: 'sun', prop: 'intensity', t: 1, v: 2 },
+      { op: 'update', id: 'sun', fields: { color: '#FFD0A0', shadowDistance: 2000 } },
+    ])).toMatchObject({ ids: ['s', 'structure-1', 'structure-2', 'lamp', 'sun'] });
+    const at = (id: string) => doc().layers.find((l) => l.id === id);
+    expect(doc().formatVersion).toBe(3);
+    expect(at('s')).toMatchObject({ scene3d: true });
+    expect(at('town')).toMatchObject({ structure: mine, parent: 's' });
+    expect(at('structure-2')).toMatchObject({ structure: mine });
+    expect(at('lamp')).toMatchObject({ state: { facing: 'north', lit: 'true' } });
+    expect(at('sun')).toMatchObject({ kind: 'directional', castShadow: true, color: '#FFD0A0', shadowDistance: 2000, props: { rotX: 40, intensity: { keys: [{ t: 0, v: 0 }, { t: 1, v: 2 }] } } });
+    // 整份读出、整份写回，改顶层字段，三维内容都不变
+    const layers = structuredClone(doc().layers);
+    const { animation, revision } = await get();
+    expect(await invoke({ name: 'set_animation', args: { revision, animation: { ...animation, name: 'Again' } as never } })).toHaveProperty('revision');
+    expect(await invoke({ name: 'update_animation', args: { revision: project().revision, changes: { params: [{ key: 'build', label: 'Build', type: 'structure', default: 'local:structure-1' }] } } } as Action)).toHaveProperty('revision');
+    expect(doc()).toMatchObject({ name: 'Again', params: [{ default: mine }] });
+    expect(doc().layers).toEqual(layers);
+    const before = doc();
+    for (const [operation, path] of [
+      [{ op: 'add', layer: { type: 'light', kind: 'point' } }, 'layers.6.parent'],
+      [{ op: 'add', layer: { type: 'text', text: 'x', parent: 's' } }, 'layers.6.parent'],
+      [{ op: 'add', layer: { type: 'light', kind: 'directional', castShadow: true, parent: 's' } }, 'layers.6.castShadow'],
+      [{ op: 'update', id: 'town', fields: { structure: mine } }, 'operations.0.fields.structure'],
+      [{ op: 'update', id: 'town', fields: { structure: '../secret.nbt' } }, 'operations.0.fields.structure'],
+      [{ op: 'update', id: 'lamp', fields: { state: { facing: 1 } } }, 'operations.0.fields.state.facing'],
+    ] as const) expect(await edit([operation]), JSON.stringify(operation)).toMatchObject({ error: 'invalid', issues: [{ path }] });
+    expect(doc()).toBe(before);
+    expect(await edit([{ op: 'update', id: 'lamp', fields: { state: null } }])).toHaveProperty('revision');
+    expect(at('lamp')).not.toHaveProperty('state');
+    // 第 2 版的文档先迁移再写入
+    const old = await get();
+    expect(await invoke({ name: 'set_animation', args: { revision: old.revision, animation: { ...newAnimationDoc('Old', undefined, { blank: true }), formatVersion: 2 } as never } })).toHaveProperty('revision');
+    expect(doc()).toMatchObject({ name: 'Old', formatVersion: 3 });
+  });
+
   it('用户正在拖动或代码没改完时返回 busy，不丢用户的输入，也不转发没改完的文本', async () => {
     open();
     await grant();
@@ -323,6 +370,18 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(first.items).toHaveLength(2);
     expect(second.items[0]).not.toEqual(first.items[0]);
     expect(page.parse(await list({ kind: 'easing', query: 'hold' })).items).toEqual([{ id: 'hold' }]);
+  });
+
+  it('结构目录只有游戏里的，不带用户自己的结构和名字', async () => {
+    open();
+    await grant();
+    vi.stubGlobal('window', { allay: { structures: { list: async () => ({ vanilla: { available: true, gameVersion: '1', ids: ['minecraft:igloo/top', 'minecraft:village/plains/houses/plains_small_house_1'] }, user: [{ id: `user:${'4'.repeat(32)}`, name: 'My town' }] }) } } });
+    try {
+      expect(await invoke({ name: 'list_assets', args: { kind: 'structure' } })).toEqual({ total: 2, offset: 0, items: [{ id: 'minecraft:igloo/top' }, { id: 'minecraft:village/plains/houses/plains_small_house_1' }] });
+      expect(await invoke({ name: 'list_assets', args: { kind: 'structure', query: 'plains house' } })).toMatchObject({ total: 1 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('仅返回本次任务的进度，撤权只取消本连接的导出', async () => {
