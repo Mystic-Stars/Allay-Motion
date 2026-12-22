@@ -69,7 +69,7 @@ describe('T-AST-SHADER 本机光影包', () => {
       const all = { ...packFiles(), 'shaders/lut.dat': new Uint8Array(3000) };
       if (files) writeZip(join(shaderpacks, name), toEntries(all)); else writeFiles(join(shaderpacks, name), all);
     }
-    const small = service({ pngBytes: 2000 });
+    const small = service({ pngBytes: 2000, dataBytes: 2000 });
     for (const pack of await small.list()) {
       expect(pack.error).toBeUndefined();
       expect((await small.read(pack.id))!.textures['lut.dat']).toBeUndefined();
