@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { animationFormat, FORMAT_LAYER_TYPES } from '../../apps/desktop/src/shared/animation/format';
 import { LocalRefs } from '../../apps/desktop/src/shared/animation/local-refs';
-import { ANIM_PROPS, LAYER_TYPES } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocShape, ANIM_PROPS, LAYER_TYPES, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+
+/** schema 不认识的位置一律按引用处理 */
+const Unknown = z.unknown();
 
 describe('T-DEV-4 动画格式说明与本机引用', () => {
   it('格式说明从 schema 生成：每种图层、每个属性都在，单份不超过连接的上限', () => {
@@ -14,17 +18,50 @@ describe('T-DEV-4 动画格式说明与本机引用', () => {
       expect(schema.length).toBeLessThan(200_000);
     }
     expect(overview.length).toBeLessThan(200_000);
+    expect(animationFormat()).toHaveProperty('document.properties.layers.maxItems');
     expect(animationFormat('nope')).toBeNull();
+  });
+
+  it('普通文字写着占位或本机引用的样子也原样进出，占位写进文字不会变成真实编号', () => {
+    const refs = new LocalRefs();
+    const image = 'file:3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const text = 'local:image-1';
+    const doc = AnimationDocShape.parse({
+      ...newAnimationDoc(text, undefined, { blank: true }),
+      layers: [
+        { id: 'pic', name: text, type: 'image', image, width: 1, height: 1, props: {} },
+        { id: 'txt', name: image, type: 'text', text, props: {} },
+        { id: 'bound', name: 'B', type: 'text', text: { $param: 'title' }, props: {} },
+      ],
+      markers: [{ id: 'm', t: 0, label: text }],
+      params: [
+        { key: 'title', label: { en: text }, group: text, type: 'text', default: text },
+        { key: 'pic', label: text, type: 'texture', default: 'asset:logo.png' },
+      ],
+    });
+    const hidden = refs.hide(doc, AnimationDocShape);
+    expect(hidden).toEqual({ ...doc, layers: [{ ...doc.layers[0], image: text }, doc.layers[1], doc.layers[2]], params: [doc.params[0], { ...doc.params[1], default: 'local:image-2' }] });
+    expect(refs.restore(hidden, AnimationDocShape)).toEqual({ value: doc, issues: [] });
+  });
+
+  it('按 schema 判断，不写死图层类型；用户的编号恰好长得像占位时也能还原', () => {
+    const refs = new LocalRefs();
+    const Ref = z.string().refine((v) => v.includes(':'));
+    const Future = z.object({ items: z.array(z.discriminatedUnion('type', [z.object({ type: z.literal('a'), v: Ref }), z.object({ type: z.literal('b'), v: z.string().optional() })])) });
+    const value = { items: [{ type: 'a', v: 'local:image-7' }, { type: 'b', v: 'local:image-7' }] };
+    const hidden = refs.hide(value, Future);
+    expect(hidden).toEqual({ items: [{ type: 'a', v: 'local:id-1' }, { type: 'b', v: 'local:image-7' }] });
+    expect(refs.restore(hidden, Future)).toEqual({ value, issues: [] });
   });
 
   it('任何位置的本机引用都换成占位，同一个值同一个占位，还原后和原来一样', () => {
     const refs = new LocalRefs();
     const skin = 'b'.repeat(64);
     const doc = { a: [{ skin: { source: 'user', id: skin } }], sounds: [{ sound: 'allay_user:imported.x' }, { sound: 'minecraft:ui.button.click' }], image: 'asset:x.png', again: skin, n: 1, none: null };
-    const hidden = refs.hide(doc);
+    const hidden = refs.hide(doc, Unknown);
     expect(hidden).toEqual({ a: [{ skin: { source: 'user', id: 'local:media-1' } }], sounds: [{ sound: 'local:sound-1' }, { sound: 'minecraft:ui.button.click' }], image: 'local:image-1', again: 'local:media-1', n: 1, none: null });
-    expect(refs.restore(hidden)).toEqual({ value: doc, issues: [] });
-    expect(refs.restore({ x: ['local:media-2'] }).issues).toMatchObject([{ path: 'x.0' }]);
-    expect(new LocalRefs().restore(hidden).issues).toHaveLength(4);
+    expect(refs.restore(hidden, Unknown)).toEqual({ value: doc, issues: [] });
+    expect(refs.restore({ x: ['local:media-2'] }, Unknown).issues).toMatchObject([{ path: 'x.0' }]);
+    expect(new LocalRefs().restore(hidden, Unknown).issues).toHaveLength(4);
   });
 });
