@@ -273,7 +273,7 @@ test('T-ANIM-3D-11 布置灯光、画面开关、对焦目标、曝光关键帧�
     await dispatch(page, 'animUpdateLayer', { layer: box, fields: { name: 'Box', size: 300 } });
     await page.getByTestId('anim-layer').filter({ hasText: /三维场景|3D scene/i }).first().click();
     await ready(page);
-    const plain = await hash(page, 0);
+    const plain = await hash(page, 0.9);
     await expect(page.getByTestId('anim-look')).not.toBeChecked();
 
     // 预设：四盏灯，画面处理打开
@@ -344,7 +344,7 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     await dispatch(page, 'animUpdateLayer', { layer: hero, fields: { size: 100, items: { mainHand: { id: 'minecraft:iron_sword' } } } });
     const layer = async () => (await doc(page)).layers.find((l) => l.id === hero)!;
     await ready(page);
-    const plain = await hash(page, 0);
+    const plain = await hash(page, 0.9);
 
     // 落地：Y 变成站在结构表面上的值，一步撤销
     const y0 = (await layer()).props.y;
@@ -372,7 +372,7 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'mainHandScale', t: 0, v: 1 });
     await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'mainHandScale', t: 1, v: 1.6 });
     await ready(page);
-    expect(await hash(page, 0)).not.toBe(plain);
+    expect(await hash(page, 0.9)).not.toBe(plain);
     await page.screenshot({ path: test.info().outputPath('scene-pose.png') });
 
     // 镜头：打开跟随时键上的位置换算成相对目标的
