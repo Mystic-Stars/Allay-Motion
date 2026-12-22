@@ -94,7 +94,10 @@
       "shake": "晃动幅度",
       "point": "镜头 · {{time}}",
       "showPath": "显示三维路径",
-      "path": "镜头路径"
+      "path": "镜头路径",
+      "follow": "跟着目标走",
+      "aim": "对准程度",
+      "targetOffset": "看向偏移 {{axis}}"
     },
     "quick": {
       "link": "联动手柄",
@@ -264,7 +267,8 @@
       "enterComposition": "进入子合成",
       "exitComposition": "返回上一级合成",
       "addScene": "添加三维场景",
-      "scenePreset": "布置灯光"
+      "scenePreset": "布置灯光",
+      "ground": "落到地面"
     },
     "history": {
       "new": "新建动画",
@@ -281,7 +285,8 @@
       "hint": "点哪一步就回到那一步，之后还能重做回来。",
       "start": "开始",
       "byAgent": "助手",
-      "scenePreset": "布置灯光"
+      "scenePreset": "布置灯光",
+      "ground": "落到地面"
     },
     "errors": {
       "invalidEdit": "这个修改不合规，没有生效：{{reason}}",
@@ -512,7 +517,13 @@
         "turtle_scute": "海龟壳",
         "elytra": "鞘翅",
         "item": "头戴物品"
-      }
+      },
+      "tune": "微调{{label}}",
+      "ground": "落地",
+      "groundNow": "当前帧",
+      "groundPath": "沿途",
+      "groundHint": "把脚放到下面的结构表面上",
+      "groundPathHint": "整段路都贴着结构表面走，会改写 Y 的关键帧"
     },
     "propNames": {
       "headX": "头部 X",
@@ -548,7 +559,11 @@
       "shadow": "投影",
       "emission": "自发光",
       "intensity": "亮度",
-      "colorMix": "颜色过渡"
+      "colorMix": "颜色过渡",
+      "rightElbow": "右肘弯曲",
+      "leftElbow": "左肘弯曲",
+      "rightKnee": "右膝弯曲",
+      "leftKnee": "左膝弯曲"
     },
     "timeline": {
       "region": "动画时间轴",
@@ -828,7 +843,8 @@
           "blocky": "方块云"
         },
         "hint": "太阳的方向和颜色跟着投影子的平行光。浓淡、曝光这些在“属性”里调，可以打关键帧。"
-      }
+      },
+      "noGround": "脚下没有结构，或者角色、结构是歪着放的。"
     }
   },
   "cover": {

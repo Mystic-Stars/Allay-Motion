@@ -94,7 +94,10 @@
       "shake": "Shake",
       "point": "Camera at {{time}}",
       "showPath": "Show 3D path",
-      "path": "Camera path"
+      "path": "Camera path",
+      "follow": "Follow target",
+      "aim": "Aim amount",
+      "targetOffset": "Look offset {{axis}}"
     },
     "quick": {
       "link": "Link handles",
@@ -265,7 +268,8 @@
       "enterComposition": "Open composition",
       "exitComposition": "Go to parent composition",
       "addScene": "Add 3D scene",
-      "scenePreset": "Set up scene lighting"
+      "scenePreset": "Set up scene lighting",
+      "ground": "Put on ground"
     },
     "history": {
       "new": "New animation",
@@ -282,7 +286,8 @@
       "hint": "Click a step to go back to it; you can still redo afterwards.",
       "start": "Start",
       "byAgent": "Assistant",
-      "scenePreset": "Set up lighting"
+      "scenePreset": "Set up lighting",
+      "ground": "Put on ground"
     },
     "errors": {
       "invalidEdit": "That change isn't valid and wasn't applied: {{reason}}",
@@ -514,7 +519,13 @@
         "turtle_scute": "Turtle shell",
         "elytra": "Elytra",
         "item": "Head item"
-      }
+      },
+      "tune": "Adjust {{label}}",
+      "ground": "Ground",
+      "groundNow": "This frame",
+      "groundPath": "Whole path",
+      "groundHint": "Put the feet on the structure below",
+      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
     },
     "propNames": {
       "headX": "Head X",
@@ -550,7 +561,11 @@
       "shadow": "Drop shadow",
       "emission": "Emission",
       "intensity": "Intensity",
-      "colorMix": "Color mix"
+      "colorMix": "Color mix",
+      "rightElbow": "Right elbow",
+      "leftElbow": "Left elbow",
+      "rightKnee": "Right knee",
+      "leftKnee": "Left knee"
     },
     "timeline": {
       "region": "Animation timeline",
@@ -836,7 +851,8 @@
           "blocky": "Blocky"
         },
         "hint": "The sun follows the shadow-casting directional light. Amounts and exposure are under Properties and can be keyframed."
-      }
+      },
+      "noGround": "There is no structure under the feet, or the character or structure is tilted."
     }
   },
   "cover": {

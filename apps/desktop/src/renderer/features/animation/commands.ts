@@ -15,7 +15,7 @@ import { resolveDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
-import { clearHistory, projectRevision, RevisionConflictError, useProjectStore } from '../../stores/projectStore';
+import { clearHistory, projectRevision, RevisionConflictError, useProjectStore, withOrigin } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { easeEval } from './easeEval';
@@ -25,6 +25,8 @@ import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
+import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
+import { loadStructureForEngine } from '../../engine-host/structure-client';
 import { useAnimationUi } from './uiState';
 import { codeWindowAvailable, editCode, openCodeWindow, openExternal } from './codeWindow';
 
@@ -141,6 +143,38 @@ export function applyPreset(preset: ScenePreset, { scene, look = true }: { scene
   if (!next || !replaceDoc(next)) return null;
   useAnimationUi.getState().select({ layer: id, key: null });
   return id;
+}
+
+/**
+ * 把角色放到脚下的结构表面上（12.10）。path 为真时给整段路（自己的显示区间）都写上 y 的关键帧，否则只改当前时刻。
+ * 结构要先读进来，所以是异步的：读的时候动画改过就不写。返回写了几个值，放不上去时为 null
+ */
+export async function groundRole(layer: string, path = false): Promise<number | null> {
+  const before = currentAnimation()?.doc;
+  if (!before) return null;
+  const doc = resolveDoc(before);
+  const role = doc.layers.find((l) => l.id === layer);
+  const loaded = new Map<string, GroundStructure>();
+  for (const s of groundStructures(doc, layer)) {
+    const structure = await loadStructureForEngine(s.structure);
+    if (structure) loaded.set(s.layer, structure);
+  }
+  if (!role || currentAnimation()?.doc !== before) return null;
+  const at = editTime();
+  const keys = path ? groundPath(doc, layer, Math.max(0, role.from ?? 0), Math.min(editDuration(before), role.to ?? Infinity), easeEval, loaded) : null;
+  const y = path ? null : groundY(doc, layer, at, easeEval, loaded);
+  if (!keys && y === null) {
+    notify('error', t('anim.scene3d.noGround'));
+    return null;
+  }
+  const ok = withOrigin({ labelKey: 'anim.history.ground', source: 'command' }, () =>
+    keys ? editDoc((next) => {
+      const l = next.layers.find((x) => x.id === layer);
+      if (!l) return;
+      l.props.y = keys.length > 1 && keys.some((k) => k.v !== keys[0]!.v) ? { keys } : keys[0]!.v;
+      if (l.links) delete l.links.y;
+    }) : setProp(layer, 'y', Math.round(y! * 100) / 100, at));
+  return ok ? (keys?.length ?? 1) : null;
 }
 
 function layerIndex(id: string): number {
@@ -278,6 +312,18 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ preset: z.enum(SCENE_PRESETS), scene: LayerIdInput.optional(), look: z.boolean().optional() }),
     output: z.string().nullable(),
     run: ({ preset, ...options }) => applyPreset(preset, options),
+  }),
+  defineCommand({
+    id: 'animGroundLayer',
+    titleKey: 'anim.commands.ground',
+    effect: 'write',
+    undoLabelKey: 'anim.history.ground',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // path 缺省 false：只改当前时刻；true 时整段路都贴着地面走
+    input: z.strictObject({ layer: LayerIdInput, path: z.boolean().optional() }),
+    output: z.number().nullable(),
+    run: ({ layer, path }) => groundRole(layer, path),
   }),
   defineCommand({
     id: 'animRemoveLayer',

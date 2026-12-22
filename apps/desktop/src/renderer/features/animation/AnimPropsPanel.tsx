@@ -7,7 +7,7 @@
 // 改它就是改参数的默认值（转成模板后模板用户在属性面板里改）。
 // 界面显示的都是解析过参数的值（resolve.ts），修改写回文档里的原样位置。控件和排版沿用属性面板，不另起样式。
 import { CreatureFields, PoseFields, GearFields } from './RoleFields';
-import { ROTATIONS, isRoleProp } from '../../../shared/animation/roles';
+import { BENDS, GRIPS, ROTATIONS, isGrip, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { CameraFields } from './CameraFields';
 import { TimeField } from './TimeField';
 import { Button } from '@allay/ui/components/button';
@@ -60,7 +60,7 @@ import { useAnimationUi } from './uiState';
 import { useCodeWindow } from './codeWindow';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
-import { propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
+import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields } from './CompositionFields';
 import { MaskSection } from './MaskSection';
 import { LinkFields } from './LinkFields';
@@ -69,6 +69,8 @@ import { blockPatch, formatStateProps, isScene, sceneOf } from '../../../shared/
 
 const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; max?: number }> = {
   ...Object.fromEntries(ROTATIONS.map((prop) => [prop, { step: 1, unit: '°' }])) as Record<typeof ROTATIONS[number], { step: number; unit: string }>,
+  ...Object.fromEntries(BENDS.map((prop) => [prop, { step: 1, unit: '°', min: 0, max: 150 }])) as Record<typeof BENDS[number], { step: number; unit: string; min: number; max: number }>,
+  ...Object.fromEntries(GRIPS.map((prop) => [prop, prop.endsWith('Scale') ? { step: 0.01, min: 0, max: 20 } : prop.includes('Rot') ? { step: 1, unit: '°' } : { step: 0.1 }])) as Record<typeof GRIPS[number], { step: number }>,
   stride: { step: 0.01, min: 0, max: 1 },
   x: { step: 1 },
   y: { step: 1 },
@@ -746,7 +748,7 @@ function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc; layer
   return (
     <>
       <Row
-        label={isRoleProp(prop) && prop !== 'stride' ? prop.slice(-1) : label}
+        label={isRotation(prop) ? prop.slice(-1) : isGrip(prop) ? gripLabel(t, prop) : label}
         testId={`anim-prop-${prop}`}
         lead={
           <button
@@ -977,8 +979,8 @@ export function AnimPropsPanel() {
             <div {...(layer.locked ? { inert: true } : {})} className={cn(layer.locked && 'opacity-60')} data-testid="anim-layer-editor">
               <LayerContent doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
               {(resolvedLayer.type === 'player' || resolvedLayer.type === 'entity') && <>
-                <PoseFields key={layer.id} layer={resolvedLayer} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
-                <GearFields layer={resolvedLayer} />
+                <PoseFields key={layer.id} layer={resolvedLayer} inScene={sceneOf(doc, layer.id) !== null} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
+                <GearFields key={`gear-${layer.id}`} layer={resolvedLayer} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
               </>}
               <Group id="transform" title={t('anim.props.transform')}>
                 {/* progress 只在图层有路径时有意义 */}
