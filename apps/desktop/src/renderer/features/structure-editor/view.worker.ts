@@ -1,6 +1,7 @@
 // 结构编辑器视口的 Worker（docs/structures.md 13.3）：只画编辑中的结构，不装载任何模板代码。
 // 和引擎 Worker 一样先删掉联网和存储相关的全局，再用 Comlink 暴露视口。
 import { removeNetworkGlobals, StructureView, type IconSheet, type ViewCamera, type ViewEdits, type Worn } from '@allay/engine';
+import { waitForWebGL2 } from '@allay/engine/webgl-ready';
 import type { CreativeStack } from '@allay/assets';
 import type { ResourceKind, ResourcePayload, SkinValue } from '@allay/template-sdk';
 import * as Comlink from 'comlink';
@@ -30,7 +31,10 @@ export interface StructureViewApi {
 }
 
 const api: StructureViewApi = {
-  init: (canvas, w, h, dpr, bg, resolve) => view.init(canvas, w, h, dpr, bg, resolve),
+  init: async (canvas, w, h, dpr, bg, resolve) => {
+    await waitForWebGL2();
+    view.init(canvas, w, h, dpr, bg, resolve);
+  },
   setStructure: (raw) => view.setStructure(raw),
   setCamera: (cam) => view.setCamera(cam),
   applyEdits: (edits) => view.applyEdits(edits),
