@@ -34,6 +34,7 @@ vi.mock('../../apps/desktop/src/renderer/engine-host/resource-client', () => ({ 
 
 const { dispatch, CommandError, registerCommand } = await import('../../apps/desktop/src/renderer/app/registry');
 const tasks = await import('../../apps/desktop/src/renderer/features/export/exportTasks');
+const { writesInFlight } = await import('../../apps/desktop/src/renderer/features/export/exportRunner');
 const { usePreviewStore } = await import('../../apps/desktop/src/renderer/stores/previewStore');
 const { useProjectStore } = await import('../../apps/desktop/src/renderer/stores/projectStore');
 const { useUiStore } = await import('../../apps/desktop/src/renderer/stores/uiStore');
@@ -181,5 +182,56 @@ describe('导出任务的命令', () => {
     expect(snap.error).toMatchObject({ code: 'template-failed', frame: 0 });
     expect(snap.error!.detail).toContain('boom');
     expect(calls.canceled).toEqual([JOB]);
+  });
+
+  it('T-EXP-PIPE 写某一帧失败：几帧同时在路上时，报的仍是最先失败的那一帧，进度停在它前面', async () => {
+    let n = 0;
+    let inFlight = 0;
+    let most = 0;
+    const api = (globalThis as unknown as { window: { allay: { export: { writeFrame: unknown } } } }).window.allay.export;
+    api.writeFrame = async () => {
+      const i = n++;
+      most = Math.max(most, ++inFlight);
+      // 后发的先回来，也不能抢在前面报
+      await new Promise((r) => setTimeout(r, i === 7 ? 20 : 1));
+      inFlight--;
+      if (i > 7) throw new Error('job is gone');
+      return i === 7 ? { ok: false, error: { code: 'disk-full', detail: 'full' } } : { ok: true };
+    };
+    const { taskId } = (await dispatch('exportTask.start')) as { taskId: string };
+    await waitFor(() => tasks.getExportTask(taskId)?.status === 'failed');
+    expect(tasks.getExportTask(taskId)).toMatchObject({ written: 7, error: { code: 'disk-full', frame: 7 } });
+    expect(most).toBe(3);
+  });
+
+  it('T-EXP-PIPE 后面的帧渲染出错时，前面还没回来的写若失败了，报的是写失败', async () => {
+    const api = (globalThis as unknown as { window: { allay: { export: { writeFrame: unknown } } } }).window.allay.export;
+    let n = 0;
+    const slowWrite = (failAt: number) => async () => {
+      const i = n++;
+      await new Promise((r) => setTimeout(r, 10));
+      return i === failAt ? { ok: false, error: { code: 'disk-full', detail: 'full' } } : { ok: true };
+    };
+    // 第 5 帧渲染出错，这时第 3、4 帧还在路上
+    engine.gate = async () => {
+      engine.fail = engine.frames === 5;
+    };
+    for (const [failAt, expected] of [
+      [4, { written: 4, error: { code: 'disk-full', frame: 4 } }],
+      [-1, { written: 5, error: { code: 'template-failed', frame: 5 } }],
+    ] as const) {
+      Object.assign(engine, { frames: 0, fail: false });
+      n = 0;
+      api.writeFrame = slowWrite(failAt);
+      const { taskId } = (await dispatch('exportTask.start')) as { taskId: string };
+      await waitFor(() => tasks.getExportTask(taskId)?.status === 'failed');
+      expect(tasks.getExportTask(taskId)).toMatchObject(expected);
+    }
+  });
+
+  it('T-EXP-PIPE 在路上的帧按内存封顶：4K 三帧，4096×4096 两帧', () => {
+    expect(writesInFlight(1920, 1080)).toBe(3);
+    expect(writesInFlight(3840, 2160)).toBe(3);
+    expect(writesInFlight(4096, 4096)).toBe(2);
   });
 });
