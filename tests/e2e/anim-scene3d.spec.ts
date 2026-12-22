@@ -317,3 +317,76 @@ test('T-ANIM-3D-11 布置灯光、画面开关、对焦目标、曝光关键帧�
     removeUserDataDir(dir);
   }
 });
+
+/** 存一块 5 × 2 × 5 的平台，返回结构的 id */
+const saveTown = (page: Page) => page.evaluate(async () => {
+  const [X, Y, Z] = [5, 2, 5];
+  const blocks = new Uint16Array(X * Y * Z).fill(1);
+  const r = await window.allay.structures.save({ name: 'E2E floor', size: [X, Y, Z], palette: ['minecraft:air', 'minecraft:stone'], blocks, order: null, dataVersion: null });
+  if (!r.ok) throw new Error(r.error);
+  return r.structure.id;
+});
+
+test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操作、撤销，乱序逐字节一致', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await ready(page);
+    const id = await saveTown(page);
+    await dispatch(page, 'animNew', { blank: true, duration: 1, output: { width: 320, height: 180, fps: 24 } });
+    const scene = (await dispatch(page, 'animAddScene', {})) as string;
+    const town = (await dispatch(page, 'animAddLayer', { type: 'structure', parent: scene })) as string;
+    await dispatch(page, 'animUpdateLayer', { layer: town, fields: { structure: id, size: 100, props: { y: -300 } } });
+    const hero = (await dispatch(page, 'animAddLayer', { type: 'player', parent: scene })) as string;
+    await dispatch(page, 'animUpdateLayer', { layer: hero, fields: { size: 100, items: { mainHand: 'minecraft:iron_sword' } } });
+    const layer = async () => (await doc(page)).layers.find((l) => l.id === hero)!;
+    await ready(page);
+    const plain = await hash(page, 0);
+
+    // 落地：Y 变成站在结构表面上的值，一步撤销
+    const y0 = (await layer()).props.y;
+    await page.getByTestId('anim-role-ground').click();
+    await expect.poll(async () => (await layer()).props.y).not.toEqual(y0);
+    const y = (await layer()).props.y as number;
+    // 脚（半身 100 以下）在结构底面 −300 以上整格或半格的地方
+    expect((y - 100 + 300) % 50).toBeCloseTo(0);
+    await dispatch(page, 'undo');
+    expect((await layer()).props.y).toEqual(y0);
+    await dispatch(page, 'redo');
+    await page.getByTestId('anim-role-ground-path').click();
+    await ready(page);
+    expect((await layer()).props.y).toBe(y);
+
+    // 弯肘：选右臂后出现，改成 90
+    await page.getByTestId('anim-role-joint').click();
+    await page.getByRole('option', { name: /右臂|Right arm/i }).click();
+    await expect(page.getByTestId('anim-prop-rightElbow')).toBeVisible();
+    await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'rightElbow', t: 0, v: 0 });
+    await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'rightElbow', t: 1, v: 110 });
+    // 微调：展开后有七条
+    await expect(page.getByTestId('anim-prop-mainHandScale')).toHaveCount(0);
+    await page.getByTestId('anim-role-mainHand-tune').click();
+    await expect(page.getByTestId('anim-prop-mainHandScale')).toBeVisible();
+    await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'mainHandScale', t: 0, v: 1 });
+    await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'mainHandScale', t: 1, v: 1.6 });
+    await ready(page);
+    expect(await hash(page, 0)).not.toBe(plain);
+    await page.screenshot({ path: test.info().outputPath('scene-pose.png') });
+
+    // 镜头：打开跟随时键上的位置换算，画面不变
+    await dispatch(page, 'animUpdateDoc', { camera: { type: 'perspective', fov: 30, motion: { keys: [{ t: 0, x: 60, y: 40, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 30 }], target: hero } } });
+    await ready(page);
+    const aimed = await hash(page, 0);
+    await page.getByTestId('anim-back-to-doc').click();
+    await page.getByTestId('anim-camera-follow').click();
+    await expect.poll(async () => { const c = (await doc(page)).camera; return c.type === 'perspective' && [c.motion?.follow, c.motion?.keys[0]?.y]; }).toEqual([true, 40 - y]);
+    await ready(page);
+    expect(await hash(page, 0)).toBe(aimed);
+    const order = [await hash(page, 0), await hash(page, 0.5), await hash(page, 0.9)];
+    expect([await hash(page, 0.9), await hash(page, 0), await hash(page, 0.5)]).toEqual([order[2], order[0], order[1]]);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
