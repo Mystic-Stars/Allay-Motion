@@ -102,6 +102,7 @@ export function handMatrix(hand: Hand): THREE.Matrix4 {
  * 游戏是 平移(枢轴 + shift)·转动，挂在手臂下等于 平移(枢轴)·转动·平移(转动⁻¹·shift)
  */
 export interface HandSlot {
+  hand: Hand;
   group: THREE.Group;
   arm: THREE.Object3D;
   shift: THREE.Vector3;
@@ -130,7 +131,7 @@ export async function attachHeldItems(
     group.name = `hand:${hand}`;
     group.add(object);
     a.arm.add(group);
-    slots.push({ group, arm: a.arm, shift: new THREE.Vector3(...(a.shift ?? [0, 0, 0])) });
+    slots.push({ hand, group, arm: a.arm, shift: new THREE.Vector3(...(a.shift ?? [0, 0, 0])) });
   }
   syncHandSlots(slots);
   return slots;

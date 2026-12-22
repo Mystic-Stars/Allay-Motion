@@ -7,6 +7,7 @@ import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { boxesGeometry, buildBoxModel } from './box-model';
 import type { GlintClock } from './glint';
+import { addLimbBends, setHandGrip } from './limb-bend';
 import { attachHeldItems, checkHeldItems, heldItemId, splitHeadItem, syncHandSlots, type HandSlot, type HeadItemSource, type HeldItemSource } from './held-items';
 import { ALL_ENTITY_MODELS, babyModelDef, MAX_ENTITY_COPIES, type PoseOp, type RootOp, bannerLayers, BLOCK_ENTITY_MODELS, COPPER_GOLEM_POSES, COPPER_GOLEM_TEXTURES, copperGolemStatue, decoratedPotLayers, DYE_COLORS, MORE_BLOCK_ENTITY_MODELS, patternLayers, type CopperGolemPose, type CarryOp, SKULL_MODELS, type BannerLayer, type DyeColorName, type EntityModelDef, type ModelLayer, type ModelSpace, type PartState } from './entity-models';
 import { attachArmor, mobArmorBoxes, srgb } from './player-armor';
@@ -440,14 +441,25 @@ export async function createEntityHandle(
       slots.push(...(await attachHeldItems(items, { right: arm(hands.right), left: arm(hands.left) }, held)));
     }
   }
-  model.setPose(opts?.pose ?? {});
+  let bend: ReturnType<typeof addLimbBends> | null = null;
+  if (opts?.bend === true) {
+    const [rightArm, leftArm, rightLeg, leftLeg] = ['right_arm', 'left_arm', 'right_leg', 'left_leg'].map((n) => model.parts.get(n));
+    if (rightArm && leftArm && rightLeg && leftLeg && !def.copies) bend = addLimbBends({ rightArm, leftArm, rightLeg, leftLeg });
+    else warn(`${id} has no elbows and knees`);
+  }
+  const setPose = (p: EntityPose) => {
+    model.setPose(p);
+    bend?.(p.bends);
+    for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
+  };
+  setPose(opts?.pose ?? {});
   return {
     id,
     variant,
     object: markLayer(model.object, 'entities', id),
     parts: [...model.parts.keys()],
     controls: Object.keys(def.controls),
-    setPose: (p) => model.setPose(p),
+    setPose,
   };
 }
 

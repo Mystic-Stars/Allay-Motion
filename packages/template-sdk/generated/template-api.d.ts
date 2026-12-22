@@ -286,6 +286,33 @@ export interface PlayerPose {
    * 穿着鞘翅时翅膀换成蹲下的样子（这时 elytraSpread 不起作用，同游戏）
    */
   crouch?: boolean;
+  /** 肘和膝盖弯多少度（0–150，0 是伸直）；创建时要写 bend: true，否则不起作用 */
+  bends?: LimbBends;
+  /** 手里的东西在原来的放法上再挪、再转、再放大 */
+  grip?: HeldGrip;
+}
+
+/** 弯肘、弯膝（度，0–150）：前臂往前弯，小腿往后弯。游戏的模型没有关节，这是把手臂和腿从中间切开做的 */
+export interface LimbBends {
+  rightElbow?: number;
+  leftElbow?: number;
+  rightKnee?: number;
+  leftKnee?: number;
+}
+
+/** 手里一件东西的微调：绕握着的地方，在游戏的放法之后加。位移的单位是皮肤像素（1/16 格），按手臂垂下时角色自己的方向：x 往角色的左边、y 往上、z 往前；转角是度，和部件的转动同向 */
+export interface HandGrip {
+  x?: number;
+  y?: number;
+  z?: number;
+  rotX?: number;
+  rotY?: number;
+  rotZ?: number;
+  scale?: number;
+}
+export interface HeldGrip {
+  mainHand?: HandGrip;
+  offHand?: HandGrip;
 }
 
 /** ctx.resources.player() 的选项 */
@@ -302,6 +329,8 @@ export interface PlayerOptions {
   armor?: PlayerArmor;
   /** 手里拿的东西（右手是主手）；拿着东西的那只手按游戏的 ITEM 姿势往前抬 18°（加在 pose.parts 上） */
   items?: HeldItems;
+  /** 给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样 */
+  bend?: boolean;
 }
 
 /** 手里拿的一件物品：物品 ID（带命名空间，如 'minecraft:iron_sword'），或 { id, enchanted }（enchanted 不写时按物品自带的光效，同 item().single 的 glint） */
@@ -362,6 +391,8 @@ export interface EntityOptions {
    * 狐狸、海豚叼在嘴里，熊猫坐着时抱在爪子里（只认 mainHand，按物品掉在地上的样子画）。别的实体不认这一项（记一条警告）
    */
   items?: HeldItems;
+  /** 给四肢加上肘和膝盖（pose.bends）：只有人形的（有 right_arm、left_arm、right_leg、left_leg）能用，别的记一条警告 */
+  bend?: boolean;
   pose?: EntityPose;
   optional?: boolean;
 }
@@ -376,6 +407,10 @@ export interface EntityPose {
   parts?: Readonly<Record<string, PartRotation>>;
   /** 受伤的红色（0–1） */
   hurt?: number;
+  /** 弯肘、弯膝，同 PlayerPose.bends（创建时要写 bend: true） */
+  bends?: LimbBends;
+  /** 手里的东西的微调，同 PlayerPose.grip（叼在嘴里、抱在爪子里的不认） */
+  grip?: HeldGrip;
 }
 
 /** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */
