@@ -222,6 +222,10 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       markLayer(object, 'terrain', undefined, {
         blockAt: (index) => palette[blocks[plan.blockCells[index]!]!]!,
         transform: () => data,
+        centerAt: (index) => {
+          const cell = plan.blockCells[index]!;
+          return [(cell % X) + 0.5, Math.floor(cell / (X * Z)) + 0.5, (Math.floor(cell / X) % Z) + 0.5];
+        },
       });
       const structOpacity = { value: 1 };
       const width = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count) * 2)));

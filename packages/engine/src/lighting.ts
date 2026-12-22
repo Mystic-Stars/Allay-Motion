@@ -62,7 +62,8 @@ export function litKindOf(material: Material): LitKind | undefined {
   return registry.get(material);
 }
 
-function surfaceOf(material: Material): Vector2 {
+/** x 不透明度，y 自发光（setSurface 设的） */
+export function surfaceOf(material: Material): Vector2 {
   let s = surfaces.get(material);
   if (!s) surfaces.set(material, (s = new Vector2(1, 0)));
   return s;

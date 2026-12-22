@@ -24,7 +24,7 @@ export const EXPRESSION_LIMITS = {
   maxTokens: 4096,
   maxDepth: 64,
   maxNodes: 4096,
-  maxArgs: 32,
+  maxArgs: 256,
   maxVector: 16,
 } as const;
 
@@ -37,9 +37,10 @@ type Node =
   | { kind: 'binary'; op: string; left: Node; right: Node }
   | { kind: 'ternary'; cond: Node; then: Node; else: Node }
   | { kind: 'call'; name: string; args: Node[] }
-  | { kind: 'member'; object: Node; field: string };
+  | { kind: 'member'; object: Node; field: string }
+  | { kind: 'element'; object: Node; column: number; row: number | null };
 
-type Token = { type: 'num'; value: number } | { type: 'id'; value: string } | { type: 'op'; value: string };
+type Token = { type: 'num' | 'index'; value: number } | { type: 'id'; value: string } | { type: 'op'; value: string };
 
 const NUMBER_RE = /^(?:0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)[fFuUlL]*/;
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*/;
@@ -57,7 +58,13 @@ function tokenize(src: string): Token[] {
     }
     const rest = src.slice(i);
     const num = NUMBER_RE.exec(rest);
-    if (num && !(ch === '.' && !/^\.\d/.test(rest))) {
+    // 矩阵元素 gbufferProjection.1.1（列、行）：跟在名字或另一个下标后面的“.数字”是下标，不是小数
+    const before = tokens[tokens.length - 1];
+    const index = /^\.(\d+)/.exec(rest);
+    if (index && (before?.type === 'id' || (before?.type === 'index' && /[\w.]/.test(src[i - 1] ?? '')))) {
+      tokens.push({ type: 'index', value: Number(index[1]) });
+      i += index[0].length;
+    } else if (num && !(ch === '.' && !/^\.\d/.test(rest))) {
       const hex = /^0[xX]/.test(num[0]);
       const text = num[0].replace(hex ? /[uUlL]+$/ : /[fFuUlL]+$/, '');
       const value = hex ? parseInt(text.slice(2), 16) : Number(text);
@@ -179,7 +186,13 @@ class Parser {
 
   private postfix(depth: number): Node {
     let node = this.primary(depth);
-    while (this.peekOp('.')) {
+    for (let at = this.tokens[this.pos]; at?.type === 'index' || this.peekOp('.'); at = this.tokens[this.pos]) {
+      if (at?.type === 'index') {
+        const row = this.tokens[this.pos + 1];
+        this.pos += row?.type === 'index' ? 2 : 1;
+        node = this.node({ kind: 'element', object: node, column: at.value, row: row?.type === 'index' ? row.value : null });
+        continue;
+      }
       this.pos++;
       const t = this.tokens[this.pos];
       if (t?.type !== 'id') throw new ExpressionError('“.”后面需要分量名');
@@ -203,6 +216,7 @@ class Parser {
       }
       throw new ExpressionError(`意外的“${t.value}”`);
     }
+    if (t.type !== 'id') throw new ExpressionError(`意外的“.${t.value}”`);
     const name = t.value;
     if (name === 'true' || name === 'false') return this.node({ kind: 'bool', value: name === 'true' });
     if (name === 'defined') {
@@ -443,7 +457,8 @@ const FUNCTIONS: Record<string, Fn> = {
 
 const FUNCTION_NAMES = new Set([...Object.keys(FUNCTIONS), 'if', 'smooth', 'random']);
 
-const CONSTANTS: Record<string, number> = { pi: Math.PI, PI: Math.PI };
+// 群系固定为平原（frame.ts 的 biome、biome_category、biome_precipitation）。没列出的 BIOME_* / CAT_* 是 0，不会和它相等。
+const CONSTANTS: Record<string, number> = { pi: Math.PI, PI: Math.PI, BIOME_PLAINS: 1, CAT_PLAINS: 5, PPT_NONE: 0, PPT_RAIN: 1, PPT_SNOW: 2 };
 
 /** smooth([id,] value, [fadeUp, [fadeDown]]) 里目标值的位置 */
 function smoothValueIndex(args: Node[]): number {
@@ -465,6 +480,13 @@ function evalNode(node: Node, env: ExpressionEnv): ExpressionValue {
       return Object.hasOwn(env, node.name);
     case 'member':
       return member(evalNode(node.object, env), node.field);
+    case 'element': {
+      const v = evalNode(node.object, env);
+      const size = Array.isArray(v) && v.length === 16 ? 4 : Array.isArray(v) && v.length === 9 ? 3 : 0;
+      const at = node.row === null ? node.column : size && node.column < size && node.row < size ? node.column * size + node.row : -1;
+      if (!Array.isArray(v) || at < 0 || at >= v.length) throw new ExpressionError('矩阵下标越界');
+      return v[at]!;
+    }
     case 'unary': {
       const v = evalNode(node.arg, env);
       switch (node.op) {
@@ -554,6 +576,7 @@ function collectIdentifiers(node: Node, out: Set<string>): void {
       out.add(node.name);
       return;
     case 'member':
+    case 'element':
       collectIdentifiers(node.object, out);
       return;
     case 'unary':

@@ -28,6 +28,7 @@ import {
   WebGLRenderTarget,
   ZeroFactor,
   type Texture,
+  type Vector4,
   type BlendingDstFactor,
   type BlendingSrcFactor,
   type Object3D,
@@ -317,6 +318,8 @@ export class Compositor {
     private readonly stage: Readonly<StageInfo>,
     /** setup 结束后不再允许创建 */
     private readonly canCreate: () => boolean,
+    /** 开着光影时由它画带灯光的合成；返回 false 时照常画 */
+    private readonly shaded?: (target: WebGLRenderTarget, scene: Scene, camera: Camera, t: number, points: readonly Vector4[]) => boolean,
   ) {
     const gl = renderer.getContext();
     this.maxTexture = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
@@ -736,7 +739,7 @@ export class Compositor {
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, false);
     try {
-      renderer.render(n.scene, n.camera);
+      if (!n.light || !this.shaded?.(rt, n.scene, n.camera, this.t, n.light.point.slice(0, n.light.pointCount))) renderer.render(n.scene, n.camera);
     } finally {
       if (n.light) this.rig!.reset();
     }

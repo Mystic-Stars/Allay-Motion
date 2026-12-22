@@ -533,7 +533,8 @@ export class Engine implements EngineApi {
     const seedParam = loaded.manifest.params ? seedOf(loaded.manifest.params, loaded.params) : loaded.params.seed;
     const seed = typeof seedParam === 'number' && Number.isFinite(seedParam) ? seedParam : 0;
     const noises = new Map<string, Noise2D>();
-    const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, () => !setupDone);
+    const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, () => !setupDone,
+      (target, inner, camera, t, points) => this.pipeline!.world.renderComposition(this.renderer!, target, inner, camera, t, points));
 
     const controls = new SceneControls(() => this.loaded?.shader?.settings);
     const ctx: SetupContext = {

@@ -370,6 +370,7 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   if (lum) geom.setAttribute('luminance', new THREE.BufferAttribute(lum, 1));
   geom.setIndex(new THREE.BufferAttribute(index, 1));
   geom.computeBoundingSphere();
+  geom.userData.faceShade = true;
   return geom;
 }
 

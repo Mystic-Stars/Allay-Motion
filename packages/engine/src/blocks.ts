@@ -86,6 +86,7 @@ function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.setIndex(index);
   g.computeBoundingSphere();
+  g.userData.faceShade = shade === FACE_SHADE;
   return g;
 }
 
@@ -127,6 +128,8 @@ export function makeMaterial(map: THREE.Texture, render: RenderType, overlay: bo
   }
   // 逐实例不透明度要混合，所以实例化的方块一律走透明队列（不透明度为 1 时结果与不透明一样）
   m.transparent = instanced || render === 'translucent';
+  // 光影按它区分“贴图本身半透明”和“只为逐实例淡出才走透明队列”
+  m.userData.render = render;
   return registerLit(patchBlockShader(m, instanced));
 }
 
@@ -172,6 +175,7 @@ function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly str
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.setIndex(index);
   g.computeBoundingSphere();
+  g.userData.faceShade = shade === FACE_SHADE;
   return g;
 }
 
