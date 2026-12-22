@@ -6,7 +6,7 @@ import type { Logger } from '../../apps/desktop/src/main/logger';
 import { handleHostCommand } from '../../apps/desktop/src/renderer/app/mainCommands';
 import { registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { RevisionConflictError } from '../../apps/desktop/src/renderer/stores/projectStore';
-import type { HostCommandRequest } from '../../apps/desktop/src/shared/host-commands';
+import { HostCommandResultSchema, MAX_HOST_COMMAND_JSON, MAX_HOST_COMMAND_OUTPUT, type HostCommandRequest } from '../../apps/desktop/src/shared/host-commands';
 import { z } from 'zod';
 
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as Logger;
@@ -25,6 +25,18 @@ describe('H11 主进程一侧', () => {
     await expect(p).resolves.toEqual({ ok: true, output: { revision: 3 } });
     // 同一个 requestId 只收一次
     expect(ch.receive({ requestId, ok: true })).toBe(false);
+  });
+
+  it('结果缺省最多 1M 字符，只有写明上限的调用能更大', async () => {
+    const sent: HostCommandRequest[] = [];
+    const ch = new HostCommandChannel({ send: (r) => (sent.push(r), true), log });
+    const output = 'x'.repeat(MAX_HOST_COMMAND_JSON);
+    const small = ch.run('a');
+    const large = ch.run('b', undefined, { maxOutputChars: MAX_HOST_COMMAND_OUTPUT });
+    for (const { requestId } of sent) ch.receive({ requestId, ok: true, output });
+    await expect(small).resolves.toMatchObject({ ok: false, error: 'invalid-output' });
+    await expect(large).resolves.toEqual({ ok: true, output });
+    expect(HostCommandResultSchema.safeParse({ requestId: sent[0]!.requestId, ok: true, output: 'x'.repeat(MAX_HOST_COMMAND_OUTPUT) }).success).toBe(false);
   });
 
   it('没有窗口、超时、窗口关闭、命令 id 不合格式：明确的失败，不抛错', async () => {

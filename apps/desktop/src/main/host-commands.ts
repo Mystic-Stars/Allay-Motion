@@ -2,7 +2,7 @@
 // run() 给主窗口发一个带 requestId 的请求，等界面经 host:commandResult 交回结果（主进程用 zod 再校验一次），
 // 超时、窗口不在时给出明确的失败。现在主进程里还没有调用方；文件关联、第二实例参数在 M8 接。
 import { randomUUID } from 'node:crypto';
-import { HostCommandIdSchema, HostCommandResultSchema, type HostCommandOutcome, type HostCommandRequest } from '../shared/host-commands';
+import { HostCommandIdSchema, HostCommandResultSchema, MAX_HOST_COMMAND_JSON, type HostCommandOutcome, type HostCommandRequest } from '../shared/host-commands';
 import type { Logger } from './logger';
 
 export const HOST_COMMAND_TIMEOUT_MS = 15_000;
@@ -10,6 +10,7 @@ export const HOST_COMMAND_TIMEOUT_MS = 15_000;
 interface Pending {
   resolve(outcome: HostCommandOutcome): void;
   timer: ReturnType<typeof setTimeout>;
+  maxOutputChars: number;
 }
 
 export class HostCommandChannel {
@@ -26,9 +27,10 @@ export class HostCommandChannel {
 
   /**
    * 请界面执行命令 id（参数经界面的命令层校验）。永远 resolve，不抛错。
-   * timeoutMs：这一次的时限（缺省 15 秒）；会等用户回答的命令（文件关联时“放弃未保存的改动？”，M8）给长一些
+   * timeoutMs：这一次的时限（缺省 15 秒）；会等用户回答的命令（文件关联时“放弃未保存的改动？”，M8）给长一些。
+   * maxOutputChars：结果最多多长（缺省 MAX_HOST_COMMAND_JSON），取画面的调用才放宽
    */
-  run(command: string, input?: unknown, opts: { timeoutMs?: number } = {}): Promise<HostCommandOutcome> {
+  run(command: string, input?: unknown, opts: { timeoutMs?: number; maxOutputChars?: number } = {}): Promise<HostCommandOutcome> {
     if (!HostCommandIdSchema.safeParse(command).success) return Promise.resolve({ ok: false, error: 'unknown-command', message: 'bad command id' });
     const requestId = randomUUID();
     return new Promise<HostCommandOutcome>((resolve) => {
@@ -37,7 +39,7 @@ export class HostCommandChannel {
         this.opts.log.warn('host-commands', 'command timed out', { command });
         resolve({ ok: false, error: 'timeout', message: `no result for ${command}` });
       }, opts.timeoutMs ?? this.opts.timeoutMs ?? HOST_COMMAND_TIMEOUT_MS);
-      this.pending.set(requestId, { resolve, timer });
+      this.pending.set(requestId, { resolve, timer, maxOutputChars: opts.maxOutputChars ?? MAX_HOST_COMMAND_JSON });
       let sent = false;
       try {
         sent = this.opts.send(input === undefined ? { requestId, command } : { requestId, command, input: input as HostCommandRequest['input'] });
@@ -56,7 +58,12 @@ export class HostCommandChannel {
       return false;
     }
     const { requestId, ...rest } = parsed.data;
-    if (!this.pending.has(requestId)) return false;
+    const pending = this.pending.get(requestId);
+    if (!pending) return false;
+    if (rest.ok && rest.output !== undefined && JSON.stringify(rest.output).length > pending.maxOutputChars) {
+      this.settle(requestId, { ok: false, error: 'invalid-output', message: 'result too large' });
+      return true;
+    }
     this.settle(requestId, rest.ok ? (rest.output === undefined ? { ok: true } : { ok: true, output: rest.output }) : { ok: false, error: rest.error, message: rest.message });
     return true;
   }
