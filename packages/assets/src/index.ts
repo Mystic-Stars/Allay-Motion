@@ -16,6 +16,7 @@ export * from './versions';
 export * from './sound-names';
 export * from './nbt';
 export * from './structure';
+export * from './block-light';
 export { BlockEntityDataSchema, BlockEntitiesSchema, validBlockEntityIndices, DyeColorSchema, MAX_BLOCK_ENTITIES, MAX_BLOCK_ENTITY_BYTES, type BlockEntityData, type DyeColor } from './block-entity';
 export * from './structure-write';
 export * from './jigsaw';
