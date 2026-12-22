@@ -8,6 +8,9 @@ import type { CatalogEntry, CatalogGroup } from '@allay/ui/editor';
 import type { GameLang } from '../../../shared/resources';
 import { BLOCK_CATEGORIES, blockCategory, creativeSortKey, isPlaceable } from '../structure-editor/blocks';
 
+/** 字体参数里可选的游戏字体（资源栈里的字体 ID）；显示名在 editor.font.families 下 */
+export const GAME_FONTS = ['minecraft:default', 'minecraft:uniform', 'minecraft:alt', 'minecraft:illageralt'] as const;
+
 export const ITEM_GROUPS = [...CREATIVE_CATEGORY_TABS, 'other'] as const;
 export type ItemGroup = (typeof ITEM_GROUPS)[number];
 export const BLOCK_GROUPS = BLOCK_CATEGORIES;

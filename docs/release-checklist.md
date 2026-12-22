@@ -51,7 +51,7 @@
 | H-PACK | 是否并入开放许可的资源包 | 不适用 | 范围变更后不内置任何贴图（decisions.md M2a），没有并入任何资源包 |
 | H-ART | 自制贴图的质量 | 不适用 | 同上，没有自制贴图 |
 | H-UPDATE | 自动更新与发布渠道 | **已确认**（仓库所有者，2026-11-14） | 原话“请你为这个程序加上自动更新……通过github和gitcode的release做为更新源”。0.1.2 起应用内检查、下载并校验 Release 里的安装包；未签名的问题仍在 H-SIGN（decisions.md“自动更新”） |
-| H-MCP | 纯代码编辑与 MCP 可选模块 | 不适用（未做，仅记录） | 用户决定目前不做（`docs/code-editing-and-mcp-plan.md`）；`packages/optional/` 为空，`pnpm check:removable` 证明删掉它不影响主程序。以后要做时再评估它带来的安全和许可问题 |
+| H-MCP | 纯代码编辑与 MCP 可选模块 | 已批准（2026-12-22） | 动画工程内容和预览画面可经 MCP 传给 Claude，每次授权由用户点；模板源码、资源包文件、本机路径不传（`docs/code-editing-and-mcp-plan.md` 第 10 节）。`pnpm check:removable` 证明删掉它不影响主程序 |
 | `default_app.asar` | 安装包里带着 Electron 自带的示例应用（M0 起的遗留项） | 已处理 | M8 的 afterPack 钩子删掉它；`tests/dist/M8.package.test.ts` 核对解包目录和安装包里都没有 |
 
 ## 四、安装包从哪里来、怎么发布

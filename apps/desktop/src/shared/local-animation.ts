@@ -1,34 +1,107 @@
 import { z } from 'zod';
+import { ExportStartSchema } from './export';
+import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, MAX_ANIMATION_DURATION } from './animation/schema';
 
-// 仅有新建的空白动画和几何图层。外部不能指定工程、资源、文件、文档文本或导出任务编号。
+// 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
+// 外部不能指定工程、文件、路径、代码或导出任务编号；动画文档的内容由界面端按 AnimationDocSchema 完整校验。
+
+/** 画面：一次最多几个时刻、最长边、一张编码后最多多少字节（PNG 超过时改用 WebP） */
+export const MAX_FRAMES = 6;
+export const MAX_FRAME_EDGE = 1024;
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+export const ASSET_KINDS = ['block', 'item', 'entity', 'sound', 'font', 'texture', 'easing'] as const;
+export const MAX_ASSET_PAGE = 200;
+/** 一次 edit_layers 最多几步 */
+export const MAX_OPERATIONS = 200;
+
 const empty = z.strictObject({});
-const layer = z.string().regex(/^(rect|ellipse|line)-[1-9][0-9]{0,2}$/);
-const time = z.number().min(0).max(30);
-const size = z.number().min(1).max(4000);
+const time = z.number().min(0).max(MAX_ANIMATION_DURATION);
+const revision = z.int().min(0);
+const id = z.string().regex(LAYER_ID_RE);
+const fields = z.record(z.string().max(64), z.json());
+const prop = z.enum(ANIM_PROPS);
+export const Canvas = ExportStartSchema.pick({ width: true, height: true, fps: true });
+
+export const LayerOperation = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('add'), layer: fields, index: z.int().min(0).max(256).optional() }),
+  z.strictObject({ op: z.literal('update'), id, fields }),
+  z.strictObject({ op: z.literal('remove'), id }),
+  z.strictObject({ op: z.literal('duplicate'), id }),
+  z.strictObject({ op: z.literal('move'), id, index: z.int().min(0).max(256) }),
+  z.strictObject({ op: z.literal('setKey'), id, prop, t: time, v: z.number(), ease: AnimEasingSchema.optional() }),
+  z.strictObject({ op: z.literal('removeKey'), id, prop, t: time }),
+]);
+export type LayerOperation = z.infer<typeof LayerOperation>;
+
 export const AnimationAction = z.discriminatedUnion('name', [
-  z.strictObject({ name: z.literal('create_animation'), args: z.strictObject({ duration: z.number().min(0.1).max(30) }) }),
-  z.strictObject({ name: z.literal('add_shape'), args: z.strictObject({ type: z.enum(['rect', 'ellipse', 'line']) }) }),
-  z.strictObject({ name: z.literal('edit_shape'), args: z.strictObject({ layer, width: size, height: size, color: z.string().regex(/^#[0-9a-fA-F]{6}$/) }) }),
-  z.strictObject({ name: z.literal('set_keyframe'), args: z.strictObject({
-    layer, prop: z.enum(['x', 'y', 'rotZ', 'scale', 'opacity']), t: time, v: z.number().min(-8000).max(8000),
-    ease: z.enum(['linear', 'quadIn', 'quadOut', 'cubicIn', 'cubicOut', 'hold']).optional(),
-  }) }),
+  z.strictObject({ name: z.literal('get_animation_format'), args: z.strictObject({ layer: z.string().max(32).optional() }) }),
+  z.strictObject({ name: z.literal('get_animation'), args: z.strictObject({ outline: z.boolean().optional(), layers: z.array(id).min(1).max(256).optional() }) }),
+  z.strictObject({
+    name: z.literal('create_animation'),
+    args: z.strictObject({
+      name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(MAX_ANIMATION_DURATION),
+      category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: Canvas.optional(),
+    }),
+  }),
+  z.strictObject({ name: z.literal('set_animation'), args: z.strictObject({ revision, animation: fields }) }),
+  z.strictObject({ name: z.literal('update_animation'), args: z.strictObject({ revision, changes: fields }) }),
+  z.strictObject({ name: z.literal('edit_layers'), args: z.strictObject({ revision, operations: z.array(LayerOperation).min(1).max(MAX_OPERATIONS) }) }),
+  z.strictObject({ name: z.literal('set_canvas'), args: Canvas.extend({ revision }) }),
+  z.strictObject({
+    name: z.literal('list_assets'),
+    args: z.strictObject({ kind: z.enum(ASSET_KINDS), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(MAX_ASSET_PAGE).optional() }),
+  }),
+  z.strictObject({
+    name: z.literal('render_frames'),
+    args: z.strictObject({
+      times: z.array(time).min(1).max(MAX_FRAMES), maxEdge: z.int().min(64).max(MAX_FRAME_EDGE).optional(),
+      background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional(),
+    }),
+  }),
   z.strictObject({ name: z.literal('seek_preview'), args: z.strictObject({ t: time }) }),
+  z.strictObject({ name: z.literal('save_animation'), args: empty }),
   z.strictObject({ name: z.literal('start_export'), args: empty }),
   z.strictObject({ name: z.literal('get_export'), args: empty }),
   z.strictObject({ name: z.literal('cancel_export'), args: empty }),
 ]);
 export type AnimationAction = z.infer<typeof AnimationAction>;
+
+/** 授权针对的是确认框里写着名字的那条动画；null 是没有打开动画，只能新建 */
+const target = z.string().min(1).max(256).nullable();
 export const LocalAnimationRequest = z.strictObject({
   connection: z.uuid(),
-  action: z.union([AnimationAction, z.literal('grant'), z.literal('revoke')]),
+  action: z.union([AnimationAction, z.literal('describe'), z.strictObject({ grant: target }), z.literal('revoke')]),
 });
 export type LocalAnimationRequest = z.infer<typeof LocalAnimationRequest>;
+
+/** 确认框要写的：现在开着的动画（只在主进程和界面之间用，不交给客户端） */
+export const AnimationTarget = z.strictObject({ target, title: z.string().max(60).nullable() });
+export type AnimationTarget = z.infer<typeof AnimationTarget>;
+
+export const AnimationIssue = z.strictObject({ path: z.string().max(300), message: z.string().max(500) });
+export type AnimationIssue = z.infer<typeof AnimationIssue>;
+export const ANIMATION_ERRORS = ['inactive', 'busy', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
+export const AssetEntry = z.strictObject({ id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(), variants: z.array(z.string().max(64)).max(64).optional(), baby: z.boolean().optional() });
+export type AssetEntry = z.infer<typeof AssetEntry>;
+
+// 不用 z.base64()：它的正则在几百万字符的画面上回溯太深
+const Base64 = z.string().min(4).max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4).refine((v) => v.length % 4 === 0 && !/[^A-Za-z0-9+/=]/.test(v), 'invalid image data');
+
+// 每种结果都是固定字段。多出来的字段（路径、任务快照、内部错误）在这里就被拒绝
 export const AnimationResult = z.union([
+  z.strictObject({ error: z.enum(ANIMATION_ERRORS), issues: z.array(AnimationIssue).max(20).optional(), revision: revision.optional() }),
+  AnimationTarget,
   z.strictObject({ ok: z.literal(true) }),
-  z.strictObject({ layer }),
+  z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional() }),
+  z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
+  z.strictObject({ format: z.json() }),
+  z.strictObject({ total: z.int(), offset: z.int(), items: z.array(AssetEntry).max(MAX_ASSET_PAGE) }),
+  z.strictObject({
+    revision, width: z.int(), height: z.int(),
+    frames: z.array(z.strictObject({ t: time, mimeType: z.enum(['image/png', 'image/webp']), data: Base64 })).min(1).max(MAX_FRAMES),
+  }),
   z.strictObject({ time }),
+  z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }),
   z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) }),
-  z.strictObject({ error: z.enum(['inactive', 'busy', 'unavailable', 'invalid']) }),
 ]);
 export type AnimationResult = z.infer<typeof AnimationResult>;

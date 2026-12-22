@@ -5,8 +5,6 @@ import type { LocalServiceHost } from '@allay/host-api';
 import { LOOPBACK } from './bridge';
 import { createSession } from './protocol';
 
-const MAX_LINE = 64 * 1024;
-
 async function serve(socket: Socket, token: string, host: LocalServiceHost, connected: () => void): Promise<void> {
   const deadline = setTimeout(() => socket.destroy(), 3000);
   const request = createSession(() => host.sdkMetadata(), () => {
@@ -14,7 +12,7 @@ async function serve(socket: Socket, token: string, host: LocalServiceHost, conn
     connected();
   }, host.animation);
   let authenticated = false;
-  const pending = Buffer.allocUnsafe(MAX_LINE);
+  let pending: Buffer[] = [];
   let length = 0;
   try {
     // 按字节限长再解码，既处理半包和粘包，也不为没有换行的输入无限分配内存。
@@ -24,14 +22,17 @@ async function serve(socket: Socket, token: string, host: LocalServiceHost, conn
       while (start < chunk.length && !socket.destroyed) {
         const end = chunk.indexOf(10, start);
         const part = chunk.subarray(start, end < 0 ? chunk.length : end);
-        if (length + part.length > (authenticated ? MAX_LINE : token.length)) return;
-        length += part.copy(pending, length);
+        if (length + part.length > (authenticated ? request.limit() : token.length)) return;
+        length += part.length;
+        pending.push(part);
         if (end < 0) break;
+        const line = Buffer.concat(pending, length);
+        pending = [];
         if (!authenticated) {
-          if (length !== token.length || !timingSafeEqual(pending.subarray(0, length), Buffer.from(token))) return;
+          if (length !== token.length || !timingSafeEqual(line, Buffer.from(token))) return;
           authenticated = true;
         } else {
-          const reply = await request(pending.toString('utf8', 0, length));
+          const reply = await request(line.toString('utf8'));
           if (socket.destroyed) return;
           if (reply && !socket.write(`${JSON.stringify(reply)}\n`)) await once(socket, 'drain');
         }

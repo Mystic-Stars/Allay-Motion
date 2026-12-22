@@ -414,7 +414,7 @@ export type CameraPose = z.infer<typeof CameraPoseSchema>;
 export type Perspective = Extract<z.infer<typeof CameraSchema>, { type: 'perspective' }>;
 export type CameraMotion = NonNullable<Perspective['motion']>;
 
-const AnimationDocShape = z
+export const AnimationDocShape = z
   .strictObject({
     kind: z.literal(ANIMATION_KIND),
     formatVersion: z.literal(ANIMATION_FORMAT_VERSION),

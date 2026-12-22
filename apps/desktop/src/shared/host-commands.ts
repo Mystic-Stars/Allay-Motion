@@ -4,10 +4,13 @@
 // 将来的文件关联、第二实例参数、可能的 MCP 桥都经它；它不带任何代码，只带命令 id 和 JSON 参数。
 import { z } from 'zod';
 
-/** 结果里的 JSON 最多这么长（序列化后的字符数） */
+/** 请求和结果里的 JSON 最多这么长（序列化后的字符数） */
 export const MAX_HOST_COMMAND_JSON = 1_000_000;
+/** 结果的硬上限：只有发起时写明 maxOutputChars 的调用（取预览画面）才能超过上面的缺省值，最多到这里 */
+export const MAX_HOST_COMMAND_OUTPUT = 24_000_000;
 
-const BoundedJson = z.json().refine((v) => JSON.stringify(v).length <= MAX_HOST_COMMAND_JSON, 'payload too large');
+const bounded = (max: number) => z.json().refine((v) => JSON.stringify(v).length <= max, 'payload too large');
+const BoundedJson = bounded(MAX_HOST_COMMAND_JSON);
 
 export const HostCommandIdSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9.-]*$/).max(64);
 
@@ -25,7 +28,7 @@ export type HostCommandError = (typeof HOST_COMMAND_ERRORS)[number];
 
 /** 界面 → 主进程（host:commandResult 调用的唯一参数） */
 export const HostCommandResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ requestId: z.uuid(), ok: z.literal(true), output: BoundedJson.optional() }),
+  z.strictObject({ requestId: z.uuid(), ok: z.literal(true), output: bounded(MAX_HOST_COMMAND_OUTPUT).optional() }),
   z.strictObject({
     requestId: z.uuid(),
     ok: z.literal(false),

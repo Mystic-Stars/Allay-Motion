@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "可选的本地 MCP 连接，默认只读公开 SDK 元数据，支持单独授权的几何动画制作",
+  "description": "可选的本地 MCP 连接：默认只读公开 SDK 元数据，经单独授权后读写当前动画、取预览画面",
   "scripts": { "typecheck": "tsc -p tsconfig.json --noEmit" },
   "dependencies": {
     "@allay/host-api": "workspace:*",
