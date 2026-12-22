@@ -5,7 +5,7 @@
 // 或者只隔一层包装目录的 <名字>/shaders/（有人把整个文件夹再压一次），和 Iris 一样取第一个。
 //
 // 只收两类文件，键是相对 shaders/ 根的路径：
-// - 文本：着色器源码（.vsh .fsh .gsh .csh .tcs .tes .glsl .inc）、.properties、lang/*.lang，按 UTF-8 解码（去掉 BOM）；
+// - 文本：着色器源码（.vsh .fsh .gsh .csh .tcs .tes .glsl .inc，以及包拿来 #include 的 .h .settings 等）、.properties、lang/*.lang，按 UTF-8 解码（去掉 BOM）；
 // - 贴图：.png 的原始字节（texture.* 自定义纹理、noisetex）。
 // 几何、细分、计算着色器也照收。这里不按后缀预先判定能不能用：哪些程序在主世界实际生效（文件夹优先级、program.*.enabled、选项）
 // 只有引擎装载时才知道，不支持的阶段由引擎按生效的程序诊断。
@@ -103,7 +103,7 @@ export function mcVersionFromGameVersion(version: string | null | undefined): nu
 }
 
 type EntryKind = 'text' | 'png';
-const TEXT_EXT = new Set(['.vsh', '.fsh', '.gsh', '.csh', '.tcs', '.tes', '.glsl', '.inc', '.properties', '.lang']);
+const TEXT_EXT = new Set(['.vsh', '.fsh', '.gsh', '.csh', '.tcs', '.tes', '.glsl', '.inc', '.h', '.settings', '.frag', '.vert', '.geom', '.comp', '.cfg', '.properties', '.lang']);
 
 function classify(path: string): EntryKind | null {
   const dot = path.lastIndexOf('.');
