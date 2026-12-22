@@ -1870,6 +1870,27 @@
               "doc": ""
             },
             {
+              "name": "glowColor",
+              "kind": "property",
+              "optional": true,
+              "signature": "glowColor?: number;",
+              "doc": "太阳那一侧的天空换成这个颜色，多少由 sunGlow（到 1 为止）定，范围 glowSize 0–1（缺省 0.5）；不给时只有太阳周围的光晕"
+            },
+            {
+              "name": "glowSize",
+              "kind": "property",
+              "optional": true,
+              "signature": "glowSize?: number;",
+              "doc": ""
+            },
+            {
+              "name": "curve",
+              "kind": "property",
+              "optional": true,
+              "signature": "curve?: number;",
+              "doc": "horizon 往上过渡到 top 的快慢（0.1–4，缺省 0.55），越大地平线的颜色伸得越高"
+            },
+            {
               "name": "clouds",
               "kind": "property",
               "optional": true,
@@ -2069,6 +2090,59 @@
           ]
         },
         {
+          "name": "occlusion",
+          "kind": "property",
+          "optional": true,
+          "signature": "occlusion: { … };",
+          "doc": "环境光遮蔽：缝隙、墙角、脚下压暗。strength 0–4，radius 是多远以内的东西算挡住（设计单位，缺省 60）",
+          "members": [
+            {
+              "name": "strength",
+              "kind": "property",
+              "optional": false,
+              "signature": "strength: number;",
+              "doc": ""
+            },
+            {
+              "name": "radius",
+              "kind": "property",
+              "optional": true,
+              "signature": "radius?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "edge",
+          "kind": "property",
+          "optional": true,
+          "signature": "edge: { … };",
+          "doc": "边缘亮边：朝太阳的棱角和轮廓被照亮一条。strength 0–8，width 是宽度（设计单位，缺省 3）。要有平行光",
+          "members": [
+            {
+              "name": "strength",
+              "kind": "property",
+              "optional": false,
+              "signature": "strength: number;",
+              "doc": ""
+            },
+            {
+              "name": "width",
+              "kind": "property",
+              "optional": true,
+              "signature": "width?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "shine",
+          "kind": "property",
+          "optional": true,
+          "signature": "shine?: number;",
+          "doc": "盔甲、金属和附魔物品的高光和天空倒影 0–4，缺省 0"
+        },
+        {
           "name": "exposure",
           "kind": "property",
           "optional": true,
@@ -2106,7 +2180,7 @@
           "kind": "property",
           "optional": true,
           "signature": "opacity?: number;",
-          "doc": "不透明度 0–1，用 4 × 4 有序抖动表现（影子也跟着变淡），缺省 1"
+          "doc": "不透明度 0–1（影子也跟着变淡），缺省 1"
         },
         {
           "name": "emission",
