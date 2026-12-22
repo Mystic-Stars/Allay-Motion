@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ROLES } from '../../apps/desktop/src/shared/animation/roles';
 import { AnimationDocSchema } from '../../apps/desktop/src/shared/animation/schema';
 import { decodeAllRgba } from '../export/ffmpeg';
-import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
+import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
 
 const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30_000 });
 const hash = (page: Page, t: number) => page.evaluate((time) => window.__allayTest!.previewHash(time), t);
@@ -308,7 +308,7 @@ test('T-ANIM-3D-11 布置灯光、画面开关、对焦目标、曝光关键帧�
     const corner = (t: number) => page.evaluate((at) => window.__allayTest!.previewPixel(at, 0.05, 0.05), t);
     const [a, b] = [await corner(0), await corner(0.45)];
     expect(b[0]! + b[1]! + b[2]!).toBeLessThan((a[0]! + a[1]! + a[2]!) / 2);
-    await page.screenshot({ path: test.info().outputPath('scene-look.png') });
+    await archiveShot(page, test.info().outputPath('scene-look.png'));
 
     const before = [await hash(page, 0), await hash(page, 0.25), await hash(page, 0.45)];
     const saved = await doc(page);
@@ -381,7 +381,7 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'mainHandScale', t: 1, v: 1.6 });
     await ready(page);
     expect(await hash(page, 0.9)).not.toBe(plain);
-    await page.screenshot({ path: test.info().outputPath('scene-pose.png') });
+    await archiveShot(page, test.info().outputPath('scene-pose.png'));
 
     // 镜头：打开跟随时键上的位置换算成相对目标的
     await dispatch(page, 'animUpdateDoc', { camera: { type: 'perspective', fov: 30, motion: { keys: [{ t: 0, x: 60, y: 40, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 30 }], target: hero } } });
