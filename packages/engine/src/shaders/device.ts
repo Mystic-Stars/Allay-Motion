@@ -14,6 +14,7 @@ export interface NativeGL extends WebGL2RenderingContext {
   memoryBarrier(bits: number): void;
   clearTexture(texture: WebGLTexture, format: number, type: number): void;
   clearBuffer(target: number): void;
+  copyImage(from: WebGLTexture, to: WebGLTexture, target: number, width: number, height: number, depth: number): void;
   patchVertices(count: number): void;
   workGroupSize(program: WebGLProgram): [number, number, number];
 }
@@ -30,7 +31,7 @@ const SHADOW_2D = 0x8b62;
 const isImage = (type: number) => type >= 0x904c && type <= 0x906c;
 export type Value = number | boolean | number[] | THREE.Vector3 | THREE.Matrix4 | THREE.Matrix3;
 export type Values = Record<string, Value>;
-export interface Image { handle: WebGLTexture; width: number; height: number; mip: boolean; integer?: 'i' | 'u'; /** 纹理目标，缺省是二维 */ target?: number; depth?: number; internal?: number }
+export interface Image { handle: WebGLTexture; width: number; height: number; mip: boolean; integer?: 'i' | 'u'; /** 纹理目标，缺省是二维 */ target?: number; depth?: number; internal?: number; /** volume() 建的纹理的格式名 */ format?: string }
 export interface Linked {
   handle: WebGLProgram;
   /** 带细分阶段，要按面片画 */
@@ -189,7 +190,7 @@ export class Device {
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, filter);
     for (const name of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(target, name, gl.CLAMP_TO_EDGE);
-    return { handle, width, height, mip: false, internal, target, depth, ...(integer && { integer }) };
+    return { handle, width, height, mip: false, internal, target, depth, format, ...(integer && { integer }) };
   }
   /** 填满刚用 volume() 建的纹理 */
   upload({ target, width, height, depth = 1 }: Image, format: number, type: number, data: ArrayBufferView) {

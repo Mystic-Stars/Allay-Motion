@@ -12,7 +12,7 @@ export class Storage {
   /** 用采样器读同一张图像时的名字 */
   readonly samplers = new Map<string, Image>();
   private readonly transient = new Set<Image>();
-  private readonly buffers: { index: number; buffer: WebGLBuffer }[] = [];
+  private readonly buffers: { index: number; buffer: WebGLBuffer; size: number }[] = [];
   constructor(private readonly dev: Device, private readonly gl: NativeGL, pack: Pack, width: number, height: number) {
     for (const [key, value] of Object.entries(pack.config.properties)) {
       if (key.startsWith('image.')) {
@@ -36,7 +36,7 @@ export class Storage {
         const buffer = dev.buffer('targets');
         gl.bindBuffer(SHADER_STORAGE, buffer);
         (gl.bufferData as (target: number, size: number, usage: number) => void)(SHADER_STORAGE, size, gl.DYNAMIC_DRAW);
-        this.buffers.push({ index, buffer });
+        this.buffers.push({ index, buffer, size });
       }
     }
   }
@@ -46,6 +46,34 @@ export class Storage {
     for (const { index, buffer } of this.buffers) {
       if (fresh) { this.gl.bindBuffer(SHADER_STORAGE, buffer); this.gl.clearBuffer(SHADER_STORAGE); }
       this.gl.bindBufferBase(SHADER_STORAGE, index, buffer);
+    }
+  }
+  private readonly copies = new Map<Image | WebGLBuffer, Image | WebGLBuffer>();
+  /** 记下跨帧的内容，restore 换回来 */
+  save() { this.exchange(false); }
+  restore() { this.exchange(true); }
+  private exchange(back: boolean) {
+    const { gl, dev } = this;
+    this.barrier();
+    for (const image of this.images.values()) {
+      if (this.transient.has(image)) continue;
+      let copy = this.copies.get(image) as Image | undefined;
+      if (!copy) this.copies.set(image, copy = dev.volume(image.target!, image.width, image.height, image.depth ?? 1, image.format!));
+      const [from, to] = back ? [copy, image] : [image, copy];
+      gl.copyImage(from.handle, to.handle, image.target!, image.width, image.height, image.depth ?? 1);
+    }
+    for (const { buffer, size } of this.buffers) {
+      let copy = this.copies.get(buffer) as WebGLBuffer | undefined;
+      if (!copy) {
+        dev.reserve(size, 'targets');
+        this.copies.set(buffer, copy = dev.buffer('targets'));
+        gl.bindBuffer(SHADER_STORAGE, copy);
+        (gl.bufferData as (target: number, size: number, usage: number) => void)(SHADER_STORAGE, size, gl.DYNAMIC_DRAW);
+      }
+      const [from, to] = back ? [copy, buffer] : [buffer, copy];
+      gl.bindBuffer(gl.COPY_READ_BUFFER, from);
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, to);
+      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, size);
     }
   }
   /** 上一步可能写过图像或存储缓冲，之后的读取要等它写完 */

@@ -38,6 +38,8 @@ export function flips(pack: Pack, stage: string, drawn: readonly number[] = []):
 export class Targets {
   readonly coverage: Image;
   readonly result: Image;
+  /** 几个样本的平均 */
+  readonly average: Image;
   /** 独立进程交回的成品：直通颜色，每通道 10 位 */
   readonly encoded?: Image;
   readonly depth: Image[];
@@ -61,6 +63,7 @@ export class Targets {
     const constants = pack.constants;
     this.coverage = dev.image(width, height, 'RGBA16F');
     this.result = dev.image(width, height, 'RGBA16F');
+    this.average = dev.image(width, height, 'RGBA16F');
     const sources = [...pack.programs.values()].map(sourceOf).join('\n');
     this.depth = [dev.image(width, height, 'DEPTH')];
     // 几何程序采样 depthtex0 时正在写它，要给一份副本，否则形成反馈环
@@ -91,7 +94,7 @@ export class Targets {
     for (const i of targets) {
       const names = targetNames(i);
       const [w, h] = bufferSize(pack.config.properties[`size.buffer.colortex${i}`], width, height);
-      const format = constants[`${names[0]}Format`] ?? constants[`${names[1]}Format`] ?? 'RGBA8';
+      const format = this.formatOf(i);
       const mip = names.some((name) => constants[`${name}MipmapEnabled`] === 'true' || pack.config.properties[`mipmap.${name}`] === 'true');
       const pair = [dev.image(w, h, format, mip)];
       if (doubled.has(i)) pair.push(dev.image(w, h, format, mip));
@@ -160,6 +163,44 @@ export class Targets {
   flip(i: number, shadow = false) {
     const flipped = shadow ? this.shadowFlipped : this.flipped;
     if (!flipped.delete(i)) flipped.add(i);
+  }
+  private saved?: { images: Map<number, Image[]>; flipped: number[] };
+  /** 记下跨帧的内容（Clear=false 的缓冲、图像和存储缓冲）。没有物体的那一遍会改它们，画完用 restore 换回来 */
+  save() {
+    const images = this.saved?.images ?? new Map<number, Image[]>();
+    for (const [i, pair] of this.colors) {
+      if (!this.keeps(i)) continue;
+      let copies = images.get(i);
+      if (!copies) images.set(i, copies = pair.map((image) => this.dev.image(image.width, image.height, this.formatOf(i))));
+      pair.forEach((image, j) => this.copy(image, copies[j]!));
+    }
+    this.saved = { images, flipped: [...this.flipped] };
+    this.storage?.save();
+  }
+  restore() {
+    if (!this.saved) return;
+    for (const [i, copies] of this.saved.images) this.colors.get(i)!.forEach((image, j) => { this.copy(copies[j]!, image); this.mip(image); });
+    this.flipped.clear();
+    for (const i of this.saved.flipped) this.flipped.add(i);
+    this.storage?.restore();
+  }
+  private copy(from: Image, to: Image) {
+    const { gl } = this.dev;
+    const source = gl.createFramebuffer();
+    try {
+      this.dev.target([to]);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from.handle, 0);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.blitFramebuffer(0, 0, from.width, from.height, 0, 0, to.width, to.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(source);
+    }
+  }
+  private formatOf(i: number) {
+    const { constants } = this.pack, names = targetNames(i);
+    return constants[`${names[0]}Format`] ?? constants[`${names[1]}Format`] ?? 'RGBA8';
   }
   private keeps(i: number) { return targetNames(i).some((name) => this.pack.constants[`${name}Clear`] === 'false'); }
   mip(image: Image) {
