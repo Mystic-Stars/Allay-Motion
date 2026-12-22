@@ -204,7 +204,7 @@ export interface EditorHost {
 | `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、缓动。按编号和中英文名搜索，每页最多 200 条 |
 | `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊 |
 | `seek_preview` | 定位应用内的预览 | 只返回秒数 |
-| `save_animation` | 保存 | 第一次由用户在对话框里选位置，之后写回同一个文件 |
+| `save_animation` | 保存 | 每次授权后的第一次由用户在对话框里选位置，之后写回同一个文件。返回 `saved` 和 `unsaved`（保存期间用户又改过时为真） |
 | `start_export`、`get_export`、`cancel_export` | 导出 | 每次由用户确认；只返回本连接最近一次任务的状态和进度 |
 
 典型顺序：`get_animation_format` → `create_animation`（或 `get_animation`）→ `list_assets` → `edit_layers` → `render_frames` → 再改 → `save_animation`。写入的例子：
@@ -225,7 +225,7 @@ export interface EditorHost {
 | `conflict` | 读过之后动画又变了，带当前修订号，什么都没改 |
 | `invalid` | 参数或文档不合格式，什么都没改 |
 | `unsaved` | 有未保存修改，不能另建 |
-| `busy` | 正在导出、预览还没装载好、用户正在拖动，或代码视图里有没改完的文本 |
+| `busy` | 正在导出、上一次保存还没结束、预览还没装载好、用户正在拖动，或代码视图里有没改完的文本 |
 | `unavailable` | 用户拒绝了，或没有可操作的对象 |
 | `tooLarge` | 文档或画面超过上限 |
 | `failed` | 应用没做成（含超时），授权不受影响 |
@@ -242,7 +242,9 @@ export interface EditorHost {
 - `packages/optional/mcp/src/service.json` 提供双语说明，主进程按目录发现 `service.ts`，确认后才加载。只允许主窗口主框架通过 `host.services()` 和 `host.serviceAction(id, action)` 获取状态或请求启停、断开、复制配置和授权。令牌不传给渲染进程。删除 `packages/optional/mcp`，刷新工作区锁文件后重新构建即可移除该功能。
 - 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录 512 KiB，格式说明 1 MiB，文档 2 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
 - 动画操作经 H11 命令 `local.animation` 在界面端执行，入参和结果在 MCP 模块、主进程、界面三处各自校验。没有执行代码、联网、读写任意路径的工具。动画文档里没有放代码的字段，出现多余字段一律拒绝。
-- 本机引用不外传：文档交给客户端之前，本机图片（`file:`、`asset:`）、导入的字体和音效、皮肤和视频库的编号都换成 `local:image-1` 这样的占位，写回时还原。按值的样子识别，不看图层类型。编造的占位和直接写入的本机引用会被拒绝。
+- 本机引用不外传：文档交给客户端之前，本机图片（`file:`、`asset:`）、导入的字体和音效、皮肤和视频库的编号都换成 `local:image-1` 这样的占位，写回时还原。哪些字段是引用从 schema 里看：能写任意文字的字段（图层名、文字内容、标记名等）原样进出，写着占位的样子也不会被换。编造的占位和直接写入的本机引用会被拒绝。
+- 保存：写进文件的是开始保存时的那一份。选位置、写盘期间工程又被改过或换掉时，不清“已修改”、不换文件句柄（界面上的保存也一样）。客户端的保存没结束时，它的其他写入和新建返回 `busy`。对话框开着时收回授权，选完位置也不写；已经开始写盘的那一次写完，文件是整份替换，不会留半个。
+- 只读工具带 `readOnlyHint`；改动画、新建、保存的六个工具带 `destructiveHint`，客户端可据此先问用户。
 - 取帧在独立的杂务 Worker 里走 `openStill`，和预览、导出是同一份引擎代码，带上工程的光影。
 - 客户端使用独立 Node 启动 `out/main/bridges/mcp.cjs`（安装后在 `app.asar.unpacked` 内）。桥从环境变量 `LOCAL_MCP_PORT`、`LOCAL_MCP_TOKEN` 读取本次配置，地址写死为 `127.0.0.1`，不接受其他地址。应用只绑定 `127.0.0.1` 上由系统分配的随机端口（不用 `localhost`、`0.0.0.0` 或 IPv6），并拒绝非回环来源的连接；另用 256 位随机令牌认证（定长比较），3 秒内须完成认证和握手。每次只允许一个客户端，没有 UDP。两个平台做法相同。令牌不进入命令行、日志或应用的设置文件。
 - 运行 `pnpm exec vitest run packages/optional/mcp/src/service.test.ts tests/unit/T-DEV-4 tests/unit/MD-b.host-commands.test.ts tests/unit/ipc.test.ts` 做针对性验证。构建后运行 `pnpm exec playwright test tests/e2e/local-services.spec.ts tests/e2e/ipc.spec.ts` 验证桌面接线。测试仅使用自建模拟客户端，端到端测试使用隔离的空模板目录，替换确认框与系统剪贴板，不接入任何真实外部客户端。
