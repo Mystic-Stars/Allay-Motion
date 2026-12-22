@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sameShaderProgram, shaderIssueOf, type LoadRequest, type ShaderIssue, type ShaderPackData, type ShaderScene, type ShaderSettings } from '@allay/template-sdk';
 import { prepare, type Pack } from './programs';
 import { RemoteShader } from './remote';
+import { rehearse } from './rehearse';
 import { ShaderRenderer } from './render';
 import { splitScene } from './scene';
 import { closeTextures, decodeTextures, type TextureSources } from './textures';
@@ -77,6 +78,7 @@ export class ShaderWorld {
       try {
         this.pack = prepare(shader.data, shader.settings.options);
         this.images = await decodeTextures(this.pack, shader.data);
+        this.warmup = this.tryOut(shader.settings, shader.data.mcVersion, this.pack, this.images);
         this.resize(renderer, target);
       } catch (error) {
         this.release();
@@ -88,6 +90,19 @@ export class ShaderWorld {
       this.release();
       this.issue = this.loadIssue = shaderIssueOf(error) ?? { code: 'load', detail: String(error).slice(0, 2048) };
     }
+  }
+  private warmup?: number;
+  private readonly tried = new Map<string, { failure?: unknown; warmup?: number }>();
+  /** 同一套选项只试一次，成败都记着：重新装载工程和换尺寸不再多等 */
+  private tryOut({ packId, options }: ShaderSettings, version: number, pack: Pack, images: TextureSources) {
+    const key = JSON.stringify([packId, version, Object.entries(options).sort()]);
+    let result = this.tried.get(key);
+    if (!result) {
+      try { result = { warmup: rehearse(pack, images) }; } catch (failure) { result = { failure }; }
+      this.tried.set(key, result);
+    }
+    if (result.failure) throw result.failure;
+    return result.warmup;
   }
   /** reason 是 WebGL2 画不了的原因。这台电脑也开不了 OpenGL 进程时两个原因都要告诉用户 */
   private async connect(data: ShaderPackData, options: Record<string, string>, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, reason: unknown) {
@@ -122,6 +137,7 @@ export class ShaderWorld {
       return;
     }
     this.active = new ShaderRenderer(renderer, this.pack!, target.width, target.height, this.images);
+    this.active.warmup = this.warmup ?? this.active.warmup;
   }
   private ordinary(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, light: ShaderScene['light']) {
     if (!light?.level) return false;
