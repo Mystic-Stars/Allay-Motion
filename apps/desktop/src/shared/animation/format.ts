@@ -1,0 +1,37 @@
+// 动画文档的格式说明：全部从 schema.ts 生成，新的图层类型、字段、属性自动出现在这里（docs/code-editing-and-mcp-plan.md 第 10 节）。
+import { z } from 'zod';
+import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_LAYERS, PROP_DEFAULTS } from './schema';
+
+type Json = z.core.util.JSONType;
+const convert = (schema: z.ZodType) => z.toJSONSchema(schema, { target: 'draft-7', io: 'input', reused: 'ref', unrepresentable: 'any' }) as Record<string, Json>;
+const layers = new Map(LayerSchema.options.map((option) => [option.shape.type.value as string, option as z.ZodType]));
+export const FORMAT_LAYER_TYPES = [...layers.keys()];
+
+/** schema 里写不出的约定。只写读图和下笔必须知道的，字段本身看 schema */
+const NOTES = [
+  'Stage units: the short side of the canvas is 1080, origin at the centre, +x right, +y up. Rotation in degrees, time in seconds.',
+  'layers are painted in array order: later layers are drawn in front.',
+  'A track in props is a constant, or {"keys":[{t,v,ease}]} sorted by t. ease applies from that key to the next. "hold" keeps the value until the next key.',
+  'A layer is visible in [from, to). parent chains transforms. A group with composite:true renders its children offscreen on its own clock.',
+  'progress moves a layer along its path (0 to 1). draw reveals a stroke. blur, glow and colour props only work on composite groups and adjust layers.',
+  'At most 8 layers may need a full-stage buffer: composite groups, adjust layers, players, creatures, mattes and overlay, softLight or difference blending.',
+  'Values like local:image-1 stand for something the user picked on this computer. Keep them as they are; new ones can only be added by the user in the app.',
+  'The document is data only. There is no field for code, file paths or URLs.',
+];
+
+export function animationFormat(layer?: string): Json | null {
+  if (layer !== undefined) {
+    const schema = layers.get(layer);
+    return schema ? { type: layer, schema: convert(schema) } : null;
+  }
+  const { layers: _layers, ...top } = AnimationDocShape.shape;
+  return {
+    formatVersion: ANIMATION_FORMAT_VERSION,
+    notes: NOTES,
+    layerTypes: FORMAT_LAYER_TYPES,
+    layerTypesHint: 'Call this tool again with {"layer": type} for the fields of one layer type.',
+    limits: { layers: MAX_LAYERS, keysPerTrack: MAX_KEYS, durationSeconds: MAX_ANIMATION_DURATION },
+    propDefaults: { ...PROP_DEFAULTS },
+    document: convert(z.strictObject(top)),
+  };
+}
