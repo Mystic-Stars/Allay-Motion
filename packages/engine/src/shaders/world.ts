@@ -20,6 +20,8 @@ export class ShaderWorld {
   private loadIssue?: ShaderIssue;
   issue?: ShaderIssue;
   scene?: ShaderScene;
+  /** 这一帧里三维场景的合成已经画过天空，主画面没有方块时不再画一层 */
+  private skyDrawn = false;
 
   resetScene() {
     this.active?.resetScene();
@@ -27,6 +29,7 @@ export class ShaderWorld {
   }
   beginFrame() {
     this.history = undefined;
+    this.skyDrawn = false;
     this.issue = this.settings?.enabled ? this.loadIssue : undefined;
   }
   update(settings: ShaderSettings) {
@@ -99,18 +102,23 @@ export class ShaderWorld {
   renderComposition(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, points: readonly THREE.Vector4[]) {
     const interval = this.settings?.interval ?? this.scene?.interval;
     if (!this.settings?.enabled || !this.pack || (interval && (t < interval.from || t > interval.to))) return false;
-    return this.draw(renderer, target, scene, camera, t, undefined, points) ?? false;
+    const drawn = this.draw(renderer, target, scene, camera, t, undefined, points) ?? false;
+    this.skyDrawn ||= drawn && this.settings.sky === true;
+    return drawn;
   }
   /** 没有可画的世界物体时返回 false；画失败时清空目标并返回 undefined */
   private draw(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, light: ShaderScene['light'], points: readonly THREE.Vector4[] = []) {
     const layers = splitScene(scene, camera);
-    if (!layers.world.length) return false;
+    // 模板自己铺了底色或做了天空时不画
+    const sky = this.settings?.sky === true && !scene.background && !layers.world.some((draw) => draw.info.layer.startsWith('sky'));
+    // 方块还没出现或已经离开的时刻也要有天空，否则它会突然闪出来
+    if (!layers.world.length && (!sky || this.skyDrawn)) return false;
     try {
       this.resize(renderer, target);
       renderer.setRenderTarget(target);
       layers.onlyWorld();
       renderer.render(scene, camera);
-      this.active!.render(target, camera, layers.world, { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime }, t, this.fps, this.history !== scene, points);
+      this.active!.render(target, camera, layers.world, { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime }, t, this.fps, this.history !== scene, points, sky);
       this.history = scene;
       if (layers.overlay.length) {
         layers.onlyOverlay();

@@ -167,9 +167,9 @@ export class Targets {
   }
   /**
    * 开始一遍绘制。fresh 时清掉全部缓冲，历史从零开始；否则照 Iris 的做法把上一遍最后写的那一侧换成当前，
-   * 只清没有声明 Clear=false 的缓冲。
+   * 只清没有声明 Clear=false 的缓冲。background：画天空时 colortex0 的底色，游戏用雾的颜色。
    */
-  reset(daylight: number, color: number[], fresh: boolean) {
+  reset(daylight: number, color: number[], fresh: boolean, background?: readonly number[]) {
     const gl = this.dev.gl;
     for (const [pairs, flipped] of [[this.colors, this.flipped], [this.shadowColors, this.shadowFlipped]] as const) {
       for (const i of flipped) pairs.get(i)?.reverse();
@@ -185,7 +185,7 @@ export class Targets {
     for (const [i, pair] of this.colors) {
       if (!fresh && this.keeps(i)) continue;
       const clear = this.pack.constants[`colortex${i}ClearColor`]?.match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.slice(1).map(Number);
-      const c = clear?.length ? clear : i === 1 ? [1] : [0];
+      const c = clear?.length ? clear : i === 1 ? [1] : !i && background ? [...background, 1] : [0];
       for (const image of pair) { this.dev.target([image]); this.dev.clear(image, [c[0]!, c[1] ?? c[0]!, c[2] ?? c[0]!, c[3] ?? c[0]!]); this.mip(image); }
     }
     const light = new Uint8Array(16 * 16 * 4);

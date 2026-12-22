@@ -7,6 +7,7 @@ import { Geometry, mappedId } from './geometry';
 import { resolveLayer, type Pack, type Program } from './programs';
 import { packView, skyAt, type PackView } from './frame';
 import type { Draw } from './scene';
+import { Sky, type SkyPart } from './sky';
 import { surfaceOf } from '../lighting';
 import { colorIndex, outputs, targetNames, Targets } from './targets';
 import type { ExpressionEnv } from './expression';
@@ -44,9 +45,9 @@ const resolve: Program = {
   name: 'resolve', targets: [], constants: {}, fullscreen: true,
   vertex: `in vec3 position; void main(){gl_Position=vec4(position.xy*2.-1.,0.,1.);}`,
   fragment: `precision highp float; precision highp sampler2D;
-    uniform sampler2D coverage, result; uniform bool blended; out vec4 outColor;
+    uniform sampler2D coverage, result; uniform bool blended, opaque; out vec4 outColor;
     ${foreground}
-    void main(){ivec2 p=ivec2(gl_FragCoord.xy); float a=clamp(texelFetch(coverage,p,0).a,0.,1.);
+    void main(){ivec2 p=ivec2(gl_FragCoord.xy); float a=opaque?1.:clamp(texelFetch(coverage,p,0).a,0.,1.);
       vec4 c=texture(result,gl_FragCoord.xy/vec2(textureSize(coverage,0)));
       vec3 rgb=clamp(blended?straight(c,a):c.rgb,0.,1.);
       vec3 linear=mix(pow((rgb+0.055)/1.055,vec3(2.4)),rgb/12.92,lessThanEqual(rgb,vec3(0.04045)));
@@ -169,6 +170,8 @@ export class ShaderRenderer {
   private frame!: PackView;
   private shadowView = new THREE.Matrix4();
   private blended = false;
+  private sky?: Sky;
+  private opaque = false;
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly pack: Pack, public width: number, public height: number, private readonly images: Map<string, ImageBitmap>) {
     this.gl = renderer.getContext() as GL;
     // 上一个包装载失败或被换掉时，它的程序可能还在后台编译，这时删除会留下一个错误码。不算这个包的错
@@ -298,7 +301,7 @@ export class ShaderRenderer {
       // 游戏里不透明的层淡出时，只混合颜色，法线、材质编号这类附件直接写
       const own = shadow ? [] : slots.map((i, n) => targetNames(i).map((name) => props[`blend.${pass.name}.${name}`]).find(Boolean) ?? (mixed && n > 0 && info.layer !== 'water' ? 'off' : undefined));
       const standard = blend(this.dev, props[`blend.${pass.name}`], mixed, own);
-      if (!shadow && standard && colors.includes(b.color(0))) this.blended = true;
+      if (!shadow && !this.opaque && standard && colors.includes(b.color(0))) this.blended = true;
       if (mat.map?.matrixAutoUpdate) mat.map.updateMatrix();
       const map = b.map(mapOf(mat));
       const values = {
@@ -309,6 +312,32 @@ export class ShaderRenderer {
       this.dev.bind(program, values, (name) => this.sampler(pass, name, map, colors));
       this.geometry.draw(program, draw, mat, start, count, pass === base || props.oldLighting === 'true');
     }
+  }
+  /** 画游戏的天空。先于一切几何，只写颜色不写深度 */
+  private drawSky({ draw, stage: part, celestial, additive }: SkyPart, turn: THREE.Matrix4) {
+    const { gl, pack } = this;
+    const b = this.live;
+    const pass = resolveLayer(draw.info.layer, pack.programs) ?? base;
+    const program = this.linked.get(pass);
+    const slots = outputs(pass);
+    const colors = slots.map((i) => b.color(i));
+    this.dev.target(colors, b.depth[0], pass.written);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    const props = pack.config.properties;
+    blend(this.dev, props[`blend.${pass.name}`] ?? (additive ? 'SRC_ALPHA ONE ONE ZERO' : 'off'), false);
+    const mat = draw.mesh.material as THREE.MeshBasicMaterial;
+    const map = b.map(mat.map);
+    const modelMatrix = celestial ? turn : identity;
+    const modelViewMatrix = new THREE.Matrix4().multiplyMatrices(this.frame.rotation, modelMatrix);
+    // 天空离镜头无限远：不跟随镜头平移，也不需要正交相机的缩放
+    this.dev.bind(program, {
+      ...this.values, amWarp: 0, renderStage: RENDER_STAGES.indexOf(part), modelViewMatrix, normalMatrix: new THREE.Matrix3().getNormalMatrix(modelViewMatrix),
+      projectionMatrix: this.frame.projection, modelMatrix, amLampModelView: modelViewMatrix, entityId: -1, blockEntityId: -1, heldItemId: -1,
+      alphaTestRef: 0, amAlphaRef: -1, amOpacity: 1, amMapMatrix: identityUv, atlasSize: [map.width, map.height], entityColor: [0, 0, 0, 0],
+    }, (name) => this.sampler(pass, name, map, colors));
+    this.geometry.draw(program, draw, mat, 0, draw.mesh.geometry.getAttribute('position').count, true);
   }
   private screen(pass: Program) {
     const { gl, pack } = this;
@@ -390,8 +419,10 @@ export class ShaderRenderer {
    * 画一个子帧。包里的自动曝光、累积等要读上一帧，而画面只能由帧号决定，所以每个输出帧都从清空的历史开始，
    * 对着同一时刻先画固定的几遍（warmup）。预热遍的 frameTime 取得很大，按时间趋近的量（曝光、焦距）一两遍就到位。
    * 同一输出帧的后续子帧接着用前一个子帧的历史，fresh 只在第一个子帧为真。
+   * opaque：没有物体的地方画光影自己的天空，整幅输出不透明；否则那里留透明。
    */
-  render(target: THREE.WebGLRenderTarget, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh = true, points: readonly THREE.Vector4[] = []) {
+  render(target: THREE.WebGLRenderTarget, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh = true, points: readonly THREE.Vector4[] = [], opaque = false) {
+    this.opaque = opaque;
     const passes = fresh && this.pack.history ? WARMUP + 1 : 1;
     this.renderer.setRenderTarget(target);
     this.gl.bindTexture(this.gl.TEXTURE_2D, this.allocate().coverage.handle);
@@ -436,7 +467,7 @@ export class ShaderRenderer {
       gl.colorMask(true, true, true, true);
       gl.depthFunc(gl.LEQUAL);
       gl.blendEquation(gl.FUNC_ADD);
-      b.reset(sky.daylight, sky.values.amLightColor, fresh);
+      b.reset(sky.daylight, sky.values.amLightColor, fresh, this.opaque ? sky.values.fogColor : undefined);
       if (pack.programs.has('shadow')) {
         for (const draw of draws) if (!draw.info.layer.startsWith('sky') && draw.info.layer !== 'water') this.draw(draw, true);
         this.copyDepth(b.shadow);
@@ -452,7 +483,10 @@ export class ShaderRenderer {
         if (spec) return spec !== 'off';
         return materialsOf(draw.mesh).some((mat) => translucent(draw, mat));
       };
-      if ((c.colortex0ClearColor || pack.prepare.some(writesColor)) && draws.some(mixesColor)) this.clearVoid(true);
+      if (this.opaque) {
+        this.sky ??= new Sky(256);
+        for (const part of this.sky.parts(sky.values.skyColor, sky.values.fogColor, sky.angle, sky.values.moonPhase, pack.config.properties)) this.drawSky(part, sky.celestial);
+      } else if ((c.colortex0ClearColor || pack.prepare.some(writesColor)) && draws.some(mixesColor)) this.clearVoid(true);
       for (const draw of draws) if (draw.info.layer !== 'water') this.draw(draw, false);
       this.copyDepth(b.depth);
       // 只在 deferred 接管场景颜色前反预乘。若它只更新辅助附件，水面仍需在原预乘颜色上混合。
@@ -461,7 +495,7 @@ export class ShaderRenderer {
       for (const pass of pack.programs.values()) if (pass.name.startsWith('gbuffers_')) for (const i of outputs(pass)) b.mip(b.color(i));
       this.check('gbuffers');
       for (const pass of pack.deferred) this.screen(pass);
-      if (deferredColor && draws.some(draw => draw.info.layer === 'water' && mixesColor(draw))) this.clearVoid(false);
+      if (!this.opaque && deferredColor && draws.some(draw => draw.info.layer === 'water' && mixesColor(draw))) this.clearVoid(false);
       for (const draw of draws) if (draw.info.layer === 'water') this.draw(draw, false);
       const final = pack.programs.get('final');
       if (pack.composite.length || final) this.restoreForeground();
@@ -474,7 +508,7 @@ export class ShaderRenderer {
       gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
       const program = this.linked.get(resolve);
-      this.dev.bind(program, { blended: this.blended }, (name) => name === 'coverage' ? b.coverage.handle : result.handle);
+      this.dev.bind(program, { blended: this.blended, opaque: this.opaque }, (name) => name === 'coverage' ? b.coverage.handle : result.handle);
       this.geometry.screen(program);
       this.check('resolve');
     } finally {

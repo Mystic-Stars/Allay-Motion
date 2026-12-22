@@ -123,7 +123,8 @@ export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath:
   const shadowAngle = day ? sunAngle : sunAngle - 0.5;
   const rotate = (x: number, y: number, z: number) => new THREE.Matrix4().makeRotationX(x * RAD)
     .premultiply(new THREE.Matrix4().makeRotationZ(z * RAD)).premultiply(new THREE.Matrix4().makeRotationY(y * RAD));
-  const sun = new THREE.Vector3(0, 100, 0).applyMatrix4(rotate(angle * 360, -90, sunPath));
+  const celestial = rotate(angle * 360, -90, sunPath);
+  const sun = new THREE.Vector3(0, 100, 0).applyMatrix4(celestial);
   const sunPosition = sun.clone().applyMatrix4(view.rotation);
   const moonPosition = sunPosition.clone().negate();
   const turn = shadowAngle < 0.25 ? shadowAngle + 0.75 : shadowAngle - 0.25;
@@ -138,7 +139,7 @@ export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath:
   const block = (settings.light?.level ?? 0) * 16;
   const position = new THREE.Vector3(view.eye.x, view.eye.y + ALTITUDE, view.eye.z);
   return {
-    shadowView, shadowProjection, daylight, values: {
+    shadowView, shadowProjection, daylight, angle, celestial, values: {
       worldTime, worldDay: Math.floor(ticks / 24000), moonPhase: THREE.MathUtils.euclideanModulo(Math.floor(ticks / 24000), 8), sunAngle, shadowAngle,
       sunPosition, moonPosition, shadowLightPosition: day ? sunPosition : moonPosition,
       upPosition: new THREE.Vector3(0, 100, 0).applyMatrix4(view.rotation),
