@@ -6,6 +6,7 @@ import { Socket as Datagram } from 'node:dgram';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { describe, expect, it, vi } from 'vitest';
+import { animationTools } from './animation';
 import { endpoint, LOOPBACK, Ticket } from './bridge';
 import { listen } from './listener';
 import { createSession, VERSION } from './protocol';
@@ -74,24 +75,81 @@ describe('T-MCP 本地只读连接', () => {
     }
   });
 
-  it('动画工具拒绝通用代码、素材、路径和自选任务，拒绝向客户端回传内部结果', async () => {
-    const animation = vi.fn(async (_action: unknown): Promise<unknown> => ({ ok: true }));
+  const session = async (reply: unknown = { ok: true }) => {
+    const animation = vi.fn(async (_action: unknown): Promise<unknown> => reply);
     const run = createSession(fakeHost().sdkMetadata, undefined, animation);
     await run(initialize);
     await run(ready);
-    const tool = (name: string, args: object) => run(line('tools/call', { name, arguments: args }, 9));
+    const tool = (name: string, args: object = {}) => run(line('tools/call', { name, arguments: args }, 9));
+    return { animation, run, tool };
+  };
+
+  it('动画工具拒绝代码、路径和自选任务，问题指到字段；不回传内部结果', async () => {
+    const { animation, tool } = await session();
+    for (const name of ['animSetText', 'remove_layer', 'project.get', 'constructor', 'toString']) expect(await tool(name)).toMatchObject({ error: { code: -32602 } });
     for (const [name, args] of [
-      ['create_animation', { duration: 2, text: 'private' }], ['add_shape', { type: 'image' }],
-      ['edit_shape', { layer: 'rect-1', width: 10, height: 20, color: '#ffffff', code: 'private' }],
-      ['set_keyframe', { layer: 'rect-1', prop: 'source', t: 0, v: 0 }], ['seek_preview', { t: 31 }],
-      ['start_export', { path: 'private' }], ['cancel_export', { taskId: 'other' }], ['get_export', { taskId: 'other' }],
-      ['animSetText', {}], ['remove_layer', {}], ['project.get', {}],
-    ] as const) expect(await tool(name, args)).toMatchObject({ error: { code: -32602 } });
+      ['create_animation', { duration: 2, path: 'private' }], ['save_animation', { path: 'private' }], ['start_export', { path: 'private' }],
+      ['cancel_export', { taskId: 'other' }], ['get_export', { taskId: 'other' }], ['seek_preview', { t: 31 }], ['list_assets', { kind: 'file' }], ['list_assets', { kind: 'block', limit: 201 }],
+      ['render_frames', { times: [] }], ['render_frames', { times: [0, 0, 0, 0, 0, 0, 0] }], ['render_frames', { times: [0], maxEdge: 1025 }],
+      ['set_animation', { animation: {} }], ['edit_layers', { revision: 1, operations: [{ op: 'eval', code: '1' }] }],
+    ] as const) {
+      const text = JSON.stringify(await tool(name, args));
+      expect(text, name).toContain('\\"error\\":\\"invalid\\"');
+      expect(text).toContain('issues');
+    }
     expect(animation).not.toHaveBeenCalled();
     animation.mockResolvedValueOnce({ status: 'done', progress: 1, path: 'private' });
-    const response = await tool('get_export', {});
+    const response = await tool('get_export');
     expect(response).toMatchObject({ result: { isError: true } });
     expect(JSON.stringify(response)).not.toContain('private');
+  });
+
+  it('只读工具标成只读，会改动画或写文件的标成可能破坏', () => {
+    const hint = (key: 'readOnlyHint' | 'destructiveHint') => animationTools.filter((t) => t.annotations[key]).map((t) => t.name).sort();
+    expect(hint('readOnlyHint')).toEqual(['get_animation', 'get_animation_format', 'get_export', 'list_assets', 'render_frames']);
+    expect(hint('destructiveHint')).toEqual(['create_animation', 'edit_layers', 'save_animation', 'set_animation', 'set_canvas', 'update_animation']);
+  });
+
+  it('画面按图片返回；宿主的冲突带上修订号；结果超过上限时报 tooLarge', async () => {
+    const { animation, tool } = await session();
+    animation.mockResolvedValueOnce({ revision: 3, width: 64, height: 36, frames: [{ t: 0.5, mimeType: 'image/png', data: 'AAAA' }] });
+    expect(await tool('render_frames', { times: [0.5] })).toMatchObject({ result: { content: [{ type: 'text', text: '{"revision":3,"width":64,"height":36,"times":[0.5]}' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] } });
+    const parse = (r: unknown) => JSON.parse((r as { result: { content: [{ text: string }] } }).result.content[0].text) as unknown;
+    animation.mockResolvedValueOnce({ error: 'conflict', revision: 8 });
+    expect(parse(await tool('set_animation', { revision: 7, animation: {} }))).toMatchObject({ error: 'conflict', revision: 8 });
+    const huge = { revision: 1, canvas: { width: 64, height: 64, fps: 30 }, duration: 1, unsaved: false, codeEditPending: false, animation: 'x'.repeat(2 * 1024 * 1024) };
+    animation.mockResolvedValueOnce(huge);
+    expect(parse(await tool('get_animation'))).toMatchObject({ error: 'tooLarge' });
+  });
+
+  it('只有能带整份文档的工具收得下大消息，握手前一律用小的上限', async () => {
+    const { animation, tool, run } = await session({ revision: 2 });
+    const big = 'x'.repeat(100_000);
+    expect(createSession(fakeHost().sdkMetadata, undefined, animation).limit()).toBe(64 * 1024);
+    expect(run.limit()).toBe(960 * 1024);
+    expect(await tool('set_animation', { revision: 1, animation: { big } })).toMatchObject({ result: { content: [{}] } });
+    expect(await tool('seek_preview', { t: 0, big })).toMatchObject({ error: { code: -32600 } });
+    expect(animation).toHaveBeenCalledOnce();
+  });
+
+  it('整份文档经真实套接字分段到达也能收下，超过上限断开', async () => {
+    const host = { ...fakeHost(), animation: vi.fn(async () => ({ revision: 2 })) };
+    const pipe = await listen(host);
+    try {
+      const socket = createConnection(endpoint(pipe.ticket));
+      const events = createInterface({ input: socket })[Symbol.asyncIterator]();
+      socket.write(`${pipe.ticket.token}\n${initialize}\n${ready}\n`);
+      await events.next();
+      socket.write(`${line('tools/call', { name: 'set_animation', arguments: { revision: 1, animation: { big: '方'.repeat(200_000) } } }, 5)}\n`);
+      expect(JSON.parse((await events.next()).value as string)).toMatchObject({ id: 5, result: { content: [{ text: '{"revision":2}' }] } });
+      const closed = once(socket, 'close');
+      socket.on('error', () => undefined);
+      socket.write('a'.repeat(960 * 1024 + 1));
+      await closed;
+      expect(host.animation).toHaveBeenCalledOnce();
+    } finally {
+      pipe.dispose();
+    }
   });
 
   it('拒绝错误令牌、第二个客户端和超长帧，停用后端点失效，重启轮换凭据', async () => {

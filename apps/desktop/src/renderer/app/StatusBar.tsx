@@ -4,6 +4,7 @@ import { CheckCircle, CircleNotch, Export, WarningCircle } from '@phosphor-icons
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DevModeIndicator } from '../features/dev/devMode';
+import { LocalServiceIndicator } from '../features/dev/localServices';
 import { DevWatchStatus } from '../features/preview/DevWatchStatus';
 import { usePreviewStore } from '../stores/previewStore';
 import { useProjectStore } from '../stores/projectStore';
@@ -56,6 +57,7 @@ export function StatusBar() {
         {status.text}
       </span>
       <DevModeIndicator />
+      <LocalServiceIndicator />
       {assets && <span className="truncate">{assets}</span>}
       <DevWatchStatus />
       <span className="flex-1" />

@@ -25,7 +25,7 @@ import type { ProjectService } from './project/service';
 import { PROJECT_EXTENSION, type ProjectOpenResult, type ProjectSaveResult } from '../shared/project';
 import type { TemplateService } from './templates/service';
 import type { TemplateDevService } from './templates/dev-service';
-import type { HostCommandChannel } from './host-commands';
+import { OversizedResultError, type HostCommandChannel } from './host-commands';
 import type { OpenFileQueue } from './open-files';
 import type { FolderService } from './folders';
 import type { UpdateService } from './updates/service';
@@ -66,6 +66,8 @@ export interface HandlerDeps {
   onRendererReady(): void;
   presets: PresetStore;
   projects: ProjectService;
+  /** 外部客户端的这次编辑授权还有没有效（local-services.ts） */
+  editGranted(grant: string): boolean;
   /** 测试开关：工程的打开、保存对话框不弹出，直接用这个路径（只在未打包时非空） */
   projectPathForTests: string | null;
   testHooks: boolean;
@@ -92,7 +94,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -355,7 +357,14 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.animations.syncFile, (_event, req) => externalEditor.syncFile(req.key, req.text));
 
   // ---- 主进程到界面的命令通道（H11）：界面交回结果 ----
-  handle(IPC.host.commandResult, (_event, result) => hostCommands.receive(result));
+  handle(IPC.host.commandResult, (_event, result) => {
+    try {
+      return hostCommands.receive(result);
+    } catch (error) {
+      if (error instanceof OversizedResultError) throw new IpcRejected('invalid arguments');
+      throw error;
+    }
+  });
   handle(IPC.host.ready, () => onRendererReady());
 
   // ---- project（1.9）----
@@ -382,16 +391,13 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     return path ? projects.openPath(path) : { ok: false, error: 'missing' };
   });
   handle(IPC.project.openRecent, (_event, id) => projects.openRecent(id));
-  handle(IPC.project.save, async (_event, handle, data): Promise<ProjectSaveResult> => {
+  handle(IPC.project.save, async (_event, handle, data, grant): Promise<ProjectSaveResult> => {
     const known = handle ? projects.pathOf(handle) : null;
     if (handle && !known) throw new IpcRejected('unknown project handle');
-    const path = known ?? (await pickProjectToSave(data.name));
-    return path ? projects.saveTo(path, data) : { canceled: true };
+    return projects.savePicked(() => known ?? pickProjectToSave(data.name), data, () => grant === undefined || editGranted(grant));
   });
-  handle(IPC.project.saveAs, async (_event, data): Promise<ProjectSaveResult> => {
-    const path = await pickProjectToSave(data.name);
-    return path ? projects.saveTo(path, data) : { canceled: true };
-  });
+  handle(IPC.project.saveAs, (_event, data, grant): Promise<ProjectSaveResult> =>
+    projects.savePicked(() => pickProjectToSave(data.name), data, () => grant === undefined || editGranted(grant)));
   handle(IPC.project.recents, () => projects.recents());
 
   // ---- presets（4.7）----
