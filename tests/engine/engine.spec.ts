@@ -255,8 +255,9 @@ test('T-ENG-SHADER-1 多通道、分层、直通 alpha、区间、预览导出�
   check(result.water, [255, 64, 0, 128]);
   expect(result.vertexLight).toEqual(result.light);
   check(result.vertexLight[0]!, [33, 247, 0, 128]);
-  check(result.instance[0]!, [128, 0, 128, 255]);
-  check(result.instance[1]!, [0, 64, 128, 255]);
+  // 实例颜色 (.5, .25, 1) 是线性值，包里按 sRGB 乘
+  check(result.instance[0]!, [188, 0, 128, 255]);
+  check(result.instance[1]!, [0, 137, 128, 255]);
   expect(result.instance[2]).toEqual(result.instance[0]);
   expect(result.preview).toEqual([64, 32, 64, 128]);
   expect(result.overlay).toEqual([0, 255, 0, 255]);

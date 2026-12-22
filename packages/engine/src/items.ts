@@ -308,6 +308,7 @@ function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>,
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.setIndex(index);
   g.computeBoundingSphere();
+  g.userData.faceShade = shades === FACE_SHADE;
   const mesh = new THREE.Mesh(g, materials);
   if (view === 'model') return mesh;
   return guiDisplay(mesh, part.gui);

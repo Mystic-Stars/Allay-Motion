@@ -14,6 +14,8 @@ export class ShaderWorld {
   private active?: ShaderRenderer;
   private fps = 60;
   private strict = false;
+  /** 历史缓冲里是哪个场景的画面。换输出帧或换场景时清空，历史从零开始 */
+  private history?: THREE.Scene;
   private readonly lamp = new THREE.PointLight();
   private loadIssue?: ShaderIssue;
   issue?: ShaderIssue;
@@ -23,7 +25,10 @@ export class ShaderWorld {
     this.active?.resetScene();
     this.scene = undefined;
   }
-  beginFrame() { this.issue = this.settings?.enabled ? this.loadIssue : undefined; }
+  beginFrame() {
+    this.history = undefined;
+    this.issue = this.settings?.enabled ? this.loadIssue : undefined;
+  }
   update(settings: ShaderSettings) {
     if (!sameShaderProgram(this.settings, settings)) throw new Error('Shader program changed');
     if (!settings.enabled && this.settings?.enabled) this.active?.suspend();
@@ -59,7 +64,12 @@ export class ShaderWorld {
   }
   private resize(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget) {
     if (this.active?.width === target.width && this.active.height === target.height) return;
-    this.active?.dispose();
+    if (this.active) {
+      // 三维场景的合成可以和主画面不一样大。程序照用，只换渲染目标
+      this.history = undefined;
+      this.active.resize(target.width, target.height);
+      return;
+    }
     this.active = new ShaderRenderer(renderer, this.pack!, target.width, target.height, this.images);
   }
   private ordinary(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, light: ShaderScene['light']) {
@@ -80,6 +90,19 @@ export class ShaderWorld {
     if (interval && (t < interval.from || t > interval.to)) return false;
     const light = this.settings?.light ?? this.scene?.light;
     if (!this.settings?.enabled || !this.pack) return this.ordinary(renderer, scene, camera, light);
+    return this.draw(renderer, target, scene, camera, t, light) ?? this.ordinary(renderer, scene, camera, light);
+  }
+  /**
+   * 画一个三维场景（带灯光的离屏合成）。返回 false 时由合成器照常画。
+   * 太阳由光影的世界时间决定，场景里的点光源换成方块光。
+   */
+  renderComposition(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, points: readonly THREE.Vector4[]) {
+    const interval = this.settings?.interval ?? this.scene?.interval;
+    if (!this.settings?.enabled || !this.pack || (interval && (t < interval.from || t > interval.to))) return false;
+    return this.draw(renderer, target, scene, camera, t, undefined, points) ?? false;
+  }
+  /** 没有可画的世界物体时返回 false；画失败时清空目标并返回 undefined */
+  private draw(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, light: ShaderScene['light'], points: readonly THREE.Vector4[] = []) {
     const layers = splitScene(scene, camera);
     if (!layers.world.length) return false;
     try {
@@ -87,7 +110,8 @@ export class ShaderWorld {
       renderer.setRenderTarget(target);
       layers.onlyWorld();
       renderer.render(scene, camera);
-      this.active!.render(target, camera, layers.world, { light, worldTime: this.settings.worldTime ?? this.scene?.worldTime }, t, this.fps);
+      this.active!.render(target, camera, layers.world, { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime }, t, this.fps, this.history !== scene, points);
+      this.history = scene;
       if (layers.overlay.length) {
         layers.onlyOverlay();
         renderer.render(scene, camera);
@@ -101,7 +125,7 @@ export class ShaderWorld {
       renderer.setRenderTarget(target);
       renderer.clear(true, true, false);
     } finally { layers.restore(); }
-    return this.ordinary(renderer, scene, camera, light);
+    return undefined;
   }
   private release() {
     this.active?.dispose();

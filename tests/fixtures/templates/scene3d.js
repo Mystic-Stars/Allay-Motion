@@ -30,6 +30,20 @@ export default {
       return { duration: 1, cutTime: null, update() {} };
     }
 
+    // 光影夹具用：左边方块，中间半边镂空的薄片（后面有方块），右边玩家
+    if (name === 'pack') {
+      const c = ctx.compositions.create({ lighting: true });
+      const map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255, 255, 255, 255, 0]), 2, 1);
+      map.needsUpdate = true;
+      const cutout = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, alphaTest: 0.5 }));
+      ctx.setShaderLayer(cutout, 'terrain');
+      const block = await ctx.resources.block('test:cube_a', { shading: false });
+      c.scene.add(at(block.single(), -500, 0, 0, 300), at(block.single(), 0, 0, -200, 300), at(cutout, 0, 0, 200, 200), at((await ctx.resources.player(null)).object, 500, -300, 0, 300));
+      c.setLighting({ ambient: [{ intensity: 0.1 }] });
+      scene.add(c.object);
+      return { duration: 1, cutTime: null, update() {} };
+    }
+
     // 地面上悬着一个方块，光从正上方或斜着照下来；相机从正上方往下看
     if (name === 'shadow') {
       const c = ctx.compositions.create({ lighting: true });
