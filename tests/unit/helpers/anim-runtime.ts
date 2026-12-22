@@ -2,7 +2,7 @@
 // 世界矩阵、可见、不透明度，以及音效、随机流的调用，供第三轮的单元测试核对（T-ANIM-22 起）。
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import type { SetupContext, TemplateInstance, TemplateModule } from '../../../packages/template-sdk/src/index';
+import type { CompositionLighting, CompositionOptions, CompositionSurface, SetupContext, TemplateInstance, TemplateModule } from '../../../packages/template-sdk/src/index';
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import type { AnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { createRng } from '../../../packages/engine/src/random';
@@ -13,7 +13,7 @@ type Object3D = InstanceType<SetupContext['THREE']['Object3D']>;
 
 /** 一个画出来的东西：方块实例（每个实例一项）或其他对象 */
 export interface Drawn {
-  kind: 'block' | 'item' | 'text' | 'mesh' | 'sprite';
+  kind: 'block' | 'item' | 'text' | 'mesh' | 'sprite' | 'structure';
   /** 方块、物品的 id，文字的内容，精灵的贴图 */
   what: string;
   matrix: () => Matrix4;
@@ -30,6 +30,11 @@ export interface Run {
   /** 每次 ctx.text.create 收到的选项（封面的描边核对它，T-COVER-2） */
   textOptions: Record<string, unknown>[];
   scene: InstanceType<SetupContext['THREE']['Scene']>;
+  /** ctx.compositions.create 的调用：选项、最近一次 setLighting 的参数（抄一份）、setSurface 给每个对象的值 */
+  compositions: { options: CompositionOptions; scene: InstanceType<SetupContext['THREE']['Scene']>; lighting: CompositionLighting | null | undefined; surfaces: Map<Object3D, CompositionSurface> }[];
+  /** ctx.resources.block / item / structure 收到的选项 */
+  requests: { kind: 'block' | 'item' | 'structure'; id: string; shading: boolean | undefined }[];
+  warnings: string[];
 }
 
 function worldOf(o: Object3D): Matrix4 {
@@ -45,6 +50,9 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   const textures: string[] = [];
   const textOptions: Record<string, unknown>[] = [];
   const cameras: Run['cameras'] = [];
+  const compositions: Run['compositions'] = [];
+  const requests: Run['requests'] = [];
+  const warnings: string[] = [];
   const scene = new THREE.Scene();
   const meshOpacity = (o: Object3D): number => {
     let v = 1;
@@ -77,7 +85,22 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
         (tex as unknown as { image: unknown }).image = { width: 16, height: 16 };
         return tex;
       },
-      block: async (id: string) => ({
+      // 结构的替身：4 × 3 × 2 格；user:0… 的没有装
+      structure: async (id: string, opts?: { shading?: boolean }) => {
+        requests.push({ kind: 'structure', id, shading: opts?.shading });
+        if (id.startsWith('user:0')) return null;
+        return {
+          id,
+          size: [4, 3, 2],
+          blockCount: 24,
+          mesh: () => {
+            const object = new THREE.Object3D();
+            tracked('structure', id, object, () => 1);
+            return { object };
+          },
+        };
+      },
+      block: async (id: string, opts?: { shading?: boolean }) => (requests.push({ kind: 'block', id, shading: opts?.shading }), {
         single: () => new THREE.Object3D(),
         faceTexture: () => new THREE.Texture(),
         instanced: (count: number) => {
@@ -100,7 +123,8 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
         },
       }),
       item: async (id: string) => ({
-        single: () => {
+        single: (opts?: { shading?: boolean }) => {
+          requests.push({ kind: 'item', id, shading: opts?.shading });
           const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
           mesh.userData.tracked = true;
           tracked('item', id, mesh, () => meshOpacity(mesh));
@@ -133,15 +157,17 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     math: {},
     time: { segment: () => 0 },
     audio: { cue: (sound: string | null, at: number, opts?: unknown) => void cues.push({ sound, at, opts }) },
-    warn: () => undefined,
+    warn: (message: string) => void warnings.push(message),
     // 离屏合成的替身：子场景挂在显示平面下，便于按场景遍历找到子层（真实合成由 T-ENG-COMP 和 T-ANIM-52 覆盖）
     compositions: {
       limits: { maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 96_000_000 },
-      create: () => {
+      create: (options: CompositionOptions = {}) => {
         const sub = new THREE.Scene();
+        const record: Run['compositions'][number] = { options, scene: sub, lighting: undefined, surfaces: new Map() };
+        compositions.push(record);
         const object = new THREE.Object3D();
         object.add(sub);
-        return { width: 1920, height: 1080, scene: sub, camera: new THREE.OrthographicCamera(), object, setCamera: (camera: Run['cameras'][number]) => cameras.push(camera), setOpacity: (opacity: number) => void (object.userData.opacity = opacity), setBlend: (mode: string) => void (object.userData.blend = mode), setMatte: () => undefined, setEffects: (e: object) => void (object.userData.effects = { ...e }), dispose: () => undefined };
+        return { width: 1920, height: 1080, scene: sub, camera: new THREE.OrthographicCamera(), object, setCamera: (camera: Run['cameras'][number]) => cameras.push(camera), setOpacity: (opacity: number) => void (object.userData.opacity = opacity), setBlend: (mode: string) => void (object.userData.blend = mode), setMatte: () => undefined, setEffects: (e: object) => void (object.userData.effects = { ...e }), setLighting: (l: CompositionLighting | null) => void (record.lighting = structuredClone(l)), setSurface: (o: Object3D, s: CompositionSurface) => void record.surfaces.set(o, { ...s }), dispose: () => undefined };
       },
     },
   } as unknown as SetupContext;
@@ -150,7 +176,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   scene.traverse((o) => {
     if ((o as unknown as { isMesh?: boolean }).isMesh && !o.userData.tracked) tracked('mesh', o.name || 'mesh', o, () => meshOpacity(o));
   });
-  return { instance, drawn, cues, textures, textOptions, scene, cameras };
+  return { instance, drawn, cues, textures, textOptions, scene, cameras, compositions, requests, warnings };
 }
 
 export const pos = (m: Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);

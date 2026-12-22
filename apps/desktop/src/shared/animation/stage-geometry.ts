@@ -110,7 +110,10 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number): {
       const c = projectedCubeHalf(rotX, rotY);
       return { hw: c.hw * layer.size, hh: c.hh * layer.size };
     }
+    // 结构的大小要读了文件才知道，外框只标出原点（底面中心）
     case 'null':
+    case 'light':
+    case 'structure':
       return { hw: 40, hh: 40 };
     case 'shape':
       return shapeHalf(layer.points);
@@ -324,7 +327,7 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     const m = src ? alpha(src) : 0;
     return a * (layer.matte.mode === 'alpha' ? m : 1 - m);
   };
-  const active = primary && (sources.has(primary) || doc.layers.some((l) => l.id === primary && l.type === 'null')) && byId.get(primary);
+  const active = primary && (sources.has(primary) || doc.layers.some((l) => l.id === primary && (l.type === 'null' || l.type === 'light'))) && byId.get(primary);
   if (active && !active.locked && alpha(active)) return active.id;
   const scenes = new Map<string | undefined, LayerFrame[]>();
   for (const f of frames) {
@@ -332,6 +335,8 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     const layer = doc.layers[f.index]!;
     // 调整层不画东西，点不到；它下面的图层照常可选
     if (layer.type === 'adjust') continue;
+    // 环境光、平行光没有位置，不挡住别的东西
+    if (layer.type === 'light' && layer.kind !== 'point') continue;
     if (layer.type === 'group' ? !layer.composite : f.locked || (anySolo && !f.solo)) continue;
     let parent = layer.parent;
     while (parent) {
@@ -345,7 +350,11 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     scenes.set(parent, scene);
   }
   const pick = (scene?: string): string | null => {
-    for (const f of (scenes.get(scene) ?? []).sort((a, b) => b.index - a.index)) {
+    // 三维场景里近的挡住远的，和图层顺序无关
+    const box = scene === undefined ? undefined : byId.get(scene);
+    const owner = box && doc.layers[box.index];
+    const deep = owner?.type === 'group' && owner.scene3d === true;
+    for (const f of (scenes.get(scene) ?? []).sort((a, b) => (deep ? b.k - a.k || b.z - a.z : 0) || b.index - a.index)) {
       if (doc.layers[f.index]!.type === 'group') {
         const child = pick(f.id);
         if (child) return child;

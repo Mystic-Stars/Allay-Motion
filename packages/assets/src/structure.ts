@@ -154,6 +154,9 @@ function normalizeName(raw: string): string | null {
   return path.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..') ? name : null;
 }
 
+/** 方块状态的属性（facing: 'north'）：键和值的写法和结构调色板里的一样 */
+export const BlockStatePropsSchema = z.record(z.string().regex(PROP_RE), z.string().regex(PROP_RE)).refine((p) => Object.keys(p).length <= 16, 'at most 16 block state properties');
+
 /** 规范化的方块状态字符串：属性按键名排序；没有属性时只有名字 */
 export function canonicalBlockState(state: BlockState): string {
   const keys = Object.keys(state.props).sort();
