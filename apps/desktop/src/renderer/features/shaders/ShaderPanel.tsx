@@ -92,6 +92,7 @@ export function ShaderPanel() {
         </p>
       )}
       <WorldTimeSection shader={shader} />
+      {shader.packId && <SkySection shader={shader} />}
       <IntervalSection shader={shader} />
       <LightSection shader={shader} />
       {current && !current.error && <OptionsSection key={current.id} shader={shader} packId={current.id} />}
@@ -316,6 +317,24 @@ function DayStrip({ tick, onChange, onCommit, sweep, label }: { tick: number; on
         <span className="shader-sky-thumb absolute top-1/2 left-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full" />
       </span>
     </div>
+  );
+}
+
+/** 光影自己的天空。缺省关：打开后画面不透明，导出不再有透明通道 */
+function SkySection({ shader }: { shader: ShaderSettings }) {
+  const { t } = useTranslation();
+  return (
+    <section className="flex flex-col gap-2 border-t border-divider pt-2" aria-labelledby="shader-sky-title">
+      <div className="flex items-center gap-2">
+        <h3 id="shader-sky-title" className="flex-1 font-medium">
+          {t('shaders.sky.title')}
+        </h3>
+        <Switch checked={shader.sky === true} aria-labelledby="shader-sky-title" aria-describedby="shader-sky-note" data-testid="shader-sky" onCheckedChange={(on) => patchShader({ sky: on || undefined })} />
+      </div>
+      <p id="shader-sky-note" className="text-xs leading-relaxed text-fg-subtle">
+        {t(shader.sky ? 'shaders.sky.onHint' : 'shaders.sky.offHint')}
+      </p>
+    </section>
   );
 }
 
