@@ -4,3 +4,4 @@ export { ShaderRenderer, type Surface } from './render';
 export { decodeTextures, type TextureSource, type TextureSources } from './textures';
 export { isNative, type GL, type NativeGL } from './device';
 export { markLayer, type Draw, type Layer } from './scene';
+export { HostSession } from './session';
