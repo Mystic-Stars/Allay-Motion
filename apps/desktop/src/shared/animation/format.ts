@@ -24,7 +24,8 @@ export function animationFormat(layer?: string): Json | null {
     const schema = layers.get(layer);
     return schema ? { type: layer, schema: convert(schema) } : null;
   }
-  const { layers: _layers, ...top } = AnimationDocShape.shape;
+  // 图层在这里只写外形，每种类型的字段另取：全部展开太长
+  const layerOutline = z.array(z.looseObject({ id: z.string(), type: z.enum(FORMAT_LAYER_TYPES) }).describe('The full schema of each type comes from this tool with {"layer": type}')).max(MAX_LAYERS);
   return {
     formatVersion: ANIMATION_FORMAT_VERSION,
     notes: NOTES,
@@ -32,6 +33,6 @@ export function animationFormat(layer?: string): Json | null {
     layerTypesHint: 'Call this tool again with {"layer": type} for the fields of one layer type.',
     limits: { layers: MAX_LAYERS, keysPerTrack: MAX_KEYS, durationSeconds: MAX_ANIMATION_DURATION },
     propDefaults: { ...PROP_DEFAULTS },
-    document: convert(z.strictObject(top)),
+    document: convert(z.strictObject({ ...AnimationDocShape.shape, layers: layerOutline })),
   };
 }

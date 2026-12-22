@@ -4,12 +4,15 @@ import type { LayerOperation } from '../local-animation';
 import { keyIndexAt, removeKey, setKeyEase, setValueAt } from './edit';
 import { fieldIssues, type FieldIssue } from './issues';
 import { duplicateLayers, moveLayer, removeLayer, uniqueLayerId } from './layers';
+import type { LocalRefs } from './local-refs';
 import { isKeyed, LayerSchema, type AnimationDoc, type Layer } from './schema';
 
 export interface LayerEditOptions {
   /** 没给名字的新图层叫什么 */
   nameOf(type: string): string;
   copySuffix: string;
+  /** 客户端给的占位换回本机引用；schema 决定哪些位置是引用 */
+  refs: LocalRefs;
   updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<Record<string, unknown>>): AnimationDoc | null;
 }
 
@@ -22,8 +25,10 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
     const at = ['operations', i];
     const fail = (path: PropertyKey[], message: string): LayerEdit => ({ ok: false, issues: [{ path: [...at, ...path].join('.'), message }] });
     if (op.op === 'add') {
+      const input = opts.refs.restore(op.layer, LayerSchema, [...at, 'layer'].join('.'));
+      if (input.issues.length > 0) return { ok: false, issues: input.issues };
       const type = typeof op.layer.type === 'string' ? op.layer.type : '';
-      const parsed = LayerSchema.safeParse({ name: opts.nameOf(type), ...op.layer, id: op.layer.id ?? uniqueLayerId(doc, type || 'layer') });
+      const parsed = LayerSchema.safeParse({ name: opts.nameOf(type), ...input.value, id: op.layer.id ?? uniqueLayerId(doc, type || 'layer') });
       if (!parsed.success) return { ok: false, issues: fieldIssues(parsed.error, [...at, 'layer']) };
       if (doc.layers.some((l) => l.id === parsed.data.id)) return fail(['layer', 'id'], `layer "${parsed.data.id}" already exists`);
       doc.layers.splice(op.index ?? doc.layers.length, 0, parsed.data);
@@ -65,7 +70,10 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         break;
       }
       case 'update': {
-        const { parent, props, ...fields } = op.fields;
+        const schema = LayerSchema.options.find((o) => o.shape.type.value === layer.type) ?? LayerSchema;
+        const input = opts.refs.restore(op.fields, schema, [...at, 'fields'].join('.'));
+        if (input.issues.length > 0) return { ok: false, issues: input.issues };
+        const { parent, props, ...fields } = input.value;
         for (const key of ['id', 'type']) if (key in fields) return fail(['fields', key], `${key} cannot be changed`);
         next = opts.updateLayer(doc, op.id, fields);
         const target = next?.layers.find((l) => l.id === op.id) as (Layer & Record<string, unknown>) | undefined;
@@ -77,6 +85,8 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
           if (typeof props !== 'object' || props === null || Array.isArray(props)) return fail(['fields', 'props'], 'must be an object');
           for (const [k, v] of Object.entries(props)) {
             const tracks = target.props as Record<string, unknown>;
+            // 链接着的属性画面用链接算，改了也看不到
+            if (Object.hasOwn(target.links ?? {}, k)) return fail(['fields', 'props', k], `"${k}" is linked to another layer; remove the link first`);
             if (v === null) delete tracks[k];
             else tracks[k] = v;
           }

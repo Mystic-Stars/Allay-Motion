@@ -32,6 +32,7 @@ const grant = async () => {
 const create = () => invoke({ name: 'create_animation', args: { duration: 1 } });
 const get = async (args = {}) => z.object({ revision: z.number(), animation: z.record(z.string(), z.unknown()), unsaved: z.boolean(), codeEditPending: z.boolean() }).parse(await invoke({ name: 'get_animation', args }));
 const edit = (operations: object[], revision = project().revision) => invoke(AnimationAction.parse({ name: 'edit_layers', args: { revision, operations } }));
+const save = () => invoke({ name: 'save_animation', args: {} });
 const rect = { op: 'add', layer: { type: 'rect', width: 100, height: 50 } };
 
 beforeAll(async () => {
@@ -232,6 +233,15 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(doc().layers).toEqual(original.layers);
     expect(await edit([{ op: 'add', layer: { type: 'image', image: 'local:image-1', width: 5, height: 5 } }])).toMatchObject({ ids: ['image-1'] });
     expect(doc().layers[2]).toMatchObject({ image });
+    expect(await edit([{ op: 'update', id: 'txt', fields: { text: 'local:image-1', name: 'local:image-1' } }])).toHaveProperty('revision');
+    expect(doc().layers[1]).toMatchObject({ text: 'local:image-1', name: 'local:image-1' });
+    const again = await get();
+    expect(await invoke({ name: 'set_animation', args: { revision: again.revision, animation: again.animation as never } })).toHaveProperty('revision');
+    expect(doc().layers.slice(0, 2)).toMatchObject([{ image }, { text: 'local:image-1' }]);
+    // 旧版本的文档会先迁移，文字同样不会变成真实编号
+    const old = await get();
+    expect(await invoke({ name: 'set_animation', args: { revision: old.revision, animation: { ...(old.animation as object), formatVersion: 1 } as never } })).toHaveProperty('revision');
+    expect(doc().layers.slice(0, 2)).toMatchObject([{ image }, { text: 'local:image-1' }]);
     for (const value of ['local:image-9', image, `file:${randomUUID()}`, 'asset:x.png']) {
       expect(await edit([{ op: 'update', id: 'pic', fields: { image: value } }])).toMatchObject({ error: 'invalid', issues: [{ path: 'operations.0.fields.image' }] });
     }
@@ -264,17 +274,42 @@ describe('T-DEV-4 读写当前动画', () => {
     for (const args of [{ times: [] }, { times: [0, 0, 0, 0, 0, 0, 0] }, { times: [0], maxEdge: 1025 }]) expect(AnimationAction.safeParse({ name: 'render_frames', args }).success).toBe(false);
   });
 
-  it('保存位置由用户选：第一次总是另存为，之后写回同一个文件', async () => {
+  it('保存位置由用户选：第一次总是另存为，之后写回同一个文件，带上授权编号', async () => {
     open('Local', {}, randomUUID());
     await grant();
     const handle = randomUUID();
-    vi.mocked(saveProject).mockImplementation(async () => { project().markSaved('x', handle); return true; });
-    const save = () => invoke({ name: 'save_animation', args: {} });
-    expect(await save()).toEqual({ saved: true });
-    expect(await save()).toEqual({ saved: true });
-    expect(vi.mocked(saveProject).mock.calls).toEqual([[true], [false]]);
-    vi.mocked(saveProject).mockResolvedValue(false);
-    expect(await save()).toEqual({ saved: false });
+    vi.mocked(saveProject).mockImplementation(async () => { project().markSaved('x', handle); return { handle, current: true }; });
+    expect(await save()).toEqual({ saved: true, unsaved: false });
+    expect(await save()).toEqual({ saved: true, unsaved: false });
+    expect(vi.mocked(saveProject).mock.calls).toEqual([[true, connection], [false, connection]]);
+    vi.mocked(saveProject).mockResolvedValue(null);
+    expect(await save()).toEqual({ saved: false, unsaved: false });
+  });
+
+  it('保存期间拒绝写入、新建和第二次保存；用户改过的仍是未保存，也不把用户原来的文件当成客户端选过的', async () => {
+    open('Local', {}, randomUUID());
+    await grant();
+    let finish = (_: Awaited<ReturnType<typeof saveProject>>) => {};
+    vi.mocked(saveProject).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = save();
+    expect(await edit([rect])).toEqual({ error: 'busy' });
+    expect(await create()).toEqual({ error: 'busy' });
+    expect(await save()).toEqual({ error: 'busy' });
+    await dispatch('animAddLayer', { type: 'ellipse' });
+    finish({ handle: randomUUID(), current: false });
+    expect(await first).toEqual({ saved: true, unsaved: true });
+    vi.mocked(saveProject).mockResolvedValue(null);
+    await save();
+    expect(vi.mocked(saveProject)).toHaveBeenLastCalledWith(true, connection);
+    expect(await edit([rect])).toHaveProperty('revision');
+  });
+
+  it('链接着的属性不能悄悄改；同一步里去掉链接就可以', async () => {
+    open();
+    await grant();
+    await edit([rect, { op: 'add', layer: { type: 'rect', id: 'follow', width: 1, height: 1, links: { x: { source: 'rect-1', prop: 'x' } } } }]);
+    expect(await edit([{ op: 'update', id: 'follow', fields: { props: { x: 5 } } }])).toMatchObject({ error: 'invalid', issues: [{ path: 'operations.0.fields.props.x' }] });
+    expect(await edit([{ op: 'update', id: 'follow', fields: { links: null, props: { x: 5 } } }])).toHaveProperty('revision');
   });
 
   it('素材目录可搜索、分页，生物带变种', async () => {

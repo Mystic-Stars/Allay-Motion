@@ -8,7 +8,7 @@ import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { applyLayerOperations } from '../../shared/animation/layer-operations';
 import { LocalRefs } from '../../shared/animation/local-refs';
 import { docDuration } from '../../shared/animation/resolve';
-import { newAnimationDoc } from '../../shared/animation/schema';
+import { AnimationDocShape, migrateAnimation, newAnimationDoc } from '../../shared/animation/schema';
 import { ServicesSchema } from '../../shared/local-services';
 import { clearHistory, isDirty, useProjectStore } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
@@ -106,11 +106,12 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
   } else {
     let next: unknown;
     if (action.name === 'set_animation') {
-      const restored = owner.refs.restore(action.args.animation);
+      // 先迁移旧版本：格式对不上时分不清文字和引用
+      const restored = owner.refs.restore(migrateAnimation(action.args.animation), AnimationDocShape);
       if (restored.issues.length > 0) return rejected(restored.issues);
       next = restored.value;
     } else if (action.name === 'update_animation') {
-      const restored = owner.refs.restore(action.args.changes);
+      const restored = owner.refs.restore(action.args.changes, AnimationDocShape);
       if (restored.issues.length > 0) return rejected(restored.issues);
       const fixed = ['kind', 'formatVersion', 'layers'].find((k) => k in restored.value);
       if (fixed) return invalid(fixed, 'cannot be changed with this tool');
@@ -121,9 +122,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
       }
       next = doc;
     } else {
-      const restored = owner.refs.restore(action.args.operations, 'operations');
-      if (restored.issues.length > 0) return rejected(restored.issues);
-      const edited = applyLayerOperations(animation.doc, restored.value, { nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
+      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
       if (!edited.ok) return rejected(edited.issues);
       next = edited.doc;
       ids = edited.ids;
@@ -147,7 +146,7 @@ function read(owner: Access, project: Project, { outline, layers }: Extract<Anim
   return AnimationResult.parse({
     revision: project.revision, canvas: { width, height, fps }, duration: docDuration(doc), unsaved: isDirty(project), codeEditPending: issues.length > 0,
     // 经 JSON 去掉值为 undefined 的字段
-    animation: owner.refs.hide(JSON.parse(JSON.stringify({ ...doc, layers: shown }))),
+    animation: owner.refs.hide(JSON.parse(JSON.stringify({ ...doc, layers: shown })), AnimationDocShape),
   });
 }
 

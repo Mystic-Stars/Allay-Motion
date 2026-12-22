@@ -6,6 +6,7 @@ import { Socket as Datagram } from 'node:dgram';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { describe, expect, it, vi } from 'vitest';
+import { animationTools } from './animation';
 import { endpoint, LOOPBACK, Ticket } from './bridge';
 import { listen } from './listener';
 import { createSession, VERSION } from './protocol';
@@ -101,6 +102,12 @@ describe('T-MCP 本地只读连接', () => {
     const response = await tool('get_export');
     expect(response).toMatchObject({ result: { isError: true } });
     expect(JSON.stringify(response)).not.toContain('private');
+  });
+
+  it('只读工具标成只读，会改动画或写文件的标成可能破坏', () => {
+    const hint = (key: 'readOnlyHint' | 'destructiveHint') => animationTools.filter((t) => t.annotations[key]).map((t) => t.name).sort();
+    expect(hint('readOnlyHint')).toEqual(['get_animation', 'get_animation_format', 'get_export', 'list_assets', 'render_frames']);
+    expect(hint('destructiveHint')).toEqual(['create_animation', 'edit_layers', 'save_animation', 'set_animation', 'set_canvas', 'update_animation']);
   });
 
   it('画面按图片返回；宿主的冲突带上修订号；结果超过上限时报 tooLarge', async () => {
