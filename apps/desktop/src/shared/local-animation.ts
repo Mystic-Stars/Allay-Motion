@@ -101,7 +101,7 @@ export const AnimationResult = z.union([
     frames: z.array(z.strictObject({ t: time, mimeType: z.enum(['image/png', 'image/webp']), data: Base64 })).min(1).max(MAX_FRAMES),
   }),
   z.strictObject({ time }),
-  z.strictObject({ saved: z.boolean() }),
+  z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }),
   z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) }),
 ]);
 export type AnimationResult = z.infer<typeof AnimationResult>;

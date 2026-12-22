@@ -39,6 +39,11 @@ export class LocalServices {
     return Array.from(this.entries, ([id, { messages }]) => ({ id, messages, status: this.sessions.get(id)?.status ?? 'off' }));
   }
 
+  /** 这个授权编号现在还能不能改动画：界面请主进程替客户端写文件时再查一次 */
+  granted(grant: string): boolean {
+    return this.host.enabled() && [...this.sessions.values()].some((s) => s.grant === grant && s.status === 'editing');
+  }
+
   stopAll(): void {
     for (const id of this.sessions.keys()) this.stop(id);
   }

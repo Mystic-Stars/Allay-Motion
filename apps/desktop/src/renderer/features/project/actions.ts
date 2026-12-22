@@ -142,17 +142,24 @@ export async function openRecent(id: string): Promise<boolean> {
   return applyOpened(await window.allay.project.openRecent(id));
 }
 
-export async function saveProject(as = false): Promise<boolean> {
+/**
+ * 写文件（选位置、写盘）期间工程可能又被改过，或者换成了别的工程。写进文件的是开始时的那一份：
+ * 回来时不是同一个工程的同一个修订号，就不清“已修改”、不换文件句柄。
+ * grant 是外部客户端的授权编号：主进程在写盘前再确认它还有效。返回 null 是没有写。
+ */
+export async function saveProject(as = false, grant?: string): Promise<{ handle: string; current: boolean } | null> {
   const data = projectData();
-  if (!data) return false;
-  const { handle } = useProjectStore.getState();
-  const r = as ? await window.allay.project.saveAs(data) : await window.allay.project.save(handle, data);
-  if (r.canceled) return false;
+  if (!data) return null;
+  const { handle, epoch, revision } = useProjectStore.getState();
+  const r = as ? await window.allay.project.saveAs(data, grant) : await window.allay.project.save(handle, data, grant);
+  if (r.canceled) return null;
   if (!r.ok) {
     notify('error', t(`project.errors.${r.error}`));
-    return false;
+    return null;
   }
-  useProjectStore.getState().markSaved(r.name, r.handle);
+  const now = useProjectStore.getState();
+  const current = now.epoch === epoch && now.revision === revision;
+  if (current) now.markSaved(r.name, r.handle);
   notify('info', t('project.saved', { name: r.name }));
-  return true;
+  return { handle: r.handle, current };
 }

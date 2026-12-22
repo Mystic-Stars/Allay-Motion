@@ -33,6 +33,8 @@ type Access = {
   unsubscribe?: () => void;
 };
 let access: Access | undefined;
+/** 客户端请求的保存还没结束（用户可能还在选位置）：这时不接受别的写入，写进文件的和现在的才对得上 */
+let saving = false;
 
 const animationId = (p: Project) => (p.template?.animation ? p.template.ref.id : null);
 const targetOf = (p: Project) => (p.template?.animation ? `${p.template.ref.id}@${p.handle ?? ''}` : null);
@@ -68,7 +70,7 @@ const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: '
 const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
 
 function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
-  if (exportTaskActive()) return { error: 'busy' };
+  if (saving || exportTaskActive()) return { error: 'busy' };
   if (isDirty(useProjectStore.getState())) return { error: 'unsaved' };
   // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
   // 这里从校验到 reset 全程同步，中间没有让出事件循环。
@@ -96,7 +98,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
   const animation = project.template!.animation!;
   if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
   // 代码视图里有没改完的文本、正在拖动、正在导出：写入会丢掉用户的输入或打乱这一步撤销
-  if (animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
+  if (saving || animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
   let ids: string[] | undefined;
   if (action.name === 'set_canvas') {
     const { width, height, fps } = action.args;
@@ -208,10 +210,17 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return out === 'too-large' ? { error: 'tooLarge' } : { revision: project.revision, ...out };
     }
     case 'save_animation': {
-      const saved = await saveProject(project.handle === null || project.handle !== owner.savedHandle);
-      if (!held()) return { error: 'inactive' };
-      if (saved) owner.savedHandle = useProjectStore.getState().handle;
-      return { saved };
+      if (saving) return { error: 'busy' };
+      saving = true;
+      try {
+        const file = await saveProject(project.handle === null || project.handle !== owner.savedHandle, owner.connection);
+        if (!held()) return { error: 'inactive' };
+        if (file?.current) owner.savedHandle = file.handle;
+        // 等待期间用户又改过：文件是开始保存时的那一份，工程仍是未保存
+        return { saved: file !== null, unsaved: isDirty(useProjectStore.getState()) };
+      } finally {
+        saving = false;
+      }
     }
     case 'get_export':
     case 'cancel_export': {
@@ -228,7 +237,8 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       if (action.name === 'seek_preview' && action.args.t > docDuration(template.animation.doc)) return invalid('t', 'must not be after the end');
       const ready = await previewReady();
       if (!held()) return { error: 'inactive' };
-      if (!ready) return { error: 'busy' };
+      // 等待期间用户可能自己开始了导出
+      if (!ready || exportTaskActive()) return { error: 'busy' };
       if (action.name === 'seek_preview') {
         const transport = useTransportStore.getState();
         transport.setPlaying(false);

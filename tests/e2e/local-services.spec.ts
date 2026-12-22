@@ -230,7 +230,7 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
     expect(after!.count).toBeGreaterThan(0);
     expect(after!.count).toBeLessThan(drawn[0]!.count);
     expect(await call('create_animation', { duration: 1 })).toBe('unsaved');
-    expect(await call('save_animation')).toEqual({ saved: true });
+    expect(await call('save_animation')).toEqual({ saved: true, unsaved: false });
     expect(existsSync(join(dir, 'mcp.allay'))).toBe(true);
     ({ revision } = await write('create_animation', { name: 'Mine', duration: 1 }));
     ({ revision } = await write('edit_layers', { revision, operations: [
@@ -291,13 +291,55 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
     // 换成别的动画立即撤销，状态跟着变
     await page.evaluate(() => window.__allayTest!.dispatch('undo'));
     expect(await call('get_animation', { outline: true })).toHaveProperty('animation');
-    expect(await call('save_animation')).toEqual({ saved: true });
+    expect(await call('save_animation')).toEqual({ saved: true, unsaved: false });
     await page.evaluate(() => window.__allayTest!.dispatch('animNew', { name: 'Other' }));
     await expect(chip).toHaveCount(0);
     expect(await call('get_animation')).toBe('inactive');
     await act('disconnect');
     await first.closed;
     await act('stop');
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-MCP 保存对话框开着时撤销授权，选完位置也不写文件', async () => {
+  const dir = makeUserDataDir();
+  const file = join(dir, 'revoked.allay');
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates') });
+  try {
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) return;
+    const { id } = entries[0]!;
+    await page.evaluate(() => window.allay.settings.set({ devMode: true, language: 'en' }));
+    await app.evaluate(({ dialog, clipboard }, path) => {
+      const state = globalThis as { testClipboard?: string; pickFile?: () => void };
+      const native = dialog as unknown as Record<string, unknown>;
+      native.showMessageBox = async () => ({ response: 1 });
+      native.showSaveDialog = () => new Promise((resolve) => { state.pickFile = () => resolve({ canceled: false, filePath: path }); });
+      clipboard.writeText = async (value: string) => { state.testClipboard = value; };
+    }, file);
+    const act = (action: 'start' | 'copy' | 'grant' | 'revoke') => page.evaluate(({ id, action }) => window.allay.host.serviceAction(id, action), { id, action });
+    await act('start');
+    await act('copy');
+    const client = await mockClient(app, id);
+    await act('grant');
+    await client.write('create_animation', { duration: 1 });
+    const save = async (revoke: boolean) => {
+      await app.evaluate(() => { delete (globalThis as { pickFile?: () => void }).pickFile; });
+      const result = client.call('save_animation');
+      await expect.poll(() => app.evaluate(() => !!(globalThis as { pickFile?: () => void }).pickFile)).toBe(true);
+      if (revoke) await act('revoke');
+      await app.evaluate(() => (globalThis as { pickFile?: () => void }).pickFile!());
+      return result;
+    };
+    expect(await save(true)).toBe('inactive');
+    // 重新授权后同样的步骤能存下来，说明上一次确实是被拦住的
+    expect(existsSync(file)).toBe(false);
+    await act('grant');
+    expect(await save(false)).toEqual({ saved: true, unsaved: false });
+    expect(existsSync(file)).toBe(true);
   } finally {
     await app.close();
     removeUserDataDir(dir);

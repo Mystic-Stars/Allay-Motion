@@ -139,10 +139,12 @@ describe('T-DEV-4 主进程可选服务', () => {
     const read = () => client.animation!({ name: 'get_animation', args: {} });
     await manager.act('fake', 'grant');
     const first = host.animation.mock.lastCall![0].connection;
+    expect(manager.granted(first)).toBe(true);
     let finish = (_: AnimationResult) => {};
     host.animation.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const late = read();
     await manager.act('fake', 'revoke');
+    expect(manager.granted(first)).toBe(false);
     finish({ ok: true });
     expect(await late).toEqual({ error: 'inactive' });
     expect(status()).toBe('connected');
