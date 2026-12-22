@@ -90,6 +90,28 @@ async function visibleCoversReady(page: Page): Promise<void> {
   );
 }
 
+/**
+ * 看得见的、上下各一屏预先生成的封面都画完了，没有排着队的，也没有正在画的。看得见的先画，画完时附近的多半还排着队：
+ * 1050 Ti 上滚到底要画 16 张，看得见的 5.8 秒画完，全部要 12 秒；单张中位数 0.12 秒，要编译新着色器的最慢 3.6 秒。
+ * 上限给 60 秒（同 visibleCoversReady）
+ */
+async function coversIdle(page: Page): Promise<void> {
+  await visibleCoversReady(page);
+  await page.evaluate(() => delete (window as unknown as { coversIdleSince?: number }).coversIdleSince);
+  await page.waitForFunction(
+    () => {
+      const s = window.__allayTest!.coverStats();
+      const w = window as unknown as { coversIdleSince?: number };
+      // 还在找磁盘缓存的不算在 queue 里：空闲要连续保持半秒才算
+      if (s.running !== null || s.queue.length > 0 || s.view.visible.length + s.view.near.length === 0) delete w.coversIdleSince;
+      else w.coversIdleSince ??= performance.now();
+      return w.coversIdleSince !== undefined && performance.now() - w.coversIdleSince > 500;
+    },
+    undefined,
+    { timeout: 60_000 },
+  );
+}
+
 /** 滚动容器里、此刻在可见范围里（或上下各一屏之内）的卡片 */
 const cardsIn = (page: Page, margin: number) =>
   page.evaluate((m) => {
@@ -390,8 +412,7 @@ test('T-GAL-12 封面只为可见的卡片生成；快速滚过去的撤掉；�
   const ctx = await start({ library: true });
   const { page } = ctx;
   try {
-    await visibleCoversReady(page);
-    await page.waitForTimeout(1500);
+    await coversIdle(page);
     const first = await stats(page);
     const near = new Set((await cardsIn(page, 1.05)).map(coverKeyOf));
     // 启动后只生成了可见范围上下各一屏之内的
@@ -410,8 +431,7 @@ test('T-GAL-12 封面只为可见的卡片生成；快速滚过去的撤掉；�
         await new Promise((r) => requestAnimationFrame(() => r(null)));
       }
     });
-    await visibleCoversReady(page);
-    await page.waitForTimeout(1500);
+    await coversIdle(page);
     const after = await stats(page);
     const bottom = new Set((await cardsIn(page, 1.05)).map(coverKeyOf));
     const passed = total - near.size - bottom.size;
@@ -429,8 +449,7 @@ test('T-GAL-12 封面只为可见的卡片生成；快速滚过去的撤掉；�
       const id = key.slice(0, key.lastIndexOf('@'));
       await expect(page.getByTestId(`template-${id}`)).not.toHaveAttribute('data-cover', 'loading');
     }
-    await visibleCoversReady(page);
-    await page.waitForTimeout(1500);
+    await coversIdle(page);
     const redraw = (await stats(page)).rendered.slice(after.rendered.length);
     const nearNow = new Set((await cardsIn(page, 1.05)).map(coverKeyOf));
     expect(redraw.length).toBeGreaterThan(0);
