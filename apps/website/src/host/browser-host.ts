@@ -181,6 +181,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       },
       onChanged: (cb) => settingsChanged.on(cb),
     },
+    gl: {
+      connect: async () => ({ ok: false, reason: 'desktop only' }),
+    },
     window: {
       // 标题栏的系统按钮由仿真器自己画，颜色直接用设计变量，这里不用记
       setTitleBarColors: async () => undefined,
