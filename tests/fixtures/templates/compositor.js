@@ -252,7 +252,7 @@ export default {
       parent.add(rect(200, 200, '#ffffff'));
       return still;
     }
-    // 2.8 × 2.8 个舞台：2560 × 1440 导出时 14336 × 8064 个缓冲像素，超过 maxPixels；192 × 108 时没问题
+    // 2.8 × 2.8 个舞台：2880 × 1620 导出时 16128 × 9072 个缓冲像素，超过 maxPixels；192 × 108 时没问题
     if (scenario === 'memory') {
       const c = comp({ width: W * 2.8, height: H * 2.8 });
       c.scene.add(rect(200, 200, '#ffffff'));

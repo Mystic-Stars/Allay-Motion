@@ -4,7 +4,7 @@
 // 逐方块变换：一张 RGBA32F 的数据贴图，每个方块两个像素：(dx, dy, dz, scale)、(cx, cy, cz, opacity)，
 // 顶点着色器按顶点的 blockId 取（texelFetch）。不透明度 < 1 用有序抖动丢片元（4×4 Bayer，阈值按屏幕像素和方块序号定，确定），
 // 不改成半透明混合，整个结构不用排序。没调过 setBlock / setOpacity 的网格不建这张贴图（零开销）。
-import { litKindOf, originalCompile, registerLit } from './lighting';
+import { litKindOf, originalCompile, registerLit, registerPartOpacities, STRUCTURE_FADE_LINE } from './lighting';
 import { markLayer } from './shaders/scene';
 import { blockLuminance, missingBlockModel, PLACEHOLDER_TEXTURE, structureFromGrid, type BakedBlock } from '@allay/assets';
 import { BuildStructureOptionsSchema, StructureInputSchema, type SetupContext, type StructureHandle, type StructureMesh, type StructureOptions } from '@allay/template-sdk';
@@ -68,7 +68,7 @@ const float BAYER4[16] = float[16](${BAYER4.map((v) => `${v}.0`).join(', ')});`,
 {
   float k = vBlockOpacity * uStructOpacity;
   if (k <= 0.0) discard;
-  if (k < 1.0) {
+  ${STRUCTURE_FADE_LINE}
     ivec2 p = ivec2(gl_FragCoord.xy) + ivec2(int(vBlockId) * 3, int(vBlockId) * 5);
     float threshold = (BAYER4[(p.y % 4) * 4 + (p.x % 4)] + 0.5) / 16.0;
     if (k < threshold) discard;
@@ -246,6 +246,10 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
           if (!m.isMesh) return;
           const old = m.material as THREE.Material;
           m.material = patchStructureMaterial(old, xform!, width, structOpacity);
+          registerPartOpacities(m.material, (visit) => {
+            const k = structOpacity.value;
+            for (let i = 0; i < count; i++) if (!visit(data![i * 8 + 7]! * k)) return;
+          });
           old.dispose();
           // 方块可能被移出几何体的包围球
           m.frustumCulled = false;

@@ -1658,7 +1658,7 @@
           "kind": "property",
           "optional": true,
           "signature": "point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number; castShadow?: boolean }[];",
-          "doc": "点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，一个合成里最多 4 个"
+          "doc": "点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，同一刻最多 4 个：再多时取离镜头最近的 4 个"
         }
       ]
     },

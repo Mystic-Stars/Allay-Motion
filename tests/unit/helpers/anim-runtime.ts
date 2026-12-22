@@ -161,7 +161,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     warn: (message: string) => void warnings.push(message),
     // 离屏合成的替身：子场景挂在显示平面下，便于按场景遍历找到子层（真实合成由 T-ENG-COMP 和 T-ANIM-52 覆盖）
     compositions: {
-      limits: { maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 96_000_000 },
+      limits: { maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 120_000_000 },
       create: (options: CompositionOptions = {}) => {
         const sub = new THREE.Scene();
         const record: Run['compositions'][number] = { options, scene: sub, lighting: undefined, look: undefined, surfaces: new Map() };

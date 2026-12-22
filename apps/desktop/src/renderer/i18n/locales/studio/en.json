@@ -781,7 +781,7 @@
       "lightHints": {
         "ambient": "Lights the whole scene evenly.",
         "directional": "Shines from one direction like the sun; straight down when not rotated. Only one per scene can cast shadows.",
-        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Up to four per scene can cast shadows."
+        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Only the four nearest to the camera cast shadows at any moment."
       },
       "presetLights": {
         "key": "Key light",

@@ -149,6 +149,8 @@ export default {
           { direction: [-0.3, 0.55, -0.8], color: 0xd08a70, intensity: 0.35 },
           { direction: [0.8, -0.5, -0.1], color: 0x9a80ff, intensity: 0.35 },
         ],
+        // 一排路灯：lamps 不投影子，lampshadows 投
+        point: has('lamps') || has('lampshadows') ? [0, 1, 2, 3, 4, 5].map((i) => ({ position: [(i - 2) * 3 * S, 1.5 * S, (1 - i) * 2 * S], range: 9 * S, color: 0xffc080, intensity: 2, castShadow: has('lampshadows') })) : [],
       });
       const look = {
         time: 0,
@@ -162,6 +164,8 @@ export default {
         vignette: 0.35,
       };
       for (const k of ['sky', 'fog', 'focus', 'bloom', 'motes']) if (has(`no${k}`)) delete look[k];
+      if (has('fade')) c.setSurface(hero.object, { opacity: 0.5 });
+      if (has('fades')) for (const [i, o] of [hero.object, sword, town.object].entries()) c.setSurface(o, { opacity: 0.4 + i * 0.2 });
       if (!has('raw')) c.setLook(look);
       return still((t) => {
         look.time = t;

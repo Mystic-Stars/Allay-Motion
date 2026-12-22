@@ -36,15 +36,15 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { Composition, CompositionApi, CompositionBlend, CompositionEffects, CompositionLighting, CompositionLimits, CompositionLook, CompositionOptions, CompositionSurface, MatteMode, StageInfo } from '@allay/template-sdk';
-import { createShadowTarget, LightRig, LightState, POINT_SHADOW_TILE, pointShadowPixels, setSurface, SHADOW_BYTES_PER_PIXEL, SHADOW_MAP_SIZE } from './lighting';
+import { createShadowTarget, fadeLimit, fadePasses, LightRig, LightState, POINT_SHADOW_TILE, pointShadowPixels, sceneOpacities, setSurface, SHADOW_BYTES_PER_PIXEL, SHADOW_MAP_SIZE } from './lighting';
 import { LookRig, LookState } from './look';
 import { createDefaultCamera, createStageCamera } from './stage';
 
 /**
- * 上限。maxPixels 按显存算：每个缓冲像素 12 字节（RGBA16F 8 字节 + 24 位深度 4 字节），9600 万像素约 1.1 GiB，
- * 另外主管线在 4K 时约占 0.5 GiB。4K（超采样后 7680 × 4320）一个舞台大小的合成 3318 万像素，同时画 2 个。
+ * 上限。maxPixels 按显存算：每个缓冲像素 12 字节（RGBA16F 8 字节 + 24 位深度 4 字节），1.2 亿像素约 1.3 GiB，
+ * 另外主管线在 4K 时约占 0.5 GiB。4K（超采样后 7680 × 4320）一个舞台大小的合成 3318 万像素，同时画 3 个；三维场景全部打开时一个约 1.15 亿。
  */
-export const COMPOSITION_LIMITS: CompositionLimits = Object.freeze({ maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 96_000_000 });
+export const COMPOSITION_LIMITS: CompositionLimits = Object.freeze({ maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 120_000_000 });
 
 /** 渲染合成时的问题，引擎转成 update 诊断（code 即诊断码） */
 export class CompositionError extends Error {
@@ -152,6 +152,17 @@ out highp vec4 fragColor;
 void main() {
   float a = clamp(texture(tMatte, gl_FragCoord.xy * uInvSize).a * uOpacity, 0.0, 1.0);
   fragColor = vec4(0.0, 0.0, 0.0, uInvert ? 1.0 - a : a);
+}`;
+
+// 半透明分几遍画时，把每一遍乘权重加起来；最后按权重 1 抄回去
+const SUM_FRAGMENT = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D tMap;
+uniform float uWeight;
+out highp vec4 fragColor;
+void main() {
+  fragColor = texelFetch(tMap, ivec2(gl_FragCoord.xy), 0) * uWeight;
 }`;
 
 /** 模糊每一侧最多的采样点数 */
@@ -308,6 +319,10 @@ export class Compositor {
   private pointShadow: { rt: WebGLRenderTarget; rows: number; pixels: number; stamp: number } | null = null;
   /** 天空、雾、景深这些的缓冲，画完一个合成就能给下一个用 */
   private looks: { rig: LookRig; stamp: number } | null = null;
+  /** 半透明分几遍画时累加用的缓冲，同尺寸的合成共用 */
+  private sum: { rt: WebGLRenderTarget; pixels: number; stamp: number } | null = null;
+  private subframe = 0;
+  private subframes = 1;
   private readonly maxTexture: number;
 
   private readonly bakeScene = new Scene();
@@ -315,6 +330,7 @@ export class Compositor {
   private readonly bake: RawShaderMaterial;
   private readonly bakeMesh: Mesh;
   private readonly blurMaterial: RawShaderMaterial;
+  private readonly sumMaterial: RawShaderMaterial;
   private readonly effectScene = new Scene();
   private readonly effectMesh: Mesh;
   /** 当前一轮的时刻（诊断用） */
@@ -353,6 +369,21 @@ export class Compositor {
       fragmentShader: BLUR_FRAGMENT,
       uniforms: { tMap: { value: null }, uInvSize: { value: [1, 1] }, uDir: { value: [0, 0] }, uTaps: { value: 0 }, uSigma: { value: 1 }, uGain: { value: 1 } },
       // 发光那一遍改成 CustomBlending：按预乘 alpha 相加
+      blending: NoBlending,
+      blendEquation: AddEquation,
+      blendSrc: OneFactor,
+      blendDst: OneFactor,
+      blendEquationAlpha: AddEquation,
+      blendSrcAlpha: OneFactor,
+      blendDstAlpha: OneFactor,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.sumMaterial = new RawShaderMaterial({
+      glslVersion: GLSL3,
+      vertexShader: BAKE_VERTEX,
+      fragmentShader: SUM_FRAGMENT,
+      uniforms: { tMap: { value: null }, uWeight: { value: 1 } },
       blending: NoBlending,
       blendEquation: AddEquation,
       blendSrc: OneFactor,
@@ -623,12 +654,13 @@ export class Compositor {
    * 一个子帧：update(t) 之后、画主场景之前调用。画 root 里（以及合成里）可见的合成和它们的遮罩源，先画里层。
    * 抛 CompositionError 时主场景不会被画（引擎转成 update 诊断）。
    */
-  render(root: Scene, t: number, subframe = 0): void {
+  render(root: Scene, t: number, subframe = 0, subframes = 1): void {
     const nodes = this.nodes;
     if (nodes.length === 0) return;
     this.t = t;
     this.pass++;
-    this.rig?.setSubframe(subframe);
+    this.subframe = subframe;
+    this.subframes = subframes;
     this.unbind();
     for (let i = 0; i < nodes.length; i++) nodes[i]!.isSource = false;
     for (let i = 0; i < nodes.length; i++) {
@@ -748,15 +780,22 @@ export class Compositor {
     const rt = this.targetFor(n);
     const renderer = this.renderer;
     if (n.light) this.light(n, n.light);
-    renderer.setRenderTarget(rt);
-    renderer.setClearColor(0x000000, 0);
-    renderer.clear(true, true, false);
+    const passes = n.light ? fadePasses(sceneOpacities(n.scene, fadeLimit(this.subframes)), this.subframe, this.subframes) : null;
+    const sum = passes && passes.length > 1 ? this.sumFor(n, rt) : null;
     try {
-      renderer.render(n.scene, n.camera);
+      for (let i = 0; i < (passes?.length ?? 1); i++) {
+        if (passes) this.rig!.setFade(passes[i]!);
+        renderer.setRenderTarget(rt);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear(true, true, false);
+        renderer.render(n.scene, n.camera);
+        if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width);
+        if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
+      }
+      if (sum) this.addTo(rt, sum, 1, false);
     } finally {
       if (n.light) this.rig!.reset();
     }
-    if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width);
     if (matte) {
       const mrt = matte.rt!;
       const u = this.bake.uniforms;
@@ -847,6 +886,41 @@ export class Compositor {
     rig.endPointShadow(state, rt.depthTexture!, shadow.rows);
   }
 
+  /** 把 from × weight 写进（add 时加进）to */
+  private addTo(to: WebGLRenderTarget, from: WebGLRenderTarget, weight: number, add: boolean): void {
+    const m = this.sumMaterial;
+    m.uniforms.tMap!.value = from.texture;
+    m.uniforms.uWeight!.value = weight;
+    m.blending = add ? CustomBlending : NoBlending;
+    this.effectMesh.material = m;
+    this.renderer.setRenderTarget(to);
+    try {
+      this.renderer.render(this.effectScene, this.bakeCamera);
+    } finally {
+      m.uniforms.tMap!.value = null;
+      this.effectMesh.material = this.blurMaterial;
+    }
+  }
+
+  private sumFor(n: Node, rt: WebGLRenderTarget): WebGLRenderTarget {
+    if (!this.sum || this.sum.rt.width !== rt.width || this.sum.rt.height !== rt.height) {
+      this.freeSum();
+      const pixels = Math.ceil((rt.width * rt.height * 8) / BYTES_PER_PIXEL);
+      this.reserve(pixels, n);
+      this.sum = { rt: this.newTarget(rt.width, rt.height, false), pixels, stamp: this.pass };
+      this.allocated += pixels;
+    }
+    this.sum.stamp = this.pass;
+    return this.sum.rt;
+  }
+
+  private freeSum(): void {
+    if (!this.sum) return;
+    this.allocated -= this.sum.pixels;
+    this.sum.rt.dispose();
+    this.sum = null;
+  }
+
   private lookRig(): LookRig {
     const looks = (this.looks ??= {
       rig: new LookRig(this.renderer, { reserve: (pixels) => this.reserve(pixels, null), add: (pixels) => void (this.allocated += pixels) }),
@@ -861,6 +935,7 @@ export class Compositor {
     if (this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
     if (this.pointShadow && this.pointShadow.stamp !== this.pass) this.freePointShadow();
     if (this.looks && this.looks.stamp !== this.pass) this.looks.rig.free();
+    if (this.sum && this.sum.stamp !== this.pass) this.freeSum();
   }
 
   private freePointShadow(): void {
@@ -1075,11 +1150,13 @@ export class Compositor {
     this.freeUnusedBackdrops(true);
     this.freeShadow();
     this.freePointShadow();
+    this.freeSum();
     this.looks?.rig.dispose();
     this.looks = null;
     this.bake.dispose();
     this.bakeMesh.geometry.dispose();
     this.blurMaterial.dispose();
+    this.sumMaterial.dispose();
     this.effectMesh.geometry.dispose();
   }
 }
