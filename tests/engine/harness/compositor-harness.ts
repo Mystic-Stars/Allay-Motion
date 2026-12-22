@@ -77,6 +77,38 @@ export const compositorHarness = {
     }
   },
 
+  /** 逐帧渲染的耗时（毫秒，含读回），先画 warm 帧预热 */
+  async compTiming(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, warm: number, frames: number) {
+    const { host, loaded } = await exportHost(code, scenario, output);
+    try {
+      const ms: number[] = [];
+      for (let i = -warm; i < frames; i++) {
+        const start = performance.now();
+        await host.renderFrame(Math.max(0, i) % output.fps, quality);
+        if (i >= 0) ms.push(performance.now() - start);
+      }
+      return { ms, warnings: loaded.warnings };
+    } finally {
+      host.dispose();
+    }
+  },
+
+  /** 一帧存成 PNG（base64）：截图用 */
+  async compPng(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, index: number) {
+    const { host } = await exportHost(code, scenario, output);
+    try {
+      const buf = await host.renderFrame(index, quality);
+      const canvas = new OffscreenCanvas(output.width, output.height);
+      canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(buf), output.width, output.height), 0, 0);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    } finally {
+      host.dispose();
+    }
+  },
+
   /** 两个场景同一帧逐字节比较（例如原位显示的合成与直接画）：每帧不同的字节数和最大差 */
   async compCompare(code: string, a: string, b: string, output: OutputSettings, quality: FrameQuality, indices: number[]) {
     const ea = await exportHost(code, a, output);
