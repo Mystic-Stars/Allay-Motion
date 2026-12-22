@@ -134,6 +134,8 @@ const SCENE_FILES: Record<string, unknown> = Object.fromEntries(
     ];
   }),
 );
+// 有两种状态的方块：lit=true 是荧石的贴图，lit=false 是木板的（T-ANIM-3D-8 的方块状态）
+SCENE_FILES['assets/test/blockstates/lamp.json'] = { variants: { 'lit=false': { model: 'test:block/plank' }, 'lit=true': { model: 'minecraft:block/glowstone' } } };
 const readBlockJson: ReadJson = async (path) => SCENE_FILES[path] ?? readStructureJson(path);
 
 /** 三维场景的贴图：按坐标算出来的花纹 */
