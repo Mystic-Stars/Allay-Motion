@@ -14,8 +14,8 @@
 1. **准备**（主进程）：校验输出路径可写；确认 FFmpeg 可用；需要时探测 H.264 编码器；渲染进程用 `OfflineAudioContext` 混好音频，主进程写成临时 WAV。
 2. **渲染帧**：渲染进程新建导出 Worker 并 `load`。然后对 `i = 0 … 总帧数 − 1` 逐帧握手：
    `pixels = await engine.renderFrame(i, quality, opaque)`，再按帧号顺序调用 `window.allay.export.writeFrame(jobId, pixels)`。只有绿幕预设传 `opaque`。
-   写不必等回执：最多 3 帧同时在路上（`exportRunner.ts` 的 `WRITES_IN_FLIGHT`），主进程按到达顺序写；写失败时报最先失败的那一帧。原因和实测见 `docs/decisions.md`“2026-12-22 导出提速”。
-   `writeFrame` 在数据写进 FFmpeg 的 stdin 并且（如果缓冲满了）等到 `drain` 之后才返回。这样内存里最多只有三四帧。
+   写不必等回执：最多 3 帧同时在路上（`exportRunner.ts` 的 `WRITES_IN_FLIGHT`），并且合计不超过 128 MiB（4096×4096 只放 2 帧），主进程按到达顺序写；渲染或写失败时报帧号最靠前的那个错误。原因和实测见 `docs/decisions.md`“2026-12-22 导出提速”。
+   `writeFrame` 在数据写进 FFmpeg 的 stdin 并且（如果缓冲满了）等到 `drain` 之后才返回。这样内存里最多只有三四帧，不会随片长增加。
 3. **封装**：关闭 stdin，等 FFmpeg 以退出码 0 结束。输出先写到 `<目标>.partial`，成功后改名。
 4. **完成**：界面显示文件位置和剪辑点。
 

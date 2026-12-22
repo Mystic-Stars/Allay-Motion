@@ -33,7 +33,7 @@ describe('T-EXP-PIPE 同时发来的几帧', () => {
     const pid = j.pid!;
     const writes = Array.from({ length: TOTAL - 1 }, (_, i) => j.writeFrame(solid(i)).then(() => 'ok', () => 'rejected'));
     await j.cancel();
-    expect(await Promise.all(writes)).toContain('rejected');
+    expect(await Promise.all(writes)).toEqual(Array.from({ length: TOTAL - 1 }, () => 'rejected'));
     expect(processAlive(pid)).toBe(false);
     expect(readdirSync(dir)).toEqual([]);
   });

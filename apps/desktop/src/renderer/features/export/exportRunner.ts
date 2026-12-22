@@ -65,7 +65,7 @@ export interface ExportDone {
 export type ExportOutcome = ExportDone | { kind: 'canceled' } | { kind: 'failed'; error: ExportFailure; frame: number | null; shaderIssue?: ShaderIssue };
 
 /**
- * 每写完一帧后调用的闸门，只给自动化测试用（test-hooks 里的 pauseExportAfter）：让导出停在确定的一帧上，
+ * 每写完一帧后调用的闸门，只给自动化测试用（test-hooks 里的 pauseExportAfter）：让进度停在确定的一帧上（后面最多 WRITES_IN_FLIGHT - 1 帧可能已经发出），
  * 测试就不必假设“导出慢到来得及点取消”。正式运行时为 null，导出不等待任何东西。
  */
 export type ExportGate = (written: number) => Promise<void>;
@@ -117,8 +117,15 @@ async function loadForExport(host: EngineHost, req: Pick<ExportRequest, 'shader'
  * 等回执再渲染、再传下一帧时，几边轮流空等。主进程按到达顺序写（export-job.ts）。
  */
 export const WRITES_IN_FLIGHT = 3;
+/** 在路上的帧合计最多占多少内存：4K（33 MB 一帧）还能放 3 帧，最大的 4096×4096（64 MiB 一帧）只放 2 帧 */
+const IN_FLIGHT_BYTES = 128 * 1024 * 1024;
 
-type WriteOutcome = { frame: number; step: ExportStepResult } | { frame: number; thrown: unknown };
+export function writesInFlight(width: number, height: number): number {
+  return Math.max(1, Math.min(WRITES_IN_FLIGHT, Math.floor(IN_FLIGHT_BYTES / (width * height * 4))));
+}
+
+/** at 是收到回执的时刻：估剩余时间用它，不用轮到处理它的时刻 */
+type WriteOutcome = { frame: number; at: number } & ({ step: ExportStepResult } | { thrown: unknown });
 
 export class ExportRun {
   private canceled = false;
@@ -204,14 +211,28 @@ export class ExportRun {
       const jobId = start.job.jobId;
       // 队头是最早发出、还没确认的一帧。结果不论成败都兑现，免得排在后面的失败没人接
       const writes: Promise<WriteOutcome>[] = [];
-      for (let i = 0; i < total || writes.length > 0; i++) {
-        if (i < total) {
+      const maxWrites = writesInFlight(req.output.width, req.output.height);
+      // 渲染失败时先等前面几帧的回执：它们里面有写失败的，要报的是那个更早的错误
+      let renderFailure: { frame: number; error: unknown } | null = null;
+      for (let i = 0; (i < total && !renderFailure) || writes.length > 0; i++) {
+        if (i < total && !renderFailure) {
           frame = i;
-          const pixels = await host.renderFrame(i, quality, opaque);
-          if (this.canceled) return { kind: 'canceled' };
-          if (i === cutFrame && !opaque) cutMinAlpha = minAlpha(pixels);
-          writes.push(window.allay.export.writeFrame(jobId, pixels).then((step) => ({ frame: i, step }), (thrown: unknown) => ({ frame: i, thrown })));
-          if (writes.length < WRITES_IN_FLIGHT) continue;
+          try {
+            const pixels = await host.renderFrame(i, quality, opaque);
+            if (this.canceled) return { kind: 'canceled' };
+            if (i === cutFrame && !opaque) cutMinAlpha = minAlpha(pixels);
+            writes.push(
+              window.allay.export.writeFrame(jobId, pixels).then(
+                (step) => ({ frame: i, at: performance.now(), step }),
+                (thrown: unknown) => ({ frame: i, at: performance.now(), thrown }),
+              ),
+            );
+          } catch (error) {
+            if (this.canceled) return { kind: 'canceled' };
+            renderFailure = { frame: i, error };
+            continue;
+          }
+          if (writes.length < maxWrites) continue;
         }
         const wrote = await writes.shift()!;
         if (this.canceled) return { kind: 'canceled' };
@@ -219,10 +240,14 @@ export class ExportRun {
         if ('thrown' in wrote) throw wrote.thrown;
         if (!wrote.step.ok) return { kind: 'failed', error: wrote.step.error, frame };
         const written = frame + 1;
-        eta.mark(performance.now());
+        eta.mark(wrote.at);
         this.onProgress({ stage: 'rendering', written, total, etaSeconds: eta.eta(total - written) });
         if (exportGate) await Promise.race([exportGate(written), this.canceledSignal]);
         if (this.canceled) return { kind: 'canceled' };
+      }
+      if (renderFailure) {
+        frame = renderFailure.frame;
+        throw renderFailure.error;
       }
       frame = null;
 
