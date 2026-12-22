@@ -293,6 +293,14 @@ test('T-ANIM-3D-11 布置灯光、画面开关、对焦目标、曝光关键帧�
     const group = async () => (await doc(page)).layers.find((l) => l.id === scene)!;
     await expect.poll(async () => { const g = await group(); return g.type === 'group' && [g.look?.focus?.target, g.look?.motes]; }).toEqual([box, undefined]);
 
+    // 遮蔽、亮边、高光、太阳一侧的颜色：预设里是开的，逐个关掉，撤销一次回来一个
+    const surface = async () => { const g = await group(); return g.type === 'group' ? [!!g.look?.ao, !!g.look?.edge, !!g.look?.shine, !!g.look?.sky?.glowColor] : []; };
+    expect(await surface()).toEqual([true, true, true, true]);
+    for (const k of ['ao', 'edge', 'shine', 'sunSide']) await page.getByTestId(`anim-look-${k}`).click();
+    await expect.poll(surface).toEqual([false, false, false, false]);
+    for (let i = 0; i < 4; i++) await dispatch(page, 'undo');
+    await expect.poll(surface).toEqual([true, true, true, true]);
+
     // 曝光打两个关键帧：开头和结尾亮度不同
     await dispatch(page, 'animSetKeyframe', { layer: scene, prop: 'exposure', t: 0, v: 0 });
     await dispatch(page, 'animSetKeyframe', { layer: scene, prop: 'exposure', t: 0.5, v: -3 });
