@@ -1,8 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { launchApp, makeUserDataDir, removeUserDataDir, ROOT, type Launched } from './helpers';
 
 // 2026-11 反馈：开发模式、内嵌代码编辑器、动画工作区（docs/animation-editor.md；docs/decisions.md“2026-11 反馈”）。
 // 判定用状态轮询（预览是否就绪、热重载完成的次数、画面哈希），不依赖固定的等待时间。窗口不显示、不抢焦点。
+
+/**
+ * 代码编辑器是可选模块（packages/optional/code-editor），pnpm check:removable 会把它拆掉再跑这些测试。
+ * 期望值看构建时的目录里有没有它，不看应用自己报的结果：模块在而应用没认出来时照样失败
+ */
+const HAS_CODE_EDITOR = existsSync(join(ROOT, 'packages/optional/code-editor/package.json'));
 
 let launched: Launched | null = null;
 let dir = '';
@@ -35,7 +43,9 @@ test('T-DEV-6 开发模式有固定的位置：视图菜单开关、状态栏指
   // 关着时界面和以前一样
   await expect(page.getByTestId('status-dev-mode')).toHaveCount(0);
   await expect(page.getByTestId('left-tab-dev')).toHaveCount(0);
-  expect((await page.evaluate(() => window.__allayTest!.optionalModules())).active).toEqual([]);
+  const modules = await page.evaluate(() => window.__allayTest!.optionalModules());
+  expect(modules.active).toEqual([]);
+  expect(modules.available.includes('code-editor')).toBe(HAS_CODE_EDITOR);
 
   await page.getByRole('button', { name: /^(视图|View)$/ }).click();
   await page.getByTestId('menu-dev-mode').click();
@@ -43,22 +53,31 @@ test('T-DEV-6 开发模式有固定的位置：视图菜单开关、状态栏指
   await expect(page.getByTestId('status-dev-mode')).toBeVisible();
   await expect(page.getByTestId('left-tab-dev')).toBeVisible();
   await expect(page.getByTestId('dev-panel')).toBeVisible();
-  await page.waitForFunction(() => window.__allayTest!.optionalModules().active.includes('code-editor'), undefined, { timeout: 15_000 });
+  if (HAS_CODE_EDITOR) await page.waitForFunction(() => window.__allayTest!.optionalModules().active.includes('code-editor'), undefined, { timeout: 15_000 });
   await expect(page.getByTestId('dev-current-kind')).toHaveAttribute('data-kind', 'builtin');
 
   // 复制内置模板 → 在应用里打开代码 → 改一行保存 → 热重载
   await page.getByTestId('dev-action-copyBuiltinTemplate').click();
   await page.waitForFunction(() => window.__allayTest!.project().ref?.id.startsWith('user.') === true && window.__allayTest!.previewUpToDate(), undefined, { timeout: 30_000 });
-  await page.getByTestId('dev-tool-code-editor.open').click();
-  const panel = page.getByTestId('code-editor-panel');
-  await expect(panel).toHaveAttribute('data-status', 'saved', { timeout: 15_000 });
   const before = await page.evaluate(() => window.__allayTest!.devState().reloads);
-  await panel.locator('.cm-content').click();
-  await page.keyboard.press('Control+End');
-  await page.keyboard.type('\n// edited in app\n');
-  await expect(panel).toHaveAttribute('data-status', 'unsaved');
-  await page.keyboard.press('Control+s');
-  await expect(panel).toHaveAttribute('data-status', 'saved', { timeout: 10_000 });
+  if (HAS_CODE_EDITOR) {
+    await page.getByTestId('dev-tool-code-editor.open').click();
+    const panel = page.getByTestId('code-editor-panel');
+    await expect(panel).toHaveAttribute('data-status', 'saved', { timeout: 15_000 });
+    await panel.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('\n// edited in app\n');
+    await expect(panel).toHaveAttribute('data-status', 'unsaved');
+    await page.keyboard.press('Control+s');
+    await expect(panel).toHaveAttribute('data-status', 'saved', { timeout: 10_000 });
+  } else {
+    // 模块不在：没有打开代码的入口，开发模式照常可用，用外部编辑器改文件也热重载
+    await expect(page.getByTestId('dev-tool-code-editor.open')).toHaveCount(0);
+    const ref = await page.evaluate(() => window.__allayTest!.project().ref!);
+    const file = join(dir, 'templates', ref.id, ref.version, 'template.js');
+    writeFileSync(`${file}.tmp`, `${readFileSync(file, 'utf8')}\n// edited outside\n`);
+    renameSync(`${file}.tmp`, file);
+  }
   await page.waitForFunction((n) => window.__allayTest!.devState().reloads > n && window.__allayTest!.devState().phase === 'idle', before, { timeout: 10_000 });
   expect((await page.evaluate(() => window.__allayTest!.devState())).last?.ok).toBe(true);
 
@@ -171,6 +190,12 @@ test('T-ANIM-9 进入动画编辑器时界面原地变形：模板库、预设�
   await expect(page.getByTestId('left-tab-anim-layers')).toHaveCount(0);
 });
 
+/** 主窗口关掉代码窗口 */
+async function closeCodeWindow(app: Launched['app'], page: Page): Promise<void> {
+  await page.evaluate(() => window.allay.codeWindow.close());
+  await expect.poll(() => app.windows().some((w) => w.url().endsWith('/code.html'))).toBe(false);
+}
+
 test('T-ANIM-10 代码窗口：安全设置与主窗口相同、只能调一个通道；与主窗口双向同步，撤销走同一份历史；实时预览标出在生效的代码，点代码跳到时刻', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);
@@ -213,6 +238,21 @@ test('T-ANIM-10 代码窗口：安全设置与主窗口相同、只能调一个�
   // 只放行 codeWindow:send 一个通道（连 app.info 也不行）
   expect(denied).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
 
+  // 模块不在：窗口说明没有编辑器、不能编辑，但仍跟着主窗口的状态，也能由主窗口关掉
+  if (!HAS_CODE_EDITOR) {
+    await expect(code.getByTestId('code-window')).toContainText(/没有装代码编辑器模块|The code editor module \(optional\) isn’t installed/);
+    await expect(code.locator('.cm-content')).toHaveCount(0);
+    const { text: original } = await animText(page);
+    await dispatch(page, 'animToggleCode');
+    const plain = page.getByTestId('anim-code-plain');
+    await plain.fill('{ oops }');
+    await expect(code.getByTestId('code-window')).toHaveAttribute('data-status', 'invalid', { timeout: 10_000 });
+    await plain.fill(original);
+    await expect(code.getByTestId('code-window')).toHaveAttribute('data-status', 'synced', { timeout: 10_000 });
+    await closeCodeWindow(app, page);
+    return;
+  }
+
   // 主窗口 → 代码窗口：加一个色块，代码里立刻有它
   await dispatch(page, 'animAddLayer', { type: 'rect' });
   await expect(code.locator('.cm-content')).toContainText('"type": "rect"', { timeout: 10_000 });
@@ -237,7 +277,5 @@ test('T-ANIM-10 代码窗口：安全设置与主窗口相同、只能调一个�
   await code.locator('.cm-line', { hasText: '"t": 1.2' }).first().click();
   await page.waitForFunction(() => Math.abs(window.__allayTest!.transport().time - 1.2) < 1e-6, undefined, { timeout: 10_000 });
 
-  // 主窗口关掉代码窗口
-  await page.evaluate(() => window.allay.codeWindow.close());
-  await expect.poll(() => app.windows().some((w) => w.url().endsWith('/code.html'))).toBe(false);
+  await closeCodeWindow(app, page);
 });
