@@ -34,8 +34,9 @@ export function NoWebGL({ info }: { info: { version: string; platform: string } 
   const text = diagnosticsText(info);
   const onRetry = async () => {
     setRetry('busy');
-    if (await waitForWebGL2()) window.location.reload();
-    else setRetry('failed');
+    if (!(await waitForWebGL2())) return setRetry('failed');
+    // 经主进程重新载入：渲染进程自己的 location.reload 会被导航拦截挡住（1.6 不放宽）
+    await window.allay.window.reload().catch(() => setRetry('failed'));
   };
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-background p-8 text-foreground" data-testid="no-webgl">
