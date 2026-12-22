@@ -640,8 +640,58 @@ export interface CompositionLighting {
    * shadowDistance 是影子画到离镜头多远（舞台单位，缺省 4000），越远影子的边越粗
    */
   directional?: readonly { direction: readonly [number, number, number]; color?: number; intensity?: number; castShadow?: boolean; shadowDistance?: number }[];
-  /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。不投影子 */
-  point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number }[];
+  /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，一个合成里最多 4 个 */
+  point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number; castShadow?: boolean }[];
+}
+
+/**
+ * 带灯光的合成的画面处理，按场景的深度做，顺序固定：天空和雾 → 景深 → 微粒 → 泛光 → 色温、暗角、高光压缩。
+ * 太阳的方向和颜色取自投影子的平行光（没有时取第一盏平行光）。颜色是 0xRRGGBB（sRGB），长度是设计单位；
+ * 不写的部分不做。云和微粒是 time（秒）的纯函数
+ */
+export interface CompositionLook {
+  /** 云的飘动、微粒用的时刻，缺省 0 */
+  time?: number;
+  /** 天空铺满场景的背景：地平线 horizon 往上过渡到 top、往下过渡到 ground（缺省同 horizon） */
+  sky?: {
+    top: number;
+    horizon: number;
+    ground?: number;
+    /** 0–1，缺省 1；0 时背景保持透明 */
+    opacity?: number;
+    /** 太阳盘的半径（度，0–45）、太阳周围的光晕（0–4），缺省 0 */
+    sunSize?: number;
+    sunGlow?: number;
+    /** 云量 0–1，缺省 0；soft 是拉长的薄云，blocky 是方块云；cloudShift 是云的平移 */
+    clouds?: number;
+    cloudColor?: number;
+    cloudStyle?: 'soft' | 'blocky';
+    cloudShift?: readonly [number, number];
+  };
+  /** 雾：离镜头 near 开始、到 far 接近最浓，最多盖住 amount（0–1）。不给 color 时跟着天空的地平线和太阳走 */
+  fog?: {
+    amount: number;
+    color?: number;
+    near?: number;
+    far?: number;
+    /** 高出 base 每 height 就淡到约三分之一；0（缺省）是不分高低 */
+    height?: number;
+    base?: number;
+    /** 朝太阳看过去时雾有多亮（0–4，缺省 0） */
+    scatter?: number;
+  };
+  /** 景深：distance 是对焦面离镜头多远，aperture 是无穷远处糊开的半径（设计单位，0–96） */
+  focus?: { distance: number; aperture: number };
+  /** 泛光：比 threshold（缺省 1）亮的地方向四周漫开。strength 0–8，radius 0–1（缺省 0.6） */
+  bloom?: { strength: number; threshold?: number; radius?: number };
+  /** 空中的微粒：镜头周围边长 spread 的范围里 count 个（最多 600），按 drift（每秒的位移）飘 */
+  motes?: { brightness: number; count?: number; size?: number; spread?: number; color?: number; drift?: readonly [number, number, number]; seed?: number };
+  /** 曝光（档，±8）、色温（−1 冷 – 1 暖）、暗角（0–1），缺省 0 */
+  exposure?: number;
+  warmth?: number;
+  vignette?: number;
+  /** 'soft'（缺省）压住 0.8 以上的高光；'clip' 直接截断 */
+  tone?: 'soft' | 'clip';
 }
 
 /** 带灯光的合成里一个对象的表面 */
@@ -725,6 +775,11 @@ export interface Composition {
    * { shading: false } 取。投影子要一张 4096 × 4096 的阴影贴图，全部合成共用，计入 limits.maxPixels
    */
   setLighting(lighting: CompositionLighting | null): void;
+  /**
+   * 设置画面处理（见 CompositionLook），每个子帧可以改（可以一直传同一个对象，引擎抄一份）；null 是关。只有 { lighting: true } 的合成能调。
+   * 开着时另要约一到两个同尺寸的缓冲，全部合成共用，计入 limits.maxPixels
+   */
+  setLook(look: CompositionLook | null): void;
   /** 设置 object（含子对象）里引擎材质的不透明度和自发光。只有 { lighting: true } 的合成能调 */
   setSurface(object: THREE.Object3D, surface: CompositionSurface): void;
   /**
@@ -741,7 +796,7 @@ export interface CompositionApi {
 }
 
 export interface TemplateInstance {
-  /** 秒，0.1–30 */
+  /** 秒，0.1–300 */
   duration: number;
   /** 转场类必填 */
   cutTime?: number | null;

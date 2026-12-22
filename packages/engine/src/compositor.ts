@@ -6,6 +6,7 @@ import {
   BufferGeometry,
   Camera,
   CustomBlending,
+  DepthTexture,
   DoubleSide,
   DstColorFactor,
   Float32BufferAttribute,
@@ -25,6 +26,7 @@ import {
   Scene,
   ShaderMaterial,
   SrcAlphaFactor,
+  UnsignedIntType,
   WebGLRenderTarget,
   ZeroFactor,
   type Texture,
@@ -33,8 +35,9 @@ import {
   type Object3D,
   type WebGLRenderer,
 } from 'three';
-import type { Composition, CompositionApi, CompositionBlend, CompositionEffects, CompositionLighting, CompositionLimits, CompositionOptions, CompositionSurface, MatteMode, StageInfo } from '@allay/template-sdk';
-import { createShadowTarget, LightRig, LightState, setSurface, SHADOW_BYTES_PER_PIXEL, SHADOW_MAP_SIZE } from './lighting';
+import type { Composition, CompositionApi, CompositionBlend, CompositionEffects, CompositionLighting, CompositionLimits, CompositionLook, CompositionOptions, CompositionSurface, MatteMode, StageInfo } from '@allay/template-sdk';
+import { createShadowTarget, LightRig, LightState, POINT_SHADOW_TILE, pointShadowPixels, setSurface, SHADOW_BYTES_PER_PIXEL, SHADOW_MAP_SIZE } from './lighting';
+import { LookRig, LookState } from './look';
 import { createDefaultCamera, createStageCamera } from './stage';
 
 /**
@@ -207,6 +210,8 @@ interface Node {
   camera: Camera;
   /** create({ lighting: true }) 的灯；其他合成为 null */
   readonly light: LightState | null;
+  /** setLook 的画面设置；没调过时为 null */
+  look: LookState | null;
   readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   /** 显示用的材质（引擎自己的引用：模板换掉 mesh.material 也不影响这里） */
   readonly material: ShaderMaterial;
@@ -299,6 +304,10 @@ export class Compositor {
   private rig: LightRig | null = null;
   /** 全部带灯光的合成共用的阴影贴图；这一轮没人用就放掉 */
   private shadow: { rt: WebGLRenderTarget; stamp: number } | null = null;
+  /** 点光源的阴影贴图，每盏一行；只增不减，没人用了一起放掉 */
+  private pointShadow: { rt: WebGLRenderTarget; rows: number; pixels: number; stamp: number } | null = null;
+  /** 天空、雾、景深这些的缓冲，画完一个合成就能给下一个用 */
+  private looks: { rig: LookRig; stamp: number } | null = null;
   private readonly maxTexture: number;
 
   private readonly bakeScene = new Scene();
@@ -522,6 +531,11 @@ export class Compositor {
         if (typeof surface !== 'object' || surface === null) throw new TypeError('setSurface() expects an object');
         setSurface(object, surface);
       },
+      setLook(look: CompositionLook | null) {
+        live();
+        if (!light) throw new Error('setLook() needs a composition created with { lighting: true }');
+        if (look !== null || node.look) (node.look ??= new LookState()).set(look);
+      },
       dispose() {
         release(node);
       },
@@ -533,6 +547,7 @@ export class Compositor {
       scene,
       camera,
       light,
+      look: null,
       mesh,
       material,
       rt: null,
@@ -608,11 +623,12 @@ export class Compositor {
    * 一个子帧：update(t) 之后、画主场景之前调用。画 root 里（以及合成里）可见的合成和它们的遮罩源，先画里层。
    * 抛 CompositionError 时主场景不会被画（引擎转成 update 诊断）。
    */
-  render(root: Scene, t: number): void {
+  render(root: Scene, t: number, subframe = 0): void {
     const nodes = this.nodes;
     if (nodes.length === 0) return;
     this.t = t;
     this.pass++;
+    this.rig?.setSubframe(subframe);
     this.unbind();
     for (let i = 0; i < nodes.length; i++) nodes[i]!.isSource = false;
     for (let i = 0; i < nodes.length; i++) {
@@ -625,7 +641,7 @@ export class Compositor {
       this.checkCycles();
       this.walk(root, 0);
       this.freeUnusedBackdrops();
-      if (this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
+      this.freeStale();
     } catch (error) {
       // 出错的这一帧不画主场景；已经画好的合成（含外层还没画完的）也不再留着贴图引用
       this.unbind();
@@ -740,6 +756,7 @@ export class Compositor {
     } finally {
       if (n.light) this.rig!.reset();
     }
+    if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width);
     if (matte) {
       const mrt = matte.rt!;
       const u = this.bake.uniforms;
@@ -765,6 +782,7 @@ export class Compositor {
     rig.patchScene(n.scene);
     n.camera.updateMatrixWorld();
     const camera = rig.apply(state, n.camera);
+    if (state.on && state.pointShadows > 0) this.pointShadows(n, state);
     if (!camera) return;
     if (!this.shadow) {
       this.reserve(SHADOW_PIXELS, n);
@@ -788,6 +806,69 @@ export class Compositor {
       this.shadowPass = false;
     }
     rig.endShadow(state, rt.depthTexture!);
+  }
+
+  /** 每盏投影子的点光源画六个面，都在一张贴图里 */
+  private pointShadows(n: Node, state: LightState): void {
+    const rig = this.rig!;
+    const count = state.pointShadows;
+    if (!this.pointShadow || this.pointShadow.rows < count) {
+      this.freePointShadow();
+      const pixels = Math.ceil((pointShadowPixels(count) * SHADOW_BYTES_PER_PIXEL) / BYTES_PER_PIXEL);
+      this.reserve(pixels, n);
+      this.pointShadow = { rt: createShadowTarget(POINT_SHADOW_TILE * 6, POINT_SHADOW_TILE * count), rows: count, pixels, stamp: this.pass };
+      this.allocated += pixels;
+    }
+    const shadow = this.pointShadow;
+    shadow.stamp = this.pass;
+    const { rt } = shadow;
+    const renderer = this.renderer;
+    const T = POINT_SHADOW_TILE;
+    rt.viewport.set(0, 0, rt.width, rt.height);
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, true, false);
+    rig.beginShadow();
+    this.shadowPass = true;
+    try {
+      for (let i = 0; i < count; i++) {
+        for (let face = 0; face < 6; face++) {
+          rt.viewport.set(face * T, i * T, T, T);
+          renderer.setRenderTarget(rt);
+          renderer.render(n.scene, rig.pointCamera(state, i, face));
+        }
+      }
+    } catch (error) {
+      rig.reset();
+      throw error;
+    } finally {
+      this.shadowPass = false;
+    }
+    rig.endPointShadow(state, rt.depthTexture!, shadow.rows);
+  }
+
+  private lookRig(): LookRig {
+    const looks = (this.looks ??= {
+      rig: new LookRig(this.renderer, { reserve: (pixels) => this.reserve(pixels, null), add: (pixels) => void (this.allocated += pixels) }),
+      stamp: 0,
+    });
+    looks.stamp = this.pass;
+    return looks.rig;
+  }
+
+  /** 放掉这一轮没人用的共用缓冲：阴影贴图、画面处理 */
+  private freeStale(): void {
+    if (this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
+    if (this.pointShadow && this.pointShadow.stamp !== this.pass) this.freePointShadow();
+    if (this.looks && this.looks.stamp !== this.pass) this.looks.rig.free();
+  }
+
+  private freePointShadow(): void {
+    if (!this.pointShadow) return;
+    this.pointShadow.rt.depthTexture?.dispose();
+    this.pointShadow.rt.dispose();
+    this.allocated -= this.pointShadow.pixels;
+    this.pointShadow = null;
   }
 
   private freeShadow(): void {
@@ -899,7 +980,7 @@ export class Compositor {
   /** 腾出 need 个缓冲像素：先放掉这一轮没画到的合成（except 除外），还不够就报 composition-memory */
   private reserve(need: number, except: Node | null): void {
     if (this.allocated + need > COMPOSITION_LIMITS.maxPixels) this.freeUnusedBackdrops();
-    if (this.allocated + need > COMPOSITION_LIMITS.maxPixels && this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
+    if (this.allocated + need > COMPOSITION_LIMITS.maxPixels) this.freeStale();
     const max = COMPOSITION_LIMITS.maxPixels;
     for (let i = 0; i < this.nodes.length && this.allocated + need > max; i++) {
       const other = this.nodes[i]!;
@@ -915,11 +996,13 @@ export class Compositor {
     }
   }
 
-  private newTarget(w: number, h: number, depth: boolean): WebGLRenderTarget {
+  /** depth 为 'texture' 时深度能当贴图读（画面处理要用），精度同普通的深度缓冲 */
+  private newTarget(w: number, h: number, depth: boolean | 'texture'): WebGLRenderTarget {
     return new WebGLRenderTarget(w, h, {
+      ...(depth === 'texture' ? { depthTexture: new DepthTexture(w, h, UnsignedIntType) } : {}),
       type: HalfFloatType,
       format: RGBAFormat,
-      depthBuffer: depth,
+      depthBuffer: depth !== false,
       stencilBuffer: false,
       generateMipmaps: false,
       minFilter: LinearFilter,
@@ -934,14 +1017,15 @@ export class Compositor {
   private targetFor(n: Node): WebGLRenderTarget {
     const { width, height } = this.target.size;
     const [w, h] = this.sizeOf(n, width, height, this.target.supersample);
-    if (n.rt && n.rt.width === w && n.rt.height === h) return n.rt;
+    const depth = n.look?.on === true;
+    if (n.rt && n.rt.width === w && n.rt.height === h && !!n.rt.depthTexture === depth) return n.rt;
     if (w > this.maxTexture || h > this.maxTexture) {
       throw new CompositionError('composition-size', `a ${n.width} × ${n.height} composition needs a ${w} × ${h} buffer at this output, larger than the GPU limit ${this.maxTexture}`);
     }
     this.freeTarget(n);
     const need = w * h;
     this.reserve(need, null);
-    const rt = this.newTarget(w, h, true);
+    const rt = this.newTarget(w, h, depth ? 'texture' : true);
     n.rt = rt;
     this.allocated += need;
     return rt;
@@ -956,6 +1040,7 @@ export class Compositor {
     this.freeScratch(n);
     if (!n.rt) return;
     this.allocated -= n.rt.width * n.rt.height;
+    n.rt.depthTexture?.dispose();
     n.rt.dispose();
     n.rt = null;
     n.bound = null;
@@ -989,6 +1074,9 @@ export class Compositor {
     for (const n of [...this.nodes]) this.release(n);
     this.freeUnusedBackdrops(true);
     this.freeShadow();
+    this.freePointShadow();
+    this.looks?.rig.dispose();
+    this.looks = null;
     this.bake.dispose();
     this.bakeMesh.geometry.dispose();
     this.blurMaterial.dispose();

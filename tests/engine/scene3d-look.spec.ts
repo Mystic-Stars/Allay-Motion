@@ -1,0 +1,171 @@
+// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-9）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
+// 点光源的影子、受光的附魔光效、乱序逐字节一致、预览与导出一致。场景在 tests/fixtures/templates/scene3d-look.js，方块和贴图都是拼出来的。
+// 输出 192 × 108：1 像素 = 10 设计单位。
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import type { Harness } from './harness/harness';
+import { probeRenderTargets, type RtProbeVerdict } from './rt-probe';
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const ELECTRON = createRequire(join(ROOT, 'apps/desktop/package.json'))('electron') as string;
+const CODE = readFileSync(join(ROOT, 'tests/fixtures/templates/scene3d-look.js'), 'utf8');
+
+const OUT = { width: 192, height: 108, fps: 30 };
+const N1 = { subframes: 1, shutterAngle: 180 };
+const N8 = { subframes: 8, shutterAngle: 180 };
+
+let app: ElectronApplication;
+let page: Page;
+let rt: RtProbeVerdict;
+
+test.beforeAll(async () => {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE' && k !== 'NODE_OPTIONS') env[k] = v;
+  app = await electron.launch({ executablePath: ELECTRON, args: [join(import.meta.dirname, 'electron-main.mjs')], env });
+  page = await app.firstWindow();
+  await page.waitForFunction(() => window.harnessReady === true);
+  rt = await probeRenderTargets(app, page);
+  console.log(`[scene3d-look] ${rt.summary}`);
+});
+
+test.afterAll(async () => {
+  await app?.close();
+});
+
+/** 逐字节判定的测试开头调用（同 engine.spec.ts） */
+function requireStableRenderTargets(): void {
+  test.info().annotations.push({ type: 'rt-probe', description: rt.summary });
+  test.skip(!rt.stable, rt.summary);
+}
+
+type Fn = { [K in keyof Harness]: Harness[K] extends (...a: infer A) => infer R ? (...a: A) => R : never };
+function call<K extends keyof Harness>(name: K, ...args: Parameters<Fn[K]>): Promise<Awaited<ReturnType<Fn[K]>>> {
+  return page.evaluate(
+    ([n, a]) => (window.harness[n as keyof Harness] as (...x: unknown[]) => unknown)(...(a as unknown[])),
+    [name, args] as const,
+  ) as Promise<Awaited<ReturnType<Fn[K]>>>;
+}
+
+/** 设计坐标 → 像素 */
+const at = (x: number, y: number): [number, number] => [Math.round((x + 960) / 10), Math.round((540 - y) / 10)];
+
+async function pixels(scenario: string, index: number, points: [number, number][], quality = N1) {
+  const r = await call('compFrames', CODE, scenario, OUT, quality, [index], points);
+  expect(r.phase, `${scenario}: ${r.message}`).toBe('ok');
+  expect(r.warnings.filter((w) => /shader|light/i.test(w))).toEqual([]);
+  return r.frames[0]!.pixels;
+}
+
+/** 颜色乘上光（线性空间）之后的 sRGB */
+function lit(c: number[], k: number): number[] {
+  const lin = (b: number) => (b / 255 <= 0.04045 ? b / 255 / 12.92 : ((b / 255 + 0.055) / 1.055) ** 2.4);
+  const enc = (v: number) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+  return [...c.map((b) => enc(Math.min(1, lin(b) * k))), 255];
+}
+function near(actual: number[], expected: number[], tol = 3): void {
+  actual.forEach((v, i) => expect(Math.abs(v - expected[i]!), `${actual.join(',')} vs ${expected.join(',')}`).toBeLessThanOrEqual(tol));
+}
+const sum = (c: number[]) => c[0]! + c[1]! + c[2]!;
+const hex = (v: number) => [v >> 16, (v >> 8) & 255, v & 255, 255];
+/** plain 场景里方块正面的颜色 */
+const face = async () => (await call('fakeColor', 'test:block/cube_a')).map((v) => v * 0.8);
+
+test('T-ENG-LOOK-1 没调过、传 null、什么都不开，三种写法画面逐字节相同', async () => {
+  requireStableRenderTargets();
+  for (const b of ['none null', 'none empty']) {
+    const [r] = await call('compCompare', CODE, 'none', b, OUT, N8, [0]);
+    expect(r!.nonEmpty, b).toBeGreaterThan(300);
+    expect(r!.differing, b).toBe(0);
+  }
+});
+
+test('T-ENG-LOOK-2 天空只画在场景后面：上下颜色不同，挡着的地方不变，不透明度能调', async () => {
+  const points = [at(0, 0), at(0, 500), at(0, -500)];
+  const f = await pixels('sky', 0, points);
+  near(f[0]!, lit(await face(), 1), 4);
+  expect(f[1]![3]).toBe(255);
+  expect(f[1]![2]! - f[2]![2]!).toBeGreaterThan(20);
+  const half = await pixels('sky half', 0, points);
+  expect(Math.abs(half[1]![3]! - 128)).toBeLessThanOrEqual(1);
+  near(half[0]!, f[0]!, 1);
+});
+
+test('T-ENG-LOOK-3 雾：起点以内没有，远处全是雾的颜色，高出雾层的地方几乎没有，不往空的地方画', async () => {
+  const points = [at(0, 0), at(700, 400)];
+  const c = lit(await face(), 1);
+  const f = await pixels('fog', 0, points);
+  near(f[0]!, c, 4);
+  expect(f[1]).toEqual([0, 0, 0, 0]);
+  near((await pixels('fog far', 0, [at(0, 0)]))[0]!, hex(0x8060c0), 3);
+  near((await pixels('fog far low', 0, [at(0, 0)]))[0]!, c, 4);
+});
+
+test('T-ENG-LOOK-4 曝光按档变，每帧都能改', async () => {
+  const c = await face();
+  near((await pixels('exposure', 0, [at(0, 0)]))[0]!, lit(c, 1), 4);
+  near((await pixels('exposure', 15, [at(0, 0)]))[0]!, lit(c, 0.5), 4);
+});
+
+test('T-ENG-LOOK-5 景深：对着的清楚，前后的边糊开，半径为 0 时都清楚', async () => {
+  // 一条横线上从完全透明到完全不透明经过几个像素
+  const soft = async (scenario: string, index: number, x: number) => {
+    const row = await pixels(scenario, index, Array.from({ length: 21 }, (_, i) => at(x + (i - 10) * 10, 0)));
+    return row.filter((p) => p[3]! > 8 && p[3]! < 247).length;
+  };
+  // 中间那块的左边在 −165，远处那块的左边在 309
+  expect(await soft('focus', 0, -165)).toBeLessThanOrEqual(2);
+  expect(await soft('focus', 0, 309)).toBeGreaterThanOrEqual(4);
+  expect(await soft('focus off', 0, 309)).toBeLessThanOrEqual(1);
+  // 关键帧把半径收到接近 0
+  expect(await soft('focus', 29, 309)).toBeLessThanOrEqual(2);
+});
+
+test('T-ENG-LOOK-6 泛光溢出到发光方块外面，强度为 0 时没有', async () => {
+  const points = [at(0, 0), at(150, 0), at(900, 500)];
+  const f = await pixels('bloom', 0, points);
+  expect(sum(f[0]!)).toBeGreaterThan(450);
+  // 导出是直通 alpha：溢出去的光看 alpha
+  expect(f[1]![3]!).toBeGreaterThan(8);
+  expect(f[2]![3]!).toBeLessThan(f[1]![3]! / 2);
+  expect((await pixels('bloom off', 0, points))[1]![3]).toBe(0);
+});
+
+test('T-ENG-LOOK-7 点光源投影子：墙后面照不到，关掉投影就穿墙；没挡的一侧不变', async () => {
+  // 镜头在 1500 高处往下看：地面上 x = 400 在墙后，x = −400 没有东西挡
+  const points = [at(530, 0), at(-280, 0)];
+  const f = await pixels('lamp', 0, points);
+  const through = await pixels('lamp through', 0, points);
+  expect(sum(f[0]!)).toBe(0);
+  expect(sum(through[0]!)).toBeGreaterThan(60);
+  near(f[1]!, through[1]!, 2);
+});
+
+test('T-ENG-LOOK-8 附魔光效按受光后的颜色加：暗处和亮处加的量一样（游戏的规则），不会在暗处过曝', async () => {
+  const points = [at(100, 0), at(60, 100), at(150, -120)];
+  const extra = async (dark: string) => {
+    const a = await pixels(`glint${dark}`, 7, points);
+    const b = await pixels(`glint plain${dark}`, 7, points);
+    return a.reduce((n, p, i) => n + sum(p) - sum(b[i]!), 0);
+  };
+  const bright = await extra('');
+  expect(bright).toBeGreaterThan(30);
+  expect(Math.abs((await extra(' dark')) - bright)).toBeLessThan(bright * 0.1);
+});
+
+test('T-ENG-LOOK-9 全部打开时乱序、每帧多个子帧逐字节一致；预览与导出一致', async () => {
+  for (const r of await call('compPreviewVsExport', CODE, 'dusk', { width: 384, height: 216, fps: 30 }, [0, 13])) {
+    expect(r.nonEmpty).toBeGreaterThan(80_000);
+    expect(r.alpha).toBeLessThanOrEqual(1);
+    expect(r.premul).toBeLessThanOrEqual(1);
+  }
+  requireStableRenderTargets();
+  for (const s of ['dusk', 'dusk blocky', 'motes blur']) {
+    const r = await call('compFrames', CODE, s, OUT, N8, [3, 20, 11, 3, 11, 20], []);
+    expect(r.phase, r.message).toBe('ok');
+    const h = r.frames.map((x) => x.hash);
+    expect(new Set(h).size, s).toBe(3);
+    expect([h[3], h[4], h[5]], s).toEqual([h[0], h[2], h[1]]);
+  }
+});

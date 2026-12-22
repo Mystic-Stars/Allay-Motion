@@ -19,6 +19,7 @@ import {
   Vector2,
   Vector3,
   Vector4,
+  PerspectiveCamera,
   WebGLRenderTarget,
   type Camera,
   type IUniform,
@@ -29,16 +30,19 @@ import {
 import type { CompositionLighting, CompositionSurface } from '@allay/template-sdk';
 
 /** 一个合成里同时亮着的灯的上限（固定长度的统一变量数组） */
-export const LIGHT_LIMITS = Object.freeze({ ambient: 8, directional: 4, point: 16, intensity: 64, shadowDistance: 100_000 });
+export const LIGHT_LIMITS = Object.freeze({ ambient: 8, directional: 4, point: 16, intensity: 64, shadowDistance: 100_000, pointShadows: 4 });
 /** 阴影贴图的边长。全部合成共用一张：每个合成画之前先画它自己的阴影 */
 export const SHADOW_MAP_SIZE = 4096;
 /** 阴影贴图每个像素的字节数：32 位深度 + 8 位占位颜色 */
 export const SHADOW_BYTES_PER_PIXEL = 5;
 export const DEFAULT_SHADOW_DISTANCE = 4000;
+/** 点光源的影子：每盏灯六个面，排成一行小格；用到几盏就有几行 */
+export const POINT_SHADOW_TILE = 640;
+export const pointShadowPixels = (lights: number): number => POINT_SHADOW_TILE * 6 * POINT_SHADOW_TILE * lights;
 
-/** surface：受光；unlit：自发光层（眼睛、附魔光效），只跟着不透明度抖动。luminance：有逐顶点的发光等级 */
+/** surface：受光；unlit：自发光层（眼睛），只跟着不透明度抖动；glint：附魔光效，按底下那层受光后的颜色加。luminance：有逐顶点的发光等级 */
 export interface LitKind {
-  kind: 'surface' | 'unlit';
+  kind: 'surface' | 'unlit' | 'glint';
   luminance?: boolean;
 }
 
@@ -96,10 +100,11 @@ const VARYING = 'varying highp vec3 vLitPos;\n';
 const FRAGMENT_COMMON = /* glsl */ `
 uniform highp int uLitMode;
 uniform vec2 uLitSurface;
+uniform highp ivec2 uLitShift;
 const float LIT_BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 void litDither(float k) {
   if (k >= 1.0) return;
-  ivec2 p = ivec2(gl_FragCoord.xy) % 4;
+  ivec2 p = (ivec2(gl_FragCoord.xy) + uLitShift) % 4;
   if (k < (LIT_BAYER[p.y * 4 + p.x] + 0.5) / 16.0) discard;
 }
 `;
@@ -117,6 +122,38 @@ uniform highp int uLitShadowIndex;
 uniform highp mat4 uLitShadowMatrix;
 uniform highp vec3 uLitShadowInfo; // 贴图上一格的 uv、一格的世界长度、深度偏移
 uniform highp sampler2DShadow uLitShadow;
+uniform highp int uLitPtShadows; // 前几盏点光源投影子
+uniform highp float uLitPtRows;
+uniform highp sampler2DShadow uLitPtShadow;
+// 点光源的影子：从灯看过去落在哪个面的小格里（六个面的朝向同 LightRig.pointCamera）
+float litPointShadow(int i, vec3 n, highp vec3 to, float slope) {
+  float range = uLitPoint[i].w;
+  highp vec3 a = abs(to);
+  float reach = max(a.x, max(a.y, a.z));
+  const float T = ${POINT_SHADOW_TILE}.0;
+  highp vec3 v = -to + n * (reach * 2.0 / T) * (1.0 + 2.0 * slope);
+  a = abs(v);
+  float m = max(a.x, max(a.y, a.z));
+  float face;
+  highp vec2 uv;
+  if (a.x >= a.y && a.x >= a.z) { face = v.x > 0.0 ? 0.0 : 1.0; uv = vec2(v.x > 0.0 ? v.z : -v.z, v.y); }
+  else if (a.y >= a.z) { face = v.y > 0.0 ? 2.0 : 3.0; uv = vec2(v.y > 0.0 ? v.x : -v.x, v.z); }
+  else { face = v.z > 0.0 ? 4.0 : 5.0; uv = vec2(v.z > 0.0 ? -v.x : v.x, v.y); }
+  float near = max(range * 0.002, 0.5);
+  m = max(m, near);
+  // 视角比 90° 宽一点点，边上留 4 格给柔化用
+  uv = uv / m * ((T - 8.0) / T) * 0.5 + 0.5;
+  highp float z = (range + near) / (range - near) - 2.0 * range * near / ((range - near) * m * 0.998);
+  z = z * 0.5 + 0.5;
+  if (z >= 1.0) return 1.0;
+  highp vec2 size = vec2(6.0, uLitPtRows);
+  highp vec2 at = (vec2(face, float(i)) + uv) / size;
+  highp vec2 texel = 1.0 / (T * size);
+  float sum = 0.0;
+  for (int y = -1; y <= 1; y++)
+    for (int x = -1; x <= 1; x++) sum += texture(uLitPtShadow, vec3(at + vec2(float(x), float(y)) * texel, z));
+  return sum / 9.0;
+}
 float litShadow(vec3 n, float slope) {
   vec3 p = (uLitShadowMatrix * vec4(vLitPos + n * uLitShadowInfo.y * (0.75 + 1.5 * slope), 1.0)).xyz;
   vec2 edge = min(p.xy, 1.0 - p.xy);
@@ -154,7 +191,10 @@ vec3 litLight(float emission) {
     float x = dist / uLitPoint[i].w;
     if (x >= 1.0) continue;
     float fall = 1.0 - x * x;
-    sum += uLitPointColor[i] * (dist > 0.0 ? max(0.0, dot(n, to / dist)) : 1.0) * fall * fall;
+    float d = dist > 0.0 ? max(0.0, dot(n, to / dist)) : 1.0;
+    if (d <= 0.0) continue;
+    if (i < uLitPtShadows) d *= litPointShadow(i, n, to, sqrt(1.0 - min(d * d, 1.0)));
+    sum += uLitPointColor[i] * d * fall * fall;
   }
   return sum + emission;
 }
@@ -165,6 +205,10 @@ function swap(source: string, from: string, to: string): string {
   if (!source.includes(from)) throw new Error(`lighting: shader anchor not found: ${from.slice(0, 60)}`);
   return source.replace(from, to);
 }
+
+/** 附魔光效（glint.ts）里取底色、截断的两句 */
+export const GLINT_BASE_LINE = 'vec3 b = hasMask > 0.5 ? toSrgb(base.rgb) : vec3(0.5);';
+export const GLINT_ADD_LINE = 'gl_FragColor = vec4(max(toLinear(min(b + s * s, vec3(1.0))) - toLinear(b), vec3(0.0)), 1.0);';
 
 export const ENTITY_SHADE_LINE = 'float l = min(1.0, (max(0.0, dot(light0, n)) + max(0.0, dot(light1, n))) * 0.6 + 0.4);';
 
@@ -183,13 +227,19 @@ export class LightRig {
     uLitShadowMatrix: { value: new Matrix4() },
     uLitShadowInfo: { value: new Vector3() },
     uLitShadow: { value: null },
+    uLitShift: { value: new Vector2() },
+    uLitPtShadows: { value: 0 },
+    uLitPtRows: { value: 1 },
+    uLitPtShadow: { value: null },
   };
   private readonly patched = new WeakSet<Material>();
   private readonly shadowCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly faceCamera = new PerspectiveCamera((Math.atan(POINT_SHADOW_TILE / (POINT_SHADOW_TILE - 8)) * 360) / Math.PI, 1, 1, 2);
 
   constructor() {
     // 结构的半透明面排序（structure-mesh.ts）看到它就不为阴影重排
     this.shadowCamera.userData.shadowPass = true;
+    this.faceCamera.userData.shadowPass = true;
   }
 
   /** 改场景里登记过、还没改过的材质；编译之前和每次画之前调用 */
@@ -207,7 +257,8 @@ export class LightRig {
   private patch(m: Material, kind: LitKind): void {
     const shared = this.uniforms;
     const surface = { value: surfaceOf(m) };
-    const lit = kind.kind === 'surface';
+    const glint = kind.kind === 'glint';
+    const lit = kind.kind === 'surface' || glint;
     const { compile: prevCompile, key: prevKey } = originalCompile(m);
     originals.set(m, { compile: prevCompile, key: prevKey });
     const shaderMaterial = m instanceof ShaderMaterial;
@@ -221,7 +272,12 @@ export class LightRig {
       let f = shader.fragmentShader;
       if (shaderMaterial) {
         f = swap(head + f, 'void main() {', 'void main() {\n  if (uLitMode != 0) litDither(uLitSurface.x);');
-        if (lit) {
+        if (glint) {
+          // 光效按底下那层受光以后的颜色加：暗处的光效跟着暗，亮处同没有灯时
+          v = swap(VARYING + v, 'void main() {', 'void main() {\n  vLitPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+          f = swap(f, GLINT_BASE_LINE, `${GLINT_BASE_LINE}\n  if (uLitMode >= 2) b = toSrgb((hasMask > 0.5 ? base.rgb : vec3(0.21404114)) * litLight(uLitSurface.y));`);
+          f = swap(f, GLINT_ADD_LINE, `${GLINT_ADD_LINE}\n  if (uLitMode >= 2) gl_FragColor.rgb = max(toLinear(b + s * s) - toLinear(b), vec3(0.0));`);
+        } else if (lit) {
           v = swap(VARYING + v, 'void main() {', 'void main() {\n  vLitPos = (modelMatrix * vec4(position, 1.0)).xyz;');
           f = swap(f, ENTITY_SHADE_LINE, `${ENTITY_SHADE_LINE}\n  if (uLitMode >= 2) l = 1.0;`);
           f = swap(f, '#include <colorspace_fragment>', `if (uLitMode != 0) gl_FragColor.rgb *= litLight(${emission});\n  #include <colorspace_fragment>`);
@@ -266,6 +322,8 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     const u = this.uniforms;
     u.uLitShadow!.value = null;
     u.uLitShadowIndex!.value = -1;
+    u.uLitPtShadows!.value = 0;
+    u.uLitPtShadow!.value = null;
     if (!state || !state.on) {
       u.uLitMode!.value = 1;
       return null;
@@ -290,6 +348,34 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     return cam;
   }
 
+  /** 第几个子帧：抖动的图案每个子帧挪一格，几个子帧平均下来颗粒就平了。第 0 个子帧不挪 */
+  setSubframe(k: number): void {
+    const p = k % 4;
+    (this.uniforms.uLitShift!.value as Vector2).set(p === 1 || p === 2 ? 2 : 0, p === 1 || p === 3 ? 2 : 0);
+  }
+
+  /** 第 i 盏点光源第 face 个面（+X −X +Y −Y +Z −Z）的阴影相机 */
+  pointCamera(state: LightState, i: number, face: number): PerspectiveCamera {
+    const cam = this.faceCamera;
+    const p = state.point[i]!;
+    const [fx, fy, fz] = FACES[face]!;
+    cam.near = Math.max(p.w * 0.002, 0.5);
+    cam.far = p.w;
+    cam.up.set(0, fy === 0 ? 1 : 0, fy === 0 ? 0 : 1);
+    cam.position.set(p.x, p.y, p.z);
+    cam.lookAt(p.x + fx, p.y + fy, p.z + fz);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+    return cam;
+  }
+
+  endPointShadow(state: LightState, map: Texture, rows: number): void {
+    this.uniforms.uLitMode!.value = 2;
+    this.uniforms.uLitPtShadow!.value = map;
+    this.uniforms.uLitPtShadows!.value = state.pointShadows;
+    this.uniforms.uLitPtRows!.value = rows;
+  }
+
   beginShadow(): void {
     this.uniforms.uLitMode!.value = 3;
   }
@@ -304,17 +390,20 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
   reset(): void {
     this.uniforms.uLitMode!.value = 0;
     this.uniforms.uLitShadow!.value = null;
+    this.uniforms.uLitPtShadow!.value = null;
+    this.uniforms.uLitPtShadows!.value = 0;
   }
 }
 
 const HALF = new Matrix4().makeScale(0.5, 0.5, 0.5);
+const FACES: readonly (readonly [number, number, number])[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
-export function createShadowTarget(): WebGLRenderTarget {
-  const depth = new DepthTexture(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, UnsignedIntType);
+export function createShadowTarget(width = SHADOW_MAP_SIZE, height = SHADOW_MAP_SIZE): WebGLRenderTarget {
+  const depth = new DepthTexture(width, height, UnsignedIntType);
   depth.compareFunction = LessEqualCompare;
   depth.magFilter = LinearFilter;
   depth.minFilter = LinearFilter;
-  return new WebGLRenderTarget(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, { format: RedFormat, type: UnsignedByteType, depthBuffer: true, stencilBuffer: false, generateMipmaps: false, depthTexture: depth });
+  return new WebGLRenderTarget(width, height, { format: RedFormat, type: UnsignedByteType, depthBuffer: true, stencilBuffer: false, generateMipmaps: false, depthTexture: depth });
 }
 
 // ---- 阴影范围 ----
@@ -397,6 +486,8 @@ export class LightState {
   pointCount = 0;
   readonly point = Array.from({ length: LIGHT_LIMITS.point }, () => new Vector4(0, 0, 0, 1));
   readonly pointColor = Array.from({ length: LIGHT_LIMITS.point }, () => new Vector3());
+  /** 前几盏点光源投影子（投影子的排在前面） */
+  pointShadows = 0;
   shadowIndex = -1;
   shadowDistance = DEFAULT_SHADOW_DISTANCE;
   private readonly tmp = new Vector3();
@@ -433,7 +524,10 @@ export class LightState {
       this.dirCount++;
     }
     this.pointCount = 0;
-    for (const l of point) {
+    this.pointShadows = 0;
+    if (point.filter((l) => l.castShadow === true).length > LIGHT_LIMITS.pointShadows) throw new RangeError(`at most ${LIGHT_LIMITS.pointShadows} point lights may cast shadows in a composition`);
+    for (const casts of [true, false]) for (const l of point) {
+      if ((l.castShadow === true) !== casts) continue;
       const i = this.pointCount;
       const range = finite(l.range, 0, 0, 1e6);
       lightColor(this.pointColor[i]!, l.color, l.intensity);
@@ -441,6 +535,7 @@ export class LightState {
       vec(this.tmp, l.position);
       this.point[i]!.set(this.tmp.x, this.tmp.y, this.tmp.z, range);
       this.pointCount++;
+      if (casts) this.pointShadows++;
     }
   }
 }
