@@ -33,7 +33,7 @@ const Frames = z.strictObject({
   frames: z.array(z.strictObject({ t, mimeType: z.enum(['image/png', 'image/webp']), data: z.string().max(2_800_000).refine((v) => !/[^A-Za-z0-9+/=]/.test(v)) })).min(1).max(6),
 });
 
-interface Tool { description: string; input: z.ZodType; reply: z.ZodType; readOnly?: boolean; largeInput?: boolean; maxReply?: number }
+interface Tool { description: string; input: z.ZodType; reply: z.ZodType; readOnly?: boolean; destructive?: boolean; largeInput?: boolean; maxReply?: number }
 
 // 固定白名单。每个工具只认自己的结果形状，多出来的字段（路径、任务快照、内部错误）一律不转发。
 const tools = {
@@ -48,21 +48,21 @@ const tools = {
   },
   create_animation: {
     description: 'Create a blank animation and open it in the app. Fails with "unsaved" while the current one has unsaved changes. Duration in seconds.',
-    input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(30), category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: z.strictObject(canvas).optional() }), reply: Written,
+    input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(30), category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: z.strictObject(canvas).optional() }), reply: Written, destructive: true,
   },
   set_animation: {
     description: 'Replace the whole animation document. One undo step.',
-    input: z.strictObject({ revision, animation: fields }), reply: Written, largeInput: true,
+    input: z.strictObject({ revision, animation: fields }), reply: Written, destructive: true, largeInput: true,
   },
   update_animation: {
     description: 'Change top-level document fields such as name, duration, camera, sounds, markers or params. Each given field is replaced as a whole. null removes it. Use edit_layers for layers. One undo step.',
-    input: z.strictObject({ revision, changes: fields }), reply: Written, largeInput: true,
+    input: z.strictObject({ revision, changes: fields }), reply: Written, destructive: true, largeInput: true,
   },
   edit_layers: {
     description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers.',
-    input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, largeInput: true,
+    input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
-  set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written },
+  set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
   list_assets: {
     description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures and easing names. query matches ids and English or Chinese names.',
     input: z.strictObject({ kind: z.enum(['block', 'item', 'entity', 'sound', 'font', 'texture', 'easing']), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(200).optional() }),
@@ -75,7 +75,7 @@ const tools = {
     reply: Frames, readOnly: true, maxReply: 18 * 1024 * KIB,
   },
   seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },
-  save_animation: { description: 'Save the animation. The user picks the file in the app the first time.', input: empty, reply: z.strictObject({ saved: z.boolean() }) },
+  save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
   start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app.', input: empty, reply: Ok },
   get_export: { description: 'Read progress of the last export started by this connection.', input: empty, reply: Export, readOnly: true },
   cancel_export: { description: 'Cancel the last export started by this connection.', input: empty, reply: Export },
@@ -87,7 +87,7 @@ export const toolOf = (name: ToolName): Tool => tools[name];
 
 export const animationTools = Object.entries<Tool>(tools).map(([name, tool]) => ({
   name, description: tool.description, inputSchema: z.toJSONSchema(tool.input, { target: 'draft-7', io: 'input' }),
-  annotations: { readOnlyHint: tool.readOnly === true, destructiveHint: false, openWorldHint: false },
+  annotations: { readOnlyHint: tool.readOnly === true, destructiveHint: tool.destructive === true, openWorldHint: false },
 }));
 
 const Issues = z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20);

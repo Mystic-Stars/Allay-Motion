@@ -346,6 +346,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       presets,
       projects,
+      editGranted: (grant) => services.granted(grant),
       projectPathForTests: testSwitches.projectPath,
       testHooks: testSwitches.testHooks,
       getMainWindow: () => mainWindow,
