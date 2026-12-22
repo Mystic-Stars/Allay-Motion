@@ -171,6 +171,8 @@ export class ShaderRenderer {
   private blended = false;
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly pack: Pack, public width: number, public height: number, private readonly images: Map<string, ImageBitmap>) {
     this.gl = renderer.getContext() as GL;
+    // 上一个包装载失败或被换掉时，它的程序可能还在后台编译，这时删除会留下一个错误码。不算这个包的错
+    while (!this.gl.isContextLost() && this.gl.getError() !== this.gl.NO_ERROR);
     this.dev = new Device(this.gl);
     try {
       this.geometry = new Geometry(this.dev, pack.config.ids);
