@@ -1182,7 +1182,10 @@
     "starting": "正在启动…"
   },
   "noWebgl": {
-    "title": "显卡或驱动不支持 WebGL 2",
+    "title": "暂时用不了 WebGL 2",
+    "retry": "重试",
+    "retrying": "正在重试…",
+    "retryFailed": "还是没有。请完全退出应用再打开；仍不行时更新显卡驱动或重启电脑。",
     "body": "预览和导出都用 WebGL 2 渲染。没有它就什么也画不出来，所以停在这一页，而不是显示一个空白窗口。",
     "tips": {
       "driver": "到显卡厂商（NVIDIA、AMD、Intel）的网站更新显卡驱动，然后重新打开应用。",
