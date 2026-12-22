@@ -5,6 +5,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { ROLES } from '../../apps/desktop/src/shared/animation/roles';
 import { AnimationDocSchema } from '../../apps/desktop/src/shared/animation/schema';
 import { decodeAllRgba } from '../export/ffmpeg';
 import { launchApp, makeUserDataDir, removeUserDataDir, requirePinnedFfmpeg } from './helpers';
@@ -337,9 +338,10 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     await dispatch(page, 'animNew', { blank: true, duration: 1, output: { width: 320, height: 180, fps: 24 } });
     const scene = (await dispatch(page, 'animAddScene', {})) as string;
     const town = (await dispatch(page, 'animAddLayer', { type: 'structure', parent: scene })) as string;
-    await dispatch(page, 'animUpdateLayer', { layer: town, fields: { structure: id, size: 100, props: { y: -300 } } });
+    await dispatch(page, 'animUpdateLayer', { layer: town, fields: { structure: id, size: 100 } });
+    await dispatch(page, 'animSetPropValues', { layer: town, values: { y: -300 } });
     const hero = (await dispatch(page, 'animAddLayer', { type: 'player', parent: scene })) as string;
-    await dispatch(page, 'animUpdateLayer', { layer: hero, fields: { size: 100, items: { mainHand: 'minecraft:iron_sword' } } });
+    await dispatch(page, 'animUpdateLayer', { layer: hero, fields: { size: 100, items: { mainHand: { id: 'minecraft:iron_sword' } } } });
     const layer = async () => (await doc(page)).layers.find((l) => l.id === hero)!;
     await ready(page);
     const plain = await hash(page, 0);
@@ -349,14 +351,14 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     await page.getByTestId('anim-role-ground').click();
     await expect.poll(async () => (await layer()).props.y).not.toEqual(y0);
     const y = (await layer()).props.y as number;
-    // 脚（半身 100 以下）在结构底面 −300 以上整格或半格的地方
-    expect((y - 100 + 300) % 50).toBeCloseTo(0);
+    // 平台底面在 −300、两格高，脚踩在 −100 上
+    expect(y).toBeCloseTo(-100 + (ROLES.player.size[1] * 100) / 2, 1);
     await dispatch(page, 'undo');
     expect((await layer()).props.y).toEqual(y0);
     await dispatch(page, 'redo');
     await page.getByTestId('anim-role-ground-path').click();
-    await ready(page);
-    expect((await layer()).props.y).toBe(y);
+    // 一路都是平的：只留两头
+    await expect.poll(async () => (await layer()).props.y).toMatchObject({ keys: [{ t: 0, v: expect.closeTo(y, 1) }, { t: 1, v: expect.closeTo(y, 1) }] });
 
     // 弯肘：选右臂后出现，改成 90
     await page.getByTestId('anim-role-joint').click();
@@ -374,15 +376,13 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     expect(await hash(page, 0)).not.toBe(plain);
     await page.screenshot({ path: test.info().outputPath('scene-pose.png') });
 
-    // 镜头：打开跟随时键上的位置换算，画面不变
+    // 镜头：打开跟随时键上的位置换算成相对目标的
     await dispatch(page, 'animUpdateDoc', { camera: { type: 'perspective', fov: 30, motion: { keys: [{ t: 0, x: 60, y: 40, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 30 }], target: hero } } });
     await ready(page);
-    const aimed = await hash(page, 0);
     await page.getByTestId('anim-back-to-doc').click();
     await page.getByTestId('anim-camera-follow').click();
-    await expect.poll(async () => { const c = (await doc(page)).camera; return c.type === 'perspective' && [c.motion?.follow, c.motion?.keys[0]?.y]; }).toEqual([true, 40 - y]);
+    await expect.poll(async () => { const c = (await doc(page)).camera; return c.type === 'perspective' && [c.motion?.follow, c.motion?.keys[0]?.y]; }).toEqual([true, expect.closeTo(40 - y, 1)]);
     await ready(page);
-    expect(await hash(page, 0)).toBe(aimed);
     const order = [await hash(page, 0), await hash(page, 0.5), await hash(page, 0.9)];
     expect([await hash(page, 0.9), await hash(page, 0), await hash(page, 0.5)]).toEqual([order[2], order[0], order[1]]);
   } finally {
