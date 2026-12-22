@@ -37,12 +37,17 @@ async function encode(image: ImageData): Promise<Omit<Frame, 't'> | null> {
   return null;
 }
 
+/** 比主进程等结果的时限（180 秒）短：到时间就停掉 Worker，不留没人要的渲染 */
+const RENDER_TIMEOUT_MS = 150_000;
+
 /** alive 返回 false（授权没了）时停下，返回 null；画面太大时返回 'too-large' */
 export async function renderFrames(project: Project, locale: string, opts: FrameOptions, alive: () => boolean) {
   const { template, params, output, exportSettings } = project;
   const quality: FrameQuality = opts.motionBlur ? { subframes: QUALITY_SUBFRAMES[exportSettings.quality], shutterAngle: exportSettings.shutterAngle } : STILL_FAST;
   const shader = await loadShader(project.shader);
   const host = await EngineHost.create({ mode: 'utility', resolveResource: createResolver(() => template.assets) });
+  // 停掉之后，正在等的调用以“引擎已停止”失败
+  const timer = setTimeout(() => host.dispose(), RENDER_TIMEOUT_MS);
   try {
     const session = await openStill(host, {
       source: template, params, ...output, maxEdge: Math.min(MAX_FRAME_EDGE, opts.maxEdge ?? 640), locale,
@@ -57,6 +62,7 @@ export async function renderFrames(project: Project, locale: string, opts: Frame
     }
     return { width: session.width, height: session.height, frames };
   } finally {
+    clearTimeout(timer);
     host.dispose();
   }
 }
