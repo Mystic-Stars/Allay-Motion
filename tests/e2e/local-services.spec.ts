@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { SdkMetadataSchema } from '../../apps/desktop/src/shared/local-services';
 import { decodeFrame } from '../export/ffmpeg';
+import { shaderFixture } from '../fixtures/shader-pack';
 import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
 
 const TOOLS = [
@@ -304,6 +305,21 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
   }
 });
 
+/** 启动、复制配置、连上并授权；确认框都点“允许” */
+async function grantedClient(app: ElectronApplication, page: Page, id: string) {
+  await page.evaluate(() => window.allay.settings.set({ devMode: true, language: 'en' }));
+  await app.evaluate(({ dialog, clipboard }) => {
+    (dialog as unknown as Record<string, unknown>).showMessageBox = async () => ({ response: 1 });
+    clipboard.writeText = async (value: string) => { (globalThis as { testClipboard?: string }).testClipboard = value; };
+  });
+  const act = (action: 'start' | 'copy' | 'grant' | 'revoke') => page.evaluate(({ id, action }) => window.allay.host.serviceAction(id, action), { id, action });
+  await act('start');
+  await act('copy');
+  const client = await mockClient(app, id);
+  await act('grant');
+  return { client, act };
+}
+
 test('T-MCP 保存对话框开着时撤销授权，选完位置也不写文件', async () => {
   const dir = makeUserDataDir();
   const file = join(dir, 'revoked.allay');
@@ -311,20 +327,11 @@ test('T-MCP 保存对话框开着时撤销授权，选完位置也不写文件',
   try {
     const entries = await page.evaluate(() => window.allay.host.services());
     if (!entries.length) return;
-    const { id } = entries[0]!;
-    await page.evaluate(() => window.allay.settings.set({ devMode: true, language: 'en' }));
-    await app.evaluate(({ dialog, clipboard }, path) => {
-      const state = globalThis as { testClipboard?: string; pickFile?: () => void };
-      const native = dialog as unknown as Record<string, unknown>;
-      native.showMessageBox = async () => ({ response: 1 });
-      native.showSaveDialog = () => new Promise((resolve) => { state.pickFile = () => resolve({ canceled: false, filePath: path }); });
-      clipboard.writeText = async (value: string) => { state.testClipboard = value; };
+    await app.evaluate(({ dialog }, path) => {
+      const state = globalThis as { pickFile?: () => void };
+      (dialog as unknown as Record<string, unknown>).showSaveDialog = () => new Promise((resolve) => { state.pickFile = () => resolve({ canceled: false, filePath: path }); });
     }, file);
-    const act = (action: 'start' | 'copy' | 'grant' | 'revoke') => page.evaluate(({ id, action }) => window.allay.host.serviceAction(id, action), { id, action });
-    await act('start');
-    await act('copy');
-    const client = await mockClient(app, id);
-    await act('grant');
+    const { client, act } = await grantedClient(app, page, entries[0]!.id);
     await client.write('create_animation', { duration: 1 });
     const save = async (revoke: boolean) => {
       await app.evaluate(() => { delete (globalThis as { pickFile?: () => void }).pickFile; });
@@ -340,6 +347,44 @@ test('T-MCP 保存对话框开着时撤销授权，选完位置也不写文件',
     await act('grant');
     expect(await save(false)).toEqual({ saved: true, unsaved: false });
     expect(existsSync(file)).toBe(true);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-MCP 开着光影取帧：和关着时不同，连续取两次一致', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  // 自制的光影夹具，放进隔离的游戏目录
+  const root = join(dir, 'game', '.minecraft', 'shaderpacks', 'Prism', 'shaders');
+  mkdirSync(root, { recursive: true });
+  for (const [name, content] of Object.entries(shaderFixture().data.files)) writeFileSync(join(root, name), content);
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates'), ALLAY_E2E_GAME_APPDATA: join(dir, 'game') });
+  try {
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) return;
+    const { client: { write, frames } } = await grantedClient(app, page, entries[0]!.id);
+    const { revision } = await write('create_animation', { duration: 1 });
+    await write('edit_layers', { revision, operations: [{ op: 'add', layer: { type: 'block', block: 'minecraft:stone', size: 400, props: { rotX: 20, rotY: 45 } } }] });
+    const shot = async () => {
+      const images = await frames({ times: [0, 0.5], maxEdge: 320 });
+      expect(images).toHaveLength(2);
+      return images.map((image) => image.data);
+    };
+    const off = await shot();
+    expect(await shot()).toEqual(off);
+    await page.getByTestId('shaders-button').click();
+    await page.getByTestId('shader-pack-list').getByRole('radio', { name: 'Prism' }).press('Space');
+    await expect(page.getByTestId('shaders-button')).toHaveAttribute('data-state-on', 'true', { timeout: 30_000 });
+    await expect(page.getByTestId('shader-issue')).toHaveCount(0);
+    const on = await shot();
+    on.forEach((data, i) => expect(data).not.toBe(off[i]));
+    expect(await shot()).toEqual(on);
+    // 关掉以后回到原来的画面，说明差别只来自光影
+    await page.getByTestId('shader-enabled').click();
+    await expect(page.getByTestId('shaders-button')).not.toHaveAttribute('data-state-on', 'true');
+    expect(await shot()).toEqual(off);
   } finally {
     await app.close();
     removeUserDataDir(dir);
