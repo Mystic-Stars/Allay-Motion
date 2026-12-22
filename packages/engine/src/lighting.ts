@@ -41,10 +41,11 @@ export const DEFAULT_SHADOW_DISTANCE = 4000;
 export const POINT_SHADOW_TILE = 640;
 export const pointShadowPixels = (lights: number): number => POINT_SHADOW_TILE * 6 * POINT_SHADOW_TILE * lights;
 
-/** surface：受光；unlit：自发光层（眼睛），只跟着不透明度抖动；glint：附魔光效，按底下那层受光后的颜色加。luminance：有逐顶点的发光等级 */
+/** gloss：0–1，像盔甲、刀剑那样反光（要场景的 look.shine）。surface：受光；unlit：自发光层（眼睛），只跟着不透明度抖动；glint：附魔光效，按底下那层受光后的颜色加。luminance：有逐顶点的发光等级 */
 export interface LitKind {
   kind: 'surface' | 'unlit' | 'glint';
   luminance?: boolean;
+  gloss?: number;
 }
 
 const registry = new WeakMap<Material, LitKind>();
@@ -68,6 +69,12 @@ export function registerLit<T extends Material>(material: T, kind: LitKind = { k
 /** 登记一个材质里逐方块的不透明度（结构的 setBlock）。visit 返回 false 时不用再给了 */
 export function registerPartOpacities(material: Material, each: (visit: (opacity: number) => boolean) => void): void {
   partOpacities.set(material, each);
+}
+
+/** 已经登记过的材质再加上反光（盔甲、金属物品）；要在第一次画之前 */
+export function setGloss(material: Material, gloss: number): void {
+  const kind = registry.get(material);
+  if (kind?.kind === 'surface') registry.set(material, { ...kind, gloss });
 }
 
 export function litKindOf(material: Material): LitKind | undefined {
@@ -231,6 +238,8 @@ float litPointShadow(int i, vec3 n, highp vec3 to, float slope) {
     for (int x = 0; x < 4; x++) sum += texture(uLitPtShadow, vec3(at + (vec2(float(x), float(y)) - 1.5) * texel, z));
   return sum / 16.0;
 }
+vec3 litN = vec3(0.0, 1.0, 0.0);
+float litSun = 1.0; // 投影子的那盏平行光照不照得到
 float litShadow(vec3 n, float slope) {
   vec3 p = (uLitShadowMatrix * vec4(vLitPos + n * uLitShadowInfo.y * (0.75 + 1.5 * slope), 1.0)).xyz;
   vec2 edge = min(p.xy, 1.0 - p.xy);
@@ -251,6 +260,7 @@ vec3 litLight(float emission) {
   highp vec3 c = cross(dFdx(vLitPos), dFdy(vLitPos));
   highp float len = length(c);
   vec3 n = len > 0.0 ? c / len : vec3(0.0, 1.0, 0.0);
+  litN = n;
   // 环境光带上游戏的面明暗（顶 1、底 0.5、南北 0.8、东西 0.6，sRGB 系数），只有环境光时方块仍看得出棱角
   vec3 w = n * n;
   float shade = w.x * 0.6 + w.y * (n.y > 0.0 ? 1.0 : 0.5) + w.z * 0.8;
@@ -259,7 +269,10 @@ vec3 litLight(float emission) {
     if (i >= uLitDirCount) break;
     float d = dot(n, uLitDir[i]);
     if (d <= 0.0) continue;
-    if (i == uLitShadowIndex) d *= litShadow(n, sqrt(1.0 - min(d * d, 1.0)));
+    if (i == uLitShadowIndex) {
+      litSun = litShadow(n, sqrt(1.0 - min(d * d, 1.0)));
+      d *= litSun;
+    }
     sum += uLitDirColor[i] * d;
   }
   for (int i = 0; i < ${LIGHT_LIMITS.point}; i++) {
@@ -278,6 +291,36 @@ vec3 litLight(float emission) {
 }
 `;
 
+/** 反光：平行光的高光（粗糙的金属）加上倒映的天空（按反射方向在天顶、地平线、地面之间取色）。在 litLight 之后调用 */
+const FRAGMENT_GLOSS = /* glsl */ `
+uniform highp vec4 uLitEye; // 镜头的位置；w 为 1 时是朝镜头的方向（正交相机）
+uniform float uLitShine;
+uniform float uLitGloss;
+uniform vec3 uLitEnv[3];
+vec3 litGloss(vec3 albedo) {
+  if (uLitMode != 2 || uLitShine <= 0.0) return vec3(0.0);
+  vec3 v = uLitEye.w > 0.5 ? uLitEye.xyz : normalize(uLitEye.xyz - vLitPos);
+  float nv = max(dot(litN, v), 0.05);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${LIGHT_LIMITS.directional}; i++) {
+    if (i >= uLitDirCount) break;
+    float nl = dot(litN, uLitDir[i]);
+    if (nl <= 0.0) continue;
+    vec3 h = normalize(uLitDir[i] + v);
+    float nh = max(dot(litN, h), 0.0);
+    float q = nh * nh * (0.035 - 1.0) + 1.0;
+    float f = 0.35 + 0.65 * pow(1.0 - max(dot(h, v), 0.0), 5.0);
+    sum += uLitDirColor[i] * min(4.0, 0.035 / (3.14159 * q * q) * f * nl / (4.0 * max(nl, nv) + 0.1)) * (i == uLitShadowIndex ? litSun : 1.0);
+  }
+  vec3 r = reflect(-v, litN);
+  vec3 sky = r.y >= 0.0 ? mix(uLitEnv[1], uLitEnv[0], sqrt(r.y)) : mix(uLitEnv[1], uLitEnv[2], min(1.0, sqrt(-r.y) * 1.4));
+  sum += sky * (0.03 + 0.7 * pow(1.0 - nv, 3.0));
+  // 贴图上亮的像素更反光，暗的（缝隙、皮带）几乎不反
+  float peak = max(albedo.r, max(albedo.g, albedo.b));
+  return sum * mix(vec3(peak), albedo, 0.55) * (0.35 + 0.65 * smoothstep(0.02, 0.4, peak)) * 1.6 * uLitGloss * uLitShine;
+}
+`;
+
 /** 实体着色器（player-model.ts）里算明暗的那一句和输出，换不上时报错，免得悄悄不受光 */
 function swap(source: string, from: string, to: string): string {
   if (!source.includes(from)) throw new Error(`lighting: shader anchor not found: ${from.slice(0, 60)}`);
@@ -292,6 +335,9 @@ export const GLINT_ADD_LINE = 'gl_FragColor = vec4(max(toLinear(min(b + s * s, v
 export const STRUCTURE_FADE_LINE = 'if (k < 1.0) {';
 
 export const ENTITY_SHADE_LINE = 'float l = min(1.0, (max(0.0, dot(light0, n)) + max(0.0, dot(light1, n))) * 0.6 + 0.4);';
+
+/** 投影子的那盏平行光的阴影贴图：画面处理的边缘亮边用（look.ts） */
+export interface SunShadow { map: Texture; matrix: Matrix4; texel: number }
 
 export class LightRig {
   /** 所有改过的材质共用的统一变量；Compositor 画每个合成之前设好，画完放回 0 */
@@ -313,7 +359,12 @@ export class LightRig {
     uLitPtShadows: { value: 0 },
     uLitPtRows: { value: 1 },
     uLitPtShadow: { value: null },
+    uLitEye: { value: new Vector4() },
+    uLitShine: { value: 0 },
+    uLitEnv: { value: [new Vector3(), new Vector3(), new Vector3()] },
   };
+  /** 正在画的这个合成里太阳的影子；没有投影子的平行光时为 null */
+  sun: SunShadow | null = null;
   private readonly patched = new WeakSet<Material>();
   private readonly shadowCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly faceCamera = new PerspectiveCamera((Math.atan(POINT_SHADOW_TILE / (POINT_SHADOW_TILE - 8)) * 360) / Math.PI, 1, 1, 2);
@@ -340,6 +391,7 @@ export class LightRig {
     const shared = this.uniforms;
     const surface = { value: surfaceOf(m) };
     const glint = kind.kind === 'glint';
+    const gloss = kind.kind === 'surface' ? (kind.gloss ?? 0) : 0;
     const lit = kind.kind === 'surface' || glint;
     const { compile: prevCompile, key: prevKey } = originalCompile(m);
     originals.set(m, { compile: prevCompile, key: prevKey });
@@ -348,8 +400,9 @@ export class LightRig {
       prevCompile.call(m, shader, renderer);
       for (const k in shared) shader.uniforms[k] = shared[k]!;
       shader.uniforms.uLitSurface = surface;
+      if (gloss > 0) shader.uniforms.uLitGloss = { value: gloss };
       const emission = kind.luminance ? 'uLitSurface.y * vLitLuminance' : 'uLitSurface.y';
-      const head = FRAGMENT_COMMON + (lit ? FRAGMENT_LIGHT : '') + (kind.luminance ? 'varying float vLitLuminance;\n' : '');
+      const head = FRAGMENT_COMMON + (lit ? FRAGMENT_LIGHT : '') + (gloss > 0 ? FRAGMENT_GLOSS : '') + (kind.luminance ? 'varying float vLitLuminance;\n' : '');
       let v = shader.vertexShader;
       let f = shader.fragmentShader;
       if (shaderMaterial) {
@@ -362,7 +415,7 @@ export class LightRig {
         } else if (lit) {
           v = swap(VARYING + v, 'void main() {', 'void main() {\n  vLitPos = (modelMatrix * vec4(position, 1.0)).xyz;');
           f = swap(f, ENTITY_SHADE_LINE, `${ENTITY_SHADE_LINE}\n  if (uLitMode >= 2) l = 1.0;`);
-          f = swap(f, '#include <colorspace_fragment>', `if (uLitMode != 0) gl_FragColor.rgb *= litLight(${emission});\n  #include <colorspace_fragment>`);
+          f = swap(f, '#include <colorspace_fragment>', `if (uLitMode != 0) ${gloss > 0 ? `{ vec3 litBase = gl_FragColor.rgb; gl_FragColor.rgb *= litLight(${emission}); gl_FragColor.rgb += litGloss(litBase); }` : `gl_FragColor.rgb *= litLight(${emission});`}\n  #include <colorspace_fragment>`);
         }
       } else {
         const instanced = f.includes('vInstanceOpacity');
@@ -392,19 +445,31 @@ export class LightRig {
   vLitPos = (modelMatrix * litPos).xyz;
 ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
           );
-          f = swap(f, '#include <opaque_fragment>', `if (uLitMode != 0) outgoingLight *= litLight(${emission});\n#include <opaque_fragment>`);
+          f = swap(f, '#include <opaque_fragment>', `if (uLitMode != 0) ${gloss > 0 ? `{ vec3 litBase = outgoingLight; outgoingLight *= litLight(${emission}); outgoingLight += litGloss(litBase); }` : `outgoingLight *= litLight(${emission});`}\n#include <opaque_fragment>`);
         }
       }
       shader.vertexShader = v;
       shader.fragmentShader = f;
     };
-    m.customProgramCacheKey = () => `${prevKey}|allay-lit-${kind.kind}${kind.luminance ? '-lum' : ''}`;
+    m.customProgramCacheKey = () => `${prevKey}|allay-lit-${kind.kind}${kind.luminance ? '-lum' : ''}${gloss > 0 ? '-gloss' : ''}`;
     m.needsUpdate = true;
   }
 
   /** 按这个合成的灯设好统一变量；要投影子时返回画阴影用的相机（先调 beginShadow 画完再调 endShadow） */
-  apply(state: LightState | null, camera: Camera): OrthographicCamera | null {
+  apply(state: LightState | null, camera: Camera, look: GlossLook | null = null): OrthographicCamera | null {
     const u = this.uniforms;
+    this.sun = null;
+    u.uLitShine!.value = look?.on ? look.shine : 0;
+    if (look?.on && look.shine > 0) {
+      const e = camera.matrixWorld.elements;
+      const eye = u.uLitEye!.value as Vector4;
+      if (camera.projectionMatrix.elements[15] === 1) eye.set(e[8]!, e[9]!, e[10]!, 1);
+      else eye.set(e[12]!, e[13]!, e[14]!, 0);
+      const env = u.uLitEnv!.value as Vector3[];
+      // 没开天空时倒映环境光
+      if (look.sky) [look.top, look.horizon, look.ground].forEach((c, i) => env[i]!.copy(c));
+      else for (const c of env) state ? c.copy(state.ambient) : c.set(0, 0, 0);
+    }
     u.uLitShadow!.value = null;
     u.uLitShadowIndex!.value = -1;
     u.uLitPtShadows!.value = 0;
@@ -470,16 +535,21 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     this.uniforms.uLitMode!.value = 2;
     this.uniforms.uLitShadow!.value = map;
     this.uniforms.uLitShadowIndex!.value = state.shadowIndex;
+    this.sun = { map, matrix: this.uniforms.uLitShadowMatrix!.value as Matrix4, texel: (this.uniforms.uLitShadowInfo!.value as Vector3).y };
   }
 
   /** 画完一个合成：别处（主场景、不带灯光的合成）一律按原来的样子画 */
   reset(): void {
     this.uniforms.uLitMode!.value = 0;
+    this.sun = null;
     this.uniforms.uLitShadow!.value = null;
     this.uniforms.uLitPtShadow!.value = null;
     this.uniforms.uLitPtShadows!.value = 0;
   }
 }
+
+/** 画面设置里跟反光有关的（look.ts 的 LookState） */
+export interface GlossLook { on: boolean; shine: number; sky: boolean; top: Vector3; horizon: Vector3; ground: Vector3 }
 
 const HALF = new Matrix4().makeScale(0.5, 0.5, 0.5);
 const FACES: readonly (readonly [number, number, number])[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];

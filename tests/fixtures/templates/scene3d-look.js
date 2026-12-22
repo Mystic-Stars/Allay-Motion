@@ -87,6 +87,41 @@ export default {
       c.setLighting({ point: [{ position: [0, 100, 0], range: 900, intensity: 1, castShadow: !has('through') }, { position: [-600, 100, 0], range: 200, intensity: 1 }] });
       return still();
     }
+    // 地板上立着一块方块，只有环境光
+    if (name === 'corner') {
+      const block = await ctx.resources.block('test:cube_a', { shading: false });
+      const floor = at(block.single(), 0, -50, 0, 1);
+      floor.scale.set(4000, 100, 4000);
+      c.scene.add(floor, at(block.single(), 0, 100, 0, 200));
+      c.setCamera(lens(40, 0, 700, 1000, 0, 50, 0));
+      c.setLighting({ ambient: [{ intensity: 1 }] });
+      c.setLook({ tone: 'clip', ...(has('off') ? {} : { occlusion: { strength: 1, radius: 60 } }) });
+      return still();
+    }
+    // 太阳在方块背后；blocked 时太阳和方块之间有一堵墙
+    if (name === 'edge') {
+      const block = await plain();
+      if (has('blocked')) c.scene.add(at(block.single(), 0, 0, -1500, 1600));
+      c.setLighting({ ambient: [{ intensity: 0.2 }], directional: [{ direction: [0, -0.2, 1], intensity: 3, castShadow: true, shadowDistance: 3000 }] });
+      c.setLook({ tone: 'clip', ...(has('off') ? {} : { edge: { strength: 1, width: 20 } }) });
+      return still();
+    }
+    // 一颗钻石和一块方块，光从镜头这边照过去
+    if (name === 'shine') {
+      if (has('block')) await plain();
+      else c.scene.add(at((await ctx.resources.item('minecraft:diamond')).single({ shading: false, glint: false }), 0, 0, 0, 400));
+      c.setCamera(lens(40, 0, 0, 1000, 0, 0, 0));
+      c.setLighting({ ambient: [{ intensity: 0.2 }], directional: [{ direction: [0, 0, -1], intensity: 0.4 }] });
+      c.setLook({ tone: 'clip', ...(has('off') ? {} : { shine: 1 }) });
+      return still();
+    }
+    // 太阳在左边的画面外：左边的天空换成 glowColor
+    if (name === 'sunside') {
+      c.setCamera(lens(90, 0, 0, 1000, 0, 0, 0));
+      c.setLighting({ directional: [{ direction: [1, 0, -0.4], intensity: 1 }] });
+      c.setLook({ tone: 'clip', sky: { top: 0x4050a0, horizon: 0x4050a0, sunGlow: 1, ...(has('off') ? {} : { glowColor: 0xffc060, glowSize: 0.5 }) } });
+      return still();
+    }
     // 附魔光效：亮处和暗处各一件
     if (name === 'glint') {
       const item = async (enchanted, x) => {
@@ -164,6 +199,7 @@ export default {
         vignette: 0.35,
       };
       for (const k of ['sky', 'fog', 'focus', 'bloom', 'motes']) if (has(`no${k}`)) delete look[k];
+      if (has('surf')) Object.assign(look, { occlusion: { strength: 1.2, radius: 60 }, edge: { strength: 1, width: 3 }, shine: 1 });
       if (has('fade')) c.setSurface(hero.object, { opacity: 0.5 });
       if (has('fades')) for (const [i, o] of [hero.object, sword, town.object].entries()) c.setSurface(o, { opacity: 0.4 + i * 0.2 });
       if (!has('raw')) c.setLook(look);
