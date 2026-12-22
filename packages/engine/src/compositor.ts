@@ -33,7 +33,8 @@ import {
   type Object3D,
   type WebGLRenderer,
 } from 'three';
-import type { Composition, CompositionApi, CompositionBlend, CompositionEffects, CompositionLimits, CompositionOptions, MatteMode, StageInfo } from '@allay/template-sdk';
+import type { Composition, CompositionApi, CompositionBlend, CompositionEffects, CompositionLighting, CompositionLimits, CompositionOptions, CompositionSurface, MatteMode, StageInfo } from '@allay/template-sdk';
+import { createShadowTarget, LightRig, LightState, setSurface, SHADOW_BYTES_PER_PIXEL, SHADOW_MAP_SIZE } from './lighting';
 import { createDefaultCamera, createStageCamera } from './stage';
 
 /**
@@ -195,12 +196,17 @@ function rgbOf(v: unknown, fallback: number, linear: boolean): [number, number, 
 /** 每个缓冲像素的字节数（诊断里换算显存用） */
 const BYTES_PER_PIXEL = 12;
 
+/** 阴影贴图按字节折成的缓冲像素（计入 maxPixels） */
+export const SHADOW_PIXELS = Math.ceil((SHADOW_MAP_SIZE * SHADOW_MAP_SIZE * SHADOW_BYTES_PER_PIXEL) / BYTES_PER_PIXEL);
+
 interface Node {
   readonly handle: Composition;
   readonly width: number;
   readonly height: number;
   readonly scene: Scene;
   camera: Camera;
+  /** create({ lighting: true }) 的灯；其他合成为 null */
+  readonly light: LightState | null;
   readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   /** 显示用的材质（引擎自己的引用：模板换掉 mesh.material 也不影响这里） */
   readonly material: ShaderMaterial;
@@ -284,10 +290,15 @@ export class Compositor {
   private readonly byMesh = new WeakMap<Object3D, Node>();
   private readonly byHandle = new WeakMap<object, Node>();
   private pass = 0;
+  private shadowPass = false;
   private allocated = 0;
   // 每种父缓冲尺寸只留一张快照，各层绘制前覆写；同一子帧不重复分配。
   private readonly backdrops = new Map<string, { texture: FramebufferTexture; pixels: number; stamp: number }>();
   private area = 0;
+  /** 第一个带灯光的合成建出来时才有 */
+  private rig: LightRig | null = null;
+  /** 全部带灯光的合成共用的阴影贴图；这一轮没人用就放掉 */
+  private shadow: { rt: WebGLRenderTarget; stamp: number } | null = null;
   private readonly maxTexture: number;
 
   private readonly bakeScene = new Scene();
@@ -373,6 +384,9 @@ export class Compositor {
     if (this.nodes.length >= L.maxCount) throw new RangeError(`too many compositions (at most ${L.maxCount})`);
     const area = (width * height) / (stage.width * stage.height);
     if (this.area + area > L.maxArea + 1e-9) throw new RangeError(`compositions would cover ${(this.area + area).toFixed(2)} × the stage area (at most ${L.maxArea})`);
+    if (opts.lighting !== undefined && typeof opts.lighting !== 'boolean') throw new TypeError('composition lighting must be a boolean');
+    const light = opts.lighting === true ? new LightState() : null;
+    if (light) this.rig ??= new LightRig();
     const local: StageInfo = { ...stage, width, height, aspect: width / height };
     const cam = opts.camera;
     let camera: Camera;
@@ -422,7 +436,7 @@ export class Compositor {
     material.visible = false;
     const mesh = new Mesh(new PlaneGeometry(width, height), material);
     material.onBeforeRender = (renderer) => {
-      if (node.backdrop && renderer === this.renderer) renderer.copyFramebufferToTexture(node.backdrop);
+      if (node.backdrop && renderer === this.renderer && !this.shadowPass) renderer.copyFramebufferToTexture(node.backdrop);
     };
     const scene = new Scene();
     const byHandle = this.byHandle;
@@ -497,6 +511,17 @@ export class Compositor {
         node.shadowShift[1] = node.shadowOffset[1] / height;
         node.shadowRadius = clamp(effects.shadowRadius, EFFECT_LIMITS.radius, EFFECT_LIMITS.defaultShadowRadius);
       },
+      setLighting(lighting: CompositionLighting | null) {
+        live();
+        if (!light) throw new Error('setLighting() needs a composition created with { lighting: true }');
+        light.set(lighting);
+      },
+      setSurface(object: Object3D, surface: CompositionSurface) {
+        live();
+        if (!light) throw new Error('setSurface() needs a composition created with { lighting: true }');
+        if (typeof surface !== 'object' || surface === null) throw new TypeError('setSurface() expects an object');
+        setSurface(object, surface);
+      },
       dispose() {
         release(node);
       },
@@ -507,6 +532,7 @@ export class Compositor {
       height,
       scene,
       camera,
+      light,
       mesh,
       material,
       rt: null,
@@ -572,7 +598,10 @@ export class Compositor {
 
   /** 编译合成场景里的着色器（装载时） */
   compile(compileScene: (scene: Scene, camera: Camera) => void): void {
-    for (const n of this.nodes) compileScene(n.scene, n.camera);
+    for (const n of this.nodes) {
+      if (n.light) this.rig!.patchScene(n.scene);
+      compileScene(n.scene, n.camera);
+    }
   }
 
   /**
@@ -596,6 +625,7 @@ export class Compositor {
       this.checkCycles();
       this.walk(root, 0);
       this.freeUnusedBackdrops();
+      if (this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
     } catch (error) {
       // 出错的这一帧不画主场景；已经画好的合成（含外层还没画完的）也不再留着贴图引用
       this.unbind();
@@ -701,10 +731,15 @@ export class Compositor {
     if (matte) levels = Math.max(levels, this.draw(matte, depth));
     const rt = this.targetFor(n);
     const renderer = this.renderer;
+    if (n.light) this.light(n, n.light);
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, false);
-    renderer.render(n.scene, n.camera);
+    try {
+      renderer.render(n.scene, n.camera);
+    } finally {
+      if (n.light) this.rig!.reset();
+    }
     if (matte) {
       const mrt = matte.rt!;
       const u = this.bake.uniforms;
@@ -722,6 +757,45 @@ export class Compositor {
     n.levels = levels;
     n.stamp = this.pass;
     return levels;
+  }
+
+  /** 画一个带灯光的合成之前：改新放进来的材质、设好灯，要投影子时先画阴影贴图 */
+  private light(n: Node, state: LightState): void {
+    const rig = this.rig!;
+    rig.patchScene(n.scene);
+    n.camera.updateMatrixWorld();
+    const camera = rig.apply(state, n.camera);
+    if (!camera) return;
+    if (!this.shadow) {
+      this.reserve(SHADOW_PIXELS, n);
+      this.shadow = { rt: createShadowTarget(), stamp: this.pass };
+      this.allocated += SHADOW_PIXELS;
+    }
+    const { rt } = this.shadow;
+    this.shadow.stamp = this.pass;
+    const renderer = this.renderer;
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, true, false);
+    rig.beginShadow();
+    this.shadowPass = true;
+    try {
+      renderer.render(n.scene, camera);
+    } catch (error) {
+      rig.reset();
+      throw error;
+    } finally {
+      this.shadowPass = false;
+    }
+    rig.endShadow(state, rt.depthTexture!);
+  }
+
+  private freeShadow(): void {
+    if (!this.shadow) return;
+    this.shadow.rt.depthTexture?.dispose();
+    this.shadow.rt.dispose();
+    this.shadow = null;
+    this.allocated -= SHADOW_PIXELS;
   }
 
   /**
@@ -825,6 +899,7 @@ export class Compositor {
   /** 腾出 need 个缓冲像素：先放掉这一轮没画到的合成（except 除外），还不够就报 composition-memory */
   private reserve(need: number, except: Node | null): void {
     if (this.allocated + need > COMPOSITION_LIMITS.maxPixels) this.freeUnusedBackdrops();
+    if (this.allocated + need > COMPOSITION_LIMITS.maxPixels && this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
     const max = COMPOSITION_LIMITS.maxPixels;
     for (let i = 0; i < this.nodes.length && this.allocated + need > max; i++) {
       const other = this.nodes[i]!;
@@ -913,6 +988,7 @@ export class Compositor {
   dispose(): void {
     for (const n of [...this.nodes]) this.release(n);
     this.freeUnusedBackdrops(true);
+    this.freeShadow();
     this.bake.dispose();
     this.bakeMesh.geometry.dispose();
     this.blurMaterial.dispose();

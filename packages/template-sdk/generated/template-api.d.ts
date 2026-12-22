@@ -411,6 +411,11 @@ export interface StructureOptions {
    * 露出来的是里面方块的面而不是空洞。三角形大约多 3–6 倍，默认 false
    */
   cutaway?: boolean;
+  /**
+   * 带上每个方块的发光等级（灯笼、荧石、点着的熔炉……），默认 false。放进带灯光的合成时，Composition.setSurface 的 emission
+   * 只加在会发光的方块上，按等级 ÷ 15 折算；不开时加在整个结构上
+   */
+  luminance?: boolean;
 }
 
 /** 结构（导入的 .litematic、.schem、.nbt 或原版结构；docs/structures.md 6.2） */
@@ -475,8 +480,10 @@ export interface ItemHandle {
    *
    * glint：附魔光效（游戏的样子：光效贴图斜着滚动、叠加上去，随模板时间 t 走）。不写时按物品自带的：附魔金苹果、附魔书、
    * 成书、附魔之瓶、下界之星、末影水晶、调试棒默认就有。没有原版素材时不画光效。
+   *
+   * shading：面明暗（同 BlockHandle 的 shading），默认 true；放进带灯光的合成、由灯光决定明暗时传 false。
    */
-  single(opts?: { view?: 'model' | 'gui'; glint?: boolean }): THREE.Object3D;
+  single(opts?: { view?: 'model' | 'gui'; glint?: boolean; shading?: boolean }): THREE.Object3D;
 }
 
 /**
@@ -653,6 +660,32 @@ export interface CompositionOptions {
    * { fov } 是透视相机，同 ctx.createStageCamera，使 z = 0 平面恰好填满合成
    */
   camera?: 'ortho' | { fov: number };
+  /**
+   * 带灯光的合成：场景里引擎做的方块、结构、物品、玩家和生物按 setLighting 给的灯着色，可以互相投影子；
+   * 半透明改用有序抖动，前后遮挡与添加的顺序无关。模板自己做的材质照原样画。默认 false
+   */
+  lighting?: boolean;
+}
+
+/** 灯的颜色是 0xRRGGBB（sRGB，缺省白色），强度 0–64（缺省 1，光在线性空间里相加） */
+export interface CompositionLighting {
+  /** 环境光：各面均匀地亮，带着游戏的面明暗（顶 1、底 0.5、南北 0.8、东西 0.6）。最多 8 个，加在一起 */
+  ambient?: readonly { color?: number; intensity?: number }[];
+  /**
+   * 平行光（太阳、月亮），最多 4 个。direction 是光射去的方向。castShadow 投影子，一个合成里最多一个；
+   * shadowDistance 是影子画到离镜头多远（舞台单位，缺省 4000），越远影子的边越粗
+   */
+  directional?: readonly { direction: readonly [number, number, number]; color?: number; intensity?: number; castShadow?: boolean; shadowDistance?: number }[];
+  /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。不投影子 */
+  point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number }[];
+}
+
+/** 带灯光的合成里一个对象的表面 */
+export interface CompositionSurface {
+  /** 不透明度 0–1，用 4 × 4 有序抖动表现（影子也跟着变淡），缺省 1 */
+  opacity?: number;
+  /** 自发光：不靠灯也有自己颜色的这么多倍亮，0–64，缺省 0 */
+  emission?: number;
 }
 
 /** 合成显示时的混合方式，在线性、预乘 alpha 的画面上算：相加 src + dst，相乘 src·dst + dst·(1 − a)，滤色 src·(1 − dst) + dst；叠加、柔光、差值按 W3C 的可分离混合公式，另用一张背景缓冲；alpha 一律按普通叠加 */
@@ -722,6 +755,14 @@ export interface Composition {
    * 开着效果时这个合成另要一到两个同尺寸的缓冲，计入 limits.maxPixels
    */
   setEffects(effects: CompositionEffects): void;
+  /**
+   * 设置灯，每个子帧可以改（可以一直传同一个对象，引擎抄一份）。只有 { lighting: true } 的合成能调。
+   * null（也是初始值）：没有灯，保留烘在方块、物品、生物上的明暗。给了灯时明暗全由灯决定，所以方块、结构、物品要用
+   * { shading: false } 取。投影子要一张 4096 × 4096 的阴影贴图，全部合成共用，计入 limits.maxPixels
+   */
+  setLighting(lighting: CompositionLighting | null): void;
+  /** 设置 object（含子对象）里引擎材质的不透明度和自发光。只有 { lighting: true } 的合成能调 */
+  setSurface(object: THREE.Object3D, surface: CompositionSurface): void;
   /**
    * 释放缓冲、显示用的材质和几何体，以及 scene 里的几何体和材质（贴图归引擎或模板自己管），并把 object 从父对象上摘下；
    * 用它当遮罩的合成随之去掉遮罩。之后再调用它的方法会抛错。不调也行：实例销毁时引擎释放所有合成
