@@ -10,11 +10,15 @@ export const FORMAT_LAYER_TYPES = [...layers.keys()];
 /** schema 里写不出的约定。只写读图和下笔必须知道的，字段本身看 schema */
 const NOTES = [
   'Stage units: the short side of the canvas is 1080, origin at the centre, +x right, +y up. Rotation in degrees, time in seconds.',
-  'layers are painted in array order: later layers are drawn in front.',
+  'layers are painted in array order: later layers are drawn in front. Inside a 3D scene depth decides instead.',
   'A track in props is a constant, or {"keys":[{t,v,ease}]} sorted by t. ease applies from that key to the next. "hold" keeps the value until the next key.',
   'A layer is visible in [from, to). parent chains transforms. A group with composite:true renders its children offscreen on its own clock.',
   'progress moves a layer along its path (0 to 1). draw reveals a stroke. blur, glow and colour props only work on composite groups and adjust layers.',
-  'At most 8 layers may need a full-stage buffer: composite groups, adjust layers, players, creatures, mattes and overlay, softLight or difference blending.',
+  'A composite group with scene3d:true is a 3D scene. Its blocks, items, players, creatures and structures share one space seen by the document camera. It may also hold lights, plain groups and nulls, nothing else, and no blend modes or mattes.',
+  'Lights work only inside a 3D scene and light only that scene. Without any light it keeps the built-in face shading. A directional light with no rotation points straight down (its -Y axis). intensity and colorMix are light props. One directional light per scene may have castShadow.',
+  'emission makes a layer in a 3D scene glow without lighting its surroundings; add a point light for that. On a structure only light-emitting blocks glow.',
+  'A structure stands on its origin (centre of the bottom face); size is stage units per block. Block layers take state such as {"facing":"north","lit":"true"}; values are always strings.',
+  'At most 8 layers may need a full-stage buffer: composite groups, adjust layers, players, creatures and structures outside a 3D scene, mattes and overlay, softLight or difference blending.',
   'Values like local:image-1 stand for something the user picked on this computer. Keep them as they are; new ones can only be added by the user in the app.',
   'The document is data only. There is no field for code, file paths or URLs.',
 ];

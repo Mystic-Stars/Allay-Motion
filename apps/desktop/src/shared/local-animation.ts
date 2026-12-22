@@ -9,7 +9,7 @@ import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, MAX_ANIMATION_DURATION } fro
 export const MAX_FRAMES = 6;
 export const MAX_FRAME_EDGE = 1024;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-export const ASSET_KINDS = ['block', 'item', 'entity', 'sound', 'font', 'texture', 'easing'] as const;
+export const ASSET_KINDS = ['block', 'item', 'entity', 'sound', 'font', 'texture', 'structure', 'easing'] as const;
 export const MAX_ASSET_PAGE = 200;
 /** 一次 edit_layers 最多几步 */
 export const MAX_OPERATIONS = 200;

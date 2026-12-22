@@ -1,5 +1,5 @@
 // 本地连接能查的素材目录（docs/code-editing-and-mcp-plan.md 第 10 节）：只有编号、名字和变种。
-// 不含文件内容、路径、资源包名字，也不含用户导入的字体、音效、皮肤和视频。
+// 不含文件内容、路径、资源包名字，也不含用户导入的字体、音效、皮肤、视频和结构。
 import { EASING_NAMES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
 import { CREATURES, ROLES } from '../../shared/animation/roles';
 import type { ASSET_KINDS, AssetEntry } from '../../shared/local-animation';
@@ -44,6 +44,8 @@ async function entriesOf(kind: Kind): Promise<AssetEntry[]> {
       return useSoundLibraryStore.getState().events
         .filter((e) => !e.id.startsWith('allay_user:'))
         .map((e) => ({ id: e.id, ...(e.names?.en && { name: e.names.en.slice(0, 300) }), ...(e.names?.['zh-CN'] && { nameZh: e.names['zh-CN'].slice(0, 300) }) }));
+    case 'structure':
+      return (await window.allay.structures.list()).vanilla.ids.map((id) => ({ id }));
     case 'texture':
       return (await window.allay.resources.list(TEXTURES))
         .filter((path) => path.startsWith(TEXTURES) && path.endsWith('.png'))

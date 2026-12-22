@@ -64,8 +64,8 @@ const tools = {
   },
   set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
   list_assets: {
-    description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures and easing names. query matches ids and English or Chinese names.',
-    input: z.strictObject({ kind: z.enum(['block', 'item', 'entity', 'sound', 'font', 'texture', 'easing']), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(200).optional() }),
+    description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures, structures of the game and easing names. query matches ids and English or Chinese names.',
+    input: z.strictObject({ kind: z.enum(['block', 'item', 'entity', 'sound', 'font', 'texture', 'structure', 'easing']), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(200).optional() }),
     reply: z.strictObject({ total: z.int(), offset: z.int(), items: z.array(z.strictObject({ id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(), variants: z.array(z.string().max(64)).max(64).optional(), baby: z.boolean().optional() })).max(200) }),
     readOnly: true, maxReply: 512 * KIB,
   },
