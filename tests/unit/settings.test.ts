@@ -122,6 +122,20 @@ describe('设置读写（1.9）', () => {
     expect(s.window).toBeUndefined();
   });
 
+  it('T-ANIM-93 时间轴高度：记下来、重启后还在；旧设置里没有或写坏了用缺省', async () => {
+    const file = join(dir, 'settings.json');
+    const store = new SettingsStore(file, log);
+    expect((await store.load()).ui.layout.timeline).toBe(280);
+    await store.updateUi({ layout: { timeline: 420 } });
+    await store.flush();
+    expect((await new SettingsStore(file, log).load()).ui.layout.timeline).toBe(420);
+    for (const timeline of [undefined, 'tall', -3]) {
+      writeFileSync(file, JSON.stringify({ formatVersion: 1, ui: { layout: { left: { size: 300, collapsed: true }, timeline } } }));
+      const { layout } = (await new SettingsStore(file, log).load()).ui;
+      expect([layout.timeline, layout.left.size]).toEqual([280, 300]);
+    }
+  });
+
   it('writeJsonAtomic 覆盖已有文件', async () => {
     const file = join(dir, 'x.json');
     await writeJsonAtomic(file, { a: 1 });
@@ -180,9 +194,9 @@ describe('只给测试用的开关', () => {
     ALLAY_E2E_NO_WEBGL: '1',
     ALLAY_E2E_PICK_FOLDER: 'C:/picked',
     ALLAY_E2E_TEMPLATES_DIR: 'C:/templates',
-    ALLAY_E2E_CLOSE_GUARD: '1',
+    ALLAY_E2E_CLOSE_GUARD: '1', ALLAY_E2E_START_PAGE: '1',
   };
-  const OFF = { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false };
+  const OFF = { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false };
   it('打包后的应用忽略它们', async () => {
     const { readTestSwitches } = await import('../../apps/desktop/src/main/test-switches');
     expect(readTestSwitches(true, ALL)).toEqual(OFF);
@@ -205,6 +219,7 @@ describe('只给测试用的开关', () => {
       pickFolder: 'C:/picked',
       templatesDir: 'C:/templates',
       closeGuard: true,
+      startPage: true,
     });
     // 假服务器只能是本机回环地址
     for (const bad of ['https://127.0.0.1:4567', 'http://evil.example:80', 'http://127.0.0.1:4567/x', 'http://localhost:4567'])

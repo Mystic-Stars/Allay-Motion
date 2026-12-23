@@ -1,5 +1,5 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@allay/ui/components/resizable';
-import { Fragment, useCallback, useEffect, useLayoutEffect } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { usePanelRef, type PanelImperativeHandle } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
 import { PreviewArea } from '../features/preview/PreviewArea';
@@ -10,12 +10,13 @@ import { useUiStore, type Side } from '../stores/uiStore';
 import { layout } from '../features/commands/commands';
 import { usePanels } from './registry';
 import { ErrorBoundary } from './ErrorBoundary';
+import { TimelineHandle, useTimelineHeight } from './TimelineHandle';
 import { TabbedPanel } from './TabbedPanel';
 
 // 主区（6.3）：一组留缝（6 px）的圆角面板，坐在底色上。
 //   ┌ 左：模板库 ┬ 中：预览 ┐┌ 右：属性 ┐
 //   └ 时间轴（跨左、中两列） ┘└（跨两行）┘
-// 外层水平分栏是 [主列 | 右栏]，主列里上面是水平分栏 [左栏 | 预览]，下面是固定高度的时间轴。
+// 外层水平分栏是 [主列 | 右栏]，主列里上面是水平分栏 [左栏 | 预览]，下面是时间轴：模板的高度固定，动画的能拖上沿（TimelineHandle）。
 // 两侧可拖、可折叠；宽度和折叠状态经主进程写进 settings.json。以后要停靠一个额外的面板（比如模板代码），
 // 经注册表注册一个 region: 'dock' 的面板即可（排在右栏之前），不用改这里。左右面板的标签页同样来自注册表。
 
@@ -44,6 +45,8 @@ export function Workspace() {
   const phase = useWorkspaceMode((s) => s.phase);
   const animation = mode === 'animation';
   const fade = fadeClass(phase, 2);
+  const timeline = useTimelineHeight();
+  const [dragging, setDragging] = useState(false);
   // 只在挂载时读一次：之后分栏组件自己是状态的主人
   const initial = useUiStore.getState().settings.layout;
 
@@ -111,14 +114,17 @@ export function Workspace() {
             </ResizablePanel>
           </ResizablePanelGroup>
           <ErrorBoundary scope="timeline">
+            <div className="relative shrink-0">
+            {animation && <TimelineHandle onDragging={setDragging} />}
             <div
-              className={`shrink-0 overflow-hidden transition-[height] duration-(--dur-2) ease-out ${fade.className}`}
-              style={{ ...fade.style, height: animation ? 'max(var(--h-timeline), 280px)' : 'var(--h-timeline)', transitionProperty: 'height, opacity' }}
+              className={`overflow-hidden ease-out ${dragging ? '' : 'transition-[height] duration-(--dur-2)'} ${fade.className}`}
+              style={{ ...fade.style, height: animation ? timeline : 'var(--h-timeline)', transitionProperty: dragging ? 'none' : 'height, opacity' }}
               data-testid="timeline-slot"
               data-mode={mode}
               data-phase={phase}
             >
               {animation ? <AnimTimeline /> : <TimelinePanel />}
+            </div>
             </div>
           </ErrorBoundary>
         </div>

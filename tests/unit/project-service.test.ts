@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FileGrants } from '../../apps/desktop/src/main/file-grants';
 import { ProjectService } from '../../apps/desktop/src/main/project/service';
 import type { ProjectData } from '../../apps/desktop/src/shared/project';
-import { ProjectDataSchema } from '../../apps/desktop/src/shared/project';
+import { projectKind, ProjectDataSchema } from '../../apps/desktop/src/shared/project';
 import { applyUiPatch, defaultUiSettings, UiSettingsPatchSchema, UiSettingsSchema } from '../../apps/desktop/src/shared/settings';
 
 // 工程文件 .allay 的读写（01-product-architecture.md 1.9）。主进程对话框的路径由这里的服务层测试覆盖，
@@ -116,6 +116,21 @@ describe('工程文件', () => {
     expect(new Set(names).size).toBe(10);
     const reloaded = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
     expect((await reloaded.recents()).map((r) => r.name)).toEqual(names);
+  });
+
+  it('T-UX-12 最近的工程记下种类和时间；旧版本写的没有种类，照样列出，再打开一次就有了', async () => {
+    const file = join(dir, 'old.allay');
+    const first = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
+    await first.saveTo(file, data());
+    writeFileSync(join(dir, 'recents.json'), JSON.stringify({ formatVersion: 1, items: [{ path: file, name: 'old', at: '2026-12-01T00:00:00.000Z' }] }));
+    const svc = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
+    const [old] = await svc.recents();
+    expect(old).toMatchObject({ name: 'old', at: '2026-12-01T00:00:00.000Z' });
+    expect(old!.kind).toBeUndefined();
+    await svc.openPath(file);
+    expect((await svc.recents())[0]!.kind).toBe('template');
+    expect(projectKind({ animation: {} })).toBe('animation');
+    expect(projectKind({ animation: { cover: { t: 0 } } })).toBe('cover');
   });
 });
 

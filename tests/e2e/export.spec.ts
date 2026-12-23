@@ -357,7 +357,7 @@ test.describe('导出对话框与任务', () => {
       // 蓝色底
       await page.getByTestId('export-key-blue').click();
       await page.getByTestId('export-filename').fill('odd size');
-      await expect(page.getByTestId('export-estimate')).toContainText(/MB/);
+      await expect(page.getByTestId('export-estimate')).toContainText(/^(最多约|Up to about) \d+(\.\d)? MB · \d+ (帧|frames)$/);
       await page.getByTestId('export-quality-draft').click();
       await page.getByTestId('export-start').click();
       await expect(page.getByTestId('export-result')).toHaveAttribute('data-kind', 'done', { timeout: await renderBoundTimeout(page, 60_000) });
