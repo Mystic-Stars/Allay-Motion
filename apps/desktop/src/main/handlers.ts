@@ -253,6 +253,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     const path = await pickModel();
     return ImportModelResultSchema.parse(path ? await models.replaceFile(id, path) : { canceled: true });
   });
+  handle(IPC.models.save, async (_event, name, file) => ImportModelResultSchema.parse(await models.save(name, file)));
   handle(IPC.models.list, async () => ModelListSchema.parse(await models.list()));
   handle(IPC.models.read, async (_event, id) => ModelReadResultSchema.parse(await models.read(id)));
   handle(IPC.models.remove, async (_event, id) => z.boolean().parse(await models.remove(id)));

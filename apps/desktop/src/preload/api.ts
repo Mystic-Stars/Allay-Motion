@@ -333,6 +333,8 @@ export interface AllayApi {
     import(): Promise<ImportModelResult>;
     /** 用另一份文件换掉内容，ID 不变 */
     replace(id: string): Promise<ImportModelResult>;
+    /** 存一份编辑器里做好的 .bbmodel，返回新的（内容相同时是已有的）那一个 */
+    save(name: string, file: Uint8Array): Promise<ImportModelResult>;
     list(): Promise<UserModelInfo[]>;
     read(id: string): Promise<Uint8Array | null>;
     remove(id: string): Promise<boolean>;

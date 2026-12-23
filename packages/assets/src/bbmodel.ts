@@ -115,6 +115,8 @@ export interface ParsedModel {
   data: ModelData;
   /** 和 data.textures 一一对应的 PNG 原字节（还没解码，大小已经查过） */
   images: Uint8Array[];
+  /** 和 data.textures 一一对应：是文件里 textures 的第几项 */
+  sources: number[];
   issues: ModelIssue[];
 }
 
@@ -303,6 +305,7 @@ export function parseBbmodel(source: string): ParsedModel {
   limit('textures', file.textures.length);
   const textures: ModelData['textures'] = [];
   const images: Uint8Array[] = [];
+  const sources: number[] = [];
   /** 文件里的第几张 → data.textures 的下标；用不了的是 −1 */
   const slots: number[] = [];
   /** 每张贴图的 UV 尺寸和横条动画的帧数 */
@@ -340,6 +343,7 @@ export function parseBbmodel(source: string): ParsedModel {
     uvSizes.push({ w, h, frames });
     textures.push({ name, width, height, mode: t.render_mode === 'emissive' || t.render_mode === 'additive' ? t.render_mode : 'default' });
     images.push(bytes);
+    sources.push(slots.length - 1);
   }
   const marked = file.textures.findIndex((t) => t.use_as_default);
   const fallback = slots[marked >= 0 ? marked : 0] ?? -1;
@@ -568,7 +572,7 @@ export function parseBbmodel(source: string): ParsedModel {
     for (const p of parts) if (p.bone < 0) p.origin = [p.origin[0] - 8, p.origin[1], p.origin[2] - 8];
   }
   const model = { format: format.slice(0, 64), bones, parts, textures, animations };
-  return { data: check(ModelDataSchema, { ...model, bounds: modelBounds(model) }, 'model'), images, issues: issues.list() };
+  return { data: check(ModelDataSchema, { ...model, bounds: modelBounds(model) }, 'model'), images, sources, issues: issues.list() };
 }
 
 /** 绕 X、再 Y、再 Z（同骨骼的 ZYX 顺序），角度 */

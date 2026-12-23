@@ -23,7 +23,8 @@ export const UserModelInfoSchema = z.strictObject({
 export type UserModelInfo = z.infer<typeof UserModelInfoSchema>;
 export const ModelListSchema = z.array(UserModelInfoSchema).max(MAX_MODELS);
 export const ModelChangedIdsSchema = z.tuple([ModelIdSchema]);
-export const ModelReadResultSchema = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0 && b.byteLength <= MAX_MODEL_BYTES).nullable();
+export const ModelBytesSchema = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0 && b.byteLength <= MAX_MODEL_BYTES);
+export const ModelReadResultSchema = ModelBytesSchema.nullable();
 export const MODEL_IMPORT_ERRORS = ['too-large', 'not-json', 'not-model', 'too-new', 'invalid', 'limit', 'bad-texture', 'library-full', 'not-found', 'unreadable', 'write-failed'] as const;
 export const ImportModelResultSchema = z.union([
   z.strictObject({ ok: z.literal(true), model: UserModelInfoSchema }),

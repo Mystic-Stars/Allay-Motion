@@ -3,6 +3,9 @@
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { addBox, boxAt, boxModelData, editBox, pngUrl, starterSheet, writeBoxes, type BoxSheet } from '../../apps/desktop/src/shared/animation/box-model';
+import { encodePng } from '../../scripts/mascot-bake/png';
+import { robotModel } from '../unit/helpers/bbmodel-fixtures';
 import type { Harness } from './harness/harness';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -16,6 +19,7 @@ test.beforeAll(async () => {
   app = await electron.launch({ executablePath: ELECTRON, args: [join(import.meta.dirname, 'electron-main.mjs')], env });
   page = await app.firstWindow();
   await page.waitForFunction(() => window.harnessReady === true);
+  await call('setFakeModels', { [ROBOT]: JSON.stringify(robotModel()), [PLAIN]: boxFile(PLAIN_BOX), [TOWER]: boxFile(TOWER_BOX) });
 });
 test.afterAll(async () => {
   await app?.close();
@@ -25,6 +29,18 @@ type Fn = { [K in keyof Harness]: Harness[K] extends (...a: infer A) => infer R 
 function call<K extends keyof Harness>(name: K, ...args: Parameters<Fn[K]>): Promise<Awaited<ReturnType<Fn[K]>>> {
   return page.evaluate(([n, a]) => (window.harness[n as keyof Harness] as (...x: unknown[]) => unknown)(...(a as unknown[])), [name, args] as const) as Promise<Awaited<ReturnType<Fn[K]>>>;
 }
+
+const [ROBOT, PLAIN, TOWER] = ['a', 'b', 'c'].map((c) => c.repeat(64)) as [string, string, string];
+const boxFile = (s: BoxSheet) => writeBoxes(s, 'm', pngUrl(new Uint8Array(encodePng({ width: s.width, height: s.height, data: s.pixels }))));
+const PLAIN_BOX = starterSheet('a');
+/** 往上叠一个细长、转过角度的，顶上那个涂红 */
+const TOWER_BOX = (() => {
+  const s = editBox(editBox(addBox(PLAIN_BOX, 0, 'up')!, 1, { size: [3, 12, 5] }), 1, { rotation: [0, 30, 0] });
+  const pixels = s.pixels.slice();
+  for (let i = 0; i < s.width * s.height; i++) if (boxAt(s.boxes, [i % s.width, Math.floor(i / s.width)])?.index === 1) pixels.set([220, 40, 40, 255], i * 4);
+  return { ...s, pixels };
+})();
+const model = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'model', model: ROBOT, size: 420, props: { y: -300, ...props }, ...more });
 
 const OUT = { width: 640, height: 360, fps: 30 };
 const skin = { source: 'default', model: 'wide' };
@@ -53,6 +69,7 @@ const cases: [string, object[], Record<string, unknown>, number, number?][] = [
   ['T-MDL-30 方块复制成一排，三维场景', [scene, sky, block('a', { x: -300, rotY: 20 }, { parent: 's', repeat: { mode: 'linear', count: 2, spacing: { x: 120, y: 0 } } }), block('b', { x: 500 }, { parent: 's' })], lens, 0],
   ['T-MDL-30 物品，带厚度，转着看', [item('a', { x: -300 }), item('b', { x: 500 })], {}, 50, 20],
   ['T-MDL-30 物品，三维场景', [scene, sky, item('a', { x: -300, rotY: 30 }, { parent: 's' }), item('b', { x: 500 }, { parent: 's' })], lens, 0],
+  ['T-MDL-42 模型，摆着动作、转着看', [model('a', { x: -300 }, { animation: 'walk' }), model('b', { x: 500 })], {}, 40, 15],
   ['T-MDL-30 手里的物品', [player('a', { x: -300, rotY: 50 }, armed), player('b', { x: 500 }, armed)], {}, 0],
 ];
 
@@ -84,4 +101,17 @@ test('T-MDL-31 图层换了纹理：只有它变，手里的物品也能换；�
   expect((await compare(same, [block('a', { x: -300 }, gem), item('c', { x: 300 }, swapped)])).maxDiff).toBe(0);
   await page.evaluate((id) => window.harness.setFakeMissingTextures([id]), TEX);
   expect((await compare(same, [block('a', { x: -300 }, swapped), item('c', { x: 300 }, gem)])).maxDiff).toBe(0);
+});
+
+test('T-MDL-43 编辑中的形状和存下来再装载的画面逐字节相同，点得到新加的方块，放弃后还原：场景外、三维场景', async () => {
+  for (const [layers, extra] of [
+    [(m: string) => [model('a', { rotY: 25 }, { model: m })], {}],
+    [(m: string) => [scene, sky, model('a', { rotY: 25 }, { model: m, parent: 's' })], lens],
+  ] as [(m: string) => object[], Record<string, unknown>][]) {
+    const { width, height, pixels } = TOWER_BOX;
+    const r = await call('compShape', await call('animCode', layers(PLAIN), extra), await call('animCode', layers(TOWER), extra), OUT, 'a', boxModelData(TOWER_BOX), { width, height, pixels: [...pixels] }, [320, 180]);
+    expect(r).toMatchObject({ changed: true, restored: true, matches: true });
+    const [, x, y] = r.hits[0]!;
+    expect(boxAt(TOWER_BOX.boxes, [x, y])?.index).toBe(1);
+  }
 });

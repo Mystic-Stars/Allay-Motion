@@ -153,6 +153,30 @@ export const compositorHarness = {
     return compareHosts([code, a], [code, b], output, quality, indices);
   },
 
+  /** 编辑模型的形状：只交形状和像素时的画面，要和存下来再装载的一模一样；清掉以后还原 */
+  async compShape(code: string, savedCode: string, output: OutputSettings, layer: string, model: unknown, image: { width: number; height: number; pixels: number[] }, point: [number, number]) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      const load = (c: string) => preview.load({ manifest, code: c, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const same = (a: Uint8Array, b: Uint8Array) => a.every((v, i) => v === b[i]);
+      await load(code);
+      const before = await preview.readPreview(0);
+      await preview.setPaint({ layers: [layer], yaw: 0, pitch: 0, images: [{ id: 'model-texture:0', width: image.width, height: image.height, pixels: new Uint8Array(image.pixels) }], model });
+      const live = await preview.readPreview(0);
+      const hits = (await preview.pickPaint({ layer, t: 0, points: [[(point[0] + 0.5) / output.width, (point[1] + 0.5) / output.height]] }))[0]!;
+      await preview.setPaint(null);
+      const after = await preview.readPreview(0);
+      await load(savedCode);
+      const saved = await preview.readPreview(0);
+      return { changed: !same(before, live), restored: same(before, after), matches: same(live, saved), hits };
+    } finally {
+      preview.dispose();
+      canvas.remove();
+    }
+  },
   /**
    * T-MDL-20、T-MDL-21、T-MDL-30：对每个点求出贴图像素，再换上“全黑、只有这个像素是洋红”的贴图，读回这个点画出来的颜色；
    * bystander 是另一个玩家身上的一点，编辑中和取消后都该不变

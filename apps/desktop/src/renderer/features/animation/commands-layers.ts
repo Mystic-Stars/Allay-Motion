@@ -18,7 +18,8 @@ import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
-import { startPaint, texturedContent } from './paintSession';
+import { ModelIdSchema } from '../../../shared/models';
+import { newModel, startPaint, texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 const LayerId = z.string().regex(LAYER_ID_RE);
@@ -256,6 +257,48 @@ export const LAYER_COMMANDS: AnyCommand[] = [
           if (textures) l.textures = { ...l.textures, ...textures };
           else delete l.textures;
         }
+        return next;
+      }),
+  }),
+  defineCommand({
+    id: 'animNewModel',
+    titleKey: 'anim.commands.newModel',
+    category: 'edit',
+    effect: 'write',
+    undoLabelKey: 'anim.history.newModel',
+    enabled: isAnimationActive,
+    output: z.boolean(),
+    run: () => newModel(),
+  }),
+  defineCommand({
+    id: 'animEditModel',
+    titleKey: 'anim.commands.editModel',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const { layer } = useAnimationUi.getState();
+      return currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'model' && l.model !== '' && !l.locked) === true;
+    },
+    input: z.strictObject({ layer: LayerId }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const layer = input?.layer ?? useAnimationUi.getState().layer;
+      return layer ? startPaint(layer, 'model') : false;
+    },
+  }),
+  defineCommand({
+    id: 'animSetModel',
+    titleKey: 'anim.commands.setModel',
+    effect: 'write',
+    undoLabelKey: 'anim.history.model',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layers: LayerIds, model: ModelIdSchema }),
+    output: z.boolean(),
+    run: ({ layers, model }) =>
+      apply((doc) => {
+        const next = structuredClone(doc);
+        for (const l of next.layers) if (layers.includes(l.id) && l.type === 'model') l.model = model;
         return next;
       }),
   }),

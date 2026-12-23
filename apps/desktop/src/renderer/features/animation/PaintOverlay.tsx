@@ -3,11 +3,12 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PaintHits } from '@allay/template-sdk';
-import { chooseHit, chooseTextureHit, type Pixel } from '../../../shared/animation/skin-paint';
+import { boxAt } from '../../../shared/animation/box-model';
+import { chooseHit, chooseTextureHit, type Pixel, type SkinTool } from '../../../shared/animation/skin-paint';
 import { useTransportStore } from '../../stores/transportStore';
 import { previewEngine } from '../preview/previewEngine';
 import { trackPointer } from './pointer';
-import { beginStroke, endStroke, paintPixels, patchPaint, redoStroke, undoStroke, usePaintSession, type PaintState } from './paintSession';
+import { addToModel, beginStroke, endStroke, paintPixels, patchPaint, redoStroke, removeSelected, selectBox, undoStroke, usePaintSession, type PaintState } from './paintSession';
 import { useFrameBox } from './StageOverlay';
 
 /** 补点的间隔（屏幕像素）和一次最多补多少个 */
@@ -15,27 +16,45 @@ const STEP = 2;
 const MAX_POINTS = 128;
 
 /** 这一点画在第几张图的哪个像素上 */
-function targetOf(s: PaintState, hits: PaintHits[number]): { index: number; pixel: Pixel } | null {
+function targetOf(s: PaintState, hits: PaintHits[number], tool: SkinTool): { index: number; pixel: Pixel } | null {
   if (s.skin) {
-    const pixel = chooseHit(s.images[0]!.pixels, hits.map(([, x, y]) => [x, y] as const), s.outer, s.tool);
+    const pixel = chooseHit(s.images[0]!.pixels, hits.map(([, x, y]) => [x, y] as const), s.outer, tool);
     return pixel && { index: 0, pixel };
   }
-  const hit = chooseTextureHit(s.images, hits, s.tool);
+  const hit = chooseTextureHit(s.images, hits, tool);
   return hit && { index: s.images.indexOf(hit.image), pixel: hit.pixel };
+}
+
+/** 改形状的工具点在哪个长方体上：选中它，或贴着点到的那一面加一个 */
+function shapeClick(s: PaintState, hits: PaintHits[number]): void {
+  const image = s.images[0]!;
+  const at = hits.find(([id]) => id === image.id);
+  const box = at && boxAt(s.model?.boxes ?? [], [at[1], at[2]]);
+  if (!box) return;
+  if (s.tool === 'add') addToModel(box.index, box.face);
+  else selectBox(box.index);
 }
 
 export function PaintOverlay() {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const box = useFrameBox(hostRef);
-  const skin = usePaintSession((s) => s.session?.skin != null);
+  const region = usePaintSession((s) => (s.session?.skin ? 'skinPaint' : s.session?.model ? 'modelEdit' : 'texturePaint'));
 
   // 编辑中 Ctrl+Z 撤销的是一笔，不是动画；文本框里照常
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return;
+      if (e.altKey || e.isComposing) return;
       const el = document.activeElement;
       if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text')) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        // 删的是选中的长方体；画像素时什么都不删，免得把整个图层删掉
+        e.preventDefault();
+        e.stopPropagation();
+        if (usePaintSession.getState().session?.tool === 'select') removeSelected();
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key !== 'z' && key !== 'y') return;
       e.preventDefault();
@@ -79,10 +98,18 @@ export function PaintOverlay() {
             break;
           }
         }
-        const once = now.tool === 'fill' || now.tool === 'pick';
+        const { tool } = now;
+        if (tool === 'select' || tool === 'add') {
+          endStroke();
+          mode = 'done';
+          queued = [];
+          shapeClick(now, found[0]!);
+          break;
+        }
+        const once = tool === 'fill' || tool === 'pick';
         const strokes = new Map<number, Pixel[]>();
         for (const hits of once ? found.slice(0, 1) : found) {
-          const at = targetOf(now, hits);
+          const at = targetOf(now, hits, tool);
           if (at) strokes.set(at.index, [...(strokes.get(at.index) ?? []), at.pixel]);
         }
         for (const [index, pixels] of strokes) paintPixels(index, pixels);
@@ -133,7 +160,7 @@ export function PaintOverlay() {
       onPointerDown={onDown}
       onContextMenu={(e) => e.preventDefault()}
       role="application"
-      aria-label={t(skin ? 'anim.skinPaint.region' : 'anim.texturePaint.region')}
+      aria-label={t(`anim.${region}.region`)}
       data-testid="skin-paint-overlay"
     />
   );

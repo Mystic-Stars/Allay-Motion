@@ -1,5 +1,6 @@
 // 动画时间轴的右键菜单（docs/animation-editor.md 6.7）：按点中的东西给不同的条目。
 // 关键帧：复制、粘贴、删除、对齐到播放头、缓动；图层：复制、成组、隐藏 / 独显 / 锁定、删除；标记：跳过去、重命名、删除；
+// 画面和图层面板的空白处：新建模型；
 // 刻度和空白处：跳到这里、在这里加标记、工作区从这里开始 / 到这里结束、清除工作区、把关键帧粘贴到这里。
 // 条目都经命令层执行（一个条目一步撤销），右侧显示生效的快捷键。
 import { Button } from '@allay/ui/components/button';
@@ -22,7 +23,7 @@ import { texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 /** 右键点中的东西 */
-export type MenuTarget = { kind: 'key'; refs: KeyRef[] } | { kind: 'layer'; layer: string } | { kind: 'marker'; id: string; t: number; label: string } | { kind: 'time'; t: number };
+export type MenuTarget = { kind: 'key'; refs: KeyRef[] } | { kind: 'layer'; layer: string } | { kind: 'marker'; id: string; t: number; label: string } | { kind: 'time'; t: number } | { kind: 'stage' };
 
 const EASES: { ease: AnimEasing | undefined; key: string }[] = [
   { ease: undefined, key: 'linear' },
@@ -121,12 +122,14 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                 </Item>
               </>
             )}
+            {target.kind === 'stage' && <Item testId="anim-menu-new-model" onClick={() => trigger('animNewModel')}>{t('anim.commands.newModel')}…</Item>}
             {target.kind === 'layer' && layer && (
               <>
-                {!layer.locked && (layer.type === 'player' || textured) && (
+                {!layer.locked && (layer.type === 'player' || textured || (layer.type === 'model' && layer.model !== '')) && (
                   <>
                     {layer.type === 'player' && <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>}
                     {textured && <Item testId="anim-menu-edit-textures" onClick={() => trigger('animEditTextures', { layer: layer.id })}>{t(layer.type === 'block' || layer.type === 'item' ? 'anim.commands.editTextures' : 'anim.commands.editHeldTextures')}…</Item>}
+                    {layer.type === 'model' && <Item testId="anim-menu-edit-model" onClick={() => trigger('animEditModel', { layer: layer.id })}>{t('anim.commands.editModel')}…</Item>}
                     <ContextMenuSeparator />
                   </>
                 )}
@@ -141,6 +144,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                 <Item command="animTrimOut" testId="anim-trim-out" onClick={() => trigger('animTrimOut')}>{t('anim.layerEdit.to')}</Item>
                 <Item command="animSplitSelection" testId="anim-split" onClick={() => trigger('animSplitSelection')}>{t('anim.layerEdit.split')}</Item>
                 <ContextMenuSeparator />
+                <Item testId="anim-menu-new-model" onClick={() => trigger('animNewModel')}>{t('anim.commands.newModel')}…</Item>
                 <Item command="animDuplicateSelection" onClick={() => trigger('animDuplicateSelection')}>
                   {t('anim.commands.duplicateSelection')}
                 </Item>

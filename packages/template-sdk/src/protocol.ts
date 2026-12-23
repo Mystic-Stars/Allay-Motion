@@ -167,6 +167,8 @@ export const LivePaintSchema = z.strictObject({
   yaw: z.number().min(-360).max(360),
   pitch: z.number().min(-90).max(90),
   images: z.array(PaintImageSchema).min(1).max(64),
+  /** 编辑模型的形状时：改过的 ModelData（引擎用 @allay/assets 的 ModelDataSchema 再校验），贴图是 images 里的 model-texture:0 */
+  model: z.unknown().optional(),
 });
 export type LivePaint = z.infer<typeof LivePaintSchema>;
 
