@@ -1,6 +1,7 @@
 // 整组合成的独立时间轴（docs/animation-editor.md 6.15）。文档里子层的关键帧和出入点按组自己的时间存储，
 // 编辑器以当前打开的合成为时间原点，读文档时只展开当前合成下的平移（toOuterTime），
 // 提交前换回各自的局部时刻（toLocalTime）。这样时间轴、曲线、吸附、拆分和播放头处落关键帧都不需要各自换算。
+import { cloneJson } from './share';
 import type { EaseEval } from './edit';
 import { sampleTrack } from './edit';
 import { timeShifts } from './resolve';
@@ -18,6 +19,19 @@ function shiftLayer(layer: Layer, by: number): void {
 const views = new WeakMap<AnimationDoc, Map<string | null, AnimationDoc>>();
 
 /** 编辑器看到的文档：子层时刻加上所在整组合成的累计 offset。没有平移时原样返回；同一份文档返回同一个对象 */
+const moved = new WeakMap<Layer, { shift: number; layer: Layer }>();
+
+/** 平移后的图层；同一层、同样的平移返回同一个对象，没变的行不用重画 */
+function shifted(l: Layer, shift: number): Layer {
+  if (!shift) return l;
+  const hit = moved.get(l);
+  if (hit?.shift === shift) return hit.layer;
+  const layer = cloneJson(l);
+  shiftLayer(layer, shift);
+  moved.set(l, { shift, layer });
+  return layer;
+}
+
 export function toOuterTime(doc: AnimationDoc, inside: string | null = null): AnimationDoc {
   const cache = views.get(doc) ?? new Map<string | null, AnimationDoc>();
   const cached = cache.get(inside);
@@ -25,8 +39,7 @@ export function toOuterTime(doc: AnimationDoc, inside: string | null = null): An
   const shifts = timeShifts(doc, inside);
   let view = doc;
   if (shifts.size) {
-    view = structuredClone(doc);
-    for (const l of view.layers) shiftLayer(l, shifts.get(l.id) ?? 0);
+    view = { ...doc, layers: doc.layers.map((l) => shifted(l, shifts.get(l.id) ?? 0)) };
   }
   cache.set(inside, view);
   views.set(doc, cache);
@@ -53,7 +66,7 @@ export function toLocalTime(edited: AnimationDoc, previous: AnimationDoc, inside
   const oldShifts = timeShifts(previous, inside);
   const viewed = new Map(view.layers.map((l) => [l.id, l]));
   const restore = (shift: number, value: number, seen: number | undefined, stored: number | undefined) => (seen === value && stored !== undefined ? stored : value - shift);
-  const out = structuredClone(edited);
+  const out = cloneJson(edited);
   for (const l of out.layers) {
     const shift = shifts.get(l.id) ?? 0;
     if (!shift) continue;
