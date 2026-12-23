@@ -282,6 +282,7 @@ function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>,
   const uv: number[] = [];
   const color: number[] = [];
   const index: number[] = [];
+  const baked: number[] = [];
   const g = new THREE.BufferGeometry();
   const materials: THREE.Material[] = [];
   keys.forEach((key, gi) => {
@@ -295,6 +296,7 @@ function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>,
         pos.push(q.pos[i * 3]! - 0.5, q.pos[i * 3 + 1]! - 0.5, q.pos[i * 3 + 2]! - 0.5);
         uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
         color.push(c[0], c[1], c[2]);
+        baked.push(k);
       }
       index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
@@ -308,7 +310,7 @@ function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>,
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.setIndex(index);
   g.computeBoundingSphere();
-  g.userData.faceShade = shades === FACE_SHADE;
+  if (shades === FACE_SHADE) g.userData.faceShade = new Float32Array(baked);
   const mesh = new THREE.Mesh(g, materials);
   if (view === 'model') return mesh;
   return guiDisplay(mesh, part.gui);

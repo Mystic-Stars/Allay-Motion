@@ -32,6 +32,26 @@ describe('T-ENG-SHADER-5 真包写法：转译', () => {
     expect(translate(src, 'fragment', true)).not.toMatch(/uniform [^;]*=/);
     expect(uniformDefaults(src)).toEqual({ gain: [1.5], tone: [1, 0.5, 0.25] });
   });
+  it('uniform 的默认值可以是常量表达式，算不了的报出来，不悄悄变成 0', () => {
+    const notes: string[] = [];
+    const src = `#version 330
+const float HALF = 1.0 / 2.0;
+const int N = 7;
+uniform float gain = HALF * 3.0, lift = -(0.25);
+uniform vec3 tone = vec3(1.0 / 4.0, HALF, max(0.1, 0.2));
+uniform uvec2 size = uvec2(4u, 8u);
+uniform bool on = true;
+uniform mat2 turn = mat2(1.0, 2.0, 3.0, 4.0);
+uniform float half7 = N / 2;
+uniform float later = time * 2.0;
+uniform float list[2] = float[](1.0, 2.0);
+void main(){ float local = 1.0; }`;
+    expect(uniformDefaults(src, (m) => notes.push(m))).toEqual({ gain: [1.5], lift: [-0.25], tone: [0.25, 0.5, 0.2], size: [4, 8], on: [1], turn: [1, 2, 3, 4] });
+    expect(notes).toHaveLength(3);
+    expect(notes[0]).toMatch(/half7.*integer division/);
+    expect(notes[1]).toMatch(/later.*time/);
+    expect(notes[2]).toMatch(/list/);
+  });
   it('整数进浮点内建函数、有符号与无符号混用时补转换', () => {
     const out = flat(translate('#version 330\nout vec4 c;\nuniform uint u;\nvoid main(){ float p = pow(2, 8); uint m = max(u, 1); c = vec4(p, float(m), 0.0, 1.0); }', 'fragment', true));
     expect(out).not.toContain('pow(2, 8)');
@@ -50,6 +70,16 @@ describe('T-ENG-SHADER-5 真包写法：更多 GLSL 差异', () => {
     const out = body('uniform float id;\nvoid main(){ switch(uint(id)) { case 10021: c = vec4(1.0); break; default: c = vec4(0.0); } }');
     expect(out).toContain('switch(int(uint(id)))');
     expect(out).toContain('case int(10021):');
+  });
+  it('case 以 discard 收尾时补 break，条件里的 discard 不动', () => {
+    const out = body('uniform int id;\nvoid main(){ switch(id) { case 1: if (c.a > 0.5) discard; case 2: { c = vec4(1.0); discard; } default: discard; } }');
+    expect(out).toMatch(/> 0\.5\) discard; case/);
+    expect(out).toMatch(/discard; break; ?\} default: discard; break; ?\}/);
+  });
+  it('向量构造里混用整数和浮点时统一类型', () => {
+    const out = body('uniform vec2 f;\nuniform int n;\nvoid main(){ ivec2 a = n > 0 ? ivec2(sign(f.x), 0) : ivec2(0, sign(f.y)); vec3 b = vec3(f, 1); c = vec4(b, float(a.x)); }');
+    expect(out).toContain('ivec2(int(sign(f.x)), 0) : ivec2(0, int(sign(f.y)))');
+    expect(out).toContain('vec3(f, 1.0)');
   });
   it('非方阵乘向量按行数定类型，不再把另一边截短', () => {
     const out = body('uniform mat2x3 m;\nuniform float f;\nvoid main(){ vec3 a = vec3(2.0) * (m * vec2(f)) * vec3(f); c = vec4(a, 1.0); }');

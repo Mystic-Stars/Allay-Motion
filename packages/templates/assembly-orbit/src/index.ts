@@ -8,14 +8,18 @@ import type { ParamValue, TemplateModule } from '@allay/template-sdk';
 import { clipGlyph, type ClipGlyph } from '../../_lib/src/clip-glyph';
 import { fontOf, num, str } from '../../_lib/src/gui-kit';
 import { recipeClock } from '../../_lib/src/recipe-grid';
+import { GLSL_NOISE } from '../../_lib/src/shader-kit';
 import {
   assembleAt, cameraAt, cellCenter, CUES, floorFadeAt, FOV, glintAt, letterAt, lightAt, MERGE, mergeAt, mistAt, overlayAt, PLACE_ORDER, PLACE_START, placePopAt, RESULT_FROM, resultAt,
   ringAt, SEG, shatterAt, titleAt,
 } from './layout';
 
+// 随机数只用整数哈希（shader-kit.ts）。fract(sin(x) * 43758) 会把 sin 的末位误差放大几万倍，
+// 各家显卡、同一块显卡的不同着色器版本都会得到另一套颗粒和火星（docs/decisions.md 2026-12-22）。
 const HASH = /* glsl */ `
-float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+${GLSL_NOISE}
+float hash(float n) { return rand1(int(n), 115u); }
+float hash2(vec2 p) { return rand2(ivec2(floor(p + 0.5)), 115u); }
 `;
 
 // 进退场的碎块保持在纹理格原位。亮度决定显隐顺序，格子扰动让相邻暗块错开。
@@ -413,7 +417,7 @@ const template: TemplateModule = {
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 4 * 3), 3));
     sparkGeo.setAttribute('aCorner', new THREE.BufferAttribute(new Float32Array(Array.from({ length: SPARKS }, () => corners.flat()).flat()), 2));
-    sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(Array.from({ length: SPARKS * 4 }, (_, i) => Math.floor(i / 4) * 7.13)), 1));
+    sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(Array.from({ length: SPARKS * 4 }, (_, i) => Math.floor(i / 4) * 8)), 1));
     sparkGeo.setIndex(Array.from({ length: SPARKS }, (_, i) => [4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3]).flat());
     // 原来是点精灵：画面上 0.012 × 画面高 ÷ 深度 个像素宽；换成镜头坐标里的半宽就是 0.006 × 画面高对应的视角
     const sparkUniforms = { uStart: { value: RESULT_FROM }, uF: { value: 0 }, uSize: { value: 0.012 * Math.tan((fov * Math.PI) / 360) }, uOn: { value: 0 } };

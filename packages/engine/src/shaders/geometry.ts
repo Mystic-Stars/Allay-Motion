@@ -21,12 +21,6 @@ export function mappedId(map: Map<string, number>, name = '') {
   return map.get(base!) ?? -1;
 }
 
-/** 与 blocks.ts 的 FACE_SHADE 相同的轴向明暗：法线朝上 1、朝下 0.5、z 向 0.8、x 向 0.6。斜面没有明暗。 */
-function faceShade(x: number, y: number, z: number) {
-  if (Math.abs(y) > 0.99) return y > 0 ? 1 : 0.5;
-  if (Math.abs(z) > 0.99) return 0.8;
-  return Math.abs(x) > 0.99 ? 0.6 : 1;
-}
 const toSrgb = (c: number) => c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 const blockLight = (id = '') => blockLuminance(id.includes(':') ? id : `minecraft:${id}`);
 const EMITS = new Set(['terrain', 'block', 'water']);
@@ -37,7 +31,10 @@ interface Emitter { cell: number; at: THREE.Vector3; level: number }
 export class Geometry {
   private readonly buffers = new Map<string, { buffer: WebGLBuffer; version: number; length: number; stamp?: string }>();
   private readonly enabled: number[] = [];
-  private emitters = new WeakMap<THREE.BufferGeometry, Emitter[]>();
+  /** 同一份几何可以给几种方块用，所以还要按方块区分 */
+  private emitters = new WeakMap<THREE.BufferGeometry, { id: string | undefined; blockAt: Draw['info']['blockAt']; list: Emitter[] }[]>();
+  private palettes = new WeakMap<NonNullable<Draw['info']['blockAt']>, number>();
+  private paletteCount = 0;
   /** 每画一遍加一，会动的顶点流一遍里只上传一次 */
   private epoch = 0;
   private derived = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
@@ -55,9 +52,11 @@ export class Geometry {
   beginPass() { this.epoch++; }
   private emittersOf(draw: Draw): Emitter[] {
     const { mesh: { geometry }, info } = draw;
-    let list = this.emitters.get(geometry);
-    if (list) return list;
-    list = [];
+    let known = this.emitters.get(geometry);
+    if (!known) this.emitters.set(geometry, known = []);
+    const hit = known.find((e) => e.id === info.id && e.blockAt === info.blockAt);
+    if (hit) return hit.list;
+    const list: Emitter[] = [];
     const ids = geometry.getAttribute('blockId');
     if (ids && info.blockAt && info.centerAt) {
       const seen = new Set<number>();
@@ -70,8 +69,15 @@ export class Geometry {
       const level = blockLight(info.id);
       if (level) list.push({ cell: 0, at: new THREE.Vector3(), level });
     }
-    this.emitters.set(geometry, list);
+    known.push({ id: info.id, blockAt: info.blockAt, list });
     return list;
+  }
+  /** 方块编号到方块名的对照表的序号。由它算出的顶点流不能只按几何缓存 */
+  private paletteOf({ info }: Draw) {
+    if (!info.blockAt) return 0;
+    let n = this.palettes.get(info.blockAt);
+    if (!n) this.palettes.set(info.blockAt, n = ++this.paletteCount);
+    return n;
   }
   /**
    * 场景里发光的方块，换到 toView 的坐标。游戏按格子传播光照，这里只有几何，用“亮度减距离”近似，不算遮挡。
@@ -232,7 +238,8 @@ export class Geometry {
     const base = (material as THREE.MeshBasicMaterial).color;
     const id = `${g.id}/`;
     const emits = EMITS.has(info.layer);
-    const unshade = !shaded && g.userData.faceShade === true && !!color;
+    const shades: unknown = shaded ? undefined : g.userData.faceShade;
+    const unshade = shades instanceof Float32Array && !!color ? shades : undefined;
     // 玩家和生物的染色本来就是 sRGB
     const dye: unknown = material instanceof THREE.ShaderMaterial ? material.uniforms.tint?.value : undefined;
     const tint = dye instanceof THREE.Vector3 ? dye.toArray() : [toSrgb(base?.r ?? 1), toSrgb(base?.g ?? 1), toSrgb(base?.b ?? 1)] as const;
@@ -265,14 +272,13 @@ export class Geometry {
       }
       if (name === 'amColor' || name === 'mc_Entity' || name === 'amLight' || name === 'mc_midTexCoord' || name === 'at_midBlock' || (name === 'position' && transform)) {
         const size = name === 'position' ? 3 : name === 'mc_midTexCoord' || name === 'amLight' ? 2 : 4;
-        const key = id + name + (name === 'amColor' ? `${material.id}${unshade ? '/flat' : ''}` : '');
+        const key = id + name + (name === 'amColor' ? `${material.id}${unshade ? '/flat' : ''}` : name === 'amLight' || name === 'mc_Entity' ? `/${info.layer}/${this.paletteOf(draw)}` : '');
         const stamp = name === 'amColor' || name === 'position'
           ? transform ? `epoch ${this.epoch}` : `${color instanceof THREE.BufferAttribute ? color.version : 0} ${tint.join()} ${material.opacity}` : '';
         const cached = this.buffers.get(key);
         if (cached && cached.stamp === stamp) gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
         else {
           const data = new Float32Array(pos.count * size);
-          const normal = unshade && name === 'amColor' ? g.getAttribute('normal') ?? this.tangents(g).getAttribute('normal') : undefined;
           const middle = name === 'at_midBlock' ? this.middle(g) : undefined;
           for (let i = 0; i < pos.count; i++) {
             const k = i * size;
@@ -281,9 +287,7 @@ export class Geometry {
             if (name === 'amColor') {
               // 顶点色和材质色是线性值，包把 gl_Color 当 sRGB 用
               const r = toSrgb(color?.getX(i) ?? 1), g = toSrgb(color?.getY(i) ?? 1), b = toSrgb(color?.getZ(i) ?? 1);
-              const shade = normal ? faceShade(normal.getX(i), normal.getY(i), normal.getZ(i)) : 1;
-              // 模型里 shade=false 的面没有乘过明暗，颜色会比这一面的系数亮
-              const k1 = Math.max(r, g, b) <= shade + 0.002 ? 1 / shade : 1;
+              const k1 = 1 / (unshade?.[i] ?? 1);
               data[k] = r * k1 * tint[0];
               data[k + 1] = g * k1 * tint[1];
               data[k + 2] = b * k1 * tint[2];

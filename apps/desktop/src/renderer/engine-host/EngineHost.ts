@@ -30,7 +30,7 @@ import { analyzeTemplateCode } from '../../shared/template-code';
 export const WATCHDOG_MS = { load: 10_000, previewFrame: 5_000, exportFrame: 30_000 } as const;
 /**
  * 开着光影时各项时限至少这么长。cold：装载要编译几十个程序，第一次画到某种几何时驱动还会再编译一次，慢的显卡要几十秒；
- * warm：画出过一帧以后，留够换场景时新增的几何再编译的时间，模板写出死循环时仍能较快发现
+ * warm：引擎报告光影确实画出过方块以后，留够换场景时新增的几何再编译的时间，模板写出死循环时仍能较快发现
  */
 export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as const;
 /**
@@ -85,6 +85,8 @@ export class EngineHost {
   private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader'>>;
   private timeouts: WatchdogTimeouts;
   private shaded: keyof typeof SHADER_WATCHDOG_MS = 'off';
+  /** 发出过几次 load / setShader。引擎报告的次数对不上，就是更早的设定画的 */
+  private shaderRevision = 0;
   private deadError: EngineUnresponsiveError | EngineCrashedError | null = null;
   private released = false;
   private rejectDeath!: (error: Error) => void;
@@ -124,6 +126,9 @@ export class EngineHost {
         return Comlink.transfer(port, [port]);
       },
       log: (level, message) => opts.log?.(level, String(message).slice(0, 2000)),
+      onShaderDrawn: (revision) => {
+        if (host.shaded === 'cold' && revision === host.shaderRevision) host.shaded = 'warm';
+      },
     };
     const canvas = opts.mode === 'preview' ? opts.canvas?.transferControlToOffscreen() : undefined;
     if (opts.mode === 'preview' && !canvas) throw new Error('preview engine needs a canvas');
@@ -141,11 +146,12 @@ export class EngineHost {
     return this.deadError !== null;
   }
 
-  /** 改看门狗时限，之后发起的调用生效（端到端测试在软件渲染下放宽用；产品不调用） */
+  /** 这一刻发起的调用给多长时间 */
   private limit(kind: keyof WatchdogTimeouts): number {
     return Math.max(this.timeouts[kind], SHADER_WATCHDOG_MS[this.shaded]);
   }
 
+  /** 改看门狗时限，之后发起的调用生效（端到端测试在软件渲染下放宽用；产品不调用） */
   setTimeouts(timeouts: Partial<WatchdogTimeouts>): void {
     this.timeouts = { ...this.timeouts, ...timeouts };
   }
@@ -157,12 +163,14 @@ export class EngineHost {
   async load(req: LoadRequest): Promise<LoadResult> {
     const rules = await analyzeTemplateCode(req.code);
     this.shaded = req.shader?.settings.enabled && req.shader.data ? 'cold' : 'off';
+    this.shaderRevision++;
     const result = LoadResultSchema.parse(await this.call('load', this.limit('load'), () => this.api.load(req)));
     return { ...result, diagnostics: rules };
   }
 
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null) {
     this.shaded = settings.enabled ? 'cold' : 'off';
+    this.shaderRevision++;
     return shaderIssueSchema.optional().parse(await this.call('setShader', this.limit('load'), () => this.api.setShader(settings, data)));
   }
 
@@ -241,9 +249,7 @@ export class EngineHost {
     if (this.deadError) throw this.deadError;
     const timer = setTimeout(() => this.die(new EngineUnresponsiveError(operation, timeoutMs)), timeoutMs);
     try {
-      const result = await Promise.race([fn(), this.death]);
-      if (this.shaded === 'cold' && (operation === 'render' || operation === 'renderFrame' || operation === 'readPreview')) this.shaded = 'warm';
-      return result;
+      return await Promise.race([fn(), this.death]);
     } catch (error) {
       // Worker 交来的诊断是线程边界外的数据：不合 schema 就去掉（2.3 的校验约定）
       if (error && typeof error === 'object' && 'diagnostic' in error && !(error instanceof EngineUnresponsiveError)) {

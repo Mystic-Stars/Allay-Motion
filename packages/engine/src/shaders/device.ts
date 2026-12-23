@@ -333,10 +333,14 @@ export class Device {
         case gl.FLOAT_VEC2: gl.uniform2fv(loc, a); break;
         case gl.FLOAT_VEC3: gl.uniform3fv(loc, a); break;
         case gl.FLOAT_VEC4: gl.uniform4fv(loc, a); break;
-        case gl.INT_VEC2: gl.uniform2iv(loc, a); break;
-        case gl.INT_VEC3: gl.uniform3iv(loc, a); break;
-        case gl.INT_VEC4: gl.uniform4iv(loc, a); break;
+        case gl.UNSIGNED_INT_VEC2: gl.uniform2uiv(loc, a); break;
+        case gl.UNSIGNED_INT_VEC3: gl.uniform3uiv(loc, a); break;
+        case gl.UNSIGNED_INT_VEC4: gl.uniform4uiv(loc, a); break;
+        case gl.BOOL_VEC2: case gl.INT_VEC2: gl.uniform2iv(loc, a); break;
+        case gl.BOOL_VEC3: case gl.INT_VEC3: gl.uniform3iv(loc, a); break;
+        case gl.BOOL_VEC4: case gl.INT_VEC4: gl.uniform4iv(loc, a); break;
         case gl.FLOAT_MAT4: if (v instanceof THREE.Matrix4) gl.uniformMatrix4fv(loc, false, v.elements); break;
+        case gl.FLOAT_MAT2: if (a.length === 4) gl.uniformMatrix2fv(loc, false, a); break;
         case gl.FLOAT_MAT3: if (v instanceof THREE.Matrix3) gl.uniformMatrix3fv(loc, false, v.elements); break;
       }
     }
