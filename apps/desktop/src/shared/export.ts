@@ -238,7 +238,7 @@ const BYTES_PER_PIXEL: Record<ExportPreset, readonly [number, number]> = {
   prores4444: [0.025, 1.4],
   'png-sequence': [0.005, 0.4],
   'webm-vp9': [0.0001, 0.08],
-  'greenscreen-mp4': [0.0001, 0.04],
+  'greenscreen-mp4': [0.0001, 0.08],
 };
 
 /** 估算的文件大小区间（字节） */
