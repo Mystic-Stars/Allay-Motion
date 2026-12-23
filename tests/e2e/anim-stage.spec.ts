@@ -253,14 +253,19 @@ test('T-ANIM-97 加图层菜单分四组、写明灯光要场景；方块状态�
   const scene = (await layers(page)).find((l) => l.scene3d)!;
   await dispatch(page, 'animAddLayer', { type: 'player', parent: scene.id });
   const pick = async (item: string) => {
-    // 上一次打开的下拉还在收起时再点，会点到正要消失的那一份
-    await expect(page.getByTestId('anim-player-skin-import')).toHaveCount(0);
-    await page.getByTestId('anim-player-skin-select').click();
+    const box = page.getByTestId('anim-player-skin-select');
+    await expect(box).toHaveAttribute('aria-expanded', 'false');
+    await box.click();
     await page.getByTestId(`anim-player-skin-${item}`).click();
   };
   await page.getByTestId('anim-player-skin-select').click();
+  await expect(page.getByTestId('anim-player-skin-import')).toBeVisible();
   await expect(page.getByTestId('anim-player-skin-manage')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // 刚弹出来的一瞬间焦点还没进下拉，这时按 Esc 收不起来
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('anim-player-skin-select')).toHaveAttribute('aria-expanded', 'false', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   for (const [i, bytes] of files.entries()) {
     const file = join(dir, `skin-${i}.png`);
     writeFileSync(file, Buffer.from(bytes));
