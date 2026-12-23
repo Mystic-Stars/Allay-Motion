@@ -1,9 +1,12 @@
 // 封面的键和取帧（纯函数，covers.ts 和单元测试共用；docs/decisions.md“模板库撑到一百个模板”）。
+import { frameCount } from '@allay/engine/frames';
 import { CONTENT_HASH_RE, type TemplateEntry } from '../../../shared/templates';
 
 export const COVER_W = 320;
 export const COVER_H = 180;
 export const COVER_FPS = 30;
+/** 封面和悬停预览最多看前 4 秒 */
+export const COVER_MAX_FRAMES = 120;
 
 /** 内存里（useCoverStore.covers）的键：一个模板（id、版本）一项，官网也按它找 */
 export function coverKey(id: string, version: string): string {
@@ -28,4 +31,10 @@ export function coverDiskKey(entry: Pick<TemplateEntry, 'id' | 'version' | 'cont
 /** 封面取哪一帧：剪辑点那一帧；没有剪辑点取（前 4 秒的）中间一帧 */
 export function coverFrame(cutTime: number | null, total: number): number {
   return cutTime === null ? Math.floor(total / 2) : Math.max(0, Math.min(total - 1, Math.round(cutTime * COVER_FPS)));
+}
+
+/** 封面那一帧的时刻（秒）：点选模板后停在这里（features/templates/pick.ts） */
+export function coverTime(duration: number, cutTime: number | null): number {
+  const total = Math.min(COVER_MAX_FRAMES, frameCount(duration, COVER_FPS));
+  return coverFrame(cutTime, total) / COVER_FPS;
 }

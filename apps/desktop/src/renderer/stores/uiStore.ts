@@ -24,6 +24,8 @@ export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'cove
 interface UiState {
   settings: UiSettings;
   dialog: DialogName;
+  /** “新建”页开着（6.17）：launch 是启动时自己出现的，open 是用户叫出来的（可以回到当前工程） */
+  startPage: 'launch' | 'open' | null;
   resourcesOpen: boolean;
   /** 设置对话框打开时的页（注册表里设置页的 id，6.11） */
   settingsPage: string;
@@ -123,6 +125,7 @@ function persistEditor(patch: NonNullable<UiSettingsPatch['editor']>): void {
 export const useUiStore = create<UiState>((set, get) => ({
   settings: defaultUiSettings(),
   dialog: null,
+  startPage: null,
   onboardingOpen: false,
   tourOpen: false,
   resourcesOpen: false,
@@ -205,6 +208,11 @@ export const useUiStore = create<UiState>((set, get) => ({
   openExport: (preset) => set({ dialog: 'export', exportPreset: preset ?? null }),
   setExporting: (exporting) => set({ exporting }),
 }));
+
+/** “新建”页显示着：引导走完才轮到它 */
+export function startPageVisible(s: OverlayState & Pick<UiState, 'startPage'>): boolean {
+  return s.startPage !== null && !onboardingVisible(s) && !tourVisible(s);
+}
 
 type OverlayState = Pick<UiState, 'onboardingOpen' | 'tourOpen'> & { settings: Pick<UiSettings, 'onboardingCompleted' | 'tourCompleted'> };
 
