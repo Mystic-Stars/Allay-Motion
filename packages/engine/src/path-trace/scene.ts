@@ -342,9 +342,12 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
             color: new THREE.Color(tint[0]!, tint[1]!, tint[2]!),
             map,
             vertexColors: true,
-            roughness: shiny ? 0.38 : 0.85,
-            metalness: shiny ? 0.55 : 0,
-            specularIntensity: shiny ? 1 : 0.5,
+            roughness: shiny ? 0.5 : 0.85,
+            metalness: shiny ? 0.35 : 0,
+            // 反光带贴图的颜色，暗的地方几乎不反，同实时的 litGloss；不带颜色的话下界合金会发白。
+            // 不反光的东西一点也不留：太阳很低时，掠射的反光会把草地的绿色盖成太阳的颜色
+            specularIntensity: shiny ? 0.5 : 0,
+            specularColorMap: shiny ? map : null,
             side: THREE.DoubleSide,
             // 阈值跟着不透明度缩：淡出时镂空的边不变
             alphaTest: translucent ? 0 : (u ? 0.1 : material.alphaTest) * opacity,
