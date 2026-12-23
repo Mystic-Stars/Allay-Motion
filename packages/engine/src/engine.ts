@@ -64,6 +64,7 @@ import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
+import { LinearMean } from './path-trace/mean';
 import { TraceError, TraceSession, type OpenTracer, type PathTracer, type TraceFailure, type TraceProgress } from './path-trace/session';
 import { SUPERSAMPLE } from './pipeline';
 import { patchVertexColorAlpha } from './vertex-color';
@@ -90,8 +91,10 @@ export interface InitOptions {
 }
 
 export interface TraceRequest {
-  /** 每像素采样数 */
+  /** 每像素采样数；有运动模糊时是每个子帧的 */
   samples: number;
+  /** 子帧数和快门角；不给时没有运动模糊 */
+  quality?: FrameQuality;
   /** 降噪网络的权重（rt_hdr_alb_nrm.tza）；Worker 里不能联网，由宿主读好交来 */
   weights: ArrayBuffer;
 }
@@ -438,27 +441,55 @@ export class Engine implements EngineApi {
     return pixels.buffer;
   }
 
-  /** 高质量渲染一帧（docs/path-tracing.md）：带灯光的三维场景用路径追踪画，不加运动模糊。杂务和导出引擎可用。官网的引擎没有，所以不在 EngineApi 里 */
+  /**
+   * 高质量渲染一帧（docs/path-tracing.md）：带灯光的三维场景用路径追踪画。杂务和导出引擎可用。官网的引擎没有，所以不在 EngineApi 里。
+   * 有运动模糊时每个子帧各追踪一次，在线性空间里平均；samples 是每个子帧的采样数
+   */
   async renderTraced(index: number, request: TraceRequest, opaque: Opaque | undefined, progress: TraceProgress): Promise<TracedFrame> {
     const o = opaque === undefined ? undefined : OpaqueSchema.parse(opaque);
+    const q = FrameQualitySchema.parse(request.quality ?? { subframes: 1, shutterAngle: 0 });
     if (!Number.isInteger(index) || index < 0) throw new Error('frame index must be a non-negative integer');
     if (!Number.isInteger(request.samples) || request.samples < 1 || request.samples > TRACE_MAX_SAMPLES) throw new RangeError('invalid sample count');
     if (!(request.weights instanceof ArrayBuffer)) throw new TypeError('denoiser weights are missing');
     if (this.mode === 'preview') throw new Error('renderTraced() is for export and utility engines');
     const active = this.requireActive();
-    const t = frameTime(index, this.loaded!.output.fps, active.duration);
-    const draw = () => this.pipeline!.renderToPixels(this.passOptions(active, t, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
-    const session = new TraceSession();
+    const { fps } = this.loaded!.output;
+    const t = frameTime(index, fps, active.duration);
+    // 没有快门时各个子帧是同一刻，画一次就够
+    const times = subframeTimes(t, active.motionBlur === false || q.shutterAngle === 0 ? 1 : q.subframes, q.shutterAngle, fps, active.duration);
+    const n = times.length;
+    const draw = (at: number) => this.pipeline!.renderToPixels(this.passOptions(active, at, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    let sum: LinearMean | null = null;
+    let session = new TraceSession();
     try {
       if (!this.loadTracer) throw new TraceError('no-gpu', 'path tracing is not available here');
       if (!active.compositor) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
-      active.compositor.tracing = session;
       progress('prepare', 0);
-      draw();
-      // 种子只看帧号：从哪一帧开始渲染都一样
-      await session.run(() => (this.tracer ??= this.loadTracer!().then((open) => open(request.weights))), request.samples, index + 1, progress);
-      return { ok: true, pixels: draw().buffer as ArrayBuffer };
+      let traced = 0;
+      for (const [k, at] of times.entries()) {
+        active.compositor.tracing = session;
+        let pixels = draw(at);
+        try {
+          // 种子只看帧号和子帧号：从哪一帧开始渲染都一样
+          await session.run(() => (this.tracer ??= this.loadTracer!().then((open) => open(request.weights))), request.samples, index * n + k + 1, (stage, done) => progress(stage, (k + done) / n));
+          pixels = draw(at);
+          traced++;
+        } catch (error) {
+          // 场景在这一帧中途才出现或消失：没有它的子帧照常画
+          if (!(error instanceof TraceError) || error.reason !== 'no-scene') throw error;
+        }
+        session.dispose();
+        if (n === 1) {
+          if (traced === 0) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
+          return { ok: true, pixels: pixels.buffer as ArrayBuffer };
+        }
+        (sum ??= new LinearMean(pixels.length)).add(pixels);
+        session = new TraceSession();
+      }
+      if (traced === 0) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
+      return { ok: true, pixels: sum!.result(n).buffer };
     } catch (error) {
+      if (error instanceof TraceError && error.reason === 'no-scene') return { ok: false, reason: error.reason, message: error.message };
       // 显卡出过错的设备不再用
       void this.tracer?.then((x) => x.dispose(), () => undefined);
       this.tracer = null;

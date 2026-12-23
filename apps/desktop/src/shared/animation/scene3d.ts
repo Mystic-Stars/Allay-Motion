@@ -10,6 +10,16 @@ export function isScene(layer: Layer | undefined): boolean {
   return layer?.type === 'group' && layer.scene3d === true;
 }
 
+/** 有没有能用路径追踪画的场景（docs/path-tracing.md）：透视镜头、没藏起来的三维场景、场景里有灯 */
+export function hasLitScene(doc: Pick<AnimationDoc, 'layers' | 'camera'>): boolean {
+  if (doc.camera.type !== 'perspective') return false;
+  return doc.layers.some((l) => {
+    if (l.type !== 'light' || l.hidden) return false;
+    const scene = sceneOf(doc, l.id);
+    return scene !== null && !doc.layers.find((x) => x.id === scene)?.hidden;
+  });
+}
+
 /** 图层所在的三维场景的 id：沿父级往上第一个整组合成是场景时才算；不在场景里时为 null */
 export function sceneOf(doc: Layers, id: string): string | null {
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
