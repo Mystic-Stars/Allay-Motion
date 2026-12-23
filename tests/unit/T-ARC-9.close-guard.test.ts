@@ -4,7 +4,7 @@ import { confirmDiscard } from '../../apps/desktop/src/renderer/features/project
 import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
 import { hasUnsavedWork } from '../../apps/desktop/src/renderer/features/project/unsaved';
 import { initI18n } from '../../apps/desktop/src/renderer/i18n';
-import { DEFAULT_OUTPUT, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
+import { DEFAULT_OUTPUT, hasOwnWork, redo, undo, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
 import type { TemplateSource } from '../../apps/desktop/src/renderer/templates/catalog';
 import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 
@@ -137,6 +137,56 @@ describe('T-ARC-9 什么算没保存', () => {
     expect(hasUnsavedWork(project())).toBe(false);
     project().setOutput({ ...DEFAULT_OUTPUT, width: 1280 });
     expect(hasUnsavedWork(project())).toBe(true);
+  });
+
+  it('换模板替换掉没保存的内容：换过去之后、撤销回来、再重做都算；保存之后不算', () => {
+    const other = { ...template, ref: { id: 'user.other', version: '1.0.0' } };
+    project().setParams({ cols: 20 });
+    project().setTemplate(other);
+    expect(hasOwnWork(project())).toBe(false);
+    expect(hasUnsavedWork(project())).toBe(true);
+    undo();
+    expect(project().params.cols).toBe(20);
+    expect(hasUnsavedWork(project())).toBe(true);
+    redo();
+    expect(project().template!.ref.id).toBe('user.other');
+    expect(hasUnsavedWork(project())).toBe(true);
+    project().markSaved('a', 'h');
+    expect(hasUnsavedWork(project())).toBe(false);
+  });
+
+  it('没存过的动画换成模板：算；转成模板之后没再改的：不算；又改过：算', () => {
+    const start = () => {
+      project().reset({ template: animation, name: null, handle: null });
+      const doc = newAnimationDoc('B');
+      project().setAnimationSource(sourceFromDoc(animation.ref, doc));
+      return project().template!.animation!.text;
+    };
+    start();
+    expect(hasUnsavedWork(project())).toBe(true);
+    project().setTemplate(template);
+    expect(hasUnsavedWork(project())).toBe(true);
+    // 改名称这类会重新装载的编辑还是同一份动画
+    project().markKept(start());
+    expect(hasUnsavedWork(project())).toBe(false);
+    project().setTemplate(sourceFromDoc(animation.ref, newAnimationDoc('C')));
+    expect(project().leftWork).toBe(false);
+    expect(hasUnsavedWork(project())).toBe(true);
+    project().markKept(start());
+    project().setTemplate(template);
+    expect(hasUnsavedWork(project())).toBe(false);
+  });
+
+  it('只剩换掉的那份没保存：不给“保存”，取消不继续，丢弃才继续', async () => {
+    project().setParams({ cols: 20 });
+    project().setTemplate({ ...template, ref: { id: 'user.other', version: '1.0.0' } });
+    choice.next = 'save';
+    expect(await confirmDiscard()).toBe(false);
+    choice.next = null;
+    expect(await confirmDiscard()).toBe(false);
+    choice.next = 'discard';
+    expect(await confirmDiscard()).toBe(true);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('从恢复文件找回的：装上就算没保存', () => {

@@ -151,6 +151,24 @@ describe('T-ARC-10 界面什么时候写', () => {
     expect(writeRecovery).toHaveBeenCalledTimes(1);
   });
 
+  it('改完换成别的模板：副本留着换掉之前的那份，还没来得及写的当场写；换过去的也改了才盖掉', () => {
+    const other = sourceFromDoc(draftRef(), newAnimationDoc('B'));
+    const plain = { ...other, animation: undefined, params: [], hidden: [] } as unknown as typeof other;
+    project().setAnimationSource(sourceFromDoc(template.ref, { ...template.animation!.doc, duration: 3 }));
+    project().setTemplate(plain);
+    expect(writeRecovery).toHaveBeenCalledTimes(1);
+    expect(writeRecovery.mock.calls[0]![1]).toMatchObject({ animation: { duration: 3 } });
+    vi.advanceTimersByTime(RECOVERY_MAX_MS);
+    expect(writeRecovery).toHaveBeenCalledTimes(1);
+    expect(setUnsaved.mock.calls).toEqual([[true]]);
+    edit();
+    vi.advanceTimersByTime(RECOVERY_IDLE_MS);
+    expect(writeRecovery).toHaveBeenCalledTimes(2);
+    expect(writeRecovery.mock.calls[1]![1]!.template).toEqual(plain.ref);
+    project().markSaved('a', 'h');
+    expect(writeRecovery).toHaveBeenLastCalledWith(null, null);
+  });
+
   it('没写过就不去删；马上写（重新载入之前）', async () => {
     project().reset({ template, name: null, handle: null });
     expect(writeRecovery).not.toHaveBeenCalled();

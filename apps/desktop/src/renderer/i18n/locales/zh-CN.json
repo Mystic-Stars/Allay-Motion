@@ -276,7 +276,7 @@
     "folderUnset": "导出时选择文件夹",
     "chooseFolder": "更改…",
     "fileName": "文件名",
-    "estimate": "约 {{min}}–{{max}} · {{frames}} 帧",
+    "estimate": "最多约 {{max}} · {{frames}} 帧",
     "cover": {
       "checking": "正在检查剪辑点的画面是否完全遮住…",
       "ok": "剪辑点（第 {{frame}} 帧）画面完全遮住。",
@@ -527,7 +527,10 @@
     "unsaved": {
       "title": "要保存改动吗？",
       "body": "“{{name}}”有还没保存的改动。不保存的话，这些改动会丢失。",
-      "discard": "不保存"
+      "discard": "不保存",
+      "leftTitle": "丢弃换模板之前的改动？",
+      "leftBody": "你换模板之前做的改动还没保存，继续的话会丢失。想留下它们，请先取消，再撤销到换模板之前并保存。",
+      "leftDiscard": "丢弃"
     },
     "closing": {
       "exportTitle": "停止导出并关闭？",
