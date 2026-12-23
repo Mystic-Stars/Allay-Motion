@@ -879,6 +879,13 @@
     }
   },
   "cover": {
+    "strip": {
+      "region": "封面取景",
+      "pick": "设为封面这一刻",
+      "picked": "封面就是这一刻",
+      "expand": "展开时间轴",
+      "collapse": "收起时间轴"
+    },
     "defaultName": "新封面",
     "nameSuffix": "封面",
     "commands": {

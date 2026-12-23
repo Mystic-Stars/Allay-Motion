@@ -35,14 +35,14 @@ function Stepper({ step, visited, go, summaries }: { step: OnboardingStep; visit
   const { t } = useTranslation();
   const current = ONBOARDING_STEPS.indexOf(step);
   return (
-    <ol className="flex items-center gap-2" aria-label={t('onboarding.stepsLabel')} data-testid="onboarding-stepper">
+    <ol className="flex items-center gap-1 xl:gap-2" aria-label={t('onboarding.stepsLabel')} data-testid="onboarding-stepper">
       {ONBOARDING_STEPS.map((s, i) => {
         const active = i === current;
         const reachable = i <= visited;
         const done = i < current || (i <= visited && i !== current && s !== 'done');
         return (
-          <li key={s} className="flex min-w-0 items-center gap-2">
-            {i > 0 && <span aria-hidden="true" className={cn('h-px w-6 shrink-0 transition-colors duration-(--dur-2) xl:w-10', i <= visited ? 'bg-primary' : 'bg-divider')} />}
+          <li key={s} className="flex min-w-0 items-center gap-1 xl:gap-2">
+            {i > 0 && <span aria-hidden="true" className={cn('h-px w-2 shrink-0 transition-colors duration-(--dur-2) xl:w-10', i <= visited ? 'bg-primary' : 'bg-divider')} />}
             <button
               type="button"
               disabled={!reachable}

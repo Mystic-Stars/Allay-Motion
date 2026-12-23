@@ -135,10 +135,10 @@ export function TopBar() {
        */}
       <div className="flex h-full items-center gap-1" style={{ paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)' }}>
         <div className="relative flex items-center gap-2 pr-3">
-          <AllayHead size={22} className="app-no-drag" onClick={() => undefined} label={t('brand.name')} />
+          <AllayHead size={22} className="app-no-drag" onClick={() => useUiStore.getState().openDialog('settings', 'about')} label={t('settings.pages.about')} />
           <span className="text-[13px] font-semibold whitespace-nowrap">{t('brand.wordmark')}</span>
         </div>
-        <nav className="relative flex items-center" aria-label={t('menu.file')}>
+        <nav className="relative flex items-center" aria-label={t('menu.bar')}>
           {MENUS.map((m) => (
             <RegistryMenu key={m.id} id={m.id} titleKey={m.titleKey} testId={m.testId} />
           ))}
