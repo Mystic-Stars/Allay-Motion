@@ -55,7 +55,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
   const { format } = useTimeUnits();
   const [tag, setTag] = useState<TagTarget | null>(null);
   const origin = useRef<HTMLElement>(null);
-  const [rename, setRename] = useState<{ id: string; label: string } | null>(null);
+  const [rename, setRename] = useState<{ kind: 'layer' | 'marker'; id: string; label: string } | null>(null);
   const doc = useEditDoc();
   const inside = useAnimationUi((s) => s.inside);
   const seek = (time: number) => {
@@ -77,7 +77,8 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
   };
   const submitRename = (e: FormEvent) => {
     e.preventDefault();
-    if (rename) trigger('animRenameMarker', { id: rename.id, label: rename.label });
+    if (rename?.kind === 'marker') trigger('animRenameMarker', { id: rename.id, label: rename.label });
+    if (rename?.kind === 'layer' && rename.label.trim()) trigger('animRenameLayer', { layer: rename.id, name: rename.label });
     setRename(null);
   };
   return (
@@ -118,6 +119,8 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
             )}
             {target.kind === 'layer' && layer && (
               <>
+                <Item testId="anim-menu-rename" onClick={() => setRename({ kind: 'layer', id: layer.id, label: layer.name })}>{t('anim.commands.renameLayer')}…</Item>
+                <Item command="animCenterInFrame" testId="anim-menu-center" onClick={() => trigger('animCenterInFrame')}>{t('anim.layerEdit.center')}</Item>
                 <Item testId="anim-menu-tag" onClick={() => {
                   const layers = useAnimationUi.getState().layers;
                   const mixed = !!doc?.layers.some((l) => layers.includes(l.id) && l.tagColor !== layer.tagColor);
@@ -157,7 +160,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
               <>
                 <Item onClick={() => seek(target.t)}>{t('anim.menu.seekMarker')}</Item>
                 <Item testId="anim-menu-tag" onClick={() => setTag({ kind: 'marker', id: target.id, color: doc?.markers?.find((m) => m.id === target.id)?.tagColor })}>{t('anim.tag.title')}…</Item>
-                <Item testId="anim-menu-rename-marker" onClick={() => setRename({ id: target.id, label: target.label })}>
+                <Item testId="anim-menu-rename-marker" onClick={() => setRename({ kind: 'marker', id: target.id, label: target.label })}>
                   {t('anim.commands.renameMarker')}…
                 </Item>
                 <ContextMenuSeparator />
@@ -202,10 +205,10 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
       </ContextMenu>
       <TagDialog origin={origin} target={tag} close={() => setTag(null)} />
       <Dialog open={rename !== null} onOpenChange={(o) => !o && setRename(null)}>
-        <DialogContent className="w-80" data-testid="anim-rename-marker">
-          <DialogTitle>{t('anim.commands.renameMarker')}</DialogTitle>
+        <DialogContent className="w-80" data-testid={`anim-rename-${rename?.kind ?? 'layer'}`}>
+          <DialogTitle>{t(rename?.kind === 'marker' ? 'anim.commands.renameMarker' : 'anim.commands.renameLayer')}</DialogTitle>
           <form onSubmit={submitRename} className="flex flex-col gap-3">
-            <Input autoFocus value={rename?.label ?? ''} maxLength={60} aria-label={t('anim.menu.markerName')} onChange={(e) => setRename((r) => (r ? { ...r, label: e.currentTarget.value } : r))} />
+            <Input autoFocus value={rename?.label ?? ''} maxLength={60} aria-label={t(rename?.kind === 'marker' ? 'anim.menu.markerName' : 'anim.props.name')} onChange={(e) => setRename((r) => (r ? { ...r, label: e.currentTarget.value } : r))} />
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setRename(null)}>
                 {t('anim.menu.cancel')}

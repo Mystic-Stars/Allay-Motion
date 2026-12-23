@@ -847,7 +847,19 @@ export interface TemplateInstance {
   /** 转场类必填 */
   cutTime?: number | null;
   update(t: number): void;
+  /**
+   * 编辑器要在画面上标出的内容（可选，不影响画面）。引擎只在宿主问起时调用，量出每个 id 的包围盒。
+   * 量的是 object 的子物体在 object 自己坐标里的范围，object 自己的位置和旋转不算
+   */
+  content?(): Iterable<ContentPart>;
   dispose?(): void;
+}
+
+export interface ContentPart {
+  id: string;
+  object: THREE.Object3D;
+  /** 这一部分再乘的变换：同一个 id 分成几个物体时各自的摆放 */
+  offset?: THREE.Matrix4;
 }
 
 /** 模板文件的默认导出 */
