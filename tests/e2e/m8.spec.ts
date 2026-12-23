@@ -54,8 +54,7 @@ test('M8 文件关联：启动参数里的 .allaytpl 安装模板、.allay 打�
   try {
     // 先装模板（排队的顺序），再打开工程：最后是工程里的模板和参数
     await expect.poll(async () => (await page.evaluate(() => window.__allayTest!.templates())).some((e) => e.id === 'user.e2e.m8'), { timeout: 30_000 }).toBe(true);
-    // 装好的模板被选中（与“导入模板…”相同），工程因此有了改动：打开工程前先问一句，这里确认
-    await page.getByTestId('confirm-ok').click({ timeout: 30_000 });
+    // 装好的模板被选中（与“导入模板…”相同）。没存过、参数没动过的工程只是换了模板，没有东西可丢，打开工程前不问
     await expect.poll(async () => (await project(page)).params.cols, { timeout: 30_000 }).toBe(20);
     expect((await project(page)).ref).toEqual(FLAGSHIP);
     await expect(page.getByTestId('project-name')).toHaveText('first');
@@ -126,7 +125,7 @@ test('M8 文件关联：坏文件给出提示、工程不变；打开工程前�
     expect((await project(page)).params.cols).toBe(30);
     // 再来一次，这回确认：打开了
     await enqueue(good);
-    await page.getByTestId('confirm-ok').click();
+    await page.getByTestId('confirm-discard').click();
     await expect.poll(async () => (await project(page)).params.cols, { timeout: 20_000 }).toBe(9);
     await expect(page.getByTestId('project-name')).toHaveText('good');
   } finally {

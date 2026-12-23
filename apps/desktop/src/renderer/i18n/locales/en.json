@@ -324,8 +324,12 @@
     "soundsFetching": "Fetching…"
   },
   "resources": {
-    "button": "Assets: {{name}}",
     "buttonNone": "Assets: none",
+    "buttonPacks_one": "1 resource pack",
+    "buttonPacks_other": "{{count}} resource packs",
+    "buttonWithPacks_one": "{{name}} + 1 resource pack",
+    "buttonWithPacks_other": "{{name}} + {{count}} resource packs",
+    "builtinName": "Built-in assets",
     "buttonLabel": "Assets and resource stack",
     "title": "Assets",
     "subtitle": "Searched from top to bottom; higher entries win.",
@@ -347,7 +351,7 @@
     "skipped_other": "{{count}} files were skipped.",
     "broken": {
       "missing": "This resource pack's files can't be found.",
-      "rejected": "This resource pack contains unsafe files and was rejected.",
+      "rejected": "This resource pack is damaged or unsafe, so it isn't used.",
       "unreadable": "This resource pack can't be read."
     },
     "vanillaProblem": "The game files can no longer be found (moved or uninstalled?), so vanilla assets are not used for now.",
@@ -375,7 +379,12 @@
     "dropOverlay": "Drop to add a resource pack",
     "added": "Resource pack added.",
     "addErrors": {
-      "rejected": "Resource pack rejected: it contains unsafe file paths.",
+      "damaged": "The file is damaged or isn't a zip.",
+      "unsafe-path": "The zip contains unsafe file paths, so it wasn't added.",
+      "too-many": "The zip contains too many files, so it wasn't added.",
+      "too-large": "The zip contains a file that is too large when unpacked, so it wasn't added.",
+      "shader-pack": "This is a shader pack, not a resource pack. Put it in the shaderpacks folder of your game directory, then choose it under “Shaders” in the top bar.",
+      "not-pack": "This isn't a resource pack (no pack.mcmeta or assets folder inside).",
       "unsupported": "Only zip resource packs or folders can be added.",
       "unreadable": "That file can't be read."
     },
@@ -424,7 +433,7 @@
       "speed": "{{speed}}/s"
     },
     "base": "Base",
-    "baseHint": "You can keep several vanilla versions. The topmost enabled one is the base: its files win, and resource packs are matched against its version. Lower vanilla layers only fill in files the base lacks. Resource packs always sit above vanilla.",
+    "baseHint": "With several vanilla versions, the topmost enabled one is the base. The others only fill in files it lacks.",
     "vanillaLocalAt": "Local · {{dir}}",
     "format": "Pack format {{format}}",
     "noAssetIndex": "No asset index found: this layer has textures only, no sounds or Chinese language file.",
@@ -512,9 +521,23 @@
     "missingFiles": "Some images are missing; these parameters were reset to their defaults: {{keys}}",
     "resourceHint": "This project was saved with different assets; the picture may look different.",
     "unsaved": {
-      "title": "Discard unsaved changes?",
-      "body": "The current project has unsaved changes. If you continue, they will be lost.",
-      "discard": "Discard changes"
+      "title": "Save your changes?",
+      "body": "“{{name}}” has unsaved changes. They will be lost if you don’t save.",
+      "discard": "Don’t save",
+      "leftTitle": "Discard your earlier changes?",
+      "leftBody": "The changes you made before switching templates haven’t been saved and will be lost. To keep them, cancel, undo back to before the switch, then save.",
+      "leftDiscard": "Discard"
+    },
+    "closing": {
+      "exportTitle": "Stop exporting and close?",
+      "exportBody": "An export is running. Closing now cancels it.",
+      "exportStop": "Stop export"
+    },
+    "recovery": {
+      "title": "Restore unsaved project?",
+      "body": "The app didn’t close normally last time. “{{name}}” had unsaved changes, last recorded {{time}}.",
+      "restore": "Restore",
+      "discard": "Don’t restore"
     },
     "errors": {
       "unreadable": "This project file can’t be read.",
@@ -736,6 +759,7 @@
       "exportTaskGet": "Get export task",
       "exportTaskCancel": "Cancel export task",
       "projectOpenAssociated": "Open project from file",
+      "confirmClose": "Confirm before closing",
       "templatesInstallAssociated": "Install template from file",
       "onboarding": "First-run setup",
       "tour": "Editor tour",
@@ -1223,6 +1247,8 @@
       "local": {
         "using": "Already using the installed game.",
         "found": "Use Minecraft {{version}} on this computer",
+        "enabling": "Enabling…",
+        "failed": "This version couldn't be enabled. Try again, or choose another option.",
         "detail": "No Minecraft: Java Edition installation was found. You can point to the game folder (.minecraft) yourself.",
         "title": "Use the game installed on this computer",
         "foundDetail": "Found in {{dir}}. Read locally only; nothing is copied, uploaded or changed."
@@ -1233,6 +1259,8 @@
         "title": "Download vanilla assets",
         "consent": "Clicking Start download means you agree to download from these three hosts as described above.",
         "start": "Start download",
+        "notStarted": "The download hasn't started, so there are no vanilla assets yet. Click Start download above, or continue and add them later.",
+        "continueWithout": "Continue without",
         "detail": "About 45 MB from Mojang’s official servers. Nothing is downloaded until you click Start download."
       },
       "later": {
