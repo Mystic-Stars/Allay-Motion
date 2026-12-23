@@ -1,4 +1,4 @@
-import type { AudioCue, ShaderIssue } from '@allay/template-sdk';
+import type { AudioCue, ContentBounds, ShaderIssue } from '@allay/template-sdk';
 import { create } from 'zustand';
 import type { LoadIssue } from '../features/preview/loadIssues';
 
@@ -26,6 +26,8 @@ interface PreviewState {
   audioCues: readonly AudioCue[];
   /** 最近一次播放、导出时放不出声的音效事件（资源栈里没有，已静音并提示过） */
   audioMissing: readonly string[];
+  /** 自建动画里文字、结构量出来的大小（按图层 ID；文字是设计单位，结构是格），画面上的选框用 */
+  contentBounds: ContentBounds;
   /** 播放时实测的预览帧率（最近约 1 秒的滑动平均）；没在播放时为 null */
   measuredFps: number | null;
   setStatus(status: PreviewStatus): void;
@@ -40,6 +42,7 @@ export const usePreviewStore = create<PreviewState>((set) => ({
   generation: 0,
   audioCues: [],
   audioMissing: [],
+  contentBounds: {},
   measuredFps: null,
   setStatus: (status) => set(status.kind === 'ready' ? { status } : { status, shaderIssue: undefined }),
   setGeneration: (generation) => set({ generation }),

@@ -10,7 +10,7 @@ import type { PresetEntry } from '../../../shared/templates';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
-import { selectTemplate } from '../templates/actions';
+import { pickTemplate } from '../templates/pick';
 import { applyPresetEntry, builtinPresets } from '../templates/presets';
 import { commandEnabled, trigger, useCommands } from '../../app/registry';
 import { shortcutLabel, shortcutMap } from './shortcutState';
@@ -68,7 +68,7 @@ export function CommandPalette() {
                 .map((e) => {
                   const name = localize(e.manifest.name, i18n.language);
                   return (
-                    <CommandItem key={`${e.id}@${e.version}`} value={`template ${name} ${e.id}`} onSelect={() => run(() => void selectTemplate(e.id, e.version, i18n.language))}>
+                    <CommandItem key={`${e.id}@${e.version}`} value={`template ${name} ${e.id}`} onSelect={() => run(() => void pickTemplate(e.id, e.version, i18n.language))}>
                       <FilmSlate size={ICON.sm} />
                       <span className="flex-1 truncate">{name}</span>
                       <span className="num text-xs text-fg-subtle">{e.version}</span>

@@ -193,6 +193,9 @@ test('T-UX-11 新手引导：首次启动引导之后出现，翻页、跳过；
 
     // 翻页：按钮、方向键；模板和预设那一步同时圈出左边的两个标签和属性面板的预设下拉
     await page.getByTestId('tour-next').click();
+    await expect(tour).toHaveAttribute('data-step', 'twoWays');
+    await expect(page.getByTestId('tour-spotlight')).toHaveCount(1);
+    await page.getByTestId('tour-next').click();
     await expect(tour).toHaveAttribute('data-step', 'templates');
     await expect(page.getByTestId('tour-spotlight')).toHaveCount(1);
     await page.keyboard.press('ArrowRight');
@@ -201,6 +204,8 @@ test('T-UX-11 新手引导：首次启动引导之后出现，翻页、跳过；
     await expect(page.getByTestId('tour-body')).not.toBeEmpty();
     await page.keyboard.press('ArrowLeft');
     await expect(tour).toHaveAttribute('data-step', 'templates');
+    await page.getByTestId('tour-back').click();
+    await expect(tour).toHaveAttribute('data-step', 'twoWays');
     await page.getByTestId('tour-back').click();
     await expect(tour).toHaveAttribute('data-step', 'welcome');
     // 跳过：记进设置
@@ -238,7 +243,7 @@ test('T-UX-11 新手引导：首次启动引导之后出现，翻页、跳过；
       await page.getByTestId('tour-next').click();
     }
     steps.push((await page.getByTestId('tour').getAttribute('data-step')) ?? '');
-    expect(steps).toEqual(['welcome', 'templates', 'templateVsPreset', 'preview', 'params', 'timeline', 'resources', 'export', 'help']);
+    expect(steps).toEqual(['welcome', 'twoWays', 'templates', 'templateVsPreset', 'preview', 'params', 'timeline', 'resources', 'export', 'help']);
     await page.getByTestId('tour-finish').click();
     await expect(page.getByTestId('tour')).toHaveCount(0);
     expect(readSettings(dir).ui.tourCompleted).toBe(true);

@@ -8,6 +8,8 @@ interface DiamondProps {
   label: string;
   testId?: string;
   dim?: boolean;
+  /** 底下是选中图层的深色条：用前景色，才看得清 */
+  onBar?: boolean;
   data?: Record<string, string>;
   onPointerDown?: (e: PointerEvent<HTMLButtonElement>) => void;
   onKeyDown?: (e: KeyboardEvent<HTMLButtonElement>) => void;
@@ -15,7 +17,7 @@ interface DiamondProps {
 }
 
 /** 选中的图层键用实心强调色，播放头所在的镜头键只加描边。 */
-export function Diamond({ x, selected, current, onPointerDown, onKeyDown, onClick, label, testId, dim, data = {} }: DiamondProps) {
+export function Diamond({ x, selected, current, onPointerDown, onKeyDown, onClick, label, testId, dim, onBar, data = {} }: DiamondProps) {
   return (
     <button
       type="button"
@@ -33,7 +35,7 @@ export function Diamond({ x, selected, current, onPointerDown, onKeyDown, onClic
       onClick={onClick}
     >
       <span className={cn('pointer-events-none size-[9px] rotate-45 rounded-[1.5px]',
-        selected ? 'bg-primary' : dim ? 'bg-fg-subtle group-hover:bg-fg-muted' : 'bg-fg-muted group-hover:bg-foreground',
+        selected ? 'bg-primary' : onBar ? 'bg-foreground' : dim ? 'bg-fg-subtle group-hover:bg-fg-muted' : 'bg-fg-muted group-hover:bg-foreground',
         current && 'outline-2 outline-foreground')} />
     </button>
   );
