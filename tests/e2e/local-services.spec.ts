@@ -11,7 +11,7 @@ import { shaderFixture } from '../fixtures/shader-pack';
 import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
 
 const TOOLS = [
-  'get_template_api', 'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas',
+  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas',
   'list_assets', 'render_frames', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
@@ -23,7 +23,7 @@ const Content = z.array(z.discriminatedUnion('type', [
 ]));
 
 // 只启动本次本地构建的桥。配置由测试替身截获，不写系统剪贴板，也不启动第三方客户端。
-async function mockClient(app: ElectronApplication, id: string) {
+async function mockClient(app: ElectronApplication, id: string, templateDev = false) {
   const bridge = join(ROOT, 'apps/desktop/out/main/bridges', `${id}.cjs`);
   const text = await app.evaluate(() => (globalThis as { testClipboard?: string }).testClipboard);
   if (!text) throw new Error('No test configuration');
@@ -46,10 +46,13 @@ async function mockClient(app: ElectronApplication, id: string) {
     send('notifications/initialized', {});
     send('tools/list', {}, 2);
     const listing = z.object({ id: z.literal(2), result: z.object({ tools: z.array(z.object({ name: z.string() })) }) }).parse(await receive());
-    expect(listing.result.tools.map((tool) => tool.name)).toEqual(TOOLS);
+    expect(listing.result.tools.map((tool) => tool.name)).toEqual(templateDev ? ['get_template_api', ...TOOLS] : TOOLS);
     send('tools/call', { name: 'get_template_api', arguments: {} }, 3);
-    const reply = z.object({ id: z.literal(3), result: z.object({ structuredContent: SdkMetadataSchema }) }).parse(await receive());
-    expect(reply.result.structuredContent.members).toContain('ease');
+    // 写模板用的工具只在开发模式打开时有
+    if (templateDev) {
+      const reply = z.object({ id: z.literal(3), result: z.object({ structuredContent: SdkMetadataSchema }) }).parse(await receive());
+      expect(reply.result.structuredContent.members).toContain('ease');
+    } else expect(await receive()).toMatchObject({ id: 3, error: { code: -32602 } });
     send('tools/call', { name: 'get_project' }, 4);
     expect(await receive()).toMatchObject({ id: 4, error: { code: -32602 } });
     let requestId = 4;
@@ -90,18 +93,20 @@ test('T-DEV-4 本地服务的双语设置、确认、模拟连接、重连和停
     const services = await page.evaluate(() => window.allay.host.services());
     expect(services.map((s) => s.id).sort()).toEqual(expected.sort());
     await page.evaluate(() => window.allay.settings.set({ language: 'en' }));
+    const setDev = (devMode: boolean) => page.evaluate((on) => window.allay.settings.set({ devMode: on }), devMode);
+    expect((await page.evaluate(() => window.allay.settings.get())).devMode).toBe(false);
     await page.evaluate(() => window.__allayTest!.dispatch('settings', { page: 'developer' }));
-    const devMode = page.getByTestId('settings-dev-mode');
-    await expect(devMode).toBeVisible();
+    await expect(page.getByTestId('settings-dev-mode')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-connections')).toHaveCount(services.length > 0 ? 1 : 0);
+    if (services.length > 0) await page.getByTestId('settings-tab-connections').click();
     for (const { id, status, messages } of services) {
       expect(status).toBe('off');
       const control = (key: string) => page.getByTestId(`service-${id}-${key}`);
-      await expect(control('start')).toBeDisabled();
-      await devMode.click();
       await expect(control('status')).toHaveText(messages.en.off);
       await app.evaluate(({ dialog, clipboard }, translations) => {
         let approved = false;
         const native = dialog as unknown as Record<string, unknown>;
+        // 第一次点“启动”时的确认框由测试按住，好看清等待时的提示
         native.showMessageBox = async (_win: unknown, options: { defaultId: number; cancelId: number; message: string; detail: string }) => {
           const known = Object.values(translations).some((t) => (t.prompt === options.message && t.detail === options.detail) || (t.copy === options.message && t.warning === options.detail));
           if (options.defaultId !== 0 || options.cancelId !== 0 || !known) throw new Error('Missing consent prompt');
@@ -113,13 +118,25 @@ test('T-DEV-4 本地服务的双语设置、确认、模拟连接、重连和停
       }, messages);
       await page.evaluate((key) => window.allay.host.serviceAction(key, 'start'), id);
       expect((await page.evaluate(() => window.allay.host.services())).find((s) => s.id === id)?.status).toBe('off');
+      await app.evaluate(({ dialog }) => {
+        const native = dialog as unknown as Record<string, unknown>;
+        const original = native.showMessageBox as (...args: unknown[]) => Promise<unknown>;
+        native.showMessageBox = async (...args: unknown[]) => {
+          native.showMessageBox = original;
+          await new Promise<void>((resolve) => { (globalThis as { testAnswer?: () => void }).testAnswer = resolve; });
+          return original(...args);
+        };
+      });
       await control('start').click();
+      await expect(control('status')).toHaveText('Allow it in the window that just opened');
+      await expect.poll(() => app.evaluate(() => typeof (globalThis as { testAnswer?: () => void }).testAnswer)).toBe('function');
+      await app.evaluate(() => (globalThis as { testAnswer?: () => void }).testAnswer!());
       await expect(control('status')).toHaveText(messages.en.listening);
-      const connect = async () => {
+      const connect = async (templateDev = false) => {
         await app.evaluate(() => { delete (globalThis as { testClipboard?: string }).testClipboard; });
         await control('copy').click();
         await expect.poll(() => app.evaluate(() => !!(globalThis as { testClipboard?: string }).testClipboard)).toBe(true);
-        return mockClient(app, id);
+        return mockClient(app, id, templateDev);
       };
       const first = await connect();
       await expect(control('status')).toHaveText(messages.en.connected);
@@ -129,14 +146,17 @@ test('T-DEV-4 本地服务的双语设置、确认、模拟连接、重连和停
       await control('disconnect').click();
       await first.closed;
       await expect(control('status')).toHaveText(messages['zh-CN'].listening);
-      const second = await connect();
+      // 开发模式打开后多出写模板用的工具；开关它不影响已有的连接
+      await setDev(true);
+      const second = await connect(true);
+      await setDev(false);
       await expect(control('status')).toHaveText(messages['zh-CN'].connected);
       await control('stop').click();
       await second.closed;
       await expect(control('status')).toHaveText(messages['zh-CN'].off);
       await control('start').click();
       await expect(control('status')).toHaveText(messages['zh-CN'].listening);
-      await devMode.click();
+      await control('stop').click();
       await expect(control('status')).toHaveText(messages['zh-CN'].off);
       await page.evaluate(() => window.allay.settings.set({ language: 'en' }));
     }
@@ -162,7 +182,7 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
       return;
     }
     const { id, messages } = entries[0]!;
-    await page.evaluate(() => window.allay.settings.set({ devMode: true, language: 'en' }));
+    await page.evaluate(() => window.allay.settings.set({ language: 'en' }));
     await app.evaluate(({ dialog, clipboard }, text) => {
       const native = dialog as unknown as Record<string, unknown>;
       let grants = 0;
@@ -186,7 +206,7 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
     expect(await call('create_animation', { duration: 1 })).toBe('inactive');
     expect(await call('get_animation')).toBe('inactive');
     await expect(chip).toHaveCount(0);
-    await page.evaluate(() => window.__allayTest!.dispatch('settings', { page: 'developer' }));
+    await page.evaluate(() => window.__allayTest!.dispatch('settings', { page: 'connections' }));
     await page.getByTestId(`service-${id}-grant`).click();
     await expect(page.getByTestId(`service-${id}-status`)).toHaveText(messages.en.editing);
     await page.keyboard.press('Escape');
@@ -328,7 +348,7 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
 
 /** 启动、复制配置、连上并授权；确认框都点“允许” */
 async function grantedClient(app: ElectronApplication, page: Page, id: string) {
-  await page.evaluate(() => window.allay.settings.set({ devMode: true, language: 'en' }));
+  await page.evaluate(() => window.allay.settings.set({ language: 'en' }));
   await app.evaluate(({ dialog, clipboard }) => {
     (dialog as unknown as Record<string, unknown>).showMessageBox = async () => ({ response: 1 });
     clipboard.writeText = async (value: string) => { (globalThis as { testClipboard?: string }).testClipboard = value; };
