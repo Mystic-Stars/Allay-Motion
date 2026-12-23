@@ -71,7 +71,7 @@ describe('T-ENG-SHADER-5 真包写法：更多 GLSL 差异', () => {
   it('case 以 discard 收尾时补 break，条件里的 discard 不动', () => {
     const out = body('uniform int id;\nvoid main(){ switch(id) { case 1: if (c.a > 0.5) discard; case 2: { c = vec4(1.0); discard; } default: discard; } }');
     expect(out).toMatch(/> 0\.5\) discard; case/);
-    expect(out).toMatch(/discard; break; ?\} default: discard; break; ?\}/);
+    expect(out).toMatch(/if \(gl_FragCoord\.x > -1\.0\) discard; break; ?\} default: if \(gl_FragCoord\.x > -1\.0\) discard; break; ?\}/);
   });
   it('向量构造里混用整数和浮点时统一类型', () => {
     const out = body('uniform vec2 f;\nuniform int n;\nvoid main(){ ivec2 a = n > 0 ? ivec2(sign(f.x), 0) : ivec2(0, sign(f.y)); vec3 b = vec3(f, 1); c = vec4(b, float(a.x)); }');
