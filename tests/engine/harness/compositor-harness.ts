@@ -1,5 +1,6 @@
 // 离屏合成（tests/engine/compositor.spec.ts，docs/02-engine.md 2.12）的测试函数：模板源码由 spec 从
 // tests/fixtures/templates/compositor.js 读出后传进来，按 scenario 参数选场景。像素在页面里算好统计量再交回。
+import weightsUrl from '../../../packages/engine/assets/oidn/rt_hdr_alb_nrm.tza?url';
 import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
@@ -101,6 +102,49 @@ export const compositorHarness = {
         }
       }
       return { phase: 'ok' as const, diagnostic: null, name: '', message: '', frames, warnings, earlier, dead: host.dead };
+    } finally {
+      host.dispose();
+    }
+  },
+
+  /**
+   * 高质量渲染（tests/engine/path-trace.spec.ts）：同一个引擎上按 indices 的顺序追踪，每次附上同一帧实时画的像素。
+   * keep 时带回整张画面（base64 的 RGBA8），存图看用
+   */
+  async tracedFrames(code: string, scenario: string, output: OutputSettings, indices: number[], samples: number, points: [number, number][], opaque?: { key: string }, keep = false) {
+    const { host } = await exportHost(code, scenario, output);
+    const weights = await (await fetch(weightsUrl)).arrayBuffer();
+    const base64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
+    const at = (b: Uint8Array) => points.map(([x, y]) => px(b, output.width, x, y));
+    try {
+      const out: { reason: string | null; message: string; hash: string; traced: number[][]; realtime: number[][]; steps: string[]; ms: number; image?: string; live?: string }[] = [];
+      for (const index of indices) {
+        const live = await host.renderFrame(index, { subframes: 1, shutterAngle: 0 }, opaque);
+        const steps: string[] = [];
+        const from = performance.now();
+        const r = await host.renderTraced(index, samples, weights, opaque, (stage, done) => { steps.push(`${stage} ${done}`); });
+        out.push({ reason: r.ok ? null : r.reason, message: r.ok ? '' : r.message, hash: r.ok ? await sha256(r.pixels) : '', traced: r.ok ? at(r.pixels) : [], realtime: at(live), steps, ms: performance.now() - from, ...(keep && r.ok && { image: base64(r.pixels), live: base64(live) }) });
+      }
+      return out;
+    } finally {
+      host.dispose();
+    }
+  },
+
+  /** 高质量渲染到一半取消：等到开始采样就 dispose，返回调用怎样结束、用了多久 */
+  async tracedCancel(code: string, scenario: string, output: OutputSettings, samples: number) {
+    const { host } = await exportHost(code, scenario, output);
+    const weights = await (await fetch(weightsUrl)).arrayBuffer();
+    let stopped = 0;
+    try {
+      await host.renderTraced(0, samples, weights, undefined, (stage) => {
+        if (stage !== 'trace' || stopped) return;
+        stopped = performance.now();
+        host.dispose();
+      });
+      return { message: '', ms: 0 };
+    } catch (error) {
+      return { message: (error as Error).message, ms: performance.now() - stopped };
     } finally {
       host.dispose();
     }

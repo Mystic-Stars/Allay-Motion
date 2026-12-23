@@ -6,6 +6,7 @@
 // 别的关键帧和标记，按住 Alt 临时不吸附）；选中两个以上时选择框两端的手柄拖动是缩放时间；方向键按一帧挪，Shift 十帧。
 // 图层条：按下选中，拖动整条平移（dragBar），两端单独拖改出现区间；框选从空白处开始。
 // 复制、粘贴、删除、全选是带快捷键的命令（commands-r3.ts）。一次拖动一步撤销。
+import { CoverCollapseButton } from '../cover/CoverStrip';
 import { propLabel } from './InspectorFields';
 import { Diamond } from './Diamond';
 import { CameraTrack } from './CameraTrack';
@@ -856,6 +857,7 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
         >
           <MagnetStraight size={ICON.md} />
         </Button>
+        <CoverCollapseButton />
       </div>
       {view === 'graph' ? (
         <GraphEditor />

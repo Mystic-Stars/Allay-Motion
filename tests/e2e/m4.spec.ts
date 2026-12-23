@@ -7,7 +7,7 @@ import { catalogJarEntries, makeCatalogGame } from '../unit/helpers/resource-fix
 import { extendTimeoutPerTemplate, launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, rendererOf, ROOT } from './helpers';
 import { isSoftwareRenderer } from '../engine/software';
 
-// M4 界面的验收测试（docs/06-ui-design.md 6.10、07-allay-mascot.md 7.10）：T-UI-1 至 T-UI-5、T-UI-7，T-ALY-2、T-ALY-5，
+// M4 界面的验收测试（docs/06-ui-design.md 6.9.1、07-allay-mascot.md 7.10）：T-UI-1 至 T-UI-5、T-UI-7，T-ALY-2、T-ALY-5，
 // 以及工程的保存和打开。T-UI-6、T-UI-8 在 layout.spec.ts、titlebar.spec.ts。
 // 窗口不显示、不抢焦点；键盘、鼠标都是 Playwright 经 CDP 发给页面的，不动真实的鼠标键盘。
 

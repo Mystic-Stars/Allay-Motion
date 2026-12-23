@@ -49,7 +49,8 @@ export function StatusBar() {
   const fps = usePreviewStore((s) => s.measuredFps);
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => void window.allay.app.info().then((i) => setVersion(i.version)), []);
-  const changed = template ? Object.keys(diffFromDefaults(template.params, params, { locale: i18n.language })).length : 0;
+  // 自建动画的参数是整份文档，说“改了几项参数”没有意义
+  const changed = template && !template.animation ? Object.keys(diffFromDefaults(template.params, params, { locale: i18n.language })).length : 0;
   return (
     <footer role="contentinfo" aria-label={t('status.region')} data-testid="statusbar" className="flex h-statusbar shrink-0 items-center gap-[18px] px-2.5 text-xs text-fg-subtle">
       <span className="flex items-center gap-1.5" data-testid="status-state">

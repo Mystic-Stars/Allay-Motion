@@ -24,7 +24,7 @@ import {
 } from '../../shared/project';
 import type { FileGrants } from '../file-grants';
 import type { Logger } from '../logger';
-import { writeJsonAtomic } from '../settings-store';
+import { jsonText, writeJsonAtomic } from '../settings-store';
 import type { RecoveryStore } from './recovery';
 import { z } from 'zod';
 import { UserVideoStore } from '../resources/videos';
@@ -252,8 +252,11 @@ export class ProjectService {
   /** 写到一个路径（来自主进程的保存对话框或已有句柄） */
   saveTo(path: string, data: ProjectData): Promise<ProjectSaveResult> {
     return this.serial(async () => {
+      const file = this.toFile(data);
+      // 打开时会拒绝超过上限的文件：宁可现在说存不下，也不写一份打不开的，更不能盖掉原来那份
+      if (Buffer.byteLength(jsonText(file)) > MAX_PROJECT_BYTES) return { ok: false, error: 'save-too-large' } as const;
       try {
-        await writeJsonAtomic(path, this.toFile(data), { durable: true });
+        await writeJsonAtomic(path, file, { durable: true });
       } catch (error) {
         this.opts.log.warn('project', 'save failed', { error });
         return { ok: false, error: 'not-writable' } as const;

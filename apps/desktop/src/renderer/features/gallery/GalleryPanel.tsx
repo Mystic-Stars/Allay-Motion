@@ -227,7 +227,7 @@ function CardPlaceholder({ name, duration }: { name: string; duration: string | 
     <div className="flex w-full min-w-0 flex-col gap-[7px]" aria-hidden="true" data-card-placeholder="">
       <div className="preview-checker-sm aspect-video w-full rounded-lg" />
       <span className="flex min-w-0 items-baseline justify-between gap-2 px-px">
-        <span className="truncate text-fg-muted">{name}</span>
+        <span className="line-clamp-2 break-words text-fg-muted">{name}</span>
         {duration && <span className="shrink-0 num text-xs text-fg-subtle">{duration}</span>}
       </span>
     </div>
