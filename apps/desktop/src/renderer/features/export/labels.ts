@@ -14,9 +14,14 @@ export const EXPORT_ERROR_KEYS: Record<ExportErrorCode, string> = {
   'template-unresponsive': 'export.errors.templateUnresponsive',
 };
 
-/** 字节数的显示：MB 一位小数，超过 1 GB 用 GB */
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
-  return `${Math.max(0.1, bytes / 1e6).toFixed(1)} MB`;
+/** 估算的区间：两头同一个单位时只在后面写一次（“60–180 MB”）；10 以上取整，估算不装作精确 */
+export function formatByteRange(range: { min: number; max: number }): { min: string; max: string } {
+  const unit = (bytes: number): [number, string] => (bytes >= 1e9 ? [1e9, 'GB'] : [1e6, 'MB']);
+  const text = (bytes: number, div: number) => {
+    const v = Math.max(0.1, bytes / div);
+    return v >= 10 && div === 1e6 ? String(Math.round(v)) : v.toFixed(1);
+  };
+  const [minDiv, minUnit] = unit(range.min);
+  const [maxDiv, maxUnit] = unit(range.max);
+  return { min: minUnit === maxUnit ? text(range.min, minDiv) : `${text(range.min, minDiv)} ${minUnit}`, max: `${text(range.max, maxDiv)} ${maxUnit}` };
 }
