@@ -5,6 +5,7 @@ import { decodeAllRgba, probe, processAlive } from '../export/ffmpeg';
 import { frameCount } from '../../packages/engine/src/frames';
 import { ROOT, SOFTWARE_TIMEOUT_FACTOR, launchApp, makeUserDataDir, readMainLog, removeUserDataDir, rendererOf, requirePinnedFfmpeg, type Launched, renderBoundTimeout } from './helpers';
 import { isSoftwareRenderer } from '../engine/software';
+import { glowFixture } from '../fixtures/shader-pack';
 
 // M7 导出完善的端到端测试（docs/05-export.md 5.10、docs/08-milestones.md M7）：
 // - 六个内置模板各以 1080p60 标准画质导出一次并通过自动检查；
@@ -448,4 +449,42 @@ test.describe('导出对话框与任务', () => {
       removeUserDataDir(dir);
     }
   });
+});
+
+test('T-EXP-RENDER 渲染方式：开着光影才出现，估出总时长，高质量能导出，选择留在工程里', async () => {
+  test.setTimeout(180_000);
+  const dir = makeUserDataDir();
+  const out = join(dir, 'exports');
+  mkdirSync(out);
+  const root = join(dir, 'game', '.minecraft', 'shaderpacks', 'Glow', 'shaders');
+  mkdirSync(root, { recursive: true });
+  for (const [name, content] of Object.entries(glowFixture().data!.files)) writeFileSync(join(root, name), content);
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_GAME_APPDATA: join(dir, 'game'), ALLAY_E2E_EXPORT_TARGET: out, ALLAY_FFMPEG: requirePinnedFfmpeg() });
+  try {
+    await waitReady(page);
+    await page.keyboard.press('Control+KeyE');
+    await expect(page.getByTestId('export-dialog')).toBeVisible();
+    await expect(page.getByTestId('export-render')).toHaveCount(0);
+    await expect(page.getByTestId('export-duration')).toHaveCount(0);
+    await page.getByTestId('export-dismiss').click();
+
+    const button = page.getByTestId('shaders-button');
+    await button.click();
+    await page.getByTestId('shader-pack').click();
+    await expect(button).toHaveAttribute('data-state-on', 'true', { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await waitReady(page);
+
+    await page.keyboard.press('Control+KeyE');
+    await expect(page.getByTestId('export-render-realtime')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('export-render-high').click();
+    await expect(page.getByTestId('export-render-high')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-testid="export-duration"][data-state="ready"]')).toHaveText(/\d/, { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    // 选择留在工程里：命令不带 render 时照工程的来
+    const { taskId } = await command<{ taskId: string }>(page, 'exportTask.start', { preset: 'png-sequence', quality: 'draft' });
+    const task = await waitTask(page, taskId, 120_000);
+    expect(task.status, JSON.stringify(task.error)).toBe('done');
+    expect((task as Snapshot & { settings: { render: string } }).settings.render).toBe('high');
+  } finally { await app.close(); removeUserDataDir(dir); }
 });
