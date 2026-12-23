@@ -98,7 +98,7 @@ describe('T-ENG-SHADER-3 GLSL 转译', () => {
     expect(f).toContain('pow(c.r, 2.0)');
     expect(f).toContain('float k = 1.0;');
     expect(f).toContain('k += 2.0;');
-    expect(f).toContain('vec4(am_u_normal * 0.5 + 0.5, 1)');
+    expect(f).toContain('vec4(am_u_normal * 0.5 + 0.5, 1.0)');
     // DRAWBUFFERS 注释不必留在转译结果里（由调用方从预处理结果里读）
     expect(out).not.toContain('DRAWBUFFERS');
   });
