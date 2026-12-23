@@ -1015,6 +1015,7 @@
       "import": "导入结构…",
       "dropHint": "也可以把 .litematic、.schem、.nbt 拖到这里",
       "size": "{{x}} × {{y}} × {{z}}，{{count}} 个方块",
+      "unknown_other": "，{{count}} 个认不出",
       "needsVanilla": "原版结构来自游戏文件。添加原版素材后可以在这里选。",
       "loading": "正在读取结构列表…",
       "none": "还没有结构。导入一个，或者添加原版素材。",

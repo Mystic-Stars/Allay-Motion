@@ -12,6 +12,7 @@ export interface StructureEntry {
   name: string;
   size?: readonly [number, number, number];
   solid?: number;
+  unknown?: number;
 }
 
 export interface UserStructureView {
@@ -19,6 +20,7 @@ export interface UserStructureView {
   name: string;
   size: readonly [number, number, number];
   solid: number;
+  unknown?: number;
 }
 
 /** 原版结构 ID → 条目 */
@@ -31,7 +33,7 @@ export function vanillaEntry(id: string): StructureEntry {
 }
 
 export function userEntry(s: UserStructureView): StructureEntry {
-  return { id: s.id, group: 'user', sub: '', name: s.name, size: s.size, solid: s.solid };
+  return { id: s.id, group: 'user', sub: '', name: s.name, size: s.size, solid: s.solid, unknown: s.unknown ?? 0 };
 }
 
 export interface StructureGroupView {
