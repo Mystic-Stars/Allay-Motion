@@ -15,6 +15,11 @@ export const targetNames = (n: number) => [`colortex${n}`, aliases[n] ?? `colort
 export function colorIndex(name: string) {
   return /^colortex(?:1[0-5]|\d)$/.test(name) ? Number(name.slice(8)) : aliases.indexOf(name);
 }
+/** 包里写的 `vec4(0.0, 0.0, 0.0, 1.0)`；只写一个数时四个分量都用它 */
+export function clearColor(source: string | undefined): [number, number, number, number] | undefined {
+  const [, x, y = x, z = x, w = x] = source?.match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.map(Number) ?? [];
+  return x === undefined ? undefined : [x, y!, z!, w!];
+}
 const sourceOf = (p: Program) => [p.vertex, p.fragment, p.geometry, p.tessControl, p.tessEval, ...(p.compute ?? []).map((c) => c.source)].join('\n');
 export function outputs(pass: Program) { return pass.computeOnly ? [] : pass.targets.length ? pass.targets : [0]; }
 
@@ -164,24 +169,30 @@ export class Targets {
     const flipped = shadow ? this.shadowFlipped : this.flipped;
     if (!flipped.delete(i)) flipped.add(i);
   }
-  private saved?: { images: Map<number, Image[]>; flipped: number[] };
+  private saved?: { images: Map<Image, Image>; flipped: number[]; shadowFlipped: number[] };
   /** 记下跨帧的内容（Clear=false 的缓冲、图像和存储缓冲）。没有物体的那一遍会改它们，画完用 restore 换回来 */
   save() {
-    const images = this.saved?.images ?? new Map<number, Image[]>();
-    for (const [i, pair] of this.colors) {
-      if (!this.keeps(i)) continue;
-      let copies = images.get(i);
-      if (!copies) images.set(i, copies = pair.map((image) => this.dev.image(image.width, image.height, this.formatOf(i))));
-      pair.forEach((image, j) => this.copy(image, copies[j]!));
-    }
-    this.saved = { images, flipped: [...this.flipped] };
+    const images = this.saved?.images ?? new Map<Image, Image>();
+    const keep = (pair: Image[], format: string | undefined) => {
+      for (const image of pair) {
+        let copy = images.get(image);
+        if (!copy) images.set(image, copy = this.dev.image(image.width, image.height, format));
+        this.copy(image, copy);
+      }
+    };
+    for (const [i, pair] of this.colors) if (this.keeps(i)) keep(pair, this.formatOf(i));
+    for (const [i, pair] of this.shadowColors) if (this.keeps(i, true)) keep(pair, this.pack.constants[`shadowcolor${i}Format`]);
+    this.saved = { images, flipped: [...this.flipped], shadowFlipped: [...this.shadowFlipped] };
     this.storage?.save();
   }
   restore() {
-    if (!this.saved) return;
-    for (const [i, copies] of this.saved.images) this.colors.get(i)!.forEach((image, j) => { this.copy(copies[j]!, image); this.mip(image); });
-    this.flipped.clear();
-    for (const i of this.saved.flipped) this.flipped.add(i);
+    const { saved } = this;
+    if (!saved) return;
+    for (const [image, copy] of saved.images) { this.copy(copy, image); this.mip(image); }
+    for (const [now, then] of [[this.flipped, saved.flipped], [this.shadowFlipped, saved.shadowFlipped]] as const) {
+      now.clear();
+      for (const i of then) now.add(i);
+    }
     this.storage?.restore();
   }
   private copy(from: Image, to: Image) {
@@ -202,7 +213,7 @@ export class Targets {
     const { constants } = this.pack, names = targetNames(i);
     return constants[`${names[0]}Format`] ?? constants[`${names[1]}Format`] ?? 'RGBA8';
   }
-  private keeps(i: number) { return targetNames(i).some((name) => this.pack.constants[`${name}Clear`] === 'false'); }
+  private keeps(i: number, shadow = false) { return (shadow ? [`shadowcolor${i}`] : targetNames(i)).some((name) => this.pack.constants[`${name}Clear`] === 'false'); }
   mip(image: Image) {
     if (image.mip) {
       const gl = this.dev.gl;
@@ -226,12 +237,15 @@ export class Targets {
     for (const image of [...this.depth, ...this.shadow]) { this.dev.target([], image); gl.clear(gl.DEPTH_BUFFER_BIT); }
     this.dev.target([this.result]);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    for (const pair of this.shadowColors.values()) for (const image of pair) { this.dev.target([image]); this.dev.clear(image, [1, 1, 1, 1]); }
+    for (const [i, pair] of this.shadowColors) {
+      if (!fresh && this.keeps(i, true)) continue;
+      const color = clearColor(this.pack.constants[`shadowcolor${i}ClearColor`]) ?? [1, 1, 1, 1];
+      for (const image of pair) { this.dev.target([image]); this.dev.clear(image, color); }
+    }
     for (const [i, pair] of this.colors) {
       if (!fresh && this.keeps(i)) continue;
-      const clear = this.pack.constants[`colortex${i}ClearColor`]?.match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.slice(1).map(Number);
-      const c = clear?.length ? clear : i === 1 ? [1] : !i && background ? [...background, 1] : [0];
-      for (const image of pair) { this.dev.target([image]); this.dev.clear(image, [c[0]!, c[1] ?? c[0]!, c[2] ?? c[0]!, c[3] ?? c[0]!]); this.mip(image); }
+      const color = clearColor(this.pack.constants[`colortex${i}ClearColor`]) ?? (i === 1 ? [1, 1, 1, 1] : !i && background ? [background[0]!, background[1]!, background[2]!, 1] : [0, 0, 0, 0]);
+      for (const image of pair) { this.dev.target([image]); this.dev.clear(image, color); this.mip(image); }
     }
     const light = new Uint8Array(16 * 16 * 4);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
