@@ -219,22 +219,22 @@ describe('T-ENG-COMP-12 显存：按这一轮画到的合成算，不够时腾�
   const UHD = { width: 3840, height: 2160, fps: 30 };
   const stagePixels = 7680 * 4320;
 
-  it('4K：两个舞台大小的合成能同时画，三个报错；轮流画时腾挪，结果与之前渲染过什么无关', () => {
+  it('4K：三个舞台大小的合成能同时画，四个报错；轮流画时腾挪，结果与之前渲染过什么无关', () => {
     const { api, root, compositor, calls } = setup(UHD);
-    const cs = [api.create(), api.create(), api.create()];
+    const cs = [api.create(), api.create(), api.create(), api.create()];
     for (const c of cs) root.add(c.object);
     expect(() => compositor.render(root, 0)).toThrow(expect.objectContaining({ code: 'composition-memory' }));
     expect(compositor.allocatedPixels).toBeLessThanOrEqual(COMPOSITION_LIMITS.maxPixels);
-    // 任意两个：每一轮都成功，缓冲尺寸是满分辨率
-    for (const [i, j] of [[0, 1], [1, 2], [2, 0], [0, 1]] as const) {
-      cs.forEach((c, k) => (c.object.visible = k === i || k === j));
+    // 任意三个：每一轮都成功，缓冲尺寸是满分辨率
+    for (const off of [3, 0, 1, 2, 3]) {
+      cs.forEach((c, k) => (c.object.visible = k !== off));
       expect(() => compositor.render(root, 0)).not.toThrow();
       expect(compositor.allocatedPixels).toBeLessThanOrEqual(COMPOSITION_LIMITS.maxPixels);
-      const last = calls.slice(-2).map((c) => c.target!);
+      const last = calls.slice(-3).map((c) => c.target!);
       for (const t of last) expect([t.width, t.height]).toEqual([7680, 4320]);
     }
-    expect(compositor.allocatedPixels).toBe(2 * stagePixels);
-    // 三个同时：不论之前分配了什么，都报错
+    expect(compositor.allocatedPixels).toBe(3 * stagePixels);
+    // 四个同时：不论之前分配了什么，都报错
     for (const c of cs) c.object.visible = true;
     expect(() => compositor.render(root, 0)).toThrow(expect.objectContaining({ code: 'composition-memory' }));
   });
@@ -452,6 +452,7 @@ it('T-ANIM-61 同尺寸高级混合共用一张背景，计入像素限制，切
   compositor.render(root, 1);
   expect(compositor.allocatedPixels).toBe(2 * pixels);
   a.setBlend('difference');
+  root.add(api.create().object);
   target.size = { width: 3840, height: 2160 };
   expect(() => compositor.render(root, 0)).toThrow(CompositionError);
   compositor.dispose();
