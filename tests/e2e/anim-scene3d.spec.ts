@@ -290,7 +290,7 @@ test('T-ANIM-3D-11 布置灯光、画面开关、对焦目标、曝光关键帧�
     // 微粒的形状和拖长
     const group = async () => (await doc(page)).layers.find((l) => l.id === scene)!;
     const motes = async () => { const g = await group(); return g.type === 'group' ? g.look?.motes : undefined; };
-    await page.getByTestId('anim-look-shape').getByText('Square').click();
+    await page.getByTestId('anim-look-shape').getByText(/^(方块|Square)$/).click();
     await expect.poll(async () => (await motes())?.shape).toBe('square');
     await expect(page.getByTestId('anim-look-driftX')).toBeVisible();
     await expect(page.getByTestId('anim-look-stretch')).toBeVisible();
