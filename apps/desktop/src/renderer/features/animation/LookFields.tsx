@@ -4,10 +4,10 @@ import { BooleanField, ColorField, EnumField, ScrubNumberField } from '@allay/ui
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { Button } from '@allay/ui/components/button';
 import { Switch } from '@allay/ui/components/switch';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { focusTargets, SCENE_PRESETS } from '../../../shared/animation/scene3d';
-import { SceneLookSchema, type AnimationDoc, type Layer, type SceneLook } from '../../../shared/animation/schema';
+import { MAX_MOTES, SceneLookSchema, type AnimationDoc, type Layer, type SceneLook } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { patchLayer, Row } from './InspectorFields';
 
@@ -23,7 +23,7 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
   const toggle = (part: Part, on: boolean) => {
     if (!look) return;
     const { [part]: _off, ...rest } = look;
-    save(on ? SceneLookSchema.parse({ ...rest, [part]: {} }) : rest);
+    save(on ? SceneLookSchema.parse({ ...rest, [part]: part === 'motes' ? { near: 200 } : {} }) : rest);
   };
   const patch = <K extends Part>(part: K, fields: Partial<NonNullable<SceneLook[K]>>) => {
     if (look?.[part]) save({ ...look, [part]: { ...look[part], ...fields } });
@@ -48,6 +48,7 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
   );
   const sky = look?.sky;
   const fog = look?.fog;
+  const motesDrift = look?.motes?.drift ?? { x: 0, y: 0, z: 0 };
   const second = !!sky && (sky.topTo !== undefined || sky.horizonTo !== undefined || sky.groundTo !== undefined);
 
   return (
@@ -160,10 +161,18 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
           ))}
           {part('motes', look.motes && (
             <>
-              {number('count', look.motes.count, { min: 1, max: 600, step: 1 }, (count) => patch('motes', { count: Math.round(count) }))}
+              {number('count', look.motes.count, { min: 1, max: MAX_MOTES, step: 1 }, (count) => patch('motes', { count: Math.round(count) }))}
               {number('size', look.motes.size, { min: 0.1, max: 200, step: 0.1 }, (size) => patch('motes', { size }))}
               {number('spread', look.motes.spread, { min: 10, max: 100_000, step: 20 }, (spread) => patch('motes', { spread }))}
               {color('color', look.motes.color, (v) => patch('motes', { color: v }))}
+              <Row label={label('shape')}>
+                <EnumField value={look.motes.shape} label={label('shape')} testId="anim-look-shape" options={(['round', 'square'] as const).map((v) => ({ value: v, label: label(`shapes.${v}`) }))} onChange={(v) => patch('motes', { shape: v === 'square' ? 'square' : 'round' })} />
+              </Row>
+              {(['x', 'y', 'z'] as const).map((axis) => (
+                <Fragment key={axis}>{number(`drift${axis.toUpperCase()}`, motesDrift[axis], { min: -10_000, max: 10_000, step: 10 }, (v) => patch('motes', { drift: { ...motesDrift, [axis]: v } }))}</Fragment>
+              ))}
+              {number('stretch', look.motes.stretch, { min: 0, max: 2, step: 0.005 }, (stretch) => patch('motes', { stretch }))}
+              {number('nearFade', look.motes.near, { min: 0, max: 100_000, step: 10 }, (near) => patch('motes', { near }))}
             </>
           ))}
           {part('ao', look.ao && number('aoRadius', look.ao.radius, { min: 1, max: 10_000, step: 1 }, (radius) => patch('ao', { radius })))}

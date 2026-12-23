@@ -287,10 +287,18 @@ test('T-ANIM-3D-11 布置灯光、画面开关、对焦目标、曝光关键帧�
     // 天空铺满画面
     expect((await page.evaluate(() => window.__allayTest!.previewPixel(0, 0.05, 0.05)))[3]).toBe(255);
 
+    // 微粒的形状和拖长
+    const group = async () => (await doc(page)).layers.find((l) => l.id === scene)!;
+    const motes = async () => { const g = await group(); return g.type === 'group' ? g.look?.motes : undefined; };
+    await page.getByTestId('anim-look-shape').getByText('Square').click();
+    await expect.poll(async () => (await motes())?.shape).toBe('square');
+    await expect(page.getByTestId('anim-look-driftX')).toBeVisible();
+    await expect(page.getByTestId('anim-look-stretch')).toBeVisible();
+    await expect(page.getByTestId('anim-look-nearFade')).toBeVisible();
+
     // 对焦目标、关掉微粒
     await page.getByTestId('anim-look-target').getByText('Box').click();
     await page.getByTestId('anim-look-motes').click();
-    const group = async () => (await doc(page)).layers.find((l) => l.id === scene)!;
     await expect.poll(async () => { const g = await group(); return g.type === 'group' && [g.look?.focus?.target, g.look?.motes]; }).toEqual([box, undefined]);
 
     // 遮蔽、亮边、高光、太阳一侧的颜色：预设里是开的，逐个关掉，撤销一次回来一个
