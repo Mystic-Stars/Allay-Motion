@@ -62,6 +62,7 @@ import { SkinPaintPanel } from './SkinPaintPanel';
 import { useSkinPaint } from './skinPaint';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
+import { ModelFields } from './ModelFields';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields } from './CompositionFields';
 import { MaskSection } from './MaskSection';
@@ -395,6 +396,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
         </>
       )}
       {r.type === 'structure' && <StructureFields resolved={r} field={field} bind={bind} />}
+      {r.type === 'model' && layer.type === 'model' && <ModelFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'light' && layer.type === 'light' && <LightFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
         <SkinField value={r.skin} onChange={(v) => field('skin', v)} label={t('anim.props.skin')} testId="anim-player-skin" />
@@ -446,7 +448,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       )}
       {r.type === 'shape' && layer.type === 'shape' && <FreeShapeFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'image' && layer.type === 'image' && <ImageFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
-      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && r.type !== 'structure' && r.type !== 'light' && !inScene && (
+      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && r.type !== 'structure' && r.type !== 'model' && r.type !== 'light' && !inScene && (
         <Row label={t('anim.props.blend')}>
           <EnumField
             value={(layer as { blend?: string }).blend ?? 'normal'}

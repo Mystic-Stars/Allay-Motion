@@ -208,6 +208,15 @@ const api = {
     rename: invoke(IPC.skins.rename),
     onChanged: subscribe<[string]>(IPC.skins.changed),
   },
+  models: {
+    import: invoke(IPC.models.import),
+    replace: invoke(IPC.models.replace),
+    list: invoke(IPC.models.list),
+    read: invoke(IPC.models.read),
+    remove: invoke(IPC.models.remove),
+    rename: invoke(IPC.models.rename),
+    onChanged: subscribe<[string]>(IPC.models.changed),
+  },
   codeWindow: {
     open: invoke(IPC.codeWindow.open),
     close: invoke(IPC.codeWindow.close),
