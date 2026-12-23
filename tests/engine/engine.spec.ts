@@ -242,11 +242,11 @@ test('T-ENG-SHADER-11 透明导出留下越出轮廓的光、不带天空；高�
   for (const frame of [result.realtime, result.high]) {
     // 光的颜色照包写的（红最亮、没有蓝），alpha 是最亮的通道
     expect(frame.glow[0]).toBe(255);
-    expect(frame.glow[1]).toBeGreaterThan(60);
-    expect(frame.glow[1]).toBeLessThan(220);
     expect(frame.glow[2]).toBeLessThan(10);
-    expect(frame.glow[3]).toBeGreaterThan(40);
-    expect(frame.glow[3]).toBeLessThan(250);
+    // 叠在黑底上等于包画的 (0.3, 0.15, 0)，容许 0.004（线性）的下限带来的差
+    const [red, green] = [0, 1].map((i) => frame.glow[i]! * frame.glow[3]! / 255);
+    expect(Math.abs(red! - 76)).toBeLessThan(5);
+    expect(Math.abs(green! - 38)).toBeLessThan(5);
     expect(frame.empty).toEqual([0, 0, 0, 0]);
     expect(frame.solid[3]).toBe(255);
   }
