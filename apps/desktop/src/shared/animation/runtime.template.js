@@ -754,7 +754,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       }
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
   }
   async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
