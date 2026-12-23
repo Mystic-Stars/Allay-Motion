@@ -4,7 +4,8 @@ import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parsePackFormatRange, parsePackMeta, readPngHeader, type PackFormatRange, type ResourceLayer } from '@allay/assets';
 import { scanDirectory } from './directory';
-import { openZip, type ZipArchive } from './zip';
+import { inspectPack, rebase, type PackContents, type PackSource } from './pack-contents';
+import { openZip } from './zip';
 
 export const BUILTIN_LAYER_ID = 'builtin';
 
@@ -24,16 +25,11 @@ export interface ClosableLayer extends ResourceLayer {
   remoteObject?(path: string): Promise<{ hash: string; size: number } | null>;
   /** 资源包：pack.mcmeta 声明的格式范围（docs/03-assets.md 3.12）；没写时为 null */
   formats?: PackFormatRange | null;
+  /** 资源包：里面装的是什么（添加时不是资源包的不收） */
+  contents?: PackContents;
 }
 
-interface Source {
-  has(path: string): boolean;
-  read(path: string): Promise<Uint8Array | null>;
-  list(prefix: string): string[];
-  warnings: readonly string[];
-}
-
-async function packInfo(src: Source): Promise<Pick<ClosableLayer, 'description' | 'packFormat' | 'icon' | 'legacyFormat' | 'formats'>> {
+async function packInfo(src: PackSource): Promise<Pick<ClosableLayer, 'description' | 'packFormat' | 'icon' | 'legacyFormat' | 'formats'>> {
   const out: Pick<ClosableLayer, 'description' | 'packFormat' | 'icon' | 'legacyFormat' | 'formats'> = {};
   const meta = src.has('pack.mcmeta') ? await src.read('pack.mcmeta').catch(() => null) : null;
   if (meta) {
@@ -75,7 +71,9 @@ export async function openBuiltinLayer(root: string): Promise<ClosableLayer> {
 /** 文件夹形式的资源包。只记路径；窗口重新获得焦点时由调用方重新打开（重扫） */
 export async function openFolderPack(root: string, id: string): Promise<ClosableLayer> {
   const dir = await scanDirectory(root);
-  const info = await packInfo(dir);
+  const contents = inspectPack(dir);
+  const src = rebase(dir, contents.root);
+  const info = await packInfo(src);
   return {
     id,
     kind: 'pack',
@@ -83,27 +81,12 @@ export async function openFolderPack(root: string, id: string): Promise<Closable
     enabled: true,
     revision: dir.revision,
     warnings: dir.warnings,
+    contents,
     ...info,
-    has: dir.has,
-    read: dir.read,
-    list: dir.list,
+    has: src.has,
+    read: src.read,
+    list: src.list,
     close: () => undefined,
-  };
-}
-
-function zipLayer(zip: ZipArchive, id: string, name: string, revision: string, info: Awaited<ReturnType<typeof packInfo>>): ClosableLayer {
-  return {
-    id,
-    kind: 'pack',
-    name,
-    enabled: true,
-    revision,
-    warnings: zip.warnings,
-    ...info,
-    has: zip.has,
-    read: zip.read,
-    list: zip.list,
-    close: zip.close,
   };
 }
 
@@ -115,8 +98,23 @@ export async function openZipPack(file: string, id: string, displayName?: string
   const zip = await openZip(file);
   try {
     const st = await stat(file);
-    const info = await packInfo(zip);
-    return zipLayer(zip, id, displayName ?? basename(file).replace(/\.zip$/i, ''), `${st.size}:${Math.round(st.mtimeMs)}`, info);
+    const contents = inspectPack(zip);
+    const src = rebase(zip, contents.root);
+    const info = await packInfo(src);
+    return {
+      id,
+      kind: 'pack',
+      name: displayName ?? basename(file).replace(/\.zip$/i, ''),
+      enabled: true,
+      revision: `${st.size}:${Math.round(st.mtimeMs)}`,
+      warnings: zip.warnings,
+      contents,
+      ...info,
+      has: src.has,
+      read: src.read,
+      list: src.list,
+      close: zip.close,
+    };
   } catch (err) {
     zip.close();
     throw err;

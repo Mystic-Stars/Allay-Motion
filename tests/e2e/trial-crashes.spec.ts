@@ -64,7 +64,7 @@ test('缺陷 3：文件菜单里悬停“最近的工程”（还没有最近的
   await page.evaluate(() => window.__allayTest!.setParams({ cols: 20 }));
   await page.getByTestId('project-menu').click();
   await page.getByTestId('project-new').click();
-  await page.getByTestId('confirm-ok').click();
+  await page.getByTestId('confirm-discard').click();
   await page.waitForFunction(() => window.__allayTest!.project().params.cols !== 20);
   await expectAlive(page);
   expect(errors).toEqual([]);

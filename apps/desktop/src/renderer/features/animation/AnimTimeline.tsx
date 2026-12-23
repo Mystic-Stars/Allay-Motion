@@ -163,7 +163,7 @@ export function AnimTimeline() {
     const move = (ev: PointerEvent) => seekEditTime(timeAt(ev.clientX));
     const up = () => {
     };
-    trackPointer(e, { move, up });
+    trackPointer(e, { move, up }, { live: true });
   };
 
   // ---- 框选（在轨道的空白处拖） ----
@@ -208,7 +208,7 @@ export function AnimTimeline() {
       }
       useAnimationUi.getState().selectKeys(hits, additive ? 'add' : 'replace');
     };
-    trackPointer(e, { move, up });
+    trackPointer(e, { move, up }, { live: true });
   };
 
   // ---- 拖动关键帧（整组） ----
@@ -686,7 +686,7 @@ export function AnimTimeline() {
                     const bar = e.currentTarget.parentElement!.getBoundingClientRect();
                     const x0 = e.clientX;
                     const v0 = zoom;
-                    trackPointer(e, { move: (ev) => useAnimationUi.getState().setZoom(panBy(v0, duration, ((ev.clientX - x0) / bar.width) * duration)), up: () => undefined });
+                    trackPointer(e, { move: (ev) => useAnimationUi.getState().setZoom(panBy(v0, duration, ((ev.clientX - x0) / bar.width) * duration)), up: () => undefined }, { live: true });
                   }}
                 />
               </div>

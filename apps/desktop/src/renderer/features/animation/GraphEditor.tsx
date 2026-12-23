@@ -302,7 +302,7 @@ export function GraphEditor() {
       }
       useAnimationUi.getState().selectKeys(hits, additive ? 'add' : 'replace');
     };
-    trackPointer(e, { move, up });
+    trackPointer(e, { move, up }, { live: true });
   };
 
   const path = (c: Curve) => {

@@ -90,7 +90,7 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
     expect(Math.abs(((c >>> 20) & 1023) - 767)).toBeLessThan(6);
     // 阴影遍的输入不变时沿用上一遍的，读帧号的每遍重画
     for (const counted of [false, true]) {
-      expect(send({ type: 'load', seq: 15, data: shadowReuseFixture(counted), options: {}, width: SIZE, height: SIZE, images: [] })).toMatchObject({ type: 'ready' });
+      expect(change(shadowReuseFixture(counted), 15)).toMatchObject({ type: 'ready' });
       const reused = send(frame(16));
       if (reused?.type !== 'pixels') throw new Error(JSON.stringify(reused));
       const v = new Uint32Array(reused.data.buffer, reused.data.byteOffset)[32 * SIZE + 32]!;

@@ -41,6 +41,8 @@ const MALFORMED: Record<string, unknown[][]> = {
     [{ color: '#000000', symbolColor: '#FFFFFF', height: 999 }],
     ['#000000', '#FFFFFF'],
   ],
+  'window.setUnsaved': [[], [1], ['true'], [null], [true, 'extra']],
+  'window.closeAnswer': [[], [true], ['quit'], ['close', 'extra']],
   'window.reload': [[1], [{ url: 'https://example.com' }], ['app://renderer/index.html']],
   'files.pickImage': [[1], [{ defaultPath: 'C:\\Windows' }], ['C:\\']],
   'files.read': [
@@ -283,6 +285,17 @@ const MALFORMED: Record<string, unknown[][]> = {
   ],
   'project.saveAs': [[], [null], [{ name: '' }], [{ name: 'x', path: 'C:\\x.allay' }]],
   'project.recents': [[1], ['x']],
+  // 崩溃恢复：不收路径，句柄要是签发过的
+  'project.writeRecovery': [
+    [],
+    [null],
+    ['C:\\x.allay', null],
+    ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', null],
+    [null, { name: 'x', path: 'C:\\x.allay' }],
+  ],
+  'project.recoveryInfo': [[1], ['C:\\x.allay']],
+  'project.restoreRecovery': [[1], ['C:\\x.allay']],
+  'project.discardRecovery': [[1], ['C:\\x.allay']],
   // 主进程到界面的命令通道（MD-b）：界面只能交回格式对的结果
   'host.commandResult': [
     [],
