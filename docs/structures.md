@@ -129,7 +129,7 @@ interface StructureData {
 |---|---|
 | `DataVersion` | 整数（26.1.2 的文件是 4790） |
 | `size` | 3 个整数的列表 X、Y、Z |
-| `palette` | 复合标签列表：`Name`（字符串）、可选的 `Properties`（键值都是字符串） |
+| `palette` | 复合标签列表：`Name`（字符串）、可选的 `Properties`（键值都是字符串）。26.4 起的键是 `id`、`properties`；两种都认，看内容不看版本。认不出的项当空气，格数记进 `stats.unknown` 和 `warnings`，选择器里标出来 |
 | `palettes` | 有的结构（沉船）没有 `palette`，而是若干套调色板的列表；放置时游戏随机挑一套。**我们固定取第 0 套**，并在 `warnings` 里写“有 N 套调色板，用了第 1 套”。以后可以加一个选项让模板挑 |
 | `blocks` | 复合标签列表：`pos`（3 个整数）、`state`（调色板下标）、可选的 `nbt`（方块实体） |
 | `entities` | 丢掉 |
@@ -645,6 +645,8 @@ H-STR-0（范围 A 还是 B）已由主控于 2026-11-30 定为 **B**（13 节�
 | T-STR-NBT-2 | 截断的文件、声明长度超过剩余字节的列表和数组、嵌套 65 层、未知标签号 | 抛 `NbtError`，不卡死、不分配超大内存 |
 | T-STR-NBT-3 | gzip 炸弹（压缩 1 MB → 解压超过 256 MB） | 主进程按 `maxOutputLength` 拒绝 |
 | T-STR-VAN-1 | 夹具 `.nbt`：稀疏 `blocks`、带属性的调色板、`palettes` 多套、jigsaw（`final_state` 为空气和为石头各一个）、`structure_void`、`structure_block` | 稠密数组和预期表一致；隐藏方块换成空气、jigsaw 换成 `final_state`；`warnings` 列出各自的数量 |
+| T-STR-VAN-2 | 同一个夹具分别用旧键（`Name`、`Properties`）和 26.4 的新键（`id`、`properties`）写 | 解析结果相同；拼装处理器的三种写法结果也相同 |
+| T-STR-VAN-3 | 调色板里有认不出的项 | 当空气，`stats.unknown` 是格数，第一条警告写明 |
 | T-STR-LIT-1 | 夹具 `.litematic`：两个区域，一个 `Size` 为负、一个与它重叠 | 合并后的尺寸、每格方块与预期一致；重叠处后者胜出并有警告 |
 | T-STR-LIT-2 | 同一份方块数据，按“紧密打包”和“不跨 long”各写一份，位数取 2、3、5、7、16 | 都读对；数组长度两种都不对时拒绝 |
 | T-STR-SCH-1 | 夹具 `.schem` v2（根直接是字段）和 v3（根下套 `Schematic`、方块在 `Blocks` 里），调色板值不连续、变长整数跨 2–3 字节、`Width` 大于 32767 的无符号短整数 | 都读对；项数不等于体积时拒绝 |
