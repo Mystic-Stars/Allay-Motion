@@ -123,8 +123,8 @@ async function startWithTemplate(): Promise<void> {
 export function StartPage() {
   const { t } = useTranslation();
   const launch = useUiStore((s) => s.startPage === 'launch');
-  // 初始模板装好之前先不让点：装它会换掉工程
-  const ready = useProjectStore((s) => s.template !== null);
+  // 启动时初始模板装好之前先不让点：装它会换掉工程。之后打开的这一页随时能点（可能一个能用的模板都没有），离开它总是可以
+  const ready = useProjectStore((s) => s.template !== null) || !launch;
   const [creating, setCreating] = useState(false);
   const first = useRef<HTMLButtonElement>(null);
   const newAnimation = useRef<HTMLButtonElement>(null);
@@ -161,7 +161,7 @@ export function StartPage() {
       <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-6 pt-6 pb-10">
         <header className="flex h-control items-center justify-between">
           <h1 className="text-lg font-semibold text-foreground">{t('start.title')}</h1>
-          <Button variant="ghost" size="sm" disabled={!ready} onClick={closeStartPage} data-testid="start-close">
+          <Button variant="ghost" size="sm" onClick={closeStartPage} data-testid="start-close">
             {!launch && <ArrowLeft size={ICON.sm} />}
             {t(launch ? 'start.skip' : 'start.back')}
           </Button>
