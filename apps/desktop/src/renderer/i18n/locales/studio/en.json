@@ -588,7 +588,8 @@
       "zoomFit": "Show whole clip",
       "zoomHint": "Zoom in (Ctrl + wheel zooms at the pointer, Shift + wheel scrolls sideways)",
       "scroll": "Scroll the timeline",
-      "workArea": "Work area: the preview loops within this range (export is not affected)"
+      "workArea": "Work area: the preview loops within this range (export is not affected)",
+      "barHint": "Drag to move the layer and its keyframes. Hold Ctrl to move only when it is visible."
     },
     "code": {
       "title": "Animation code",

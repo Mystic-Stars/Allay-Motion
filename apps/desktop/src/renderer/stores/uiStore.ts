@@ -52,6 +52,8 @@ interface UiState {
   setTheme(theme: Theme): void;
   update(patch: Omit<UiSettingsPatch, 'layout' | 'editor'>): void;
   setPanel(side: Side, state: PanelState): void;
+  /** 动画时间轴的高度（像素） */
+  setTimelineHeight(height: number): void;
   setEditor(patch: Partial<Omit<EditorPrefs, 'groups' | 'recent'>>): void;
   /** 记下全局光影设定（跨重启保持，null 是不用光影）。拖滑块时会连续变，合并后再写 */
   setShader(shader: UiSettings['shader']): void;
@@ -96,6 +98,17 @@ function persist(patch: UiSettingsPatch): void {
   });
 }
 
+/** 拖动分栏、时间轴高度时会连续触发，合并后再写 */
+function saveLayout(patch: NonNullable<UiSettingsPatch['layout']>): void {
+  pendingLayout = { ...pendingLayout, ...patch };
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(() => {
+    const layout = pendingLayout;
+    pendingLayout = {};
+    persist({ layout });
+  }, SAVE_DELAY);
+}
+
 /** 编辑器偏好会连续变（最近使用、折叠），合并后再写 */
 function persistEditor(patch: NonNullable<UiSettingsPatch['editor']>): void {
   pendingEditor = { ...pendingEditor, ...patch };
@@ -137,14 +150,13 @@ export const useUiStore = create<UiState>((set, get) => ({
     const prev = current.layout[side];
     if (prev.size === state.size && prev.collapsed === state.collapsed) return;
     set({ settings: { ...current, layout: { ...current.layout, [side]: state } } });
-    // 拖动分栏时会连续触发，合并后再写
-    pendingLayout = { ...pendingLayout, [side]: state };
-    clearTimeout(layoutTimer);
-    layoutTimer = setTimeout(() => {
-      const layout = pendingLayout;
-      pendingLayout = {};
-      persist({ layout });
-    }, SAVE_DELAY);
+    saveLayout({ [side]: state });
+  },
+  setTimelineHeight: (timeline) => {
+    const current = get().settings;
+    if (current.layout.timeline === timeline) return;
+    set({ settings: { ...current, layout: { ...current.layout, timeline } } });
+    saveLayout({ timeline });
   },
   setEditor: (patch) => {
     const current = get().settings;

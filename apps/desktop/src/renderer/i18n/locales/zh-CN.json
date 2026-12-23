@@ -202,7 +202,9 @@
     "resetAllShort": "全部重置"
   },
   "layout": {
-    "resizeHandle": "拖动调整宽度"
+    "resizeHandle": "拖动调整宽度",
+    "timelineHandle": "调整时间轴高度",
+    "timelineHandleHint": "拖动调整高度，双击恢复"
   },
   "export": {
     "title": "导出",

@@ -203,7 +203,9 @@
     "resetAllShort": "Reset all"
   },
   "layout": {
-    "resizeHandle": "Drag to resize"
+    "resizeHandle": "Drag to resize",
+    "timelineHandle": "Resize timeline",
+    "timelineHandleHint": "Drag to resize, double-click to reset"
   },
   "export": {
     "title": "Export",
