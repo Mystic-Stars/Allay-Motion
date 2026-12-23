@@ -36,10 +36,17 @@ describe('T-MDL-5 模型库', () => {
     expect(ModelListSchema.parse(await store.list())).toEqual([robot]);
     expect(JSON.parse(new TextDecoder().decode((await store.read(robot.id))!))).toEqual(robotModel());
 
+    // 说好退出时删的：没退出就还在，再说一次换掉上一次的名单
+    const spare = await imported(store, await save('spare.bbmodel', referenceModel()));
+    store.removeOnQuit([robot.id]);
+    store.removeOnQuit([spare.id]);
+    expect(await store.list()).toHaveLength(2);
+    await store.close();
+    expect(await store.list()).toEqual([robot]);
     const next = await store.replaceFile(robot.id, await save('v2.bbmodel', referenceModel()));
     expect(next).toMatchObject({ ok: true, model: { id: robot.id, name: 'robot', importedAt: robot.importedAt, bones: 2 } });
     expect(JSON.parse(new TextDecoder().decode((await store.read(robot.id))!))).toEqual(referenceModel());
-    expect(changed.mock.calls).toEqual([[[robot.id]], [[robot.id]]]);
+    expect(changed.mock.calls.flat(2)).toEqual([robot.id, spare.id, spare.id, robot.id]);
     // 不留下临时文件夹
     expect(await readdir(join(dir, 'models'))).toEqual([robot.id]);
   });

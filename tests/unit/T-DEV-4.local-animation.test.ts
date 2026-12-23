@@ -336,18 +336,40 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(await save()).toEqual({ saved: false, unsaved: false });
   });
 
+  it('用户迟迟不选保存位置时先答复还在等，不当成失败；选好以后再问就有结果', async () => {
+    open();
+    await grant();
+    let finish = (_: Awaited<ReturnType<typeof saveProject>>) => {};
+    vi.mocked(saveProject).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    vi.useFakeTimers();
+    try {
+      const first = save();
+      await vi.advanceTimersByTimeAsync(46_000);
+      expect(await first).toEqual({ error: 'waiting' });
+    } finally {
+      vi.useRealTimers();
+    }
+    const again = save();
+    finish({ handle: randomUUID(), current: true });
+    expect(await again).toMatchObject({ saved: true });
+    expect(saveProject).toHaveBeenCalledOnce();
+  });
+
   it('保存期间拒绝写入、新建和第二次保存；用户改过的仍是未保存，也不把用户原来的文件当成客户端选过的', async () => {
     open('Local', {}, randomUUID());
     await grant();
     let finish = (_: Awaited<ReturnType<typeof saveProject>>) => {};
     vi.mocked(saveProject).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const first = save();
-    expect(await edit([rect])).toEqual({ error: 'busy' });
-    expect(await create()).toEqual({ error: 'busy' });
-    expect(await save()).toEqual({ error: 'busy' });
+    expect(await edit([rect])).toEqual({ error: 'waiting' });
+    expect(await create()).toEqual({ error: 'waiting' });
+    // 再调用一次是接着等同一次，不另弹窗口
+    const again = save();
     await dispatch('animAddLayer', { type: 'ellipse' });
     finish({ handle: randomUUID(), current: false });
     expect(await first).toEqual({ saved: true, unsaved: true });
+    expect(await again).toEqual({ saved: true, unsaved: true });
+    expect(saveProject).toHaveBeenCalledOnce();
     vi.mocked(saveProject).mockResolvedValue(null);
     await save();
     expect(vi.mocked(saveProject)).toHaveBeenLastCalledWith(true, connection);

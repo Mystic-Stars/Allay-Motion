@@ -13,7 +13,7 @@ import { line, withoutOuter, type Pixel } from '../../../shared/animation/skin-p
 import { EditorServicesProvider } from '../params/editorServices';
 import { Group, Row } from './InspectorFields';
 import { trackPointer } from './pointer';
-import { addToModel, beginStroke, cancelPaint, editSelected, endStroke, finishPaint, paintPixels, patchPaint, redoStroke, removeSelected, undoStroke, usePaintSession, type EditedImage, type PaintState, type PaintTool } from './paintSession';
+import { addToModel, beginStroke, editSelected, endStroke, finishPaint, leavePaint, paintPixels, patchPaint, redoStroke, removeSelected, undoStroke, usePaintSession, type EditedImage, type PaintState, type PaintTool } from './paintSession';
 
 const SHAPE_TOOLS: { tool: PaintTool; icon: typeof PaintBrush }[] = [
   { tool: 'select', icon: Cursor },
@@ -236,7 +236,7 @@ export function PaintPanel() {
         </ScrollArea>
         <div className="flex shrink-0 items-center gap-2 border-t border-border p-3.5">
           <span className="min-w-0 flex-1 text-xs text-fg-subtle">{t(`${words}.saveHint`)}</span>
-          <Button variant="ghost" disabled={session.saving} onClick={cancelPaint} data-testid="skin-paint-cancel">
+          <Button variant="ghost" disabled={session.saving} onClick={() => void leavePaint()} data-testid="skin-paint-cancel">
             {t('anim.menu.cancel')}
           </Button>
           <Button disabled={session.saving} onClick={() => void finishPaint()} data-testid="skin-paint-done">
