@@ -4,6 +4,7 @@ import { app, clipboard, dialog, session, shell, BrowserWindow } from 'electron'
 import { broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
 import { UserVideoStore } from './resources/videos';
 import { UserSkinStore } from './resources/skins';
+import { UserTextureStore } from './resources/user-textures';
 import { IPC } from '../shared/ipc-channels';
 import { prefetchSoundEvents } from '../shared/template-sounds';
 import { handleAppProtocol, registerAppScheme } from './app-protocol';
@@ -386,6 +387,7 @@ if (!app.requestSingleInstanceLock()) {
       resources,
       fonts,
       skins,
+      textures: new UserTextureStore(userData),
       videos,
       structures,
       embeddedUnifont,

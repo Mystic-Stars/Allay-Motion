@@ -6,6 +6,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ACTIONS, ARMOR, AXES, BEND_OF, CREATURES, GRIP_PARTS, isHumanoid, isResting, JOINTS, ROLES, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
 import { trigger } from '../../app/registry';
+import { TextureRow } from './TextureRow';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { Group, jointName, patchLayer, Row } from './InspectorFields';
 
@@ -120,6 +121,7 @@ export function GearFields({ layer, track }: { layer: Role; track(prop: typeof R
         {item && !fox && open && GRIP_PARTS.map((part) => track(`${hand}${part}`))}
         </Fragment>;
       })}
+      <TextureRow layer={layer} />
       {!fox && (['head', 'chest', 'legs', 'feet'] as const).map((slot) => {
         const piece = armor[slot];
         const value = typeof piece === 'object' ? ('item' in piece ? 'item' : piece.material) : piece ?? 'none';

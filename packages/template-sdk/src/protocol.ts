@@ -154,18 +154,20 @@ export type ContentBounds = z.infer<typeof ContentBoundsSchema>;
 
 // ---- 在画面上画贴图（packages/engine/src/paint.ts），只在宿主和预览引擎之间用 ----
 const PaintLayerId = z.string().min(1).max(100);
-export const LivePaintSchema = z
-  .strictObject({
-    /** 第一个是正在编辑的图层；其余的跟着一起换 */
-    layers: z.array(PaintLayerId).min(1).max(256),
-    /** 编辑时把角色转一个角度看（度），不影响动画 */
-    yaw: z.number().min(-360).max(360),
-    width: z.number().int().min(1).max(4096),
-    height: z.number().int().min(1).max(4096),
-    /** 直通 alpha 的 RGBA8，第一行是顶部 */
-    pixels: z.instanceof(Uint8Array),
-  })
+const paintSize = z.number().int().min(1).max(4096);
+/** 一张能画的贴图：id 是玩家的皮肤（skin）或贴图的资源 ID；像素是直通 alpha 的 RGBA8，第一行是顶部 */
+const PaintImageSchema = z
+  .strictObject({ id: z.string().min(1).max(256), width: paintSize, height: paintSize, pixels: z.instanceof(Uint8Array) })
   .refine((p) => p.pixels.length === p.width * p.height * 4, 'pixels do not match the size');
+export type PaintImage = z.infer<typeof PaintImageSchema>;
+export const LivePaintSchema = z.strictObject({
+  /** 第一个是正在编辑的图层；其余的跟着一起换 */
+  layers: z.array(PaintLayerId).min(1).max(256),
+  /** 编辑时把对象转一个角度看（度），不影响动画：先绕竖轴 yaw，再往前后倒 pitch */
+  yaw: z.number().min(-360).max(360),
+  pitch: z.number().min(-90).max(90),
+  images: z.array(PaintImageSchema).min(1).max(64),
+});
 export type LivePaint = z.infer<typeof LivePaintSchema>;
 
 export const PaintPickSchema = z.strictObject({
@@ -175,11 +177,12 @@ export const PaintPickSchema = z.strictObject({
   points: z.array(z.tuple([z.number(), z.number()])).max(256),
 });
 export type PaintPick = z.infer<typeof PaintPickSchema>;
-/** 每个点依次穿过的贴图像素，由近到远 */
-export const PaintHitsSchema = z.array(z.array(z.tuple([z.number().int(), z.number().int()])).max(64)).max(256);
+/** 每个点依次穿过的贴图像素 [贴图, x, y]，由近到远；正在编辑时只算编辑中的那几张 */
+export const PaintHitsSchema = z.array(z.array(z.tuple([z.string(), z.number().int(), z.number().int()])).max(64)).max(256);
 export type PaintHits = z.infer<typeof PaintHitsSchema>;
 
-export const PaintSourceSchema = z.strictObject({ width: z.number().int(), height: z.number().int(), pixels: z.instanceof(Uint8Array) }).nullable();
+/** 这个图层现在用的贴图，没有能画的时是空的 */
+export const PaintSourceSchema = z.array(PaintImageSchema).max(64);
 export type PaintSource = z.infer<typeof PaintSourceSchema>;
 
 export const FrameQualitySchema = z.strictObject({

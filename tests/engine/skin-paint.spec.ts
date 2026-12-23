@@ -40,18 +40,27 @@ const grid = (x0: number, x1: number): [number, number][] => {
   return out;
 };
 
-const cases: [string, object[], Record<string, unknown>, number][] = [
+const block = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'block', block: 'test:brick', size: 260, props, ...more });
+const item = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'item', item: 'minecraft:diamond', size: 420, props, ...more });
+const armed = { items: { mainHand: 'minecraft:diamond' } };
+
+const cases: [string, object[], Record<string, unknown>, number, number?][] = [
   ['场景外，正面', [player('a', { x: -300 }), player('b', { x: 500 })], {}, 0],
   ['场景外，转过身、弯着手臂', [player('a', { x: -300, rotY: 35, rightElbow: 70, rightArmX: -60 }), player('b', { x: 500 })], {}, 0],
   ['编辑时转到背面', [player('a', { x: -300 }), player('b', { x: 500 })], {}, 180],
   ['三维场景，镜头斜着', [scene, sky, player('a', { x: -300, rotY: 20 }, { parent: 's' }), player('b', { x: 500 }, { parent: 's' })], lens, 0],
+  ['T-MDL-30 方块，转着看', [block('a', { x: -300 }), block('b', { x: 500 })], {}, 35, 30],
+  ['T-MDL-30 方块复制成一排，三维场景', [scene, sky, block('a', { x: -300, rotY: 20 }, { parent: 's', repeat: { mode: 'linear', count: 2, spacing: { x: 120, y: 0 } } }), block('b', { x: 500 }, { parent: 's' })], lens, 0],
+  ['T-MDL-30 物品，带厚度，转着看', [item('a', { x: -300 }), item('b', { x: 500 })], {}, 50, 20],
+  ['T-MDL-30 物品，三维场景', [scene, sky, item('a', { x: -300, rotY: 30 }, { parent: 's' }), item('b', { x: 500 }, { parent: 's' })], lens, 0],
+  ['T-MDL-30 手里的物品', [player('a', { x: -300, rotY: 50 }, armed), player('b', { x: 500 }, armed)], {}, 0],
 ];
 
-for (const [name, layers, extra, yaw] of cases)
-  test(`T-MDL-20 T-MDL-21 点到的皮肤像素就是画出来的那一点，另一个玩家不变，取消后逐字节还原：${name}`, async () => {
+for (const [name, layers, extra, yaw, pitch = 0] of cases)
+  test(`T-MDL-20 T-MDL-21 点到的贴图像素就是画出来的那一点，另一个对象不变，取消后逐字节还原：${name}`, async () => {
     const code = await call('animCode', layers, extra);
     const points = grid(130, 310);
-    const r = await call('compPaint', code, OUT, 'a', 0, points, [487, 180], yaw);
+    const r = await call('compPaint', code, OUT, 'a', 0, points, [487, 180], yaw, pitch);
     const hit = r.results.flatMap((x) => (x.painted ? [{ ...x, painted: x.painted }] : []));
     expect(hit.length).toBeGreaterThan(12);
     // 点正好压在两个像素的交界上时，光栅化和射线可能各取一边：容许很少几个
@@ -60,3 +69,19 @@ for (const [name, layers, extra, yaw] of cases)
     for (const x of hit) expect(x.bystander).toEqual(r.before);
     expect(r.restored).toBe(true);
   });
+
+const TEX = `user-texture:${'ab'.repeat(32)}`;
+test('T-MDL-31 图层换了纹理：只有它变，手里的物品也能换；没有这张纹理时画面和原来一样', async () => {
+  const q = { subframes: 1, shutterAngle: 180 };
+  const compare = async (a: object[], b: object[]) => (await call('compCompareCode', await call('animCode', a), await call('animCode', b), OUT, q, [0]))[0]!;
+  const swapped = { textures: { 'test:scene/brick': TEX } };
+  const gem = { textures: { 'minecraft:item/diamond': TEX } };
+  const same = [block('a', { x: -300 }), item('c', { x: 300 })];
+  expect((await compare(same, [block('a', { x: -300 }, swapped), item('c', { x: 300 })])).maxDiff).toBeGreaterThan(20);
+  expect((await compare(same, [block('a', { x: -300 }), item('c', { x: 300 }, gem)])).maxDiff).toBeGreaterThan(20);
+  expect((await compare([player('a', {}, armed)], [player('a', {}, { ...armed, ...gem })])).maxDiff).toBeGreaterThan(20);
+  // 写的是用不到的贴图：不影响画面
+  expect((await compare(same, [block('a', { x: -300 }, gem), item('c', { x: 300 }, swapped)])).maxDiff).toBe(0);
+  await page.evaluate((id) => window.harness.setFakeMissingTextures([id]), TEX);
+  expect((await compare(same, [block('a', { x: -300 }, swapped), item('c', { x: 300 }, gem)])).maxDiff).toBe(0);
+});

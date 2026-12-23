@@ -9,6 +9,7 @@ import {
   type PaintPick,
   PaintPickSchema,
   type PaintSource,
+  type TextureSwaps,
   FrameQualitySchema,
   shaderSettingsSchema,
   shaderPackDataSchema,
@@ -109,7 +110,7 @@ export interface EngineApi {
   checkDeterminism(probe: number, others: number[], quality: FrameQuality): Promise<TemplateDiagnostic | null>;
   /** 模板标出的内容各有多大（TemplateInstance.content）；没装载、模板没提供时是空的 */
   contentBounds(): ContentBounds;
-  /** 在画面上画贴图（paint.ts，docs/model-editor.md 1）；预览专用。这个图层现在用的贴图，没有能画的时为 null */
+  /** 在画面上画贴图（paint.ts，docs/model-editor.md 1）；预览专用。这个图层现在用的贴图，没有能画的时是空的 */
   paintSource(layer: string): PaintSource;
   /** 临时换上编辑中的贴图；null 换回原来的 */
   setPaint(paint: LivePaint | null): void;
@@ -641,8 +642,8 @@ export class Engine implements EngineApi {
       createStageCamera: (opts) => createStageCamera(loaded.stage, opts.fov),
       resources: {
         texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
-        block: ((id: string, opts?: { shading?: boolean; optional?: boolean }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
-        item: ((id: string, opts?: { optional?: boolean }) => createItemHandle(resources, id, warn, opts?.optional === true)) as SetupContext['resources']['item'],
+        block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+        item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
         animation: (texture) => textureAnimation(texture),
         buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
         structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],

@@ -1,9 +1,9 @@
 // 在画面上画贴图（docs/model-editor.md 1）：编辑器在预览引擎里临时换掉某几个图层的贴图，并把画面上的点换算成贴图的像素。
 // 只在预览里用，不进模板接口，也不改模板的状态：清掉以后画面和原来一样。
-// 图层靠模板写在物体上的 userData.layer 认，能画的材质靠引擎写在材质上的 userData.paint 认。
-import type { LivePaint, PaintHits, PaintPick, PaintSource } from '@allay/template-sdk';
+// 图层靠模板写在物体上的 userData.layer 认，能画的材质靠引擎写在材质上的 userData.paint（贴图的 ID）认：材质 clone 之后还在。
+import type { LivePaint, PaintHits, PaintImage, PaintPick, PaintSource } from '@allay/template-sdk';
 import * as THREE from 'three';
-import { flipRowsInto, makeDataTexture } from './resources';
+import { flipRowsInto, makeDataTexture, textureInfo, wholeTexture } from './resources';
 
 /** 离屏合成在画面里的一块：命中它的点换到它自己的场景里接着找 */
 export interface PaintSurface {
@@ -12,14 +12,40 @@ export interface PaintSurface {
   camera: THREE.Camera;
 }
 
-/** 引擎在能画的材质上做的记号 */
-export function markPaintable(material: THREE.Material): void {
-  material.userData.paint = true;
+/** 引擎在能画的材质上做的记号；id 是贴图的资源 ID，玩家的皮肤是 skin */
+export function markPaintable(material: THREE.Material, id: string): void {
+  material.userData.paint = id;
 }
 
-type Painted = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-const isPainted = (o: THREE.Object3D): o is Painted => o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial && o.material.userData.paint === true;
-const mapOf = (m: THREE.ShaderMaterial) => (m.uniforms.map?.value as THREE.DataTexture | null | undefined) ?? null;
+/** 形状跟着贴图走的网格（平面物品的厚度）：按改过的像素重做一份 */
+const shapes = new WeakMap<THREE.Mesh, (pixels: Uint8Array) => THREE.BufferGeometry>();
+export function markShape(mesh: THREE.Mesh, build: (pixels: Uint8Array) => THREE.BufferGeometry): void {
+  shapes.set(mesh, build);
+}
+
+const paintId = (m: THREE.Material): string | null => (typeof m.userData.paint === 'string' ? m.userData.paint : null);
+const listOf = (mesh: THREE.Mesh): THREE.Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
+
+function mapOf(m: THREE.Material): THREE.Texture | null {
+  if (m instanceof THREE.ShaderMaterial) return (m.uniforms.map?.value as THREE.Texture | null | undefined) ?? null;
+  return (m as THREE.MeshBasicMaterial).map ?? null;
+}
+function setMap(m: THREE.Material, map: THREE.Texture | null): void {
+  if (m instanceof THREE.ShaderMaterial) m.uniforms.map!.value = map;
+  else (m as THREE.MeshBasicMaterial).map = map;
+}
+
+/** 换几何：附魔光效的那一层和本体共用几何，一起换 */
+function setGeometry(mesh: THREE.Mesh, geometry: THREE.BufferGeometry): void {
+  mesh.geometry = geometry;
+  for (const c of mesh.children) if (c instanceof THREE.Mesh && c.name === 'glint') c.geometry = geometry;
+}
+
+/** 释放临时的几何。逐实例的数据和原来的几何共用，先拿下来，免得把它的缓冲一起删了 */
+function discard(geometry: THREE.BufferGeometry): void {
+  for (const [name, attribute] of Object.entries(geometry.attributes)) if (attribute instanceof THREE.InstancedBufferAttribute) geometry.deleteAttribute(name);
+  geometry.dispose();
+}
 
 function rootOf(o: THREE.Object3D): THREE.Object3D {
   let at = o;
@@ -34,9 +60,11 @@ function shown(o: THREE.Object3D): boolean {
 
 export class PaintSession {
   private live: LivePaint | null = null;
-  private texture: THREE.DataTexture | null = null;
-  /** 换下来的贴图；实例重建后旧材质随之回收 */
-  private readonly before = new Map<THREE.ShaderMaterial, THREE.Texture | null>();
+  /** 编辑中的贴图，按 ID */
+  private readonly textures = new Map<string, THREE.DataTexture>();
+  /** 换下来的贴图、几何；实例重建后旧的随之回收 */
+  private readonly before = new Map<THREE.Material, THREE.Texture | null>();
+  private readonly geometries = new Map<THREE.Mesh, THREE.BufferGeometry>();
   private readonly turned = new Set<THREE.Object3D>();
   private readonly ray = new THREE.Raycaster();
 
@@ -46,67 +74,125 @@ export class PaintSession {
     return out;
   }
 
-  private meshes(scenes: readonly THREE.Scene[], layer: string): Painted[] {
-    const out: Painted[] = [];
-    for (const holder of this.holders(scenes, layer)) holder.traverse((o) => isPainted(o) && out.push(o));
+  private meshes(scenes: readonly THREE.Scene[], layer: string): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    for (const holder of this.holders(scenes, layer)) holder.traverse((o) => o instanceof THREE.Mesh && listOf(o as THREE.Mesh).some((m) => paintId(m) !== null) && out.push(o as THREE.Mesh));
     return out;
   }
 
-  /** 这个图层现在用的贴图（已整理成引擎用的样子）；没有能画的贴图时为 null */
+  /** 这个图层现在用的贴图（整张，已整理成引擎用的样子） */
   source(scenes: readonly THREE.Scene[], layer: string): PaintSource {
-    for (const mesh of this.meshes(scenes, layer)) {
-      const image = (this.before.get(mesh.material) ?? mapOf(mesh.material))?.image as { data?: unknown; width: number; height: number } | undefined;
-      if (!(image?.data instanceof Uint8Array)) continue;
-      const pixels = new Uint8Array(image.data.length);
-      flipRowsInto(pixels, image.data, image.width, image.height);
-      return { width: image.width, height: image.height, pixels };
-    }
-    return null;
+    const out = new Map<string, PaintImage>();
+    for (const mesh of this.meshes(scenes, layer))
+      for (const material of listOf(mesh)) {
+        const id = paintId(material);
+        const map = this.before.get(material) ?? mapOf(material);
+        if (id === null || !map || out.has(id) || out.size === 64) continue;
+        const whole = wholeTexture(map);
+        const image = whole.image as { data?: unknown; width: number; height: number } | undefined;
+        if (!(image?.data instanceof Uint8Array)) continue;
+        const pixels = new Uint8Array(image.data.length);
+        flipRowsInto(pixels, image.data, image.width, image.height);
+        out.set(id, { id, width: image.width, height: image.height, pixels });
+      }
+    return [...out.values()];
   }
 
   set(scenes: readonly THREE.Scene[], live: LivePaint | null): void {
     this.restore();
     this.live = live;
-    if (!live) {
-      this.texture?.dispose();
-      this.texture = null;
-      return;
-    }
-    const image = this.texture?.image;
-    if (this.texture && image?.width === live.width && image.height === live.height) {
-      flipRowsInto(image.data as Uint8Array, live.pixels, live.width, live.height);
-      this.texture.needsUpdate = true;
-    } else {
-      this.texture?.dispose();
-      this.texture = makeDataTexture(live.width, live.height, live.pixels);
+    const keep = new Set(live?.images.map((i) => i.id));
+    for (const [id, tex] of this.textures)
+      if (!keep.has(id)) {
+        tex.dispose();
+        this.textures.delete(id);
+      }
+    if (!live) return;
+    for (const { id, width, height, pixels } of live.images) {
+      const old = this.textures.get(id);
+      const image = old?.image;
+      if (old && image?.width === width && image.height === height) {
+        flipRowsInto(image.data as Uint8Array, pixels, width, height);
+        old.needsUpdate = true;
+      } else {
+        old?.dispose();
+        this.textures.set(id, makeDataTexture(width, height, pixels));
+      }
     }
     this.apply(scenes);
   }
 
   /** 换上编辑中的贴图；模板重新 setup 之后要再调一次 */
   apply(scenes: readonly THREE.Scene[]): void {
-    if (!this.live || !this.texture) return;
-    for (const layer of this.live.layers)
-      for (const { material } of this.meshes(scenes, layer)) {
-        if (!this.before.has(material)) this.before.set(material, mapOf(material));
-        material.uniforms.map!.value = this.texture;
+    const live = this.live;
+    if (!live) return;
+    for (const layer of live.layers)
+      for (const mesh of this.meshes(scenes, layer))
+        for (const material of listOf(mesh)) {
+          const id = paintId(material);
+          const texture = id === null ? undefined : this.textures.get(id);
+          if (!texture) continue;
+          if (!this.before.has(material)) this.before.set(material, mapOf(material));
+          const original = this.before.get(material);
+          if (original) {
+            // 动画贴图：和原来那张共用取哪一帧，照样播放
+            const whole = wholeTexture(original);
+            texture.offset = whole.offset;
+            texture.repeat = whole.repeat;
+          }
+          setMap(material, texture);
+          const build = shapes.get(mesh);
+          const image = live.images.find((i) => i.id === id);
+          const info = original ? textureInfo(wholeTexture(original)) : null;
+          if (build && image && info?.width === image.width && info.height === image.height) this.swap(mesh, build(image.pixels));
+        }
+    const yaw = THREE.MathUtils.degToRad(live.yaw);
+    const pitch = THREE.MathUtils.degToRad(live.pitch);
+    for (const holder of this.holders(scenes, live.layers[0]!)) {
+      const batches: THREE.InstancedMesh[] = [];
+      holder.traverse((o) => o instanceof THREE.InstancedMesh && batches.push(o as THREE.InstancedMesh));
+      if (batches.length === 0) {
+        holder.rotation.set(pitch, yaw, 0, 'XYZ');
+        this.turned.add(holder);
+      } else if (yaw !== 0 || pitch !== 0) {
+        // 实例化的方块一份一个位置，转网格会绕着场景的原点跑：转几何，每一份都绕自己的中心
+        const turn = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, 0, 'XYZ'));
+        for (const batch of batches) {
+          const from = this.geometries.get(batch) ?? batch.geometry;
+          const g = new THREE.BufferGeometry();
+          for (const [name, attribute] of Object.entries(from.attributes)) g.setAttribute(name, attribute instanceof THREE.InstancedBufferAttribute ? attribute : attribute.clone());
+          g.setIndex(from.index?.clone() ?? null);
+          for (const { start, count, materialIndex } of from.groups) g.addGroup(start, count, materialIndex);
+          g.userData = from.userData;
+          g.getAttribute('position').applyMatrix4(turn);
+          g.computeBoundingSphere();
+          this.swap(batch, g);
+        }
       }
-    for (const holder of this.holders(scenes, this.live.layers[0]!)) {
-      holder.rotation.y = THREE.MathUtils.degToRad(this.live.yaw);
-      this.turned.add(holder);
     }
   }
 
+  private swap(mesh: THREE.Mesh, geometry: THREE.BufferGeometry): void {
+    if (this.geometries.has(mesh)) discard(mesh.geometry);
+    else this.geometries.set(mesh, mesh.geometry);
+    setGeometry(mesh, geometry);
+  }
+
   private restore(): void {
-    for (const [material, map] of this.before) material.uniforms.map!.value = map;
-    this.before.clear();
-    for (const holder of this.turned) holder.rotation.y = 0;
-    this.turned.clear();
+    for (const [material, map] of this.before) setMap(material, map);
+    for (const [mesh, geometry] of this.geometries) {
+      const temporary = mesh.geometry;
+      setGeometry(mesh, geometry);
+      discard(temporary);
+    }
+    for (const holder of this.turned) holder.rotation.set(0, 0, 0);
+    this.forget();
   }
 
   /** 实例要销毁了：不再留着它的材质和物体 */
   forget(): void {
     this.before.clear();
+    this.geometries.clear();
     this.turned.clear();
   }
 
@@ -116,7 +202,7 @@ export class PaintSession {
     if (meshes.length === 0) return points.map(() => []);
     for (const s of scenes) s.updateMatrixWorld(true);
     for (const c of [camera, ...surfaces.map((s) => s.camera)]) c.updateMatrixWorld();
-    const homes = new Map<THREE.Object3D, Painted[]>();
+    const homes = new Map<THREE.Object3D, THREE.Mesh[]>();
     for (const m of meshes) homes.set(rootOf(m), [...(homes.get(rootOf(m)) ?? []), m]);
     const find = (scene: THREE.Scene, cam: THREE.Camera, ndc: THREE.Vector2, depth: number): THREE.Intersection[] => {
       this.ray.setFromCamera(ndc, cam);
@@ -134,12 +220,17 @@ export class PaintSession {
       return [];
     };
     return points.map(([x, y]) => {
-      const hits: [number, number][] = [];
+      const hits: [string, number, number][] = [];
       for (const h of find(root, camera, new THREE.Vector2(x * 2 - 1, 1 - y * 2), 8)) {
-        const image = mapOf((h.object as Painted).material)?.image as { width: number; height: number } | undefined;
-        if (!h.uv || !image || hits.length === 64) continue;
+        const material = listOf(h.object as THREE.Mesh)[h.face?.materialIndex ?? 0];
+        const id = material ? paintId(material) : null;
+        const map = material ? mapOf(material) : null;
+        if (!h.uv || id === null || !map || hits.length === 64 || (this.live && !this.textures.has(id))) continue;
+        const whole = wholeTexture(map);
+        const image = whole.image as { width: number; height: number };
         const clamp = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(v * n)));
-        hits.push([clamp(h.uv.x, image.width), clamp(1 - h.uv.y, image.height)]);
+        const [u, v] = [h.uv.x * whole.repeat.x + whole.offset.x, h.uv.y * whole.repeat.y + whole.offset.y];
+        hits.push([id, clamp(u, image.width), clamp(1 - v, image.height)]);
       }
       return hits;
     });

@@ -15,6 +15,7 @@ import {
   USER_FONT_RE,
   type VectorFontPayload,
   type VectorFontSetPayload,
+  USER_TEXTURE_RE,
 } from '@allay/template-sdk';
 import { loadEmbeddedSans } from '@allay/ui/lib/embedded-sans';
 import { currentStamp, useResourceStore } from '../stores/resourceStore';
@@ -87,7 +88,7 @@ async function decodeAnyImage(bytes: Uint8Array): Promise<DecodedImage> {
 const USER_SKIN_RE = /^skin:[0-9a-f]{64}$/;
 let skinEvents = false;
 
-/** 模板包 assets/ 里的图片（asset:路径）、用户选的图片（file:引用）和皮肤库里的皮肤（skin:ID） */
+/** 模板包 assets/ 里的图片（asset:路径）、用户选的图片（file:引用）、皮肤库里的皮肤（skin:ID）和用户画的纹理（user-texture:ID） */
 async function loadImageTexture(id: string, assets: AssetSource | null): Promise<ResourcePayload | null> {
   let bytes: Uint8Array | null = null;
   if (USER_SKIN_RE.test(id)) {
@@ -99,6 +100,8 @@ async function loadImageTexture(id: string, assets: AssetSource | null): Promise
       skins.onChanged(([skinId]) => cache.delete(`texture:skin:${skinId}`));
     }
     bytes = await skins.read(id.slice('skin:'.length));
+  } else if (USER_TEXTURE_RE.test(id)) {
+    bytes = (await window.allay.textures?.read(id.slice('user-texture:'.length))) ?? null;
   } else if (id.startsWith('asset:')) {
     if (!assets) return null;
     bytes = await window.allay.templates.readAsset(assets, id.slice('asset:'.length));
@@ -221,7 +224,7 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
     p = entry;
   } else {
     checkStamp();
-    const image = kind === 'texture' && (/^(asset|file):/.test(id) || USER_SKIN_RE.test(id));
+    const image = kind === 'texture' && (/^(asset|file):/.test(id) || USER_SKIN_RE.test(id) || USER_TEXTURE_RE.test(id));
     // asset: 随模板变，键里带上模板
     const key = image && id.startsWith('asset:') ? `${kind}:${assetKey(assets)}:${id}` : `${kind}:${id}`;
     let entry = cache.get(key);

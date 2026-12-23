@@ -58,8 +58,9 @@ import { easeEval } from './easeEval';
 import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
 import { useAnimationUi } from './uiState';
 import { useCodeWindow } from './codeWindow';
-import { SkinPaintPanel } from './SkinPaintPanel';
-import { useSkinPaint } from './skinPaint';
+import { TextureRow } from './TextureRow';
+import { PaintPanel } from './PaintPanel';
+import { usePaintSession } from './paintSession';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
@@ -382,6 +383,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
           </Row>
+          <TextureRow layer={r} />
         </>
       )}
       {r.type === 'item' && (
@@ -392,6 +394,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
           </Row>
+          <TextureRow layer={r} />
         </>
       )}
       {r.type === 'structure' && <StructureFields resolved={r} field={field} bind={bind} />}
@@ -951,9 +954,9 @@ export function AnimPropsPanel() {
   const docs = useDocs();
   const selected = useAnimationUi((s) => s.layer);
   const sound = useAnimationUi((s) => s.sound);
-  const painting = useSkinPaint((s) => s.session !== null);
+  const painting = usePaintSession((s) => s.session !== null);
   if (!docs) return null;
-  if (painting) return <SkinPaintPanel />;
+  if (painting) return <PaintPanel />;
   const { doc, resolved } = docs;
   const index = doc.layers.findIndex((l) => l.id === selected);
   const layer = doc.layers[index] ?? null;

@@ -204,6 +204,11 @@ export const IPC = {
   videos: {
     import: 'videos:import', list: 'videos:list', frame: 'videos:frame', remove: 'videos:remove', rename: 'videos:rename', changed: 'videos:changed',
   },
+  /** 用户画过的纹理（shared/textures.ts） */
+  textures: {
+    save: 'textures:save',
+    read: 'textures:read',
+  },
   skins: {
     import: 'skins:import',
     save: 'skins:save',
@@ -374,6 +379,8 @@ export const INVOKE_CHANNELS = [
   IPC.videos.frame,
   IPC.videos.remove,
   IPC.videos.rename,
+  IPC.textures.save,
+  IPC.textures.read,
   IPC.skins.import,
   IPC.skins.save,
   IPC.skins.list,

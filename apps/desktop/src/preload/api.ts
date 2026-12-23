@@ -311,6 +311,11 @@ export interface AllayApi {
     onChanged(callback: (ids: [string]) => void): () => void;
   };
   /** 桌面版提供本机皮肤库；官网共用此宿主类型。 */
+  /** 用户画过的纹理：存一张返回 ID，读不到为 null */
+  textures?: {
+    save(png: Uint8Array): Promise<string | null>;
+    read(id: string): Promise<Uint8Array | null>;
+  };
   skins?: {
     import(): Promise<ImportSkinResult>;
     /** 把画好的皮肤（PNG）存成库里的一张；和已有的一模一样时返回那一张 */

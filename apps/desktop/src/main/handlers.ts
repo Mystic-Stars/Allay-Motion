@@ -12,6 +12,8 @@ import type { EmbeddedUnifont, UserFontStore } from './resources/fonts';
 import { z } from 'zod';
 import { type UserVideoStore, VIDEO_EXTENSIONS } from './resources/videos';
 import { ImportVideoResultSchema, UserVideoInfoSchema, VideoFrameSchema } from '../shared/videos';
+import type { UserTextureStore } from './resources/user-textures';
+import { TextureReadResultSchema, TextureSaveResultSchema } from '../shared/textures';
 import type { UserSkinStore } from './resources/skins';
 import { ImportSkinResultSchema, SkinListSchema, SkinReadResultSchema, SkinRemoveResultSchema, SkinRenameResultSchema } from '../shared/skins';
 import type { ResourceService } from './resources/service';
@@ -48,6 +50,7 @@ export interface HandlerDeps {
   /** 用户导入的字体（2026-11） */
   fonts: UserFontStore;
   skins: UserSkinStore;
+  textures: UserTextureStore;
   videos: UserVideoStore;
   /** 结构（docs/structures.md 4） */
   structures: StructureService;
@@ -98,7 +101,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, textures, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -218,6 +221,8 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.videos.rename, async (_event, id, name) => UserVideoInfoSchema.nullable().parse(await videos.rename(id, name)));
   handle(IPC.videos.frame, async (_event, id, index, edge) => VideoFrameSchema.parse(await videos.frame(id, index, edge)));
 
+  handle(IPC.textures.save, async (_event, png) => TextureSaveResultSchema.parse(await textures.save(png)));
+  handle(IPC.textures.read, async (_event, id) => TextureReadResultSchema.parse(await textures.read(id)));
   handle(IPC.skins.import, async () => {
     const win = getMainWindow();
     const result = win ? await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'PNG', extensions: ['png'] }] }) : null;

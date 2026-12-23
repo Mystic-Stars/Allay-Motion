@@ -9,6 +9,7 @@ import { DropdownMenuShortcut } from '@allay/ui/components/dropdown-menu';
 import { Input } from '@allay/ui/components/misc';
 import { useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { resolveDoc } from '../../../shared/animation/resolve';
 import { sameKey, type KeyRef } from '../../../shared/animation/edit';
 import { useTimeUnits } from './TimeField';
 import { TagDialog, type TagTarget } from './TimelineTools';
@@ -17,6 +18,7 @@ import { trigger } from '../../app/registry';
 import { useTransportStore } from '../../stores/transportStore';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
 import { useEditDoc, seekEditTime } from './composition';
+import { texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 /** 右键点中的东西 */
@@ -63,6 +65,8 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
     seekEditTime(time);
   };
   const layer = target?.kind === 'layer' ? doc?.layers.find((l) => l.id === target.layer) : undefined;
+  const shown = layer && doc ? resolveDoc(doc).layers.find((l) => l.id === layer.id) : undefined;
+  const textured = shown !== undefined && texturedContent(shown) !== null;
   const onContext = (e: ReactMouseEvent) => {
     const el = e.target as Element;
     origin.current = el.closest<HTMLElement>('[data-testid="anim-layer"], button[data-layer-row], [data-testid="anim-marker"]')
@@ -119,9 +123,10 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
             )}
             {target.kind === 'layer' && layer && (
               <>
-                {layer.type === 'player' && !layer.locked && (
+                {!layer.locked && (layer.type === 'player' || textured) && (
                   <>
-                    <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>
+                    {layer.type === 'player' && <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>}
+                    {textured && <Item testId="anim-menu-edit-textures" onClick={() => trigger('animEditTextures', { layer: layer.id })}>{t(layer.type === 'block' || layer.type === 'item' ? 'anim.commands.editTextures' : 'anim.commands.editHeldTextures')}…</Item>}
                     <ContextMenuSeparator />
                   </>
                 )}

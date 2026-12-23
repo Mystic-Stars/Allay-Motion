@@ -120,6 +120,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   // 有图层独显时只画独显的图层和它们的子图层（父级的变换照常起作用）
   const anySolo = doc.layers.some((l) => l.solo === true);
 
+  /** 编辑器在画面上画贴图时按 userData.layer 找到这个图层，也转它来看背面；多包一层，不动物品自己的变换 */
+  function paintable(def, object) {
+    const pivot = new THREE.Group();
+    pivot.userData.layer = def.id;
+    pivot.add(object);
+    return pivot;
+  }
+
+  /** 手里的东西带上图层自己的纹理 */
+  function heldItems(def) {
+    if (!def.items || !def.textures) return def.items;
+    const dress = (item) => (item ? { ...(typeof item === 'string' ? { id: item } : item), textures: def.textures } : undefined);
+    return { mainHand: dress(def.items.mainHand), offHand: dress(def.items.offHand) };
+  }
+
   /** 把对象里的材质换成自己的副本并打开透明，按图层单独改不透明度（不碰引擎缓存里的共享材质） */
   function ownMaterials(object) {
     const mats = [];
@@ -745,7 +760,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
       }
     }
-    const opts = { armor: def.armor, items: def.items, ...(bendTracks.length > 0 ? { bend: true } : {}) };
+    const opts = { armor: def.armor, items: heldItems(def), ...(bendTracks.length > 0 ? { bend: true } : {}) };
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
@@ -838,10 +853,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       const draws = new Array(copies.length);
       const insts = [];
       for (const [id, members] of groups) {
-        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit) })).instanced(members.length);
+        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures })).instanced(members.length);
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
         holder.add(inst.object);
+        holder.userData.layer = def.id;
         destination.add(holder);
         // 这一组里有没有可见的份：没有时整组不画（commit 时写到 object.visible）
         const group = { inst, any: false, holder };
@@ -879,7 +895,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       let setDraw = () => undefined;
       let maskBox = null;
       if (def.type === 'item' && stage) {
-        const obj = (await ctx.resources.item(def.item)).single({ shading: !stage.lit });
+        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }));
         holder.add(obj);
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
@@ -894,7 +910,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         });
         continue;
       } else if (def.type === 'item') {
-        const obj = (await ctx.resources.item(def.item)).single();
+        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single());
         const mats = ownMaterials(obj);
         for (const m of mats) applyBlend(m.material, def.blend);
         holder.add(obj);
