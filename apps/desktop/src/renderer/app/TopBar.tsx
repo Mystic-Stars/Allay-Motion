@@ -24,7 +24,8 @@ import { ResourceButton } from '../features/resources/ResourceButton';
 import { useCoverActive } from '../features/cover/commands';
 import { ShaderButton } from '../features/shaders/ShaderButton';
 import { usePreviewStore } from '../stores/previewStore';
-import { isDirty, redo, undo, useProjectStore } from '../stores/projectStore';
+import { hasUnsavedWork } from '../features/project/unsaved';
+import { redo, undo, useProjectStore } from '../stores/projectStore';
 import { useUiStore } from '../stores/uiStore';
 import { commandEnabled, trigger, useMenuGroups, useRegistry, type MenuId, type MenuItemDef } from './registry';
 
@@ -134,7 +135,7 @@ function ExportButton() {
 export function TopBar() {
   const { t } = useTranslation();
   const name = useProjectStore((s) => s.name);
-  const dirty = useProjectStore(isDirty);
+  const dirty = useProjectStore(hasUnsavedWork);
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   return (

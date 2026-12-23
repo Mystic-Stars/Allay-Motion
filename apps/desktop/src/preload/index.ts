@@ -32,6 +32,8 @@ const api = {
   window: {
     setTitleBarColors: invoke(IPC.window.setTitleBarColors),
     reload: invoke(IPC.window.reload),
+    setUnsaved: invoke(IPC.window.setUnsaved),
+    closeAnswer: invoke(IPC.window.closeAnswer),
   },
   files: {
     pickImage: invoke(IPC.files.pickImage),
@@ -136,6 +138,10 @@ const api = {
     save: invoke(IPC.project.save),
     saveAs: invoke(IPC.project.saveAs),
     recents: invoke(IPC.project.recents),
+    writeRecovery: invoke(IPC.project.writeRecovery),
+    recoveryInfo: invoke(IPC.project.recoveryInfo),
+    restoreRecovery: invoke(IPC.project.restoreRecovery),
+    discardRecovery: invoke(IPC.project.discardRecovery),
   },
   host: {
     onCommand: subscribe<HostCommandRequest>(IPC.host.command),

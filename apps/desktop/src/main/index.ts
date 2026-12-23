@@ -38,6 +38,8 @@ import { MAX_HOST_COMMAND_OUTPUT } from '../shared/host-commands';
 import { filesFromArgv, filesFromOpenEvent, OpenFileQueue } from './open-files';
 import { Splash } from './splash';
 import { createMainWindow } from './window';
+import { CloseGuard } from './close-guard';
+import { RecoveryStore } from './project/recovery';
 import { CodeWindowService } from './code-window';
 import { ExternalEditorService } from './external-editor';
 import { startup } from './startup-timing';
@@ -47,6 +49,23 @@ startup.mark('main-loaded');
 
 /** 主进程最多等启动画面的第一帧这么久，再继续启动（见 Splash.firstFrame） */
 const SPLASH_FIRST_FRAME_WAIT_MS = 1000;
+/** 关窗口时界面这么久没有回音就算卡死，改问要不要强制关闭 */
+const CLOSE_ANSWER_MS = 5000;
+
+const FORCE_CLOSE_TEXT = {
+  'zh-CN': {
+    message: '界面没有响应',
+    detail: '可以再等一等，或者强制关闭。强制关闭后，没保存的改动可以在下次启动时恢复，最后几秒的可能找不回来。',
+    wait: '继续等待',
+    force: '强制关闭',
+  },
+  en: {
+    message: 'The window isn’t responding',
+    detail: 'You can wait, or force it to close. Unsaved changes can be restored next time you start the app, except possibly the last few seconds.',
+    wait: 'Wait',
+    force: 'Force close',
+  },
+} as const;
 
 // ---- 必须在 ready 之前完成的事 ----
 
@@ -160,6 +179,13 @@ if (!app.requestSingleInstanceLock()) {
     onChanged: (state) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.updates.changed, state);
     },
+    confirmQuit: async () => {
+      const verdict = await closeGuard.request();
+      // 界面卡死时不装：更新可以下次再来，先让用户决定关不关
+      if (verdict === 'force') finishClose(verdict);
+      return verdict === 'close';
+    },
+    quitAbandoned: () => closeGuard.reopen(),
     quit: () => app.quit(),
     openPath: (path) => shell.openPath(path),
     tempDir: tmpdir(),
@@ -198,14 +224,38 @@ if (!app.requestSingleInstanceLock()) {
   });
   if (testSwitches.testHooks) (globalThis as { __allayHostCommands?: HostCommandChannel }).__allayHostCommands = hostCommands;
 
+  const uiLanguage = (): 'zh-CN' | 'en' => {
+    const language = settings.ui.language === 'system' ? (app.getPreferredSystemLanguages()[0] ?? app.getLocale()) : settings.ui.language;
+    return language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+  };
+
+  // 关窗口、退出、装更新之前确认未保存的改动；崩溃恢复的副本（docs/decisions.md“关窗口不丢工作”）
+  const recovery = new RecoveryStore(userData, log);
+  const closeGuard = new CloseGuard({
+    enabled: !hiddenForTests || testSwitches.closeGuard,
+    log,
+    ask: async () => (await hostCommands.run('window.confirmClose', undefined, { timeoutMs: CLOSE_ANSWER_MS })).ok,
+    askForce: async () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return true;
+      const text = FORCE_CLOSE_TEXT[uiLanguage()];
+      const answer = await dialog.showMessageBox(mainWindow, { type: 'warning', message: text.message, detail: text.detail, buttons: [text.wait, text.force], defaultId: 0, cancelId: 0, noLink: true });
+      return answer.response === 1;
+    },
+  });
+  /** 用户同意关了：正常退出；强制关闭时直接销毁窗口，不等卡住的页面 */
+  function finishClose(verdict: 'close' | 'force'): void {
+    if (verdict === 'force' && mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
+    else app.quit();
+  }
+  const requestClose = () => void closeGuard.request().then((verdict) => verdict !== 'stay' && finishClose(verdict));
+
   const services = new LocalServices(discoverServices(), {
     enabled: () => !!mainWindow && !mainWindow.isDestroyed(),
     templateDev: () => settings.ui.devMode,
     confirm: async (messages, action, name = '') => {
       const win = mainWindow;
       if (!win || win.isDestroyed()) return false;
-      const language = settings.ui.language === 'system' ? (app.getPreferredSystemLanguages()[0] ?? app.getLocale()) : settings.ui.language;
-      const text = messages[language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'];
+      const text = messages[uiLanguage()];
       const [message, detail, allow] = {
         start: [text.prompt, text.detail, text.allow], copy: [text.copy, text.warning, text.copy],
         grantNew: [text.grantNew, text.grantWarning, text.grant],
@@ -269,10 +319,15 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (flushed) return;
     event.preventDefault();
+    // 有没保存的改动：先问，用户同意了再回到这里。导出、下载在那之前照常进行
+    if (closeGuard.mustAsk) {
+      requestClose();
+      return;
+    }
     resources.cancelDownload();
     services.stopAll();
     updates.stop();
-    void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close()]).finally(() => {
+    void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close(), recovery.close(closeGuard.keepRecovery)]).finally(() => {
       resources.close();
       templateDev.close();
       flushed = true;
@@ -321,7 +376,7 @@ if (!app.requestSingleInstanceLock()) {
     // 监视在模板列表就绪之后开始，不阻塞窗口（只读一遍现有用户模板的文件算哈希）
     void templateDev.start().catch((error: unknown) => log.warn('templates', 'template folder watcher did not start', { error: String(error) }));
     const grants = new FileGrants();
-    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, videos });
+    const projects = new ProjectService({ userDataDir: userData, appVersion: app.getVersion(), grants, log, skins, videos, recovery });
     registrar.handle(IPC.host.services, () => services.list());
     registrar.handle(IPC.host.serviceAction, (_event, id, action) => services.act(id, action));
     registerHandlers({
@@ -350,6 +405,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       presets,
       projects,
+      closeGuard,
       editGranted: (grant) => services.granted(grant),
       projectPathForTests: testSwitches.projectPath,
       testHooks: testSwitches.testHooks,
@@ -392,10 +448,33 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.on('focus', () => void resources.rescanFolders());
     // 页面重新加载（开发时）：等新页面再次 host.ready 才继续执行文件关联的请求
     mainWindow.webContents.on('did-start-loading', () => {
+      closeGuard.pageLoading();
+      void recovery.rotate();
       services.stopAll();
       openFiles.markNotReady();
     });
-    mainWindow.webContents.on('render-process-gone', () => services.stopAll());
+    mainWindow.webContents.on('render-process-gone', () => {
+      closeGuard.rendererGone();
+      services.stopAll();
+    });
+    const win = mainWindow;
+    win.on('close', (event) => {
+      if (closeGuard.mustAsk) {
+        event.preventDefault();
+        requestClose();
+        return;
+      }
+      if (!closeGuard.enabled) return;
+      // 关窗口要等页面答应；页面卡住时它永远等不到，过一会儿问要不要强制关
+      setTimeout(() => {
+        if (win.isDestroyed()) return;
+        void closeGuard.confirmForce().then((force) => {
+          if (!force || win.isDestroyed()) return;
+          closeGuard.force();
+          win.destroy();
+        });
+      }, CLOSE_ANSWER_MS).unref();
+    });
     mainWindow.on('closed', () => {
       mainWindow = null;
       services.stopAll();

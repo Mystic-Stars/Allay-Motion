@@ -111,9 +111,10 @@ const SCENES: Scene[] = [
     act: async (p) => {
       await next(p, 2);
       await p.getByTestId('onboarding-asset-local').getByRole('radio').click();
-      await p.getByTestId('onboarding').getByTestId('vanilla-use-local').click();
-      await p.waitForTimeout(600);
-      await next(p, 2);
+      // “继续”先启用本机的游戏，再换页
+      await next(p);
+      await p.locator('[data-testid="onboarding"][data-step="folders"]').waitFor();
+      await next(p);
     },
   },
   // ---- 新手引导（6.14）：首次启动引导之后、还没看过 ----

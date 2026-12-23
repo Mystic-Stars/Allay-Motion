@@ -520,6 +520,7 @@ export async function updateOriginTemplate(): Promise<boolean> {
     return false;
   }
   await useTemplateStore.getState().refresh();
+  useProjectStore.getState().markKept(cur.text);
   notify('info', t('anim.updated', { name: cur.doc.name }));
   return true;
 }
@@ -534,6 +535,7 @@ export async function convertToTemplate(): Promise<{ id: string; version: string
     return null;
   }
   await useTemplateStore.getState().refresh();
+  useProjectStore.getState().markKept(cur.text);
   notify('info', t('anim.converted', { name: cur.doc.name }));
   return { id: r.entry.id, version: r.entry.version };
 }

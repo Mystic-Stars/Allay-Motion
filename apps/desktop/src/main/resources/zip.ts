@@ -12,14 +12,24 @@ import yauzl, { type Entry, type ZipFile } from 'yauzl';
 export const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 export const MAX_ENTRIES = 200_000;
 
+/** 拒绝的原因，界面按它各说一句话：文件损坏或根本不是 zip、条目名不安全、条目太多、解压后太大 */
+export type ZipRejectReason = 'damaged' | 'unsafe-path' | 'too-many' | 'too-large';
+
 export class ZipRejectedError extends Error {
   override name = 'ZipRejectedError';
   constructor(
+    readonly reason: ZipRejectReason,
     message: string,
     readonly entryName?: string,
   ) {
     super(message);
   }
+}
+
+/** yauzl 遍历中央目录时抛的错：它自己也校验文件名，那几种单独归成“路径不安全”，其余是文件坏了 */
+function rejected(err: Error): ZipRejectedError {
+  const unsafe = /^(?:absolute path|invalid relative path|invalid characters in fileName)/.test(err.message);
+  return new ZipRejectedError(unsafe ? 'unsafe-path' : 'damaged', `压缩包被拒绝：${err.message}`);
 }
 
 export interface ZipIndexOptions {
@@ -54,13 +64,13 @@ export async function zipHasPrefix(file: string, prefix: string): Promise<boolea
   try {
     zip = await yauzl.openPromise(file, { autoClose: false, lazyEntries: true, decodeStrings: true, validateEntrySizes: true, strictFileNames: true });
   } catch (err) {
-    throw new ZipRejectedError(`不是有效的 zip：${(err as Error).message}`);
+    throw new ZipRejectedError('damaged', `不是有效的 zip：${(err as Error).message}`);
   }
   try {
     for await (const entry of zip.eachEntry()) if (!entry.fileName.endsWith('/') && entry.fileName.startsWith(prefix)) return true;
     return false;
   } catch (err) {
-    throw new ZipRejectedError(`压缩包被拒绝：${(err as Error).message}`);
+    throw rejected(err as Error);
   } finally {
     zip.close();
   }
@@ -75,19 +85,19 @@ export async function openZip(file: string, options: ZipIndexOptions = {}): Prom
     // decodeStrings 让 yauzl 自己也校验文件名（拒绝 .. 和绝对路径）；strictFileNames 不把反斜杠改成正斜杠
     zip = await yauzl.openPromise(file, { autoClose: false, lazyEntries: true, decodeStrings: true, validateEntrySizes: true, strictFileNames: true });
   } catch (err) {
-    throw new ZipRejectedError(`不是有效的 zip：${(err as Error).message}`);
+    throw new ZipRejectedError('damaged', `不是有效的 zip：${(err as Error).message}`);
   }
   const entries = new Map<string, Entry>();
   const warnings: string[] = [];
   const skipped = new Set<string>();
   try {
-    if (zip.entryCount > maxEntries) throw new ZipRejectedError(`条目太多（${zip.entryCount} > ${maxEntries}）`);
+    if (zip.entryCount > maxEntries) throw new ZipRejectedError('too-many', `条目太多（${zip.entryCount} > ${maxEntries}）`);
     for await (const entry of zip.eachEntry()) {
       const raw = entry.fileName;
       const isDir = raw.endsWith('/');
       const name = isDir ? raw.slice(0, -1) : raw;
       if (name === '' && isDir) continue;
-      if (!isSafeRelativePath(name)) throw new ZipRejectedError(`条目名不安全：${raw}`, raw);
+      if (!isSafeRelativePath(name)) throw new ZipRejectedError('unsafe-path', `条目名不安全：${raw}`, raw);
       if (isDir) continue;
       if (options.includePrefixes && !options.includePrefixes.some((p) => name.startsWith(p))) continue;
       if (entry.isEncrypted() || !entry.canDecodeFileData()) {
@@ -110,7 +120,7 @@ export async function openZip(file: string, options: ZipIndexOptions = {}): Prom
     zip.close();
     if (err instanceof ZipRejectedError) throw err;
     // yauzl 对不安全文件名、损坏的中央目录都在这里报错
-    throw new ZipRejectedError(`压缩包被拒绝：${(err as Error).message}`);
+    throw rejected(err as Error);
   }
 
   const paths = new Set(entries.keys());
@@ -134,7 +144,7 @@ export async function openZip(file: string, options: ZipIndexOptions = {}): Prom
         total += chunk.length;
         if (total > budget) {
           stream.destroy();
-          throw new ZipRejectedError(`解压后超过 ${budget} 字节：${path}`, path);
+          throw new ZipRejectedError('too-large', `解压后超过 ${budget} 字节：${path}`, path);
         }
         chunks.push(chunk);
       }

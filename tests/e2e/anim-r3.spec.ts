@@ -514,12 +514,9 @@ test('T-ANIM-33 转出来的模板重新打开继续编辑：“在动画编辑�
   await ready(page);
   const before = await hash(page, 1);
   // 开发页“在动画编辑器里打开”（命令面板里同一条命令）
-  const opening = dispatch(page, 'animEditTemplate');
-  // 刚才的动画没保存：先问要不要放弃
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: /放弃|Discard/ }).click();
-  expect(await opening).toBe(true);
+  // 当前是刚选中、没改过的模板，没有东西可丢，不问（features/project/unsaved.ts）
+  expect(await dispatch(page, 'animEditTemplate')).toBe(true);
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
   await expect(page.getByTestId('anim-timeline')).toBeVisible();
   await ready(page);
   expect(await hash(page, 1)).toBe(before);
