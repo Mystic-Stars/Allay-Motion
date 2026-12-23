@@ -1,4 +1,13 @@
 {
+  "connections": {
+    "title": "AI & connections",
+    "description": "Let an AI client on this computer read and edit your animations. Off by default. You approve every start.",
+    "stepsTitle": "How to connect",
+    "step1": "Click Start, then allow it in the window that opens.",
+    "step2": "Click Copy configuration, paste it into the client's connection settings, then start the client.",
+    "step3": "Once the client is connected, come back here and click Allow animation access.",
+    "step4": "Click Stop when you are done. Quitting the app also stops it. Next time, start it and copy the configuration again."
+  },
   "devMode": {
     "menu": "Developer mode",
     "indicator": "Developer mode",

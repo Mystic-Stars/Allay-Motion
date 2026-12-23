@@ -1,7 +1,7 @@
 {
   "zh-CN": {
     "title": "MCP 本地连接",
-    "detail": "仅限一个本地客户端。默认只能读取公开的 SDK 名称。连接后可以另行允许它读写当前动画、查看预览画面。客户端可能把数据转发给云端模型。源码、文件路径和其他工程不会共享。请使用受信任的本地客户端和 Node.js 24。",
+    "detail": "仅限一个本地客户端。连上后默认读不到工程，要再单独允许它读写当前动画、查看预览画面。开发模式打开时，它还能读取公开的 SDK 名称。客户端可能把数据转发给云端模型。源码、文件路径和其他工程不会共享。请使用受信任的本地客户端和 Node.js 24。",
     "grant": "允许读写动画",
     "grantOpen": "允许客户端读写动画“{name}”吗？",
     "grantNew": "允许客户端新建和读写动画吗？",
@@ -16,7 +16,7 @@
     "allow": "允许本次启动",
     "cancel": "取消",
     "off": "已关闭",
-    "starting": "正在启动…",
+    "starting": "请在弹出的窗口里允许",
     "listening": "正在等待本地客户端",
     "connected": "本地客户端已连接",
     "failed": "服务失败，请重新启动",
@@ -28,7 +28,7 @@
   },
   "en": {
     "title": "Local MCP connection",
-    "detail": "One local client. By default it can only read public SDK names. After connecting, you can separately let it read and edit the current animation and see preview frames. Clients may forward data to cloud models. Source code, file paths and other projects stay private. Use a trusted local client with Node.js 24.",
+    "detail": "One local client. It cannot read projects until you separately let it read and edit the current animation and see preview frames. In developer mode it can also read public SDK names. Clients may forward data to cloud models. Source code, file paths and other projects stay private. Use a trusted local client with Node.js 24.",
     "grant": "Allow animation access",
     "grantOpen": "Let the client read and edit “{name}”?",
     "grantNew": "Let the client create and edit animations?",
@@ -43,7 +43,7 @@
     "allow": "Allow this time",
     "cancel": "Cancel",
     "off": "Off",
-    "starting": "Starting…",
+    "starting": "Allow it in the window that just opened",
     "listening": "Waiting for a local client",
     "connected": "Local client connected",
     "failed": "Service failed. Restart to try again.",

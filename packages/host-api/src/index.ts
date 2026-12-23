@@ -15,6 +15,9 @@ export interface Disposable {
 
 /** 独立于编辑器的主进程模块，只在本次明确同意后启动。没有通用命令执行入口。 */
 export interface LocalServiceHost {
+  /** 写模板用的工具现在能不能提供：只在开发模式打开时为真。随时会变，列工具和调用时各查一次 */
+  templateDev(): boolean;
+  /** 公开的模板接口名；templateDev() 为假时拒绝 */
   sdkMetadata(): Promise<{ formatVersion: 1; members: string[]; easings: string[] }>;
   /** 当前动画的固定操作（读写、素材目录、取帧、导出），宿主逐项校验，只在用户授权后有效。 */
   animation?(action: unknown): Promise<unknown>;
