@@ -14,6 +14,8 @@ files:
   - out/**/*
   - package.json
   - "!node_modules{,/**/*}"
+  # @fontsource 的每个 @font-face 都写了 woff2 和 woff 两个地址，Chromium 总是用前面的 woff2，woff 从来不会读
+  - "!out/renderer/assets/*.woff"
 asar: true
 # 独立 Node 需要从普通文件系统启动可选服务的 stdio 桥。
 asarUnpack:
@@ -53,6 +55,11 @@ extraResources:
 # 打包时不再联网下载或校验 Electron。根目录的 pnpm dist 会先跑 scripts/ensure-electron-dist.ts 确认它在。
 electronDist: node_modules/electron/dist
 npmRebuild: false
+# Chromium 自带的界面语言包只留中英文（应用只有这两种语言）。繁体也留着：系统是繁体中文时，浏览器自己的语言才不会退成英文
+electronLanguages:
+  - zh-CN
+  - zh-TW
+  - en-US
 nodeGypRebuild: false
 # 1.6 第 8 条：关闭 RunAsNode、NODE_OPTIONS、--inspect 系列参数；只从 asar 加载并校验其完整性
 electronFuses:

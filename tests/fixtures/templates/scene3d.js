@@ -54,6 +54,12 @@ export default {
       c.scene.add(floor, box);
       c.setCamera(lens(40, 0, 1500, 0.01, 0, 0, 0));
       if (has('faded')) c.setSurface(box, { opacity: 0.5 });
+      // 再多几种不透明度，逐个分段画不下
+      if (has('many')) for (const [i, opacity] of [0.2, 0.35, 0.65, 0.8].entries()) {
+        const o = at((await ctx.resources.block('test:cube_a', { shading: false })).single(), -450 + i * 300, 200, 350, 120);
+        c.scene.add(o);
+        c.setSurface(o, { opacity });
+      }
       c.setLighting({
         ambient: has('dark') ? [] : [{ intensity: 0.25 }],
         directional: [{ direction: has('down') ? [0, -1, 0] : [1, -1, 0], intensity: 0.75, castShadow: !has('noshadow'), shadowDistance: 3000 }],

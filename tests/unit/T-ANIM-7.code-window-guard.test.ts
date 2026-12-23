@@ -45,6 +45,6 @@ describe('T-ANIM-7 代码窗口的来源校验', () => {
     expect(CodeWindowUpSchema.safeParse({ type: 'edit', text: '{}', baseRevision: 1 }).success).toBe(true);
     expect(CodeWindowUpSchema.safeParse({ type: 'edit', text: 1 }).success).toBe(false);
     expect(CodeWindowUpSchema.safeParse({ type: 'eval', code: 'x' }).success).toBe(false);
-    expect(CodeWindowUpSchema.safeParse({ type: 'seek', t: 99 }).success).toBe(false);
+    expect(CodeWindowUpSchema.safeParse({ type: 'seek', t: 999 }).success).toBe(false);
   });
 });

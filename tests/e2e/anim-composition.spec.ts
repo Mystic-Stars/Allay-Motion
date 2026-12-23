@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AnimationDocSchema } from '../../apps/desktop/src/shared/animation/schema';
 import { decodeAllRgba } from '../export/ffmpeg';
-import { launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, requirePinnedFfmpeg } from './helpers';
+import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir, renderBoundTimeout, requirePinnedFfmpeg } from './helpers';
 
 const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate(), undefined, { timeout: 30000 });
 /**
@@ -1914,16 +1914,6 @@ async function roleOption(page: Page, id: string, name: RegExp) {
     await list.getByRole('option', { name }).click();
     await expect(field).toHaveText(name);
   }
-}
-
-/**
- * 只留档、不判定的截图。软件渲染（CI 的 WARP）下，带模糊、投影的合成预览占着 GPU 进程，
- * 截图要等的新一帧可能 30 秒都出不来（本机 WARP 偶发复现；没有桌面的 SSH 会话里界面合成退回软件，也偶发）。留档不该让测试失败：截不到就记一条注释
- */
-async function archiveShot(page: Page, path: string, clip?: { x: number; y: number; width: number; height: number }) {
-  await page.screenshot({ path, ...(clip ? { clip } : {}), animations: 'disabled', timeout: 15_000 }).catch((error: unknown) => {
-    test.info().annotations.push({ type: 'screenshot skipped', description: `${path}: ${(error as Error).message.split('\n')[0]}` });
-  });
 }
 
 /** 局部的留档截图：整页截图再裁到元素的方框 */
