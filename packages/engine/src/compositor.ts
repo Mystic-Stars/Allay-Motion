@@ -44,8 +44,12 @@ import { createDefaultCamera, createStageCamera } from './stage';
 /**
  * 上限。maxPixels 按显存算：每个缓冲像素 12 字节（RGBA16F 8 字节 + 24 位深度 4 字节），1.2 亿像素约 1.3 GiB，
  * 另外主管线在 4K 时约占 0.5 GiB。4K（超采样后 7680 × 4320）一个舞台大小的合成 3318 万像素，同时画 3 个；三维场景全部打开时一个约 1.15 亿。
+ * maxCount、maxArea 只防失控的循环：没画到的合成不占缓冲，长片可以有几百个，真正的限制是同一刻画到的 maxPixels。
  */
-export const COMPOSITION_LIMITS: CompositionLimits = Object.freeze({ maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 120_000_000 });
+export const COMPOSITION_LIMITS: CompositionLimits = Object.freeze({ maxCount: 1024, maxDepth: 8, maxArea: 1024, maxSide: 4, maxPixels: 120_000_000 });
+
+/** 合成连续这么多轮（子帧）没画到就放掉缓冲：隔几帧又出现的不用反复分配 */
+const IDLE_PASSES = 240;
 
 /** 渲染合成时的问题，引擎转成 update 诊断（code 即诊断码） */
 export class CompositionError extends Error {
@@ -270,6 +274,8 @@ interface Node {
   isSource: boolean;
   /** 依赖检查用：这一轮 object 所在的合成（场景里直接或间接包含它的那个），没有则为 null */
   container: Node | null;
+  /** 放在它场景里的合成（checkCycles 每个子帧重算） */
+  readonly inner: Node[];
   /** 依赖检查用：0 未访问、1 正在访问、2 已确认无环 */
   mark: 0 | 1 | 2;
 }
@@ -313,6 +319,7 @@ export interface CompositionShader {
 export class Compositor {
   private readonly nodes: Node[] = [];
   private readonly byMesh = new WeakMap<Object3D, Node>();
+  private readonly byScene = new WeakMap<Object3D, Node>();
   private readonly byHandle = new WeakMap<object, Node>();
   private pass = 0;
   private shadowPass = false;
@@ -412,6 +419,11 @@ export class Compositor {
   /** 给 ctx 的接口 */
   api(): CompositionApi {
     return Object.freeze({ limits: COMPOSITION_LIMITS, create: (opts?: CompositionOptions) => this.create(opts) });
+  }
+
+  /** 全部合成的面积是舞台的几倍 */
+  get coverage(): number {
+    return this.area;
   }
 
   get count(): number {
@@ -618,11 +630,13 @@ export class Compositor {
       levels: 0,
       isSource: false,
       container: null,
+      inner: [],
       mark: 0,
     };
     this.nodes.push(node);
     this.area += area;
     this.byMesh.set(mesh, node);
+    this.byScene.set(node.scene, node);
     this.byHandle.set(handle, node);
     return handle;
   }
@@ -716,6 +730,7 @@ export class Compositor {
    */
   private checkCycles(): void {
     const nodes = this.nodes;
+    for (let i = 0; i < nodes.length; i++) nodes[i]!.inner.length = 0;
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i]!;
       n.mark = 0;
@@ -723,23 +738,21 @@ export class Compositor {
       // 沿父链找到所在的场景；那个场景属于某个合成时，那个合成依赖它
       let p: Object3D | null = n.mesh.parent;
       while (p && p.parent) p = p.parent;
-      for (let j = 0; p && j < nodes.length; j++) {
-        if (nodes[j]!.scene === p) {
-          n.container = nodes[j]!;
-          break;
-        }
+      const box = p ? this.byScene.get(p) : undefined;
+      if (box && !box.disposed) {
+        n.container = box;
+        box.inner.push(n);
       }
     }
     for (let i = 0; i < nodes.length; i++) if (nodes[i]!.mark === 0) this.visit(nodes[i]!);
   }
 
-  /** 依赖边：合成 → 它的遮罩源，合成 → 它场景里的合成（反过来存成 container，这里按 container 找） */
+  /** 依赖边：合成 → 它的遮罩源，合成 → 它场景里的合成（inner） */
   private visit(n: Node): void {
     n.mark = 1;
     const m = n.matte;
     if (m) this.follow(m);
-    const nodes = this.nodes;
-    for (let i = 0; i < nodes.length; i++) if (nodes[i]!.container === n) this.follow(nodes[i]!);
+    for (let i = 0; i < n.inner.length; i++) this.follow(n.inner[i]!);
     n.mark = 2;
   }
 
@@ -963,8 +976,9 @@ export class Compositor {
     return looks.rig;
   }
 
-  /** 放掉这一轮没人用的共用缓冲：阴影贴图、画面处理 */
+  /** 放掉这一轮没人用的共用缓冲（阴影贴图、画面处理），和很久没画到的合成的缓冲。画面不受影响，再画到时重新分配 */
   private freeStale(): void {
+    for (const n of this.nodes) if (n.rt && this.pass - n.stamp > IDLE_PASSES) this.freeTarget(n);
     if (this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
     if (this.pointShadow && this.pointShadow.stamp !== this.pass) this.freePointShadow();
     if (this.looks && this.looks.stamp !== this.pass) this.looks.rig.free();
