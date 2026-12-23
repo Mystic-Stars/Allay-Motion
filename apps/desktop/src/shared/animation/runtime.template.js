@@ -743,6 +743,34 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     };
     return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
   }
+  /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
+  async function modelDraw(def, surface, stage, tracks) {
+    const handle = def.model ? await ctx.resources.model(def.model, { optional: true }) : null;
+    if (!handle) {
+      if (def.model) ctx.warn(`model ${def.model} is not available`);
+      if (surface) surface.object.visible = false;
+      return { draws: [{ apply: () => undefined }], commit: () => undefined, unit: 1 };
+    }
+    const holder = new THREE.Object3D();
+    holder.matrixAutoUpdate = false;
+    holder.add(handle.object);
+    (surface || stage).scene.add(holder);
+    const present = presenter(def, surface, stage, tracks, holder);
+    const from = typeof def.from === 'number' ? def.from : 0;
+    const play = { animation: def.animation, seconds: 0, ...(def.loop && def.loop !== 'file' ? { loop: def.loop } : {}) };
+    const speed = typeof def.speed === 'number' ? def.speed : 1;
+    const apply = (visible, opacity, m, _draw, t) => {
+      holder.visible = visible;
+      holder.matrix.copy(m);
+      holder.matrixWorldNeedsUpdate = true;
+      if (visible && def.animation) {
+        play.seconds = (t - from) * speed;
+        handle.setPose(play);
+      }
+      present(visible, opacity, t);
+    };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
+  }
   async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
@@ -1042,7 +1070,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   };
   for (const def of doc.layers) {
     const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
-    const flat = (isRole(def) || def.type === 'structure') && !inStage(def);
+    const flat = (isRole(def) || def.type === 'structure' || def.type === 'model') && !inStage(def);
     if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera, lighting: true } : { camera }));
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
@@ -1166,6 +1194,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const stage = stages.get(containerOf(def)) || null;
     const built = isRole(def) ? await roleDraw(def, surface, stage, tracks)
       : def.type === 'structure' ? await structureDraw(def, surface, stage, tracks)
+        : def.type === 'model' ? await modelDraw(def, surface, stage, tracks)
         : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);
     layers.push({
       def,
