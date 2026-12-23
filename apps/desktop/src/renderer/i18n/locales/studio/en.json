@@ -213,6 +213,7 @@
       "setSkin": "Set skin",
       "newModel": "New model",
       "editModel": "Edit model",
+      "addBone": "Animate a bone",
       "setModel": "Set model",
       "editTextures": "Edit textures",
       "editHeldTextures": "Edit held item textures",
@@ -297,6 +298,7 @@
     },
     "history": {
       "model": "Edit model",
+      "bone": "Add bone",
       "newModel": "New model",
       "skin": "Change skin",
       "textures": "Change textures",
@@ -341,6 +343,7 @@
       "shape": "Shape",
       "structure": "Structure",
       "model": "Model",
+      "bone": "Bone",
       "light": "Light"
     },
     "layers": {
@@ -874,6 +877,9 @@
       "import": "Import model…",
       "replace": "Update",
       "replaceHint": "Pick a new .bbmodel to replace this model. Every animation that uses it changes too.",
+      "bones": "Bones",
+      "boneMissing": "This model has no bone with this name. Pick another bone, or switch the model back.",
+      "boneHint": "The position (in model pixels), rotation and scale below are added to the bone's own pose, on top of the clip the model is playing.",
       "imported": "Imported model “{{name}}”",
       "replaced": "Updated model “{{name}}”",
       "animation": "Clip",

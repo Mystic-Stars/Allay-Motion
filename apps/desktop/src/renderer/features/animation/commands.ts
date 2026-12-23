@@ -66,6 +66,8 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, props: { y: -200 } });
     case 'model':
       return LayerSchema.parse({ id, name, type, props: { y: -200, rotY: -25 } });
+    case 'bone':
+      return LayerSchema.parse({ id, name, type, props: {} });
     case 'light':
       return LayerSchema.parse({ id, name, type, props: { x: -200, y: 300, z: 300 } });
     case 'null':
@@ -305,6 +307,28 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     output: z.string().nullable(),
     // 一格 400：起点的方块是半格，和新加的方块、物品图层差不多大
     run: ({ model, name }) => addLayer('model', { model, name, size: 400 } as Partial<Layer>),
+  }),
+  defineCommand({
+    id: 'animAddBone',
+    titleKey: 'anim.commands.addBone',
+    effect: 'write',
+    undoLabelKey: 'anim.history.bone',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 模型图层的一块骨骼，加成它下面的骨骼图层；已经有了就选中那一个
+    input: z.strictObject({ layer: LayerIdInput, bone: z.string().min(1).max(256) }),
+    output: z.string().nullable(),
+    run: ({ layer, bone }) => {
+      const layers = currentAnimation()?.doc.layers;
+      const model = layers?.find((l) => l.id === layer);
+      if (model?.type !== 'model' || model.locked) return null;
+      const old = layers?.find((l) => l.type === 'bone' && l.parent === layer && l.bone === bone);
+      const id = old?.id ?? addLayer('bone', { parent: layer, bone, name: bone.trim().slice(0, 60) || t('anim.layerTypes.bone') } as Partial<Layer>);
+      if (!id) return null;
+      useAnimationUi.getState().select({ layer: id, key: null });
+      useAnimationUi.setState((s) => ({ expanded: { ...s.expanded, [id]: true } }));
+      return id;
+    },
   }),
   defineCommand({
     id: 'animAddScene',

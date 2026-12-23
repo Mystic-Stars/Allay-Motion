@@ -1,13 +1,15 @@
 // 检查器里“模型”图层的内容（docs/model-editor.md）：选模型、导入、换文件、动作、不支持的内容
 import { Button } from '@allay/ui/components/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { EnumField, ScrubNumberField } from '@allay/ui/editor';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
-import { MODEL_LAYER_LOOPS, type Layer } from '../../../shared/animation/schema';
+import { MODEL_LAYER_LOOPS, type AnimationDoc, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { importModel, refreshModels, useModelLibrary } from '../models/modelLibrary';
+import { useModelBones } from '../models/modelBones';
 import type { FieldName } from './AnimPropsPanel';
 import { Row } from './InspectorFields';
 
@@ -102,6 +104,7 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
           </Row>
         </>
       )}
+      <BoneRow layer={layer} />
       {info && info.issues.length > 0 && (
         <div className="pt-1 text-xs leading-snug text-fg-subtle" data-testid="anim-model-issues">
           <p>{t('anim.model.issuesTitle')}</p>
@@ -116,6 +119,56 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
         </div>
       )}
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.model.hint')}</p>
+    </>
+  );
+}
+
+/** 给一块骨骼加骨骼图层；加过的选中它 */
+function BoneRow({ layer }: { layer: Props['layer'] }) {
+  const { t } = useTranslation();
+  const bones = useModelBones(layer.model);
+  if (bones.length === 0) return null;
+  return (
+    <Row label={t('anim.model.bones')}>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size="sm" variant="secondary" className="w-full" data-testid="anim-model-bones" />}>{t('anim.commands.addBone')}</DropdownMenuTrigger>
+        <DropdownMenuContent className="max-h-80 overflow-y-auto">
+          {bones.map((b) => (
+            <DropdownMenuItem key={b.name} style={{ paddingLeft: 10 + b.depth * 12 }} onClick={() => trigger('animAddBone', { layer: layer.id, bone: b.name })}>
+              {b.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </Row>
+  );
+}
+
+/** 骨骼图层的内容：动的是模型的哪一块骨骼 */
+export function BoneFields({ doc, layer, set }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'bone' }>; set(patch: Record<string, unknown>): void }) {
+  const { t } = useTranslation();
+  const model = doc.layers.find((l) => l.id === layer.parent);
+  const bones = useModelBones(model?.type === 'model' ? model.model : '');
+  const known = bones.some((b) => b.name === layer.bone);
+  return (
+    <>
+      <Row label={t('anim.layerTypes.bone')}>
+        <Select value={layer.bone} onValueChange={(v) => typeof v === 'string' && set({ bone: v })}>
+          <SelectTrigger aria-label={t('anim.layerTypes.bone')} data-testid="anim-bone-name" className="min-w-0">
+            <SelectValue>{(v: unknown) => <span className="truncate">{String(v)}</span>}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {!known && <SelectItem value={layer.bone}>{layer.bone}</SelectItem>}
+            {bones.map((b) => (
+              <SelectItem key={b.name} value={b.name}>
+                <span className="truncate" style={{ paddingLeft: b.depth * 12 }}>{b.name}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Row>
+      {!known && bones.length > 0 && <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.model.boneMissing')}</p>}
+      <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.model.boneHint')}</p>
     </>
   );
 }

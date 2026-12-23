@@ -63,7 +63,7 @@ import { PaintPanel } from './PaintPanel';
 import { usePaintSession } from './paintSession';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
-import { ModelFields } from './ModelFields';
+import { BoneFields, ModelFields } from './ModelFields';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields } from './CompositionFields';
 import { MaskSection } from './MaskSection';
@@ -400,6 +400,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       )}
       {r.type === 'structure' && <StructureFields resolved={r} field={field} bind={bind} />}
       {r.type === 'model' && layer.type === 'model' && <ModelFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
+      {r.type === 'bone' && layer.type === 'bone' && <BoneFields doc={doc} layer={layer} set={set} />}
       {r.type === 'light' && layer.type === 'light' && <LightFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
         <SkinField value={r.skin} onChange={(v) => field('skin', v)} label={t('anim.props.skin')} testId="anim-player-skin" />
@@ -451,7 +452,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       )}
       {r.type === 'shape' && layer.type === 'shape' && <FreeShapeFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'image' && layer.type === 'image' && <ImageFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
-      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && r.type !== 'structure' && r.type !== 'model' && r.type !== 'light' && !inScene && (
+      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && r.type !== 'structure' && r.type !== 'model' && r.type !== 'bone' && r.type !== 'light' && !inScene && (
         <Row label={t('anim.props.blend')}>
           <EnumField
             value={(layer as { blend?: string }).blend ?? 'normal'}
@@ -462,9 +463,9 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           />
         </Row>
       )}
-      <Row label={t('anim.props.parent')}>
+      {layer.type !== 'bone' && <Row label={t('anim.props.parent')}>
         <ParentSelect doc={doc} layer={layer} />
-      </Row>
+      </Row>}
       <CompositionFields doc={doc} layer={layer} />
       <Row label={t('anim.props.visible')}>
         <div className="grid grid-cols-2 gap-[5px]">
@@ -1008,7 +1009,7 @@ export function AnimPropsPanel() {
               <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
               {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
               <RepeatSection layer={layer} />
-              {layer.type !== 'group' && layer.type !== 'adjust' && <PathSection doc={doc} layer={layer} />}
+              {layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone' && <PathSection doc={doc} layer={layer} />}
             </div>
           </>
         ) : (

@@ -177,8 +177,18 @@ export const pngUrl = (png: Uint8Array): string => `data:image/png;base64,${base
 
 const uuid = (kind: number, i: number) => `00000000-0000-4000-800${kind}-${i.toString(16).padStart(12, '0')}`;
 
+/** 骨骼：父级排在前面（−1 是没有）；of 是每个长方体所在的骨骼 */
+export interface BoxBones {
+  list: readonly { name: string; origin: Vec3; parent: number }[];
+  of: readonly number[];
+}
+
 /** 写成 .bbmodel（通用格式、盒式 UV），Blockbench 能直接打开。同样的内容得到同样的字节 */
-export function writeBoxes({ boxes, width, height }: Pick<BoxSheet, 'boxes' | 'width' | 'height'>, name: string, png: string): string {
+export function writeBoxes({ boxes, width, height }: Pick<BoxSheet, 'boxes' | 'width' | 'height'>, name: string, png: string, bones: BoxBones = { list: [], of: [] }): string {
+  const inside = (parent: number): unknown[] => [
+    ...boxes.flatMap((_, i) => ((bones.of[i] ?? -1) === parent ? [uuid(0, i)] : [])),
+    ...bones.list.flatMap((b, i) => (b.parent === parent ? [{ name: b.name, origin: b.origin, rotation: [0, 0, 0], uuid: uuid(2, i), export: true, isOpen: true, visibility: true, children: inside(i) }] : [])),
+  ];
   const faces = Object.fromEntries(FACES.map((f) => [f, { uv: [0, 0, 0, 0], texture: 0 }]));
   return JSON.stringify({
     meta: { format_version: '4.10', model_format: 'free', box_uv: true },
@@ -188,7 +198,7 @@ export function writeBoxes({ boxes, width, height }: Pick<BoxSheet, 'boxes' | 'w
       name: b.name, box_uv: true, rescale: false, locked: false, light_emission: 0, render_order: 'default', allow_mirror_modeling: true,
       from: b.from, to: b.from.map((v, k) => v + b.size[k]!), autouv: 0, color: i % 8, origin: b.origin, rotation: b.rotation, uv_offset: b.uv, faces, type: 'cube', uuid: uuid(0, i),
     })),
-    outliner: boxes.map((_, i) => uuid(0, i)),
+    outliner: inside(-1),
     textures: [{ name: 'texture.png', id: '0', width, height, uv_width: width, uv_height: height, render_mode: 'default', internal: true, uuid: uuid(1, 0), source: png }],
   });
 }
