@@ -167,6 +167,32 @@ function environment(sky: Float32Array | null, light: LightState, sun: number): 
 export const sunOf = (light: LightState): number => (light.shadowIndex >= 0 ? light.shadowIndex : light.dirCount > 0 ? 0 : -1);
 
 /**
+ * 点光源常常放在灯笼、萤石方块里面。实时渲染的阴影贴图只画正面，从里面看出去都是背面，灯照得出来；
+ * 追踪时照这个办法：灯附近（范围的一成以内）背对着灯的三角形不挡影子光线，单独成一个物体。
+ * 离灯远的背面后面总有正面挡着，不用管。pos 是世界坐标，每三个顶点一个三角形
+ */
+export function aroundLamps(pos: Float32Array, light: LightState): { solid: Uint32Array; around: Uint32Array | null } {
+  const solid: number[] = [];
+  const around: number[] = [];
+  const [a, b, c, normal, to] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let v = 0; v < pos.length / 3; v += 3) {
+    a.fromArray(pos, v * 3);
+    b.fromArray(pos, v * 3 + 3);
+    c.fromArray(pos, v * 3 + 6);
+    normal.copy(b).sub(a).cross(to.copy(c).sub(a));
+    let inside = false;
+    for (let i = 0; i < light.pointCount && !inside; i++) {
+      const p = light.point[i]!;
+      to.set(p.x, p.y, p.z);
+      const reach = p.w * 0.1;
+      inside = Math.min(to.distanceToSquared(a), to.distanceToSquared(b), to.distanceToSquared(c)) < reach * reach && normal.dot(to.sub(a)) < 0;
+    }
+    (inside ? around : solid).push(v, v + 1, v + 2);
+  }
+  return { solid: Uint32Array.from(solid), around: around.length ? Uint32Array.from(around) : null };
+}
+
+/**
  * source 里登记过的东西 → 路径追踪的场景。sky 是 SKY_SIZE 大小的天空（没有太阳盘和雾），没开天空时为 null。
  * width、height 是要画的尺寸，unit 是一个设计单位几个像素
  */
@@ -308,7 +334,8 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
           const normal = geometry.getAttribute('normal').array;
           for (let i = 0; i < pos.length; i++) pos[i] = pos[i]! + normal[i]! * lifted;
         }
-        geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: n }, (_, i) => i), 1));
+        const { solid, around } = instanced || material.side === THREE.DoubleSide ? { solid: Uint32Array.from({ length: n }, (_, i) => i), around: null } : aroundLamps(pos, light);
+        geometry.setIndex(new THREE.BufferAttribute(solid, 1));
 
         const make = (opacity: number): THREE.MeshPhysicalMaterial => {
           const m = new THREE.MeshPhysicalMaterial({
@@ -342,8 +369,8 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
           return m;
         };
 
-        const add = (material: THREE.Material, matrices: THREE.Matrix4[] | null) => {
-          const o = matrices ? new THREE.InstancedMesh(geometry, material, matrices.length) : new THREE.Mesh(geometry, material);
+        const add = (material: THREE.Material, matrices: THREE.Matrix4[] | null, shape = geometry) => {
+          const o = matrices ? new THREE.InstancedMesh(shape, material, matrices.length) : new THREE.Mesh(shape, material);
           if (o instanceof THREE.InstancedMesh) matrices!.forEach((m, i) => o.setMatrixAt(i, m));
           o.matrixAutoUpdate = false;
           if (instanced) {
@@ -351,10 +378,19 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
             o.matrixWorld.copy(mesh.matrixWorld);
           }
           scene.add(o);
-          triangles += (n / 3) * (matrices?.length ?? 1);
+          triangles += (shape.index!.count / 3) * (matrices?.length ?? 1);
+          return o;
         };
-        if (!instanced) add(make(part.opacity), null);
-        else {
+        if (!instanced) {
+          const m = make(part.opacity);
+          if (solid.length) add(m, null);
+          if (around) {
+            const shell = new THREE.BufferGeometry();
+            for (const name of ['position', 'uv', 'color', 'normal']) shell.setAttribute(name, geometry.getAttribute(name));
+            shell.setIndex(new THREE.BufferAttribute(around, 1));
+            Object.assign(add(m, null, shell), { visibleToShadowRays: false });
+          }
+        } else {
           // 库不支持逐实例的不透明度：按不透明度分开
           const by = new Map<number, THREE.Matrix4[]>();
           for (let i = 0; i < instanced.count; i++) {
