@@ -1,4 +1,6 @@
+import { CAMERA_PATH_RESERVE } from '../animation/CameraPath';
 import { StageOverlay } from '../animation/StageOverlay';
+import { useAnimationUi } from '../animation/uiState';
 import { Allay, AllayLoader } from '@allay/mascot';
 import { Button } from '@allay/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@allay/ui/components/popover';
@@ -20,6 +22,7 @@ import { useResourceStore } from '../../stores/resourceStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { ResourceOnboarding, useShowOnboarding } from '../resources/ResourceOnboarding';
+import { fitPreview } from './fit';
 import { previewEngine } from './previewEngine';
 import { useDebugLoading } from './debugLoading';
 import { DevOverlay } from './DevOverlay';
@@ -29,15 +32,6 @@ import { copyText } from '../../app/diagnostics';
 // 中间：预览面板（6.4）。左上“预览”和模板名，右上规格读数（等宽）；画布按输出比例等比缩放、居中，
 // 上面让出标题行、下面让出悬浮工具条（PREVIEW_INSET）。工具条悬浮在画面下方居中：缩放、背景、参考线、高质量预览。
 // 引擎装载超过 180 ms 时出现悦灵的加载编排；模板出错时显示错误卡片（一句说明、“重置参数”、“复制诊断信息”）。
-
-/** 按输出比例在可用区域里取最大的矩形；设备像素不超过输出分辨率（2.7） */
-function fit(availW: number, availH: number, outW: number, outH: number, dpr: number) {
-  const scale = Math.min(availW / outW, availH / outH);
-  const cssWidth = Math.max(1, Math.floor(outW * scale));
-  const cssHeight = Math.max(1, Math.floor(outH * scale));
-  const k = Math.min(1, (cssWidth * dpr) / outW);
-  return { cssWidth, cssHeight, pixelWidth: Math.max(1, Math.round(outW * k)), pixelHeight: Math.max(1, Math.round(outH * k)) };
-}
 
 /** 悬浮在画面下方居中的预览工具条：缩放、三种背景、参考线、高质量预览 */
 function Toolbar({ zoomPct }: { zoomPct: number | null }) {
@@ -197,12 +191,18 @@ export function PreviewArea() {
   const stageRef = useRef<HTMLDivElement>(null);
   const output = useProjectStore((s) => s.output);
   const animation = useProjectStore((s) => !!s.template?.animation);
+  // 镜头路径窗开着（而且有镜头轨可画）时，画面让出它占的左下角
+  const showPath = useAnimationUi((s) => s.cameraPath);
+  const reserveLeft = useProjectStore((s) => {
+    const camera = s.template?.animation?.doc.camera;
+    return showPath && camera?.type === 'perspective' && camera.motion ? CAMERA_PATH_RESERVE : 0;
+  });
   const revision = useProjectStore((s) => s.revision);
   const status = usePreviewStore((s) => s.status);
   const editor = useUiStore((s) => s.settings.editor);
   const onboarding = useShowOnboarding();
   const debugLoading = useDebugLoading();
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [size, setSize] = useState<{ width: number; height: number; left: number }>({ width: 0, height: 0, left: PREVIEW_INSET.left });
   const template = useProjectStore((s) => s.template);
   const templateName = template ? localize(template.manifest.name, i18n.language) : null;
   // 适应窗口时的实际缩放比例（画布 CSS 宽度 × 设备像素比 / 输出宽度）
@@ -222,22 +222,21 @@ export function PreviewArea() {
       const dpr = window.devicePixelRatio || 1;
       if (editor.zoom === '100') {
         const vp = { cssWidth: Math.round(output.width / dpr), cssHeight: Math.round(output.height / dpr), pixelWidth: output.width, pixelHeight: output.height };
-        setSize({ width: vp.cssWidth, height: vp.cssHeight });
+        setSize({ width: vp.cssWidth, height: vp.cssHeight, left: Math.max(PREVIEW_INSET.left, reserveLeft) });
         previewEngine.setViewport(vp);
         return;
       }
-      const w = area.clientWidth - PREVIEW_INSET.left - PREVIEW_INSET.right;
-      const h = area.clientHeight - PREVIEW_INSET.top - PREVIEW_INSET.bottom;
-      if (w <= 0 || h <= 0) return;
-      const vp = fit(w, h, output.width, output.height, dpr);
-      setSize({ width: vp.cssWidth, height: vp.cssHeight });
+      const fitted = fitPreview(area.clientWidth, area.clientHeight, output.width, output.height, dpr, reserveLeft);
+      if (!fitted) return;
+      const { left, ...vp } = fitted;
+      setSize({ width: vp.cssWidth, height: vp.cssHeight, left });
       previewEngine.setViewport(vp);
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(area);
     return () => ro.disconnect();
-  }, [output.width, output.height, editor.zoom]);
+  }, [output.width, output.height, editor.zoom, reserveLeft]);
 
   // 模板或参数变了 → 重新装载或改参数（首次由 mount 触发）
   useEffect(() => {
@@ -280,6 +279,7 @@ export function PreviewArea() {
       guides={editor.guides}
       width={size.width}
       height={size.height}
+      insetLeft={size.left}
       scrollable={editor.zoom === '100'}
       title={
         <>

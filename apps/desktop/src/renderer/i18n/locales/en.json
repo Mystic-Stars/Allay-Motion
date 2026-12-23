@@ -1190,7 +1190,10 @@
     "starting": "Starting…"
   },
   "noWebgl": {
-    "title": "Your graphics card or driver does not support WebGL 2",
+    "title": "WebGL 2 is not available right now",
+    "retry": "Try again",
+    "retrying": "Trying again…",
+    "retryFailed": "Still not available. Quit the app completely and open it again. If that does not help, update the graphics driver or restart the computer.",
     "body": "Preview and export both render with WebGL 2. Without it the app cannot draw anything, so it stops here instead of showing a blank window.",
     "tips": {
       "driver": "Update the graphics driver from your GPU vendor (NVIDIA, AMD, Intel), then restart the app.",

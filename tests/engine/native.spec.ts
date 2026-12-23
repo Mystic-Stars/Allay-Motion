@@ -19,7 +19,7 @@ function frame(seq: number, fresh = true): FrameRequest {
       { name: 'position', size: 3, version: 0, array: new Float32Array([-1, -1, 0, 0, -1, 0, 0, 1, 0, -1, 1, 0]) },
       { name: 'normal', size: 3, version: 0, array: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]) },
       { name: 'uv', size: 2, version: 0, array: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]) },
-    ], index: new Uint16Array([0, 1, 2, 0, 2, 3]), indexVersion: 0, groups: [], faceShade: false }],
+    ], index: new Uint16Array([0, 1, 2, 0, 2, 3]), indexVersion: 0, groups: [] }],
     draws: [{ mesh: 1, geometry: 1, grouped: false, matrix: identity, range: [0, 0x7fffffff], layer: 'terrain', block: 'minecraft:stone',
       materials: [{ id: 1, shader: false, visible: true, color: [1, 1, 1], opacity: 1, transparent: false, alphaTest: 0, side: 0, uv: [1, 0, 0, 0, 1, 0, 0, 0, 1], surface: [1, 0] }] }],
   };
