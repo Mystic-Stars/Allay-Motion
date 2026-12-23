@@ -103,7 +103,7 @@ export class OpenFileQueue {
     return req.path;
   }
 
-  /** 测试用：还在排队的数量 */
+  /** 还在排队的数量（界面启动时据此决定要不要先显示“新建”页） */
   get pending(): number {
     return this.queue.length;
   }
