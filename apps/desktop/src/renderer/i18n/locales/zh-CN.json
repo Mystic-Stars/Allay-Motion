@@ -264,6 +264,17 @@
       "high": "高",
       "ultra": "极致"
     },
+    "render": "渲染方式",
+    "renderModes": {
+      "realtime": "实时",
+      "high": "高质量"
+    },
+    "renderHints": {
+      "realtime": "和预览一样。",
+      "high": "每帧多画几十遍，噪点更少、光影更稳定，时间长得多。"
+    },
+    "duration": "预计 {{time}}",
+    "durationChecking": "正在估算时间…",
     "shutter": "快门角",
     "shutterHint": "运动模糊的长度：180° 是常见的电影感，0° 没有模糊，360° 最长。",
     "key": "底色",

@@ -35,7 +35,7 @@ export class Geometry {
   private emitters = new WeakMap<THREE.BufferGeometry, { id: string | undefined; blockAt: Draw['info']['blockAt']; list: Emitter[] }[]>();
   private palettes = new WeakMap<NonNullable<Draw['info']['blockAt']>, number>();
   private paletteCount = 0;
-  /** 每画一遍加一，会动的顶点流一遍里只上传一次 */
+  /** 每画一帧加一。会动的顶点流一帧里只上传一次，预热各遍对着同一时刻 */
   private epoch = 0;
   /** 这次绘制绑上的流最短能供几个顶点、几个实例 */
   private room = { vertices: Infinity, instances: Infinity };
@@ -53,7 +53,7 @@ export class Geometry {
     this.derived = new WeakMap();
     this.emitters = new WeakMap();
   }
-  beginPass() { this.epoch++; }
+  beginFrame() { this.epoch++; }
   private emittersOf(draw: Draw): Emitter[] {
     const { mesh: { geometry }, info } = draw;
     let known = this.emitters.get(geometry);

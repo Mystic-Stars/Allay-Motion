@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ShaderScene } from '@allay/template-sdk';
-import { Device, isNative, type GL, type Image, type Linked, type NativeGL, type Values } from './device';
+import { Device, isImage, isNative, numbers, same, type GL, type Image, type Linked, type NativeGL, type Values } from './device';
 import { Computes } from './storage';
 import { TARGETS, type TextureSources } from './textures';
 import { CAMERA_POSITION_UNIFORM, FOG_UNIFORMS } from './glsl';
@@ -42,27 +42,48 @@ const base: Program = {
 // 常规混合写到透明黑上，得到的是包的颜色空间里的预乘值。必须先除掉混合产生的 alpha，再做后处理或 sRGB 解码。
 // 包的 alpha 可能另有用途，只在原几何确实半透明时校正，最终覆盖率始终取 Three 的原材质。
 const foreground = `vec3 straight(vec4 c,float a){return a>0. && a<1. && c.a>0. && c.a<1. ? c.rgb/c.a : c.rgb;}`;
+/*
+ * 透明输出时，泛光、光晕会越出物体的轮廓。包把它们和自己的天空加在一起，单看一张图分不开，所以用同一份历史再画一遍没有物体的画面（empty），
+ * 多出来的部分就是光。预览和剪辑软件都按 sRGB 数值叠加，所以 alpha 取光的 sRGB 值里最亮的通道，颜色除以它：叠在黑底上正好是原来的光，叠在别的底上近似加亮。
+ * 有的包带颗粒，两遍之间的微小差别不算光（GLOW_FLOOR）。lit 是和 empty 同一个样本的有物体的画面（线性值）：平均过的画面噪点不一样，相减会剩下噪点。
+ */
+const GLOW_FLOOR = 0.004;
+const toLinear = `vec3 toLinear(vec3 c){c=clamp(c,0.,1.); return mix(pow((c+0.055)/1.055,vec3(2.4)),c/12.92,lessThanEqual(c,vec3(0.04045)));}`;
+const toSrgb = `vec3 toSrgb(vec3 l){return mix(1.055*pow(l,vec3(1./2.4))-0.055,l*12.92,lessThanEqual(l,vec3(0.0031308)));}`;
+const glowOf = `vec3 glowOf(vec2 uv){vec3 d=max(texture(lit,uv).rgb-toLinear(texture(empty,uv).rgb),0.); float m=max(d.r,max(d.g,d.b)); return m>0.?d*(max(m-${GLOW_FLOOR},0.)/m):d;}`;
+const overBlack = `vec4 overBlack(vec3 light){vec3 s=toSrgb(light); float a=max(s.r,max(s.g,s.b)); return a>0.?vec4(toLinear(s/a)*a,a):vec4(0.);}`;
 // 只写颜色，Three 的深度原样留给之后的叠层。
 export const resolve: Program = {
   name: 'resolve', targets: [], constants: {}, fullscreen: true,
   vertex: `in vec3 position; void main(){gl_Position=vec4(position.xy*2.-1.,0.,1.);}`,
   fragment: `precision highp float; precision highp sampler2D;
-    uniform sampler2D coverage, result; uniform bool blended, opaque; out vec4 outColor;
-    ${foreground}
+    uniform sampler2D coverage, result, lit, empty; uniform bool blended, opaque, linear; uniform int glow; out vec4 outColor;
+    ${foreground} ${toLinear} ${toSrgb} ${glowOf} ${overBlack}
     void main(){ivec2 p=ivec2(gl_FragCoord.xy); float a=opaque?1.:clamp(texelFetch(coverage,p,0).a,0.,1.);
-      vec4 c=texture(result,gl_FragCoord.xy/vec2(textureSize(coverage,0)));
-      vec3 rgb=clamp(blended?straight(c,a):c.rgb,0.,1.);
-      vec3 linear=mix(pow((rgb+0.055)/1.055,vec3(2.4)),rgb/12.92,lessThanEqual(rgb,vec3(0.04045)));
-      outColor=a>0.?vec4(linear*a,a):vec4(0.);}`,
+      vec2 uv=gl_FragCoord.xy/vec2(textureSize(coverage,0)); vec4 c=texture(result,uv); if(linear)c.rgb=toSrgb(c.rgb);
+      if(a>0.)outColor=vec4(toLinear(blended?straight(c,a):c.rgb)*a,a);
+      else{vec3 light=glow==1?glowOf(uv):glow==2&&c.a<0.5?toLinear(c.rgb):vec3(0.);
+        outColor=overBlack(light);}}`,
 };
-/** 独立进程用：把结果还原成直通颜色交回去，覆盖率和转线性留给引擎那边 */
+/** 独立进程用：把结果还原成直通颜色交回去，覆盖率和转线性留给引擎那边。没有物体的地方交回光，alpha 写 0（resolve 的 glow 2） */
 const encode: Program = {
   name: 'encode', targets: [], constants: {}, fullscreen: true, vertex: resolve.vertex,
   fragment: `precision highp float; precision highp sampler2D;
-    uniform sampler2D coverage, result; uniform bool blended; out vec4 outColor;
-    ${foreground}
+    uniform sampler2D coverage, result, lit, empty; uniform bool blended, linear; uniform int glow; out vec4 outColor;
+    ${foreground} ${toLinear} ${toSrgb} ${glowOf}
+    void main(){vec2 uv=gl_FragCoord.xy/vec2(textureSize(coverage,0)); vec4 c=texture(result,uv); if(linear)c.rgb=toSrgb(c.rgb);
+      float a=texelFetch(coverage,ivec2(gl_FragCoord.xy),0).a;
+      if(glow==1&&a<=0.)outColor=vec4(toSrgb(glowOf(uv)),0.);
+      else outColor=vec4(clamp(blended?straight(c,a):c.rgb,0.,1.),1.);}`,
+};
+/** 把一遍的成品换成线性值，按权重加进平均值。噪点要在线性空间里平均，否则偏暗 */
+const average: Program = {
+  name: 'average', targets: [], constants: {}, fullscreen: true, vertex: resolve.vertex,
+  fragment: `precision highp float; precision highp sampler2D;
+    uniform sampler2D coverage, result; uniform float weight; out vec4 outColor;
+    ${toLinear}
     void main(){vec4 c=texture(result,gl_FragCoord.xy/vec2(textureSize(coverage,0)));
-      outColor=vec4(clamp(blended?straight(c,texelFetch(coverage,ivec2(gl_FragCoord.xy),0).a):c.rgb,0.,1.),1.);}`,
+      outColor=vec4(toLinear(c.rgb),clamp(c.a,0.,1.))*weight;}`,
 };
 const unpremultiply: Program = {
   name: 'foreground', targets: [], constants: {}, fullscreen: true, vertex: resolve.vertex,
@@ -184,6 +205,19 @@ const ortho = new THREE.Matrix4().makeOrthographic(0, 1, 1, 0, -1, 1);
 
 const NONE: ReadonlySet<number> = new Set();
 
+/** light：只推进光照；empty：不画物体 */
+type PassKind = 'light' | 'empty';
+export interface Sampling {
+  /** 同一时刻画几遍取平均 */
+  samples?: number;
+  /** 第一个样本的序号，同一输出帧里接着数 */
+  sample?: number;
+  /** 这一输出帧后面还要接着用历史 */
+  more?: boolean;
+  /** 留下越过物体轮廓的光。画了天空时没有意义 */
+  glow?: boolean;
+}
+
 /**
  * 已链接的程序活到 dispose。渲染目标和包内纹理在 suspend() 时释放、下次 render() 用构造时的 images 重建，
  * 调用方在本对象存活期间不能关闭这些 ImageBitmap。模板几何的缓冲和材质贴图在 resetScene() 时释放。
@@ -204,6 +238,15 @@ export class ShaderRenderer {
   /** 不含镜头位置的阴影相机 */
   private shadowRotation = new THREE.Matrix4();
   private blended = false;
+  /** 这一遍的成品 */
+  private shown!: Image;
+  /** 同一时刻的第几个样本：帧号往后推，抖动和噪点换一组 */
+  private sample = 0;
+  /** 这一帧的覆盖率已经画过 */
+  private covered = false;
+  /** 上一遍阴影用过的程序和输入，见 shadowInputs() */
+  private readonly casters = new Map<Linked, Program>();
+  private cast?: Map<string, number[]>;
   private sky?: Sky;
   private opaque = false;
   private computes?: Computes;
@@ -220,7 +263,7 @@ export class ShaderRenderer {
       const perBuffer = Object.keys(pack.config.properties).find((key) => /^blend\.[^.]+\.[^.]+$/.test(key) && pack.programs.has(key.split('.')[1]!));
       if (perBuffer && !this.dev.perTarget) throw new Error(`${perBuffer} needs OES_draw_buffers_indexed`);
       this.geometry = new Geometry(this.dev, pack.config.ids);
-      const all = [base, unpremultiply, voidMask, this.native ? encode : resolve, ...[...pack.programs.values()].filter((p) => !p.computeOnly)];
+      const all = [base, unpremultiply, voidMask, average, this.native ? encode : resolve, ...[...pack.programs.values()].filter((p) => !p.computeOnly)];
       if (this.native) this.computes = new Computes(this.dev, this.native, pack.programs.values());
       for (const program of all) this.pending.set(program, this.dev.start(program));
       // 全屏和阴影程序每帧都用，在装载时就报错；几何程序等画到那一层再检查，场景里没有的层出错不影响整个包。
@@ -373,7 +416,8 @@ export class ShaderRenderer {
       }
       const slots = outputs(pass);
       const colors = cover ? [b.coverage] : slots.map(i => b.color(i, false, shadow));
-      this.dev.target(colors, shadow ? b.shadow[0] : b.depth[0], pass.written);
+      if (shadow) this.casters.set(program, pass);
+      this.dev.retarget(colors, (shadow ? b.shadow : b.depth)[0]!, pass.written);
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       if (mat.side === THREE.DoubleSide) gl.disable(gl.CULL_FACE);
@@ -498,6 +542,25 @@ export class ShaderRenderer {
     b.mip(dst);
     this.blended = false;
   }
+  /**
+   * 阴影遍的输入。预热各遍和高质量的各个样本对着同一时刻，多数包的阴影遍不读帧号，画出来一模一样，沿用上一遍的就行。
+   * 读写图像和存储缓冲、读别的缓冲、保留或改写阴影颜色的包不能沿用，返回 undefined。
+   */
+  private shadowInputs(): Map<string, number[]> | undefined {
+    const { pack } = this;
+    if (!this.casters.size || pack.shadowcomp.length || pack.programs.get('shadow')?.compute?.length || Object.entries(pack.constants).some(([name, value]) => /^shadowcolor\d+Clear$/.test(name) && value === 'false')) return undefined;
+    const inputs = new Map<string, number[]>();
+    for (const [program, pass] of this.casters) {
+      if (/\bbuffer\b/.test([pass.vertex, pass.fragment, pass.geometry, pass.tessControl, pass.tessEval].join('\n'))) return undefined;
+      for (const { name: full, type } of program.uniforms) {
+        const name = full.replace(/\[0\]$/, '');
+        if (isImage(type) || colorIndex(name) >= 0 || /^(?:depthtex|(?:water)?shadow(?:tex|color|$))/.test(name)) return undefined;
+        const value = this.values[name];
+        if (value !== undefined) inputs.set(name, [...numbers(value)]);
+      }
+    }
+    return inputs;
+  }
   private copyDepth(images: Image[]) {
     if (images.length < 2) return;
     const gl = this.gl;
@@ -517,29 +580,99 @@ export class ShaderRenderer {
    * 画一个子帧。包里的自动曝光、累积等要读上一帧，而画面只能由帧号决定，所以每个输出帧都从清空的历史开始，
    * 对着同一时刻先画固定的几遍（warmup）。第一遍的 frameTime 取得很大，按时间趋近的量（曝光、焦距）很快到位。
    * 同一输出帧的后续子帧接着用前一个子帧的历史，fresh 只在第一个子帧为真。
-   * opaque：没有物体的地方画光影自己的天空，整幅输出不透明；否则那里留透明。
+   * opaque：没有物体的地方画光影自己的天空，整幅输出不透明；否则那里只留越出轮廓的光，其余透明。
    */
-  render(target: THREE.WebGLRenderTarget | null, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh = true, points: readonly THREE.Vector4[] = [], opaque = false) {
+  render(target: THREE.WebGLRenderTarget | null, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh = true, points: readonly THREE.Vector4[] = [], opaque = false, { samples = 1, sample = 0, more = false, glow = !opaque }: Sampling = {}) {
     this.opaque = opaque;
     const passes = fresh && this.pack.history ? this.warmup + 1 : 1;
     const b = this.allocate();
+    this.geometry.beginFrame();
+    this.covered = false;
+    this.cast = undefined;
     if (!this.native) {
       this.renderer.setRenderTarget(target);
       this.gl.bindTexture(this.gl.TEXTURE_2D, b.coverage.handle);
       this.gl.copyTexSubImage2D(this.gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.width, this.height);
     }
     const spread = fresh && b.storage?.images.size && this.pack.shadowcomp.length ? Math.max(0, SPREAD - this.warmup) : 0;
-    for (let i = -spread; i < passes; i++) this.pass(target, camera, draws, settings, t, fps, fresh && i === -spread, passes - 1 - i, points, i < 0);
+    const shot = (first: boolean, remaining: number, kind?: PassKind) => this.pass(target, camera, draws, settings, t, fps, first, remaining, points, kind);
+    for (let i = -spread; i < passes; i++) {
+      this.sample = sample;
+      shot(fresh && i === -spread, passes - 1 - i, i < 0 ? 'light' : undefined);
+    }
+    const blended = this.blended;
+    if (samples === 1 && !glow) { this.finish(target, this.shown, undefined, blended); return; }
+    this.accumulate(1 / samples, true);
+    for (let i = 1; i < samples; i++) {
+      this.sample = sample + i;
+      shot(false, 0);
+      this.accumulate(1 / samples, false);
+    }
+    if (glow) {
+      if (samples > 1) this.accumulate(1, true, b.lit());
+      if (more) b.save();
+      // 只画一遍：多画几遍，自动曝光会按空场景重新适应，整片背景都被当成光
+      shot(false, 0, 'empty');
+    }
+    this.finish(target, b.average, glow ? { lit: samples > 1 ? b.lit() : b.average, empty: this.shown } : undefined, blended);
+    if (glow && more) b.restore();
   }
-  private pass(target: THREE.WebGLRenderTarget | null, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, remaining: number, points: readonly THREE.Vector4[], lightOnly = false) {
+  /** 在自己的状态里画一个全屏程序，结束后还给 Three */
+  private paint(target: THREE.WebGLRenderTarget | null, bind: () => void) {
+    const { gl, dev, renderer } = this;
+    renderer.setRenderTarget(target);
+    const output = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer;
+    try {
+      gl.bindVertexArray(dev.vao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.colorMask(true, true, true, true);
+      for (const name of [gl.SCISSOR_TEST, gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST]) gl.disable(name);
+      gl.depthMask(false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, output);
+      bind();
+    } finally {
+      for (let i = 0; i < dev.bound; i++) gl.bindSampler(i, null);
+      gl.bindVertexArray(null);
+      renderer.resetState();
+      renderer.setRenderTarget(target);
+    }
+  }
+  private accumulate(weight: number, first: boolean, into = this.live.average) {
+    const { gl, dev, live: b } = this;
+    this.paint(null, () => {
+      dev.target([into]);
+      if (first) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      const program = this.linked.get(average);
+      dev.bind(program, { weight }, (name) => name === 'coverage' ? b.coverage : this.shown);
+      this.geometry.screen(program);
+      this.check('average');
+    });
+  }
+  /** glow：同一个样本有物体和没有物体的两张，用来分出越过轮廓的光 */
+  private finish(target: THREE.WebGLRenderTarget | null, result: Image, glow: { lit: Image; empty: Image } | undefined, blended: boolean) {
+    const { gl, dev, live: b } = this;
+    this.paint(target, () => {
+      if (b.encoded) dev.target([b.encoded]);
+      gl.viewport(0, 0, this.width, this.height);
+      const program = this.linked.get(b.encoded ? encode : resolve);
+      dev.bind(program, { blended, opaque: this.opaque, linear: result === b.average, glow: glow ? 1 : 0 }, (name) => name === 'coverage' ? b.coverage : name === 'empty' ? glow?.empty ?? b.black : name === 'lit' ? glow?.lit ?? b.black : result);
+      this.geometry.screen(program);
+      this.check('resolve');
+    });
+  }
+  private pass(target: THREE.WebGLRenderTarget | null, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, remaining: number, points: readonly THREE.Vector4[], kind?: PassKind) {
     const { gl, pack, dev, width, height, renderer } = this;
+    /** 没有物体的那一遍，镜头和灯仍照原来的场景算 */
+    const visible = kind === 'empty' ? [] : draws;
     const { constants: c } = pack;
     this.blended = false;
     const frame = this.frame = packView(camera, draws);
     const sky = skyAt(t, frame, settings, Number(c.sunPathRotation ?? 0), Number(c.shadowDistance ?? 160), [plane(c.shadowNearPlane, SHADOW_PLANES[0], -frame.far), plane(c.shadowFarPlane, SHADOW_PLANES[1], frame.far)]);
     this.shadowRotation = sky.shadowView;
     this.shadowView = new THREE.Matrix4().multiplyMatrices(sky.shadowView, new THREE.Matrix4().makeTranslation(-frame.eye.x, -frame.eye.y, -frame.eye.z));
-    this.geometry.beginPass();
     const lamps = this.geometry.lamps(draws, new THREE.Matrix4().multiplyMatrices(frame.view, new THREE.Matrix4().makeScale(frame.scale, frame.scale, frame.scale)), new THREE.Vector3(0, 0, -frame.focus), points);
     const { cameraPosition } = sky.values;
     if (this.live.storage?.images.size) cameraPosition.add(this.geometry.alignment(draws, frame, cameraPosition));
@@ -550,7 +683,7 @@ export class ShaderRenderer {
       amLampPosition: sky.values.amLightPosition, amLampLevel: sky.values.amLightLevel, amWarp: frame.warp, amLamps: lamps,
       [FOG_UNIFORMS.color]: [...sky.values.fogColor, 1], [FOG_UNIFORMS.start]: frame.far * 0.75,
       [FOG_UNIFORMS.end]: frame.far, [FOG_UNIFORMS.density]: 0, fogStart: frame.far * 0.75, fogEnd: frame.far, fogMode: 9729, fogShape: 0, renderStage: 0,
-      amAdapt: remaining ? ADAPT : 0, frameTimeCounter: CLOCK + t, frameTime: !remaining ? 1 / fps : !fresh ? SETTLE : 10, frameCounter: Math.floor((CLOCK + t) * fps + 1e-6) - remaining, rainStrength: 0, wetness: 0,
+      amAdapt: remaining ? ADAPT : 0, frameTimeCounter: CLOCK + t, frameTime: !remaining ? 1 / fps : !fresh ? SETTLE : 10, frameCounter: Math.floor((CLOCK + t) * fps + 1e-6) - remaining + this.sample, rainStrength: 0, wetness: 0,
       viewWidth: width, viewHeight: height, aspectRatio: width / height, near: 0.05, far: frame.far, screenBrightness: 1,
       [CAMERA_POSITION_UNIFORM]: cameraPosition, previousCameraPosition: cameraPosition,
       cameraPositionInt: whole, previousCameraPositionInt: whole, cameraPositionFract: fract, previousCameraPositionFract: fract, chunkOffset: [0, 0, 0],
@@ -562,17 +695,18 @@ export class ShaderRenderer {
     for (const [name, value] of Object.entries(this.values)) input[name] = value instanceof THREE.Vector3 ? value.toArray() : value instanceof THREE.Matrix3 || value instanceof THREE.Matrix4 ? [...value.elements] : value;
     Object.assign(this.values, pack.config.uniforms(input));
     renderer.setRenderTarget(target);
-    const output = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer;
     try {
       gl.bindVertexArray(dev.vao);
       gl.activeTexture(gl.TEXTURE0);
       const b = this.allocate();
+      dev.forgetTarget();
       gl.disable(gl.SCISSOR_TEST);
       gl.colorMask(true, true, true, true);
       gl.depthFunc(gl.LEQUAL);
       gl.blendEquation(gl.FUNC_ADD);
       const native = this.native;
-      if (native && !this.opaque && !lightOnly) {
+      if (native && !this.opaque && !kind && !this.covered) {
+        this.covered = true;
         dev.target([b.coverage], b.depth[0]);
         gl.depthMask(true);
         gl.clearColor(0, 0, 0, 0);
@@ -580,19 +714,23 @@ export class ShaderRenderer {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         for (const draw of draws) this.draw(draw, false, true);
       }
-      b.reset(sky.daylight, sky.values.amLightColor, fresh, this.opaque ? sky.values.fogColor : undefined);
+      const inputs = this.cast && visible.length ? this.shadowInputs() : undefined;
+      const reuse = !!inputs && inputs.size === this.cast!.size && [...inputs].every(([name, value]) => same(this.cast!.get(name), value));
+      b.reset(sky.daylight, sky.values.amLightColor, fresh, this.opaque ? sky.values.fogColor : undefined, reuse);
       b.storage?.reset(fresh);
       if (fresh) for (const pass of pack.setup) this.compute(pass);
       this.group('begin', pack.begin);
       const shadowPass = pack.programs.get('shadow');
       if (shadowPass) this.compute(shadowPass);
-      if (shadowPass && !shadowPass.computeOnly) {
-        for (const draw of draws) if (!draw.info.layer.startsWith('sky') && draw.info.layer !== 'water') this.draw(draw, true);
+      if (shadowPass && !shadowPass.computeOnly && !reuse) {
+        this.casters.clear();
+        for (const draw of visible) if (!draw.info.layer.startsWith('sky') && draw.info.layer !== 'water') this.draw(draw, true);
         this.copyDepth(b.shadow);
-        for (const draw of draws) if (draw.info.layer === 'water') this.draw(draw, true);
+        for (const draw of visible) if (draw.info.layer === 'water') this.draw(draw, true);
+        this.cast = visible.length ? this.shadowInputs() : undefined;
       }
       this.group('shadowcomp', pack.shadowcomp);
-      if (lightOnly) return;
+      if (kind === 'light') return;
       this.group('prepare', pack.prepare);
       b.storage?.barrier();
       const writesColor = (pass: Program) => outputs(pass).includes(0);
@@ -607,7 +745,7 @@ export class ShaderRenderer {
         this.sky ??= new Sky(256);
         for (const part of this.sky.parts(sky.values.skyColor, sky.values.fogColor, sky.angle, sky.values.moonPhase, pack.config.properties)) this.drawSky(part, sky.celestial);
       } else if ((c.colortex0ClearColor || pack.prepare.some(writesColor)) && draws.some(mixesColor)) this.clearVoid(true);
-      for (const draw of draws) if (draw.info.layer !== 'water') this.draw(draw, false);
+      for (const draw of visible) if (draw.info.layer !== 'water') this.draw(draw, false);
       this.copyDepth(b.depth);
       // 只在 deferred 接管场景颜色前反预乘。若它只更新辅助附件，水面仍需在原预乘颜色上混合。
       const deferredColor = pack.deferred.some(writesColor);
@@ -616,22 +754,13 @@ export class ShaderRenderer {
       this.check('gbuffers');
       this.group('deferred', pack.deferred);
       if (!this.opaque && deferredColor && draws.some(draw => draw.info.layer === 'water' && mixesColor(draw))) this.clearVoid(false);
-      for (const draw of draws) if (draw.info.layer === 'water') this.draw(draw, false);
+      for (const draw of visible) if (draw.info.layer === 'water') this.draw(draw, false);
       const final = pack.programs.get('final');
       if (pack.composite.length || final) this.restoreForeground();
       this.group('composite', pack.composite);
       if (final) this.screen(final);
-      if (remaining) return;
-      const result = final ? b.result : b.color(0);
-      if (b.encoded) dev.target([b.encoded]);
-      else gl.bindFramebuffer(gl.FRAMEBUFFER, output);
-      gl.viewport(0, 0, width, height);
-      gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST);
-      gl.depthMask(false);
-      const program = this.linked.get(b.encoded ? encode : resolve);
-      this.dev.bind(program, { blended: this.blended, opaque: this.opaque }, (name) => name === 'coverage' ? b.coverage : result);
-      this.geometry.screen(program);
-      this.check('resolve');
+      this.shown = final ? b.result : b.color(0);
+      this.check('composite');
     } finally {
       for (let i = 0; i < dev.bound; i++) gl.bindSampler(i, null);
       gl.bindVertexArray(null);

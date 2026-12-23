@@ -17,7 +17,7 @@ const draw = (): Draw => ({
   materials: [{ id: 1, shader: false, visible: true, color: [1, 1, 1], opacity: 1, transparent: false, alphaTest: 0, side: 0, uv: [1, 0, 0, 0, 1, 0, 0, 0, 1], surface: [1, 0] }],
 });
 const frame = (geometries: unknown[] = [geometry()], draws: unknown[] = [draw()], textures: unknown[] = []) => ({
-  type: 'frame', seq: 7, width: 64, height: 64, camera: { projection: identity, world: identity }, scene: {}, t: 0, fps: 60, fresh: true, opaque: false, points: [], geometries, draws, textures,
+  type: 'frame', seq: 7, width: 64, height: 64, camera: { projection: identity, world: identity }, scene: {}, t: 0, fps: 60, sampling: { samples: 1, sample: 0, more: false, glow: false }, fresh: true, opaque: false, points: [], geometries, draws, textures,
 });
 const RAW = { target: 0x806f, internal: 'RGBA8', width: 2, height: 2, depth: 2, format: 0x1908, type: 0x1401, data: new Uint8Array(32) };
 const load = (pixels: unknown, more = {}) => ({ type: 'load', seq: 7, width: 64, height: 64, images: [['texture.composite.colortex5', { blur: false, clamp: true, pixels }]], ...more });

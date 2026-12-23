@@ -138,6 +138,7 @@ export function openGL(pixelBytes: (format: number, type: number, width: number,
   const pixels = lazy('void glReadPixels(int x, int y, int w, int h, uint32 format, uint32 type, _Out_ void* data)');
   const clearTex = lazy('void glClearTexImage(uint32 texture, int level, uint32 format, uint32 type, const void* data)');
   const clearBuffer = lazy('void glClearBufferData(uint32 target, uint32 internal, uint32 format, uint32 type, const void* data)');
+  const copyImage = i('glCopyImageSubData', 15);
   const attachTexture = lazy('void glFramebufferTexture(uint32 target, uint32 attachment, uint32 texture, int level)');
   const programSize = lazy('void glGetProgramiv(uint32 id, uint32 name, _Out_ int* v)');
   const drawBuffers = lazy('void glDrawBuffers(int n, const uint32* list)');
@@ -175,7 +176,7 @@ export function openGL(pixelBytes: (format: number, type: number, width: number,
     clearBufferuiv: clearv('glClearBufferuiv', 'uint32', (v) => Uint32Array.from(v)),
     colorMask: (...v: boolean[]) => colorMask(...v.map(Number)), depthMask: (v: boolean) => depthMask(Number(v)),
     depthFunc: u('glDepthFunc', 1), cullFace: u('glCullFace', 1), frontFace: u('glFrontFace', 1),
-    blendFuncSeparate: u('glBlendFuncSeparate', 4), blendEquation: u('glBlendEquation', 1),
+    blendFunc: u('glBlendFunc', 2), blendFuncSeparate: u('glBlendFuncSeparate', 4), blendEquation: u('glBlendEquation', 1),
     // WebGL 自己的解包开关（0x9240 起）在这里没有意义
     pixelStorei: (name: number, value: number) => {
       if (name >= 0x9000) return;
@@ -241,6 +242,8 @@ export function openGL(pixelBytes: (format: number, type: number, width: number,
     bindImageTexture: (unit: number, texture: number, level: number, layered: boolean, layer: number, access: number, format: number) => image(unit, texture, level, Number(layered), layer, access, format),
     dispatchCompute: u('glDispatchCompute', 3), memoryBarrier: u('glMemoryBarrier', 1), patchVertices: ((fn) => (n: number) => fn(0x8e72, n))(i('glPatchParameteri', 2)),
     clearTexture: (texture: number, format: number, type: number) => clearTex(texture, 0, format, type, null),
+    copyImage: (from: number, to: number, target: number, width: number, height: number, depth: number) => copyImage(from, target, 0, 0, 0, 0, to, target, 0, 0, 0, 0, width, height, depth),
+    copyBufferSubData: lazy('void glCopyBufferSubData(uint32 read, uint32 write, intptr from, intptr to, intptr size)'),
     clearBuffer: (target: number) => clearBuffer(target, 0x8229, 0x1903, 0x1401, null),
     workGroupSize: (id: number) => { const v = [0, 0, 0]; programSize(id, 0x8267, v); return v as [number, number, number]; },
     vendor: '', renderer: '',

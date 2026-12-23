@@ -1,11 +1,16 @@
 import * as THREE from 'three';
-import { sameShaderProgram, shaderIssueOf, type LoadRequest, type ShaderIssue, type ShaderProgram, type ShaderPackData, type ShaderScene, type ShaderSettings } from '@allay/template-sdk';
+import { sameShaderProgram, shaderIssueOf, type LoadRequest, type RenderMode, type ShaderIssue, type ShaderProgram, type ShaderPackData, type ShaderScene, type ShaderSettings } from '@allay/template-sdk';
 import { prepare, type Pack } from './programs';
 import { RemoteShader } from './remote';
 import { rehearse } from './rehearse';
-import { ShaderRenderer } from './render';
+import { ShaderRenderer, WARMUPS, type Sampling } from './render';
 import { splitScene } from './scene';
 import { closeTextures, decodeTextures, type TextureSources } from './textures';
+
+/** 高质量导出：每个输出帧至少平均这么多个样本，抖动和噪点就看不出来了 */
+const HIGH_SAMPLES = 16;
+/** 高质量导出：有历史缓冲的包先画这么多遍 */
+const HIGH_WARMUP = 48;
 
 /** 试画让显卡重置时，浏览器会把主画面的上下文也一起丢掉，过一会儿自动恢复，Three 随后重新上传。要等它回来才能接着画 */
 async function restored(renderer: THREE.WebGLRenderer) {
@@ -56,7 +61,17 @@ export class ShaderWorld {
   /** 画面要等独立进程，帧管线走异步 */
   get remoted() { return !!this.remote && !!this.settings?.enabled; }
   get pending() { return this.remote?.pending ?? false; }
-  beginPass() { this.remote?.begin(); }
+  private sampling: Omit<Required<Sampling>, 'glow'> = { samples: 1, sample: 0, more: false };
+  /** 至少预热几遍 */
+  private extra = 0;
+  /** 开始画一个输出帧的第 index 个子帧，共 count 个 */
+  beginPass(index = 0, count = 1, mode: RenderMode = 'realtime') {
+    // 子帧本身也是样本，高质量时补到至少 HIGH_SAMPLES 个
+    const samples = mode === 'high' ? Math.max(1, Math.ceil(HIGH_SAMPLES / count)) : 1;
+    this.sampling = { samples, sample: index * samples, more: index < count - 1 };
+    this.extra = mode === 'high' ? HIGH_WARMUP : 0;
+    this.remote?.begin();
+  }
   endPass() { this.remote?.finish(); }
   /** 失败时记下原因，不抛出：重画这一步时按普通方式画，导出则在那里报错 */
   async settle() {
@@ -152,7 +167,6 @@ export class ShaderWorld {
       return;
     }
     this.active = new ShaderRenderer(renderer, this.pack!, target.width, target.height, this.images);
-    this.active.warmup = this.warmup ?? this.active.warmup;
   }
   private ordinary(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, light: ShaderScene['light']) {
     if (!light?.level) return false;
@@ -207,13 +221,16 @@ export class ShaderWorld {
       renderer.render(scene, camera);
       const settings = { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime };
       const fresh = this.history !== scene;
+      const sampling = { ...this.sampling, glow: !sky };
+      if (this.active) this.active.warmup = Math.max(this.warmup ?? 0, this.extra);
+      if (this.remote) this.remote.warmup = Math.max(WARMUPS[3], this.extra);
       if (this.remote) {
-        if (!this.remote.render(target, camera, layers.world, settings, t, this.fps, fresh, points, sky)) {
+        if (!this.remote.render(target, camera, layers.world, settings, t, this.fps, fresh, points, sky, sampling)) {
           this.history = scene;
           return true;
         }
       } else {
-        this.active!.render(target, camera, layers.world, settings, t, this.fps, fresh, points, sky);
+        this.active!.render(target, camera, layers.world, settings, t, this.fps, fresh, points, sky, sampling);
         this.history = scene;
       }
       this.drawn ||= layers.world.length > 0;
