@@ -15,7 +15,7 @@ function fixture() {
   const load = vi.fn(async () => ({ activate }));
   const entries = discoverServices({ '/fake/src/service.json': messages }, { '/fake/src/service.ts': load });
   const host = {
-    enabled: vi.fn(() => true), confirm: vi.fn(async () => true), changed: vi.fn(), copy: vi.fn(async () => undefined),
+    enabled: vi.fn(() => true), templateDev: vi.fn(() => true), confirm: vi.fn(async () => true), changed: vi.fn(), copy: vi.fn(async () => undefined),
     sdkMetadata: vi.fn(async () => ({ formatVersion: 1 as const, members: [], easings: [] })),
     animation: vi.fn(async ({ action }: LocalAnimationRequest): Promise<AnimationResult> => (action === 'describe' ? { target: 'a@', title: 'Mine' } : { ok: true })),
   };
@@ -39,7 +39,7 @@ describe('T-DEV-4 主进程可选服务', () => {
     expect(host.confirm).not.toHaveBeenCalled();
   });
 
-  it('默认关闭，开发模式关闭、拒绝、取消和未知 id 都不加载', async () => {
+  it('默认关闭，没有主窗口、拒绝、取消和未知 id 都不加载', async () => {
     const { manager, load, host, status } = fixture();
     expect(status()).toBe('off');
     host.enabled.mockReturnValueOnce(false);
@@ -84,6 +84,29 @@ describe('T-DEV-4 主进程可选服务', () => {
     expect(status()).toBe('listening');
     expect(() => client.sdkMetadata()).toThrow();
     manager.stopAll();
+  });
+
+  it('开发模式关着也能启动、授权、读写动画，每一步照样确认；模板接口名拿不到', async () => {
+    const { manager, host, activate, status } = fixture();
+    host.templateDev.mockReturnValue(false);
+    await manager.act('fake', 'start');
+    expect(host.confirm).toHaveBeenLastCalledWith(expect.anything(), 'start');
+    const client = activate.mock.calls[0]![0];
+    client.connected();
+    expect(client.templateDev()).toBe(false);
+    expect(() => client.sdkMetadata()).toThrow();
+    expect(await client.animation!({ name: 'get_animation', args: {} })).toEqual({ error: 'inactive' });
+    await manager.act('fake', 'grant');
+    expect(host.confirm).toHaveBeenLastCalledWith(expect.anything(), 'grantOpen', 'Mine');
+    expect(status()).toBe('editing');
+    expect(await client.animation!({ name: 'get_animation', args: {} })).toEqual({ ok: true });
+    expect(host.sdkMetadata).not.toHaveBeenCalled();
+    host.templateDev.mockReturnValue(true);
+    expect(client.templateDev()).toBe(true);
+    await client.sdkMetadata();
+    expect(host.sdkMetadata).toHaveBeenCalledOnce();
+    manager.stopAll();
+    expect(client.templateDev()).toBe(false);
   });
 
   it('复制配置单独确认，状态不带令牌，取消或关闭后不能复制', async () => {
