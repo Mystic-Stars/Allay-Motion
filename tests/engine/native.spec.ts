@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { HostSession } from '../../packages/engine/src/shaders/session';
+import { nativeGL } from './native-bridge';
 import type { FrameRequest, HostReply } from '../../packages/template-sdk/src/index';
 import { conventionsFixture, entityFixture, nativeFixture, shadowClearFixture, shadowReuseFixture } from '../fixtures/native-pack';
 
@@ -26,9 +27,8 @@ function frame(seq: number, fresh = true): FrameRequest {
 }
 
 test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、可读写图像、三维贴图、加载器的约定、坏消息和重复渲染', async () => {
-  const { openGL } = await import('../../apps/desktop/src/gl-host/opengl');
   const replies: HostReply[] = [];
-  const session = new HostSession(openGL(), { post: (message) => replies.push(message) });
+  const session = new HostSession(await nativeGL(), { post: (message) => replies.push(message) });
   const send = (message: unknown) => { session.receive(structuredClone(message)); return replies.pop(); };
   try {
     expect(send(frame(1))).toMatchObject({ type: 'error', seq: 1, message: expect.stringContaining('no shader pack') });

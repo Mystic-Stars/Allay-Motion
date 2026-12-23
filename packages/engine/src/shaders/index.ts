@@ -5,3 +5,4 @@ export { decodeTextures, type TextureSource, type TextureSources } from './textu
 export { isNative, type GL, type NativeGL } from './device';
 export { markLayer, type Draw, type Layer } from './scene';
 export { HostSession } from './session';
+export { pixelBytes } from './verify';
