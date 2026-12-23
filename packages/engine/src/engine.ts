@@ -33,6 +33,7 @@ import {
   type TemplateInstance,
   type TemplateModule,
   type ThumbRequest,
+  MAX_DURATION_SECONDS,
   sanitizeParams,
   seedOf,
   type TemplateManifest,
@@ -197,8 +198,8 @@ function validateInstance(value: unknown): Active['instance'] {
   if (!value || typeof value !== 'object') throw bad('setup() must return an object');
   const inst = value as Partial<TemplateInstance>;
   if (typeof inst.update !== 'function') throw bad('instance.update must be a function');
-  if (typeof inst.duration !== 'number' || !Number.isFinite(inst.duration) || inst.duration < 0.1 || inst.duration > 30) {
-    throw bad(`instance.duration must be between 0.1 and 30 seconds, got ${String(inst.duration)}`);
+  if (typeof inst.duration !== 'number' || !Number.isFinite(inst.duration) || inst.duration < 0.1 || inst.duration > MAX_DURATION_SECONDS) {
+    throw bad(`instance.duration must be between 0.1 and ${MAX_DURATION_SECONDS} seconds, got ${String(inst.duration)}`);
   }
   const cut = inst.cutTime;
   if (cut !== undefined && cut !== null && (typeof cut !== 'number' || !Number.isFinite(cut) || cut < 0 || cut > inst.duration)) {
@@ -474,7 +475,7 @@ export class Engine implements EngineApi {
       world: this.pipeline!.world,
       // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
       times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
-      update: (tk: number) => {
+      update: (tk: number, k: number) => {
         // 动画贴图的帧是 t 的函数，每个子帧更新（2.8）
         this.resources!.applyAnimations(tk);
         // 乱码字（§k）每个游戏刻换一次字形，也是 t 的函数
@@ -491,7 +492,7 @@ export class Engine implements EngineApi {
         // 合成按这个子帧的状态画进各自的缓冲（引擎自己的代码，不在确定性拦截里）
         if (active.compositor) {
           try {
-            active.compositor.render(active.scene, tk);
+            active.compositor.render(active.scene, tk, k, this.times.length);
           } catch (error) {
             if (error instanceof CompositionError) throw new TemplateError(`template update(${tk}) failed: ${error.message}`, { kind: 'update', severity: 'error', code: error.code, message: error.message, t: tk }, { cause: error });
             throw error;
@@ -565,7 +566,10 @@ export class Engine implements EngineApi {
     const seed = typeof seedParam === 'number' && Number.isFinite(seedParam) ? seedParam : 0;
     const noises = new Map<string, Noise2D>();
     const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, () => !setupDone,
-      (target, inner, camera, t, points) => this.pipeline!.world.renderComposition(this.renderer!, target, inner, camera, t, points));
+      {
+        takes: (t) => this.pipeline!.world.takesComposition(t),
+        draw: (target, inner, camera, t, points, beforeOverlay) => this.pipeline!.world.renderComposition(this.renderer!, target, inner, camera, t, points, beforeOverlay),
+      });
 
     const controls = new SceneControls(() => this.loaded?.shader?.settings);
     const ctx: SetupContext = {

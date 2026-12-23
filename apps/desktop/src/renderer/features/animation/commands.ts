@@ -15,7 +15,7 @@ import { resolveDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
-import { clearHistory, projectRevision, RevisionConflictError, useProjectStore } from '../../stores/projectStore';
+import { clearHistory, projectRevision, RevisionConflictError, useProjectStore, withOrigin } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { easeEval } from './easeEval';
@@ -24,7 +24,9 @@ import { askConfirm } from '../project/confirm';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
-import { addScene, isScene, sceneForNew } from '../../../shared/animation/scene3d';
+import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
+import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
+import { loadStructureForEngine } from '../../engine-host/structure-client';
 import { useAnimationUi } from './uiState';
 import { codeWindowAvailable, editCode, openCodeWindow, openExternal } from './codeWindow';
 
@@ -124,6 +126,55 @@ export function newScene({ name = t('anim.scene3d.name'), lights = true }: { nam
   if (!replaceDoc(r.doc)) return null;
   useAnimationUi.getState().select({ layer: r.id, key: null });
   return r.id;
+}
+
+/** 给场景放一套灯和画面处理（12.8）。scene 不写时用打开着的、选中的或选中图层所在的场景，整份文档只有一个场景时就用它 */
+export function applyPreset(preset: ScenePreset, { scene, look = true }: { scene?: string | undefined; look?: boolean | undefined } = {}): string | null {
+  const cur = currentAnimation();
+  if (!cur) return null;
+  const ui = useAnimationUi.getState();
+  const id = scene ?? sceneForNew(cur.doc, 'light', ui.inside, ui.layer) ?? (ui.layer ? sceneOf(cur.doc, ui.layer) : null);
+  if (!id) {
+    notify('error', t('anim.scene3d.lightNeedsScene'));
+    return null;
+  }
+  const names = Object.fromEntries(PRESET_LIGHTS.map((k) => [k, t(`anim.scene3d.presetLights.${k}`)])) as Record<PresetLight, string>;
+  const next = applyScenePreset(cur.doc, id, preset, names, look);
+  if (!next || !replaceDoc(next)) return null;
+  useAnimationUi.getState().select({ layer: id, key: null });
+  return id;
+}
+
+/**
+ * 把角色放到脚下的结构表面上（12.10）。path 为真时给整段路（自己的显示区间）都写上 y 的关键帧，否则只改当前时刻。
+ * 结构要先读进来，所以是异步的：读的时候动画改过就不写。返回写了几个值，放不上去时为 null
+ */
+export async function groundRole(layer: string, path = false): Promise<number | null> {
+  const before = currentAnimation()?.doc;
+  if (!before) return null;
+  const doc = resolveDoc(before);
+  const role = doc.layers.find((l) => l.id === layer);
+  const loaded = new Map<string, GroundStructure>();
+  for (const s of groundStructures(doc, layer)) {
+    const structure = await loadStructureForEngine(s.structure);
+    if (structure) loaded.set(s.layer, structure);
+  }
+  if (!role || currentAnimation()?.doc !== before) return null;
+  const at = editTime();
+  const keys = path ? groundPath(doc, layer, Math.max(0, role.from ?? 0), Math.min(editDuration(before), role.to ?? Infinity), easeEval, loaded) : null;
+  const y = path ? null : groundY(doc, layer, at, easeEval, loaded);
+  if (!keys && y === null) {
+    notify('error', t('anim.scene3d.noGround'));
+    return null;
+  }
+  const ok = withOrigin({ labelKey: 'anim.history.ground', source: 'command' }, () =>
+    keys ? editDoc((next) => {
+      const l = next.layers.find((x) => x.id === layer);
+      if (!l) return;
+      l.props.y = keys.length > 1 && keys.some((k) => k.v !== keys[0]!.v) ? { keys } : keys[0]!.v;
+      if (l.links) delete l.links.y;
+    }) : setProp(layer, 'y', Math.round(y! * 100) / 100, at));
+  return ok ? (keys?.length ?? 1) : null;
 }
 
 function layerIndex(id: string): number {
@@ -249,6 +300,30 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), lights: z.boolean().optional() }).optional(),
     output: z.string().nullable(),
     run: (input) => newScene(input),
+  }),
+  defineCommand({
+    id: 'animApplyScenePreset',
+    titleKey: 'anim.commands.scenePreset',
+    effect: 'write',
+    undoLabelKey: 'anim.history.scenePreset',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // look 缺省 true：连同天空、雾、景深这些一起设；false 时只换灯
+    input: z.strictObject({ preset: z.enum(SCENE_PRESETS), scene: LayerIdInput.optional(), look: z.boolean().optional() }),
+    output: z.string().nullable(),
+    run: ({ preset, ...options }) => applyPreset(preset, options),
+  }),
+  defineCommand({
+    id: 'animGroundLayer',
+    titleKey: 'anim.commands.ground',
+    effect: 'write',
+    undoLabelKey: 'anim.history.ground',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // path 缺省 false：只改当前时刻；true 时整段路都贴着地面走
+    input: z.strictObject({ layer: LayerIdInput, path: z.boolean().optional() }),
+    output: z.number().nullable(),
+    run: ({ layer, path }) => groundRole(layer, path),
   }),
   defineCommand({
     id: 'animRemoveLayer',
