@@ -333,8 +333,10 @@
     "soundsFetching": "正在取回…"
   },
   "resources": {
-    "button": "素材：{{name}}",
     "buttonNone": "素材：无",
+    "buttonPacks_other": "{{count}} 个资源包",
+    "buttonWithPacks_other": "{{name}} + {{count}} 个资源包",
+    "builtinName": "内置素材",
     "buttonLabel": "素材与资源栈",
     "title": "素材",
     "subtitle": "从上到下依次查找，排在上面的优先。",
@@ -355,7 +357,7 @@
     "skipped_other": "有 {{count}} 个文件被跳过。",
     "broken": {
       "missing": "找不到这个资源包的文件。",
-      "rejected": "这个资源包含有不安全的文件，已被拒绝。",
+      "rejected": "这个资源包损坏或不安全，没有使用。",
       "unreadable": "无法读取这个资源包。"
     },
     "vanillaProblem": "原版游戏文件找不到了（可能已移动或卸载），暂时不使用原版素材。",
@@ -383,7 +385,12 @@
     "dropOverlay": "松开以添加资源包",
     "added": "已添加资源包。",
     "addErrors": {
-      "rejected": "资源包被拒绝：里面有不安全的文件路径。",
+      "damaged": "文件损坏，或者不是 zip。",
+      "unsafe-path": "压缩包里有不安全的文件路径，没有添加。",
+      "too-many": "压缩包里的文件太多，没有添加。",
+      "too-large": "压缩包里有解压后过大的文件，没有添加。",
+      "shader-pack": "这是光影包，不是资源包。请放进游戏目录的 shaderpacks 文件夹，再点顶栏的“光影”选用。",
+      "not-pack": "里面没有资源包的内容（缺 pack.mcmeta 和 assets 文件夹）。",
       "unsupported": "只能添加 zip 格式的资源包或文件夹。",
       "unreadable": "无法读取这个文件。"
     },
@@ -432,7 +439,7 @@
       "speed": "{{speed}}/s"
     },
     "base": "基底",
-    "baseHint": "原版可以有多个：最上面开着的那个是“基底”，同名文件用它的，资源包按它的版本匹配；下面的原版只补它没有的文件。资源包总在原版上面。",
+    "baseHint": "有多个原版时，最上面开着的是“基底”，下面的只补它缺的文件。",
     "vanillaLocalAt": "本机 · {{dir}}",
     "format": "资源包格式 {{format}}",
     "noAssetIndex": "没有找到资源索引，这一层只有贴图、没有音效和中文语言文件。",
@@ -520,9 +527,23 @@
     "missingFiles": "有些图片找不到了，这些参数已回到默认值：{{keys}}",
     "resourceHint": "这个工程保存时用的素材和现在的不一样，画面可能会有差别。",
     "unsaved": {
-      "title": "放弃未保存的改动？",
-      "body": "当前工程有还没保存的改动。继续的话，这些改动会丢失。",
-      "discard": "放弃改动"
+      "title": "要保存改动吗？",
+      "body": "“{{name}}”有还没保存的改动。不保存的话，这些改动会丢失。",
+      "discard": "不保存",
+      "leftTitle": "丢弃换模板之前的改动？",
+      "leftBody": "你换模板之前做的改动还没保存，继续的话会丢失。想留下它们，请先取消，再撤销到换模板之前并保存。",
+      "leftDiscard": "丢弃"
+    },
+    "closing": {
+      "exportTitle": "停止导出并关闭？",
+      "exportBody": "正在导出。现在关闭的话，这次导出会取消。",
+      "exportStop": "停止导出"
+    },
+    "recovery": {
+      "title": "恢复没保存的工程？",
+      "body": "上次应用没有正常退出。“{{name}}”有没保存的改动，最后记录于 {{time}}。",
+      "restore": "恢复",
+      "discard": "不恢复"
     },
     "errors": {
       "unreadable": "这个工程文件无法读取。",
@@ -744,6 +765,7 @@
       "exportTaskGet": "查询导出任务",
       "exportTaskCancel": "取消导出任务",
       "projectOpenAssociated": "从文件打开工程",
+      "confirmClose": "关闭前确认",
       "templatesInstallAssociated": "从文件安装模板",
       "onboarding": "首次启动引导",
       "tour": "新手引导",
@@ -1225,6 +1247,8 @@
       "local": {
         "using": "已经在使用本机的游戏。",
         "found": "使用本机的 Minecraft {{version}}",
+        "enabling": "正在启用…",
+        "failed": "没能启用这个版本。可以再试一次，或者改选别的方式。",
         "detail": "没有找到已安装的 Minecraft Java 版。可以手动指定游戏目录（.minecraft）。",
         "title": "使用本机已安装的游戏",
         "foundDetail": "在 {{dir}} 找到。只在本机读取，不复制、不上传、不修改。"
@@ -1235,6 +1259,8 @@
         "title": "下载原版资源",
         "consent": "点“开始下载”即表示同意按上面的说明从这三个地址下载。",
         "start": "开始下载",
+        "notStarted": "还没有开始下载，原版素材还没有。可以点上面的“开始下载”，也可以先继续，之后再补。",
+        "continueWithout": "先不下载，继续",
         "detail": "约 45 MB，来自 Mojang 官方服务器。只在你点“开始下载”之后联网。"
       },
       "later": {

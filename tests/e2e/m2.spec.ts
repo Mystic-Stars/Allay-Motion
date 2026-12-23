@@ -263,7 +263,7 @@ test('T-AST-5（界面）含 ../ 条目的恶意 zip 经拖入被拒绝：应用
     await dropFiles(page, [evil]);
     const notice = page.getByTestId('notice');
     await expect(notice).toHaveAttribute('data-kind', 'error');
-    await expect(notice).toHaveText((await messages(page)).resources.addErrors.rejected!);
+    await expect(notice).toHaveText((await messages(page)).resources.addErrors['unsafe-path']!);
     expect(readdirSync(evilDir)).toEqual(['evil.zip']);
     expect(existsSync(join(env.dir, 'drops', 'nested', 'escape.txt'))).toBe(false);
     expect(existsSync(join(env.dir, 'drops', 'escape2.txt'))).toBe(false);

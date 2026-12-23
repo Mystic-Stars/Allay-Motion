@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { requiredTextures } from '../../packages/assets/src/index';
-import { catalogJarEntries } from '../unit/helpers/resource-fixtures';
+import { catalogJarEntries, makeCatalogGame } from '../unit/helpers/resource-fixtures';
 import { startFakeMojang, type FakeMojang } from './fake-mojang';
 import { launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
 
@@ -73,6 +73,14 @@ test('T-UX-5 首次启动引导：完整流程、返回、跳过，完成后不�
     // 选了“下载”也只显示说明和按钮，不会自己开始
     await expect(ob.getByTestId('download-note')).toContainText('piston-meta.mojang.com');
     await expect(ob.getByTestId('download-progress')).toHaveCount(0);
+    // T-AST-9 没点“开始下载”就继续：先提醒一次，不联网，也不换页；再点一次才走
+    await page.getByTestId('onboarding-next').click();
+    await expect(ob).toHaveAttribute('data-step', 'assets');
+    await expect(page.getByTestId('onboarding-assets-notice')).toBeVisible();
+    await expect(ob.getByTestId('download-progress')).toHaveCount(0);
+    await page.getByTestId('onboarding-next').click();
+    await expect(ob).toHaveAttribute('data-step', 'folders');
+    await page.getByTestId('onboarding-back').click();
     await page.getByTestId('onboarding-asset-later').getByRole('radio').click();
     await page.getByTestId('onboarding-next').click();
 
@@ -127,6 +135,35 @@ test('T-UX-5 首次启动引导：完整流程、返回、跳过，完成后不�
     await expect(page.getByTestId('tour')).toHaveCount(0);
     await app.close();
   } finally {
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-AST-9 引导里选“本机的 Minecraft”再点“继续”就启用，最后一步写着版本，进去就是原版素材', async () => {
+  const dir = makeUserDataDir();
+  const appData = join(dir, 'appdata');
+  makeCatalogGame(join(appData, '.minecraft'), '1.21.1', '2024-08-08T00:00:00+00:00', catalogJarEntries(requiredTextures().map((r) => ({ id: r.id, path: r.anyOf[0]! }))));
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_GAME_APPDATA: appData }, { firstRun: true, waitFor: '[data-testid="onboarding"]' });
+  try {
+    const ob = page.getByTestId('onboarding');
+    await page.getByTestId('onboarding-next').click();
+    await page.getByTestId('onboarding-next').click();
+    await expect(ob).toHaveAttribute('data-step', 'assets');
+    await expect(page.getByTestId('onboarding-asset-local')).toContainText('1.21.1');
+    await page.getByTestId('onboarding-asset-local').getByRole('radio').click();
+    // 只是选中还没有启用；卡片里没有第二个要点的按钮
+    expect(await page.evaluate(() => window.__allayTest!.resourceState()!.vanilla.active)).toBeNull();
+    await expect(page.getByTestId('onboarding-asset-local').getByRole('button')).toHaveCount(0);
+    await page.getByTestId('onboarding-next').click();
+    await expect(ob).toHaveAttribute('data-step', 'folders');
+    expect(await page.evaluate(() => window.__allayTest!.resourceState()!.vanilla.active)).toBe('local');
+    await page.getByTestId('onboarding-next').click();
+    await expect(page.getByTestId('onboarding-summary-assets')).toContainText('1.21.1');
+    await page.getByTestId('onboarding-finish').click();
+    await expect(page.getByTestId('vanilla-discovery')).toHaveCount(0);
+    await expect(page.getByTestId('resources-button')).toHaveText('Minecraft 1.21.1');
+  } finally {
+    await app.close();
     removeUserDataDir(dir);
   }
 });
