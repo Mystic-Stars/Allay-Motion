@@ -150,7 +150,7 @@
       "frames_one": "1 frame",
       "frames_other": "{{count}} frames",
       "create": "Create animation",
-      "composite": "Composite group",
+      "composite": "Composite",
       "offset": "Time offset",
       "enter": "Double-click a composite group to open its timeline",
       "exit": "Back to the main timeline",
@@ -887,6 +887,13 @@
     }
   },
   "cover": {
+    "strip": {
+      "region": "Cover frame",
+      "pick": "Use this frame",
+      "picked": "This is the cover",
+      "expand": "Show timeline",
+      "collapse": "Hide timeline"
+    },
     "defaultName": "New cover",
     "nameSuffix": "cover",
     "commands": {

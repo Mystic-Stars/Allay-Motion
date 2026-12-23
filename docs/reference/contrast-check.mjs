@@ -2,7 +2,7 @@
 const themes = {
   dark: {
     background: '#0D0D0E', 'surface-1': '#1A1A1B', 'surface-2': '#202021', well: '#131314', control: '#28282A', 'control-hi': '#333336', viewer: '#121213',
-    foreground: '#F0F0F1', 'fg-muted': '#A2A2A6', 'fg-subtle': '#8B8B91', 'fg-faint': '#6D6D72',
+    foreground: '#F0F0F1', 'fg-muted': '#A2A2A6', 'fg-subtle': '#8F8F95', 'fg-faint': '#6D6D72',
     primary: '#3CB7F4', 'primary-hover': '#5CC4F6', 'primary-press': '#34A5DD', 'primary-foreground': '#04212F', 'primary-text': '#3CB7F4', ring: '#3CB7F4',
     mark: '#F2A93B', 'stage-enter': '#2B6C9B', 'stage-hold': '#47474B', 'stage-exit': '#6652A6', 'stage-foreground': '#F0F0F1', cue: '#49B382',
     'tag-green': '#80AE34', 'tag-blue': '#608EF6', 'tag-amber': '#E17930', 'tag-violet': '#B280E6', 'tag-rose': '#F05A96',
