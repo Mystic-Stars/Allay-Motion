@@ -12,7 +12,7 @@ interface TransportState {
   cutTime: number | null;
   /** 预览循环播放的范围（动画的工作区，第三轮）；null 是整段 */
   range: { from: number; to: number } | null;
-  /** playOnce 播完停在哪里；普通的播放是 null（停在末帧） */
+  /** playOnce（点选模板后自动播）播完停在哪里；用户自己按的播放是 null（停在末帧） */
   restAt: number | null;
   setRange(range: { from: number; to: number } | null): void;
   setTime(time: number): void;
