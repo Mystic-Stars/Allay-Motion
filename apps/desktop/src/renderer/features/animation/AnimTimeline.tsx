@@ -15,15 +15,15 @@ import { ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { ArrowsOutLineHorizontal, CaretRight, MagnetStraight, MagnifyingGlassMinus, MagnifyingGlassPlus, Pause, Play, Plus, Repeat, SkipBack, SkipForward, SpeakerHigh } from '@phosphor-icons/react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KEY_EPSILON, keysOf, layerKeyTimes, sameKey, scaleKeys, shiftKeys, SNAP_PX, snapTime, timelineSnapPoints, type KeyRef } from '../../../shared/animation/edit';
 import { compositionPath } from '../../../shared/animation/composition-time';
-import { fracOf, panBy, revealTime, viewRange, zoomAt } from '../../../shared/animation/time-view';
+import { fracOf, panBy, revealTime, viewRange, zoomAt, type TimeView } from '../../../shared/animation/time-view';
 import { shiftLayers, shiftTargets } from '../../../shared/animation/shift-layers';
 import { tickFrames, tickText } from '../../../shared/animation/ticks';
 import { layerTree, setLayerInterval } from '../../../shared/animation/layers';
-import { ANIM_PROPS, MAX_ANIMATION_DURATION, type AnimationDoc, type AnimProp } from '../../../shared/animation/schema';
+import { ANIM_PROPS, MAX_ANIMATION_DURATION, type AnimationDoc, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { usePreviewStore } from '../../stores/previewStore';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -41,7 +41,7 @@ import { useAnimationUi } from './uiState';
 import { useTimeUnits } from './TimeField';
 import { TimelineTools, tagInk } from './TimelineTools';
 import { moveRemapKey } from '../../../shared/animation/remap';
-import { timeShifts } from '../../../shared/animation/resolve';
+import { timeShifts, type ResolvedLayer } from '../../../shared/animation/resolve';
 import { markerLabel } from './commands-timeline';
 import { moveMarker, setWorkArea } from '../../../shared/animation/markers';
 
@@ -61,15 +61,205 @@ interface DragState {
 }
 
 export function AnimTimeline() {
-  const { t } = useTranslation();
   usePlayback();
   const doc = useEditDoc();
+  return doc ? <Timeline doc={doc} /> : null;
+}
+
+/** 跟着播放头变的部分各自订阅时刻：播放和拖播放头时，下面的图层行都不重画 */
+function Timecode({ stamp, recording }: { stamp(t: number): string; recording: boolean }) {
+  const outer = useTransportStore((s) => s.time);
+  return <span data-testid="transport-time" className={cn('text-xl font-medium tracking-[.2px]', recording && 'text-danger')}>{stamp(outer)}</span>;
+}
+
+function InsideTime({ stamp }: { stamp(t: number): string }) {
+  return <>{stamp(useEditTime())}</>;
+}
+
+/** 播放头；顺带让读屏拿到标尺的当前值，播放时跑出可见范围就翻页 */
+function Playhead({ lane, zoom, duration, recording }: { lane: RefObject<HTMLDivElement | null>; zoom: TimeView | null; duration: number; recording: boolean }) {
+  const time = useEditTime();
+  useEffect(() => {
+    if (!zoom) return;
+    const next = revealTime(zoom, duration, time);
+    if (next !== zoom) useAnimationUi.getState().setZoom(next);
+  }, [time, zoom, duration]);
+  useEffect(() => lane.current?.setAttribute('aria-valuenow', String(time)), [lane, time]);
+  const x = fracOf(viewRange(zoom, duration), time);
+  return (
+    <div className={cn('pointer-events-none absolute top-0 bottom-0 z-[2]', (x < 0 || x > 1) && 'hidden')} style={{ left: `calc(12px + ${NAME_W}px + (100% - 24px - ${NAME_W}px) * ${x})` }}>
+      <span className={cn('absolute top-0 bottom-0 w-px', recording ? 'bg-danger' : 'bg-primary')} data-testid="anim-playhead" />
+    </div>
+  );
+}
+
+function RemapPoint({ at, ...props }: ComponentProps<'button'> & { at: number }) {
+  const time = useEditTime();
+  return <button type="button" aria-pressed={Math.abs(at - time) < KEY_EPSILON} {...props} />;
+}
+
+/** 图层行要用的操作。对象本身一直是同一个，行才能只在自己的数据变了时重画 */
+interface RowActions {
+  dragBar(id: string, e: ReactPointerEvent): void;
+  dragInterval(id: string, side: 'from' | 'to', at: number, e: ReactPointerEvent): void;
+  dragKeys(refs: KeyRef[], e: ReactPointerEvent): void;
+  dragRemap(id: string, i: number, e: ReactPointerEvent): void;
+  nudge(e: ReactKeyboardEvent): void;
+  nudgeRemap(id: string, i: number, e: ReactKeyboardEvent): void;
+  order(): string[];
+}
+
+interface TrackRowProps {
+  layer: Layer;
+  r: ResolvedLayer;
+  depth: number;
+  open: boolean;
+  selected: boolean;
+  /** 这一层里选中的关键帧 */
+  keys: readonly KeyRef[];
+  start: number;
+  span: number;
+  duration: number;
+  zoomed: boolean;
+  act: RowActions;
+}
+
+const NO_KEYS: readonly KeyRef[] = [];
+
+function sameRow(a: TrackRowProps, b: TrackRowProps): boolean {
+  return (Object.keys(b) as (keyof TrackRowProps)[]).every((k) => k === 'keys' || a[k] === b[k]) && a.keys.length === b.keys.length && a.keys.every((k, i) => sameKey(k, b.keys[i]!));
+}
+
+/** 一个图层：名字、可见区间条、合并的菱形，展开后每条属性一行 */
+const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, keys, start, span, duration, zoomed, act }: TrackRowProps) {
+  const { t } = useTranslation();
+  const { format } = useTimeUnits();
+  const fx = (tt: number) => (tt - start) / span;
+  const isSel = (k: KeyRef) => keys.some((s) => sameKey(s, k));
+  const from = fx(rl.from ?? 0);
+  const to = fx(Math.min(rl.to ?? duration, duration));
+  const LayerIcon = layerIcon(layer);
+  return (
+    <div data-testid="anim-track" data-layer={layer.id} data-tag={layer.tagColor}>
+      <div className={cn('flex items-center rounded-sm', selected && 'bg-control')} style={{ height: ROW_H }}>
+        <button
+          type="button"
+          data-layer-row={layer.id}
+          aria-label={layer.tagColor ? `${layer.name} · ${t(`anim.tag.${layer.tagColor}`)}` : layer.name}
+          className={cn('flex min-w-0 shrink-0 items-center gap-1.5 pr-2 text-left text-xs text-fg-muted hover:text-foreground', layer.hidden && 'opacity-60')}
+          style={{ width: NAME_W, paddingLeft: depth * 12 }}
+          onClick={(e) => useAnimationUi.getState().selectLayers([layer.id], e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'replace', act.order())}
+          onDoubleClick={() => {
+            if (layer.type === 'group' && layer.composite) trigger('animEnterComposition');
+          }}
+          title={layer.type === 'group' && layer.composite ? t('anim.composition.enter') : undefined}
+        >
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label={t(open ? 'anim.timeline.collapse' : 'anim.timeline.expand', { name: layer.name })}
+            aria-expanded={open}
+            className="grid size-4 place-items-center rounded-sm hover:bg-control-hi"
+            data-testid="anim-track-expand"
+            onClick={(e) => {
+              e.stopPropagation();
+              useAnimationUi.getState().toggleExpanded(layer.id);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                useAnimationUi.getState().toggleExpanded(layer.id);
+              }
+            }}
+          >
+            <CaretRight size={ICON.xs - 1} weight={ICON_WEIGHT.active} className={cn('transition-transform duration-(--dur-2)', open && 'rotate-90')} />
+          </span>
+          {layer.tagColor && <span className="size-3 shrink-0 rounded-sm" title={t(`anim.tag.${layer.tagColor}`)} style={{ backgroundColor: tagInk[layer.tagColor] }} />}
+          <LayerIcon size={ICON.xs} className="shrink-0" />
+          <span className={cn('truncate', selected && 'text-foreground')}>{layer.name}</span>
+        </button>
+        <div className={cn('relative h-full flex-1', zoomed && 'overflow-x-clip')}>
+          <span className={cn('absolute top-1/2 h-4 -translate-y-1/2 rounded-[4px]', selected ? 'bg-fg-faint' : 'bg-control-hi', !layer.locked && 'cursor-grab active:cursor-grabbing')} style={{ backgroundColor: layer.tagColor && tagInk[layer.tagColor], left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }} title={layer.locked ? undefined : t('anim.timeline.barHint')} onPointerDown={(e) => act.dragBar(layer.id, e)} data-testid="anim-interval" data-layer-row={layer.id} data-layer={layer.id}>
+            {/* 可见区间两端可拖（锁定的图层不能） */}
+            {!layer.locked && (
+              <>
+                <span role="slider" aria-label={t('anim.timeline.intervalStart', { name: layer.name })} aria-valuenow={rl.from ?? 0} tabIndex={-1} className="absolute top-0 -left-0.5 z-[1] h-full w-1.5 cursor-ew-resize rounded-l-[3px] hover:bg-fg-muted" onPointerDown={(e) => act.dragInterval(layer.id, 'from', rl.from ?? 0, e)} data-testid="anim-interval-from" />
+                <span role="slider" aria-label={t('anim.timeline.intervalEnd', { name: layer.name })} aria-valuenow={Math.min(rl.to ?? duration, duration)} tabIndex={-1} className="absolute top-0 -right-0.5 z-[1] h-full w-1.5 cursor-ew-resize rounded-r-[3px] hover:bg-fg-muted" onPointerDown={(e) => act.dragInterval(layer.id, 'to', Math.min(rl.to ?? duration, duration), e)} data-testid="anim-interval-to" />
+              </>
+            )}
+          </span>
+          {layerKeyTimes(rl).map((kt) => {
+            const refs = ANIM_PROPS.filter((p) => keysOf(rl.props[p]).some((k) => Math.abs(k.t - kt) < KEY_EPSILON)).map((p) => ({ layer: layer.id, prop: p, t: kt }));
+            const all = refs.length > 0 && refs.every(isSel);
+            return (
+              <Diamond
+                key={kt}
+                x={fx(kt)}
+                selected={all}
+                label={t('anim.timeline.keyAt', { t: format(kt) })}
+                dim
+                onBar={selected}
+                data={{ 'key-layer': layer.id, 'key-t': String(kt) }}
+                onPointerDown={layer.locked ? undefined : (e) => act.dragKeys(refs, e)}
+              />
+            );
+          })}
+        </div>
+      </div>
+      {layer.type === 'group' && layer.remap && (
+        <div className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-remap-track">
+          <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>{t('anim.composition.remap')}</span>
+          <div className="relative h-full flex-1 overflow-x-clip">
+            <span className="absolute top-1/2 h-px w-full bg-divider" />
+            {layer.remap.keys.map((k, i) => (
+              <RemapPoint at={k.t} onPointerDown={(e) => act.dragRemap(layer.id, i, e)} onKeyDown={(e) => act.nudgeRemap(layer.id, i, e)} key={i} className={cn('absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] bg-fg-muted hover:bg-primary aria-pressed:bg-primary', !layer.locked && 'cursor-ew-resize')} style={{ left: `${fx(k.t) * 100}%` }}
+                data-testid="anim-remap-point" aria-label={t('anim.composition.remapPoint', { time: format(k.t), value: format(k.v) })}
+                onClick={() => {
+                  useTransportStore.getState().setPlaying(false);
+                  useAnimationUi.getState().selectLayers([layer.id]);
+                  seekEditTime(k.t);
+                }} />
+            ))}
+          </div>
+        </div>
+      )}
+      {open &&
+        ANIM_PROPS.filter((p) => keysOf(rl.props[p]).length > 0).map((prop) => (
+          <div key={prop} className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-prop-track" data-prop={prop}>
+            <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>
+              {propLabel(t, layer, prop)}
+            </span>
+            <div className={cn('relative h-full flex-1', zoomed && 'overflow-x-clip')}>
+              <span className="absolute top-1/2 h-px w-full bg-divider" />
+              {keysOf(rl.props[prop]).map((k) => {
+                const ref = { layer: layer.id, prop, t: k.t };
+                return (
+                  <Diamond
+                    key={k.t}
+                    x={fx(k.t)}
+                    selected={isSel(ref)}
+                    label={t('anim.timeline.propKeyAt', { prop: propLabel(t, layer, prop), t: format(k.t) })}
+                    testId="anim-key"
+                    data={{ 'key-layer': layer.id, 'key-prop': prop, 'key-t': String(k.t) }}
+                    onPointerDown={layer.locked ? undefined : (e) => act.dragKeys([ref], e)}
+                    onKeyDown={act.nudge}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        ))}
+    </div>
+  );
+}, sameRow);
+
+function Timeline({ doc }: { doc: AnimationDoc }) {
+  const { t } = useTranslation();
   const fps = useProjectStore((s) => s.output.fps);
   const { showFrames, format } = useTimeUnits();
   const recording = useAnimationUi((s) => s.recording);
   const stamp = (seconds: number) => showFrames ? t('anim.quick.frame', { n: Math.round(seconds * fps) }) : formatTimecode(seconds, fps);
-  const time = useEditTime();
-  const outer = useTransportStore((s) => s.time);
   const playing = useTransportStore((s) => s.playing);
   const loop = useTransportStore((s) => s.loop);
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
@@ -85,15 +275,19 @@ export function AnimTimeline() {
   const zoom = useAnimationUi((s) => s.zoom);
   const laneRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const actions = useRef<RowActions>(null);
+  const [act] = useState<RowActions>(() => ({
+    dragBar: (...a) => actions.current?.dragBar(...a),
+    dragInterval: (...a) => actions.current?.dragInterval(...a),
+    dragKeys: (...a) => actions.current?.dragKeys(...a),
+    dragRemap: (...a) => actions.current?.dragRemap(...a),
+    nudge: (e) => actions.current?.nudge(e),
+    nudgeRemap: (...a) => actions.current?.nudgeRemap(...a),
+    order: () => actions.current?.order() ?? [],
+  }));
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const resolved = useMemo(() => (doc ? timelineDoc(doc, inside) : null), [doc, inside]);
-  const durationNow = resolved?.duration ?? 0;
-  // 播放时播放头跑出可见范围就翻页
-  useEffect(() => {
-    if (!zoom) return;
-    const next = revealTime(zoom, durationNow, time);
-    if (next !== zoom) useAnimationUi.getState().setZoom(next);
-  }, [time, zoom, durationNow]);
+  const resolved = useMemo(() => timelineDoc(doc, inside), [doc, inside]);
+  const durationNow = resolved.duration;
   // Ctrl+滚轮在指针处缩放，Shift+滚轮（或横向滚轮）左右滚动；普通滚轮照常上下滚图层（监听要非被动的才能拦下滚轮）
   useEffect(() => {
     const el = bodyRef.current;
@@ -118,12 +312,11 @@ export function AnimTimeline() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [durationNow, view]);
   // 工作区（第 11 项）：预览在这一段里循环播放；离开动画工作区时清掉
-  const workArea = resolved?.workArea;
+  const workArea = resolved.workArea;
   useEffect(() => {
     useTransportStore.getState().setRange(workArea ? { from: workArea.from, to: workArea.to } : null);
   }, [workArea]);
   useEffect(() => () => useTransportStore.getState().setRange(null), []);
-  if (!doc || !resolved) return null;
   const duration = resolved.duration;
   const range = viewRange(zoom, duration);
   const markers = resolved.markers ?? [];
@@ -139,8 +332,6 @@ export function AnimTimeline() {
     return frame(range.start + ((clientX - r.left) / r.width) * span);
   };
   const zoomBy = (factor: number) => useAnimationUi.getState().setZoom(zoomAt(zoom, duration, editTime(), factor));
-  const isSel = (k: KeyRef) => selKeys.some((s) => sameKey(s, k));
-
   const snapPoints = (exclude: readonly KeyRef[]) => timelineSnapPoints(resolved, editTime(), exclude);
   const snapTol = () => (SNAP_PX / laneWidth()) * span;
 
@@ -550,7 +741,19 @@ export function AnimTimeline() {
   const layers = layerTree(doc, inside).map((e) => ({ l: e.layer, r: byId.get(e.layer.id)!, depth: e.depth }));
   const path = inside ? compositionPath(doc, inside) : [];
   const insideGroup = path.at(-1);
-  const playX = fx(time);
+  const selByLayer = new Map<string, KeyRef[]>();
+  for (const k of selKeys) selByLayer.set(k.layer, [...(selByLayer.get(k.layer) ?? []), k]);
+  useLayoutEffect(() => {
+    actions.current = {
+      dragBar: (id, e) => dragBar(id)(e),
+      dragInterval: (id, side, at, e) => dragInterval(id, side, at)(e),
+      dragKeys: (refs, e) => dragKeys(refs, e.shiftKey || e.ctrlKey || e.metaKey)(e),
+      dragRemap: (id, i, e) => dragRemap(id, i)(e),
+      nudge,
+      nudgeRemap: (id, i, e) => nudgeRemap(id, i)(e),
+      order: () => layers.map(({ l }) => l.id),
+    };
+  });
   const selTimes = selKeys.map((k) => k.t);
   const minT = selTimes.length > 1 ? Math.min(...selTimes) : 0;
   const maxT = selTimes.length > 1 ? Math.max(...selTimes) : 0;
@@ -575,9 +778,7 @@ export function AnimTimeline() {
           title={t('anim.quick.timeMode')} aria-pressed={showFrames} data-testid="anim-time-mode"
           onClick={() => trigger('animToggleFrames')}>
           <span className="sr-only">{t('anim.quick.timeMode')} </span>
-          <span data-testid="transport-time" className={cn('text-xl font-medium tracking-[.2px]', recording && 'text-danger')}>
-            {stamp(outer)}
-          </span>
+          <Timecode stamp={stamp} recording={recording} />
           {!inside && <span className="text-sm text-fg-subtle">/ {stamp(Math.max(0, total - 1) / fps)}</span>}
         </Button>
         {insideGroup && (
@@ -592,7 +793,7 @@ export function AnimTimeline() {
             ))}
             <span className="truncate text-foreground">{insideGroup.name}</span>
             <span className={cn('num whitespace-nowrap', recording && 'text-danger')} title={t('anim.composition.local')} data-testid="anim-comp-time">
-              {t('anim.composition.local')} {stamp(time)} / {stamp(Math.max(0, total - 1) / fps)}
+              {t('anim.composition.local')} <InsideTime stamp={stamp} /> / {stamp(Math.max(0, total - 1) / fps)}
             </span>
           </div>
         )}
@@ -664,7 +865,7 @@ export function AnimTimeline() {
           {/* 刻度行 */}
           <div className="sticky top-0 z-10 flex h-6 bg-surface-1">
             <div style={{ width: NAME_W }} className="shrink-0"><TimelineTools /></div>
-            <div ref={laneRef} className="relative flex-1 cursor-ew-resize rounded-sm bg-well" onPointerDown={scrub} data-testid="anim-ruler" role="slider" aria-label={t('transport.scrub')} aria-valuemin={0} aria-valuemax={duration} aria-valuenow={time} tabIndex={-1}>
+            <div ref={laneRef} className="relative flex-1 cursor-ew-resize rounded-sm bg-well" onPointerDown={scrub} data-testid="anim-ruler" role="slider" aria-label={t('transport.scrub')} aria-valuemin={0} aria-valuemax={duration} tabIndex={-1}>
               {ticks.filter((n) => (1 - fx(n / fps)) * rulerWidth >= 44).map((n) => (
                 <span key={n} className="absolute top-0 flex h-full items-end pb-0.5 pl-1 text-[10.5px] text-fg-subtle num" style={{ left: `${fx(n / fps) * 100}%` }} data-testid="anim-tick">
                   <span className="absolute top-0 left-0 h-1.5 w-px bg-fg-faint" />
@@ -738,8 +939,8 @@ export function AnimTimeline() {
             </div>
           )}
           {!inside && doc.camera.type === 'perspective' && doc.camera.motion && (
-            <CameraTrack camera={doc.camera} motion={doc.camera.motion} nameWidth={NAME_W} time={time} duration={duration} fps={fps}
-              fx={fx} span={span} targets={[time, ...markers.map((m) => m.t)]} />
+            <CameraTrack camera={doc.camera} motion={doc.camera.motion} nameWidth={NAME_W} duration={duration} fps={fps}
+              fx={fx} span={span} targets={markers.map((m) => m.t)} />
           )}
           <div id="anim-tracks" onPointerDown={startBox} data-testid="anim-tracks">
             {layers.length === 0 && (
@@ -747,126 +948,10 @@ export function AnimTimeline() {
                 {t('anim.layers.empty')}
               </p>
             )}
-            {layers.map(({ l: layer, r: rl, depth }) => {
-              const open = !!expanded[layer.id];
-              const from = fx(rl.from ?? 0);
-              const to = fx(Math.min(rl.to ?? duration, duration));
-              const LayerIcon = layerIcon(layer);
-              const isSelLayer = selectedLayers.includes(layer.id);
-              return (
-                <div key={layer.id} data-testid="anim-track" data-layer={layer.id} data-tag={layer.tagColor}>
-                  <div className={cn('flex items-center rounded-sm', isSelLayer && 'bg-control')} style={{ height: ROW_H }}>
-                    <button
-                      type="button"
-                      data-layer-row={layer.id}
-                      aria-label={layer.tagColor ? `${layer.name} · ${t(`anim.tag.${layer.tagColor}`)}` : layer.name}
-                      className={cn('flex min-w-0 shrink-0 items-center gap-1.5 pr-2 text-left text-xs text-fg-muted hover:text-foreground', layer.hidden && 'opacity-60')}
-                      style={{ width: NAME_W, paddingLeft: depth * 12 }}
-                      onClick={(e) => useAnimationUi.getState().selectLayers([layer.id], e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'replace', layers.map(({ l }) => l.id))}
-                      onDoubleClick={() => {
-                        if (layer.type === 'group' && layer.composite) trigger('animEnterComposition');
-                      }}
-                      title={layer.type === 'group' && layer.composite ? t('anim.composition.enter') : undefined}
-                    >
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        aria-label={t(open ? 'anim.timeline.collapse' : 'anim.timeline.expand', { name: layer.name })}
-                        aria-expanded={open}
-                        className="grid size-4 place-items-center rounded-sm hover:bg-control-hi"
-                        data-testid="anim-track-expand"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          useAnimationUi.getState().toggleExpanded(layer.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            useAnimationUi.getState().toggleExpanded(layer.id);
-                          }
-                        }}
-                      >
-                        <CaretRight size={ICON.xs - 1} weight={ICON_WEIGHT.active} className={cn('transition-transform duration-(--dur-2)', open && 'rotate-90')} />
-                      </span>
-                      {layer.tagColor && <span className="size-3 shrink-0 rounded-sm" title={t(`anim.tag.${layer.tagColor}`)} style={{ backgroundColor: tagInk[layer.tagColor] }} />}
-                      <LayerIcon size={ICON.xs} className="shrink-0" />
-                      <span className={cn('truncate', isSelLayer && 'text-foreground')}>{layer.name}</span>
-                    </button>
-                    <div className={cn('relative h-full flex-1', zoom && 'overflow-x-clip')}>
-                      <span className={cn('absolute top-1/2 h-4 -translate-y-1/2 rounded-[4px]', isSelLayer ? 'bg-fg-faint' : 'bg-control-hi', !layer.locked && 'cursor-grab active:cursor-grabbing')} style={{ backgroundColor: layer.tagColor && tagInk[layer.tagColor], left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }} title={layer.locked ? undefined : t('anim.timeline.barHint')} onPointerDown={dragBar(layer.id)} data-testid="anim-interval" data-layer-row={layer.id} data-layer={layer.id}>
-                        {/* 可见区间两端可拖（锁定的图层不能） */}
-                        {!layer.locked && (
-                          <>
-                            <span role="slider" aria-label={t('anim.timeline.intervalStart', { name: layer.name })} aria-valuenow={rl.from ?? 0} tabIndex={-1} className="absolute top-0 -left-0.5 z-[1] h-full w-1.5 cursor-ew-resize rounded-l-[3px] hover:bg-fg-muted" onPointerDown={dragInterval(layer.id, 'from', rl.from ?? 0)} data-testid="anim-interval-from" />
-                            <span role="slider" aria-label={t('anim.timeline.intervalEnd', { name: layer.name })} aria-valuenow={Math.min(rl.to ?? duration, duration)} tabIndex={-1} className="absolute top-0 -right-0.5 z-[1] h-full w-1.5 cursor-ew-resize rounded-r-[3px] hover:bg-fg-muted" onPointerDown={dragInterval(layer.id, 'to', Math.min(rl.to ?? duration, duration))} data-testid="anim-interval-to" />
-                          </>
-                        )}
-                      </span>
-                      {layerKeyTimes(rl).map((kt) => {
-                        const refs = ANIM_PROPS.filter((p) => keysOf(rl.props[p]).some((k) => Math.abs(k.t - kt) < KEY_EPSILON)).map((p) => ({ layer: layer.id, prop: p, t: kt }));
-                        const all = refs.length > 0 && refs.every(isSel);
-                        return (
-                          <Diamond
-                            key={kt}
-                            x={fx(kt)}
-                            selected={all}
-                            label={t('anim.timeline.keyAt', { t: format(kt) })}
-                            dim
-                            onBar={isSelLayer}
-                            data={{ 'key-layer': layer.id, 'key-t': String(kt) }}
-                            onPointerDown={layer.locked ? undefined : (e) => dragKeys(refs, e.shiftKey || e.ctrlKey || e.metaKey)(e)}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-                  {layer.type === 'group' && layer.remap && (
-                    <div className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-remap-track">
-                      <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>{t('anim.composition.remap')}</span>
-                      <div className="relative h-full flex-1 overflow-x-clip">
-                        <span className="absolute top-1/2 h-px w-full bg-divider" />
-                        {layer.remap.keys.map((k, i) => (
-                          <button type="button" onPointerDown={dragRemap(layer.id, i)} onKeyDown={nudgeRemap(layer.id, i)} key={i} className={cn('absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] bg-fg-muted hover:bg-primary aria-pressed:bg-primary', !layer.locked && 'cursor-ew-resize')} style={{ left: `${fx(k.t) * 100}%` }}
-                            data-testid="anim-remap-point" aria-pressed={Math.abs(k.t - time) < KEY_EPSILON} aria-label={t('anim.composition.remapPoint', { time: format(k.t), value: format(k.v) })}
-                            onClick={() => {
-                              useTransportStore.getState().setPlaying(false);
-                              useAnimationUi.getState().selectLayers([layer.id]);
-                              seekEditTime(k.t);
-                            }} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {open &&
-                    ANIM_PROPS.filter((p) => keysOf(rl.props[p]).length > 0).map((prop) => (
-                      <div key={prop} className="flex items-center" style={{ height: ROW_H - 2 }} data-testid="anim-prop-track" data-prop={prop}>
-                        <span className="shrink-0 truncate pl-9 text-[11px] text-fg-subtle" style={{ width: NAME_W }}>
-                          {propLabel(t, layer, prop)}
-                        </span>
-                        <div className={cn('relative h-full flex-1', zoom && 'overflow-x-clip')}>
-                          <span className="absolute top-1/2 h-px w-full bg-divider" />
-                          {keysOf(rl.props[prop]).map((k) => {
-                            const ref = { layer: layer.id, prop, t: k.t };
-                            return (
-                              <Diamond
-                                key={k.t}
-                                x={fx(k.t)}
-                                selected={isSel(ref)}
-                                label={t('anim.timeline.propKeyAt', { prop: propLabel(t, layer, prop), t: format(k.t) })}
-                                testId="anim-key"
-                                data={{ 'key-layer': layer.id, 'key-prop': prop, 'key-t': String(k.t) }}
-                                onPointerDown={layer.locked ? undefined : (e) => dragKeys([ref], e.shiftKey || e.ctrlKey || e.metaKey)(e)}
-                                onKeyDown={nudge}
-                              />
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              );
-            })}
+            {layers.map(({ l, r, depth }) => (
+              <TrackRow key={l.id} layer={l} r={r} depth={depth} open={!!expanded[l.id]} selected={selectedLayers.includes(l.id)}
+                keys={selByLayer.get(l.id) ?? NO_KEYS} start={range.start} span={span} duration={duration} zoomed={!!zoom} act={act} />
+            ))}
             {/* 音效轨 */}
             {!inside && <div className="mt-1 flex items-center border-t border-divider pt-1" style={{ height: ROW_H + 4 }} data-testid="anim-sound-track">
               <div className="flex shrink-0 items-center gap-1.5 pr-2 text-xs text-fg-muted" style={{ width: NAME_W }}>
@@ -906,10 +991,7 @@ export function AnimTimeline() {
               data-testid="anim-box"
             />
           )}
-          {/* 播放头 */}
-          <div className={cn('pointer-events-none absolute top-0 bottom-0 z-[2]', (playX < 0 || playX > 1) && 'hidden')} style={{ left: `calc(12px + ${NAME_W}px + (100% - 24px - ${NAME_W}px) * ${playX})` }}>
-            <span className={cn('absolute top-0 bottom-0 w-px', recording ? 'bg-danger' : 'bg-primary')} data-testid="anim-playhead" />
-          </div>
+          <Playhead lane={laneRef} zoom={zoom} duration={duration} recording={recording} />
         </div>
         </TimelineContextMenu>
       )}
