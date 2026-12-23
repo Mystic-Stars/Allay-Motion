@@ -35,7 +35,7 @@ const INDENT = 14;
 
 /** 加图层菜单的分组；灯和三维场景单独一组。新增图层种类要放进其中一组（T-ANIM-95 核对） */
 export const ADD_GROUPS = {
-  content: ['block', 'item', 'player', 'entity', 'structure', 'image'],
+  content: ['block', 'item', 'player', 'entity', 'structure', 'model', 'image'],
   graphics: ['text', 'rect', 'ellipse', 'line', 'shape'],
   organize: ['group', 'null', 'adjust'],
 } as const satisfies Record<string, readonly LayerType[]>;
