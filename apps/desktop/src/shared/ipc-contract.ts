@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
-import { SkinNameSchema } from './skins';
+import { TextureBytesSchema, TextureIdSchema } from './textures';
+import { SkinBytesSchema, SkinNameSchema } from './skins';
+import { ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
 import { IPC, type InvokeChannel } from './ipc-channels';
 import {
@@ -202,12 +204,22 @@ export const IPC_ARGS = {
   [IPC.videos.frame]: z.tuple([VideoIdSchema, z.int().nonnegative(), VideoEdgeSchema]),
   [IPC.videos.remove]: z.tuple([VideoIdSchema]),
   [IPC.videos.rename]: z.tuple([VideoIdSchema, VideoNameSchema]),
+  [IPC.textures.save]: z.tuple([TextureBytesSchema]),
+  [IPC.textures.read]: z.tuple([TextureIdSchema]),
   [IPC.skins.import]: z.tuple([]),
+  [IPC.skins.save]: z.tuple([SkinNameSchema, SkinBytesSchema]),
   [IPC.skins.list]: z.tuple([]),
   [IPC.skins.read]: z.tuple([SkinIdSchema]),
   [IPC.skins.readDefault]: z.tuple([SkinModelSchema]),
   [IPC.skins.remove]: z.tuple([SkinIdSchema]),
   [IPC.skins.rename]: z.tuple([SkinIdSchema, SkinNameSchema]),
+  [IPC.models.import]: z.tuple([]),
+  [IPC.models.replace]: z.tuple([ModelIdSchema]),
+  [IPC.models.save]: z.tuple([ModelNameSchema, ModelBytesSchema]),
+  [IPC.models.list]: z.tuple([]),
+  [IPC.models.read]: z.tuple([ModelIdSchema]),
+  [IPC.models.remove]: z.tuple([ModelIdSchema]),
+  [IPC.models.rename]: z.tuple([ModelIdSchema, ModelNameSchema]),
   [IPC.fonts.import]: z.tuple([]),
   [IPC.fonts.remove]: z.tuple([UserFontIdSchema]),
   [IPC.fonts.read]: z.tuple([UserFontIdSchema]),

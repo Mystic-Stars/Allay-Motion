@@ -1,0 +1,99 @@
+// 新建模型：拼方块、画像素，做好就是当前动画的图层（docs/model-editor.md，T-MDL-44、T-MDL-45）
+import { expect, test, type Page } from '@playwright/test';
+import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+
+let dir: string;
+let launched: Launched | null = null;
+test.beforeEach(() => { dir = makeUserDataDir(); });
+test.afterEach(async () => {
+  await launched?.app.close();
+  launched = null;
+  removeUserDataDir(dir);
+});
+
+const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30_000 });
+const hash = (page: Page) => page.evaluate(() => window.__allayTest!.previewHash(1));
+async function dispatch(page: Page, id: string, input?: unknown): Promise<unknown> {
+  const r = await page.evaluate(({ id, input }) => window.__allayTest!.dispatch(id, input), { id, input });
+  if (!r.ok) throw new Error(`${id}: ${r.message}`);
+  return r.output;
+}
+const layers = async (page: Page) => (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { id: string; type: string; model?: string }[] }).layers;
+
+test('T-MDL-44 T-MDL-45 新建模型：贴着面加方块、改大小、画；完成是一步撤销；取消什么都不留；再右键能接着改', async () => {
+  test.setTimeout(90_000);
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew', { name: 'Model', blank: true });
+  await expect(page.getByTestId('timeline-slot')).toHaveAttribute('data-phase', 'idle');
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await ready(page);
+  const empty = await hash(page);
+  const panel = page.getByTestId('skin-paint-panel');
+
+  // 取消：图层也没了
+  await page.getByTestId('anim-add-layer').click();
+  await page.getByTestId('anim-new-model').click();
+  await expect(panel).toBeVisible();
+  expect((await layers(page)).filter((l) => l.type === 'model')).toHaveLength(1);
+  await page.getByTestId('skin-paint-cancel').click();
+  await expect(panel).toHaveCount(0);
+  expect((await layers(page)).filter((l) => l.type === 'model')).toHaveLength(0);
+
+  // 画面空白处右键新建
+  const stage = (await page.getByTestId('anim-stage-overlay').boundingBox())!;
+  await page.mouse.click(stage.x + 8, stage.y + 8, { button: 'right' });
+  await page.getByTestId('anim-menu-new-model').click();
+  await expect(panel).toBeVisible();
+  const title = panel.getByText(/（共 \d+ 个）|\(\d+ total\)/);
+  await expect(title).toContainText('1');
+  // 图层立在 y = −200：方块中心在它上面一点
+  const [cx, cy] = [stage.x + stage.width / 2, stage.y + stage.height * (0.5 + 150 / 1080)];
+  await page.getByTestId('skin-paint-add').click();
+  await page.mouse.click(cx, cy);
+  await expect(title).toContainText('2');
+  const height = page.getByTestId('model-box-size-y').getByRole('textbox');
+  await height.focus();
+  await height.fill('14');
+  await height.press('Enter');
+  await expect(height).toHaveValue('14');
+  await page.getByTestId('skin-paint-fill').click();
+  await page.mouse.click(cx, cy);
+  if (process.env.ALLAY_MODEL_SHOT) {
+    await page.getByTestId('skin-paint-select').click();
+    await archiveShot(page, process.env.ALLAY_MODEL_SHOT);
+  }
+  // 画、改大小、加方块各是一步
+  for (let i = 0; i < 3; i++) await page.getByTestId('skin-paint-undo').click();
+  await page.getByTestId('skin-paint-select').click();
+  await expect(title).toContainText('1');
+  for (let i = 0; i < 3; i++) await page.getByTestId('skin-paint-redo').click();
+  await expect(title).toContainText('2');
+  await page.getByTestId('skin-paint-done').click();
+  await expect(panel).toHaveCount(0);
+  await ready(page);
+  const [made] = (await layers(page)).filter((l) => l.type === 'model');
+  expect(made!.model).toMatch(/^[0-9a-f]{64}$/);
+  const drawn = await hash(page);
+  expect(drawn).not.toBe(empty);
+
+  // 存下来的还能接着改形状；Delete 删的是方块，不是图层
+  await dispatch(page, 'animEditModel', { layer: made!.id });
+  await expect(title).toContainText('2');
+  await page.keyboard.press('Delete');
+  await expect(title).toContainText('1');
+  await page.getByTestId('skin-paint-done').click();
+  await expect(panel).toHaveCount(0);
+  await ready(page);
+  expect((await layers(page)).find((l) => l.id === made!.id)!.model).not.toBe(made!.model);
+  await dispatch(page, 'undo');
+  await ready(page);
+  expect(await hash(page)).toBe(drawn);
+
+  // 新建整个是一步
+  await dispatch(page, 'undo');
+  await ready(page);
+  expect((await layers(page)).filter((l) => l.type === 'model')).toHaveLength(0);
+  expect(await hash(page)).toBe(empty);
+});
