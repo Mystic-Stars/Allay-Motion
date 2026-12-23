@@ -13,7 +13,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { easeEval } from './easeEval';
-import { MAX_ANIMATION_DURATION, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_DURATION, MAX_LAYERS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
@@ -23,7 +23,7 @@ import { newModel, startPaint, texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 const LayerId = z.string().regex(LAYER_ID_RE);
-const LayerIds = z.array(LayerId).min(1).max(64);
+const LayerIds = z.array(LayerId).min(1).max(MAX_LAYERS);
 
 function apply(fn: (doc: AnimationDoc) => AnimationDoc | null): boolean {
   const cur = currentAnimation();
@@ -364,7 +364,7 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.layer',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: LayerId, to: z.int().min(0).max(64) }),
+    input: z.strictObject({ layer: LayerId, to: z.int().min(0).max(MAX_LAYERS) }),
     output: z.boolean(),
     run: ({ layer, to }) => apply((doc) => moveLayer(doc, layer, to)),
   }),

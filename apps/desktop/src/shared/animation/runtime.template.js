@@ -50,6 +50,7 @@ function resolveAnimation(doc, values) {
     for (const s of out.sounds || []) s.at *= scale;
     if (out.camera && out.camera.motion) for (const key of out.camera.motion.keys) key.t *= scale;
     for (const l of out.layers || []) {
+      if (l.camera && l.camera.motion) for (const key of l.camera.motion.keys) key.t *= scale;
       if (typeof l.from === 'number') l.from *= scale;
       if (typeof l.to === 'number') l.to *= scale;
       if (typeof l.offset === 'number') l.offset *= scale;
@@ -1116,7 +1117,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   for (const def of doc.layers) {
     const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
     const flat = (isRole(def) || def.type === 'structure' || def.type === 'model') && !inStage(def);
-    if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera, lighting: true } : { camera }));
+    if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera: def.camera ? { fov: def.camera.fov } : camera, lighting: true } : { camera }));
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
       const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
@@ -1129,6 +1130,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     return !!def && def.composite === true && (!!def.remap || (typeof def.offset === 'number' && def.offset !== 0));
   }
   const indexOf = new Map(doc.layers.map((l, i) => [l.id, i]));
+  /** 固定在画面上（字段 pinned）：自己或上层打开了。三维场景里的跟着场景走，自己打开不算 */
+  function pinnedDef(def) {
+    const box = containerOf(def);
+    for (let p = box !== null && definitions.get(box).scene3d ? definitions.get(box) : def; p; p = definitions.get(p.parent)) if (p.pinned) return true;
+    return false;
+  }
   /**
    * 图层的画面放进哪个场景：同一合成里画在它上面、离它最近的调整层（调整层把下面的图层压平后再做效果），
    * 没有时是所在合成的场景
@@ -1251,10 +1258,16 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       content: built.content || [],
       addBone: built.addBone,
       light: def.type === 'light' ? lightOf(def, stage) : null,
+      pinned: false,
+      flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
       unit: built.unit,
       from: typeof def.from === 'number' ? def.from : 0,
       to: typeof def.to === 'number' ? def.to : Infinity,
       parent: -1,
+      /** 最晚开始的那一份晚多少秒；这一帧不用算；看不见时也要算位置（灯、镜头或对焦的目标和它们的上层） */
+      lag: copies.reduce((max, c) => Math.max(max, c.delay), 0),
+      idle: false,
+      anchored: def.type === 'light',
       /** 自己的关键帧、出入点用的时刻；子层用的时刻；是否在所有上层整组合成的时长之内 */
       childT: 0,
       childOk: true,
@@ -1274,22 +1287,56 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const motion = lens && doc.camera.motion;
   const target = motion && motion.target ? layers[byId.get(motion.target)] : null;
   const view = {};
-  const screens = motion ? Array.from(surfaces.values()) : [];
-  for (const surface of screens) surface.setCamera(lens);
-  function updateCamera(t) {
+  // 固定在画面上的：单独占一份合成的，那份合成用不动的镜头；所在合成的镜头不动时什么都不用做；
+  // 其余的直接画在会动的镜头前面，矩阵先乘上 pin 抵消镜头
+  const pin = new THREE.Matrix4();
+  const pinScale = new THREE.Matrix4();
+  const pinBack = new THREE.Matrix4();
+  let pins = false;
+  const screens = [];
+  for (const l of motion ? layers : []) {
+    const box = definitions.get(containerOf(l.def));
+    const boxStill = !!box && pinnedDef(box);
+    const still = l.def.type === 'adjust' ? boxStill : pinnedDef(l.def);
+    if (l.surface) {
+      if (!still && !l.def.camera) l.surface.setCamera(lens);
+      // 显示平面放在外层的镜头前；外层的镜头不动时，原位就恰好铺满
+      if (!boxStill) screens.push(l.surface);
+    } else if (still && !boxStill) {
+      l.pinned = true;
+      pins = true;
+    }
+  }
+  // 有自己镜头的三维场景：镜头用场景这一层的时刻，等图层都算完再摆（跟踪目标要用这一帧的位置）
+  const owned = [];
+  for (const l of layers) {
+    if (!l.def.camera || !l.def.camera.motion) continue;
+    const own = ctx.createStageCamera({ fov: l.def.camera.fov });
+    l.surface.setCamera(own);
+    owned.push({ l, lens: own, target: byId.has(l.def.camera.motion.target) ? layers[byId.get(l.def.camera.motion.target)] : null });
+  }
+  function aimLens(lens, camera, t, target) {
     const p = target && target.world.elements;
-    cameraViewAt(doc.camera, t, ctx.stage.height, p ? p[12] : 0, p ? p[13] : 0, p ? p[14] : 0, view);
+    cameraViewAt(camera, t, ctx.stage.height, p ? p[12] : 0, p ? p[13] : 0, p ? p[14] : 0, view);
     lens.position.set(view.x, view.y, view.z);
     lens.rotation.set(view.pitch, view.yaw, view.roll, 'YXZ');
     lens.fov = view.fov;
     lens.far = view.far;
     lens.updateProjectionMatrix();
+  }
+  function updateCamera(t) {
+    aimLens(lens, doc.camera, t, target);
     // 每个离屏面已经投影过一次。令显示平面和相机同步，恰好铺满视口。
     for (const surface of screens) {
       const plane = surface.object;
       plane.position.copy(lens.position);
       plane.quaternion.copy(lens.quaternion);
       plane.translateZ(-view.focal);
+    }
+    if (pins) {
+      const still = ctx.stage.height / 2 / Math.tan(doc.camera.fov * DEG / 2);
+      lens.updateMatrixWorld();
+      pin.copy(lens.matrixWorld).multiply(pinScale.makeScale(still / view.focal, still / view.focal, 1)).multiply(pinBack.makeTranslation(0, 0, -still));
     }
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
@@ -1304,6 +1351,16 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     order.push(i);
   };
   for (let i = 0; i < layers.length; i++) place(i, 0);
+  if (target) target.anchored = true;
+  for (const o of owned) if (o.target) o.target.anchored = true;
+  for (const l of layers) if (l.def.look && l.def.look.focus && byId.has(l.def.look.focus.target)) layers[byId.get(l.def.look.focus.target)].anchored = true;
+  for (let k = order.length - 1; k >= 0; k--) {
+    const l = layers[order[k]];
+    if (l.anchored && l.parent >= 0) layers[l.parent].anchored = true;
+  }
+  /** 镜头跟踪的目标和它的上层，上层在前：有固定在画面上的图层时，镜头要先于图层算好 */
+  const chain = [];
+  for (let l = target; l; l = l.parent >= 0 ? layers[l.parent] : null) chain.unshift(l);
   // 独显：自己或某个祖先独显
   for (const i of order) {
     const l = layers[i];
@@ -1362,6 +1419,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       shadowRadius: typeof s.radius === 'number' ? s.radius : 12,
     };
   }
+  let started = false;
   function localAt(l, tt, out) {
     const tr = l.tracks;
     const s = sample(tr.scale, tt);
@@ -1405,6 +1463,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const value = sample(link.from, link.source.time) * link.factor + link.offset;
         link.track.linked = Number.isFinite(value) ? value : 0;
       }
+      if (motion) {
+        for (const l of chain) {
+          localAt(l, l.time, l.world);
+          if (l.parent >= 0) l.world.premultiply(layers[l.parent].world);
+        }
+        updateCamera(outer);
+      }
       for (const i of order) {
         const l = layers[i];
         const parent = l.parent >= 0 ? layers[l.parent] : null;
@@ -1414,11 +1479,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const e = l.timed ? 1e-9 : 0;
         const parentOpacity = parent ? parent.opacity : 1;
         const parentVisible = parent ? parent.visible : true;
+        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+        // 哪一份都看不见时：刚变成看不见的那一帧照常走完（把画面关掉），之后跳过，直到又看得见
+        const live = l.def.hidden !== true && parentVisible && clipOk && t >= l.from - 1e-6 && t < l.to + l.lag + 1e-6;
+        const skip = !live && l.idle;
+        l.idle = !live;
+        if (skip && !l.anchored) continue;
         // 子图层接在图层本身（第 0 份、不晚开始、不加复制器偏移）的变换后面
         localAt(l, t, l.world);
         if (parent) l.world.premultiply(parent.world);
         l.opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, t))) * parentOpacity;
-        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+        if (skip) {
+          if (l.light) lightAt(l, t);
+          continue;
+        }
         const shown = !anySolo || l.solo || sources.has(l.def.id);
         if (l.def.composite) {
           l.surface.setOpacity(l.opacity);
@@ -1433,6 +1507,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           l.surface.setEffects(effectsAt(l, t, k));
         }
         unitM.makeScale(l.unit, l.unit, l.unit);
+        let any = false;
         for (let i = 0; i < l.copies.length; i++) {
           const c = l.copies[i];
           // 每一份晚 delay 秒播放图层自己的动画；它的可见区间也跟着晚
@@ -1444,17 +1519,24 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           copyM.multiplyMatrices(c.offset, local);
           if (parent) copyM.premultiply(parent.world);
           matrix.multiplyMatrices(copyM, unitM);
-          l.draws[i].apply(inside && opacity > 0 && shown, opacity, matrix, sample(l.tracks.draw, tt), tt);
+          if (l.pinned) matrix.premultiply(pin);
+          const drawn = inside && opacity > 0 && shown;
+          any = any || drawn;
+          l.draws[i].apply(drawn, opacity, matrix, sample(l.tracks.draw, tt), tt);
         }
+        // 为混合或遮罩单独占一份合成的图层：什么都没画时不画那份空的合成（角色、结构自己处理）
+        if (l.flat) l.surface.object.visible = any;
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
-      for (const stage of stages.values()) stage.comp.setLighting(stage.lighting);
-      if (motion) updateCamera(outer);
+      for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
+      // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）
+      for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
       for (const [id, stage] of stages) {
         const l = layers[byId.get(id)];
-        if (l.def.look) stage.comp.setLook(lookAt(l, stage.comp));
+        if (l.def.look && (!started || l.visible)) stage.comp.setLook(lookAt(l, stage.comp));
       }
+      started = true;
     },
     // 编辑器画选框用：文字、结构的大小要等字体和文件读进来才知道
     *content() {

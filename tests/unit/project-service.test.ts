@@ -96,7 +96,7 @@ describe('工程文件', () => {
     expect(await svc.openPath(write('new.allay', JSON.stringify({ formatVersion: 2 })))).toMatchObject({ ok: false, error: 'too-new' });
     expect(await svc.openPath(write('bad.allay', '{nope'))).toMatchObject({ ok: false, error: 'unreadable' });
     expect(await svc.openPath(write('half.allay', JSON.stringify({ formatVersion: 1 })))).toMatchObject({ ok: false, error: 'invalid' });
-    expect(await svc.openPath(write('big.allay', 'x'.repeat(3 * 1024 * 1024)))).toMatchObject({ ok: false, error: 'too-large' });
+    expect(await svc.openPath(write('big.allay', 'x'.repeat(MAX_PROJECT_BYTES + 1)))).toMatchObject({ ok: false, error: 'too-large' });
     expect(await svc.openPath(join(dir, 'none.allay'))).toMatchObject({ ok: false, error: 'missing' });
   });
 
