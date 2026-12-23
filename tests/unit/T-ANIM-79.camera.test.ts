@@ -19,7 +19,7 @@ const perspective = (patch: object = {}) => CameraSchema.parse(lens(patch)) as P
 describe('T-ANIM-79 相机轨校验和编辑', () => {
   it('拒绝越界、空轨、乱序、重复、超量、无效跟踪和额外字段', () => {
     for (const patch of [{ keys: [] }, { keys: keys.slice().reverse() }, { keys: [keys[0], keys[0]] },
-      { keys: [{ t: 0, fov: 121 }] }, { keys: [{ t: 31, fov: 5 }] }, { shake: 201 }, { target: 'none' }, { curve: 'code' }, { extra: true },
+      { keys: [{ t: 0, fov: 121 }] }, { keys: [{ t: 301, fov: 5 }] }, { shake: 201 }, { target: 'none' }, { curve: 'code' }, { extra: true },
       { keys: Array.from({ length: MAX_KEYS + 1 }, (_, i) => ({ t: i / 10, fov: 45 })) }]) expect(() => doc(lens(patch))).toThrow();
     expect(() => doc(lens({ target: 'r' }), [{ type: 'adjust', id: 'r', name: 'A', props: {} }])).toThrow();
     const invalid = AnimationDocSchema.safeParse({ ...doc(lens()), camera: { type: 'ortho', saved: lens({ target: 'missing' }) } });

@@ -149,6 +149,7 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
   next.layers = next.layers.filter((l) => l.id !== id);
   const lens = next.camera.type === 'perspective' ? next.camera : next.camera.saved;
   if (lens?.motion?.target === id) delete lens.motion.target;
+  for (const l of next.layers) if (l.type === 'group' && l.look?.focus?.target === id) delete l.look.focus.target;
   for (const l of next.layers) {
     if (l.matte?.source === id) delete l.matte;
     if (l.links) {

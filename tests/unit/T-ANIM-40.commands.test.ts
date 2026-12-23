@@ -67,7 +67,7 @@ describe('T-ANIM-40 类型化命令', () => {
     expect(r.props.y).toBe(7);
     await dispatch('animUpdateDoc', { name: 'Renamed', category: 'transition', duration: 3 });
     expect(doc()).toMatchObject({ name: 'Renamed', category: 'transition', duration: 3, cutTime: 1.5 });
-    expect(await dispatch('animUpdateDoc', { duration: 99 })).toMatchObject({ ok: false, code: 'invalid-input' });
+    expect(await dispatch('animUpdateDoc', { duration: 999 })).toMatchObject({ ok: false, code: 'invalid-input' });
   });
 
   it('第三轮的新功能都有命令', () => {

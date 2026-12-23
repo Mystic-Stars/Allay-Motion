@@ -1,6 +1,8 @@
 import { cameraPoseAt } from './camera-math';
 import { KEY_EPSILON } from './edit';
-import { MAX_KEYS, type CameraMotion, type CameraPose, type Perspective } from './schema';
+import { resolveDoc } from './resolve';
+import { targetOrigin } from './stage-geometry';
+import { MAX_KEYS, type AnimationDoc, type CameraMotion, type CameraPose, type Perspective } from './schema';
 
 export function cameraKeyAt(motion: CameraMotion, time: number) {
   let nearest = -1;
@@ -48,4 +50,31 @@ export function moveCameraKey(camera: Perspective, i: number, to: number, durati
   if (t < min || t > max || t === keys[i]!.t) return camera;
   keys[i] = { ...keys[i]!, t };
   return { ...camera, motion: { ...motion, keys } };
+}
+
+/** 打开或关掉“跟着目标走”：每个镜头键按那一刻目标的位置换算，键上的画面不变。没有目标、没有变化时返回 null */
+export function setCameraFollow(doc: AnimationDoc, follow: boolean, ease: Parameters<typeof targetOrigin>[2]): Perspective | null {
+  const camera = doc.camera;
+  if (camera.type !== 'perspective' || !camera.motion?.target || (camera.motion.follow ?? false) === follow) return null;
+  const resolved = resolveDoc(doc);
+  const sign = follow ? -1 : 1;
+  const clamp = (v: number) => Math.min(100000, Math.max(-100000, v));
+  const keys = camera.motion.keys.map((k) => {
+    const o = targetOrigin(resolved, k.t, ease, new Map());
+    return o ? { ...k, x: clamp(k.x + sign * o.x), y: clamp(k.y + sign * o.y), z: clamp(k.z + sign * o.z) } : k;
+  });
+  const { follow: _, ...rest } = camera.motion;
+  return { ...camera, motion: { ...rest, keys, ...(follow ? { follow } : {}) } };
+}
+
+/** 换跟踪目标：跟随打开时，镜头键按新旧目标的位置换算；去掉目标时跟随、看向偏移一起去掉，镜头留在原来的位置 */
+export function setCameraTarget(doc: AnimationDoc, target: string | undefined, ease: Parameters<typeof targetOrigin>[2]): Perspective | null {
+  const camera = doc.camera;
+  if (camera.type !== 'perspective' || !camera.motion) return null;
+  const follow = camera.motion.follow === true;
+  const base = (follow ? setCameraFollow(doc, false, ease) : null) ?? camera;
+  const { target: _, targetOffset, ...motion } = base.motion!;
+  if (target === undefined) return { ...base, motion };
+  const next: Perspective = { ...base, motion: { ...motion, target, ...(targetOffset ? { targetOffset } : {}) } };
+  return follow ? setCameraFollow({ ...doc, camera: next }, true, ease) : next;
 }
