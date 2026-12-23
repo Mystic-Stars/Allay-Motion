@@ -69,20 +69,20 @@ interface Preset {
 const PRESETS: Record<ScenePreset, Preset> = {
   sunset: {
     lights: {
-      key: { color: '#FFB070', intensity: 4.2, rotX: -79, rotY: -20 },
-      sky: { color: '#8E92D0', intensity: 0.42 },
-      bounce: { color: '#E0A088', intensity: 0.16, rotX: 125, rotY: 20 },
-      rim: { color: '#A080FF', intensity: 0.65, rotX: -58, rotY: 82 },
+      key: { color: '#FFCB98', intensity: 5.5, rotX: -79, rotY: -20 },
+      sky: { color: '#8C90C8', intensity: 0.36 },
+      bounce: { color: '#FFD8B4', intensity: 0.24, rotX: 108, rotY: 28 },
+      rim: { color: '#A080FF', intensity: 0.9, rotX: -58, rotY: 82 },
     },
     look: {
-      sky: { top: '#5A64AE', horizon: '#D2AEB2', ground: '#8A7468', sunSize: 1, sunGlow: 0.8, glowColor: '#FFCF8A', glowSize: 0.36, curve: 0.42, cloudColor: '#F4DCC4' },
-      fog: { near: 900, far: 9000, height: 1800, base: -300, scatter: 0.6 },
+      sky: { top: '#50568C', horizon: '#A2909A', ground: '#6E5C54', sunSize: 0.7, sunGlow: 0.45, glowColor: '#DCC09C', glowSize: 0.36, curve: 0.42, cloudColor: '#DCC4B4' },
+      fog: { near: 700, far: 8500, height: 1800, base: -300, scatter: 0.35 },
       focus: {},
       bloom: { threshold: 0.95, radius: 0.75 },
-      motes: { count: 260, size: 1.7, spread: 1700, color: '#FFD9A0' },
+      motes: { count: 260, size: 1.3, spread: 1700, color: '#FFD9A0' },
       ao: {}, edge: {}, shine: {},
     },
-    props: { clouds: 0.5, fog: 0.75, aperture: 7, bloom: 0.5, motes: 5, ao: 1.2, edge: 0.8, shine: 1, exposure: 0.15, warmth: 0.02, vignette: 0.3 },
+    props: { clouds: 0.65, fog: 0.8, aperture: 7, bloom: 0.5, motes: 4, ao: 1.2, edge: 1, shine: 1, exposure: 0, warmth: 0.02, vignette: 0.25 },
   },
   day: {
     lights: {
