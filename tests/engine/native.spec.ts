@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { HostSession } from '../../packages/engine/src/shaders/session';
 import type { FrameRequest, HostReply } from '../../packages/template-sdk/src/index';
-import { conventionsFixture, nativeFixture, shadowClearFixture } from '../fixtures/native-pack';
+import { conventionsFixture, entityFixture, nativeFixture, shadowClearFixture } from '../fixtures/native-pack';
 
 // 在 Node 里直接开原生 OpenGL 4.6，走和独立进程相同的消息。只有 64 位 Windows 有这个后端。
 test.skip(process.platform !== 'win32' || process.arch !== 'x64', '原生 OpenGL 后端只在 64 位 Windows 上有');
@@ -59,8 +59,21 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
     wide.geometries[0]!.attributes[0]!.array = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
     const checked = send(wide);
     if (checked?.type !== 'pixels') throw new Error(JSON.stringify(checked));
-    const v = new Uint32Array(checked.data.buffer, checked.data.byteOffset)[32 * SIZE + 32]!;
-    expect([v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023]).toEqual([1023, 1023, 1023]);
+    // 第二处在右上角：全屏一遍画的是矩形，不是一个大三角形
+    for (const at of [32 * SIZE + 32, 60 * SIZE + 60]) {
+      const v = new Uint32Array(checked.data.buffer, checked.data.byteOffset)[at]!;
+      expect([v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023]).toEqual([1023, 1023, 1023]);
+    }
+    // 实体和手持物品的编号不混进方块编号
+    expect(send({ type: 'load', seq: 13, data: entityFixture(), options: {}, width: SIZE, height: SIZE, images: [] })).toMatchObject({ type: 'ready' });
+    for (const [layer, block, expected] of [['entities', 'minecraft:player', [1023, 1023, 0]], ['hand', 'minecraft:torch', [1023, 0, 1023]]] as const) {
+      const request = frame(14);
+      Object.assign(request.draws[0]!, { layer, block });
+      const drawn = send(request);
+      if (drawn?.type !== 'pixels') throw new Error(JSON.stringify(drawn));
+      const v = new Uint32Array(drawn.data.buffer, drawn.data.byteOffset)[32 * SIZE + 16]!;
+      expect([v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023]).toEqual(expected);
+    }
     // 阴影颜色缓冲的清除颜色和不清除
     expect(send({ type: 'load', seq: 11, data: shadowClearFixture(), options: {}, width: SIZE, height: SIZE, images: [] })).toMatchObject({ type: 'ready' });
     const cleared = send(frame(12));

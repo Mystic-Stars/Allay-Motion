@@ -209,17 +209,18 @@ export class Geometry {
     for (const entry of votes.values()) if (!best || entry.n > best.n) best = entry;
     return best?.delta ?? new THREE.Vector3();
   }
+  /** 全屏一遍画四个角的矩形，顶点顺序照 Iris。不能换成一个大三角形：有的包按 `step(0.5, texcoord)` 把四角挪到缓冲的一块里 */
   screen(program: Linked) {
     this.reset();
     const gl = this.device.gl;
-    const coords = new Float32Array([0, 0, 0, 2, 0, 0, 0, 2, 0]);
+    const coords = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]);
     for (const [name, loc] of program.attributes) {
       if (name === 'position' || name === 'uv') {
         this.upload('screen', gl.ARRAY_BUFFER, coords, 0);
         this.stream(loc, 3);
       } else gl.vertexAttrib4f(loc, 1, 1, 1, 1);
     }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   /** shaded：保留引擎烘进顶点色的各面明暗。包自己算光照时要去掉，否则暗两次（Iris 的 oldLighting=false）。 */
   draw(program: Linked, draw: Draw, material: THREE.Material, start: number, count: number, shaded: boolean) {
@@ -232,7 +233,8 @@ export class Geometry {
     if (!pos || !instances || pos.count > 4_000_000) throw new Error('Unsupported vertex count');
     const block = g.getAttribute('blockId');
     const transform = info.transform?.();
-    const ids = info.layer === 'entities' ? this.ids.entity : info.layer === 'hand' ? this.ids.item : this.ids.block;
+    // 游戏里只有方块的顶点带 mc_Entity，实体和手持物品读到的是 0，编号走 entityId、heldItemId。填了编号，包会把玩家认成同号的方块
+    const blockId = (name: string | undefined) => info.layer === 'entities' || info.layer === 'hand' ? 0 : mappedId(this.ids.block, name);
     const uv = g.getAttribute('uv');
     const color = g.getAttribute('color');
     const base = (material as THREE.MeshBasicMaterial).color;
@@ -260,7 +262,7 @@ export class Geometry {
       // 别的光源照来的方块光由转译后的顶点着色器按距离算（glsl.ts 的 amLightCoords），这里给方块自己的亮度和天空光。
       if (name === 'amLight' && !(emits && block)) { gl.vertexAttrib2f(loc, Math.max(emits ? blockLight(info.id) : 0, Math.min(1, surfaceOf(material).y) * 15) * 16, 240); continue; }
       if (name === 'amColor' && !color && !transform) { gl.vertexAttrib4f(loc, tint[0], tint[1], tint[2], material.opacity); continue; }
-      if (name === 'mc_Entity' && !block) { gl.vertexAttrib4f(loc, mappedId(ids, info.id), 0, 0, 1); continue; }
+      if (name === 'mc_Entity' && !block) { gl.vertexAttrib4f(loc, blockId(info.id), 0, 0, 1); continue; }
       if (name === 'at_tangent' || name === 'normal') {
         if (!g.hasAttribute('normal') || name === 'at_tangent') {
           const attr = this.tangents(g).getAttribute(name === 'normal' ? 'normal' : 'tangent');
@@ -299,7 +301,7 @@ export class Geometry {
               const center = info.centerAt?.(cell) ?? middle!;
               for (let a = 0; a < 3; a++) data[k + a] = (center[a]! - pos.getComponent(i, a)) * 64;
               data[k + 3] = blockLight(info.blockAt?.(cell) ?? info.id);
-            } else if (name === 'mc_Entity') data[k] = mappedId(ids, info.blockAt?.(cell));
+            } else if (name === 'mc_Entity') data[k] = blockId(info.blockAt?.(cell));
             else if (name === 'position' && transform) {
               for (let a = 0; a < 3; a++) {
                 const c = transform[j + 4 + a]!;
