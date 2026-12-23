@@ -299,7 +299,7 @@ const roleFields = {
     legs: armorPiece(ARMOR).optional(), feet: armorPiece(ARMOR).optional(),
   }).optional(),
   items: HeldItemsSchema.optional(),
-  /** 手里那两件东西的纹理 */
+  /** 生物本体、盔甲、手里和头上东西的纹理（玩家的皮肤用 skin） */
   textures,
 };
 
@@ -405,7 +405,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
    * 结构（第 3 版）：导入的、在应用里搭的或原版的结构，一格 size 设计单位，原点在底面中心，当一个整体做动画。
    * 工程里只记结构的 ID（同结构参数）：没选、这台电脑上没有时不画。不能复制
    */
-  z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), size: bindable(finite.min(1).max(4000)).default(80) }),
+  z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), textures, size: bindable(finite.min(1).max(4000)).default(80) }),
   /**
    * 用户的模型（docs/model-editor.md）：模型库里的一个 .bbmodel，一格（16 个模型像素）size 设计单位，原点是模型文件的原点。
    * 工程里只记 ID：没选、这台电脑上没有时不画；库里的模型换了内容，这里跟着变。animation 是动作名，不写时是静止姿势；

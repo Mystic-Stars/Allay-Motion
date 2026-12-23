@@ -232,11 +232,11 @@ export const LAYER_COMMANDS: AnyCommand[] = [
       const { layer } = useAnimationUi.getState();
       return cur !== null && resolveDoc(cur.doc).layers.some((l) => l.id === layer && !l.locked && texturedContent(l) !== null);
     },
-    input: z.strictObject({ layer: LayerId }).optional(),
+    input: z.strictObject({ layer: LayerId, point: z.tuple([z.number(), z.number()]).optional() }).optional(),
     output: z.boolean(),
     run: (input) => {
       const layer = input?.layer ?? useAnimationUi.getState().layer;
-      return layer ? startPaint(layer, 'textures') : false;
+      return layer ? startPaint(layer, 'textures', null, input?.point) : false;
     },
   }),
   defineCommand({
@@ -253,7 +253,7 @@ export const LAYER_COMMANDS: AnyCommand[] = [
       apply((doc) => {
         const next = structuredClone(doc);
         for (const l of next.layers) {
-          if (!layers.includes(l.id) || (l.type !== 'block' && l.type !== 'item' && l.type !== 'player' && l.type !== 'entity')) continue;
+          if (!layers.includes(l.id) || (l.type !== 'block' && l.type !== 'item' && l.type !== 'player' && l.type !== 'entity' && l.type !== 'structure')) continue;
           if (textures) l.textures = { ...l.textures, ...textures };
           else delete l.textures;
         }

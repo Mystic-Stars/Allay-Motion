@@ -598,7 +598,8 @@ function SelectOverlay() {
   const menuTarget = (e: ReactMouseEvent): MenuTarget | null => {
     const p = toStage(e.clientX, e.clientY);
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
-    return hit ? { kind: 'layer', layer: hit } : { kind: 'stage' };
+    const r = hostRef.current!.getBoundingClientRect();
+    return hit ? { kind: 'layer', layer: hit, point: [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] } : { kind: 'stage' };
   };
   return <><TimelineContextMenu resolve={menuTarget}>{overlay}</TimelineContextMenu>{cameraPath && <CameraPath doc={resolved} time={time} height={stageH} />}</>;
 }

@@ -4,6 +4,7 @@
 import { ModelDataSchema } from '@allay/assets';
 import type { LivePaint, PaintHits, PaintImage, PaintPick, PaintSource } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { atlasTexture, writeAtlasSlot } from './structure-mesh';
 import { facesGeometry, gather, modelTextureId, type Faces } from './model-geometry';
 import { flipRowsInto, makeDataTexture, textureInfo, wholeTexture } from './resources';
 
@@ -14,10 +15,30 @@ export interface PaintSurface {
   camera: THREE.Camera;
 }
 
-/** 引擎在能画的材质上做的记号；id 是贴图的资源 ID，玩家的皮肤是 skin */
-export function markPaintable(material: THREE.Material, id: string): void {
-  material.userData.paint = id;
+interface Slot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
+/** 引擎在能画的材质上做的记号：贴图的资源 ID（玩家的皮肤是 skin）；好多张拼成图集的（大建筑）是每一张在图集里的位置 */
+export function markPaintable(material: THREE.Material, paint: string | Readonly<Record<string, Slot>>): void {
+  material.userData.paint = paint;
+}
+
+/** 结构里第几个方块是什么（方块状态），右键时只挑那一种方块的贴图 */
+const blockNames = new WeakMap<THREE.Object3D, (index: number) => string>();
+export function markBlocks(object: THREE.Object3D, stateAt: (index: number) => string): void {
+  blockNames.set(object, stateAt);
+}
+function blocksOf(o: THREE.Object3D): ((index: number) => string) | null {
+  for (let at: THREE.Object3D | null = o; at; at = at.parent) {
+    const found = blockNames.get(at);
+    if (found) return found;
+  }
+  return null;
+}
+const nameOf = (state: string): string => state.split('[', 1)[0]!;
 
 /** 形状跟着贴图走的网格（平面物品的厚度）：按改过的像素重做一份 */
 const shapes = new WeakMap<THREE.Mesh, (pixels: Uint8Array) => THREE.BufferGeometry>();
@@ -26,6 +47,10 @@ export function markShape(mesh: THREE.Mesh, build: (pixels: Uint8Array) => THREE
 }
 
 const paintId = (m: THREE.Material): string | null => (typeof m.userData.paint === 'string' ? m.userData.paint : null);
+const slotsOf = (m: THREE.Material): [string, Slot][] => (typeof m.userData.paint === 'object' && m.userData.paint !== null ? Object.entries(m.userData.paint as Record<string, Slot>) : []);
+const canPaint = (m: THREE.Material): boolean => m.userData.paint !== undefined;
+/** 图集里的一点（像素，从左上角数）是哪一张；正好压在边上时算近的那张 */
+const slotAt = (slots: readonly [string, Slot][], x: number, y: number) => slots.find(([, s]) => x >= s.x - 1 && x <= s.x + s.w && y >= s.y - 1 && y <= s.y + s.h);
 const listOf = (mesh: THREE.Mesh): THREE.Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 
 function mapOf(m: THREE.Material): THREE.Texture | null {
@@ -68,7 +93,12 @@ export class PaintSession {
   private readonly textures = new Map<string, THREE.DataTexture>();
   /** 换下来的贴图、几何；实例重建后旧的随之回收 */
   private readonly before = new Map<THREE.Material, THREE.Texture | null>();
+  /** 编辑中的图集：原来的 → 换了几格的一份 */
+  private readonly atlases = new Map<THREE.Texture, THREE.DataTexture>();
   private readonly geometries = new Map<THREE.Mesh, THREE.BufferGeometry>();
+  /** 现在画的是哪几张；这一次已经写过的图集 */
+  private painted: ReadonlySet<string> = new Set();
+  private readonly fresh = new Set<THREE.Texture>();
   private readonly turned = new Set<THREE.Object3D>();
   private readonly ray = new THREE.Raycaster();
 
@@ -80,18 +110,63 @@ export class PaintSession {
 
   private meshes(scenes: readonly THREE.Scene[], layer: string): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
-    for (const holder of this.holders(scenes, layer)) holder.traverse((o) => o instanceof THREE.Mesh && listOf(o as THREE.Mesh).some((m) => paintId(m) !== null) && out.push(o as THREE.Mesh));
+    for (const holder of this.holders(scenes, layer)) holder.traverse((o) => o instanceof THREE.Mesh && listOf(o as THREE.Mesh).some(canPaint) && out.push(o as THREE.Mesh));
     return out;
   }
 
-  /** 这个图层现在用的贴图（整张，已整理成引擎用的样子） */
-  source(scenes: readonly THREE.Scene[], layer: string): PaintSource {
+  /** 射线点中的是结构里的哪种方块，它用到哪几张贴图；点中的不是结构时为 null */
+  private kindAt(meshes: readonly THREE.Mesh[], hit: THREE.Intersection | undefined): Set<string> | null {
+    const mesh = hit?.object as THREE.Mesh | undefined;
+    const states = mesh ? blocksOf(mesh) : null;
+    const ids = mesh?.geometry.getAttribute('blockId') as THREE.BufferAttribute | undefined;
+    if (!states || !ids || !hit?.face) return null;
+    const name = nameOf(states(ids.getX(hit.face.a)));
+    const same = new Map<number, boolean>();
+    const out = new Set<string>();
+    for (const m of meshes) {
+      const blocks = m.geometry.getAttribute('blockId') as THREE.BufferAttribute | undefined;
+      const uv = m.geometry.getAttribute('uv');
+      const material = listOf(m)[0]!;
+      const id = paintId(material);
+      const slots = slotsOf(material);
+      const size = (mapOf(material)?.image as { width: number } | undefined)?.width ?? 1;
+      if (!blocks || !uv) continue;
+      for (let v = 0; v < blocks.count; v += 4) {
+        const index = blocks.getX(v);
+        let match = same.get(index);
+        if (match === undefined) same.set(index, (match = nameOf(states(index)) === name));
+        if (!match) continue;
+        if (id !== null) {
+          out.add(id);
+          break;
+        }
+        // 面的中心：一定在自己那一格里
+        const slot = slotAt(slots, ((uv.getX(v) + uv.getX(v + 2)) / 2) * size, (1 - (uv.getY(v) + uv.getY(v + 2)) / 2) * size);
+        if (slot) out.add(slot[0]);
+      }
+    }
+    return out;
+  }
+
+  /** 这个图层现在用的贴图（整张，已整理成引擎用的样子）。at 给了、点中的是结构时，只给那种方块的 */
+  source(scenes: readonly THREE.Scene[], layer: string, at?: { root: THREE.Scene; camera: THREE.Camera; surfaces: readonly PaintSurface[]; point: readonly [number, number] }): PaintSource {
+    const only = at ? this.kindAt(this.meshes(scenes, layer), this.cast(at.root, at.camera, at.surfaces, layer)(at.point)[0]) : null;
     const out = new Map<string, PaintImage>();
     for (const mesh of this.meshes(scenes, layer))
       for (const material of listOf(mesh)) {
         const id = paintId(material);
         const map = this.before.get(material) ?? mapOf(material);
-        if (id === null || !map || out.has(id) || out.size === 64) continue;
+        const atlas = map?.image as { data?: unknown; width: number; height: number } | undefined;
+        for (const [name, s] of slotsOf(material)) {
+          if (!(atlas?.data instanceof Uint8Array) || out.has(name) || out.size === 64 || only?.has(name) === false) continue;
+          const pixels = new Uint8Array(s.w * s.h * 4);
+          for (let y = 0; y < s.h; y++) {
+            const from = ((atlas.height - 1 - (s.y + y)) * atlas.width + s.x) * 4;
+            pixels.set(atlas.data.subarray(from, from + s.w * 4), y * s.w * 4);
+          }
+          out.set(name, { id: name, width: s.w, height: s.h, pixels });
+        }
+        if (id === null || only?.has(id) === false || !map || out.has(id) || out.size === 64) continue;
         const whole = wholeTexture(map);
         const image = whole.image as { data?: unknown; width: number; height: number } | undefined;
         if (!(image?.data instanceof Uint8Array)) continue;
@@ -112,7 +187,14 @@ export class PaintSession {
         tex.dispose();
         this.textures.delete(id);
       }
+    // 换了要画的贴图：从原来的图集重新开始
+    if (!live || keep.size !== this.painted.size || [...keep].some((id) => !this.painted.has(id))) {
+      for (const tex of this.atlases.values()) tex.dispose();
+      this.atlases.clear();
+    }
+    this.painted = keep;
     if (!live) return;
+    this.fresh.clear();
     for (const { id, width, height, pixels } of live.images) {
       const old = this.textures.get(id);
       const image = old?.image;
@@ -135,6 +217,13 @@ export class PaintSession {
       for (const mesh of this.meshes(scenes, layer))
         for (const material of listOf(mesh)) {
           const id = paintId(material);
+          const changed = slotsOf(material).filter(([name]) => this.textures.has(name));
+          const packed = changed.length > 0 ? (this.before.get(material) ?? mapOf(material)) : null;
+          if (packed) {
+            if (!this.before.has(material)) this.before.set(material, packed);
+            setMap(material, this.atlas(packed, changed));
+            continue;
+          }
           const texture = id === null ? undefined : this.textures.get(id);
           if (!texture) continue;
           if (!this.before.has(material)) this.before.set(material, mapOf(material));
@@ -178,6 +267,21 @@ export class PaintSession {
     }
   }
 
+  /** 图集的一份副本，换上编辑中的那几格 */
+  private atlas(original: THREE.Texture, slots: readonly [string, Slot][]): THREE.DataTexture {
+    const { data, width } = original.image as { data: Uint8Array; width: number };
+    let tex = this.atlases.get(original);
+    if (!tex) this.atlases.set(original, (tex = atlasTexture(data.slice(), width)));
+    // 同一张图集给几种材质用（不透明、镂空），各自的格子都要写
+    for (const [id, slot] of slots) {
+      const image = this.live!.images.find((i) => i.id === id)!;
+      if (image.width === slot.w && image.height === slot.h) writeAtlasSlot(tex.image.data as Uint8Array, width, slot, image.pixels, slot.w);
+    }
+    if (!this.fresh.has(original)) tex.needsUpdate = true;
+    this.fresh.add(original);
+    return tex;
+  }
+
   private swap(mesh: THREE.Mesh, geometry: THREE.BufferGeometry): void {
     if (this.geometries.has(mesh)) discard(mesh.geometry);
     else this.geometries.set(mesh, mesh.geometry);
@@ -202,10 +306,11 @@ export class PaintSession {
     this.turned.clear();
   }
 
-  pick(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string, points: PaintPick['points']): PaintHits {
+  /** 画面上的点 → 依次穿过这个图层的哪些面，由近到远 */
+  private cast(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string): (point: readonly [number, number]) => THREE.Intersection[] {
     const scenes = [root, ...surfaces.map((s) => s.scene)];
     const meshes = this.meshes(scenes, layer).filter(shown);
-    if (meshes.length === 0) return points.map(() => []);
+    if (meshes.length === 0) return () => [];
     for (const s of scenes) s.updateMatrixWorld(true);
     for (const c of [camera, ...surfaces.map((s) => s.camera)]) c.updateMatrixWorld();
     const homes = new Map<THREE.Object3D, THREE.Mesh[]>();
@@ -225,12 +330,25 @@ export class PaintSession {
       }
       return [];
     };
-    return points.map(([x, y]) => {
+    return ([x, y]) => find(root, camera, new THREE.Vector2(x * 2 - 1, 1 - y * 2), 8);
+  }
+
+  pick(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string, points: PaintPick['points']): PaintHits {
+    const cast = this.cast(root, camera, surfaces, layer);
+    return points.map((point) => {
       const hits: [string, number, number][] = [];
-      for (const h of find(root, camera, new THREE.Vector2(x * 2 - 1, 1 - y * 2), 8)) {
+      for (const h of cast(point)) {
         const material = listOf(h.object as THREE.Mesh)[h.face?.materialIndex ?? 0];
         const id = material ? paintId(material) : null;
         const map = material ? mapOf(material) : null;
+        const slots = material ? slotsOf(material) : [];
+        if (h.uv && map && slots.length > 0 && hits.length < 64) {
+          const size = (map.image as { width: number }).width;
+          const [ax, ay] = [h.uv.x * size, (1 - h.uv.y) * size];
+          const slot = slotAt(slots, ax, ay);
+          if (slot && (!this.live || this.textures.has(slot[0]))) hits.push([slot[0], Math.min(slot[1].w - 1, Math.max(0, Math.floor(ax - slot[1].x))), Math.min(slot[1].h - 1, Math.max(0, Math.floor(ay - slot[1].y)))]);
+          continue;
+        }
         if (!h.uv || id === null || !map || hits.length === 64 || (this.live && !this.textures.has(id))) continue;
         const whole = wholeTexture(map);
         const image = whole.image as { width: number; height: number };

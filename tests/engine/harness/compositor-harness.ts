@@ -225,6 +225,21 @@ export const compositorHarness = {
     }
   },
 
+  /** T-MDL-71：在画面的这几点上右键，各拿到哪几张贴图；不给点时的张数 */
+  async compPaintKinds(code: string, output: OutputSettings, layer: string, points: [number, number][]) {
+    const canvas = document.createElement('canvas');
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      await preview.load({ manifest, code, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const kinds = [];
+      for (const [x, y] of points) kinds.push((await preview.paintSource(layer, { t: 0, point: [(x + 0.5) / output.width, (y + 0.5) / output.height] })).map((i) => i.id).sort());
+      return { kinds, all: (await preview.paintSource(layer)).length };
+    } finally {
+      preview.dispose();
+    }
+  },
+
   /** 预览画布读回（预乘 alpha）与导出（直通 alpha）在同一 t、同一分辨率、N = 1 时比较：alpha 和预乘域的最大差 */
   async compPreviewVsExport(code: string, scenario: string, output: OutputSettings, indices: number[], shader?: LoadRequest['shader']) {
     const canvas = document.createElement('canvas');
