@@ -91,23 +91,34 @@ export type ProjectFile = z.infer<typeof ProjectFileSchema>;
 
 export const ProjectHandleSchema = z.uuid();
 
-export type ProjectOpenResult =
-  | { canceled: true }
-  | { canceled?: false; ok: false; error: 'unreadable' | 'invalid' | 'too-new' | 'too-large' | 'missing' }
-  | {
-      canceled?: false;
-      ok: true;
-      handle: string;
-      /** 文件名（不含扩展名），界面上当工程名 */
-      name: string;
-      data: ProjectData;
-      /** 找不到的图片对应的参数 key：这些参数回到默认值并提示（1.9） */
-      missingFiles: string[];
-      /** 工程参数或动画参数默认值引用的用户皮肤缺失；保留引用，重新导入后可恢复。 */
-      missingSkins: { key: string; id: string }[];
-      /** 工程参数或动画参数默认值引用的本机视频缺失。 */
-      missingVideos: { key: string; id: string }[];
-    };
+export type ProjectOpenFailure = { canceled?: false; ok: false; error: 'unreadable' | 'invalid' | 'too-new' | 'too-large' | 'missing' };
+
+export interface OpenedProject {
+  canceled?: false;
+  ok: true;
+  handle: string;
+  /** 文件名（不含扩展名），界面上当工程名 */
+  name: string;
+  data: ProjectData;
+  /** 找不到的图片对应的参数 key：这些参数回到默认值并提示（1.9） */
+  missingFiles: string[];
+  /** 工程参数或动画参数默认值引用的用户皮肤缺失；保留引用，重新导入后可恢复。 */
+  missingSkins: { key: string; id: string }[];
+  /** 工程参数或动画参数默认值引用的本机视频缺失。 */
+  missingVideos: { key: string; id: string }[];
+}
+
+export type ProjectOpenResult = { canceled: true } | ProjectOpenFailure | OpenedProject;
+
+/** 从恢复文件找回的工程：没存过的、原文件已经不在的没有句柄（保存时重新选位置） */
+export type ProjectRecoverResult = ProjectOpenFailure | (Omit<OpenedProject, 'handle' | 'name'> & { handle: string | null; name: string | null });
+
+/** 上次没有正常退出时留下的那份没保存的工程 */
+export interface RecoveryInfo {
+  name: string;
+  /** 最后一次写恢复文件的时间（ISO） */
+  savedAt: string;
+}
 
 export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' } | { canceled?: false; ok: true; handle: string; name: string };
 

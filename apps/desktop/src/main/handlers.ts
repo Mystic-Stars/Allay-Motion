@@ -21,6 +21,7 @@ import type { SettingsStore } from './settings-store';
 import type { ThumbCache } from './thumb-cache';
 import type { ExportFileResult, StageResult } from '../shared/templates';
 import type { PresetStore } from './templates/preset-store';
+import type { CloseGuard } from './close-guard';
 import type { ProjectService } from './project/service';
 import { PROJECT_EXTENSION, type ProjectOpenResult, type ProjectSaveResult } from '../shared/project';
 import type { TemplateService } from './templates/service';
@@ -66,6 +67,7 @@ export interface HandlerDeps {
   onRendererReady(): void;
   presets: PresetStore;
   projects: ProjectService;
+  closeGuard: CloseGuard;
   /** 外部客户端的这次编辑授权还有没有效（local-services.ts） */
   editGranted(grant: string): boolean;
   /** 测试开关：工程的打开、保存对话框不弹出，直接用这个路径（只在未打包时非空） */
@@ -94,7 +96,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -119,6 +121,8 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.window.reload, (event) => {
     event.sender.reload();
   });
+  handle(IPC.window.setUnsaved, (_event, unsaved) => closeGuard.setUnsaved(unsaved));
+  handle(IPC.window.closeAnswer, (_event, answer) => closeGuard.answer(answer === 'close'));
 
   handle(IPC.files.pickImage, async (): Promise<PickedFile | null> => {
     const win = getMainWindow();
@@ -399,6 +403,13 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.project.saveAs, (_event, data, grant): Promise<ProjectSaveResult> =>
     projects.savePicked(() => pickProjectToSave(data.name), data, () => grant === undefined || editGranted(grant)));
   handle(IPC.project.recents, () => projects.recents());
+  handle(IPC.project.writeRecovery, (_event, handle, data) => {
+    if (handle && !projects.pathOf(handle)) throw new IpcRejected('unknown project handle');
+    return projects.writeRecovery(handle, data);
+  });
+  handle(IPC.project.recoveryInfo, () => projects.recoveryInfo());
+  handle(IPC.project.restoreRecovery, () => projects.restoreRecovery());
+  handle(IPC.project.discardRecovery, () => projects.discardRecovery());
 
   // ---- presets（4.7）----
   handle(IPC.presets.list, () => presets.list());

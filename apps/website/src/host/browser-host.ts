@@ -185,6 +185,9 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       // 标题栏的系统按钮由仿真器自己画，颜色直接用设计变量，这里不用记
       setTitleBarColors: async () => undefined,
       reload: async () => window.location.reload(),
+      // 网页上不能保存工程，关页面不问
+      setUnsaved: async () => undefined,
+      closeAnswer: async () => undefined,
     },
     files: {
       pickImage: async () => {
@@ -419,6 +422,11 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       },
     },
     project: {
+      // 网页上没有恢复文件
+      writeRecovery: async () => undefined,
+      recoveryInfo: async () => null,
+      restoreRecovery: async () => ({ ok: false, error: 'missing' }),
+      discardRecovery: async () => undefined,
       open: async () => {
         desktopOnly('project');
         return { canceled: true };

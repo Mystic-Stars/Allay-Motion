@@ -156,6 +156,11 @@ export function hasUnsavedWork(): boolean {
   return !!st.structure && st.structure.data.stats.solid > 0 && st.savedEdits !== st.edits && st.edits > 0;
 }
 
+/** 编辑器开着、里面有没存的东西：这时关窗口会丢（关掉编辑器时已经问过，留在内存里的不算） */
+export function hasUnsavedStructure(): boolean {
+  return useStructureEditor.getState().open && hasUnsavedWork();
+}
+
 export function closeStructureEditor(): void {
   useStructureEditor.setState({ open: false });
 }
