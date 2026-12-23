@@ -120,7 +120,7 @@ export interface RecoveryInfo {
   savedAt: string;
 }
 
-export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' } | { canceled?: false; ok: true; handle: string; name: string };
+export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' | 'save-too-large' } | { canceled?: false; ok: true; handle: string; name: string };
 
 /** 工程是哪一种：模板工程、自建动画、封面（带 cover 的动画文档） */
 export const PROJECT_KINDS = ['template', 'animation', 'cover'] as const;
