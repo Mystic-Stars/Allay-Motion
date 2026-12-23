@@ -1,7 +1,7 @@
 // 宿主一侧的 resolveResource（docs/02-engine.md 2.3、01-product-architecture.md 1.5）：
 // 引擎 Worker 要资源 → 这里经 IPC 向主进程的资源栈要原始文件 → 在渲染进程里解码 → 交给 Worker。
 // Worker 自己不能读任何东西。解码结果按 resourceStamp 缓存；资源栈一变就清空。
-import type { DecodedImage } from '@allay/assets';
+import { parseBbmodel, type DecodedImage } from '@allay/assets';
 import {
   EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
@@ -15,6 +15,7 @@ import {
   USER_FONT_RE,
   type VectorFontPayload,
   type VectorFontSetPayload,
+  USER_TEXTURE_RE,
 } from '@allay/template-sdk';
 import { loadEmbeddedSans } from '@allay/ui/lib/embedded-sans';
 import { currentStamp, useResourceStore } from '../stores/resourceStore';
@@ -87,7 +88,7 @@ async function decodeAnyImage(bytes: Uint8Array): Promise<DecodedImage> {
 const USER_SKIN_RE = /^skin:[0-9a-f]{64}$/;
 let skinEvents = false;
 
-/** 模板包 assets/ 里的图片（asset:路径）、用户选的图片（file:引用）和皮肤库里的皮肤（skin:ID） */
+/** 模板包 assets/ 里的图片（asset:路径）、用户选的图片（file:引用）、皮肤库里的皮肤（skin:ID）和用户画的纹理（user-texture:ID） */
 async function loadImageTexture(id: string, assets: AssetSource | null): Promise<ResourcePayload | null> {
   let bytes: Uint8Array | null = null;
   if (USER_SKIN_RE.test(id)) {
@@ -99,6 +100,8 @@ async function loadImageTexture(id: string, assets: AssetSource | null): Promise
       skins.onChanged(([skinId]) => cache.delete(`texture:skin:${skinId}`));
     }
     bytes = await skins.read(id.slice('skin:'.length));
+  } else if (USER_TEXTURE_RE.test(id)) {
+    bytes = (await window.allay.textures?.read(id.slice('user-texture:'.length))) ?? null;
   } else if (id.startsWith('asset:')) {
     if (!assets) return null;
     bytes = await window.allay.templates.readAsset(assets, id.slice('asset:'.length));
@@ -108,6 +111,38 @@ async function loadImageTexture(id: string, assets: AssetSource | null): Promise
   if (!bytes) return null;
   const img = await decodeAnyImage(bytes);
   return { kind: 'rgba', width: img.width, height: img.height, data: img.data };
+}
+
+/** 模型改过几次：并进 loadStamp，长驻的预览引擎据此重新取 */
+let modelRevision = 0;
+let modelEvents = false;
+const modelListeners = new Set<() => void>();
+
+function watchModels(): void {
+  if (modelEvents || !window.allay.models) return;
+  modelEvents = true;
+  window.allay.models.onChanged(([id]) => {
+    cache.delete(`model:${id}`);
+    modelRevision++;
+    for (const f of modelListeners) f();
+  });
+}
+
+/** 模型库里有模型变了（换了内容、删了）：缓存已经丢掉，预览该重新装载 */
+export function onModelsChanged(listener: () => void): () => void {
+  watchModels();
+  modelListeners.add(listener);
+  return () => modelListeners.delete(listener);
+}
+
+/** 模型库里的模型（docs/model-editor.md）：读出、归一，解好每一张贴图 */
+async function loadModel(id: string): Promise<ResourcePayload | null> {
+  watchModels();
+  const bytes = await window.allay.models?.read(id);
+  if (!bytes) return null;
+  const { data, images } = parseBbmodel(new TextDecoder().decode(bytes));
+  const decoded = await Promise.all(images.map(decodeImage));
+  return { kind: 'model', data, images: decoded.map((m) => ({ width: m.width, height: m.height, data: m.data })) };
 }
 
 async function loadTexture(id: string): Promise<ResourcePayload | null> {
@@ -190,7 +225,8 @@ export function forgetTemplateAssets(assets: AssetSource | null): void {
 /** 交给引擎 load 的分代键：资源栈的 stamp 加上模板（asset: 引用随模板变，引擎据此清空贴图缓存） */
 export function loadStamp(assets: AssetSource | null): string {
   const key = assetKey(assets);
-  return key ? `${currentStamp()}|${key}` : currentStamp();
+  const stamp = modelRevision > 0 ? `${currentStamp()}|models:${modelRevision}` : currentStamp();
+  return key ? `${stamp}|${key}` : stamp;
 }
 
 async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource | null): Promise<ResourcePayload | null> {
@@ -221,7 +257,7 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
     p = entry;
   } else {
     checkStamp();
-    const image = kind === 'texture' && (/^(asset|file):/.test(id) || USER_SKIN_RE.test(id));
+    const image = kind === 'texture' && (/^(asset|file):/.test(id) || USER_SKIN_RE.test(id) || USER_TEXTURE_RE.test(id));
     // asset: 随模板变，键里带上模板
     const key = image && id.startsWith('asset:') ? `${kind}:${assetKey(assets)}:${id}` : `${kind}:${id}`;
     let entry = cache.get(key);
@@ -240,7 +276,9 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
                   ? loadItemModelForEngine(id).then((data) => (data ? { kind: 'item-model' as const, data } : null))
                   : kind === 'block-model'
                     ? bakeStatesForEditor([id]).then((r) => (r.baked[0] ? { kind: 'block-model' as const, data: r.baked[0] } : null))
-                    : Promise.resolve(null);
+                    : kind === 'model'
+                      ? loadModel(id)
+                      : Promise.resolve(null);
       // 失败（解码不了等）当作缺失，交给引擎用占位并报警告；不缓存失败
       entry = entry.catch((error: unknown) => {
         console.warn(`[resources] ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -248,8 +286,8 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
         return null;
       });
       cache.set(key, entry);
-      // 皮肤不在了不缓存：重新导入同一张以后能再取到
-      if (image && id.startsWith('skin:')) void entry.then((v) => {
+      // 皮肤、模型不在了不缓存：重新导入同一张以后能再取到
+      if (kind === 'model' || (image && id.startsWith('skin:'))) void entry.then((v) => {
           if (v === null && cache.get(key) === entry) cache.delete(key);
         });
     }

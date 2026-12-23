@@ -6,16 +6,22 @@ import { AnimationResult, LocalAnimationRequest, type AnimationAction } from '..
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { applyLayerOperations } from '../../shared/animation/layer-operations';
+import { pngUrl, writeBoxes } from '../../shared/animation/box-model';
+import { modelFromSpec } from '../../shared/animation/model-spec';
+import { ModelIdSchema } from '../../shared/models';
 import { LocalRefs } from '../../shared/animation/local-refs';
 import { docDuration } from '../../shared/animation/resolve';
 import { AnimationDocShape, migrateAnimation, newAnimationDoc } from '../../shared/animation/schema';
 import { ServicesSchema } from '../../shared/local-services';
-import { clearHistory, isDirty, useProjectStore } from '../stores/projectStore';
+import { clearHistory, isDirty, useProjectStore, withOrigin } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
+import { usePaintSession } from '../features/animation/paintSession';
+import { encodePng } from '../features/cover/png';
 import { updateLayer } from '../features/animation/commands-edit';
 import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
+import { madeByClient, sweepClientModels } from '../features/models/clientModels';
 import { previewEngine } from '../features/preview/previewEngine';
 import { saveProject } from '../features/project/actions';
 import { listAssets } from './localAssets';
@@ -34,7 +40,11 @@ type Access = {
 };
 let access: Access | undefined;
 /** 客户端请求的保存还没结束（用户可能还在选位置）：这时不接受别的写入，写进文件的和现在的才对得上 */
-let saving = false;
+let saving: { owner: Access; result: Promise<AnimationResult> } | null = null;
+/** 保存没结束时怎么答：自己发起的可以接着等，别的连接留下的只能稍后再试 */
+const pending = (owner: Access): AnimationResult => ({ error: saving?.owner === owner ? 'waiting' : 'busy' });
+/** 等用户选位置最多这么久就先答复：客户端自己的时限通常是一分钟 */
+const SAVE_WAIT_MS = 45_000;
 
 const animationId = (p: Project) => (p.template?.animation ? p.template.ref.id : null);
 const targetOf = (p: Project) => (p.template?.animation ? `${p.template.ref.id}@${p.handle ?? ''}` : null);
@@ -70,7 +80,8 @@ const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: '
 const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
 
 function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
-  if (saving || exportTaskActive()) return { error: 'busy' };
+  if (saving) return pending(owner);
+  if (exportTaskActive()) return { error: 'busy' };
   if (isDirty(useProjectStore.getState())) return { error: 'unsaved' };
   // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
   // 这里从校验到 reset 全程同步，中间没有让出事件循环。
@@ -98,7 +109,8 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
   const animation = project.template!.animation!;
   if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
   // 代码视图里有没改完的文本、正在拖动、正在导出：写入会丢掉用户的输入或打乱这一步撤销
-  if (saving || animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
+  if (saving) return pending(owner);
+  if (animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
   let ids: string[] | undefined;
   if (action.name === 'set_canvas') {
     const { width, height, fps } = action.args;
@@ -134,6 +146,52 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
   return { revision: useProjectStore.getState().revision, ...(ids && { ids }) };
 }
 
+/**
+ * 用方块描述做一个模型：存进模型库，再加成图层（或换掉一个模型图层的内容），一步撤销。
+ * 存的时候要等主进程，等完再按修订号写入：这期间用户改过就是 conflict，动画不动
+ */
+async function buildModel(owner: Access, project: Project, action: Extract<AnimationAction, { name: 'create_model' | 'update_model' }>): Promise<AnimationResult> {
+  const { revision, palette, boxes, bones } = action.args;
+  if (revision !== project.revision) return { error: 'conflict', revision: project.revision };
+  if (saving) return pending(owner);
+  if (exportTaskActive()) return { error: 'busy' };
+  const doc = project.template!.animation!.doc;
+  let name: string;
+  if (action.name === 'create_model') {
+    name = action.args.name;
+    const fixed = ['type', 'model'].find((k) => action.args.layer && k in action.args.layer);
+    if (fixed) return invalid(`layer.${fixed}`, 'is set by this tool');
+  } else {
+    const { id } = action.args;
+    const layer = doc.layers.find((l) => l.id === id);
+    if (layer?.type !== 'model') return invalid('id', layer ? 'is not a model layer' : `unknown layer "${id}"`);
+    // 用户正在界面上改这个模型
+    if (usePaintSession.getState().session?.layer === id) return { error: 'busy' };
+    name = layer.name;
+  }
+  const built = modelFromSpec({ boxes, ...(palette && { palette }), ...(bones && { bones }) });
+  if ('issues' in built) return rejected(built.issues);
+  const { sheet } = built;
+  const file = writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height)), built.bones);
+  const before = (await window.allay.models?.list())?.map((m) => m.id) ?? [];
+  const saved = await window.allay.models?.save(name, new TextEncoder().encode(file));
+  if (!saved || !('ok' in saved) || !saved.ok) return { error: access === owner ? 'failed' : 'inactive' };
+  madeByClient(saved.model.id, before);
+  if (access !== owner) {
+    sweepClientModels();
+    return { error: 'inactive' };
+  }
+  const model = owner.refs.hide(saved.model.id, ModelIdSchema);
+  const operation = action.name === 'create_model'
+    ? { op: 'add' as const, layer: { size: 400, name, ...action.args.layer, type: 'model', model } }
+    : { op: 'update' as const, id: action.args.id, fields: { model } };
+  const result = withOrigin({ labelKey: action.name === 'create_model' ? 'anim.history.newModel' : 'anim.history.model', source: 'main' }, () =>
+    write(owner, useProjectStore.getState(), { name: 'edit_layers', args: { revision, operations: [operation] } }));
+  // 没写进去的、被换下来的旧版本
+  sweepClientModels();
+  return 'error' in result && result.issues ? { ...result, issues: result.issues.map((i) => ({ ...i, path: i.path.replace(/^operations\.0\./, '') })) } : result;
+}
+
 function read(owner: Access, project: Project, { outline, layers }: Extract<AnimationAction, { name: 'get_animation' }>['args']): AnimationResult {
   const { doc, issues } = project.template!.animation!;
   const missing = layers?.findIndex((id) => !doc.layers.some((l) => l.id === id)) ?? -1;
@@ -157,6 +215,14 @@ async function previewReady(): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return false;
+}
+
+async function saveFor(owner: Access, project: Project): Promise<AnimationResult> {
+  const file = await saveProject(project.handle === null || project.handle !== owner.savedHandle, owner.connection);
+  if (access !== owner) return { error: 'inactive' };
+  if (file?.current) owner.savedHandle = file.handle;
+  // 等待期间用户又改过：文件是开始保存时的那一份，工程仍是未保存
+  return { saved: file !== null, unsaved: isDirty(useProjectStore.getState()) };
 }
 
 async function run({ connection, action }: LocalAnimationRequest): Promise<AnimationResult> {
@@ -198,6 +264,9 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     case 'edit_layers':
     case 'set_canvas':
       return write(owner, project, action);
+    case 'create_model':
+    case 'update_model':
+      return buildModel(owner, project, action);
     case 'render_frames': {
       const duration = docDuration(template.animation.doc);
       const late = action.args.times.findIndex((t) => t > duration);
@@ -209,17 +278,11 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return out === 'too-large' ? { error: 'tooLarge' } : { revision: project.revision, ...out };
     }
     case 'save_animation': {
-      if (saving) return { error: 'busy' };
-      saving = true;
-      try {
-        const file = await saveProject(project.handle === null || project.handle !== owner.savedHandle, owner.connection);
-        if (!held()) return { error: 'inactive' };
-        if (file?.current) owner.savedHandle = file.handle;
-        // 等待期间用户又改过：文件是开始保存时的那一份，工程仍是未保存
-        return { saved: file !== null, unsaved: isDirty(useProjectStore.getState()) };
-      } finally {
-        saving = false;
-      }
+      // 上一次还在等用户选位置：接着等同一次，不再弹一个窗口
+      saving ??= { owner, result: saveFor(owner, project).finally(() => { saving = null; }) };
+      if (saving.owner !== owner) return { error: 'busy' };
+      const result = await Promise.race([saving.result, new Promise<AnimationResult>((done) => setTimeout(done, SAVE_WAIT_MS, { error: 'waiting' }))]);
+      return held() ? result : { error: 'inactive' };
     }
     case 'get_export':
     case 'cancel_export': {

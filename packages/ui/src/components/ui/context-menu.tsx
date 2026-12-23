@@ -1,4 +1,5 @@
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu';
+import { CaretRight } from '@phosphor-icons/react';
 import { cn } from 'cn';
 import { menuItemClass, menuPopupClass } from './dropdown-menu';
 
@@ -25,4 +26,15 @@ function ContextMenuSeparator({ className, ...props }: ContextMenuPrimitive.Sepa
   return <ContextMenuPrimitive.Separator className={cn('-mx-1 my-1 h-px bg-divider', className)} {...props} />;
 }
 
-export { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger };
+const ContextMenuSub = ContextMenuPrimitive.SubmenuRoot;
+
+function ContextMenuSubTrigger({ className, children, ...props }: ContextMenuPrimitive.SubmenuTrigger.Props) {
+  return (
+    <ContextMenuPrimitive.SubmenuTrigger className={cn(menuItemClass, 'data-popup-open:bg-control', className)} {...props}>
+      {children}
+      <CaretRight size={12} className="ml-auto shrink-0 text-fg-subtle" />
+    </ContextMenuPrimitive.SubmenuTrigger>
+  );
+}
+
+export { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubTrigger, ContextMenuTrigger };

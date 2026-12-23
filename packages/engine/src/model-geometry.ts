@@ -1,0 +1,43 @@
+// .bbmodel 归一后的面 → 几何（docs/model-editor.md）。单独一个文件：model-object.ts 建模型用，paint.ts 编辑形状时重做几何也用
+import { rotateZyx, type ModelData } from '@allay/assets';
+import * as THREE from 'three';
+
+type Triple = [number, number, number];
+export type Faces = { pos: number[]; nor: number[]; uv: number[]; idx: number[] };
+
+/** 骨骼 → 贴图 → 合好的面；元素自己的平移、旋转、缩放直接算进顶点 */
+export function gather(data: ModelData): Map<number, Map<number, Faces>> {
+  const bones = new Map<number, Map<number, Faces>>();
+  for (const p of data.parts) {
+    let sets = bones.get(p.bone);
+    if (!sets) bones.set(p.bone, (sets = new Map()));
+    for (const f of p.faces) {
+      let g = sets.get(f.texture);
+      if (!g) sets.set(f.texture, (g = { pos: [], nor: [], uv: [], idx: [] }));
+      const base = g.pos.length / 3;
+      f.points.forEach((q, i) => {
+        const at = rotateZyx(q.map((v, k) => v * p.scale[k]!) as Triple, p.rotation);
+        g.pos.push(at[0] + p.origin[0], at[1] + p.origin[1], at[2] + p.origin[2]);
+        const n = rotateZyx(f.normals[i]!.map((v, k) => v / (p.scale[k] || 1)) as Triple, p.rotation);
+        const len = Math.hypot(...n) || 1;
+        g.nor.push(n[0] / len, n[1] / len, n[2] / len);
+        // 引擎的贴图第一行在 v = 1（数据在 CPU 上翻过）
+        g.uv.push(f.uv[i]![0], 1 - f.uv[i]![1]);
+      });
+      for (let i = 1; i + 1 < f.points.length; i++) g.idx.push(base, base + i, base + i + 1);
+    }
+  }
+  return bones;
+}
+
+export function facesGeometry(f: Faces): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(f.nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(f.uv, 2));
+  g.setIndex(f.idx);
+  return g;
+}
+
+/** 模型的第几张贴图，在能画的材质上的记号（paint.ts） */
+export const modelTextureId = (index: number): string => `model-texture:${index}`;

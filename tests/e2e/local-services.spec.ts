@@ -11,7 +11,7 @@ import { shaderFixture } from '../fixtures/shader-pack';
 import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
 
 const TOOLS = [
-  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas',
+  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model',
   'list_assets', 'render_frames', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
@@ -388,6 +388,59 @@ test('T-MCP 保存对话框开着时撤销授权，选完位置也不写文件',
     await act('grant');
     expect(await save(false)).toEqual({ saved: true, unsaved: false });
     expect(existsSync(file)).toBe(true);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-MDL-52 用方块拼一个酒杯放进动画，取帧看得到，再改颜色', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates') });
+  try {
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) return;
+    const { client: { call, write, frames } } = await grantedClient(app, page, entries[0]!.id);
+    let { revision } = await write('create_animation', { duration: 1 });
+    const glass = (wine: string) => [
+      { name: 'foot', from: [-4, 0, -4], size: [8, 1, 8], color: '#DDEEFF' },
+      { name: 'stem', from: [-1, 1, -1], size: [2, 7, 2], color: '#DDEEFF' },
+      { name: 'wine', from: [-3, 9, -3], size: [6, 5, 6], color: wine },
+      { name: 'bowl', from: [-4, 8, -4], size: [8, 9, 8], color: '#CCEEFF60', faces: { top: '#00000000', front: ['wwwwwwww', ...Array.from({ length: 8 }, () => 'g......g')] } },
+    ];
+    const palette = { w: '#FFFFFF', g: '#CCEEFF60' };
+    ({ revision } = await write('create_model', { revision, name: 'Glass', palette, boxes: glass('#C02030'), layer: { id: 'glass', size: 800, props: { y: -400, rotX: 15, rotY: 30 } } }));
+    /** 不透明、明显偏某个颜色的像素数 */
+    const tint = async () => {
+      const [image] = await frames({ times: [0], maxEdge: 480 });
+      if (process.env.ALLAY_GLASS_SHOT) writeFileSync(process.env.ALLAY_GLASS_SHOT, Buffer.from(image!.data, 'base64'));
+      return page.evaluate(async ({ data, mimeType }) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: mimeType }));
+        const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+        g.drawImage(bitmap, 0, 0);
+        const px = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        const out = { red: 0, blue: 0, all: 0 };
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3]! < 200) continue;
+          out.all++;
+          if (px[i]! > px[i + 2]! + 60) out.red++;
+          if (px[i + 2]! > px[i]! + 60) out.blue++;
+        }
+        return out;
+      }, image!);
+    };
+    const red = await tint();
+    expect(red.red).toBeGreaterThan(200);
+    expect(red.all).toBeGreaterThan(red.red + 200);
+    expect(red.blue).toBe(0);
+    ({ revision } = await write('update_model', { revision, id: 'glass', palette, boxes: glass('#2030C0') }));
+    const blue = await tint();
+    expect(blue.blue).toBeGreaterThan(200);
+    expect(blue.red).toBe(0);
+    const text = JSON.stringify(await call('get_animation'));
+    expect(text).toMatch(/local:media-\d/);
+    expect(text).not.toMatch(/[0-9a-f]{64}/);
   } finally {
     await app.close();
     removeUserDataDir(dir);

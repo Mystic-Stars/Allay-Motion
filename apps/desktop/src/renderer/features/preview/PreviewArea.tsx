@@ -1,3 +1,4 @@
+import { onModelsChanged } from '../../engine-host/resource-client';
 import { CAMERA_PATH_RESERVE } from '../animation/CameraPath';
 import { StageOverlay } from '../animation/StageOverlay';
 import { useAnimationUi } from '../animation/uiState';
@@ -38,7 +39,7 @@ function Toolbar({ zoomPct }: { zoomPct: number | null }) {
   const editor = useUiStore((s) => s.settings.editor);
   const set = useUiStore.getState().setEditor;
   const item = (on: boolean) =>
-    cn('inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-lg px-[7px] text-fg-muted transition-colors duration-(--dur-1) hover:text-foreground', on && 'bg-control-hi text-foreground');
+    cn('inline-flex h-7 min-w-7 shrink-0 items-center whitespace-nowrap justify-center gap-1.5 rounded-lg px-[7px] text-fg-muted transition-colors duration-(--dur-1) hover:text-foreground', on && 'bg-control-hi text-foreground');
   return (
     <div role="toolbar" aria-label={t('preview.toolbar')} className="flex h-9 items-center gap-0.5 rounded-xl bg-surface-2 px-1 shadow-float" data-testid="preview-toolbar">
       <DropdownMenu>
@@ -230,6 +231,9 @@ export function PreviewArea() {
   useEffect(() => {
     if (revision > 0) previewEngine.reload();
   }, [revision]);
+
+  // 模型库里的模型换了内容：重新装载，动画跟着变
+  useEffect(() => onModelsChanged(() => previewEngine.reload()), []);
 
   // 高质量预览：预览也做子帧累积（标准画质）
   useEffect(() => {
