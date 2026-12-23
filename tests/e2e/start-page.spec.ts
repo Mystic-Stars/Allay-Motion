@@ -22,6 +22,13 @@ test.afterEach(async () => {
 const project = (page: Page) => page.evaluate(() => window.__allayTest!.project());
 const start = (page: Page) => page.getByTestId('start-page');
 
+test('T-UX-12 没有原版素材时，模板卡片播的是不缺贴图的模板', async () => {
+  const page = await launch();
+  await expect(start(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__allayTest!.coverStats().sheets), { timeout: 60_000 }).toEqual([expect.stringContaining('allay.builtin.ice-shatter')]);
+  await expect(page.getByTestId('start-template-card').locator('canvas')).toBeVisible();
+});
+
 test('T-UX-12 启动先显示；两条路都是两次点击；打开它不动工程，换工程前才问；从动画一次点击回到模板库', async () => {
   const page = await launch();
   await expect(start(page)).toBeVisible();
