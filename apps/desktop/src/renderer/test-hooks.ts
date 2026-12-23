@@ -11,6 +11,7 @@ import { mascotFrameStats, resetMascotFrameStats, type MascotFrameStats } from '
 import type { CopyBuiltinRequest, PresetEntry, TemplateDevChange, TemplateDevResult, TemplateEntry } from '../shared/templates';
 import { applyPresetEntry, saveCurrentPreset } from './features/templates/presets';
 import { installDroppedTemplate, removeTemplate, selectTemplate } from './features/templates/actions';
+import { pickTemplate } from './features/templates/pick';
 import { trialTimeouts } from './features/templates/trial';
 import i18next from 'i18next';
 import { setExportGate } from './features/export/exportRunner';
@@ -45,6 +46,8 @@ export interface AllayTestHooks {
   loadBuiltin(): Promise<boolean>;
   /** 选一个已安装的模板 */
   selectTemplate(id: string, version: string, params?: ParamValues): Promise<boolean>;
+  /** 和点模板库的卡片一样：换过去并自动播一遍 */
+  pickTemplate(id: string, version: string): Promise<boolean>;
   /** 改当前模板的一部分参数（经参数校验清洗） */
   setParams(patch: Record<string, unknown>): void;
   /** 当前模板与参数 */
@@ -232,6 +235,7 @@ export function installTestHooks(): void {
       return flagship ? selectTemplate(flagship.id, flagship.version, i18next.language) : false;
     },
     selectTemplate: (id, version, params = {}) => selectTemplate(id, version, i18next.language, params),
+    pickTemplate: (id, version) => pickTemplate(id, version, i18next.language),
     setParams: (patch) => useProjectStore.getState().setParams(patch, i18next.language),
     project() {
       const { template, params, revision } = useProjectStore.getState();
