@@ -19,7 +19,8 @@ import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { usePresets } from '../params/ParamsPanel';
 import { applyPresetEntry } from '../templates/presets';
-import { installViaDialog, removeTemplate, selectTemplate } from '../templates/actions';
+import { installViaDialog, removeTemplate } from '../templates/actions';
+import { pickTemplate } from '../templates/pick';
 import { BACKFILL_BATCH, CardMountStore, INITIAL_CARDS, nextBackfill } from './card-mount';
 import { COVER_H, COVER_W, coverKey, covers, useCoverStore, type HoverSheet } from './covers';
 import {
@@ -303,7 +304,7 @@ function LibraryCardBody({ item, selected, tabbable, duration, setButton, onActi
       }}
       tabIndex={tabbable ? 0 : -1}
       onFocus={() => onActive(item.key)}
-      onSelect={() => void selectTemplate(e.id, e.version, i18n.language)}
+      onSelect={() => void pickTemplate(e.id, e.version, i18n.language)}
     />
   );
   return e.source === 'user' ? (

@@ -54,8 +54,9 @@ export function usePlayback() {
         if (next >= s.duration) {
           if (s.loop) next = next % s.duration;
           else {
-            s.setTime(s.duration);
+            const rest = s.restAt ?? s.duration;
             s.setPlaying(false);
+            s.setTime(rest);
             return;
           }
         }
