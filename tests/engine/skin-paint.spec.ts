@@ -109,9 +109,9 @@ test('T-MDL-43 编辑中的形状和存下来再装载的画面逐字节相同�
     [(m: string) => [scene, sky, model('a', { rotY: 25 }, { model: m, parent: 's' })], lens],
   ] as [(m: string) => object[], Record<string, unknown>][]) {
     const { width, height, pixels } = TOWER_BOX;
-    const r = await call('compShape', await call('animCode', layers(PLAIN), extra), await call('animCode', layers(TOWER), extra), OUT, 'a', boxModelData(TOWER_BOX), { width, height, pixels: [...pixels] }, [320, 180]);
+    const r = await call('compShape', await call('animCode', layers(PLAIN), extra), await call('animCode', layers(TOWER), extra), OUT, 'a', boxModelData(TOWER_BOX), { width, height, pixels: [...pixels] }, grid(240, 400));
     expect(r).toMatchObject({ changed: true, restored: true, matches: true });
-    const [, x, y] = r.hits[0]!;
-    expect(boxAt(TOWER_BOX.boxes, [x, y])?.index).toBe(1);
+    const found = new Set(r.hits.flatMap(([near]) => (near ? [boxAt(TOWER_BOX.boxes, [near[1], near[2]])?.index] : [])));
+    expect([...found].sort()).toEqual([0, 1]);
   }
 });

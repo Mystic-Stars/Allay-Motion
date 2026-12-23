@@ -154,7 +154,7 @@ export const compositorHarness = {
   },
 
   /** 编辑模型的形状：只交形状和像素时的画面，要和存下来再装载的一模一样；清掉以后还原 */
-  async compShape(code: string, savedCode: string, output: OutputSettings, layer: string, model: unknown, image: { width: number; height: number; pixels: number[] }, point: [number, number]) {
+  async compShape(code: string, savedCode: string, output: OutputSettings, layer: string, model: unknown, image: { width: number; height: number; pixels: number[] }, points: [number, number][]) {
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
     const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
@@ -166,7 +166,7 @@ export const compositorHarness = {
       const before = await preview.readPreview(0);
       await preview.setPaint({ layers: [layer], yaw: 0, pitch: 0, images: [{ id: 'model-texture:0', width: image.width, height: image.height, pixels: new Uint8Array(image.pixels) }], model });
       const live = await preview.readPreview(0);
-      const hits = (await preview.pickPaint({ layer, t: 0, points: [[(point[0] + 0.5) / output.width, (point[1] + 0.5) / output.height]] }))[0]!;
+      const hits = await preview.pickPaint({ layer, t: 0, points: points.map(([x, y]) => [(x + 0.5) / output.width, (y + 0.5) / output.height] as [number, number]) });
       await preview.setPaint(null);
       const after = await preview.readPreview(0);
       await load(savedCode);
