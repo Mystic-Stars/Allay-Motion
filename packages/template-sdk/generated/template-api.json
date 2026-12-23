@@ -97,29 +97,29 @@
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle | null>;",
+          "signature": "block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }): Promise<BlockHandle | null>;",
           "doc": "可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，\n不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图"
         },
         {
           "name": "block",
           "kind": "method",
           "optional": false,
-          "signature": "block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>;",
-          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告"
+          "signature": "block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps }): Promise<BlockHandle>;",
+          "doc": "方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图"
         },
         {
           "name": "item",
           "kind": "method",
           "optional": false,
-          "signature": "item(id: string, opts: { optional: true }): Promise<ItemHandle | null>;",
+          "signature": "item(id: string, opts: { optional: true; textures?: TextureSwaps }): Promise<ItemHandle | null>;",
           "doc": "可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图）\n在资源栈里不全时返回 null，不记警告"
         },
         {
           "name": "item",
           "kind": "method",
           "optional": false,
-          "signature": "item(id: string): Promise<ItemHandle>;",
-          "doc": "物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告"
+          "signature": "item(id: string, opts?: { textures?: TextureSwaps }): Promise<ItemHandle>;",
+          "doc": "物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告。textures 换掉其中几张贴图"
         },
         {
           "name": "animation",
@@ -141,6 +141,20 @@
           "optional": false,
           "signature": "structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;",
           "doc": "结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因"
+        },
+        {
+          "name": "model",
+          "kind": "method",
+          "optional": false,
+          "signature": "model(id: string, opts: { optional: true }): Promise<ModelHandle | null>;",
+          "doc": "用户的模型（.bbmodel，docs/model-editor.md）：id 是模型库里的 ID。这台电脑上没有、读不了时返回 null，不记警告"
+        },
+        {
+          "name": "model",
+          "kind": "method",
+          "optional": false,
+          "signature": "model(id: string, opts?: { optional?: false }): Promise<ModelHandle>;",
+          "doc": "同上，没有时装载失败"
         },
         {
           "name": "buildStructure",
@@ -1140,6 +1154,128 @@
           "kind": "method",
           "optional": false,
           "signature": "setPose(pose: EntityPose): void;",
+          "doc": ""
+        }
+      ]
+    },
+    "ModelPlayback": {
+      "doc": "模型播放到哪里：模板在 update(t) 里按 t 算好再给。不写 animation 时是静止姿势",
+      "members": [
+        {
+          "name": "animation",
+          "kind": "property",
+          "optional": true,
+          "signature": "animation?: string;",
+          "doc": "动作名（见 handle.animations）"
+        },
+        {
+          "name": "seconds",
+          "kind": "property",
+          "optional": true,
+          "signature": "seconds?: number;",
+          "doc": "从动作开头起过了几秒；小于 0 时是静止姿势"
+        },
+        {
+          "name": "loop",
+          "kind": "property",
+          "optional": true,
+          "signature": "loop?: 'once' | 'loop' | 'hold';",
+          "doc": "不写时照文件里的设置：once 播完回到静止姿势，hold 停在最后，loop 循环"
+        },
+        {
+          "name": "bones",
+          "kind": "property",
+          "optional": true,
+          "signature": "bones?: Readonly<Record<string, ModelBonePose>>;",
+          "doc": "按骨骼名加在动作（没有动作时是静止姿势）上的姿势；重名的骨骼一起动"
+        }
+      ]
+    },
+    "ModelBonePose": {
+      "doc": "一块骨骼的增量，方向和 handle.object 一致：+x 右、+y 上、+z 是模型的正面",
+      "members": [
+        {
+          "name": "position",
+          "kind": "property",
+          "optional": true,
+          "signature": "position?: readonly [number, number, number];",
+          "doc": "模型像素（16 个是 1 格）"
+        },
+        {
+          "name": "rotation",
+          "kind": "property",
+          "optional": true,
+          "signature": "rotation?: readonly [number, number, number];",
+          "doc": "度，绕骨骼自己的轴心"
+        },
+        {
+          "name": "scale",
+          "kind": "property",
+          "optional": true,
+          "signature": "scale?: number;",
+          "doc": ""
+        }
+      ]
+    },
+    "ModelHandle": {
+      "doc": "用户的模型：object 加进场景（1 格 = 16 个模型像素 = 1 单位，模型的原点在原点，y 朝上，正面朝 +z，和 entity() 一样）",
+      "members": [
+        {
+          "name": "id",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly id: string;",
+          "doc": ""
+        },
+        {
+          "name": "object",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly object: THREE.Group;",
+          "doc": ""
+        },
+        {
+          "name": "bones",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly bones: readonly string[];",
+          "doc": "骨骼名，按文件里的顺序；可能重名"
+        },
+        {
+          "name": "animations",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly animations: readonly { name: string; length: number; loop: 'once' | 'loop' | 'hold' }[];",
+          "doc": ""
+        },
+        {
+          "name": "bounds",
+          "kind": "property",
+          "optional": false,
+          "signature": "bounds: { … };",
+          "doc": "静止时的范围（格）",
+          "members": [
+            {
+              "name": "min",
+              "kind": "property",
+              "optional": false,
+              "signature": "readonly min: readonly [number, number, number];",
+              "doc": ""
+            },
+            {
+              "name": "max",
+              "kind": "property",
+              "optional": false,
+              "signature": "readonly max: readonly [number, number, number]",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "setPose",
+          "kind": "method",
+          "optional": false,
+          "signature": "setPose(playback?: ModelPlayback): void;",
           "doc": ""
         }
       ]
@@ -2540,9 +2676,13 @@
       "doc": "ctx.resources.player() 的选项\nplayer() 的皮肤：skin 参数的值、贴图 ID，或 null（粗手臂的默认皮肤）",
       "text": "string | { source: 'default'; model: 'wide' | 'slim' } | { source: 'user'; id: string; model: 'wide' | 'slim' } | null"
     },
+    "TextureSwaps": {
+      "doc": "换掉的贴图：原来的贴图 ID（如 'minecraft:item/iron_sword'）→ 换成的贴图 ID。只影响这一个句柄；\n尺寸和原来一样时沿用原来的 .mcmeta 动画；换成的那张取不到时用原来的并记一条警告。最多 64 张",
+      "text": "Readonly<Record<string, string>>"
+    },
     "HeldItem": {
       "doc": "手里拿的一件物品：物品 ID（带命名空间，如 'minecraft:iron_sword'），或 { id, enchanted }（enchanted 不写时按物品自带的光效，同 item().single 的 glint）",
-      "text": "string | { id: string; enchanted?: boolean }"
+      "text": "string | { id: string; enchanted?: boolean; textures?: TextureSwaps }"
     },
     "ArmorMaterial": {
       "doc": "盔甲材质（海龟壳只有头盔；鞘翅只能穿在胸部，代替胸甲，翅膀的张开程度见 PlayerPose.elytraSpread）",

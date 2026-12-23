@@ -189,13 +189,16 @@ test('T-ANIM-96 焦点在画面上时方向键挪图层：1 像素、Shift 10 �
   expect(await xy('a')).toEqual([-204, 1]);
 });
 
-test('T-ANIM-96 画面上的右键菜单：和图层面板同一份；重命名、对齐到画面中心各是一步撤销；空白处不弹', async () => {
+test('T-ANIM-96 画面上的右键菜单：和图层面板同一份；重命名、对齐到画面中心各是一步撤销；空白处只有新建模型', async () => {
   const page = await open([
     { id: 'p', name: 'P', type: 'group', props: { x: 100, rotZ: 30 } },
     { id: 'a', name: 'A', type: 'rect', width: 200, height: 160, color: '#3CB7F4', parent: 'p', props: { x: 90, y: 50 } },
   ]);
   const box = (await page.getByTestId('anim-stage-overlay').boundingBox())!;
   await page.mouse.click(box.x + 6, box.y + 6, { button: 'right' });
+  await expect(page.getByTestId('anim-context-menu')).toHaveAttribute('data-kind', 'stage');
+  await expect(page.getByTestId('anim-context-menu').getByRole('menuitem')).toHaveCount(1);
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('anim-context-menu')).toHaveCount(0);
   await select(page, 'a');
   const [x0, y0, x1, y1] = await outline(page);

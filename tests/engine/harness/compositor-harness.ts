@@ -197,6 +197,78 @@ export const compositorHarness = {
     return compareHosts([code, a], [code, b], output, quality, indices);
   },
 
+  /** 编辑模型的形状：只交形状和像素时的画面，要和存下来再装载的一模一样；清掉以后还原 */
+  async compShape(code: string, savedCode: string, output: OutputSettings, layer: string, model: unknown, image: { width: number; height: number; pixels: number[] }, points: [number, number][]) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      const load = (c: string) => preview.load({ manifest, code: c, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const same = (a: Uint8Array, b: Uint8Array) => a.every((v, i) => v === b[i]);
+      await load(code);
+      const before = await preview.readPreview(0);
+      await preview.setPaint({ layers: [layer], yaw: 0, pitch: 0, images: [{ id: 'model-texture:0', width: image.width, height: image.height, pixels: new Uint8Array(image.pixels) }], model });
+      const live = await preview.readPreview(0);
+      const hits = await preview.pickPaint({ layer, t: 0, points: points.map(([x, y]) => [(x + 0.5) / output.width, (y + 0.5) / output.height] as [number, number]) });
+      await preview.setPaint(null);
+      const after = await preview.readPreview(0);
+      await load(savedCode);
+      const saved = await preview.readPreview(0);
+      return { changed: !same(before, live), restored: same(before, after), matches: same(live, saved), hits };
+    } finally {
+      preview.dispose();
+      canvas.remove();
+    }
+  },
+  /**
+   * T-MDL-20、T-MDL-21、T-MDL-30：对每个点求出贴图像素，再换上“全黑、只有这个像素是洋红”的贴图，读回这个点画出来的颜色；
+   * bystander 是另一个玩家身上的一点，编辑中和取消后都该不变
+   */
+  async compPaint(code: string, output: OutputSettings, layer: string, t: number, points: [number, number][], bystander: [number, number], yaw = 0, pitch = 0) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      await preview.load({ manifest, code, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const colour = (p: Uint8Array, [x, y]: [number, number]) => Array.from(p.subarray((y * output.width + x) * 4, (y * output.width + x) * 4 + 4));
+      const before = await preview.readPreview(t);
+      const source = await preview.paintSource(layer);
+      const set = (magenta?: [string, number, number]) =>
+        preview.setPaint({
+          layers: [layer],
+          yaw,
+          pitch,
+          images: source.map(({ id, width, height }) => {
+            const pixels = new Uint8Array(width * height * 4);
+            for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+            if (magenta?.[0] === id) pixels.set([255, 0, 255, 255], (magenta[2] * width + magenta[1]) * 4);
+            return { id, width, height, pixels };
+          }),
+        });
+      await set();
+      const picked = await preview.pickPaint({ layer, t, points: points.map(([x, y]) => [(x + 0.5) / output.width, (y + 0.5) / output.height] as [number, number]) });
+      const results = [];
+      for (const [k, hits] of picked.entries()) {
+        const near = hits[0];
+        if (!near) {
+          results.push({ hits, painted: null, bystander: null });
+          continue;
+        }
+        await set(near);
+        const p = await preview.readPreview(t);
+        results.push({ hits, painted: colour(p, points[k]!), bystander: colour(p, bystander) });
+      }
+      await preview.setPaint(null);
+      const after = await preview.readPreview(t);
+      return { source: source.map(({ id, width, height }) => ({ id, width, height })), before: colour(before, bystander), results, restored: before.every((v, i) => v === after[i]) };
+    } finally {
+      preview.dispose();
+      canvas.remove();
+    }
+  },
+
   /** 预览画布读回（预乘 alpha）与导出（直通 alpha）在同一 t、同一分辨率、N = 1 时比较：alpha 和预乘域的最大差 */
   async compPreviewVsExport(code: string, scenario: string, output: OutputSettings, indices: number[], shader?: LoadRequest['shader']) {
     const canvas = document.createElement('canvas');

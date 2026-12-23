@@ -2,6 +2,7 @@
 // 保存了、或换成了别的工程，副本随之删掉。顺带告诉主进程“现在关窗口会不会丢东西”。
 import { hasOwnWork, useProjectStore } from '../../stores/projectStore';
 import { useExportTasks } from '../export/exportTasks';
+import { hasUnsavedPaint, usePaintSession } from '../animation/paintSession';
 import { hasUnsavedStructure, useStructureEditor } from '../structure-editor/store';
 import { projectData } from './actions';
 import { hasUnsavedWork } from './unsaved';
@@ -43,7 +44,7 @@ function schedule(): void {
 export function startRecovery(): () => void {
   let reported = false;
   const report = () => {
-    const unsaved = hasUnsavedWork(useProjectStore.getState()) || hasUnsavedStructure() || useExportTasks.getState().activeId !== null;
+    const unsaved = hasUnsavedWork(useProjectStore.getState()) || hasUnsavedStructure() || hasUnsavedPaint() || useExportTasks.getState().activeId !== null;
     if (unsaved === reported) return;
     reported = unsaved;
     void window.allay.window.setUnsaved(unsaved).catch((error: unknown) => console.warn('[recovery] report failed', error));
@@ -58,6 +59,7 @@ export function startRecovery(): () => void {
       else void write();
     }),
     useStructureEditor.subscribe(report),
+    usePaintSession.subscribe(report),
     useExportTasks.subscribe(report),
   ];
   report();

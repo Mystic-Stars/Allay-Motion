@@ -3,6 +3,13 @@
 import * as THREE from 'three';
 import {
   type ContentBounds,
+  type LivePaint,
+  LivePaintSchema,
+  type PaintHits,
+  type PaintPick,
+  PaintPickSchema,
+  type PaintSource,
+  type TextureSwaps,
   FrameQualitySchema,
   shaderSettingsSchema,
   shaderPackDataSchema,
@@ -45,9 +52,11 @@ import { pickSoundVariant } from '@allay/assets';
 import { createBlockHandle } from './blocks';
 import { bakedBlockObject } from './block-object';
 import { contentBounds } from './content-bounds';
+import { PaintSession } from './paint';
 import { createEntityHandle } from './entity';
 import { createHeadItemObject, createHeldItemObject } from './held-item-object';
 import { createPlayerHandle } from './player-model';
+import { createModelHandle } from './model-object';
 import { createStructureBuilder, createStructureHandle } from './structures';
 import { describeThrown, diagnosticFromError } from './diagnostics';
 import { ease, math, segment } from './ease';
@@ -121,6 +130,12 @@ export interface EngineApi {
   checkDeterminism(probe: number, others: number[], quality: FrameQuality): Promise<TemplateDiagnostic | null>;
   /** 模板标出的内容各有多大（TemplateInstance.content）；没装载、模板没提供时是空的 */
   contentBounds(): ContentBounds;
+  /** 在画面上画贴图（paint.ts，docs/model-editor.md 1）；预览专用。这个图层现在用的贴图，没有能画的时是空的 */
+  paintSource(layer: string): PaintSource;
+  /** 临时换上编辑中的贴图；null 换回原来的 */
+  setPaint(paint: LivePaint | null): Promise<void>;
+  /** 画面上的点落在贴图的哪些像素上 */
+  pickPaint(pick: PaintPick): Promise<PaintHits>;
   dispose(): void;
 }
 
@@ -262,6 +277,7 @@ export class Engine implements EngineApi {
   private active: Active | null = null;
   private resources: EngineResources | null = null;
   private readonly times: number[] = [];
+  private readonly paint = new PaintSession();
   /** 正在等独立进程画光影的一帧。期间不能换模板、改尺寸或画别的 */
   private drawing: Promise<unknown> | null = null;
   /** 收到过几次 load() / setShader()；在入口同步加一，和宿主发出的次数对得上 */
@@ -389,6 +405,36 @@ export class Engine implements EngineApi {
     if (!this.loaded) throw new Error('no template loaded');
     this.loaded = { ...this.loaded, params: cleanParams(this.loaded.manifest, parsed, this.loaded.locale) };
     return this.setup(this.active !== null);
+  }
+
+  private paintScenes(): THREE.Scene[] {
+    const active = this.active;
+    return active ? [active.scene, ...(active.compositor?.surfaces().map((s) => s.scene) ?? [])] : [];
+  }
+
+  paintSource(layer: string): PaintSource {
+    return this.paint.source(this.paintScenes(), layer);
+  }
+
+  async setPaint(paint: LivePaint | null): Promise<void> {
+    if (this.mode !== 'preview') throw new Error('setPaint() is only for the preview engine');
+    if (this.drawing) await this.idle();
+    this.paint.set(this.paintScenes(), LivePaintSchema.nullable().parse(paint));
+    this.pipeline!.clearPreviewFrames();
+  }
+
+  async pickPaint(pick: PaintPick): Promise<PaintHits> {
+    const { layer, t, points } = PaintPickSchema.parse(pick);
+    if (this.drawing) await this.idle();
+    const active = this.active;
+    if (!active) return points.map(() => []);
+    const tc = Math.min(active.duration, Math.max(0, t));
+    try {
+      this.guard.run(() => active.instance.update(tc));
+    } catch (error) {
+      throw this.updateFailure(error, tc);
+    }
+    return this.paint.pick(active.scene, active.camera(), active.compositor?.surfaces() ?? [], layer, points);
   }
 
   contentBounds(): ContentBounds {
@@ -661,6 +707,7 @@ export class Engine implements EngineApi {
     const active = this.active;
     this.active = null;
     if (!active) return;
+    this.paint.forget();
     active.compositor?.unbind();
     if (reuseWorld) this.pipeline?.world.resetScene();
     else this.pipeline?.world.dispose();
@@ -739,11 +786,12 @@ export class Engine implements EngineApi {
       createStageCamera: (opts) => createStageCamera(loaded.stage, opts.fov),
       resources: {
         texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
-        block: ((id: string, opts?: { shading?: boolean; optional?: boolean }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
-        item: ((id: string, opts?: { optional?: boolean }) => createItemHandle(resources, id, warn, opts?.optional === true)) as SetupContext['resources']['item'],
+        block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+        item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
         animation: (texture) => textureAnimation(texture),
         buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
         structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
+        model: ((id: string, opts?: { optional?: boolean }) => createModelHandle(resources, id, opts?.optional === true, warn, (t) => owned.push(t))) as SetupContext['resources']['model'],
         player: ((skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => createPlayerHandle(
             resources,
             skin,
@@ -824,6 +872,7 @@ export class Engine implements EngineApi {
       this.active.compositor = compositor;
       this.warnCompositionMemory(compositor, loaded.output, warn);
     } else compositor.dispose();
+    this.paint.apply(this.paintScenes());
     // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
     if (!paramsOnly) await this.pipeline!.loadWorld(loaded.shader, loaded.output.fps, this.mode === 'export');
     this.shaderWarn = warn;
