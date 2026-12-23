@@ -9,9 +9,10 @@ removeNetworkGlobals(self);
 // 模板错误的结构化诊断随错误一起交给宿主（H5）
 installDiagnosticErrorTransfer();
 
-const engine = new Engine();
+// 高质量渲染（docs/path-tracing.md）用到时才装载，另成一块
+const engine = new Engine(async () => (await import('@allay/engine/path-trace')).openTracer);
 
-const api: EngineApi & Pick<Engine, 'setShader'> = {
+const api: EngineApi & Pick<Engine, 'setShader' | 'renderTraced'> = {
   setShader: (settings, data) => engine.setShader(settings, data),
   init: (opts, host) => engine.init(opts, host),
   load: (req) => engine.load(req),
@@ -26,6 +27,10 @@ const api: EngineApi & Pick<Engine, 'setShader'> = {
   renderFrame: async (index, quality, opaque) => {
     const buf = await engine.renderFrame(index, quality, opaque);
     return Comlink.transfer(buf, [buf]);
+  },
+  renderTraced: async (index, request, opaque, progress) => {
+    const result = await engine.renderTraced(index, request, opaque, (stage, done) => void progress(stage, done));
+    return result.ok ? Comlink.transfer(result, [result.pixels]) : result;
   },
   renderThumbnail: async (req) => {
     const bitmap = await engine.renderThumbnail(req);

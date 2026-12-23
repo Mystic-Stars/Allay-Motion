@@ -39,7 +39,7 @@ function Toolbar({ zoomPct }: { zoomPct: number | null }) {
   const editor = useUiStore((s) => s.settings.editor);
   const set = useUiStore.getState().setEditor;
   const item = (on: boolean) =>
-    cn('inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-lg px-[7px] text-fg-muted transition-colors duration-(--dur-1) hover:text-foreground', on && 'bg-control-hi text-foreground');
+    cn('inline-flex h-7 min-w-7 shrink-0 items-center whitespace-nowrap justify-center gap-1.5 rounded-lg px-[7px] text-fg-muted transition-colors duration-(--dur-1) hover:text-foreground', on && 'bg-control-hi text-foreground');
   return (
     <div role="toolbar" aria-label={t('preview.toolbar')} className="flex h-9 items-center gap-0.5 rounded-xl bg-surface-2 px-1 shadow-float" data-testid="preview-toolbar">
       <DropdownMenu>

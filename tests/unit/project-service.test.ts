@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FileGrants } from '../../apps/desktop/src/main/file-grants';
 import { ProjectService } from '../../apps/desktop/src/main/project/service';
 import type { ProjectData } from '../../apps/desktop/src/shared/project';
-import { projectKind, ProjectDataSchema } from '../../apps/desktop/src/shared/project';
+import { MAX_PROJECT_BYTES, projectKind, ProjectDataSchema } from '../../apps/desktop/src/shared/project';
 import { applyUiPatch, defaultUiSettings, UiSettingsPatchSchema, UiSettingsSchema } from '../../apps/desktop/src/shared/settings';
 
 // 工程文件 .allay 的读写（01-product-architecture.md 1.9）。主进程对话框的路径由这里的服务层测试覆盖，
@@ -177,5 +177,19 @@ describe('编辑器偏好（settings.json 的 ui.editor）', () => {
     if (again.canceled || !again.ok) throw new Error('open failed');
     expect(again.missingFiles).toEqual(['Pic']);
     expect((again.data.animation!.layers[0] as { image: string }).image).toBe('');
+  });
+});
+
+describe('T-UX-13 存不下的工程不写盘', () => {
+  it('写出来会超过打开时的上限：报错，原来的文件一个字节都不动', async () => {
+    const service = new ProjectService({ userDataDir: dir, appVersion: '0.1.0', grants: new FileGrants(), log });
+    const path = join(dir, 'big.allay');
+    expect(await service.saveTo(path, data())).toMatchObject({ ok: true });
+    const before = readFileSync(path);
+    // 中文按 UTF-8 算三个字节：字符数没超，字节数超了
+    const text = '字'.repeat(Math.ceil(MAX_PROJECT_BYTES / 3));
+    expect(await service.saveTo(path, data({ text }))).toEqual({ ok: false, error: 'save-too-large' });
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(await service.openPath(path)).toMatchObject({ ok: true });
   });
 });

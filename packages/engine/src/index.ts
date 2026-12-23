@@ -1,5 +1,7 @@
 // 渲染引擎（docs/02-engine.md）。Worker 入口在渲染进程的 engine-host 里，用 Comlink 暴露 Engine。
 export { Engine, TemplateError, type EngineApi, type HostCallbacks, type InitOptions } from './engine';
+export { TRACE_MAX_SAMPLES, type TracedFrame, type TraceRequest } from './engine';
+export { type TraceFailure, type TraceProgress, type TraceStage } from './path-trace/session';
 export { FACE_SHADE } from './blocks';
 export { buildItemGeometry, type ItemIconSpec } from './items';
 export { createGlyphSource, italicShift, rasterizeText, resolveStyle, stackGlyphSource, SUB, tableGlyphSource } from './text';
