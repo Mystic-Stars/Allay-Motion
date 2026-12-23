@@ -18,7 +18,7 @@ test('T-STR-E2E-1 结构选择器：列出导入的结构、选中后预览照�
   const dir = join(userData, 'structures');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${hash.slice(0, 32)}.litematic`), bytes);
-  writeFileSync(join(dir, 'index.json'), JSON.stringify([{ id, name: 'Tiny tower', format: 'litematic', size: [1, 3, 1], solid: 3, importedAt: '2026-11-30T00:00:00.000Z' }]));
+  writeFileSync(join(dir, 'index.json'), JSON.stringify([{ id, name: 'Tiny tower', format: 'litematic', size: [1, 3, 1], solid: 3, unknown: 2, importedAt: '2026-11-30T00:00:00.000Z' }]));
   const { app, page } = await launchApp(userData);
   try {
     expect(await page.evaluate((r) => window.__allayTest!.selectTemplate(r.id, r.version), TEMPLATE)).toBe(true);
@@ -33,6 +33,8 @@ test('T-STR-E2E-1 结构选择器：列出导入的结构、选中后预览照�
     const row = page.getByTestId(`structure-${id}`);
     await expect(row).toContainText('Tiny tower');
     await expect(row).toContainText('1 × 3 × 1');
+    // 导入时有认不出的方块：写出有几个，不悄悄当成空气
+    await expect(row.getByTestId('structure-unknown')).toContainText('2');
     await row.click();
     await expect(picker).toBeHidden();
     expect(await page.evaluate(() => window.__allayTest!.project().params.structure)).toBe(id);

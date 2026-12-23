@@ -4,7 +4,13 @@ import { canonicalBlockState, parseBlockState } from './structure';
 import { dataId, limit } from './jigsaw-data';
 
 const probability = z.number().min(0).max(1);
-const stateSchema = z.union([z.string().max(4096), z.object({ Name: dataId, Properties: z.record(z.string(), z.string()).optional() }).transform((v) => canonicalBlockState({ name: v.Name, props: v.Properties ?? {} }))]).transform((v, ctx) => {
+const stateProps = z.record(z.string(), z.string()).default({});
+/** 三种写法：字符串；{ id, properties }（26.4 起，没有属性时直接写成字符串）；{ Name, Properties }（之前） */
+const stateSchema = z.union([
+  z.string().max(4096),
+  z.object({ id: dataId, properties: stateProps }).transform((v) => canonicalBlockState({ name: v.id, props: v.properties })),
+  z.object({ Name: dataId, Properties: stateProps }).transform((v) => canonicalBlockState({ name: v.Name, props: v.Properties })),
+]).transform((v, ctx) => {
   const state = parseBlockState(v);
   if (state) return canonicalBlockState(state);
   ctx.addIssue({ code: 'custom', message: '非法方块状态' });

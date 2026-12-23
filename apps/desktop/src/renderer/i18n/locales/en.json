@@ -1015,6 +1015,8 @@
       "import": "Import structure…",
       "dropHint": "You can also drop .litematic, .schem or .nbt files here",
       "size": "{{x}} × {{y}} × {{z}}, {{count}} blocks",
+      "unknown_one": ", 1 not recognized",
+      "unknown_other": ", {{count}} not recognized",
       "needsVanilla": "Vanilla structures come from the game files. Add vanilla assets to pick from them here.",
       "loading": "Reading structures…",
       "none": "No structures yet. Import one, or add vanilla assets.",
