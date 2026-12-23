@@ -173,7 +173,7 @@ docs/
 | 命名空间 | 方法 |
 |---|---|
 | `app` | `info`（版本、平台、数据目录）、`onOpenFile`（双击关联文件时） |
-| `project` | `create`、`open`、`openRecent`、`save`、`saveAs`、`recents` |
+| `project` | `create`、`open`、`openRecent`、`save`、`saveAs`、`recents`、`writeRecovery`、`recoveryInfo`、`restoreRecovery`、`discardRecovery`（崩溃恢复，1.9） |
 | `templates` | `list`、`read`（manifest 和代码）、`readAsset`、`install`、`installDropped(file)`、`remove`、`exportPackage` |
 | `presets` | `list`、`save`、`remove`、`importFile`、`exportFile` |
 | `resources` | `layers`、`stamp`、`read(path)`、`readMany(paths)`（方块状态、物品定义、方块和物品模型 JSON，见 `docs/structures.md` 4.3）、`readTexture(id)`（贴图 PNG 与同层 `.mcmeta`）、`gameLang()`（桌面端，返回 `{ zh, en }` 两份按前缀筛选的游戏语言表，各自可为 `null`）、`blockNames()`（同一份缓存中的方块名）、`list(prefix)`、`detectMinecraft`、`setVanilla`、`addPack`、`addDroppedPack(file)`、`removeLayer`、`reorder`、`setEnabled`、`onChanged` |
@@ -187,7 +187,7 @@ docs/
 | `cache` | `getThumb`、`putThumb`、`clear`、`usage` |
 | `settings` | `get`、`set`、`onChanged` |
 | `shell` | `showItemInFolder`、`openLink(key)`（只能打开应用内置白名单里的链接） |
-| `window` | `setTitleBarColors` |
+| `window` | `setTitleBarColors`、`setUnsaved`（现在关窗口会不会丢东西）、`closeAnswer`（用户在关闭确认里的选择） |
 | `updates` | `state`、`check`、`download`、`cancel`、`install`、`onChanged`（自动更新，`docs/decisions.md`“自动更新”） |
 
 ## 1.9 数据目录与工程文件
@@ -196,6 +196,7 @@ docs/
 
 ```
 settings.json          设置，包括资源栈的配置和上次选的游戏目录
+recovery/              没保存的工程的副本：current.json 是这次运行写的，previous.json 是上次没有正常退出留下的
 presets/               预设
 templates/<id>/<版本>/  用户安装的模板
 packs/                 用户添加的资源包（zip 按内容哈希命名）
@@ -209,7 +210,9 @@ logs/
 - 资源栈是**应用级**的设置，不随工程保存。
 - `video` 参数仅存 `null` 或 `{id, loop, offset, speed}`。工程沿用当前格式版本，视频字节留在应用数据目录。打开时 `missingVideos` 列出工程参数及动画参数默认值中缺失的 `{key, id}`，同一键和哈希只报一次。重新导入相同内容后可恢复。
 - `skin` 参数把来源、模型及用户皮肤的内容哈希存入工程，图片保存在本机皮肤库。打开时 `missingSkins` 列出缺失的 `{key, id}`（含动画参数默认值）；保留引用，显示时可用同模型的默认皮肤，重新导入原图即可恢复。旧工程仍按原版本读取。
-- 所有 JSON 文件都带 `formatVersion`，写入采用“先写临时文件再改名”。
+- 所有 JSON 文件都带 `formatVersion`，写入采用“先写临时文件再改名”。工程文件和恢复文件在改名之前先落盘。
+- **关闭前确认**：有没保存的改动、导出还在进行、结构编辑器里有没存的东西时，关窗口、退出和安装更新都先问用户（`06-ui-design.md` 6.4）。主进程请界面弹对话框，5 秒没有回音就改用系统对话框，可以强制关闭。
+- **崩溃恢复**：有没保存的改动时，停手 2 秒（一直不停手时最多 15 秒）把工程写到 `recovery/current.json`，内容和工程文件相同，外加原文件的路径。保存、换工程、正常退出时删掉。启动时它还在，说明上次没有正常退出，改名为 `previous.json` 并问用户要不要恢复；用户没回答之前不删。
 
 工程文件 `.allay`（JSON）：
 
@@ -272,3 +275,5 @@ logs/
 | T-ARC-6 | 向每个 IPC 方法发畸形参数；请求读取对话框没有授权过的路径 | 全部被拒绝，主进程不崩溃 |
 | T-ARC-7 | 打包后的应用在参考机器上冷启动 | 启动画面 0.5 秒内出现；3 秒内主界面可交互 |
 | T-ARC-8 | 权限请求：主窗口主框架的 `pointerLock`；其余每种权限；子框架、别的窗口、外部页面的 `pointerLock` | 只有第一种放行，其余全部拒绝 |
+| T-ARC-9 | 有没保存的改动时关窗口、退出；界面卡死时关窗口；只换过模板的新工程关窗口 | 保存、不保存、取消各按所选；保存被取消或失败时窗口还在；卡死时能强制关；最后一种直接关 |
+| T-ARC-10 | 有没保存的改动时结束进程再启动；恢复文件损坏 | 能恢复，恢复后仍算没保存、对着原来的文件；选不恢复后不再问；坏文件不影响启动 |

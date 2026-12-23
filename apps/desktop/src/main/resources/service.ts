@@ -84,6 +84,7 @@ import { BUILTIN_LAYER_ID, openBuiltinLayer, openFolderPack, openZipPack, type C
 import { discoverLocalPackFolders } from './local-packs';
 import { mcVersionFromGameVersion, ShaderPackService } from './shader-packs';
 import { loadUnihexTables, UnihexCache } from './fonts';
+import { assertPack, NotAPackError } from './pack-contents';
 import { importZipPack, packZipPath } from './pack-import';
 import {
   candidateGameDirs,
@@ -155,6 +156,16 @@ function formatRangeText(r: PackFormatRange | null | undefined): { min: string; 
   if (!r) return null;
   const max = r.max.minor === Number.MAX_SAFE_INTEGER ? formatToString({ major: r.max.major, minor: 0 }) : formatToString(r.max);
   return { min: formatToString(r.min), max };
+}
+
+/** 打开了但不是资源包：放开文件句柄再报 */
+function requirePack(layer: ClosableLayer): void {
+  try {
+    if (layer.contents) assertPack(layer.contents);
+  } catch (error) {
+    layer.close();
+    throw error;
+  }
 }
 
 export class ResourceService {
@@ -656,7 +667,7 @@ export class ResourceService {
   private async openPack(id: string, name: string, source: ResourceStackSettings['packs'][number]['source']): Promise<ClosableLayer> {
     if (source.kind === 'zip') {
       const file = packZipPath(this.opts.userDataDir, source.file);
-      if (!file) throw new ZipRejectedError('bad pack file name');
+      if (!file) throw new ZipRejectedError('damaged', 'bad pack file name');
       return openZipPack(file, id, name);
     }
     if (source.kind === 'linked') return openZipPack(source.path, id, name);
@@ -735,9 +746,9 @@ export class ResourceService {
       let layer: ClosableLayer;
       try {
         layer = isZip ? await openZipPack(abs, id, name) : { ...(await openFolderPack(abs, id)), name };
+        requirePack(layer);
       } catch (error) {
-        if (error instanceof ZipRejectedError) return { ok: false, error: 'rejected', detail: error.message.slice(0, 200) } as const;
-        return { ok: false, error: 'unreadable' } as const;
+        return this.packFailure('local pack', error);
       }
       this.packs.set(id, layer);
       const entry: ResourceStackSettings['packs'][number] = { id, name, source: isZip ? { kind: 'linked', path: abs } : { kind: 'folder', path: abs }, enabled: true };
@@ -785,6 +796,16 @@ export class ResourceService {
     });
   }
 
+  /** 加不进来的原因：每种各有一句话（resources.addErrors） */
+  private packFailure(what: string, error: unknown): Extract<AddPackResult, { ok: false }> {
+    if (error instanceof ZipRejectedError || error instanceof NotAPackError) {
+      this.opts.log.warn('resources', `${what} rejected`, { reason: error.reason, detail: error.message });
+      return { ok: false, error: error.reason, detail: error.message.slice(0, 200) };
+    }
+    this.opts.log.warn('resources', `${what} unreadable`, { error });
+    return { ok: false, error: 'unreadable' };
+  }
+
   /** 添加 zip 或文件夹形式的资源包（路径来自主进程的对话框或拖放） */
   addPackFromPath(path: string): Promise<AddPackResult> {
     return this.serial(async () => {
@@ -797,9 +818,9 @@ export class ResourceService {
         const name = basename(path);
         try {
           layer = await openFolderPack(path, id);
+          requirePack(layer);
         } catch (error) {
-          this.opts.log.warn('resources', 'folder pack unreadable', { error });
-          return { ok: false, error: 'unreadable' } as const;
+          return this.packFailure('folder pack', error);
         }
         layer = { ...layer, name };
         entry = { id, name, source: { kind: 'folder', path }, enabled: true };
@@ -808,12 +829,7 @@ export class ResourceService {
         try {
           imported = await importZipPack(path, this.opts.userDataDir);
         } catch (error) {
-          if (error instanceof ZipRejectedError) {
-            this.opts.log.warn('resources', 'zip pack rejected', { reason: error.message });
-            return { ok: false, error: 'rejected', detail: error.message.slice(0, 200) } as const;
-          }
-          this.opts.log.warn('resources', 'zip pack unreadable', { error });
-          return { ok: false, error: 'unreadable' } as const;
+          return this.packFailure('zip pack', error);
         }
         const id = `zip:${imported.sha256.slice(0, 16)}`;
         const existing = this.settings.packs.find((p) => p.id === id);

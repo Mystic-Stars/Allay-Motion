@@ -13,6 +13,8 @@ import { initI18n, resolveLanguage, setSystemLocale } from './i18n';
 import { loadInitialTemplate } from './features/templates/actions';
 import { invalidateShaderCache, onShaderMissing } from './engine-host/shaders';
 import { previewEngine } from './features/preview/previewEngine';
+import { offerRecovery } from './features/project/offerRecovery';
+import { startRecovery } from './features/project/recovery';
 import { startShaderPersistence } from './features/shaders/state';
 import { installTestHooks } from './test-hooks';
 import { previewAudio } from './audio/app-audio';
@@ -59,6 +61,9 @@ async function bootstrap(): Promise<void> {
   const webgl2 = await waitForWebGL2();
   const initial = webgl2 ? loadInitialTemplate(language).catch((error: unknown) => console.error('[templates] initial load failed', error)) : Promise.resolve();
 
+  // 初始模板装好之后才开始记没保存的改动（装它本身不算）
+  void initial.then(startRecovery);
+
   // 设置可能在别处被改（以后的设置对话框、测试），以主进程推来的为准
   window.allay.settings.onChanged((next) => useUiStore.getState().replace(next));
 
@@ -78,7 +83,10 @@ async function bootstrap(): Promise<void> {
   // 界面就绪：首屏画出来（两次 rAF 之后）、初始模板装好，再告诉主进程（M8）。
   // 主进程据此开始执行排队的文件关联请求（免得和初始模板互相覆盖），并记下启动时间（T-ARC-7）
   const painted = new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  // 上次没有正常退出时，先问要不要恢复，再开始处理双击打开的文件；没有界面（说明页）时不问，副本留着
   void Promise.all([initial, painted])
+    .then(() => (webgl2 ? offerRecovery() : undefined))
+    .catch((error: unknown) => console.error('[recovery] offer failed', error))
     .then(() => window.allay.host.ready())
     .catch((error: unknown) => console.error('[startup] ready signal failed', error));
 }
