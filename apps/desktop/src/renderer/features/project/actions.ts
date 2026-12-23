@@ -9,7 +9,9 @@ import { useResourceStore } from '../../stores/resourceStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
 import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
+import { confirmDropPaint } from '../animation/paintSession';
 import { sourceFromDoc } from '../animation/source';
+import { keepModels } from '../models/clientModels';
 import { previewEngine } from '../preview/previewEngine';
 import { askChoice } from './confirm';
 import { flushRecovery } from './recovery';
@@ -50,6 +52,8 @@ export function projectData(s = useProjectStore.getState()): ProjectData | null 
  * 返回 false 就不能继续——用户取消了，或者没存成（写不进去、在保存对话框里点了取消、保存期间又改过）
  */
 export async function confirmDiscard(): Promise<boolean> {
+  // 没画完的先问：下面选了保存也只存动画，不含画到一半的东西
+  if (!(await confirmDropPaint())) return false;
   const s = useProjectStore.getState();
   if (!hasUnsavedWork(s)) return true;
   // 要丢的是换模板时替换掉的那份：保存只会存下眼前这份，所以不给“保存”，告诉用户怎么找回
@@ -184,6 +188,7 @@ export async function openRecent(id: string): Promise<boolean> {
 export async function saveProject(as = false, grant?: string): Promise<{ handle: string; current: boolean } | null> {
   const data = projectData();
   if (!data) return null;
+  keepModels();
   const { handle, epoch, revision } = useProjectStore.getState();
   const r = as ? await window.allay.project.saveAs(data, grant) : await window.allay.project.save(handle, data, grant);
   if (r.canceled) return null;

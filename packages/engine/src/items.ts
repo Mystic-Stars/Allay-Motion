@@ -4,7 +4,7 @@
 import { registerLit, setGloss } from './lighting';
 import { markLayer } from './shaders/scene';
 import { getBlock, getItem, itemRequiredTextures, normalizeResourceId, PLACEHOLDER_TEXTURE, type BakedQuad, type ItemDisplay, type ItemModelPart, type RenderType, type ResolvedItemModel } from '@allay/assets';
-import type { ItemHandle } from '@allay/template-sdk';
+import type { ItemHandle, TextureSwaps } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { addGlint, DEFAULT_GLINT_ITEMS, iconGlintClock, loadGlintTexture } from './glint';
 import { createBlockItem, FACE_SHADE, GUI_BLOCK_ROTATION_DEG, GUI_BLOCK_SCALE, GUI_FACE_SHADE, makeMaterial, texturesPresent } from './blocks';
@@ -12,6 +12,7 @@ import { textureRenderClass } from './structure-mesh';
 import { createEntityModel, specialEntity } from './entity';
 import type { BannerLayer } from './entity-models';
 import { GUI_FLAT_ITEM_LIGHTS, GUI_ITEM_LIGHTS } from './player-model';
+import { markPaintable, markShape } from './paint';
 import { displayTexture, textureInfo, type EngineResources, type TextureInfo, type Warn } from './resources';
 
 /** 侧壁的明暗（与方块的面明暗同一套系数，sRGB 空间） */
@@ -122,6 +123,14 @@ function itemLayerMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
   return registerLit(new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.1, transparent: true }));
 }
 
+/** 平面物品的一层；id 是这张贴图的资源 ID，占位的没有。编辑纹理时按改过的像素重做厚度 */
+function itemLayerMesh(info: TextureInfo, texture: THREE.Texture, shading: boolean, id: string | null): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  const mesh = new THREE.Mesh(buildItemGeometry(info, shading), itemLayerMaterial(displayTexture(texture)));
+  if (id !== null) markPaintable(mesh.material, id);
+  markShape(mesh, (pixels) => buildItemGeometry({ ...info, pixels }, shading));
+  return mesh;
+}
+
 /** 场景开了高光时反光的物品：金属和宝石做的工具、武器、装备、锭。木头、皮革的不算 */
 export function itemGloss(id: string): number {
   const name = id.replace(/^.*:/, '');
@@ -130,9 +139,10 @@ export function itemGloss(id: string): number {
 }
 
 /** ctx.resources.item(id, { optional })（04-templates.md 4.5） */
-export async function createItemHandle(resources: EngineResources, id: string, warn: Warn, optional: true): Promise<ItemHandle | null>;
-export async function createItemHandle(resources: EngineResources, id: string, warn: Warn, optional?: boolean): Promise<ItemHandle>;
-export async function createItemHandle(resources: EngineResources, id: string, warn: Warn, optional = false): Promise<ItemHandle | null> {
+export async function createItemHandle(resources: EngineResources, id: string, warn: Warn, optional: true, textures?: TextureSwaps): Promise<ItemHandle | null>;
+export async function createItemHandle(resources: EngineResources, id: string, warn: Warn, optional?: boolean, textures?: TextureSwaps): Promise<ItemHandle>;
+export async function createItemHandle(resources: EngineResources, id: string, warn: Warn, optional = false, textures?: TextureSwaps): Promise<ItemHandle | null> {
+  resources = resources.withTextures(textures);
   const base = await createItemHandleBase(resources, id, warn, optional);
   if (!base) return null;
   // 附魔光效（glint.ts）：single({ glint }) 不写时按物品自带的（附魔金苹果、附魔书这些默认就有）
@@ -188,8 +198,7 @@ async function createItemHandleBase(resources: EngineResources, id: string, warn
     // 平面物品在物品栏里也是正对镜头的平面，两种视角相同
     single(opts) {
       itemView(opts);
-      const material = itemLayerMaterial(displayTexture(texture));
-      return new THREE.Mesh(buildItemGeometry(info, opts?.shading !== false), material);
+      return itemLayerMesh(info, texture, opts?.shading !== false, def ? (normalizeResourceId(def.tex) ?? def.tex) : null);
     },
   };
 }
@@ -249,7 +258,8 @@ async function createModelItem(resources: EngineResources, resolved: ResolvedIte
           const t = tex(l.texture);
           const info = textureInfo(t);
           if (!info) continue;
-          const material = itemLayerMaterial(displayTexture(t));
+          const mesh = itemLayerMesh(info, t, shading, l.texture);
+          const material = mesh.material;
           const tint = (l.tintKind ? tints?.[l.tintKind] : undefined) ?? l.tint;
           if (tint) material.color.setRGB(tint[0], tint[1], tint[2], THREE.SRGBColorSpace);
           if (layer > 0) {
@@ -257,7 +267,7 @@ async function createModelItem(resources: EngineResources, resolved: ResolvedIte
             material.polygonOffsetFactor = -layer;
             material.polygonOffsetUnits = -layer;
           }
-          group.add(new THREE.Mesh(buildItemGeometry(info, shading), material));
+          group.add(mesh);
           layer++;
         }
       } else if (part.type === 'special') {
@@ -316,7 +326,9 @@ function buildElementsObject(part: Extract<ItemModelPart, { type: 'elements' }>,
     g.addGroup(start, index.length - start, gi);
     const t = key === PLACEHOLDER_TEXTURE ? null : tex(key);
     const render: RenderType = t ? textureRenderClass(t) : 'opaque';
-    materials.push(makeMaterial(t ?? tex(key), render, false, false));
+    const material = makeMaterial(t ?? tex(key), render, false, false);
+    if (t) markPaintable(material, key);
+    materials.push(material);
   });
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -344,6 +356,13 @@ function buildSpecialObject(part: Extract<ItemModelPart, { type: 'special' }>, v
   const lights = part.guiLight === 'front' ? GUI_FLAT_ITEM_LIGHTS : GUI_ITEM_LIGHTS;
   const model = createEntityModel(e.def, tex(e.texture), { matrix, layers, ...(view === 'gui' ? { lights } : {}) });
   model.setPose({ controls: e.controls });
+  const ids = new Map([[tex(e.texture), e.texture], ...layers.map(({ layer, texture }) => [texture, layer.texture as string] as const)]);
+  model.object.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const material = o.material as THREE.ShaderMaterial;
+    const id = ids.get((material.uniforms?.map?.value ?? null) as THREE.Texture);
+    if (id) markPaintable(material, id);
+  });
   if (view === 'model') return model.object;
   return guiDisplay(model.object, part.gui);
 }
