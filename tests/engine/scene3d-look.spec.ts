@@ -1,4 +1,4 @@
-// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-14、T-ENG-LOOK-14N）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
+// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-15、T-ENG-LOOK-14N）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
 // 点光源的影子、受光的附魔光效、遮蔽、边缘亮边、高光、太阳一侧的天空、乱序逐字节一致、预览与导出一致。场景在 tests/fixtures/templates/scene3d-look.js，方块和贴图都是拼出来的。
 // 输出 192 × 108：1 像素 = 10 设计单位。
 import { readFileSync } from 'node:fs';
@@ -313,4 +313,23 @@ test('T-ENG-LOOK-14N 光影由独立的 OpenGL 进程画时，setLook 照 T-ENG-
       expect(r.premul, `frame ${r.index}`).toBeLessThanOrEqual(1);
     }
   } finally { await stop(); }
+});
+
+test('T-ENG-LOOK-15 开光影时附魔光效照原样加在物品上，不会盖成白板', async () => {
+  const points = [at(100, 0), at(60, 100), at(150, -120)];
+  const run = async (scenario: string, shader?: ReturnType<typeof PACK>) => {
+    const r = await call('compFrames', CODE, scenario, OUT, N1, [7], points, [], false, undefined, shader);
+    expect(r.phase, `${scenario}: ${r.message}`).toBe('ok');
+    return r.frames[0]!.pixels;
+  };
+  const extra = async (shader?: ReturnType<typeof PACK>) => {
+    const [a, b] = [await run('glint', shader), await run('glint plain', shader)];
+    for (const p of a) expect(Math.min(p[0]!, p[1]!, p[2]!)).toBeLessThan(250);
+    // 光影不压高光，底色亮一些：光效加的是线性的量，换回线性再比
+    const linear = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    return a.flatMap((p, i) => [0, 1, 2].map((c) => linear(p[c]!) - linear(b[i]![c]!)));
+  };
+  const usual = await extra();
+  expect(Math.max(...usual)).toBeGreaterThan(0.1);
+  (await extra(PACK())).forEach((v, i) => expect(Math.abs(v - usual[i]!)).toBeLessThan(0.02));
 });
