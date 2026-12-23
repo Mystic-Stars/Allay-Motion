@@ -289,7 +289,7 @@ export function LayersPanel() {
         if ((neighbour.parent ?? null) !== (entry.layer.parent ?? null)) trigger('animSetParent', { layer: entry.layer.id, parent: neighbour.parent ?? null });
         trigger('animMoveLayerRelative', { layer: entry.layer.id, neighbour: neighbour.id, place: target.edge === 'above' ? 'above' : 'below' });
       },
-    });
+    }, { live: true });
   };
 
   const indicator = drag?.target;

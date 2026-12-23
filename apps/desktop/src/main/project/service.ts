@@ -9,14 +9,20 @@ import {
   MAX_RECENTS,
   PROJECT_FORMAT_VERSION,
   ProjectFileSchema,
+  type OpenedProject,
   type ProjectData,
+  type ProjectFile,
+  type ProjectOpenFailure,
   type ProjectOpenResult,
+  type ProjectRecoverResult,
   type ProjectSaveResult,
   type RecentProject,
+  type RecoveryInfo,
 } from '../../shared/project';
 import type { FileGrants } from '../file-grants';
 import type { Logger } from '../logger';
 import { writeJsonAtomic } from '../settings-store';
+import type { RecoveryStore } from './recovery';
 import { z } from 'zod';
 import { UserVideoStore } from '../resources/videos';
 import { SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
@@ -37,6 +43,8 @@ export interface ProjectServiceOptions {
   grants: FileGrants;
   skins?: UserSkinStore;
   videos?: UserVideoStore;
+  /** 崩溃恢复的副本（不给就没有恢复） */
+  recovery?: RecoveryStore;
   log: Logger;
 }
 
@@ -144,12 +152,25 @@ export class ProjectService {
     } catch {
       return { ok: false, error: 'unreadable' };
     }
+    const parsed = this.parse(raw);
+    if (!('file' in parsed)) return parsed;
+    const loaded = await this.fromFile(parsed.file);
+    const name = basename(path, extname(path));
+    const handle = this.register(path);
+    await this.remember(path);
+    return { ok: true, handle, name, ...loaded, data: { ...loaded.data, name: loaded.data.name || name } };
+  }
+
+  private parse(raw: unknown): { file: ProjectFile } | ProjectOpenFailure {
     if (raw && typeof raw === 'object' && typeof (raw as { formatVersion?: unknown }).formatVersion === 'number' && (raw as { formatVersion: number }).formatVersion > PROJECT_FORMAT_VERSION) {
       return { ok: false, error: 'too-new' };
     }
     const parsed = ProjectFileSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false, error: 'invalid' };
-    const file = parsed.data;
+    return parsed.success ? { file: parsed.data } : { ok: false, error: 'invalid' };
+  }
+
+  /** 磁盘上的内容 → 界面用的：本机路径换成这次运行签发的引用，找不到的列出来 */
+  private async fromFile(file: ProjectFile): Promise<Pick<OpenedProject, 'data' | 'missingFiles' | 'missingSkins' | 'missingVideos'>> {
     const params: Record<string, Json> = { ...file.params };
     const missingFiles: string[] = [];
     // files：texture 参数的本机图片。还在的签发新的引用，丢了的回到默认值并提示（1.9）
@@ -180,11 +201,8 @@ export class ProjectService {
         }
       }
     }
-    const name = basename(path, extname(path));
-    const handle = this.register(path);
-    await this.remember(path);
     const data: ProjectData = {
-      name: file.name || name,
+      name: file.name,
       template: file.template,
       params,
       output: file.output,
@@ -195,7 +213,7 @@ export class ProjectService {
       ...(animation ? { animation } : {}),
       ...(file.shader ? { shader: file.shader } : {}),
     };
-    return { ok: true, handle, name, data, missingFiles, missingSkins: await this.missingRefs(data, 'skin'), missingVideos: await this.missingRefs(data, 'video') };
+    return { data, missingFiles, missingSkins: await this.missingRefs(data, 'skin'), missingVideos: await this.missingRefs(data, 'video') };
   }
 
   openRecent(id: string): Promise<ProjectOpenResult> {
@@ -231,52 +249,8 @@ export class ProjectService {
   /** 写到一个路径（来自主进程的保存对话框或已有句柄） */
   saveTo(path: string, data: ProjectData): Promise<ProjectSaveResult> {
     return this.serial(async () => {
-      const params: Record<string, Json> = {};
-      const files: Record<string, string> = {};
-      for (const [key, value] of Object.entries(data.params)) {
-        const m = typeof value === 'string' ? FILE_REF.exec(value) : null;
-        if (!m) {
-          params[key] = value;
-          continue;
-        }
-        // file: 引用换成本机路径；引用无效（不是这次运行签发的）就不存，打开时回到默认值
-        const p = this.opts.grants.resolve(m[1]!);
-        if (p) files[key] = p;
-      }
-      // 图片图层的 file: 引用：文档里存成空，路径记进 animationFiles（引用只在这次运行有效）
-      let animation = data.animation;
-      const animationFiles: Record<string, string> = {};
-      if (animation?.layers.some((l) => l.type === 'image' && typeof l.image === 'string' && l.image.startsWith('file:'))) {
-        animation = structuredClone(animation);
-        for (const l of animation.layers) {
-          if (l.type !== 'image' || typeof l.image !== 'string') continue;
-          const m = FILE_REF.exec(l.image);
-          if (!m) continue;
-          const p = this.opts.grants.resolve(m[1]!);
-          if (p) animationFiles[l.id] = p;
-          l.image = '';
-        }
-      }
-      const file = {
-        formatVersion: PROJECT_FORMAT_VERSION,
-        appVersion: this.opts.appVersion,
-        name: data.name,
-        template: data.template,
-        params,
-        output: data.output,
-        export: data.export,
-        preview: data.preview,
-        ...(data.audio ? { audio: data.audio } : {}),
-        files,
-        resourceHint: data.resourceHint,
-        // 自建动画（docs/animation-editor.md 5.1）：旧工程没有这一项
-        ...(animation ? { animation } : {}),
-        ...(Object.keys(animationFiles).length > 0 ? { animationFiles } : {}),
-        // 光影（2026-12-15）：只记光影包的标识和选项，光影包本身不随工程走
-        ...(data.shader ? { shader: data.shader } : {}),
-      };
       try {
-        await writeJsonAtomic(path, file);
+        await writeJsonAtomic(path, this.toFile(data), { durable: true });
       } catch (error) {
         this.opts.log.warn('project', 'save failed', { error });
         return { ok: false, error: 'not-writable' } as const;
@@ -285,5 +259,86 @@ export class ProjectService {
       await this.remember(path);
       return { ok: true, handle, name: basename(path, extname(path)) } as const;
     });
+  }
+
+  /** 界面交来的内容 → 磁盘上的：file: 引用换成本机路径 */
+  private toFile(data: ProjectData) {
+    const params: Record<string, Json> = {};
+    const files: Record<string, string> = {};
+    for (const [key, value] of Object.entries(data.params)) {
+      const m = typeof value === 'string' ? FILE_REF.exec(value) : null;
+      if (!m) {
+        params[key] = value;
+        continue;
+      }
+      // file: 引用换成本机路径；引用无效（不是这次运行签发的）就不存，打开时回到默认值
+      const p = this.opts.grants.resolve(m[1]!);
+      if (p) files[key] = p;
+    }
+    // 图片图层的 file: 引用：文档里存成空，路径记进 animationFiles（引用只在这次运行有效）
+    let animation = data.animation;
+    const animationFiles: Record<string, string> = {};
+    if (animation?.layers.some((l) => l.type === 'image' && typeof l.image === 'string' && l.image.startsWith('file:'))) {
+      animation = structuredClone(animation);
+      for (const l of animation.layers) {
+        if (l.type !== 'image' || typeof l.image !== 'string') continue;
+        const m = FILE_REF.exec(l.image);
+        if (!m) continue;
+        const p = this.opts.grants.resolve(m[1]!);
+        if (p) animationFiles[l.id] = p;
+        l.image = '';
+      }
+    }
+    return {
+      formatVersion: PROJECT_FORMAT_VERSION,
+      appVersion: this.opts.appVersion,
+      name: data.name,
+      template: data.template,
+      params,
+      output: data.output,
+      export: data.export,
+      preview: data.preview,
+      ...(data.audio ? { audio: data.audio } : {}),
+      files,
+      resourceHint: data.resourceHint,
+      // 自建动画（docs/animation-editor.md 5.1）：旧工程没有这一项
+      ...(animation ? { animation } : {}),
+      ...(Object.keys(animationFiles).length > 0 ? { animationFiles } : {}),
+      // 光影（2026-12-15）：只记光影包的标识和选项，光影包本身不随工程走
+      ...(data.shader ? { shader: data.shader } : {}),
+    };
+  }
+
+  // ---- 崩溃恢复（recovery.ts）----
+
+  async writeRecovery(handle: string | null, data: ProjectData | null): Promise<void> {
+    if (!data) return this.opts.recovery?.clear();
+    await this.opts.recovery?.write(handle ? this.pathOf(handle) : null, this.toFile(data));
+  }
+
+  async recoveryInfo(): Promise<RecoveryInfo | null> {
+    const left = await this.opts.recovery?.readPrevious();
+    if (!left) return null;
+    const parsed = this.parse(left.project);
+    if (!('file' in parsed)) {
+      this.opts.log.warn('recovery', 'previous copy is not a project', { error: parsed.error });
+      return null;
+    }
+    return { name: left.path ? basename(left.path, extname(left.path)) : parsed.file.name, savedAt: left.savedAt };
+  }
+
+  async restoreRecovery(): Promise<ProjectRecoverResult> {
+    const left = await this.opts.recovery?.readPrevious();
+    if (!left) return { ok: false, error: 'missing' };
+    const parsed = this.parse(left.project);
+    if (!('file' in parsed)) return parsed;
+    const loaded = await this.fromFile(parsed.file);
+    // 原文件还在才接着用它；不在了就当没存过，保存时重新选位置
+    const alive = left.path !== null && (await stat(left.path).then((i) => i.isFile(), () => false));
+    return { ok: true, handle: alive ? this.register(left.path!) : null, name: left.path ? basename(left.path, extname(left.path)) : null, ...loaded };
+  }
+
+  async discardRecovery(): Promise<void> {
+    await this.opts.recovery?.discardPrevious();
   }
 }
