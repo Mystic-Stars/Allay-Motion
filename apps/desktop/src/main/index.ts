@@ -1,5 +1,5 @@
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { app, clipboard, dialog, session, shell, BrowserWindow } from 'electron';
 import { broadcastModelChanges, broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
 import { UserVideoStore } from './resources/videos';
@@ -44,6 +44,7 @@ import { CloseGuard } from './close-guard';
 import { RecoveryStore } from './project/recovery';
 import { CodeWindowService } from './code-window';
 import { ExternalEditorService } from './external-editor';
+import { discoverModelTool, ModelToolService } from './model-tool';
 import { startup } from './startup-timing';
 import { UpdateService } from './updates/service';
 
@@ -373,6 +374,31 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     app.on('before-quit', () => externalEditor.close());
+    const modelTool = new ModelToolService({
+      found: discoverModelTool(),
+      dir: join(userData, 'model-tool'),
+      platform: process.platform,
+      log,
+      models,
+      pickProgram: async () => {
+        if (testSwitches.modelToolProgram) return testSwitches.modelToolProgram;
+        const win = mainWindow;
+        if (!win || win.isDestroyed()) return null;
+        const mac = process.platform === 'darwin';
+        const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: mac ? [{ name: 'Applications', extensions: ['app'] }] : process.platform === 'win32' ? [{ name: 'Programs', extensions: ['exe'] }] : [] });
+        const file = r.canceled ? undefined : r.filePaths[0];
+        // macOS 选到的是 .app 文件夹，要启动的是里面同名的程序
+        return file ? (mac && file.endsWith('.app') ? join(file, 'Contents', 'MacOS', basename(file, '.app')) : file) : null;
+      },
+      onChanged: (state) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.modelTool.changed, state);
+      },
+      onEdit: (edit) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.modelTool.edited, edit);
+      },
+      testOrigin: testSwitches.modelToolOrigin,
+    });
+    app.on('before-quit', () => modelTool.close());
     const registrar = createIpcRegistrar({ getMainWindow: () => mainWindow, getCodeWindow: () => codeWindow.registered(), devOrigin, log });
     // 模板列表在注册 IPC 之前准备好：渲染进程第一次 templates.list 就能拿到内置模板
     if (splash) await splash.firstFrame(SPLASH_FIRST_FRAME_WAIT_MS);
@@ -419,6 +445,7 @@ if (!app.requestSingleInstanceLock()) {
       getMainWindow: () => mainWindow,
       codeWindow,
       externalEditor,
+      modelTool,
     });
     // 资源栈：内置层和资源包先打开，原版层在后台离线探测（3.4），结果经 resources:changed 推给渲染进程
     void resources.init();

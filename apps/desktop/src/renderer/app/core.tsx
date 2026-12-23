@@ -33,6 +33,8 @@ import { AboutPage, AppearancePage, AssetsPage, ExportPage, FoldersPage, General
 import { ShortcutsPage } from '../features/settings/ShortcutsPage';
 import { UpdatesPage } from '../features/updates/UpdatesPage';
 import { ConnectionsPage } from '../features/dev/ConnectionsPage';
+import { ModelToolPage } from '../features/models/ModelToolPanel';
+import { startModelTool } from '../features/models/modelTool';
 import { DEV_MODE_COMMANDS, DevModeMenuItem, effectiveModuleSwitches, startDevMode } from '../features/dev/devMode';
 import { DevSettingsPage, setAvailableModules } from '../features/dev/DevSettingsPage';
 import { ANIMATION_COMMANDS, ANIMATION_MENU_ITEMS, startAnimationWorkspace } from '../features/animation/workspace';
@@ -40,6 +42,7 @@ import { COVER_COMMANDS, COVER_MENU_ITEMS } from '../features/cover/commands';
 import {
   ArrowSquareIn,
   Checkerboard,
+  Cube,
   Code,
   CircleHalf,
   ClockCounterClockwise,
@@ -261,6 +264,8 @@ export function registerCore(): void {
   void window.allay?.host.services().then((services) => {
     if (services.length > 0) registerSettingsPage({ id: 'connections', titleKey: 'connections.title', icon: PlugsConnected, order: 57, component: ConnectionsPage });
   }).catch(() => undefined);
+  // 外部建模软件（docs/model-editor.md 第 6 节）：这次构建没有带就没有这一页，也没有右键里的那一项
+  void startModelTool().then((found) => found && registerSettingsPage({ id: 'modelTool', titleKey: 'anim.modelTool.title', icon: Cube, order: 25, component: ModelToolPage })).catch(() => undefined);
   // 模板开发模式的热重载（H9）与主进程到界面的命令通道（H11）
   hotReloader.start();
   installHostCommands();
