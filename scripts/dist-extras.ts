@@ -81,8 +81,10 @@ export const PROJECT_LICENSE = [
 ].join('\n');
 
 export function noticesText(file: ThirdPartyFile, target: NoticesTarget = 'win32-x64'): string {
+  // 带平台后缀的包（koffi 的原生模块）只进那个平台的安装包
+  const entries = file.entries.filter((e) => target === 'win32-x64' || !e.name.endsWith('-win32-x64'));
   return renderNotices(
-    file,
+    { ...file, entries },
     `${brandMessages.en.name} / ${brandMessages['zh-CN'].name}\n\n${brandMessages['zh-CN'].disclaimer}\n\n${PROJECT_LICENSE}\n\n${brandMessages.en.licenseScope}\n\n${brandMessages['zh-CN'].licenseScope}`,
     target,
   );
