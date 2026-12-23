@@ -138,13 +138,13 @@ export function TopBar() {
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   return (
-    <header data-testid="topbar" className="app-drag relative flex h-topbar shrink-0 items-center bg-background">
+    <header data-testid="topbar" className="app-drag relative grid h-topbar shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center bg-background">
       {/*
        * 左右两组平分剩余宽度，工程名因此落在窗口正中；窗口变窄时两组不小于自己的内容，工程名让到空出来的地方并截断，不会叠在按钮上。
        * 系统窗口按钮（title bar overlay）占用的宽度算在组里：Windows 在右边；macOS 的红绿灯在左边（titlebar-area-x），
        * Windows 上 titlebar-area-x 是 0，左边距就是原来的 8px
        */}
-      <div className="flex h-full min-w-max flex-1 basis-0 items-center gap-1" style={{ paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)' }}>
+      <div className="flex h-full items-center gap-1" style={{ paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)' }}>
         <div className="relative flex items-center gap-2 pr-3">
           <AllayHead size={22} className="app-no-drag" onClick={() => undefined} label={t('brand.name')} />
           <span className="text-[13px] font-semibold whitespace-nowrap">{t('brand.wordmark')}</span>
@@ -170,7 +170,7 @@ export function TopBar() {
       </div>
 
       <div
-        className="flex h-full min-w-max flex-1 basis-0 items-center justify-end gap-1"
+        className="flex h-full items-center justify-end gap-1"
         style={{ paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 6px)' }}
       >
         <ResourceButton />

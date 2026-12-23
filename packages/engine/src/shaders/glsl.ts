@@ -464,7 +464,7 @@ function splitCommas(text: string): string[] {
 const DEFAULT_TYPE = /^(?:(?:bool|u?int|float)|[iub]?vec[234]|mat2)$/;
 /** 求值器只有浮点数。整数相除、位运算这些结果会不同的写法不猜，交给调用方报出来 */
 function constantValue(expr: string, type: string, env: ExpressionEnv, ints: ReadonlySet<string>): ExpressionValue {
-  let text = expr.trim();
+  const text = expr.trim();
   const size = type === 'mat2' ? 4 : Number(/[234]$/.exec(type)?.[0] ?? 1);
   // 最外面的构造函数去掉，逐个分量求值
   const ctor = /^([iub]?vec[234]|mat2|float|u?int|bool)\s*\(([\s\S]*)\)$/.exec(text);
@@ -473,7 +473,7 @@ function constantValue(expr: string, type: string, env: ExpressionEnv, ints: Rea
     let depth = 1;
     const inner = ctor[2]!;
     for (const c of inner) { if (c === '(') depth++; else if (c === ')' && --depth === 0) break; }
-    if (depth) { parts = splitCommas(inner); text = inner; }
+    if (depth) parts = splitCommas(inner);
   }
   const values = parts.flatMap((part) => {
     const real = (token: string) => /^(?:\d*\.\d*(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+|\d+\.?\d*(?:[eE][+-]?\d+)?[fF])[fF]?$/.test(token) || (/^[A-Za-z_]/.test(token) && Object.hasOwn(env, token) && !ints.has(token));
@@ -500,7 +500,7 @@ export function uniformDefaults(source: string, report?: (message: string) => vo
   const out: Record<string, number[]> = Object.create(null) as Record<string, number[]>;
   let code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '').replace(/^\s*#.*$/gm, '');
   // 只看全局声明
-  for (let next = code; ; code = next) { next = code.replace(/\{[^{}]*\}/g, ';'); if (next === code) break; }
+  while (/\{[^{}]*\}/.test(code)) code = code.replace(/\{[^{}]*\}/g, ';');
   const env: ExpressionEnv = Object.create(null) as ExpressionEnv;
   const ints = new Set<string>();
   for (const m of code.matchAll(/\b(const|uniform)\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]*=[^;]*)/g)) {
@@ -1344,15 +1344,17 @@ class Typer {
     node.ty = ty;
   }
   /**
-   * case 以 discard 收尾时补上 break。GLSL 不需要它，但 ANGLE 译成 HLSL 后编译器会报“case 没有 break”，
-   * 而且到第一次绘制才报，整个 WebGL 上下文随之丢失。
+   * case 以 discard 收尾时换成一定成立的条件 discard，再补 break。GLSL 不需要，但 ANGLE 译成 HLSL 后编译器会报“case 没有 break”，
+   * 而且到第一次绘制才报，整个 WebGL 上下文随之丢失。discard 不带条件时，ANGLE 会把后面的 break 当成走不到的代码删掉。
    */
   private endCase(from: number): void {
     const next = this.peek()?.v;
     if (next !== 'case' && next !== 'default' && next !== '}') return;
     const block = this.t[from]?.v === '{';
     const end = this.pos - (block ? 2 : 1);
-    if (this.t[end]?.v === ';' && this.t[end - 1]?.v === 'discard' && (block || end - 1 === from)) this.edits.push({ kind: 'suf', at: end, text: ' break;' });
+    if (this.t[end]?.v === ';' && this.t[end - 1]?.v === 'discard' && (block || end - 1 === from)) {
+      this.edits.push({ kind: 'pre', at: end - 1, text: 'if (gl_FragCoord.x > -1.0) ' }, { kind: 'suf', at: end, text: ' break;' });
+    }
   }
   /**
    * 向量构造的几个参数整数、浮点混用时统一成分量的类型。同一个程序里既有 ivec2(float, int) 又有 ivec2(int, float) 时，
