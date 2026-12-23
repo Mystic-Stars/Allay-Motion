@@ -250,9 +250,16 @@ export interface ResourceState {
   hasAssets: boolean;
 }
 
+/**
+ * 资源包加不进来的原因，界面各说一句话：
+ * damaged 文件损坏或不是 zip；unsafe-path 有不安全的路径；too-many 文件太多；too-large 解压后太大；
+ * shader-pack 是光影包；not-pack 里面不是资源包；unsupported 不是 zip 也不是文件夹；unreadable 读不了
+ */
+export type AddPackError = 'damaged' | 'unsafe-path' | 'too-many' | 'too-large' | 'shader-pack' | 'not-pack' | 'unsupported' | 'unreadable';
+
 export type AddPackResult =
   | { ok: true; id: string; warnings: string[] }
-  | { ok: false; error: 'rejected' | 'unsupported' | 'unreadable'; detail?: string }
+  | { ok: false; error: AddPackError; detail?: string }
   | { canceled: true };
 
 export type ChooseGameDirResult = { ok: true } | { ok: false; error: 'no-release' } | { canceled: true };

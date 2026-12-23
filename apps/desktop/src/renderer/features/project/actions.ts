@@ -2,16 +2,18 @@
 import { compareVersionStrings, diffFromDefaults, type ParamDef, type ParamValue } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { DOC_PARAM } from '../../../shared/animation/schema';
-import type { ProjectData, ProjectOpenResult } from '../../../shared/project';
+import type { ProjectData, ProjectOpenResult, ProjectRecoverResult } from '../../../shared/project';
 import { notify } from '../../stores/noticeStore';
-import { clearHistory, isDirty, useProjectStore } from '../../stores/projectStore';
+import { clearHistory, useProjectStore } from '../../stores/projectStore';
 import { useResourceStore } from '../../stores/resourceStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
 import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
 import { sourceFromDoc } from '../animation/source';
 import { previewEngine } from '../preview/previewEngine';
-import { askConfirm } from './confirm';
+import { askChoice } from './confirm';
+import { flushRecovery } from './recovery';
+import { hasUnsavedWork } from './unsaved';
 import { joinNotices, openedShaderNotices } from '../shaders/state';
 
 const t = (key: string, vars?: Record<string, unknown>) => i18next.t(key, vars ?? {});
@@ -44,10 +46,24 @@ export function projectData(): ProjectData | null {
   };
 }
 
-/** 有未保存的改动时先问一句；返回 false 表示用户取消 */
+/**
+ * 当前工程要被换掉、或窗口要关之前：有没保存的改动时问“保存 / 不保存 / 取消”。
+ * 返回 false 就不能继续——用户取消了，或者没存成（写不进去、在保存对话框里点了取消、保存期间又改过）
+ */
 export async function confirmDiscard(): Promise<boolean> {
-  if (!isDirty(useProjectStore.getState())) return true;
-  return askConfirm({ title: t('project.unsaved.title'), body: t('project.unsaved.body'), confirm: t('project.unsaved.discard') });
+  const s = useProjectStore.getState();
+  if (!hasUnsavedWork(s)) return true;
+  const answer = await askChoice({
+    title: t('project.unsaved.title'),
+    body: t('project.unsaved.body', { name: s.name ?? t('project.untitled') }),
+    choices: [
+      { id: 'discard', label: t('project.unsaved.discard'), variant: 'secondary', testId: 'confirm-discard', aside: true },
+      { id: 'save', label: t('project.save'), testId: 'confirm-save' },
+    ],
+  });
+  if (answer === 'discard') return true;
+  if (answer !== 'save') return false;
+  return (await saveProject())?.current ?? false;
 }
 
 export async function newProject(): Promise<void> {
@@ -62,7 +78,7 @@ export async function newProject(): Promise<void> {
   previewEngine.retry();
 }
 
-async function applyOpened(result: ProjectOpenResult): Promise<boolean> {
+async function applyOpened(result: ProjectOpenResult | ProjectRecoverResult, recovered = false): Promise<boolean> {
   if (result.canceled) return false;
   if (!result.ok) {
     notify('error', t(`project.errors.${result.error}`));
@@ -97,6 +113,7 @@ async function applyOpened(result: ProjectOpenResult): Promise<boolean> {
     handle: result.handle,
     locale: i18next.language,
     shader: data.shader,
+    unsaved: recovered,
   });
   clearHistory();
   useUiStore.getState().setEditor({ background: data.preview.background, ...(!data.animation ? { spatialAudio: data.audio?.spatial ?? false } : {}) });
@@ -135,6 +152,14 @@ export async function openProject(): Promise<boolean> {
 export async function openAssociatedProject(token: string): Promise<boolean> {
   if (!(await confirmDiscard())) return false;
   return applyOpened(await window.allay.project.openRequested(token));
+}
+
+/** 上次没有正常退出时留下的工程：读出来当成没保存的工程装上；成功之后才删那份副本 */
+export async function restoreRecovery(): Promise<boolean> {
+  if (!(await applyOpened(await window.allay.project.restoreRecovery(), true))) return false;
+  await flushRecovery();
+  await window.allay.project.discardRecovery();
+  return true;
 }
 
 export async function openRecent(id: string): Promise<boolean> {

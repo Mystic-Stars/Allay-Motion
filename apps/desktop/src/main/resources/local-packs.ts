@@ -12,6 +12,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parsePackFormatRange, parsePackMeta, type PackFormatRange } from '@allay/assets';
 import type { CandidateEnv } from './vanilla';
+import { inspectPack } from './pack-contents';
 import { openZip } from './zip';
 
 export type LauncherKind = 'official' | 'isolated' | 'prism' | 'curseforge' | 'modrinth';
@@ -85,7 +86,11 @@ export async function listPacksIn(dir: string): Promise<LocalPackInfo[]> {
       try {
         const zip = await openZip(path);
         try {
-          const bytes = zip.has('pack.mcmeta') ? await zip.read('pack.mcmeta') : null;
+          const contents = inspectPack(zip);
+          // 光影包、别的 zip 不是资源包，不列出
+          if (contents.kind !== 'pack') continue;
+          const metaPath = `${contents.root}pack.mcmeta`;
+          const bytes = zip.has(metaPath) ? await zip.read(metaPath) : null;
           if (bytes && bytes.byteLength <= 65_536) meta = new TextDecoder().decode(bytes);
         } finally {
           zip.close();

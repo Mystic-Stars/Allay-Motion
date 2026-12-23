@@ -143,6 +143,8 @@ describe('自动更新：首选源回退', () => {
       log: { file: null, debug: noop, info: noop, warn: noop, error: noop },
       onChanged: noop,
       quit: noop,
+      confirmQuit: () => Promise.resolve(true),
+      quitAbandoned: noop,
       openPath: () => Promise.resolve(''),
       tempDir: 'unused',
       fallbackTempDir: null,

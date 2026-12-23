@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -153,11 +153,32 @@ describe('ResourceService', () => {
     const before = svc.state().stamp;
     const evil = join(dir, 'evil.zip');
     writeZip(evil, [{ name: '../escape.txt', data: 'x' }, { name: tex('stone'), data: solidPng('#ff00ff') }]);
-    expect(await svc.addPackFromPath(evil)).toMatchObject({ ok: false, error: 'rejected' });
+    expect(await svc.addPackFromPath(evil)).toMatchObject({ ok: false, error: 'unsafe-path' });
     expect(existsSync(join(dir, 'escape.txt'))).toBe(false);
     expect(readdirSync(join(userData, 'packs')).filter((f) => !f.startsWith('.'))).toEqual([]);
     expect(svc.state().stamp).toBe(before);
     expect(await svc.addPackFromPath(join(dir, 'nope.txt'))).toMatchObject({ ok: false });
+    svc.close();
+  });
+
+  it('T-AST-8 加不进来的各说各的原因，资源栈不变；多套一层的照样加进来', async () => {
+    const { svc } = await makeService();
+    const before = svc.state().stamp;
+    const shader = join(dir, 'shader.zip');
+    writeZip(shader, [{ name: 'shaders/final.fsh', data: 'x' }]);
+    const broken = join(dir, 'broken.zip');
+    writeFileSync(broken, 'not a zip');
+    const rar = join(dir, 'pack.rar');
+    writeFileSync(rar, 'Rar!');
+    const other = join(dir, 'photos');
+    writeFiles(other, { 'a.txt': 'x' });
+    for (const [path, error] of [[shader, 'shader-pack'], [broken, 'damaged'], [rar, 'unsupported'], [other, 'not-pack']] as const) expect(await svc.addPackFromPath(path)).toMatchObject({ ok: false, error });
+    expect(svc.state().stamp).toBe(before);
+    const nested = join(dir, 'nested.zip');
+    writeZip(nested, [{ name: 'My Pack/pack.mcmeta', data: packMcmeta('inner') }, { name: `My Pack/${tex('stone')}`, data: solidPng('#0000ff') }]);
+    expect(await svc.addPackFromPath(nested)).toMatchObject({ ok: true });
+    expect(svc.state().layers.at(-1)).toMatchObject({ name: 'nested', description: 'inner' });
+    expect(Buffer.from((await svc.readTexture(STONE))!.png).equals(Buffer.from(solidPng('#0000ff')))).toBe(true);
     svc.close();
   });
 
