@@ -114,10 +114,8 @@
     "background": "背景",
     "backgrounds": {
       "checker": "棋盘格",
-      "sample": "示例素材",
       "solid": "纯色"
     },
-    "sampleUnavailable": "示例素材背景暂不可用：内置的两张示意图还没有。先用棋盘格或纯色。",
     "solidColor": "背景颜色",
     "guides": "安全框参考线",
     "zoom": "缩放",
@@ -1098,7 +1096,7 @@
     },
     "duration": {
       "title": "设置“{{name}}”的时长",
-      "body": "可以填 {{min}}–{{max}} 秒，会吸附到最近的一帧。",
+      "body": "可以填 {{size}} 秒，会吸附到最近的一帧。",
       "seconds": "时长（秒）",
       "preview": "{{seconds}} 秒，{{frames}} 帧",
       "invalid": "请输入一个数字",
