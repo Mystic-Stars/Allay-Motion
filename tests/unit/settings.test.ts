@@ -122,6 +122,20 @@ describe('设置读写（1.9）', () => {
     expect(s.window).toBeUndefined();
   });
 
+  it('T-ANIM-93 时间轴高度：记下来、重启后还在；旧设置里没有或写坏了用缺省', async () => {
+    const file = join(dir, 'settings.json');
+    const store = new SettingsStore(file, log);
+    expect((await store.load()).ui.layout.timeline).toBe(280);
+    await store.updateUi({ layout: { timeline: 420 } });
+    await store.flush();
+    expect((await new SettingsStore(file, log).load()).ui.layout.timeline).toBe(420);
+    for (const timeline of [undefined, 'tall', -3]) {
+      writeFileSync(file, JSON.stringify({ formatVersion: 1, ui: { layout: { left: { size: 300, collapsed: true }, timeline } } }));
+      const { layout } = (await new SettingsStore(file, log).load()).ui;
+      expect([layout.timeline, layout.left.size]).toEqual([280, 300]);
+    }
+  });
+
   it('writeJsonAtomic 覆盖已有文件', async () => {
     const file = join(dir, 'x.json');
     await writeJsonAtomic(file, { a: 1 });
