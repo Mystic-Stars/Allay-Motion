@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
 
 // 右键玩家改皮肤（docs/model-editor.md 3，T-MDL-22 至 T-MDL-24）。没有原版素材：从灰色的空白皮肤开始画
 
@@ -68,9 +68,7 @@ test('T-MDL-22 T-MDL-23 T-MDL-24 右键玩家，在身上画，实时看到；�
   await page.mouse.up();
   await expect.poll(() => magenta(page)).toBeGreaterThan(1);
   const first = await magenta(page);
-  // 实时看到：预览画布上那一点变成洋红
-  const shot = async () => page.screenshot({ path: process.env.ALLAY_SKIN_SHOT || undefined });
-  await shot();
+  if (process.env.ALLAY_SKIN_SHOT) await archiveShot(page, process.env.ALLAY_SKIN_SHOT);
   await page.mouse.move(...at(-400, -60));
   await page.mouse.down();
   await page.mouse.up();
