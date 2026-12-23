@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { RecentProject } from '../../../shared/project';
 import { trigger } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
+import { useResourceStore } from '../../stores/resourceStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
 import { DEFAULT_TEMPLATE_ID } from '../../templates/catalog';
@@ -24,9 +25,14 @@ import { recentDate } from './recent-date';
 // 盖在编辑器上面（顶栏照常可用），打开它不动当前工程：点了具体的卡片、有没保存的改动时才问。
 // 工程一换（新建、打开、双击文件、恢复、装好一个模板）这一页就自己关掉，各处不用分别处理。
 
+/** 没有原版素材和资源包时播这个：它缺贴图时自己画冰面，别的多半是一片占位格 */
+const TEXTURELESS_TEMPLATE_ID = 'allay.builtin.ice-shatter';
+
 /** 模板卡片的画面：默认模板的悬停预览，和模板库卡片里播的是同一份 */
 function TemplateArt() {
-  const entry = useTemplateStore((s) => s.entries.findLast((e) => e.id === DEFAULT_TEMPLATE_ID) ?? s.entries.find((e) => !e.baseMissing));
+  // 素材状态还没到时先不挑，免得刚播起来又换掉
+  const id = useResourceStore((s) => (!s.state || (s.state.detecting && !s.state.hasAssets) ? null : s.state.hasAssets ? DEFAULT_TEMPLATE_ID : TEXTURELESS_TEMPLATE_ID));
+  const entry = useTemplateStore((s) => (id === null ? undefined : (s.entries.findLast((e) => e.id === id) ?? s.entries.find((e) => !e.baseMissing))));
   const key = entry ? coverKey(entry.id, entry.version) : null;
   const hover = useCoverStore((s) => (s.hover?.key === key ? s.hover : null));
   const cover = useCoverStore((s) => (key ? s.covers[key]?.url : undefined));
