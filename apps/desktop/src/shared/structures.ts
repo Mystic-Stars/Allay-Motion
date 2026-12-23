@@ -31,6 +31,8 @@ export interface UserStructureInfo {
   unknown?: number;
   importedAt: string;
   inventory?: StructureInventory;
+  /** 外部客户端写的：draft 还没存进工程、模板或预设，没用上就会清掉；kept 留着 */
+  client?: 'draft' | 'kept';
 }
 
 export interface StructureList {
@@ -64,6 +66,8 @@ export const SaveStructureRequestSchema = z
   .strictObject({
     name: StructureNameSchema,
     replaces: UserStructureIdSchema.optional(),
+    /** 外部客户端写的，先记成草稿 */
+    draft: z.literal(true).optional(),
     inventory: StructureInventorySchema.optional(),
     size: z.tuple([axis, axis, axis]),
     palette: z.array(z.string().min(1).max(4096)).min(1).max(MAX_STRUCTURE_PALETTE),

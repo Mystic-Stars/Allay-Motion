@@ -22,6 +22,7 @@ import { easeEval } from './easeEval';
 import { confirmDiscard } from '../project/actions';
 import { askConfirm } from '../project/confirm';
 import { keepModels } from '../models/clientModels';
+import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
@@ -554,6 +555,7 @@ export async function editTemplateAnimation(ref: { id: string; version: string }
 export async function updateOriginTemplate(): Promise<boolean> {
   const cur = currentAnimation();
   if (!cur?.origin || cur.issues.length > 0) return false;
+  keepStructures();
   const r = await window.allay.templates.updateFromAnimation({ id: cur.origin.id, version: cur.origin.version, text: cur.text });
   if (!r.ok) {
     notify('error', t('anim.errors.convert', { reason: r.detail ?? r.error }));
@@ -570,6 +572,7 @@ export async function convertToTemplate(): Promise<{ id: string; version: string
   const cur = currentAnimation();
   if (!cur || cur.issues.length > 0) return null;
   keepModels();
+  keepStructures();
   const r = await window.allay.templates.createFromAnimation({ text: cur.text });
   if (!r.ok) {
     notify('error', t('anim.errors.convert', { reason: r.detail ?? r.error }));

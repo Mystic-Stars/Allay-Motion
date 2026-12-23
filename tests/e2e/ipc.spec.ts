@@ -329,6 +329,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   'structures.importDropped': [[], [null], ['C:\\x.nbt'], [{ path: 'C:\\x.nbt', name: 'x.nbt' }]],
   'structures.remove': [[], ['minecraft:igloo/top'], ['user:../../x'], [42]],
   'structures.rename': [[], ['user:0123456789abcdef0123456789abcdef'], ['user:0123456789abcdef0123456789abcdef', ''], ['user:0123456789abcdef0123456789abcdef', 'x'.repeat(300)], ['../x', 'y']],
+  'structures.keep': [[], [[]], [['../x']], ['user:0123456789abcdef0123456789abcdef']],
+  'structures.removeDrafts': [[], [[]], [['../x']], [['minecraft:igloo/top']], ['user:0123456789abcdef0123456789abcdef']],
   'structures.export': [[], ['user:0123456789abcdef0123456789abcdef'], ['user:0123456789abcdef0123456789abcdef', 'nbt'], ['user:0123456789abcdef0123456789abcdef', 'C:\\x.schem'], ['../x', 'schem']],
   'structures.save': [[], [null], [{}], [{ name: 'x', path: 'C:\\x.nbt' }]],
   'videos.import': [[1], ['C:\\x.mp4']],
