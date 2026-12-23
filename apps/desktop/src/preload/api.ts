@@ -1,5 +1,6 @@
 import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
 import type { ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
+import type { ImportModelResult, UserModelInfo } from '../shared/models';
 import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
 import type { AnimationFileChange, CodeEditorKind, CodeWindowDown, CodeWindowUp, EditorInfo, OpenExternalResult } from '../shared/code-window';
 import type {
@@ -325,6 +326,17 @@ export interface AllayApi {
     readDefault(model: SkinValue['model']): Promise<Uint8Array | null>;
     remove(id: string): Promise<boolean>;
     rename(id: string, name: string): Promise<UserSkinInfo | null>;
+    onChanged(callback: (ids: [string]) => void): () => void;
+  };
+  /** 桌面版提供模型库（docs/model-editor.md）；官网没有 */
+  models?: {
+    import(): Promise<ImportModelResult>;
+    /** 用另一份文件换掉内容，ID 不变 */
+    replace(id: string): Promise<ImportModelResult>;
+    list(): Promise<UserModelInfo[]>;
+    read(id: string): Promise<Uint8Array | null>;
+    remove(id: string): Promise<boolean>;
+    rename(id: string, name: string): Promise<UserModelInfo | null>;
     onChanged(callback: (ids: [string]) => void): () => void;
   };
   /** 用户导入的字体（复制在应用数据目录里，按内容哈希登记） */

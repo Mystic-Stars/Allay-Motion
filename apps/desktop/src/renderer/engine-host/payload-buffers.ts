@@ -16,6 +16,7 @@ export function payloadBuffers(payload: ResourcePayload): ArrayBuffer[] {
     const blocks = (payload.data as { blocks?: unknown } | null)?.blocks;
     if (ArrayBuffer.isView(blocks)) views.push(blocks);
   }
+  else if (payload.kind === 'model') for (const image of payload.images) views.push(image.data);
   // 'sound'（音效变体表）是普通对象，没有可转移的缓冲
   const set = new Set<ArrayBuffer>();
   for (const v of views) if (v.buffer instanceof ArrayBuffer) set.add(v.buffer);
@@ -23,8 +24,8 @@ export function payloadBuffers(payload: ResourcePayload): ArrayBuffer[] {
 }
 
 /**
- * 交给引擎前的副本。有缓冲要零拷贝转移的载荷（贴图、字形表、结构）必须复制，转移后缓存里那份就不能用了；
- * 没有可转移缓冲的（内嵌字体的矢量字体集、音效变体表、模型）postMessage 本来就会复制一份，
+ * 交给引擎前的副本。有缓冲要零拷贝转移的载荷（贴图、字形表、结构、用户的模型）必须复制，转移后缓存里那份就不能用了；
+ * 没有可转移缓冲的（内嵌字体的矢量字体集、音效变体表、物品模型）postMessage 本来就会复制一份，
  * 这里再 structuredClone 一次纯属浪费：embedded:sans 有 5 MB，每个新引擎 Worker 都要多花约 200 ms 主线程（T-PERF-2）
  */
 export function copyForTransfer(payload: ResourcePayload): ResourcePayload {

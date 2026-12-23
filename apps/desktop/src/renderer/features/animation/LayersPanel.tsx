@@ -8,7 +8,7 @@ import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent
 import { ScrollArea } from '@allay/ui/components/misc';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { BezierCurve, CastleTurret, Crosshair, CubeFocus, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
+import { BezierCurve, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
@@ -26,7 +26,7 @@ import { canParent } from './parenting';
 import { currentAnimation } from './source';
 import { PickWhip } from './PickWhip';
 
-export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, light: Lightbulb, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
+export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, light: Lightbulb, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
 export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : LAYER_ICONS[layer.type]);
 
