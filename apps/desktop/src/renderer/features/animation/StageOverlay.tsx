@@ -56,7 +56,9 @@ function useFrameBox(host: React.RefObject<HTMLDivElement | null>): Box | null {
     const ro = new ResizeObserver(measure);
     ro.observe(section);
     ro.observe(frame);
+    // 画面大小不变、只是左边的留白变了时，画面自己不触发，靠外面这层（内容区变窄）
     const scroller = frame.parentElement;
+    if (scroller) ro.observe(scroller);
     scroller?.addEventListener('scroll', measure);
     return () => {
       ro.disconnect();
