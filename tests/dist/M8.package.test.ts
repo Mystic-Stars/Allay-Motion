@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, normalize } from 'node:path';
+import { extractFile, listPackage } from '@electron/asar';
 import { describe, expect, it } from 'vitest';
 import { brandMessages } from '../../packages/ui/src/brand/messages';
 import { FFMPEG_MACOS } from '../../scripts/ffmpeg-build';
@@ -72,6 +73,18 @@ describe.runIf(IS_WIN)('M8 安装包的内容', () => {
   it('只带运行时需要的东西：没有源码映射、没有测试夹具、没有 node_modules', () => {
     const files = installerFiles();
     expect(files.filter((f) => /\.map$|node_modules|tests\/fixtures|\.ts$/.test(f))).toEqual([]);
+  });
+
+  it('T-DIST-1 字体只带 woff2；Chromium 的语言包只有中英文', () => {
+    const files = listPackage(join(UNPACKED, 'resources', 'app.asar'), { isPack: false }).map((f) => f.replace(/\\/g, '/'));
+    expect(files.filter((f) => f.endsWith('.woff'))).toEqual([]);
+    // 样式表里用到的 woff2 一个不少
+    const css = files.filter((f) => /^\/out\/renderer\/assets\/.*\.css$/.test(f)).map((f) => extractFile(join(UNPACKED, 'resources', 'app.asar'), normalize(f.slice(1))).toString('utf8'));
+    const used = new Set(css.flatMap((text) => [...text.matchAll(/url\(["']?([^"')]+\.woff2)/g)].map((m) => basename(m[1]!))));
+    expect(used.size).toBeGreaterThan(100);
+    const have = new Set(files.map((f) => basename(f)));
+    expect([...used].filter((f) => !have.has(f))).toEqual([]);
+    expect(readdirSync(join(UNPACKED, 'locales')).sort()).toEqual(['en-US.pak', 'zh-CN.pak', 'zh-TW.pak']);
   });
 
   it('安装包的大小记一笔（不设上限）', () => {
