@@ -4,6 +4,13 @@ import { inspectShaderPack, prepare, resolveLayer } from '../../packages/engine/
 import { shaderIssueOf } from '../../packages/template-sdk/src';
 import { bufferSize } from '../../packages/engine/src/shaders/targets';
 import { shaderFixture } from '../fixtures/shader-pack';
+import { createGlintMaterial } from '../../packages/engine/src/glint';
+import { markLayer, splitScene } from '../../packages/engine/src/shaders/scene';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import type { SetupContext } from '../../packages/template-sdk/src';
+
+const THREE = (await import(pathToFileURL(createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve('three')).href)) as SetupContext['THREE'];
 
 describe('T-ENG-SHADER-4 世界通道规划和资源释放', () => {
   it('主世界覆盖同名程序，透传目标编号、常量与选项，按数字排序', () => {
@@ -22,6 +29,15 @@ describe('T-ENG-SHADER-4 世界通道规划和资源释放', () => {
     expect(resolveLayer('terrain', pack.programs)?.targets).toEqual([0, 10]);
     expect(resolveLayer('overlay', pack.programs)).toBeUndefined();
     expect(bufferSize('0.5 128', 1920, 1080)).toEqual([960, 128]);
+  });
+  it('附魔光效不交给包画，留到光影画完再叠', () => {
+    const scene = new THREE.Scene();
+    const item = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    const glint = new THREE.Mesh(item.geometry, createGlintMaterial(new THREE.Texture(), null, 'item'));
+    scene.add(markLayer(new THREE.Group().add(item, glint), 'hand', 'minecraft:netherite_sword'));
+    const { world, overlay } = splitScene(scene, new THREE.PerspectiveCamera());
+    expect(world.map((draw) => draw.mesh)).toEqual([item]);
+    expect(overlay).toEqual([glint]);
   });
   it('显存先记账，分配失败时也释放先前建立的全部资源且只释放一次', () => {
     const remove = vi.fn();

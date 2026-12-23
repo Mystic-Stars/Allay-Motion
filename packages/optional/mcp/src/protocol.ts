@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { animationTools, callTool, isTool, MAX_DOCUMENT_MESSAGE, MAX_MESSAGE, toolOf } from './animation';
 
 export const VERSION = '2025-11-25';
+/** 写模板用的工具：只在开发模式打开时提供，关着时不列出，按未知工具处理 */
 const TOOL = {
   name: 'get_template_api',
   description: 'Read public SDK member names and easing names only.',
@@ -27,7 +28,7 @@ function error(id: string | number | null, code: number, message: string) {
   return { jsonrpc: '2.0', id, error: { code, message } };
 }
 
-export function createSession(read: LocalServiceHost['sdkMetadata'], connected: () => void = () => undefined, animation?: LocalServiceHost['animation']) {
+export function createSession(read: LocalServiceHost['sdkMetadata'], connected: () => void = () => undefined, animation?: LocalServiceHost['animation'], templateDev: LocalServiceHost['templateDev'] = () => false) {
   let phase: 'new' | 'initializing' | 'ready' = 'new';
   const receive = async (line: string) => {
     let raw: unknown;
@@ -55,7 +56,7 @@ export function createSession(read: LocalServiceHost['sdkMetadata'], connected: 
       return result({ protocolVersion: VERSION, capabilities: { tools: {} }, serverInfo: { name: 'local-sdk', version: '0.1.0' } });
     }
     if (phase !== 'ready') return error(id, -32002, 'Server not initialized');
-    if (method === 'tools/list') return Options.optional().safeParse(params).success ? result({ tools: animation ? [TOOL, ...animationTools] : [TOOL] }) : invalid();
+    if (method === 'tools/list') return Options.optional().safeParse(params).success ? result({ tools: [...(templateDev() ? [TOOL] : []), ...(animation ? animationTools : [])] }) : invalid();
     if (method !== 'tools/call') return error(id, -32601, 'Method not found');
     const call = Call.safeParse(params);
     if (!call.success) return invalid();
@@ -66,7 +67,7 @@ export function createSession(read: LocalServiceHost['sdkMetadata'], connected: 
         if (!isTool(name) || !animation) return invalid();
         return result(await callTool(name, args, animation));
       }
-      if (!Empty.safeParse(args).success) return invalid();
+      if (!templateDev() || !Empty.safeParse(args).success) return invalid();
       const data = Metadata.parse(await read());
       return result({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data });
     } catch {
