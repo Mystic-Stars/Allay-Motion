@@ -11,7 +11,7 @@ import { writeJsonAtomic } from '../settings-store';
 const SkinFileSchema = z.strictObject({ formatVersion: z.literal(1), skin: UserSkinInfoSchema });
 
 /** 限制实际读取量，包括打开后源文件变大的情况。 */
-async function readBounded(path: string, limit: number): Promise<Buffer | null> {
+export async function readBounded(path: string, limit: number): Promise<Buffer | null> {
   const file = await open(path, 'r');
   try {
     const stat = await file.stat();

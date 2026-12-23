@@ -54,6 +54,7 @@ import { PaintSession } from './paint';
 import { createEntityHandle } from './entity';
 import { createHeadItemObject, createHeldItemObject } from './held-item-object';
 import { createPlayerHandle } from './player-model';
+import { createModelHandle } from './model-object';
 import { createStructureBuilder, createStructureHandle } from './structures';
 import { describeThrown, diagnosticFromError } from './diagnostics';
 import { ease, math, segment } from './ease';
@@ -646,6 +647,7 @@ export class Engine implements EngineApi {
         animation: (texture) => textureAnimation(texture),
         buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
         structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
+        model: ((id: string, opts?: { optional?: boolean }) => createModelHandle(resources, id, opts?.optional === true, warn, (t) => owned.push(t))) as SetupContext['resources']['model'],
         player: ((skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => createPlayerHandle(
             resources,
             skin,
