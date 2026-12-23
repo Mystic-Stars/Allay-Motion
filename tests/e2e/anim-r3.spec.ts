@@ -197,8 +197,8 @@ test('T-ANIM-110 关键帧循环：检查器里选末键之后来回，时间轴
   await page.getByTestId('anim-track-expand').first().click();
   await page.locator('[data-testid="anim-key"][data-key-prop="rotY"]').last().click();
   await expect(page.getByTestId('anim-loop-key')).toHaveCount(0);
-  await page.getByTestId('anim-loop-after').click();
-  await page.getByRole('option').nth(2).click();
+  // 中文界面里四个短标签排成一排按钮：保持、重复、来回、累加
+  await page.getByTestId('anim-loop-after').getByRole('button').nth(2).click();
   expect((await docJson(page)).layers[0]!.props.rotY).toMatchObject({ loop: { after: 'pingpong' } });
   await expect(page.getByTestId('anim-loop-range')).toHaveCount(1);
   expect(await page.getByTestId('anim-loop-key').count()).toBeGreaterThan(0);
