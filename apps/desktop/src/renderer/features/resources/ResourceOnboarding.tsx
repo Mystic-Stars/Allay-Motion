@@ -1,6 +1,7 @@
 import { Button } from '@allay/ui/components/button';
 import { useTranslation } from 'react-i18next';
 import { useResourceStore } from '../../stores/resourceStore';
+import { usePaintSession } from '../animation/paintSession';
 import { addPack } from './actions';
 import { VanillaSourceActions } from './VanillaSourceActions';
 
@@ -31,12 +32,14 @@ export function ResourceOnboarding() {
   );
 }
 
-/** 有状态、探测完了、确实没有素材，且不在下载中弹询问对话框时显示 */
+/** 有状态、探测完了、确实没有素材，且不在下载中弹询问对话框时显示。就地编辑时收起，不盖住正在画的东西 */
 export function useShowOnboarding(): boolean {
-  return useResourceStore((s) => {
+  const painting = usePaintSession((s) => s.session !== null);
+  const missing = useResourceStore((s) => {
     const st = s.state;
     if (!st || st.detecting || st.hasAssets) return false;
     const asking = st.vanilla.consent === null && st.vanilla.local !== null && !s.discoveryHandled;
     return !asking;
   });
+  return missing && !painting;
 }

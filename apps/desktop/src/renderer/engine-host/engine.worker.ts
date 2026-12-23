@@ -9,20 +9,28 @@ removeNetworkGlobals(self);
 // 模板错误的结构化诊断随错误一起交给宿主（H5）
 installDiagnosticErrorTransfer();
 
-const engine = new Engine();
+// 高质量渲染（docs/path-tracing.md）用到时才装载，另成一块
+const engine = new Engine(async () => (await import('@allay/engine/path-trace')).openTracer);
 
-const api: EngineApi & Pick<Engine, 'setShader'> = {
+const api: EngineApi & Pick<Engine, 'setShader' | 'renderTraced'> = {
   setShader: (settings, data) => engine.setShader(settings, data),
   init: (opts, host) => engine.init(opts, host),
   load: (req) => engine.load(req),
   setParams: (params) => engine.setParams(params),
   contentBounds: () => engine.contentBounds(),
+  paintSource: (layer) => engine.paintSource(layer),
+  setPaint: (paint) => engine.setPaint(paint),
+  pickPaint: (pick) => engine.pickPaint(pick),
   resize: (w, h) => engine.resize(w, h),
   render: (t, quality) => engine.render(t, quality),
   // 像素缓冲零拷贝传回（2.3）
   renderFrame: async (index, quality, opaque) => {
     const buf = await engine.renderFrame(index, quality, opaque);
     return Comlink.transfer(buf, [buf]);
+  },
+  renderTraced: async (index, request, opaque, progress) => {
+    const result = await engine.renderTraced(index, request, opaque, (stage, done) => void progress(stage, done));
+    return result.ok ? Comlink.transfer(result, [result.pixels]) : result;
   },
   renderThumbnail: async (req) => {
     const bitmap = await engine.renderThumbnail(req);
