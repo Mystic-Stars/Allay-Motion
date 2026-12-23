@@ -910,6 +910,27 @@
     "transparent": "透明背景",
     "background": "背景色",
     "quality": "JPG 画质",
+    "render": "渲染",
+    "renders": {
+      "realtime": "实时",
+      "high": "高质量（64 次采样）",
+      "finest": "精细（256 次采样）"
+    },
+    "renderHint": "带灯光的三维场景用光线追踪画，影子、反光更真实，一张要几十秒到几分钟。不用光影包。",
+    "traceStages": {
+      "prepare": "准备场景…",
+      "trace": "渲染中…",
+      "denoise": "降噪…"
+    },
+    "timeLeft": "约剩 {{seconds}} 秒",
+    "traceErrors": {
+      "no-gpu": "这台电脑的显卡用不了高质量渲染，请改用“实时”。",
+      "no-scene": "这一帧没有带灯光的三维场景，请改用“实时”。",
+      "shader": "用光影包画的场景不能用高质量渲染，请改用“实时”。",
+      "camera": "高质量渲染只支持透视镜头，请改用“实时”。",
+      "out-of-memory": "显存不够。请把尺寸改小，或改用“实时”。",
+      "device-lost": "显卡中断了渲染。请关掉占用显卡的程序，或把尺寸改小再试。"
+    },
     "frame": "取帧",
     "at": "{{seconds}} 秒",
     "usePlayhead": "改用播放头",
