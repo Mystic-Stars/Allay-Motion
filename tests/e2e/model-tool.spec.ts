@@ -16,7 +16,7 @@ async function dispatch(page: Page, id: string, input?: unknown): Promise<unknow
 const modelOf = async (page: Page) => (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { type: string; model?: string }[] }).layers.find((l) => l.type === 'model')?.model;
 
 test('T-MDL-84 右键用外部软件编辑：先问再下载，假文件过不了校验；选本机的打开；保存后换掉，一步撤销；坏文件不动', async () => {
-  test.setTimeout(90_000);
+  test.setTimeout(60_000);
   const dir = makeUserDataDir();
   let requests = 0;
   const server = createServer((_req, res) => { requests++; res.end('fake'); }).listen(0, '127.0.0.1');
@@ -33,7 +33,7 @@ test('T-MDL-84 右键用外部软件编辑：先问再下载，假文件过不�
     const layer = (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { id: string; type: string }[] }).layers.find((l) => l.type === 'model')!.id;
     await dispatch(page, 'animSetModel', { layers: [layer], model });
     const item = page.getByTestId('anim-menu-model-tool');
-    const menu = () => page.locator(`[data-testid="anim-track"][data-layer="${layer}"]`).click({ button: 'right' });
+    const menu = () => page.locator(`[data-testid="anim-layer"][data-layer="${layer}"]`).click({ button: 'right' });
     await menu();
     await expect(page.getByTestId('anim-menu-edit-model')).toBeVisible();
     // 拆掉可选模块的构建没有这一项，别的照常
