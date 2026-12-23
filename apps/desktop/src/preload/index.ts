@@ -183,6 +183,8 @@ const api = {
     remove: invoke(IPC.structures.remove),
     save: invoke(IPC.structures.save),
     rename: invoke(IPC.structures.rename),
+    keep: invoke(IPC.structures.keep),
+    removeDrafts: invoke(IPC.structures.removeDrafts),
     export: invoke(IPC.structures.export),
     onChanged: subscribe<string[]>(IPC.structures.changed),
   },

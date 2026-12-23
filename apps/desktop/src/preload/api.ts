@@ -305,6 +305,9 @@ export interface AllayApi {
     onChanged?(callback: (ids: string[]) => void): () => void;
     export?(id: string, format: StructureExportFormat): Promise<ExportStructureResult>;
     rename?(id: string, name: string): Promise<UserStructureInfo | null>;
+    /** 外部客户端写的结构：用到的留下，没用上的删掉（只删还是草稿的） */
+    keep?(ids: string[]): Promise<void>;
+    removeDrafts?(ids: string[]): Promise<void>;
     save(request: SaveStructureRequest): Promise<SaveStructureResult>;
   };
   videos?: {

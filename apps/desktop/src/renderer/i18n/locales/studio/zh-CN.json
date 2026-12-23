@@ -296,6 +296,7 @@
       "ground": "落到地面"
     },
     "history": {
+      "structure": "改结构",
       "model": "改模型",
       "bone": "加骨骼",
       "newModel": "新建模型",

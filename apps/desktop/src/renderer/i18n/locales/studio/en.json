@@ -297,6 +297,7 @@
       "ground": "Put on ground"
     },
     "history": {
+      "structure": "Edit structure",
       "model": "Edit model",
       "bone": "Add bone",
       "newModel": "New model",

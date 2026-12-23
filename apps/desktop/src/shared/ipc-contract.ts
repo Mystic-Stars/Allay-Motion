@@ -195,6 +195,8 @@ export const IPC_ARGS = {
   [IPC.structures.import]: z.tuple([]),
   [IPC.structures.importDropped]: z.tuple([DroppedPathSchema]),
   [IPC.structures.remove]: z.tuple([UserStructureIdSchema]),
+  [IPC.structures.keep]: z.tuple([z.array(UserStructureIdSchema).min(1).max(10_000)]),
+  [IPC.structures.removeDrafts]: z.tuple([z.array(UserStructureIdSchema).min(1).max(10_000)]),
   [IPC.structures.rename]: z.tuple([UserStructureIdSchema, StructureNameSchema]),
   [IPC.structures.export]: z.tuple([UserStructureIdSchema, StructureExportFormatSchema]),
   [IPC.structures.save]: z.tuple([SaveStructureRequestSchema]),

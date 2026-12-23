@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
 import { ModelSpecSchema } from './animation/model-spec';
+import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, MAX_ANIMATION_DURATION } from './animation/schema';
 
 // 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
@@ -50,6 +51,10 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('set_canvas'), args: Canvas.extend({ revision }) }),
   z.strictObject({ name: z.literal('create_model'), args: ModelSpecSchema.extend({ revision, name: z.string().trim().min(1).max(60), layer: fields.optional() }) }),
   z.strictObject({ name: z.literal('update_model'), args: ModelSpecSchema.extend({ revision, id }) }),
+  z.strictObject({ name: z.literal('create_structure'), args: CreateStructureArgs }),
+  z.strictObject({ name: z.literal('update_structure'), args: UpdateStructureArgs }),
+  z.strictObject({ name: z.literal('get_structure'), args: GetStructureArgs }),
+  z.strictObject({ name: z.literal('list_structures'), args: empty }),
   z.strictObject({
     name: z.literal('list_assets'),
     args: z.strictObject({ kind: z.enum(ASSET_KINDS), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(MAX_ASSET_PAGE).optional() }),
@@ -98,6 +103,9 @@ export const AnimationResult = z.union([
   z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
   z.strictObject({ format: z.json() }),
+  StructureWritten,
+  StructureItems,
+  StructureContent,
   z.strictObject({ total: z.int(), offset: z.int(), items: z.array(AssetEntry).max(MAX_ASSET_PAGE) }),
   z.strictObject({
     revision, width: z.int(), height: z.int(),

@@ -209,6 +209,8 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   });
   handle(IPC.structures.export, (_event, id, format) => structures.exportFile(id, format, (name) => pickSavePath(getMainWindow(), name, format)));
   handle(IPC.structures.rename, (_event, id, name) => structures.store.rename(id, name));
+  handle(IPC.structures.keep, (_event, ids) => structures.store.keep(ids));
+  handle(IPC.structures.removeDrafts, (_event, ids) => structures.store.removeDrafts(ids));
   handle(IPC.structures.save, (_event, request) => structures.store.saveData(request));
   handle(IPC.structures.remove, async (_event, id) => {
     await structures.remove(id);
