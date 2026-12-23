@@ -137,6 +137,10 @@ export function boxAt(boxes: readonly Box[], [x, y]: Pixel): { index: number; fa
   return null;
 }
 
+/** 一个长方体的六个面在贴图上的位置 */
+export const boxFaces = (box: Box): { face: Face; x: number; y: number; width: number; height: number }[] =>
+  faceRects(box.size).map(([x, y, width, height], i) => ({ face: FACES[i]!, x: box.uv[0] + x, y: box.uv[1] + y, width, height }));
+
 /** 画笔和填充不越过一个面的边；橡皮擦成透明 */
 export function boxPaintSheet({ boxes, width, height }: Pick<BoxSheet, 'boxes' | 'width' | 'height'>): Sheet {
   const regions = new Int32Array(width * height).fill(-1);

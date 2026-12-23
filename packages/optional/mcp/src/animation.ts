@@ -21,6 +21,24 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
 ]);
 
+const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
+const position = z.number().min(-512).max(512);
+const triple = <T extends z.ZodType>(s: T) => z.tuple([s, s, s]);
+const face = z.union([color, z.array(z.string().max(64)).min(1).max(64)]).optional();
+const model = {
+  palette: z.record(z.string().regex(/^[^.\s]$/u), color).optional().describe('One-character keys for pixel rows, e.g. {"r":"#C02030"}. "." is always transparent'),
+  boxes: z.array(z.strictObject({
+    name: z.string().trim().min(1).max(60).optional(),
+    from: triple(position).describe('Corner with the smallest x, y, z'),
+    size: triple(z.int().min(1).max(64)).describe('Width, height, depth in model pixels, whole numbers'),
+    rotation: triple(z.number().min(-360).max(360)).optional().describe('Degrees around x, then y, then z, about origin'),
+    origin: triple(position).optional().describe('Pivot of the rotation. Default: centre of the box'),
+    color: color.optional().describe('All faces. #RRGGBB or #RRGGBBAA'),
+    faces: z.strictObject({ front: face, back: face, left: face, right: face, top: face, bottom: face }).optional()
+      .describe('Overrides color per face: a colour, or pixel rows of palette keys, top row first, exactly one character per model pixel. Sides as seen from outside, left and right being the viewer\'s. top and bottom as seen from above with the back row first'),
+  })).min(1).max(256),
+};
+
 const KIB = 1024;
 /** 一条消息的缺省上限；整份文档和画面按工具单独放宽 */
 export const MAX_MESSAGE = 64 * KIB;
@@ -65,6 +83,14 @@ const tools = {
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
   set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
+  create_model: {
+    description: 'Build a small model from coloured boxes, such as a glass, a syringe or a pair of glasses, and add it as a model layer. One undo step. Units are model pixels, 16 to a block: +x right, +y up, +z toward the viewer. The layer position is the point 0,0,0, so build around it. Alpha makes glass; list what is inside the glass before the glass. Parts that move on their own should be separate models, joined with parent. layer sets other layer fields such as id, parent, size (stage units per 16 model pixels, default 400) and props. Returns the layer id. Check it with render_frames from several angles.',
+    input: z.strictObject({ revision, name: z.string().trim().min(1).max(60), ...model, layer: fields.optional() }), reply: Written, destructive: true, largeInput: true,
+  },
+  update_model: {
+    description: 'Replace the boxes of a model layer. Give the whole model again, not only the changed boxes. Position, size and keyframes of the layer stay. Other layers with the same model do not change. One undo step.',
+    input: z.strictObject({ revision, id: layer, ...model }), reply: Written, destructive: true, largeInput: true,
+  },
   list_assets: {
     description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures, structures of the game and easing names. query matches ids and English or Chinese names.',
     input: z.strictObject({ kind: z.enum(['block', 'item', 'entity', 'sound', 'font', 'texture', 'structure', 'easing']), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(200).optional() }),
