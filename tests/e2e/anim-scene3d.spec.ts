@@ -397,3 +397,41 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
     removeUserDataDir(dir);
   }
 });
+
+test('T-ANIM-104 三维场景自己的镜头：打开、打关键帧、时间轴里挪动、关掉和撤销，保存的文档一致', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { blank: true, duration: 2, output: { width: 160, height: 96, fps: 30 } });
+    await page.getByTestId('anim-add-layer').click();
+    await page.getByTestId('anim-add-scene').click();
+    const lens = async () => (await doc(page)).layers.flatMap((l) => (l.type === 'group' && l.camera ? [l.camera] : []))[0];
+    await page.getByTestId('anim-scene-camera').click();
+    expect(await lens()).toEqual({ type: 'perspective', fov: 30 });
+    await expect(page.getByTestId('anim-camera-track')).toHaveCount(0);
+
+    await page.getByTestId('anim-camera-start').click();
+    await expect(page.getByTestId('anim-camera-track')).toHaveAttribute('data-scene', /.+/);
+    await seek(page, 1);
+    await page.locator('input[data-testid="anim-camera-yaw"], [data-testid="anim-camera-yaw"] input').first().fill('25');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await lens())?.motion?.keys.map((k) => [k.t, k.yaw])).toEqual([[0, 0], [1, 25]]);
+    expect((await doc(page)).camera).toEqual({ type: 'ortho' });
+
+    // 时间轴里用方向键挪一帧，场景仍然选中
+    await page.getByTestId('anim-camera-point').nth(1).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await lens())?.motion?.keys[1]?.t).toBeCloseTo(31 / 30, 6);
+    await expect(page.getByTestId('anim-scene-camera')).toBeChecked();
+
+    await page.getByTestId('anim-scene-camera').click();
+    expect(await lens()).toBeUndefined();
+    await dispatch(page, 'undo');
+    await expect.poll(async () => (await lens())?.motion?.keys.length).toBe(2);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
