@@ -649,7 +649,7 @@ test('工程：保存（Ctrl+S）、新建（Ctrl+N）、打开（Ctrl+O）往�
     await page.evaluate(() => window.__allayTest!.setParams({ cols: 30 }));
     await page.keyboard.press('Control+KeyN');
     await expect(page.getByTestId('confirm-dialog')).toBeVisible();
-    await page.getByTestId('confirm-ok').click();
+    await page.getByTestId('confirm-discard').click();
     await expect.poll(async () => (await params(page)).cols).toBe(12);
   } finally {
     await stop(ctx);

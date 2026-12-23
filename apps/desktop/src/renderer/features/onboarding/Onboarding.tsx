@@ -3,14 +3,14 @@ import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { ResourceThumb } from '@allay/ui/editor';
-import { ArrowLeft, ArrowRight, Check, CheckCircle, Clock, CloudArrowDown, FolderOpen, FolderSimple, GameController, type Icon } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle, CircleNotch, Clock, CloudArrowDown, FolderOpen, FolderSimple, GameController, type Icon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FoldersInfo, FolderInfo, FolderKind } from '../../../shared/folders';
 import { resolveLanguage, systemLocale } from '../../i18n';
 import { useResourceStore } from '../../stores/resourceStore';
 import { useUiStore } from '../../stores/uiStore';
-import { chooseGameDir, downloadVanilla, setVanilla } from '../resources/actions';
+import { chooseGameDir, downloadVanilla, enableLocalVanilla } from '../resources/actions';
 import { DownloadProgress } from '../resources/DownloadProgress';
 import { LanguageChoice, MotionChoice, ThemeChoice } from '../settings/choices';
 import { FolderRow } from '../settings/pages';
@@ -102,7 +102,10 @@ function OptionCard({ icon: IconC, title, detail, selected, disabled, onSelect, 
   );
 }
 
-function AssetsStep({ choice, setChoice }: { choice: AssetChoice | null; setChoice(c: AssetChoice): void }) {
+/** 素材这一步的提示：选了“下载”却没开始就想继续；启用本机的游戏没成功 */
+type AssetNotice = 'not-started' | 'local-failed' | null;
+
+function AssetsStep({ choice, setChoice, notice }: { choice: AssetChoice | null; setChoice(c: AssetChoice): void; notice: AssetNotice }) {
   const { t } = useTranslation();
   const state = useResourceStore((s) => s.state);
   if (!state) return null;
@@ -137,6 +140,11 @@ function AssetsStep({ choice, setChoice }: { choice: AssetChoice | null; setChoi
               <CloudArrowDown size={ICON.sm} />
               {t('onboarding.assets.download.start')}
             </Button>
+            {notice === 'not-started' && (
+              <p role="status" className="text-xs leading-relaxed text-warning" data-testid="onboarding-assets-notice">
+                {t('onboarding.assets.download.notStarted')}
+              </p>
+            )}
           </>
         )}
       </OptionCard>
@@ -151,12 +159,11 @@ function AssetsStep({ choice, setChoice }: { choice: AssetChoice | null; setChoi
         {vanilla.local ? (
           vanilla.active === 'local' ? (
             <p className="text-xs text-fg-muted">{t('onboarding.assets.local.using')}</p>
-          ) : (
-            <Button variant="secondary" className="self-start" data-testid="vanilla-use-local" onClick={() => void setVanilla({ consent: true, enabled: true })}>
-              <GameController size={ICON.sm} />
-              {t('resources.useLocal', { version: vanilla.local.gameVersion ?? vanilla.local.versionId })}
-            </Button>
-          )
+          ) : notice === 'local-failed' ? (
+            <p role="alert" className="text-xs text-danger" data-testid="onboarding-assets-notice">
+              {t('onboarding.assets.local.failed')}
+            </p>
+          ) : null
         ) : (
           <Button variant="secondary" className="self-start" data-testid="vanilla-choose-dir" onClick={() => void chooseGameDir(t)}>
             <FolderOpen size={ICON.sm} />
@@ -339,6 +346,8 @@ export function Onboarding() {
   // 换步的方向：内容从右边（前进）或左边（返回）滑进来
   const [dir, setDir] = useState<'forward' | 'back'>('forward');
   const [assetChoice, setAssetChoice] = useState<AssetChoice | null>(null);
+  const [assetNotice, setAssetNotice] = useState<AssetNotice>(null);
+  const [enabling, setEnabling] = useState(false);
   const [folders, setFolders] = useState<FoldersInfo | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const idx = ONBOARDING_STEPS.indexOf(step);
@@ -353,12 +362,36 @@ export function Onboarding() {
   }, [step]);
 
   const go = (s: OnboardingStep) => {
+    setAssetNotice(null);
     const i = ONBOARDING_STEPS.indexOf(s);
     setDir(i < idx ? 'back' : 'forward');
     setStep(s);
     setVisited((v) => Math.max(v, i));
   };
   const next = () => go(ONBOARDING_STEPS[Math.min(idx + 1, ONBOARDING_STEPS.length - 1)]!);
+  const chooseAsset = (c: AssetChoice) => {
+    setAssetNotice(null);
+    setAssetChoice(c);
+  };
+  /**
+   * “继续”。素材这一步：选了“本机”就在这里启用（只读本机文件），好了再换页；选了“下载”但没点“开始下载”时先提醒一次，
+   * 不替用户开始——联网只由那个按钮触发
+   */
+  const proceed = async () => {
+    if (step === 'assets' && resources) {
+      const { vanilla: v, download } = resources;
+      if (assetChoice === 'local' && v.local && v.active !== 'local') {
+        setAssetNotice(null);
+        setEnabling(true);
+        const ok = await enableLocalVanilla(v.local).catch(() => false);
+        setEnabling(false);
+        if (!ok) return setAssetNotice('local-failed');
+      } else if (assetChoice === 'download' && !v.active && download.status === 'idle' && assetNotice !== 'not-started') {
+        return setAssetNotice('not-started');
+      }
+    }
+    next();
+  };
   const back = () => go(ONBOARDING_STEPS[Math.max(idx - 1, 0)]!);
   const finish = () => {
     // 引导里已经回答过素材的问题，这次启动不再弹“找到了你的 Minecraft”
@@ -445,7 +478,7 @@ export function Onboarding() {
                   </div>
                 </div>
               )}
-              {step === 'assets' && <AssetsStep choice={assetChoice} setChoice={setAssetChoice} />}
+              {step === 'assets' && <AssetsStep choice={assetChoice} setChoice={chooseAsset} notice={assetNotice} />}
               {step === 'folders' && <FoldersStep />}
               {step === 'done' && <DoneStep summaries={summaries} />}
             </div>
@@ -453,13 +486,13 @@ export function Onboarding() {
 
           <footer className="shrink-0 border-t border-divider px-10">
             <div className="mx-auto flex h-16 w-full max-w-[760px] items-center gap-2">
-              <Button variant="ghost" disabled={idx === 0} data-testid="onboarding-back" onClick={back}>
+              <Button variant="ghost" disabled={idx === 0 || enabling} data-testid="onboarding-back" onClick={back}>
                 <ArrowLeft size={ICON.sm} />
                 {t('onboarding.back')}
               </Button>
               <div className="flex-1" />
               {step !== 'done' && (
-                <Button variant="ghost" data-testid="onboarding-skip" onClick={next}>
+                <Button variant="ghost" disabled={enabling} data-testid="onboarding-skip" onClick={next}>
                   {t('onboarding.skip')}
                 </Button>
               )}
@@ -469,9 +502,9 @@ export function Onboarding() {
                   <ArrowRight size={ICON.sm} />
                 </Button>
               ) : (
-                <Button size="lg" data-testid="onboarding-next" onClick={next}>
-                  {t('onboarding.next')}
-                  <ArrowRight size={ICON.sm} />
+                <Button size="lg" data-testid="onboarding-next" disabled={enabling} aria-busy={enabling} onClick={() => void proceed()}>
+                  {enabling ? t('onboarding.assets.local.enabling') : assetNotice === 'not-started' ? t('onboarding.assets.download.continueWithout') : t('onboarding.next')}
+                  {enabling ? <CircleNotch size={ICON.sm} className="animate-spin" /> : <ArrowRight size={ICON.sm} />}
                 </Button>
               )}
             </div>
