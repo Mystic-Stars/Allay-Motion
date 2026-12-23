@@ -46,7 +46,7 @@ export const hostRequestSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('frame'), seq: id, width: size, height: size,
     camera: z.strictObject({ projection: numbers(16), world: numbers(16) }), scene: shaderSceneSchema.pick({ light: true, worldTime: true }),
-    t: z.number(), fps: z.number().positive(), warmup: z.int().min(0).max(256).optional(), fresh: z.boolean(), opaque: z.boolean(), points: z.array(numbers(4)).max(1024),
+    t: z.number(), fps: z.number().positive(), warmup: z.int().min(0).max(256).optional(), sampling: z.strictObject({ samples: z.int().min(1).max(256), sample: z.int().min(0).max(65536), more: z.boolean(), glow: z.boolean() }), fresh: z.boolean(), opaque: z.boolean(), points: z.array(numbers(4)).max(1024),
     geometries: z.array(geometrySchema), textures: z.array(textureSchema), draws: z.array(drawSchema),
   }),
   z.strictObject({ type: z.literal('reset') }),

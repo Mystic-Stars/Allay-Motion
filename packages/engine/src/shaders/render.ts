@@ -49,16 +49,17 @@ const foreground = `vec3 straight(vec4 c,float a){return a>0. && a<1. && c.a>0. 
  */
 const GLOW_FLOOR = 0.004;
 const toLinear = `vec3 toLinear(vec3 c){c=clamp(c,0.,1.); return mix(pow((c+0.055)/1.055,vec3(2.4)),c/12.92,lessThanEqual(c,vec3(0.04045)));}`;
+const toSrgb = `vec3 toSrgb(vec3 l){return mix(1.055*pow(l,vec3(1./2.4))-0.055,l*12.92,lessThanEqual(l,vec3(0.0031308)));}`;
 const glowOf = `vec3 glowOf(vec3 with,vec3 without){vec3 d=max(toLinear(with)-toLinear(without),0.); float m=max(d.r,max(d.g,d.b)); return m>0.?d*(max(m-${GLOW_FLOOR},0.)/m):d;}`;
 // 只写颜色，Three 的深度原样留给之后的叠层。
 export const resolve: Program = {
   name: 'resolve', targets: [], constants: {}, fullscreen: true,
   vertex: `in vec3 position; void main(){gl_Position=vec4(position.xy*2.-1.,0.,1.);}`,
   fragment: `precision highp float; precision highp sampler2D;
-    uniform sampler2D coverage, result, empty; uniform bool blended, opaque; uniform int glow; out vec4 outColor;
-    ${foreground} ${toLinear} ${glowOf}
+    uniform sampler2D coverage, result, empty; uniform bool blended, opaque, linear; uniform int glow; out vec4 outColor;
+    ${foreground} ${toLinear} ${toSrgb} ${glowOf}
     void main(){ivec2 p=ivec2(gl_FragCoord.xy); float a=opaque?1.:clamp(texelFetch(coverage,p,0).a,0.,1.);
-      vec2 uv=gl_FragCoord.xy/vec2(textureSize(coverage,0)); vec4 c=texture(result,uv);
+      vec2 uv=gl_FragCoord.xy/vec2(textureSize(coverage,0)); vec4 c=texture(result,uv); if(linear)c.rgb=toSrgb(c.rgb);
       if(a>0.)outColor=vec4(toLinear(blended?straight(c,a):c.rgb)*a,a);
       else{vec3 light=glow==1?glowOf(c.rgb,texture(empty,uv).rgb):glow==2&&c.a<0.5?toLinear(c.rgb):vec3(0.);
         outColor=vec4(light,max(light.r,max(light.g,light.b)));}}`,
@@ -67,20 +68,21 @@ export const resolve: Program = {
 const encode: Program = {
   name: 'encode', targets: [], constants: {}, fullscreen: true, vertex: resolve.vertex,
   fragment: `precision highp float; precision highp sampler2D;
-    uniform sampler2D coverage, result, empty; uniform bool blended; uniform int glow; out vec4 outColor;
-    ${foreground} ${toLinear} ${glowOf}
-    void main(){vec2 uv=gl_FragCoord.xy/vec2(textureSize(coverage,0)); vec4 c=texture(result,uv);
+    uniform sampler2D coverage, result, empty; uniform bool blended, linear; uniform int glow; out vec4 outColor;
+    ${foreground} ${toLinear} ${toSrgb} ${glowOf}
+    void main(){vec2 uv=gl_FragCoord.xy/vec2(textureSize(coverage,0)); vec4 c=texture(result,uv); if(linear)c.rgb=toSrgb(c.rgb);
       float a=texelFetch(coverage,ivec2(gl_FragCoord.xy),0).a;
-      if(glow==1&&a<=0.){vec3 l=glowOf(c.rgb,texture(empty,uv).rgb);
-        outColor=vec4(mix(1.055*pow(l,vec3(1./2.4))-0.055,l*12.92,lessThanEqual(l,vec3(0.0031308))),0.);}
+      if(glow==1&&a<=0.)outColor=vec4(toSrgb(glowOf(c.rgb,texture(empty,uv).rgb)),0.);
       else outColor=vec4(clamp(blended?straight(c,a):c.rgb,0.,1.),1.);}`,
 };
-/** 把一遍的成品按权重加进平均值 */
+/** 把一遍的成品换成线性值，按权重加进平均值。噪点要在线性空间里平均，否则偏暗 */
 const average: Program = {
   name: 'average', targets: [], constants: {}, fullscreen: true, vertex: resolve.vertex,
   fragment: `precision highp float; precision highp sampler2D;
     uniform sampler2D coverage, result; uniform float weight; out vec4 outColor;
-    void main(){outColor=texture(result,gl_FragCoord.xy/vec2(textureSize(coverage,0)))*weight;}`,
+    ${toLinear}
+    void main(){vec4 c=texture(result,gl_FragCoord.xy/vec2(textureSize(coverage,0)));
+      outColor=vec4(toLinear(c.rgb),clamp(c.a,0.,1.))*weight;}`,
 };
 const unpremultiply: Program = {
   name: 'foreground', targets: [], constants: {}, fullscreen: true, vertex: resolve.vertex,
@@ -624,7 +626,7 @@ export class ShaderRenderer {
       if (b.encoded) dev.target([b.encoded]);
       gl.viewport(0, 0, this.width, this.height);
       const program = this.linked.get(b.encoded ? encode : resolve);
-      dev.bind(program, { blended, opaque: this.opaque, glow: empty ? 1 : 0 }, (name) => name === 'coverage' ? b.coverage : name === 'empty' ? empty ?? b.black : result);
+      dev.bind(program, { blended, opaque: this.opaque, linear: result === b.average, glow: empty ? 1 : 0 }, (name) => name === 'coverage' ? b.coverage : name === 'empty' ? empty ?? b.black : result);
       this.geometry.screen(program);
       this.check('resolve');
     });

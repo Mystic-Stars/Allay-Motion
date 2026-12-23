@@ -4,7 +4,7 @@
 // 这里只管“跑一次导出”；任务的编号、状态、命令在 exportTasks.ts。
 import { frameCount } from '@allay/engine/frames';
 import { loadShader } from '../../engine-host/shaders';
-import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type OutputSettings, type ParamValues } from '@allay/template-sdk';
+import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type RenderMode, type OutputSettings, type ParamValues } from '@allay/template-sdk';
 import type { ExportFailure, ExportPreset, ExportStepResult } from '../../../shared/export';
 import { EngineHost, EngineUnresponsiveError } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
@@ -19,6 +19,14 @@ import { useUiStore } from '../../stores/uiStore';
 export const QUALITY_SUBFRAMES = { draft: 1, standard: 8, high: 16, ultra: 32 } as const;
 export type QualityLevel = keyof typeof QUALITY_SUBFRAMES;
 
+/**
+ * 这个工程实际用哪种渲染方式。高质量目前只对光影起作用，没开光影时按实时画，不白白多等。
+ * 以后加别的高质量渲染时，在这里放宽条件。
+ */
+export function renderMode(chosen: RenderMode | undefined, shader: ShaderSettings | undefined): RenderMode {
+  return chosen === 'high' && shader?.enabled ? 'high' : 'realtime';
+}
+
 export interface ExportRequest {
   template: TemplateSource;
   shader?: ShaderSettings;
@@ -28,6 +36,7 @@ export interface ExportRequest {
   quality: QualityLevel;
   /** 0–360 */
   shutterAngle: number;
+  render: RenderMode;
   /** 绿幕的底色 #RRGGBB（只有绿幕 MP4 用） */
   key: string;
   /** 文件名（不含扩展名） */
@@ -153,7 +162,7 @@ export class ExportRun {
   async run(): Promise<ExportOutcome> {
     const started = performance.now();
     const { req } = this;
-    const quality: FrameQuality = { subframes: QUALITY_SUBFRAMES[req.quality], shutterAngle: req.shutterAngle };
+    const quality: FrameQuality = { subframes: QUALITY_SUBFRAMES[req.quality], shutterAngle: req.shutterAngle, render: req.render };
     // 只有绿幕预设用不透明模式渲染（5.1 第 2 步）
     const opaque = req.preset === 'greenscreen-mp4' ? { key: req.key } : undefined;
     let frame: number | null = null;
@@ -284,13 +293,15 @@ export class ExportRun {
   }
 }
 
-export type CoverResult = { kind: 'shader-failed'; issue: ShaderIssue } | { kind: 'overlay' } | { kind: 'checked'; cutFrame: number; minAlpha: number };
+/** frameMs：按这套设置渲染一帧要多久，用来估总时长。没开光影时不量，为 null */
+export type CoverResult = { kind: 'shader-failed'; issue: ShaderIssue } | { kind: 'overlay'; frameMs: number | null } | { kind: 'checked'; cutFrame: number; minAlpha: number; frameMs: number | null };
 
 /**
  * 遮盖检查（5.8）：按输出分辨率、所选画质和快门角渲染剪辑点那一帧（直通 alpha），返回最小 alpha。
  * 不到 255 就在对话框里警告，但不阻止导出。叠加层模板没有剪辑点。
+ * 开着光影时顺便量一帧的耗时：第一帧要等驱动编译，所以量第二帧。
  */
-export async function coverCheck(req: Pick<ExportRequest, 'shader' | 'template' | 'params' | 'output' | 'quality' | 'shutterAngle'>, signal: AbortSignal): Promise<CoverResult | null> {
+export async function coverCheck(req: Pick<ExportRequest, 'shader' | 'template' | 'params' | 'output' | 'quality' | 'shutterAngle' | 'render'>, signal: AbortSignal): Promise<CoverResult | null> {
   const assets = req.template.assets;
   const host = await EngineHost.create({ mode: 'export', resolveResource: createResolver(() => assets), strictDeterminism: import.meta.env.DEV });
   const abort = () => host.dispose();
@@ -298,10 +309,23 @@ export async function coverCheck(req: Pick<ExportRequest, 'shader' | 'template' 
   try {
     if (signal.aborted) return null;
     const loaded = await loadForExport(host, req);
-    if (loaded.cutTime === null) return { kind: 'overlay' };
+    const quality: FrameQuality = { subframes: QUALITY_SUBFRAMES[req.quality], shutterAngle: req.shutterAngle, render: req.render };
+    const measure = async (index: number) => {
+      if (!req.shader?.enabled) return null;
+      const started = performance.now();
+      await host.renderFrame(index, quality);
+      return performance.now() - started;
+    };
+    if (loaded.cutTime === null) {
+      const middle = Math.floor(frameCount(loaded.duration, req.output.fps) / 2);
+      if (req.shader?.enabled) await host.renderFrame(middle, quality);
+      const frameMs = await measure(middle);
+      return signal.aborted ? null : { kind: 'overlay', frameMs };
+    }
     const cutFrame = Math.round(loaded.cutTime * req.output.fps);
-    const pixels = await host.renderFrame(cutFrame, { subframes: QUALITY_SUBFRAMES[req.quality], shutterAngle: req.shutterAngle });
-    return signal.aborted ? null : { kind: 'checked', cutFrame, minAlpha: minAlpha(pixels) };
+    const pixels = await host.renderFrame(cutFrame, quality);
+    const frameMs = await measure(Math.max(0, cutFrame - 1));
+    return signal.aborted ? null : { kind: 'checked', cutFrame, minAlpha: minAlpha(pixels), frameMs };
   } catch (error) {
     const issue = shaderIssueOf(error);
     return !signal.aborted && issue ? { kind: 'shader-failed', issue } : null;

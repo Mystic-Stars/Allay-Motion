@@ -6,7 +6,7 @@ import { surfaceOf } from '../lighting';
 import { Device, type GL, type Image } from './device';
 import { Geometry } from './geometry';
 import { hostReplySchema, type FrameRequest, type HostReply, type HostRequest } from '@allay/template-sdk';
-import { mapOf, overlayOf, resolve, uvMatrix } from './render';
+import { mapOf, overlayOf, resolve, uvMatrix, type Sampling } from './render';
 import type { Draw } from './scene';
 import type { TextureSources } from './textures';
 
@@ -122,18 +122,18 @@ export class RemoteShader {
   }
 
   /** 还没有结果时返回 false。target 里要先有引擎画好的覆盖率 */
-  render(target: THREE.WebGLRenderTarget, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, points: readonly THREE.Vector4[], opaque: boolean): boolean {
+  render(target: THREE.WebGLRenderTarget, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, points: readonly THREE.Vector4[], opaque: boolean, sampling: Required<Sampling>): boolean {
     const slot = this.slot++;
     const result = this.results[slot];
-    if (result) { this.composite(target, result, opaque); return true; }
-    const request = this.snapshot(camera, draws, settings, t, fps, fresh, points, opaque);
+    if (result) { this.composite(target, result, opaque, sampling.glow); return true; }
+    const request = this.snapshot(camera, draws, settings, t, fps, fresh, points, opaque, sampling);
     const reply = this.ask(request).then((r) => { if (r.type === 'pixels' && r.data.length === request.width * request.height * 4) this.results[slot] = r.data; else throw new Error('unexpected reply from the shader process'); });
     // 真正的错误由 settle() 抛出，这里只防止先到的拒绝没人接
     reply.catch(() => undefined);
     this.requests.push(reply);
     return false;
   }
-  private composite(target: THREE.WebGLRenderTarget, pixels: Uint8Array, opaque: boolean) {
+  private composite(target: THREE.WebGLRenderTarget, pixels: Uint8Array, opaque: boolean, glow: boolean) {
     const { gl, dev, renderer, width, height } = this;
     if (this.buffers?.width !== width || this.buffers.height !== height) {
       dev.release('targets');
@@ -155,7 +155,7 @@ export class RemoteShader {
       gl.colorMask(true, true, true, true);
       for (const name of [gl.SCISSOR_TEST, gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST]) gl.disable(name);
       gl.depthMask(false);
-      dev.bind(this.program, { blended: false, opaque }, (name) => name === 'coverage' ? coverage : result);
+      dev.bind(this.program, { blended: false, opaque, linear: false, glow: glow ? 2 : 0 }, (name) => name === 'coverage' ? coverage : result);
       this.screen.screen(this.program);
       const code = gl.getError();
       if (code !== gl.NO_ERROR) throw new Error(`resolve: WebGL 0x${code.toString(16)}`);
@@ -167,7 +167,7 @@ export class RemoteShader {
     }
   }
 
-  private snapshot(camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, points: readonly THREE.Vector4[], opaque: boolean): FrameRequest {
+  private snapshot(camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, points: readonly THREE.Vector4[], opaque: boolean, sampling: Required<Sampling>): FrameRequest {
     const geometries: FrameRequest['geometries'] = [], textures: FrameRequest['textures'] = [];
     const out: FrameRequest['draws'] = [];
     for (const { mesh, info } of draws) {
@@ -190,7 +190,7 @@ export class RemoteShader {
     }
     return {
       type: 'frame', seq: ++this.seq, width: this.width, height: this.height, camera: { projection: [...camera.projectionMatrix.elements], world: [...camera.matrixWorld.elements] },
-      scene: { light: settings.light, worldTime: settings.worldTime }, t, fps, warmup: this.warmup, fresh, opaque, points: points.map((p) => p.toArray()), geometries, textures, draws: out,
+      scene: { light: settings.light, worldTime: settings.worldTime }, t, fps, warmup: this.warmup, sampling, fresh, opaque, points: points.map((p) => p.toArray()), geometries, textures, draws: out,
     };
   }
   /** 同一份几何配上不同的方块对照表，在那边算两份 */

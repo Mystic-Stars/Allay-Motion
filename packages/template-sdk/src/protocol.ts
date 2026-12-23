@@ -146,11 +146,18 @@ export const LoadResultSchema = z.strictObject({
 });
 export type LoadResult = z.infer<typeof LoadResultSchema>;
 
+/** realtime：和预览一样的采样数；high：导出时让每帧多花时间，换更干净的画面。目前只对光影起作用 */
+export const RENDER_MODES = ['realtime', 'high'] as const;
+export const RenderModeSchema = z.enum(RENDER_MODES);
+export type RenderMode = z.infer<typeof RenderModeSchema>;
+
 export const FrameQualitySchema = z.strictObject({
   /** 1 表示没有运动模糊 */
   subframes: z.int().min(1).max(64),
   /** 快门角，度 */
   shutterAngle: z.number().min(0).max(360),
+  /** 缺省 realtime */
+  render: RenderModeSchema.optional(),
 });
 export type FrameQuality = z.infer<typeof FrameQualitySchema>;
 
