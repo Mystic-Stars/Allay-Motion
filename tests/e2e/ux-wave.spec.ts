@@ -243,7 +243,7 @@ test('T-UX-11 新手引导：首次启动引导之后出现，翻页、跳过；
       await page.getByTestId('tour-next').click();
     }
     steps.push((await page.getByTestId('tour').getAttribute('data-step')) ?? '');
-    expect(steps).toEqual(['welcome', 'templates', 'templateVsPreset', 'preview', 'params', 'timeline', 'resources', 'export', 'help']);
+    expect(steps).toEqual(['welcome', 'twoWays', 'templates', 'templateVsPreset', 'preview', 'params', 'timeline', 'resources', 'export', 'help']);
     await page.getByTestId('tour-finish').click();
     await expect(page.getByTestId('tour')).toHaveCount(0);
     expect(readSettings(dir).ui.tourCompleted).toBe(true);
