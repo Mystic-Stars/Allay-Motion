@@ -1344,15 +1344,17 @@ class Typer {
     node.ty = ty;
   }
   /**
-   * case 以 discard 收尾时补上 break。GLSL 不需要它，但 ANGLE 译成 HLSL 后编译器会报“case 没有 break”，
-   * 而且到第一次绘制才报，整个 WebGL 上下文随之丢失。
+   * case 以 discard 收尾时换成一定成立的条件 discard，再补 break。GLSL 不需要，但 ANGLE 译成 HLSL 后编译器会报“case 没有 break”，
+   * 而且到第一次绘制才报，整个 WebGL 上下文随之丢失。discard 不带条件时，ANGLE 会把后面的 break 当成走不到的代码删掉。
    */
   private endCase(from: number): void {
     const next = this.peek()?.v;
     if (next !== 'case' && next !== 'default' && next !== '}') return;
     const block = this.t[from]?.v === '{';
     const end = this.pos - (block ? 2 : 1);
-    if (this.t[end]?.v === ';' && this.t[end - 1]?.v === 'discard' && (block || end - 1 === from)) this.edits.push({ kind: 'suf', at: end, text: ' break;' });
+    if (this.t[end]?.v === ';' && this.t[end - 1]?.v === 'discard' && (block || end - 1 === from)) {
+      this.edits.push({ kind: 'pre', at: end - 1, text: 'if (gl_FragCoord.x > -1.0) ' }, { kind: 'suf', at: end, text: ' break;' });
+    }
   }
   /**
    * 向量构造的几个参数整数、浮点混用时统一成分量的类型。同一个程序里既有 ivec2(float, int) 又有 ivec2(int, float) 时，
