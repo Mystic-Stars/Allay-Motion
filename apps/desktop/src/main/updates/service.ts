@@ -149,6 +149,10 @@ export interface UpdateServiceOptions {
   prefs(): UpdatePrefs;
   log: Logger;
   onChanged(state: UpdateState): void;
+  /** 启动安装包之前：没保存的改动先问用户。false 是用户不退了，这次不装 */
+  confirmQuit(): Promise<boolean>;
+  /** 用户同意退出之后安装包却没能启动：应用继续开着 */
+  quitAbandoned(): void;
   /** 安装包已经启动（或 dmg 已经打开）：退出应用 */
   quit(): void;
   /** macOS：用系统默认程序打开 dmg；返回错误信息，成功时为空串 */
@@ -168,6 +172,7 @@ export class UpdateService {
   private downloadedFile: string | null = null;
   private checking: Promise<UpdateState> | null = null;
   private downloadAbort: AbortController | null = null;
+  private installing: Promise<UpdateState> | null = null;
   private timers: NodeJS.Timeout[] = [];
   private lastProgressAt = 0;
 
@@ -442,7 +447,13 @@ export class UpdateService {
   }
 
   /** 运行下好的安装包并退出应用 */
-  async install(): Promise<UpdateState> {
+  install(): Promise<UpdateState> {
+    // 等用户回答“要不要保存”的时候可能又点了一次：只跑一份，不会启动两个安装程序
+    this.installing ??= this.runInstall().finally(() => (this.installing = null));
+    return this.installing;
+  }
+
+  private async runInstall(): Promise<UpdateState> {
     const file = this.downloadedFile;
     if (this.state.status !== 'downloaded' || !file) return this.current;
     // 失败时状态留在“已下载”，界面上仍能再点安装
@@ -450,11 +461,13 @@ export class UpdateService {
       this.o.log.warn('updates', 'install skipped: not packaged');
       return this.set({ error: 'install' });
     }
+    // 临时空间不够时安装程序会装出半截的应用（它自己也会检查并退出，但那时应用已经退出了）：先查，不够就不装
+    const env = this.o.platform === 'win32' ? await this.installerEnv() : null;
+    if (this.o.platform === 'win32' && !env) return this.set({ error: 'space' });
+    // 安装程序一启动就会等着（或直接结束）这个进程，所以要在启动它之前问
+    if (!(await this.o.confirmQuit())) return this.current;
     try {
-      if (this.o.platform === 'win32') {
-        // 临时空间不够时安装程序会装出半截的应用（它自己也会检查并退出，但那时应用已经退出了）：先查，不够就不装
-        const env = await this.installerEnv();
-        if (!env) return this.set({ error: 'space' });
+      if (env) {
         // NSIS（electron-builder）：--updated 按更新处理，/S 静默安装到原来的位置，--force-run 装完重新启动应用
         const child = spawn(file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore', env });
         child.unref();
@@ -464,6 +477,7 @@ export class UpdateService {
       }
     } catch (error) {
       this.o.log.error('updates', 'install failed', { error: String(error) });
+      this.o.quitAbandoned();
       return this.set({ error: 'install' });
     }
     this.o.log.info('updates', 'installing, quitting', { version: this.state.latest?.version });

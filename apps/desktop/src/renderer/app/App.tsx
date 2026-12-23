@@ -23,7 +23,8 @@ import { useUpdateNotifications } from '../features/updates/UpdateToast';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { Tour } from '../features/onboarding/Tour';
 import { resolveLanguage, systemLocale } from '../i18n';
-import { isDirty, useProjectStore } from '../stores/projectStore';
+import { hasUnsavedWork } from '../features/project/unsaved';
+import { useProjectStore } from '../stores/projectStore';
 import { onboardingVisible, tourVisible, useUiStore } from '../stores/uiStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { StatusBar } from './StatusBar';
@@ -35,7 +36,7 @@ import { Workspace } from './Workspace';
 function useWindowTitle() {
   const { t, i18n } = useTranslation();
   const name = useProjectStore((s) => s.name);
-  const dirty = useProjectStore(isDirty);
+  const dirty = useProjectStore(hasUnsavedWork);
   useEffect(() => {
     document.title = `${dirty ? '• ' : ''}${name ?? t('project.untitled')} — ${t('brand.name')}`;
   }, [name, dirty, t, i18n.language]);

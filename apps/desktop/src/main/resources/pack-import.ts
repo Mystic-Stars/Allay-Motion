@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { assertPack, inspectPack } from './pack-contents';
 import { openZip, ZipRejectedError } from './zip';
 
 export const PACKS_DIR = 'packs';
@@ -28,11 +29,11 @@ async function sha256File(file: string): Promise<string> {
 
 /**
  * 导入 zip 资源包。先复制到 packs/ 下的临时文件，对这份副本做校验和哈希（避免校验后源文件被换掉），
- * 通过后改名为 <sha256>.zip。被拒绝时抛 ZipRejectedError，临时文件删除，userData 里不会多出任何文件。
+ * 通过后改名为 <sha256>.zip。被拒绝时抛 ZipRejectedError，不是资源包时抛 NotAPackError；临时文件删除，userData 里不会多出任何文件。
  */
 export async function importZipPack(source: string, userDataDir: string): Promise<ImportedZipPack> {
   const st = await stat(source);
-  if (!st.isFile()) throw new ZipRejectedError('不是文件');
+  if (!st.isFile()) throw new ZipRejectedError('damaged', '不是文件');
   const dir = join(userDataDir, PACKS_DIR);
   await mkdir(dir, { recursive: true });
   const tmp = join(dir, `.import-${process.pid}-${Date.now()}.tmp`);
@@ -40,7 +41,11 @@ export async function importZipPack(source: string, userDataDir: string): Promis
     await copyFile(source, tmp);
     const zip = await openZip(tmp);
     const warnings = zip.warnings;
-    zip.close();
+    try {
+      assertPack(inspectPack(zip));
+    } finally {
+      zip.close();
+    }
     const sha256 = await sha256File(tmp);
     const file = `${sha256}.zip`;
     const target = join(dir, file);

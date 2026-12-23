@@ -2,6 +2,7 @@
 export { MAX_ENTRY_BYTES, openZip, ZipRejectedError, type ZipArchive } from './zip';
 export { scanDirectory, type DirectoryIndex } from './directory';
 export { BUILTIN_LAYER_ID, openBuiltinLayer, openFolderPack, openZipPack, type ClosableLayer } from './layers';
+export { inspectPack, NotAPackError, type PackContents } from './pack-contents';
 export { importZipPack, packZipPath, PACKS_DIR, type ImportedZipPack } from './pack-import';
 export {
   candidateGameDirs,
