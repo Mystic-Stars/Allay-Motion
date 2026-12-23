@@ -3,6 +3,7 @@ import { ICON_DEFAULTS } from '@allay/ui/lib/icons';
 import { FileZip, IconContext, Package } from '@phosphor-icons/react';
 import { Toaster } from '@allay/ui/components/sonner';
 import { TooltipProvider } from '@allay/ui/components/tooltip';
+import { cn } from '@allay/ui/lib/utils';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CompositionDialog } from '../features/animation/CompositionDialog';
@@ -137,7 +138,8 @@ export function App() {
             <TopBar />
           </ErrorBoundary>
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-0 flex-1 flex-col" inert={start || undefined}>
+            {/* isolate：下面的工具条、播放头自己有层级，盖着时不能穿上来 */}
+            <div className={cn('flex min-h-0 flex-1 flex-col', start && 'isolate')} inert={start || undefined}>
               <ErrorBoundary scope="workspace">
                 <Workspace />
               </ErrorBoundary>

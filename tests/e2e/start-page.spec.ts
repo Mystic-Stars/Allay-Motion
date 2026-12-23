@@ -28,6 +28,17 @@ test('T-UX-12 启动先显示；两条路都是两次点击；打开它不动工
   // 盖着编辑器时，顶栏不显示下面那个工程的名字和操作
   await expect(page.getByTestId('project-name')).toHaveCount(0);
   await expect(page.getByTestId('topbar-export')).toHaveCount(0);
+  // 整块都被它盖住：下面自带层级的工具条、播放头也不能穿上来（inert 的元素不参与命中，先临时去掉）
+  expect(await page.evaluate(() => {
+    const cover = document.querySelector('[data-testid="start-page"]')!;
+    const below = cover.previousElementSibling as HTMLElement;
+    below.inert = false;
+    const r = cover.getBoundingClientRect();
+    let through = 0;
+    for (let x = r.left + 5; x < r.right; x += 10) for (let y = r.top + 5; y < r.bottom; y += 10) if (below.contains(document.elementFromPoint(x, y))) through++;
+    below.inert = true;
+    return through;
+  })).toBe(0);
   await expect(page.getByTestId('start-template')).toBeFocused();
   // 模板：一次点击进编辑器，焦点在搜索框，再点一张卡片就开始编辑
   await page.keyboard.press('Enter');
