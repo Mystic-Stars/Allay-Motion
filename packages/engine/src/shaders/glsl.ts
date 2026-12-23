@@ -464,7 +464,7 @@ function splitCommas(text: string): string[] {
 const DEFAULT_TYPE = /^(?:(?:bool|u?int|float)|[iub]?vec[234]|mat2)$/;
 /** 求值器只有浮点数。整数相除、位运算这些结果会不同的写法不猜，交给调用方报出来 */
 function constantValue(expr: string, type: string, env: ExpressionEnv, ints: ReadonlySet<string>): ExpressionValue {
-  let text = expr.trim();
+  const text = expr.trim();
   const size = type === 'mat2' ? 4 : Number(/[234]$/.exec(type)?.[0] ?? 1);
   // 最外面的构造函数去掉，逐个分量求值
   const ctor = /^([iub]?vec[234]|mat2|float|u?int|bool)\s*\(([\s\S]*)\)$/.exec(text);
@@ -473,7 +473,7 @@ function constantValue(expr: string, type: string, env: ExpressionEnv, ints: Rea
     let depth = 1;
     const inner = ctor[2]!;
     for (const c of inner) { if (c === '(') depth++; else if (c === ')' && --depth === 0) break; }
-    if (depth) { parts = splitCommas(inner); text = inner; }
+    if (depth) parts = splitCommas(inner);
   }
   const values = parts.flatMap((part) => {
     const real = (token: string) => /^(?:\d*\.\d*(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+|\d+\.?\d*(?:[eE][+-]?\d+)?[fF])[fF]?$/.test(token) || (/^[A-Za-z_]/.test(token) && Object.hasOwn(env, token) && !ints.has(token));
@@ -500,7 +500,7 @@ export function uniformDefaults(source: string, report?: (message: string) => vo
   const out: Record<string, number[]> = Object.create(null) as Record<string, number[]>;
   let code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '').replace(/^\s*#.*$/gm, '');
   // 只看全局声明
-  for (let next = code; ; code = next) { next = code.replace(/\{[^{}]*\}/g, ';'); if (next === code) break; }
+  while (/\{[^{}]*\}/.test(code)) code = code.replace(/\{[^{}]*\}/g, ';');
   const env: ExpressionEnv = Object.create(null) as ExpressionEnv;
   const ints = new Set<string>();
   for (const m of code.matchAll(/\b(const|uniform)\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]*=[^;]*)/g)) {
