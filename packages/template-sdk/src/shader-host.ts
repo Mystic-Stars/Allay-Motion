@@ -1,7 +1,7 @@
 // 引擎 Worker 和独立渲染进程（apps/desktop/src/gl-host）之间的消息。两端各自校验收到的内容。
 // 场景以快照传过去：几何和贴图只在新建或改变时传一次，其余每帧传。
 import { z } from 'zod';
-import { shaderPackDataSchema, shaderSceneSchema } from './shader-pack';
+import { shaderPackDataSchema, shaderSceneSchema, shaderSettingsSchema } from './shader-pack';
 
 const id = z.int().min(0);
 const size = z.int().min(1).max(16384);
@@ -12,10 +12,10 @@ const layer = z.enum(['basic', 'textured', 'skybasic', 'skytextured', 'terrain',
 
 export const geometrySchema = z.strictObject({
   id,
-  attributes: z.array(z.strictObject({ name: z.string().max(64), size: z.int().min(1).max(4), version: z.int(), array: z.custom<Float32Array | Uint32Array | Uint16Array | Int32Array>((v) => v instanceof Float32Array || v instanceof Uint32Array || v instanceof Uint16Array || v instanceof Int32Array) })).max(16),
+  attributes: z.array(z.strictObject({ name: z.enum(['position', 'normal', 'uv', 'color', 'blockId']), size: z.int().min(1).max(4), version: z.int(), array: z.custom<Float32Array | Uint32Array | Uint16Array | Int32Array>((v) => v instanceof Float32Array || v instanceof Uint32Array || v instanceof Uint16Array || v instanceof Int32Array) })).max(16),
   index: z.custom<Uint32Array | Uint16Array>((v) => v instanceof Uint32Array || v instanceof Uint16Array).optional(),
   indexVersion: z.int(),
-  groups: z.array(z.strictObject({ start: z.number(), count: z.number(), materialIndex: z.int().optional() })).max(65536),
+  groups: z.array(z.strictObject({ start: id, count: id, materialIndex: id.optional() })).max(65536),
   /** 每个顶点的颜色里已经乘进去的面明暗 */
   faceShade: floats.optional(),
   /** 引擎靠 BoxGeometry 的边长判断一格多大 */
@@ -31,7 +31,7 @@ export const materialSchema = z.strictObject({
   render: z.string().max(32).optional(), map: id.optional(), uv: numbers(9), surface: numbers(2), tint: numbers(3).optional(), overlay: numbers(4).optional(),
 });
 export const drawSchema = z.strictObject({
-  mesh: id, geometry: id, materials: z.array(materialSchema).max(4096), grouped: z.boolean(), matrix: numbers(16), range: z.tuple([z.number(), z.number()]), layer, block: z.string().max(1024).optional(), transform: floats.optional(),
+  mesh: id, geometry: id, materials: z.array(materialSchema).max(4096), grouped: z.boolean(), matrix: numbers(16), range: z.tuple([id, id]), layer, block: z.string().max(1024).optional(), transform: floats.optional(),
   instances: z.strictObject({ count: z.int().min(0).max(1_000_000), matrix: floats, color: floats.optional(), opacity: floats.optional() }).optional(),
 });
 const imageSchema = z.strictObject({
@@ -42,12 +42,12 @@ const imageSchema = z.strictObject({
   ]),
 });
 export const hostRequestSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('load'), seq: id, data: shaderPackDataSchema, options: z.record(z.string(), z.string()), images: z.array(z.tuple([z.string(), z.union([z.literal('lightmap'), imageSchema])])).max(256), width: size, height: size }),
+  z.strictObject({ type: z.literal('load'), seq: id, data: shaderPackDataSchema, options: shaderSettingsSchema.shape.options, images: z.array(z.tuple([z.string().max(1024), z.union([z.literal('lightmap'), imageSchema])])).max(256), width: size, height: size }),
   z.strictObject({
     type: z.literal('frame'), seq: id, width: size, height: size,
     camera: z.strictObject({ projection: numbers(16), world: numbers(16) }), scene: shaderSceneSchema.pick({ light: true, worldTime: true }),
     t: z.number(), fps: z.number().positive(), warmup: z.int().min(0).max(256).optional(), fresh: z.boolean(), opaque: z.boolean(), points: z.array(numbers(4)).max(1024),
-    geometries: z.array(geometrySchema), textures: z.array(textureSchema), draws: z.array(drawSchema),
+    geometries: z.array(geometrySchema).max(65536), textures: z.array(textureSchema).max(65536), draws: z.array(drawSchema).max(65536),
   }),
   z.strictObject({ type: z.literal('reset') }),
   z.strictObject({ type: z.literal('suspend') }),

@@ -8,6 +8,7 @@ import { hostRequestSchema, type FrameRequest, type HostPort } from '@allay/temp
 import { ShaderRenderer } from './render';
 import type { Draw, Layer } from './scene';
 import type { TextureSources } from './textures';
+import { HOST_LIMITS, opacities, SceneVerifier, verifyLoad } from './verify';
 
 interface Mesh { mesh: THREE.Mesh; instanced: boolean }
 
@@ -17,6 +18,9 @@ export class HostSession {
   private readonly textures = new Map<number, THREE.DataTexture>();
   private readonly materials = new Map<number, THREE.Material>();
   private readonly meshes = new Map<number, Mesh>();
+  private readonly verifier = new SceneVerifier();
+  private loads = 0;
+  private stamp = 0;
   constructor(private readonly gl: NativeGL & Driver, private readonly port: HostPort) {}
 
   receive(raw: unknown) {
@@ -28,6 +32,8 @@ export class HostSession {
       if (request.type === 'reset') this.reset();
       else if (request.type === 'suspend') { this.reset(); this.renderer?.suspend(); }
       else if (request.type === 'load') {
+        if (++this.loads > HOST_LIMITS.loads) throw new Error('too many shader packs in one session');
+        verifyLoad(request);
         this.dispose();
         const surface = { getContext: () => this.gl, resetState() { /* 没有别人用这个上下文 */ }, setRenderTarget() { /* 结果留在自己的缓冲里 */ } };
         this.renderer = new ShaderRenderer(surface, prepare(request.data, request.options, this.gl), request.width, request.height, new Map(request.images) as TextureSources);
@@ -41,11 +47,19 @@ export class HostSession {
     }
   }
   private frame(request: FrameRequest) {
+    // 先核对整条消息再动手：有一处不对就一个 GL 调用也不做
+    this.verifier.check(request);
     const { renderer } = this;
     if (!renderer) throw new Error('no shader pack loaded');
     if (renderer.width !== request.width || renderer.height !== request.height) renderer.resize(request.width, request.height);
     for (const texture of request.textures) this.putTexture(texture);
     for (const geometry of request.geometries) this.putGeometry(geometry);
+    const opacity = opacities(request.draws);
+    for (const id of new Set(request.draws.map((d) => d.geometry))) {
+      const geometry = this.geometries.get(id)!.geometry, array = opacity.get(id);
+      if (array) geometry.setAttribute('instanceOpacity', this.instanced(array, 1));
+      else geometry.deleteAttribute('instanceOpacity');
+    }
     const draws = request.draws.map((draw) => this.draw(draw));
     const camera = new THREE.Camera();
     camera.projectionMatrix.fromArray(request.camera.projection);
@@ -56,8 +70,12 @@ export class HostSession {
     renderer.read(out);
     return out;
   }
+  private instanced(array: Float32Array, size: number) {
+    const attribute = new THREE.InstancedBufferAttribute(array, size);
+    attribute.version = ++this.stamp;
+    return attribute;
+  }
   private putTexture({ id, version, width, height, data, mips, nearest, wrap }: FrameRequest['textures'][number]) {
-    if (data.length !== width * height * 4) throw new Error('invalid texture data');
     let texture = this.textures.get(id);
     if (!texture) {
       texture = new THREE.DataTexture(data, width, height);
@@ -72,20 +90,16 @@ export class HostSession {
     let entry = this.geometries.get(put.id);
     if (!entry) {
       const geometry = put.box ? new THREE.BoxGeometry(...put.box as [number, number, number]) : new THREE.BufferGeometry();
-      for (const name of Object.keys(geometry.attributes)) geometry.deleteAttribute(name);
       this.geometries.set(put.id, entry = { geometry });
     }
     const { geometry } = entry;
-    const count = put.attributes.find((a) => a.name === 'position');
+    // 这次没带的不能留着：长度可能和新的顶点数对不上
+    for (const name of Object.keys(geometry.attributes)) geometry.deleteAttribute(name);
     for (const { name, size, version, array } of put.attributes) {
-      if (count && array.length / size !== count.array.length / count.size) throw new Error(`invalid attribute ${name}`);
       const attribute = new THREE.BufferAttribute(array, size);
       attribute.version = version;
       geometry.setAttribute(name, attribute);
     }
-    // 下标越界会让驱动读到别处的内存
-    const vertices = count ? count.array.length / count.size : 0;
-    if (put.index) for (const i of put.index) if (i >= vertices) throw new Error('index out of range');
     const index = put.index ? new THREE.BufferAttribute(put.index, 1) : null;
     if (index) index.version = put.indexVersion;
     geometry.setIndex(index);
@@ -136,20 +150,12 @@ export class HostSession {
     }
     const { mesh } = cached;
     if (mesh instanceof THREE.InstancedMesh && instances) {
-      const attribute = (old: THREE.InstancedBufferAttribute | null, array: Float32Array, size: number) => {
-        if (array.length < instances.count * size) throw new Error('invalid instance data');
-        const next = new THREE.InstancedBufferAttribute(array, size);
-        next.version = (old?.version ?? 0) + 1;
-        return next;
-      };
       mesh.count = instances.count;
-      mesh.instanceMatrix = attribute(mesh.instanceMatrix, instances.matrix, 16);
-      mesh.instanceColor = instances.color ? attribute(mesh.instanceColor, instances.color, instances.color.length / instances.count) : null;
-      if (instances.opacity) geometry.setAttribute('instanceOpacity', attribute(geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute | undefined ?? null, instances.opacity, 1));
+      mesh.instanceMatrix = this.instanced(instances.matrix, 16);
+      mesh.instanceColor = instances.count && instances.color ? this.instanced(instances.color, instances.color.length / instances.count) : null;
     }
     mesh.geometry = geometry;
     const materials = put.materials.map((m) => this.material(m));
-    if (!materials.length) throw new Error('draw without material');
     mesh.material = put.grouped ? materials : materials[0]!;
     mesh.matrixWorld.fromArray(put.matrix);
     geometry = mesh.geometry as THREE.BufferGeometry;
@@ -164,6 +170,7 @@ export class HostSession {
   }
   private reset() {
     this.renderer?.resetScene();
+    this.verifier.reset();
     this.geometries.clear();
     this.textures.clear();
     this.materials.clear();

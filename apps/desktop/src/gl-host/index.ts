@@ -1,14 +1,17 @@
 // 独立的 OpenGL 渲染进程（Electron utilityProcess）。只画光影：不联网、不读写文件，不碰页面。
 // 主进程每次转来一个端口，端口另一头是一个引擎 Worker。端口上的消息由 HostSession 校验。
 import type { MessagePortMain } from 'electron';
-import { HostSession } from '@allay/engine/shaders';
+import { HostSession, pixelBytes } from '@allay/engine/shaders';
 import { openGL } from './opengl';
 
 const { parentPort } = process;
 let gl: ReturnType<typeof openGL> | undefined;
 let sessions = 0;
+/** 应用同时最多开着预览、导出、杂务几个引擎。模板脚本反复要端口时到这里为止 */
+const MAX_SESSIONS = 16;
 
 function serve(port: MessagePortMain) {
+  if (sessions >= MAX_SESSIONS) { port.close(); return; }
   const session = new HostSession(gl!, { post: (message) => port.postMessage(message) });
   sessions++;
   port.on('message', ({ data }) => {
@@ -24,7 +27,7 @@ function serve(port: MessagePortMain) {
 }
 
 try {
-  gl = openGL();
+  gl = openGL(pixelBytes);
   parentPort.on('message', ({ data, ports }) => {
     if (!ports[0]) return;
     serve(ports[0]);
