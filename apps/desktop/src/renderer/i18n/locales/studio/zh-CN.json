@@ -108,6 +108,17 @@
       "aim": "对准程度",
       "targetOffset": "看向偏移 {{axis}}"
     },
+    "loop": {
+      "before": "首键之前",
+      "after": "末键之后",
+      "modes": {
+        "none": "保持",
+        "repeat": "重复",
+        "pingpong": "来回",
+        "accumulate": "累加",
+        "mixed": "不一致"
+      }
+    },
     "quick": {
       "link": "联动手柄",
       "linkHint": "让关键帧两侧斜率相同。按住 Alt 可单独调整一侧。",
@@ -288,6 +299,7 @@
       "nextMarker": "下一个标记",
       "stepBack": "上一帧（←，Shift 十帧）",
       "stepForward": "下一帧（→，Shift 十帧）",
+      "setLoop": "设置关键帧循环",
       "setKeysEase": "设置关键帧的缓动",
       "enterComposition": "进入子合成",
       "exitComposition": "返回上一级合成",
@@ -296,6 +308,7 @@
       "ground": "落到地面"
     },
     "history": {
+      "loop": "循环关键帧",
       "model": "改模型",
       "bone": "加骨骼",
       "newModel": "新建模型",

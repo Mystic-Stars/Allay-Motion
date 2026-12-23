@@ -65,11 +65,20 @@ export const KeyframeSchema = z.strictObject({
 });
 export type Keyframe = z.infer<typeof KeyframeSchema>;
 
-/** 一条属性轨：常量（可以绑定到数值参数），或按时间排好序的关键帧 */
+/** 首尾键之外怎么循环：repeat 从头重复；pingpong 来回；accumulate 每一轮接着上一轮的终点走 */
+export const LOOP_MODES = ['repeat', 'pingpong', 'accumulate'] as const;
+export type LoopMode = (typeof LOOP_MODES)[number];
+/** before 管首键之前，after 管末键之后；没写的一侧照旧保持端值 */
+export const TrackLoopSchema = z
+  .strictObject({ before: z.enum(LOOP_MODES).optional(), after: z.enum(LOOP_MODES).optional() })
+  .refine((l) => l.before !== undefined || l.after !== undefined, 'loop needs before or after');
+export type TrackLoop = z.infer<typeof TrackLoopSchema>;
+
+/** 一条属性轨：常量（可以绑定到数值参数），或按时间排好序的关键帧（可以在首尾键之外循环） */
 export const TrackSchema = z.union([
   finite,
   ParamRefSchema,
-  z.strictObject({ keys: z.array(KeyframeSchema).min(1).max(MAX_KEYS) }).refine((tr) => tr.keys.every((k, i) => i === 0 || k.t > tr.keys[i - 1]!.t), 'keys must be sorted by t without duplicates'),
+  z.strictObject({ keys: z.array(KeyframeSchema).min(1).max(MAX_KEYS), loop: TrackLoopSchema.optional() }).refine((tr) => tr.keys.every((k, i) => i === 0 || k.t > tr.keys[i - 1]!.t), 'keys must be sorted by t without duplicates'),
 ]);
 export type Track = z.infer<typeof TrackSchema>;
 export type KeyedTrack = Extract<Track, { keys: unknown }>;
