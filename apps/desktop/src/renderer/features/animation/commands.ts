@@ -302,7 +302,8 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     // 模型库里的一个模型，放成图层；放在哪里同 animAddLayer
     input: z.strictObject({ model: ModelIdSchema, name: z.string().trim().min(1).max(60) }),
     output: z.string().nullable(),
-    run: ({ model, name }) => addLayer('model', { model, name } as Partial<Layer>),
+    // 一格 400：起点的方块是半格，和新加的方块、物品图层差不多大
+    run: ({ model, name }) => addLayer('model', { model, name, size: 400 } as Partial<Layer>),
   }),
   defineCommand({
     id: 'animAddScene',
