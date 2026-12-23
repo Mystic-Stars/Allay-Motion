@@ -66,3 +66,20 @@ it('T-ENG-SHADER-WATCHDOG 换光影之前发出的调用和报告不算数，关
   expect(await limitOf(host)).toBe(WATCHDOG_MS.previewFrame);
   host.dispose();
 });
+
+it('T-ENG-SHADER-PORT 没开光影时 Worker 要不到通往 OpenGL 进程的端口', async () => {
+  const connect = vi.fn(() => Promise.resolve({ ok: false, reason: 'test host' }));
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { allay: { gl: { connect } } }));
+  try {
+    const host = await create();
+    const ask = () => (engine.callbacks as Comlink.Remote<Required<HostCallbacks>>).openShaderPort();
+    await expect(ask()).rejects.toThrow(/no shader pack is enabled/);
+    expect(connect).not.toHaveBeenCalled();
+    await host.setShader(settings, data);
+    await expect(ask()).rejects.toThrow(/test host/);
+    expect(connect).toHaveBeenCalledTimes(1);
+    await host.setShader({ ...settings, enabled: false });
+    await expect(ask()).rejects.toThrow(/no shader pack is enabled/);
+    host.dispose();
+  } finally { vi.unstubAllGlobals(); }
+});

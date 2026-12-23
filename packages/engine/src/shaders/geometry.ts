@@ -37,6 +37,10 @@ export class Geometry {
   private paletteCount = 0;
   /** 每画一遍加一，会动的顶点流一遍里只上传一次 */
   private epoch = 0;
+  /** 这次绘制绑上的流最短能供几个顶点、几个实例 */
+  private room = { vertices: Infinity, instances: Infinity };
+  /** 最近绑定的缓冲有多少字节 */
+  private filled = 0;
   private derived = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   constructor(private readonly device: Device, private readonly ids: Pack['config']['ids']) { }
   /**
@@ -143,9 +147,12 @@ export class Geometry {
       entry.length = data.byteLength;
       entry.version = version;
     }
+    if (target === gl.ARRAY_BUFFER) this.filled = entry.length;
   }
   private stream(location: number, size: number, instanced = false) {
     const gl = this.device.gl;
+    const kind = instanced ? 'instances' : 'vertices';
+    this.room[kind] = Math.min(this.room[kind], Math.floor(this.filled / (size * 4)));
     for (let i = 0; i < (size === 16 ? 4 : 1); i++) {
       const n = location + i;
       gl.enableVertexAttribArray(n);
@@ -158,11 +165,13 @@ export class Geometry {
     const gl = this.device.gl;
     for (const loc of this.enabled) { gl.disableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 0); }
     this.enabled.length = 0;
+    this.room = { vertices: Infinity, instances: Infinity };
   }
   /** 补上缺少的法线和切线 */
   private tangents(g: THREE.BufferGeometry) {
     let derived = this.derived.get(g);
-    if (derived) return derived;
+    // 顶点数变了要重算，长度对不上会读出界
+    if (derived && derived.getAttribute('position').count === g.getAttribute('position').count) return derived;
     const uv = g.getAttribute('uv');
     derived = new THREE.BufferGeometry();
     derived.setIndex(g.index);
@@ -278,7 +287,10 @@ export class Geometry {
         const stamp = name === 'amColor' || name === 'position'
           ? transform ? `epoch ${this.epoch}` : `${color instanceof THREE.BufferAttribute ? color.version : 0} ${tint.join()} ${material.opacity}` : '';
         const cached = this.buffers.get(key);
-        if (cached && cached.stamp === stamp) gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
+        if (cached && cached.stamp === stamp && cached.length === pos.count * size * 4) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
+          this.filled = cached.length;
+        }
         else {
           const data = new Float32Array(pos.count * size);
           const middle = name === 'at_midBlock' ? this.middle(g) : undefined;
@@ -329,6 +341,8 @@ export class Geometry {
       this.upload(id + name, gl.ARRAY_BUFFER, attr.array, attr.version);
       this.stream(loc, attr.itemSize);
     }
+    const available = g.index?.count ?? pos.count;
+    if (![start, count].every((n) => Number.isInteger(n) && n >= 0) || start + count > available || pos.count > this.room.vertices || instances > this.room.instances) throw new Error('draw out of range');
     const mode = program.patches && isNative(gl) ? 0x000e : gl.TRIANGLES;
     if (mode !== gl.TRIANGLES && isNative(gl)) gl.patchVertices(3);
     if (g.index) {

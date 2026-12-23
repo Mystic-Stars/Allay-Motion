@@ -11,9 +11,16 @@ import type { Draw } from './scene';
 import type { TextureSources } from './textures';
 
 type Pending = { resolve(reply: HostReply): void; reject(error: Error): void };
-const ATTRIBUTES = ['position', 'normal', 'uv', 'color', 'blockId'];
+const ATTRIBUTES = ['position', 'normal', 'uv', 'color', 'blockId'] as const;
+
+// 模板脚本和引擎同在一个 Worker 里，能改内置对象的原型。装载模板之前先留下这些函数，端口也只放在私有字段里，
+// 让它更难拿到端口或改掉消息。真正的边界在渲染进程那一侧（session.ts、verify.ts）。
+const { apply } = Reflect;
+const { postMessage, close, start } = MessagePort.prototype;
+const { addEventListener } = EventTarget.prototype;
 
 export class RemoteShader {
+  readonly #port: MessagePort;
   private readonly waiting = new Map<number, Pending>();
   private readonly geometries = new Map<number, string>();
   private readonly ids = new WeakMap<THREE.BufferGeometry, { blockAt: Draw['info']['blockAt']; id: number }[]>();
@@ -34,33 +41,37 @@ export class RemoteShader {
   private readonly screen: Geometry;
   private buffers?: { width: number; height: number; coverage: Image; result: Image };
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly port: MessagePort, public width: number, public height: number) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, port: MessagePort, public width: number, public height: number) {
+    this.#port = port;
     this.gl = renderer.getContext() as GL;
     this.dev = new Device(this.gl);
     this.program = this.dev.link(resolve);
     this.screen = new Geometry(this.dev, { block: new Map(), item: new Map(), entity: new Map() });
     renderer.resetState();
-    port.onmessage = (event: MessageEvent<unknown>) => {
+    const listen = (type: string, listener: (event: MessageEvent<unknown>) => void) => { apply(addEventListener, port, [type, listener]); };
+    listen('message', (event) => {
       const reply = hostReplySchema.safeParse(event.data);
       if (!reply.success) { this.fail(new Error('invalid reply from the shader process')); return; }
       const entry = this.waiting.get(reply.data.seq);
       this.waiting.delete(reply.data.seq);
       if (reply.data.type === 'error') entry?.reject(new Error(reply.data.message));
       else entry?.resolve(reply.data);
-    };
-    port.onmessageerror = () => this.fail(new Error('unreadable reply from the shader process'));
-    port.addEventListener('close', () => this.fail(new Error('the shader process exited')));
+    });
+    listen('messageerror', () => this.fail(new Error('unreadable reply from the shader process')));
+    listen('close', () => this.fail(new Error('the shader process exited')));
+    apply(start, port, []);
   }
   private fail(error: Error) {
     this.closed ??= error;
     for (const entry of this.waiting.values()) entry.reject(this.closed);
     this.waiting.clear();
   }
+  #send(message: HostRequest) { apply(postMessage, this.#port, [message]); }
   private ask(message: Extract<HostRequest, { seq: number }>): Promise<HostReply> {
     return new Promise((resolve, reject) => {
       if (this.closed) { reject(this.closed); return; }
       this.waiting.set(message.seq, { resolve, reject });
-      this.port.postMessage(message);
+      this.#send(message);
     });
   }
   async load(data: ShaderPackData, options: Record<string, string>, images: TextureSources) {
@@ -104,11 +115,11 @@ export class RemoteShader {
   resetScene() {
     this.geometries.clear();
     this.textures.clear();
-    if (!this.closed) this.port.postMessage({ type: 'reset' } satisfies HostRequest);
+    if (!this.closed) this.#send({ type: 'reset' });
   }
   suspend() {
     this.resetScene();
-    if (!this.closed) this.port.postMessage({ type: 'suspend' } satisfies HostRequest);
+    if (!this.closed) this.#send({ type: 'suspend' });
     this.buffers = undefined;
     this.dev.release('targets');
   }
@@ -117,7 +128,7 @@ export class RemoteShader {
     this.fail(new Error('shader pack closed'));
     // 没等到的请求已经没人要了
     for (const request of this.requests) request.catch(() => undefined);
-    this.port.close();
+    apply(close, this.#port, []);
     this.dev.dispose();
   }
 
@@ -180,10 +191,11 @@ export class RemoteShader {
       if (instanced && !instanced.count) continue;
       const count = instanced?.count ?? 0;
       const opacity = geometry.getAttribute('instanceOpacity');
-      const end = geometry.drawRange.count;
+      const available = geometry.index?.count ?? geometry.getAttribute('position').count;
+      const first = Math.min(available, Math.max(0, geometry.drawRange.start));
       out.push({
         mesh: mesh.id, geometry: id, grouped: Array.isArray(mesh.material), matrix: [...mesh.matrixWorld.elements],
-        range: [geometry.drawRange.start, Number.isFinite(end) ? end : 0x7fffffff], layer: info.layer, block: info.id, transform: info.transform?.() ?? undefined,
+        range: [first, Math.max(0, Math.min(available - first, geometry.drawRange.count))], layer: info.layer, block: info.id, transform: info.transform?.() ?? undefined,
         materials: list.map((material) => this.material(material, textures)),
         ...(instanced && { instances: { count, matrix: (instanced.instanceMatrix.array as Float32Array).slice(0, count * 16), color: instanced.instanceColor ? (instanced.instanceColor.array as Float32Array).slice(0, count * instanced.instanceColor.itemSize) : undefined, opacity: opacity ? (opacity.array as Float32Array).slice(0, count) : undefined } }),
       });
@@ -215,11 +227,12 @@ export class RemoteShader {
       const list = [...cells];
       blocks = { names: list.map((i) => info.blockAt!(i)), cells: Uint32Array.from(list), centers: Float32Array.from(list.flatMap((i) => info.centerAt!(i))) };
     }
+    const available = index?.count ?? geometry.getAttribute('position').count;
     const box = geometry instanceof THREE.BoxGeometry ? geometry.parameters : undefined;
     out.push({
       id, attributes: attributes.map(({ name, a }) => ({ name, size: a.itemSize, version: a.version, array: a.array as Float32Array })),
       index: index ? index.array as Uint32Array : undefined, indexVersion: index?.version ?? 0,
-      groups: geometry.groups.map(({ start, count, materialIndex }) => ({ start, count, materialIndex })), faceShade: geometry.userData.faceShade instanceof Float32Array ? geometry.userData.faceShade : undefined,
+      groups: geometry.groups.filter((g) => g.start >= 0 && g.start < available && g.count > 0).map(({ start, count, materialIndex }) => ({ start, count: Math.min(count, available - start), materialIndex })), faceShade: geometry.userData.faceShade instanceof Float32Array ? geometry.userData.faceShade : undefined,
       box: box && [box.width, box.height, box.depth], blocks,
     });
   }
