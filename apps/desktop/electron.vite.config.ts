@@ -1,5 +1,6 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import { build } from 'esbuild';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'electron-vite';
@@ -22,6 +23,21 @@ export default defineConfig({
           const bundle = await build({ entryPoints: [file], platform: 'node', target: 'node24', format: 'cjs', bundle: true, write: false });
           this.emitFile({ type: 'asset', fileName: `bridges/${id}.cjs`, source: bundle.outputFiles[0]!.contents });
         }
+      },
+    }, {
+      // 光影的 OpenGL 进程单独打成一个文件，旁边放 koffi 的原生模块。koffi 自己会在 node_modules 里找，安装包里没有那个目录
+      name: 'gl-host',
+      async generateBundle() {
+        const koffi = createRequire(realpathSync(resolve(import.meta.dirname, 'node_modules/koffi/package.json')));
+        const entry = resolve(import.meta.dirname, 'src/gl-host/index.ts');
+        const bundle = await build({
+          entryPoints: [entry], platform: 'node', target: 'node24', format: 'cjs', bundle: true, write: false, metafile: true, legalComments: 'none',
+          plugins: [{ name: 'koffi', setup: (b) => { b.onResolve({ filter: /^koffi$/ }, () => ({ path: './koffi.node', external: true })); } }],
+        });
+        for (const file of Object.keys(bundle.metafile.inputs)) if (!file.includes('node_modules')) this.addWatchFile(resolve(file));
+        this.emitFile({ type: 'asset', fileName: 'gl-host.cjs', source: bundle.outputFiles[0]!.contents });
+        // 只有 64 位 Windows 用得到
+        if (process.platform === 'win32' && process.arch === 'x64') this.emitFile({ type: 'asset', fileName: 'koffi.node', source: readFileSync(resolve(dirname(koffi.resolve('@koromix/koffi-win32-x64')), 'win32_x64/koffi.node')) });
       },
     }],
     build: {

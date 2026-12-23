@@ -147,6 +147,11 @@ export const LoadResultSchema = z.strictObject({
 });
 export type LoadResult = z.infer<typeof LoadResultSchema>;
 
+/** realtime：和预览一样的采样数；high：导出时让每帧多花时间，换更干净的画面。目前只对光影起作用 */
+export const RENDER_MODES = ['realtime', 'high'] as const;
+export const RenderModeSchema = z.enum(RENDER_MODES);
+export type RenderMode = z.infer<typeof RenderModeSchema>;
+
 const BoxCorner = z.tuple([z.number(), z.number(), z.number()]);
 /** 各部分内容的包围盒（TemplateInstance.content），按 id */
 export const ContentBoundsSchema = z.record(z.string().max(200), z.strictObject({ min: BoxCorner, max: BoxCorner }));
@@ -192,6 +197,8 @@ export const FrameQualitySchema = z.strictObject({
   subframes: z.int().min(1).max(64),
   /** 快门角，度 */
   shutterAngle: z.number().min(0).max(360),
+  /** 缺省 realtime */
+  render: RenderModeSchema.optional(),
 });
 export type FrameQuality = z.infer<typeof FrameQualitySchema>;
 

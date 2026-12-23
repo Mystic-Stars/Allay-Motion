@@ -966,11 +966,15 @@ export function parseAnimation(text: string): AnimationParse {
   };
 }
 
+/** 把 { "t": …, "v": …, "ease": … } 这种小对象压成一行 */
+export function inlineKeys(raw: string): string {
+  return raw.replace(/\{\n\s+"t": ([^\n]+),\n\s+"v": ([^\n]+?)(?:,\n\s+"ease": ([^\n]+?))?\n\s+\}/g, (_m, t: string, v: string, e?: string) => (e ? `{ "t": ${t}, "v": ${v}, "ease": ${e} }` : `{ "t": ${t}, "v": ${v} }`));
+}
+
 /** 稳定的文本形式：两格缩进；关键帧一条一行，读起来像表格 */
 export function serializeAnimation(doc: AnimationDoc): string {
   const raw = JSON.stringify(doc, null, 2);
-  // 把 { "t": …, "v": …, "ease": … } 这种小对象压成一行
-  const formatted = `${raw.replace(/\{\n\s+"t": ([^\n]+),\n\s+"v": ([^\n]+?)(?:,\n\s+"ease": ([^\n]+?))?\n\s+\}/g, (_m, t: string, v: string, e?: string) => (e ? `{ "t": ${t}, "v": ${v}, "ease": ${e} }` : `{ "t": ${t}, "v": ${v} }`))}\n`;
+  const formatted = `${inlineKeys(raw)}\n`;
   // 接近上限时只去掉排版空白，避免展开后的代码超出解析和代码窗口的共同上限。
   return formatted.length <= MAX_ANIMATION_CHARS ? formatted : JSON.stringify(doc);
 }

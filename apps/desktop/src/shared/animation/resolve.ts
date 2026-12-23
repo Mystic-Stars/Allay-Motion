@@ -6,7 +6,7 @@
 // - {"$param": 键} 换成参数的值（模板用户在属性面板里取的值；没有就是参数的默认值）。
 // - 整段时长绑定到 duration 参数时，所有时刻按“取值 ÷ 默认值”等比伸缩：关键帧的 t、图层的 from / to、音效的 at、剪辑点。
 import { SkinValueSchema } from '@allay/template-sdk';
-import type { AnimationDoc, AnimParam, ParamRef } from './schema';
+import type { AnimationDoc, AnimParam, Layer, ParamRef } from './schema';
 import { isParamRef } from './schema';
 
 /** 去掉类型里的参数引用：绑定的值换成它的取值之后的形状 */
@@ -75,6 +75,30 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
     }
   }
   return { ...out, params: doc.params };
+}
+
+const resolvedDocs = new WeakMap<AnimationDoc, ResolvedDoc>();
+const resolvedLayers = new WeakMap<Layer, { params: AnimationDoc['params']; layer: ResolvedLayer }>();
+
+/**
+ * 界面用的 resolveDoc（参数取默认值）：结果按文档和图层记着，没变的图层返回同一个对象。几处共用，**不能改返回的东西**
+ */
+export function resolveShared(doc: AnimationDoc): ResolvedDoc {
+  const hit = resolvedDocs.get(doc);
+  if (hit) return hit;
+  // 时长绑定到参数时所有时刻一起伸缩，各层不能分开算
+  const known = isParamRef(doc.duration) ? [] : doc.layers.map((l) => { const c = resolvedLayers.get(l); return c?.params === doc.params ? c.layer : undefined; });
+  const out = resolveDoc({ ...doc, layers: doc.layers.filter((_, i) => !known[i]) });
+  let k = 0;
+  out.layers = doc.layers.map((l, i) => {
+    const old = known[i];
+    if (old) return old;
+    const layer = out.layers[k++]!;
+    if (!isParamRef(doc.duration)) resolvedLayers.set(l, { params: doc.params, layer });
+    return layer;
+  });
+  resolvedDocs.set(doc, out);
+  return out;
 }
 
 /**

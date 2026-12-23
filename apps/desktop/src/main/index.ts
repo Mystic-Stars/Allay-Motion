@@ -38,6 +38,7 @@ import { AnimationResult, LocalAnimationRequest } from '../shared/local-animatio
 import { MAX_HOST_COMMAND_OUTPUT } from '../shared/host-commands';
 import { filesFromArgv, filesFromOpenEvent, OpenFileQueue } from './open-files';
 import { Splash } from './splash';
+import { GlHost } from './gl-host';
 import { createMainWindow } from './window';
 import { CloseGuard } from './close-guard';
 import { RecoveryStore } from './project/recovery';
@@ -97,6 +98,7 @@ const devOrigin = !app.isPackaged && process.env.ELECTRON_RENDERER_URL ? assertL
 
 const log = createLogger(join(app.getPath('userData'), 'logs'));
 installGlobalHardening(devOrigin, log);
+const glHost = new GlHost(log);
 startup.attach(log);
 
 if (!app.requestSingleInstanceLock()) {
@@ -328,6 +330,7 @@ if (!app.requestSingleInstanceLock()) {
     resources.cancelDownload();
     services.stopAll();
     updates.stop();
+    glHost.stop();
     void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close(), recovery.close(closeGuard.keepRecovery)]).finally(() => {
       resources.close();
       templateDev.close();
@@ -401,6 +404,7 @@ if (!app.requestSingleInstanceLock()) {
       openFiles,
       folders,
       updates,
+      glHost,
       onRendererReady: () => {
         startup.mark('renderer-ready');
         openFiles.markReady();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
+import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
 import { SkinBytesSchema, SkinNameSchema } from './skins';
@@ -180,6 +180,7 @@ export const IPC_ARGS = {
   [IPC.folders.get]: z.tuple([]),
   [IPC.folders.choose]: z.tuple([FolderKindSchema]),
   [IPC.folders.reset]: z.tuple([FolderKindSchema]),
+  [IPC.gl.connect]: z.tuple([z.int().min(1), shaderPackIdSchema, shaderOptionsSchema]),
   [IPC.updates.state]: z.tuple([]),
   [IPC.updates.check]: z.tuple([]),
   [IPC.updates.download]: z.tuple([]),

@@ -14,6 +14,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { create } from 'zustand';
+import { commitCode, endCodeBurst } from './codeText';
 import { currentAnimation, setAnimationText } from './source';
 import { useAnimationUi } from './uiState';
 
@@ -95,15 +96,15 @@ export async function openExternal(): Promise<boolean> {
   return true;
 }
 
-/** “编辑代码”：按设置用应用自带的代码窗口（模块不在时用停靠面板）、系统默认程序或指定的程序 */
+/** “代码”按钮：按设置开关主窗口里的代码面板（就在画面旁边，边改边看），或者用系统默认程序、指定的程序打开 */
 export async function editCode(kind?: CodeEditorKind): Promise<void> {
   const k = kind ?? (await window.allay.editors.get()).kind;
   if (k !== 'builtin') {
     await openExternal();
     return;
   }
-  if (codeWindowAvailable()) await openCodeWindow();
-  else useAnimationUi.getState().setCodeOpen(true);
+  const ui = useAnimationUi.getState();
+  ui.setCodeOpen(!ui.codeOpen);
 }
 
 let started = false;
@@ -123,7 +124,7 @@ export function startCodeWindowBridge(): void {
         publishTime(true);
         break;
       case 'edit':
-        if (currentAnimation()) void dispatch('animSetText', { text: m.text }, { source: 'module:code-window' }).catch((e: unknown) => console.warn('[code-window] edit failed', e));
+        commitCode(m.text, 'module:code-window');
         break;
       case 'seek':
         useTransportStore.getState().setPlaying(false);
@@ -135,6 +136,7 @@ export function startCodeWindowBridge(): void {
         break;
       case 'undo':
       case 'redo':
+        endCodeBurst();
         void dispatch(m.type).catch(() => undefined);
         break;
       case 'closed':

@@ -229,8 +229,11 @@ export function scanOptions(files: Record<string, string>): ShaderOption[] {
     }
   }
   const seen = new Map<string, ShaderOption>();
+  const ambiguous = new Set<string>();
   const add = (o: ShaderOption): void => {
-    if (TEMPORAL_OPTIONS.has(o.name) || seen.has(o.name) || seen.size >= PROPERTIES_LIMITS.maxOptions) return;
+    // 各处默认值不同的不是选项，是文件自己的开关（同一个名字，这个文件写了 #define，那个文件注释掉）
+    if (seen.has(o.name) && seen.get(o.name)!.defaultValue !== o.defaultValue) { seen.delete(o.name); ambiguous.add(o.name); return; }
+    if (ambiguous.has(o.name) || TEMPORAL_OPTIONS.has(o.name) || seen.has(o.name) || seen.size >= PROPERTIES_LIMITS.maxOptions) return;
     seen.set(o.name, o);
   };
   for (const [file, text] of sources) {
@@ -525,7 +528,9 @@ export function parseProperties(
 
   const entries = files['shaders.properties'] === undefined ? [] : parsePropertiesText(files['shaders.properties'], env, 'shaders.properties', diagnostics);
   const properties = dict<string>();
-  for (const [k, v] of entries) properties[k] = v;
+  // 尺寸里可以写选项名（size.buffer.colortex1 = REFLECTION_RES REFLECTION_RES）
+  const sized = /^(?:size\.buffer|image|bufferObject|scale)\./;
+  for (const [k, v] of entries) properties[k] = sized.test(k) ? v.replace(/(?<![\w.])[A-Za-z_]\w*/g, (name) => typeof env[name] === 'number' ? String(optionValues[name] ?? env[name]) : name) : v;
 
   const ids: ShaderIds = {
     block: parseIdFile(files['block.properties'], 'block', baseEnv, 'block.properties', diagnostics),
@@ -547,6 +552,7 @@ export function parseProperties(
   };
 
   const custom = parseCustomUniforms(entries, diagnostics);
+  const broken = new Set<string>();
   const uniforms = (input: ExpressionEnv): ExpressionEnv => {
     const scope: ExpressionEnv = Object.assign(dict<ExpressionValue>(), input);
     const out = dict<ExpressionValue>();
@@ -554,8 +560,10 @@ export function parseProperties(
       let value: ExpressionValue;
       try {
         value = castTo(u.type, u.expr.evaluate(scope));
-      } catch {
+      } catch (error) {
         value = zeroOf(u.type);
+        if (!broken.has(u.name)) diagnostics.push(`自定义变量 ${u.name} 算不出来，当作 0：${error instanceof Error ? error.message : String(error)}`);
+        broken.add(u.name);
       }
       scope[u.name] = value;
       if (u.output) out[u.name] = value;
@@ -579,6 +587,21 @@ export function parseProperties(
 }
 
 // ── 程序源码里的指令 ─────────────────────────────────
+
+/**
+ * 主世界用哪个目录，结尾带斜杠，空串是根目录。dimension.properties 指定，没写就看有没有 world0。
+ * 选中的目录自成一套，不和根目录合并。
+ */
+export function overworldFolder(files: Record<string, string>, macros: ExpressionEnv): string {
+  const has = (folder: string) => Object.keys(files).some((file) => file.startsWith(`${folder}/`) && /^[^/]+\.(?:fsh|csh)$/.test(file.slice(folder.length + 1)));
+  const text = files['dimension.properties'];
+  const entries = text === undefined ? [] : parsePropertiesText(text, Object.assign(dict<ExpressionValue>(), macros), 'dimension.properties', []);
+  const folders = entries.flatMap(([key, value]) => key.startsWith('dimension.') ? [{ folder: key.slice(10), ids: value.split(/\s+/) }] : []);
+  const folder = folders.length
+    ? (folders.find(({ ids }) => ids.includes('minecraft:overworld') || ids.includes('overworld')) ?? folders.find(({ ids }) => ids.includes('*')))?.folder
+    : 'world0';
+  return folder && has(folder) ? `${folder}/` : '';
+}
 
 /** 按不在括号里的逗号切分 */
 function splitTopLevel(s: string): string[] {
@@ -649,5 +672,7 @@ export function parseDirectives(source: string): { targets: number[]; constants:
       start = i + 1; // 预处理行不并入下一条语句
     }
   }
+  // -40.0f、1024u 这样的后缀不是数字的一部分
+  for (const [name, value] of Object.entries(constants)) if (/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:l?f|u)$/i.test(value)) constants[name] = value.replace(/(?:lf|f|u)$/i, '');
   return { targets: render ?? draw ?? [], constants };
 }

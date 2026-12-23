@@ -41,7 +41,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { closeLoop, keyIndexAt, keysOf, propValue } from '../../../shared/animation/edit';
 import { compatibleTypes, paramUsage, readTarget, type BindTarget } from '../../../shared/animation/params';
-import { resolveDoc, type ResolvedDoc, type ResolvedLayer } from '../../../shared/animation/resolve';
+import { resolveShared, type ResolvedDoc, type ResolvedLayer } from '../../../shared/animation/resolve';
 import { splitSegment } from '../../../shared/animation/path';
 import { canParent } from './parenting';
 import { PickWhip } from './PickWhip';
@@ -116,7 +116,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
 
 function useDocs(): { doc: AnimationDoc; resolved: ResolvedDoc } | null {
   const doc = useEditDoc();
-  const resolved = useMemo(() => doc && resolveDoc(doc), [doc]);
+  const resolved = useMemo(() => doc && resolveShared(doc), [doc]);
   return doc && resolved ? { doc, resolved } : null;
 }
 
@@ -735,7 +735,7 @@ function ShapeFields({
 let linkCache: { doc: AnimationDoc; resolved: ResolvedDoc; time: number; frame: ResolvedDoc } | undefined;
 function linkedValue(doc: AnimationDoc, time: number, id: string, prop: AnimProp): number {
   if (linkCache?.doc !== doc || linkCache.time !== time) {
-    const resolved = linkCache?.doc === doc ? linkCache.resolved : resolveDoc(doc);
+    const resolved = linkCache?.doc === doc ? linkCache.resolved : resolveShared(doc);
     linkCache = { doc, resolved, time, frame: linkedFrame(resolved, time, easeEval) };
   }
   const layer = linkCache.frame.layers.find((l) => l.id === id);
@@ -945,8 +945,9 @@ export function AnimPropsActions() {
   const win = useCodeWindow((s) => s.open);
   const open = dock || win;
   return (
-    <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.commands.editCode')} title={t('anim.commands.editCode')} aria-pressed={open} data-testid="anim-toggle-code" onClick={() => trigger('animEditCode')}>
-      <Code size={ICON.md - 1} weight={open ? 'fill' : 'regular'} />
+    <Button variant="secondary" size="sm" title={t('anim.commands.editCode')} aria-pressed={open} data-testid="anim-toggle-code" onClick={() => trigger('animEditCode')}>
+      <Code size={ICON.sm} weight={open ? 'fill' : 'regular'} />
+      {t('anim.code.short')}
     </Button>
   );
 }

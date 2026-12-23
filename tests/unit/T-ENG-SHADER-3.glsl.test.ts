@@ -72,9 +72,10 @@ describe('T-ENG-SHADER-3 GLSL 转译', () => {
     expect(out).toContain('#ifdef AM_INSTANCED');
     expect(out).toContain('in mat4 instanceMatrix;');
     expect(out).toContain('#define AM_MODEL_VIEW (modelViewMatrix * instanceMatrix)');
-    expect(f).toContain('am_ModelViewMatrix = AM_MODEL_VIEW;');
-    expect(f).toContain('am_ModelViewProjectionMatrix = am_ProjectionMatrix * am_ModelViewMatrix;');
-    expect(f).toContain('gl_Position = (am_ModelViewProjectionMatrix * vec4(am_position(), 1.0));');
+    expect(f).toContain('gl_Position = (am_ProjectionMatrix * (AM_MODEL_VIEW * vec4(am_position(), 1.0)));');
+    // 顶点和法线先换到以镜头为原点的世界方向，矩阵只剩镜头
+    expect(f).toContain('am_NormalMatrix = mat3(amCamera);');
+    expect(f).toContain('am_u_normal = normalize(am_NormalMatrix * (transpose(mat3(amCamera)) * normalize(AM_NORMAL_MATRIX * normal)));');
     expect(out).toContain('const mat4 am_TextureMatrix[8]');
     expect(out).toContain('out vec4 am_FrontColor;');
     expect(f).toMatch(/void am_main\(\)/);
@@ -108,7 +109,6 @@ describe('T-ENG-SHADER-3 GLSL 转译', () => {
     expect(out).toContain('in vec3 position;');
     expect(out).toContain('in vec2 uv;');
     expect(out).not.toMatch(/\bin vec[34] (amColor|normal)\b|amLight|instanceMatrix|uniform mat4/);
-    expect(flat(out)).toContain('am_ModelViewMatrix = mat4(1.0);');
     expect(flat(out)).toContain('am_ProjectionMatrix = mat4(2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, -1.0, -1.0, -1.0, 1.0);');
     expect(flat(out)).toContain('am_FrontColor = vec4(1.0);');
   });
@@ -138,7 +138,8 @@ void main() {
     expect(out).not.toMatch(/uniform mat[34] (modelViewMatrix|projectionMatrix|normalMatrix);.*\n.*uniform mat4 modelViewMatrix;/);
     expect(out.match(/uniform mat4 modelViewMatrix;/g)).toHaveLength(1);
     expect(f).toContain('am_ModelViewMatrix * vec4(am_a_vaPosition + chunkOffset, 1.0)');
-    expect(f).toContain('am_a_vaPosition = vec3((vec4(am_position(), 1.0)).xyz);');
+    expect(f).toContain('am_a_vaPosition = vec3((vec4((inverse(amCamera) * AM_MODEL_VIEW * vec4(am_position(), 1.0)).xyz, 1.0)).xyz);');
+    expect(f).toContain('am_ModelViewMatrix = amCamera;');
     expect(f).toContain('am_a_vaUV2 = ivec2((vec4(amLight, 0.0, 1.0)).xy);');
     expect(out).toContain('uniform vec3 chunkOffset;');
     expect(out).toContain('uniform vec3 am_cameraPosition;');

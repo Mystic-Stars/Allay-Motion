@@ -1,4 +1,4 @@
-import { diffFromDefaults, sanitizeParams, sameValue, sameShaderProgram, shaderSettingsSchema, type OutputSettings, type ParamValue, type ParamValues, type ShaderSettings } from '@allay/template-sdk';
+import { diffFromDefaults, sanitizeParams, sameValue, sameShaderProgram, shaderSettingsSchema, type OutputSettings, type ParamValue, type ParamValues, type RenderMode, type ShaderSettings } from '@allay/template-sdk';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import type { ExportPreset } from '../../shared/export';
@@ -64,6 +64,8 @@ export interface ExportSettings {
   shutterAngle: number;
   /** 绿幕 MP4 的底色 #RRGGBB */
   key: string;
+  /** 渲染方式，缺省 realtime */
+  render?: RenderMode | undefined;
 }
 
 interface ProjectState {
@@ -335,6 +337,11 @@ export function jumpHistory(index: number): void {
   const target = Math.max(0, Math.min(entries.length - 1, index));
   for (let i = current; i > target; i--) undo();
   for (let i = current; i < target; i++) redo();
+}
+
+/** 刚记下的那一步撤销如果正好回到 template 这个状态，就不单独留它：连续输入分几次提交，只算一步 */
+export function mergeLastStep(template: TemplateSource): void {
+  useProjectStore.temporal.setState((ts) => (ts.pastStates.length > 1 && ts.pastStates.at(-1)!.template === template ? { pastStates: ts.pastStates.slice(0, -1) } : ts));
 }
 
 export function clearHistory(): void {

@@ -9,7 +9,7 @@ import { ScrollArea } from '@allay/ui/components/misc';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { BezierCurve, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
 import { ALIGNMENTS } from '../../../shared/animation/layer-edit';
@@ -135,12 +135,23 @@ interface DropTarget {
   edge: 'above' | 'below' | 'into';
 }
 
-function Row({ entry, order, onDragStart, dragging }: { entry: TreeEntry; order: readonly string[]; onDragStart(e: ReactPointerEvent, entry: TreeEntry): void; dragging: boolean }) {
+interface RowProps {
+  entry: TreeEntry;
+  /** 没有主选图层时，第一行接 Tab 焦点 */
+  first: boolean;
+  dragging: boolean;
+  act: { order(): string[]; startDrag(e: ReactPointerEvent, entry: TreeEntry): void };
+}
+
+/** entry 每次都是新建的，看里面的东西变没变；act 一直是同一个对象 */
+const sameRow = (a: RowProps, b: RowProps) => a.entry.layer === b.entry.layer && a.entry.depth === b.entry.depth && a.entry.index === b.entry.index && a.first === b.first && a.dragging === b.dragging && a.act === b.act;
+
+const Row = memo(function Row({ entry, first, act, dragging }: RowProps) {
   const { t } = useTranslation();
   const { layer, depth } = entry;
   const selected = useAnimationUi((s) => s.layers.includes(layer.id));
-  const active = useAnimationUi((s) => s.layer);
-  const primary = active === layer.id;
+  const primary = useAnimationUi((s) => s.layer === layer.id);
+  const nothing = useAnimationUi((s) => !s.layer);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(layer.name);
   const LayerIcon = layerIcon(layer);
@@ -166,11 +177,11 @@ function Row({ entry, order, onDragStart, dragging }: { entry: TreeEntry; order:
         if (e.button !== 0 || editing) return;
         e.currentTarget.focus({ preventScroll: true });
         const mode = e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'replace';
-        if (mode !== 'replace' || !selected) useAnimationUi.getState().selectLayers([layer.id], mode, order);
+        if (mode !== 'replace' || !selected) useAnimationUi.getState().selectLayers([layer.id], mode, act.order());
         else useAnimationUi.setState({ layer: layer.id });
-        if (mode === 'replace' && !layer.locked) onDragStart(e, entry);
+        if (mode === 'replace' && !layer.locked) act.startDrag(e, entry);
       }}
-      tabIndex={primary || (!active && order[0] === layer.id) ? 0 : -1}
+      tabIndex={primary || (nothing && first) ? 0 : -1}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === 'Enter' || e.key === 'F2') {
@@ -230,7 +241,7 @@ function Row({ entry, order, onDragStart, dragging }: { entry: TreeEntry; order:
       <Flag on={!!layer.locked} label={t(layer.locked ? 'anim.layers.unlock' : 'anim.layers.lock')} icon={Lock} off={LockOpen} testId="anim-layer-lock" onToggle={() => trigger('animSetLayerFlags', { layer: layer.id, locked: !layer.locked })} />
     </li>
   );
-}
+}, sameRow);
 
 function Footer() {
   const { t } = useTranslation();
@@ -280,8 +291,12 @@ export function LayersPanel() {
   const listRef = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<{ id: string; target: DropTarget | null } | null>(null);
   const tree = useMemo(() => (doc ? layerTree(doc, inside) : []), [doc, inside]);
+  const actions = useRef<RowProps['act']>(null);
+  const [act] = useState<RowProps['act']>(() => ({ order: () => actions.current?.order() ?? [], startDrag: (...a) => actions.current?.startDrag(...a) }));
+  useLayoutEffect(() => {
+    actions.current = { order: () => tree.map((e) => e.layer.id), startDrag };
+  });
   if (!doc) return null;
-  const order = tree.map((e) => e.layer.id);
 
   /** 指针在列表里的位置 → 落点。显示顺序第 r 行之上是 doc.layers 里它后面一位（画在它前面），之下是它这一位 */
   const targetAt = (clientY: number, dragged: string): DropTarget | null => {
@@ -300,7 +315,7 @@ export function LayersPanel() {
     return rows.length > 0 ? { index: 0, into: null, row: rows.length - 1, edge: 'below' } : null;
   };
 
-  const startDrag = (e: ReactPointerEvent, entry: TreeEntry) => {
+  function startDrag(e: ReactPointerEvent, entry: TreeEntry) {
     const y0 = e.clientY;
     let moved = false;
     trackPointer(e, {
@@ -324,7 +339,7 @@ export function LayersPanel() {
         trigger('animMoveLayerRelative', { layer: entry.layer.id, neighbour: neighbour.id, place: target.edge === 'above' ? 'above' : 'below' });
       },
     }, { live: true });
-  };
+  }
 
   const indicator = drag?.target;
   return (
@@ -339,8 +354,8 @@ export function LayersPanel() {
             return layer ? { kind: 'layer', layer } : { kind: 'stage' };
           }}>
             <ul data-anim-layers="" ref={listRef} className="relative flex flex-col gap-0.5 px-1.5 pb-2" role="listbox" aria-multiselectable aria-label={t('anim.layers.title')}>
-              {tree.map((entry) => (
-                <Row key={entry.layer.id} entry={entry} order={order} onDragStart={startDrag} dragging={drag?.id === entry.layer.id} />
+              {tree.map((entry, i) => (
+                <Row key={entry.layer.id} entry={entry} first={i === 0} act={act} dragging={drag?.id === entry.layer.id} />
               ))}
               {indicator && (
                 <span

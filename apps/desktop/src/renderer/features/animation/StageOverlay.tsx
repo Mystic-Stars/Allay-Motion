@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { useTranslation } from 'react-i18next';
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
-import { resolveDoc } from '../../../shared/animation/resolve';
+import { resolveShared } from '../../../shared/animation/resolve';
 import { projectLocal, projectParent, parentPoint, localPoint, apply, corners, hitTest, layerFrames, snapPoint, stageSize, type LayerFrame } from '../../../shared/animation/stage-geometry';
 import { round } from '../../../shared/animation/edit';
 import { moveHandle, pathPolyline, toggleSmooth, type PathPoint } from '../../../shared/animation/path';
@@ -96,7 +96,7 @@ function SelectOverlay() {
   const primary = useAnimationUi((s) => s.layer);
   const shapePoint = useAnimationUi((s) => s.shapePoint);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
-  const resolved = useMemo(() => (doc ? resolveDoc(doc) : null), [doc]);
+  const resolved = useMemo(() => (doc ? resolveShared(doc) : null), [doc]);
   const stageH = stageSize(output).height;
   const measured = usePreviewStore((s) => s.contentBounds);
   const frames = useMemo(() => (resolved ? layerFrames(resolved, time, easeEval, stageH, true, measured) : []), [resolved, time, stageH, measured]);
