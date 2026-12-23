@@ -26,6 +26,10 @@ if (ANGLE_BACKENDS.has(process.env.ALLAY_ENGINE_ANGLE ?? '')) {
 // ALLAY_ENGINE_GPU=low-power 改用核显，复现核显上的问题（docs/decisions.md“Intel 核显上渲染目标偶发被写坏”）。只有一块显卡时两个开关都不起作用
 app.commandLine.appendSwitch(process.env.ALLAY_ENGINE_GPU === 'low-power' ? 'force_low_power_gpu' : 'force_high_performance_gpu');
 
+// 经 SSH 登录的 Windows 会话里没有桌面，Chromium 会把 WebGPU 关掉；在那里跑高质量渲染的测试时打开。应用里不加这几个开关
+if (process.env.ALLAY_ENGINE_WEBGPU === 'headless')
+  for (const s of ['disable-gpu-compositing', 'enable-unsafe-webgpu', 'ignore-gpu-blocklist']) app.commandLine.appendSwitch(s);
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'harness', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.setPath('userData', join(app.getPath('temp'), `allay-engine-harness-${process.pid}`));
 

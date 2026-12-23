@@ -2,9 +2,10 @@
 // 可视化编辑和代码编辑改的都是它；预览、导出、“转为模板”都从它生成一份普通的模板代码（compile.ts），
 // 经与内置模板、用户模板同一条装载路径交给引擎 Worker（AGENTS.md 硬性规则 2、3、5）。
 // 文件、进程、线程边界都用这里的 zod schema 校验。
+import { ModelIdSchema } from '../models';
 import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
-import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
+import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { PathPointSchema, PathSchema } from './path';
 
@@ -122,6 +123,8 @@ export const MAX_SOUNDS = 256;
 const finite = z.number().refine(Number.isFinite, 'must be a finite number');
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB');
 const resourceId = z.string().max(256).refine(isResourceId, 'must be a resource id like minecraft:stone');
+/** 图层自己的纹理：原来的贴图 ID → 用户画的那一张（只在这台电脑上，换电脑时用回原来的） */
+const textures = z.record(resourceId, z.string().regex(USER_TEXTURE_RE)).refine((r) => Object.keys(r).length <= 64, 'too many textures').optional();
 /** 贴图：资源栈里的贴图 ID（minecraft:block/stone、minecraft:gui/sprites/…）、模板包里的 asset:路径，或空（不画） */
 const textureRef = z.string().max(256).refine((v) => v === '' || isResourceId(v) || isAssetRef(v), 'must be a texture id, asset:path or empty');
 /** 图片图层还可以是用户选的本机图片（file:引用，这次运行签发的；工程保存时记下路径，打开时重新签发） */
@@ -266,9 +269,13 @@ const LayerBase = {
   path: PathSchema.optional(),
 };
 
-export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'light', 'group', 'adjust', 'null'] as const;
+export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'group', 'adjust', 'null'] as const;
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
-export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'light', 'group', 'null'];
+export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'group', 'null'];
+/** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
+export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
+/** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
+export const MODEL_LAYER_LOOPS = ['file', 'once', 'loop', 'hold'] as const;
 export const LIGHT_KINDS = ['ambient', 'directional', 'point'] as const;
 /** 一个三维场景里每种灯最多几个（同引擎的上限） */
 export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16 };
@@ -377,6 +384,8 @@ const roleFields = {
     legs: armorPiece(ARMOR).optional(), feet: armorPiece(ARMOR).optional(),
   }).optional(),
   items: HeldItemsSchema.optional(),
+  /** 手里那两件东西的纹理 */
+  textures,
 };
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -392,9 +401,9 @@ export type LayerType = (typeof LAYER_TYPES)[number];
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
   /** 方块：边长 size 设计单位的立方体。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
-  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), size: bindable(finite.min(1).max(4000)).default(160) }),
+  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), textures, size: bindable(finite.min(1).max(4000)).default(160) }),
   /** 物品：高 size 设计单位 */
-  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), size: bindable(finite.min(1).max(4000)).default(200), blend }),
+  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), textures, size: bindable(finite.min(1).max(4000)).default(200), blend }),
   z.strictObject({
     ...roleFields, type: z.literal('player'),
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),
@@ -482,6 +491,25 @@ export const LayerSchema = z.discriminatedUnion('type', [
    * 工程里只记结构的 ID（同结构参数）：没选、这台电脑上没有时不画。不能复制
    */
   z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), size: bindable(finite.min(1).max(4000)).default(80) }),
+  /**
+   * 用户的模型（docs/model-editor.md）：模型库里的一个 .bbmodel，一格（16 个模型像素）size 设计单位，原点是模型文件的原点。
+   * 工程里只记 ID：没选、这台电脑上没有时不画；库里的模型换了内容，这里跟着变。animation 是动作名，不写时是静止姿势；
+   * 动作从图层的入点开始放，loop 是 file 时照文件里的设置。不能复制
+   */
+  z.strictObject({
+    ...LayerBase,
+    type: z.literal('model'),
+    model: z.string().max(64).refine((v) => v === '' || ModelIdSchema.safeParse(v).success, 'must be a model id or empty').default(''),
+    size: bindable(finite.min(1).max(4000)).default(80),
+    animation: z.string().min(1).max(256).optional(),
+    loop: z.enum(MODEL_LAYER_LOOPS).default('file'),
+    speed: finite.min(0).max(8).default(1),
+  }),
+  /**
+   * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势
+   * （静止的样子，或模型正在放的动作）上。同一块骨骼可以有几个，依次叠加。模型里没有这个名字的骨骼时不起作用
+   */
+  z.strictObject({ ...LayerBase, type: z.literal('bone'), bone: z.string().max(256).default('') }),
   /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
    * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止。颜色 color（有 colorTo 时按 colorMix 过渡），亮度是属性 intensity
@@ -670,8 +698,14 @@ export const AnimationDocShape = z
     if (doc.cutTime !== null && duration !== null && doc.cutTime > duration) ctx.addIssue({ code: 'custom', path: ['cutTime'], message: 'cutTime must not exceed duration' });
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
-      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
+      if (l.type === 'bone') {
+        if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
+        if (l.path) ctx.addIssue({ code: 'custom', path: ['layers', i, 'path'], message: 'a bone cannot follow a path' });
+        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
+        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${BONE_PROPS.join(', ')}` });
+      }
       if (l.repeat?.blocks && l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat', 'blocks'], message: 'only block layers can use a block list' });
     });
     const seen = new Set<string>();
@@ -684,6 +718,7 @@ export const AnimationDocShape = z
     doc.layers.forEach((l, i) => {
       if (l.parent === undefined) return;
       if (doc.layers.some((p) => p.id === l.parent && p.type === 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'an adjustment layer cannot be a parent' });
+      if (doc.layers.some((p) => p.id === l.parent && p.type === 'bone')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a bone cannot be a parent' });
       if (!parentOf.has(l.parent)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: `unknown parent layer "${l.parent}"` });
       else if (l.parent === l.id) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a layer cannot be its own parent' });
       else {
@@ -700,7 +735,7 @@ export const AnimationDocShape = z
     // 与引擎共用舞台大小的缓冲。每个离屏组或参与遮罩的图层各占一份，共用源只算一次。
     const byId = new Map(doc.layers.map((l) => [l.id, l]));
     const aim = (doc.camera.type === 'perspective' ? doc.camera : doc.camera.saved)?.motion?.target;
-    if (aim && (!byId.has(aim) || byId.get(aim)?.type === 'adjust')) {
+    if (aim && (!byId.has(aim) || byId.get(aim)?.type === 'adjust' || byId.get(aim)?.type === 'bone')) {
       const path = doc.camera.type === 'ortho' ? ['camera', 'saved', 'motion', 'target'] : ['camera', 'motion', 'target'];
       ctx.addIssue({ code: 'custom', path, message: 'invalid camera target' });
     }
@@ -754,7 +789,7 @@ export const AnimationDocShape = z
       if (look && !(l.type === 'group' && l.scene3d)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look'], message: 'look needs a 3D scene' });
       // 关掉画面处理时关键帧留着，所以组上没有 look 也合法，只是不起作用
       if (l.type !== 'group' && LOOK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${LOOK_PROPS.join(', ')} belong on a 3D scene` });
-      if (look?.focus?.target && (byId.get(look.focus.target)?.type ?? 'adjust') === 'adjust') ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'focus', 'target'], message: 'invalid focus target' });
+      if (look?.focus?.target && ['adjust', 'bone'].includes(byId.get(look.focus.target)?.type ?? 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'focus', 'target'], message: 'invalid focus target' });
       if (look?.fog && look.fog.far <= look.fog.near) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'fog', 'far'], message: 'fog.far must be greater than fog.near' });
       if (l.type !== 'light' && LIGHT_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'intensity and colorMix require a light' });
       if (l.type === 'light') {
@@ -776,8 +811,8 @@ export const AnimationDocShape = z
         if ('blend' in l && l.blend !== undefined && l.blend !== 'normal') ctx.addIssue({ code: 'custom', path: ['layers', i, 'blend'], message: 'layers inside a 3D scene cannot use blend modes' });
         if (l.matte) ctx.addIssue({ code: 'custom', path: ['layers', i, 'matte'], message: 'layers inside a 3D scene cannot use track mattes' });
       }
-      // 场景外的角色、结构各自压平成一层；场景里的共用场景那一份缓冲
-      if (scene === null && (l.type === 'player' || l.type === 'entity' || l.type === 'structure')) offscreen.add(l.id);
+      // 场景外的角色、结构、模型各自压平成一层；场景里的共用场景那一份缓冲
+      if (scene === null && (l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model')) offscreen.add(l.id);
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
       if ('blend' in l && (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference')) offscreen.add(l.id);
       if ((l.type === 'group' && l.composite) || l.type === 'adjust') offscreen.add(l.id);
@@ -788,7 +823,7 @@ export const AnimationDocShape = z
       if (!l.matte) return;
       const src = byId.get(l.matte.source);
       const path = ['layers', i, 'matte', 'source'];
-      if (!src || l.type === 'null' || src.type === 'null' || l.type === 'group' || src.type === 'group' || l.type === 'adjust' || src.type === 'adjust' || l.type === 'light' || src.type === 'light' || container(l.id) !== container(src.id)) {
+      if (!src || l.type === 'null' || src.type === 'null' || l.type === 'group' || src.type === 'group' || l.type === 'adjust' || src.type === 'adjust' || l.type === 'light' || src.type === 'light' || l.type === 'bone' || src.type === 'bone' || container(l.id) !== container(src.id)) {
         ctx.addIssue({ code: 'custom', path, message: 'matte needs a drawing layer in the same composition' });
         return;
       }
@@ -873,7 +908,7 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
       at([...base, 'color'], l.color, 'color');
       at([...base, 'range'], l.range, 'number');
     }
-    if (l.type === 'block' || l.type === 'item' || l.type === 'text' || l.type === 'player' || l.type === 'entity' || l.type === 'structure') at([...base, 'size'], l.size, 'number');
+    if (l.type === 'block' || l.type === 'item' || l.type === 'text' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model') at([...base, 'size'], l.size, 'number');
     for (const [prop, track] of Object.entries(l.props)) {
       if (isParamRef(track)) at([...base, 'props', prop], track, 'number');
       else if (isKeyed(track)) track.keys.forEach((k, j) => at([...base, 'props', prop, 'keys', j, 'v'], k.v, 'number'));

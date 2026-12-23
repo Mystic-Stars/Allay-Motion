@@ -3,6 +3,13 @@
 import * as THREE from 'three';
 import {
   type ContentBounds,
+  type LivePaint,
+  LivePaintSchema,
+  type PaintHits,
+  type PaintPick,
+  PaintPickSchema,
+  type PaintSource,
+  type TextureSwaps,
   FrameQualitySchema,
   shaderSettingsSchema,
   shaderPackDataSchema,
@@ -45,9 +52,11 @@ import { pickSoundVariant } from '@allay/assets';
 import { createBlockHandle } from './blocks';
 import { bakedBlockObject } from './block-object';
 import { contentBounds } from './content-bounds';
+import { PaintSession } from './paint';
 import { createEntityHandle } from './entity';
 import { createHeadItemObject, createHeldItemObject } from './held-item-object';
 import { createPlayerHandle } from './player-model';
+import { createModelHandle } from './model-object';
 import { createStructureBuilder, createStructureHandle } from './structures';
 import { describeThrown, diagnosticFromError } from './diagnostics';
 import { ease, math, segment } from './ease';
@@ -64,6 +73,7 @@ import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
+import { TraceError, TraceSession, type OpenTracer, type PathTracer, type TraceFailure, type TraceProgress } from './path-trace/session';
 import { SUPERSAMPLE } from './pipeline';
 import { patchVertexColorAlpha } from './vertex-color';
 import { waitForWebGL2 } from './webgl-ready';
@@ -88,6 +98,16 @@ export interface InitOptions {
   shaderPort?: boolean;
 }
 
+export interface TraceRequest {
+  /** 每像素采样数 */
+  samples: number;
+  /** 降噪网络的权重（rt_hdr_alb_nrm.tza）；Worker 里不能联网，由宿主读好交来 */
+  weights: ArrayBuffer;
+}
+export const TRACE_MAX_SAMPLES = 4096;
+/** 画不了的原因是给用户看的，不当成异常 */
+export type TracedFrame = { ok: true; pixels: ArrayBuffer } | { ok: false; reason: TraceFailure; message: string };
+
 /** 引擎对外的接口（2.3） */
 export interface EngineApi {
   init(opts: InitOptions, host: HostCallbacks): Promise<void>;
@@ -107,6 +127,12 @@ export interface EngineApi {
   checkDeterminism(probe: number, others: number[], quality: FrameQuality): Promise<TemplateDiagnostic | null>;
   /** 模板标出的内容各有多大（TemplateInstance.content）；没装载、模板没提供时是空的 */
   contentBounds(): ContentBounds;
+  /** 在画面上画贴图（paint.ts，docs/model-editor.md 1）；预览专用。这个图层现在用的贴图，没有能画的时是空的 */
+  paintSource(layer: string): PaintSource;
+  /** 临时换上编辑中的贴图；null 换回原来的 */
+  setPaint(paint: LivePaint | null): Promise<void>;
+  /** 画面上的点落在贴图的哪些像素上 */
+  pickPaint(pick: PaintPick): Promise<PaintHits>;
   dispose(): void;
 }
 
@@ -237,6 +263,7 @@ function disposeScene(scene: THREE.Scene): void {
 }
 
 export class Engine implements EngineApi {
+  private tracer: Promise<PathTracer> | null = null;
   private mode: EngineMode = 'preview';
   private host: HostCallbacks | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
@@ -247,6 +274,7 @@ export class Engine implements EngineApi {
   private active: Active | null = null;
   private resources: EngineResources | null = null;
   private readonly times: number[] = [];
+  private readonly paint = new PaintSession();
   /** 正在等独立进程画光影的一帧。期间不能换模板、改尺寸或画别的 */
   private drawing: Promise<unknown> | null = null;
   /** 收到过几次 load() / setShader()；在入口同步加一，和宿主发出的次数对得上 */
@@ -256,6 +284,9 @@ export class Engine implements EngineApi {
   private shaderReported = 0;
   /** setup 期间预编译着色器时，编译失败记到这次装载的警告里 */
   private shaderWarn: ((message: string) => void) | null = null;
+
+  /** loadTracer：按需装载路径追踪；不给时没有高质量渲染（官网） */
+  constructor(private readonly loadTracer?: () => Promise<OpenTracer>) {}
 
   async init(opts: InitOptions, host: HostCallbacks): Promise<void> {
     if (this.renderer) throw new Error('engine already initialised');
@@ -373,6 +404,36 @@ export class Engine implements EngineApi {
     return this.setup(this.active !== null);
   }
 
+  private paintScenes(): THREE.Scene[] {
+    const active = this.active;
+    return active ? [active.scene, ...(active.compositor?.surfaces().map((s) => s.scene) ?? [])] : [];
+  }
+
+  paintSource(layer: string): PaintSource {
+    return this.paint.source(this.paintScenes(), layer);
+  }
+
+  async setPaint(paint: LivePaint | null): Promise<void> {
+    if (this.mode !== 'preview') throw new Error('setPaint() is only for the preview engine');
+    if (this.drawing) await this.idle();
+    this.paint.set(this.paintScenes(), LivePaintSchema.nullable().parse(paint));
+    this.pipeline!.clearPreviewFrames();
+  }
+
+  async pickPaint(pick: PaintPick): Promise<PaintHits> {
+    const { layer, t, points } = PaintPickSchema.parse(pick);
+    if (this.drawing) await this.idle();
+    const active = this.active;
+    if (!active) return points.map(() => []);
+    const tc = Math.min(active.duration, Math.max(0, t));
+    try {
+      this.guard.run(() => active.instance.update(tc));
+    } catch (error) {
+      throw this.updateFailure(error, tc);
+    }
+    return this.paint.pick(active.scene, active.camera(), active.compositor?.surfaces() ?? [], layer, points);
+  }
+
   contentBounds(): ContentBounds {
     const parts = this.active?.instance.content?.();
     return parts ? contentBounds(parts) : {};
@@ -421,6 +482,38 @@ export class Engine implements EngineApi {
     const pixels = await this.pixels(this.passOptions(active, t, q), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
     this.reportShader();
     return pixels.buffer;
+  }
+
+  /** 高质量渲染一帧（docs/path-tracing.md）：带灯光的三维场景用路径追踪画，不加运动模糊。杂务和导出引擎可用。官网的引擎没有，所以不在 EngineApi 里 */
+  async renderTraced(index: number, request: TraceRequest, opaque: Opaque | undefined, progress: TraceProgress): Promise<TracedFrame> {
+    const o = opaque === undefined ? undefined : OpaqueSchema.parse(opaque);
+    if (!Number.isInteger(index) || index < 0) throw new Error('frame index must be a non-negative integer');
+    if (!Number.isInteger(request.samples) || request.samples < 1 || request.samples > TRACE_MAX_SAMPLES) throw new RangeError('invalid sample count');
+    if (!(request.weights instanceof ArrayBuffer)) throw new TypeError('denoiser weights are missing');
+    if (this.mode === 'preview') throw new Error('renderTraced() is for export and utility engines');
+    const active = this.requireActive();
+    const t = frameTime(index, this.loaded!.output.fps, active.duration);
+    const draw = () => this.pipeline!.renderToPixels(this.passOptions(active, t, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    const session = new TraceSession();
+    try {
+      if (!this.loadTracer) throw new TraceError('no-gpu', 'path tracing is not available here');
+      if (!active.compositor) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
+      active.compositor.tracing = session;
+      progress('prepare', 0);
+      draw();
+      // 种子只看帧号：从哪一帧开始渲染都一样
+      await session.run(() => (this.tracer ??= this.loadTracer!().then((open) => open(request.weights))), request.samples, index + 1, progress);
+      return { ok: true, pixels: draw().buffer as ArrayBuffer };
+    } catch (error) {
+      // 显卡出过错的设备不再用
+      void this.tracer?.then((x) => x.dispose(), () => undefined);
+      this.tracer = null;
+      if (error instanceof TraceError) return { ok: false, reason: error.reason, message: error.message };
+      throw error;
+    } finally {
+      if (active.compositor) active.compositor.tracing = null;
+      session.dispose();
+    }
   }
 
   async readPreview(t: number): Promise<ArrayBuffer> {
@@ -484,6 +577,8 @@ export class Engine implements EngineApi {
   }
 
   dispose(): void {
+    void this.tracer?.then((x) => x.dispose(), () => undefined);
+    this.tracer = null;
     this.disposeActive();
     this.resources?.dispose();
     this.pipeline?.dispose();
@@ -579,6 +674,7 @@ export class Engine implements EngineApi {
     const active = this.active;
     this.active = null;
     if (!active) return;
+    this.paint.forget();
     active.compositor?.unbind();
     if (reuseWorld) this.pipeline?.world.resetScene();
     else this.pipeline?.world.dispose();
@@ -657,11 +753,12 @@ export class Engine implements EngineApi {
       createStageCamera: (opts) => createStageCamera(loaded.stage, opts.fov),
       resources: {
         texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
-        block: ((id: string, opts?: { shading?: boolean; optional?: boolean }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
-        item: ((id: string, opts?: { optional?: boolean }) => createItemHandle(resources, id, warn, opts?.optional === true)) as SetupContext['resources']['item'],
+        block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
+        item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
         animation: (texture) => textureAnimation(texture),
         buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
         structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
+        model: ((id: string, opts?: { optional?: boolean }) => createModelHandle(resources, id, opts?.optional === true, warn, (t) => owned.push(t))) as SetupContext['resources']['model'],
         player: ((skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => createPlayerHandle(
             resources,
             skin,
@@ -742,6 +839,7 @@ export class Engine implements EngineApi {
       this.active.compositor = compositor;
       this.warnCompositionMemory(compositor, loaded.output, warn);
     } else compositor.dispose();
+    this.paint.apply(this.paintScenes());
     // 预编译着色器：编译失败在这次装载的警告里出现，而不是只在控制台
     if (!paramsOnly) await this.pipeline!.loadWorld(loaded.shader, loaded.output.fps, this.mode === 'export');
     this.shaderWarn = warn;

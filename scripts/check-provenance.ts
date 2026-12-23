@@ -25,6 +25,8 @@ import { z } from 'zod';
 export const BINARY_EXTENSIONS = new Set([
   // 图片
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'icns', 'svg', 'tga', 'tif', 'tiff', 'psd', 'avif',
+  // 神经网络权重
+  'tza',
   // 音频
   'ogg', 'oga', 'wav', 'mp3', 'flac', 'm4a', 'aac', 'opus',
   // 视频

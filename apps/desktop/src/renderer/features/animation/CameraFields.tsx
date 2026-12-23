@@ -68,7 +68,7 @@ function MotionFields({ doc, camera, motion }: { doc: AnimationDoc; camera: Pers
   const at = useRef(time);
   const keyTime = useRef(time);
   const targets = useMemo(() => {
-    const items = layerTree(doc).filter(({ layer }) => layer.type !== 'adjust');
+    const items = layerTree(doc).filter(({ layer }) => layer.type !== 'adjust' && layer.type !== 'bone');
     const counts = new Map<string, number>();
     for (const { layer } of items) counts.set(layer.name, (counts.get(layer.name) ?? 0) + 1);
     return items.map(({ layer, depth }) => ({

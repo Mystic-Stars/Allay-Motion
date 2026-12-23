@@ -157,6 +157,41 @@ const BoxCorner = z.tuple([z.number(), z.number(), z.number()]);
 export const ContentBoundsSchema = z.record(z.string().max(200), z.strictObject({ min: BoxCorner, max: BoxCorner }));
 export type ContentBounds = z.infer<typeof ContentBoundsSchema>;
 
+// ---- 在画面上画贴图（packages/engine/src/paint.ts），只在宿主和预览引擎之间用 ----
+const PaintLayerId = z.string().min(1).max(100);
+const paintSize = z.number().int().min(1).max(4096);
+/** 一张能画的贴图：id 是玩家的皮肤（skin）或贴图的资源 ID；像素是直通 alpha 的 RGBA8，第一行是顶部 */
+const PaintImageSchema = z
+  .strictObject({ id: z.string().min(1).max(256), width: paintSize, height: paintSize, pixels: z.instanceof(Uint8Array) })
+  .refine((p) => p.pixels.length === p.width * p.height * 4, 'pixels do not match the size');
+export type PaintImage = z.infer<typeof PaintImageSchema>;
+export const LivePaintSchema = z.strictObject({
+  /** 第一个是正在编辑的图层；其余的跟着一起换 */
+  layers: z.array(PaintLayerId).min(1).max(256),
+  /** 编辑时把对象转一个角度看（度），不影响动画：先绕竖轴 yaw，再往前后倒 pitch */
+  yaw: z.number().min(-360).max(360),
+  pitch: z.number().min(-90).max(90),
+  images: z.array(PaintImageSchema).min(1).max(64),
+  /** 编辑模型的形状时：改过的 ModelData（引擎用 @allay/assets 的 ModelDataSchema 再校验），贴图是 images 里的 model-texture:0 */
+  model: z.unknown().optional(),
+});
+export type LivePaint = z.infer<typeof LivePaintSchema>;
+
+export const PaintPickSchema = z.strictObject({
+  layer: PaintLayerId,
+  t: z.number(),
+  /** 画面上的点：左上角 (0, 0)，右下角 (1, 1) */
+  points: z.array(z.tuple([z.number(), z.number()])).max(256),
+});
+export type PaintPick = z.infer<typeof PaintPickSchema>;
+/** 每个点依次穿过的贴图像素 [贴图, x, y]，由近到远；正在编辑时只算编辑中的那几张 */
+export const PaintHitsSchema = z.array(z.array(z.tuple([z.string(), z.number().int(), z.number().int()])).max(64)).max(256);
+export type PaintHits = z.infer<typeof PaintHitsSchema>;
+
+/** 这个图层现在用的贴图，没有能画的时是空的 */
+export const PaintSourceSchema = z.array(PaintImageSchema).max(64);
+export type PaintSource = z.infer<typeof PaintSourceSchema>;
+
 export const FrameQualitySchema = z.strictObject({
   /** 1 表示没有运动模糊 */
   subframes: z.int().min(1).max(64),
@@ -173,7 +208,7 @@ export type Opaque = z.infer<typeof OpaqueSchema>;
 export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional(), shaderIssue: shaderIssueSchema.optional() });
 export type FrameStats = z.infer<typeof FrameStatsSchema>;
 
-export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model']);
+export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model', 'model']);
 export type ResourceKind = z.infer<typeof ResourceKindSchema>;
 
 /** 资源的最大边长 */
@@ -305,7 +340,11 @@ export type ItemModelPayload = z.infer<typeof ItemModelPayloadSchema>;
 export const BlockModelPayloadSchema = z.strictObject({ kind: z.literal('block-model'), data: z.unknown() });
 export type BlockModelPayload = z.infer<typeof BlockModelPayloadSchema>;
 
-export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, VectorFontSetPayloadSchema, SoundMetaPayloadSchema, StructurePayloadSchema, ItemModelPayloadSchema, BlockModelPayloadSchema]);
+/** 用户的模型（docs/model-editor.md）：.bbmodel 归一后的 ModelData 和解好的贴图。引擎用 @allay/assets 的 ModelDataSchema 再校验 */
+export const ModelPayloadSchema = z.strictObject({ kind: z.literal('model'), data: z.unknown(), images: z.array(z.strictObject(RgbaImageShape).refine(rgbaLengthOk, RGBA_LENGTH_MESSAGE)).max(64) });
+export type ModelPayload = z.infer<typeof ModelPayloadSchema>;
+
+export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, VectorFontSetPayloadSchema, SoundMetaPayloadSchema, StructurePayloadSchema, ItemModelPayloadSchema, BlockModelPayloadSchema, ModelPayloadSchema]);
 export type ResourcePayload = z.infer<typeof ResourcePayloadSchema>;
 
 /** 资源栈里的默认字体（resolveResource('font', id)） */
