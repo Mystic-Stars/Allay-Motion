@@ -93,7 +93,9 @@ void main(){ gl_FragData[0] = vec4(1.0 - texture2D(colortex2, vec2(0.5)).r); }`,
       'composite.fsh': `#version 120
 /* DRAWBUFFERS:05 */
 void main(){ gl_FragData[0] = vec4(1.0); gl_FragData[1] = vec4(1.0); }`,
-      'composite1.vsh': post,
+      // 照四角改位置：全屏一遍画的必须是矩形
+      'composite1.vsh': `#version 120
+void main(){ gl_Position = vec4(step(0.5, gl_MultiTexCoord0.xy) * 2.0 - 1.0, 0.0, 1.0); }`,
       'composite1.fsh': `#version 120
 uniform sampler2D tex, colortex3, colortex4, colortex5;
 /* DRAWBUFFERS:0 */
@@ -126,6 +128,23 @@ void main(){ gl_FragData[0] = texture2D(shadowcolor1, vec2(0.5)) + vec4(0.25); }
       'composite.fsh': `#version 120
 uniform sampler2D shadowcolor0, shadowcolor1;
 void main(){ gl_FragColor = vec4(texture2D(shadowcolor0, vec2(0.5)).rg, texture2D(shadowcolor1, vec2(0.5)).r, 1.0); }`,
+    },
+  };
+}
+/** 玩家在 entity.properties 里是 1 号：entityId 读到 1，方块编号 mc_Entity 仍是 0；手持物品的编号走 currentRenderedItemId */
+export function entityFixture(): NonNullable<FixtureShader['data']> {
+  const vertex = `#version 120
+attribute vec4 mc_Entity;
+varying float block;
+void main(){ block = mc_Entity.x; gl_Position = ftransform(); }`;
+  const fragment = `#version 120
+uniform int entityId, currentRenderedItemId;
+varying float block;
+void main(){ gl_FragColor = vec4(block == 0.0 ? 1.0 : 0.0, entityId == 1 ? 1.0 : 0.0, currentRenderedItemId == 5 ? 1.0 : 0.0, 1.0); }`;
+  return {
+    mcVersion: 12001, textures: {}, files: {
+      'entity.properties': 'entity.1 = minecraft:player', 'item.properties': 'item.5 = minecraft:torch',
+      'gbuffers_entities.vsh': vertex, 'gbuffers_entities.fsh': fragment, 'gbuffers_hand.vsh': vertex, 'gbuffers_hand.fsh': fragment,
     },
   };
 }
