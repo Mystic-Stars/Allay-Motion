@@ -50,6 +50,7 @@ function resolveAnimation(doc, values) {
     for (const s of out.sounds || []) s.at *= scale;
     if (out.camera && out.camera.motion) for (const key of out.camera.motion.keys) key.t *= scale;
     for (const l of out.layers || []) {
+      if (l.camera && l.camera.motion) for (const key of l.camera.motion.keys) key.t *= scale;
       if (typeof l.from === 'number') l.from *= scale;
       if (typeof l.to === 'number') l.to *= scale;
       if (typeof l.offset === 'number') l.offset *= scale;
@@ -1025,7 +1026,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   for (const def of doc.layers) {
     const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
     const flat = (isRole(def) || def.type === 'structure') && !inStage(def);
-    if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera, lighting: true } : { camera }));
+    if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera: def.camera ? { fov: def.camera.fov } : camera, lighting: true } : { camera }));
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
       const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
@@ -1205,7 +1206,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const boxStill = !!box && pinnedDef(box);
     const still = l.def.type === 'adjust' ? boxStill : pinnedDef(l.def);
     if (l.surface) {
-      if (!still) l.surface.setCamera(lens);
+      if (!still && !l.def.camera) l.surface.setCamera(lens);
       // 显示平面放在外层的镜头前；外层的镜头不动时，原位就恰好铺满
       if (!boxStill) screens.push(l.surface);
     } else if (still && !boxStill) {
@@ -1213,14 +1214,25 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       pins = true;
     }
   }
-  function updateCamera(t) {
+  // 有自己镜头的三维场景：镜头用场景这一层的时刻，等图层都算完再摆（跟踪目标要用这一帧的位置）
+  const owned = [];
+  for (const l of layers) {
+    if (!l.def.camera || !l.def.camera.motion) continue;
+    const own = ctx.createStageCamera({ fov: l.def.camera.fov });
+    l.surface.setCamera(own);
+    owned.push({ l, lens: own, target: byId.has(l.def.camera.motion.target) ? layers[byId.get(l.def.camera.motion.target)] : null });
+  }
+  function aimLens(lens, camera, t, target) {
     const p = target && target.world.elements;
-    cameraViewAt(doc.camera, t, ctx.stage.height, p ? p[12] : 0, p ? p[13] : 0, p ? p[14] : 0, view);
+    cameraViewAt(camera, t, ctx.stage.height, p ? p[12] : 0, p ? p[13] : 0, p ? p[14] : 0, view);
     lens.position.set(view.x, view.y, view.z);
     lens.rotation.set(view.pitch, view.yaw, view.roll, 'YXZ');
     lens.fov = view.fov;
     lens.far = view.far;
     lens.updateProjectionMatrix();
+  }
+  function updateCamera(t) {
+    aimLens(lens, doc.camera, t, target);
     // 每个离屏面已经投影过一次。令显示平面和相机同步，恰好铺满视口。
     for (const surface of screens) {
       const plane = surface.object;
@@ -1246,6 +1258,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   };
   for (let i = 0; i < layers.length; i++) place(i, 0);
   if (target) target.anchored = true;
+  for (const o of owned) if (o.target) o.target.anchored = true;
   for (const l of layers) if (l.def.look && l.def.look.focus && byId.has(l.def.look.focus.target)) layers[byId.get(l.def.look.focus.target)].anchored = true;
   for (let k = order.length - 1; k >= 0; k--) {
     const l = layers[order[k]];
@@ -1422,6 +1435,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
+      for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
       // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）
       for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
       for (const [id, stage] of stages) {

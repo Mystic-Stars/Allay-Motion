@@ -9,6 +9,7 @@ import { ROLES } from './roles';
 // （中日韩文字 9 个字体像素宽，其余 6 个，高 9 个）。结构按量出的盒子的八个角投影。这些都写进 10.9。
 import { basis, cameraPlane, type Basis, type Projection } from './camera-plane';
 import { cameraViewAt, type CameraView } from './camera-math';
+import type { Perspective } from './schema';
 import { pinnedLayers } from './scene3d';
 import { linkedFrame } from './property-links';
 import { childTime } from './composition-time';
@@ -237,7 +238,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
     out[i] = frame;
     return frame;
   };
-  return { doc, byId, planes, parents, visit, out };
+  return { doc, byId, planes, parents, visit, out, clocks };
 }
 
 /** 只解算跟踪目标及其父级，不投影无关图层。路径表由同一文档的所有采样时刻共用。 */
@@ -262,23 +263,38 @@ export function layerPlanes(doc: ResolvedDoc, t: number, ease: EaseEval): { plan
 export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, stageHeight = 1080, localClocks = false, measured?: MeasuredBounds): LayerFrame[] {
   const box = (l: ResolvedLayer) => solidBox(source, l, measured);
   const boxed = source.layers.some((l) => box(l) !== null);
-  const { doc, byId, planes, parents, visit, out } = frameSampler(source, outer, ease, stageHeight, localClocks, undefined, boxed, measured);
+  const owned = source.layers.some((l) => l.type === 'group' && l.camera);
+  const { doc, byId, planes, parents, visit, out, clocks } = frameSampler(source, outer, ease, stageHeight, localClocks, undefined, boxed || owned, measured);
   for (let i = 0; i < doc.layers.length; i++) visit(i, 0);
   const frames = out as LayerFrame[];
   const camera = doc.camera;
   let project: Project = projector(null, cameraDistance(doc, stageHeight));
   const pinned = pinnedLayers(doc);
   let still: CameraView | null = null;
+  let main: CameraView | null = null;
+  const viewOf = (lens: Perspective, t: number) => {
+    const target = planes[byId.get(lens.motion?.target ?? '') ?? -1]?.origin;
+    const motion = lens.motion ?? { curve: 'linear', shake: 0, keys: [{ t: 0, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: lens.fov }] };
+    return cameraViewAt({ ...lens, motion }, t, stageHeight, target?.x ?? 0, target?.y ?? 0, target?.z ?? 0, {});
+  };
+  // 有自己镜头的三维场景：场景和里面的图层都按它投影
+  const own = new Map<string, CameraView>();
+  if (owned) for (const l of doc.layers) if (l.type === 'group' && l.scene3d && l.camera) own.set(l.id, viewOf(l.camera, clocks.get(l.parent ?? '')?.t ?? outer));
+  const lensOf = (id: string): CameraView | null => {
+    if (own.size) for (let p: string | undefined = id, i = 0; p && i <= doc.layers.length; p = doc.layers[byId.get(p) ?? -1]?.parent, i++) if (own.has(p)) return own.get(p)!;
+    return main && still && pinned.has(id) ? still : main;
+  };
   if (camera.type === 'perspective' && camera.motion) {
-    const motion = camera.motion;
-    const target = planes[byId.get(motion.target ?? '') ?? -1]?.origin;
-    const view = cameraViewAt({ ...camera, motion }, outer, stageHeight, target?.x ?? 0, target?.y ?? 0, target?.z ?? 0, {});
+    const view = (main = viewOf(camera, outer));
     project = projector(view, null);
     // 固定在画面上的按不动的镜头投影（位置、视角都是镜头轨起作用之前的）
     const D = cameraDistance(doc, stageHeight)!;
     still = { ...view, x: 0, y: 0, z: D, pitch: 0, yaw: 0, roll: 0, focal: D };
+  }
+  if (main || own.size) {
     for (const f of frames) {
-      const lens = pinned.has(f.id) ? still : view;
+      const lens = lensOf(f.id);
+      if (!lens) continue;
       const plane = planes[f.index]!;
       const layer = doc.layers[f.index]!;
       // 方块有厚度，用计入自身旋转后的包围框作近似。
@@ -295,10 +311,10 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
     }
   }
   if (boxed) {
-    const fixed = still && projector(still, null);
     for (const f of frames) {
       const b = box(doc.layers[f.index]!);
-      if (b) f.outline = boxOutline(planes[f.index]!, b.min, b.max, fixed && pinned.has(f.id) ? fixed : project) ?? undefined;
+      const lens = b && lensOf(f.id);
+      if (b) f.outline = boxOutline(planes[f.index]!, b.min, b.max, lens ? projector(lens, null) : project) ?? undefined;
     }
   }
   return frames;

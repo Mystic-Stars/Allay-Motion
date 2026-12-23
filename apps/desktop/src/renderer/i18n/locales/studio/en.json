@@ -89,6 +89,8 @@
       "add": "Add key",
       "full": "Camera track full. Remove a key first.",
       "hint": "Main comp at {{time}} · Editing the pose or FOV sets a key.",
+      "hintScene": "At {{time}} · Editing the pose or FOV sets a key.",
+      "sceneTrack": "Camera · {{name}}",
       "keyTime": "Camera keyframe time",
       "pitch": "Pitch",
       "yaw": "Yaw",
@@ -800,7 +802,9 @@
     "scene3d": {
       "name": "3D scene",
       "hint": "Blocks, items, players, creatures and structures in a scene share one space: nearer things hide farther ones, and the lights in the scene light them. Without lights they keep their usual shading.",
-      "hintOrtho": "Nearer things in the scene hide farther ones, and the lights in the scene light them. To move a camera through it, switch the camera to Perspective under Whole animation.",
+      "hintOrtho": "Nearer things in the scene hide farther ones, and the lights in the scene light them. To move a camera through it, turn on Own camera, or switch the camera to Perspective under Whole animation.",
+      "camera": "Own camera",
+      "cameraHint": "This scene uses its own camera instead of the animation’s. When off, it follows the animation’s camera.",
       "kind": "Kind",
       "kinds": {
         "ambient": "Ambient light",
