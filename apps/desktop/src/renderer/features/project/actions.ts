@@ -4,7 +4,7 @@ import i18next from 'i18next';
 import { DOC_PARAM } from '../../../shared/animation/schema';
 import type { ProjectData, ProjectOpenResult, ProjectRecoverResult } from '../../../shared/project';
 import { notify } from '../../stores/noticeStore';
-import { clearHistory, useProjectStore } from '../../stores/projectStore';
+import { clearHistory, hasOwnWork, useProjectStore } from '../../stores/projectStore';
 import { useResourceStore } from '../../stores/resourceStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -25,8 +25,7 @@ function resourceHint(): string[] {
   return st.layers.filter((l) => l.enabled && !(l.kind === 'builtin' && l.empty) && l.source !== 'imported').map((l) => (l.kind === 'vanilla' ? 'vanilla' : l.kind === 'pack' ? `pack:${l.name}` : 'builtin'));
 }
 
-export function projectData(): ProjectData | null {
-  const s = useProjectStore.getState();
+export function projectData(s = useProjectStore.getState()): ProjectData | null {
   if (!s.template) return null;
   const fps = s.output.fps as ProjectData['output']['fps'];
   return {
@@ -53,6 +52,16 @@ export function projectData(): ProjectData | null {
 export async function confirmDiscard(): Promise<boolean> {
   const s = useProjectStore.getState();
   if (!hasUnsavedWork(s)) return true;
+  // 要丢的是换模板时替换掉的那份：保存只会存下眼前这份，所以不给“保存”，告诉用户怎么找回
+  if (!hasOwnWork(s)) {
+    return (
+      (await askChoice({
+        title: t('project.unsaved.leftTitle'),
+        body: t('project.unsaved.leftBody'),
+        choices: [{ id: 'discard', label: t('project.unsaved.leftDiscard'), variant: 'secondary', testId: 'confirm-discard', aside: true }],
+      })) === 'discard'
+    );
+  }
   const answer = await askChoice({
     title: t('project.unsaved.title'),
     body: t('project.unsaved.body', { name: s.name ?? t('project.untitled') }),

@@ -1,4 +1,4 @@
-import { sanitizeParams, sameValue, sameShaderProgram, shaderSettingsSchema, type OutputSettings, type ParamValue, type ParamValues, type ShaderSettings } from '@allay/template-sdk';
+import { diffFromDefaults, sanitizeParams, sameValue, sameShaderProgram, shaderSettingsSchema, type OutputSettings, type ParamValue, type ParamValues, type ShaderSettings } from '@allay/template-sdk';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import type { ExportPreset } from '../../shared/export';
@@ -84,6 +84,10 @@ interface ProjectState {
   structureRevision: number;
   /** 上次保存（或打开、新建）时的 revision */
   savedRevision: number;
+  /** 上次新建、打开、保存之后，有没保存的内容被换模板替换掉了（只能靠撤销找回） */
+  leftWork: boolean;
+  /** 最近一次转为模板、更新回原模板的那份动画文本：和它一样的动画已经存在模板库里，丢了不可惜 */
+  keptText: string | null;
   /** file: 引用对应的文件名（只用于显示） */
   fileNames: Record<string, string>;
   /** 产生当前状态的那次改动（撤销时显示“撤销什么”，H6） */
@@ -114,6 +118,8 @@ interface ProjectState {
    */
   reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string; shader?: ShaderSettings | undefined; /** 装进来就算没保存（从恢复文件找回的） */ unsaved?: boolean }): void;
   markSaved(name: string, handle: string): void;
+  /** 这份动画文本已经写进模板库 */
+  markKept(text: string): void;
 }
 
 export const DEFAULT_OUTPUT: OutputSettings = { width: 1920, height: 1080, fps: 60 };
@@ -143,6 +149,8 @@ export const useProjectStore = create<ProjectState>()(
       revision: 0,
       structureRevision: 0,
       savedRevision: 0,
+      leftWork: false,
+      keptText: null,
       fileNames: {},
       origin: UI_ORIGIN,
       setTemplate: (template, params = {}, locale = 'en') =>
@@ -151,6 +159,8 @@ export const useProjectStore = create<ProjectState>()(
           params: sanitizeParams(template.params, withDoc(template, params), { locale }),
           revision: s.revision + 1,
           structureRevision: s.structureRevision + 1,
+          // 动画改名称、参数表也走这里，还是同一份动画，没有东西被换掉
+          leftWork: s.leftWork || (!(template.animation && template.ref.id === s.template?.ref.id) && hasOwnWork(s)),
           origin: originFor('history.template'),
         })),
       setAnimationSource: (template) =>
@@ -208,10 +218,13 @@ export const useProjectStore = create<ProjectState>()(
             revision,
             structureRevision: s.structureRevision + 1,
             savedRevision: next.unsaved ? -1 : revision,
+            leftWork: false,
+            keptText: null,
             origin: UI_ORIGIN,
           };
         }),
-      markSaved: (name, handle) => set((s) => ({ name, handle, savedRevision: s.revision })),
+      markSaved: (name, handle) => set((s) => ({ name, handle, savedRevision: s.revision, leftWork: false })),
+      markKept: (keptText) => set({ keptText }),
     }),
     {
       partialize: snapshot,
@@ -223,6 +236,16 @@ export const useProjectStore = create<ProjectState>()(
 
 export function isDirty(s: Pick<ProjectState, 'revision' | 'savedRevision'>): boolean {
   return s.revision !== s.savedRevision;
+}
+
+/** 眼前这份内容没保存、丢了可惜（不看之前换掉的，那部分见 leftWork） */
+export function hasOwnWork(s: Pick<ProjectState, 'revision' | 'savedRevision' | 'handle' | 'template' | 'params' | 'output' | 'keptText'>): boolean {
+  if (!isDirty(s) || !s.template) return false;
+  if (s.handle) return true;
+  const { width, height, fps } = s.output;
+  if (width !== DEFAULT_OUTPUT.width || height !== DEFAULT_OUTPUT.height || fps !== DEFAULT_OUTPUT.fps) return true;
+  if (s.template.animation) return s.template.animation.text !== s.keptText;
+  return Object.keys(diffFromDefaults(s.template.params, s.params)).length > 0;
 }
 
 // ---- 撤销重做（记录模板、参数和动画工程的画布）----
