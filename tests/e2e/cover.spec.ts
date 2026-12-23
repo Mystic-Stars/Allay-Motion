@@ -135,7 +135,8 @@ test('T-COVER-8 高质量渲染：没有带灯光的场景时说明原因；有�
     const dialog = page.getByTestId('cover-export');
     const open = async (samples: '64' | '256') => {
       await page.getByTestId('topbar-export').click();
-      await dialog.getByTestId('cover-export-render').getByText(samples).click();
+      await dialog.getByTestId('cover-export-render').click();
+      await page.getByRole('option', { name: samples }).click();
     };
 
     await open('64');
