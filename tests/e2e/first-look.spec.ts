@@ -43,6 +43,16 @@ test('T-GAL-14 点卡片：开着循环一直播；关了循环播一遍，停�
     const cards = page.locator('[data-testid="template-list"] [data-card-key] [data-testid^="template-"]');
     await cards.nth(1).click();
     await expect.poll(async () => (await transport(page)).playing).toBe(true);
+    // 这里没有原版音效：自动播的这一遍只记下缺什么，不弹提示；自己按播放才提示
+    await expect.poll(() => page.evaluate(() => window.__allayTest!.audioState().missing.length)).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('notice')).toHaveCount(0);
+    await page.evaluate(() => window.__allayTest!.setPlaying(false));
+    await page.evaluate(() => window.__allayTest!.setPlaying(true));
+    await expect(page.getByTestId('notice').first()).toBeVisible();
+    await cards.nth(0).click();
+    await cards.nth(1).click();
+    await expect.poll(async () => (await transport(page)).playing).toBe(true);
     await page.getByTestId('transport-loop').click();
     // 等它播完
     await expect.poll(async () => (await transport(page)).playing, { timeout: 30_000 }).toBe(false);
