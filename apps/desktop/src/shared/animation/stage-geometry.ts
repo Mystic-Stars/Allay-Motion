@@ -110,10 +110,11 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number): {
       const c = projectedCubeHalf(rotX, rotY);
       return { hw: c.hw * layer.size, hh: c.hh * layer.size };
     }
-    // 结构的大小要读了文件才知道，外框只标出原点（底面中心）
+    // 结构、模型的大小要读了文件才知道，外框只标出原点（结构是底面中心）
     case 'null':
     case 'light':
     case 'structure':
+    case 'model':
       return { hw: 40, hh: 40 };
     case 'shape':
       return shapeHalf(layer.points);

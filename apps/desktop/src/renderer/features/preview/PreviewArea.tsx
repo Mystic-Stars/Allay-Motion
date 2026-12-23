@@ -1,3 +1,4 @@
+import { onModelsChanged } from '../../engine-host/resource-client';
 import { CAMERA_PATH_RESERVE } from '../animation/CameraPath';
 import { StageOverlay } from '../animation/StageOverlay';
 import { useAnimationUi } from '../animation/uiState';
@@ -242,6 +243,9 @@ export function PreviewArea() {
   useEffect(() => {
     if (revision > 0) previewEngine.reload();
   }, [revision]);
+
+  // 模型库里的模型换了内容：重新装载，动画跟着变
+  useEffect(() => onModelsChanged(() => previewEngine.reload()), []);
 
   // 高质量预览：预览也做子帧累积（标准画质）
   useEffect(() => {

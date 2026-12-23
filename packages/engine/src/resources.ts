@@ -36,6 +36,7 @@ import * as THREE from 'three';
 import { loadWithOlderNames } from './entity-textures';
 import { glintOffsetAt } from './glint';
 import { ResolvedItemModelSchema, type ResolvedItemModel } from '@allay/assets';
+import { parseModelPayload, type LoadedModel } from './model-payload';
 import { parseStructurePayload, type LoadedStructure, type PlanCache, type PlannedStructure } from './structure-payload';
 
 export type ResolveResource = (kind: ResourceKind, id: string) => Promise<ResourcePayload | null>;
@@ -288,6 +289,7 @@ export class EngineResources {
     this.sounds.clear();
     this.textCache.clear();
     this.structures.clear();
+    this.models.clear();
     this.itemModels.clear();
     this.blockModels.clear();
     this.plans.clear();
@@ -297,6 +299,27 @@ export class EngineResources {
   /** 结构（docs/structures.md 6.2）：宿主给的数据和烘焙结果、网格规划，随 stamp 清空 */
   private readonly structures = new Map<string, Promise<LoadedStructure | null>>();
   private readonly plans: PlanCache = new Map();
+
+  /** 用户的模型（docs/model-editor.md 5），随 stamp 清空；没有、载荷不合法时为 null（不合法的记日志） */
+  private readonly models = new Map<string, Promise<LoadedModel | null>>();
+  model(id: string): Promise<LoadedModel | null> {
+    let p = this.models.get(id);
+    if (!p) {
+      p = this.resolve('model', id)
+        .catch(() => null)
+        .then((raw) => {
+          if (!raw) return null;
+          if (raw.kind !== 'model') throw new TypeError('expected a model payload');
+          return parseModelPayload(raw);
+        })
+        .catch((error: unknown) => {
+          this.log('warn', `model ${id} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
+          return null;
+        });
+      this.models.set(id, p);
+    }
+    return p;
+  }
 
   /** 宿主给的结构（StructureData + 烘焙好的方块）；没有、读不了、载荷不合法时为 null（不合法的记日志） */
   structure(id: string): Promise<LoadedStructure | null> {

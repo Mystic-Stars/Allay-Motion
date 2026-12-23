@@ -26,3 +26,5 @@ export * from './block-model';
 export * from './item-model';
 export * from './creative';
 export * from './stack-catalog';
+export * from './molang';
+export * from './bbmodel';

@@ -485,6 +485,8 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 放在场景外时不受光，自己压平成一层，占一份离屏合成。没选结构时什么都不画；这台电脑上没有这个结构时不画，并给一条警告。
 
+用户导入的 `.bbmodel` 是另一种图层 `model`，场景内外的画法和结构一样，多了动作、循环和速度，见 `docs/model-editor.md` 第 5 节。
+
 ### 12.3 灯光图层
 
 | 字段 | 说明 |
