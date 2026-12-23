@@ -272,7 +272,8 @@
     },
     "renderHints": {
       "realtime": "Same as the preview.",
-      "high": "Draws each frame dozens of times for less noise and steadier lighting. Takes much longer."
+      "high": "Draws each frame dozens of times for less noise and steadier lighting. Takes much longer.",
+      "traced": "Lit 3D scenes are ray traced for truer shadows and reflections. A frame takes seconds to tens of seconds; check the estimate below first."
     },
     "duration": "about {{time}}",
     "durationChecking": "estimating time…",
@@ -332,6 +333,9 @@
       "ffmpegFailed": "The video encoder quit with an error.",
       "frameMismatch": "The frames don’t match the export settings.",
       "shaderFailed": "Export stopped because the shader pack failed to load or render. Check its settings or turn shaders off and try again.",
+      "renderNoGpu": "This graphics card cannot do high-quality rendering. Use Real-time instead.",
+      "renderOutOfMemory": "Not enough video memory. Lower the resolution or use Real-time.",
+      "renderDeviceLost": "The graphics card stopped rendering. Close other apps that use it, or lower the resolution, then try again.",
       "templateFailed": "The template failed during export.",
       "templateUnresponsive": "The template stopped responding during export."
     },

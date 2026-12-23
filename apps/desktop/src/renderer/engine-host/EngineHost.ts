@@ -226,9 +226,9 @@ export class EngineHost {
    * 高质量渲染一帧（docs/path-tracing.md）。weights 是降噪网络的权重，会复制一份给 Worker。
    * 取消：dispose()，Worker 连同显卡上的东西一起结束
    */
-  async renderTraced(index: number, samples: number, weights: ArrayBuffer, opaque?: Opaque, onProgress?: TraceProgress): Promise<TracedPixels> {
+  async renderTraced(index: number, samples: number, weights: ArrayBuffer, opaque?: Opaque, onProgress?: TraceProgress, quality?: FrameQuality): Promise<TracedPixels> {
     const raw: unknown = await this.call('renderTraced', TRACE_STALL_MS, async (alive): Promise<unknown> =>
-      this.api.renderTraced(index, { samples, weights }, opaque, Comlink.proxy<TraceProgress>((stage, done) => {
+      this.api.renderTraced(index, { samples, weights, quality }, opaque, Comlink.proxy<TraceProgress>((stage, done) => {
         alive();
         onProgress?.(stage, done);
       })),
