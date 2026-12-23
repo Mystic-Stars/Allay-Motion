@@ -270,7 +270,7 @@
     "folderUnset": "导出时选择文件夹",
     "chooseFolder": "更改…",
     "fileName": "文件名",
-    "estimate": "约 {{min}}–{{max}} · {{frames}} 帧",
+    "estimate": "最多约 {{max}} · {{frames}} 帧",
     "cover": {
       "checking": "正在检查剪辑点的画面是否完全遮住…",
       "ok": "剪辑点（第 {{frame}} 帧）画面完全遮住。",
