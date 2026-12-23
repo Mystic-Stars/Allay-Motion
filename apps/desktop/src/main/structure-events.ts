@@ -1,5 +1,6 @@
 import { IPC } from '../shared/ipc-channels';
 import { StructureChangedIdsSchema } from '../shared/structures';
+import { ModelChangedIdsSchema } from '../shared/models';
 import { SkinChangedIdsSchema } from '../shared/skins';
 
 import { VideoChangedIdsSchema } from '../shared/videos';
@@ -15,6 +16,10 @@ export function broadcastStructureChanges(ids: string[], windows: readonly Chang
 
 export function broadcastSkinChanges(ids: [string], windows: readonly ChangeWindow[]): void {
   broadcast(IPC.skins.changed, SkinChangedIdsSchema.parse(ids), windows);
+}
+
+export function broadcastModelChanges(ids: [string], windows: readonly ChangeWindow[]): void {
+  broadcast(IPC.models.changed, ModelChangedIdsSchema.parse(ids), windows);
 }
 
 export function broadcastVideoChanges(ids: [string], windows: readonly ChangeWindow[]): void {

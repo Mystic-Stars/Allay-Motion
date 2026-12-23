@@ -127,10 +127,11 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
       const c = projectedCubeHalf(rotX, rotY);
       return { hw: c.hw * layer.size, hh: c.hh * layer.size };
     }
-    // 结构量出大小之前只标出原点（底面中心）；量出以后按八个角投影（boxOutline）
+    // 结构、模型量出大小之前只标出原点（结构是底面中心）；量出以后按八个角投影（boxOutline）
     case 'null':
     case 'light':
     case 'structure':
+    case 'model':
       return { hw: 40, hh: 40 };
     case 'shape':
       return shapeHalf(layer.points);
@@ -296,9 +297,9 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
   return frames;
 }
 
-/** 要按八个角投影的立体内容在图层自己坐标里的盒子：量过大小的结构、三维场景里的单个方块；别的为 null */
+/** 要按八个角投影的立体内容在图层自己坐标里的盒子：量过大小的结构和模型、三维场景里的单个方块；别的为 null */
 function solidBox(doc: ResolvedDoc, l: ResolvedLayer, measured?: MeasuredBounds): { min: number[]; max: number[] } | null {
-  if (l.type === 'structure') {
+  if (l.type === 'structure' || l.type === 'model') {
     const m = measured?.[l.id];
     return m ? { min: m.min.map((n) => n * l.size), max: m.max.map((n) => n * l.size) } : null;
   }

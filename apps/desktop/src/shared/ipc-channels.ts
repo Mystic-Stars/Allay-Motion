@@ -219,6 +219,15 @@ export const IPC = {
     rename: 'skins:rename',
     changed: 'skins:changed',
   },
+  models: {
+    import: 'models:import',
+    replace: 'models:replace',
+    list: 'models:list',
+    read: 'models:read',
+    remove: 'models:remove',
+    rename: 'models:rename',
+    changed: 'models:changed',
+  },
   /** 代码窗口（2026-11 第二轮反馈）：两个窗口之间的消息都经主进程转发 */
   codeWindow: {
     open: 'codeWindow:open',
@@ -388,6 +397,12 @@ export const INVOKE_CHANNELS = [
   IPC.skins.readDefault,
   IPC.skins.remove,
   IPC.skins.rename,
+  IPC.models.import,
+  IPC.models.replace,
+  IPC.models.list,
+  IPC.models.read,
+  IPC.models.remove,
+  IPC.models.rename,
   IPC.fonts.import,
   IPC.fonts.remove,
   IPC.fonts.read,
