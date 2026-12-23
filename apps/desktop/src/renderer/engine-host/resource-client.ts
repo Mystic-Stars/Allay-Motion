@@ -1,7 +1,7 @@
 // 宿主一侧的 resolveResource（docs/02-engine.md 2.3、01-product-architecture.md 1.5）：
 // 引擎 Worker 要资源 → 这里经 IPC 向主进程的资源栈要原始文件 → 在渲染进程里解码 → 交给 Worker。
 // Worker 自己不能读任何东西。解码结果按 resourceStamp 缓存；资源栈一变就清空。
-import type { DecodedImage } from '@allay/assets';
+import { parseBbmodel, type DecodedImage } from '@allay/assets';
 import {
   EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
@@ -110,6 +110,38 @@ async function loadImageTexture(id: string, assets: AssetSource | null): Promise
   return { kind: 'rgba', width: img.width, height: img.height, data: img.data };
 }
 
+/** 模型改过几次：并进 loadStamp，长驻的预览引擎据此重新取 */
+let modelRevision = 0;
+let modelEvents = false;
+const modelListeners = new Set<() => void>();
+
+function watchModels(): void {
+  if (modelEvents || !window.allay.models) return;
+  modelEvents = true;
+  window.allay.models.onChanged(([id]) => {
+    cache.delete(`model:${id}`);
+    modelRevision++;
+    for (const f of modelListeners) f();
+  });
+}
+
+/** 模型库里有模型变了（换了内容、删了）：缓存已经丢掉，预览该重新装载 */
+export function onModelsChanged(listener: () => void): () => void {
+  watchModels();
+  modelListeners.add(listener);
+  return () => modelListeners.delete(listener);
+}
+
+/** 模型库里的模型（docs/model-editor.md 5）：读出、归一，解好每一张贴图 */
+async function loadModel(id: string): Promise<ResourcePayload | null> {
+  watchModels();
+  const bytes = await window.allay.models?.read(id);
+  if (!bytes) return null;
+  const { data, images } = parseBbmodel(new TextDecoder().decode(bytes));
+  const decoded = await Promise.all(images.map(decodeImage));
+  return { kind: 'model', data, images: decoded.map((m) => ({ width: m.width, height: m.height, data: m.data })) };
+}
+
 async function loadTexture(id: string): Promise<ResourcePayload | null> {
   const raw = await window.allay.resources.readTexture(id);
   if (!raw) return null;
@@ -190,7 +222,8 @@ export function forgetTemplateAssets(assets: AssetSource | null): void {
 /** 交给引擎 load 的分代键：资源栈的 stamp 加上模板（asset: 引用随模板变，引擎据此清空贴图缓存） */
 export function loadStamp(assets: AssetSource | null): string {
   const key = assetKey(assets);
-  return key ? `${currentStamp()}|${key}` : currentStamp();
+  const stamp = modelRevision > 0 ? `${currentStamp()}|models:${modelRevision}` : currentStamp();
+  return key ? `${stamp}|${key}` : stamp;
 }
 
 async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource | null): Promise<ResourcePayload | null> {
@@ -240,7 +273,9 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
                   ? loadItemModelForEngine(id).then((data) => (data ? { kind: 'item-model' as const, data } : null))
                   : kind === 'block-model'
                     ? bakeStatesForEditor([id]).then((r) => (r.baked[0] ? { kind: 'block-model' as const, data: r.baked[0] } : null))
-                    : Promise.resolve(null);
+                    : kind === 'model'
+                      ? loadModel(id)
+                      : Promise.resolve(null);
       // 失败（解码不了等）当作缺失，交给引擎用占位并报警告；不缓存失败
       entry = entry.catch((error: unknown) => {
         console.warn(`[resources] ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -248,8 +283,8 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
         return null;
       });
       cache.set(key, entry);
-      // 皮肤不在了不缓存：重新导入同一张以后能再取到
-      if (image && id.startsWith('skin:')) void entry.then((v) => {
+      // 皮肤、模型不在了不缓存：重新导入同一张以后能再取到
+      if (kind === 'model' || (image && id.startsWith('skin:'))) void entry.then((v) => {
           if (v === null && cache.get(key) === entry) cache.delete(key);
         });
     }

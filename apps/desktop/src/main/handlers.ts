@@ -12,7 +12,9 @@ import type { EmbeddedUnifont, UserFontStore } from './resources/fonts';
 import { z } from 'zod';
 import { type UserVideoStore, VIDEO_EXTENSIONS } from './resources/videos';
 import { ImportVideoResultSchema, UserVideoInfoSchema, VideoFrameSchema } from '../shared/videos';
+import type { UserModelStore } from './resources/models';
 import type { UserSkinStore } from './resources/skins';
+import { ImportModelResultSchema, ModelListSchema, ModelReadResultSchema, UserModelInfoSchema } from '../shared/models';
 import { ImportSkinResultSchema, SkinListSchema, SkinReadResultSchema, SkinRemoveResultSchema, SkinRenameResultSchema } from '../shared/skins';
 import type { ResourceService } from './resources/service';
 import type { StructureService } from './resources/structures';
@@ -47,6 +49,7 @@ export interface HandlerDeps {
   /** 用户导入的字体（2026-11） */
   fonts: UserFontStore;
   skins: UserSkinStore;
+  models: UserModelStore;
   videos: UserVideoStore;
   /** 结构（docs/structures.md 4） */
   structures: StructureService;
@@ -94,7 +97,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, models, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -222,6 +225,25 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.skins.readDefault, async (_event, model) => SkinReadResultSchema.parse(await resources.readDefaultSkin(model)));
   handle(IPC.skins.remove, async (_event, id) => SkinRemoveResultSchema.parse(await skins.remove(id)));
   handle(IPC.skins.rename, async (_event, id, name) => SkinRenameResultSchema.parse(await skins.rename(id, name)));
+
+  // ---- models：模型库（docs/model-editor.md 4）----
+  const pickModel = async () => {
+    const win = getMainWindow();
+    const result = win ? await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Blockbench', extensions: ['bbmodel'] }] }) : null;
+    return result?.canceled ? undefined : result?.filePaths[0];
+  };
+  handle(IPC.models.import, async () => {
+    const path = await pickModel();
+    return ImportModelResultSchema.parse(path ? await models.importFile(path) : { canceled: true });
+  });
+  handle(IPC.models.replace, async (_event, id) => {
+    const path = await pickModel();
+    return ImportModelResultSchema.parse(path ? await models.replaceFile(id, path) : { canceled: true });
+  });
+  handle(IPC.models.list, async () => ModelListSchema.parse(await models.list()));
+  handle(IPC.models.read, async (_event, id) => ModelReadResultSchema.parse(await models.read(id)));
+  handle(IPC.models.remove, async (_event, id) => z.boolean().parse(await models.remove(id)));
+  handle(IPC.models.rename, async (_event, id, name) => UserModelInfoSchema.nullable().parse(await models.rename(id, name)));
 
   // ---- fonts：用户导入的字体（docs/decisions.md“2026-11 反馈：原版动画还原与字体”）----
   handle(IPC.fonts.list, () => fonts.list());

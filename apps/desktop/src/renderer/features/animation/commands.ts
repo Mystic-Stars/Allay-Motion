@@ -62,6 +62,8 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, image: '', width: 256, height: 256, props: {} });
     case 'structure':
       return LayerSchema.parse({ id, name, type, props: { y: -200 } });
+    case 'model':
+      return LayerSchema.parse({ id, name, type, props: { y: -200, rotY: -25 } });
     case 'light':
       return LayerSchema.parse({ id, name, type, props: { x: -200, y: 300, z: 300 } });
     case 'null':

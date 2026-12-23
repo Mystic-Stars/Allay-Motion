@@ -1,8 +1,9 @@
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { app, clipboard, dialog, session, shell, BrowserWindow } from 'electron';
-import { broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
+import { broadcastModelChanges, broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
 import { UserVideoStore } from './resources/videos';
+import { UserModelStore } from './resources/models';
 import { UserSkinStore } from './resources/skins';
 import { IPC } from '../shared/ipc-channels';
 import { prefetchSoundEvents } from '../shared/template-sounds';
@@ -138,6 +139,7 @@ if (!app.requestSingleInstanceLock()) {
   // 用户导入的字体：复制在 userData/fonts 下（docs/decisions.md“2026-11 反馈：原版动画还原与字体”）
   const fonts = new UserFontStore(userData);
   const videos = new UserVideoStore(userData, () => exports.ffmpegPath(), (ids) => broadcastVideoChanges(ids, BrowserWindow.getAllWindows()));
+  const models = new UserModelStore(userData, (ids) => broadcastModelChanges(ids, BrowserWindow.getAllWindows()));
   const skins = new UserSkinStore(userData, (ids) => broadcastSkinChanges(ids, BrowserWindow.getAllWindows()));
   // 结构：原版结构只从原版层读，导入的复制在 userData/structures 下（docs/structures.md 4）
   const structureStore = new UserStructureStore(userData, () => resources.vanillaDataVersion(), (ids) => broadcastStructureChanges(ids, BrowserWindow.getAllWindows()));
@@ -331,6 +333,7 @@ if (!app.requestSingleInstanceLock()) {
       resources,
       fonts,
       skins,
+      models,
       videos,
       structures,
       embeddedUnifont,

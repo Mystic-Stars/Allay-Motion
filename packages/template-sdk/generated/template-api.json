@@ -143,6 +143,20 @@
           "doc": "结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因"
         },
         {
+          "name": "model",
+          "kind": "method",
+          "optional": false,
+          "signature": "model(id: string, opts: { optional: true }): Promise<ModelHandle | null>;",
+          "doc": "用户的模型（.bbmodel，docs/model-editor.md）：id 是模型库里的 ID。这台电脑上没有、读不了时返回 null，不记警告"
+        },
+        {
+          "name": "model",
+          "kind": "method",
+          "optional": false,
+          "signature": "model(id: string, opts?: { optional?: false }): Promise<ModelHandle>;",
+          "doc": "同上，没有时装载失败"
+        },
+        {
           "name": "buildStructure",
           "kind": "method",
           "optional": false,
@@ -1140,6 +1154,95 @@
           "kind": "method",
           "optional": false,
           "signature": "setPose(pose: EntityPose): void;",
+          "doc": ""
+        }
+      ]
+    },
+    "ModelPlayback": {
+      "doc": "模型播放到哪里：模板在 update(t) 里按 t 算好再给。不写 animation 时是静止姿势",
+      "members": [
+        {
+          "name": "animation",
+          "kind": "property",
+          "optional": true,
+          "signature": "animation?: string;",
+          "doc": "动作名（见 handle.animations）"
+        },
+        {
+          "name": "seconds",
+          "kind": "property",
+          "optional": true,
+          "signature": "seconds?: number;",
+          "doc": "从动作开头起过了几秒；小于 0 时是静止姿势"
+        },
+        {
+          "name": "loop",
+          "kind": "property",
+          "optional": true,
+          "signature": "loop?: 'once' | 'loop' | 'hold';",
+          "doc": "不写时照文件里的设置：once 播完回到静止姿势，hold 停在最后，loop 循环"
+        }
+      ]
+    },
+    "ModelHandle": {
+      "doc": "用户的模型：object 加进场景（1 格 = 16 个模型像素 = 1 单位，模型的原点在原点，y 朝上，正面朝 +z，和 entity() 一样）",
+      "members": [
+        {
+          "name": "id",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly id: string;",
+          "doc": ""
+        },
+        {
+          "name": "object",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly object: THREE.Group;",
+          "doc": ""
+        },
+        {
+          "name": "bones",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly bones: readonly string[];",
+          "doc": "骨骼名，按文件里的顺序；可能重名"
+        },
+        {
+          "name": "animations",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly animations: readonly { name: string; length: number; loop: 'once' | 'loop' | 'hold' }[];",
+          "doc": ""
+        },
+        {
+          "name": "bounds",
+          "kind": "property",
+          "optional": false,
+          "signature": "bounds: { … };",
+          "doc": "静止时的范围（格）",
+          "members": [
+            {
+              "name": "min",
+              "kind": "property",
+              "optional": false,
+              "signature": "readonly min: readonly [number, number, number];",
+              "doc": ""
+            },
+            {
+              "name": "max",
+              "kind": "property",
+              "optional": false,
+              "signature": "readonly max: readonly [number, number, number]",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "setPose",
+          "kind": "method",
+          "optional": false,
+          "signature": "setPose(playback?: ModelPlayback): void;",
           "doc": ""
         }
       ]

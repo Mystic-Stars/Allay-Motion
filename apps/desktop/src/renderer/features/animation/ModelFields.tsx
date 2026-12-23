@@ -1,0 +1,115 @@
+// 检查器里“模型”图层的内容（docs/model-editor.md 5）：选模型、导入、换文件、动作、不支持的内容
+import { Button } from '@allay/ui/components/button';
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@allay/ui/components/select';
+import { EnumField, ScrubNumberField } from '@allay/ui/editor';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { ResolvedLayer } from '../../../shared/animation/resolve';
+import { MODEL_LAYER_LOOPS, type Layer } from '../../../shared/animation/schema';
+import { importModel, refreshModels, useModelLibrary } from '../models/modelLibrary';
+import type { FieldName } from './AnimPropsPanel';
+import { Row } from './InspectorFields';
+
+const IMPORT = '__import__';
+const NONE = '__none__';
+
+interface Props {
+  layer: Extract<Layer, { type: 'model' }>;
+  resolved: Extract<ResolvedLayer, { type: 'model' }>;
+  field(name: FieldName, value: unknown): void;
+  bind(name: FieldName, label: string): ReactNode;
+  set(patch: Record<string, unknown>): void;
+}
+
+export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
+  const { t } = useTranslation();
+  const { list, loaded } = useModelLibrary();
+  useEffect(() => void refreshModels(), []);
+  const info = list.find((m) => m.id === layer.model);
+  // 对话框开着时用户可能换了图层：只写回发起导入的那一个
+  const latest = useRef(set);
+  latest.current = set;
+  const id = useRef(layer.id);
+  id.current = layer.id;
+  const choose = (model: string) => latest.current({ model, animation: undefined });
+  const pick = (v: string) => {
+    if (v !== IMPORT) return v === layer.model ? undefined : choose(v);
+    const from = layer.id;
+    void importModel().then((model) => model && id.current === from && choose(model));
+  };
+  const nameOf = (v: string) => (v === '' ? t('anim.model.none') : (list.find((m) => m.id === v)?.name ?? (loaded ? t('anim.model.missing') : '')));
+  const clips = [...new Set(info?.animations.map((a) => a.name).filter((n) => n !== ''))];
+  const clip = layer.animation;
+  const clipLabel = (v: string) => (v === NONE ? t('anim.model.still') : v);
+  return (
+    <>
+      <Row label={t('anim.layerTypes.model')}>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Select value={layer.model} onValueChange={(v) => typeof v === 'string' && pick(v)}>
+            <SelectTrigger aria-label={t('anim.layerTypes.model')} data-testid="anim-layer-model" className="min-w-0 flex-1">
+              <SelectValue>{(v: unknown) => <span className="truncate">{nameOf(String(v))}</span>}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {!info && <SelectItem value={layer.model}>{nameOf(layer.model)}</SelectItem>}
+              {list.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  <span className="truncate">{m.name}</span>
+                </SelectItem>
+              ))}
+              <SelectSeparator />
+              <SelectItem value={IMPORT} data-testid="anim-layer-model-import">{t('anim.model.import')}</SelectItem>
+            </SelectContent>
+          </Select>
+          {info && (
+            <Button size="sm" variant="secondary" title={t('anim.model.replaceHint')} data-testid="anim-layer-model-replace" onClick={() => void importModel(info.id)}>
+              {t('anim.model.replace')}
+            </Button>
+          )}
+        </div>
+      </Row>
+      <Row label={t('anim.scene3d.blockSize')} bind={bind('size', t('anim.scene3d.blockSize'))}>
+        <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.scene3d.blockSize')} testId="anim-model-size" onChange={(v) => field('size', v)} />
+      </Row>
+      {(clips.length > 0 || clip !== undefined) && (
+        <Row label={t('anim.model.animation')}>
+          <Select value={clip ?? NONE} onValueChange={(v) => typeof v === 'string' && set({ animation: v === NONE ? undefined : v })}>
+            <SelectTrigger aria-label={t('anim.model.animation')} data-testid="anim-model-animation" className="min-w-0">
+              <SelectValue>{(v: unknown) => <span className="truncate">{clipLabel(String(v))}</span>}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {[NONE, ...clips, ...(clip !== undefined && !clips.includes(clip) ? [clip] : [])].map((v) => (
+                <SelectItem key={v} value={v}>
+                  <span className="truncate">{clipLabel(v)}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Row>
+      )}
+      {clip !== undefined && (
+        <>
+          <Row label={t('anim.model.loop')}>
+            <EnumField value={layer.loop} label={t('anim.model.loop')} testId="anim-model-loop" options={MODEL_LAYER_LOOPS.map((v) => ({ value: v, label: t(`anim.model.loops.${v}`) }))} onChange={(v) => set({ loop: v })} />
+          </Row>
+          <Row label={t('anim.model.speed')}>
+            <ScrubNumberField value={layer.speed} min={0} max={8} step={0.05} label={t('anim.model.speed')} testId="anim-model-speed" onChange={(v) => set({ speed: v })} />
+          </Row>
+        </>
+      )}
+      {info && info.issues.length > 0 && (
+        <div className="pt-1 text-xs leading-snug text-fg-subtle" data-testid="anim-model-issues">
+          <p>{t('anim.model.issuesTitle')}</p>
+          <ul className="list-disc pl-4">
+            {info.issues.map((i) => (
+              <li key={i.code} className="break-words">
+                {t(`anim.model.issues.${i.code}`)}
+                {i.names.length > 0 && `: ${i.names.join(', ')}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.model.hint')}</p>
+    </>
+  );
+}

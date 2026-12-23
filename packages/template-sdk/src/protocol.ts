@@ -161,7 +161,7 @@ export type Opaque = z.infer<typeof OpaqueSchema>;
 export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional(), shaderIssue: shaderIssueSchema.optional() });
 export type FrameStats = z.infer<typeof FrameStatsSchema>;
 
-export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model']);
+export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model', 'model']);
 export type ResourceKind = z.infer<typeof ResourceKindSchema>;
 
 /** 资源的最大边长 */
@@ -293,7 +293,11 @@ export type ItemModelPayload = z.infer<typeof ItemModelPayloadSchema>;
 export const BlockModelPayloadSchema = z.strictObject({ kind: z.literal('block-model'), data: z.unknown() });
 export type BlockModelPayload = z.infer<typeof BlockModelPayloadSchema>;
 
-export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, VectorFontSetPayloadSchema, SoundMetaPayloadSchema, StructurePayloadSchema, ItemModelPayloadSchema, BlockModelPayloadSchema]);
+/** 用户的模型（docs/model-editor.md 5）：.bbmodel 归一后的 ModelData 和解好的贴图。引擎用 @allay/assets 的 ModelDataSchema 再校验 */
+export const ModelPayloadSchema = z.strictObject({ kind: z.literal('model'), data: z.unknown(), images: z.array(z.strictObject(RgbaImageShape).refine(rgbaLengthOk, RGBA_LENGTH_MESSAGE)).max(64) });
+export type ModelPayload = z.infer<typeof ModelPayloadSchema>;
+
+export const ResourcePayloadSchema = z.union([TexturePayloadSchema, FontPayloadSchema, BitmapFontPayloadSchema, VectorFontPayloadSchema, VectorFontSetPayloadSchema, SoundMetaPayloadSchema, StructurePayloadSchema, ItemModelPayloadSchema, BlockModelPayloadSchema, ModelPayloadSchema]);
 export type ResourcePayload = z.infer<typeof ResourcePayloadSchema>;
 
 /** 资源栈里的默认字体（resolveResource('font', id)） */

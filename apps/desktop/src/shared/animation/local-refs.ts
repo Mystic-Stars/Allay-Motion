@@ -4,7 +4,7 @@
 import { FILE_REF_RE, USER_FONT_RE } from '@allay/template-sdk';
 import { z } from 'zod';
 
-/** 本机图片、模板包图片、导入的字体和音效、皮肤库和视频库的编号（内容的 SHA-256）。用户的结构和字体写法相同，见 refKind */
+/** 本机图片、模板包图片、导入的字体和音效、皮肤库、视频库（内容的 SHA-256）和模型库的编号。用户的结构和字体写法相同，见 refKind */
 const KINDS: readonly [kind: string, match: (v: string) => boolean][] = [
   ['image', (v) => FILE_REF_RE.test(v) || v.startsWith('asset:')],
   ['font', (v) => USER_FONT_RE.test(v)],
@@ -111,7 +111,7 @@ export class LocalRefs {
         if (original === undefined) issues.push({ path, message: `unknown placeholder "${v}"` });
         return original ?? v;
       }
-      issues.push({ path, message: 'local files, imported fonts, sounds, skins and structures can only be chosen by the user in the app' });
+      issues.push({ path, message: 'local files, imported fonts, sounds, skins, models and structures can only be chosen by the user in the app' });
       return v;
     }) as T;
     return { value: out, issues };
