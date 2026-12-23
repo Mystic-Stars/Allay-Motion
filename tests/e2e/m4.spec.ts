@@ -236,9 +236,9 @@ for (const language of ['zh-CN', 'en'] as const) {
         });
         expect(overlap, `${width} px`).toEqual([]);
         await expect(page.getByTestId('project-name')).toBeInViewport({ ratio: 1 });
-        // 放得下时在窗口正中，两侧内容不一样宽也不偏
+        // 窗口够宽时在正中，两侧内容不一样宽也不偏；窄了才让到空出来的地方
         const offset = await page.getByTestId('project-name').evaluate((el) => { const r = el.parentElement!.getBoundingClientRect(); return (r.left + r.right - window.innerWidth) / 2; });
-        expect(Math.abs(offset), `${width} px`).toBeLessThan(1);
+        if (width === 1600) expect(Math.abs(offset)).toBeLessThan(1);
       }
     } finally {
       await stop(ctx);
