@@ -85,7 +85,7 @@ const NewComposition = z.strictObject({
 export async function newAnimation({ name = t('anim.defaultName'), output, ...options }: z.infer<typeof NewComposition> = {}): Promise<boolean> {
   if (!(await confirmDiscard())) return false;
   const doc = newAnimationDoc(name, t('anim.layerTypes.block'), options);
-  useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), ...(output && { output }), name: null, handle: null, locale: i18next.language });
+  useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), ...(output && { output }), name: doc.name, handle: null, locale: i18next.language });
   clearHistory();
   useTransportStore.getState().setPlaying(false);
   useTransportStore.getState().setTime(0);
@@ -215,6 +215,7 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
   defineCommand({
     id: 'animNewComposition',
     titleKey: 'anim.commands.new',
+    shortcut: 'Ctrl+Shift+N',
     category: 'file',
     icon: FilmSlate,
     effect: 'read',
@@ -518,6 +519,7 @@ export async function updateOriginTemplate(): Promise<boolean> {
     return false;
   }
   await useTemplateStore.getState().refresh();
+  useProjectStore.getState().markKept(cur.text);
   notify('info', t('anim.updated', { name: cur.doc.name }));
   return true;
 }
@@ -532,6 +534,7 @@ export async function convertToTemplate(): Promise<{ id: string; version: string
     return null;
   }
   await useTemplateStore.getState().refresh();
+  useProjectStore.getState().markKept(cur.text);
   notify('info', t('anim.converted', { name: cur.doc.name }));
   return { id: r.entry.id, version: r.entry.version };
 }

@@ -38,7 +38,7 @@ export function useCoverActive(): boolean {
 
 /** 打开一份封面文档作为新工程（等于新建工程，调用方先问过要不要丢弃改动） */
 function openCover(doc: ReturnType<typeof newCoverDoc>, output: { width: number; height: number; fps: number }): void {
-  useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), output, name: null, handle: null, locale: i18next.language });
+  useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), doc), output, name: doc.name, handle: null, locale: i18next.language });
   clearHistory();
   useTransportStore.getState().setPlaying(false);
   useTransportStore.getState().setTime(doc.cover?.t ?? 0);
@@ -122,5 +122,5 @@ export const COVER_COMMANDS: AnyCommand[] = [
 export const COVER_MENU_ITEMS: MenuItemDef[] = [
   { id: 'file.newCover', menu: 'file', group: 0, order: 1.5, command: 'coverNewDialog', testId: 'menu-cover-new' },
   { id: 'file.coverFromFrame', menu: 'file', group: 0, order: 1.6, command: 'coverFromFrame', testId: 'menu-cover-from-frame' },
-  { id: 'file.exportCover', menu: 'file', group: 1, order: 5, command: 'coverExport', testId: 'menu-cover-export' },
+  { id: 'file.exportCover', menu: 'file', group: 2, order: 5, command: 'coverExport', testId: 'menu-cover-export' },
 ];

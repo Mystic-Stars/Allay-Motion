@@ -41,7 +41,9 @@ useResourceStore.subscribe((s) => {
 });
 
 function soundName(id: string): string {
-  return i18next.t(`editor.sound.names.${id.replace(/[:.]/g, '_')}`, { defaultValue: id });
+  // 只有常用的音效有译名，其余显示 id
+  const key = `editor.sound.names.${id.replace(/[:.]/g, '_')}`;
+  return i18next.exists(key) ? i18next.t(key) : id;
 }
 
 /**
@@ -49,10 +51,11 @@ function soundName(id: string): string {
  * forCues 为真时（预览播放、导出）同时记进 previewStore，给测试和以后的界面看。
  * notFetched 是其中“下载缓存的索引里有、只是还没取回”的那些：它们不是找不到，提示里说明怎么取回
  * （试听或导出前确认，decisions.md M6b；这里只提示，不联网）。
+ * quiet：只记不提示。点选模板后自动播的那一遍用它，否则没有原版音效时每点一个模板都弹一条；用户自己按播放时照常提示。
  */
-export function reportMissingSounds(missing: readonly string[], forCues = true, notFetched: readonly string[] = []): void {
+export function reportMissingSounds(missing: readonly string[], forCues = true, notFetched: readonly string[] = [], quiet = false): void {
   if (forCues) usePreviewStore.getState().setAudioMissing(missing);
-  if (missing.length === 0) return;
+  if (missing.length === 0 || quiet) return;
   const key = `${bankStamp}|${[...missing].sort().join(',')}|${[...notFetched].sort().join(',')}`;
   if (notifiedMissing.has(key)) return;
   notifiedMissing.add(key);
@@ -169,7 +172,7 @@ class PreviewAudio {
     const prepared = await soundBank.prepare(cues);
     const notFetched = prepared.missing.length > 0 ? await notFetchedEvents(cues, prepared.missing) : [];
     if (token !== this.token) return;
-    reportMissingSounds(prepared.missing, true, notFetched);
+    reportMissingSounds(prepared.missing, true, notFetched, useTransportStore.getState().restAt !== null);
     if (prepared.voices.length === 0) return;
     const c = context();
     const transport = useTransportStore.getState();

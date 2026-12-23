@@ -3,12 +3,15 @@ import { shortcutFromEvent } from '../../../shared/shortcuts';
 import { commandEnabled, getCommand, trigger } from '../../app/registry';
 import { stepFrames } from './commands';
 import { commandForShortcut } from './shortcutState';
-import { onboardingVisible, tourVisible, useUiStore } from '../../stores/uiStore';
+import { onboardingVisible, startPageVisible, tourVisible, useUiStore } from '../../stores/uiStore';
 
 // 全局快捷键（6.7）：按各命令生效的快捷键匹配（默认值加设置里的自定义，6.11；核心命令和可选模块的命令一样），
 // 执行一律经 dispatcher（trigger）。
 // 焦点在文本输入框里时，单字母和空格快捷键不生效；已经被控件处理过的按键（defaultPrevented，
 // 例如数字框和时间轴自己的方向键）不再处理。逐帧的左右方向键不是命令，在这里直接处理。
+
+/** “新建”页盖着编辑器时还管用的快捷键：换工程的，和不碰工程的。其余的会改到看不见的工程 */
+const START_PAGE_COMMANDS = new Set(['newPage', 'newProject', 'animNewComposition', 'openProject', 'searchTemplates', 'settings', 'palette']);
 
 function isTextInput(el: Element | null): boolean {
   if (!el) return false;
@@ -35,11 +38,12 @@ export function useShortcuts(): void {
       // 首次启动引导、新手引导开着时主界面的快捷键都不生效（6.10、6.14）：它们自己处理按键
       const ui = useUiStore.getState();
       if (onboardingVisible(ui) || tourVisible(ui)) return;
+      const start = startPageVisible(ui);
       const target = document.activeElement;
       const ctrl = e.ctrlKey || e.metaKey;
       if (!ctrl && !e.altKey) {
         // 单键：文本框里、弹层里不生效
-        if (isTextInput(target) || inOverlay(target)) return;
+        if (start || isTextInput(target) || inOverlay(target)) return;
         // Esc 和退格只在子合成里返回上一级，保留输入框、弹层和拖动自己的取消行为。
         if (!e.shiftKey && (e.key === 'Escape' || e.key === 'Backspace')) {
           const exit = getCommand('animExitComposition');
@@ -60,7 +64,7 @@ export function useShortcuts(): void {
       if (!shortcut) return;
       const id = commandForShortcut(shortcut);
       const cmd = id ? getCommand(id) : undefined;
-      if (!cmd || !commandEnabled(cmd)) return;
+      if (!cmd || !commandEnabled(cmd) || (start && !START_PAGE_COMMANDS.has(cmd.id))) return;
       e.preventDefault();
       trigger(cmd.id);
     };
