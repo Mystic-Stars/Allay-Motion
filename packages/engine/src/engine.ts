@@ -573,7 +573,8 @@ export class Engine implements EngineApi {
     return this.active;
   }
 
-  private disposeActive(reuseWorld = false): void {
+  /** 给了 later 时只换下来，释放留给调用方 */
+  private disposeActive(reuseWorld = false, later?: Active[]): void {
     this.pipeline?.clearPreviewFrames();
     const active = this.active;
     this.active = null;
@@ -581,6 +582,12 @@ export class Engine implements EngineApi {
     active.compositor?.unbind();
     if (reuseWorld) this.pipeline?.world.resetScene();
     else this.pipeline?.world.dispose();
+    if (later) later.push(active);
+    else this.release(active);
+  }
+
+  /** 释放一个已经换下来的模板实例 */
+  private release(active: Active): void {
     try {
       active.instance.dispose?.();
     } catch (error) {
@@ -591,10 +598,23 @@ export class Engine implements EngineApi {
     for (const t of active.owned) t.dispose();
   }
 
+  /**
+   * 只改参数时，旧实例等新实例的着色器编译完再释放：两边的着色器几乎总是一样的，先释放就得全部重新编译。
+   * 合成缓冲和贴图到真正画的时候才上传，那时旧的已经放掉，显存不会翻倍
+   */
   private async setup(paramsOnly = false): Promise<LoadResult> {
     this.requireInit();
+    const old: Active[] = [];
+    this.disposeActive(true, paramsOnly ? old : undefined);
+    try {
+      return await this.build(paramsOnly);
+    } finally {
+      for (const a of old) this.release(a);
+    }
+  }
+
+  private async build(paramsOnly: boolean): Promise<LoadResult> {
     const loaded = this.loaded!;
-    this.disposeActive(true);
 
     const warnings: string[] = [];
     const warn = (message: string) => {

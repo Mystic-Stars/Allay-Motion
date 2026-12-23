@@ -1,5 +1,6 @@
 // 图层的文档操作（docs/animation-editor.md 4.3）：层级、成组、复制、排序、可见区间、隐藏 / 独显 / 锁定。
 // 纯函数，界面和类型化命令共用。doc.layers 的顺序就是画的顺序（后面的画在前面）；层级只由 parent 表示。
+import { cloneJson } from './share';
 import { ANIM_PROPS, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
 
 export interface TreeEntry {
@@ -66,7 +67,7 @@ export function remapLinks(layer: Layer, ids: ReadonlyMap<string, string>): void
 export function setLayerFlags(doc: AnimationDoc, id: string, flags: { hidden?: boolean; solo?: boolean; locked?: boolean }): AnimationDoc | null {
   const i = doc.layers.findIndex((l) => l.id === id);
   if (i < 0) return null;
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   const l = next.layers[i]! as Layer & Record<string, unknown>;
   for (const [k, v] of Object.entries(flags)) {
     if (v === undefined) continue;
@@ -80,7 +81,7 @@ export function renameLayer(doc: AnimationDoc, id: string, name: string): Animat
   const i = doc.layers.findIndex((l) => l.id === id);
   const clean = name.trim().slice(0, 60);
   if (i < 0 || clean === '') return null;
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   next.layers[i]!.name = clean;
   return next;
 }
@@ -89,7 +90,7 @@ export function renameLayer(doc: AnimationDoc, id: string, name: string): Animat
 export function setLayerInterval(doc: AnimationDoc, id: string, from: number | null | undefined, to: number | null | undefined, duration: number): AnimationDoc | null {
   const i = doc.layers.findIndex((l) => l.id === id);
   if (i < 0) return null;
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   const l = next.layers[i]!;
   // 半开区间的端点必须保留原始秒数。比如第 2 帧的 2/30 若舍入成 0.0667，画面会晚一帧。
   const c = (x: number) => Math.min(duration, Math.max(0, x));
@@ -112,8 +113,8 @@ export function moveLayer(doc: AnimationDoc, id: string, to: number): AnimationD
   const moving = doc.layers.filter((l) => block.has(l.id));
   const rest = doc.layers.filter((l) => !block.has(l.id));
   const at = Math.max(0, Math.min(rest.length, to));
-  const next = structuredClone(doc);
-  next.layers = structuredClone([...rest.slice(0, at), ...moving, ...rest.slice(at)]);
+  const next = cloneJson(doc);
+  next.layers = cloneJson([...rest.slice(0, at), ...moving, ...rest.slice(at)]);
   return next;
 }
 
@@ -135,7 +136,7 @@ export function setParent(doc: AnimationDoc, id: string, parent: string | null):
   const i = doc.layers.findIndex((l) => l.id === id);
   if (i < 0) return null;
   if (parent !== null && (parent === id || !doc.layers.some((l) => l.id === parent) || descendants(doc, id).includes(parent))) return null;
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   if (parent === null) delete next.layers[i]!.parent;
   else next.layers[i]!.parent = parent;
   return next;
@@ -145,7 +146,7 @@ export function setParent(doc: AnimationDoc, id: string, parent: string | null):
 export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null {
   const target = doc.layers.find((l) => l.id === id);
   if (!target) return null;
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   next.layers = next.layers.filter((l) => l.id !== id);
   const lens = next.camera.type === 'perspective' ? next.camera : next.camera.saved;
   if (lens?.motion?.target === id) delete lens.motion.target;
@@ -170,7 +171,7 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
 export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffix: string): { doc: AnimationDoc; ids: string[] } | null {
   const roots = ids.filter((id) => doc.layers.some((l) => l.id === id) && !ids.some((other) => other !== id && descendants(doc, other).includes(id)));
   if (roots.length === 0) return null;
-  let next = structuredClone(doc);
+  let next = cloneJson(doc);
   const created: string[] = [];
   const copyIds = new Map<string, string>();
   for (const root of roots) {
@@ -186,7 +187,7 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
     const copies = next.layers
       .filter((l) => map.has(l.id))
       .map((l) => {
-        const c = structuredClone(l);
+        const c = cloneJson(l);
         c.id = map.get(l.id)!;
         if (l.id === root) c.name = `${l.name}${suffix}`.slice(0, 60);
         if (c.parent !== undefined && map.has(c.parent)) c.parent = map.get(c.parent)!;
@@ -220,7 +221,7 @@ export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: str
   const gid = uniqueLayerId(doc, 'group');
   const top = Math.max(...roots.map((id) => doc.layers.findIndex((l) => l.id === id)));
   const group: Layer = { id: gid, name: name.trim().slice(0, 60) || 'Group', type: 'group', props: {}, ...(commonParent !== undefined ? { parent: commonParent } : {}) };
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   if (composite) group.composite = true;
   for (const l of next.layers) if (roots.includes(l.id)) l.parent = gid;
   next.layers.splice(top + 1, 0, group);
