@@ -79,7 +79,7 @@ describe('T-DEV-4 可选模块的目录可以为空或被删掉', () => {
       }
       const pkg = JSON.parse(readFileSync(join(dir, name, 'package.json'), 'utf8')) as { name: string; dependencies?: Record<string, string> };
       expect(pkg.name).toBe(`@allay/optional-${name}`);
-      // 只有说明的外部建模软件（docs/model-editor.md 第 6 节）
+      // 只有说明的内嵌建模组件（docs/model-editor.md 第 6 节）
       const modelTool = existsSync(join(dir, name, 'src/model-tool.ts'));
       if (!mainService && !modelTool) expect(existsSync(join(dir, name, 'src/index.ts'))).toBe(true);
       // 主程序的包只能依赖 host-api

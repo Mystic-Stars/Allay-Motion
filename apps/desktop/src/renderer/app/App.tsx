@@ -7,7 +7,9 @@ import { cn } from '@allay/ui/lib/utils';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CompositionDialog } from '../features/animation/CompositionDialog';
+import { ModelToolEditor } from '../features/models/ModelToolEditor';
 import { ModelToolDialog } from '../features/models/ModelToolPanel';
+import { useModelTool } from '../features/models/modelTool';
 import { CoverExportDialog } from '../features/cover/CoverExportDialog';
 import { NewCoverDialog } from '../features/cover/NewCoverDialog';
 import { CommandPalette } from '../features/commands/CommandPalette';
@@ -111,6 +113,8 @@ export function App() {
   const tour = useUiStore(tourVisible);
   // “新建”页（6.17）：盖住顶栏以下，下面的编辑器不可交互
   const start = useUiStore(startPageVisible);
+  // 内嵌的建模组件（docs/model-editor.md 第 6 节）：同样盖住顶栏以下，顶栏也不可交互（它的菜单会被盖住）
+  const modeling = useModelTool((s) => s.session !== null);
   const { i18n } = useTranslation();
   useThemeSync(settings);
   useShortcuts();
@@ -136,11 +140,13 @@ export function App() {
       <EditorServicesProvider>
         <div className="flex h-full flex-col bg-background" inert={onboarding || tour || undefined}>
           <ErrorBoundary scope="topbar">
-            <TopBar />
+            <div className="contents" inert={modeling || undefined}>
+              <TopBar />
+            </div>
           </ErrorBoundary>
           <div className="relative flex min-h-0 flex-1 flex-col">
             {/* isolate：下面的工具条、播放头自己有层级，盖着时不能穿上来 */}
-            <div className={cn('flex min-h-0 flex-1 flex-col', start && 'isolate')} inert={start || undefined}>
+            <div className={cn('flex min-h-0 flex-1 flex-col', (start || modeling) && 'isolate')} inert={start || modeling || undefined}>
               <ErrorBoundary scope="workspace">
                 <Workspace />
               </ErrorBoundary>
@@ -153,6 +159,7 @@ export function App() {
                 <StartPage />
               </ErrorBoundary>
             )}
+            {modeling && <ModelToolEditor />}
           </div>
           {dialog && (
             <ErrorBoundary scope={`dialog.${dialog}`} variant="overlay" onClose={closeDialog} resetKey={dialog}>

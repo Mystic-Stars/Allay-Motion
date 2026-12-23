@@ -1,11 +1,9 @@
-// 用外部建模软件编辑（docs/model-editor.md 第 6 节，T-MDL-84）：下载走本机假服务，程序是假的，不联网、不弹窗
-import { once } from 'node:events';
-import { readdirSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+// 内嵌的建模组件（docs/model-editor.md 第 6 节，T-MDL-84）：组件是假的，从本机假服务下载，不访问真实网络
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { robotModel } from '../unit/helpers/bbmodel-fixtures';
+import { startFakeModeler } from './fake-modeler';
 import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
 
 async function dispatch(page: Page, id: string, input?: unknown): Promise<unknown> {
@@ -14,15 +12,21 @@ async function dispatch(page: Page, id: string, input?: unknown): Promise<unknow
   return r.output;
 }
 const modelOf = async (page: Page) => (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { type: string; model?: string }[] }).layers.find((l) => l.type === 'model')?.model;
+/** 在组件自己的页面里执行 */
+const inside = (app: ElectronApplication, code: string) =>
+  app.evaluate(({ webContents }, code) => webContents.getAllWebContents().find((c) => c.getURL().startsWith('app://modeler/'))?.executeJavaScript(code) as Promise<unknown>, code);
+/** 组件的视图：没有开着时为 null */
+const view = (app: ElectronApplication) =>
+  app.evaluate(({ BaseWindow }) => {
+    const child = BaseWindow.getAllWindows().flatMap((w) => w.contentView.children).find((c) => 'webContents' in c && (c as Electron.WebContentsView).webContents?.getURL().startsWith('app://modeler/'));
+    return child ? { visible: child.getVisible(), ...child.getBounds() } : null;
+  });
 
-test('T-MDL-84 右键用外部软件编辑：先问再下载，假文件过不了校验；选本机的打开；保存后换掉，一步撤销；坏文件不动', async () => {
+test('T-MDL-84 右键用内嵌组件编辑：点了才下载，坏文件过不了校验；就地打开且隔离；取消先问；完成是一步撤销；坏结果留在编辑里；崩溃和删除', async () => {
   test.setTimeout(60_000);
   const dir = makeUserDataDir();
-  let requests = 0;
-  const server = createServer((_req, res) => { requests++; res.end('fake'); }).listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  // 假程序：Node 自己。拿到 .bbmodel 会立刻退出，没有窗口
-  const { app, page } = await launchApp(dir, { ALLAY_E2E_MODEL_TOOL_ORIGIN: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ALLAY_E2E_MODEL_TOOL_PROGRAM: process.execPath });
+  const fake = await startFakeModeler();
+  const { app, page } = await launchApp(dir, fake.env);
   try {
     await dispatch(page, 'animNew', { name: 'Model', blank: true });
     const model = await page.evaluate(async (text) => {
@@ -32,44 +36,73 @@ test('T-MDL-84 右键用外部软件编辑：先问再下载，假文件过不�
     await dispatch(page, 'animAddLayer', { type: 'model' });
     const layer = (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { id: string; type: string }[] }).layers.find((l) => l.type === 'model')!.id;
     await dispatch(page, 'animSetModel', { layers: [layer], model });
-    const item = page.getByTestId('anim-menu-model-tool');
-    const menu = () => page.locator(`[data-testid="anim-layer"][data-layer="${layer}"]`).click({ button: 'right' });
-    await menu();
-    await expect(page.getByTestId('anim-menu-edit-model')).toBeVisible();
-    // 拆掉可选模块的构建没有这一项，别的照常
-    if ((await page.evaluate(() => window.allay.modelTool!.state())) === null) return void (await expect(item).toHaveCount(0));
-    await item.click();
+    const editor = page.getByTestId('model-tool-editor');
+    const enter = async () => {
+      await page.locator(`[data-testid="anim-layer"][data-layer="${layer}"]`).click({ button: 'right' });
+      await page.getByTestId('anim-menu-model-tool').click();
+    };
+
+    // 下载：打开对话框不联网；坏文件不留下
+    await enter();
     const panel = page.getByTestId('model-tool');
-    await expect(panel).toContainText('100.5 MB');
     await expect(panel).toContainText('GPL-3.0-or-later');
     await expect(page.getByTestId('model-tool-open')).toBeDisabled();
-    expect(requests).toBe(0);
+    expect(fake.requests).toEqual([]);
     if (process.env.ALLAY_MODEL_SHOT) await archiveShot(page, process.env.ALLAY_MODEL_SHOT);
-    if (process.platform === 'win32') {
-      await page.getByTestId('model-tool-download').click();
-      await expect(page.getByTestId('model-tool-error')).toBeVisible();
-      expect(requests).toBe(1);
-      await expect(page.getByTestId('model-tool-open')).toBeDisabled();
-    }
-    await page.getByTestId('model-tool-choose').click();
-    await expect(page.getByTestId('model-tool-own')).toHaveText(process.execPath);
+    fake.breakDownloads(true);
+    await page.getByTestId('model-tool-download').click();
+    await expect(page.getByTestId('model-tool-error')).toBeVisible();
+    fake.breakDownloads(false);
+    await page.getByTestId('model-tool-download').click();
+    await expect(panel).toHaveAttribute('data-status', 'downloaded');
     await page.getByTestId('model-tool-open').click();
-    await expect(page.getByTestId('model-tool-dialog')).toHaveCount(0);
 
-    const work = join(dir, 'model-tool/work');
-    await expect.poll(() => { try { return readdirSync(work).length; } catch { return 0; } }).toBe(1);
-    const file = join(work, readdirSync(work)[0]!, 'robot.bbmodel');
-    writeFileSync(file, JSON.stringify({ ...robotModel(), name: 'changed' }));
-    await expect.poll(() => modelOf(page)).not.toBe(model);
-    const next = await modelOf(page);
-    writeFileSync(file, 'broken');
-    await expect(page.locator('[data-testid="notice"][data-kind="error"]')).toBeVisible();
-    expect(await modelOf(page)).toBe(next);
+    // 就地打开，不另开窗口；隔离该拦的都拦下了
+    await expect(editor).toHaveAttribute('data-phase', 'ready');
+    await expect.poll(() => view(app)).toMatchObject({ visible: true, x: 0 });
+    expect((await view(app))!.y).toBeGreaterThan(60);
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+    expect(await inside(app, 'probe')).toEqual({ bridge: 'undefined', node: 'undefinedundefined', network: true, app: true, evaluated: true, popup: true, camera: true, unknown: 404 });
+    expect(fake.requests.some((url) => url.includes('leak'))).toBe(false);
+
+    // 没改过：直接关；改过：先问，问的时候视图藏起来，不会盖住对话框
+    await page.getByTestId('model-tool-leave').click();
+    await expect(editor).toHaveCount(0);
+    await expect.poll(() => view(app)).toBeNull();
+    await enter();
+    await expect(editor).toHaveAttribute('data-phase', 'ready');
+    await inside(app, 'change("one")');
+    await page.getByTestId('model-tool-leave').click();
+    await expect(page.getByTestId('confirm-ok')).toBeVisible();
+    await expect.poll(async () => (await view(app))?.visible).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await view(app))?.visible).toBe(true);
+
+    // 坏结果：留在编辑里；好结果：换掉模型，一步撤销
+    await inside(app, 'window.broken = true');
+    await page.getByTestId('model-tool-done').click();
+    await expect(page.getByTestId('model-tool-editor-error')).not.toBeEmpty();
+    expect(await modelOf(page)).toBe(model);
+    await inside(app, 'window.broken = false');
+    await page.getByTestId('model-tool-done').click();
+    await expect(editor).toHaveCount(0);
+    expect(await modelOf(page)).not.toBe(model);
     await dispatch(page, 'undo');
     expect(await modelOf(page)).toBe(model);
+
+    // 组件自己崩溃：动画不受影响，回到原来的界面
+    await enter();
+    await expect(editor).toHaveAttribute('data-phase', 'ready');
+    await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((c) => c.getURL().startsWith('app://modeler/'))!.forcefullyCrashRenderer());
+    await expect(editor).toHaveCount(0);
+    await expect(page.locator('[data-testid="notice"][data-kind="error"]')).toBeVisible();
+    expect(await modelOf(page)).toBe(model);
+
+    expect(await page.evaluate(() => window.allay.modelTool!.act('remove'))).toMatchObject({ status: 'absent' });
+    expect(existsSync(join(dir, 'model-tool/test'))).toBe(false);
   } finally {
     await app.close();
-    server.close();
+    fake.close();
     removeUserDataDir(dir);
   }
 });
