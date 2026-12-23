@@ -321,6 +321,11 @@ export function jumpHistory(index: number): void {
   for (let i = current; i < target; i++) redo();
 }
 
+/** 刚记下的那一步撤销如果正好回到 template 这个状态，就不单独留它：连续输入分几次提交，只算一步 */
+export function mergeLastStep(template: TemplateSource): void {
+  useProjectStore.temporal.setState((ts) => (ts.pastStates.length > 1 && ts.pastStates.at(-1)!.template === template ? { pastStates: ts.pastStates.slice(0, -1) } : ts));
+}
+
 export function clearHistory(): void {
   useProjectStore.temporal.getState().clear();
 }

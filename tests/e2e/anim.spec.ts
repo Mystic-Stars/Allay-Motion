@@ -121,24 +121,29 @@ test('T-ANIM-3 新建动画、加图层、打关键帧、预览更新、撤销�
   await dispatch(page, 'redo');
   await expect(page.getByTestId('anim-layer')).toHaveCount(2);
 
-  // 代码视图（开发模式关着：普通文本框）：改时长，可视化这边跟着变
-  // 主窗口里的“动画代码”面板（开发模式关着、模块不在主窗口里启用：普通文本框）。“编辑动画代码”按钮默认开代码窗口，见 T-ANIM-10
+  // “动画代码”面板：改时长，可视化这边跟着变（打字的手感在 anim-code.spec.ts）
   await dispatch(page, 'animToggleCode');
-  const code = page.getByTestId('anim-code-plain');
+  const code = HAS_CODE_EDITOR ? page.getByTestId('anim-code-editor').locator('.cm-content') : page.getByTestId('anim-code-plain');
   await expect(code).toBeVisible();
   const { text } = await animText(page);
-  expect(await code.inputValue()).toBe(text);
-  await code.fill(text.replace(/"duration": 2,/, '"duration": 3,'));
+  const fill = async (value: string) => {
+    if (!HAS_CODE_EDITOR) return code.fill(value);
+    await code.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText(value);
+  };
+  const shown = () => (HAS_CODE_EDITOR ? code.innerText() : code.inputValue());
+  await fill(text.replace(/"duration": 2,/, '"duration": 3,'));
   await page.waitForFunction(() => window.__allayTest!.transport().duration === 3, undefined, { timeout: 10_000 });
-  // 可视化编辑：文本框跟着换成新的文档
+  // 可视化编辑：代码跟着换成新的文档
   await code.blur();
   await dispatch(page, 'animAddLayer', { type: 'text' });
-  await expect.poll(async () => (await code.inputValue()).includes('"type": "text"')).toBe(true);
+  await expect.poll(async () => (await shown()).includes('"type": "text"')).toBe(true);
 
   // 写错：列出原因，预览保持
   await ready(page);
   const good = await hash(page, 0.5);
-  await code.fill('{ "kind": "allay-animation", oops }');
+  await fill('{ "kind": "allay-animation", oops }');
   await expect(page.getByTestId('anim-code-issues')).toBeVisible({ timeout: 10_000 });
   expect((await animText(page)).valid).toBe(false);
   await ready(page);

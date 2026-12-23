@@ -1,115 +1,90 @@
-// “动画代码”停靠面板（docs/animation-editor.md 6.11）：动画文档的原文，任何时候都能直接改。
-// 编辑器由可选模块提供（ui.registerCodeView，CodeMirror）；没有提供者时（模块被拆掉、开发模式关着）用普通的文本框，功能不缺：
-// 改完停 400 ms 就解析，解析得过就换文档（预览和其他面板随之更新），解析不过就在下面列出原因、预览保持最后一份合法的文档。
-// 可视化编辑改了文档时，这里换上新的文本（光标所在的输入没有提交之前不会被覆盖）。
-import type { CodeViewDiagnostic, CodeViewHandle } from '@allay/host-api';
+// “动画代码”停靠面板（docs/animation-editor.md 6.11）：动画文档的原文，任何时候都能直接改，不需要开发模式。
+// 编辑器由可选模块提供（CodeMirror）；模块被拆掉时用普通的文本框，功能不缺。停手片刻就生效；解析不过就标出错在哪，
+// 预览保持最后一份合法的文档。撤销和界面上的操作是同一份历史。可视化编辑改了文档时，这里换上新的文本，光标留在原处。
+import type { CodeViewDiagnostic, CodeViewHandle, CodeViewProvider } from '@allay/host-api';
 import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
-import { WarningCircle, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { AppWindow, WarningCircle, X } from '@phosphor-icons/react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCodeViews } from '../../app/codeViews';
+import { useCodeView } from '../../app/codeViews';
 import { trigger } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
+import { CodeSync, endCodeBurst } from './codeText';
+import { codeWindowAvailable } from './codeWindow';
+import { plainCodeView } from './plainCodeView';
 import { useAnimationUi } from './uiState';
 
-const DEBOUNCE_MS = 400;
-
 type Issue = { message: string; path: string; line?: number; column?: number };
+const NO_ISSUES: readonly Issue[] = [];
 
 function toDiagnostics(issues: readonly Issue[]): CodeViewDiagnostic[] {
   return issues.map((i) => ({ severity: 'error', message: i.path ? `${i.path}: ${i.message}` : i.message, ...(i.line !== undefined ? { line: i.line } : {}), ...(i.column !== undefined ? { column: i.column } : {}) }));
 }
 
-/** 没有代码编辑器模块时的文本框 */
-function PlainCodeView({ text, onChange, label }: { text: string; onChange(v: string): void; label: string }) {
-  const [draft, setDraft] = useState(text);
-  const editing = useRef(false);
-  useEffect(() => {
-    if (!editing.current) setDraft(text);
-  }, [text]);
-  return (
-    <textarea
-      aria-label={label}
-      spellCheck={false}
-      data-testid="anim-code-plain"
-      className="size-full min-h-0 flex-1 resize-none bg-well p-3 font-mono text-xs leading-[1.55] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      value={draft}
-      onFocus={() => (editing.current = true)}
-      onBlur={() => {
-        editing.current = false;
-        onChange(draft);
-      }}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        onChange(e.target.value);
-      }}
-    />
-  );
-}
+const storeText = () => useProjectStore.getState().template?.animation?.text ?? '';
 
-/** 可选模块提供的编辑器 */
-function ProvidedCodeView({ text, onChange, label, issues }: { text: string; onChange(v: string): void; label: string; issues: readonly Issue[] }) {
-  const provider = useCodeViews((s) => s.provider)!;
+function CodeEditor({ provider, label, issues }: { provider: CodeViewProvider; label: string; issues: readonly Issue[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const handle = useRef<CodeViewHandle | null>(null);
-  const last = useRef(text);
-  const change = useRef(onChange);
-  change.current = onChange;
+  const sync = useRef<CodeSync | null>(null);
   useEffect(() => {
     if (!ref.current) return undefined;
+    const s = new CodeSync(storeText(), (v) => handle.current?.setValue(v));
+    const step = (id: 'undo' | 'redo') => {
+      s.flush();
+      endCodeBurst();
+      trigger(id);
+    };
     const h = provider(ref.current, {
       language: 'json',
-      value: last.current,
+      value: s.current,
       label,
-      onChange: (v) => {
-        last.current = v;
-        change.current(v);
-      },
-      onSave: (v) => change.current(v),
+      onChange: (v) => s.typed(v),
+      onSave: () => s.flush(),
+      onUndo: () => step('undo'),
+      onRedo: () => step('redo'),
     });
     handle.current = h;
+    sync.current = s;
+    // 直接读工程：等渲染再同步的话，中间打的字会被旧文本盖掉
+    const stop = useProjectStore.subscribe(() => s.pull(storeText()));
     return () => {
+      stop();
+      s.flush();
       h.dispose();
       handle.current = null;
+      sync.current = null;
     };
-    // 换提供者时重建；其余的变化经 handle 推进去
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider]);
-  useEffect(() => {
-    if (text !== last.current) {
-      last.current = text;
-      handle.current?.setValue(text);
-    }
-  }, [text]);
-  useEffect(() => handle.current?.setDiagnostics(toDiagnostics(issues)), [issues]);
-  return <div ref={ref} className="min-h-0 flex-1 overflow-hidden" data-testid="anim-code-editor" />;
+  }, [provider, label]);
+  useEffect(() => handle.current?.setDiagnostics(toDiagnostics(issues)), [issues, provider, label]);
+  return <div ref={ref} className="min-h-0 flex-1 overflow-hidden" data-testid="anim-code-editor" onBlur={() => sync.current?.flush()} />;
 }
 
 export function AnimCodePanel() {
   const { t } = useTranslation();
-  const text = useProjectStore((s) => s.template?.animation?.text ?? '');
-  const issues = useProjectStore((s) => s.template?.animation?.issues ?? []);
-  const hasProvider = useCodeViews((s) => s.provider !== null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-  const onChange = (v: string) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => trigger('animSetText', { text: v }), DEBOUNCE_MS);
-  };
+  const id = useProjectStore((s) => s.template?.ref.id);
+  const issues = useProjectStore((s) => s.template?.animation?.issues ?? NO_ISSUES);
+  const view = useCodeView();
   const label = t('anim.code.title');
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="anim-code">
       <div className="flex h-panel-head shrink-0 items-center gap-2 pr-2 pl-3.5">
         <span className="text-[12.5px] font-semibold text-foreground">{label}</span>
-        <span className="truncate text-xs text-fg-subtle">{hasProvider ? t('anim.code.editorHint') : t('anim.code.plainHint')}</span>
+        <span className="truncate text-xs text-fg-subtle">{t('anim.code.hint')}</span>
         <span className="flex-1" />
+        {codeWindowAvailable() && (
+          <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.commands.openCodeWindow')} title={t('anim.commands.openCodeWindow')} data-testid="anim-code-window" onClick={() => trigger('animOpenCodeWindow')}>
+            <AppWindow size={ICON.md - 1} />
+          </Button>
+        )}
         <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.code.close')} title={t('anim.code.close')} onClick={() => useAnimationUi.getState().setCodeOpen(false)}>
           <X size={ICON.md - 1} />
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-xl">
-        {hasProvider ? <ProvidedCodeView text={text} onChange={onChange} label={label} issues={issues} /> : <PlainCodeView text={text} onChange={onChange} label={label} />}
+        {/* 编辑器还在加载时先空着，不闪一下文本框 */}
+        {view !== undefined && <CodeEditor key={id} provider={view ?? plainCodeView} label={label} issues={issues} />}
       </div>
       {issues.length > 0 && (
         <ul className="flex max-h-32 shrink-0 flex-col gap-1 overflow-y-auto border-t border-divider px-3.5 py-2 text-xs" data-testid="anim-code-issues" aria-live="polite">
