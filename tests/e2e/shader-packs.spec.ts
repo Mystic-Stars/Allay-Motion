@@ -243,6 +243,9 @@ test('T-ENG-SHADER-11 独立进程画的包由主进程直接给：改选项、�
     return (await page.evaluate(() => { const h = window.__allayTest!, { cutTime, duration } = h.transport(); return h.previewPixel(cutTime ?? duration / 2, 0.5, 0.5); })).slice(1);
   };
   const mode = async (value: string) => {
+    // 换包后选项区是收起的
+    const toggle = page.getByTestId('shader-options-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
     await page.locator('[data-option="MODE"]').getByRole('combobox').click();
     await page.getByRole('option', { name: value, exact: true }).click();
   };
@@ -253,7 +256,6 @@ test('T-ENG-SHADER-11 独立进程画的包由主进程直接给：改选项、�
     await expect(page.getByTestId('shader-trust')).toBeVisible();
     await page.getByRole('radio', { name: 'Alpha' }).click();
     await expect.poll(pixel).toEqual([255, 255, 255]);
-    await page.getByTestId('shader-options-toggle').click();
     await mode('2');
     await expect.poll(pixel).toEqual([0, 255, 255]);
     // 换包保留改过的选项
