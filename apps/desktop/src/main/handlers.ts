@@ -259,6 +259,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.models.list, async () => ModelListSchema.parse(await models.list()));
   handle(IPC.models.read, async (_event, id) => ModelReadResultSchema.parse(await models.read(id)));
   handle(IPC.models.remove, async (_event, id) => z.boolean().parse(await models.remove(id)));
+  handle(IPC.models.removeOnQuit, (_event, ids) => models.removeOnQuit(ids));
   handle(IPC.models.rename, async (_event, id, name) => UserModelInfoSchema.nullable().parse(await models.rename(id, name)));
 
   // ---- fonts：用户导入的字体（docs/decisions.md“2026-11 反馈：原版动画还原与字体”）----

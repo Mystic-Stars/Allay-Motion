@@ -3,7 +3,7 @@ import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema,
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
 import { SkinBytesSchema, SkinNameSchema } from './skins';
-import { ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
+import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
 import { IPC, type InvokeChannel } from './ipc-channels';
 import {
@@ -219,6 +219,7 @@ export const IPC_ARGS = {
   [IPC.models.list]: z.tuple([]),
   [IPC.models.read]: z.tuple([ModelIdSchema]),
   [IPC.models.remove]: z.tuple([ModelIdSchema]),
+  [IPC.models.removeOnQuit]: z.tuple([z.array(ModelIdSchema).max(MAX_MODELS)]),
   [IPC.models.rename]: z.tuple([ModelIdSchema, ModelNameSchema]),
   [IPC.fonts.import]: z.tuple([]),
   [IPC.fonts.remove]: z.tuple([UserFontIdSchema]),

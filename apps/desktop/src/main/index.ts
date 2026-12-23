@@ -331,7 +331,7 @@ if (!app.requestSingleInstanceLock()) {
     services.stopAll();
     updates.stop();
     glHost.stop();
-    void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close(), recovery.close(closeGuard.keepRecovery)]).finally(() => {
+    void Promise.allSettled([settings.flush(), exports.cancelAll(), videos.close(), models.close(), recovery.close(closeGuard.keepRecovery)]).finally(() => {
       resources.close();
       templateDev.close();
       flushed = true;

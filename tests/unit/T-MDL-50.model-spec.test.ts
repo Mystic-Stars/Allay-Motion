@@ -6,6 +6,7 @@ import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { localAnimationCommand } from '../../apps/desktop/src/renderer/app/localAnimation';
 import { dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { usePaintSession } from '../../apps/desktop/src/renderer/features/animation/paintSession';
+import { keepModels } from '../../apps/desktop/src/renderer/features/models/clientModels';
 import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
 import { clearHistory, undo, undoInfo, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
 import { boxModelData } from '../../apps/desktop/src/shared/animation/box-model';
@@ -78,6 +79,9 @@ describe('T-MDL-50 描述里的位置、颜色和朝向', () => {
 describe('T-MDL-51 新建、修改模型图层', () => {
   let connection: string;
   const save = vi.fn();
+  const remove = vi.fn(async () => true);
+  const removeOnQuit = vi.fn(async (_ids: string[]) => undefined);
+  const list = vi.fn();
   const project = useProjectStore.getState;
   const layers = () => project().template!.animation!.doc.layers;
   const invoke = (action: LocalAnimationRequest['action']) => dispatch('local.animation', { connection, action }, { source: 'main' });
@@ -91,8 +95,11 @@ describe('T-MDL-51 新建、修改模型图层', () => {
   beforeEach(async () => {
     connection = randomUUID();
     let n = 0;
+    remove.mockClear();
+    removeOnQuit.mockClear();
+    list.mockReset().mockResolvedValue([]);
     save.mockReset().mockImplementation(async (name: string) => ({ ok: true, model: { id: `${++n}`.repeat(64), name } }));
-    vi.stubGlobal('window', { allay: { models: { save } } });
+    vi.stubGlobal('window', { allay: { models: { save, remove, removeOnQuit, list } } });
     useProjectStore.setState(useProjectStore.getInitialState(), true);
     project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Props', undefined, { blank: true, duration: 2 })), name: null, handle: null });
     clearHistory();
@@ -148,6 +155,32 @@ describe('T-MDL-51 新建、修改模型图层', () => {
     expect(await run('create_model', { name: 'A', boxes })).toEqual({ error: 'inactive' });
     expect(await run('create_model', { name: 'A', boxes })).toEqual({ error: 'inactive' });
     expect(project().template).toBe(before);
+  });
+
+  it('反复改不堆旧版本：撤销记录还用得到的留到退出，用不到的马上删；存过文件的、库里本来就有的不动', async () => {
+    const id = (n: number) => `${n}`.repeat(64);
+    await run('create_model', { name: 'A', boxes, layer: { id: 'a' } });
+    await run('update_model', { id: 'a', boxes });
+    await run('update_model', { id: 'a', boxes });
+    expect(removeOnQuit).toHaveBeenLastCalledWith([id(1), id(2)]);
+    expect(remove).not.toHaveBeenCalled();
+    // 撤销两步再改：重做记录里的第 3 个没有别处用了
+    undo();
+    undo();
+    await run('update_model', { id: 'a', boxes });
+    await Promise.resolve();
+    expect(remove.mock.calls).toEqual(expect.arrayContaining([[id(2)], [id(3)]]));
+    expect(remove).toHaveBeenCalledTimes(2);
+    // 现在的第 4 个存进了文件；之后换成库里本来就有的第 5 个，再换第 6 个
+    keepModels();
+    list.mockResolvedValueOnce([{ id: id(5) }]);
+    await run('update_model', { id: 'a', boxes });
+    await run('update_model', { id: 'a', boxes });
+    remove.mockClear();
+    project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Next', undefined, { blank: true, duration: 2 })), name: null, handle: null });
+    clearHistory();
+    await Promise.resolve();
+    expect(new Set(remove.mock.calls.map(([x]: unknown[]) => x))).toEqual(new Set([id(1), id(6)]));
   });
 
   it('用户正在界面上改这个模型时不换', async () => {

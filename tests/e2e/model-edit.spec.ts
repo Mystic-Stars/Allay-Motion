@@ -97,3 +97,46 @@ test('T-MDL-44 T-MDL-45 新建模型：贴着面加方块、改大小、画；�
   expect((await layers(page)).filter((l) => l.type === 'model')).toHaveLength(0);
   expect(await hash(page)).toBe(empty);
 });
+
+test('T-MDL-53 画到一半取消、改去画别的、关窗口都先问；没画过不问；编辑时收起素材卡片', async () => {
+  launched = await launchApp(dir, { ALLAY_E2E_CLOSE_GUARD: '1' });
+  const { page, app } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew', { name: 'Model', blank: true });
+  await ready(page);
+  const card = page.getByTestId('resources-onboarding');
+  const panel = page.getByTestId('skin-paint-panel');
+  const confirm = page.getByTestId('confirm-dialog');
+  await expect(card).toBeVisible();
+  await dispatch(page, 'animNewModel');
+  await expect(panel).toBeVisible();
+  await expect(card).toHaveCount(0);
+  // 没画过：直接取消
+  await page.getByTestId('skin-paint-cancel').click();
+  await expect(panel).toHaveCount(0);
+  await expect(card).toBeVisible();
+
+  await dispatch(page, 'animNewModel');
+  const height = page.getByTestId('model-box-size-y').getByRole('textbox');
+  await height.fill('14');
+  await height.press('Enter');
+  await page.getByTestId('skin-paint-cancel').click();
+  await page.getByTestId('confirm-cancel').click();
+  await expect(height).toHaveValue('14');
+  // 关窗口：先问画到一半的，再问工程；留下时什么都没丢
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+  await expect(confirm).toBeVisible();
+  await page.getByTestId('confirm-cancel').click();
+  await expect(confirm).toHaveCount(0);
+  await expect(height).toHaveValue('14');
+  await page.getByTestId('skin-paint-cancel').click();
+  await page.getByTestId('confirm-ok').click();
+  await expect(panel).toHaveCount(0);
+  expect((await layers(page)).filter((l) => l.type === 'model')).toHaveLength(0);
+  // 关闭守卫会拦住测试的收尾：答应不保存
+  const gone = new Promise<void>((resolve) => app.process().once('exit', () => resolve()));
+  await app.evaluate(({ app: a }) => a.quit());
+  if (await confirm.isVisible().catch(() => false)) await page.getByTestId('confirm-discard').click();
+  await gone;
+  launched = null;
+});
