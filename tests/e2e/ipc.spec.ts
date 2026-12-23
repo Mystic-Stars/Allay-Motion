@@ -336,6 +336,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   'videos.frame': [[], ['a'.repeat(64)], ['a'.repeat(64), -1, 256], ['a'.repeat(64), 0, 99_999], ['../x', 0, 256], ['a'.repeat(64), 0.5, 256]],
   'videos.remove': [[], ['../x'], ['C:\\x.mp4'], [42]],
   'videos.rename': [[], ['a'.repeat(64)], ['a'.repeat(64), ''], ['../x', 'y']],
+  'textures.save': [[], ['C:\\x.png'], [new Uint8Array(0)]],
+  'textures.read': [[], ['../x'], ['C:\\x.png'], [42]],
   'skins.import': [[1], ['C:\\x.png']],
   'skins.save': [[], ['x'], ['', new Uint8Array([1])], ['x', 'C:\\x.png'], ['x', new Uint8Array(0)]],
   'skins.list': [[1]],

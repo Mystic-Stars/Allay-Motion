@@ -30,8 +30,8 @@ import { currentAnimation, editDoc, replaceDoc } from './source';
 import { editTime } from './composition';
 import { TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
 import { useAnimationUi } from './uiState';
-import { SkinPaintOverlay } from './SkinPaintOverlay';
-import { useSkinPaint } from './skinPaint';
+import { PaintOverlay } from './PaintOverlay';
+import { usePaintSession } from './paintSession';
 
 const SNAP_PX = 6;
 const HANDLE = 8;
@@ -78,8 +78,8 @@ export function useFrameBox(host: React.RefObject<HTMLDivElement | null>): Box |
 
 /** 画皮肤时换成画笔那一层，选框和手柄都收起来 */
 export function StageOverlay() {
-  const painting = useSkinPaint((s) => s.session !== null);
-  return painting ? <SkinPaintOverlay /> : <SelectOverlay />;
+  const painting = usePaintSession((s) => s.session !== null);
+  return painting ? <PaintOverlay /> : <SelectOverlay />;
 }
 
 function SelectOverlay() {

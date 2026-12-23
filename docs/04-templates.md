@@ -140,8 +140,8 @@ export interface SetupContext {
     texture(id: string, opts: { optional: true; filter?: 'nearest' | 'linear' }): Promise<THREE.Texture | null>;   // 没有时是 null、不记警告（按版本依次试路径）
     block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle | null>;
     block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>;
-    item(id: string, opts: { optional: true }): Promise<ItemHandle | null>;
-    item(id: string): Promise<ItemHandle>;
+    item(id: string, opts: { optional: true; textures?: TextureSwaps }): Promise<ItemHandle | null>;
+    item(id: string, opts?: { textures?: TextureSwaps }): Promise<ItemHandle>; // textures 换掉其中几张贴图：{ 原来的 ID: 换成的 ID }，block() 也有
     player(skin: PlayerSkin, opts: PlayerOptions & { optional: true }): Promise<PlayerHandle | null>;
     player(skin: PlayerSkin, opts?: PlayerOptions): Promise<PlayerHandle>;   // 玩家模型，见下
     animation(texture: THREE.Texture): TextureAnimation | null;      // .mcmeta 动画贴图取帧（同步），见下

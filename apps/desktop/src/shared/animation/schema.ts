@@ -4,7 +4,7 @@
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
-import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
+import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { PathPointSchema, PathSchema } from './path';
 
@@ -37,6 +37,8 @@ export const MAX_SOUNDS = 256;
 const finite = z.number().refine(Number.isFinite, 'must be a finite number');
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB');
 const resourceId = z.string().max(256).refine(isResourceId, 'must be a resource id like minecraft:stone');
+/** 图层自己的纹理：原来的贴图 ID → 用户画的那一张（只在这台电脑上，换电脑时用回原来的） */
+const textures = z.record(resourceId, z.string().regex(USER_TEXTURE_RE)).refine((r) => Object.keys(r).length <= 64, 'too many textures').optional();
 /** 贴图：资源栈里的贴图 ID（minecraft:block/stone、minecraft:gui/sprites/…）、模板包里的 asset:路径，或空（不画） */
 const textureRef = z.string().max(256).refine((v) => v === '' || isResourceId(v) || isAssetRef(v), 'must be a texture id, asset:path or empty');
 /** 图片图层还可以是用户选的本机图片（file:引用，这次运行签发的；工程保存时记下路径，打开时重新签发） */
@@ -292,6 +294,8 @@ const roleFields = {
     legs: armorPiece(ARMOR).optional(), feet: armorPiece(ARMOR).optional(),
   }).optional(),
   items: HeldItemsSchema.optional(),
+  /** 手里那两件东西的纹理 */
+  textures,
 };
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -307,9 +311,9 @@ export type LayerType = (typeof LAYER_TYPES)[number];
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
   /** 方块：边长 size 设计单位的立方体。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
-  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), size: bindable(finite.min(1).max(4000)).default(160) }),
+  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), textures, size: bindable(finite.min(1).max(4000)).default(160) }),
   /** 物品：高 size 设计单位 */
-  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), size: bindable(finite.min(1).max(4000)).default(200), blend }),
+  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), textures, size: bindable(finite.min(1).max(4000)).default(200), blend }),
   z.strictObject({
     ...roleFields, type: z.literal('player'),
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),

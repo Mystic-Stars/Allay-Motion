@@ -104,16 +104,16 @@ export interface SetupContext {
      * 可选方块：方块目录里没有这个 ID，或者它用到的贴图（按方块目录：六个面和侧面叠加层）在资源栈里不全时返回 null，
      * 不记警告。没有原版素材时换一种画法（例如纯色的立方体），而不是一片品红黑的占位图
      */
-    block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle | null>;
-    /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告 */
-    block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>;
+    block(id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }): Promise<BlockHandle | null>;
+    /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图 */
+    block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps }): Promise<BlockHandle>;
     /**
      * 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图）
      * 在资源栈里不全时返回 null，不记警告
      */
-    item(id: string, opts: { optional: true }): Promise<ItemHandle | null>;
-    /** 物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告 */
-    item(id: string): Promise<ItemHandle>;
+    item(id: string, opts: { optional: true; textures?: TextureSwaps }): Promise<ItemHandle | null>;
+    /** 物品目录里的物品（方块 ID 按方块渲染）；不认识的 ID 用占位贴图并记一条警告。textures 换掉其中几张贴图 */
+    item(id: string, opts?: { textures?: TextureSwaps }): Promise<ItemHandle>;
     /**
      * 贴图的 .mcmeta 动画（同步，setup 和 update 里都能调）：在自己的着色器里采样动画贴图时，按它算 t 时刻取哪一帧。
      * 不是动画贴图（没有 .mcmeta 动画、占位图、不是 texture() 给的贴图）时为 null
@@ -304,8 +304,13 @@ export interface PlayerOptions {
   bend?: boolean;
 }
 
+/**
+ * 换掉的贴图：原来的贴图 ID（如 'minecraft:item/iron_sword'）→ 换成的贴图 ID。只影响这一个句柄；
+ * 尺寸和原来一样时沿用原来的 .mcmeta 动画；换成的那张取不到时用原来的并记一条警告。最多 64 张
+ */
+export type TextureSwaps = Readonly<Record<string, string>>;
 /** 手里拿的一件物品：物品 ID（带命名空间，如 'minecraft:iron_sword'），或 { id, enchanted }（enchanted 不写时按物品自带的光效，同 item().single 的 glint） */
-export type HeldItem = string | { id: string; enchanted?: boolean };
+export type HeldItem = string | { id: string; enchanted?: boolean; textures?: TextureSwaps };
 /** 两只手里的东西：mainHand 在右手（游戏默认的主手），offHand 在左手。物品按资源栈里的物品模型画（盾牌、旗帜、头颅这些按实体模型），放法照游戏的第三人称 */
 export interface HeldItems {
   mainHand?: HeldItem;

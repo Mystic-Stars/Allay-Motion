@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { UserSkinStore } from '../../apps/desktop/src/main/resources/skins';
 import { encodePng } from '../../apps/desktop/src/renderer/features/cover/png';
 import { decodePng } from '../../packages/assets/src';
-import { blankSkin, chooseHit, fill, fromHex, isOuter, line, readPixel, stamp, toHex, withoutOuter } from '../../apps/desktop/src/shared/animation/skin-paint';
+import { UserTextureStore } from '../../apps/desktop/src/main/resources/user-textures';
+import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { blankSkin, chooseHit, chooseTextureHit, fill, fromHex, isOuter, line, readPixel, stamp, textureSheet, toHex, withoutOuter } from '../../apps/desktop/src/shared/animation/skin-paint';
 
 const RED = fromHex('#FF0000');
 let dir = '';
@@ -65,5 +67,56 @@ describe('T-MDL-20 画皮肤', () => {
     expect(Buffer.from(image.data).equals(Buffer.from(p))).toBe(true);
     expect(await store.save('另一个名字', png)).toEqual(saved);
     expect(await store.save('x', new Uint8Array([1, 2, 3]))).toEqual({ ok: false, error: 'not-png' });
+  });
+});
+
+describe('T-MDL-30 画纹理', () => {
+  const image = (id: string, alpha: (x: number, y: number) => number) => {
+    const pixels = new Uint8Array(16 * 8 * 4);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) pixels.set([10, 20, 30, alpha(x, y)], (y * 16 + x) * 4);
+    return { id, width: 16, height: 8, pixels };
+  };
+  it('橡皮：物品擦成透明，不透明的方块恢复原来的颜色；不越过边', () => {
+    const sword = image('sword', (x) => (x < 4 ? 0 : 255));
+    const stone = image('stone', () => 255);
+    for (const [{ pixels }, alpha] of [[sword, 0], [stone, 255]] as const) {
+      const sheet = textureSheet(16, 8, pixels);
+      const p = pixels.slice();
+      stamp(p, pixels, [15, 7], 3, 'brush', RED, sheet);
+      expect(readPixel(p, 15, 7, 16)).toEqual(RED);
+      stamp(p, pixels, [15, 7], 3, 'eraser', RED, sheet);
+      expect(readPixel(p, 15, 7, 16)[3]).toBe(alpha);
+      if (alpha) expect(p).toEqual(pixels);
+    }
+    const p = sword.pixels.slice();
+    fill(p, [0, 0], RED, textureSheet(16, 8, p));
+    expect([readPixel(p, 3, 7, 16), readPixel(p, 4, 7, 16)]).toEqual([RED, [10, 20, 30, 255]]);
+  });
+
+  it('落在最近的一张；叠着的那层在这里透明时落到底下那张；取色取看得见的', () => {
+    const side = image('side', () => 255);
+    const overlay = image('overlay', (_x, y) => (y < 2 ? 255 : 0));
+    const at = (y: number, tool: 'brush' | 'pick') => chooseTextureHit([side, overlay], [['overlay', 3, y], ['side', 3, y]], tool)?.image.id;
+    expect([at(0, 'brush'), at(5, 'brush'), at(5, 'pick')]).toEqual(['overlay', 'side', 'side']);
+    // 物品自己透明的地方也能画，好往外加像素
+    expect(chooseTextureHit([overlay], [['overlay', 3, 5], ['overlay', 4, 1]], 'brush')?.pixel).toEqual([3, 5]);
+    expect(chooseTextureHit([overlay], [['other', 0, 0]], 'brush')).toBeNull();
+  });
+
+  it('T-MDL-32 存下的像素和画的逐字节相同；不是图片的不收；图层只收用户的纹理', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'allay-texture-'));
+    const store = new UserTextureStore(dir);
+    const p = new Uint8Array(16 * 64 * 4).map((_, i) => (i * 37) % 256);
+    const png = await encodePng(p, 16, 64);
+    const id = await store.save(png);
+    expect(id).toMatch(/^[0-9a-f]{64}$/);
+    expect(await store.save(png)).toBe(id);
+    const back = await decodePng((await store.read(id!))!, async (d) => inflateSync(d));
+    expect(Buffer.from(back.data).equals(Buffer.from(p))).toBe(true);
+    expect(await store.save(new Uint8Array([1, 2, 3]))).toBeNull();
+    expect(await store.read('../x')).toBeNull();
+    const doc = (ref: string) => ({ ...newAnimationDoc('T', 'B'), layers: [{ id: 'a', name: 'a', type: 'block', block: 'minecraft:stone', textures: { 'minecraft:block/stone': ref }, props: {} }] });
+    expect(AnimationDocSchema.safeParse(doc(`user-texture:${id}`)).success).toBe(true);
+    for (const bad of ['minecraft:block/dirt', 'user-texture:../x', 'https://example.com/a.png']) expect(AnimationDocSchema.safeParse(doc(bad)).success).toBe(false);
   });
 });

@@ -66,8 +66,8 @@
 
 | 类型 | 内容字段 | 说明 |
 |---|---|---|
-| `block` | `block`、`state`（方块状态，12.4）、`size`（边长） | 方块目录里的方块，立方体；没有混合方式（用引擎的实例材质） |
-| `item` | `item`、`size`（高） | 物品 |
+| `block` | `block`、`state`（方块状态，12.4）、`textures`（3.2.1）、`size`（边长） | 方块目录里的方块，立方体；没有混合方式（用引擎的实例材质） |
+| `item` | `item`、`textures`（3.2.1）、`size`（高） | 物品 |
 | `player` | `skin`、`size`、`action`、`speed`、`crouch`、`elytraSpread`、`items`、`armor` | 玩家，`size` 为一格的设计单位数（6.21） |
 | `entity` | `entity`、`variant`、`baby`、`color`、`controls`、`size`、`action`、`speed`、`items`、`armor` | 生物，按模型限制变种、控制和装备（6.21） |
 | `text` | `text`、`size`（一个字体像素多少设计单位）、`color`、`shadow`、`align`、`font`、`chars`（逐字，3.8） | 引擎的文字；换行就是分行 |
@@ -86,6 +86,17 @@
 - `stroke`：`{ color, width }`，矩形、椭圆画在形状里面（外框不变）；自由形状以曲线为中心线，两侧各一半。
 - `shadowStyle`：`{ color, distance, angle, radius }`，缺省黑色、16、135°、12（4.6）。
 - `blend`：normal / add / multiply / screen / overlay / softLight / difference（4.6），用于物品、玩家、生物、文字、图片和形状。
+
+#### 3.2.1 图层自己的皮肤和纹理
+
+右键玩家选“编辑皮肤…”，右键方块、物品或手里拿着东西的角色选“编辑纹理…”，直接在画面上画；检查器里有同样的按钮。
+
+- 画的过程不改动画文档，像素直接交给预览引擎（`packages/engine/src/paint.ts`），所以不重新装载。编辑里一笔一步撤销；点“完成”动画只多一步撤销。按同一种东西、同一套纹理找出“都换”的图层。
+- `textures`：`{ 原来的贴图 ID: "user-texture:<PNG 内容的 SHA-256>" }`，最多 64 张，`player`、`entity` 上的只管两只手里的东西。只存改过的那几张，别的照旧跟着资源包。检查器里“用回原来的”把它去掉。
+- 图存在 `userData/textures/`，不进工程和模板包：它可能是从原版素材改来的。换了电脑或文件没了，用回原来的贴图，并在装载警告里说明。目前不清理不再用到的图。
+- 尺寸不变时沿用原来的 `.mcmeta` 动画，每一帧分开画。平面物品改了轮廓，厚度跟着变。
+- 橡皮：原来就有透明处的纹理擦成透明，整张不透明的恢复原来的颜色。皮肤的外层擦成透明，本体恢复。
+- 只能改贴图，不能改形状。头上戴的物品、盔甲、生物的皮、建筑里的方块还不能画。
 
 ### 3.3 属性与关键帧
 

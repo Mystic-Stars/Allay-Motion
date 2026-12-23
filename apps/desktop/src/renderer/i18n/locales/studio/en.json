@@ -211,6 +211,9 @@
     "commands": {
       "editSkin": "Edit skin",
       "setSkin": "Set skin",
+      "editTextures": "Edit textures",
+      "editHeldTextures": "Edit held item textures",
+      "setTextures": "Set textures",
       "canvas": "Canvas settings",
       "new": "New animation",
       "get": "Read animation document",
@@ -291,6 +294,7 @@
     },
     "history": {
       "skin": "Change skin",
+      "textures": "Change textures",
       "new": "New animation",
       "code": "Edit animation code",
       "addLayer": "Add layer",
@@ -695,6 +699,18 @@
       "separate": "Separate axes",
       "separateHint": "Each curve uses its own vertical range (so a small-range property is not flattened next to a large one); the readout follows the last clicked curve"
     },
+    "texturePaint": {
+      "region": "Paint textures on the object: press to paint, drag an empty area to turn it",
+      "title": "Paint textures",
+      "hint": "Press on the object in the preview to paint. Drag the empty area beside it to turn it. You can also paint on the flat image below.",
+      "map": "Flat texture",
+      "textures": "Textures in use",
+      "row": "Textures",
+      "restore": "Restore original",
+      "saveHint": "Changes this animation only; the original assets stay",
+      "saveFailed": "The textures could not be saved. Your painting is still here; try again.",
+      "notReady": "There is no texture to paint yet. Try again once the preview is ready."
+    },
     "skinPaint": {
       "region": "Paint the skin on the player: press to paint, drag an empty area to turn",
       "title": "Paint skin",
@@ -704,6 +720,7 @@
       "tools": {
         "brush": "Brush",
         "eraser": "Eraser (clears the outer layer, restores the body)",
+        "textureEraser": "Eraser (clears items, restores blocks)",
         "fill": "Fill",
         "pick": "Pick color"
       },

@@ -198,6 +198,10 @@ const api = {
     remove: invoke(IPC.videos.remove),
     onChanged: subscribe<[string]>(IPC.videos.changed),
   },
+  textures: {
+    save: invoke(IPC.textures.save),
+    read: invoke(IPC.textures.read),
+  },
   skins: {
     import: invoke(IPC.skins.import),
     save: invoke(IPC.skins.save),

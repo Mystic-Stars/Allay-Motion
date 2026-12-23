@@ -220,7 +220,7 @@ export function createPlayerModel(texture: THREE.Texture, opts: { slim?: boolean
 // 单独展示装备时只建部件枢轴，装备仍由 attachArmor 挂到各自的枢轴上。
 function buildPlayerRig(texture: THREE.Texture | null, slim: boolean): PlayerModel {
   const material = texture ? createEntityMaterial(texture) : null;
-  if (material) markPaintable(material);
+  if (material) markPaintable(material, 'skin');
   const object = new THREE.Group();
   object.name = 'player';
   // 模型空间 → 世界：缩放 1/16（皮肤像素 → 格），往上挪 1.501 格，缩放 0.9375，绕 x 转半圈（y 朝下 → 朝上，正面 −z → +z）

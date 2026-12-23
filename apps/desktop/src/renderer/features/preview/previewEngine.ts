@@ -66,7 +66,7 @@ export class PreviewEngine {
     this.timeouts = { ...this.timeouts, ...timeouts };
     this.host?.setTimeouts(timeouts);
   }
-  /** 正在画的贴图（features/animation/skinPaint.ts）；Worker 重建后要再交一次 */
+  /** 正在画的贴图（features/animation/paintSession.ts）；Worker 重建后要再交一次 */
   private paint: LivePaint | null = null;
   private paintHost: EngineHost | null = null;
   private painting = false;
@@ -97,7 +97,7 @@ export class PreviewEngine {
   }
 
   async paintSource(layer: string): Promise<PaintSource> {
-    return this.host && this.hasLoaded ? this.host.paintSource(layer) : null;
+    return this.host && this.hasLoaded ? this.host.paintSource(layer) : [];
   }
 
   async pickPaint(pick: PaintPick): Promise<PaintHits> {
