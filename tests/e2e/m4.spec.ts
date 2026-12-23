@@ -609,6 +609,7 @@ test('T-UI-1 模板动态模糊开关改变运动帧，工程重新打开后保�
     await expect(page.getByTestId('project-name')).toHaveText('blur');
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ template: { id }, params: { motionBlur: false } });
     await page.keyboard.press('Control+KeyN');
+    await page.getByTestId('start-template').click();
     await expect.poll(async () => (await params(page)).motionBlur).not.toBe(false);
     await page.keyboard.press('Control+KeyO');
     await expect.poll(async () => (await params(page)).motionBlur).toBe(false);
