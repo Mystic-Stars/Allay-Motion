@@ -430,6 +430,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     }
     material.needsUpdate = true;
   }
+  /**
+   * 场景外谁盖住谁只看图层顺序。Three.js 不看父级的 renderOrder（Group 除外），顺序相同时按远近排，所以写到每个网格上；
+   * 网格原来的先后（填充、描边）留在小数里。平面图层不写深度，也不和方块、物品比深度；方块和物品之间照旧比
+   */
+  function orderLayer(holder, index, flat) {
+    holder.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.renderOrder < index) o.renderOrder = index + o.renderOrder / 1000;
+      if (flat) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.depthTest = false;
+    });
+  }
   function blendObject(object, mode) {
     if (!mode || mode === 'normal') return;
     object.traverse((o) => {
@@ -840,6 +851,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
         holder.add(inst.object);
+        if (!stage) orderLayer(holder, index, false);
         destination.add(holder);
         // 这一组里有没有可见的份：没有时整组不画（commit 时写到 object.visible）
         const group = { inst, any: false, holder };
@@ -929,6 +941,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         setDraw = shape.draw;
       }
       applyMask(holder, maskBox ? { ...def, ...maskBox } : def);
+      if (!stage) orderLayer(holder, index, def.type !== 'item');
       holder.matrixAutoUpdate = false;
       destination.add(holder);
       draws.push({
@@ -1139,6 +1152,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const destination = sceneFor(def);
     if (surface) {
       surface.object.renderOrder = index;
+      surface.object.material.depthTest = false;
       if (!sources.has(def.id)) destination.add(surface.object);
       if (def.matte) surface.setMatte(surfaces.get(def.matte.source), def.matte.mode);
       if (def.blend) surface.setBlend(def.blend);
