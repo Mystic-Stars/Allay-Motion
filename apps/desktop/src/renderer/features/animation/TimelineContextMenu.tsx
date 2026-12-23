@@ -4,7 +4,7 @@
 // 刻度和空白处：跳到这里、在这里加标记、工作区从这里开始 / 到这里结束、清除工作区、把关键帧粘贴到这里。
 // 条目都经命令层执行（一个条目一步撤销），右侧显示生效的快捷键。
 import { Button } from '@allay/ui/components/button';
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@allay/ui/components/context-menu';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubTrigger, ContextMenuTrigger } from '@allay/ui/components/context-menu';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@allay/ui/components/dialog';
 import { DropdownMenuShortcut } from '@allay/ui/components/dropdown-menu';
 import { Input } from '@allay/ui/components/misc';
@@ -19,6 +19,7 @@ import { trigger } from '../../app/registry';
 import { useTransportStore } from '../../stores/transportStore';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
 import { useEditDoc, seekEditTime } from './composition';
+import { useModelBones } from '../models/modelBones';
 import { texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
@@ -45,6 +46,25 @@ function Item({ onClick, children, command, danger, testId }: { onClick(): void;
       {children}
       {command && <Shortcut command={command} />}
     </ContextMenuItem>
+  );
+}
+
+/** 模型的骨骼：点一块就加骨骼图层（加过的选中它） */
+function BoneMenu({ layer, model }: { layer: string; model: string }) {
+  const { t } = useTranslation();
+  const bones = useModelBones(model);
+  if (bones.length === 0) return null;
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger data-testid="anim-menu-bones">{t('anim.commands.addBone')}</ContextMenuSubTrigger>
+      <ContextMenuContent className="max-h-80 overflow-y-auto">
+        {bones.map((b) => (
+          <ContextMenuItem key={b.name} style={{ paddingLeft: 10 + b.depth * 12 }} data-testid="anim-menu-bone" onClick={() => trigger('animAddBone', { layer, bone: b.name })}>
+            {b.name}
+          </ContextMenuItem>
+        ))}
+      </ContextMenuContent>
+    </ContextMenuSub>
   );
 }
 
@@ -130,6 +150,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                     {layer.type === 'player' && <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>}
                     {textured && <Item testId="anim-menu-edit-textures" onClick={() => trigger('animEditTextures', { layer: layer.id })}>{t(layer.type === 'block' || layer.type === 'item' ? 'anim.commands.editTextures' : 'anim.commands.editHeldTextures')}…</Item>}
                     {layer.type === 'model' && <Item testId="anim-menu-edit-model" onClick={() => trigger('animEditModel', { layer: layer.id })}>{t('anim.commands.editModel')}…</Item>}
+                    {layer.type === 'model' && <BoneMenu layer={layer.id} model={layer.model} />}
                     <ContextMenuSeparator />
                   </>
                 )}

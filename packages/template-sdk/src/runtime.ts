@@ -411,6 +411,17 @@ export interface ModelPlayback {
   seconds?: number;
   /** 不写时照文件里的设置：once 播完回到静止姿势，hold 停在最后，loop 循环 */
   loop?: 'once' | 'loop' | 'hold';
+  /** 按骨骼名加在动作（没有动作时是静止姿势）上的姿势；重名的骨骼一起动 */
+  bones?: Readonly<Record<string, ModelBonePose>>;
+}
+
+/** 一块骨骼的增量，方向和 handle.object 一致：+x 右、+y 上、+z 是模型的正面 */
+export interface ModelBonePose {
+  /** 模型像素（16 个是 1 格） */
+  position?: readonly [number, number, number];
+  /** 度，绕骨骼自己的轴心 */
+  rotation?: readonly [number, number, number];
+  scale?: number;
 }
 
 /** 用户的模型：object 加进场景（1 格 = 16 个模型像素 = 1 单位，模型的原点在原点，y 朝上，正面朝 +z，和 entity() 一样） */

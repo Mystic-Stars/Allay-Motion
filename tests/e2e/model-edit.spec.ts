@@ -1,5 +1,6 @@
 // 新建模型：拼方块、画像素，做好就是当前动画的图层（docs/model-editor.md，T-MDL-44、T-MDL-45）
 import { expect, test, type Page } from '@playwright/test';
+import { robotModel } from '../unit/helpers/bbmodel-fixtures';
 import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
 
 let dir: string;
@@ -96,6 +97,44 @@ test('T-MDL-44 T-MDL-45 新建模型：贴着面加方块、改大小、画；�
   await ready(page);
   expect((await layers(page)).filter((l) => l.type === 'model')).toHaveLength(0);
   expect(await hash(page)).toBe(empty);
+});
+
+test('T-MDL-63 右键模型给骨骼加动作：骨骼是模型下面的一行，用时间轴打关键帧，画面跟着动；撤销回到原来', async () => {
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew', { name: 'Bones', blank: true });
+  const saved = await page.evaluate(async (text) => window.allay.models!.save('robot', new TextEncoder().encode(text)), JSON.stringify(robotModel()));
+  if (!('ok' in saved) || !saved.ok) throw new Error(JSON.stringify(saved));
+  const bot = (await dispatch(page, 'animAddModel', { model: saved.model.id, name: 'robot' })) as string;
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await ready(page);
+  const still = await hash(page);
+
+  const open = async () => {
+    await page.locator(`[data-testid="anim-layer"][data-layer="${bot}"]`).click({ button: 'right' });
+    await page.getByTestId('anim-menu-bones').click();
+    await page.getByTestId('anim-menu-bone').filter({ hasText: 'head' }).click();
+  };
+  await open();
+  await expect(page.getByTestId('anim-bone-name')).toContainText('head');
+  await expect(page.getByTestId('anim-prop-opacity')).toHaveCount(0);
+  const bone = (await layers(page)).find((l) => l.type === 'bone')!;
+  // 再点同一块：选中已有的，不再加一行
+  await open();
+  expect((await layers(page)).filter((l) => l.type === 'bone')).toHaveLength(1);
+
+  await page.getByTestId('anim-key-toggle-rotZ').click();
+  const value = page.getByTestId('anim-prop-rotZ').getByRole('textbox');
+  await value.fill('60');
+  await value.press('Enter');
+  await ready(page);
+  expect(await hash(page)).not.toBe(still);
+  expect((await layers(page)).find((l) => l.id === bone.id)).toMatchObject({ props: { rotZ: { keys: [{ t: 1, v: 60 }] } } });
+  if (process.env.ALLAY_MODEL_SHOT) await archiveShot(page, process.env.ALLAY_MODEL_SHOT.replace('.png', '-bones.png'));
+  await dispatch(page, 'animRemoveLayer', { layer: bone.id });
+  await ready(page);
+  expect(await hash(page)).toBe(still);
 });
 
 test('T-MDL-53 画到一半取消、改去画别的、关窗口都先问；没画过不问；编辑时收起素材卡片', async () => {

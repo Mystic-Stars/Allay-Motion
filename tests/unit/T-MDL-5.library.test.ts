@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserModelStore } from '../../apps/desktop/src/main/resources/models';
+import { duplicateLayers, groupLayers, removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { LocalRefs } from '../../apps/desktop/src/shared/animation/local-refs';
 import { AnimationDocSchema, LayerSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { IPC_ARGS } from '../../apps/desktop/src/shared/ipc-contract';
@@ -101,6 +102,26 @@ describe('T-MDL-6 模型图层的文档', () => {
     expect(AnimationDocSchema.safeParse(doc([layer({ model: id, animation: 'walk', loop: 'hold', speed: 0.5 })])).success).toBe(true);
     for (const bad of [{ model: 'C:/x.bbmodel' }, { model: id.toUpperCase() }, { loop: 'pingpong' }, { speed: -1 }, { code: 'x' }]) expect(LayerSchema.safeParse(layer(bad)).success, JSON.stringify(bad)).toBe(false);
     expect(AnimationDocSchema.safeParse(doc([layer({ repeat: { mode: 'grid', count: 2 } })])).success).toBe(false);
+  });
+
+  it('T-MDL-60 骨骼：只能直接挂在模型上，只有位置、旋转、缩放；跟着模型删和复制，不能成组', () => {
+    const bone = (extra: Record<string, unknown> = {}) => ({ id: 'b', name: 'b', type: 'bone', parent: 'm', bone: 'head', props: { rotX: 20 }, ...extra });
+    const ok = (layers: unknown[]) => AnimationDocSchema.safeParse(doc(layers)).success;
+    const block = { id: 'c', name: 'c', type: 'block', block: 'minecraft:stone', props: {} };
+    expect(ok([layer(), bone()])).toBe(true);
+    expect(ok([{ id: 's', name: 's', type: 'group', composite: true, scene3d: true, props: {} }, layer({ parent: 's' }), bone()])).toBe(true);
+    for (const bad of [bone({ parent: undefined }), bone({ parent: 'c' }), bone({ props: { opacity: 0.5 } }), bone({ repeat: { mode: 'grid' } })]) expect(ok([layer(), block, bad]), JSON.stringify(bad)).toBe(false);
+    expect(ok([layer(), bone(), { ...block, parent: 'b' }])).toBe(false);
+
+    const made = AnimationDocSchema.parse(doc([layer(), bone(), { ...block, parent: 'm', links: { rotX: { source: 'b', prop: 'rotX' } } }]));
+    const rest = removeLayer(made, 'm')!;
+    expect(rest.layers).toMatchObject([{ id: 'c' }]);
+    expect(rest.layers[0]).not.toHaveProperty('links');
+    expect(AnimationDocSchema.safeParse(rest).success).toBe(true);
+    const copy = duplicateLayers(made, ['m'], ' 2')!;
+    expect(AnimationDocSchema.safeParse(copy.doc).success).toBe(true);
+    expect(copy.doc.layers.filter((l) => l.type === 'bone').map((l) => l.parent)).toEqual(['m', copy.ids[0]]);
+    expect(groupLayers(made, ['b'], 'g')).toBeNull();
   });
 
   it('能放进三维场景；场景外每个占一份离屏画面，照样受 8 份的上限管', () => {

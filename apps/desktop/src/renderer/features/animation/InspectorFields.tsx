@@ -1,7 +1,7 @@
 import { isGrip, isHumanoid, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { ParamGroup } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
-import { ANIM_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { ANIM_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { lookProps } from '../../../shared/animation/scene3d';
 
@@ -62,6 +62,7 @@ function drawable(layer: Layer): boolean {
 export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const effects = layer.type === 'adjust' || (layer.type === 'group' && layer.composite === true);
   if (layer.type === 'adjust') return ['opacity', ...EFFECT_PROPS];
+  if (layer.type === 'bone') return [...BONE_PROPS];
   if (layer.type === 'light') {
     const place: AnimProp[] = layer.kind === 'point' ? ['x', 'y', 'z'] : layer.kind === 'directional' ? ['rotX', 'rotY', 'rotZ'] : [];
     return [...place, ...(layer.path && layer.kind === 'point' ? ['progress' as const] : []), 'intensity', ...(layer.colorTo ? ['colorMix' as const] : [])];
