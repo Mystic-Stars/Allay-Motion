@@ -39,6 +39,8 @@ function effective(mesh: THREE.Mesh, info: Layer): Layer {
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   return materials.length && materials.every((m) => m.userData.render === 'translucent') ? { ...info, layer: 'water' } : info;
 }
+/** 附魔光效是加亮叠在物品上的一层，没有自己的颜色贴图，交给包会画成一整块白的。光影画完再照原样叠上去 */
+const isGlint = ({ material }: THREE.Mesh) => material instanceof THREE.ShaderMaterial && 'glint' in material.uniforms;
 /** 仅切换参与当前遍的图层掩码。不可用 visible 隐藏父级，否则一并隐藏了显式分类的子树。 */
 export function splitScene(scene: THREE.Scene, camera: THREE.Camera) {
   const world: Draw[] = [];
@@ -49,7 +51,7 @@ export function splitScene(scene: THREE.Scene, camera: THREE.Camera) {
     const info = layers.get(node) ?? inherited ?? (node instanceof THREE.Mesh && node.geometry instanceof THREE.BoxGeometry ? { layer: 'terrain' as const } : undefined);
     if (node.layers.test(camera.layers) && (node instanceof THREE.Mesh || node instanceof THREE.Sprite || node instanceof THREE.Line || node instanceof THREE.Points)) {
       originals.set(node, node.layers.mask);
-      if (node instanceof THREE.Mesh && info && info.layer !== 'overlay') world.push({ mesh: node, info: effective(node, info) });
+      if (node instanceof THREE.Mesh && info && info.layer !== 'overlay' && !isGlint(node)) world.push({ mesh: node, info: effective(node, info) });
       else overlay.push(node);
     }
     for (const child of node.children) visit(child, info);
