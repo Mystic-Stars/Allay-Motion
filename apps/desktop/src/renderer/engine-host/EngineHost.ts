@@ -3,7 +3,10 @@
 import type { Engine, EngineApi, HostCallbacks } from '@allay/engine';
 import {
   FrameStatsSchema,
+  sameShaderProgram,
   shaderIssueSchema,
+  shaderProgramSchema,
+  type ShaderProgram,
   type ShaderSettings,
   type ShaderPackData,
   LoadResultSchema,
@@ -86,6 +89,8 @@ export class EngineHost {
   private readonly port: MessagePort;
   private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader'>>;
   private timeouts: WatchdogTimeouts;
+  /** 用户现在开着的光影包和选项 */
+  private program?: ShaderProgram;
   private shaded: keyof typeof SHADER_WATCHDOG_MS = 'off';
   /** 发出过几次 load / setShader。引擎报告的次数对不上，就是更早的设定画的 */
   private shaderRevision = 0;
@@ -123,10 +128,13 @@ export class EngineHost {
         // 载荷交给 Worker 后在这里就不能再用了：调用方每次都要给一份新的（缓存里的要先复制）
         return payload ? Comlink.transfer(payload, payloadBuffers(payload)) : null;
       },
-      openShaderPort: async () => {
-        // Worker 里有模板脚本，它说要不算数：用户开着光影时才给
-        if (host.shaded === 'off') throw new Error('no shader pack is enabled');
-        const port = await openShaderPort();
+      openShaderPort: async (raw) => {
+        // Worker 里有模板脚本，它说了不算：用户开着光影时才给，而且只接到用户选的那个包。
+        // 它报的包只用来核对：装到一半用户又换了包，旧的那次装载不能接到新包上
+        const { program } = host;
+        if (!program) throw new Error('no shader pack is enabled');
+        if (!sameShaderProgram(program, shaderProgramSchema.parse(raw))) throw new Error('the shader pack has changed');
+        const port = await openShaderPort(program);
         return Comlink.transfer(port, [port]);
       },
       log: (level, message) => opts.log?.(level, String(message).slice(0, 2000)),
@@ -167,6 +175,7 @@ export class EngineHost {
   async load(req: LoadRequest): Promise<LoadResult> {
     const rules = await analyzeTemplateCode(req.code);
     this.shaded = req.shader?.settings.enabled && req.shader.data ? 'cold' : 'off';
+    this.program = this.shaded === 'off' ? undefined : req.shader!.settings;
     this.shaderRevision++;
     const result = LoadResultSchema.parse(await this.call('load', this.limit('load'), () => this.api.load(req)));
     return { ...result, diagnostics: rules };
@@ -174,6 +183,7 @@ export class EngineHost {
 
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null) {
     this.shaded = settings.enabled ? 'cold' : 'off';
+    this.program = settings.enabled ? settings : undefined;
     this.shaderRevision++;
     return shaderIssueSchema.optional().parse(await this.call('setShader', this.limit('load'), () => this.api.setShader(settings, data)));
   }

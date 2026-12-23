@@ -1699,6 +1699,7 @@
       "failed": "Couldn't read the shader pack list. Try Rescan.",
       "empty": "No shader packs found",
       "emptyHint": "Put a shader pack (.zip or folder) in the shaderpacks folder of your game directory, then select Rescan.",
+      "trust": "Shader packs run code directly in your graphics driver. Only install packs from sources you trust.",
       "hint": "Read from the shaderpacks folders of your game directories. Both .zip files and folders work.",
       "unsupported": "Not supported yet: {{reason}}",
       "missing": "This shader pack isn't on this computer, so the project is shown without shaders. Put it back in the shaderpacks folder and select Rescan."

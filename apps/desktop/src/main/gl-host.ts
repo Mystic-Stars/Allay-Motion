@@ -1,6 +1,7 @@
 // 光影用的独立 OpenGL 进程：第一次用到才开，闲置一分钟后关掉。每个引擎 Worker 一条单独的端口。
 import { join } from 'node:path';
 import { MessageChannelMain, utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron';
+import type { HostPack } from '@allay/template-sdk';
 import { z } from 'zod';
 import type { Logger } from './logger';
 
@@ -22,8 +23,8 @@ export class GlHost {
   private idle?: ReturnType<typeof setTimeout>;
   constructor(private readonly log: Logger) {}
 
-  /** 交给引擎的端口。开不了时抛错，message 说明原因 */
-  async connect(): Promise<MessagePortMain> {
+  /** 交给引擎的端口，和 pack 绑定：引擎那一头换不了包。开不了时抛错，message 说明原因 */
+  async connect(pack: HostPack): Promise<MessagePortMain> {
     if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('OpenGL 4.6 rendering needs 64-bit Windows');
     clearTimeout(this.idle);
     const child = await (this.host ??= this.start());
@@ -42,7 +43,7 @@ export class GlHost {
         if (error) reject(error); else resolve();
       };
       this.waiting.set(id, done);
-      child.postMessage(id, [port1]);
+      child.postMessage({ id, pack }, [port1]);
     });
     return port2;
   }

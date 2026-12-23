@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sameShaderProgram, shaderIssueOf, type LoadRequest, type RenderMode, type ShaderIssue, type ShaderPackData, type ShaderScene, type ShaderSettings } from '@allay/template-sdk';
+import { sameShaderProgram, shaderIssueOf, type LoadRequest, type RenderMode, type ShaderIssue, type ShaderProgram, type ShaderPackData, type ShaderScene, type ShaderSettings } from '@allay/template-sdk';
 import { prepare, type Pack } from './programs';
 import { RemoteShader } from './remote';
 import { rehearse } from './rehearse';
@@ -30,8 +30,8 @@ export class ShaderWorld {
   private active?: ShaderRenderer;
   /** WebGL2 画不了的包交给独立的 OpenGL 进程。和 active 只会有一个 */
   private remote?: RemoteShader;
-  /** 宿主给的通道，接到独立的 OpenGL 进程。打不开时抛出原因 */
-  openPort?: () => Promise<MessagePort>;
+  /** 宿主给的通道，接到独立的 OpenGL 进程。那边的包由宿主按用户的选择给，这里报的只供核对。打不开时抛出原因 */
+  openPort?: (program: ShaderProgram) => Promise<MessagePort>;
   private fps = 60;
   private strict = false;
   /** 历史缓冲里是哪个场景的画面。换输出帧或换场景时清空，历史从零开始 */
@@ -113,7 +113,7 @@ export class ShaderWorld {
         this.release();
         await restored(renderer);
         if (!this.openPort) throw error;
-        await this.connect(shader.data, shader.settings.options, renderer, target, error);
+        await this.connect(shader.data, shader.settings, renderer, target, error);
       }
       this.version = shader.data.mcVersion;
     } catch (error) {
@@ -135,16 +135,16 @@ export class ShaderWorld {
     return result.warmup;
   }
   /** reason 是 WebGL2 画不了的原因。这台电脑也开不了 OpenGL 进程时两个原因都要告诉用户 */
-  private async connect(data: ShaderPackData, options: Record<string, string>, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, reason: unknown) {
+  private async connect(data: ShaderPackData, { packId, options }: ShaderSettings, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, reason: unknown) {
     const pack = prepare(data, options, true);
     const images = await decodeTextures(pack, data);
     let remote: RemoteShader | undefined;
     try {
-      const port = await this.openPort!().catch((error: unknown) => {
+      const port = await this.openPort!({ packId, options }).catch((error: unknown) => {
         throw Object.assign(new Error('no native renderer'), { shaderIssue: { code: 'native', detail: `${error instanceof Error ? error.message : String(error)}\n${reason instanceof Error ? reason.message : String(reason)}`.slice(0, 2048) } satisfies ShaderIssue });
       });
       remote = new RemoteShader(renderer, port, target.width, target.height);
-      await remote.load(data, options, images);
+      await remote.load(images);
     } catch (error) {
       remote?.dispose();
       throw error;
