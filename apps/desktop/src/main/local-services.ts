@@ -6,7 +6,7 @@ import { ServiceId, ServiceMessages, type ServiceAction, type ServiceInfo } from
 
 type Entry = { messages: ServiceInfo['messages']; load: () => Promise<LocalServiceModule> };
 
-// 只预读双语说明。主进程入口独立于随开发模式自动加载的界面模块。
+// 只预读双语说明。主进程入口独立于随开发模式自动加载的界面模块，不需要开发模式。
 export function discoverServices(
   manifests = import.meta.glob('../../../../packages/optional/*/src/service.json', { eager: true, import: 'default' }),
   loaders = import.meta.glob<LocalServiceModule>('../../../../packages/optional/*/src/service.ts'),
@@ -27,7 +27,10 @@ export class LocalServices {
   private readonly sessions = new Map<string, Session>();
 
   constructor(private readonly entries: ReadonlyMap<string, Entry>, private readonly host: {
+    /** 主窗口还在 */
     enabled(): boolean;
+    /** 开发模式开着：只管写模板用的工具，不管能不能启动连接 */
+    templateDev(): boolean;
     confirm(messages: Entry['messages'], action: 'start' | 'copy' | 'grantOpen' | 'grantNew' | 'export', name?: string): Promise<boolean>;
     animation(request: LocalAnimationRequest): Promise<AnimationResult>;
     copy(id: string, environment: Record<string, string>): Promise<void>;
@@ -78,7 +81,7 @@ export class LocalServices {
     if (action === 'start' && previous && previous.status !== 'failed') return;
     const session: Session | undefined = action === 'start' ? { status: 'starting' } : previous;
     if (!session) return;
-    // 用户可能在确认或装载期间关闭开发模式或重载窗口。过期回调不能复活服务。
+    // 用户可能在确认或装载期间关闭或重载窗口。过期回调不能复活服务。
     const current = () => this.sessions.get(id) === session;
     const change = (status: Session['status']) => {
       if (!current()) return;
@@ -103,8 +106,9 @@ export class LocalServices {
         const module = await entry.load();
         if (!current()) return;
         const service = await module.activate({
+          templateDev: () => current() && this.host.templateDev(),
           sdkMetadata: () => {
-            if (!current() || !this.host.enabled() || !session.connection) throw new Error('Inactive service');
+            if (!this.host.templateDev() || !current() || !this.host.enabled() || !session.connection) throw new Error('Inactive service');
             return this.host.sdkMetadata();
           },
           animation: async (raw) => {

@@ -246,7 +246,7 @@ const MALFORMED: Record<string, unknown[][]> = {
   // 代码窗口与外部编辑器（第二轮反馈）：主窗口发 codeWindow.send 被拒（只收代码窗口的）；路径一律不收
   'codeWindow.open': [[1], ['C:\\x']],
   'codeWindow.close': [[1]],
-  'codeWindow.publish': [[], [null], [{ type: 'eval', code: 'x' }], [{ type: 'time', t: 99, playing: false }], [{ type: 'state', text: 'x' }]],
+  'codeWindow.publish': [[], [null], [{ type: 'eval', code: 'x' }], [{ type: 'time', t: 1e6, playing: false }], [{ type: 'state', text: 'x' }]],
   'codeWindow.send': [[{ type: 'ready' }], [{ type: 'edit', text: '{}', baseRevision: 0 }]],
   'editors.get': [[1]],
   'editors.setKind': [[], ['vim'], ['C:\\Windows\\notepad.exe']],
