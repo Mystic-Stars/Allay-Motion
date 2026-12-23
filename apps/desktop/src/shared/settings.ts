@@ -40,11 +40,17 @@ export type PanelState = z.infer<typeof PanelStateSchema>;
 export const DEFAULT_LAYOUT = {
   left: { size: 280, collapsed: false },
   right: { size: 320, collapsed: false },
-} as const satisfies Record<'left' | 'right', PanelState>;
+  timeline: 280,
+} as const satisfies Record<'left' | 'right', PanelState> & { timeline: number };
+
+export const TIMELINE_HEIGHT = { min: 180, max: 1200 } as const;
+const TimelineHeightSchema = z.number().int().min(TIMELINE_HEIGHT.min).max(TIMELINE_HEIGHT.max);
 
 export const LayoutSchema = z.object({
   left: PanelStateSchema.catch({ ...DEFAULT_LAYOUT.left }),
   right: PanelStateSchema.catch({ ...DEFAULT_LAYOUT.right }),
+  /** 动画时间轴的高度（像素）；模板的时间轴行数固定，不可调 */
+  timeline: TimelineHeightSchema.catch(DEFAULT_LAYOUT.timeline).default(DEFAULT_LAYOUT.timeline),
 });
 
 // ---- 编辑器偏好（M4）：预览背景、参考线、缩放、高质量预览、静音、分组折叠（按模板）、最近使用 ----
@@ -130,7 +136,7 @@ export const UiSettingsSchema = z.object({
   theme: ThemeSchema.catch('dark'),
   language: LanguagePrefSchema.catch('system'),
   reducedMotion: ReducedMotionPrefSchema.catch('system'),
-  layout: LayoutSchema.catch({ left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right } }),
+  layout: LayoutSchema.catch({ left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right }, timeline: DEFAULT_LAYOUT.timeline }),
   editor: EditorPrefsSchema.catch(defaultEditorPrefs).default(defaultEditorPrefs),
   optionalModules: OptionalModulesSchema.catch({}).default({}),
   /**
@@ -165,7 +171,7 @@ export function defaultUiSettings(): UiSettings {
     theme: 'dark',
     language: 'system',
     reducedMotion: 'system',
-    layout: { left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right } },
+    layout: { left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right }, timeline: DEFAULT_LAYOUT.timeline },
     editor: defaultEditorPrefs(),
     optionalModules: {},
     devMode: false,
@@ -186,6 +192,7 @@ export const UiSettingsPatchSchema = z.strictObject({
     .strictObject({
       left: PanelStateSchema.optional(),
       right: PanelStateSchema.optional(),
+      timeline: TimelineHeightSchema.optional(),
     })
     .optional(),
   /** 编辑器偏好：给出的字段整体替换（groups、recent 也是整体替换） */
@@ -400,6 +407,7 @@ export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSet
     layout: {
       left: patch.layout?.left ?? current.layout.left,
       right: patch.layout?.right ?? current.layout.right,
+      timeline: patch.layout?.timeline ?? current.layout.timeline,
     },
     editor: { ...current.editor, ...patch.editor },
     optionalModules: patch.optionalModules ?? current.optionalModules,

@@ -4,6 +4,7 @@
 //
 // 关键帧：点选；Shift / Ctrl 点击加选或取消；在空白处拖出框选；拖选中的任意一个，整组一起挪（吸附到帧、播放头、
 // 别的关键帧和标记，按住 Alt 临时不吸附）；选中两个以上时选择框两端的手柄拖动是缩放时间；方向键按一帧挪，Shift 十帧。
+// 图层条：按下选中，拖动整条平移（dragBar），两端单独拖改出现区间；框选从空白处开始。
 // 复制、粘贴、删除、全选是带快捷键的命令（commands-r3.ts）。一次拖动一步撤销。
 import { propLabel } from './InspectorFields';
 import { Diamond } from './Diamond';
@@ -19,6 +20,8 @@ import { useTranslation } from 'react-i18next';
 import { KEY_EPSILON, keysOf, layerKeyTimes, sameKey, scaleKeys, shiftKeys, SNAP_PX, snapTime, timelineSnapPoints, type KeyRef } from '../../../shared/animation/edit';
 import { compositionPath } from '../../../shared/animation/composition-time';
 import { fracOf, panBy, revealTime, viewRange, zoomAt } from '../../../shared/animation/time-view';
+import { shiftLayers, shiftTargets } from '../../../shared/animation/shift-layers';
+import { tickFrames, tickText } from '../../../shared/animation/ticks';
 import { layerTree, setLayerInterval } from '../../../shared/animation/layers';
 import { ANIM_PROPS, MAX_ANIMATION_DURATION, type AnimationDoc, type AnimProp } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
@@ -45,19 +48,6 @@ import { moveMarker, setWorkArea } from '../../../shared/animation/markers';
 export const NAME_W = 168;
 const ROW_H = 24;
 const DEFAULT_SOUND = 'minecraft:ui.button.click';
-
-/** 刻度的间隔（秒）：让相邻两个刻度至少隔 56 px（span 是可见范围的长度，放大后刻度变细，最细一帧） */
-function tickStep(span: number, width: number, fps: number): number {
-  for (const s of [1 / fps, 2 / fps, 5 / fps, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60]) if ((s / span) * width >= 56) return s;
-  return 60;
-}
-
-/** 刻度的文字：整秒和小数秒写秒数，不足 0.1 秒的写成“秒:帧” */
-function tickLabel(s: number, fps: number): string {
-  const frames = Math.round(s * fps);
-  if (Math.abs(s * 10 - Math.round(s * 10)) < 1e-6) return `${Math.round(s * 1000) / 1000}s`;
-  return `${Math.floor(frames / fps)}:${String(frames % fps).padStart(2, '0')}`;
-}
 
 /** 缩放按钮、Ctrl+滚轮每一下的倍数 */
 const ZOOM_STEP = 1.25;
@@ -283,6 +273,61 @@ export function AnimTimeline() {
     trackPointer(e, { move, up });
   };
 
+  /**
+   * 按住图层条：选中这一层；拖动就整条平移，关键帧和组里的内容一起走，选中的几层一起动，吸附同关键帧。
+   * 拖的时候按住 Ctrl（⌘）只移动出现区间，关键帧留在原处。Shift、Ctrl 点一下（没拖）是加选、取消，和点图层名一样。
+   */
+  const dragBar = (id: string) => (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    const cur = currentAnimation();
+    const pressed = cur?.doc.layers.find((l) => l.id === id);
+    if (!cur || !pressed) return;
+    const ui = useAnimationUi.getState();
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    const order = layers.map(({ l }) => l.id);
+    const already = ui.layers.includes(id);
+    if (!additive && !already) ui.selectLayers([id]);
+    const base = cur.doc;
+    const targets = shiftTargets(base, pressed.locked ? [] : already ? ui.layers : [id]);
+    const moving = new Set(targets);
+    // 吸附到不跟着动的东西上；自己的两端都能吸
+    const still = { ...resolved, layers: resolved.layers.filter((l) => !moving.has(l.id)) };
+    const from = pressed.from ?? 0;
+    const to = pressed.to;
+    const x0 = e.clientX;
+    let started = false;
+    trackPointer(e, {
+      move: (ev) => {
+        if (targets.length === 0 || (!started && Math.abs(ev.clientX - x0) < 3)) return;
+        if (!started) {
+          if (additive && !already) ui.selectLayers([id]);
+          else useAnimationUi.setState({ keys: [], key: null, sound: null });
+          useTransportStore.getState().setPlaying(false);
+          beginGesture();
+          started = true;
+        }
+        const raw = ((ev.clientX - x0) / laneWidth()) * span;
+        let dt = Math.round((from + raw) * fps) / fps - from;
+        if (useAnimationUi.getState().snap && !ev.altKey) {
+          const points = timelineSnapPoints(still, editTime(), []);
+          const near = (to === undefined ? [from] : [from, to])
+            .map((edge) => ({ edge, at: snapTime(edge + raw, points, snapTol()) }))
+            .filter(({ at }) => points.includes(at))
+            .map(({ edge, at }) => at - edge);
+          const best = near.sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
+          if (best !== undefined) dt = best;
+        }
+        replaceDoc(shiftLayers(base, targets, dt, { inside, duration, frame: 1 / fps, contents: !(ev.ctrlKey || ev.metaKey) }) ?? base);
+      },
+      up: (ev) => {
+        if (started) endGesture();
+        else if (ev.type === 'pointerup' && (additive || already)) useAnimationUi.getState().selectLayers([id], e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'replace', order);
+      },
+    });
+  };
+
   /** 拖可见区间的一端（吸附同关键帧；一次拖动一步撤销） */
   const dragInterval = (layerId: string, side: 'from' | 'to', at: number) => (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
@@ -496,10 +541,9 @@ export function AnimTimeline() {
   };
 
   const rulerWidth = laneRef.current?.getBoundingClientRect().width || 600;
-  const tick = tickStep(span, rulerWidth, fps);
-  const step = showFrames ? Math.ceil(tick * fps) / fps : tick;
+  const step = tickFrames(span, rulerWidth, fps);
   const ticks: number[] = [];
-  for (let i = Math.ceil(range.start / step - 1e-9); i * step <= range.end + 1e-9; i++) ticks.push(Math.round(i * step * 100000) / 100000);
+  for (let n = Math.ceil((range.start * fps) / step - 1e-6) * step; n <= range.end * fps + 1e-6; n += step) ticks.push(n);
   // 显示顺序与图层面板相同：画在最前面的在最上面，子图层缩进排在父级下面
   const byId = new Map(resolved.layers.map((l) => [l.id, l]));
   const layers = layerTree(doc, inside).map((e) => ({ l: e.layer, r: byId.get(e.layer.id)!, depth: e.depth }));
@@ -620,10 +664,10 @@ export function AnimTimeline() {
           <div className="sticky top-0 z-10 flex h-6 bg-surface-1">
             <div style={{ width: NAME_W }} className="shrink-0"><TimelineTools /></div>
             <div ref={laneRef} className="relative flex-1 cursor-ew-resize rounded-sm bg-well" onPointerDown={scrub} data-testid="anim-ruler" role="slider" aria-label={t('transport.scrub')} aria-valuemin={0} aria-valuemax={duration} aria-valuenow={time} tabIndex={-1}>
-              {ticks.filter((s) => (1 - fx(s)) * rulerWidth >= 44).map((s) => (
-                <span key={s} className="absolute top-0 flex h-full items-end pb-0.5 pl-1 text-[10.5px] text-fg-subtle num" style={{ left: `${fx(s) * 100}%` }} data-testid="anim-tick">
+              {ticks.filter((n) => (1 - fx(n / fps)) * rulerWidth >= 44).map((n) => (
+                <span key={n} className="absolute top-0 flex h-full items-end pb-0.5 pl-1 text-[10.5px] text-fg-subtle num" style={{ left: `${fx(n / fps) * 100}%` }} data-testid="anim-tick">
                   <span className="absolute top-0 left-0 h-1.5 w-px bg-fg-faint" />
-                  {showFrames ? stamp(s) : tickLabel(s, fps)}
+                  {showFrames ? stamp(n / fps) : tickText(n, step, fps)}
                 </span>
               ))}
               {!inside && doc.workArea && (
@@ -749,7 +793,7 @@ export function AnimTimeline() {
                       <span className={cn('truncate', isSelLayer && 'text-foreground')}>{layer.name}</span>
                     </button>
                     <div className={cn('relative h-full flex-1', zoom && 'overflow-x-clip')}>
-                      <span className="absolute top-1/2 h-2.5 -translate-y-1/2 rounded-[3px] bg-control-hi" style={{ backgroundColor: layer.tagColor && tagInk[layer.tagColor], left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }} data-testid="anim-interval" data-layer-row={layer.id} data-layer={layer.id}>
+                      <span className={cn('absolute top-1/2 h-4 -translate-y-1/2 rounded-[4px]', isSelLayer ? 'bg-fg-faint' : 'bg-control-hi', !layer.locked && 'cursor-grab active:cursor-grabbing')} style={{ backgroundColor: layer.tagColor && tagInk[layer.tagColor], left: `${from * 100}%`, width: `${Math.max(0, to - from) * 100}%` }} title={layer.locked ? undefined : t('anim.timeline.barHint')} onPointerDown={dragBar(layer.id)} data-testid="anim-interval" data-layer-row={layer.id} data-layer={layer.id}>
                         {/* 可见区间两端可拖（锁定的图层不能） */}
                         {!layer.locked && (
                           <>
