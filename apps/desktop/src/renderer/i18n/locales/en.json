@@ -67,6 +67,12 @@
     "rendering": "Rendering covers…",
     "coverFailed": "The cover could not be rendered: {{reason}}",
     "detail": "{{category}} · {{group}}",
+    "fromAnimation": {
+      "title": "Start a new project with “{{name}}”?",
+      "body": "Your animation is a separate project and will close. You will be asked about unsaved changes first.",
+      "edit": "Open as animation",
+      "confirm": "New project"
+    },
     "listLabel": "Template list"
   },
   "templates": {
@@ -507,8 +513,13 @@
     "name": "Name"
   },
   "project": {
+    "newPage": "New…",
+    "kinds": {
+      "template": "Template project",
+      "animation": "Animation",
+      "cover": "Cover"
+    },
     "untitled": "Untitled project",
-    "new": "New project",
     "open": "Open project…",
     "save": "Save",
     "saveAs": "Save as…",
@@ -545,6 +556,22 @@
       "unknown-handle": "The original project file is gone. Use “Save as”."
     },
     "modified": "Modified"
+  },
+  "start": {
+    "title": "New",
+    "skip": "Go to the editor",
+    "back": "Back to current project",
+    "template": {
+      "title": "Start from a template",
+      "body": "Pick a finished one and adjust it",
+      "action": "Browse templates"
+    },
+    "animation": {
+      "title": "Animate from scratch",
+      "body": "Add your own layers and keyframes",
+      "action": "New animation"
+    },
+    "cover": "Make a cover"
   },
   "output": {
     "title": "Output settings",
@@ -621,6 +648,8 @@
       "body": "This software is licensed under GPL-3.0-only. To use it in ways the GPL does not allow (for example in closed-source products), contact the copyright holder for a commercial license through the repository’s Issues: {{url}}. Videos you export with it are yours and are not covered by this license."
     },
     "languageHint": "“Follow system” picks Simplified Chinese or English from your Windows display language.",
+    "startInEditor": "Go straight to the editor on launch",
+    "startInEditorHint": "When on, the app no longer shows the New page first.",
     "shortcuts": {
       "categories": {
         "export": "Export",
@@ -732,7 +761,8 @@
       "reroll": "New random seed",
       "undo": "Undo",
       "redo": "Redo",
-      "newProject": "New project",
+      "newProject": "New template project",
+      "newPage": "New…",
       "openProject": "Open project…",
       "saveProject": "Save project",
       "saveProjectAs": "Save project as…",
@@ -1077,6 +1107,7 @@
     "edit": "Edit",
     "view": "View",
     "help": "Help",
+    "templates": "Templates",
     "commandPalette": "Command palette…",
     "language": "Language",
     "theme": "Theme",
@@ -1336,6 +1367,10 @@
       "welcome": {
         "title": "Meet the editor",
         "body": "I’m {{mascot}}. Give me a minute and I’ll show you around the editor.\nYou can skip the tour at any time and take it again from the Help menu."
+      },
+      "twoWays": {
+        "title": "Two ways to work",
+        "body": "Pick a template and adjust it, or animate from scratch with your own layers and keyframes.\nClick “+” here any time to start either one, or to make a video cover. Next up: the template way."
       },
       "templates": {
         "title": "Template library",
