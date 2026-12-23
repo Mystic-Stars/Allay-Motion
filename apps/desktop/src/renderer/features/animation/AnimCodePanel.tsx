@@ -70,8 +70,8 @@ export function AnimCodePanel() {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="anim-code">
       <div className="flex h-panel-head shrink-0 items-center gap-2 pr-2 pl-3.5">
-        <span className="text-[12.5px] font-semibold text-foreground">{label}</span>
-        <span className="truncate text-xs text-fg-subtle">{t('anim.code.hint')}</span>
+        <span className="shrink-0 text-[12.5px] font-semibold text-foreground">{label}</span>
+        <span title={t('anim.code.hint')} className="min-w-0 truncate text-xs text-fg-subtle">{t('anim.code.hint')}</span>
         <span className="flex-1" />
         {codeWindowAvailable() && (
           <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.commands.openCodeWindow')} title={t('anim.commands.openCodeWindow')} data-testid="anim-code-window" onClick={() => trigger('animOpenCodeWindow')}>
