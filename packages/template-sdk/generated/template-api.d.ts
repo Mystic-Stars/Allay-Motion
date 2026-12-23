@@ -286,6 +286,33 @@ export interface PlayerPose {
    * 穿着鞘翅时翅膀换成蹲下的样子（这时 elytraSpread 不起作用，同游戏）
    */
   crouch?: boolean;
+  /** 肘和膝盖弯多少度（0–150，0 是伸直）；创建时要写 bend: true，否则不起作用 */
+  bends?: LimbBends;
+  /** 手里的东西在原来的放法上再挪、再转、再放大 */
+  grip?: HeldGrip;
+}
+
+/** 弯肘、弯膝（度，0–150）：前臂往前弯，小腿往后弯。游戏的模型没有关节，这是把手臂和腿从中间切开做的 */
+export interface LimbBends {
+  rightElbow?: number;
+  leftElbow?: number;
+  rightKnee?: number;
+  leftKnee?: number;
+}
+
+/** 手里一件东西的微调：绕握着的地方，在游戏的放法之后加。位移的单位是皮肤像素（1/16 格），按手臂垂下时角色自己的方向：x 往角色的左边、y 往上、z 往前；转角是度，和部件的转动同向 */
+export interface HandGrip {
+  x?: number;
+  y?: number;
+  z?: number;
+  rotX?: number;
+  rotY?: number;
+  rotZ?: number;
+  scale?: number;
+}
+export interface HeldGrip {
+  mainHand?: HandGrip;
+  offHand?: HandGrip;
 }
 
 /** ctx.resources.player() 的选项 */
@@ -302,6 +329,8 @@ export interface PlayerOptions {
   armor?: PlayerArmor;
   /** 手里拿的东西（右手是主手）；拿着东西的那只手按游戏的 ITEM 姿势往前抬 18°（加在 pose.parts 上） */
   items?: HeldItems;
+  /** 给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样 */
+  bend?: boolean;
 }
 
 /** 手里拿的一件物品：物品 ID（带命名空间，如 'minecraft:iron_sword'），或 { id, enchanted }（enchanted 不写时按物品自带的光效，同 item().single 的 glint） */
@@ -362,6 +391,8 @@ export interface EntityOptions {
    * 狐狸、海豚叼在嘴里，熊猫坐着时抱在爪子里（只认 mainHand，按物品掉在地上的样子画）。别的实体不认这一项（记一条警告）
    */
   items?: HeldItems;
+  /** 给四肢加上肘和膝盖（pose.bends）：只有人形的（有 right_arm、left_arm、right_leg、left_leg）能用，别的记一条警告 */
+  bend?: boolean;
   pose?: EntityPose;
   optional?: boolean;
 }
@@ -376,6 +407,10 @@ export interface EntityPose {
   parts?: Readonly<Record<string, PartRotation>>;
   /** 受伤的红色（0–1） */
   hurt?: number;
+  /** 弯肘、弯膝，同 PlayerPose.bends（创建时要写 bend: true） */
+  bends?: LimbBends;
+  /** 手里的东西的微调，同 PlayerPose.grip（叼在嘴里、抱在爪子里的不认） */
+  grip?: HeldGrip;
 }
 
 /** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */
@@ -676,13 +711,74 @@ export interface CompositionLighting {
    * shadowDistance 是影子画到离镜头多远（舞台单位，缺省 4000），越远影子的边越粗
    */
   directional?: readonly { direction: readonly [number, number, number]; color?: number; intensity?: number; castShadow?: boolean; shadowDistance?: number }[];
-  /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。不投影子 */
-  point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number }[];
+  /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，同一刻最多 4 个：再多时取离镜头最近的 4 个 */
+  point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number; castShadow?: boolean }[];
+}
+
+/**
+ * 带灯光的合成的画面处理，按场景的深度做，顺序固定：天空和雾 → 景深 → 微粒 → 泛光 → 色温、暗角、高光压缩。
+ * 太阳的方向和颜色取自投影子的平行光（没有时取第一盏平行光）。颜色是 0xRRGGBB（sRGB），长度是设计单位；
+ * 不写的部分不做。云和微粒是 time（秒）的纯函数
+ */
+export interface CompositionLook {
+  /** 云的飘动、微粒用的时刻，缺省 0 */
+  time?: number;
+  /** 天空铺满场景的背景：地平线 horizon 往上过渡到 top、往下过渡到 ground（缺省同 horizon） */
+  sky?: {
+    top: number;
+    horizon: number;
+    ground?: number;
+    /** 0–1，缺省 1；0 时背景保持透明 */
+    opacity?: number;
+    /** 太阳盘的半径（度，0–45）、太阳周围的光晕（0–4），缺省 0 */
+    sunSize?: number;
+    sunGlow?: number;
+    /** 太阳那一侧的天空换成这个颜色，多少由 sunGlow（到 1 为止）定，范围 glowSize 0–1（缺省 0.5）；不给时只有太阳周围的光晕 */
+    glowColor?: number;
+    glowSize?: number;
+    /** horizon 往上过渡到 top 的快慢（0.1–4，缺省 0.55），越大地平线的颜色伸得越高 */
+    curve?: number;
+    /** 云量 0–1，缺省 0；soft 是拉长的薄云，blocky 是方块云；cloudShift 是云的平移 */
+    clouds?: number;
+    cloudColor?: number;
+    cloudStyle?: 'soft' | 'blocky';
+    cloudShift?: readonly [number, number];
+  };
+  /** 雾：离镜头 near 开始、到 far 接近最浓，最多盖住 amount（0–1）。不给 color 时跟着天空的地平线和太阳走 */
+  fog?: {
+    amount: number;
+    color?: number;
+    near?: number;
+    far?: number;
+    /** 高出 base 每 height 就淡到约三分之一；0（缺省）是不分高低 */
+    height?: number;
+    base?: number;
+    /** 朝太阳看过去时雾有多亮（0–4，缺省 0） */
+    scatter?: number;
+  };
+  /** 景深：distance 是对焦面离镜头多远，aperture 是无穷远处糊开的半径（设计单位，0–96） */
+  focus?: { distance: number; aperture: number };
+  /** 泛光：比 threshold（缺省 1）亮的地方向四周漫开。strength 0–8，radius 0–1（缺省 0.6） */
+  bloom?: { strength: number; threshold?: number; radius?: number };
+  /** 空中的微粒：镜头周围边长 spread 的范围里 count 个（最多 600），按 drift（每秒的位移）飘 */
+  motes?: { brightness: number; count?: number; size?: number; spread?: number; color?: number; drift?: readonly [number, number, number]; seed?: number };
+  /** 环境光遮蔽：缝隙、墙角、脚下压暗。strength 0–4，radius 是多远以内的东西算挡住（设计单位，缺省 60） */
+  occlusion?: { strength: number; radius?: number };
+  /** 边缘亮边：朝太阳的棱角和轮廓被照亮一条。strength 0–8，width 是宽度（设计单位，缺省 3）。要有平行光 */
+  edge?: { strength: number; width?: number };
+  /** 盔甲、金属和附魔物品的高光和天空倒影 0–4，缺省 0 */
+  shine?: number;
+  /** 曝光（档，±8）、色温（−1 冷 – 1 暖）、暗角（0–1），缺省 0 */
+  exposure?: number;
+  warmth?: number;
+  vignette?: number;
+  /** 'soft'（缺省）压住 0.8 以上的高光；'clip' 直接截断 */
+  tone?: 'soft' | 'clip';
 }
 
 /** 带灯光的合成里一个对象的表面 */
 export interface CompositionSurface {
-  /** 不透明度 0–1，用 4 × 4 有序抖动表现（影子也跟着变淡），缺省 1 */
+  /** 不透明度 0–1（影子也跟着变淡），缺省 1 */
   opacity?: number;
   /** 自发光：不靠灯也有自己颜色的这么多倍亮，0–64，缺省 0 */
   emission?: number;
@@ -761,6 +857,11 @@ export interface Composition {
    * { shading: false } 取。投影子要一张 4096 × 4096 的阴影贴图，全部合成共用，计入 limits.maxPixels
    */
   setLighting(lighting: CompositionLighting | null): void;
+  /**
+   * 设置画面处理（见 CompositionLook），每个子帧可以改（可以一直传同一个对象，引擎抄一份）；null 是关。只有 { lighting: true } 的合成能调。
+   * 开着时另要约一到两个同尺寸的缓冲，全部合成共用，计入 limits.maxPixels
+   */
+  setLook(look: CompositionLook | null): void;
   /** 设置 object（含子对象）里引擎材质的不透明度和自发光。只有 { lighting: true } 的合成能调 */
   setSurface(object: THREE.Object3D, surface: CompositionSurface): void;
   /**
@@ -777,7 +878,7 @@ export interface CompositionApi {
 }
 
 export interface TemplateInstance {
-  /** 秒，0.1–30 */
+  /** 秒，0.1–300 */
   duration: number;
   /** 转场类必填 */
   cutTime?: number | null;

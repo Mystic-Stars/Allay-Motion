@@ -300,8 +300,8 @@ test('T-ENG-COMP-9 上限与异常释放：环（含自遮罩、A↔B、隐藏�
   expect(ok.phase, ok.message).toBe('ok');
   near(ok.frames[0]!.pixels[0]!, [255, 255, 255, 255], 'maxDepth levels draw');
 
-  // 显存：2560 × 1440 时一个 2.8 × 2.8 舞台的合成超过 maxPixels，装载时警告、画到时报 composition-memory（不降分辨率）；小输出照常
-  const big = await render('memory', { width: 2560, height: 1440, fps: 30 });
+  // 显存：2880 × 1620 时一个 2.8 × 2.8 舞台的合成超过 maxPixels，装载时警告、画到时报 composition-memory（不降分辨率）；小输出照常
+  const big = await render('memory', { width: 2880, height: 1620, fps: 30 });
   expect(big.warnings.some((w) => w.includes('compositions need')), big.warnings.join('\n')).toBe(true);
   expect(big.phase).toBe('render');
   expect(big.diagnostic).toMatchObject({ kind: 'update', code: 'composition-memory' });

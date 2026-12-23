@@ -1,10 +1,11 @@
 import { Button } from '@allay/ui/components/button';
 import { BooleanField, EnumField, ItemPicker, ScrubNumberField } from '@allay/ui/editor';
 import { cn } from '@allay/ui/lib/utils';
-import { Plus, X } from '@phosphor-icons/react';
-import { useId, useState, type ReactNode } from 'react';
+import { CaretDown, Plus, X } from '@phosphor-icons/react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ACTIONS, ARMOR, AXES, CREATURES, isHumanoid, isResting, JOINTS, ROLES, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
+import { ACTIONS, ARMOR, AXES, BEND_OF, CREATURES, GRIP_PARTS, isHumanoid, isResting, JOINTS, ROLES, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
+import { trigger } from '../../app/registry';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { Group, jointName, patchLayer, Row } from './InspectorFields';
 
@@ -48,11 +49,12 @@ export function CreatureFields({ layer }: { layer: Creature }) {
   );
 }
 
-export function PoseFields({ layer, track }: { layer: Role; track(prop: typeof ROLE_PROPS[number]): ReactNode }) {
+export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: boolean; track(prop: typeof ROLE_PROPS[number]): ReactNode }) {
   const { t } = useTranslation();
   const [joint, select] = useState<typeof JOINTS[number]>('head');
   const resting = layer.type === 'entity' && isResting(layer);
   const hint = useId();
+  const bend = layer.type === 'player' || isHumanoid(layer.entity) ? BEND_OF[joint] : undefined;
   const set = (fields: Record<string, unknown>) => patchLayer(layer.id, fields);
   return (
     <Group id="pose" title={t('anim.role.motion')}>
@@ -71,17 +73,25 @@ export function PoseFields({ layer, track }: { layer: Role; track(prop: typeof R
       {layer.type === 'player' && <Row label={t('anim.role.crouch')} lead={<KeySpacer />}>
         <BooleanField value={layer.crouch} label={t('anim.role.crouch')} testId="anim-role-crouch" onChange={(crouch) => set({ crouch })} />
       </Row>}
+      {inScene && <Row label={t('anim.role.ground')} lead={<KeySpacer />}>
+        <div className="flex gap-1">
+          <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('anim.role.groundHint')} data-testid="anim-role-ground" onClick={() => trigger('animGroundLayer', { layer: layer.id })}>{t('anim.role.groundNow')}</Button>
+          <Button size="sm" variant="secondary" className="min-w-0 flex-1" title={t('anim.role.groundPathHint')} data-testid="anim-role-ground-path" onClick={() => trigger('animGroundLayer', { layer: layer.id, path: true })}>{t('anim.role.groundPath')}</Button>
+        </div>
+      </Row>}
       <Row label={t('anim.role.joint')} lead={<KeySpacer />}>
         <EnumField value={joint} label={t('anim.role.joint')} testId="anim-role-joint" onChange={(v) => select(v as typeof joint)}
           options={JOINTS.map((value) => ({ value, label: t(`anim.role.${jointName(layer, value)}`) }))} />
       </Row>
       {AXES.map((axis) => track(`${joint}${axis}`))}
+      {bend && track(bend)}
     </Group>
   );
 }
 
-export function GearFields({ layer }: { layer: Role }) {
+export function GearFields({ layer, track }: { layer: Role; track(prop: typeof ROLE_PROPS[number]): ReactNode }) {
   const { t } = useTranslation();
+  const [tuning, tune] = useState<Partial<Record<'mainHand' | 'offHand', boolean>>>({});
   const fox = layer.type === 'entity' && layer.entity === 'minecraft:fox';
   if (layer.type === 'entity' && !fox && !isHumanoid(layer.entity)) return null;
   const armor = layer.armor ?? {};
@@ -99,10 +109,16 @@ export function GearFields({ layer }: { layer: Role }) {
           else delete items[hand];
           patchLayer(layer.id, { items: Object.keys(items).length ? items : undefined });
         };
-        return <Row key={hand} label={label} bind={item ? <Button size="icon-xs" variant="ghost" aria-label={t('anim.role.clear', { label })} data-testid={`${id}-clear`} onClick={() => change()}><X /></Button> : <span className="size-5 shrink-0" aria-hidden="true" />}>
+        const open = tuning[hand] ?? GRIP_PARTS.some((part) => layer.props[`${hand}${part}`] !== undefined || layer.links?.[`${hand}${part}`]);
+        return <Fragment key={hand}><Row label={label} bind={item ? <Button size="icon-xs" variant="ghost" aria-label={t('anim.role.clear', { label })} data-testid={`${id}-clear`} onClick={() => change()}><X /></Button> : <span className="size-5 shrink-0" aria-hidden="true" />}>
           {item ? <ItemPicker value={typeof item === 'string' ? item : item.id} onChange={change} label={label} testId={id} /> :
             <Button size="sm" variant="ghost" className="h-control w-full justify-start border border-dashed border-border text-fg-muted" data-testid={`${id}-add`} onClick={() => change(fox ? 'minecraft:apple' : hand === 'mainHand' ? 'minecraft:iron_sword' : 'minecraft:shield')}><Plus />{t('anim.role.addItem')}</Button>}
-        </Row>;
+        </Row>
+        {item && !fox && <Button size="sm" variant="ghost" className="ml-auto flex text-fg-muted" aria-expanded={open} data-testid={`${id}-tune`} onClick={() => tune({ ...tuning, [hand]: !open })}>
+          <CaretDown className={cn('transition-transform', !open && '-rotate-90')} />{t('anim.role.tune', { label })}
+        </Button>}
+        {item && !fox && open && GRIP_PARTS.map((part) => track(`${hand}${part}`))}
+        </Fragment>;
       })}
       {!fox && (['head', 'chest', 'legs', 'feet'] as const).map((slot) => {
         const piece = armor[slot];
