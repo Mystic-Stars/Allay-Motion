@@ -558,6 +558,7 @@
       "missing": "The project file can’t be found.",
       "templateMissing": "Can’t open: the template {{id}} ({{version}}) is not installed.",
       "not-writable": "Can’t write to this location. Choose another folder.",
+      "save-too-large": "The project is over 2 MB and can’t be saved. The existing file wasn’t changed. Remove some layers or keyframes and try again.",
       "unknown-handle": "The original project file is gone. Use “Save as”."
     },
     "modified": "Modified"
@@ -1121,6 +1122,7 @@
     }
   },
   "menu": {
+    "bar": "Menu bar",
     "file": "File",
     "edit": "Edit",
     "view": "View",
