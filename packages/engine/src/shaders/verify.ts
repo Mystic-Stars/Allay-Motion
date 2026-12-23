@@ -6,8 +6,6 @@ import { TARGETS } from './textures';
 type LoadRequest = Extract<HostRequest, { type: 'load' }>;
 const MiB = 1024 ** 2;
 export const HOST_LIMITS = {
-  /** 一个会话最多装载几次包。应用里每个会话只装一次 */
-  loads: 32,
   /** 包自带贴图解码后的总量 */
   imageBytes: 512 * MiB,
   /** 一条消息里几何、贴图和实例数据的总量 */

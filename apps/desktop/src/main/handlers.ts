@@ -439,9 +439,12 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.folders.reset, (_event, kind) => folders.reset(kind));
 
   // ---- gl：光影的独立渲染进程 ----
-  handle(IPC.gl.connect, async (event, id) => {
+  handle(IPC.gl.connect, async (event, id, packId, options) => {
     try {
-      const port = await glHost.connect();
+      // 着色器源码只从主进程自己扫描到的包里来，不经过引擎 Worker（1.6）
+      const data = await resources.readShaderPack(packId);
+      if (!data) throw new Error('the shader pack is no longer available');
+      const port = await glHost.connect({ data, options });
       event.sender.postMessage(IPC.gl.port, id, [port]);
       return { ok: true };
     } catch (error) {

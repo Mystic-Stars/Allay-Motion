@@ -28,15 +28,22 @@ function frame(seq: number, fresh = true): FrameRequest {
 
 test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、可读写图像、三维贴图、加载器的约定、坏消息和重复渲染', async () => {
   const replies: HostReply[] = [];
-  const session = new HostSession(await nativeGL(), { post: (message) => replies.push(message) });
+  const gl = await nativeGL();
+  const { data } = nativeFixture();
+  const open = (pack: typeof data) => new HostSession(gl, { post: (message) => replies.push(message) }, { data: pack, options: {} });
+  let session = open(data);
   const send = (message: unknown) => { session.receive(structuredClone(message)); return replies.pop(); };
+  /** 包和会话绑定，换包就是另开一个会话 */
+  const change = (pack: typeof data, seq: number, images: unknown[] = []) => { session.dispose(); session = open(pack); return send({ type: 'load', seq, width: SIZE, height: SIZE, images }); };
   try {
     expect(send(frame(1))).toMatchObject({ type: 'error', seq: 1, message: expect.stringContaining('no shader pack') });
-    const { data } = nativeFixture();
-    const load = { type: 'load', seq: 2, data, options: {}, width: SIZE, height: SIZE, images: [
+    const load = { type: 'load', seq: 2, width: SIZE, height: SIZE, images: [
       ['texture.composite.colortex5', { blur: false, clamp: true, pixels: { target: 0x806f, internal: 'RGBA8', width: 2, height: 2, depth: 2, format: 0x1908, type: 0x1401, data: data.textures['lut.dat'] } }],
     ] };
     expect(send(load)).toMatchObject({ type: 'ready', seq: 2 });
+    // 一个会话只装一次，消息里带来的源码不认
+    expect(send({ ...load, seq: 2 })).toMatchObject({ type: 'error', message: expect.stringContaining('already has its shader pack') });
+    expect(send({ ...load, data, options: {} })).toMatchObject({ type: 'error', message: expect.stringContaining('invalid request') });
     const first = send(frame(3));
     if (first?.type !== 'pixels') throw new Error(JSON.stringify(first));
     const pixel = (x: number, y: number) => { const v = new Uint32Array(first.data.buffer, first.data.byteOffset)[y * SIZE + x]!; return [v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023, v >>> 30]; };
@@ -52,9 +59,9 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
     expect(send(frame(7))).toMatchObject({ type: 'pixels', seq: 7 });
     // 换一个包：顶点坐标、提前翻转、同组贴图和全屏 tex 照加载器的约定
     const conventions = conventionsFixture();
-    expect(send({ type: 'load', seq: 9, data: conventions, options: {}, width: SIZE, height: SIZE, images: [
+    expect(change(conventions, 9, [
       ['texture.composite.colortex5', { blur: false, clamp: true, pixels: { target: 0x0de1, internal: 'RGBA8', width: 1, height: 1, depth: 1, format: 0x1908, type: 0x1401, data: conventions.textures['zero.dat'] } }],
-    ] })).toMatchObject({ type: 'ready' });
+    ])).toMatchObject({ type: 'ready' });
     const wide = frame(10);
     wide.geometries[0]!.attributes[0]!.array = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
     const checked = send(wide);
@@ -65,7 +72,7 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
       expect([v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023]).toEqual([1023, 1023, 1023]);
     }
     // 实体和手持物品的编号不混进方块编号
-    expect(send({ type: 'load', seq: 13, data: entityFixture(), options: {}, width: SIZE, height: SIZE, images: [] })).toMatchObject({ type: 'ready' });
+    expect(change(entityFixture(), 13)).toMatchObject({ type: 'ready' });
     for (const [layer, block, expected] of [['entities', 'minecraft:player', [1023, 1023, 0]], ['hand', 'minecraft:torch', [1023, 0, 1023]]] as const) {
       const request = frame(14);
       Object.assign(request.draws[0]!, { layer, block });
@@ -75,7 +82,7 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
       expect([v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023]).toEqual(expected);
     }
     // 阴影颜色缓冲的清除颜色和不清除
-    expect(send({ type: 'load', seq: 11, data: shadowClearFixture(), options: {}, width: SIZE, height: SIZE, images: [] })).toMatchObject({ type: 'ready' });
+    expect(change(shadowClearFixture(), 11)).toMatchObject({ type: 'ready' });
     const cleared = send(frame(12));
     if (cleared?.type !== 'pixels') throw new Error(JSON.stringify(cleared));
     const c = new Uint32Array(cleared.data.buffer, cleared.data.byteOffset)[32 * SIZE + 32]!;
