@@ -835,7 +835,12 @@ export class LookRig {
 
   /** 太阳不投影子时占位的空阴影贴图 */
   private noShadow(): Texture {
-    return (this.blank ??= createShadowTarget(1, 1)).depthTexture!;
+    if (!this.blank) {
+      this.blank = createShadowTarget(1, 1);
+      // 从没画过的目标在显卡上还没有贴图，绑上去整次绘制会失败，画面全黑
+      this.renderer.initRenderTarget(this.blank);
+    }
+    return this.blank.depthTexture!;
   }
 
   /** 不留贴图引用：模板代码拿不到任何合成缓冲 */

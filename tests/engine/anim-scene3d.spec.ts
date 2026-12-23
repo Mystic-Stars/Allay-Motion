@@ -112,6 +112,21 @@ test('T-ANIM-3D-6 结构、方块、物品、玩家、灯和镜头运动：乱�
   }
 });
 
+test('T-ANIM-106 开了亮边、平行光不投影子时，场景照常画出来', async () => {
+  requireStableRenderTargets();
+  const sun = { id: 'sun', name: 'sun', type: 'light', kind: 'directional', parent: 's', props: { rotX: 40 } };
+  const code = (look?: object) => call('animCode', [{ ...scene, ...(look && { look }) }, cube('stone', 'test:brick', {}, { parent: 's' }), lights[0], sun]);
+  const pixel = async (c: string) => {
+    const r = await call('compFrames', c, '', OUT_S, N1, [0], [[320, 180]]);
+    expect(r.phase, r.message).toBe('ok');
+    return r.frames[0]!.pixels[0]!;
+  };
+  const [plain, edged] = [await pixel(await code()), await pixel(await code({ edge: {} }))];
+  expect(plain[3]).toBe(255);
+  // 方块正中间没有亮边，颜色和不开时一样
+  edged.forEach((v, i) => expect(Math.abs(v - plain[i]!)).toBeLessThanOrEqual(2));
+});
+
 test('T-ANIM-3D-7 灯只照自己的场景：场景外的方块、物品、玩家、结构逐字节不变', async () => {
   requireStableRenderTargets();
   const outside = full.filter((l) => l !== scene && l.type !== 'light').map((l) => ({ ...l, parent: undefined, props: { ...l.props, emission: undefined } }));
