@@ -166,7 +166,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
         const sub = new THREE.Scene();
         const record: Run['compositions'][number] = { options, scene: sub, lighting: undefined, look: undefined, surfaces: new Map() };
         compositions.push(record);
-        const object = new THREE.Object3D();
+        const object = Object.assign(new THREE.Object3D(), { material: { depthTest: true } });
         object.add(sub);
         return { width: 1920, height: 1080, scene: sub, get camera() { return cameras.at(-1) ?? defaultCamera; }, object, setCamera: (camera: Run['cameras'][number]) => cameras.push(camera), setOpacity: (opacity: number) => void (object.userData.opacity = opacity), setBlend: (mode: string) => void (object.userData.blend = mode), setMatte: () => undefined, setEffects: (e: object) => void (object.userData.effects = { ...e }), setLighting: (l: CompositionLighting | null) => void (record.lighting = structuredClone(l)), setLook: (l: CompositionLook | null) => void (record.look = structuredClone(l)), setSurface: (o: Object3D, s: CompositionSurface) => void record.surfaces.set(o, { ...s }), dispose: () => undefined };
       },
