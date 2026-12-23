@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ShaderScene } from '@allay/template-sdk';
-import { Device, isNative, type GL, type Image, type Linked, type NativeGL, type Values } from './device';
+import { Device, isImage, isNative, numbers, same, type GL, type Image, type Linked, type NativeGL, type Values } from './device';
 import { Computes } from './storage';
 import { TARGETS, type TextureSources } from './textures';
 import { CAMERA_POSITION_UNIFORM, FOG_UNIFORMS } from './glsl';
@@ -242,6 +242,11 @@ export class ShaderRenderer {
   private shown!: Image;
   /** 同一时刻的第几个样本：帧号往后推，抖动和噪点换一组 */
   private sample = 0;
+  /** 这一帧的覆盖率已经画过 */
+  private covered = false;
+  /** 上一遍阴影用过的程序和输入，见 shadowInputs() */
+  private readonly casters = new Map<Linked, Program>();
+  private cast?: Map<string, number[]>;
   private sky?: Sky;
   private opaque = false;
   private computes?: Computes;
@@ -411,7 +416,8 @@ export class ShaderRenderer {
       }
       const slots = outputs(pass);
       const colors = cover ? [b.coverage] : slots.map(i => b.color(i, false, shadow));
-      this.dev.target(colors, shadow ? b.shadow[0] : b.depth[0], pass.written);
+      if (shadow) this.casters.set(program, pass);
+      this.dev.retarget(colors, (shadow ? b.shadow : b.depth)[0]!, pass.written);
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       if (mat.side === THREE.DoubleSide) gl.disable(gl.CULL_FACE);
@@ -536,6 +542,25 @@ export class ShaderRenderer {
     b.mip(dst);
     this.blended = false;
   }
+  /**
+   * 阴影遍的输入。预热各遍和高质量的各个样本对着同一时刻，多数包的阴影遍不读帧号，画出来一模一样，沿用上一遍的就行。
+   * 读写图像和存储缓冲、读别的缓冲、保留或改写阴影颜色的包不能沿用，返回 undefined。
+   */
+  private shadowInputs(): Map<string, number[]> | undefined {
+    const { pack } = this;
+    if (!this.casters.size || pack.shadowcomp.length || pack.programs.get('shadow')?.compute?.length || Object.entries(pack.constants).some(([name, value]) => /^shadowcolor\d+Clear$/.test(name) && value === 'false')) return undefined;
+    const inputs = new Map<string, number[]>();
+    for (const [program, pass] of this.casters) {
+      if (/\bbuffer\b/.test([pass.vertex, pass.fragment, pass.geometry, pass.tessControl, pass.tessEval].join('\n'))) return undefined;
+      for (const { name: full, type } of program.uniforms) {
+        const name = full.replace(/\[0\]$/, '');
+        if (isImage(type) || colorIndex(name) >= 0 || /^(?:depthtex|(?:water)?shadow(?:tex|color|$))/.test(name)) return undefined;
+        const value = this.values[name];
+        if (value !== undefined) inputs.set(name, [...numbers(value)]);
+      }
+    }
+    return inputs;
+  }
   private copyDepth(images: Image[]) {
     if (images.length < 2) return;
     const gl = this.gl;
@@ -561,6 +586,9 @@ export class ShaderRenderer {
     this.opaque = opaque;
     const passes = fresh && this.pack.history ? this.warmup + 1 : 1;
     const b = this.allocate();
+    this.geometry.beginFrame();
+    this.covered = false;
+    this.cast = undefined;
     if (!this.native) {
       this.renderer.setRenderTarget(target);
       this.gl.bindTexture(this.gl.TEXTURE_2D, b.coverage.handle);
@@ -645,7 +673,6 @@ export class ShaderRenderer {
     const sky = skyAt(t, frame, settings, Number(c.sunPathRotation ?? 0), Number(c.shadowDistance ?? 160), [plane(c.shadowNearPlane, SHADOW_PLANES[0], -frame.far), plane(c.shadowFarPlane, SHADOW_PLANES[1], frame.far)]);
     this.shadowRotation = sky.shadowView;
     this.shadowView = new THREE.Matrix4().multiplyMatrices(sky.shadowView, new THREE.Matrix4().makeTranslation(-frame.eye.x, -frame.eye.y, -frame.eye.z));
-    this.geometry.beginPass();
     const lamps = this.geometry.lamps(draws, new THREE.Matrix4().multiplyMatrices(frame.view, new THREE.Matrix4().makeScale(frame.scale, frame.scale, frame.scale)), new THREE.Vector3(0, 0, -frame.focus), points);
     const { cameraPosition } = sky.values;
     if (this.live.storage?.images.size) cameraPosition.add(this.geometry.alignment(draws, frame, cameraPosition));
@@ -672,12 +699,14 @@ export class ShaderRenderer {
       gl.bindVertexArray(dev.vao);
       gl.activeTexture(gl.TEXTURE0);
       const b = this.allocate();
+      dev.forgetTarget();
       gl.disable(gl.SCISSOR_TEST);
       gl.colorMask(true, true, true, true);
       gl.depthFunc(gl.LEQUAL);
       gl.blendEquation(gl.FUNC_ADD);
       const native = this.native;
-      if (native && !this.opaque && !kind) {
+      if (native && !this.opaque && !kind && !this.covered) {
+        this.covered = true;
         dev.target([b.coverage], b.depth[0]);
         gl.depthMask(true);
         gl.clearColor(0, 0, 0, 0);
@@ -685,16 +714,20 @@ export class ShaderRenderer {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         for (const draw of draws) this.draw(draw, false, true);
       }
-      b.reset(sky.daylight, sky.values.amLightColor, fresh, this.opaque ? sky.values.fogColor : undefined);
+      const inputs = this.cast && visible.length ? this.shadowInputs() : undefined;
+      const reuse = !!inputs && inputs.size === this.cast!.size && [...inputs].every(([name, value]) => same(this.cast!.get(name), value));
+      b.reset(sky.daylight, sky.values.amLightColor, fresh, this.opaque ? sky.values.fogColor : undefined, reuse);
       b.storage?.reset(fresh);
       if (fresh) for (const pass of pack.setup) this.compute(pass);
       this.group('begin', pack.begin);
       const shadowPass = pack.programs.get('shadow');
       if (shadowPass) this.compute(shadowPass);
-      if (shadowPass && !shadowPass.computeOnly) {
+      if (shadowPass && !shadowPass.computeOnly && !reuse) {
+        this.casters.clear();
         for (const draw of visible) if (!draw.info.layer.startsWith('sky') && draw.info.layer !== 'water') this.draw(draw, true);
         this.copyDepth(b.shadow);
         for (const draw of visible) if (draw.info.layer === 'water') this.draw(draw, true);
+        this.cast = visible.length ? this.shadowInputs() : undefined;
       }
       this.group('shadowcomp', pack.shadowcomp);
       if (kind === 'light') return;

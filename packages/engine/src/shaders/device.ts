@@ -28,7 +28,7 @@ const SAMPLERS: Record<number, number> = {
 };
 const SHADOW_2D = 0x8b62;
 /** image1D … uimage2DMSArray */
-const isImage = (type: number) => type >= 0x904c && type <= 0x906c;
+export const isImage = (type: number) => type >= 0x904c && type <= 0x906c;
 export type Value = number | boolean | number[] | THREE.Vector3 | THREE.Matrix4 | THREE.Matrix3;
 export type Values = Record<string, Value>;
 export interface Image { handle: WebGLTexture; width: number; height: number; mip: boolean; integer?: 'i' | 'u'; /** 纹理目标，缺省是二维 */ target?: number; depth?: number; internal?: number; /** volume() 建的纹理的格式名 */ format?: string }
@@ -39,8 +39,11 @@ export interface Linked {
   attributes: Map<string, number>;
   /** 声明成整数的 attribute：没有数据时要用整数的默认值，否则绘制报错 */
   integers: Map<number, 'i' | 'u'>;
-  uniforms: { name: string; type: number; location: WebGLUniformLocation }[];
+  /** last：上次提交的数值。uniform 存在程序里，没变就不用再提交 */
+  uniforms: { name: string; type: number; location: WebGLUniformLocation; last?: number[] }[];
 }
+export const numbers = (v: Value): number[] => typeof v === 'number' || typeof v === 'boolean' ? [Number(v)] : Array.isArray(v) ? v : v instanceof THREE.Vector3 ? [v.x, v.y, v.z] : v.elements;
+export const same = (a: readonly number[] | undefined, b: readonly number[]) => !!a && a.length === b.length && a.every((n, i) => n === b[i]);
 
 /**
  * 资源分三组释放：program 是程序和固定对象，只在 dispose 时释放；targets 是渲染目标和包内纹理，关闭光影时释放；
@@ -199,9 +202,20 @@ export class Device {
     else if (target === TEXTURE_1D && isNative(gl)) gl.texSubImage1D(target, 0, 0, width, format, type, data);
     else gl.texSubImage2D(target ?? gl.TEXTURE_2D, 0, 0, 0, width, height, format, type, data);
   }
+  /** 逐个物体画时用：和紧挨着的上一次相同就不重新配置。中间调用过 target() 的都会让它失效 */
+  retarget(colors: Image[], depth: Image, written?: ReadonlySet<number>) {
+    const now = this.current;
+    if (now && now.depth === depth && now.written === written && now.colors.length === colors.length && now.colors.every((c, i) => c === colors[i])) return;
+    this.target(colors, depth, written);
+    this.current = { colors, depth, written };
+  }
+  /** 别处换过帧缓冲 */
+  forgetTarget() { this.current = undefined; }
+  private current?: { colors: Image[]; depth: Image; written?: ReadonlySet<number> };
   /** written 是程序实际写的输出序号，没写的附件不参与绘制（桌面驱动任其不变，WebGL2 会报错）。 */
   target(colors: Image[], depth?: Image, written?: ReadonlySet<number>) {
     const { gl } = this;
+    this.current = undefined;
     if (colors.length > this.maxDraw) throw new Error(`MRT ${colors.length} > MAX_DRAW_BUFFERS ${this.maxDraw}`);
     const first = colors[0] ?? depth!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -301,7 +315,8 @@ export class Device {
     gl.useProgram(program.handle);
     let unit = 0;
     let imageUnit = 0;
-    for (const { name: full, type, location: loc } of program.uniforms) {
+    for (const uniform of program.uniforms) {
+      const { name: full, type, location: loc } = uniform;
       const name = full.replace(/\[0\]$/, '');
       if (isImage(type) && isNative(gl)) {
         const image = storage?.(name);
@@ -325,7 +340,9 @@ export class Device {
       }
       if (!Object.hasOwn(values, name)) continue;
       const v = values[name]!;
-      const a = v instanceof THREE.Vector3 ? v.toArray() : Array.isArray(v) ? v : [Number(v)];
+      const a = numbers(v);
+      if (same(uniform.last, a)) continue;
+      uniform.last = [...a];
       switch (type) {
         case gl.FLOAT: gl.uniform1f(loc, a[0]!); break;
         case gl.BOOL: case gl.INT: gl.uniform1i(loc, a[0]!); break;
