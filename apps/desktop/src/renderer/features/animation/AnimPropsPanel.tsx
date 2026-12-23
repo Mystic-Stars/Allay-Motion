@@ -934,8 +934,9 @@ export function AnimPropsActions() {
   const win = useCodeWindow((s) => s.open);
   const open = dock || win;
   return (
-    <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.commands.editCode')} title={t('anim.commands.editCode')} aria-pressed={open} data-testid="anim-toggle-code" onClick={() => trigger('animEditCode')}>
-      <Code size={ICON.md - 1} weight={open ? 'fill' : 'regular'} />
+    <Button variant="secondary" size="sm" title={t('anim.commands.editCode')} aria-pressed={open} data-testid="anim-toggle-code" onClick={() => trigger('animEditCode')}>
+      <Code size={ICON.sm} weight={open ? 'fill' : 'regular'} />
+      {t('anim.code.short')}
     </Button>
   );
 }
