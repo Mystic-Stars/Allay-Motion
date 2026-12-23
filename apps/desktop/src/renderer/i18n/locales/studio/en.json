@@ -103,7 +103,10 @@
       "shake": "Shake",
       "point": "Camera at {{time}}",
       "showPath": "Show 3D path",
-      "path": "Camera path"
+      "path": "Camera path",
+      "follow": "Follow target",
+      "aim": "Aim amount",
+      "targetOffset": "Look offset {{axis}}"
     },
     "quick": {
       "link": "Link handles",
@@ -273,7 +276,9 @@
       "setKeysEase": "Set keyframe easing",
       "enterComposition": "Open composition",
       "exitComposition": "Go to parent composition",
-      "addScene": "Add 3D scene"
+      "addScene": "Add 3D scene",
+      "scenePreset": "Set up scene lighting",
+      "ground": "Put on ground"
     },
     "history": {
       "new": "New animation",
@@ -289,7 +294,9 @@
       "title": "Undo history",
       "hint": "Click a step to go back to it; you can still redo afterwards.",
       "start": "Start",
-      "byAgent": "Assistant"
+      "byAgent": "Assistant",
+      "scenePreset": "Set up lighting",
+      "ground": "Put on ground"
     },
     "errors": {
       "invalidEdit": "That change isn't valid and wasn't applied: {{reason}}",
@@ -442,7 +449,22 @@
       "shadowRadiusShort": "S",
       "outline": "Outline",
       "outlineColor": "Outline color",
-      "outlineWidth": "Outline width"
+      "outlineWidth": "Outline width",
+      "sky": "Sky",
+      "skyMix": "Sky mix",
+      "clouds": "Clouds",
+      "cloudShift": "Cloud shift",
+      "fog": "Fog",
+      "focus": "Focus offset",
+      "aperture": "Depth blur",
+      "bloom": "Bloom",
+      "motes": "Dust",
+      "ao": "Crease shading",
+      "edge": "Edge light",
+      "shine": "Shine",
+      "exposure": "Exposure",
+      "warmth": "Warmth",
+      "vignette": "Vignette"
     },
     "role": {
       "pig": "Pig",
@@ -509,7 +531,13 @@
         "turtle_scute": "Turtle shell",
         "elytra": "Elytra",
         "item": "Head item"
-      }
+      },
+      "tune": "Adjust {{label}}",
+      "ground": "Ground",
+      "groundNow": "This frame",
+      "groundPath": "Whole path",
+      "groundHint": "Put the feet on the structure below",
+      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
     },
     "propNames": {
       "headX": "Head X",
@@ -545,7 +573,11 @@
       "shadow": "Drop shadow",
       "emission": "Emission",
       "intensity": "Intensity",
-      "colorMix": "Color mix"
+      "colorMix": "Color mix",
+      "rightElbow": "Right elbow",
+      "leftElbow": "Left elbow",
+      "rightKnee": "Right knee",
+      "leftKnee": "Left knee"
     },
     "timeline": {
       "region": "Animation timeline",
@@ -776,8 +808,72 @@
       "lightHints": {
         "ambient": "Lights the whole scene evenly.",
         "directional": "Shines from one direction like the sun; straight down when not rotated. Only one per scene can cast shadows.",
-        "point": "Shines outward from the layer position up to its range. It casts no shadows."
-      }
+        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Only the four nearest to the camera cast shadows at any moment."
+      },
+      "presetLights": {
+        "key": "Key light",
+        "sky": "Sky light",
+        "bounce": "Warm bounce",
+        "rim": "Rim light"
+      },
+      "preset": "Lighting setup",
+      "presetPick": "Choose…",
+      "presets": {
+        "sunset": "Back-lit sunset",
+        "day": "Clear day",
+        "night": "Moonlit night"
+      },
+      "presetHint": "Adds key, sky, bounce and rim lights and sets the sky and fog. Replaces the ambient and directional lights in this scene; point lights stay.",
+      "look": {
+        "title": "Look",
+        "enable": "Scene look",
+        "sky": "Sky",
+        "top": "Top",
+        "horizon": "Horizon",
+        "ground": "Ground",
+        "second": "Second colours",
+        "sunSize": "Sun size",
+        "sunGlow": "Sun glow",
+        "curve": "Horizon height",
+        "sunSide": "Tint the sun side",
+        "glowColor": "Sun side",
+        "glowSize": "Tint area",
+        "ao": "Crease shading",
+        "aoRadius": "Reach",
+        "edge": "Edge light",
+        "edgeWidth": "Width",
+        "shine": "Armor and item shine",
+        "cloudStyle": "Cloud style",
+        "cloudColor": "Cloud colour",
+        "cloudSpeed": "Cloud speed",
+        "fog": "Fog",
+        "fogColor": "Fog colour",
+        "fogAuto": "Follow the sky",
+        "near": "Start",
+        "far": "Full",
+        "height": "Fog height",
+        "base": "Base height",
+        "scatter": "Sun in fog",
+        "focus": "Depth of field",
+        "target": "Focus on",
+        "origin": "Scene centre",
+        "bloom": "Bloom",
+        "threshold": "Threshold",
+        "radius": "Spread",
+        "motes": "Dust",
+        "count": "Count",
+        "size": "Size",
+        "spread": "Area",
+        "color": "Colour",
+        "drift": "Drift",
+        "tone": "Soft highlights",
+        "cloudStyles": {
+          "soft": "Wispy",
+          "blocky": "Blocky"
+        },
+        "hint": "The sun follows the shadow-casting directional light. Amounts and exposure are under Properties and can be keyframed."
+      },
+      "noGround": "There is no structure under the feet, or the character or structure is tilted."
     }
   },
   "cover": {

@@ -1,8 +1,9 @@
-import { isHumanoid, isRoleProp } from '../../../shared/animation/roles';
+import { isGrip, isHumanoid, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { ParamGroup } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
-import { ANIM_PROPS, EFFECT_PROPS, LIGHT_PROPS, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { ANIM_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
+import { lookProps } from '../../../shared/animation/scene3d';
 
 // 同一条旋转轨随模型切换名称，轨道 ID 和已有关键帧保持不变。
 export function jointName(layer: Layer, joint: string): string {
@@ -10,8 +11,15 @@ export function jointName(layer: Layer, joint: string): string {
   return joint;
 }
 
+/** 手持微调的一条在自己那组里的短名：X、旋转 X、缩放 */
+export function gripLabel(t: (key: string) => string, prop: string): string {
+  const part = prop.replace(/^(mainHand|offHand)/, '');
+  return t(`anim.propNames.${part[0]!.toLowerCase()}${part.slice(1)}`);
+}
+
 export function propLabel(t: (key: string) => string, layer: Layer, prop: AnimProp): string {
-  if (isRoleProp(prop) && prop !== 'stride') return `${t(`anim.role.${jointName(layer, prop.slice(0, -1))}`)} ${prop.slice(-1)}`;
+  if (isRotation(prop)) return `${t(`anim.role.${jointName(layer, prop.slice(0, -1))}`)} ${prop.slice(-1)}`;
+  if (isGrip(prop)) return `${t(`anim.role.${prop.startsWith('mainHand') ? 'mainHand' : 'offHand'}`)} ${gripLabel(t, prop)}`;
   return t(`anim.propNames.${prop}`);
 }
 
@@ -59,7 +67,9 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
     return [...place, ...(layer.path && layer.kind === 'point' ? ['progress' as const] : []), 'intensity', ...(layer.colorTo ? ['colorMix' as const] : [])];
   }
   const effect = new Set<AnimProp>(EFFECT_PROPS);
-  const light = new Set<AnimProp>(LIGHT_PROPS);
+  const light = new Set<AnimProp>([...LIGHT_PROPS, ...LOOK_PROPS]);
   const glows = inScene && layer.type !== 'group' && layer.type !== 'null' && SCENE_LAYER_TYPES.includes(layer.type);
-  return ANIM_PROPS.filter((p) => (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  const look = layer.type === 'group' && layer.scene3d ? lookProps(layer.look) : [];
+  const base = ANIM_PROPS.filter((p) => (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  return look.length > 0 ? [...base, ...look] : base;
 }
