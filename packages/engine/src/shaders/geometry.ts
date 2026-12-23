@@ -35,7 +35,7 @@ export class Geometry {
   private emitters = new WeakMap<THREE.BufferGeometry, { id: string | undefined; blockAt: Draw['info']['blockAt']; list: Emitter[] }[]>();
   private palettes = new WeakMap<NonNullable<Draw['info']['blockAt']>, number>();
   private paletteCount = 0;
-  /** 每画一遍加一，会动的顶点流一遍里只上传一次 */
+  /** 每画一帧加一。会动的顶点流一帧里只上传一次，预热各遍对着同一时刻 */
   private epoch = 0;
   private derived = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   constructor(private readonly device: Device, private readonly ids: Pack['config']['ids']) { }
@@ -49,7 +49,7 @@ export class Geometry {
     this.derived = new WeakMap();
     this.emitters = new WeakMap();
   }
-  beginPass() { this.epoch++; }
+  beginFrame() { this.epoch++; }
   private emittersOf(draw: Draw): Emitter[] {
     const { mesh: { geometry }, info } = draw;
     let known = this.emitters.get(geometry);

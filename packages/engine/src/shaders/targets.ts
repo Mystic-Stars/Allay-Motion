@@ -227,9 +227,9 @@ export class Targets {
   }
   /**
    * 开始一遍绘制。fresh 时清掉全部缓冲，历史从零开始；否则照 Iris 的做法把上一遍最后写的那一侧换成当前，
-   * 只清没有声明 Clear=false 的缓冲。background：画天空时 colortex0 的底色，游戏用雾的颜色。
+   * 只清没有声明 Clear=false 的缓冲。background：画天空时 colortex0 的底色，游戏用雾的颜色。keepShadow：阴影遍沿用上一遍的，不清。
    */
-  reset(daylight: number, color: number[], fresh: boolean, background?: readonly number[]) {
+  reset(daylight: number, color: number[], fresh: boolean, background?: readonly number[], keepShadow = false) {
     const gl = this.dev.gl;
     for (const [pairs, flipped] of [[this.colors, this.flipped], [this.shadowColors, this.shadowFlipped]] as const) {
       for (const i of flipped) pairs.get(i)?.reverse();
@@ -238,10 +238,10 @@ export class Targets {
     gl.depthMask(true);
     gl.clearDepth(1);
     gl.clearColor(0, 0, 0, 0);
-    for (const image of [...this.depth, ...this.shadow]) { this.dev.target([], image); gl.clear(gl.DEPTH_BUFFER_BIT); }
+    for (const image of keepShadow ? this.depth : [...this.depth, ...this.shadow]) { this.dev.target([], image); gl.clear(gl.DEPTH_BUFFER_BIT); }
     this.dev.target([this.result]);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    for (const [i, pair] of this.shadowColors) {
+    if (!keepShadow) for (const [i, pair] of this.shadowColors) {
       if (!fresh && this.keeps(i, true)) continue;
       const color = clearColor(this.pack.constants[`shadowcolor${i}ClearColor`]) ?? [1, 1, 1, 1];
       for (const image of pair) { this.dev.target([image]); this.dev.clear(image, color); }
