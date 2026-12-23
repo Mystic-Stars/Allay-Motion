@@ -101,3 +101,31 @@ void main(){ vec2 p = vec2(0.5); gl_FragColor = vec4(texture2D(colortex3, p).r, 
     },
   };
 }
+/** 阴影颜色缓冲照包声明的颜色清除：shadowcolor0 清成绿色；shadowcolor1 声明不清除，每画一遍加 0.25，预热两遍以后是 0.75 */
+export function shadowClearFixture(): NonNullable<FixtureShader['data']> {
+  return {
+    mcVersion: 12001, textures: {}, files: {
+      'gbuffers_terrain.vsh': `#version 120
+void main(){ gl_Position = ftransform(); }`,
+      'gbuffers_terrain.fsh': `#version 120
+void main(){ gl_FragColor = vec4(1.0); }`,
+      'shadow.vsh': `#version 120
+void main(){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
+      'shadow.fsh': `#version 120
+const int shadowMapResolution = 16;
+void main(){ gl_FragData[0] = vec4(1.0); }`,
+      'shadowcomp.vsh': post,
+      'shadowcomp.fsh': `#version 120
+const vec4 shadowcolor0ClearColor = vec4(0.0, 1.0, 0.0, 1.0);
+const vec4 shadowcolor1ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+const bool shadowcolor1Clear = false;
+uniform sampler2D shadowcolor1;
+/* DRAWBUFFERS:1 */
+void main(){ gl_FragData[0] = texture2D(shadowcolor1, vec2(0.5)) + vec4(0.25); }`,
+      'composite.vsh': post,
+      'composite.fsh': `#version 120
+uniform sampler2D shadowcolor0, shadowcolor1;
+void main(){ gl_FragColor = vec4(texture2D(shadowcolor0, vec2(0.5)).rg, texture2D(shadowcolor1, vec2(0.5)).r, 1.0); }`,
+    },
+  };
+}

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { HostSession } from '../../packages/engine/src/shaders/session';
 import type { FrameRequest, HostReply } from '../../packages/template-sdk/src/index';
-import { conventionsFixture, nativeFixture } from '../fixtures/native-pack';
+import { conventionsFixture, nativeFixture, shadowClearFixture } from '../fixtures/native-pack';
 
 // 在 Node 里直接开原生 OpenGL 4.6，走和独立进程相同的消息。只有 64 位 Windows 有这个后端。
 test.skip(process.platform !== 'win32' || process.arch !== 'x64', '原生 OpenGL 后端只在 64 位 Windows 上有');
@@ -61,6 +61,13 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
     if (checked?.type !== 'pixels') throw new Error(JSON.stringify(checked));
     const v = new Uint32Array(checked.data.buffer, checked.data.byteOffset)[32 * SIZE + 32]!;
     expect([v & 1023, (v >>> 10) & 1023, (v >>> 20) & 1023]).toEqual([1023, 1023, 1023]);
+    // 阴影颜色缓冲的清除颜色和不清除
+    expect(send({ type: 'load', seq: 11, data: shadowClearFixture(), options: {}, width: SIZE, height: SIZE, images: [] })).toMatchObject({ type: 'ready' });
+    const cleared = send(frame(12));
+    if (cleared?.type !== 'pixels') throw new Error(JSON.stringify(cleared));
+    const c = new Uint32Array(cleared.data.buffer, cleared.data.byteOffset)[32 * SIZE + 32]!;
+    expect([c & 1023, (c >>> 10) & 1023]).toEqual([0, 1023]);
+    expect(Math.abs(((c >>> 20) & 1023) - 767)).toBeLessThan(6);
     session.receive({ type: 'reset' });
     expect(send({ ...frame(8), geometries: [] })).toMatchObject({ type: 'error', seq: 8, message: expect.stringContaining('unknown geometry') });
   } finally { session.dispose(); }
