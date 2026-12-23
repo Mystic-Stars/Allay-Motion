@@ -20,11 +20,15 @@ const unpack = (_: string, v: unknown) => {
 let bound = false;
 const sessions = new Map<number, HostSession>();
 let opened: HostGL | undefined;
+/** 原生后端。一个 Node 进程里只能开一次，几个测试文件共用 */
+export async function nativeGL(): Promise<HostGL> {
+  const { openGL } = await import('../../apps/desktop/src/gl-host/opengl');
+  return opened ??= openGL(pixelBytes);
+}
 
 /** 让测试页之后创建的引擎能开独立进程，返回值用来撤掉 */
 export async function connectNative(page: Page): Promise<() => Promise<void>> {
-  const { openGL } = await import('../../apps/desktop/src/gl-host/opengl');
-  const gl = opened ??= openGL(pixelBytes);
+  const gl = await nativeGL();
   if (!bound) {
     bound = true;
     await page.exposeFunction('allayNativeSend', (id: number, text: string | null) => {
