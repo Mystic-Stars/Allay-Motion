@@ -256,7 +256,10 @@ test('T-ENG-SHADER-11 独立进程画的包由主进程直接给：改选项、�
     await page.getByTestId('shader-options-toggle').click();
     await mode('2');
     await expect.poll(pixel).toEqual([0, 255, 255]);
+    // 换包保留改过的选项
     await page.getByRole('radio', { name: 'Beta' }).click();
+    await expect.poll(pixel).toEqual([0, 0, 255]);
+    await mode('1');
     await expect.poll(pixel).toEqual([255, 0, 255]);
     await page.getByRole('radio', { name: 'Alpha' }).click();
     await expect.poll(pixel).toEqual([255, 255, 255]);
