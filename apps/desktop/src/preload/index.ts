@@ -7,6 +7,7 @@ import type { ResourceState } from '../shared/resources';
 import type { UiSettings } from '../shared/settings';
 import type { TemplateDevChange } from '../shared/templates';
 import type { HostCommandRequest } from '../shared/host-commands';
+import type { ModelToolEdit, ModelToolState } from '../shared/model-tool';
 import type { UpdateState } from '../shared/updates';
 
 // preload 只做转发，不做判断：所有参数原样交给主进程，由主进程的 zod schema 校验。
@@ -225,6 +226,13 @@ const api = {
     removeOnQuit: invoke(IPC.models.removeOnQuit),
     rename: invoke(IPC.models.rename),
     onChanged: subscribe<[string]>(IPC.models.changed),
+  },
+  modelTool: {
+    state: invoke(IPC.modelTool.state),
+    act: invoke(IPC.modelTool.act),
+    open: invoke(IPC.modelTool.open),
+    onChanged: subscribe<ModelToolState>(IPC.modelTool.changed),
+    onEdited: subscribe<ModelToolEdit>(IPC.modelTool.edited),
   },
   codeWindow: {
     open: invoke(IPC.codeWindow.open),

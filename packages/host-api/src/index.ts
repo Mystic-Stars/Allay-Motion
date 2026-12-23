@@ -241,3 +241,19 @@ export interface OptionalModule {
   id: string;
   activate(host: EditorHost): Disposable;
 }
+
+/**
+ * 用户自己下载或选用的外部建模软件：packages/optional/<名字>/src/model-tool.ts 的默认导出（docs/model-editor.md 第 6 节）。
+ * 只有说明。下载、校验、启动和监视文件都由主程序做，地址另过主程序的白名单
+ */
+export interface ModelTool {
+  name: string;
+  version: string;
+  publisher: string;
+  license: string;
+  homepage: string;
+  /** 各系统的官方版：单个可以直接运行的文件。没有的系统只能选用本机已装的 */
+  downloads: Partial<Record<'win32' | 'darwin', { url: string; size: number; sha256: string }>>;
+  /** 启动参数。profile 是下载的那份专用的数据目录；用户自己装的那份为 null */
+  args(file: string, profile: string | null): string[];
+}

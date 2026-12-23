@@ -872,6 +872,46 @@
       "removePoint": "Remove point",
       "hint": "Select a point to remove it or add one after it. Double-click to switch between a corner and a smooth point. Alt-drag a point to create handles or a handle to move it independently. Open shapes need a stroke."
     },
+    "modelTool": {
+      "title": "External modeler",
+      "intro": "You can edit models in {{name}}. When you save there, the model in the animation updates. Each save is one undo step.",
+      "edit": "Edit in {{name}}",
+      "source": "Source",
+      "size": "Size",
+      "license": "License",
+      "independent": "separate software, not part of this app",
+      "notice": "This downloads the official, unmodified release from {{publisher}}. It only runs after its checksum matches. {{name}} checks for updates online and can install plugins on its own; this app does not control that.",
+      "noDownload": "On this system, install {{name}} yourself first, then choose it here.",
+      "download": "Download",
+      "cancel": "Cancel download",
+      "progress": "Downloading: {{received}} / {{total}}",
+      "downloaded": "Downloaded",
+      "notDownloaded": "Not downloaded",
+      "remove": "Delete",
+      "removeTitle": "Delete the downloaded {{name}}?",
+      "removeBody": "Its own settings and plugins are deleted too. Models in your animations are not affected.",
+      "choose": "Use an installed copy…",
+      "own": "Using this installed copy",
+      "forget": "Stop using it",
+      "open": "Open and edit",
+      "opened": "Opened in {{name}}. Save there and the model here updates.",
+      "updated": "Model updated from {{name}}",
+      "kept": "That layer is gone or uses another model now. What you saved in {{name}} is in the model library.",
+      "failed": "The file saved by {{name}} can't be used: {{reason}}. The animation keeps the original model.",
+      "errors": {
+        "network": "The download did not finish. Check your connection and try again.",
+        "checksum": "The downloaded file does not match the official checksum and was deleted. Download it again.",
+        "disk": "Could not write to disk. Check free space and permissions.",
+        "in-use": "{{name}} is still open. Close it, then delete."
+      },
+      "openErrors": {
+        "no-program": "Download {{name}} first, or choose an installed copy.",
+        "missing-model": "This model is not on this computer",
+        "checksum": "The downloaded {{name}} does not match the official checksum and was deleted. Download it again.",
+        "disk": "Could not write to disk. Check free space and permissions.",
+        "launch": "{{name}} could not be started"
+      }
+    },
     "model": {
       "none": "None",
       "missing": "This model is not on this computer",

@@ -7,6 +7,7 @@ import { cn } from '@allay/ui/lib/utils';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CompositionDialog } from '../features/animation/CompositionDialog';
+import { ModelToolDialog } from '../features/models/ModelToolPanel';
 import { CoverExportDialog } from '../features/cover/CoverExportDialog';
 import { NewCoverDialog } from '../features/cover/NewCoverDialog';
 import { CommandPalette } from '../features/commands/CommandPalette';
@@ -163,6 +164,7 @@ export function App() {
               {dialog === 'palette' && <CommandPalette />}
               {dialog === 'savePreset' && <SavePresetDialog onSaved={() => useUiStore.getState().bumpPresets()} />}
               {dialog === 'saveTemplate' && <SaveTemplateDialog />}
+              {dialog === 'modelTool' && <ModelToolDialog onClose={closeDialog} />}
             </ErrorBoundary>
           )}
           {showDiscovery && dialog !== 'export' && !onboarding && !tour && (

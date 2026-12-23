@@ -33,11 +33,16 @@ export interface TestSwitches {
   closeGuard: boolean;
   /** 后台测试时也先显示“新建”页（缺省直接进编辑器：大多数测试从编辑器开始） */
   startPage: boolean;
+  /** 外部建模软件改从本机的假服务器下载（http://127.0.0.1:端口） */
+  modelToolOrigin: string | null;
+  /** 选本机已装的建模软件时不弹对话框，直接“选中”这个程序 */
+  modelToolProgram: string | null;
 }
 
 export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<string, string | undefined>>): TestSwitches {
-  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false };
-  const origin = env.ALLAY_E2E_MOJANG_ORIGIN;
+  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false, modelToolOrigin: null, modelToolProgram: null };
+  // 只接受本机回环地址，避免测试开关被拿来把下载指到别处
+  const local = (origin: string | undefined) => (origin && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) ? origin : null);
   return {
     userDataDir: env.ALLAY_USER_DATA_DIR ? env.ALLAY_USER_DATA_DIR : null,
     hiddenWindow: env.ALLAY_E2E_HIDDEN === '1',
@@ -46,8 +51,7 @@ export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<strin
     ffmpeg: env.ALLAY_FFMPEG ? env.ALLAY_FFMPEG : null,
     h264Candidates: parseCandidates(env.ALLAY_E2E_H264),
     gameAppData: env.ALLAY_E2E_GAME_APPDATA ? env.ALLAY_E2E_GAME_APPDATA : null,
-    // 只接受本机回环地址，避免测试开关被拿来把下载指到别处
-    mojangOrigin: origin && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) ? origin : null,
+    mojangOrigin: local(env.ALLAY_E2E_MOJANG_ORIGIN),
     projectPath: env.ALLAY_E2E_PROJECT_PATH ? env.ALLAY_E2E_PROJECT_PATH : null,
     mascotDir: env.ALLAY_E2E_MASCOT_DIR ? env.ALLAY_E2E_MASCOT_DIR : null,
     splash: env.ALLAY_E2E_SPLASH === '1',
@@ -56,6 +60,8 @@ export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<strin
     templatesDir: env.ALLAY_E2E_TEMPLATES_DIR ? env.ALLAY_E2E_TEMPLATES_DIR : null,
     closeGuard: env.ALLAY_E2E_CLOSE_GUARD === '1',
     startPage: env.ALLAY_E2E_START_PAGE === '1',
+    modelToolOrigin: local(env.ALLAY_E2E_MODEL_TOOL_ORIGIN),
+    modelToolProgram: env.ALLAY_E2E_MODEL_TOOL_PROGRAM ? env.ALLAY_E2E_MODEL_TOOL_PROGRAM : null,
   };
 }
 
