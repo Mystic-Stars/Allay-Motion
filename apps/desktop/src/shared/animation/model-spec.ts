@@ -1,7 +1,7 @@
 // 外部客户端用文字描述的小模型（docs/model-editor.md 4）：一组方块和它们的颜色 → 拼方块的模型。纯函数。
 // 坐标和动画的画面一致：+x 向右、+y 向上、+z 朝观众，正面朝观众。模型文件里正面朝 −z，这里绕竖轴转半圈换过去。
 import { z } from 'zod';
-import { boxFaces, MAX_BOXES, MAX_BOX_POSITION, MAX_BOX_SIZE, rearrange, type Box, type BoxSheet, type Face, type Vec3 } from './box-model';
+import { boxFaces, type BoxBones, MAX_BOXES, MAX_BOX_POSITION, MAX_BOX_SIZE, rearrange, type Box, type BoxSheet, type Face, type Vec3 } from './box-model';
 import type { FieldIssue } from './issues';
 
 const Color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
@@ -13,13 +13,17 @@ const triple = <T extends z.ZodType>(s: T) => z.tuple([s, s, s]);
 const Paint = z.union([Color, z.array(z.string().max(MAX_BOX_SIZE)).min(1).max(MAX_BOX_SIZE)]);
 export const SPEC_FACES = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
 
+const BoneName = z.string().trim().min(1).max(60);
+
 export const ModelSpecSchema = z.strictObject({
   palette: z.record(z.string().regex(/^[^.\s]$/u), Color).optional(),
   boxes: z.array(z.strictObject({
     name: z.string().trim().min(1).max(60).optional(),
     from: triple(at), size: triple(size), rotation: triple(angle).optional(), origin: triple(at).optional(),
-    color: Color.optional(), faces: z.partialRecord(z.enum(SPEC_FACES), Paint).optional(),
+    color: Color.optional(), faces: z.partialRecord(z.enum(SPEC_FACES), Paint).optional(), bone: BoneName.optional(),
   })).min(1).max(MAX_BOXES),
+  /** 父骨骼要写在前面；origin 是转动的轴心，和方块用同一套坐标 */
+  bones: z.array(z.strictObject({ name: BoneName, origin: triple(at), parent: BoneName.optional() })).max(64).optional(),
 });
 export type ModelSpec = z.infer<typeof ModelSpecSchema>;
 
@@ -29,8 +33,21 @@ const rgba = (hex: string) => [1, 3, 5, 7].map((i) => (i < hex.length ? Number.p
 // −0 写进文件是 0，和读回来的对不上，直接归零
 const flip = ([x, y, z]: Vec3): Vec3 => [-x + 0, y, -z + 0];
 
-export function modelFromSpec({ palette = {}, boxes }: ModelSpec): { sheet: BoxSheet } | { issues: FieldIssue[] } {
+export function modelFromSpec({ palette = {}, boxes, bones = [] }: ModelSpec): { sheet: BoxSheet; bones: BoxBones } | { issues: FieldIssue[] } {
   const issues: FieldIssue[] = [];
+  const indexOf = new Map<string, number>();
+  const list = bones.map((b, i) => {
+    const parent = b.parent === undefined ? -1 : indexOf.get(b.parent);
+    if (parent === undefined) issues.push({ path: `bones.${i}.parent`, message: `"${b.parent}" is not a bone listed before this one` });
+    if (indexOf.has(b.name)) issues.push({ path: `bones.${i}.name`, message: `there is already a bone "${b.name}"` });
+    indexOf.set(b.name, i);
+    return { name: b.name, origin: flip(b.origin), parent: parent ?? -1 };
+  });
+  const of = boxes.map((b, i) => {
+    const bone = b.bone === undefined ? -1 : indexOf.get(b.bone);
+    if (bone === undefined) issues.push({ path: `boxes.${i}.bone`, message: `"${b.bone}" is not in bones` });
+    return bone ?? -1;
+  });
   const next = boxes.map((b, i): { box: Box; like: null } => {
     const centre = b.from.map((v, k) => v + b.size[k]! / 2) as Vec3;
     const far = b.from.map((v, k) => v + b.size[k]!) as Vec3;
@@ -61,5 +78,5 @@ export function modelFromSpec({ palette = {}, boxes }: ModelSpec): { sheet: BoxS
         }
     }
   });
-  return issues.length > 0 ? { issues: issues.slice(0, 20) } : { sheet };
+  return issues.length > 0 ? { issues: issues.slice(0, 20) } : { sheet, bones: { list, of } };
 }

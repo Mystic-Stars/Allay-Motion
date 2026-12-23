@@ -100,6 +100,38 @@ test('T-MDL-8 动作按图层自己的时间播放：乱序逐字节一致，预
   }
 });
 
+test('T-MDL-61 骨骼图层：方向和画面一致，加在动作上，带着子骨骼，按自己的可见区间起作用；乱序逐字节一致', async () => {
+  const at = (x: number, y: number): [number, number] => [Math.round(320 + (x / 16) * 260 / 3), Math.round(180 - ((y / 16) * 260 - 220) / 3)];
+  const bone = (name: string, props: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ id: `b-${name.toLowerCase()}`, name, type: 'bone', parent: 'bot', bone: name, props, ...extra });
+  const glows = (p: readonly number[]) => [120, 255, 210, 255].every((v, i) => Math.abs(p[i]! - v) <= 2);
+  // 头的轴心在 (0, 18)，眼睛在 (±2, 22)、朝观众那一面
+  for (const [props, eyes, empty] of [
+    [{ y: 4 }, [[-2, 26], [2, 26]], [-2, 22]],
+    [{ x: 5 }, [[3, 22], [7, 22]], [-2, 22]],
+    [{ rotZ: 90 }, [[-4, 16], [-4, 20]], [2, 22]],
+    [{ rotX: 30 }, [[-2, 19.4], [2, 19.4]], [2, 22]],
+  ] as const) {
+    const r = await frames([model(), bone('head', props)], [0], [...eyes, empty].map(([x, y]) => at(x!, y!)));
+    expect(r.warnings).toEqual([]);
+    expect(r.frames[0]!.pixels.map(glows), JSON.stringify(props)).toEqual([true, true, false]);
+  }
+  const root = await frames([model(), bone('root', { y: 4 }), bone('head', { y: 2 }), bone('head', { y: 2 }, { id: 'again' })], [0], [at(-2, 30)]);
+  expect(glows(root.frames[0]!.pixels[0]!)).toBe(true);
+  expect((await frames([model(), bone('head', { scale: 0 })], [0], [at(0, 22)])).frames[0]!.pixels[0]![3]).toBe(0);
+  expect((await frames([model(), bone('tail', { y: 4 })], [0])).warnings.join()).toContain('has no bone named "tail"');
+
+  test.skip(!rt.stable, rt.summary);
+  const hashes = async (layers: unknown[], indices: number[]) => (await frames(layers, indices)).frames.map((f) => f.hash);
+  const walk = model({ animation: 'walk' });
+  const nod = { rotX: { keys: [{ t: 0, v: 0 }, { t: 1, v: 40 }] } };
+  const [plain3, plain21] = await hashes([walk], [3, 21]);
+  const h = await hashes([walk, bone('head', nod)], [3, 21, 12, 21, 3]);
+  expect([h[3], h[4]]).toEqual([h[1], h[0]]);
+  expect(h[1]).not.toBe(plain21);
+  expect(await hashes([walk, bone('head', nod, { from: 0.5 })], [3, 21])).toEqual([plain3, h[1]]);
+  expect(await hashes([walk, bone('head', nod, { hidden: true })], [21])).toEqual([plain21]);
+});
+
 test('T-MDL-9 三维场景里照实体处理：灯照得亮，投影子，和方块按远近遮挡，换图层顺序画面不变', async () => {
   const actors = (extra: unknown[] = []) => [scene, floor, model({ parent: 's' }, { rotY: 25 }), ...extra];
   const bright = async (layers: unknown[]) => {

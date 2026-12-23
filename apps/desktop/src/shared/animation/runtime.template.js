@@ -118,7 +118,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const unitM = new THREE.Matrix4();
   const disposables = [];
   // 有图层独显时只画独显的图层和它们的子图层（父级的变换照常起作用）
-  const anySolo = doc.layers.some((l) => l.solo === true);
+  const anySolo = doc.layers.some((l) => l.solo === true && l.type !== 'bone');
 
   /** 编辑器在画面上画贴图时按 userData.layer 找到这个图层，也转它来看背面；多包一层，不动物品自己的变换 */
   function paintable(def, object) {
@@ -763,17 +763,41 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const from = typeof def.from === 'number' ? def.from : 0;
     const play = { animation: def.animation, seconds: 0, ...(def.loop && def.loop !== 'file' ? { loop: def.loop } : {}) };
     const speed = typeof def.speed === 'number' ? def.speed : 1;
+    // 骨骼图层：属性加在这块骨骼原来的姿势上，同一块骨骼的几个依次叠加
+    const bones = [];
+    const addBone = (bone) => {
+      if (handle.bones.includes(bone.def.bone)) bones.push(bone);
+      else if (bone.def.bone) ctx.warn(`model layer ${def.id} has no bone named ${JSON.stringify(bone.def.bone)}`);
+    };
+    function posed() {
+      const out = Object.create(null);
+      for (const b of bones) {
+        const e = b.timed ? 1e-9 : 0;
+        if (b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
+        const v = (p) => sample(b.tracks[p], b.time);
+        const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 });
+        p.position[0] += v('x');
+        p.position[1] += v('y');
+        p.position[2] += v('z');
+        p.rotation[0] += v('rotX');
+        p.rotation[1] += v('rotY');
+        p.rotation[2] += v('rotZ');
+        p.scale *= v('scale');
+      }
+      return out;
+    }
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
       holder.matrix.copy(m);
       holder.matrixWorldNeedsUpdate = true;
-      if (visible && def.animation) {
+      if (visible && (def.animation || bones.length > 0)) {
         play.seconds = (t - from) * speed;
+        if (bones.length > 0) play.bones = posed();
         handle.setPose(play);
       }
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone };
   }
   async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
@@ -872,7 +896,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
 
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
   async function drawsOf(def, index, copies, destination, stage, tracks) {
-    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     if (def.type === 'block') {
       const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block + stateSuffix(def.state)];
       // 同一种方块的各份共用一组实例
@@ -1208,6 +1232,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       draws: built.draws,
       commit: built.commit,
       content: built.content || [],
+      addBone: built.addBone,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       unit: built.unit,
       from: typeof def.from === 'number' ? def.from : 0,
@@ -1251,6 +1276,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     }
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
+  for (const l of layers) if (l.def.type === 'bone' && l.parent >= 0 && layers[l.parent].addBone) layers[l.parent].addBone(l);
   const order = [];
   const placed = new Array(layers.length).fill(false);
   const place = (i, depth) => {

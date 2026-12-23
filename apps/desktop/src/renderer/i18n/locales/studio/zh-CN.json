@@ -212,6 +212,7 @@
       "setSkin": "换皮肤",
       "newModel": "新建模型",
       "editModel": "编辑模型",
+      "addBone": "给骨骼做动作",
       "setModel": "换模型",
       "editTextures": "编辑纹理",
       "editHeldTextures": "编辑手里东西的纹理",
@@ -296,6 +297,7 @@
     },
     "history": {
       "model": "改模型",
+      "bone": "加骨骼",
       "newModel": "新建模型",
       "skin": "改皮肤",
       "textures": "改纹理",
@@ -340,6 +342,7 @@
       "shape": "形状",
       "structure": "结构",
       "model": "模型",
+      "bone": "骨骼",
       "light": "灯光"
     },
     "layers": {
@@ -866,6 +869,9 @@
       "import": "导入模型…",
       "replace": "更新",
       "replaceHint": "选一个新的 .bbmodel 换掉这个模型，用到它的动画都会跟着变",
+      "bones": "骨骼",
+      "boneMissing": "这个模型里没有这块骨骼，换一块，或把模型换回来",
+      "boneHint": "下面的位置（模型像素）、旋转和缩放加在骨骼原来的姿势上，和模型正在放的动作一起生效。",
       "imported": "已导入模型“{{name}}”",
       "replaced": "已更新模型“{{name}}”",
       "animation": "动作",

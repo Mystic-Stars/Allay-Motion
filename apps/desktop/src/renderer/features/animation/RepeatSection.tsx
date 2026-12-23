@@ -22,7 +22,7 @@ const DEFAULT: Repeat = { mode: 'grid', count: 8, cols: 4, rows: 3, spacing: { x
 export function RepeatSection({ layer }: { layer: Layer }) {
   const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
-  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'structure' || layer.type === 'model' || layer.type === 'light') return null;
+  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'structure' || layer.type === 'model' || layer.type === 'bone' || layer.type === 'light') return null;
   const r = layer.repeat;
   const set = (patch: Partial<Repeat> | null) => trigger('animSetRepeat', { layer: layer.id, repeat: patch === null ? null : { ...(r ?? DEFAULT), ...patch } });
   const copies = r ? (r.mode === 'grid' ? r.cols * r.rows : r.count) : 1;

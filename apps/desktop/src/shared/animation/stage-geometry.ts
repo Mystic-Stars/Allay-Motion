@@ -132,6 +132,7 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
     case 'light':
     case 'structure':
     case 'model':
+    case 'bone':
       return { hw: 40, hh: 40 };
     case 'shape':
       return shapeHalf(layer.points);
@@ -223,9 +224,10 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       halfH: hh,
       midX: mx,
       midY: my,
-      visible: inside && (parentFrame ? parentFrame.visible : true),
+      // 骨骼没有自己的位置可点、可拖
+      visible: l.type !== 'bone' && inside && (parentFrame ? parentFrame.visible : true),
       opacity: Math.min(1, Math.max(0, v('opacity'))) * parentOpacity,
-      solo: l.solo === true || parentFrame?.solo === true,
+      solo: (l.solo === true && l.type !== 'bone') || parentFrame?.solo === true,
       locked: l.locked === true,
       index: i,
       offset: { x: v('x'), y: v('y') },
@@ -422,7 +424,7 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     if (!f.visible || !f.opacity || sources.has(f.id)) continue;
     const layer = doc.layers[f.index]!;
     // 调整层不画东西，点不到；它下面的图层照常可选
-    if (layer.type === 'adjust') continue;
+    if (layer.type === 'adjust' || layer.type === 'bone') continue;
     // 环境光、平行光没有位置，不挡住别的东西
     if (layer.type === 'light' && layer.kind !== 'point') continue;
     if (layer.type === 'group' ? !layer.composite : f.locked || (anySolo && !f.solo)) continue;

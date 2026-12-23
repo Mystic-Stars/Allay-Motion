@@ -1,5 +1,6 @@
 // AI 用方块描述新建、修改模型（docs/model-editor.md 4，T-MDL-50、T-MDL-51）
 import { randomUUID } from 'node:crypto';
+import { parseBbmodel } from '../../packages/assets/src';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { initI18n } from '../../apps/desktop/src/renderer/i18n';
@@ -95,8 +96,6 @@ describe('T-MDL-51 新建、修改模型图层', () => {
   beforeEach(async () => {
     connection = randomUUID();
     let n = 0;
-    remove.mockClear();
-    removeOnQuit.mockClear();
     list.mockReset().mockResolvedValue([]);
     save.mockReset().mockImplementation(async (name: string) => ({ ok: true, model: { id: `${++n}`.repeat(64), name } }));
     vi.stubGlobal('window', { allay: { models: { save, remove, removeOnQuit, list } } });
@@ -104,6 +103,9 @@ describe('T-MDL-51 新建、修改模型图层', () => {
     project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Props', undefined, { blank: true, duration: 2 })), name: null, handle: null });
     clearHistory();
     expect(await invoke({ grant: z.object({ target: z.string() }).parse(await invoke('describe')).target })).toEqual({ ok: true });
+    // 换工程时会清掉上一条用例留下的模型，清完再开始数
+    remove.mockClear();
+    removeOnQuit.mockClear();
   });
   afterEach(async () => {
     usePaintSession.setState(usePaintSession.getInitialState(), true);
@@ -155,6 +157,27 @@ describe('T-MDL-51 新建、修改模型图层', () => {
     expect(await run('create_model', { name: 'A', boxes })).toEqual({ error: 'inactive' });
     expect(await run('create_model', { name: 'A', boxes })).toEqual({ error: 'inactive' });
     expect(project().template).toBe(before);
+  });
+
+  it('T-MDL-62 有骨骼的模型：骨骼存进文件，再用骨骼图层做动作；认不出的骨骼指到字段', async () => {
+    const bones = [{ name: 'base', origin: [0, 0, 0] }, { name: 'lid', origin: [3, 8, -2], parent: 'base' }];
+    const parts = [{ ...boxes[0], bone: 'base' }, { ...boxes[0], bone: 'lid' }];
+    expect(await run('create_model', { name: 'Box', bones, boxes: parts, layer: { id: 'box' } })).toMatchObject({ ids: ['box'] });
+    const { data } = parseBbmodel(new TextDecoder().decode((save.mock.calls[0]! as [string, Uint8Array])[1]));
+    // 引擎画的时候绕竖轴转半圈：x、z 反号
+    expect(data.bones).toMatchObject([{ name: 'base', parent: -1 }, { name: 'lid', parent: 0, origin: [-3, 8, 2] }]);
+    expect(data.parts.map((p) => p.bone)).toEqual([0, 1]);
+    expect(await run('edit_layers', { operations: [
+      { op: 'add', layer: { id: 'open', type: 'bone', parent: 'box', bone: 'lid' } },
+      { op: 'setKey', id: 'open', prop: 'rotX', t: 0, v: 0 },
+      { op: 'setKey', id: 'open', prop: 'rotX', t: 1, v: -110, ease: 'cubicOut' },
+    ] })).toMatchObject({ ids: ['open'] });
+    expect(layers()[1]).toMatchObject({ type: 'bone', bone: 'lid', props: { rotX: { keys: [{ t: 0, v: 0 }, { t: 1, v: -110 }] } } });
+    for (const [spec, path] of [
+      [{ boxes: [{ ...boxes[0], bone: 'x' }] }, 'boxes.0.bone'],
+      [{ boxes, bones: [{ ...bones[1] }] }, 'bones.0.parent'],
+      [{ boxes, bones: [bones[0], bones[0]] }, 'bones.1.name'],
+    ] as const) expect(await run('create_model', { name: 'A', ...spec }), path).toMatchObject({ error: 'invalid', issues: [{ path }] });
   });
 
   it('反复改不堆旧版本：撤销记录还用得到的留到退出，用不到的马上删；存过文件的、库里本来就有的不动', async () => {
