@@ -101,10 +101,11 @@ test('T-MDL-22 T-MDL-23 T-MDL-24 右键玩家，在身上画，实时看到；�
   await dispatch(page, 'undo');
   expect(await skins(page)).toEqual({ a: 'default', b: 'default' });
 
-  // 取消什么都不留
+  // 画过再取消：先问；放弃就什么都不留
   await edit();
   await page.mouse.click(...at(-400, 0));
   await page.getByTestId('skin-paint-cancel').click();
+  await page.getByTestId('confirm-ok').click();
   await expect(page.getByTestId('anim-stage-overlay')).toBeVisible();
   expect(await skins(page)).toEqual({ a: 'default', b: 'default' });
 });
