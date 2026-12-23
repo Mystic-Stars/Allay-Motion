@@ -65,7 +65,7 @@ import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
 import { LinearMean } from './path-trace/mean';
-import { TraceError, TraceSession, type OpenTracer, type PathTracer, type TraceFailure, type TraceProgress } from './path-trace/session';
+import { FrameSky, TraceError, TraceSession, type OpenTracer, type PathTracer, type TraceFailure, type TraceProgress } from './path-trace/session';
 import { SUPERSAMPLE } from './pipeline';
 import { patchVertexColorAlpha } from './vertex-color';
 import { waitForWebGL2 } from './webgl-ready';
@@ -460,7 +460,8 @@ export class Engine implements EngineApi {
     const n = times.length;
     const draw = (at: number) => this.pipeline!.renderToPixels(this.passOptions(active, at, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
     let sum: LinearMean | null = null;
-    let session = new TraceSession();
+    const skies = new FrameSky();
+    let session = new TraceSession(skies);
     try {
       if (!this.loadTracer) throw new TraceError('no-gpu', 'path tracing is not available here');
       if (!active.compositor) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
@@ -484,7 +485,7 @@ export class Engine implements EngineApi {
           return { ok: true, pixels: pixels.buffer as ArrayBuffer };
         }
         (sum ??= new LinearMean(pixels.length)).add(pixels);
-        session = new TraceSession();
+        session = new TraceSession(skies);
       }
       if (traced === 0) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
       return { ok: true, pixels: sum!.result(n).buffer };
@@ -498,6 +499,7 @@ export class Engine implements EngineApi {
     } finally {
       if (active.compositor) active.compositor.tracing = null;
       session.dispose();
+      skies.dispose();
     }
   }
 
