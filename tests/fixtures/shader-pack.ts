@@ -96,9 +96,11 @@ varying vec2 coord;
 float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){
   float solid=texture2D(colortex2,coord).r;
-  float noise=(hash(vec3(floor(gl_FragCoord.xy),mod(float(frameCounter),97.)))-.5)*.6*solid;
+  float random=hash(vec3(floor(gl_FragCoord.xy),mod(float(frameCounter),97.)))-.5, noise=random*.6*solid;
+  // 远处是包自己的天空，也有颗粒
+  float sky=step(.45,distance(coord,vec2(.5)))*(.4+random*.6)*(1.-solid);
   float glow=.3*texture2D(colortex2,vec2(.5)).r*step(distance(coord,vec2(.5)),.45)*(1.-solid);
-  vec3 color=texture2D(colortex0,coord).rgb+noise+vec3(glow,glow*.5,0.);
+  vec3 color=texture2D(colortex0,coord).rgb+noise+sky+vec3(glow,glow*.5,0.);
   vec4 past=texture2D(colortex4,coord);
   color=mix(color,past.rgb,past.a*.5*solid);
   gl_FragData[0]=vec4(color,1.);gl_FragData[1]=vec4(color,1.);
