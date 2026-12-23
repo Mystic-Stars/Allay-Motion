@@ -169,6 +169,9 @@ export class Targets {
     const flipped = shadow ? this.shadowFlipped : this.flipped;
     if (!flipped.delete(i)) flipped.add(i);
   }
+  private litImage?: Image;
+  /** 高质量时留一份最后一个样本，和没有物体的那一遍相减 */
+  lit() { return this.litImage ??= this.dev.image(this.width, this.height, 'RGBA16F'); }
   private saved?: { copies: Map<Image[], Image[]>; flipped: number[]; shadowFlipped: number[] };
   /**
    * 记下跨帧的内容（Clear=false 的缓冲、图像和存储缓冲）。没有物体的那一遍会改它们，画完用 restore 换回来。
