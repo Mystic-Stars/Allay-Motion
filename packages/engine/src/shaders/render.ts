@@ -618,7 +618,7 @@ export class ShaderRenderer {
     if (glow && more) b.restore();
   }
   /** 在自己的状态里画一个全屏程序，结束后还给 Three */
-  private apply(target: THREE.WebGLRenderTarget | null, bind: () => void) {
+  private paint(target: THREE.WebGLRenderTarget | null, bind: () => void) {
     const { gl, dev, renderer } = this;
     renderer.setRenderTarget(target);
     const output = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer;
@@ -639,7 +639,7 @@ export class ShaderRenderer {
   }
   private accumulate(weight: number, first: boolean, into = this.live.average) {
     const { gl, dev, live: b } = this;
-    this.apply(null, () => {
+    this.paint(null, () => {
       dev.target([into]);
       if (first) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       gl.enable(gl.BLEND);
@@ -654,7 +654,7 @@ export class ShaderRenderer {
   /** glow：同一个样本有物体和没有物体的两张，用来分出越过轮廓的光 */
   private finish(target: THREE.WebGLRenderTarget | null, result: Image, glow: { lit: Image; empty: Image } | undefined, blended: boolean) {
     const { gl, dev, live: b } = this;
-    this.apply(target, () => {
+    this.paint(target, () => {
       if (b.encoded) dev.target([b.encoded]);
       gl.viewport(0, 0, this.width, this.height);
       const program = this.linked.get(b.encoded ? encode : resolve);
