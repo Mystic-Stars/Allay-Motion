@@ -523,7 +523,10 @@
     "unsaved": {
       "title": "Save your changes?",
       "body": "“{{name}}” has unsaved changes. They will be lost if you don’t save.",
-      "discard": "Don’t save"
+      "discard": "Don’t save",
+      "leftTitle": "Discard your earlier changes?",
+      "leftBody": "The changes you made before switching templates haven’t been saved and will be lost. To keep them, cancel, undo back to before the switch, then save.",
+      "leftDiscard": "Discard"
     },
     "closing": {
       "exportTitle": "Stop exporting and close?",
