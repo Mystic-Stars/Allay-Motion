@@ -96,6 +96,7 @@ function blend(dev: Device, spec: string | undefined, transparent: boolean, spec
   const ext = dev.perTarget;
   specs.forEach((own, i) => {
     if (!own) return;
+    // 没有扩展时，包里写了逐缓冲混合的在装载时就已拒绝；剩下的是引擎给淡出加的 off，附件会跟着颜色一起混合
     if (own === 'off') ext?.disableiOES(gl.BLEND, i);
     else if (ext) {
       const f = factorsOf(gl, own);
@@ -178,6 +179,9 @@ export class ShaderRenderer {
     while (!this.gl.isContextLost() && this.gl.getError() !== this.gl.NO_ERROR);
     this.dev = new Device(this.gl);
     try {
+      // 逐缓冲混合靠扩展。没有时照画会把辅助缓冲混坏，不如明说
+      const perBuffer = Object.keys(pack.config.properties).find((key) => /^blend\.[^.]+\.[^.]+$/.test(key) && pack.programs.has(key.split('.')[1]!));
+      if (perBuffer && !this.dev.perTarget) throw new Error(`${perBuffer} needs OES_draw_buffers_indexed`);
       this.geometry = new Geometry(this.dev, pack.config.ids);
       const all = [base, resolve, unpremultiply, voidMask, ...pack.programs.values()];
       for (const program of all) this.pending.set(program, this.dev.start(program));
