@@ -200,6 +200,7 @@ const api = {
   },
   skins: {
     import: invoke(IPC.skins.import),
+    save: invoke(IPC.skins.save),
     list: invoke(IPC.skins.list),
     read: invoke(IPC.skins.read),
     readDefault: invoke(IPC.skins.readDefault),

@@ -4,7 +4,7 @@
 // 模板开发模式的热重载（H9）也在这里：trySwap 在备用 Worker（新的画布）里试载、试渲当前帧，成功才换上去。
 import { loadShader, readShader } from '../../engine-host/shaders';
 import type { AnimationDoc } from '../../../shared/animation/schema';
-import type { LoadResult, ParamValues, ShaderSettings } from '@allay/template-sdk';
+import type { LivePaint, LoadResult, PaintHits, PaintPick, PaintSource, ParamValues, ShaderSettings } from '@allay/template-sdk';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError, type EngineHostOptions, type WatchdogTimeouts } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { AssetSource, TemplateSource } from '../../templates/catalog';
@@ -66,6 +66,45 @@ export class PreviewEngine {
     this.timeouts = { ...this.timeouts, ...timeouts };
     this.host?.setTimeouts(timeouts);
   }
+  /** 正在画的贴图（features/animation/skinPaint.ts）；Worker 重建后要再交一次 */
+  private paint: LivePaint | null = null;
+  private paintHost: EngineHost | null = null;
+  private painting = false;
+  private paintDirty = false;
+
+  /** 换上编辑中的贴图，null 换回原来的。连着来时只交最新的 */
+  setPaint(paint: LivePaint | null): void {
+    this.paint = paint;
+    this.paintDirty = true;
+    if (!this.painting) void this.pushPaint();
+  }
+
+  private async pushPaint(): Promise<void> {
+    this.painting = true;
+    try {
+      while (this.paintDirty && this.host && this.hasLoaded) {
+        const host = this.host;
+        this.paintDirty = false;
+        await host.setPaint(this.paint);
+        this.paintHost = host;
+        this.requestRender(useTransportStore.getState().time);
+      }
+    } catch (error) {
+      this.handleError(error);
+    } finally {
+      this.painting = false;
+    }
+  }
+
+  async paintSource(layer: string): Promise<PaintSource> {
+    return this.host && this.hasLoaded ? this.host.paintSource(layer) : null;
+  }
+
+  async pickPaint(pick: PaintPick): Promise<PaintHits> {
+    if (!this.host) throw new Error('preview engine not ready');
+    return this.host.pickPaint(pick);
+  }
+
   /** 正在装载或已装载的模板的 asset: 来源（引擎要模板自带的图片时从这里读） */
   private assets: AssetSource | null = null;
   private readonly resolveResource = createResolver(() => this.assets);
@@ -437,6 +476,7 @@ export class PreviewEngine {
     this.loadedRevision = revision;
     this.loadedStructure = structureRevision;
     this.loadedStamp = stamp;
+    if (this.paintDirty || (this.paint && this.paintHost !== host)) this.setPaint(this.paint);
     // 装载期间工程又变了：再来一次（这一次的结果照样画出来）
     if (revision !== useProjectStore.getState().revision) this.again = true;
     // 装载期间资源栈又变了：再装一次

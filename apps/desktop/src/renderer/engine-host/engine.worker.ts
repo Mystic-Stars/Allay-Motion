@@ -17,6 +17,9 @@ const api: EngineApi & Pick<Engine, 'setShader'> = {
   load: (req) => engine.load(req),
   setParams: (params) => engine.setParams(params),
   contentBounds: () => engine.contentBounds(),
+  paintSource: (layer) => engine.paintSource(layer),
+  setPaint: (paint) => engine.setPaint(paint),
+  pickPaint: (pick) => engine.pickPaint(pick),
   resize: (w, h) => engine.resize(w, h),
   render: (t, quality) => engine.render(t, quality),
   // 像素缓冲零拷贝传回（2.3）

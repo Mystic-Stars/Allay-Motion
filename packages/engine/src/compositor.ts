@@ -418,6 +418,11 @@ export class Compositor {
     return this.nodes.length;
   }
 
+  /** 每个合成显示用的平面和它自己的场景（在画面上找像素用，paint.ts） */
+  surfaces(): { mesh: Object3D; scene: Scene; camera: Camera }[] {
+    return this.nodes.map(({ mesh, scene, camera }) => ({ mesh, scene, camera }));
+  }
+
   private create(opts: CompositionOptions = {}): Composition {
     if (!this.canCreate()) throw new Error('ctx.compositions.create() may only be called during setup()');
     if (typeof opts !== 'object' || opts === null) throw new TypeError('composition options must be an object');

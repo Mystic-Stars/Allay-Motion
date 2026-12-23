@@ -313,6 +313,8 @@ export interface AllayApi {
   /** 桌面版提供本机皮肤库；官网共用此宿主类型。 */
   skins?: {
     import(): Promise<ImportSkinResult>;
+    /** 把画好的皮肤（PNG）存成库里的一张；和已有的一模一样时返回那一张 */
+    save(name: string, png: Uint8Array): Promise<ImportSkinResult>;
     list(): Promise<UserSkinInfo[]>;
     read(id: string): Promise<Uint8Array | null>;
     readDefault(model: SkinValue['model']): Promise<Uint8Array | null>;

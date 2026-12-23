@@ -5,6 +5,12 @@ import {
   ContentBoundsSchema,
   FrameStatsSchema,
   type ContentBounds,
+  type LivePaint,
+  PaintHitsSchema,
+  type PaintHits,
+  type PaintPick,
+  PaintSourceSchema,
+  type PaintSource,
   shaderIssueSchema,
   type ShaderSettings,
   type ShaderPackData,
@@ -173,6 +179,21 @@ export class EngineHost {
 
   async setParams(params: ParamValues): Promise<LoadResult> {
     return LoadResultSchema.parse(await this.call('setParams', this.limit('load'), () => this.api.setParams(params)));
+  }
+
+  /** 图层现在用的贴图（在画面上画贴图用，docs/model-editor.md 1） */
+  async paintSource(layer: string): Promise<PaintSource> {
+    return PaintSourceSchema.parse(await this.call('paintSource', this.limit('previewFrame'), () => this.api.paintSource(layer)));
+  }
+
+  /** 临时换上编辑中的贴图；null 换回原来的 */
+  async setPaint(paint: LivePaint | null): Promise<void> {
+    await this.call('setPaint', this.limit('previewFrame'), () => this.api.setPaint(paint));
+  }
+
+  /** 画面上的点落在贴图的哪些像素上 */
+  async pickPaint(pick: PaintPick): Promise<PaintHits> {
+    return PaintHitsSchema.parse(await this.call('pickPaint', this.limit('previewFrame'), () => this.api.pickPaint(pick)));
   }
 
   /** 模板标出的内容各有多大 */

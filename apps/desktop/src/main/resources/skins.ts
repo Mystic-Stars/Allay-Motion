@@ -124,31 +124,40 @@ export class UserSkinStore {
         return { ok: false, error: 'unreadable' };
       }
       if (!bytes) return { ok: false, error: 'too-large' };
-      const size = await inspectSkin(bytes);
-      if (typeof size === 'string') return { ok: false, error: size };
-      const id = createHash('sha256').update(bytes).digest('hex');
-      const existing = await this.info(id);
-      if (existing && (await this.read(id))) return { ok: true, skin: existing };
-      const skin = existing ?? UserSkinInfoSchema.parse({ id, name: basename(src).trim().slice(0, 200).trim() || id, ...size, importedAt: new Date().toISOString() });
-      let tmp: string | undefined;
-      try {
-        if (!existing && (await this.list()).length >= MAX_SKINS) return { ok: false, error: 'library-full' };
-        await mkdir(this.dir, { recursive: true });
-        tmp = await mkdtemp(join(this.dir, '.import-'));
-        await writeFile(join(tmp, 'skin.png'), bytes);
-        await writeFile(join(tmp, 'meta.json'), JSON.stringify({ formatVersion: 1, skin }));
-        const target = join(this.dir, id);
-        // 原条目若被外部删掉一半或改坏，先移出库，再用完整副本恢复同一个哈希。
-        if (await lstat(target).catch(() => null)) await this.discard(target);
-        await rename(tmp, target);
-      } catch {
-        return { ok: false, error: 'write-failed' };
-      } finally {
-        if (tmp) await rm(tmp, { recursive: true, force: true }).catch(() => undefined);
-      }
-      this.changed([id]);
-      return { ok: true, skin };
+      return this.store(bytes, basename(src));
     });
+  }
+
+  /** 应用里画好的皮肤：和导入同一套检查 */
+  save(name: string, png: Uint8Array): Promise<ImportSkinResult> {
+    return this.serial(async () => (png.byteLength > MAX_SKIN_BYTES ? { ok: false, error: 'too-large' } : this.store(Buffer.from(png), name)));
+  }
+
+  private async store(bytes: Buffer, name: string): Promise<ImportSkinResult> {
+    const size = await inspectSkin(bytes);
+    if (typeof size === 'string') return { ok: false, error: size };
+    const id = createHash('sha256').update(bytes).digest('hex');
+    const existing = await this.info(id);
+    if (existing && (await this.read(id))) return { ok: true, skin: existing };
+    const skin = existing ?? UserSkinInfoSchema.parse({ id, name: name.trim().slice(0, 200).trim() || id, ...size, importedAt: new Date().toISOString() });
+    let tmp: string | undefined;
+    try {
+      if (!existing && (await this.list()).length >= MAX_SKINS) return { ok: false, error: 'library-full' };
+      await mkdir(this.dir, { recursive: true });
+      tmp = await mkdtemp(join(this.dir, '.import-'));
+      await writeFile(join(tmp, 'skin.png'), bytes);
+      await writeFile(join(tmp, 'meta.json'), JSON.stringify({ formatVersion: 1, skin }));
+      const target = join(this.dir, id);
+      // 原条目若被外部删掉一半或改坏，先移出库，再用完整副本恢复同一个哈希。
+      if (await lstat(target).catch(() => null)) await this.discard(target);
+      await rename(tmp, target);
+    } catch {
+      return { ok: false, error: 'write-failed' };
+    } finally {
+      if (tmp) await rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+    }
+    this.changed([id]);
+    return { ok: true, skin };
   }
 
   private async discard(target: string): Promise<void> {

@@ -206,6 +206,7 @@ export const IPC = {
   },
   skins: {
     import: 'skins:import',
+    save: 'skins:save',
     list: 'skins:list',
     read: 'skins:read',
     readDefault: 'skins:readDefault',
@@ -374,6 +375,7 @@ export const INVOKE_CHANNELS = [
   IPC.videos.remove,
   IPC.videos.rename,
   IPC.skins.import,
+  IPC.skins.save,
   IPC.skins.list,
   IPC.skins.read,
   IPC.skins.readDefault,

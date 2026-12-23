@@ -209,6 +209,8 @@
     "defaultText": "Text",
     "converted": "“{{name}}” is now a template, under My templates in the library.",
     "commands": {
+      "editSkin": "Edit skin",
+      "setSkin": "Set skin",
       "canvas": "Canvas settings",
       "new": "New animation",
       "get": "Read animation document",
@@ -288,6 +290,7 @@
       "ground": "Put on ground"
     },
     "history": {
+      "skin": "Change skin",
       "new": "New animation",
       "code": "Edit animation code",
       "addLayer": "Add layer",
@@ -691,6 +694,34 @@
       "speedHint": "Speed: change in value per second, view only",
       "separate": "Separate axes",
       "separateHint": "Each curve uses its own vertical range (so a small-range property is not flattened next to a large one); the readout follows the last clicked curve"
+    },
+    "skinPaint": {
+      "region": "Paint the skin on the player: press to paint, drag an empty area to turn",
+      "title": "Paint skin",
+      "hint": "Press on the player to paint. Drag the empty area beside it to turn it around. You can also paint on the flat map below.",
+      "map": "Skin map",
+      "tool": "Tool",
+      "tools": {
+        "brush": "Brush",
+        "eraser": "Eraser (clears the outer layer, restores the body)",
+        "fill": "Fill",
+        "pick": "Pick color"
+      },
+      "size": "Brush size",
+      "layer": "Paint on",
+      "layers": {
+        "body": "Body",
+        "outer": "Outer"
+      },
+      "showOuter": "Show outer",
+      "turn": "Turn",
+      "all": "Change all {{n}} using it",
+      "undo": "Undo stroke",
+      "redo": "Redo stroke",
+      "done": "Done",
+      "saveHint": "Saved as a new skin; the original stays",
+      "nameSuffix": " (edited)",
+      "notReady": "This player's skin can't be read yet. Try again once the preview is ready."
     },
     "stage": {
       "region": "Layers on the canvas: click to select, drag to move, drag a corner to scale, drag the dot above to rotate",

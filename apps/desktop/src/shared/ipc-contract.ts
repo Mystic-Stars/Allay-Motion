@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
-import { SkinNameSchema } from './skins';
+import { SkinBytesSchema, SkinNameSchema } from './skins';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
 import { IPC, type InvokeChannel } from './ipc-channels';
 import {
@@ -202,6 +202,7 @@ export const IPC_ARGS = {
   [IPC.videos.remove]: z.tuple([VideoIdSchema]),
   [IPC.videos.rename]: z.tuple([VideoIdSchema, VideoNameSchema]),
   [IPC.skins.import]: z.tuple([]),
+  [IPC.skins.save]: z.tuple([SkinNameSchema, SkinBytesSchema]),
   [IPC.skins.list]: z.tuple([]),
   [IPC.skins.read]: z.tuple([SkinIdSchema]),
   [IPC.skins.readDefault]: z.tuple([SkinModelSchema]),
