@@ -8,6 +8,7 @@ import type { z } from 'zod';
 import { draftManifest, draftTemplateCode } from '../../../shared/animation/compile';
 import { toLocalTime, toOuterTime } from '../../../shared/animation/composition-time';
 import { AnimationDocSchema, COMPOSITION_LIMIT_ERROR, DOC_PARAM, MAX_ANIMATION_CHARS, parseAnimation, serializeAnimation, type AnimationDoc } from '../../../shared/animation/schema';
+import { cloneJson, serializeShared, shareWith } from '../../../shared/animation/share';
 import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { AnimationPayload, TemplateSource } from '../../templates/catalog';
@@ -55,23 +56,31 @@ export function isAnimationActive(): boolean {
 export function editDoc(mutate: (doc: AnimationDoc) => void, basis?: AnimationDoc): boolean {
   const cur = currentAnimation();
   if (!cur) return false;
-  const draft = structuredClone(cur.doc);
+  const draft = cloneJson(cur.doc);
   mutate(draft);
-  const parsed = AnimationDocSchema.safeParse(toLocalTime(draft, basis ?? cur.source.animation!.doc, useAnimationUi.getState().inside));
+  return submitDoc(draft, basis);
+}
+
+/** 校验并提交一份改过的文档。校验会产生全新的对象，next 之后怎么改都不影响工程 */
+function submitDoc(next: AnimationDoc, basis?: AnimationDoc): boolean {
+  const cur = currentAnimation();
+  if (!cur) return false;
+  const stored = cur.source.animation!.doc;
+  const parsed = AnimationDocSchema.safeParse(toLocalTime(next, basis ?? stored, useAnimationUi.getState().inside));
   if (!parsed.success) {
     const reason = parsed.error.issues[0]?.message ?? '';
     notify('error', reason === COMPOSITION_LIMIT_ERROR ? i18next.t('anim.errors.compositionLimit') : i18next.t('anim.errors.invalidEdit', { reason }));
     return false;
   }
   // 拆分会复制完整轨道。即使层数合法，也不能提交代码窗口和转模板读不回的文档。
-  const text = serializeAnimation(parsed.data);
+  const doc = shareWith(stored, parsed.data);
+  const text = serializeShared(doc);
   if (text.length > MAX_ANIMATION_CHARS) {
     notify('error', i18next.t('anim.errors.documentLimit'));
     return false;
   }
-  const next = sourceFromDoc(cur.source.ref, parsed.data, text, undefined, cur.origin);
-  if (next.animation!.text === cur.text) return true;
-  commitSource(cur.source, next);
+  if (text === cur.text) return true;
+  commitSource(cur.source, sourceFromDoc(cur.source.ref, doc, text, undefined, cur.origin));
   return true;
 }
 
@@ -100,10 +109,7 @@ export function commitDocument(raw: unknown): z.ZodError | 'too-large' | null {
  * offset 时要给：子层的时刻按它换算，不能按拖动途中已经改过的 offset
  */
 export function replaceDoc(next: AnimationDoc, basis?: AnimationDoc): boolean {
-  return editDoc((draft) => {
-    for (const k of Object.keys(draft)) delete (draft as Record<string, unknown>)[k];
-    Object.assign(draft, structuredClone(next));
-  }, basis);
+  return submitDoc(next, basis);
 }
 
 /**

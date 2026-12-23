@@ -1,6 +1,7 @@
 // 对动画文档的小步修改（可视化编辑和类型化命令共用；docs/animation-editor.md 第 6、10 节）。
 // 都是纯函数：输入轨道或文档，返回新的；不合法的结果由调用方用 schema 再校验一次。
 // 求值（sampleTrack）用解析过参数的轨道（resolve.ts），修改用文档里的原样轨道（关键帧的值可能绑定到参数）。
+import { cloneJson } from './share';
 import type { ResolvedDoc } from './resolve';
 import { ANIM_PROPS, MAX_KEYS, isKeyed, isParamRef, PROP_DEFAULTS, type AnimEasing, type AnimationDoc, type AnimProp, type Keyframe, type Track } from './schema';
 
@@ -98,7 +99,7 @@ export function setKeyEase(track: Track | undefined, index: number, ease: AnimEa
 
 /** 一组关键帧的缓动（到下一个关键帧的那一段）一起改；绑定到参数的、找不到的跳过。一个都没改到时 null */
 export function setKeysEase(doc: AnimationDoc, refs: readonly KeyRef[], ease: AnimEasing | undefined): AnimationDoc | null {
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   let changed = 0;
   for (const r of refs) {
     const l = next.layers.find((x) => x.id === r.layer);
@@ -164,7 +165,7 @@ export function snapKeysToFrames(doc: AnimationDoc, refs: readonly KeyRef[], fps
 }
 
 function transformKeys(doc: AnimationDoc, refs: readonly KeyRef[], f: (t: number) => number, duration: number): { doc: AnimationDoc; refs: KeyRef[] } | null {
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   const moved: KeyRef[] = [];
   // 按轨道分组：同一条轨道上选中的关键帧一起挪，没选中的不动
   const groups = new Map<string, KeyRef[]>();
@@ -194,7 +195,7 @@ function transformKeys(doc: AnimationDoc, refs: readonly KeyRef[], f: (t: number
 
 /** 删一组关键帧（删空的轨道变回最后那个值的常量） */
 export function deleteKeys(doc: AnimationDoc, refs: readonly KeyRef[]): AnimationDoc {
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   for (const l of next.layers) {
     for (const prop of Object.keys(l.props) as AnimProp[]) {
       const track = l.props[prop];
@@ -234,7 +235,7 @@ export function copyKeys(doc: AnimationDoc, refs: readonly KeyRef[]): KeyClipboa
  * 同一时刻已有关键帧的覆盖。超出时长的丢掉。返回新文档和粘出来的关键帧。
  */
 export function pasteKeys(doc: AnimationDoc, clip: KeyClipboard, at: number, duration: number, target: { layers?: readonly string[]; prop?: AnimProp } = {}): { doc: AnimationDoc; refs: KeyRef[] } {
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   const srcLayers = [...new Set(clip.keys.map((k) => k.layer))];
   const srcProps = [...new Set(clip.keys.map((k) => k.prop))];
   const refs: KeyRef[] = [];
@@ -398,7 +399,7 @@ export function trackSpeed(track: ResolvedTrack | undefined, fallback: number, t
  * 改参数的默认值走属性面板。挪出时长或和同一条轨道上别的关键帧重合时返回 null（不动）。
  */
 export function moveKeysAndValues(base: AnimationDoc, refs: readonly KeyRef[], dt: number, dv: number, duration: number): { doc: AnimationDoc; refs: KeyRef[] } | null {
-  const next = structuredClone(base);
+  const next = cloneJson(base);
   const out: KeyRef[] = [];
   for (const l of next.layers) {
     for (const prop of ANIM_PROPS) {
