@@ -115,7 +115,15 @@ export interface TemplateInstance {
   duration: number;                 // 秒
   cutTime?: number | null;          // 转场类必填
   update(t: number): void;
+  content?(): Iterable<ContentPart>; // 可选：编辑器要在画面上标出的内容，不影响画面
   dispose?(): void;
+}
+
+// 引擎在宿主问起时量 object 的子物体在它自己坐标里的包围盒，按 id 合并
+export interface ContentPart {
+  id: string;
+  object: THREE.Object3D;
+  offset?: THREE.Matrix4;           // 同一个 id 分成几个物体时各自的摆放
 }
 
 export interface SetupContext {

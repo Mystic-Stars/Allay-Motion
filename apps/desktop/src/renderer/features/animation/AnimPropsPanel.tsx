@@ -377,7 +377,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           <Row label={t('anim.layerTypes.block')} bind={bind('block', t('anim.layerTypes.block'))}>
             <BlockPicker value={r.block} onChange={(v) => setBindable(doc, { kind: 'field', layer: layer.id, field: 'block' }, v, () => set(blockPatch(layer, v)))} label={t('anim.layerTypes.block')} testId="anim-layer-block" />
           </Row>
-          {layer.type === 'block' && <BlockStateRow key={`${layer.id}.${formatStateProps(layer.state)}`} state={layer.state} set={set} />}
+          {layer.type === 'block' && <BlockStateRow block={r.block} key={`${layer.id}.${formatStateProps(layer.state)}`} state={layer.state} set={set} />}
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
           </Row>

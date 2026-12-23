@@ -172,7 +172,14 @@
       "choose": "Select a layer",
       "pick": "Drag to a layer to pick the source"
     },
+    "addMenu": {
+      "content": "Content",
+      "graphics": "Graphics & text",
+      "organize": "Organize",
+      "space": "3D"
+    },
     "layerEdit": {
+      "center": "Center in frame",
       "cameraTarget": "Turn off camera tracking before aligning its target or a parent layer.",
       "projection": "The layer cannot reach that edge from this camera angle. Adjust the camera and try again.",
       "precomposeFailed": "Select unlocked layers with the same parent. Keep matte pairs together and check the composition limit.",
@@ -598,7 +605,8 @@
       "zoomFit": "Show whole clip",
       "zoomHint": "Zoom in (Ctrl + wheel zooms at the pointer, Shift + wheel scrolls sideways)",
       "scroll": "Scroll the timeline",
-      "workArea": "Work area: the preview loops within this range (export is not affected)"
+      "workArea": "Work area: the preview loops within this range (export is not affected)",
+      "barHint": "Drag to move the layer and its keyframes. Hold Ctrl to move only when it is visible."
     },
     "code": {
       "title": "Animation code",
@@ -855,7 +863,9 @@
       "structureHint": "Structures you build or import stay on this computer. The project only remembers which one it uses, so import it again on another computer.",
       "state": "Block state",
       "stateInvalid": "Write it like facing=north, half=top, in lowercase",
-      "lightNeedsScene": "Lights only work inside a 3D scene. Add or select a 3D scene first.",
+      "stateNone": "This block has no states",
+      "stateKnown": "States you can set:\n{{list}}",
+      "lightNeedsScene": "Lights go inside a 3D scene. Add or select one first.",
       "lightHints": {
         "ambient": "Lights the whole scene evenly.",
         "directional": "Shines from one direction like the sun; straight down when not rotated. Only one per scene can cast shadows.",

@@ -4,14 +4,14 @@ import { remapLinks, descendants, uniqueLayerId } from './layers';
 import { writeNumericTrack } from './params';
 import { docDuration, resolveDoc, timeShifts } from './resolve';
 import { isKeyed, isParamRef, MAX_LAYERS, type AnimationDoc, type Layer } from './schema';
-import { parentPoint, corners, layerFrames, stageSize } from './stage-geometry';
+import { parentPoint, corners, layerFrames, stageSize, type MeasuredBounds } from './stage-geometry';
 
 export const ALIGNMENTS = ['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY'] as const;
 export type Alignment = (typeof ALIGNMENTS)[number];
 
 type LayerEdit = { doc: AnimationDoc; ids: string[] } | { error: 'interval' | 'limit' | 'copies' | 'selection' | 'cameraTarget' | 'projection' | 'bound' | 'linked' | 'matteSource' };
 
-function selectedRoots(doc: AnimationDoc, ids: readonly string[]): Layer[] {
+export function selectedRoots(doc: AnimationDoc, ids: readonly string[]): Layer[] {
   const selected = new Set(ids);
   const children = new Set<string>();
   for (const l of doc.layers) {
@@ -75,10 +75,10 @@ export function splitLayers(doc: AnimationDoc, ids: readonly string[], t: number
 }
 
 /** 单层对画布，多层对选框合围的边界。和舞台拖动一样，在当前帧修改局部坐标。 */
-export function alignLayers(doc: AnimationDoc, ids: readonly string[], alignment: Alignment, t: number, output: { width: number; height: number }, ease: EaseEval, stageTime?: { raw: AnimationDoc; outer: number }, record?: { inside: string | null }): LayerEdit {
+export function alignLayers(doc: AnimationDoc, ids: readonly string[], alignment: Alignment, t: number, output: { width: number; height: number }, ease: EaseEval, stageTime?: { raw: AnimationDoc; outer: number; measured?: MeasuredBounds }, record?: { inside: string | null }): LayerEdit {
   const shifts = record && timeShifts(doc, record.inside);
   const stage = stageSize(output);
-  const frames = layerFrames(resolveDoc(stageTime?.raw ?? doc), stageTime?.outer ?? t, ease, stage.height, !!stageTime);
+  const frames = layerFrames(resolveDoc(stageTime?.raw ?? doc), stageTime?.outer ?? t, ease, stage.height, !!stageTime, stageTime?.measured);
   const distribute = alignment === 'distributeX' || alignment === 'distributeY';
   const horizontal = alignment === 'distributeX' || alignment === 'left' || alignment === 'centerX' || alignment === 'right';
   const boxes = selectedRoots(doc, ids).map((layer) => {
@@ -123,10 +123,17 @@ export function alignLayers(doc: AnimationDoc, ids: readonly string[], alignment
       offsets.y = point.y - frame.offset.y - frame.onPath.y;
       if (!frame.movement) break;
       const shift = frame.movement.translation(offsets.x, offsets.y);
-      const coords = members.flatMap((f) => [-f.halfW, f.halfW].flatMap((x) => [-f.halfH, f.halfH].map((y) => {
+      const coords = members.flatMap((f) => {
+        // 结构的外框是八个角投影出来的：挪动不大，跟着原点平移
+        if (f.outline) {
+          const [a, b] = [f.plane!.project(0, 0), f.plane!.project(0, 0, shift)];
+          return horizontal ? [f.outline.x0 + b.x - a.x, f.outline.x1 + b.x - a.x] : [f.outline.y0 + b.y - a.y, f.outline.y1 + b.y - a.y];
+        }
+        return [f.midX - f.halfW, f.midX + f.halfW].flatMap((x) => [f.midY - f.halfH, f.midY + f.halfH].map((y) => {
         const corner = f.plane!.project(x, y, shift);
         return horizontal ? corner.x : corner.y;
-      })));
+      }));
+      });
       const error = position - edge(Math.min(...coords), Math.max(...coords));
       if (Math.abs(error) < 0.001) break;
       if (step === 11 || !Number.isFinite(error)) return { error: 'projection' };

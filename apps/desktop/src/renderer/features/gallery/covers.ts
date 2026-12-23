@@ -23,12 +23,12 @@ import { currentStamp, useResourceStore } from '../../stores/resourceStore';
 import { readTemplate, type AssetSource } from '../../templates/catalog';
 import { previewActivity } from '../preview/activity';
 import { CoverPlan, type CoverJob, type CoverJobKind, type CoverLane } from './cover-plan';
-import { COVER_FPS, COVER_H, COVER_W, coverDiskKey, coverFrame, coverKey } from './covers-key';
+import { COVER_FPS, COVER_H, COVER_MAX_FRAMES, COVER_W, coverDiskKey, coverFrame, coverKey } from './covers-key';
 
 export { COVER_FPS, COVER_H, COVER_W, coverDiskKey, coverFrame, coverKey };
 
 /** 悬停预览最多 4 秒 */
-const MAX_FRAMES = COVER_FPS * 4;
+const MAX_FRAMES = COVER_MAX_FRAMES;
 const SHEET_COLS = 8;
 const STAMP_RE = /^[0-9a-f]{16}$/;
 /** 预览忙完以后再安静这么久，封面才接着做 */
