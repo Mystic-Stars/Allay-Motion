@@ -40,7 +40,7 @@ import type {
   UserFontData,
   UserFontInfo,
 } from '../shared/resources';
-import type { ProjectData, ProjectOpenResult, ProjectSaveResult, RecentProject } from '../shared/project';
+import type { ProjectData, ProjectOpenResult, ProjectRecoverResult, ProjectSaveResult, RecentProject, RecoveryInfo } from '../shared/project';
 import type { UiSettings, UiSettingsPatch } from '../shared/settings';
 import type { FolderChooseResult, FolderInfo, FolderKind, FoldersInfo } from '../shared/folders';
 import type { UpdateState } from '../shared/updates';
@@ -78,8 +78,12 @@ export interface AllayApi {
   };
   window: {
     setTitleBarColors(colors: TitleBarColors): Promise<void>;
-    /** 重新载入界面（错误页用；未保存的改动会丢） */
+    /** 重新载入界面（错误页用；未保存的改动从恢复文件找回） */
     reload(): Promise<void>;
+    /** 现在关掉窗口会不会丢东西；主进程据此决定关之前问不问 */
+    setUnsaved(unsaved: boolean): Promise<void>;
+    /** 主进程请界面确认关闭（命令 window.confirmClose）之后，用户的选择 */
+    closeAnswer(answer: 'close' | 'stay'): Promise<void>;
   };
   files: {
     /** 弹出主进程的文件对话框；取消时为 null */
@@ -241,6 +245,13 @@ export interface AllayApi {
     /** 弹出保存对话框。grant 是外部客户端的授权编号：写盘前授权已收回时不写，按取消返回 */
     saveAs(data: ProjectData, grant?: string): Promise<ProjectSaveResult>;
     recents(): Promise<RecentProject[]>;
+    /** 写一份没保存的工程的副本；data 为 null 是已经不需要了，删掉 */
+    writeRecovery(handle: string | null, data: ProjectData | null): Promise<void>;
+    /** 上次没有正常退出时留下的副本；没有时为 null */
+    recoveryInfo(): Promise<RecoveryInfo | null>;
+    /** 读出那份副本（不删，界面接住之后再调 discardRecovery） */
+    restoreRecovery(): Promise<ProjectRecoverResult>;
+    discardRecovery(): Promise<void>;
   };
   host: {
     /** 主进程请界面执行命令（H11）；请求在界面一侧再按 schema 校验。返回取消订阅的函数 */
