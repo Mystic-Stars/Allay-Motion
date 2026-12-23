@@ -1,12 +1,13 @@
 // 动画文档交给外部客户端之前，把只在这台电脑上有意义的编号换成占位；写回时再换回来，用户原来的值不丢。
 // 哪些位置是引用、哪些是普通文字从 schema 里看：能写任意文字的字段（图层名、文字内容、标记名……）原样进出，
 // 只能写编号的字段才换。不按图层类型写死，新的图层类型加进 schema 就生效；schema 不认识的位置按引用处理。
-import { FILE_REF_RE, USER_FONT_RE } from '@allay/template-sdk';
+import { FILE_REF_RE, USER_FONT_RE, USER_TEXTURE_RE } from '@allay/template-sdk';
 import { z } from 'zod';
 
-/** 本机图片、模板包图片、导入的字体和音效、皮肤库和视频库的编号（内容的 SHA-256）。用户的结构和字体写法相同，见 refKind */
+/** 本机图片、模板包图片、导入的字体和音效、皮肤库、视频库（内容的 SHA-256）和模型库的编号。用户的结构和字体写法相同，见 refKind */
 const KINDS: readonly [kind: string, match: (v: string) => boolean][] = [
   ['image', (v) => FILE_REF_RE.test(v) || v.startsWith('asset:')],
+  ['texture', (v) => USER_TEXTURE_RE.test(v)],
   ['font', (v) => USER_FONT_RE.test(v)],
   ['sound', (v) => v.startsWith('allay_user:')],
   ['media', (v) => /^[0-9a-f]{64}$/.test(v)],
@@ -111,7 +112,7 @@ export class LocalRefs {
         if (original === undefined) issues.push({ path, message: `unknown placeholder "${v}"` });
         return original ?? v;
       }
-      issues.push({ path, message: 'local files, imported fonts, sounds, skins and structures can only be chosen by the user in the app' });
+      issues.push({ path, message: 'local files, imported fonts, sounds, skins, models and structures can only be chosen by the user in the app' });
       return v;
     }) as T;
     return { value: out, issues };

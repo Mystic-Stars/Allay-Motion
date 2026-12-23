@@ -142,19 +142,21 @@ export function setParent(doc: AnimationDoc, id: string, parent: string | null):
   return next;
 }
 
-/** 删图层：子图层改挂到被删图层的父级 */
+/** 删图层：子图层改挂到被删图层的父级（模型的骨骼一起删） */
 export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null {
   const target = doc.layers.find((l) => l.id === id);
   if (!target) return null;
   const next = cloneJson(doc);
-  next.layers = next.layers.filter((l) => l.id !== id);
+  // 骨骼离开模型没有意义，跟着模型一起删
+  const gone = new Set([id, ...doc.layers.flatMap((l) => (l.type === 'bone' && l.parent === id ? [l.id] : []))]);
+  next.layers = next.layers.filter((l) => !gone.has(l.id));
   const lens = next.camera.type === 'perspective' ? next.camera : next.camera.saved;
   if (lens?.motion?.target === id) delete lens.motion.target;
   for (const l of next.layers) if (l.type === 'group' && l.look?.focus?.target === id) delete l.look.focus.target;
   for (const l of next.layers) {
     if (l.matte?.source === id) delete l.matte;
     if (l.links) {
-      for (const prop of ANIM_PROPS) if (l.links[prop]?.source === id) delete l.links[prop];
+      for (const prop of ANIM_PROPS) if (gone.has(l.links[prop]?.source ?? '')) delete l.links[prop];
       if (!Object.keys(l.links).length) delete l.links;
     }
     if (l.parent !== id) continue;
@@ -215,7 +217,7 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
 export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: string, composite = false): { doc: AnimationDoc; id: string } | null {
   const picked = ids.filter((id) => doc.layers.some((l) => l.id === id));
   const roots = picked.filter((id) => !picked.some((other) => other !== id && descendants(doc, other).includes(id)));
-  if (roots.length === 0) return null;
+  if (roots.length === 0 || doc.layers.some((l) => l.type === 'bone' && roots.includes(l.id))) return null;
   const parents = new Set(roots.map((id) => doc.layers.find((l) => l.id === id)!.parent));
   // 预合成不能把不同父级的变换直接丢掉，也不能在进入子合成后把层移到组外。
   if (composite && (parents.size > 1 || doc.layers.some((l) => roots.includes(l.id) && l.locked))) return null;

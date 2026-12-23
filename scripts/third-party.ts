@@ -11,6 +11,7 @@
 // - Electron（Chromium 的许可全文在安装目录的 LICENSES.chromium.html，太大，这里只指过去）；
 // - FFmpeg（LGPLv3，独立进程；许可全文是 ffmpeg/<平台>/LICENSE.txt，写明构建来源、版本和取得源码的方式；
 //   Windows 用 FFmpeg-Builds 的构建，macOS 用本项目从官方源码编译的，两份的来源都记在清单里）；
+// - Intel Open Image Denoise 的降噪权重（高质量渲染用，原样分发，按 Apache-2.0 附许可全文）；
 // - GNU Unifont（内嵌字体，原样分发，按 OFL-1.1 附许可全文）。
 //
 // 用法：tsx scripts/third-party.ts           重新生成提交的 JSON
@@ -142,6 +143,16 @@ export function collectThirdParty(root: string = ROOT): ThirdPartyFile {
     seeFile: `resources/ffmpeg/${FFMPEG_BUILD.platform}/LICENSE.txt`,
   });
   entries.push({
+    name: 'Open Image Denoise weights',
+    version: '28883d1769d5',
+    license: 'Apache-2.0',
+    kind: 'binary',
+    author: 'Intel Corporation',
+    homepage: 'https://github.com/RenderKit/oidn-weights',
+    text: readFileSync(join(root, 'packages/engine/assets/oidn/LICENSE.txt'), 'utf8').replace(/\r\n?/g, '\n').trim(),
+    seeFile: null,
+  });
+  entries.push({
     name: 'GNU Unifont',
     version: '18.0.01',
     license: 'OFL-1.1',
@@ -184,7 +195,8 @@ export function ffmpegNoticeLines(file: ThirdPartyFile, target: NoticesTarget): 
 
 /** 许可是否合规：FFmpeg 是唯一允许的 LGPL（独立进程，9.8）；其余按 check-licenses 的允许列表 */
 export function entryAllowed(e: ThirdPartyEntry): boolean {
-  if (e.kind === 'binary') return e.name === 'FFmpeg' && e.license === 'LGPL-3.0-or-later';
+  // FFmpeg 是独立进程，许可例外；其他随包分发的二进制照同一张允许列表
+  if (e.kind === 'binary' && e.name === 'FFmpeg') return e.license === 'LGPL-3.0-or-later';
   if (e.kind === 'font') return e.license === 'OFL-1.1' || isLicenseAllowed(e.license, e.name);
   return isLicenseAllowed(e.license, e.name);
 }

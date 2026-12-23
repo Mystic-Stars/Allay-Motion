@@ -21,6 +21,28 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
 ]);
 
+const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
+const position = z.number().min(-512).max(512);
+const triple = <T extends z.ZodType>(s: T) => z.tuple([s, s, s]);
+const face = z.union([color, z.array(z.string().max(64)).min(1).max(64)]).optional();
+const boneName = z.string().trim().min(1).max(60);
+const model = {
+  palette: z.record(z.string().regex(/^[^.\s]$/u), color).optional().describe('One-character keys for pixel rows, e.g. {"r":"#C02030"}. "." is always transparent'),
+  boxes: z.array(z.strictObject({
+    name: z.string().trim().min(1).max(60).optional(),
+    from: triple(position).describe('Corner with the smallest x, y, z'),
+    size: triple(z.int().min(1).max(64)).describe('Width, height, depth in model pixels, whole numbers'),
+    rotation: triple(z.number().min(-360).max(360)).optional().describe('Degrees around x, then y, then z, about origin'),
+    origin: triple(position).optional().describe('Pivot of the rotation. Default: centre of the box'),
+    color: color.optional().describe('All faces. #RRGGBB or #RRGGBBAA'),
+    faces: z.strictObject({ front: face, back: face, left: face, right: face, top: face, bottom: face }).optional()
+      .describe('Overrides color per face: a colour, or pixel rows of palette keys, top row first, exactly one character per model pixel. Sides as seen from outside, left and right being the viewer\'s. top and bottom as seen from above with the back row first'),
+    bone: boneName.optional().describe('Name of the bone that carries this box'),
+  })).min(1).max(256),
+  bones: z.array(z.strictObject({ name: boneName, origin: triple(position).describe('Joint it turns around'), parent: boneName.optional().describe('A bone listed before this one') })).max(64).optional()
+    .describe('Only for a model whose parts move. Animate them with bone layers'),
+};
+
 const KIB = 1024;
 /** 一条消息的缺省上限；整份文档和画面按工具单独放宽 */
 export const MAX_MESSAGE = 64 * KIB;
@@ -65,6 +87,14 @@ const tools = {
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
   set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
+  create_model: {
+    description: 'Build a small model from coloured boxes, such as a glass, a syringe or a pair of glasses, and add it as a model layer. One undo step. Units are model pixels, 16 to a block: +x right, +y up, +z toward the viewer. The layer position is the point 0,0,0, so build around it. Alpha makes glass; list what is inside the glass before the glass. Give parts that move a bone and animate them with bone layers under the model layer. layer sets other layer fields such as id, parent, size (stage units per 16 model pixels, default 400) and props. Returns the layer id. Check it with render_frames from several angles.',
+    input: z.strictObject({ revision, name: z.string().trim().min(1).max(60), ...model, layer: fields.optional() }), reply: Written, destructive: true, largeInput: true,
+  },
+  update_model: {
+    description: 'Replace the boxes of a model layer. Give the whole model again, not only the changed boxes. Position, size and keyframes of the layer stay. Other layers with the same model do not change. One undo step.',
+    input: z.strictObject({ revision, id: layer, ...model }), reply: Written, destructive: true, largeInput: true,
+  },
   list_assets: {
     description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures, structures of the game and easing names. query matches ids and English or Chinese names.',
     input: z.strictObject({ kind: z.enum(['block', 'item', 'entity', 'sound', 'font', 'texture', 'structure', 'easing']), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(200).optional() }),
@@ -77,7 +107,7 @@ const tools = {
     reply: Frames, readOnly: true, maxReply: 18 * 1024 * KIB,
   },
   seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },
-  save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
+  save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
   start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app.', input: empty, reply: Ok },
   get_export: { description: 'Read progress of the last export started by this connection.', input: empty, reply: Export, readOnly: true },
   cancel_export: { description: 'Cancel the last export started by this connection.', input: empty, reply: Export },
@@ -93,13 +123,14 @@ export const animationTools = Object.entries<Tool>(tools).map(([name, tool]) => 
 }));
 
 const Issues = z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20);
-const Failure = z.strictObject({ error: z.enum(['inactive', 'busy', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge']), issues: Issues.optional(), revision: revision.optional() });
+const Failure = z.strictObject({ error: z.enum(['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge']), issues: Issues.optional(), revision: revision.optional() });
 type ErrorCode = z.infer<typeof Failure>['error'];
 
 /** 客户端看到错误码之外还要知道下一步怎么办 */
 const HINTS: Record<ErrorCode, string> = {
   inactive: 'Not allowed to edit an animation. Ask the user to allow it in the app: Settings, Developer.',
   busy: 'The app is exporting, loading, or the user is in the middle of an edit. Try again shortly.',
+  waiting: 'A save started by this connection is still open: the app waits for the user to pick a place or cancel. Nothing failed and nothing changed. Ask the user to finish it, then call save_animation again to get the result of the same save. Edits work after it ends.',
   unavailable: 'Nothing to act on, or the user declined.',
   invalid: 'The input was rejected and nothing changed. See issues.',
   conflict: 'The animation changed since you read it. Read it again, then redo the edit with the new revision.',

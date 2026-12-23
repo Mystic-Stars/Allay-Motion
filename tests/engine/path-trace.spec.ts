@@ -1,0 +1,88 @@
+// 高质量渲染（docs/path-tracing.md 的 T-ENG-PT-1 至 T-ENG-PT-6）：同一帧重复渲染逐字节一致、影子、没有登记灯光的东西照常叠上、
+// 透明通道、不能画时说明原因、取消。场景在 tests/fixtures/templates/path-trace.js。要支持 WebGPU 的显卡。
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import type { Harness } from './harness/harness';
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const ELECTRON = createRequire(join(ROOT, 'apps/desktop/package.json'))('electron') as string;
+const CODE = readFileSync(join(ROOT, 'tests/fixtures/templates/path-trace.js'), 'utf8');
+const OUT = { width: 320, height: 180, fps: 30 };
+
+let app: ElectronApplication;
+let page: Page;
+
+test.beforeAll(async () => {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE' && k !== 'NODE_OPTIONS') env[k] = v;
+  app = await electron.launch({ executablePath: ELECTRON, args: [join(import.meta.dirname, 'electron-main.mjs')], env });
+  page = await app.firstWindow();
+  await page.waitForFunction(() => window.harnessReady === true);
+});
+test.afterAll(async () => {
+  await app?.close();
+});
+
+type Fn = { [K in keyof Harness]: Harness[K] extends (...a: infer A) => infer R ? (...a: A) => R : never };
+function call<K extends keyof Harness>(name: K, ...args: Parameters<Fn[K]>): Promise<Awaited<ReturnType<Fn[K]>>> {
+  return page.evaluate(
+    ([n, a]) => (window.harness[n as keyof Harness] as (...x: unknown[]) => unknown)(...(a as unknown[])),
+    [name, args] as const,
+  ) as Promise<Awaited<ReturnType<Fn[K]>>>;
+}
+
+/** 卡片中间、画面左上角（空的）、方块左右两边的地面（右边在影子里） */
+const CARD: [number, number] = [95, 112];
+const EMPTY: [number, number] = [4, 4];
+const LIT: [number, number] = [205, 128];
+const SHADE: [number, number] = [178, 98];
+const luma = (p: number[]) => p[0]! * 0.2126 + p[1]! * 0.7152 + p[2]! * 0.0722;
+
+test('T-ENG-PT-1 同一帧重复渲染、换一个引擎渲染都逐字节一致，和实时画的不同；进度从 0 走到 1', async () => {
+  test.setTimeout(180_000);
+  const a = await call('tracedFrames', CODE, 'box sky', OUT, [3, 9, 3], 16, [LIT]);
+  expect(a.map((f) => f.reason), a[0]!.message).toEqual([null, null, null]);
+  const b = await call('tracedFrames', CODE, 'box sky', OUT, [3], 16, [LIT]);
+  expect(a[2]!.hash).toBe(a[0]!.hash);
+  expect(b[0]!.hash).toBe(a[0]!.hash);
+  expect(a[1]!.hash).not.toBe(a[0]!.hash);
+  const trace = a[0]!.steps.filter((s) => s.startsWith('trace')).map((s) => Number(s.split(' ')[1]));
+  expect(trace.length).toBeGreaterThan(1);
+  expect(trace).toEqual([...trace].sort((x, y) => x - y));
+  expect(trace.at(-1)).toBeGreaterThan(0.95);
+});
+
+test('T-ENG-PT-2 影子里的地面比照得到的暗；没有登记灯光的卡片和实时画的一样；空的地方透明，有东西的地方不透明', async () => {
+  test.setTimeout(120_000);
+  const [f] = await call('tracedFrames', CODE, 'box', OUT, [0], 64, [CARD, EMPTY, LIT, SHADE]);
+  expect(f!.reason, f!.message).toBeNull();
+  const [card, empty, lit, shade] = f!.traced;
+  expect(card).toEqual(f!.realtime[0]);
+  expect(empty).toEqual([0, 0, 0, 0]);
+  expect(lit![3]).toBe(255);
+  expect(shade![3]).toBe(255);
+  expect(luma(shade!)).toBeLessThan(luma(lit!) * 0.75);
+  // 灯是同一组：直接照到的地方和实时的亮度相近
+  expect(luma(lit!) / luma(f!.realtime[2]!)).toBeGreaterThan(0.75);
+  expect(luma(lit!) / luma(f!.realtime[2]!)).toBeLessThan(1.35);
+});
+
+test('T-ENG-PT-3 不透明时空的地方是底色', async () => {
+  test.setTimeout(120_000);
+  const [f] = await call('tracedFrames', CODE, 'box', OUT, [0], 8, [EMPTY], { key: '#204060' });
+  expect(f!.traced[0]).toEqual([0x20, 0x40, 0x60, 255]);
+});
+
+test('T-ENG-PT-4 没有带灯光的三维场景时说明原因，引擎照常能用', async () => {
+  const r = await call('tracedFrames', CODE, 'flat', OUT, [0, 0], 8, [EMPTY]);
+  expect(r.map((f) => f.reason)).toEqual(['no-scene', 'no-scene']);
+});
+
+test('T-ENG-PT-5 渲染到一半取消：立刻结束', async () => {
+  test.setTimeout(120_000);
+  const r = await call('tracedCancel', CODE, 'box', OUT, 4096);
+  expect(r.message).toContain('disposed');
+  expect(r.ms).toBeLessThan(1000);
+});

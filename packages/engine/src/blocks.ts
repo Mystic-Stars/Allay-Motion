@@ -5,10 +5,11 @@
 import { registerLit } from './lighting';
 import { markLayer } from './shaders/scene';
 import { blockRequiredTextures, FACES, getBlock, PLACEHOLDER_TEXTURE, resolveBlockFaces, tintRgb, type BakedQuad, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
-import type { BlockHandle, BlockInstances } from '@allay/template-sdk';
+import type { BlockHandle, BlockInstances, TextureSwaps } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { bakedBlockQuads } from './block-object';
 import { textureRenderClass } from './structure-mesh';
+import { markPaintable } from './paint';
 import { displayTexture, type EngineResources, type Warn } from './resources';
 
 /** 面明暗（sRGB 空间的系数，和游戏一样乘在贴图颜色上） */
@@ -220,7 +221,7 @@ async function loadParts(resources: EngineResources, id: string, shading: boolea
     const model = await loadModelParts(resources, id, shading, warn);
     if (model) return model;
     warn(`block ${id} is not in the block catalog; a placeholder is used`);
-    const missing: FaceTexture = { texture: 'allay:missing' };
+    const missing: FaceTexture = { texture: PLACEHOLDER_TEXTURE };
     faces = { faces: { up: missing, down: missing, north: missing, south: missing, east: missing, west: missing }, render: 'opaque' };
   }
   const groups: Group[] = FACES.map((face) => ({ face, tex: faces.faces[face], overlay: false }));
@@ -247,7 +248,9 @@ async function loadParts(resources: EngineResources, id: string, shading: boolea
 function partMaterials(parts: BlockParts, instanced: boolean): THREE.MeshBasicMaterial[] {
   return parts.textureIds.map((k) => {
     const t = parts.textures.get(k)!;
-    return makeMaterial(t.tex, t.render ?? parts.render, t.overlay, instanced);
+    const material = makeMaterial(t.tex, t.render ?? parts.render, t.overlay, instanced);
+    if (k !== PLACEHOLDER_TEXTURE) markPaintable(material, k.replace(/#overlay$/, ''));
+    return material;
   });
 }
 
@@ -262,10 +265,11 @@ export async function texturesPresent(resources: EngineResources, ids: readonly 
 }
 
 /** ctx.resources.block(id, { shading, optional })（04-templates.md 4.5） */
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional: true }, warn: Warn): Promise<BlockHandle | null>;
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean } | undefined, warn: Warn): Promise<BlockHandle>;
-export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean } | undefined, warn: Warn): Promise<BlockHandle | null> {
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional: true; textures?: TextureSwaps }, warn: Warn): Promise<BlockHandle | null>;
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps } | undefined, warn: Warn): Promise<BlockHandle>;
+export async function createBlockHandle(resources: EngineResources, id: string, opts: { shading?: boolean; optional?: boolean; textures?: TextureSwaps } | undefined, warn: Warn): Promise<BlockHandle | null> {
   if (typeof id !== 'string' || id.length === 0 || id.length > 256) throw new TypeError('invalid block id');
+  resources = resources.withTextures(opts?.textures);
   // 可选：方块目录里没有、或者它要的贴图（按方块目录）在资源栈里不全时返回 null，不记警告
   if (opts?.optional === true && !(await texturesPresent(resources, blockRequiredTextures(id), warn))) return null;
   const parts = await loadParts(resources, id, opts?.shading !== false, warn);

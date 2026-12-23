@@ -1,14 +1,16 @@
 // 动画时间轴的右键菜单（docs/animation-editor.md 6.7）：按点中的东西给不同的条目。
 // 关键帧：复制、粘贴、删除、对齐到播放头、缓动；图层：复制、成组、隐藏 / 独显 / 锁定、删除；标记：跳过去、重命名、删除；
+// 画面和图层面板的空白处：新建模型；
 // 刻度和空白处：跳到这里、在这里加标记、工作区从这里开始 / 到这里结束、清除工作区、把关键帧粘贴到这里。
 // 条目都经命令层执行（一个条目一步撤销），右侧显示生效的快捷键。
 import { Button } from '@allay/ui/components/button';
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@allay/ui/components/context-menu';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubTrigger, ContextMenuTrigger } from '@allay/ui/components/context-menu';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@allay/ui/components/dialog';
 import { DropdownMenuShortcut } from '@allay/ui/components/dropdown-menu';
 import { Input } from '@allay/ui/components/misc';
 import { useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { resolveDoc } from '../../../shared/animation/resolve';
 import { sameKey, type KeyRef } from '../../../shared/animation/edit';
 import { useTimeUnits } from './TimeField';
 import { TagDialog, type TagTarget } from './TimelineTools';
@@ -17,10 +19,12 @@ import { trigger } from '../../app/registry';
 import { useTransportStore } from '../../stores/transportStore';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
 import { useEditDoc, seekEditTime } from './composition';
+import { useModelBones } from '../models/modelBones';
+import { texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 /** 右键点中的东西 */
-export type MenuTarget = { kind: 'key'; refs: KeyRef[] } | { kind: 'layer'; layer: string } | { kind: 'marker'; id: string; t: number; label: string } | { kind: 'time'; t: number };
+export type MenuTarget = { kind: 'key'; refs: KeyRef[] } | { kind: 'layer'; layer: string } | { kind: 'marker'; id: string; t: number; label: string } | { kind: 'time'; t: number } | { kind: 'stage' };
 
 const EASES: { ease: AnimEasing | undefined; key: string }[] = [
   { ease: undefined, key: 'linear' },
@@ -45,6 +49,25 @@ function Item({ onClick, children, command, danger, testId }: { onClick(): void;
   );
 }
 
+/** 模型的骨骼：点一块就加骨骼图层（加过的选中它） */
+function BoneMenu({ layer, model }: { layer: string; model: string }) {
+  const { t } = useTranslation();
+  const bones = useModelBones(model);
+  if (bones.length === 0) return null;
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger data-testid="anim-menu-bones">{t('anim.commands.addBone')}</ContextMenuSubTrigger>
+      <ContextMenuContent className="max-h-80 overflow-y-auto">
+        {bones.map((b) => (
+          <ContextMenuItem key={b.name} style={{ paddingLeft: 10 + b.depth * 12 }} data-testid="anim-menu-bone" onClick={() => trigger('animAddBone', { layer, bone: b.name })}>
+            {b.name}
+          </ContextMenuItem>
+        ))}
+      </ContextMenuContent>
+    </ContextMenuSub>
+  );
+}
+
 /**
  * 包住时间轴的身体：右键时由 resolve 按点中的元素（和指针处的时刻）给出目标，菜单照目标列条目。
  * resolve 返回 null 时不弹菜单（让浏览器的默认行为也不出现）
@@ -63,6 +86,8 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
     seekEditTime(time);
   };
   const layer = target?.kind === 'layer' ? doc?.layers.find((l) => l.id === target.layer) : undefined;
+  const shown = layer && doc ? resolveDoc(doc).layers.find((l) => l.id === layer.id) : undefined;
+  const textured = shown !== undefined && texturedContent(shown) !== null;
   const onContext = (e: ReactMouseEvent) => {
     const el = e.target as Element;
     origin.current = el.closest<HTMLElement>('[data-testid="anim-layer"], button[data-layer-row], [data-testid="anim-marker"]')
@@ -117,8 +142,18 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                 </Item>
               </>
             )}
+            {target.kind === 'stage' && <Item testId="anim-menu-new-model" onClick={() => trigger('animNewModel')}>{t('anim.commands.newModel')}…</Item>}
             {target.kind === 'layer' && layer && (
               <>
+                {!layer.locked && (layer.type === 'player' || textured || (layer.type === 'model' && layer.model !== '')) && (
+                  <>
+                    {layer.type === 'player' && <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>}
+                    {textured && <Item testId="anim-menu-edit-textures" onClick={() => trigger('animEditTextures', { layer: layer.id })}>{t(layer.type === 'block' || layer.type === 'item' ? 'anim.commands.editTextures' : 'anim.commands.editHeldTextures')}…</Item>}
+                    {layer.type === 'model' && <Item testId="anim-menu-edit-model" onClick={() => trigger('animEditModel', { layer: layer.id })}>{t('anim.commands.editModel')}…</Item>}
+                    {layer.type === 'model' && <BoneMenu layer={layer.id} model={layer.model} />}
+                    <ContextMenuSeparator />
+                  </>
+                )}
                 <Item testId="anim-menu-rename" onClick={() => setRename({ kind: 'layer', id: layer.id, label: layer.name })}>{t('anim.commands.renameLayer')}…</Item>
                 <Item command="animCenterInFrame" testId="anim-menu-center" onClick={() => trigger('animCenterInFrame')}>{t('anim.layerEdit.center')}</Item>
                 <Item testId="anim-menu-tag" onClick={() => {
@@ -130,6 +165,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                 <Item command="animTrimOut" testId="anim-trim-out" onClick={() => trigger('animTrimOut')}>{t('anim.layerEdit.to')}</Item>
                 <Item command="animSplitSelection" testId="anim-split" onClick={() => trigger('animSplitSelection')}>{t('anim.layerEdit.split')}</Item>
                 <ContextMenuSeparator />
+                <Item testId="anim-menu-new-model" onClick={() => trigger('animNewModel')}>{t('anim.commands.newModel')}…</Item>
                 <Item command="animDuplicateSelection" onClick={() => trigger('animDuplicateSelection')}>
                   {t('anim.commands.duplicateSelection')}
                 </Item>

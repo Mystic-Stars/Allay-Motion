@@ -22,6 +22,7 @@ import {
   SoundMetaPayloadSchema,
   TexturePayloadSchema,
   USER_FONT_RE,
+  TextureSwapsSchema,
   VectorFontPayloadSchema,
   VectorFontSetPayloadSchema,
   type SoundMetaVariant,
@@ -35,7 +36,8 @@ import {
 import * as THREE from 'three';
 import { loadWithOlderNames } from './entity-textures';
 import { glintOffsetAt } from './glint';
-import { ResolvedItemModelSchema, type ResolvedItemModel } from '@allay/assets';
+import { normalizeResourceId, ResolvedItemModelSchema, type ResolvedItemModel } from '@allay/assets';
+import { parseModelPayload, type LoadedModel } from './model-payload';
 import { parseStructurePayload, type LoadedStructure, type PlanCache, type PlannedStructure } from './structure-payload';
 
 export type ResolveResource = (kind: ResourceKind, id: string) => Promise<ResourcePayload | null>;
@@ -155,9 +157,17 @@ interface InterpolatedDisplay {
 }
 const interpolatedDisplays = new WeakMap<THREE.Texture, InterpolatedDisplay>();
 
+/** 混好的当前帧 → 原来的整张图（画贴图时要改的是整张） */
+const displayOf = new WeakMap<THREE.Texture, THREE.Texture>();
+
 /** 引擎自己的材质用哪张贴图显示：interpolate 的动画贴图换成混好的当前帧，其余原样 */
 export function displayTexture(texture: THREE.Texture): THREE.Texture {
   return interpolatedDisplays.get(texture)?.texture ?? texture;
+}
+
+/** displayTexture 的反向：材质上的贴图是从哪一张整图来的 */
+export function wholeTexture(texture: THREE.Texture): THREE.Texture {
+  return displayOf.get(texture) ?? texture;
 }
 
 function updateInterpolated(tex: THREE.Texture, info: TextureInfo, layout: AnimationLayout, t: number): void {
@@ -288,6 +298,7 @@ export class EngineResources {
     this.sounds.clear();
     this.textCache.clear();
     this.structures.clear();
+    this.models.clear();
     this.itemModels.clear();
     this.blockModels.clear();
     this.plans.clear();
@@ -297,6 +308,27 @@ export class EngineResources {
   /** 结构（docs/structures.md 6.2）：宿主给的数据和烘焙结果、网格规划，随 stamp 清空 */
   private readonly structures = new Map<string, Promise<LoadedStructure | null>>();
   private readonly plans: PlanCache = new Map();
+
+  /** 用户的模型（docs/model-editor.md），随 stamp 清空；没有、载荷不合法时为 null（不合法的记日志） */
+  private readonly models = new Map<string, Promise<LoadedModel | null>>();
+  model(id: string): Promise<LoadedModel | null> {
+    let p = this.models.get(id);
+    if (!p) {
+      p = this.resolve('model', id)
+        .catch(() => null)
+        .then((raw) => {
+          if (!raw) return null;
+          if (raw.kind !== 'model') throw new TypeError('expected a model payload');
+          return parseModelPayload(raw);
+        })
+        .catch((error: unknown) => {
+          this.log('warn', `model ${id} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
+          return null;
+        });
+      this.models.set(id, p);
+    }
+    return p;
+  }
 
   /** 宿主给的结构（StructureData + 烘焙好的方块）；没有、读不了、载荷不合法时为 null（不合法的记日志） */
   structure(id: string): Promise<LoadedStructure | null> {
@@ -464,6 +496,48 @@ export class EngineResources {
     });
   }
 
+  /**
+   * 换掉几张贴图的一份视图（ctx.resources.block / item 的 textures）：别的都和本体共用同一份缓存。
+   * 换成的那张和原来尺寸一样时沿用原来的动画
+   */
+  withTextures(swaps: unknown): EngineResources {
+    if (swaps === undefined) return this;
+    const parsed = TextureSwapsSchema.safeParse(swaps);
+    if (!parsed.success) throw new TypeError(`invalid textures: ${parsed.error.issues.map((i) => i.message).join('; ')}`);
+    const to = new Map(Object.entries(parsed.data).map(([from, id]) => [normalizeResourceId(from) ?? from, id]));
+    if (to.size === 0) return this;
+    const view = Object.create(this) as EngineResources;
+    const texture = async (id: string, warn: Warn, optional = false, filter: TextureFilter = 'nearest') => {
+      const swap = to.get(normalizeResourceId(id) ?? id);
+      const swapped = swap === undefined ? null : await this.swappedTexture(id, swap, warn);
+      return swapped ?? this.texture(id, warn, optional, filter);
+    };
+    view.texture = texture as EngineResources['texture'];
+    view.placeholderTexture = () => this.placeholderTexture();
+    return view;
+  }
+
+  private async swappedTexture(id: string, swap: string, warn: Warn): Promise<THREE.Texture | null> {
+    const key = `${id}\u0000${swap}`;
+    let p = this.textures.get(key);
+    if (!p) {
+      p = (async () => {
+        const [raw, original] = await Promise.all([this.resolve('texture', swap).catch(() => null), this.texture(id, () => undefined)]);
+        const payload = raw === null ? null : TexturePayloadSchema.parse(raw);
+        if (!payload) return this.placeholderTexture();
+        const info = textureInfo(original);
+        const same = info !== null && !info.missing && info.width === payload.width && info.height === payload.height;
+        return this.buildTexture(id, payload, 'nearest', same ? info.animation : null, null);
+      })();
+      this.textures.set(key, p);
+    }
+    const tex = await p;
+    if (!textureInfo(tex)?.missing) return tex;
+    this.textures.delete(key);
+    warn(`texture ${swap} is missing; ${id} keeps its original texture`);
+    return null;
+  }
+
   placeholderTexture(): THREE.Texture {
     if (!this.placeholder) {
       const pixels = placeholderPixels();
@@ -490,6 +564,10 @@ export class EngineResources {
       }
       nineSlice = parseGuiNineSlice(payload.mcmeta);
     }
+    return this.buildTexture(id, payload, filter, animation, nineSlice);
+  }
+
+  private buildTexture(id: string, payload: { width: number; height: number; data: Uint8Array }, filter: TextureFilter, animation: AnimationLayout | null, nineSlice: NineSlice | null): THREE.Texture {
     const tex = makeDataTexture(payload.width, payload.height, payload.data);
     if (filter === 'linear') tex.magFilter = THREE.LinearFilter;
     const info: TextureInfo = {
@@ -511,6 +589,7 @@ export class EngineResources {
         const state = animationStateAt(animation, 0);
         const display = makeDataTexture(animation.frameWidth, animation.frameHeight, mixAnimationFrames(info, animation, state));
         if (filter === 'linear') display.magFilter = THREE.LinearFilter;
+        displayOf.set(display, tex);
         interpolatedDisplays.set(tex, { texture: display, key: `${state.index},${state.next},${state.mix}` });
       }
       this.animated.add(tex);

@@ -55,7 +55,7 @@ Allay Motion（悦灵动画）是一个桌面应用，给 Minecraft 视频创作
 | 界面框架 | React 19 | |
 | 样式 | Tailwind CSS 4 | 设计变量见 `06-ui-design.md` |
 | 组件 | shadcn/ui，`shadcn init -b base` | 底层用 Base UI（`@base-ui/react`），组件源码在仓库里 |
-| 渲染 | Three.js r187，`WebGLRenderer`（WebGL2） | 场景很轻，不需要 WebGPU。如果届时 `WebGLRenderer` 已被标为弃用，改用新渲染器的 WebGL2 后端，帧管线的语义不变 |
+| 渲染 | Three.js r187，`WebGLRenderer`（WebGL2） | 场景很轻，不需要 WebGPU。如果届时 `WebGLRenderer` 已被标为弃用，改用新渲染器的 WebGL2 后端，帧管线的语义不变。可选的高质量渲染另开一个 WebGPU 设备（`docs/path-tracing.md`），用到时才装载 |
 | 状态 | Zustand 5，撤销用 zundo | |
 | 校验 | Zod 4 | manifest、参数、IPC 入参 |
 | 线程通信 | Comlink | 主线程与引擎 Worker |
@@ -110,7 +110,7 @@ docs/
 |---|---|---|
 | `template-sdk` | zod；`three` 仅限类型 | 其他一切 |
 | `assets` | zod | React、Electron、Node、`three` 的运行时 |
-| `engine` | `three`、`template-sdk`、`assets` | React、Electron、Node、DOM |
+| `engine` | `three`、`template-sdk`、`assets`；只有 `path-trace/tracer.ts` 另可用 `three-gpu-pathtracer`、`oidn-webgpu` | React、Electron、Node、DOM |
 | `templates/*` | `template-sdk`（仅类型） | 其他一切，包括 `three` 的运行时 |
 | `ui` | React、Base UI 等界面库 | `engine`、Electron、Node |
 | `mascot` | React、`ui`、`template-sdk`（仅类型） | `engine` 的内部、Electron、Node |
