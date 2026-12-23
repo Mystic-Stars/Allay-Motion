@@ -119,6 +119,12 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
             )}
             {target.kind === 'layer' && layer && (
               <>
+                {layer.type === 'player' && !layer.locked && (
+                  <>
+                    <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>
+                    <ContextMenuSeparator />
+                  </>
+                )}
                 <Item testId="anim-menu-rename" onClick={() => setRename({ kind: 'layer', id: layer.id, label: layer.name })}>{t('anim.commands.renameLayer')}…</Item>
                 <Item command="animCenterInFrame" testId="anim-menu-center" onClick={() => trigger('animCenterInFrame')}>{t('anim.layerEdit.center')}</Item>
                 <Item testId="anim-menu-tag" onClick={() => {

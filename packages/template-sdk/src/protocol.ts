@@ -152,6 +152,36 @@ const BoxCorner = z.tuple([z.number(), z.number(), z.number()]);
 export const ContentBoundsSchema = z.record(z.string().max(200), z.strictObject({ min: BoxCorner, max: BoxCorner }));
 export type ContentBounds = z.infer<typeof ContentBoundsSchema>;
 
+// ---- 在画面上画贴图（packages/engine/src/paint.ts），只在宿主和预览引擎之间用 ----
+const PaintLayerId = z.string().min(1).max(100);
+export const LivePaintSchema = z
+  .strictObject({
+    /** 第一个是正在编辑的图层；其余的跟着一起换 */
+    layers: z.array(PaintLayerId).min(1).max(256),
+    /** 编辑时把角色转一个角度看（度），不影响动画 */
+    yaw: z.number().min(-360).max(360),
+    width: z.number().int().min(1).max(4096),
+    height: z.number().int().min(1).max(4096),
+    /** 直通 alpha 的 RGBA8，第一行是顶部 */
+    pixels: z.instanceof(Uint8Array),
+  })
+  .refine((p) => p.pixels.length === p.width * p.height * 4, 'pixels do not match the size');
+export type LivePaint = z.infer<typeof LivePaintSchema>;
+
+export const PaintPickSchema = z.strictObject({
+  layer: PaintLayerId,
+  t: z.number(),
+  /** 画面上的点：左上角 (0, 0)，右下角 (1, 1) */
+  points: z.array(z.tuple([z.number(), z.number()])).max(256),
+});
+export type PaintPick = z.infer<typeof PaintPickSchema>;
+/** 每个点依次穿过的贴图像素，由近到远 */
+export const PaintHitsSchema = z.array(z.array(z.tuple([z.number().int(), z.number().int()])).max(64)).max(256);
+export type PaintHits = z.infer<typeof PaintHitsSchema>;
+
+export const PaintSourceSchema = z.strictObject({ width: z.number().int(), height: z.number().int(), pixels: z.instanceof(Uint8Array) }).nullable();
+export type PaintSource = z.infer<typeof PaintSourceSchema>;
+
 export const FrameQualitySchema = z.strictObject({
   /** 1 表示没有运动模糊 */
   subframes: z.int().min(1).max(64),

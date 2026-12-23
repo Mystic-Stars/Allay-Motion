@@ -153,6 +153,50 @@ export const compositorHarness = {
     return compareHosts([code, a], [code, b], output, quality, indices);
   },
 
+  /**
+   * T-MDL-20、T-MDL-21：对每个点求出皮肤像素，再换上“全黑、只有这个像素是洋红”的皮肤，读回这个点画出来的颜色；
+   * bystander 是另一个玩家身上的一点，编辑中和取消后都该不变
+   */
+  async compPaint(code: string, output: OutputSettings, layer: string, t: number, points: [number, number][], bystander: [number, number], yaw = 0) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      await preview.load({ manifest, code, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const colour = (p: Uint8Array, [x, y]: [number, number]) => Array.from(p.subarray((y * output.width + x) * 4, (y * output.width + x) * 4 + 4));
+      const before = await preview.readPreview(t);
+      const source = await preview.paintSource(layer);
+      const size = { width: 64, height: 64 };
+      const skin = (magenta?: [number, number]) => {
+        const pixels = new Uint8Array(64 * 64 * 4);
+        for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+        if (magenta) pixels.set([255, 0, 255, 255], (magenta[1] * 64 + magenta[0]) * 4);
+        return pixels;
+      };
+      const set = (pixels: Uint8Array<ArrayBuffer>) => preview.setPaint({ layers: [layer], yaw, ...size, pixels });
+      await set(skin());
+      const picked = await preview.pickPaint({ layer, t, points: points.map(([x, y]) => [(x + 0.5) / output.width, (y + 0.5) / output.height] as [number, number]) });
+      const results = [];
+      for (const [k, hits] of picked.entries()) {
+        const near = hits[0];
+        if (!near) {
+          results.push({ hits, painted: null, bystander: null });
+          continue;
+        }
+        await set(skin(near));
+        const p = await preview.readPreview(t);
+        results.push({ hits, painted: colour(p, points[k]!), bystander: colour(p, bystander) });
+      }
+      await preview.setPaint(null);
+      const after = await preview.readPreview(t);
+      return { source: source && { width: source.width, height: source.height }, before: colour(before, bystander), results, restored: before.every((v, i) => v === after[i]) };
+    } finally {
+      preview.dispose();
+      canvas.remove();
+    }
+  },
+
   /** 预览画布读回（预乘 alpha）与导出（直通 alpha）在同一 t、同一分辨率、N = 1 时比较：alpha 和预乘域的最大差 */
   async compPreviewVsExport(code: string, scenario: string, output: OutputSettings, indices: number[]) {
     const canvas = document.createElement('canvas');

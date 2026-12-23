@@ -224,6 +224,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     const path = result?.canceled ? null : result?.filePaths[0];
     return ImportSkinResultSchema.parse(path ? await skins.importFile(path) : { canceled: true });
   });
+  handle(IPC.skins.save, async (_event, name, png) => ImportSkinResultSchema.parse(await skins.save(name, png)));
   handle(IPC.skins.list, async () => SkinListSchema.parse(await skins.list()));
   handle(IPC.skins.read, async (_event, id) => SkinReadResultSchema.parse(await skins.read(id)));
   handle(IPC.skins.readDefault, async (_event, model) => SkinReadResultSchema.parse(await resources.readDefaultSkin(model)));

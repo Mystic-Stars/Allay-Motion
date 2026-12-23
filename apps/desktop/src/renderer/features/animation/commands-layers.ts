@@ -4,6 +4,7 @@ import { compositionPath } from '../../../shared/animation/composition-time';
 import { editTime, editDuration } from './composition';
 import i18next from 'i18next';
 import { z } from 'zod';
+import { SkinValueSchema } from '@allay/template-sdk';
 import { duplicateLayers, groupLayers, moveLayer, moveLayerRelative, renameLayer, setLayerFlags, setLayerInterval, setParent, ungroup } from '../../../shared/animation/layers';
 import { recordingContext } from './commands-edit';
 import { toLocalTime } from '../../../shared/animation/composition-time';
@@ -16,6 +17,7 @@ import { MAX_ANIMATION_DURATION, LAYER_ID_RE, type AnimationDoc } from '../../..
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
+import { startSkinPaint } from './skinPaint';
 import { useAnimationUi } from './uiState';
 
 const LayerId = z.string().regex(LAYER_ID_RE);
@@ -184,6 +186,39 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ layer: LayerId, hidden: z.boolean().optional(), solo: z.boolean().optional(), locked: z.boolean().optional() }),
     output: z.boolean(),
     run: ({ layer, ...flags }) => apply((doc) => setLayerFlags(doc, layer, flags)),
+  }),
+  defineCommand({
+    id: 'animEditSkin',
+    titleKey: 'anim.commands.editSkin',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const { layer } = useAnimationUi.getState();
+      return currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'player' && !l.locked) === true;
+    },
+    // 不写图层时是选中的那个（命令面板）；右键菜单会先选中点到的图层
+    input: z.strictObject({ layer: LayerId }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const layer = input?.layer ?? useAnimationUi.getState().layer;
+      return layer ? startSkinPaint(layer) : false;
+    },
+  }),
+  defineCommand({
+    id: 'animSetSkin',
+    titleKey: 'anim.commands.setSkin',
+    effect: 'write',
+    undoLabelKey: 'anim.history.skin',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layers: LayerIds, skin: SkinValueSchema }),
+    output: z.boolean(),
+    run: ({ layers, skin }) =>
+      apply((doc) => {
+        const next = structuredClone(doc);
+        for (const l of next.layers) if (l.type === 'player' && layers.includes(l.id)) l.skin = skin;
+        return next;
+      }),
   }),
   defineCommand({
     id: 'animRenameLayer',

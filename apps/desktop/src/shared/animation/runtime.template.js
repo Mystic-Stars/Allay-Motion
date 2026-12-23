@@ -751,6 +751,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
     const pivot = new THREE.Object3D();
+    // 编辑器在画面上画贴图时按它找到这个图层（packages/engine/src/paint.ts），也转它来看背面
+    pivot.userData.layer = def.id;
     pivot.position.y = -(def.baby ? rig.baby : rig.size)[1] / 2;
     pivot.add(handle.object);
     holder.add(pivot);

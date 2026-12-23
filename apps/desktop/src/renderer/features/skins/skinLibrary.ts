@@ -42,6 +42,17 @@ export async function importSkin(): Promise<{ id: string } | { error: ImportSkin
   return { id: r.skin.id };
 }
 
+/** 把画好的皮肤（PNG）存进皮肤库；和已有的一模一样时就是那一张 */
+export async function saveSkin(name: string, png: Uint8Array): Promise<{ id: string } | { error: ImportSkinError | 'unsupported' }> {
+  const api = window.allay.skins;
+  if (!api) return { error: 'unsupported' };
+  const r = await api.save(name, png);
+  if ('canceled' in r) return { error: 'write-failed' };
+  if (!r.ok) return { error: r.error };
+  await refreshSkins();
+  return { id: r.skin.id };
+}
+
 /** 改名；false 是没改成（已经不在库里、写不进磁盘） */
 export async function renameSkin(id: string, name: string): Promise<boolean> {
   const done = (await window.allay.skins?.rename(id, name).catch(() => null)) ?? null;

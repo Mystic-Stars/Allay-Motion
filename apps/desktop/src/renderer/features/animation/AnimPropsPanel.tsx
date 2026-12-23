@@ -35,7 +35,7 @@ import {
 } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowsClockwise, Code, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
+import { ArrowsClockwise, Code, PaintBrush, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -58,6 +58,8 @@ import { easeEval } from './easeEval';
 import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
 import { useAnimationUi } from './uiState';
 import { useCodeWindow } from './codeWindow';
+import { SkinPaintPanel } from './SkinPaintPanel';
+import { useSkinPaint } from './skinPaint';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
@@ -396,6 +398,10 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       {r.type === 'light' && layer.type === 'light' && <LightFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
         <SkinField value={r.skin} onChange={(v) => field('skin', v)} label={t('anim.props.skin')} testId="anim-player-skin" />
+        <Button variant="secondary" size="sm" className="mt-1.5" onClick={() => trigger('animEditSkin', { layer: layer.id })} data-testid="anim-edit-skin">
+          <PaintBrush size={ICON.sm} />
+          {t('anim.commands.editSkin')}
+        </Button>
       </Row>}
       {r.type === 'entity' && <CreatureFields layer={r} />}
       {(r.type === 'player' || r.type === 'entity') && <Row label={t('anim.role.size')} bind={bind('size', t('anim.role.size'))}>
@@ -945,7 +951,9 @@ export function AnimPropsPanel() {
   const docs = useDocs();
   const selected = useAnimationUi((s) => s.layer);
   const sound = useAnimationUi((s) => s.sound);
+  const painting = useSkinPaint((s) => s.session !== null);
   if (!docs) return null;
+  if (painting) return <SkinPaintPanel />;
   const { doc, resolved } = docs;
   const index = doc.layers.findIndex((l) => l.id === selected);
   const layer = doc.layers[index] ?? null;
