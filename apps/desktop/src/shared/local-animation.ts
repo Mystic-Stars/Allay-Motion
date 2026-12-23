@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
-import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, MAX_ANIMATION_DURATION } from './animation/schema';
+import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
 // 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
 // 外部不能指定工程、文件、路径、代码或导出任务编号；动画文档的内容由界面端按 AnimationDocSchema 完整校验。
@@ -23,11 +23,11 @@ const prop = z.enum(ANIM_PROPS);
 export const Canvas = ExportStartSchema.pick({ width: true, height: true, fps: true });
 
 export const LayerOperation = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('add'), layer: fields, index: z.int().min(0).max(256).optional() }),
+  z.strictObject({ op: z.literal('add'), layer: fields, index: z.int().min(0).max(MAX_LAYERS).optional() }),
   z.strictObject({ op: z.literal('update'), id, fields }),
   z.strictObject({ op: z.literal('remove'), id }),
   z.strictObject({ op: z.literal('duplicate'), id }),
-  z.strictObject({ op: z.literal('move'), id, index: z.int().min(0).max(256) }),
+  z.strictObject({ op: z.literal('move'), id, index: z.int().min(0).max(MAX_LAYERS) }),
   z.strictObject({ op: z.literal('setKey'), id, prop, t: time, v: z.number(), ease: AnimEasingSchema.optional() }),
   z.strictObject({ op: z.literal('removeKey'), id, prop, t: time }),
 ]);
@@ -35,7 +35,7 @@ export type LayerOperation = z.infer<typeof LayerOperation>;
 
 export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('get_animation_format'), args: z.strictObject({ layer: z.string().max(32).optional() }) }),
-  z.strictObject({ name: z.literal('get_animation'), args: z.strictObject({ outline: z.boolean().optional(), layers: z.array(id).min(1).max(256).optional() }) }),
+  z.strictObject({ name: z.literal('get_animation'), args: z.strictObject({ outline: z.boolean().optional(), layers: z.array(id).min(1).max(MAX_LAYERS).optional() }) }),
   z.strictObject({
     name: z.literal('create_animation'),
     args: z.strictObject({

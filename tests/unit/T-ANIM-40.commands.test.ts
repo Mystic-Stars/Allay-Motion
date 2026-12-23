@@ -9,7 +9,7 @@ import { beginGesture, endGesture, clearHistory, historyList, redo, undo, usePro
 import { useAnimationUi } from '../../apps/desktop/src/renderer/features/animation/uiState';
 import { useTransportStore } from '../../apps/desktop/src/renderer/stores/transportStore';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
-import { AnimationDocSchema, newAnimationDoc, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { MAX_ANIMATION_CHARS, AnimationDocSchema, newAnimationDoc, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { liveMarks } from '../../apps/desktop/src/shared/animation/source-map';
 
 beforeAll(async () => {
@@ -140,10 +140,11 @@ describe('T-ANIM-49 画布与多选命令', () => {
 
   it('复制完整轨道后超过文档限制，拒绝拆分并保留工程与撤销历史', async () => {
     const keys = Array.from({ length: 256 }, (_, i) => ({ t: i / 128, v: i, ease: 'cubicInOut' }));
-    const layers = Array.from({ length: 8 }, (_, i) => ({ id: `r-${i}`, name: 'R', type: 'rect', props: { x: { keys }, y: { keys }, z: { keys }, rotX: { keys } } }));
+    const layers = Array.from({ length: 60 }, (_, i) => ({ id: `r-${i}`, name: 'R', type: 'rect', props: { x: { keys }, y: { keys }, z: { keys }, rotX: { keys } } }));
     const large = AnimationDocSchema.parse({ ...base(), layers });
     const text = serializeAnimation(large);
-    expect(text.length).toBeLessThanOrEqual(512 * 1024);
+    expect(text.length).toBeLessThanOrEqual(MAX_ANIMATION_CHARS);
+    expect(text.length).toBeGreaterThan(MAX_ANIMATION_CHARS / 2);
     expect(JSON.parse(text)).toEqual(large);
     useProjectStore.getState().reset({ template: sourceFromDoc(draftRef(), large), name: null, handle: null });
     clearHistory();

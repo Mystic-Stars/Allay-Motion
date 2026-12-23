@@ -8,7 +8,7 @@ import { AppWindow, ArrowSquareOut, ArrowsClockwise, Code, CubeFocus, FilmSlate,
 import i18next from 'i18next';
 import { z } from 'zod';
 import { defaultShape } from '../../../shared/animation/path';
-import { MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
@@ -209,7 +209,7 @@ export function toggleKey(layerId: string, prop: (typeof ANIM_PROPS)[number], at
   });
 }
 
-const SetTextInput = z.strictObject({ text: z.string().max(512 * 1024), baseRevision: z.int().optional() });
+const SetTextInput = z.strictObject({ text: z.string().max(MAX_ANIMATION_CHARS), baseRevision: z.int().optional() });
 
 export const ANIMATION_COMMANDS: AnyCommand[] = [
   defineCommand({

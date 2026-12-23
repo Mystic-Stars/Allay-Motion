@@ -274,6 +274,8 @@ if (!app.requestSingleInstanceLock()) {
       const name = typeof action === 'object' && 'name' in action ? action.name : null;
       const result = await hostCommands.run('local.animation', request, name === 'render_frames'
         ? { timeoutMs: 180_000, maxOutputChars: MAX_HOST_COMMAND_OUTPUT }
+        // 整份文档可能比缺省的 1 MB 大
+        : name === 'get_animation' ? { timeoutMs: 60_000, maxOutputChars: MAX_HOST_COMMAND_OUTPUT }
         // 保存、开始导出时应用里可能有对话框在等用户
         : name === 'save_animation' || name === 'start_export' ? { timeoutMs: 600_000 } : { timeoutMs: 60_000 });
       if (result.ok) return AnimationResult.parse(result.output);
