@@ -152,6 +152,11 @@ export const RENDER_MODES = ['realtime', 'high'] as const;
 export const RenderModeSchema = z.enum(RENDER_MODES);
 export type RenderMode = z.infer<typeof RenderModeSchema>;
 
+const BoxCorner = z.tuple([z.number(), z.number(), z.number()]);
+/** 各部分内容的包围盒（TemplateInstance.content），按 id */
+export const ContentBoundsSchema = z.record(z.string().max(200), z.strictObject({ min: BoxCorner, max: BoxCorner }));
+export type ContentBounds = z.infer<typeof ContentBoundsSchema>;
+
 export const FrameQualitySchema = z.strictObject({
   /** 1 表示没有运动模糊 */
   subframes: z.int().min(1).max(64),

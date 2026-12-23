@@ -5,12 +5,11 @@ import { Allay, AllayLoader } from '@allay/mascot';
 import { Button } from '@allay/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@allay/ui/components/popover';
 import { Skeleton, ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@allay/ui/components/tooltip';
 import { PREVIEW_INSET, PreviewViewport, type PreviewBackground } from '@allay/ui/editor';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { localize } from '@allay/template-sdk';
-import { CaretDown, Checkerboard, FrameCorners, Image as ImageIcon, Sparkle, Square } from '@phosphor-icons/react';
+import { CaretDown, Checkerboard, FrameCorners, Sparkle, Square } from '@phosphor-icons/react';
 import { cn } from '@allay/ui/lib/utils';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HexColorPicker } from 'react-colorful';
@@ -70,17 +69,6 @@ function Toolbar({ zoomPct }: { zoomPct: number | null }) {
         <ToggleGroupItem value="solid" aria-label={t('preview.backgrounds.solid')} title={t('preview.backgrounds.solid')} data-testid="bg-solid" className={item(editor.background === 'solid')}>
           <Square size={ICON.md} weight={editor.background === 'solid' ? ICON_WEIGHT.active : ICON_WEIGHT.normal} />
         </ToggleGroupItem>
-        <Tooltip>
-          <TooltipTrigger render={<span className="inline-flex" />}>
-            {/* 示例素材的两张原创示意图原属 M6，范围变更后不自己画（decisions.md M4），先禁用 */}
-            <ToggleGroupItem value="sample" disabled aria-label={t('preview.backgrounds.sample')} data-testid="bg-sample" className={cn(item(false), 'disabled:opacity-45')}>
-              <ImageIcon size={ICON.md} />
-            </ToggleGroupItem>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-56">
-            {t('preview.sampleUnavailable')}
-          </TooltipContent>
-        </Tooltip>
       </ToggleGroup>
       {editor.background === 'solid' && (
         <Popover>

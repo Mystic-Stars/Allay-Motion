@@ -19,9 +19,11 @@ import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { usePresets } from '../params/ParamsPanel';
 import { applyPresetEntry } from '../templates/presets';
-import { installViaDialog, removeTemplate, selectTemplate } from '../templates/actions';
+import { installViaDialog, removeTemplate } from '../templates/actions';
+import { pickTemplate } from '../templates/pick';
 import { BACKFILL_BATCH, CardMountStore, INITIAL_CARDS, nextBackfill } from './card-mount';
-import { COVER_H, COVER_W, coverKey, covers, useCoverStore, type HoverSheet } from './covers';
+import { coverKey, covers, useCoverStore } from './covers';
+import { HoverPlayer } from './HoverPlayer';
 import {
   CATEGORY_TABS,
   GRID_KEYS,
@@ -34,7 +36,7 @@ import {
   type CategoryTab,
   type GridKey,
   type GroupFilter,
-  type GroupLabels,
+  type SearchLabels,
   type LibraryGroup,
   type LibraryItem,
   type LibraryView,
@@ -51,42 +53,6 @@ import {
 
 /** 每行几张：面板宽 240–360，两列 */
 const COLUMNS = 2;
-
-/**
- * 悬停预览：按 30 fps 把网格图里的帧画到一块小画布上（一个 rAF 循环）。渲染中的网格图（partial）只有前 ready 帧画好了，
- * 播到还没画好的地方就停在最后一张画好的上；画完换成位图时接着播，不从头开始
- */
-function HoverPlayer({ source, frames, ready, cols }: Pick<HoverSheet, 'frames' | 'ready' | 'cols'> & { source: ImageBitmap | OffscreenCanvas }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const t0 = useRef(performance.now());
-  const readyRef = useRef(ready);
-  readyRef.current = ready;
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas || frames === 0) return;
-    const g = canvas.getContext('2d');
-    if (!g) return;
-    let raf = 0;
-    let last = -1;
-    const tick = (now: number) => {
-      const i = Math.min(Math.floor(((now - t0.current) / 1000) * 30) % frames, Math.max(0, readyRef.current - 1));
-      if (i !== last) {
-        last = i;
-        g.clearRect(0, 0, COVER_W, COVER_H);
-        try {
-          g.drawImage(source, (i % cols) * COVER_W, Math.floor(i / cols) * COVER_H, COVER_W, COVER_H, 0, 0, COVER_W, COVER_H);
-        } catch {
-          // 位图已经释放（换了一张卡片）：这一帧不画，组件马上就卸载
-          return;
-        }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [source, frames, cols]);
-  return <canvas ref={ref} width={COVER_W} height={COVER_H} className="preview-checker-sm size-full" aria-hidden="true" />;
-}
 
 /** 骨架：形状与第一段一致（段头一行加三行卡片） */
 function GridSkeleton() {
@@ -126,13 +92,17 @@ function manifestDuration(m: TemplateManifest): number | null {
   return sum;
 }
 
-/** 组名的两种语言（搜组名用） */
-function useGroupLabels(): GroupLabels {
+/** 组名、类别名的两种语言（搜索用） */
+function useSearchLabels(): SearchLabels {
   const { i18n } = useTranslation();
   return useMemo(() => {
     const zh = i18n.getFixedT('zh-CN');
     const en = i18n.getFixedT('en');
-    return Object.fromEntries(LIBRARY_GROUPS.map((g) => [g, [zh(`gallery.groups.${g}`), en(`gallery.groups.${g}`)]])) as unknown as GroupLabels;
+    const both = (key: string) => [zh(key), en(key)];
+    return {
+      groups: Object.fromEntries(LIBRARY_GROUPS.map((g) => [g, both(`gallery.groups.${g}`)])) as unknown as SearchLabels['groups'],
+      categories: { transition: both('gallery.categories.transition'), overlay: both('gallery.categories.overlay'), title: both('gallery.categories.title') },
+    };
   }, [i18n]);
 }
 
@@ -299,7 +269,7 @@ function LibraryCardBody({ item, selected, tabbable, duration, setButton, onActi
       }}
       tabIndex={tabbable ? 0 : -1}
       onFocus={() => onActive(item.key)}
-      onSelect={() => void selectTemplate(e.id, e.version, i18n.language)}
+      onSelect={() => void pickTemplate(e.id, e.version, i18n.language)}
     />
   );
   return e.source === 'user' ? (
@@ -437,7 +407,7 @@ function TemplatesPage({ query, setQuery }: { query: string; setQuery(q: string)
   const tab = useUiStore((s) => s.galleryTab);
   const group = useUiStore((s) => s.galleryGroup);
   const locale = i18n.language;
-  const labels = useGroupLabels();
+  const labels = useSearchLabels();
 
   const items = useMemo(() => prepareItems(entries, locale, labels), [entries, locale, labels]);
   const view = useMemo(() => libraryView(items, { tab, group, query }), [items, tab, group, query]);

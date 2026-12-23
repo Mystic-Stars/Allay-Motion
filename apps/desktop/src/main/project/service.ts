@@ -16,6 +16,9 @@ import {
   type ProjectOpenResult,
   type ProjectRecoverResult,
   type ProjectSaveResult,
+  PROJECT_KINDS,
+  projectKind,
+  type ProjectKind,
   type RecentProject,
   type RecoveryInfo,
 } from '../../shared/project';
@@ -34,7 +37,7 @@ const FILE_REF = /^file:([0-9a-fA-F-]{36})$/;
 
 const RecentsFileSchema = z.object({
   formatVersion: z.literal(1),
-  items: z.array(z.strictObject({ path: z.string().min(1).max(4096), name: z.string().max(200), at: z.string().max(64) })).max(MAX_RECENTS).catch([]),
+  items: z.array(z.strictObject({ path: z.string().min(1).max(4096), name: z.string().max(200), at: z.string().max(64), kind: z.enum(PROJECT_KINDS).optional().catch(undefined) })).max(MAX_RECENTS).catch([]),
 });
 
 export interface ProjectServiceOptions {
@@ -51,7 +54,7 @@ export interface ProjectServiceOptions {
 export class ProjectService {
   /** 句柄 → 路径 */
   private readonly handles = new Map<string, string>();
-  private recentsList: { path: string; name: string; at: string }[] = [];
+  private recentsList: { path: string; name: string; at: string; kind?: ProjectKind | undefined }[] = [];
   /** 最近工程的路径 → 这次运行里的 id */
   private readonly recentIds = new Map<string, string>();
   private loaded: Promise<void> | null = null;
@@ -116,10 +119,10 @@ export class ProjectService {
     return id;
   }
 
-  private async remember(path: string): Promise<void> {
+  private async remember(path: string, kind: ProjectKind): Promise<void> {
     await this.load();
     const name = basename(path, extname(path));
-    this.recentsList = [{ path, name, at: new Date().toISOString() }, ...this.recentsList.filter((r) => r.path !== path)].slice(0, MAX_RECENTS);
+    this.recentsList = [{ path, name, at: new Date().toISOString(), kind }, ...this.recentsList.filter((r) => r.path !== path)].slice(0, MAX_RECENTS);
     await writeJsonAtomic(this.recentsFile, { formatVersion: 1, items: this.recentsList }).catch((error: unknown) => this.opts.log.warn('project', 'failed to write recents', { error }));
   }
 
@@ -132,7 +135,7 @@ export class ProjectService {
 
   async recents(): Promise<RecentProject[]> {
     await this.load();
-    return this.recentsList.map((r) => ({ id: this.idFor(r.path), name: r.name, folder: dirname(r.path) }));
+    return this.recentsList.map((r) => ({ id: this.idFor(r.path), name: r.name, folder: dirname(r.path), at: r.at, ...(r.kind ? { kind: r.kind } : {}) }));
   }
 
   /** 打开一个路径（来自主进程的对话框或最近工程列表） */
@@ -157,7 +160,7 @@ export class ProjectService {
     const loaded = await this.fromFile(parsed.file);
     const name = basename(path, extname(path));
     const handle = this.register(path);
-    await this.remember(path);
+    await this.remember(path, projectKind(loaded.data));
     return { ok: true, handle, name, ...loaded, data: { ...loaded.data, name: loaded.data.name || name } };
   }
 
@@ -256,7 +259,7 @@ export class ProjectService {
         return { ok: false, error: 'not-writable' } as const;
       }
       const handle = this.register(path);
-      await this.remember(path);
+      await this.remember(path, projectKind(data));
       return { ok: true, handle, name: basename(path, extname(path)) } as const;
     });
   }

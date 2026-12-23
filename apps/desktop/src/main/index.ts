@@ -410,6 +410,7 @@ if (!app.requestSingleInstanceLock()) {
       editGranted: (grant) => services.granted(grant),
       projectPathForTests: testSwitches.projectPath,
       testHooks: testSwitches.testHooks,
+      startPage: () => openFiles.pending === 0 && (!testSwitches.hiddenWindow || testSwitches.startPage),
       getMainWindow: () => mainWindow,
       codeWindow,
       externalEditor,

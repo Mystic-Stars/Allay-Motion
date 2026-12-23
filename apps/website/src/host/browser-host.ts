@@ -170,6 +170,7 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
         platform: 'web',
         userDataDir: '',
         testHooks: opts.testHooks === true,
+        startPage: false,
         systemLocale: navigator.language,
       }),
     },
