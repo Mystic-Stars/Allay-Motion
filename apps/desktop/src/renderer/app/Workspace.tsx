@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { PreviewArea } from '../features/preview/PreviewArea';
 import { TimelinePanel } from '../features/transport/TransportBar';
 import { AnimTimeline } from '../features/animation/AnimTimeline';
+import { COVER_STRIP_H, CoverStrip, useCoverTimeline } from '../features/cover/CoverStrip';
 import { fadeClass, useWorkspaceMode } from './workspaceMode';
 import { useUiStore, type Side } from '../stores/uiStore';
 import { layout } from '../features/commands/commands';
@@ -45,7 +46,10 @@ export function Workspace() {
   const phase = useWorkspaceMode((s) => s.phase);
   const animation = mode === 'animation';
   const fade = fadeClass(phase, 2);
-  const timeline = useTimelineHeight();
+  const fullTimeline = useTimelineHeight();
+  // 封面默认把时间轴收成一条细的选帧条（docs/cover-maker.md 2）
+  const strip = !useCoverTimeline() && animation;
+  const timeline = strip ? COVER_STRIP_H : fullTimeline;
   const [dragging, setDragging] = useState(false);
   // 只在挂载时读一次：之后分栏组件自己是状态的主人
   const initial = useUiStore.getState().settings.layout;
@@ -115,7 +119,7 @@ export function Workspace() {
           </ResizablePanelGroup>
           <ErrorBoundary scope="timeline">
             <div className="relative shrink-0">
-            {animation && <TimelineHandle onDragging={setDragging} />}
+            {animation && !strip && <TimelineHandle onDragging={setDragging} />}
             <div
               className={`overflow-hidden ease-out ${dragging ? '' : 'transition-[height] duration-(--dur-2)'} ${fade.className}`}
               style={{ ...fade.style, height: animation ? timeline : 'var(--h-timeline)', transitionProperty: dragging ? 'none' : 'height, opacity' }}
@@ -123,7 +127,7 @@ export function Workspace() {
               data-mode={mode}
               data-phase={phase}
             >
-              {animation ? <AnimTimeline /> : <TimelinePanel />}
+              {strip ? <CoverStrip /> : animation ? <AnimTimeline /> : <TimelinePanel />}
             </div>
             </div>
           </ErrorBoundary>

@@ -14,6 +14,7 @@ import type { EngineResources, Warn } from './resources';
  */
 export async function createHeldItemObject(resources: EngineResources, item: HeldItem, at: HeldPlace, warn: Warn): Promise<THREE.Object3D | null> {
   const id = heldItemId(item);
+  resources = resources.withTextures(typeof item === 'string' ? undefined : item.textures);
   const handle = await createItemHandle(resources, id, warn, true);
   if (!handle) {
     warn(`held item not found: ${id}`);
@@ -43,6 +44,7 @@ export async function createHeldItemObject(resources: EngineResources, item: Hel
  */
 export async function createHeadItemObject(resources: EngineResources, item: HeldItem, t: HeadTransforms, warn: Warn): Promise<THREE.Object3D | null> {
   const id = heldItemId(item);
+  resources = resources.withTextures(typeof item === 'string' ? undefined : item.textures);
   const group = new THREE.Group();
   group.scale.set(t.horizontalScale, 1, t.horizontalScale);
   const skull = SKULL_MODELS[id];

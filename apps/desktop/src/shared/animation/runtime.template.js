@@ -118,7 +118,22 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const unitM = new THREE.Matrix4();
   const disposables = [];
   // 有图层独显时只画独显的图层和它们的子图层（父级的变换照常起作用）
-  const anySolo = doc.layers.some((l) => l.solo === true);
+  const anySolo = doc.layers.some((l) => l.solo === true && l.type !== 'bone');
+
+  /** 编辑器在画面上画贴图时按 userData.layer 找到这个图层，也转它来看背面；多包一层，不动物品自己的变换 */
+  function paintable(def, object) {
+    const pivot = new THREE.Group();
+    pivot.userData.layer = def.id;
+    pivot.add(object);
+    return pivot;
+  }
+
+  /** 手里的东西带上图层自己的纹理 */
+  function heldItems(def) {
+    if (!def.items || !def.textures) return def.items;
+    const dress = (item) => (item ? { ...(typeof item === 'string' ? { id: item } : item), textures: def.textures } : undefined);
+    return { mainHand: dress(def.items.mainHand), offHand: dress(def.items.offHand) };
+  }
 
   /** 把对象里的材质换成自己的副本并打开透明，按图层单独改不透明度（不碰引擎缓存里的共享材质） */
   function ownMaterials(object) {
@@ -728,6 +743,62 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     };
     return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
   }
+  /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
+  async function modelDraw(def, surface, stage, tracks) {
+    const handle = def.model ? await ctx.resources.model(def.model, { optional: true }) : null;
+    if (!handle) {
+      if (def.model) ctx.warn(`model ${def.model} is not available`);
+      if (surface) surface.object.visible = false;
+      return { draws: [{ apply: () => undefined }], commit: () => undefined, unit: 1 };
+    }
+    const holder = new THREE.Object3D();
+    holder.matrixAutoUpdate = false;
+    // 编辑器在画面上画贴图、改形状时按它找到这个图层，也转它来看背面
+    const pivot = new THREE.Object3D();
+    pivot.userData.layer = def.id;
+    pivot.add(handle.object);
+    holder.add(pivot);
+    (surface || stage).scene.add(holder);
+    const present = presenter(def, surface, stage, tracks, holder);
+    const from = typeof def.from === 'number' ? def.from : 0;
+    const play = { animation: def.animation, seconds: 0, ...(def.loop && def.loop !== 'file' ? { loop: def.loop } : {}) };
+    const speed = typeof def.speed === 'number' ? def.speed : 1;
+    // 骨骼图层：属性加在这块骨骼原来的姿势上，同一块骨骼的几个依次叠加
+    const bones = [];
+    const addBone = (bone) => {
+      if (handle.bones.includes(bone.def.bone)) bones.push(bone);
+      else if (bone.def.bone) ctx.warn(`model layer ${def.id} has no bone named ${JSON.stringify(bone.def.bone)}`);
+    };
+    function posed() {
+      const out = Object.create(null);
+      for (const b of bones) {
+        const e = b.timed ? 1e-9 : 0;
+        if (b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
+        const v = (p) => sample(b.tracks[p], b.time);
+        const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 });
+        p.position[0] += v('x');
+        p.position[1] += v('y');
+        p.position[2] += v('z');
+        p.rotation[0] += v('rotX');
+        p.rotation[1] += v('rotY');
+        p.rotation[2] += v('rotZ');
+        p.scale *= v('scale');
+      }
+      return out;
+    }
+    const apply = (visible, opacity, m, _draw, t) => {
+      holder.visible = visible;
+      holder.matrix.copy(m);
+      holder.matrixWorldNeedsUpdate = true;
+      if (visible && (def.animation || bones.length > 0)) {
+        play.seconds = (t - from) * speed;
+        if (bones.length > 0) play.bones = posed();
+        handle.setPose(play);
+      }
+      present(visible, opacity, t);
+    };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone };
+  }
   async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
@@ -745,12 +816,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
       }
     }
-    const opts = { armor: def.armor, items: def.items, ...(bendTracks.length > 0 ? { bend: true } : {}) };
+    const opts = { armor: def.armor, items: heldItems(def), ...(bendTracks.length > 0 ? { bend: true } : {}) };
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
     const pivot = new THREE.Object3D();
+    // 编辑器在画面上画贴图时按它找到这个图层（packages/engine/src/paint.ts），也转它来看背面
+    pivot.userData.layer = def.id;
     pivot.position.y = -(def.baby ? rig.baby : rig.size)[1] / 2;
     pivot.add(handle.object);
     holder.add(pivot);
@@ -823,7 +896,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
 
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
   async function drawsOf(def, index, copies, destination, stage, tracks) {
-    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     if (def.type === 'block') {
       const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block + stateSuffix(def.state)];
       // 同一种方块的各份共用一组实例
@@ -836,10 +909,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       const draws = new Array(copies.length);
       const insts = [];
       for (const [id, members] of groups) {
-        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit) })).instanced(members.length);
+        const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures })).instanced(members.length);
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
         holder.add(inst.object);
+        holder.userData.layer = def.id;
         destination.add(holder);
         // 这一组里有没有可见的份：没有时整组不画（commit 时写到 object.visible）
         const group = { inst, any: false, holder };
@@ -877,7 +951,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       let setDraw = () => undefined;
       let maskBox = null;
       if (def.type === 'item' && stage) {
-        const obj = (await ctx.resources.item(def.item)).single({ shading: !stage.lit });
+        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }));
         holder.add(obj);
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
@@ -892,7 +966,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         });
         continue;
       } else if (def.type === 'item') {
-        const obj = (await ctx.resources.item(def.item)).single();
+        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single());
         const mats = ownMaterials(obj);
         for (const m of mats) applyBlend(m.material, def.blend);
         holder.add(obj);
@@ -1024,7 +1098,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   };
   for (const def of doc.layers) {
     const backdrop = def.blend === 'overlay' || def.blend === 'softLight' || def.blend === 'difference';
-    const flat = (isRole(def) || def.type === 'structure') && !inStage(def);
+    const flat = (isRole(def) || def.type === 'structure' || def.type === 'model') && !inStage(def);
     if (flat || backdrop || def.composite || def.matte || sources.has(def.id) || def.type === 'adjust') surfaces.set(def.id, ctx.compositions.create(def.scene3d ? { camera, lighting: true } : { camera }));
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
@@ -1148,6 +1222,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const stage = stages.get(containerOf(def)) || null;
     const built = isRole(def) ? await roleDraw(def, surface, stage, tracks)
       : def.type === 'structure' ? await structureDraw(def, surface, stage, tracks)
+        : def.type === 'model' ? await modelDraw(def, surface, stage, tracks)
         : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);
     layers.push({
       def,
@@ -1157,6 +1232,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       draws: built.draws,
       commit: built.commit,
       content: built.content || [],
+      addBone: built.addBone,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       unit: built.unit,
       from: typeof def.from === 'number' ? def.from : 0,
@@ -1200,6 +1276,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     }
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
+  for (const l of layers) if (l.def.type === 'bone' && l.parent >= 0 && layers[l.parent].addBone) layers[l.parent].addBone(l);
   const order = [];
   const placed = new Array(layers.length).fill(false);
   const place = (i, depth) => {
