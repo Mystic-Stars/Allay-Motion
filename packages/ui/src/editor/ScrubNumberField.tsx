@@ -1,6 +1,7 @@
 import { NumberField } from '@base-ui/react/number-field';
 import { cn } from 'cn';
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { trackPointer } from '../lib/pointer';
 import { beginGesture, useEditor } from './context';
 
 // ScrubNumberField（6.5）：数值框即滑块。一个控件：控件色的圆角块，数值右对齐、等宽；有范围的数值按比例用强调色 20% 填充底色。
@@ -52,7 +53,14 @@ export function ScrubNumberField({ value, onChange, commitOnBlur, onEditStart, m
   const draft = useRef<{ initial: number; dirty: boolean; stepped?: number } | null>(null);
   const [typed, setTyped] = useState<number | null>(null);
   const [revision, resetInput] = useState(0);
-  const drag = useRef<{ x: number; from: number; moved: boolean; width: number } | null>(null);
+  /** 停掉正在进行的拖动 */
+  const stopDrag = useRef<(() => void) | null>(null);
+  // 拖动的监听在按下时就建好了，值和回调要取最新一次渲染的
+  const latest = useRef({ value, onChange });
+  useEffect(() => {
+    latest.current = { value, onChange };
+  });
+  useEffect(() => () => stopDrag.current?.(), []);
   const ranged = min !== undefined && max !== undefined && Number.isFinite(min) && Number.isFinite(max) && max > min;
   const ratio = ranged ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
 
@@ -71,27 +79,26 @@ export function ScrubNumberField({ value, onChange, commitOnBlur, onEditStart, m
     if (commitOnBlur && document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     onEditStart?.();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, from: value, moved: false, width: e.currentTarget.getBoundingClientRect().width };
+    const d = { x: e.clientX, from: value, moved: false, width: e.currentTarget.getBoundingClientRect().width };
     beginGesture(editor);
-  };
-  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const dx = e.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < DRAG_THRESHOLD) return;
-    d.moved = true;
-    const scale = (e.shiftKey ? 10 : 1) * (e.altKey ? 0.1 : 1);
-    const unitStep = e.altKey ? step / 10 : step;
-    const raw = ranged ? d.from + (dx / Math.max(1, d.width)) * (max - min) * scale : d.from + Math.round(dx / PX_PER_STEP) * step * scale;
-    const next = clamp(snap(raw, unitStep));
-    if (next !== value) onChange(next);
-  };
-  const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    drag.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    // 没拖动：当作单击，进入键入
-    if (d && !d.moved) inputRef.current?.focus();
+    stopDrag.current?.();
+    stopDrag.current = trackPointer(e, {
+      move: (ev) => {
+        const dx = ev.clientX - d.x;
+        if (!d.moved && Math.abs(dx) < DRAG_THRESHOLD) return;
+        d.moved = true;
+        const scale = (ev.shiftKey ? 10 : 1) * (ev.altKey ? 0.1 : 1);
+        const unitStep = ev.altKey ? step / 10 : step;
+        const raw = ranged ? d.from + (dx / Math.max(1, d.width)) * (max - min) * scale : d.from + Math.round(dx / PX_PER_STEP) * step * scale;
+        const next = clamp(snap(raw, unitStep));
+        if (next !== latest.current.value) latest.current.onChange(next);
+      },
+      up: () => {
+        stopDrag.current = null;
+        // 没拖动：当作单击，进入键入
+        if (!d.moved) inputRef.current?.focus();
+      },
+    });
   };
 
   return (
@@ -176,9 +183,6 @@ export function ScrubNumberField({ value, onChange, commitOnBlur, onEditStart, m
             aria-hidden="true"
             className="absolute inset-0 cursor-ew-resize touch-none"
             onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={onUp}
             onDoubleClick={() => {
               inputRef.current?.focus();
               inputRef.current?.select();

@@ -32,6 +32,7 @@ import { discoveredModules, OptionalModuleManager } from './optionalModules';
 import { AboutPage, AppearancePage, AssetsPage, ExportPage, FoldersPage, GeneralPage } from '../features/settings/pages';
 import { ShortcutsPage } from '../features/settings/ShortcutsPage';
 import { UpdatesPage } from '../features/updates/UpdatesPage';
+import { ConnectionsPage } from '../features/dev/ConnectionsPage';
 import { DEV_MODE_COMMANDS, DevModeMenuItem, effectiveModuleSwitches, startDevMode } from '../features/dev/devMode';
 import { DevSettingsPage, setAvailableModules } from '../features/dev/DevSettingsPage';
 import { ANIMATION_COMMANDS, ANIMATION_MENU_ITEMS, startAnimationWorkspace } from '../features/animation/workspace';
@@ -50,6 +51,7 @@ import {
   Info,
   Keyboard,
   PaintBrush,
+  PlugsConnected,
   Stack,
   Translate,
 } from '@phosphor-icons/react';
@@ -227,6 +229,10 @@ export function registerCore(): void {
   registerPanel({ id: 'output', titleKey: 'params.tabs.output', region: 'right', order: 10, component: OutputTab });
   for (const m of [...MENU_ITEMS, ...ANIMATION_MENU_ITEMS, ...COVER_MENU_ITEMS]) registerMenuItem(m);
   for (const p of SETTINGS_PAGES) registerSettingsPage(p);
+  // “AI 与外部连接”：不需要开发模式；这次构建没有带本地服务（或在网页里）就没有这一页
+  void window.allay?.host.services().then((services) => {
+    if (services.length > 0) registerSettingsPage({ id: 'connections', titleKey: 'connections.title', icon: PlugsConnected, order: 57, component: ConnectionsPage });
+  }).catch(() => undefined);
   // 模板开发模式的热重载（H9）与主进程到界面的命令通道（H11）
   hotReloader.start();
   installHostCommands();
