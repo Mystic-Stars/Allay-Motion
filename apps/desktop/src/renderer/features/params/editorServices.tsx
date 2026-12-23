@@ -148,7 +148,7 @@ function useStructureServices(stamp: string): StructureServices {
       loading,
       info: async (id) => {
         const info = await window.allay.structures.info(id);
-        return info ? { size: info.size, solid: info.solid } : null;
+        return info ? { size: info.size, solid: info.solid, unknown: info.unknown ?? 0 } : null;
       },
       importStructure: async () => settle(await window.allay.structures.import().catch(() => null)),
       importDropped: async (file) => settle(await window.allay.structures.importDropped(file).catch(() => null)),
