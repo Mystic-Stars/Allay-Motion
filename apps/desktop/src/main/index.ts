@@ -248,7 +248,8 @@ if (!app.requestSingleInstanceLock()) {
   const requestClose = () => void closeGuard.request().then((verdict) => verdict !== 'stay' && finishClose(verdict));
 
   const services = new LocalServices(discoverServices(), {
-    enabled: () => settings.ui.devMode && !!mainWindow && !mainWindow.isDestroyed(),
+    enabled: () => !!mainWindow && !mainWindow.isDestroyed(),
+    templateDev: () => settings.ui.devMode,
     confirm: async (messages, action, name = '') => {
       const win = mainWindow;
       if (!win || win.isDestroyed()) return false;
@@ -415,7 +416,6 @@ if (!app.requestSingleInstanceLock()) {
     void exports.ffmpegInfo();
     let updatePrefs = settings.ui.updates;
     settings.onUiChanged((ui) => {
-      if (!ui.devMode) services.stopAll();
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.settings.changed, ui);
       if (ui.updates !== updatePrefs) {
         updates.prefsChanged(updatePrefs, ui.updates);
