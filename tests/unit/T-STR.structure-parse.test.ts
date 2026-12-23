@@ -149,6 +149,24 @@ describe('T-STR-VAN-1 原版结构 .nbt', () => {
     expect(w).toMatch(/忽略了 2 个实体/);
   });
 
+  it('T-STR-VAN-2 26.4 的新键（id、properties）和旧键读出来完全一样，单套、多套调色板都是', () => {
+    const blocks = [{ pos: [0, 0, 0] as [number, number, number], state: 0 }, { pos: [1, 0, 0] as [number, number, number], state: 1 }, { pos: [2, 0, 0] as [number, number, number], state: 2, nbt: { final_state: str('minecraft:stone_bricks') } }];
+    for (const pal of [{ palette }, { palettes: [palette, [{ Name: 'minecraft:dirt' }]] }]) {
+      const [before, after] = [false, true].map((newKeys) => parseStructure(vanillaNbt({ size: [3, 1, 1], ...pal, blocks, newKeys }), meta));
+      expect(after).toEqual(before);
+      expect(at(after!, 1, 0, 0)).toBe('minecraft:oak_stairs[facing=east,half=bottom]');
+      expect(after!.stats).toEqual({ solid: 3, distinctStates: 3 });
+    }
+  });
+
+  it('T-STR-VAN-3 认不出的调色板项当空气，但要数出来并警告', () => {
+    const blocks = [0, 1, 0].map((state, x) => ({ pos: [x, 0, 0] as [number, number, number], state }));
+    const s = parseStructure(vanillaNbt({ size: [3, 1, 1], palette: [{ Name: '不是方块' }, { Name: 'minecraft:stone' }], blocks }), meta);
+    expect(s.stats).toEqual({ solid: 1, distinctStates: 1, unknown: 2 });
+    expect(s.warnings[0]).toMatch(/有 2 个方块认不出/);
+    expect(StructureDataSchema.safeParse(s).success).toBe(true);
+  });
+
   it('多套调色板取第 1 套并警告', () => {
     const f = vanillaNbt({ size: [1, 1, 1], palettes: [[{ Name: 'minecraft:oak_planks' }], [{ Name: 'minecraft:spruce_planks' }]], blocks: [{ pos: [0, 0, 0], state: 0 }] });
     const s = parseStructure(f, meta);
@@ -233,6 +251,8 @@ describe('T-STR-LIT-2 两种位打包', () => {
     expect(litematicBits(pal.length)).toBe(7);
     const values = Array.from({ length: 105 }, (_, i) => i % 101);
     const s = parseStructure(litematic({ regions: [{ name: 'r', pos: [0, 0, 0], size: [7, 5, 3], palette: pal, values }] }), meta);
+    // 游戏改了键以后，Litematica 存的调色板会跟着变
+    expect(parseStructure(litematic({ newKeys: true, regions: [{ name: 'r', pos: [0, 0, 0], size: [7, 5, 3], palette: pal, values }] }), meta)).toEqual(s);
     expect(at(s, 6, 4, 2)).toBe(`minecraft:b${(104 % 101) - 1}`);
     expect(s.warnings.join()).toMatch(/认不出位打包/);
   });
