@@ -1,5 +1,8 @@
 // 只给自动化测试用的开关。打包后的应用一律忽略，正式运行的行为（包括全部安全设置）不受影响。
 
+import type { ModelTool } from '@allay/host-api';
+import { z } from 'zod';
+
 export interface TestSwitches {
   /** 测试用的独立数据目录 */
   userDataDir: string | null;
@@ -33,16 +36,12 @@ export interface TestSwitches {
   closeGuard: boolean;
   /** 后台测试时也先显示“新建”页（缺省直接进编辑器：大多数测试从编辑器开始） */
   startPage: boolean;
-  /** 外部建模软件改从本机的假服务器下载（http://127.0.0.1:端口） */
-  modelToolOrigin: string | null;
-  /** 选本机已装的建模软件时不弹对话框，直接“选中”这个程序 */
-  modelToolProgram: string | null;
+  /** 建模组件用这一份说明，从本机的假服务器下载（ALLAY_E2E_MODEL_TOOL 是一段 JSON：origin、size、sha256） */
+  modelTool: (ModelTool & { origin: string }) | null;
 }
 
 export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<string, string | undefined>>): TestSwitches {
-  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false, modelToolOrigin: null, modelToolProgram: null };
-  // 只接受本机回环地址，避免测试开关被拿来把下载指到别处
-  const local = (origin: string | undefined) => (origin && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) ? origin : null);
+  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false, modelTool: null };
   return {
     userDataDir: env.ALLAY_USER_DATA_DIR ? env.ALLAY_USER_DATA_DIR : null,
     hiddenWindow: env.ALLAY_E2E_HIDDEN === '1',
@@ -60,9 +59,19 @@ export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<strin
     templatesDir: env.ALLAY_E2E_TEMPLATES_DIR ? env.ALLAY_E2E_TEMPLATES_DIR : null,
     closeGuard: env.ALLAY_E2E_CLOSE_GUARD === '1',
     startPage: env.ALLAY_E2E_START_PAGE === '1',
-    modelToolOrigin: local(env.ALLAY_E2E_MODEL_TOOL_ORIGIN),
-    modelToolProgram: env.ALLAY_E2E_MODEL_TOOL_PROGRAM ? env.ALLAY_E2E_MODEL_TOOL_PROGRAM : null,
+    modelTool: parseModelTool(env.ALLAY_E2E_MODEL_TOOL),
   };
+}
+
+/** 只接受本机回环地址，避免测试开关被拿来把下载指到别处 */
+const local = (origin: string | undefined) => (origin && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) ? origin : null);
+
+const ModelToolSwitch = z.strictObject({ origin: z.string(), size: z.int().min(1), sha256: z.string() });
+function parseModelTool(value: string | undefined): TestSwitches['modelTool'] {
+  if (!value) return null;
+  const { origin, size, sha256 } = ModelToolSwitch.parse(JSON.parse(value));
+  if (!local(origin)) return null;
+  return { origin, name: 'Test Modeler', version: '1.0.0', publisher: 'tests', license: 'GPL-3.0-or-later', homepage: 'https://github.com/example/modeler', download: { url: 'https://github.com/example/modeler/releases/download/v1/modeler-1.zip', size, sha256 } };
 }
 
 /** 只接受编码器名的字符（字母、数字、下划线、连字符），最多 8 个 */

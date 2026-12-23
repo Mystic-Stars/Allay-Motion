@@ -41,7 +41,7 @@ const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
 import type { CodeWindowService } from './code-window';
 import type { ExternalEditorService } from './external-editor';
 import type { ModelToolService } from './model-tool';
-import { ModelToolOpenResultSchema, ModelToolStateSchema } from '../shared/model-tool';
+import { ModelToolFinishResultSchema, ModelToolOpenResultSchema, ModelToolStateSchema } from '../shared/model-tool';
 import { UnknownCoverError, type CoverService } from './export/cover-service';
 
 export interface HandlerDeps {
@@ -266,7 +266,11 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.models.rename, async (_event, id, name) => UserModelInfoSchema.nullable().parse(await models.rename(id, name)));
   handle(IPC.modelTool.state, async () => ModelToolStateSchema.nullable().parse(await modelTool.state()));
   handle(IPC.modelTool.act, async (_event, action) => ModelToolStateSchema.nullable().parse(await modelTool.act(action)));
-  handle(IPC.modelTool.open, async (_event, { layer, model }) => ModelToolOpenResultSchema.parse(await modelTool.open(layer, model)));
+  handle(IPC.modelTool.open, async (_event, { model, language }) => ModelToolOpenResultSchema.parse(await modelTool.open(model, language)));
+  handle(IPC.modelTool.place, (_event, bounds) => modelTool.place(bounds));
+  handle(IPC.modelTool.dirty, async () => z.boolean().parse(await modelTool.dirty()));
+  handle(IPC.modelTool.finish, async () => ModelToolFinishResultSchema.parse(await modelTool.finish()));
+  handle(IPC.modelTool.close, () => modelTool.leave());
 
   // ---- fonts：用户导入的字体（docs/decisions.md“2026-11 反馈：原版动画还原与字体”）----
   handle(IPC.fonts.list, () => fonts.list());

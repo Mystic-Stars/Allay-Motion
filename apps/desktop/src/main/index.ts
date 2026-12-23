@@ -1,5 +1,5 @@
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { app, clipboard, dialog, session, shell, BrowserWindow } from 'electron';
 import { broadcastModelChanges, broadcastSkinChanges, broadcastStructureChanges, broadcastVideoChanges } from './structure-events';
 import { UserVideoStore } from './resources/videos';
@@ -45,6 +45,7 @@ import { RecoveryStore } from './project/recovery';
 import { CodeWindowService } from './code-window';
 import { ExternalEditorService } from './external-editor';
 import { discoverModelTool, ModelToolService } from './model-tool';
+import { createModelToolView } from './model-tool-view';
 import { startup } from './startup-timing';
 import { UpdateService } from './updates/service';
 
@@ -375,28 +376,18 @@ if (!app.requestSingleInstanceLock()) {
     });
     app.on('before-quit', () => externalEditor.close());
     const modelTool = new ModelToolService({
-      found: discoverModelTool(),
+      found: testSwitches.modelTool ? { id: 'test', tool: testSwitches.modelTool } : discoverModelTool(),
       dir: join(userData, 'model-tool'),
-      platform: process.platform,
       log,
       models,
-      pickProgram: async () => {
-        if (testSwitches.modelToolProgram) return testSwitches.modelToolProgram;
-        const win = mainWindow;
-        if (!win || win.isDestroyed()) return null;
-        const mac = process.platform === 'darwin';
-        const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: mac ? [{ name: 'Applications', extensions: ['app'] }] : process.platform === 'win32' ? [{ name: 'Programs', extensions: ['exe'] }] : [] });
-        const file = r.canceled ? undefined : r.filePaths[0];
-        // macOS 选到的是 .app 文件夹，要启动的是里面同名的程序
-        return file ? (mac && file.endsWith('.app') ? join(file, 'Contents', 'MacOS', basename(file, '.app')) : file) : null;
-      },
+      view: createModelToolView({ getMainWindow: () => mainWindow, log, muted: hiddenForTests }),
       onChanged: (state) => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.modelTool.changed, state);
       },
-      onEdit: (edit) => {
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.modelTool.edited, edit);
+      onCrashed: (reason) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.modelTool.crashed, reason);
       },
-      testOrigin: testSwitches.modelToolOrigin,
+      testOrigin: testSwitches.modelTool?.origin ?? null,
     });
     app.on('before-quit', () => modelTool.close());
     const registrar = createIpcRegistrar({ getMainWindow: () => mainWindow, getCodeWindow: () => codeWindow.registered(), devOrigin, log });

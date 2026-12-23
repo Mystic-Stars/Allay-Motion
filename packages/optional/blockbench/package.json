@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
-  "description": "可选的外部建模软件：只有官方版的下载地址、校验值和启动参数，不含它的任何代码",
+  "description": "可选的内嵌建模组件：只有说明，不含 Blockbench 的代码；component 是单独发布的 GPL 组件的构建脚本",
   "scripts": { "typecheck": "tsc -p tsconfig.json --noEmit" },
   "dependencies": { "@allay/host-api": "workspace:*" },
   "devDependencies": { "typescript": "~6.0.3" }
