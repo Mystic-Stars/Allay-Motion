@@ -65,7 +65,7 @@ export class HostSession {
     camera.projectionMatrix.fromArray(request.camera.projection);
     camera.matrixWorld.fromArray(request.camera.world);
     if (request.warmup !== undefined) renderer.warmup = request.warmup;
-    renderer.render(null, camera, draws, request.scene, request.t, request.fps, request.fresh, request.points.map((p) => new THREE.Vector4().fromArray(p)), request.opaque);
+    renderer.render(null, camera, draws, request.scene, request.t, request.fps, request.fresh, request.points.map((p) => new THREE.Vector4().fromArray(p)), request.opaque, request.sampling);
     const out = new Uint8Array(request.width * request.height * 4);
     renderer.read(out);
     return out;

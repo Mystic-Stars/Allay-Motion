@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TemplateManifestSchema } from '../../packages/template-sdk/src';
 import { shaderFixture } from '../fixtures/shader-pack';
 import { invalidateShaderCache, loadShader, onShaderMissing } from '../../apps/desktop/src/renderer/engine-host/shaders';
-import { coverCheck, ExportRun, type ExportRequest } from '../../apps/desktop/src/renderer/features/export/exportRunner';
+import { coverCheck, ExportRun, renderMode, type ExportRequest } from '../../apps/desktop/src/renderer/features/export/exportRunner';
 
 const host = vi.hoisted(() => ({ load: vi.fn(), renderFrame: vi.fn(), dispose: vi.fn() }));
 vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => ({ EngineUnresponsiveError: class extends Error {}, EngineHost: { create: async () => host } }));
@@ -14,7 +14,7 @@ const manifest = TemplateManifestSchema.parse({ formatVersion: 1, id: 'test.engi
 const { settings, data } = shaderFixture();
 const req: ExportRequest = {
   shader: settings, template: { ref: { id: manifest.id, version: manifest.version }, manifest, code: 'fixture', assets: null, hidden: [], params: [] },
-  params: {}, output: { width: 64, height: 64, fps: 30 }, preset: 'prores4444', quality: 'draft', shutterAngle: 180, key: '#00FF00', suggestedName: 'fixture',
+  params: {}, output: { width: 64, height: 64, fps: 30 }, preset: 'prores4444', quality: 'draft', shutterAngle: 180, render: 'realtime', key: '#00FF00', suggestedName: 'fixture',
 };
 const readShaderPack = vi.fn();
 const jobs = { start: vi.fn(), cancel: vi.fn(), writeFrame: vi.fn(), finish: vi.fn() };
@@ -42,6 +42,19 @@ describe('T-ENG-SHADER-EXPORT 预览缓存、遮盖检查和导出失败', () =>
     invalidateShaderCache();
     await loadShader(settings);
     expect(readShaderPack).toHaveBeenCalledTimes(2);
+  });
+  it('高质量只对开着光影的工程生效；遮盖检查和导出都按选的方式渲染，并量出一帧的耗时', async () => {
+    expect(renderMode('high', settings)).toBe('high');
+    expect(renderMode('high', { ...settings, enabled: false })).toBe('realtime');
+    expect(renderMode('high', undefined)).toBe('realtime');
+    expect(renderMode(undefined, settings)).toBe('realtime');
+    host.renderFrame.mockResolvedValue(new Uint8Array(64 * 64 * 4).fill(255));
+    const checked = await coverCheck({ ...req, render: 'high' }, new AbortController().signal);
+    expect(checked).toMatchObject({ kind: 'checked', cutFrame: 15, minAlpha: 255, frameMs: expect.any(Number) });
+    expect(host.renderFrame.mock.calls.map(([index, quality]) => [index, quality.render])).toEqual([[15, 'high'], [14, 'high']]);
+    host.renderFrame.mockClear();
+    expect(await coverCheck({ ...req, shader: { ...settings, enabled: false } }, new AbortController().signal)).toMatchObject({ kind: 'checked', frameMs: null });
+    expect(host.renderFrame).toHaveBeenCalledTimes(1);
   });
   it('缓存后文件被删除，遮盖检查和导出都重新核实，不能启动编码', async () => {
     await loadShader(settings);

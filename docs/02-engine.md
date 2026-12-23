@@ -375,4 +375,6 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 - 光影包由主进程直接交给这个进程，引擎只发解码后的贴图和场景，提供不了源码和选项。换包、改选项就是另开一条端口。
 - 进程不信任引擎发来的消息：每条先整条核对，过了才碰 OpenGL。理由和剩余风险见 `01-product-architecture.md` 1.6，测试是 T-ENG-SHADER-HOST、T-ENG-SHADER-PORT、T-ENG-SHADER-11。
 
+没有天空时，物体轮廓之外只留光影多出来的光（`05-export.md` 5.4 第 7 条），预览和导出一样。`FrameQuality.render` 为 `high` 时每帧多画样本（`05-export.md` 5.2.1）。
+
 验收见 `T-ENG-SHADER-*`，包括真实 WebGL2 的原创多通道夹具、区间端点、叠层、透明度、预览与导出、子帧乱序、编译失败和关闭后恢复。

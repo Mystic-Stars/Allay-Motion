@@ -4,7 +4,7 @@
 // 抗锯齿用 2×2 超采样而不是规格写的 MSAA 4×：实测硬件的多重采样 resolve 不是逐位可复现的（NVIDIA/D3D11 上同一帧
 // 反复渲染，恰好落在取整边界上的像素会在 127/128 之间跳），破坏 T-ENG-1。超采样的平均在我们自己的着色器里按固定顺序做，
 // 结果只取决于输入（docs/decisions.md M3“多重采样 resolve 不确定”）。显存与 MSAA 4× 相同。
-import type { LoadRequest } from '@allay/template-sdk';
+import type { LoadRequest, RenderMode } from '@allay/template-sdk';
 import { ShaderWorld } from './shaders/world';
 import {
   AddEquation,
@@ -164,6 +164,8 @@ export interface PipelineRenderOptions {
   world?: ShaderWorld;
   /** 子帧时间；长度就是 N */
   times: readonly number[];
+  /** 光影的采样方式，缺省 realtime */
+  mode?: RenderMode;
   /** 在每个子帧前调用（模板的 update） */
   update(t: number, subframe: number): void;
   /**
@@ -308,7 +310,7 @@ export class FramePipeline {
     outputPixelUniform.value = this.scale;
     for (let k = 0; k < n; k++) {
       for (;;) {
-        opts.world?.beginPass();
+        opts.world?.beginPass(k, n, opts.mode);
         try {
           opts.update(opts.times[k]!, k);
           renderer.setRenderTarget(this.sceneRT);

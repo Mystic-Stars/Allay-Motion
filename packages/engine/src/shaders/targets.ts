@@ -43,6 +43,8 @@ export function flips(pack: Pack, stage: string, drawn: readonly number[] = []):
 export class Targets {
   readonly coverage: Image;
   readonly result: Image;
+  /** 几个样本的平均 */
+  readonly average: Image;
   /** 独立进程交回的成品：直通颜色，每通道 10 位 */
   readonly encoded?: Image;
   readonly depth: Image[];
@@ -66,6 +68,7 @@ export class Targets {
     const constants = pack.constants;
     this.coverage = dev.image(width, height, 'RGBA16F');
     this.result = dev.image(width, height, 'RGBA16F');
+    this.average = dev.image(width, height, 'RGBA16F');
     const sources = [...pack.programs.values()].map(sourceOf).join('\n');
     this.depth = [dev.image(width, height, 'DEPTH')];
     // 几何程序采样 depthtex0 时正在写它，要给一份副本，否则形成反馈环
@@ -96,7 +99,7 @@ export class Targets {
     for (const i of targets) {
       const names = targetNames(i);
       const [w, h] = bufferSize(pack.config.properties[`size.buffer.colortex${i}`], width, height);
-      const format = constants[`${names[0]}Format`] ?? constants[`${names[1]}Format`] ?? 'RGBA8';
+      const format = this.formatOf(i);
       const mip = names.some((name) => constants[`${name}MipmapEnabled`] === 'true' || pack.config.properties[`mipmap.${name}`] === 'true');
       const pair = [dev.image(w, h, format, mip)];
       if (doubled.has(i)) pair.push(dev.image(w, h, format, mip));
@@ -166,6 +169,54 @@ export class Targets {
     const flipped = shadow ? this.shadowFlipped : this.flipped;
     if (!flipped.delete(i)) flipped.add(i);
   }
+  private litImage?: Image;
+  /** 高质量时留一份最后一个样本，和没有物体的那一遍相减 */
+  lit() { return this.litImage ??= this.dev.image(this.width, this.height, 'RGBA16F'); }
+  private saved?: { copies: Map<Image[], Image[]>; flipped: number[]; shadowFlipped: number[] };
+  /**
+   * 记下跨帧的内容（Clear=false 的缓冲、图像和存储缓冲）。没有物体的那一遍会改它们，画完用 restore 换回来。
+   * 画一遍的过程中一对缓冲会对调、换成别的图像，所以按位置记，不按图像记。
+   */
+  save() {
+    const copies = this.saved?.copies ?? new Map<Image[], Image[]>();
+    const keep = (pair: Image[], format: string | undefined) => {
+      let own = copies.get(pair);
+      if (!own) copies.set(pair, own = pair.map((image) => this.dev.image(image.width, image.height, format)));
+      pair.forEach((image, i) => this.copy(image, own[i]!));
+    };
+    for (const [i, pair] of this.colors) if (this.keeps(i)) keep(pair, this.formatOf(i));
+    for (const [i, pair] of this.shadowColors) if (this.keeps(i, true)) keep(pair, this.pack.constants[`shadowcolor${i}Format`]);
+    this.saved = { copies, flipped: [...this.flipped], shadowFlipped: [...this.shadowFlipped] };
+    this.storage?.save();
+  }
+  restore() {
+    const { saved } = this;
+    if (!saved) return;
+    for (const [pair, own] of saved.copies) pair.forEach((image, i) => { this.copy(own[i]!, image); this.mip(image); });
+    for (const [now, then] of [[this.flipped, saved.flipped], [this.shadowFlipped, saved.shadowFlipped]] as const) {
+      now.clear();
+      for (const i of then) now.add(i);
+    }
+    this.storage?.restore();
+  }
+  private copy(from: Image, to: Image) {
+    const { gl } = this.dev;
+    const source = gl.createFramebuffer();
+    try {
+      this.dev.target([to]);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from.handle, 0);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.blitFramebuffer(0, 0, from.width, from.height, 0, 0, to.width, to.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(source);
+    }
+  }
+  private formatOf(i: number) {
+    const { constants } = this.pack, names = targetNames(i);
+    return constants[`${names[0]}Format`] ?? constants[`${names[1]}Format`] ?? 'RGBA8';
+  }
   private keeps(i: number, shadow = false) { return (shadow ? [`shadowcolor${i}`] : targetNames(i)).some((name) => this.pack.constants[`${name}Clear`] === 'false'); }
   mip(image: Image) {
     if (image.mip) {
@@ -176,9 +227,9 @@ export class Targets {
   }
   /**
    * 开始一遍绘制。fresh 时清掉全部缓冲，历史从零开始；否则照 Iris 的做法把上一遍最后写的那一侧换成当前，
-   * 只清没有声明 Clear=false 的缓冲。background：画天空时 colortex0 的底色，游戏用雾的颜色。
+   * 只清没有声明 Clear=false 的缓冲。background：画天空时 colortex0 的底色，游戏用雾的颜色。keepShadow：阴影遍沿用上一遍的，不清。
    */
-  reset(daylight: number, color: number[], fresh: boolean, background?: readonly number[]) {
+  reset(daylight: number, color: number[], fresh: boolean, background?: readonly number[], keepShadow = false) {
     const gl = this.dev.gl;
     for (const [pairs, flipped] of [[this.colors, this.flipped], [this.shadowColors, this.shadowFlipped]] as const) {
       for (const i of flipped) pairs.get(i)?.reverse();
@@ -187,10 +238,10 @@ export class Targets {
     gl.depthMask(true);
     gl.clearDepth(1);
     gl.clearColor(0, 0, 0, 0);
-    for (const image of [...this.depth, ...this.shadow]) { this.dev.target([], image); gl.clear(gl.DEPTH_BUFFER_BIT); }
+    for (const image of keepShadow ? this.depth : [...this.depth, ...this.shadow]) { this.dev.target([], image); gl.clear(gl.DEPTH_BUFFER_BIT); }
     this.dev.target([this.result]);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    for (const [i, pair] of this.shadowColors) {
+    if (!keepShadow) for (const [i, pair] of this.shadowColors) {
       if (!fresh && this.keeps(i, true)) continue;
       const color = clearColor(this.pack.constants[`shadowcolor${i}ClearColor`]) ?? [1, 1, 1, 1];
       for (const image of pair) { this.dev.target([image]); this.dev.clear(image, color); }
