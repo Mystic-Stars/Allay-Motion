@@ -30,6 +30,7 @@ interface EngineApi {
   resize(width: number, height: number): void;            // 仅预览，单位是设备像素
   render(t: number, quality?: FrameQuality): Promise<FrameStats>;            // 预览：画到 canvas
   renderFrame(index: number, quality: FrameQuality, opaque?: { key: string }): Promise<ArrayBuffer>; // 导出
+  renderTraced(index: number, request: { samples: number; weights: ArrayBuffer }, opaque: { key: string } | undefined, progress: TraceProgress): Promise<TracedFrame>; // 只有桌面应用的引擎有：高质量渲染一帧，见 docs/path-tracing.md
   renderThumbnail(req: ThumbRequest): Promise<ImageBitmap>;
   dispose(): void;
 }
@@ -63,7 +64,7 @@ interface AudioCue { sound: string; at: number; gain: number; rate: number; pan:
 
 - `renderFrame` 返回**直通 alpha** 的 RGBA8，第一行是画面顶部，长度 `width * height * 4`。传了 `opaque.key` 时返回盖在该底色上的不透明画面（alpha 全 255）。
 - 预览请求只保留最新的：宿主同一时刻最多一个在途 `render`，新的 `t` 覆盖排队中的旧请求。
-- 宿主设看门狗：`load` 10 秒，预览单帧 5 秒，导出单帧 30 秒。超时就 `terminate()` 并重建 Worker，界面提示“模板无响应”。
+- 宿主设看门狗：`load` 10 秒，预览单帧 5 秒，导出单帧 30 秒；高质量渲染按上次报进度的时刻算，180 秒没有进展才算卡死。超时就 `terminate()` 并重建 Worker，界面提示“模板无响应”。
 
 ## 2.4 模板装载与隔离
 

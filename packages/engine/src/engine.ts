@@ -64,6 +64,7 @@ import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
+import { TraceError, TraceSession, type OpenTracer, type PathTracer, type TraceFailure, type TraceProgress } from './path-trace/session';
 import { SUPERSAMPLE } from './pipeline';
 import { patchVertexColorAlpha } from './vertex-color';
 import { waitForWebGL2 } from './webgl-ready';
@@ -87,6 +88,16 @@ export interface InitOptions {
   /** 宿主提供 openShaderPort。跨线程的回调是代理，看不出有没有这个方法，所以单独说明 */
   shaderPort?: boolean;
 }
+
+export interface TraceRequest {
+  /** 每像素采样数 */
+  samples: number;
+  /** 降噪网络的权重（rt_hdr_alb_nrm.tza）；Worker 里不能联网，由宿主读好交来 */
+  weights: ArrayBuffer;
+}
+export const TRACE_MAX_SAMPLES = 4096;
+/** 画不了的原因是给用户看的，不当成异常 */
+export type TracedFrame = { ok: true; pixels: ArrayBuffer } | { ok: false; reason: TraceFailure; message: string };
 
 /** 引擎对外的接口（2.3） */
 export interface EngineApi {
@@ -237,6 +248,7 @@ function disposeScene(scene: THREE.Scene): void {
 }
 
 export class Engine implements EngineApi {
+  private tracer: Promise<PathTracer> | null = null;
   private mode: EngineMode = 'preview';
   private host: HostCallbacks | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
@@ -256,6 +268,9 @@ export class Engine implements EngineApi {
   private shaderReported = 0;
   /** setup 期间预编译着色器时，编译失败记到这次装载的警告里 */
   private shaderWarn: ((message: string) => void) | null = null;
+
+  /** loadTracer：按需装载路径追踪；不给时没有高质量渲染（官网） */
+  constructor(private readonly loadTracer?: () => Promise<OpenTracer>) {}
 
   async init(opts: InitOptions, host: HostCallbacks): Promise<void> {
     if (this.renderer) throw new Error('engine already initialised');
@@ -423,6 +438,38 @@ export class Engine implements EngineApi {
     return pixels.buffer;
   }
 
+  /** 高质量渲染一帧（docs/path-tracing.md）：带灯光的三维场景用路径追踪画，不加运动模糊。杂务和导出引擎可用。官网的引擎没有，所以不在 EngineApi 里 */
+  async renderTraced(index: number, request: TraceRequest, opaque: Opaque | undefined, progress: TraceProgress): Promise<TracedFrame> {
+    const o = opaque === undefined ? undefined : OpaqueSchema.parse(opaque);
+    if (!Number.isInteger(index) || index < 0) throw new Error('frame index must be a non-negative integer');
+    if (!Number.isInteger(request.samples) || request.samples < 1 || request.samples > TRACE_MAX_SAMPLES) throw new RangeError('invalid sample count');
+    if (!(request.weights instanceof ArrayBuffer)) throw new TypeError('denoiser weights are missing');
+    if (this.mode === 'preview') throw new Error('renderTraced() is for export and utility engines');
+    const active = this.requireActive();
+    const t = frameTime(index, this.loaded!.output.fps, active.duration);
+    const draw = () => this.pipeline!.renderToPixels(this.passOptions(active, t, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    const session = new TraceSession();
+    try {
+      if (!this.loadTracer) throw new TraceError('no-gpu', 'path tracing is not available here');
+      if (!active.compositor) throw new TraceError('no-scene', 'nothing in this frame can be path traced');
+      active.compositor.tracing = session;
+      progress('prepare', 0);
+      draw();
+      // 种子只看帧号：从哪一帧开始渲染都一样
+      await session.run(() => (this.tracer ??= this.loadTracer!().then((open) => open(request.weights))), request.samples, index + 1, progress);
+      return { ok: true, pixels: draw().buffer as ArrayBuffer };
+    } catch (error) {
+      // 显卡出过错的设备不再用
+      void this.tracer?.then((x) => x.dispose(), () => undefined);
+      this.tracer = null;
+      if (error instanceof TraceError) return { ok: false, reason: error.reason, message: error.message };
+      throw error;
+    } finally {
+      if (active.compositor) active.compositor.tracing = null;
+      session.dispose();
+    }
+  }
+
   async readPreview(t: number): Promise<ArrayBuffer> {
     if (this.mode !== 'preview') throw new Error('readPreview() is only for the preview engine');
     await this.render(t);
@@ -484,6 +531,8 @@ export class Engine implements EngineApi {
   }
 
   dispose(): void {
+    void this.tracer?.then((x) => x.dispose(), () => undefined);
+    this.tracer = null;
     this.disposeActive();
     this.resources?.dispose();
     this.pipeline?.dispose();
