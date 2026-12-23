@@ -8,6 +8,7 @@ import {
   sameShaderProgram,
   type ShaderSettings,
   type ShaderPackData,
+  type ShaderProgram,
   type ShaderIssue,
   LoadRequestSchema,
   OpaqueSchema,
@@ -70,7 +71,7 @@ export interface HostCallbacks {
   resolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null>;
   log(level: 'debug' | 'warn' | 'error', message: string): void;
   /** 接到独立的 OpenGL 渲染进程，给 WebGL2 画不了的光影包用。没有这个能力的宿主不提供；打不开时抛出原因 */
-  openShaderPort?(): Promise<MessagePort>;
+  openShaderPort?(program: ShaderProgram): Promise<MessagePort>;
   /** 第 revision 次光影设定第一次真正画出世界物体。revision 是到那时为止收到的 load() 与 setShader() 次数 */
   onShaderDrawn?(revision: number): void;
 }
@@ -303,7 +304,7 @@ export class Engine implements EngineApi {
     }
     this.renderer = renderer;
     this.pipeline = new FramePipeline(renderer, Math.max(1, canvas.width), Math.max(1, canvas.height), this.mode !== 'preview');
-    if (host.openShaderPort && opts.shaderPort) this.pipeline.world.openPort = () => host.openShaderPort!();
+    if (host.openShaderPort && opts.shaderPort) this.pipeline.world.openPort = (program) => host.openShaderPort!(program);
   }
 
   async load(req: LoadRequest): Promise<LoadResult> {

@@ -282,7 +282,7 @@ test('T-ENG-LOOK-14 光影 + setLook + 半透明：包自己有的跳过，景�
 test('T-ENG-LOOK-14N 光影由独立的 OpenGL 进程画时，setLook 照 T-ENG-LOOK-14 的分工：等结果的那几遍不进画面', async () => {
   test.skip(process.platform !== 'win32' || process.arch !== 'x64', '独立的 OpenGL 进程只在 64 位 Windows 上有');
   requireStableRenderTargets();
-  const stop = await connectNative(page);
+  const stop = await connectNative(page, PACK({}, true).data);
   try {
     const points = [at(0, 0), at(240, 0), at(900, 400)];
     const run = async (scenario: string, shader?: ReturnType<typeof PACK>, frames = [6], quality = N1) => {

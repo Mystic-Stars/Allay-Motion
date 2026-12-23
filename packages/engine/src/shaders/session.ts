@@ -1,14 +1,14 @@
 // 独立渲染进程的一侧：按快照重建 Three 的几何和材质，交给和 WebGL2 相同的 ShaderRenderer 去画。
-// 一个引擎对应一个会话，各自的光影包、渲染目标互不相干，共用同一个 OpenGL 上下文。
+// 光影包由主进程在建会话时给定，消息里不能带源码或选项。一个引擎对应一个会话，各自的光影包、渲染目标互不相干，共用同一个 OpenGL 上下文。
 import * as THREE from 'three';
 import { surfaceOf } from '../lighting';
 import type { NativeGL } from './device';
 import { prepare, type Driver } from './programs';
-import { hostRequestSchema, type FrameRequest, type HostPort } from '@allay/template-sdk';
+import { hostRequestSchema, type FrameRequest, type HostPack, type HostPort } from '@allay/template-sdk';
 import { ShaderRenderer } from './render';
 import type { Draw, Layer } from './scene';
 import type { TextureSources } from './textures';
-import { HOST_LIMITS, opacities, SceneVerifier, verifyLoad } from './verify';
+import { opacities, SceneVerifier, verifyLoad } from './verify';
 
 interface Mesh { mesh: THREE.Mesh; instanced: boolean }
 
@@ -19,9 +19,9 @@ export class HostSession {
   private readonly materials = new Map<number, THREE.Material>();
   private readonly meshes = new Map<number, Mesh>();
   private readonly verifier = new SceneVerifier();
-  private loads = 0;
+  private loaded = false;
   private stamp = 0;
-  constructor(private readonly gl: NativeGL & Driver, private readonly port: HostPort) {}
+  constructor(private readonly gl: NativeGL & Driver, private readonly port: HostPort, private readonly pack: HostPack) {}
 
   receive(raw: unknown) {
     const parsed = hostRequestSchema.safeParse(raw);
@@ -32,11 +32,11 @@ export class HostSession {
       if (request.type === 'reset') this.reset();
       else if (request.type === 'suspend') { this.reset(); this.renderer?.suspend(); }
       else if (request.type === 'load') {
-        if (++this.loads > HOST_LIMITS.loads) throw new Error('too many shader packs in one session');
+        if (this.loaded) throw new Error('this session already has its shader pack');
         verifyLoad(request);
-        this.dispose();
+        this.loaded = true;
         const surface = { getContext: () => this.gl, resetState() { /* 没有别人用这个上下文 */ }, setRenderTarget() { /* 结果留在自己的缓冲里 */ } };
-        this.renderer = new ShaderRenderer(surface, prepare(request.data, request.options, this.gl), request.width, request.height, new Map(request.images) as TextureSources);
+        this.renderer = new ShaderRenderer(surface, prepare(this.pack.data, this.pack.options, this.gl), request.width, request.height, new Map(request.images) as TextureSources);
         this.port.post({ type: 'ready', seq, renderer: this.gl.renderer.slice(0, 512) });
       } else {
         const data = this.frame(request);

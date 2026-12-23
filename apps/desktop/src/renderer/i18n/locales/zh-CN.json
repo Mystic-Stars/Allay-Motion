@@ -1676,6 +1676,7 @@
       "failed": "读不到光影包列表，请重新扫描。",
       "empty": "没有找到光影包",
       "emptyHint": "把光影包（.zip 或文件夹）放进游戏目录的 shaderpacks 文件夹，然后点“重新扫描”。",
+      "trust": "光影包里的代码会直接交给显卡驱动运行，只装信得过来源的。",
       "hint": "从游戏目录的 shaderpacks 文件夹读取，支持 .zip 和文件夹。",
       "unsupported": "暂不支持：{{reason}}",
       "missing": "本机找不到这个光影包，工程按无光影显示。把它放回 shaderpacks 文件夹后点“重新扫描”。"
