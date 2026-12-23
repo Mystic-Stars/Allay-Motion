@@ -66,6 +66,18 @@ const coreRules = [
     globals: ['window', 'document'],
   },
   {
+    // 路径追踪和降噪的库只许这一个文件引用：它按需装载，不进官网的引擎（docs/path-tracing.md）
+    name: 'deps/engine-tracer',
+    files: ['packages/engine/src/path-trace/tracer.ts'],
+    patterns: [
+      onlyAllow(
+        ['three', 'three-gpu-pathtracer', 'oidn-webgpu', '@allay/template-sdk', '@allay/assets'],
+        'engine 的路径追踪只能多依赖 three-gpu-pathtracer 和 oidn-webgpu（docs/path-tracing.md）。',
+      ),
+    ],
+    globals: ['window', 'document'],
+  },
+  {
     name: 'deps/templates',
     files: ['packages/templates/**/*.{ts,tsx}'],
     patterns: [

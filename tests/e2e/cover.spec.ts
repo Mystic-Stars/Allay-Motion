@@ -1,4 +1,4 @@
-// T-COVER-4、T-COVER-6：封面制作的界面流程（docs/cover-maker.md 7）。要显卡：本机经锁跑。
+// T-COVER-4、T-COVER-6、T-COVER-8：封面制作的界面流程（docs/cover-maker.md 7）。要显卡：本机经锁跑。
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
@@ -54,7 +54,20 @@ test('T-COVER-6 新建封面 → 导出透明 PNG 和 JPG：文件能解码、�
     await page.locator('#cover-new-name').fill('Thumb');
     await page.getByTestId('cover-new-start').getByText(/空白|Blank/).click();
     await page.getByTestId('cover-new-create').click();
+    // 新封面的时间轴收成选帧条，能展开、能收起；换成封面时的那一刻也在条上
+    const strip = page.getByTestId('cover-strip');
+    await expect(strip).toBeVisible();
+    await expect(page.getByTestId('anim-timeline')).toHaveCount(0);
+    await expect(page.getByTestId('cover-strip-pick')).toBeDisabled();
+    await page.evaluate(() => window.__allayTest!.setTime(0.5));
+    await page.getByTestId('cover-strip-pick').click();
+    await expect(page.getByTestId('cover-strip-pick')).toBeDisabled();
+    expect(JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text).cover).toEqual({ t: 0.5 });
+    await page.getByTestId('cover-timeline-open').click();
     await expect(page.getByTestId('anim-timeline')).toBeVisible();
+    await page.getByTestId('cover-timeline-close').click();
+    await expect(strip).toBeVisible();
+    await expect(page.getByTestId('status-changed')).toHaveCount(0);
     expect(await page.evaluate(() => window.__allayTest!.output())).toMatchObject({ width: 1280, height: 720 });
     // 一个圆和一行带描边的字：其余地方透明
     await dispatch(page, 'animAddLayer', { type: 'ellipse' });
@@ -103,12 +116,82 @@ test('T-COVER-4 从当前帧新建封面：封面在 cover.t 的预览画面与�
     await page.evaluate((x) => window.__allayTest!.setTime(x), t);
     expect(await dispatch(page, 'coverFromFrame')).toBe(true);
     await ready(page);
+    // 从动画截取的封面要靠时间轴挑帧：直接展开着
+    await expect(page.getByTestId('anim-timeline')).toBeVisible();
+    await expect(page.getByTestId('cover-strip')).toHaveCount(0);
     const doc = (await dispatch(page, 'animGet')) as { text: string };
     expect(JSON.parse(doc.text).cover).toEqual({ t });
     expect(await hash(page, t)).toBe(before);
     // 顶栏的“导出”现在打开的是“导出封面”，取的是 cover.t
     await page.getByTestId('topbar-export').click();
     await expect(page.getByTestId('cover-export-time')).toContainText('0.50');
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+// 经 SSH 登录的会话里 Chromium 会关掉 WebGPU，要这几个开关（同 tests/engine/electron-main.mjs）
+const WEBGPU_ARGS = process.env.ALLAY_ENGINE_WEBGPU === 'headless' ? ['--disable-gpu-compositing', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [];
+
+test('T-COVER-8 高质量渲染：没有带灯光的场景时说明原因；有时能导出、显示进度，和实时的不同；取消后回到可以再导出的样子', async () => {
+  test.setTimeout(240_000);
+  const dir = makeUserDataDir();
+  const out = join(dir, 'out');
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_EXPORT_TARGET: out }, { args: WEBGPU_ARGS });
+  try {
+    await ready(page);
+    await page.getByTestId('project-menu').click();
+    await page.getByTestId('menu-cover-new').click();
+    await page.locator('#cover-new-name').fill('Traced');
+    await page.getByTestId('cover-new-start').getByText(/空白|Blank/).click();
+    await page.getByTestId('cover-new-create').click();
+    await expect(page.getByTestId('anim-timeline')).toBeVisible();
+    await ready(page);
+    const dialog = page.getByTestId('cover-export');
+    const open = async (samples: '64' | '256') => {
+      await page.getByTestId('topbar-export').click();
+      await dialog.getByTestId('cover-export-render').click();
+      await page.getByRole('option', { name: samples }).click();
+      const toggle = dialog.getByTestId('cover-export-transparent');
+      if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+    };
+
+    await open('64');
+    await dialog.getByTestId('cover-export-start').click();
+    await expect(dialog.getByTestId('cover-export-error')).toHaveText(/没有带灯光的三维场景|no lit 3D scene/, { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+
+    const scene = (await dispatch(page, 'animAddScene', {})) as string;
+    await dispatch(page, 'animAddLayer', { type: 'block', parent: scene });
+    await ready(page);
+    // 新建的动画是平行投影：说明要改成透视
+    await open('64');
+    await dialog.getByTestId('cover-export-start').click();
+    await expect(dialog.getByTestId('cover-export-error')).toHaveText(/改成“透视”|to Perspective/, { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    const { text } = (await dispatch(page, 'animGet')) as { text: string };
+    await dispatch(page, 'animSetText', { text: JSON.stringify({ ...JSON.parse(text), camera: { type: 'perspective', fov: 30 } }) });
+    await ready(page);
+    await open('64');
+    await dialog.getByTestId('cover-export-start').click();
+    await expect(dialog.getByTestId('cover-export-progress')).toBeVisible();
+    await expect(dialog.getByTestId('cover-export-done')).toBeVisible({ timeout: 90_000 });
+    await page.keyboard.press('Escape');
+    const traced = await decodePng(new Uint8Array(readFileSync(join(out, 'Traced.png'))), async (z) => new Uint8Array(inflateSync(z)));
+    expect([traced.width, traced.height]).toEqual([1280, 720]);
+    const alphas = new Set(traced.data.filter((_, i) => i % 4 === 3));
+    expect(alphas.has(0)).toBe(true);
+    expect(alphas.has(255)).toBe(true);
+
+    await open('256');
+    await dialog.getByTestId('cover-export-start').click();
+    await expect(dialog.getByTestId('cover-export-progress')).toBeVisible();
+    await dialog.getByTestId('cover-export-cancel').click();
+    await expect(dialog.getByTestId('cover-export-progress')).toHaveCount(0);
+    await expect(dialog.getByTestId('cover-export-start')).toBeEnabled();
+    await expect(dialog.getByTestId('cover-export-error')).toHaveCount(0);
+    expect(readdirSync(out)).toEqual(['Traced.png']);
   } finally {
     await app.close();
     removeUserDataDir(dir);

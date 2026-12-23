@@ -61,7 +61,7 @@ function CollapsibleContent({ className, ...props }: CollapsiblePrimitive.Panel.
 function ScrollArea({ className, children, viewportClassName, ...props }: ScrollAreaPrimitive.Root.Props & { viewportClassName?: string }) {
   return (
     <ScrollAreaPrimitive.Root className={cn('relative min-h-0 overflow-hidden', className)} {...props}>
-      <ScrollAreaPrimitive.Viewport className={cn('h-full w-full overscroll-contain outline-none', viewportClassName)}>{children}</ScrollAreaPrimitive.Viewport>
+      <ScrollAreaPrimitive.Viewport className={cn('h-full w-full overscroll-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ring)', viewportClassName)}>{children}</ScrollAreaPrimitive.Viewport>
       <ScrollAreaPrimitive.Scrollbar className="m-0.5 flex w-1.5 justify-center rounded-full opacity-0 transition-opacity duration-(--dur-2) data-[hovering]:opacity-100 data-[scrolling]:opacity-100">
         <ScrollAreaPrimitive.Thumb className="w-full rounded-full bg-control-hi" />
       </ScrollAreaPrimitive.Scrollbar>

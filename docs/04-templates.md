@@ -140,13 +140,15 @@ export interface SetupContext {
     texture(id: string, opts: { optional: true; filter?: 'nearest' | 'linear' }): Promise<THREE.Texture | null>;   // 没有时是 null、不记警告（按版本依次试路径）
     block(id: string, opts: { shading?: boolean; optional: true }): Promise<BlockHandle | null>;
     block(id: string, opts?: { shading?: boolean }): Promise<BlockHandle>;
-    item(id: string, opts: { optional: true }): Promise<ItemHandle | null>;
-    item(id: string): Promise<ItemHandle>;
+    item(id: string, opts: { optional: true; textures?: TextureSwaps }): Promise<ItemHandle | null>;
+    item(id: string, opts?: { textures?: TextureSwaps }): Promise<ItemHandle>; // textures 换掉其中几张贴图：{ 原来的 ID: 换成的 ID }，block() 也有
     player(skin: PlayerSkin, opts: PlayerOptions & { optional: true }): Promise<PlayerHandle | null>;
     player(skin: PlayerSkin, opts?: PlayerOptions): Promise<PlayerHandle>;   // 玩家模型，见下
     animation(texture: THREE.Texture): TextureAnimation | null;      // .mcmeta 动画贴图取帧（同步），见下
     structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;
     structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;   // 结构网格，见 docs/structures.md 6.2
+    model(id: string, opts: { optional: true }): Promise<ModelHandle | null>;
+    model(id: string, opts?: { optional?: false }): Promise<ModelHandle>;       // 用户的 .bbmodel 模型，见 docs/model-editor.md
     buildStructure(input: StructureInput, opts?: StructureOptions): Promise<StructureHandle>;  // 仅在 setup 中 await，用放置状态即时搭建
     // 可选方块、物品：目录里没有，或者按目录它要的贴图（方块：六个面和侧面叠加层；物品：它那一张，方块 ID 按方块）
     // 在资源栈里不全时是 null、不记警告（没有原版素材时换一种画法）

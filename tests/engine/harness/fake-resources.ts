@@ -1,6 +1,6 @@
 // test:engine 的假资源栈：纯色色块和几张拼出来的测试图，只是测试数据，不是产品素材（docs/09-compliance.md 9.6）。
 // minecraft:default 由 setFakeVanillaFont 控制，关闭时走系统字体。符文字体独立使用程序生成的测试点阵。
-import { bakeBlockStates, parseUnifontOtf, parseUnihex, resolveItemModel, type ReadJson } from '../../../packages/assets/src/index';
+import { bakeBlockStates, decodePng, parseBbmodel, parseUnifontOtf, parseUnihex, resolveItemModel, type ReadJson } from '../../../packages/assets/src/index';
 import { EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFONT_RESOURCE_ID, type BitmapFontPayload, type ResourceKind, type ResourcePayload, type VectorFontSetPayload } from '../../../packages/template-sdk/src/index';
 // embedded:sans 同样用桌面版那份读法（应用界面带的 IBM Plex Sans、Noto Sans SC，OFL 1.1；docs/template-catalog-dungeons.md P-D2）
 import { loadEmbeddedSans } from '../../../packages/ui/src/lib/embedded-sans';
@@ -41,6 +41,19 @@ let vanillaFont: boolean | 'unihex' = false;
  */
 export function setFakeVanillaFont(on: boolean | 'unihex'): void {
   vanillaFont = on;
+}
+
+let models: Readonly<Record<string, string>> = {};
+/** 假的模型库：ID → .bbmodel 的文字（由测试生成） */
+export function setFakeModels(next: Readonly<Record<string, string>>): void {
+  models = next;
+}
+async function fakeModel(id: string): Promise<ResourcePayload | null> {
+  if (!models[id]) return null;
+  const { data, images } = parseBbmodel(models[id]);
+  const inflate = async (z: Uint8Array) => new Uint8Array(await new Response(new Blob([z as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const decoded = await Promise.all(images.map((png) => decodePng(png, inflate)));
+  return { kind: 'model', data, images: decoded.map((m) => ({ width: m.width, height: m.height, data: m.data })) };
 }
 
 let missingTextures: ReadonlySet<string> = new Set();
@@ -208,6 +221,7 @@ let sans: Promise<VectorFontSetPayload> | null = null;
 
 export async function fakeResolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null> {
   if (kind === 'structure') return fakeStructure(id);
+  if (kind === 'model') return fakeModel(id);
   if (kind === 'item-model') return fakeItemModel(id);
   // 不在方块目录里的方块（docs/03-assets.md 3.7.2）：只有上面虚构的 test: 方块状态（原版 ID 照旧没有，别的测试不受影响）
   if (kind === 'block-model' && (id.startsWith('test:') || id === 'minecraft:glowstone')) {
