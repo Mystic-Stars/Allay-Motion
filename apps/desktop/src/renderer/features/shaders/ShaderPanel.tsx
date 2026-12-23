@@ -234,6 +234,9 @@ function PackList({ packs, shader, missing, loading, failed }: { packs: ShaderPa
         </div>
       )}
       {!!packs?.length && <p className="text-xs text-fg-muted">{t('shaders.packs.hint')}</p>}
+      <p className="text-xs text-fg-muted" data-testid="shader-trust">
+        {t('shaders.packs.trust')}
+      </p>
     </section>
   );
 }

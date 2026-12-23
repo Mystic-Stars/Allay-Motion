@@ -332,12 +332,13 @@ void main(){invalid code;}`;
       const unsupported = await host.load({ ...request, shader: bad });
       await host.load(request);
       const off = pixel(await frame(10));
+      // 装载时的试画不包括手持物品，错误留到真正画到的那一刻
       const transient = shaderFixture();
       transient.settings.packId = 'e'.repeat(64);
       const files = transient.data.files;
-      files['shaders.properties'] += '\nblend.gbuffers_water=INVALID ONE';
-      for (const ext of ['fsh', 'vsh']) files[`gbuffers_water.${ext}`] = files[`gbuffers_basic.${ext}`]!;
-      const dynamic = request.code.replace('update(t){', `update(t){ctx.setShaderLayer(plane,t>.55?'water':'terrain','minecraft:example');`);
+      files['shaders.properties'] += '\nblend.gbuffers_hand=INVALID ONE';
+      for (const ext of ['fsh', 'vsh']) files[`gbuffers_hand.${ext}`] = files[`gbuffers_basic.${ext}`]!;
+      const dynamic = request.code.replace('update(t){', `update(t){ctx.setShaderLayer(plane,t>.55?'hand':'terrain','minecraft:example');`);
       const initialLogs = [...logs];
       await host.load({ ...request, code: dynamic, shader: transient });
       const transientExport = await rejectFrame(12);

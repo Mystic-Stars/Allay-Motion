@@ -185,6 +185,8 @@ export class PreviewEngine {
             const prior = usePreviewStore.getState().shaderIssue;
             if (prior?.code !== shaderIssue?.code || prior?.detail !== shaderIssue?.detail) usePreviewStore.setState({ shaderIssue });
           }
+          // 画失败时引擎可能已经放掉了包（独立渲染进程退出）。关掉再打开光影时重新给一份
+          if (shaderIssue?.code === 'draw') this.hasShaderData = false;
           this.countFrame();
         } catch (error) {
           this.handleError(error);

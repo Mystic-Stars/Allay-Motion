@@ -21,7 +21,6 @@ export type GlslErrorCode =
   | 'include-escape'
   | 'include-depth'
   | 'too-large'
-  | 'unbalanced'
   | 'error-directive'
   | 'bad-directive'
   | 'macro-limit'
@@ -172,8 +171,8 @@ export const RENDER_STAGES = [
 ] as const;
 
 /**
- * 光影包能看到的标准宏（对照 Iris 的 StandardMacros）。显卡厂商、操作系统一律报“其他 / Windows”，
- * 同一工程在任何机器上走同一条分支，画面才是确定的。不定义 IRIS_FEATURE_*：那些分支要用 compute、自定义 image 等 WebGL2 没有的能力。
+ * 光影包能看到的标准宏（对照 Iris 的 StandardMacros）。WebGL2 这一路显卡厂商、操作系统一律报“其他 / Windows”，
+ * 同一工程在任何机器上走同一条分支。不定义 IRIS_FEATURE_*：那些分支要用 compute、自定义 image 等 WebGL2 没有的能力。
  */
 export function standardMacros(mcVersion: number): Record<string, string> {
   const m: Record<string, string> = {
@@ -181,8 +180,6 @@ export function standardMacros(mcVersion: number): Record<string, string> {
     MC_GL_VERSION: '330',
     MC_GLSL_VERSION: '330',
     MC_OS_WINDOWS: '',
-    MC_GL_VENDOR_OTHER: '',
-    MC_GL_RENDERER_OTHER: '',
     MC_RENDER_QUALITY: '1.0',
     MC_SHADOW_QUALITY: '1.0',
     MC_HAND_DEPTH: '0.125',
@@ -436,12 +433,10 @@ const BINARY_PREC: Record<string, number> = {
   '%': 11,
 };
 
-function evalCondTokens(toks: Tok[], source: string): number {
+function evalCondTokens(toks: Tok[]): number {
   let i = 0;
   const peek = (): Tok | undefined => toks[i];
-  const fail = (): never => {
-    throw new GlslError('bad-directive', `cannot evaluate #if ${source}`);
-  };
+  // 写坏的式子（空的宏、少括号）游戏的预处理器只警告：不吃掉那个记号，当 0 继续
   const isInt = (v: number): boolean => Number.isInteger(v);
   const binary = (op: string, a: number, b: number): number => {
     switch (op) {
@@ -486,13 +481,14 @@ function evalCondTokens(toks: Tok[], source: string): number {
         if (b === 0) return 0;
         return a % b;
       default:
-        return fail();
+        return 0;
     }
   };
   const primary = (): number => {
-    const t = toks[i++];
+    const t = toks[i];
     // 展开后是空的宏（IS_IRIS 这类只有名字的）当 0
     if (!t) return 0;
+    i++;
     if (t.k === 'num') return parseNumber(t.v);
     if (t.k === 'id') {
       // 属性表达式的函数（in(biome, …)）写进了 #if：当成不成立
@@ -509,14 +505,15 @@ function evalCondTokens(toks: Tok[], source: string): number {
     }
     if (t.v === '(') {
       const v = ternary();
-      if (toks[i++]?.v !== ')') fail();
+      if (peek()?.v === ')') i++;
       return v;
     }
     if (t.v === '!') return primary() ? 0 : 1;
     if (t.v === '~') return ~primary();
     if (t.v === '-') return -primary();
     if (t.v === '+') return primary();
-    return fail();
+    i--;
+    return 0;
   };
   const bin = (min: number): number => {
     let left = primary();
@@ -534,7 +531,7 @@ function evalCondTokens(toks: Tok[], source: string): number {
     if (peek()?.v !== '?') return c;
     i++;
     const a = ternary();
-    if (toks[i++]?.v !== ':') fail();
+    if (peek()?.v === ':') i++;
     const b = ternary();
     return c ? a : b;
   };
@@ -566,7 +563,7 @@ function evalCondition(expr: string, macros: Macros, expander: Expander): boolea
   }
   const expanded = expander.expand(replaced).filter((t) => !isSpace(t));
   if (expanded.length === 0) throw new GlslError('bad-directive', `empty #if expression`);
-  return evalCondTokens(expanded, expr) !== 0;
+  return evalCondTokens(expanded) !== 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -688,12 +685,13 @@ function parseDefine(rest: string, file: string, line: number): [string, Macro] 
   return [name, { params: list, body: bodyToks }];
 }
 
+// include 是按文字拼接的：里面多出来的 #endif 会闭合外层的条件。没有对应 #if 的 #elif、#else、#endif 和文件结尾没闭合的条件，
+// 游戏的预处理器都放过，照做。
 function processFile(st: State, path: string, depth: number): void {
   const raw = st.files[path];
   if (raw === undefined) throw new GlslError('include-missing', path);
   const text = applyOptions(raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\\+\n/g, ''), st.options);
   const lines = text.split('\n');
-  const condBase = st.cond.length;
   const pending: string[] = [];
   let inBlock = false;
   for (let li = 0; li < lines.length; li++) {
@@ -734,7 +732,7 @@ function processFile(st: State, path: string, depth: number): void {
         continue;
       }
       case 'elif': {
-        if (!top || st.cond.length <= condBase || top.sawElse) throw new GlslError('unbalanced', '#elif without #if', path, lineNo);
+        if (!top || top.sawElse) continue;
         if (top.parent && !top.taken) {
           top.active = evalCondition(rest, st.macros, st.expander);
           top.taken = top.active;
@@ -742,14 +740,13 @@ function processFile(st: State, path: string, depth: number): void {
         continue;
       }
       case 'else': {
-        if (!top || st.cond.length <= condBase || top.sawElse) throw new GlslError('unbalanced', '#else without #if', path, lineNo);
+        if (!top || top.sawElse) continue;
         top.sawElse = true;
         top.active = top.parent && !top.taken;
         top.taken = true;
         continue;
       }
       case 'endif': {
-        if (!top || st.cond.length <= condBase) throw new GlslError('unbalanced', '#endif without #if', path, lineNo);
         st.cond.pop();
         continue;
       }
@@ -805,7 +802,6 @@ function processFile(st: State, path: string, depth: number): void {
     }
   }
   flush(st, pending);
-  if (st.cond.length !== condBase) throw new GlslError('unbalanced', 'missing #endif', path, lines.length);
 }
 
 /**

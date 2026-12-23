@@ -203,19 +203,24 @@ const FULLSCREEN_PROJECTION = 'mat4(2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0,
 /** 游戏里 gl_TextureMatrix[1]：把 0–240 的光照坐标换到光照贴图的纹素中心，(l + 8) / 256。 */
 const LIGHTMAP_MATRIX = 'mat4(0.00390625, 0.0, 0.0, 0.0, 0.0, 0.00390625, 0.0, 0.0, 0.0, 0.0, 0.00390625, 0.0, 0.03125, 0.03125, 0.03125, 1.0)';
 
+// 照 1.17 起的游戏：顶点已经变换到以镜头为原点的世界方向上，模型视图矩阵只有镜头自己（amCamera），chunkOffset 是零。
+const WORLD_VERTEX = 'vec4((inverse(amCamera) * AM_MODEL_VIEW * vec4(am_position(), 1.0)).xyz, 1.0)';
+const WORLD_NORMAL = 'transpose(mat3(amCamera)) * normalize(AM_NORMAL_MATRIX * normal)';
+const worldOffset = (name: string) => `vec4(transpose(mat3(amCamera)) * mat3(AM_MODEL_VIEW) * ${name}.xyz, ${name}.w)`;
+
 /** 用户程序声明了这些 attribute 时，换成由引擎 attribute 推出的全局变量。值是 [画几何时, 全屏程序里] 的 vec4 表达式。 */
 const ATTR_SOURCES: Record<string, [string, string]> = {
   mc_Entity: ['mc_Entity', 'vec4(0.0)'],
   mc_midTexCoord: ['mc_midTexCoord', 'vec4(0.0)'],
-  at_tangent: ['at_tangent', 'vec4(0.0)'],
-  at_midBlock: ['at_midBlock', 'vec4(0.0)'],
+  at_tangent: [worldOffset('at_tangent'), 'vec4(0.0)'],
+  at_midBlock: [worldOffset('at_midBlock'), 'vec4(0.0)'],
   at_velocity: ['vec4(0.0)', 'vec4(0.0)'],
-  vaPosition: ['vec4(am_position(), 1.0)', 'vec4(position, 1.0)'],
+  vaPosition: [WORLD_VERTEX, 'vec4(position, 1.0)'],
   vaColor: ['amColor', 'vec4(1.0)'],
   vaUV0: ['vec4((amMapMatrix * vec3(uv, 1.0)).xy, 0.0, 1.0)', 'vec4(uv, 0.0, 1.0)'],
   vaUV1: ['vec4(0.0, 10.0, 0.0, 1.0)', 'vec4(0.0, 10.0, 0.0, 1.0)'],
   vaUV2: ['vec4(amLight, 0.0, 1.0)', 'vec4(0.0, 0.0, 0.0, 1.0)'],
-  vaNormal: ['vec4(normal, 0.0)', 'vec4(0.0, 0.0, 1.0, 0.0)'],
+  vaNormal: [`vec4(${WORLD_NORMAL}, 0.0)`, 'vec4(0.0, 0.0, 1.0, 0.0)'],
 };
 
 /** Iris core profile 程序自己声明的 uniform，换成和内建矩阵同一份全局变量。 */
@@ -238,17 +243,9 @@ interface MatrixDef {
 }
 
 const MATRICES: Record<string, MatrixDef> = {
-  am_ModelViewMatrix: {
-    type: 'mat4',
-    deps: [],
-    expr: (stage, full) => (full ? 'mat4(1.0)' : stage === 'vertex' ? 'AM_MODEL_VIEW' : 'modelViewMatrix'),
-  },
+  am_ModelViewMatrix: { type: 'mat4', deps: [], expr: (_s, full) => (full ? 'mat4(1.0)' : 'amCamera') },
   am_ProjectionMatrix: { type: 'mat4', deps: [], expr: (_s, full) => (full ? FULLSCREEN_PROJECTION : 'projectionMatrix') },
-  am_NormalMatrix: {
-    type: 'mat3',
-    deps: [],
-    expr: (stage, full) => (full ? 'mat3(1.0)' : stage === 'vertex' ? 'AM_NORMAL_MATRIX' : 'normalMatrix'),
-  },
+  am_NormalMatrix: { type: 'mat3', deps: [], expr: (_s, full) => (full ? 'mat3(1.0)' : 'mat3(amCamera)') },
   am_ModelViewProjectionMatrix: {
     type: 'mat4',
     deps: ['am_ProjectionMatrix', 'am_ModelViewMatrix'],
@@ -682,8 +679,8 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
   const vertexMap: Record<string, string> =
     stage === 'vertex'
       ? {
-          gl_Vertex: fullscreen ? '(vec4(position, 1.0))' : '(vec4(am_position(), 1.0))',
-          gl_Normal: fullscreen ? '(vec3(0.0, 0.0, 1.0))' : 'normal',
+          gl_Vertex: fullscreen ? '(vec4(position, 1.0))' : `(${WORLD_VERTEX})`,
+          gl_Normal: fullscreen ? '(vec3(0.0, 0.0, 1.0))' : `(${WORLD_NORMAL})`,
           gl_Color: fullscreen ? '(vec4(1.0))' : 'amColor',
           gl_SecondaryColor: '(vec4(0.0))',
           gl_MultiTexCoord0: fullscreen ? '(vec4(uv, 0.0, 1.0))' : '(vec4((amMapMatrix * vec3(uv, 1.0)).xy, 0.0, 1.0))',
@@ -777,8 +774,8 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
     }
     if (v === 'ftransform' && call && sig[i + 2]?.v === ')') {
       if (stage !== 'vertex') throw new GlslError('syntax', 'ftransform() outside the vertex shader');
-      used.add('am_ModelViewProjectionMatrix');
-      rep.set(i, `(am_ModelViewProjectionMatrix * vec4(${fullscreen ? 'position' : 'am_position()'}, 1.0))`);
+      used.add('am_ProjectionMatrix');
+      rep.set(i, `(am_ProjectionMatrix * ${fullscreen ? 'vec4(position, 1.0)' : '(AM_MODEL_VIEW * vec4(am_position(), 1.0))'})`);
       rep.set(i + 1, '');
       rep.set(i + 2, '');
       i += 2;
@@ -934,15 +931,18 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
     .join('\n');
   const wrapperText = wrap.join('\n');
   const inWrapper = (name: string): boolean => refs(name, wrapperText) || refs(name, helperText);
+  // 顶点、法线和矩阵的替换写在包的代码里。包自己的同名变量已经改名，不会混淆
+  const injected = (name: string): boolean => inWrapper(name) || refs(name, body);
   // 结构的不同顶点和实例不能共用整块网格原点的照度：画几何的顶点程序只要读了光照坐标，方块光就按每个顶点到镜头灯的距离算。
   // 距离用单独的 amLampModelView（主镜头下的模型视图）量；阴影遍的 modelViewMatrix 属于阴影相机。
   const lamp = stage === 'vertex' && !fullscreen && refs('amLight', emitted);
   const warp = stage === 'vertex' && !fullscreen && refs('am_position', emitted);
-  const modelView = stage === 'vertex' && !fullscreen && (inWrapper('AM_MODEL_VIEW') || inWrapper('AM_NORMAL_MATRIX'));
+  const modelView = stage === 'vertex' && !fullscreen && (injected('AM_MODEL_VIEW') || injected('AM_NORMAL_MATRIX'));
   if (!fullscreen) {
-    if (inWrapper('modelViewMatrix') || (stage === 'vertex' && inWrapper('AM_MODEL_VIEW'))) pre.push('uniform mat4 modelViewMatrix;');
-    if (inWrapper('projectionMatrix')) pre.push('uniform mat4 projectionMatrix;');
-    if (inWrapper('normalMatrix') || (stage === 'vertex' && inWrapper('AM_NORMAL_MATRIX'))) pre.push('uniform mat3 normalMatrix;');
+    if (injected('modelViewMatrix') || (stage === 'vertex' && injected('AM_MODEL_VIEW'))) pre.push('uniform mat4 modelViewMatrix;');
+    if (injected('amCamera')) pre.push('uniform mat4 amCamera;');
+    if (injected('projectionMatrix')) pre.push('uniform mat4 projectionMatrix;');
+    if (injected('normalMatrix') || (stage === 'vertex' && injected('AM_NORMAL_MATRIX'))) pre.push('uniform mat3 normalMatrix;');
   }
   if (stage === 'vertex') {
     const all = `${body}\n${wrapperText}`;
@@ -1021,24 +1021,33 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
   return addImplicitConversions(assembled);
 }
 
+/** 分量个数不同的 varying 换成另一头的类型；不能换时返回 undefined */
+export function resized(name: string, have: string, type: string): string | undefined {
+  const [from, to] = [dimOf(have), dimOf(type)];
+  if (from <= 0 || to <= 0 || baseOf(have) !== baseOf(type)) return undefined;
+  return to <= from ? `${name}${to < from ? `.${'xyzw'.slice(0, to)}` : ''}` : `${type}(${name}, ${Array.from({ length: to - from }, () => '0').join(', ')})`;
+}
+
+/** 一个阶段在全局声明的输入或输出 */
+export function globals(source: string, direction: 'in' | 'out') {
+  const sig = tokenize(source, true).filter(significant);
+  const found = new Map<string, { type: string; flat: boolean; array: string }>();
+  for (const item of splitItems(sig)) {
+    const decl = item.body ? undefined : parseDecl(sig, item);
+    if (!decl || decl.storage !== direction) continue;
+    for (const at of decl.names) {
+      const array = sig[at + 1]?.v === '[' ? `[${sig[at + 2]?.v}]` : '';
+      found.set(sig[at]!.v, { type: sig[decl.typeIdx]!.v, flat: decl.quals.includes('flat'), array });
+    }
+  }
+  return found;
+}
+
 /**
  * 两个阶段的 varying 要对得上：桌面驱动容忍片元读了顶点没写的变量，也容忍插值限定不同，ES 链接时直接报错。
  * 缺的在顶点一侧补上并清零，限定以片元为准。类型不同的保留原样，由链接报错。
  */
 export function matchVaryings(vertex: string, fragment: string): string {
-  const globals = (source: string, direction: 'in' | 'out') => {
-    const sig = tokenize(source, true).filter(significant);
-    const found = new Map<string, { type: string; flat: boolean; array: string }>();
-    for (const item of splitItems(sig)) {
-      const decl = item.body ? undefined : parseDecl(sig, item);
-      if (!decl || decl.storage !== direction) continue;
-      for (const at of decl.names) {
-        const array = sig[at + 1]?.v === '[' ? `[${sig[at + 2]?.v}]` : '';
-        found.set(sig[at]!.v, { type: sig[decl.typeIdx]!.v, flat: decl.quals.includes('flat'), array });
-      }
-    }
-    return found;
-  };
   const outputs = globals(vertex, 'out');
   const missing: string[] = [];
   const clear: string[] = [];
@@ -1052,9 +1061,8 @@ export function matchVaryings(vertex: string, fragment: string): string {
     }
     if (have.type !== type && !array && !have.array) {
       // 分量个数不同：另写一个片元那边的类型，在顶点 main 的结尾赋值；片元侧的名字跟着换（见 retype）
-      const [from, to] = [dimOf(have.type), dimOf(type)];
-      if (from > 0 && to > 0 && baseOf(have.type) === baseOf(type)) {
-        const value = to <= from ? `${name}${to < from ? `.${'xyzw'.slice(0, to)}` : ''}` : `${type}(${name}, ${Array.from({ length: to - from }, () => '0').join(', ')})`;
+      const value = resized(name, have.type, type);
+      if (value) {
         missing.push(`${flat ? 'flat ' : ''}out ${type} ${RETYPED}${name};`);
         copy.push(`${RETYPED}${name} = ${value};`);
       }
@@ -1070,7 +1078,7 @@ export function matchVaryings(vertex: string, fragment: string): string {
   return copy.length ? out.replace(/\}\s*$/, `  ${copy.join(' ')}\n}\n`) : out;
 }
 
-const RETYPED = 'am_t_';
+export const RETYPED = 'am_t_';
 /** matchVaryings 给换了类型的 varying 另起了名字，片元程序跟着换。 */
 export function retypeVaryings(vertex: string, fragment: string): string {
   for (const [, name] of vertex.matchAll(new RegExp(`\\bout \\w+ ${RETYPED}(\\w+);`, 'g'))) fragment = fragment.replace(new RegExp(`(?<![\\w.])${name}\\b`, 'g'), `${RETYPED}${name}`);

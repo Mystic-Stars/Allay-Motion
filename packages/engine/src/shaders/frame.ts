@@ -11,6 +11,8 @@ import type { Draw } from './scene';
 
 /** 游戏里手持物以外的近裁面 */
 const NEAR = 0.05;
+/** 阴影投影的近、远平面，照 Iris 的默认值。镜头在原点，阴影视图矩阵只有旋转；有的包直接只取它的 mat3 */
+export const SHADOW_PLANES = [-100.05, 156] as const;
 /** 场景原点对应的海拔。包拿海平面（63）和世界底部判断水下、洞穴，不能放在 0 附近。 */
 const ALTITUDE = 70;
 const RAD = Math.PI / 180;
@@ -113,7 +115,7 @@ function skyAngle(worldTime: number): number {
  * 太阳、月亮和阴影矩阵，公式照 Iris 的 CelestialUniforms 和 ShadowMatrices。阴影矩阵以相机为原点。
  * 不做 Iris 按 shadowIntervalSize 的对齐：那是为了减少实时移动时的闪烁，会让阴影随镜头跳动。
  */
-export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath: number, distance: number) {
+export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath: number, distance: number, planes: readonly [number, number] = SHADOW_PLANES) {
   const { start, speed } = settings.worldTime ?? { start: 6000, speed: 0 };
   const ticks = Math.floor(start + t * speed);
   const worldTime = THREE.MathUtils.euclideanModulo(ticks, 24000);
@@ -128,11 +130,10 @@ export function skyAt(t: number, view: PackView, settings: ShaderScene, sunPath:
   const sunPosition = sun.clone().applyMatrix4(view.rotation);
   const moonPosition = sunPosition.clone().negate();
   const turn = shadowAngle < 0.25 ? shadowAngle + 0.75 : shadowAngle - 0.25;
-  const shadowView = new THREE.Matrix4().makeTranslation(0, 0, -100)
-    .multiply(new THREE.Matrix4().makeRotationX(90 * RAD))
+  const shadowView = new THREE.Matrix4().makeRotationX(90 * RAD)
     .multiply(new THREE.Matrix4().makeRotationZ(-turn * 360 * RAD))
     .multiply(new THREE.Matrix4().makeRotationX(sunPath * RAD));
-  const shadowProjection = new THREE.Matrix4().makeOrthographic(-distance, distance, distance, -distance, NEAR, 256);
+  const shadowProjection = new THREE.Matrix4().makeOrthographic(-distance, distance, distance, -distance, planes[0], planes[1]);
   const daylight = THREE.MathUtils.clamp((sun.y / 100) * 4 + 0.4, 0.06, 1);
   const light = settings.light?.position ?? [0, 0, 0];
   const color = new THREE.Color(settings.light?.color ?? '#ffffff');
