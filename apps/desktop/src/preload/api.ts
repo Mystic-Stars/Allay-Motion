@@ -259,11 +259,11 @@ export interface AllayApi {
     choose(kind: FolderKind): Promise<FolderChooseResult>;
     reset(kind: FolderKind): Promise<FolderInfo>;
   };
-  /** 自动更新：联网、下载和安装都在主进程，界面只看状态、发指令 */
   gl: {
     /** 打开独立的 OpenGL 渲染进程。成功时端口随后以 window 的 message 事件送到，id 相同 */
     connect(id: number): Promise<{ ok: true } | { ok: false; reason: string }>;
   };
+  /** 自动更新：联网、下载和安装都在主进程，界面只看状态、发指令 */
   updates: {
     state(): Promise<UpdateState>;
     /** 手动检查（设置页的“检查更新”） */

@@ -13,7 +13,7 @@ interface Mesh { mesh: THREE.Mesh; instanced: boolean }
 
 export class HostSession {
   private renderer?: ShaderRenderer;
-  private readonly geometries = new Map<number, { geometry: THREE.BufferGeometry; blocks?: Map<number, { name: string; at: [number, number, number] }> }>();
+  private readonly geometries = new Map<number, { geometry: THREE.BufferGeometry; blocks?: Pick<Layer, 'blockAt' | 'centerAt'> }>();
   private readonly textures = new Map<number, THREE.DataTexture>();
   private readonly materials = new Map<number, THREE.Material>();
   private readonly meshes = new Map<number, Mesh>();
@@ -94,7 +94,9 @@ export class HostSession {
     geometry.boundingBox = null;
     if (put.blocks) {
       const { names, cells, centers } = put.blocks;
-      entry.blocks = new Map(names.map((name, i) => [cells[i]!, { name, at: [centers[i * 3]!, centers[i * 3 + 1]!, centers[i * 3 + 2]!] }]));
+      const blocks = new Map<number, { name: string; at: [number, number, number] }>(names.map((name, i) => [cells[i]!, { name, at: [centers[i * 3]!, centers[i * 3 + 1]!, centers[i * 3 + 2]!] }]));
+      // 顶点流按 blockAt 缓存，要一直是同一个函数
+      entry.blocks = { blockAt: (i) => blocks.get(i)?.name ?? '', centerAt: (i) => blocks.get(i)?.at ?? [0, 0, 0] };
     }
   }
   private material(put: FrameRequest['draws'][number]['materials'][number]): THREE.Material {
@@ -155,7 +157,7 @@ export class HostSession {
     const { blocks } = entry;
     const info: Layer = {
       layer: put.layer, id: put.block,
-      ...(blocks && { blockAt: (i: number) => blocks.get(i)?.name ?? '', centerAt: (i: number) => blocks.get(i)?.at ?? [0, 0, 0] as [number, number, number] }),
+      ...blocks,
       ...(put.transform && { transform: () => put.transform! }),
     };
     return { mesh, info };

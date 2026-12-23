@@ -16,6 +16,8 @@ const ATTRIBUTES = ['position', 'normal', 'uv', 'color', 'blockId'];
 export class RemoteShader {
   private readonly waiting = new Map<number, Pending>();
   private readonly geometries = new Map<number, string>();
+  private readonly ids = new WeakMap<THREE.BufferGeometry, { blockAt: Draw['info']['blockAt']; id: number }[]>();
+  private lastId = 0;
   private readonly textures = new Map<number, number>();
   private seq = 0;
   /** 这一步里第几次画：离屏合成和主画面各算一次 */
@@ -171,7 +173,8 @@ export class RemoteShader {
     for (const { mesh, info } of draws) {
       const geometry = mesh.geometry as THREE.BufferGeometry;
       if (!geometry.getAttribute('position')) throw new Error('Unsupported vertex count');
-      this.geometry(geometry, info, geometries);
+      const id = this.geometryId(geometry, info);
+      this.geometry(id, geometry, info, geometries);
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const instanced = mesh instanceof THREE.InstancedMesh ? mesh : undefined;
       if (instanced && !instanced.count) continue;
@@ -179,7 +182,7 @@ export class RemoteShader {
       const opacity = geometry.getAttribute('instanceOpacity');
       const end = geometry.drawRange.count;
       out.push({
-        mesh: mesh.id, geometry: geometry.id, grouped: Array.isArray(mesh.material), matrix: [...mesh.matrixWorld.elements],
+        mesh: mesh.id, geometry: id, grouped: Array.isArray(mesh.material), matrix: [...mesh.matrixWorld.elements],
         range: [geometry.drawRange.start, Number.isFinite(end) ? end : 0x7fffffff], layer: info.layer, block: info.id, transform: info.transform?.() ?? undefined,
         materials: list.map((material) => this.material(material, textures)),
         ...(instanced && { instances: { count, matrix: (instanced.instanceMatrix.array as Float32Array).slice(0, count * 16), color: instanced.instanceColor ? (instanced.instanceColor.array as Float32Array).slice(0, count * instanced.instanceColor.itemSize) : undefined, opacity: opacity ? (opacity.array as Float32Array).slice(0, count) : undefined } }),
@@ -190,12 +193,20 @@ export class RemoteShader {
       scene: { light: settings.light, worldTime: settings.worldTime }, t, fps, warmup: this.warmup, fresh, opaque, points: points.map((p) => p.toArray()), geometries, textures, draws: out,
     };
   }
-  private geometry(geometry: THREE.BufferGeometry, info: Draw['info'], out: FrameRequest['geometries']) {
+  /** 同一份几何配上不同的方块对照表，在那边算两份 */
+  private geometryId(geometry: THREE.BufferGeometry, { blockAt }: Draw['info']) {
+    let table = this.ids.get(geometry);
+    if (!table) this.ids.set(geometry, table = []);
+    let entry = table.find((e) => e.blockAt === blockAt);
+    if (!entry) table.push(entry = { blockAt, id: ++this.lastId });
+    return entry.id;
+  }
+  private geometry(id: number, geometry: THREE.BufferGeometry, info: Draw['info'], out: FrameRequest['geometries']) {
     const { index } = geometry;
     const attributes = ATTRIBUTES.flatMap((name) => { const a = geometry.getAttribute(name); return a instanceof THREE.BufferAttribute ? [{ name, a }] : []; });
     const stamp = `${attributes.map(({ name, a }) => `${name}${a.version}:${a.array.length}`).join()}/${index?.version}:${index?.array.length}/${geometry.groups.length}`;
-    if (this.geometries.get(geometry.id) === stamp) return;
-    this.geometries.set(geometry.id, stamp);
+    if (this.geometries.get(id) === stamp) return;
+    this.geometries.set(id, stamp);
     const ids = geometry.getAttribute('blockId');
     let blocks: FrameRequest['geometries'][number]['blocks'];
     if (ids && info.blockAt && info.centerAt) {
@@ -206,9 +217,9 @@ export class RemoteShader {
     }
     const box = geometry instanceof THREE.BoxGeometry ? geometry.parameters : undefined;
     out.push({
-      id: geometry.id, attributes: attributes.map(({ name, a }) => ({ name, size: a.itemSize, version: a.version, array: a.array as Float32Array })),
+      id, attributes: attributes.map(({ name, a }) => ({ name, size: a.itemSize, version: a.version, array: a.array as Float32Array })),
       index: index ? index.array as Uint32Array : undefined, indexVersion: index?.version ?? 0,
-      groups: geometry.groups.map(({ start, count, materialIndex }) => ({ start, count, materialIndex })), faceShade: geometry.userData.faceShade === true,
+      groups: geometry.groups.map(({ start, count, materialIndex }) => ({ start, count, materialIndex })), faceShade: geometry.userData.faceShade instanceof Float32Array ? geometry.userData.faceShade : undefined,
       box: box && [box.width, box.height, box.depth], blocks,
     });
   }

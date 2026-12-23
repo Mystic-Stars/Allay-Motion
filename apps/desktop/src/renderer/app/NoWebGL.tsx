@@ -1,19 +1,11 @@
+import { waitForWebGL2 } from '@allay/engine/webgl-ready';
 import { Button } from '@allay/ui/components/button';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 // 找不到 WebGL2 时的说明页（docs/01-product-architecture.md 1.10、docs/08-milestones.md M8）：
 // 预览和导出都要 WebGL2（Three.js 的 WebGLRenderer），没有它就什么也做不了。不白屏，说清楚原因并附诊断信息。
-
-/** 引擎在 Worker 里用 OffscreenCanvas 取 WebGL2；这里在主线程用同样的方式探测一次 */
-export function hasWebGL2(): boolean {
-  try {
-    if (typeof OffscreenCanvas !== 'undefined' && new OffscreenCanvas(1, 1).getContext('webgl2')) return true;
-    return document.createElement('canvas').getContext('webgl2') !== null;
-  } catch {
-    return false;
-  }
-}
+// 启动时已经隔一会儿试过几次（main.tsx）；显卡驱动刚更新完这类情况过后可以点“重试”，取到了就重新载入界面。
 
 function webgl1Available(): boolean {
   try {
@@ -38,7 +30,14 @@ export function diagnosticsText(info: { version: string; platform: string }): st
 export function NoWebGL({ info }: { info: { version: string; platform: string } }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [retry, setRetry] = useState<'idle' | 'busy' | 'failed'>('idle');
   const text = diagnosticsText(info);
+  const onRetry = async () => {
+    setRetry('busy');
+    if (!(await waitForWebGL2())) return setRetry('failed');
+    // 经主进程重新载入：渲染进程自己的 location.reload 会被导航拦截挡住（1.6 不放宽）
+    await window.allay.window.reload().catch(() => setRetry('failed'));
+  };
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-background p-8 text-foreground" data-testid="no-webgl">
       <div className="flex max-w-[560px] flex-col gap-4">
@@ -49,6 +48,14 @@ export function NoWebGL({ info }: { info: { version: string; platform: string } 
           <li>{t('noWebgl.tips.gpu')}</li>
           <li>{t('noWebgl.tips.remote')}</li>
         </ul>
+        <div className="flex items-center gap-3">
+          <Button size="sm" data-testid="no-webgl-retry" disabled={retry === 'busy'} onClick={() => void onRetry()}>
+            {retry === 'busy' ? t('noWebgl.retrying') : t('noWebgl.retry')}
+          </Button>
+          <p className="text-xs text-fg-muted" role="status" data-testid="no-webgl-retry-result">
+            {retry === 'failed' ? t('noWebgl.retryFailed') : ''}
+          </p>
+        </div>
         <section className="flex flex-col gap-2">
           <h2 className="text-xs font-semibold text-fg-subtle">{t('noWebgl.diagnostics')}</h2>
           <pre className="num max-h-48 overflow-auto rounded-sm border border-divider bg-surface-1 p-2 text-xs whitespace-pre-wrap select-text" data-testid="no-webgl-diagnostics">

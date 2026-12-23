@@ -6,6 +6,9 @@ import type { ResolvedDoc } from '../../../shared/animation/resolve';
 import { targetOrigin } from '../../../shared/animation/stage-geometry';
 import { easeEval } from './easeEval';
 
+/** 路径窗占的预览面板左边的宽度（px）：左距 12 + 宽 176（下面的 left-3、w-44）+ 与画面的间隔 12 */
+export const CAMERA_PATH_RESERVE = 200;
+
 interface Point { x: number; y: number; z: number }
 
 // 斜上方观察，z 轴朝右下。视图仅供编辑，坐标以主合成时刻求值。

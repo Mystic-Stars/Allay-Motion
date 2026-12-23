@@ -11,6 +11,7 @@
 // 5. ES 保留的标识符改名；用到 compute、SSBO、image load/store、几何着色器或固定管线光照状态的，抛 GlslError('unsupported')。
 
 import { GlslError, tokenize, type Tok } from './preprocess';
+import { compileExpression, type ExpressionEnv, type ExpressionValue } from './expression';
 
 export type ShaderStage = 'vertex' | 'fragment';
 
@@ -448,17 +449,77 @@ function hoistInitializers(sig: Tok[], item: Item, decl: Decl, out: Hoist[]): vo
   }
 }
 
-/** `uniform float x = 1.0;` 的默认值。ES 没有这种写法，链接后由引擎设一次。只认数字和由数字组成的向量。 */
-export function uniformDefaults(source: string): Record<string, number[]> {
+/** 按顶层逗号切开，括号里的不算 */
+function splitCommas(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ',' && !depth) { out.push(text.slice(from, i)); from = i + 1; }
+  }
+  return [...out, text.slice(from)];
+}
+const DEFAULT_TYPE = /^(?:(?:bool|u?int|float)|[iub]?vec[234]|mat2)$/;
+/** 求值器只有浮点数。整数相除、位运算这些结果会不同的写法不猜，交给调用方报出来 */
+function constantValue(expr: string, type: string, env: ExpressionEnv, ints: ReadonlySet<string>): ExpressionValue {
+  let text = expr.trim();
+  const size = type === 'mat2' ? 4 : Number(/[234]$/.exec(type)?.[0] ?? 1);
+  // 最外面的构造函数去掉，逐个分量求值
+  const ctor = /^([iub]?vec[234]|mat2|float|u?int|bool)\s*\(([\s\S]*)\)$/.exec(text);
+  let parts = [text];
+  if (ctor && ctor[1] === type) {
+    let depth = 1;
+    const inner = ctor[2]!;
+    for (const c of inner) { if (c === '(') depth++; else if (c === ')' && --depth === 0) break; }
+    if (depth) { parts = splitCommas(inner); text = inner; }
+  }
+  const values = parts.flatMap((part) => {
+    const real = (token: string) => /^(?:\d*\.\d*(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+|\d+\.?\d*(?:[eE][+-]?\d+)?[fF])[fF]?$/.test(token) || (/^[A-Za-z_]/.test(token) && Object.hasOwn(env, token) && !ints.has(token));
+    for (const m of part.matchAll(/([\w.]+|\))\s*\/\s*([\w.]+|\()/g)) if (!real(m[1]!) && !real(m[2]!)) throw new Error('integer division');
+    if (/[%&|^~]|<<|>>/.test(part.replace(/&&|\|\|/g, ''))) throw new Error('integer operator');
+    const compiled = compileExpression(part.trim());
+    for (const id of compiled.identifiers) if (!Object.hasOwn(env, id)) throw new Error(`not a constant: ${id}`);
+    const value = compiled.evaluate(env);
+    return (Array.isArray(value) ? value : [Number(value)]).map((v) => {
+      if (!Number.isFinite(v)) throw new Error('not finite');
+      return /^(?:u?int|[iu]vec)/.test(type) ? Math.trunc(v) : /^b/.test(type) ? Number(v !== 0) : v;
+    });
+  });
+  if (values.length === size) return size === 1 ? values[0]! : values;
+  if (values.length !== 1) throw new Error('component count');
+  return type === 'mat2' ? [values[0]!, 0, 0, values[0]!] : new Array<number>(size).fill(values[0]!);
+}
+
+/**
+ * `uniform float x = 1.0;` 的默认值。ES 没有这种写法，链接后由引擎设一次。
+ * 常量表达式会算出来，可以引用全局 const；算不了的交给 report，不悄悄变成 0。
+ */
+export function uniformDefaults(source: string, report?: (message: string) => void): Record<string, number[]> {
   const out: Record<string, number[]> = Object.create(null) as Record<string, number[]>;
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
-  for (const m of code.matchAll(/\buniform\s+(?:(?:highp|mediump|lowp)\s+)?(bool|u?int|float|[iu]?vec[234])\s+(\w+)\s*=\s*([^;]+);/g)) {
-    const inner = /^\s*[iu]?vec[234]\s*\(([^()]*)\)\s*$/.exec(m[3]!)?.[1] ?? m[3]!;
-    const values = inner.split(',').map((s) => (s.trim() === 'true' ? 1 : s.trim() === 'false' ? 0 : Number(s.trim().replace(/[fFuU]$/, ''))));
-    const size = Number(/[234]$/.exec(m[1]!)?.[0] ?? 1);
-    if (values.some((v) => !Number.isFinite(v))) continue;
-    if (values.length === size) out[m[2]!] = values;
-    else if (values.length === 1) out[m[2]!] = new Array<number>(size).fill(values[0]!);
+  let code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '').replace(/^\s*#.*$/gm, '');
+  // 只看全局声明
+  for (let next = code; ; code = next) { next = code.replace(/\{[^{}]*\}/g, ';'); if (next === code) break; }
+  const env: ExpressionEnv = Object.create(null) as ExpressionEnv;
+  const ints = new Set<string>();
+  for (const m of code.matchAll(/\b(const|uniform)\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]*=[^;]*)/g)) {
+    const [, kind, type = '', list = ''] = m;
+    for (const item of splitCommas(list)) {
+      const d = /^\s*(\w+)\s*(\[[^=]*\])?\s*=([\s\S]+)$/.exec(item);
+      if (!d) continue;
+      const name = d[1]!;
+      try {
+        if (d[2] || !DEFAULT_TYPE.test(type)) throw new Error(`${type}${d[2] ?? ''} default`);
+        const value = constantValue(d[3]!, type, env, ints);
+        if (kind === 'const') {
+          env[name] = value;
+          if (!/^(?:float|vec|mat)/.test(type)) ints.add(name);
+        } else out[name] = Array.isArray(value) ? value : [Number(value)];
+      } catch (error) {
+        if (kind === 'uniform') report?.(`uniform ${type} ${name} =${d[3]!.replace(/\s+/g, ' ').slice(0, 120)}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
   return out;
 }
@@ -1282,6 +1343,31 @@ class Typer {
     this.edits.push({ kind: 'pre', at: node.s, text: `${ty}(` }, { kind: 'suf', at: node.e, text: ')' });
     node.ty = ty;
   }
+  /**
+   * case 以 discard 收尾时补上 break。GLSL 不需要它，但 ANGLE 译成 HLSL 后编译器会报“case 没有 break”，
+   * 而且到第一次绘制才报，整个 WebGL 上下文随之丢失。
+   */
+  private endCase(from: number): void {
+    const next = this.peek()?.v;
+    if (next !== 'case' && next !== 'default' && next !== '}') return;
+    const block = this.t[from]?.v === '{';
+    const end = this.pos - (block ? 2 : 1);
+    if (this.t[end]?.v === ';' && this.t[end - 1]?.v === 'discard' && (block || end - 1 === from)) this.edits.push({ kind: 'suf', at: end, text: ' break;' });
+  }
+  /**
+   * 向量构造的几个参数整数、浮点混用时统一成分量的类型。同一个程序里既有 ivec2(float, int) 又有 ivec2(int, float) 时，
+   * ANGLE 生成两个分不清的 HLSL 重载，后果同上。
+   */
+  private unify(ty: Ty, args: Node[]): void {
+    const base = baseOf(ty);
+    if (!base || dimOf(ty) < 2 || args.length < 2 || new Set(args.map((x) => baseOf(x.ty))).size < 2) return;
+    for (const x of args) {
+      const own = baseOf(x.ty);
+      if (!own || own === base || dimOf(x.ty) !== 1) continue;
+      if (own !== 'b' && (base === 'f' || (base === 'u' && own === 'i'))) this.convert(x, base);
+      else this.edits.push({ kind: 'pre', at: x.s, text: `${vecType(base, 1)}(` }, { kind: 'suf', at: x.e, text: ')' });
+    }
+  }
   /** 二元运算两边类型不同时补转换。 */
   private mix(l: Node, r: Node, arithmetic = false): void {
     const [ld, rd] = [dimOf(l.ty), dimOf(r.ty)];
@@ -1578,7 +1664,11 @@ class Typer {
             this.edits.push({ kind: 'pre', at: this.pos, text: ')' });
             this.expect(':');
           } else if (this.accept('default')) this.expect(':');
-          else this.statement();
+          else {
+            const from = this.pos;
+            this.statement();
+            this.endCase(from);
+          }
         }
         this.scopes.pop();
         return;
@@ -1760,6 +1850,7 @@ class Typer {
       } else {
         const fields = this.structs.get(ty);
         if (fields) a.forEach((x, i) => this.fit(fields[i]?.[1] ?? '?', x));
+        else this.unify(ty, a);
       }
       return { s, e: this.pos - 1, ty, isConst: a.every((x) => x.isConst) };
     }

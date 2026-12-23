@@ -157,7 +157,7 @@ function overworldPrograms(files: Record<string, string>, folder: string, enable
 }
 
 /** 有没有程序读到上一帧留下的内容：读一个 Clear=false 的缓冲，而这一帧里还没有写过它。 */
-function readsHistory(programs: Map<string, Program>, flow: Record<'prepare' | 'deferred' | 'composite', Program[]>, constants: Record<string, string>) {
+function readsHistory(programs: Map<string, Program>, flow: Record<'prepare' | 'deferred' | 'composite', Program[]>, constants: Record<string, string>, properties: Record<string, string>) {
   const written = new Set<number>();
   const geometry = [...programs.values()].filter((p) => p.name.startsWith('gbuffers_'));
   const final = programs.get('final');
@@ -167,7 +167,12 @@ function readsHistory(programs: Map<string, Program>, flow: Record<'prepare' | '
       if (written.has(i) || !targetNames(i).some((name) => constants[`${name}Clear`] === 'false')) continue;
       if (targetNames(i).some((name) => new RegExp(`\\buniform\\s[^;]*\\b${name}\\b`).test(text))) return true;
     }
-    for (const p of step) for (const i of outputs(p)) written.add(i);
+    for (const p of step) {
+      // 会丢弃像素或只画一角的全屏程序，没写到的地方还是上一帧。几何程序照旧算写过：没有物体的像素本来就不输出
+      const scale = Number((properties[`scale.${p.name}`] ?? '1').trim().split(/\s+/)[0]);
+      if (p.fullscreen && (/\bdiscard\b/.test(p.fragment) || scale < 1)) continue;
+      for (const i of outputs(p)) written.add(i);
+    }
   }
   return false;
 }
@@ -196,6 +201,8 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
   const paths = overworldPrograms(files, overworldFolder(files, config.macros), config.enabled, !!native);
   const programs = new Map<string, Program>();
   const constants: Record<string, string> = Object.create(null);
+  /** 不影响装载、但画面可能因此不同的问题 */
+  const warnings: string[] = [];
   if (paths.size > 128) throw new Error('More than 128 shader programs');
   let length = 0;
   const expand = (file: string) => {
@@ -216,6 +223,7 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
     const vert = expand(vertexPath);
     const frag = expand(file);
     const directives = parseDirectives((vert + '\n' + frag).replace(/^\s*#.*$/gm, ''));
+    const report = (message: string) => { if (warnings.length < 20) warnings.push(`${name}: ${message}`); };
     if (directives.targets.some((n) => n < 0 || n > 15) || new Set(directives.targets).size !== directives.targets.length) throw new Error(`${name}: invalid RENDERTARGETS`);
     Object.assign(constants, directives.constants);
     let fragment = translateStage(frag, file, 'fragment', fullscreen);
@@ -235,13 +243,13 @@ export function prepare(data: ShaderPackData, options: Record<string, string>, n
       // 三维场景里物体的整体不透明度用 4 × 4 有序抖动表现，和引擎自己的灯光一致（lighting.ts）
       fragment = fragment.replace(/\bvoid\s+main\s*\(/, 'void amBody(') + DITHER;
     }
-    programs.set(name, { ...directives, name, fullscreen, vertex, fragment, written: writtenOutputs(fragment), defaults: { ...uniformDefaults(vert), ...uniformDefaults(frag) } });
+    programs.set(name, { ...directives, name, fullscreen, vertex, fragment, written: writtenOutputs(fragment), defaults: { ...uniformDefaults(vert, report), ...uniformDefaults(frag, report) } });
   }
   if (!programs.size) throw new Error('No Overworld vertex/fragment programs');
   const post = (prefix: string) => [...programs.values()].filter((p) => p.name.startsWith(prefix))
     .sort((a, b) => Number(a.name.slice(prefix.length)) - Number(b.name.slice(prefix.length)));
   const flow = { setup: post('setup'), begin: post('begin'), prepare: post('prepare'), shadowcomp: post('shadowcomp'), deferred: post('deferred'), composite: post('composite') };
-  return { config, programs, constants, native: !!native, history: !!native || readsHistory(programs, flow, constants), ...flow };
+  return { config, programs, constants, warnings, native: !!native, history: !!native || readsHistory(programs, flow, constants, config.properties), ...flow };
 }
 export type Pack = ReturnType<typeof prepare>;
 
