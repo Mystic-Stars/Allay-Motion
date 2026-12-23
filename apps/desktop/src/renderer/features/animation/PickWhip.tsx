@@ -59,7 +59,7 @@ export function PickWhip({ label, testId, canPick, onPick, disabled, tabIndex }:
         const hit = at(ev).target;
         if (ev.type === 'pointerup' && hit?.ok) onPick(hit.id);
       },
-    });
+    }, { live: true });
     window.addEventListener('keydown', escape, true);
     window.addEventListener('blur', cancel);
     cleanup.current = () => {
