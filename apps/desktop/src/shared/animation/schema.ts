@@ -401,7 +401,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
    */
   z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), size: bindable(finite.min(1).max(4000)).default(80) }),
   /**
-   * 用户的模型（docs/model-editor.md 5）：模型库里的一个 .bbmodel，一格（16 个模型像素）size 设计单位，原点是模型文件的原点。
+   * 用户的模型（docs/model-editor.md）：模型库里的一个 .bbmodel，一格（16 个模型像素）size 设计单位，原点是模型文件的原点。
    * 工程里只记 ID：没选、这台电脑上没有时不画；库里的模型换了内容，这里跟着变。animation 是动作名，不写时是静止姿势；
    * 动作从图层的入点开始放，loop 是 file 时照文件里的设置。不能复制
    */

@@ -1,4 +1,4 @@
-// 模型库（docs/model-editor.md 4）：userData/models/<id>/ 里一份 model.bbmodel 原文件和 meta.json。
+// 模型库（docs/model-editor.md）：userData/models/<id>/ 里一份 model.bbmodel 原文件和 meta.json。
 // ID 是随机的，换内容（重新导入、以后在编辑器里保存）时不变，工程和动画只记 ID。
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';

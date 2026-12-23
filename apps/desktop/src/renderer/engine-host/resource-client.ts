@@ -132,7 +132,7 @@ export function onModelsChanged(listener: () => void): () => void {
   return () => modelListeners.delete(listener);
 }
 
-/** 模型库里的模型（docs/model-editor.md 5）：读出、归一，解好每一张贴图 */
+/** 模型库里的模型（docs/model-editor.md）：读出、归一，解好每一张贴图 */
 async function loadModel(id: string): Promise<ResourcePayload | null> {
   watchModels();
   const bytes = await window.allay.models?.read(id);

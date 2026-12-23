@@ -1,4 +1,4 @@
-// 自己写的 .bbmodel 小模型（docs/model-editor.md 9）：全部由这个脚本生成，不含别人的模型和贴图
+// 自己写的 .bbmodel 小模型（docs/model-editor.md）：全部由这个脚本生成，不含别人的模型和贴图
 import { encodePng } from '../../../scripts/mascot-bake/png';
 
 type Rgb = readonly [number, number, number];

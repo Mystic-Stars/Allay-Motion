@@ -1,4 +1,4 @@
-// 检查器里“模型”图层的内容（docs/model-editor.md 5）：选模型、导入、换文件、动作、不支持的内容
+// 检查器里“模型”图层的内容（docs/model-editor.md）：选模型、导入、换文件、动作、不支持的内容
 import { Button } from '@allay/ui/components/button';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { EnumField, ScrubNumberField } from '@allay/ui/editor';

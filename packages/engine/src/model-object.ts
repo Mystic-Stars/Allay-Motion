@@ -1,4 +1,4 @@
-// ctx.resources.model()（docs/model-editor.md 5）：宿主给的 ModelData（.bbmodel 归一后的样子）和解好的贴图 → ModelHandle。
+// ctx.resources.model()（docs/model-editor.md）：宿主给的 ModelData（.bbmodel 归一后的样子）和解好的贴图 → ModelHandle。
 // 1 格 = 1 单位，模型原点在 object 的原点，y 朝上；文件里朝北（−z）的正面转到 +z，和 player()、entity() 一样。
 // 每块骨骼一个 Group，同一块骨骼里同一张贴图的面合成一个网格。材质用实体的那一份，灯光、影子、光影都照实体处理。
 import { createModelAnimator, rotateZyx, type ModelData } from '@allay/assets';

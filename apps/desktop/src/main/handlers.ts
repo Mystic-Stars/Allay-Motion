@@ -230,7 +230,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.skins.remove, async (_event, id) => SkinRemoveResultSchema.parse(await skins.remove(id)));
   handle(IPC.skins.rename, async (_event, id, name) => SkinRenameResultSchema.parse(await skins.rename(id, name)));
 
-  // ---- models：模型库（docs/model-editor.md 4）----
+  // ---- models：模型库（docs/model-editor.md）----
   const pickModel = async () => {
     const win = getMainWindow();
     const result = win ? await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Blockbench', extensions: ['bbmodel'] }] }) : null;

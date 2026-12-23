@@ -1,4 +1,4 @@
-// 模型库和“模型”图层的文档格式（docs/model-editor.md 9，T-MDL-5、T-MDL-6）
+// 模型库和“模型”图层的文档格式（docs/model-editor.md，T-MDL-5、T-MDL-6）
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';

@@ -1,4 +1,4 @@
-// .bbmodel（Blockbench 工程文件）的读取（docs/model-editor.md 3）：外部文件 → 校验过、和写法版本无关的 ModelData。
+// .bbmodel（Blockbench 工程文件）的读取（docs/model-editor.md）：外部文件 → 校验过、和写法版本无关的 ModelData。
 // 只按公开的文件格式写，不含 Blockbench 的代码。单位是模型像素（16 像素一格），y 朝上，右手系，正面朝北（−z）。
 // 不支持的内容都记进 issues，由界面列给用户；坏文件抛 ModelFileError，带上错在哪里。
 import { z } from 'zod';
