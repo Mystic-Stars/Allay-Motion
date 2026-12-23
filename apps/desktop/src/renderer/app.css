@@ -89,6 +89,16 @@
     opacity: 0.2;
   }
 }
+/* “新建”页（features/start/StartPage.tsx）动画卡片里走动的播放头 */
+.start-playhead {
+  animation: start-playhead 4s linear infinite;
+}
+@keyframes start-playhead {
+  to {
+    transform: translateX(240px);
+  }
+}
+[data-reduced-motion='true'] .start-playhead,
 [data-reduced-motion='true'] .onboarding-step,
 [data-reduced-motion='true'] .companion-float,
 [data-reduced-motion='true'] .companion-bubble,

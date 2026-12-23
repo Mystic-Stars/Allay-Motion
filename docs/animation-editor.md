@@ -216,7 +216,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 ## 6. 界面
 
-位置和样式见 `docs/06-ui-design.md` 6.15。入口：文件菜单“新建动画”、命令面板、开发页。
+位置和样式见 `docs/06-ui-design.md` 6.15。入口：“新建”页（`docs/06-ui-design.md` 6.17）、文件菜单“新建动画”（`Ctrl+Shift+N`）、命令面板、开发页。
 
 ### 6.1 原地变形
 

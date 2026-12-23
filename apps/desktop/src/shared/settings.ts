@@ -148,6 +148,8 @@ export const UiSettingsSchema = z.object({
    * 没有这个字段的旧设置文件读成 true（migrateSettingsFile），老用户不被拉进来，可以从帮助菜单打开
    */
   tourCompleted: z.boolean().catch(true).default(true),
+  /** 启动时直接进编辑器，不先显示“新建”页（docs/06-ui-design.md 6.17） */
+  startInEditor: z.boolean().catch(false).default(false),
   shortcuts: ShortcutOverridesFileSchema.default({}),
   /** 自动更新（docs/decisions.md“自动更新”）：没有这个字段的旧设置文件用默认值 */
   updates: UpdatePrefsSchema.catch(defaultUpdatePrefs).default(defaultUpdatePrefs),
@@ -171,6 +173,7 @@ export function defaultUiSettings(): UiSettings {
     devMode: false,
     onboardingCompleted: false,
     tourCompleted: false,
+    startInEditor: false,
     shortcuts: {},
     updates: defaultUpdatePrefs(),
     shader: null,
@@ -208,6 +211,7 @@ export const UiSettingsPatchSchema = z.strictObject({
   devMode: z.boolean().optional(),
   onboardingCompleted: z.boolean().optional(),
   tourCompleted: z.boolean().optional(),
+  startInEditor: z.boolean().optional(),
   /** 自定义快捷键：整张表替换 */
   shortcuts: ShortcutOverridesPatchSchema.optional(),
   /** 自动更新的设置：整体替换 */
@@ -406,6 +410,7 @@ export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSet
     devMode: patch.devMode ?? current.devMode,
     onboardingCompleted: patch.onboardingCompleted ?? current.onboardingCompleted,
     tourCompleted: patch.tourCompleted ?? current.tourCompleted,
+    startInEditor: patch.startInEditor ?? current.startInEditor,
     shortcuts: patch.shortcuts ?? current.shortcuts,
     updates: patch.updates ?? current.updates,
     // null 是有意义的值（不用光影），不能用 ??
