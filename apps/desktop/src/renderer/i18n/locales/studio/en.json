@@ -715,7 +715,7 @@
       },
       "showOuter": "Show outer",
       "turn": "Turn",
-      "all": "Change all {{n}} using it",
+      "all": "Change all {{n}}",
       "undo": "Undo stroke",
       "redo": "Redo stroke",
       "done": "Done",
