@@ -1,7 +1,7 @@
 // 导出任务（docs/code-editing-and-mcp-plan.md H7）：导出是一个有编号、状态、进度、可以取消的任务，
 // 由带类型的命令启动、查询、取消（exportCommands，经注册表的 dispatch 执行）。导出对话框只是任务的一个观察者，
 // 将来的可选模块（如 MCP）也只经这三个命令。一次只跑一个任务（导出是模态的，5.1）。
-import { shaderIssueSchema } from '@allay/template-sdk';
+import { RenderModeSchema, shaderIssueSchema } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { create } from 'zustand';
@@ -18,7 +18,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { localized } from '../../templates/catalog';
-import { ExportRun, QUALITY_SUBFRAMES, type ExportOutcome, type ExportProgress, type QualityLevel } from './exportRunner';
+import { ExportRun, QUALITY_SUBFRAMES, renderMode, type ExportOutcome, type ExportProgress, type QualityLevel } from './exportRunner';
 
 export const EXPORT_TASK_STATUSES = ['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled'] as const;
 export type ExportTaskStatus = (typeof EXPORT_TASK_STATUSES)[number];
@@ -30,6 +30,7 @@ export const ExportTaskStartInputSchema = z
     preset: ExportPresetSchema.optional(),
     quality: z.enum(QUALITY_LEVELS).optional(),
     shutterAngle: z.number().min(0).max(360).optional(),
+    render: RenderModeSchema.optional(),
     key: KeyColorSchema.optional(),
     /** 文件名（不含扩展名）；省略时按 5.2 的规则生成 */
     fileName: z.string().trim().min(1).max(120).optional(),
@@ -55,6 +56,7 @@ export const ExportTaskSnapshotSchema = z.strictObject({
     fps: z.int(),
     quality: z.enum(QUALITY_LEVELS),
     shutterAngle: z.number(),
+    render: RenderModeSchema,
     key: z.string(),
     fileName: z.string(),
   }),
@@ -140,6 +142,7 @@ export function startExportTask(input: ExportTaskStartInput): string {
   const preset: ExportPreset = input?.preset ?? saved.preset;
   const quality = input?.quality ?? saved.quality;
   const shutterAngle = input?.shutterAngle ?? saved.shutterAngle;
+  const render = renderMode(input?.render ?? saved.render, project.shader);
   const key = (input?.key ?? saved.key).toUpperCase();
   const fileName = input?.fileName ?? defaultFileName();
   const id = crypto.randomUUID();
@@ -151,7 +154,7 @@ export function startExportTask(input: ExportTaskStartInput): string {
     total: 0,
     progress: 0,
     etaSeconds: null,
-    settings: { width: output.width, height: output.height, fps: output.fps, quality, shutterAngle, key, fileName },
+    settings: { width: output.width, height: output.height, fps: output.fps, quality, shutterAngle, render, key, fileName },
     result: null,
     error: null,
   };
@@ -159,7 +162,7 @@ export function startExportTask(input: ExportTaskStartInput): string {
   useUiStore.getState().setExporting(true);
   // 导出是模态的：预览停下来
   useTransportStore.getState().setPlaying(false);
-  const run = new ExportRun({ shader: project.shader, template, params, output, preset, quality, shutterAngle, key, suggestedName: fileName }, (p: ExportProgress) =>
+  const run = new ExportRun({ shader: project.shader, template, params, output, preset, quality, shutterAngle, render, key, suggestedName: fileName }, (p: ExportProgress) =>
     patch(id, { status: p.stage, written: p.written, total: p.total, progress: p.total > 0 ? p.written / p.total : 0, etaSeconds: p.etaSeconds }),
   );
   const finished = run.run().then(

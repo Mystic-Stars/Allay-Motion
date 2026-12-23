@@ -38,6 +38,8 @@ export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as cons
  * 这一步不运行模板代码，不会遇到死循环，所以给足时间
  */
 export const INIT_WATCHDOG_MS = 90_000;
+/** 高质量渲染一帧要画几十上百遍，4K 加运动模糊在慢显卡上可能要几分钟 */
+export const HIGH_FRAME_MS = 600_000;
 export type WatchdogTimeouts = { [K in keyof typeof WATCHDOG_MS]: number };
 
 /** 模板在时限内没有返回：Worker 已被终止 */
@@ -188,7 +190,7 @@ export class EngineHost {
 
   /** 导出一帧：直通 alpha 的 RGBA8，第一行是顶部 */
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<Uint8Array<ArrayBuffer>> {
-    const buf = await this.call('renderFrame', this.limit('exportFrame'), () => this.api.renderFrame(index, quality, opaque));
+    const buf = await this.call('renderFrame', quality.render === 'high' && this.shaded !== 'off' ? HIGH_FRAME_MS : this.limit('exportFrame'), () => this.api.renderFrame(index, quality, opaque));
     if (!(buf instanceof ArrayBuffer)) throw new EngineCrashedError('renderFrame returned no pixels');
     return new Uint8Array(buf);
   }

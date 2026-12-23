@@ -259,6 +259,17 @@
       "high": "High",
       "ultra": "Ultra"
     },
+    "render": "Rendering",
+    "renderModes": {
+      "realtime": "Real-time",
+      "high": "High quality"
+    },
+    "renderHints": {
+      "realtime": "Same as the preview.",
+      "high": "Draws each frame dozens of times for less noise and steadier lighting. Takes much longer."
+    },
+    "duration": "about {{time}}",
+    "durationChecking": "estimating time…",
     "shutter": "Shutter angle",
     "shutterHint": "Length of the motion blur: 180° is the usual film look, 0° is none, 360° is longest.",
     "key": "Background",

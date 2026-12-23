@@ -1,4 +1,4 @@
-import { sanitizeParams, sameValue, sameShaderProgram, shaderSettingsSchema, type OutputSettings, type ParamValue, type ParamValues, type ShaderSettings } from '@allay/template-sdk';
+import { sanitizeParams, sameValue, sameShaderProgram, shaderSettingsSchema, type OutputSettings, type ParamValue, type ParamValues, type RenderMode, type ShaderSettings } from '@allay/template-sdk';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import type { ExportPreset } from '../../shared/export';
@@ -64,6 +64,8 @@ export interface ExportSettings {
   shutterAngle: number;
   /** 绿幕 MP4 的底色 #RRGGBB */
   key: string;
+  /** 渲染方式，缺省 realtime */
+  render?: RenderMode | undefined;
 }
 
 interface ProjectState {

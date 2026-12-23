@@ -390,7 +390,7 @@ export class Engine implements EngineApi {
     // 只缓存帧步进能到达的时刻，不把拖动中的任意秒数吸到整数帧。
     const frame = tc * loaded.output.fps;
     const cache = loaded.cachePreview && (Math.abs(frame - Math.round(frame)) < 1e-9 || tc === active.duration);
-    const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}` : undefined;
+    const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}/${q.render ?? ''}` : undefined;
     const pipeline = this.pipeline!;
     const options = this.passOptions(active, tc, q);
     const cached = pipeline.world.remoted ? await this.exclusive(() => pipeline.renderToCanvasAsync(options, key)) : pipeline.renderToCanvas(options, key);
@@ -509,6 +509,7 @@ export class Engine implements EngineApi {
       scene: active.scene,
       camera: active.camera(),
       world: this.pipeline!.world,
+      mode: q.render,
       // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
       times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
       update: (tk: number) => {
