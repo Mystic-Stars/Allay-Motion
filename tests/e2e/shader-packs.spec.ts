@@ -223,3 +223,48 @@ test('T-ENG-SHADER-10 要计算着色器的包由独立的 OpenGL 进程画：�
     expect((await covered()).hashes[0]).toBe(shaded.hashes[0]);
   } finally { await app.close(); removeUserDataDir(dir); }
 });
+
+test('T-ENG-SHADER-11 独立进程画的包由主进程直接给：改选项、换包都画的是用户现在选的那个', async () => {
+  test.skip(process.platform !== 'win32' || process.arch !== 'x64', '原生 OpenGL 后端只在 64 位 Windows 上有');
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  // 两个包只差蓝色通道；MODE 选项关掉绿色
+  for (const [name, blue] of [['Alpha', '1.0'], ['Beta', '0.0']] as const) {
+    const root = join(dir, 'game', '.minecraft', 'shaderpacks', name, 'shaders');
+    mkdirSync(root, { recursive: true });
+    const { data } = nativeFixture();
+    data.files['composite.fsh'] = data.files['composite.fsh']!.replace('\n', '\n#define MODE 1 // [1 2]\n').replace(/\n\}$/, `\n  color.b *= ${blue};\n#if MODE == 2\n  color.g = 0.0;\n#endif\n}`);
+    for (const [file, content] of [...Object.entries(data.files), ...Object.entries(data.textures)]) writeFileSync(join(root, file), content);
+  }
+  const { app, page } = await launchApp(dir, { ALLAY_E2E_GAME_APPDATA: join(dir, 'game') });
+  const pixel = async () => {
+    await expect(page.getByTestId('shaders-button')).toHaveAttribute('data-state-on', 'true', { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(() => window.__allayTest!.previewUpToDate()), { timeout: 30_000 }).toBe(true);
+    return (await page.evaluate(() => { const h = window.__allayTest!, { cutTime, duration } = h.transport(); return h.previewPixel(cutTime ?? duration / 2, 0.5, 0.5); })).slice(1);
+  };
+  const mode = async (value: string) => {
+    // 换包后选项区是收起的
+    const toggle = page.getByTestId('shader-options-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await page.locator('[data-option="MODE"]').getByRole('combobox').click();
+    await page.getByRole('option', { name: value, exact: true }).click();
+  };
+  try {
+    const entry = (await page.evaluate(() => window.__allayTest!.templates()) as { id: string; version: string }[]).find((t) => t.id === 'allay.builtin.block-wipe')!;
+    await page.evaluate((t) => window.__allayTest!.selectTemplate(t.id, t.version), entry);
+    await page.getByTestId('shaders-button').click();
+    await expect(page.getByTestId('shader-trust')).toBeVisible();
+    await page.getByRole('radio', { name: 'Alpha' }).click();
+    await expect.poll(pixel).toEqual([255, 255, 255]);
+    await mode('2');
+    await expect.poll(pixel).toEqual([0, 255, 255]);
+    // 换包保留改过的选项
+    await page.getByRole('radio', { name: 'Beta' }).click();
+    await expect.poll(pixel).toEqual([0, 0, 255]);
+    await mode('1');
+    await expect.poll(pixel).toEqual([255, 0, 255]);
+    await page.getByRole('radio', { name: 'Alpha' }).click();
+    await expect.poll(pixel).toEqual([255, 255, 255]);
+    await expect(page.getByTestId('shader-issue')).toHaveCount(0);
+  } finally { await app.close(); removeUserDataDir(dir); }
+});

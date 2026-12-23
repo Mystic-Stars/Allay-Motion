@@ -1,7 +1,7 @@
 // 引擎一侧：把场景做成快照发给独立渲染进程，收回像素，再按引擎自己画的覆盖率合成。
 // 渲染是异步的：第一次画到某一步时发出请求、返回 false，等 settle() 后同一步重画时直接用收到的结果。
 import * as THREE from 'three';
-import type { ShaderPackData, ShaderScene } from '@allay/template-sdk';
+import type { ShaderScene } from '@allay/template-sdk';
 import { surfaceOf } from '../lighting';
 import { Device, type GL, type Image } from './device';
 import { Geometry } from './geometry';
@@ -74,14 +74,14 @@ export class RemoteShader {
       this.#send(message);
     });
   }
-  async load(data: ShaderPackData, options: Record<string, string>, images: TextureSources) {
+  async load(images: TextureSources) {
     const plain: Extract<HostRequest, { type: 'load' }>['images'] = [];
     for (const [key, source] of images) {
       if (source === 'lightmap') { plain.push([key, source]); continue; }
       const { pixels } = source;
       plain.push([key, { ...source, pixels: 'data' in pixels ? pixels : this.pixels(pixels, pixels.width, pixels.height) }]);
     }
-    const reply = await this.ask({ type: 'load', seq: ++this.seq, data, options, images: plain, width: this.width, height: this.height });
+    const reply = await this.ask({ type: 'load', seq: ++this.seq, images: plain, width: this.width, height: this.height });
     if (reply.type === 'ready') this.device = reply.renderer;
   }
   /** 直接从 WebGL 读回字节，不经过二维画布，半透明像素的颜色不会损失 */
