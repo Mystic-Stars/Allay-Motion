@@ -290,6 +290,22 @@ export function undo(): void {
   afterHistoryJump(prev);
 }
 
+/**
+ * 新建模型：加图层和编辑完成并成一步。before 是加图层之后的那份；它正好是最近一条历史时去掉它，
+ * 中间改过别的就照旧是两步
+ */
+export function squashStep(before: TemplateSource): void {
+  useProjectStore.temporal.setState((ts) => (ts.pastStates.length > 1 && ts.pastStates.at(-1)?.template === before ? { pastStates: ts.pastStates.slice(0, -1) } : ts));
+}
+
+/** 放弃刚加的东西：现在还停在 added 这一份时退回去，也不留在重做里。已经改过别的时返回 false */
+export function dropStep(added: TemplateSource): boolean {
+  if (useProjectStore.getState().template !== added) return false;
+  undo();
+  useProjectStore.temporal.setState({ futureStates: [] });
+  return true;
+}
+
 export function redo(): void {
   const t = useProjectStore.temporal.getState();
   if (gestureDepth > 0 || t.futureStates.length === 0) return;

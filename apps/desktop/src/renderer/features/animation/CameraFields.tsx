@@ -129,7 +129,7 @@ function MotionFields({ doc, camera, motion, scene, save }: LensProps & { motion
   const keyTime = useRef(time);
   const targets = useMemo(() => {
     const own = scene && new Set([...focusTargets(doc, scene).map((l) => l.id), motion.target]);
-    const items = layerTree(doc).filter(({ layer }) => layer.type !== 'adjust' && (!own || own.has(layer.id)));
+    const items = layerTree(doc).filter(({ layer }) => layer.type !== 'adjust' && layer.type !== 'bone' && (!own || own.has(layer.id)));
     const counts = new Map<string, number>();
     for (const { layer } of items) counts.set(layer.name, (counts.get(layer.name) ?? 0) + 1);
     return items.map(({ layer, depth }) => ({

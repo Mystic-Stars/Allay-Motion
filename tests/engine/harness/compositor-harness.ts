@@ -1,5 +1,6 @@
 // 离屏合成（tests/engine/compositor.spec.ts，docs/02-engine.md 2.12）的测试函数：模板源码由 spec 从
 // tests/fixtures/templates/compositor.js 读出后传进来，按 scenario 参数选场景。像素在页面里算好统计量再交回。
+import weightsUrl from '../../../packages/engine/assets/oidn/rt_hdr_alb_nrm.tza?url';
 import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
@@ -106,6 +107,49 @@ export const compositorHarness = {
     }
   },
 
+  /**
+   * 高质量渲染（tests/engine/path-trace.spec.ts）：同一个引擎上按 indices 的顺序追踪，每次附上同一帧实时画的像素。
+   * keep 时带回整张画面（base64 的 RGBA8），存图看用
+   */
+  async tracedFrames(code: string, scenario: string, output: OutputSettings, indices: number[], samples: number, points: [number, number][], opaque?: { key: string }, keep = false) {
+    const { host } = await exportHost(code, scenario, output);
+    const weights = await (await fetch(weightsUrl)).arrayBuffer();
+    const base64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
+    const at = (b: Uint8Array) => points.map(([x, y]) => px(b, output.width, x, y));
+    try {
+      const out: { reason: string | null; message: string; hash: string; traced: number[][]; realtime: number[][]; steps: string[]; ms: number; image?: string; live?: string }[] = [];
+      for (const index of indices) {
+        const live = await host.renderFrame(index, { subframes: 1, shutterAngle: 0 }, opaque);
+        const steps: string[] = [];
+        const from = performance.now();
+        const r = await host.renderTraced(index, samples, weights, opaque, (stage, done) => { steps.push(`${stage} ${done}`); });
+        out.push({ reason: r.ok ? null : r.reason, message: r.ok ? '' : r.message, hash: r.ok ? await sha256(r.pixels) : '', traced: r.ok ? at(r.pixels) : [], realtime: at(live), steps, ms: performance.now() - from, ...(keep && r.ok && { image: base64(r.pixels), live: base64(live) }) });
+      }
+      return out;
+    } finally {
+      host.dispose();
+    }
+  },
+
+  /** 高质量渲染到一半取消：等到开始采样就 dispose，返回调用怎样结束、用了多久 */
+  async tracedCancel(code: string, scenario: string, output: OutputSettings, samples: number) {
+    const { host } = await exportHost(code, scenario, output);
+    const weights = await (await fetch(weightsUrl)).arrayBuffer();
+    let stopped = 0;
+    try {
+      await host.renderTraced(0, samples, weights, undefined, (stage) => {
+        if (stage !== 'trace' || stopped) return;
+        stopped = performance.now();
+        host.dispose();
+      });
+      return { message: '', ms: 0 };
+    } catch (error) {
+      return { message: (error as Error).message, ms: performance.now() - stopped };
+    } finally {
+      host.dispose();
+    }
+  },
+
   /** 逐帧渲染的耗时（毫秒，含读回），先画 warm 帧预热 */
   async compTiming(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, warm: number, frames: number) {
     const { host, loaded } = await exportHost(code, scenario, output);
@@ -151,6 +195,78 @@ export const compositorHarness = {
   /** 两个场景同一帧逐字节比较（例如原位显示的合成与直接画）：每帧不同的字节数和最大差 */
   compCompare(code: string, a: string, b: string, output: OutputSettings, quality: FrameQuality, indices: number[]) {
     return compareHosts([code, a], [code, b], output, quality, indices);
+  },
+
+  /** 编辑模型的形状：只交形状和像素时的画面，要和存下来再装载的一模一样；清掉以后还原 */
+  async compShape(code: string, savedCode: string, output: OutputSettings, layer: string, model: unknown, image: { width: number; height: number; pixels: number[] }, points: [number, number][]) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      const load = (c: string) => preview.load({ manifest, code: c, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const same = (a: Uint8Array, b: Uint8Array) => a.every((v, i) => v === b[i]);
+      await load(code);
+      const before = await preview.readPreview(0);
+      await preview.setPaint({ layers: [layer], yaw: 0, pitch: 0, images: [{ id: 'model-texture:0', width: image.width, height: image.height, pixels: new Uint8Array(image.pixels) }], model });
+      const live = await preview.readPreview(0);
+      const hits = await preview.pickPaint({ layer, t: 0, points: points.map(([x, y]) => [(x + 0.5) / output.width, (y + 0.5) / output.height] as [number, number]) });
+      await preview.setPaint(null);
+      const after = await preview.readPreview(0);
+      await load(savedCode);
+      const saved = await preview.readPreview(0);
+      return { changed: !same(before, live), restored: same(before, after), matches: same(live, saved), hits };
+    } finally {
+      preview.dispose();
+      canvas.remove();
+    }
+  },
+  /**
+   * T-MDL-20、T-MDL-21、T-MDL-30：对每个点求出贴图像素，再换上“全黑、只有这个像素是洋红”的贴图，读回这个点画出来的颜色；
+   * bystander 是另一个玩家身上的一点，编辑中和取消后都该不变
+   */
+  async compPaint(code: string, output: OutputSettings, layer: string, t: number, points: [number, number][], bystander: [number, number], yaw = 0, pitch = 0) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      await preview.load({ manifest, code, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const colour = (p: Uint8Array, [x, y]: [number, number]) => Array.from(p.subarray((y * output.width + x) * 4, (y * output.width + x) * 4 + 4));
+      const before = await preview.readPreview(t);
+      const source = await preview.paintSource(layer);
+      const set = (magenta?: [string, number, number]) =>
+        preview.setPaint({
+          layers: [layer],
+          yaw,
+          pitch,
+          images: source.map(({ id, width, height }) => {
+            const pixels = new Uint8Array(width * height * 4);
+            for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+            if (magenta?.[0] === id) pixels.set([255, 0, 255, 255], (magenta[2] * width + magenta[1]) * 4);
+            return { id, width, height, pixels };
+          }),
+        });
+      await set();
+      const picked = await preview.pickPaint({ layer, t, points: points.map(([x, y]) => [(x + 0.5) / output.width, (y + 0.5) / output.height] as [number, number]) });
+      const results = [];
+      for (const [k, hits] of picked.entries()) {
+        const near = hits[0];
+        if (!near) {
+          results.push({ hits, painted: null, bystander: null });
+          continue;
+        }
+        await set(near);
+        const p = await preview.readPreview(t);
+        results.push({ hits, painted: colour(p, points[k]!), bystander: colour(p, bystander) });
+      }
+      await preview.setPaint(null);
+      const after = await preview.readPreview(t);
+      return { source: source.map(({ id, width, height }) => ({ id, width, height })), before: colour(before, bystander), results, restored: before.every((v, i) => v === after[i]) };
+    } finally {
+      preview.dispose();
+      canvas.remove();
+    }
   },
 
   /** 预览画布读回（预乘 alpha）与导出（直通 alpha）在同一 t、同一分辨率、N = 1 时比较：alpha 和预乘域的最大差 */
