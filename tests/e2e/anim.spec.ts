@@ -166,7 +166,7 @@ test('T-ANIM-4 转为模板：模板库里出现一个普通的用户模板，�
 
 // ---- 第二轮反馈：界面变形、代码窗口、实时预览（docs/animation-editor.md 6.11）----
 
-test('T-ANIM-9 进入动画编辑器时界面原地变形：模板库、预设、模板参数收起，图层、检查器、关键帧时间轴出现；退出时变回去', async () => {
+test('T-ANIM-9 进入动画编辑器时界面原地变形：预设、模板参数收起，模板库退到第二个标签，图层、检查器、关键帧时间轴出现；退出时变回去', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);
   const { page } = launched;
@@ -177,7 +177,9 @@ test('T-ANIM-9 进入动画编辑器时界面原地变形：模板库、预设�
   // 变形的过程中先淡出（透明度变低），换完以后才出现动画的面板
   await expect(page.getByTestId('timeline-slot')).toHaveAttribute('data-mode', 'animation');
   await expect(page.getByTestId('left-tab-anim-layers')).toBeVisible();
-  await expect(page.getByTestId('left-tab-templates')).toHaveCount(0);
+  // 模板库还在，点一个模板是用它新建工程（docs/06-ui-design.md 6.17）；打开的是“图层”
+  await expect(page.getByTestId('left-tab-templates')).toBeVisible();
+  await expect(page.getByTestId('left-tab-anim-layers')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('left-tab-presets')).toHaveCount(0);
   await expect(page.getByTestId('right-tab-props')).toHaveCount(0);
   await expect(page.getByTestId('right-tab-output')).toBeVisible();

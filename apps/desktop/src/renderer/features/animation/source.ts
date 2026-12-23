@@ -52,12 +52,12 @@ export function isAnimationActive(): boolean {
  * 可视化编辑：在当前文档的副本上改，校验通过才提交（一次提交就是一步撤销）。
  * 不合法的修改（比如把剪辑点拖出时长）被拒绝并返回 false，文档不动。
  */
-export function editDoc(mutate: (doc: AnimationDoc) => void): boolean {
+export function editDoc(mutate: (doc: AnimationDoc) => void, basis?: AnimationDoc): boolean {
   const cur = currentAnimation();
   if (!cur) return false;
   const draft = structuredClone(cur.doc);
   mutate(draft);
-  const parsed = AnimationDocSchema.safeParse(toLocalTime(draft, cur.source.animation!.doc, useAnimationUi.getState().inside));
+  const parsed = AnimationDocSchema.safeParse(toLocalTime(draft, basis ?? cur.source.animation!.doc, useAnimationUi.getState().inside));
   if (!parsed.success) {
     const reason = parsed.error.issues[0]?.message ?? '';
     notify('error', reason === COMPOSITION_LIMIT_ERROR ? i18next.t('anim.errors.compositionLimit') : i18next.t('anim.errors.invalidEdit', { reason }));
@@ -94,12 +94,16 @@ export function commitDocument(raw: unknown): z.ZodError | 'too-large' | null {
   return null;
 }
 
-/** 整份换成另一份文档（多个关键帧、参数这类一次改好几处的操作用）：校验通过才提交，一次一步撤销 */
-export function replaceDoc(next: AnimationDoc): boolean {
+/**
+ * 整份换成另一份文档（多个关键帧、参数这类一次改好几处的操作用）：校验通过才提交，一次一步撤销。
+ * basis 是 next 由哪份存储的文档改来的，缺省是当前这份。一次拖动里反复从按下时的文档重算、又会改到整组合成的
+ * offset 时要给：子层的时刻按它换算，不能按拖动途中已经改过的 offset
+ */
+export function replaceDoc(next: AnimationDoc, basis?: AnimationDoc): boolean {
   return editDoc((draft) => {
     for (const k of Object.keys(draft)) delete (draft as Record<string, unknown>)[k];
     Object.assign(draft, structuredClone(next));
-  });
+  }, basis);
 }
 
 /**

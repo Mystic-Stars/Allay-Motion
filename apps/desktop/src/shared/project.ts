@@ -124,10 +124,23 @@ export interface RecoveryInfo {
 
 export type ProjectSaveResult = { canceled: true } | { canceled?: false; ok: false; error: 'not-writable' | 'unknown-handle' } | { canceled?: false; ok: true; handle: string; name: string };
 
+/** 工程是哪一种：模板工程、自建动画、封面（带 cover 的动画文档） */
+export const PROJECT_KINDS = ['template', 'animation', 'cover'] as const;
+export type ProjectKind = (typeof PROJECT_KINDS)[number];
+
+export function projectKind(p: { animation?: { cover?: unknown } | undefined }): ProjectKind {
+  if (!p.animation) return 'template';
+  return p.animation.cover ? 'cover' : 'animation';
+}
+
 export interface RecentProject {
   /** 不透明句柄：openRecent 用 */
   id: string;
   name: string;
   /** 所在文件夹，只用于显示 */
   folder: string;
+  /** 上次打开或保存的时间（ISO） */
+  at: string;
+  /** 旧版本记下的没有种类，再打开一次就有了 */
+  kind?: ProjectKind;
 }

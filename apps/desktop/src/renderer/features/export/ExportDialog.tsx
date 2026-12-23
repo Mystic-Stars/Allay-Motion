@@ -29,7 +29,7 @@ import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { PRESET_KEY, PRESET_STATE_KEYS, presetState, useEnsureExportInfo, useExportInfo } from './exportInfo';
 import { ExportAllay, ExportProgressPage, ExportResultPage, formatEta } from './ExportPages';
-import { formatBytes } from './labels';
+import { formatEstimate } from './labels';
 import { ShaderIssue } from '../shaders/ShaderIssue';
 import { coverCheck, QUALITY_SUBFRAMES, renderMode, type CoverResult, type QualityLevel } from './exportRunner';
 import { defaultFileName, useExportTasks } from './exportTasks';
@@ -274,7 +274,7 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
 
       <div className="flex h-14 shrink-0 items-center gap-3 border-t border-divider px-5">
         <span className="num min-w-0 flex-1 truncate text-xs text-fg-subtle" data-testid="export-estimate">
-          {estimate !== null && frames !== null ? t('export.estimate', { size: formatBytes(estimate), frames }) : ''}
+          {estimate !== null && frames !== null ? t('export.estimate', { max: formatEstimate(estimate.max), frames }) : ''}
           {shader?.enabled && cover === 'checking' && <span data-testid="export-duration" data-state="checking"> · {t('export.durationChecking')}</span>}
           {frameMs !== null && frames !== null && <span data-testid="export-duration" data-state="ready"> · {t('export.duration', { time: formatEta((frameMs * frames) / 1000) })}</span>}
         </span>

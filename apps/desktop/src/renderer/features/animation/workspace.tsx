@@ -21,7 +21,6 @@ export const ANIMATION_COMMANDS = [...BASE_COMMANDS, ...ANIMATION_R3_COMMANDS, .
 
 export const ANIMATION_MENU_ITEMS: MenuItemDef[] = [
   { id: 'file.newAnimation', menu: 'file', group: 0, order: 1, command: 'animNewComposition', testId: 'menu-anim-new' },
-  { id: 'file.animConvert', menu: 'file', group: 2, order: 3, command: 'animConvertToTemplate', testId: 'menu-anim-convert' },
   { id: 'view.animCodeWindow', menu: 'view', group: 3, order: 1, command: 'animOpenCodeWindow', testId: 'menu-anim-code-window' },
   { id: 'view.animExternal', menu: 'view', group: 3, order: 2, command: 'animOpenExternal', testId: 'menu-anim-external' },
   { id: 'view.animCode', menu: 'view', group: 3, order: 3, command: 'animToggleCode', testId: 'menu-anim-code' },

@@ -180,11 +180,12 @@ function groupOf(e: TemplateEntry): Group {
   return (e.manifest.tags ?? []).find((t): t is Group => t !== 'other' && (GROUP_ORDER as readonly string[]).includes(t)) ?? 'other';
 }
 
-/** 各组两种语言的名字（文案文件里的；搜组名用） */
+/** 各组、各类别两种语言的名字（文案文件里的；搜组名、类别名用） */
 const GROUP_LABELS: Record<Group, string[]> = (() => {
   const locales = ['zh-CN', 'en'].map((l) => JSON.parse(readFileSync(join(ROOT, 'apps/desktop/src/renderer/i18n/locales', `${l}.json`), 'utf8')) as { gallery: { groups: Record<Group, string> } });
   return Object.fromEntries(GROUP_ORDER.map((g) => [g, locales.map((m) => m.gallery.groups[g])])) as Record<Group, string[]>;
 })();
+const CATEGORY_LABELS: Record<TemplateEntry['manifest']['category'], string[]> = { transition: ['转场', 'Transition'], overlay: ['叠加', 'Overlay'], title: ['标题', 'Title'] };
 
 const normalized = (s: string) => s.normalize('NFKC').toLowerCase();
 
@@ -194,10 +195,10 @@ function ownText(e: TemplateEntry): string {
   return normalized([...both(e.manifest.name), ...both(e.manifest.description), e.id, ...(e.manifest.tags ?? [])].join('\n'));
 }
 
-/** 搜索框里打 query 应该搜到的模板（按空白切成几个词，每个词都要出现在模板自己的文字或所在组的名字里） */
+/** 搜索框里打 query 应该搜到的模板（按空白切成几个词，每个词都要出现在模板自己的文字或所在组、类别的名字里） */
 function expectedHits(all: readonly TemplateEntry[], query: string): string[] {
   const terms = normalized(query).split(/\s+/u).filter((t) => t.length > 0);
-  return all.filter((e) => terms.every((t) => `${ownText(e)}\n${normalized(GROUP_LABELS[groupOf(e)].join('\n'))}`.includes(t))).map((e) => e.id);
+  return all.filter((e) => terms.every((t) => `${ownText(e)}\n${normalized([...GROUP_LABELS[groupOf(e)], ...CATEGORY_LABELS[e.manifest.category]].join('\n'))}`.includes(t))).map((e) => e.id);
 }
 
 /** 两组 id 一样（不管先后；先后另外按完整列表核对） */
@@ -291,6 +292,11 @@ test('T-GAL-9 类别标签、分组筛选、搜索、键盘', async () => {
     expect(ownText(pixel), '前提：像素溶解自己的文字里没有“着色器”').not.toContain('着色器');
     const byGroupName = await search('着色器', pixel.id);
     for (const id of idsOf((e) => groupOf(e) === groupOf(pixel))) expect(byGroupName).toContain(id);
+    // 类别名：那个类别的全部搜到
+    for (const [query, category, one] of [['转场', 'transition', 'block-wipe'], ['transition', 'transition', 'block-wipe'], ['叠加', 'overlay', 'advancement-toast']] as const) {
+      const got = await search(query, `allay.builtin.${one}`);
+      for (const id of idsOf((e) => e.manifest.category === category)) expect(got).toContain(id);
+    }
     // id
     await search('sound-subtitles', 'allay.builtin.sound-subtitles');
     expect(expectedHits(all, '末影龙'), '前提：“末影龙”什么也搜不到').toEqual([]);

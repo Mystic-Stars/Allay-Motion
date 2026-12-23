@@ -67,6 +67,12 @@
     "rendering": "正在生成封面…",
     "coverFailed": "封面没能生成：{{reason}}",
     "detail": "{{category}} · {{group}}",
+    "fromAnimation": {
+      "title": "用“{{name}}”新建工程？",
+      "body": "现在的动画和它是两份工程，换过去后这里会关掉。有没保存的改动会先问你。",
+      "edit": "在动画里打开",
+      "confirm": "新建工程"
+    },
     "listLabel": "模板列表"
   },
   "templates": {
@@ -114,10 +120,8 @@
     "background": "背景",
     "backgrounds": {
       "checker": "棋盘格",
-      "sample": "示例素材",
       "solid": "纯色"
     },
-    "sampleUnavailable": "示例素材背景暂不可用：内置的两张示意图还没有。先用棋盘格或纯色。",
     "solidColor": "背景颜色",
     "guides": "安全框参考线",
     "zoom": "缩放",
@@ -202,7 +206,9 @@
     "resetAllShort": "全部重置"
   },
   "layout": {
-    "resizeHandle": "拖动调整宽度"
+    "resizeHandle": "拖动调整宽度",
+    "timelineHandle": "调整时间轴高度",
+    "timelineHandleHint": "拖动调整高度，双击恢复"
   },
   "export": {
     "title": "导出",
@@ -283,7 +289,7 @@
     "folderUnset": "导出时选择文件夹",
     "chooseFolder": "更改…",
     "fileName": "文件名",
-    "estimate": "约 {{size}} · {{frames}} 帧",
+    "estimate": "最多约 {{max}} · {{frames}} 帧",
     "cover": {
       "checking": "正在检查剪辑点的画面是否完全遮住…",
       "ok": "剪辑点（第 {{frame}} 帧）画面完全遮住。",
@@ -515,8 +521,13 @@
     "name": "名称"
   },
   "project": {
+    "newPage": "新建…",
+    "kinds": {
+      "template": "模板工程",
+      "animation": "动画",
+      "cover": "封面"
+    },
     "untitled": "未命名工程",
-    "new": "新建工程",
     "open": "打开工程…",
     "save": "保存",
     "saveAs": "另存为…",
@@ -556,6 +567,22 @@
       "unknown-handle": "找不到原来的工程文件，请用“另存为”。"
     },
     "modified": "已修改"
+  },
+  "start": {
+    "title": "新建",
+    "skip": "直接进编辑器",
+    "back": "回到当前工程",
+    "template": {
+      "title": "用模板做",
+      "body": "选一个做好的，改改参数",
+      "action": "挑模板"
+    },
+    "animation": {
+      "title": "从零做动画",
+      "body": "自己加图层、打关键帧",
+      "action": "新建动画"
+    },
+    "cover": "做一张封面"
   },
   "output": {
     "title": "输出设置",
@@ -632,6 +659,8 @@
       "body": "本软件以 GPL-3.0-only 授权。需要以 GPL 不允许的方式使用（例如用在闭源产品里），请通过仓库的 Issues 联系版权人取得商业授权：{{url}}。用本软件导出的视频归你所有，不受本许可约束。"
     },
     "languageHint": "“跟随系统”按 Windows 的首选语言选择简体中文或 English。",
+    "startInEditor": "启动时直接进编辑器",
+    "startInEditorHint": "打开后，启动时不再先显示“新建”页。",
     "shortcuts": {
       "categories": {
         "export": "导出",
@@ -743,7 +772,8 @@
       "reroll": "换一个随机种子",
       "undo": "撤销",
       "redo": "重做",
-      "newProject": "新建工程",
+      "newProject": "新建模板工程",
+      "newPage": "新建…",
       "openProject": "打开工程…",
       "saveProject": "保存工程",
       "saveProjectAs": "工程另存为…",
@@ -910,6 +940,19 @@
         "default": "原版默认",
         "library": "皮肤库"
       },
+      "manage": "管理皮肤库…",
+      "manageTitle": "皮肤库",
+      "manageHint": "导入的皮肤存在这台电脑上，所有动画共用。",
+      "empty": "还没有导入皮肤。",
+      "renameOne": "给“{{name}}”改名",
+      "renameField": "新名字",
+      "renameOk": "改名",
+      "removeOne": "删除“{{name}}”",
+      "remove": "删除",
+      "cancel": "取消",
+      "removeHint": "删除“{{name}}”？用到它的动画会换成默认皮肤。",
+      "renameFailed": "没能改名。这个皮肤可能已经不在皮肤库里了。",
+      "removeFailed": "没能删除这个皮肤。",
       "defaultWide": "默认（粗手臂）",
       "defaultSlim": "默认（细手臂）",
       "defaultHint": "游戏的默认皮肤，从资源栈里的原版素材读取；没有原版素材时画不出来",
@@ -1087,6 +1130,7 @@
     "edit": "编辑",
     "view": "视图",
     "help": "帮助",
+    "templates": "模板",
     "commandPalette": "命令面板…",
     "language": "语言",
     "theme": "主题",
@@ -1341,6 +1385,10 @@
       "welcome": {
         "title": "认识一下编辑器",
         "body": "我是{{mascot}}，花一分钟带你认一认编辑器的几块地方。\n随时可以点“跳过引导”，之后在“帮助”菜单里还能再看。"
+      },
+      "twoWays": {
+        "title": "两种做法",
+        "body": "做视频素材有两条路：挑一个模板改改参数，或者从零做动画，自己加图层、打关键帧。\n点这里的“+”随时可以选一种新建，也能做视频封面。接下来先看模板这一种。"
       },
       "templates": {
         "title": "模板库",
