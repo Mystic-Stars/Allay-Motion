@@ -154,7 +154,7 @@ export function TemplateCard({
         )}
       </div>
       <span className="flex min-w-0 items-baseline justify-between gap-2 px-px">
-        <span className={cn('truncate', selected ? 'font-medium text-foreground' : 'text-fg-muted group-hover:text-foreground')}>
+        <span className={cn('line-clamp-2 break-words', selected ? 'font-medium text-foreground' : 'text-fg-muted group-hover:text-foreground')}>
           {name}
           {warning && <span className="sr-only"> · {warning}</span>}
           {coverState === 'failed' && coverError && <span className="sr-only"> · {coverError}</span>}
