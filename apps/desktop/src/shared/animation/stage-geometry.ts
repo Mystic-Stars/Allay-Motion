@@ -297,9 +297,9 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
   return frames;
 }
 
-/** 要按八个角投影的立体内容在图层自己坐标里的盒子：量过大小的结构、三维场景里的单个方块；别的为 null */
+/** 要按八个角投影的立体内容在图层自己坐标里的盒子：量过大小的结构和模型、三维场景里的单个方块；别的为 null */
 function solidBox(doc: ResolvedDoc, l: ResolvedLayer, measured?: MeasuredBounds): { min: number[]; max: number[] } | null {
-  if (l.type === 'structure') {
+  if (l.type === 'structure' || l.type === 'model') {
     const m = measured?.[l.id];
     return m ? { min: m.min.map((n) => n * l.size), max: m.max.map((n) => n * l.size) } : null;
   }
