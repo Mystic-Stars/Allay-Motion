@@ -162,7 +162,14 @@
       "choose": "选择图层",
       "pick": "拖到一个图层上选为来源"
     },
+    "addMenu": {
+      "content": "素材",
+      "graphics": "图形与文字",
+      "organize": "组织",
+      "space": "三维"
+    },
     "layerEdit": {
+      "center": "对齐到画面中心",
       "cameraTarget": "对齐跟踪目标或其父级前，请先关闭相机跟踪。",
       "projection": "当前镜头角度下无法对齐到这里。请调整角度后重试。",
       "precomposeFailed": "请选择父级相同且未锁定的图层，确保遮罩双方一起移动且未超出合成上限。",
@@ -788,7 +795,9 @@
       "structureHint": "在应用里搭的和导入的结构存在这台电脑上，工程只记下用的是哪一个，换电脑要重新导入。",
       "state": "方块状态",
       "stateInvalid": "写成 facing=north, half=top 这样，用英文小写",
-      "lightNeedsScene": "灯光只能放在三维场景里。先添加或选中一个三维场景。",
+      "stateNone": "这个方块没有状态",
+      "stateKnown": "能填的状态：\n{{list}}",
+      "lightNeedsScene": "灯光要放在三维场景里。先添加或选中一个三维场景。",
       "lightHints": {
         "ambient": "均匀照亮整个场景。",
         "directional": "像太阳一样从同一个方向照过来，不转时从正上方往下照。一个场景里只能有一盏投影子。",

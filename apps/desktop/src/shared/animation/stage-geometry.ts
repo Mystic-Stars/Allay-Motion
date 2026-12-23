@@ -1,14 +1,14 @@
 import { ROLES } from './roles';
-// 预览里直接选中、变换图层用的平面几何（docs/animation-editor.md 6.10）。编辑器自己算，不问引擎：
+// 预览里直接选中、变换图层用的平面几何（docs/animation-editor.md 6.10）。除了文字和结构有多大要引擎量（MeasuredBounds），都由编辑器自己算：
 // 每个图层在舞台平面上的位置、旋转、缩放（沿父级相乘），以及它在自己坐标里的半宽半高。
 // 坐标是舞台的设计单位（原点在中心、+y 向上），与 ctx.stage 和动画文档一致。
 //
 // 运动镜头按图层和父级的三维基向量投影并反求。静态相机沿用平面近似：只取 x、y、rotZ、scale 组成平面变换；透视相机下按图层原点的深度整体缩放（D / (D − z)，第三轮），
 // 图层自己的厚度和 rotX / rotY 造成的透视变形不算，
-// rotX / rotY 只用来算方块、物品在画面上投影出来的外框。文字的宽高按字数估（一个字 6 个字体像素宽、9 个高），
-// 与引擎排出来的会有出入。这些都写进 10.9。
+// rotX / rotY 只用来算方块、物品在画面上投影出来的外框。引擎量出来之前，文字的宽高按字的种类估
+// （中日韩文字 9 个字体像素宽，其余 6 个，高 9 个）。结构按量出的盒子的八个角投影。这些都写进 10.9。
 import { basis, cameraPlane, type Basis, type Projection } from './camera-plane';
-import { cameraViewAt } from './camera-math';
+import { cameraViewAt, type CameraView } from './camera-math';
 import { linkedFrame } from './property-links';
 import { childTime } from './composition-time';
 import type { EaseEval } from './edit';
@@ -58,6 +58,11 @@ export interface LayerFrame {
   /** 图层自己坐标里的外框半宽、半高（设计单位，已乘图层自己的大小） */
   halfW: number;
   halfH: number;
+  /** 外框中心在图层自己坐标里的位置：文字左对齐、结构立在原点上时不在原点 */
+  midX: number;
+  midY: number;
+  /** 立体内容投影到画面上的外框（横平竖直，设计单位）；有它时框和点选都用它 */
+  outline?: { x0: number; y0: number; x1: number; y1: number };
   visible: boolean;
   /** 当前合成内的透明度，离屏组的透明度在压平后才参与 */
   opacity: number;
@@ -103,14 +108,26 @@ export function projectedCubeHalf(rotXDeg: number, rotYDeg: number, dimensions: 
   return { hw, hh };
 }
 
-/** 图层自己坐标里的外框（不含 x、y、rotZ、scale） */
-export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number): { hw: number; hh: number } {
+/** 引擎量出来的内容大小（ContentBounds）：文字是设计单位，结构是格 */
+export type MeasuredBounds = Readonly<Record<string, { readonly min: readonly number[]; readonly max: readonly number[] }>>;
+type Extent = { hw: number; hh: number; mx?: number; my?: number };
+
+/** 一个字大约几个字体像素宽：中日韩文字、全角标点 9，其余 6（游戏字体的常见宽度，含字间距） */
+const charWidth = (c: string): number => (/[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\u{20000}-\u{3ffff}]/u.test(c) ? 9 : 6);
+
+/** 图层自己坐标里的外框（不含 x、y、rotZ、scale）。mx、my 是框的中心，不写时就是图层的原点 */
+export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, measured?: MeasuredBounds): Extent {
+  const m = measured?.[layer.id];
+  if (m && layer.type === 'text') {
+    const [x0, y0, x1, y1] = [m.min[0]!, m.min[1]!, m.max[0]!, m.max[1]!];
+    return { hw: (x1 - x0) / 2, hh: (y1 - y0) / 2, mx: (x0 + x1) / 2, my: (y0 + y1) / 2 };
+  }
   switch (layer.type) {
     case 'block': {
       const c = projectedCubeHalf(rotX, rotY);
       return { hw: c.hw * layer.size, hh: c.hh * layer.size };
     }
-    // 结构的大小要读了文件才知道，外框只标出原点（底面中心）
+    // 结构量出大小之前只标出原点（底面中心）；量出以后按八个角投影（boxOutline）
     case 'null':
     case 'light':
     case 'structure':
@@ -128,8 +145,8 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number): {
     }
     case 'text': {
       const lines = layer.text.split('\n');
-      const longest = Math.max(...lines.map((l) => [...l].length));
-      return { hw: (longest * 6 * layer.size) / 2, hh: (lines.length * 9 * layer.size) / 2 };
+      const hw = (Math.max(...lines.map((l) => [...l].reduce((n, c) => n + charWidth(c), 0))) * layer.size) / 2;
+      return { hw, hh: (lines.length * 9 * layer.size) / 2, mx: layer.align === 'left' ? hw : layer.align === 'right' ? -hw : 0 };
     }
     case 'rect':
     case 'ellipse':
@@ -149,7 +166,7 @@ export function cameraDistance(doc: Pick<ResolvedDoc, 'camera'>, stageHeight: nu
   return stageHeight / 2 / Math.tan((f * Math.PI) / 360);
 }
 
-function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeight: number, localClocks: boolean, targetPaths?: Map<AnimPath, PathTable>, space = false) {
+function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeight: number, localClocks: boolean, targetPaths?: Map<AnimPath, PathTable>, space = false, measured?: MeasuredBounds) {
   doc = linkedFrame(doc, outer, ease, localClocks);
   const D = cameraDistance(doc, stageHeight);
   const byId = new Map(doc.layers.map((l, i) => [l.id, i]));
@@ -189,7 +206,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       // 方块自身的旋转已计入估算外框，子层仍继承完整姿态。
       planes[i] = basis(base, pos, v('rotX') * rad, v('rotY') * rad, (v('rotZ') + (on && l.path?.orient ? on.angle : 0)) * rad, v('scale'));
     }
-    const { hw, hh } = layerExtent(l, v('rotX'), v('rotY'));
+    const { hw, hh, mx = 0, my = 0 } = layerExtent(l, v('rotX'), v('rotY'), measured);
     const parentScale = parentFrame ? Math.hypot(parentFrame.world.a, parentFrame.world.b) : 1;
     const z = (parentFrame ? parentFrame.z : 0) + parentScale * v('z');
     // 透视：越近越大；到了相机后面（z ≥ D）就不画了，这里钳住免得除以零
@@ -203,6 +220,8 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       world,
       halfW: hw,
       halfH: hh,
+      midX: mx,
+      midY: my,
       visible: inside && (parentFrame ? parentFrame.visible : true),
       opacity: Math.min(1, Math.max(0, v('opacity'))) * parentOpacity,
       solo: l.solo === true || parentFrame?.solo === true,
@@ -239,15 +258,19 @@ export function layerPlanes(doc: ResolvedDoc, t: number, ease: EaseEval): { plan
 }
 
 /** 某一刻每个图层的平面框（按 doc.layers 的顺序）。stageHeight 是舞台的设计高度（透视相机时用来算相机距离） */
-export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, stageHeight = 1080, localClocks = false): LayerFrame[] {
-  const { doc, byId, planes, parents, visit, out } = frameSampler(source, outer, ease, stageHeight, localClocks);
+export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, stageHeight = 1080, localClocks = false, measured?: MeasuredBounds): LayerFrame[] {
+  const box = (l: ResolvedLayer) => solidBox(source, l, measured);
+  const boxed = source.layers.some((l) => box(l) !== null);
+  const { doc, byId, planes, parents, visit, out } = frameSampler(source, outer, ease, stageHeight, localClocks, undefined, boxed, measured);
   for (let i = 0; i < doc.layers.length; i++) visit(i, 0);
   const frames = out as LayerFrame[];
   const camera = doc.camera;
+  let project: Project = projector(null, cameraDistance(doc, stageHeight));
   if (camera.type === 'perspective' && camera.motion) {
     const motion = camera.motion;
     const target = planes[byId.get(motion.target ?? '') ?? -1]?.origin;
     const view = cameraViewAt({ ...camera, motion }, outer, stageHeight, target?.x ?? 0, target?.y ?? 0, target?.z ?? 0, {});
+    project = projector(view, null);
     for (const f of frames) {
       const plane = planes[f.index]!;
       const layer = doc.layers[f.index]!;
@@ -264,7 +287,64 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
       f.screen = { a: x.x - origin.x, b: x.y - origin.y, c: y.x - origin.x, d: y.y - origin.y, e: origin.x, f: origin.y };
     }
   }
+  if (boxed) {
+    for (const f of frames) {
+      const b = box(doc.layers[f.index]!);
+      if (b) f.outline = boxOutline(planes[f.index]!, b.min, b.max, project) ?? undefined;
+    }
+  }
   return frames;
+}
+
+/** 要按八个角投影的立体内容在图层自己坐标里的盒子：量过大小的结构、三维场景里的单个方块；别的为 null */
+function solidBox(doc: ResolvedDoc, l: ResolvedLayer, measured?: MeasuredBounds): { min: number[]; max: number[] } | null {
+  if (l.type === 'structure') {
+    const m = measured?.[l.id];
+    return m ? { min: m.min.map((n) => n * l.size), max: m.max.map((n) => n * l.size) } : null;
+  }
+  if (l.type !== 'block' || l.repeat) return null;
+  for (let p = doc.layers.find((x) => x.id === l.parent); p; p = doc.layers.find((x) => x.id === p!.parent)) {
+    if (p.type !== 'group' || !p.composite) continue;
+    const h = l.size / 2;
+    return p.scene3d === true ? { min: [-h, -h, -h], max: [h, h, h] } : null;
+  }
+  return null;
+}
+
+type Point3 = { x: number; y: number; z: number };
+type Project = (p: Point3) => { x: number; y: number } | null;
+
+/** 世界里的一点在画面上的位置；在相机后面时为 null。view 是会动的相机，distance 是固定的透视相机（正交时为 null） */
+function projector(view: CameraView | null, distance: number | null): Project {
+  if (view) {
+    return (p) => {
+      const at = cameraPlane(view, { origin: p, right: ZERO, up: ZERO, back: ZERO });
+      return at.depth >= view.near ? at.project(0, 0) : null;
+    };
+  }
+  return (p) => {
+    if (distance === null) return { x: p.x, y: p.y };
+    const d = distance - p.z;
+    return d > distance * 0.02 ? { x: (p.x * distance) / d, y: (p.y * distance) / d } : null;
+  };
+}
+const ZERO: Point3 = { x: 0, y: 0, z: 0 };
+
+/** 盒子的八个角投影后的外框；有角在相机后面时框没有意义，为 null（退回只标原点） */
+function boxOutline(at: Basis, min: readonly number[], max: readonly number[], project: Project): LayerFrame['outline'] | null {
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const x of [min[0]!, max[0]!])
+    for (const y of [min[1]!, max[1]!])
+      for (const z of [min[2]!, max[2]!]) {
+        const axis = (k: keyof Point3) => at.origin[k] + x * at.right[k] + y * at.up[k] + z * at.back[k];
+        const p = project({ x: axis('x'), y: axis('y'), z: axis('z') });
+        if (!p) return null;
+        box.x0 = Math.min(box.x0, p.x);
+        box.y0 = Math.min(box.y0, p.y);
+        box.x1 = Math.max(box.x1, p.x);
+        box.y1 = Math.max(box.y1, p.y);
+      }
+  return box;
 }
 
 export function projectLocal(f: LayerFrame, x: number, y: number) {
@@ -287,19 +367,19 @@ export function projectParent(f: LayerFrame, x: number, y: number) {
 
 /** 一个框在舞台上的四个角（设计单位）：左上、右上、右下、左下 */
 export function corners(f: LayerFrame): { x: number; y: number }[] {
-  return [
-    projectLocal(f, -f.halfW, f.halfH),
-    projectLocal(f, f.halfW, f.halfH),
-    projectLocal(f, f.halfW, -f.halfH),
-    projectLocal(f, -f.halfW, -f.halfH),
-  ];
+  const o = f.outline;
+  if (o) return [{ x: o.x0, y: o.y1 }, { x: o.x1, y: o.y1 }, { x: o.x1, y: o.y0 }, { x: o.x0, y: o.y0 }];
+  const { midX: x, midY: y, halfW: w, halfH: h } = f;
+  return [projectLocal(f, x - w, y + h), projectLocal(f, x + w, y + h), projectLocal(f, x + w, y - h), projectLocal(f, x - w, y - h)];
 }
 
 /** 点选只区分全透明、部分透明和不透明。图片、文字、模型仍以外框估算，不回读 GPU。 */
 function coverage(f: LayerFrame, layer: ResolvedLayer, x: number, y: number): number {
   if (!f.visible || !f.opacity || Math.hypot(f.screen.a, f.screen.b) < 1e-9) return 0;
-  const local = localPoint(f, x, y);
-  if (!local) return 0;
+  if (f.outline) return x >= f.outline.x0 && x <= f.outline.x1 && y >= f.outline.y0 && y <= f.outline.y1 ? f.opacity : 0;
+  const at = localPoint(f, x, y);
+  if (!at) return 0;
+  const local = { x: at.x - f.midX, y: at.y - f.midY };
   const dx = Math.abs(local.x) - f.halfW;
   const dy = Math.abs(local.y) - f.halfH;
   if (dx > 0 || dy > 0) return 0;

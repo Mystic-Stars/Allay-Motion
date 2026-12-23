@@ -1,15 +1,17 @@
 // 预览画面上的选择与变换（docs/animation-editor.md 6.10）：动画工作区里盖在预览上的一层。
 // - 点画面选中图层（画在最前面的、可见、没锁定的），Shift / Ctrl 加选；点空白处取消选择。
 // - 选中的图层画出外框；最后点中的那个有四角的缩放手柄和上方的旋转手柄。拖框内移动，拖角缩放（等比），拖上方手柄旋转（Shift 按 15° 吸附）。
+// - 焦点在画面上（点过画面，或用 Tab 走到）时，方向键挪选中的图层：1 像素，按住 Shift 10 像素；按住不放算一步撤销。
+// - 右键图层：和图层面板同一份菜单。
 // - 移动时图层中心吸附到舞台中线、四边和别的图层的中心（6 像素内），吸住时画参考线；按住 Alt 不吸附。
 // - 改的是当前时刻的 x、y、scale、rotZ：有关键帧的自动落关键帧，绑定到参数的改参数的默认值（同检查器）。一次拖动一步撤销。
 // - 图层有路径时画出路径（父级坐标里、加上 x、y 的偏移）：拖点移动，拖手柄改弯度，按住 Alt 从点上拖出一对对称的手柄。
 // - 自由形状（shape 图层）的点和手柄画在图层自己的坐标里，拖法同路径；双击点在角点和平滑点之间切换。
-// 几何是平面近似（stage-geometry.ts）：透视相机下、有 z 时框会偏；文字的宽高是估的。
+// 文字和结构的大小由引擎量（usePreviewStore 的 contentBounds），量出来之前先估；其余几何是平面近似（stage-geometry.ts）。
 import { notify } from '../../stores/noticeStore';
 import { CameraPath } from './CameraPath';
 import { cn } from '@allay/ui/lib/utils';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
@@ -18,16 +20,20 @@ import { projectLocal, projectParent, parentPoint, localPoint, apply, corners, h
 import { round } from '../../../shared/animation/edit';
 import { moveHandle, pathPolyline, toggleSmooth, type PathPoint } from '../../../shared/animation/path';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
+import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { descendants } from '../../../shared/animation/layers';
+import { selectedRoots } from '../../../shared/animation/layer-edit';
 import { easeEval } from './easeEval';
 import { trackPointer } from './pointer';
 import { currentAnimation, editDoc, replaceDoc } from './source';
 import { editTime } from './composition';
+import { TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
 import { useAnimationUi } from './uiState';
 
 const SNAP_PX = 6;
 const HANDLE = 8;
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 interface Box {
   left: number;
@@ -84,7 +90,15 @@ export function StageOverlay() {
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const resolved = useMemo(() => (doc ? resolveDoc(doc) : null), [doc]);
   const stageH = stageSize(output).height;
-  const frames = useMemo(() => (resolved ? layerFrames(resolved, time, easeEval, stageH, true) : []), [resolved, time, stageH]);
+  const measured = usePreviewStore((s) => s.contentBounds);
+  const frames = useMemo(() => (resolved ? layerFrames(resolved, time, easeEval, stageH, true, measured) : []), [resolved, time, stageH, measured]);
+  const nudging = useRef(false);
+  const endNudge = () => {
+    if (!nudging.current) return;
+    nudging.current = false;
+    endGesture();
+  };
+  useEffect(() => endNudge, []);
   if (!doc || !resolved || !box) return <div ref={hostRef} className="hidden" />;
   const stage = stageSize(output);
   const k = box.width / stage.width;
@@ -249,6 +263,44 @@ export function StageOverlay() {
     startDrag(e, 'move', hit);
   };
 
+  /** 焦点在画面上时方向键挪选中的图层：画面上 1 像素，按住 Shift 10 像素。按住不放算一步撤销 */
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const dir = ARROWS[e.key];
+    if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
+    const cur = currentAnimation();
+    const roots = cur && selectedRoots(cur.doc, selected).filter((l) => l.type !== 'adjust' && frameOf(l.id));
+    // 什么都没选：交给全局快捷键（左右是逐帧走）
+    if (!cur || !roots?.length) return;
+    e.preventDefault();
+    const aim = cur.doc.camera.type === 'perspective' && cur.doc.camera.motion?.target;
+    if (aim && roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim))) {
+      if (!e.repeat) notify('info', t('anim.lens.dragTarget'));
+      return;
+    }
+    const step = e.shiftKey ? 10 : 1;
+    const at = editTime();
+    let next = cur.doc;
+    for (const l of roots) {
+      const f = frameOf(l.id)!;
+      const c = centerOf(f);
+      const from = parentPoint(f, c.x, c.y);
+      const to = parentPoint(f, c.x + dir[0] * step, c.y + dir[1] * step);
+      if (!from || !to) continue;
+      const values: Partial<Record<'x' | 'y', number>> = {};
+      // 只写真的变了的那个轴，免得给另一个轴平白落关键帧
+      if (Math.abs(to.x - from.x) > 1e-4) values.x = round(to.x - f.onPath.x, 2);
+      if (Math.abs(to.y - from.y) > 1e-4) values.y = round(to.y - f.onPath.y, 2);
+      next = setPropValues(next, l.id, values, at, recordingContext()) ?? next;
+    }
+    if (next === cur.doc) return;
+    useTransportStore.getState().setPlaying(false);
+    if (!nudging.current) {
+      nudging.current = true;
+      beginGesture();
+    }
+    replaceDoc(next);
+  };
+
   const primaryFrame = primary ? frameOf(primary) : undefined;
   const handles = primaryFrame && primaryFrame.visible && !primaryFrame.locked && doc.layers[primaryFrame.index]?.type !== 'group' && doc.layers[primaryFrame.index]?.type !== 'adjust' ? corners(primaryFrame).map(toScreen) : null;
   const top = handles ? { x: (handles[0]!.x + handles[1]!.x) / 2, y: (handles[0]!.y + handles[1]!.y) / 2 } : null;
@@ -335,9 +387,13 @@ export function StageOverlay() {
   const overlay = (
     <div
       ref={hostRef}
-      className="absolute z-[15]"
+      className="absolute z-[15] outline-none focus-visible:ring-1 focus-visible:ring-ring"
       style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
       onPointerDown={onDown}
+      onKeyDown={onKeyDown}
+      onKeyUp={endNudge}
+      onBlur={endNudge}
+      tabIndex={0}
       data-testid="anim-stage-overlay"
       role="application"
       aria-label={t('anim.stage.region')}
@@ -531,5 +587,10 @@ export function StageOverlay() {
       )}
     </div>
   );
-  return <>{overlay}{cameraPath && <CameraPath doc={resolved} time={time} height={stageH} />}</>;
+  const menuTarget = (e: ReactMouseEvent): MenuTarget | null => {
+    const p = toStage(e.clientX, e.clientY);
+    const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
+    return hit ? { kind: 'layer', layer: hit } : null;
+  };
+  return <><TimelineContextMenu resolve={menuTarget}>{overlay}</TimelineContextMenu>{cameraPath && <CameraPath doc={resolved} time={time} height={stageH} />}</>;
 }
