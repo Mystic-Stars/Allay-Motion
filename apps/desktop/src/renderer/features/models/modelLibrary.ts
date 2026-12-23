@@ -30,11 +30,11 @@ export async function importModel(replace?: string): Promise<string | null> {
   const r = await (replace ? api.replace(replace) : api.import()).catch((): ImportModelResult => ({ ok: false, error: 'unreadable', detail: '' }));
   if ('canceled' in r) return null;
   if (!r.ok) {
-    const reason = i18next.t(`studio:anim.model.importError.${r.error}`);
-    notify('error', r.detail ? i18next.t('studio:anim.model.importDetail', { reason, detail: r.detail }) : reason);
+    const reason = i18next.t(`anim.model.importError.${r.error}`);
+    notify('error', r.detail ? i18next.t('anim.model.importDetail', { reason, detail: r.detail }) : reason);
     return null;
   }
   await refreshModels();
-  notify('info', i18next.t(replace ? 'studio:anim.model.replaced' : 'studio:anim.model.imported', { name: r.model.name }));
+  notify('info', i18next.t(replace ? 'anim.model.replaced' : 'anim.model.imported', { name: r.model.name }));
   return r.model.id;
 }
