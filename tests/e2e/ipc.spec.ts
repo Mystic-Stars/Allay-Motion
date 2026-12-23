@@ -344,6 +344,7 @@ const MALFORMED: Record<string, unknown[][]> = {
   'models.list': [[1]],
   'models.read': [[], ['../x'], ['C:\\x.bbmodel'], [42]],
   'models.remove': [[], ['../x'], ['C:\\x.bbmodel'], [42]],
+  'models.removeOnQuit': [[], [['../x']], ['a'.repeat(64)]],
   'models.rename': [[], ['a'.repeat(64)], ['a'.repeat(64), ''], ['../x', 'y']],
   'skins.import': [[1], ['C:\\x.png']],
   'skins.save': [[], ['x'], ['', new Uint8Array([1])], ['x', 'C:\\x.png'], ['x', new Uint8Array(0)]],

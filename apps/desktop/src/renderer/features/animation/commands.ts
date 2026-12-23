@@ -21,6 +21,7 @@ import { useTransportStore } from '../../stores/transportStore';
 import { easeEval } from './easeEval';
 import { confirmDiscard } from '../project/actions';
 import { askConfirm } from '../project/confirm';
+import { keepModels } from '../models/clientModels';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
@@ -544,6 +545,7 @@ export async function updateOriginTemplate(): Promise<boolean> {
 export async function convertToTemplate(): Promise<{ id: string; version: string } | null> {
   const cur = currentAnimation();
   if (!cur || cur.issues.length > 0) return null;
+  keepModels();
   const r = await window.allay.templates.createFromAnimation({ text: cur.text });
   if (!r.ok) {
     notify('error', t('anim.errors.convert', { reason: r.detail ?? r.error }));

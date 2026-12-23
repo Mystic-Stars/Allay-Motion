@@ -222,6 +222,7 @@ const api = {
     list: invoke(IPC.models.list),
     read: invoke(IPC.models.read),
     remove: invoke(IPC.models.remove),
+    removeOnQuit: invoke(IPC.models.removeOnQuit),
     rename: invoke(IPC.models.rename),
     onChanged: subscribe<[string]>(IPC.models.changed),
   },
