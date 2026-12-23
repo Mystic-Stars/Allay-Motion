@@ -160,6 +160,8 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
     if (l.parent !== id) continue;
     if (target.parent === undefined) delete l.parent;
     else l.parent = target.parent;
+    // 解组、删掉上层后，里面的仍留在画面原位
+    if (target.pinned) l.pinned = true;
   }
   return next;
 }

@@ -2,11 +2,24 @@ import { Switch } from '@allay/ui/components/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useTranslation } from 'react-i18next';
 import { type AnimationDoc, type Layer } from '../../../shared/animation/schema';
-import { sceneOf } from '../../../shared/animation/scene3d';
+import { pinnedLayers, sceneOf } from '../../../shared/animation/scene3d';
 import { Row, patchLayer } from './InspectorFields';
 import { GroupClockFields } from './GroupClockFields';
 import { EffectFields } from './EffectFields';
 import { LookFields } from './LookFields';
+
+/** 不受镜头影响。镜头会动时才有意义；上层已经打开时这里只显示、不能关 */
+export function PinnedField({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
+  const { t } = useTranslation();
+  const moving = doc.camera.type === 'perspective' && !!doc.camera.motion;
+  if (layer.type === 'adjust' || layer.type === 'light' || (!moving && !layer.pinned) || sceneOf(doc, layer.id) !== null) return null;
+  const inherited = !!layer.parent && pinnedLayers(doc).has(layer.parent);
+  return (
+    <Row label={t('anim.composition.pinned')}>
+      <Switch checked={inherited || !!layer.pinned} disabled={inherited} title={t(inherited ? 'anim.composition.pinnedInherited' : 'anim.composition.pinnedHint')} aria-label={t('anim.composition.pinned')} data-testid="anim-layer-pinned" onCheckedChange={(on) => patchLayer(layer.id, { pinned: on || null })} />
+    </Row>
+  );
+}
 
 /** 轨道遮罩按合成内的图层 id 绑定。排除自己与会形成环的来源。 */
 export function CompositionFields({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
