@@ -1,4 +1,4 @@
-// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-14）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
+// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-14、T-ENG-LOOK-14N）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
 // 点光源的影子、受光的附魔光效、遮蔽、边缘亮边、高光、太阳一侧的天空、乱序逐字节一致、预览与导出一致。场景在 tests/fixtures/templates/scene3d-look.js，方块和贴图都是拼出来的。
 // 输出 192 × 108：1 像素 = 10 设计单位。
 import { readFileSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { Harness } from './harness/harness';
+import { connectNative, native } from './native-bridge';
 import { probeRenderTargets, type RtProbeVerdict } from './rt-probe';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -199,8 +200,8 @@ test('T-ENG-LOOK-9 全部打开时乱序、每帧多个子帧逐字节一致；�
   }
 });
 
-/** 只把“贴图 × 顶点色”原样输出的光影 */
-const PACK = (settings: { sky?: boolean; interval?: { from: number; to: number } } = {}) => ({
+/** 只把“贴图 × 顶点色”原样输出的光影。native：多一个什么也不做的计算程序，WebGL2 画不了，交给独立的 OpenGL 进程 */
+const PACK = (settings: { sky?: boolean; interval?: { from: number; to: number } } = {}, native = false) => ({
   settings: { enabled: true, packId: '9'.repeat(64), name: 'Plain', options: {}, ...settings },
   data: {
     mcVersion: 12001,
@@ -212,6 +213,12 @@ void main(){uv=gl_MultiTexCoord0.xy;tint=gl_Color;gl_Position=ftransform();}`,
       'gbuffers_textured.fsh': `#version 120
 uniform sampler2D texture; varying vec2 uv; varying vec4 tint;
 void main(){gl_FragData[0]=texture2D(texture,uv)*tint;}`,
+      ...(native && {
+        'setup.csh': `#version 430 compatibility
+layout(local_size_x=1) in;
+const ivec3 workGroups = ivec3(1,1,1);
+void main(){}`,
+      }),
     },
   },
 });
@@ -270,4 +277,40 @@ test('T-ENG-LOOK-14 光影 + setLook + 半透明：包自己有的跳过，景�
   const frames = await run(`${everything} motes`, PACK(), [6, 20, 6], N8);
   expect(frames[2]!.hash).toBe(frames[0]!.hash);
   expect(frames[1]!.hash).not.toBe(frames[0]!.hash);
+});
+
+test('T-ENG-LOOK-14N 光影由独立的 OpenGL 进程画时，setLook 照 T-ENG-LOOK-14 的分工：等结果的那几遍不进画面', async () => {
+  test.skip(process.platform !== 'win32' || process.arch !== 'x64', '独立的 OpenGL 进程只在 64 位 Windows 上有');
+  requireStableRenderTargets();
+  const stop = await connectNative(page);
+  try {
+    const points = [at(0, 0), at(240, 0), at(900, 400)];
+    const run = async (scenario: string, shader?: ReturnType<typeof PACK>, frames = [6], quality = N1) => {
+      const r = await call('compFrames', CODE, `pack ${scenario}`, OUT, quality, frames, points, [], false, undefined, shader);
+      expect(r.phase, `${scenario}: ${r.message}`).toBe('ok');
+      expect(r.warnings).toEqual([]);
+      return r.frames;
+    };
+    const everything = 'half sky sun own focus bloom warm vignette';
+    // 和 WebGL2 画的逐点相差不多（两边驱动不同，独立进程交回的颜色每通道 10 位），说明没有哪一遍混进普通画法
+    for (const [scenario, settings] of [['', {}], ['half', {}], ['half open focus', {}], ['half sky', {}], ['half bloom', {}], [everything, {}], ['half sky sun own', { sky: true }], [everything, { sky: true }]] as const) {
+      const [here] = await run(scenario, PACK(settings));
+      const drawn = native.frames;
+      const [there] = await run(scenario, PACK(settings, true));
+      expect(native.frames, scenario).toBeGreaterThan(drawn);
+      there!.pixels.forEach((p, i) => p.forEach((v, c) => expect(Math.abs(v - here!.pixels[i]![c]!), `${scenario} ${i}: ${p} ≈ ${here!.pixels[i]}`).toBeLessThanOrEqual(6)));
+    }
+    // 不在区间里的时刻不交给光影
+    const [out] = await run(everything, PACK({ interval: { from: 0.5, to: 1 } }, true));
+    expect(out!.hash).toBe((await run(everything))[0]!.hash);
+    // 乱序、每帧多个子帧逐字节一致
+    const frames = await run(`${everything} motes`, PACK({}, true), [6, 20, 6], N8);
+    expect(frames[2]!.hash).toBe(frames[0]!.hash);
+    expect(frames[1]!.hash).not.toBe(frames[0]!.hash);
+    for (const r of await call('compPreviewVsExport', CODE, `pack ${everything}`, OUT, [6, 20], PACK({}, true))) {
+      expect(r.nonEmpty).toBeGreaterThan(1000);
+      expect(r.alpha, `frame ${r.index}`).toBeLessThanOrEqual(1);
+      expect(r.premul, `frame ${r.index}`).toBeLessThanOrEqual(1);
+    }
+  } finally { await stop(); }
 });
