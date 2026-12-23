@@ -191,13 +191,29 @@ test('T-ENG-LOOK-9 全部打开时乱序、每帧多个子帧逐字节一致；�
     expect(r.premul).toBeLessThanOrEqual(1);
   }
   requireStableRenderTargets();
-  for (const s of ['dusk surf', 'dusk blocky', 'motes blur']) {
+  for (const s of ['dusk surf', 'dusk blocky', 'motes blur', 'motes form square streak near blur']) {
     const r = await call('compFrames', CODE, s, OUT, N8, [3, 20, 11, 3, 11, 20], []);
     expect(r.phase, r.message).toBe('ok');
     const h = r.frames.map((x) => x.hash);
     expect(new Set(h).size, s).toBe(3);
     expect([h[3], h[4], h[5]], s).toEqual([h[0], h[2], h[1]]);
   }
+});
+
+test('T-ENG-LOOK-16 微粒：方块比圆点多盖住四个角，拖长沿运动方向，近处的淡出', async () => {
+  const grid: [number, number][] = Array.from({ length: OUT.width * OUT.height }, (_, i) => [i % OUT.width, Math.floor(i / OUT.width)]);
+  const light = async (flags: string) => (await pixels(`motes form ${flags}`, 0, grid)).map((p) => p[3]!); // 后面是空的，浓淡在 alpha 里
+  const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  /** 相邻像素的差：横着的一条，横向的差比纵向的小得多 */
+  const steps = (v: number[], by: number) => sum(v.map((a, i) => (by === 1 && (i + 1) % OUT.width === 0) || v[i + by] === undefined ? 0 : Math.abs(a - v[i + by]!)));
+  const [round, square, streak, near] = [await light(''), await light('square'), await light('square streak'), await light('near')];
+  expect(sum(round)).toBeGreaterThan(5_000);
+  expect(sum(square) / sum(round)).toBeGreaterThan(1.12);
+  expect(sum(square) / sum(round)).toBeLessThan(1.45);
+  expect(steps(square, 1) / steps(square, OUT.width)).toBeGreaterThan(0.7);
+  expect(steps(streak, 1) / steps(streak, OUT.width)).toBeLessThan(0.45);
+  expect(sum(near)).toBeLessThan(sum(round) * 0.7);
+  expect(sum(near)).toBeGreaterThan(0);
 });
 
 /** 只把“贴图 × 顶点色”原样输出的光影。native：多一个什么也不做的计算程序，WebGL2 画不了，交给独立的 OpenGL 进程 */

@@ -179,6 +179,8 @@ export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
  * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
 export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'exposure', 'warmth', 'vignette'] as const;
+/** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
+export const MAX_MOTES = 20_000;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
 export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
@@ -353,13 +355,18 @@ export const SceneLookSchema = z.strictObject({
   focus: z.strictObject({ target: z.string().regex(LAYER_ID_RE).optional() }).optional(),
   bloom: z.strictObject({ threshold: finite.min(0).max(64).default(1), radius: finite.min(0).max(1).default(0.6) }).optional(),
   motes: z.strictObject({
-    count: z.int().min(1).max(600).default(200),
+    count: z.int().min(1).max(MAX_MOTES).default(200),
     size: finite.min(0.1).max(200).default(3),
     spread: finite.min(10).max(100_000).default(2000),
     color: hex.default('#FFE2B0'),
     /** 每秒飘多远 */
     drift: z.strictObject({ x: finite.min(-10_000).max(10_000), y: finite.min(-10_000).max(10_000), z: finite.min(-10_000).max(10_000) }).default({ x: 12, y: 8, z: 0 }),
     seed: z.int().min(0).max(2 ** 31 - 1).default(1),
+    shape: z.enum(['round', 'square']).default('round'),
+    /** 沿运动方向拖长：长度是这么多秒里飘过的路，0 是不拖 */
+    stretch: finite.min(0).max(2).default(0),
+    /** 离镜头比这近的逐渐淡掉，0 是不淡 */
+    near: finite.min(0).max(100_000).default(0),
   }).optional(),
   /** 环境光遮蔽：radius 是多远以内的东西算挡住；边缘亮边：width 是亮边的宽度；高光：盔甲、金属和附魔物品 */
   ao: z.strictObject({ radius: finite.min(1).max(10_000).default(60) }).optional(),

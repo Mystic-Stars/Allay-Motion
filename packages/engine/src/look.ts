@@ -39,7 +39,7 @@ import type { CompositionLook } from '@allay/template-sdk';
 import { createShadowTarget, type LightState, type SunShadow } from './lighting';
 import { AO_BLUR_FRAGMENT, AO_FRAGMENT, SURFACE } from './look-surface';
 
-export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 600, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4 });
+export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4 });
 /** 景深每个像素取的点数；泛光的层数 */
 const DOF_TAPS = 48;
 const BLOOM_LEVELS = 5;
@@ -96,6 +96,11 @@ export class LookState {
   moteSize = 3;
   moteSpread = 2400;
   moteSeed = 1;
+  moteSquare = false;
+  /** 拖长：微粒这么多秒里走过的路 */
+  moteStretch = 0;
+  /** 离镜头比这近就开始变淡，0 是不额外变淡 */
+  moteNear = 0;
   readonly moteColor = new Vector3();
   readonly moteDrift = new Vector3();
   occlusion = 0;
@@ -153,6 +158,9 @@ export class LookState {
     this.moteSize = num(motes?.size, 3, 0.1, 200);
     this.moteSpread = num(motes?.spread, 2400, 10, LOOK_LIMITS.distance);
     this.moteSeed = Math.round(num(motes?.seed, 1, 0, 2 ** 31 - 1));
+    this.moteSquare = motes?.shape === 'square';
+    this.moteStretch = num(motes?.stretch, 0, 0, 2);
+    this.moteNear = num(motes?.near, 0, 0, LOOK_LIMITS.distance);
     rgb(this.moteColor, motes?.color, 0xffe2b0);
     triple(this.moteDrift, motes?.drift);
     this.occlusion = num(occlusion?.strength, 0, 0, LOOK_LIMITS.occlusion);
@@ -421,7 +429,8 @@ void main() {
   outCoc = vec4(clamp(cover * 2.5 / ${DOF_TAPS}.0, 0.0, 1.0));
 }`;
 
-const MOTE_VERTEX = /* glsl */ `
+// shaped：方的、拖长的或近处淡出的。圆点走原来的写法，画面逐字节不变
+const MOTE_VERTEX = (shaped: boolean) => /* glsl */ `
 precision highp float;
 precision highp int;
 in vec3 position;
@@ -438,6 +447,7 @@ uniform float uMoteSize;
 uniform int uSeed;
 uniform vec2 uHalf; // 半分辨率缓冲的尺寸
 uniform float uUnit; // 正交相机：一个设计单位几个像素
+${shaped ? 'uniform float uNear;\nuniform float uSquare;\nuniform float uStretch;\nout vec2 vCore;' : ''}
 out vec2 vAt;
 out float vGain;
 out float vDist;
@@ -463,14 +473,36 @@ void main() {
   vec3 rim = abs(off) / (uSpread * 0.5);
   vGain *= 1.0 - smoothstep(0.8, 1.0, max(rim.x, max(rim.y, rim.z)));
   vGain *= smoothstep(uMoteSize * 4.0, uMoteSize * 20.0, vDist);
-  r = min(r + 0.5, 160.0);
+${shaped ? `  if (uNear > 0.0) vGain *= smoothstep(uNear * 0.25, uNear, vDist);
+  // 前后各走半程，投到画面上连成一条；失焦摊开的那一圈总是圆角
+  vec3 way = uDrift * (0.5 + d) * uStretch * 0.5;
+  vec4 tail = viewMatrix * vec4(uEye + off - way, 1.0);
+  vec4 head = viewMatrix * vec4(uEye + off + way, 1.0);
+  bool behind = projectionMatrix[3][3] < 0.5 && max(tail.z, head.z) > -max(1.0, uNear * 0.1);
+  vec4 a4 = projectionMatrix * tail;
+  vec4 b4 = projectionMatrix * head;
+  vec2 from = a4.xy / a4.w * uHalf * 0.5;
+  vec2 line = b4.xy / b4.w * uHalf * 0.5 - from;
+  float len = behind ? 0.0 : length(line);
+  if (behind && uStretch > 0.0) vGain = 0.0;
+  vec2 along = len > 0.001 ? line / len : vec2(1.0, 0.0);
+  float half_ = min(len * 0.5, 2000.0);
+  float solid = uSquare > 0.5 ? max(0.8, size) - 0.5 : 0.0;
+  r = min(r + 0.5, 160.0 + solid);
+  vCore = vec2(half_ + solid, solid);
+  vAt = position.xy * vec2(half_ + r, r);
+  vRadius = r - solid;
+  vec2 centre = len > 0.001 ? from + line * 0.5 : clip.xy / clip.w * uHalf * 0.5;
+  vec2 pixel = centre + along * vAt.x + vec2(-along.y, along.x) * vAt.y;
+  gl_Position = vDist > 0.0 && vGain > 0.0 ? vec4(pixel / uHalf * 2.0 * clip.w, clip.zw) : vec4(2.0, 2.0, 2.0, 1.0);
+}` : `  r = min(r + 0.5, 160.0);
   vAt = position.xy;
   vRadius = r;
   // 镜头后面和看不见的挪到画面外
   gl_Position = vDist > 0.0 && vGain > 0.0 ? clip + vec4(position.xy * r / uHalf * 2.0 * clip.w, 0.0, 0.0) : vec4(2.0, 2.0, 2.0, 1.0);
-}`;
+}`}`;
 
-const MOTE_FRAGMENT = /* glsl */ `${HEAD}
+const MOTE_FRAGMENT = (shaped: boolean) => /* glsl */ `${HEAD}
 ${VIEW}
 uniform vec3 uMoteColor;
 uniform vec2 uHalf;
@@ -478,9 +510,10 @@ in vec2 vAt;
 in float vGain;
 in float vDist;
 in float vRadius;
+${shaped ? 'in vec2 vCore;' : ''}
 out vec4 outColor;
 void main() {
-  float r = length(vAt) * vRadius;
+  float r = ${shaped ? 'length(max(abs(vAt) - vCore, 0.0))' : 'length(vAt) * vRadius'};
   float k = 1.0 - smoothstep(vRadius - 1.0, vRadius, r);
   float depth = texelFetch(tDepth, min(ivec2(gl_FragCoord.xy) * 2, textureSize(tDepth, 0) - 1), 0).r;
   if (depth < 1.0 && -viewAt(gl_FragCoord.xy / uHalf, depth).z < vDist) discard;
@@ -651,6 +684,7 @@ export class LookRig {
   private readonly mesh: Mesh;
   private readonly moteScene = new Scene();
   private readonly moteMesh: Mesh<InstancedBufferGeometry, RawShaderMaterial>;
+  private readonly moteMaterials: readonly [plain: RawShaderMaterial, shaped: RawShaderMaterial];
   private readonly materials = new Map<string, RawShaderMaterial>();
   private targets: Targets | null = null;
   private blank: WebGLRenderTarget | null = null;
@@ -668,24 +702,25 @@ export class LookRig {
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
     const u = (value: unknown): IUniform => ({ value });
-    this.moteMesh = new Mesh(
-      moteGeometry(),
+    const mote = (shaped: boolean) =>
       new RawShaderMaterial({
         glslVersion: GLSL3,
-        vertexShader: MOTE_VERTEX,
-        fragmentShader: MOTE_FRAGMENT,
+        vertexShader: MOTE_VERTEX(shaped),
+        fragmentShader: MOTE_FRAGMENT(shaped),
         uniforms: {
           tDepth: u(null), uInvProj: u(this.invProj), uCamWorld: u(new Matrix4()), uOrtho: u(0), uSize: u(new Vector2()),
           uFocus: u(1), uAperture: u(0), uEye: u(new Vector3()), uDrift: u(new Vector3()), uTime: u(0), uSpread: u(1), uMoteSize: u(1),
           uSeed: u(1), uHalf: u(new Vector2()), uUnit: u(1), uMoteColor: u(new Vector3()),
+          ...(shaped ? { uNear: u(0), uSquare: u(0), uStretch: u(0) } : {}),
         },
         blending: AdditiveBlending,
         premultipliedAlpha: true,
         transparent: true,
         depthTest: false,
         depthWrite: false,
-      }),
-    );
+      });
+    this.moteMaterials = [mote(false), mote(true)];
+    this.moteMesh = new Mesh(moteGeometry(), this.moteMaterials[0]);
     this.moteMesh.frustumCulled = false;
     this.moteScene.add(this.moteMesh);
   }
@@ -821,6 +856,9 @@ export class LookRig {
         ...view, uFocus: s.focus, uAperture: aperture, uDrift: s.moteDrift, uTime: s.time, uSpread: s.moteSpread, uMoteSize: s.moteSize, uSeed: s.moteSeed,
         uHalf: new Vector2(m.width, m.height), uUnit: unit / 2, uMoteColor: s.moteColor.clone().multiplyScalar(s.motes * s.exposure), uEye: new Vector3().setFromMatrixPosition(camera.matrixWorld),
       };
+      const shaped = s.moteSquare || s.moteStretch > 0 || s.moteNear > 0;
+      if (shaped) Object.assign(values, { uNear: s.moteNear, uSquare: s.moteSquare ? 1 : 0, uStretch: s.moteStretch });
+      this.moteMesh.material = this.moteMaterials[shaped ? 1 : 0];
       const u = this.moteMesh.material.uniforms;
       for (const k in values) u[k]!.value = values[k];
       this.moteMesh.geometry.instanceCount = s.moteCount;
@@ -912,7 +950,7 @@ export class LookRig {
 
   /** 不留贴图引用：模板代码拿不到任何合成缓冲 */
   private unbind(): void {
-    for (const m of [...this.materials.values(), this.moteMesh.material]) for (const k in m.uniforms) if (k.startsWith('t')) m.uniforms[k]!.value = null;
+    for (const m of [...this.materials.values(), ...this.moteMaterials]) for (const k in m.uniforms) if (k.startsWith('t')) m.uniforms[k]!.value = null;
   }
 
   free(): void {
@@ -931,6 +969,6 @@ export class LookRig {
     this.blank = null;
     this.mesh.geometry.dispose();
     this.moteMesh.geometry.dispose();
-    this.moteMesh.material.dispose();
+    for (const m of this.moteMaterials) m.dispose();
   }
 }

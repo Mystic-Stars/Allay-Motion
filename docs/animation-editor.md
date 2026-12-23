@@ -597,7 +597,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `fog` | `color`（不写时跟着天空）、`colorTo`、`near`、`far`、`height`、`base`、`scatter` | `fog` 浓度（0.8） |
 | `focus` | `target`：对焦的图层，不写时是场景中心 | `focus` 前后偏移（0）、`aperture` 糊开的半径（8，0 是全清楚） |
 | `bloom` | `threshold`、`radius` | `bloom` 强度（0.5） |
-| `motes` | `count`、`size`、`spread`、`color`、`drift`、`seed` | `motes` 亮度（4） |
+| `motes` | `count`（1–20000）、`size`、`spread`、`color`、`drift`（每秒飘多远）、`seed`；`shape`（`round` / `square`）、`stretch`：沿运动方向拖长，单位是秒（0–2）；`near`：离镜头比这近的逐渐淡掉（0 是不淡，在界面里新打开时是 200） | `motes` 亮度（4） |
 | `ao` | `radius`：多远以内的东西算挡住（60） | `ao` 缝隙、墙角、脚下压暗（1） |
 | `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
 | `shine` | 无 | `shine` 盔甲、金属和附魔物品的高光（1） |
@@ -607,6 +607,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 太阳的方向和颜色跟着投影子的平行光走，没有时取第一盏平行光。
 - 对焦目标可以是场景里除灯以外的任何图层，包括空对象。目标动了，焦点跟着动。删掉目标后对着场景中心；拆分、复制整个场景时，新的一份对着自己的那一份目标。
 - 云和微粒按场景自己的时钟走。
+- 暴风雪用微粒做：方块、8000 颗左右、`size` 5、`spread` 2400、`drift` 约（−1800，−900，300）、`stretch` 0.03、`near` 300，再加白色的雾。微粒是加亮的，背景要比雪暗才看得见。
 
 ### 12.8 灯光预设
 
