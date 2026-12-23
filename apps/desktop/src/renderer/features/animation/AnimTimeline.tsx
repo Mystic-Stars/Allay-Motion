@@ -290,6 +290,7 @@ export function AnimTimeline() {
     const already = ui.layers.includes(id);
     if (!additive && !already) ui.selectLayers([id]);
     const base = cur.doc;
+    const stored = cur.source.animation!.doc;
     const targets = shiftTargets(base, pressed.locked ? [] : already ? ui.layers : [id]);
     const moving = new Set(targets);
     // 吸附到不跟着动的东西上；自己的两端都能吸
@@ -319,7 +320,7 @@ export function AnimTimeline() {
           const best = near.sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
           if (best !== undefined) dt = best;
         }
-        replaceDoc(shiftLayers(base, targets, dt, { inside, duration, frame: 1 / fps, contents: !(ev.ctrlKey || ev.metaKey) }) ?? base);
+        replaceDoc(shiftLayers(base, targets, dt, { inside, duration, frame: 1 / fps, contents: !(ev.ctrlKey || ev.metaKey) }) ?? base, stored);
       },
       up: (ev) => {
         if (started) endGesture();

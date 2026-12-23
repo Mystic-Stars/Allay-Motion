@@ -62,13 +62,18 @@ async function drag(page: Page, id: string, seconds: number, { hold, release = t
     if (hold) await page.keyboard.up(hold);
   }
 }
+/** 点一下条上没有关键帧的地方 */
+async function press(page: Page, id: string, modifiers?: 'Control'[]): Promise<void> {
+  const b = (await bar(page, id).boundingBox())!;
+  await bar(page, id).click({ position: { x: b.width * 0.3, y: b.height / 2 }, ...(modifiers && { modifiers }) });
+}
 const near = (n: number | undefined, to: number) => expect(Math.abs((n ?? 0) - to)).toBeLessThan(0.04);
 
 test('T-ANIM-92 图层条：按下选中、播放头不动；拖动带着关键帧平移，撤销一步复原；Ctrl 只移区间；多选一起动；吸附；到头停住', async () => {
   const page = await open();
   await page.evaluate(() => window.__allayTest!.setTime(3.5));
   const before = await layers(page);
-  await bar(page, 'b').click();
+  await press(page, 'b');
   await expect(page.locator('[data-testid="anim-layer"][data-layer="b"]')).toHaveAttribute('data-selected', 'true');
   expect(await playhead(page)).toBeCloseTo(3.5);
 
@@ -98,8 +103,8 @@ test('T-ANIM-92 图层条：按下选中、播放头不动；拖动带着关键�
   await dispatch(page, 'undo');
 
   // 多选一起动，间隔不变；一次撤销都复原；往左到头停住
-  await bar(page, 'a').click();
-  await bar(page, 'b').click({ modifiers: ['Control'] });
+  await press(page, 'a');
+  await press(page, 'b', ['Control']);
   await drag(page, 'b', -3);
   const both = await layers(page);
   expect(both.a!.from ?? 0).toBeCloseTo(0);
@@ -108,9 +113,9 @@ test('T-ANIM-92 图层条：按下选中、播放头不动；拖动带着关键�
   expect(await layers(page)).toEqual(before);
 
   // 已经多选时在其中一条上点一下：只留它；Ctrl 点一下取消
-  await bar(page, 'a').click();
+  await press(page, 'a');
   await expect(page.locator('[data-testid="anim-layer"][data-selected="true"]')).toHaveCount(1);
-  await bar(page, 'a').click({ modifiers: ['Control'] });
+  await press(page, 'a', ['Control']);
   await expect(page.locator('[data-testid="anim-layer"][data-selected="true"]')).toHaveCount(0);
   expect(await layers(page)).toEqual(before);
 });
@@ -125,7 +130,7 @@ test('T-ANIM-92 整组合成带着里面的一起走；进到里面拖按组内�
   expect(after.inner).toEqual(before.inner);
   await dispatch(page, 'undo');
 
-  await bar(page, 'g').click();
+  await press(page, 'g');
   await dispatch(page, 'animEnterComposition');
   await expect(bar(page, 'inner')).toBeVisible();
   await page.waitForTimeout(200);
@@ -136,7 +141,7 @@ test('T-ANIM-92 整组合成带着里面的一起走；进到里面拖按组内�
   await dispatch(page, 'undo');
   await page.getByTestId('anim-comp-exit').click();
 
-  await bar(page, 'a').click();
+  await press(page, 'a');
   await dispatch(page, 'animSetLayerFlags', { layer: 'a', locked: true });
   const locked = await layers(page);
   await drag(page, 'a', 0.5);
