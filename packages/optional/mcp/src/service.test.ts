@@ -13,7 +13,8 @@ import { createSession, VERSION } from './protocol';
 import { activate } from './service';
 
 const metadata = { formatVersion: 1 as const, members: ['example'], easings: ['demo'] };
-const fakeHost = () => ({ sdkMetadata: vi.fn(async () => metadata), connected: vi.fn(), disconnected: vi.fn(), failed: vi.fn() });
+const on = () => true;
+const fakeHost = () => ({ templateDev: vi.fn(on), sdkMetadata: vi.fn(async () => metadata), connected: vi.fn(), disconnected: vi.fn(), failed: vi.fn() });
 const line = (method: string, params: object, id?: number) => JSON.stringify({ jsonrpc: '2.0', method, params, id });
 const initialize = line('initialize', { protocolVersion: VERSION, clientInfo: { name: 'fixture', version: '1' }, capabilities: {} }, 1);
 const ready = line('notifications/initialized', {});
@@ -55,7 +56,7 @@ describe('T-MCP 本地只读连接', () => {
 
   it('未初始化、未知工具、注入参数和多余字段都不能触发宿主；失败时隐藏输出和错误', async () => {
     const host = fakeHost();
-    const run = createSession(host.sdkMetadata);
+    const run = createSession(host.sdkMetadata, undefined, undefined, on);
     expect(await run(call)).toMatchObject({ error: { code: -32002 } });
     expect(await run('not json')).toMatchObject({ error: { code: -32700 } });
     expect(await run('{}')).toMatchObject({ error: { code: -32600 } });
@@ -83,6 +84,24 @@ describe('T-MCP 本地只读连接', () => {
     const tool = (name: string, args: object = {}) => run(line('tools/call', { name, arguments: args }, 9));
     return { animation, run, tool };
   };
+
+  it('开发模式关着时没有写模板用的工具：不列出，按未知工具拒绝，不读宿主；连接中途开关立即生效', async () => {
+    const host = fakeHost();
+    let dev = false;
+    const run = createSession(host.sdkMetadata, undefined, vi.fn(async () => ({ ok: true })), () => dev);
+    await run(initialize);
+    await run(ready);
+    const names = async () => ((await run(list)) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+    expect(await names()).toEqual(animationTools.map((t) => t.name));
+    expect(await run(call)).toMatchObject({ error: { code: -32602 } });
+    expect(host.sdkMetadata).not.toHaveBeenCalled();
+    dev = true;
+    expect(await names()).toEqual(['get_template_api', ...animationTools.map((t) => t.name)]);
+    expect(await run(call)).toMatchObject({ result: { structuredContent: metadata } });
+    dev = false;
+    expect(await run(call)).toMatchObject({ error: { code: -32602 } });
+    expect(host.sdkMetadata).toHaveBeenCalledOnce();
+  });
 
   it('动画工具拒绝代码、路径和自选任务，问题指到字段；不回传内部结果', async () => {
     const { animation, tool } = await session();
