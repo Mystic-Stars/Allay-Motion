@@ -253,6 +253,8 @@ test('T-ANIM-97 加图层菜单分四组、写明灯光要场景；方块状态�
   const scene = (await layers(page)).find((l) => l.scene3d)!;
   await dispatch(page, 'animAddLayer', { type: 'player', parent: scene.id });
   const pick = async (item: string) => {
+    // 上一次打开的下拉还在收起时再点，会点到正要消失的那一份
+    await expect(page.getByTestId('anim-player-skin-import')).toHaveCount(0);
     await page.getByTestId('anim-player-skin-select').click();
     await page.getByTestId(`anim-player-skin-${item}`).click();
   };
