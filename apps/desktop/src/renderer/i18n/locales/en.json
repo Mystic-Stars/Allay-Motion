@@ -271,7 +271,7 @@
     "folderUnset": "Choose a folder when exporting",
     "chooseFolder": "Change…",
     "fileName": "File name",
-    "estimate": "About {{min}}–{{max}} · {{frames}} frames",
+    "estimate": "Up to about {{max}} · {{frames}} frames",
     "cover": {
       "checking": "Checking that the cut frame is fully covered…",
       "ok": "The cut frame ({{frame}}) is fully covered.",
