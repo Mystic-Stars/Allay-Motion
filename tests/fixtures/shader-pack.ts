@@ -47,7 +47,7 @@ void main(){gl_FragData[0]=vec4(0.0);gl_FragData[1]=vec4(id/7.,0.,0.,1.);}`,
 /* DRAWBUFFERS:0 */
 uniform sampler2D colortex10,depthtex1,shadowcolor0;
 varying vec2 coord;
-void main(){gl_FragData[0]=vec4(texture2D(colortex10,coord).r*(1.-texture2D(shadowcolor0,vec2(.5)).r),step(texture2D(depthtex1,coord).r,.99),0.,1.);}`,
+void main(){gl_FragData[0]=vec4(texture2D(colortex10,coord).r*(1.-texture2D(shadowcolor0,vec2(.5)).r),1.-step(1.,texture2D(depthtex1,coord).r),0.,1.);}`,
         'composite.vsh': post,
         'composite.fsh': `#version 120
 /* DRAWBUFFERS:0 */

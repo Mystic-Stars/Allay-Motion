@@ -68,6 +68,7 @@ function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string
   const pos: number[] = [];
   const uv: number[] = [];
   const color: number[] = [];
+  const shades: number[] = [];
   const index: number[] = [];
   const g = new THREE.BufferGeometry();
   groups.forEach((grp, i) => {
@@ -77,6 +78,7 @@ function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string
       pos.push(p[0], p[1], p[2]);
       uv.push(QUAD_UV[k * 2]!, QUAD_UV[k * 2 + 1]!);
       color.push(...c);
+      shades.push(shade?.[grp.face] ?? 1);
     });
     index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     g.addGroup(i * 6, 6, textureIds.indexOf(grp.tex.texture + (grp.overlay ? '#overlay' : '')));
@@ -86,6 +88,7 @@ function buildCubeGeometry(groups: readonly Group[], textureIds: readonly string
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.setIndex(index);
   g.computeBoundingSphere();
+  if (shade === FACE_SHADE) g.userData.faceShade = new Float32Array(shades);
   return g;
 }
 
@@ -127,6 +130,8 @@ export function makeMaterial(map: THREE.Texture, render: RenderType, overlay: bo
   }
   // 逐实例不透明度要混合，所以实例化的方块一律走透明队列（不透明度为 1 时结果与不透明一样）
   m.transparent = instanced || render === 'translucent';
+  // 光影按它区分“贴图本身半透明”和“只为逐实例淡出才走透明队列”
+  m.userData.render = render;
   return registerLit(patchBlockShader(m, instanced));
 }
 
@@ -148,6 +153,7 @@ function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly str
   const pos: number[] = [];
   const uv: number[] = [];
   const color: number[] = [];
+  const shades: number[] = [];
   const index: number[] = [];
   const g = new THREE.BufferGeometry();
   textureIds.forEach((key, gi) => {
@@ -162,6 +168,7 @@ function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly str
         pos.push(q.pos[i * 3]! - 0.5, q.pos[i * 3 + 1]! - 0.5, q.pos[i * 3 + 2]! - 0.5);
         uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
         color.push(c[0], c[1], c[2]);
+        shades.push(k);
       }
       index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
@@ -172,6 +179,7 @@ function buildQuadGeometry(quads: readonly BakedQuad[], textureIds: readonly str
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.setIndex(index);
   g.computeBoundingSphere();
+  if (shade === FACE_SHADE) g.userData.faceShade = new Float32Array(shades);
   return g;
 }
 

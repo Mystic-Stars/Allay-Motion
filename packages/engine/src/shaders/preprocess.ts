@@ -186,6 +186,8 @@ export function standardMacros(mcVersion: number): Record<string, string> {
     MC_RENDER_QUALITY: '1.0',
     MC_SHADOW_QUALITY: '1.0',
     MC_HAND_DEPTH: '0.125',
+    MC_NORMAL_MAP: '',
+    MC_SPECULAR_MAP: '',
     MC_MIPMAP_LEVEL: '4',
     IS_IRIS: '',
     IRIS_VERSION: '10800',
@@ -231,7 +233,8 @@ export function applyOptions(text: string, options: Record<string, string>): str
           if (commented) return opt === 'true' ? `${indent}#define ${name}${comment}` : line;
           return opt === 'false' ? `${indent}//#define ${name}${comment}` : line;
         }
-        if (commented) return line;
+        // 只改声明选项的那一行（带可选值列表）。包会在预设里 #undef 后重新 #define 同名的值，不能动。
+        if (commented || !/\[.*\]/.test(comment)) return line;
         return `${indent}#define ${name} ${opt}${comment}`;
       }
       const c = /^(\s*const\s+(?:int|float|bool)\s+)([A-Za-z_]\w*)(\s*=\s*)([^;]*)(;.*)$/.exec(line);
@@ -241,7 +244,7 @@ export function applyOptions(text: string, options: Record<string, string>): str
           const off = head.includes('bool') ? 'false' : head.includes('float') ? '0.0' : '0';
           return `${head}${name}${eq}${off}${tail}`;
         }
-        if (has(options, name)) return `${head}${name}${eq}${options[name] as string}${tail}`;
+        if (has(options, name) && (head.includes('bool') || /\[.*\]/.test(tail))) return `${head}${name}${eq}${options[name] as string}${tail}`;
       }
       return line;
     })
@@ -488,9 +491,22 @@ function evalCondTokens(toks: Tok[], source: string): number {
   };
   const primary = (): number => {
     const t = toks[i++];
-    if (!t) return fail();
+    // 展开后是空的宏（IS_IRIS 这类只有名字的）当 0
+    if (!t) return 0;
     if (t.k === 'num') return parseNumber(t.v);
-    if (t.k === 'id') return t.v === 'true' ? 1 : 0;
+    if (t.k === 'id') {
+      // 属性表达式的函数（in(biome, …)）写进了 #if：当成不成立
+      if (peek()?.v === '(') {
+        let depth = 0;
+        do {
+          const v = toks[i++]?.v;
+          if (v === '(') depth++;
+          else if (v === ')') depth--;
+        } while (depth > 0 && i < toks.length);
+        return 0;
+      }
+      return t.v === 'true' ? 1 : 0;
+    }
     if (t.v === '(') {
       const v = ternary();
       if (toks[i++]?.v !== ')') fail();
@@ -522,9 +538,8 @@ function evalCondTokens(toks: Tok[], source: string): number {
     const b = ternary();
     return c ? a : b;
   };
-  const v = ternary();
-  if (i !== toks.length) fail();
-  return v;
+  // 游戏的预处理器遇到多余的记号（`#if A = 200`）只警告，用已经算出的值
+  return ternary();
 }
 
 function evalCondition(expr: string, macros: Macros, expander: Expander): boolean {
@@ -676,7 +691,7 @@ function parseDefine(rest: string, file: string, line: number): [string, Macro] 
 function processFile(st: State, path: string, depth: number): void {
   const raw = st.files[path];
   if (raw === undefined) throw new GlslError('include-missing', path);
-  const text = applyOptions(raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\\\n/g, ''), st.options);
+  const text = applyOptions(raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\\+\n/g, ''), st.options);
   const lines = text.split('\n');
   const condBase = st.cond.length;
   const pending: string[] = [];

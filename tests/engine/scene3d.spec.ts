@@ -131,6 +131,45 @@ test('T-ENG-LIT-6 预览与导出一致', async () => {
   }
 });
 
+/** 只把“贴图 × 顶点色”原样输出的光影，不自己丢弃透明像素 */
+const PACK = {
+  settings: { enabled: true, packId: '7'.repeat(64), name: 'Plain', options: {} },
+  data: {
+    mcVersion: 12001,
+    textures: {},
+    files: {
+      'gbuffers_textured.vsh': `#version 120
+varying vec2 uv; varying vec4 tint;
+void main(){uv=gl_MultiTexCoord0.xy;tint=gl_Color;gl_Position=ftransform();}`,
+      'gbuffers_textured.fsh': `#version 120
+uniform sampler2D texture; varying vec2 uv; varying vec4 tint;
+void main(){gl_FragData[0]=texture2D(texture,uv)*tint;}`,
+    },
+  },
+};
+
+test('T-ENG-SHADER-7 三维场景交给光影画：方块、玩家的贴图和镂空都在，乱序重复逐字节一致', async () => {
+  const c = await call('fakeColor', 'test:block/cube_a');
+  const points = [at(-500, 0), at(-50, 0), at(50, 0), at(500, 0), at(0, 400)];
+  const run = (shader?: typeof PACK) => call('compFrames', CODE, 'pack', OUT, N1, [3, 20, 3], points, [], false, undefined, shader);
+  const [on, off] = [await run(PACK), await run()];
+  expect(on.phase, on.message).toBe('ok');
+  expect(on.warnings).toEqual([]);
+  const [cube, solid, hole, player, empty] = on.frames[0]!.pixels as [number[], number[], number[], number[], number[]];
+  near(cube, [...c, 255], 2);
+  near(solid, [255, 255, 255, 255], 2);
+  // 镂空的一半露出后面的方块，不是黑块
+  near(hole, [...c, 255], 2);
+  // 玩家用自己的着色器材质：贴图要读得到，不能是白的
+  expect(player[3]).toBe(255);
+  expect(Math.min(...player)).toBeLessThan(240);
+  expect(empty).toEqual([0, 0, 0, 0]);
+  // 场景里的灯换成了光影的光照：普通画法在 0.1 的环境光下是暗的
+  expect(off.frames[0]!.pixels[0]![0]!).toBeLessThan(cube[0]! / 2);
+  requireStableRenderTargets();
+  expect(on.frames[2]!.hash).toBe(on.frames[0]!.hash);
+});
+
 test('T-ENG-LIT-7 灯只在自己的合成里起作用：外面的方块、物品、玩家、结构和普通合成逐字节不变', async () => {
   requireStableRenderTargets();
   for (const r of await call('compCompare', CODE, 'outside', 'outside with', { width: 640, height: 360, fps: 30 }, N8, [0, 9])) {

@@ -621,6 +621,8 @@ export function parseDirectives(source: string): { targets: number[]; constants:
   // 去掉注释（保留换行）后按花括号深度找全局 const
   const code = source.replace(/\/\*[\s\S]*?\*\//g, (s) => s.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, '');
   const constants = dict<string>();
+  // 缓冲格式的名字（RGBA16F 等）不是 GLSL，包多半把这些声明写在块注释里。照 Iris 按行认，注释里的同样有效。
+  for (const [comment] of source.matchAll(/\/\*[\s\S]*?\*\//g)) for (const m of comment.matchAll(/^[ \t]*const[ \t]+(?:int|float|bool|vec4)[ \t]+(\w+)[ \t]*=[ \t]*([^;\n]+);/gm)) constants[m[1]!] = m[2]!.trim().replace(/\s+/g, ' ');
   let depth = 0;
   let start = 0;
   const flush = (end: number): void => {

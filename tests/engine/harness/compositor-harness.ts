@@ -4,7 +4,7 @@ import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/ren
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { FAKE_STAMP, fakeResolveResource } from './fake-resources';
-import { diagnosticOf, TemplateManifestSchema, type FrameQuality, type OutputSettings } from '../../../packages/template-sdk/src/index';
+import { diagnosticOf, TemplateManifestSchema, type FrameQuality, type LoadRequest, type OutputSettings } from '../../../packages/template-sdk/src/index';
 
 const manifest = TemplateManifestSchema.parse({
   formatVersion: 1,
@@ -70,7 +70,7 @@ export const compositorHarness = {
    * before 里的场景先在同一个引擎上装载（失败也接着来），用来确认异常释放之后引擎仍然可用。出错时带上诊断；
    * keepGoing 时某帧出错只记下错误（hash 为空）、接着渲染后面的帧
    */
-  async compFrames(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, indices: number[], points: [number, number][], before: string[] = [], keepGoing = false, timeouts?: Partial<WatchdogTimeouts>) {
+  async compFrames(code: string, scenario: string, output: OutputSettings, quality: FrameQuality, indices: number[], points: [number, number][], before: string[] = [], keepGoing = false, timeouts?: Partial<WatchdogTimeouts>, shader?: LoadRequest['shader']) {
     const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true, timeouts });
     const frames: { index: number; hash: string; pixels: number[][]; error?: string }[] = [];
     const earlier: (ReturnType<typeof failure> | null)[] = [];
@@ -86,7 +86,8 @@ export const compositorHarness = {
       }
       let warnings: string[];
       try {
-        warnings = (await host.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP })).warnings;
+        const loaded = await host.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP, ...(shader && { shader }) });
+        warnings = [...loaded.warnings, ...(loaded.shaderIssue ? [`shader: ${loaded.shaderIssue.code} ${loaded.shaderIssue.detail ?? ''}`] : [])];
       } catch (error) {
         return { phase: 'load' as const, ...failure(error), frames, warnings: [], earlier, dead: host.dead };
       }

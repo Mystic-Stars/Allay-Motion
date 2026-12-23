@@ -5,8 +5,11 @@ import { CAMERA_POSITION_UNIFORM, FOG_UNIFORMS } from './glsl';
 import { RENDER_STAGES } from './preprocess';
 import { Geometry, mappedId } from './geometry';
 import { resolveLayer, type Pack, type Program } from './programs';
-import { skyAt, type Draw } from './scene';
-import { colorIndex, outputs, Targets } from './targets';
+import { packView, skyAt, type PackView } from './frame';
+import type { Draw } from './scene';
+import { Sky, type SkyPart } from './sky';
+import { surfaceOf } from '../lighting';
+import { colorIndex, outputs, targetNames, Targets } from './targets';
 import type { ExpressionEnv } from './expression';
 
 const base: Program = {
@@ -14,7 +17,7 @@ const base: Program = {
   vertex: `precision highp float;
     in vec3 position; in vec2 uv; in vec4 amColor;
     uniform mat4 projectionMatrix, modelViewMatrix; uniform mat3 amMapMatrix;
-    uniform vec3 amLightPosition; uniform float amLightLevel;
+    uniform vec3 amLightPosition; uniform float amLightLevel, amWarp;
     #ifdef AM_INSTANCED
     in mat4 instanceMatrix; in vec3 amInstanceColor; in float amInstanceOpacity;
     #endif
@@ -24,6 +27,7 @@ const base: Program = {
       p=instanceMatrix*p; tint*=vec4(amInstanceColor,amInstanceOpacity);
     #endif
       p=modelViewMatrix*p; blockLight=max(0.,amLightLevel-distance(p.xyz,amLightPosition))/15.;
+      if(amWarp>0.)p.xy*=-p.z*amWarp;
       gl_Position=projectionMatrix*p; vUv=(amMapMatrix*vec3(uv,1.)).xy;}`,
   fragment: `precision highp float;
     in vec2 vUv; in vec4 tint; in float blockLight;
@@ -41,9 +45,9 @@ const resolve: Program = {
   name: 'resolve', targets: [], constants: {}, fullscreen: true,
   vertex: `in vec3 position; void main(){gl_Position=vec4(position.xy*2.-1.,0.,1.);}`,
   fragment: `precision highp float; precision highp sampler2D;
-    uniform sampler2D coverage, result; uniform bool blended; out vec4 outColor;
+    uniform sampler2D coverage, result; uniform bool blended, opaque; out vec4 outColor;
     ${foreground}
-    void main(){ivec2 p=ivec2(gl_FragCoord.xy); float a=clamp(texelFetch(coverage,p,0).a,0.,1.);
+    void main(){ivec2 p=ivec2(gl_FragCoord.xy); float a=opaque?1.:clamp(texelFetch(coverage,p,0).a,0.,1.);
       vec4 c=texture(result,gl_FragCoord.xy/vec2(textureSize(coverage,0)));
       vec3 rgb=clamp(blended?straight(c,a):c.rgb,0.,1.);
       vec3 linear=mix(pow((rgb+0.055)/1.055,vec3(2.4)),rgb/12.92,lessThanEqual(rgb,vec3(0.04045)));
@@ -65,8 +69,7 @@ const voidMask: Program = {
   fragment: `precision highp float; out vec4 outColor; void main(){outColor=vec4(0.);}`,
 };
 
-function blend(gl: GL, spec: string | undefined, transparent: boolean) {
-  if (spec === 'off' || (!spec && !transparent)) { gl.disable(gl.BLEND); return false; }
+function factorsOf(gl: GL, spec: string | undefined) {
   const factors: Record<string, number> = {
     ZERO: gl.ZERO, ONE: gl.ONE, SRC_ALPHA: gl.SRC_ALPHA, ONE_MINUS_SRC_ALPHA: gl.ONE_MINUS_SRC_ALPHA,
     SRC_COLOR: gl.SRC_COLOR, ONE_MINUS_SRC_COLOR: gl.ONE_MINUS_SRC_COLOR, DST_COLOR: gl.DST_COLOR, ONE_MINUS_DST_COLOR: gl.ONE_MINUS_DST_COLOR,
@@ -74,12 +77,76 @@ function blend(gl: GL, spec: string | undefined, transparent: boolean) {
   };
   const [s, d, sa, da] = (spec ?? 'SRC_ALPHA ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA').split(/\s+/).map((name) => factors[name]);
   if (s === undefined || d === undefined) throw new Error(`Unsupported blend ${spec}`);
-  gl.enable(gl.BLEND);
   // 常规直通混合的 alpha 只乘一次，供后续恢复前景色。显式指定的其他混合方式保留包的语义。
   const standard = s === gl.SRC_ALPHA && d === gl.ONE_MINUS_SRC_ALPHA;
-  gl.blendFuncSeparate(s, d, sa ?? (standard ? gl.ONE : s), da ?? d);
-  return standard && (sa === undefined || sa === gl.ONE) && (da === undefined || da === gl.ONE_MINUS_SRC_ALPHA);
+  return { args: [s, d, sa ?? (standard ? gl.ONE : s), da ?? d] as const, standard: standard && (sa === undefined || sa === gl.ONE) && (da === undefined || da === gl.ONE_MINUS_SRC_ALPHA) };
 }
+/** 返回第 0 个附件是不是按常规直通方式混合。specs 是逐附件的设置，下标同 drawBuffers。 */
+function blend(dev: Device, spec: string | undefined, transparent: boolean, specs: readonly (string | undefined)[] = []) {
+  const { gl } = dev;
+  const on = spec !== 'off' && (!!spec || transparent);
+  let standard = false;
+  if (on) {
+    const f = factorsOf(gl, spec);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(...f.args);
+    standard = f.standard;
+  } else gl.disable(gl.BLEND);
+  if (!specs.some(Boolean)) return standard;
+  const ext = dev.perTarget;
+  specs.forEach((own, i) => {
+    if (!own) return;
+    // 没有扩展时，包里写了逐缓冲混合的在装载时就已拒绝；剩下的是引擎给淡出加的 off，附件会跟着颜色一起混合
+    if (own === 'off') ext?.disableiOES(gl.BLEND, i);
+    else if (ext) {
+      const f = factorsOf(gl, own);
+      ext.enableiOES(gl.BLEND, i);
+      ext.blendFuncSeparateiOES(i, ...f.args);
+      if (!i) standard = f.standard;
+    }
+    if (!i && own === 'off') standard = false;
+  });
+  return standard;
+}
+/** 这一组几何要不要混合。实例化的方块为了逐个淡出一律标成半透明；实际全不透明时按不透明画，包写在附件 alpha 里的材质数据才不会被混合掉。 */
+function translucent({ mesh, info }: Draw, material: THREE.Material) {
+  if (!material.transparent) return false;
+  const render: unknown = material.userData.render;
+  if (!render || render === 'translucent' || material.opacity < 1) return true;
+  const instance = mesh.geometry.getAttribute('instanceOpacity');
+  if (instance) for (let i = 0; i < instance.count; i++) if (instance.getX(i) < 1) return true;
+  const data = info.transform?.();
+  if (data) for (let i = 7; i < data.length; i += 8) if (data[i]! > 0 && data[i]! < 1) return true;
+  return false;
+}
+/** 加载器给几何程序加的默认透明裁剪（Iris 的 ONE_TENTH）。包多半不自己丢弃透明像素。不透明的方块和半透明层不裁。 */
+function cutoff(info: Draw['info'], material: THREE.Material) {
+  if (info.layer === 'water') return -1;
+  return material.alphaTest > 0 || material instanceof THREE.ShaderMaterial || material.userData.render === 'cutout' ? 0.1 : -1;
+}
+/** 玩家和生物用自己的着色器材质，贴图放在 uniform 里 */
+function mapOf(material: THREE.Material): THREE.Texture | null {
+  if (material instanceof THREE.ShaderMaterial) {
+    const value: unknown = material.uniforms.map?.value;
+    return value instanceof THREE.Texture ? value : null;
+  }
+  return 'map' in material && material.map instanceof THREE.Texture ? material.map : null;
+}
+function uvMatrix(material: THREE.Material) {
+  if (!(material instanceof THREE.ShaderMaterial)) return mapOf(material)?.matrix ?? identityUv;
+  const offset: unknown = material.uniforms.uvOffset?.value;
+  return offset instanceof THREE.Vector2 ? new THREE.Matrix3().makeTranslation(offset.x, offset.y) : identityUv;
+}
+/** 受伤的红色叠加 */
+function overlayOf(material: THREE.Material) {
+  const value: unknown = material instanceof THREE.ShaderMaterial ? material.uniforms.overlay?.value : undefined;
+  return value instanceof THREE.Vector4 ? value.toArray() : [0, 0, 0, 0];
+}
+const materialsOf = (mesh: THREE.Mesh) => Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+/** 时间从装载游戏一分钟后算起：有的包在头几秒显示标题画面或淡入，曝光也从头适应。 */
+const CLOCK = 60;
+/** 有历史缓冲的包每个输出帧先画几遍再出图 */
+const WARMUP = 2;
 const stage = {
   basic: 'NONE', textured: 'PARTICLES', skybasic: 'SKY', skytextured: 'CUSTOM_SKY', terrain: 'TERRAIN_SOLID',
   entities: 'ENTITIES', block: 'BLOCK_ENTITIES', hand: 'HAND_SOLID', water: 'TERRAIN_TRANSLUCENT', overlay: 'NONE',
@@ -93,21 +160,33 @@ const ortho = new THREE.Matrix4().makeOrthographic(0, 1, 1, 0, -1, 1);
  * 调用方在本对象存活期间不能关闭这些 ImageBitmap。模板几何的缓冲和材质贴图在 resetScene() 时释放。
  */
 export class ShaderRenderer {
-  private readonly linked = new Map<Program, Linked>();
+  private readonly pending = new Map<Program, () => Linked>();
+  private readonly linked = { get: (program: Program) => this.pending.get(program)!() };
   private readonly instanced = new Map<Program, Linked>();
   private readonly geometry: Geometry;
   private readonly dev: Device;
   private targets?: Targets;
   private readonly gl: GL;
   private values: Values = {};
-  private readonly view = new THREE.Matrix4();
+  private frame!: PackView;
+  private shadowView = new THREE.Matrix4();
   private blended = false;
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly pack: Pack, readonly width: number, readonly height: number, private readonly images: Map<string, ImageBitmap>) {
+  private sky?: Sky;
+  private opaque = false;
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly pack: Pack, public width: number, public height: number, private readonly images: Map<string, ImageBitmap>) {
     this.gl = renderer.getContext() as GL;
+    // 上一个包装载失败或被换掉时，它的程序可能还在后台编译，这时删除会留下一个错误码。不算这个包的错
+    while (!this.gl.isContextLost() && this.gl.getError() !== this.gl.NO_ERROR);
     this.dev = new Device(this.gl);
     try {
+      // 逐缓冲混合靠扩展。没有时照画会把辅助缓冲混坏，不如明说
+      const perBuffer = Object.keys(pack.config.properties).find((key) => /^blend\.[^.]+\.[^.]+$/.test(key) && pack.programs.has(key.split('.')[1]!));
+      if (perBuffer && !this.dev.perTarget) throw new Error(`${perBuffer} needs OES_draw_buffers_indexed`);
       this.geometry = new Geometry(this.dev, pack.config.ids);
-      for (const program of [base, resolve, unpremultiply, voidMask, ...pack.programs.values()]) this.linked.set(program, this.dev.link(program));
+      const all = [base, resolve, unpremultiply, voidMask, ...pack.programs.values()];
+      for (const program of all) this.pending.set(program, this.dev.start(program));
+      // 全屏和阴影程序每帧都用，在装载时就报错；几何程序等画到那一层再检查，场景里没有的层出错不影响整个包。
+      for (const program of all) if (!program.name.startsWith('gbuffers_')) this.linked.get(program);
       this.allocate();
     } catch (error) { this.dispose(); throw error; }
     finally { renderer.resetState(); }
@@ -123,6 +202,12 @@ export class ShaderRenderer {
   /** 关闭光影：再释放全部渲染目标和包内纹理，只留程序。 */
   suspend() {
     this.resetScene();
+    this.targets = undefined;
+    this.dev.release('targets');
+  }
+  resize(width: number, height: number) {
+    this.width = width;
+    this.height = height;
     this.targets = undefined;
     this.dev.release('targets');
   }
@@ -157,14 +242,18 @@ export class ShaderRenderer {
     const group = pass.name.startsWith('gbuffers_') ? 'gbuffers' : pass.name.replace(/\d+$/, '');
     const custom = b.custom.get(`texture.${group}.${name}`) ?? b.custom.get(`texture.${name}`);
     if (custom) return custom.handle;
+    const geometry = !pass.fullscreen;
     const index = colorIndex(name);
+    // 游戏在几何阶段只提供 colortex4 起的缓冲，更小的编号落在 0 号纹理单元，也就是主贴图
+    if (geometry && index >= 0 && index < 4) return map.handle;
     if (index >= 0) {
       const image = b.color(index);
       return (writing.includes(image) ? b.black : image).handle;
     }
-    if (/^depthtex[0-2]$/.test(name)) return (b.depth[Number(name.at(-1))] ?? b.depth[0]!).handle;
-    if (name === 'shadow' || name === 'shadowtex0') return b.shadow[0]!.handle;
-    if (name === 'watershadow' || name === 'shadowtex1') return (b.shadow[1] ?? b.shadow[0]!).handle;
+    if (/^depthtex[0-2]$/.test(name)) return (b.depth[Math.max(Number(name.at(-1)), geometry ? 1 : 0)] ?? b.depth.at(-1)!).handle;
+    if (geometry && pass.name === 'shadow' && /^(?:water)?shadow(?:tex[01](?:HW)?)?$/.test(name)) return b.white.handle;
+    if (/^shadow(?:tex0(?:HW)?)?$/.test(name)) return b.shadow[0]!.handle;
+    if (/^(?:watershadow|shadowtex1(?:HW)?)$/.test(name)) return (b.shadow[1] ?? b.shadow[0]!).handle;
     if (/^shadowcolor[01]?$/.test(name)) {
       const image = b.color(name.endsWith('1') ? 1 : 0, false, true);
       return (writing.includes(image) ? b.black : image).handle;
@@ -177,7 +266,7 @@ export class ShaderRenderer {
       default: return b.black.handle;
     }
   }
-  private draw(draw: Draw, camera: THREE.Camera, shadow: boolean) {
+  private draw(draw: Draw, shadow: boolean) {
     const { gl, pack } = this;
     const b = this.live;
     const { mesh, info } = draw;
@@ -185,11 +274,12 @@ export class ShaderRenderer {
     const geometry = mesh.geometry as THREE.BufferGeometry;
     const end = geometry.index?.count ?? geometry.getAttribute('position').count;
     const groups = Array.isArray(mesh.material) ? geometry.groups : [{ start: 0, count: end, materialIndex: 0 }];
-    const modelViewMatrix = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+    const modelMatrix = new THREE.Matrix4().makeScale(this.frame.scale, this.frame.scale, this.frame.scale).multiply(mesh.matrixWorld);
+    // 镜头灯和正交相机的缩放（glsl.ts 的 amLightCoords、am_position）都按主镜头算，阴影遍也一样。
+    const amLampModelView = new THREE.Matrix4().multiplyMatrices(this.frame.view, modelMatrix);
+    const modelViewMatrix = shadow ? new THREE.Matrix4().multiplyMatrices(this.shadowView, modelMatrix) : amLampModelView;
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(modelViewMatrix);
-    const projectionMatrix = camera.projectionMatrix;
-    // 镜头灯在主镜头的局部坐标里。阴影遍的 camera 是阴影相机，距离仍按主镜头量（glsl.ts 的 amLightCoords）。
-    const amLampModelView = shadow ? new THREE.Matrix4().multiplyMatrices(this.view, mesh.matrixWorld) : modelViewMatrix;
+    const projectionMatrix = shadow ? this.values.shadowProjection! : this.frame.projection;
     const props = pack.config.properties;
     for (const group of groups) {
       const mat = (Array.isArray(mesh.material) ? mesh.material[group.materialIndex ?? 0] : mesh.material) as THREE.MeshBasicMaterial | undefined;
@@ -198,30 +288,60 @@ export class ShaderRenderer {
       const count = Math.min(group.start + group.count, end, geometry.drawRange.start + geometry.drawRange.count) - start;
       if (count <= 0) continue;
       const pass = shadow ? pack.programs.get('shadow')! : resolveLayer(info.layer, pack.programs) ?? base;
-      let program = this.linked.get(pass)!;
+      let program = this.linked.get(pass);
       if (mesh instanceof THREE.InstancedMesh) {
         if (!this.instanced.has(pass)) this.instanced.set(pass, this.dev.link(pass, true));
         program = this.instanced.get(pass)!;
       }
-      const colors = outputs(pass).map(i => b.color(i, false, shadow));
-      this.dev.target(colors, shadow ? b.shadow[0] : b.depth[0]);
+      const slots = outputs(pass);
+      const colors = slots.map(i => b.color(i, false, shadow));
+      this.dev.target(colors, shadow ? b.shadow[0] : b.depth[0], pass.written);
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       if (mat.side === THREE.DoubleSide) gl.disable(gl.CULL_FACE);
       else { gl.enable(gl.CULL_FACE); gl.cullFace(mat.side === THREE.BackSide ? gl.FRONT : gl.BACK); }
       gl.frontFace(mesh.matrixWorld.determinant() < 0 ? gl.CW : gl.CCW);
-      const standard = blend(gl, props[`blend.${pass.name}`], !shadow && mat.transparent);
-      if (!shadow && standard && colors.includes(b.color(0))) this.blended = true;
+      const mixed = !shadow && translucent(draw, mat);
+      // 游戏里不透明的层淡出时，只混合颜色，法线、材质编号这类附件直接写
+      const own = shadow ? [] : slots.map((i, n) => targetNames(i).map((name) => props[`blend.${pass.name}.${name}`]).find(Boolean) ?? (mixed && n > 0 && info.layer !== 'water' ? 'off' : undefined));
+      const standard = blend(this.dev, props[`blend.${pass.name}`], mixed, own);
+      if (!shadow && !this.opaque && standard && colors.includes(b.color(0))) this.blended = true;
       if (mat.map?.matrixAutoUpdate) mat.map.updateMatrix();
-      const map = b.map(mat.map);
+      const map = b.map(mapOf(mat));
       const values = {
-        ...this.values, renderStage: RENDER_STAGES.indexOf(stage[info.layer]), modelViewMatrix, normalMatrix, projectionMatrix, modelMatrix: mesh.matrixWorld, amLampModelView,
+        ...this.values, renderStage: RENDER_STAGES.indexOf(stage[info.layer]), modelViewMatrix, normalMatrix, projectionMatrix, modelMatrix, amLampModelView,
         entityId: mappedId(pack.config.ids.entity, info.id), blockEntityId: mappedId(pack.config.ids.block, info.id), heldItemId: mappedId(pack.config.ids.item, info.id),
-        alphaTestRef: mat.alphaTest, amMapMatrix: mat.map?.matrix ?? identityUv, atlasSize: [map.width, map.height], entityColor: [0, 0, 0, 0]
+        alphaTestRef: mat.alphaTest, amAlphaRef: cutoff(info, mat), amOpacity: surfaceOf(mat).x, amMapMatrix: uvMatrix(mat), atlasSize: [map.width, map.height], entityColor: overlayOf(mat)
       };
       this.dev.bind(program, values, (name) => this.sampler(pass, name, map, colors));
-      this.geometry.draw(program, draw, mat, start, count);
+      this.geometry.draw(program, draw, mat, start, count, pass === base || props.oldLighting === 'true');
     }
+  }
+  /** 画游戏的天空。先于一切几何，只写颜色不写深度 */
+  private drawSky({ draw, stage: part, celestial, additive }: SkyPart, turn: THREE.Matrix4) {
+    const { gl, pack } = this;
+    const b = this.live;
+    const pass = resolveLayer(draw.info.layer, pack.programs) ?? base;
+    const program = this.linked.get(pass);
+    const slots = outputs(pass);
+    const colors = slots.map((i) => b.color(i));
+    this.dev.target(colors, b.depth[0], pass.written);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    const props = pack.config.properties;
+    blend(this.dev, props[`blend.${pass.name}`] ?? (additive ? 'SRC_ALPHA ONE ONE ZERO' : 'off'), false);
+    const mat = draw.mesh.material as THREE.MeshBasicMaterial;
+    const map = b.map(mat.map);
+    const modelMatrix = celestial ? turn : identity;
+    const modelViewMatrix = new THREE.Matrix4().multiplyMatrices(this.frame.rotation, modelMatrix);
+    // 天空离镜头无限远：不跟随镜头平移，也不需要正交相机的缩放
+    this.dev.bind(program, {
+      ...this.values, amWarp: 0, renderStage: RENDER_STAGES.indexOf(part), modelViewMatrix, normalMatrix: new THREE.Matrix3().getNormalMatrix(modelViewMatrix),
+      projectionMatrix: this.frame.projection, modelMatrix, amLampModelView: modelViewMatrix, entityId: -1, blockEntityId: -1, heldItemId: -1,
+      alphaTestRef: 0, amAlphaRef: -1, amOpacity: 1, amMapMatrix: identityUv, atlasSize: [map.width, map.height], entityColor: [0, 0, 0, 0],
+    }, (name) => this.sampler(pass, name, map, colors));
+    this.geometry.draw(program, draw, mat, 0, draw.mesh.geometry.getAttribute('position').count, true);
   }
   private screen(pass: Program) {
     const { gl, pack } = this;
@@ -232,13 +352,13 @@ export class ShaderRenderer {
     const slots = outputs(pass);
     const colors = final ? [b.result] : slots.map(i => b.color(i, true, shadow));
     const { width, height } = colors[0]!;
-    this.dev.target(colors);
+    this.dev.target(colors, undefined, pass.written);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    blend(gl, props[`blend.${pass.name}`], false);
+    blend(this.dev, props[`blend.${pass.name}`], false, slots.map((i) => targetNames(i).map((name) => props[`blend.${pass.name}.${name}`]).find(Boolean)));
     const [scale = 1, x = 0, y = 0] = (props[`scale.${pass.name}`] ?? '1').split(/\s+/).map(Number);
     gl.viewport(Math.round(x * width), Math.round(y * height), Math.round(scale * width), Math.round(scale * height));
-    const program = this.linked.get(pass)!;
+    const program = this.linked.get(pass);
     this.dev.bind(program, { ...this.values, modelViewMatrix: identity, projectionMatrix: ortho }, (name) => this.sampler(pass, name, b.white, colors));
     this.geometry.screen(program);
     if (!final) for (const i of slots) {
@@ -264,7 +384,7 @@ export class ShaderRenderer {
     gl.depthMask(false);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    const program = this.linked.get(voidMask)!;
+    const program = this.linked.get(voidMask);
     gl.useProgram(program.handle);
     this.geometry.screen(program);
     b.mip(color);
@@ -278,7 +398,7 @@ export class ShaderRenderer {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    const program = this.linked.get(unpremultiply)!;
+    const program = this.linked.get(unpremultiply);
     dev.bind(program, {}, (name) => name === 'coverage' ? b.coverage.handle : src.handle);
     this.geometry.screen(program);
     b.mip(dst);
@@ -299,24 +419,44 @@ export class ShaderRenderer {
       }
     } finally { gl.deleteFramebuffer(copy); }
   }
-  render(target: THREE.WebGLRenderTarget, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number) {
+  /**
+   * 画一个子帧。包里的自动曝光、累积等要读上一帧，而画面只能由帧号决定，所以每个输出帧都从清空的历史开始，
+   * 对着同一时刻先画固定的几遍（warmup）。预热遍的 frameTime 取得很大，按时间趋近的量（曝光、焦距）一两遍就到位。
+   * 同一输出帧的后续子帧接着用前一个子帧的历史，fresh 只在第一个子帧为真。
+   * opaque：没有物体的地方画光影自己的天空，整幅输出不透明；否则那里留透明。
+   */
+  render(target: THREE.WebGLRenderTarget, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh = true, points: readonly THREE.Vector4[] = [], opaque = false) {
+    this.opaque = opaque;
+    const passes = fresh && this.pack.history ? WARMUP + 1 : 1;
+    this.renderer.setRenderTarget(target);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, this.allocate().coverage.handle);
+    this.gl.copyTexSubImage2D(this.gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.width, this.height);
+    for (let i = 0; i < passes; i++) this.pass(target, camera, draws, settings, t, fps, fresh && i === 0, passes - 1 - i, points);
+  }
+  private pass(target: THREE.WebGLRenderTarget, camera: THREE.Camera, draws: Draw[], settings: ShaderScene, t: number, fps: number, fresh: boolean, remaining: number, points: readonly THREE.Vector4[]) {
     const { gl, pack, dev, width, height, renderer } = this;
     const { constants: c } = pack;
-    this.view.copy(camera.matrixWorldInverse);
     this.blended = false;
-    const sky = skyAt(t, camera, settings, Number(c.sunPathRotation ?? 0), Number(c.shadowDistance ?? 128));
-    const view = camera as THREE.PerspectiveCamera;
-    const position = camera.getWorldPosition(new THREE.Vector3());
+    const frame = this.frame = packView(camera, draws);
+    const sky = skyAt(t, frame, settings, Number(c.sunPathRotation ?? 0), Number(c.shadowDistance ?? 160));
+    this.shadowView = new THREE.Matrix4().multiplyMatrices(sky.shadowView, new THREE.Matrix4().makeTranslation(-frame.eye.x, -frame.eye.y, -frame.eye.z));
+    this.geometry.beginPass();
+    const lamps = this.geometry.lamps(draws, new THREE.Matrix4().multiplyMatrices(frame.view, new THREE.Matrix4().makeScale(frame.scale, frame.scale, frame.scale)), new THREE.Vector3(0, 0, -frame.focus), points);
+    const { cameraPosition } = sky.values;
+    const whole = cameraPosition.toArray().map(Math.floor), fract = cameraPosition.toArray().map((v) => v - Math.floor(v));
+    const inverse = frame.rotation.clone().transpose();
     this.values = {
       ...sky.values,
-      amLampPosition: sky.values.amLightPosition, amLampLevel: sky.values.amLightLevel,
-      [FOG_UNIFORMS.color]: [...sky.values.fogColor, 1], [FOG_UNIFORMS.start]: view.near,
-      [FOG_UNIFORMS.end]: view.far, [FOG_UNIFORMS.density]: 0, renderStage: 0,
-      frameTimeCounter: t, frameTime: 1 / fps, frameCounter: Math.floor(t * fps + 1e-6), rainStrength: 0, wetness: 0,
-      viewWidth: width, viewHeight: height, aspectRatio: width / height, near: view.near, far: view.far, screenBrightness: 1,
-      cameraPosition: position, [CAMERA_POSITION_UNIFORM]: position, previousCameraPosition: position, chunkOffset: [0, 0, 0], gbufferModelView: camera.matrixWorldInverse, gbufferModelViewInverse: camera.matrixWorld,
-      gbufferProjection: camera.projectionMatrix, gbufferProjectionInverse: camera.projectionMatrixInverse,
-      gbufferPreviousModelView: camera.matrixWorldInverse, gbufferPreviousProjection: camera.projectionMatrix,
+      amLampPosition: sky.values.amLightPosition, amLampLevel: sky.values.amLightLevel, amWarp: frame.warp, amLamps: lamps,
+      [FOG_UNIFORMS.color]: [...sky.values.fogColor, 1], [FOG_UNIFORMS.start]: frame.far * 0.75,
+      [FOG_UNIFORMS.end]: frame.far, [FOG_UNIFORMS.density]: 0, fogStart: frame.far * 0.75, fogEnd: frame.far, fogMode: 9729, fogShape: 0, renderStage: 0,
+      frameTimeCounter: CLOCK + t, frameTime: remaining ? 10 : 1 / fps, frameCounter: Math.floor((CLOCK + t) * fps + 1e-6) - remaining, rainStrength: 0, wetness: 0,
+      viewWidth: width, viewHeight: height, aspectRatio: width / height, near: 0.05, far: frame.far, screenBrightness: 1,
+      [CAMERA_POSITION_UNIFORM]: cameraPosition, previousCameraPosition: cameraPosition,
+      cameraPositionInt: whole, previousCameraPositionInt: whole, cameraPositionFract: fract, previousCameraPositionFract: fract, chunkOffset: [0, 0, 0],
+      gbufferModelView: frame.rotation, gbufferModelViewInverse: inverse,
+      gbufferProjection: frame.projection, gbufferProjectionInverse: frame.projection.clone().invert(),
+      gbufferPreviousModelView: frame.rotation, gbufferPreviousProjection: frame.projection,
     };
     const input: ExpressionEnv = Object.create(null);
     for (const [name, value] of Object.entries(this.values)) input[name] = value instanceof THREE.Vector3 ? value.toArray() : value instanceof THREE.Matrix3 || value instanceof THREE.Matrix4 ? [...value.elements] : value;
@@ -331,13 +471,11 @@ export class ShaderRenderer {
       gl.colorMask(true, true, true, true);
       gl.depthFunc(gl.LEQUAL);
       gl.blendEquation(gl.FUNC_ADD);
-      gl.bindTexture(gl.TEXTURE_2D, b.coverage.handle);
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-      b.reset(sky.values.skyColor[2]!, sky.values.amLightColor);
+      b.reset(sky.daylight, sky.values.amLightColor, fresh, this.opaque ? sky.values.fogColor : undefined);
       if (pack.programs.has('shadow')) {
-        for (const draw of draws) if (!draw.info.layer.startsWith('sky') && draw.info.layer !== 'water') this.draw(draw, sky.shadow, true);
+        for (const draw of draws) if (!draw.info.layer.startsWith('sky') && draw.info.layer !== 'water') this.draw(draw, true);
         this.copyDepth(b.shadow);
-        for (const draw of draws) if (draw.info.layer === 'water') this.draw(draw, sky.shadow, true);
+        for (const draw of draws) if (draw.info.layer === 'water') this.draw(draw, true);
       }
       for (const pass of [...pack.shadowcomp, ...pack.prepare]) this.screen(pass);
       const writesColor = (pass: Program) => outputs(pass).includes(0);
@@ -347,11 +485,13 @@ export class ShaderRenderer {
         if (!writesColor(pass)) return false;
         const spec = pack.config.properties[`blend.${pass.name}`];
         if (spec) return spec !== 'off';
-        const { material } = draw.mesh;
-        return Array.isArray(material) ? material.some(mat => mat.transparent) : material.transparent;
+        return materialsOf(draw.mesh).some((mat) => translucent(draw, mat));
       };
-      if ((c.colortex0ClearColor || pack.prepare.some(writesColor)) && draws.some(mixesColor)) this.clearVoid(true);
-      for (const draw of draws) if (draw.info.layer !== 'water') this.draw(draw, camera, false);
+      if (this.opaque) {
+        this.sky ??= new Sky(256);
+        for (const part of this.sky.parts(sky.values.skyColor, sky.values.fogColor, sky.angle, sky.values.moonPhase, pack.config.properties)) this.drawSky(part, sky.celestial);
+      } else if ((c.colortex0ClearColor || pack.prepare.some(writesColor)) && draws.some(mixesColor)) this.clearVoid(true);
+      for (const draw of draws) if (draw.info.layer !== 'water') this.draw(draw, false);
       this.copyDepth(b.depth);
       // 只在 deferred 接管场景颜色前反预乘。若它只更新辅助附件，水面仍需在原预乘颜色上混合。
       const deferredColor = pack.deferred.some(writesColor);
@@ -359,19 +499,20 @@ export class ShaderRenderer {
       for (const pass of pack.programs.values()) if (pass.name.startsWith('gbuffers_')) for (const i of outputs(pass)) b.mip(b.color(i));
       this.check('gbuffers');
       for (const pass of pack.deferred) this.screen(pass);
-      if (deferredColor && draws.some(draw => draw.info.layer === 'water' && mixesColor(draw))) this.clearVoid(false);
-      for (const draw of draws) if (draw.info.layer === 'water') this.draw(draw, camera, false);
+      if (!this.opaque && deferredColor && draws.some(draw => draw.info.layer === 'water' && mixesColor(draw))) this.clearVoid(false);
+      for (const draw of draws) if (draw.info.layer === 'water') this.draw(draw, false);
       const final = pack.programs.get('final');
       if (pack.composite.length || final) this.restoreForeground();
       for (const pass of pack.composite) this.screen(pass);
       if (final) this.screen(final);
+      if (remaining) return;
       const result = final ? b.result : b.color(0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, output);
       gl.viewport(0, 0, width, height);
       gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
-      const program = this.linked.get(resolve)!;
-      this.dev.bind(program, { blended: this.blended }, (name) => name === 'coverage' ? b.coverage.handle : result.handle);
+      const program = this.linked.get(resolve);
+      this.dev.bind(program, { blended: this.blended, opaque: this.opaque }, (name) => name === 'coverage' ? b.coverage.handle : result.handle);
       this.geometry.screen(program);
       this.check('resolve');
     } finally {

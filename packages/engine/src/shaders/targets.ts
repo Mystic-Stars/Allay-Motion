@@ -62,11 +62,13 @@ export class Targets {
     this.result = dev.image(width, height, 'RGBA16F');
     const sources = [...pack.programs.values()].map((p) => p.fragment + p.vertex).join('\n');
     this.depth = [dev.image(width, height, 'DEPTH')];
-    if (/\bdepthtex[12]\b/.test(sources)) this.depth.push(dev.image(width, height, 'DEPTH'));
+    // 几何程序采样 depthtex0 时正在写它，要给一份副本，否则形成反馈环
+    const inGeometry = [...pack.programs.values()].some((p) => p.name.startsWith('gbuffers_') && /\bdepthtex0\b/.test(p.fragment + p.vertex));
+    if (inGeometry || /\bdepthtex[12]\b/.test(sources)) this.depth.push(dev.image(width, height, 'DEPTH'));
     if (/\bdepthtex2\b/.test(sources)) this.depth.push(dev.image(width, height, 'DEPTH'));
     const shadowSize = pack.programs.has('shadow') ? Number(constants.shadowMapResolution ?? 1024) : 1;
     this.shadow = [dev.image(shadowSize, shadowSize, 'DEPTH')];
-    if (/\b(?:shadowtex1|watershadow)\b/.test(sources)) this.shadow.push(dev.image(shadowSize, shadowSize, 'DEPTH'));
+    if (/\b(?:shadowtex1(?:HW)?|watershadow)\b/.test(sources)) this.shadow.push(dev.image(shadowSize, shadowSize, 'DEPTH'));
     const shadowPost = new Set(pack.shadowcomp.flatMap(outputs));
     const shadowTargets = new Set([0, ...shadowPost, ...(pack.programs.get('shadow')?.targets ?? [])]);
     if (/\bshadowcolor1\b/.test(sources)) shadowTargets.add(1);
@@ -155,6 +157,7 @@ export class Targets {
     const flipped = shadow ? this.shadowFlipped : this.flipped;
     if (!flipped.delete(i)) flipped.add(i);
   }
+  private keeps(i: number) { return targetNames(i).some((name) => this.pack.constants[`${name}Clear`] === 'false'); }
   mip(image: Image) {
     if (image.mip) {
       const gl = this.dev.gl;
@@ -162,22 +165,28 @@ export class Targets {
       gl.generateMipmap(gl.TEXTURE_2D);
     }
   }
-  reset(daylight: number, color: number[]) {
+  /**
+   * 开始一遍绘制。fresh 时清掉全部缓冲，历史从零开始；否则照 Iris 的做法把上一遍最后写的那一侧换成当前，
+   * 只清没有声明 Clear=false 的缓冲。background：画天空时 colortex0 的底色，游戏用雾的颜色。
+   */
+  reset(daylight: number, color: number[], fresh: boolean, background?: readonly number[]) {
     const gl = this.dev.gl;
-    this.flipped.clear();
-    this.shadowFlipped.clear();
+    for (const [pairs, flipped] of [[this.colors, this.flipped], [this.shadowColors, this.shadowFlipped]] as const) {
+      for (const i of flipped) pairs.get(i)?.reverse();
+      flipped.clear();
+    }
     gl.depthMask(true);
     gl.clearDepth(1);
     gl.clearColor(0, 0, 0, 0);
     for (const image of [...this.depth, ...this.shadow]) { this.dev.target([], image); gl.clear(gl.DEPTH_BUFFER_BIT); }
     this.dev.target([this.result]);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    for (const pair of this.shadowColors.values()) for (const image of pair) { this.dev.target([image]); gl.clear(gl.COLOR_BUFFER_BIT); }
+    for (const pair of this.shadowColors.values()) for (const image of pair) { this.dev.target([image]); this.dev.clear(image, [1, 1, 1, 1]); }
     for (const [i, pair] of this.colors) {
+      if (!fresh && this.keeps(i)) continue;
       const clear = this.pack.constants[`colortex${i}ClearColor`]?.match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi)?.slice(1).map(Number);
-      const c = clear?.length ? clear : i === 1 ? [1] : [0];
-      gl.clearColor(c[0]!, c[1] ?? c[0]!, c[2] ?? c[0]!, c[3] ?? c[0]!);
-      for (const image of pair) { this.dev.target([image]); gl.clear(gl.COLOR_BUFFER_BIT); this.mip(image); }
+      const c = clear?.length ? clear : i === 1 ? [1] : !i && background ? [...background, 1] : [0];
+      for (const image of pair) { this.dev.target([image]); this.dev.clear(image, [c[0]!, c[1] ?? c[0]!, c[2] ?? c[0]!, c[3] ?? c[0]!]); this.mip(image); }
     }
     const light = new Uint8Array(16 * 16 * 4);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {

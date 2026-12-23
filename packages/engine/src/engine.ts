@@ -68,6 +68,8 @@ import { waitForWebGL2 } from './webgl-ready';
 export interface HostCallbacks {
   resolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null>;
   log(level: 'debug' | 'warn' | 'error', message: string): void;
+  /** 第 revision 次光影设定第一次真正画出世界物体。revision 是到那时为止收到的 load() 与 setShader() 次数 */
+  onShaderDrawn?(revision: number): void;
 }
 
 export interface InitOptions {
@@ -234,6 +236,11 @@ export class Engine implements EngineApi {
   private active: Active | null = null;
   private resources: EngineResources | null = null;
   private readonly times: number[] = [];
+  /** 收到过几次 load() / setShader()；在入口同步加一，和宿主发出的次数对得上 */
+  private shaderCalls = 0;
+  /** 已经生效的是第几次；reported 是已经告诉宿主画过的那一次 */
+  private shaderRevision = 0;
+  private shaderReported = 0;
   /** setup 期间预编译着色器时，编译失败记到这次装载的警告里 */
   private shaderWarn: ((message: string) => void) | null = null;
 
@@ -292,6 +299,7 @@ export class Engine implements EngineApi {
   }
 
   async load(req: LoadRequest): Promise<LoadResult> {
+    const revision = ++this.shaderCalls;
     const parsed = LoadRequestSchema.parse(req);
     this.requireInit();
     this.resources!.setStamp(parsed.resourceStamp);
@@ -303,11 +311,14 @@ export class Engine implements EngineApi {
     const params = cleanParams(parsed.manifest, parsed.params, locale);
     this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true, shader: parsed.shader };
     if (this.mode !== 'preview') this.pipeline!.setSize(parsed.output.width, parsed.output.height);
-    return this.setup();
+    const result = await this.setup();
+    this.shaderApplied(revision);
+    return result;
   }
 
   /** 桌面预览专用。已链接的包只更新场景设定，首次从关闭切到开启时可补发包数据。 */
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null): Promise<ShaderIssue | undefined> {
+    const revision = ++this.shaderCalls;
     const next = shaderSettingsSchema.parse(settings);
     const loaded = this.loaded;
     if (this.mode !== 'preview' || !loaded || !sameShaderProgram(loaded.shader?.settings, next)) throw new Error('Shader program changed');
@@ -322,7 +333,20 @@ export class Engine implements EngineApi {
       loaded.shader.settings = next;
       this.pipeline!.world.update(next);
     }
+    this.shaderApplied(revision);
     return this.pipeline!.world.issue;
+  }
+
+  private shaderApplied(revision: number) {
+    this.shaderRevision = revision;
+    for (const message of this.pipeline!.world.warnings) this.host?.log('warn', `shader ${message}`);
+  }
+
+  /** 光影第一次画出东西后告诉宿主：看门狗在那之前要给足编译时间 */
+  private reportShader() {
+    if (!this.pipeline!.world.drawn || this.shaderReported === this.shaderRevision) return;
+    this.shaderReported = this.shaderRevision;
+    this.host?.onShaderDrawn?.(this.shaderRevision);
   }
 
   async setParams(params: ParamValues): Promise<LoadResult> {
@@ -356,6 +380,7 @@ export class Engine implements EngineApi {
     const cache = loaded.cachePreview && (Math.abs(frame - Math.round(frame)) < 1e-9 || tc === active.duration);
     const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}` : undefined;
     const cached = this.pipeline!.renderToCanvas(this.passOptions(active, tc, q), key);
+    if (!cached) this.reportShader();
     return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }), shaderIssue: this.pipeline!.world.issue };
   }
 
@@ -367,6 +392,7 @@ export class Engine implements EngineApi {
     const active = this.requireActive();
     const t = frameTime(index, this.loaded!.output.fps, active.duration);
     const pixels = this.pipeline!.renderToPixels(this.passOptions(active, t, q), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    this.reportShader();
     return pixels.buffer;
   }
 
@@ -538,7 +564,8 @@ export class Engine implements EngineApi {
     const seedParam = loaded.manifest.params ? seedOf(loaded.manifest.params, loaded.params) : loaded.params.seed;
     const seed = typeof seedParam === 'number' && Number.isFinite(seedParam) ? seedParam : 0;
     const noises = new Map<string, Noise2D>();
-    const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, () => !setupDone);
+    const compositor = new Compositor(this.renderer!, this.pipeline!, loaded.stage, () => !setupDone,
+      (target, inner, camera, t, points) => this.pipeline!.world.renderComposition(this.renderer!, target, inner, camera, t, points));
 
     const controls = new SceneControls(() => this.loaded?.shader?.settings);
     const ctx: SetupContext = {
