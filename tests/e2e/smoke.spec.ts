@@ -111,6 +111,17 @@ class Runner {
     if (health) await this.recover();
   }
 
+  /** 上一个动作换掉了模板（例如“新建工程”：没存过、参数没动过时不问，直接换）：换回这一轮要走的状态 */
+  async restore(want: string | null): Promise<void> {
+    if ((await this.currentRef()) === want) return;
+    await this.setup(this.page);
+    this.watch.take();
+  }
+
+  currentRef(): Promise<string | null> {
+    return this.page.evaluate(() => window.__allayTest!.project().ref?.id ?? null);
+  }
+
   async recover(): Promise<void> {
     await this.page.reload();
     await this.page.waitForSelector('[data-testid="topbar"]', { timeout: 30_000 });
@@ -132,6 +143,7 @@ async function describe(el: Locator): Promise<string> {
 async function walkMenus(page: Page, r: Runner): Promise<void> {
   const triggers = page.locator('[data-testid="topbar"] button[aria-haspopup="menu"]:visible');
   const count = await triggers.count();
+  const ref = await r.currentRef();
   for (let m = 0; m < count; m++) {
     const trigger = () => page.locator('[data-testid="topbar"] button[aria-haspopup="menu"]:visible').nth(m);
     await closeOverlays(page);
@@ -155,6 +167,7 @@ async function walkMenus(page: Page, r: Runner): Promise<void> {
           await trigger().click();
           await itemAt().click();
         });
+        await r.restore(ref);
         continue;
       }
       // 子菜单：先只悬停打开（试用时“最近的工程”在这一步就崩了），再逐项点
@@ -287,7 +300,7 @@ async function walkPalette(page: Page, r: Runner): Promise<void> {
       await item.click();
       await page.waitForTimeout(200);
       // 新建工程有未保存改动时会问一句：确认，走完整条路
-      const ok = page.getByTestId('confirm-ok');
+      const ok = page.getByTestId('confirm-ok').or(page.getByTestId('confirm-discard'));
       if (await ok.isVisible().catch(() => false)) await ok.click();
       // “首次启动引导”会盖住整个主界面：跳过它（引导本身由 walkOnboarding 走）
       const skip = page.getByTestId('onboarding-skip-all');
