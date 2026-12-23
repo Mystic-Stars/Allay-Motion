@@ -64,6 +64,7 @@ import { usePaintSession } from './paintSession';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
+import { LoopFields } from './LoopFields';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields } from './CompositionFields';
 import { MaskSection } from './MaskSection';
@@ -859,6 +860,7 @@ function KeyframeSettings({ doc, layer, resolvedLayer, duration }: { doc: Animat
         </Row>
       )}
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.props.easeHint')}</p>
+      <LoopFields doc={doc} refs={[{ layer: layer.id, prop: sel.prop }]} />
       <Button variant="secondary" data-testid="anim-close-loop" disabled={!!layer.links?.[sel.prop] || !closeLoop(track, duration)}
         onClick={() => trigger('animCloseLoop', { layer: layer.id, prop: sel.prop })}>{t('anim.quick.loop')}</Button>
       <p className="text-xs text-fg-subtle">{t(layer.links?.[sel.prop] ? 'anim.quick.loopLinked' : 'anim.quick.loopHint')}</p>
@@ -867,9 +869,10 @@ function KeyframeSettings({ doc, layer, resolvedLayer, duration }: { doc: Animat
 }
 
 /** 选中了好几个关键帧 */
-function MultiKeySettings() {
+function MultiKeySettings({ doc }: { doc: AnimationDoc }) {
   const { t } = useTranslation();
-  const count = useAnimationUi((s) => s.keys.length);
+  const keys = useAnimationUi((s) => s.keys);
+  const count = keys.length;
   if (count < 2) return null;
   return (
     <Group id="keys" title={t('anim.keys.selected', { count })}>
@@ -887,6 +890,7 @@ function MultiKeySettings() {
           {t('anim.commands.deleteSelection')}
         </Button>
       </div>
+      <LoopFields doc={doc} refs={keys} />
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.keys.hint')}</p>
     </Group>
   );
@@ -983,7 +987,7 @@ export function AnimPropsPanel() {
         ) : layer && resolvedLayer ? (
           <>
             {back}
-            <MultiKeySettings />
+            <MultiKeySettings doc={doc} />
             {layer.locked && (
               <div className="mx-3.5 mb-2 flex items-center gap-2 rounded-md bg-control px-2.5 py-1.5 text-xs text-fg-subtle" data-testid="anim-layer-locked">
                 <Lock size={ICON.sm} weight="fill" className="shrink-0" />
@@ -1014,7 +1018,7 @@ export function AnimPropsPanel() {
           </>
         ) : (
           <>
-            <MultiKeySettings />
+            <MultiKeySettings doc={doc} />
             <DocumentSettings doc={doc} resolved={resolved} />
           </>
         )}

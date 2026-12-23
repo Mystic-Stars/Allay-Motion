@@ -11,6 +11,7 @@ const fields = z.record(z.string().max(64), z.json());
 const index = z.int().min(0).max(256);
 const canvas = { width: z.int().min(16).max(4096), height: z.int().min(16).max(4096), fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]) };
 const prop = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/).describe('Animatable property name, see get_animation_format');
+const loopMode = z.enum(['repeat', 'pingpong', 'accumulate']).nullable();
 const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), layer: fields.describe('Layer object. id and name are optional'), index: index.optional() }),
   z.strictObject({ op: z.literal('update'), id: layer, fields: fields.describe('Changed fields only. null removes a field. props merge one by one. parent: null detaches') }),
@@ -19,6 +20,7 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('move'), id: layer, index }),
   z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: z.union([z.string().max(32), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional() }),
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
+  z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
 ]);
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);

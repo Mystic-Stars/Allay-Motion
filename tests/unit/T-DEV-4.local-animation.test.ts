@@ -176,16 +176,18 @@ describe('T-DEV-4 读写当前动画', () => {
       { op: 'add', layer: { type: 'text', id: 'title', text: 'Hi', size: 8 } },
       { op: 'update', id: 'title', fields: { parent: 'block-1', props: { y: 200 } } },
       { op: 'setKey', id: 'title', prop: 'x', t: 0, v: -100, ease: 'cubicOut' }, { op: 'setKey', id: 'title', prop: 'x', t: 1, v: 100 },
+      { op: 'setLoop', id: 'title', prop: 'x', after: 'accumulate' },
       { op: 'duplicate', id: 'title' }, { op: 'move', id: 'title-1', index: 0 },
     ])).toMatchObject({ ids: ['block-1', 'title', 'title-1'] });
     expect(doc().layers.map((l) => l.id)).toEqual(['title-1', 'block-1', 'title']);
-    expect(doc().layers[2]).toMatchObject({ parent: 'block-1', props: { y: 200, x: { keys: [{ t: 0, v: -100, ease: 'cubicOut' }, { t: 1, v: 100 }] } } });
+    expect(doc().layers[2]).toMatchObject({ parent: 'block-1', props: { y: 200, x: { keys: [{ t: 0, v: -100, ease: 'cubicOut' }, { t: 1, v: 100 }], loop: { after: 'accumulate' } } } });
     expect(undoInfo().undo).toEqual({ labelKey: 'command.items.localAnimation', source: 'main' });
     const before = project();
     for (const [operations, path] of [
       [[rect, { op: 'update', id: 'title', fields: { size: 'big' } }], 'operations.1.fields.size'],
       [[{ op: 'add', layer: { type: 'rect', width: 1, height: 1, code: 'alert(1)' } }], 'operations.0.layer'],
       [[{ op: 'update', id: 'title', fields: { props: { x: { keys: [{ t: 0, v: 'no' }] } } } }], 'operations.0.fields.props.x.keys.0.v'],
+      [[{ op: 'setLoop', id: 'title', prop: 'y', after: 'repeat' }], 'operations.0.prop'],
       [[{ op: 'remove', id: 'nope' }], 'operations.0.id'],
       [[{ op: 'update', id: 'title', fields: { type: 'rect' } }], 'operations.0.fields.type'],
       [[{ op: 'removeKey', id: 'title', prop: 'x', t: 0.5 }], 'operations.0.t'],

@@ -102,6 +102,14 @@
 
 九个基础属性包括`x`、`y`、`z`、`rotX`、`rotY`、`rotZ`、`scale`、`opacity`、`progress`（沿路径走到哪里，只在有路径时有意义）。每个属性是常量，或按时间排好序的关键帧 `{ t, v, ease? }`。`ease` 是**从这个关键帧到下一个**的缓动：模板接口的缓动名、三次贝塞尔四元组，或 `hold`（保持，到下一个关键帧再跳）；缺省线性。关键帧之前取第一个值，之后取最后一个值。
 
+有关键帧的轨道可以带 `loop: { before?, after? }`，让首键之前、末键之后的部分循环（至少写一侧，没写的一侧保持端值）：`repeat` 每轮从头走，`pingpong` 来回，`accumulate` 每轮接着上一轮的终点（前进的步子、一直转的圈）。
+
+- t 按首尾键的间隔折回到首尾之间，每一刻单独算，不依赖上一帧。只有一个键时不起作用。
+- 每轮的接缝都取末键的值，与停在末键上看到的一样；首尾值不同的 `repeat` 在接缝后跳回首键。关键帧的时刻只存四位小数，所以离接缝 0.0002 秒以内都算在接缝上。
+- 求值写了两份：`edit.ts` 的 `loopPoint` 和运行时的 `sample`（T-ANIM-110 逐帧核对）。
+- 在循环出来的部分加关键帧（自动落键、在舞台上拖动），是在那一刻加一个真的键，一轮随之变长。
+- 时间重映射和镜头轨不带循环。
+
 玩家和生物另有 `stride`（步幅，默认 1）以及 `head`、`body`、`rightArm`、`leftArm`、`rightLeg`、`leftLeg` 各加 `X`、`Y`、`Z` 后缀的 18 条旋转属性（默认 0°）。例如 `headY` 为头部绕 Y 轴的角度。`action` 取 `still`、`idle`、`walk` 或 `run`，`speed` 为 0–4 倍，只影响预设动作。手动关键帧仍按图层局部时刻采样。
 
 人形的角色（玩家、僵尸、骷髅）还有：
@@ -272,6 +280,8 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 点选、Shift / Ctrl 加选、框选（碰到就算）；拖选中的任意一个整组一起挪（被拖的那个对齐到帧，再吸附到播放头、别的关键帧、标记、工作区两端、音效、剪辑点，Alt 临时不吸附）；选中两个以上时刻度上的范围条两端是缩放时间的手柄；方向键按一帧挪（Shift 十帧）；Ctrl+C / Ctrl+V（跨图层、跨属性）、Delete、Ctrl+A；对齐到播放头、对齐到帧。
 
+循环（3.3）：选中一个关键帧，检查器里的“首键之前”“末键之后”选保持、重复、来回或累加；选中几个时一起改它们所在的轨道（`animSetLoop`，一步撤销）。时间轴展开的属性行用虚线和浅色空心菱形画出循环出来的部分（一屏多于 120 个时只画虚线），曲线视图画成虚线；这些只看不能点。
+
 ### 6.7 缩放、标记、工作区
 
 - 缩放：放大、缩小、显示整段三个按钮；Ctrl+滚轮在指针处缩放，Shift+滚轮（或横向滚轮）左右滚；缩放后刻度下面一条缩略条，拖它滚动；播放头跑出可见范围时翻页。最多放大到 0.1 秒。关键帧视图和曲线视图共用一个范围（`time-view.ts`）。
@@ -397,7 +407,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animCloseLoop { layer, prop }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -500,6 +510,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 选框和实际像素对得上：文字九种情况 2 像素内，场景里的结构、方块在正交、透视、运镜下 3 像素内 | T-ANIM-95（单元、端到端） | 是 | 没有 |
 | 方向键微移、画面上的右键菜单、对齐到画面中心 | T-ANIM-96（端到端） | 是 | 没有 |
 | 加图层菜单分组、方块状态提示、皮肤库改名和删除 | T-ANIM-97（端到端） | 是 | 没有 |
+| 关键帧在首尾键之外循环：重复、来回、累加，时间轴和曲线视图画出来 | T-ANIM-110（单元、端到端） | 是 | 没有 |
 | 最小窗口两种语言下角色检查器不溢出、没有漏翻的文案键 | T-UI-4（动画编辑器的角色检查器，两种语言各一条） | 是 | 没有 |
 
 第四轮回归用例见 `tests/unit/T-ANIM-42.composition.test.ts`、`tests/unit/T-ANIM-40.commands.test.ts` 和 `tests/e2e/anim-composition.spec.ts`。T-ANIM-42 至 44、48、49 覆盖合成、剪辑、对齐、吸附、遮罩与撤销。T-ANIM-45 操作桌面应用并回读独立 Worker 渲染的 PNG，T-ANIM-46 验证时间轴、快捷键与曲线吸附，T-ANIM-50 验证画布调整、九宫格图片的遮罩拖动、撤销和点选。T-ANIM-51 检查轨道遮罩的引用、预算和点选，T-ANIM-52 回读整组合成与正反遮罩的透明度并操作舞台点选。T-ANIM-47 用固定版 FFmpeg 解码实际导出的 PNG，分别采样重叠区、单层区、两种遮罩外和仅有遮罩源的区域。T-ANIM-53 至 56 分别验证偏移、组内点选与落键、独立时长、冻结和倒放。用例覆盖撤销、保存重开、独立 Worker 乱序回读，时长用例另核对实际 PNG，重映射用例核对倒序逐帧哈希。

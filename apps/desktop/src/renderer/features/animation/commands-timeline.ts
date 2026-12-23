@@ -7,9 +7,9 @@ import { editDuration, editTime, seekEditTime, timelineDoc } from './composition
 import i18next from 'i18next';
 import { z } from 'zod';
 import { addMarker, adjacentTime, moveMarker, removeMarker, renameMarker, setTagColor, setWorkArea } from '../../../shared/animation/markers';
-import { closeLoop, layerKeyTimes, setKeysEase } from '../../../shared/animation/edit';
+import { closeLoop, layerKeyTimes, setKeysEase, setTrackLoop } from '../../../shared/animation/edit';
 import { docDuration } from '../../../shared/animation/resolve';
-import { MAX_ANIMATION_DURATION, MAX_LAYERS, AnimEasingSchema, TAG_COLORS, ANIM_PROPS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_DURATION, MAX_LAYERS, AnimEasingSchema, TAG_COLORS, ANIM_PROPS, LOOP_MODES, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { useUiStore } from '../../stores/uiStore';
 import { useTransportStore } from '../../stores/transportStore';
@@ -103,6 +103,30 @@ export const TIMELINE_COMMANDS: AnyCommand[] = [
       if (!track) return null;
       target.props[prop] = track;
       return next;
+    }),
+  }),
+  defineCommand({
+    id: 'animSetLoop',
+    titleKey: 'anim.commands.setLoop',
+    effect: 'write',
+    undoLabelKey: 'anim.history.loop',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 几条轨道一起设首尾键之外的循环：没给的一侧不动，null 去掉；锁定的、链接着的、没有关键帧的跳过
+    input: z.strictObject({ tracks: z.array(z.strictObject({ layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS) })).min(1).max(4096), before: z.enum(LOOP_MODES).nullable().optional(), after: z.enum(LOOP_MODES).nullable().optional() }),
+    output: z.boolean(),
+    run: ({ tracks, before, after }) => apply((doc) => {
+      const next = structuredClone(doc);
+      let changed = false;
+      for (const { layer, prop } of tracks) {
+        const target = next.layers.find((l) => l.id === layer);
+        if (!target || target.locked || target.links?.[prop]) continue;
+        const track = setTrackLoop(target.props[prop], { before, after });
+        if (!track) continue;
+        target.props[prop] = track;
+        changed = true;
+      }
+      return changed ? next : null;
     }),
   }),
   defineCommand({
