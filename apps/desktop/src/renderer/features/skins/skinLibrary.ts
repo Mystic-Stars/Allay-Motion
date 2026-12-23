@@ -42,6 +42,20 @@ export async function importSkin(): Promise<{ id: string } | { error: ImportSkin
   return { id: r.skin.id };
 }
 
+/** 改名；false 是没改成（已经不在库里、写不进磁盘） */
+export async function renameSkin(id: string, name: string): Promise<boolean> {
+  const done = (await window.allay.skins?.rename(id, name).catch(() => null)) ?? null;
+  await refreshSkins();
+  return done !== null;
+}
+
+/** 从皮肤库删掉；用到它的动画退回同一种手臂的默认皮肤 */
+export async function removeSkin(id: string): Promise<boolean> {
+  const done = (await window.allay.skins?.remove(id).catch(() => false)) ?? false;
+  await refreshSkins();
+  return done;
+}
+
 const faces = new Map<string, Promise<string | null>>();
 
 /** 皮肤图（64 × 64 或旧版 64 × 32）里的脸：8 × 8 的脸 (8, 8)，再叠上帽子那一层 (40, 8) */
