@@ -918,6 +918,27 @@
     "transparent": "Transparent background",
     "background": "Background",
     "quality": "JPG quality",
+    "render": "Render",
+    "renders": {
+      "realtime": "Real time",
+      "high": "High quality (64 samples)",
+      "finest": "Finest (256 samples)"
+    },
+    "renderHint": "Lit 3D scenes are ray traced for truer shadows and reflections. One image takes from tens of seconds to a few minutes. Shader packs are not used.",
+    "traceStages": {
+      "prepare": "Preparing the scene…",
+      "trace": "Rendering…",
+      "denoise": "Denoising…"
+    },
+    "timeLeft": "about {{seconds}} s left",
+    "traceErrors": {
+      "no-gpu": "This computer's graphics card can't do high-quality rendering. Use Real time instead.",
+      "no-scene": "This frame has no lit 3D scene. Use Real time instead.",
+      "shader": "Scenes drawn by a shader pack can't be rendered in high quality. Use Real time instead.",
+      "camera": "High-quality rendering needs a perspective camera. Use Real time instead.",
+      "out-of-memory": "Not enough graphics memory. Choose a smaller size, or use Real time.",
+      "device-lost": "The graphics card stopped rendering. Close other programs that use it, or try a smaller size."
+    },
     "frame": "Frame",
     "at": "At {{seconds}} s",
     "usePlayhead": "Use playhead",
