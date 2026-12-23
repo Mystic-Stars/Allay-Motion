@@ -734,6 +734,9 @@
       "notReady": "There is no texture to paint yet. Try again once the preview is ready."
     },
     "skinPaint": {
+      "leaveTitle": "Discard unfinished changes?",
+      "leaveBody": "Changes you haven’t finished will be lost. The animation stays as it was before you started editing.",
+      "leaveConfirm": "Discard changes",
       "region": "Paint the skin on the player: press to paint, drag an empty area to turn",
       "title": "Paint skin",
       "hint": "Press on the player to paint. Drag the empty area beside it to turn it around. You can also paint on the flat map below.",

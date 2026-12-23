@@ -103,7 +103,7 @@ const tools = {
     reply: Frames, readOnly: true, maxReply: 18 * 1024 * KIB,
   },
   seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },
-  save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
+  save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
   start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app.', input: empty, reply: Ok },
   get_export: { description: 'Read progress of the last export started by this connection.', input: empty, reply: Export, readOnly: true },
   cancel_export: { description: 'Cancel the last export started by this connection.', input: empty, reply: Export },
@@ -119,13 +119,14 @@ export const animationTools = Object.entries<Tool>(tools).map(([name, tool]) => 
 }));
 
 const Issues = z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20);
-const Failure = z.strictObject({ error: z.enum(['inactive', 'busy', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge']), issues: Issues.optional(), revision: revision.optional() });
+const Failure = z.strictObject({ error: z.enum(['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge']), issues: Issues.optional(), revision: revision.optional() });
 type ErrorCode = z.infer<typeof Failure>['error'];
 
 /** 客户端看到错误码之外还要知道下一步怎么办 */
 const HINTS: Record<ErrorCode, string> = {
   inactive: 'Not allowed to edit an animation. Ask the user to allow it in the app: Settings, Developer.',
   busy: 'The app is exporting, loading, or the user is in the middle of an edit. Try again shortly.',
+  waiting: 'A save started by this connection is still open: the app waits for the user to pick a place or cancel. Nothing failed and nothing changed. Ask the user to finish it, then call save_animation again to get the result of the same save. Edits work after it ends.',
   unavailable: 'Nothing to act on, or the user declined.',
   invalid: 'The input was rejected and nothing changed. See issues.',
   conflict: 'The animation changed since you read it. Read it again, then redo the edit with the new revision.',

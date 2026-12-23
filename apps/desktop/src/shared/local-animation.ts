@@ -83,7 +83,7 @@ export type AnimationTarget = z.infer<typeof AnimationTarget>;
 
 export const AnimationIssue = z.strictObject({ path: z.string().max(300), message: z.string().max(500) });
 export type AnimationIssue = z.infer<typeof AnimationIssue>;
-export const ANIMATION_ERRORS = ['inactive', 'busy', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
+export const ANIMATION_ERRORS = ['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
 export const AssetEntry = z.strictObject({ id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(), variants: z.array(z.string().max(64)).max(64).optional(), baby: z.boolean().optional() });
 export type AssetEntry = z.infer<typeof AssetEntry>;
 

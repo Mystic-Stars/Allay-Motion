@@ -15,6 +15,7 @@ import type { TemplateSource } from '../../templates/catalog';
 import { encodePng } from '../cover/png';
 import { saveModel, useModelLibrary } from '../models/modelLibrary';
 import { previewEngine } from '../preview/previewEngine';
+import { askConfirm } from '../project/confirm';
 import { saveSkin, useSkinLibrary } from '../skins/skinLibrary';
 import { currentAnimation } from './source';
 import { useAnimationUi } from './uiState';
@@ -159,8 +160,12 @@ async function sourceOf(layer: string, wait: boolean): Promise<Awaited<ReturnTyp
  * 图层不对、锁着、预览还没好时返回 false。created 是刚为它加了图层的工程（新建模型）
  */
 export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'model', created: TemplateSource | null = null): Promise<boolean> {
+  const open = get();
+  if (open?.saving) return false;
+  if (open?.layer === layer && kind === (open.skin ? 'skin' : open.model ? 'model' : 'textures')) return true;
+  if (open && !(await leavePaint())) return false;
   const cur = currentAnimation();
-  if (!cur || get()?.saving) return false;
+  if (!cur) return false;
   const layers = resolveDoc(cur.doc).layers;
   const target = layers.find((l) => l.id === layer);
   if (!target || target.locked) return false;
@@ -295,11 +300,28 @@ function close(): void {
   usePaintSession.setState({ session: null });
   previewEngine.setPaint(null);
 }
-export function cancelPaint(): void {
+function cancelPaint(): void {
   const created = get()?.model?.created;
   if (!get()) return;
   close();
   if (created) dropStep(created);
+}
+
+const edited = (s: PaintState) => s.images.some((i) => !samePixels(i.pixels, i.base)) || s.model?.boxes !== s.model?.base;
+/** 画过、还没完成：关窗口、换工程、改去画别的会丢 */
+export function hasUnsavedPaint(): boolean {
+  const s = get();
+  return s !== null && edited(s);
+}
+/** 画过东西时问要不要丢；没画过时直接是 true。只问，不退出编辑 */
+export async function confirmDropPaint(): Promise<boolean> {
+  return !hasUnsavedPaint() || askConfirm({ title: i18next.t('anim.skinPaint.leaveTitle'), body: i18next.t('anim.skinPaint.leaveBody'), confirm: i18next.t('anim.skinPaint.leaveConfirm') });
+}
+/** 取消编辑；画过东西时先问 */
+export async function leavePaint(): Promise<boolean> {
+  if (!(await confirmDropPaint())) return false;
+  cancelPaint();
+  return true;
 }
 
 const encode = (i: EditedImage) => encodePng(new Uint8Array(i.pixels), i.width, i.height);
@@ -357,8 +379,7 @@ async function saveAsModel(s: PaintState, model: ModelEdit): Promise<Parameters<
 /** 新建模型：起点先存进模型库，加成图层，接着就地编辑 */
 export async function newModel(): Promise<boolean> {
   const cur = currentAnimation();
-  if (!cur || get()?.saving) return false;
-  cancelPaint();
+  if (!cur || get()?.saving || !(await leavePaint())) return false;
   const name = i18next.t('anim.modelEdit.newName');
   const sheet = starterSheet(i18next.t('anim.modelEdit.box'));
   const id = await saveModel(name, writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height))));
@@ -373,7 +394,7 @@ export async function finishPaint(): Promise<boolean> {
   const s = get();
   if (!s || s.saving) return false;
   // 新建的什么都没改：留下起点那个方块
-  if (s.images.every((i) => samePixels(i.pixels, i.base)) && s.model?.boxes === s.model?.base) {
+  if (!edited(s)) {
     close();
     return true;
   }
