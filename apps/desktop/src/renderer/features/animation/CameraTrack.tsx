@@ -8,6 +8,7 @@ import type { CameraMotion, Perspective } from '../../../shared/animation/schema
 import { beginGesture, endGesture } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { trackPointer } from './pointer';
+import { editTime, useEditTime } from './composition';
 import { currentAnimation, replaceDoc } from './source';
 import { useTimeUnits } from './TimeField';
 import { useEffect, useRef } from 'react';
@@ -18,7 +19,6 @@ interface Props {
   camera: Perspective;
   motion: CameraMotion;
   nameWidth: number;
-  time: number;
   duration: number;
   fps: number;
   fx(time: number): number;
@@ -26,9 +26,10 @@ interface Props {
   targets: number[];
 }
 
-export function CameraTrack({ camera, motion, nameWidth, time, duration, fps, fx, span, targets }: Props) {
+export function CameraTrack({ camera, motion, nameWidth, duration, fps, fx, span, targets }: Props) {
   const { t } = useTranslation();
   const { format } = useTimeUnits();
+  const time = useEditTime();
   const active = cameraKeyAt(motion, time);
   const scroll = useRef<number | null>(null);
   useEffect(() => () => {
@@ -97,7 +98,7 @@ export function CameraTrack({ camera, motion, nameWidth, time, duration, fps, fx
                     if (!dragging) beginGesture();
                     dragging = true;
                     const raw = key.t + dx * span / width;
-                    const points = useAnimationUi.getState().snap && !ev.altKey ? targets : [];
+                    const points = useAnimationUi.getState().snap && !ev.altKey ? [editTime(), ...targets] : [];
                     const snapped = snapTime(raw, points, SNAP_PX * span / width);
                     const to = points.includes(snapped) ? snapped : Math.round(raw * fps) / fps;
                     const next = moveCameraKey(base, index, to, duration, fps);

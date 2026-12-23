@@ -1,7 +1,7 @@
 // 工程文件 .allay（docs/01-product-architecture.md 1.9）与 project 命名空间的 IPC 数据。
 // 渲染进程看不到路径：打开、保存的工程用主进程签发的不透明句柄表示；texture 参数里用户选的图片是 file:<引用>，
 // 主进程保存时换成 files 里的本机路径，打开时再签发新的引用（1.6 第 6 条）。
-import { shaderSettingsSchema, SkinValueSchema, VideoValueSchema, TemplateIdSchema } from '@allay/template-sdk';
+import { RenderModeSchema, shaderSettingsSchema, SkinValueSchema, VideoValueSchema, TemplateIdSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { AnimationDocSchema, LAYER_ID_RE } from './animation/schema';
 import { DEFAULT_KEY_COLOR, ExportPresetSchema, KeyColorSchema } from './export';
@@ -34,6 +34,8 @@ export const ProjectExportSchema = z.strictObject({
   shutterAngle: z.number().min(0).max(360),
   /** 绿幕 MP4 的底色（M7）；旧工程没有这一项时用 #00FF00 */
   key: KeyColorSchema.default(DEFAULT_KEY_COLOR),
+  /** 渲染方式；缺省 realtime，那时不写进文件，旧版本的应用照样能读 */
+  render: RenderModeSchema.optional(),
 });
 
 export const ProjectPreviewSchema = z.strictObject({

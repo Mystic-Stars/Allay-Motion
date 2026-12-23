@@ -112,6 +112,16 @@ function toCmDiagnostic(state: EditorState, d: CodeViewDiagnostic): Diagnostic {
   return { from, to: Math.min(line.to, from + Math.max(1, word)), severity: d.severity, message: d.message };
 }
 
+/** 从 a 变到 b 只换中间不同的那一段：光标、滚动位置和折叠都留在原处 */
+export function minimalChange(a: string, b: string): { from: number; to: number; insert: string } {
+  const max = Math.min(a.length, b.length);
+  let from = 0;
+  while (from < max && a.charCodeAt(from) === b.charCodeAt(from)) from++;
+  let tail = 0;
+  while (tail < max - from && a.charCodeAt(a.length - 1 - tail) === b.charCodeAt(b.length - 1 - tail)) tail++;
+  return { from, to: a.length - tail, insert: b.slice(from, b.length - tail) };
+}
+
 export interface Editor extends CodeViewHandle {
   view: EditorView;
 }
@@ -119,6 +129,18 @@ export interface Editor extends CodeViewHandle {
 export function createEditor(container: HTMLElement, options: CodeViewOptions, extras: EditorExtras = {}): Editor {
   const readOnly = new Compartment();
   let silent = false;
+  // 输入法组字期间不交出半截内容，也不从外面换文本（会打断组字）：都等组字结束
+  let typed = false;
+  let held: string | null = null;
+  const settle = () => {
+    if (view.composing) return;
+    const value = held;
+    held = null;
+    if (typed) {
+      typed = false;
+      options.onChange?.(view.state.doc.toString());
+    } else if (value !== null) setValue(value);
+  };
   const hostHistory = !!options.onUndo && !!options.onRedo;
   const save = () => {
     options.onSave?.(view.state.doc.toString());
@@ -172,21 +194,37 @@ export function createEditor(container: HTMLElement, options: CodeViewOptions, e
       : []),
     EditorView.contentAttributes.of({ 'aria-label': options.label }),
     EditorView.updateListener.of((u) => {
-      if (u.docChanged && !silent) options.onChange?.(u.state.doc.toString());
+      if (!u.docChanged || silent) return;
+      if (u.view.composing) typed = true;
+      else {
+        typed = false;
+        held = null;
+        options.onChange?.(u.state.doc.toString());
+      }
+    }),
+    EditorView.domEventHandlers({
+      // 编辑器自己也在这个事件之后收尾：等它收完
+      compositionend: () => void setTimeout(settle, 60),
     }),
   ];
   const view = new EditorView({ state: EditorState.create({ doc: options.value, extensions }), parent: container });
+  function setValue(value: string): void {
+    if (view.composing) {
+      held = value;
+      return;
+    }
+    const current = view.state.doc.toString();
+    if (value === current) return;
+    silent = true;
+    try {
+      view.dispatch({ changes: minimalChange(current, value) });
+    } finally {
+      silent = false;
+    }
+  }
   return {
     view,
-    setValue(value) {
-      if (value === view.state.doc.toString()) return;
-      silent = true;
-      try {
-        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
-      } finally {
-        silent = false;
-      }
-    },
+    setValue,
     setReadOnly(ro) {
       view.dispatch({ effects: readOnly.reconfigure([EditorState.readOnly.of(ro), EditorView.editable.of(!ro)]) });
     },

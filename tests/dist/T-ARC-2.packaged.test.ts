@@ -46,6 +46,11 @@ describe('T-ARC-2 打包后的应用', () => {
     expect(existsSync(bridges) ? readdirSync(bridges).sort() : []).toEqual(expected.sort());
   });
 
+  it.skipIf(IS_MAC)('光影的 OpenGL 进程在 asar 里，它的原生模块在 asar 外面', () => {
+    expect(existsSync(join(`${asarPath()}.unpacked`, 'out/main/koffi.node'))).toBe(true);
+    expect(listPackage(asarPath(), { isPack: false }).map((f) => f.replace(/\\/g, '/'))).toContain('/out/main/gl-host.cjs');
+  });
+
   it('asar 里只有构建产物和 package.json，没有 node_modules 和源码', () => {
     const files = listPackage(asarPath(), { isPack: false }).map((f) => f.replace(/\\/g, '/'));
     expect(files).toContain('/package.json');

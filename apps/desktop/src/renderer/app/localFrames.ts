@@ -5,7 +5,7 @@ import { EngineHost } from '../engine-host/EngineHost';
 import { createResolver } from '../engine-host/resource-client';
 import { loadShader } from '../engine-host/shaders';
 import { openStill, STILL_FAST } from '../engine-host/still';
-import { QUALITY_SUBFRAMES } from '../features/export/exportRunner';
+import { QUALITY_SUBFRAMES, renderMode } from '../features/export/exportRunner';
 import type { useProjectStore } from '../stores/projectStore';
 import type { TemplateSource } from '../templates/catalog';
 
@@ -43,7 +43,7 @@ const RENDER_TIMEOUT_MS = 150_000;
 /** alive 返回 false（授权没了）时停下，返回 null；画面太大时返回 'too-large' */
 export async function renderFrames(project: Project, locale: string, opts: FrameOptions, alive: () => boolean) {
   const { template, params, output, exportSettings } = project;
-  const quality: FrameQuality = opts.motionBlur ? { subframes: QUALITY_SUBFRAMES[exportSettings.quality], shutterAngle: exportSettings.shutterAngle } : STILL_FAST;
+  const quality: FrameQuality = opts.motionBlur ? { subframes: QUALITY_SUBFRAMES[exportSettings.quality], shutterAngle: exportSettings.shutterAngle, render: renderMode(exportSettings.render, project.shader) } : STILL_FAST;
   const shader = await loadShader(project.shader);
   const host = await EngineHost.create({ mode: 'utility', resolveResource: createResolver(() => template.assets) });
   // 停掉之后，正在等的调用以“引擎已停止”失败

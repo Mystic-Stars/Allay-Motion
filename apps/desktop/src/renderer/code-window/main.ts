@@ -3,7 +3,7 @@
 // 主程序不认识具体的模块——按目录发现、按设置的开关表加载，和主窗口同一个发现函数。
 // 两个窗口之间的消息都经主进程转发：收 codeWindow.onDown，发 codeWindow.send（主进程只收这个页面的这一个通道和 app.info）。
 // 文档的唯一主人是主窗口的工程状态：这里只显示文本、交回编辑；撤销、重做交给主窗口的历史。
-import type { CodeViewHandle, CodeViewProvider, Disposable, EditorHost } from '@allay/host-api';
+import type { CodeViewHandle } from '@allay/host-api';
 import i18next from 'i18next';
 import '../app.css';
 import { CodeWindowDownSchema, type CodeWindowDown } from '../../shared/code-window';
@@ -11,61 +11,9 @@ import { liveMarks, timeAtOffset } from '../../shared/animation/source-map';
 import { parseAnimation, type AnimationDoc } from '../../shared/animation/schema';
 import { resolveDoc, type ResolvedDoc } from '../../shared/animation/resolve';
 import { applyThemeToDocument } from '../app/useThemeSync';
-import { discoveredModules } from '../app/optionalModules';
+import { loadCodeView } from '../app/codeViewLoader';
+import { APPLY_MS, INVALID_MS } from '../features/animation/code-timing';
 import { initI18n } from '../i18n';
-
-const EDIT_DEBOUNCE_MS = 300;
-const none: Disposable = { dispose: () => undefined };
-const unsupported = (what: string) => () => Promise.reject(new Error(`${what} is not available in the code window`));
-
-/** 代码窗口里的宿主：只有代码视图和文案；其余成员不可用（这个窗口的 IPC 只能交回编辑） */
-function codeWindowHost(onProvider: (p: CodeViewProvider) => void): EditorHost {
-  return {
-    templates: { read: unsupported('templates.read'), write: unsupported('templates.write'), current: () => null, onCurrentChange: () => none, onExternalChange: () => none },
-    engine: { onDiagnostics: () => none, requestReload: unsupported('engine.requestReload'), lint: () => Promise.resolve([]) },
-    commands: { dispatch: unsupported('commands.dispatch') },
-    playhead: { get: () => 0, subscribe: () => none },
-    domain: { blockIds: () => [], easings: () => [], sdkApi: () => ({ formatVersion: 1, source: '', ctx: [], types: {}, aliases: {}, easings: [] }) },
-    ui: {
-      registerPanel: () => none,
-      registerCommand: () => none,
-      registerMessages: (locale, m) => {
-        const tree: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(m)) {
-          const parts = k.split('.');
-          let node = tree;
-          for (const part of parts.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
-          node[parts.at(-1)!] = String(v).slice(0, 2000);
-        }
-        i18next.addResourceBundle(locale, 'translation', tree, true, false);
-        return none;
-      },
-      registerCodeView: (p) => {
-        onProvider(p);
-        return none;
-      },
-      t: (k) => i18next.t(k),
-      onLocaleChange: () => none,
-    },
-  };
-}
-
-/** 加载发现了的模块，拿到第一个代码视图的提供者；没有时为 null（模块被拆掉了） */
-async function loadProvider(): Promise<CodeViewProvider | null> {
-  let provider: CodeViewProvider | null = null;
-  for (const load of Object.values(discoveredModules())) {
-    try {
-      const mod = await load();
-      const activate = mod.activate ?? mod.default?.activate;
-      if (typeof activate !== 'function') continue;
-      activate(codeWindowHost((p) => (provider ??= p)));
-      if (provider) return provider;
-    } catch (error) {
-      console.warn('[code-window] module failed to activate', error);
-    }
-  }
-  return provider;
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -160,7 +108,7 @@ async function bootstrap(): Promise<void> {
       await initI18n(m.language);
       document.documentElement.lang = m.language;
       relabel();
-      const provider = await loadProvider();
+      const provider = await loadCodeView();
       if (!provider) {
         body.append(el('p', 'px-3.5 py-3 text-xs text-fg-subtle', i18next.t('anim.codeWindow.noEditor')));
       } else {
@@ -173,7 +121,8 @@ async function bootstrap(): Promise<void> {
             pendingText = v;
             reparse(v);
             if (pending) clearTimeout(pending);
-            pending = setTimeout(flush, EDIT_DEBOUNCE_MS);
+            // 写到一半、解析不过的多等一会儿再交，免得一边打字一边报错
+            pending = setTimeout(flush, doc ? APPLY_MS : INVALID_MS);
           },
           onSave: () => flush(),
           onUndo: () => (flush(), send({ type: 'undo' })),

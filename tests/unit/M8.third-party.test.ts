@@ -59,7 +59,8 @@ describe('M8 第三方许可清单', () => {
       expect(text).toContain(`Contents/Resources/ffmpeg/${target}/ffprobe`);
       expect(text).toContain(`Contents/Resources/ffmpeg/${target}/LICENSE.txt`);
       for (const s of FFMPEG_MACOS.sources) expect(text).toContain(`${s.url} (SHA-256 ${s.sha256})`);
-      for (const e of file.entries) expect(text).toContain(`${e.name} ${e.version} — ${e.license}`);
+      // Windows 专用的原生模块（koffi）不在 macOS 的安装包里
+      for (const e of file.entries.filter((e) => !e.name.endsWith('-win32-x64'))) expect(text).toContain(`${e.name} ${e.version} — ${e.license}`);
     }
   });
 });

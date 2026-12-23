@@ -2,6 +2,7 @@
 // 21 个文字、42 个形状；每层 4 条属性各 4 个关键帧）。
 // - 模拟拖动：每个动画帧改一次（拖动时每次指针移动就是一次改动），连续 120 帧，量界面的帧间隔（主线程卡不卡）
 //   和预览在这段时间里实际更新了几次；
+// - 界面线程：一次改动从派发命令到 React 画完占多久（64 层 × 12 键那一轮量，docs/decisions.md“动画编辑：改动和播放时少重画”）；
 // - 单次改动：改完等预览画好再改下一次，量“改动 → 预览画好”的延迟。
 // 数字打印出来写进文档；断言只防明显退化。软件渲染（CI 的 WARP）下只记数字、不判定（docs/decisions.md M8 的放宽清单）。
 import { expect, test, type Page } from '@playwright/test';
@@ -25,8 +26,9 @@ async function dispatch(page: Page, id: string, input?: unknown): Promise<unknow
   return r.output;
 }
 
-function bigDoc(): Record<string, unknown> {
-  const keys = (base: number, span: number) => ({ keys: [0, 0.6, 1.2, 1.8].map((t, i) => ({ t, v: base + (i % 2) * span, ease: 'cubicInOut' })) });
+/** 每条属性 count 个关键帧，时刻总含 0.6 和 1.8（改动用的是 0.6 那个） */
+function bigDoc(count = 4): Record<string, unknown> {
+  const keys = (base: number, span: number) => ({ keys: Array.from({ length: count }, (_, i) => +((i * 1.8) / (count - 1)).toFixed(3)).map((t, i) => ({ t, v: base + (i % 2) * span, ease: 'cubicInOut' })) });
   const layers: Record<string, unknown>[] = [
     { id: 'wall', name: 'Wall', type: 'block', block: 'minecraft:stone', size: 40, props: { x: keys(0, 100), y: keys(0, 50), rotY: keys(0, 90), scale: keys(1, 0.5) }, repeat: { mode: 'grid', cols: 16, rows: 16, spacing: { x: 50, y: 50 }, stagger: 0.002, order: 'center' } },
   ];
@@ -38,9 +40,9 @@ function bigDoc(): Record<string, unknown> {
   return { kind: 'allay-animation', formatVersion: 2, name: 'Perf', category: 'transition', duration: 2, cutTime: 1, params: [], sounds: [], layers };
 }
 
-type Edit = 'value' | 'move';
+type Edit = 'value' | 'move' | 'heavy';
 const editInput = (edit: Edit, i: number) =>
-  edit === 'value' ? { id: 'animSetKeyframe', input: { layer: 'l5', prop: 'x', t: 0.6, v: 100 + i * 3 } } : { id: 'animMoveKeyframe', input: { layer: 'l7', prop: 'y', from: 0.6 + (i % 2) * 0.05, to: 0.6 + ((i + 1) % 2) * 0.05 } };
+  edit === 'heavy' ? { id: 'animSetKeyframe', input: { layer: 'l5', prop: 'x', t: HEAVY_T, v: 100 + i * 3 } } : edit === 'value' ? { id: 'animSetKeyframe', input: { layer: 'l5', prop: 'x', t: 0.6, v: 100 + i * 3 } } : { id: 'animMoveKeyframe', input: { layer: 'l7', prop: 'y', from: 0.6 + (i % 2) * 0.05, to: 0.6 + ((i + 1) % 2) * 0.05 } };
 
 /** 模拟拖动：每个动画帧做一次改动，连续 n 帧；返回界面的帧间隔和预览每秒更新几次 */
 async function drag(page: Page, n: number, edit: Edit): Promise<{ frames: number[]; updatesPerSecond: number }> {
@@ -86,6 +88,52 @@ const stats = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return { median: Math.round(s[Math.floor(s.length / 2)]!), p95: Math.round(s[Math.floor(s.length * 0.95)]!), max: Math.round(s.at(-1)!) };
 };
+
+/** 一次改动占界面线程多久：派发命令 + React 同步重画（一个宏任务之内），毫秒 */
+async function cost(page: Page, n: number): Promise<number[]> {
+  const inputs = Array.from({ length: n }, (_, i) => ({ id: 'animSetKeyframe', input: { layer: 'l5', prop: 'x', t: HEAVY_T, v: 100 + i * 3 } }));
+  return page.evaluate(async (inputs) => {
+    const hooks = window.__allayTest!;
+    const out: number[] = [];
+    for (const e of inputs) {
+      while (!hooks.previewUpToDate()) await new Promise((r) => setTimeout(r, 1));
+      const t0 = performance.now();
+      void hooks.dispatch(e.id, e.input);
+      await new Promise<void>((r) => {
+        const c = new MessageChannel();
+        c.port1.onmessage = () => r();
+        c.port2.postMessage(0);
+      });
+      out.push(performance.now() - t0);
+    }
+    return out;
+  }, inputs);
+}
+
+const HEAVY_KEYS = 12;
+/** 12 个键时第 5 个的时刻 */
+const HEAVY_T = 0.655;
+
+test('T-ANIM-32 64 层 × 12 键：一次改动占界面线程不久，拖动时预览跟得上', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  const gpu = await rendererOf(page);
+  await dispatch(page, 'animNew', { name: 'Perf' });
+  expect(((await dispatch(page, 'animSetText', { text: JSON.stringify(bigDoc(HEAVY_KEYS), null, 2) })) as { ok: boolean }).ok).toBe(true);
+  await page.evaluate(() => window.__allayTest!.setTime(0.9));
+  await ready(page);
+  await cost(page, 3);
+  const c = stats(await cost(page, 40));
+  const d = await drag(page, 120, 'heavy');
+  const line = `T-ANIM-32 64x12: ui-thread ${JSON.stringify(c)} ui-frame ${JSON.stringify(stats(d.frames))} preview-updates/s ${d.updatesPerSecond.toFixed(1)} ${gpu}`;
+  console.log(line);
+  test.info().annotations.push({ type: 'T-ANIM-32 64x12', description: line });
+  if (isSoftwareRenderer(gpu)) return;
+  // 防退化：留出机器忙时的余量，实测数字记在 docs/animation-editor.md 第 8 节
+  expect(c.median).toBeLessThan(34);
+  expect(d.updatesPerSecond).toBeGreaterThan(15);
+});
 
 test('T-ANIM-32 大文档（64 层、256 份复制、每层 16 个关键帧）里拖动关键帧的值、挪关键帧：界面不卡，预览跟得上', async () => {
   dir = makeUserDataDir();

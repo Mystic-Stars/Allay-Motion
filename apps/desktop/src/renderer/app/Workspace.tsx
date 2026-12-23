@@ -26,6 +26,9 @@ const LIMITS = {
   right: { min: 280, max: 420 },
 } as const;
 
+/** 停靠面板刚打开时的宽度：画面留大头，要宽自己拖 */
+const DOCK_SIZE = 380;
+
 function clamp(side: Side, size: number): number {
   return Math.min(LIMITS[side].max, Math.max(LIMITS[side].min, Math.round(size)));
 }
@@ -133,7 +136,7 @@ export function Workspace() {
       {docked.map((p) => (
         <Fragment key={p.id}>
           <ResizableHandle aria-label={t('layout.resizeHandle')} />
-          <ResizablePanel id={`dock-${p.id}`} minSize={240} data-testid={p.testId}>
+          <ResizablePanel id={`dock-${p.id}`} defaultSize={DOCK_SIZE} minSize={240} data-testid={p.testId}>
             <div className="h-full pl-gap">
               <section aria-label={t(p.titleKey)} className="h-full min-w-0 overflow-hidden rounded-xl bg-surface-1">
                 <ErrorBoundary scope={`dock.${p.id}`}>

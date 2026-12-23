@@ -12,7 +12,7 @@ export const shaderPackInfoSchema = z.strictObject({ id: shaderPackIdSchema, nam
 export type ShaderPackInfo = z.infer<typeof shaderPackInfoSchema>;
 export const shaderPackDataSchema = z.strictObject({
   files: z.record(shaderPackPathSchema, z.string().max(2 * MiB)),
-  textures: z.record(shaderPackPathSchema, z.instanceof(Uint8Array).refine((b) => b.byteLength <= 16 * MiB)),
+  textures: z.record(shaderPackPathSchema, z.instanceof(Uint8Array).refine((b) => b.byteLength <= 32 * MiB)),
   mcVersion: z.int().min(10000).max(9999999),
 }).refine(({ files, textures }) => {
   if (Object.keys(files).length + Object.keys(textures).length > 4096) return false;
@@ -38,6 +38,8 @@ export const shaderSceneSchema = z.strictObject({
   interval: z.strictObject({ from: seconds, to: seconds }).refine((i) => i.from <= i.to).optional(),
   light: z.strictObject({ position: z.tuple([axis, axis, axis]), level: z.int().min(0).max(15), color: z.string().regex(/^#[a-f\d]{6}$/i).optional() }).optional(),
 });
+/** 名字和值都只有字母、数字和少数符号，不含空白和换行。是不是包里真有的选项由 parseProperties 按包的源码核对 */
+export const shaderOptionsSchema = z.record(z.string().regex(/^[A-Za-z_]\w{0,127}$/), z.string().regex(/^[\w.+-]{1,128}$/)).refine((o) => Object.keys(o).length <= 4096);
 export const shaderSettingsSchema = shaderSceneSchema.extend({
   // 尚未选择包也可以给模板传场景灯光。空 ID 不能启用或用于读取文件。
   packId: z.union([shaderPackIdSchema, z.literal('')]),
@@ -45,13 +47,13 @@ export const shaderSettingsSchema = shaderSceneSchema.extend({
   enabled: z.boolean(),
   /** 没有物体的地方画光影自己的天空，画面因此不透明。缺省关：导出要留透明通道 */
   sky: z.boolean().optional(),
-  options: z.record(z.string().regex(/^[A-Za-z_]\w{0,127}$/), z.string().regex(/^[\w.+-]{1,128}$/)).refine((o) => Object.keys(o).length <= 4096),
+  options: shaderOptionsSchema,
 }).refine(s => s.packId ? !!s.name : !s.enabled && !s.name && !Object.keys(s.options).length);
 export type ShaderSettings = z.infer<typeof shaderSettingsSchema>;
 
 /** 技术细节只给可展开的诊断区。界面按 code 翻译说明。 */
 export const shaderIssueSchema = z.strictObject({
-  code: z.enum(['missing', 'compute', 'geometry', 'tessellation', 'unsupported', 'load', 'draw', 'timeout', 'options']),
+  code: z.enum(['missing', 'compute', 'geometry', 'tessellation', 'unsupported', 'load', 'draw', 'timeout', 'options', 'native']),
   detail: z.string().max(2048).optional(),
 });
 export type ShaderIssue = z.infer<typeof shaderIssueSchema>;
@@ -61,8 +63,11 @@ export function shaderIssueOf(error: unknown): ShaderIssue | undefined {
   return shaderIssueSchema.safeParse(error.shaderIssue).data;
 }
 
+/** 决定编译出什么程序的两项 */
+export const shaderProgramSchema = z.object({ packId: shaderPackIdSchema, options: shaderOptionsSchema });
+export type ShaderProgram = z.infer<typeof shaderProgramSchema>;
 /** 只有包身份和编译选项决定已经链接的光影程序能否复用。 */
-export function sameShaderProgram(a?: ShaderSettings, b?: ShaderSettings): boolean {
+export function sameShaderProgram(a?: ShaderProgram, b?: ShaderProgram): boolean {
   if (!a || !b) return !a?.packId && !b?.packId;
   return a.packId === b.packId && Object.keys(a.options).length === Object.keys(b.options).length &&
     Object.entries(a.options).every(([name, value]) => b.options[name] === value);

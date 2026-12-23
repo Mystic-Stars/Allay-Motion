@@ -1,5 +1,6 @@
 // 在时间上整条平移图层（docs/animation-editor.md 6.4）：时间轴里拖图层条用。
 // 文档是编辑器看到的那份（时刻都按当前打开的合成算，见 composition-time.ts）。
+import { cloneJson } from './share';
 import { timeShifts } from './resolve';
 import { descendants } from './layers';
 import { isKeyed, MAX_ANIMATION_DURATION, type AnimationDoc, type Layer } from './schema';
@@ -72,7 +73,7 @@ export function shiftLayers(doc: AnimationDoc, targets: readonly string[], dt: n
   const { min, max } = shiftRange(doc, targets, options);
   const by = Math.min(max, Math.max(min, dt));
   if (targets.length === 0 || Math.abs(by) < 1e-9) return null;
-  const next = structuredClone(doc);
+  const next = cloneJson(doc);
   const ids = new Set(targets);
   for (const l of next.layers) {
     if (!ids.has(l.id)) continue;
