@@ -137,6 +137,8 @@ test('T-COVER-8 高质量渲染：没有带灯光的场景时说明原因；有�
       await page.getByTestId('topbar-export').click();
       await dialog.getByTestId('cover-export-render').click();
       await page.getByRole('option', { name: samples }).click();
+      const toggle = dialog.getByTestId('cover-export-transparent');
+      if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
     };
 
     await open('64');
@@ -147,10 +149,18 @@ test('T-COVER-8 高质量渲染：没有带灯光的场景时说明原因；有�
     const scene = (await dispatch(page, 'animAddScene', {})) as string;
     await dispatch(page, 'animAddLayer', { type: 'block', parent: scene });
     await ready(page);
+    // 新建的动画是平行投影：说明要改成透视
+    await open('64');
+    await dialog.getByTestId('cover-export-start').click();
+    await expect(dialog.getByTestId('cover-export-error')).toHaveText(/改成“透视”|to Perspective/, { timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    const { text } = (await dispatch(page, 'animGet')) as { text: string };
+    await dispatch(page, 'animSetText', { text: JSON.stringify({ ...JSON.parse(text), camera: { type: 'perspective', fov: 30 } }) });
+    await ready(page);
     await open('64');
     await dialog.getByTestId('cover-export-start').click();
     await expect(dialog.getByTestId('cover-export-progress')).toBeVisible();
-    await expect(dialog.getByTestId('cover-export-done')).toBeVisible({ timeout: 180_000 });
+    await expect(dialog.getByTestId('cover-export-done')).toBeVisible({ timeout: 90_000 });
     await page.keyboard.press('Escape');
     const traced = await decodePng(new Uint8Array(readFileSync(join(out, 'Traced.png'))), async (z) => new Uint8Array(inflateSync(z)));
     expect([traced.width, traced.height]).toEqual([1280, 720]);
