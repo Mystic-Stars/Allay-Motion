@@ -13,3 +13,4 @@ export * from './camera-path';
 export * from './held-items';
 export * from './structure-input';
 export * from './shader-pack';
+export * from './shader-host';

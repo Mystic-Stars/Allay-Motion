@@ -16,6 +16,7 @@ import {
   sameShaderProgram,
   type ShaderSettings,
   type ShaderPackData,
+  type ShaderProgram,
   type ShaderIssue,
   LoadRequestSchema,
   OpaqueSchema,
@@ -80,6 +81,8 @@ import { waitForWebGL2 } from './webgl-ready';
 export interface HostCallbacks {
   resolveResource(kind: ResourceKind, id: string): Promise<ResourcePayload | null>;
   log(level: 'debug' | 'warn' | 'error', message: string): void;
+  /** 接到独立的 OpenGL 渲染进程，给 WebGL2 画不了的光影包用。没有这个能力的宿主不提供；打不开时抛出原因 */
+  openShaderPort?(program: ShaderProgram): Promise<MessagePort>;
   /** 第 revision 次光影设定第一次真正画出世界物体。revision 是到那时为止收到的 load() 与 setShader() 次数 */
   onShaderDrawn?(revision: number): void;
 }
@@ -90,6 +93,8 @@ export interface InitOptions {
   mode: EngineMode;
   /** 开发构建：update(t) 期间拦截 Math.random、Date.now、performance.now（2.4） */
   strictDeterminism?: boolean;
+  /** 宿主提供 openShaderPort。跨线程的回调是代理，看不出有没有这个方法，所以单独说明 */
+  shaderPort?: boolean;
 }
 
 /** 引擎对外的接口（2.3） */
@@ -97,7 +102,7 @@ export interface EngineApi {
   init(opts: InitOptions, host: HostCallbacks): Promise<void>;
   load(req: LoadRequest): Promise<LoadResult>;
   setParams(params: ParamValues): Promise<LoadResult>;
-  resize(width: number, height: number): void;
+  resize(width: number, height: number): Promise<void>;
   render(t: number, quality?: FrameQuality): Promise<FrameStats>;
   renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer>;
   /** 方块、物品的缩略图（03-assets.md 3.10）；杂务和导出引擎可用 */
@@ -114,9 +119,9 @@ export interface EngineApi {
   /** 在画面上画贴图（paint.ts，docs/model-editor.md 1）；预览专用。这个图层现在用的贴图，没有能画的时是空的 */
   paintSource(layer: string): PaintSource;
   /** 临时换上编辑中的贴图；null 换回原来的 */
-  setPaint(paint: LivePaint | null): void;
+  setPaint(paint: LivePaint | null): Promise<void>;
   /** 画面上的点落在贴图的哪些像素上 */
-  pickPaint(pick: PaintPick): PaintHits;
+  pickPaint(pick: PaintPick): Promise<PaintHits>;
   dispose(): void;
 }
 
@@ -258,6 +263,8 @@ export class Engine implements EngineApi {
   private resources: EngineResources | null = null;
   private readonly times: number[] = [];
   private readonly paint = new PaintSession();
+  /** 正在等独立进程画光影的一帧。期间不能换模板、改尺寸或画别的 */
+  private drawing: Promise<unknown> | null = null;
   /** 收到过几次 load() / setShader()；在入口同步加一，和宿主发出的次数对得上 */
   private shaderCalls = 0;
   /** 已经生效的是第几次；reported 是已经告诉宿主画过的那一次 */
@@ -318,12 +325,14 @@ export class Engine implements EngineApi {
     }
     this.renderer = renderer;
     this.pipeline = new FramePipeline(renderer, Math.max(1, canvas.width), Math.max(1, canvas.height), this.mode !== 'preview');
+    if (host.openShaderPort && opts.shaderPort) this.pipeline.world.openPort = (program) => host.openShaderPort!(program);
   }
 
   async load(req: LoadRequest): Promise<LoadResult> {
     const revision = ++this.shaderCalls;
     const parsed = LoadRequestSchema.parse(req);
     this.requireInit();
+    await this.idle();
     this.resources!.setStamp(parsed.resourceStamp);
     const { module, moduleUrl } =
       this.loaded && this.loaded.code === parsed.code ? { module: this.loaded.module, moduleUrl: this.loaded.moduleUrl } : await importTemplate(parsed.code);
@@ -342,6 +351,7 @@ export class Engine implements EngineApi {
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null): Promise<ShaderIssue | undefined> {
     const revision = ++this.shaderCalls;
     const next = shaderSettingsSchema.parse(settings);
+    await this.idle();
     const loaded = this.loaded;
     if (this.mode !== 'preview' || !loaded || !sameShaderProgram(loaded.shader?.settings, next)) throw new Error('Shader program changed');
     // 缓存的预览帧是按旧的时间、灯光和开关画的
@@ -373,6 +383,7 @@ export class Engine implements EngineApi {
 
   async setParams(params: ParamValues): Promise<LoadResult> {
     const parsed = ParamValuesSchema.parse(params);
+    await this.idle();
     if (!this.loaded) throw new Error('no template loaded');
     this.loaded = { ...this.loaded, params: cleanParams(this.loaded.manifest, parsed, this.loaded.locale) };
     return this.setup(this.active !== null);
@@ -387,14 +398,16 @@ export class Engine implements EngineApi {
     return this.paint.source(this.paintScenes(), layer);
   }
 
-  setPaint(paint: LivePaint | null): void {
+  async setPaint(paint: LivePaint | null): Promise<void> {
     if (this.mode !== 'preview') throw new Error('setPaint() is only for the preview engine');
+    if (this.drawing) await this.idle();
     this.paint.set(this.paintScenes(), LivePaintSchema.nullable().parse(paint));
     this.pipeline!.clearPreviewFrames();
   }
 
-  pickPaint(pick: PaintPick): PaintHits {
+  async pickPaint(pick: PaintPick): Promise<PaintHits> {
     const { layer, t, points } = PaintPickSchema.parse(pick);
+    if (this.drawing) await this.idle();
     const active = this.active;
     if (!active) return points.map(() => []);
     const tc = Math.min(active.duration, Math.max(0, t));
@@ -411,9 +424,10 @@ export class Engine implements EngineApi {
     return parts ? contentBounds(parts) : {};
   }
 
-  resize(width: number, height: number): void {
+  async resize(width: number, height: number): Promise<void> {
     const [w, h] = ResizeSchema.parse([width, height]);
     if (this.mode !== 'preview') throw new Error('resize() is only for the preview engine');
+    if (this.drawing) await this.idle();
     this.renderer!.setSize(w, h, false);
     this.pipeline!.setSize(w, h);
   }
@@ -421,6 +435,7 @@ export class Engine implements EngineApi {
   async render(t: number, quality: FrameQuality = this.active?.motionBlur ? BLUR_PREVIEW : DEFAULT_QUALITY): Promise<FrameStats> {
     const q = FrameQualitySchema.parse(quality);
     if (this.mode !== 'preview') throw new Error('render() is only for the preview engine');
+    if (this.drawing) await this.idle();
     const start = performance.now();
     const active = this.active;
     if (!active) {
@@ -433,10 +448,12 @@ export class Engine implements EngineApi {
     // 只缓存帧步进能到达的时刻，不把拖动中的任意秒数吸到整数帧。
     const frame = tc * loaded.output.fps;
     const cache = loaded.cachePreview && (Math.abs(frame - Math.round(frame)) < 1e-9 || tc === active.duration);
-    const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}` : undefined;
-    const cached = this.pipeline!.renderToCanvas(this.passOptions(active, tc, q), key);
+    const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}/${q.render ?? ''}` : undefined;
+    const pipeline = this.pipeline!;
+    const options = this.passOptions(active, tc, q);
+    const cached = pipeline.world.remoted ? await this.exclusive(() => pipeline.renderToCanvasAsync(options, key)) : pipeline.renderToCanvas(options, key);
     if (!cached) this.reportShader();
-    return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }), shaderIssue: this.pipeline!.world.issue };
+    return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }), shaderIssue: pipeline.world.issue };
   }
 
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer> {
@@ -444,9 +461,10 @@ export class Engine implements EngineApi {
     const o = opaque === undefined ? undefined : OpaqueSchema.parse(opaque);
     if (!Number.isInteger(index) || index < 0) throw new Error('frame index must be a non-negative integer');
     if (this.mode === 'preview') throw new Error('renderFrame() is for export and utility engines');
+    if (this.drawing) await this.idle();
     const active = this.requireActive();
     const t = frameTime(index, this.loaded!.output.fps, active.duration);
-    const pixels = this.pipeline!.renderToPixels(this.passOptions(active, t, q), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    const pixels = await this.pixels(this.passOptions(active, t, q), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
     this.reportShader();
     return pixels.buffer;
   }
@@ -470,13 +488,14 @@ export class Engine implements EngineApi {
     const q = FrameQualitySchema.parse(quality);
     if (others.length > 64 || [probe, ...others].some((i) => !Number.isInteger(i) || i < 0)) throw new Error('frame indices must be non-negative integers (at most 64 others)');
     if (this.mode === 'preview') throw new Error('checkDeterminism() is for export and utility engines');
+    if (this.drawing) await this.idle();
     const active = this.requireActive();
     const fps = this.loaded!.output.fps;
-    const render = (index: number) => this.pipeline!.renderToPixels(this.passOptions(active, frameTime(index, fps, active.duration), q), 'straight', [0, 0, 0]);
+    const render = (index: number) => this.pixels(this.passOptions(active, frameTime(index, fps, active.duration), q), 'straight', [0, 0, 0]);
     // 第一次的结果复制出来：读回缓冲可能被后面的渲染复用
-    const first = new Uint8Array(render(probe));
-    for (const i of others) render(i);
-    const second = render(probe);
+    const first = new Uint8Array(await render(probe));
+    for (const i of others) await render(i);
+    const second = await render(probe);
     let differing = first.length === second.length ? 0 : Math.max(first.length, second.length);
     for (let k = 0; k < Math.min(first.length, second.length); k++) if (first[k] !== second[k]) differing++;
     if (differing === 0) return null;
@@ -497,6 +516,7 @@ export class Engine implements EngineApi {
     const resources = this.resources!;
     resources.setStamp(r.resourceStamp);
     const { scene, camera } = await buildThumbScene(resources, r.kind, r.id, () => undefined);
+    if (this.drawing) await this.idle();
     try {
       const pipeline = this.pipeline!;
       pipeline.setSize(r.size, r.size);
@@ -521,12 +541,33 @@ export class Engine implements EngineApi {
 
   // ---- 内部 ----
 
+  /** 等正在画的帧画完，成败不论 */
+  private async idle(): Promise<void> {
+    while (this.drawing) await this.drawing.catch(() => undefined);
+  }
+
+  private async exclusive<T>(draw: () => Promise<T>): Promise<T> {
+    const drawing = draw();
+    this.drawing = drawing;
+    try {
+      return await drawing;
+    } finally {
+      this.drawing = null;
+    }
+  }
+
+  private async pixels(options: ReturnType<Engine['passOptions']>, mode: 'opaque' | 'straight', background: readonly [number, number, number]): Promise<Uint8Array<ArrayBuffer>> {
+    const pipeline = this.pipeline!;
+    return pipeline.world.remoted ? this.exclusive(() => pipeline.renderToPixelsAsync(options, mode, background)) : pipeline.renderToPixels(options, mode, background);
+  }
+
   private passOptions(active: Active, t: number, q: FrameQuality) {
     const fps = this.loaded!.output.fps;
     return {
       scene: active.scene,
       camera: active.camera(),
       world: this.pipeline!.world,
+      mode: q.render,
       // 关闭时只在中心时刻取样，动画贴图、逐字效果和几何共用同一时刻。
       times: subframeTimes(t, active.motionBlur === false ? 1 : q.subframes, q.shutterAngle, fps, active.duration, this.times),
       update: (tk: number, k: number) => {
@@ -578,7 +619,8 @@ export class Engine implements EngineApi {
     return this.active;
   }
 
-  private disposeActive(reuseWorld = false): void {
+  /** 给了 later 时只换下来，释放留给调用方 */
+  private disposeActive(reuseWorld = false, later?: Active[]): void {
     this.pipeline?.clearPreviewFrames();
     const active = this.active;
     this.active = null;
@@ -587,6 +629,12 @@ export class Engine implements EngineApi {
     active.compositor?.unbind();
     if (reuseWorld) this.pipeline?.world.resetScene();
     else this.pipeline?.world.dispose();
+    if (later) later.push(active);
+    else this.release(active);
+  }
+
+  /** 释放一个已经换下来的模板实例 */
+  private release(active: Active): void {
     try {
       active.instance.dispose?.();
     } catch (error) {
@@ -597,10 +645,23 @@ export class Engine implements EngineApi {
     for (const t of active.owned) t.dispose();
   }
 
+  /**
+   * 只改参数时，旧实例等新实例的着色器编译完再释放：两边的着色器几乎总是一样的，先释放就得全部重新编译。
+   * 合成缓冲和贴图到真正画的时候才上传，那时旧的已经放掉，显存不会翻倍
+   */
   private async setup(paramsOnly = false): Promise<LoadResult> {
     this.requireInit();
+    const old: Active[] = [];
+    this.disposeActive(true, paramsOnly ? old : undefined);
+    try {
+      return await this.build(paramsOnly);
+    } finally {
+      for (const a of old) this.release(a);
+    }
+  }
+
+  private async build(paramsOnly: boolean): Promise<LoadResult> {
     const loaded = this.loaded!;
-    this.disposeActive(true);
 
     const warnings: string[] = [];
     const warn = (message: string) => {

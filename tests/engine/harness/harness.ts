@@ -1,6 +1,6 @@
 // test:engine 的测试页：用应用里同一份 EngineHost（Worker、Comlink、看门狗）驱动引擎，
 // 在页面里算好统计量再交给 Playwright，避免把整帧像素序列化回 Node。
-import { shaderFixture, shaderTemplate } from '../../fixtures/shader-pack';
+import { glowFixture, glowTemplate, shaderFixture, shaderTemplate } from '../../fixtures/shader-pack';
 import builtins from 'virtual:builtin-templates';
 import alphaRects from '../../fixtures/templates/alpha-rects.js?raw';
 import movingRect from '../../fixtures/templates/moving-rect.js?raw';
@@ -332,12 +332,13 @@ void main(){invalid code;}`;
       const unsupported = await host.load({ ...request, shader: bad });
       await host.load(request);
       const off = pixel(await frame(10));
+      // 装载时的试画不包括手持物品，错误留到真正画到的那一刻
       const transient = shaderFixture();
       transient.settings.packId = 'e'.repeat(64);
       const files = transient.data.files;
-      files['shaders.properties'] += '\nblend.gbuffers_water=INVALID ONE';
-      for (const ext of ['fsh', 'vsh']) files[`gbuffers_water.${ext}`] = files[`gbuffers_basic.${ext}`]!;
-      const dynamic = request.code.replace('update(t){', `update(t){ctx.setShaderLayer(plane,t>.55?'water':'terrain','minecraft:example');`);
+      files['shaders.properties'] += '\nblend.gbuffers_hand=INVALID ONE';
+      for (const ext of ['fsh', 'vsh']) files[`gbuffers_hand.${ext}`] = files[`gbuffers_basic.${ext}`]!;
+      const dynamic = request.code.replace('update(t){', `update(t){ctx.setShaderLayer(plane,t>.55?'hand':'terrain','minecraft:example');`);
       const initialLogs = [...logs];
       await host.load({ ...request, code: dynamic, shader: transient });
       const transientExport = await rejectFrame(12);
@@ -393,6 +394,34 @@ void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
       await host.load({ ...request, code: request.code.replace("'terrain'", "'water'"), shader: glass });
       const water = pixel(await frame(10));
       return { fps, ordinaryLight, foreground, forcedAlpha, water, vertexLight, instance, sameThumb, fixed, excluded, disabled, resumed, transientFallback, transientIssue, recovered, invalidExport, transientExport, missingIssue, missingExport, publicSettings, behind, light, warnings, logs: initialLogs, hashes, repeated, pixel: pixel(center), overlay: pixel(center, 78), outside: pixel(center, 0, 0), preview: pixel(p), edges, failed: failed.shaderIssue, unsupported: unsupported.shaderIssue, fallback, off };
+    } finally { preview.dispose(); host.dispose(); }
+  },
+  /** 透明导出时越出轮廓的光、高质量渲染（T-ENG-SHADER-11） */
+  async shaderExport() {
+    const canvas = document.createElement('canvas');
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource });
+    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true });
+    const size = 96, shader = glowFixture();
+    const request = { code: glowTemplate, manifest: fixture(), params: {}, output: { width: size, height: size, fps: 20 }, resourceStamp: FAKE_STAMP, shader };
+    const pixel = (frame: Uint8Array, x: number, y: number) => Array.from(frame.slice((y * size + x) * 4, (y * size + x + 1) * 4));
+    // 方块内部的噪点：红色的标准差
+    const spread = (frame: Uint8Array) => {
+      const values: number[] = [];
+      for (let y = 36; y < 60; y++) for (let x = 36; x < 60; x++) values.push(frame[(y * size + x) * 4]!);
+      const mean = values.reduce((a, b) => a + b) / values.length;
+      return Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length);
+    };
+    const render = (i: number, mode: 'realtime' | 'high', subframes = 1) => host.renderFrame(i, { subframes, shutterAngle: 180, render: mode });
+    try {
+      await host.load(request);
+      const realtime = await render(10, 'realtime'), high = await render(10, 'high');
+      const first = [await sha256(realtime), await sha256(high), await sha256(await render(10, 'high', 4)), await sha256(await render(3, 'high'))];
+      const again = [await sha256(await render(3, 'high')), await sha256(await render(10, 'high', 4)), await sha256(await render(10, 'high')), await sha256(await render(10, 'realtime'))].reverse();
+      await preview.resize(size, size);
+      await preview.load(request);
+      const shown = await preview.readPreview(.5);
+      const at = (frame: Uint8Array) => ({ glow: pixel(frame, 80, 48), empty: pixel(frame, 2, 2), solid: pixel(frame, 48, 48) });
+      return { realtime: at(realtime), high: at(high), preview: at(shown), noise: [spread(realtime), spread(high)], first, again };
     } finally { preview.dispose(); host.dispose(); }
   },
   frameCount,

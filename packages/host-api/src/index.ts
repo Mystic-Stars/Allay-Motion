@@ -134,7 +134,7 @@ export interface CodeViewOptions {
   readOnly?: boolean;
   /** 无障碍名称 */
   label: string;
-  /** 用户改了文本（每次输入都调用；调用方自己防抖） */
+  /** 用户改了文本（每次输入都调用；调用方自己防抖）。输入法组字期间不调用，组完再给完整的文本 */
   onChange?(value: string): void;
   /** 用户按了保存（Ctrl+S） */
   onSave?(value: string): void;
@@ -158,7 +158,7 @@ export interface CodeViewMark {
 }
 
 export interface CodeViewHandle extends Disposable {
-  /** 从外面换文本（不触发 onChange） */
+  /** 从外面换文本（不触发 onChange；光标留在原处） */
   setValue(value: string): void;
   setReadOnly(readOnly: boolean): void;
   setDiagnostics(diagnostics: readonly CodeViewDiagnostic[]): void;

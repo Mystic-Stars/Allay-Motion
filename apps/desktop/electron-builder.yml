@@ -20,6 +20,8 @@ asar: true
 # 独立 Node 需要从普通文件系统启动可选服务的 stdio 桥。
 asarUnpack:
   - out/main/bridges/*.cjs
+  # 光影的 OpenGL 进程用的原生模块，只能从普通文件加载
+  - out/main/koffi.node
 # ffmpeg 和视频库读取元数据用的 ffprobe 来自 pnpm ffmpeg:fetch 的同一构建。
 # 两者按平台随包分发，附 LGPL 许可全文和构建来源（05-export.md 5.6、09-compliance.md 9.9）。
 extraResources:

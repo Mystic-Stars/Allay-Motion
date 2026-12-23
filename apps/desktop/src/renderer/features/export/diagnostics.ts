@@ -11,7 +11,7 @@ export function diagnosticsText(task: ExportTaskSnapshot, appVersion: string, in
     `h264: ${info?.h264?.encoder ?? (info?.h264 ? 'none' : 'not probed')}`,
     `template: ${templateId ?? 'unknown'}`,
     `preset: ${task.preset}`,
-    `output: ${s.width}x${s.height} @ ${s.fps} fps, quality ${s.quality}, shutter ${s.shutterAngle}°${task.preset === 'greenscreen-mp4' ? `, key ${s.key}` : ''}`,
+    `output: ${s.width}x${s.height} @ ${s.fps} fps, quality ${s.quality}, shutter ${s.shutterAngle}°, render ${s.render}${task.preset === 'greenscreen-mp4' ? `, key ${s.key}` : ''}`,
     `frames: ${task.written} / ${task.total}`,
     `status: ${task.status}`,
   ];
