@@ -57,6 +57,7 @@ function save(path: string, text: string): void {
 async function copyBuiltin(page: Page): Promise<{ id: string; version: string }> {
   await page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30_000 });
   await page.getByTestId('project-menu').click();
+  await page.getByTestId('menu-templates').hover();
   // 当前是内置模板：能复制，没有文件夹可开
   await expect(page.getByTestId('menu-open-template-folder')).toHaveAttribute('data-disabled', '');
   await page.getByTestId('menu-copy-builtin').click();
@@ -86,8 +87,10 @@ test('T-DEV-1 入口、类型定义、监视提示；改动模板文件后预览
   // 不打扰的监视提示；现在可以打开文件夹、不能再复制
   await expect(page.getByTestId('dev-watch-status')).toBeVisible();
   await page.getByTestId('project-menu').click();
+  await page.getByTestId('menu-templates').hover();
   await expect(page.getByTestId('menu-open-template-folder')).not.toHaveAttribute('data-disabled', '');
   await expect(page.getByTestId('menu-copy-builtin')).toHaveAttribute('data-disabled', '');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
   // 换成测试用的 manifest 和代码（红色）

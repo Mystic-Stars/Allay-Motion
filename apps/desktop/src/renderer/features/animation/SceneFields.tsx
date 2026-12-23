@@ -3,11 +3,14 @@ import { BooleanField, ColorField, EnumField, ScrubNumberField, StructureField }
 import { Switch } from '@allay/ui/components/switch';
 import { cn } from '@allay/ui/lib/utils';
 import { parseBlockState } from '@allay/assets';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { formatStateProps } from '../../../shared/animation/scene3d';
 import { LIGHT_KINDS, type Layer } from '../../../shared/animation/schema';
+import { readBlockstateJson } from '../../engine-host/structure-client';
+import { useResourceStore } from '../../stores/resourceStore';
+import { blockPropSpec, defaultProps, type PropSpec } from '../structure-editor/states';
 import type { FieldName } from './AnimPropsPanel';
 import { Row } from './InspectorFields';
 
@@ -69,9 +72,34 @@ export function LightFields({ layer, resolved: r, field, bind, set }: { layer: E
   );
 }
 
-/** 方块状态：写成 facing=north, half=top。写法不对时标红，不提交 */
-export function BlockStateRow({ state, set }: { state: Readonly<Record<string, string>> | undefined; set(patch: Record<string, unknown>): void }) {
+/** 这个方块有哪些状态、各能取什么值（从资源栈的方块状态文件读）；还没读到、读不到时为 null */
+function useBlockSpec(block: string): PropSpec | null {
+  const stamp = useResourceStore((s) => s.state?.stamp ?? '');
+  const [spec, setSpec] = useState<{ key: string; spec: PropSpec } | null>(null);
+  const key = `${stamp}|${block}`;
+  useEffect(() => {
+    let alive = true;
+    void readBlockstateJson(block).then(
+      (json) => {
+        const spec = blockPropSpec(block, json);
+        // 没读到文件、应用自带的表里也没有：不知道有没有状态，不说“没有”
+        if (alive && (json || Object.keys(spec).length > 0)) setSpec({ key, spec });
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [block, key]);
+  return spec?.key === key ? spec.spec : null;
+}
+
+/** 方块状态：写成 facing=north, half=top。空着时提示这个方块自己的状态；写法不对时标红，不提交 */
+export function BlockStateRow({ block, state, set }: { block: string; state: Readonly<Record<string, string>> | undefined; set(patch: Record<string, unknown>): void }) {
   const { t } = useTranslation();
+  const spec = useBlockSpec(block);
+  const example = spec && formatStateProps(defaultProps(spec, block.slice(block.indexOf(':') + 1)));
+  const known = spec && Object.entries(spec).map(([k, values]) => `${k}=${values.join(' | ')}`).join('\n');
   const [draft, setDraft] = useState(formatStateProps(state));
   const parsed = draft.trim() === '' ? {} : parseBlockState(`x[${draft}]`)?.props;
   const commit = () => {
@@ -83,10 +111,10 @@ export function BlockStateRow({ state, set }: { state: Readonly<Record<string, s
         value={draft}
         maxLength={500}
         spellCheck={false}
-        placeholder="facing=north"
+        placeholder={example === undefined ? undefined : example || t('anim.scene3d.stateNone')}
         aria-label={t('anim.scene3d.state')}
         aria-invalid={!parsed}
-        title={parsed ? undefined : t('anim.scene3d.stateInvalid')}
+        title={!parsed ? t('anim.scene3d.stateInvalid') : known ? t('anim.scene3d.stateKnown', { list: known }) : undefined}
         data-testid="anim-block-state"
         className={cn('h-control w-full min-w-0 rounded-md bg-control px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring', !parsed && 'text-destructive ring-1 ring-destructive')}
         onChange={(e) => setDraft(e.target.value)}

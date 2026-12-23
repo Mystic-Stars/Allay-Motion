@@ -31,10 +31,12 @@ export interface TestSwitches {
   templatesDir: string | null;
   /** 后台测试时也拦未保存的关闭（缺省不拦：测试随时会关掉应用） */
   closeGuard: boolean;
+  /** 后台测试时也先显示“新建”页（缺省直接进编辑器：大多数测试从编辑器开始） */
+  startPage: boolean;
 }
 
 export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<string, string | undefined>>): TestSwitches {
-  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false };
+  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false };
   const origin = env.ALLAY_E2E_MOJANG_ORIGIN;
   return {
     userDataDir: env.ALLAY_USER_DATA_DIR ? env.ALLAY_USER_DATA_DIR : null,
@@ -53,6 +55,7 @@ export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<strin
     pickFolder: env.ALLAY_E2E_PICK_FOLDER ? env.ALLAY_E2E_PICK_FOLDER : null,
     templatesDir: env.ALLAY_E2E_TEMPLATES_DIR ? env.ALLAY_E2E_TEMPLATES_DIR : null,
     closeGuard: env.ALLAY_E2E_CLOSE_GUARD === '1',
+    startPage: env.ALLAY_E2E_START_PAGE === '1',
   };
 }
 

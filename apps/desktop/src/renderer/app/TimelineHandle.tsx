@@ -1,0 +1,69 @@
+import { useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import { DEFAULT_LAYOUT, TIMELINE_HEIGHT } from '../../shared/settings';
+import { useUiStore } from '../stores/uiStore';
+
+// 动画时间轴上沿的分隔条（docs/06-ui-design.md 6.3）：往上拖变高，高度记进设置。
+// 存的是用户拖到的高度；窗口变矮时只在显示时收小，窗口再变高就回到原来的高度。
+
+/** 顶栏、状态栏和留缝，加上预览至少要留的高度 */
+const RESERVED = 340;
+
+const subscribe = (f: () => void) => {
+  window.addEventListener('resize', f);
+  return () => window.removeEventListener('resize', f);
+};
+const maxHeight = () => Math.max(TIMELINE_HEIGHT.min, Math.min(TIMELINE_HEIGHT.max, window.innerHeight - RESERVED));
+const clamp = (h: number, max: number) => Math.round(Math.min(max, Math.max(TIMELINE_HEIGHT.min, h)));
+
+export function useTimelineHeight(): number {
+  const max = useSyncExternalStore(subscribe, maxHeight);
+  return clamp(useUiStore((s) => s.settings.layout.timeline), max);
+}
+
+export function TimelineHandle({ onDragging }: { onDragging(on: boolean): void }) {
+  const { t } = useTranslation();
+  const height = useTimelineHeight();
+  const set = (h: number) => useUiStore.getState().setTimelineHeight(clamp(h, maxHeight()));
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={t('layout.timelineHandle')}
+      aria-valuemin={TIMELINE_HEIGHT.min}
+      aria-valuemax={maxHeight()}
+      aria-valuenow={height}
+      tabIndex={0}
+      title={t('layout.timelineHandleHint')}
+      data-testid="handle-timeline"
+      className="absolute inset-x-0 -top-gap z-10 h-gap cursor-row-resize touch-none rounded-full transition-colors duration-(--dur-1) hover:bg-control-hi active:bg-primary"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const el = e.currentTarget;
+        const y0 = e.clientY;
+        const h0 = height;
+        el.focus();
+        el.setPointerCapture(e.pointerId);
+        onDragging(true);
+        const move = (ev: PointerEvent) => set(h0 + y0 - ev.clientY);
+        const end = () => {
+          el.removeEventListener('pointermove', move);
+          onDragging(false);
+        };
+        el.addEventListener('pointermove', move);
+        el.addEventListener('lostpointercapture', end, { once: true });
+      }}
+      onDoubleClick={() => set(DEFAULT_LAYOUT.timeline)}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 50 : 10;
+        const next = { ArrowUp: height + step, ArrowDown: height - step, Home: TIMELINE_HEIGHT.min, End: maxHeight() }[e.key];
+        if (next === undefined) return;
+        // 方向键在别处是挪播放头
+        e.preventDefault();
+        e.stopPropagation();
+        set(next);
+      }}
+    />
+  );
+}

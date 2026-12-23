@@ -2,6 +2,7 @@
 // 不依赖 DOM、React、Electron、Node，只用 Worker 里可用的 Web API。
 import * as THREE from 'three';
 import {
+  type ContentBounds,
   FrameQualitySchema,
   shaderSettingsSchema,
   shaderPackDataSchema,
@@ -43,6 +44,7 @@ import {
 import { pickSoundVariant } from '@allay/assets';
 import { createBlockHandle } from './blocks';
 import { bakedBlockObject } from './block-object';
+import { contentBounds } from './content-bounds';
 import { createEntityHandle } from './entity';
 import { createHeadItemObject, createHeldItemObject } from './held-item-object';
 import { createPlayerHandle } from './player-model';
@@ -103,6 +105,8 @@ export interface EngineApi {
    * 一致时返回 null，不一致时返回 determinism 类诊断。杂务和导出引擎可用；像素不出 Worker。
    */
   checkDeterminism(probe: number, others: number[], quality: FrameQuality): Promise<TemplateDiagnostic | null>;
+  /** 模板标出的内容各有多大（TemplateInstance.content）；没装载、模板没提供时是空的 */
+  contentBounds(): ContentBounds;
   dispose(): void;
 }
 
@@ -210,6 +214,7 @@ function validateInstance(value: unknown): Active['instance'] {
   if (cut !== undefined && cut !== null && (typeof cut !== 'number' || !Number.isFinite(cut) || cut < 0 || cut > inst.duration)) {
     throw bad(`instance.cutTime must be within [0, duration], got ${String(cut)}`);
   }
+  if (inst.content !== undefined && typeof inst.content !== 'function') throw bad('instance.content must be a function');
   if (inst.dispose !== undefined && typeof inst.dispose !== 'function') throw bad('instance.dispose must be a function');
   return inst as TemplateInstance;
 }
@@ -366,6 +371,11 @@ export class Engine implements EngineApi {
     if (!this.loaded) throw new Error('no template loaded');
     this.loaded = { ...this.loaded, params: cleanParams(this.loaded.manifest, parsed, this.loaded.locale) };
     return this.setup(this.active !== null);
+  }
+
+  contentBounds(): ContentBounds {
+    const parts = this.active?.instance.content?.();
+    return parts ? contentBounds(parts) : {};
   }
 
   async resize(width: number, height: number): Promise<void> {
