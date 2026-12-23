@@ -13,23 +13,26 @@ import {
   ownGroup,
   prepareItems,
   queryTerms,
-  type GroupLabels,
+  type SearchLabels,
   type LibraryFilter,
 } from '../../apps/desktop/src/renderer/features/gallery/library';
 import type { TemplateEntry } from '../../apps/desktop/src/shared/templates';
 import type { TemplateManifest } from '../../packages/template-sdk/src/index';
 
-const LABELS: GroupLabels = {
-  blocks: ['方块', 'Blocks'],
-  items: ['物品与实体', 'Items & entities'],
-  ui: ['原版界面', 'Game UI'],
-  particles: ['粒子与天气', 'Particles & weather'],
-  text: ['文字与字幕', 'Text & captions'],
-  channel: ['频道包装', 'Channel branding'],
-  shader: ['像素与着色器', 'Pixel & shader'],
-  seasonal: ['节日与主题', 'Seasonal'],
-  dungeons: ['地下城', 'Dungeons'],
-  other: ['其他', 'Other'],
+const LABELS: SearchLabels = {
+  groups: {
+    blocks: ['方块', 'Blocks'],
+    items: ['物品与实体', 'Items & entities'],
+    ui: ['原版界面', 'Game UI'],
+    particles: ['粒子与天气', 'Particles & weather'],
+    text: ['文字与字幕', 'Text & captions'],
+    channel: ['频道包装', 'Channel branding'],
+    shader: ['像素与着色器', 'Pixel & shader'],
+    seasonal: ['节日与主题', 'Seasonal'],
+    dungeons: ['地下城', 'Dungeons'],
+    other: ['其他', 'Other'],
+  },
+  categories: { transition: ['转场', 'Transition'], overlay: ['叠加', 'Overlay'], title: ['标题', 'Title'] },
 };
 
 function entry(id: string, over: Partial<TemplateManifest> & { source?: 'builtin' | 'user'; version?: string } = {}): TemplateEntry {
@@ -116,6 +119,11 @@ describe('T-GAL-3 搜索：两种语言的名称、说明、组名、id、tags �
     expect(found('game ui')).toEqual([toast.id, subtitle.id]);
     expect(found('sound-subtitles')).toEqual([subtitle.id]);
     expect(found('toast')).toEqual([toast.id]);
+  });
+  it('类别名（两种语言）：结果不少于那个类别的模板数', () => {
+    for (const q of ['转场', 'transition']) expect(found(q)).toContain(wipe.id);
+    for (const q of ['叠加', 'overlay']) expect(found(q)).toEqual(expect.arrayContaining([toast.id, subtitle.id]));
+    expect(found('标题')).toEqual([]);
   });
   it('全角字母数字按半角比；几个词都要出现；空白不算', () => {
     expect(queryTerms('  ＢＬＯＣＫ　Ｗipe ')).toEqual(['block', 'wipe']);

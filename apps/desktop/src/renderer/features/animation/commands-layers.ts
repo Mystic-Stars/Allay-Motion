@@ -6,7 +6,9 @@ import i18next from 'i18next';
 import { z } from 'zod';
 import { duplicateLayers, groupLayers, moveLayer, moveLayerRelative, renameLayer, setLayerFlags, setLayerInterval, setParent, ungroup } from '../../../shared/animation/layers';
 import { recordingContext } from './commands-edit';
-import { ALIGNMENTS, alignLayers, splitLayers, trimLayers } from '../../../shared/animation/layer-edit';
+import { toLocalTime } from '../../../shared/animation/composition-time';
+import { ALIGNMENTS, alignLayers, selectedRoots, splitLayers, trimLayers } from '../../../shared/animation/layer-edit';
+import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { easeEval } from './easeEval';
@@ -78,7 +80,7 @@ function editSelection(action: 'from' | 'to' | 'split' | (typeof ALIGNMENTS)[num
     ? splitLayers(cur.doc, ids, t, i18next.t('anim.layers.splitSuffix'), editDuration(cur.doc))
     : action === 'from' || action === 'to'
       ? trimLayers(cur.doc, ids, action, t, editDuration(cur.doc))
-      : alignLayers(cur.doc, ids, action, t, useProjectStore.getState().output, easeEval, { raw: cur.source.animation!.doc, outer: useTransportStore.getState().time }, recordingContext());
+      : alignLayers(cur.doc, ids, action, t, useProjectStore.getState().output, easeEval, { raw: cur.source.animation!.doc, outer: useTransportStore.getState().time, measured: usePreviewStore.getState().contentBounds }, recordingContext());
   if ('error' in result) {
     notify('error', i18next.t(`anim.layerEdit.${result.error}`));
     return false;
@@ -86,6 +88,27 @@ function editSelection(action: 'from' | 'to' | 'split' | (typeof ALIGNMENTS)[num
   if (!replaceDoc(result.doc)) return false;
   if (action === 'split') useAnimationUi.getState().selectLayers(result.ids);
   return true;
+}
+
+/** 选中的图层各自对齐到画面中心，一步撤销；有一层做不到就整次不改 */
+function centerInFrame(): boolean {
+  const cur = currentAnimation();
+  if (!cur) return false;
+  const time = editTime();
+  let doc = cur.doc;
+  let raw = cur.source.animation!.doc;
+  for (const layer of selectedRoots(doc, selectedLayers())) {
+    for (const axis of ['centerX', 'centerY'] as const) {
+      const r = alignLayers(doc, [layer.id], axis, time, useProjectStore.getState().output, easeEval, { raw, outer: useTransportStore.getState().time, measured: usePreviewStore.getState().contentBounds }, recordingContext());
+      if ('error' in r) {
+        notify('error', i18next.t(`anim.layerEdit.${r.error}`));
+        return false;
+      }
+      doc = r.doc;
+      raw = toLocalTime(doc, raw, useAnimationUi.getState().inside);
+    }
+  }
+  return doc !== cur.doc && replaceDoc(doc);
 }
 
 function selectedComposition() {
@@ -141,6 +164,15 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ alignment: z.enum(ALIGNMENTS) }),
     output: z.boolean(),
     run: ({ alignment }) => editSelection(alignment),
+  }),
+  defineCommand({
+    id: 'animCenterInFrame',
+    titleKey: 'anim.layerEdit.center',
+    category: 'edit',
+    effect: 'write',
+    enabled: hasLayers,
+    output: z.boolean(),
+    run: centerInFrame,
   }),
   defineCommand({
     id: 'animSetLayerFlags',
