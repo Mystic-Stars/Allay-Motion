@@ -1181,6 +1181,39 @@
           "optional": true,
           "signature": "loop?: 'once' | 'loop' | 'hold';",
           "doc": "不写时照文件里的设置：once 播完回到静止姿势，hold 停在最后，loop 循环"
+        },
+        {
+          "name": "bones",
+          "kind": "property",
+          "optional": true,
+          "signature": "bones?: Readonly<Record<string, ModelBonePose>>;",
+          "doc": "按骨骼名加在动作（没有动作时是静止姿势）上的姿势；重名的骨骼一起动"
+        }
+      ]
+    },
+    "ModelBonePose": {
+      "doc": "一块骨骼的增量，方向和 handle.object 一致：+x 右、+y 上、+z 是模型的正面",
+      "members": [
+        {
+          "name": "position",
+          "kind": "property",
+          "optional": true,
+          "signature": "position?: readonly [number, number, number];",
+          "doc": "模型像素（16 个是 1 格）"
+        },
+        {
+          "name": "rotation",
+          "kind": "property",
+          "optional": true,
+          "signature": "rotation?: readonly [number, number, number];",
+          "doc": "度，绕骨骼自己的轴心"
+        },
+        {
+          "name": "scale",
+          "kind": "property",
+          "optional": true,
+          "signature": "scale?: number;",
+          "doc": ""
         }
       ]
     },

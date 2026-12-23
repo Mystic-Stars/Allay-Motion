@@ -91,10 +91,15 @@ export async function createModelHandle(resources: EngineResources, id: string, 
       const g = bones[i]!;
       const p = pose?.get(i);
       const r = over && p ? [0, 0, 0] : b.rotation;
-      g.position.set(b.origin[0] + (p?.position[0] ?? 0), b.origin[1] + (p?.position[1] ?? 0), b.origin[2] + (p?.position[2] ?? 0));
-      g.rotation.set(rad(r[0]! + (p?.rotation[0] ?? 0)), rad(r[1]! + (p?.rotation[1] ?? 0)), rad(r[2]! + (p?.rotation[2] ?? 0)), 'ZYX');
+      const add = play.bones && Object.hasOwn(play.bones, b.name) ? play.bones[b.name] : undefined;
+      // 增量按 object 的方向给，文件的坐标绕竖轴差半圈：x、z 反号
+      const [mx, my, mz] = add?.position ?? [0, 0, 0];
+      const [ax, ay, az] = add?.rotation ?? [0, 0, 0];
+      const k = add?.scale ?? 1;
+      g.position.set(b.origin[0] + (p?.position[0] ?? 0) - mx, b.origin[1] + (p?.position[1] ?? 0) + my, b.origin[2] + (p?.position[2] ?? 0) - mz);
+      g.rotation.set(rad(r[0]! + (p?.rotation[0] ?? 0) - ax), rad(r[1]! + (p?.rotation[1] ?? 0) + ay), rad(r[2]! + (p?.rotation[2] ?? 0) - az), 'ZYX');
       // 缩成 0 的骨骼藏起来（矩阵不可逆时法线算不出来）
-      const s = p?.scale ?? [1, 1, 1];
+      const s = (p?.scale ?? [1, 1, 1]).map((n) => n * k);
       g.visible = s[0] !== 0 && s[1] !== 0 && s[2] !== 0;
       g.scale.set(s[0]!, s[1]!, s[2]!);
     });

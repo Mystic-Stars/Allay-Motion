@@ -184,9 +184,11 @@ const LayerBase = {
   path: PathSchema.optional(),
 };
 
-export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'light', 'group', 'adjust', 'null'] as const;
+export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'group', 'adjust', 'null'] as const;
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
-export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'light', 'group', 'null'];
+export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'group', 'null'];
+/** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
+export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
 export const MODEL_LAYER_LOOPS = ['file', 'once', 'loop', 'hold'] as const;
 export const LIGHT_KINDS = ['ambient', 'directional', 'point'] as const;
@@ -419,6 +421,11 @@ export const LayerSchema = z.discriminatedUnion('type', [
     speed: finite.min(0).max(8).default(1),
   }),
   /**
+   * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势
+   * （静止的样子，或模型正在放的动作）上。同一块骨骼可以有几个，依次叠加。模型里没有这个名字的骨骼时不起作用
+   */
+  z.strictObject({ ...LayerBase, type: z.literal('bone'), bone: z.string().max(256).default('') }),
+  /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
    * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止。颜色 color（有 colorTo 时按 colorMix 过渡），亮度是属性 intensity
    */
@@ -606,8 +613,14 @@ export const AnimationDocShape = z
     if (doc.cutTime !== null && duration !== null && doc.cutTime > duration) ctx.addIssue({ code: 'custom', path: ['cutTime'], message: 'cutTime must not exceed duration' });
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
-      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
+      if (l.type === 'bone') {
+        if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
+        if (l.path) ctx.addIssue({ code: 'custom', path: ['layers', i, 'path'], message: 'a bone cannot follow a path' });
+        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
+        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${BONE_PROPS.join(', ')}` });
+      }
       if (l.repeat?.blocks && l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat', 'blocks'], message: 'only block layers can use a block list' });
     });
     const seen = new Set<string>();
@@ -620,6 +633,7 @@ export const AnimationDocShape = z
     doc.layers.forEach((l, i) => {
       if (l.parent === undefined) return;
       if (doc.layers.some((p) => p.id === l.parent && p.type === 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'an adjustment layer cannot be a parent' });
+      if (doc.layers.some((p) => p.id === l.parent && p.type === 'bone')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a bone cannot be a parent' });
       if (!parentOf.has(l.parent)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: `unknown parent layer "${l.parent}"` });
       else if (l.parent === l.id) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a layer cannot be its own parent' });
       else {
@@ -636,7 +650,7 @@ export const AnimationDocShape = z
     // 与引擎共用舞台大小的缓冲。每个离屏组或参与遮罩的图层各占一份，共用源只算一次。
     const byId = new Map(doc.layers.map((l) => [l.id, l]));
     const aim = (doc.camera.type === 'perspective' ? doc.camera : doc.camera.saved)?.motion?.target;
-    if (aim && (!byId.has(aim) || byId.get(aim)?.type === 'adjust')) {
+    if (aim && (!byId.has(aim) || byId.get(aim)?.type === 'adjust' || byId.get(aim)?.type === 'bone')) {
       const path = doc.camera.type === 'ortho' ? ['camera', 'saved', 'motion', 'target'] : ['camera', 'motion', 'target'];
       ctx.addIssue({ code: 'custom', path, message: 'invalid camera target' });
     }
@@ -690,7 +704,7 @@ export const AnimationDocShape = z
       if (look && !(l.type === 'group' && l.scene3d)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look'], message: 'look needs a 3D scene' });
       // 关掉画面处理时关键帧留着，所以组上没有 look 也合法，只是不起作用
       if (l.type !== 'group' && LOOK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${LOOK_PROPS.join(', ')} belong on a 3D scene` });
-      if (look?.focus?.target && (byId.get(look.focus.target)?.type ?? 'adjust') === 'adjust') ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'focus', 'target'], message: 'invalid focus target' });
+      if (look?.focus?.target && ['adjust', 'bone'].includes(byId.get(look.focus.target)?.type ?? 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'focus', 'target'], message: 'invalid focus target' });
       if (look?.fog && look.fog.far <= look.fog.near) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'fog', 'far'], message: 'fog.far must be greater than fog.near' });
       if (l.type !== 'light' && LIGHT_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'intensity and colorMix require a light' });
       if (l.type === 'light') {
@@ -724,7 +738,7 @@ export const AnimationDocShape = z
       if (!l.matte) return;
       const src = byId.get(l.matte.source);
       const path = ['layers', i, 'matte', 'source'];
-      if (!src || l.type === 'null' || src.type === 'null' || l.type === 'group' || src.type === 'group' || l.type === 'adjust' || src.type === 'adjust' || l.type === 'light' || src.type === 'light' || container(l.id) !== container(src.id)) {
+      if (!src || l.type === 'null' || src.type === 'null' || l.type === 'group' || src.type === 'group' || l.type === 'adjust' || src.type === 'adjust' || l.type === 'light' || src.type === 'light' || l.type === 'bone' || src.type === 'bone' || container(l.id) !== container(src.id)) {
         ctx.addIssue({ code: 'custom', path, message: 'matte needs a drawing layer in the same composition' });
         return;
       }

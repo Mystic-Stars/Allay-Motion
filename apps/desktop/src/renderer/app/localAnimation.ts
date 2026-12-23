@@ -151,7 +151,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
  * 存的时候要等主进程，等完再按修订号写入：这期间用户改过就是 conflict，动画不动
  */
 async function buildModel(owner: Access, project: Project, action: Extract<AnimationAction, { name: 'create_model' | 'update_model' }>): Promise<AnimationResult> {
-  const { revision, palette, boxes } = action.args;
+  const { revision, palette, boxes, bones } = action.args;
   if (revision !== project.revision) return { error: 'conflict', revision: project.revision };
   if (saving) return pending(owner);
   if (exportTaskActive()) return { error: 'busy' };
@@ -169,10 +169,10 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
     if (usePaintSession.getState().session?.layer === id) return { error: 'busy' };
     name = layer.name;
   }
-  const built = modelFromSpec({ boxes, ...(palette && { palette }) });
+  const built = modelFromSpec({ boxes, ...(palette && { palette }), ...(bones && { bones }) });
   if ('issues' in built) return rejected(built.issues);
   const { sheet } = built;
-  const file = writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height)));
+  const file = writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height)), built.bones);
   const before = (await window.allay.models?.list())?.map((m) => m.id) ?? [];
   const saved = await window.allay.models?.save(name, new TextEncoder().encode(file));
   if (!saved || !('ok' in saved) || !saved.ok) return { error: access === owner ? 'failed' : 'inactive' };

@@ -121,7 +121,7 @@ function SelectOverlay() {
   const startDrag = (e: ReactPointerEvent, kind: 'move' | 'scale' | 'rotate', id: string) => {
     const cur = currentAnimation();
     const f = frameOf(id);
-    if (!cur || !f || cur.doc.layers[f.index]?.type === 'adjust') return;
+    if (!cur || !f || ['adjust', 'bone'].includes(cur.doc.layers[f.index]?.type ?? '')) return;
     const base = cur.doc;
     const aim = base.camera.type === 'perspective' && base.camera.motion?.target;
     const tracked = aim && (aim === id || descendants(base, id).includes(aim));
@@ -276,7 +276,7 @@ function SelectOverlay() {
     const dir = ARROWS[e.key];
     if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
     const cur = currentAnimation();
-    const roots = cur && selectedRoots(cur.doc, selected).filter((l) => l.type !== 'adjust' && frameOf(l.id));
+    const roots = cur && selectedRoots(cur.doc, selected).filter((l) => l.type !== 'adjust' && l.type !== 'bone' && frameOf(l.id));
     // 什么都没选：交给全局快捷键（左右是逐帧走）
     if (!cur || !roots?.length) return;
     e.preventDefault();
