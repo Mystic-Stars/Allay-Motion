@@ -321,7 +321,7 @@ export interface AllayApi {
     rename(id: string, name: string): Promise<UserSkinInfo | null>;
     onChanged(callback: (ids: [string]) => void): () => void;
   };
-  /** 桌面版提供模型库（docs/model-editor.md 4）；官网没有 */
+  /** 桌面版提供模型库（docs/model-editor.md）；官网没有 */
   models?: {
     import(): Promise<ImportModelResult>;
     /** 用另一份文件换掉内容，ID 不变 */

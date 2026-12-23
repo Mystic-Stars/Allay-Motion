@@ -1,4 +1,4 @@
-// 模型库（docs/model-editor.md 4）：主进程、preload、渲染进程共用的样子
+// 模型库（docs/model-editor.md）：主进程、preload、渲染进程共用的样子
 import { MAX_MODEL_BYTES, MODEL_ISSUES, MODEL_LIMITS, MODEL_LOOPS } from '@allay/assets';
 import { z } from 'zod';
 

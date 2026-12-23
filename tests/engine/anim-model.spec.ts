@@ -1,4 +1,4 @@
-// “模型”图层在真的引擎里画出来（docs/model-editor.md 9，T-MDL-7 至 T-MDL-10）：.bbmodel → 载荷 → 生成的模板 → 引擎 Worker。
+// “模型”图层在真的引擎里画出来（docs/model-editor.md，T-MDL-7 至 T-MDL-10）：.bbmodel → 载荷 → 生成的模板 → 引擎 Worker。
 // 模型由 tests/unit/helpers/bbmodel-fixtures.ts 用脚本生成。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

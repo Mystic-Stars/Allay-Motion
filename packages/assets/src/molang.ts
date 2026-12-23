@@ -1,4 +1,4 @@
-// Molang 数值表达式的受限求值（docs/model-editor.md 3.4）：模型动作的关键帧里能写表达式。
+// Molang 数值表达式的受限求值（docs/model-editor.md）：模型动作的关键帧里能写表达式。
 // 自己解析成语法树再求值，不用 eval / Function。只认数字、运算符、math.* 和动画时间；没有变量、赋值、循环。
 // 结果只由动画时间决定：随机函数、游戏里的状态（query.*、variable.*）都不支持，按 0 算并记进 unsupported。
 

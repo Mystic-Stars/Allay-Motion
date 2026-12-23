@@ -1,4 +1,4 @@
-// T-MDL-11：导入 .bbmodel、选动作、换文件后预览跟着变（docs/model-editor.md 9）。模型用脚本生成。
+// T-MDL-11：导入 .bbmodel、选动作、换文件后预览跟着变（docs/model-editor.md）。模型用脚本生成。
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';

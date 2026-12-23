@@ -300,7 +300,7 @@ export class EngineResources {
   private readonly structures = new Map<string, Promise<LoadedStructure | null>>();
   private readonly plans: PlanCache = new Map();
 
-  /** 用户的模型（docs/model-editor.md 5），随 stamp 清空；没有、载荷不合法时为 null（不合法的记日志） */
+  /** 用户的模型（docs/model-editor.md），随 stamp 清空；没有、载荷不合法时为 null（不合法的记日志） */
   private readonly models = new Map<string, Promise<LoadedModel | null>>();
   model(id: string): Promise<LoadedModel | null> {
     let p = this.models.get(id);

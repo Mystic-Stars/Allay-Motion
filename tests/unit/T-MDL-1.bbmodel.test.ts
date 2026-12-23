@@ -1,4 +1,4 @@
-// .bbmodel 的读取、Molang 和动作求值（docs/model-editor.md 9，T-MDL-1 至 T-MDL-4）
+// .bbmodel 的读取、Molang 和动作求值（docs/model-editor.md，T-MDL-1 至 T-MDL-4）
 import { describe, expect, it } from 'vitest';
 import { compileMolang, createModelAnimator, ModelDataSchema, ModelFileError, MODEL_LIMITS, MolangError, parseBbmodel, rotateZyx, type ModelData } from '../../packages/assets/src/index';
 import { REFERENCE, referenceModel, robotModel, type BbFile } from './helpers/bbmodel-fixtures';

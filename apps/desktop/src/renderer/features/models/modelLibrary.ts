@@ -1,4 +1,4 @@
-// 模型库（主进程的 models IPC，docs/model-editor.md 4）在渲染进程里的一份：列表、导入、换内容
+// 模型库（主进程的 models IPC，docs/model-editor.md）在渲染进程里的一份：列表、导入、换内容
 import i18next from 'i18next';
 import { create } from 'zustand';
 import type { ImportModelResult, UserModelInfo } from '../../../shared/models';

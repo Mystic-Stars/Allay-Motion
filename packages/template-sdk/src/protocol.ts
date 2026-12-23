@@ -293,7 +293,7 @@ export type ItemModelPayload = z.infer<typeof ItemModelPayloadSchema>;
 export const BlockModelPayloadSchema = z.strictObject({ kind: z.literal('block-model'), data: z.unknown() });
 export type BlockModelPayload = z.infer<typeof BlockModelPayloadSchema>;
 
-/** 用户的模型（docs/model-editor.md 5）：.bbmodel 归一后的 ModelData 和解好的贴图。引擎用 @allay/assets 的 ModelDataSchema 再校验 */
+/** 用户的模型（docs/model-editor.md）：.bbmodel 归一后的 ModelData 和解好的贴图。引擎用 @allay/assets 的 ModelDataSchema 再校验 */
 export const ModelPayloadSchema = z.strictObject({ kind: z.literal('model'), data: z.unknown(), images: z.array(z.strictObject(RgbaImageShape).refine(rgbaLengthOk, RGBA_LENGTH_MESSAGE)).max(64) });
 export type ModelPayload = z.infer<typeof ModelPayloadSchema>;
 
