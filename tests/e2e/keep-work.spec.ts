@@ -78,6 +78,29 @@ test('T-ARC-9 有改动时关窗口：取消留下；不保存就退出，不留
   expect(existsSync(currentCopy(dir))).toBe(false);
 });
 
+test('T-ARC-9 改了参数再换模板：关窗口仍会问，恢复文件留着换掉的那份', async () => {
+  const { app, page } = await launch();
+  const other = (await page.evaluate(() => window.__allayTest!.templates())).find((t) => t.id !== 'allay.builtin.block-wipe')!;
+  await edit(page, 20);
+  await page.evaluate(([id, v]) => window.__allayTest!.selectTemplate(id!, v!), [other.id, other.version]);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  await expect.poll(() => existsSync(currentCopy(dir))).toBe(true);
+  expect(readFileSync(currentCopy(dir), 'utf8')).toContain('allay.builtin.block-wipe');
+  await closeWindow(app);
+  await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+  await expect(page.getByTestId('confirm-save')).toHaveCount(0);
+  await page.getByTestId('confirm-cancel').click();
+  // 照提示撤销，改动回来了
+  await page.evaluate(() => window.__allayTest!.dispatch('undo'));
+  await expect.poll(() => cols(page)).toBe(20);
+  await closeWindow(app);
+  await expect(page.getByTestId('confirm-save')).toBeVisible();
+  const gone = exited(app);
+  await page.getByTestId('confirm-discard').click();
+  await gone;
+  expect(existsSync(currentCopy(dir))).toBe(false);
+});
+
 test('T-ARC-9 选保存：保存对话框里取消、写不进去都不关；存好了才关', async () => {
   const { app, page } = await launch();
   const target = join(dir, 'kept.allay');

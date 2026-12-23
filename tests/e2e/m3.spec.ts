@@ -184,6 +184,8 @@ test('T-TPL-7 派生模板：覆盖默认值、隐藏参数、引用自带图片
   await ready(page);
   const p = await page.evaluate(() => window.__allayTest!.project());
   expect(p.ref).toEqual({ id: 'user.e2e.logo', version: '1.0.0' });
+  // T-GAL-14 装好之后自动播（系统设了减少动效时停在封面那一帧）
+  await expect.poll(() => page.evaluate(() => { const s = window.__allayTest!.transport(); return s.playing || s.time > 0; })).toBe(true);
   expect(p.hidden).toEqual(['size']);
   expect(p.paramDefaults).toEqual({ logo: 'asset:logo.png', size: 10 });
   expect(p.params).toEqual({ logo: 'asset:logo.png', size: 10 });
