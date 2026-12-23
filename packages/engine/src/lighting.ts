@@ -81,7 +81,8 @@ export function litKindOf(material: Material): LitKind | undefined {
   return registry.get(material);
 }
 
-function surfaceOf(material: Material): Vector2 {
+/** x 不透明度，y 自发光（setSurface 设的） */
+export function surfaceOf(material: Material): Vector2 {
   let s = surfaces.get(material);
   if (!s) surfaces.set(material, (s = new Vector2(1, 0)));
   return s;
@@ -116,6 +117,8 @@ export function setSurface(object: Object3D, surface: CompositionSurface): void 
 
 /** 一遍：weight 是这一遍的权重；阈值 = base + quad × 格号（0–3）+ fine × 点阵（0–1）；turn 是格号转几格 */
 export interface FadePass { weight: number; base: number; quad: number; fine: number; turn: number }
+/** 只能画一遍、又要各种不透明度都对的时候：2 × 2 套 4 × 4 的点阵，不靠子帧 */
+const ONCE: FadePass = Object.freeze({ weight: 1, base: 0, quad: 0.25, fine: 0.25, turn: 0 });
 const SOLID: readonly FadePass[] = Object.freeze([Object.freeze({ weight: 1, base: 0.5, quad: 0, fine: 0, turn: 0 })]);
 
 /** 子帧少的时候，同一个子帧最多画几遍 */
@@ -172,7 +175,7 @@ export function sceneOpacities(scene: Object3D, max: number): number[] | null {
 
 const VARYING = 'varying highp vec3 vLitPos;\n';
 
-/** uLitMode：0 不在带灯光的合成里（和原来一样），1 没有灯（保留烘好的明暗），2 有灯，3 正在画阴影贴图 */
+/** uLitMode：0 不在带灯光的合成里（和原来一样），1 没有灯（保留烘好的明暗），2 有灯，3 正在画阴影贴图，4 光影接管、只取覆盖率和深度（见 LightRig.depthOnly） */
 const FRAGMENT_COMMON = /* glsl */ `
 uniform highp int uLitMode;
 uniform vec2 uLitSurface;
@@ -182,9 +185,9 @@ void litDither(float k) {
   if (k >= 1.0) return;
   ivec2 c = ivec2(gl_FragCoord.xy);
   // 阴影贴图：4 × 4 点阵，取影子时正好平均 4 × 4 格
-  ivec2 p = (uLitMode == 3 ? c : c >> 1) % 4;
+  ivec2 p = (uLitMode >= 3 ? c : c >> 1) % 4;
   float t = (LIT_BAYER[p.y * 4 + p.x] + 0.5) / 16.0;
-  if (uLitMode != 3) {
+  if (uLitMode < 3) {
     int q = ((c.x & 1) * 2) ^ ((c.y & 1) * 3);
     t = uLitCut.x + uLitCut.y * float((q + int(uLitCut.w)) & 3) + uLitCut.z * t;
   }
@@ -424,12 +427,13 @@ export class LightRig {
         if (blocks) f = swap(f, STRUCTURE_FADE_LINE, STRUCTURE_FADE_LINE.replace('k < 1.0', 'uLitMode == 0 && k < 1.0'));
         f = swap(f, '#include <common>', `#include <common>\n${head}`);
         // 整体不透明度改由抖动表现：alphaTest 只看贴图自己的 alpha，不混合，前后遮挡与画的顺序无关
-        f = swap(f, 'vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, uLitMode == 0 ? opacity : 1.0 );');
-        if (instanced) f = swap(f, 'diffuseColor.a *= vInstanceOpacity;', 'if (uLitMode == 0) diffuseColor.a *= vInstanceOpacity;');
+        f = swap(f, 'vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, uLitMode == 0 || uLitMode == 4 ? opacity : 1.0 );');
+        if (instanced) f = swap(f, 'diffuseColor.a *= vInstanceOpacity;', 'if (uLitMode == 0 || uLitMode == 4) diffuseColor.a *= vInstanceOpacity;');
         f = swap(
           f,
           '#include <alphahash_fragment>',
-          `if (uLitMode != 0) litDither(opacity * uLitSurface.x${instanced ? ' * vInstanceOpacity' : ''}${blocks ? ' * vBlockOpacity * uStructOpacity' : ''} * (uLitMode == 3 ? diffuseColor.a : 1.0));\n#include <alphahash_fragment>`,
+          `if (uLitMode == 4) litDither(uLitSurface.x${blocks ? ' * vBlockOpacity * uStructOpacity' : ''});
+else if (uLitMode != 0) litDither(opacity * uLitSurface.x${instanced ? ' * vInstanceOpacity' : ''}${blocks ? ' * vBlockOpacity * uStructOpacity' : ''} * (uLitMode == 3 ? diffuseColor.a : 1.0));\n#include <alphahash_fragment>`,
         );
         if (lit) {
           v = swap(v, '#include <common>', `#include <common>\n${VARYING}${kind.luminance ? 'attribute float luminance;\nvarying float vLitLuminance;\n' : ''}`);
@@ -504,6 +508,21 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
   /** 半透明的东西这一遍按什么阈值取舍 */
   setFade(p: FadePass): void {
     (this.uniforms.uLitCut!.value as Vector4).set(p.base, p.quad, p.fine, p.turn);
+  }
+
+  /**
+   * 光影接管这个合成：它先用普通材质画一遍世界里的东西，取覆盖率和深度，颜色随后盖掉。两边对不透明度的做法要一样，
+   * 覆盖率、深度才和颜色对得上：setSurface 的不透明度按光影程序里的点阵（shaders/programs.ts 的 am_bayer）丢片元，材质和逐实例的照常混合。
+   * 画完返回的函数在画光影不管的东西（overlay）之前调用，换回平常的灯
+   */
+  depthOnly(): () => void {
+    const mode = this.uniforms.uLitMode!;
+    const before = mode.value as number;
+    mode.value = 4;
+    return () => {
+      mode.value = before;
+      this.setFade(ONCE);
+    };
   }
 
   /** 第 i 盏点光源第 face 个面（+X −X +Y −Y +Z −Z）的阴影相机 */

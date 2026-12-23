@@ -27,6 +27,16 @@ import { payloadBuffers } from './payload-buffers';
 import { analyzeTemplateCode } from '../../shared/template-code';
 
 export const WATCHDOG_MS = { load: 10_000, previewFrame: 5_000, exportFrame: 30_000 } as const;
+/**
+ * 开着光影时各项时限至少这么长。cold：装载要编译几十个程序，第一次画到某种几何时驱动还会再编译一次，慢的显卡要几十秒；
+ * warm：引擎报告光影确实画出过方块以后，留够换场景时新增的几何再编译的时间，模板写出死循环时仍能较快发现
+ */
+export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as const;
+/**
+ * 初始化的时限。所有引擎共用一个显卡进程：另一个引擎正在编译光影时，新引擎建 WebGL 上下文要排在它后面。
+ * 这一步不运行模板代码，不会遇到死循环，所以给足时间
+ */
+export const INIT_WATCHDOG_MS = 90_000;
 export type WatchdogTimeouts = { [K in keyof typeof WATCHDOG_MS]: number };
 
 /** 模板在时限内没有返回：Worker 已被终止 */
@@ -73,6 +83,9 @@ export class EngineHost {
   private readonly port: MessagePort;
   private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader'>>;
   private timeouts: WatchdogTimeouts;
+  private shaded: keyof typeof SHADER_WATCHDOG_MS = 'off';
+  /** 发出过几次 load / setShader。引擎报告的次数对不上，就是更早的设定画的 */
+  private shaderRevision = 0;
   private deadError: EngineUnresponsiveError | EngineCrashedError | null = null;
   private released = false;
   private rejectDeath!: (error: Error) => void;
@@ -108,12 +121,15 @@ export class EngineHost {
         return payload ? Comlink.transfer(payload, payloadBuffers(payload)) : null;
       },
       log: (level, message) => opts.log?.(level, String(message).slice(0, 2000)),
+      onShaderDrawn: (revision) => {
+        if (host.shaded === 'cold' && revision === host.shaderRevision) host.shaded = 'warm';
+      },
     };
     const canvas = opts.mode === 'preview' ? opts.canvas?.transferControlToOffscreen() : undefined;
     if (opts.mode === 'preview' && !canvas) throw new Error('preview engine needs a canvas');
     const init = { canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true };
     try {
-      await host.call('init', host.timeouts.load, () => host.api.init(Comlink.transfer(init, canvas ? [canvas] : []), Comlink.proxy(callbacks)));
+      await host.call('init', Math.max(host.timeouts.load, INIT_WATCHDOG_MS), () => host.api.init(Comlink.transfer(init, canvas ? [canvas] : []), Comlink.proxy(callbacks)));
     } catch (error) {
       host.dispose();
       throw error;
@@ -123,6 +139,11 @@ export class EngineHost {
 
   get dead(): boolean {
     return this.deadError !== null;
+  }
+
+  /** 这一刻发起的调用给多长时间 */
+  private limit(kind: keyof WatchdogTimeouts): number {
+    return Math.max(this.timeouts[kind], SHADER_WATCHDOG_MS[this.shaded]);
   }
 
   /** 改看门狗时限，之后发起的调用生效（端到端测试在软件渲染下放宽用；产品不调用） */
@@ -136,43 +157,47 @@ export class EngineHost {
    */
   async load(req: LoadRequest): Promise<LoadResult> {
     const rules = await analyzeTemplateCode(req.code);
-    const result = LoadResultSchema.parse(await this.call('load', this.timeouts.load, () => this.api.load(req)));
+    this.shaded = req.shader?.settings.enabled && req.shader.data ? 'cold' : 'off';
+    this.shaderRevision++;
+    const result = LoadResultSchema.parse(await this.call('load', this.limit('load'), () => this.api.load(req)));
     return { ...result, diagnostics: rules };
   }
 
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null) {
-    return shaderIssueSchema.optional().parse(await this.call('setShader', this.timeouts.load, () => this.api.setShader(settings, data)));
+    this.shaded = settings.enabled ? 'cold' : 'off';
+    this.shaderRevision++;
+    return shaderIssueSchema.optional().parse(await this.call('setShader', this.limit('load'), () => this.api.setShader(settings, data)));
   }
 
   async setParams(params: ParamValues): Promise<LoadResult> {
-    return LoadResultSchema.parse(await this.call('setParams', this.timeouts.load, () => this.api.setParams(params)));
+    return LoadResultSchema.parse(await this.call('setParams', this.limit('load'), () => this.api.setParams(params)));
   }
 
   async resize(width: number, height: number): Promise<void> {
-    await this.call('resize', this.timeouts.previewFrame, () => this.api.resize(width, height));
+    await this.call('resize', this.limit('previewFrame'), () => this.api.resize(width, height));
   }
 
   async render(t: number, quality?: FrameQuality): Promise<FrameStats> {
-    return FrameStatsSchema.parse(await this.call('render', this.timeouts.previewFrame, () => this.api.render(t, quality)));
+    return FrameStatsSchema.parse(await this.call('render', this.limit('previewFrame'), () => this.api.render(t, quality)));
   }
 
   /** 导出一帧：直通 alpha 的 RGBA8，第一行是顶部 */
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<Uint8Array<ArrayBuffer>> {
-    const buf = await this.call('renderFrame', this.timeouts.exportFrame, () => this.api.renderFrame(index, quality, opaque));
+    const buf = await this.call('renderFrame', this.limit('exportFrame'), () => this.api.renderFrame(index, quality, opaque));
     if (!(buf instanceof ArrayBuffer)) throw new EngineCrashedError('renderFrame returned no pixels');
     return new Uint8Array(buf);
   }
 
   /** 方块、物品的缩略图（杂务或导出引擎） */
   async renderThumbnail(req: ThumbRequest): Promise<ImageBitmap> {
-    const bitmap = await this.call('renderThumbnail', this.timeouts.exportFrame, () => this.api.renderThumbnail(req));
+    const bitmap = await this.call('renderThumbnail', this.limit('exportFrame'), () => this.api.renderThumbnail(req));
     if (!(bitmap instanceof ImageBitmap)) throw new EngineCrashedError('renderThumbnail returned no image');
     return bitmap;
   }
 
   /** 诊断与测试用：画一帧预览并读回画布像素（预乘 alpha） */
   async readPreview(t: number): Promise<Uint8Array<ArrayBuffer>> {
-    const buf = await this.call('readPreview', this.timeouts.previewFrame, () => this.api.readPreview(t));
+    const buf = await this.call('readPreview', this.limit('previewFrame'), () => this.api.readPreview(t));
     if (!(buf instanceof ArrayBuffer)) throw new EngineCrashedError('readPreview returned no pixels');
     return new Uint8Array(buf);
   }
@@ -182,7 +207,7 @@ export class EngineHost {
    * 杂务或导出引擎；时限按每帧的导出时限累计。
    */
   async checkDeterminism(probe: number, others: number[], quality: FrameQuality): Promise<TemplateDiagnostic | null> {
-    const budget = this.timeouts.exportFrame * (others.length + 2);
+    const budget = this.limit('exportFrame') * (others.length + 2);
     const result: unknown = await this.call('checkDeterminism', budget, async (): Promise<unknown> => this.api.checkDeterminism(probe, others, quality));
     return result === null ? null : TemplateDiagnosticSchema.parse(result);
   }

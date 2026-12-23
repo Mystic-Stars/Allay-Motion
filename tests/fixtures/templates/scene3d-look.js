@@ -122,6 +122,36 @@ export default {
       c.setLook({ tone: 'clip', sky: { top: 0x4050a0, horizon: 0x4050a0, sunGlow: 1, ...(has('off') ? {} : { glowColor: 0xffc060, glowSize: 0.5 }) } });
       return still();
     }
+    // 交给光影画：近处一块方块（half 时半透明），后面一面墙只占左边大半，右边是空的；open 时没有墙
+    if (name === 'pack') {
+      const cube = await ctx.resources.block('test:cube_b', { shading: false });
+      const batch = has('fade') ? cube.instanced(1) : null;
+      batch?.setMatrix(0, new ctx.THREE.Matrix4());
+      batch?.setOpacity(0, 0.5);
+      const near = batch ? batch.object : cube.single();
+      const wall = (await ctx.resources.block('test:cube_a', { shading: false })).single();
+      at(near, 0, 0, 0, 400);
+      at(wall, -900, 0, -3000, 1);
+      wall.scale.set(5000, 6000, 100);
+      c.scene.add(near);
+      if (!has('open')) c.scene.add(wall);
+      if (has('half')) c.setSurface(near, { opacity: 0.5 });
+      c.setCamera(lens(40, 0, 0, 1500, 0, 0, 0));
+      c.setLighting({ ambient: [{ intensity: 0.3 }], directional: [{ direction: [0.3, -0.5, -1], intensity: 1, castShadow: true, shadowDistance: 6000 }], point: [{ position: [0, 300, 300], range: 900, intensity: 1, castShadow: true }] });
+      const sky = { top: 0x2040a0, horizon: 0xe08040, ground: 0x203010, ...(has('sun') ? { sunSize: 20, sunGlow: 2, glowColor: 0xff0000 } : {}) };
+      return still((t) =>
+        c.setLook({
+          ...(has('sky') ? { sky } : {}),
+          ...(has('own') ? { fog: { amount: 1, color: 0x8060c0, near: 100, far: 2000 }, occlusion: { strength: 4, radius: 300 }, edge: { strength: 8, width: 20 }, shine: 4 } : {}),
+          ...(has('focus') ? { focus: { distance: 1300, aperture: 96 } } : {}),
+          ...(has('bloom') ? { bloom: { strength: 2, threshold: 0.1, radius: 0.8 } } : {}),
+          ...(has('motes') ? { time: t, motes: { brightness: 2, count: 300, size: 6, spread: 2000, drift: [60, 20, 0] } } : {}),
+          ...(has('warm') ? { warmth: 1 } : {}),
+          ...(has('vignette') ? { vignette: 1 } : {}),
+          exposure: has('dark') ? -1 : 0,
+        }),
+      );
+    }
     // 附魔光效：亮处和暗处各一件
     if (name === 'glint') {
       const item = async (enchanted, x) => {

@@ -74,7 +74,7 @@ describe('T-ENG-SHADER-3 GLSL 转译', () => {
     expect(out).toContain('#define AM_MODEL_VIEW (modelViewMatrix * instanceMatrix)');
     expect(f).toContain('am_ModelViewMatrix = AM_MODEL_VIEW;');
     expect(f).toContain('am_ModelViewProjectionMatrix = am_ProjectionMatrix * am_ModelViewMatrix;');
-    expect(f).toContain('gl_Position = (am_ModelViewProjectionMatrix * vec4(position, 1.0));');
+    expect(f).toContain('gl_Position = (am_ModelViewProjectionMatrix * vec4(am_position(), 1.0));');
     expect(out).toContain('const mat4 am_TextureMatrix[8]');
     expect(out).toContain('out vec4 am_FrontColor;');
     expect(f).toMatch(/void am_main\(\)/);
@@ -98,7 +98,7 @@ describe('T-ENG-SHADER-3 GLSL 转译', () => {
     expect(f).toContain('pow(c.r, 2.0)');
     expect(f).toContain('float k = 1.0;');
     expect(f).toContain('k += 2.0;');
-    expect(f).toContain('vec4(am_u_normal * 0.5 + 0.5, 1)');
+    expect(f).toContain('vec4(am_u_normal * 0.5 + 0.5, 1.0)');
     // DRAWBUFFERS 注释不必留在转译结果里（由调用方从预处理结果里读）
     expect(out).not.toContain('DRAWBUFFERS');
   });
@@ -138,7 +138,7 @@ void main() {
     expect(out).not.toMatch(/uniform mat[34] (modelViewMatrix|projectionMatrix|normalMatrix);.*\n.*uniform mat4 modelViewMatrix;/);
     expect(out.match(/uniform mat4 modelViewMatrix;/g)).toHaveLength(1);
     expect(f).toContain('am_ModelViewMatrix * vec4(am_a_vaPosition + chunkOffset, 1.0)');
-    expect(f).toContain('am_a_vaPosition = vec3((vec4(position, 1.0)).xyz);');
+    expect(f).toContain('am_a_vaPosition = vec3((vec4(am_position(), 1.0)).xyz);');
     expect(f).toContain('am_a_vaUV2 = ivec2((vec4(amLight, 0.0, 1.0)).xy);');
     expect(out).toContain('uniform vec3 chunkOffset;');
     expect(out).toContain('uniform vec3 am_cameraPosition;');
