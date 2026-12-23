@@ -7,6 +7,7 @@ import { useNoticeStore } from '../../stores/noticeStore';
 import { clearHistory, useProjectStore } from '../../stores/projectStore';
 import { useTemplateStore } from '../../stores/templateStore';
 import { DEFAULT_TEMPLATE_ID, readTemplate } from '../../templates/catalog';
+import { pickTemplate } from './pick';
 import { trialRun, type TrialResult } from './trial';
 
 /** 选一个已安装的模板：参数取默认值（text 按界面语言取一次） */
@@ -76,7 +77,7 @@ function report(t: TFunction, outcome: InstallOutcome): void {
 
 async function afterInstall(t: TFunction, outcome: InstallOutcome, locale: string): Promise<InstallOutcome> {
   report(t, outcome);
-  if (outcome.kind === 'installed' && !outcome.entry.baseMissing) await selectTemplate(outcome.entry.id, outcome.entry.version, locale);
+  if (outcome.kind === 'installed' && !outcome.entry.baseMissing) await pickTemplate(outcome.entry.id, outcome.entry.version, locale);
   return outcome;
 }
 

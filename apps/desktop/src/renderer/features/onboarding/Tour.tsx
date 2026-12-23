@@ -30,6 +30,7 @@ const q = (sel: string) => document.querySelector(sel);
 
 export const TOUR_STEPS: readonly TourStep[] = [
   { id: 'welcome', clip: 'dance' },
+  { id: 'twoWays', targets: () => [[q('[data-testid="topbar-new"]')]] },
   { id: 'templates', targets: () => [[q('[data-testid="gallery"]')]], prepare: () => useUiStore.setState({ leftTab: 'templates' }) },
   {
     id: 'templateVsPreset',

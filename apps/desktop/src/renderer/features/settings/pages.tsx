@@ -1,5 +1,6 @@
 import { Allay } from '@allay/mascot';
 import { Button } from '@allay/ui/components/button';
+import { Switch } from '@allay/ui/components/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { ICON } from '@allay/ui/lib/icons';
 import { ArrowClockwise, Compass, FolderSimple, MapTrifold, Trash, Warning, X } from '@phosphor-icons/react';
@@ -24,6 +25,7 @@ import { GUIDELINES_URL, ISSUES_URL, ThirdPartyList } from './ThirdPartyList';
 export function GeneralPage() {
   const { t } = useTranslation();
   const language = useUiStore((s) => s.settings.language);
+  const startInEditor = useUiStore((s) => s.settings.startInEditor);
   return (
     <div className="flex flex-col">
       <SettingsPageHeader title={t('settings.pages.general')} description={t('settings.descriptions.general')} />
@@ -41,6 +43,9 @@ export function GeneralPage() {
               ))}
             </SelectContent>
           </Select>
+        </SettingsRow>
+        <SettingsRow label={t('settings.startInEditor')} hint={t('settings.startInEditorHint')} htmlFor="settings-start-in-editor">
+          <Switch id="settings-start-in-editor" checked={startInEditor} onCheckedChange={(v) => useUiStore.getState().update({ startInEditor: v })} data-testid="settings-start-in-editor" />
         </SettingsRow>
       </SettingsSection>
       <SettingsSection title={t('settings.onboarding.title')}>

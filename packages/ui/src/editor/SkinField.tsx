@@ -1,10 +1,11 @@
 import type { SkinValue } from '@allay/template-sdk';
-import { Plus, User } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { Plus, SlidersHorizontal } from '@phosphor-icons/react';
+import { useRef, useState } from 'react';
 import { ToggleGroupItem } from '../components/ui/misc';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '../components/ui/select';
 import { ICON } from '../lib/icons';
 import { useEditor } from './context';
+import { SkinFace, SkinLibraryDialog } from './SkinLibrary';
 
 // SkinField（skin 参数，docs/04-templates.md 4.4）：皮肤下拉（原版默认的粗手臂、细手臂，皮肤库里导入的皮肤，以及“导入皮肤…”），
 // 左边是所选皮肤的脸（宿主从皮肤图里取，没有时是占位图标）；选了皮肤库里的皮肤时下面多一个“粗手臂 / 细手臂”的开关。
@@ -18,32 +19,15 @@ export interface SkinFieldProps {
 }
 
 const IMPORT = '__import__';
+const MANAGE = '__manage__';
 const keyOf = (v: SkinValue): string => (v.source === 'default' ? `default:${v.model}` : `user:${v.id}`);
-
-/** 所选皮肤的脸（宿主给的 blob: URL）；取不到时为 null。按“来源 + ID + 手臂”取，同一个皮肤换了对象不重取 */
-function useFace(value: SkinValue): string | null {
-  const editor = useEditor();
-  const face = editor.skins?.face;
-  const [url, setUrl] = useState<{ key: string; url: string | null } | null>(null);
-  const key = `${value.source}|${value.source === 'user' ? value.id : ''}|${value.model}`;
-  useEffect(() => {
-    if (!face) return;
-    const [source, id, model] = key.split('|') as [string, string, 'wide' | 'slim'];
-    const v: SkinValue = source === 'user' ? { source: 'user', id, model } : { source: 'default', model };
-    let alive = true;
-    void face(v).then((u) => alive && setUrl({ key, url: u }));
-    return () => {
-      alive = false;
-    };
-  }, [key, face, editor.resourceStamp]);
-  return url?.key === key ? url.url : null;
-}
 
 export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   const editor = useEditor();
   const library = editor.skins?.library ?? [];
   const importSkin = editor.skins?.importSkin;
-  const face = useFace(value);
+  const canManage = library.length > 0 && !!editor.skins?.removeSkin;
+  const [managing, setManaging] = useState(false);
   const current = keyOf(value);
   // 导入是异步的：等待期间用户可能切了手臂，导入完成时用最新的选择
   const model = useRef(value.model);
@@ -63,12 +47,14 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-testid={testId}>
       <div className="flex min-w-0 items-center gap-1.5">
-        <div className="flex size-control shrink-0 items-center justify-center overflow-hidden rounded-md bg-well" aria-hidden="true">
-          {face ? <img src={face} alt="" draggable={false} className="size-5 [image-rendering:pixelated]" data-testid={testId ? `${testId}-face` : undefined} /> : <User size={ICON.md} className="text-fg-subtle" />}
-        </div>
+        <SkinFace value={value} testId={testId ? `${testId}-face` : undefined} />
         <Select
           value={current}
           onValueChange={(v) => {
+            if (v === MANAGE) {
+              setManaging(true);
+              return;
+            }
             if (v === IMPORT) {
               void importSkin?.().then((id) => {
                 if (id) onChange({ source: 'user', id, model: model.current });
@@ -119,6 +105,14 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
                 </span>
               </SelectItem>
             )}
+            {canManage && (
+              <SelectItem value={MANAGE} data-testid={testId ? `${testId}-manage` : undefined}>
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal size={ICON.sm} />
+                  {editor.t('skin.manage')}
+                </span>
+              </SelectItem>
+            )}
           </SelectContent>
         </Select>
       </div>
@@ -138,6 +132,7 @@ export function SkinField({ value, onChange, label, testId }: SkinFieldProps) {
           </ToggleGroupItem>
         ))}
       </div>
+      {canManage && <SkinLibraryDialog open={managing} onOpenChange={setManaging} />}
       {!known && <p className="text-xs text-fg-subtle">{editor.t('skin.missingHint')}</p>}
     </div>
   );

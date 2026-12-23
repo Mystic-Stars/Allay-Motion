@@ -14,9 +14,9 @@ export const EXPORT_ERROR_KEYS: Record<ExportErrorCode, string> = {
   'template-unresponsive': 'export.errors.templateUnresponsive',
 };
 
-/** 字节数的显示：MB 一位小数，超过 1 GB 用 GB */
-export function formatBytes(bytes: number): string {
+/** 估算的大小：10 MB 以上取整，估算不装作精确 */
+export function formatEstimate(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
-  return `${Math.max(0.1, bytes / 1e6).toFixed(1)} MB`;
+  const mb = Math.max(0.1, bytes / 1e6);
+  return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`;
 }

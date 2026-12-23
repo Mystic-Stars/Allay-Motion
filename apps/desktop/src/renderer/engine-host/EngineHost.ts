@@ -2,7 +2,9 @@
 // 看门狗：load 10 秒，预览单帧 5 秒，导出单帧 30 秒。超时就 terminate()，交给调用方重建 Worker。
 import type { Engine, EngineApi, HostCallbacks, TraceProgress } from '@allay/engine';
 import {
+  ContentBoundsSchema,
   FrameStatsSchema,
+  type ContentBounds,
   shaderIssueSchema,
   type ShaderSettings,
   type ShaderPackData,
@@ -179,6 +181,11 @@ export class EngineHost {
 
   async setParams(params: ParamValues): Promise<LoadResult> {
     return LoadResultSchema.parse(await this.call('setParams', this.limit('load'), () => this.api.setParams(params)));
+  }
+
+  /** 模板标出的内容各有多大 */
+  async contentBounds(): Promise<ContentBounds> {
+    return ContentBoundsSchema.parse(await this.call('contentBounds', this.limit('previewFrame'), () => this.api.contentBounds()));
   }
 
   async resize(width: number, height: number): Promise<void> {
