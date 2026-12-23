@@ -813,6 +813,7 @@ export function AnimTimeline() {
                             selected={all}
                             label={t('anim.timeline.keyAt', { t: format(kt) })}
                             dim
+                            onBar={isSelLayer}
                             data={{ 'key-layer': layer.id, 'key-t': String(kt) }}
                             onPointerDown={layer.locked ? undefined : (e) => dragKeys(refs, e.shiftKey || e.ctrlKey || e.metaKey)(e)}
                           />
