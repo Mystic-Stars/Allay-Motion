@@ -31,6 +31,7 @@ import {
   Stack,
   CaretDoubleLeft,
   CaretDoubleRight,
+  SquaresFour,
 } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
@@ -39,6 +40,7 @@ import { redo, undo, useProjectStore } from '../../stores/projectStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
+import { openStartPage } from '../start/open';
 import { newProject, openProject, saveProject } from '../project/actions';
 import { openStructureEditor } from '../structure-editor/store';
 
@@ -49,7 +51,7 @@ export function focusTemplateSearch(): void {
   const panel = document.querySelector<HTMLElement>('[data-testid="panel-left"]');
   if (panel && panel.getBoundingClientRect().width < 1) layout.toggleLeft();
   // 搜索框平时收起：切到“模板”页并展开它
-  useUiStore.setState({ leftTab: 'templates', searchOpen: true });
+  useUiStore.setState({ leftTab: 'templates', searchOpen: true, startPage: null });
   requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('gallery-search')?.focus()));
 }
 
@@ -132,8 +134,10 @@ export const CORE_COMMANDS: AnyCommand[] = [
   },
   { id: 'undo', titleKey: key('undo'), shortcut: 'Ctrl+Z', category: 'edit', icon: ArrowUUpLeft, effect: 'write', run: undo, enabled: () => useProjectStore.temporal.getState().pastStates.length > 0 },
   { id: 'redo', titleKey: key('redo'), shortcut: 'Ctrl+Shift+Z', category: 'edit', icon: ArrowUUpRight, effect: 'write', run: redo, enabled: () => useProjectStore.temporal.getState().futureStates.length > 0 },
+  // “新建”页（6.17）只是选做哪一种，点了具体的卡片才换工程
+  { id: 'newPage', titleKey: key('newPage'), shortcut: 'Ctrl+N', category: 'file', icon: FilePlus, effect: 'read', run: openStartPage },
   // 新建、打开会替换当前工程（有未保存的改动时先确认），算不可撤销
-  { id: 'newProject', titleKey: key('newProject'), shortcut: 'Ctrl+N', category: 'file', icon: FilePlus, effect: 'destructive', run: () => void newProject() },
+  { id: 'newProject', titleKey: key('newProject'), category: 'file', icon: SquaresFour, effect: 'destructive', run: () => void newProject() },
   { id: 'openProject', titleKey: key('openProject'), shortcut: 'Ctrl+O', category: 'file', icon: FolderOpen, effect: 'destructive', run: () => void openProject() },
   { id: 'saveProject', titleKey: key('saveProject'), shortcut: 'Ctrl+S', category: 'file', icon: FloppyDisk, effect: 'write', run: () => void saveProject() },
   { id: 'saveProjectAs', titleKey: key('saveProjectAs'), shortcut: 'Ctrl+Shift+S', category: 'file', icon: FloppyDiskBack, effect: 'write', run: () => void saveProject(true) },

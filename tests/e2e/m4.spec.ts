@@ -609,6 +609,7 @@ test('T-UI-1 模板动态模糊开关改变运动帧，工程重新打开后保�
     await expect(page.getByTestId('project-name')).toHaveText('blur');
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ template: { id }, params: { motionBlur: false } });
     await page.keyboard.press('Control+KeyN');
+    await page.getByTestId('start-template').click();
     await expect.poll(async () => (await params(page)).motionBlur).not.toBe(false);
     await page.keyboard.press('Control+KeyO');
     await expect.poll(async () => (await params(page)).motionBlur).toBe(false);
@@ -639,7 +640,11 @@ test('工程：保存（Ctrl+S）、新建（Ctrl+N）、打开（Ctrl+O）往�
     await expect(page.getByTestId('project-name')).toHaveText('demo');
     await expect(page.getByTestId('project-dirty')).toHaveCount(0);
 
+    // Ctrl+N 打开“新建”页，工程不动；挑模板才换
     await page.keyboard.press('Control+KeyN');
+    await expect(page.getByTestId('start-page')).toBeVisible();
+    expect((await params(page)).cols).toBe(20);
+    await page.getByTestId('start-template').click();
     await expect.poll(async () => (await params(page)).cols).toBe(12);
     await page.keyboard.press('Control+KeyO');
     await expect.poll(async () => (await params(page)).cols).toBe(20);
@@ -648,6 +653,8 @@ test('工程：保存（Ctrl+S）、新建（Ctrl+N）、打开（Ctrl+O）往�
     // 新建时有未保存的改动：先问一句
     await page.evaluate(() => window.__allayTest!.setParams({ cols: 30 }));
     await page.keyboard.press('Control+KeyN');
+    await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+    await page.getByTestId('start-template').click();
     await expect(page.getByTestId('confirm-dialog')).toBeVisible();
     await page.getByTestId('confirm-discard').click();
     await expect.poll(async () => (await params(page)).cols).toBe(12);

@@ -8,16 +8,17 @@ import {
   DropdownMenuItemIcon,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@allay/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@allay/ui/components/tooltip';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
-import { ArrowUUpLeft, ArrowUUpRight, CaretDown, Export, FrameCorners, GearSix } from '@phosphor-icons/react';
+import { ArrowUUpLeft, ArrowUUpRight, CaretDown, Export, FrameCorners, GearSix, Plus } from '@phosphor-icons/react';
 import { Fragment } from 'react';
 import { useStore } from 'zustand';
 import { useTranslation } from 'react-i18next';
 import { EXPORT_PRESETS } from '../../shared/export';
+import { projectKind } from '../../shared/project';
+import { KIND_ICONS } from '../features/project/kinds';
 import { ExportFormatItems } from '../features/export/ExportFormatMenu';
 import { shortcutLabel, useShortcutFor } from '../features/commands/shortcutState';
 import { ResourceButton } from '../features/resources/ResourceButton';
@@ -26,12 +27,14 @@ import { ShaderButton } from '../features/shaders/ShaderButton';
 import { usePreviewStore } from '../stores/previewStore';
 import { hasUnsavedWork } from '../features/project/unsaved';
 import { redo, undo, useProjectStore } from '../stores/projectStore';
-import { useUiStore } from '../stores/uiStore';
-import { commandEnabled, trigger, useMenuGroups, useRegistry, type MenuId, type MenuItemDef } from './registry';
+import { startPageVisible, useUiStore } from '../stores/uiStore';
+import { RegistryMenuItem } from './MenuItem';
+import { trigger, useMenuGroups, type MenuId } from './registry';
 
 // 顶栏（6.4）：一条 44 px，直接坐在底色上（不是面板）。
 // 左：悦灵头像和字标；菜单“文件 / 编辑 / 视图 / 帮助”（条目来自界面注册表，见 registry.ts、core.tsx）。
-// 正中：工程名和“已修改”。右：素材状态（点开是资源栈弹层）、撤销、重做、设置、“导出”分体按钮
+// 菜单后面的“+”打开“新建”页（6.17）；那一页开着时只留菜单、素材和设置，不显示盖在下面的工程的名字和操作。
+// 正中：工程种类的图标、工程名和“已修改”。右：素材状态（点开是资源栈弹层）、撤销、重做、设置、“导出”分体按钮
 // （主体打开导出对话框，右侧小段列出导出格式，选中后带着这个格式打开对话框）。
 // 空白处是窗口拖动区；所有可交互元素标 no-drag。最右留出系统窗口按钮的位置。
 
@@ -41,24 +44,6 @@ const MENUS: { id: MenuId; titleKey: string; testId?: string }[] = [
   { id: 'view', titleKey: 'menu.view' },
   { id: 'help', titleKey: 'menu.help' },
 ];
-
-/** 一个菜单项：指向命令的（标题、快捷键、可用条件取自命令，执行经 dispatch），或者自带组件的 */
-function RegistryMenuItem({ item }: { item: MenuItemDef }) {
-  const { t } = useTranslation();
-  const command = useRegistry((s) => (item.command ? s.commands[item.command] : undefined));
-  // 可用条件依赖撤销历史等状态：订阅一下，让菜单打开时是最新的
-  useStore(useProjectStore.temporal, (s) => s.pastStates.length + s.futureStates.length);
-  const shortcut = useShortcutFor(item.command ?? '');
-  if (item.component) return <item.component icon={item.icon} />;
-  if (!command) return null;
-  return (
-    <DropdownMenuItem onClick={() => trigger(command.id, item.input)} data-testid={item.testId} disabled={!commandEnabled(command)}>
-      <DropdownMenuItemIcon icon={item.icon ?? command.icon} />
-      <span className="min-w-0 flex-1 truncate">{t(item.titleKey ?? command.titleKey)}</span>
-      {shortcut && item.input === undefined && <DropdownMenuShortcut>{shortcutLabel(shortcut)}</DropdownMenuShortcut>}
-    </DropdownMenuItem>
-  );
-}
 
 /** 顶栏的一个菜单：条目全部来自注册表（核心功能和可选模块一样经 registerMenuItem 挂上来） */
 function RegistryMenu({ id, titleKey, testId }: { id: MenuId; titleKey: string; testId?: string }) {
@@ -136,6 +121,9 @@ export function TopBar() {
   const { t } = useTranslation();
   const name = useProjectStore((s) => s.name);
   const dirty = useProjectStore(hasUnsavedWork);
+  const kind = useProjectStore((s) => projectKind({ animation: s.template?.animation?.doc }));
+  const KindIcon = KIND_ICONS[kind];
+  const start = useUiStore(startPageVisible);
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   return (
@@ -155,15 +143,25 @@ export function TopBar() {
             <RegistryMenu key={m.id} id={m.id} titleKey={m.titleKey} testId={m.testId} />
           ))}
         </nav>
+        {!start && (
+          <IconButton label={t('project.newPage')} command="newPage" onClick={() => trigger('newPage')} data-testid="topbar-new">
+            <Plus size={ICON.md} />
+          </IconButton>
+        )}
         <div data-testid="drag-region" className="h-full min-w-4 flex-1" />
       </div>
 
       {/* 正中：工程名与“已修改”（不接收指针，不挡拖动区） */}
       <div className="pointer-events-none flex h-full min-w-0 items-center justify-center gap-2 px-2">
-        <span className="max-w-[30vw] min-w-0 truncate font-medium" data-testid="project-name">
-          {name ?? t('project.untitled')}
-        </span>
-        {dirty && (
+        {!start && (
+          <>
+            <KindIcon size={ICON.sm} className="shrink-0 text-fg-subtle" role="img" aria-label={t(`project.kinds.${kind}`)} data-testid="project-kind" data-kind={kind} />
+            <span className="max-w-[30vw] min-w-0 truncate font-medium" data-testid="project-name">
+              {name ?? t('project.untitled')}
+            </span>
+          </>
+        )}
+        {dirty && !start && (
           <span className="shrink-0 whitespace-nowrap text-fg-subtle" data-testid="project-dirty" title={t('project.unsavedMark')}>
             {t('project.modified')}
           </span>
@@ -175,17 +173,21 @@ export function TopBar() {
         style={{ paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 6px)' }}
       >
         <ResourceButton />
-        <ShaderButton />
-        <IconButton label={t('topbar.undo')} command="undo" disabled={!canUndo} onClick={undo} data-testid="topbar-undo">
-          <ArrowUUpLeft size={ICON.md} />
-        </IconButton>
-        <IconButton label={t('topbar.redo')} command="redo" disabled={!canRedo} onClick={redo} data-testid="topbar-redo">
-          <ArrowUUpRight size={ICON.md} />
-        </IconButton>
+        {!start && (
+          <>
+            <ShaderButton />
+            <IconButton label={t('topbar.undo')} command="undo" disabled={!canUndo} onClick={undo} data-testid="topbar-undo">
+              <ArrowUUpLeft size={ICON.md} />
+            </IconButton>
+            <IconButton label={t('topbar.redo')} command="redo" disabled={!canRedo} onClick={redo} data-testid="topbar-redo">
+              <ArrowUUpRight size={ICON.md} />
+            </IconButton>
+          </>
+        )}
         <IconButton label={t('topbar.settings')} command="settings" onClick={() => useUiStore.getState().openDialog('settings', 'general')} data-testid="topbar-settings">
           <GearSix size={ICON.md} weight={ICON_WEIGHT.normal} />
         </IconButton>
-        <ExportButton />
+        {!start && <ExportButton />}
       </div>
     </header>
   );

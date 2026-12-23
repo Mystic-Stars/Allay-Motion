@@ -3,6 +3,7 @@
 // React 只提供放画布的容器。
 // 模板开发模式的热重载（H9）也在这里：trySwap 在备用 Worker（新的画布）里试载、试渲当前帧，成功才换上去。
 import { loadShader, readShader } from '../../engine-host/shaders';
+import type { AnimationDoc } from '../../../shared/animation/schema';
 import type { LoadResult, ParamValues, ShaderSettings } from '@allay/template-sdk';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError, type EngineHostOptions, type WatchdogTimeouts } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
@@ -41,6 +42,8 @@ export class PreviewEngine {
   private loadingRevision = -1;
   /** 已装载、正在装载时用的 resourceStamp：资源栈变了要重新装载（引擎据此清空贴图缓存） */
   private loadedStamp = '';
+  /** 上一次量内容大小时的内容 */
+  private measured: { host: EngineHost; key: string } | null = null;
   private loadingStamp = '';
   /** 已装载的模板与输出的版本（projectStore.structureRevision）：没变时改参数走 setParams，不重新装载代码 */
   private loadedStructure = -1;
@@ -443,7 +446,20 @@ export class PreviewEngine {
       usePreviewStore.getState().setAudioCues(result.audioCues);
       usePreviewStore.getState().setStatus({ kind: 'ready', warnings: result.warnings });
     }
+    if (result && template.animation) void this.measureContent(host, template.animation.doc, stamp);
     this.requestRender(useTransportStore.getState().time);
+  }
+
+  /** 文字、结构的内容变了才重新量；拖动位置这类改动不量 */
+  private async measureContent(host: EngineHost, doc: AnimationDoc, stamp: string): Promise<void> {
+    const layers = doc.layers.flatMap(({ props: _props, ...l }) => (l.type === 'text' || l.type === 'structure' ? [l] : []));
+    const key = JSON.stringify([stamp, doc.params, layers]);
+    if (this.measured?.host === host && this.measured.key === key) return;
+    const mine = (this.measured = { host, key });
+    const contentBounds = layers.length > 0 ? await host.contentBounds().catch(() => null) : {};
+    if (this.measured !== mine) return;
+    if (contentBounds) usePreviewStore.setState({ contentBounds });
+    else this.measured = null;
   }
 
   private handleError(error: unknown): void {

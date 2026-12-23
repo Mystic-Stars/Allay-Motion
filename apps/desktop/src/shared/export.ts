@@ -231,20 +231,21 @@ export function sanitizeFileName(name: string): string {
 }
 
 /**
- * 每像素每帧的字节数，来自 5.9 的实测（1920×1080、方块风格的合成画面）：
- * ProRes 4444 约 107 MB / 120 帧，PNG 序列约 5 MB，VP9 约 2 MB；H.264 按 1080p60 约 20 Mbps 折算。
- * 实际体积取决于画面内容，界面上写“约”。
+ * 每像素每帧的字节数，[少, 多]。同一种格式的大小随画面差很多（空的地方多不多、颗粒细不细），给一个数总是差几倍，所以给区间。
+ * 数字是在 1920×1080、60 fps、标准画质下导出内置模板量的（docs/05-export.md 5.9）
  */
-const BYTES_PER_PIXEL: Record<ExportPreset, number> = {
-  prores4444: 107e6 / (120 * 1920 * 1080),
-  'png-sequence': 5e6 / (120 * 1920 * 1080),
-  'webm-vp9': 2e6 / (120 * 1920 * 1080),
-  'greenscreen-mp4': 20e6 / 8 / 60 / (1920 * 1080),
+const BYTES_PER_PIXEL: Record<ExportPreset, readonly [number, number]> = {
+  prores4444: [0.025, 1.4],
+  'png-sequence': [0.005, 0.4],
+  'webm-vp9': [0.0001, 0.08],
+  'greenscreen-mp4': [0.0001, 0.08],
 };
 
-/** 估算的文件大小（字节） */
-export function estimateBytes(preset: ExportPreset, width: number, height: number, frames: number): number {
-  return Math.round(BYTES_PER_PIXEL[preset] * width * height * frames);
+/** 估算的文件大小区间（字节） */
+export function estimateBytes(preset: ExportPreset, width: number, height: number, frames: number): { min: number; max: number } {
+  const [min, max] = BYTES_PER_PIXEL[preset];
+  const pixels = width * height * frames;
+  return { min: Math.round(min * pixels), max: Math.round(max * pixels) };
 }
 
 /** 剪辑点的时间码 分:秒:帧 */
