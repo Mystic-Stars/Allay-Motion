@@ -1,6 +1,6 @@
 // 宿主一侧的引擎封装（docs/02-engine.md 2.3）：创建 Worker、Comlink 调用、看门狗、资源回调。
 // 看门狗：load 10 秒，预览单帧 5 秒，导出单帧 30 秒。超时就 terminate()，交给调用方重建 Worker。
-import type { Engine, EngineApi, HostCallbacks } from '@allay/engine';
+import type { Engine, EngineApi, HostCallbacks, TraceProgress } from '@allay/engine';
 import {
   FrameStatsSchema,
   shaderIssueSchema,
@@ -22,6 +22,7 @@ import {
   type ThumbRequest,
 } from '@allay/template-sdk';
 import * as Comlink from 'comlink';
+import { z } from 'zod';
 import { createEngineWorker } from './create-worker';
 import { payloadBuffers } from './payload-buffers';
 import { analyzeTemplateCode } from '../../shared/template-code';
@@ -37,6 +38,13 @@ export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as cons
  * 这一步不运行模板代码，不会遇到死循环，所以给足时间
  */
 export const INIT_WATCHDOG_MS = 90_000;
+/** 高质量渲染多久没有进展就算卡死。一帧要几十秒到几分钟，按上次报进度算；编译着色器那一段最长 */
+export const TRACE_STALL_MS = 180_000;
+const TracedFrameSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), pixels: z.instanceof(ArrayBuffer) }),
+  z.object({ ok: z.literal(false), reason: z.enum(['no-gpu', 'no-scene', 'shader', 'camera', 'out-of-memory', 'device-lost']), message: z.string().max(4000) }),
+]);
+export type TracedPixels = { ok: true; pixels: Uint8Array<ArrayBuffer> } | Extract<z.infer<typeof TracedFrameSchema>, { ok: false }>;
 export type WatchdogTimeouts = { [K in keyof typeof WATCHDOG_MS]: number };
 
 /** 模板在时限内没有返回：Worker 已被终止 */
@@ -81,7 +89,7 @@ export class EngineHost {
   readonly mode: EngineMode;
   private readonly worker: Worker;
   private readonly port: MessagePort;
-  private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader'>>;
+  private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader' | 'renderTraced'>>;
   private timeouts: WatchdogTimeouts;
   private shaded: keyof typeof SHADER_WATCHDOG_MS = 'off';
   /** 发出过几次 load / setShader。引擎报告的次数对不上，就是更早的设定画的 */
@@ -107,7 +115,7 @@ export class EngineHost {
     const { port1, port2 } = new MessageChannel();
     this.port = port1;
     this.port.addEventListener('messageerror', () => this.die(new EngineCrashedError('engine worker sent an unreadable message')));
-    this.api = Comlink.wrap<EngineApi & Pick<Engine, 'setShader'>>(this.port);
+    this.api = Comlink.wrap<EngineApi & Pick<Engine, 'setShader' | 'renderTraced'>>(this.port);
     this.worker.postMessage(port2, [port2]);
   }
 
@@ -188,6 +196,21 @@ export class EngineHost {
     return new Uint8Array(buf);
   }
 
+  /**
+   * 高质量渲染一帧（docs/path-tracing.md）。weights 是降噪网络的权重，会复制一份给 Worker。
+   * 取消：dispose()，Worker 连同显卡上的东西一起结束
+   */
+  async renderTraced(index: number, samples: number, weights: ArrayBuffer, opaque?: Opaque, onProgress?: TraceProgress): Promise<TracedPixels> {
+    const raw: unknown = await this.call('renderTraced', TRACE_STALL_MS, async (alive): Promise<unknown> =>
+      this.api.renderTraced(index, { samples, weights }, opaque, Comlink.proxy<TraceProgress>((stage, done) => {
+        alive();
+        onProgress?.(stage, done);
+      })),
+    );
+    const result = TracedFrameSchema.parse(raw);
+    return result.ok ? { ok: true, pixels: new Uint8Array(result.pixels) } : result;
+  }
+
   /** 方块、物品的缩略图（杂务或导出引擎） */
   async renderThumbnail(req: ThumbRequest): Promise<ImageBitmap> {
     const bitmap = await this.call('renderThumbnail', this.limit('exportFrame'), () => this.api.renderThumbnail(req));
@@ -239,12 +262,19 @@ export class EngineHost {
     this.opts.onDead?.(error);
   }
 
-  /** 带看门狗的调用：超时就终止 Worker */
-  private async call<T>(operation: string, timeoutMs: number, fn: () => Promise<T>): Promise<T> {
+  /** 带看门狗的调用：超时就终止 Worker。fn 拿到的 alive 每调一次就重新计时 */
+  private async call<T>(operation: string, timeoutMs: number, fn: (alive: () => void) => Promise<T>): Promise<T> {
     if (this.deadError) throw this.deadError;
-    const timer = setTimeout(() => this.die(new EngineUnresponsiveError(operation, timeoutMs)), timeoutMs);
+    let settled = false;
+    const start = () => setTimeout(() => this.die(new EngineUnresponsiveError(operation, timeoutMs)), timeoutMs);
+    let timer = start();
+    const alive = () => {
+      if (settled) return;
+      clearTimeout(timer);
+      timer = start();
+    };
     try {
-      return await Promise.race([fn(), this.death]);
+      return await Promise.race([fn(alive), this.death]);
     } catch (error) {
       // Worker 交来的诊断是线程边界外的数据：不合 schema 就去掉（2.3 的校验约定）
       if (error && typeof error === 'object' && 'diagnostic' in error && !(error instanceof EngineUnresponsiveError)) {
@@ -254,6 +284,7 @@ export class EngineHost {
       }
       throw error;
     } finally {
+      settled = true;
       clearTimeout(timer);
     }
   }

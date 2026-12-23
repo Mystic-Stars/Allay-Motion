@@ -39,6 +39,8 @@ import {
 import type { Composition, CompositionApi, CompositionBlend, CompositionEffects, CompositionLighting, CompositionLimits, CompositionLook, CompositionOptions, CompositionSurface, MatteMode, StageInfo } from '@allay/template-sdk';
 import { createShadowTarget, fadeLimit, fadePasses, LightRig, LightState, POINT_SHADOW_TILE, pointShadowPixels, sceneOpacities, setSurface, SHADOW_BYTES_PER_PIXEL, SHADOW_MAP_SIZE } from './lighting';
 import { LookRig, LookState } from './look';
+import { isTraced } from './path-trace/scene';
+import type { TraceSession } from './path-trace/session';
 import { createDefaultCamera, createStageCamera } from './stage';
 
 /**
@@ -164,6 +166,17 @@ uniform float uWeight;
 out highp vec4 fragColor;
 void main() {
   fragColor = texelFetch(tMap, ivec2(gl_FragCoord.xy), 0) * uWeight;
+}`;
+
+// 追踪好的画面是输出的尺寸，放大回超采样的缓冲：每个像素照抄，降采样时正好还原
+const PLACE_FRAGMENT = /* glsl */ `
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D tMap;
+uniform vec2 uInvSize;
+out highp vec4 fragColor;
+void main() {
+  fragColor = texelFetch(tMap, ivec2(gl_FragCoord.xy * uInvSize * vec2(textureSize(tMap, 0))), 0);
 }`;
 
 /** 模糊每一侧最多的采样点数 */
@@ -330,6 +343,9 @@ export class Compositor {
   private looks: { rig: LookRig; stamp: number } | null = null;
   /** 半透明分几遍画时累加用的缓冲，同尺寸的合成共用 */
   private sum: { rt: WebGLRenderTarget; pixels: number; stamp: number } | null = null;
+  /** 正在做高质量渲染（docs/path-tracing.md）时才有：抄场景，或者把追踪好的画面放回来 */
+  tracing: TraceSession | null = null;
+  private readonly placeMaterial: RawShaderMaterial;
   private subframe = 0;
   private subframes = 1;
   private readonly maxTexture: number;
@@ -401,6 +417,15 @@ export class Compositor {
       blendEquationAlpha: AddEquation,
       blendSrcAlpha: OneFactor,
       blendDstAlpha: OneFactor,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.placeMaterial = new RawShaderMaterial({
+      glslVersion: GLSL3,
+      vertexShader: BAKE_VERTEX,
+      fragmentShader: PLACE_FRAGMENT,
+      uniforms: { tMap: { value: null }, uInvSize: { value: [1, 1] } },
+      blending: NoBlending,
       depthTest: false,
       depthWrite: false,
     });
@@ -791,7 +816,11 @@ export class Compositor {
     const renderer = this.renderer;
     const shaded = n.light && this.shader?.takes(this.t) ? this.shade(n, n.light, rt) : false;
     if (n.light && !shaded) this.light(n, n.light);
-    const passes = n.light && !shaded ? fadePasses(sceneOpacities(n.scene, fadeLimit(this.subframes)), this.subframe, this.subframes) : null;
+    const trace = n.light?.on ? this.tracing : null;
+    if (shaded) trace?.shaded();
+    const picture = trace?.picture(n) ?? null;
+    if (picture) this.rig!.setFade(fadePasses([], 0, 1)[0]!);
+    const passes = n.light && !shaded && !picture ? fadePasses(sceneOpacities(n.scene, fadeLimit(this.subframes)), this.subframe, this.subframes) : null;
     const sum = passes && passes.length > 1 ? this.sumFor(n, rt) : null;
     try {
       for (let i = 0; !shaded && i < (passes?.length ?? 1); i++) {
@@ -800,10 +829,12 @@ export class Compositor {
         renderer.setClearColor(0x000000, 0);
         renderer.clear(true, true, false);
         renderer.render(n.scene, n.camera);
-        if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width, this.rig!.sun);
+        if (picture) this.place(n, rt, picture);
+        if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
       }
       if (sum) this.addTo(rt, sum, 1, false);
+      if (trace && !picture && !shaded) this.capture(n, n.light!, rt, trace);
     } finally {
       if (n.light) this.rig!.reset();
     }
@@ -824,6 +855,41 @@ export class Compositor {
     n.levels = levels;
     n.stamp = this.pass;
     return levels;
+  }
+
+  private capture(n: Node, light: LightState, rt: WebGLRenderTarget, trace: TraceSession): void {
+    const scale = this.target.supersample;
+    const px = (v: number) => Math.max(1, Math.round(v / scale));
+    trace.capture(n, {
+      scene: n.scene, camera: n.camera, light, look: n.look, width: px(rt.width), height: px(rt.height), unit: rt.width / scale / n.width,
+      readSky: (look, width, height, around) => this.lookRig().readSky(n.camera, look, light, width, height, around),
+    });
+  }
+
+  /** 把追踪好的颜色盖上去（深度留着），再叠上没有追踪的东西：文字、图片、嵌套的合成 */
+  private place(n: Node, rt: WebGLRenderTarget, picture: Texture): void {
+    const u = this.placeMaterial.uniforms;
+    u.tMap!.value = picture;
+    u.uInvSize!.value = [1 / rt.width, 1 / rt.height];
+    this.effectMesh.material = this.placeMaterial;
+    const masks: [Object3D, number][] = [];
+    const background = n.scene.background;
+    try {
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.effectScene, this.bakeCamera);
+      n.scene.traverse((o) => {
+        if (!(o instanceof Mesh) || !isTraced(o)) return;
+        masks.push([o, o.layers.mask]);
+        o.layers.mask = 0;
+      });
+      n.scene.background = null;
+      this.renderer.render(n.scene, n.camera);
+    } finally {
+      for (const [o, mask] of masks) o.layers.mask = mask;
+      n.scene.background = background;
+      u.tMap!.value = null;
+      this.effectMesh.material = this.blurMaterial;
+    }
   }
 
   /**
@@ -1190,6 +1256,7 @@ export class Compositor {
     this.bakeMesh.geometry.dispose();
     this.blurMaterial.dispose();
     this.sumMaterial.dispose();
+    this.placeMaterial.dispose();
     this.effectMesh.geometry.dispose();
   }
 }
