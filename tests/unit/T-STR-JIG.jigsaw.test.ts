@@ -152,6 +152,16 @@ describe('T-STR-JIG 拼装虚构 NBT 零件', () => {
     expect(result.palette).toEqual([id('air'), 'test:b']);
     expect([...result.blocks].sort()).toEqual([0, 1]);
   });
+  it('6 处理器里的方块状态：26.4 的字符串、{ id, properties } 和旧的 { Name, Properties } 结果相同', () => {
+    const run = (plain: unknown, lit: unknown, ignored: unknown) => parseProcessors([
+      { processor_type: id('rule'), rules: [plain, lit].map((output_state) => ({ input_predicate: { predicate_type: id('always_true') }, output_state })) },
+      { processor_type: id('block_ignore'), blocks: [ignored] },
+    ]);
+    const before = run({ Name: 'test:b' }, { Name: 'test:lamp', Properties: { lit: 'true', facing: 'east' } }, { Name: 'test:a' });
+    expect(before.skipped).toBe(0);
+    expect(run('test:b', { id: 'test:lamp', properties: { lit: 'true', facing: 'east' } }, { id: 'test:a' })).toEqual(before);
+    expect(run({ foo: 'test:b' }, 'test:lamp', 'test:a').skipped).toBe(1);
+  });
   it('7 list 叠放、legacy 空气、protected_blocks 保护已有方块，rot 和 gravity 使用平地', () => {
     const base = nbt([2, 1, 1], [{ pos: [0, 0, 0], name: 'test:keep' }, { pos: [1, 0, 0], name: 'test:other' }]);
     const overlay = nbt([2, 1, 1], [{ pos: [0, 0, 0], name: 'test:new' }, { pos: [1, 0, 0], name: id('air') }]);
