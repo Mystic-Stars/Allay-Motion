@@ -126,6 +126,10 @@ export interface SetupContext {
     structure(id: string, opts: StructureOptions & { optional: true }): Promise<StructureHandle | null>;
     /** 结构：id 可以直接是 structure 参数的值。不存在或超出预算时装载失败并给出原因 */
     structure(id: string, opts?: StructureOptions): Promise<StructureHandle>;
+    /** 用户的模型（.bbmodel，docs/model-editor.md）：id 是模型库里的 ID。这台电脑上没有、读不了时返回 null，不记警告 */
+    model(id: string, opts: { optional: true }): Promise<ModelHandle | null>;
+    /** 同上，没有时装载失败 */
+    model(id: string, opts?: { optional?: false }): Promise<ModelHandle>;
     /** 仅在 setup 中 await。用资源栈的放置模型搭建结构，缺模型的格子显示黑紫占位并记入 warnings。 */
     buildStructure(input: StructureInput, opts?: StructureOptions): Promise<StructureHandle>;
     /**
@@ -397,6 +401,28 @@ export interface EntityHandle {
   readonly parts: readonly string[];
   readonly controls: readonly string[];
   setPose(pose: EntityPose): void;
+}
+
+/** 模型播放到哪里：模板在 update(t) 里按 t 算好再给。不写 animation 时是静止姿势 */
+export interface ModelPlayback {
+  /** 动作名（见 handle.animations） */
+  animation?: string;
+  /** 从动作开头起过了几秒；小于 0 时是静止姿势 */
+  seconds?: number;
+  /** 不写时照文件里的设置：once 播完回到静止姿势，hold 停在最后，loop 循环 */
+  loop?: 'once' | 'loop' | 'hold';
+}
+
+/** 用户的模型：object 加进场景（1 格 = 16 个模型像素 = 1 单位，模型的原点在原点，y 朝上，正面朝 +z，和 entity() 一样） */
+export interface ModelHandle {
+  readonly id: string;
+  readonly object: THREE.Group;
+  /** 骨骼名，按文件里的顺序；可能重名 */
+  readonly bones: readonly string[];
+  readonly animations: readonly { name: string; length: number; loop: 'once' | 'loop' | 'hold' }[];
+  /** 静止时的范围（格） */
+  readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
+  setPose(playback?: ModelPlayback): void;
 }
 
 /** 即时结构。使用与导入结构相同的尺寸、状态、方块实体和绘制预算。 */
