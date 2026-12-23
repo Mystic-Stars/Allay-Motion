@@ -35,6 +35,13 @@ export async function setVanilla(patch: { consent?: boolean; enabled?: boolean }
   useResourceStore.getState().replace(await window.allay.resources.setVanilla(patch));
 }
 
+/** 用上本机装的那一份（首次引导的“继续”）：不看下载缓存里有没有更新的。返回用上了没有 */
+export async function enableLocalVanilla(local: { gameDir: string; versionId: string }): Promise<boolean> {
+  const state = await window.allay.resources.addVanillaSource({ kind: 'local', gameDir: local.gameDir, versionId: local.versionId });
+  useResourceStore.getState().replace(state);
+  return state.vanilla.active === 'local';
+}
+
 export function downloadVanilla(): void {
   // 结果（进度、失败）经 resources:changed 推过来
   void window.allay.resources.downloadVanilla();

@@ -1,0 +1,197 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+
+// T-ARC-9 关窗口不丢工作、T-ARC-10 崩溃恢复（docs/decisions.md“关窗口不丢工作”）
+
+const GUARD = { ALLAY_E2E_CLOSE_GUARD: '1' };
+const cols = (page: Page) => page.evaluate(() => window.__allayTest!.project().params.cols);
+const edit = async (page: Page, value: number) => {
+  await page.evaluate((v) => window.__allayTest!.setParams({ cols: v }), value);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+};
+const closeWindow = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+const windows = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+type Child = ReturnType<ElectronApplication['process']>;
+/** 启动时就记下进程：应用退出后 app.process() 取不到了 */
+const children = new WeakMap<ElectronApplication, Child>();
+const running = (child: Child) => child.exitCode === null && child.signalCode === null;
+const exited = (app: ElectronApplication) => {
+  const child = children.get(app)!;
+  return running(child) ? new Promise<void>((resolve) => child.once('exit', () => resolve())) : Promise.resolve();
+};
+/** 连同子进程一起直接结束，相当于崩溃、断电 */
+const kill = async ({ app }: Launched) => {
+  const child = children.get(app)!;
+  if (!running(child)) return;
+  const gone = exited(app);
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  else child.kill('SIGKILL');
+  await gone;
+};
+const currentCopy = (dir: string) => join(dir, 'recovery', 'current.json');
+
+let dir: string;
+let last: Launched | null = null;
+const launch = async (env: Record<string, string> = {}): Promise<Launched> => {
+  last = await launchApp(dir, { ...GUARD, ...env });
+  children.set(last.app, last.app.process());
+  return last;
+};
+test.beforeEach(() => {
+  dir = makeUserDataDir();
+});
+test.afterEach(async () => {
+  if (last) await kill(last);
+  last = null;
+  removeUserDataDir(dir);
+});
+
+test('T-ARC-9 没有改动、只是换了模板：直接关', async () => {
+  const { app, page } = await launch();
+  const other = (await page.evaluate(() => window.__allayTest!.templates())).find((t) => t.id !== 'allay.builtin.block-wipe')!;
+  await page.evaluate(([id, v]) => window.__allayTest!.selectTemplate(id!, v!), [other.id, other.version]);
+  await expect(page.getByTestId('project-dirty')).toHaveCount(0);
+  const gone = exited(app);
+  await closeWindow(app).catch(() => undefined);
+  await gone;
+});
+
+test('T-ARC-9 有改动时关窗口：取消留下；不保存就退出，不留恢复文件', async () => {
+  const { app, page } = await launch();
+  await edit(page, 20);
+  await expect.poll(() => existsSync(currentCopy(dir)), { timeout: 15_000 }).toBe(true);
+  await closeWindow(app);
+  await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+  await expect(page.getByTestId('confirm-save')).toBeFocused();
+  await page.getByTestId('confirm-cancel').click();
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+  expect(await windows(app)).toBe(1);
+  expect(await cols(page)).toBe(20);
+  // 退出（不只是关窗口）走同一条路
+  await app.evaluate(({ app: a }) => a.quit());
+  const gone = exited(app);
+  await page.getByTestId('confirm-discard').click();
+  await gone;
+  expect(existsSync(currentCopy(dir))).toBe(false);
+});
+
+test('T-ARC-9 改了参数再换模板：关窗口仍会问，恢复文件留着换掉的那份', async () => {
+  const { app, page } = await launch();
+  const other = (await page.evaluate(() => window.__allayTest!.templates())).find((t) => t.id !== 'allay.builtin.block-wipe')!;
+  await edit(page, 20);
+  await page.evaluate(([id, v]) => window.__allayTest!.selectTemplate(id!, v!), [other.id, other.version]);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  await expect.poll(() => existsSync(currentCopy(dir))).toBe(true);
+  expect(readFileSync(currentCopy(dir), 'utf8')).toContain('allay.builtin.block-wipe');
+  await closeWindow(app);
+  await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+  await expect(page.getByTestId('confirm-save')).toHaveCount(0);
+  await page.getByTestId('confirm-cancel').click();
+  // 照提示撤销，改动回来了
+  await page.evaluate(() => window.__allayTest!.dispatch('undo'));
+  await expect.poll(() => cols(page)).toBe(20);
+  await closeWindow(app);
+  await expect(page.getByTestId('confirm-save')).toBeVisible();
+  const gone = exited(app);
+  await page.getByTestId('confirm-discard').click();
+  await gone;
+  expect(existsSync(currentCopy(dir))).toBe(false);
+});
+
+test('T-ARC-9 选保存：保存对话框里取消、写不进去都不关；存好了才关', async () => {
+  const { app, page } = await launch();
+  const target = join(dir, 'kept.allay');
+  await app.evaluate(({ dialog }) => {
+    const g = globalThis as unknown as { __savePath: string | null };
+    g.__savePath = null;
+    dialog.showSaveDialog = (() => Promise.resolve(g.__savePath ? { canceled: false, filePath: g.__savePath } : { canceled: true, filePath: '' })) as typeof dialog.showSaveDialog;
+  });
+  const pick = (path: string | null) => app.evaluate((_e, p) => void ((globalThis as unknown as { __savePath: string | null }).__savePath = p), path);
+  await edit(page, 20);
+  const saveFromDialog = async () => {
+    await closeWindow(app);
+    await page.getByTestId('confirm-save').click();
+  };
+  await saveFromDialog();
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+  expect(await windows(app)).toBe(1);
+  // 上级是一个文件，写不进去
+  writeFileSync(join(dir, 'blocked'), 'x');
+  await pick(join(dir, 'blocked', 'a.allay'));
+  await saveFromDialog();
+  await expect(page.getByText(/Can’t write to this location|无法写入这个位置/).first()).toBeVisible();
+  expect(await windows(app)).toBe(1);
+  await expect(page.getByTestId('project-dirty')).toBeVisible();
+  await pick(target);
+  const gone = exited(app);
+  await saveFromDialog();
+  await gone;
+  expect(JSON.parse(readFileSync(target, 'utf8')).params).toEqual({ cols: 20 });
+  expect(existsSync(currentCopy(dir))).toBe(false);
+});
+
+test('T-ARC-9 界面卡死：能强制关，改动下次能恢复', async () => {
+  const { app, page } = await launch();
+  await edit(page, 21);
+  await expect.poll(() => existsSync(currentCopy(dir)), { timeout: 15_000 }).toBe(true);
+  await app.evaluate(({ dialog }) => {
+    const g = globalThis as unknown as { __forceAsked: number };
+    g.__forceAsked = 0;
+    dialog.showMessageBox = (() => Promise.resolve({ response: g.__forceAsked++ === 0 ? 0 : 1, checkboxChecked: false })) as unknown as typeof dialog.showMessageBox;
+  });
+  // 主线程空转，不再回应任何消息（等它真的卡住了再关）
+  await page.evaluate(() => void setTimeout(() => { for (;;); }, 50));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await closeWindow(app);
+  const asked = () => app.evaluate(() => (globalThis as unknown as { __forceAsked: number }).__forceAsked);
+  // 第一次选“继续等待”：窗口还在
+  await expect.poll(asked, { timeout: 15_000 }).toBe(1);
+  expect(await windows(app)).toBe(1);
+  const gone = exited(app);
+  await closeWindow(app);
+  await gone;
+  expect(existsSync(currentCopy(dir))).toBe(true);
+  const next = await launch();
+  await next.page.getByTestId('recovery-restore').click();
+  await expect.poll(() => cols(next.page)).toBe(21);
+});
+
+test('T-ARC-10 进程被结束：重开后问要不要恢复；恢复后仍算没保存，不恢复就清掉', async () => {
+  const project = join(dir, 'mine.allay');
+  const first = await launch({ ALLAY_E2E_PROJECT_PATH: project });
+  await edit(first.page, 18);
+  await first.page.evaluate(() => window.__allayTest!.dispatch('saveProject'));
+  await expect(first.page.getByTestId('project-dirty')).toHaveCount(0);
+  await edit(first.page, 19);
+  await expect.poll(() => existsSync(currentCopy(dir)), { timeout: 15_000 }).toBe(true);
+  await kill(first);
+
+  const second = await launch({ ALLAY_E2E_PROJECT_PATH: project });
+  await expect(second.page.getByTestId('confirm-dialog')).toContainText('mine');
+  await second.page.getByTestId('recovery-restore').click();
+  await expect.poll(() => cols(second.page)).toBe(19);
+  await expect(second.page.getByTestId('project-name')).toHaveText('mine');
+  await expect(second.page.getByTestId('project-dirty')).toBeVisible();
+  expect(JSON.parse(readFileSync(project, 'utf8')).params).toEqual({ cols: 18 });
+  // 恢复之后马上又崩：还找得回来
+  await expect.poll(() => existsSync(currentCopy(dir)) && !existsSync(join(dir, 'recovery', 'previous.json'))).toBe(true);
+  await kill(second);
+
+  const third = await launch({ ALLAY_E2E_PROJECT_PATH: project });
+  await third.page.getByTestId('recovery-discard').click();
+  await expect(third.page.getByTestId('confirm-dialog')).toHaveCount(0);
+  await expect.poll(() => existsSync(join(dir, 'recovery', 'previous.json'))).toBe(false);
+  expect(await cols(third.page)).toBe(12);
+});
+
+test('T-ARC-10 重新载入界面：没保存的改动从副本找回', async () => {
+  const { page } = await launch();
+  await edit(page, 23);
+  await expect.poll(() => existsSync(currentCopy(dir)), { timeout: 15_000 }).toBe(true);
+  await page.evaluate(() => void window.allay.window.reload());
+  await page.getByTestId('recovery-restore').click();
+  await expect.poll(() => cols(page)).toBe(23);
+});

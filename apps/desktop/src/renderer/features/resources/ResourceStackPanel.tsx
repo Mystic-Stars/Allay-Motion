@@ -19,7 +19,8 @@ import { VersionPickerDialog } from './VersionPickerDialog';
 // v1 的内置层是空的，导入的音效只在音效选择器里出现，这两层都不列出。
 
 export function layerDisplayName(t: TFunction, layer: LayerInfo): string {
-  return layer.kind === 'vanilla' ? t('resources.vanillaName', { version: layer.name }) : layer.name;
+  if (layer.kind === 'vanilla') return t('resources.vanillaName', { version: layer.name });
+  return layer.kind === 'builtin' ? t('resources.builtinName') : layer.name;
 }
 
 /** 包图标的 blob: URL，随层的图标数据变 */

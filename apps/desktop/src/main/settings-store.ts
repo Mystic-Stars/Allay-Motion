@@ -22,12 +22,15 @@ import type { Logger } from './logger';
 // settings.json 的读写（docs/01-product-architecture.md 1.9）：
 // 带 formatVersion；先写临时文件再改名；写入串行，后写的覆盖先写的。
 
-/** 原子写：同目录临时文件 → rename。Windows 上 rename 会替换已存在的目标。 */
-export async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
+/**
+ * 原子写：同目录临时文件 → rename。Windows 上 rename 会替换已存在的目标。
+ * durable：改名之前先让内容落盘（断电也不会得到一个空文件），用在用户的工程和恢复文件上
+ */
+export async function writeJsonAtomic(file: string, value: unknown, opts: { durable?: boolean } = {}): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   const tmp = join(dirname(file), `.${randomBytes(6).toString('hex')}.tmp`);
   try {
-    await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+    await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', flush: opts.durable ?? false });
     await rename(tmp, file);
   } catch (error) {
     await rm(tmp, { force: true });

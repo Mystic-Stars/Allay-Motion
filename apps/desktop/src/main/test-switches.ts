@@ -29,10 +29,12 @@ export interface TestSwitches {
   pickFolder: string | null;
   /** 内置模板包的目录（代替 resources/templates）：测试用测试时生成的一百个模板量模板库（docs/decisions.md“模板库撑到一百个模板”） */
   templatesDir: string | null;
+  /** 后台测试时也拦未保存的关闭（缺省不拦：测试随时会关掉应用） */
+  closeGuard: boolean;
 }
 
 export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<string, string | undefined>>): TestSwitches {
-  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null };
+  if (isPackaged) return { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false };
   const origin = env.ALLAY_E2E_MOJANG_ORIGIN;
   return {
     userDataDir: env.ALLAY_USER_DATA_DIR ? env.ALLAY_USER_DATA_DIR : null,
@@ -50,6 +52,7 @@ export function readTestSwitches(isPackaged: boolean, env: Readonly<Record<strin
     noWebgl: env.ALLAY_E2E_NO_WEBGL === '1',
     pickFolder: env.ALLAY_E2E_PICK_FOLDER ? env.ALLAY_E2E_PICK_FOLDER : null,
     templatesDir: env.ALLAY_E2E_TEMPLATES_DIR ? env.ALLAY_E2E_TEMPLATES_DIR : null,
+    closeGuard: env.ALLAY_E2E_CLOSE_GUARD === '1',
   };
 }
 
