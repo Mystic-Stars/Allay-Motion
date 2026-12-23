@@ -6,7 +6,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/misc';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { ICON } from '../lib/icons';
-import { useEditor, type EditorServices } from './context';
+import { useEditor, type EditorServices, type StructureSummary } from './context';
 import { groupStructures, KNOWN_STRUCTURE_GROUPS, userEntry, vanillaEntry, type StructureEntry } from './structureList';
 
 // 结构选择器（docs/structures.md 6.4）：弹层里搜索、按组列出原版结构（来自用户的游戏文件）和导入的结构，
@@ -24,15 +24,15 @@ function groupLabel(editor: EditorServices, key: string): string {
 }
 
 /** 尺寸、方块数：按（结构 ID、资源栈）缓存在组件外，弹层开关之间不重复查 */
-const infoCache = new Map<string, Promise<{ size: readonly [number, number, number]; solid: number } | null>>();
+const infoCache = new Map<string, Promise<StructureSummary | null>>();
 
-function useStructureInfo(id: string | null, entry: StructureEntry | undefined): { size: readonly [number, number, number]; solid: number } | null | undefined {
+function useStructureInfo(id: string | null, entry: StructureEntry | undefined): StructureSummary | null | undefined {
   const editor = useEditor();
-  const [info, setInfo] = useState<{ size: readonly [number, number, number]; solid: number } | null | undefined>(entry?.size && entry.solid !== undefined ? { size: entry.size, solid: entry.solid } : undefined);
+  const [info, setInfo] = useState<StructureSummary | null | undefined>(entry?.size && entry.solid !== undefined ? { size: entry.size, solid: entry.solid, unknown: entry.unknown ?? 0 } : undefined);
   useEffect(() => {
     if (!id || !editor.structures) return;
     if (entry?.size && entry.solid !== undefined) {
-      setInfo({ size: entry.size, solid: entry.solid });
+      setInfo({ size: entry.size, solid: entry.solid, unknown: entry.unknown ?? 0 });
       return;
     }
     let alive = true;
@@ -57,7 +57,12 @@ function SizeLabel({ id, entry }: { id: string; entry?: StructureEntry }) {
   const info = useStructureInfo(id, entry);
   if (info === undefined) return <span className="text-fg-subtle">…</span>;
   if (info === null) return null;
-  return <span>{editor.t('structure.size', { x: info.size[0], y: info.size[1], z: info.size[2], count: info.solid })}</span>;
+  return (
+    <span>
+      {editor.t('structure.size', { x: info.size[0], y: info.size[1], z: info.size[2], count: info.solid })}
+      {info.unknown > 0 && <span className="text-warning" data-testid="structure-unknown">{editor.t('structure.unknown', { count: info.unknown })}</span>}
+    </span>
+  );
 }
 
 function PickerList({ value, onPick, allowImport, editorActions = true, onLeave }: { value: string | null; onPick(id: string): void; allowImport: boolean; editorActions?: boolean; onLeave?(): void }) {

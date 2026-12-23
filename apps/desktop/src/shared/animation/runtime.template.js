@@ -73,8 +73,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'exposure', 'warmth', 'vignette'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, exposure: 0, warmth: 0, vignette: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -731,7 +731,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
-    const opts = { armor: def.armor, items: def.items };
+    // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
+    const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined);
+    const human = player || rig.parts.rightArm === 'right_arm';
+    const bendTracks = human ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
+    const bends = {};
+    const grip = {};
+    const gripTracks = [];
+    for (const hand of human ? ['mainHand', 'offHand'] : []) {
+      for (const [part, key] of [['X', 'x'], ['Y', 'y'], ['Z', 'z'], ['RotX', 'rotX'], ['RotY', 'rotY'], ['RotZ', 'rotZ'], ['Scale', 'scale']]) {
+        if (!has(hand + part)) continue;
+        if (!grip[hand]) grip[hand] = {};
+        gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
+      }
+    }
+    const opts = { armor: def.armor, items: def.items, ...(bendTracks.length > 0 ? { bend: true } : {}) };
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
@@ -750,7 +764,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     });
     const controls = {};
     for (const [key, value] of Object.entries(def.controls || {})) controls[key] = Number(value);
-    const pose = player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls };
+    const pose = { ...(player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls }), ...(bendTracks.length > 0 ? { bends } : {}), ...(gripTracks.length > 0 ? { grip } : {}) };
     // 狐狸坐下、睡觉时不播放步态，动作和速度也不起作用（检查器同时禁用这两项）
     const resting = !player && def.entity === 'minecraft:fox' && (def.controls?.pose === 1 || def.controls?.pose === 2);
     const action = resting ? 'still' : def.action;
@@ -771,6 +785,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         j.rotation.y = sample(j.y, t);
         j.rotation.z = sample(j.z, t);
       }
+      for (const b of bendTracks) bends[b.name] = sample(b.track, t);
+      for (const g of gripTracks) g.to[g.key] = sample(g.track, t);
       if (player) {
         if (action !== 'still') {
           const idle = handle.idleArms(age);
@@ -1030,12 +1046,53 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     }
     return box === null ? scene : surfaces.get(box).scene;
   }
+  /** #RRGGBB 之间按 k 过渡，给出 0xRRGGBB；to 不写时就是 from */
+  function mixHex(from, to, k) {
+    const a = parseInt(from.slice(1), 16);
+    if (typeof to !== 'string' || k <= 0) return a;
+    const b = parseInt(to.slice(1), 16);
+    const mix = (s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s;
+    return mix(16) | mix(8) | mix(0);
+  }
+  /** 场景的画面处理（字段 look）在这一帧的值。对焦目标的位置和镜头要先算好 */
+  const focusAt = new THREE.Vector3();
+  function lookAt(l, comp) {
+    const look = l.def.look;
+    const t = l.time;
+    const v = (p) => sample(l.tracks[p], t);
+    const k = Math.min(1, Math.max(0, v('skyMix')));
+    const out = { time: l.childT, exposure: v('exposure'), warmth: v('warmth'), vignette: v('vignette'), tone: look.tone };
+    const { sky, fog, focus, bloom, motes, ao, edge, shine } = look;
+    if (sky) {
+      out.sky = {
+        top: mixHex(sky.top, sky.topTo, k), horizon: mixHex(sky.horizon, sky.horizonTo, k), ground: mixHex(sky.ground, sky.groundTo, k),
+        opacity: v('sky'), sunSize: sky.sunSize, sunGlow: sky.sunGlow, glowSize: sky.glowSize, curve: sky.curve, ...(sky.glowColor ? { glowColor: mixHex(sky.glowColor) } : {}), clouds: v('clouds'), cloudColor: mixHex(sky.cloudColor), cloudStyle: sky.cloudStyle,
+        cloudShift: [v('cloudShift') + sky.cloudSpeed * l.childT, 0],
+      };
+    }
+    if (fog) out.fog = { amount: v('fog'), near: fog.near, far: fog.far, height: fog.height, base: fog.base, scatter: fog.scatter, ...(fog.color ? { color: mixHex(fog.color, fog.colorTo, k) } : {}) };
+    if (focus) {
+      const target = focus.target ? layers[byId.get(focus.target)] : null;
+      if (target) focusAt.setFromMatrixPosition(target.world);
+      else focusAt.set(0, 0, 0);
+      const cam = comp.camera;
+      cam.updateMatrixWorld();
+      focusAt.applyMatrix4(cam.matrixWorldInverse);
+      out.focus = { distance: Math.max(1, v('focus') - focusAt.z), aperture: v('aperture') };
+    }
+    if (ao) out.occlusion = { strength: v('ao'), radius: ao.radius };
+    if (edge) out.edge = { strength: v('edge'), width: edge.width };
+    if (shine) out.shine = v('shine');
+    if (bloom) out.bloom = { strength: v('bloom'), threshold: bloom.threshold, radius: bloom.radius };
+    if (motes) out.motes = { brightness: v('motes'), count: motes.count, size: motes.size, spread: motes.spread, color: mixHex(motes.color), drift: [motes.drift.x, motes.drift.y, motes.drift.z], seed: motes.seed };
+    return out;
+  }
   /** 灯光图层在 setLighting 的参数里占的那一项（每帧改它，不分配）；颜色按 colorMix 从 color 过渡到 colorTo */
   function lightOf(def, stage) {
     const from = parseInt(def.color.slice(1), 16);
     const entry = { color: from, intensity: 0 };
     if (def.kind === 'directional') Object.assign(entry, { direction: [0, -1, 0], castShadow: def.castShadow === true, shadowDistance: def.shadowDistance });
-    if (def.kind === 'point') Object.assign(entry, { position: [0, 0, 0], range: def.range });
+    if (def.kind === 'point') Object.assign(entry, { position: [0, 0, 0], range: def.range, castShadow: def.castShadow === true });
     stage.lighting[def.kind].push(entry);
     return { entry, from, to: typeof def.colorTo === 'string' ? parseInt(def.colorTo.slice(1), 16) : from };
   }
@@ -1295,6 +1352,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       }
       for (const stage of stages.values()) stage.comp.setLighting(stage.lighting);
       if (motion) updateCamera(outer);
+      for (const [id, stage] of stages) {
+        const l = layers[byId.get(id)];
+        if (l.def.look) stage.comp.setLook(lookAt(l, stage.comp));
+      }
     },
     dispose() {
       for (const d of disposables) d.dispose();

@@ -188,19 +188,25 @@ export class ShaderWorld {
     if (!this.settings?.enabled || !this.pack) return this.ordinary(renderer, scene, camera, light);
     return this.draw(renderer, target, scene, camera, t, light) ?? this.ordinary(renderer, scene, camera, light);
   }
-  /**
-   * 画一个三维场景（带灯光的离屏合成）。返回 false 时由合成器照常画。
-   * 太阳由光影的世界时间决定，场景里的点光源换成方块光。
-   */
-  renderComposition(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, points: readonly THREE.Vector4[]) {
+  /** 时刻 t 的三维场景是不是交给光影画。是的话仍可能因为没有世界物体或出错而没画成（renderComposition 返回 false） */
+  takesComposition(t: number): boolean {
     const interval = this.settings?.interval ?? this.scene?.interval;
-    if (!this.settings?.enabled || !this.pack || (interval && (t < interval.from || t > interval.to))) return false;
-    const drawn = this.draw(renderer, target, scene, camera, t, undefined, points) ?? false;
-    this.skyDrawn ||= drawn && this.settings.sky === true;
-    return drawn;
+    return this.settings?.enabled === true && !!this.pack && !(interval && (t < interval.from || t > interval.to));
+  }
+  /**
+   * 画一个三维场景（带灯光的离屏合成）。返回 false 时由合成器照常画，画成时说明画没画光影自己的天空。
+   * 太阳由光影的世界时间决定，场景里的点光源换成方块光。画完 target 里的深度是世界物体按原相机的深度：
+   * 光影在自己的缓冲里画，最后只覆盖颜色。beforeOverlay 在画光影不管的东西之前调用。
+   */
+  renderComposition(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, points: readonly THREE.Vector4[], beforeOverlay?: () => void): false | 'sky' | 'noSky' {
+    if (!this.takesComposition(t)) return false;
+    if (!this.draw(renderer, target, scene, camera, t, undefined, points, beforeOverlay)) return false;
+    const sky = this.settings?.sky === true;
+    this.skyDrawn ||= sky;
+    return sky ? 'sky' : 'noSky';
   }
   /** 没有可画的世界物体时返回 false；画失败时清空目标并返回 undefined */
-  private draw(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, light: ShaderScene['light'], points: readonly THREE.Vector4[] = []) {
+  private draw(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, scene: THREE.Scene, camera: THREE.Camera, t: number, light: ShaderScene['light'], points: readonly THREE.Vector4[] = [], beforeOverlay?: () => void) {
     // 前面的画面还没回来：这一步反正要重画，后面的场景可能还要用到前面的结果
     if (this.pending) return true;
     const layers = splitScene(scene, camera);
@@ -230,6 +236,7 @@ export class ShaderWorld {
       this.drawn ||= layers.world.length > 0;
       if (layers.overlay.length) {
         layers.onlyOverlay();
+        beforeOverlay?.();
         renderer.render(scene, camera);
       }
       return true;

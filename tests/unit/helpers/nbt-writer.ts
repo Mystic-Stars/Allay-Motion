@@ -137,13 +137,15 @@ export interface StateDef {
   Name: string;
   Properties?: Record<string, string>;
 }
-const stateW = (s: StateDef): W => compound([['Name', str(s.Name)], ...(s.Properties ? ([['Properties', compound(Object.fromEntries(Object.entries(s.Properties).map(([k, v]) => [k, str(v)])))]] as [string, W][]) : [])]);
+/** 调色板项：旧键 Name、Properties；newKeys 是 26.4 起的 id、properties */
+const stateW = (s: StateDef, newKeys = false): W =>
+  compound([[newKeys ? 'id' : 'Name', str(s.Name)], ...(s.Properties ? ([[newKeys ? 'properties' : 'Properties', compound(Object.fromEntries(Object.entries(s.Properties).map(([k, v]) => [k, str(v)])))]] as [string, W][]) : [])]);
 
 /** 原版结构 .nbt：blocks 是稀疏的 { pos, state, nbt? } */
-export function vanillaNbt(opts: { size: [number, number, number]; palette?: StateDef[]; palettes?: StateDef[][]; blocks: { pos: [number, number, number]; state: number; nbt?: Record<string, W> }[]; entities?: number; dataVersion?: number }): Uint8Array {
+export function vanillaNbt(opts: { size: [number, number, number]; palette?: StateDef[]; palettes?: StateDef[][]; blocks: { pos: [number, number, number]; state: number; nbt?: Record<string, W> }[]; entities?: number; dataVersion?: number; newKeys?: boolean }): Uint8Array {
   const fields: [string, W][] = [['DataVersion', int(opts.dataVersion ?? 4790)], ['size', list(opts.size.map(int))]];
-  if (opts.palette) fields.push(['palette', list(opts.palette.map(stateW), 10)]);
-  if (opts.palettes) fields.push(['palettes', list(opts.palettes.map((p) => list(p.map(stateW), 10)), 9)]);
+  if (opts.palette) fields.push(['palette', list(opts.palette.map((p) => stateW(p, opts.newKeys)), 10)]);
+  if (opts.palettes) fields.push(['palettes', list(opts.palettes.map((p) => list(p.map((x) => stateW(x, opts.newKeys)), 10)), 9)]);
   fields.push(['blocks', list(opts.blocks.map((b) => compound([['pos', list(b.pos.map(int))], ['state', int(b.state)], ...(b.nbt ? ([['nbt', compound(b.nbt)]] as [string, W][]) : [])])), 10)]);
   fields.push(['entities', list(Array.from({ length: opts.entities ?? 0 }, () => compound({ pos: list([double(0), double(0), double(0)]) })), 10)]);
   return writeNbt(compound(fields));
@@ -185,7 +187,7 @@ export interface RegionDef {
   bits?: number;
 }
 
-export function litematic(opts: { regions: RegionDef[]; version?: number; name?: string; legacyPaddedMarker?: boolean }): Uint8Array {
+export function litematic(opts: { regions: RegionDef[]; version?: number; name?: string; legacyPaddedMarker?: boolean; newKeys?: boolean }): Uint8Array {
   const xyzW = (v: [number, number, number]) => compound({ x: int(v[0]), y: int(v[1]), z: int(v[2]) });
   const regions = opts.regions.map((r): [string, W] => {
     const bits = r.bits ?? bitsFor(r.palette.length);
@@ -194,7 +196,7 @@ export function litematic(opts: { regions: RegionDef[]; version?: number; name?:
       compound([
         ['Position', xyzW(r.pos)],
         ['Size', xyzW(r.size)],
-        ['BlockStatePalette', list(r.palette.map(stateW), 10)],
+        ['BlockStatePalette', list(r.palette.map((p) => stateW(p, opts.newKeys)), 10)],
         ['BlockStates', longs(packBits(r.values, bits, r.packing ?? 'tight'))],
         ['TileEntities', list(r.tileEntities ?? [], 10)],
         ['Entities', list([], 10)],

@@ -11,6 +11,7 @@ import type { ArmorMaterial, PlayerArmor, PlayerPartName } from '@allay/template
 import * as THREE from 'three';
 import { boxesGeometry, type ModelBox } from './box-model';
 import { addGlint, loadGlintTexture, type GlintClock } from './glint';
+import { setGloss } from './lighting';
 import type { MobArmorKind } from './entity-models';
 import { createEntityMaterial, LEVEL_LIGHTS, setEntityLights } from './player-model';
 
@@ -54,6 +55,8 @@ export function poseElytra(parts: { readonly body: THREE.Group }, spread: number
 }
 /** 皮革盔甲没染色时的颜色 */
 export const LEATHER_DEFAULT = '#A06540';
+/** 场景开了高光时各种材质反光多少（自己定的，游戏里没有） */
+const ARMOR_GLOSS: Readonly<Record<ArmorMaterial, number>> = { leather: 0.12, chainmail: 0.7, iron: 1, gold: 1, diamond: 0.9, netherite: 0.9, copper: 0.9, turtle_scute: 0.35, elytra: 0.15 };
 
 const head: ModelBox = { uv: [0, 0], from: [-4, -8, -4], size: [8, 8, 8] };
 const hat: ModelBox = { uv: [32, 0], from: [-4, -8, -4], size: [8, 8, 8] };
@@ -165,6 +168,7 @@ export async function attachArmor(
       }
       const material = createEntityMaterial(tex);
       setEntityLights(material, LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
+      setGloss(material, piece.enchanted ? 1 : ARMOR_GLOSS[piece.material]);
       if (layer.tint) (material.uniforms.tint!.value as THREE.Vector3).set(...layer.tint);
       owned.push(material);
       for (const [name, boxes] of Object.entries(boxesOf(slot))) {

@@ -91,9 +91,19 @@ test('T-ENG-LIT-2 平行光投影子：影子落在背光一侧，关掉投影�
   near(f[1]!, lit(c, 0.25));
   near(f[2]!, lit(c, 0.25 + direct));
   near((await pixels('shadow noshadow', 0, points))[1]!, lit(c, 0.25 + direct));
-  const faded = (await pixels('shadow faded', 0, points))[1]!;
-  expect(faded[0]!).toBeGreaterThan(lit(c, 0.25 + direct * 0.3)[0]!);
-  expect(faded[0]!).toBeLessThan(lit(c, 0.25 + direct * 0.7)[0]!);
+  near((await pixels('shadow faded', 0, points))[1]!, lit(c, 0.25 + direct / 2));
+});
+
+test('T-ENG-LIT-15 半透明没有颗粒：物体上和影子里每个像素都一样，1 到 8 个子帧都是', async () => {
+  const c = await call('fakeColor', 'test:block/cube_a');
+  const patch = (x: number, y: number) => Array.from({ length: 36 }, (_, i): [number, number] => [at(x, y)[0] + (i % 6) - 3, at(x, y)[1] + Math.floor(i / 6) - 3]);
+  const direct = 0.75 * Math.SQRT1_2;
+  for (const [scenario, subframes, tol] of [['shadow faded', 1, 2], ['shadow faded', 2, 2], ['shadow faded', 4, 5], ['shadow faded', 8, 3], ['shadow faded many', 1, 5], ['shadow faded many', 8, 3]] as const) {
+    const f = await pixels(scenario, 0, [...patch(0, 0), ...patch(290, 0)], { subframes, shutterAngle: 180 });
+    for (const [part, k] of [[f.slice(36), 0.25 + direct / 2]] as const) for (const p of part) near(p, lit(c, k), tol);
+    const reds = f.slice(0, 36).map((p) => p[0]!);
+    expect(Math.max(...reds) - Math.min(...reds), `${scenario} N=${subframes}`).toBeLessThanOrEqual(tol);
+  }
 });
 
 test('T-ENG-LIT-3 点光源按距离衰减、到范围外为 0，亮度逐帧变', async () => {

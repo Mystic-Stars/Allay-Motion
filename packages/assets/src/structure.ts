@@ -92,7 +92,8 @@ export interface StructureData {
   /** 仅保留支持的方块实体，按 blocks 下标严格递增。 */
   blockEntities?: { index: number; data: BlockEntityData }[];
   dataVersion: number | null;
-  stats: { solid: number; distinctStates: number };
+  /** unknown：调色板里认不出是什么、当成空气的格数（没有时不写） */
+  stats: { solid: number; distinctStates: number; unknown?: number };
   warnings: string[];
   /**
    * 搭建顺序（可选，S6）：长度等于体积，每个非空气格子的步号（从 1 起），0 表示不知道。编辑器里搭的结构有，
@@ -115,7 +116,7 @@ export const StructureDataSchema = z
     palette: z.array(z.string().min(1).max(4096)).min(1).max(MAX_STRUCTURE_PALETTE),
     blocks: z.union([typedArray<Uint16Array>(Uint16Array), typedArray<Uint32Array>(Uint32Array)]),
     dataVersion: z.int().nullable(),
-    stats: z.strictObject({ solid: z.int().min(0), distinctStates: z.int().min(0) }),
+    stats: z.strictObject({ solid: z.int().min(0), distinctStates: z.int().min(0), unknown: z.int().min(1).optional() }),
     warnings: z.array(z.string().max(500)).max(100),
     order: typedArray<Uint32Array>(Uint32Array).optional(),
     blockEntities: BlockEntitiesSchema.optional(),
@@ -188,15 +189,18 @@ export function parseBlockState(text: string): BlockState | null {
   return { name, props };
 }
 
-/** 原版和 Litematica 的调色板项：{ Name, Properties? } */
+/**
+ * 原版和 Litematica 的调色板项。26.4 起写成 { id, properties? }，之前是 { Name, Properties? }；
+ * 改键的确切版本不清楚，存档工具也可能混用，所以看内容，不看数据版本。认不出时为 null
+ */
 export function paletteEntryState(entry: NbtValue | undefined): BlockState | null {
   const c = nbtCompound(entry);
-  const rawName = nbtString(c?.get('Name'));
+  const rawName = nbtString(c?.get('id')) ?? nbtString(c?.get('Name'));
   if (!c || rawName === undefined) return null;
   const name = normalizeName(rawName);
   if (!name) return null;
   const props: Record<string, string> = {};
-  const p = nbtCompound(c.get('Properties'));
+  const p = nbtCompound(c.get('properties')) ?? nbtCompound(c.get('Properties'));
   if (p) {
     for (const [k, v] of p) {
       const sv = nbtString(v);
@@ -234,6 +238,8 @@ class Builder {
   readonly blocks: Uint32Array;
   readonly entities = new Map<number, BlockEntityData>();
   readonly entityReader: BlockEntityReader;
+  /** 调色板项认不出的格数 */
+  unknown = 0;
   /** 搭建顺序（读到 build_order 时才有） */
   order: Uint32Array | null = null;
 
@@ -273,6 +279,7 @@ class Builder {
   finish(meta: { id: string; format: StructureFormat; name: string; dataVersion: number | null }): StructureData {
     if (this.entityReader.skippedEntities) this.warnings.push(`忽略了 ${this.entityReader.skippedEntities} 个方块实体的内容`);
     if (this.entityReader.skippedFields) this.warnings.push(`忽略了 ${this.entityReader.skippedFields} 个方块实体字段`);
+    if (this.unknown) this.warnings.unshift(`有 ${this.unknown} 个方块认不出是什么，当成了空气`);
     for (const [name, n] of this.hidden.counts) this.warn(`隐藏了 ${n} 个 ${name}`);
     const narrow = this.palette.length <= 0xffff;
     const blocks = narrow ? Uint16Array.from(this.blocks) : this.blocks;
@@ -287,7 +294,7 @@ class Builder {
       palette: this.palette,
       blocks,
       dataVersion: meta.dataVersion,
-      stats: { solid, distinctStates: this.palette.length - 1 },
+      stats: { solid, distinctStates: this.palette.length - 1, ...(this.unknown ? { unknown: this.unknown } : {}) },
       warnings: this.warnings.map((w) => w.slice(0, 500)),
       ...sortedBlockEntities(this.entities),
       ...(this.order ? { order: this.order } : {}),
@@ -405,7 +412,7 @@ function fromVanillaNbt(root: NbtCompound, meta: { id: string; name: string }): 
     const state = states[si];
     if (!state) {
       if (nbt) b.addEntity(-1, nbt);
-      bad++;
+      b.unknown++;
       continue;
     }
     let idx: number;
@@ -540,7 +547,8 @@ function fromLitematic(root: NbtCompound, meta: { id: string; name: string }): S
           const v = values[(y * rz + z) * rx + x]!;
           const idx = v < map.length ? map[v]! : -1;
           if (idx < 0) {
-            badState++;
+            if (v < map.length) b.unknown++;
+            else badState++;
             continue;
           }
           if (idx === 0) continue;

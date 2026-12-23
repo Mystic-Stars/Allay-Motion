@@ -60,6 +60,7 @@ export function splitLayers(doc: AnimationDoc, ids: readonly string[], t: number
     copy.id = id;
     remapLinks(copy, copies);
     if (copy.matte) copy.matte.source = copies.get(copy.matte.source) ?? copy.matte.source;
+    if (copy.type === 'group' && copy.look?.focus?.target) copy.look.focus.target = copies.get(copy.look.focus.target) ?? copy.look.focus.target;
     if (l.parent) copy.parent = copies.get(l.parent) ?? l.parent;
     if (roots.some((root) => root.id === l.id)) {
       l.to = t;

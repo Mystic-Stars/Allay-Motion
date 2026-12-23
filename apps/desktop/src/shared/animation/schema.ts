@@ -4,7 +4,7 @@
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
-import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, isStructureId, LocalizedStringSchema, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
+import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { PathPointSchema, PathSchema } from './path';
 
@@ -30,7 +30,9 @@ export const MAX_KEYS = 256;
 /** 时间轴标记和图层共用语义色名，主题切换不改文档。 */
 export const TAG_COLORS = ['green', 'blue', 'amber', 'violet', 'rose'] as const;
 export type TagColor = (typeof TAG_COLORS)[number];
-export const MAX_ANIMATION_DURATION = 30;
+export const MAX_ANIMATION_DURATION = MAX_DURATION_SECONDS;
+/** 一段动画最多几个音效 */
+export const MAX_SOUNDS = 256;
 
 const finite = z.number().refine(Number.isFinite, 'must be a finite number');
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be #RRGGBB');
@@ -84,14 +86,20 @@ export const isKeyed = <T extends { keys: readonly unknown[] }>(track: number | 
  * colorMix 灯的颜色从 color 过渡到 colorTo（0–1，缺省 0）
  */
 export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
+/**
+ * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、云量、云的平移、
+ * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
+ */
+export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'exposure', 'warmth', 'vignette'] as const;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...ROLE_PROPS] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
   emission: 0, intensity: 1, colorMix: 0,
+  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, exposure: 0, warmth: 0, vignette: 0,
 };
 
 const PropsSchema = z
@@ -179,6 +187,8 @@ export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player
 export const LIGHT_KINDS = ['ambient', 'directional', 'point'] as const;
 /** 一个三维场景里每种灯最多几个（同引擎的上限） */
 export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16 };
+/** 一个三维场景里投影子的灯最多几盏。点光源不限：同一刻引擎取离镜头最近的 4 盏 */
+export const MAX_SHADOW_LIGHTS = { directional: 1, point: MAX_SCENE_LIGHTS.point } as const;
 
 // ---- 形状的填充、描边，和混合方式（第三轮）----
 
@@ -209,6 +219,62 @@ export const ShadowStyleSchema = z.strictObject({
   radius: finite.min(0).max(512).default(12),
 });
 export type ShadowStyle = z.infer<typeof ShadowStyleSchema>;
+
+/**
+ * 三维场景的画面处理（第 3 版）：写了哪一部分就开哪一部分，都不写时只有曝光、色温、暗角。带 To 的是第二组颜色，按 skyMix 属性过渡。
+ * 太阳的方向和颜色跟着场景里投影子的平行光（没有时是第一盏平行光）。长度是设计单位
+ */
+export const SceneLookSchema = z.strictObject({
+  sky: z.strictObject({
+    top: hex.default('#78A7FF'),
+    horizon: hex.default('#C0D8FF'),
+    ground: hex.default('#8A9AA8'),
+    topTo: hex.optional(),
+    horizonTo: hex.optional(),
+    groundTo: hex.optional(),
+    /** 太阳盘的半径（度，0 是不画）、周围的光晕 */
+    sunSize: finite.min(0).max(45).default(1.5),
+    sunGlow: finite.min(0).max(4).default(0.6),
+    /** 太阳那一侧换成的颜色；不写时只有光晕。glowSize 是范围，curve 越大地平线的颜色伸得越高 */
+    glowColor: hex.optional(),
+    glowSize: finite.min(0).max(1).default(0.5),
+    curve: finite.min(0.1).max(4).default(0.55),
+    /** soft 是拉长的薄云，blocky 是方块云；cloudSpeed 是每秒飘多少（0.01 是慢慢飘） */
+    cloudStyle: z.enum(['soft', 'blocky']).default('soft'),
+    cloudColor: hex.default('#FFFFFF'),
+    cloudSpeed: finite.min(-2).max(2).default(0.01),
+  }).optional(),
+  fog: z.strictObject({
+    /** 不写时跟着天空的地平线和太阳走 */
+    color: hex.optional(),
+    colorTo: hex.optional(),
+    near: finite.min(0).max(100_000).default(600),
+    far: finite.min(1).max(1_000_000).default(8000),
+    /** 高出 base 每 height 淡到约三分之一；0 是不分高低 */
+    height: finite.min(0).max(100_000).default(0),
+    base: finite.min(-100_000).max(100_000).default(0),
+    scatter: finite.min(0).max(4).default(0.4),
+  }).optional(),
+  /** 景深：对焦在 target 图层的原点上，不写时对焦在场景的原点；再加上 focus 属性的偏移 */
+  focus: z.strictObject({ target: z.string().regex(LAYER_ID_RE).optional() }).optional(),
+  bloom: z.strictObject({ threshold: finite.min(0).max(64).default(1), radius: finite.min(0).max(1).default(0.6) }).optional(),
+  motes: z.strictObject({
+    count: z.int().min(1).max(600).default(200),
+    size: finite.min(0.1).max(200).default(3),
+    spread: finite.min(10).max(100_000).default(2000),
+    color: hex.default('#FFE2B0'),
+    /** 每秒飘多远 */
+    drift: z.strictObject({ x: finite.min(-10_000).max(10_000), y: finite.min(-10_000).max(10_000), z: finite.min(-10_000).max(10_000) }).default({ x: 12, y: 8, z: 0 }),
+    seed: z.int().min(0).max(2 ** 31 - 1).default(1),
+  }).optional(),
+  /** 环境光遮蔽：radius 是多远以内的东西算挡住；边缘亮边：width 是亮边的宽度；高光：盔甲、金属和附魔物品 */
+  ao: z.strictObject({ radius: finite.min(1).max(10_000).default(60) }).optional(),
+  edge: z.strictObject({ width: finite.min(0.1).max(200).default(3) }).optional(),
+  shine: z.strictObject({}).optional(),
+  /** soft 压住过亮的高光，clip 直接截断 */
+  tone: z.enum(['soft', 'clip']).default('soft'),
+});
+export type SceneLook = z.infer<typeof SceneLookSchema>;
 
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
@@ -341,7 +407,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     kind: z.enum(LIGHT_KINDS).default('point'),
     color: bindable(hex).default('#FFFFFF'),
     colorTo: hex.optional(),
-    /** 只有平行光投影子，一个场景里最多一个 */
+    /** 环境光不投影子。一个场景里最多一盏平行光投影子；点光源不限，同一刻引擎取离镜头最近的 4 盏 */
     castShadow: z.boolean().default(false),
     /** 影子画到离镜头多远（设计单位）：越远影子的边越粗 */
     shadowDistance: finite.min(100).max(100_000).default(4000),
@@ -357,6 +423,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     composite: z.boolean().optional(),
     /** 三维场景（第 3 版，只用于整组合成）：子层放在同一个空间里，按深度互相遮挡，由场景里的灯照亮、互相投影子 */
     scene3d: z.boolean().optional(),
+    /** 三维场景的画面处理：天空、雾、景深、泛光、微粒、曝光 */
+    look: SceneLookSchema.optional(),
     offset: finite.min(-MAX_ANIMATION_DURATION).max(MAX_ANIMATION_DURATION).optional(),
     /** 整组合成自己的时长（秒，组内时刻）：组内时刻落在 [0, length) 之外时子层不画 */
     length: finite.min(1 / 240).max(MAX_ANIMATION_DURATION).optional(),
@@ -434,6 +502,8 @@ const CameraPoseSchema = z.strictObject({
   x: cameraOffset, y: cameraOffset, z: cameraOffset,
   pitch: cameraAngle, yaw: cameraAngle, roll: cameraAngle, orbit: cameraAngle,
   fov: finite.min(5).max(120),
+  /** 看向目标的程度：1 对准目标，0 只用自己的俯仰和偏航；没有目标时不起作用 */
+  aim: finite.min(0).max(1).optional(),
 });
 export const CAMERA_CURVES = ['linear', 'smooth', 'hermite'] as const;
 const CameraKeySchema = CameraPoseSchema.extend({ t: finite.min(0).max(MAX_ANIMATION_DURATION) });
@@ -443,6 +513,10 @@ const PerspectiveSchema = z.strictObject({
     keys: z.array(CameraKeySchema).min(1).max(MAX_KEYS).refine((keys) => keys.every((k, i) => !i || k.t > keys[i - 1]!.t), 'camera keys must be strictly ordered'),
     curve: z.enum(CAMERA_CURVES).default('linear'),
     target: z.string().regex(LAYER_ID_RE).optional(),
+    /** 看向目标原点旁边的一点（设计单位，世界方向）：角色的原点在身体中间，看脸就往上挪 */
+    targetOffset: z.strictObject({ x: cameraOffset.default(0), y: cameraOffset.default(0), z: cameraOffset.default(0) }).optional(),
+    /** 跟着目标走：关键帧里的位置从目标算起，不从舞台原点算起 */
+    follow: z.boolean().optional(),
     shake: finite.min(0).max(200).default(0),
   }).optional(),
 });
@@ -468,7 +542,7 @@ export const AnimationDocShape = z
     camera: CameraSchema.default({ type: 'ortho' }),
     /** 后面的图层画在前面 */
     layers: z.array(LayerSchema).max(MAX_LAYERS).default([]),
-    sounds: z.array(AnimSoundSchema).max(64).default([]),
+    sounds: z.array(AnimSoundSchema).max(MAX_SOUNDS).default([]),
     /** 暴露给模板用户的参数（第 2 版） */
     params: z.array(AnimParamSchema).max(MAX_PARAMS).default([]),
     /** 时间轴的标记点（第三轮，只是编辑用：吸附、跳转；画面不用） */
@@ -585,12 +659,18 @@ export const AnimationDocShape = z
       return undefined;
     };
     const lights = new Map<string, Record<(typeof LIGHT_KINDS)[number], number>>();
-    const shadowed = new Set<string>();
+    const shadowed = new Map<string, { directional: number; point: number }>();
     doc.layers.forEach((l, i) => {
       const box = container(l.id);
       const parentBox = box === undefined ? undefined : byId.get(box);
       const scene = parentBox?.type === 'group' && parentBox.scene3d ? parentBox.id : null;
       if (l.type === 'group' && l.scene3d && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'scene3d'], message: 'a 3D scene needs a composite group' });
+      const look = l.type === 'group' ? l.look : undefined;
+      if (look && !(l.type === 'group' && l.scene3d)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look'], message: 'look needs a 3D scene' });
+      // 关掉画面处理时关键帧留着，所以组上没有 look 也合法，只是不起作用
+      if (l.type !== 'group' && LOOK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${LOOK_PROPS.join(', ')} belong on a 3D scene` });
+      if (look?.focus?.target && (byId.get(look.focus.target)?.type ?? 'adjust') === 'adjust') ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'focus', 'target'], message: 'invalid focus target' });
+      if (look?.fog && look.fog.far <= look.fog.near) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'fog', 'far'], message: 'fog.far must be greater than fog.near' });
       if (l.type !== 'light' && LIGHT_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'intensity and colorMix require a light' });
       if (l.type === 'light') {
         if (scene === null) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a light must be inside a 3D scene' });
@@ -598,9 +678,10 @@ export const AnimationDocShape = z
           const n = lights.get(scene) ?? { ambient: 0, directional: 0, point: 0 };
           lights.set(scene, n);
           if (++n[l.kind] > MAX_SCENE_LIGHTS[l.kind]) ctx.addIssue({ code: 'custom', path: ['layers', i, 'kind'], message: `at most ${MAX_SCENE_LIGHTS[l.kind]} ${l.kind} lights in a 3D scene` });
-          if (l.kind === 'directional' && l.castShadow) {
-            if (shadowed.has(scene)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'castShadow'], message: 'only one light in a 3D scene can cast shadows' });
-            shadowed.add(scene);
+          if (l.kind !== 'ambient' && l.castShadow) {
+            const used = shadowed.get(scene) ?? { directional: 0, point: 0 };
+            shadowed.set(scene, used);
+            if (++used[l.kind] > MAX_SHADOW_LIGHTS[l.kind]) ctx.addIssue({ code: 'custom', path: ['layers', i, 'castShadow'], message: `at most ${MAX_SHADOW_LIGHTS[l.kind]} ${l.kind} light(s) in a 3D scene can cast shadows` });
           }
         }
       }

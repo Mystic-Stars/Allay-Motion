@@ -89,7 +89,7 @@ describe('T-MCP 本地只读连接', () => {
     for (const name of ['animSetText', 'remove_layer', 'project.get', 'constructor', 'toString']) expect(await tool(name)).toMatchObject({ error: { code: -32602 } });
     for (const [name, args] of [
       ['create_animation', { duration: 2, path: 'private' }], ['save_animation', { path: 'private' }], ['start_export', { path: 'private' }],
-      ['cancel_export', { taskId: 'other' }], ['get_export', { taskId: 'other' }], ['seek_preview', { t: 31 }], ['list_assets', { kind: 'file' }], ['list_assets', { kind: 'block', limit: 201 }],
+      ['cancel_export', { taskId: 'other' }], ['get_export', { taskId: 'other' }], ['seek_preview', { t: 301 }], ['list_assets', { kind: 'file' }], ['list_assets', { kind: 'block', limit: 201 }],
       ['render_frames', { times: [] }], ['render_frames', { times: [0, 0, 0, 0, 0, 0, 0] }], ['render_frames', { times: [0], maxEdge: 1025 }],
       ['set_animation', { animation: {} }], ['edit_layers', { revision: 1, operations: [{ op: 'eval', code: '1' }] }],
     ] as const) {
