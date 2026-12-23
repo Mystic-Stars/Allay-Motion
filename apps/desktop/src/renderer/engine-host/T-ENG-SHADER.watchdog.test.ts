@@ -66,3 +66,31 @@ it('T-ENG-SHADER-WATCHDOG 换光影之前发出的调用和报告不算数，关
   expect(await limitOf(host)).toBe(WATCHDOG_MS.previewFrame);
   host.dispose();
 });
+
+it('T-ENG-SHADER-PORT 没开光影时 Worker 要不到通往 OpenGL 进程的端口', async () => {
+  const connect = vi.fn(() => Promise.resolve({ ok: false, reason: 'test host' }));
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { allay: { gl: { connect } } }));
+  try {
+    const host = await create();
+    const ask = (program: unknown = settings) => (engine.callbacks as Comlink.Remote<Required<HostCallbacks>>).openShaderPort(program as typeof settings);
+    await expect(ask()).rejects.toThrow(/no shader pack is enabled/);
+    expect(connect).not.toHaveBeenCalled();
+    await host.setShader(settings, data);
+    await expect(ask()).rejects.toThrow(/test host/);
+    expect(connect).toHaveBeenLastCalledWith(expect.any(Number), settings.packId, settings.options);
+    // Worker 报的包只供核对：和用户现在选的不一样就不给，不会照它说的去开
+    for (const other of [{ ...settings, packId: 'e'.repeat(64) }, { ...settings, options: { ...settings.options, OTHER: '1' } }]) await expect(ask(other)).rejects.toThrow(/has changed/);
+    await expect(ask({ ...settings, options: { A: '1\n#error' } })).rejects.toThrow();
+    await expect(ask(null)).rejects.toThrow();
+    expect(connect).toHaveBeenCalledTimes(1);
+    // 换了选项，之后给的是新的
+    const changed = { ...settings, options: { ...settings.options, OTHER: '1' } };
+    await host.setShader(changed, data);
+    await expect(ask()).rejects.toThrow(/has changed/);
+    await expect(ask(changed)).rejects.toThrow(/test host/);
+    expect(connect).toHaveBeenLastCalledWith(expect.any(Number), settings.packId, changed.options);
+    await host.setShader({ ...changed, enabled: false });
+    await expect(ask()).rejects.toThrow(/no shader pack is enabled/);
+    host.dispose();
+  } finally { vi.unstubAllGlobals(); }
+});

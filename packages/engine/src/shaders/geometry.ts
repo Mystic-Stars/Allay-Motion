@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import type { Device, Linked } from './device';
+import { isNative, type Device, type Linked } from './device';
 import type { Draw } from './scene';
 import type { Pack } from './programs';
+import type { PackView } from './frame';
 import { blockLuminance } from '@allay/assets';
 import { surfaceOf } from '../lighting';
 import { LAMPS } from './glsl';
@@ -36,6 +37,10 @@ export class Geometry {
   private paletteCount = 0;
   /** 每画一遍加一，会动的顶点流一遍里只上传一次 */
   private epoch = 0;
+  /** 这次绘制绑上的流最短能供几个顶点、几个实例 */
+  private room = { vertices: Infinity, instances: Infinity };
+  /** 最近绑定的缓冲有多少字节 */
+  private filled = 0;
   private derived = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   constructor(private readonly device: Device, private readonly ids: Pack['config']['ids']) { }
   /**
@@ -142,9 +147,12 @@ export class Geometry {
       entry.length = data.byteLength;
       entry.version = version;
     }
+    if (target === gl.ARRAY_BUFFER) this.filled = entry.length;
   }
   private stream(location: number, size: number, instanced = false) {
     const gl = this.device.gl;
+    const kind = instanced ? 'instances' : 'vertices';
+    this.room[kind] = Math.min(this.room[kind], Math.floor(this.filled / (size * 4)));
     for (let i = 0; i < (size === 16 ? 4 : 1); i++) {
       const n = location + i;
       gl.enableVertexAttribArray(n);
@@ -157,11 +165,13 @@ export class Geometry {
     const gl = this.device.gl;
     for (const loc of this.enabled) { gl.disableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 0); }
     this.enabled.length = 0;
+    this.room = { vertices: Infinity, instances: Infinity };
   }
   /** 补上缺少的法线和切线 */
   private tangents(g: THREE.BufferGeometry) {
     let derived = this.derived.get(g);
-    if (derived) return derived;
+    // 顶点数变了要重算，长度对不上会读出界
+    if (derived && derived.getAttribute('position').count === g.getAttribute('position').count) return derived;
     const uv = g.getAttribute('uv');
     derived = new THREE.BufferGeometry();
     derived.setIndex(g.index);
@@ -173,17 +183,53 @@ export class Geometry {
     this.derived.set(g, derived);
     return derived;
   }
+  /** 单个方块的中心。模型可以比整格小（按钮、半砖），这时取包围盒中心所在的那一格 */
+  middle(g: THREE.BufferGeometry): [number, number, number] {
+    if (!g.boundingBox) g.computeBoundingBox();
+    return g.boundingBox!.getCenter(new THREE.Vector3()).toArray();
+  }
+  /**
+   * 体素光照按“世界坐标取整”把方块放进格子，要求方块中心落在 .5 上。模板里的方块可以摆在任意位置，
+   * 这里算出镜头坐标要挪多少（不到半格）才能让多数方块对齐。挪的只是包看到的世界坐标，画面不动。
+   */
+  alignment(draws: readonly Draw[], { scale, eye }: PackView, camera: THREE.Vector3): THREE.Vector3 {
+    const votes = new Map<string, { n: number; delta: THREE.Vector3 }>();
+    const p = new THREE.Vector3(), m = new THREE.Matrix4();
+    const vote = () => {
+      const delta = new THREE.Vector3();
+      p.multiplyScalar(scale).sub(eye).add(camera);
+      for (let a = 0; a < 3; a++) {
+        const d = 0.5 - (p.getComponent(a) - Math.floor(p.getComponent(a)));
+        delta.setComponent(a, d);
+      }
+      const key = delta.toArray().map((v) => THREE.MathUtils.euclideanModulo(Math.round(v * 16), 16)).join();
+      const entry = votes.get(key);
+      if (entry) entry.n++;
+      else votes.set(key, { n: 1, delta });
+    };
+    for (const { mesh, info } of draws) {
+      if (!EMITS.has(info.layer)) continue;
+      const middle = this.middle(mesh.geometry as THREE.BufferGeometry);
+      if (mesh instanceof THREE.InstancedMesh) {
+        for (let i = 0; i < Math.min(mesh.count, 256); i++) { mesh.getMatrixAt(i, m); p.fromArray(middle).applyMatrix4(m).applyMatrix4(mesh.matrixWorld); vote(); }
+      } else { p.fromArray(info.centerAt?.(0) ?? middle).applyMatrix4(mesh.matrixWorld); vote(); }
+    }
+    let best: { n: number; delta: THREE.Vector3 } | undefined;
+    for (const entry of votes.values()) if (!best || entry.n > best.n) best = entry;
+    return best?.delta ?? new THREE.Vector3();
+  }
+  /** 全屏一遍画四个角的矩形，顶点顺序照 Iris。不能换成一个大三角形：有的包按 `step(0.5, texcoord)` 把四角挪到缓冲的一块里 */
   screen(program: Linked) {
     this.reset();
     const gl = this.device.gl;
-    const coords = new Float32Array([0, 0, 0, 2, 0, 0, 0, 2, 0]);
+    const coords = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]);
     for (const [name, loc] of program.attributes) {
       if (name === 'position' || name === 'uv') {
         this.upload('screen', gl.ARRAY_BUFFER, coords, 0);
         this.stream(loc, 3);
       } else gl.vertexAttrib4f(loc, 1, 1, 1, 1);
     }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   /** shaded：保留引擎烘进顶点色的各面明暗。包自己算光照时要去掉，否则暗两次（Iris 的 oldLighting=false）。 */
   draw(program: Linked, draw: Draw, material: THREE.Material, start: number, count: number, shaded: boolean) {
@@ -196,7 +242,8 @@ export class Geometry {
     if (!pos || !instances || pos.count > 4_000_000) throw new Error('Unsupported vertex count');
     const block = g.getAttribute('blockId');
     const transform = info.transform?.();
-    const ids = info.layer === 'entities' ? this.ids.entity : info.layer === 'hand' ? this.ids.item : this.ids.block;
+    // 游戏里只有方块的顶点带 mc_Entity，实体和手持物品读到的是 0，编号走 entityId、heldItemId。填了编号，包会把玩家认成同号的方块
+    const blockId = (name: string | undefined) => info.layer === 'entities' || info.layer === 'hand' ? 0 : mappedId(this.ids.block, name);
     const uv = g.getAttribute('uv');
     const color = g.getAttribute('color');
     const base = (material as THREE.MeshBasicMaterial).color;
@@ -224,7 +271,7 @@ export class Geometry {
       // 别的光源照来的方块光由转译后的顶点着色器按距离算（glsl.ts 的 amLightCoords），这里给方块自己的亮度和天空光。
       if (name === 'amLight' && !(emits && block)) { gl.vertexAttrib2f(loc, Math.max(emits ? blockLight(info.id) : 0, Math.min(1, surfaceOf(material).y) * 15) * 16, 240); continue; }
       if (name === 'amColor' && !color && !transform) { gl.vertexAttrib4f(loc, tint[0], tint[1], tint[2], material.opacity); continue; }
-      if (name === 'mc_Entity' && !block) { gl.vertexAttrib4f(loc, mappedId(ids, info.id), 0, 0, 1); continue; }
+      if (name === 'mc_Entity' && !block) { gl.vertexAttrib4f(loc, blockId(info.id), 0, 0, 1); continue; }
       if (name === 'at_tangent' || name === 'normal') {
         if (!g.hasAttribute('normal') || name === 'at_tangent') {
           const attr = this.tangents(g).getAttribute(name === 'normal' ? 'normal' : 'tangent');
@@ -234,15 +281,19 @@ export class Geometry {
           continue;
         }
       }
-      if (name === 'amColor' || name === 'mc_Entity' || name === 'amLight' || name === 'mc_midTexCoord' || (name === 'position' && transform)) {
+      if (name === 'amColor' || name === 'mc_Entity' || name === 'amLight' || name === 'mc_midTexCoord' || name === 'at_midBlock' || (name === 'position' && transform)) {
         const size = name === 'position' ? 3 : name === 'mc_midTexCoord' || name === 'amLight' ? 2 : 4;
         const key = id + name + (name === 'amColor' ? `${material.id}${unshade ? '/flat' : ''}` : name === 'amLight' || name === 'mc_Entity' ? `/${info.layer}/${this.paletteOf(draw)}` : '');
         const stamp = name === 'amColor' || name === 'position'
           ? transform ? `epoch ${this.epoch}` : `${color instanceof THREE.BufferAttribute ? color.version : 0} ${tint.join()} ${material.opacity}` : '';
         const cached = this.buffers.get(key);
-        if (cached && cached.stamp === stamp) gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
+        if (cached && cached.stamp === stamp && cached.length === pos.count * size * 4) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
+          this.filled = cached.length;
+        }
         else {
           const data = new Float32Array(pos.count * size);
+          const middle = name === 'at_midBlock' ? this.middle(g) : undefined;
           for (let i = 0; i < pos.count; i++) {
             const k = i * size;
             const cell = block?.getX(i) ?? 0;
@@ -258,7 +309,11 @@ export class Geometry {
             } else if (name === 'amLight') {
               data[k] = blockLight(info.blockAt?.(cell)) * 16;
               data[k + 1] = 240;
-            } else if (name === 'mc_Entity') data[k] = mappedId(ids, info.blockAt?.(cell));
+            } else if (name === 'at_midBlock') {
+              const center = info.centerAt?.(cell) ?? middle!;
+              for (let a = 0; a < 3; a++) data[k + a] = (center[a]! - pos.getComponent(i, a)) * 64;
+              data[k + 3] = blockLight(info.blockAt?.(cell) ?? info.id);
+            } else if (name === 'mc_Entity') data[k] = blockId(info.blockAt?.(cell));
             else if (name === 'position' && transform) {
               for (let a = 0; a < 3; a++) {
                 const c = transform[j + 4 + a]!;
@@ -286,10 +341,14 @@ export class Geometry {
       this.upload(id + name, gl.ARRAY_BUFFER, attr.array, attr.version);
       this.stream(loc, attr.itemSize);
     }
+    const available = g.index?.count ?? pos.count;
+    if (![start, count].every((n) => Number.isInteger(n) && n >= 0) || start + count > available || pos.count > this.room.vertices || instances > this.room.instances) throw new Error('draw out of range');
+    const mode = program.patches && isNative(gl) ? 0x000e : gl.TRIANGLES;
+    if (mode !== gl.TRIANGLES && isNative(gl)) gl.patchVertices(3);
     if (g.index) {
       const index = g.index.array;
       this.upload(id + 'indices', gl.ELEMENT_ARRAY_BUFFER, index instanceof Uint32Array ? index : new Uint32Array(index), g.index.version);
-      gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * 4, instances);
-    } else gl.drawArraysInstanced(gl.TRIANGLES, start, count, instances);
+      gl.drawElementsInstanced(mode, count, gl.UNSIGNED_INT, start * 4, instances);
+    } else gl.drawArraysInstanced(mode, start, count, instances);
   }
 }
