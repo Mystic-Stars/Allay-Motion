@@ -20,10 +20,10 @@ export class ExpressionError extends Error {
 
 /** 复杂度上限 */
 export const EXPRESSION_LIMITS = {
-  maxLength: 8192,
-  maxTokens: 4096,
+  maxLength: 65536,
+  maxTokens: 16384,
   maxDepth: 64,
-  maxNodes: 4096,
+  maxNodes: 16384,
   maxArgs: 256,
   maxVector: 16,
 } as const;
@@ -483,6 +483,7 @@ function evalNode(node: Node, env: ExpressionEnv): ExpressionValue {
     case 'element': {
       const v = evalNode(node.object, env);
       const size = Array.isArray(v) && v.length === 16 ? 4 : Array.isArray(v) && v.length === 9 ? 3 : 0;
+      if (size && node.row === null && node.column < size) return (v as number[]).slice(node.column * size, (node.column + 1) * size); // 整列
       const at = node.row === null ? node.column : size && node.column < size && node.row < size ? node.column * size + node.row : -1;
       if (!Array.isArray(v) || at < 0 || at >= v.length) throw new ExpressionError('矩阵下标越界');
       return v[at]!;

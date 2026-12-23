@@ -54,6 +54,28 @@ function service(limits: Partial<ShaderPackLimits> = {}, mcVersion = 12001): Sha
 }
 
 describe('T-AST-SHADER 本机光影包', () => {
+  it('T-AST-SHADER 原始格式的贴图和 .mcmeta 一起读出来；它们不改变包的 id，太大的只跳过那一个', async () => {
+    const extra = { 'shaders/lut.dat': new Uint8Array([1, 2, 3, 4]), 'shaders/textures/noise.png.mcmeta': '{"texture":{"blur":true}}' };
+    writeFiles(join(shaderpacks, 'Pack'), packFiles());
+    const id = (await service().list())[0]!.id;
+    writeFiles(join(shaderpacks, 'Pack'), extra);
+    const svc = service();
+    expect((await svc.list())[0]!.id).toBe(id);
+    const data = await svc.read(id);
+    expect([...data!.textures['lut.dat']!]).toEqual([1, 2, 3, 4]);
+    expect(data!.files['textures/noise.png.mcmeta']).toContain('blur');
+    rmSync(join(shaderpacks, 'Pack'), { recursive: true });
+    for (const [name, files] of [['Folder', null], ['Zipped.zip', 1]] as const) {
+      const all = { ...packFiles(), 'shaders/lut.dat': new Uint8Array(3000) };
+      if (files) writeZip(join(shaderpacks, name), toEntries(all)); else writeFiles(join(shaderpacks, name), all);
+    }
+    const small = service({ pngBytes: 2000, dataBytes: 2000 });
+    for (const pack of await small.list()) {
+      expect(pack.error).toBeUndefined();
+      expect((await small.read(pack.id))!.textures['lut.dat']).toBeUndefined();
+    }
+  });
+
   it('T-AST-SHADER-1 列出 zip 和文件夹光影包；读取得到相对 shaders/ 的文本和 PNG 原始字节，MC_VERSION 取基底', async () => {
     writeFiles(join(shaderpacks, 'Folder Pack'), packFiles());
     writeZip(join(shaderpacks, 'Zipped.zip'), toEntries({ ...packFiles(), 'shaders/final.fsh': `${FSH}// zipped\n` }));

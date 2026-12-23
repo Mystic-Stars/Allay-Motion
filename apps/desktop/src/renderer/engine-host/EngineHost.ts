@@ -4,8 +4,11 @@ import type { Engine, EngineApi, HostCallbacks } from '@allay/engine';
 import {
   ContentBoundsSchema,
   FrameStatsSchema,
+  sameShaderProgram,
   type ContentBounds,
   shaderIssueSchema,
+  shaderProgramSchema,
+  type ShaderProgram,
   type ShaderSettings,
   type ShaderPackData,
   LoadResultSchema,
@@ -24,6 +27,7 @@ import {
   type ThumbRequest,
 } from '@allay/template-sdk';
 import * as Comlink from 'comlink';
+import { hasGlHost, openShaderPort } from './gl-port';
 import { createEngineWorker } from './create-worker';
 import { payloadBuffers } from './payload-buffers';
 import { analyzeTemplateCode } from '../../shared/template-code';
@@ -39,6 +43,8 @@ export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as cons
  * 这一步不运行模板代码，不会遇到死循环，所以给足时间
  */
 export const INIT_WATCHDOG_MS = 90_000;
+/** 高质量渲染一帧要画几十上百遍，4K 加运动模糊在慢显卡上可能要几分钟 */
+export const HIGH_FRAME_MS = 600_000;
 export type WatchdogTimeouts = { [K in keyof typeof WATCHDOG_MS]: number };
 
 /** 模板在时限内没有返回：Worker 已被终止 */
@@ -85,6 +91,8 @@ export class EngineHost {
   private readonly port: MessagePort;
   private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader'>>;
   private timeouts: WatchdogTimeouts;
+  /** 用户现在开着的光影包和选项 */
+  private program?: ShaderProgram;
   private shaded: keyof typeof SHADER_WATCHDOG_MS = 'off';
   /** 发出过几次 load / setShader。引擎报告的次数对不上，就是更早的设定画的 */
   private shaderRevision = 0;
@@ -122,6 +130,15 @@ export class EngineHost {
         // 载荷交给 Worker 后在这里就不能再用了：调用方每次都要给一份新的（缓存里的要先复制）
         return payload ? Comlink.transfer(payload, payloadBuffers(payload)) : null;
       },
+      openShaderPort: async (raw) => {
+        // Worker 里有模板脚本，它说了不算：用户开着光影时才给，而且只接到用户选的那个包。
+        // 它报的包只用来核对：装到一半用户又换了包，旧的那次装载不能接到新包上
+        const { program } = host;
+        if (!program) throw new Error('no shader pack is enabled');
+        if (!sameShaderProgram(program, shaderProgramSchema.parse(raw))) throw new Error('the shader pack has changed');
+        const port = await openShaderPort(program);
+        return Comlink.transfer(port, [port]);
+      },
       log: (level, message) => opts.log?.(level, String(message).slice(0, 2000)),
       onShaderDrawn: (revision) => {
         if (host.shaded === 'cold' && revision === host.shaderRevision) host.shaded = 'warm';
@@ -129,7 +146,7 @@ export class EngineHost {
     };
     const canvas = opts.mode === 'preview' ? opts.canvas?.transferControlToOffscreen() : undefined;
     if (opts.mode === 'preview' && !canvas) throw new Error('preview engine needs a canvas');
-    const init = { canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true };
+    const init = { canvas, mode: opts.mode, strictDeterminism: opts.strictDeterminism === true, shaderPort: hasGlHost() };
     try {
       await host.call('init', Math.max(host.timeouts.load, INIT_WATCHDOG_MS), () => host.api.init(Comlink.transfer(init, canvas ? [canvas] : []), Comlink.proxy(callbacks)));
     } catch (error) {
@@ -160,6 +177,7 @@ export class EngineHost {
   async load(req: LoadRequest): Promise<LoadResult> {
     const rules = await analyzeTemplateCode(req.code);
     this.shaded = req.shader?.settings.enabled && req.shader.data ? 'cold' : 'off';
+    this.program = this.shaded === 'off' ? undefined : req.shader!.settings;
     this.shaderRevision++;
     const result = LoadResultSchema.parse(await this.call('load', this.limit('load'), () => this.api.load(req)));
     return { ...result, diagnostics: rules };
@@ -167,6 +185,7 @@ export class EngineHost {
 
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null) {
     this.shaded = settings.enabled ? 'cold' : 'off';
+    this.program = settings.enabled ? settings : undefined;
     this.shaderRevision++;
     return shaderIssueSchema.optional().parse(await this.call('setShader', this.limit('load'), () => this.api.setShader(settings, data)));
   }
@@ -190,7 +209,7 @@ export class EngineHost {
 
   /** 导出一帧：直通 alpha 的 RGBA8，第一行是顶部 */
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<Uint8Array<ArrayBuffer>> {
-    const buf = await this.call('renderFrame', this.limit('exportFrame'), () => this.api.renderFrame(index, quality, opaque));
+    const buf = await this.call('renderFrame', quality.render === 'high' && this.shaded !== 'off' ? HIGH_FRAME_MS : this.limit('exportFrame'), () => this.api.renderFrame(index, quality, opaque));
     if (!(buf instanceof ArrayBuffer)) throw new EngineCrashedError('renderFrame returned no pixels');
     return new Uint8Array(buf);
   }

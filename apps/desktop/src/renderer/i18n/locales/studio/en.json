@@ -48,13 +48,13 @@
       "where1": "View menu → Developer mode: turn it on or off at any time.",
       "where2": "The Developer tab in the left panel: what you can do with the current template (duplicate a built-in one, open its folder, open the code editor) and hot-reload diagnostics.",
       "where3": "Status bar: the “Developer mode” label (click it to jump to the Developer tab), plus the watch status when the current template is your own.",
-      "where4": "File menu → New animation: the animation editor doesn't need developer mode. In developer mode its code panel uses the built-in code editor.",
+      "where4": "File menu → New animation: neither the animation editor nor its code panel needs developer mode.",
       "modulesTitle": "Optional modules",
       "modulesHint": "Features that can be removed as a whole. On by default when developer mode is on; you can turn each off.",
       "noModules": "This build has no optional modules.",
       "moduleHint": "Turns on with developer mode",
       "editorTitle": "Code editor",
-      "editorHint": "What “Edit animation code” opens. An external editor opens the animation document file itself; saving there updates the main window, and changes made in the app are written back to the file.",
+      "editorHint": "What the inspector's “Code” button opens. An external editor opens the animation document file itself; saving there updates the main window, and changes made in the app are written back to the file.",
       "editorKind": "Open with",
       "editorKinds": {
         "builtin": "Built-in",
@@ -609,8 +609,8 @@
     },
     "code": {
       "title": "Animation code",
-      "editorHint": "Applies when you pause typing · Ctrl+S applies now",
-      "plainHint": "Applies when you pause typing",
+      "short": "Code",
+      "hint": "Applies when you pause · Ctrl+S applies now",
       "close": "Close animation code",
       "invalid": "The code has a problem; the preview keeps the last working version:"
     },

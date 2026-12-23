@@ -13,12 +13,13 @@ import type { SetupContext } from '../../packages/template-sdk/src';
 const THREE = (await import(pathToFileURL(createRequire(new URL('../../packages/engine/package.json', import.meta.url)).resolve('three')).href)) as SetupContext['THREE'];
 
 describe('T-ENG-SHADER-4 世界通道规划和资源释放', () => {
-  it('主世界覆盖同名程序，透传目标编号、常量与选项，按数字排序', () => {
+  it('主世界目录自成一套、不和根目录合并，透传目标编号、常量与选项，按数字排序', () => {
     const { data } = shaderFixture();
     const { files } = data;
+    toOverworld(files);
     for (const ext of ['vsh', 'fsh']) {
       files[`world0/composite10.${ext}`] = files[`composite.${ext}`]!;
-      files[`composite2.${ext}`] = files[`composite.${ext}`]!;
+      files[`composite3.${ext}`] = files[`composite.${ext}`]!;
     }
     files['world0/composite2.fsh'] = files['composite.fsh']!.replace('DRAWBUFFERS:0', 'DRAWBUFFERS:3');
     files['world0/composite2.vsh'] = files['composite.vsh']!;
@@ -70,36 +71,41 @@ describe('T-ENG-SHADER-4 世界通道规划和资源释放', () => {
       expect(shaderIssueOf(error)).toEqual({ code: kind, detail: `${kind}: ${file}` });
     }
   });
-  it('忽略非入口、其他维度、被关掉、被主世界同名覆盖和孤立的阶段', () => {
+  it('忽略非入口、其他维度、被关掉、有主世界目录时的根目录和孤立的阶段', () => {
     const cases: Record<string, string>[] = [
       { 'extra.gsh': '', 'lib/common.gsh': '', 'lib/setup.csh': '', 'old.csh': '' },
       { 'world-1/composite.gsh': '', 'world-1/composite.vsh': '', 'world-1/composite.fsh': '', 'world1/setup.csh': '' },
       { 'setup.csh': '', 'composite.gsh': '', 'shaders.properties': 'program.setup.enabled = false\nprogram.composite.enabled = false' },
       { 'composite.gsh': '', 'world0/composite.vsh': VSH, 'world0/composite.fsh': FSH },
-      { 'world0/composite.gsh': '', 'world0/prepare4.tcs': '' },
+      { 'world0/composite5.gsh': '', 'world0/prepare4.tcs': '' },
       { 'composite.csh': '', 'composite_a.csh': '', 'world0/composite.vsh': VSH, 'world0/composite.fsh': FSH },
       { 'world0/composite3_a.csh': '', 'shaders.properties': 'program.world0/composite3.enabled = false' },
     ];
     for (const extra of cases) {
       const { data } = shaderFixture();
+      if (Object.keys(extra).some((name) => name.startsWith('world0/'))) toOverworld(data.files);
       Object.assign(data.files, extra);
       expect(() => prepare(data, {})).not.toThrow();
     }
   });
-  it('主世界文件夹的程序被关掉时退回根目录的同名程序，它的阶段照算', () => {
+  it('主世界目录的程序被关掉就没有了，不退回根目录；dimension.properties 可以改目录名', () => {
     const { data } = shaderFixture();
+    toOverworld(data.files);
     Object.assign(data.files, { 'world0/composite.vsh': VSH, 'world0/composite.fsh': FSH, 'world0/composite.gsh': '' });
     expect(shaderIssueOf(thrown(() => prepare(data, {})))?.code).toBe('geometry');
     data.files['shaders.properties'] += '\nprogram.world0/composite.enabled = false';
-    const pack = prepare(data, {});
-    expect(pack.composite[0]!.fragment).toContain('clock');
-    data.files['composite.gsh'] = '';
-    expect(shaderIssueOf(thrown(() => prepare(data, {})))).toEqual({ code: 'geometry', detail: 'geometry: composite.gsh' });
+    expect(prepare(data, {}).composite).toEqual([]);
+    // 指到别的目录后 world0 不再生效；目录里没有程序时用根目录
+    data.files['dimension.properties'] = 'dimension.day = minecraft:overworld *\ndimension.world-1 = minecraft:the_nether';
+    expect(prepare(data, {}).composite[0]!.fragment).toContain('clock');
+    data.files['day/final.vsh'] = VSH;
+    data.files['day/final.fsh'] = FSH;
+    expect([...prepare(data, {}).programs.keys()]).toEqual(['final']);
   });
   it('程序开关跟着可调选项走，world0 专用开关优先', () => {
     const { data } = shaderFixture();
     Object.assign(data.files, {
-      'world0/setup.csh': '',
+      'world0/final.vsh': VSH, 'world0/final.fsh': FSH, 'world0/setup.csh': '',
       'lib/settings.glsl': '#define VOXELS // 体素',
       'shaders.properties': 'program.setup.enabled = false\nprogram.world0/setup.enabled = VOXELS',
     });
@@ -132,6 +138,11 @@ describe('T-ENG-SHADER-4 世界通道规划和资源释放', () => {
 
 const VSH = '#version 120\nvarying vec2 coord;\nvoid main(){ coord = gl_MultiTexCoord0.xy; gl_Position = ftransform(); }';
 const FSH = '#version 120\n/* DRAWBUFFERS:0 */\nuniform sampler2D colortex0;\nvarying vec2 coord;\nvoid main(){gl_FragData[0]=texture2D(colortex0,coord);}';
+
+/** 把根目录的程序搬进 world0 */
+function toOverworld(files: Record<string, string>) {
+  for (const name of Object.keys(files)) if (/^[^/]+\.[vf]sh$/.test(name)) files[`world0/${name}`] = files[name]!;
+}
 
 function thrown(f: () => unknown): Error {
   try {

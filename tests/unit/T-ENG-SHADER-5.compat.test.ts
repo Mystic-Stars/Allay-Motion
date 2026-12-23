@@ -4,9 +4,12 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { matchVaryings, retypeVaryings, translate, uniformDefaults } from '../../packages/engine/src/shaders/glsl';
 import { preprocess } from '../../packages/engine/src/shaders/preprocess';
-import { parseDirectives } from '../../packages/engine/src/shaders/properties';
+import { parseDirectives, scanOptions } from '../../packages/engine/src/shaders/properties';
+import { desktopStage, linkVaryings } from '../../packages/engine/src/shaders/desktop';
+import { flips } from '../../packages/engine/src/shaders/targets';
+import { gameTexture } from '../../packages/engine/src/shaders/textures';
 import { compileExpression } from '../../packages/engine/src/shaders/expression';
-import { prepare } from '../../packages/engine/src/shaders/programs';
+import { prepare, resolveLayer, resolveShadow } from '../../packages/engine/src/shaders/programs';
 import { packView, skyAt, unitsPerBlock } from '../../packages/engine/src/shaders/frame';
 import { shaderFixture } from '../fixtures/shader-pack';
 import type { SetupContext } from '../../packages/template-sdk/src';
@@ -169,6 +172,13 @@ describe('T-ENG-SHADER-6 相机和天空换成游戏的约定', () => {
       expect(got.z).toBeLessThan(1);
     }
   });
+  it('阴影的视图矩阵只有旋转，近远平面由包决定', () => {
+    const view = packView(cameras.perspective, draws);
+    const a = skyAt(1, view, {}, 0, 128), b = skyAt(1, view, {}, 0, 128, [-400, 400]);
+    expect(a.shadowView.elements.slice(12, 15)).toEqual([0, 0, 0]);
+    expect(new THREE.Vector3(0, 0, -400).applyMatrix4(b.shadowProjection).z).toBeCloseTo(1, 5);
+    expect(new THREE.Vector3(0, 0, -156).applyMatrix4(a.shadowProjection).z).toBeCloseTo(1, 5);
+  });
   it('太阳沿阴影矩阵的 z 轴照下来，只由时间决定', () => {
     const view = packView(cameras.perspective, draws);
     const settings = { worldTime: { start: 9000, speed: 20 } };
@@ -179,5 +189,97 @@ describe('T-ENG-SHADER-6 相机和天空换成游戏的约定', () => {
     expect(Math.abs(sun.z)).toBeCloseTo(1, 3);
     expect(b.values.worldTime).toBe(9020);
     expect(a.shadowView.elements).toEqual(b.shadowView.elements);
+  });
+});
+
+describe('T-ENG-SHADER-5 真包写法：原生后端的转译', () => {
+  const fragment = (src: string, fullscreen = true) => flat(desktopStage(src, 'fragment', { fullscreen }));
+  it('旧的写法换成核心的：varying、旧函数名、gl_FragColor 和 gl_FragData 混用', () => {
+    const out = fragment('#version 120\nvarying vec2 uv;\nuniform sampler2D s;\nvec4 f(){ return texelFetch2D(s, ivec2(0), 0); }\nvoid main(){ gl_FragColor = f(); gl_FragData[1] = texture2DLod(s, uv, 0.0); }');
+    expect(out).toContain('in vec2 uv;');
+    expect(out).toContain('return texelFetch(s, ivec2(0), 0);');
+    expect(out).toContain('gl_FragData[0] = f();');
+    expect(out).toContain('textureLod(s, uv, 0.0)');
+  });
+  it('透明裁剪只补给写 gl_FragData 的程序，自己声明输出的程序由包负责', () => {
+    const legacy = fragment('#version 120\nvoid main(){ gl_FragData[0] = vec4(1.0); }', false);
+    const modern = fragment('#version 330\nlayout(location = 0) out vec4 c;\nvoid main(){ c = vec4(1.0); }', false);
+    expect(legacy).toContain('amAlphaRef');
+    expect(modern).not.toContain('amAlphaRef');
+  });
+  it('片元读了、顶点没写或类型不同的 varying 在顶点里补上', () => {
+    const vertex = desktopStage('#version 330\nout vec4 tone;\nvoid main(){ tone = vec4(1.0); gl_Position = ftransform(); }', 'vertex', { fullscreen: true });
+    const linked = linkVaryings(vertex, desktopStage('#version 330\nin vec3 tone;\nflat in int missing;\nout vec4 c;\nvoid main(){ c = vec4(tone, float(missing)); }', 'fragment', { fullscreen: true }));
+    expect(flat(linked.vertex)).toMatch(/out int missing;.*missing = int\(0\);/);
+    expect(flat(linked.vertex)).toMatch(/out vec3 am_t_tone;/);
+    expect(linked.fragment).toContain('in vec3 am_t_tone;');
+  });
+});
+
+describe('T-ENG-SHADER-5 真包写法：选项和缓冲规则', () => {
+  it('各处默认值不一致的同名宏不是选项，出现几次都一样', () => {
+    const use = '#ifdef CUT\n#endif\n#ifdef GLOW\n#endif';
+    const names = scanOptions({ 'a.fsh': `#define CUT\n#define GLOW\n${use}`, 'b.fsh': '// #define CUT', 'c.fsh': '#define CUT' }).map((o) => o.name);
+    expect(names).toEqual(['GLOW']);
+  });
+  it('常量去掉 f、lf 后缀', () => {
+    expect(parseDirectives('const float sunPathRotation = -40.0f;').constants.sunPathRotation).toBe('-40.0');
+  });
+  it('缓冲尺寸里的选项名换成数值', () => {
+    const { data } = shaderFixture();
+    data.files['lib/settings.glsl'] = '#define RES 128 // [64 128 256]\n';
+    data.files['shaders.properties'] = 'size.buffer.colortex7 = RES RES';
+    expect(prepare(data, { RES: '256' }).config.properties['size.buffer.colortex7']).toBe('256 256');
+  });
+  it('翻转照 Iris：写过的默认翻，false 不翻，true 再翻一次，_pre 在整组之前', () => {
+    const { data } = shaderFixture();
+    data.files['shaders.properties'] = 'flip.deferred_pre.colortex1 = true\nflip.composite.colortex0 = false\nflip.composite.gaux1 = true\nflip.composite2.colortex3 = true';
+    const pack = prepare(data, {});
+    expect(flips(pack, 'deferred_pre')).toEqual([1]);
+    expect(flips(pack, 'composite', [0, 2])).toEqual([2, 4]);
+    expect(flips(pack, 'composite2', [3])).toEqual([3, 3]);
+    expect(flips(pack, 'composite1', [5])).toEqual([5]);
+  });
+  it('实心、镂空的方块和各种阴影有自己的程序时用自己的，没有就退回通用的', () => {
+    const { data } = shaderFixture();
+    for (const ext of ['vsh', 'fsh']) {
+      data.files[`gbuffers_terrain_cutout.${ext}`] = data.files[`gbuffers_basic.${ext}`]!;
+      data.files[`shadow_water.${ext}`] = data.files[`shadow.${ext}`]!;
+    }
+    const { programs } = prepare(data, {});
+    expect(resolveLayer('terrain', programs, true)?.name).toBe('gbuffers_terrain_cutout');
+    expect(resolveLayer('terrain', programs)?.name).toBe('gbuffers_basic');
+    expect(resolveShadow('water', programs)?.name).toBe('shadow_water');
+    expect(resolveShadow('terrain', programs, true)?.name).toBe('shadow');
+    expect(programs.get('shadow_water')?.fullscreen).toBe(false);
+  });
+  it('矩阵下标只写一个时是整列；算不出来的自定义变量记一条提示', () => {
+    const { data } = shaderFixture();
+    data.files['shaders.properties'] = 'uniform.float.column = gbufferModelViewInverse.1.y\nuniform.float.wrong = eyeAltitude.w';
+    const { config } = prepare(data, {});
+    const matrix = Array.from({ length: 16 }, (_, i) => i);
+    expect(config.uniforms({ gbufferModelViewInverse: matrix, eyeAltitude: 3 })).toEqual({ column: 5, wrong: 0 });
+    config.uniforms({ gbufferModelViewInverse: matrix, eyeAltitude: 3 });
+    expect(config.diagnostics.filter((d) => d.includes('wrong'))).toHaveLength(1);
+  });
+  it('声明了却没写的输出不参与绘制', () => {
+    const { data } = shaderFixture();
+    data.files['shadow.fsh'] = '#version 330\nlayout(location = 0) out vec4 unused;\nlayout(location = 1) out vec4 used;\n/* RENDERTARGETS: 0,1 */\nvoid main(){ used = vec4(1.0); }';
+    expect([...prepare(data, {}).programs.get('shadow')!.written!]).toEqual([1]);
+  });
+  it('每帧固定走百分之几的自动曝光，预热时走快些', () => {
+    const { data } = shaderFixture();
+    data.files['final.fsh'] = `#version 120
+#define SPEED 0.02
+uniform sampler2D colortex0;
+void main(){ float tempExposure = 1.0, exposure = 4.0; gl_FragColor = vec4(mix(tempExposure, sqrt(exposure), SPEED)); }`;
+    const text = flat(prepare(data, {}).programs.get('final')!.fragment);
+    expect(text).toMatch(/max\(float\( ?0\.02 ?\), ?amAdapt\)/);
+    expect(text).toMatch(/uniform (?:highp )?float amAdapt;/);
+  });
+  it('光影要用游戏贴图时给自制的替代：云是格子，图集是白色，其余是紫黑格', () => {
+    expect(gameTexture('minecraft:textures/environment/clouds.png')).toMatchObject({ width: 256, height: 256 });
+    expect([...gameTexture('minecraft:textures/atlas/blocks.png').data]).toEqual([255, 255, 255, 255]);
+    expect(gameTexture('some:textures/x.png').data).not.toEqual(gameTexture('minecraft:textures/atlas/blocks.png').data);
   });
 });

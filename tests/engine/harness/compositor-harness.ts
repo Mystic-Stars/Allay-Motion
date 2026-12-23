@@ -27,10 +27,10 @@ function px(buf: Uint8Array, width: number, x: number, y: number): number[] {
 
 const failure = (error: unknown) => ({ diagnostic: diagnosticOf(error), name: (error as Error).name, message: (error as Error).message });
 
-async function exportHost(code: string, scenario: string, output: OutputSettings) {
+async function exportHost(code: string, scenario: string, output: OutputSettings, shader?: LoadRequest['shader']) {
   const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true });
   try {
-    const loaded = await host.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP });
+    const loaded = await host.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP, ...(shader && { shader }) });
     return { host, loaded };
   } catch (error) {
     host.dispose();
@@ -154,14 +154,14 @@ export const compositorHarness = {
   },
 
   /** 预览画布读回（预乘 alpha）与导出（直通 alpha）在同一 t、同一分辨率、N = 1 时比较：alpha 和预乘域的最大差 */
-  async compPreviewVsExport(code: string, scenario: string, output: OutputSettings, indices: number[]) {
+  async compPreviewVsExport(code: string, scenario: string, output: OutputSettings, indices: number[], shader?: LoadRequest['shader']) {
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
     const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
-    const { host } = await exportHost(code, scenario, output);
+    const { host } = await exportHost(code, scenario, output, shader);
     try {
       await preview.resize(output.width, output.height);
-      await preview.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP });
+      await preview.load({ manifest, code, params: { scenario }, output, resourceStamp: FAKE_STAMP, ...(shader && { shader }) });
       const results: { index: number; alpha: number; premul: number; nonEmpty: number }[] = [];
       for (const index of indices) {
         const p = await preview.readPreview(index / output.fps);

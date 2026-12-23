@@ -7,6 +7,7 @@ import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { CheckCircle, CircleNotch, CloudArrowDown, FolderOpen, Warning } from '@phosphor-icons/react';
 import { frameCount } from '@allay/engine/frames';
+import { RENDER_MODES, type RenderMode } from '@allay/template-sdk';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -27,10 +28,10 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useUiStore } from '../../stores/uiStore';
 import { PRESET_KEY, PRESET_STATE_KEYS, presetState, useEnsureExportInfo, useExportInfo } from './exportInfo';
-import { ExportAllay, ExportProgressPage, ExportResultPage } from './ExportPages';
+import { ExportAllay, ExportProgressPage, ExportResultPage, formatEta } from './ExportPages';
 import { formatEstimate } from './labels';
 import { ShaderIssue } from '../shaders/ShaderIssue';
-import { coverCheck, QUALITY_SUBFRAMES, type CoverResult, type QualityLevel } from './exportRunner';
+import { coverCheck, QUALITY_SUBFRAMES, renderMode, type CoverResult, type QualityLevel } from './exportRunner';
 import { defaultFileName, useExportTasks } from './exportTasks';
 
 // 导出对话框（docs/06-ui-design.md 6.4，720×520）：设置页、进度页、完成页。
@@ -126,9 +127,12 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
   const [folder, setFolder] = useState<string | null>(null);
   useEffect(() => void window.allay.export.outputFolder().then(setFolder), []);
 
+  const shader = useProjectStore((s) => s.shader);
+  const render = renderMode(saved.render, shader);
   const frames = duration === null ? null : frameCount(duration, output.fps);
   const estimate = frames === null ? null : estimateBytes(preset, output.width, output.height, frames);
-  const cover = useCoverCheck(saved.quality, saved.shutterAngle);
+  const cover = useCoverCheck(saved.quality, saved.shutterAngle, render);
+  const frameMs = cover && cover !== 'checking' && cover.kind !== 'shader-failed' ? cover.frameMs : null;
 
   const presetOk = state(preset) === 'ok';
   const canStart = presetOk && template !== null && info !== null && info.available && !(cover && cover !== 'checking' && cover.kind === 'shader-failed');
@@ -140,6 +144,7 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
         preset,
         quality: saved.quality,
         shutterAngle: saved.shutterAngle,
+        render,
         key: saved.key,
         fileName: sanitizeFileName(fileName),
       })) as { taskId: string };
@@ -221,6 +226,17 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
               ))}
             </ToggleGroup>
           </Row>
+          {shader?.enabled && (
+            <Row label={t('export.render')} hint={t(`export.renderHints.${render}`)}>
+              <ToggleGroup value={[render]} onValueChange={(v) => v[0] && set({ render: v[0] === 'high' ? 'high' : undefined })} aria-label={t('export.render')} className="w-full" data-testid="export-render">
+                {RENDER_MODES.map((mode) => (
+                  <ToggleGroupItem key={mode} value={mode} data-testid={`export-render-${mode}`} className="flex-1">
+                    {t(`export.renderModes.${mode}`)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </Row>
+          )}
           <Row label={t('export.shutter')} hint={t('export.shutterHint')}>
             <ScrubNumberField value={saved.shutterAngle} onChange={(v) => set({ shutterAngle: Math.round(v) })} min={0} max={360} step={1} unit="°" fill label={t('export.shutter')} testId="export-shutter" />
           </Row>
@@ -259,6 +275,8 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
       <div className="flex h-14 shrink-0 items-center gap-3 border-t border-divider px-5">
         <span className="num min-w-0 flex-1 truncate text-xs text-fg-subtle" data-testid="export-estimate">
           {estimate !== null && frames !== null ? t('export.estimate', { max: formatEstimate(estimate.max), frames }) : ''}
+          {shader?.enabled && cover === 'checking' && <span data-testid="export-duration" data-state="checking"> · {t('export.durationChecking')}</span>}
+          {frameMs !== null && frames !== null && <span data-testid="export-duration" data-state="ready"> · {t('export.duration', { time: formatEta((frameMs * frames) / 1000) })}</span>}
         </span>
         {error && (
           <span role="alert" className="truncate text-xs text-danger">
@@ -392,14 +410,14 @@ function KeyColorRow({ value, onChange }: { value: string; onChange(v: string): 
 }
 
 /** 遮盖检查（5.8）：设置变了以后重新检查，旧的检查作废 */
-function useCoverCheck(quality: QualityLevel, shutterAngle: number): CoverResult | 'checking' | null {
+function useCoverCheck(quality: QualityLevel, shutterAngle: number, render: RenderMode): CoverResult | 'checking' | null {
   const template = useProjectStore((s) => s.template);
   const params = useProjectStore((s) => s.params);
   const shader = useProjectStore((s) => s.shader);
   const output = useProjectStore((s) => s.output);
   const ready = usePreviewStore((s) => s.status.kind === 'ready');
   const [result, setResult] = useState<CoverResult | 'checking' | null>(null);
-  const key = useMemo(() => ({ template, params, output, shader, quality, shutterAngle }), [template, params, output, shader, quality, shutterAngle]);
+  const key = useMemo(() => ({ template, params, output, shader, quality, shutterAngle, render }), [template, params, output, shader, quality, shutterAngle, render]);
   useEffect(() => {
     if (!key.template || !ready) {
       setResult(null);
@@ -408,7 +426,7 @@ function useCoverCheck(quality: QualityLevel, shutterAngle: number): CoverResult
     const ctrl = new AbortController();
     setResult('checking');
     const timer = setTimeout(() => {
-      void coverCheck({ shader: key.shader, template: key.template!, params: key.params, output: key.output, quality: key.quality, shutterAngle: key.shutterAngle }, ctrl.signal).then((r) => {
+      void coverCheck({ shader: key.shader, template: key.template!, params: key.params, output: key.output, quality: key.quality, shutterAngle: key.shutterAngle, render: key.render }, ctrl.signal).then((r) => {
         if (!ctrl.signal.aborted) setResult(r);
       });
     }, 250);

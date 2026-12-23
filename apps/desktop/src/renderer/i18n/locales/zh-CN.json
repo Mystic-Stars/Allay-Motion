@@ -264,6 +264,17 @@
       "high": "高",
       "ultra": "极致"
     },
+    "render": "渲染方式",
+    "renderModes": {
+      "realtime": "实时",
+      "high": "高质量"
+    },
+    "renderHints": {
+      "realtime": "和预览一样。",
+      "high": "每帧多画几十遍，噪点更少、光影更稳定，时间长得多。"
+    },
+    "duration": "预计 {{time}}",
+    "durationChecking": "正在估算时间…",
     "shutter": "快门角",
     "shutterHint": "运动模糊的长度：180° 是常见的电影感，0° 没有模糊，360° 最长。",
     "key": "底色",
@@ -1720,6 +1731,7 @@
       "draw": "光影渲染失败。请调整设置或关闭光影后再导出。",
       "timeout": "读取光影选项超时，请重新扫描。",
       "options": "无法读取光影选项。",
+      "native": "这个光影包需要 OpenGL 4.6，这台电脑的显卡、驱动或系统不支持。更新显卡驱动后可以重试，或者换一个包。",
       "details": "技术详情"
     },
     "reasons": {
@@ -1751,6 +1763,7 @@
       "failed": "读不到光影包列表，请重新扫描。",
       "empty": "没有找到光影包",
       "emptyHint": "把光影包（.zip 或文件夹）放进游戏目录的 shaderpacks 文件夹，然后点“重新扫描”。",
+      "trust": "光影包里的代码会直接交给显卡驱动运行，只装信得过来源的。",
       "hint": "从游戏目录的 shaderpacks 文件夹读取，支持 .zip 和文件夹。",
       "unsupported": "暂不支持：{{reason}}",
       "missing": "本机找不到这个光影包，工程按无光影显示。把它放回 shaderpacks 文件夹后点“重新扫描”。"
