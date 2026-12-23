@@ -54,7 +54,20 @@ test('T-COVER-6 新建封面 → 导出透明 PNG 和 JPG：文件能解码、�
     await page.locator('#cover-new-name').fill('Thumb');
     await page.getByTestId('cover-new-start').getByText(/空白|Blank/).click();
     await page.getByTestId('cover-new-create').click();
+    // 新封面的时间轴收成选帧条，能展开、能收起；换成封面时的那一刻也在条上
+    const strip = page.getByTestId('cover-strip');
+    await expect(strip).toBeVisible();
+    await expect(page.getByTestId('anim-timeline')).toHaveCount(0);
+    await expect(page.getByTestId('cover-strip-pick')).toBeDisabled();
+    await page.evaluate(() => window.__allayTest!.setTime(0.5));
+    await page.getByTestId('cover-strip-pick').click();
+    await expect(page.getByTestId('cover-strip-pick')).toBeDisabled();
+    expect(JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text).cover).toEqual({ t: 0.5 });
+    await page.getByTestId('cover-timeline-open').click();
     await expect(page.getByTestId('anim-timeline')).toBeVisible();
+    await page.getByTestId('cover-timeline-close').click();
+    await expect(strip).toBeVisible();
+    await expect(page.getByTestId('status-changed')).toHaveCount(0);
     expect(await page.evaluate(() => window.__allayTest!.output())).toMatchObject({ width: 1280, height: 720 });
     // 一个圆和一行带描边的字：其余地方透明
     await dispatch(page, 'animAddLayer', { type: 'ellipse' });
@@ -103,6 +116,9 @@ test('T-COVER-4 从当前帧新建封面：封面在 cover.t 的预览画面与�
     await page.evaluate((x) => window.__allayTest!.setTime(x), t);
     expect(await dispatch(page, 'coverFromFrame')).toBe(true);
     await ready(page);
+    // 从动画截取的封面要靠时间轴挑帧：直接展开着
+    await expect(page.getByTestId('anim-timeline')).toBeVisible();
+    await expect(page.getByTestId('cover-strip')).toHaveCount(0);
     const doc = (await dispatch(page, 'animGet')) as { text: string };
     expect(JSON.parse(doc.text).cover).toEqual({ t });
     expect(await hash(page, t)).toBe(before);
