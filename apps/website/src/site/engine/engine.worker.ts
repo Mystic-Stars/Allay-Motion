@@ -11,6 +11,7 @@ const api: EngineApi = {
   init: (opts, host) => engine.init(opts, host),
   load: (req) => engine.load(req),
   setParams: (params) => engine.setParams(params),
+  contentBounds: () => engine.contentBounds(),
   resize: (w, h) => engine.resize(w, h),
   render: (t, quality) => engine.render(t, quality),
   renderFrame: async (index, quality, opaque) => {

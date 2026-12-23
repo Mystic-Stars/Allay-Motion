@@ -24,6 +24,8 @@ export type DialogName = 'newAnimation' | 'animationCanvas' | 'newCover' | 'cove
 interface UiState {
   settings: UiSettings;
   dialog: DialogName;
+  /** “新建”页开着（6.17）：launch 是启动时自己出现的，open 是用户叫出来的（可以回到当前工程） */
+  startPage: 'launch' | 'open' | null;
   resourcesOpen: boolean;
   /** 设置对话框打开时的页（注册表里设置页的 id，6.11） */
   settingsPage: string;
@@ -52,6 +54,8 @@ interface UiState {
   setTheme(theme: Theme): void;
   update(patch: Omit<UiSettingsPatch, 'layout' | 'editor'>): void;
   setPanel(side: Side, state: PanelState): void;
+  /** 动画时间轴的高度（像素） */
+  setTimelineHeight(height: number): void;
   setEditor(patch: Partial<Omit<EditorPrefs, 'groups' | 'recent'>>): void;
   /** 记下全局光影设定（跨重启保持，null 是不用光影）。拖滑块时会连续变，合并后再写 */
   setShader(shader: UiSettings['shader']): void;
@@ -96,6 +100,17 @@ function persist(patch: UiSettingsPatch): void {
   });
 }
 
+/** 拖动分栏、时间轴高度时会连续触发，合并后再写 */
+function saveLayout(patch: NonNullable<UiSettingsPatch['layout']>): void {
+  pendingLayout = { ...pendingLayout, ...patch };
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(() => {
+    const layout = pendingLayout;
+    pendingLayout = {};
+    persist({ layout });
+  }, SAVE_DELAY);
+}
+
 /** 编辑器偏好会连续变（最近使用、折叠），合并后再写 */
 function persistEditor(patch: NonNullable<UiSettingsPatch['editor']>): void {
   pendingEditor = { ...pendingEditor, ...patch };
@@ -110,6 +125,7 @@ function persistEditor(patch: NonNullable<UiSettingsPatch['editor']>): void {
 export const useUiStore = create<UiState>((set, get) => ({
   settings: defaultUiSettings(),
   dialog: null,
+  startPage: null,
   onboardingOpen: false,
   tourOpen: false,
   resourcesOpen: false,
@@ -137,14 +153,13 @@ export const useUiStore = create<UiState>((set, get) => ({
     const prev = current.layout[side];
     if (prev.size === state.size && prev.collapsed === state.collapsed) return;
     set({ settings: { ...current, layout: { ...current.layout, [side]: state } } });
-    // 拖动分栏时会连续触发，合并后再写
-    pendingLayout = { ...pendingLayout, [side]: state };
-    clearTimeout(layoutTimer);
-    layoutTimer = setTimeout(() => {
-      const layout = pendingLayout;
-      pendingLayout = {};
-      persist({ layout });
-    }, SAVE_DELAY);
+    saveLayout({ [side]: state });
+  },
+  setTimelineHeight: (timeline) => {
+    const current = get().settings;
+    if (current.layout.timeline === timeline) return;
+    set({ settings: { ...current, layout: { ...current.layout, timeline } } });
+    saveLayout({ timeline });
   },
   setEditor: (patch) => {
     const current = get().settings;
@@ -193,6 +208,11 @@ export const useUiStore = create<UiState>((set, get) => ({
   openExport: (preset) => set({ dialog: 'export', exportPreset: preset ?? null }),
   setExporting: (exporting) => set({ exporting }),
 }));
+
+/** “新建”页显示着：引导走完才轮到它 */
+export function startPageVisible(s: OverlayState & Pick<UiState, 'startPage'>): boolean {
+  return s.startPage !== null && !onboardingVisible(s) && !tourVisible(s);
+}
 
 type OverlayState = Pick<UiState, 'onboardingOpen' | 'tourOpen'> & { settings: Pick<UiSettings, 'onboardingCompleted' | 'tourCompleted'> };
 

@@ -81,13 +81,16 @@ function bothLanguages(value: LocalizedString | undefined): string[] {
   return [value['zh-CN'], value.en].filter((v): v is string => v !== undefined);
 }
 
-/** 每个组在两种语言里的名字（来自文案文件），搜组名用 */
-export type GroupLabels = Readonly<Record<LibraryGroup, readonly string[]>>;
+/** 每个组、每个类别在两种语言里的名字（来自文案文件），搜“方块”“转场”用 */
+export interface SearchLabels {
+  groups: Readonly<Record<LibraryGroup, readonly string[]>>;
+  categories: Readonly<Record<TemplateEntry['manifest']['category'], readonly string[]>>;
+}
 
-/** 一个模板能被搜到的文字：两种语言的名称和说明、所在组两种语言的名字、id、tags */
-export function searchText(entry: TemplateEntry, group: LibraryGroup, labels: GroupLabels): string {
+/** 一个模板能被搜到的文字：两种语言的名称和说明、所在组和类别两种语言的名字、id、tags */
+export function searchText(entry: TemplateEntry, group: LibraryGroup, labels: SearchLabels): string {
   const m = entry.manifest;
-  return normalizeText([...bothLanguages(m.name), ...bothLanguages(m.description), ...labels[group], entry.id, ...(m.tags ?? [])].join('\n'));
+  return normalizeText([...bothLanguages(m.name), ...bothLanguages(m.description), ...labels.groups[group], ...labels.categories[m.category], entry.id, ...(m.tags ?? [])].join('\n'));
 }
 
 export function matchesTerms(text: string, terms: readonly string[]): boolean {
@@ -127,7 +130,7 @@ export function compareItems(a: LibraryItem, b: LibraryItem, collator: Intl.Coll
 }
 
 /** 模板列表 → 排好序的条目（每次列表或语言变了算一遍；筛选只在这个结果上做） */
-export function prepareItems(entries: readonly TemplateEntry[], locale: string, labels: GroupLabels): LibraryItem[] {
+export function prepareItems(entries: readonly TemplateEntry[], locale: string, labels: SearchLabels): LibraryItem[] {
   const byId = indexById(entries);
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
   return entries

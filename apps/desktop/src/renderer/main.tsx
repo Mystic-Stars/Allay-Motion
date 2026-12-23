@@ -26,7 +26,12 @@ import { flushShaderSettings, useUiStore } from './stores/uiStore';
 async function bootstrap(): Promise<void> {
   // 未捕获的异常和 Promise 拒绝写进日志（经 console.error，主进程收进 logs/main.log）
   installGlobalErrorLogging();
-  const [settings, info, resources] = await Promise.all([window.allay.settings.get(), window.allay.app.info(), window.allay.resources.layers()]);
+  const [settings, info, resources, recovery] = await Promise.all([
+    window.allay.settings.get(),
+    window.allay.app.info(),
+    window.allay.resources.layers(),
+    window.allay.project.recoveryInfo().catch(() => null),
+  ]);
   useUiStore.getState().replace(settings);
   // 全局光影设定跨重启保持：在装载初始模板之前放回工程状态（初始模板的 reset 沿用它），之后的改动写回设置
   startShaderPersistence();
@@ -67,6 +72,10 @@ async function bootstrap(): Promise<void> {
   // 设置可能在别处被改（以后的设置对话框、测试），以主进程推来的为准
   window.allay.settings.onChanged((next) => useUiStore.getState().replace(next));
 
+  // “新建”页（6.17）：有要打开的文件时不出现；有要恢复的工程时先问，不恢复才出现
+  const wantStart = webgl2 && info.startPage && !settings.startInEditor;
+  if (wantStart && !recovery) useUiStore.setState({ startPage: 'launch' });
+
   const container = document.getElementById('root');
   if (!container) throw new Error('missing #root');
   createRoot(container).render(
@@ -85,7 +94,11 @@ async function bootstrap(): Promise<void> {
   const painted = new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   // 上次没有正常退出时，先问要不要恢复，再开始处理双击打开的文件；没有界面（说明页）时不问，副本留着
   void Promise.all([initial, painted])
-    .then(() => (webgl2 ? offerRecovery() : undefined))
+    .then(async () => {
+      if (!webgl2) return;
+      const restored = await offerRecovery();
+      if (recovery && wantStart && !restored) useUiStore.setState({ startPage: 'launch' });
+    })
     .catch((error: unknown) => console.error('[recovery] offer failed', error))
     .then(() => window.allay.host.ready())
     .catch((error: unknown) => console.error('[startup] ready signal failed', error));

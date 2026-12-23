@@ -3,6 +3,7 @@ import { ICON_DEFAULTS } from '@allay/ui/lib/icons';
 import { FileZip, IconContext, Package } from '@phosphor-icons/react';
 import { Toaster } from '@allay/ui/components/sonner';
 import { TooltipProvider } from '@allay/ui/components/tooltip';
+import { cn } from '@allay/ui/lib/utils';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CompositionDialog } from '../features/animation/CompositionDialog';
@@ -22,10 +23,12 @@ import { closeStructureEditor } from '../features/structure-editor/store';
 import { useUpdateNotifications } from '../features/updates/UpdateToast';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { Tour } from '../features/onboarding/Tour';
+import { StartPage } from '../features/start/StartPage';
+import { closeStartPage } from '../features/start/open';
 import { resolveLanguage, systemLocale } from '../i18n';
 import { hasUnsavedWork } from '../features/project/unsaved';
 import { useProjectStore } from '../stores/projectStore';
-import { onboardingVisible, tourVisible, useUiStore } from '../stores/uiStore';
+import { onboardingVisible, startPageVisible, tourVisible, useUiStore } from '../stores/uiStore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { StatusBar } from './StatusBar';
 import { TopBar } from './TopBar';
@@ -105,6 +108,8 @@ export function App() {
   const onboarding = useUiStore(onboardingVisible);
   // 新手引导（6.14）：首次启动引导之后自动出现一次，帮助菜单里可以再看；开着时主界面同样 inert，只靠聚光圈出要讲的区域
   const tour = useUiStore(tourVisible);
+  // “新建”页（6.17）：盖住顶栏以下，下面的编辑器不可交互
+  const start = useUiStore(startPageVisible);
   const { i18n } = useTranslation();
   useThemeSync(settings);
   useShortcuts();
@@ -132,12 +137,22 @@ export function App() {
           <ErrorBoundary scope="topbar">
             <TopBar />
           </ErrorBoundary>
-          <ErrorBoundary scope="workspace">
-            <Workspace />
-          </ErrorBoundary>
-          <ErrorBoundary scope="statusbar">
-            <StatusBar />
-          </ErrorBoundary>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {/* isolate：下面的工具条、播放头自己有层级，盖着时不能穿上来 */}
+            <div className={cn('flex min-h-0 flex-1 flex-col', start && 'isolate')} inert={start || undefined}>
+              <ErrorBoundary scope="workspace">
+                <Workspace />
+              </ErrorBoundary>
+              <ErrorBoundary scope="statusbar">
+                <StatusBar />
+              </ErrorBoundary>
+            </div>
+            {start && (
+              <ErrorBoundary scope="startPage" variant="overlay" onClose={closeStartPage}>
+                <StartPage />
+              </ErrorBoundary>
+            )}
+          </div>
           {dialog && (
             <ErrorBoundary scope={`dialog.${dialog}`} variant="overlay" onClose={closeDialog} resetKey={dialog}>
               {(dialog === 'newAnimation' || dialog === 'animationCanvas') && <CompositionDialog creating={dialog === 'newAnimation'} onClose={closeDialog} />}
