@@ -14,6 +14,7 @@ import type { RecentProject } from '../../shared/project';
 import { CORE_COMMANDS } from '../features/commands/commands';
 import { PROJECT_COMMANDS } from '../features/commands/projectCommands';
 import { OPEN_FILE_COMMANDS } from '../features/commands/openFileCommands';
+import { CLOSE_COMMANDS } from '../features/project/closeCommands';
 import { hotReloader } from '../features/preview/hotReload';
 import { DEV_COMMANDS } from '../features/templates/devCommands';
 import { EXPORT_TASK_COMMANDS } from '../features/export/exportTasks';
@@ -207,7 +208,7 @@ export const optionalModules = new OptionalModuleManager(discoveredModules(), cr
 export function registerCore(): void {
   if (registered) return;
   registered = true;
-  for (const c of [...CORE_COMMANDS, ...DEV_COMMANDS, ...PROJECT_COMMANDS, ...OPEN_FILE_COMMANDS]) registerCommand(c);
+  for (const c of [...CORE_COMMANDS, ...DEV_COMMANDS, ...PROJECT_COMMANDS, ...OPEN_FILE_COMMANDS, ...CLOSE_COMMANDS]) registerCommand(c);
   registerCommand(defineCommand({
     id: 'sdk.metadata', titleKey: 'command.items.sdkMetadata', effect: 'read', hideInPalette: true,
     output: SdkMetadataSchema,

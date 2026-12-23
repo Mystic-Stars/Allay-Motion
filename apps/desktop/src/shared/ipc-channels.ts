@@ -32,6 +32,10 @@ export const IPC = {
     setTitleBarColors: 'window:setTitleBarColors',
     /** 重新载入界面（错误页的“重新载入”）：渲染进程自己的 location.reload 被导航拦截挡住（1.6），由主进程 reload */
     reload: 'window:reload',
+    /** 界面报告：现在关掉窗口会不会丢东西 */
+    setUnsaved: 'window:setUnsaved',
+    /** 用户在关窗口的确认里选了什么 */
+    closeAnswer: 'window:closeAnswer',
   },
   files: {
     pickImage: 'files:pickImage',
@@ -143,6 +147,11 @@ export const IPC = {
     save: 'project:save',
     saveAs: 'project:saveAs',
     recents: 'project:recents',
+    /** 崩溃恢复：没保存的工程的副本 */
+    writeRecovery: 'project:writeRecovery',
+    recoveryInfo: 'project:recoveryInfo',
+    restoreRecovery: 'project:restoreRecovery',
+    discardRecovery: 'project:discardRecovery',
   },
   host: {
     /** 主进程 → 渲染进程的事件：请界面执行一个命令 */
@@ -249,6 +258,8 @@ export const INVOKE_CHANNELS = [
   IPC.settings.set,
   IPC.window.setTitleBarColors,
   IPC.window.reload,
+  IPC.window.setUnsaved,
+  IPC.window.closeAnswer,
   IPC.files.pickImage,
   IPC.files.read,
   IPC.export.start,
@@ -328,6 +339,10 @@ export const INVOKE_CHANNELS = [
   IPC.project.save,
   IPC.project.saveAs,
   IPC.project.recents,
+  IPC.project.writeRecovery,
+  IPC.project.recoveryInfo,
+  IPC.project.restoreRecovery,
+  IPC.project.discardRecovery,
   IPC.host.commandResult,
   IPC.host.services,
   IPC.host.serviceAction,
