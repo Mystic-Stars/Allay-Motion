@@ -62,6 +62,8 @@ export interface PlanGroup {
   uvs: Float32Array;
   /** 每个顶点 3 个（线性空间的面明暗 × 着色） */
   colors: Float32Array;
+  /** 已经乘进 colors 的各面明暗，每个顶点一个。光影包自己算光照时要除掉 */
+  shades: Float32Array;
   /** 每个顶点 1 个：方块序号（StructureMesh.setBlock 用，6.2） */
   blockIds: Float32Array;
   /** 每个顶点 1 个：发光等级 ÷ 15。只在 PlanOptions.luminanceOf 给了时有 */
@@ -113,6 +115,7 @@ interface Builder {
   uv: Floats;
   col: Floats;
   ids: Floats;
+  shade: Floats;
   lum: Floats | null;
   quads: number;
 }
@@ -200,7 +203,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
             const key = `${render}|${q.texture}`;
             let g = groups.get(key);
             if (!g) {
-              g = { texture: q.texture, render, pos: new Floats(), uv: new Floats(), col: new Floats(), ids: new Floats(64), lum: glow ? new Floats(64) : null, quads: 0 };
+              g = { texture: q.texture, render, pos: new Floats(), uv: new Floats(), col: new Floats(), shade: new Floats(64), ids: new Floats(64), lum: glow ? new Floats(64) : null, quads: 0 };
               groups.set(key, g);
             }
             const k = q.shade && shading ? FACE_SHADE[q.dir] : 1;
@@ -210,6 +213,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
               g.pos.push(x + q.pos[i * 3]!, y + q.pos[i * 3 + 1]!, z + q.pos[i * 3 + 2]!);
               g.uv.push(q.uv[i * 2]!, q.uv[i * 2 + 1]!);
               g.col.push(c[0]!, c[1]!, c[2]!);
+              g.shade.push(k);
               g.ids.push(id);
               g.lum?.push(glow![p]!);
             }
@@ -226,7 +230,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
   const order: Record<RenderClass, number> = { opaque: 0, cutout: 1, translucent: 2 };
   const list = [...groups.values()].sort((a, b) => order[a.render] - order[b.render] || (a.texture < b.texture ? -1 : a.texture > b.texture ? 1 : 0));
   return {
-    groups: list.map((g) => ({ texture: g.texture, render: g.render, positions: g.pos.done(), uvs: g.uv.done(), colors: g.col.done(), blockIds: g.ids.done(), ...(g.lum ? { luminance: g.lum.done() } : {}), quadCount: g.quads })),
+    groups: list.map((g) => ({ texture: g.texture, render: g.render, positions: g.pos.done(), uvs: g.uv.done(), colors: g.col.done(), shades: g.shade.done(), blockIds: g.ids.done(), ...(g.lum ? { luminance: g.lum.done() } : {}), quadCount: g.quads })),
     triangles,
     blockCount: blockCells.length,
     blockCells: Uint32Array.from(blockCells),
@@ -343,12 +347,14 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   const pos = new Float32Array(quads * 12);
   const uv = new Float32Array(quads * 8);
   const col = new Float32Array(quads * 12);
+  const shades = new Float32Array(quads * 4);
   const ids = new Float32Array(quads * 4);
   const lum = groups.some((g) => g.luminance) ? new Float32Array(quads * 4) : null;
   let o = 0;
   for (const g of groups) {
     pos.set(g.positions, o * 3);
     col.set(g.colors, o * 3);
+    shades.set(g.shades, o);
     ids.set(g.blockIds, o);
     if (lum && g.luminance) lum.set(g.luminance, o);
     for (let i = 0; i < g.quadCount * 4; i++) {
@@ -370,7 +376,7 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   if (lum) geom.setAttribute('luminance', new THREE.BufferAttribute(lum, 1));
   geom.setIndex(new THREE.BufferAttribute(index, 1));
   geom.computeBoundingSphere();
-  geom.userData.faceShade = true;
+  geom.userData.faceShade = shades;
   return geom;
 }
 
