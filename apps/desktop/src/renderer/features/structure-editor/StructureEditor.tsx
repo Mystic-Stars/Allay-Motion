@@ -900,7 +900,7 @@ function SelectionToolbar({ onPaste }: { onPaste: () => void }) {
 }
 
 /** 搭了东西还没存时先问一句（关掉编辑器、新建都会丢掉它） */
-async function confirmDropWork(t: TFunction): Promise<boolean> {
+export async function confirmDropWork(t: TFunction): Promise<boolean> {
   if (!hasUnsavedWork()) return true;
   return askConfirm({ title: t('structureEditor.unsaved.title'), body: t('structureEditor.unsaved.body'), confirm: t('structureEditor.unsaved.discard') });
 }

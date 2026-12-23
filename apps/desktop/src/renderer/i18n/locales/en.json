@@ -512,9 +512,20 @@
     "missingFiles": "Some images are missing; these parameters were reset to their defaults: {{keys}}",
     "resourceHint": "This project was saved with different assets; the picture may look different.",
     "unsaved": {
-      "title": "Discard unsaved changes?",
-      "body": "The current project has unsaved changes. If you continue, they will be lost.",
-      "discard": "Discard changes"
+      "title": "Save your changes?",
+      "body": "“{{name}}” has unsaved changes. They will be lost if you don’t save.",
+      "discard": "Don’t save"
+    },
+    "closing": {
+      "exportTitle": "Stop exporting and close?",
+      "exportBody": "An export is running. Closing now cancels it.",
+      "exportStop": "Stop export"
+    },
+    "recovery": {
+      "title": "Restore unsaved project?",
+      "body": "The app didn’t close normally last time. “{{name}}” had unsaved changes, last recorded {{time}}.",
+      "restore": "Restore",
+      "discard": "Don’t restore"
     },
     "errors": {
       "unreadable": "This project file can’t be read.",
@@ -736,6 +747,7 @@
       "exportTaskGet": "Get export task",
       "exportTaskCancel": "Cancel export task",
       "projectOpenAssociated": "Open project from file",
+      "confirmClose": "Confirm before closing",
       "templatesInstallAssociated": "Install template from file",
       "onboarding": "First-run setup",
       "tour": "Editor tour",

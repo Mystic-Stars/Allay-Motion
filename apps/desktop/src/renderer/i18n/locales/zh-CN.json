@@ -509,9 +509,20 @@
     "missingFiles": "有些图片找不到了，这些参数已回到默认值：{{keys}}",
     "resourceHint": "这个工程保存时用的素材和现在的不一样，画面可能会有差别。",
     "unsaved": {
-      "title": "放弃未保存的改动？",
-      "body": "当前工程有还没保存的改动。继续的话，这些改动会丢失。",
-      "discard": "放弃改动"
+      "title": "要保存改动吗？",
+      "body": "“{{name}}”有还没保存的改动。不保存的话，这些改动会丢失。",
+      "discard": "不保存"
+    },
+    "closing": {
+      "exportTitle": "停止导出并关闭？",
+      "exportBody": "正在导出。现在关闭的话，这次导出会取消。",
+      "exportStop": "停止导出"
+    },
+    "recovery": {
+      "title": "恢复没保存的工程？",
+      "body": "上次应用没有正常退出。“{{name}}”有没保存的改动，最后记录于 {{time}}。",
+      "restore": "恢复",
+      "discard": "不恢复"
     },
     "errors": {
       "unreadable": "这个工程文件无法读取。",
@@ -733,6 +744,7 @@
       "exportTaskGet": "查询导出任务",
       "exportTaskCancel": "取消导出任务",
       "projectOpenAssociated": "从文件打开工程",
+      "confirmClose": "关闭前确认",
       "templatesInstallAssociated": "从文件安装模板",
       "onboarding": "首次启动引导",
       "tour": "新手引导",

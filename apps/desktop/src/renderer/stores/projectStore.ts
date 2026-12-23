@@ -112,7 +112,7 @@ interface ProjectState {
    * 新建或打开工程：重置名字、句柄，清空撤销历史。
    * 打开有光影设置的工程时按工程覆盖，旧工程和新建工程沿用应用设置。
    */
-  reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string; shader?: ShaderSettings | undefined }): void;
+  reset(next: { template: TemplateSource; params?: Readonly<Record<string, unknown>>; output?: OutputSettings; exportSettings?: ExportSettings; name: string | null; handle: string | null; locale?: string; shader?: ShaderSettings | undefined; /** 装进来就算没保存（从恢复文件找回的） */ unsaved?: boolean }): void;
   markSaved(name: string, handle: string): void;
 }
 
@@ -207,7 +207,7 @@ export const useProjectStore = create<ProjectState>()(
             epoch: s.epoch + 1,
             revision,
             structureRevision: s.structureRevision + 1,
-            savedRevision: revision,
+            savedRevision: next.unsaved ? -1 : revision,
             origin: UI_ORIGIN,
           };
         }),
