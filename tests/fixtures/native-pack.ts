@@ -148,3 +148,35 @@ void main(){ gl_FragColor = vec4(block == 0.0 ? 1.0 : 0.0, entityId == 1 ? 1.0 :
     },
   };
 }
+/**
+ * 红：阴影遍写进 shadowcolor0 的值和这一遍的一致，绿：colortex6 数出画了三遍。
+ * counted：阴影遍读帧号，每一遍都要重画；否则输入不变，后面的遍沿用第一遍的，内容不能丢。
+ */
+export function shadowReuseFixture(counted: boolean): NonNullable<FixtureShader['data']> {
+  const value = counted ? 'mod(float(frameCounter), 8.0) / 8.0' : '0.5';
+  return {
+    mcVersion: 12001, textures: {}, files: {
+      'gbuffers_terrain.vsh': `#version 120
+void main(){ gl_Position = ftransform(); }`,
+      'gbuffers_terrain.fsh': `#version 120
+/* DRAWBUFFERS:0 */
+void main(){ gl_FragData[0] = vec4(1.0); }`,
+      'shadow.vsh': `#version 120
+void main(){ gl_Position = vec4(gl_MultiTexCoord0.xy * 2.0 - 1.0, 0.0, 1.0); }`,
+      'shadow.fsh': `#version 120
+const int shadowMapResolution = 16;
+uniform int frameCounter;
+void main(){ gl_FragData[0] = vec4(${value}); }`,
+      'composite.vsh': post,
+      'composite.fsh': `#version 120
+const bool colortex6Clear = false;
+uniform int frameCounter;
+uniform sampler2D shadowcolor0, colortex6;
+/* DRAWBUFFERS:06 */
+void main(){
+  float n = texture2D(colortex6, vec2(0.5)).r + 0.25;
+  gl_FragData[0] = vec4(abs(texture2D(shadowcolor0, vec2(0.5)).r - ${value}) < 0.02 ? 1.0 : 0.0, abs(n - 0.75) < 0.02 ? 1.0 : 0.0, 0.0, 1.0);
+  gl_FragData[1] = vec4(n); }`,
+    },
+  };
+}

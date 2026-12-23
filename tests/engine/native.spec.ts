@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { HostSession } from '../../packages/engine/src/shaders/session';
 import type { FrameRequest, HostReply } from '../../packages/template-sdk/src/index';
-import { conventionsFixture, entityFixture, nativeFixture, shadowClearFixture } from '../fixtures/native-pack';
+import { conventionsFixture, entityFixture, nativeFixture, shadowClearFixture, shadowReuseFixture } from '../fixtures/native-pack';
 
 // 在 Node 里直接开原生 OpenGL 4.6，走和独立进程相同的消息。只有 64 位 Windows 有这个后端。
 test.skip(process.platform !== 'win32' || process.arch !== 'x64', '原生 OpenGL 后端只在 64 位 Windows 上有');
@@ -81,6 +81,14 @@ test('T-ENG-SHADER-9 原生后端：计算和几何着色器、存储缓冲、�
     const c = new Uint32Array(cleared.data.buffer, cleared.data.byteOffset)[32 * SIZE + 32]!;
     expect([c & 1023, (c >>> 10) & 1023]).toEqual([0, 1023]);
     expect(Math.abs(((c >>> 20) & 1023) - 767)).toBeLessThan(6);
+    // 阴影遍的输入不变时沿用上一遍的，读帧号的每遍重画
+    for (const counted of [false, true]) {
+      expect(send({ type: 'load', seq: 15, data: shadowReuseFixture(counted), options: {}, width: SIZE, height: SIZE, images: [] })).toMatchObject({ type: 'ready' });
+      const reused = send(frame(16));
+      if (reused?.type !== 'pixels') throw new Error(JSON.stringify(reused));
+      const v = new Uint32Array(reused.data.buffer, reused.data.byteOffset)[32 * SIZE + 32]!;
+      expect([v & 1023, (v >>> 10) & 1023], `counted ${counted}`).toEqual([1023, 1023]);
+    }
     session.receive({ type: 'reset' });
     expect(send({ ...frame(8), geometries: [] })).toMatchObject({ type: 'error', seq: 8, message: expect.stringContaining('unknown geometry') });
   } finally { session.dispose(); }
