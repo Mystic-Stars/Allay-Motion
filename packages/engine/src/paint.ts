@@ -1,8 +1,10 @@
 // 在画面上画贴图（docs/model-editor.md 1）：编辑器在预览引擎里临时换掉某几个图层的贴图，并把画面上的点换算成贴图的像素。
 // 只在预览里用，不进模板接口，也不改模板的状态：清掉以后画面和原来一样。
 // 图层靠模板写在物体上的 userData.layer 认，能画的材质靠引擎写在材质上的 userData.paint（贴图的 ID）认：材质 clone 之后还在。
+import { ModelDataSchema } from '@allay/assets';
 import type { LivePaint, PaintHits, PaintImage, PaintPick, PaintSource } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { facesGeometry, gather, modelTextureId, type Faces } from './model-geometry';
 import { flipRowsInto, makeDataTexture, textureInfo, wholeTexture } from './resources';
 
 /** 离屏合成在画面里的一块：命中它的点换到它自己的场景里接着找 */
@@ -60,6 +62,8 @@ function shown(o: THREE.Object3D): boolean {
 
 export class PaintSession {
   private live: LivePaint | null = null;
+  /** 编辑中的形状：新建、拼方块的模型只有一块骨骼（根）、一张贴图 */
+  private shape: Faces | null = null;
   /** 编辑中的贴图，按 ID */
   private readonly textures = new Map<string, THREE.DataTexture>();
   /** 换下来的贴图、几何；实例重建后旧的随之回收 */
@@ -101,6 +105,7 @@ export class PaintSession {
   set(scenes: readonly THREE.Scene[], live: LivePaint | null): void {
     this.restore();
     this.live = live;
+    this.shape = live?.model === undefined ? null : (gather(ModelDataSchema.parse(live.model)).get(-1)?.get(0) ?? null);
     const keep = new Set(live?.images.map((i) => i.id));
     for (const [id, tex] of this.textures)
       if (!keep.has(id)) {
@@ -141,6 +146,7 @@ export class PaintSession {
             texture.repeat = whole.repeat;
           }
           setMap(material, texture);
+          if (this.shape && id === modelTextureId(0)) this.swap(mesh, facesGeometry(this.shape));
           const build = shapes.get(mesh);
           const image = live.images.find((i) => i.id === id);
           const info = original ? textureInfo(wholeTexture(original)) : null;

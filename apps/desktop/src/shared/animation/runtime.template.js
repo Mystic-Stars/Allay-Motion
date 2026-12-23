@@ -753,7 +753,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     }
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
-    holder.add(handle.object);
+    // 编辑器在画面上画贴图、改形状时按它找到这个图层，也转它来看背面
+    const pivot = new THREE.Object3D();
+    pivot.userData.layer = def.id;
+    pivot.add(handle.object);
+    holder.add(pivot);
     (surface || stage).scene.add(holder);
     const present = presenter(def, surface, stage, tracks, holder);
     const from = typeof def.from === 'number' ? def.from : 0;

@@ -340,6 +340,7 @@ const MALFORMED: Record<string, unknown[][]> = {
   'textures.read': [[], ['../x'], ['C:\\x.png'], [42]],
   'models.import': [[1], ['C:\\x.bbmodel']],
   'models.replace': [[], ['../x'], ['C:\\x.bbmodel'], [42]],
+  'models.save': [[], ['x'], ['', new Uint8Array([1])], ['x', 'C:\\x.bbmodel'], ['x', new Uint8Array(0)]],
   'models.list': [[1]],
   'models.read': [[], ['../x'], ['C:\\x.bbmodel'], [42]],
   'models.remove': [[], ['../x'], ['C:\\x.bbmodel'], [42]],

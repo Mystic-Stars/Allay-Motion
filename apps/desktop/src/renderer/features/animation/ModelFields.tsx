@@ -6,6 +6,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { MODEL_LAYER_LOOPS, type Layer } from '../../../shared/animation/schema';
+import { trigger } from '../../app/registry';
 import { importModel, refreshModels, useModelLibrary } from '../models/modelLibrary';
 import type { FieldName } from './AnimPropsPanel';
 import { Row } from './InspectorFields';
@@ -67,6 +68,11 @@ export function ModelFields({ layer, resolved: r, field, bind, set }: Props) {
           )}
         </div>
       </Row>
+      {info && !layer.locked && (
+        <Button size="sm" variant="secondary" className="w-full" data-testid="anim-edit-model" onClick={() => trigger('animEditModel', { layer: layer.id })}>
+          {t('anim.commands.editModel')}…
+        </Button>
+      )}
       <Row label={t('anim.scene3d.blockSize')} bind={bind('size', t('anim.scene3d.blockSize'))}>
         <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.scene3d.blockSize')} testId="anim-model-size" onChange={(v) => field('size', v)} />
       </Row>

@@ -8,7 +8,7 @@ import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent
 import { ScrollArea } from '@allay/ui/components/misc';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { BezierCurve, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
+import { BezierCurve, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
@@ -64,6 +64,10 @@ export function LayersActions() {
           <DropdownMenuGroup>
             <DropdownMenuLabel>{t('anim.addMenu.content')}</DropdownMenuLabel>
             {ADD_GROUPS.content.map(item)}
+            <DropdownMenuItem onClick={() => trigger('animNewModel')} data-testid="anim-new-model">
+              <DropdownMenuItemIcon icon={PencilSimple} />
+              {t('anim.commands.newModel')}…
+            </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuGroup className="mt-1.5">
             <DropdownMenuLabel>{t('anim.addMenu.organize')}</DropdownMenuLabel>
@@ -331,7 +335,8 @@ export function LayersPanel() {
         ) : (
           <TimelineContextMenu resolve={(e) => {
             const layer = (e.target as Element).closest<HTMLElement>('[data-testid="anim-layer"]')?.dataset.layer;
-            return layer && !(e.target instanceof HTMLInputElement) ? { kind: 'layer', layer } : null;
+            if (e.target instanceof HTMLInputElement) return null;
+            return layer ? { kind: 'layer', layer } : { kind: 'stage' };
           }}>
             <ul data-anim-layers="" ref={listRef} className="relative flex flex-col gap-0.5 px-1.5 pb-2" role="listbox" aria-multiselectable aria-label={t('anim.layers.title')}>
               {tree.map((entry) => (

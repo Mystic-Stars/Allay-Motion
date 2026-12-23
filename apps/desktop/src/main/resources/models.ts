@@ -105,18 +105,32 @@ export class UserModelStore {
     }
   }
 
+  /** 编辑器做好的一份（新建、改过的）：内容照导入的规矩查一遍再存，ID 是新的，原来那份不动 */
+  save(name: string, data: Uint8Array): Promise<ImportModelResult> {
+    return this.serial(async () => {
+      const bytes = Buffer.from(data);
+      try {
+        return await this.add(ModelNameSchema.parse(name), { bytes, model: await inspect(bytes) });
+      } catch (error) {
+        return failure(error);
+      }
+    });
+  }
+
+  private async add(name: string, file: { bytes: Buffer; model: ParsedModel }): Promise<ImportModelResult> {
+    const models = await this.list();
+    const hash = sha256(file.bytes);
+    for (const m of models) if (m.hash === hash && (await this.read(m.id))) return { ok: true, model: m };
+    if (models.length >= MAX_MODELS) return { ok: false, error: 'library-full', detail: '' };
+    return this.write({ id: randomBytes(32).toString('hex'), name, importedAt: new Date().toISOString() }, file);
+  }
+
   /** 新导入一个；和库里某个一模一样时用那一个 */
   importFile(src: string): Promise<ImportModelResult> {
     return this.serial(async () => {
       const file = await this.load(src);
       if (!('bytes' in file)) return file;
-      const models = await this.list();
-      const hash = sha256(file.bytes);
-      for (const m of models) if (m.hash === hash && (await this.read(m.id))) return { ok: true, model: m };
-      if (models.length >= MAX_MODELS) return { ok: false, error: 'library-full', detail: '' };
-      const now = new Date().toISOString();
-      const name = basename(src, extname(src)).trim().slice(0, 200).trim() || 'model';
-      return this.write({ id: randomBytes(32).toString('hex'), name, importedAt: now }, file);
+      return this.add(basename(src, extname(src)).trim().slice(0, 200).trim() || 'model', file);
     });
   }
 

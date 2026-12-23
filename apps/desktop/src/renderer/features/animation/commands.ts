@@ -27,6 +27,7 @@ import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
 import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
 import { loadStructureForEngine } from '../../engine-host/structure-client';
+import { ModelIdSchema } from '../../../shared/models';
 import { useAnimationUi } from './uiState';
 import { codeWindowAvailable, editCode, openCodeWindow, openExternal } from './codeWindow';
 
@@ -290,6 +291,18 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional() }).refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"'),
     output: z.string().nullable(),
     run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light !== 'point' && { props: light === 'directional' ? { rotX: 40, rotZ: 30 } : { intensity: 0.4 } }) }) }),
+  }),
+  defineCommand({
+    id: 'animAddModel',
+    titleKey: 'anim.commands.newModel',
+    effect: 'write',
+    undoLabelKey: 'anim.history.newModel',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 模型库里的一个模型，放成图层；放在哪里同 animAddLayer
+    input: z.strictObject({ model: ModelIdSchema, name: z.string().trim().min(1).max(60) }),
+    output: z.string().nullable(),
+    run: ({ model, name }) => addLayer('model', { model, name } as Partial<Layer>),
   }),
   defineCommand({
     id: 'animAddScene',

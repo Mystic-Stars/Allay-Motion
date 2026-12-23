@@ -1,25 +1,36 @@
-// 就地画玩家的皮肤、物品和方块的纹理（docs/model-editor.md 1）：一次编辑的状态。画的过程不碰动画文档，像素直接交给预览引擎；
-// 完成时存成新的皮肤或纹理，动画里只换引用，是一步撤销。编辑中有自己的撤销，一笔一步。
+// 就地画玩家的皮肤、物品和方块的纹理，改模型的形状（docs/model-editor.md 1）：一次编辑的状态。画的过程不碰动画文档，像素直接交给预览引擎；
+// 完成时存成新的皮肤、纹理或模型，动画里只换引用，是一步撤销。编辑中有自己的撤销，一笔一步。
+import { parseBbmodel, type ModelData } from '@allay/assets';
 import type { SkinValue } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { create } from 'zustand';
+import { addBox, boxModelData, boxPaintSheet, editBox, MODEL_TEXTURE_PREFIX, outlined, pngUrl, readBoxes, removeBox, starterSheet, writeBoxes, type Box, type BoxSheet, type Face } from '../../../shared/animation/box-model';
 import { resolveDoc, type ResolvedLayer } from '../../../shared/animation/resolve';
 import { blankSkin, fill, isOuter, readPixel, SKIN_BYTES, SKIN_SHEET, SKIN_SIZE, stamp, textureSheet, toHex, fromHex, withoutOuter, type Pixel, type Sheet, type SkinTool } from '../../../shared/animation/skin-paint';
 import { dispatch } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
-import { useProjectStore } from '../../stores/projectStore';
+import { dropStep, squashStep, useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
+import type { TemplateSource } from '../../templates/catalog';
 import { encodePng } from '../cover/png';
+import { saveModel, useModelLibrary } from '../models/modelLibrary';
 import { previewEngine } from '../preview/previewEngine';
 import { saveSkin, useSkinLibrary } from '../skins/skinLibrary';
 import { currentAnimation } from './source';
 import { useAnimationUi } from './uiState';
 
 const MAX_STEPS = 200;
+/** 选中的长方体描边的颜色 */
+const OUTLINE = [255, 200, 60, 255] as const;
+
+/** 改形状的两个工具（选、贴着加一个），只有拼方块的模型有 */
+export type PaintTool = SkinTool | 'select' | 'add';
 
 export interface EditedImage {
   /** 皮肤是 skin，其余是贴图的资源 ID */
   id: string;
+  /** 给人看的名字；不写时用 id */
+  label?: string;
   width: number;
   height: number;
   /** 开始编辑时的像素 */
@@ -28,21 +39,41 @@ export interface EditedImage {
   sheet: Sheet;
 }
 
+interface Step {
+  images: EditedImage[];
+  boxes: Box[] | null;
+}
+
+export interface ModelEdit {
+  id: string;
+  /** 开始编辑时的 .bbmodel */
+  text: string;
+  /** 能改形状时是长方体；null 是只能画像素（有骨骼、网格这些） */
+  boxes: Box[] | null;
+  /** 开始时的形状，看有没有改过 */
+  base: Box[] | null;
+  selected: number;
+  /** 新建的：加上这个图层之后的工程。取消时退掉，完成时和加图层并成一步 */
+  created: TemplateSource | null;
+}
+
 export interface PaintState {
   layer: string;
   /** 哪个工程里的：换了工程就作废 */
   project: string;
   /** 画的是玩家的皮肤；null 是纹理 */
   skin: SkinValue | null;
+  /** 改的是模型图层；null 是皮肤或纹理 */
+  model: ModelEdit | null;
   /** 用同一张皮肤、同一种东西的全部图层（含自己） */
   sharers: string[];
   images: EditedImage[];
   /** 右栏展开的是第几张；在画面上画到哪张就换到哪张 */
   active: number;
-  /** 每一步是全部图的像素（没动过的是同一份） */
-  undo: Uint8Array[][];
-  redo: Uint8Array[][];
-  tool: SkinTool;
+  /** 每一步是全部的图和形状（没动过的是同一份） */
+  undo: Step[];
+  redo: Step[];
+  tool: PaintTool;
   color: string;
   size: number;
   /** 画外层还是本体（只有皮肤） */
@@ -62,22 +93,41 @@ export function patchPaint(patch: Partial<PaintState>): void {
   const s = get();
   if (!s) return;
   usePaintSession.setState({ session: { ...s, ...patch } });
-  if ('images' in patch || 'yaw' in patch || 'pitch' in patch || 'showOuter' in patch || 'all' in patch) show();
+  if ('images' in patch || 'model' in patch || 'tool' in patch || 'yaw' in patch || 'pitch' in patch || 'showOuter' in patch || 'all' in patch) show();
 }
 function patchQuiet(patch: Partial<PaintState>): void {
   const s = get();
   if (s) usePaintSession.setState({ session: { ...s, ...patch } });
 }
 
-const snapshot = (s: PaintState) => s.images.map((i) => i.pixels);
-const withPixels = (s: PaintState, all: readonly Uint8Array[]) => s.images.map((i, k) => ({ ...i, pixels: all[k]! }));
-const samePixels = (a: Uint8Array, b: Uint8Array) => a === b || a.every((v, i) => v === b[i]);
+const snapshot = (s: PaintState): Step => ({ images: s.images, boxes: s.model?.boxes ?? null });
+const restored = (s: PaintState, { images, boxes }: Step): Partial<PaintState> => ({
+  images,
+  ...(s.model ? { model: { ...s.model, boxes, selected: Math.min(s.model.selected, Math.max(0, (boxes?.length ?? 1) - 1)) } } : {}),
+});
+const samePixels = (a: Uint8Array, b: Uint8Array) => a === b || (a.length === b.length && a.every((v, i) => v === b[i]));
+const sameStep = (a: Step, b: Step) => a.boxes === b.boxes && a.images.every((i, k) => samePixels(i.pixels, b.images[k]!.pixels));
+
+/** 能改形状的模型：长方体和它们的贴图 */
+export function sheetOf(s: PaintState): BoxSheet | null {
+  const image = s.images[0];
+  return s.model?.boxes && image ? { boxes: s.model.boxes, width: image.width, height: image.height, pixels: image.pixels } : null;
+}
+
+/** 形状没变就不重算 */
+let shape: { boxes: Box[]; data: ModelData } | null = null;
+function shapeOf(sheet: BoxSheet): ModelData {
+  if (shape?.boxes !== sheet.boxes) shape = { boxes: sheet.boxes, data: boxModelData(sheet) };
+  return shape.data;
+}
 
 function show(): void {
   const s = get();
   if (!s) return;
-  const images = s.images.map(({ id, width, height, pixels }) => ({ id, width, height, pixels: s.skin && !s.showOuter ? withoutOuter(pixels) : new Uint8Array(pixels) }));
-  previewEngine.setPaint({ layers: s.all ? [s.layer, ...s.sharers.filter((id) => id !== s.layer)] : [s.layer], yaw: s.yaw, pitch: s.pitch, images });
+  const sheet = sheetOf(s);
+  const marked = sheet && (s.tool === 'select' || s.tool === 'add') ? outlined(sheet, s.model!.selected, OUTLINE) : null;
+  const images = s.images.map(({ id, width, height, pixels }) => ({ id, width, height, pixels: marked ?? (s.skin && !s.showOuter ? withoutOuter(pixels) : new Uint8Array(pixels)) }));
+  previewEngine.setPaint({ layers: s.all ? [s.layer, ...s.sharers.filter((id) => id !== s.layer)] : [s.layer], yaw: s.yaw, pitch: s.pitch, images, ...(sheet ? { model: shapeOf(sheet) } : {}) });
 }
 
 const sameSkin = (a: SkinValue, b: SkinValue) => a.source === b.source && a.model === b.model && (a.source !== 'user' || (b.source === 'user' && a.id === b.id));
@@ -94,57 +144,126 @@ const sameTextures = (a: ResolvedLayer, b: ResolvedLayer) => {
   return texturedContent(a) !== null && texturedContent(a) === texturedContent(b) && of(a) === of(b);
 };
 
-/** 开始画：skin 是玩家的皮肤，textures 是方块、物品或手里东西的纹理。图层不对、锁着、预览还没好时返回 false */
-export async function startPaint(layer: string, kind: 'skin' | 'textures'): Promise<boolean> {
+/** 图层刚加上时预览还在装载：等它画出来 */
+async function sourceOf(layer: string, wait: boolean): Promise<Awaited<ReturnType<typeof previewEngine.paintSource>>> {
+  for (let left = wait ? 100 : 1; left > 0; left--) {
+    const found = await previewEngine.paintSource(layer).catch(() => []);
+    if (found.length > 0 || left === 1) return found;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  return [];
+}
+
+/**
+ * 开始画：skin 是玩家的皮肤，textures 是方块、物品或手里东西的纹理，model 是模型图层的形状和贴图。
+ * 图层不对、锁着、预览还没好时返回 false。created 是刚为它加了图层的工程（新建模型）
+ */
+export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'model', created: TemplateSource | null = null): Promise<boolean> {
   const cur = currentAnimation();
   if (!cur || get()?.saving) return false;
   const layers = resolveDoc(cur.doc).layers;
   const target = layers.find((l) => l.id === layer);
   if (!target || target.locked) return false;
   const skin = kind === 'skin' && target.type === 'player' ? target.skin : null;
-  if (!skin && (kind === 'skin' || texturedContent(target) === null)) return false;
+  const modelId = kind === 'model' && target.type === 'model' && target.model !== '' ? target.model : null;
+  if (!skin && modelId === null && (kind !== 'textures' || texturedContent(target) === null)) return false;
   useTransportStore.getState().setPlaying(false);
   const project = cur.source.ref.id;
-  const all = await previewEngine.paintSource(layer).catch(() => []);
+  const [all, file] = await Promise.all([sourceOf(layer, created !== null), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
   if (useProjectStore.getState().template?.ref.id !== project) return false;
   const source = all.filter((i) => (i.id === 'skin') === (skin !== null));
-  if (source.length === 0) {
-    notify('error', i18next.t(skin ? 'anim.skinPaint.notReady' : 'anim.texturePaint.notReady'));
+  if (source.length === 0 || (modelId !== null && !file)) {
+    notify('error', i18next.t(skin ? 'anim.skinPaint.notReady' : modelId !== null ? 'anim.modelEdit.notReady' : 'anim.texturePaint.notReady'));
     return false;
   }
-  const images = source.map(({ id, width, height, pixels }): EditedImage => {
-    if (!skin) return { id, width, height, base: pixels, pixels, sheet: textureSheet(width, height, pixels) };
+  const text = file ? new TextDecoder().decode(file) : '';
+  const sheet = modelId !== null && source.length === 1 ? readBoxes(text, source[0]!) : null;
+  const names = modelId !== null ? parseBbmodel(text).data.textures.map((x) => x.name) : [];
+  const images = sheet ? [imageOf(sheet)] : source.map(({ id, width, height, pixels }): EditedImage => {
+    const label = names[Number(id.slice(MODEL_TEXTURE_PREFIX.length))];
+    if (!skin) return { id, ...(label ? { label } : {}), width, height, base: pixels, pixels, sheet: textureSheet(width, height, pixels) };
     // 缺原版素材时贴图是黑紫格，不是皮肤：从灰色的空白皮肤开始
     const base = width === SKIN_SIZE && height === SKIN_SIZE && pixels.length === SKIN_BYTES ? pixels : blankSkin();
     return { id, width: SKIN_SIZE, height: SKIN_SIZE, base, pixels: base, sheet: SKIN_SHEET };
   });
-  const sharers = layers.flatMap((l) => (!l.locked && (skin ? l.type === 'player' && sameSkin(l.skin, skin) : sameTextures(l, target)) ? [l.id] : []));
+  const sharers = layers.flatMap((l) => (!l.locked && (skin ? l.type === 'player' && sameSkin(l.skin, skin) : modelId !== null ? l.type === 'model' && l.model === modelId : sameTextures(l, target)) ? [l.id] : []));
   const ui = useAnimationUi.getState();
   if (ui.layer !== layer) ui.selectLayers([layer]);
   usePaintSession.setState({
-    session: { layer, project, skin, sharers, images, active: 0, undo: [], redo: [], tool: 'brush', color: '#3CB7F4', size: 1, outer: false, showOuter: true, yaw: 0, pitch: 0, all: false, saving: false },
+    session: {
+      layer, project, skin, sharers, images, active: 0, undo: [], redo: [], tool: sheet ? 'select' : 'brush',
+      model: modelId === null ? null : { id: modelId, text, boxes: sheet?.boxes ?? null, base: sheet?.boxes ?? null, selected: 0, created },
+      color: '#3CB7F4', size: 1, outer: false, showOuter: true, yaw: 0, pitch: 0, all: false, saving: false,
+    },
   });
   show();
   return true;
 }
 
-/** 一笔开始：记下现在的像素 */
+const imageOf = (sheet: BoxSheet, base = sheet.pixels): EditedImage => ({ id: `${MODEL_TEXTURE_PREFIX}0`, width: sheet.width, height: sheet.height, base, pixels: sheet.pixels, sheet: boxPaintSheet(sheet) });
+
+/** 换成改过形状的一份；selected 不写时选中的不变 */
+function reshape(next: BoxSheet, selected?: number): void {
+  const s = get();
+  if (!s?.model || s.saving) return;
+  const image = s.images[0]!;
+  const same = next.width === image.width && next.height === image.height && next.pixels === image.pixels;
+  patchPaint({ model: { ...s.model, boxes: next.boxes, ...(selected === undefined ? {} : { selected }) }, ...(same ? {} : { images: [imageOf(next, image.base)] }) });
+}
+
+/** 改选中的长方体；一次拖动开始时由数字框调用 beginStroke */
+export function editSelected(patch: Partial<Pick<Box, 'from' | 'size' | 'rotation'>>): void {
+  const s = get();
+  const sheet = s && sheetOf(s);
+  if (sheet) reshape(editBox(sheet, s.model!.selected, patch));
+}
+/** 照着第 index 个再加一个，选中它 */
+export function addToModel(index: number, face?: Face): void {
+  const s = get();
+  const sheet = s && sheetOf(s);
+  if (!sheet || s.saving) return;
+  const next = addBox(sheet, index, face);
+  if (!next) {
+    notify('error', i18next.t('anim.modelEdit.full'));
+    return;
+  }
+  beginStroke();
+  reshape(next, next.boxes.length - 1);
+}
+export function removeSelected(): void {
+  const s = get();
+  const sheet = s && sheetOf(s);
+  if (!sheet || s.saving || sheet.boxes.length < 2) return;
+  beginStroke();
+  const at = s.model!.selected;
+  reshape(removeBox(sheet, at), Math.min(at, sheet.boxes.length - 2));
+}
+export function selectBox(selected: number): void {
+  const s = get();
+  if (s?.model) patchPaint({ model: { ...s.model, selected } });
+}
+
+/** 一笔开始：记下现在的像素和形状 */
 export function beginStroke(): void {
   const s = get();
-  if (s) patchQuiet({ undo: [...s.undo, snapshot(s)].slice(-MAX_STEPS), redo: [] });
+  if (!s) return;
+  // 上一次开始了却什么都没改（点进数字框又离开）：不留空的一步
+  const last = s.undo.at(-1);
+  const undo = last && sameStep(last, snapshot(s)) ? s.undo.slice(0, -1) : s.undo;
+  patchQuiet({ undo: [...undo, snapshot(s)].slice(-MAX_STEPS), redo: [] });
 }
 /** 一笔什么都没改：不留空的一步 */
 export function endStroke(): void {
   const s = get();
   const last = s?.undo.at(-1);
-  if (s && last && s.images.every((i, k) => samePixels(i.pixels, last[k]!))) patchQuiet({ undo: s.undo.slice(0, -1) });
+  if (s && last && sameStep(last, snapshot(s))) patchQuiet({ undo: s.undo.slice(0, -1) });
 }
 
 /** 用当前的工具在第 index 张图上画这几个像素 */
 export function paintPixels(index: number, points: readonly Pixel[]): void {
   const s = get();
   const image = s?.images[index];
-  if (!s || !image || s.saving || points.length === 0) return;
+  if (!s || !image || s.saving || points.length === 0 || s.tool === 'select' || s.tool === 'add') return;
   if (s.tool === 'pick') {
     const color = readPixel(image.pixels, ...points[0]!, image.width);
     if (color[3] > 0) patchPaint({ color: toHex(color), tool: 'brush' });
@@ -164,18 +283,23 @@ export function paintPixels(index: number, points: readonly Pixel[]): void {
 export function undoStroke(): void {
   const s = get();
   const last = s?.undo.at(-1);
-  if (s && last && !s.saving) patchPaint({ images: withPixels(s, last), undo: s.undo.slice(0, -1), redo: [...s.redo, snapshot(s)] });
+  if (s && last && !s.saving) patchPaint({ ...restored(s, last), undo: s.undo.slice(0, -1), redo: [...s.redo, snapshot(s)] });
 }
 export function redoStroke(): void {
   const s = get();
   const next = s?.redo.at(-1);
-  if (s && next && !s.saving) patchPaint({ images: withPixels(s, next), redo: s.redo.slice(0, -1), undo: [...s.undo, snapshot(s)] });
+  if (s && next && !s.saving) patchPaint({ ...restored(s, next), redo: s.redo.slice(0, -1), undo: [...s.undo, snapshot(s)] });
 }
 
-export function cancelPaint(): void {
-  if (!get()) return;
+function close(): void {
   usePaintSession.setState({ session: null });
   previewEngine.setPaint(null);
+}
+export function cancelPaint(): void {
+  const created = get()?.model?.created;
+  if (!get()) return;
+  close();
+  if (created) dropStep(created);
 }
 
 const encode = (i: EditedImage) => encodePng(new Uint8Array(i.pixels), i.width, i.height);
@@ -209,23 +333,60 @@ async function saveAsTextures(s: PaintState): Promise<Parameters<typeof dispatch
   return ['animSetTextures', { layers: s.all ? s.sharers : [s.layer], textures }];
 }
 
+/** 存成一个新模型。能改形状的整份重写；别的只换画过的贴图，文件里其余内容原样留着 */
+async function saveAsModel(s: PaintState, model: ModelEdit): Promise<Parameters<typeof dispatch> | null> {
+  const from = useModelLibrary.getState().list.find((m) => m.id === model.id)?.name ?? i18next.t('anim.layerTypes.model');
+  const suffix = i18next.t('anim.skinPaint.nameSuffix');
+  const name = model.created || from.endsWith(suffix) ? from : `${from.slice(0, 180)}${suffix}`;
+  const sheet = sheetOf(s);
+  let text: string;
+  if (sheet) text = writeBoxes(sheet, name, pngUrl(await encode(s.images[0]!)));
+  else {
+    const { sources } = parseBbmodel(model.text);
+    const raw = JSON.parse(model.text.replace(/^\uFEFF/, '')) as { textures: Record<string, unknown>[] };
+    for (const i of s.images) {
+      const texture = raw.textures[sources[Number(i.id.slice(MODEL_TEXTURE_PREFIX.length))] ?? -1];
+      if (texture && !samePixels(i.pixels, i.base)) texture.source = pngUrl(await encode(i));
+    }
+    text = JSON.stringify(raw);
+  }
+  const id = await saveModel(name, text);
+  return id === null ? null : ['animSetModel', { layers: s.all ? s.sharers : [s.layer], model: id }];
+}
+
+/** 新建模型：起点先存进模型库，加成图层，接着就地编辑 */
+export async function newModel(): Promise<boolean> {
+  const cur = currentAnimation();
+  if (!cur || get()?.saving) return false;
+  cancelPaint();
+  const name = i18next.t('anim.modelEdit.newName');
+  const sheet = starterSheet(i18next.t('anim.modelEdit.box'));
+  const id = await saveModel(name, writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height))));
+  if (!id || currentAnimation()?.source.ref.id !== cur.source.ref.id) return false;
+  const layer = await dispatch('animAddModel', { model: id, name }).catch(() => null);
+  const created = useProjectStore.getState().template;
+  return typeof layer === 'string' && created ? startPaint(layer, 'model', created) : false;
+}
+
 /** 存好并换到图层上（一步撤销）。没存成时留在编辑里，不丢画好的东西 */
 export async function finishPaint(): Promise<boolean> {
   const s = get();
   if (!s || s.saving) return false;
-  if (s.images.every((i) => samePixels(i.pixels, i.base))) {
-    cancelPaint();
+  // 新建的什么都没改：留下起点那个方块
+  if (s.images.every((i) => samePixels(i.pixels, i.base)) && s.model?.boxes === s.model?.base) {
+    close();
     return true;
   }
   patchQuiet({ saving: true });
-  const command = await (s.skin ? saveAsSkin(s, s.skin) : saveAsTextures(s)).catch(() => null);
+  const command = await (s.skin ? saveAsSkin(s, s.skin) : s.model ? saveAsModel(s, s.model) : saveAsTextures(s)).catch(() => null);
   if (get()?.layer !== s.layer || get()?.project !== s.project) return false;
   const ok = command !== null && (await dispatch(...command).catch(() => false));
   if (ok !== true) {
     patchQuiet({ saving: false });
     return false;
   }
-  cancelPaint();
+  if (s.model?.created) squashStep(s.model.created);
+  close();
   return true;
 }
 
@@ -233,5 +394,5 @@ export async function finishPaint(): Promise<boolean> {
 useProjectStore.subscribe((s, prev) => {
   if (s.template === prev.template) return;
   const session = get();
-  if (session && (s.template?.ref.id !== session.project || !s.template.animation?.doc.layers.some((l) => l.id === session.layer))) cancelPaint();
+  if (session && (s.template?.ref.id !== session.project || !s.template.animation?.doc.layers.some((l) => l.id === session.layer))) close();
 });

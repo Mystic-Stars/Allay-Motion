@@ -215,6 +215,7 @@ const api = {
   models: {
     import: invoke(IPC.models.import),
     replace: invoke(IPC.models.replace),
+    save: invoke(IPC.models.save),
     list: invoke(IPC.models.list),
     read: invoke(IPC.models.read),
     remove: invoke(IPC.models.remove),
