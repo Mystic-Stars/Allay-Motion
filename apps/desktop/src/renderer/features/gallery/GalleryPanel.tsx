@@ -34,7 +34,7 @@ import {
   type CategoryTab,
   type GridKey,
   type GroupFilter,
-  type GroupLabels,
+  type SearchLabels,
   type LibraryGroup,
   type LibraryItem,
   type LibraryView,
@@ -126,13 +126,17 @@ function manifestDuration(m: TemplateManifest): number | null {
   return sum;
 }
 
-/** 组名的两种语言（搜组名用） */
-function useGroupLabels(): GroupLabels {
+/** 组名、类别名的两种语言（搜索用） */
+function useSearchLabels(): SearchLabels {
   const { i18n } = useTranslation();
   return useMemo(() => {
     const zh = i18n.getFixedT('zh-CN');
     const en = i18n.getFixedT('en');
-    return Object.fromEntries(LIBRARY_GROUPS.map((g) => [g, [zh(`gallery.groups.${g}`), en(`gallery.groups.${g}`)]])) as unknown as GroupLabels;
+    const both = (key: string) => [zh(key), en(key)];
+    return {
+      groups: Object.fromEntries(LIBRARY_GROUPS.map((g) => [g, both(`gallery.groups.${g}`)])) as unknown as SearchLabels['groups'],
+      categories: { transition: both('gallery.categories.transition'), overlay: both('gallery.categories.overlay'), title: both('gallery.categories.title') },
+    };
   }, [i18n]);
 }
 
@@ -437,7 +441,7 @@ function TemplatesPage({ query, setQuery }: { query: string; setQuery(q: string)
   const tab = useUiStore((s) => s.galleryTab);
   const group = useUiStore((s) => s.galleryGroup);
   const locale = i18n.language;
-  const labels = useGroupLabels();
+  const labels = useSearchLabels();
 
   const items = useMemo(() => prepareItems(entries, locale, labels), [entries, locale, labels]);
   const view = useMemo(() => libraryView(items, { tab, group, query }), [items, tab, group, query]);
