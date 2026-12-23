@@ -169,26 +169,27 @@ export class Targets {
     const flipped = shadow ? this.shadowFlipped : this.flipped;
     if (!flipped.delete(i)) flipped.add(i);
   }
-  private saved?: { images: Map<Image, Image>; flipped: number[]; shadowFlipped: number[] };
-  /** 记下跨帧的内容（Clear=false 的缓冲、图像和存储缓冲）。没有物体的那一遍会改它们，画完用 restore 换回来 */
+  private saved?: { copies: Map<Image[], Image[]>; flipped: number[]; shadowFlipped: number[] };
+  /**
+   * 记下跨帧的内容（Clear=false 的缓冲、图像和存储缓冲）。没有物体的那一遍会改它们，画完用 restore 换回来。
+   * 画一遍的过程中一对缓冲会对调、换成别的图像，所以按位置记，不按图像记。
+   */
   save() {
-    const images = this.saved?.images ?? new Map<Image, Image>();
+    const copies = this.saved?.copies ?? new Map<Image[], Image[]>();
     const keep = (pair: Image[], format: string | undefined) => {
-      for (const image of pair) {
-        let copy = images.get(image);
-        if (!copy) images.set(image, copy = this.dev.image(image.width, image.height, format));
-        this.copy(image, copy);
-      }
+      let own = copies.get(pair);
+      if (!own) copies.set(pair, own = pair.map((image) => this.dev.image(image.width, image.height, format)));
+      pair.forEach((image, i) => this.copy(image, own[i]!));
     };
     for (const [i, pair] of this.colors) if (this.keeps(i)) keep(pair, this.formatOf(i));
     for (const [i, pair] of this.shadowColors) if (this.keeps(i, true)) keep(pair, this.pack.constants[`shadowcolor${i}Format`]);
-    this.saved = { images, flipped: [...this.flipped], shadowFlipped: [...this.shadowFlipped] };
+    this.saved = { copies, flipped: [...this.flipped], shadowFlipped: [...this.shadowFlipped] };
     this.storage?.save();
   }
   restore() {
     const { saved } = this;
     if (!saved) return;
-    for (const [image, copy] of saved.images) { this.copy(copy, image); this.mip(image); }
+    for (const [pair, own] of saved.copies) pair.forEach((image, i) => { this.copy(own[i]!, image); this.mip(image); });
     for (const [now, then] of [[this.flipped, saved.flipped], [this.shadowFlipped, saved.shadowFlipped]] as const) {
       now.clear();
       for (const i of then) now.add(i);
