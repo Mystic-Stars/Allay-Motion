@@ -19,10 +19,14 @@ export class ShaderWorld {
   private readonly lamp = new THREE.PointLight();
   private loadIssue?: ShaderIssue;
   issue?: ShaderIssue;
+  /** 这一输出帧里光影确实画过世界物体。只画天空不算：几何程序还没被驱动编译 */
+  drawn = false;
   scene?: ShaderScene;
   /** 这一帧里三维场景的合成已经画过天空，主画面没有方块时不再画一层 */
   private skyDrawn = false;
 
+  /** 当前这个包装载时的提示（不影响装载，画面可能因此不同） */
+  get warnings(): readonly string[] { return this.pack?.warnings ?? []; }
   resetScene() {
     this.active?.resetScene();
     this.scene = undefined;
@@ -30,6 +34,7 @@ export class ShaderWorld {
   beginFrame() {
     this.history = undefined;
     this.skyDrawn = false;
+    this.drawn = false;
     this.issue = this.settings?.enabled ? this.loadIssue : undefined;
   }
   update(settings: ShaderSettings) {
@@ -120,6 +125,7 @@ export class ShaderWorld {
       renderer.render(scene, camera);
       this.active!.render(target, camera, layers.world, { light, worldTime: this.settings?.worldTime ?? this.scene?.worldTime }, t, this.fps, this.history !== scene, points, sky);
       this.history = scene;
+      this.drawn ||= layers.world.length > 0;
       if (layers.overlay.length) {
         layers.onlyOverlay();
         renderer.render(scene, camera);
