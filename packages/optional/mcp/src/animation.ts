@@ -3,7 +3,9 @@ import { z } from 'zod';
 // 与宿主分别校验协议边界：这里只列调用方可以控制的字段，动画文档的内容由宿主按自己的 schema 完整校验。
 const empty = z.strictObject({});
 const layer = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
-const t = z.number().min(0).max(30);
+/** 和应用里动画的时长上限一致；更长的由宿主拒绝 */
+const MAX_SECONDS = 300;
+const t = z.number().min(0).max(MAX_SECONDS);
 const revision = z.int().min(0).describe('Revision returned by the last read or write');
 const fields = z.record(z.string().max(64), z.json());
 const index = z.int().min(0).max(256);
@@ -48,7 +50,7 @@ const tools = {
   },
   create_animation: {
     description: 'Create a blank animation and open it in the app. Fails with "unsaved" while the current one has unsaved changes. Duration in seconds.',
-    input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(30), category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: z.strictObject(canvas).optional() }), reply: Written, destructive: true,
+    input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(MAX_SECONDS), category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: z.strictObject(canvas).optional() }), reply: Written, destructive: true,
   },
   set_animation: {
     description: 'Replace the whole animation document. One undo step.',

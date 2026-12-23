@@ -149,12 +149,12 @@ export function cameraDistance(doc: Pick<ResolvedDoc, 'camera'>, stageHeight: nu
   return stageHeight / 2 / Math.tan((f * Math.PI) / 360);
 }
 
-function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeight: number, localClocks: boolean, targetPaths?: Map<AnimPath, PathTable>) {
+function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeight: number, localClocks: boolean, targetPaths?: Map<AnimPath, PathTable>, space = false) {
   doc = linkedFrame(doc, outer, ease, localClocks);
   const D = cameraDistance(doc, stageHeight);
   const byId = new Map(doc.layers.map((l, i) => [l.id, i]));
   const clocks = new Map<string, { t: number; ok: boolean }>();
-  const spatial = doc.camera.type === 'perspective' && doc.camera.motion;
+  const spatial = space || (doc.camera.type === 'perspective' && doc.camera.motion);
   const planes: Basis[] = [];
   const parents: Basis[] = [];
   const out: (LayerFrame | undefined)[] = new Array(doc.layers.length);
@@ -229,6 +229,13 @@ export function targetOrigin(doc: ResolvedDoc, time: number, ease: EaseEval, pat
   if (index === undefined) return undefined;
   visit(index, 0);
   return planes[index]!.origin;
+}
+
+/** 每个图层在三维里的位置和方向，以及父级的（按 doc.layers 的顺序）；所有图层都取同一个时刻，和相机无关 */
+export function layerPlanes(doc: ResolvedDoc, t: number, ease: EaseEval): { planes: readonly Basis[]; parents: readonly Basis[] } {
+  const { planes, parents, visit } = frameSampler(doc, t, ease, 1080, false, undefined, true);
+  for (let i = 0; i < doc.layers.length; i++) visit(i, 0);
+  return { planes, parents };
 }
 
 /** 某一刻每个图层的平面框（按 doc.layers 的顺序）。stageHeight 是舞台的设计高度（透视相机时用来算相机距离） */

@@ -1,6 +1,7 @@
 // 宿主与引擎 Worker 之间的协议数据（docs/02-engine.md 2.3）。
 // 线程边界两侧都用这些 schema 校验：Worker 校验宿主发来的请求，宿主校验 Worker 交回的结果。
 // 放在 template-sdk 是因为引擎只能依赖 three、template-sdk、assets（1.4），而这些 schema 需要 zod。
+import { MAX_DURATION_SECONDS } from './limits';
 import { z } from 'zod';
 import { shaderIssueSchema, shaderPackDataSchema, shaderSettingsSchema } from './shader-pack';
 import { TemplateManifestSchema } from './manifest';
@@ -133,7 +134,7 @@ export function clipDiagnosticMessage(message: string): string {
 }
 
 export const LoadResultSchema = z.strictObject({
-  duration: z.number().min(0.1).max(30),
+  duration: z.number().min(0.1).max(MAX_DURATION_SECONDS),
   cutTime: z.number().nullable(),
   audioCues: z.array(AudioCueSchema),
   warnings: z.array(z.string()),
