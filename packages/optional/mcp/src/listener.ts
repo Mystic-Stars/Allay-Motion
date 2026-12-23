@@ -10,7 +10,7 @@ async function serve(socket: Socket, token: string, host: LocalServiceHost, conn
   const request = createSession(() => host.sdkMetadata(), () => {
     clearTimeout(deadline);
     connected();
-  }, host.animation);
+  }, host.animation, () => host.templateDev());
   let authenticated = false;
   let pending: Buffer[] = [];
   let length = 0;
