@@ -4188,6 +4188,8 @@ Photon、Rethinking Voxels、Solas 用到计算和几何着色器、SSBO、image
 - **BSL 系的自动曝光预热时走快些。** 这一系（BSL、AstralEX、Pastel、body-camera 等）每帧固定向目标走百分之几，和 `frameTime` 无关，要 200 遍才稳定。认出 `mix(tempExposure, sqrt(exposure), 速度)` 这一句，预热时速度至少取 0.5，出图那一遍不变。16 遍的结果和原来 200 遍看不出差别。只认这一种写法，其他包不受影响。
 - **算不出来的自定义变量不能悄悄当 0。** renderpearl 整个画面没有光照，原因是 `gbufferModelViewInverse.0.x` 这种写法没认出来。补上写法，并且求值失败时记一条提示。
 - **阴影矩阵不带平移。** 原来照老版本把相机后退 100 格，新包按 Iris 的约定直接用深度，影子全没了。
+- **全屏一遍画四个角的矩形。** 原来画一个盖住屏幕的大三角形。Shrimple 按 `step(0.5, texcoord)` 把四角挪到缓冲的一块里，三角形只盖住一半，泛光没了，画面上还多出半尺寸的重影。
+- **`mc_Entity` 只给方块。** 实体和手持物品在游戏里读到 0，编号走 `entityId`、`currentRenderedItemId`（补上了后者）。Ebin 给玩家编 1 号，方块 1 号是水，玩家因此全黑。
 - **`alphaTestRef` 给 0.1。** 自己裁透明像素的包读这个值，原来镂空的实体传的是 0，玩家皮肤外层整片发黑（Mellow、Visual Vibrance、renderpearl、Photon 1.4）。
 - **原始格式的贴图放宽到 32 MB。** Ebin 的大气查找表有 17 MB。没有压缩的三维表本来就大，总量上限 64 MB 不变。
 - **包自己的设定不改。** mc-vhs 白天开天空时大片泛白：它把亮的地方提出来，模糊后加两倍，又不做色调映射。cursed-fog 就是浓雾。

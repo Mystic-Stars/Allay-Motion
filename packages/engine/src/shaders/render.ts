@@ -389,6 +389,7 @@ export class ShaderRenderer {
       const values = {
         ...this.values, renderStage: RENDER_STAGES.indexOf(stage[info.layer]), modelViewMatrix, normalMatrix, projectionMatrix, modelMatrix, amLampModelView, amCamera: shadow ? this.shadowRotation : this.frame.rotation,
         entityId: mappedId(pack.config.ids.entity, info.id), blockEntityId: mappedId(pack.config.ids.block, info.id), heldItemId: mappedId(pack.config.ids.item, info.id),
+        currentRenderedItemId: info.layer === 'hand' ? mappedId(pack.config.ids.item, info.id) : 0,
         alphaTestRef: Math.max(mat.alphaTest, cutoff(info, mat), 0), amAlphaRef: cutoff(info, mat), amOpacity: surfaceOf(mat).x, amMapMatrix: uvMatrix(mat), atlasSize: [map.width, map.height], entityColor: overlayOf(mat)
       };
       this.dev.bind(program, values, (name, target) => this.sampler(pass, name, target, map, colors), (name) => this.storage(name));
@@ -416,7 +417,7 @@ export class ShaderRenderer {
     // 天空离镜头无限远：不跟随镜头平移，也不需要正交相机的缩放
     this.dev.bind(program, {
       ...this.values, amWarp: 0, renderStage: RENDER_STAGES.indexOf(part), modelViewMatrix, normalMatrix: new THREE.Matrix3().getNormalMatrix(modelViewMatrix),
-      projectionMatrix: this.frame.projection, modelMatrix, amLampModelView: modelViewMatrix, amCamera: this.frame.rotation, entityId: -1, blockEntityId: -1, heldItemId: -1,
+      projectionMatrix: this.frame.projection, modelMatrix, amLampModelView: modelViewMatrix, amCamera: this.frame.rotation, entityId: -1, blockEntityId: -1, heldItemId: -1, currentRenderedItemId: 0,
       alphaTestRef: 0, amAlphaRef: -1, amOpacity: 1, amMapMatrix: identityUv, atlasSize: [map.width, map.height], entityColor: [0, 0, 0, 0],
     }, (name, target) => this.sampler(pass, name, target, map, colors), (name) => this.storage(name));
     this.geometry.draw(program, draw, mat, 0, draw.mesh.geometry.getAttribute('position').count, true);
