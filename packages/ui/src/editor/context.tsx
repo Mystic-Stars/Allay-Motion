@@ -173,8 +173,19 @@ export function beginGesture(services: EditorServices): void {
   const end = () => {
     window.removeEventListener('pointerup', end, true);
     window.removeEventListener('pointercancel', end, true);
-    // 控件自己可能在松开时再提交一次最终值（滑块的 pointerup 在 window 的捕获阶段之后才处理）：等这一轮事件处理完再结束
-    setTimeout(() => services.gesture('end'), 0);
+    // 控件自己可能在松开时再提交一次最终值（在 window 的捕获阶段之后才处理）：排到这次松开事件的最后再结束。
+    // 不能只靠定时器：界面忙时它会晚到，松手后马上撤销会被当成还在拖动而忽略。事件被拦下时才由定时器兜底
+    let ended = false;
+    const finish = () => {
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      if (ended) return;
+      ended = true;
+      services.gesture('end');
+    };
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    setTimeout(finish, 0);
   };
   window.addEventListener('pointerup', end, true);
   window.addEventListener('pointercancel', end, true);

@@ -8,6 +8,7 @@ import {
   AddEquation,
   BufferGeometry,
   CustomBlending,
+  DataUtils,
   Float32BufferAttribute,
   GLSL3,
   HalfFloatType,
@@ -222,9 +223,14 @@ uint hash(uvec3 p) {
 float rnd(ivec2 p, int k) { return float(hash(uvec3(uint(p.x + 65536), uint(p.y + 65536), uint(k))) >> 8u) / 16777215.0; }
 `;
 
-const AIR = (dof: boolean, ao: boolean, edge: boolean) => /* glsl */ `${HEAD}
+/**
+ * 高质量渲染（docs/path-tracing.md）用的几种：'traced' 的颜色是路径追踪画好的，已经有虚化和天空，只在清楚的地方加边缘亮边，再盖上雾；'fog' 只画雾（预乘），
+ * 有景深时先按深度虚化一遍再给 'traced' 盖，不然虚化的边缘上雾是硬边；'view' 只画镜头看到的天空；'around' 画四面八方的天空（等距柱状，没有太阳盘和雾）
+ */
+type AirKind = 'scene' | 'traced' | 'fog' | 'view' | 'around';
+const AIR = (dof: boolean, ao: boolean, edge: boolean, kind: AirKind = 'scene') => /* glsl */ `${HEAD}
 uniform sampler2D tColor;
-${VIEW}${COC}${HASH}${SURFACE(ao, edge)}
+${kind === 'traced' && dof ? 'uniform sampler2D tFog;\n' : ''}${VIEW}${COC}${HASH}${SURFACE(ao, edge)}
 uniform float uExposure;
 uniform vec4 uGlow; // 太阳那一侧的颜色、多少
 uniform vec2 uGlowShape; // 指数、地平线过渡的指数
@@ -319,21 +325,31 @@ float fogAt(float dist, float y0, float y1) {
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / uSize;
-  vec4 c = texelFetch(tColor, at, 0);
-  float depth = texelFetch(tDepth, at, 0).r;
+${kind === 'view' || kind === 'around' ? '  vec4 c = vec4(0.0);\n  float depth = 1.0;' : '  vec4 c = texelFetch(tColor, at, 0);\n  float depth = texelFetch(tDepth, at, 0).r;'}
   bool hit = depth < 1.0;
   vec3 view = viewAt(uv, depth);
   vec3 dir = skyRay(uv);
-  float mu = dot(dir, uSunDir);
+${kind === 'around' ? '  vec2 a = (uv - 0.5) * vec2(6.28318530718, 3.14159265359);\n  dir = vec3(cos(a.x) * cos(a.y), sin(a.y), sin(a.x) * cos(a.y));\n' : ''}  float mu = dot(dir, uSunDir);
   float dist = uOrtho > 0.5 ? -view.z : length(view);
-${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge ? '  if (hit) c.rgb += edgeLight(c.rgb, at, view) * c.a;\n' : ''}  if (hit && uFog > 0.0) {
+${ao ? '  if (hit) c.rgb = occlude(c.rgb, at, view);\n' : ''}${edge && kind === 'scene' ? '  if (hit) c.rgb += edgeLight(c.rgb, at, view) * c.a;\n' : ''}${edge && kind === 'traced' ? `  if (hit) {
+    float eye = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
+    float clear = 1.0 - smoothstep(0.35, 1.3, abs(cocAt(-view.z)));
+    c.rgb += edgeLight(c.rgb, at, view) * c.a * clear * (1.0 - fogAt(dist, eye, (uCamWorld * vec4(view, 1.0)).y));
+  }
+` : ''}${kind === 'fog' ? `  c = vec4(0.0);
+  if (hit) {
+    float y0 = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
+    c.a = fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y);
+    c.rgb = fogTone(dir, mu) * c.a;
+  }
+` : ''}${kind === 'traced' && dof ? '  vec4 fog = texelFetch(tFog, at, 0);\n  c.rgb = c.rgb * (1.0 - fog.a) + fog.rgb;\n' : ''}  if (${kind === 'fog' || (kind === 'traced' && dof) ? 'false' : 'hit'} && uFog > 0.0) {
     float y0 = uOrtho > 0.5 ? (uCamWorld * vec4(view.xy, 0.0, 1.0)).y : uCamWorld[3].y;
     c.rgb = mix(c.rgb, fogTone(dir, mu) * c.a, fogAt(dist, y0, (uCamWorld * vec4(view, 1.0)).y));
   }
   if (uSky > 0.0 && c.a < 1.0) {
     vec3 sky = gradient(dir, mu) + halo(mu);
     vec4 cl = clouds(dir, mu);
-    if (uSun.x > 0.0 && uSun.w > 0.0) {
+    if (${kind === 'around' ? 'false' : 'true'} && uSun.x > 0.0 && uSun.w > 0.0) {
       float r = acos(clamp(mu, -1.0, 1.0));
       sky += uSunColor * 9.0 * (1.0 - smoothstep(uSun.x * 0.94, uSun.x * 1.06, r)) * (1.0 - cl.a * 0.6) * step(-0.02, dir.y);
     }
@@ -541,6 +557,13 @@ out vec4 outColor;
 ${TENT}
 void main() { outColor = tent(tMap, gl_FragCoord.xy * uInv) * uGain; }`;
 
+/** 高质量渲染：虚化过的雾合回原来的大小 */
+const FOG_FRAGMENT = /* glsl */ `${HEAD}
+${COMBINED(true, false)}
+uniform vec2 uInv;
+out vec4 outColor;
+void main() { outColor = combined(gl_FragCoord.xy * uInv); }`;
+
 const FINAL_FRAGMENT = (dof: boolean, motes: boolean, bloom: boolean) => /* glsl */ `${HEAD}
 ${COMBINED(dof, motes)}${HASH}
 ${bloom ? `uniform sampler2D tBloom;\nuniform float uBloom;\n${TENT}` : ''}
@@ -592,6 +615,8 @@ interface Targets {
   half: WebGLRenderTarget | null;
   blur: WebGLRenderTarget | null;
   motes: WebGLRenderTarget | null;
+  /** 高质量渲染里虚化过的雾 */
+  fog: WebGLRenderTarget | null;
   /** 遮蔽：算的一张、平均过的一张 */
   ao: [WebGLRenderTarget, WebGLRenderTarget] | null;
   bloom: WebGLRenderTarget[];
@@ -608,12 +633,13 @@ export interface LookBudget {
 const halfOf = (n: number) => Math.max(1, Math.ceil(n / 2));
 
 /** 这些设置在 w × h 的缓冲上要多少显存（折成每像素 12 字节的合成缓冲像素） */
-interface Parts { dof: boolean; motes: boolean; bloom: boolean; ao: boolean }
+interface Parts { dof: boolean; motes: boolean; bloom: boolean; ao: boolean; fog?: boolean }
 export function lookPixels(w: number, h: number, on: Parts): number {
   const half = halfOf(w) * halfOf(h);
   let bytes = w * h * (on.dof ? 10 : 8);
   if (on.dof) bytes += half * 20;
   if (on.motes) bytes += half * 8;
+  if (on.fog) bytes += w * h * 8;
   if (on.ao) bytes += half * 2;
   if (on.bloom) bytes += half * 0.25 * 1.34 * 8;
   return Math.ceil(bytes / 12);
@@ -696,7 +722,7 @@ export class LookRig {
   }
 
   private prepare(w: number, h: number, on: Parts): Targets {
-    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}${on.ao ? 'o' : ''}`;
+    const key = `${w}x${h}${on.dof ? 'd' : ''}${on.motes ? 'm' : ''}${on.bloom ? 'b' : ''}${on.ao ? 'o' : ''}${on.fog ? 'f' : ''}`;
     if (this.targets?.key === key) return this.targets;
     this.free();
     const pixels = lookPixels(w, h, on);
@@ -717,6 +743,7 @@ export class LookRig {
       half: on.dof ? make(hw, hh, true) : null,
       blur: on.dof ? make(hw, hh, true) : null,
       motes: on.motes ? make(hw, hh) : null,
+      fog: on.fog ? make(w, h) : null,
       ao: on.ao ? [mask(), mask()] : null,
       bloom,
       pixels,
@@ -728,24 +755,19 @@ export class LookRig {
   /**
    * rt 里是刚画好的场景（带深度贴图），处理完写回 rt。unit 是一个设计单位几个缓冲像素。
    * shaded：场景是光影包画的，'sky' 时它连天空也画了。包自己有的雾、遮蔽不再加；太阳由光影的游戏时间决定，和场景的平行光不是一个方向，
-   * 所以边缘亮边、太阳盘和光晕也不画。包的输出已经做过色调映射，高光不再压一次
+   * 所以边缘亮边、太阳盘和光晕也不画。包的输出已经做过色调映射，高光不再压一次。
+   * traced：rt 里的颜色是路径追踪画的（已经有天空和景深），深度仍是实时画的
    */
-  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null, shaded: false | 'sky' | 'noSky' = false): void {
-    const on = { dof: s.blurs, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 && !shaded };
-    const sky = s.sky && shaded !== 'sky';
+  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null, shaded: false | 'sky' | 'noSky' = false, traced = false): void {
+    const haze = traced && s.fog > 0 && s.blurs;
+    const on = { dof: haze || (s.blurs && !traced), fog: haze, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 && !shaded && !traced };
+    const sky = s.sky && shaded !== 'sky' && !traced;
     const { width: w, height: h } = rt;
     const T = this.prepare(w, h, on);
     const { renderer } = this;
     this.invProj.copy(camera.projectionMatrixInverse);
     const ortho = camera.projectionMatrix.elements[15] === 1;
-    const sun = light?.on && !shaded ? (light.shadowIndex >= 0 ? light.shadowIndex : light.dirCount > 0 ? 0 : -1) : -1;
-    if (sun >= 0) {
-      this.sunDir.copy(light!.dir[sun]!);
-      // 天空里太阳的颜色跟着灯，亮度封顶 1：灯的强度是照在方块上的，天空另有自己的亮度
-      this.sunColor.copy(light!.dirColor[sun]!);
-      const peak = Math.max(this.sunColor.x, this.sunColor.y, this.sunColor.z);
-      if (peak > 1) this.sunColor.multiplyScalar(1 / peak);
-    }
+    const sun = this.aim(shaded ? null : light);
     const aperture = (s.aperture * unit) / 2;
     const size = new Vector2(w, h);
     const view = { tDepth: depth, uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: ortho ? 1 : 0, uSize: size };
@@ -769,7 +791,7 @@ export class LookRig {
         uShadowTexel: shadow?.texel ?? 0,
         uShadowed: shadow ? 1 : 0,
       });
-    this.pass(T.air, this.material(`air${on.dof}${on.ao}${edge}`, () => AIR(on.dof, on.ao, edge)), {
+    const air = {
       ...surface,
       ...view,
       tColor: rt.texture,
@@ -777,27 +799,22 @@ export class LookRig {
       uAperture: aperture,
       uExposure: s.exposure,
       uSky: sky ? s.skyOpacity : 0,
-      uTop: s.top,
-      uHorizon: s.horizon,
-      uGround: s.ground,
-      uSunDir: this.sunDir,
-      uSunColor: this.sunColor,
-      uSun: new Vector4((s.sunSize * Math.PI) / 180, s.sunGlow, s.fogScatter, sun >= 0 ? 1 : 0),
-      uGlow: new Vector4(s.glowColor.x, s.glowColor.y, s.glowColor.z, s.glow ? Math.min(1, s.sunGlow) : 0),
-      uGlowShape: new Vector2(2 ** (5 - 5 * s.glowSize), s.curve),
-      uCloud: new Vector4(s.clouds, s.cloudBlocky ? 1 : 0, s.cloudShift.x, s.cloudShift.y),
-      uCloudColor: s.cloudColor,
+      ...this.air(s, sun),
       uFog: shaded ? 0 : s.fog,
-      uFogAuto: s.fogAuto ? 1 : 0,
-      uFogColor: s.fogColor,
-      uFogShape: new Vector4(s.fogNear, s.fogFar, s.fogHeight, s.fogBase),
-    });
+    };
     const source: Record<string, unknown> = { tColor: T.air.texture };
-    if (on.dof) {
+    const blur = () => {
       this.pass(T.half!, this.material('half', () => HALF_FRAGMENT), { tColor: T.air.textures[0], tCoc: T.air.textures[1] });
       this.pass(T.blur!, this.material('gather', () => GATHER_FRAGMENT), { tColor: T.half!.textures[0], tCoc: T.half!.textures[1], uAperture: aperture });
-      Object.assign(source, { tCoc: T.air.textures[1], tBlur: T.blur!.textures[0], tCover: T.blur!.textures[1], uHalfInv: new Vector2(1 / T.blur!.width, 1 / T.blur!.height) });
+      return { tCoc: T.air.textures[1], tBlur: T.blur!.textures[0], tCover: T.blur!.textures[1], uHalfInv: new Vector2(1 / T.blur!.width, 1 / T.blur!.height) };
+    };
+    if (haze) {
+      this.pass(T.air, this.material('fog', () => AIR(true, false, false, 'fog')), { ...air, uSky: 0, uExposure: 1 });
+      this.pass(T.fog!, this.material('fogBlur', () => FOG_FRAGMENT), { ...source, ...blur(), uInv: new Vector2(1 / w, 1 / h) });
     }
+    this.pass(T.air, this.material(`air${on.dof}${on.ao}${edge}${traced}`, () => AIR(on.dof, on.ao, edge, traced ? 'traced' : 'scene')), haze ? { ...air, tFog: T.fog!.texture } : air);
+    const dof = on.dof && !traced;
+    if (dof) Object.assign(source, blur());
     if (on.motes) {
       const m = T.motes!;
       const values: Record<string, unknown> = {
@@ -813,11 +830,11 @@ export class LookRig {
       renderer.render(this.moteScene, camera);
       source.tMotes = m.texture;
     }
-    const kind = `${on.dof}${on.motes}`;
+    const kind = `${dof}${on.motes}`;
     if (on.bloom) {
       const B = T.bloom;
       const inv = (t: WebGLRenderTarget) => new Vector2(1 / t.width, 1 / t.height);
-      this.pass(B[0]!, this.material(`bright${kind}`, () => BRIGHT_FRAGMENT(on.dof, on.motes)), { ...source, uInv: inv(B[0]!), uThreshold: s.bloomThreshold });
+      this.pass(B[0]!, this.material(`bright${kind}`, () => BRIGHT_FRAGMENT(dof, on.motes)), { ...source, uInv: inv(B[0]!), uThreshold: s.bloomThreshold });
       const down = this.material('down', () => DOWN_FRAGMENT);
       for (let i = 1; i < B.length; i++) this.pass(B[i]!, down, { tMap: B[i - 1]!.texture, uInv: inv(B[i]!) });
       const up = this.material('up', () => UP_FRAGMENT, true);
@@ -828,9 +845,64 @@ export class LookRig {
       source.tBloom = B[0]!.texture;
       source.uBloom = s.bloom / total;
     }
-    const final = this.material(`final${kind}${on.bloom}`, () => FINAL_FRAGMENT(on.dof, on.motes, on.bloom));
-    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft && !shaded ? 1 : 0, uGrain: sky ? 1.5 / 255 : 0 });
+    const final = this.material(`final${kind}${on.bloom}`, () => FINAL_FRAGMENT(dof, on.motes, on.bloom));
+    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft && !shaded ? 1 : 0, uGrain: sky || (traced && s.sky) ? 1.5 / 255 : 0 });
     this.unbind();
+  }
+
+  /** 天空里的太阳：投影子的平行光，没有时是第一盏；返回第几盏，−1 是没有 */
+  private aim(light: LightState | null): number {
+    const sun = light?.on ? (light.shadowIndex >= 0 ? light.shadowIndex : light.dirCount > 0 ? 0 : -1) : -1;
+    if (sun < 0) return sun;
+    this.sunDir.copy(light!.dir[sun]!);
+    // 天空里太阳的颜色跟着灯，亮度封顶 1：灯的强度是照在方块上的，天空另有自己的亮度
+    this.sunColor.copy(light!.dirColor[sun]!);
+    const peak = Math.max(this.sunColor.x, this.sunColor.y, this.sunColor.z);
+    if (peak > 1) this.sunColor.multiplyScalar(1 / peak);
+    return sun;
+  }
+
+  /** 天空和雾的颜色、形状 */
+  private air(s: LookState, sun: number): Record<string, unknown> {
+    return {
+      uTop: s.top,
+      uHorizon: s.horizon,
+      uGround: s.ground,
+      uSunDir: this.sunDir,
+      uSunColor: this.sunColor,
+      uSun: new Vector4((s.sunSize * Math.PI) / 180, s.sunGlow, s.fogScatter, sun >= 0 ? 1 : 0),
+      uGlow: new Vector4(s.glowColor.x, s.glowColor.y, s.glowColor.z, s.glow ? Math.min(1, s.sunGlow) : 0),
+      uGlowShape: new Vector2(2 ** (5 - 5 * s.glowSize), s.curve),
+      uCloud: new Vector4(s.clouds, s.cloudBlocky ? 1 : 0, s.cloudShift.x, s.cloudShift.y),
+      uCloudColor: s.cloudColor,
+      uFogAuto: s.fogAuto ? 1 : 0,
+      uFogColor: s.fogColor,
+      uFogShape: new Vector4(s.fogNear, s.fogFar, s.fogHeight, s.fogBase),
+    };
+  }
+
+  /**
+   * 高质量渲染用：只画天空，读回线性的颜色（预乘 alpha，没乘曝光，第一行是底部）。
+   * around：四面八方，等距柱状，没有太阳盘和雾；否则是 camera 看到的那一片
+   */
+  readSky(camera: Camera, s: LookState, light: LightState | null, width: number, height: number, around: boolean): Float32Array {
+    const { renderer } = this;
+    const sun = this.aim(light);
+    this.invProj.copy(camera.projectionMatrixInverse);
+    const rt = new WebGLRenderTarget(width, height, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter });
+    const kind = around ? 'around' : 'view';
+    try {
+      this.pass(rt, this.material(`sky-${kind}`, () => AIR(false, false, false, kind)), {
+        uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: 0, uSize: new Vector2(width, height), uExposure: 1, uSky: around ? 1 : s.skyOpacity,
+        ...this.air(s, sun), uFog: around ? 0 : s.fog,
+      });
+      const raw = new Uint16Array(width * height * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, width, height, raw);
+      return Float32Array.from(raw, DataUtils.fromHalfFloat);
+    } finally {
+      rt.dispose();
+      this.unbind();
+    }
   }
 
   /** 太阳不投影子时占位的空阴影贴图 */

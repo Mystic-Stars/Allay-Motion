@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
+import { ModelSpecSchema } from './animation/model-spec';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, MAX_ANIMATION_DURATION } from './animation/schema';
 
 // 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
@@ -47,6 +48,8 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('update_animation'), args: z.strictObject({ revision, changes: fields }) }),
   z.strictObject({ name: z.literal('edit_layers'), args: z.strictObject({ revision, operations: z.array(LayerOperation).min(1).max(MAX_OPERATIONS) }) }),
   z.strictObject({ name: z.literal('set_canvas'), args: Canvas.extend({ revision }) }),
+  z.strictObject({ name: z.literal('create_model'), args: ModelSpecSchema.extend({ revision, name: z.string().trim().min(1).max(60), layer: fields.optional() }) }),
+  z.strictObject({ name: z.literal('update_model'), args: ModelSpecSchema.extend({ revision, id }) }),
   z.strictObject({
     name: z.literal('list_assets'),
     args: z.strictObject({ kind: z.enum(ASSET_KINDS), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(MAX_ASSET_PAGE).optional() }),
@@ -80,7 +83,7 @@ export type AnimationTarget = z.infer<typeof AnimationTarget>;
 
 export const AnimationIssue = z.strictObject({ path: z.string().max(300), message: z.string().max(500) });
 export type AnimationIssue = z.infer<typeof AnimationIssue>;
-export const ANIMATION_ERRORS = ['inactive', 'busy', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
+export const ANIMATION_ERRORS = ['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
 export const AssetEntry = z.strictObject({ id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(), variants: z.array(z.string().max(64)).max(64).optional(), baby: z.boolean().optional() });
 export type AssetEntry = z.infer<typeof AssetEntry>;
 

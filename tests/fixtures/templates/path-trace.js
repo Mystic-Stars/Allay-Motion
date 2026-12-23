@@ -1,0 +1,32 @@
+// 高质量渲染（docs/path-tracing.md）的测试场景，tests/engine/path-trace.spec.ts 用。方块、贴图都是 tests/engine/harness/fake-resources.ts 里拼出来的。
+export default {
+  async setup(ctx) {
+    const { scene, THREE } = ctx;
+    const [name, ...flags] = String(ctx.params.scenario || '').split(' ');
+    const c = ctx.compositions.create({ lighting: true });
+    scene.add(c.object);
+    const camera = ctx.createStageCamera({ fov: 40 });
+    camera.position.set(0, 500, 1400);
+    camera.lookAt(0, 60, 0);
+    camera.updateMatrixWorld();
+    c.setCamera(camera);
+
+    // 地上一个方块，太阳从左前上方来，影子落在右边；前面浮着一张没有登记灯光的卡片
+    const block = await ctx.resources.block('test:cube_a', { shading: false });
+    const floor = block.single();
+    floor.scale.set(900, 40, 900);
+    floor.position.set(0, -20, 0);
+    const box = block.single();
+    box.scale.setScalar(200);
+    box.position.set(-100, 100, 0);
+    c.scene.add(floor, box);
+    if (name === 'box') {
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(160, 100), new THREE.MeshBasicMaterial({ color: 0x20c040 }));
+      card.position.set(-250, 90, 420);
+      c.scene.add(card);
+    }
+    if (name !== 'flat') c.setLighting({ ambient: [{ color: 0x8090c0, intensity: 0.5 }], directional: [{ direction: [0.7, -0.8, -0.2], color: 0xffe0b0, intensity: 2.2, castShadow: true, shadowDistance: 3000 }] });
+    if (flags.includes('sky')) c.setLook({ sky: { top: 0x3060c0, horizon: 0xf0a060, ground: 0x304020 }, fog: { amount: 0.5, near: 800, far: 6000 }, dof: { aperture: 3, focus: 1400 } });
+    return { duration: 1, cutTime: null, update: (t) => { box.rotation.y = t; } };
+  },
+};

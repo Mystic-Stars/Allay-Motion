@@ -15,7 +15,8 @@ export const SkinListSchema = z.array(UserSkinInfoSchema).max(MAX_SKINS);
 export const SkinChangedIdsSchema = z.tuple([SkinIdSchema]);
 export const SkinRemoveResultSchema = z.boolean();
 export const SkinRenameResultSchema = UserSkinInfoSchema.nullable();
-export const SkinReadResultSchema = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0 && b.byteLength <= MAX_SKIN_BYTES).nullable();
+export const SkinBytesSchema = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0 && b.byteLength <= MAX_SKIN_BYTES);
+export const SkinReadResultSchema = SkinBytesSchema.nullable();
 export const ImportSkinResultSchema = z.union([
   z.strictObject({ ok: z.literal(true), skin: UserSkinInfoSchema }),
   z.strictObject({ canceled: z.literal(true) }),

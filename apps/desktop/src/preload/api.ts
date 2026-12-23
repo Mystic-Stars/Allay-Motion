@@ -1,5 +1,6 @@
 import type { UserVideoInfo, VideoFrame, ImportVideoResult } from '../shared/videos';
 import type { ShaderPackData, ShaderPackInfo, SkinValue } from '@allay/template-sdk';
+import type { ImportModelResult, UserModelInfo } from '../shared/models';
 import type { UserSkinInfo, ImportSkinResult } from '../shared/skins';
 import type { AnimationFileChange, CodeEditorKind, CodeWindowDown, CodeWindowUp, EditorInfo, OpenExternalResult } from '../shared/code-window';
 import type {
@@ -315,13 +316,35 @@ export interface AllayApi {
     onChanged(callback: (ids: [string]) => void): () => void;
   };
   /** 桌面版提供本机皮肤库；官网共用此宿主类型。 */
+  /** 用户画过的纹理：存一张返回 ID，读不到为 null */
+  textures?: {
+    save(png: Uint8Array): Promise<string | null>;
+    read(id: string): Promise<Uint8Array | null>;
+  };
   skins?: {
     import(): Promise<ImportSkinResult>;
+    /** 把画好的皮肤（PNG）存成库里的一张；和已有的一模一样时返回那一张 */
+    save(name: string, png: Uint8Array): Promise<ImportSkinResult>;
     list(): Promise<UserSkinInfo[]>;
     read(id: string): Promise<Uint8Array | null>;
     readDefault(model: SkinValue['model']): Promise<Uint8Array | null>;
     remove(id: string): Promise<boolean>;
     rename(id: string, name: string): Promise<UserSkinInfo | null>;
+    onChanged(callback: (ids: [string]) => void): () => void;
+  };
+  /** 桌面版提供模型库（docs/model-editor.md）；官网没有 */
+  models?: {
+    import(): Promise<ImportModelResult>;
+    /** 用另一份文件换掉内容，ID 不变 */
+    replace(id: string): Promise<ImportModelResult>;
+    /** 存一份编辑器里做好的 .bbmodel，返回新的（内容相同时是已有的）那一个 */
+    save(name: string, file: Uint8Array): Promise<ImportModelResult>;
+    list(): Promise<UserModelInfo[]>;
+    read(id: string): Promise<Uint8Array | null>;
+    remove(id: string): Promise<boolean>;
+    /** 这些现在只有撤销记录还用得到，退出时再删；每次给全部 */
+    removeOnQuit(ids: string[]): Promise<void>;
+    rename(id: string, name: string): Promise<UserModelInfo | null>;
     onChanged(callback: (ids: [string]) => void): () => void;
   };
   /** 用户导入的字体（复制在应用数据目录里，按内容哈希登记） */

@@ -22,7 +22,7 @@ import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/ren
 import { mixOffline } from '../../../apps/desktop/src/renderer/audio/mix';
 import { SoundBank } from '../../../apps/desktop/src/renderer/audio/sound-bank';
 import { encodeWav } from '../../../apps/desktop/src/renderer/audio/wav';
-import { ANIM_COLORS, FAKE_STAMP, fakeColor, fakeResolveResource, setFakeMissingTextures, setFakeVanillaFont } from './fake-resources';
+import { ANIM_COLORS, FAKE_STAMP, fakeColor, fakeResolveResource, setFakeMissingTextures, setFakeModels, setFakeVanillaFont } from './fake-resources';
 import { animationManifest, animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { frameCount } from '../../../packages/engine/src/frames';
@@ -611,6 +611,7 @@ void main(){gl_FragColor=vec4(0.,0.,1.,1.);}`;
   fakeColor,
   animColors: () => ANIM_COLORS,
   setFakeVanillaFont,
+  setFakeModels,
   setFakeMissingTextures,
 
   /** M2 的场景（方块、物品、文字、精灵、动画贴图、缺失资源）：取若干帧的若干像素，以及 warnings */
