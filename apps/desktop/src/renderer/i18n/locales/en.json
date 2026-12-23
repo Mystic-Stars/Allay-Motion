@@ -1708,6 +1708,11 @@
         "midnight": "Midnight"
       }
     },
+    "sky": {
+      "title": "Shader sky",
+      "onHint": "Empty areas show the shader’s own sky, clouds and sun. The picture is opaque, so exports have no transparent background. Has no effect when the template has its own background.",
+      "offHint": "Turn on to fill empty areas with the shader’s own sky, clouds and sun. When off, the background is transparent."
+    },
     "interval": {
       "title": "When shaders apply",
       "all": "Whole clip",

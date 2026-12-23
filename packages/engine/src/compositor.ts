@@ -30,6 +30,7 @@ import {
   WebGLRenderTarget,
   ZeroFactor,
   type Texture,
+  type Vector4,
   type BlendingDstFactor,
   type BlendingSrcFactor,
   type Object3D,
@@ -301,6 +302,14 @@ function disposeContents(scene: Scene): void {
   scene.clear();
 }
 
+/** 开着光影时由它画带灯光的合成（shaders/world.ts） */
+export interface CompositionShader {
+  /** 时刻 t 会不会接管 */
+  takes(t: number): boolean;
+  /** 画一遍；false 是没画成，照常画。beforeOverlay 在画光影不管的东西之前调用 */
+  draw(target: WebGLRenderTarget, scene: Scene, camera: Camera, t: number, points: readonly Vector4[], beforeOverlay: () => void): false | 'sky' | 'noSky';
+}
+
 export class Compositor {
   private readonly nodes: Node[] = [];
   private readonly byMesh = new WeakMap<Object3D, Node>();
@@ -342,6 +351,7 @@ export class Compositor {
     private readonly stage: Readonly<StageInfo>,
     /** setup 结束后不再允许创建 */
     private readonly canCreate: () => boolean,
+    private readonly shader?: CompositionShader,
   ) {
     const gl = renderer.getContext();
     this.maxTexture = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
@@ -779,11 +789,12 @@ export class Compositor {
     if (matte) levels = Math.max(levels, this.draw(matte, depth));
     const rt = this.targetFor(n);
     const renderer = this.renderer;
-    if (n.light) this.light(n, n.light);
-    const passes = n.light ? fadePasses(sceneOpacities(n.scene, fadeLimit(this.subframes)), this.subframe, this.subframes) : null;
+    const shaded = n.light && this.shader?.takes(this.t) ? this.shade(n, n.light, rt) : false;
+    if (n.light && !shaded) this.light(n, n.light);
+    const passes = n.light && !shaded ? fadePasses(sceneOpacities(n.scene, fadeLimit(this.subframes)), this.subframe, this.subframes) : null;
     const sum = passes && passes.length > 1 ? this.sumFor(n, rt) : null;
     try {
-      for (let i = 0; i < (passes?.length ?? 1); i++) {
+      for (let i = 0; !shaded && i < (passes?.length ?? 1); i++) {
         if (passes) this.rig!.setFade(passes[i]!);
         renderer.setRenderTarget(rt);
         renderer.setClearColor(0x000000, 0);
@@ -813,6 +824,28 @@ export class Compositor {
     n.levels = levels;
     n.stamp = this.pass;
     return levels;
+  }
+
+  /**
+   * 光影接管这个合成：只画一遍，不画阴影贴图，也不分遍取舍半透明（光影自己用点阵）。画面处理里光影包自己有的跳过（look.ts）。
+   * 没有世界物体或光影出错时返回 false，由 draw 从头照常画
+   */
+  private shade(n: Node, state: LightState, rt: WebGLRenderTarget): boolean {
+    const rig = this.rig!;
+    const renderer = this.renderer;
+    try {
+      rig.patchScene(n.scene);
+      n.camera.updateMatrixWorld();
+      rig.apply(state, n.camera);
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, true, false);
+      const sky = this.shader!.draw(rt, n.scene, n.camera, this.t, state.point.slice(0, state.pointCount), rig.depthOnly());
+      if (sky && n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, state, rt.width / n.width, null, sky);
+      return sky !== false;
+    } finally {
+      rig.reset();
+    }
   }
 
   /** 画一个带灯光的合成之前：改新放进来的材质、设好灯，要投影子时先画阴影贴图 */

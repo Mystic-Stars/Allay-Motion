@@ -725,15 +725,20 @@ export class LookRig {
     return this.targets;
   }
 
-  /** rt 里是刚画好的场景（带深度贴图），处理完写回 rt。unit 是一个设计单位几个缓冲像素 */
-  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null): void {
-    const on = { dof: s.blurs, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 };
+  /**
+   * rt 里是刚画好的场景（带深度贴图），处理完写回 rt。unit 是一个设计单位几个缓冲像素。
+   * shaded：场景是光影包画的，'sky' 时它连天空也画了。包自己有的雾、遮蔽不再加；太阳由光影的游戏时间决定，和场景的平行光不是一个方向，
+   * 所以边缘亮边、太阳盘和光晕也不画。包的输出已经做过色调映射，高光不再压一次
+   */
+  render(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, unit: number, shadow: SunShadow | null = null, shaded: false | 'sky' | 'noSky' = false): void {
+    const on = { dof: s.blurs, motes: s.floats, bloom: s.bloom > 0, ao: s.occlusion > 0 && !shaded };
+    const sky = s.sky && shaded !== 'sky';
     const { width: w, height: h } = rt;
     const T = this.prepare(w, h, on);
     const { renderer } = this;
     this.invProj.copy(camera.projectionMatrixInverse);
     const ortho = camera.projectionMatrix.elements[15] === 1;
-    const sun = light?.on ? (light.shadowIndex >= 0 ? light.shadowIndex : light.dirCount > 0 ? 0 : -1) : -1;
+    const sun = light?.on && !shaded ? (light.shadowIndex >= 0 ? light.shadowIndex : light.dirCount > 0 ? 0 : -1) : -1;
     if (sun >= 0) {
       this.sunDir.copy(light!.dir[sun]!);
       // 天空里太阳的颜色跟着灯，亮度封顶 1：灯的强度是照在方块上的，天空另有自己的亮度
@@ -771,7 +776,7 @@ export class LookRig {
       uFocus: s.focus,
       uAperture: aperture,
       uExposure: s.exposure,
-      uSky: s.sky ? s.skyOpacity : 0,
+      uSky: sky ? s.skyOpacity : 0,
       uTop: s.top,
       uHorizon: s.horizon,
       uGround: s.ground,
@@ -782,7 +787,7 @@ export class LookRig {
       uGlowShape: new Vector2(2 ** (5 - 5 * s.glowSize), s.curve),
       uCloud: new Vector4(s.clouds, s.cloudBlocky ? 1 : 0, s.cloudShift.x, s.cloudShift.y),
       uCloudColor: s.cloudColor,
-      uFog: s.fog,
+      uFog: shaded ? 0 : s.fog,
       uFogAuto: s.fogAuto ? 1 : 0,
       uFogColor: s.fogColor,
       uFogShape: new Vector4(s.fogNear, s.fogFar, s.fogHeight, s.fogBase),
@@ -824,7 +829,7 @@ export class LookRig {
       source.uBloom = s.bloom / total;
     }
     const final = this.material(`final${kind}${on.bloom}`, () => FINAL_FRAGMENT(on.dof, on.motes, on.bloom));
-    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft ? 1 : 0, uGrain: s.sky ? 1.5 / 255 : 0 });
+    this.pass(rt, final, { ...source, uInv: new Vector2(1 / w, 1 / h), uWarmth: s.warmth, uVignette: s.vignette, uSoft: s.soft && !shaded ? 1 : 0, uGrain: sky ? 1.5 / 255 : 0 });
     this.unbind();
   }
 

@@ -26,7 +26,7 @@ describe('T-ENG-SHADER-4 世界通道规划和资源释放', () => {
   it('显存先记账，分配失败时也释放先前建立的全部资源且只释放一次', () => {
     const remove = vi.fn();
     const gl = {
-      getParameter: () => 16384, createBuffer: () => ({}), createFramebuffer: () => ({}), createVertexArray: () => ({}), createSampler: () => ({}),
+      getParameter: () => 16384, getExtension: () => null, createBuffer: () => ({}), createFramebuffer: () => ({}), createVertexArray: () => ({}), createSampler: () => ({}),
       deleteBuffer: remove, deleteFramebuffer: remove, deleteVertexArray: remove, deleteSampler: remove, samplerParameteri: vi.fn(),
     } as unknown as WebGL2RenderingContext;
     const device = new Device(gl);

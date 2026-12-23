@@ -1,4 +1,4 @@
-// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-13）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
+// 三维场景的画面处理（docs/02-engine.md 2.12.2 的 T-ENG-LOOK-1 至 T-ENG-LOOK-14）：不开时逐字节不变、天空、雾、曝光、景深、泛光、微粒、
 // 点光源的影子、受光的附魔光效、遮蔽、边缘亮边、高光、太阳一侧的天空、乱序逐字节一致、预览与导出一致。场景在 tests/fixtures/templates/scene3d-look.js，方块和贴图都是拼出来的。
 // 输出 192 × 108：1 像素 = 10 设计单位。
 import { readFileSync } from 'node:fs';
@@ -197,4 +197,77 @@ test('T-ENG-LOOK-9 全部打开时乱序、每帧多个子帧逐字节一致；�
     expect(new Set(h).size, s).toBe(3);
     expect([h[3], h[4], h[5]], s).toEqual([h[0], h[2], h[1]]);
   }
+});
+
+/** 只把“贴图 × 顶点色”原样输出的光影 */
+const PACK = (settings: { sky?: boolean; interval?: { from: number; to: number } } = {}) => ({
+  settings: { enabled: true, packId: '9'.repeat(64), name: 'Plain', options: {}, ...settings },
+  data: {
+    mcVersion: 12001,
+    textures: {},
+    files: {
+      'gbuffers_textured.vsh': `#version 120
+varying vec2 uv; varying vec4 tint;
+void main(){uv=gl_MultiTexCoord0.xy;tint=gl_Color;gl_Position=ftransform();}`,
+      'gbuffers_textured.fsh': `#version 120
+uniform sampler2D texture; varying vec2 uv; varying vec4 tint;
+void main(){gl_FragData[0]=texture2D(texture,uv)*tint;}`,
+    },
+  },
+});
+
+test('T-ENG-LOOK-14 光影 + setLook + 半透明：包自己有的跳过，景深、泛光、曝光、色温、暗角、微粒照做，深度和半透明的点阵对得上', async () => {
+  requireStableRenderTargets();
+  // 方块中间；方块右边缘外 1 像素；右边空处
+  const points = [at(0, 0), at(240, 0), at(900, 400)];
+  const run = async (scenario: string, shader?: ReturnType<typeof PACK>, frames = [6], quality = N1) => {
+    const r = await call('compFrames', CODE, `pack ${scenario}`, OUT, quality, frames, points, [], false, undefined, shader);
+    expect(r.phase, `${scenario}: ${r.message}`).toBe('ok');
+    expect(r.warnings).toEqual([]);
+    return r.frames;
+  };
+  const one = async (scenario: string, shader = PACK()) => (await run(scenario, shader))[0]!;
+  const [near, far] = [await call('fakeColor', 'test:block/cube_b'), await call('fakeColor', 'test:block/cube_a')];
+  const close = (a: number[], b: number[], tol: number) => a.forEach((v, i) => expect(Math.abs(v - b[i]!), `${a} ≈ ${b}`).toBeLessThanOrEqual(tol));
+
+  // 包画的颜色原样留下：没有压高光，也没有场景的灯；空处透明
+  const plain = await one('');
+  close(plain.pixels[0]!, [...near, 255], 2);
+  close(plain.pixels[1]!, [...far, 255], 2);
+  expect(plain.pixels[2]).toEqual([0, 0, 0, 0]);
+  const half = await one('half');
+  expect(half.pixels[0]![3]).toBe(255);
+  // 半透明只靠光影自己的点阵：后面没有东西时正好一半
+  const open = await one('half open');
+  close(open.pixels[0]!, [...near, 128], 2);
+  expect(open.pixels[1]).toEqual([0, 0, 0, 0]);
+  // 逐实例的不透明度也一样
+  close((await one('fade open')).pixels[0]!, [...near, 128], 2);
+
+  // 雾、遮蔽、亮边、高光跳过
+  expect((await one('half own')).hash).toBe(half.hash);
+  // 天空：光影没画天空时垫在后面，但没有太阳那几样；光影画了天空就不画
+  const sky = await one('half sky');
+  expect(sky.pixels[2]![3]).toBe(255);
+  expect((await one('half sky sun own')).hash).toBe(sky.hash);
+  const own = await one('half', PACK({ sky: true }));
+  expect(own.pixels[2]![3]).toBe(255);
+  expect((await one('half sky sun own', PACK({ sky: true }))).hash).toBe(own.hash);
+
+  // 照做的
+  expect((await one('half dark')).pixels[0]![0]!).toBeLessThan(half.pixels[0]![0]! * 0.85);
+  for (const f of ['bloom', 'warm', 'vignette', 'motes', 'focus']) expect((await one(`half ${f}`)).hash, f).not.toBe(half.hash);
+  // 对焦在方块上：方块不糊，边缘外面还是空的。深度和点阵错位时，方块的一部分像素会被当成远处的空白，糊到边缘外面
+  const sharp = await one('half open focus');
+  close(sharp.pixels[0]!, open.pixels[0]!, 10);
+  expect(sharp.pixels[1]![3]).toBeLessThanOrEqual(10);
+
+  // 不在区间里的时刻由普通画法画，和没有光影时逐字节一致；画面处理全部照旧
+  const everything = 'half sky sun own focus bloom warm vignette';
+  const [out] = await run(everything, PACK({ interval: { from: 0.5, to: 1 } }));
+  expect(out!.hash).toBe((await run(everything))[0]!.hash);
+  // 乱序、每帧多个子帧逐字节一致
+  const frames = await run(`${everything} motes`, PACK(), [6, 20, 6], N8);
+  expect(frames[2]!.hash).toBe(frames[0]!.hash);
+  expect(frames[1]!.hash).not.toBe(frames[0]!.hash);
 });

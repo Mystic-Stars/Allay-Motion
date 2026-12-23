@@ -11,6 +11,7 @@
 // 5. ES 保留的标识符改名；用到 compute、SSBO、image load/store、几何着色器或固定管线光照状态的，抛 GlslError('unsupported')。
 
 import { GlslError, tokenize, type Tok } from './preprocess';
+import { compileExpression, type ExpressionEnv, type ExpressionValue } from './expression';
 
 export type ShaderStage = 'vertex' | 'fragment';
 
@@ -28,6 +29,9 @@ export const GEOMETRY_ATTRIBUTES = {
   at_tangent: 'vec4',
   at_midBlock: 'vec4',
 } as const;
+
+/** 一帧里最多几盏方块光源（amLamps） */
+export const LAMPS = 32;
 
 /** 光影包的 cameraPosition 和 Three 自动设置的同名 uniform 冲突，转译后改叫这个名字。 */
 export const CAMERA_POSITION_UNIFORM = 'am_cameraPosition';
@@ -139,6 +143,13 @@ vec4 am_shadow2DProj(sampler2DShadow s, vec4 c) { return vec4(textureProj(s, c))
 vec4 am_shadow2DProjLod(sampler2DShadow s, vec4 c, float l) { return vec4(textureProjLod(s, c, l)); }`;
 
 /** ES 3.00 没有、光影包常用的函数。键是原名，值是补上的实现（函数名都加了 am_ 前缀）。 */
+/** textureGather 的带偏移版本。Offsets 的每一项取左下那个纹素。 */
+function gather(suffix: string, param: string, ...at: [string, string, string, string]) {
+  const fetch = (base: string, off: string, c: string) => `texelFetch(s, clamp(i0 + ${base} ${off}, ivec2(0), m), 0)[${c}]`;
+  const f = (args: string, c: string) => `vec4 am_textureGather${suffix}(sampler2D s, vec2 uv, ${param}${args}) { ivec2 size = textureSize(s, 0); ivec2 i0 = ivec2(floor(uv * vec2(size) - 0.5)); ivec2 m = size - 1; return vec4(${['ivec2(0, 1)', 'ivec2(1, 1)', 'ivec2(1, 0)', 'ivec2(0, 0)'].map((b, i) => fetch(b, at[i]!, c)).join(', ')}); }`;
+  return `${f('', '0')}\n${f(', int c', 'c')}`;
+}
+
 const POLYFILLS: Record<string, string> = {
   fma: ['float', 'vec2', 'vec3', 'vec4'].map((t) => `${t} am_fma(${t} a, ${t} b, ${t} c) { return a * b + c; }`).join('\n'),
   ldexp: [
@@ -159,6 +170,16 @@ const POLYFILLS: Record<string, string> = {
     'uint am_packSnorm4x8(vec4 v) { uvec4 b = uvec4(ivec4(round(clamp(v, -1.0, 1.0) * 127.0))) & 255u; return b.x | (b.y << 8u) | (b.z << 16u) | (b.w << 24u); }',
   unpackSnorm4x8:
     'vec4 am_unpackSnorm4x8(uint p) { ivec4 b = ivec4(uvec4(p << 24u, p << 16u, p << 8u, p)) >> 24; return clamp(vec4(b) / 127.0, -1.0, 1.0); }',
+  bitfieldExtract: ['int', 'uint', ...[2, 3, 4].flatMap((n) => [`ivec${n}`, `uvec${n}`])]
+    .map((t) => `${t} am_bitfieldExtract(${t} v, int o, int b) { return b == 0 ? ${t}(0) : (v << (32 - o - b)) >> (32 - b); }`)
+    .join('\n'),
+  bitfieldInsert: ['int', 'uint', ...[2, 3, 4].flatMap((n) => [`ivec${n}`, `uvec${n}`])]
+    .map((t) => `${t} am_bitfieldInsert(${t} v, ${t} n, int o, int b) { uint m = b >= 32 ? 0xffffffffu : ((1u << b) - 1u) << o; return (v & ${t}(~m)) | ((n << o) & ${t}(m)); }`)
+    .join('\n'),
+  bitfieldReverse: 'uint am_bitfieldReverse(uint v) { v = ((v >> 1) & 0x55555555u) | ((v & 0x55555555u) << 1); v = ((v >> 2) & 0x33333333u) | ((v & 0x33333333u) << 2); v = ((v >> 4) & 0x0f0f0f0fu) | ((v & 0x0f0f0f0fu) << 4); v = ((v >> 8) & 0x00ff00ffu) | ((v & 0x00ff00ffu) << 8); return (v >> 16) | (v << 16); }',
+  bitCount: 'int am_bitCount(uint v) { v = v - ((v >> 1) & 0x55555555u); v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u); return int((((v + (v >> 4)) & 0x0f0f0f0fu) * 0x01010101u) >> 24); }\nint am_bitCount(int v) { return am_bitCount(uint(v)); }',
+  textureGatherOffset: gather('Offset', 'ivec2 o', '+ o', '+ o', '+ o', '+ o'),
+  textureGatherOffsets: gather('Offsets', 'ivec2 o[4]', '+ o[0] - ivec2(0, 1)', '+ o[1] - ivec2(1, 1)', '+ o[2] - ivec2(1, 0)', '+ o[3]'),
   textureGather: `vec4 am_textureGather(sampler2D s, vec2 uv, int c) {
   ivec2 size = textureSize(s, 0);
   ivec2 i0 = ivec2(floor(uv * vec2(size) - 0.5));
@@ -169,7 +190,13 @@ const POLYFILLS: Record<string, string> = {
   vec4 e = texelFetch(s, clamp(i0, ivec2(0), m), 0);
   return vec4(a[c], b[c], d[c], e[c]);
 }
-vec4 am_textureGather(sampler2D s, vec2 uv) { return am_textureGather(s, uv, 0); }`,
+vec4 am_textureGather(sampler2D s, vec2 uv) { return am_textureGather(s, uv, 0); }
+vec4 am_textureGather(sampler2DShadow s, vec2 uv, float z) {
+  vec2 size = vec2(textureSize(s, 0));
+  vec2 p = (floor(uv * size - 0.5) + 0.5) / size;
+  vec2 d = 1.0 / size;
+  return vec4(texture(s, vec3(p + vec2(0.0, d.y), z)), texture(s, vec3(p + d, z)), texture(s, vec3(p + vec2(d.x, 0.0), z)), texture(s, vec3(p, z)));
+}`,
 };
 
 const FULLSCREEN_PROJECTION = 'mat4(2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, -1.0, -1.0, -1.0, 1.0)';
@@ -183,7 +210,7 @@ const ATTR_SOURCES: Record<string, [string, string]> = {
   at_tangent: ['at_tangent', 'vec4(0.0)'],
   at_midBlock: ['at_midBlock', 'vec4(0.0)'],
   at_velocity: ['vec4(0.0)', 'vec4(0.0)'],
-  vaPosition: ['vec4(position, 1.0)', 'vec4(position, 1.0)'],
+  vaPosition: ['vec4(am_position(), 1.0)', 'vec4(position, 1.0)'],
   vaColor: ['amColor', 'vec4(1.0)'],
   vaUV0: ['vec4((amMapMatrix * vec3(uv, 1.0)).xy, 0.0, 1.0)', 'vec4(uv, 0.0, 1.0)'],
   vaUV1: ['vec4(0.0, 10.0, 0.0, 1.0)', 'vec4(0.0, 10.0, 0.0, 1.0)'],
@@ -392,6 +419,114 @@ function parseDecl(sig: Tok[], item: Item): Decl | undefined {
   return { storage, layoutLocation, hasLayout, typeIdx, names, quals };
 }
 
+interface Hoist {
+  name: number;
+  /** `=` 到初始化表达式结尾（sig 下标，含）。 */
+  from: number;
+  to: number;
+  /** false 时只去掉初始化（uniform 的默认值由 uniformDefaults 另取）。 */
+  keep: boolean;
+}
+
+/** 找出一条全局声明里要挪走的初始化。没写长度的数组靠初始化定长，留在原处。 */
+function hoistInitializers(sig: Tok[], item: Item, decl: Decl, out: Hoist[]): void {
+  const keep = decl.storage === undefined;
+  for (let k = 0; k < decl.names.length; k++) {
+    const name = decl.names[k] as number;
+    let from = -1;
+    let i = name + 1;
+    let depth = 0;
+    for (; i <= item.b; i++) {
+      const v = (sig[i] as Tok).v;
+      if (depth === 0 && (v === ',' || v === ';')) break;
+      if (depth === 0 && v === '=' && from < 0) from = i;
+      if (v === '(' || v === '[' || v === '{') depth++;
+      else if (v === ')' || v === ']' || v === '}') depth--;
+    }
+    if (from < 0) continue;
+    const head = sig.slice(decl.typeIdx, from).map((t) => t.v).join('');
+    if (keep && head.includes('[]')) continue;
+    // 只由字面量和类型构造组成的本来就是常量表达式
+    if (keep && sig.slice(from + 1, i).every((t) => !/^[A-Za-z_]/.test(t.v) || /^(?:true|false|float|u?int|bool|[iub]?vec[234]|mat[234](?:x[234])?)$/.test(t.v))) continue;
+    out.push({ name, from, to: i - 1, keep });
+  }
+}
+
+/** 按顶层逗号切开，括号里的不算 */
+function splitCommas(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ',' && !depth) { out.push(text.slice(from, i)); from = i + 1; }
+  }
+  return [...out, text.slice(from)];
+}
+const DEFAULT_TYPE = /^(?:(?:bool|u?int|float)|[iub]?vec[234]|mat2)$/;
+/** 求值器只有浮点数。整数相除、位运算这些结果会不同的写法不猜，交给调用方报出来 */
+function constantValue(expr: string, type: string, env: ExpressionEnv, ints: ReadonlySet<string>): ExpressionValue {
+  const text = expr.trim();
+  const size = type === 'mat2' ? 4 : Number(/[234]$/.exec(type)?.[0] ?? 1);
+  // 最外面的构造函数去掉，逐个分量求值
+  const ctor = /^([iub]?vec[234]|mat2|float|u?int|bool)\s*\(([\s\S]*)\)$/.exec(text);
+  let parts = [text];
+  if (ctor && ctor[1] === type) {
+    let depth = 1;
+    const inner = ctor[2]!;
+    for (const c of inner) { if (c === '(') depth++; else if (c === ')' && --depth === 0) break; }
+    if (depth) parts = splitCommas(inner);
+  }
+  const values = parts.flatMap((part) => {
+    const real = (token: string) => /^(?:\d*\.\d*(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+|\d+\.?\d*(?:[eE][+-]?\d+)?[fF])[fF]?$/.test(token) || (/^[A-Za-z_]/.test(token) && Object.hasOwn(env, token) && !ints.has(token));
+    for (const m of part.matchAll(/([\w.]+|\))\s*\/\s*([\w.]+|\()/g)) if (!real(m[1]!) && !real(m[2]!)) throw new Error('integer division');
+    if (/[%&|^~]|<<|>>/.test(part.replace(/&&|\|\|/g, ''))) throw new Error('integer operator');
+    const compiled = compileExpression(part.trim());
+    for (const id of compiled.identifiers) if (!Object.hasOwn(env, id)) throw new Error(`not a constant: ${id}`);
+    const value = compiled.evaluate(env);
+    return (Array.isArray(value) ? value : [Number(value)]).map((v) => {
+      if (!Number.isFinite(v)) throw new Error('not finite');
+      return /^(?:u?int|[iu]vec)/.test(type) ? Math.trunc(v) : /^b/.test(type) ? Number(v !== 0) : v;
+    });
+  });
+  if (values.length === size) return size === 1 ? values[0]! : values;
+  if (values.length !== 1) throw new Error('component count');
+  return type === 'mat2' ? [values[0]!, 0, 0, values[0]!] : new Array<number>(size).fill(values[0]!);
+}
+
+/**
+ * `uniform float x = 1.0;` 的默认值。ES 没有这种写法，链接后由引擎设一次。
+ * 常量表达式会算出来，可以引用全局 const；算不了的交给 report，不悄悄变成 0。
+ */
+export function uniformDefaults(source: string, report?: (message: string) => void): Record<string, number[]> {
+  const out: Record<string, number[]> = Object.create(null) as Record<string, number[]>;
+  let code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '').replace(/^\s*#.*$/gm, '');
+  // 只看全局声明
+  while (/\{[^{}]*\}/.test(code)) code = code.replace(/\{[^{}]*\}/g, ';');
+  const env: ExpressionEnv = Object.create(null) as ExpressionEnv;
+  const ints = new Set<string>();
+  for (const m of code.matchAll(/\b(const|uniform)\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]*=[^;]*)/g)) {
+    const [, kind, type = '', list = ''] = m;
+    for (const item of splitCommas(list)) {
+      const d = /^\s*(\w+)\s*(\[[^=]*\])?\s*=([\s\S]+)$/.exec(item);
+      if (!d) continue;
+      const name = d[1]!;
+      try {
+        if (d[2] || !DEFAULT_TYPE.test(type)) throw new Error(`${type}${d[2] ?? ''} default`);
+        const value = constantValue(d[3]!, type, env, ints);
+        if (kind === 'const') {
+          env[name] = value;
+          if (!/^(?:float|vec|mat)/.test(type)) ints.add(name);
+        } else out[name] = Array.isArray(value) ? value : [Number(value)];
+      } catch (error) {
+        if (kind === 'uniform') report?.(`uniform ${type} ${name} =${d[3]!.replace(/\s+/g, ' ').slice(0, 120)}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+  return out;
+}
+
 function intLiteralValue(v: string): number | undefined {
   const s = v.replace(/[uU]$/, '');
   if (/^0[xX][0-9a-fA-F]+$/.test(s)) return parseInt(s, 16);
@@ -452,9 +587,15 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
   const uniformRename = new Map<string, string>();
   const fragOutputs: { item: Item; decl: Decl }[] = [];
   let textureIsSampler = false;
+  const hoisted: Hoist[] = [];
 
   for (const item of items) {
     const first = sig[item.a] as Tok;
+    // 函数体后面多写的分号，ES 不收
+    if (first.v === ';' && item.a === item.b) {
+      rep.set(item.a, '');
+      continue;
+    }
     if (first.v === 'precision') {
       removeRange(item.a, item.b);
       continue;
@@ -507,6 +648,7 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
       }
     }
     if (stage === 'fragment' && decl.storage === 'out') fragOutputs.push({ item, decl });
+    if (decl.storage === undefined || decl.storage === 'uniform') hoistInitializers(sig, item, decl, hoisted);
   }
   if (mainIdx === undefined) throw new GlslError('syntax', 'missing main()');
 
@@ -540,7 +682,7 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
   const vertexMap: Record<string, string> =
     stage === 'vertex'
       ? {
-          gl_Vertex: '(vec4(position, 1.0))',
+          gl_Vertex: fullscreen ? '(vec4(position, 1.0))' : '(vec4(am_position(), 1.0))',
           gl_Normal: fullscreen ? '(vec3(0.0, 0.0, 1.0))' : 'normal',
           gl_Color: fullscreen ? '(vec4(1.0))' : 'amColor',
           gl_SecondaryColor: '(vec4(0.0))',
@@ -636,7 +778,7 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
     if (v === 'ftransform' && call && sig[i + 2]?.v === ')') {
       if (stage !== 'vertex') throw new GlslError('syntax', 'ftransform() outside the vertex shader');
       used.add('am_ModelViewProjectionMatrix');
-      rep.set(i, '(am_ModelViewProjectionMatrix * vec4(position, 1.0))');
+      rep.set(i, `(am_ModelViewProjectionMatrix * vec4(${fullscreen ? 'position' : 'am_position()'}, 1.0))`);
       rep.set(i + 1, '');
       rep.set(i + 2, '');
       i += 2;
@@ -660,7 +802,7 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
       set(mapped);
       continue;
     }
-    if (v === 'texture' && (version < 130 || (textureIsSampler && !call))) {
+    if (v === 'texture' && !call && (version < 130 || textureIsSampler)) {
       set(TEXTURE_UNIFORM_ALIAS);
       continue;
     }
@@ -716,6 +858,10 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
       set(v === 'double' ? 'float' : (dbl?.[2] as string));
       continue;
     }
+    // 驱动在旧版本里也认 `flat in` / `flat varying`（EXT_gpu_shader4），后面紧跟着类型或存储限定时按关键字处理
+    if ((v === 'flat' || v === 'smooth') && sig[i + 1]?.k === 'id') continue;
+    // 加载器把旧版本的程序都升到 330，所以低版本里写 uint、uvec3 也当类型用
+    if (version < 130 && ((v === 'layout' && call) || (/^(?:uint|uvec[234])$/.test(v) && (call || sig[i + 1]?.k === 'id')))) continue;
     if (ES_RESERVED.has(v) || (version < 130 && KEYWORDS_130.has(v))) {
       set(`am_r_${v}`);
       continue;
@@ -732,14 +878,18 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
 
   // 拼出正文
   let body = '';
+  const inits: string[] = [];
   {
     let si = 0;
+    let h = 0;
     for (let ti = 0; ti < toks.length; ti++) {
       const t = toks[ti] as Tok;
-      if (sigIdx[si] === ti) {
-        body += rep.get(si) ?? t.v;
-        si++;
-      } else body += t.v;
+      const text = sigIdx[si] === ti ? (rep.get(si++) ?? t.v) : t.v;
+      const at = si - 1; // 刚写出的（空白则是它前面的）有效记号
+      while (h < hoisted.length && at > (hoisted[h] as Hoist).to) h++;
+      const move = hoisted[h];
+      if (!move || at < move.from) body += text;
+      else if (move.keep) inits[h] = (inits[h] ?? '') + (at === move.from && inits[h] === undefined ? `${rep.get(move.name) ?? (sig[move.name] as Tok).v} ` : '') + text;
     }
   }
 
@@ -765,8 +915,11 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
       else wrap.push(`  ${o} = vec4(0.0);`);
     }
   }
+  // 桌面 GLSL 允许全局变量用 uniform、函数结果等非常量初始化，ES 不允许：声明留在原处，赋值按原顺序放到 main 开头。
+  if (inits.some(Boolean)) wrap.push('  am_init();');
   wrap.push('  am_main();');
-  const wrapper = `void main() {\n${wrap.join('\n')}\n}\n`;
+  const init = inits.some(Boolean) ? `void am_init() {\n${inits.filter(Boolean).map((s) => `  ${s};`).join('\n')}\n}\n` : '';
+  const wrapper = `${init}void main() {\n${wrap.join('\n')}\n}\n`;
 
   // 前言
   const pre: string[] = ['precision highp float;', 'precision highp int;', ...SAMPLER_PRECISION.map((s) => `precision highp ${s};`)];
@@ -784,6 +937,7 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
   // 结构的不同顶点和实例不能共用整块网格原点的照度：画几何的顶点程序只要读了光照坐标，方块光就按每个顶点到镜头灯的距离算。
   // 距离用单独的 amLampModelView（主镜头下的模型视图）量；阴影遍的 modelViewMatrix 属于阴影相机。
   const lamp = stage === 'vertex' && !fullscreen && refs('amLight', emitted);
+  const warp = stage === 'vertex' && !fullscreen && refs('am_position', emitted);
   const modelView = stage === 'vertex' && !fullscreen && (inWrapper('AM_MODEL_VIEW') || inWrapper('AM_NORMAL_MATRIX'));
   if (!fullscreen) {
     if (inWrapper('modelViewMatrix') || (stage === 'vertex' && inWrapper('AM_MODEL_VIEW'))) pre.push('uniform mat4 modelViewMatrix;');
@@ -794,7 +948,7 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
     const all = `${body}\n${wrapperText}`;
     for (const [name, type] of Object.entries(GEOMETRY_ATTRIBUTES)) {
       if (fullscreen && name !== 'position' && name !== 'uv') continue;
-      if (refs(name, all) || (lamp && name === 'position')) pre.push(`in ${type} ${name};`);
+      if (refs(name, all) || ((lamp || warp) && name === 'position')) pre.push(`in ${type} ${name};`);
     }
     if (!fullscreen && refs('amMapMatrix', all)) pre.push('uniform mat3 amMapMatrix;');
     if (!fullscreen && refs('amColor', all)) {
@@ -802,11 +956,13 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
         '#ifdef AM_INSTANCED',
         'in vec3 amInstanceColor;',
         'in float amInstanceOpacity;',
-        '#define amColor (amColor * vec4(amInstanceColor, amInstanceOpacity))',
+        // 逐实例的颜色是线性值，包的顶点色是 sRGB
+        'vec3 am_srgb(vec3 c){return mix(1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055,c*12.92,lessThanEqual(c,vec3(0.0031308)));}',
+        '#define amColor (amColor * vec4(am_srgb(amInstanceColor), amInstanceOpacity))',
         '#endif',
       );
     }
-    if (modelView || lamp) pre.push('#ifdef AM_INSTANCED', 'in mat4 instanceMatrix;', '#endif');
+    if (modelView || lamp || warp) pre.push('#ifdef AM_INSTANCED', 'in mat4 instanceMatrix;', '#endif');
     if (modelView) {
       pre.push(
         '#ifdef AM_INSTANCED',
@@ -820,17 +976,31 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
     }
   }
   // 天空光仍取 amLight.y。函数体在 #define 之前，里面的 amLight 指 attribute 本身。
-  if (lamp) {
+  if (lamp || warp) {
     pre.push(
-      'uniform vec3 amLampPosition;',
-      'uniform float amLampLevel;',
       'uniform mat4 amLampModelView;',
       '#ifdef AM_INSTANCED',
       '#define AM_LAMP_VIEW (amLampModelView * instanceMatrix)',
       '#else',
       '#define AM_LAMP_VIEW amLampModelView',
       '#endif',
-      'vec2 amLightCoords(){vec3 p=(AM_LAMP_VIEW*vec4(position,1.0)).xyz; return vec2(16.0*max(0.0,amLampLevel-distance(amLampPosition,p)),amLight.y);}',
+    );
+  }
+  // 正交相机换成等效透视后，按主镜头的深度缩放 xy，抵消透视（frame.ts）。
+  if (warp) {
+    pre.push(
+      'uniform float amWarp;',
+      'vec3 am_position(){if(!(amWarp>0.0))return position; mat4 m=AM_LAMP_VIEW; vec4 p=m*vec4(position,1.0); p.xy*=-p.z*amWarp; return (inverse(m)*p).xyz;}',
+    );
+  }
+  if (lamp) {
+    pre.push(
+      'uniform vec3 amLampPosition;',
+      'uniform float amLampLevel;',
+      `uniform vec4 amLamps[${LAMPS}];`,
+      // 镜头灯、方块自身的亮度、场景里的发光方块（amLamps，w 是亮度等级，按等级从高到低排，0 为止），取最亮的
+      'vec2 amLightCoords(){vec3 p=(AM_LAMP_VIEW*vec4(position,1.0)).xyz; float l=max(amLampLevel-distance(amLampPosition,p),amLight.x/16.0);',
+      `for(int i=0;i<${LAMPS}&&amLamps[i].w>0.0;i++)l=max(l,amLamps[i].w-distance(amLamps[i].xyz,p)); return vec2(16.0*clamp(l,0.0,15.0),amLight.y);}`,
       '#define amLight amLightCoords()',
     );
   }
@@ -849,6 +1019,62 @@ export function translate(source: string, stage: ShaderStage, fullscreen: boolea
 
   const assembled = `${pre.join('\n')}\n${emitted}`;
   return addImplicitConversions(assembled);
+}
+
+/**
+ * 两个阶段的 varying 要对得上：桌面驱动容忍片元读了顶点没写的变量，也容忍插值限定不同，ES 链接时直接报错。
+ * 缺的在顶点一侧补上并清零，限定以片元为准。类型不同的保留原样，由链接报错。
+ */
+export function matchVaryings(vertex: string, fragment: string): string {
+  const globals = (source: string, direction: 'in' | 'out') => {
+    const sig = tokenize(source, true).filter(significant);
+    const found = new Map<string, { type: string; flat: boolean; array: string }>();
+    for (const item of splitItems(sig)) {
+      const decl = item.body ? undefined : parseDecl(sig, item);
+      if (!decl || decl.storage !== direction) continue;
+      for (const at of decl.names) {
+        const array = sig[at + 1]?.v === '[' ? `[${sig[at + 2]?.v}]` : '';
+        found.set(sig[at]!.v, { type: sig[decl.typeIdx]!.v, flat: decl.quals.includes('flat'), array });
+      }
+    }
+    return found;
+  };
+  const outputs = globals(vertex, 'out');
+  const missing: string[] = [];
+  const clear: string[] = [];
+  const copy: string[] = [];
+  for (const [name, { type, flat, array }] of globals(fragment, 'in')) {
+    const have = outputs.get(name);
+    if (!have) {
+      missing.push(`${flat ? 'flat ' : ''}out ${type} ${name}${array};`);
+      if (!array) clear.push(`${name} = ${type}(0);`);
+      continue;
+    }
+    if (have.type !== type && !array && !have.array) {
+      // 分量个数不同：另写一个片元那边的类型，在顶点 main 的结尾赋值；片元侧的名字跟着换（见 retype）
+      const [from, to] = [dimOf(have.type), dimOf(type)];
+      if (from > 0 && to > 0 && baseOf(have.type) === baseOf(type)) {
+        const value = to <= from ? `${name}${to < from ? `.${'xyzw'.slice(0, to)}` : ''}` : `${type}(${name}, ${Array.from({ length: to - from }, () => '0').join(', ')})`;
+        missing.push(`${flat ? 'flat ' : ''}out ${type} ${RETYPED}${name};`);
+        copy.push(`${RETYPED}${name} = ${value};`);
+      }
+      continue;
+    }
+    if (have.flat !== flat) {
+      const declared = new RegExp(`\\b(?:(?:flat|smooth)\\s+)?out\\s+((?:(?:highp|mediump|lowp)\\s+)?${type}\\s+[^;]*\\b${name}\\b[^;]*;)`);
+      vertex = vertex.replace(declared, `${flat ? 'flat ' : ''}out $1`);
+    }
+  }
+  if (!missing.length) return vertex;
+  const out = `${missing.join('\n')}\n${vertex}`.replace(/\bvoid main\(\) \{(?![\s\S]*\bvoid main\(\) \{)/, `void main() { ${clear.join(' ')}`);
+  return copy.length ? out.replace(/\}\s*$/, `  ${copy.join(' ')}\n}\n`) : out;
+}
+
+const RETYPED = 'am_t_';
+/** matchVaryings 给换了类型的 varying 另起了名字，片元程序跟着换。 */
+export function retypeVaryings(vertex: string, fragment: string): string {
+  for (const [, name] of vertex.matchAll(new RegExp(`\\bout \\w+ ${RETYPED}(\\w+);`, 'g'))) fragment = fragment.replace(new RegExp(`(?<![\\w.])${name}\\b`, 'g'), `${RETYPED}${name}`);
+  return fragment;
 }
 
 /** 把 vec4 表达式换成声明的 attribute 类型。 */
@@ -936,8 +1162,16 @@ function vecType(base: Base, n: number): Ty {
   return `${{ f: '', i: 'i', u: 'u', b: 'b' }[base]}vec${n}`;
 }
 
-function arithResult(a: Ty, b: Ty): Ty {
+function arithResult(a: Ty, b: Ty, multiply = false): Ty {
   if (a === '?' || b === '?') return '?';
+  if (multiply) {
+    // matCxR：C 列 R 行
+    const [ma, mb] = [a, b].map((t) => /^mat([234])(?:x([234]))?$/.exec(t));
+    const rows = ma ? (ma[2] ?? ma[1]) : undefined;
+    if (ma && mb) return canonical(`mat${mb[1]}x${rows}`);
+    if (ma && dimOf(b) > 1) return `vec${rows}`;
+    if (mb && dimOf(a) > 1) return `vec${mb[1]}`;
+  }
   if (a === b) return a;
   if (isMat(a) && dimOf(b) > 1) return b;
   if (dimOf(a) > 1 && isMat(b)) return a;
@@ -981,6 +1215,8 @@ const GEN_FUNCS = new Set(
     ' ',
   ),
 );
+/** 有整数重载的通用函数，其余的参数全是整数时要转成浮点。 */
+const INT_FUNCS = new Set('abs sign min max clamp mix lessThan lessThanEqual greaterThan greaterThanEqual equal notEqual'.split(' '));
 const TEX_FLOAT_ARGS: Record<string, number[]> = {
   texture: [2],
   textureProj: [2],
@@ -1088,12 +1324,46 @@ class Typer {
     const tb = baseOf(target);
     const nb = baseOf(node.ty);
     const d = dimOf(target);
+    if (d > 1 && dimOf(node.ty) > d && tb === nb) this.truncate(node, d);
     if (d === 0 || d !== dimOf(node.ty)) return;
     if (tb === 'f' && (nb === 'i' || nb === 'u')) this.convert(node, 'f');
     else if (tb === 'u' && nb === 'i') this.convert(node, 'u');
   }
+  /** NVIDIA 驱动允许长向量隐式截短，有包依赖它：换成显式的构造。 */
+  private truncate(node: Node, dim: number): void {
+    const ty = vecType(baseOf(node.ty) ?? 'f', dim);
+    this.edits.push({ kind: 'pre', at: node.s, text: `${ty}(` }, { kind: 'suf', at: node.e, text: ')' });
+    node.ty = ty;
+  }
+  /**
+   * case 以 discard 收尾时补上 break。GLSL 不需要它，但 ANGLE 译成 HLSL 后编译器会报“case 没有 break”，
+   * 而且到第一次绘制才报，整个 WebGL 上下文随之丢失。
+   */
+  private endCase(from: number): void {
+    const next = this.peek()?.v;
+    if (next !== 'case' && next !== 'default' && next !== '}') return;
+    const block = this.t[from]?.v === '{';
+    const end = this.pos - (block ? 2 : 1);
+    if (this.t[end]?.v === ';' && this.t[end - 1]?.v === 'discard' && (block || end - 1 === from)) this.edits.push({ kind: 'suf', at: end, text: ' break;' });
+  }
+  /**
+   * 向量构造的几个参数整数、浮点混用时统一成分量的类型。同一个程序里既有 ivec2(float, int) 又有 ivec2(int, float) 时，
+   * ANGLE 生成两个分不清的 HLSL 重载，后果同上。
+   */
+  private unify(ty: Ty, args: Node[]): void {
+    const base = baseOf(ty);
+    if (!base || dimOf(ty) < 2 || args.length < 2 || new Set(args.map((x) => baseOf(x.ty))).size < 2) return;
+    for (const x of args) {
+      const own = baseOf(x.ty);
+      if (!own || own === base || dimOf(x.ty) !== 1) continue;
+      if (own !== 'b' && (base === 'f' || (base === 'u' && own === 'i'))) this.convert(x, base);
+      else this.edits.push({ kind: 'pre', at: x.s, text: `${vecType(base, 1)}(` }, { kind: 'suf', at: x.e, text: ')' });
+    }
+  }
   /** 二元运算两边类型不同时补转换。 */
-  private mix(l: Node, r: Node): void {
+  private mix(l: Node, r: Node, arithmetic = false): void {
+    const [ld, rd] = [dimOf(l.ty), dimOf(r.ty)];
+    if (arithmetic && ld > 1 && rd > 1 && ld !== rd) this.truncate(ld > rd ? l : r, Math.min(ld, rd));
     const lb = baseOf(l.ty);
     const rb = baseOf(r.ty);
     if (lb === 'f' && (rb === 'i' || rb === 'u')) this.convert(r, 'f');
@@ -1371,17 +1641,26 @@ class Typer {
         return;
       case 'switch':
         this.pos++;
+        // 桌面 GLSL 允许 switch(uint) 配 int 的 case，ES 要求类型一致：都转成 int
+        this.edits.push({ kind: 'suf', at: this.pos, text: 'int(' });
         this.expect('(');
         this.expr();
+        this.edits.push({ kind: 'pre', at: this.pos, text: ')' });
         this.expect(')');
         this.expect('{');
         this.scopes.push(new Map());
         while (!this.accept('}')) {
           if (this.accept('case')) {
+            this.edits.push({ kind: 'pre', at: this.pos, text: 'int(' });
             this.expr();
+            this.edits.push({ kind: 'pre', at: this.pos, text: ')' });
             this.expect(':');
           } else if (this.accept('default')) this.expect(':');
-          else this.statement();
+          else {
+            const from = this.pos;
+            this.statement();
+            this.endCase(from);
+          }
         }
         this.scopes.pop();
         return;
@@ -1460,8 +1739,8 @@ class Typer {
       if (v === '&&' || v === '||' || v === '^^') ty = 'bool';
       else if (v === '<<' || v === '>>') ty = left.ty;
       else {
-        this.mix(left, right);
-        ty = prec === 7 || prec === 8 ? 'bool' : arithResult(left.ty, right.ty);
+        this.mix(left, right, prec >= 10);
+        ty = prec === 7 || prec === 8 ? 'bool' : arithResult(left.ty, right.ty, v === '*');
       }
       left = { s: left.s, e: right.e, ty, isConst: left.isConst && right.isConst };
     }
@@ -1563,6 +1842,7 @@ class Typer {
       } else {
         const fields = this.structs.get(ty);
         if (fields) a.forEach((x, i) => this.fit(fields[i]?.[1] ?? '?', x));
+        else this.unify(ty, a);
       }
       return { s, e: this.pos - 1, ty, isConst: a.every((x) => x.isConst) };
     }
@@ -1599,7 +1879,9 @@ class Typer {
       return { ty: sampler === '?' ? '?' : 'vec4', isConst: false };
     }
     if (GEN_FUNCS.has(name)) {
-      if (a.some((x) => baseOf(x.ty) === 'f')) for (const x of a) if (baseOf(x.ty) === 'i' || baseOf(x.ty) === 'u') this.convert(x, 'f');
+      const integral = INT_FUNCS.has(name);
+      if (a.some((x) => baseOf(x.ty) === 'f') || (!integral && a.length > 0 && a.every((x) => baseOf(x.ty) === 'i' || baseOf(x.ty) === 'u'))) for (const x of a) if (baseOf(x.ty) === 'i' || baseOf(x.ty) === 'u') this.convert(x, 'f');
+      if (a.some((x) => baseOf(x.ty) === 'u')) for (const x of a) if (baseOf(x.ty) === 'i') this.convert(x, 'u');
       const d0 = dimOf(a[0]?.ty ?? '?');
       switch (name) {
         case 'length':

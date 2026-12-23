@@ -219,6 +219,24 @@ test('T-ARC-5（引擎层）update 死循环：看门狗在时限内终止 Worke
 });
 
 
+test('T-ENG-SHADER-8 光影自己的天空：缺省透明，打开后填满空白处，没有方块的时刻也有，太阳随游戏时间走', async () => {
+  const r = await call('shaderSky');
+  expect(r.shaderIssue).toBeUndefined();
+  expect(r.off).toEqual([[0, 255, 0, 255], [0, 0, 0, 0]]);
+  expect(r.on[0]).toEqual([0, 255, 0, 255]);
+  expect(r.opaque).toBe(true);
+  // 正午：天空偏蓝，地平线以下是更亮的雾色
+  const [, sky, below] = r.on;
+  expect(sky![2]).toBeGreaterThan(sky![0]! + 80);
+  expect(below![0]).toBeGreaterThan(sky![0]! + 40);
+  expect(r.empty[1]).toEqual(sky);
+  expect(r.empty[0]![3]).toBe(255);
+  // 正午太阳在头顶，红色分量被它加满
+  expect(r.sun[0]).toBe(255);
+  expect(r.night[2]).toBeLessThan(40);
+  expect(r.same).toBe(true);
+});
+
 test('T-ENG-SHADER-1 多通道、分层、直通 alpha、区间、预览导出、乱序子帧、切换和失败回退', async () => {
   const result = await call('shaderPasses', process.env.ALLAY_SHADER_BENCH === '1');
   console.log(JSON.stringify(result));
@@ -255,8 +273,9 @@ test('T-ENG-SHADER-1 多通道、分层、直通 alpha、区间、预览导出�
   check(result.water, [255, 64, 0, 128]);
   expect(result.vertexLight).toEqual(result.light);
   check(result.vertexLight[0]!, [33, 247, 0, 128]);
-  check(result.instance[0]!, [128, 0, 128, 255]);
-  check(result.instance[1]!, [0, 64, 128, 255]);
+  // 实例颜色 (.5, .25, 1) 是线性值，包里按 sRGB 乘
+  check(result.instance[0]!, [188, 0, 128, 255]);
+  check(result.instance[1]!, [0, 137, 128, 255]);
   expect(result.instance[2]).toEqual(result.instance[0]);
   expect(result.preview).toEqual([64, 32, 64, 128]);
   expect(result.overlay).toEqual([0, 255, 0, 255]);

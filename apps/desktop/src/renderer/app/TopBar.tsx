@@ -138,52 +138,54 @@ export function TopBar() {
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0);
   return (
-    <header
-      data-testid="topbar"
-      className="app-drag relative flex h-topbar shrink-0 items-center gap-1 bg-background"
-      style={{
-        // 系统窗口按钮（title bar overlay）占用的宽度：Windows 在右边；macOS 的红绿灯在左边（titlebar-area-x），
-        // Windows 上 titlebar-area-x 是 0，左边距就是原来的 8px
-        paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)',
-        paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 6px)',
-      }}
-    >
+    <header data-testid="topbar" className="app-drag relative grid h-topbar shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center bg-background">
+      {/*
+       * 左右两组平分剩余宽度，工程名因此落在窗口正中；窗口变窄时两组不小于自己的内容，工程名让到空出来的地方并截断，不会叠在按钮上。
+       * 系统窗口按钮（title bar overlay）占用的宽度算在组里：Windows 在右边；macOS 的红绿灯在左边（titlebar-area-x），
+       * Windows 上 titlebar-area-x 是 0，左边距就是原来的 8px
+       */}
+      <div className="flex h-full items-center gap-1" style={{ paddingLeft: 'calc(env(titlebar-area-x, 0px) + 8px)' }}>
+        <div className="relative flex items-center gap-2 pr-3">
+          <AllayHead size={22} className="app-no-drag" onClick={() => undefined} label={t('brand.name')} />
+          <span className="text-[13px] font-semibold whitespace-nowrap">{t('brand.wordmark')}</span>
+        </div>
+        <nav className="relative flex items-center" aria-label={t('menu.file')}>
+          {MENUS.map((m) => (
+            <RegistryMenu key={m.id} id={m.id} titleKey={m.titleKey} testId={m.testId} />
+          ))}
+        </nav>
+        <div data-testid="drag-region" className="h-full min-w-4 flex-1" />
+      </div>
+
       {/* 正中：工程名与“已修改”（不接收指针，不挡拖动区） */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex h-topbar items-center justify-center gap-2">
-        <span className="max-w-[30vw] truncate font-medium" data-testid="project-name">
+      <div className="pointer-events-none flex h-full min-w-0 items-center justify-center gap-2 px-2">
+        <span className="max-w-[30vw] min-w-0 truncate font-medium" data-testid="project-name">
           {name ?? t('project.untitled')}
         </span>
         {dirty && (
-          <span className="text-fg-subtle" data-testid="project-dirty" title={t('project.unsavedMark')}>
+          <span className="shrink-0 whitespace-nowrap text-fg-subtle" data-testid="project-dirty" title={t('project.unsavedMark')}>
             {t('project.modified')}
           </span>
         )}
       </div>
 
-      <div className="relative flex items-center gap-2 pr-3">
-        <AllayHead size={22} className="app-no-drag" onClick={() => undefined} label={t('brand.name')} />
-        <span className="text-[13px] font-semibold whitespace-nowrap">{t('brand.wordmark')}</span>
+      <div
+        className="flex h-full items-center justify-end gap-1"
+        style={{ paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 6px)' }}
+      >
+        <ResourceButton />
+        <ShaderButton />
+        <IconButton label={t('topbar.undo')} command="undo" disabled={!canUndo} onClick={undo} data-testid="topbar-undo">
+          <ArrowUUpLeft size={ICON.md} />
+        </IconButton>
+        <IconButton label={t('topbar.redo')} command="redo" disabled={!canRedo} onClick={redo} data-testid="topbar-redo">
+          <ArrowUUpRight size={ICON.md} />
+        </IconButton>
+        <IconButton label={t('topbar.settings')} command="settings" onClick={() => useUiStore.getState().openDialog('settings', 'general')} data-testid="topbar-settings">
+          <GearSix size={ICON.md} weight={ICON_WEIGHT.normal} />
+        </IconButton>
+        <ExportButton />
       </div>
-      <nav className="relative flex items-center" aria-label={t('menu.file')}>
-        {MENUS.map((m) => (
-          <RegistryMenu key={m.id} id={m.id} titleKey={m.titleKey} testId={m.testId} />
-        ))}
-      </nav>
-
-      <div data-testid="drag-region" className="h-full min-w-4 flex-1" />
-
-      <ResourceButton />
-      <ShaderButton />
-      <IconButton label={t('topbar.undo')} command="undo" disabled={!canUndo} onClick={undo} data-testid="topbar-undo">
-        <ArrowUUpLeft size={ICON.md} />
-      </IconButton>
-      <IconButton label={t('topbar.redo')} command="redo" disabled={!canRedo} onClick={redo} data-testid="topbar-redo">
-        <ArrowUUpRight size={ICON.md} />
-      </IconButton>
-      <IconButton label={t('topbar.settings')} command="settings" onClick={() => useUiStore.getState().openDialog('settings', 'general')} data-testid="topbar-settings">
-        <GearSix size={ICON.md} weight={ICON_WEIGHT.normal} />
-      </IconButton>
-      <ExportButton />
     </header>
   );
 }
