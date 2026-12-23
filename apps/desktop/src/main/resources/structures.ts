@@ -42,6 +42,7 @@ const IndexSchema = z.array(
     format: z.enum(['nbt', 'litematic', 'schem']),
     size: z.tuple([indexAxis, indexAxis, indexAxis]),
     solid: z.int().min(0).max(MAX_STRUCTURE_VOLUME),
+    unknown: z.int().min(1).max(MAX_STRUCTURE_VOLUME).optional(),
     importedAt: z.string().max(40),
     inventory: StructureInventorySchema.optional(),
   }).refine((s) => {
@@ -199,7 +200,7 @@ export class UserStructureStore {
       } catch (err) {
         return { ok: false, error: errorKind(err) };
       }
-      const info: UserStructureInfo = { id, name: data.name || fileName, format: data.format, size: data.size, solid: data.stats.solid, importedAt: new Date().toISOString() };
+      const info: UserStructureInfo = { id, name: data.name || fileName, format: data.format, size: data.size, solid: data.stats.solid, ...(data.stats.unknown ? { unknown: data.stats.unknown } : {}), importedAt: new Date().toISOString() };
       await this.register(info, (file) => rename(tmp, file), await this.list());
       return { ok: true, structure: info };
     } catch {
@@ -438,7 +439,7 @@ export class StructureService {
 
   async info(id: string): Promise<StructureInfo | null> {
     const data = await this.read(id);
-    return data ? { id, name: data.name, format: data.format, size: data.size, solid: data.stats.solid, distinctStates: data.stats.distinctStates, warnings: data.warnings.slice(0, 20) } : null;
+    return data ? { id, name: data.name, format: data.format, size: data.size, solid: data.stats.solid, distinctStates: data.stats.distinctStates, ...(data.stats.unknown ? { unknown: data.stats.unknown } : {}), warnings: data.warnings.slice(0, 20) } : null;
   }
 
   async remove(id: string): Promise<boolean> {
