@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { Device, Linked } from './device';
 import type { Draw } from './scene';
 import type { Pack } from './programs';
+import { blockLuminance } from '@allay/assets';
+import { surfaceOf } from '../lighting';
+import { LAMPS } from './glsl';
 
 export function mappedId(map: Map<string, number>, name = '') {
   const id = name.includes(':') ? name : `minecraft:${name}`;
@@ -17,11 +20,22 @@ export function mappedId(map: Map<string, number>, name = '') {
   return map.get(base!) ?? -1;
 }
 
+const toSrgb = (c: number) => c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
+const blockLight = (id = '') => blockLuminance(id.includes(':') ? id : `minecraft:${id}`);
+const EMITS = new Set(['terrain', 'block', 'water']);
+interface Emitter { cell: number; at: THREE.Vector3; level: number }
+
 // 只给光影遍上传独立的顶点流。保留模板材质、回调和几何，尤其不把包源码写进模板对象。
 // 缓冲都在 Device 的 scene 组里，resetScene() 后按键重新上传。
 export class Geometry {
-  private readonly buffers = new Map<string, { buffer: WebGLBuffer; version: number; length: number }>();
+  private readonly buffers = new Map<string, { buffer: WebGLBuffer; version: number; length: number; stamp?: string }>();
   private readonly enabled: number[] = [];
+  /** 同一份几何可以给几种方块用，所以还要按方块区分 */
+  private emitters = new WeakMap<THREE.BufferGeometry, { id: string | undefined; blockAt: Draw['info']['blockAt']; list: Emitter[] }[]>();
+  private palettes = new WeakMap<NonNullable<Draw['info']['blockAt']>, number>();
+  private paletteCount = 0;
+  /** 每画一遍加一，会动的顶点流一遍里只上传一次 */
+  private epoch = 0;
   private derived = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   constructor(private readonly device: Device, private readonly ids: Pack['config']['ids']) { }
   /**
@@ -32,6 +46,87 @@ export class Geometry {
     this.enabled.length = 0;
     this.buffers.clear();
     this.derived = new WeakMap();
+    this.emitters = new WeakMap();
+  }
+  beginPass() { this.epoch++; }
+  private emittersOf(draw: Draw): Emitter[] {
+    const { mesh: { geometry }, info } = draw;
+    let known = this.emitters.get(geometry);
+    if (!known) this.emitters.set(geometry, known = []);
+    const hit = known.find((e) => e.id === info.id && e.blockAt === info.blockAt);
+    if (hit) return hit.list;
+    const list: Emitter[] = [];
+    const ids = geometry.getAttribute('blockId');
+    if (ids && info.blockAt && info.centerAt) {
+      const seen = new Set<number>();
+      for (let i = 0; i < ids.count; i += 4) seen.add(ids.getX(i));
+      for (const cell of seen) {
+        const level = blockLight(info.blockAt(cell));
+        if (level) list.push({ cell, at: new THREE.Vector3(...info.centerAt(cell)), level });
+      }
+    } else {
+      const level = blockLight(info.id);
+      if (level) list.push({ cell: 0, at: new THREE.Vector3(), level });
+    }
+    known.push({ id: info.id, blockAt: info.blockAt, list });
+    return list;
+  }
+  /** 方块编号到方块名的对照表的序号。由它算出的顶点流不能只按几何缓存 */
+  private paletteOf({ info }: Draw) {
+    if (!info.blockAt) return 0;
+    let n = this.palettes.get(info.blockAt);
+    if (!n) this.palettes.set(info.blockAt, n = ++this.paletteCount);
+    return n;
+  }
+  /**
+   * 场景里发光的方块，换到 toView 的坐标。游戏按格子传播光照，这里只有几何，用“亮度减距离”近似，不算遮挡。
+   * 超过上限时把相邻的合并成一盏，再留下最亮、离画面中心最近的。
+   */
+  lamps(draws: readonly Draw[], toView: THREE.Matrix4, center: THREE.Vector3, points: readonly THREE.Vector4[] = []): number[] {
+    // 场景里的点光源：照多远就算几级，最多 15。光影包的方块光只有亮度，没有颜色
+    let found: { at: THREE.Vector3; level: number }[] = points.map((p) => ({ at: new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(toView), level: Math.min(15, p.w * toView.getMaxScaleOnAxis()) }));
+    const m = new THREE.Matrix4();
+    for (const draw of draws) {
+      const { mesh, info } = draw;
+      if (!EMITS.has(info.layer)) continue;
+      const list = this.emittersOf(draw);
+      if (!list.length) continue;
+      const world = new THREE.Matrix4().multiplyMatrices(toView, mesh.matrixWorld);
+      const data = info.transform?.();
+      const opacity = mesh.geometry.getAttribute('instanceOpacity');
+      for (const { cell, at, level } of list) {
+        if (mesh instanceof THREE.InstancedMesh) {
+          for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, m);
+            const visible = opacity?.getX(i) ?? 1;
+            if (visible > 0 && m.determinant()) found.push({ at: at.clone().applyMatrix4(m).applyMatrix4(world), level: level * visible });
+          }
+          continue;
+        }
+        const p = at.clone();
+        let visible = 1;
+        if (data) {
+          const j = cell * 8;
+          p.set(p.x + data[j]!, p.y + data[j + 1]!, p.z + data[j + 2]!);
+          visible = data[j + 7]! * Math.min(1, data[j + 3]!);
+        }
+        if (visible > 0) found.push({ at: p.applyMatrix4(world), level: level * visible });
+      }
+    }
+    for (let grid = 1; grid <= 8 && (found.length > LAMPS || grid === 1); grid *= 2) {
+      const cells = new Map<string, { sum: THREE.Vector3; n: number; level: number }>();
+      for (const { at, level } of found) {
+        const key = [at.x, at.y, at.z].map((v) => Math.round(v / (grid === 1 ? 0.25 : grid))).join();
+        const cell = cells.get(key);
+        if (cell) { cell.sum.add(at); cell.n++; cell.level = Math.max(cell.level, level); }
+        else cells.set(key, { sum: at.clone(), n: 1, level });
+      }
+      found = [...cells.values()].map(({ sum, n, level }) => ({ at: sum.divideScalar(n), level }));
+    }
+    found.sort((a, b) => b.level - a.level || a.at.distanceToSquared(center) - b.at.distanceToSquared(center));
+    const out = new Array<number>(LAMPS * 4).fill(0);
+    found.slice(0, LAMPS).forEach(({ at, level }, i) => { out.splice(i * 4, 4, at.x, at.y, at.z, level); });
+    return out;
   }
   private upload(id: string, target: number, data: Float32Array | Uint32Array, version: number) {
     const gl = this.device.gl;
@@ -63,6 +158,21 @@ export class Geometry {
     for (const loc of this.enabled) { gl.disableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 0); }
     this.enabled.length = 0;
   }
+  /** 补上缺少的法线和切线 */
+  private tangents(g: THREE.BufferGeometry) {
+    let derived = this.derived.get(g);
+    if (derived) return derived;
+    const uv = g.getAttribute('uv');
+    derived = new THREE.BufferGeometry();
+    derived.setIndex(g.index);
+    derived.setAttribute('position', g.getAttribute('position'));
+    if (uv) derived.setAttribute('uv', uv);
+    if (g.hasAttribute('normal')) derived.setAttribute('normal', g.getAttribute('normal'));
+    else derived.computeVertexNormals();
+    if (g.index && uv) derived.computeTangents();
+    this.derived.set(g, derived);
+    return derived;
+  }
   screen(program: Linked) {
     this.reset();
     const gl = this.device.gl;
@@ -75,7 +185,8 @@ export class Geometry {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  draw(program: Linked, draw: Draw, material: THREE.Material, start: number, count: number) {
+  /** shaded：保留引擎烘进顶点色的各面明暗。包自己算光照时要去掉，否则暗两次（Iris 的 oldLighting=false）。 */
+  draw(program: Linked, draw: Draw, material: THREE.Material, start: number, count: number, shaded: boolean) {
     this.reset();
     const { mesh, info } = draw;
     const gl = this.device.gl;
@@ -90,6 +201,12 @@ export class Geometry {
     const color = g.getAttribute('color');
     const base = (material as THREE.MeshBasicMaterial).color;
     const id = `${g.id}/`;
+    const emits = EMITS.has(info.layer);
+    const shades: unknown = shaded ? undefined : g.userData.faceShade;
+    const unshade = shades instanceof Float32Array && !!color ? shades : undefined;
+    // 玩家和生物的染色本来就是 sRGB
+    const dye: unknown = material instanceof THREE.ShaderMaterial ? material.uniforms.tint?.value : undefined;
+    const tint = dye instanceof THREE.Vector3 ? dye.toArray() : [toSrgb(base?.r ?? 1), toSrgb(base?.g ?? 1), toSrgb(base?.b ?? 1)] as const;
     for (const [name, loc] of program.attributes) {
       if (name === 'instanceMatrix' && mesh instanceof THREE.InstancedMesh) {
         this.upload(`instances/${mesh.id}`, gl.ARRAY_BUFFER, mesh.instanceMatrix.array as Float32Array, mesh.instanceMatrix.version);
@@ -104,36 +221,26 @@ export class Geometry {
         this.stream(loc, attr.itemSize, true);
         continue;
       }
-      // 方块光由转译后的顶点着色器按每个顶点到镜头灯的距离算（glsl.ts 的 amLightCoords），这里只给天空光。
-      if (name === 'amLight') { gl.vertexAttrib2f(loc, 0, 240); continue; }
-      if (name === 'amColor' && !color && !transform) { gl.vertexAttrib4f(loc, base?.r ?? 1, base?.g ?? 1, base?.b ?? 1, material.opacity); continue; }
+      // 别的光源照来的方块光由转译后的顶点着色器按距离算（glsl.ts 的 amLightCoords），这里给方块自己的亮度和天空光。
+      if (name === 'amLight' && !(emits && block)) { gl.vertexAttrib2f(loc, Math.max(emits ? blockLight(info.id) : 0, Math.min(1, surfaceOf(material).y) * 15) * 16, 240); continue; }
+      if (name === 'amColor' && !color && !transform) { gl.vertexAttrib4f(loc, tint[0], tint[1], tint[2], material.opacity); continue; }
       if (name === 'mc_Entity' && !block) { gl.vertexAttrib4f(loc, mappedId(ids, info.id), 0, 0, 1); continue; }
       if (name === 'at_tangent' || name === 'normal') {
         if (!g.hasAttribute('normal') || name === 'at_tangent') {
-          let derived = this.derived.get(g);
-          if (!derived) {
-            derived = new THREE.BufferGeometry();
-            derived.setIndex(g.index);
-            derived.setAttribute('position', pos);
-            if (uv) derived.setAttribute('uv', uv);
-            if (g.hasAttribute('normal')) derived.setAttribute('normal', g.getAttribute('normal'));
-            else derived.computeVertexNormals();
-            if (g.index && uv) derived.computeTangents();
-            this.derived.set(g, derived);
-          }
-          const attr = derived.getAttribute(name === 'normal' ? 'normal' : 'tangent');
+          const attr = this.tangents(g).getAttribute(name === 'normal' ? 'normal' : 'tangent');
           if (!attr) { gl.vertexAttrib4f(loc, 1, 0, 0, 1); continue; }
           this.upload(id + name, gl.ARRAY_BUFFER, attr.array as Float32Array, 0);
           this.stream(loc, attr.itemSize);
           continue;
         }
       }
-      if (name === 'amColor' || name === 'mc_Entity' || name === 'mc_midTexCoord' || (name === 'position' && transform)) {
-        const size = name === 'position' ? 3 : name === 'mc_midTexCoord' ? 2 : 4;
-        const key = id + name + (name === 'amColor' ? material.id : '');
-        const dynamic = name === 'amColor' || name === 'position';
+      if (name === 'amColor' || name === 'mc_Entity' || name === 'amLight' || name === 'mc_midTexCoord' || (name === 'position' && transform)) {
+        const size = name === 'position' ? 3 : name === 'mc_midTexCoord' || name === 'amLight' ? 2 : 4;
+        const key = id + name + (name === 'amColor' ? `${material.id}${unshade ? '/flat' : ''}` : name === 'amLight' || name === 'mc_Entity' ? `/${info.layer}/${this.paletteOf(draw)}` : '');
+        const stamp = name === 'amColor' || name === 'position'
+          ? transform ? `epoch ${this.epoch}` : `${color instanceof THREE.BufferAttribute ? color.version : 0} ${tint.join()} ${material.opacity}` : '';
         const cached = this.buffers.get(key);
-        if (cached && !dynamic) gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
+        if (cached && cached.stamp === stamp) gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
         else {
           const data = new Float32Array(pos.count * size);
           for (let i = 0; i < pos.count; i++) {
@@ -141,10 +248,16 @@ export class Geometry {
             const cell = block?.getX(i) ?? 0;
             const j = cell * 8;
             if (name === 'amColor') {
-              data[k] = (color?.getX(i) ?? 1) * (base?.r ?? 1);
-              data[k + 1] = (color?.getY(i) ?? 1) * (base?.g ?? 1);
-              data[k + 2] = (color?.getZ(i) ?? 1) * (base?.b ?? 1);
+              // 顶点色和材质色是线性值，包把 gl_Color 当 sRGB 用
+              const r = toSrgb(color?.getX(i) ?? 1), g = toSrgb(color?.getY(i) ?? 1), b = toSrgb(color?.getZ(i) ?? 1);
+              const k1 = 1 / (unshade?.[i] ?? 1);
+              data[k] = r * k1 * tint[0];
+              data[k + 1] = g * k1 * tint[1];
+              data[k + 2] = b * k1 * tint[2];
               data[k + 3] = material.opacity * (transform?.[j + 7] ?? 1);
+            } else if (name === 'amLight') {
+              data[k] = blockLight(info.blockAt?.(cell)) * 16;
+              data[k + 1] = 240;
             } else if (name === 'mc_Entity') data[k] = mappedId(ids, info.blockAt?.(cell));
             else if (name === 'position' && transform) {
               for (let a = 0; a < 3; a++) {
@@ -159,12 +272,15 @@ export class Geometry {
               data[k] = u / n; data[k + 1] = v / n;
             }
           }
-          this.upload(key, gl.ARRAY_BUFFER, data, dynamic ? -1 : 0);
+          this.upload(key, gl.ARRAY_BUFFER, data, stamp ? -1 : 0);
+          this.buffers.get(key)!.stamp = stamp;
         }
         this.stream(loc, size);
         continue;
       }
       const attr = g.getAttribute(name);
+      const integer = program.integers.get(loc);
+      if (integer) { if (integer === 'i') gl.vertexAttribI4i(loc, 0, 0, 0, 1); else gl.vertexAttribI4ui(loc, 0, 0, 0, 1); continue; }
       if (!attr) { gl.vertexAttrib4f(loc, 0, 0, 0, 1); continue; }
       if (!(attr instanceof THREE.BufferAttribute) || !(attr.array instanceof Float32Array)) throw new Error(`Unsupported attribute ${name}`);
       this.upload(id + name, gl.ARRAY_BUFFER, attr.array, attr.version);

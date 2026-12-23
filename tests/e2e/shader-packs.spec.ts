@@ -82,6 +82,12 @@ profile.VIVID=鲜明`;
     await expect(day).toHaveAttribute('aria-valuenow', '6100');
     await expect(page.getByTestId('shader-light-level')).toBeVisible();
     await expect(page.getByTestId('shader-interval-mode')).toBeVisible();
+    // 光影天空缺省关，导出才有透明背景
+    const sky = page.getByTestId('shader-sky');
+    await expect(sky).toHaveAttribute('aria-checked', 'false');
+    await sky.click();
+    await expect(sky).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('shader-issue')).toHaveCount(0);
 
     const toggle = page.getByTestId('shader-options-toggle');
     await toggle.click();

@@ -181,6 +181,50 @@ interface RtProbeResult {
 }
 
 const harness = {
+  /** 光影自己的天空：只有几何程序的小光影，天空、地平线、太阳各写一种颜色 */
+  async shaderSky() {
+    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true });
+    const vertex = '#version 120\nvarying vec4 c;\nvoid main(){c=gl_Color;gl_Position=ftransform();}';
+    const shader = (sky: boolean | undefined, start: number) => ({
+      settings: { enabled: true, packId: 'c'.repeat(64), name: 'Sky', options: {}, worldTime: { start, speed: 0 }, ...(sky === undefined ? {} : { sky }) },
+      data: {
+        mcVersion: 12101, textures: {}, files: {
+          'gbuffers_skybasic.vsh': vertex,
+          'gbuffers_skybasic.fsh': '#version 120\nuniform int renderStage;\nvarying vec4 c;\nvoid main(){gl_FragData[0]=vec4(renderStage==MC_RENDER_STAGE_SKY?c.rgb:vec3(0.),1.);}',
+          'gbuffers_skytextured.vsh': vertex,
+          'gbuffers_skytextured.fsh': '#version 120\nuniform int renderStage;\nvoid main(){gl_FragData[0]=renderStage==MC_RENDER_STAGE_SUN?vec4(1.,-1.,-1.,1.):vec4(0.,0.,0.,1.);}',
+          'gbuffers_terrain.vsh': vertex,
+          'gbuffers_terrain.fsh': '#version 120\nvarying vec4 c;\nvoid main(){gl_FragData[0]=vec4(0.,1.,0.,c.a);}',
+        },
+      },
+    });
+    // 前半段没有方块；后半段中间有一块。镜头平视，画面上半是天空，下半是地平线以下
+    const code = `export default { setup(ctx) {
+      const T=ctx.THREE; const cam=new T.PerspectiveCamera(60,1,1,10000); cam.position.set(0,0,600);
+      const box=new T.Mesh(new T.BoxGeometry(100,100,100),new T.MeshBasicMaterial({color:0xffffff}));
+      ctx.setShaderLayer(box,'terrain','minecraft:stone'); ctx.scene.add(box); ctx.setCamera(cam);
+      return {duration:1,update(t){box.visible=t>=.5; cam.rotation.x=t>=.9?Math.PI/2:0;}};
+    }}`;
+    const request = { code, manifest: fixture(), params: {}, output: { width: 108, height: 108, fps: 20 }, resourceStamp: FAKE_STAMP };
+    const frame = (i: number) => host.renderFrame(i, { subframes: 1, shutterAngle: 180 });
+    const pixel = (f: Uint8Array, x: number, y: number) => Array.from(f.slice((y * 108 + x) * 4, (y * 108 + x + 1) * 4));
+    try {
+      await host.load({ ...request, shader: shader(undefined, 6000) });
+      const off = await frame(12);
+      const { shaderIssue } = await host.load({ ...request, shader: shader(true, 6000) });
+      const on = await frame(12);
+      const hash = await sha256(on);
+      const empty = await frame(4), zenith = await frame(19);
+      const repeated = await sha256(await frame(12));
+      await host.load({ ...request, shader: shader(true, 18000) });
+      const night = await frame(12);
+      return {
+        shaderIssue, same: hash === repeated, off: [pixel(off, 54, 54), pixel(off, 54, 8)],
+        on: [pixel(on, 54, 54), pixel(on, 54, 8), pixel(on, 54, 100)], empty: [pixel(empty, 54, 54), pixel(empty, 54, 8)],
+        sun: pixel(zenith, 54, 54), night: pixel(night, 54, 8), opaque: on.every((v, i) => i % 4 !== 3 || v === 255),
+      };
+    } finally { host.dispose(); }
+  },
   async shaderPasses(benchmark: boolean) {
     const canvas = document.createElement('canvas');
     const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource });

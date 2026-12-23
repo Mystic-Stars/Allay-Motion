@@ -42,6 +42,8 @@ export const shaderSettingsSchema = shaderSceneSchema.extend({
   packId: z.union([shaderPackIdSchema, z.literal('')]),
   name: z.string().max(512),
   enabled: z.boolean(),
+  /** 没有物体的地方画光影自己的天空，画面因此不透明。缺省关：导出要留透明通道 */
+  sky: z.boolean().optional(),
   options: z.record(z.string().regex(/^[A-Za-z_]\w{0,127}$/), z.string().regex(/^[\w.+-]{1,128}$/)).refine((o) => Object.keys(o).length <= 4096),
 }).refine(s => s.packId ? !!s.name : !s.enabled && !s.name && !Object.keys(s.options).length);
 export type ShaderSettings = z.infer<typeof shaderSettingsSchema>;
