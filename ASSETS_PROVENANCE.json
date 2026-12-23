@@ -113,6 +113,14 @@
     "note": "GNU Unifont 18.0.01 的标准版 OpenType 文件（name 表 Unifont / Version 18.0.01，汉字是 G 源即中国大陆来源的字形），sha256 88d0a14d4aa9a96419720b39ba5da921a59560d76d4ec7d523acc06ed85cd3c2，5,320,148 字节，未做任何修改；与 https://ftp.gnu.org/gnu/unifont/unifont-18.0.01/unifont-18.0.01.otf 逐字节相同。按 OFL-1.1 分发，许可全文 resources/fonts/unifont/OFL.txt 同包附带。文字的 embedded:default / embedded:uniform 字体族用它（docs/decisions.md“内嵌 Unifont 与两种字体模式”）"
   },
   {
+    "path": "packages/engine/assets/oidn/rt_hdr_alb_nrm.tza",
+    "origin": "third-party",
+    "source": "https://github.com/RenderKit/oidn-weights/blob/28883d1769d5930e13cf7f1676dd852bd81ed9e7/rt_hdr_alb_nrm.tza",
+    "author": "Intel Corporation",
+    "license": "Apache-2.0",
+    "note": "Intel Open Image Denoise 的降噪网络权重（HDR 颜色 + 反照率 + 法线），sha256 e586ef2ff48d7fbb7611986405220ed8fc5c13ca79bfc40be4dc742fbf959e1a，1,841,160 字节，和仓库里 Git LFS 记的一致，未做任何修改；许可全文 packages/engine/assets/oidn/LICENSE.txt。高质量渲染（docs/path-tracing.md）用它降噪"
+  },
+  {
     "path": "tests/fixtures/ui-baselines/*.png",
     "origin": "rendered",
     "generator": "pnpm test:e2e:baselines",

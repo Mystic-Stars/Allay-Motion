@@ -6,13 +6,24 @@ export interface Layer {
   id?: string;
   blockAt?: (index: number) => string;
   transform?: () => Float32Array | null;
+  /** 整个结构的不透明度 */
+  opacity?: () => number;
   /** 第几个方块的中心（局部坐标） */
   centerAt?: (index: number) => [number, number, number];
 }
 const layers = new WeakMap<THREE.Object3D, Layer>();
-export function markLayer<T extends THREE.Object3D>(object: T, layer: ShaderLayer, id?: string, structure?: Pick<Layer, 'blockAt' | 'transform' | 'centerAt'>): T {
+export function markLayer<T extends THREE.Object3D>(object: T, layer: ShaderLayer, id?: string, structure?: Pick<Layer, 'blockAt' | 'transform' | 'opacity' | 'centerAt'>): T {
   layers.set(object, { layer, id, ...structure });
   return object;
+}
+
+/** 离得最近的标记（自己或上级） */
+export function layerOf(object: THREE.Object3D): Layer | undefined {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) {
+    const layer = layers.get(o);
+    if (layer) return layer;
+  }
+  return undefined;
 }
 
 export class SceneControls {
