@@ -15,6 +15,7 @@ import {
   H264_DIAGNOSTIC_ONLY,
   H264_ENCODERS,
   H264_PROBE_CHECK,
+  type ExportPreset,
   type H264Probe,
 } from '../../apps/desktop/src/shared/export';
 import { defaultSettingsFile, SettingsFileSchema } from '../../apps/desktop/src/shared/settings';
@@ -221,14 +222,26 @@ describe('输出设置（5.2）', () => {
     expect(sanitizeFileName('name. ')).toBe('name');
   });
 
-  it('体积估算按 5.9 的实测折算', () => {
+  it('体积估算是区间，按 5.9 的实测折算', () => {
     const frames = 120;
-    expect(estimateBytes('prores4444', 1920, 1080, frames)).toBe(107e6);
-    expect(estimateBytes('png-sequence', 1920, 1080, frames)).toBe(5e6);
-    expect(estimateBytes('webm-vp9', 1920, 1080, frames)).toBe(2e6);
-    // 20 Mbps × 2 秒
-    expect(estimateBytes('greenscreen-mp4', 1920, 1080, frames)).toBe(5e6);
-    expect(estimateBytes('prores4444', 3840, 2160, frames)).toBe(4 * 107e6);
+    // 报告里方块擦除（67 帧）的实测，和 5.9 的合成画面，都落在区间里
+    const at = (preset: ExportPreset, bytes: number, n: number) => {
+      const r = estimateBytes(preset, 1920, 1080, n);
+      expect(bytes, `${preset} ${n}`).toBeGreaterThanOrEqual(r.min);
+      expect(bytes, `${preset} ${n}`).toBeLessThanOrEqual(r.max);
+    };
+    at('prores4444', 107e6, frames);
+    at('png-sequence', 5e6, frames);
+    at('webm-vp9', 2e6, frames);
+    at('greenscreen-mp4', 5e6, frames);
+    at('prores4444', 96.6e6, 67);
+    at('prores4444', 178.6e6, 67);
+    at('png-sequence', 16e6, 67);
+    at('greenscreen-mp4', 1.9e6, 67);
+    at('webm-vp9', 1.4e6, 67);
+    const hd = estimateBytes('prores4444', 1920, 1080, frames);
+    const uhd = estimateBytes('prores4444', 3840, 2160, frames);
+    expect(Math.abs(uhd.max - 4 * hd.max)).toBeLessThan(4);
   });
 
   it('剪辑点的时间码 分:秒:帧', () => {

@@ -6,7 +6,7 @@ import { EditorProvider, type CatalogEntry, type CatalogGroup, type EditorServic
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { UserFontInfo } from '../../../shared/resources';
 import type { ImportStructureResult, StructureList } from '../../../shared/structures';
-import { importSkin, refreshSkins, skinFace, useSkinLibrary } from '../skins/skinLibrary';
+import { importSkin, refreshSkins, removeSkin, renameSkin, skinFace, useSkinLibrary } from '../skins/skinLibrary';
 import { structureLibrary } from '../structure-editor/library';
 import { lastEditorView } from '../structure-editor/shared-state';
 import { openStructureEditor } from '../structure-editor/store';
@@ -185,6 +185,12 @@ function useSkinServices(): SkinServices {
         const r = await importSkin();
         if (r && 'error' in r) notify('error', t(`editor.skin.importError.${r.error}`));
         return r && 'id' in r ? r.id : null;
+      },
+      renameSkin: async (id, name) => {
+        if (!(await renameSkin(id, name))) notify('error', t('editor.skin.renameFailed'));
+      },
+      removeSkin: async (id) => {
+        if (!(await removeSkin(id))) notify('error', t('editor.skin.removeFailed'));
       },
       face: skinFace,
     }),

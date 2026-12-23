@@ -120,6 +120,9 @@ export interface SkinServices {
   library: readonly { id: string; name: string }[];
   /** 宿主弹文件对话框导入一张皮肤 PNG；返回新皮肤的 ID，取消或失败为 null（失败的提示由宿主给） */
   importSkin?(): Promise<string | null>;
+  /** 皮肤库里的皮肤改名、删除；未提供时没有“管理皮肤库…” */
+  renameSkin?(id: string, name: string): Promise<void>;
+  removeSkin?(id: string): Promise<void>;
   /** 这个皮肤的脸（8 × 8 的脸加帽子那一层，blob: URL）；取不到时为 null。默认皮肤从资源栈里的原版素材取 */
   face(value: SkinValue): Promise<string | null>;
 }

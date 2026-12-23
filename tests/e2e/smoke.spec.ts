@@ -308,6 +308,9 @@ async function walkPalette(page: Page, r: Runner): Promise<void> {
       // “新手引导”同理
       const skipTour = page.getByTestId('tour-skip');
       if (await skipTour.isVisible().catch(() => false)) await skipTour.click();
+      // “新建”页盖住编辑器：关掉它（它自己由 start-page.spec 走）
+      const closeStart = page.getByTestId('start-close');
+      if (await closeStart.isVisible().catch(() => false)) await closeStart.click();
     });
   }
 }
