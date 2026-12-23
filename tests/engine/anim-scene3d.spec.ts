@@ -130,3 +130,38 @@ test('T-ANIM-3D-8 方块图层的方块状态选中对应的模型', async () =>
   expect((await call('compCompareCode', off, plank, OUT_S, N1, [0]))[0]).toMatchObject({ differing: 0 });
   expect((await call('compCompareCode', on, off, OUT_S, N1, [0]))[0]!.differing).toBeGreaterThan(1000);
 });
+
+test('T-ANIM-103 不受镜头影响：运镜时画面和镜头不动时一样，没打开的照常变', async () => {
+  requireStableRenderTargets();
+  const caption = { id: 'caption', name: 'caption', type: 'rect', width: 700, height: 160, color: '#F0C040', props: { x: -300, y: -300, rotZ: 6 } };
+  const steve = { id: 'steve2', name: 'steve2', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'still', size: 160, props: { x: 700 } };
+  const pin = (l: object) => ({ ...l, pinned: true });
+  const layers = [{ ...scene, pinned: true }, ...full.slice(1), pin(caption), pin(steve)];
+  const still = { type: 'perspective', fov: 40 };
+  const [a, b, free] = await Promise.all([call('animCode', layers, { camera }), call('animCode', layers, { camera: still }), call('animCode', [...layers.slice(0, -2), caption, steve], { camera })]);
+  for (const r of await call('compCompareCode', a, b, OUT_S, N1, [0, 15, 29])) {
+    console.log('[T-ANIM-103]', JSON.stringify(r));
+    expect(r.nonEmpty).toBeGreaterThan(20000);
+    // 平面图层经过两次矩阵换算，边缘像素可能差一点；整份合成的逐字节相同
+    expect(r.differing / r.nonEmpty).toBeLessThan(0.01);
+  }
+  for (const r of await call('compCompareCode', free, b, OUT_S, N1, [15])) expect(r.differing).toBeGreaterThan(5000);
+});
+
+test('T-ANIM-104 三维场景自己的镜头：和全片用同样的镜头时画面逐字节一致，全片的镜头不影响它，乱序一致', async () => {
+  requireStableRenderTargets();
+  const own = [{ ...scene, camera: { ...camera, motion: { ...camera.motion, target: 'steve' } } }, ...full.slice(1)];
+  const shared = await call('animCode', full, { camera: { ...camera, motion: { ...camera.motion, target: 'steve' } } });
+  const other = { type: 'perspective', fov: 70, motion: { keys: [{ ...pose, t: 0 }, { ...pose, t: 1, x: 900, roll: 40, fov: 90 }] } };
+  const [ortho, moving] = await Promise.all([call('animCode', own), call('animCode', own, { camera: other })]);
+  for (const code of [ortho, moving]) {
+    for (const r of await call('compCompareCode', code, shared, OUT_S, N8, [0, 15, 29])) {
+      expect(r.nonEmpty).toBeGreaterThan(5000);
+      expect(r.differing).toBe(0);
+    }
+  }
+  const r = await call('compFrames', moving, '', OUT_S, N8, [3, 24, 3], []);
+  expect(r.phase, r.message).toBe('ok');
+  expect(r.frames[2]!.hash).toBe(r.frames[0]!.hash);
+  expect(r.frames[1]!.hash).not.toBe(r.frames[0]!.hash);
+});

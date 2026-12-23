@@ -1,6 +1,7 @@
 // 多选图层的一次编辑只提交一份文档。区间沿用 [from, to)，不把关键帧截断或平移。
 import { type EaseEval, keyIndexAt } from './edit';
 import { remapLinks, descendants, uniqueLayerId } from './layers';
+import { cameraTargets } from './scene3d';
 import { writeNumericTrack } from './params';
 import { docDuration, resolveDoc, timeShifts } from './resolve';
 import { isKeyed, isParamRef, MAX_LAYERS, type AnimationDoc, type Layer } from './schema';
@@ -60,7 +61,6 @@ export function splitLayers(doc: AnimationDoc, ids: readonly string[], t: number
     copy.id = id;
     remapLinks(copy, copies);
     if (copy.matte) copy.matte.source = copies.get(copy.matte.source) ?? copy.matte.source;
-    if (copy.type === 'group' && copy.look?.focus?.target) copy.look.focus.target = copies.get(copy.look.focus.target) ?? copy.look.focus.target;
     if (l.parent) copy.parent = copies.get(l.parent) ?? l.parent;
     if (roots.some((root) => root.id === l.id)) {
       l.to = t;
@@ -111,8 +111,7 @@ export function alignLayers(doc: AnimationDoc, ids: readonly string[], alignment
     let delta = position - edge(min, max);
     if (Math.abs(delta) < 1e-6) continue;
     // 移动跟踪目标也会改变镜头，不能在固定投影下求解。
-    const aim = doc.camera.type === 'perspective' && doc.camera.motion?.target;
-    if (aim && group.has(aim)) return { error: 'cameraTarget' };
+    if (cameraTargets(doc).some((aim) => group.has(aim))) return { error: 'cameraTarget' };
     const layer = next.layers[frame.index]!;
     const offsets = { x: 0, y: 0 };
     // 倾斜镜头下平移还会改变深度和投影尺寸。用实际四角的残差修正位移，不能收敛就整次拒绝。

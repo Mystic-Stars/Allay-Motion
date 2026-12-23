@@ -17,6 +17,7 @@ import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { projectLocal, projectParent, parentPoint, localPoint, apply, corners, hitTest, layerFrames, snapPoint, stageSize, type LayerFrame } from '../../../shared/animation/stage-geometry';
+import { cameraTargets } from '../../../shared/animation/scene3d';
 import { round } from '../../../shared/animation/edit';
 import { moveHandle, pathPolyline, toggleSmooth, type PathPoint } from '../../../shared/animation/path';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -123,8 +124,7 @@ function SelectOverlay() {
     const f = frameOf(id);
     if (!cur || !f || ['adjust', 'bone'].includes(cur.doc.layers[f.index]?.type ?? '')) return;
     const base = cur.doc;
-    const aim = base.camera.type === 'perspective' && base.camera.motion?.target;
-    const tracked = aim && (aim === id || descendants(base, id).includes(aim));
+    const tracked = cameraTargets(base).some((aim) => aim === id || descendants(base, id).includes(aim));
     const at = editTime();
     useTransportStore.getState().setPlaying(false);
     // 起点都取当前时刻（frames 按当前时刻算）：中心、自己的缩放（世界缩放 ÷ 父级缩放）、自己的旋转。
@@ -280,8 +280,7 @@ function SelectOverlay() {
     // 什么都没选：交给全局快捷键（左右是逐帧走）
     if (!cur || !roots?.length) return;
     e.preventDefault();
-    const aim = cur.doc.camera.type === 'perspective' && cur.doc.camera.motion?.target;
-    if (aim && roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim))) {
+    if (cameraTargets(cur.doc).some((aim) => roots.some((l) => l.id === aim || descendants(cur.doc, l.id).includes(aim)))) {
       if (!e.repeat) notify('info', t('anim.lens.dragTarget'));
       return;
     }
