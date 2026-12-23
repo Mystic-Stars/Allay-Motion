@@ -45,16 +45,18 @@ import {
   ClockCounterClockwise,
   CloudArrowDown,
   Export,
-  File,
   FolderSimple,
   GearSix,
   Info,
   Keyboard,
   PaintBrush,
   PlugsConnected,
+  SquaresFour,
   Stack,
   Translate,
 } from '@phosphor-icons/react';
+import { RegistryMenuItem } from './MenuItem';
+import { kindIcon } from '../features/project/kinds';
 import { defineCommand, registerCommand, registerMenuItem, registerPanel, registerSettingsPage, type MenuItemComponentProps, type MenuItemDef, type SettingsPageDef } from './registry';
 
 // 核心功能经注册表接入（和可选模块走同一组接口）：命令、左右面板的标签页、顶栏菜单。
@@ -74,8 +76,8 @@ function RecentsMenu({ icon }: MenuItemComponentProps) {
           <DropdownMenuEmpty className="pl-8" data-testid="project-no-recents">{t('project.noRecents')}</DropdownMenuEmpty>
         ) : (
           recents.map((r) => (
-            <DropdownMenuItem key={r.id} onClick={() => void openRecent(r.id)} title={r.folder} className="h-auto py-1.5">
-              <DropdownMenuItemIcon icon={File} />
+            <DropdownMenuItem key={r.id} onClick={() => void openRecent(r.id)} title={r.folder} className="h-auto py-1.5" data-kind={r.kind}>
+              <DropdownMenuItemIcon icon={kindIcon(r.kind)} />
               <span className="flex min-w-0 flex-col">
                 <span className="truncate">{r.name}</span>
                 <span className="truncate text-xs text-fg-subtle">{r.folder}</span>
@@ -95,6 +97,32 @@ function ImportTemplateItem({ icon }: MenuItemComponentProps) {
       <DropdownMenuItemIcon icon={icon} />
       {t('gallery.import')}
     </DropdownMenuItem>
+  );
+}
+
+/** 写模板用的几项收进一个子菜单，“文件”菜单里留给新建、打开、保存、导出 */
+const TEMPLATE_ITEMS: MenuItemDef[] = [
+  { id: 'template.import', menu: 'file', group: 0, order: 0, icon: ArrowSquareIn, component: ImportTemplateItem },
+  // 模板开发模式（MD）：复制内置模板来改、打开用户模板的文件夹
+  { id: 'template.copyBuiltin', menu: 'file', group: 0, order: 1, command: 'copyBuiltinTemplate', testId: 'menu-copy-builtin' },
+  { id: 'template.openFolder', menu: 'file', group: 0, order: 2, command: 'openTemplateFolder', testId: 'menu-open-template-folder' },
+  { id: 'template.convert', menu: 'file', group: 0, order: 3, command: 'animConvertToTemplate', testId: 'menu-anim-convert' },
+];
+
+function TemplatesMenu({ icon }: MenuItemComponentProps) {
+  const { t } = useTranslation();
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger data-testid="menu-templates">
+        <DropdownMenuItemIcon icon={icon} />
+        {t('menu.templates')}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-64">
+        {TEMPLATE_ITEMS.map((item) => (
+          <RegistryMenuItem key={item.id} item={item} />
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 
@@ -158,15 +186,14 @@ function BackgroundMenu({ icon }: MenuItemComponentProps) {
 
 const MENU_ITEMS: MenuItemDef[] = [
   // 文件
-  { id: 'file.new', menu: 'file', group: 0, order: 0, command: 'newProject', titleKey: 'project.new', testId: 'project-new' },
-  { id: 'file.open', menu: 'file', group: 0, order: 1, command: 'openProject', titleKey: 'project.open', testId: 'project-open' },
-  { id: 'file.recents', menu: 'file', group: 0, order: 2, icon: ClockCounterClockwise, component: RecentsMenu },
-  { id: 'file.save', menu: 'file', group: 1, order: 0, command: 'saveProject', titleKey: 'project.save', testId: 'project-save' },
-  { id: 'file.saveAs', menu: 'file', group: 1, order: 1, command: 'saveProjectAs', titleKey: 'project.saveAs', testId: 'project-save-as' },
-  { id: 'file.importTemplate', menu: 'file', group: 2, order: 0, icon: ArrowSquareIn, component: ImportTemplateItem },
-  // 模板开发模式（MD）：复制内置模板来改、打开用户模板的文件夹
-  { id: 'file.copyBuiltinTemplate', menu: 'file', group: 2, order: 1, command: 'copyBuiltinTemplate', testId: 'menu-copy-builtin' },
-  { id: 'file.openTemplateFolder', menu: 'file', group: 2, order: 2, command: 'openTemplateFolder', testId: 'menu-open-template-folder' },
+  { id: 'file.newPage', menu: 'file', group: 0, order: 0, command: 'newPage', testId: 'menu-new-page' },
+  { id: 'file.new', menu: 'file', group: 0, order: 0.5, command: 'newProject', testId: 'project-new' },
+  { id: 'file.open', menu: 'file', group: 1, order: 1, command: 'openProject', titleKey: 'project.open', testId: 'project-open' },
+  { id: 'file.recents', menu: 'file', group: 1, order: 2, icon: ClockCounterClockwise, component: RecentsMenu },
+  { id: 'file.save', menu: 'file', group: 2, order: 0, command: 'saveProject', titleKey: 'project.save', testId: 'project-save' },
+  { id: 'file.saveAs', menu: 'file', group: 2, order: 1, command: 'saveProjectAs', titleKey: 'project.saveAs', testId: 'project-save-as' },
+  { id: 'file.export', menu: 'file', group: 2, order: 2, command: 'export', testId: 'menu-export' },
+  { id: 'file.templates', menu: 'file', group: 3, order: 0, icon: SquaresFour, component: TemplatesMenu },
   // 编辑
   { id: 'edit.undo', menu: 'edit', group: 0, order: 0, command: 'undo', titleKey: 'topbar.undo' },
   { id: 'edit.redo', menu: 'edit', group: 0, order: 1, command: 'redo', titleKey: 'topbar.redo' },
@@ -222,8 +249,9 @@ export function registerCore(): void {
   registerCommand(localAnimationCommand);
   for (const c of EXPORT_TASK_COMMANDS) registerCommand(c);
   for (const c of [...DEV_MODE_COMMANDS, ...ANIMATION_COMMANDS, ...COVER_COMMANDS]) registerCommand(c);
-  // 模板库、预设、模板参数只服务模板：进入动画编辑器时淡出收起（app/workspaceMode.ts）
-  registerPanel({ id: 'templates', titleKey: 'gallery.title', region: 'left', order: 0, component: TemplatesTab, actions: TemplatesActions, modes: ['template'] });
+  // 预设、模板参数只服务模板：进入动画编辑器时淡出收起（app/workspaceMode.ts）。
+  // 模板库在动画里也留着：点一个模板是用它新建工程（features/templates/pick.ts）
+  registerPanel({ id: 'templates', titleKey: 'gallery.title', region: 'left', order: 0, component: TemplatesTab, actions: TemplatesActions });
   registerPanel({ id: 'presets', titleKey: 'params.presets.title', region: 'left', order: 10, component: PresetsTab, modes: ['template'] });
   registerPanel({ id: 'props', titleKey: 'params.tabs.props', region: 'right', order: 0, component: PropsTab, actions: PropsActions, modes: ['template'] });
   registerPanel({ id: 'output', titleKey: 'params.tabs.output', region: 'right', order: 10, component: OutputTab });

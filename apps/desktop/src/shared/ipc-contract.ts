@@ -232,6 +232,8 @@ export interface AppInfo {
   userDataDir: string;
   /** 只在未打包且设置了 ALLAY_E2E_HOOKS 时为真：渲染进程据此装上测试钩子（docs/decisions.md M1） */
   testHooks: boolean;
+  /** 这次启动没有要打开的文件，可以先显示“新建”页（docs/06-ui-design.md 6.17） */
+  startPage: boolean;
   /** 系统首选语言（BCP 47），用于“跟随系统” */
   systemLocale: string;
 }

@@ -40,11 +40,17 @@ export type PanelState = z.infer<typeof PanelStateSchema>;
 export const DEFAULT_LAYOUT = {
   left: { size: 280, collapsed: false },
   right: { size: 320, collapsed: false },
-} as const satisfies Record<'left' | 'right', PanelState>;
+  timeline: 280,
+} as const satisfies Record<'left' | 'right', PanelState> & { timeline: number };
+
+export const TIMELINE_HEIGHT = { min: 180, max: 1200 } as const;
+const TimelineHeightSchema = z.number().int().min(TIMELINE_HEIGHT.min).max(TIMELINE_HEIGHT.max);
 
 export const LayoutSchema = z.object({
   left: PanelStateSchema.catch({ ...DEFAULT_LAYOUT.left }),
   right: PanelStateSchema.catch({ ...DEFAULT_LAYOUT.right }),
+  /** 动画时间轴的高度（像素）；模板的时间轴行数固定，不可调 */
+  timeline: TimelineHeightSchema.catch(DEFAULT_LAYOUT.timeline).default(DEFAULT_LAYOUT.timeline),
 });
 
 // ---- 编辑器偏好（M4）：预览背景、参考线、缩放、高质量预览、静音、分组折叠（按模板）、最近使用 ----
@@ -130,7 +136,7 @@ export const UiSettingsSchema = z.object({
   theme: ThemeSchema.catch('dark'),
   language: LanguagePrefSchema.catch('system'),
   reducedMotion: ReducedMotionPrefSchema.catch('system'),
-  layout: LayoutSchema.catch({ left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right } }),
+  layout: LayoutSchema.catch({ left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right }, timeline: DEFAULT_LAYOUT.timeline }),
   editor: EditorPrefsSchema.catch(defaultEditorPrefs).default(defaultEditorPrefs),
   optionalModules: OptionalModulesSchema.catch({}).default({}),
   /**
@@ -148,6 +154,8 @@ export const UiSettingsSchema = z.object({
    * 没有这个字段的旧设置文件读成 true（migrateSettingsFile），老用户不被拉进来，可以从帮助菜单打开
    */
   tourCompleted: z.boolean().catch(true).default(true),
+  /** 启动时直接进编辑器，不先显示“新建”页（docs/06-ui-design.md 6.17） */
+  startInEditor: z.boolean().catch(false).default(false),
   shortcuts: ShortcutOverridesFileSchema.default({}),
   /** 自动更新（docs/decisions.md“自动更新”）：没有这个字段的旧设置文件用默认值 */
   updates: UpdatePrefsSchema.catch(defaultUpdatePrefs).default(defaultUpdatePrefs),
@@ -165,12 +173,13 @@ export function defaultUiSettings(): UiSettings {
     theme: 'dark',
     language: 'system',
     reducedMotion: 'system',
-    layout: { left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right } },
+    layout: { left: { ...DEFAULT_LAYOUT.left }, right: { ...DEFAULT_LAYOUT.right }, timeline: DEFAULT_LAYOUT.timeline },
     editor: defaultEditorPrefs(),
     optionalModules: {},
     devMode: false,
     onboardingCompleted: false,
     tourCompleted: false,
+    startInEditor: false,
     shortcuts: {},
     updates: defaultUpdatePrefs(),
     shader: null,
@@ -186,6 +195,7 @@ export const UiSettingsPatchSchema = z.strictObject({
     .strictObject({
       left: PanelStateSchema.optional(),
       right: PanelStateSchema.optional(),
+      timeline: TimelineHeightSchema.optional(),
     })
     .optional(),
   /** 编辑器偏好：给出的字段整体替换（groups、recent 也是整体替换） */
@@ -208,6 +218,7 @@ export const UiSettingsPatchSchema = z.strictObject({
   devMode: z.boolean().optional(),
   onboardingCompleted: z.boolean().optional(),
   tourCompleted: z.boolean().optional(),
+  startInEditor: z.boolean().optional(),
   /** 自定义快捷键：整张表替换 */
   shortcuts: ShortcutOverridesPatchSchema.optional(),
   /** 自动更新的设置：整体替换 */
@@ -400,12 +411,14 @@ export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSet
     layout: {
       left: patch.layout?.left ?? current.layout.left,
       right: patch.layout?.right ?? current.layout.right,
+      timeline: patch.layout?.timeline ?? current.layout.timeline,
     },
     editor: { ...current.editor, ...patch.editor },
     optionalModules: patch.optionalModules ?? current.optionalModules,
     devMode: patch.devMode ?? current.devMode,
     onboardingCompleted: patch.onboardingCompleted ?? current.onboardingCompleted,
     tourCompleted: patch.tourCompleted ?? current.tourCompleted,
+    startInEditor: patch.startInEditor ?? current.startInEditor,
     shortcuts: patch.shortcuts ?? current.shortcuts,
     updates: patch.updates ?? current.updates,
     // null 是有意义的值（不用光影），不能用 ??

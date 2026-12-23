@@ -76,6 +76,8 @@ export interface HandlerDeps {
   /** 测试开关：工程的打开、保存对话框不弹出，直接用这个路径（只在未打包时非空） */
   projectPathForTests: string | null;
   testHooks: boolean;
+  /** 启动时先显示“新建”页：没有要打开的文件 */
+  startPage(): boolean;
   /** 代码窗口与外部编辑器（2026-11 第二轮反馈） */
   codeWindow: CodeWindowService;
   externalEditor: ExternalEditorService;
@@ -99,7 +101,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, models, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, codeWindow, externalEditor }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, models, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -108,6 +110,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     userDataDir: app.getPath('userData'),
     systemLocale: app.getPreferredSystemLanguages()[0] ?? app.getLocale(),
     testHooks,
+    startPage: startPage(),
   }));
 
   handle(IPC.settings.get, () => settings.ui);

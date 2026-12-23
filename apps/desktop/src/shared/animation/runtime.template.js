@@ -726,7 +726,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       holder.matrixWorldNeedsUpdate = true;
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
   }
   /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
   async function modelDraw(def, surface, stage, tracks) {
@@ -897,6 +897,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       return { draws, commit, unit: def.size };
     }
     const draws = [];
+    const content = [];
     for (let i = 0; i < copies.length; i++) {
       const holder = new THREE.Object3D();
       holder.renderOrder = index;
@@ -932,6 +933,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         blendObject(text.object, def.blend);
         holder.add(text.object);
         setOpacity = (o) => text.setOpacity(o);
+        // 逐字时每个字各占一处；复制器只量第一份，和选框一致
+        if (copies[i].char !== undefined) content.push({ object: holder, offset: copies[i].offset });
+        else if (i === 0) content.push({ object: holder });
       } else if (def.type === 'image') {
         // 图片（第三轮）：没选图片时不画
         if (def.image) {
@@ -965,7 +969,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         },
       });
     }
-    return { draws, commit: () => undefined, unit: def.type === 'item' ? def.size : 1 };
+    return { draws, commit: () => undefined, unit: def.type === 'item' ? def.size : 1, content };
   }
 
   // ---- 路径动画（第三轮）：与 shared/animation/path.ts 规则相同（T-ANIM-28 核对）----
@@ -1181,6 +1185,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       copies,
       draws: built.draws,
       commit: built.commit,
+      content: built.content || [],
       light: def.type === 'light' ? lightOf(def, stage) : null,
       unit: built.unit,
       from: typeof def.from === 'number' ? def.from : 0,
@@ -1385,6 +1390,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const l = layers[byId.get(id)];
         if (l.def.look) stage.comp.setLook(lookAt(l, stage.comp));
       }
+    },
+    // 编辑器画选框用：文字、结构的大小要等字体和文件读进来才知道
+    *content() {
+      for (const l of layers) for (const p of l.content) yield { id: l.def.id, object: p.object, offset: p.offset };
     },
     dispose() {
       for (const d of disposables) d.dispose();
