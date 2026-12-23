@@ -61,6 +61,8 @@ import { FontRegistry, fontFamiliesIn } from './fonts';
 import { buildThumbScene } from './thumbnail';
 import { COMPOSITION_LIMITS, CompositionError, Compositor } from './compositor';
 import { SUPERSAMPLE } from './pipeline';
+import { patchVertexColorAlpha } from './vertex-color';
+import { waitForWebGL2 } from './webgl-ready';
 
 /** 宿主实现的回调，经 Comlink.proxy 传入（2.3） */
 export interface HostCallbacks {
@@ -68,6 +70,8 @@ export interface HostCallbacks {
   log(level: 'debug' | 'warn' | 'error', message: string): void;
   /** 接到独立的 OpenGL 渲染进程，给 WebGL2 画不了的光影包用。没有这个能力的宿主不提供；打不开时抛出原因 */
   openShaderPort?(): Promise<MessagePort>;
+  /** 第 revision 次光影设定第一次真正画出世界物体。revision 是到那时为止收到的 load() 与 setShader() 次数 */
+  onShaderDrawn?(revision: number): void;
 }
 
 export interface InitOptions {
@@ -238,6 +242,11 @@ export class Engine implements EngineApi {
   private readonly times: number[] = [];
   /** 正在等独立进程画光影的一帧。期间不能换模板、改尺寸或画别的 */
   private drawing: Promise<unknown> | null = null;
+  /** 收到过几次 load() / setShader()；在入口同步加一，和宿主发出的次数对得上 */
+  private shaderCalls = 0;
+  /** 已经生效的是第几次；reported 是已经告诉宿主画过的那一次 */
+  private shaderRevision = 0;
+  private shaderReported = 0;
   /** setup 期间预编译着色器时，编译失败记到这次装载的警告里 */
   private shaderWarn: ((message: string) => void) | null = null;
 
@@ -251,6 +260,7 @@ export class Engine implements EngineApi {
     );
     this.guard = new DeterminismGuard(opts.strictDeterminism === true);
     THREE.ColorManagement.enabled = true;
+    patchVertexColorAlpha();
 
     let canvas: OffscreenCanvas;
     if (this.mode === 'preview') {
@@ -260,6 +270,8 @@ export class Engine implements EngineApi {
       // 导出和杂务只渲染到离屏目标，默认帧缓冲用不到
       canvas = new OffscreenCanvas(1, 1);
     }
+    // GPU 进程正在重启时先等它回来；仍然没有就照常往下走，由 Three 报出原来的错误
+    if (!(await waitForWebGL2())) host.log('error', 'WebGL2 is not available');
     const renderer = new THREE.WebGLRenderer({
       canvas,
       alpha: true,
@@ -294,6 +306,7 @@ export class Engine implements EngineApi {
   }
 
   async load(req: LoadRequest): Promise<LoadResult> {
+    const revision = ++this.shaderCalls;
     const parsed = LoadRequestSchema.parse(req);
     this.requireInit();
     await this.idle();
@@ -306,11 +319,14 @@ export class Engine implements EngineApi {
     const params = cleanParams(parsed.manifest, parsed.params, locale);
     this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true, shader: parsed.shader };
     if (this.mode !== 'preview') this.pipeline!.setSize(parsed.output.width, parsed.output.height);
-    return this.setup();
+    const result = await this.setup();
+    this.shaderApplied(revision);
+    return result;
   }
 
   /** 桌面预览专用。已链接的包只更新场景设定，首次从关闭切到开启时可补发包数据。 */
   async setShader(settings: ShaderSettings, data?: ShaderPackData | null): Promise<ShaderIssue | undefined> {
+    const revision = ++this.shaderCalls;
     const next = shaderSettingsSchema.parse(settings);
     await this.idle();
     const loaded = this.loaded;
@@ -326,7 +342,20 @@ export class Engine implements EngineApi {
       loaded.shader.settings = next;
       this.pipeline!.world.update(next);
     }
+    this.shaderApplied(revision);
     return this.pipeline!.world.issue;
+  }
+
+  private shaderApplied(revision: number) {
+    this.shaderRevision = revision;
+    for (const message of this.pipeline!.world.warnings) this.host?.log('warn', `shader ${message}`);
+  }
+
+  /** 光影第一次画出东西后告诉宿主：看门狗在那之前要给足编译时间 */
+  private reportShader() {
+    if (!this.pipeline!.world.drawn || this.shaderReported === this.shaderRevision) return;
+    this.shaderReported = this.shaderRevision;
+    this.host?.onShaderDrawn?.(this.shaderRevision);
   }
 
   async setParams(params: ParamValues): Promise<LoadResult> {
@@ -365,6 +394,7 @@ export class Engine implements EngineApi {
     const pipeline = this.pipeline!;
     const options = this.passOptions(active, tc, q);
     const cached = pipeline.world.remoted ? await this.exclusive(() => pipeline.renderToCanvasAsync(options, key)) : pipeline.renderToCanvas(options, key);
+    if (!cached) this.reportShader();
     return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }), shaderIssue: pipeline.world.issue };
   }
 
@@ -377,6 +407,7 @@ export class Engine implements EngineApi {
     const active = this.requireActive();
     const t = frameTime(index, this.loaded!.output.fps, active.duration);
     const pixels = await this.pixels(this.passOptions(active, t, q), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    this.reportShader();
     return pixels.buffer;
   }
 

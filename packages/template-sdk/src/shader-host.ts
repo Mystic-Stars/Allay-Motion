@@ -16,7 +16,8 @@ export const geometrySchema = z.strictObject({
   index: z.custom<Uint32Array | Uint16Array>((v) => v instanceof Uint32Array || v instanceof Uint16Array).optional(),
   indexVersion: z.int(),
   groups: z.array(z.strictObject({ start: z.number(), count: z.number(), materialIndex: z.int().optional() })).max(65536),
-  faceShade: z.boolean(),
+  /** 每个顶点的颜色里已经乘进去的面明暗 */
+  faceShade: floats.optional(),
   /** 引擎靠 BoxGeometry 的边长判断一格多大 */
   box: numbers(3).optional(),
   /** 结构里每个方块的编号和中心 */
