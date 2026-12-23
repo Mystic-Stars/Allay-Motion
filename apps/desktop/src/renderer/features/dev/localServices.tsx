@@ -1,4 +1,4 @@
-// 本地服务在界面上的状态：设置“开发”页列出全部；状态栏在外部客户端能读写当前动画时一直显示，旁边就能撤销。
+// 本地服务在界面上的状态：设置“AI 与外部连接”页列出全部；状态栏在外部客户端能读写当前动画时一直显示，旁边就能撤销。
 // 主程序不认识具体的服务，文字都来自服务自带的双语说明。
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { PlugsConnected } from '@phosphor-icons/react';
