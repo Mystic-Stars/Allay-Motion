@@ -265,6 +265,17 @@
       "high": "High",
       "ultra": "Ultra"
     },
+    "render": "Rendering",
+    "renderModes": {
+      "realtime": "Real-time",
+      "high": "High quality"
+    },
+    "renderHints": {
+      "realtime": "Same as the preview.",
+      "high": "Draws each frame dozens of times for less noise and steadier lighting. Takes much longer."
+    },
+    "duration": "about {{time}}",
+    "durationChecking": "estimating time…",
     "shutter": "Shutter angle",
     "shutterHint": "Length of the motion blur: 180° is the usual film look, 0° is none, 360° is longest.",
     "key": "Background",
@@ -1732,6 +1743,7 @@
       "draw": "The shader failed to render. Adjust its settings or turn shaders off before exporting.",
       "timeout": "Reading shader options timed out. Rescan to try again.",
       "options": "Could not read shader options.",
+      "native": "This pack needs OpenGL 4.6, which this computer's graphics card, driver or system does not support. Update the graphics driver and try again, or choose another pack.",
       "details": "Technical details"
     },
     "reasons": {
@@ -1763,6 +1775,7 @@
       "failed": "Couldn't read the shader pack list. Try Rescan.",
       "empty": "No shader packs found",
       "emptyHint": "Put a shader pack (.zip or folder) in the shaderpacks folder of your game directory, then select Rescan.",
+      "trust": "Shader packs run code directly in your graphics driver. Only install packs from sources you trust.",
       "hint": "Read from the shaderpacks folders of your game directories. Both .zip files and folders work.",
       "unsupported": "Not supported yet: {{reason}}",
       "missing": "This shader pack isn't on this computer, so the project is shown without shaders. Put it back in the shaderpacks folder and select Rescan."

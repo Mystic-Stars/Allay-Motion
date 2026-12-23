@@ -237,6 +237,28 @@ test('T-ENG-SHADER-8 光影自己的天空：缺省透明，打开后填满空�
   expect(r.same).toBe(true);
 });
 
+test('T-ENG-SHADER-11 透明导出留下越出轮廓的光、不带天空；高质量噪点更小，重复和乱序渲染一致', async () => {
+  const result = await call('shaderExport');
+  for (const frame of [result.realtime, result.high]) {
+    // 光的颜色照包写的（红最亮、没有蓝），alpha 是最亮的通道
+    expect(frame.glow[0]).toBe(255);
+    expect(frame.glow[2]).toBeLessThan(10);
+    // 叠在黑底上等于包画的 (0.3, 0.15, 0)，容许 0.004（线性）的下限带来的差
+    const [red, green] = [0, 1].map((i) => frame.glow[i]! * frame.glow[3]! / 255);
+    expect(Math.abs(red! - 76)).toBeLessThan(5);
+    expect(Math.abs(green! - 38)).toBeLessThan(5);
+    expect(frame.empty).toEqual([0, 0, 0, 0]);
+    expect(frame.solid[3]).toBe(255);
+  }
+  expect(Math.abs(result.high.glow[3]! - result.realtime.glow[3]!)).toBeLessThanOrEqual(2);
+  // 预览和导出是同一份画面
+  expect(result.preview.glow[3]).toBe(result.realtime.glow[3]);
+  expect(result.preview.empty).toEqual([0, 0, 0, 0]);
+  expect(result.noise[0]).toBeGreaterThan(5);
+  expect(result.noise[1]!).toBeLessThan(result.noise[0]! / 2);
+  expect(result.again).toEqual(result.first);
+  expect(new Set(result.first).size).toBe(4);
+});
 test('T-ENG-SHADER-1 多通道、分层、直通 alpha、区间、预览导出、乱序子帧、切换和失败回退', async () => {
   const result = await call('shaderPasses', process.env.ALLAY_SHADER_BENCH === '1');
   console.log(JSON.stringify(result));

@@ -9,6 +9,7 @@
     "./frames": "./src/frames.ts",
     "./path-trace": "./src/path-trace/tracer.ts",
     "./assets/*": "./assets/*",
+    "./shaders": "./src/shaders/index.ts",
     "./webgl-ready": "./src/webgl-ready.ts"
   },
   "scripts": {

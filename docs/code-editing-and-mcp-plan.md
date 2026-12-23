@@ -172,8 +172,8 @@ export interface EditorHost {
 - **功能**：JS 高亮；行内诊断——打字时 300 ms 防抖做静态检查（`engine.lint`：语法、import、H12 的确定性规则），保存后热重载回来的结构化诊断（H5，带行列）；保存即热重载（`templates.write` 写盘，不算应用自己的写入，监视服务照常发现、走 H9 的管线）；`ctx.` 成员链的补全与悬停、`ctx.ease.` 的缓动名、字符串里的方块 ID 补全（H8 的 `template-api.json`）；内置模板只读，“复制为我的模板”后编辑；外部改过（内容版本对不上）时不覆盖，提示“重新读取”。
 - **宿主接口新增**（`packages/host-api`，只加不改）：`templates.read` / `write` 从“未实现”改为已实现（主进程新 IPC `templates.readSource` / `writeSource`，版本是文件夹的内容哈希）；`templates.current` / `onCurrentChange`；`engine.lint`；`commands.dispatch`；`ui.registerCodeView`、`ui.t`、`ui.onLocaleChange`。
 - **拆除**：删掉 `packages/optional/code-editor`、刷新 lockfile。主程序没有提到它的地方；动画的代码视图退回普通文本框，模板代码仍可用外部编辑器改（P0）。`pnpm check:removable` 验证。
-- **默认开关**：可选模块随开发模式启用（`effectiveModuleSwitches`：开发模式关着时全关；开着时除非设置里单独关掉都开）。主程序仍不认识具体的模块。
-- **没做的**（P2）：行内小部件（数字拖动、颜色块）、格式化。中文输入法下的组合输入没有实测（2.2 的风险）。
+- **默认开关**：可选模块随开发模式启用（`effectiveModuleSwitches`：开发模式关着时全关；开着时除非设置里单独关掉都开）。主程序仍不认识具体的模块。例外：动画的代码面板不看开发模式，只借用模块的代码视图（2026-12-23，`docs/animation-editor.md` 6.11）。
+- **没做的**（P2）：行内小部件（数字拖动、颜色块）、格式化。中文输入法的组合输入用浏览器的组字接口测过（T-ANIM-99），真实输入法没有实测。
 
 ## 10. MCP 本地连接（2026-12-14）
 

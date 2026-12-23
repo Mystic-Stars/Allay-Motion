@@ -112,12 +112,16 @@ describe('T-ENG-SHADER-2 预处理', () => {
     expect(code(preprocess({ 'p.vsh': src }, 'p.vsh', {}, 11904))).toBe('int a = 2;\nint os = 1;\nint q = 1;');
   });
 
-  it('条件不配对、#error 给出诊断', () => {
-    expect(errorCode(() => preprocess({ 'p.fsh': '#if 1\nint a;' }, 'p.fsh', {}, 12001))).toBe('unbalanced');
-    expect(errorCode(() => preprocess({ 'p.fsh': '#endif' }, 'p.fsh', {}, 12001))).toBe('unbalanced');
-    expect(errorCode(() => preprocess({ 'p.fsh': '#if 1\n#else\n#else\n#endif' }, 'p.fsh', {}, 12001))).toBe('unbalanced');
-    // include 进来的文件不能替外层闭合条件
-    expect(errorCode(() => preprocess({ 'p.fsh': '#if 1\n#include "e.glsl"', 'e.glsl': '#endif' }, 'p.fsh', {}, 12001))).toBe('unbalanced');
+  it('条件不配对、表达式写坏照加载器放过；#error 给出诊断', () => {
+    const run = (files: Record<string, string>) => code(preprocess(files, 'p.fsh', {}, 12001));
+    expect(run({ 'p.fsh': '#if 1\nint a;' })).toBe('int a;');
+    expect(run({ 'p.fsh': '#endif\nint a;\n#else' })).toBe('int a;');
+    // include 是文本拼接，可以替外层闭合条件
+    expect(run({ 'p.fsh': '#if 0\n#include "e.glsl"\nint b;', 'e.glsl': '#endif' })).toBe('');
+    expect(run({ 'p.fsh': '#if 1\n#include "e.glsl"\nint b;', 'e.glsl': 'int a;\n#else' })).toBe('int a;');
+    // 空宏和少写的括号按 0 继续
+    expect(run({ 'p.fsh': '#define EMPTY\n#if EMPTY == 1\nint a;\n#else\nint b;\n#endif' })).toBe('int b;');
+    expect(run({ 'p.fsh': '#if (1 == 2\nint a;\n#endif\nint b;' })).toBe('int b;');
     expect(errorCode(() => preprocess({ 'p.fsh': '#error unsupported setting' }, 'p.fsh', {}, 12001))).toBe('error-directive');
   });
 
