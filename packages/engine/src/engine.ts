@@ -8,6 +8,8 @@ import {
   type PaintHits,
   type PaintPick,
   PaintPickSchema,
+  type PaintAt,
+  PaintAtSchema,
   type PaintSource,
   type TextureSwaps,
   FrameQualitySchema,
@@ -67,7 +69,7 @@ import { createItemHandle } from './items';
 import { FramePipeline } from './pipeline';
 import { SceneControls } from './shaders/scene';
 import { createRng } from './random';
-import { EngineResources, textureAnimation } from './resources';
+import { dressed, EngineResources, textureAnimation } from './resources';
 import { createSprite } from './sprite';
 import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
@@ -117,7 +119,7 @@ export interface EngineApi {
   /** 模板标出的内容各有多大（TemplateInstance.content）；没装载、模板没提供时是空的 */
   contentBounds(): ContentBounds;
   /** 在画面上画贴图（paint.ts，docs/model-editor.md 1）；预览专用。这个图层现在用的贴图，没有能画的时是空的 */
-  paintSource(layer: string): PaintSource;
+  paintSource(layer: string, at?: PaintAt): Promise<PaintSource>;
   /** 临时换上编辑中的贴图；null 换回原来的 */
   setPaint(paint: LivePaint | null): Promise<void>;
   /** 画面上的点落在贴图的哪些像素上 */
@@ -394,8 +396,15 @@ export class Engine implements EngineApi {
     return active ? [active.scene, ...(active.compositor?.surfaces().map((s) => s.scene) ?? [])] : [];
   }
 
-  paintSource(layer: string): PaintSource {
-    return this.paint.source(this.paintScenes(), layer);
+  async paintSource(layer: string, at?: PaintAt): Promise<PaintSource> {
+    if (!at) return this.paint.source(this.paintScenes(), layer);
+    const { t, point } = PaintAtSchema.parse(at);
+    if (this.drawing) await this.idle();
+    const active = this.active;
+    if (!active) return [];
+    const tc = Math.min(active.duration, Math.max(0, t));
+    this.guard.run(() => active.instance.update(tc));
+    return this.paint.source(this.paintScenes(), layer, { root: active.scene, camera: active.camera(), surfaces: active.compositor?.surfaces() ?? [], point });
   }
 
   async setPaint(paint: LivePaint | null): Promise<void> {
@@ -710,27 +719,32 @@ export class Engine implements EngineApi {
         buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
         structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],
         model: ((id: string, opts?: { optional?: boolean }) => createModelHandle(resources, id, opts?.optional === true, warn, (t) => owned.push(t))) as SetupContext['resources']['model'],
-        player: ((skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => createPlayerHandle(
-            resources,
+        player: (async (skin: PlayerSkin, opts?: PlayerOptions & { optional?: boolean }) => {
+          const { own, of } = dressed(resources, opts?.textures);
+          return createPlayerHandle(
+            own,
             skin,
             opts,
             warn,
-            (item, hand) => createHeldItemObject(resources, item, hand, warn),
-            (item, t) => createHeadItemObject(resources, item, t, warn),
-          )) as SetupContext['resources']['player'],
-        entity: ((id: string, opts?: EntityOptions) =>
-          createEntityHandle(
-            resources,
+            (item, hand) => createHeldItemObject(of(item), item, hand, warn),
+            (item, t) => createHeadItemObject(of(item), item, t, warn),
+          );
+        }) as SetupContext['resources']['player'],
+        entity: (async (id: string, opts?: EntityOptions) => {
+          const { own, of } = dressed(resources, opts?.textures);
+          return createEntityHandle(
+            own,
             id,
             opts,
             warn,
             async (state) => {
-              const baked = await resources.blockModel(state);
-              return baked ? bakedBlockObject(resources, baked, warn) : null;
+              const baked = await own.blockModel(state);
+              return baked ? bakedBlockObject(own, baked, warn) : null;
             },
-            (item, hand) => createHeldItemObject(resources, item, hand, warn),
-            (item, t) => createHeadItemObject(resources, item, t, warn),
-          )) as SetupContext['resources']['entity'],
+            (item, hand) => createHeldItemObject(of(item), item, hand, warn),
+            (item, t) => createHeadItemObject(of(item), item, t, warn),
+          );
+        }) as SetupContext['resources']['entity'],
       },
       text: {
         create: (opts) => fonts.create(opts, warn, owned, { pixelScale: loaded.stage.pixelScale, seed, tickers }),

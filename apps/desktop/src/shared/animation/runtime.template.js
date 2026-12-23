@@ -128,13 +128,6 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     return pivot;
   }
 
-  /** 手里的东西带上图层自己的纹理 */
-  function heldItems(def) {
-    if (!def.items || !def.textures) return def.items;
-    const dress = (item) => (item ? { ...(typeof item === 'string' ? { id: item } : item), textures: def.textures } : undefined);
-    return { mainHand: dress(def.items.mainHand), offHand: dress(def.items.offHand) };
-  }
-
   /** 把对象里的材质换成自己的副本并打开透明，按图层单独改不透明度（不碰引擎缓存里的共享材质） */
   function ownMaterials(object) {
     const mats = [];
@@ -722,7 +715,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, surface, stage, tracks) {
-    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage }) : null;
+    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures }) : null;
     if (!handle) {
       if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
@@ -732,7 +725,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
-    holder.add(mesh.object);
+    holder.add(paintable(def, mesh.object));
     (surface || stage).scene.add(holder);
     const present = presenter(def, surface, stage, tracks, holder);
     const apply = (visible, opacity, m, _draw, t) => {
@@ -816,7 +809,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
       }
     }
-    const opts = { armor: def.armor, items: heldItems(def), ...(bendTracks.length > 0 ? { bend: true } : {}) };
+    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(bendTracks.length > 0 ? { bend: true } : {}) };
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();

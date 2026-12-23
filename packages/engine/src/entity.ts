@@ -5,6 +5,7 @@ import type { ItemModelPart } from '@allay/assets';
 import type { EntityHandle, EntityOptions, EntityPose } from '@allay/template-sdk';
 import { registerLit } from './lighting';
 import * as THREE from 'three';
+import { markPaintable } from './paint';
 import { boxesGeometry, buildBoxModel } from './box-model';
 import type { GlintClock } from './glint';
 import { addLimbBends, setHandGrip } from './limb-bend';
@@ -135,6 +136,8 @@ export function createEntityModel(
     variant?: string;
     color?: string;
     layers?: readonly { layer: ModelLayer; texture: THREE.Texture }[];
+    /** 本体的贴图 ID：编辑器能在它上面画 */
+    paint?: string;
     /** 模型像素 → 外面的坐标，代替 def.space 的放法（物品里的头颅按物品定义的 transformation 放） */
     matrix?: THREE.Matrix4;
     /** 光（不写是世界里的光 LEVEL_LIGHTS） */
@@ -147,6 +150,7 @@ export function createEntityModel(
 ): EntityModel {
   const lights = opts.lights ?? LEVEL_LIGHTS;
   const material = createEntityMaterial(texture);
+  if (opts.paint !== undefined) markPaintable(material, opts.paint);
   setEntityLights(material, lights[0], lights[1]);
   const built = buildBoxModel(def.variantParts?.[opts.variant ?? ''] ?? def.parts, def.texSize, material);
   const materials: THREE.Material[] = [material];
@@ -164,6 +168,9 @@ export function createEntityModel(
       tex.needsUpdate = true;
     }
     const m = layerMaterial(layer, tex, opts.color);
+    const id = layerTexture(layer, opts.variant ?? '');
+    // 滚动的层是贴图的副本，画上去对不准
+    if (opts.paint !== undefined && id !== null && !layer.scroll) markPaintable(m, id);
     if (layer.scroll) scrolled.push({ scroll: layer.scroll, texture: tex, material: m });
     if (m instanceof THREE.ShaderMaterial) setEntityLights(m, lights[0], lights[1]);
     materials.push(m);
@@ -340,6 +347,7 @@ export async function createEntityHandle(
   const candidates = [babyDef, adult, olderModelDef(adult)].filter((d) => d !== null);
   let def = candidates[0]!;
   let texture: THREE.Texture | null = null;
+  let paint: string | undefined;
   if (id === 'minecraft:player_head' && opts?.skin !== undefined)
     // 玩家头带皮肤时用皮肤（规则同 player()：皮肤库里没有了的退回默认皮肤）
     texture = (await loadSkin(resources, opts.skin, undefined, optional, warn))?.texture ?? null;
@@ -347,13 +355,15 @@ export async function createEntityHandle(
     for (const d of candidates) {
       texture = await resources.texture(d.variants[variant]!, warn, true);
       if (!texture) continue;
+      paint = d.variants[variant]!;
       // 名字没变、布局是旧的（蝙蝠）：同一张贴图换旧模型
       const mark = d.older?.opaqueAt;
       def = (mark && opaqueAt(texture, mark) ? olderModelDef(d) : null) ?? d;
       break;
     }
     // 都没有：按本来该用的那一张报缺失、画占位贴图
-    texture ??= await resources.texture(def.variants[variant]!, warn, optional);
+    paint ??= def.variants[variant]!;
+    texture ??= await resources.texture(paint, warn, optional);
   }
   if (!texture) return null;
   // 各层的贴图：取不到的那一层不画（本体照样有），记一条警告
@@ -385,6 +395,7 @@ export async function createEntityHandle(
   const model = createEntityModel(def, texture, {
     baby: opts?.baby === true && def !== babyDef,
     variant,
+    ...(paint === undefined ? {} : { paint }),
     ...(opts?.color ? { color: opts.color } : {}),
     layers,
     ...(controlDefaults ? { controlDefaults } : {}),

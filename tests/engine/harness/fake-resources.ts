@@ -197,8 +197,23 @@ async function fakeItemModel(id: string): Promise<ResourcePayload | null> {
   return data ? { kind: 'item-model', data } : null;
 }
 
+// 72 种方块各一张贴图：超过 64 张，引擎会拼成图集
+const MANY = Array.from({ length: 72 }, (_, i) => `many_${i}`);
+for (const name of MANY) {
+  STRUCTURE_FILES[`assets/test/blockstates/${name}.json`] = { variants: { '': { model: `test:block/${name}` } } };
+  STRUCTURE_FILES[`assets/test/models/block/${name}.json`] = cubeModel(`test:block/${name}`);
+}
+/** minecraft:test/many：9 × 8 的一面墙，每格一种方块，从左下角往右、往上数 */
+async function manyStructure(id: string): Promise<ResourcePayload> {
+  const palette = ['minecraft:air', ...MANY.map((n) => `test:${n}`)];
+  const baked = await bakeBlockStates(palette, readStructureJson);
+  const data = { formatVersion: 1, id, format: 'nbt', name: 'many', size: [9, 8, 1], palette, blocks: Uint16Array.from(MANY, (_, i) => i + 1), dataVersion: null, stats: { solid: 72, distinctStates: 72 }, warnings: [] };
+  return { kind: 'structure', data, baked: baked.blocks, warnings: baked.warnings };
+}
+
 /** minecraft:test/row：沿 x 排的 4 格：cube_a、cube_b、half、cube_a（y = 0、z = 0） */
 async function fakeStructure(id: string): Promise<ResourcePayload | null> {
+  if (id === 'minecraft:test/many') return manyStructure(id);
   if (id !== 'minecraft:test/row') return null;
   const palette = ['minecraft:air', 'test:cube_a', 'test:cube_b', 'test:half'];
   const baked = await bakeBlockStates(palette, readStructureJson);
