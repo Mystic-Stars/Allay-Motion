@@ -30,6 +30,8 @@ import { currentAnimation, editDoc, replaceDoc } from './source';
 import { editTime } from './composition';
 import { TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
 import { useAnimationUi } from './uiState';
+import { PaintOverlay } from './PaintOverlay';
+import { usePaintSession } from './paintSession';
 
 const SNAP_PX = 6;
 const HANDLE = 8;
@@ -43,7 +45,7 @@ interface Box {
 }
 
 /** 预览画框（preview-frame）在这一层里的位置：跟着窗口大小、缩放、滚动变 */
-function useFrameBox(host: React.RefObject<HTMLDivElement | null>): Box | null {
+export function useFrameBox(host: React.RefObject<HTMLDivElement | null>): Box | null {
   const [box, setBox] = useState<Box | null>(null);
   useEffect(() => {
     const el = host.current;
@@ -74,7 +76,13 @@ function useFrameBox(host: React.RefObject<HTMLDivElement | null>): Box | null {
   return box;
 }
 
+/** 画皮肤时换成画笔那一层，选框和手柄都收起来 */
 export function StageOverlay() {
+  const painting = usePaintSession((s) => s.session !== null);
+  return painting ? <PaintOverlay /> : <SelectOverlay />;
+}
+
+function SelectOverlay() {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const box = useFrameBox(hostRef);
@@ -113,7 +121,7 @@ export function StageOverlay() {
   const startDrag = (e: ReactPointerEvent, kind: 'move' | 'scale' | 'rotate', id: string) => {
     const cur = currentAnimation();
     const f = frameOf(id);
-    if (!cur || !f || cur.doc.layers[f.index]?.type === 'adjust') return;
+    if (!cur || !f || ['adjust', 'bone'].includes(cur.doc.layers[f.index]?.type ?? '')) return;
     const base = cur.doc;
     const aim = base.camera.type === 'perspective' && base.camera.motion?.target;
     const tracked = aim && (aim === id || descendants(base, id).includes(aim));
@@ -268,7 +276,7 @@ export function StageOverlay() {
     const dir = ARROWS[e.key];
     if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
     const cur = currentAnimation();
-    const roots = cur && selectedRoots(cur.doc, selected).filter((l) => l.type !== 'adjust' && frameOf(l.id));
+    const roots = cur && selectedRoots(cur.doc, selected).filter((l) => l.type !== 'adjust' && l.type !== 'bone' && frameOf(l.id));
     // 什么都没选：交给全局快捷键（左右是逐帧走）
     if (!cur || !roots?.length) return;
     e.preventDefault();
@@ -590,7 +598,7 @@ export function StageOverlay() {
   const menuTarget = (e: ReactMouseEvent): MenuTarget | null => {
     const p = toStage(e.clientX, e.clientY);
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
-    return hit ? { kind: 'layer', layer: hit } : null;
+    return hit ? { kind: 'layer', layer: hit } : { kind: 'stage' };
   };
   return <><TimelineContextMenu resolve={menuTarget}>{overlay}</TimelineContextMenu>{cameraPath && <CameraPath doc={resolved} time={time} height={stageH} />}</>;
 }

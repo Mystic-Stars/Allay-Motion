@@ -4,6 +4,7 @@ import { compositionPath } from '../../../shared/animation/composition-time';
 import { editTime, editDuration } from './composition';
 import i18next from 'i18next';
 import { z } from 'zod';
+import { SkinValueSchema, USER_TEXTURE_RE } from '@allay/template-sdk';
 import { duplicateLayers, groupLayers, moveLayer, moveLayerRelative, renameLayer, setLayerFlags, setLayerInterval, setParent, ungroup } from '../../../shared/animation/layers';
 import { recordingContext } from './commands-edit';
 import { toLocalTime } from '../../../shared/animation/composition-time';
@@ -15,7 +16,10 @@ import { easeEval } from './easeEval';
 import { MAX_ANIMATION_DURATION, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
+import { resolveDoc } from '../../../shared/animation/resolve';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
+import { ModelIdSchema } from '../../../shared/models';
+import { newModel, startPaint, texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 const LayerId = z.string().regex(LAYER_ID_RE);
@@ -184,6 +188,119 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ layer: LayerId, hidden: z.boolean().optional(), solo: z.boolean().optional(), locked: z.boolean().optional() }),
     output: z.boolean(),
     run: ({ layer, ...flags }) => apply((doc) => setLayerFlags(doc, layer, flags)),
+  }),
+  defineCommand({
+    id: 'animEditSkin',
+    titleKey: 'anim.commands.editSkin',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const { layer } = useAnimationUi.getState();
+      return currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'player' && !l.locked) === true;
+    },
+    // 不写图层时是选中的那个（命令面板）；右键菜单会先选中点到的图层
+    input: z.strictObject({ layer: LayerId }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const layer = input?.layer ?? useAnimationUi.getState().layer;
+      return layer ? startPaint(layer, 'skin') : false;
+    },
+  }),
+  defineCommand({
+    id: 'animSetSkin',
+    titleKey: 'anim.commands.setSkin',
+    effect: 'write',
+    undoLabelKey: 'anim.history.skin',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layers: LayerIds, skin: SkinValueSchema }),
+    output: z.boolean(),
+    run: ({ layers, skin }) =>
+      apply((doc) => {
+        const next = structuredClone(doc);
+        for (const l of next.layers) if (l.type === 'player' && layers.includes(l.id)) l.skin = skin;
+        return next;
+      }),
+  }),
+  defineCommand({
+    id: 'animEditTextures',
+    titleKey: 'anim.commands.editTextures',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const cur = currentAnimation();
+      const { layer } = useAnimationUi.getState();
+      return cur !== null && resolveDoc(cur.doc).layers.some((l) => l.id === layer && !l.locked && texturedContent(l) !== null);
+    },
+    input: z.strictObject({ layer: LayerId }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const layer = input?.layer ?? useAnimationUi.getState().layer;
+      return layer ? startPaint(layer, 'textures') : false;
+    },
+  }),
+  defineCommand({
+    id: 'animSetTextures',
+    titleKey: 'anim.commands.setTextures',
+    effect: 'write',
+    undoLabelKey: 'anim.history.textures',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 写到的几张换掉，没写到的不动；textures 是 null 时全部换回原来的
+    input: z.strictObject({ layers: LayerIds, textures: z.record(z.string().min(1).max(256), z.string().regex(USER_TEXTURE_RE)).nullable() }),
+    output: z.boolean(),
+    run: ({ layers, textures }) =>
+      apply((doc) => {
+        const next = structuredClone(doc);
+        for (const l of next.layers) {
+          if (!layers.includes(l.id) || (l.type !== 'block' && l.type !== 'item' && l.type !== 'player' && l.type !== 'entity')) continue;
+          if (textures) l.textures = { ...l.textures, ...textures };
+          else delete l.textures;
+        }
+        return next;
+      }),
+  }),
+  defineCommand({
+    id: 'animNewModel',
+    titleKey: 'anim.commands.newModel',
+    category: 'edit',
+    effect: 'write',
+    undoLabelKey: 'anim.history.newModel',
+    enabled: isAnimationActive,
+    output: z.boolean(),
+    run: () => newModel(),
+  }),
+  defineCommand({
+    id: 'animEditModel',
+    titleKey: 'anim.commands.editModel',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const { layer } = useAnimationUi.getState();
+      return currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'model' && l.model !== '' && !l.locked) === true;
+    },
+    input: z.strictObject({ layer: LayerId }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const layer = input?.layer ?? useAnimationUi.getState().layer;
+      return layer ? startPaint(layer, 'model') : false;
+    },
+  }),
+  defineCommand({
+    id: 'animSetModel',
+    titleKey: 'anim.commands.setModel',
+    effect: 'write',
+    undoLabelKey: 'anim.history.model',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layers: LayerIds, model: ModelIdSchema }),
+    output: z.boolean(),
+    run: ({ layers, model }) =>
+      apply((doc) => {
+        const next = structuredClone(doc);
+        for (const l of next.layers) if (layers.includes(l.id) && l.type === 'model') l.model = model;
+        return next;
+      }),
   }),
   defineCommand({
     id: 'animRenameLayer',
