@@ -114,10 +114,8 @@
     "background": "Background",
     "backgrounds": {
       "checker": "Checkerboard",
-      "sample": "Sample footage",
       "solid": "Solid color"
     },
-    "sampleUnavailable": "Sample footage isn’t available yet: the two built-in sample pictures are still missing. Use the checkerboard or a solid color for now.",
     "solidColor": "Background color",
     "guides": "Safe-area guides",
     "zoom": "Zoom",
@@ -1104,7 +1102,7 @@
     },
     "duration": {
       "title": "Set duration of “{{name}}”",
-      "body": "Enter {{min}}–{{max}} seconds; it snaps to the nearest frame.",
+      "body": "Enter {{size}} seconds; it snaps to the nearest frame.",
       "seconds": "Duration (seconds)",
       "preview": "{{seconds}} s, {{frames}} frames",
       "invalid": "Enter a number",
