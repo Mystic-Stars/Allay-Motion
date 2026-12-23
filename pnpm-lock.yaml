@@ -418,9 +418,18 @@ importers:
       '@allay/template-sdk':
         specifier: workspace:*
         version: link:../template-sdk
+      oidn-webgpu:
+        specifier: 0.7.1
+        version: 0.7.1
       three:
         specifier: 0.187.0
         version: 0.187.0
+      three-gpu-pathtracer:
+        specifier: 0.0.31
+        version: 0.0.31(react@19.3.1)(three-mesh-bvh@0.10.1(three@0.187.0))(three@0.187.0)
+      three-mesh-bvh:
+        specifier: 0.10.1
+        version: 0.10.1(three@0.187.0)
     devDependencies:
       '@types/three':
         specifier: 0.187.0
@@ -4955,6 +4964,9 @@ packages:
     resolution: {integrity: sha512-ktTSACRJ5WdpfjHjFT2EWJQQPacGv1cPCDfEbdmpAHOxdFiYqPe4lfnXGA3D8Dg9/0kHPYSvyRlgujIOVlTdvQ==}
     engines: {node: '>=14.18.0'}
 
+  '@petamoriken/float16@3.9.3':
+    resolution: {integrity: sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==}
+
   '@phosphor-icons/react@2.1.10':
     resolution: {integrity: sha512-vt8Tvq8GLjheAZZYa+YG/pW7HDbov8El/MANW8pOAz4eGxrwhnbfrQZq0Cp4q8zBEu8NIhHdnr+r8thnfRSNYA==}
     engines: {node: '>=10'}
@@ -6834,6 +6846,9 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
+  oidn-webgpu@0.7.1:
+    resolution: {integrity: sha512-s6dmP4Ejklk/A3qnh7iIJIMSAa65YVZumb/jRZWSr8sF9vxGfPQTnwualoPbvfgpKw3zF2mWBW8R9crzYnYsWA==}
+
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
 
@@ -7339,6 +7354,24 @@ packages:
   temp@0.9.4:
     resolution: {integrity: sha512-yYrrsWnrXMcdsnu/7YMYAofM1ktpL5By7vZhf15CrXijWWrEYZks5AXBudalfSWJLlnen/QUJUB5aoB0kqZUGA==}
     engines: {node: '>=6.0.0'}
+
+  three-gpu-pathtracer@0.0.31:
+    resolution: {integrity: sha512-zYc6oaTd967fNE0zIW8F4+nFcsuW5yLaFivYsohU/hvDehMgXSdAnZJ44kQ5nvWJ1ZwcL05ooHsi/xJq/CV0NQ==}
+    peerDependencies:
+      '@react-three/fiber': ^9.0.0
+      react: ^19.0.0
+      three: '>=0.187.0'
+      three-mesh-bvh: '>=0.10.1'
+    peerDependenciesMeta:
+      '@react-three/fiber':
+        optional: true
+      react:
+        optional: true
+
+  three-mesh-bvh@0.10.1:
+    resolution: {integrity: sha512-iFaMOwSfUV34x6t5b5rxjfQ/uiobViRUh2xEZhFsNjsFB20mYeNfSSkLgSibysLuxMA0yPXhSrXiTvZNBjKRIw==}
+    peerDependencies:
+      three: '>= 0.159.0'
 
   three@0.187.0:
     resolution: {integrity: sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==}
@@ -8432,6 +8465,8 @@ snapshots:
       '@peculiar/utils': 2.0.3
       tslib: 2.9.1
       webcrypto-core: 1.9.2
+
+  '@petamoriken/float16@3.9.3': {}
 
   '@phosphor-icons/react@2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -10269,6 +10304,10 @@ snapshots:
 
   obug@3.0.0: {}
 
+  oidn-webgpu@0.7.1:
+    dependencies:
+      '@petamoriken/float16': 3.9.3
+
   once@1.4.0:
     dependencies:
       wrappy: 1.0.2
@@ -10786,6 +10825,17 @@ snapshots:
     dependencies:
       mkdirp: 0.5.6
       rimraf: 2.6.3
+
+  three-gpu-pathtracer@0.0.31(react@19.3.1)(three-mesh-bvh@0.10.1(three@0.187.0))(three@0.187.0):
+    dependencies:
+      three: 0.187.0
+      three-mesh-bvh: 0.10.1(three@0.187.0)
+    optionalDependencies:
+      react: 19.3.1
+
+  three-mesh-bvh@0.10.1(three@0.187.0):
+    dependencies:
+      three: 0.187.0
 
   three@0.187.0: {}
 
