@@ -6,7 +6,7 @@ import { ICON } from '@allay/ui/lib/icons';
 import { CaretLeft, CaretRight, Diamond } from '@phosphor-icons/react';
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { cameraKeyAt, moveCameraKey, removeCameraKey, setCameraPose } from '../../../shared/animation/camera-edit';
+import { cameraKeyAt, moveCameraKey, setCameraFollow, setCameraTarget, removeCameraKey, setCameraPose } from '../../../shared/animation/camera-edit';
 import { cameraPoseAt } from '../../../shared/animation/camera-math';
 import { KEY_EPSILON } from '../../../shared/animation/edit';
 import { docDuration } from '../../../shared/animation/resolve';
@@ -18,6 +18,7 @@ import { layerTree } from '../../../shared/animation/layers';
 import { currentAnimation } from './source';
 import { cameraInspector, useAnimationUi } from './uiState';
 import { Group, Row } from './InspectorFields';
+import { easeEval } from './easeEval';
 import { TimeField, useTimeUnits } from './TimeField';
 
 const save = (camera: AnimationDoc['camera']) => trigger('animUpdateDoc', { camera });
@@ -130,7 +131,7 @@ function MotionFields({ doc, camera, motion }: { doc: AnimationDoc; camera: Pers
           options={CAMERA_CURVES.map((value) => ({ value, label: t(`anim.lens.${value}`) }))} onChange={(v) => update({ curve: v as CameraMotion['curve'] })} />
       </Row>
       <Row label={t('anim.lens.target')}>
-        <Select value={motion.target ?? '_'} onValueChange={(v) => update({ target: v === '_' ? undefined : String(v) })}>
+        <Select value={motion.target ?? '_'} onValueChange={(v) => save(setCameraTarget(doc, v === '_' ? undefined : String(v), easeEval) ?? camera)}>
           <SelectTrigger className="w-full" aria-label={t('anim.lens.target')} data-testid="anim-camera-target">
             <SelectValue>{(v: unknown) => targets.find((item) => item.id === v)?.label ?? t('anim.lens.none')}</SelectValue>
           </SelectTrigger>
@@ -144,6 +145,22 @@ function MotionFields({ doc, camera, motion }: { doc: AnimationDoc; camera: Pers
           </SelectContent>
         </Select>
       </Row>
+      {motion.target && <>
+        <Row label={t('anim.lens.follow')}>
+          <Switch aria-label={t('anim.lens.follow')} data-testid="anim-camera-follow" checked={motion.follow === true} onCheckedChange={(on) => {
+            pause();
+            save(setCameraFollow(doc, on, easeEval) ?? camera);
+          }} />
+        </Row>
+        <Row label={t('anim.lens.aim')}>
+          <ScrubNumberField value={pose.aim ?? 1} min={0} max={1} step={0.01} label={t('anim.lens.aim')} disabled={full} testId="anim-camera-aim"
+            commitOnBlur onEditStart={() => { pause(); at.current = useTransportStore.getState().time; }} onChange={(aim) => save(setCameraPose(camera, at.current, { aim }))} />
+        </Row>
+        {(['x', 'y', 'z'] as const).map((axis) => <Row key={axis} label={t('anim.lens.targetOffset', { axis: axis.toUpperCase() })}>
+          <ScrubNumberField value={motion.targetOffset?.[axis] ?? 0} min={-100000} max={100000} step={1} label={t('anim.lens.targetOffset', { axis: axis.toUpperCase() })} testId={`anim-camera-target-${axis}`}
+            commitOnBlur onEditStart={pause} onChange={(v) => update({ targetOffset: { x: 0, y: 0, z: 0, ...motion.targetOffset, [axis]: v } })} />
+        </Row>)}
+      </>}
       <Row label={t('anim.lens.shake')}>
         <ScrubNumberField value={motion.shake} min={0} max={200} step={0.5} label={t('anim.lens.shake')} testId="anim-camera-shake"
           commitOnBlur onEditStart={pause} onChange={(shake) => update({ shake })} />

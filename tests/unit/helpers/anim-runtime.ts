@@ -2,7 +2,7 @@
 // 世界矩阵、可见、不透明度，以及音效、随机流的调用，供第三轮的单元测试核对（T-ANIM-22 起）。
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import type { CompositionLighting, CompositionOptions, CompositionSurface, SetupContext, TemplateInstance, TemplateModule } from '../../../packages/template-sdk/src/index';
+import type { CompositionLighting, CompositionLook, CompositionOptions, CompositionSurface, SetupContext, TemplateInstance, TemplateModule } from '../../../packages/template-sdk/src/index';
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import type { AnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
 import { createRng } from '../../../packages/engine/src/random';
@@ -31,7 +31,7 @@ export interface Run {
   textOptions: Record<string, unknown>[];
   scene: InstanceType<SetupContext['THREE']['Scene']>;
   /** ctx.compositions.create 的调用：选项、最近一次 setLighting 的参数（抄一份）、setSurface 给每个对象的值 */
-  compositions: { options: CompositionOptions; scene: InstanceType<SetupContext['THREE']['Scene']>; lighting: CompositionLighting | null | undefined; surfaces: Map<Object3D, CompositionSurface> }[];
+  compositions: { options: CompositionOptions; scene: InstanceType<SetupContext['THREE']['Scene']>; lighting: CompositionLighting | null | undefined; look: CompositionLook | null | undefined; surfaces: Map<Object3D, CompositionSurface> }[];
   /** ctx.resources.block / item / structure 收到的选项 */
   requests: { kind: 'block' | 'item' | 'structure'; id: string; shading: boolean | undefined }[];
   warnings: string[];
@@ -51,6 +51,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   const textOptions: Record<string, unknown>[] = [];
   const cameras: Run['cameras'] = [];
   const compositions: Run['compositions'] = [];
+  const defaultCamera = new THREE.OrthographicCamera();
   const requests: Run['requests'] = [];
   const warnings: string[] = [];
   const scene = new THREE.Scene();
@@ -160,14 +161,14 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     warn: (message: string) => void warnings.push(message),
     // 离屏合成的替身：子场景挂在显示平面下，便于按场景遍历找到子层（真实合成由 T-ENG-COMP 和 T-ANIM-52 覆盖）
     compositions: {
-      limits: { maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 96_000_000 },
+      limits: { maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 120_000_000 },
       create: (options: CompositionOptions = {}) => {
         const sub = new THREE.Scene();
-        const record: Run['compositions'][number] = { options, scene: sub, lighting: undefined, surfaces: new Map() };
+        const record: Run['compositions'][number] = { options, scene: sub, lighting: undefined, look: undefined, surfaces: new Map() };
         compositions.push(record);
         const object = new THREE.Object3D();
         object.add(sub);
-        return { width: 1920, height: 1080, scene: sub, camera: new THREE.OrthographicCamera(), object, setCamera: (camera: Run['cameras'][number]) => cameras.push(camera), setOpacity: (opacity: number) => void (object.userData.opacity = opacity), setBlend: (mode: string) => void (object.userData.blend = mode), setMatte: () => undefined, setEffects: (e: object) => void (object.userData.effects = { ...e }), setLighting: (l: CompositionLighting | null) => void (record.lighting = structuredClone(l)), setSurface: (o: Object3D, s: CompositionSurface) => void record.surfaces.set(o, { ...s }), dispose: () => undefined };
+        return { width: 1920, height: 1080, scene: sub, get camera() { return cameras.at(-1) ?? defaultCamera; }, object, setCamera: (camera: Run['cameras'][number]) => cameras.push(camera), setOpacity: (opacity: number) => void (object.userData.opacity = opacity), setBlend: (mode: string) => void (object.userData.blend = mode), setMatte: () => undefined, setEffects: (e: object) => void (object.userData.effects = { ...e }), setLighting: (l: CompositionLighting | null) => void (record.lighting = structuredClone(l)), setLook: (l: CompositionLook | null) => void (record.look = structuredClone(l)), setSurface: (o: Object3D, s: CompositionSurface) => void record.surfaces.set(o, { ...s }), dispose: () => undefined };
       },
     },
   } as unknown as SetupContext;

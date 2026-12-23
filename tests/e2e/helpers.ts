@@ -163,3 +163,13 @@ export function requirePinnedFfmpeg(): string {
 export function readFixture(name: string): string {
   return readFileSync(join(ROOT, 'tests', 'fixtures', 'templates', name), 'utf8');
 }
+
+/**
+ * 只留档、不判定的截图。软件渲染（CI 的 WARP）下，带模糊、投影的合成预览占着 GPU 进程，
+ * 截图要等的新一帧可能 30 秒都出不来（本机 WARP 偶发复现；没有桌面的 SSH 会话里界面合成退回软件，也偶发）。留档不该让测试失败：截不到就记一条注释
+ */
+export async function archiveShot(page: Page, path: string, clip?: { x: number; y: number; width: number; height: number }) {
+  await page.screenshot({ path, ...(clip ? { clip } : {}), animations: 'disabled', timeout: 15_000 }).catch((error: unknown) => {
+    test.info().annotations.push({ type: 'screenshot skipped', description: `${path}: ${(error as Error).message.split('\n')[0]}` });
+  });
+}

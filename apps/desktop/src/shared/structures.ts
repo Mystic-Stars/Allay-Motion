@@ -27,6 +27,8 @@ export interface UserStructureInfo {
   format: StructureFormat;
   size: [number, number, number];
   solid: number;
+  /** 认不出、当成空气的格数 */
+  unknown?: number;
   importedAt: string;
   inventory?: StructureInventory;
 }
@@ -43,6 +45,8 @@ export interface StructureInfo {
   size: [number, number, number];
   solid: number;
   distinctStates: number;
+  /** 认不出、当成空气的格数 */
+  unknown?: number;
   warnings: string[];
 }
 
