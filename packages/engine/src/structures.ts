@@ -219,15 +219,16 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       const count = plan.blockCount;
       let xform: THREE.DataTexture | null = null;
       let data: Float32Array | null = null;
+      const structOpacity = { value: 1 };
       markLayer(object, 'terrain', undefined, {
         blockAt: (index) => palette[blocks[plan.blockCells[index]!]!]!,
         transform: () => data,
+        opacity: () => structOpacity.value,
         centerAt: (index) => {
           const cell = plan.blockCells[index]!;
           return [(cell % X) + 0.5, Math.floor(cell / (X * Z)) + 0.5, (Math.floor(cell / X) % Z) + 0.5];
         },
       });
-      const structOpacity = { value: 1 };
       const width = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count) * 2)));
       const ensure = (): Float32Array => {
         if (data) return data;
