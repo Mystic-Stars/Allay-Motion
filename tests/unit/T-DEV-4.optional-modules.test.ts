@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
+import { REINSTALL } from '../../scripts/check-removable';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const RULE = '@typescript-eslint/no-restricted-imports';
@@ -106,5 +107,13 @@ describe('T-DEV-4 可选模块的目录可以为空或被删掉', () => {
       const text = readFileSync(join(ROOT, f), 'utf8');
       expect(/optional\//.test(text) || /@allay\/optional/.test(text), f).toBe(false);
     }
+  });
+});
+
+describe('T-DEV-4 pnpm check:removable 在干净环境里也能跑', () => {
+  it('拆掉模块后只按 lockfile 装、不重新解析版本：干净环境里没有 registry 元数据，重新解析必然失败', () => {
+    expect(REINSTALL).toContain('--offline');
+    expect(REINSTALL).toContain('--frozen-lockfile');
+    expect(REINSTALL).not.toContain('--no-frozen-lockfile');
   });
 });

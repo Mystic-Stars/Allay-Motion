@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { boxesGeometry, buildBoxModel } from './box-model';
 import type { GlintClock } from './glint';
 import { attachHeldItems, checkHeldItems, heldItemId, splitHeadItem, syncHandSlots, type HandSlot, type HeadItemSource, type HeldItemSource } from './held-items';
-import { ALL_ENTITY_MODELS, babyModelDef, MAX_ENTITY_COPIES, type PoseOp, type RootOp, bannerLayers, BLOCK_ENTITY_MODELS, COPPER_GOLEM_POSES, COPPER_GOLEM_TEXTURES, copperGolemStatue, decoratedPotLayers, DYE_COLORS, MORE_BLOCK_ENTITY_MODELS, patternLayers, type CopperGolemPose, type CarryOp, SKULL_MODELS, type BannerLayer, type DyeColorName, type EntityModelDef, type ModelLayer, type ModelSpace, type PartState } from './entity-models';
+import { ALL_ENTITY_MODELS, babyModelDef, olderModelDef, MAX_ENTITY_COPIES, type PoseOp, type RootOp, bannerLayers, BLOCK_ENTITY_MODELS, COPPER_GOLEM_POSES, COPPER_GOLEM_TEXTURES, copperGolemStatue, decoratedPotLayers, DYE_COLORS, MORE_BLOCK_ENTITY_MODELS, patternLayers, type CopperGolemPose, type CarryOp, SKULL_MODELS, type BannerLayer, type DyeColorName, type EntityModelDef, type ModelLayer, type ModelSpace, type PartState } from './entity-models';
 import { attachArmor, mobArmorBoxes, srgb } from './player-armor';
 import { createEntityMaterial, LEVEL_LIGHTS, loadSkin, setEntityLights } from './player-model';
 
@@ -308,6 +308,13 @@ export function createEntityModel(
   };
 }
 
+/** 贴图上的一点（0–1，v 朝下）是不是不透明 */
+function opaqueAt(texture: THREE.Texture, [u, v]: readonly [number, number]): boolean {
+  const { width, height, data } = texture.image as { width: number; height: number; data: Uint8Array };
+  const y = Math.floor(v * height);
+  return data[((texture.flipY ? y : height - 1 - y) * width + Math.floor(u * width)) * 4 + 3]! > 0;
+}
+
 /** 模板的 ctx.resources.entity：不认识的 id 或变种装载失败（可选的返回 null）；贴图取不到时占位贴图加警告（可选的返回 null） */
 export async function createEntityHandle(
   resources: TextureSource,
@@ -326,14 +333,27 @@ export async function createEntityHandle(
     if (optional) return null;
     throw new Error(adult ? `unknown variant "${String(opts?.variant)}" for ${id} (${variants.join(', ')})` : `unknown entity "${id}"`);
   }
-  // 幼年有专门模型的换成幼年的定义（原大小）；没有的照成年的定义、整体缩小一半
+  // 幼年有专门模型的换成幼年的定义（原大小）；没有的照成年的定义、整体缩小一半。
+  // 旧版本的素材里没有幼年贴图（26.1 才有），或模型整个换过（兔子）：依次用成年的、旧模型的定义，用资源栈里有贴图的第一个
   const babyDef = opts?.baby === true ? babyModelDef(adult) : null;
-  const def = babyDef ?? adult;
-  // 玩家头带皮肤时用皮肤（规则同 player()：皮肤库里没有了的退回默认皮肤）
-  const texture =
-    id === 'minecraft:player_head' && opts?.skin !== undefined
-      ? ((await loadSkin(resources, opts.skin, undefined, optional, warn))?.texture ?? null)
-      : await resources.texture(def.variants[variant]!, warn, optional);
+  const candidates = [babyDef, adult, olderModelDef(adult)].filter((d) => d !== null);
+  let def = candidates[0]!;
+  let texture: THREE.Texture | null = null;
+  if (id === 'minecraft:player_head' && opts?.skin !== undefined)
+    // 玩家头带皮肤时用皮肤（规则同 player()：皮肤库里没有了的退回默认皮肤）
+    texture = (await loadSkin(resources, opts.skin, undefined, optional, warn))?.texture ?? null;
+  else {
+    for (const d of candidates) {
+      texture = await resources.texture(d.variants[variant]!, warn, true);
+      if (!texture) continue;
+      // 名字没变、布局是旧的（蝙蝠）：同一张贴图换旧模型
+      const mark = d.older?.opaqueAt;
+      def = (mark && opaqueAt(texture, mark) ? olderModelDef(d) : null) ?? d;
+      break;
+    }
+    // 都没有：按本来该用的那一张报缺失、画占位贴图
+    texture ??= await resources.texture(def.variants[variant]!, warn, optional);
+  }
   if (!texture) return null;
   // 各层的贴图：取不到的那一层不画（本体照样有），记一条警告
   const layers: { layer: ModelLayer; texture: THREE.Texture }[] = [];
@@ -362,7 +382,7 @@ export async function createEntityHandle(
   let carriedParts: ReadonlyMap<string, THREE.Group> = new Map();
   const controlDefaults = 'bow' in def.controls && items?.mainHand && heldItemId(items.mainHand) === 'minecraft:bow' ? { bow: 1 } : undefined;
   const model = createEntityModel(def, texture, {
-    baby: opts?.baby === true && !babyDef,
+    baby: opts?.baby === true && def !== babyDef,
     variant,
     ...(opts?.color ? { color: opts.color } : {}),
     layers,
