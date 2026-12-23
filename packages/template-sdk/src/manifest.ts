@@ -63,6 +63,8 @@ export function isAssetRef(value: string): boolean {
 }
 /** 用户选的图片：file:<主进程签发的引用> */
 export const FILE_REF_RE = /^file:[0-9a-fA-F-]{36}$/;
+/** 用户在编辑器里画的纹理：user-texture:<PNG 内容的 SHA-256>，只存在这台电脑上 */
+export const USER_TEXTURE_RE = /^user-texture:[0-9a-f]{64}$/;
 
 export const EASING_NAMES = [
   'linear',
