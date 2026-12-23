@@ -275,8 +275,9 @@ export function StructureField({ value, onChange, label, testId, allowImport = t
         <Cube size={ICON.sm} className="shrink-0 text-fg-subtle" aria-hidden="true" />
         {value ? (
           <>
-            <span className="truncate">{entry.name}</span>
-            <span className="ml-auto shrink-0 text-xs text-fg-muted">
+            {/* 名字先占位，尺寸用剩下的；放不下时尺寸截断，完整的在提示里 */}
+            <span className="max-w-full shrink-0 truncate">{entry.name}</span>
+            <span className="ml-auto min-w-0 truncate text-xs text-fg-muted">
               <SizeLabel id={value} entry={entry} />
             </span>
           </>
