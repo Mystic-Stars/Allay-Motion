@@ -44,25 +44,26 @@ const base: Program = {
 const foreground = `vec3 straight(vec4 c,float a){return a>0. && a<1. && c.a>0. && c.a<1. ? c.rgb/c.a : c.rgb;}`;
 /*
  * 透明输出时，泛光、光晕会越出物体的轮廓。包把它们和自己的天空加在一起，单看一张图分不开，所以用同一份历史再画一遍没有物体的画面（empty），
- * 多出来的部分就是光。光写成预乘颜色，alpha 取最亮的通道：叠在黑底上和原画面一样，叠在别的底上近似加亮。
+ * 多出来的部分就是光。预览和剪辑软件都按 sRGB 数值叠加，所以 alpha 取光的 sRGB 值里最亮的通道，颜色除以它：叠在黑底上正好是原来的光，叠在别的底上近似加亮。
  * 有的包带颗粒，两遍之间的微小差别不算光（GLOW_FLOOR）。
  */
 const GLOW_FLOOR = 0.004;
 const toLinear = `vec3 toLinear(vec3 c){c=clamp(c,0.,1.); return mix(pow((c+0.055)/1.055,vec3(2.4)),c/12.92,lessThanEqual(c,vec3(0.04045)));}`;
 const toSrgb = `vec3 toSrgb(vec3 l){return mix(1.055*pow(l,vec3(1./2.4))-0.055,l*12.92,lessThanEqual(l,vec3(0.0031308)));}`;
 const glowOf = `vec3 glowOf(vec3 with,vec3 without){vec3 d=max(toLinear(with)-toLinear(without),0.); float m=max(d.r,max(d.g,d.b)); return m>0.?d*(max(m-${GLOW_FLOOR},0.)/m):d;}`;
+const overBlack = `vec4 overBlack(vec3 light){vec3 s=toSrgb(light); float a=max(s.r,max(s.g,s.b)); return a>0.?vec4(toLinear(s/a)*a,a):vec4(0.);}`;
 // 只写颜色，Three 的深度原样留给之后的叠层。
 export const resolve: Program = {
   name: 'resolve', targets: [], constants: {}, fullscreen: true,
   vertex: `in vec3 position; void main(){gl_Position=vec4(position.xy*2.-1.,0.,1.);}`,
   fragment: `precision highp float; precision highp sampler2D;
     uniform sampler2D coverage, result, empty; uniform bool blended, opaque, linear; uniform int glow; out vec4 outColor;
-    ${foreground} ${toLinear} ${toSrgb} ${glowOf}
+    ${foreground} ${toLinear} ${toSrgb} ${glowOf} ${overBlack}
     void main(){ivec2 p=ivec2(gl_FragCoord.xy); float a=opaque?1.:clamp(texelFetch(coverage,p,0).a,0.,1.);
       vec2 uv=gl_FragCoord.xy/vec2(textureSize(coverage,0)); vec4 c=texture(result,uv); if(linear)c.rgb=toSrgb(c.rgb);
       if(a>0.)outColor=vec4(toLinear(blended?straight(c,a):c.rgb)*a,a);
       else{vec3 light=glow==1?glowOf(c.rgb,texture(empty,uv).rgb):glow==2&&c.a<0.5?toLinear(c.rgb):vec3(0.);
-        outColor=vec4(light,max(light.r,max(light.g,light.b)));}}`,
+        outColor=overBlack(light);}}`,
 };
 /** 独立进程用：把结果还原成直通颜色交回去，覆盖率和转线性留给引擎那边。没有物体的地方交回光，alpha 写 0（resolve 的 glow 2） */
 const encode: Program = {
@@ -580,6 +581,7 @@ export class ShaderRenderer {
     }
     if (glow) {
       if (more) b.save();
+      // 只画一遍：多画几遍，自动曝光会按空场景重新适应，整片背景都被当成光
       shot(false, 0, 'empty');
     }
     this.finish(target, b.average, glow ? this.shown : undefined, blended);

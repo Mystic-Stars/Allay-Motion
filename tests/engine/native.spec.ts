@@ -14,7 +14,7 @@ const world = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 5, 1];
 function frame(seq: number, fresh = true): FrameRequest {
   return {
     type: 'frame', seq, width: SIZE, height: SIZE, camera: { projection, world },
-    scene: { worldTime: { start: 6000, speed: 0 } }, t: 0.5, fps: 60, warmup: 2, fresh, opaque: true, points: [], textures: [],
+    scene: { worldTime: { start: 6000, speed: 0 } }, t: 0.5, fps: 60, warmup: 2, sampling: { samples: 1, sample: 0, more: false, glow: false }, fresh, opaque: true, points: [], textures: [],
     geometries: [{ id: 1, attributes: [
       { name: 'position', size: 3, version: 0, array: new Float32Array([-1, -1, 0, 0, -1, 0, 0, 1, 0, -1, 1, 0]) },
       { name: 'normal', size: 3, version: 0, array: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]) },

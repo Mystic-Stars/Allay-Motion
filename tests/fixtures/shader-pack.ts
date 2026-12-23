@@ -100,7 +100,7 @@ void main(){
   float glow=.3*texture2D(colortex2,vec2(.5)).r*step(distance(coord,vec2(.5)),.45)*(1.-solid);
   vec3 color=texture2D(colortex0,coord).rgb+noise+vec3(glow,glow*.5,0.);
   vec4 past=texture2D(colortex4,coord);
-  color=mix(color,past.rgb,past.a*.5);
+  color=mix(color,past.rgb,past.a*.5*solid);
   gl_FragData[0]=vec4(color,1.);gl_FragData[1]=vec4(color,1.);
 }`,
       },
