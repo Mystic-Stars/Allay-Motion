@@ -117,7 +117,8 @@ export function isTraced(mesh: THREE.Mesh): boolean {
 const reads = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined, i: number, k: number): number => (a ? a.getComponent(i, k) : 0);
 
 /** 环境：天空（线性，第一行朝下）的颜色按环境光的多少缩放，再画上一个有大小的太阳 */
-function environment(sky: Float32Array | null, light: LightState, sun: number): THREE.DataTexture {
+export function environment(sky: Float32Array | null, light: LightState): THREE.DataTexture {
+  const sun = sunOf(light);
   const { width: W, height: H } = SKY_SIZE;
   const env = new Float32Array(W * H * 4);
   const ambient = light.ambient.toArray();
@@ -193,10 +194,10 @@ export function aroundLamps(pos: Float32Array, light: LightState): { solid: Uint
 }
 
 /**
- * source 里登记过的东西 → 路径追踪的场景。sky 是 SKY_SIZE 大小的天空（没有太阳盘和雾），没开天空时为 null。
+ * source 里登记过的东西 → 路径追踪的场景。env 是 environment() 的结果，归调用方释放。
  * width、height 是要画的尺寸，unit 是一个设计单位几个像素
  */
-export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCamera, light: LightState, look: LookState | null, sky: Float32Array | null, width: number, height: number, unit: number): TraceScene {
+export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCamera, light: LightState, look: LookState | null, env: THREE.DataTexture, width: number, height: number, unit: number): TraceScene {
   const scene = new THREE.Scene();
   const bases = new Map<THREE.Texture, Pixels | null>();
   const pixels = (t: THREE.Texture) => {
@@ -414,7 +415,7 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
   }
 
   const sun = sunOf(light);
-  scene.environment = environment(sky, light, sun);
+  scene.environment = env;
   for (let i = 0; i < light.dirCount; i++) {
     if (i === sun) continue;
     const l = new THREE.DirectionalLight(new THREE.Color(...light.dirColor[i]!.toArray()), Math.PI);
@@ -489,5 +490,4 @@ export function disposeTraceScene({ scene }: TraceScene): void {
     m.emissiveMap?.dispose();
     m.dispose();
   });
-  scene.environment?.dispose();
 }
