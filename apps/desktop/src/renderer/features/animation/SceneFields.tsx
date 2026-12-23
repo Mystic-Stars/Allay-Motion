@@ -36,7 +36,7 @@ export function LightFields({ layer, resolved: r, field, bind, set }: { layer: E
   return (
     <>
       <Row label={t('anim.scene3d.kind')}>
-        <EnumField value={r.kind} label={t('anim.scene3d.kind')} testId="anim-light-kind" options={LIGHT_KINDS.map((k) => ({ value: k, label: t(`anim.scene3d.kinds.${k}`) }))} onChange={(v) => set({ kind: v, ...(v !== 'directional' ? { castShadow: false } : {}) })} />
+        <EnumField value={r.kind} label={t('anim.scene3d.kind')} testId="anim-light-kind" options={LIGHT_KINDS.map((k) => ({ value: k, label: t(`anim.scene3d.kinds.${k}`) }))} onChange={(v) => set({ kind: v, ...(v === 'ambient' ? { castShadow: false } : {}) })} />
       </Row>
       <Row label={t('anim.props.color')} bind={bind('color', t('anim.props.color'))}>
         <ColorField value={r.color} onChange={(v) => field('color', v)} label={t('anim.props.color')} testId="anim-light-color" />
@@ -52,12 +52,12 @@ export function LightFields({ layer, resolved: r, field, bind, set }: { layer: E
           <ScrubNumberField value={r.range} min={1} max={100000} step={10} label={t('anim.scene3d.range')} testId="anim-light-range" onChange={(v) => field('range', v)} />
         </Row>
       )}
-      {r.kind === 'directional' && (
+      {r.kind !== 'ambient' && (
         <>
           <Row label={t('anim.scene3d.castShadow')}>
             <BooleanField value={layer.castShadow} onChange={(v) => set({ castShadow: v })} label={t('anim.scene3d.castShadow')} testId="anim-light-shadow" />
           </Row>
-          {layer.castShadow && (
+          {layer.castShadow && r.kind === 'directional' && (
             <Row label={t('anim.scene3d.shadowDistance')}>
               <ScrubNumberField value={layer.shadowDistance} min={100} max={100000} step={50} label={t('anim.scene3d.shadowDistance')} testId="anim-light-shadow-distance" onChange={(v) => set({ shadowDistance: v })} />
             </Row>

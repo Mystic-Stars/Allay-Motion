@@ -15,8 +15,22 @@ export const ROLES = {
 export const JOINTS = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'] as const;
 export const AXES = ['X', 'Y', 'Z'] as const;
 export const ROTATIONS = JOINTS.flatMap((joint) => AXES.map((axis) => `${joint}${axis}` as const));
-export const ROLE_DEFAULTS = { ...Object.fromEntries(ROTATIONS.map((key) => [key, 0])) as Record<typeof ROTATIONS[number], number>, stride: 1 };
-export const ROLE_PROPS = [...ROTATIONS, 'stride'] as const;
+/** 弯肘、弯膝（度，0–150）：只对人形的角色起作用 */
+export const BENDS = ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'] as const;
+/** 关节 → 它那一段的弯曲 */
+export const BEND_OF: Partial<Record<typeof JOINTS[number], typeof BENDS[number]>> = { rightArm: 'rightElbow', leftArm: 'leftElbow', rightLeg: 'rightKnee', leftLeg: 'leftKnee' };
+export const HANDS = ['mainHand', 'offHand'] as const;
+export const GRIP_PARTS = ['X', 'Y', 'Z', 'RotX', 'RotY', 'RotZ', 'Scale'] as const;
+/** 手里东西的微调：两只手各七条，绕握着的地方，在游戏的放法之后加 */
+export const GRIPS = HANDS.flatMap((hand) => GRIP_PARTS.map((part) => `${hand}${part}` as const));
+export const ROLE_DEFAULTS = {
+  ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
+  ...Object.fromEntries(GRIPS.map((key) => [key, key.endsWith('Scale') ? 1 : 0])) as Record<typeof GRIPS[number], number>,
+  stride: 1,
+};
+export const ROLE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
+export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
+export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);
 export const isHumanoid = (id: typeof CREATURES[number]) => ROLES[id].parts.rightArm === 'right_arm';
 export const ARMOR = ['leather', 'chainmail', 'iron', 'gold', 'diamond', 'netherite', 'copper'] as const;

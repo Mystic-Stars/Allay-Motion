@@ -167,7 +167,7 @@ export interface PipelineRenderOptions {
   /** 光影的采样方式，缺省 realtime */
   mode?: RenderMode;
   /** 在每个子帧前调用（模板的 update） */
-  update(t: number): void;
+  update(t: number, subframe: number): void;
   /**
    * 每个子帧的 update 和主场景渲染结束后调用，不论正常结束还是抛错（包括最后一个子帧）。
    * 引擎用它清掉离屏合成的贴图引用（2.12）
@@ -312,7 +312,7 @@ export class FramePipeline {
       for (;;) {
         opts.world?.beginPass(k, n, opts.mode);
         try {
-          opts.update(opts.times[k]!);
+          opts.update(opts.times[k]!, k);
           renderer.setRenderTarget(this.sceneRT);
           renderer.clear(true, true, false);
           if (!opts.world?.render(renderer, this.sceneRT, opts.scene, opts.camera, opts.times[k]!)) renderer.render(opts.scene, opts.camera);

@@ -244,7 +244,7 @@ describe('T-ANIM-54/55/56 子合成的编辑时钟、裁切和重映射', () => 
   });
 
   it('拒绝非法时长、非合成的时间轨、重叠键与同时启用偏移和重映射', () => {
-    for (const fields of [{ length: 0 }, { length: 31 }, { composite: false, length: 1 }, { composite: false, remap }, { offset: 0.5, remap }, { remap: { keys: [{ t: 0, v: 0 }, { t: 0, v: 1 }] } }]) {
+    for (const fields of [{ length: 0 }, { length: 301 }, { composite: false, length: 1 }, { composite: false, remap }, { offset: 0.5, remap }, { remap: { keys: [{ t: 0, v: 0 }, { t: 0, v: 1 }] } }]) {
       expect(() => doc({ ...group, ...fields })).toThrow();
     }
   });

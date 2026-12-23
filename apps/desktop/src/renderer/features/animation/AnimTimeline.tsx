@@ -48,8 +48,8 @@ const DEFAULT_SOUND = 'minecraft:ui.button.click';
 
 /** 刻度的间隔（秒）：让相邻两个刻度至少隔 56 px（span 是可见范围的长度，放大后刻度变细，最细一帧） */
 function tickStep(span: number, width: number, fps: number): number {
-  for (const s of [1 / fps, 2 / fps, 5 / fps, 0.1, 0.25, 0.5, 1, 2, 5, 10]) if ((s / span) * width >= 56) return s;
-  return 10;
+  for (const s of [1 / fps, 2 / fps, 5 / fps, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60]) if ((s / span) * width >= 56) return s;
+  return 60;
 }
 
 /** 刻度的文字：整秒和小数秒写秒数，不足 0.1 秒的写成“秒:帧” */
