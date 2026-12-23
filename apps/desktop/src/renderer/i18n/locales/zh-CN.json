@@ -270,7 +270,7 @@
     "folderUnset": "导出时选择文件夹",
     "chooseFolder": "更改…",
     "fileName": "文件名",
-    "estimate": "约 {{size}} · {{frames}} 帧",
+    "estimate": "约 {{min}}–{{max}} · {{frames}} 帧",
     "cover": {
       "checking": "正在检查剪辑点的画面是否完全遮住…",
       "ok": "剪辑点（第 {{frame}} 帧）画面完全遮住。",
@@ -1096,7 +1096,7 @@
     },
     "duration": {
       "title": "设置“{{name}}”的时长",
-      "body": "可以填 {{size}} 秒，会吸附到最近的一帧。",
+      "body": "可以填 {{min}}–{{max}} 秒，会吸附到最近的一帧。",
       "seconds": "时长（秒）",
       "preview": "{{seconds}} 秒，{{frames}} 帧",
       "invalid": "请输入一个数字",
