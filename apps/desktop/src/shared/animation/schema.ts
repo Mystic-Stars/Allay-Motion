@@ -260,6 +260,8 @@ const LayerBase = {
   solo: z.boolean().optional(),
   /** 锁定：界面上不能选中拖动、不能改（画面不受影响） */
   locked: z.boolean().optional(),
+  /** 不受镜头影响：运镜时留在画面原位，和镜头不动时一样；对组打开时里面的一起生效（docs/animation-editor.md 6.20） */
+  pinned: z.boolean().optional(),
   /** 复制器（第三轮）：组图层不能复制 */
   repeat: RepeatSchema.optional(),
   /** 路径动画（第三轮）：位置沿这条路径走（progress 属性是走到哪里），x、y 是相对路径的偏移 */

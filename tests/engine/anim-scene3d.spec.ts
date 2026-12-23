@@ -130,3 +130,20 @@ test('T-ANIM-3D-8 方块图层的方块状态选中对应的模型', async () =>
   expect((await call('compCompareCode', off, plank, OUT_S, N1, [0]))[0]).toMatchObject({ differing: 0 });
   expect((await call('compCompareCode', on, off, OUT_S, N1, [0]))[0]!.differing).toBeGreaterThan(1000);
 });
+
+test('T-ANIM-103 不受镜头影响：运镜时画面和镜头不动时一样，没打开的照常变', async () => {
+  requireStableRenderTargets();
+  const caption = { id: 'caption', name: 'caption', type: 'rect', width: 700, height: 160, color: '#F0C040', props: { x: -300, y: -300, rotZ: 6 } };
+  const steve = { id: 'steve2', name: 'steve2', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'still', size: 160, props: { x: 700 } };
+  const pin = (l: object) => ({ ...l, pinned: true });
+  const layers = [{ ...scene, pinned: true }, ...full.slice(1), pin(caption), pin(steve)];
+  const still = { type: 'perspective', fov: 40 };
+  const [a, b, free] = await Promise.all([call('animCode', layers, { camera }), call('animCode', layers, { camera: still }), call('animCode', [...layers.slice(0, -2), caption, steve], { camera })]);
+  for (const r of await call('compCompareCode', a, b, OUT_S, N1, [0, 15, 29])) {
+    console.log('[T-ANIM-103]', JSON.stringify(r));
+    expect(r.nonEmpty).toBeGreaterThan(20000);
+    // 平面图层经过两次矩阵换算，边缘像素可能差一点；整份合成的逐字节相同
+    expect(r.differing / r.nonEmpty).toBeLessThan(0.01);
+  }
+  for (const r of await call('compCompareCode', free, b, OUT_S, N1, [15])) expect(r.differing).toBeGreaterThan(5000);
+});
