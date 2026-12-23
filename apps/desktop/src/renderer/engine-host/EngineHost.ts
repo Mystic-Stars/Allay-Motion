@@ -124,6 +124,8 @@ export class EngineHost {
         return payload ? Comlink.transfer(payload, payloadBuffers(payload)) : null;
       },
       openShaderPort: async () => {
+        // Worker 里有模板脚本，它说要不算数：用户开着光影时才给
+        if (host.shaded === 'off') throw new Error('no shader pack is enabled');
         const port = await openShaderPort();
         return Comlink.transfer(port, [port]);
       },

@@ -78,7 +78,8 @@ export interface HostGL extends NativeGL {
   lost(): boolean;
 }
 
-export function openGL(): HostGL {
+/** pixelBytes 算出驱动会按尺寸和格式读写多少字节，由引擎的 verify.ts 提供 */
+export function openGL(pixelBytes: (format: number, type: number, width: number, height: number, depth: number, alignment: number) => number): HostGL {
   const load = context();
   const cache = new Map<string, Fn>();
   /** 第一次用到时才取地址 */
@@ -128,6 +129,12 @@ export function openGL(): HostGL {
   const sub2D = lazy('void glTexSubImage2D(uint32 target, int level, int x, int y, int w, int h, uint32 format, uint32 type, const void* data)');
   const sub3D = lazy('void glTexSubImage3D(uint32 target, int level, int x, int y, int z, int w, int h, int d, uint32 format, uint32 type, const void* data)');
   const sub1D = lazy('void glTexSubImage1D(uint32 target, int level, int x, int w, uint32 format, uint32 type, const void* data)');
+  // 驱动按尺寸和格式自己算要读写多少内存，不知道数组有多长。每次都在这里核对，短了就不调用
+  let alignment = 4;
+  const fits = (data: unknown, format: number, type: number, w: number, h: number, d = 1) => {
+    if (!ArrayBuffer.isView(data) || data.byteLength < pixelBytes(format, type, w, h, d, alignment)) throw new Error('pixel data is too short');
+    return data;
+  };
   const pixels = lazy('void glReadPixels(int x, int y, int w, int h, uint32 format, uint32 type, _Out_ void* data)');
   const clearTex = lazy('void glClearTexImage(uint32 texture, int level, uint32 format, uint32 type, const void* data)');
   const clearBuffer = lazy('void glClearBufferData(uint32 target, uint32 internal, uint32 format, uint32 type, const void* data)');
@@ -147,7 +154,10 @@ export function openGL(): HostGL {
   const image = lazy('void glBindImageTexture(uint32 unit, uint32 texture, int level, uint8 layered, int layer, uint32 access, uint32 format)');
   const clearv = (name: string, type: 'float' | 'int' | 'uint32', array: (v: readonly number[]) => ArrayBufferView) => {
     const fn = lazy(`void ${name}(uint32 buffer, int index, const ${type}* v)`);
-    return (buffer: number, index: number, v: readonly number[]) => fn(buffer, index, array(v));
+    return (buffer: number, index: number, v: readonly number[]) => {
+      if (v.length < 4) throw new Error('clear value is too short');
+      fn(buffer, index, array(v));
+    };
   };
 
   const api = {
@@ -168,21 +178,31 @@ export function openGL(): HostGL {
     depthFunc: u('glDepthFunc', 1), cullFace: u('glCullFace', 1), frontFace: u('glFrontFace', 1),
     blendFunc: u('glBlendFunc', 2), blendFuncSeparate: u('glBlendFuncSeparate', 4), blendEquation: u('glBlendEquation', 1),
     // WebGL 自己的解包开关（0x9240 起）在这里没有意义
-    pixelStorei: (name: number, value: number) => { if (name < 0x9000) store(name, Number(value)); },
+    pixelStorei: (name: number, value: number) => {
+      if (name >= 0x9000) return;
+      if (name === CONSTANTS.UNPACK_ALIGNMENT) alignment = Number(value);
+      else if (Number(value)) throw new Error('unsupported pixel layout');
+      store(name, Number(value));
+    },
 
     createTexture: gen('glGenTextures'), deleteTexture: free('glDeleteTextures'),
     activeTexture: u('glActiveTexture', 1), bindTexture: bind('glBindTexture'),
     texParameteri: i('glTexParameteri', 3), generateMipmap: u('glGenerateMipmap', 1),
     texStorage1D: i('glTexStorage1D', 4), texStorage2D: i('glTexStorage2D', 5), texStorage3D: i('glTexStorage3D', 6),
-    texSubImage1D: sub1D, texSubImage3D: sub3D,
+    texSubImage1D: (target: number, level: number, x: number, w: number, format: number, type: number, data: unknown) => sub1D(target, level, x, w, format, type, fits(data, format, type, w, 1)),
+    texSubImage3D: (target: number, level: number, x: number, y: number, z: number, w: number, h: number, d: number, format: number, type: number, data: unknown) => sub3D(target, level, x, y, z, w, h, d, format, type, fits(data, format, type, w, h, d)),
     texSubImage2D: (...a: unknown[]) => {
-      if (a.length > 7) { sub2D(...a); return; }
+      if (a.length > 7) {
+        const [target, level, x, y, w, h, format, type, data] = a as [number, number, number, number, number, number, number, number, unknown];
+        sub2D(target, level, x, y, w, h, format, type, fits(data, format, type, w, h));
+        return;
+      }
       // WebGL 传图片对象的写法。这边的图片是已经解码的 RGBA 字节
       const { width, height, data } = a[6] as { width: number; height: number; data: Uint8Array };
-      sub2D(a[0], a[1], a[2], a[3], width, height, a[4], a[5], data);
+      sub2D(a[0], a[1], a[2], a[3], width, height, a[4], a[5], fits(data, a[4] as number, a[5] as number, width, height));
     },
     copyTexSubImage2D: i('glCopyTexSubImage2D', 8),
-    readPixels: pixels,
+    readPixels: (x: number, y: number, w: number, h: number, format: number, type: number, data: unknown) => pixels(x, y, w, h, format, type, fits(data, format, type, w, h)),
     createSampler: gen('glGenSamplers'), deleteSampler: free('glDeleteSamplers'), bindSampler: bind('glBindSampler'), samplerParameteri: i('glSamplerParameteri', 3),
 
     createFramebuffer: gen('glGenFramebuffers'), deleteFramebuffer: free('glDeleteFramebuffers'), bindFramebuffer: bind('glBindFramebuffer'),

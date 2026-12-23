@@ -158,7 +158,9 @@ export function uploadTexture(dev: Device, { pixels, blur, clamp }: TextureSourc
   const { gl } = dev;
   let image: Image;
   if ('internal' in pixels) {
-    const { target, width, height, depth, format, type, data } = pixels;
+    const { target, width, height, depth, format, type } = pixels;
+    // 下面按整个缓冲建视图，先保证它正好装着这张图
+    const data = pixels.data.byteLength === pixels.data.buffer.byteLength ? pixels.data : pixels.data.slice();
     image = dev.volume(target, width, height, depth, pixels.internal);
     const view = type === 0x1406 ? new Float32Array(data.buffer) : type === 0x140b || type === 0x1403 ? new Uint16Array(data.buffer) : type === 0x1402 ? new Int16Array(data.buffer)
       : type === 0x1404 ? new Int32Array(data.buffer) : type === 0x1405 ? new Uint32Array(data.buffer) : type === 0x1400 ? new Int8Array(data.buffer) : data;
