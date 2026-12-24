@@ -25,6 +25,7 @@ import { shiftLayers, shiftTargets } from '../../../shared/animation/shift-layer
 import { tickFrames, tickText } from '../../../shared/animation/ticks';
 import { layerTree, setLayerInterval } from '../../../shared/animation/layers';
 import { ANIM_PROPS, MAX_ANIMATION_DURATION, type AnimationDoc, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { sceneOf } from '../../../shared/animation/scene3d';
 import { trigger } from '../../app/registry';
 import { usePreviewStore } from '../../stores/previewStore';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -742,6 +743,10 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   const layers = layerTree(doc, inside).map((e) => ({ l: e.layer, r: byId.get(e.layer.id)!, depth: e.depth }));
   const path = inside ? compositionPath(doc, inside) : [];
   const insideGroup = path.at(-1);
+  // 选中的三维场景（或选中的东西所在的场景）有自己的镜头时，把它的镜头轨也列出来
+  const primary = selectedLayers.at(-1);
+  const lensId = primary && (sceneOf(doc, primary) ?? primary);
+  const lensScene = layers.map(({ l }) => l).find((l): l is Extract<Layer, { type: 'group' }> => l.id === lensId && l.type === 'group' && !!l.scene3d);
   const selByLayer = new Map<string, KeyRef[]>();
   for (const k of selKeys) selByLayer.set(k.layer, [...(selByLayer.get(k.layer) ?? []), k]);
   useLayoutEffect(() => {
@@ -942,6 +947,10 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
           )}
           {!inside && doc.camera.type === 'perspective' && doc.camera.motion && (
             <CameraTrack camera={doc.camera} motion={doc.camera.motion} nameWidth={NAME_W} duration={duration} fps={fps}
+              fx={fx} span={span} targets={markers.map((m) => m.t)} />
+          )}
+          {lensScene?.camera?.motion && (
+            <CameraTrack key={lensScene.id} scene={lensScene} camera={lensScene.camera} motion={lensScene.camera.motion} nameWidth={NAME_W} duration={duration} fps={fps}
               fx={fx} span={span} targets={markers.map((m) => m.t)} />
           )}
           <div id="anim-tracks" onPointerDown={startBox} data-testid="anim-tracks">

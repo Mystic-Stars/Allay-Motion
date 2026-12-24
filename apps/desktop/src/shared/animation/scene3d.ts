@@ -20,6 +20,12 @@ export function sceneOf(doc: Layers, id: string): string | null {
   return null;
 }
 
+/** 现在起作用的镜头跟踪着的图层：全片的镜头和各个场景自己的镜头。拖动、对齐它们会连镜头一起带走 */
+export function cameraTargets(doc: Pick<AnimationDoc, 'layers' | 'camera'>): string[] {
+  const lenses = [doc.camera, ...doc.layers.map((l) => (l.type === 'group' ? l.camera : undefined))];
+  return lenses.flatMap((c) => (c?.type === 'perspective' && c.motion?.target ? [c.motion.target] : []));
+}
+
 /** 固定在画面上的图层：自己或上层打开了 pinned。三维场景里的跟着场景走，自己打开不算 */
 export function pinnedLayers(doc: { layers: readonly { id: string; parent?: string | undefined; pinned?: boolean | undefined }[] } & Layers): ReadonlySet<string> {
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
