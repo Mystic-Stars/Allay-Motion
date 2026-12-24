@@ -14,11 +14,14 @@ const engine = vi.hoisted(() => ({
 
 vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => {
   class EngineUnresponsiveError extends Error {}
+  class EngineCrashedError extends Error {}
   return {
+    EngineCrashedError,
     EngineUnresponsiveError,
     EngineHost: {
       create: async () => ({
-        load: async () => ({ duration: engine.duration, cutTime: engine.cutTime, audioCues: [] }),
+        load: async () => ({ duration: engine.duration, cutTime: engine.cutTime, audioCues: [], warnings: [] }),
+        warnings: async () => [],
         renderFrame: async (_i: number) => {
           if (engine.gate) await engine.gate();
           if (engine.fail) throw new Error('boom in update');

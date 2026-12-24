@@ -44,6 +44,7 @@ const failure = (error: unknown): ImportModelResult =>
 export class UserModelStore {
   private readonly dir: string;
   private queue: Promise<unknown> = Promise.resolve();
+  private writing = 0;
   private expendable: readonly string[] = [];
 
   constructor(userData: string, private readonly changed: (ids: [string]) => void = () => undefined) {
@@ -51,12 +52,14 @@ export class UserModelStore {
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(fn);
+    this.writing++;
+    const run = this.queue.then(fn).finally(() => this.writing--);
     this.queue = run.catch(() => undefined);
     return run;
   }
 
-  private async info(id: string): Promise<UserModelInfo | null> {
+  /** strict：在却读不了时抛出去，不当成没有 */
+  private async info(id: string, strict = false): Promise<UserModelInfo | null> {
     if (!ModelIdSchema.safeParse(id).success) return null;
     try {
       const dir = join(this.dir, id);
@@ -64,7 +67,9 @@ export class UserModelStore {
       const raw = await readBounded(join(dir, 'meta.json'), MAX_META_BYTES);
       const meta = raw && ModelFileSchema.parse(JSON.parse(raw.toString('utf8'))).model;
       return meta?.id === id && (await lstat(join(dir, 'model.bbmodel'))).isFile() ? meta : null;
-    } catch {
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (strict && code !== undefined && code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
       return null;
     }
   }
@@ -85,9 +90,19 @@ export class UserModelStore {
 
   /** 原文件。内容和登记的哈希对不上（写到一半断电、被别的程序改坏）时当作没有 */
   async read(id: string): Promise<Uint8Array | null> {
-    const info = await this.info(id);
+    // 正在换内容或导入：文件夹有一瞬间不在，等写完再读，不能当成没有
+    while (this.writing > 0) await this.queue;
+    return this.open(id);
+  }
+
+  private async open(id: string): Promise<Uint8Array | null> {
+    const info = await this.info(id, true);
     if (!info) return null;
-    const bytes = await readBounded(join(this.dir, id, 'model.bbmodel'), MAX_MODEL_BYTES).catch(() => null);
+    // 存在却读不了（被占用、句柄用完）：抛出去，由要素材的一方再试
+    const bytes = await readBounded(join(this.dir, id, 'model.bbmodel'), MAX_MODEL_BYTES).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
     return bytes && sha256(bytes) === info.hash ? new Uint8Array(bytes) : null;
   }
 
@@ -121,7 +136,7 @@ export class UserModelStore {
   private async add(name: string, file: { bytes: Buffer; model: ParsedModel }): Promise<ImportModelResult> {
     const models = await this.list();
     const hash = sha256(file.bytes);
-    for (const m of models) if (m.hash === hash && (await this.read(m.id))) return { ok: true, model: m };
+    for (const m of models) if (m.hash === hash && (await this.open(m.id).catch(() => null))) return { ok: true, model: m };
     if (models.length >= MAX_MODELS) return { ok: false, error: 'library-full', detail: '' };
     return this.write({ id: randomBytes(32).toString('hex'), name, importedAt: new Date().toISOString() }, file);
   }

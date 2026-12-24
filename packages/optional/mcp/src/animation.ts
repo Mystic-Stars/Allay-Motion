@@ -114,10 +114,11 @@ export const MAX_DOCUMENT_MESSAGE = 960 * KIB;
 
 const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(200).optional() });
 const Ok = z.strictObject({ ok: z.literal(true) });
-const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) });
+const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1), reason: z.string().max(300).optional() });
 const Frames = z.strictObject({
   revision, width: z.int(), height: z.int(),
   frames: z.array(z.strictObject({ t, mimeType: z.enum(['image/png', 'image/webp']), data: z.string().max(2_800_000).refine((v) => !/[^A-Za-z0-9+/=]/.test(v)) })).min(1).max(6),
+  notes: z.array(z.string().max(500)).max(20).optional(),
 });
 
 /** 高质量渲染还没画完 */
@@ -197,7 +198,7 @@ const tools = {
     readOnly: true, maxReply: 512 * KIB,
   },
   render_frames: {
-    description: 'Render 1 to 6 moments with the same engine as preview and export, returned as images. maxEdge limits the longest side (default 640, at most 1024). Frames are transparent unless background is set. motionBlur uses the export quality and is slower. view looks at one 3D scene from another side, to check what is in front of what: from is a side or { yaw, pitch } in degrees (yaw 90 is the right side, pitch 90 looks straight down). It frames everything visible in the scene at these times, or only target (a layer id); with several scenes target is required. zoom 2 shows it twice as large. Layers outside the scene, fog, focus blur and motes are left out. quality high path traces lit 3D scenes like the high quality setting of cover and video export: real reflections, soft shadows and bounced light. It allows at most 2 times per call, needs a perspective camera and a light layer, and takes from seconds to minutes. After 20 seconds it answers {rendering: {stage, progress}} instead of images; call again with the same arguments until the images come. It never falls back to realtime: when it cannot be done, such as with a shader pack on, it fails with "unsupported" and the reason. Lower maxEdge is faster. The document and the preview in the app do not change.',
+    description: 'Render 1 to 6 moments with the same engine as preview and export, returned as images. maxEdge limits the longest side (default 640, at most 1024). Frames are transparent unless background is set. motionBlur uses the export quality and is slower. view looks at one 3D scene from another side, to check what is in front of what: from is a side or { yaw, pitch } in degrees (yaw 90 is the right side, pitch 90 looks straight down). It frames everything visible in the scene at these times, or only target (a layer id); with several scenes target is required. zoom 2 shows it twice as large. Layers outside the scene, fog, focus blur and motes are left out. quality high path traces lit 3D scenes like the high quality setting of cover and video export: real reflections, soft shadows and bounced light. It allows at most 2 times per call, needs a perspective camera and a light layer, and takes from seconds to minutes. After 20 seconds it answers {rendering: {stage, progress}} instead of images; call again with the same arguments until the images come. It never falls back to realtime: when it cannot be done, such as with a shader pack on, it fails with "unsupported" and the reason. Lower maxEdge is faster. The document and the preview in the app do not change. notes lists layers that were left out because their model or structure is not in the library. When a render fails, issues says why.',
     input: z.strictObject({ times: z.array(t).min(1).max(6), maxEdge: z.int().min(64).max(1024).optional(), background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional(),
       quality: z.enum(['realtime', 'high']).optional().describe('Default realtime'),
       view: z.strictObject({ from: z.union([z.enum(['front', 'back', 'left', 'right', 'top', 'bottom']), z.strictObject({ yaw: z.number().min(-360).max(360), pitch: z.number().min(-90).max(90) })]), target: layer.optional(), zoom: z.number().min(0.1).max(20).optional() }).optional(),
@@ -224,7 +225,7 @@ const tools = {
   },
   save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
   start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app. Waits for the answer, then returns ok as soon as the export has started, not when it is done: follow it with get_export. Fails with "unavailable" when the user declines and with "busy" while another export runs. The file and its path are not returned.', input: empty, reply: Ok },
-  get_export: { description: 'Read status and progress (0 to 1) of the last export started by this connection. done, failed and canceled are final. Fails with "unavailable" when this connection has not started one. The reason of a failed export is only shown in the app.', input: empty, reply: Export, readOnly: true },
+  get_export: { description: 'Read status and progress (0 to 1) of the last export started by this connection. done, failed and canceled are final. Fails with "unavailable" when this connection has not started one. When it failed, reason says why.', input: empty, reply: Export, readOnly: true },
   cancel_export: { description: 'Cancel the last export started by this connection and return its status. Exports started by the user are not affected.', input: empty, reply: Export },
 } as const satisfies Record<string, Tool>;
 
