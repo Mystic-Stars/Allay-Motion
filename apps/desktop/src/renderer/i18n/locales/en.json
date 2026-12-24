@@ -1258,6 +1258,7 @@
       "bad-instance": "setup() returned the wrong shape",
       "update-threw": "update(t) threw an error",
       "audio-cue-outside-setup": "Sound cues can only be declared in setup()",
+      "composition-memory": "Too many full-frame compositions at once; they don't fit in memory",
       "unresponsive": "Did not return in time (possibly an infinite loop)",
       "forbidden-api": "Called an API that makes frames nondeterministic",
       "render-mismatch": "Rendering the same moment twice gave different results",

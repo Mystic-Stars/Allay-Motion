@@ -8,10 +8,10 @@ import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, C
 import i18next from 'i18next';
 import { z } from 'zod';
 import { defaultShape } from '../../../shared/animation/path';
-import { MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
-import { resolveDoc } from '../../../shared/animation/resolve';
+import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
@@ -142,6 +142,31 @@ export async function newAnimation({ name = t('anim.defaultName'), output, ...op
   return true;
 }
 
+/**
+ * 新图层要占一份整幅合成、而整条动画里有地方已经满了时怎么放（docs/animation-editor.md 6.15）：
+ * 此刻还有空位就只在有空位的那一段出现；此刻就是满的，能进三维场景的放进此刻看得见的最上面一个场景，那里不另占。
+ * 不用挪或没办法时返回 null（后者照常提交，由校验说明原因）
+ */
+function fitNew(cur: NonNullable<ReturnType<typeof currentAnimation>>, layer: Layer, inside: string | null): { fields: Partial<Layer>; notice: string } | null {
+  // 占用按存着的文档算：cur.doc 的时刻已经换算到打开着的合成
+  const { layers } = cur.source.animation!.doc;
+  const limit = compositionLimit(useProjectStore.getState().output);
+  const added = { ...layer, ...(inside && { parent: inside }) };
+  if (compositionPeak([...layers, added]) <= limit) return null;
+  const time = useTransportStore.getState().time;
+  const room = inside ? null : compositionRoom(layers, time, limit);
+  if (room) {
+    // 夹到四位小数时往里收，不碰到满的那一段
+    const from = room[0] > 0 ? Math.ceil(room[0] * 1e4) / 1e4 : null;
+    const to = room[1] < docDuration(cur.doc) ? Math.floor(room[1] * 1e4) / 1e4 : null;
+    return { fields: { ...(from !== null && { from }), ...(to !== null && { to }) } as Partial<Layer>, notice: t('anim.notices.fitTime', { max: limit }) };
+  }
+  if (!SCENE_LAYER_TYPES.includes(layer.type) || layer.type === 'group') return null;
+  const at = editTime();
+  const scene = resolveDoc(cur.doc).layers.findLast((l) => isScene(l) && !l.hidden && (l.parent ?? null) === inside && at >= (l.from ?? 0) && at < (l.to ?? Infinity));
+  return scene ? { fields: { parent: scene.id } as Partial<Layer>, notice: t('anim.notices.fitScene', { max: limit, name: scene.name }) } : null;
+}
+
 export function addLayer(type: LayerType, patch: Partial<Layer> = {}): string | null {
   let id: string | null = null;
   const cur = currentAnimation();
@@ -152,12 +177,14 @@ export function addLayer(type: LayerType, patch: Partial<Layer> = {}): string | 
     notify('error', t('anim.scene3d.lightNeedsScene'));
     return null;
   }
+  const fit = cur && !scene && !patch.parent ? fitNew(cur, defaultLayer(type, 'new'), ui.inside) : null;
   const ok = editDoc((doc) => {
     id = nextLayerId(doc, type);
     const parent = scene ?? ui.inside;
-    doc.layers.push({ ...defaultLayer(type, id), ...(parent && { parent }), ...patch, id, type } as Layer);
+    doc.layers.push({ ...defaultLayer(type, id), ...(parent && { parent }), ...fit?.fields, ...patch, id, type } as Layer);
   });
   if (!ok || !id) return null;
+  if (fit) notify('info', fit.notice);
   useAnimationUi.getState().select({ layer: id, key: null });
   return id;
 }
