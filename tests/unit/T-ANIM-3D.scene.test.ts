@@ -13,7 +13,7 @@ import { animationManifest } from '../../apps/desktop/src/shared/animation/compi
 import { bindTo, exposeAsParam } from '../../apps/desktop/src/shared/animation/params';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { addScene, blockPatch, formatStateProps, sceneForNew, sceneOf } from '../../apps/desktop/src/shared/animation/scene3d';
-import { AnimationDocSchema, ANIMATION_FORMAT_VERSION, MAX_SCENE_LAMPS, MAX_SCENE_LIGHTS, MAX_SHADOW_LIGHTS, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocSchema, ANIMATION_FORMAT_VERSION, MAX_LIVE_COMPOSITIONS, MAX_SCENE_LAMPS, MAX_SCENE_LIGHTS, MAX_SHADOW_LIGHTS, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { hitTest, layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { pos, runAnimation, scaleOf } from './helpers/anim-runtime';
 
@@ -92,7 +92,7 @@ describe('T-ANIM-3D-1 格式第 3 版', () => {
   });
 
   it('场景里的角色、结构不另占整幅合成；场景外的各占一份', () => {
-    const roles = (parent?: string) => Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, name: 'p', type: i % 2 ? 'structure' : 'player', props: {}, ...(i % 2 ? {} : { skin: { source: 'default', model: 'wide' } }), ...(parent ? { parent } : {}) }));
+    const roles = (parent?: string) => Array.from({ length: MAX_LIVE_COMPOSITIONS + 1 }, (_, i) => ({ id: `p${i}`, name: 'p', type: i % 2 ? 'structure' : 'player', props: {}, ...(i % 2 ? {} : { skin: { source: 'default', model: 'wide' } }), ...(parent ? { parent } : {}) }));
     expect(errorsOf([scene(), ...roles('s')])).toEqual([]);
     expect(errorsOf(roles())).not.toEqual([]);
   });

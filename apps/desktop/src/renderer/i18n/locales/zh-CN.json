@@ -1257,6 +1257,7 @@
       "bad-instance": "setup() 的返回值不对",
       "update-threw": "update(t) 抛出了错误",
       "audio-cue-outside-setup": "音效只能在 setup() 里声明",
+      "composition-memory": "同一时刻画的整幅合成太多，显存放不下",
       "asset-failed": "有素材没读到",
       "out-of-memory": "显存不足",
       "device-lost": "显卡中断了渲染",

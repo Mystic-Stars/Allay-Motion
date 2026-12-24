@@ -65,6 +65,35 @@ test('T-ANIM-163 一段关键帧换缓动、平移、缩放时间：可以只挑
   expect(doc()).toBe(before);
 });
 
+test('T-ANIM-166 smoothKeys 把一个图层的几条轨迹一次平滑，一步撤销；没有可平滑的报错', async () => {
+  await edit({ op: 'setKey', id: 'a', prop: 'x', t: 2, v: 500 });
+  const before = doc();
+  expect(await edit({ op: 'smoothKeys', id: 'a' })).toMatchObject({ ids: [] });
+  expect(layer('a').props.x).toMatchObject({ keys: [{ t: 0, ease: [0.3333, 0, 0.6667, expect.any(Number)] }, { t: 1, ease: [0.3333, expect.any(Number), 0.6667, 1] }, { t: 2 }] });
+  expect(layer('a').props.y).toMatchObject({ keys: [{ ease: [0.3333, 0, 0.6667, 1] }, {}] });
+  expect(await edit({ op: 'smoothKeys', id: 'a' })).toMatchObject({ error: 'invalid', issues: [{ path: 'operations.0.id', message: expect.stringMatching(/nothing to smooth/) }] });
+  undo();
+  expect(doc()).toEqual(before);
+  await edit({ op: 'smoothKeys', id: 'a', props: ['x'], from: 1, ends: 'keep' });
+  expect(JSON.stringify(layer('a').props.y)).not.toContain('ease');
+  expect(layer('a').props.x).toMatchObject({ keys: [{ v: 0 }, { ease: expect.any(Array) }, {}] });
+  expect((layer('a').props.x as { keys: object[] }).keys[0]).not.toHaveProperty('ease');
+});
+
+test('T-ANIM-166 界面命令：选中的关键帧所在的整条轨道，没选关键帧时是选中图层的全部轨道', async () => {
+  useAnimationUi.getState().selectLayers(['a']);
+  useAnimationUi.getState().selectKeys([{ layer: 'a', prop: 'y', t: 1 }]);
+  expect(await dispatch('animSmoothTracks')).toBe(true);
+  expect(JSON.stringify(layer('a').props.y)).toContain('ease');
+  expect(JSON.stringify(layer('a').props.x)).not.toContain('ease');
+  useAnimationUi.getState().selectLayers(['a']);
+  expect(await dispatch('animSmoothTracks', { ends: 'stop' })).toBe(true);
+  expect(JSON.stringify(layer('a').props.x)).toContain('ease');
+  expect(await dispatch('animSmoothTracks')).toBe(false);
+  useAnimationUi.getState().selectLayers(['b']);
+  await expect(dispatch('animSmoothTracks')).rejects.toThrow();
+});
+
 test('T-ANIM-163 成组、预合成、解组、拆分、对齐、灯光预设，规则和界面一样', async () => {
   const { ids: [group] } = (await edit({ op: 'group', ids: ['a', 'b'], name: 'Pair' })) as { ids: string[] };
   expect(layer(group!)).toMatchObject({ name: 'Pair', type: 'group' });

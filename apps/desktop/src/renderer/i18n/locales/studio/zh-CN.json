@@ -83,7 +83,7 @@
       "prev": "上一镜头关键帧",
       "next": "下一镜头关键帧",
       "stop": "删除唯一关键帧（停用镜头轨）",
-      "stopHint": "删除后将清除插值、跟踪目标和晃动设置。",
+      "stopHint": "删除后将清除插值、跟踪目标、晃动和漂移设置。",
       "dragTarget": "拖动跟踪目标或其父级前，请先关闭相机跟踪。",
       "remove": "删除关键帧",
       "add": "添加关键帧",
@@ -103,6 +103,18 @@
       "target": "跟踪目标",
       "none": "不跟踪",
       "shake": "晃动幅度",
+      "drift": {
+        "title": "手持漂移",
+        "amount": "漂移位置幅度",
+        "angle": "漂移角度幅度",
+        "speed": "漂移快慢",
+        "strength": "漂移强度",
+        "from": "漂移开始",
+        "to": "漂移结束",
+        "fadeIn": "漂移淡入",
+        "fadeOut": "漂移淡出",
+        "seed": "漂移种子"
+      },
       "point": "镜头 · {{time}}",
       "showPath": "显示三维路径",
       "path": "镜头路径",
@@ -421,6 +433,7 @@
       "stepBack": "上一帧（←，Shift 十帧）",
       "stepForward": "下一帧（→，Shift 十帧）",
       "setLoop": "设置关键帧循环",
+      "smoothTracks": "平滑整条轨道",
       "setKeysEase": "设置关键帧的缓动",
       "enterComposition": "进入子合成",
       "exitComposition": "返回上一级合成",
@@ -470,9 +483,14 @@
       "scenePreset": "布置灯光",
       "ground": "落到地面"
     },
+    "notices": {
+      "canvasOverload": "这个画布同一时刻大约放得下 {{max}} 份整幅合成，动画里最多有 {{peak}} 份，这些时刻会画不出来。请把角色、结构和模型放进三维场景，把出现的时间错开，或改用小一点的画布。",
+      "fitTime": "整幅合成在别的时刻已经满了（最多 {{max}} 份），新图层只在有空位的这一段出现。",
+      "fitScene": "此刻的整幅合成已经满了（最多 {{max}} 份），新图层放进了三维场景“{{name}}”。"
+    },
     "errors": {
       "invalidEdit": "这个修改不合规，没有生效：{{reason}}",
-      "compositionLimit": "同一时刻最多有 8 份整幅合成。请把角色、三维场景、调整层或整组合成的出现时间错开，或减少几个。",
+      "compositionLimit": "这个画布同一时刻最多有 {{max}} 份整幅合成。请把角色、结构和模型放进三维场景（场景里的不另算），或把出现的时间错开。",
       "documentLimit": "这次修改会让动画超出大小限制。请先减少图层或关键帧。",
       "convert": "没能转为模板：{{reason}}",
       "noAnimationFile": "这个模板里没有 animation.json，不是由动画转出来的。",
@@ -1850,6 +1868,11 @@
       "more": "缓动",
       "common": "常用",
       "openGraph": "在曲线视图里细调",
+      "smoothTracks": {
+        "stop": "整条平滑，首尾停稳",
+        "keep": "整条平滑，首尾不减速"
+      },
+      "nothingToSmooth": "这里没有可以平滑的匀速段。",
       "shapes": {
         "In": "缓入",
         "Out": "缓出",

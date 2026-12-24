@@ -6,6 +6,7 @@ import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, MAX_OPERATIONS
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { StructureIdSchema } from '../../shared/structures';
+import { compositionLimitError } from '../../shared/animation/schema';
 import { applyLayerOperations } from '../../shared/animation/layer-operations';
 import { pngUrl, writeBoxes } from '../../shared/animation/box-model';
 import { modelFromSpec } from '../../shared/animation/model-spec';
@@ -24,7 +25,7 @@ import { useTransportStore } from '../stores/transportStore';
 import { usePaintSession } from '../features/animation/paintSession';
 import { encodePng } from '../features/cover/png';
 import { updateLayer } from '../features/animation/commands-edit';
-import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
+import { canvasOverload, commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
 import { useStage } from '../features/animation/stageTools';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
@@ -160,6 +161,8 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
   if (action.name === 'set_canvas') {
     const { width, height, fps } = action.args;
     project.setOutput({ width, height, fps });
+    const over = canvasOverload();
+    if (over) notes = [`up to ${over.peak} full-stage compositions are visible at the same time, but this canvas has memory for about ${over.max}; those frames will fail to render. Put characters, structures and models inside a 3D scene, or set from and to so that fewer are visible together`];
   } else {
     let next: unknown;
     if (action.name === 'set_animation') {
@@ -191,6 +194,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
     }
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
+    if (error && 'compositions' in error) return invalid('layers', compositionLimitError(error.compositions));
     if (error) return rejected(fieldIssues(error));
   }
   recordClientStep(owner.connection, project);
