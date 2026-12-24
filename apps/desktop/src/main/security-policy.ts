@@ -73,6 +73,17 @@ export function isRequestAllowed(rawUrl: string, devOrigin: string | null): bool
   return false;
 }
 
+/** 内嵌建模组件的来源（docs/model-editor.md 第 6 节）：同一个协议，另一个主机、另一个会话，和应用自己的页面互相读不到 */
+export const MODEL_TOOL_HOST = 'modeler';
+export const MODEL_TOOL_ORIGIN = `${APP_SCHEME}://${MODEL_TOOL_HOST}`;
+
+/** 组件会话的网络拦截：只有它自己的来源和内存里的地址，连应用的页面和开发服务器都不行 */
+export function isModelToolRequestAllowed(rawUrl: string): boolean {
+  const url = URL.parse(rawUrl);
+  if (!url) return false;
+  return url.protocol === 'data:' || rawUrl.startsWith(`blob:${MODEL_TOOL_ORIGIN}/`) || (url.protocol === 'app:' && url.host === MODEL_TOOL_HOST);
+}
+
 /** 日志里只记 origin 和截短的路径，不记查询参数 */
 export function redactUrl(rawUrl: string): string {
   try {
