@@ -38,6 +38,7 @@ const LIMITS = {
 const DOCK_SIZE = 380;
 
 const inAnimation = () => useWorkspaceMode.getState().shown === 'animation';
+const layoutNow = () => `${useWorkspaceMode.getState().shown}/${useUiStore.getState().settings.layout.anim.workspace}`;
 
 function clamp(side: Side, size: number): number {
   return Math.min(LIMITS[side].max, Math.max(LIMITS[side].min, Math.round(size)));
@@ -67,6 +68,9 @@ export function Workspace() {
   // 只在挂载时读一次：之后分栏组件自己是状态的主人
   const initial = useUiStore.getState().settings.layout;
 
+  /** 面板现在摆的是哪一份布局：晚一帧才读到的尺寸只记回这一份 */
+  const placed = useRef('');
+
   // 换模式、换工作区（和刚打开时）：两侧换成那一份布局的宽度和开合
   useLayoutEffect(() => {
     const { layout: saved } = useUiStore.getState().settings;
@@ -81,7 +85,8 @@ export function Workspace() {
     };
     apply(leftRef.current, animation ? areas.left : !saved.left.collapsed, clamp('left', saved.left.size));
     apply(rightRef.current, animation ? areas.side : !saved.right.collapsed, animation ? areas.width : clamp('right', saved.right.size));
-  }, [animation, workspace, leftRef, rightRef]);
+    placed.current = `${mode}/${workspace}`;
+  }, [mode, animation, workspace, leftRef, rightRef]);
 
   // 最大化的区域按主区的位置铺满
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -100,8 +105,9 @@ export function Workspace() {
   }, [maximized]);
 
   const record = useCallback(
-    (side: Side, panel: PanelImperativeHandle | null) => {
-      if (!panel) return;
+    (side: Side, panel: PanelImperativeHandle | null, from: string) => {
+      // 等这一帧的时候换了模式或工作区：读到的是别的布局，记下去就串了
+      if (!panel || from !== layoutNow() || placed.current !== from) return;
       const collapsed = panel.isCollapsed();
       if (inAnimation()) {
         if (side === 'left') setAreas({ left: !collapsed });
@@ -119,8 +125,12 @@ export function Workspace() {
 
   // 内外两层分栏各记各的那一侧（内层先挂载，那时外层的面板还没注册）
   // 回调触发时面板尺寸可能还是中间值（键盘连按、内外层联动），等这一帧布局定下来再读
-  const onLeftLayout = useCallback(() => requestAnimationFrame(() => record('left', leftRef.current)), [record, leftRef]);
-  const onRightLayout = useCallback(() => requestAnimationFrame(() => record('right', rightRef.current)), [record, rightRef]);
+  const later = useCallback((side: Side, ref: typeof leftRef) => {
+    const from = placed.current;
+    requestAnimationFrame(() => record(side, ref.current, from));
+  }, [record]);
+  const onLeftLayout = useCallback(() => later('left', leftRef), [later, leftRef]);
+  const onRightLayout = useCallback(() => later('right', rightRef), [later, rightRef]);
 
   // 折叠或展开左栏（6.4、6.7）：toggleLeft 命令（Ctrl+B、命令面板、“视图”菜单）调用它
   useEffect(() => {
