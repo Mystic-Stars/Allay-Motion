@@ -48,7 +48,7 @@ const model = {
     bone: boneName.optional().describe('Name of the bone that carries this box'),
   })).min(1).max(256),
   bones: z.array(z.strictObject({ name: boneName, origin: triple(position).describe('Joint it turns around'), parent: boneName.optional().describe('A bone listed before this one') })).max(64).optional()
-    .describe('Only for a model whose parts move. Animate them with bone layers'),
+    .describe('Only for a model whose parts move. Animate them with bone layers. The user can edit the bones and pose them on the canvas in the app'),
 };
 
 const cell = z.int().min(-256).max(256);
@@ -153,8 +153,10 @@ const tools = {
     readOnly: true, maxReply: 512 * KIB,
   },
   render_frames: {
-    description: 'Render 1 to 6 moments with the same engine as preview and export, returned as images. maxEdge limits the longest side (default 640, at most 1024). Frames are transparent unless background is set. motionBlur uses the export quality and is slower.',
-    input: z.strictObject({ times: z.array(t).min(1).max(6), maxEdge: z.int().min(64).max(1024).optional(), background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional() }),
+    description: 'Render 1 to 6 moments with the same engine as preview and export, returned as images. maxEdge limits the longest side (default 640, at most 1024). Frames are transparent unless background is set. motionBlur uses the export quality and is slower. view looks at one 3D scene from another side, to check what is in front of what: from is a side or { yaw, pitch } in degrees (yaw 90 is the right side, pitch 90 looks straight down). It frames everything visible in the scene at these times, or only target (a layer id); with several scenes target is required. zoom 2 shows it twice as large. Layers outside the scene, fog, focus blur and motes are left out. The document and the preview in the app do not change.',
+    input: z.strictObject({ times: z.array(t).min(1).max(6), maxEdge: z.int().min(64).max(1024).optional(), background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional(),
+      view: z.strictObject({ from: z.union([z.enum(['front', 'back', 'left', 'right', 'top', 'bottom']), z.strictObject({ yaw: z.number().min(-360).max(360), pitch: z.number().min(-90).max(90) })]), target: layer.optional(), zoom: z.number().min(0.1).max(20).optional() }).optional(),
+    }),
     reply: Frames, readOnly: true, maxReply: 18 * 1024 * KIB,
   },
   seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },

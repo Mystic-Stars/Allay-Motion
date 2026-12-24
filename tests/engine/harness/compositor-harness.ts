@@ -221,6 +221,24 @@ export const compositorHarness = {
       canvas.remove();
     }
   },
+  /** T-MDL-64：几份内容各自的骨骼在画面上的位置 */
+  async compRig(codes: string[], output: OutputSettings, layer: string, point?: [number, number]) {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const preview = await EngineHost.create({ mode: 'preview', canvas, resolveResource: fakeResolveResource, strictDeterminism: true });
+    try {
+      await preview.resize(output.width, output.height);
+      const out = [];
+      for (const code of codes) {
+        await preview.load({ manifest, code, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+        out.push(await preview.rig({ layer, t: 0, ...(point ? { point } : {}) }));
+      }
+      return out;
+    } finally {
+      preview.dispose();
+      canvas.remove();
+    }
+  },
   /**
    * T-MDL-20、T-MDL-21、T-MDL-30：对每个点求出贴图像素，再换上“全黑、只有这个像素是洋红”的贴图，读回这个点画出来的颜色；
    * bystander 是另一个玩家身上的一点，编辑中和取消后都该不变

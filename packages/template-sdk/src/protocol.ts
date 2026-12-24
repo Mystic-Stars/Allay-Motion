@@ -188,6 +188,26 @@ export type PaintPick = z.infer<typeof PaintPickSchema>;
 export const PaintHitsSchema = z.array(z.array(z.tuple([z.string(), z.number().int(), z.number().int()])).max(64)).max(256);
 export type PaintHits = z.infer<typeof PaintHitsSchema>;
 
+const ScreenPoint = z.tuple([z.number(), z.number()]);
+/** 模型图层的骨骼在画面上的什么地方；给了 point 时另外说点中的是哪一块 */
+export const RigRequestSchema = z.strictObject({ layer: PaintLayerId, t: z.number(), point: ScreenPoint.optional() });
+export type RigRequest = z.infer<typeof RigRequestSchema>;
+export const RigSchema = z.strictObject({
+  bones: z.array(z.strictObject({
+    name: z.string(),
+    /** 在这个列表里的下标，−1 是没有 */
+    parent: z.int(),
+    /** 轴心；在镜头后面时为 null */
+    at: ScreenPoint.nullable(),
+    /** 骨骼图层的 x、y、z 每加 1，轴心在画面上走多少 */
+    move: z.tuple([ScreenPoint, ScreenPoint, ScreenPoint]),
+    /** rotX、rotY、rotZ 各自的转动平面：角度增加是从 u 转向 v */
+    turn: z.tuple([z.strictObject({ u: ScreenPoint, v: ScreenPoint }), z.strictObject({ u: ScreenPoint, v: ScreenPoint }), z.strictObject({ u: ScreenPoint, v: ScreenPoint })]),
+  })).max(4096),
+  hit: z.string().nullable(),
+});
+export type Rig = z.infer<typeof RigSchema>;
+
 /** 画面上的一点（写法同 PaintPick）：点中结构时，只取那种方块的贴图 */
 export const PaintAtSchema = z.strictObject({ t: z.number(), point: z.tuple([z.number(), z.number()]) });
 export type PaintAt = z.infer<typeof PaintAtSchema>;
