@@ -272,7 +272,7 @@ describe('T-STR-MDL-7 退路', () => {
     const files = {
       'assets/minecraft/blockstates/chest.json': { variants: { '': { model: 'minecraft:block/chest' } } },
       'assets/minecraft/models/block/chest.json': { textures: { particle: 'minecraft:block/oak_planks' } },
-      // 模组的告示牌：引擎没有它的模型，不画
+      // 模组的告示牌：引擎没有它的模型，用粒子贴图画成整方块
       'assets/test/blockstates/willow_sign.json': { variants: { '': { model: 'test:block/willow_sign' } } },
       'assets/test/models/block/willow_sign.json': { textures: { particle: 'minecraft:block/oak_planks' } },
       'assets/test/blockstates/pot.json': { variants: { '': { model: 'test:block/pot' } } },
@@ -283,7 +283,7 @@ describe('T-STR-MDL-7 退路', () => {
       reader(files),
     );
     const fb = r.blocks.map((b) => b?.fallback);
-    expect(fb).toEqual([undefined, 'catalog', 'entity', 'fluid', 'fluid', 'particle', 'hidden', 'placeholder', 'placeholder']);
+    expect(fb).toEqual([undefined, 'catalog', 'entity', 'fluid', 'fluid', 'particle', 'particle', 'placeholder', 'placeholder']);
     // 目录里的石头：六面石头，完整
     expect(r.blocks[1]!.fullFaces).toBe(0b111111);
     expect(r.blocks[1]!.parts[0]!.choices[0]!.quads.every((q) => q.texture === 'minecraft:block/stone')).toBe(true);
@@ -298,7 +298,7 @@ describe('T-STR-MDL-7 退路', () => {
     expect(top.tint).not.toBeNull();
     expect(Math.max(...[1, 4, 7, 10].map((i) => top.pos[i]!))).toBeCloseTo(14 / 16);
     expect(r.blocks[4]!.fluid).toBe('lava');
-    expect(r.blocks[6]!.parts).toEqual([]);
+    expect(r.blocks[6]!.parts[0]!.choices[0]!.quads).toHaveLength(6);
     expect(r.warnings.filter((w) => /找不到模型/.test(w))).toHaveLength(1);
     expect(r.warnings.join()).toMatch(/2 种方块找不到模型/);
   });

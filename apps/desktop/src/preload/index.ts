@@ -88,6 +88,7 @@ const api = {
     importSounds: invoke(IPC.resources.importSounds),
     removeImportedSound: invoke(IPC.resources.removeImportedSound),
     readMany: invoke(IPC.resources.readMany),
+    hasTextures: invoke(IPC.resources.hasTextures),
     blockNames: invoke(IPC.resources.blockNames),
     gameLang: invoke(IPC.resources.gameLang),
     catalog: invoke(IPC.resources.catalog),

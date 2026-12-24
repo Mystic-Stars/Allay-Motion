@@ -98,6 +98,8 @@ export const IPC = {
     removeImportedSound: 'resources:removeImportedSound',
     /** 批量读方块状态、物品定义、方块与物品模型 JSON（docs/structures.md 4.3） */
     readMany: 'resources:readMany',
+    /** 这些贴图资源栈里有没有（只查索引，不读文件），查“哪些方块画不出来”用（docs/structures.md 5.7.1） */
+    hasTextures: 'resources:hasTextures',
     /** 资源栈语言文件里方块的名字（block.minecraft.*，zh_cn 和 en_us），结构编辑器的方块面板用 */
     blockNames: 'resources:blockNames',
     gameLang: 'resources:gameLang',
@@ -352,6 +354,7 @@ export const INVOKE_CHANNELS = [
   IPC.resources.importSounds,
   IPC.resources.removeImportedSound,
   IPC.resources.readMany,
+  IPC.resources.hasTextures,
   IPC.resources.blockNames,
   IPC.resources.gameLang,
   IPC.resources.catalog,

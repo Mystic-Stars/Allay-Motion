@@ -80,7 +80,7 @@ import type { SettingsStore } from '../settings-store';
 import { chooseVanillaSource, DownloadError, type CachedVanilla, type VanillaDownloader } from './download';
 import { DownloadTracker } from './download-progress';
 import { IMPORTED_LAYER_ID, importedRoot, importSoundFiles, readImportedNames, removeImportedSound } from './imported-sounds';
-import { BUILTIN_LAYER_ID, openBuiltinLayer, openFolderPack, openZipPack, type ClosableLayer } from './layers';
+import { BUILTIN_LAYER_ID, openBuiltinLayer, openFolderPack, openZipPack, PACK_FILE_RE, type ClosableLayer } from './layers';
 import { discoverLocalPackFolders } from './local-packs';
 import { mcVersionFromGameVersion, ShaderPackService } from './shader-packs';
 import { loadUnihexTables, UnihexCache } from './fonts';
@@ -806,7 +806,7 @@ export class ResourceService {
     return { ok: false, error: 'unreadable' };
   }
 
-  /** 添加 zip 或文件夹形式的资源包（路径来自主进程的对话框或拖放） */
+  /** 添加 zip、模组 jar 或文件夹形式的资源包（路径来自主进程的对话框或拖放） */
   addPackFromPath(path: string): Promise<AddPackResult> {
     return this.serial(async () => {
       const st = await stat(path).catch(() => null);
@@ -824,7 +824,7 @@ export class ResourceService {
         }
         layer = { ...layer, name };
         entry = { id, name, source: { kind: 'folder', path }, enabled: true };
-      } else if (st.isFile() && extname(path).toLowerCase() === '.zip') {
+      } else if (st.isFile() && PACK_FILE_RE.test(path)) {
         let imported;
         try {
           imported = await importZipPack(path, this.opts.userDataDir);
@@ -834,7 +834,7 @@ export class ResourceService {
         const id = `zip:${imported.sha256.slice(0, 16)}`;
         const existing = this.settings.packs.find((p) => p.id === id);
         if (existing) return { ok: true, id, warnings: [] } as const;
-        const name = basename(path).replace(/\.zip$/i, '');
+        const name = basename(path).replace(PACK_FILE_RE, '');
         layer = await openZipPack(imported.path, id, name);
         entry = { id, name, source: { kind: 'zip', file: imported.file }, enabled: true };
       } else {
@@ -967,6 +967,14 @@ export class ResourceService {
       return { png, mcmeta: meta && meta.byteLength <= 65_536 ? new TextDecoder().decode(meta) : null };
     }
     return null;
+  }
+
+  /** 这些贴图有没有：只查各层的索引 */
+  hasTextures(ids: readonly string[]): boolean[] {
+    return ids.map((id) => {
+      const path = textureIdToPath(id);
+      return path !== null && this.stack.some((layer) => layer.enabled && layer.has(path));
+    });
   }
 
   list(prefix: string): string[] {
