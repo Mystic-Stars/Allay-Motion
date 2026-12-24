@@ -454,7 +454,13 @@ describe('T-DEV-4 读写当前动画', () => {
     open();
     await grant();
     const list = (args: object) => invoke(AnimationAction.parse({ name: 'list_assets', args }));
-    expect(await list({ kind: 'entity', query: 'fox' })).toEqual({ total: 1, offset: 0, items: [{ id: 'minecraft:fox', variants: ['red', 'snow'], baby: true }] });
+    expect(await list({ kind: 'entity', query: 'fox' })).toEqual({ total: 1, offset: 0, items: [{
+      id: 'minecraft:fox', name: 'Fox', nameZh: '狐狸', size: [0.55, 0.78, 1.9], variants: ['red', 'snow'], baby: true, gait: 'walk', poses: ['stand', 'sit', 'sleep', 'crouch'],
+      joints: ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg', 'tail'], gear: ['mainHand'],
+    }] });
+    // 变种太多的给每一段；中文名也能搜
+    expect(await list({ kind: 'entity', query: '流浪' })).toMatchObject({ total: 2 });
+    expect(await list({ kind: 'entity', query: 'minecraft:villager' })).toMatchObject({ items: [{ variantParts: [expect.arrayContaining(['desert']), expect.arrayContaining(['', '/farmer']), ['', '/1', '/2', '/3', '/4', '/5']] }] });
     const page = z.object({ total: z.number(), items: z.array(z.object({ id: z.string() })) });
     const first = page.parse(await list({ kind: 'easing', limit: 2 }));
     const second = page.parse(await list({ kind: 'easing', limit: 2, offset: 2 }));

@@ -921,8 +921,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const rig = roles[player ? 'player' : def.entity];
     // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
     const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined);
-    const human = player || rig.parts.rightArm === 'right_arm';
-    const bendTracks = human ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
+    const human = player || rig.hands;
+    const bendTracks = player || rig.limbs ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
     const bends = {};
     const grip = {};
     const gripTracks = [];
@@ -933,16 +933,19 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
       }
     }
-    const limbs = human && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
+    const limbs = (player || rig.reach) && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
     const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
+    const mode = (!player && rig.poses && rig.poses[def.controls?.pose || 0]) || {};
     const handle = player ? await ctx.resources.player(def.skin, opts)
-      : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
+      : await ctx.resources.entity(def.entity, { ...opts, variant: mode.suffix ? (def.variant || rig.variant) + mode.suffix : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
     const pivot = new THREE.Object3D();
     // 编辑器在画面上画贴图时按它找到这个图层（packages/engine/src/paint.ts），也转它来看背面
     pivot.userData.layer = def.id;
-    pivot.position.y = -(def.baby ? rig.baby : rig.size)[1] / 2;
+    // 原点在身体中心；飞着的、泡在水里的最低点不在 0
+    const box = (def.baby && rig.baby) || (rig.sized && rig.sized[def.variant]) || rig.size;
+    pivot.position.y = -(box[3] || 0) - box[1] / 2;
     pivot.add(handle.object);
     holder.add(pivot);
     (surface || stage).scene.add(holder);
@@ -954,13 +957,28 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       return { rotation, x: tracks[name + 'X'], y: tracks[name + 'Y'], z: tracks[name + 'Z'] };
     });
     const controls = {};
-    for (const [key, value] of Object.entries(def.controls || {})) controls[key] = Number(value);
+    for (const [key, value] of Object.entries(def.controls || {})) if (key !== 'pose') controls[key] = Number(value);
     const pose = { ...(player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls }), ...(bendTracks.length > 0 ? { bends } : {}), ...(gripTracks.length > 0 ? { grip } : {}) };
-    // 狐狸坐下、睡觉时不播放步态，动作和速度也不起作用（检查器同时禁用这两项）
-    const resting = !player && def.entity === 'minecraft:fox' && (def.controls?.pose === 1 || def.controls?.pose === 2);
-    const action = resting ? 'still' : def.action;
-    const run = action === 'run';
-    const moving = run || action === 'walk';
+    // 坐下、睡觉这类姿势完全不动，动作和速度也不起作用（检查器同时禁用这两项）；吃草、打滚这类只是不走
+    const action = mode.mode === 'hold' ? 'still' : def.action;
+    const walks = player || (rig.gait && mode.mode !== 'act');
+    const run = walks && action === 'run';
+    const moving = run || (walks && action === 'walk');
+    const gait = (!player && rig.gait) || {};
+    const [rate, amount] = mode.gait || [gait.rate || 1, gait.amount || 1];
+    const nods = rig.nod || gait.kind === 'walk';
+    const look = !player && rig.look && !(rig.look === 'adult' && def.baby);
+    // 控制量随时间变的写法见 shared/animation/creatures.ts 的 Drive。动画从 0 刻开始才算在播，所以垫一点点
+    const from = typeof def.from === 'number' ? def.from : 0;
+    const drive = (set, ticks, t) => {
+      for (const key in set) {
+        const d = set[key];
+        if (typeof d === 'number') controls[key] = d;
+        else if (d.wave) controls[key] = d.wave[0] + d.wave[1] * Math.sin(ticks * d.wave[2]);
+        else if (d.down) controls[key] = d.down - (ticks % d.down);
+        else controls[key] = 1e-3 + (d.loop ? ticks % d.loop : d.once ? (action === 'still' ? 0 : Math.max(0, t - from) * def.speed * 20) : ticks * d.every);
+      }
+    };
     const hasAge = !player && handle.controls.includes('age');
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
@@ -994,16 +1012,23 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       } else {
         if (hasAge) controls.age = age;
         // 这批模型的 walk 由 cos(0.6662 × walk) 驱动。没有 age 的四足模型用头部的微动待机。
-        controls.walk = moving ? phase / 0.6662 : 0;
-        controls.walkAmount = stride;
-        if (action === 'idle') parts.head.x += 2 * Math.sin(seconds * Math.PI);
-        // 成年狐狸的叼物挂点和骷髅端弓姿势从控制量读取转头角度。坐、站时模型本身也会应用这两个角度。
-        if ((def.entity === 'minecraft:fox' && !def.baby) || def.entity === 'minecraft:skeleton') {
-          controls.headPitch = parts.head.x;
-          controls.headYaw = parts.head.y;
-          if (controls.pose !== 2 && controls.pose !== 3) {
-            parts.head.x = 0;
-            parts.head.y = 0;
+        controls.walk = moving ? (phase / 0.6662) * rate : 0;
+        controls.walkAmount = stride * amount;
+        drive(rig.always, age, t);
+        if (!moving && !(def.controls && def.controls.pose)) drive(rig.waiting, age, t);
+        for (const set of [gait.move, gait.run]) for (const key in set) controls[key] = 0;
+        if (moving) drive(gait.move, age * (run ? 1.65 : 1), t);
+        if (run) drive(gait.run, age, t);
+        drive(mode.set, age, t);
+        const head = parts[rig.parts.head];
+        if (action === 'idle' && nods && !mode.mode && head) head.x += 2 * Math.sin(seconds * Math.PI);
+        // 叼物的挂点、端弓端弩的手臂从控制量读取转头角度，模型本身也会应用这两个角度。姿势自己定头的方向时除外
+        if (look) {
+          controls.headPitch = head.x;
+          controls.headYaw = head.y;
+          if (!mode.ownHead) {
+            head.x = 0;
+            head.y = 0;
           }
         }
       }
@@ -1013,7 +1038,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     /** 有手脚目标时：等所有图层都摆好以后再摆姿势（目标可能排在后面） */
     const aim = (l, t) => {
       if (limbs.length === 0 || !holder.visible) return;
-      place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, -(def.baby ? rig.baby : rig.size)[1] / 2, 0)).invert();
+      place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, pivot.position.y, 0)).invert();
       pose.reach = { settle: def.ik.settle === true };
       for (const name of limbs) {
         const v = (part) => sample(tracks[name + part], t);
