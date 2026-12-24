@@ -3,7 +3,8 @@
 // 经与内置模板、用户模板同一条装载路径交给引擎 Worker（AGENTS.md 硬性规则 2、3、5）。
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { ModelIdSchema } from '../models';
-import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
+import { FLAGS, PICKS } from './creatures';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -523,16 +524,21 @@ export const LayerSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...roleFields, type: z.literal('entity'), entity: z.enum(CREATURES),
     variant: z.string().max(32).optional(), baby: z.boolean().default(false), color: hex.optional(),
-    controls: z.strictObject({ aggressive: z.boolean().optional(), saddle: z.boolean().optional(), pose: z.int().min(0).max(3).optional() }).optional(),
+    /** 每种生物有哪些，见 shared/animation/creatures.ts */
+    controls: z.strictObject({
+      ...Object.fromEntries(FLAGS.map((k) => [k, z.boolean().optional()])) as Record<typeof FLAGS[number], z.ZodOptional<z.ZodBoolean>>,
+      ...Object.fromEntries([...PICKS, 'pose' as const].map((k) => [k, z.int().min(0).max(31).optional()])) as Record<typeof PICKS[number] | 'pose', z.ZodOptional<z.ZodInt>>,
+    }).optional(),
   }).superRefine((l, ctx) => {
     const issue = (key: string) => ctx.addIssue({ code: 'custom', path: [key], message: `unsupported ${key} for ${l.entity}` });
-    if (l.variant !== undefined && !ROLES[l.entity].variants.some((v) => v === l.variant)) issue('variant');
+    const rig = ROLES[l.entity];
+    if (l.variant !== undefined && !hasVariant(l.entity, l.variant)) issue('variant');
+    if (l.baby && !rig.baby) issue('baby');
+    if ((l.action === 'walk' || l.action === 'run') && !rig.gait) issue('action');
     if (l.color && (l.entity !== 'minecraft:sheep' || !isWoolColor(l.color))) issue('color');
-    if (l.controls?.pose !== undefined && l.entity !== 'minecraft:fox') issue('pose');
-    if (l.controls?.saddle !== undefined && (l.entity !== 'minecraft:pig' || l.baby)) issue('saddle');
-    if (l.controls?.aggressive !== undefined && !isHumanoid(l.entity)) issue('aggressive');
-    if (l.items && !isHumanoid(l.entity) && (l.entity !== 'minecraft:fox' || l.items.offHand)) issue('items');
-    if (l.armor && (!isHumanoid(l.entity) || l.armor.chest === 'elytra' || (typeof l.armor.chest === 'object' && l.armor.chest.material === 'elytra'))) issue('armor');
+    for (const [key, value] of Object.entries(l.controls ?? {})) if (value !== undefined && !allowsControl(l, key, value)) issue(key);
+    if (l.items && !rig.hands && (!rig.mouth || l.items.offHand)) issue('items');
+    if (l.armor && (!allowsArmor(l.entity, l.armor) || l.armor.chest === 'elytra' || (typeof l.armor.chest === 'object' && l.armor.chest.material === 'elytra'))) issue('armor');
   }),
   /** 文字：size 是一个字体像素对应多少设计单位；font 是 font 参数的值（字体族与样式），不给时用 minecraft:default */
   z.strictObject({

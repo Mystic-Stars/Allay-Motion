@@ -1,24 +1,29 @@
 // 供检查器、选框与 Worker 共用的角色规格。只记录公开部件名和静止时估算的宽、高、深（格）。
-const humanoid = { head: 'head', body: 'body', rightArm: 'right_arm', leftArm: 'left_arm', rightLeg: 'right_leg', leftLeg: 'left_leg' };
-const animal = { head: 'head', body: 'body', rightArm: 'right_front_leg', leftArm: 'left_front_leg', rightLeg: 'right_hind_leg', leftLeg: 'left_hind_leg' };
-const climate = ['temperate', 'cold', 'warm'];
-export const CREATURES = ['minecraft:pig', 'minecraft:cow', 'minecraft:sheep', 'minecraft:fox', 'minecraft:zombie', 'minecraft:skeleton'] as const;
-export const ROLES = {
-  player: { parts: { head: 'head', body: 'body', rightArm: 'rightArm', leftArm: 'leftArm', rightLeg: 'rightLeg', leftLeg: 'leftLeg' }, size: [1.05, 2, 0.55] },
-  'minecraft:pig': { parts: animal, size: [0.7, 1, 1.6], baby: [0.45, 0.63, 0.85], variants: climate },
-  'minecraft:cow': { parts: animal, size: [0.9, 1.5, 1.75], baby: [0.55, 1, 1], variants: climate },
-  'minecraft:sheep': { parts: animal, size: [0.85, 1.4, 1.6], baby: [0.45, 0.82, 0.9], variants: ['default'] },
-  'minecraft:fox': { parts: animal, size: [0.55, 0.78, 1.9], baby: [0.4, 0.55, 1], variants: ['red', 'snow'] },
-  'minecraft:zombie': { parts: humanoid, size: [1, 2, 1.1], baby: [0.5, 1, 0.55], variants: ['default'] },
-  'minecraft:skeleton': { parts: humanoid, size: [0.85, 2, 0.55], baby: [0.425, 1, 0.275], variants: ['default'] },
-} as const;
-export const JOINTS = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'] as const;
+import { CREATURE_RIGS, CREATURES, joinVariant, JOINTS, splitVariant, type Creature, type Flag, type Joint, type Pick, type Rig } from './creatures';
+
+export { CREATURES, JOINTS };
+const PLAYER = {
+  parts: { head: 'head', body: 'body', rightArm: 'rightArm', leftArm: 'leftArm', rightLeg: 'rightLeg', leftLeg: 'leftLeg' }, size: [1.05, 2, 0.55], variants: [],
+} as const satisfies Rig;
+export const ROLES: Readonly<Record<'player' | Creature, Rig>> = { player: PLAYER, ...CREATURE_RIGS };
+type RoleLayer = { type: 'player' } | { type: 'entity'; entity: Creature; variant?: string; baby?: boolean };
+export const rigOf = (layer: RoleLayer): Rig => ROLES[layer.type === 'player' ? 'player' : layer.entity];
+/** 静止时占多大（格） */
+export const roleSize = (layer: RoleLayer) => {
+  const rig = rigOf(layer);
+  return (layer.type === 'entity' && ((layer.baby && rig.baby) || rig.sized?.[layer.variant ?? ''])) || rig.size;
+};
+/** 能单独转的部件 */
+export const jointsOf = (layer: RoleLayer): Joint[] => {
+  const { parts, babyLacks } = rigOf(layer);
+  return JOINTS.filter((j) => parts[j] !== undefined && !(layer.type === 'entity' && layer.baby && babyLacks?.includes(j)));
+};
 export const AXES = ['X', 'Y', 'Z'] as const;
 export const ROTATIONS = JOINTS.flatMap((joint) => AXES.map((axis) => `${joint}${axis}` as const));
 /** 弯肘、弯膝（度，0–150）：只对人形的角色起作用 */
 export const BENDS = ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'] as const;
 /** 关节 → 它那一段的弯曲 */
-export const BEND_OF: Partial<Record<typeof JOINTS[number], typeof BENDS[number]>> = { rightArm: 'rightElbow', leftArm: 'leftElbow', rightLeg: 'rightKnee', leftLeg: 'leftKnee' };
+export const BEND_OF: Partial<Record<Joint, typeof BENDS[number]>> = { rightArm: 'rightElbow', leftArm: 'leftElbow', rightLeg: 'rightKnee', leftLeg: 'leftKnee' };
 export const HANDS = ['mainHand', 'offHand'] as const;
 export const GRIP_PARTS = ['X', 'Y', 'Z', 'RotX', 'RotY', 'RotZ', 'Scale'] as const;
 /** 手里东西的微调：两只手各七条，绕握着的地方，在游戏的放法之后加 */
@@ -32,50 +37,81 @@ export const ROLE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);
-export const isHumanoid = (id: typeof CREATURES[number]) => ROLES[id].parts.rightArm === 'right_arm';
+/** 有手有脚、和玩家一样站着的 */
+export const isHumanoid = (id: Creature) => ROLES[id].human === true;
 export const ARMOR = ['leather', 'chainmail', 'iron', 'gold', 'diamond', 'netherite', 'copper'] as const;
 export const ACTIONS = ['still', 'idle', 'walk', 'run'] as const;
 
-type Creature = typeof CREATURES[number];
+/** 变种名缺省是每一段的第一个 */
+export const defaultVariant = (id: Creature) => joinVariant(ROLES[id].variants.map((axis) => axis[0]!));
+export const hasVariant = (id: Creature, variant: string) => splitVariant(id, variant) !== null;
+
 /** 生物图层里随种类变化的字段（与 schema 的 entity 分支一致） */
 export interface CreatureFields {
   entity: Creature;
   baby?: boolean;
   variant?: string;
   color?: string;
-  controls?: { aggressive?: boolean; saddle?: boolean; pose?: number };
+  action?: typeof ACTIONS[number];
+  controls?: Partial<Record<Flag, boolean> & Record<Pick | 'pose', number>>;
   items?: { mainHand?: unknown; offHand?: unknown };
-  armor?: unknown;
+  armor?: { head?: unknown };
 }
+
+/** 这个控制量能不能写、写这个值对不对。幼年的只有姿势和攻击姿势 */
+export function allowsControl(layer: { entity: Creature; baby?: boolean }, key: string, value: unknown): boolean {
+  const rig = ROLES[layer.entity];
+  if (key === 'pose') return typeof value === 'number' && value < (rig.poses?.length ?? 0);
+  if (layer.baby && key !== 'aggressive') return false;
+  if (rig.flags && Object.hasOwn(rig.flags, key)) return typeof value === 'boolean';
+  const pick = rig.picks?.[key as Pick];
+  return pick !== undefined && typeof value === 'number' && value < pick[0].length;
+}
+
+/** 头上戴的是物品（不是盔甲） */
+const isHeadItem = (piece: unknown) => typeof piece === 'object' && piece !== null && 'item' in piece;
+/** 能不能穿这一套：盔甲只给人形怪，村民和灾厄村民只能在头上戴物品，巨人反过来 */
+export function allowsArmor(id: Creature, armor: object): boolean {
+  const rig = ROLES[id];
+  return Object.entries(armor).every(([slot, piece]) => piece === undefined || (slot === 'head' && isHeadItem(piece) ? rig.hat === true : rig.armor === true));
+}
+
+const moves = (action: unknown) => action === 'walk' || action === 'run';
+/** 现在这个姿势 */
+export const poseOf = (layer: { entity: Creature; controls?: CreatureFields['controls'] | undefined }) => ROLES[layer.entity].poses?.[layer.controls?.pose ?? 0];
+/** 能选的动作：不会走的、这个姿势不走的，只有静止和待机 */
+export const actionsOf = (layer: { type: 'player' } | { type: 'entity'; entity: Creature; controls?: CreatureFields['controls'] | undefined }): readonly typeof ACTIONS[number][] =>
+  (layer.type === 'player' || (ROLES[layer.entity].gait && poseOf(layer)?.mode !== 'act') ? ACTIONS : ACTIONS.filter((a) => !moves(a)));
 
 /**
  * 换成另一种生物（或改年龄）后，去掉新种类不支持的字段，其余保留：
- * 僵尸↔骷髅保留装备和攻击姿势；换到狐狸只留主手物品；换到其他四足动物清空装备；
- * 变种只在新种类也有时保留（猪↔牛的气候）；羊毛颜色只给羊；鞍只给成年猪；姿势只给狐狸。
+ * 都有手的保留手里的东西，都能穿盔甲的保留盔甲；换到用嘴叼的只留主手物品；变种、开关只在新种类也有时保留；
+ * 姿势和几选一的编号在每种生物里意思不同，换种类就去掉；羊毛颜色只给羊；不会走的把行走、奔跑换成待机。
  * 命令层（animUpdateLayer）在改 entity 或 baby 时调用，检查器也只传 { entity }。纯函数，不改入参。
  */
 export function retargetCreature<T extends CreatureFields>(layer: T, entity: Creature = layer.entity): T {
   const next: T = { ...layer, entity };
-  const humanoid = isHumanoid(entity);
-  const fox = entity === 'minecraft:fox';
+  const rig = ROLES[entity];
   const drop = (key: keyof CreatureFields) => delete (next as Partial<CreatureFields>)[key];
-  if (next.variant !== undefined && !ROLES[entity].variants.some((v) => v === next.variant)) drop('variant');
+  if (next.variant !== undefined && !hasVariant(entity, next.variant)) drop('variant');
   if (entity !== 'minecraft:sheep') drop('color');
+  if (!rig.gait && moves(next.action)) next.action = 'idle';
   if (next.controls) {
-    const { aggressive, saddle, pose } = next.controls;
-    const controls = {
-      ...(aggressive !== undefined && humanoid && { aggressive }),
-      ...(saddle !== undefined && entity === 'minecraft:pig' && !next.baby && { saddle }),
-      ...(pose !== undefined && fox && { pose }),
-    };
+    const numbered = (key: string, value: unknown) => typeof value === 'number' && entity !== layer.entity && (key === 'pose' || ROLES[layer.entity].picks?.[key as Pick]?.[0] !== rig.picks?.[key as Pick]?.[0]);
+    const controls = Object.fromEntries(Object.entries(next.controls).filter(([key, value]) => value !== undefined && allowsControl(next, key, value) && !numbered(key, value)));
     if (Object.keys(controls).length) next.controls = controls;
     else drop('controls');
   }
-  if (next.items && !humanoid) {
-    if (fox && next.items.mainHand !== undefined) next.items = { mainHand: next.items.mainHand };
+  if (next.items && !rig.hands) {
+    if (rig.mouth && next.items.mainHand !== undefined) next.items = { mainHand: next.items.mainHand };
     else drop('items');
   }
-  if (!humanoid) drop('armor');
+  if (next.armor && !allowsArmor(entity, next.armor)) {
+    const { head, ...rest } = next.armor;
+    const kept = { ...(rig.armor && rest), ...(head !== undefined && allowsArmor(entity, { head }) && { head }) };
+    if (Object.keys(kept).length) next.armor = kept;
+    else drop('armor');
+  }
   return next;
 }
 
@@ -88,8 +124,8 @@ export const WOOL_COLORS = [
 ] as const;
 export const isWoolColor = (hex: string) => WOOL_COLORS.some((c) => c.hex === hex.toUpperCase());
 
-/** 狐狸坐下（pose 1）或睡觉（pose 2）：不播放步态，动作和速度不起作用 */
-export const isResting = (layer: { entity: Creature; controls?: { pose?: number } }) => layer.entity === 'minecraft:fox' && (layer.controls?.pose === 1 || layer.controls?.pose === 2);
+/** 这个姿势完全不动（坐下、睡觉、缩进壳里）：动作和速度不起作用 */
+export const isResting = (layer: { entity: Creature; controls?: CreatureFields['controls'] | undefined }) => poseOf(layer)?.mode === 'hold';
 
 /**
  * animUpdateLayer 改了生物图层的 entity 或 baby 时调用：按 retargetCreature 去掉不兼容的字段，就地改 next。
@@ -98,8 +134,9 @@ export const isResting = (layer: { entity: Creature; controls?: { pose?: number 
 export function fitCreaturePatch(before: CreatureFields, next: Record<string, unknown>, fields: Readonly<Record<string, unknown>>): void {
   if (next.type !== 'entity' || (next.entity === before.entity && (next.baby ?? false) === (before.baby ?? false))) return;
   if (!CREATURES.some((c) => c === next.entity)) return;
-  const fitted = retargetCreature(next as unknown as CreatureFields) as unknown as Record<string, unknown>;
-  for (const k of ['variant', 'color', 'controls', 'items', 'armor']) {
+  const from = { ...next, entity: before.entity } as unknown as CreatureFields;
+  const fitted = retargetCreature(from, next.entity as Creature) as unknown as Record<string, unknown>;
+  for (const k of ['variant', 'color', 'action', 'controls', 'items', 'armor']) {
     if (k in fields) continue;
     if (fitted[k] === undefined) delete next[k];
     else next[k] = fitted[k];

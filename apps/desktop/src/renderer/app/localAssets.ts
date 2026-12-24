@@ -1,10 +1,12 @@
 // 本地连接能查的素材目录（docs/code-editing-and-mcp-plan.md 第 10 节）：只有编号、名字和变种。
 // 不含文件内容、路径、资源包名字，也不含用户导入的字体、音效、皮肤、视频和结构。
 import { EASING_NAMES, EMBEDDED_DEFAULT_FONT_ID, EMBEDDED_SANS_FONT_ID, EMBEDDED_UNIFORM_FONT_ID } from '@allay/template-sdk';
-import { CREATURES, ROLES } from '../../shared/animation/roles';
+import { FLAGS } from '../../shared/animation/creatures';
+import { hasVariant, isHumanoid, jointsOf, ROLES } from '../../shared/animation/roles';
 import type { ASSET_KINDS, AssetEntry } from '../../shared/local-animation';
 import { GameLangSchema, StackCatalogSchema } from '../../shared/resources';
 import { useSoundLibraryStore } from '../audio/sound-library';
+import { creatureNames } from '../features/animation/creatureLabels';
 import { buildBlockEntries, buildItemEntries, GAME_FONTS } from '../features/params/picker-catalog';
 import { useResourceStore } from '../stores/resourceStore';
 
@@ -29,13 +31,32 @@ function stackEntries() {
   return mine.entries;
 }
 
+/** 一种生物有什么：变种、姿势、开关、能转的部件、能带的东西 */
+export function creatureEntry({ id, name, nameZh }: ReturnType<typeof creatureNames>[number]): AssetEntry {
+  const { variants, picks, poses, flags, gait, size, baby, hands, mouth, armor, hat } = ROLES[id];
+  const gear = [...(hands ? ['mainHand', 'offHand'] : mouth ? ['mainHand'] : []), ...(armor ? ['armor'] : []), ...(hat ? ['headItem'] : [])];
+  const all = variants.reduce<string[]>((heads, axis) => heads.flatMap((h) => axis.map((v) => h + v)), ['']).filter((v) => hasVariant(id, v));
+  const joints = jointsOf({ type: 'entity', entity: id });
+  return {
+    id, name, nameZh, size: [...size.slice(0, 3)], baby: !!baby,
+    ...(all.length > 64 ? { variantParts: variants.map((axis) => [...axis]) } : all.length > 1 && { variants: all }),
+    ...(gait && { gait: gait.kind }),
+    ...(poses && { poses: poses.map((p) => p.key) }),
+    ...(flags && { flags: FLAGS.filter((f) => flags[f] !== undefined) }),
+    ...(picks && { picks: Object.fromEntries(Object.entries(picks).map(([key, [options]]) => [key, [...options]])) }),
+    ...(joints.length > 0 && { joints }),
+    ...(gear.length > 0 && { gear }),
+    ...(isHumanoid(id) && { humanoid: true }),
+  };
+}
+
 async function entriesOf(kind: Kind): Promise<AssetEntry[]> {
   switch (kind) {
     case 'block':
     case 'item':
       return (await stackEntries())[kind];
     case 'entity':
-      return CREATURES.map((id) => ({ id, variants: [...ROLES[id].variants], baby: true }));
+      return creatureNames().map(creatureEntry);
     case 'easing':
       return [...EASING_NAMES, 'hold'].map((id) => ({ id }));
     case 'font':

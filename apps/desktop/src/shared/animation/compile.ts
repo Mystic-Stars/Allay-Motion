@@ -2,14 +2,19 @@
 // 预览、导出、“转为模板”都用这里的产物：template.js 是“文档常量 + 解释器原文 + 默认导出”，
 // 只用公开的模板接口，与内置模板、用户模板走同一条装载路径（硬性规则 5），在引擎 Worker 里运行（规则 3）。
 import { MANIFEST_FORMAT_VERSION, parseManifest, type TemplateManifest } from '@allay/template-sdk';
-import { ROLES, ROLE_DEFAULTS } from './roles';
+import { CREATURES, defaultVariant, ROLES, ROLE_DEFAULTS } from './roles';
 import { BEAM_TEXTURE, FX_DEFAULTS, FX_PARTS } from './fx';
 import interpreter from './runtime.template.js?raw';
 import cameraMath from './camera-math.js?raw';
 import { DOC_PARAM, isParamRef, serializeAnimation, type AnimationDoc, type AnimParam } from './schema';
 
 // 只把本地纯数学函数原文嵌入 Worker，编辑器直接导入同一模块。生成物不依赖外部模块。
-const runtimeSource = `const ROLES = ${JSON.stringify(ROLES)}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, beam: BEAM_TEXTURE })};\n${cameraMath.replace(/^export function /gm, 'function ')}\n${interpreter}`;
+/** 解释器要用的那部分生物表；变种、开关这些只有编辑器用 */
+const rigs = (ids: readonly (typeof CREATURES)[number][]) => Object.fromEntries((['player', ...ids] as const).map((id) => {
+  const { variants: _variants, axes: _axes, flags: _flags, picks: _picks, babyLacks: _babyLacks, ...rig } = ROLES[id];
+  return [id, { ...rig, ...(id !== 'player' && rig.poses?.some((p) => p.suffix) && { variant: defaultVariant(id) }) }];
+}));
+const runtimeSource = (ids: Parameters<typeof rigs>[0]) => `const ROLES = ${JSON.stringify(rigs(ids))}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, beam: BEAM_TEXTURE })};\n${cameraMath.replace(/^export function /gm, 'function ')}\n${interpreter}`;
 
 /** 生成的 template.js 第一行的标记：认出“这是从动画生成的” */
 export const GENERATED_MARKER = '// @allay-animation';
@@ -24,7 +29,7 @@ export function animationTemplateCode(doc: AnimationDoc): string {
     "/** @type {import('./template-api').TemplateModule} */",
     `const ANIMATION = ${JSON.stringify(doc)};`,
     '',
-    runtimeSource.trim(),
+    runtimeSource([...new Set(doc.layers.flatMap((l) => (l.type === 'entity' ? [l.entity] : [])))]).trim(),
     '',
     'export default {',
     '  setup(ctx) {',
@@ -45,7 +50,7 @@ export function draftTemplateCode(): string {
     '// Preview of an animation being edited: the document comes from a hidden parameter.',
     "/** @type {import('./template-api').TemplateModule} */",
     '',
-    runtimeSource.trim(),
+    runtimeSource(CREATURES).trim(),
     '',
     'export default {',
     '  setup(ctx) {',
