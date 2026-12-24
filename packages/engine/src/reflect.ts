@@ -68,6 +68,8 @@ export class MirrorView {
     cam.matrixAutoUpdate = false;
     cam.matrixWorldAutoUpdate = false;
     cam.layers.mask = from.layers.mask;
+    // 影子那几遍也换镜头；onBeforeRender 里靠它认出这一遍画的是倒影
+    cam.userData.mirrorOf = from;
     this.mirror.set(1, 0, 0, 0, 0, -1, 0, 2 * height, 0, 0, 1, 0, 0, 0, 0, 1);
     cam.matrixWorld.copy(this.mirror).multiply(from.matrixWorld).multiply(this.flip);
     cam.matrix.copy(cam.matrixWorld);

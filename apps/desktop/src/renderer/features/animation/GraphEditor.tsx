@@ -68,6 +68,7 @@ const COLORS: Record<AnimProp, string> = {
   edge: 'var(--mark)',
   shine: 'var(--stage-enter)',
   reflect: 'var(--stage-enter)',
+  lines: 'var(--stage-enter)',
   exposure: 'var(--primary-text)',
   warmth: 'var(--danger)',
   vignette: 'var(--stage-hold)',
