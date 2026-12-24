@@ -1,5 +1,5 @@
 // 从 Java 版存档导入一块区域（docs/structures.md 第 15 节）：IPC 类型和校验。渲染进程只拿到存档的编号和名字，不拿路径。
-import { CHUNK_PROBLEMS, MAX_STRUCTURE_AXIS, MAX_STRUCTURE_VOLUME, WORLD_MAX_Y, WORLD_MIN_Y } from '@allay/assets';
+import { MAX_STRUCTURE_AXIS, MAX_STRUCTURE_VOLUME, WORLD_MAX_Y, WORLD_MIN_Y, type ChunkProblem } from '@allay/assets';
 import { z } from 'zod';
 import { StructureNameSchema, type UserStructureInfo } from './structures';
 
@@ -40,7 +40,7 @@ export interface WorldSave {
 export type OpenWorldError = 'not-found' | 'damaged' | 'unsafe' | 'too-large';
 export type OpenWorldResult = { ok: true; world: string; name: string; saves: WorldSave[] } | { ok: false; error: OpenWorldError } | { canceled: true };
 
-export type ChunkProblem = (typeof CHUNK_PROBLEMS)[number];
+export type { ChunkProblem };
 export interface BadChunk {
   /** 区块坐标 */
   x: number;

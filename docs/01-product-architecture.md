@@ -26,6 +26,7 @@ Allay Motion（悦灵动画）是一个桌面应用，给 Minecraft 视频创作
 - Windows x64 安装包。
 - 自动更新：从本仓库 GitHub / GitCode 的 Release 检查并下载新版本，可在设置里关闭（仓库所有者于 2026-11-14 要求加入，`docs/decisions.md`“自动更新”）。
 - 结构：导入 `.litematic`、`.schem`、`.nbt`，选用用户游戏文件里的原版零件，也可按种子拼装原版结构，应用内搭建（上帝视角、第一人称），搭建动画；结构里的方块按运行时从资源栈读到的方块状态和模型 JSON 画（用户于 2026-11-30 经主控要求加入，`docs/structures.md`、`docs/decisions.md`“结构与方块模型”）。原来“v1 不做”里有“读取资源包自带的模型 JSON”。
+- 从 Java 版存档导入：选存档文件夹或 zip，在俯视图上框一块区域，存成结构（用户于 2026-12-24 经主控要求加入，`docs/structures.md` 第 15 节、`docs/decisions.md`“从 Java 版存档导入”）。
 
 - 封面制作：视频封面（缩略图这类静态图）是一种单帧的动画合成，用动画编辑器编辑，导出 PNG（可透明）和 JPG（用户于 2026-12-19 经主控要求加入，`docs/cover-maker.md`、`docs/decisions.md`“封面制作”）。
 
@@ -192,6 +193,7 @@ docs/
 | `videos` | `import()`（主进程选 MP4、WebM、MOV、MKV），返回 `{ok:true, video}`、`{canceled:true}` 或 `{ok:false, error}`。`list()` 返回元数据，`frame(id, frameIndex, maxEdge)` 返回 `{width,height,rgba}`，帧号从零开始，最长边 16–4096。`remove(id)` 返回是否删除，`rename(id,name)` 返回元数据或 `null`，`onChanged(cb)` 广播 `[id]` 并返回取消订阅函数 |
 | `skins` | `import()`（主进程选 PNG，返回 `{ok:true, skin}`、`{canceled:true}` 或 `{ok:false, error}`）、`list()`（元数据数组）、`read(id)` 和 `readDefault(model)`（PNG 字节或 `null`）、`remove(id)`（是否删除）、`rename(id, name)`（更新后的元数据或 `null`）、`onChanged(cb)`（所有窗口收到 `[id]`，返回取消订阅函数） |
 | `recipes` | `list()`（桌面端，从已授权且启用的原版基底读取配方，返回版本、配方表和跳过数，见 `docs/structures.md` 4.3） |
+| `worlds` | `open(kind)`、`tile(request)`、`inspect(request)`、`import(request, name)`、`close(id)`：从存档取一块区域，见 `docs/structures.md` 15.5 |
 | `structures` | `vanillaPools()`（当前原版基底的 jigsaw 结构及默认深度）、`assemble({structure 或 startPool, seed, depth?, maxSize?})`（存入用户结构库，返回条目和拼装统计，见 `docs/structures.md` 14）、`list`、`info(id)`、`read(id)`（含物品栏，无快照时为 `null`）、`import`、`importDropped(file)`、`remove(id)`、`save(request)`（可传 `inventory` 和 `replaces`）、`rename(id, name)`、`export(id, format)`（主进程弹保存对话框）、`onChanged(cb)`（所有窗口接收已变更的用户 ID，返回取消订阅函数，见 `docs/structures.md` 4.3） |
 | `files` | `pickImage`、`read(ref)`（用户为 `texture` 参数选的图片） |
 | `export` | `start`、`writeFrame`、`writeAudio`、`finish`、`cancel`、`probeEncoders`、`ffmpegInfo` |

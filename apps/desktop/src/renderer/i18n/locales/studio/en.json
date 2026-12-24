@@ -1795,6 +1795,7 @@
     "inspect": "Show blocks",
     "inspecting": "Reading…",
     "blocks": "Blocks in the selected area",
+    "all": "All blocks",
     "total": "{{blocks}} blocks of {{kinds}} kinds",
     "more": "{{count}} more",
     "unsupported": "{{kinds}} kinds of block cannot be drawn ({{blocks}} blocks)",
