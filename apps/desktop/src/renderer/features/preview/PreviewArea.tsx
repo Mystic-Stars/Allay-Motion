@@ -117,9 +117,10 @@ function ErrorCard() {
   const { t, i18n } = useTranslation();
   const status = usePreviewStore((s) => s.status);
   if (status.kind !== 'error' && status.kind !== 'unresponsive' && status.kind !== 'crashed') return null;
-  const title = status.kind === 'unresponsive' ? t('preview.unresponsive') : status.kind === 'crashed' ? t('preview.crashed') : t('preview.templateError');
+  const reason = status.kind === 'unresponsive' ? undefined : status.reason;
+  const title = status.kind === 'unresponsive' ? t('preview.unresponsive') : status.kind === 'crashed' ? t('preview.crashed') : reason ? t('preview.frameFailed') : t('preview.templateError');
   const issues = status.kind === 'error' && status.issues ? describeLoadIssues(status.issues, useProjectStore.getState().template?.manifest ?? null, (key, vars) => t(key, vars ?? {}), i18n.language) : null;
-  const detail = status.kind === 'unresponsive' ? t('preview.unresponsiveHint') : status.message;
+  const detail = status.kind === 'unresponsive' ? t('preview.unresponsiveHint') : reason ? t(`preview.reasons.${reason}`) : status.message;
   const resetParams = () => {
     const s = useProjectStore.getState();
     if (s.template) s.setTemplate(s.template, {}, i18n.language);
@@ -160,7 +161,7 @@ function ErrorCard() {
           <p className="line-clamp-4 num text-xs break-words text-fg-muted">{detail}</p>
         )}
         <div className="mt-1 flex flex-wrap gap-2">
-          {status.kind === 'error' ? (
+          {status.kind === 'error' && !reason ? (
             <Button variant="secondary" onClick={resetParams} data-testid="preview-reset-params">
               {t('preview.resetParams')}
             </Button>

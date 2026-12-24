@@ -4,7 +4,8 @@ import { resolveShared } from '../../shared/animation/resolve';
 import { DOC_PARAM } from '../../shared/animation/schema';
 import { viewedFrom, viewScene, type SceneView } from '../../shared/animation/view-from';
 import { MAX_FRAME_EDGE, MAX_IMAGE_BYTES } from '../../shared/local-animation';
-import { EngineHost } from '../engine-host/EngineHost';
+import { EngineHost, EngineUnresponsiveError } from '../engine-host/EngineHost';
+import { layersUsing, missingAssetsOf } from '../engine-host/render-failure';
 import { denoiserWeights, videoSamples } from '../engine-host/path-trace';
 import { createResolver } from '../engine-host/resource-client';
 import { loadShader } from '../engine-host/shaders';
@@ -47,6 +48,7 @@ async function encode(image: ImageData): Promise<Omit<Frame, 't'> | null> {
 
 /** 比主进程等结果的时限（180 秒）短：到时间就停掉 Worker，不留没人要的渲染 */
 const RENDER_TIMEOUT_MS = 150_000;
+const MAX_NOTES = 20;
 
 /** 高质量渲染：时限和取消由 localTraced.ts 管，signal 取消时 Worker 连同显卡上的东西一起结束 */
 export interface HighFrames { signal: AbortSignal; progress: HighProgress }
@@ -62,7 +64,11 @@ export async function renderFrames(project: Project, locale: string, opts: Frame
   const host = await EngineHost.create({ mode: 'utility', resolveResource: createResolver(() => template.assets) });
   // 停掉之后，正在等的调用以“引擎已停止”失败
   const stop = () => host.dispose();
-  const timer = high ? undefined : setTimeout(stop, RENDER_TIMEOUT_MS);
+  let late = false;
+  const timer = high ? undefined : setTimeout(() => {
+    late = true;
+    stop();
+  }, RENDER_TIMEOUT_MS);
   high?.signal.addEventListener('abort', stop);
   try {
     high?.signal.throwIfAborted();
@@ -75,7 +81,7 @@ export async function renderFrames(project: Project, locale: string, opts: Frame
     const scene = opts.view && doc ? viewScene(doc, opts.view.target) : null;
     if (opts.view && doc && scene) {
       // 先按原样装一次，量出结构和文字有多大，再换成对准它们的临时文档。只换这个 Worker 里的参数，工程不动
-      const seen = viewedFrom(doc, resolveShared(doc), scene, opts.view, opts.times, output, easeEval, await host.contentBounds());
+      const seen = viewedFrom(doc, resolveShared(doc), scene, opts.view, opts.times, output, easeEval, await host.contentBounds(opts.times));
       session = await open({ ...params, [DOC_PARAM]: JSON.stringify(seen) });
     }
     const weights = high && await denoiserWeights();
@@ -89,7 +95,12 @@ export async function renderFrames(project: Project, locale: string, opts: Frame
       if (!image) return 'too-large' as const;
       frames.push({ t, ...image });
     }
-    return { width: session.width, height: session.height, frames };
+    const missing = missingAssetsOf([...session.warnings, ...(await host.warnings())]);
+    const notes = missing.map((asset) => `Not drawn, because the ${asset.kind} is not in the library of the app: ${doc ? layersUsing(doc, asset).map((l) => l.id).join(', ') : ''}`.slice(0, 500));
+    return { width: session.width, height: session.height, frames, ...(notes.length > 0 && { notes: notes.slice(0, MAX_NOTES) }) };
+  } catch (error) {
+    if (late) throw new EngineUnresponsiveError('render_frames', RENDER_TIMEOUT_MS);
+    throw error;
   } finally {
     clearTimeout(timer);
     high?.signal.removeEventListener('abort', stop);

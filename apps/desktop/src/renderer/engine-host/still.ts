@@ -38,6 +38,8 @@ export interface StillSession {
   fps: number;
   duration: number;
   cutTime: number | null;
+  /** 装载时的警告；之后才出现的用 host.warnings() 取 */
+  warnings: string[];
   /** 总帧数 */
   frames: number;
   /** 第 index 帧（0 起）；直通 alpha 的 RGBA，第一行是顶部 */
@@ -84,6 +86,7 @@ export async function openStill(host: EngineHost, req: StillRequest): Promise<St
     fps: req.fps,
     duration: loaded.duration,
     cutTime: loaded.cutTime,
+    warnings: loaded.warnings,
     frames: total,
     frame,
     at: (t, quality) => frame(Math.round(t * req.fps), quality),
