@@ -1038,7 +1038,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       gl_FragColor = vec4(c.rgb * uColor, c.a * uAlpha);
       #include <premultiplied_alpha_fragment>
     }`;
-  /** 三维场景里的特效不投影子：不是场景自己的镜头在画时，一份实例都不画 */
+  /** 三维场景里的特效不投影子：不是场景自己的镜头、也不是它的倒影在画时，一份实例都不画 */
   function fxMesh(geometry, material, count, stage, order) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
@@ -1046,7 +1046,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     applyBlend(material, material.userData.blend);
     if (!stage) material.depthTest = false;
     mesh.onBeforeRender = (_renderer, _scene, cam) => {
-      geometry.instanceCount = stage && cam !== stage.comp.camera ? 0 : count();
+      const own = !stage || cam === stage.comp.camera || (!!cam && cam.userData.mirrorOf === stage.comp.camera);
+      geometry.instanceCount = own ? count() : 0;
     };
     disposables.push(geometry, material);
     return mesh;
