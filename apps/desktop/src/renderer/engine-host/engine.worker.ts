@@ -1,9 +1,10 @@
 // 引擎 Worker 的入口（docs/02-engine.md 2.2–2.4）。预览、导出、杂务三种 Worker 都是这份代码。
 // 启动后、装载任何模板之前先删掉联网和存储相关的全局，然后用 Comlink 暴露引擎。
-import { Engine, removeNetworkGlobals, type EngineApi } from '@allay/engine';
+import { Engine, removeNetworkGlobals } from '@allay/engine';
 import * as Comlink from 'comlink';
 import { z } from 'zod';
 import { installDiagnosticErrorTransfer } from './error-transfer';
+import { encodeThumbPng, type EngineWorkerApi } from './worker-api';
 
 removeNetworkGlobals(self);
 // 模板错误的结构化诊断随错误一起交给宿主（H5）
@@ -12,7 +13,7 @@ installDiagnosticErrorTransfer();
 // 高质量渲染（docs/path-tracing.md）用到时才装载，另成一块
 const engine = new Engine(async () => (await import('@allay/engine/path-trace')).openTracer);
 
-const api: EngineApi & Pick<Engine, 'setShader' | 'renderTraced' | 'warnings'> = {
+const api: EngineWorkerApi = {
   setShader: (settings, data) => engine.setShader(settings, data),
   init: (opts, host) => engine.init(opts, host),
   load: (req) => engine.load(req),
@@ -37,6 +38,10 @@ const api: EngineApi & Pick<Engine, 'setShader' | 'renderTraced' | 'warnings'> =
   renderThumbnail: async (req) => {
     const bitmap = await engine.renderThumbnail(req);
     return Comlink.transfer(bitmap, [bitmap]);
+  },
+  renderThumbnailPng: async (req) => {
+    const png = await encodeThumbPng(await engine.renderThumbnail(req));
+    return Comlink.transfer(png, [png]);
   },
   readPreview: async (t) => {
     const buf = await engine.readPreview(t);
