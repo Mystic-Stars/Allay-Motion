@@ -1,9 +1,10 @@
 // 方块、物品缩略图（docs/03-assets.md 3.10）：杂务引擎 Worker 批量生成，按 resourceStamp 缓存到 userData/cache/thumbs/。
-// 资源栈一变，内存里的全部作废，已经要过的缩略图在后台按新的资源栈重建。杂务 Worker 空闲 30 秒后销毁（02-engine.md 2.2）。
+// 资源栈一变，内存里的全部作废，已经取到过的缩略图在后台按新的资源栈重建。先取哪一张见 thumb-scheduler.ts。杂务 Worker 空闲 30 秒后销毁（02-engine.md 2.2）。
 import type { ThumbRequest } from '@allay/template-sdk';
 import { EngineHost } from '../../engine-host/EngineHost';
 import { resolveResource } from '../../engine-host/resource-client';
 import { currentStamp, useResourceStore } from '../../stores/resourceStore';
+import { ThumbScheduler, type ThumbWork, type WaitOptions } from './thumb-scheduler';
 
 export type ThumbKind = ThumbRequest['kind'];
 export type ThumbSize = ThumbRequest['size'];
@@ -29,115 +30,132 @@ export function thumbKey(kind: ThumbKind, id: string, size: ThumbSize): string {
   return `${KIND_TAG[kind]}_${size}_${id.toLowerCase().replace(/[:/]/g, '~').replace(/[^a-z0-9_.~-]/g, '_')}`.slice(0, 200);
 }
 
-class ThumbnailService {
-  private host: Promise<EngineHost> | null = null;
-  private idle: ReturnType<typeof setTimeout> | null = null;
-  private chain: Promise<unknown> = Promise.resolve();
-  private stamp = '';
-  private readonly memory = new Map<string, Promise<string | null>>();
+interface Wanted {
+  kind: ThumbKind;
+  id: string;
+  size: ThumbSize;
+}
+
+/** 取到的一张 */
+interface Fetched {
+  request: Wanted;
+  url: string;
+  source: 'disk' | 'rendered';
+  /** 写进磁盘缓存了（写不进去只记警告，图照样能用） */
+  saved: Promise<void>;
   /**
-   * 已经加载好、当场就能画的。要留着图片对象：浏览器的图片缓存只弱引用，回收后同一个 blob 地址得重新加载，
+   * 已经加载好、当场就能画的图片对象。要留着：浏览器的图片缓存只弱引用，回收后同一个 blob 地址得重新加载，
    * 用到它的那几帧是空的（T-PICK-E2E-6）
    */
-  private readonly ready = new Map<string, HTMLImageElement>();
-  /** 要过的缩略图，资源栈变了以后按新的重建 */
-  private readonly wanted = new Map<string, { kind: ThumbKind; id: string; size: ThumbSize }>();
-  rendered = 0;
+  image: HTMLImageElement | null;
+}
+
+const warnFailed = (key: string, error: unknown) => console.warn(`[thumbnails] ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
+
+class ThumbnailService {
+  private host: Promise<EngineHost> | null = null;
+  private drawing = 0;
+  private idle: ReturnType<typeof setTimeout> | null = null;
+  private stamp = '';
+  /** 当前资源栈下取到的 */
+  private readonly done = new Map<string, Fetched>();
+  private readonly scheduler = new ThumbScheduler<Fetched>(warnFailed);
 
   constructor() {
     useResourceStore.subscribe((s, prev) => {
-      if (s.state?.stamp !== prev.state?.stamp) this.onStampChanged();
+      if (s.state?.stamp !== prev.state?.stamp) this.syncStamp();
     });
   }
 
-  private onStampChanged(): void {
-    this.resetMemory();
-    // 后台重建（3.10）
-    for (const r of this.wanted.values()) void this.get(r.kind, r.id, r.size).catch(() => undefined);
-  }
-
-  private resetMemory(): void {
-    for (const p of this.memory.values()) void p.then((url) => url && URL.revokeObjectURL(url));
-    this.memory.clear();
-    this.ready.clear();
+  /** 资源栈变了：取到的作废，在等的从头来，取到过的在后台重建（3.10） */
+  private syncStamp(): void {
+    if (this.stamp === currentStamp()) return;
     this.stamp = currentStamp();
+    const old = [...this.done];
+    this.done.clear();
+    for (const [, t] of old) URL.revokeObjectURL(t.url);
+    this.scheduler.restart();
+    for (const [key, t] of old) void this.scheduler.request(key, this.work(key, t.request), { background: true });
   }
 
   /** 当前资源栈下已经取到的图；没有就是 undefined，不会去取 */
   peek(kind: ThumbKind, id: string, size: ThumbSize): string | undefined {
-    return this.stamp === currentStamp() ? this.ready.get(thumbKey(kind, id, size))?.src : undefined;
+    if (this.stamp !== currentStamp()) return undefined;
+    const t = this.done.get(thumbKey(kind, id, size));
+    return t?.image ? t.url : undefined;
   }
 
-  /** 一张缩略图：先看内存，再看磁盘缓存，都没有就交给杂务 Worker 画 */
+  /** 给界面用的地址：先看内存，再看磁盘缓存，都没有就交给杂务 Worker 画。不要了（options.signal）或取不到时是 null */
+  async url(kind: ThumbKind, id: string, size: ThumbSize, options?: WaitOptions): Promise<string | null> {
+    return (await this.fetch({ kind, id, size }, options))?.url ?? null;
+  }
+
+  /** 同上，等写进磁盘缓存才返回，并说明是从哪里来的 */
   async get(kind: ThumbKind, id: string, size: ThumbSize): Promise<Thumb | null> {
-    if (this.stamp !== currentStamp()) this.resetMemory();
-    const key = thumbKey(kind, id, size);
-    this.wanted.set(key, { kind, id, size });
-    const cached = this.memory.get(key);
-    if (cached) {
-      const url = await cached;
-      return url ? { url, source: 'memory' } : null;
-    }
-    let source: Thumb['source'] = 'disk';
-    const stamp = this.stamp;
-    const p = (async () => {
-      const diskOk = STAMP_RE.test(stamp);
-      let png = diskOk ? await window.allay.cache.getThumb(stamp, key) : null;
-      if (!png) {
-        source = 'rendered';
-        png = await this.render({ kind, id, size, resourceStamp: stamp });
-        if (diskOk && stamp === currentStamp()) await window.allay.cache.putThumb(stamp, key, png);
-      }
-      return URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
-    })().catch((error: unknown) => {
-      console.warn(`[thumbnails] ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
-      this.memory.delete(key);
-      return null;
-    });
-    this.memory.set(key, p);
-    const url = await p;
-    if (url) this.keep(key, url, p);
-    return url ? { url, source } : null;
+    this.syncStamp();
+    const cached = this.done.has(thumbKey(kind, id, size));
+    const t = await this.fetch({ kind, id, size });
+    await t?.saved;
+    return t && { url: t.url, source: cached ? 'memory' : t.source };
   }
 
-  private keep(key: string, url: string, from: Promise<string | null>): void {
-    const img = new Image();
-    img.onload = () => {
-      // 等的时候资源栈可能变过，那时这张已经作废
-      if (this.memory.get(key) === from) this.ready.set(key, img);
+  private fetch(request: Wanted, options?: WaitOptions): Promise<Fetched | null> {
+    this.syncStamp();
+    const key = thumbKey(request.kind, request.id, request.size);
+    const cached = this.done.get(key);
+    return cached ? Promise.resolve(cached) : this.scheduler.request(key, this.work(key, request), options);
+  }
+
+  private work(key: string, request: Wanted): ThumbWork<Fetched> {
+    return {
+      read: async () => {
+        const stamp = this.stamp;
+        const png = STAMP_RE.test(stamp) ? await window.allay.cache.getThumb(stamp, key) : null;
+        return png && this.keep(key, request, stamp, png, 'disk');
+      },
+      draw: async () => {
+        const stamp = this.stamp;
+        return this.keep(key, request, stamp, await this.render({ ...request, resourceStamp: stamp }), 'rendered');
+      },
     };
-    img.src = url;
   }
 
-  /** 批量：按顺序在同一个杂务 Worker 里画 */
-  getMany(reqs: readonly { kind: ThumbKind; id: string; size: ThumbSize }[]): Promise<(Thumb | null)[]> {
-    return Promise.all(reqs.map((r) => this.get(r.kind, r.id, r.size)));
+  private keep(key: string, request: Wanted, stamp: string, png: Uint8Array, source: Fetched['source']): Fetched {
+    // 取的时候资源栈变过：这张已经作废，调度那边也不会再用它
+    if (stamp !== this.stamp) throw new Error('resources changed while the thumbnail was being made');
+    const saved = source === 'rendered' && STAMP_RE.test(stamp) ? window.allay.cache.putThumb(stamp, key, png).catch((error: unknown) => warnFailed(key, error)) : Promise.resolve();
+    const fetched: Fetched = { request, url: URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' })), source, saved, image: null };
+    this.done.set(key, fetched);
+    const image = new Image();
+    image.onload = () => {
+      fetched.image = image;
+    };
+    image.src = fetched.url;
+    return fetched;
   }
 
-  private render(req: ThumbRequest): Promise<Uint8Array> {
-    const run = this.chain.then(async () => {
-      if (this.idle) clearTimeout(this.idle);
-      this.host ??= EngineHost.create({ mode: 'utility', resolveResource, strictDeterminism: import.meta.env.DEV });
-      let host: EngineHost;
+  private async render(req: ThumbRequest): Promise<Uint8Array> {
+    this.drawing++;
+    if (this.idle) clearTimeout(this.idle);
+    const starting = (this.host ??= EngineHost.create({ mode: 'utility', resolveResource, strictDeterminism: import.meta.env.DEV }));
+    // 坏了的只丢自己用的那一个：同时在画的别的图可能已经换上了新的
+    const drop = () => {
+      if (this.host === starting) this.host = null;
+    };
+    try {
+      const host = await starting.catch((error: unknown) => {
+        drop();
+        throw error;
+      });
       try {
-        host = await this.host;
+        return await host.renderThumbnailPng(req);
       } catch (error) {
-        this.host = null;
+        if (host.dead) drop();
         throw error;
       }
-      try {
-        const png = await host.renderThumbnailPng(req);
-        this.rendered++;
-        return png;
-      } catch (error) {
-        if (host.dead) this.host = null;
-        throw error;
-      } finally {
-        this.idle = setTimeout(() => this.disposeWorker(), IDLE_MS);
-      }
-    });
-    this.chain = run.catch(() => undefined);
-    return run;
+    } finally {
+      if (--this.drawing === 0) this.idle = setTimeout(() => this.disposeWorker(), IDLE_MS);
+    }
   }
 
   private disposeWorker(): void {
