@@ -13,6 +13,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { easeEval } from './easeEval';
+import { setLayerRepeat } from '../../../shared/animation/repeat';
 import { MAX_ANIMATION_DURATION, MAX_LAYERS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
@@ -397,19 +398,10 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.layer',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: LayerId, repeat: z.unknown() }),
+    // randomWith：和哪个图层共用随机（null 是不再共用），规则见 shared/animation/repeat.ts。复制器的字段由文档 schema 校验（replaceDoc 里）
+    input: z.strictObject({ layer: LayerId, repeat: z.unknown(), randomWith: LayerId.nullable().optional() }),
     output: z.boolean(),
-    run: ({ layer, repeat }) =>
-      apply((doc) => {
-        // 复制器的字段由文档 schema 校验（replaceDoc 里）：这里只放进去或去掉
-        const i = doc.layers.findIndex((l) => l.id === layer);
-        if (i < 0) return null;
-        const next = structuredClone(doc);
-        const l = next.layers[i]! as Record<string, unknown>;
-        if (repeat === null || repeat === undefined) delete l.repeat;
-        else l.repeat = JSON.parse(JSON.stringify(repeat)) as unknown;
-        return next;
-      }),
+    run: ({ layer, repeat, randomWith }) => apply((doc) => setLayerRepeat(doc, layer, repeat, randomWith)),
   }),
   defineCommand({
     id: 'animSetPath',

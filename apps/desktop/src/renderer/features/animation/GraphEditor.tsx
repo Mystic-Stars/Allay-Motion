@@ -30,6 +30,8 @@ import { useAnimationUi } from './uiState';
 const NAME_W = 168;
 const PAD_Y = 14;
 const SAMPLES = 240;
+/** 循环的曲线一屏里可能有很多轮，取样密一些 */
+const LOOP_SAMPLES = 1200;
 /** 各属性使用固定主题色，切换可见曲线时不改变原有配色。 */
 const COLORS: Record<AnimProp, string> = {
   x: 'var(--primary)',
@@ -65,6 +67,7 @@ const COLORS: Record<AnimProp, string> = {
   ao: 'var(--stage-hold)',
   edge: 'var(--mark)',
   shine: 'var(--stage-enter)',
+  reflect: 'var(--stage-enter)',
   exposure: 'var(--primary-text)',
   warmth: 'var(--danger)',
   vignette: 'var(--stage-hold)',
@@ -136,12 +139,17 @@ export function GraphEditor() {
     const tr = layerOf(c.layer).props[c.prop];
     return mode === 'speed' ? trackSpeed(tr, PROP_DEFAULTS[c.prop], tt, easeEval) : sampleTrack(tr, PROP_DEFAULTS[c.prop], tt, easeEval);
   };
+  const loopOf = (c: Curve) => {
+    const tr = layerOf(c.layer).props[c.prop];
+    return typeof tr === 'object' ? tr.loop : undefined;
+  };
   // 纵轴范围：每条曲线自己的最小、最大值；不分开时所有显示的曲线共用一个范围
   const rangeOfCurve = (c: Curve): [number, number] => {
     let lo = Infinity;
     let hi = -Infinity;
-    for (let i = 0; i <= SAMPLES; i++) {
-      const v = evalAt(c, (i / SAMPLES) * duration);
+    const n = loopOf(c) ? LOOP_SAMPLES : SAMPLES;
+    for (let i = 0; i <= n; i++) {
+      const v = evalAt(c, (i / n) * duration);
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
@@ -305,13 +313,28 @@ export function GraphEditor() {
     trackPointer(e, { move, up }, { live: true });
   };
 
-  const path = (c: Curve) => {
+  const path = (c: Curve, from = range.start, to = range.end) => {
     const pts: string[] = [];
-    for (let i = 0; i <= SAMPLES; i++) {
-      const tt = range.start + (i / SAMPLES) * (range.end - range.start);
+    const n = loopOf(c) ? LOOP_SAMPLES : SAMPLES;
+    for (let i = 0; i <= n; i++) {
+      const tt = from + (i / n) * (to - from);
       pts.push(`${xOf(tt).toFixed(1)},${yOf(c, evalAt(c, tt)).toFixed(1)}`);
     }
     return `M${pts.join('L')}`;
+  };
+  /** 一条曲线分成几段画：循环出来的部分是虚线 */
+  const pieces = (c: Curve): { d: string; loop: boolean }[] => {
+    const loop = loopOf(c);
+    if (!loop) return [{ d: path(c), loop: false }];
+    const keys = keysOf(layerOf(c.layer).props[c.prop]);
+    const clamp = (tt: number) => Math.min(range.end, Math.max(range.start, tt));
+    const a = loop.before ? clamp(keys[0]!.t) : range.start;
+    const b = loop.after ? clamp(keys.at(-1)!.t) : range.end;
+    return [
+      { from: range.start, to: a, loop: true },
+      { from: a, to: b, loop: false },
+      { from: b, to: range.end, loop: true },
+    ].flatMap((p) => (p.to > p.from ? [{ d: path(c, p.from, p.to), loop: p.loop }] : []));
   };
 
   return (
@@ -362,9 +385,9 @@ export function GraphEditor() {
             {round(lo, 2)}
             {mode === 'speed' ? ' /s' : ''}
           </text>
-          {visible.map((c) => (
-            <path key={`${c.layer}.${c.prop}`} d={path(c)} fill="none" stroke={COLORS[c.prop]} strokeWidth={1.5} data-testid="anim-graph-path" />
-          ))}
+          {visible.flatMap((c) => pieces(c).map((p, i) => (
+            <path key={`${c.layer}.${c.prop}.${i}`} d={p.d} fill="none" stroke={COLORS[c.prop]} strokeWidth={1.5} {...(p.loop && { strokeDasharray: '4 3', opacity: 0.7 })} data-testid={p.loop ? 'anim-graph-loop' : 'anim-graph-path'} />
+          )))}
           {/* 选中关键帧所在段的贝塞尔手柄（只在数值曲线上） */}
           {mode === 'value' &&
             visible.flatMap((c) => {

@@ -143,6 +143,46 @@ test('T-ENG-LOOK-7 点光源投影子：墙后面照不到，关掉投影就穿�
   near(f[1]!, through[1]!, 2);
 });
 
+test('T-ENG-LOOK-17 聚光灯：圈外照不到，墙后面有影子；面光：离墙越远影子的边越软，面小时边是硬的', async () => {
+  // 地面沿 x 一排点（z = 0），墙的右边 x = 220 起
+  const row = Array.from({ length: 90 }, (_, i): [number, number] => [97 + i, 54]);
+  const line = async (scenario: string) => (await pixels(scenario, 0, row)).map(sum);
+  const [spot, open] = [await line('lamp spot'), await line('lamp spot through')];
+  const lit = open.filter((v) => v > 60).length;
+  expect(lit).toBeGreaterThan(10);
+  expect(open.at(-1)).toBe(0);
+  expect(spot.filter((v) => v > 60).length).toBeLessThan(lit);
+  const [soft, hard, none] = [await line('lamp area'), await line('lamp area small'), await line('lamp area through')];
+  // 照到的比例：半影里在 0 和 1 之间
+  const partial = (a: number[], b: number[]) => a.filter((v, i) => b[i]! > 20 && v / b[i]! > 0.1 && v / b[i]! < 0.9).length;
+  const smallOpen = await line('lamp area small through');
+  console.log(`[lights] spot ${lit}, soft ${partial(soft, none)}, hard ${partial(hard, smallOpen)}`);
+  expect(partial(soft, none)).toBeGreaterThan(partial(hard, smallOpen) + 3);
+});
+
+test('T-ENG-LOOK-18 倒影：镜面地面上照出方块原来的颜色，旁边照出天空；粗糙时糊开；强度 0 和没开逐字节相同', async () => {
+  // 方块正面的中间、它在地面上的倒影、旁边只有天空的倒影、倒影的边上
+  const points = [at(0, -50), at(0, -150), at(400, -150), at(0, -205)];
+  const [clear, rough, none] = [await pixels('mirror', 0, points), await pixels('mirror rough', 0, points), await pixels('mirror none', 0, points)];
+  near(clear[1]!, clear[0]!, 4);
+  near(clear[2]!, [255, 0, 0, 255], 2);
+  expect(Math.abs(sum(none[1]!) - sum(clear[1]!))).toBeGreaterThan(20);
+  expect(rough[3]).not.toEqual(clear[3]);
+  const [r] = await call('compCompare', CODE, 'mirror none', 'mirror off', OUT, N8, [0]);
+  expect(r!.differing).toBe(0);
+});
+
+test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，同一刻画两次相同', async () => {
+  const points = Array.from({ length: 24 }, (_, i) => at(-300 + i * 25, -150));
+  const calm = await pixels('mirror water still', 0, [at(0, -150), at(400, -150)]);
+  // 旁边照的是红色的天空，中间照的是方块
+  expect(calm[1]![0]! - calm[1]![2]!).toBeGreaterThan(40);
+  expect(calm[0]![0]).toBeLessThan(calm[1]![0]! - 30);
+  const [a, b, later] = [await pixels('mirror water', 3, points), await pixels('mirror water', 3, points), await pixels('mirror water', 12, points)];
+  expect(b).toEqual(a);
+  expect(later).not.toEqual(a);
+});
+
 test('T-ENG-LOOK-8 附魔光效按受光后的颜色加：暗处和亮处加的量一样（游戏的规则），不会在暗处过曝', async () => {
   const points = [at(100, 0), at(60, 100), at(150, -120)];
   const extra = async (dark: string) => {

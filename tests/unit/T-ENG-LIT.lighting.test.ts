@@ -90,6 +90,32 @@ describe('T-ENG-LIT 灯光', () => {
     expect(pick(180)).toEqual(half);
   });
 
+  it('T-ENG-LIT-16 聚光灯和点光源排在一起、分得开；面光的两条边互相垂直；照不到的面不画影子', () => {
+    const s = new LightState();
+    const rig = new LightRig();
+    const at = [0, 0, 0] as const;
+    const spot = { position: at, direction: [0, -2, 0] as const, range: 100, angle: 60, softness: 0.5, castShadow: true };
+    s.set({ point: [{ position: at, range: 5 }], spot: [spot, { ...spot, direction: [0, 0, 0] as const }], area: [{ position: at, direction: [0, -1, 0], right: [1, 1, 0], width: 200, height: 100, castShadow: true }] });
+    expect([s.pointCount, s.areaCount]).toEqual([2, 1]);
+    expect(s.cone[0]!.w).toBe(-2);
+    expect(s.cone[1]!.y).toBe(-1);
+    expect(s.cone[1]!.w).toBeCloseTo(Math.cos(Math.PI / 6));
+    expect(s.inner[1]).toBeCloseTo(Math.cos(Math.PI / 12));
+    const a = s.area[0]!;
+    [100, 0, 0].forEach((v, i) => expect(a.u.toArray()[i]).toBeCloseTo(v));
+    [50, 0, 0].forEach((v, i) => expect([a.v.length(), a.u.dot(a.v), a.v.dot(a.direction)][i]).toBeCloseTo(v));
+    s.pickShadows(new THREE.PerspectiveCamera());
+    expect([s.pointShadows, s.areaShadows]).toEqual([1, 1]);
+    // 面的先后是 +X −X +Y −Y +Z −Z：正上方照不到
+    const faces = (f: (face: number) => unknown) => [0, 1, 2, 3, 4, 5].filter((i) => f(i) !== null);
+    expect(faces((i) => rig.pointCamera(s, 0, i))).toEqual([3]);
+    expect(faces((i) => rig.areaCamera(s, 0, i))).toEqual([0, 1, 3, 4, 5]);
+    s.set({ spot: [{ ...spot, angle: 120 }] });
+    s.pickShadows(new THREE.PerspectiveCamera());
+    expect(faces((i) => rig.pointCamera(s, 0, i))).toEqual([0, 1, 3, 4, 5]);
+    expect(() => s.set({ point: Array.from({ length: 9 }, () => ({ position: at, range: 1 })), spot: Array.from({ length: 8 }, () => spot) })).toThrow(/together/);
+  });
+
   it('T-ENG-LIT-13 半透明的阈值：平均下来就是不透明度；取值少时分段准确，子帧够多时不多画', () => {
     // 一个输出像素（2 × 2 个超采样像素）里画出来的比例
     const cover = (o: number, all: number[] | null, n: number, cell: number) => {

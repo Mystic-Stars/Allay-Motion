@@ -25,6 +25,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { descendants } from '../../../shared/animation/layers';
 import { selectedRoots } from '../../../shared/animation/layer-edit';
+import { placedLight } from '../../../shared/animation/schema';
 import { easeEval } from './easeEval';
 import { trackPointer } from './pointer';
 import { currentAnimation, editDoc, replaceDoc } from './source';
@@ -407,9 +408,9 @@ function SelectOverlay() {
     >
       <svg width={box.width} height={box.height} className="pointer-events-none absolute inset-0 overflow-visible">
         {frames.map((f) => {
-          // 看不见实体的东西画个十字框标出位置：空对象、点光源、特效
+          // 看不见实体的东西画个十字框标出位置：空对象、有位置的灯、特效
           const mark = doc.layers[f.index]!;
-          if (!(mark.type === 'null' || mark.type === 'fx' || (mark.type === 'light' && mark.kind === 'point')) || !f.visible || (scope && !scope.has(f.id))) return null;
+          if (!(mark.type === 'null' || mark.type === 'fx' || (mark.type === 'light' && placedLight(mark.kind))) || !f.visible || (scope && !scope.has(f.id))) return null;
           const point = toScreen(centerOf(f));
           return (
             <g key={f.id} stroke="var(--primary)" strokeWidth={1} opacity={primary === f.id ? 1 : 0.7} data-testid="anim-stage-null" data-layer={f.id}>
