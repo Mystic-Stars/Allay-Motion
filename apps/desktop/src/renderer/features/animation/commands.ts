@@ -22,6 +22,7 @@ import { easeEval } from './easeEval';
 import { confirmDiscard } from '../project/actions';
 import { askConfirm } from '../project/confirm';
 import { keepModels } from '../models/clientModels';
+import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
@@ -296,7 +297,7 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     // parent 不写时放进当前打开的合成；选中了三维场景时放进那个场景。light 是灯的种类，只用于灯光图层
     input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional() }).refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"'),
     output: z.string().nullable(),
-    run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light !== 'point' && { props: light === 'directional' ? { rotX: 40, rotZ: 30 } : { intensity: 0.4 } }) }) }),
+    run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) }),
   }),
   defineCommand({
     id: 'animAddModel',
@@ -557,6 +558,7 @@ export async function editTemplateAnimation(ref: { id: string; version: string }
 export async function updateOriginTemplate(): Promise<boolean> {
   const cur = currentAnimation();
   if (!cur?.origin || cur.issues.length > 0) return false;
+  keepStructures();
   const r = await window.allay.templates.updateFromAnimation({ id: cur.origin.id, version: cur.origin.version, text: cur.text });
   if (!r.ok) {
     notify('error', t('anim.errors.convert', { reason: r.detail ?? r.error }));
@@ -573,6 +575,7 @@ export async function convertToTemplate(): Promise<{ id: string; version: string
   const cur = currentAnimation();
   if (!cur || cur.issues.length > 0) return null;
   keepModels();
+  keepStructures();
   const r = await window.allay.templates.createFromAnimation({ text: cur.text });
   if (!r.ok) {
     notify('error', t('anim.errors.convert', { reason: r.detail ?? r.error }));

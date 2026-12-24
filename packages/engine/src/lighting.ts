@@ -9,6 +9,7 @@ import {
   DepthTexture,
   LessEqualCompare,
   LinearFilter,
+  NearestFilter,
   Matrix4,
   Mesh,
   OrthographicCamera,
@@ -31,7 +32,7 @@ import {
 import type { CompositionLighting, CompositionSurface } from '@allay/template-sdk';
 
 /** 一个合成里同时亮着的灯的上限（固定长度的统一变量数组） */
-export const LIGHT_LIMITS = Object.freeze({ ambient: 8, directional: 4, point: 16, intensity: 64, shadowDistance: 100_000, pointShadows: 4 });
+export const LIGHT_LIMITS = Object.freeze({ ambient: 8, directional: 4, point: 16, area: 4, intensity: 64, shadowDistance: 100_000, pointShadows: 4, areaShadows: 2 });
 /** 阴影贴图的边长。全部合成共用一张：每个合成画之前先画它自己的阴影 */
 export const SHADOW_MAP_SIZE = 4096;
 /** 阴影贴图每个像素的字节数：32 位深度 + 8 位占位颜色 */
@@ -204,6 +205,18 @@ uniform vec3 uLitDirColor[${LIGHT_LIMITS.directional}];
 uniform highp int uLitPointCount;
 uniform highp vec4 uLitPoint[${LIGHT_LIMITS.point}];
 uniform vec3 uLitPointColor[${LIGHT_LIMITS.point}];
+uniform highp vec4 uLitPointCone[${LIGHT_LIMITS.point}]; // 聚光灯：xyz 朝向，w 外缘夹角的余弦；点光源的 w 是 -2
+uniform float uLitPointInner[${LIGHT_LIMITS.point}]; // 从这个余弦往里全亮
+uniform highp int uLitAreaCount;
+uniform highp vec4 uLitArea[${LIGHT_LIMITS.area}]; // 中心；w 影子最远画到哪
+uniform highp vec3 uLitAreaDir[${LIGHT_LIMITS.area}];
+uniform highp vec3 uLitAreaU[${LIGHT_LIMITS.area}]; // 半宽、半高两个方向
+uniform highp vec3 uLitAreaV[${LIGHT_LIMITS.area}];
+uniform vec3 uLitAreaColor[${LIGHT_LIMITS.area}];
+uniform highp int uLitArShadows; // 前几盏面光投影子
+uniform float uLitArStrength[${LIGHT_LIMITS.areaShadows}];
+uniform highp float uLitArRows;
+uniform highp sampler2D uLitArShadow;
 uniform highp int uLitShadowIndex;
 uniform highp mat4 uLitShadowMatrix;
 uniform highp vec3 uLitShadowInfo; // 贴图上一格的 uv、一格的世界长度、深度偏移
@@ -240,6 +253,81 @@ float litPointShadow(int i, vec3 n, highp vec3 to, float slope) {
   for (int y = 0; y < 4; y++)
     for (int x = 0; x < 4; x++) sum += texture(uLitPtShadow, vec3(at + (vec2(float(x), float(y)) - 1.5) * texel, z));
   return sum / 16.0;
+}
+// 面光的一条边对这一点的贡献（多边形照度的解析解，已除以 2π）
+vec3 litEdge(vec3 a, vec3 b) {
+  float x = dot(a, b);
+  float y = abs(x);
+  float v = (0.8543985 + (0.4965155 + 0.0145206 * y) * y) / (3.4175940 + (4.1616724 + y) * y);
+  return cross(a, b) * (x > 0.0 ? v : 0.5 * inversesqrt(max(1.0 - x * x, 1e-7)) - v);
+}
+// 面光从这一点看过去占多大（0–1，朝着它时）：发光面贴着时是 1，远了按距离平方减弱
+float litAreaForm(int i, vec3 n) {
+  highp vec3 c = uLitArea[i].xyz - vLitPos;
+  if (dot(uLitAreaDir[i], c) >= 0.0) return 0.0; // 只照正面
+  vec3 p0 = normalize(c - uLitAreaU[i] - uLitAreaV[i]);
+  vec3 p1 = normalize(c + uLitAreaU[i] - uLitAreaV[i]);
+  vec3 p2 = normalize(c + uLitAreaU[i] + uLitAreaV[i]);
+  vec3 p3 = normalize(c - uLitAreaU[i] + uLitAreaV[i]);
+  vec3 f = litEdge(p0, p1) + litEdge(p1, p2) + litEdge(p2, p3) + litEdge(p3, p0);
+  if (dot(f, c) < 0.0) f = -f;
+  // 一部分落到面的背后时：按同样大小的球近似
+  float l = length(f);
+  return max((l * l + dot(n, f)) / (l + 1.0), 0.0);
+}
+// 从灯看过去 v 方向上最近的东西有多远（沿最长的那个轴量）
+highp float litAreaDepth(int i, highp vec3 v) {
+  highp vec3 a = abs(v);
+  highp float m = max(a.x, max(a.y, a.z));
+  float face;
+  highp vec2 uv;
+  if (a.x >= a.y && a.x >= a.z) { face = v.x > 0.0 ? 0.0 : 1.0; uv = vec2(v.x > 0.0 ? v.z : -v.z, v.y); }
+  else if (a.y >= a.z) { face = v.y > 0.0 ? 2.0 : 3.0; uv = vec2(v.y > 0.0 ? v.x : -v.x, v.z); }
+  else { face = v.z > 0.0 ? 4.0 : 5.0; uv = vec2(v.z > 0.0 ? -v.x : v.x, v.y); }
+  const float T = ${POINT_SHADOW_TILE}.0;
+  uv = uv / m * ((T - 8.0) / T) * 0.5 + 0.5;
+  highp float z = texture(uLitArShadow, (vec2(face, float(i)) + uv) / vec2(6.0, uLitArRows)).r;
+  float far = uLitArea[i].w;
+  float near = max(far * 0.002, 0.5);
+  return z >= 1.0 ? 1e9 : 2.0 * far * near / (far + near - (z * 2.0 - 1.0) * (far - near));
+}
+// 面光的软影：在发光面上取点，看各点到这里的连线被挡住多少。只有从中心画的一张深度图，
+// 所以先找挡光的东西大概在多远，再按那个远近看各条连线从哪个方向经过
+float litAreaShadow(int i, vec3 n) {
+  highp vec3 rel = vLitPos - uLitArea[i].xyz;
+  highp vec3 a = abs(rel);
+  float reach = max(a.x, max(a.y, a.z));
+  if (reach >= uLitArea[i].w) return 1.0;
+  float slope = sqrt(max(0.0, 1.0 - pow(dot(n, normalize(rel)), 2.0)));
+  rel += n * (reach * 2.0 / ${POINT_SHADOW_TILE}.0) * (1.0 + 2.0 * slope);
+  highp float h = dot(rel, n);
+  // 每个像素取的点错开，格子由画面位置定
+  vec2 shift = fract(52.9829189 * fract(vec2(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)), dot(gl_FragCoord.yx + 47.0, vec2(0.06711056, 0.00583715)))));
+  float found = 0.0;
+  float at = 0.0;
+  for (int j = 0; j < 14; j++) {
+    vec2 r = fract(shift + float(j) * vec2(0.7548777, 0.5698403)) * 2.0 - 1.0;
+    float s = (float(j) + 0.5) / 14.0 * 0.95;
+    highp vec3 d = rel * (1.0 - s) + (uLitAreaU[i] * r.x + uLitAreaV[i] * r.y) * s;
+    highp float dn = dot(d, n);
+    highp float t = h < 0.0 && dn < 0.0 ? min(h / dn, 1e4) : 1.0 / (1.0 - s);
+    a = abs(d);
+    highp float mine = max(a.x, max(a.y, a.z)) * t;
+    highp float hit = litAreaDepth(i, d);
+    if (hit < mine * 0.997) { found += 1.0; at += 1.0 - hit / mine; }
+  }
+  if (found == 0.0) return 1.0;
+  float s = clamp(at / found, 0.0, 0.97);
+  float sum = 0.0;
+  for (int j = 0; j < 24; j++) {
+    vec2 r = fract(shift + float(j) * vec2(0.7548777, 0.5698403)) * 2.0 - 1.0;
+    highp vec3 d = rel * (1.0 - s) + (uLitAreaU[i] * r.x + uLitAreaV[i] * r.y) * s;
+    highp float dn = dot(d, n);
+    highp float t = h < 0.0 && dn < 0.0 ? min(h / dn, 1e4) : 1.0 / (1.0 - s);
+    a = abs(d);
+    sum += litAreaDepth(i, d) < max(a.x, max(a.y, a.z)) * t * 0.997 ? 0.0 : 1.0;
+  }
+  return sum / 24.0;
 }
 vec3 litN = vec3(0.0, 1.0, 0.0);
 float litSun = 1.0; // 投影子的那盏平行光照不照得到
@@ -286,9 +374,17 @@ vec3 litLight(float emission) {
     if (x >= 1.0) continue;
     float fall = 1.0 - x * x;
     float d = dist > 0.0 ? max(0.0, dot(n, to / dist)) : 1.0;
+    if (uLitPointCone[i].w > -1.5) d *= smoothstep(uLitPointCone[i].w, uLitPointInner[i], dist > 0.0 ? dot(uLitPointCone[i].xyz, -to / dist) : 1.0);
     if (d <= 0.0) continue;
     if (i < uLitPtShadows) d *= mix(1.0, litPointShadow(i, n, to, sqrt(1.0 - min(d * d, 1.0))), uLitPtStrength[i]);
     sum += uLitPointColor[i] * d * fall * fall;
+  }
+  for (int i = 0; i < ${LIGHT_LIMITS.area}; i++) {
+    if (i >= uLitAreaCount) break;
+    float d = litAreaForm(i, n);
+    if (d <= 0.0) continue;
+    if (i < uLitArShadows) d *= mix(1.0, litAreaShadow(i, n), uLitArStrength[i]);
+    sum += uLitAreaColor[i] * d;
   }
   return sum + emission;
 }
@@ -353,6 +449,18 @@ export class LightRig {
     uLitPointCount: { value: 0 },
     uLitPoint: { value: Array.from({ length: LIGHT_LIMITS.point }, () => new Vector4(0, 0, 0, 1)) },
     uLitPointColor: { value: Array.from({ length: LIGHT_LIMITS.point }, () => new Vector3()) },
+    uLitPointCone: { value: Array.from({ length: LIGHT_LIMITS.point }, () => new Vector4(0, -1, 0, -2)) },
+    uLitPointInner: { value: Array.from({ length: LIGHT_LIMITS.point }, () => 1) },
+    uLitAreaCount: { value: 0 },
+    uLitArea: { value: Array.from({ length: LIGHT_LIMITS.area }, () => new Vector4(0, 0, 0, 1)) },
+    uLitAreaDir: { value: Array.from({ length: LIGHT_LIMITS.area }, () => new Vector3(0, -1, 0)) },
+    uLitAreaU: { value: Array.from({ length: LIGHT_LIMITS.area }, () => new Vector3()) },
+    uLitAreaV: { value: Array.from({ length: LIGHT_LIMITS.area }, () => new Vector3()) },
+    uLitAreaColor: { value: Array.from({ length: LIGHT_LIMITS.area }, () => new Vector3()) },
+    uLitArStrength: { value: Array.from({ length: LIGHT_LIMITS.areaShadows }, () => 1) },
+    uLitArShadows: { value: 0 },
+    uLitArRows: { value: 1 },
+    uLitArShadow: { value: null },
     uLitShadowIndex: { value: -1 },
     uLitShadowMatrix: { value: new Matrix4() },
     uLitShadowInfo: { value: new Vector3() },
@@ -369,6 +477,7 @@ export class LightRig {
   /** 正在画的这个合成里太阳的影子；没有投影子的平行光时为 null */
   sun: SunShadow | null = null;
   private readonly patched = new WeakSet<Material>();
+  private readonly tmp = new Vector4();
   private readonly shadowCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly faceCamera = new PerspectiveCamera((Math.atan(POINT_SHADOW_TILE / (POINT_SHADOW_TILE - 8)) * 360) / Math.PI, 1, 1, 2);
 
@@ -479,6 +588,8 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     u.uLitShadowIndex!.value = -1;
     u.uLitPtShadows!.value = 0;
     u.uLitPtShadow!.value = null;
+    u.uLitArShadows!.value = 0;
+    u.uLitArShadow!.value = null;
     if (!state || !state.on) {
       u.uLitMode!.value = 1;
       return null;
@@ -495,7 +606,19 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     for (let i = 0; i < state.pointCount; i++) {
       (u.uLitPoint!.value as Vector4[])[i]!.copy(state.point[state.order[i]!]!);
       (u.uLitPointColor!.value as Vector3[])[i]!.copy(state.pointColor[state.order[i]!]!);
+      (u.uLitPointCone!.value as Vector4[])[i]!.copy(state.cone[state.order[i]!]!);
+      (u.uLitPointInner!.value as number[])[i] = state.inner[state.order[i]!]!;
     }
+    u.uLitAreaCount!.value = state.areaCount;
+    for (let i = 0; i < state.areaCount; i++) {
+      const a = state.area[state.areaOrder[i]!]!;
+      (u.uLitArea!.value as Vector4[])[i]!.set(a.position.x, a.position.y, a.position.z, a.reach);
+      (u.uLitAreaDir!.value as Vector3[])[i]!.copy(a.direction);
+      (u.uLitAreaU!.value as Vector3[])[i]!.copy(a.u);
+      (u.uLitAreaV!.value as Vector3[])[i]!.copy(a.v);
+      (u.uLitAreaColor!.value as Vector3[])[i]!.copy(a.color);
+    }
+    for (let i = 0; i < state.areaShadows; i++) (u.uLitArStrength!.value as number[])[i] = state.areaStrength[i]!;
     for (let i = 0; i < state.pointShadows; i++) (u.uLitPtStrength!.value as number[])[i] = state.strength[i]!;
     if (state.shadowIndex < 0) return null;
     const cam = this.shadowCamera;
@@ -525,10 +648,20 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     };
   }
 
-  /** 第 i 盏点光源第 face 个面（+X −X +Y −Y +Z −Z）的阴影相机 */
-  pointCamera(state: LightState, i: number, face: number): PerspectiveCamera {
+  /** 第 i 盏点光源（聚光灯）第 face 个面（+X −X +Y −Y +Z −Z）的阴影相机；聚光灯照不到这个面时为 null */
+  pointCamera(state: LightState, i: number, face: number): PerspectiveCamera | null {
+    const cone = state.cone[state.order[i]!]!;
+    return cone.w > -1.5 && !faceSees(face, cone, Math.acos(cone.w)) ? null : this.lampCamera(state.point[state.order[i]!]!, face);
+  }
+
+  /** 第 i 盏面光第 face 个面的阴影相机；整个面都在灯背后时为 null */
+  areaCamera(state: LightState, i: number, face: number): PerspectiveCamera | null {
+    const a = state.area[state.areaOrder[i]!]!;
+    return faceSees(face, a.direction, Math.PI / 2) ? this.lampCamera(this.tmp.set(a.position.x, a.position.y, a.position.z, a.reach), face) : null;
+  }
+
+  private lampCamera(p: Vector4, face: number): PerspectiveCamera {
     const cam = this.faceCamera;
-    const p = state.point[state.order[i]!]!;
     const [fx, fy, fz] = FACES[face]!;
     cam.near = Math.max(p.w * 0.002, 0.5);
     cam.far = p.w;
@@ -545,6 +678,13 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     this.uniforms.uLitPtShadow!.value = map;
     this.uniforms.uLitPtShadows!.value = state.pointShadows;
     this.uniforms.uLitPtRows!.value = rows;
+  }
+
+  endAreaShadow(state: LightState, map: Texture, rows: number): void {
+    this.uniforms.uLitMode!.value = 2;
+    this.uniforms.uLitArShadow!.value = map;
+    this.uniforms.uLitArShadows!.value = state.areaShadows;
+    this.uniforms.uLitArRows!.value = rows;
   }
 
   beginShadow(): void {
@@ -565,6 +705,8 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}}`,
     this.uniforms.uLitShadow!.value = null;
     this.uniforms.uLitPtShadow!.value = null;
     this.uniforms.uLitPtShadows!.value = 0;
+    this.uniforms.uLitArShadow!.value = null;
+    this.uniforms.uLitArShadows!.value = 0;
   }
 }
 
@@ -574,11 +716,17 @@ export interface GlossLook { on: boolean; shine: number; sky: boolean; top: Vect
 const HALF = new Matrix4().makeScale(0.5, 0.5, 0.5);
 const FACES: readonly (readonly [number, number, number])[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
-export function createShadowTarget(width = SHADOW_MAP_SIZE, height = SHADOW_MAP_SIZE): WebGLRenderTarget {
+/** 从灯看过去，方向 axis、张开 angle（弧度）的锥有没有碰到立方体的这个面（面的角离面中心 54.7°，再多留一点） */
+function faceSees(face: number, axis: { x: number; y: number; z: number }, angle: number): boolean {
+  const [x, y, z] = FACES[face]!;
+  return Math.acos(Math.min(1, Math.max(-1, x * axis.x + y * axis.y + z * axis.z))) < angle + 0.97;
+}
+
+/** compare 为 false 时着色器读到的是深度本身（面光的影子要知道挡光的东西多远） */
+export function createShadowTarget(width = SHADOW_MAP_SIZE, height = SHADOW_MAP_SIZE, compare = true): WebGLRenderTarget {
   const depth = new DepthTexture(width, height, UnsignedIntType);
-  depth.compareFunction = LessEqualCompare;
-  depth.magFilter = LinearFilter;
-  depth.minFilter = LinearFilter;
+  if (compare) depth.compareFunction = LessEqualCompare;
+  depth.magFilter = depth.minFilter = compare ? LinearFilter : NearestFilter;
   return new WebGLRenderTarget(width, height, { format: RedFormat, type: UnsignedByteType, depthBuffer: true, stencilBuffer: false, generateMipmaps: false, depthTexture: depth });
 }
 
@@ -655,6 +803,13 @@ export function fitShadowCamera(out: OrthographicCamera, view: Camera, toLight: 
 /** 离落选的那盏还差这么多（占距离的比例）时开始淡 */
 const SHADOW_FADE = 0.15;
 
+/** 面光：朝 direction 一面发光的矩形，u、v 是半宽、半高 */
+export interface AreaState { position: Vector3; direction: Vector3; u: Vector3; v: Vector3; color: Vector3; castShadow: boolean; reach: number }
+/** 面光的影子画到长边的多少倍远：那里的光不到最亮处的千分之一 */
+const AREA_REACH = 32;
+/** 聚光灯的锥角（整个张角，度） */
+export const SPOT_ANGLE = Object.freeze({ min: 1, max: 170, default: 45, softness: 0.3 });
+
 /** 一个合成当前的灯：从模板给的对象里抄出来（模板可以每帧改同一个对象） */
 export class LightState {
   on = false;
@@ -665,6 +820,15 @@ export class LightState {
   pointCount = 0;
   readonly point = Array.from({ length: LIGHT_LIMITS.point }, () => new Vector4(0, 0, 0, 1));
   readonly pointColor = Array.from({ length: LIGHT_LIMITS.point }, () => new Vector3());
+  /** 聚光灯的朝向和外缘夹角的余弦（点光源的 w 是 −2），和从哪个余弦往里全亮 */
+  readonly cone = Array.from({ length: LIGHT_LIMITS.point }, () => new Vector4(0, -1, 0, -2));
+  readonly inner = Array.from({ length: LIGHT_LIMITS.point }, () => 1);
+  areaCount = 0;
+  readonly area: AreaState[] = Array.from({ length: LIGHT_LIMITS.area }, () => ({ position: new Vector3(), direction: new Vector3(0, -1, 0), u: new Vector3(), v: new Vector3(), color: new Vector3(), castShadow: false, reach: 1 }));
+  /** 面光画的顺序、前几盏投影子、影子的浓淡，同点光源 */
+  readonly areaOrder: number[] = [];
+  areaShadows = 0;
+  readonly areaStrength: number[] = [];
   private readonly casts = Array.from({ length: LIGHT_LIMITS.point }, () => false);
   /** 画的时候的顺序（下标指向 point）：这一刻投影子的排在前面。pickShadows 填 */
   readonly order: number[] = [];
@@ -681,11 +845,13 @@ export class LightState {
       return;
     }
     if (typeof lighting !== 'object') throw new TypeError('setLighting() expects an object or null');
-    const { ambient = [], directional = [], point = [] } = lighting;
-    for (const [name, list] of [['ambient', ambient], ['directional', directional], ['point', point]] as const) {
+    const { ambient = [], directional = [], point = [], spot = [], area = [] } = lighting;
+    for (const [name, list] of [['ambient', ambient], ['directional', directional], ['point', point], ['spot', spot], ['area', area]] as const) {
       if (!Array.isArray(list)) throw new TypeError(`setLighting() ${name} must be an array`);
-      if (list.length > LIGHT_LIMITS[name]) throw new RangeError(`too many ${name} lights (at most ${LIGHT_LIMITS[name]})`);
+      const max = name === 'spot' ? LIGHT_LIMITS.point : LIGHT_LIMITS[name];
+      if (list.length > max) throw new RangeError(`too many ${name} lights (at most ${max})`);
     }
+    if (point.length + spot.length > LIGHT_LIMITS.point) throw new RangeError(`too many point and spot lights (at most ${LIGHT_LIMITS.point} together)`);
     this.on = true;
     this.ambient.set(0, 0, 0);
     for (const l of ambient) this.ambient.add(lightColor(this.tmp, l.color, l.intensity));
@@ -707,7 +873,8 @@ export class LightState {
       this.dirCount++;
     }
     this.pointCount = 0;
-    for (const l of point) {
+    for (const [k, l] of [...point, ...spot].entries()) {
+      const beam = k < point.length ? undefined : spot[k - point.length];
       const i = this.pointCount;
       const range = finite(l.range, 0, 0, 1e6);
       lightColor(this.pointColor[i]!, l.color, l.intensity);
@@ -715,7 +882,36 @@ export class LightState {
       vec(this.tmp, l.position);
       this.point[i]!.set(this.tmp.x, this.tmp.y, this.tmp.z, range);
       this.casts[i] = l.castShadow === true;
+      if (beam) {
+        const half = (finite(beam.angle, SPOT_ANGLE.default, SPOT_ANGLE.min, SPOT_ANGLE.max) * Math.PI) / 360;
+        const d = vec(this.tmp, beam.direction);
+        if (d.lengthSq() < 1e-12) continue;
+        d.normalize();
+        this.cone[i]!.set(d.x, d.y, d.z, Math.cos(half));
+        // 最硬也留一点过渡，边不会有锯齿
+        this.inner[i] = Math.cos(half * (1 - finite(beam.softness, SPOT_ANGLE.softness, 0.01, 1)));
+      } else this.cone[i]!.set(0, -1, 0, -2);
       this.pointCount++;
+    }
+    this.areaCount = 0;
+    for (const l of area) {
+      const a = this.area[this.areaCount]!;
+      const width = finite(l.width, 0, 0, 1e5);
+      const height = finite(l.height, 0, 0, 1e5);
+      lightColor(a.color, l.color, l.intensity);
+      vec(a.position, l.position);
+      vec(a.direction, l.direction);
+      vec(a.u, l.right);
+      if (width <= 0 || height <= 0 || a.color.lengthSq() === 0 || a.direction.lengthSq() < 1e-12) continue;
+      a.direction.normalize();
+      a.u.addScaledVector(a.direction, -a.u.dot(a.direction));
+      if (a.u.lengthSq() < 1e-12) continue;
+      a.u.normalize();
+      a.v.crossVectors(a.direction, a.u).multiplyScalar(height / 2);
+      a.u.multiplyScalar(width / 2);
+      a.castShadow = l.castShadow === true;
+      a.reach = Math.max(width, height) * AREA_REACH;
+      this.areaCount++;
     }
   }
 
@@ -724,21 +920,26 @@ export class LightState {
    * 镜头移动时影子不会突然出现或消失。只看这一刻的灯和镜头
    */
   pickShadows(camera: Camera): void {
-    const { order, strength, casts, tmp } = this;
-    const eye = tmp.setFromMatrixPosition(camera.matrixWorld);
-    const far = (i: number) => Math.hypot(this.point[i]!.x - eye.x, this.point[i]!.y - eye.y, this.point[i]!.z - eye.z);
-    order.length = 0;
-    strength.length = 0;
-    for (let i = 0; i < this.pointCount; i++) if (casts[i]) order.push(i);
-    const max = LIGHT_LIMITS.pointShadows;
-    this.pointShadows = Math.min(max, order.length);
-    if (order.length > max) {
-      order.sort((a, b) => far(a) - far(b) || a - b);
-      const next = far(order[max]!);
-      for (let i = 0; i < max; i++) strength.push(next > 0 ? Math.min(1, (next - far(order[i]!)) / (next * SHADOW_FADE)) : 1);
-    } else for (let i = 0; i < order.length; i++) strength.push(1);
-    for (let i = 0; i < this.pointCount; i++) if (!casts[i]) order.push(i);
+    const eye = this.tmp.setFromMatrixPosition(camera.matrixWorld);
+    const far = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+    this.pointShadows = pick(this.order, this.strength, this.pointCount, LIGHT_LIMITS.pointShadows, (i) => this.casts[i]!, (i) => far(this.point[i]!));
+    this.areaShadows = pick(this.areaOrder, this.areaStrength, this.areaCount, LIGHT_LIMITS.areaShadows, (i) => this.area[i]!.castShadow, (i) => far(this.area[i]!.position));
   }
+}
+
+/** 投影子的排在前面，多过 max 时按远近取；填 order、strength，返回几盏投影子 */
+function pick(order: number[], strength: number[], count: number, max: number, casts: (i: number) => boolean, far: (i: number) => number): number {
+  order.length = 0;
+  strength.length = 0;
+  for (let i = 0; i < count; i++) if (casts(i)) order.push(i);
+  const used = Math.min(max, order.length);
+  if (order.length > max) {
+    order.sort((a, b) => far(a) - far(b) || a - b);
+    const next = far(order[max]!);
+    for (let i = 0; i < max; i++) strength.push(next > 0 ? Math.min(1, (next - far(order[i]!)) / (next * SHADOW_FADE)) : 1);
+  } else for (let i = 0; i < order.length; i++) strength.push(1);
+  for (let i = 0; i < count; i++) if (!casts(i)) order.push(i);
+  return used;
 }
 
 function vec(out: Vector3, v: unknown): Vector3 {
