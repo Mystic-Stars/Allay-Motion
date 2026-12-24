@@ -32,7 +32,7 @@
     "grant": "Allow animation access",
     "grantOpen": "Let the client read and edit “{name}”?",
     "grantNew": "Let the client create and edit animations?",
-    "grantWarning": "Project content and preview frames will be sent to the connected client, which may forward them to cloud models. Frames may show vanilla textures from this computer. Local images, fonts, sounds and skins appear as placeholders. Their files are not sent, but frames show them.\n\nThe client can edit this animation, create new ones when nothing is unsaved, and add structures and skins to your libraries. Animation edits can be undone. Unused new structures are removed. New skins stay in your skin library until you delete them. Your own structures and skins are never changed. Access ends when you switch projects, disconnect or revoke it.",
+    "grantWarning": "Project content and preview frames will be sent to the connected client, which may forward them to cloud models. Frames may show vanilla textures from this computer. Local images, fonts, sounds and skins appear as placeholders. Their files are not sent, but frames show them.\n\nThe client can edit this animation, create new ones when nothing is unsaved, and add structures and skins to your libraries. Animation edits can be undone. Unused new structures are removed; new skins stay until you delete them. Your own are never changed. Access ends when you switch projects, disconnect or revoke it.",
     "revoke": "Revoke access",
     "editing": "Client can read and edit this animation",
     "blocked": "Access is not possible right now. Save your changes or wait for the export to finish, then try again.",
