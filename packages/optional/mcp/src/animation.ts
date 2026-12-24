@@ -12,6 +12,7 @@ const index = z.int().min(0).max(1000);
 const canvas = { width: z.int().min(16).max(4096), height: z.int().min(16).max(4096), fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]) };
 const prop = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/).describe('Animatable property name, see get_animation_format');
 const loopMode = z.enum(['repeat', 'pingpong', 'accumulate']).nullable();
+const limb = z.enum(['rightHand', 'leftHand', 'rightFoot', 'leftFoot']);
 const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), layer: fields.describe('Layer object. id and name are optional'), index: index.optional() }),
   z.strictObject({ op: z.literal('update'), id: layer, fields: fields.describe('Changed fields only. null removes a field. props merge one by one. parent: null detaches') }),
@@ -26,6 +27,12 @@ const operation = z.discriminatedUnion('op', [
     fadeIn: z.number().min(0).max(10).optional(), hold: z.number().min(0).max(MAX_SECONDS).optional(), fadeOut: z.number().min(0).max(10).optional(),
   }).describe('Write a motion clip as keyframes on a character or model'),
   z.strictObject({ op: z.literal('saveClip'), id: layer, name: z.string().trim().min(1).max(60), from: t.optional(), to: t.optional() }).describe('Store the keyframes of a character or model as a reusable clip'),
+  z.strictObject({
+    op: z.literal('setIk'), id: layer, limb: limb.optional().describe('Required for a character, left out for a bone layer'), on: z.boolean().optional().describe('false removes the goal and its keyframes'),
+    target: layer.nullable().optional().describe('Layer to reach for. null is a fixed point'), create: z.string().trim().min(1).max(60).optional().describe('Name of a new null layer to use as the target, placed where the hand or foot is'), at: t.optional(),
+  }).describe('Make a hand, foot or bone reach a point or a layer; the elbow or knee bends by itself'),
+  z.strictObject({ op: z.literal('holdLimb'), id: layer, limb, at: t, to: t.optional() }).describe('Keep a hand or foot where it is at this time, however the character moves'),
+  z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step'),
   z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
 ]);
 
