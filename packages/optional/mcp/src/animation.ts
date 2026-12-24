@@ -88,7 +88,7 @@ export const MAX_MESSAGE = 64 * KIB;
 /** 能带整份文档的写入工具，请求最多这么大 */
 export const MAX_DOCUMENT_MESSAGE = 960 * KIB;
 
-const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional() });
+const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional(), notes: z.array(z.string().max(500)).max(200).optional() });
 const Ok = z.strictObject({ ok: z.literal(true) });
 const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) });
 const Frames = z.strictObject({
@@ -122,7 +122,7 @@ const tools = {
     input: z.strictObject({ revision, changes: fields }), reply: Written, destructive: true, largeInput: true,
   },
   edit_layers: {
-    description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers and of saved clips.',
+    description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers and of saved clips, and notes about things to check.',
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
   set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },

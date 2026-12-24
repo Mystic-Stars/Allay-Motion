@@ -1,4 +1,4 @@
-// 复制器复制结构和模型（docs/animation-editor.md 3.6，T-ANIM-117）：文档 → 生成的模板 → 引擎 Worker。
+// 复制器复制结构和模型（docs/animation-editor.md 3.6，T-ANIM-120）：文档 → 生成的模板 → 引擎 Worker。
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -70,7 +70,7 @@ const drawn = { ...scene, look: { lines: {} } };
 const code = (layers: object[]) => call('animCode', layers, extra);
 
 for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带影子和描边', [drawn, ...lights, floor], inScene]] as const) {
-  test(`T-ANIM-117 在${where}复制结构和模型：和一份一个图层的画面一样（错开、骨骼、手脚目标），乱序逐字节一致，预览与导出一致`, async () => {
+  test(`T-ANIM-120 在${where}复制结构和模型：和一份一个图层的画面一样（错开、骨骼、手脚目标），乱序逐字节一致，预览与导出一致`, async () => {
     test.skip(!rt.stable, rt.summary);
     const copies = await code([...base, ...repeated(parent)]);
     const r = await call('compFrames', copies, '', OUT, N8, [3, 24, 12, 3, 12, 24], []);
@@ -86,7 +86,7 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带
   });
 }
 
-test('T-ANIM-117 高质量渲染里复制的结构和模型照常：和实时画的位置一致', async () => {
+test('T-ANIM-120 高质量渲染里复制的结构和模型照常：和实时画的位置一致', async () => {
   test.setTimeout(120_000);
   test.skip(!rt.stable, rt.summary);
   const points = Array.from({ length: 240 }, (_, i): [number, number] => [130 + (i % 24) * 17, 95 + Math.floor(i / 24) * 22]);
@@ -101,7 +101,7 @@ test('T-ANIM-117 高质量渲染里复制的结构和模型照常：和实时画
   expect(far(copies.traced, none.traced), '确实画了').toBeGreaterThan(60);
 });
 
-test('T-ANIM-117 水面里有复制出来的倒影；抖动、第三个方向、随机先后、淡入照常', async () => {
+test('T-ANIM-120 水面里有复制出来的倒影；抖动、第三个方向、随机先后、淡入照常', async () => {
   test.skip(!rt.stable, rt.summary);
   const water = { ...scene, look: { sky: {}, reflect: { kind: 'water', height: -200, ripple: 0 } } };
   const points = Array.from({ length: 300 }, (_, i): [number, number] => [420 + (i % 20) * 8, 262 + Math.floor(i / 20) * 6]);
