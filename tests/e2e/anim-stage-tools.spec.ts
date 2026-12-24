@@ -89,6 +89,14 @@ test('T-ANIM-160 G / R / S：锁方向、打数字、确定算一步撤销、Esc
   await undone(page);
   expect(await props(page, 'card')).toMatchObject({ x: -500, y: 200 });
 
+  // 右键取消，不弹菜单
+  await page.keyboard.press('g');
+  await page.mouse.move(...(await at(page, -300, 0)), { steps: 3 });
+  await page.mouse.click(...(await at(page, -300, 0)), { button: 'right' });
+  await expect(page.getByTestId('stage-transform')).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  expect(await props(page, 'card')).toMatchObject({ x: -500, y: 200 });
+
   // 半路换成缩放；进行中的字母不触发别的快捷键（S 以外还有 B、L）
   await page.keyboard.press('g');
   await page.keyboard.press('s');
@@ -101,8 +109,11 @@ test('T-ANIM-160 G / R / S：锁方向、打数字、确定算一步撤销、Esc
 test('T-ANIM-160 工具条：换成移动后按在哪里拖都动选中的；有关键帧的落在当前时刻', async () => {
   const page = await open();
   await page.locator('[data-testid="anim-layer"][data-layer="line"]').click();
+  await expect.poll(() => page.evaluate(() => window.__allayTest!.transport().duration)).toBe(2);
   await page.evaluate(() => window.__allayTest!.setTime(0.5));
   await page.getByTestId('stage-tool-move').click();
+  // “布局”工作区条上的是同一组
+  await expect(page.getByTestId('ws-tool-move')).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.move(...(await at(page, 0, -400)));
   await page.mouse.down();
   await page.mouse.move(...(await at(page, 100, -400)), { steps: 5 });
