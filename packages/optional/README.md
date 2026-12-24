@@ -6,7 +6,7 @@
 |---|---|---|
 | `code-editor/` | 应用内的模板代码编辑器（CodeMirror 6）：“模板代码”停靠面板、动画代码视图 | 2026-11 起有（H-CODE-EDITOR 用户要求做），随开发模式启用 |
 | `mcp/` | MCP 本地连接 | 默认只读公开 SDK 元数据。启动、复制配置、读写动画（含预览画面）和每次导出分别确认（H-MCP，2026-12-22 批准工程内容和画面） |
-| `blockbench/` | 内嵌建模组件的说明（`src/`），以及组件自己的构建脚本和对接代码（`component/`，GPL-3.0-or-later，不进应用）。不含 Blockbench 的代码（docs/model-editor.md 第 6 节） | 2026-12-24 起有；组件包还没有发布，发布前功能不出现 |
+| `blockbench/` | 内嵌建模组件的说明（`src/`），以及组件自己的构建脚本和对接代码（`component/`，GPL-3.0-or-later，不进应用）。不含 Blockbench 的代码（docs/model-editor.md 第 6 节） | 2026-12-24 起有；组件包由用户点“下载”从 GitHub 取 |
 
 约定：
 

@@ -51,6 +51,30 @@ const model = {
     .describe('Only for a model whose parts move. Animate them with bone layers'),
 };
 
+const cell = z.int().min(-256).max(256);
+const at = triple(cell);
+const block = z.string().min(1).max(300).describe('Palette key, or a block state such as oak_stairs[facing=east,half=top]. air clears');
+const onlyAir = z.boolean().optional().describe('Leave cells that already have a block');
+const axis = z.int().min(1).max(256);
+const structureId = z.string().min(1).max(256).describe('Id from create_structure or list_structures');
+const count = z.int().min(0);
+const blockPalette = z.record(z.string().regex(/^[^.\s]$/u), z.string().min(1).max(300)).optional().describe('One-character keys for blocks, e.g. {"p":"spruce_planks","s":"spruce_stairs[facing=east,half=bottom]"}');
+const steps = z.array(z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('place'), block, at: z.array(at).min(1).max(2000).describe('Single cells. Give half=lower for a door or part=foot for a bed and the other half is added') }),
+  z.strictObject({
+    op: z.literal('fill'), block, from: at, to: at,
+    shape: z.enum(['box', 'ellipsoid', 'cylinder', 'cone']).optional().describe('Fits the box from..to. A cone has its base at from and its tip at to. Default box'),
+    axis: z.enum(['x', 'y', 'z']).optional().describe('Length of a cylinder or cone. Default y'), hollow: z.boolean().optional().describe('Only the outer shell'), onlyAir,
+  }),
+  z.strictObject({ op: z.literal('rows'), at: at.describe('Cell of the first character'), layers: z.array(z.array(z.string().max(256)).min(1).max(256)).min(1).max(256).describe('Layers from bottom to top, each a list of rows from back to front, each row palette keys from left to right. "." leaves the cell as it is') }),
+  z.strictObject({
+    op: z.literal('copy'), from: at, to: at, at: at.describe('Smallest corner of the copy. Air is not copied'), times: axis.optional().describe('Number of copies, each moved on by step'), step: at.optional(),
+    mirror: z.enum(['x', 'z']).optional().describe('Flip left-right (x) or front-back (z). Block states follow'), turns: z.int().min(1).max(3).optional().describe('Quarter turns clockwise seen from above, after mirror'), onlyAir,
+  }),
+  z.strictObject({ op: z.literal('replace'), block: block.describe('Blocks to change. States left out match any value'), with: block, from: at.optional(), to: at.optional() }),
+])).min(1).max(500).describe('Run in order. If any fails, nothing is written');
+const StructureInfo = { structure: structureId, size: triple(count), blocks: count };
+
 const KIB = 1024;
 /** 一条消息的缺省上限；整份文档和画面按工具单独放宽 */
 export const MAX_MESSAGE = 64 * KIB;
@@ -103,6 +127,25 @@ const tools = {
     description: 'Replace the boxes of a model layer. Give the whole model again, not only the changed boxes. Position, size and keyframes of the layer stay. Other layers with the same model do not change. One undo step.',
     input: z.strictObject({ revision, id: layer, ...model }), reply: Written, destructive: true, largeInput: true,
   },
+  create_structure: {
+    description: 'Build a structure out of game blocks, such as a train carriage, a tree or a room, and store it in the app. Returns its id. It shows once a structure layer uses it: add {"type":"structure","structure":id} with edit_layers. Cells are whole blocks from [0,0,0]: +x right (east), +y up, +z toward the viewer (south), corners included. At most 256 cells per side, 2000000 cells and 256 block states. Long builds can be split: create the first part, then update_structure. Block states not given use the defaults; fences, panes and stairs do not join by themselves. A structure that no animation uses is removed when access ends.',
+    input: z.strictObject({ name: z.string().trim().min(1).max(60), size: triple(axis).describe('Width x, height y, depth z'), palette: blockPalette, steps }), reply: z.strictObject(StructureInfo), destructive: true, largeInput: true,
+  },
+  update_structure: {
+    description: 'Run more steps on a structure made with create_structure. The result is stored as a new structure with a new id, and every layer of this animation that used the old one switches to it. One undo step. size grows or crops it from [0,0,0]. Give the revision of the animation.',
+    input: z.strictObject({ revision, structure: structureId, size: triple(axis).optional(), palette: blockPalette, steps: steps.optional() }),
+    reply: z.strictObject({ ...StructureInfo, revision }), destructive: true, largeInput: true,
+  },
+  get_structure: {
+    description: 'Read back a structure made with create_structure: size, palette, block counts, and layers written like the rows step, "." for air. from and to limit the part, at most 200000 cells at a time.',
+    input: z.strictObject({ structure: structureId, from: at.optional(), to: at.optional() }),
+    reply: z.strictObject({ structure: structureId, name: z.string().max(256), size: triple(count), from: triple(count), palette: z.record(z.string().max(2), z.string().max(4096)), counts: z.record(z.string().max(2), count), layers: z.array(z.array(z.string().max(512))) }),
+    readOnly: true, maxReply: 1024 * KIB,
+  },
+  list_structures: {
+    description: 'List structures made with create_structure and those this animation uses, with name, size and number of blocks. editable ones work with get_structure and update_structure. Structures of the game are in list_assets.',
+    input: empty, reply: z.strictObject({ structures: z.array(z.strictObject({ ...StructureInfo, name: z.string().max(256), editable: z.boolean(), used: z.boolean() })).max(500) }), readOnly: true, maxReply: 512 * KIB,
+  },
   list_assets: {
     description: 'Search ids usable in the document: blocks, items, entities with variants, sounds, fonts, textures, structures of the game and easing names. query matches ids and English or Chinese names.',
     input: z.strictObject({ kind: z.enum(['block', 'item', 'entity', 'sound', 'font', 'texture', 'structure', 'easing']), query: z.string().max(100).optional(), offset: z.int().min(0).max(100_000).optional(), limit: z.int().min(1).max(200).optional() }),
@@ -136,7 +179,7 @@ type ErrorCode = z.infer<typeof Failure>['error'];
 
 /** 客户端看到错误码之外还要知道下一步怎么办 */
 const HINTS: Record<ErrorCode, string> = {
-  inactive: 'Not allowed to edit an animation. Ask the user to allow it in the app: Settings, Developer.',
+  inactive: 'Not allowed to edit an animation. Ask the user to allow it in the app: Settings, AI and external connections, Allow animation access.',
   busy: 'The app is exporting, loading, or the user is in the middle of an edit. Try again shortly.',
   waiting: 'A save started by this connection is still open: the app waits for the user to pick a place or cancel. Nothing failed and nothing changed. Ask the user to finish it, then call save_animation again to get the result of the same save. Edits work after it ends.',
   unavailable: 'Nothing to act on, or the user declined.',
