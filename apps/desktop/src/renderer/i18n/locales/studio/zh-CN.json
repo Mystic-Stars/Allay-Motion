@@ -355,6 +355,7 @@
       "placeClip": "放置动作片段",
       "saveClip": "存为动作片段",
       "removeClip": "删除动作片段",
+      "structure": "改结构",
       "loop": "循环关键帧",
       "model": "改模型",
       "bone": "加骨骼",
