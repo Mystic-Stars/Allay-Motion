@@ -103,6 +103,14 @@
 
 九个基础属性包括`x`、`y`、`z`、`rotX`、`rotY`、`rotZ`、`scale`、`opacity`、`progress`（沿路径走到哪里，只在有路径时有意义）。每个属性是常量，或按时间排好序的关键帧 `{ t, v, ease? }`。`ease` 是**从这个关键帧到下一个**的缓动：模板接口的缓动名、三次贝塞尔四元组，或 `hold`（保持，到下一个关键帧再跳）；缺省线性。关键帧之前取第一个值，之后取最后一个值。
 
+有关键帧的轨道可以带 `loop: { before?, after? }`，让首键之前、末键之后的部分循环（至少写一侧，没写的一侧保持端值）：`repeat` 每轮从头走，`pingpong` 来回，`accumulate` 每轮接着上一轮的终点（前进的步子、一直转的圈）。
+
+- t 按首尾键的间隔折回到首尾之间，每一刻单独算，不依赖上一帧。只有一个键时不起作用。
+- 每轮的接缝都取末键的值，与停在末键上看到的一样；首尾值不同的 `repeat` 在接缝后跳回首键。关键帧的时刻只存四位小数，所以离接缝 0.0002 秒以内都算在接缝上。
+- 求值写了两份：`edit.ts` 的 `loopPoint` 和运行时的 `sample`（T-ANIM-110 逐帧核对）。
+- 在循环出来的部分加关键帧（自动落键、在舞台上拖动），是在那一刻加一个真的键，一轮随之变长。
+- 时间重映射和镜头轨不带循环。
+
 玩家和生物另有 `stride`（步幅，默认 1）以及 `head`、`body`、`rightArm`、`leftArm`、`rightLeg`、`leftLeg` 各加 `X`、`Y`、`Z` 后缀的 18 条旋转属性（默认 0°）。例如 `headY` 为头部绕 Y 轴的角度。`action` 取 `still`、`idle`、`walk` 或 `run`，`speed` 为 0–4 倍，只影响预设动作。手动关键帧仍按图层局部时刻采样。
 
 人形的角色（玩家、僵尸、骷髅）还有：
@@ -126,7 +134,11 @@
 
 ### 3.6 复制器
 
-`repeat`：网格（`cols × rows`、`spacing`，最多 256 份）、一条线（`count`，每份相对上一份位移 `spacing`）、一圈（`count`、`radius`、`arc`、`orient` 朝外转）。每一份按名次晚 `stagger` 秒播放图层自己的动画（可见区间也跟着晚）；名次：按序号、倒序、从中心向外（同样远的同一名次）、随机。随机抖动（位置、旋转、缩放）和随机名次来自 `ctx.random('repeat:<图层 id>:<seed>')`。方块图层还可以给方块列表和“方块排列”，规则与方块擦除、方块坠落模板相同。组、空对象、调整层、玩家和生物不能使用复制器。
+`repeat`：网格（`cols × rows × layers`、`spacing` 的 X / Y / Z；第一行在最上面，第一层离镜头最远）、一条线（`count`，每份相对上一份位移 `spacing`）、一圈（`count`、`radius`、`arc`、`orient` 朝外转）。每一份按名次晚 `stagger` 秒播放图层自己的动画（可见区间也跟着晚）；名次：按序号、倒序、从中心向外（同样远的同一名次）、随机。随机抖动（位置、旋转、缩放）和随机名次来自 `ctx.random('repeat:<图层 id 或 randomGroup>:<seed>')`。方块图层还可以给方块列表和“方块排列”，规则与方块擦除、方块坠落模板相同。组、空对象、调整层、玩家和生物不能使用复制器。
+
+- **份数**：方块图层最多 4096 份，其他图层最多 256 份，网格每个方向最多 256。
+- **抖动**：X、Y、Z 位置，旋转（绕 Z）、水平转 `rotY`（绕竖直的轴，适合树）、缩放。
+- **一起随机**（`randomGroup`）：名字相同的图层共用同一份随机，第几份就一起偏移，例如树干和上面的雪檐。偏移绕父级的原点算，所以这几个图层要在同一个父级下，网格、间距和抖动幅度也要一样，形状才对得齐。在检查器里选“一起随机”会把种子和抖动幅度抄过来，网格和间距仍由各图层自己定；之后改种子，一组一起换。先选的那个图层样子不变。
 
 ### 3.7 路径
 
@@ -273,6 +285,8 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 点选、Shift / Ctrl 加选、框选（碰到就算）；拖选中的任意一个整组一起挪（被拖的那个对齐到帧，再吸附到播放头、别的关键帧、标记、工作区两端、音效、剪辑点，Alt 临时不吸附）；选中两个以上时刻度上的范围条两端是缩放时间的手柄；方向键按一帧挪（Shift 十帧）；Ctrl+C / Ctrl+V（跨图层、跨属性）、Delete、Ctrl+A；对齐到播放头、对齐到帧。
 
+循环（3.3）：选中一个关键帧，检查器里的“首键之前”“末键之后”选保持、重复、来回或累加；选中几个时一起改它们所在的轨道（`animSetLoop`，一步撤销）。时间轴展开的属性行用虚线和浅色空心菱形画出循环出来的部分（一屏多于 120 个时只画虚线），曲线视图画成虚线；这些只看不能点。
+
 ### 6.7 缩放、标记、工作区
 
 - 缩放：放大、缩小、显示整段三个按钮；Ctrl+滚轮在指针处缩放，Shift+滚轮（或横向滚轮）左右滚；缩放后刻度下面一条缩略条，拖它滚动；播放头跑出可见范围时翻页。最多放大到 0.1 秒。关键帧视图和曲线视图共用一个范围（`time-view.ts`）。
@@ -404,7 +418,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animCloseLoop { layer, prop }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -508,6 +522,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 选框和实际像素对得上：文字九种情况 2 像素内，场景里的结构、方块在正交、透视、运镜下 3 像素内 | T-ANIM-95（单元、端到端） | 是 | 没有 |
 | 方向键微移、画面上的右键菜单、对齐到画面中心 | T-ANIM-96（端到端） | 是 | 没有 |
 | 加图层菜单分组、方块状态提示、皮肤库改名和删除 | T-ANIM-97（端到端） | 是 | 没有 |
+| 关键帧在首尾键之外循环：重复、来回、累加，时间轴和曲线视图画出来 | T-ANIM-110（单元、端到端） | 是 | 没有 |
 | 最小窗口两种语言下角色检查器不溢出、没有漏翻的文案键 | T-UI-4（动画编辑器的角色检查器，两种语言各一条） | 是 | 没有 |
 
 第四轮回归用例见 `tests/unit/T-ANIM-42.composition.test.ts`、`tests/unit/T-ANIM-40.commands.test.ts` 和 `tests/e2e/anim-composition.spec.ts`。T-ANIM-42 至 44、48、49 覆盖合成、剪辑、对齐、吸附、遮罩与撤销。T-ANIM-45 操作桌面应用并回读独立 Worker 渲染的 PNG，T-ANIM-46 验证时间轴、快捷键与曲线吸附，T-ANIM-50 验证画布调整、九宫格图片的遮罩拖动、撤销和点选。T-ANIM-51 检查轨道遮罩的引用、预算和点选，T-ANIM-52 回读整组合成与正反遮罩的透明度并操作舞台点选。T-ANIM-47 用固定版 FFmpeg 解码实际导出的 PNG，分别采样重叠区、单层区、两种遮罩外和仅有遮罩源的区域。T-ANIM-53 至 56 分别验证偏移、组内点选与落键、独立时长、冻结和倒放。用例覆盖撤销、保存重开、独立 Worker 乱序回读，时长用例另核对实际 PNG，重映射用例核对倒序逐帧哈希。
@@ -559,16 +574,18 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 | 字段 | 说明 |
 |---|---|
-| `kind` | `ambient` 环境光（最多 8 盏）、`directional` 平行光（最多 4 盏）、`point` 点光源（最多 16 盏） |
+| `kind` | `ambient` 环境光（最多 8 盏）、`directional` 平行光（最多 4 盏）、`point` 点光源、`spot` 聚光灯（两种合计最多 16 盏）、`area` 面光（最多 4 盏） |
 | `color`、`colorTo` | 颜色；给了 `colorTo` 时按 `colorMix` 属性（0–1）过渡 |
-| `castShadow`、`shadowDistance` | 平行光（一个场景最多一盏）和点光源可以投影子。勾选的点光源超过四盏时，同一刻取离镜头最近的四盏，换盏时影子平滑淡出。`shadowDistance` 只用于平行光：影子画到离镜头多远（设计单位，缺省 4000），越远影子的边越粗 |
-| `range` | 点光源照多远（设计单位，乘上级的缩放），到这里衰减为 0 |
+| `castShadow`、`shadowDistance` | 平行光（一个场景最多一盏）和点光源可以投影子。勾选的点光源超过四盏时，同一刻取离镜头最近的四盏，换盏时影子平滑淡出。聚光灯和点光源一起算这四盏；面光投软影，同一刻取最近的两盏。`shadowDistance` 只用于平行光：影子画到离镜头多远（设计单位，缺省 4000），越远影子的边越粗 |
+| `range` | 点光源、聚光灯照多远（设计单位，乘上级的缩放），到这里衰减为 0 |
+| `angle`、`softness` | 聚光灯的整个张角（1–170 度，缺省 45）和边缘多软（0–1，缺省 0.3）。不写时不出现在文档里 |
+| `width`、`height` | 面光的宽和高（设计单位，乘上级的缩放，缺省 400）。面越大光越柔、影子越软；没有范围，按看上去的大小随距离减弱 |
 
 - 只能放在三维场景里。灯光图层不能用复制器、混合方式和遮罩。
-- 可做关键帧的属性：`intensity`（0–64，缺省 1）、`colorMix`，以及位置和旋转。平行光的方向是图层自己的 −Y：不旋转时从正上方往下照。点光源的位置就是图层的位置。
+- 可做关键帧的属性：`intensity`（0–64，缺省 1）、`colorMix`，以及位置和旋转。平行光的方向是图层自己的 −Y：不旋转时从正上方往下照。点光源的位置就是图层的位置。聚光灯、面光两样都有：在图层的位置，朝自己的 −Y 照；面光的宽沿 X、高沿 Z，只照正面，发光的面自己不画出来。
 - 隐藏的、在出入点以外的灯不亮；独显别的图层时灯照常亮。
 - 灯不照场景外的东西（T-ENG-LIT-7、T-ANIM-3D-7 逐字节核对）。
-- 预览里点光源有一个十字标记可以拖，环境光和平行光从图层面板选。
+- 预览里点光源、聚光灯、面光有一个十字标记可以拖，环境光和平行光从图层面板选。
 
 `emission`（0–64，缺省 0）是方块、物品、玩家、生物、结构在场景里的自发光属性，可做关键帧。结构图层只加在会发光的方块上，按游戏里的发光等级 ÷ 15 折算（荧石、灯笼、点着的熔炉……）。自发光只让自己变亮，不照亮旁边。
 
@@ -602,6 +619,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `ao` | `radius`：多远以内的东西算挡住（60） | `ao` 缝隙、墙角、脚下压暗（1） |
 | `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
 | `shine` | 无 | `shine` 盔甲、金属和附魔物品的高光（1） |
+| `reflect` | `kind`（`ground` 反光地面、`water` 水面）、`height` 所在高度、`roughness`、`ripple`、`rippleSize`、`rippleSpeed`；水另有 `color`、`clarity`（看得见多深） | `reflect` 倒影的强度（1，0–2） |
 | 总是有 | `tone`（`soft` / `clip`） | `exposure` 曝光，单位是档（0）、`warmth` 色温（0）、`vignette` 暗角（0） |
 
 - 只能写在三维场景上。属性写在场景这个图层的 `props` 里，和别的属性一样打关键帧、经 MCP 读写。关掉某一部分时它的关键帧留着，只是不起作用。

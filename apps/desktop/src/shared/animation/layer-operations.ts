@@ -1,7 +1,7 @@
 // 一批图层修改（外部客户端的 edit_layers）：在文档的副本上依次做，任何一步不成立就整批不做，返回能定位的问题。
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
-import { keyIndexAt, removeKey, setKeyEase, setValueAt } from './edit';
+import { keyIndexAt, removeKey, setKeyEase, setTrackLoop, setValueAt } from './edit';
 import { fieldIssues, type FieldIssue } from './issues';
 import { duplicateLayers, moveLayer, removeLayer, uniqueLayerId } from './layers';
 import type { LocalRefs } from './local-refs';
@@ -66,6 +66,14 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
           if (op.ease !== undefined) set = setKeyEase(set, keyIndexAt(set, op.t), op.ease) ?? set;
           layer.props[op.prop] = set;
         }
+        next = doc;
+        break;
+      }
+      case 'setLoop': {
+        if (layer.links?.[op.prop]) return fail(['prop'], `"${op.prop}" is linked to another layer; remove the link first`);
+        const set = setTrackLoop(layer.props[op.prop], op);
+        if (!set) return fail(['prop'], `"${op.prop}" has no keyframes to loop`);
+        layer.props[op.prop] = set;
         next = doc;
         break;
       }

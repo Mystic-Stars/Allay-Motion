@@ -1964,6 +1964,20 @@
           "optional": true,
           "signature": "point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number; castShadow?: boolean }[];",
           "doc": "点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，同一刻最多 4 个：再多时取离镜头最近的 4 个"
+        },
+        {
+          "name": "spot",
+          "kind": "property",
+          "optional": true,
+          "signature": "spot?: readonly { position: readonly [number, number, number]; direction: readonly [number, number, number]; range: number; angle?: number; softness?: number; color?: number; intensity?: number; castShadow?: boolean }[];",
+          "doc": "聚光灯：从 position 朝 direction 照出一个锥，和点光源合计最多 16 个，衰减、影子的规则也相同。angle 是整个张角（度，1–170，缺省 45），\nsoftness 是边缘多软（0–1，缺省 0.3：从锥边往里三成的地方渐变）"
+        },
+        {
+          "name": "area",
+          "kind": "property",
+          "optional": true,
+          "signature": "area?: readonly { position: readonly [number, number, number]; direction: readonly [number, number, number]; right: readonly [number, number, number]; width: number; height: number; color?: number; intensity?: number; castShadow?: boolean }[];",
+          "doc": "面光：中心在 position、朝 direction 一面发光的矩形，最多 4 个。right 是宽的方向，width、height 是舞台单位。贴着发光面最亮（intensity），\n越远按看上去的大小减弱，没有范围；面越大光越柔。castShadow 投软影，同一刻最多 2 个（取离镜头最近的）。发光面自己不画出来"
         }
       ]
     },
@@ -2309,6 +2323,78 @@
               "kind": "property",
               "optional": true,
               "signature": "width?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
+          "name": "reflection",
+          "kind": "property",
+          "optional": true,
+          "signature": "reflection: { … };",
+          "doc": "倒影，画在水平面 height 上，镜头要在它上面。'ground' 让这个高度上已有的地面反光；'water' 在这个高度铺一片望不到边的水，露出水面的东西照常看得见。\namount 0–2，缺省 1（地面反光一半，水按看的角度）；roughness 0–1 越大越糊（缺省地面 0.15、水 0）；ripple 是波纹的强弱 0–1（缺省地面 0、水 0.3），\nrippleSize 是波纹的大小（缺省 200），rippleSpeed 是快慢（缺省 1），随 time 流动；color 是水的颜色，clarity 是看得见多深（缺省 300）",
+          "members": [
+            {
+              "name": "kind",
+              "kind": "property",
+              "optional": false,
+              "signature": "kind: 'ground' | 'water';",
+              "doc": ""
+            },
+            {
+              "name": "amount",
+              "kind": "property",
+              "optional": true,
+              "signature": "amount?: number;",
+              "doc": ""
+            },
+            {
+              "name": "height",
+              "kind": "property",
+              "optional": true,
+              "signature": "height?: number;",
+              "doc": ""
+            },
+            {
+              "name": "roughness",
+              "kind": "property",
+              "optional": true,
+              "signature": "roughness?: number;",
+              "doc": ""
+            },
+            {
+              "name": "ripple",
+              "kind": "property",
+              "optional": true,
+              "signature": "ripple?: number;",
+              "doc": ""
+            },
+            {
+              "name": "rippleSize",
+              "kind": "property",
+              "optional": true,
+              "signature": "rippleSize?: number;",
+              "doc": ""
+            },
+            {
+              "name": "rippleSpeed",
+              "kind": "property",
+              "optional": true,
+              "signature": "rippleSpeed?: number;",
+              "doc": ""
+            },
+            {
+              "name": "color",
+              "kind": "property",
+              "optional": true,
+              "signature": "color?: number;",
+              "doc": ""
+            },
+            {
+              "name": "clarity",
+              "kind": "property",
+              "optional": true,
+              "signature": "clarity?: number",
               "doc": ""
             }
           ]
