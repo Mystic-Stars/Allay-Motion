@@ -4,7 +4,7 @@ import { Button } from '@allay/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { AppWindow, ArrowCounterClockwise, ArrowSquareOut, BezierCurve, Buildings, CaretDown, ChartLine, Copy, Cube, Export, FolderPlus, Lightbulb, MapPin, Mountains, PaintBrush, PencilSimple, PersonArmsSpread, Record, SidebarSimple, Sparkle, User, type Icon } from '@phosphor-icons/react';
+import { Aperture, AppWindow, ArrowCounterClockwise, ArrowSquareOut, Buildings, CaretDown, CloudFog, Copy, Cube, FolderPlus, Lightbulb, MapPin, Mountains, PaintBrush, PencilSimple, PersonArmsSpread, Record, SidebarSimple, User, type Icon } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { ANIM_WORKSPACES, type AnimWorkspaceId } from '../../../shared/anim-layout';
 import { sceneForNew } from '../../../shared/animation/scene3d';
@@ -12,11 +12,12 @@ import { LIGHT_KINDS } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
 import { fadeClass, useWorkspaceMode } from '../../app/workspaceMode';
 import { useProjectStore } from '../../stores/projectStore';
-import { useUiStore } from '../../stores/uiStore';
 import { layout } from '../commands/commands';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
 import { switchWorkspace, useAnimArea, useWorkspaceId } from './areas';
+import { lookScene } from './commands';
 import { useEditDoc } from './composition';
+import { EASE_PRESETS, EaseGlyph } from './easePresets';
 import { useAnimationUi } from './uiState';
 
 interface ActionDef {
@@ -27,13 +28,11 @@ interface ActionDef {
   on?(s: ReturnType<typeof useAnimationUi.getState>): boolean;
 }
 
-/** 每个工作区摆出来的命令（“灯光与渲染”另有菜单和开关，单独写）；need 是灰着时的提示 */
+/** 每个工作区摆出来的命令（“灯光与渲染”另有菜单和开关，“动画”另有缓动预设，单独写）；need 是灰着时的提示 */
 const ACTIONS: Record<Exclude<AnimWorkspaceId, 'light'>, ActionDef[]> = {
   layout: [{ command: 'animNewModel', icon: Cube }, { command: 'animDuplicateSelection', icon: Copy, need: 'layer' }, { command: 'animGroupSelection', icon: FolderPlus, need: 'layer' }],
   animate: [
     { command: 'animToggleRecord', icon: Record, on: (s) => s.recording },
-    { command: 'animSmoothKeys', icon: BezierCurve, need: 'keys' },
-    { command: 'animToggleGraph', icon: ChartLine, on: (s) => s.view === 'graph' },
     { command: 'animAddMarker', icon: MapPin },
   ],
   model: [
@@ -66,6 +65,15 @@ function Action({ command, icon: ActionIcon, need, on: pressed }: ActionDef) {
   );
 }
 
+/** 场景的一项画面设置：亮着表示开着。细调在属性的“画面”页 */
+function LookPart({ parts, ...action }: ActionDef & { parts: readonly ('sky' | 'fog' | 'focus')[] }) {
+  const doc = useEditDoc();
+  useAnimationUi((s) => s.inside);
+  const look = doc && lookScene(doc)?.look;
+  const on = parts.every((p) => look?.[p]);
+  return <Action {...action} need="scene" on={() => on} />;
+}
+
 function AddLight() {
   const { t } = useTranslation();
   const doc = useEditDoc();
@@ -93,14 +101,22 @@ function AddLight() {
   );
 }
 
-function HighQuality() {
+/** 缓动预设：选中关键帧就能点。曲线视图上面有同样的一条，切过去时这里不重复 */
+function EasePresets() {
   const { t } = useTranslation();
-  const on = useUiStore((s) => s.settings.editor.hqPreview);
+  const keys = useAnimationUi((s) => s.keys);
+  const graph = useAnimationUi((s) => s.view === 'graph');
+  if (graph) return null;
   return (
-    <Button variant="ghost" size="sm" aria-pressed={on} className={cn('shrink-0', on ? 'text-primary-text' : 'text-fg-muted')} title={t('transport.hqHint')} data-testid="ws-hq" onClick={() => useUiStore.getState().setEditor({ hqPreview: !on })}>
-      <Sparkle size={ICON.sm} />
-      {t('transport.hq')}
-    </Button>
+    <span role="group" aria-label={t('anim.ease.title')} title={keys.length > 0 ? undefined : t('anim.workspaces.need.keys')} className="flex shrink-0 items-center gap-0.5">
+      <span className="mx-1 h-4 w-px bg-divider" aria-hidden="true" />
+      {EASE_PRESETS.map(([ease, name]) => (
+        <Button key={ease} variant="ghost" size="sm" className="gap-1 px-1.5 text-fg-muted" disabled={keys.length === 0} data-testid={`ws-ease-${ease}`} onClick={() => trigger('animSetKeysEase', { keys, ease })}>
+          <span className="max-[1500px]:hidden"><EaseGlyph ease={ease} /></span>
+          {t(`anim.ease.names.${name}`)}
+        </Button>
+      ))}
+    </span>
   );
 }
 
@@ -139,8 +155,9 @@ export function WorkspaceBar() {
       </div>
       <span className="mx-1.5 h-4 w-px shrink-0 bg-divider" aria-hidden="true" />
       <div role="toolbar" aria-label={t('anim.workspaces.actions')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" data-testid="workspace-actions">
-        {current === 'light' && <><Action command="animAddScene" icon={Mountains} /><AddLight /><HighQuality /><Action command="export" icon={Export} /></>}
+        {current === 'light' && <><Action command="animAddScene" icon={Mountains} /><AddLight /><LookPart command="animToggleSkyFog" icon={CloudFog} parts={['sky', 'fog']} /><LookPart command="animToggleFocus" icon={Aperture} parts={['focus']} /></>}
         {current !== 'light' && ACTIONS[current].map((a) => <Action key={a.command} {...a} />)}
+        {current === 'animate' && <EasePresets />}
       </div>
       <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.commands.resetLayout')} title={t('anim.commands.resetLayout')} data-testid="reset-layout" onClick={() => trigger('animResetLayout')}>
         <ArrowCounterClockwise size={ICON.sm} />

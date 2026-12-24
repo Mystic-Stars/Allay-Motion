@@ -6,6 +6,7 @@ import { useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TAG_COLORS, type TagColor } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
+import { EASE_PRESETS, EaseGlyph } from './easePresets';
 import { useAnimationUi } from './uiState';
 
 export const tagInk: Record<TagColor, string> = {
@@ -44,8 +45,8 @@ const transitions = [
   ['linear', LineSegment], ['cubicInOut', BezierCurve], ['bounceOut', WaveSine], ['hold', Steps],
 ] as const;
 
-/** 刻度和曲线图共用左栏工具。方向键只在可用按钮间移动焦点。 */
-export function TimelineTools() {
+/** 关键帧工具：关键帧视图里是左栏的一排小图标；曲线视图里（wide）横跨上面一条，缓动带名字和曲线。方向键只在可用按钮间移动焦点。 */
+export function TimelineTools({ wide = false }: { wide?: boolean }) {
   const { t } = useTranslation();
   const recording = useAnimationUi((s) => s.recording);
   const keys = useAnimationUi((s) => s.keys);
@@ -66,7 +67,15 @@ export function TimelineTools() {
         tabIndex={active === 0 ? 0 : -1} onFocus={() => setIndex(0)} className="w-7 aria-pressed:text-danger" data-testid="anim-record" onClick={() => trigger('animToggleRecord')}>
         <RecordIcon size={ICON.sm} weight={recording ? 'fill' : 'regular'} />
       </Button>
-      {transitions.map(([ease, Icon], i) => (
+      {wide && <span className="mx-1 text-xs text-fg-subtle">{t(keys.length ? 'anim.ease.title' : 'anim.quick.selectKeys')}</span>}
+      {wide && EASE_PRESETS.map(([ease, name], i) => (
+        <Button key={ease} size="sm" variant="ghost" className="shrink-0 gap-1.5 px-1.5" disabled={!keys.length} tabIndex={active === i + 1 ? 0 : -1} onFocus={() => setIndex(i + 1)}
+          data-testid={`anim-ease-${ease}`} onClick={() => trigger('animSetKeysEase', { keys, ease })}>
+          <span className="contents @max-[900px]/timeline:hidden"><EaseGlyph ease={ease} /></span>
+          {t(`anim.ease.names.${name}`)}
+        </Button>
+      ))}
+      {!wide && transitions.map(([ease, Icon], i) => (
         <span key={ease} className="flex" title={keys.length ? t(`anim.quick.${ease}`) : t('anim.quick.selectKeys')}>
           <Button size="icon-xs" variant="ghost" className="w-7" disabled={!keys.length} tabIndex={active === i + 1 ? 0 : -1} onFocus={() => setIndex(i + 1)}
             aria-label={t(`anim.quick.${ease}`)} data-testid={`anim-ease-${ease}`} onClick={() => trigger('animSetKeysEase', { keys, ease })}>

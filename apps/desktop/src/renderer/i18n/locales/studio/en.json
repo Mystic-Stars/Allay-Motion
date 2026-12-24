@@ -186,7 +186,9 @@
       "libraryFor": "Click to place at the playhead on “{{name}}”, or drag onto a track.",
       "libraryHint": "Drag onto a track, or select a character and click.",
       "libraryItem": "Click to place at the playhead, or drag onto a track",
-      "noRoles": "No layer here can use motions yet. Add a player, mob or model."
+      "noRoles": "No layer here can use motions yet. Add a player, mob or model.",
+      "libraryShort": "Click to add at playhead",
+      "libraryPick": "Select a character first"
     },
     "loop": {
       "before": "Before first key",
@@ -428,7 +430,9 @@
       "ground": "Put on ground",
       "maximizeArea": "Maximize or restore the area under the pointer",
       "toggleTracks": "Collapse or expand the timeline",
-      "resetLayout": "Reset layout"
+      "resetLayout": "Reset layout",
+      "skyFog": "Toggle sky and fog",
+      "focus": "Toggle depth of field"
     },
     "history": {
       "limb": "Limb goal",
@@ -770,7 +774,19 @@
       "workArea": "Work area: the preview loops within this range (export is not affected)",
       "barHint": "Drag to move the layer and its keyframes. Hold Ctrl to move only when it is visible.",
       "clips": "Clips",
-      "clipsHint": "Motion clips: put ready-made moves on a character"
+      "clipsHint": "Motion clips: put ready-made moves on a character",
+      "rows": {
+        "title": "Layers listed in the timeline",
+        "all": "All layers",
+        "keyed": "With keyframes",
+        "selected": "Selected only",
+        "hint": "Selected layers are always listed.",
+        "show": "List all layers",
+        "none": {
+          "keyed": "No layer has keyframes yet.",
+          "selected": "No layer is selected."
+        }
+      }
     },
     "code": {
       "title": "Animation code",
@@ -855,7 +871,9 @@
       "valueHint": "Drag squares to change time and value (Shift: value only, Alt: time only), drag handles to change easing",
       "speedHint": "Speed: change in value per second, view only",
       "separate": "Separate axes",
-      "separateHint": "Each curve uses its own vertical range (so a small-range property is not flattened next to a large one); the readout follows the last clicked curve"
+      "separateHint": "Each curve uses its own vertical range (so a small-range property is not flattened next to a large one); the readout follows the last clicked curve",
+      "frame": "Frame keys",
+      "frameHint": "Fit the keyframes of the selected properties to the view"
     },
     "modelEdit": {
       "region": "Edit the model on the canvas: click to select or add a cube, or paint; drag empty space to turn it",
@@ -1714,15 +1732,14 @@
         "keys": "Select keyframes in the timeline first",
         "model": "Select a model layer first",
         "player": "Select a player layer first",
-        "textured": "Select a layer with textures first, such as a block, player or mob"
+        "textured": "Select a layer with textures first, such as a block, player or mob",
+        "scene": "Add or select a 3D scene first"
       },
       "act": {
         "animNewModel": "New model",
         "animDuplicateSelection": "Duplicate",
         "animGroupSelection": "Group",
         "animToggleRecord": "Auto key",
-        "animSmoothKeys": "Smooth",
-        "animToggleGraph": "Curves",
         "animAddMarker": "Add marker",
         "animEditModel": "Edit model",
         "animPoseModel": "Pose",
@@ -1732,7 +1749,8 @@
         "animOpenCodeWindow": "Separate window",
         "animOpenExternal": "External editor",
         "animAddScene": "3D scene",
-        "export": "Export"
+        "animToggleSkyFog": "Sky and fog",
+        "animToggleFocus": "Depth of field"
       }
     },
     "areas": {
@@ -1749,7 +1767,7 @@
       "search": "Search settings",
       "noMatch": "No matching setting.",
       "all": "All",
-      "document": "Anim",
+      "document": "Overall",
       "camera": "Camera",
       "params": "Params",
       "output": "Output",
@@ -1774,6 +1792,19 @@
         "modify": "Repeat, follow a path, shatter and mask",
         "keys": "Selected keyframes: time, value and easing",
         "sound": "The selected sound"
+      }
+    },
+    "ease": {
+      "title": "Easing",
+      "names": {
+        "linear": "Linear",
+        "smooth": "Ease in-out",
+        "out": "Ease out",
+        "in": "Ease in",
+        "back": "Overshoot",
+        "elastic": "Elastic",
+        "bounce": "Bounce",
+        "hold": "Hold"
       }
     }
   },

@@ -18,13 +18,18 @@ const subscribe = (f: () => void) => {
 const maxHeight = () => Math.max(TIMELINE_HEIGHT.min, Math.min(TIMELINE_HEIGHT.max, window.innerHeight - RESERVED));
 const clamp = (h: number, max: number) => Math.round(Math.min(max, Math.max(TIMELINE_HEIGHT.min, h)));
 
+/** 没拖过的时间轴最多占窗口的四成：小窗口里画面才不会只剩一条 */
+const untouchedHeight = () => Math.round(window.innerHeight * 0.4);
+
 export function useTimelineHeight(): number {
+  const natural = useSyncExternalStore(subscribe, untouchedHeight);
   const max = useSyncExternalStore(subscribe, maxHeight);
   // “布局”工作区沿用原来的高度，其他工作区各记各的
-  const first = useWorkspaceId() === 'layout';
+  const workspace = useWorkspaceId();
+  const first = workspace === 'layout';
   const base = useUiStore((s) => s.settings.layout.timeline);
   const own = useAnimArea('timeline');
-  return clamp(first ? base : own, max);
+  return clamp(first ? base : own === DEFAULT_ANIM_AREAS[workspace].timeline ? Math.min(own, natural) : own, max);
 }
 
 export function TimelineHandle({ onDragging }: { onDragging(on: boolean): void }) {
