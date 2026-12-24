@@ -20,6 +20,29 @@ export function sceneOf(doc: Layers, id: string): string | null {
   return null;
 }
 
+/** 现在起作用的镜头跟踪着的图层：全片的镜头和各个场景自己的镜头。拖动、对齐它们会连镜头一起带走 */
+export function cameraTargets(doc: Pick<AnimationDoc, 'layers' | 'camera'>): string[] {
+  const lenses = [doc.camera, ...doc.layers.map((l) => (l.type === 'group' ? l.camera : undefined))];
+  return lenses.flatMap((c) => (c?.type === 'perspective' && c.motion?.target ? [c.motion.target] : []));
+}
+
+/** 固定在画面上的图层：自己或上层打开了 pinned。三维场景里的跟着场景走，自己打开不算 */
+export function pinnedLayers(doc: { layers: readonly { id: string; parent?: string | undefined; pinned?: boolean | undefined }[] } & Layers): ReadonlySet<string> {
+  const byId = new Map(doc.layers.map((l) => [l.id, l]));
+  const out = new Set<string>();
+  if (!doc.layers.some((l) => l.pinned)) return out;
+  for (const l of doc.layers) {
+    const scene = sceneOf(doc, l.id);
+    for (let p: string | undefined = scene ?? l.id, i = 0; p && i <= doc.layers.length; p = byId.get(p)?.parent, i++) {
+      if (byId.get(p)?.pinned) {
+        out.add(l.id);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * 新图层该放进哪个场景：打开着的场景 → 选中的场景 → 选中的图层所在的场景；灯光只能放在场景里，
  * 没选时整份文档只有一个场景就用它。放不进场景的类型、找不到时为 null

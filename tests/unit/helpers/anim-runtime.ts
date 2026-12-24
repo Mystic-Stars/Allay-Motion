@@ -161,12 +161,12 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     warn: (message: string) => void warnings.push(message),
     // 离屏合成的替身：子场景挂在显示平面下，便于按场景遍历找到子层（真实合成由 T-ENG-COMP 和 T-ANIM-52 覆盖）
     compositions: {
-      limits: { maxCount: 32, maxDepth: 8, maxArea: 8, maxSide: 4, maxPixels: 120_000_000 },
+      limits: { maxCount: 1024, maxDepth: 8, maxArea: 1024, maxSide: 4, maxPixels: 120_000_000 },
       create: (options: CompositionOptions = {}) => {
         const sub = new THREE.Scene();
         const record: Run['compositions'][number] = { options, scene: sub, lighting: undefined, look: undefined, surfaces: new Map() };
         compositions.push(record);
-        const object = new THREE.Object3D();
+        const object = Object.assign(new THREE.Object3D(), { material: { depthTest: true } });
         object.add(sub);
         return { width: 1920, height: 1080, scene: sub, get camera() { return cameras.at(-1) ?? defaultCamera; }, object, setCamera: (camera: Run['cameras'][number]) => cameras.push(camera), setOpacity: (opacity: number) => void (object.userData.opacity = opacity), setBlend: (mode: string) => void (object.userData.blend = mode), setMatte: () => undefined, setEffects: (e: object) => void (object.userData.effects = { ...e }), setLighting: (l: CompositionLighting | null) => void (record.lighting = structuredClone(l)), setLook: (l: CompositionLook | null) => void (record.look = structuredClone(l)), setSurface: (o: Object3D, s: CompositionSurface) => void record.surfaces.set(o, { ...s }), dispose: () => undefined };
       },

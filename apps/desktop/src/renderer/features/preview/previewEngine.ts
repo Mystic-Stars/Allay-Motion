@@ -4,7 +4,7 @@
 // 模板开发模式的热重载（H9）也在这里：trySwap 在备用 Worker（新的画布）里试载、试渲当前帧，成功才换上去。
 import { loadShader, readShader } from '../../engine-host/shaders';
 import type { AnimationDoc } from '../../../shared/animation/schema';
-import type { LivePaint, LoadResult, PaintHits, PaintPick, PaintSource, ParamValues, ShaderSettings } from '@allay/template-sdk';
+import type { LivePaint, LoadResult, PaintAt, PaintHits, PaintPick, PaintSource, ParamValues, ShaderSettings } from '@allay/template-sdk';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError, type EngineHostOptions, type WatchdogTimeouts } from '../../engine-host/EngineHost';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { AssetSource, TemplateSource } from '../../templates/catalog';
@@ -96,8 +96,8 @@ export class PreviewEngine {
     }
   }
 
-  async paintSource(layer: string): Promise<PaintSource> {
-    return this.host && this.hasLoaded ? this.host.paintSource(layer) : [];
+  async paintSource(layer: string, at?: PaintAt): Promise<PaintSource> {
+    return this.host && this.hasLoaded ? this.host.paintSource(layer, at) : [];
   }
 
   async pickPaint(pick: PaintPick): Promise<PaintHits> {

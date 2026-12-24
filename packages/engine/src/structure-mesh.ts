@@ -5,10 +5,11 @@
 // 2. buildStructureObject：建 BufferGeometry 和材质；不同的静态贴图超过 64 种时拼图集（5.8）；半透明组每次渲染前按相机距离排序。
 //
 // 确定性（硬性规则 2）：遍历顺序固定（y、z、x），变体按坐标哈希挑，半透明面按距离排序、距离相同按面序号；只取决于输入和相机。
-import { FACES, positionHash, pickWeighted, type BakedBlock, type BakedQuad, type Face } from '@allay/assets';
+import { PLACEHOLDER_TEXTURE, FACES, positionHash, pickWeighted, type BakedBlock, type BakedQuad, type Face } from '@allay/assets';
 import * as THREE from 'three';
 import { FACE_SHADE, makeMaterial } from './blocks';
 import { registerLit } from './lighting';
+import { markPaintable } from './paint';
 import { textureInfo, type TextureInfo } from './resources';
 
 export type RenderClass = 'opaque' | 'cutout' | 'translucent';
@@ -305,24 +306,23 @@ function buildAtlasTexture(slots: Map<string, AtlasSlot>, infos: Map<string, Tex
   const px = new Uint8Array(size * size * 4);
   for (const [id, s] of slots) {
     const info = infos.get(id)!;
-    for (let yy = -1; yy <= s.h; yy++)
-      for (let xx = -1; xx <= s.w; xx++) {
-        const sx = Math.min(s.w - 1, Math.max(0, xx));
-        const sy = Math.min(s.h - 1, Math.max(0, yy));
-        const src = (sy * info.width + sx) * 4;
-        const dst = ((s.y + yy) * size + (s.x + xx)) * 4;
-        px[dst] = info.pixels[src]!;
-        px[dst + 1] = info.pixels[src + 1]!;
-        px[dst + 2] = info.pixels[src + 2]!;
-        px[dst + 3] = info.pixels[src + 3]!;
-      }
+    writeAtlasSlot(px, size, s, info.pixels, info.width);
   }
-  const tex = new THREE.DataTexture(px, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-  // 第一行是顶部，和 makeDataTexture 的约定一致：翻转后上传
-  const flipped = new Uint8Array(px.length);
-  const row = size * 4;
-  for (let r = 0; r < size; r++) flipped.set(px.subarray(r * row, (r + 1) * row), (size - 1 - r) * row);
-  tex.image.data = flipped;
+  return atlasTexture(px, size);
+}
+
+/** 把一张贴图（第一行是顶部）写进图集的一格，四周多写一圈边上的像素。图集第一行是底部，和 makeDataTexture 的约定一致 */
+export function writeAtlasSlot(atlas: Uint8Array, size: number, s: AtlasSlot, pixels: Uint8Array, width: number): void {
+  for (let yy = -1; yy <= s.h; yy++)
+    for (let xx = -1; xx <= s.w; xx++) {
+      const src = (Math.min(s.h - 1, Math.max(0, yy)) * width + Math.min(s.w - 1, Math.max(0, xx))) * 4;
+      const dst = ((size - 1 - (s.y + yy)) * size + (s.x + xx)) * 4;
+      for (let c = 0; c < 4; c++) atlas[dst + c] = pixels[src + c]!;
+    }
+}
+
+export function atlasTexture(px: Uint8Array, size: number): THREE.DataTexture {
+  const tex = new THREE.DataTexture(px as Uint8Array<ArrayBuffer>, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -378,6 +378,29 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   geom.computeBoundingSphere();
   geom.userData.faceShade = shades;
   return geom;
+}
+
+const RAY_QUADS = 512;
+/** 大结构的射线求交：先按每 512 个面的包围盒筛掉绝大部分。一笔要求几百个点，逐面算会卡住 */
+function chunkedRaycast(mesh: THREE.Mesh): void {
+  const geom = mesh.geometry;
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  const quads = pos.count / 4;
+  if (quads <= RAY_QUADS) return;
+  let boxes: THREE.Box3[] | null = null;
+  const local = new THREE.Ray();
+  const inverse = new THREE.Matrix4();
+  mesh.raycast = (raycaster, hits) => {
+    boxes ??= Array.from({ length: Math.ceil(quads / RAY_QUADS) }, (_, i) => new THREE.Box3().setFromArray((pos.array as Float32Array).subarray(i * RAY_QUADS * 12, (i + 1) * RAY_QUADS * 12)));
+    local.copy(raycaster.ray).applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
+    const { start, count } = geom.drawRange;
+    for (const [i, box] of boxes.entries())
+      if (local.intersectsBox(box)) {
+        geom.setDrawRange(i * RAY_QUADS * 6, RAY_QUADS * 6);
+        THREE.Mesh.prototype.raycast.call(mesh, raycaster, hits);
+      }
+    geom.setDrawRange(start, count);
+  };
 }
 
 /** 半透明面每次渲染前按相机距离从远到近排（距离相同按面序号） */
@@ -457,8 +480,11 @@ export function buildStructureObject(plan: StructurePlan, textures: ReadonlyMap<
   }
   const drawCalls = atlasGroups.size + single.length;
   if (drawCalls > MAX_STRUCTURE_DRAW_CALLS) throw new StructureBudgetError(`structure mesh needs ${drawCalls} draw calls (max ${MAX_STRUCTURE_DRAW_CALLS})`);
-  const addMesh = (geom: THREE.BufferGeometry, map: THREE.Texture, render: RenderClass) => {
+  // 占位图、现排的告示牌文字不是素材里的贴图，不能画
+  const own = (id: string) => id !== PLACEHOLDER_TEXTURE && !id.startsWith('allay:generated/');
+  const addMesh = (geom: THREE.BufferGeometry, map: THREE.Texture, render: RenderClass, paint: string | Readonly<Record<string, AtlasSlot>>) => {
     const material = makeMaterial(map, render, false, false);
+    if (typeof paint !== 'string' || own(paint)) markPaintable(material, paint);
     // 半透明的面写深度：全透明的像素要丢掉，不然它挡住后画的、离得更远的面（旗帜的图案层按贴图 ID 分组画，
     // 后一层的透明处会盖掉前一层）。游戏的半透明着色器同样丢掉 alpha 很低的像素
     if (render === 'translucent') material.alphaTest = TRANSLUCENT_DISCARD;
@@ -467,6 +493,7 @@ export function buildStructureObject(plan: StructurePlan, textures: ReadonlyMap<
     // 同一个结构里组的绘制顺序固定（renderOrder 按加入的顺序），透明队列不靠包围球排
     mesh.renderOrder = group.children.length;
     if (render === 'translucent') sortTranslucent(mesh);
+    else chunkedRaycast(mesh);
     group.add(mesh);
     disposables.push(geom, material);
   };
@@ -481,9 +508,10 @@ export function buildStructureObject(plan: StructurePlan, textures: ReadonlyMap<
       }),
       atlasTex,
       render,
+      Object.fromEntries(list.filter((g) => own(g.texture)).map((g) => [g.texture, slots.get(g.texture)!])),
     );
   }
-  for (const g of single) addMesh(geometryOf([g]), textures.get(g.texture)!, g.render);
+  for (const g of single) addMesh(geometryOf([g]), textures.get(g.texture)!, g.render, g.texture);
   return {
     object: group,
     drawCalls,

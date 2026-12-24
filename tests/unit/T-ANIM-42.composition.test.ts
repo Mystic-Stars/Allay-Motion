@@ -4,7 +4,7 @@ import { snapTime, timelineSnapPoints } from '../../apps/desktop/src/shared/anim
 import { alignLayers, splitLayers, trimLayers } from '../../apps/desktop/src/shared/animation/layer-edit';
 import { duplicateLayers, removeLayer, setLayerInterval } from '../../apps/desktop/src/shared/animation/layers';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
-import { AnimationDocSchema, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { MAX_LAYERS, AnimationDocSchema, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { corners, hitTest, layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { pos, runAnimation } from './helpers/anim-runtime';
 
@@ -71,7 +71,7 @@ describe('T-ANIM-43 图层可见区间与拆分', () => {
     for (const t of [0.2, 1, 2]) expect(splitLayers(d, ['a'], t, '')).toEqual({ error: 'interval' });
     const chars = doc({ id: 'a', name: 'A', type: 'text', text: 'ABC', props: {}, chars: {} });
     expect(splitLayers(chars, ['a'], 1, '')).toEqual({ error: 'copies' });
-    const full = doc(...Array.from({ length: 64 }, (_, i) => rect(`a-${i}`)));
+    const full = doc(...Array.from({ length: MAX_LAYERS }, (_, i) => rect(`a-${i}`)));
     expect(splitLayers(full, ['a-0'], 1, '')).toEqual({ error: 'limit' });
   });
 });

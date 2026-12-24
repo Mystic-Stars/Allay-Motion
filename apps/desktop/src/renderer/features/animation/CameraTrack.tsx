@@ -2,13 +2,13 @@ import { Button } from '@allay/ui/components/button';
 import { ICON } from '@allay/ui/lib/icons';
 import { VideoCamera } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
-import { cameraKeyAt, moveCameraKey, removeCameraKey } from '../../../shared/animation/camera-edit';
+import { cameraKeyAt, lensAt, moveCameraKey, removeCameraKey } from '../../../shared/animation/camera-edit';
 import { SNAP_PX, snapTime } from '../../../shared/animation/edit';
 import type { CameraMotion, Perspective } from '../../../shared/animation/schema';
 import { beginGesture, endGesture } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { trackPointer } from './pointer';
-import { editTime, useEditTime } from './composition';
+import { editTime, seekEditTime, useEditTime } from './composition';
 import { currentAnimation, replaceDoc } from './source';
 import { useTimeUnits } from './TimeField';
 import { useEffect, useRef } from 'react';
@@ -16,6 +16,8 @@ import { Diamond } from './Diamond';
 import { cameraInspector, useAnimationUi } from './uiState';
 
 interface Props {
+  /** 哪个三维场景自己的镜头；没有时是全片的 */
+  scene?: { id: string; name: string } | undefined;
   camera: Perspective;
   motion: CameraMotion;
   nameWidth: number;
@@ -26,7 +28,7 @@ interface Props {
   targets: number[];
 }
 
-export function CameraTrack({ camera, motion, nameWidth, duration, fps, fx, span, targets }: Props) {
+export function CameraTrack({ scene, camera, motion, nameWidth, duration, fps, fx, span, targets }: Props) {
   const { t } = useTranslation();
   const { format } = useTimeUnits();
   const time = useEditTime();
@@ -37,8 +39,9 @@ export function CameraTrack({ camera, motion, nameWidth, duration, fps, fx, span
   }, []);
   const select = (at: number) => {
     useTransportStore.getState().setPlaying(false);
-    useAnimationUi.getState().selectLayers([]);
-    useTransportStore.getState().setTime(at);
+    useAnimationUi.getState().selectLayers(scene ? [scene.id] : []);
+    if (scene) seekEditTime(at);
+    else useTransportStore.getState().setTime(at);
     if (scroll.current !== null) cancelAnimationFrame(scroll.current);
     scroll.current = requestAnimationFrame(() => {
       scroll.current = null;
@@ -47,12 +50,13 @@ export function CameraTrack({ camera, motion, nameWidth, duration, fps, fx, span
   };
   const write = (next: Perspective) => {
     const doc = currentAnimation()?.doc;
-    return doc && replaceDoc({ ...doc, camera: next });
+    if (!doc) return false;
+    return replaceDoc(scene ? { ...doc, layers: doc.layers.map((l) => (l.id === scene.id && l.type === 'group' ? { ...l, camera: next } : l)) } : { ...doc, camera: next });
   };
   return (
-    <div className="flex h-6 items-center" data-testid="anim-camera-track">
+    <div className="flex h-6 items-center" data-testid="anim-camera-track" data-scene={scene?.id}>
       <Button size="sm" variant="ghost" className="justify-start" style={{ width: nameWidth }} onClick={() => select(time)}>
-        <VideoCamera size={ICON.sm} />{t('anim.props.camera')}
+        <VideoCamera size={ICON.sm} /><span className="truncate" title={scene?.name}>{scene ? t('anim.lens.sceneTrack', { name: scene.name }) : t('anim.props.camera')}</span>
       </Button>
       <div className="relative h-full flex-1">
         <span className="absolute top-1/2 h-px w-full bg-divider" />
@@ -84,8 +88,9 @@ export function CameraTrack({ camera, motion, nameWidth, duration, fps, fx, span
                 e.stopPropagation();
                 if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
                 useTransportStore.getState().setPlaying(false);
-                const base = currentAnimation()?.doc.camera;
-                if (base?.type !== 'perspective' || !base.motion) return;
+                const live = currentAnimation()?.doc;
+                const base = live && lensAt(live, scene?.id ?? null);
+                if (!base?.motion) return;
                 const index = cameraKeyAt(base.motion, key.t);
                 if (index < 0) return;
                 const width = e.currentTarget.parentElement!.getBoundingClientRect().width;
