@@ -38,7 +38,7 @@ export function creatureEntry({ id, name, nameZh }: ReturnType<typeof creatureNa
   const all = variants.reduce<string[]>((heads, axis) => heads.flatMap((h) => axis.map((v) => h + v)), ['']).filter((v) => hasVariant(id, v));
   const joints = jointsOf({ type: 'entity', entity: id });
   return {
-    id, name, nameZh, size: [...size.slice(0, 3)], baby: !!baby,
+    id, name, nameZh, size: [size[0], size[1], size[2]], baby: !!baby,
     ...(all.length > 64 ? { variantParts: variants.map((axis) => [...axis]) } : all.length > 1 && { variants: all }),
     ...(gait && { gait: gait.kind }),
     ...(poses && { poses: poses.map((p) => p.key) }),
