@@ -179,7 +179,7 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
   const built = modelFromSpec({ boxes, ...(palette && { palette }), ...(bones && { bones }) });
   if ('issues' in built) return rejected(built.issues);
   const { sheet } = built;
-  const file = writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height)), built.bones);
+  const file = writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height)));
   const before = (await window.allay.models?.list())?.map((m) => m.id) ?? [];
   const saved = await window.allay.models?.save(name, new TextEncoder().encode(file));
   if (!saved || !('ok' in saved) || !saved.ok) return { error: access === owner ? 'failed' : 'inactive' };

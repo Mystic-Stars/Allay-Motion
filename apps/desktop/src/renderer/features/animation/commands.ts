@@ -8,7 +8,7 @@ import { AppWindow, ArrowSquareOut, ArrowsClockwise, Code, CubeFocus, FilmSlate,
 import i18next from 'i18next';
 import { z } from 'zod';
 import { defaultShape } from '../../../shared/animation/path';
-import { MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
@@ -120,6 +120,16 @@ export function addLayer(type: LayerType, patch: Partial<Layer> = {}): string | 
   if (!ok || !id) return null;
   useAnimationUi.getState().select({ layer: id, key: null });
   return id;
+}
+
+/** 给模型的一块骨骼加骨骼图层；已经有了就用那一条 */
+export function withBoneLayer(doc: AnimationDoc, model: string, bone: string): { doc: AnimationDoc; id: string } {
+  const old = doc.layers.find((l) => l.type === 'bone' && l.parent === model && l.bone === bone);
+  if (old) return { doc, id: old.id };
+  const next = structuredClone(doc);
+  const id = nextLayerId(next, 'bone');
+  next.layers.push({ ...defaultLayer('bone', id), parent: model, bone, name: bone.trim().slice(0, 60) || t('anim.layerTypes.bone') } as Layer);
+  return { doc: next, id };
 }
 
 /** 新建三维场景（docs/animation-editor.md 12.2） */
@@ -320,15 +330,34 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ layer: LayerIdInput, bone: z.string().min(1).max(256) }),
     output: z.string().nullable(),
     run: ({ layer, bone }) => {
-      const layers = currentAnimation()?.doc.layers;
-      const model = layers?.find((l) => l.id === layer);
-      if (model?.type !== 'model' || model.locked) return null;
-      const old = layers?.find((l) => l.type === 'bone' && l.parent === layer && l.bone === bone);
-      const id = old?.id ?? addLayer('bone', { parent: layer, bone, name: bone.trim().slice(0, 60) || t('anim.layerTypes.bone') } as Partial<Layer>);
-      if (!id) return null;
+      const doc = currentAnimation()?.doc;
+      const model = doc?.layers.find((l) => l.id === layer);
+      if (!doc || model?.type !== 'model' || model.locked) return null;
+      const { doc: next, id } = withBoneLayer(doc, layer, bone);
+      if (next !== doc && !replaceDoc(next)) return null;
       useAnimationUi.getState().select({ layer: id, key: null });
       useAnimationUi.setState((s) => ({ expanded: { ...s.expanded, [id]: true } }));
       return id;
+    },
+  }),
+  defineCommand({
+    id: 'animPoseModel',
+    titleKey: 'anim.commands.poseModel',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const { layer } = useAnimationUi.getState();
+      return currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'model' && l.model !== '' && !l.locked) === true;
+    },
+    // 选中模型，在画面上显示它的骨骼（docs/model-editor.md“骨骼动作”）
+    input: z.strictObject({ layer: LayerIdInput }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const layer = input?.layer ?? useAnimationUi.getState().layer;
+      if (!currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'model' && l.model !== '' && !l.locked)) return false;
+      useAnimationUi.getState().selectLayers([layer!]);
+      useAnimationUi.setState({ pose: { layer: layer!, bone: null } });
+      return true;
     },
   }),
   defineCommand({

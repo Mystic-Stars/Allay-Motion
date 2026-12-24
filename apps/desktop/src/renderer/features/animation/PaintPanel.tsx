@@ -2,18 +2,18 @@
 import { Button } from '@allay/ui/components/button';
 import { ScrollArea, ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
 import { Slider } from '@allay/ui/components/slider';
-import { BooleanField, ColorField, EnumField, ScrubNumberField } from '@allay/ui/editor';
+import { BooleanField, ColorField, EnumField, ScrubNumberField, TextField } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowClockwise, ArrowCounterClockwise, Copy, Cursor, Eraser, Eyedropper, PaintBrush, PaintBucket, PlusSquare, Trash } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowCounterClockwise, Copy, Cursor, Eraser, Eyedropper, PaintBrush, PaintBucket, Plus, PlusSquare, Trash } from '@phosphor-icons/react';
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MAX_BOX_POSITION, MAX_BOX_SIZE, MAX_BOXES, type Box, type Vec3 } from '../../../shared/animation/box-model';
+import { boneBranch, MAX_BONE_NAME, MAX_BONES, MAX_BOX_POSITION, MAX_BOX_SIZE, MAX_BOXES, type Box, type BoxBone, type Vec3 } from '../../../shared/animation/box-model';
 import { line, withoutOuter, type Pixel } from '../../../shared/animation/skin-paint';
 import { EditorServicesProvider } from '../params/editorServices';
 import { Group, Row } from './InspectorFields';
 import { trackPointer } from './pointer';
-import { addToModel, beginStroke, editSelected, endStroke, finishPaint, leavePaint, paintPixels, patchPaint, redoStroke, removeSelected, undoStroke, usePaintSession, type EditedImage, type PaintState, type PaintTool } from './paintSession';
+import { addModelBone, addToModel, attachSelected, beginStroke, editModelBone, editSelected, endStroke, finishPaint, leavePaint, paintPixels, patchPaint, redoStroke, removeModelBone, removeSelected, selectModelBone, undoStroke, usePaintSession, type EditedImage, type PaintState, type PaintTool } from './paintSession';
 
 const SHAPE_TOOLS: { tool: PaintTool; icon: typeof PaintBrush }[] = [
   { tool: 'select', icon: Cursor },
@@ -108,8 +108,33 @@ const FIELDS = [
   { key: 'rotation', min: -180, max: 180, step: 0.5 },
 ] as const;
 
-/** 选中的长方体：位置、大小、旋转，复制和删除 */
-function BoxFields({ boxes, selected }: { boxes: readonly Box[]; selected: number }) {
+type Field = (typeof FIELDS)[number];
+/** 三个轴的数字；拖一次是一步 */
+function Triple({ field: { min, max, step, key }, label, testId, value, onChange }: { field: Field; label: string; testId: string; value: Vec3; onChange(v: Vec3): void }) {
+  return (
+    <Row label={label}>
+      <div className="grid grid-cols-3 gap-1">
+        {AXES.map((axis, i) => (
+          <ScrubNumberField
+            key={axis}
+            value={value[i]!}
+            // 位置的范围很大，按范围拖会跳得太快：不给范围，越界在这里拦
+            {...(key === 'from' ? {} : { min, max })}
+            step={step}
+            lead={axis}
+            label={`${label} ${axis}`}
+            testId={`${testId}-${axis.toLowerCase()}`}
+            onEditStart={beginStroke}
+            onChange={(v) => onChange(value.map((old, k) => (k === i ? Math.min(max, Math.max(min, key === 'size' ? Math.round(v) : v)) : old)) as Vec3)}
+          />
+        ))}
+      </div>
+    </Row>
+  );
+}
+
+/** 选中的长方体：位置、大小、旋转、跟着哪块骨骼，复制和删除 */
+function BoxFields({ boxes, bones, selected }: { boxes: readonly Box[]; bones: readonly BoxBone[]; selected: number }) {
   const { t } = useTranslation();
   const box = boxes[selected];
   if (!box) return null;
@@ -128,29 +153,58 @@ function BoxFields({ boxes, selected }: { boxes: readonly Box[]; selected: numbe
         </span>
       }
     >
-      {FIELDS.map(({ key, min, max, step }) => (
-        <Row key={key} label={t(`anim.modelEdit.fields.${key}`)}>
-          <div className="grid grid-cols-3 gap-1">
-            {AXES.map((axis, i) => (
-              <ScrubNumberField
-                key={axis}
-                value={box[key][i]!}
-                // 位置的范围很大，按范围拖会跳得太快：不给范围，越界在这里拦
-                {...(key === 'from' ? {} : { min, max })}
-                step={step}
-                lead={axis}
-                label={`${t(`anim.modelEdit.fields.${key}`)} ${axis}`}
-                testId={`model-box-${key}-${axis.toLowerCase()}`}
-                onEditStart={beginStroke}
-                onChange={(v) => {
-                  const next = box[key].map((old, k) => (k === i ? Math.min(max, Math.max(min, key === 'size' ? Math.round(v) : v)) : old)) as Vec3;
-                  editSelected({ [key]: next });
-                }}
-              />
-            ))}
-          </div>
-        </Row>
+      {FIELDS.map((field) => (
+        <Triple key={field.key} field={field} label={t(`anim.modelEdit.fields.${field.key}`)} testId={`model-box-${field.key}`} value={box[field.key]} onChange={(v) => editSelected({ [field.key]: v })} />
       ))}
+      {bones.length > 0 && (
+        <Row label={t('anim.modelEdit.follows')}>
+          <EnumField value={String(box.bone)} onChange={(v) => attachSelected(Number(v))} options={[{ value: '-1', label: t('anim.modelEdit.noBone') }, ...bones.map((b, i) => ({ value: String(i), label: b.name }))]} label={t('anim.modelEdit.follows')} testId="model-box-bone" />
+        </Row>
+      )}
+    </Group>
+  );
+}
+
+/** 骨骼：挑一块，改名字、父级、轴心；给选中的方块加一块，删一块 */
+function BoneFields({ bones, selected }: { bones: readonly BoxBone[]; selected: number }) {
+  const { t } = useTranslation();
+  const bone = bones[selected];
+  const below = boneBranch(bones, selected);
+  const options = bones.map((b, i) => ({ value: String(i), label: b.name }));
+  return (
+    <Group
+      id="model-bones"
+      title={t('anim.modelEdit.bones', { n: bones.length })}
+      extra={
+        <span className="flex items-center">
+          <Button variant="ghost" size="icon-sm" disabled={bones.length >= MAX_BONES} onClick={addModelBone} aria-label={t('anim.modelEdit.addBone')} title={t('anim.modelEdit.addBone')} data-testid="model-bone-add">
+            <Plus size={ICON.md} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" disabled={!bone} onClick={removeModelBone} aria-label={t('anim.modelEdit.removeBone')} title={t('anim.modelEdit.removeBone')} data-testid="model-bone-remove">
+            <Trash size={ICON.md} />
+          </Button>
+        </span>
+      }
+    >
+      {bones.length === 0 && <p className="pb-1.5 text-xs text-fg-subtle">{t('anim.modelEdit.bonesHint')}</p>}
+      {bones.length > 1 && (
+        <Row label={t('anim.modelEdit.bone')}>
+          <EnumField value={String(selected)} onChange={(v) => selectModelBone(Number(v))} options={options} label={t('anim.modelEdit.bone')} testId="model-bone-pick" />
+        </Row>
+      )}
+      {bone && (
+        <>
+          <Row label={t('anim.modelEdit.boneLabel')}>
+            <TextField value={bone.name} onChange={(name) => editModelBone({ name })} maxLength={MAX_BONE_NAME - 4} label={t('anim.modelEdit.boneLabel')} testId="model-bone-name" />
+          </Row>
+          {bones.length > 1 && (
+            <Row label={t('anim.modelEdit.boneParent')}>
+              <EnumField value={String(bone.parent)} onChange={(v) => editModelBone({ parent: Number(v) })} options={[{ value: '-1', label: t('anim.modelEdit.noBone') }, ...options.filter((_, i) => !below.has(i))]} label={t('anim.modelEdit.boneParent')} testId="model-bone-parent" />
+            </Row>
+          )}
+          <Triple field={FIELDS[0]} label={t('anim.modelEdit.pivot')} testId="model-bone-pivot" value={bone.origin} onChange={(origin) => editModelBone({ origin })} />
+        </>
+      )}
     </Group>
   );
 }
@@ -162,14 +216,14 @@ export function PaintPanel() {
   const { model } = session;
   const words = session.skin ? 'anim.skinPaint' : model ? 'anim.modelEdit' : 'anim.texturePaint';
   const shaping = session.tool === 'select' || session.tool === 'add';
-  const tools = model?.boxes ? [...SHAPE_TOOLS, ...TOOLS] : TOOLS;
-  const toolLabel = (tool: PaintTool) => t(tool === 'select' || tool === 'add' ? `anim.modelEdit.tools.${tool}` : `anim.skinPaint.tools.${tool !== 'eraser' || session.skin ? tool : model?.boxes ? 'boxEraser' : 'textureEraser'}`);
+  const tools = model?.shape ? [...SHAPE_TOOLS, ...TOOLS] : TOOLS;
+  const toolLabel = (tool: PaintTool) => t(tool === 'select' || tool === 'add' ? `anim.modelEdit.tools.${tool}` : `anim.skinPaint.tools.${tool !== 'eraser' || session.skin ? tool : model?.shape ? 'boxEraser' : 'textureEraser'}`);
   const draws = session.tool === 'brush' || session.tool === 'eraser';
   return (
     <EditorServicesProvider>
       <div className="flex min-h-0 flex-1 flex-col" data-testid="skin-paint-panel">
         <ScrollArea className="min-h-0 flex-1">
-          <p className="px-3.5 pb-2 text-xs text-fg-subtle">{t(model && !model.boxes ? 'anim.modelEdit.paintOnly' : `${words}.hint`)}</p>
+          <p className="px-3.5 pb-2 text-xs text-fg-subtle">{t(model && !model.shape ? 'anim.modelEdit.paintOnly' : `${words}.hint`)}</p>
           <Group
             id="skin-paint"
             title={t(`${words}.title`)}
@@ -232,7 +286,7 @@ export function PaintPanel() {
             )}
             {!shaping && <ImageMap session={session} />}
           </Group>
-          {shaping && model?.boxes && <BoxFields boxes={model.boxes} selected={model.selected} />}
+          {shaping && model?.shape && <><BoxFields boxes={model.shape.boxes} bones={model.shape.bones} selected={model.selected} /><BoneFields bones={model.shape.bones} selected={model.bone} /></>}
         </ScrollArea>
         <div className="flex shrink-0 items-center gap-2 border-t border-border p-3.5">
           <span className="min-w-0 flex-1 text-xs text-fg-subtle">{t(`${words}.saveHint`)}</span>
