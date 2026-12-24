@@ -4,7 +4,7 @@ import weightsUrl from '../../../packages/engine/assets/oidn/rt_hdr_alb_nrm.tza?
 import { EngineHost, type WatchdogTimeouts } from '../../../apps/desktop/src/renderer/engine-host/EngineHost';
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import { AnimationDocSchema, newAnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
-import { FAKE_STAMP, fakeResolveResource } from './fake-resources';
+import { askedModels, FAKE_STAMP, fakeResolveResource, setModelTrouble } from './fake-resources';
 import { diagnosticOf, TemplateManifestSchema, type FrameQuality, type LoadRequest, type OutputSettings } from '../../../packages/template-sdk/src/index';
 
 const manifest = TemplateManifestSchema.parse({
@@ -101,9 +101,42 @@ export const compositorHarness = {
           frames.push({ index, hash: '', pixels: [], error: (error as Error).message });
         }
       }
+      // 用到才装的图层，装不上的警告在画到时才有
+      if (!host.dead) warnings.push(...(await host.warnings()));
       return { phase: 'ok' as const, diagnostic: null, name: '', message: '', frames, warnings, earlier, dead: host.dead };
     } finally {
       host.dispose();
+    }
+  },
+
+  /**
+   * 用到才装（tests/engine/anim-load.spec.ts）：装载一次，按 indices 的顺序画。每一步记下新要了哪些模型；
+   * 出错的那一步记下原因，接着画下一步。heal 是从第几步起素材恢复正常
+   */
+  async lazyFrames(code: string, output: OutputSettings, indices: number[], trouble: { delay?: number; broken?: string[]; heal?: number } = {}, timeouts?: Partial<WatchdogTimeouts>) {
+    setModelTrouble(trouble);
+    const host = await EngineHost.create({ mode: 'export', resolveResource: fakeResolveResource, strictDeterminism: true, timeouts });
+    try {
+      await host.load({ manifest, code, params: { scenario: '' }, output, resourceStamp: FAKE_STAMP });
+      const atLoad = askedModels().length;
+      const steps: { hash: string; asked: string[]; code: string | null; warnings: string[] }[] = [];
+      for (const [i, index] of indices.entries()) {
+        if (trouble.heal === i) setModelTrouble({});
+        const before = askedModels().length;
+        let hash = '';
+        let failed: string | null = null;
+        try {
+          hash = await sha256(await host.renderFrame(index, { subframes: 2, shutterAngle: 180 }));
+        } catch (error) {
+          failed = failure(error).diagnostic?.code ?? (error as Error).name;
+        }
+        steps.push({ hash, asked: askedModels().slice(before), code: failed, warnings: host.dead ? [] : await host.warnings() });
+        if (host.dead) break;
+      }
+      return { atLoad, steps };
+    } finally {
+      host.dispose();
+      setModelTrouble({});
     }
   },
 

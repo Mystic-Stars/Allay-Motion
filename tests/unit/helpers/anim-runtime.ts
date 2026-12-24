@@ -178,11 +178,24 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
     },
   } as unknown as SetupContext;
   const instance = await mod.default.setup(ctx);
+  // 角色、结构、模型用到才装（docs/02-engine.md 2.14）：这里没有引擎替测试等，先把各个时刻要用的都装好
+  if (doc.layers.some((l) => ['player', 'entity', 'structure', 'model'].includes(l.type))) await installAll(instance);
   // 场景里直接挂着的 Mesh（色块、形状）：按出现顺序记下
   scene.traverse((o) => {
     if ((o as unknown as { isMesh?: boolean }).isMesh && !o.userData.tracked) tracked('mesh', o.name || 'mesh', o, () => meshOpacity(o));
   });
   return { instance, drawn, cues, textures, textOptions, scene, cameras, defaultCamera, compositions, requests, warnings };
+}
+
+async function installAll(instance: TemplateInstance): Promise<void> {
+  for (let i = 0; i <= 60; i++) {
+    for (;;) {
+      instance.update((instance.duration * i) / 60);
+      const ready = instance.pending?.();
+      if (!ready) break;
+      await ready;
+    }
+  }
 }
 
 export const pos = (m: Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
