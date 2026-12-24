@@ -13,7 +13,7 @@ import { patchLayer, Row } from './InspectorFields';
 
 /** 没选对焦目标。图层 id 里不会有下划线 */
 const ORIGIN = '__origin__';
-type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect' | 'lines';
 
 export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
@@ -49,6 +49,7 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
   const sky = look?.sky;
   const fog = look?.fog;
   const reflect = look?.reflect;
+  const lines = look?.lines;
   const motesDrift = look?.motes?.drift ?? { x: 0, y: 0, z: 0 };
   const second = !!sky && (sky.topTo !== undefined || sky.horizonTo !== undefined || sky.groundTo !== undefined);
 
@@ -179,6 +180,20 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
           {part('ao', look.ao && number('aoRadius', look.ao.radius, { min: 1, max: 10_000, step: 1 }, (radius) => patch('ao', { radius })))}
           {part('edge', look.edge && number('edgeWidth', look.edge.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('edge', { width })))}
           {part('shine', null)}
+          {part('lines', lines && (
+            <>
+              {number('lineWidth', lines.width, { min: 0.1, max: 64, step: 0.1 }, (width) => patch('lines', { width }))}
+              {color('lineColor', lines.color, (v) => patch('lines', { color: v }))}
+              {(['silhouette', 'crease', 'material'] as const).map((key) => (
+                <Row key={key} label={label(`lineKinds.${key}`)}>
+                  <Switch checked={lines[key]} aria-label={label(`lineKinds.${key}`)} data-testid={`anim-look-line-${key}`} onCheckedChange={(on) => patch('lines', { [key]: on })} />
+                </Row>
+              ))}
+              {lines.crease && number('lineAngle', lines.angle, { min: 1, max: 180, step: 1 }, (angle) => patch('lines', { angle }))}
+              {number('lineFade', lines.fade, { min: 0, max: 1_000_000, step: 50 }, (fade) => patch('lines', { fade }))}
+              <p className="pb-1 text-xs leading-snug text-fg-subtle">{label('linesHint')}</p>
+            </>
+          ))}
           {part('reflect', reflect && (
             <>
               <Row label={label('reflectKind')}>

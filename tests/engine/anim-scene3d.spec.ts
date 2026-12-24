@@ -113,7 +113,7 @@ test('T-ANIM-110 三个方向的复制器：上千份方块在场景里前后挡
   expect(deep!.differing).toBeGreaterThan(10_000);
 });
 
-test('T-ANIM-111 场景里的立体字：有厚度、受光、投影子、和方块前后遮挡；逐字和描边能用，乱序和多个子帧逐字节一致', async () => {
+test('T-ANIM-115 场景里的立体字：有厚度、受光、投影子、和方块前后遮挡；逐字和描边能用，乱序和多个子帧逐字节一致', async () => {
   requireStableRenderTargets();
   // 主要用位图字体（游戏字体的画法）；矢量字体另有一段
   await call('setFakeVanillaFont', true);

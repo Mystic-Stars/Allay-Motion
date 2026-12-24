@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { addBox, boxAt, boxModelData, editBox, pngUrl, starterSheet, writeBoxes, type BoxSheet } from '../../apps/desktop/src/shared/animation/box-model';
+import { addBone, addBox, boxAt, boxModelData, editBox, pngUrl, starterSheet, writeBoxes, type BoxSheet } from '../../apps/desktop/src/shared/animation/box-model';
 import { encodePng } from '../../scripts/mascot-bake/png';
 import { robotModel } from '../unit/helpers/bbmodel-fixtures';
 import type { Harness } from './harness/harness';
@@ -19,7 +19,7 @@ test.beforeAll(async () => {
   app = await electron.launch({ executablePath: ELECTRON, args: [join(import.meta.dirname, 'electron-main.mjs')], env });
   page = await app.firstWindow();
   await page.waitForFunction(() => window.harnessReady === true);
-  await call('setFakeModels', { [ROBOT]: JSON.stringify(robotModel()), [PLAIN]: boxFile(PLAIN_BOX), [TOWER]: boxFile(TOWER_BOX) });
+  await call('setFakeModels', { [ROBOT]: JSON.stringify(robotModel()), [PLAIN]: boxFile(PLAIN_BOX), [TOWER]: boxFile(TOWER_BOX), [JOINTED]: boxFile(JOINTED_BOX) });
 });
 test.afterAll(async () => {
   await app?.close();
@@ -30,7 +30,7 @@ function call<K extends keyof Harness>(name: K, ...args: Parameters<Fn[K]>): Pro
   return page.evaluate(([n, a]) => (window.harness[n as keyof Harness] as (...x: unknown[]) => unknown)(...(a as unknown[])), [name, args] as const) as Promise<Awaited<ReturnType<Fn[K]>>>;
 }
 
-const [ROBOT, PLAIN, TOWER] = ['a', 'b', 'c'].map((c) => c.repeat(64)) as [string, string, string];
+const [ROBOT, PLAIN, TOWER, JOINTED] = ['a', 'b', 'c', 'd'].map((c) => c.repeat(64)) as [string, string, string, string];
 const boxFile = (s: BoxSheet) => writeBoxes(s, 'm', pngUrl(new Uint8Array(encodePng({ width: s.width, height: s.height, data: s.pixels }))));
 const PLAIN_BOX = starterSheet('a');
 /** 往上叠一个细长、转过角度的，顶上那个涂红 */
@@ -40,6 +40,8 @@ const TOWER_BOX = (() => {
   for (let i = 0; i < s.width * s.height; i++) if (boxAt(s.boxes, [i % s.width, Math.floor(i / s.width)])?.index === 1) pixels.set([220, 40, 40, 255], i * 4);
   return { ...s, pixels };
 })();
+/** 同一座塔，两个方块各跟着一块骨骼，上面的是下面的子级 */
+const JOINTED_BOX = addBone(addBone(TOWER_BOX, 0, 'base')!, 1, 'top')!;
 const model = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'model', model: ROBOT, size: 420, props: { y: -300, ...props }, ...more });
 
 const OUT = { width: 640, height: 360, fps: 30 };
@@ -151,5 +153,56 @@ test('T-MDL-43 编辑中的形状和存下来再装载的画面逐字节相同�
     expect(r).toMatchObject({ changed: true, restored: true, matches: true });
     const found = new Set(r.hits.flatMap(([near]) => (near ? [boxAt(TOWER_BOX.boxes, [near[1], near[2]])?.index] : [])));
     expect([...found].sort()).toEqual([0, 1]);
+  }
+});
+
+test('T-MDL-67 带骨骼的模型改形状：从没有骨骼的改成有的、从有的改成没有的，编辑中的画面都和存下来的逐字节相同，放弃后还原', async () => {
+  const one = (m: string) => call('animCode', [model('a', { rotY: 25 }, { model: m })]);
+  for (const [from, to, box] of [[PLAIN, JOINTED, JOINTED_BOX], [JOINTED, PLAIN, PLAIN_BOX]] as [string, string, BoxSheet][]) {
+    const { width, height, pixels } = box;
+    const r = await call('compShape', await one(from), await one(to), OUT, 'a', boxModelData(box), { width, height, pixels: [...pixels] }, grid(240, 400));
+    expect(r).toMatchObject({ changed: true, restored: true, matches: true });
+    expect([...new Set(r.hits.flatMap(([near]) => (near ? [boxAt(box.boxes, [near[1], near[2]])?.index] : [])))].sort()).toEqual(box.boxes.map((_, i) => i));
+  }
+});
+
+test('T-MDL-64 骨骼在画面上的位置、移动和转动的方向，都和真的改了数值之后量到的一致：场景外、三维场景', async () => {
+  const pose = { rotX: 15, rotY: -20, rotZ: 25 };
+  for (const [around, extra, parent] of [[[], {}, {}], [[scene, sky], lens, { parent: 's', size: 40 }]] as [object[], Record<string, unknown>, object][]) {
+    const code = (props: object) => call('animCode', [...around, model('a', { rotX: 10, rotY: 30 }, { model: ROBOT, ...parent }), { id: 'r', name: 'r', type: 'bone', parent: 'a', bone: 'root', props }], extra);
+    const step = 0.5;
+    const variants = [pose, ...(['x', 'y', 'z'] as const).map((k) => ({ ...pose, [k]: step })), ...(['rotX', 'rotY', 'rotZ'] as const).flatMap((k) => [{ ...pose, [k]: pose[k] + 90 }, { ...pose, [k]: pose[k] + 180 }])];
+    const rigs = (await call('compRig', await Promise.all(variants.map(code)), OUT, 'a')).map((r) => new Map(r.bones.map((b) => [b.name, b])));
+    const still = rigs[0]!;
+    expect([...still.keys()]).toEqual(['root', 'head', 'armL', 'armR', 'legL', 'legR']);
+    const px = ([x, y]: readonly number[]) => [x! * OUT.width, y! * OUT.height] as const;
+    const at = (i: number, name: string) => px(rigs[i]!.get(name)!.at!);
+    const root = still.get('root')!;
+    root.move.forEach((m, i) => {
+      const [now, was, want] = [at(i + 1, 'root'), at(0, 'root'), px(m)];
+      for (const k of [0, 1] as const) expect(Math.abs(now[k] - was[k] - want[k] * step), `move ${i}`).toBeLessThan(0.05);
+    });
+    // 转动：子骨骼的轴心绕着它转。沿轴的那一份不动，在转动平面里的那一份 a·u + b·v 转 90 度后是 a·v − b·u
+    const from = (i: number, name: string) => [0, 1].map((k) => at(i, name)[k]! - at(i, 'root')[k]!) as [number, number];
+    root.turn.forEach(({ u, v }, i) => {
+      const [pu, pv] = [px(u), px(v)];
+      const det = pu[0] * pv[1] - pu[1] * pv[0];
+      for (const name of ['head', 'armL', 'legR']) {
+        const [now, quarter, half] = [from(0, name), from(4 + i * 2, name), from(5 + i * 2, name)];
+        const flat = [0, 1].map((k) => (now[k]! - half[k]!) / 2) as [number, number];
+        const turned = [0, 1].map((k) => quarter[k]! - (now[k]! + half[k]!) / 2) as [number, number];
+        const [p, q] = [(flat[0] * pv[1] - flat[1] * pv[0]) / det, (pu[0] * flat[1] - pu[1] * flat[0]) / det];
+        const off = Math.hypot(turned[0] - (p * pv[0] - q * pu[0]), turned[1] - (p * pv[1] - q * pu[1]));
+        // 三维场景有透视，转到近处、远处大小不一样：模型放得很小，差别不到一个像素
+        expect(off, `turn ${i} ${name}`).toBeLessThan(around.length > 0 ? 0.8 : 0.1);
+      }
+    });
+    // 点在头上：头的轴心往上 4 个像素
+    const up = still.get('head')!;
+    const [hx, hy] = [up.at![0] + 4 * up.move[1][0], up.at![1] + 4 * up.move[1][1]];
+    const [hit] = await call('compRig', [await code(pose)], OUT, 'a', [hx, hy]);
+    expect(hit!.hit).toBe('head');
+    const [miss] = await call('compRig', [await code(pose)], OUT, 'a', [0.01, 0.01]);
+    expect(miss!.hit).toBeNull();
   }
 });

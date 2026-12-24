@@ -839,6 +839,11 @@ export interface CompositionLook {
    * rippleSize 是波纹的大小（缺省 200），rippleSpeed 是快慢（缺省 1），随 time 流动；color 是水的颜色，clarity 是看得见多深（缺省 300）
    */
   reflection?: { kind: 'ground' | 'water'; amount?: number; height?: number; roughness?: number; ripple?: number; rippleSize?: number; rippleSpeed?: number; color?: number; clarity?: number };
+  /**
+   * 描边线稿：世界里的东西的轮廓、折边、材质交界处画线。amount 是浓淡 0–1（缺省 1），width 是线宽（设计单位，缺省 2，不随远近变），color 缺省黑色；
+   * angle 是两个面夹角多少度以上才算折边（缺省 40）；silhouette、crease、material 分别关掉三种线（缺省都画）；离镜头比 fade 远的线逐渐变细（缺省 4000，0 是不变细）
+   */
+  lines?: { amount?: number; width?: number; color?: number; angle?: number; silhouette?: boolean; crease?: boolean; material?: boolean; fade?: number };
   /** 盔甲、金属和附魔物品的高光和天空倒影 0–4，缺省 0 */
   shine?: number;
   /** 曝光（档，±8）、色温（−1 冷 – 1 暖）、暗角（0–1），缺省 0 */

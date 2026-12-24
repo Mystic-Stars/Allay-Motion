@@ -23,17 +23,20 @@ import {
   NearestFilter,
   NoBlending,
   OneFactor,
+  OneMinusSrcAlphaFactor,
   OrthographicCamera,
   RawShaderMaterial,
   RedFormat,
   RGBAFormat,
   Scene,
+  SrcAlphaFactor,
   UnsignedByteType,
   UnsignedIntType,
   Vector2,
   Vector3,
   Vector4,
   WebGLRenderTarget,
+  ZeroFactor,
   type Camera,
   type IUniform,
   type Texture,
@@ -42,9 +45,10 @@ import {
 import type { CompositionLook } from '@allay/template-sdk';
 import { createShadowTarget, type LightState, type SunShadow } from './lighting';
 import { MirrorView, REFLECT_DEFAULTS, REFLECT_MAIN, ripplePhases, rippleTile, waterLight } from './reflect';
+import { LINES_FRAGMENT } from './look-lines';
 import { AO_BLUR_FRAGMENT, AO_FRAGMENT, SURFACE } from './look-surface';
 
-export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2 });
+export const LOOK_LIMITS = Object.freeze({ aperture: 96, bloom: 8, exposure: 8, motes: 20_000, distance: 1_000_000, occlusion: 4, edge: 8, shine: 4, reflect: 2, line: 64 });
 /** 景深每个像素取的点数；泛光的层数 */
 const DOF_TAPS = 48;
 const BLOOM_LEVELS = 5;
@@ -124,6 +128,15 @@ export class LookState {
   reflectSpeed = 1;
   readonly reflectColor = new Vector3();
   reflectClarity = 300;
+  /** 描边的浓淡，0 是不画；look-lines.ts 用 */
+  lines = 0;
+  lineWidth = 2;
+  readonly lineColor = new Vector3();
+  /** 两个面的夹角（度）大过它才算折边 */
+  lineAngle = 40;
+  lineFade = 4000;
+  /** 轮廓、折边、材质交界 */
+  readonly lineOn = new Vector3(1, 1, 1);
   exposure = 1;
   warmth = 0;
   vignette = 0;
@@ -135,7 +148,7 @@ export class LookState {
       return;
     }
     if (typeof look !== 'object') throw new TypeError('setLook() expects an object or null');
-    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection } = look;
+    const { sky, fog, focus, bloom, motes, occlusion, edge, reflection, lines } = look;
     this.on = true;
     this.time = num(look.time, 0, -1e6, 1e6);
     this.sky = !!sky;
@@ -193,6 +206,12 @@ export class LookState {
     this.reflectSpeed = num(reflection?.rippleSpeed, 1, -20, 20);
     rgb(this.reflectColor, reflection?.color, 0x3f76e4);
     this.reflectClarity = num(reflection?.clarity, 300, 1, 100_000);
+    this.lineOn.set(lines?.silhouette === false ? 0 : 1, lines?.crease === false ? 0 : 1, lines?.material === false ? 0 : 1);
+    this.lines = lines && this.lineOn.lengthSq() > 0 ? num(lines.amount, 1, 0, 1) : 0;
+    this.lineWidth = num(lines?.width, 2, 0.1, LOOK_LIMITS.line);
+    rgb(this.lineColor, lines?.color, 0x000000);
+    this.lineAngle = num(lines?.angle, 40, 1, 180);
+    this.lineFade = num(lines?.fade, 4000, 0, LOOK_LIMITS.distance);
     this.exposure = 2 ** num(look.exposure, 0, -LOOK_LIMITS.exposure, LOOK_LIMITS.exposure);
     this.warmth = num(look.warmth, 0, -1, 1);
     this.vignette = num(look.vignette, 0, 0, 1);
@@ -734,6 +753,7 @@ export class LookRig {
   private blank: WebGLRenderTarget | null = null;
   private readonly mirror = new MirrorView();
   private mirrors: { map: WebGLRenderTarget; copy: WebGLRenderTarget; pixels: number } | null = null;
+  private lineTarget: { rt: WebGLRenderTarget; pixels: number } | null = null;
   private readonly invProj = new Matrix4();
   private readonly sunDir = new Vector3();
   private readonly sunColor = new Vector3();
@@ -985,6 +1005,49 @@ export class LookRig {
     this.unbind();
   }
 
+  /**
+   * 画完场景的颜色和深度、做别的画面处理之前：描边。draw 把世界里的东西画成面法线和材质编号。
+   * traced：rt 里的颜色是路径追踪画的，已经有虚化和水面
+   */
+  drawLines(rt: WebGLRenderTarget, camera: Camera, s: LookState, unit: number, traced: boolean, draw: () => void): void {
+    const { width: w, height: h } = rt;
+    if (this.lineTarget?.rt.width !== w || this.lineTarget.rt.height !== h) {
+      this.freeLines();
+      this.budget.reserve(w * h);
+      const map = new WebGLRenderTarget(w, h, { type: HalfFloatType, format: RGBAFormat, stencilBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter });
+      map.depthTexture = new DepthTexture(w, h, UnsignedIntType);
+      map.depthTexture.minFilter = map.depthTexture.magFilter = NearestFilter;
+      this.lineTarget = { rt: map, pixels: w * h };
+      this.budget.add(w * h);
+    }
+    const ids = this.lineTarget!.rt;
+    this.renderer.setRenderTarget(ids);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.clear(true, true, false);
+    draw();
+    this.invProj.copy(camera.projectionMatrixInverse);
+    const m = this.material('lines', () => LINES_FRAGMENT(HEAD, VIEW, COC));
+    // 只盖颜色，不动原来的 alpha
+    Object.assign(m, { transparent: true, blending: CustomBlending, blendEquation: AddEquation, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
+    this.pass(rt, m, {
+      tLine: ids.texture, tDepth: ids.depthTexture, uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: camera.projectionMatrix.elements[15] === 1 ? 1 : 0, uSize: new Vector2(w, h),
+      uScale: (camera.projectionMatrix.elements[5]! * h) / 2,
+      uLine: new Vector4(s.lineWidth * unit, s.lines, Math.cos((s.lineAngle * Math.PI) / 180), s.lineFade),
+      uLineOn: s.lineOn, uLineColor: s.lineColor,
+      uLineWater: new Vector3(s.reflectHeight, s.reflectClarity, traced && s.reflect === 'water' ? 1 : 0),
+      uFocus: s.focus, uAperture: (s.aperture * unit) / 2, uBlurred: traced && s.blurs ? 1 : 0,
+    });
+    this.unbind();
+  }
+
+  private freeLines(): void {
+    if (!this.lineTarget) return;
+    this.lineTarget.rt.depthTexture?.dispose();
+    this.lineTarget.rt.dispose();
+    this.budget.add(-this.lineTarget.pixels);
+    this.lineTarget = null;
+  }
+
   private freeMirror(): void {
     if (!this.mirrors) return;
     this.mirrors.map.depthTexture?.dispose();
@@ -1065,6 +1128,7 @@ export class LookRig {
   }
 
   free(): void {
+    this.freeLines();
     this.freeMirror();
     this.freeTargets();
   }

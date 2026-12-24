@@ -15,6 +15,7 @@ const api: EngineApi = {
   paintSource: (layer) => engine.paintSource(layer),
   setPaint: (paint) => engine.setPaint(paint),
   pickPaint: (pick) => engine.pickPaint(pick),
+  rig: (request) => engine.rig(request),
   resize: (w, h) => engine.resize(w, h),
   render: (t, quality) => engine.render(t, quality),
   renderFrame: async (index, quality, opaque) => {

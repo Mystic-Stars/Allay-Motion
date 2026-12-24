@@ -16,15 +16,36 @@ export interface Box {
   origin: Vec3;
   /** 展开图在贴图上的左上角 */
   uv: [number, number];
+  /** 跟着哪块骨骼：bones 里的下标，−1 是没有 */
+  bone: number;
+}
+export interface BoxBone {
+  name: string;
+  /** 转动的轴心，和方块用同一套坐标（不是相对父级） */
+  origin: Vec3;
+  rotation: Vec3;
+  /** bones 里的下标，−1 是没有 */
+  parent: number;
+  /** 文件里的编号，动作靠它找到骨骼 */
+  uuid: string;
+}
+/** 文件里带的动作：不改，原样写回去。version 决定数值的写法（5.0 起转动的正负号变了） */
+export interface BoxAnimations {
+  version: '4.10' | '5.0';
+  list: readonly unknown[];
 }
 export interface BoxSheet {
   boxes: Box[];
+  bones: BoxBone[];
+  animations: BoxAnimations | null;
   width: number;
   height: number;
   pixels: Uint8Array;
 }
 
 export const MAX_BOXES = 256;
+export const MAX_BONES = 64;
+export const MAX_BONE_NAME = 60;
 export const MAX_BOX_SIZE = 64;
 export const MAX_BOX_POSITION = 512;
 /** 引擎给模型贴图的记号（packages/engine/src/model-geometry.ts 的 modelTextureId） */
@@ -89,12 +110,12 @@ export function rearrange(sheet: BoxSheet, next: readonly { box: Box; like: numb
     });
     return { ...box, uv: [bx, by] };
   });
-  return { boxes, width, height, pixels };
+  return { ...sheet, boxes, width, height, pixels };
 }
 
-const EMPTY: BoxSheet = { boxes: [], width: 0, height: 0, pixels: new Uint8Array() };
+export const EMPTY: BoxSheet = { boxes: [], bones: [], animations: null, width: 0, height: 0, pixels: new Uint8Array() };
 /** 新模型的起点：一个 8 × 8 × 8 的素色方块，立在原点上 */
-export const starterSheet = (name: string): BoxSheet => rearrange(EMPTY, [{ box: { name, from: [-4, 0, -4], size: [8, 8, 8], rotation: [0, 0, 0], origin: [0, 4, 0], uv: [0, 0] }, like: null }]);
+export const starterSheet = (name: string): BoxSheet => rearrange(EMPTY, [{ box: { name, from: [-4, 0, -4], size: [8, 8, 8], rotation: [0, 0, 0], origin: [0, 4, 0], uv: [0, 0], bone: -1 }, like: null }]);
 
 const keep = (sheet: BoxSheet) => sheet.boxes.map((box, like) => ({ box, like }));
 
@@ -127,6 +148,67 @@ export function addBox(sheet: BoxSheet, index: number, face?: Face): BoxSheet | 
 export function removeBox(sheet: BoxSheet, index: number): BoxSheet {
   return sheet.boxes.length < 2 || !sheet.boxes[index] ? sheet : rearrange(sheet, keep(sheet).filter((n) => n.like !== index));
 }
+
+/** 没有重名的骨骼：骨骼图层按名字找骨骼 */
+function boneName(bones: readonly BoxBone[], want: string, except = -1): string {
+  const taken = new Set(bones.flatMap((b, i) => (i === except ? [] : [b.name])));
+  const stem = want.trim().slice(0, MAX_BONE_NAME - 4) || 'bone';
+  let name = stem;
+  for (let n = 2; taken.has(name); n++) name = `${stem} ${n}`;
+  return name;
+}
+
+/** 给第 box 个方块加一块骨骼：轴心在方块的中心，父级是它原来跟着的那块；满了时返回 null */
+export function addBone(sheet: BoxSheet, box: number, name: string): BoxSheet | null {
+  const on = sheet.boxes[box];
+  if (!on || sheet.bones.length >= MAX_BONES) return null;
+  let i = 0;
+  while (sheet.bones.some((b) => b.uuid === boneUuid(i))) i++;
+  const bone: BoxBone = { name: boneName(sheet.bones, name), origin: on.from.map((v, k) => v + on.size[k]! / 2) as Vec3, rotation: [0, 0, 0], parent: on.bone, uuid: boneUuid(i) };
+  return { ...sheet, bones: [...sheet.bones, bone], boxes: sheet.boxes.map((b, k) => (k === box ? { ...b, bone: sheet.bones.length } : b)) };
+}
+
+/** 这块骨骼自己和它下面的全部 */
+export function boneBranch(bones: readonly BoxBone[], index: number): Set<number> {
+  const out = new Set([index]);
+  for (let size = 0; size !== out.size; ) {
+    size = out.size;
+    bones.forEach((b, i) => out.has(b.parent) && out.add(i));
+  }
+  return out;
+}
+
+/** 改名、轴心、父级；父级不能是自己或自己下面的 */
+export function editBone(sheet: BoxSheet, index: number, patch: Partial<Pick<BoxBone, 'name' | 'origin' | 'parent'>>): BoxSheet {
+  const old = sheet.bones[index];
+  if (!old || (patch.parent !== undefined && (patch.parent < -1 || patch.parent >= sheet.bones.length || boneBranch(sheet.bones, index).has(patch.parent)))) return sheet;
+  const next = { ...old, ...patch, ...(patch.name === undefined ? {} : { name: boneName(sheet.bones, patch.name, index) }) };
+  return { ...sheet, bones: sheet.bones.map((b, i) => (i === index ? next : b)) };
+}
+
+/** 去掉一块骨骼：方块和子骨骼归它的父级，动作里它的那一份也去掉 */
+export function removeBone(sheet: BoxSheet, index: number): BoxSheet {
+  const gone = sheet.bones[index];
+  if (!gone) return sheet;
+  const to = (i: number) => {
+    const at = i === index ? gone.parent : i;
+    return at > index ? at - 1 : at;
+  };
+  const list = sheet.animations?.list.map((a) => {
+    const animators = (a as { animators?: Record<string, unknown> } | null)?.animators;
+    return animators ? { ...(a as object), animators: Object.fromEntries(Object.entries(animators).filter(([id]) => id !== gone.uuid)) } : a;
+  });
+  return {
+    ...sheet,
+    bones: sheet.bones.filter((_, i) => i !== index).map((b) => ({ ...b, parent: to(b.parent) })),
+    boxes: sheet.boxes.map((b) => ({ ...b, bone: to(b.bone) })),
+    animations: sheet.animations && { ...sheet.animations, list: list! },
+  };
+}
+
+/** 让第 box 个方块跟着 bone（−1 是不跟） */
+export const attachBox = (sheet: BoxSheet, box: number, bone: number): BoxSheet =>
+  bone < -1 || bone >= sheet.bones.length ? sheet : { ...sheet, boxes: sheet.boxes.map((b, i) => (i === box ? { ...b, bone } : b)) };
 
 /** 贴图上的这个像素属于哪个长方体的哪个面 */
 export function boxAt(boxes: readonly Box[], [x, y]: Pixel): { index: number; face: Face } | null {
@@ -177,29 +259,30 @@ export const pngUrl = (png: Uint8Array): string => `data:image/png;base64,${base
 
 const uuid = (kind: number, i: number) => `00000000-0000-4000-800${kind}-${i.toString(16).padStart(12, '0')}`;
 
-/** 骨骼：父级排在前面（−1 是没有）；of 是每个长方体所在的骨骼 */
-export interface BoxBones {
-  list: readonly { name: string; origin: Vec3; parent: number }[];
-  of: readonly number[];
-}
+export const boneUuid = (i: number) => uuid(2, i);
+type Shape = Pick<BoxSheet, 'boxes' | 'bones' | 'animations' | 'width' | 'height'>;
 
 /** 写成 .bbmodel（通用格式、盒式 UV），Blockbench 能直接打开。同样的内容得到同样的字节 */
-export function writeBoxes({ boxes, width, height }: Pick<BoxSheet, 'boxes' | 'width' | 'height'>, name: string, png: string, bones: BoxBones = { list: [], of: [] }): string {
+export function writeBoxes({ boxes, bones, animations, width, height }: Shape, name: string, png: string): string {
+  const split = animations?.version === '5.0';
+  const group = (b: BoxBone) => ({ name: b.name, origin: b.origin, rotation: b.rotation, uuid: b.uuid, export: true, isOpen: true, visibility: true });
   const inside = (parent: number): unknown[] => [
-    ...boxes.flatMap((_, i) => ((bones.of[i] ?? -1) === parent ? [uuid(0, i)] : [])),
-    ...bones.list.flatMap((b, i) => (b.parent === parent ? [{ name: b.name, origin: b.origin, rotation: [0, 0, 0], uuid: uuid(2, i), export: true, isOpen: true, visibility: true, children: inside(i) }] : [])),
+    ...boxes.flatMap((b, i) => (b.bone === parent ? [uuid(0, i)] : [])),
+    ...bones.flatMap((b, i) => (b.parent === parent ? [{ ...(split ? { uuid: b.uuid, isOpen: true } : group(b)), children: inside(i) }] : [])),
   ];
   const faces = Object.fromEntries(FACES.map((f) => [f, { uv: [0, 0, 0, 0], texture: 0 }]));
   return JSON.stringify({
-    meta: { format_version: '4.10', model_format: 'free', box_uv: true },
+    meta: { format_version: split ? '5.0' : '4.10', model_format: 'free', box_uv: true },
     name,
     resolution: { width, height },
     elements: boxes.map((b, i) => ({
       name: b.name, box_uv: true, rescale: false, locked: false, light_emission: 0, render_order: 'default', allow_mirror_modeling: true,
       from: b.from, to: b.from.map((v, k) => v + b.size[k]!), autouv: 0, color: i % 8, origin: b.origin, rotation: b.rotation, uv_offset: b.uv, faces, type: 'cube', uuid: uuid(0, i),
     })),
+    ...(split ? { groups: bones.map(group) } : {}),
     outliner: inside(-1),
     textures: [{ name: 'texture.png', id: '0', width, height, uv_width: width, uv_height: height, render_mode: 'default', internal: true, uuid: uuid(1, 0), source: png }],
+    ...(animations ? { animations: animations.list } : {}),
   });
 }
 
@@ -214,7 +297,7 @@ function headerOnly(width: number, height: number): string {
   return pngUrl(head);
 }
 /** 编辑中的形状，走和存盘后完全一样的读取：看到的就是存下来的 */
-export const boxModelData = (sheet: Pick<BoxSheet, 'boxes' | 'width' | 'height'>): ModelData => parseBbmodel(writeBoxes(sheet, 'model', headerOnly(sheet.width, sheet.height))).data;
+export const boxModelData = (sheet: Omit<Shape, 'animations'>): ModelData => parseBbmodel(writeBoxes({ ...sheet, animations: null }, 'model', headerOnly(sheet.width, sheet.height))).data;
 
 const num = z.number();
 const triple = z.tuple([num, num, num]);
@@ -225,19 +308,25 @@ const BoxElement = z.looseObject({
   stretch: triple.refine((v) => v.every((n) => n === 1)).optional(),
   faces: z.record(z.enum(FACES), z.looseObject({ texture: z.unknown(), rotation: z.literal(0).optional(), enabled: z.literal(true).optional() })),
 });
+const BoxGroup = z.looseObject({
+  uuid: z.string().min(1).max(128), name: z.string().default('bone'), origin: triple.default([0, 0, 0]), rotation: triple.default([0, 0, 0]),
+  visibility: z.literal(true).optional(), bedrock_binding: z.literal('').optional(),
+});
+const Nothing = z.union([z.array(z.unknown()).max(0), z.literal(''), z.record(z.string(), z.never())]).optional();
 const BoxFile = z.looseObject({
   meta: z.looseObject({ format_version: z.string(), model_format: z.literal('free'), box_uv: z.boolean().optional() }),
   resolution: z.looseObject({ width: num, height: num }),
   elements: z.array(BoxElement).min(1).max(MAX_BOXES),
-  groups: z.array(z.unknown()).max(0).optional(),
-  outliner: z.array(z.string()),
+  groups: z.array(z.looseObject({ uuid: z.string() })).max(MAX_BONES).default([]),
+  outliner: z.array(z.unknown()),
   textures: z.array(z.looseObject({ uuid: z.string().optional(), id: z.unknown(), render_mode: z.enum(['default']).optional() })).length(1),
-  animations: z.array(z.unknown()).max(0).optional(),
+  animations: z.array(z.unknown()).default([]),
+  animation_controllers: Nothing, animation_variable_placeholders: Nothing, display: Nothing,
 });
 
 /**
- * 从 .bbmodel 读出长方体，好接着改形状。只认写得回去、不丢东西的：没有骨骼和动作、一张贴图、整数大小、
- * 盒式 UV、没有镜像和膨胀；别的返回 null（只能画像素）
+ * 从 .bbmodel 读出长方体，好接着改形状。只认写得回去、不丢东西的：一张贴图、整数大小、盒式 UV、
+ * 没有网格、镜像和膨胀；动作原样带着，别的返回 null（只能画像素）
  */
 export function readBoxes(text: string, image: { width: number; height: number; pixels: Uint8Array }): BoxSheet | null {
   let raw: unknown;
@@ -248,9 +337,26 @@ export function readBoxes(text: string, image: { width: number; height: number; 
   }
   const file = BoxFile.safeParse(raw);
   if (!file.success) return null;
-  const { meta, resolution, elements, outliner, textures } = file.data;
+  const { meta, resolution, elements, groups, outliner, textures, animations } = file.data;
   const major = Number.parseInt(meta.format_version, 10);
-  if (!(major >= 4) || resolution.width !== image.width || resolution.height !== image.height || outliner.length !== elements.length) return null;
+  if (!(major >= 4) || resolution.width !== image.width || resolution.height !== image.height) return null;
+  // 骨骼：5.0 起单独放在 groups 里、大纲只留编号；以前整个写在大纲里。父级总是排在前面
+  const known = new Map(groups.map((g) => [g.uuid, g]));
+  const ids = new Set(elements.map((e) => e.uuid));
+  const bones: BoxBone[] = [];
+  const owner = new Map<string, number>();
+  const walk = (nodes: readonly unknown[], parent: number): boolean =>
+    nodes.every((node) => {
+      if (typeof node === 'string') return ids.has(node) && !owner.has(node) && owner.set(node, parent) !== undefined;
+      const item = z.looseObject({ uuid: z.string(), children: z.array(z.unknown()).default([]) }).safeParse(node);
+      const g = item.success ? BoxGroup.safeParse({ ...item.data, ...known.get(item.data.uuid) }) : null;
+      if (!item.success || !g?.success || bones.length >= MAX_BONES || bones.some((b) => b.uuid === g.data.uuid)) return false;
+      const { name, origin, rotation, uuid } = g.data;
+      bones.push({ name: name.slice(0, 256), origin, rotation, parent, uuid });
+      return walk(item.data.children, bones.length - 1);
+    });
+  if (!walk(outliner, -1) || ids.size !== elements.length || owner.size !== elements.length || known.size > bones.length) return null;
+
   const [texture] = textures;
   const boxes: Box[] = [];
   for (const e of elements) {
@@ -260,9 +366,10 @@ export function readBoxes(text: string, image: { width: number; height: number; 
     const own = Object.values(e.faces).every((f) => f.texture === 0 || (texture!.uuid !== undefined && f.texture === texture!.uuid));
     if ((e.box_uv ?? meta.box_uv) !== true || !own || !size.every((s) => Number.isInteger(s) && s >= 1 && s <= MAX_BOX_SIZE)) return null;
     if (!e.from.every((p) => Math.abs(p) <= MAX_BOX_POSITION) || !Number.isInteger(u) || !Number.isInteger(v) || u < 0 || v < 0 || u + w > image.width || v + h > image.height) return null;
-    boxes.push({ name: e.name.slice(0, 200) || 'cube', from: e.from, size, rotation: e.rotation, origin: e.origin, uv: [u, v] });
+    boxes.push({ name: e.name.slice(0, 200) || 'cube', from: e.from, size, rotation: e.rotation, origin: e.origin, uv: [u, v], bone: owner.get(e.uuid)! });
   }
   // 几个长方体共用一块贴图的拆开，各画各的
-  const sheet: BoxSheet = { boxes, ...image };
+  const { width, height, pixels } = image;
+  const sheet: BoxSheet = { boxes, bones, animations: animations.length > 0 ? { version: major >= 5 ? '5.0' : '4.10', list: animations } : null, width, height, pixels };
   return rearrange(sheet, keep(sheet));
 }
