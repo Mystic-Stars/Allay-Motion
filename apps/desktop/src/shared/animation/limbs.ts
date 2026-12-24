@@ -5,7 +5,8 @@ import { KEY_EPSILON, propValue, round, type EaseEval, type ResolvedTrack } from
 import { uniqueLayerId } from './layers';
 import { pathAt, pathTable } from './path';
 import { docDuration, resolveDoc, type ResolvedLayer } from './resolve';
-import { IK_PARTS, isHumanoid, LIMBS, ROLES, type Limb } from './roles';
+import type { Creature } from './creatures';
+import { IK_PARTS, LIMBS, ROLES, roleSize, type Limb } from './roles';
 import { BONE_IK_PROPS, isKeyed, MAX_KEYS, MAX_LAYERS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Track } from './schema';
 
 export type LimbError = 'layer' | 'locked' | 'target' | 'linked' | 'gait' | 'still' | 'tooMany';
@@ -19,7 +20,7 @@ const RAD = Math.PI / 180;
 const EASE_IN = 0.12;
 
 /** 能指定手脚目标的角色 */
-export const hasLimbs = (l: { type: string; entity?: unknown }): boolean => l.type === 'player' || (l.type === 'entity' && isHumanoid(l.entity as never));
+export const hasLimbs = (l: { type: string; entity?: unknown }): boolean => l.type === 'player' || (l.type === 'entity' && ROLES[l.entity as Creature]?.reach !== undefined);
 
 /** 图层属于哪个合成：最近的整组合成上级；目标只能在同一个里选 */
 export function compositionOf(doc: Pick<AnimationDoc, 'layers'>, id: string): string | null {
@@ -45,9 +46,8 @@ const RIG: Record<Limb, { pivot: Vec; hinge: number; tip: Vec; bend: 'rightElbow
   leftFoot: { pivot: [1.9, 12, 0], hinge: 6, tip: [0, 12, 0], bend: 'leftKnee' },
 };
 
-const heightOf = (l: Role) => (l.type === 'player' ? ROLES.player.size : ROLES[l.entity][l.baby ? 'baby' : 'size'])[1]!;
 /** 一个模型像素多少格：玩家比别的人形小一圈 */
-const pixel = (l: Role) => (l.type === 'player' ? 0.9375 : heightOf(l) / 2) / 16;
+const pixel = (l: Role) => (l.type === 'player' ? 0.9375 : ROLES[l.entity].reach! * (l.baby ? 0.5 : 1)) / 16;
 /** 走路的相位（弧度），同运行时 */
 const phaseRate = (l: Role) => l.speed * (l.action === 'run' ? 1.65 : 1) * Math.PI * 2;
 const moving = (l: Role) => l.action === 'walk' || l.action === 'run';
@@ -59,7 +59,8 @@ function placer(l: Role, t: number, solve: EaseEval): (p: Vec) => Vec {
   const m = mul(mul(turn(1, v('rotY')), turn(0, v('rotX'))), turn(2, v('rotZ') + (on && l.path?.orient ? on.angle : 0)));
   const k = v('scale') * l.size;
   const at: Vec = [v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('z')];
-  const half = heightOf(l) / 2;
+  const [, height, , base = 0] = roleSize(l);
+  const half = base + height / 2;
   return (p) => apply(m, [p[0] * k, (p[1] - half) * k, p[2] * k]).map((n, i) => n + at[i]!) as unknown as Vec;
 }
 /** 模型像素 → 格 */

@@ -5,7 +5,7 @@ import { BUILTIN_CLIPS, isBuiltinClip } from './clip-library';
 import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval, type ResolvedTrack } from './edit';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
-import { isGrip, isHumanoid, isIk, isRoleProp, ROLE_DEFAULTS, POSE_PROPS, ROLES } from './roles';
+import { isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES } from './roles';
 import { BONE_PROPS, CLIP_ROOT_PROPS, isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_CLIPS, MAX_KEYS, PROP_DEFAULTS, type AnimationDoc, type AnimEasing, type AnimProp, type Clip, type ClipKey, type ClipTracks, type Keyframe, type KeyedTrack, type Layer, type Track } from './schema';
 
 export interface PlaceOptions {
@@ -39,6 +39,7 @@ export type ClipError = 'layer' | 'locked' | 'clip' | 'target' | 'linked' | 'too
 export type PlaceResult = { doc: AnimationDoc; added: string[]; end: number } | { error: ClipError };
 type RoleLayer = Extract<ResolvedLayer, { type: 'player' | 'entity' }>;
 
+const BABY_HEIGHT = 1;
 const isRole = (l: { type: string }): l is RoleLayer => l.type === 'player' || l.type === 'entity';
 export const canUseClips = (l: { type: string }) => isRole(l) || l.type === 'model';
 const isRoot = (p: string) => CLIP_ROOT_PROPS.some((r) => r === p);
@@ -334,7 +335,7 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
   const shown = resolved.layers.find((l) => l.id === layerId)!;
   const human = isRole(shown) && (shown.type === 'player' || isHumanoid(shown.entity));
   const builtin = !source.clips?.some((c) => c.id === clipId);
-  if (builtin && isRole(shown) && !human && Object.keys(clip.tracks).some((p) => !p.startsWith('head'))) return { error: 'target' };
+  if (builtin && isRole(shown) && !human && (!jointsOf(shown).includes('head') || Object.keys(clip.tracks).some((p) => !p.startsWith('head')))) return { error: 'target' };
 
   const { at, speed = 1, repeat = 1, mirror = false, hold = 0 } = options;
   const defaults = clipDefaults(clipId);
@@ -349,7 +350,7 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
   if (isRole(shown)) {
     if (bones.length > 0 && Object.keys(tracks).every(isRoot)) return { error: 'target' };
     bones = [];
-    if (human) unit *= ((shown.type === 'entity' && shown.baby ? ROLES['minecraft:zombie'].baby : ROLES.player.size)[1]) / 2;
+    if (human) unit *= ((shown.type === 'entity' && shown.baby ? BABY_HEIGHT : ROLES.player.size[1])) / 2;
   } else {
     const mine = doc.layers.flatMap((l) => (l.type === 'bone' && l.parent === layerId ? [l.bone] : []));
     const names = [...new Set([...mine, ...(options.bones ?? [])])];
@@ -434,7 +435,7 @@ export function saveClip(source: AnimationDoc, layerId: string, { from, to, name
     if (keys) tracks[p] = keys;
   }
   const at = (p: AnimProp) => sampleTrack(layer.props[p] as ResolvedTrack | undefined, PROP_DEFAULTS[p], from, solve);
-  const height = layer.type === 'entity' && layer.baby && isHumanoid(layer.entity) ? ROLES['minecraft:zombie'].baby[1] / 2 : 1;
+  const height = layer.type === 'entity' && layer.baby && isHumanoid(layer.entity) ? BABY_HEIGHT / 2 : 1;
   const unit = ('size' in layer && typeof layer.size === 'number' ? layer.size : 1) * at('scale') * height || 1;
   for (const p of CLIP_ROOT_PROPS) {
     const keys = cut(layer, p, Number.NaN);
