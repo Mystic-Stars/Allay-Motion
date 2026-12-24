@@ -191,11 +191,16 @@ export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focu
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
 export const MAX_MOTES = 20_000;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
+/**
+ * 拉伸（docs/animation-editor.md 3.3）：scaleX、scaleY、scaleZ 是图层自己三个方向的倍数，乘在 scale 上。
+ * stretch 是挤压拉伸：高乘它，宽和厚除以它的平方根，体积不变；1 是不变，小于 1 压扁
+ */
+export const STRETCH_PROPS = ['scaleX', 'scaleY', 'scaleZ', 'stretch'] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS, 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
-  x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
+  x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
   emission: 0, intensity: 1, colorMix: 0,
   sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, exposure: 0, warmth: 0, vignette: 0,
@@ -293,7 +298,7 @@ export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect',
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
 export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'group', 'null'];
 /** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
-export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
+export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
 export const MODEL_LAYER_LOOPS = ['file', 'once', 'loop', 'hold'] as const;
 export const LIGHT_KINDS = ['ambient', 'directional', 'point', 'spot', 'area'] as const;

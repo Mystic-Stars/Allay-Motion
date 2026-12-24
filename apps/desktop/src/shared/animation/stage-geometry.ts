@@ -44,12 +44,18 @@ export function apply(m: Affine, x: number, y: number): { x: number; y: number }
   return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
 }
 
-/** 平移 · 旋转（度，逆时针为正）· 缩放 */
-export function trs(x: number, y: number, rotDeg: number, scale: number): Affine {
+/** 平移 · 旋转（度，逆时针为正）· 缩放（两个方向可以不同） */
+export function trs(x: number, y: number, rotDeg: number, scale: number, scaleY = scale): Affine {
   const r = (rotDeg * Math.PI) / 180;
-  const cos = Math.cos(r) * scale;
-  const sin = Math.sin(r) * scale;
-  return { a: cos, b: sin, c: -sin, d: cos, e: x, f: y };
+  const [cos, sin] = [Math.cos(r), Math.sin(r)];
+  return { a: cos * scale, b: sin * scale, c: -(sin * scaleY), d: cos * scaleY, e: x, f: y };
+}
+
+/** 不算 scale 时三个方向各乘多少（同 runtime.template.js 的 stretched） */
+export function stretchOf(v: (prop: 'scaleX' | 'scaleY' | 'scaleZ' | 'stretch') => number): [number, number, number] {
+  const k = Math.min(100, Math.max(0.01, v('stretch')));
+  const w = 1 / Math.sqrt(k);
+  return [v('scaleX') * w, v('scaleY') * k, v('scaleZ') * w];
 }
 
 export interface LayerFrame {
@@ -73,6 +79,8 @@ export interface LayerFrame {
   locked: boolean;
   /** 在 doc.layers 里的位置（画的顺序） */
   index: number;
+  /** 高比宽多放大几倍；拖旋转手柄时把图层里的点还原成没拉伸的 */
+  aspect: number;
   /** 这一刻的 x、y（有路径时是相对路径的偏移） */
   offset: { x: number; y: number };
   /** 路径在这一刻贡献的位置和朝向（没有路径时是 0）：预览里移动、旋转时要先减掉 */
@@ -119,7 +127,12 @@ type Extent = { hw: number; hh: number; mx?: number; my?: number };
 const charWidth = (c: string): number => (/[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\u{20000}-\u{3ffff}]/u.test(c) ? 9 : 6);
 
 /** 图层自己坐标里的外框（不含 x、y、rotZ、scale）。mx、my 是框的中心，不写时就是图层的原点 */
-export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, measured?: MeasuredBounds): Extent {
+export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, measured?: MeasuredBounds, [ax, ay, az]: readonly [number, number, number] = [1, 1, 1]): Extent {
+  // 有厚度的转过之后，厚的那一边也会露出来：先拉伸再转，最后除掉画的时候还要乘的宽和高
+  const solid = ([w, h, d]: readonly [number, number, number]) => {
+    const c = projectedCubeHalf(rotX, rotY, [w * Math.abs(ax), h * Math.abs(ay), d * Math.abs(az)]);
+    return { hw: c.hw / (Math.abs(ax) || 1), hh: c.hh / (Math.abs(ay) || 1) };
+  };
   const m = measured?.[layer.id];
   if (m && layer.type === 'text') {
     const [x0, y0, x1, y1] = [m.min[0]!, m.min[1]!, m.max[0]!, m.max[1]!];
@@ -127,7 +140,7 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
   }
   switch (layer.type) {
     case 'block': {
-      const c = projectedCubeHalf(rotX, rotY);
+      const c = solid([1, 1, 1]);
       return { hw: c.hw * layer.size, hh: c.hh * layer.size };
     }
     // 结构、模型量出大小之前只标出原点（结构是底面中心）；量出以后按八个角投影（boxOutline）
@@ -144,7 +157,7 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
     case 'player':
     case 'entity': {
       const dimensions = layer.type === 'player' ? ROLES.player.size : ROLES[layer.entity][layer.baby ? 'baby' : 'size'];
-      const c = projectedCubeHalf(rotX, rotY, dimensions);
+      const c = solid(dimensions);
       const size = Math.max(1, Math.min(4000, layer.size));
       return { hw: c.hw * size, hh: c.hh * size };
     }
@@ -178,6 +191,8 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
   const clocks = new Map<string, { t: number; ok: boolean }>();
   const spatial = space || (doc.camera.type === 'perspective' && doc.camera.motion);
   const planes: Basis[] = [];
+  /** 各层里 z 方向一个单位有多长 */
+  const depths = new Map<string, number>();
   const parents: Basis[] = [];
   const out: (LayerFrame | undefined)[] = new Array(doc.layers.length);
   const visit = (i: number, depth: number): LayerFrame => {
@@ -202,18 +217,21 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       targetPaths?.set(l.path, table);
       on = pathAt(l.path, table, v('progress'));
     }
-    const world = multiply(parentFrame ? parentFrame.world : IDENTITY, trs(v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('rotZ') + (on && l.path?.orient ? on.angle : 0), v('scale')));
+    const s = v('scale');
+    const axes = stretchOf(v);
+    const world = multiply(parentFrame ? parentFrame.world : IDENTITY, trs(v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('rotZ') + (on && l.path?.orient ? on.angle : 0), s * axes[0], s * axes[1]));
     if (spatial) {
       const rad = Math.PI / 180;
       const base = parentFrame ? planes[parentFrame.index] : undefined;
       const pos = { x: v('x') + (on?.x ?? 0), y: v('y') + (on?.y ?? 0), z: v('z') };
       parents[i] = basis(base, { x: 0, y: 0, z: pos.z }, 0, 0, 0, 1);
       // 方块自身的旋转已计入估算外框，子层仍继承完整姿态。
-      planes[i] = basis(base, pos, v('rotX') * rad, v('rotY') * rad, (v('rotZ') + (on && l.path?.orient ? on.angle : 0)) * rad, v('scale'));
+      planes[i] = basis(base, pos, v('rotX') * rad, v('rotY') * rad, (v('rotZ') + (on && l.path?.orient ? on.angle : 0)) * rad, [s * axes[0], s * axes[1], s * axes[2]]);
     }
-    const { hw, hh, mx = 0, my = 0 } = layerExtent(l, v('rotX'), v('rotY'), measured);
-    const parentScale = parentFrame ? Math.hypot(parentFrame.world.a, parentFrame.world.b) : 1;
-    const z = (parentFrame ? parentFrame.z : 0) + parentScale * v('z');
+    const { hw, hh, mx = 0, my = 0 } = layerExtent(l, v('rotX'), v('rotY'), measured, axes);
+    const depth = parentFrame ? depths.get(parentFrame.id)! : 1;
+    depths.set(l.id, depth * Math.abs(s * axes[2]));
+    const z = (parentFrame ? parentFrame.z : 0) + depth * v('z');
     // 透视：越近越大；到了相机后面（z ≥ D）就不画了，这里钳住免得除以零
     const k = D === null ? 1 : D / Math.max(D * 0.02, D - z);
     const inside = t >= (l.from ?? 0) - (clock ? 1e-9 : 0) && t < (l.to ?? Infinity) - (clock ? 1e-9 : 0) && l.hidden !== true && clock?.ok !== false;
@@ -233,6 +251,7 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       solo: (l.solo === true && l.type !== 'bone') || parentFrame?.solo === true,
       locked: l.locked === true,
       index: i,
+      aspect: axes[1] / (axes[0] || 1),
       offset: { x: v('x'), y: v('y') },
       onPath: on ? { x: on.x, y: on.y, angle: l.path?.orient ? on.angle : 0 } : { x: 0, y: 0, angle: 0 },
       z,
@@ -303,7 +322,7 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
       const layer = doc.layers[f.index]!;
       // 方块有厚度，用计入自身旋转后的包围框作近似。
       const bounds = layer.type === 'block' || layer.type === 'entity' || layer.type === 'player' ? basis(parents[f.index], { x: f.offset.x + f.onPath.x, y: f.offset.y + f.onPath.y, z: 0 }, 0, 0,
-        Math.atan2(f.world.b, f.world.a) - Math.atan2(f.parent.b, f.parent.a), Math.hypot(f.world.a, f.world.b) / (Math.hypot(f.parent.a, f.parent.b) || 1)) : plane;
+        Math.atan2(f.world.b, f.world.a) - Math.atan2(f.parent.b, f.parent.a), [Math.hypot(f.world.a, f.world.b) / (Math.hypot(f.parent.a, f.parent.b) || 1), Math.hypot(f.world.c, f.world.d) / (Math.hypot(f.parent.c, f.parent.d) || 1), 1]) : plane;
       f.plane = cameraPlane(lens, bounds);
       f.movement = cameraPlane(lens, parents[f.index]!);
       f.origin = plane.origin;
@@ -403,7 +422,7 @@ export function corners(f: LayerFrame): { x: number; y: number }[] {
 
 /** 点选只区分全透明、部分透明和不透明。图片、文字、模型仍以外框估算，不回读 GPU。 */
 function coverage(f: LayerFrame, layer: ResolvedLayer, x: number, y: number): number {
-  if (!f.visible || !f.opacity || Math.hypot(f.screen.a, f.screen.b) < 1e-9) return 0;
+  if (!f.visible || !f.opacity || Math.abs(f.screen.a * f.screen.d - f.screen.b * f.screen.c) < 1e-18) return 0;
   if (f.outline) return x >= f.outline.x0 && x <= f.outline.x1 && y >= f.outline.y0 && y <= f.outline.y1 ? f.opacity : 0;
   const at = localPoint(f, x, y);
   if (!at) return 0;
