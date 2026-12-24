@@ -1734,5 +1734,78 @@
       "write": "文件没能写入，请检查文件夹后重试。"
     },
     "create": "创建封面"
+  },
+  "worldImport": {
+    "title": "从存档导入",
+    "hint": "从 Java 版存档里取一块区域，存成结构。只读取，不会改动存档。",
+    "openFolder": "选存档文件夹…",
+    "openZip": "选 zip…",
+    "opening": "正在打开存档",
+    "save": "存档",
+    "dimension": "维度",
+    "dimensions": {
+      "overworld": "主世界",
+      "nether": "下界",
+      "end": "末地"
+    },
+    "openError": {
+      "not-found": "这里没有找到 Java 版存档。",
+      "damaged": "打不开，文件可能已损坏。",
+      "unsafe": "这个 zip 里有不安全的文件路径，没有打开。",
+      "too-large": "里面的文件太多或太大，没有打开。"
+    },
+    "error": {
+      "too-large": "选中的范围太复杂，存不下。请选小一点。",
+      "closed": "存档已经关闭，请重新选择。",
+      "failed": "读取失败，请重试。"
+    },
+    "map": "存档俯视图",
+    "mapHint": "左键拖出范围，右键拖动，滚轮缩放",
+    "zoomIn": "放大后显示地形",
+    "loadingMap": "正在读取…",
+    "tool": "左键的作用",
+    "toolBox": "框选",
+    "toolPan": "移动",
+    "zoomInButton": "放大",
+    "zoomOutButton": "缩小",
+    "fit": "移到选中的范围",
+    "from": "从",
+    "to": "到",
+    "fields": {
+      "x1": "X 起点",
+      "x2": "X 终点",
+      "y1": "Y 下限",
+      "y2": "Y 上限",
+      "z1": "Z 起点",
+      "z2": "Z 终点"
+    },
+    "heightHint": "俯视图只画 Y 范围内最高的方块。看室内时把 Y 上限调到天花板以下。",
+    "size": "{{x}} × {{y}} × {{z}} 格",
+    "axisJoin": "、",
+    "overAxis": "{{axes}} 方向超出上限：每边最多 {{max}} 格，最长的一边多了 {{over}} 格。",
+    "overVolume": "体积超出上限：现在 {{volume}} 格，最多 {{max}} 格，多了 {{over}} 格。",
+    "inspect": "查看方块",
+    "inspecting": "正在读取…",
+    "blocks": "选中范围里的方块",
+    "total": "共 {{kinds}} 种，{{blocks}} 个方块",
+    "more": "还有 {{count}} 项",
+    "unsupported": "{{kinds}} 种方块画不出来，共 {{blocks}} 个",
+    "unsupportedHint": "现在的素材里没有它们的模型。导入后会显示成占位方块。",
+    "bad": "{{chunks}} 个区块读不出来，会留空",
+    "badChunk": "区块 {{cx}}, {{cz}}（从 X {{x}}、Z {{z}} 起）：{{reason}}",
+    "badReason": {
+      "damaged": "数据损坏",
+      "too-large": "数据太大",
+      "old-version": "1.13 之前的版本，不支持",
+      "compression": "压缩方式不认识"
+    },
+    "missing": "{{total}} 个区块里有 {{chunks}} 个还没生成，会留空。",
+    "unknown": "{{blocks}} 个方块的名字认不出，会留空。",
+    "hidden": "这些方块本来就看不见，不导入：",
+    "leftOut": "实体和容器里的物品不会导入。",
+    "name": "结构名字",
+    "cancel": "取消",
+    "close": "关闭",
+    "import": "导入"
   }
 }

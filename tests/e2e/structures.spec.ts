@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { gz, litematic } from '../unit/helpers/nbt-writer';
+import { chunkNbt, COMPRESS, levelDat, regionsOf } from '../unit/helpers/world-fixtures';
 import { launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
 
 const TEMPLATE = { id: 'allay.builtin.structure-reveal', version: '1.0.0' };
@@ -51,6 +52,70 @@ test('T-STR-E2E-1 结构选择器：列出导入的结构、选中后预览照�
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.__allayTest!.setParams({ structure: 'minecraft:empty' }));
     await expect.poll(() => page.evaluate(() => window.__allayTest!.status().kind), { timeout: 30_000 }).toBe('ready');
+  } finally {
+    await app.close();
+    removeUserDataDir(userData);
+  }
+});
+
+test('T-STR-E2E-2 从存档导入：俯视图上框、坐标跟着变、看方块清单、存成结构并用上', async () => {
+  const userData = makeUserDataDir();
+  // 出生点附近 24 × 10 的一片石头，上面立一排没有模型的模组方块；另一个区块是坏的
+  const blocks: Record<string, string> = {};
+  for (let x = 0; x < 24; x++) for (let z = 0; z < 10; z++) blocks[`${x},64,${z}`] = 'minecraft:stone';
+  for (let x = 2; x < 9; x++) blocks[`${x},65,4`] = 'testmod:hull[facing=east]';
+  const world = join(userData, 'worlds', 'server', 'world');
+  mkdirSync(join(world, 'dimensions', 'testmod', 'yard', 'region'), { recursive: true });
+  mkdirSync(join(world, 'region'));
+  writeFileSync(join(world, 'level.dat'), levelDat('Station', [12, 5]));
+  const chunk = (x: number) => ({ x, z: 0, type: 2, data: COMPRESS[2]!(chunkNbt(x, 0, blocks)) });
+  for (const [name, data] of Object.entries(regionsOf([chunk(0), chunk(1), { x: 2, z: 0, type: 2, data: new Uint8Array(9) }]))) writeFileSync(join(world, 'region', name), data);
+  for (const [name, data] of Object.entries(regionsOf([chunk(0)]))) writeFileSync(join(world, 'dimensions', 'testmod', 'yard', 'region', name), data);
+  const { app, page } = await launchApp(userData);
+  try {
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as unknown as typeof dialog.showOpenDialog;
+    }, join(userData, 'worlds'));
+    expect(await page.evaluate((r) => window.__allayTest!.selectTemplate(r.id, r.version), TEMPLATE)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__allayTest!.status().kind), { timeout: 30_000 }).toBe('ready');
+    await page.getByTestId('param-structure').click();
+    await page.getByTestId('structure-import-world').click();
+    await expect(page.getByTestId('structure-picker')).toBeHidden();
+    await page.getByTestId('world-open-folder').click();
+    await expect(page.getByTestId('world-save')).toContainText('Station');
+
+    // 出生点在正中：从左上往右下拖，框住整片石头
+    const map = page.getByTestId('world-map');
+    await expect(map).toHaveAttribute('data-loading', 'false');
+    expect(Number(await map.getAttribute('data-tiles'))).toBeGreaterThan(0);
+    const rect = (await map.boundingBox())!;
+    const at = (x: number, z: number) => [rect.x + rect.width / 2 + (x + 0.5 - 12), rect.y + rect.height / 2 + (z + 0.5 - 5)] as const;
+    await page.mouse.move(...at(0, 0));
+    await page.mouse.down();
+    await page.mouse.move(...at(10, 5));
+    await page.mouse.move(...at(39, 9));
+    await page.mouse.up();
+    const value = (f: string) => page.getByTestId(`world-${f}`).inputValue().then(Number);
+    for (const [f, want] of [['x1', 0], ['x2', 39], ['z1', 0], ['z2', 9]] as const) expect(Math.abs((await value(f)) - want), f).toBeLessThanOrEqual(1);
+
+    // 填得太大：写出超了多少，不能继续
+    await page.getByTestId('world-x2').fill('2000');
+    await expect(page.getByTestId('world-over')).toContainText('1024');
+    await expect(page.getByTestId('world-inspect')).toBeDisabled();
+    for (const [f, v] of [['x1', '0'], ['x2', '39'], ['y1', '64'], ['y2', '65'], ['z1', '0'], ['z2', '9']] as const) await page.getByTestId(`world-${f}`).fill(v);
+    await page.getByTestId('world-inspect').click();
+    await expect(page.getByTestId('world-total')).toContainText('247');
+    await expect(page.getByTestId('world-unsupported')).toContainText('hull');
+    await expect(page.getByTestId('world-unsupported')).toContainText('7');
+    await expect(page.getByTestId('world-bad')).toContainText('2, 0');
+    await page.getByTestId('world-name').fill('Platform');
+    await page.getByTestId('world-run').click();
+    await expect(page.getByTestId('world-import')).toBeHidden();
+    const [made] = await page.evaluate(() => window.allay.structures.list().then((l) => l.user));
+    expect(made).toMatchObject({ name: 'Platform', size: [40, 2, 10], solid: 247 });
+    await expect.poll(() => page.evaluate(() => window.__allayTest!.project().params.structure)).toBe(made!.id);
+    await expect(page.getByTestId('param-structure')).toContainText('Platform');
+    expect(await page.evaluate(() => window.__allayTest!.missingKeys())).toEqual([]);
   } finally {
     await app.close();
     removeUserDataDir(userData);

@@ -325,7 +325,7 @@ export function encodeSpongeV3(data: StructureData, dataVersion: number): Uint8A
 }
 
 /** Litematic v6：一个区域，按 X、Z、Y 顺序连续写入调色板下标。 */
-export function encodeLitematicV6(data: StructureData, dataVersion: number): Uint8Array {
+export function encodeLitematicV6(data: StructureData, dataVersion: number, time = Date.now()): Uint8Array {
   const o = new Out();
   o.tag(COMPOUND, '');
   o.int('Version', 6);
@@ -339,7 +339,6 @@ export function encodeLitematicV6(data: StructureData, dataVersion: number): Uin
   o.int('TotalVolume', data.blocks.length);
   o.int('TotalBlocks', data.stats.solid);
   o.xyz('EnclosingSize', data.size);
-  const time = Date.now();
   for (const field of ['TimeCreated', 'TimeModified']) {
     o.tag(NBT_LONG, field);
     o.i32(Math.floor(time / 2 ** 32));
