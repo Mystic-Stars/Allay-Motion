@@ -5,7 +5,8 @@ import { Switch } from '@allay/ui/components/switch';
 import { BlockListField, BooleanField, EnumField, ParamGroup, ScrubNumberField, SeedField } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ARRANGEMENT_NAMES, REPEAT_MODES, REPEAT_ORDERS, type Layer, type Repeat } from '../../../shared/animation/schema';
+import { ARRANGEMENT_NAMES, REPEAT_MODES, REPEAT_ORDERS, copyCount, MAX_COPIES, MAX_DRAWN_COPIES, MAX_GRID_SIDE, type AnimationDoc, type Layer, type Repeat } from '../../../shared/animation/schema';
+import { randomMates } from '../../../shared/animation/repeat';
 import { trigger } from '../../app/registry';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -17,15 +18,32 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const DEFAULT: Repeat = { mode: 'grid', count: 8, cols: 4, rows: 3, spacing: { x: 200, y: 200 }, radius: 300, arc: 360, orient: true, stagger: 0.05, order: 'index', seed: 1 };
+const DEFAULT: Repeat = { mode: 'grid', count: 8, cols: 4, rows: 3, layers: 1, spacing: { x: 200, y: 200, z: 0 }, radius: 300, arc: 360, orient: true, stagger: 0.05, order: 'index', seed: 1 };
+/** 不和别的图层共用。图层 id 里不会有下划线 */
+const ALONE = '__alone__';
+type Side = 'cols' | 'rows' | 'layers';
 
-export function RepeatSection({ layer }: { layer: Layer }) {
+export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
   if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'structure' || layer.type === 'model' || layer.type === 'bone' || layer.type === 'light') return null;
   const r = layer.repeat;
   const set = (patch: Partial<Repeat> | null) => trigger('animSetRepeat', { layer: layer.id, repeat: patch === null ? null : { ...(r ?? DEFAULT), ...patch } });
-  const copies = r ? (r.mode === 'grid' ? r.cols * r.rows : r.count) : 1;
+  const copies = r ? copyCount(r) : 1;
+  const max = layer.type === 'block' ? MAX_COPIES : MAX_DRAWN_COPIES;
+  /** 改一个方向的个数：总数超过上限时另外两个方向让出来。第一次加层时给一个间距，不然都叠在一起 */
+  const side = (key: Side, value: number) => {
+    if (!r) return;
+    const next = { cols: r.cols, rows: r.rows, layers: r.layers, [key]: Math.round(value) };
+    let left = Math.floor(max / next[key]);
+    for (const other of (['cols', 'rows', 'layers'] as const).filter((k) => k !== key)) {
+      next[other] = Math.min(next[other], left);
+      left = Math.floor(left / next[other]);
+    }
+    set({ ...next, ...(next.layers > 1 && r.spacing.z === 0 ? { spacing: { ...r.spacing, z: 200 } } : {}) });
+  };
+  const others = doc.layers.filter((l) => l.id !== layer.id && l.repeat);
+  const mate = randomMates(doc, layer.id)[0] ?? ALONE;
   return (
     <ParamGroup id="anim-repeat" title={t('anim.repeat.title')} collapsed={collapsed} onToggle={setCollapsed} extra={r ? t('anim.repeat.copies', { count: copies }) : undefined}>
       <Row label={t('anim.repeat.on')}>
@@ -39,13 +57,14 @@ export function RepeatSection({ layer }: { layer: Layer }) {
           {r.mode === 'grid' ? (
             <Row label={t('anim.repeat.grid')}>
               <div className="grid grid-cols-2 gap-[5px]">
-                <ScrubNumberField value={r.cols} min={1} max={64} step={1} lead={t('anim.repeat.cols')} label={t('anim.repeat.cols')} testId="anim-repeat-cols" onChange={(v) => set({ cols: Math.round(v), rows: Math.min(r.rows, Math.floor(256 / Math.max(1, Math.round(v)))) })} />
-                <ScrubNumberField value={r.rows} min={1} max={64} step={1} lead={t('anim.repeat.rows')} label={t('anim.repeat.rows')} testId="anim-repeat-rows" onChange={(v) => set({ rows: Math.round(v), cols: Math.min(r.cols, Math.floor(256 / Math.max(1, Math.round(v)))) })} />
+                <ScrubNumberField value={r.cols} min={1} max={MAX_GRID_SIDE} step={1} lead={t('anim.repeat.cols')} label={t('anim.repeat.cols')} testId="anim-repeat-cols" onChange={(v) => side('cols', v)} />
+                <ScrubNumberField value={r.rows} min={1} max={MAX_GRID_SIDE} step={1} lead={t('anim.repeat.rows')} label={t('anim.repeat.rows')} testId="anim-repeat-rows" onChange={(v) => side('rows', v)} />
+                <ScrubNumberField value={r.layers} min={1} max={MAX_GRID_SIDE} step={1} lead={t('anim.repeat.layers')} label={t('anim.repeat.layers')} testId="anim-repeat-layers" onChange={(v) => side('layers', v)} />
               </div>
             </Row>
           ) : (
             <Row label={t('anim.repeat.count')}>
-              <ScrubNumberField value={r.count} min={1} max={256} step={1} label={t('anim.repeat.count')} testId="anim-repeat-count" onChange={(v) => set({ count: Math.round(v) })} />
+              <ScrubNumberField value={r.count} min={1} max={max} step={1} label={t('anim.repeat.count')} testId="anim-repeat-count" onChange={(v) => set({ count: Math.round(v) })} />
             </Row>
           )}
           {r.mode === 'radial' ? (
@@ -65,6 +84,7 @@ export function RepeatSection({ layer }: { layer: Layer }) {
               <div className="grid grid-cols-2 gap-[5px]">
                 <ScrubNumberField value={r.spacing.x} min={-4000} max={4000} step={1} lead="X" label={`${t('anim.repeat.spacing')} X`} testId="anim-repeat-spacing-x" onChange={(v) => set({ spacing: { ...r.spacing, x: v } })} />
                 <ScrubNumberField value={r.spacing.y} min={-4000} max={4000} step={1} lead="Y" label={`${t('anim.repeat.spacing')} Y`} onChange={(v) => set({ spacing: { ...r.spacing, y: v } })} />
+                <ScrubNumberField value={r.spacing.z} min={-4000} max={4000} step={1} lead="Z" label={`${t('anim.repeat.spacing')} Z`} testId="anim-repeat-spacing-z" onChange={(v) => set({ spacing: { ...r.spacing, z: v } })} />
               </div>
             </Row>
           )}
@@ -77,8 +97,19 @@ export function RepeatSection({ layer }: { layer: Layer }) {
           <Row label={t('anim.repeat.seed')}>
             <SeedField value={r.seed} onChange={(v) => set({ seed: v })} label={t('anim.repeat.seed')} testId="anim-repeat-seed" />
           </Row>
+          {others.length > 0 && (
+            <Row label={t('anim.repeat.randomWith')}>
+              <EnumField
+                value={mate}
+                label={t('anim.repeat.randomWith')}
+                testId="anim-repeat-random-with"
+                options={[{ value: ALONE, label: t('anim.repeat.alone') }, ...others.map((l) => ({ value: l.id, label: l.name }))]}
+                onChange={(v) => trigger('animSetRepeat', { layer: layer.id, repeat: r, randomWith: v === ALONE ? null : v })}
+              />
+            </Row>
+          )}
           <Row label={t('anim.repeat.jitter')}>
-            <Switch checked={!!r.jitter} onCheckedChange={(on) => set(on ? { jitter: { x: 20, y: 20, rot: 10, scale: 0.1 } } : { jitter: undefined } as Partial<Repeat>)} aria-label={t('anim.repeat.jitter')} data-testid="anim-repeat-jitter" />
+            <Switch checked={!!r.jitter} onCheckedChange={(on) => set(on ? { jitter: { x: 20, y: 20, rot: 10, scale: 0.1, z: 0, rotY: 0 } } : { jitter: undefined } as Partial<Repeat>)} aria-label={t('anim.repeat.jitter')} data-testid="anim-repeat-jitter" />
           </Row>
           {r.jitter && (
             <Row label={t('anim.repeat.jitterAmount')}>
@@ -87,6 +118,8 @@ export function RepeatSection({ layer }: { layer: Layer }) {
                 <ScrubNumberField value={r.jitter.y} min={0} max={4000} step={1} lead="Y" label={`${t('anim.repeat.jitter')} Y`} onChange={(v) => set({ jitter: { ...r.jitter!, y: v } })} />
                 <ScrubNumberField value={r.jitter.rot} min={0} max={180} step={1} unit="°" lead={t('anim.repeat.rot')} label={`${t('anim.repeat.jitter')} ${t('anim.repeat.rot')}`} onChange={(v) => set({ jitter: { ...r.jitter!, rot: v } })} />
                 <ScrubNumberField value={r.jitter.scale} min={0} max={1} step={0.01} lead={t('anim.repeat.scale')} label={`${t('anim.repeat.jitter')} ${t('anim.repeat.scale')}`} onChange={(v) => set({ jitter: { ...r.jitter!, scale: v } })} />
+                <ScrubNumberField value={r.jitter.z} min={0} max={4000} step={1} lead="Z" label={`${t('anim.repeat.jitter')} Z`} testId="anim-repeat-jitter-z" onChange={(v) => set({ jitter: { ...r.jitter!, z: v } })} />
+                <ScrubNumberField value={r.jitter.rotY} min={0} max={180} step={1} unit="°" lead={t('anim.repeat.rotY')} label={`${t('anim.repeat.jitter')} ${t('anim.repeat.rotY')}`} onChange={(v) => set({ jitter: { ...r.jitter!, rotY: v } })} />
               </div>
             </Row>
           )}
