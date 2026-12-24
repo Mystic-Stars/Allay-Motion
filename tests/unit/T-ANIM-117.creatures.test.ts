@@ -10,6 +10,7 @@ import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shar
 import { createEntityHandle, ENTITY_IDS } from '../../packages/engine/src/entity';
 import { ALL_ENTITY_MODELS } from '../../packages/engine/src/entity-models';
 import type { EntityOptions } from '../../packages/template-sdk/src/index';
+import { corners, layerFrames, stretchOf } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { runAnimation, THREE } from './helpers/anim-runtime';
 
 type Three<K extends 'Object3D' | 'ShaderMaterial' | 'Vector3' | 'Texture' | 'Material'> = InstanceType<(typeof THREE)[K]>;
@@ -160,6 +161,46 @@ describe('T-ANIM-117 生物图层', () => {
       run.scene.updateMatrixWorld(true);
       const sole = new THREE.Vector3(0, 12, 0).applyMatrix4(run.scene.getObjectByName('right_leg')!.matrixWorld);
       expect(sole.distanceTo(new THREE.Vector3(...guess)), `${id} ${baby ? '幼年' : ''} ${aimed ? '有目标' : ''}`).toBeLessThan(6 * CREATURE_RIGS[id].reach!);
+    }
+  });
+
+  it('T-ANIM-156 每种生物（含幼年）都能分轴缩放和挤压拉伸：模型、编辑器的框、手脚目标都按三个方向算', async () => {
+    const shape = { scaleX: 1.5, scaleY: 0.8, scaleZ: 1.2, stretch: 1.3 };
+    const k = stretchOf((p) => shape[p]);
+    const start = async (d: ReturnType<typeof doc>) => {
+      const run = await runAnimation(d, {}, undefined, { entity });
+      run.instance.update(0);
+      run.scene.updateMatrixWorld(true);
+      return run.scene;
+    };
+    const bounds = async (d: ReturnType<typeof doc>) => {
+      const box = new THREE.Box3();
+      const v = new THREE.Vector3();
+      const visit = (o: Three<'Object3D'>) => {
+        if (!o.visible) return;
+        if (o instanceof THREE.Mesh && (o.material as Three<'Material'>).visible) for (let i = 0, p = o.geometry.getAttribute('position'); i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
+        o.children.forEach(visit);
+      };
+      visit(await start(d) as unknown as Three<'Object3D'>);
+      return [box.min.toArray(), box.max.toArray()];
+    };
+    const framed = (d: ReturnType<typeof doc>) => {
+      const [a, b, c] = corners(layerFrames(resolveDoc(d), 0, () => (x) => x)[0]!);
+      return [Math.hypot(b!.x - a!.x, b!.y - a!.y), Math.hypot(c!.x - b!.x, c!.y - b!.y)];
+    };
+    for (const id of CREATURES) for (const baby of ages(id)) {
+      const name = `${id} ${baby ? '幼年' : ''}`;
+      const [plain, wide] = [{}, shape].map((props) => doc(layer(id, { baby, size: 100, action: 'still', props: { rotX: 0, rotY: 0, ...props } }))) as [ReturnType<typeof doc>, ReturnType<typeof doc>];
+      const [was, now] = [await bounds(plain), await bounds(wide)];
+      now.forEach((corner, i) => corner.forEach((v, axis) => expect(Math.abs(v - was[i]![axis]! * k[axis]!), `${name} ${axis}`).toBeLessThan(0.01)));
+      framed(wide).forEach((v, axis) => expect(v, `${name} 框 ${axis}`).toBeCloseTo(framed(plain)[axis]! * k[axis]!, 4));
+      if (!CREATURE_RIGS[id].reach) continue;
+      const guess = limbAt(resolveDoc(wide).layers[0]!, 'rightFoot', 0, () => (x) => x);
+      const aimed = doc(layer(id, { baby, size: 100, action: 'still', ik: { rightFoot: {} }, props: { rotX: 0, rotY: 0, ...shape, rightFootGoalX: guess[0], rightFootGoalY: guess[1], rightFootGoalZ: guess[2] } }));
+      for (const d of [wide, aimed]) {
+        const sole = new THREE.Vector3(0, 12, 0).applyMatrix4((await start(d)).getObjectByName('right_leg')!.matrixWorld);
+        expect(sole.distanceTo(new THREE.Vector3(...guess)), `${name} ${d === aimed ? '有目标' : ''}`).toBeLessThan(6 * CREATURE_RIGS[id].reach! * Math.max(...k));
+      }
     }
   });
 

@@ -15,14 +15,15 @@ function rotate(v: Vec, pitch: number, yaw: number, roll: number): Vec {
   };
 }
 
-export function basis(parent: Basis | undefined, position: Vec, pitch: number, yaw: number, roll: number, scale: number): Basis {
+export function basis(parent: Basis | undefined, position: Vec, pitch: number, yaw: number, roll: number, scale: number | readonly [number, number, number]): Basis {
+  const [sx, sy, sz] = typeof scale === 'number' ? [scale, scale, scale] : scale;
   const transform = (v: Vec, point: boolean) => {
     if (!parent) return v;
     const component = (axis: keyof Vec) => (point ? parent.origin[axis] : 0) + v.x * parent.right[axis] + v.y * parent.up[axis] + v.z * parent.back[axis];
     return { x: component('x'), y: component('y'), z: component('z') };
   };
   const direction = (x: number, y: number, z: number) => transform(rotate({ x, y, z }, pitch, yaw, roll), false);
-  return { origin: transform(position, true), right: direction(scale, 0, 0), up: direction(0, scale, 0), back: direction(0, 0, scale) };
+  return { origin: transform(position, true), right: direction(sx, 0, 0), up: direction(0, sy, 0), back: direction(0, 0, sz) };
 }
 
 export function cameraPlane(view: CameraView, plane: Basis) {

@@ -162,6 +162,23 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带
   });
 }
 
+test('T-ANIM-153 分轴缩放、挤压拉伸过的（父级拉伸、自己转着，还有镜像）：碎开那一刻和没碎的一样', async () => {
+  test.skip(!rt.stable, rt.summary);
+  const group = { id: 'g', name: 'g', type: 'group', ...inScene, props: { scaleX: 1.3, stretch: 1.4 } };
+  const layers = (shatter: object | null) => {
+    const own = { parent: 'g', ...(shatter && { shatter }) };
+    return [scene, ...lights, group,
+      { id: 'cube', name: 'cube', type: 'block', block: 'test:brick', size: 160, ...own, props: { x: -300, rotY: 30, rotZ: 25, scaleY: 0.6 } },
+      { id: 'flip', name: 'flip', type: 'block', block: 'test:brick', size: 160, ...own, props: { x: 0, y: -120, rotY: 30, scaleX: -1.4 } },
+      { id: 'bot', name: 'bot', type: 'model', model: BOT, size: 160, ...own, props: { x: 0, y: 0, rotZ: 20, stretch: 0.7 } },
+      { id: 'row', name: 'row', type: 'structure', structure: 'minecraft:test/row', size: 70, ...own, props: { x: 300, rotY: 20, scaleZ: 2 } },
+    ];
+  };
+  const [moment, after] = await call('compCompareCode', await call('animCode', layers({ at: 0.2 }), extra), await call('animCode', layers(null), extra), OUT, N1, [6, 12]);
+  expect(moment!.differing, '碎开那一刻').toBeLessThan(200);
+  expect(after!.differing, '碎开以后').toBeGreaterThan(5000);
+});
+
 test('T-ANIM-117 T-ANIM-108 骨骼和目标由算式驱动、来源在别的子合成里：碎开那一刻和没碎的一样，乱序逐字节一致', async () => {
   test.skip(!rt.stable, rt.summary);
   const driven = (shatter: object | null, delay = 0.1) => [

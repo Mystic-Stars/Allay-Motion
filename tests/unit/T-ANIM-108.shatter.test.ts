@@ -46,6 +46,17 @@ describe('T-ANIM-108 碎裂', () => {
     expect(area).toBeCloseTo(400 * 400, 0);
   });
 
+  it('T-ANIM-153 分轴缩放、挤压拉伸过的，碎开那一刻大小不跳，落地也按拉伸后的大小', async () => {
+    const props = { scaleX: 3, stretch: 4 };
+    // 宽 400 × 3 ÷ √4 = 600，高 400 × 4 = 1600
+    const v = debris(await start([scene, gem({ at: 1, pieces: 4 }, props, { parent: 's' })]), 1)!;
+    expect([Math.min(...axis(v, 0)), Math.max(...axis(v, 0))].map(Math.round)).toEqual([-300, 300]);
+    expect([Math.min(...axis(v, 1)), Math.max(...axis(v, 1))].map(Math.round)).toEqual([-800, 800]);
+    const rest = debris(await start([scene, gem({ at: 1, pieces: 4, ground: -900 }, props, { parent: 's' })]), 5.9)!;
+    expect(Math.min(...axis(rest, 1))).toBeGreaterThan(-900.01);
+    expect(Math.max(...axis(rest, 1))).toBeLessThan(-880);
+  });
+
   it('倒着拖、跳着放、单独一帧和顺着放完全一样；换种子才变；碎开以后不跟着图层动', async () => {
     const layers = [scene, gem({ at: 1, ground: -300 }, { x: { keys: [{ t: 0, v: 0 }, { t: 6, v: 900 }] }, rotZ: 15 }, { parent: 's' })];
     const run = await start(layers);
