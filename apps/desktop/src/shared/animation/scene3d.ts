@@ -199,6 +199,7 @@ export function lookProps(look: SceneLook | undefined): AnimProp[] {
     ...(look.edge ? (['edge'] as const) : []),
     ...(look.shine ? (['shine'] as const) : []),
     ...(look.reflect ? (['reflect'] as const) : []),
+    ...(look.lines ? (['lines'] as const) : []),
     'exposure', 'warmth', 'vignette',
   ];
 }
