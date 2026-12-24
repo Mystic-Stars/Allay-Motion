@@ -1,7 +1,7 @@
 // 宿主一侧的 resolveResource（docs/02-engine.md 2.3、01-product-architecture.md 1.5）：
 // 引擎 Worker 要资源 → 这里经 IPC 向主进程的资源栈要原始文件 → 在渲染进程里解码 → 交给 Worker。
 // Worker 自己不能读任何东西。解码结果按 resourceStamp 缓存；资源栈一变就清空。
-import { parseBbmodel, type DecodedImage } from '@allay/assets';
+import { parseBbmodel, PngDecodeError, type DecodedImage } from '@allay/assets';
 import {
   EMBEDDED_SANS_FONT_ID,
   EMBEDDED_UNIFONT_RESOURCE_ID,
@@ -19,11 +19,12 @@ import {
 } from '@allay/template-sdk';
 import { loadEmbeddedSans } from '@allay/ui/lib/embedded-sans';
 import { currentStamp, useResourceStore } from '../stores/resourceStore';
-import { bakeStatesForEditor, loadItemModelForEngine, loadStructureForEngine } from './structure-client';
+import { reading, ReadFailure } from './read-failure';
+import { bakeStatesForEditor, loadItemModelForEngine, readStructureForEngine } from './structure-client';
 
 /** 结构（docs/structures.md 5.1）：StructureData 和烘焙好的方块，交给引擎再校验 */
 async function loadStructurePayload(id: string): Promise<ResourcePayload | null> {
-  const s = await loadStructureForEngine(id);
+  const s = await readStructureForEngine(id);
   return s ? { kind: 'structure', data: s.data, baked: s.baked, warnings: s.warnings.slice(0, 200) } : null;
 }
 import { assetKey, type AssetSource } from '../templates/catalog';
@@ -35,7 +36,10 @@ import { decodePngOffThread } from './png-decoder';
  * 解压用浏览器自带的 DecompressionStream（不需要 WebAssembly，CSP 不用放宽）
  */
 export function decodeImage(png: Uint8Array): Promise<DecodedImage> {
-  return decodePngOffThread(png);
+  return decodePngOffThread(png).catch((error: unknown) => {
+    // 图片本身坏了是另一回事；解码的线程出毛病时再试
+    throw error instanceof PngDecodeError ? error : new ReadFailure('the image decoder failed');
+  });
 }
 
 let cacheStamp = '';
@@ -99,14 +103,14 @@ async function loadImageTexture(id: string, assets: AssetSource | null): Promise
       skinEvents = true;
       skins.onChanged(([skinId]) => cache.delete(`texture:skin:${skinId}`));
     }
-    bytes = await skins.read(id.slice('skin:'.length));
+    bytes = await reading(() => skins.read(id.slice('skin:'.length)));
   } else if (USER_TEXTURE_RE.test(id)) {
-    bytes = (await window.allay.textures?.read(id.slice('user-texture:'.length))) ?? null;
+    bytes = (await reading(async () => window.allay.textures?.read(id.slice('user-texture:'.length)))) ?? null;
   } else if (id.startsWith('asset:')) {
     if (!assets) return null;
-    bytes = await window.allay.templates.readAsset(assets, id.slice('asset:'.length));
+    bytes = await reading(() => window.allay.templates.readAsset(assets, id.slice('asset:'.length)));
   } else if (id.startsWith('file:')) {
-    bytes = await window.allay.files.read(id.slice('file:'.length));
+    bytes = await reading(() => window.allay.files.read(id.slice('file:'.length)));
   }
   if (!bytes) return null;
   const img = await decodeAnyImage(bytes);
@@ -138,7 +142,7 @@ export function onModelsChanged(listener: () => void): () => void {
 /** 模型库里的模型（docs/model-editor.md）：读出、归一，解好每一张贴图 */
 async function loadModel(id: string): Promise<ResourcePayload | null> {
   watchModels();
-  const bytes = await window.allay.models?.read(id);
+  const bytes = await reading(async () => window.allay.models?.read(id));
   if (!bytes) return null;
   const { data, images } = parseBbmodel(new TextDecoder().decode(bytes));
   const decoded = await Promise.all(images.map(decodeImage));
@@ -146,7 +150,7 @@ async function loadModel(id: string): Promise<ResourcePayload | null> {
 }
 
 async function loadTexture(id: string): Promise<ResourcePayload | null> {
-  const raw = await window.allay.resources.readTexture(id);
+  const raw = await reading(() => window.allay.resources.readTexture(id));
   if (!raw) return null;
   const img = await decodeImage(raw.png);
   return { kind: 'rgba', width: img.width, height: img.height, data: img.data, ...(raw.mcmeta !== null ? { mcmeta: raw.mcmeta } : {}) };
@@ -279,17 +283,18 @@ async function resolveWith(kind: ResourceKind, id: string, assets: AssetSource |
                     : kind === 'model'
                       ? loadModel(id)
                       : Promise.resolve(null);
-      // 失败（解码不了等）当作缺失，交给引擎用占位并报警告；不缓存失败
+      // 解码不了当作缺失，交给引擎用占位并报警告；读的时候出错则告诉引擎，让它报错。两种都不缓存
       entry = entry.catch((error: unknown) => {
         console.warn(`[resources] ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
         cache.delete(key);
+        if (error instanceof ReadFailure) throw error;
         return null;
       });
       cache.set(key, entry);
       // 皮肤、模型不在了不缓存：重新导入同一张以后能再取到
       if (kind === 'model' || (image && id.startsWith('skin:'))) void entry.then((v) => {
           if (v === null && cache.get(key) === entry) cache.delete(key);
-        });
+        }, () => undefined);
     }
     p = entry;
   }

@@ -1,5 +1,5 @@
 // 宿主一侧的引擎封装（docs/02-engine.md 2.3）：创建 Worker、Comlink 调用、看门狗、资源回调。
-// 看门狗：load 10 秒，预览单帧 5 秒，导出单帧 30 秒。超时就 terminate()，交给调用方重建 Worker。
+// 看门狗：load 10 秒，预览单帧 5 秒，导出单帧 30 秒没有进展就 terminate()，交给调用方重建 Worker。取素材的时间不算（PROGRESS_LIMIT）。
 import type { Engine, EngineApi, HostCallbacks, TraceProgress } from '@allay/engine';
 import {
   ContentBoundsSchema,
@@ -54,6 +54,11 @@ export const SHADER_WATCHDOG_MS = { off: 0, cold: 90_000, warm: 20_000 } as cons
  * 这一步不运行模板代码，不会遇到死循环，所以给足时间
  */
 export const INIT_WATCHDOG_MS = 90_000;
+/**
+ * 大的动画光取素材就要十几秒，不是卡死：时限到了、这一段里宿主替 Worker 取过素材，就再等一段。
+ * 模板可以一直要新素材来躲开看门狗，所以一次调用总共最多是时限的这么多倍
+ */
+export const PROGRESS_LIMIT = 30;
 /** 高质量渲染多久没有进展就算卡死。一帧要几十秒到几分钟，按上次报进度算；编译着色器那一段最长 */
 export const TRACE_STALL_MS = 180_000;
 const TracedFrameSchema = z.discriminatedUnion('ok', [
@@ -107,13 +112,16 @@ export class EngineHost {
   readonly mode: EngineMode;
   private readonly worker: Worker;
   private readonly port: MessagePort;
-  private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader' | 'renderTraced'>>;
+  private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader' | 'renderTraced' | 'warnings'>>;
   private timeouts: WatchdogTimeouts;
   /** 用户现在开着的光影包和选项 */
   private program?: ShaderProgram;
   private shaded: keyof typeof SHADER_WATCHDOG_MS = 'off';
   /** 发出过几次 load / setShader。引擎报告的次数对不上，就是更早的设定画的 */
   private shaderRevision = 0;
+  /** 正在替 Worker 取的素材有几个；一共取完过几个 */
+  private fetching = 0;
+  private fetched = 0;
   private deadError: EngineUnresponsiveError | EngineCrashedError | null = null;
   private released = false;
   private rejectDeath!: (error: Error) => void;
@@ -135,7 +143,7 @@ export class EngineHost {
     const { port1, port2 } = new MessageChannel();
     this.port = port1;
     this.port.addEventListener('messageerror', () => this.die(new EngineCrashedError('engine worker sent an unreadable message')));
-    this.api = Comlink.wrap<EngineApi & Pick<Engine, 'setShader' | 'renderTraced'>>(this.port);
+    this.api = Comlink.wrap<EngineApi & Pick<Engine, 'setShader' | 'renderTraced' | 'warnings'>>(this.port);
     this.worker.postMessage(port2, [port2]);
   }
 
@@ -144,7 +152,11 @@ export class EngineHost {
     const host = new EngineHost(opts);
     const callbacks: HostCallbacks = {
       resolveResource: async (kind, id) => {
-        const payload = await opts.resolveResource(kind, id);
+        host.fetching++;
+        const payload = await opts.resolveResource(kind, id).finally(() => {
+          host.fetching--;
+          host.fetched++;
+        });
         // 载荷交给 Worker 后在这里就不能再用了：调用方每次都要给一份新的（缓存里的要先复制）
         return payload ? Comlink.transfer(payload, payloadBuffers(payload)) : null;
       },
@@ -233,8 +245,13 @@ export class EngineHost {
   }
 
   /** 模板标出的内容各有多大 */
-  async contentBounds(): Promise<ContentBounds> {
-    return ContentBoundsSchema.parse(await this.call('contentBounds', this.limit('previewFrame'), () => this.api.contentBounds()));
+  async contentBounds(times?: readonly number[]): Promise<ContentBounds> {
+    return ContentBoundsSchema.parse(await this.call('contentBounds', this.limit('previewFrame'), () => this.api.contentBounds(times)));
+  }
+
+  /** 取走装载之后才出现的警告：用到才装的图层缺了素材 */
+  async warnings(): Promise<string[]> {
+    return z.array(z.string()).parse(await this.call('warnings', this.limit('previewFrame'), () => this.api.warnings()));
   }
 
   async resize(width: number, height: number): Promise<void> {
@@ -322,12 +339,20 @@ export class EngineHost {
   private async call<T>(operation: string, timeoutMs: number, fn: (alive: () => void) => Promise<T>): Promise<T> {
     if (this.deadError) throw this.deadError;
     let settled = false;
-    const start = () => setTimeout(() => this.die(new EngineUnresponsiveError(operation, timeoutMs)), timeoutMs);
-    let timer = start();
+    let rounds = 0;
+    let seen = this.fetched;
+    const expire = () => {
+      // 这一轮里宿主一直没有替它取素材：是模板自己不返回
+      if ((this.fetching === 0 && this.fetched === seen) || ++rounds >= PROGRESS_LIMIT) return this.die(new EngineUnresponsiveError(operation, timeoutMs));
+      seen = this.fetched;
+      timer = setTimeout(expire, timeoutMs);
+    };
+    let timer = setTimeout(expire, timeoutMs);
     const alive = () => {
       if (settled) return;
       clearTimeout(timer);
-      timer = start();
+      rounds = 0;
+      timer = setTimeout(expire, timeoutMs);
     };
     try {
       return await Promise.race([fn(alive), this.death]);

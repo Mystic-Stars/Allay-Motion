@@ -48,7 +48,20 @@ let models: Readonly<Record<string, string>> = {};
 export function setFakeModels(next: Readonly<Record<string, string>>): void {
   models = next;
 }
+/** 要过哪些模型（按要的先后）；每个要等多久，一个取完才取下一个；这几个取的时候出错 */
+const modelTrouble = { asked: [] as string[], delay: 0, broken: new Set<string>(), queue: Promise.resolve() };
+export function setModelTrouble(next: { delay?: number; broken?: readonly string[] }): void {
+  modelTrouble.delay = next.delay ?? 0;
+  modelTrouble.broken = new Set(next.broken);
+  modelTrouble.asked = [];
+}
+export const askedModels = (): string[] => [...modelTrouble.asked];
+
 async function fakeModel(id: string): Promise<ResourcePayload | null> {
+  modelTrouble.asked.push(id);
+  const { delay } = modelTrouble;
+  if (delay > 0) await (modelTrouble.queue = modelTrouble.queue.then(() => new Promise((done) => setTimeout(done, delay))));
+  if (modelTrouble.broken.has(id)) throw new Error('the file could not be read');
   if (!models[id]) return null;
   const { data, images } = parseBbmodel(models[id]);
   const inflate = async (z: Uint8Array) => new Uint8Array(await new Response(new Blob([z as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
