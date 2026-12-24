@@ -4,6 +4,8 @@
 // 另有几条带快捷键的命令（复制、粘贴、删除、全选）作用于当前选择。
 import { editTime, editDuration } from './composition';
 import { useTransportStore } from '../../stores/transportStore';
+import { clipRange, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
+import { easeEval } from './easeEval';
 import i18next from 'i18next';
 import { z } from 'zod';
 import {
@@ -78,6 +80,19 @@ function keysWrite(fn: (doc: AnimationDoc, duration: number) => { doc: Animation
   });
   if (refs) useAnimationUi.getState().selectKeys(refs);
   return refs;
+}
+
+/** 动作片段的改动：做不成时告诉用户原因 */
+function clipWrite(fn: (doc: AnimationDoc) => { doc: AnimationDoc } | { error: ClipError }): boolean {
+  let error: ClipError | null = null;
+  const ok = write((doc) => {
+    const r = fn(doc);
+    if (!('error' in r)) return { doc: r.doc, out: true };
+    error = r.error;
+    return null;
+  });
+  if (error) notify('error', i18next.t(`anim.clips.errors.${error as ClipError}`));
+  return ok ?? false;
 }
 
 const selected = () => useAnimationUi.getState().keys;
@@ -348,6 +363,52 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
         if (!r) return null;
         l.props[prop] = r;
         return { doc: next, out: true };
+      }) ?? false,
+  }),
+
+  // ---- 动作片段 ----
+  defineCommand({
+    id: 'animPlaceClip',
+    titleKey: 'anim.clips.place',
+    effect: 'write',
+    undoLabelKey: 'anim.history.placeClip',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // at 不给是播放头；bones 是目标模型的骨骼名，缺的骨骼图层按它补
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), clip: z.string().regex(LAYER_ID_RE), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), ...PlaceOptionsShape, bones: z.array(z.string().max(256)).max(512).optional() }),
+    output: z.boolean(),
+    run: ({ layer, clip, at, ...options }) => clipWrite((doc) => placeClip(doc, layer, clip, { ...options, at: at ?? editTime() }, easeEval)),
+  }),
+  defineCommand({
+    id: 'animSaveClip',
+    titleKey: 'anim.clips.save',
+    effect: 'write',
+    undoLabelKey: 'anim.history.saveClip',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 给了 keys 只存它们所在的轨道、从最早到最晚的一段；不给是整个角色的全部关键帧
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), name: z.string().trim().min(1).max(60), keys: KeyListSchema.optional() }),
+    output: z.boolean(),
+    run: ({ layer, name, keys }) => clipWrite((doc) => {
+      const range = keys ? { from: Math.min(...keys.map((k) => k.t)), to: Math.max(...keys.map((k) => k.t)) } : clipRange(doc, layer);
+      if (!range) return { error: 'empty' };
+      return saveClip(doc, layer, { ...range, name, ...(keys && { only: new Set(keys.map((k) => `${k.layer}.${k.prop}`)) }) }, easeEval);
+    }),
+  }),
+  defineCommand({
+    id: 'animRemoveClip',
+    titleKey: 'anim.clips.remove',
+    effect: 'write',
+    undoLabelKey: 'anim.history.removeClip',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ id: z.string().regex(LAYER_ID_RE) }),
+    output: z.boolean(),
+    run: ({ id }) =>
+      write((doc) => {
+        const { clips = [], ...rest } = doc;
+        const left = clips.filter((c) => c.id !== id);
+        return left.length === clips.length ? null : { doc: left.length > 0 ? { ...rest, clips: left } : rest, out: true };
       }) ?? false,
   }),
 
