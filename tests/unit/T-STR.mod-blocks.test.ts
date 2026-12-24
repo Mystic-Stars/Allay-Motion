@@ -32,7 +32,12 @@ const FILES: Record<string, unknown> = {
   'blockstates/goblet.json': state('fake:block/goblet'),
   'models/block/goblet.json': { loader: 'fake:goblet', model: 'fake:block/seat', liquid: 'fake:block/none', textures: { particle: 'fake:block/plank' } },
   'blockstates/knot.json': state('fake:block/knot'),
-  'models/block/knot.json': { loader: 'fake:knot', knot: slab },
+  'models/block/knot.json': { loader: 'fake:knot', liquid: 'fake:block/plank', knot: slab },
+  // 看不见的屏障：粒子贴图取物品图标。薄片：侧面厚度是零，写成 #missing
+  'blockstates/barrier.json': state('fake:block/barrier'),
+  'models/block/barrier.json': { textures: { particle: 'fake:item/knife' } },
+  'blockstates/sheet.json': state('fake:block/sheet'),
+  'models/block/sheet.json': { textures: { all: 'fake:block/plank' }, elements: [{ from: [0, 1, 0], to: [16, 1, 16], faces: { up: { texture: '#all' }, north: { texture: '#missing' }, east: { texture: '#missing' } } }] },
   'blockstates/board.json': state('fake:block/board'),
   'models/block/board.json': { loader: 'fake:board' },
   // 缺文件
@@ -112,14 +117,14 @@ describe('T-STR-MOD-2 结构里的模组方块', () => {
 describe('T-STR-MOD-3 哪些方块画不全', () => {
   it('按方块合并格数，每种说出原因和画成了什么；代码渲染的不会变成空气', async () => {
     const layer = await fakeMod();
-    const palette = ['minecraft:air', 'fake:plank', 'fake:door', 'fake:willow_sign[rotation=1]', 'fake:ghost', 'fake:goblet', 'fake:board', 'fake:no_model', 'fake:no_texture', 'fake:dyed', 'gone:thing[a=1]', 'gone:thing[a=2]'];
-    const counts = [500, 100, 9, 8, 7, 6, 5, 4, 3, 2, 10, 20];
+    const palette = ['minecraft:air', 'fake:plank', 'fake:door', 'fake:willow_sign[rotation=1]', 'fake:ghost', 'fake:goblet', 'fake:board', 'fake:no_model', 'fake:no_texture', 'fake:dyed', 'gone:thing[a=1]', 'gone:thing[a=2]', 'fake:sheet', 'fake:barrier'];
+    const counts = [500, 100, 9, 8, 7, 6, 5, 4, 3, 2, 10, 20, 1, 1];
     const baked = await bakeBlockStates(palette, jsonOf(layer));
     const missingTextures = new Set(baked.blocks.flatMap((b) => (b ? bakedTextures(b) : [])).filter((t) => !layer.has(textureIdToPath(t)!)));
     layer.close();
-    for (const b of baked.blocks.slice(1)) expect(b!.parts.some((p) => p.choices[0]!.quads.length > 0), b!.name).toBe(true);
+    for (const b of baked.blocks.slice(1, -1)) expect(b!.parts.some((p) => p.choices[0]!.quads.length > 0), b!.name).toBe(true);
     const report = buildBlockReport({ palette, counts, ...baked, missingTextures });
-    expect(report).toMatchObject({ total: 174, kinds: 10, untinted: [{ id: 'fake:dyed', count: 2 }] });
+    expect(report).toMatchObject({ total: 176, kinds: 12, untinted: [{ id: 'fake:dyed', count: 2 }] });
     expect(report.problems).toEqual([
       { id: 'gone:thing', count: 30, problem: 'no-blockstate', drawn: 'placeholder', missing: [] },
       { id: 'fake:door', count: 9, problem: 'code-rendered', drawn: 'particle', missing: [] },
@@ -129,6 +134,7 @@ describe('T-STR-MOD-3 哪些方块画不全', () => {
       { id: 'fake:board', count: 5, problem: 'code-rendered', drawn: 'placeholder', missing: [] },
       { id: 'fake:no_model', count: 4, problem: 'missing-model', drawn: 'placeholder', missing: ['other:block/gone'] },
       { id: 'fake:no_texture', count: 3, problem: 'missing-texture', drawn: 'placeholder', missing: ['fake:block/gone'] },
+      { id: 'fake:barrier', count: 1, problem: 'code-rendered', drawn: 'nothing', missing: [] },
     ]);
   });
 });
