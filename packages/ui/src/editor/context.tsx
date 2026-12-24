@@ -72,6 +72,8 @@ export interface EditorServices {
   resourceStamp: string;
   /** 方块或物品的缩略图（blob: URL）；没有素材或失败时为 null */
   thumbnail(kind: 'block' | 'item', id: string): Promise<string | null>;
+  /** 已经取到过的缩略图，立刻能用；没取到过是 undefined（选择器翻回来、改搜索词时不再闪骨架块） */
+  thumbnailNow(kind: 'block' | 'item', id: string): string | undefined;
   /** 贴图的预览（资源 ID、asset:、file:）；拿不到时为 null */
   texturePreview(value: string): Promise<string | null>;
   /** 主进程的图片对话框；返回 file: 引用 */
