@@ -6,10 +6,11 @@ import { ROLES, ROLE_DEFAULTS } from './roles';
 import { BEAM_TEXTURE, FX_DEFAULTS, FX_PARTS } from './fx';
 import interpreter from './runtime.template.js?raw';
 import cameraMath from './camera-math.js?raw';
+import formula from './formula.js?raw';
 import { DOC_PARAM, isParamRef, serializeAnimation, type AnimationDoc, type AnimParam } from './schema';
 
 // 只把本地纯数学函数原文嵌入 Worker，编辑器直接导入同一模块。生成物不依赖外部模块。
-const runtimeSource = `const ROLES = ${JSON.stringify(ROLES)}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, beam: BEAM_TEXTURE })};\n${cameraMath.replace(/^export function /gm, 'function ')}\n${interpreter}`;
+const runtimeSource = `const ROLES = ${JSON.stringify(ROLES)}, ROLE_DEFAULTS = ${JSON.stringify(ROLE_DEFAULTS)}, FX = ${JSON.stringify({ defaults: FX_DEFAULTS, parts: FX_PARTS, beam: BEAM_TEXTURE })};\n${`${cameraMath}\n${formula}`.replace(/^export (?=function |const )/gm, '')}\n${interpreter}`;
 
 /** 生成的 template.js 第一行的标记：认出“这是从动画生成的” */
 export const GENERATED_MARKER = '// @allay-animation';
@@ -28,7 +29,7 @@ export function animationTemplateCode(doc: AnimationDoc): string {
     '',
     'export default {',
     '  setup(ctx) {',
-    '    return createAnimation(ctx, ANIMATION, cameraViewAt, ROLES, ROLE_DEFAULTS, FX);',
+    '    return createAnimation(ctx, ANIMATION, cameraViewAt, ROLES, ROLE_DEFAULTS, FX, parseFormula, evalFormula);',
     '  },',
     '};',
     '',
@@ -51,7 +52,7 @@ export function draftTemplateCode(): string {
     '  setup(ctx) {',
     `    const text = ctx.params[${JSON.stringify(DOC_PARAM)}];`,
     "    if (typeof text !== 'string' || text === '') throw new Error('no animation document');",
-    '    return createAnimation(ctx, JSON.parse(text), cameraViewAt, ROLES, ROLE_DEFAULTS, FX);',
+    '    return createAnimation(ctx, JSON.parse(text), cameraViewAt, ROLES, ROLE_DEFAULTS, FX, parseFormula, evalFormula);',
     '  },',
     '};',
     '',
