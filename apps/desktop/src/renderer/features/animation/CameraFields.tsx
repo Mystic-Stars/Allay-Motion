@@ -13,7 +13,7 @@ import { compositionPath, outerForInside } from '../../../shared/animation/compo
 import { docDuration, timeShifts } from '../../../shared/animation/resolve';
 import { focusTargets } from '../../../shared/animation/scene3d';
 import { cloneJson } from '../../../shared/animation/share';
-import { CAMERA_CURVES, MAX_KEYS, type AnimationDoc, type CameraMotion, type Layer, type Perspective } from '../../../shared/animation/schema';
+import { CAMERA_CURVES, CameraDriftSchema, MAX_KEYS, type AnimationDoc, type CameraDrift, type CameraMotion, type Layer, type Perspective } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
@@ -104,6 +104,42 @@ function PerspectiveFields({ doc, camera, scene, save }: LensProps) {
             save(setCameraPose(camera, scene ? editTime() : useTransportStore.getState().time));
           }}><Diamond size={ICON.sm} />{t('anim.lens.start')}</Button>
         )}
+    </>
+  );
+}
+
+/** 慢速手持漂移（docs/animation-editor.md 6.20）：开关、幅度、快慢、起止和淡入淡出；强度打在镜头关键帧上 */
+function DriftFields({ drift, duration, strength, full, onStart, onStrength, onChange }: {
+  drift: CameraDrift | undefined; duration: number; strength: number; full: boolean; onStart(): void; onStrength(v: number): void; onChange(drift: CameraDrift | undefined): void;
+}) {
+  const { t } = useTranslation();
+  const field = (key: string, value: number, min: number, max: number, step: number, set: (v: number) => void, unit?: string) => (
+    <Row label={t(`anim.lens.drift.${key}`)}>
+      <ScrubNumberField value={value} min={min} max={max} step={step} decimals={3} label={t(`anim.lens.drift.${key}`)} testId={`anim-camera-drift-${key}`}
+        disabled={key === 'strength' && full} {...(unit && { unit })} commitOnBlur onEditStart={onStart} onChange={set} />
+    </Row>
+  );
+  const end = Math.max(duration, 0.1);
+  return (
+    <>
+      <Row label={t('anim.lens.drift.title')}>
+        <Switch aria-label={t('anim.lens.drift.title')} data-testid="anim-camera-drift" checked={drift !== undefined} onCheckedChange={(on) => onChange(on ? CameraDriftSchema.parse({}) : undefined)} />
+      </Row>
+      {drift && <>
+        {field('amount', drift.amount, 0, 500, 0.5, (amount) => onChange({ ...drift, amount }))}
+        {field('angle', drift.angle, 0, 45, 0.05, (angle) => onChange({ ...drift, angle }), '°')}
+        {field('speed', drift.speed, 0.05, 2, 0.01, (speed) => onChange({ ...drift, speed }), 'Hz')}
+        {field('strength', strength, 0, 1, 0.01, onStrength)}
+        {field('from', drift.from ?? 0, 0, Math.max(0, (drift.to ?? end) - 0.01), 0.05, (from) => {
+          const { from: _, ...rest } = drift;
+          onChange(from > 0 ? { ...rest, from } : rest);
+        }, 's')}
+        {field('to', drift.to ?? end, (drift.from ?? 0) + 0.01, Math.max(end, drift.to ?? 0), 0.05, (to) => onChange({ ...drift, to }), 's')}
+        {field('fadeIn', drift.fadeIn, 0, end, 0.05, (fadeIn) => onChange({ ...drift, fadeIn }), 's')}
+        {/* 淡出要有结束的时刻：没设过时就是片尾 */}
+        {field('fadeOut', drift.fadeOut, 0, end, 0.05, (fadeOut) => onChange({ ...drift, fadeOut, ...(fadeOut > 0 && drift.to === undefined && { to: end }) }), 's')}
+        {field('seed', drift.seed, 0, 2 ** 31 - 1, 1, (seed) => onChange({ ...drift, seed: Math.round(seed) }))}
+      </>}
     </>
   );
 }
@@ -227,6 +263,13 @@ function MotionFields({ doc, camera, motion, scene, save }: LensProps & { motion
         <ScrubNumberField value={motion.shake} min={0} max={200} step={0.5} label={t('anim.lens.shake')} testId="anim-camera-shake"
           commitOnBlur onEditStart={pause} onChange={(shake) => update({ shake })} />
       </Row>
+      <DriftFields drift={motion.drift} duration={duration} strength={pose.drift ?? 1} full={full} onStart={() => { pause(); at.current = now(); }}
+        onStrength={(drift) => save(setCameraPose(camera, at.current, { drift }))} onChange={(drift) => {
+          pause();
+          const { drift: _, ...rest } = motion;
+          // 关掉时键上的强度一起去掉，免得再打开时还留着看不见的旧值
+          save({ ...camera, motion: drift ? { ...rest, drift } : { ...rest, keys: rest.keys.map(({ drift: _old, ...key }) => key) } });
+        }} />
       {!scene && <Row label={t('anim.lens.path')}>
         <Switch aria-label={t('anim.lens.showPath')} data-testid="anim-camera-show-path" checked={cameraPath} onCheckedChange={(on) => useAnimationUi.setState({ cameraPath: on })} />
       </Row>}

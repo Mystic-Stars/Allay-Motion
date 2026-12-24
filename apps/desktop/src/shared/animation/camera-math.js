@@ -1,6 +1,35 @@
 // 编辑器和 Worker 共用的纯数学。所有写入只落到调用方提供的临时结果中。
 const cameraChannels = ['x', 'y', 'z', 'pitch', 'yaw', 'roll', 'orbit', 'fov'];
 const aimOf = (key) => (key.aim === undefined ? 1 : key.aim);
+const driftOf = (key) => (key.drift === undefined ? 1 : key.drift);
+
+/** 种子、通道、第几个正弦 → [0, 1)。整数哈希，各台机器结果相同 */
+function driftHash(seed, channel, wave) {
+  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(channel * 3 + wave + 1, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/** 慢漂移一个通道的值，[-1, 1]：三个快慢错开的正弦叠加，速度和加速度都连续，长时间不重复 */
+function driftWave(drift, t, channel) {
+  let sum = 0;
+  for (let i = 0; i < 3; i++) {
+    const hz = drift.speed * (i === 0 ? 0.47 : i === 1 ? 1 : 1.73) * (0.9 + 0.2 * driftHash(drift.seed, channel, i));
+    sum += (i === 0 ? 0.5 : i === 1 ? 0.35 : 0.15) * Math.sin(2 * Math.PI * (hz * t + driftHash(drift.seed, channel + 8, i)));
+  }
+  return sum;
+}
+
+/** 慢漂移此刻的强度：起止之外是 0，两端按 smoothstep 淡入淡出 */
+function driftLevel(drift, t) {
+  if ((drift.from !== undefined && t < drift.from) || (drift.to !== undefined && t >= drift.to)) return 0;
+  const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+  let level = 1;
+  if (drift.fadeIn > 0) level *= ease((t - (drift.from || 0)) / drift.fadeIn);
+  if (drift.fadeOut > 0 && drift.to !== undefined) level *= ease((drift.to - t) / drift.fadeOut);
+  return level;
+}
 
 /** 等距 Catmull–Rom 与按真实键间时间计算速度的 Hermite。端点使用单侧差分。 */
 export function cameraPoseAt(motion, time, out) {
@@ -19,6 +48,11 @@ export function cameraPoseAt(motion, time, out) {
     const w = motion.curve === 'linear' ? u : u * u * (3 - 2 * u);
     out.aim = u > 0 ? aimOf(a) + (aimOf(b) - aimOf(a)) * w : aimOf(a);
   } else delete out.aim;
+  // 慢漂移的强度：同样只在两个键之间过渡
+  if (keys.some((k) => k.drift !== undefined)) {
+    const w = motion.curve === 'linear' ? u : u * u * (3 - 2 * u);
+    out.drift = u > 0 ? driftOf(a) + (driftOf(b) - driftOf(a)) * w : driftOf(a);
+  } else delete out.drift;
   for (let j = 0; j < cameraChannels.length; j++) {
     const name = cameraChannels[j];
     let value = a[name];
@@ -82,6 +116,21 @@ export function cameraViewAt(camera, t, height, tx, ty, tz, out) {
   out.yaw = yaw + out.yaw * rad;
   out.pitch = pitch + out.pitch * rad;
   out.roll *= rad;
+  // 慢漂移沿镜头自己的右、上、后，在跟踪之后叠加：目标会在画面里轻轻游走
+  const drift = motion.drift;
+  const level = drift ? driftLevel(drift, t) * (out.drift === undefined ? 1 : out.drift) : 0;
+  if (level > 0) {
+    const right = drift.amount * level * driftWave(drift, t, 0);
+    const back = drift.amount * level * 0.6 * driftWave(drift, t, 2);
+    const cos = Math.cos(out.yaw);
+    const sin = Math.sin(out.yaw);
+    out.x += right * cos + back * sin;
+    out.y += drift.amount * level * driftWave(drift, t, 1);
+    out.z += back * cos - right * sin;
+    out.pitch += drift.angle * rad * level * driftWave(drift, t, 3);
+    out.yaw += drift.angle * rad * level * driftWave(drift, t, 4);
+    out.roll += drift.angle * rad * level * 0.5 * driftWave(drift, t, 5);
+  }
   out.focal = height / 2 / Math.tan(out.fov * rad / 2);
   out.near = Math.max(1, distance * 0.02);
   out.far = distance + 400000;

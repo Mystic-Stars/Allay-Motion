@@ -48,9 +48,15 @@ function resolveAnimation(doc, values) {
   if (scale !== 1) {
     if (out.cutTime !== null && out.cutTime !== undefined) out.cutTime *= scale;
     for (const s of out.sounds || []) s.at *= scale;
-    if (out.camera && out.camera.motion) for (const key of out.camera.motion.keys) key.t *= scale;
+    const stretch = (camera) => {
+      if (!camera || !camera.motion) return;
+      for (const key of camera.motion.keys) key.t *= scale;
+      const d = camera.motion.drift;
+      if (d) for (const k of ['from', 'to', 'fadeIn', 'fadeOut']) if (d[k] !== undefined) d[k] *= scale;
+    };
+    stretch(out.camera);
     for (const l of out.layers || []) {
-      if (l.camera && l.camera.motion) for (const key of l.camera.motion.keys) key.t *= scale;
+      stretch(l.camera);
       if (typeof l.from === 'number') l.from *= scale;
       if (typeof l.to === 'number') l.to *= scale;
       if (typeof l.offset === 'number') l.offset *= scale;
