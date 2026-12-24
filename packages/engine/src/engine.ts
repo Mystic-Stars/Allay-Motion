@@ -8,6 +8,9 @@ import {
   type PaintHits,
   type PaintPick,
   PaintPickSchema,
+  type Rig,
+  type RigRequest,
+  RigRequestSchema,
   type PaintAt,
   PaintAtSchema,
   type PaintSource,
@@ -138,6 +141,7 @@ export interface EngineApi {
   setPaint(paint: LivePaint | null): Promise<void>;
   /** 画面上的点落在贴图的哪些像素上 */
   pickPaint(pick: PaintPick): Promise<PaintHits>;
+  rig(request: RigRequest): Promise<Rig>;
   dispose(): void;
 }
 
@@ -432,17 +436,30 @@ export class Engine implements EngineApi {
     this.pipeline!.clearPreviewFrames();
   }
 
-  async pickPaint(pick: PaintPick): Promise<PaintHits> {
-    const { layer, t, points } = PaintPickSchema.parse(pick);
+  /** 摆到 t 时刻、不画，好量画面上的位置 */
+  private async poseAt(t: number) {
     if (this.drawing) await this.idle();
     const active = this.active;
-    if (!active) return points.map(() => []);
+    if (!active) return null;
     const tc = Math.min(active.duration, Math.max(0, t));
     try {
       this.guard.run(() => active.instance.update(tc));
     } catch (error) {
       throw this.updateFailure(error, tc);
     }
+    return active;
+  }
+
+  async rig(request: RigRequest): Promise<Rig> {
+    const r = RigRequestSchema.parse(request);
+    const active = await this.poseAt(r.t);
+    return active ? this.paint.rig(active.scene, active.camera(), active.compositor?.surfaces() ?? [], r) : { bones: [], hit: null };
+  }
+
+  async pickPaint(pick: PaintPick): Promise<PaintHits> {
+    const { layer, t, points } = PaintPickSchema.parse(pick);
+    const active = await this.poseAt(t);
+    if (!active) return points.map(() => []);
     return this.paint.pick(active.scene, active.camera(), active.compositor?.surfaces() ?? [], layer, points);
   }
 
