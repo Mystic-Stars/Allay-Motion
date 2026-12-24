@@ -20,6 +20,7 @@ import { useTransportStore } from '../../stores/transportStore';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
 import { useEditDoc, seekEditTime } from './composition';
 import { useModelBones } from '../models/modelBones';
+import { editInModelTool, useModelTool } from '../models/modelTool';
 import { texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
@@ -80,6 +81,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
   const origin = useRef<HTMLElement>(null);
   const [rename, setRename] = useState<{ kind: 'layer' | 'marker'; id: string; label: string } | null>(null);
   const doc = useEditDoc();
+  const modelTool = useModelTool((s) => s.state?.name);
   const inside = useAnimationUi((s) => s.inside);
   const seek = (time: number) => {
     useTransportStore.getState().setPlaying(false);
@@ -150,6 +152,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                     {layer.type === 'player' && <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>}
                     {textured && <Item testId="anim-menu-edit-textures" onClick={() => trigger('animEditTextures', { layer: layer.id, ...(target.point ? { point: target.point } : {}) })}>{t(layer.type === 'structure' && target.point ? 'anim.commands.editBlockTextures' : layer.type === 'player' ? 'anim.commands.editHeldTextures' : 'anim.commands.editTextures')}…</Item>}
                     {layer.type === 'model' && <Item testId="anim-menu-edit-model" onClick={() => trigger('animEditModel', { layer: layer.id })}>{t('anim.commands.editModel')}…</Item>}
+                    {layer.type === 'model' && modelTool && <Item testId="anim-menu-model-tool" onClick={() => void editInModelTool(layer.id, layer.model)}>{t('anim.modelTool.edit', { name: modelTool })}…</Item>}
                     {layer.type === 'model' && <BoneMenu layer={layer.id} model={layer.model} />}
                     <ContextMenuSeparator />
                   </>

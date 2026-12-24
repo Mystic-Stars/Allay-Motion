@@ -186,6 +186,8 @@ export default tseslint.config(
       '**/out/**',
       '**/dist/**',
       'resources/**',
+      // 单独的 GPL 组件：不进应用，由它自己的构建脚本处理（packages/optional/README.md）
+      'packages/optional/*/component/**',
       'docs/**',
       'test-results/**',
       'playwright-report/**',

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { LightState } from '../lighting';
 import type { LookState } from '../look';
-import { buildTraceScene, disposeTraceScene, SKY_SIZE, type TraceScene } from './scene';
+import { buildTraceScene, disposeTraceScene, environment, SKY_SIZE, sunOf, type TraceScene } from './scene';
 
 export type TraceFailure = 'no-gpu' | 'no-scene' | 'shader' | 'camera' | 'out-of-memory' | 'device-lost';
 export class TraceError extends Error {
@@ -46,7 +46,34 @@ export interface TraceSource {
   readSky(look: LookState, width: number, height: number, around: boolean): Float32Array;
 }
 
+/**
+ * 一帧的几个子帧共用的环境光。天空只管颜色怎么分布，几毫秒里的变化看不出来，读一遍、算一遍却占一个子帧近一半的时间；
+ * 灯变了就重算，灯光突变的那一帧仍然准确。只在一帧之内共用：画面只看帧号，和从哪一帧开始渲染无关
+ */
+export class FrameSky {
+  private readonly kept = new Map<object, { sky: Float32Array | null; light: string; texture: THREE.DataTexture }>();
+
+  get(key: object, light: LightState, read: () => Float32Array | null): THREE.DataTexture {
+    const old = this.kept.get(key);
+    const sun = sunOf(light);
+    const now = JSON.stringify([light.ambient.toArray(), sun < 0 ? null : [light.dir[sun]!.toArray(), light.dirColor[sun]!.toArray()]]);
+    if (old?.light === now) return old.texture;
+    const sky = old ? old.sky : read();
+    const texture = environment(sky, light);
+    old?.texture.dispose();
+    this.kept.set(key, { sky, light: now, texture });
+    return texture;
+  }
+
+  dispose(): void {
+    for (const { texture } of this.kept.values()) texture.dispose();
+    this.kept.clear();
+  }
+}
+
 export class TraceSession {
+  constructor(private readonly skies: FrameSky) {}
+
   private readonly jobs = new Map<object, TraceJob>();
   private readonly pictures = new Map<object, THREE.DataTexture>();
   private failure: TraceError | null = null;
@@ -68,8 +95,8 @@ export class TraceSession {
       return;
     }
     const sky = s.look?.on && s.look.sky ? s.look : null;
-    const around = sky ? s.readSky(sky, SKY_SIZE.width, SKY_SIZE.height, true) : null;
-    const scene = buildTraceScene(s.scene, s.camera, s.light, s.look, around, s.width, s.height, s.unit);
+    const env = this.skies.get(key, s.light, () => (sky ? s.readSky(sky, SKY_SIZE.width, SKY_SIZE.height, true) : null));
+    const scene = buildTraceScene(s.scene, s.camera, s.light, s.look, env, s.width, s.height, s.unit);
     // 没有东西可追踪（全是文字、图片）的合成照常画
     if (scene.triangles === 0) disposeTraceScene(scene);
     else this.jobs.set(key, { scene, sky: sky ? s.readSky(sky, s.width, s.height, false) : null });

@@ -271,7 +271,8 @@
     },
     "renderHints": {
       "realtime": "和预览一样。",
-      "high": "每帧多画几十遍，噪点更少、光影更稳定，时间长得多。"
+      "high": "每帧多画几十遍，噪点更少、光影更稳定，时间长得多。",
+      "traced": "带灯光的三维场景用光线追踪画，影子和反光更真实。一帧要几秒到几十秒，先看下面的预计时间。"
     },
     "duration": "预计 {{time}}",
     "durationChecking": "正在估算时间…",
@@ -331,6 +332,9 @@
       "ffmpegFailed": "视频编码器出错退出了。",
       "frameMismatch": "画面与导出设置不一致。",
       "shaderFailed": "光影加载或渲染失败，导出已停止。请检查光影设置或关闭光影后重试。",
+      "renderNoGpu": "这台电脑的显卡用不了高质量渲染，请改用“实时”。",
+      "renderOutOfMemory": "显存不够。请把分辨率改小，或改用“实时”。",
+      "renderDeviceLost": "显卡中断了渲染。请关掉占用显卡的程序，或把分辨率改小再试。",
       "templateFailed": "导出时模板出错了。",
       "templateUnresponsive": "导出时模板无响应。"
     },

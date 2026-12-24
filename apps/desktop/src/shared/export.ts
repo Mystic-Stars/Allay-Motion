@@ -115,6 +115,9 @@ export const EXPORT_ERROR_CODES = [
   'ffmpeg-failed',
   'frame-mismatch',
   'shader-failed',
+  'render-no-gpu',
+  'render-out-of-memory',
+  'render-device-lost',
   'template-failed',
   'template-unresponsive',
 ] as const;

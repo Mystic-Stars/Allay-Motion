@@ -14,7 +14,8 @@ import { trigger } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { localized } from '../../templates/catalog';
-import { CoverTraceError, encodeCover, renderCover } from './render';
+import { TracedRenderError } from '../../engine-host/path-trace';
+import { encodeCover, renderCover } from './render';
 import { CoverSizeFields, validCoverSize } from './SizeFields';
 
 /** 高质量渲染每像素的采样数；0 是实时画质 */
@@ -92,7 +93,7 @@ export function CoverExportDialog({ onClose }: { onClose(): void }) {
     } catch (error) {
       if (abort.signal.aborted) return setPhase({ kind: 'idle' });
       console.error('[cover] export failed', error);
-      setPhase({ kind: 'failed', message: error instanceof CoverTraceError ? t(`cover.traceErrors.${error.reason}`) : t('cover.errors.render') });
+      setPhase({ kind: 'failed', message: error instanceof TracedRenderError ? t(`cover.traceErrors.${error.reason}`) : t('cover.errors.render') });
     }
   };
 
