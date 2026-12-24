@@ -58,6 +58,14 @@ const model = {
     .describe('Only for a model whose parts move. Animate them with bone layers. The user can edit the bones and pose them on the canvas in the app'),
 };
 
+const skinModel = z.enum(['wide', 'slim']);
+const skinPaint = {
+  palette: z.record(z.string().regex(/^[^.\s]$/u), color).refine((p) => Object.keys(p).length <= 256, 'at most 256 colours').describe('One-character keys for the pixel rows, at most 256, e.g. {"s":"#E0A888","h":"#4A2F1B"}. "." is always transparent'),
+  pixels: z.array(z.string().max(128)).min(1).max(64).describe('The 64 by 64 skin texture: exactly 64 rows of 64 palette keys, top row first'),
+};
+const skinName = z.string().trim().min(1).max(60);
+const SkinValue = z.strictObject({ source: z.literal('user'), id: z.string().max(64), model: skinModel });
+
 const cell = z.int().min(-256).max(256);
 const at = triple(cell);
 const block = z.string().min(1).max(300).describe('Palette key, or a block state such as oak_stairs[facing=east,half=top]. air clears');
@@ -133,6 +141,15 @@ const tools = {
   update_model: {
     description: 'Replace the boxes of a model layer. Give the whole model again, not only the changed boxes. Position, size and keyframes of the layer stay. Other layers with the same model do not change. One undo step.',
     input: z.strictObject({ revision, id: layer, ...model }), reply: Written, destructive: true, largeInput: true,
+  },
+  create_skin: {
+    description: 'Draw a player skin and store it in the skin library of the app, where the user can keep editing it. Returns skin, the value for the skin field of a player layer: {"type":"player","skin":skin} with edit_layers. It uses the standard 64 by 64 skin layout. Base layer, x,y of the top left corner: head 0,0 (8x8x8); right leg 0,16; body 16,16 (8x12x4); right arm 40,16; left leg 16,48; left arm 32,48 (limbs 4x12x4). A part of width w, height h and depth d has top and bottom side by side at x+d (w by d each), and below them, from x: its right side (d wide), front (w), left side (d), back (w), each h high; right and left are those of the character. So the face is 8,8 to 15,15. model "slim" has arms 3 wide. Outer layer, optional, same shapes: hat 32,0; right trouser leg 0,32; jacket 16,32; right sleeve 40,32; left trouser leg 0,48; left sleeve 48,48. Use "." where there is none. The base layer must be opaque. Check it with render_frames from the front and back.',
+    input: z.strictObject({ name: skinName, model: skinModel.optional().describe('Arm width, default wide'), ...skinPaint }), reply: z.strictObject({ skin: SkinValue }), destructive: true,
+  },
+  update_skin: {
+    description: 'Redraw a skin made with create_skin since the app was started. Give all 64 rows again. The result is stored as a new skin with a new id, and every player of this animation that wore the old one switches to it. One undo step. Skins of the user cannot be read or changed.',
+    input: z.strictObject({ revision, skin: z.string().min(1).max(64).describe('id from create_skin or update_skin'), name: skinName.optional(), model: skinModel.optional(), ...skinPaint }),
+    reply: z.strictObject({ skin: SkinValue, revision }), destructive: true,
   },
   create_structure: {
     description: 'Build a structure out of game blocks, such as a train carriage, a tree or a room, and store it in the app. Returns its id. It shows once a structure layer uses it: add {"type":"structure","structure":id} with edit_layers. Cells are whole blocks from [0,0,0]: +x right (east), +y up, +z toward the viewer (south), corners included. At most 256 cells per side, 2000000 cells and 256 block states. Long builds can be split: create the first part, then update_structure. Block states not given use the defaults; fences, panes and stairs do not join by themselves. A structure that no animation uses is removed when access ends.',
