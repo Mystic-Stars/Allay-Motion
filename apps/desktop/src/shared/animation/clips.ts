@@ -5,7 +5,7 @@ import { BUILTIN_CLIPS, isBuiltinClip } from './clip-library';
 import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval, type ResolvedTrack } from './edit';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
-import { isGrip, isHumanoid, isRoleProp, jointsOf, ROLE_DEFAULTS, ROLE_PROPS, ROLES } from './roles';
+import { isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES } from './roles';
 import { BONE_PROPS, CLIP_ROOT_PROPS, isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_CLIPS, MAX_KEYS, PROP_DEFAULTS, type AnimationDoc, type AnimEasing, type AnimProp, type Clip, type ClipKey, type ClipTracks, type Keyframe, type KeyedTrack, type Layer, type Track } from './schema';
 
 export interface PlaceOptions {
@@ -411,7 +411,7 @@ export interface SaveOptions {
 /** 图层（和它的骨骼）的关键帧从哪一刻到哪一刻；没有关键帧时为 null */
 export function clipRange(doc: AnimationDoc, layerId: string): { from: number; to: number } | null {
   const times = doc.layers.filter((l) => l.id === layerId || (l.type === 'bone' && l.parent === layerId))
-    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => ((isRoleProp(p) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
+    .flatMap((l) => Object.entries(l.props).flatMap(([p, tr]) => (((isRoleProp(p) && !isIk(p)) || isRoot(p) || l.type === 'bone') && isKeyed(tr) ? tr.keys.map((k) => k.t) : [])));
   return times.length > 0 ? { from: Math.min(...times), to: Math.max(...times) } : null;
 }
 
@@ -430,7 +430,7 @@ export function saveClip(source: AnimationDoc, layerId: string, { from, to, name
     return flat && slice(flat, from, to, solve).map((k) => ({ ...k, v: round(k.v) }));
   };
   const tracks: ClipTracks = {};
-  if (isRole(layer)) for (const p of ROLE_PROPS) {
+  if (isRole(layer)) for (const p of POSE_PROPS) {
     const keys = cut(layer, p, ROLE_DEFAULTS[p]);
     if (keys) tracks[p] = keys;
   }

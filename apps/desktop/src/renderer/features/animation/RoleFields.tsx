@@ -6,9 +6,11 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FLAGS, joinVariant, PICKS, splitVariant, type Joint } from '../../../shared/animation/creatures';
 import { actionsOf, ARMOR, AXES, BEND_OF, defaultVariant, GRIP_PARTS, isResting, jointsOf, rigOf, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
+import { hasLimbs } from '../../../shared/animation/limbs';
 import { trigger } from '../../app/registry';
 import { CreaturePicker } from './CreaturePicker';
 import { optionLabel } from './creatureLabels';
+import { LimbFields } from './LimbFields';
 import { TextureRow } from './TextureRow';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { Group, jointName, patchLayer, Row } from './InspectorFields';
@@ -121,6 +123,7 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
       </Row>}
       {joint && AXES.map((axis) => track(`${joint}${axis}`))}
       {bend && track(bend)}
+      {bend && hasLimbs(layer) && <LimbFields layer={layer} joint={joint} lead={<KeySpacer />} track={track} />}
     </Group>
   );
 }

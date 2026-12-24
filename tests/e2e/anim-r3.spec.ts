@@ -250,6 +250,47 @@ test('T-ANIM-111 动作片段：放到播放头，存选中范围为片段，放
   expect(await props(first)).not.toHaveProperty('rightArmX');
 });
 
+test('T-ANIM-112 手脚目标：在检查器里打开、建目标、按住、松开、踩实步伐，每一步都能撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  const id = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  const layers = async () => (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { id: string; type: string; ik?: Record<string, unknown>; props: Record<string, unknown> }[] }).layers;
+  const me = async () => (await layers()).find((l) => l.id === id)!;
+  const joint = async (name: string) => {
+    await page.getByTestId('anim-role-joint').click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+  await joint('右臂');
+  await page.getByTestId('anim-limb-on').click();
+  await expect.poll(async () => (await me()).ik).toEqual({ rightHand: {} });
+  await expect(page.getByTestId('anim-prop-rightHandGoalX')).toBeVisible();
+  await page.getByTestId('anim-prop-rightHandGoalX').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('limb-panel.png') });
+  await page.getByTestId('anim-limb-target').click();
+  await page.getByRole('option', { name: '新建空对象' }).click();
+  await expect.poll(async () => (await me()).ik).toEqual({ rightHand: { target: 'target-1' } });
+  expect((await layers()).find((l) => l.id === 'target-1')).toMatchObject({ type: 'null' });
+  await dispatch(page, 'undo');
+  expect((await me()).ik).toEqual({ rightHand: {} });
+  await dispatch(page, 'undo');
+  expect(await me()).not.toHaveProperty('ik');
+  // 走一段路，两只脚一起踩实
+  await dispatch(page, 'animUpdateLayer', { layer: id, fields: { action: 'walk' } });
+  await dispatch(page, 'animSetKeyframe', { layer: id, prop: 'z', t: 0, v: 0 });
+  await dispatch(page, 'animSetKeyframe', { layer: id, prop: 'z', t: 1, v: 200 });
+  await joint('左腿');
+  await page.getByTestId('anim-limb-walk').click();
+  await expect.poll(async () => (await me()).ik).toEqual({ rightFoot: {}, leftFoot: {}, settle: true });
+  await page.evaluate(() => window.__allayTest!.setTime(0.5));
+  await page.getByTestId('anim-limb-release').click();
+  await expect.poll(async () => (await me()).props).toHaveProperty('leftFootIk.keys');
+  await dispatch(page, 'undo');
+  await dispatch(page, 'undo');
+  expect(await me()).not.toHaveProperty('ik');
+});
+
 test('T-ANIM-20 曲线视图的“各自的纵轴”：量程差很大的属性（y 几百、不透明度 0–1）叠在一起时，小量程的那条不再被压平', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);

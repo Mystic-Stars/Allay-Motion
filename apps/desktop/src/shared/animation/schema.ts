@@ -4,7 +4,7 @@
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -190,15 +190,18 @@ export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
  * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
 export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'] as const;
+/** 骨骼图层的 ik（手脚目标，docs/animation-editor.md 6.23）用的：够到目标的强度、目标点、肘或膝转多少度 */
+export const BONE_IK_PROPS = ['ik', 'goalX', 'goalY', 'goalZ', 'pole'] as const;
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
 export const MAX_MOTES = 20_000;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS, ...BONE_IK_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
+  ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0,
   emission: 0, intensity: 1, colorMix: 0,
   sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0,
 };
@@ -428,6 +431,9 @@ export type SceneLook = z.infer<typeof SceneLookSchema>;
 /** 和引擎的同名常量相同（T-ANIM-3D-R1 核对） */
 export const REFLECT_DEFAULTS = Object.freeze({ ground: Object.freeze({ roughness: 0.15, ripple: 0 }), water: Object.freeze({ roughness: 0, ripple: 0.3 }) });
 
+/** 手脚的目标：给了 target 时目标点从那个图层的原点算起、跟着它走；不给时和这个角色自己的 X、Y、Z 在同一个坐标里 */
+const LimbAimSchema = z.strictObject({ target: z.string().regex(LAYER_ID_RE).optional() });
+
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
   const material = z.enum(materials);
@@ -446,6 +452,8 @@ const roleFields = {
   items: HeldItemsSchema.optional(),
   /** 生物本体、盔甲、手里和头上东西的纹理（玩家的皮肤用 skin） */
   textures,
+  /** 手脚够到目标（docs/animation-editor.md 6.23）：写了哪只就用它的 Ik、GoalX… 属性。settle：脚够不着时身体往下沉 */
+  ik: z.strictObject({ rightHand: LimbAimSchema.optional(), leftHand: LimbAimSchema.optional(), rightFoot: LimbAimSchema.optional(), leftFoot: LimbAimSchema.optional(), settle: z.boolean().optional() }).optional(),
 };
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -628,7 +636,13 @@ export const LayerSchema = z.discriminatedUnion('type', [
    * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势
    * （静止的样子，或模型正在放的动作）上。同一块骨骼可以有几个，依次叠加。模型里没有这个名字的骨骼时不起作用
    */
-  z.strictObject({ ...LayerBase, type: z.literal('bone'), bone: z.string().max(256).default('') }),
+  z.strictObject({
+    ...LayerBase,
+    type: z.literal('bone'),
+    bone: z.string().max(256).default(''),
+    /** 让这块骨骼的末端够到目标，上一层的骨骼跟着弯。tip 是末端离轴心的位置（模型像素），不写时按形状算 */
+    ik: LimbAimSchema.extend({ tip: z.tuple([finite, finite, finite]).optional() }).optional(),
+  }),
   /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
    * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止；spot 聚光灯，在图层的位置朝平行光同样的方向照出一个锥；
@@ -790,7 +804,7 @@ export const ClipSchema = z.strictObject({
   id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'),
   name: z.string().trim().min(1).max(60),
   length: finite.positive().max(MAX_ANIMATION_DURATION),
-  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...ROLE_PROPS]), ClipKeysSchema),
+  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...POSE_PROPS]), ClipKeysSchema),
   /** 模型的骨骼：按名字对应 */
   bones: z.record(z.string().min(1).max(256), z.partialRecord(z.enum(BONE_PROPS), ClipKeysSchema)).optional(),
 });
@@ -863,8 +877,8 @@ export const AnimationDocShape = z
       if (l.type === 'bone') {
         if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
         if (l.path) ctx.addIssue({ code: 'custom', path: ['layers', i, 'path'], message: 'a bone cannot follow a path' });
-        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
-        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${BONE_PROPS.join(', ')}` });
+        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && !BONE_IK_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
+        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${[...BONE_PROPS, ...BONE_IK_PROPS].join(', ')}` });
       }
       if (l.repeat?.blocks && l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat', 'blocks'], message: 'only block layers can use a block list' });
     });
@@ -982,6 +996,12 @@ export const AnimationDocShape = z
       // 场景外的角色、结构、模型各自压平成一层；场景里的共用场景那一份缓冲
       if (scene === null && (l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model')) offscreen.add(l.id);
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
+      if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
+      if (l.type === 'entity' && l.ik && !ROLES[l.entity].reach) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
+      for (const { path, aim } of limbAims(l)) {
+        const goal = aim.target === undefined ? undefined : byId.get(aim.target);
+        if (aim.target !== undefined && (!goal || goal.id === l.id || goal.type === 'adjust' || goal.type === 'bone' || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a limb target must be another layer in the same composition, not a bone or adjustment layer' });
+      }
       if ('blend' in l && (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference')) offscreen.add(l.id);
       if ((l.type === 'group' && l.composite) || l.type === 'adjust') offscreen.add(l.id);
       if (l.type === 'group' && l.offset && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'offset'], message: 'offset needs a composite group' });
@@ -1014,6 +1034,14 @@ export const AnimationDocShape = z
       soundIds.add(snd.id);
     });
   });
+
+/** 图层上写着的手脚目标，和它们在图层里的位置 */
+export function limbAims(l: { type: string; ik?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {
+  const ik = l.ik as Record<string, unknown> | undefined;
+  if (!ik) return [];
+  if (l.type === 'bone') return [{ path: ['ik'], aim: ik }];
+  return LIMB_NAMES.flatMap((limb) => (ik[limb] ? [{ path: ['ik', limb], aim: ik[limb] as { target?: string } }] : []));
+}
 
 /** 读入时先逐版迁移旧版本，再校验 */
 export const AnimationDocSchema = z.preprocess(migrateAnimation, AnimationDocShape);

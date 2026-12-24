@@ -25,6 +25,17 @@ export default {
       card.position.set(-250, 90, 420);
       c.scene.add(card);
     }
+    // 特效那样的半透明片，都写深度：三片前后叠在天上，一片绿的躲在方块后面
+    if (name === 'smoke') {
+      const pane = (size, color, opacity, at) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: true }));
+        m.quaternion.copy(camera.quaternion);
+        m.position.copy(at);
+        c.scene.add(m);
+      };
+      for (let i = 0; i < 3; i++) pane(120, 0xffffff, 0.5, new THREE.Vector3(0, 300, -1000 - i * 20).applyMatrix4(camera.matrixWorld));
+      pane(40, 0x00ff00, 1, new THREE.Vector3(-120, 20, -280));
+    }
     if (name !== 'flat') c.setLighting({ ambient: [{ color: 0x8090c0, intensity: 0.5 }], directional: [{ direction: [0.7, -0.8, -0.2], color: 0xffe0b0, intensity: 2.2, castShadow: true, shadowDistance: 3000 }] });
     // 换成聚光灯、面光：和实时画的比亮度
     if (name === 'spot') c.setLighting({ spot: [{ position: [100, 700, 300], direction: [-0.2, -1, -0.3], range: 2400, angle: 50, softness: 0.4, color: 0xffe0b0, intensity: 1, castShadow: true }] });

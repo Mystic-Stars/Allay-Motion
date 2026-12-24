@@ -3,6 +3,8 @@ import { creatureNames } from '../../apps/desktop/src/renderer/features/animatio
 import { resources as text } from '../../apps/desktop/src/renderer/i18n';
 import { CREATURE_RIGS, CREATURES, FLAGS, joinVariant, PICKS, splitVariant, type Creature, type Drive } from '../../apps/desktop/src/shared/animation/creatures';
 import { animationTemplateCode, draftTemplateCode } from '../../apps/desktop/src/shared/animation/compile';
+import { limbAt } from '../../apps/desktop/src/shared/animation/limbs';
+import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { actionsOf, jointsOf, retargetCreature, roleSize, type CreatureFields } from '../../apps/desktop/src/shared/animation/roles';
 import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { createEntityHandle, ENTITY_IDS } from '../../packages/engine/src/entity';
@@ -143,6 +145,22 @@ describe('T-ANIM-117 生物图层', () => {
     expect(late(1.5)).not.toBe(early(1.5));
   });
 
+  it('能指定手脚目标的：编辑器算的脚底位置和模型一致，目标放在那里脚不动', async () => {
+    const able = CREATURES.filter((id) => CREATURE_RIGS[id].reach);
+    expect(able.length).toBeGreaterThan(15);
+    expect(valid(layer('minecraft:enderman', { ik: { leftFoot: {} } }))).toBe(false);
+    for (const id of able) for (const baby of ages(id)) for (const aimed of [false, true]) {
+      const plain = doc(layer(id, { baby, size: 100, action: 'still' }));
+      const guess = limbAt(resolveDoc(plain).layers[0]!, 'rightFoot', 0, () => (x) => x);
+      const d = aimed ? doc(layer(id, { baby, size: 100, action: 'still', ik: { rightFoot: {} }, props: { rightFootGoalX: guess[0], rightFootGoalY: guess[1], rightFootGoalZ: guess[2] } })) : plain;
+      const run = await runAnimation(d, {}, undefined, { entity });
+      run.instance.update(0);
+      run.scene.updateMatrixWorld(true);
+      const sole = new THREE.Vector3(0, 12, 0).applyMatrix4(run.scene.getObjectByName('right_leg')!.matrixWorld);
+      expect(sole.distanceTo(new THREE.Vector3(...guess)), `${id} ${baby ? '幼年' : ''} ${aimed ? '有目标' : ''}`).toBeLessThan(6 * CREATURE_RIGS[id].reach!);
+    }
+  });
+
   it('没有的动作、部件和装备写不进去；换种类后剩下的总能用', () => {
     expect(valid(layer('minecraft:slime', { action: 'walk' }))).toBe(false);
     expect(valid(layer('minecraft:allay', { baby: true }))).toBe(false);
@@ -165,6 +183,7 @@ describe('T-ANIM-117 生物图层', () => {
           ...Object.fromEntries(Object.entries(rig.flags ?? {}).map(([k, v]) => [k, !v])), ...Object.fromEntries(Object.entries(rig.picks ?? {}).map(([k, [options]]) => [k, options.length - 1])),
           ...(rig.poses && { pose: rig.poses.length - 1 }),
         } }),
+        ...(rig.reach && { ik: { leftFoot: {} } }),
         ...((rig.hands || rig.mouth) && { items: { mainHand: 'minecraft:stone', ...(rig.hands && { offHand: 'minecraft:stone' }) } }),
         ...((rig.hat || rig.armor) && { armor: { ...(rig.hat ? { head: { item: 'minecraft:stone' } } : { head: 'iron' }), ...(rig.armor && { chest: 'iron' }) } }),
       };

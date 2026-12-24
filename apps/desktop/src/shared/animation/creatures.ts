@@ -58,6 +58,8 @@ export interface Rig {
   /** 有手有脚、和玩家一样站着：自带动作片段能用，limbs 是还能弯肘弯膝 */
   human?: true;
   limbs?: true;
+  /** 手脚能指定目标（手臂和腿的比例同玩家）：16 个模型像素是几格 */
+  reach?: number;
   hands?: true;
   mouth?: true;
   armor?: true;
@@ -87,18 +89,18 @@ const stand: Pose = { key: 'stand' };
 const flap: Drive = { wave: [0.5, 0.5, 1.8] };
 
 const human = { parts: HUMAN, gait: walk, human: true, limbs: true } as const;
-const dressed = { ...human, hands: true, armor: true, hat: true, flags: { aggressive: false } } as const;
+const dressed = { ...human, reach: 1, hands: true, armor: true, hat: true, flags: { aggressive: false } } as const;
 const undead: Entry = { ...dressed, baby: true };
 const bones: Entry = { ...dressed, look: 'all' };
 const piglin: Entry = {
-  ...human, hands: true, armor: true, hat: true, look: 'all',
+  ...human, reach: 1, hands: true, armor: true, hat: true, look: 'all',
   poses: [stand, { key: 'admire', set: { armPose: 1 }, ownHead: true }, { key: 'dance', set: { armPose: 2 }, ownHead: true }, { key: 'aim', set: { armPose: 3 } }, { key: 'reload', set: { armPose: 4, charge: { wave: [0.5, 0.5, 0.12] } } }, { key: 'attack', set: { armPose: 5 } }],
 };
 const armsCrossed: Pose = { key: 'armsCrossed', set: { armPose: 2 } };
 const armsDown: Pose = { key: 'stand', set: { armPose: 0 } };
 const cast: Pose = { key: 'cast', set: { armPose: 3 } };
 const cheer: Pose = { key: 'cheer', set: { armPose: 4 } };
-const illager: Entry = { ...human, hands: true, hat: true };
+const illager: Entry = { ...human, reach: 0.9375, hands: true, hat: true };
 const robed: Entry = { parts: { head: 'head', body: 'body', ...LEGS }, gait: walk };
 const villager: Entry = { ...robed, hat: true };
 const quadruped: Entry = { parts: ANIMAL, gait: walk };
@@ -189,7 +191,7 @@ const TABLE = table({
     poses: [stand, { key: 'croak', set: { croak: { loop: 80 } } }, { key: 'tongue', set: { tongue: { loop: 40 } } }, { key: 'jump', set: { jump: { loop: 20 } }, mode: 'act' }, { key: 'swim', set: { swimming: 1 }, gait: [2.1, 1] }, { key: 'float', set: { idleWater: { every: 1 } }, mode: 'act' }],
   },
   'minecraft:ghast': { parts: { body: 'body' }, variants: [['default', 'shooting']] },
-  'minecraft:giant': { ...human, hands: true, armor: true, flags: { aggressive: false } },
+  'minecraft:giant': { ...human, reach: 6, hands: true, armor: true, flags: { aggressive: false } },
   'minecraft:glow_squid': squid,
   'minecraft:goat': { ...quadruped, baby: true, flags: { leftHorn: true, rightHorn: true }, poses: [stand, { key: 'ram', set: { ram: 0.5236 } }] },
   'minecraft:guardian': guardian,
@@ -199,7 +201,7 @@ const TABLE = table({
     ...equine, variants: [['white', 'creamy', 'chestnut', 'brown', 'black', 'gray', 'darkbrown']],
     picks: { armor: [barding, 0], markings: [['none', 'white', 'whitefield', 'whitedots', 'blackdots'], 0] },
   },
-  'minecraft:husk': undead,
+  'minecraft:husk': { ...undead, reach: 1.0625 },
   'minecraft:illusioner': { parts: HUMAN, gait: walk, human: true, hands: true, hat: true, look: 'all', poses: [armsCrossed, armsDown, cast, cheer, { key: 'aimBow', set: { armPose: 5 } }] },
   'minecraft:iron_golem': { parts: HUMAN, human: true, gait: walk, variants: [['intact', 'low', 'medium', 'high']] },
   'minecraft:llama': llama,
@@ -263,7 +265,7 @@ const TABLE = table({
   'minecraft:warden': { parts: HUMAN, human: true, gait: walk, always: { heart: { wave: [0.5, 0.5, 0.3] } }, poses: [stand, { key: 'listen', set: { tendrils: 1 } }] },
   'minecraft:witch': robed,
   'minecraft:wither': { parts: { head: 'center_head', body: 'shoulders', tail: 'tail' }, variants: [['default', 'invulnerable']] },
-  'minecraft:wither_skeleton': bones,
+  'minecraft:wither_skeleton': { ...bones, reach: 1.2 },
   'minecraft:wolf': {
     ...quadruped, parts: { ...ANIMAL, tail: 'tail' }, baby: true, axes: ['mood'],
     variants: [['pale', 'ashen', 'black', 'chestnut', 'rusty', 'snowy', 'spotted', 'striped', 'woods'], ['', '_tame', '_angry']],

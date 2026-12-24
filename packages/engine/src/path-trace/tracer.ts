@@ -9,6 +9,7 @@ import { PhysicalCamera } from 'three-gpu-pathtracer/src/objects/PhysicalCamera.
 import { createAuxImageTarget } from 'three-gpu-pathtracer/src/webgpu/compute/targets.js';
 import { UnpackAuxKernel } from 'three-gpu-pathtracer/src/webgpu/compute/UnpackAuxKernel.js';
 import * as THREE from 'three/webgpu';
+import { settleAlpha, SURE } from './alpha';
 import { TraceError, type PathTracer, type TraceJob, type TraceProgress } from './session';
 
 const MAX_BOUNCES = 6;
@@ -167,7 +168,7 @@ export async function openTracer(weights: ArrayBuffer): Promise<PathTracer> {
           const s = ((height - 1 - y) * width + x) * 4;
           for (let k = 0; k < 4; k++) image[i + k]! += job.sky[s + k]! * rest;
         }
-        if (image[i + 3]! < 0.9995) clear = true;
+        if (image[i + 3]! < 1 - SURE) clear = true;
       }
     const { auxTarget } = inner;
     if (!auxTarget) throw new Error('path tracer has no auxiliary images');
@@ -181,14 +182,14 @@ export async function openTracer(weights: ArrayBuffer): Promise<PathTracer> {
     const passes = clear ? 2 : 1;
     progress('denoise', 1);
     const color = await denoise(opaque(image, (i, k) => image[i + k]!), width, height, () => progress('denoise', 1));
-    // 降噪只管颜色：透明度当成一张灰图再降一遍
-    const alpha = passes === 2 ? await denoise(opaque(image, (i) => image[i + 3]!), width, height, () => progress('denoise', 1)) : null;
+    // 降噪只管颜色：透明度当成一张灰图再降一遍，盖满和全空的地方不改
+    const alpha = passes === 2 ? settleAlpha(image, await denoise(opaque(image, (i) => image[i + 3]!), width, height, () => progress('denoise', 1)), width, height, job.scene.view.bokeh > 0) : null;
     const out = new Float32Array(image.length);
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4;
         const o = ((height - 1 - y) * width + x) * 4;
-        const a = alpha ? Math.min(1, Math.max(0, alpha[i]!)) : 1;
+        const a = alpha ? alpha[y * width + x]! : 1;
         // 完全透明的地方不留降噪剩下的一点颜色
         const keep = a > 1 / 512 ? 1 : 0;
         for (let k = 0; k < 3; k++) out[o + k] = Math.max(0, color[i + k]!) * keep;
