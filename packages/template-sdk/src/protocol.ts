@@ -203,6 +203,8 @@ export const RigSchema = z.strictObject({
     move: z.tuple([ScreenPoint, ScreenPoint, ScreenPoint]),
     /** rotX、rotY、rotZ 各自的转动平面：角度增加是从 u 转向 v */
     turn: z.tuple([z.strictObject({ u: ScreenPoint, v: ScreenPoint }), z.strictObject({ u: ScreenPoint, v: ScreenPoint }), z.strictObject({ u: ScreenPoint, v: ScreenPoint })]),
+    /** 末端现在在哪里，用模型图层父级的坐标；没有上级骨骼或没有形状时不给 */
+    tip: z.tuple([z.number(), z.number(), z.number()]).optional(),
     /** 正在够目标时：改哪个图层，目标点在哪里，goalX、goalY、goalZ 每加 1 走多少，pole 的转动平面 */
     goal: z.strictObject({ layer: PaintLayerId, at: ScreenPoint.nullable(), move: z.tuple([ScreenPoint, ScreenPoint, ScreenPoint]), turn: z.strictObject({ u: ScreenPoint, v: ScreenPoint }) }).optional(),
   })).max(4096),

@@ -109,6 +109,10 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     return tip;
   };
   const rootless = new Set<string>();
+  /** 自己定了末端的骨骼 */
+  const given = new Map<number, THREE.Vector3>();
+  // 编辑器打开“够到目标”时，目标点先放在这里（rig.ts）
+  data.bones.forEach((b, i) => (bones[i]!.userData.tip = () => (b.parent < 0 ? null : (given.get(i) ?? tipOf(i)))));
   const reach = (name: string, goal: ModelBoneGoal) => {
     const weight = goalWeight(goal.weight);
     const point = goalPoint(goal.point);
@@ -116,8 +120,9 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     const i = data.bones.findIndex((b) => b.name === name);
     const parent = i < 0 ? -1 : data.bones[i]!.parent;
     // 自定的末端按 object 的方向给，绕竖轴差半圈
-    const given = goalPoint(goal.tip);
-    const tip = given ? new THREE.Vector3(-given.x, given.y, -given.z) : i < 0 ? null : tipOf(i);
+    const own = goalPoint(goal.tip);
+    if (own && i >= 0) given.set(i, own.set(-own.x, own.y, -own.z));
+    const tip = i < 0 ? null : (given.get(i) ?? tipOf(i));
     if (parent < 0 || !tip) {
       if (!rootless.has(name)) warn(`model ${id}: ${JSON.stringify(name)} cannot reach for a goal; it needs a parent bone and a shape`);
       rootless.add(name);
@@ -172,6 +177,7 @@ export async function createModelHandle(resources: EngineResources, id: string, 
       g.visible = s[0] !== 0 && s[1] !== 0 && s[2] !== 0;
       g.scale.set(s[0]!, s[1]!, s[2]!);
     });
+    given.clear();
     for (const g of bones) g.userData.reach = false;
     for (const [bone, goal] of Object.entries(play.reach ?? {})) reach(bone, goal);
   };
