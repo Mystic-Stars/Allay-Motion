@@ -285,7 +285,7 @@ function LibraryCardBody({ item, selected, tabbable, duration, setButton, onActi
         >
           {t('gallery.exportPackage')}
         </ContextMenuItem>
-        <ContextMenuItem className="text-danger" onClick={() => void removeTemplate(e.id, e.version, i18n.language)}>
+        <ContextMenuItem className="text-danger" onClick={() => void removeTemplate(e.id, e.version, i18n.language).catch(() => notify('error', t('gallery.removeFailed')))}>
           {t('gallery.remove')}
         </ContextMenuItem>
       </ContextMenuContent>

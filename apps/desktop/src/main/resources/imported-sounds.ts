@@ -9,6 +9,7 @@ import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/
 import { basename, extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { replaceByRename } from '../atomic-write';
 
 export const IMPORTED_LAYER_ID = 'imported';
 export const IMPORTED_NAMESPACE = 'allay_user';
@@ -50,7 +51,7 @@ export async function readImportedNames(root: string): Promise<Record<string, st
 async function writeAtomic(file: string, text: string): Promise<void> {
   const tmp = `${file}.${randomUUID()}.part`;
   await writeFile(tmp, text, 'utf8');
-  await rename(tmp, file);
+  await replaceByRename(tmp, file);
 }
 
 async function writeIndex(root: string, names: Record<string, string>, exts: Record<string, string>): Promise<void> {
