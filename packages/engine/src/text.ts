@@ -954,7 +954,7 @@ function strokedBitmapText(laid: LaidText, runs: readonly Run[], st: ResolvedSty
   const gw = stroked.W * upp;
   const gh = stroked.H * upp;
   const x0 = align === 'left' ? 0 : align === 'center' ? -w / 2 : -w;
-  if (depth !== null) return solidTextObject(stroked.data, stroked.W, stroked.H, [{ x0: 0, y0: 0, x1: stroked.W, y1: stroked.H, at: (x, y) => [x0 - padU + x * upp, h / 2 + padU - y * upp] }], depth * size, w, h, owned);
+  if (depth !== null) return solidTextObject(stroked.data, stroked.W, stroked.H, [{ x0: 0, y0: 0, x1: stroked.W, y1: stroked.H, at: (x, y) => [x0 - padU + x * upp, h / 2 + padU - y * upp] }], depth * size, w, h, owned, true);
   const tex = makeDataTexture(stroked.W, stroked.H, stroked.data);
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;

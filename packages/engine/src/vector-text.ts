@@ -234,7 +234,7 @@ export function createVectorText(opts: TextOptions, css: string /* CSS 的 font-
   const gh = (H / k) * size;
   const x0 = align === 'left' ? 0 : align === 'center' ? -w / 2 : -w;
   const pixels = stroked ? stroked.data : p.data;
-  if (depth !== null) return solidTextObject(pixels, W, H, [{ x0: 0, y0: 0, x1: W, y1: H, at: (x, y) => [x0 + (x / k - pad) * size, h / 2 - (y / k - pad) * size] }], depth * size, w, h, owned);
+  if (depth !== null) return solidTextObject(pixels, W, H, [{ x0: 0, y0: 0, x1: W, y1: H, at: (x, y) => [x0 + (x / k - pad) * size, h / 2 - (y / k - pad) * size] }], depth * size, w, h, owned, true);
   const tex = makeDataTexture(W, H, pixels);
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
