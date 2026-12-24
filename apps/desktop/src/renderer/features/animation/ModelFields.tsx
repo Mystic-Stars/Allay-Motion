@@ -130,6 +130,9 @@ function BoneRow({ layer }: { layer: Props['layer'] }) {
   const bones = useModelBones(layer.model);
   if (bones.length === 0) return null;
   return (
+    <><Button size="sm" variant="secondary" className="w-full" disabled={layer.locked === true} data-testid="anim-pose-model" onClick={() => trigger('animPoseModel', { layer: layer.id })}>
+      {t('anim.commands.poseModel')}
+    </Button>
     <Row label={t('anim.model.bones')}>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size="sm" variant="secondary" className="w-full" data-testid="anim-model-bones" />}>{t('anim.commands.addBone')}</DropdownMenuTrigger>
@@ -141,7 +144,7 @@ function BoneRow({ layer }: { layer: Props['layer'] }) {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-    </Row>
+    </Row></>
   );
 }
 

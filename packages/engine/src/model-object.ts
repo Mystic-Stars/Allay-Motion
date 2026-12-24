@@ -9,6 +9,7 @@ import { facesGeometry, gather, modelTextureId } from './model-geometry';
 import { markPaintable } from './paint';
 import { createEntityMaterial } from './player-model';
 import { makeDataTexture, type EngineResources, type Warn } from './resources';
+import { markBone } from './rig';
 import { markLayer } from './shaders/scene';
 import { goalPoint, goalWeight, intoParentOf, solveTwoBone } from './two-bone';
 
@@ -51,6 +52,7 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     const g = new THREE.Group();
     g.name = b.name;
     g.rotation.order = 'ZYX';
+    markBone(g);
     return g;
   });
   data.bones.forEach((b, i) => (b.parent >= 0 ? bones[b.parent]! : root).add(bones[i]!));
