@@ -1,7 +1,8 @@
 // 图层的文档操作（docs/animation-editor.md 4.3）：层级、成组、复制、排序、可见区间、隐藏 / 独显 / 锁定。
 // 纯函数，界面和类型化命令共用。doc.layers 的顺序就是画的顺序（后面的画在前面）；层级只由 parent 表示。
 import { cloneJson } from './share';
-import { ANIM_PROPS, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
+import { LIMB_NAMES } from './roles';
+import { ANIM_PROPS, limbAims, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
 
 export interface TreeEntry {
   layer: Layer;
@@ -61,6 +62,7 @@ export function uniqueLayerId(doc: Pick<AnimationDoc, 'layers'>, prefix: string,
 /** 复制或拆分时，副本之间的链接跟随新 id，外部来源不变。 */
 export function remapLinks(layer: Layer, ids: ReadonlyMap<string, string>): void {
   for (const link of Object.values(layer.links ?? {})) if (link) link.source = ids.get(link.source) ?? link.source;
+  for (const { aim } of limbAims(layer)) if (aim.target) aim.target = ids.get(aim.target) ?? aim.target;
   if (layer.type !== 'group') return;
   // 场景的对焦目标、镜头跟踪目标也跟着换成副本里的
   for (const aim of [layer.look?.focus, layer.camera?.motion]) if (aim?.target) aim.target = ids.get(aim.target) ?? aim.target;
@@ -157,6 +159,12 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
   if (lens?.motion?.target === id) delete lens.motion.target;
   for (const l of next.layers) if (l.type === 'group') for (const aim of [l.look?.focus, l.camera?.motion]) if (aim?.target === id) delete aim.target;
   for (const l of next.layers) {
+    // 目标没了：那只手脚回到原来的姿势，不留在一个没有意义的点上
+    if ((l.type === 'player' || l.type === 'entity') && l.ik) {
+      for (const limb of LIMB_NAMES) if (l.ik[limb]?.target === id) delete l.ik[limb];
+      if (Object.keys(l.ik).length === 0) delete l.ik;
+    }
+    if (l.type === 'bone' && l.ik?.target === id) delete l.ik;
     if (l.matte?.source === id) delete l.matte;
     if (l.links) {
       for (const prop of ANIM_PROPS) if (gone.has(l.links[prop]?.source ?? '')) delete l.links[prop];
