@@ -117,7 +117,8 @@ export function isTraced(mesh: THREE.Mesh): boolean {
 const reads = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined, i: number, k: number): number => (a ? a.getComponent(i, k) : 0);
 
 /** 环境：天空（线性，第一行朝下）的颜色按环境光的多少缩放，再画上一个有大小的太阳 */
-function environment(sky: Float32Array | null, light: LightState, sun: number): THREE.DataTexture {
+export function environment(sky: Float32Array | null, light: LightState): THREE.DataTexture {
+  const sun = sunOf(light);
   const { width: W, height: H } = SKY_SIZE;
   const env = new Float32Array(W * H * 4);
   const ambient = light.ambient.toArray();
@@ -193,10 +194,10 @@ export function aroundLamps(pos: Float32Array, light: LightState): { solid: Uint
 }
 
 /**
- * source 里登记过的东西 → 路径追踪的场景。sky 是 SKY_SIZE 大小的天空（没有太阳盘和雾），没开天空时为 null。
+ * source 里登记过的东西 → 路径追踪的场景。env 是 environment() 的结果，归调用方释放。
  * width、height 是要画的尺寸，unit 是一个设计单位几个像素
  */
-export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCamera, light: LightState, look: LookState | null, sky: Float32Array | null, width: number, height: number, unit: number): TraceScene {
+export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCamera, light: LightState, look: LookState | null, env: THREE.DataTexture, width: number, height: number, unit: number): TraceScene {
   const scene = new THREE.Scene();
   const bases = new Map<THREE.Texture, Pixels | null>();
   const pixels = (t: THREE.Texture) => {
@@ -342,9 +343,12 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
             color: new THREE.Color(tint[0]!, tint[1]!, tint[2]!),
             map,
             vertexColors: true,
-            roughness: shiny ? 0.38 : 0.85,
-            metalness: shiny ? 0.55 : 0,
-            specularIntensity: shiny ? 1 : 0.5,
+            roughness: shiny ? 0.5 : 0.85,
+            metalness: shiny ? 0.35 : 0,
+            // 反光带贴图的颜色，暗的地方几乎不反，同实时的 litGloss；不带颜色的话下界合金会发白。
+            // 不反光的东西一点也不留：太阳很低时，掠射的反光会把草地的绿色盖成太阳的颜色
+            specularIntensity: shiny ? 0.5 : 0,
+            specularColorMap: shiny ? map : null,
             side: THREE.DoubleSide,
             // 阈值跟着不透明度缩：淡出时镂空的边不变
             alphaTest: translucent ? 0 : (u ? 0.1 : material.alphaTest) * opacity,
@@ -411,7 +415,7 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
   }
 
   const sun = sunOf(light);
-  scene.environment = environment(sky, light, sun);
+  scene.environment = env;
   for (let i = 0; i < light.dirCount; i++) {
     if (i === sun) continue;
     const l = new THREE.DirectionalLight(new THREE.Color(...light.dirColor[i]!.toArray()), Math.PI);
@@ -486,5 +490,4 @@ export function disposeTraceScene({ scene }: TraceScene): void {
     m.emissiveMap?.dispose();
     m.dispose();
   });
-  scene.environment?.dispose();
 }

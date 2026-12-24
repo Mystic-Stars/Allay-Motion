@@ -10,6 +10,7 @@ import { useTemplateStore } from '../../stores/templateStore';
 import { useUiStore } from '../../stores/uiStore';
 import { DEFAULT_TEMPLATE_ID, readTemplate, type TemplateSource } from '../../templates/catalog';
 import { confirmDropPaint } from '../animation/paintSession';
+import { leaveModelTool } from '../models/modelTool';
 import { sourceFromDoc } from '../animation/source';
 import { keepModels } from '../models/clientModels';
 import { previewEngine } from '../preview/previewEngine';
@@ -53,7 +54,7 @@ export function projectData(s = useProjectStore.getState()): ProjectData | null 
  */
 export async function confirmDiscard(): Promise<boolean> {
   // 没画完的先问：下面选了保存也只存动画，不含画到一半的东西
-  if (!(await confirmDropPaint())) return false;
+  if (!(await confirmDropPaint()) || !(await leaveModelTool())) return false;
   const s = useProjectStore.getState();
   if (!hasUnsavedWork(s)) return true;
   // 要丢的是换模板时替换掉的那份：保存只会存下眼前这份，所以不给“保存”，告诉用户怎么找回

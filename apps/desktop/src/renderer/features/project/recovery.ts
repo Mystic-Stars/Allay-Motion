@@ -3,6 +3,7 @@
 import { hasOwnWork, useProjectStore } from '../../stores/projectStore';
 import { useExportTasks } from '../export/exportTasks';
 import { hasUnsavedPaint, usePaintSession } from '../animation/paintSession';
+import { modelToolOpen, useModelTool } from '../models/modelTool';
 import { hasUnsavedStructure, useStructureEditor } from '../structure-editor/store';
 import { projectData } from './actions';
 import { hasUnsavedWork } from './unsaved';
@@ -44,7 +45,7 @@ function schedule(): void {
 export function startRecovery(): () => void {
   let reported = false;
   const report = () => {
-    const unsaved = hasUnsavedWork(useProjectStore.getState()) || hasUnsavedStructure() || hasUnsavedPaint() || useExportTasks.getState().activeId !== null;
+    const unsaved = hasUnsavedWork(useProjectStore.getState()) || hasUnsavedStructure() || hasUnsavedPaint() || modelToolOpen() || useExportTasks.getState().activeId !== null;
     if (unsaved === reported) return;
     reported = unsaved;
     void window.allay.window.setUnsaved(unsaved).catch((error: unknown) => console.warn('[recovery] report failed', error));
@@ -60,6 +61,7 @@ export function startRecovery(): () => void {
     }),
     useStructureEditor.subscribe(report),
     usePaintSession.subscribe(report),
+    useModelTool.subscribe(report),
     useExportTasks.subscribe(report),
   ];
   report();

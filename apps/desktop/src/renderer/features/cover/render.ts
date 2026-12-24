@@ -4,11 +4,11 @@
 import { frameCount } from '@allay/engine/frames';
 import type { ParamValues } from '@allay/template-sdk';
 import { COVER_MAX_EDGE, type CoverFormat } from '../../../shared/cover';
-import { EngineHost, type TracedPixels } from '../../engine-host/EngineHost';
+import { EngineHost } from '../../engine-host/EngineHost';
+import { denoiserWeights, TracedRenderError } from '../../engine-host/path-trace';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { TemplateSource } from '../../templates/catalog';
 import type { TraceProgress } from '@allay/engine';
-import weightsUrl from '@allay/engine/assets/oidn/rt_hdr_alb_nrm.tza?url';
 import { encodePng } from './png';
 
 export interface CoverRenderRequest {
@@ -26,24 +26,6 @@ export interface CoverRenderRequest {
   traced?: { samples: number; onProgress: TraceProgress };
   /** 取消：Worker 连同显卡上的东西一起结束，renderCover 以 AbortError 失败 */
   signal?: AbortSignal;
-}
-
-/** 高质量渲染画不了。reason 决定给用户看哪句话 */
-export class CoverTraceError extends Error {
-  constructor(
-    readonly reason: Extract<TracedPixels, { ok: false }>['reason'],
-    message: string,
-  ) {
-    super(message);
-    this.name = 'CoverTraceError';
-  }
-}
-
-/** 降噪网络的权重，随应用打包 */
-async function denoiserWeights(): Promise<ArrayBuffer> {
-  const response = await fetch(weightsUrl);
-  if (!response.ok) throw new Error(`denoiser weights: ${response.status}`);
-  return response.arrayBuffer();
 }
 
 export interface CoverPixels {
@@ -71,7 +53,7 @@ export async function renderCover(req: CoverRenderRequest): Promise<CoverPixels>
     const opaque = req.background ? { key: req.background } : undefined;
     if (req.traced) {
       const r = await host.renderTraced(index, req.traced.samples, await denoiserWeights(), opaque, req.traced.onProgress);
-      if (!r.ok) throw new CoverTraceError(r.reason, r.message);
+      if (!r.ok) throw new TracedRenderError(r.reason, r.message);
       return { width: req.width, height: req.height, pixels: r.pixels };
     }
     const pixels = await host.renderFrame(index, COVER_QUALITY, opaque);

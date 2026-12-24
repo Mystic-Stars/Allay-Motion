@@ -801,8 +801,11 @@ export interface CompositionLook {
   focus?: { distance: number; aperture: number };
   /** 泛光：比 threshold（缺省 1）亮的地方向四周漫开。strength 0–8，radius 0–1（缺省 0.6） */
   bloom?: { strength: number; threshold?: number; radius?: number };
-  /** 空中的微粒：镜头周围边长 spread 的范围里 count 个（最多 600），按 drift（每秒的位移）飘 */
-  motes?: { brightness: number; count?: number; size?: number; spread?: number; color?: number; drift?: readonly [number, number, number]; seed?: number };
+  /**
+   * 空中的微粒：镜头周围边长 spread 的范围里 count 个（最多 20000），按 drift（每秒的位移）飘。
+   * shape 是圆点（缺省）或方块；stretch 沿运动方向拖长，长度是这么多秒里飘过的路（0–2，缺省 0）；离镜头比 near 近的逐渐淡掉（缺省 0，不淡）
+   */
+  motes?: { brightness: number; count?: number; size?: number; spread?: number; color?: number; drift?: readonly [number, number, number]; seed?: number; shape?: 'round' | 'square'; stretch?: number; near?: number };
   /** 环境光遮蔽：缝隙、墙角、脚下压暗。strength 0–4，radius 是多远以内的东西算挡住（设计单位，缺省 60） */
   occlusion?: { strength: number; radius?: number };
   /** 边缘亮边：朝太阳的棱角和轮廓被照亮一条。strength 0–8，width 是宽度（设计单位，缺省 3）。要有平行光 */
