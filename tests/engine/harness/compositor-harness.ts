@@ -101,6 +101,8 @@ export const compositorHarness = {
           frames.push({ index, hash: '', pixels: [], error: (error as Error).message });
         }
       }
+      // 用到才装的图层，装不上的警告在画到时才有
+      if (!host.dead) warnings.push(...(await host.warnings()));
       return { phase: 'ok' as const, diagnostic: null, name: '', message: '', frames, warnings, earlier, dead: host.dead };
     } finally {
       host.dispose();

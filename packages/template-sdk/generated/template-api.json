@@ -2927,7 +2927,7 @@
           "kind": "method",
           "optional": true,
           "signature": "pending?(): Promise<void> | null;",
-          "doc": "用到才装的内容（可选，docs/02-engine.md 2.13）。引擎在每次 update(t) 之后调用：这个时刻要画的都装好了就返回 null；\n还有没装好的，返回一个装好时兑现的 Promise，引擎等它、把同一时刻的 update 重来一遍，再画。装不上时让它拒绝，这一帧就报错。\n装没装好不能影响同一时刻的画面"
+          "doc": "用到才装的内容（可选，docs/02-engine.md 2.14）。引擎在每次 update(t) 之后调用：这个时刻要画的都装好了就返回 null；\n还有没装好的，返回一个装好时兑现的 Promise，引擎等它、把同一时刻的 update 重来一遍，再画。装不上时让它拒绝，这一帧就报错。\n装没装好不能影响同一时刻的画面"
         },
         {
           "name": "content",
