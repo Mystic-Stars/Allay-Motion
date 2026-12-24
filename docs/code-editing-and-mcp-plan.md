@@ -228,7 +228,7 @@ export interface EditorHost {
 - 20 秒没画完就先答复 `{"rendering": {"stage", "progress"}}`，客户端用**同样的参数**再调用，接着等同一次渲染，直到拿到图片。参数或动画变了就停掉原来的，重新画。
 - 停下的情况：调用 `cancel_render`；60 秒没人再来问；断开、撤销授权、换工程；用户开始导出（返回 `busy`）；合计超过 300 秒（返回 `timeout`）。
 - 画不了时返回 `unsupported`，`issues` 里写原因：开着光影包、没有带灯光的三维场景、不是透视镜头、显卡不支持、显存不够、显卡失去响应。不退回实时画面。
-- 在单独的 Worker 里画，工程和应用里的预览画面不变；显卡是共用的，慢的显卡上预览播放会变慢。
+- 在单独的 Worker 里画，工程和应用里的预览画面不变；显卡是共用的，但 GTX 1050 Ti 上播放一个小场景时没有变慢（渲染前后都在每秒 150 帧以上）；很重的场景没有量过。
 
 典型顺序：`get_animation_format` → `create_animation`（或 `get_animation`）→ `list_assets` → `edit_layers` → `render_frames` → 再改 → `save_animation`。写入的例子：
 
