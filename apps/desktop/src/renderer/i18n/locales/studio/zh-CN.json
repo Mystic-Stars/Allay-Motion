@@ -923,6 +923,48 @@
       "removePoint": "删点",
       "hint": "选中点后可删除该点或在它后面加点。双击切换角点和平滑点。按住 Alt 拖点可拉出手柄，拖手柄可单独调整一侧。开放形状需打开描边。"
     },
+    "modelTool": {
+      "title": "建模组件",
+      "intro": "可以在应用里用 {{name}} 改模型：骨骼、网格、动作和贴图都能改。它是单独的组件，要先下载。",
+      "edit": "用 {{name}} 编辑",
+      "source": "来源",
+      "size": "大小",
+      "license": "许可",
+      "licenseNote": "单独的组件，不随本应用分发",
+      "notice": "原作者 {{publisher}}（{{homepage}}）。这是为了内嵌做过改动的版本，不是官方发布，改动说明和源码在同一处。",
+      "isolated": "它运行在隔离的视图里，不能联网，只读得到你在里面自己选的文件，也不能存文件，所以没有插件商店、在线功能和导出。",
+      "download": "下载",
+      "cancel": "取消下载",
+      "progress": "正在下载：{{received}} / {{total}}",
+      "downloaded": "已下载",
+      "notDownloaded": "还没有下载",
+      "remove": "删除",
+      "removeTitle": "删除下载的 {{name}}？",
+      "removeBody": "它自己的设置会一起删除。动画里的模型不受影响。",
+      "open": "打开编辑",
+      "loading": "正在打开 {{name}}…",
+      "done": "完成",
+      "cancelEdit": "取消",
+      "editing": "正在用 {{name}} 编辑",
+      "leaveTitle": "丢掉在 {{name}} 里的改动？",
+      "leaveBody": "还没有点“完成”，改动不会留下。",
+      "leaveConfirm": "丢掉改动",
+      "kept": "这个图层已经不在了，或换了别的模型。改好的内容存进了模型库。",
+      "failed": "没有存成：{{reason}}",
+      "noAnswer": "{{name}} 没有交回模型，再点一次“完成”试试",
+      "crashed": "{{name}} 意外退出，这次的改动没有留下。动画里仍是原来的模型。",
+      "errors": {
+        "network": "下载没有完成，检查网络后再试一次。",
+        "checksum": "文件的校验值不对，已经删掉。请重新下载。",
+        "disk": "写不进磁盘。看看空间和权限。"
+      },
+      "openErrors": {
+        "not-downloaded": "先下载 {{name}}",
+        "missing-model": "这台电脑上没有这个模型",
+        "checksum": "{{name}} 的文件校验值不对，已经删掉。请重新下载。",
+        "failed": "{{name}} 没能打开这个模型"
+      }
+    },
     "model": {
       "none": "未选择",
       "missing": "这台电脑上没有这个模型",
@@ -1059,7 +1101,16 @@
         "size": "大小",
         "spread": "范围",
         "color": "颜色",
-        "drift": "飘动",
+        "shape": "形状",
+        "shapes": {
+          "round": "圆点",
+          "square": "方块"
+        },
+        "driftX": "横向速度",
+        "driftY": "纵向速度",
+        "driftZ": "前后速度",
+        "stretch": "拖长（秒）",
+        "nearFade": "近处淡出",
         "tone": "压住高光",
         "cloudStyles": {
           "soft": "薄云",
