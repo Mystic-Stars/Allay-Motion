@@ -1798,8 +1798,8 @@
     "all": "全部方块",
     "total": "共 {{kinds}} 种，{{blocks}} 个方块",
     "more": "还有 {{count}} 项",
-    "unsupported": "{{kinds}} 种方块画不出来，共 {{blocks}} 个",
-    "unsupportedHint": "现在的素材里没有它们的模型。导入后会显示成占位方块。",
+    "unsupported": "{{kinds}} 种方块画不全，共 {{blocks}} 个",
+    "unsupportedHint": "缺素材的，把提供它的模组 jar 当资源包加进来就能画，导入以后再加也行。形状由代码生成的画不全。",
     "bad": "{{chunks}} 个区块读不出来，会留空",
     "badChunk": "区块 {{cx}}, {{cz}}（从 X {{x}}、Z {{z}} 起）：{{reason}}",
     "badReason": {
