@@ -11,9 +11,11 @@ import { shaderFixture } from '../fixtures/shader-pack';
 import { makeCatalogGame, solidPng } from '../unit/helpers/resource-fixtures';
 import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
 
+// 经 SSH 登录的会话里 Chromium 会关掉 WebGPU，要这几个开关（同 cover.spec.ts）
+const WEBGPU_ARGS = process.env.ALLAY_ENGINE_WEBGPU === 'headless' ? ['--disable-gpu-compositing', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [];
 const TOOLS = [
   'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
-  'list_assets', 'render_frames', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
+  'list_assets', 'render_frames', 'cancel_render', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
 const POSE = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 40 };
@@ -70,7 +72,7 @@ async function mockClient(app: ElectronApplication, id: string, templateDev = fa
     };
     const write = async (name: string, args: object) => z.object({ revision: z.number(), ids: z.array(z.string()).optional() }).parse(await call(name, args));
     const frames = async (args: object) => (await content('render_frames', args)).content.flatMap((c) => (c.type === 'image' ? [c] : []));
-    return { closed, call, write, frames };
+    return { closed, call, content, write, frames };
   } catch (error) {
     child.kill();
     throw error;
@@ -168,13 +170,13 @@ test('T-DEV-4 本地服务的双语设置、确认、模拟连接、重连和停
 });
 
 test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧、再改、保存、导出和撤权', async () => {
-  test.setTimeout(240_000);
+  test.setTimeout(400_000);
   const dir = makeUserDataDir();
   const out = join(dir, 'exports');
   mkdirSync(out);
   const { page, app } = await launchApp(dir, {
     ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates'), ALLAY_E2E_EXPORT_TARGET: out, ALLAY_E2E_PROJECT_PATH: join(dir, 'mcp.allay'), ALLAY_FFMPEG: requirePinnedFfmpeg(),
-  });
+  }, { args: WEBGPU_ARGS });
   try {
     const entries = await page.evaluate(() => window.allay.host.services());
     if (!entries.length) {
@@ -201,7 +203,7 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
     await act('start');
     await act('copy');
     const first = await mockClient(app, id);
-    const { call, write, frames } = first;
+    const { call, content, write, frames } = first;
     const chip = page.getByTestId(`status-service-${id}`);
     await act('grant');
     expect(await call('create_animation', { duration: 1 })).toBe('inactive');
@@ -302,7 +304,31 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
     expect(await columns({ from: 'top' })).toEqual({ across: 1, down: 2, edge: false });
     expect(await columns({ from: 'left', target: 'far', zoom: 0.5 })).toMatchObject({ down: 1 });
     expect(await call('render_frames', { times: [0], view: { from: 'top', target: 'title' } })).toBe('invalid');
+
+    // 高质量渲染：没画完时给进度，接着问直到拿到画面；和实时的轮廓一样、像素不同；可以换角度；能取消；工程和预览不变
+    const time = await page.evaluate(() => window.__allayTest!.transport().time);
+    const Rendering = z.object({ rendering: z.object({ stage: z.enum(['prepare', 'trace', 'denoise']), progress: z.number().min(0).max(1) }), hint: z.string() });
+    const high = async (args: object) => {
+      for (let i = 0; i < 9; i++) {
+        const { isError, content: [info, image] } = await content('render_frames', { times: [1], maxEdge: 320, quality: 'high', ...args });
+        if (isError) throw new Error(info?.type === 'text' ? info.text : 'failed');
+        if (image?.type === 'image') return image;
+        Rendering.parse(info?.type === 'text' ? JSON.parse(info.text) : null);
+      }
+      throw new Error('high quality render did not finish');
+    };
+    for (const view of [undefined, { from: 'right' }]) {
+      const [real] = await frames({ times: [1], maxEdge: 320, view });
+      const traced = await high({ view });
+      const [a, b] = await coverage([real!, traced]);
+      expect(traced.data).not.toBe(real!.data);
+      expect(b).toMatchObject({ width: a!.width, height: a!.height });
+      expect(Math.abs(b!.count - a!.count)).toBeLessThan(a!.count * 0.03);
+    }
+    expect(await call('cancel_render')).toBe('unavailable');
+    expect(await call('render_frames', { times: [0, 0.5, 1], quality: 'high' })).toBe('invalid');
     expect(await call('get_animation')).toEqual(before);
+    expect(await page.evaluate(() => window.__allayTest!.transport())).toMatchObject({ time });
     expect(await call('create_animation', { duration: 1 })).toBe('unsaved');
     expect(await call('save_animation')).toEqual({ saved: true, unsaved: false });
     expect(existsSync(join(dir, 'mcp.allay'))).toBe(true);

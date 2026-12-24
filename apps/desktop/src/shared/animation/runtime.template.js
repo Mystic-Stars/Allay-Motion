@@ -75,8 +75,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -135,6 +135,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const euler = new THREE.Euler();
   const quaternion = new THREE.Quaternion();
   const scaleV = new THREE.Vector3();
+  /** 三个方向的缩放：scale、各方向的倍数，和体积不变的挤压拉伸（同 stage-geometry.ts 的 stretchOf） */
+  function stretched(v, out) {
+    const s = v('scale');
+    const k = Math.min(100, Math.max(0.01, v('stretch')));
+    const w = 1 / Math.sqrt(k);
+    return out.set(s * v('scaleX') * w, s * v('scaleY') * k, s * v('scaleZ') * w);
+  }
   /** 交给图层对象的矩阵：世界变换 × 图层自己的大小（大小不传给子图层） */
   const matrix = new THREE.Matrix4();
   const unitM = new THREE.Matrix4();
@@ -899,14 +906,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const time = at === undefined ? b.time : at;
         if (b.def.hidden === true || time < b.from - e || time >= b.to - e) continue;
         const v = (p) => (at === undefined ? sample(b.tracks[p], time) : linkAt(b, p, at));
-        const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 });
+        const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] });
         p.position[0] += v('x');
         p.position[1] += v('y');
         p.position[2] += v('z');
         p.rotation[0] += v('rotX');
         p.rotation[1] += v('rotY');
         p.rotation[2] += v('rotZ');
-        p.scale *= v('scale');
+        stretched(v, scaleV);
+        p.scale[0] *= scaleV.x;
+        p.scale[1] *= scaleV.y;
+        p.scale[2] *= scaleV.z;
       }
       return out;
     }
@@ -1938,6 +1948,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return ctx.text.create({ ...textOptions(def, char === undefined ? def.text : char), shadow: false, depth: def.depth === undefined ? 1 : def.depth, ...(char === undefined ? { align: def.align } : {}) });
   }
 
+  /** 一个变换平均放大几倍：三个方向一样时就是那个倍数 */
+  function meanScale(M) {
+    const e = M.elements;
+    const [x, y, z] = [0, 4, 8].map((i) => Math.hypot(e[i], e[i + 1], e[i + 2]));
+    return Math.abs(y - x) <= x * 1e-9 && Math.abs(z - x) <= x * 1e-9 ? x : Math.sqrt((x * x + y * y + z * z) / 3);
+  }
+
   /** 方块、物品、文字、模型：碎开以前照常画，碎开以后换成碎块。model 是模型图层已经放好的那一份 */
   async function shatterDraw(def, index, destination, stage, tracks, model) {
     const sh = def.shatter;
@@ -1993,7 +2010,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const turn = new THREE.Quaternion();
       const s = new THREE.Vector3();
       M.decompose(new THREE.Vector3(), turn, s);
-      const k = Math.abs(s.x);
+      // 分轴缩放、镜像、斜切（父级拉伸了、自己又转着）：每块各记一份形变，碎开那一刻才和原来严丝合缝；等比时只有一个倍数
+      const linear = new THREE.Matrix4().makeRotationFromQuaternion(q.copy(turn.normalize()).invert()).multiply(new THREE.Matrix4().copy(M).setPosition(0, 0, 0));
+      const x = Math.abs(s.x);
+      const even = linear.elements.every((n, i) => Math.abs(n - (i === 15 ? 1 : i % 5 === 0 ? x : 0)) <= (i === 15 ? 0 : x * 1e-9));
+      const k = even ? x : meanScale(M);
+      if (M.determinant() < 0) for (const part of cut.parts) part.mesh.geometry.setIndex(Array.from({ length: part.owner.length }, (_, i) => (i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1)));
+      const shapes = even ? null : cut.pieces.map((piece) => {
+        const own = new THREE.Matrix4().makeRotationFromQuaternion(piece.turn || new THREE.Quaternion());
+        const shape = own.clone().invert().multiply(linear).multiply(own);
+        return { shape, normal: new THREE.Matrix4().copy(shape).invert().transpose() };
+      });
       const origin = cut.center.clone().applyMatrix4(M);
       const rng = ctx.random(`shatter:${def.id}:${sh.seed}`);
       const up = new THREE.Vector3();
@@ -2002,7 +2029,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         // 薄片停下时躺平；场景外的只在画面里转，立着停
         return thin < 0 ? true : flat ? Math.abs(o.x) + Math.abs(o.y) < 1e-6 : Math.abs(up.getComponent(thin)) > 0.5;
       }));
-      const moves = cut.pieces.map((piece) => {
+      const moves = cut.pieces.map((piece, i) => {
         const start = piece.center.clone();
         if (piece.turn) start.applyQuaternion(piece.turn);
         start.applyMatrix4(M);
@@ -2012,15 +2039,23 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (flat || axis.lengthSq() < 1e-6) axis.set(0, 0, 1);
         const half = (o) => {
           up.set(0, 1, 0).applyQuaternion(new THREE.Quaternion().copy(o).invert());
+          if (shapes) {
+            const e = shapes[i].shape.elements;
+            const reach = (c) => Math.abs(up.x * e[c * 4] + up.y * e[c * 4 + 1] + up.z * e[c * 4 + 2]) * piece.half.getComponent(c);
+            return Math.max(reach(0) + reach(1) + reach(2), cut.radius * k * 0.004);
+          }
           return Math.max((Math.abs(up.x) * piece.half.x + Math.abs(up.y) * piece.half.y + Math.abs(up.z) * piece.half.z) * k, cut.radius * k * 0.004);
         };
         return flight(sh, start, v.clone(), piece.turn ? turn.clone().multiply(piece.turn) : turn, { axis: axis.normalize(), speed }, half, uprights[piece.thin + 1]);
       });
-      return { k, moves };
+      return { k, moves, shapes };
     };
     const posed = new THREE.Matrix4();
     const size3 = new THREE.Vector3();
+    const spun = new THREE.Matrix4();
     let matrices = [];
+    /** 有形变的块：法线怎么转 */
+    const turned = [];
     /** 模型要等骨骼图层都接上，先摆成碎开那一刻的姿势再切；别的现在就切 */
     const ready = () => {
       if (model) model.poseAt(begin);
@@ -2033,10 +2068,16 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (!model) ready();
     const pose = (s) => {
       plan ||= planned();
-      const k = plan.k * shatterScale(def, s);
+      const left = shatterScale(def, s);
+      const k = plan.k * left;
       plan.moves.forEach((move, i) => {
         move(s, at, q);
-        const e = posed.compose(at, q, size3.set(k, k, k)).elements;
+        const shape = plan.shapes && plan.shapes[i];
+        if (shape) {
+          posed.compose(at, q, size3.set(left, left, left)).multiply(shape.shape);
+          turned[i] = spun.makeRotationFromQuaternion(q).multiply(shape.normal).elements.slice();
+        } else posed.compose(at, q, size3.set(k, k, k));
+        const e = posed.elements;
         const c = cut.pieces[i].center;
         const o = matrices[i];
         for (let r = 0; r < 3; r++) {
@@ -2060,6 +2101,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
             const nx = normal.base[i * 3];
             const ny = normal.base[i * 3 + 1];
             const nz = normal.base[i * 3 + 2];
+            const e = turned[owner[i]];
+            if (e) {
+              v.set(e[0] * nx + e[4] * ny + e[8] * nz, e[1] * nx + e[5] * ny + e[9] * nz, e[2] * nx + e[6] * ny + e[10] * nz).normalize().toArray(normal.attr.array, i * 3);
+              continue;
+            }
             normal.attr.array[i * 3] = (o[0] * nx + o[1] * ny + o[2] * nz) / k;
             normal.attr.array[i * 3 + 1] = (o[4] * nx + o[5] * ny + o[6] * nz) / k;
             normal.attr.array[i * 3 + 2] = (o[8] * nx + o[9] * ny + o[10] * nz) / k;
@@ -2103,7 +2149,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const l = layers[index];
       const M = new THREE.Matrix4().multiplyMatrices(chainAt(l, begin, new THREE.Matrix4()), new THREE.Matrix4().makeScale(l.unit, l.unit, l.unit));
       const e = M.elements;
-      const k = Math.hypot(e[0], e[1], e[2]);
+      const k = meanScale(M);
       const tall = ((Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) / 2);
       const frozen = M.clone();
       M.multiply(local);
@@ -2160,6 +2206,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       });
       const draws = new Array(copies.length);
       const insts = [];
+      const FLIP_X = new THREE.Matrix4().makeScale(-1, 1, 1);
+      const unflipped = new THREE.Matrix4();
       for (const [id, members] of groups) {
         const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures })).instanced(members.length);
         const holder = new THREE.Object3D();
@@ -2174,9 +2222,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         members.forEach((copy, k) => {
           draws[copy] = {
             apply: (visible, opacity, m) => {
+              // 镜像放在外层：正反面按整组判断，写进实例里会画成里外翻转。同一层的各份正负相同
+              if (visible && !group.any) holder.scale.x = m.determinant() < 0 ? -1 : 1;
               group.any = group.any || visible;
               // 一份不可见时把它缩成一个点（实例没有单独的可见开关）
-              if (visible) inst.setMatrix(k, m);
+              if (visible) inst.setMatrix(k, holder.scale.x < 0 ? unflipped.copy(m).premultiply(FLIP_X) : m);
               else inst.setMatrix(k, zero);
               inst.setOpacity(k, visible ? opacity : 0);
             },
@@ -2689,7 +2739,6 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   let started = false;
   function localAt(l, tt, out) {
     const tr = l.tracks;
-    const s = sample(tr.scale, tt);
     let px = 0;
     let py = 0;
     let pa = 0;
@@ -2703,8 +2752,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     position.set(sample(tr.x, tt) + px, sample(tr.y, tt) + py, sample(tr.z, tt));
     euler.set(sample(tr.rotX, tt) * DEG, sample(tr.rotY, tt) * DEG, (sample(tr.rotZ, tt) + pa) * DEG, 'YXZ');
     quaternion.setFromEuler(euler);
-    scaleV.set(s, s, s);
-    return out.compose(position, quaternion, scaleV);
+    return out.compose(position, quaternion, stretched((p) => sample(tr[p], tt), scaleV));
   }
 
   for (const l of layers) if (l.ready) l.ready();

@@ -161,6 +161,28 @@ describe('T-ANIM-112 手脚够到目标', () => {
     }
   });
 
+  it('T-ANIM-152 分轴缩放、挤压拉伸过的角色：开、按住时手脚不跳，目标够得到，走路踩在拉伸后的地面上', async () => {
+    const shape = { scaleX: 1.5, scaleY: 0.8, scaleZ: 1.2, stretch: 1.3 };
+    const doc = make([player({ ...shape, rotY: 25, rotZ: 10, rightArmX: -60, rightElbow: 50, leftArmZ: -30, rightLegX: -20, rightKnee: 30 })]);
+    const plain = await play(doc);
+    for (const limb of Object.keys(PARTS) as Limb[]) {
+      expect(dist(limbAt(resolveDoc(doc).layers[0]!, limb, 0, ease), plain.at(0, limb)), limb).toBeLessThan(2);
+      const on = await play(ok(setLimb(doc, 'p', limb, { on: true }, 0, ease)));
+      expect(dist(on.at(0, limb), plain.at(0, limb)), limb).toBeLessThan(2);
+    }
+    const aimed = await play(make([player({ ...shape, rightHandGoalX: -60, rightHandGoalY: 50, rightHandGoalZ: 40 }, { ik: { rightHand: {} } })]));
+    expect(dist(aimed.at(0, 'rightHand'), [-60, 50, 40])).toBeLessThan(0.05);
+
+    const walk = await play(ok(plantFeet(make([player({ ...shape, z: { keys: [{ t: 0, v: 0 }, { t: 4, v: 500 }] } }, { action: 'walk', speed: 1.4 })]), 'p', {}, ease)));
+    const ground = -100 * shape.scaleY * shape.stretch;
+    for (const limb of ['rightFoot', 'leftFoot'] as const) {
+      const path = Array.from({ length: 121 }, (_, i) => walk.at(i / 30, limb));
+      const still = path.filter((p, i) => i > 0 && dist(p, path[i - 1]!) < 0.05);
+      expect(still.length / 120, limb).toBeGreaterThan(0.25);
+      for (const p of still) expect(Math.abs(p[1] - ground), limb).toBeLessThan(0.5);
+    }
+  });
+
   it('只踩一段：前后照原来的步态；不走、不动、链接着、锁定时给出原因', async () => {
     const walk = { z: { keys: [{ t: 0, v: 0 }, { t: 4, v: 400 }] } };
     const base = make([player(walk, { action: 'walk' })]);
