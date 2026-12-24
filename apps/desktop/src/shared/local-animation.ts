@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
 import { ModelSpecSchema } from './animation/model-spec';
-import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
+import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
 // 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
 // 外部不能指定工程、文件、路径、代码或导出任务编号；动画文档的内容由界面端按 AnimationDocSchema 完整校验。
@@ -31,6 +31,7 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('move'), id, index: z.int().min(0).max(MAX_LAYERS) }),
   z.strictObject({ op: z.literal('setKey'), id, prop, t: time, v: z.number(), ease: AnimEasingSchema.optional() }),
   z.strictObject({ op: z.literal('removeKey'), id, prop, t: time }),
+  z.strictObject({ op: z.literal('setLoop'), id, prop, before: z.enum(LOOP_MODES).nullable().optional(), after: z.enum(LOOP_MODES).nullable().optional() }),
 ]);
 export type LayerOperation = z.infer<typeof LayerOperation>;
 
