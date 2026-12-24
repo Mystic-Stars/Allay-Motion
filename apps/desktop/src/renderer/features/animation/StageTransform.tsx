@@ -70,6 +70,18 @@ function measure(kind: TransformKind): { targets: Target[]; error?: string } {
   return targets.length > 0 ? { targets } : { targets, error: 'anim.stage.nothing' };
 }
 
+/** 确定、取消的那一下按键松开后还会来 click 或 contextmenu：吃掉，免得点到指针下面的按钮、弹出菜单 */
+function swallowRelease(): void {
+  const o = { capture: true } as const;
+  const names = ['mousedown', 'mouseup', 'click', 'contextmenu'];
+  const eat = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  for (const n of names) window.addEventListener(n, eat, o);
+  window.addEventListener('pointerup', () => setTimeout(() => { for (const n of names) window.removeEventListener(n, eat, o); }, 50), { capture: true, once: true });
+}
+
 /** 一次变换：装上监听，直到确定或取消 */
 function Running({ active, host }: { active: ActiveTransform; host: React.RefObject<HTMLDivElement | null> }) {
   // 数值栏开着时只写数值，提示太长会压住它的标题
@@ -174,6 +186,7 @@ function Running({ active, host }: { active: ActiveTransform; host: React.RefObj
       if (active.drag) return;
       e.preventDefault();
       e.stopPropagation();
+      swallowRelease();
       stop(e.button === 0);
     };
     const onUp = (e: PointerEvent) => {
