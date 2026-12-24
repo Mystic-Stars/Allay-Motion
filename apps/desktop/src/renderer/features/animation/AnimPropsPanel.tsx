@@ -38,13 +38,13 @@ import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
 import { ArrowsOutCardinal, Export, FilmSlate, ListBullets, MagnifyingGlass, Palette, PersonSimpleRun, SpeakerHigh, StackSimple, SlidersHorizontal, TextAlignLeft, VideoCamera, X, type Icon, ArrowsClockwise, PaintBrush, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { closeLoop, keyIndexAt, keysOf, propValue } from '../../../shared/animation/edit';
 import { compatibleTypes, paramUsage, readTarget, type BindTarget } from '../../../shared/animation/params';
 import { resolveShared, type ResolvedDoc, type ResolvedLayer } from '../../../shared/animation/resolve';
 import { splitSegment } from '../../../shared/animation/path';
-import { canParent } from './parenting';
+import { canParent, parentOptions } from './parenting';
 import { PickWhip } from './PickWhip';
 import { EFFECT_PROPS, LOOK_PROPS, MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
@@ -209,26 +209,43 @@ function BindButton({ doc, target, label }: { doc: AnimationDoc; target: BindTar
 
 const fullFont = (f: Partial<FontValue> | undefined): FontValue => ({ family: 'minecraft:default', bold: false, italic: false, underline: false, strikethrough: false, shadow: false, outline: null, ...f });
 
+const NO_PARENT = '__none__';
+
+/**
+ * 父级下拉框里的选项。触发按钮得过焦点后，这张列表就一直挂着（键盘不打开也能选），所以合着时不跟着文档更新：
+ * 图层多时每改一个数值都重列一遍会拖慢编辑。打开时按当时的文档重列，开着时照常跟着更新
+ */
+const ParentOptions = memo(
+  function ParentOptions({ doc, layer, inside }: { doc: AnimationDoc; layer: string; inside: string | null; open: boolean }) {
+    const { t } = useTranslation();
+    return (
+      <>
+        {!inside && <SelectItem value={NO_PARENT}>{t('anim.props.noParent')}</SelectItem>}
+        {parentOptions(doc, layer, inside).map((l) => (
+          <SelectItem key={l.id} value={l.id}>
+            {l.name}
+          </SelectItem>
+        ))}
+      </>
+    );
+  },
+  (a, b) => !b.open && a.layer === b.layer && a.inside === b.inside,
+);
+
 /** 父级：没有，或任何不是自己、不是自己子孙的图层 */
 function ParentSelect({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
   const inside = useAnimationUi((s) => s.inside);
-  const options = doc.layers.filter((l) => canParent(doc, layer.id, l.id, inside));
-  const NONE = '__none__';
+  const [open, setOpen] = useState(false);
   return (
     <div className="flex items-center gap-1">
       <PickWhip label={t('anim.layers.pickParent')} testId="anim-parent-whip" canPick={(id) => canParent(doc, layer.id, id, inside)} onPick={(id) => trigger('animSetParent', { layer: layer.id, parent: id })} />
-      <Select value={layer.parent ?? NONE} onValueChange={(v) => trigger('animSetParent', { layer: layer.id, parent: v === NONE ? null : String(v) })}>
+      <Select value={layer.parent ?? NO_PARENT} open={open} onOpenChange={setOpen} onValueChange={(v) => trigger('animSetParent', { layer: layer.id, parent: v === NO_PARENT ? null : String(v) })}>
         <SelectTrigger className="w-full" aria-label={t('anim.props.parent')} data-testid="anim-layer-parent">
-          <SelectValue>{(v: unknown) => (v === NONE || v === undefined ? t('anim.props.noParent') : (doc.layers.find((l) => l.id === v)?.name ?? String(v)))}</SelectValue>
+          <SelectValue>{(v: unknown) => (v === NO_PARENT || v === undefined ? t('anim.props.noParent') : (doc.layers.find((l) => l.id === v)?.name ?? String(v)))}</SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {!inside && <SelectItem value={NONE}>{t('anim.props.noParent')}</SelectItem>}
-          {options.map((l) => (
-            <SelectItem key={l.id} value={l.id}>
-              {l.name}
-            </SelectItem>
-          ))}
+          <ParentOptions doc={doc} layer={layer.id} inside={inside} open={open} />
         </SelectContent>
       </Select>
     </div>

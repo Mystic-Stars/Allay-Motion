@@ -2269,3 +2269,37 @@ test('T-ANIM-90 默认名按创建时的界面语言：新建对话框开着时�
     removeUserDataDir(dir);
   }
 });
+
+test('T-ANIM-66 父级下拉框：合着时层级变了，再打开选项是新的，自己和子孙选不到；开着时也跟着更新', async () => {
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { blank: true });
+    const [a, b, c] = [await dispatch(page, 'animAddLayer', { type: 'rect' }), await dispatch(page, 'animAddLayer', { type: 'rect' }), await dispatch(page, 'animAddLayer', { type: 'rect' })];
+    for (const [layer, name] of [[a, '甲'], [b, '乙'], [c, '丙']]) await dispatch(page, 'animRenameLayer', { layer, name });
+    await page.locator(`[data-testid="anim-layer"][data-layer="${a}"]`).click();
+    const trigger = page.getByTestId('anim-layer-parent');
+    // 图层列表的行也是 option，只看下拉框里的
+    const options = page.locator('[role="listbox"]:not([data-anim-layers])').getByRole('option');
+    const names = async () => (await options.allTextContents()).map((x) => x.trim()).sort();
+    await trigger.click();
+    await expect.poll(names).toEqual(['乙', '丙', '无'].sort());
+    await page.keyboard.press('Escape');
+    await expect(options).toHaveCount(0);
+    // 乙挂到甲下面：再选它就成环了
+    await dispatch(page, 'animSetParent', { layer: b, parent: a });
+    await trigger.click();
+    await expect.poll(names).toEqual(['丙', '无'].sort());
+    await dispatch(page, 'animSetParent', { layer: c, parent: b });
+    await expect.poll(names).toEqual(['无']);
+    await dispatch(page, 'animSetParent', { layer: c, parent: null });
+    await expect.poll(names).toEqual(['丙', '无'].sort());
+    await options.filter({ hasText: '丙' }).click();
+    await expect.poll(async () => (await doc(page)).layers.find((l) => l.id === a)?.parent).toBe(c);
+    await expect(trigger).toHaveText(/丙/);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
