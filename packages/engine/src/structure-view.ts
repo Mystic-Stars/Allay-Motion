@@ -351,6 +351,8 @@ export class StructureView {
       this.camera = this.ortho;
     }
     this.camera.position.set(pos[0], pos[1], pos[2]);
+    // lookAt 从世界矩阵取相机位置；自动更新关着，要先把新位置写进矩阵，否则朝向按上一次的位置算
+    this.camera.updateMatrix();
     this.camera.lookAt(target[0], target[1], target[2]);
     // 相机矩阵自己算：第一人称的摇晃乘在观察空间里（相机的世界矩阵 × 摇晃的逆）
     this.camera.updateMatrix();
