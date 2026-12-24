@@ -1,6 +1,7 @@
 // 动画文档的格式说明：全部从 schema.ts 生成，新的图层类型、字段、属性自动出现在这里（docs/code-editing-and-mcp-plan.md 第 10 节）。
 import { z } from 'zod';
 import { FX_DEFAULTS, FX_FIELDS, FX_KINDS, MAX_FX_PARTICLES } from './fx';
+import { BUILTIN_CLIPS } from './clip-library';
 import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_COPIES, MAX_DRAWN_COPIES, MAX_LAYERS, MAX_LIVE_COMPOSITIONS, MAX_MOTES, PROP_DEFAULTS } from './schema';
 
 type Json = z.core.util.JSONType;
@@ -14,6 +15,8 @@ const NOTES = [
   'layers are painted in array order: later layers are drawn in front. Inside a 3D scene depth decides instead.',
   'A track in props is a constant, or {"keys":[{t,v,ease}]} sorted by t. ease applies from that key to the next. "hold" keeps the value until the next key.',
   'Before the first key and after the last key a track holds the end value. Add loop to a keyed track to continue it instead: {"keys":[...],"loop":{"after":"repeat"}}. repeat starts over, pingpong goes back and forth, accumulate starts each round where the last one ended (steps, spins, a walk that moves on). before does the same ahead of the first key. The setLoop operation of edit_layers changes it without rewriting the keys. Key one cycle and loop it rather than copying keys. For a seamless repeat give the last key the value of the first.',
+  `Acting: the placeClip operation of edit_layers writes a ready-made motion as keyframes onto a player, entity or model layer, starting at "at". Built-in clips: ${Object.entries(BUILTIN_CLIPS).map(([id, c]) => `${id} ${c.length}s${c.stay ? ' (ends in the pose)' : ''}`).join(', ')}. look also works on animals. speed and repeat stretch it, mirror swaps left and right (the held item stays in its hand). It eases in from the current pose over fadeIn seconds, keeps the last pose for hold seconds, then returns to the earlier pose over fadeOut seconds; fadeOut 0 stays. Only the properties of the clip change, so a wave can go on top of a walk. Place clips one after another with overlapping times to blend them. mine is one stroke: use repeat.`,
+  'saveClip stores the keyframes of a character or model from "from" to "to" (default all) in clips of the document under a name and returns the clip id. placeClip accepts that id, on any layer and time. Movement is stored in blocks relative to the start and facing of the character. Change clips with update_animation to rename or delete.',
   'A layer is visible in [from, to). parent chains transforms. A group with composite:true renders its children offscreen on its own clock.',
   'progress moves a layer along its path (0 to 1). draw reveals a stroke. blur, glow and colour props only work on composite groups and adjust layers.',
   'A composite group with scene3d:true is a 3D scene. Its blocks, items, players, creatures, structures, models and effects share one space seen by the document camera. It may also hold lights, plain groups and nulls, nothing else, and no blend modes or mattes.',
