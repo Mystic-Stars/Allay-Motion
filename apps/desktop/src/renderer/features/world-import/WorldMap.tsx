@@ -149,7 +149,7 @@ export function WorldMap({ dimension, box, view, panning, onView, onPick, load }
     if (box) {
       const at = [sx(box.min[0]), sy(box.min[2]), (box.max[0] - box.min[0] + 1) * view.scale, (box.max[2] - box.min[2] + 1) * view.scale] as const;
       g.fillStyle = css.getPropertyValue('--primary');
-      g.globalAlpha = 0.25;
+      g.globalAlpha = 0.1;
       g.fillRect(...at);
       g.globalAlpha = 1;
       // 深色衬一圈，压在什么颜色上都看得见

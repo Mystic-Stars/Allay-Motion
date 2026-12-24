@@ -226,7 +226,7 @@ function WorldImportDialog() {
                   disabled={!box}
                   aria-label={t('worldImport.fit')}
                   title={t('worldImport.fit')}
-                  onClick={() => box && size && setView({ x: box.min[0] + size[0] / 2, z: box.min[2] + size[2] / 2, scale: Math.min(8, Math.max(0.25, 480 / Math.max(size[0], size[2]))) })}
+                  onClick={() => box && size && setView({ x: box.min[0] + size[0] / 2, z: box.min[2] + size[2] / 2, scale: Math.min(8, Math.max(0.25, 640 / Math.max(size[0], size[2]))) })}
                   data-testid="world-fit"
                 >
                   <CornersOut />
@@ -277,6 +277,11 @@ function WorldImportDialog() {
                 </Button>
               )}
               {result && (
+                <p className="text-sm" data-testid="world-total">
+                  {t('worldImport.total', { kinds: kinds.length, blocks: result.summary.solid.toLocaleString() })}
+                </p>
+              )}
+              {result && (
                 <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 text-xs" tabIndex={0} role="region" aria-label={t('worldImport.blocks')} data-testid="world-summary">
                   {result.missing.length > 0 && (
                     <section className="flex flex-col gap-1 rounded-md bg-control p-2">
@@ -303,9 +308,7 @@ function WorldImportDialog() {
                     </section>
                   )}
                   <section className="flex flex-col gap-1">
-                    <p className="text-fg-muted" data-testid="world-total">
-                      {t('worldImport.total', { kinds: kinds.length, blocks: result.summary.solid.toLocaleString() })}
-                    </p>
+                    <p className="text-fg-muted">{t('worldImport.all')}</p>
                     {list(kinds, 'world-blocks')}
                   </section>
                 </div>

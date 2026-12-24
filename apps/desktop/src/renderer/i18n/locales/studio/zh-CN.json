@@ -1787,6 +1787,7 @@
     "inspect": "查看方块",
     "inspecting": "正在读取…",
     "blocks": "选中范围里的方块",
+    "all": "全部方块",
     "total": "共 {{kinds}} 种，{{blocks}} 个方块",
     "more": "还有 {{count}} 项",
     "unsupported": "{{kinds}} 种方块画不出来，共 {{blocks}} 个",
