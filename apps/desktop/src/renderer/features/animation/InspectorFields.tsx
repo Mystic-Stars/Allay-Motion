@@ -60,7 +60,7 @@ export function patchLayer(id: string, patch: Record<string, unknown>): void {
 
 /** 描边绘制只对线和带描边的矩形、椭圆、自由形状有意义 */
 function drawable(layer: Layer): boolean {
-  return layer.type === 'line' || ((layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'shape') && layer.stroke !== undefined);
+  return layer.type === 'line' || (layer.type === 'fx' && layer.kind === 'beam') || ((layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'shape') && layer.stroke !== undefined);
 }
 
 /** 检查器里列出的属性：效果只给整组合成和调整层；调整层没有变换，只有不透明度和效果。

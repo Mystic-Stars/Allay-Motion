@@ -59,6 +59,24 @@ describe('T-ANIM-3D-R 倒影', () => {
   });
 });
 
+it('T-ANIM-3D-L1 描边：缺省值和引擎的一样，浓淡能打关键帧', async () => {
+  const d = make([scene({ look: { lines: { crease: false } }, props: { lines: { keys: [{ t: 0, v: 0 }, { t: 1, v: 1 }] } } })]);
+  expect(lookProps((d.layers[0] as Extract<AnimationDoc['layers'][number], { type: 'group' }>).look)).toContain('lines');
+  const run = await runAnimation(d);
+  run.instance.update(0.5);
+  const look = run.compositions[0]!.look!;
+  const [s, plain] = [new LookState(), new LookState()];
+  s.set(look);
+  plain.set({ lines: {} });
+  expect(s.lines).toBeGreaterThan(0);
+  expect(s.lines).toBeLessThan(1);
+  expect(s.lineOn.toArray()).toEqual([1, 0, 1]);
+  for (const k of ['lineWidth', 'lineAngle', 'lineFade'] as const) expect(s[k]).toBe(plain[k]);
+  expect(s.lineColor.toArray()).toEqual(plain.lineColor.toArray());
+  plain.set({ lines: { silhouette: false, crease: false, material: false } });
+  expect(plain.lines).toBe(0);
+});
+
 describe('T-ANIM-3D-LOOK 格式', () => {
   it('只有三维场景能有画面处理；写了哪一部分就补哪一部分的默认值，存盘再读一样', () => {
     const d = make([scene({ look: { sky: {}, focus: {} } })]);
