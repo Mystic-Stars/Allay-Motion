@@ -409,7 +409,7 @@ function chunkedRaycast(mesh: THREE.Mesh): void {
 }
 
 /** 半透明面每次渲染前按相机距离从远到近排（距离相同按面序号） */
-function sortTranslucent(mesh: THREE.Mesh): void {
+export function sortTranslucent(mesh: THREE.Mesh): void {
   const geom = mesh.geometry;
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const quads = pos.count / 4;

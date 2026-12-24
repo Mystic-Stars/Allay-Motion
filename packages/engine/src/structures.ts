@@ -12,6 +12,7 @@ import { prepareStructure, type LoadedStructure, type PlannedStructure } from '.
 import * as THREE from 'three';
 import type { EngineResources, Warn } from './resources';
 import { buildStructureObject, planStructureMesh, StructureBudgetError, textureRenderClass } from './structure-mesh';
+import { createObjectCopies } from './object-copies';
 import { markBlocks } from './paint';
 import { blockEntityItemCells } from './block-entity-items';
 import { withSignText } from './sign-text';
@@ -286,6 +287,10 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
         commit() {
           if (dirty && xform) xform.needsUpdate = true;
           dirty = false;
+        },
+        copies: (n) => {
+          if (xform) throw new Error('copies() must be called before setBlock() and setOpacity()');
+          return createObjectCopies(object, n, `structure ${id}`);
         },
         dispose() {
           xform?.dispose();
