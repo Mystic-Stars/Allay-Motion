@@ -127,6 +127,23 @@ export interface SkinServices {
   face(value: SkinValue): Promise<string | null>;
 }
 
+/** 一种画不全的方块（和 @allay/assets 的 BlockReportEntry 同形） */
+export interface BlockReportEntry {
+  id: string;
+  count: number;
+  problem: 'no-blockstate' | 'missing-model' | 'missing-texture' | 'code-rendered';
+  drawn: 'placeholder' | 'particle' | 'partial' | 'nothing';
+  missing: readonly string[];
+}
+
+/** 哪些方块画不全（docs/structures.md 5.7.1） */
+export interface BlockReport {
+  total: number;
+  kinds: number;
+  problems: readonly BlockReportEntry[];
+  untinted: readonly { id: string; count: number }[];
+}
+
 /** 结构选择器要的数据和操作（宿主经主进程的 structures IPC 实现） */
 /** 选择器里显示的尺寸和方块数；unknown 是认不出、当成空气的格数 */
 export interface StructureSummary {
@@ -143,6 +160,8 @@ export interface StructureServices {
   loading: boolean;
   /** 尺寸和方块数（原版结构第一次查时宿主要解析一遍）；没有时为 null */
   info(id: string): Promise<StructureSummary | null>;
+  /** 哪些方块画不出来、为什么（docs/structures.md 5.7.1）；没有这个结构时为 null。未提供时不显示 */
+  report?(id: string): Promise<BlockReport | null>;
   /** 宿主弹文件对话框导入；返回新结构的 ID，取消或失败为 null（失败的提示由宿主给） */
   importStructure(): Promise<string | null>;
   /** 拖进选择器的文件；未提供时不接受拖放 */

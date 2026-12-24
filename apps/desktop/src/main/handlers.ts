@@ -179,6 +179,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.resources.gameLang, () => resources.gameLang());
   handle(IPC.resources.catalog, () => resources.catalog());
   handle(IPC.resources.readMany, (_event, paths) => resources.readMany(paths));
+  handle(IPC.resources.hasTextures, (_event, ids) => resources.hasTextures(ids));
 
   handle(IPC.recipes.list, () => resources.listRecipes());
 
@@ -312,7 +313,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     if (!win) return { canceled: true };
     const result = await dialog.showOpenDialog(
       win,
-      kind === 'zip' ? { properties: ['openFile'], filters: [{ name: 'Resource pack', extensions: ['zip'] }] } : { properties: ['openDirectory'] },
+      kind === 'zip' ? { properties: ['openFile'], filters: [{ name: 'Resource pack', extensions: ['zip', 'jar'] }] } : { properties: ['openDirectory'] },
     );
     const path = result.filePaths[0];
     if (result.canceled || !path) return { canceled: true };

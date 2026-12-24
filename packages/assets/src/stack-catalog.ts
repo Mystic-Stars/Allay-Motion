@@ -58,7 +58,8 @@ export function layerItemIds(layer: Pick<CatalogLayer, 'kind' | 'list'>, vanilla
     if (defs.length > 0 || !vanillaItems) return defs;
     return idsOf(paths, ITEM_MODEL).filter((id) => vanillaItems.has(id));
   }
-  return [...defs, ...idsOf(paths, ITEM_MODEL, (ns) => withDefs.has(ns))];
+  // 子文件夹里的是别的模型引用的零件（拿在手里的样子、几帧动画），不是物品：物品定义也只认直接下属的文件
+  return [...defs, ...idsOf(paths, ITEM_MODEL, (ns) => withDefs.has(ns)).filter((id) => !id.includes('/'))];
 }
 
 export function layerBlockIds(layer: Pick<CatalogLayer, 'list'>): string[] {

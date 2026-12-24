@@ -51,7 +51,7 @@ export interface PlanOptions {
   maxTriangles?: number;
   /** 某些格子自己的烘焙结果，代替调色板那一项（带方块实体数据的旗帜、陶罐：blockEntityCells） */
   cells?: ReadonlyMap<number, BakedBlock>;
-  /** 方块状态的发光等级（0–15）；给了时规划里带逐顶点的发光（带灯光的合成用） */
+  /** 方块状态的发光等级（0–15）；给了时规划里带逐顶点的发光（带灯光的合成用），面自己写的 light 更亮时用它 */
   luminanceOf?(state: string): number;
 }
 
@@ -217,7 +217,7 @@ export function planStructureMesh(grid: StructureGrid, baked: readonly (BakedBlo
               g.col.push(c[0]!, c[1]!, c[2]!);
               g.shade.push(k);
               g.ids.push(id);
-              g.lum?.push(glow![p]!);
+              g.lum?.push(Math.max(glow![p]!, (q.light ?? 0) / 15));
             }
             g.quads++;
             triangles += 2;

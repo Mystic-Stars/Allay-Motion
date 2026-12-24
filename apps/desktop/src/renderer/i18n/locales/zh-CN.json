@@ -391,17 +391,17 @@
     },
     "addPack": "添加资源包…",
     "addFolder": "添加文件夹…",
-    "dropHint": "也可以把 zip 直接拖进窗口。",
+    "dropHint": "也可以把 zip 或模组 jar 直接拖进窗口。",
     "dropOverlay": "松开以添加资源包",
     "added": "已添加资源包。",
     "addErrors": {
-      "damaged": "文件损坏，或者不是 zip。",
+      "damaged": "文件损坏，或者不是 zip、jar。",
       "unsafe-path": "压缩包里有不安全的文件路径，没有添加。",
       "too-many": "压缩包里的文件太多，没有添加。",
       "too-large": "压缩包里有解压后过大的文件，没有添加。",
       "shader-pack": "这是光影包，不是资源包。请放进游戏目录的 shaderpacks 文件夹，再点顶栏的“光影”选用。",
       "not-pack": "里面没有资源包的内容（缺 pack.mcmeta 和 assets 文件夹）。",
-      "unsupported": "只能添加 zip 格式的资源包或文件夹。",
+      "unsupported": "只能添加 zip 格式的资源包、模组 jar 或文件夹。",
       "unreadable": "无法读取这个文件。"
     },
     "onboarding": {
@@ -1117,7 +1117,27 @@
       "renameOk": "改名",
       "buildYourOwn": "也可以自己搭",
       "newInEditor": "新建结构",
-      "editInEditor": "改这个结构"
+      "editInEditor": "改这个结构",
+      "report": {
+        "summary_other": "{{count}} 种方块画不全（{{cells}} 格）",
+        "title": "画不全的方块",
+        "count": "{{count}} 格",
+        "untinted_other": "另有 {{count}} 种方块的颜色写在模组代码里，按原贴图画：{{list}}",
+        "missing": "缺 {{list}}",
+        "more_other": "还有 {{count}} 种",
+        "problem": {
+          "no-blockstate": "没有方块状态文件（没装这个模组，或者没有这种状态）",
+          "missing-model": "缺模型",
+          "missing-texture": "缺贴图",
+          "code-rendered": "形状由模组代码生成，资源里没有"
+        },
+        "drawn": {
+          "placeholder": "画成占位方块",
+          "particle": "画成整方块",
+          "partial": "只画出一部分",
+          "nothing": "不画"
+        }
+      }
     },
     "cameraPath": {
       "add": "从编辑器视角添加",

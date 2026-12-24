@@ -23,6 +23,7 @@ export * from './jigsaw';
 export { dataId, vanillaId, emptyId, definitionSchema, processorListSchema, JIGSAW_AXIS, JIGSAW_DEPTH, JIGSAW_VOLUME, limit, parsePool, parseJigsawPiece, type JigsawDefinition, type JigsawPiece, type JigsawPool, type Point } from './jigsaw-data';
 export * from './jigsaw-processors';
 export * from './block-model';
+export * from './block-report';
 export * from './item-model';
 export * from './creative';
 export * from './stack-catalog';

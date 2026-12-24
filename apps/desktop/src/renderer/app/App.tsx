@@ -56,7 +56,7 @@ type Delivery = Pick<AllayDeliveryProps, 'kind' | 'from' | 'to' | 'target' | 'ca
 
 /**
  * 放下之后（7.6 D 后半段）：有效的包由悦灵送到归宿（资源包→顶栏的素材按钮，模板包→“我的”标签），无效的 sad 0.6 秒。
- * 只按文件名判断送去哪里（.allaytpl 是模板包，.zip 和文件夹是资源包，其余无效）；真正的安装和通知仍由 useDropPacks 做。
+ * 只按文件名判断送去哪里（.allaytpl 是模板包，.zip、.jar 和文件夹是资源包，其余无效）；真正的安装和通知仍由 useDropPacks 做。
  */
 function useDropDelivery(): [Delivery | null, () => void] {
   const [delivery, setDelivery] = useState<Delivery | null>(null);
@@ -67,7 +67,7 @@ function useDropDelivery(): [Delivery | null, () => void] {
       if (files.length === 0) return;
       const name = (f: File) => f.name.toLowerCase();
       const template = files.some((f) => name(f).endsWith('.allaytpl'));
-      const pack = files.some((f) => name(f).endsWith('.zip') || !name(f).includes('.'));
+      const pack = files.some((f) => /\.(?:zip|jar)$/.test(name(f)) || !name(f).includes('.'));
       // 拖放提示里悦灵的中心：整窗居中的一列（悦灵、间距 12、一行字约 28）
       const from = { x: window.innerWidth / 2, y: window.innerHeight / 2 - 20 };
       if (!template && !pack) {

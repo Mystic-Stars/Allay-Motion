@@ -182,6 +182,19 @@ describe('ResourceService', () => {
     svc.close();
   });
 
+  it('T-STR-MOD-1 直接加模组 jar：名字去掉扩展名，贴图读得到，hasTextures 只看启用的层', async () => {
+    const { svc } = await makeService();
+    const jar = join(dir, 'Fake Mod-1.0.jar');
+    writeZip(jar, [{ name: 'fabric.mod.json', data: '{}' }, { name: 'assets/fake/textures/block/a.png', data: solidPng('#0000ff') }]);
+    const added = await svc.addPackFromPath(jar);
+    expect(added).toMatchObject({ ok: true });
+    expect(svc.state().layers.at(-1)).toMatchObject({ name: 'Fake Mod-1.0' });
+    expect(svc.hasTextures(['fake:block/a', 'fake:block/b', '../x'])).toEqual([true, false, false]);
+    await svc.setEnabled((added as { id: string }).id, false);
+    expect(svc.hasTextures(['fake:block/a'])).toEqual([false]);
+    svc.close();
+  });
+
   it('设置里登记的资源包丢了：列为打不开的包，不影响其他层', async () => {
     const { svc, settings } = await makeService();
     const folder = join(dir, 'gone');
