@@ -28,7 +28,7 @@ import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/s
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { useModelTool } from '../features/models/modelTool';
-import { madeByClient, sweepClientModels } from '../features/models/clientModels';
+import { madeByClient, replacedByClient, sweepClientModels } from '../features/models/clientModels';
 import { clientSkin, dropSkin } from '../features/skins/clientSkins';
 import { useSkinLibrary } from '../features/skins/skinLibrary';
 import { letGo } from '../features/structure-editor/clientStructures';
@@ -171,7 +171,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
 }
 
 /**
- * 用方块描述做一个模型：存进模型库，再加成图层（或换掉一个模型图层的内容），一步撤销。
+ * 用方块描述做一个模型：存进模型库，再加成图层（或换掉一个模型图层的内容），一步撤销；insert 是 false 时只存，动画不动。
  * 存的时候要等主进程，等完再按修订号写入：这期间用户改过就是 conflict，动画不动
  */
 async function buildModel(owner: Access, project: Project, action: Extract<AnimationAction, { name: 'create_model' | 'update_model' }>): Promise<AnimationResult> {
@@ -181,7 +181,9 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
   if (exportTaskActive()) return { error: 'busy' };
   const doc = project.template!.animation!.doc;
   let name: string;
+  let old: string | undefined;
   if (action.name === 'create_model') {
+    if (action.args.insert === false && action.args.layer) return invalid('layer', 'cannot be combined with insert false');
     name = action.args.name;
     const fixed = ['type', 'model'].find((k) => action.args.layer && k in action.args.layer);
     if (fixed) return invalid(`layer.${fixed}`, 'is set by this tool');
@@ -192,6 +194,7 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
     // 用户正在界面上改这个模型
     if (usePaintSession.getState().session?.layer === id || useModelTool.getState().session?.layer === id) return { error: 'busy' };
     name = layer.name;
+    old = layer.model;
   }
   const built = modelFromSpec({ boxes, ...(palette && { palette }), ...(bones && { bones }) });
   if ('issues' in built) return rejected(built.issues);
@@ -200,20 +203,35 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
   const before = (await window.allay.models?.list())?.map((m) => m.id) ?? [];
   const saved = await window.allay.models?.save(name, new TextEncoder().encode(file));
   if (!saved || !('ok' in saved) || !saved.ok) return { error: access === owner ? 'failed' : 'inactive' };
-  madeByClient(saved.model.id, before);
-  if (access !== owner) {
+  const { id: made } = saved.model;
+  const fresh = madeByClient(made, before, true);
+  // 客户端拿不到编号的不留
+  const drop = () => {
+    if (fresh) replacedByClient(made);
     sweepClientModels();
+  };
+  if (access !== owner) {
+    drop();
     return { error: 'inactive' };
   }
-  const model = owner.refs.hide(saved.model.id, ModelIdSchema);
+  const model = owner.refs.hide(made, ModelIdSchema);
+  if (action.name === 'create_model' && action.args.insert === false) {
+    sweepClientModels();
+    return { revision: useProjectStore.getState().revision, model };
+  }
   const operation = action.name === 'create_model'
     ? { op: 'add' as const, layer: { size: 400, name, ...action.args.layer, type: 'model', model } }
     : { op: 'update' as const, id: action.args.id, fields: { model } };
   const result = withOrigin({ labelKey: action.name === 'create_model' ? 'anim.history.newModel' : 'anim.history.model', source: 'main' }, () =>
     write(owner, useProjectStore.getState(), { name: 'edit_layers', args: { revision, operations: [operation] } }));
-  // 没写进去的、被换下来的旧版本
+  if ('error' in result) {
+    drop();
+    return result.issues ? { ...result, issues: result.issues.map((i) => ({ ...i, path: i.path.replace(/^operations\.0\./, '') })) } : result;
+  }
+  // 被换下来的旧版本
+  if (old && old !== made) replacedByClient(old);
   sweepClientModels();
-  return 'error' in result && result.issues ? { ...result, issues: result.issues.map((i) => ({ ...i, path: i.path.replace(/^operations\.0\./, '') })) } : result;
+  return { ...result, model } as AnimationResult;
 }
 
 /**

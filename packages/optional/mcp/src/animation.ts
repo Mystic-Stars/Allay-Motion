@@ -96,7 +96,7 @@ export const MAX_MESSAGE = 64 * KIB;
 /** 能带整份文档的写入工具，请求最多这么大 */
 export const MAX_DOCUMENT_MESSAGE = 960 * KIB;
 
-const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional(), notes: z.array(z.string().max(500)).max(200).optional() });
+const Written = z.strictObject({ revision, ids: z.array(layer).max(200).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(200).optional() });
 const Ok = z.strictObject({ ok: z.literal(true) });
 const Export = z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) });
 const Frames = z.strictObject({
@@ -139,8 +139,8 @@ const tools = {
   },
   set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
   create_model: {
-    description: 'Build a small model from coloured boxes, such as a glass, a syringe or a pair of glasses, and add it as a model layer. One undo step. Units are model pixels, 16 to a block: +x right, +y up, +z toward the viewer. The layer position is the point 0,0,0, so build around it. Alpha makes glass; list what is inside the glass before the glass. Give parts that move a bone and animate them with bone layers under the model layer. layer sets other layer fields such as id, parent, size (stage units per 16 model pixels, default 400) and props. Returns the layer id. Check it with render_frames from several angles.',
-    input: z.strictObject({ revision, name: z.string().trim().min(1).max(60), ...model, layer: fields.optional() }), reply: Written, destructive: true, largeInput: true,
+    description: 'Build a small model from coloured boxes, such as a glass, a syringe or a pair of glasses, and add it as a model layer. One undo step. Units are model pixels, 16 to a block: +x right, +y up, +z toward the viewer. The layer position is the point 0,0,0, so build around it. Alpha makes glass. A box shows its near and its far side, so alpha 80 (half) looks about three quarters solid, and boxes seen through each other add up; alpha below 1A (10%) is not drawn at all. Boxes with alpha are drawn after the solid ones and from back to front as seen from the front; from other sides a clear box can hide the clear boxes behind it. For a glow use few layers with low alpha, or bloom, or a light, instead of many nested boxes. Give parts that move a bone and animate them with bone layers under the model layer. layer sets other layer fields such as id, parent, size (stage units per 16 model pixels, default 400) and props. insert false only stores the model and leaves the animation alone: put the returned model value in the model field of layers you add with edit_layers. Returns the layer id and the model value. Models you made stay until the app closes even when no layer uses them. Check it with render_frames from several angles.',
+    input: z.strictObject({ revision, name: z.string().trim().min(1).max(60), ...model, layer: fields.optional(), insert: z.boolean().optional().describe('Default true. false stores the model without adding a layer; do not give layer then') }), reply: Written, destructive: true, largeInput: true,
   },
   update_model: {
     description: 'Replace the boxes of a model layer. Give the whole model again, not only the changed boxes. Position, size and keyframes of the layer stay. Other layers with the same model do not change. One undo step.',

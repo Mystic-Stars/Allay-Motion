@@ -68,8 +68,8 @@
 
 | 类型 | 内容字段 | 说明 |
 |---|---|---|
-| `block` | `block`、`state`（方块状态，12.4）、`textures`（3.2.1）、`size`（边长） | 方块目录里的方块，立方体；没有混合方式（用引擎的实例材质） |
-| `item` | `item`、`textures`（3.2.1）、`size`（高） | 物品 |
+| `block` | `block`、`state`（方块状态，12.4）、`color`（染色，乘在贴图上）、`textures`（3.2.1）、`size`（边长） | 方块目录里的方块，立方体；没有混合方式（用引擎的实例材质） |
+| `item` | `item`、`color`（同方块）、`textures`（3.2.1）、`size`（高） | 物品 |
 | `player` | `skin`、`size`、`action`、`speed`、`crouch`、`elytraSpread`、`items`、`armor` | 玩家，`size` 为一格的设计单位数（6.21） |
 | `entity` | `entity`、`variant`、`baby`、`color`、`controls`、`size`、`action`、`speed`、`items`、`armor` | 生物，按模型限制变种、控制和装备（6.21） |
 | `text` | `text`、`size`（一个字体像素多少设计单位）、`color`、`shadow`、`align`、`font`、`chars`（逐字，3.8） | 引擎的文字；换行就是分行 |
@@ -569,7 +569,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 跳转快捷键、帧步进 | T-ANIM-37 | 是 | 没有 |
 | 类型化命令、实时标记覆盖复制器 / 路径 / 逐字 | T-ANIM-40 | 是（界面改动都走这些命令） | 没有 |
 | 切换生物的字段清理（命令层与检查器共用）、撤销重做、狐狸坐卧禁用动作和速度、羊毛 16 色 | T-ANIM-89（单元、端到端） | 是 | 没有 |
-| 89 种生物：变种、大小与引擎一致，每个部件、姿势、开关都改变画面，乱序取帧一致，换种类后仍合法，名称两种语言都有 | T-ANIM-117（单元） | 是 | 看过一张总览图，见第 10 节 |
+| 89 种生物：变种、大小与引擎一致，每个部件、姿势、开关都改变画面，乱序取帧一致，换种类后仍合法，名称两种语言都有 | T-ANIM-121（单元） | 是 | 看过一张总览图，见第 10 节 |
 | 默认名按创建时的界面语言（动画、图层；已有名字不随切换语言改变） | T-ANIM-90 | 是 | 没有 |
 | 图层条选中和整条平移、整组合成、限制和吸附 | T-ANIM-92（单元、端到端） | 是 | 没有 |
 | 刻度间隔是整数帧、一把尺一种写法 | T-ANIM-93（单元） | 是 | 没有 |
@@ -680,7 +680,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 | 部分 | 字段 | 可做关键帧的属性（缺省） |
 |---|---|---|
-| `sky` | `top`、`horizon`、`ground` 和第二组颜色 `topTo`、`horizonTo`、`groundTo`；`curve`：地平线的颜色伸多高；`sunSize`（度）、`sunGlow`；`glowColor`、`glowSize`：太阳那一侧换成的颜色和范围；`cloudStyle`（`soft` / `blocky`）、`cloudColor`、`cloudSpeed` | `sky` 不透明度（1）、`skyMix` 换到第二组颜色（0）、`clouds` 云量（0.4）、`cloudShift`（0） |
+| `sky` | `top`、`horizon`、`ground` 和第二组颜色 `topTo`、`horizonTo`、`groundTo`；`curve`：地平线的颜色伸多高；`sunSize`（度）、`sunGlow`；`glowColor`、`glowSize`：太阳那一侧换成的颜色和范围，`glowColorTo` 是它的第二种颜色；`cloudStyle`（`soft` / `blocky`）、`cloudColor`、`cloudSpeed` | `sky` 不透明度（1）、`skyMix` 换到第二组颜色（0）、`halo` 光晕强度的倍数（1）、`haloMix` 光晕换到 `glowColorTo`（0，不跟着 `skyMix`）、`clouds` 云量（0.4）、`cloudShift`（0） |
 | `fog` | `color`（不写时跟着天空）、`colorTo`、`near`、`far`、`height`、`base`、`scatter` | `fog` 浓度（0.8） |
 | `focus` | `target`：对焦的图层，不写时是场景中心 | `focus` 前后偏移（0）、`aperture` 糊开的半径（8，0 是全清楚） |
 | `bloom` | `threshold`、`radius` | `bloom` 强度（0.5） |
@@ -749,6 +749,8 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-104 | 场景自己的镜头：和全片用同样的镜头时逐字节一致，时刻、引用、选框；界面操作和撤销 | `tests/unit/T-ANIM-104.scene-camera.test.ts`、`tests/engine/anim-scene3d.spec.ts`、`tests/e2e/anim-scene3d.spec.ts` |
 | T-ANIM-3D-9 | 加场景、放结构、加灯、镜头关键帧、保存重开、导出 PNG 序列并回读 | `tests/e2e/anim-scene3d.spec.ts` |
 | T-ANIM-3D-LOOK | 画面处理的校验和缺省值、每帧交给引擎的值、对焦跟着目标、预设、引用跟着复制和删除走、时长上限 | `tests/unit/T-ANIM-3D.look.test.ts` |
+| T-ANIM-118 | 光晕的强度和颜色各自打关键帧，不写时不变 | `tests/unit/T-ANIM-3D.look.test.ts` |
+| T-ANIM-119 | 方块和物品的染色：场景内外、有灯没灯、复制器和碎裂；白色时逐字节不变 | `tests/engine/anim-scene3d.spec.ts` |
 | T-ANIM-3D-11 | 布置灯光、画面开关、对焦目标、曝光关键帧，撤销、保存重开画面不变 | `tests/e2e/anim-scene3d.spec.ts` |
 | T-ANIM-3D-POSE | 切开的几何、手里的东西跟着前臂、微调的方向、镜头跟随和换算、落地高度 | `tests/unit/T-ANIM-3D.pose.test.ts` |
 | T-ANIM-103 | 不受镜头影响：位置、选框和镜头不动时一致，组和场景里的规则，解组；引擎里画面一致 | `tests/unit/T-ANIM-103.pinned.test.ts`、`tests/engine/anim-scene3d.spec.ts` |

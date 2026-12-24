@@ -73,7 +73,7 @@ export function writeTarget(doc: AnimationDoc, target: BindTarget, value: unknow
   const layer = next.layers.find((l) => l.id === target.layer);
   if (!layer) return null;
   if (target.kind === 'field') {
-    if (!(target.field in layer) && !(target.field === 'font' && layer.type === 'text') && !(target.field === 'radius' && layer.type === 'rect')) return null;
+    if (!(target.field in layer) && !(target.field === 'font' && layer.type === 'text') && !(target.field === 'color' && (layer.type === 'block' || layer.type === 'item')) && !(target.field === 'radius' && layer.type === 'rect')) return null;
     (layer as Record<string, unknown>)[target.field] = value;
     return next;
   }

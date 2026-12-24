@@ -33,8 +33,22 @@ const rgba = (hex: string) => [1, 3, 5, 7].map((i) => (i < hex.length ? Number.p
 // −0 写进文件是 0，和读回来的对不上，直接归零
 const flip = ([x, y, z]: Vec3): Vec3 => [-x + 0, y, -z + 0];
 
-export function modelFromSpec({ palette = {}, boxes, bones = [] }: ModelSpec): { sheet: BoxSheet } | { issues: FieldIssue[] } {
+/**
+ * 半透明的面写深度，先画的会挡掉它后面的：不透明的盒子排在前面，半透明的从后往前（正面朝观众时叠放正确）。
+ * 只排半透明的，都不透明时顺序照写的
+ */
+function drawOrder(boxes: ModelSpec['boxes'], palette: Readonly<Record<string, string>>): ModelSpec['boxes'][number][] {
+  const soft = (hex: string | undefined) => hex !== undefined && hex.length === 9 && !/(?:00|ff)$/i.test(hex);
+  const glass = (b: ModelSpec['boxes'][number]) => soft(b.color) || Object.values(b.faces ?? {}).some((p) => (typeof p === 'string' ? soft(p) : p.some((row) => [...row].some((c) => Object.hasOwn(palette, c) && soft(palette[c])))));
+  const front = (b: ModelSpec['boxes'][number]) => b.from[2] + b.size[2];
+  return [...boxes.filter((b) => !glass(b)), ...boxes.filter(glass).sort((a, b) => front(a) - front(b))];
+}
+
+export function modelFromSpec({ palette = {}, boxes: listed, bones = [] }: ModelSpec): { sheet: BoxSheet } | { issues: FieldIssue[] } {
   const issues: FieldIssue[] = [];
+  const boxes = drawOrder(listed, palette);
+  // 问题指到写的那一个，名字也按写的顺序编
+  const at = boxes.map((b) => listed.indexOf(b));
   const indexOf = new Map<string, number>();
   const list = bones.map((b, i) => {
     const parent = b.parent === undefined ? -1 : indexOf.get(b.parent);
@@ -45,13 +59,13 @@ export function modelFromSpec({ palette = {}, boxes, bones = [] }: ModelSpec): {
   });
   const of = boxes.map((b, i) => {
     const bone = b.bone === undefined ? -1 : indexOf.get(b.bone);
-    if (bone === undefined) issues.push({ path: `boxes.${i}.bone`, message: `"${b.bone}" is not in bones` });
+    if (bone === undefined) issues.push({ path: `boxes.${at[i]}.bone`, message: `"${b.bone}" is not in bones` });
     return bone ?? -1;
   });
   const next = boxes.map((b, i): { box: Box; like: null } => {
     const centre = b.from.map((v, k) => v + b.size[k]! / 2) as Vec3;
     const far = b.from.map((v, k) => v + b.size[k]!) as Vec3;
-    return { like: null, box: { name: b.name ?? `box ${i + 1}`, from: [-far[0] + 0, b.from[1], -far[2] + 0], size: b.size, rotation: flip(b.rotation ?? [0, 0, 0]), origin: flip(b.origin ?? centre), uv: [0, 0], bone: of[i]! } };
+    return { like: null, box: { name: b.name ?? `box ${at[i]! + 1}`, from: [-far[0] + 0, b.from[1], -far[2] + 0], size: b.size, rotation: flip(b.rotation ?? [0, 0, 0]), origin: flip(b.origin ?? centre), uv: [0, 0], bone: of[i]! } };
   });
   const sheet = rearrange({ ...EMPTY, bones: list }, next);
   sheet.boxes.forEach((box, i) => {
@@ -60,7 +74,7 @@ export function modelFromSpec({ palette = {}, boxes, bones = [] }: ModelSpec): {
       const name = FACE_OF[face];
       const paint = faces[name] ?? color;
       if (paint === undefined) continue;
-      const fail = (message: string) => { issues.push({ path: `boxes.${i}.faces.${name}`, message }); };
+      const fail = (message: string) => { issues.push({ path: `boxes.${at[i]}.faces.${name}`, message }); };
       const rows = typeof paint === 'string' ? null : paint.map((r) => [...r]);
       if (rows && (rows.length !== height || rows.some((r) => r.length !== width))) {
         fail(`needs ${height} rows of ${width} characters`);
