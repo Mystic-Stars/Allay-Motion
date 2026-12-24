@@ -5,6 +5,9 @@ import { LIMB_NAMES } from './animation/roles';
 import { ModelSpecSchema } from './animation/model-spec';
 import { CreateSkinArgs, SkinWritten, UpdateSkinArgs } from './animation/skin-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
+import { ALIGNMENTS } from './animation/layer-edit';
+import { SCENE_PRESETS } from './animation/scene3d';
+import { ANIM_WORKSPACES } from './anim-layout';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
 // 本地服务能对动画做的固定操作（docs/code-editing-and-mcp-plan.md 第 10 节）。
@@ -22,6 +25,8 @@ export const ASSET_KINDS = ['block', 'item', 'entity', 'sound', 'font', 'texture
 export const MAX_ASSET_PAGE = 200;
 /** 一次 edit_layers 最多几步 */
 export const MAX_OPERATIONS = 200;
+/** 界面状态里最多列几个选中的图层、关键帧 */
+export const MAX_SELECTION = 200;
 
 const empty = z.strictObject({});
 const time = z.number().min(0).max(MAX_ANIMATION_DURATION);
@@ -29,6 +34,9 @@ const revision = z.int().min(0);
 const id = z.string().regex(LAYER_ID_RE);
 const fields = z.record(z.string().max(64), z.json());
 const prop = z.enum(ANIM_PROPS);
+const ids = z.array(id).min(1).max(MAX_OPERATIONS);
+/** 一个图层的哪些关键帧：不给属性是全部，不给起止是整条（都是图层自己的时间） */
+const keys = { id, props: z.array(prop).min(1).optional(), from: time.optional(), to: time.optional() };
 export const Canvas = ExportStartSchema.pick({ width: true, height: true, fps: true });
 
 export const LayerOperation = z.discriminatedUnion('op', [
@@ -45,6 +53,15 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('holdLimb'), id, limb: z.enum(LIMB_NAMES), at: time, to: time.optional() }),
   z.strictObject({ op: z.literal('plantFeet'), id, from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setLoop'), id, prop, before: z.enum(LOOP_MODES).nullable().optional(), after: z.enum(LOOP_MODES).nullable().optional() }),
+  z.strictObject({ op: z.literal('setEase'), ...keys, ease: AnimEasingSchema }),
+  z.strictObject({ op: z.literal('shiftKeys'), ...keys, by: z.number().min(-MAX_ANIMATION_DURATION).max(MAX_ANIMATION_DURATION) }),
+  z.strictObject({ op: z.literal('scaleKeys'), ...keys, factor: z.number().positive().max(100), pivot: time.optional() }),
+  z.strictObject({ op: z.literal('group'), ids, name: z.string().trim().min(1).max(60).optional(), composite: z.boolean().optional() }),
+  z.strictObject({ op: z.literal('ungroup'), id }),
+  z.strictObject({ op: z.literal('split'), ids, t: time }),
+  z.strictObject({ op: z.literal('align'), ids, to: z.enum(ALIGNMENTS), t: time.optional() }),
+  z.strictObject({ op: z.literal('ground'), id, t: time.optional(), path: z.boolean().optional() }),
+  z.strictObject({ op: z.literal('scenePreset'), id, preset: z.enum(SCENE_PRESETS), look: z.boolean().optional() }),
 ]);
 export type LayerOperation = z.infer<typeof LayerOperation>;
 
@@ -90,6 +107,9 @@ export const AnimationAction = z.discriminatedUnion('name', [
   }),
   z.strictObject({ name: z.literal('cancel_render'), args: empty }),
   z.strictObject({ name: z.literal('seek_preview'), args: z.strictObject({ t: time }) }),
+  z.strictObject({ name: z.literal('get_editor_state'), args: empty }),
+  z.strictObject({ name: z.literal('select_layers'), args: z.strictObject({ ids: z.array(id).max(MAX_SELECTION), workspace: z.enum(ANIM_WORKSPACES).optional(), t: time.optional() }) }),
+  z.strictObject({ name: z.literal('undo_last_edit'), args: z.strictObject({ revision }) }),
   z.strictObject({ name: z.literal('save_animation'), args: empty }),
   z.strictObject({ name: z.literal('start_export'), args: empty }),
   z.strictObject({ name: z.literal('get_export'), args: empty }),
@@ -152,6 +172,13 @@ export const AnimationResult = z.union([
   /** 高质量渲染还没画完：progress 是全部画面里完成的比例 */
   z.strictObject({ rendering: z.strictObject({ stage: z.enum(['prepare', 'trace', 'denoise']), progress: z.number().min(0).max(1) }) }),
   z.strictObject({ time }),
+  z.strictObject({
+    revision, time: z.number(), playing: z.boolean(), workspace: z.enum(ANIM_WORKSPACES), timeline: z.enum(['keys', 'graph', 'clips', 'closed']),
+    composition: z.strictObject({ id, time: z.number() }).nullable(),
+    selected: z.array(id).max(MAX_SELECTION), selectedCount: z.int(), keys: z.array(z.strictObject({ id, prop, t: z.number() })).max(MAX_SELECTION),
+    busy: z.boolean(), canUndo: z.boolean(),
+  }),
+  z.strictObject({ selectedCount: z.int(), time: z.number() }),
   z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }),
   z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) }),
 ]);
