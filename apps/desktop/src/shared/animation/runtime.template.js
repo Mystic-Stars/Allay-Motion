@@ -55,6 +55,7 @@ function resolveAnimation(doc, values) {
       if (typeof l.to === 'number') l.to *= scale;
       if (typeof l.offset === 'number') l.offset *= scale;
       if (typeof l.length === 'number') l.length *= scale;
+      if (l.shatter) l.shatter.at *= scale;
       if (l.remap && Array.isArray(l.remap.keys)) for (const k of l.remap.keys) [k.t, k.v] = [k.t * scale, k.v * scale];
       for (const p of Object.keys(l.props || {})) {
         const tr = l.props[p];
@@ -726,8 +727,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
   }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
-  async function structureDraw(def, surface, stage, tracks) {
-    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures }) : null;
+  async function structureDraw(def, index, surface, stage, tracks) {
+    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}) }) : null;
     if (!handle) {
       if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
@@ -740,9 +741,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     holder.add(paintable(def, mesh.object));
     (surface || stage).scene.add(holder);
     const present = presenter(def, surface, stage, tracks, holder);
+    const broken = def.shatter ? shatterBlocks(def, index, handle, mesh) : null;
+    if (broken) {
+      // 逐方块的数据在 setup 里就建好，update 里不建对象
+      if (handle.blockCount > 0) mesh.setBlock(0, [0, 0, 0], 1);
+      mesh.commit();
+      mesh.object.updateMatrix();
+      mesh.object.traverse((o) => (o.frustumCulled = false));
+    }
     const apply = (visible, opacity, m, _draw, t) => {
+      const flying = broken && visible ? broken(t, mesh.object.matrix) : null;
+      if (flying && flying.gone) visible = false;
       holder.visible = visible;
-      holder.matrix.copy(m);
+      if (flying) holder.matrix.multiplyMatrices(fxBase(layers[index], holder.matrix), flying.frozen);
+      else holder.matrix.copy(m);
       holder.matrixWorldNeedsUpdate = true;
       present(visible, opacity, t);
     };
@@ -1262,9 +1274,465 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { draws, commit: () => undefined, unit: 1 };
   }
 
+  // ---- 碎裂（docs/animation-editor.md 第 14 节）----
+  // 每一块的轨迹在碎开的那一刻定好：抛物线、落地、弹几下、停住，都是时间的闭式。碎开以后不再跟着图层动。
+
+  const MAX_PIECES = 1000;
+  /** 24 个摆正的朝向：落地停下时转到最近的一个 */
+  const UPRIGHT = [];
+  for (let x = 0; x < 4; x++)
+    for (let y = 0; y < 4; y++)
+      for (let z = 0; z < 4; z++) {
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((x * Math.PI) / 2, (y * Math.PI) / 2, (z * Math.PI) / 2));
+        if (!UPRIGHT.some((o) => Math.abs(o.dot(q)) > 0.99)) UPRIGHT.push(q);
+      }
+
+  const shatterStart = (def) => (typeof def.from === 'number' ? def.from : 0) + def.shatter.at;
+  const shatterSpan = (def) => (typeof def.shatter.life === 'number' ? def.shatter.life : Infinity);
+  /** 碎开以后 s 秒时每块有多大：到了存在时间就缩没 */
+  const shatterScale = (def, s) => {
+    const life = shatterSpan(def);
+    return life === Infinity ? 1 : Math.min(1, Math.max(0, (life - s) / (life * 0.25)));
+  };
+
+  /**
+   * 一块的轨迹。start 是碎开时的中心，v 是初速度，half(q) 是朝向 q 时中心离地多高才算落地；spin 是 { axis, speed }，不转时不给。
+   * 返回 (s, 位置, 朝向) => void
+   */
+  function flight(sh, start, v, turn, spin, half, lying) {
+    const g = sh.gravity;
+    const ground = typeof sh.ground === 'number' && g > 0 ? sh.ground : null;
+    if (ground === null) {
+      return (s, at, q) => {
+        at.set(start.x + v.x * s, start.y + v.y * s - 0.5 * g * s * s, start.z + v.z * s);
+        if (spin) q.setFromAxisAngle(spin.axis, spin.speed * s).multiply(turn);
+      };
+    }
+    /** 一段一段的：开始时刻、位置、速度、已经转过的角、转速。最后一段不动 */
+    const plan = (floor) => {
+      // 一开始就比地面低的，就停在原来的高度，不跳上来
+      floor = Math.min(floor, start.y);
+      const y0 = start.y;
+      let s = (v.y + Math.sqrt(v.y * v.y + 2 * g * (y0 - floor))) / g;
+      const hops = [{ s: 0, x: start.x, y: y0, z: start.z, vx: v.x, vy: v.y, vz: v.z, a: 0, w: spin ? spin.speed : 0 }];
+      let up = Math.sqrt(v.y * v.y + 2 * g * (y0 - floor));
+      for (let k = 0; ; k++) {
+        const p = hops[k];
+        const d = s - p.s;
+        up *= sh.bounce;
+        const more = k < 8 && up > 30;
+        const keep = more ? 0.6 : 0;
+        hops.push({ s, x: p.x + p.vx * d, y: floor, z: p.z + p.vz * d, vx: p.vx * keep, vy: more ? up : 0, vz: p.vz * keep, a: p.a + p.w * d, w: p.w * keep });
+        if (!more) return hops;
+        s += (2 * up) / g;
+      }
+    };
+    let rest = null;
+    let hops = plan(ground + half(turn));
+    if (spin) {
+      // 停下时躺平：先按现在的高度估出最后转到哪里，再取最近的摆正的朝向，按那个朝向的高度重排一遍
+      const settle = () => {
+        const end = new THREE.Quaternion().setFromAxisAngle(spin.axis, hops[hops.length - 1].a).multiply(turn);
+        return lying.reduce((best, q) => (Math.abs(q.dot(end)) > Math.abs(best.dot(end)) + 1e-9 ? q : best));
+      };
+      rest = settle();
+      hops = plan(ground + half(rest));
+      rest = settle();
+    }
+    const last = hops[hops.length - 1];
+    const from = Math.min(hops[1].s, last.s * 0.6);
+    return (s, at, q) => {
+      let k = hops.length - 1;
+      while (k > 0 && s < hops[k].s) k--;
+      const p = hops[k];
+      const d = s - p.s;
+      const still = k === hops.length - 1;
+      at.set(p.x + p.vx * d, still ? p.y : p.y + p.vy * d - 0.5 * g * d * d, p.z + p.vz * d);
+      if (!spin) return;
+      q.setFromAxisAngle(spin.axis, p.a + p.w * d).multiply(turn);
+      if (s > from) {
+        const u = last.s > from ? Math.min(1, (s - from) / (last.s - from)) : 1;
+        q.slerp(rest, u * u * (3 - 2 * u));
+      }
+    };
+  }
+
+  /** 碎开时每块往哪儿飞：离中心越远越快，加一点随机，再加往上的一下 */
+  function burst(sh, rng, dir, radius, flat, out) {
+    const r = radius > 0 ? Math.min(1, dir.length() / radius) : 0;
+    if (r > 1e-6) dir.normalize();
+    const a = rng.next() * Math.PI * 2;
+    const c = rng.next() * 2 - 1;
+    const w = Math.sqrt(1 - c * c);
+    const k = 0.25 + 0.75 * rng.next();
+    out.set(dir.x * (0.4 + 0.6 * r) + Math.cos(a) * w * 0.35, dir.y * (0.4 + 0.6 * r) + c * 0.35, flat ? 0 : dir.z * (0.4 + 0.6 * r) + Math.sin(a) * w * 0.35).multiplyScalar(sh.speed);
+    out.y += sh.lift * k;
+    return out;
+  }
+
+  /** 把一个多边形留在 axis 方向 side × (值 − at) ≤ 0 的那一半；顶点是 [x, y, z, 其余属性…]，切出来的点按比例插值 */
+  function clipPolygon(poly, axis, at, side) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const da = side * (a[axis] - at);
+      const db = side * (b[axis] - at);
+      if (da <= 0) out.push(a);
+      if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+        const u = da / (da - db);
+        const p = a.map((x, k) => x + (b[k] - x) * u);
+        p[axis] = at;
+        out.push(p);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * 把 object 里的网格按格子切成碎块。每个原来的网格对应一个新网格（材质共用），顶点每帧按所在的那一块重写。
+   * 正好是一个长方体的（方块）每块都补成完整的小方块，里面的面用外面同一方向的贴图；别的形状切开处不补面。
+   * root 是图层的外层对象，返回的坐标都在它里面
+   */
+  function cutPieces(root, wanted) {
+    root.updateMatrixWorld(true);
+    const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const box = new THREE.Box3().makeEmpty();
+    const meshes = [];
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position || o.geometry.attributes.position.count === 0) return;
+      const g = o.geometry;
+      const toRoot = new THREE.Matrix4().multiplyMatrices(inverse, o.matrixWorld);
+      const normals = new THREE.Matrix3().getNormalMatrix(toRoot);
+      const names = Object.keys(g.attributes).filter((n) => n !== 'position');
+      const shades = g.userData.faceShade;
+      const n = g.index ? g.index.count : g.attributes.position.count;
+      const p = new THREE.Vector3();
+      const corner = (i) => {
+        const at = g.index ? g.index.getX(i) : i;
+        p.fromBufferAttribute(g.attributes.position, at).applyMatrix4(toRoot);
+        box.expandByPoint(p);
+        const out = [p.x, p.y, p.z];
+        for (const name of names) {
+          const attr = g.attributes[name];
+          if (name === 'normal') {
+            p.fromBufferAttribute(attr, at).applyMatrix3(normals).normalize();
+            out.push(p.x, p.y, p.z);
+          } else for (let k = 0; k < attr.itemSize; k++) out.push(attr.getComponent(at, k));
+        }
+        if (shades) out.push(shades[at]);
+        return out;
+      };
+      const groups = g.groups.length > 0 ? g.groups : [{ start: 0, count: n, materialIndex: 0 }];
+      meshes.push({ mesh: o, names, sizes: names.map((name) => g.attributes[name].itemSize), shades: !!shades, groups: groups.map((gr) => ({ material: gr.materialIndex || 0, tris: Array.from({ length: Math.floor(Math.min(gr.count, n - gr.start) / 3) }, (_, i) => [0, 1, 2].map((k) => corner(gr.start + i * 3 + k))) })) });
+    });
+    if (meshes.length === 0) return null;
+    const lo = box.min.toArray();
+    const size = box.getSize(new THREE.Vector3()).toArray();
+    const longest = Math.max(...size, 1e-9);
+    const eps = longest * 1e-5;
+    let cells;
+    for (let n = wanted; ; n--) {
+      cells = size.map((x) => Math.max(1, Math.round((x / longest) * n)));
+      if (n <= 1 || cells[0] * cells[1] * cells[2] <= MAX_PIECES) break;
+    }
+    const step = size.map((x, k) => x / cells[k]);
+    /** 面整个贴在长方体的哪一面上：[轴, 朝外的方向] */
+    const sideOf = (tri) => {
+      for (let k = 0; k < 3; k++) {
+        if (tri.every((v) => Math.abs(v[k] - lo[k]) < eps)) return [k, -1];
+        if (tri.every((v) => Math.abs(v[k] - lo[k] - size[k]) < eps)) return [k, 1];
+      }
+      return null;
+    };
+    const solid = size.every((x) => x > longest * 0.2) && meshes.every((m) => m.groups.every((gr) => gr.tris.every((tri) => sideOf(tri) !== null)));
+    const ids = new Map();
+    const bounds = [];
+    const pieceAt = (c) => {
+      const key = (c[2] * cells[1] + c[1]) * cells[0] + c[0];
+      let id = ids.get(key);
+      if (id === undefined) {
+        id = bounds.length;
+        ids.set(key, id);
+        bounds.push(new THREE.Box3().makeEmpty());
+      }
+      return id;
+    };
+    const p = new THREE.Vector3();
+    const parts = meshes.map((m) => {
+      const verts = [];
+      const owner = [];
+      const groups = [];
+      const emit = (poly, c) => {
+        const id = pieceAt(c);
+        for (const v of poly) bounds[id].expandByPoint(p.fromArray(v));
+        for (let i = 1; i + 1 < poly.length; i++) for (const v of [poly[0], poly[i], poly[i + 1]]) {
+          verts.push(v);
+          owner.push(id);
+        }
+      };
+      for (const gr of m.groups) {
+        const start = verts.length;
+        for (const tri of gr.tris) {
+          const side = sideOf(tri);
+          const cut = (poly, axis, c) => {
+            if (axis === 3) return emit(poly, c);
+            if (side && side[0] === axis) {
+              // 贴在外面的面：长方体里每一层都来一份，别的只归最外面那一块
+              for (let i = 0; i < cells[axis]; i++) {
+                if (!solid && i !== (side[1] > 0 ? cells[axis] - 1 : 0)) continue;
+                const at = lo[axis] + step[axis] * (side[1] > 0 ? i + 1 : i);
+                c[axis] = i;
+                cut(solid ? poly.map((v) => v.map((x, k) => (k === axis ? at : x))) : poly, axis + 1, c);
+              }
+              return undefined;
+            }
+            const from = Math.min(...poly.map((v) => v[axis]));
+            const to = Math.max(...poly.map((v) => v[axis]));
+            const cell = (x) => (step[axis] > 0 ? Math.min(cells[axis] - 1, Math.max(0, Math.floor((x - lo[axis]) / step[axis]))) : 0);
+            if (to - from < eps) {
+              c[axis] = cell((from + to) / 2);
+              return cut(poly, axis + 1, c);
+            }
+            for (let i = cell(from + eps); i <= cell(to - eps); i++) {
+              let piece = i > 0 ? clipPolygon(poly, axis, lo[axis] + step[axis] * i, -1) : poly;
+              if (i < cells[axis] - 1) piece = clipPolygon(piece, axis, lo[axis] + step[axis] * (i + 1), 1);
+              c[axis] = i;
+              if (piece.length > 2) cut(piece, axis + 1, c);
+            }
+            return undefined;
+          };
+          cut(tri, 0, [0, 0, 0]);
+        }
+        groups.push([start, verts.length - start, gr.material]);
+      }
+      const geometry = new THREE.BufferGeometry();
+      const position = new THREE.BufferAttribute(new Float32Array(verts.length * 3), 3);
+      position.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('position', position);
+      let offset = 3;
+      let normal = null;
+      m.names.forEach((name, i) => {
+        const n = m.sizes[i];
+        const data = Float32Array.from({ length: verts.length * n }, (_, k) => verts[Math.floor(k / n)][offset + (k % n)]);
+        const attr = new THREE.BufferAttribute(data, n);
+        if (name === 'normal') {
+          attr.setUsage(THREE.DynamicDrawUsage);
+          normal = { attr, base: data.slice() };
+        }
+        geometry.setAttribute(name, attr);
+        offset += n;
+      });
+      if (m.shades) geometry.userData.faceShade = Float32Array.from(verts, (v) => v[offset]);
+      const many = Array.isArray(m.mesh.material);
+      if (many) for (const [s, n, material] of groups) geometry.addGroup(s, n, material);
+      disposables.push(geometry);
+      const list = many ? m.mesh.material : [m.mesh.material];
+      if (!solid) for (const x of list) {
+        // 切开的薄片会翻过来，背面也要画
+        x.side = THREE.DoubleSide;
+        x.forceSinglePass = true;
+      }
+      const mesh = new THREE.Mesh(geometry, m.mesh.material);
+      mesh.renderOrder = m.mesh.renderOrder;
+      mesh.frustumCulled = false;
+      Object.assign(mesh.userData, m.mesh.userData);
+      return { mesh, position, normal, base: Float32Array.from({ length: verts.length * 3 }, (_, k) => verts[Math.floor(k / 3)][k % 3]), owner };
+    });
+    return { parts, thin: Math.min(...size) < longest * 0.2, thinAxis: size.indexOf(Math.min(...size)), pieces: bounds.map((b) => ({ center: b.getCenter(new THREE.Vector3()), half: b.getSize(new THREE.Vector3()).multiplyScalar(0.5) })), center: box.getCenter(new THREE.Vector3()), radius: Math.hypot(...size) / 2 };
+  }
+
+  /** 方块、物品、文字：碎开以前照常画，碎开以后换成碎块 */
+  async function shatterDraw(def, index, destination, stage, tracks) {
+    const sh = def.shatter;
+    const holder = new THREE.Object3D();
+    holder.renderOrder = index;
+    holder.matrixAutoUpdate = false;
+    let present = null;
+    let setOpacity = null;
+    if (def.type === 'text') {
+      const text = ctx.text.create({ ...textOptions(def, def.text), align: def.align });
+      blendObject(text.object, def.blend);
+      holder.add(text.object);
+      setOpacity = (o) => text.setOpacity(o);
+    } else {
+      const lit = { shading: !(stage && stage.lit) };
+      const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
+      holder.add(paintable(def, object));
+      if (stage) present = presenter(def, null, stage, tracks, holder);
+      else {
+        const mats = ownMaterials(object);
+        for (const m of mats) applyBlend(m.material, def.blend);
+        setOpacity = (o) => {
+          for (const m of mats) m.material.opacity = m.base * o;
+        };
+      }
+    }
+    if (!stage) orderLayer(holder, index, def.type === 'text');
+    destination.add(holder);
+    const cut = cutPieces(holder, sh.pieces);
+    const broken = new THREE.Object3D();
+    broken.matrixAutoUpdate = false;
+    broken.visible = false;
+    if (cut) for (const part of cut.parts) broken.add(part.mesh);
+    destination.add(broken);
+    // 场景外的薄片只在画面里转，不然会侧过来只剩一条线
+    const flat = !stage && !!cut && cut.thin;
+    const begin = shatterStart(def);
+    const at = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const v = new THREE.Vector3();
+    /** 碎开那一刻的变换和每块的轨迹，第一次用到时算 */
+    let plan = null;
+    const planned = () => {
+      const l = layers[index];
+      const M = new THREE.Matrix4().multiplyMatrices(chainAt(l, begin, new THREE.Matrix4()), new THREE.Matrix4().makeScale(l.unit, l.unit, l.unit));
+      const turn = new THREE.Quaternion();
+      const s = new THREE.Vector3();
+      M.decompose(new THREE.Vector3(), turn, s);
+      const k = Math.abs(s.x);
+      const origin = cut.center.clone().applyMatrix4(M);
+      const rng = ctx.random(`shatter:${def.id}:${sh.seed}`);
+      const up = new THREE.Vector3();
+      const upright = UPRIGHT.filter((o) => {
+        up.set(0, 1, 0).applyQuaternion(q.copy(o).invert());
+        // 薄片停下时躺平；场景外的只在画面里转，立着停
+        return !cut.thin ? true : flat ? Math.abs(o.x) + Math.abs(o.y) < 1e-6 : Math.abs(up.getComponent(cut.thinAxis)) > 0.5;
+      });
+      const moves = cut.pieces.map((piece) => {
+        const start = piece.center.clone().applyMatrix4(M);
+        burst(sh, rng, at.copy(start).sub(origin), cut.radius * k, flat, v);
+        const axis = new THREE.Vector3(rng.next() * 2 - 1, rng.next() * 2 - 1, rng.next() * 2 - 1);
+        const speed = sh.spin * DEG * (0.4 + 0.6 * rng.next()) * (rng.next() < 0.5 ? -1 : 1);
+        if (flat || axis.lengthSq() < 1e-6) axis.set(0, 0, 1);
+        const half = (o) => {
+          up.set(0, 1, 0).applyQuaternion(new THREE.Quaternion().copy(o).invert());
+          return Math.max((Math.abs(up.x) * piece.half.x + Math.abs(up.y) * piece.half.y + Math.abs(up.z) * piece.half.z) * k, cut.radius * k * 0.004);
+        };
+        return flight(sh, start, v.clone(), turn, { axis: axis.normalize(), speed }, half, upright);
+      });
+      return { k, moves };
+    };
+    const posed = new THREE.Matrix4();
+    const size3 = new THREE.Vector3();
+    const matrices = cut ? cut.pieces.map(() => new Float64Array(12)) : [];
+    const pose = (s) => {
+      plan ||= planned();
+      const k = plan.k * shatterScale(def, s);
+      plan.moves.forEach((move, i) => {
+        move(s, at, q);
+        const e = posed.compose(at, q, size3.set(k, k, k)).elements;
+        const c = cut.pieces[i].center;
+        const o = matrices[i];
+        for (let r = 0; r < 3; r++) {
+          o[r * 4] = e[r];
+          o[r * 4 + 1] = e[4 + r];
+          o[r * 4 + 2] = e[8 + r];
+          o[r * 4 + 3] = e[12 + r] - e[r] * c.x - e[4 + r] * c.y - e[8 + r] * c.z;
+        }
+      });
+      for (const part of cut.parts) {
+        const { base, owner, position: to, normal } = part;
+        for (let i = 0; i < owner.length; i++) {
+          const o = matrices[owner[i]];
+          const x = base[i * 3];
+          const y = base[i * 3 + 1];
+          const z = base[i * 3 + 2];
+          to.array[i * 3] = o[0] * x + o[1] * y + o[2] * z + o[3];
+          to.array[i * 3 + 1] = o[4] * x + o[5] * y + o[6] * z + o[7];
+          to.array[i * 3 + 2] = o[8] * x + o[9] * y + o[10] * z + o[11];
+          if (normal && k > 0) {
+            const nx = normal.base[i * 3];
+            const ny = normal.base[i * 3 + 1];
+            const nz = normal.base[i * 3 + 2];
+            normal.attr.array[i * 3] = (o[0] * nx + o[1] * ny + o[2] * nz) / k;
+            normal.attr.array[i * 3 + 1] = (o[4] * nx + o[5] * ny + o[6] * nz) / k;
+            normal.attr.array[i * 3 + 2] = (o[8] * nx + o[9] * ny + o[10] * nz) / k;
+          }
+        }
+        to.needsUpdate = true;
+        if (normal) normal.attr.needsUpdate = true;
+      }
+    };
+    const apply = (visible, opacity, m, _draw, t) => {
+      const s = t - begin;
+      const apart = !!cut && s >= 0;
+      holder.visible = visible && !apart;
+      broken.visible = visible && apart && s < shatterSpan(def);
+      if (broken.visible) {
+        fxBase(layers[index], broken.matrix);
+        broken.matrixWorldNeedsUpdate = true;
+        pose(s);
+      } else {
+        holder.matrix.copy(m);
+        holder.matrixWorldNeedsUpdate = true;
+      }
+      if (present) present(visible, opacity, t);
+      else setOpacity(opacity);
+    };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.type === 'text' ? 1 : def.size, content: def.type === 'text' ? [{ object: holder }] : [] };
+  }
+
+  /** 结构：每个方块是一块，只移动、不转（引擎的逐方块变换没有旋转） */
+  function shatterBlocks(def, index, handle, mesh) {
+    const sh = def.shatter;
+    const begin = shatterStart(def);
+    const [w, h, d] = handle.size;
+    const center = new THREE.Vector3(w / 2, h / 2, d / 2);
+    const at = new THREE.Vector3();
+    const offset = [0, 0, 0];
+    let plan = null;
+    let whole = true;
+    const planned = (local) => {
+      const l = layers[index];
+      const M = new THREE.Matrix4().multiplyMatrices(chainAt(l, begin, new THREE.Matrix4()), new THREE.Matrix4().makeScale(l.unit, l.unit, l.unit));
+      const e = M.elements;
+      const k = Math.hypot(e[0], e[1], e[2]);
+      const tall = ((Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) / 2);
+      const frozen = M.clone();
+      M.multiply(local);
+      const origin = center.clone().applyMatrix4(M);
+      const rng = ctx.random(`shatter:${def.id}:${sh.seed}`);
+      const v = new THREE.Vector3();
+      const moves = [];
+      for (let i = 0; i < handle.blockCount; i++) {
+        const b = handle.block(i);
+        const home = new THREE.Vector3(b.x + 0.5, b.y + 0.5, b.z + 0.5);
+        const start = home.clone().applyMatrix4(M);
+        burst(sh, rng, at.copy(start).sub(origin), (Math.hypot(w, h, d) / 2) * k, false, v);
+        moves.push({ home, move: flight(sh, start, v.clone(), null, null, () => tall, null) });
+      }
+      return { back: M.clone().invert(), frozen, moves };
+    };
+    const q = new THREE.Quaternion();
+    /** 返回这一刻结构摆在哪里（所在合成里）；没碎开时返回 null。gone 是已经全部消失 */
+    return (t, local) => {
+      const s = t - begin;
+      if (s < 0) {
+        if (!whole) {
+          for (let i = 0; i < handle.blockCount; i++) mesh.setBlock(i, [0, 0, 0], 1);
+          mesh.commit();
+          whole = true;
+        }
+        return null;
+      }
+      whole = false;
+      plan ||= planned(local);
+      const k = shatterScale(def, s);
+      plan.moves.forEach((p, i) => {
+        p.move(s, at, q);
+        at.applyMatrix4(plan.back).sub(p.home).toArray(offset);
+        mesh.setBlock(i, offset, k);
+      });
+      mesh.commit();
+      return { frozen: plan.frozen, gone: s >= shatterSpan(def) };
+    };
+  }
+
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
   async function drawsOf(def, index, copies, destination, stage, tracks) {
     if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+    if (def.shatter) return shatterDraw(def, index, destination, stage, tracks);
     if (def.type === 'block') {
       const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block + stateSuffix(def.state)];
       // 同一种方块的各份共用一组实例
@@ -1600,7 +2068,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const drawing = surface && def.blend ? { ...def, blend: 'normal' } : def;
     const stage = stages.get(containerOf(def)) || null;
     const built = isRole(def) ? await roleDraw(def, surface, stage, tracks)
-      : def.type === 'structure' ? await structureDraw(def, surface, stage, tracks)
+      : def.type === 'structure' ? await structureDraw(def, index, surface, stage, tracks)
         : def.type === 'model' ? await modelDraw(def, surface, stage, tracks)
         : def.type === 'fx' ? await fxDraw(drawing, index, surface ? surface.scene : destination, stage)
         : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);

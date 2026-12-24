@@ -434,12 +434,37 @@ const PerspectiveSchema = z.strictObject({
   }).optional(),
 });
 
+/**
+ * 碎裂（docs/animation-editor.md 第 14 节）：图层在 at 碎成小块飞开。轨迹是时间的闭式，随机来自 ctx.random('shatter:<id>:<seed>')。
+ * 长度是设计单位，时间是秒，角度是度
+ */
+export const ShatterSchema = z.strictObject({
+  /** 图层入点之后多少秒碎开 */
+  at: finite.min(0).max(MAX_ANIMATION_DURATION).default(1),
+  /** 沿最长的一边切几块；总数超过 1000 时自动少切。结构不用（一个方块一块） */
+  pieces: z.int().min(1).max(30).default(4),
+  /** 往外飞的初速度；往上抛的初速度 */
+  speed: finite.min(0).max(20_000).default(500),
+  lift: finite.min(0).max(20_000).default(400),
+  gravity: finite.min(0).max(20_000).default(1800),
+  /** 每秒最多转多少度。结构不用 */
+  spin: finite.min(0).max(3600).default(360),
+  /** 地面在所在合成里的高度（y）；不写时一直往下掉 */
+  ground: finite.min(-100_000).max(100_000).optional(),
+  /** 落地弹起来时剩下几成速度，0 是不弹 */
+  bounce: finite.min(0).max(0.9).default(0.3),
+  /** 碎开以后多久消失；不写时一直在 */
+  life: finite.min(0.1).max(MAX_ANIMATION_DURATION).optional(),
+  seed: z.int().min(0).max(2 ** 31 - 1).default(1),
+});
+export type Shatter = z.infer<typeof ShatterSchema>;
+
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
   /** 方块：边长 size 设计单位的立方体。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
-  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), textures, size: bindable(finite.min(1).max(4000)).default(160) }),
+  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), textures, size: bindable(finite.min(1).max(4000)).default(160), shatter: ShatterSchema.optional() }),
   /** 物品：高 size 设计单位 */
-  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), textures, size: bindable(finite.min(1).max(4000)).default(200), blend }),
+  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), textures, size: bindable(finite.min(1).max(4000)).default(200), blend, shatter: ShatterSchema.optional() }),
   z.strictObject({
     ...roleFields, type: z.literal('player'),
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),
@@ -475,6 +500,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     align: z.enum(['left', 'center', 'right']).default('center'),
     font: bindable(FontDefaultSchema).optional(),
     blend,
+    shatter: ShatterSchema.optional(),
     /** 逐字动画（第三轮）：每个字一份，按名次晚 stagger 秒播放这个图层自己的动画（随机名次来自 ctx.random('chars:<id>:<seed>')）；不能和复制器同时用 */
     chars: z.strictObject({ stagger: finite.min(0).max(5).default(0.05), order: z.enum(REPEAT_ORDERS).default('index'), seed: z.int().min(0).max(2 ** 31 - 1).default(1) }).optional(),
   }),
@@ -526,7 +552,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
    * 结构（第 3 版）：导入的、在应用里搭的或原版的结构，一格 size 设计单位，原点在底面中心，当一个整体做动画。
    * 工程里只记结构的 ID（同结构参数）：没选、这台电脑上没有时不画。不能复制
    */
-  z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), textures, size: bindable(finite.min(1).max(4000)).default(80) }),
+  z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), textures, size: bindable(finite.min(1).max(4000)).default(80), shatter: ShatterSchema.optional() }),
   /**
    * 用户的模型（docs/model-editor.md）：模型库里的一个 .bbmodel，一格（16 个模型像素）size 设计单位，原点是模型文件的原点。
    * 工程里只记 ID：没选、这台电脑上没有时不画；库里的模型换了内容，这里跟着变。animation 是动作名，不写时是静止姿势；
@@ -743,6 +769,7 @@ export const AnimationDocShape = z
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
       if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light' || l.type === 'fx')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if ('shatter' in l && l.shatter && (l.repeat || (l.type === 'text' && l.chars))) ctx.addIssue({ code: 'custom', path: ['layers', i, 'shatter'], message: 'shatter cannot be combined with a replicator or per-character animation' });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
       if (l.type === 'bone') {
         if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
