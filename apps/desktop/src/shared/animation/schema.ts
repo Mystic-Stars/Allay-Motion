@@ -503,7 +503,7 @@ const PerspectiveSchema = z.strictObject({
 export const ShatterSchema = z.strictObject({
   /** 图层入点之后多少秒碎开 */
   at: finite.min(0).max(MAX_ANIMATION_DURATION).default(1),
-  /** 沿最长的一边切几块；总数超过 1000 时自动少切。结构不用（一个方块一块） */
+  /** 沿最长的一边切几块；总数超过 1000 时自动少切。模型按盒子裂开，盒子大过一块的再切。结构不用（一个方块一块） */
   pieces: z.int().min(1).max(30).default(4),
   /** 往外飞的初速度；往上抛的初速度 */
   speed: finite.min(0).max(20_000).default(500),
@@ -630,6 +630,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     animation: z.string().min(1).max(256).optional(),
     loop: z.enum(MODEL_LAYER_LOOPS).default('file'),
     speed: finite.min(0).max(8).default(1),
+    shatter: ShatterSchema.optional(),
   }),
   /**
    * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势
