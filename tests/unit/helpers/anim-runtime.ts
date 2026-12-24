@@ -24,6 +24,8 @@ export interface Drawn {
 export interface Run {
   instance: TemplateInstance;
   cameras: InstanceType<typeof THREE.PerspectiveCamera>[];
+  /** 没人 setCamera 时合成用的镜头 */
+  defaultCamera: InstanceType<typeof THREE.OrthographicCamera>;
   drawn: Drawn[];
   cues: { sound: string | null; at: number; opts: unknown }[];
   textures: string[];
@@ -178,7 +180,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
   scene.traverse((o) => {
     if ((o as unknown as { isMesh?: boolean }).isMesh && !o.userData.tracked) tracked('mesh', o.name || 'mesh', o, () => meshOpacity(o));
   });
-  return { instance, drawn, cues, textures, textOptions, scene, cameras, compositions, requests, warnings };
+  return { instance, drawn, cues, textures, textOptions, scene, cameras, defaultCamera, compositions, requests, warnings };
 }
 
 export const pos = (m: Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
