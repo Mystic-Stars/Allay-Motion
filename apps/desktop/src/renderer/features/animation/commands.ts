@@ -213,7 +213,7 @@ export function toggleKey(layerId: string, prop: (typeof ANIM_PROPS)[number], at
       const resolved = resolveDoc(doc).layers.find((x) => x.id === layerId)!;
       const v = propValue(resolved, prop, at, easeEval);
       const keys = isKeyed(track) ? track.keys : [];
-      l.props[prop] = { keys: [...keys, { t: Math.round(at * 10000) / 10000, v: Math.round(v * 10000) / 10000 }].sort((a, b) => a.t - b.t) };
+      l.props[prop] = { ...(isKeyed(track) && track), keys: [...keys, { t: Math.round(at * 10000) / 10000, v: Math.round(v * 10000) / 10000 }].sort((a, b) => a.t - b.t) };
     }
   });
 }
