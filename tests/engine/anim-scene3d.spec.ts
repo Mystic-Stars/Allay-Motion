@@ -133,6 +133,12 @@ test('T-ANIM-111 场景里的立体字：有厚度、受光、投影子、和方
   expect(inked(thick)).toBeGreaterThan(inked(flat) * 1.1);
   expect(inked(thicker)).toBeGreaterThan(inked(thick) * 1.1);
 
+  // 矢量字体（系统字体）走另一条画法，同样有厚度，正文还是正的
+  const vector = { text: 'HELLO', size: 24, font: { family: 'system:sans' } };
+  const [sheet, block] = [await shot([scene, word({ ...vector, depth: 0 }), ...lit(-90)]), await shot([scene, word({ ...vector, depth: 5 }), ...lit(-90)])];
+  expect(inked(sheet)).toBeGreaterThan(100);
+  expect(inked(block)).toBeGreaterThan(inked(sheet) * 1.1);
+
   // 受光：光从前面照和从背后照，正面的亮度不同
   const front = { camera: { type: 'perspective', fov: 40 } };
   const bright = (px: number[][]) => Math.max(...px.filter((p) => p[3]! > 200).map((p) => p[1]!));
