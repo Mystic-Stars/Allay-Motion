@@ -186,7 +186,9 @@
       "libraryFor": "点一下，放到“{{name}}”的播放头处；也可以拖到轨道上。",
       "libraryHint": "拖到一条轨道上，或先选中角色再点。",
       "libraryItem": "点一下放到播放头，或拖到轨道上",
-      "noRoles": "还没有能用动作的图层。先添加玩家、生物或模型。"
+      "noRoles": "还没有能用动作的图层。先添加玩家、生物或模型。",
+      "libraryShort": "点一下放到播放头",
+      "libraryPick": "先选中一个角色"
     },
     "loop": {
       "before": "首键之前",
@@ -427,7 +429,9 @@
       "ground": "落到地面",
       "maximizeArea": "最大化或还原指针所在的区域",
       "toggleTracks": "收起或展开时间轴",
-      "resetLayout": "恢复默认布局"
+      "resetLayout": "恢复默认布局",
+      "skyFog": "开关天空和雾",
+      "focus": "开关景深"
     },
     "history": {
       "limb": "手脚目标",
@@ -768,7 +772,19 @@
       "workArea": "工作区：预览在这一段里循环播放（不影响导出）",
       "barHint": "拖动整条平移，关键帧一起走；按住 Ctrl 只移动出现区间",
       "clips": "动作",
-      "clipsHint": "动作片段：把现成的动作放到角色身上"
+      "clipsHint": "动作片段：把现成的动作放到角色身上",
+      "rows": {
+        "title": "时间轴列哪些图层",
+        "all": "全部图层",
+        "keyed": "有关键帧",
+        "selected": "只看选中",
+        "hint": "选中的图层始终列出来。",
+        "show": "列出全部图层",
+        "none": {
+          "keyed": "还没有图层带关键帧。",
+          "selected": "还没有选中图层。"
+        }
+      }
     },
     "code": {
       "title": "动画代码",
@@ -849,7 +865,9 @@
       "valueHint": "拖方块改时刻和数值（Shift 只改数值，Alt 只改时刻），拖手柄改缓动",
       "speedHint": "速度曲线：数值每秒的变化，只看",
       "separate": "各自的纵轴",
-      "separateHint": "每条曲线用自己的纵轴范围（量程差很大的属性叠在一起时小量程的不会被压平）；读数跟着最后点中的那条"
+      "separateHint": "每条曲线用自己的纵轴范围（量程差很大的属性叠在一起时小量程的不会被压平）；读数跟着最后点中的那条",
+      "frame": "对准关键帧",
+      "frameHint": "把选中属性的关键帧铺满曲线图"
     },
     "modelEdit": {
       "region": "在画面上改模型：点一下选方块、加方块或画，在空的地方拖动转动它",
@@ -1706,15 +1724,14 @@
         "keys": "先在时间轴上选中关键帧",
         "model": "先选中一个模型图层",
         "player": "先选中一个玩家图层",
-        "textured": "先选中一个有贴图的图层，如方块、玩家、生物"
+        "textured": "先选中一个有贴图的图层，如方块、玩家、生物",
+        "scene": "先添加或选中一个三维场景"
       },
       "act": {
         "animNewModel": "新建模型",
         "animDuplicateSelection": "复制",
         "animGroupSelection": "成组",
         "animToggleRecord": "自动记录",
-        "animSmoothKeys": "平滑",
-        "animToggleGraph": "曲线",
         "animAddMarker": "加标记",
         "animEditModel": "编辑模型",
         "animPoseModel": "摆姿势",
@@ -1724,7 +1741,8 @@
         "animOpenCodeWindow": "独立窗口",
         "animOpenExternal": "外部编辑器",
         "animAddScene": "三维场景",
-        "export": "导出"
+        "animToggleSkyFog": "天空雾",
+        "animToggleFocus": "景深"
       }
     },
     "areas": {
@@ -1741,7 +1759,7 @@
       "search": "搜索设置",
       "noMatch": "没有找到这项设置。",
       "all": "全部",
-      "document": "动画",
+      "document": "整段",
       "camera": "相机",
       "params": "参数",
       "output": "输出",
@@ -1766,6 +1784,19 @@
         "modify": "复制、沿路径移动、碎裂和蒙版",
         "keys": "选中的关键帧：时刻、数值和缓动",
         "sound": "选中的音效"
+      }
+    },
+    "ease": {
+      "title": "缓动",
+      "names": {
+        "linear": "线性",
+        "smooth": "缓入缓出",
+        "out": "缓出",
+        "in": "缓入",
+        "back": "回弹",
+        "elastic": "弹性",
+        "bounce": "弹跳",
+        "hold": "保持"
       }
     }
   },

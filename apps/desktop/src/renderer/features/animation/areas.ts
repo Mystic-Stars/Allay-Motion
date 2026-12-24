@@ -42,17 +42,16 @@ export function setAreas(patch: Partial<AnimAreas>): void {
   useUiStore.getState().setAnimLayout({ areas: { ...l.areas, [l.workspace]: { ...cur, ...patch } } });
 }
 
-/** 换工作区：换成它自己记住的布局，再打开这件事最先要看的东西。图层、播放头、选择都不动 */
+/** 换工作区：换成它自己记住的布局和属性页。图层、播放头、选择都不动 */
 export function switchWorkspace(workspace: AnimWorkspaceId): void {
   const l = saved();
   useAreas.setState({ max: null });
   if (l.workspace === workspace) return;
   useUiStore.getState().setAnimLayout({ workspace });
   useAnimationUi.getState().setCodeOpen(l.areas[workspace].code);
-  if (workspace !== 'light') return;
-  // 没选图层时先给镜头；选中了东西就看它的画面设定（没有这一页时属性编辑器自己退到第一页）
-  if (useAnimationUi.getState().layer) showTab('look');
-  else showTab('camera');
+  // 属性页跟着换成这个工作区自己记住的；选中的关键帧、音效那两页是临时的，留着
+  const { tab } = useAreas.getState();
+  if (tab !== 'keys' && tab !== 'sound') useAreas.setState({ tab: null });
 }
 
 /** 恢复默认布局：所有工作区的大小和开合都回到出厂的样子，留在当前工作区 */
@@ -76,15 +75,15 @@ const isDocumentTab = (tab: PropertyTab): tab is DocumentTab => (DOCUMENT_TABS a
 const isLayerTab = (tab: PropertyTab): tab is LayerTab => (LAYER_TABS as readonly string[]).includes(tab);
 
 /**
- * 打开属性编辑器的一页。图层的页和全局的页各自记住（选中图层时、没选时分别回到那里）；选着图层时打开全局的页是临时看一眼，
+ * 打开属性编辑器的一页。图层的页和全局的页按工作区各自记住（选中图层时、没选时分别回到那里）；选着图层时打开全局的页是临时看一眼，
  * 换选别的图层就回到图层的页——“输出”除外，它停在那里不动，和重排之前一样。
  */
 export function showTab(tab: PropertyTab): void {
   const hasLayer = useAnimationUi.getState().layer !== null;
-  const { setAnimLayout } = useUiStore.getState();
-  if (tab === 'all') setAnimLayout({ layerTab: 'all', documentTab: 'all' });
-  else if (isLayerTab(tab)) setAnimLayout({ layerTab: tab, ...(saved().documentTab === 'all' && { documentTab: 'document' }) });
-  else if (isDocumentTab(tab)) setAnimLayout({ documentTab: tab, ...(saved().layerTab === 'all' && { layerTab: 'content' }) });
+  const now = currentAreas();
+  if (tab === 'all') setAreas({ layerTab: 'all', documentTab: 'all' });
+  else if (isLayerTab(tab)) setAreas({ layerTab: tab, ...(now.documentTab === 'all' && { documentTab: 'document' }) });
+  else if (isDocumentTab(tab)) setAreas({ documentTab: tab, ...(now.layerTab === 'all' && { layerTab: 'content' }) });
   useAreas.setState({ tab: tab === 'keys' || tab === 'sound' || (hasLayer && isDocumentTab(tab)) ? tab : null, query: '' });
 }
 
@@ -101,7 +100,7 @@ export function startAreas(): void {
       if (tab === 'sound') return useAreas.setState({ tab: null });
     }
     if (s.keys !== prev.keys) {
-      if (s.keys.length > 0 && prev.keys.length === 0 && tab !== 'output' && saved().layerTab !== 'all') return useAreas.setState({ tab: 'keys' });
+      if (s.keys.length > 0 && prev.keys.length === 0 && tab !== 'output' && currentAreas().layerTab !== 'all') return useAreas.setState({ tab: 'keys' });
       if (s.keys.length === 0 && tab === 'keys') return useAreas.setState({ tab: null });
     }
     if (s.layer !== prev.layer && tab !== null && tab !== 'output' && tab !== 'keys' && tab !== 'sound') useAreas.setState({ tab: null });

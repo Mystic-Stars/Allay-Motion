@@ -36,7 +36,7 @@ import {
 } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowsOutCardinal, Export, FilmSlate, ListBullets, MagnifyingGlass, Palette, PersonSimpleRun, SpeakerHigh, StackSimple, SlidersHorizontal, TextAlignLeft, VideoCamera, X, type Icon, ArrowsClockwise, Code, PaintBrush, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
+import { ArrowsOutCardinal, Export, FilmSlate, ListBullets, MagnifyingGlass, Palette, PersonSimpleRun, SpeakerHigh, StackSimple, SlidersHorizontal, TextAlignLeft, VideoCamera, X, type Icon, ArrowsClockwise, PaintBrush, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -58,7 +58,6 @@ import { toggleKey } from './commands';
 import { easeEval } from './easeEval';
 import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
 import { useAnimationUi } from './uiState';
-import { useCodeWindow } from './codeWindow';
 import { TextureRow } from './TextureRow';
 import { PaintPanel } from './PaintPanel';
 import { usePaintSession } from './paintSession';
@@ -67,11 +66,10 @@ import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { ClipFields } from './ClipFields';
 import { LoopFields } from './LoopFields';
-import { showTab, useAreas } from './areas';
+import { showTab, useAnimArea, useAreas } from './areas';
 import { MaximizeButton } from '../../app/Area';
 import { usePanels } from '../../app/registry';
 import { DOCUMENT_TABS, type LayerTab, type PropertyTab } from '../../../shared/anim-layout';
-import { useUiStore } from '../../stores/uiStore';
 import { EffectFields } from './EffectFields';
 import { LookFields } from './LookFields';
 import { layerIcon } from './LayersPanel';
@@ -989,19 +987,6 @@ function SoundSettings({ doc, resolved, id }: { doc: AnimationDoc; resolved: Res
   );
 }
 
-export function AnimPropsActions() {
-  const { t } = useTranslation();
-  const dock = useAnimationUi((s) => s.codeOpen);
-  const win = useCodeWindow((s) => s.open);
-  const open = dock || win;
-  return (
-    <Button variant="secondary" size="sm" title={t('anim.commands.editCode')} aria-pressed={open} data-testid="anim-toggle-code" onClick={() => trigger('animEditCode')}>
-      <Code size={ICON.sm} weight={open ? 'fill' : 'regular'} />
-      {t('anim.code.short')}
-    </Button>
-  );
-}
-
 const LOOK_SET = new Set<AnimProp>([...EFFECT_PROPS, ...LOOK_PROPS, 'emission']);
 const TAB_ICONS: Record<PropertyTab, Icon> = {
   all: ListBullets, document: FilmSlate, camera: VideoCamera, params: SlidersHorizontal, output: Export,
@@ -1024,8 +1009,12 @@ function layerTabs(layer: Layer, props: readonly AnimProp[]): LayerTab[] {
 
 function TabStrip({ tabs, current }: { tabs: readonly (readonly PropertyTab[])[]; current: PropertyTab }) {
   const { t } = useTranslation();
+  // 面板矮得放不下带字的标签时只留图标，名字在悬停提示里
+  const many = tabs.flat().length > 9;
+  const small = many ? '[@container_tabs_(max-height:424px)]:h-6' : '[@container_tabs_(max-height:350px)]:h-6';
+  const noText = many ? '[@container_tabs_(max-height:424px)]:hidden' : '[@container_tabs_(max-height:350px)]:hidden';
   return (
-    <div role="tablist" aria-orientation="vertical" aria-label={t('anim.tabs.title')} className="flex w-[52px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-divider px-1 pt-1 pb-2 [scrollbar-width:none]" data-testid="props-tabs"
+    <div role="tablist" aria-orientation="vertical" aria-label={t('anim.tabs.title')} className="flex w-14 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-divider px-1 pt-1 pb-2 [scrollbar-width:none]" data-testid="props-tabs"
       onKeyDown={(e) => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
         e.preventDefault();
@@ -1041,11 +1030,11 @@ function TabStrip({ tabs, current }: { tabs: readonly (readonly PropertyTab[])[]
             const TabIcon = TAB_ICONS[id];
             const on = id === current;
             return (
-              <button key={id} type="button" role="tab" id={`props-tab-${id}`} aria-selected={on} aria-controls="props-page" tabIndex={on ? 0 : -1} title={t(`anim.tabs.hints.${id}`)}
-                className={cn('flex h-[34px] shrink-0 flex-col items-center justify-center gap-px rounded-md transition-colors duration-(--dur-1)', on ? 'bg-control-hi text-foreground' : 'text-fg-subtle hover:bg-control hover:text-foreground')}
+              <button key={id} type="button" role="tab" id={`props-tab-${id}`} aria-selected={on} aria-controls="props-page" tabIndex={on ? 0 : -1} aria-label={t(`anim.tabs.${id}`)} title={`${t(`anim.tabs.${id}`)}\n${t(`anim.tabs.hints.${id}`)}`}
+                className={cn(small, 'flex h-[34px] shrink-0 flex-col items-center justify-center gap-px rounded-md transition-colors duration-(--dur-1)', on ? 'bg-control-hi text-foreground' : 'text-fg-subtle hover:bg-control hover:text-foreground')}
                 data-testid={id === 'output' ? 'right-tab-output' : `props-tab-${id}`} onClick={() => showTab(id)}>
                 <TabIcon size={ICON.sm} weight={on ? 'fill' : 'regular'} aria-hidden="true" />
-                <span className="max-w-full truncate text-[10px] leading-3">{t(`anim.tabs.${id}`)}</span>
+                <span className={cn(noText, 'max-w-full truncate text-[11px] leading-[13px]')}>{t(`anim.tabs.${id}`)}</span>
               </button>
             );
           })}
@@ -1118,7 +1107,8 @@ export function AnimPropsPanel() {
   const painting = usePaintSession((s) => s.session !== null);
   const query = useAreas((s) => s.query);
   const shown = useAreas((s) => s.tab);
-  const saved = useUiStore((s) => s.settings.layout.anim);
+  const layerTab = useAnimArea('layerTab');
+  const documentTab = useAnimArea('documentTab');
   const Output = usePanels('right').find((p) => p.id === 'output')?.component;
   if (!docs) return null;
   const { doc, resolved } = docs;
@@ -1129,7 +1119,7 @@ export function AnimPropsPanel() {
   const own: PropertyTab[] = sound ? ['sound'] : layer ? [...layerTabs(layer, shownProps(layer, sceneOf(doc, layer.id) !== null).filter((p) => !isRoleProp(p))), ...(hasKeys ? ['keys' as const] : [])] : hasKeys ? ['keys'] : [];
   const groups: PropertyTab[][] = sound ? [own, [...DOCUMENT_TABS]] : layer ? [['all', ...own], [...DOCUMENT_TABS]] : [['all', ...DOCUMENT_TABS], own];
   const tabs = groups.flat();
-  const wanted = shown ?? (sound ? 'sound' : layer ? saved.layerTab : saved.documentTab);
+  const wanted = shown ?? (sound ? 'sound' : layer ? layerTab : documentTab);
   const tab: PropertyTab = tabs.includes(wanted) ? wanted : sound ? 'sound' : layer ? 'content' : 'document';
   const q = query.trim().toLowerCase();
   const onDocument = !layer || (DOCUMENT_TABS as readonly string[]).includes(tab);
@@ -1154,13 +1144,12 @@ export function AnimPropsPanel() {
             )}
           </label>
         )}
-        <AnimPropsActions />
         <MaximizeButton area="properties" />
       </div>
       <EditorServicesProvider>
         {painting ? <PaintPanel /> : (
-          <div className="flex min-h-0 flex-1">
-            <TabStrip tabs={groups} current={tab} />
+          <div className="[container:tabs/size] flex min-h-0 flex-1">
+            <TabStrip tabs={groups} current={q ? 'all' : tab} />
             <ScrollArea key={layer?.id ?? ''} className="min-h-0 min-w-0 flex-1" data-testid="anim-props" id="props-page" role="tabpanel" aria-labelledby={`props-tab-${tab}`} data-tab={tab}>
               {(layer || sound) && (
                 <div className="flex h-8 items-center gap-1.5 pr-2 pl-3.5 text-sm text-fg-muted">

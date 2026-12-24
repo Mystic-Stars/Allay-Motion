@@ -46,7 +46,8 @@ export interface LaunchOptions {
 export function seedSettings(userDataDir: string): void {
   const file = join(userDataDir, 'settings.json');
   // 属性停在“全部”页：各功能的测试直接找字段；分页本身由 anim-layout.spec.ts 测
-  const anim = { layerTab: 'all', documentTab: 'all' };
+  const all = { layerTab: 'all', documentTab: 'all' };
+  const anim = { areas: { layout: all, animate: all, model: all, light: all, code: all } };
   if (!existsSync(file)) {
     mkdirSync(userDataDir, { recursive: true });
     writeFileSync(file, JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, layout: { anim } } }));

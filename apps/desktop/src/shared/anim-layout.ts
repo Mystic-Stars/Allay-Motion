@@ -15,6 +15,10 @@ export type DocumentTab = (typeof DOCUMENT_TABS)[number] | 'all';
 export type LayerTab = (typeof LAYER_TABS)[number] | 'all';
 export type PropertyTab = (typeof PROPERTY_TABS)[number];
 
+/** 时间轴列哪些图层：全部、有关键帧的、选中的。选中的始终列出来 */
+export const TRACK_FILTERS = ['all', 'keyed', 'selected'] as const;
+export type TrackFilter = (typeof TRACK_FILTERS)[number];
+
 /** 右栏（大纲和属性）的宽度范围；大纲占右栏高度的比例范围 */
 export const SIDE_WIDTH = { min: 300, max: 560 } as const;
 export const OUTLINE_SHARE = { min: 0.15, max: 0.8 } as const;
@@ -35,15 +39,22 @@ export interface AnimAreas {
   tracks: boolean;
   /** 代码面板停靠在预览右边 */
   code: boolean;
+  rows: TrackFilter;
+  /** 选中图层时、没选图层时各自停在哪一页 */
+  layerTab: LayerTab;
+  documentTab: DocumentTab;
 }
 
 export const DEFAULT_ANIM_AREAS: Readonly<Record<AnimWorkspaceId, AnimAreas>> = {
-  layout: { left: false, side: true, width: 360, outline: 0.42, timeline: 280, tracks: true, code: false },
-  animate: { left: false, side: true, width: 350, outline: 0.36, timeline: 420, tracks: true, code: false },
-  model: { left: false, side: true, width: 360, outline: 0.34, timeline: 280, tracks: false, code: false },
-  light: { left: false, side: true, width: 380, outline: 0.3, timeline: 280, tracks: false, code: false },
-  code: { left: false, side: true, width: 340, outline: 0.42, timeline: 220, tracks: true, code: true },
+  layout: { left: false, side: true, width: 360, outline: 0.44, timeline: 280, tracks: true, code: false, rows: 'all', layerTab: 'content', documentTab: 'document' },
+  animate: { left: false, side: true, width: 350, outline: 0.44, timeline: 340, tracks: true, code: false, rows: 'keyed', layerTab: 'transform', documentTab: 'document' },
+  model: { left: false, side: true, width: 360, outline: 0.42, timeline: 280, tracks: false, code: false, rows: 'all', layerTab: 'content', documentTab: 'document' },
+  light: { left: false, side: true, width: 380, outline: 0.42, timeline: 280, tracks: false, code: false, rows: 'all', layerTab: 'look', documentTab: 'camera' },
+  code: { left: false, side: true, width: 340, outline: 0.44, timeline: 220, tracks: true, code: true, rows: 'all', layerTab: 'content', documentTab: 'document' },
 };
+
+const DocumentTabSchema = z.enum(['all', ...DOCUMENT_TABS]);
+const LayerTabSchema = z.enum(['all', ...LAYER_TABS]);
 
 /** 读文件用：每个字段单独兜底 */
 const areasFile = (id: AnimWorkspaceId) => {
@@ -57,26 +68,23 @@ const areasFile = (id: AnimWorkspaceId) => {
       timeline: height.catch(d.timeline),
       tracks: z.boolean().catch(d.tracks),
       code: z.boolean().catch(d.code),
+      rows: z.enum(TRACK_FILTERS).catch(d.rows),
+      layerTab: LayerTabSchema.catch(d.layerTab),
+      documentTab: DocumentTabSchema.catch(d.documentTab),
     })
     .catch(() => ({ ...d }));
 };
-
-const DocumentTabSchema = z.enum(['all', ...DOCUMENT_TABS]);
-const LayerTabSchema = z.enum(['all', ...LAYER_TABS]);
 
 export const AnimLayoutSchema = z.object({
   workspace: z.enum(ANIM_WORKSPACES).catch('layout'),
   areas: z
     .object({ layout: areasFile('layout'), animate: areasFile('animate'), model: areasFile('model'), light: areasFile('light'), code: areasFile('code') })
     .catch(() => structuredClone(DEFAULT_ANIM_AREAS)),
-  /** 选中图层时、没选图层时各自停在哪一页 */
-  layerTab: LayerTabSchema.catch('content'),
-  documentTab: DocumentTabSchema.catch('document'),
 });
 export type AnimLayout = z.infer<typeof AnimLayoutSchema>;
 
 export function defaultAnimLayout(): AnimLayout {
-  return { workspace: 'layout', areas: structuredClone(DEFAULT_ANIM_AREAS), layerTab: 'content', documentTab: 'document' };
+  return { workspace: 'layout', areas: structuredClone(DEFAULT_ANIM_AREAS) };
 }
 
 const areasPatch = z.strictObject({
@@ -87,12 +95,13 @@ const areasPatch = z.strictObject({
   timeline: height,
   tracks: z.boolean(),
   code: z.boolean(),
+  rows: z.enum(TRACK_FILTERS),
+  layerTab: LayerTabSchema,
+  documentTab: DocumentTabSchema,
 });
 
 /** 界面发来的修改：整份替换，多一个键都拒绝 */
 export const AnimLayoutPatchSchema = z.strictObject({
   workspace: z.enum(ANIM_WORKSPACES),
   areas: z.strictObject({ layout: areasPatch, animate: areasPatch, model: areasPatch, light: areasPatch, code: areasPatch }),
-  layerTab: LayerTabSchema,
-  documentTab: DocumentTabSchema,
 });

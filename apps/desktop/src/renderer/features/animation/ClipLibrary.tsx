@@ -60,7 +60,7 @@ export function ClipLibrary({ doc, timeAt }: { doc: AnimationDoc; timeAt(clientX
   };
   return (
     <div className="flex w-44 shrink-0 flex-col border-r border-divider" data-testid="clip-library">
-      <p className="shrink-0 px-3.5 pt-1 pb-1.5 text-xs leading-snug text-fg-subtle">{target ? t('anim.clips.libraryFor', { name: target.name }) : t('anim.clips.libraryHint')}</p>
+      <p className="shrink-0 truncate px-3.5 pt-1.5 pb-1.5 text-xs text-fg-subtle" title={target ? t('anim.clips.libraryFor', { name: target.name }) : t('anim.clips.libraryHint')}>{t(target ? 'anim.clips.libraryShort' : 'anim.clips.libraryPick')}</p>
       <ul className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" aria-label={t('anim.clips.title')}>
         {items.map((c) => (
           <li key={c.id}>

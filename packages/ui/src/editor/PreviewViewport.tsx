@@ -10,6 +10,9 @@ export type PreviewBackground = 'checker' | 'sample' | 'solid';
 /** 画面四周留的空（px）：上面让出标题行，下面让出悬浮工具条。预览区按它算画布尺寸 */
 export const PREVIEW_INSET = { top: 44, right: 30, bottom: 60, left: 30 } as const;
 
+/** 工具条并进标题行时画面四周留的空：下面不用再让 */
+export const PREVIEW_INSET_INLINE = { ...PREVIEW_INSET, bottom: 14 } as const;
+
 export interface PreviewViewportProps {
   background: PreviewBackground;
   solidColor: string;
@@ -27,6 +30,8 @@ export interface PreviewViewportProps {
   info?: ReactNode;
   /** 画面下方居中的悬浮工具条 */
   toolbar?: ReactNode;
+  /** 工具条并进标题行（省出下面一条给画面），缺省悬浮在画面下方 */
+  toolbarInline?: boolean;
   /** 叠在视口上的东西（加载编排、错误卡片、引导） */
   children?: ReactNode;
   label: string;
@@ -46,16 +51,28 @@ function Guides() {
 }
 
 export const PreviewViewport = forwardRef(function PreviewViewport(
-  { background, solidColor, guides, width, height, insetLeft = PREVIEW_INSET.left, stageRef, stageLabel, title, info, toolbar, children, label, scrollable }: PreviewViewportProps,
+  { background, solidColor, guides, width, height, insetLeft = PREVIEW_INSET.left, stageRef, stageLabel, title, info, toolbar, toolbarInline = false, children, label, scrollable }: PreviewViewportProps,
   ref: Ref<HTMLElement>,
 ) {
+  const inset = toolbarInline ? PREVIEW_INSET_INLINE : PREVIEW_INSET;
   return (
     <section ref={ref} aria-label={label} className="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl bg-viewer">
-      {title && <div className="absolute top-3 left-3.5 z-20 flex min-w-0 items-baseline gap-2.5">{title}</div>}
-      {info && <div className="absolute top-3 right-3.5 z-20 text-xs text-fg-subtle">{info}</div>}
+      {toolbarInline ? (
+        <div className="absolute inset-x-0 top-0 z-20 flex h-11 items-center gap-3 pr-3.5 pl-3.5">
+          <div className="flex min-w-0 items-baseline gap-2.5">{title}</div>
+          <div className="shrink-0">{toolbar}</div>
+          <span className="flex-1" />
+          <div className="shrink-0 text-xs text-fg-subtle">{info}</div>
+        </div>
+      ) : (
+        <>
+          {title && <div className="absolute top-3 left-3.5 z-20 flex min-w-0 items-baseline gap-2.5">{title}</div>}
+          {info && <div className="absolute top-3 right-3.5 z-20 text-xs text-fg-subtle">{info}</div>}
+        </>
+      )}
       <div
         className={cn('flex min-h-0 flex-1', scrollable ? 'overflow-auto' : 'items-center justify-center overflow-hidden')}
-        style={{ padding: `${PREVIEW_INSET.top}px ${PREVIEW_INSET.right}px ${PREVIEW_INSET.bottom}px ${insetLeft}px` }}
+        style={{ padding: `${inset.top}px ${inset.right}px ${inset.bottom}px ${insetLeft}px` }}
       >
         <div className={cn('relative shrink-0 overflow-hidden rounded-[2px]', scrollable && 'm-auto')} style={{ width, height }} data-testid="preview-frame" data-background={background}>
           <div className={cn('absolute inset-0', background === 'checker' && 'preview-checker')} style={background === 'solid' ? { background: solidColor } : undefined} aria-hidden="true" />
@@ -63,7 +80,7 @@ export const PreviewViewport = forwardRef(function PreviewViewport(
           {guides && <Guides />}
         </div>
       </div>
-      {toolbar && <div className="absolute bottom-3.5 left-1/2 z-20 -translate-x-1/2">{toolbar}</div>}
+      {toolbar && !toolbarInline && <div className="absolute bottom-3.5 left-1/2 z-20 -translate-x-1/2">{toolbar}</div>}
       {children}
     </section>
   );

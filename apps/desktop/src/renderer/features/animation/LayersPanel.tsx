@@ -34,9 +34,9 @@ export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, 
 /** 三维场景是整组合成的一种，图标单独给 */
 export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : LAYER_ICONS[layer.type]);
 
-const ROW_H = 28;
+const ROW_H = 24;
 /** 一行连同行间的缝 */
-const STEP = ROW_H + 2;
+const STEP = ROW_H;
 const INDENT = 14;
 
 /** 加图层菜单的分组；灯和三维场景单独一组。新增图层种类要放进其中一组（T-ANIM-95 核对） */
@@ -238,7 +238,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
           autoFocus
           aria-label={t('anim.layers.rename')}
           data-testid="anim-layer-rename"
-          className="h-6 min-w-0 flex-1 rounded-sm bg-well px-1.5 text-sm text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="h-5 min-w-0 flex-1 rounded-sm bg-well px-1.5 text-sm text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
           value={draft}
           maxLength={60}
           onChange={(e) => setDraft(e.target.value)}
@@ -465,13 +465,13 @@ export function LayersPanel() {
             if (e.target instanceof HTMLInputElement) return null;
             return layer ? { kind: 'layer', layer } : { kind: 'stage' };
           }}>
-            <ul data-anim-layers="" ref={listRef} className="relative flex flex-col gap-0.5 px-1.5 pb-2" role="listbox" aria-multiselectable aria-label={t('anim.layers.title')}>
-              {rows.before > 0 && <li role="presentation" aria-hidden="true" style={{ height: rows.before - 2 }} />}
+            <ul data-anim-layers="" ref={listRef} className="relative flex flex-col px-1.5 pb-2" role="listbox" aria-multiselectable aria-label={t('anim.layers.title')}>
+              {rows.before > 0 && <li role="presentation" aria-hidden="true" style={{ height: rows.before }} />}
               {tree.slice(rows.start, rows.end).map((entry, i) => (
                 <Row key={entry.layer.id} entry={entry} row={rows.start + i} total={tree.length} fold={!parents.has(entry.layer.id) ? 'none' : folded[entry.layer.id] && !q ? 'closed' : 'open'}
                   first={rows.start + i === focusable} act={act} dragging={drag?.id === entry.layer.id} />
               ))}
-              {rows.after > 0 && <li role="presentation" aria-hidden="true" style={{ height: rows.after - 2 }} />}
+              {rows.after > 0 && <li role="presentation" aria-hidden="true" style={{ height: rows.after }} />}
               {indicator && (
                 <span
                   aria-hidden="true"
