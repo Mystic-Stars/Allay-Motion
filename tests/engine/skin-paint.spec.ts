@@ -178,6 +178,12 @@ test('T-MDL-64 骨骼在画面上的位置、移动和转动的方向，都和�
     const px = ([x, y]: readonly number[]) => [x! * OUT.width, y! * OUT.height] as const;
     const at = (i: number, name: string) => px(rigs[i]!.get(name)!.at!);
     const root = still.get('root')!;
+    // 末端用图层父级的坐标给；会碎裂的模型碎开以前也量得到，而且一样
+    expect(still.get('root')!.tip).toBeUndefined();
+    const whole = still.get('armR')!.tip!;
+    expect(whole.every(Number.isFinite)).toBe(true);
+    const [breaking] = await call('compRig', [await call('animCode', [...around, model('a', { rotX: 10, rotY: 30 }, { model: ROBOT, shatter: { at: 0.5 }, ...parent }), { id: 'r', name: 'r', type: 'bone', parent: 'a', bone: 'root', props: pose }], extra)], OUT, 'a');
+    breaking!.bones.find((b) => b.name === 'armR')!.tip!.forEach((v, k) => expect(v).toBeCloseTo(whole[k]!, 3));
     root.move.forEach((m, i) => {
       const [now, was, want] = [at(i + 1, 'root'), at(0, 'root'), px(m)];
       for (const k of [0, 1] as const) expect(Math.abs(now[k] - was[k] - want[k] * step), `move ${i}`).toBeLessThan(0.05);

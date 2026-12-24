@@ -72,7 +72,7 @@ function resolveAnimation(doc, values) {
  * @param {any} doc 已按 AnimationDocSchema 校验过的动画文档
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx) {
+async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
   const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
@@ -102,7 +102,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
 
   /** 按 t 求一条轨道的值（首键之前取第一个值，末键之后取最后一个值；有 loop 的一侧折回首尾之间，规则同 edit.ts 的 loopPoint） */
   function sample(tr, t) {
-    if (tr.linked !== undefined) return tr.linked;
+    return tr.linked !== undefined ? tr.linked : sampleOwn(tr, t);
+  }
+  /** 轨道自己的值，不管链接 */
+  function sampleOwn(tr, t) {
     const n = tr.times.length;
     let add = 0;
     if (tr.loop) {
@@ -887,7 +890,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (reaching) reach(layers[index], at);
       handle.setPose(play);
     };
-    if (def.shatter) return { ...(await shatterDraw(def, index, (surface || stage).scene, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim };
+    if (def.shatter) return { ...(await shatterDraw(def, index, (surface || stage).scene, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim, pivot };
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
       holder.matrix.copy(m);
@@ -895,7 +898,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (visible) setPose(t);
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim, pivot };
   }
   const pivotM = new THREE.Matrix4();
   const goalAt = new THREE.Vector3();
@@ -1028,13 +1031,72 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   /** 图层在自己所在合成里、t 时刻的变换（不含合成自己的变换），写进 out。t 是那个合成的时刻，可以不是现在 */
   const chainM = new THREE.Matrix4();
   function linkAt(l, prop, t) {
-    const link = l.def.links && l.def.links[prop];
-    const track = l.tracks[prop];
-    if (link) {
-      const v = linkAt(layers[byId.get(link.source)], link.prop, t) * link.factor + link.offset;
+    const home = containerOf(l.def);
+    let outer = null;
+    return readAt(l, prop, (from, back) => {
+      if (back === 0 && containerOf(from.def) === home) return t;
+      // 来源在别的合成里，或者要更早的值：换算成整段动画的时刻再取，和 update 里取的一样
+      if (outer === null) outer = outerOf(l, t);
+      return clockOf(from, outer - back);
+    }, 0);
+  }
+  /** clockOf 反过来：这一层所在合成的 t 是整段动画的哪一刻。重映射经过这里几次时取第一次，从没经过时取最接近的一头 */
+  function outerOf(l, t) {
+    for (let p = l.parent >= 0 ? layers[l.parent] : null; p; p = p.parent >= 0 ? layers[p.parent] : null) {
+      if (p.def.composite) t = p.remap ? firstAt(p.remap, t) : t + (typeof p.def.offset === 'number' ? p.def.offset : 0);
+    }
+    return t;
+  }
+  function firstAt(tr, v) {
+    const { times, values, hold } = tr;
+    const n = times.length;
+    for (let i = 0; i < n; i++) {
+      if (values[i] === v) return times[i];
+      if (i === n - 1 || hold[i] || (values[i] - v) * (values[i + 1] - v) > 0) continue;
+      let a = times[i];
+      let b = times[i + 1];
+      for (let k = 0; k < 50; k++) {
+        const m = (a + b) / 2;
+        if ((values[i] - v) * (sampleOwn(tr, m) - v) > 0) a = m;
+        else b = m;
+      }
+      return b;
+    }
+    return Math.abs(values[0] - v) <= Math.abs(values[n - 1] - v) ? times[0] : times[n - 1];
+  }
+  const formulas = new Map();
+  const reported = new Set();
+  /** 一条链接的值。time 是这一层自己的时刻；read(图层, 属性, 几秒以前) 取来源。算式算不出来（除以零、负数开方）时用这条轨道原来的值 */
+  function solveLink(l, prop, link, time, read) {
+    if (link.formula === undefined) {
+      const v = read(layers[byId.get(link.source)], link.prop, 0) * link.factor + link.offset;
       return Number.isFinite(v) ? v : 0;
     }
-    return sample(track, t);
+    if (!formulas.has(link)) formulas.set(link, parseFormula(link.formula, Object.keys(link.inputs)));
+    const parsed = formulas.get(link);
+    const from = (name, back) => read(layers[byId.get(link.inputs[name].source)], link.inputs[name].prop, back);
+    const v = parsed.ok
+      ? evalFormula(parsed.root, time, from, (kind) => {
+          if (reported.has(link)) return;
+          reported.add(link);
+          ctx.warn(`the formula on ${l.def.id}.${prop} ${kind === 'zero' ? 'divides by zero' : 'has no result'} at ${time.toFixed(3)} s; its own value is used there`);
+        })
+      : NaN;
+    return Number.isFinite(v) ? v : sampleOwn(l.tracks[prop], time);
+  }
+  /** back 秒以前的属性值，链接重新算。clock(图层, 几秒以前) 给出那一层自己的时刻 */
+  function readAt(l, prop, clock, back) {
+    const link = l.def.links && l.def.links[prop];
+    const time = clock(l, back);
+    return link ? solveLink(l, prop, link, time, (s, p, more) => readAt(s, p, clock, back + more)) : sampleOwn(l.tracks[prop], time);
+  }
+  /** 整段动画的 outer 时刻，在这一层自己的时钟上是几秒 */
+  function clockOf(l, outer) {
+    const parent = l.parent >= 0 ? layers[l.parent] : null;
+    if (!parent) return outer;
+    const t = clockOf(parent, outer);
+    if (!parent.def.composite) return t;
+    return parent.remap ? sampleOwn(parent.remap, t) : t - (typeof parent.def.offset === 'number' ? parent.def.offset : 0);
   }
   /** localAt 用的链接值是这一帧的；这里按 t 重新取 */
   function localThen(l, t, out) {
@@ -2320,6 +2382,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       addBone: built.addBone,
       ready: built.ready,
       aim: built.aim,
+      pivot: built.pivot,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       pinned: false,
       flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
@@ -2417,6 +2480,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   if (target) target.anchored = true;
   for (const o of owned) if (o.target) o.target.anchored = true;
   // 手脚的目标：看不见时位置也要算
+  // 编辑器量骨骼末端用（packages/engine/src/rig.ts）：模型图层里的坐标 → 它父级的坐标
+  for (const l of layers) if (l.pivot) l.pivot.userData.local = () => {
+    const m = new THREE.Matrix4().multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit));
+    return l.parent >= 0 ? m.premultiply(layers[l.parent].world.clone().invert()) : m;
+  };
   const reachers = layers.filter((l) => l.aim);
   for (const l of layers) {
     if (!l.def.ik) continue;
@@ -2446,9 +2514,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const track = l.tracks[prop];
     if (!link || visited.has(track)) return;
     visited.add(track);
-    const source = layers[byId.get(link.source)];
-    placeLink(source, link.prop);
-    linked.push({ track, source, from: source.tracks[link.prop], factor: link.factor, offset: link.offset });
+    for (const from of link.formula === undefined ? [link] : Object.values(link.inputs)) placeLink(layers[byId.get(from.source)], from.prop);
+    linked.push({ track, l, prop, link });
   }
   for (const l of layers) if (l.def.links) for (const prop of Object.keys(l.def.links)) placeLink(l, prop);
 
@@ -2530,10 +2597,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           l.childOk = clipOk;
         }
       }
-      for (const link of linked) {
-        const value = sample(link.from, link.source.time) * link.factor + link.offset;
-        link.track.linked = Number.isFinite(value) ? value : 0;
-      }
+      const past = (l, back) => clockOf(l, outer - back);
+      const now = (l, prop, back) => (back === 0 ? sample(l.tracks[prop], l.time) : readAt(l, prop, past, back));
+      for (const { track, l, prop, link } of linked) track.linked = solveLink(l, prop, link, l.time, now);
       if (motion) {
         for (const l of chain) {
           localAt(l, l.time, l.world);

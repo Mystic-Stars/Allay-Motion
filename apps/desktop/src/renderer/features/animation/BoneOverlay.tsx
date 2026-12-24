@@ -53,6 +53,12 @@ export async function boneAt(model: string, point: [number, number]): Promise<{ 
   return { bones: rig?.bones.length ?? 0, hit: rig?.hit || null };
 }
 
+/** 骨骼的末端现在在哪里，用模型图层父级的坐标；没有画面时为 null */
+export async function boneTip(model: string, bone: string): Promise<[number, number, number] | null> {
+  const rig = await previewEngine.rig({ layer: model, t: useTransportStore.getState().time }).catch(() => null);
+  return rig?.bones.find((b) => b.name === bone)?.tip ?? null;
+}
+
 /** 骨骼现在在画面上的位置：时刻、文档变了重新问引擎，连着变时只问最新的 */
 function useRig(model: string): Rig['bones'] {
   const time = useTransportStore((s) => s.time);

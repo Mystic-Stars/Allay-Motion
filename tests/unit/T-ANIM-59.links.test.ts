@@ -52,7 +52,7 @@ describe('T-ANIM-59 属性链接', () => {
     const d = doc(linked, layer('b'));
     const copy = duplicateLayers(d, ['a', 'b'], '+')!;
     const a = copy.doc.layers.find((l) => l.id === copy.ids[0])!;
-    expect(a.links?.x?.source).toBe(copy.ids[1]);
+    expect(a.links?.x).toMatchObject({ source: copy.ids[1] });
     const removed = removeLayer(d, 'b')!;
     expect(removed.layers[0]!.links).toBeUndefined();
     expect(removed.layers[0]!.props.x).toBe(7);

@@ -95,6 +95,12 @@ export function describeBones(holder: THREE.Object3D, root: THREE.Scene, camera:
       turn: { u: slope(to, u), v: slope(to, v) },
     };
   };
+  const local = (holder.userData.local as (() => THREE.Matrix4) | undefined)?.();
+  const inner = holder.matrixWorld.clone().invert();
+  const tipOf = (bone: THREE.Object3D): [number, number, number] | undefined => {
+    const tip = local && (bone.userData.tip as (() => THREE.Vector3 | null) | undefined)?.();
+    return tip ? tip.clone().applyMatrix4(bone.matrixWorld).applyMatrix4(inner).applyMatrix4(local).toArray() : undefined;
+  };
   return bones.map((bone) => {
     const parent = bone.parent!;
     const pivot = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
@@ -111,6 +117,7 @@ export function describeBones(holder: THREE.Object3D, root: THREE.Scene, camera:
       return { u: along(u), v: along(v) };
     });
     const goal = goalOf(bone);
-    return { name: bone.name, parent: bones.indexOf(parent), ...(goal && { goal }), at, move: move as [Point, Point, Point], turn: turn as Rig['bones'][number]['turn'] };
+    const tip = tipOf(bone);
+    return { name: bone.name, parent: bones.indexOf(parent), ...(goal && { goal }), ...(tip && { tip }), at, move: move as [Point, Point, Point], turn: turn as Rig['bones'][number]['turn'] };
   });
 }

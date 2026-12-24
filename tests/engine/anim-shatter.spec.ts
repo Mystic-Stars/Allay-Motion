@@ -162,6 +162,27 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带
   });
 }
 
+test('T-ANIM-117 T-ANIM-108 骨骼和目标由算式驱动、来源在别的子合成里：碎开那一刻和没碎的一样，乱序逐字节一致', async () => {
+  test.skip(!rt.stable, rt.summary);
+  const driven = (shatter: object | null, delay = 0.1) => [
+    { id: 'late', name: 'late', type: 'group', composite: true, offset: 0.05, props: {} },
+    { id: 'clock', name: 'clock', type: 'null', parent: 'late', props: { x: { keys: [{ t: 0, v: 0, ease: 'linear' }, { t: 1, v: 1500 }] } } },
+    ...bot(shatter, {}).map((l) => (l.id === 'goal' ? { ...l, links: { y: { formula: `delay(a, ${delay}) - 200`, inputs: { a: { source: 'clock', prop: 'x' } } } } }
+      : l.id === 'arm' ? { ...l, links: { rotZ: { formula: 'clamp(a * 0.4, 0, 160) + sin(t) * 20', inputs: { a: { source: 'clock', prop: 'x' } } } } } : l)),
+  ];
+  const code = await call('animCode', driven({ at: 0.2, ground: -220 }), extra);
+  const r = await call('compFrames', code, '', OUT, N1, [12, 6, 3, 12], []);
+  expect(r.phase, r.message).toBe('ok');
+  expect(r.frames[3]!.hash).toBe(r.frames[0]!.hash);
+  const whole = await call('animCode', driven(null), extra);
+  const [before, moment, after] = await call('compCompareCode', code, whole, OUT, N1, [3, 6, 12]);
+  expect(before!.differing, '碎开以前').toBe(0);
+  expect(moment!.differing, '碎开那一刻').toBeLessThan(200);
+  expect(after!.differing, '碎开以后').toBeGreaterThan(5000);
+  const other = await call('compCompareCode', code, await call('animCode', driven(null, 0), extra), OUT, N1, [6]);
+  expect(other[0]!.differing, '不延迟时手在别的地方').toBeGreaterThan(400);
+});
+
 test('T-ANIM-108 高质量渲染里模型的碎块照常：碎开那一刻和没碎的一样，散开以后和实时画的一致', async () => {
   test.setTimeout(120_000);
   test.skip(!rt.stable, rt.summary);
