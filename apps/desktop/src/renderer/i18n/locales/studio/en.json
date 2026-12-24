@@ -110,6 +110,44 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "clips": {
+      "title": "Motion clips",
+      "clip": "Motion",
+      "repeat": "Repeat",
+      "mirror": "Mirror",
+      "fadeIn": "Ease in",
+      "hold": "Hold",
+      "fadeOut": "Return",
+      "place": "Place at playhead",
+      "save": "Save as clip",
+      "saveKeys": "Save selected keys",
+      "remove": "Delete this clip",
+      "name": "Clip name",
+      "hint": "A clip is placed as ordinary keyframes you can keep editing. Parts it does not cover keep their motion. With Return at 0 the character stays in the last pose.",
+      "modelHint": "Matches the bones of the model by name, such as head, right_arm or left_leg. Other bones stay still.",
+      "names": {
+        "swing": "Swing sword",
+        "bow": "Draw bow",
+        "mine": "Mine",
+        "jump": "Jump",
+        "crouch": "Crouch",
+        "sit": "Sit down",
+        "wave": "Wave",
+        "hit": "Get hit",
+        "fall": "Fall down",
+        "toast": "Raise a glass",
+        "look": "Look around"
+      },
+      "errors": {
+        "layer": "This kind of layer cannot use motion clips.",
+        "locked": "The layer or one of its bones is locked. Unlock it first.",
+        "clip": "This clip no longer exists.",
+        "target": "Nothing in this clip fits this layer.",
+        "linked": "The properties it moves are linked to other layers. Unlink them first.",
+        "tooMany": "Too many keyframes or clips. Try fewer repeats.",
+        "empty": "There are no keyframes to save in this range."
+      }
+    },
     "loop": {
       "before": "Before first key",
       "after": "After last key",
@@ -314,6 +352,9 @@
       "ground": "Put on ground"
     },
     "history": {
+      "placeClip": "Place motion clip",
+      "saveClip": "Save motion clip",
+      "removeClip": "Delete motion clip",
       "loop": "Loop keyframes",
       "model": "Edit model",
       "bone": "Add bone",

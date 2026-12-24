@@ -13,6 +13,7 @@ import { LocalRefs } from '../../shared/animation/local-refs';
 import { docDuration } from '../../shared/animation/resolve';
 import { AnimationDocShape, migrateAnimation, newAnimationDoc } from '../../shared/animation/schema';
 import { ServicesSchema } from '../../shared/local-services';
+import { easeEval } from '../features/animation/easeEval';
 import { clearHistory, isDirty, useProjectStore, withOrigin } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
 import { usePaintSession } from '../features/animation/paintSession';
@@ -134,7 +135,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
       }
       next = doc;
     } else {
-      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
+      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, ease: easeEval, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
       if (!edited.ok) return rejected(edited.issues);
       next = edited.doc;
       ids = edited.ids;

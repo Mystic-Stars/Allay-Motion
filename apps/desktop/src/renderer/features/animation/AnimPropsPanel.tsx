@@ -64,6 +64,7 @@ import { usePaintSession } from './paintSession';
 import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
+import { ClipFields } from './ClipFields';
 import { LoopFields } from './LoopFields';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields, PinnedField } from './CompositionFields';
@@ -1003,8 +1004,10 @@ export function AnimPropsPanel() {
               <LayerContent doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
               {(resolvedLayer.type === 'player' || resolvedLayer.type === 'entity') && <>
                 <PoseFields key={layer.id} layer={resolvedLayer} inScene={sceneOf(doc, layer.id) !== null} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
+                {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
                 <GearFields key={`gear-${layer.id}`} layer={resolvedLayer} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
               </>}
+              {layer.type === 'model' && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
               <Group id="transform" title={t('anim.props.transform')}>
                 {/* progress 只在图层有路径时有意义 */}
                 {shownProps(layer, sceneOf(doc, layer.id) !== null).filter((prop) => !isRoleProp(prop)).map((p) => (
