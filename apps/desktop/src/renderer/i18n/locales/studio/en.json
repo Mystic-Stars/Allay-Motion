@@ -1750,5 +1750,79 @@
       "write": "The file could not be written. Check the folder and try again."
     },
     "create": "Create cover"
+  },
+  "worldImport": {
+    "title": "Import from a world",
+    "hint": "Take an area from a Java Edition world and save it as a structure. The world is only read, never changed.",
+    "openFolder": "Choose world folder…",
+    "openZip": "Choose zip…",
+    "opening": "Opening the world",
+    "save": "World",
+    "dimension": "Dimension",
+    "dimensions": {
+      "overworld": "Overworld",
+      "nether": "The Nether",
+      "end": "The End"
+    },
+    "openError": {
+      "not-found": "No Java Edition world was found here.",
+      "damaged": "This could not be opened. The file may be damaged.",
+      "unsafe": "This zip contains unsafe file paths, so it was not opened.",
+      "too-large": "There are too many files, or they are too large, so this was not opened."
+    },
+    "error": {
+      "too-large": "The selected area is too complex to save. Choose a smaller one.",
+      "closed": "The world was closed. Choose it again.",
+      "failed": "The area could not be read. Try again."
+    },
+    "map": "Top view of the world",
+    "mapHint": "Drag to select, right-drag to move, scroll to zoom",
+    "zoomIn": "Zoom in to see the terrain",
+    "loadingMap": "Reading…",
+    "tool": "Left mouse button",
+    "toolBox": "Select",
+    "toolPan": "Move",
+    "zoomInButton": "Zoom in",
+    "zoomOutButton": "Zoom out",
+    "fit": "Go to the selected area",
+    "from": "From",
+    "to": "To",
+    "fields": {
+      "x1": "X from",
+      "x2": "X to",
+      "y1": "Lowest Y",
+      "y2": "Highest Y",
+      "z1": "Z from",
+      "z2": "Z to"
+    },
+    "heightHint": "The top view shows the highest block within the Y range. To see inside a building, set the highest Y below its ceiling.",
+    "size": "{{x}} × {{y}} × {{z}} blocks",
+    "axisJoin": ", ",
+    "overAxis": "Too long along {{axes}}: each side can be at most {{max}} blocks, and the longest is {{over}} over. ",
+    "overVolume": "Too large: {{volume}} blocks of space, {{over}} over the limit of {{max}}.",
+    "inspect": "Show blocks",
+    "inspecting": "Reading…",
+    "blocks": "Blocks in the selected area",
+    "all": "All blocks",
+    "total": "{{blocks}} blocks of {{kinds}} kinds",
+    "more": "{{count}} more",
+    "unsupported": "{{kinds}} kinds of block cannot be drawn ({{blocks}} blocks)",
+    "unsupportedHint": "The current assets have no models for them. They will appear as placeholder blocks.",
+    "bad": "{{chunks}} chunks could not be read and will be left empty",
+    "badChunk": "Chunk {{cx}}, {{cz}} (from X {{x}}, Z {{z}}): {{reason}}",
+    "badReason": {
+      "damaged": "damaged data",
+      "too-large": "too much data",
+      "old-version": "from before 1.13, not supported",
+      "compression": "unknown compression"
+    },
+    "missing": "{{chunks}} of {{total}} chunks have not been generated and will be left empty.",
+    "unknown": "{{blocks}} blocks have unreadable names and will be left empty.",
+    "hidden": "These blocks are invisible and will not be imported:",
+    "leftOut": "Entities and items in containers are not imported.",
+    "name": "Structure name",
+    "cancel": "Cancel",
+    "close": "Close",
+    "import": "Import"
   }
 }

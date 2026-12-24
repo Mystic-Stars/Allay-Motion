@@ -145,6 +145,8 @@ export interface StructureServices {
   info(id: string): Promise<StructureSummary | null>;
   /** 宿主弹文件对话框导入；返回新结构的 ID，取消或失败为 null（失败的提示由宿主给） */
   importStructure(): Promise<string | null>;
+  /** 从 Java 版存档里取一块区域（docs/structures.md 第 15 节）；返回新结构的 ID，取消为 null。未提供时没有这个按钮 */
+  importFromWorld?(): Promise<string | null>;
   /** 拖进选择器的文件；未提供时不接受拖放 */
   importDropped?(file: File): Promise<string | null>;
   remove(id: string): Promise<void>;
