@@ -270,7 +270,8 @@
       "addBone": "Animate a bone",
       "setModel": "Set model",
       "editTextures": "Edit textures",
-      "editHeldTextures": "Edit held item textures",
+      "editHeldTextures": "Edit armor and held item textures",
+      "editBlockTextures": "Edit this block’s textures",
       "setTextures": "Set textures",
       "canvas": "Canvas settings",
       "new": "New animation",
@@ -786,7 +787,7 @@
     "texturePaint": {
       "region": "Paint textures on the object: press to paint, drag an empty area to turn it",
       "title": "Paint textures",
-      "hint": "Press on the object in the preview to paint. Drag the empty area beside it to turn it. You can also paint on the flat image below.",
+      "hint": "Press on the object in the preview to paint. Drag the empty area beside it to turn it. You can also paint on the flat image below. Every surface using the same texture changes with it.",
       "map": "Flat texture",
       "textures": "Textures in use",
       "row": "Textures",

@@ -188,6 +188,10 @@ export type PaintPick = z.infer<typeof PaintPickSchema>;
 export const PaintHitsSchema = z.array(z.array(z.tuple([z.string(), z.number().int(), z.number().int()])).max(64)).max(256);
 export type PaintHits = z.infer<typeof PaintHitsSchema>;
 
+/** 画面上的一点（写法同 PaintPick）：点中结构时，只取那种方块的贴图 */
+export const PaintAtSchema = z.strictObject({ t: z.number(), point: z.tuple([z.number(), z.number()]) });
+export type PaintAt = z.infer<typeof PaintAtSchema>;
+
 /** 这个图层现在用的贴图，没有能画的时是空的 */
 export const PaintSourceSchema = z.array(PaintImageSchema).max(64);
 export type PaintSource = z.infer<typeof PaintSourceSchema>;

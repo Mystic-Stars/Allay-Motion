@@ -132,6 +132,23 @@ test('T-MDL-61 骨骼图层：方向和画面一致，加在动作上，带着�
   expect(await hashes([walk, bone('head', nod, { hidden: true })], [21])).toEqual([plain21]);
 });
 
+test('T-ANIM-102 跳过看不见的图层后骨骼照常：模型和骨骼反复进出可见区间，倒着放、跳着放逐字节一致', async () => {
+  test.skip(!rt.stable, rt.summary);
+  const bone = { id: 'nod', name: 'nod', type: 'bone', parent: 'bot', bone: 'head', from: 0.4, to: 0.8, props: { rotX: { keys: [{ t: 0, v: 0 }, { t: 1, v: 60 }] } } };
+  const bot = model({ animation: 'walk', from: 0.2, to: 0.9 });
+  const hashes = async (layers: unknown[], indices: number[]) => (await frames(layers, indices)).frames.map((f) => f.hash);
+  // 30 fps：3 模型还没出现，9 只有模型，15、21 骨骼起作用，25 骨骼结束，28 模型消失
+  const order = [3, 9, 15, 21, 25, 28];
+  const forward = await hashes([bot, bone], order);
+  expect(await hashes([bot, bone], [...order].reverse())).toEqual([...forward].reverse());
+  const jumps = [21, 3, 21, 28, 15, 3, 25, 9, 28, 15];
+  expect(await hashes([bot, bone], jumps)).toEqual(jumps.map((i) => forward[order.indexOf(i)]));
+  // 每个时刻单独装载、只画这一帧，不经过任何跳过
+  for (const [k, i] of order.entries()) expect((await hashes([bot, bone], [i]))[0]).toBe(forward[k]);
+  const plain = await hashes([bot], order);
+  expect(forward.map((h, k) => h !== plain[k])).toEqual([false, false, true, true, false, false]);
+});
+
 test('T-MDL-9 三维场景里照实体处理：灯照得亮，投影子，和方块按远近遮挡，换图层顺序画面不变', async () => {
   const actors = (extra: unknown[] = []) => [scene, floor, model({ parent: 's' }, { rotY: 25 }), ...extra];
   const bright = async (layers: unknown[]) => {
