@@ -1,5 +1,6 @@
 // 即时结构的外形和预算先于数组遍历校验。具体状态、实体数据由引擎复用 assets 解析。
 import { z } from 'zod';
+import { TextureSwapsSchema } from './held-items';
 
 const axis = z.int().min(1).max(1024);
 const boundedList = (limit: number) => z.custom<unknown[]>((v) => Array.isArray(v) && v.length <= limit);
@@ -16,4 +17,5 @@ export const BuildStructureOptionsSchema = z.strictObject({
   shading: z.boolean().optional(),
   cutaway: z.boolean().optional(),
   luminance: z.boolean().optional(),
+  textures: TextureSwapsSchema.optional(),
 });

@@ -9,6 +9,7 @@
 // 贴图 (22, 0) 外扩 1（右翅镜像），枢轴 (±5, 0, 0)，整体往背后挪 0.125 格（模型空间 2 像素），不跟身体转；张开程度见 elytraWings。
 import type { ArmorMaterial, PlayerArmor, PlayerPartName } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { markPaintable } from './paint';
 import { boxesGeometry, type ModelBox } from './box-model';
 import { addGlint, loadGlintTexture, type GlintClock } from './glint';
 import { setGloss } from './lighting';
@@ -167,6 +168,7 @@ export async function attachArmor(
         break;
       }
       const material = createEntityMaterial(tex);
+      markPaintable(material, layer.id);
       setEntityLights(material, LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
       setGloss(material, piece.enchanted ? 1 : ARMOR_GLOSS[piece.material]);
       if (layer.tint) (material.uniforms.tint!.value as THREE.Vector3).set(...layer.tint);
@@ -212,6 +214,7 @@ async function attachElytra(resources: TextureSource, parts: ArmorParts, enchant
   }
   const owned: { dispose(): void }[] = [];
   const material = createEntityMaterial(tex);
+  markPaintable(material, ELYTRA_TEXTURE);
   setEntityLights(material, LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
   owned.push(material);
   const root = new THREE.Group();

@@ -246,7 +246,7 @@ export interface EditorHost {
 ### 接口与授权边界
 
 - `packages/optional/mcp/src/service.json` 提供双语说明，主进程按目录发现 `service.ts`，确认后才加载。只允许主窗口主框架通过 `host.services()` 和 `host.serviceAction(id, action)` 获取状态或请求启停、断开、复制配置和授权。令牌不传给渲染进程。删除 `packages/optional/mcp`，刷新工作区锁文件后重新构建即可移除该功能。
-- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers`、`create_model`、`update_model`、`create_structure`、`update_structure` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录和结构列表 512 KiB，格式说明和结构内容 1 MiB，文档 2 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
+- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers`、`create_model`、`update_model`、`create_structure`、`update_structure` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录和结构列表 512 KiB，格式说明和结构内容 1 MiB，文档 5 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
 - 动画操作经 H11 命令 `local.animation` 在界面端执行，入参和结果在 MCP 模块、主进程、界面三处各自校验。没有执行代码、联网、读写任意路径的工具。动画文档里没有放代码的字段，出现多余字段一律拒绝。
 - 本机引用不外传：文档交给客户端之前，本机图片（`file:`、`asset:`）、导入的字体和音效、皮肤和视频库、用户的结构的编号都换成 `local:image-1` 这样的占位，写回时还原。哪些字段是引用从 schema 里看：能写任意文字的字段（图层名、文字内容、标记名等）原样进出，写着占位的样子也不会被换。编造的占位和直接写入的本机引用会被拒绝。
 - 保存：写进文件的是开始保存时的那一份。选位置、写盘期间工程又被改过或换掉时，不清“已修改”、不换文件句柄（界面上的保存也一样）。客户端的保存没结束时，它的其他写入和新建返回 `waiting`。对话框开着时收回授权，选完位置也不写；已经开始写盘的那一次写完，文件是整份替换，不会留半个。

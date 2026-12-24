@@ -45,7 +45,7 @@ function keyTimes(): number[] {
   for (const l of timelineDoc(cur.doc, useAnimationUi.getState().inside).layers) {
     if (sel.length && !sel.includes(l.id)) continue;
     for (const t of layerKeyTimes(l)) out.add(t);
-    if (l.type === 'group' && l.remap) for (const k of l.remap.keys) out.add(k.t);
+    if (l.type === 'group') for (const k of [...(l.remap?.keys ?? []), ...(l.camera?.motion?.keys ?? [])]) out.add(k.t);
   }
   return [...out];
 }

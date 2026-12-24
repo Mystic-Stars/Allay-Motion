@@ -34,7 +34,7 @@ import {
 } from '../../../shared/animation/params';
 import { docDuration } from '../../../shared/animation/resolve';
 import { descendants, removeLayer } from '../../../shared/animation/layers';
-import { MAX_ANIMATION_DURATION, ANIM_PROPS, AnimationDocSchema, AnimParamSchema, isKeyed, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_DURATION, MAX_LAYERS, ANIM_PROPS, AnimationDocSchema, AnimParamSchema, isKeyed, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -325,7 +325,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.keyframe',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ clip: ClipboardSchema, at: z.number().min(0).max(MAX_ANIMATION_DURATION), layers: z.array(z.string().regex(LAYER_ID_RE)).max(64).optional(), prop: z.enum(ANIM_PROPS).optional() }),
+    input: z.strictObject({ clip: ClipboardSchema, at: z.number().min(0).max(MAX_ANIMATION_DURATION), layers: z.array(z.string().regex(LAYER_ID_RE)).max(MAX_LAYERS).optional(), prop: z.enum(ANIM_PROPS).optional() }),
     output: KeysOutput,
     run: ({ clip, at, layers, prop }) => keysWrite((doc, duration) => pasteKeys(doc, clip as KeyClipboard, at, duration, { ...(layers ? { layers } : {}), ...(prop ? { prop } : {}) })),
   }),

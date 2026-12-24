@@ -12,6 +12,7 @@ import { prepareStructure, type LoadedStructure, type PlannedStructure } from '.
 import * as THREE from 'three';
 import type { EngineResources, Warn } from './resources';
 import { buildStructureObject, planStructureMesh, StructureBudgetError, textureRenderClass } from './structure-mesh';
+import { markBlocks } from './paint';
 import { blockEntityItemCells } from './block-entity-items';
 import { withSignText } from './sign-text';
 
@@ -88,6 +89,7 @@ export async function createStructureHandle(resources: EngineResources, id: stri
   if (!Array.isArray(hide) || hide.length > 1024 || !hide.every((h) => typeof h === 'string')) throw new TypeError('structure hide must be an array of block names');
   const optional = opts?.optional === true;
   const loaded = await resources.structure(id);
+  resources = resources.withTextures(opts?.textures);
   if (!loaded) {
     if (optional) return null;
     throw new Error(`structure ${id} is not available`);
@@ -130,7 +132,7 @@ export function createStructureBuilder(resources: EngineResources, warn: Warn, o
       }
     }
     const loaded = prepareStructure(data, models, data.warnings);
-    const handle = await makeHandle(resources, id, loaded, opts, warn, (texture) => {
+    const handle = await makeHandle(resources.withTextures(opts.textures), id, loaded, opts, warn, (texture) => {
       if (done()) texture.dispose();
       else own(texture);
     }, false, false);
@@ -144,7 +146,7 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
   const shading = opts?.shading !== false;
   const cutaway = opts?.cutaway === true;
   const luminance = opts?.luminance === true;
-  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}`;
+  const key = `${id}|${shading ? 1 : 0}|${cutaway ? 1 : 0}|${[...hide].sort().join(',')}${luminance ? '|lum' : ''}${opts?.textures ? `|${JSON.stringify(Object.entries(opts.textures).sort())}` : ''}`;
   const compute = async (): Promise<PlannedStructure> => {
     // 告示牌的文字：排好拼成一张贴图，带文字的格子加上文字的面
     const signs = await withSignText(resources, keyHash(key), loaded.data, loaded.baked, loaded.data.blockEntities, loaded.cells, warn, cache ? undefined : own);
@@ -219,6 +221,7 @@ async function makeHandle(resources: EngineResources, id: string, loaded: Loaded
       const count = plan.blockCount;
       let xform: THREE.DataTexture | null = null;
       let data: Float32Array | null = null;
+      markBlocks(object, (index) => palette[blocks[plan.blockCells[index]!]!]!);
       const structOpacity = { value: 1 };
       markLayer(object, 'terrain', undefined, {
         blockAt: (index) => palette[blocks[plan.blockCells[index]!]!]!,

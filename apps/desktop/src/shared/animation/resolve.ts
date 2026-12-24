@@ -69,6 +69,7 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
       if (l.type === 'group') {
         if (l.offset !== undefined) l.offset = st(l.offset);
         if (l.length !== undefined) l.length = st(l.length);
+        for (const k of l.camera?.motion?.keys ?? []) k.t = st(k.t);
         if (l.remap) for (const k of l.remap.keys) [k.t, k.v] = [st(k.t), st(k.v)];
       }
       for (const track of Object.values(l.props)) if (track !== undefined && typeof track === 'object') for (const k of track.keys) k.t = st(k.t);
