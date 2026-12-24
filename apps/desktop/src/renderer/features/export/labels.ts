@@ -13,6 +13,7 @@ export const EXPORT_ERROR_KEYS: Record<ExportErrorCode, string> = {
   'render-no-gpu': 'export.errors.renderNoGpu',
   'render-out-of-memory': 'export.errors.renderOutOfMemory',
   'render-device-lost': 'export.errors.renderDeviceLost',
+  'asset-failed': 'export.errors.assetFailed',
   'template-failed': 'export.errors.templateFailed',
   'template-unresponsive': 'export.errors.templateUnresponsive',
 };

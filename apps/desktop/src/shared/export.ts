@@ -118,6 +118,7 @@ export const EXPORT_ERROR_CODES = [
   'render-no-gpu',
   'render-out-of-memory',
   'render-device-lost',
+  'asset-failed',
   'template-failed',
   'template-unresponsive',
 ] as const;

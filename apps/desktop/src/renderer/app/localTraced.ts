@@ -1,8 +1,8 @@
 // 本地连接的高质量取帧（render_frames 的 quality: high）。一张要几秒到几分钟，比客户端一次调用等得起的时间长，
 // 所以同一时刻只有一个渲染在跑，调用最多等一会儿就先答复进度，客户端用同样的参数再调用就接着等同一个。
 import type { AnimationIssue, AnimationResult } from '../../shared/local-animation';
-import { EngineUnresponsiveError } from '../engine-host/EngineHost';
 import { TracedRenderError } from '../engine-host/path-trace';
+import { renderFailureOf, type RenderFailureReason } from '../engine-host/render-failure';
 
 /** 一次调用最多等这么久就先答复进度。客户端自己的时限通常是一分钟；取消也要等这次答复之后才收得到 */
 export const HIGH_WAIT_MS = 20_000;
@@ -39,6 +39,24 @@ const REASONS: Record<TracedRenderError['reason'], string> = {
   'out-of-memory': 'The graphics card ran out of memory. Try a smaller maxEdge or a simpler scene.',
   'device-lost': 'The graphics card stopped responding during the render. Try again later with a smaller maxEdge.',
 };
+/** 画到一半失败的原因。素材的 ID 不交给客户端 */
+const FAILURES: Record<RenderFailureReason, string> = {
+  timeout: 'The renderer stopped responding and was closed. Try fewer times or a smaller maxEdge.',
+  asset: 'A model, structure or texture that is needed at this time could not be read, so nothing was rendered rather than a picture with parts missing. Try again.',
+  'out-of-memory': REASONS['out-of-memory'],
+  'device-lost': REASONS['device-lost'],
+  crashed: 'The renderer stopped unexpectedly. Try again with a smaller maxEdge.',
+  template: 'The animation failed while drawing',
+};
+
+/** 取帧失败时给客户端的答复；原因同时写进日志 */
+export function drawFailure(error: unknown): AnimationResult {
+  const { reason, detail } = renderFailureOf(error);
+  console.error(`[local] render failed, ${reason}: ${detail}`);
+  const message = reason === 'template' ? `${FAILURES.template}: ${detail.replace(/[0-9a-f]{32,}/g, '…')}`.slice(0, 500) : FAILURES[reason];
+  return { error: reason === 'timeout' ? 'timeout' : 'failed', issues: [{ path: 'times', message }] };
+}
+
 const TIMEOUT = `The render did not finish within ${HIGH_LIMIT_MS / 1000} seconds and was stopped. Try one time, a smaller maxEdge, or no motionBlur.`;
 
 /**
@@ -93,9 +111,7 @@ function start(owner: object, key: string, blocked: () => boolean, render: (sign
   };
   const drawn = render(abort.signal, progress).catch((error: unknown): AnimationResult => {
     if (error instanceof TracedRenderError) return failed('unsupported', REASONS[error.reason]);
-    if (error instanceof EngineUnresponsiveError) return failed('timeout', 'The renderer stopped responding and was closed. Try a smaller maxEdge.');
-    if (!abort.signal.aborted) console.error('[local] high quality render failed', error);
-    return { error: 'failed' };
+    return abort.signal.aborted ? { error: 'failed' } : drawFailure(error);
   });
   made.result = Promise.race([drawn, stopped]).finally(() => { clearTimeout(limit); clearInterval(watch); });
   return made;

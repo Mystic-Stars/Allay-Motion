@@ -210,14 +210,14 @@ export interface EditorHost {
 | `get_structure` | 读回自己写的结构 | 写法和 `rows` 一样，另有每种方块的数量。可只读一块，一次最多 20 万格 |
 | `list_structures` | 列出结构 | 只有客户端写的和当前动画用到的：编号、名字、尺寸、方块数。`editable` 是能读能改的 |
 | `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、游戏里的结构、缓动。按编号和中英文名搜索，每页最多 200 条 |
-| `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，`quality` 用高质量渲染，都见下 |
+| `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，`quality` 用高质量渲染，都见下。有图层因为素材不在本机没画出来时写在 `notes`；画不了时 `issues` 写原因 |
 | `cancel_render` | 停掉高质量取帧 | 没有在画的返回 `unavailable` |
 | `seek_preview` | 定位应用内的预览 | 只返回秒数 |
 | `get_editor_state` | 用户在看什么 | 选中的图层和关键帧（各最多列 200 个）、预览停在哪一刻、在哪个工作区、打开了哪个合成、用户是不是正在拖动或画画（`busy`）、能不能撤自己的上一步 |
 | `select_layers` | 选中图层给用户看 | 不改动画。折起来的上级会打开，图层短暂标出来；可以顺带换工作区、跳到某一刻。用户正在拖动、画皮肤、改模型时返回 `busy` |
 | `undo_last_edit` | 撤掉这个连接的上一步 | 用户在那之后改过、撤销过就不撤，返回 `invalid`；可以接着往前撤。带修订号 |
 | `save_animation` | 保存 | 每次授权后的第一次由用户在对话框里选位置，之后写回同一个文件。45 秒还没选好先返回 `waiting`。返回 `saved` 和 `unsaved`（保存期间用户又改过时为真） |
-| `start_export`、`get_export`、`cancel_export` | 导出 | 每次由用户确认；只返回本连接最近一次任务的状态和进度 |
+| `start_export`、`get_export`、`cancel_export` | 导出 | 每次由用户确认；只返回本连接最近一次任务的状态和进度，失败时 `reason` 写原因，不带本机路径 |
 
 `render_frames` 的 `view` 用来检查三维场景的前后关系，例如 `{"from": "top", "target": "house", "zoom": 2}`：
 
