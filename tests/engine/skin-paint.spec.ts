@@ -212,3 +212,28 @@ test('T-MDL-64 骨骼在画面上的位置、移动和转动的方向，都和�
     expect(miss!.hit).toBeNull();
   }
 });
+
+test('T-ANIM-155 拉伸过的模型，骨骼末端的位置按三个方向的大小算；目标点放在那里，手脚不动', async () => {
+  const at = [30, -40, 10] as const;
+  const place = { x: at[0], y: at[1], z: at[2] };
+  const size = { scaleX: 1.5, scaleZ: 0.8, stretch: 1.44 };
+  const factor = [1.5 / 1.2, 1.44, 0.8 / 1.2];
+  const arm = (props: object, more: object = {}) => ({ id: 'r', name: 'r', type: 'bone', parent: 'a', bone: 'armR', ...more, props });
+  const group = { id: 'g', name: 'g', type: 'group', props: { scaleY: 1.3, rotZ: 20 } };
+  const pose = { rotX: -40, rotZ: 30 };
+  const rig = async (props: object, bone: object, around: object[] = [], parent: object = {}) => {
+    const [r] = await call('compRig', [await call('animCode', [...around, model('a', props, { model: ROBOT, ...parent }), bone])], OUT, 'a');
+    return new Map(r!.bones.map((b) => [b.name, b]));
+  };
+  const plain = (await rig(place, arm(pose))).get('armR')!.tip!;
+  const want = plain.map((v, k) => at[k]! + (v - at[k]!) * factor[k]!);
+  // 用的是图层父级的坐标，父级自己拉伸了也不变
+  for (const [around, parent] of [[[], {}], [[group], { parent: 'g' }]] as [object[], object][]) {
+    const was = await rig({ ...place, ...size }, arm(pose), around, parent);
+    was.get('armR')!.tip!.forEach((v, k) => expect(v, `${k}`).toBeCloseTo(want[k]!, 2));
+    const [x, y, z] = was.get('armR')!.tip!;
+    const now = await rig({ ...place, ...size }, arm({ ...pose, goalX: x, goalY: y, goalZ: z }, { ik: {} }), around, parent);
+    now.get('armR')!.tip!.forEach((v, k) => expect(v, `目标 ${k}`).toBeCloseTo(want[k]!, 1));
+    for (const name of ['root', 'armR']) now.get(name)!.at!.forEach((v, k) => expect(Math.abs(v - was.get(name)!.at![k]!) * OUT.width, name).toBeLessThan(0.5));
+  }
+});

@@ -13,6 +13,8 @@ import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DU
 /** 画面：一次最多几个时刻、最长边、一张编码后最多多少字节（PNG 超过时改用 WebP） */
 export const MAX_FRAMES = 6;
 export const MAX_FRAME_EDGE = 1024;
+/** 高质量渲染一次最多几个时刻；最长边和实时的一样，采样数固定（engine-host/path-trace.ts） */
+export const MAX_HIGH_FRAMES = 2;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 /** 换角度取画面：从哪一面看三维场景 */
 export const VIEW_SIDES = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
@@ -77,6 +79,8 @@ export const AnimationAction = z.discriminatedUnion('name', [
     args: z.strictObject({
       times: z.array(time).min(1).max(MAX_FRAMES), maxEdge: z.int().min(64).max(MAX_FRAME_EDGE).optional(),
       background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional(),
+      /** 缺省是实时画质；high 是路径追踪，画不了时报错，不退回实时画面 */
+      quality: z.enum(['realtime', 'high']).optional(),
       /** 换一个角度看三维场景：只影响这几张画面 */
       view: z.strictObject({
         from: z.union([z.enum(VIEW_SIDES), z.strictObject({ yaw: z.number().min(-360).max(360), pitch: z.number().min(-90).max(90) })]),
@@ -84,6 +88,7 @@ export const AnimationAction = z.discriminatedUnion('name', [
       }).optional(),
     }),
   }),
+  z.strictObject({ name: z.literal('cancel_render'), args: empty }),
   z.strictObject({ name: z.literal('seek_preview'), args: z.strictObject({ t: time }) }),
   z.strictObject({ name: z.literal('save_animation'), args: empty }),
   z.strictObject({ name: z.literal('start_export'), args: empty }),
@@ -106,7 +111,7 @@ export type AnimationTarget = z.infer<typeof AnimationTarget>;
 
 export const AnimationIssue = z.strictObject({ path: z.string().max(300), message: z.string().max(500) });
 export type AnimationIssue = z.infer<typeof AnimationIssue>;
-export const ANIMATION_ERRORS = ['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
+export const ANIMATION_ERRORS = ['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge', 'unsupported', 'timeout'] as const;
 const names = z.array(z.string().max(64)).max(64);
 export const AssetEntry = z.strictObject({
   id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(),
@@ -144,6 +149,8 @@ export const AnimationResult = z.union([
     revision, width: z.int(), height: z.int(),
     frames: z.array(z.strictObject({ t: time, mimeType: z.enum(['image/png', 'image/webp']), data: Base64 })).min(1).max(MAX_FRAMES),
   }),
+  /** 高质量渲染还没画完：progress 是全部画面里完成的比例 */
+  z.strictObject({ rendering: z.strictObject({ stage: z.enum(['prepare', 'trace', 'denoise']), progress: z.number().min(0).max(1) }) }),
   z.strictObject({ time }),
   z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }),
   z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) }),
