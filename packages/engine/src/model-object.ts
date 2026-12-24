@@ -141,6 +141,7 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     axis.normalize();
     const r = solveTwoBone(a, b, c, axis, point.applyMatrix4(into), Number.isFinite(goal.pole) ? rad(goal.pole ?? 0) : 0, rad(170));
     const local = axis.clone().applyQuaternion(upper.quaternion.clone().invert());
+    lower.userData.reach = true;
     lower.quaternion.slerp(new THREE.Quaternion().setFromAxisAngle(local, r.bend).multiply(lower.quaternion), weight);
     upper.quaternion.slerp(r.swing.multiply(upper.quaternion), weight);
   };
@@ -171,6 +172,7 @@ export async function createModelHandle(resources: EngineResources, id: string, 
       g.visible = s[0] !== 0 && s[1] !== 0 && s[2] !== 0;
       g.scale.set(s[0]!, s[1]!, s[2]!);
     });
+    for (const g of bones) g.userData.reach = false;
     for (const [bone, goal] of Object.entries(play.reach ?? {})) reach(bone, goal);
   };
   setPose();
