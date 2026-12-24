@@ -100,7 +100,20 @@ export type AnimationTarget = z.infer<typeof AnimationTarget>;
 export const AnimationIssue = z.strictObject({ path: z.string().max(300), message: z.string().max(500) });
 export type AnimationIssue = z.infer<typeof AnimationIssue>;
 export const ANIMATION_ERRORS = ['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
-export const AssetEntry = z.strictObject({ id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(), variants: z.array(z.string().max(64)).max(64).optional(), baby: z.boolean().optional() });
+const names = z.array(z.string().max(64)).max(64);
+export const AssetEntry = z.strictObject({
+  id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(),
+  // 以下只有生物有（shared/animation/creatures.ts）
+  variants: names.optional(),
+  /** 变种太多时不逐个列：每一段各取一个接起来 */
+  variantParts: z.array(names).max(4).optional(),
+  baby: z.boolean().optional(),
+  /** 成年的宽、高、深（格） */
+  size: z.array(z.number()).length(3).optional(),
+  gait: z.string().max(16).optional(),
+  poses: names.optional(), flags: names.optional(), picks: z.record(z.string().max(32), names).optional(), joints: names.optional(), gear: names.optional(),
+  humanoid: z.boolean().optional(),
+});
 export type AssetEntry = z.infer<typeof AssetEntry>;
 
 // 不用 z.base64()：它的正则在几百万字符的画面上回溯太深
