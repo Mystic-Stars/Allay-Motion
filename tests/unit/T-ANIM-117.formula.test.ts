@@ -6,7 +6,7 @@ import { duplicateLayers, removeLayer } from '../../apps/desktop/src/shared/anim
 import { canLink, formulaProblems, linkedFrame } from '../../apps/desktop/src/shared/animation/property-links';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
-import { layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
+import { apply, layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { pos, runAnimation, THREE } from './helpers/anim-runtime';
 
 const layer = (id: string, patch: Record<string, unknown> = {}) => ({ id, name: id, type: 'rect', props: {}, ...patch });
@@ -111,6 +111,41 @@ describe('T-ANIM-117 属性链接的算式', () => {
       }
       expect(pos(run.drawn[0]!.matrix()).y).toBeCloseTo(y);
       expect(frames[0]!.offset.y).toBeCloseTo(y);
+    }
+  });
+
+  it('T-ANIM-154 分轴缩放和挤压拉伸能读能写，延迟取值也对：图层、子图层、骨骼，舞台和模板一致', async () => {
+    const poses: Record<string, { scale: number | number[] }>[] = [];
+    const model = async () => ({ object: new THREE.Group(), bones: ['arm'], animations: [], setPose: (p: { bones?: (typeof poses)[number] }) => void (p.bones && poses.push(structuredClone({ ...p.bones }))) });
+    const half = (prop: string) => formula('delay(a, 0.25) * 2', { a: ['src', prop] });
+    const grow = (from: number, to: number) => ({ keys: [{ t: 0, v: from }, { t: 1, v: to }] });
+    const links = { scaleX: half('scaleX'), scaleY: half('scaleY'), scaleZ: half('scaleZ'), stretch: half('stretch') };
+    const d = doc(
+      layer('src', { props: { scaleX: grow(1, 2), scaleY: grow(2, 3), scaleZ: grow(3, 4), stretch: grow(1, 5) } }),
+      layer('box', { type: 'group', links }),
+      layer('dot', { parent: 'box', props: { x: 50, y: 20 } }),
+      layer('read', { links: { x: formula('delay(a, 0.25) + b * 10', { a: ['box', 'scaleY'], b: ['box', 'stretch'] }) } }),
+      layer('m', { type: 'model', model: 'c'.repeat(64), size: 100 }),
+      layer('b', { type: 'bone', bone: 'arm', parent: 'm', links }),
+    );
+    const run = await runAnimation(d, {}, undefined, { model: model as never });
+    for (const t of [0.75, 0.25, 1, 0.75]) {
+      const at = (from: number, slope: number, back: number) => 2 * (from + slope * Math.max(0, t - back));
+      const [x, y, z, k] = [at(1, 1, 0.25), at(2, 1, 0.25), at(3, 1, 0.25), at(1, 4, 0.25)];
+      const want = [x / Math.sqrt(k), y * k, z / Math.sqrt(k)];
+      run.instance.update(t);
+      const frames = layerFrames(resolveDoc(d), t, linear, 1080, true);
+      const index = (id: string) => d.layers.findIndex((l) => l.id === id);
+      const drawn = run.drawn.map((l) => pos(l.matrix()));
+      // 子图层的位置跟着父级的拉伸走
+      const dot = apply(frames[index('dot')]!.world, 0, 0);
+      expect(dot.x, `${t}`).toBeCloseTo(50 * want[0]!);
+      expect(dot.y, `${t}`).toBeCloseTo(20 * want[1]!);
+      expect(drawn.some((p) => Math.abs(p.x - 50 * want[0]!) < 1e-6 && Math.abs(p.y - 20 * want[1]!) < 1e-6), `${t}`).toBe(true);
+      const read = at(2, 1, 0.5) + k * 10;
+      expect(apply(frames[index('read')]!.world, 0, 0).x, `${t}`).toBeCloseTo(read);
+      expect(drawn.some((p) => Math.abs(p.x - read) < 1e-6), `${t}`).toBe(true);
+      (poses.at(-1)!.arm!.scale as number[]).forEach((v, i) => expect(v, `${t} ${i}`).toBeCloseTo(want[i]!));
     }
   });
 
