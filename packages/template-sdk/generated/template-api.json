@@ -1390,6 +1390,46 @@
           "optional": false,
           "signature": "setPose(playback?: ModelPlayback): void;",
           "doc": ""
+        },
+        {
+          "name": "copies",
+          "kind": "method",
+          "optional": false,
+          "signature": "copies(count: number): ObjectCopies;",
+          "doc": "画很多份：每次 set 用 object 那一刻的姿势，所以各份的姿势可以不同"
+        }
+      ]
+    },
+    "ObjectCopies": {
+      "doc": "同一个结构或模型的很多份，网格和贴图只有一份。只在 setup 里建；最多 256 份，三角形、半透明的面太多时抛错。\n各份不可见时传不透明度 0。StructureMesh.object、ModelHandle.object 本身照旧，不在这些份里",
+      "members": [
+        {
+          "name": "object",
+          "kind": "property",
+          "optional": false,
+          "signature": "object: THREE.Object3D;",
+          "doc": "加到场景里"
+        },
+        {
+          "name": "count",
+          "kind": "property",
+          "optional": false,
+          "signature": "count: number;",
+          "doc": ""
+        },
+        {
+          "name": "set",
+          "kind": "method",
+          "optional": false,
+          "signature": "set(index: number, matrix: THREE.Matrix4, opacity?: number): void;",
+          "doc": "第 index 份放在哪儿、不透明度（0–1，默认 1；没设过的不画）"
+        },
+        {
+          "name": "commit",
+          "kind": "method",
+          "optional": false,
+          "signature": "commit(): void;",
+          "doc": "一帧里改完所有份后调用一次"
         }
       ]
     },
@@ -1543,6 +1583,13 @@
           "optional": false,
           "signature": "commit(): void;",
           "doc": ""
+        },
+        {
+          "name": "copies",
+          "kind": "method",
+          "optional": false,
+          "signature": "copies(count: number): ObjectCopies;",
+          "doc": "画很多份；不能和 setBlock、setOpacity 一起用"
         },
         {
           "name": "dispose",

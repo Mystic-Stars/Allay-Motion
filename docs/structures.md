@@ -465,6 +465,7 @@ interface StructureMesh {
   setBlock(i: number, offset: readonly [number, number, number], scale: number, opacity?: number): void;
   setOpacity(a: number): void;                  // 整体
   commit(): void;                               // 一帧里改完后调用一次
+  copies(count: number): ObjectCopies;          // 画很多份，网格只有一份（animation-editor.md 3.6）
 }
 ```
 
