@@ -77,6 +77,7 @@ void main() {
   float width = uLine.x * (fade > 0.0 && uOrtho < 0.5 ? min(1.0, fade / dist) : 1.0);
   float ring = max(2.0, width / ${RINGS}.0);
   float k = 0.0;
+  int joined = 0; // 紧挨着的 8 个里有几个和这里连着
   for (int i = 1; i <= ${RINGS}; i++) {
     float r = ring * float(i);
     // 最外一圈按还差多少淡出，宽度连续变时不会一格一格跳
@@ -101,9 +102,12 @@ void main() {
         if (d.z < 0.0 && !(mine.z < 0.0 && other.z == mine.z)) k = max(k, whole * uLineOn.x);
         continue;
       }
+      if (i == 1) joined++;
       if (dot(n, m) < uLine.z) k = max(k, side * uLineOn.y);
       if (other.z != mine.z) k = max(k, side * uLineOn.z);
     }
+    // 只有一丝宽的碎屑（贴图边上漏出来的一列点）不画，方块的尖角至少连着 3 个
+    if (i == 1 && joined < 3) discard;
   }
   if (uBlurred > 0.5) k *= 1.0 - smoothstep(0.35, 1.3, abs(cocAt(-p.z)));
   if (uLineWater.z > 0.5) k *= exp(-max(0.0, uLineWater.x - (uCamWorld * vec4(p, 1.0)).y) / uLineWater.y);
