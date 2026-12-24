@@ -341,6 +341,8 @@ export type CacheUsage = z.infer<typeof CacheUsageSchema>;
 // ---- 入参 schema ----
 
 export const ResourcePathSchema = z.string().min(1).max(1024).refine(isSafeRelativePath, { message: 'unsafe resource path' });
+/** 一次最多查这么多张贴图在不在 */
+export const MAX_HAS_TEXTURES = 4096;
 export const ResourceIdSchema = z.string().min(1).max(512);
 /** unihex 提供器的 size_overrides（码位范围和左右列） */
 export interface UnihexOverrideInfo {

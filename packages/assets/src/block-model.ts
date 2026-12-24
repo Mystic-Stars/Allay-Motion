@@ -5,6 +5,7 @@
 // 翻过来上传，所以贴图顶边是 v = 1）。面的四个角的顺序、默认 UV、旋转方向按游戏的约定（凭记忆，T-STR-MDL-4/5 用手算的期望核对）。
 import { z } from 'zod';
 import { BLOCKS, FACES, resolveBlockFaces, TINTS, type Face, type TintKind } from './catalog';
+import type { BlockIssue } from './block-report';
 import { parseBlockState, type BlockState } from './structure';
 
 // ---- 读 JSON ----
@@ -93,6 +94,9 @@ function normalizeId(id: string): string | null {
 const MAX_ELEMENTS = 4096;
 const MAX_PARENT_DEPTH = 32;
 const MAX_TEXTURE_HOPS = 32;
+/** 一个面的坐标、贴图坐标最远到哪里（格、贴图的倍数）：元素本身在 −1 到 2，斜着转的会再出去一些 */
+const MAX_QUAD_POS = 8;
+const MAX_QUAD_UV = 16;
 
 const num = z.number().finite();
 const vec3 = z.tuple([num, num, num]);
@@ -118,6 +122,7 @@ const ElementSchema = z.looseObject({
   to: vec3,
   rotation: z.looseObject({ origin: vec3.optional(), axis: z.string().optional(), angle: num.optional(), rescale: z.boolean().optional() }).optional(),
   shade: z.boolean().optional(),
+  light_emission: num.optional(),
   faces: z.record(z.string(), FaceSchema),
 });
 type ElementJson = z.infer<typeof ElementSchema>;
@@ -126,7 +131,16 @@ const ModelSchema = z.looseObject({
   // 26.x 起贴图值也可以是 { sprite, force_translucent }（玻璃板等 163 处，26.1.2 的 jar 里核对过）
   textures: z.record(z.string(), z.union([z.string().max(256), z.looseObject({ sprite: z.string().max(256), force_translucent: z.boolean().optional() })])).optional(),
   elements: z.array(z.unknown()).max(MAX_ELEMENTS).optional(),
+  // 模组自己的加载器：几何由模组代码生成（5.3）
+  loader: z.string().max(256).optional(),
 });
+type ModelJson = z.infer<typeof ModelSchema>;
+
+/**
+ * 自定义加载器的模型没有 elements 时，从它自己的字段里找第一个普通模型（ID 或内嵌的），画出这一部分。字段名各个模组不同；
+ * 这几个不是部件，液体默认是空的
+ */
+const NOT_LOADER_PARTS = new Set(['loader', 'parent', 'textures', 'elements', 'display', 'fluid', 'liquid']);
 
 // ---- 方块状态的匹配（5.2） ----
 
@@ -231,6 +245,8 @@ export interface BakedQuad {
   shade: boolean;
   /** 模型里写了 force_translucent：按半透明画（不按贴图透明度推断） */
   translucent?: true;
+  /** 模型的 light_emission（1–15）；只有模组方块带，带灯光的合成里这个面至少这么亮 */
+  light?: number;
 }
 
 /** 一个 multipart 部件或整个 variants：多个带权重的选择，每个位置按哈希挑一个 */
@@ -310,6 +326,12 @@ export function defaultUv(face: Face, from: readonly number[], to: readonly numb
 
 type Vec = [number, number, number];
 
+/** 这个面的长或宽是零（薄片的侧面） */
+function flatFace(face: Face, from: readonly number[], to: readonly number[]): boolean {
+  const normal = DIR_VEC[face].findIndex((v) => v !== 0);
+  return [0, 1, 2].some((k) => k !== normal && from[k] === to[k]);
+}
+
 /** 绕轴旋转（右手，度），绕 origin */
 function rotateAround(p: Vec, axis: 'x' | 'y' | 'z', deg: number, origin: Vec, rescale: number): Vec {
   const r = (deg * Math.PI) / 180;
@@ -345,6 +367,8 @@ export interface ResolvedModel {
   /** 写了 force_translucent 的贴图变量 */
   translucent?: Set<string>;
   elements: ElementJson[];
+  /** 模型（或父模型）写了自定义加载器：画出来的只是它的一部分 */
+  loader?: string;
 }
 
 /** 直接从贴图表和元素 JSON 拼一个模型（元素按 schema 校验，坏的丢掉）；测试和退路画法用 */
@@ -362,6 +386,8 @@ export interface BakeWarnings {
 /** 解析一个模型（parent 链、贴图变量）；读不到、成环、超深时为 null */
 export class ModelLibrary {
   private readonly models = new Map<string, Promise<ResolvedModel | null>>();
+  /** 读不到的模型 → 链上真正缺的那一个 */
+  private readonly broken = new Map<string, string>();
   constructor(
     private readonly read: ReadJson,
     private readonly warn: BakeWarnings,
@@ -378,6 +404,12 @@ export class ModelLibrary {
     return p;
   }
 
+  /** resolve 返回 null 之后：缺的是哪个模型（可能是某一级父模型） */
+  missingOf(modelId: string): string {
+    const id = normalizeId(modelId);
+    return (id && this.broken.get(id)) || modelId;
+  }
+
   private async load(id: string, chain: string[]): Promise<ResolvedModel | null> {
     if (chain.includes(id)) {
       this.warn.add(`模型 parent 成环：${[...chain, id].join(' → ')}`);
@@ -392,8 +424,14 @@ export class ModelLibrary {
     const path = modelPath(id);
     const raw = path ? await this.read(path) : null;
     const parsed = ModelSchema.safeParse(raw);
-    if (!parsed.success) return null;
-    const m = parsed.data;
+    if (!parsed.success) {
+      this.broken.set(chain[0] ?? id, id);
+      return null;
+    }
+    return this.build(parsed.data, id, chain);
+  }
+
+  private async build(m: ModelJson, id: string, chain: string[]): Promise<ResolvedModel | null> {
     let base: ResolvedModel = { textures: new Map(), elements: [] };
     if (m.parent) {
       const pid = normalizeId(m.parent);
@@ -421,7 +459,31 @@ export class ModelLibrary {
         if (r.success) elements.push(r.data);
       }
     }
-    return { textures, elements, translucent };
+    const loader = m.loader ?? base.loader;
+    if (m.loader && !m.elements) {
+      const part = await this.loaderPart(m, id, chain);
+      // 内嵌模型没写的贴图变量用外层的
+      if (part) return { ...part, textures: new Map([...textures, ...part.textures]), loader: m.loader };
+    }
+    return { textures, elements, translucent, ...(loader ? { loader } : {}) };
+  }
+
+  /** 自定义加载器的模型里第一个有元素的普通模型；都没有时为 null */
+  private async loaderPart(m: ModelJson, id: string, chain: string[]): Promise<ResolvedModel | null> {
+    if (chain.length >= MAX_PARENT_DEPTH) return null;
+    for (const [key, v] of Object.entries(m).slice(0, 32)) {
+      if (NOT_LOADER_PARTS.has(key)) continue;
+      let part: ResolvedModel | null = null;
+      if (typeof v === 'string') {
+        const pid = normalizeId(v);
+        if (pid && pid !== id && !chain.includes(pid)) part = await this.load(pid, [...chain, id]);
+      } else {
+        const inline = ModelSchema.safeParse(v);
+        if (inline.success) part = await this.build(inline.data, id, [...chain, id]);
+      }
+      if (part && part.elements.length > 0) return part;
+    }
+    return null;
   }
 }
 
@@ -443,7 +505,7 @@ function uvEquals(a: readonly number[], b: readonly number[]): boolean {
 }
 
 /** 烘焙一个模型引用（带 x、y、uvlock）成面 */
-export function bakeModel(model: ResolvedModel, ref: { x?: number; y?: number; uvlock?: boolean }, tintOf: (tintindex: number) => [number, number, number] | null, warn: BakeWarnings): BakedQuad[] {
+export function bakeModel(model: ResolvedModel, ref: { x?: number; y?: number; uvlock?: boolean }, tintOf: (tintindex: number) => [number, number, number] | null, warn: BakeWarnings, opts: { light?: boolean } = {}): BakedQuad[] {
   const rx = norm90(ref.x ?? 0);
   const ry = norm90(ref.y ?? 0);
   const quads: BakedQuad[] = [];
@@ -457,12 +519,15 @@ export function bakeModel(model: ResolvedModel, ref: { x?: number; y?: number; u
     const angle = axis ? (rot?.angle ?? 0) : 0;
     const rescale = axis && rot?.rescale && angle !== 0 ? 1 / Math.cos((angle * Math.PI) / 180) : 1;
     const origin = (rot?.origin ?? [8, 8, 8]) as Vec;
+    const light = Math.min(15, Math.max(0, Math.round(el.light_emission ?? 0)));
     for (const [faceName, f] of Object.entries(el.faces)) {
       if (!(FACES as readonly string[]).includes(faceName)) continue;
       const face = faceName as Face;
       let forced = false;
       const texture = resolveTexture(f.texture, model.textures, model.translucent, () => (forced = true));
       if (!texture) {
+        // 薄片的侧面厚度是零，Blockbench 导出时写成 #missing：看不见，不算缺贴图
+        if (flatFace(face, from, to)) continue;
         warn.add(`贴图变量解析不到：${f.texture}`);
       }
       // 角的位置
@@ -515,7 +580,9 @@ export function bakeModel(model: ResolvedModel, ref: { x?: number; y?: number; u
       }
       const cullRaw = f.cullface === 'bottom' ? 'down' : f.cullface === 'top' ? 'up' : f.cullface;
       const cull = cullRaw && (FACES as readonly string[]).includes(cullRaw) ? rotDir(cullRaw as Face, rx, ry) : null;
-      quads.push({ pos, uv: uvs, texture: texture ?? PLACEHOLDER_TEXTURE, cull, dir, tint: f.tintindex !== undefined && f.tintindex >= 0 ? tintOf(f.tintindex) : null, shade: el.shade !== false, ...(forced ? { translucent: true as const } : {}) });
+      // 绕很远的轴转出去的、贴图坐标离谱的面不画（跨线程的边界不收，一个面不该连累整个结构）
+      if (pos.some((v) => Math.abs(v) > MAX_QUAD_POS) || uvs.some((v) => Math.abs(v) > MAX_QUAD_UV)) continue;
+      quads.push({ pos, uv: uvs, texture: texture ?? PLACEHOLDER_TEXTURE, cull, dir, tint: f.tintindex !== undefined && f.tintindex >= 0 ? tintOf(f.tintindex) : null, shade: el.shade !== false, ...(forced ? { translucent: true as const } : {}), ...(opts.light && light > 0 ? { light } : {}) });
     }
   }
   return quads;
@@ -615,7 +682,7 @@ function catalogQuads(name: string): { quads: BakedQuad[]; render: 'opaque' | 'c
   return { quads, render: r.render };
 }
 
-/** 游戏用代码画、我们不画的方块（只是空气，5.7）：告示牌 */
+/** 原版命名空间里游戏用代码画、我们不画的方块（只是空气，5.7）：十二种木头以外的告示牌 */
 const HIDDEN_ENTITY_RE = /(?:^|_)(?:sign|hanging_sign|wall_sign|wall_hanging_sign)$/;
 
 /**
@@ -659,6 +726,10 @@ function fluidQuads(kind: 'water' | 'lava', level: number): BakedQuad[] {
 
 export interface BakeResult {
   blocks: (BakedBlock | null)[];
+  /** 和 blocks 同序：这个状态哪里画不出来（贴图在不在这里不知道，见 block-report.ts） */
+  issues: (BlockIssue | null)[];
+  /** 和 blocks 同序：有要染色的面、但颜色写在模组代码里，按原贴图画 */
+  untinted: boolean[];
   warnings: string[];
 }
 
@@ -703,10 +774,14 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
     if (!l.includes(name)) l.push(name);
   };
 
-  const bakeOne = async (stateText: string): Promise<BakedBlock | null> => {
+  const issues: (BlockIssue | null)[] = palette.map(() => null);
+  const untinted: boolean[] = palette.map(() => false);
+
+  const bakeOne = async (stateText: string, index: number): Promise<BakedBlock | null> => {
     const state = parseBlockState(stateText);
     if (!state || state.name === 'minecraft:air') return null;
     const base = { state: stateText, name: state.name };
+    const vanilla = state.name.startsWith('minecraft:');
     const tint = blockTint(state);
     const waterlogged = state.props.waterlogged === 'true';
     const extra = waterlogged ? fluidQuads('water', 0) : [];
@@ -749,6 +824,8 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
     }
     // 方块实体：模型里只有 particle，没有元素
     const parts: BakedPart[] = [];
+    const missing: string[] = [];
+    let loader = false;
     let particle: string | null = null;
     for (const group of refs) {
       const choices: BakedPart['choices'] = [];
@@ -756,28 +833,46 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
         const model = await lib.resolve(ref.model);
         if (!model) {
           warn.add(`模型读不到：${ref.model}`);
+          missing.push(lib.missingOf(ref.model));
           continue;
         }
         particle ??= model.textures.has('particle') ? resolveTexture('#particle', model.textures) : null;
-        const quads = bakeModel(model, ref, () => tint, warn);
+        loader ||= model.loader !== undefined;
+        const tintOf = () => {
+          if (!tint && !vanilla) untinted[index] = true;
+          return tint;
+        };
+        const quads = bakeModel(model, ref, tintOf, warn, { light: !vanilla });
         choices.push({ weight: ref.weight ?? 1, quads });
       }
       if (choices.length > 0) parts.push({ choices });
     }
-    if (parts.some((p) => p.choices.some((c) => c.quads.length > 0))) return finish(parts, MODEL_AND_ENTITY.has(state.name) ? 'entity' : null);
+    if (parts.some((p) => p.choices.some((c) => c.quads.length > 0))) {
+      if (missing.length > 0) issues[index] = { problem: 'missing-model', drawn: 'partial', missing };
+      else if (loader) issues[index] = { problem: 'code-rendered', drawn: 'partial', missing: [] };
+      return finish(parts, MODEL_AND_ENTITY.has(state.name) ? 'entity' : null);
+    }
     if (bs && parts.length > 0 && refs.length > 0) {
-      // 模型读到了、但没有元素：方块实体。原版命名空间里有实体模型的交给引擎；别的告示牌（模组的木头）不画（只是空气）
+      // 模型读到了、但没有元素：方块实体。原版命名空间里有实体模型的交给引擎；原版命名空间里别的告示牌不画。模组的一律用粒子贴图画成整方块，没有粒子贴图的画占位方块：不能变成空气
       const short = state.name.replace(/^minecraft:/, '');
       if (state.name.startsWith('minecraft:') && BLOCK_ENTITY_RE.test(short)) {
         note('entity', state.name);
         return finish([], 'entity');
       }
-      if (HIDDEN_ENTITY_RE.test(short)) {
+      if (vanilla && HIDDEN_ENTITY_RE.test(short)) {
         note('hidden', state.name);
+        issues[index] = { problem: 'code-rendered', drawn: 'nothing', missing: [] };
+        return finish([], 'hidden');
+      }
+      // 世界里看不见的方块：粒子贴图取的是物品图标（原版的光源、屏障和照它们写的模组方块都这样）。画成方块会挡住后面的东西
+      if (!vanilla && particle && /^[^:]+:item\//.test(particle)) {
+        note('hidden', state.name);
+        issues[index] = { problem: 'code-rendered', drawn: 'nothing', missing: [] };
         return finish([], 'hidden');
       }
       if (particle) {
         note('particle', state.name);
+        issues[index] = { problem: 'code-rendered', drawn: 'particle', missing };
         return finish([{ choices: [{ weight: 1, quads: cubeQuads(Object.fromEntries(FACES.map((f) => [f, particle!])) as Record<Face, string>, {}) }] }], 'particle');
       }
     }
@@ -791,14 +886,15 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
       return finish([{ choices: [{ weight: 1, quads: cat.quads }] }], 'catalog', cat.render);
     }
     note('placeholder', state.name);
+    issues[index] = { problem: missing.length > 0 ? 'missing-model' : parts.length > 0 ? 'code-rendered' : 'no-blockstate', drawn: 'placeholder', missing };
     return finish([{ choices: [{ weight: 1, quads: placeholderQuads() }] }], 'placeholder', 'opaque');
   };
 
-  const blocks = await Promise.all(palette.map((s) => bakeOne(s).catch(() => null)));
+  const blocks = await Promise.all(palette.map((s, i) => bakeOne(s, i).catch(() => null)));
   const labels: Record<string, string> = { hidden: '不画（游戏用代码画）', entity: '按实体模型画（方块实体）', particle: '按粒子贴图画成整方块', catalog: '按应用自带的方块目录画', placeholder: '找不到模型，画成占位方块' };
   const summary: string[] = [];
   for (const [kind, names] of fallbackCount) summary.push(`${names.length} 种方块${labels[kind] ?? kind}：${names.slice(0, 8).join('、')}${names.length > 8 ? '…' : ''}`);
-  return { blocks, warnings: [...summary, ...warn.list] };
+  return { blocks, issues, untinted, warnings: [...summary, ...warn.list] };
 }
 
 // ---- 跨线程的边界（宿主 → 引擎 Worker）：逐项校验烘焙结果 ----
@@ -806,14 +902,15 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
 const faceEnum = z.enum(FACES);
 const rgb = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1), z.number().min(0).max(1)]);
 const QuadSchema = z.strictObject({
-  pos: z.array(z.number().min(-1).max(2)).length(12),
-  uv: z.array(z.number().min(-1).max(2)).length(8),
+  pos: z.array(z.number().min(-MAX_QUAD_POS).max(MAX_QUAD_POS)).length(12),
+  uv: z.array(z.number().min(-MAX_QUAD_UV).max(MAX_QUAD_UV)).length(8),
   texture: z.string().min(1).max(256),
   cull: faceEnum.nullable(),
   dir: faceEnum,
   tint: rgb.nullable(),
   shade: z.boolean(),
   translucent: z.literal(true).optional(),
+  light: z.int().min(1).max(15).optional(),
 });
 const BakedBlockSchema = z.strictObject({
   state: z.string().max(4096),

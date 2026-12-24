@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/misc';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { ICON } from '../lib/icons';
+import { StructureReport } from './BlockReportList';
 import { useEditor, type EditorServices, type StructureSummary } from './context';
 import { groupStructures, KNOWN_STRUCTURE_GROUPS, userEntry, vanillaEntry, type StructureEntry } from './structureList';
 
@@ -285,36 +286,39 @@ export function StructureField({ value, onChange, label, testId, allowImport = t
   const user = editor.structures?.user.find((s) => s.id === value);
   const entry = user ? userEntry(user) : vanillaEntry(value);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger data-testid={testId} aria-label={label} className="inline-flex h-control w-full min-w-0 items-center gap-2 rounded-md bg-control px-2 text-sm hover:bg-control-hi" title={value}>
-        <Cube size={ICON.sm} className="shrink-0 text-fg-subtle" aria-hidden="true" />
-        {value ? (
-          <>
-            {/* 名字先占位，尺寸用剩下的；放不下时尺寸截断，完整的在提示里 */}
-            <span className="max-w-full shrink-0 truncate">{entry.name}</span>
-            <span className="ml-auto min-w-0 truncate text-xs text-fg-muted">
-              <SizeLabel id={value} entry={entry} />
-            </span>
-          </>
-        ) : (
-          // 还没选（例如结构编辑器里新建的结构）：显示控件的名字，不去查尺寸
-          <span className="truncate text-fg-subtle">{label}</span>
-        )}
-      </PopoverTrigger>
-      <PopoverContent side="left" align="start" className="w-[340px]" aria-label={label}>
-        {open && (
-          <PickerList
-            value={value}
-            allowImport={allowImport}
-            editorActions={editorActions}
-            onLeave={() => setOpen(false)}
-            onPick={(id) => {
-              onChange(id);
-              setOpen(false);
-            }}
-          />
-        )}
-      </PopoverContent>
-    </Popover>
+    <div className="flex min-w-0 flex-col gap-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger data-testid={testId} aria-label={label} className="inline-flex h-control w-full min-w-0 items-center gap-2 rounded-md bg-control px-2 text-sm hover:bg-control-hi" title={value}>
+          <Cube size={ICON.sm} className="shrink-0 text-fg-subtle" aria-hidden="true" />
+          {value ? (
+            <>
+              {/* 名字先占位，尺寸用剩下的；放不下时尺寸截断，完整的在提示里 */}
+              <span className="max-w-full shrink-0 truncate">{entry.name}</span>
+              <span className="ml-auto min-w-0 truncate text-xs text-fg-muted">
+                <SizeLabel id={value} entry={entry} />
+              </span>
+            </>
+          ) : (
+            // 还没选（例如结构编辑器里新建的结构）：显示控件的名字，不去查尺寸
+            <span className="truncate text-fg-subtle">{label}</span>
+          )}
+        </PopoverTrigger>
+        <PopoverContent side="left" align="start" className="w-[340px]" aria-label={label}>
+          {open && (
+            <PickerList
+              value={value}
+              allowImport={allowImport}
+              editorActions={editorActions}
+              onLeave={() => setOpen(false)}
+              onPick={(id) => {
+                onChange(id);
+                setOpen(false);
+              }}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
+      {editorActions && value && <StructureReport id={value} />}
+    </div>
   );
 }

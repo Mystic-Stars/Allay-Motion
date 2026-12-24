@@ -131,6 +131,8 @@ export interface AllayApi {
     readTexture(id: string): Promise<{ png: Uint8Array; mcmeta: string | null } | null>;
     /** 批量读方块状态、物品定义、方块与物品模型 JSON，最多 512 个，按入参顺序返回。 */
     readMany(paths: readonly string[]): Promise<(Uint8Array | null)[]>;
+    /** 这些贴图资源栈里有没有，按入参顺序返回；最多 4096 个 */
+    hasTextures(ids: readonly string[]): Promise<boolean[]>;
     /** 资源栈语言文件里方块的名字（键是 block.minecraft.<路径>）；没有这个语言文件时为 null */
     blockNames(): Promise<{ zh: Record<string, string> | null; en: Record<string, string> | null }>;
     /** 桌面端提供资源栈中白名单内的游戏翻译键，按 stamp 刷新。 */

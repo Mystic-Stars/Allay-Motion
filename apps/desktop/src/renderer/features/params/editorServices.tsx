@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { UserFontInfo } from '../../../shared/resources';
 import type { ImportStructureResult, StructureList } from '../../../shared/structures';
 import { importSkin, refreshSkins, removeSkin, renameSkin, skinFace, useSkinLibrary } from '../skins/skinLibrary';
+import { reportStructure } from '../../engine-host/structure-client';
 import { structureLibrary } from '../structure-editor/library';
 import { lastEditorView } from '../structure-editor/shared-state';
 import { openStructureEditor } from '../structure-editor/store';
@@ -151,6 +152,7 @@ function useStructureServices(stamp: string): StructureServices {
         const info = await window.allay.structures.info(id);
         return info ? { size: info.size, solid: info.solid, unknown: info.unknown ?? 0 } : null;
       },
+      report: reportStructure,
       importStructure: async () => settle(await window.allay.structures.import().catch(() => null)),
       ...(window.allay.worlds ? { importFromWorld: openWorldImport } : {}),
       importDropped: async (file) => settle(await window.allay.structures.importDropped(file).catch(() => null)),
