@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 一次只编辑一个模型：没有标签栏、起始页和下载按钮 */
+body.one-model #tab_bar, #start_screen, #web_download_button, #update_menu, #title_bar_home_button, #corner_logo { display: none !important; }

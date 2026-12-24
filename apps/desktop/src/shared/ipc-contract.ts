@@ -3,6 +3,7 @@ import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema,
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
 import { SkinBytesSchema, SkinNameSchema } from './skins';
+import { ModelToolActionSchema, ModelToolBoundsSchema, ModelToolOpenSchema } from './model-tool';
 import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
 import { IPC, type InvokeChannel } from './ipc-channels';
@@ -221,6 +222,13 @@ export const IPC_ARGS = {
   [IPC.models.remove]: z.tuple([ModelIdSchema]),
   [IPC.models.removeOnQuit]: z.tuple([z.array(ModelIdSchema).max(MAX_MODELS)]),
   [IPC.models.rename]: z.tuple([ModelIdSchema, ModelNameSchema]),
+  [IPC.modelTool.state]: z.tuple([]),
+  [IPC.modelTool.act]: z.tuple([ModelToolActionSchema]),
+  [IPC.modelTool.open]: z.tuple([ModelToolOpenSchema]),
+  [IPC.modelTool.place]: z.tuple([ModelToolBoundsSchema.nullable()]),
+  [IPC.modelTool.dirty]: z.tuple([]),
+  [IPC.modelTool.finish]: z.tuple([]),
+  [IPC.modelTool.close]: z.tuple([]),
   [IPC.fonts.import]: z.tuple([]),
   [IPC.fonts.remove]: z.tuple([UserFontIdSchema]),
   [IPC.fonts.read]: z.tuple([UserFontIdSchema]),

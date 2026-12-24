@@ -72,6 +72,13 @@ export default {
       return still();
     }
     if (name === 'motes') {
+      // 形状：只有微粒，没有方块。count：量耗时用的数量
+      const count = flags.map((f) => /^count(\d+)$/.exec(f)).find(Boolean);
+      if (has('form') || count) {
+        c.setCamera(lens(40, 0, 0, 1000, 0, 0, 0));
+        const motes = { brightness: 1, count: count ? Number(count[1]) : 40, size: count ? 5 : 40, spread: 2400, color: 0xffffff, drift: count ? [-1800, -900, 300] : [600, 0, 0], shape: has('square') ? 'square' : 'round', stretch: has('streak') ? (count ? 0.03 : 0.3) : 0, near: has('near') ? (count ? 300 : 1200) : 0 };
+        return still((t) => c.setLook({ time: t, motes, ...(has('blur') ? { focus: { distance: 1000, aperture: 20 } } : {}) }));
+      }
       await plain();
       return still((t) => c.setLook({ time: t, motes: { brightness: 2, count: 300, size: 6, spread: 2000, drift: [60, 20, 0] }, ...(has('blur') ? { focus: { distance: 1000, aperture: 20 } } : {}) }));
     }

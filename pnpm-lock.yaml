@@ -473,6 +473,16 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  packages/optional/blockbench:
+    dependencies:
+      '@allay/host-api':
+        specifier: workspace:*
+        version: link:../../host-api
+    devDependencies:
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/optional/code-editor:
     dependencies:
       '@allay/host-api':

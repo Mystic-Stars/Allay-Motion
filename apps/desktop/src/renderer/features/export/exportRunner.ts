@@ -5,8 +5,10 @@
 import { frameCount } from '@allay/engine/frames';
 import { loadShader } from '../../engine-host/shaders';
 import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type RenderMode, type OutputSettings, type ParamValues } from '@allay/template-sdk';
+import { hasLitScene } from '../../../shared/animation/scene3d';
 import type { ExportFailure, ExportPreset, ExportStepResult } from '../../../shared/export';
 import { EngineHost, EngineUnresponsiveError } from '../../engine-host/EngineHost';
+import { denoiserWeights, TracedRenderError, videoSamples } from '../../engine-host/path-trace';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { TemplateSource } from '../../templates/catalog';
 import i18next from 'i18next';
@@ -19,12 +21,29 @@ import { useUiStore } from '../../stores/uiStore';
 export const QUALITY_SUBFRAMES = { draft: 1, standard: 8, high: 16, ultra: 32 } as const;
 export type QualityLevel = keyof typeof QUALITY_SUBFRAMES;
 
-/**
- * 这个工程实际用哪种渲染方式。高质量目前只对光影起作用，没开光影时按实时画，不白白多等。
- * 以后加别的高质量渲染时，在这里放宽条件。
- */
-export function renderMode(chosen: RenderMode | undefined, shader: ShaderSettings | undefined): RenderMode {
-  return chosen === 'high' && shader?.enabled ? 'high' : 'realtime';
+/** 能不能用路径追踪画（docs/path-tracing.md）：动画里有带灯光的三维场景。开着光影时归光影画 */
+export function traceable(template: Pick<TemplateSource, 'animation'> | null, shader: ShaderSettings | undefined): boolean {
+  return !shader?.enabled && !!template?.animation && hasLitScene(template.animation.doc);
+}
+
+/** 这个工程实际用哪种渲染方式。高质量对光影和带灯光的三维场景起作用，都没有时按实时画，不白白多等 */
+export function renderMode(chosen: RenderMode | undefined, shader: ShaderSettings | undefined, template: Pick<TemplateSource, 'animation'> | null = null): RenderMode {
+  return chosen === 'high' && (shader?.enabled || traceable(template, shader)) ? 'high' : 'realtime';
+}
+
+/** 导出时画一帧的办法：平常的画法，或者路径追踪 */
+type DrawFrame = (index: number) => Promise<Uint8Array<ArrayBuffer>>;
+async function frameDrawer(host: EngineHost, req: Pick<ExportRequest, 'shader' | 'template' | 'render'>, quality: FrameQuality, opaque?: { key: string }): Promise<DrawFrame> {
+  if (req.render !== 'high' || !traceable(req.template, req.shader)) return (i) => host.renderFrame(i, quality, opaque);
+  const weights = await denoiserWeights();
+  const { samples } = videoSamples(quality);
+  return async (i) => {
+    const r = await host.renderTraced(i, samples, weights, opaque, undefined, quality);
+    if (r.ok) return r.pixels;
+    // 场景不是整段都在：没有它的帧照常画
+    if (r.reason === 'no-scene') return host.renderFrame(i, { ...quality, render: 'realtime' }, opaque);
+    throw new TracedRenderError(r.reason, r.message);
+  };
 }
 
 export interface ExportRequest {
@@ -213,6 +232,7 @@ export class ExportRun {
       }
 
       // 3. 逐帧握手
+      const draw = await frameDrawer(host, req, quality, opaque);
       const eta = new EtaEstimator();
       eta.mark(performance.now());
       let cutMinAlpha: number | null = null;
@@ -227,7 +247,7 @@ export class ExportRun {
         if (i < total && !renderFailure) {
           frame = i;
           try {
-            const pixels = await host.renderFrame(i, quality, opaque);
+            const pixels = await draw(i);
             if (this.canceled) return { kind: 'canceled' };
             if (i === cutFrame && !opaque) cutMinAlpha = minAlpha(pixels);
             writes.push(
@@ -284,6 +304,8 @@ export class ExportRun {
       if (this.jobId) await window.allay.export.cancel(this.jobId).catch(() => undefined);
       const issue = shaderIssueOf(error);
       if (issue) return { kind: 'failed', error: { code: 'shader-failed', detail: JSON.stringify(issue) }, frame, shaderIssue: issue };
+      const reason = error instanceof TracedRenderError ? error.reason : null;
+      if (reason === 'no-gpu' || reason === 'out-of-memory' || reason === 'device-lost') return { kind: 'failed', error: { code: `render-${reason}`, detail: String(error) }, frame };
       const code = error instanceof EngineUnresponsiveError ? 'template-unresponsive' : 'template-failed';
       return { kind: 'failed', error: { code, detail: error instanceof Error ? error.message : String(error) }, frame };
     } finally {
@@ -309,8 +331,21 @@ export async function coverCheck(req: Pick<ExportRequest, 'shader' | 'template' 
   try {
     if (signal.aborted) return null;
     const loaded = await loadForExport(host, req);
-    const quality: FrameQuality = { subframes: QUALITY_SUBFRAMES[req.quality], shutterAngle: req.shutterAngle, render: req.render };
+    const traced = req.render === 'high' && traceable(req.template, req.shader);
+    // 遮不遮得住和用哪种画法无关：追踪一帧要好几秒，检查时照常画
+    const quality: FrameQuality = { subframes: QUALITY_SUBFRAMES[req.quality], shutterAngle: req.shutterAngle, render: traced ? 'realtime' : req.render };
     const measure = async (index: number) => {
+      if (traced) {
+        // 只量一个子帧，乘上子帧数；第一次要编译着色器，量第二次
+        const { subframes, samples } = videoSamples(quality);
+        const weights = await denoiserWeights();
+        for (let warm = 0; ; warm++) {
+          const started = performance.now();
+          const r = await host.renderTraced(index, samples, weights);
+          if (!r.ok) return null;
+          if (warm > 0) return (performance.now() - started) * subframes;
+        }
+      }
       if (!req.shader?.enabled) return null;
       const started = performance.now();
       await host.renderFrame(index, quality);

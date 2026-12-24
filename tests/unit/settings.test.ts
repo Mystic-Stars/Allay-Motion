@@ -195,8 +195,9 @@ describe('只给测试用的开关', () => {
     ALLAY_E2E_PICK_FOLDER: 'C:/picked',
     ALLAY_E2E_TEMPLATES_DIR: 'C:/templates',
     ALLAY_E2E_CLOSE_GUARD: '1', ALLAY_E2E_START_PAGE: '1',
+    ALLAY_E2E_MODEL_TOOL: JSON.stringify({ origin: 'http://127.0.0.1:4568', size: 9, sha256: 'a'.repeat(64) }),
   };
-  const OFF = { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false };
+  const OFF = { userDataDir: null, hiddenWindow: false, testHooks: false, exportTarget: null, ffmpeg: null, h264Candidates: null, gameAppData: null, mojangOrigin: null, projectPath: null, mascotDir: null, splash: false, noWebgl: false, pickFolder: null, templatesDir: null, closeGuard: false, startPage: false, modelTool: null };
   it('打包后的应用忽略它们', async () => {
     const { readTestSwitches } = await import('../../apps/desktop/src/main/test-switches');
     expect(readTestSwitches(true, ALL)).toEqual(OFF);
@@ -220,10 +221,11 @@ describe('只给测试用的开关', () => {
       templatesDir: 'C:/templates',
       closeGuard: true,
       startPage: true,
+      modelTool: expect.objectContaining({ origin: 'http://127.0.0.1:4568', download: expect.objectContaining({ size: 9, sha256: 'a'.repeat(64) }) }),
     });
     // 假服务器只能是本机回环地址
     for (const bad of ['https://127.0.0.1:4567', 'http://evil.example:80', 'http://127.0.0.1:4567/x', 'http://localhost:4567'])
-      expect(readTestSwitches(false, { ALLAY_E2E_MOJANG_ORIGIN: bad }).mojangOrigin).toBeNull();
+      expect(readTestSwitches(false, { ALLAY_E2E_MOJANG_ORIGIN: bad, ALLAY_E2E_MODEL_TOOL: JSON.stringify({ origin: bad, size: 9, sha256: 'a'.repeat(64) }) })).toEqual(OFF);
     expect(readTestSwitches(false, { ALLAY_E2E_HIDDEN: 'yes', ALLAY_E2E_HOOKS: 'yes' })).toEqual(OFF);
     expect(readTestSwitches(false, {})).toEqual(OFF);
   });
