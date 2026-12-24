@@ -1325,8 +1325,8 @@
           "name": "scale",
           "kind": "property",
           "optional": true,
-          "signature": "scale?: number;",
-          "doc": ""
+          "signature": "scale?: number | readonly [number, number, number];",
+          "doc": "一个数是等比；三个数是骨骼自己的左右、上下、前后"
         }
       ]
     },
