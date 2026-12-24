@@ -851,13 +851,16 @@ export class Compositor {
         const lined = look && look.lines > 0 ? look : null;
         // 描边画在世界上面、文字和图片下面
         const line = lined && (() => this.lookRig().drawLines(rt, n.camera, lined, rt.width / n.width, picture !== null, () => this.rig!.drawLineIds(n.scene, () => this.drawPart(n, true, false))));
-        if (line && !picture) {
+        if (picture) {
+          // 颜色马上要换成追踪的，这一遍只为了深度：没追踪的东西不能先画，不然半透明的特效叠上去时，后面几层会被自己前面的挡掉
+          this.drawPart(n, true, false);
+          this.place(n, rt, picture, line);
+        } else if (line) {
           this.drawPart(n, true, n.scene.background !== null);
           line();
           renderer.setRenderTarget(rt);
           this.drawPart(n, false, false);
         } else renderer.render(n.scene, n.camera);
-        if (picture) this.place(n, rt, picture, line);
         if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, picture !== null);
         if (look) this.lookRig().render(rt, rt.depthTexture!, n.camera, look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
