@@ -139,7 +139,7 @@
 
 右键模型图层选“用 Blockbench 编辑”，在动画编辑器里就地打开，占住顶栏以下，不另开窗口。它是单独的组件，由用户点“下载”取到；仓库和安装包里没有 Blockbench 的代码。
 
-**现在还看不到这个功能**：组件包没有发布，`packages/optional/blockbench/src/model-tool.ts` 的 `download` 是 `null`，入口和设置页都不出现。发布以后把地址、大小和 SHA-256 填进去。
+组件包和对应源码发布在 `github.com/khiqwq/blockbench-embedded` 的 Release。地址、大小和 SHA-256 写在 `packages/optional/blockbench/src/model-tool.ts`；`download` 是 `null` 时入口和设置页都不出现。
 
 - **第一次**：弹对话框，写明来源、大小、许可，以及这是改过的版本、不是官方发布。点“下载”才联网；能取消，能删除。设置里有同样的一页。
 - **完成**：把改好的模型重新校验，存成模型库里的新模型，换掉这个图层的，是一步撤销。只影响这个图层，原来的模型还在。没改过就直接关。
