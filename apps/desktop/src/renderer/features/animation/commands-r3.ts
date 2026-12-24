@@ -5,6 +5,8 @@
 import { editTime, editDuration } from './composition';
 import { useTransportStore } from '../../stores/transportStore';
 import { clipRange, PlaceOptionsShape, placeClip, saveClip, type ClipError } from '../../../shared/animation/clips';
+import { holdLimb, plantFeet, releaseLimb, setBoneAim, setLimb, type LimbError, type LimbResult } from '../../../shared/animation/limbs';
+import { LIMB_NAMES } from '../../../shared/animation/roles';
 import { easeEval } from './easeEval';
 import i18next from 'i18next';
 import { z } from 'zod';
@@ -92,6 +94,19 @@ function clipWrite(fn: (doc: AnimationDoc) => { doc: AnimationDoc } | { error: C
     return null;
   });
   if (error) notify('error', i18next.t(`anim.clips.errors.${error as ClipError}`));
+  return ok ?? false;
+}
+
+/** 手脚目标的改动：做不成时告诉用户原因 */
+function limbWrite(fn: (doc: AnimationDoc) => LimbResult): boolean {
+  let error: LimbError | null = null;
+  const ok = write((doc) => {
+    const r = fn(doc);
+    if (!('error' in r)) return { doc: r.doc, out: true };
+    error = r.error;
+    return null;
+  });
+  if (error) notify('error', i18next.t(`anim.limbs.errors.${error as LimbError}`));
   return ok ?? false;
 }
 
@@ -367,6 +382,45 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
   }),
 
   // ---- 动作片段 ----
+  defineCommand({
+    id: 'animSetLimb',
+    titleKey: 'anim.limbs.on',
+    effect: 'write',
+    undoLabelKey: 'anim.history.limb',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 角色要写 limb，骨骼图层不写。target 是图层，null 是固定的点；create 在手脚现在的位置新建空对象当目标；on: false 去掉
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), limb: z.enum(LIMB_NAMES).optional(), on: z.boolean().optional(), target: z.string().regex(LAYER_ID_RE).nullable().optional(), create: z.boolean().optional() }),
+    output: z.boolean(),
+    run: ({ layer, limb, create, ...set }) => limbWrite((doc) => {
+      const l = doc.layers.find((x) => x.id === layer);
+      const settings = { ...set, ...(create && { create: i18next.t('anim.limbs.targetName', { name: l?.name ?? '' }) }) };
+      return limb ? setLimb(doc, layer, limb, settings, editTime(), easeEval) : setBoneAim(doc, layer, settings);
+    }),
+  }),
+  defineCommand({
+    id: 'animHoldLimb',
+    titleKey: 'anim.limbs.hold',
+    effect: 'write',
+    undoLabelKey: 'anim.history.limb',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // at 不给是播放头；release 从 at 起放开
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), limb: z.enum(LIMB_NAMES), at: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), to: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), release: z.boolean().optional() }),
+    output: z.boolean(),
+    run: ({ layer, limb, at = editTime(), to, release }) => limbWrite((doc) => (release ? releaseLimb(doc, layer, limb, at, easeEval) : holdLimb(doc, layer, limb, at, to, easeEval))),
+  }),
+  defineCommand({
+    id: 'animPlantFeet',
+    titleKey: 'anim.limbs.walk',
+    effect: 'write',
+    undoLabelKey: 'anim.history.plantFeet',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), from: z.number().min(0).max(MAX_ANIMATION_DURATION).optional(), to: z.number().min(0).max(MAX_ANIMATION_DURATION).optional() }),
+    output: z.boolean(),
+    run: ({ layer, ...range }) => limbWrite((doc) => plantFeet(doc, layer, range, easeEval)),
+  }),
   defineCommand({
     id: 'animPlaceClip',
     titleKey: 'anim.clips.place',

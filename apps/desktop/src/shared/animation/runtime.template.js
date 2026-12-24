@@ -75,8 +75,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -821,7 +821,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     // 骨骼图层：属性加在这块骨骼原来的姿势上，同一块骨骼的几个依次叠加
     const bones = [];
     const addBone = (bone) => {
-      if (handle.bones.includes(bone.def.bone)) bones.push(bone);
+      if (handle.bones.includes(bone.def.bone)) {
+        bones.push(bone);
+        reaching = reaching || !!bone.def.ik;
+      }
       else if (bone.def.bone) ctx.warn(`model layer ${def.id} has no bone named ${JSON.stringify(bone.def.bone)}`);
     };
     /** at 不写时是这一帧；写了是模型所在合成的那个时刻 */
@@ -843,13 +846,48 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
       return out;
     }
-    const setPose = (t, at) => {
-      if (!def.animation && bones.length === 0) return;
-      play.seconds = (t - from) * speed;
-      if (bones.length > 0) play.bones = posed(at);
+    let reaching = false;
+    const place = new THREE.Matrix4();
+    /** 有手脚目标的骨骼往哪儿够，写进 play。at 不写时是这一帧；写了是模型所在合成的那个时刻，返回的 goals 只有这一帧的才给编辑器用 */
+    const reach = (l, at) => {
+      if (at === undefined) place.copy(l.world);
+      else chainAt(l, at, place);
+      place.multiply(pivotM.makeScale(l.unit, l.unit, l.unit)).invert();
+      play.reach = {};
+      const goals = {};
+      for (const b of bones) {
+        const e = b.timed ? 1e-9 : 0;
+        const time = at === undefined ? b.time : at;
+        if (!b.def.ik || b.def.hidden === true || time < b.from - e || time >= b.to - e) continue;
+        const v = (p) => (at === undefined ? sample(b.tracks[p], time) : linkAt(b, p, at));
+        const base = goalBase(l, b.def.ik, at);
+        goals[b.def.bone] = { layer: b.def.id, base, point: [v('goalX'), v('goalY'), v('goalZ')] };
+        play.reach[b.def.bone] = { point: goalIn(place, base, v('goalX'), v('goalY'), v('goalZ')), weight: v('ik'), pole: v('pole'), ...(b.def.ik.tip ? { tip: b.def.ik.tip } : {}) };
+      }
+      return goals;
+    };
+    /** 所有图层都摆好以后再算（目标可能排在后面） */
+    const aim = (l) => {
+      if (!reaching || !holder.visible) return;
+      // 编辑器在画面上拖目标时用（packages/engine/src/rig.ts）
+      pivot.userData.goals = reach(l);
       handle.setPose(play);
     };
-    if (def.shatter) return { ...(await shatterDraw(def, index, (surface || stage).scene, stage, tracks, { holder, present, setPose })), addBone };
+    const setPose = (t) => {
+      if (!def.animation && bones.length === 0) return;
+      play.seconds = (t - from) * speed;
+      if (bones.length > 0) play.bones = posed();
+      if (!reaching) handle.setPose(play);
+    };
+    /** 摆成 at 那一刻的姿势，不看这一帧（碎裂用） */
+    const poseAt = (at) => {
+      if (!def.animation && bones.length === 0) return;
+      play.seconds = (at - from) * speed;
+      if (bones.length > 0) play.bones = posed(at);
+      if (reaching) reach(layers[index], at);
+      handle.setPose(play);
+    };
+    if (def.shatter) return { ...(await shatterDraw(def, index, (surface || stage).scene, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim };
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
       holder.matrix.copy(m);
@@ -857,7 +895,23 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (visible) setPose(t);
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim };
+  }
+  const pivotM = new THREE.Matrix4();
+  const goalAt = new THREE.Vector3();
+  /** 手脚的目标点换到 handle.object 所在的坐标里：inverse 是角色这一层的逆矩阵；没有目标图层时从角色的父级算起 */
+  function goalBase(l, aim, at) {
+    if (at !== undefined) {
+      // 过去的时刻：只算到所在的合成，角色那边也是
+      const from = aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)] : l.parent >= 0 ? layers[l.parent] : null;
+      return from && from.def.id !== containerOf(l.def) ? chainAt(from, at, new THREE.Matrix4()) : null;
+    }
+    return aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)].world : l.parent >= 0 ? layers[l.parent].world : null;
+  }
+  function goalIn(inverse, base, x, y, z) {
+    goalAt.set(x, y, z);
+    if (base) goalAt.applyMatrix4(base);
+    return goalAt.applyMatrix4(inverse).toArray();
   }
   async function roleDraw(def, surface, stage, tracks) {
     const player = def.type === 'player';
@@ -876,7 +930,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
       }
     }
-    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(bendTracks.length > 0 ? { bend: true } : {}) };
+    const limbs = human && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
+    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
@@ -949,9 +1004,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           }
         }
       }
+      if (limbs.length === 0) handle.setPose(pose);
+    };
+    const place = new THREE.Matrix4();
+    /** 有手脚目标时：等所有图层都摆好以后再摆姿势（目标可能排在后面） */
+    const aim = (l, t) => {
+      if (limbs.length === 0 || !holder.visible) return;
+      place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, -(def.baby ? rig.baby : rig.size)[1] / 2, 0)).invert();
+      pose.reach = { settle: def.ik.settle === true };
+      for (const name of limbs) {
+        const v = (part) => sample(tracks[name + part], t);
+        pose.reach[name] = { point: goalIn(place, goalBase(l, def.ik[name]), v('GoalX'), v('GoalY'), v('GoalZ')), weight: v('Ik'), pole: v('Pole') };
+      }
       handle.setPose(pose);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: Math.max(1, Math.min(4000, def.size)) };
+    return { draws: [{ apply }], commit: () => undefined, unit: Math.max(1, Math.min(4000, def.size)), aim };
   }
 
   // ---- 特效（docs/animation-editor.md 第 13 节）----
@@ -1678,6 +1745,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }), center: box.getCenter(new THREE.Vector3()), radius: Math.hypot(...size) / 2 };
   }
 
+  /** 场景里的立体字：受光、投影子，和物品一样按深度前后遮挡。逐字时 char 是那一个字 */
+  function solidText(def, char) {
+    return ctx.text.create({ ...textOptions(def, char === undefined ? def.text : char), shadow: false, depth: def.depth === undefined ? 1 : def.depth, ...(char === undefined ? { align: def.align } : {}) });
+  }
+
   /** 方块、物品、文字、模型：碎开以前照常画，碎开以后换成碎块。model 是模型图层已经放好的那一份 */
   async function shatterDraw(def, index, destination, stage, tracks, model) {
     const sh = def.shatter;
@@ -1687,7 +1759,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     let present = null;
     let setOpacity = null;
     if (model) present = model.present;
-    else if (def.type === 'text') {
+    else if (def.type === 'text' && stage) {
+      holder.add(solidText(def).object);
+      present = presenter(def, null, stage, tracks, holder);
+    } else if (def.type === 'text') {
       const text = ctx.text.create({ ...textOptions(def, def.text), align: def.align });
       blendObject(text.object, def.blend);
       holder.add(text.object);
@@ -1756,7 +1831,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     let matrices = [];
     /** 模型要等骨骼图层都接上，先摆成碎开那一刻的姿势再切；别的现在就切 */
     const ready = () => {
-      if (model) model.setPose(begin, begin);
+      if (model) model.poseAt(begin);
       cut = cutPieces(holder, sh.pieces);
       if (!cut) return;
       for (const part of cut.parts) broken.add(part.mesh);
@@ -1936,9 +2011,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       let setOpacity;
       let setDraw = () => undefined;
       let maskBox = null;
-      if (def.type === 'item' && stage) {
-        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }));
-        holder.add(obj);
+      if (def.type === 'text' && stage) {
+        const char = copies[i].char;
+        holder.add(solidText(def, char).object);
+        if (char !== undefined) content.push({ object: holder, offset: copies[i].offset });
+        else if (i === 0) content.push({ object: holder });
+      } else if (def.type === 'item' && stage) holder.add(paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit })));
+      if ((def.type === 'item' || def.type === 'text') && stage) {
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
         destination.add(holder);
@@ -2240,6 +2319,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       content: built.content || [],
       addBone: built.addBone,
       ready: built.ready,
+      aim: built.aim,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       pinned: false,
       flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
@@ -2324,7 +2404,6 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
   for (const l of layers) if (l.def.type === 'bone' && l.parent >= 0 && layers[l.parent].addBone) layers[l.parent].addBone(l);
-  for (const l of layers) if (l.ready) l.ready();
   const order = [];
   const placed = new Array(layers.length).fill(false);
   const place = (i, depth) => {
@@ -2337,6 +2416,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   for (let i = 0; i < layers.length; i++) place(i, 0);
   if (target) target.anchored = true;
   for (const o of owned) if (o.target) o.target.anchored = true;
+  // 手脚的目标：看不见时位置也要算
+  const reachers = layers.filter((l) => l.aim);
+  for (const l of layers) {
+    if (!l.def.ik) continue;
+    for (const goal of l.def.type === 'bone' ? [l.def.ik] : Object.values(l.def.ik)) if (goal && byId.has(goal.target)) layers[byId.get(goal.target)].anchored = true;
+  }
   for (const l of layers) if (l.def.look && l.def.look.focus && byId.has(l.def.look.focus.target)) layers[byId.get(l.def.look.focus.target)].anchored = true;
   for (let k = order.length - 1; k >= 0; k--) {
     const l = layers[order[k]];
@@ -2423,6 +2508,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     scaleV.set(s, s, s);
     return out.compose(position, quaternion, scaleV);
   }
+
+  for (const l of layers) if (l.ready) l.ready();
 
   return {
     duration,
@@ -2521,6 +2608,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
+      for (const l of reachers) l.aim(l, l.time);
       for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
       for (const finish of late) finish();
       // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）

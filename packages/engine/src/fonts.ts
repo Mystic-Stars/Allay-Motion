@@ -131,7 +131,7 @@ export class FontRegistry {
   create(opts: TextOptions, warn: Warn, owned: THREE.Texture[], env: VectorTextEnv & Partial<TextEnv>): TextObject {
     const made = this.make(opts, warn, owned, env);
     // crisp 只换材质的取样位置，贴图和几何不变，所以不进缓存键
-    if (typeof opts === 'object' && opts !== null && opts.crisp === true) makeCrisp(made);
+    if (typeof opts === 'object' && opts !== null && opts.crisp === true && opts.depth === undefined) makeCrisp(made);
     return made;
   }
 
@@ -139,8 +139,8 @@ export class FontRegistry {
     const { font: chosen, want, style } = this.choose(opts, warn);
     const textEnv = env.tickers ? { seed: env.seed ?? 0, tickers: env.tickers } : undefined;
     const draw = (w: Warn, own: THREE.Texture[]) => (chosen.kind === 'vector' ? createVectorText(opts, chosen.css, style, env, w, own) : createText(opts, chosen.source, w, own, style, textEnv, env.pixelScale));
-    // 有乱码字的文字随 t 变，不进缓存
-    if (!this.cache || hasObfuscated(opts.text)) return draw(warn, owned);
+    // 有乱码字的文字随 t 变，不进缓存；立体字的几何和材质另做，也不进
+    if (!this.cache || hasObfuscated(opts.text) || opts.depth !== undefined) return draw(warn, owned);
     // 缓存（改参数时省掉重画）：同一份资源栈里，字体、文字、样式、大小、像素比例都相同就画出同样的像素。
     // 内嵌 Unifont 的两种模式是两个字体族 ID，键里的 want 已经把模式分开
     const key = JSON.stringify([chosen.kind === 'vector' ? chosen.css : want, this.hasVanilla, opts.text, opts.size, opts.color ?? null, opts.align ?? null, opts.maxWidth ?? null, style, env.pixelScale]);
