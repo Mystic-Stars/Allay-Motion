@@ -105,7 +105,7 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
                   aria-label={label('sunSide')}
                   data-testid="anim-look-sunSide"
                   onCheckedChange={(on) => {
-                    const { glowColor: _c, ...rest } = sky;
+                    const { glowColor: _c, glowColorTo: _to, ...rest } = sky;
                     save({ ...look, sky: on ? { ...rest, glowColor: '#FFCF8A' } : rest });
                   }}
                 />
@@ -113,6 +113,18 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
               {sky.glowColor !== undefined && (
                 <>
                   {color('glowColor', sky.glowColor, (glowColor) => patch('sky', { glowColor }))}
+                  <Row label={label('glowSecond')}>
+                    <Switch
+                      checked={sky.glowColorTo !== undefined}
+                      aria-label={label('glowSecond')}
+                      data-testid="anim-look-glowSecond"
+                      onCheckedChange={(on) => {
+                        const { glowColorTo: _to, ...rest } = sky;
+                        save({ ...look, sky: on ? { ...rest, glowColorTo: '#FF7A4A' } : rest });
+                      }}
+                    />
+                  </Row>
+                  {sky.glowColorTo !== undefined && color('glowColor', sky.glowColorTo, (glowColorTo) => patch('sky', { glowColorTo }))}
                   {number('glowSize', sky.glowSize, { min: 0, max: 1, step: 0.01 }, (glowSize) => patch('sky', { glowSize }))}
                 </>
               )}

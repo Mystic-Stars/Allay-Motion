@@ -20,6 +20,8 @@ import { ImportModelResultSchema, ModelListSchema, ModelReadResultSchema, UserMo
 import { ImportSkinResultSchema, SkinListSchema, SkinReadResultSchema, SkinRemoveResultSchema, SkinRenameResultSchema } from '../shared/skins';
 import type { ResourceService } from './resources/service';
 import type { StructureService } from './resources/structures';
+import type { WorldService } from './resources/worlds';
+import type { OpenWorldResult } from '../shared/worlds';
 import { AssembleResultSchema, VanillaPoolsSchema, type ImportStructureResult } from '../shared/structures';
 import type { SettingsStore } from './settings-store';
 import type { ThumbCache } from './thumb-cache';
@@ -60,6 +62,8 @@ export interface HandlerDeps {
   videos: UserVideoStore;
   /** 结构（docs/structures.md 4） */
   structures: StructureService;
+  /** 从存档导入一块区域 */
+  worlds: WorldService;
   /** 内嵌的 Unifont（不给时 fonts.embeddedUnifont 返回 null） */
   embeddedUnifont?: EmbeddedUnifont;
   thumbs: ThumbCache;
@@ -109,7 +113,7 @@ async function knownJob<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, textures, models, videos, structures, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, glHost, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor, modelTool }: HandlerDeps): void {
+export function registerHandlers({ registrar, settings, grants, exports, covers, resources, fonts, skins, textures, models, videos, structures, worlds, embeddedUnifont, thumbs, templates, templateDev, hostCommands, openFiles, folders, updates, glHost, onRendererReady, presets, projects, closeGuard, editGranted, projectPathForTests, testHooks, getMainWindow, startPage, codeWindow, externalEditor, modelTool }: HandlerDeps): void {
   const { handle } = registrar;
 
   handle(IPC.app.info, (): AppInfo => ({
@@ -220,6 +224,19 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
     await structures.remove(id);
     return structures.store.list();
   });
+
+  // 存档：路径只来自这里的对话框，不进日志，也不交给渲染进程（docs/structures.md 第 15 节）
+  handle(IPC.worlds.open, async (_event, kind): Promise<OpenWorldResult> => {
+    const win = getMainWindow();
+    if (!win) return { canceled: true };
+    const result = await dialog.showOpenDialog(win, kind === 'folder' ? { properties: ['openDirectory'] } : { properties: ['openFile'], filters: [{ name: 'ZIP', extensions: ['zip'] }] });
+    const path = result.filePaths[0];
+    return result.canceled || !path ? { canceled: true } : worlds.open(path);
+  });
+  handle(IPC.worlds.tile, (_event, request) => worlds.tile(request));
+  handle(IPC.worlds.inspect, (_event, request) => worlds.inspect(request));
+  handle(IPC.worlds.import, (_event, request, name) => worlds.import(request, name));
+  handle(IPC.worlds.close, (_event, id) => worlds.close(id));
 
   handle(IPC.videos.import, async () => {
     const win = getMainWindow();

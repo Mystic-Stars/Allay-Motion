@@ -11,6 +11,7 @@ import { reportStructure } from '../../engine-host/structure-client';
 import { structureLibrary } from '../structure-editor/library';
 import { lastEditorView } from '../structure-editor/shared-state';
 import { openStructureEditor } from '../structure-editor/store';
+import { openWorldImport } from '../world-import/store';
 import { notify } from '../../stores/noticeStore';
 import { useTranslation } from 'react-i18next';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -153,6 +154,7 @@ function useStructureServices(stamp: string): StructureServices {
       },
       report: reportStructure,
       importStructure: async () => settle(await window.allay.structures.import().catch(() => null)),
+      ...(window.allay.worlds ? { importFromWorld: openWorldImport } : {}),
       importDropped: async (file) => settle(await window.allay.structures.importDropped(file).catch(() => null)),
       remove: async (id) => {
         const user = await window.allay.structures.remove(id).catch(() => null);

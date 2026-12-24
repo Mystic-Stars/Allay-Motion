@@ -19,6 +19,7 @@ import { createLogger } from './logger';
 import { createVanillaDownloader, MOJANG_HOSTS } from './resources/download';
 import { EMBEDDED_UNIFONT_FILE, EmbeddedUnifont, UserFontStore } from './resources/fonts';
 import { StructureService, UserStructureStore } from './resources/structures';
+import { WorldService } from './resources/worlds';
 import { ResourceService } from './resources/service';
 import { APP_ENTRY_URL, APP_ORIGIN, assertLocalDevOrigin } from './security-policy';
 import { hardenSession, installGlobalHardening } from './security';
@@ -168,6 +169,7 @@ if (!app.requestSingleInstanceLock()) {
   // 结构：原版结构只从原版层读，导入的复制在 userData/structures 下（docs/structures.md 4）
   const structureStore = new UserStructureStore(userData, () => resources.vanillaDataVersion(), (ids) => broadcastStructureChanges(ids, BrowserWindow.getAllWindows()));
   const structures = new StructureService(structureStore, resources, (message, data) => log.info('structures', message, data));
+  const worlds = new WorldService(structureStore);
   // 内嵌的 Unifont：随应用分发、只有一份，第一次有文字用到时才读（docs/decisions.md“内嵌 Unifont 与两种字体模式”）
   const embeddedUnifont = new EmbeddedUnifont(join(bundledResources, ...EMBEDDED_UNIFONT_FILE), (message, data) => log.info('fonts', message, data));
   const thumbs = new ThumbCache(userData);
@@ -415,6 +417,7 @@ if (!app.requestSingleInstanceLock()) {
       models,
       videos,
       structures,
+      worlds,
       embeddedUnifont,
       thumbs,
       templates,

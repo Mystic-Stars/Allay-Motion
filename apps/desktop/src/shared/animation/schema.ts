@@ -187,10 +187,10 @@ export const isKeyed = <T extends { keys: readonly unknown[] }>(track: number | 
  */
 export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
 /**
- * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、云量、云的平移、
+ * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、太阳光晕的强度（乘在 sunGlow 上）和换色、云量、云的平移、
  * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
-export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'] as const;
+export const LOOK_PROPS = ['sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'] as const;
 /** 骨骼图层的 ik（手脚目标，docs/animation-editor.md 6.23）用的：够到目标的强度、目标点、肘或膝转多少度 */
 export const BONE_IK_PROPS = ['ik', 'goalX', 'goalY', 'goalZ', 'pole'] as const;
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
@@ -209,7 +209,7 @@ export const PROP_DEFAULTS: Record<AnimProp, number> = {
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
   ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0,
   emission: 0, intensity: 1, colorMix: 0,
-  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0,
+  sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0,
 };
 
 const PropsSchema = z
@@ -401,6 +401,8 @@ export const SceneLookSchema = z.strictObject({
     sunGlow: finite.min(0).max(4).default(0.6),
     /** 太阳那一侧换成的颜色；不写时只有光晕。glowSize 是范围，curve 越大地平线的颜色伸得越高 */
     glowColor: hex.optional(),
+    /** haloMix 属性从 glowColor 过渡到它 */
+    glowColorTo: hex.optional(),
     glowSize: finite.min(0).max(1).default(0.5),
     curve: finite.min(0.1).max(4).default(0.55),
     /** soft 是拉长的薄云，blocky 是方块云；cloudSpeed 是每秒飘多少（0.01 是慢慢飘） */
@@ -559,10 +561,10 @@ export type Shatter = z.infer<typeof ShatterSchema>;
 
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
-  /** 方块：边长 size 设计单位的立方体。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
-  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), textures, size: bindable(finite.min(1).max(4000)).default(160), shatter: ShatterSchema.optional() }),
+  /** 方块：边长 size 设计单位的立方体。color 乘在贴图上（物品也一样），不写是原样。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
+  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), color: bindable(hex).optional(), textures, size: bindable(finite.min(1).max(4000)).default(160), shatter: ShatterSchema.optional() }),
   /** 物品：高 size 设计单位 */
-  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), textures, size: bindable(finite.min(1).max(4000)).default(200), blend, shatter: ShatterSchema.optional() }),
+  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), color: bindable(hex).optional(), textures, size: bindable(finite.min(1).max(4000)).default(200), blend, shatter: ShatterSchema.optional() }),
   z.strictObject({
     ...roleFields, type: z.literal('player'),
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),
@@ -1133,6 +1135,7 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
     const base = ['layers', i];
     if (l.type === 'block') at([...base, 'block'], l.block, 'block');
     if (l.type === 'item') at([...base, 'item'], l.item, 'item');
+    if (l.type === 'block' || l.type === 'item') at([...base, 'color'], l.color, 'color');
     if (l.type === 'text') {
       at([...base, 'text'], l.text, 'text');
       at([...base, 'color'], l.color, 'color');

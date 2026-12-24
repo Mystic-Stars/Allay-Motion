@@ -216,7 +216,7 @@ export function paletteEntryState(entry: NbtValue | undefined): BlockState | nul
 // ---- 看不见的方块（3.2） ----
 
 /** 直接换成空气的方块 */
-const HIDDEN = new Set(['minecraft:air', 'minecraft:cave_air', 'minecraft:void_air', 'minecraft:structure_void', 'minecraft:structure_block', 'minecraft:barrier', 'minecraft:light', 'minecraft:jigsaw']);
+export const INVISIBLE_BLOCKS: ReadonlySet<string> = new Set(['minecraft:air', 'minecraft:cave_air', 'minecraft:void_air', 'minecraft:structure_void', 'minecraft:structure_block', 'minecraft:barrier', 'minecraft:light', 'minecraft:jigsaw']);
 const JIGSAW = 'minecraft:jigsaw';
 
 /** 统计“换成空气”的次数，写进 warnings */
@@ -229,7 +229,7 @@ class HiddenCounter {
 
 // ---- 调色板与稠密网格 ----
 
-class Builder {
+export class StructureBuilder {
   readonly palette: string[] = [AIR];
   private readonly index = new Map<string, number>([[AIR, 0]]);
   readonly hidden = new HiddenCounter();
@@ -252,7 +252,7 @@ class Builder {
 
   /** 方块状态 → 调色板下标；看不见的给 0（原版结构里的 jigsaw 由调用方先换成 final_state，其余格式里的 jigsaw 当空气） */
   stateIndex(state: BlockState): number {
-    if (HIDDEN.has(state.name)) {
+    if (INVISIBLE_BLOCKS.has(state.name)) {
       if (state.name !== AIR) this.hidden.add(state.name);
       return 0;
     }
@@ -310,7 +310,7 @@ export function structureFromGrid(input: {
   checkSize(size);
   if (blocks.length !== size[0] * size[1] * size[2]) throw new RangeError('invalid blocks length');
   if (palette.length > MAX_STRUCTURE_PALETTE || parseBlockState(palette[0] ?? '')?.name !== AIR) throw new RangeError('invalid palette size or palette[0] is not air');
-  const b = new Builder(size);
+  const b = new StructureBuilder(size);
   const remap = new Map<number, number>([[0, 0]]);
   const hidden = new Map<number, string>();
   const missing = { name: 'allay:missing', props: {} };
@@ -375,7 +375,7 @@ function xyz(v: NbtValue | undefined): [number, number, number] | null {
 function fromVanillaNbt(root: NbtCompound, meta: { id: string; name: string }): StructureData {
   const size = int3List(root.get('size'));
   if (!size) throw new StructureError('corrupt', '缺少 size');
-  const b = new Builder(size);
+  const b = new StructureBuilder(size);
   let paletteList = nbtList(root.get('palette'));
   if (!paletteList) {
     const sets = nbtList(root.get('palettes'));
@@ -519,7 +519,7 @@ function fromLitematic(root: NbtCompound, meta: { id: string; name: string }): S
   const lo = [0, 1, 2].map((a) => Math.min(...parsed.map((r) => r.min[a]!)));
   const hi = [0, 1, 2].map((a) => Math.max(...parsed.map((r) => r.min[a]! + r.dims[a]!)));
   const size = [0, 1, 2].map((a) => hi[a]! - lo[a]!) as [number, number, number];
-  const b = new Builder(size);
+  const b = new StructureBuilder(size);
   if (version > 7) b.warn(`Litematica 版本 ${version} 比已知的新，按版本 7 读`);
   const [X, , Z] = size;
   const written = new Uint8Array(b.volume);
@@ -611,7 +611,7 @@ function fromSponge(rootIn: NbtCompound, meta: { id: string; name: string }): St
     return n & 0xffff;
   };
   const size: [number, number, number] = [dim('Width'), dim('Height'), dim('Length')];
-  const b = new Builder(size);
+  const b = new StructureBuilder(size);
   if (version > 3) b.warn(`Sponge 版本 ${version} 比已知的新，按版本 3 读`);
   const container = version >= 3 ? nbtCompound(root.get('Blocks')) : root;
   if (!container) throw new StructureError('corrupt', '缺少 Blocks');

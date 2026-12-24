@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from 'cn';
-import { Cube, MagnifyingGlass, PencilSimple, Plus, Trash, UploadSimple } from '@phosphor-icons/react';
+import { Cube, GlobeHemisphereEast, MagnifyingGlass, PencilSimple, Plus, Trash, UploadSimple } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/misc';
@@ -91,6 +91,13 @@ function PickerList({ value, onPick, allowImport, editorActions = true, onLeave 
 
   const importFile = async () => {
     const id = await services.importStructure();
+    if (id) onPick(id);
+  };
+  // 对话框盖在上面：先收起选择器，选好以后照样换上
+  const importWorld = async () => {
+    const picked = services.importFromWorld!();
+    onLeave?.();
+    const id = await picked;
     if (id) onPick(id);
   };
   const onDrop = async (e: DragEvent) => {
@@ -240,13 +247,21 @@ function PickerList({ value, onPick, allowImport, editorActions = true, onLeave 
           )}
         </div>
       )}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-2">
         <span className="text-xs text-fg-subtle">{services.importDropped ? editor.t('structure.dropHint') : ''}</span>
         {allowImport && (
-          <Button size="sm" variant="secondary" onClick={() => void importFile()} data-testid="structure-import">
-            <UploadSimple size={ICON.sm} />
-            {editor.t('structure.import')}
-          </Button>
+          <div className="flex shrink-0 gap-1">
+            {services.importFromWorld && (
+              <Button size="sm" variant="secondary" onClick={() => void importWorld()} data-testid="structure-import-world">
+                <GlobeHemisphereEast size={ICON.sm} />
+                {editor.t('structure.importWorld')}
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={() => void importFile()} data-testid="structure-import">
+              <UploadSimple size={ICON.sm} />
+              {editor.t('structure.import')}
+            </Button>
+          </div>
         )}
       </div>
     </div>

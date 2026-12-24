@@ -14,6 +14,7 @@ import type {
 } from '../shared/export';
 import type { AppInfo, PickedFile, TitleBarColors } from '../shared/ipc-contract';
 import type { AssembleRequest, AssembleResult, VanillaPools, ExportStructureResult, StructureExportFormat, ImportStructureResult, SaveStructureRequest, SaveStructureResult, ReadStructure, StructureInfo, StructureList, UserStructureInfo } from '../shared/structures';
+import type { ImportWorldResult, InspectWorldResult, OpenWorldResult, WorldBoxRequest, WorldTile, WorldTileRequest } from '../shared/worlds';
 import type { RecipeList } from '../shared/recipes';
 import type { CoverSaveRequest, CoverSaveResult } from '../shared/cover';
 import type { HostCommandRequest, HostCommandResult } from '../shared/host-commands';
@@ -292,6 +293,16 @@ export interface AllayApi {
   };
   /** 桌面端从启用的原版基底读配方；网页宿主没有这个命名空间。 */
   recipes?: { list(): Promise<RecipeList> };
+  /** 从 Java 版存档取一块区域（docs/structures.md 第 15 节）；网页宿主没有 */
+  worlds?: {
+    /** 弹出主进程的对话框选存档文件夹或 zip；之前开着的存档会关掉 */
+    open(kind: 'folder' | 'zip'): Promise<OpenWorldResult>;
+    /** 一块俯视图；存档已经关了为 null */
+    tile(request: WorldTileRequest): Promise<WorldTile | null>;
+    inspect(request: WorldBoxRequest): Promise<InspectWorldResult>;
+    import(request: WorldBoxRequest, name: string): Promise<ImportWorldResult>;
+    close(world: string): Promise<void>;
+  };
   /** 结构（docs/structures.md 4）：原版结构（只读用户的游戏文件）和导入的 .litematic、.schem、.nbt */
   structures: {
     vanillaPools?(): Promise<VanillaPools>;

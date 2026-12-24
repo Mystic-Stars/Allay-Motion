@@ -170,6 +170,13 @@ const api = {
     onChanged: subscribe<UpdateState>(IPC.updates.changed),
   },
   recipes: { list: invoke(IPC.recipes.list) },
+  worlds: {
+    open: invoke(IPC.worlds.open),
+    tile: invoke(IPC.worlds.tile),
+    inspect: invoke(IPC.worlds.inspect),
+    import: invoke(IPC.worlds.import),
+    close: invoke(IPC.worlds.close),
+  },
   structures: {
     vanillaPools: invoke(IPC.structures.vanillaPools),
     assemble: invoke(IPC.structures.assemble),
