@@ -1142,7 +1142,8 @@
       "noRepeat": "Turn off the replicator or per-character animation to shatter",
       "off": "Turn off shatter first",
       "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
-      "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity."
+      "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity.",
+      "modelHint": "“Breaks at” counts from the layer's in point. A model breaks into its boxes, and big boxes are cut further; “Pieces per side” is along the longest side of the model. Once broken, the pieces keep the pose of that moment and ignore keyframes and bones, except opacity."
     },
     "scene3d": {
       "name": "3D scene",
