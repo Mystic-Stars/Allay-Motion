@@ -74,11 +74,12 @@ export type AudioCue = z.infer<typeof AudioCueSchema>;
  * - compile：装载前的预检（语法错误、出现 import、源码过大）
  * - load：模块求值失败、默认导出不对
  * - setup / update：模板的 setup()、update(t) 抛错，或 setup() 的返回值不合契约
+ * - render：画面没能画完整（素材取不到、显存不足、显卡中断）
  * - watchdog：在时限内没有返回，Worker 已被终止
  * - determinism：开发构建在 update(t) 里拦到 Math.random 等；同一帧穿插渲染后不一致
  * - rule：静态规则检查的提示（不替代运行时的拦截与比对）
  */
-export const DIAGNOSTIC_KINDS = ['compile', 'load', 'setup', 'update', 'watchdog', 'determinism', 'rule'] as const;
+export const DIAGNOSTIC_KINDS = ['compile', 'load', 'setup', 'update', 'render', 'watchdog', 'determinism', 'rule'] as const;
 export type DiagnosticKind = (typeof DIAGNOSTIC_KINDS)[number];
 
 export const DiagnosticSeveritySchema = z.enum(['error', 'warning']);
@@ -105,6 +106,7 @@ export const TemplateDiagnosticSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('load'), ...diagnosticBase }),
   z.strictObject({ kind: z.literal('setup'), ...diagnosticBase }),
   z.strictObject({ kind: z.literal('update'), ...diagnosticBase, ...atTime }),
+  z.strictObject({ kind: z.literal('render'), ...diagnosticBase, ...atTime }),
   z.strictObject({
     kind: z.literal('watchdog'),
     ...diagnosticBase,
@@ -233,7 +235,10 @@ export type FrameQuality = z.infer<typeof FrameQualitySchema>;
 export const OpaqueSchema = z.strictObject({ key: z.string().regex(/^#[0-9a-fA-F]{6}$/) });
 export type Opaque = z.infer<typeof OpaqueSchema>;
 
-export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional(), shaderIssue: shaderIssueSchema.optional() });
+export const FrameStatsSchema = z.strictObject({ t: z.number(), ms: z.number(), cached: z.boolean().optional(), shaderIssue: shaderIssueSchema.optional(),
+  /** 上一次报告以来又装好了一些内容（TemplateInstance.pending）：它们的大小现在才量得到 */
+  installed: z.boolean().optional(),
+});
 export type FrameStats = z.infer<typeof FrameStatsSchema>;
 
 export const ResourceKindSchema = z.enum(['texture', 'sound-meta', 'font', 'raw', 'structure', 'item-model', 'block-model', 'model']);

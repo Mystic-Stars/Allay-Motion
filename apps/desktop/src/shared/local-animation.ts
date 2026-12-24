@@ -168,6 +168,8 @@ export const AnimationResult = z.union([
   z.strictObject({
     revision, width: z.int(), height: z.int(),
     frames: z.array(z.strictObject({ t: time, mimeType: z.enum(['image/png', 'image/webp']), data: Base64 })).min(1).max(MAX_FRAMES),
+    /** 哪些图层缺了素材、没有画 */
+    notes: z.array(z.string().max(500)).max(20).optional(),
   }),
   /** 高质量渲染还没画完：progress 是全部画面里完成的比例 */
   z.strictObject({ rendering: z.strictObject({ stage: z.enum(['prepare', 'trace', 'denoise']), progress: z.number().min(0).max(1) }) }),
@@ -180,6 +182,6 @@ export const AnimationResult = z.union([
   }),
   z.strictObject({ selectedCount: z.int(), time: z.number() }),
   z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }),
-  z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1) }),
+  z.strictObject({ status: z.enum(['preparing', 'rendering', 'muxing', 'done', 'failed', 'canceled']), progress: z.number().min(0).max(1), reason: z.string().max(300).optional() }),
 ]);
 export type AnimationResult = z.infer<typeof AnimationResult>;

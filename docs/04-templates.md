@@ -115,6 +115,7 @@ export interface TemplateInstance {
   duration: number;                 // 秒
   cutTime?: number | null;          // 转场类必填
   update(t: number): void;
+  pending?(): Promise<void> | null; // 可选：这一刻要用的还没装好时让引擎等（02-engine.md 2.14）
   content?(): Iterable<ContentPart>; // 可选：编辑器要在画面上标出的内容，不影响画面
   dispose?(): void;
 }
