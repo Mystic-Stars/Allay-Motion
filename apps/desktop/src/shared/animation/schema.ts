@@ -178,7 +178,7 @@ export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
  * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、云量、云的平移、
  * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
-export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'exposure', 'warmth', 'vignette'] as const;
+export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'exposure', 'warmth', 'vignette'] as const;
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
 export const MAX_MOTES = 20_000;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
@@ -189,7 +189,7 @@ export const PROP_DEFAULTS: Record<AnimProp, number> = {
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
   emission: 0, intensity: 1, colorMix: 0,
-  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, exposure: 0, warmth: 0, vignette: 0,
+  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, exposure: 0, warmth: 0, vignette: 0,
 };
 
 const PropsSchema = z
@@ -379,10 +379,26 @@ export const SceneLookSchema = z.strictObject({
   ao: z.strictObject({ radius: finite.min(1).max(10_000).default(60) }).optional(),
   edge: z.strictObject({ width: finite.min(0.1).max(200).default(3) }).optional(),
   shine: z.strictObject({}).optional(),
+  /**
+   * 倒影：ground 让 height 这个高度上已有的地面反光，water 在这个高度铺一片望不到边的水。镜头要在它上面。
+   * 粗糙和波纹不写时按种类取（REFLECT_DEFAULTS）；color 是水的颜色，clarity 是看得见多深
+   */
+  reflect: z.strictObject({
+    kind: z.enum(['ground', 'water']).default('ground'),
+    height: finite.min(-100_000).max(100_000).default(0),
+    roughness: finite.min(0).max(1).optional(),
+    ripple: finite.min(0).max(1).optional(),
+    rippleSize: finite.min(1).max(100_000).default(200),
+    rippleSpeed: finite.min(-20).max(20).default(1),
+    color: hex.default('#3F76E4'),
+    clarity: finite.min(1).max(100_000).default(300),
+  }).optional(),
   /** soft 压住过亮的高光，clip 直接截断 */
   tone: z.enum(['soft', 'clip']).default('soft'),
 });
 export type SceneLook = z.infer<typeof SceneLookSchema>;
+/** 和引擎的同名常量相同（T-ANIM-3D-R1 核对） */
+export const REFLECT_DEFAULTS = Object.freeze({ ground: Object.freeze({ roughness: 0.15, ripple: 0 }), water: Object.freeze({ roughness: 0, ripple: 0.3 }) });
 
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
