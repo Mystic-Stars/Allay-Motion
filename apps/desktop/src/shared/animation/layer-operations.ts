@@ -1,7 +1,8 @@
 // 一批图层修改（外部客户端的 edit_layers）：在文档的副本上依次做，任何一步不成立就整批不做，返回能定位的问题。
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
-import { keyIndexAt, removeKey, setKeyEase, setTrackLoop, setValueAt } from './edit';
+import { clipRange, placeClip, saveClip, type ClipError } from './clips';
+import { keyIndexAt, removeKey, setKeyEase, setTrackLoop, setValueAt, type EaseEval } from './edit';
 import { fieldIssues, type FieldIssue } from './issues';
 import { duplicateLayers, moveLayer, removeLayer, uniqueLayerId } from './layers';
 import type { LocalRefs } from './local-refs';
@@ -11,10 +12,21 @@ export interface LayerEditOptions {
   /** 没给名字的新图层叫什么 */
   nameOf(type: string): string;
   copySuffix: string;
+  ease: EaseEval;
   /** 客户端给的占位换回本机引用；schema 决定哪些位置是引用 */
   refs: LocalRefs;
   updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<Record<string, unknown>>): AnimationDoc | null;
 }
+
+const CLIP_ERRORS: Record<ClipError, [path: string, message: string]> = {
+  layer: ['id', 'only player, entity and model layers can use clips'],
+  locked: ['id', 'the layer or one of its bones is locked'],
+  clip: ['clip', 'unknown clip; use a built-in one or an id from clips in the document'],
+  target: ['clip', 'this clip has nothing that fits this layer. Built-in clips other than look need a humanoid; a model needs bone layers with matching names'],
+  linked: ['id', 'every property this clip moves is linked to another layer'],
+  tooMany: ['repeat', 'this would need more keyframes or clips than allowed'],
+  empty: ['from', 'there are no keyframes to save in this range'],
+};
 
 export type LayerEdit = { ok: true; doc: AnimationDoc; ids: string[] } | { ok: false; issues: FieldIssue[] };
 
@@ -67,6 +79,22 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
           layer.props[op.prop] = set;
         }
         next = doc;
+        break;
+      }
+      case 'placeClip': {
+        const { op: _op, id: _id, clip, ...rest } = op;
+        const placed = placeClip(doc, op.id, clip, rest, opts.ease);
+        if ('error' in placed) return fail([CLIP_ERRORS[placed.error][0]], CLIP_ERRORS[placed.error][1]);
+        ids.push(...placed.added);
+        next = placed.doc;
+        break;
+      }
+      case 'saveClip': {
+        const range = clipRange(doc, op.id);
+        const saved = saveClip(doc, op.id, { name: op.name, from: op.from ?? range?.from ?? 0, to: op.to ?? range?.to ?? 0 }, opts.ease);
+        if ('error' in saved) return fail([CLIP_ERRORS[saved.error][0]], CLIP_ERRORS[saved.error][1]);
+        ids.push(saved.id);
+        next = saved.doc;
         break;
       }
       case 'setLoop': {

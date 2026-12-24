@@ -197,6 +197,26 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(doc().layers).toEqual([]);
   });
 
+  it('动作片段：放自带动作、存成片段、放到另一个角色；做不成时问题指到字段', async () => {
+    open();
+    await grant();
+    expect(await edit([
+      { op: 'add', layer: { type: 'player', id: 'a' } }, { op: 'add', layer: { type: 'entity', id: 'b', entity: 'minecraft:zombie' } },
+      { op: 'placeClip', id: 'a', clip: 'swing', at: 0.2, mirror: true },
+      { op: 'saveClip', id: 'a', name: 'Chop' },
+      { op: 'placeClip', id: 'b', clip: 'clip-1', at: 0.5, speed: 2 },
+    ])).toMatchObject({ ids: ['a', 'b', 'clip-1'] });
+    expect(doc().clips).toMatchObject([{ id: 'clip-1', name: 'Chop' }]);
+    for (const id of ['a', 'b']) expect(doc().layers.find((l) => l.id === id)!.props).toHaveProperty('leftArmX.keys');
+    for (const [operations, path] of [
+      [[{ op: 'placeClip', id: 'a', clip: 'nope', at: 0 }], 'operations.0.clip'],
+      [[{ op: 'placeClip', id: 'a', clip: 'mine', at: 0, repeat: 100 }], 'operations.0.repeat'],
+      [[{ op: 'add', layer: { type: 'player', id: 'c' } }, { op: 'saveClip', id: 'c', name: 'x' }], 'operations.1.from'],
+    ] as const) expect(await edit([...operations])).toMatchObject({ error: 'invalid', issues: [{ path }] });
+    undo();
+    expect(doc().layers).toEqual([]);
+  });
+
   it('整份写入、改顶层字段、改画布；类型和图层不能从顶层改', async () => {
     open();
     await grant();

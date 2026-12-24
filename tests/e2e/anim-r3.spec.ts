@@ -213,6 +213,43 @@ test('T-ANIM-110 关键帧循环：检查器里选末键之后来回，时间轴
   expect((await docJson(page)).layers[0]!.props.y).not.toHaveProperty('loop');
 });
 
+test('T-ANIM-111 动作片段：放到播放头，存选中范围为片段，放到另一个角色，逐步撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  const doc = async () => JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as DocJson & { clips?: { id: string; name: string }[] };
+  const first = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  const props = async (id: string) => (await doc()).layers.find((l) => l.id === id)!.props;
+  await page.evaluate(() => window.__allayTest!.setTime(0.5));
+  await page.getByTestId('anim-clip-place').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('clips-panel.png') });
+  await page.getByTestId('anim-clip-place').click();
+  await expect.poll(() => props(first)).toHaveProperty('rightArmX.keys');
+  const keys = ((await props(first)).rightArmX as { keys: { t: number }[] }).keys;
+  expect(keys[0]!.t).toBeCloseTo(0.5);
+  // 存成片段
+  await page.getByTestId('anim-clip-save').click();
+  await page.getByTestId('anim-clip-dialog').getByRole('textbox').fill('Chop');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await doc()).clips).toMatchObject([{ id: 'clip-1', name: 'Chop' }]);
+  // 放到另一个角色
+  const second = String(await dispatch(page, 'animAddLayer', { type: 'player' }));
+  await page.getByTestId('anim-clip').click();
+  await page.getByRole('option', { name: 'Chop' }).click();
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await page.getByTestId('anim-clip-place').click();
+  await expect.poll(() => props(second)).toHaveProperty('rightArmX.keys');
+  // 撤销：先是第二个角色的动作，再是图层，再是存的片段，最后是第一次放的动作
+  await dispatch(page, 'undo');
+  expect(await props(second)).not.toHaveProperty('rightArmX');
+  await dispatch(page, 'undo');
+  await dispatch(page, 'undo');
+  expect(await doc()).not.toHaveProperty('clips');
+  await dispatch(page, 'undo');
+  expect(await props(first)).not.toHaveProperty('rightArmX');
+});
+
 test('T-ANIM-20 曲线视图的“各自的纵轴”：量程差很大的属性（y 几百、不透明度 0–1）叠在一起时，小量程的那条不再被压平', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);
