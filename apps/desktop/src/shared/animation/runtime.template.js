@@ -74,8 +74,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'exposure', 'warmth', 'vignette'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, exposure: 0, warmth: 0, vignette: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'exposure', 'warmth', 'vignette'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, exposure: 0, warmth: 0, vignette: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -131,6 +131,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const euler = new THREE.Euler();
   const quaternion = new THREE.Quaternion();
   const scaleV = new THREE.Vector3();
+  /** 三个方向的缩放：scale、各方向的倍数，和体积不变的挤压拉伸（同 stage-geometry.ts 的 stretchOf） */
+  function stretched(tr, t, out) {
+    const s = sample(tr.scale, t);
+    const k = Math.min(100, Math.max(0.01, sample(tr.stretch, t)));
+    const w = 1 / Math.sqrt(k);
+    return out.set(s * sample(tr.scaleX, t) * w, s * sample(tr.scaleY, t) * k, s * sample(tr.scaleZ, t) * w);
+  }
   /** 交给图层对象的矩阵：世界变换 × 图层自己的大小（大小不传给子图层） */
   const matrix = new THREE.Matrix4();
   const unitM = new THREE.Matrix4();
@@ -818,14 +825,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const e = b.timed ? 1e-9 : 0;
         if (b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
         const v = (p) => sample(b.tracks[p], b.time);
-        const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 });
+        const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] });
         p.position[0] += v('x');
         p.position[1] += v('y');
         p.position[2] += v('z');
         p.rotation[0] += v('rotX');
         p.rotation[1] += v('rotY');
         p.rotation[2] += v('rotZ');
-        p.scale *= v('scale');
+        stretched(b.tracks, b.time, scaleV);
+        p.scale[0] *= scaleV.x;
+        p.scale[1] *= scaleV.y;
+        p.scale[2] *= scaleV.z;
       }
       return out;
     }
@@ -1458,7 +1468,6 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   let started = false;
   function localAt(l, tt, out) {
     const tr = l.tracks;
-    const s = sample(tr.scale, tt);
     let px = 0;
     let py = 0;
     let pa = 0;
@@ -1472,8 +1481,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     position.set(sample(tr.x, tt) + px, sample(tr.y, tt) + py, sample(tr.z, tt));
     euler.set(sample(tr.rotX, tt) * DEG, sample(tr.rotY, tt) * DEG, (sample(tr.rotZ, tt) + pa) * DEG, 'YXZ');
     quaternion.setFromEuler(euler);
-    scaleV.set(s, s, s);
-    return out.compose(position, quaternion, scaleV);
+    return out.compose(position, quaternion, stretched(tr, tt, scaleV));
   }
 
   return {

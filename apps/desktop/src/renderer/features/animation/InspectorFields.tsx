@@ -72,6 +72,6 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const light = new Set<AnimProp>([...LIGHT_PROPS, ...LOOK_PROPS]);
   const glows = inScene && layer.type !== 'group' && layer.type !== 'null' && SCENE_LAYER_TYPES.includes(layer.type);
   const look = layer.type === 'group' && layer.scene3d ? lookProps(layer.look) : [];
-  const base = ANIM_PROPS.filter((p) => (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  const base = ANIM_PROPS.filter((p) => (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
   return look.length > 0 ? [...base, ...look] : base;
 }

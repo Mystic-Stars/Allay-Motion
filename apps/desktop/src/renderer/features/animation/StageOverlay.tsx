@@ -175,8 +175,8 @@ function SelectOverlay() {
             const ratio = Math.hypot(point.x, point.y) / (Math.hypot(startLocal.x, startLocal.y) || 1);
             values = { scale: round(Math.max(0.01, scale0 * ratio), 3) };
           } else {
-            const a0 = Math.atan2(startLocal.y, startLocal.x);
-            const a1 = Math.atan2(point.y, point.x);
+            const a0 = Math.atan2(startLocal.y * f.aspect, startLocal.x);
+            const a1 = Math.atan2(point.y * f.aspect, point.x);
             let r = rot0 + ((a1 - a0) * 180) / Math.PI;
             if (ev.shiftKey) r = Math.round(r / 15) * 15;
             values = { rotZ: round(r, 2) };
