@@ -558,6 +558,7 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
   defineCommand({
     id: 'animToggleGraph',
     titleKey: 'anim.commands.toggleGraph',
+    shortcut: 'Ctrl+Tab',
     category: 'view',
     effect: 'read',
     enabled: isAnimationActive,

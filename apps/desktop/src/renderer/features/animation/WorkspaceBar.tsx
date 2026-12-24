@@ -4,7 +4,7 @@ import { Button } from '@allay/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { Aperture, AppWindow, ArrowCounterClockwise, ArrowSquareOut, Buildings, CaretDown, CloudFog, Copy, Cube, FolderPlus, Lightbulb, MapPin, Mountains, PaintBrush, PencilSimple, PersonArmsSpread, Record, SidebarSimple, User, type Icon } from '@phosphor-icons/react';
+import { Aperture, AppWindow, ArrowCounterClockwise, ArrowSquareOut, ArrowsClockwise, ArrowsOutCardinal, Buildings, CaretDown, CloudFog, Cube, Lightbulb, MagnifyingGlass, MapPin, Mountains, PaintBrush, PencilSimple, PersonArmsSpread, Plus, Record, Resize, SidebarSimple, User, type Icon } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { ANIM_WORKSPACES, type AnimWorkspaceId } from '../../../shared/anim-layout';
 import { sceneForNew } from '../../../shared/animation/scene3d';
@@ -18,6 +18,7 @@ import { switchWorkspace, useAnimArea, useWorkspaceId } from './areas';
 import { lookScene } from './commands';
 import { useEditDoc } from './composition';
 import { EASE_PRESETS, EaseGlyph } from './easePresets';
+import { useStage } from './stageTools';
 import { useAnimationUi } from './uiState';
 
 interface ActionDef {
@@ -28,9 +29,8 @@ interface ActionDef {
   on?(s: ReturnType<typeof useAnimationUi.getState>): boolean;
 }
 
-/** 每个工作区摆出来的命令（“灯光与渲染”另有菜单和开关，“动画”另有缓动预设，单独写）；need 是灰着时的提示 */
-const ACTIONS: Record<Exclude<AnimWorkspaceId, 'light'>, ActionDef[]> = {
-  layout: [{ command: 'animNewModel', icon: Cube }, { command: 'animDuplicateSelection', icon: Copy, need: 'layer' }, { command: 'animGroupSelection', icon: FolderPlus, need: 'layer' }],
+/** 每个工作区摆出来的命令（“布局”是添加和变换工具，“灯光与渲染”另有菜单和开关，“动画”另有缓动预设，单独写）；need 是灰着时的提示 */
+const ACTIONS: Record<Exclude<AnimWorkspaceId, 'light' | 'layout'>, ActionDef[]> = {
   animate: [
     { command: 'animToggleRecord', icon: Record, on: (s) => s.recording },
     { command: 'animAddMarker', icon: MapPin },
@@ -62,6 +62,35 @@ function Action({ command, icon: ActionIcon, need, on: pressed }: ActionDef) {
         {t(`anim.workspaces.act.${command}`)}
       </Button>
     </span>
+  );
+}
+
+/** 添加图层，和预览左边同一组变换工具（带名字和按键） */
+function LayoutTools() {
+  const { t } = useTranslation();
+  const now = useStage((s) => s.tool);
+  const keys = { move: useShortcutFor('animMove'), rotate: useShortcutFor('animRotate') ?? 'R', scale: useShortcutFor('animScale'), add: useShortcutFor('animAddMenu') };
+  const hint = (key: string | null | undefined) => key && <kbd className="text-[11px] font-normal text-fg-subtle">{shortcutLabel(key)}</kbd>;
+  return (
+    <>
+      <Button variant="ghost" size="sm" className="shrink-0 text-fg-muted" title={t('anim.layers.add')} data-testid="ws-add"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          useStage.setState({ addAt: { x: r.left, y: r.bottom + 4 } });
+        }}>
+        <Plus size={ICON.sm} />
+        {t('anim.workspaces.add')}
+        {hint(keys.add)}
+      </Button>
+      {([['move', ArrowsOutCardinal], ['rotate', ArrowsClockwise], ['scale', Resize]] as const).map(([tool, ToolIcon]) => (
+        <Button key={tool} variant="ghost" size="sm" aria-pressed={now === tool} className={cn('shrink-0', now === tool ? 'text-primary-text' : 'text-fg-muted')} title={t(`anim.stage.toolHints.${tool}`)} data-testid={`ws-tool-${tool}`}
+          onClick={() => useStage.setState({ tool: now === tool ? 'select' : tool })}>
+          <ToolIcon size={ICON.sm} />
+          {t(`anim.stage.tools.${tool}`)}
+          {hint(keys[tool])}
+        </Button>
+      ))}
+    </>
   );
 }
 
@@ -130,6 +159,7 @@ export function WorkspaceBar() {
   useAnimationUi((s) => s.keys.length > 0);
   useProjectStore((s) => s.template);
   const key = useShortcutFor('toggleLeft');
+  const search = useShortcutFor('animSearchCommands');
   return (
     <div className={cn('flex h-[34px] shrink-0 items-center gap-1 px-gap pb-gap', fade.className)} style={fade.style} data-testid="workspace-bar">
       <Button variant="ghost" size="icon-sm" aria-pressed={left} aria-label={t('anim.areas.library')} title={`${t('anim.areas.library')}${key ? ` (${shortcutLabel(key)})` : ''}`} className={cn('aria-pressed:bg-transparent', left ? 'text-primary-text' : 'text-fg-subtle')} data-testid="toggle-library" onClick={() => layout.toggleLeft()}>
@@ -156,9 +186,14 @@ export function WorkspaceBar() {
       <span className="mx-1.5 h-4 w-px shrink-0 bg-divider" aria-hidden="true" />
       <div role="toolbar" aria-label={t('anim.workspaces.actions')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" data-testid="workspace-actions">
         {current === 'light' && <><Action command="animAddScene" icon={Mountains} /><AddLight /><LookPart command="animToggleSkyFog" icon={CloudFog} parts={['sky', 'fog']} /><LookPart command="animToggleFocus" icon={Aperture} parts={['focus']} /></>}
-        {current !== 'light' && ACTIONS[current].map((a) => <Action key={a.command} {...a} />)}
+        {current === 'layout' && <LayoutTools />}
+        {current !== 'light' && current !== 'layout' && ACTIONS[current].map((a) => <Action key={a.command} {...a} />)}
         {current === 'animate' && <EasePresets />}
       </div>
+      <Button variant="ghost" size="sm" className="text-fg-muted" title={`${t('anim.commands.searchCommands')}${search ? ` (${shortcutLabel(search)})` : ''}`} data-testid="search-commands" onClick={() => trigger('animSearchCommands')}>
+        <MagnifyingGlass size={ICON.sm} />
+        {t('anim.workspaces.search')}
+      </Button>
       <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.commands.resetLayout')} title={t('anim.commands.resetLayout')} data-testid="reset-layout" onClick={() => trigger('animResetLayout')}>
         <ArrowCounterClockwise size={ICON.sm} />
       </Button>

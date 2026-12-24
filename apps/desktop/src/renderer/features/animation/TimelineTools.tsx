@@ -6,6 +6,7 @@ import { useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TAG_COLORS, type TagColor } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
+import { EaseMenu } from './EaseMenu';
 import { EASE_PRESETS, EaseGlyph } from './easePresets';
 import { useAnimationUi } from './uiState';
 
@@ -52,8 +53,9 @@ export function TimelineTools({ wide = false }: { wide?: boolean }) {
   const keys = useAnimationUi((s) => s.keys);
   const [index, setIndex] = useState(0);
   const active = keys.length ? index : 0;
+  const count = wide ? EASE_PRESETS.length : transitions.length;
   return (
-    <div className="flex h-full items-center gap-1" role="toolbar" aria-label={t('anim.quick.title')}
+    <div className="flex h-full items-center" role="toolbar" aria-label={t('anim.quick.title')}
       onKeyDown={(e) => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
         e.preventDefault();
@@ -64,7 +66,7 @@ export function TimelineTools({ wide = false }: { wide?: boolean }) {
         items[(next + items.length) % items.length]?.focus();
       }}>
       <Button size="icon-xs" variant="ghost" aria-pressed={recording} title={t('anim.quick.recordHint')} aria-label={t('anim.quick.record')}
-        tabIndex={active === 0 ? 0 : -1} onFocus={() => setIndex(0)} className="w-7 aria-pressed:text-danger" data-testid="anim-record" onClick={() => trigger('animToggleRecord')}>
+        tabIndex={active === 0 ? 0 : -1} onFocus={() => setIndex(0)} className="w-6 aria-pressed:text-danger" data-testid="anim-record" onClick={() => trigger('animToggleRecord')}>
         <RecordIcon size={ICON.sm} weight={recording ? 'fill' : 'regular'} />
       </Button>
       {wide && <span className="mx-1 text-xs text-fg-subtle">{t(keys.length ? 'anim.ease.title' : 'anim.quick.selectKeys')}</span>}
@@ -77,12 +79,13 @@ export function TimelineTools({ wide = false }: { wide?: boolean }) {
       ))}
       {!wide && transitions.map(([ease, Icon], i) => (
         <span key={ease} className="flex" title={keys.length ? t(`anim.quick.${ease}`) : t('anim.quick.selectKeys')}>
-          <Button size="icon-xs" variant="ghost" className="w-7" disabled={!keys.length} tabIndex={active === i + 1 ? 0 : -1} onFocus={() => setIndex(i + 1)}
+          <Button size="icon-xs" variant="ghost" className="w-6" disabled={!keys.length} tabIndex={active === i + 1 ? 0 : -1} onFocus={() => setIndex(i + 1)}
             aria-label={t(`anim.quick.${ease}`)} data-testid={`anim-ease-${ease}`} onClick={() => trigger('animSetKeysEase', { keys, ease })}>
             <Icon size={ICON.sm} />
           </Button>
         </span>
       ))}
+      <EaseMenu label={t(wide ? 'anim.ease.rest' : 'anim.ease.more')} tabIndex={active === count + 1 ? 0 : -1} onFocus={() => setIndex(count + 1)} />
     </div>
   );
 }

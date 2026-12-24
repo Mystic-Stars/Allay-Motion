@@ -46,8 +46,8 @@ export const ADD_GROUPS = {
   organize: ['group', 'null', 'adjust'],
 } as const satisfies Record<string, readonly LayerType[]>;
 
-
-export function LayersActions() {
+/** “添加”菜单的条目：图层标题行的 + 和画面上的添加菜单（StageControls）共用 */
+export function AddLayerItems() {
   const { t } = useTranslation();
   const doc = useEditDoc();
   const inside = useAnimationUi((s) => s.inside);
@@ -61,49 +61,58 @@ export function LayersActions() {
     </DropdownMenuItem>
   );
   return (
+    <>
+      <div role="presentation">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('anim.addMenu.content')}</DropdownMenuLabel>
+          {ADD_GROUPS.content.map(item)}
+          <DropdownMenuItem onClick={() => trigger('animNewModel')} data-testid="anim-new-model">
+            <DropdownMenuItemIcon icon={PencilSimple} />
+            {t('anim.commands.newModel')}…
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuGroup className="mt-1.5">
+          <DropdownMenuLabel>{t('anim.addMenu.organize')}</DropdownMenuLabel>
+          {ADD_GROUPS.organize.map(item)}
+        </DropdownMenuGroup>
+      </div>
+      <div role="presentation">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('anim.addMenu.graphics')}</DropdownMenuLabel>
+          {ADD_GROUPS.graphics.map(item)}
+        </DropdownMenuGroup>
+        <DropdownMenuGroup className="mt-1.5">
+          <DropdownMenuLabel>{t('anim.addMenu.space')}</DropdownMenuLabel>
+          <DropdownMenuItem disabled={inScene} onClick={() => trigger('animAddScene')} data-testid="anim-add-scene">
+            <DropdownMenuItemIcon icon={CubeFocus} />
+            {t('anim.scene3d.name')}
+          </DropdownMenuItem>
+          {LIGHT_KINDS.map((light) => (
+            <DropdownMenuItem key={light} disabled={!canLight} onClick={() => trigger('animAddLayer', { type: 'light', light })} data-testid={`anim-add-light-${light}`}>
+              <DropdownMenuItemIcon icon={Lightbulb} />
+              {t(`anim.scene3d.kinds.${light}`)}
+            </DropdownMenuItem>
+          ))}
+          {!canLight && (
+            <p className="px-2 pt-0.5 pb-1 text-xs leading-snug text-fg-subtle" data-testid="anim-add-light-hint">
+              {t('anim.scene3d.lightNeedsScene')}
+            </p>
+          )}
+        </DropdownMenuGroup>
+      </div>
+    </>
+  );
+}
+
+export function LayersActions() {
+  const { t } = useTranslation();
+  return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t('anim.layers.add')} title={t('anim.layers.add')} data-testid="anim-add-layer" />}>
         <Plus size={ICON.md - 1} />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="grid w-88 grid-cols-2 items-start gap-x-1" data-testid="anim-add-menu">
-        <div role="presentation">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{t('anim.addMenu.content')}</DropdownMenuLabel>
-            {ADD_GROUPS.content.map(item)}
-            <DropdownMenuItem onClick={() => trigger('animNewModel')} data-testid="anim-new-model">
-              <DropdownMenuItemIcon icon={PencilSimple} />
-              {t('anim.commands.newModel')}…
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuGroup className="mt-1.5">
-            <DropdownMenuLabel>{t('anim.addMenu.organize')}</DropdownMenuLabel>
-            {ADD_GROUPS.organize.map(item)}
-          </DropdownMenuGroup>
-        </div>
-        <div role="presentation">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{t('anim.addMenu.graphics')}</DropdownMenuLabel>
-            {ADD_GROUPS.graphics.map(item)}
-          </DropdownMenuGroup>
-          <DropdownMenuGroup className="mt-1.5">
-            <DropdownMenuLabel>{t('anim.addMenu.space')}</DropdownMenuLabel>
-            <DropdownMenuItem disabled={inScene} onClick={() => trigger('animAddScene')} data-testid="anim-add-scene">
-              <DropdownMenuItemIcon icon={CubeFocus} />
-              {t('anim.scene3d.name')}
-            </DropdownMenuItem>
-            {LIGHT_KINDS.map((light) => (
-              <DropdownMenuItem key={light} disabled={!canLight} onClick={() => trigger('animAddLayer', { type: 'light', light })} data-testid={`anim-add-light-${light}`}>
-                <DropdownMenuItemIcon icon={Lightbulb} />
-                {t(`anim.scene3d.kinds.${light}`)}
-              </DropdownMenuItem>
-            ))}
-            {!canLight && (
-              <p className="px-2 pt-0.5 pb-1 text-xs leading-snug text-fg-subtle" data-testid="anim-add-light-hint">
-                {t('anim.scene3d.lightNeedsScene')}
-              </p>
-            )}
-          </DropdownMenuGroup>
-        </div>
+        <AddLayerItems />
       </DropdownMenuContent>
     </DropdownMenu>
   );
