@@ -160,6 +160,12 @@ export function ExportResultPage({ task, onAgain, onClose }: { task: ExportTaskS
             {t('audio.peakNormalized')}
           </p>
         )}
+        {r.missing > 0 && (
+          <p className="flex items-center gap-1.5 text-xs text-fg-muted" data-testid="export-missing-assets">
+            <WarningCircle size={ICON.xs} className="shrink-0" />
+            {t('export.missingAssets', { count: r.missing })}
+          </p>
+        )}
         {r.encoder && (
           <p className="num text-xs text-fg-subtle" data-testid="export-encoder">
             {t('export.encoderUsed', { encoder: r.encoder })}
@@ -190,6 +196,7 @@ export function ExportResultPage({ task, onAgain, onClose }: { task: ExportTaskS
           <div className="flex flex-col gap-1">
             <p className="text-sm font-semibold">{t('export.failedTitle')}</p>
             <p className="text-sm text-danger">{t(EXPORT_ERROR_KEYS[e.code])}</p>
+            {e.code === 'template-failed' && e.detail && <p className="num line-clamp-4 text-xs break-words text-fg-muted">{e.detail}</p>}
             {e.shaderIssue && <ShaderIssue issue={e.shaderIssue} />}
             {e.frame !== null && <p className="text-xs text-fg-muted">{t('export.failedAtFrame', { frame: e.frame })}</p>}
             <p className="text-xs text-fg-subtle">{t('export.noLeftovers')}</p>

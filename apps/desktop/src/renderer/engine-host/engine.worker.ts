@@ -12,12 +12,13 @@ installDiagnosticErrorTransfer();
 // 高质量渲染（docs/path-tracing.md）用到时才装载，另成一块
 const engine = new Engine(async () => (await import('@allay/engine/path-trace')).openTracer);
 
-const api: EngineApi & Pick<Engine, 'setShader' | 'renderTraced'> = {
+const api: EngineApi & Pick<Engine, 'setShader' | 'renderTraced' | 'warnings'> = {
   setShader: (settings, data) => engine.setShader(settings, data),
   init: (opts, host) => engine.init(opts, host),
   load: (req) => engine.load(req),
   setParams: (params) => engine.setParams(params),
-  contentBounds: () => engine.contentBounds(),
+  contentBounds: (times) => engine.contentBounds(times),
+  warnings: () => engine.warnings(),
   paintSource: (layer, at) => engine.paintSource(layer, at),
   setPaint: (paint) => engine.setPaint(paint),
   pickPaint: (pick) => engine.pickPaint(pick),

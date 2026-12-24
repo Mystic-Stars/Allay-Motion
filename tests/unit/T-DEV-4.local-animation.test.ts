@@ -366,6 +366,11 @@ describe('T-DEV-4 读写当前动画', () => {
     await grant();
     expect(await invoke({ name: 'render_frames', args: { times: [0, 2.5] } })).toMatchObject({ error: 'invalid', issues: [{ path: 'times.1' }] });
     expect(await invoke({ name: 'render_frames', args: { times: [0] } })).toMatchObject({ revision: project().revision, frames: [{ t: 0 }] });
+    // 画不了时写原因，不带路径
+    vi.mocked(renderFrames).mockRejectedValueOnce(Object.assign(new Error('x'), { diagnostic: { kind: 'render', severity: 'error', code: 'asset-failed', message: 'model x: C:/private/a.bbmodel' } }));
+    const failed = await invoke({ name: 'render_frames', args: { times: [0] } });
+    expect(failed).toMatchObject({ error: expect.any(String), issues: [{ message: expect.any(String) }] });
+    expect(JSON.stringify(failed)).not.toContain('private');
     vi.mocked(renderFrames).mockImplementationOnce(async () => {
       open('Other');
       return { width: 1, height: 1, frames: [{ t: 0, mimeType: 'image/png', data: 'AAAA' }] };
@@ -522,9 +527,10 @@ describe('T-DEV-4 读写当前动画', () => {
     const taskId = randomUUID();
     const cancel = vi.fn((_input: { taskId: string }) => undefined);
     const input = z.strictObject({ taskId: z.uuid() });
+    let task: object = { status: 'rendering', progress: 0.5 };
     const remove = [
       registerCommand(defineCommand({ id: 'exportTask.start', titleKey: 'test', effect: 'read', run: () => ({ taskId }) })),
-      registerCommand(defineCommand({ id: 'exportTask.get', titleKey: 'test', effect: 'read', input, run: () => ({ status: 'rendering', progress: 0.5, result: { path: 'private' } }) })),
+      registerCommand(defineCommand({ id: 'exportTask.get', titleKey: 'test', effect: 'read', input, run: () => ({ ...task, result: { path: 'private' } }) })),
       registerCommand(defineCommand({ id: 'exportTask.cancel', titleKey: 'test', effect: 'read', input, run: cancel })),
     ];
     try {
@@ -534,6 +540,9 @@ describe('T-DEV-4 读写当前动画', () => {
       Object.defineProperty(previewEngine, 'loadedProjectRevision', { get: () => project().revision, configurable: true });
       expect(await invoke({ name: 'start_export', args: {} })).toEqual({ ok: true });
       expect(await invoke({ name: 'get_export', args: {} })).toEqual({ status: 'rendering', progress: 0.5 });
+      // 失败时说原因，不带原文里的路径
+      task = { status: 'failed', progress: 0.5, error: { code: 'asset-failed', detail: 'C:/private/a.bbmodel' } };
+      expect(await invoke({ name: 'get_export', args: {} })).toEqual({ status: 'failed', progress: 0.5, reason: expect.stringMatching(/^A model, structure or texture could not be read/) });
       expect(await invoke({ name: 'cancel_export', args: {} }, randomUUID())).toEqual({ error: 'inactive' });
       expect(cancel).not.toHaveBeenCalled();
       await invoke('revoke');

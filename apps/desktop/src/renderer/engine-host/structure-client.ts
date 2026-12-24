@@ -1,6 +1,7 @@
 // 宿主一侧的结构（docs/structures.md 5.1）：向主进程要 StructureData，再把调色板里的方块状态烘焙成面
 // （方块状态和模型 JSON 经 resources.readMany 批量读，范围 B：和贴图一样走整个资源栈）。
 // 结果按（结构 ID、resourceStamp）缓存；资源栈一变就清空。交给引擎 Worker 的通道在 S3 接（ctx.resources.structure）。
+import { reading, ReadFailure } from './read-failure';
 import { bakeBlockStates, bakedTextures, blockstatePath, buildBlockReport, createBatchedJsonReader, modelPath, resolveItemModel, StructureDataSchema, PLACEHOLDER_TEXTURE, type BakedBlock, type BlockReport, type ReadJson, type ResolvedItemModel, type StructureData, type StructureInventory } from '@allay/assets';
 import { currentStamp } from '../stores/resourceStore';
 import { MAX_HAS_TEXTURES } from '../../shared/resources';
@@ -27,7 +28,7 @@ const COMMON_PARENTS = ['block', 'cube', 'cube_all', 'cube_column', 'cube_column
 function jsonReader(): ReadJson {
   // 模型 JSON 按资源栈缓存：栈一变，连同读取器一起换掉
   if (!reader) {
-    const r = createBatchedJsonReader((paths) => window.allay.resources.readMany(paths), { decode: (b) => new TextDecoder().decode(b), schedule: (fn) => setTimeout(fn, 0) });
+    const r = createBatchedJsonReader((paths) => reading(() => window.allay.resources.readMany(paths)), { decode: (b) => new TextDecoder().decode(b), schedule: (fn) => setTimeout(fn, 0) });
     for (const name of COMMON_PARENTS) void r(`assets/minecraft/models/block/${name}.json`);
     reader = r;
   }
@@ -126,17 +127,26 @@ export function forgetStructure(id: string): void {
 
 /** 读并烘焙一个结构；不存在或读不了时为 null */
 export function loadStructureForEngine(id: string): Promise<EngineStructure | null> {
+  return readStructureForEngine(id).catch(() => null);
+}
+
+/** 同上，但读的时候出错抛 ReadFailure：引擎要分清“没有”和“这次没读到” */
+export function readStructureForEngine(id: string): Promise<EngineStructure | null> {
   checkStamp();
   let p = cache.get(id);
   if (!p) {
     p = (async () => {
-      const raw = await window.allay.structures.read(id);
+      const raw = await reading(() => window.allay.structures.read(id));
       if (!raw) return null;
       const data = StructureDataSchema.parse(raw);
       const baked = await bakeBlockStates(data.palette, jsonReader());
       const inventory = (data as StructureData & { inventory?: StructureInventory | null }).inventory ?? null;
       return { data, baked: baked.blocks, warnings: [...data.warnings, ...baked.warnings], inventory };
-    })().catch(() => null);
+    })().catch((error: unknown) => {
+      if (!(error instanceof ReadFailure)) return null;
+      cache.delete(id);
+      throw error;
+    });
     cache.set(id, p);
     // 只留最近几个
     while (cache.size > 4) cache.delete(cache.keys().next().value!);

@@ -5,7 +5,7 @@ import { invalidateShaderCache, loadShader, onShaderMissing } from '../../apps/d
 import { coverCheck, ExportRun, renderMode, type ExportRequest } from '../../apps/desktop/src/renderer/features/export/exportRunner';
 
 const host = vi.hoisted(() => ({ load: vi.fn(), renderFrame: vi.fn(), dispose: vi.fn() }));
-vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => ({ EngineUnresponsiveError: class extends Error {}, EngineHost: { create: async () => host } }));
+vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => ({ EngineUnresponsiveError: class extends Error {}, EngineCrashedError: class extends Error {}, EngineHost: { create: async () => host } }));
 vi.mock('../../apps/desktop/src/renderer/engine-host/resource-client', () => ({ createResolver: () => () => null, loadStamp: () => 'stamp' }));
 vi.mock('../../apps/desktop/src/renderer/audio/app-audio', () => ({ soundBank: {}, reportMissingSounds: vi.fn() }));
 vi.mock('../../apps/desktop/src/renderer/audio/mix', () => ({ mixFrames: () => 0, mixOffline: async () => ({ wav: null, missing: [] }) }));
