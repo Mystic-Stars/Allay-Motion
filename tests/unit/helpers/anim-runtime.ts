@@ -155,6 +155,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
         return { object, setSize: (w: number, h: number) => void object.scale.set(w, h, 1), setOpacity: (o: number) => void (op = o) };
       },
     },
+    setShaderLayer: () => undefined,
     random: (key = 'default') => createRng(0, key),
     noise2D: () => 0,
     ease: { linear: (x: number) => x, from: () => (x: number) => x, bezier: () => (x: number) => x },

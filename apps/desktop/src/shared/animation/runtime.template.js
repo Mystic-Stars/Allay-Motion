@@ -1848,6 +1848,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const broken = new THREE.Object3D();
     broken.matrixAutoUpdate = false;
     broken.visible = false;
+    // 碎块是新建的网格，要和碎开以前一样交给光影包；文字本来就不归它画
+    if (def.type === 'block') ctx.setShaderLayer(broken, 'terrain', def.block + stateSuffix(def.state));
+    else if (def.type === 'item') ctx.setShaderLayer(broken, 'hand', def.item);
+    else if (model) ctx.setShaderLayer(broken, 'entities');
     destination.add(broken);
     // 场景外的薄片只在画面里转，不然会侧过来只剩一条线。模型在自己的画面里有前后，不用
     let flat = false;
