@@ -45,10 +45,21 @@ export interface LaunchOptions {
 /** 没有设置文件时写一个只记着“引导已走过”的（其他设置都是默认值） */
 export function seedSettings(userDataDir: string): void {
   const file = join(userDataDir, 'settings.json');
-  if (existsSync(file)) return;
-  mkdirSync(userDataDir, { recursive: true });
   // 属性停在“全部”页：各功能的测试直接找字段；分页本身由 anim-layout.spec.ts 测
-  writeFileSync(file, JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, layout: { anim: { layerTab: 'all', documentTab: 'all' } } } }));
+  const anim = { layerTab: 'all', documentTab: 'all' };
+  if (!existsSync(file)) {
+    mkdirSync(userDataDir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, layout: { anim } } }));
+    return;
+  }
+  // 测试自己写了设置文件：只补上这一项，坏文件原样留着
+  try {
+    const settings = JSON.parse(readFileSync(file, 'utf8')) as { ui?: { layout?: { anim?: unknown } } };
+    if (settings.ui?.layout?.anim) return;
+    writeFileSync(file, JSON.stringify({ ...settings, ui: { ...settings.ui, layout: { ...settings.ui?.layout, anim } } }));
+  } catch {
+    // 有的测试故意放坏文件
+  }
 }
 
 /** 测试进程的环境变量，加上测试开关（launchApp 和直接起第二个实例的测试共用） */
