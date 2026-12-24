@@ -208,7 +208,8 @@ export interface EditorHost {
 | `get_structure` | 读回自己写的结构 | 写法和 `rows` 一样，另有每种方块的数量。可只读一块，一次最多 20 万格 |
 | `list_structures` | 列出结构 | 只有客户端写的和当前动画用到的：编号、名字、尺寸、方块数。`editable` 是能读能改的 |
 | `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、游戏里的结构、缓动。按编号和中英文名搜索，每页最多 200 条 |
-| `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，见下 |
+| `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，`quality` 用高质量渲染，都见下 |
+| `cancel_render` | 停掉高质量取帧 | 没有在画的返回 `unavailable` |
 | `seek_preview` | 定位应用内的预览 | 只返回秒数 |
 | `save_animation` | 保存 | 每次授权后的第一次由用户在对话框里选位置，之后写回同一个文件。45 秒还没选好先返回 `waiting`。返回 `saved` 和 `unsaved`（保存期间用户又改过时为真） |
 | `start_export`、`get_export`、`cancel_export` | 导出 | 每次由用户确认；只返回本连接最近一次任务的状态和进度 |
@@ -220,6 +221,14 @@ export interface EditorHost {
 - 镜头自动退到装得下目标的外框，几个时刻用同一个镜头；`zoom` 再放大或缩小。
 - 场景外的图层、雾、景深和浮尘不画，免得挡住。场景自己的淡入淡出照样起作用。
 - 只影响这几张画面：在取帧的 Worker 里换一份临时文档，工程、修订号、撤销历史和应用里的预览都不变（T-ANIM-113、T-DEV-4、T-MCP）。
+
+`render_frames` 的 `quality` 缺省是 `realtime`；`high` 走应用里现成的高质量渲染（`docs/path-tracing.md`），可以和 `view`、`motionBlur`、`background` 一起用：
+
+- 一次最多 2 个时刻，最长边不超过 1024，每像素合计 64 个采样（和高质量视频一样），不能由客户端加大。
+- 20 秒没画完就先答复 `{"rendering": {"stage", "progress"}}`，客户端用**同样的参数**再调用，接着等同一次渲染，直到拿到图片。参数或动画变了就停掉原来的，重新画。
+- 停下的情况：调用 `cancel_render`；60 秒没人再来问；断开、撤销授权、换工程；用户开始导出（返回 `busy`）；合计超过 300 秒（返回 `timeout`）。
+- 画不了时返回 `unsupported`，`issues` 里写原因：开着光影包、没有带灯光的三维场景、不是透视镜头、显卡不支持、显存不够、显卡失去响应。不退回实时画面。
+- 在单独的 Worker 里画，工程和应用里的预览画面不变；显卡是共用的，慢的显卡上预览播放会变慢。
 
 典型顺序：`get_animation_format` → `create_animation`（或 `get_animation`）→ `list_assets` → `edit_layers` → `render_frames` → 再改 → `save_animation`。写入的例子：
 

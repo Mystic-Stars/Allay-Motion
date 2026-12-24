@@ -2,9 +2,11 @@
 // 按帧号或时刻渲染成直通 alpha 的 RGBA 图，尺寸有上限（最长边不超过 STILL_MAX_EDGE，超过时等比缩小）。
 // 模板封面和悬停预览、评审截图、测试钩子都经它；本地连接的 render_frames 也只经它（尺寸和张数另有更小的上限）。
 import { frameCount } from '@allay/engine/frames';
+import type { TraceProgress } from '@allay/engine';
 import type { FrameQuality, LoadRequest, Opaque, ParamValues } from '@allay/template-sdk';
 import type { TemplateSource } from '../templates/catalog';
 import { EngineHost } from './EngineHost';
+import { TracedRenderError } from './path-trace';
 import { createResolver, loadStamp } from './resource-client';
 
 /** 一张图的最长边上限（像素） */
@@ -42,6 +44,16 @@ export interface StillSession {
   frame(index: number, quality?: FrameQuality): Promise<ImageData>;
   /** t 时刻（秒）所在的那一帧 */
   at(t: number, quality?: FrameQuality): Promise<ImageData>;
+  /** 同一帧的高质量渲染（docs/path-tracing.md）。画不了时抛 TracedRenderError，不退回实时画面 */
+  traced(t: number, opts: TracedStill): Promise<ImageData>;
+}
+
+export interface TracedStill {
+  /** 每个子帧每像素的采样数 */
+  samples: number;
+  weights: ArrayBuffer;
+  quality?: FrameQuality;
+  onProgress?: TraceProgress;
 }
 
 /** 按上限等比缩小；两边都至少 16（引擎的输出下限） */
@@ -61,12 +73,12 @@ export async function openStill(host: EngineHost, req: StillRequest): Promise<St
   const loaded = await host.load({ manifest: req.source.manifest, code: req.source.code, params: req.params, output, resourceStamp: loadStamp(req.source.assets), locale: req.locale, ...(req.shader && { shader: req.shader }) });
   const total = frameCount(loaded.duration, req.fps);
   let rendered = 0;
-  const frame = async (index: number, quality: FrameQuality = STILL_FAST): Promise<ImageData> => {
+  const clamp = (index: number) => {
     if (++rendered > STILL_MAX_FRAMES) throw new Error(`still session exceeds ${STILL_MAX_FRAMES} frames`);
-    const i = Math.min(total - 1, Math.max(0, Math.round(index)));
-    const px = await host.renderFrame(i, quality, req.opaque);
-    return new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), size.width, size.height);
+    return Math.min(total - 1, Math.max(0, Math.round(index)));
   };
+  const image = (px: Uint8Array<ArrayBuffer>) => new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.byteLength), size.width, size.height);
+  const frame = async (index: number, quality: FrameQuality = STILL_FAST): Promise<ImageData> => image(await host.renderFrame(clamp(index), quality, req.opaque));
   return {
     ...size,
     fps: req.fps,
@@ -75,6 +87,11 @@ export async function openStill(host: EngineHost, req: StillRequest): Promise<St
     frames: total,
     frame,
     at: (t, quality) => frame(Math.round(t * req.fps), quality),
+    traced: async (t, { samples, weights, quality = STILL_FAST, onProgress }) => {
+      const r = await host.renderTraced(clamp(t * req.fps), samples, weights, req.opaque, onProgress, quality);
+      if (!r.ok) throw new TracedRenderError(r.reason, r.message);
+      return image(r.pixels);
+    },
   };
 }
 
