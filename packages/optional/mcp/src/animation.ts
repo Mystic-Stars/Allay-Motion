@@ -48,7 +48,7 @@ const model = {
     bone: boneName.optional().describe('Name of the bone that carries this box'),
   })).min(1).max(256),
   bones: z.array(z.strictObject({ name: boneName, origin: triple(position).describe('Joint it turns around'), parent: boneName.optional().describe('A bone listed before this one') })).max(64).optional()
-    .describe('Only for a model whose parts move. Animate them with bone layers'),
+    .describe('Only for a model whose parts move. Animate them with bone layers. The user can edit the bones and pose them on the canvas in the app'),
 };
 
 const cell = z.int().min(-256).max(256);

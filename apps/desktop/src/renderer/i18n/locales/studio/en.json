@@ -268,6 +268,7 @@
       "newModel": "New model",
       "editModel": "Edit model",
       "addBone": "Animate a bone",
+      "poseModel": "Pose on the canvas",
       "setModel": "Set model",
       "editTextures": "Edit textures",
       "editHeldTextures": "Edit armor and held item textures",
@@ -774,7 +775,7 @@
       "region": "Edit the model on the canvas: click to select or add a cube, or paint; drag empty space to turn it",
       "title": "Edit model",
       "hint": "Click a cube to select it. With Add cube, click a face to attach a new cube to it. Switch to the brush to paint. Drag the empty space next to the model to turn it.",
-      "paintOnly": "This model has bones, meshes or other content, so only its textures can be edited here; its shape stays the same. Hold and draw on the model, or drag the empty space next to it to turn it.",
+      "paintOnly": "This model has meshes, several textures or other content, so only its textures can be edited here; its shape stays the same. Hold and draw on the model, or drag the empty space next to it to turn it.",
       "saveHint": "Saved as a new model; the original stays",
       "notReady": "This model can't be read yet. Try again once the preview has drawn it.",
       "newName": "New model",
@@ -784,6 +785,17 @@
       "copy": "Duplicate this cube",
       "remove": "Delete this cube",
       "fields": { "from": "Position", "size": "Size", "rotation": "Rotation" },
+      "follows": "Follows bone",
+      "noBone": "None",
+      "bones": "Bones ({{n}})",
+      "bonesHint": "With a bone, cubes can turn around a pivot and be animated on the timeline. Select a cube, then click the plus sign.",
+      "bone": "Bone",
+      "boneName": "Bone",
+      "boneLabel": "Name",
+      "boneParent": "Parent",
+      "pivot": "Pivot",
+      "addBone": "Add a bone to the selected cube",
+      "removeBone": "Delete this bone and keep its cubes",
       "tools": { "select": "Select cube", "add": "Add cube" }
     },
     "texturePaint": {
@@ -832,6 +844,7 @@
       "notReady": "This player's skin can't be read yet. Try again once the preview is ready."
     },
     "stage": {
+      "boneLocked": "This layer is locked. Unlock it to pose its bones.",
       "region": "Layers on the canvas: click to select, drag to move, drag a corner to scale, drag the dot above to rotate",
       "scale": "Scale",
       "rotate": "Rotate",
