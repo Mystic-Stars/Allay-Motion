@@ -573,7 +573,7 @@ test('T-MCP-SKIN-3 画一张皮肤给玩家穿上，取帧看得到，重画跟�
   const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates') });
   try {
     const entries = await page.evaluate(() => window.allay.host.services());
-    if (!entries.length) return;
+    test.skip(entries.length === 0, '没有装 MCP 模块');
     const { client: { call, write, frames } } = await grantedClient(app, page, entries[0]!.id);
     const start = await write('create_animation', { duration: 1 });
     // 全身一种颜色，脸另一种，外层不画
