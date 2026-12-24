@@ -36,7 +36,7 @@ async function open(): Promise<Page> {
   await ready(page);
   await dispatch(page, 'animNew', { name: 'Code' });
   await ready(page);
-  await page.getByTestId('anim-toggle-code').click();
+  await page.getByTestId('anim-ws-code').click();
   await expect(page.getByTestId('anim-code')).toBeVisible();
   return page;
 }
@@ -85,10 +85,10 @@ const beforeCaret = (page: Page, n: number) =>
     return r.toString().slice(-n);
   }, n);
 
-test('T-ANIM-98 不开开发模式也能改动画代码：检查器上有“代码”按钮，打开就是完整的编辑器；写错标出位置、画面不变；连着打字算一步撤销', async () => {
+test('T-ANIM-98 不开开发模式也能改动画代码：有“代码”工作区，打开就是完整的编辑器；写错标出位置、画面不变；连着打字算一步撤销', async () => {
   const page = await open();
-  await expect(page.getByTestId('anim-toggle-code')).toContainText(/代码|Code/);
-  await expect(page.getByTestId('anim-toggle-code')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('anim-ws-code')).toContainText(/代码|Code/);
+  await expect(page.getByTestId('anim-ws-code')).toHaveAttribute('aria-selected', 'true');
   // 开发模式仍关着：写模板用的东西没有跟着出来
   await expect(page.getByTestId('status-dev-mode')).toHaveCount(0);
   await expect(page.getByTestId('left-tab-dev')).toHaveCount(0);
@@ -134,8 +134,8 @@ test('T-ANIM-98 不开开发模式也能改动画代码：检查器上有“代�
   await expect.poll(async () => (await stored(page)).text.includes('"type": "text"')).toBe(true);
   expect(await beforeCaret(page, 4)).toBe('2.75');
 
-  // 再点一次收起
-  await page.getByTestId('anim-toggle-code').click();
+  // 回到别的工作区就收起
+  await page.getByTestId('anim-ws-layout').click();
   await expect(page.getByTestId('anim-code')).toHaveCount(0);
 });
 

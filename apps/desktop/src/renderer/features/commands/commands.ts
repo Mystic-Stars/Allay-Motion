@@ -44,12 +44,11 @@ import { openStartPage } from '../start/open';
 import { newProject, openProject, saveProject } from '../project/actions';
 import { openStructureEditor } from '../structure-editor/store';
 
-/** Workspace 注册的布局控制（折叠左栏） */
-export const layout = { toggleLeft: () => undefined as void };
+/** Workspace 注册的布局控制（折叠、展开左栏） */
+export const layout = { toggleLeft: () => undefined as void, showLeft: () => undefined as unknown };
 
 export function focusTemplateSearch(): void {
-  const panel = document.querySelector<HTMLElement>('[data-testid="panel-left"]');
-  if (panel && panel.getBoundingClientRect().width < 1) layout.toggleLeft();
+  layout.showLeft();
   // 搜索框平时收起：切到“模板”页并展开它
   useUiStore.setState({ leftTab: 'templates', searchOpen: true, startPage: null });
   requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('gallery-search')?.focus()));

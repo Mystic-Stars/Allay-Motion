@@ -4,11 +4,11 @@
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { editTime, editDuration } from './composition';
-import { AppWindow, ArrowSquareOut, ArrowsClockwise, Code, CubeFocus, FilmSlate, Plus, Stack, TreeStructure } from '@phosphor-icons/react';
+import { Aperture, AppWindow, ArrowSquareOut, ArrowsClockwise, CloudFog, Code, CubeFocus, FilmSlate, Plus, Stack, TreeStructure, type Icon } from '@phosphor-icons/react';
 import i18next from 'i18next';
 import { z } from 'zod';
 import { defaultShape } from '../../../shared/animation/path';
-import { MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
@@ -40,6 +40,42 @@ const t = (key: string, vars?: Record<string, unknown>) => i18next.t(key, vars ?
 const LayerIdInput = z.string().min(1).max(32);
 const PropInput = z.enum(ANIM_PROPS);
 const Issues = z.array(z.strictObject({ message: z.string(), path: z.string(), line: z.number().optional(), column: z.number().optional() }));
+
+/** 画面设置写在哪个场景上：选中的、正在里面的，或只有一个时就是它 */
+export function lookScene(doc: AnimationDoc) {
+  const ui = useAnimationUi.getState();
+  const id = sceneForNew(doc, 'light', ui.inside, ui.layer);
+  const layer = doc.layers.find((l) => l.id === id);
+  return layer?.type === 'group' && !layer.locked ? layer : null;
+}
+
+/** 开关场景的几项画面设置：全开着就关掉，否则把缺的按默认值打开 */
+const lookPart = (id: string, name: string, parts: readonly ('sky' | 'fog' | 'focus')[], icon: Icon) =>
+  defineCommand({
+    id,
+    titleKey: `anim.commands.${name}`,
+    category: 'edit',
+    icon,
+    effect: 'write',
+    undoLabelKey: 'anim.history.scenePreset',
+    enabled: () => {
+      const doc = isAnimationActive() ? currentAnimation()?.doc : null;
+      return !!doc && lookScene(doc) !== null;
+    },
+    output: z.boolean(),
+    run: () => editDoc((doc) => {
+      const scene = lookScene(doc);
+      if (!scene) return;
+      const look: Record<string, unknown> = { ...scene.look };
+      const off = parts.every((p) => look[p]);
+      for (const p of parts) {
+        if (off) delete look[p];
+        else look[p] ??= {};
+      }
+      if (Object.keys(look).length > 0) scene.look = SceneLookSchema.parse(look);
+      else delete scene.look;
+    }),
+  });
 
 /** 新建图层的默认内容（名字按界面语言取一次） */
 export function defaultLayer(type: LayerType, id: string): Layer {
@@ -377,6 +413,8 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     output: z.string().nullable(),
     run: (input) => newScene(input),
   }),
+  lookPart('animToggleSkyFog', 'skyFog', ['sky', 'fog'], CloudFog),
+  lookPart('animToggleFocus', 'focus', ['focus'], Aperture),
   defineCommand({
     id: 'animApplyScenePreset',
     titleKey: 'anim.commands.scenePreset',

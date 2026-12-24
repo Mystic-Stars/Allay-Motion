@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
 
@@ -654,6 +656,8 @@ test('T-ANIM-31 逐字动画：给文字图层打开逐字，画面变；复制�
 
 test('T-ANIM-33 转出来的模板重新打开继续编辑：“在动画编辑器里打开”（开发页、命令面板），改完“更新原模板”，模板库里还是同一个模板、画面是改过的', async () => {
   dir = makeUserDataDir();
+  // 预览按原尺寸画：两种模式的面板宽度不同，适应窗口时画布大小不一样，逐像素比不了
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, editor: { zoom: '100' } } }));
   launched = await launchApp(dir);
   const { page } = launched;
   await newAnimation(page);

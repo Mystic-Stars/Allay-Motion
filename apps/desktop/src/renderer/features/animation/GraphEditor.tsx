@@ -10,12 +10,13 @@ import { BENDS, GRIPS, IK_PROPS, ROTATIONS } from '../../../shared/animation/rol
 // - 速度曲线：数值对时间的变化率（每秒），只看，不能拖。
 // 在空白处拖出框选；Shift / Ctrl 点击加选。选择与关键帧视图共用。
 import { ICON } from '@allay/ui/lib/icons';
-import { LinkBreak, LinkSimple } from '@phosphor-icons/react';
+import { Button } from '@allay/ui/components/button';
+import { ArrowsVertical, CornersOut, LinkBreak, LinkSimple } from '@phosphor-icons/react';
 import { cn } from '@allay/ui/lib/utils';
-import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { easeToBezier, keysOf, moveKeysAndValues, round, sameKey, sampleTrack, editTimeHandle, SNAP_PX, snapTime, timelineSnapPoints, trackSpeed, type KeyRef } from '../../../shared/animation/edit';
-import { fracOf, viewRange } from '../../../shared/animation/time-view';
+import { fracOf, frameTimes, viewRange, type TimeView } from '../../../shared/animation/time-view';
 import { ANIM_PROPS, isKeyed, PROP_DEFAULTS, type AnimProp, type AnimEasing } from '../../../shared/animation/schema';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
@@ -132,6 +133,28 @@ export function GraphEditor() {
     return out;
   }, [resolved, selectedLayer]);
 
+  // 打开曲线视图、换选图层时对准要看的关键帧：选中关键帧的那几条轨道，没选关键帧时是选中图层的全部。整段很长时不对准只看得到一条竖线
+  const frame = useRef<(always?: boolean) => void>(() => undefined);
+  const auto = useRef<{ before: TimeView | null; view: TimeView | null } | null>(null);
+  useLayoutEffect(() => {
+    frame.current = (always = false) => {
+      const ui = useAnimationUi.getState();
+      const at = (id: string, p: AnimProp) => keysOf(resolved?.layers.find((l) => l.id === id)?.props[p]).map((k) => k.t);
+      const picked = new Map(ui.keys.map((k) => [`${k.layer}.${k.prop}`, k]));
+      const times = picked.size > 0 ? [...picked.values()].flatMap((k) => at(k.layer, k.prop)) : ui.layer || always ? curves.flatMap((c) => at(c.layer, c.prop)) : [];
+      const duration = resolved?.duration ?? 0;
+      const next = frameTimes(always ? null : ui.zoom, duration, times);
+      if (next === ui.zoom) return;
+      auto.current = { before: auto.current && auto.current.view === ui.zoom ? auto.current.before : ui.zoom, view: next };
+      ui.setZoom(next);
+    };
+  });
+  useEffect(() => frame.current(), [selectedLayer, inside]);
+  // 离开时换回对准之前的范围；在这里自己缩放、滚动过就保持那样
+  useEffect(() => () => {
+    if (auto.current && useAnimationUi.getState().zoom === auto.current.view) useAnimationUi.getState().setZoom(auto.current.before);
+  }, []);
+
   // 跟着容器的大小（SVG 用像素坐标，好算手柄）
   const measure = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
@@ -160,9 +183,14 @@ export function GraphEditor() {
   const rangeOfCurve = (c: Curve): [number, number] => {
     let lo = Infinity;
     let hi = -Infinity;
-    const n = loopOf(c) ? LOOP_SAMPLES : SAMPLES;
+    const loop = loopOf(c);
+    const n = loop ? LOOP_SAMPLES : SAMPLES;
+    // 首末关键帧之外是平的，只在它们之间取样：很长的动画里，短动作才不会漏在两个取样点之间
+    const keys = keysOf(layerOf(c.layer).props[c.prop]);
+    const from = loop?.before ? 0 : Math.max(0, keys[0]!.t);
+    const to = loop?.after ? duration : Math.min(duration, keys.at(-1)!.t);
     for (let i = 0; i <= n; i++) {
-      const v = evalAt(c, (i / n) * duration);
+      const v = evalAt(c, from + (i / n) * (to - from));
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
@@ -351,9 +379,17 @@ export function GraphEditor() {
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 px-3 pb-2" data-testid="anim-graph" data-mode={mode}>
+    <div className="flex min-h-0 flex-1 flex-col px-3 pb-2" data-testid="anim-graph" data-mode={mode}>
+      <div className="flex h-8 shrink-0 items-center overflow-x-auto pb-1 [scrollbar-width:none]">
+        <TimelineTools wide />
+        <span className="flex-1" />
+        <Button variant="ghost" size="sm" className="shrink-0 text-fg-muted" disabled={curves.length === 0} title={t('anim.graph.frameHint')} data-testid="anim-graph-frame" onClick={() => frame.current(true)}>
+          <CornersOut size={ICON.sm} />
+          {t('anim.graph.frame')}
+        </Button>
+      </div>
+      <div className="relative flex min-h-0 flex-1">
       <ul className="flex shrink-0 flex-col gap-0.5 overflow-y-auto pr-2" style={{ width: NAME_W }} aria-label={t('anim.graph.curves')}>
-        <li className="sticky top-0 z-10 h-6 shrink-0 bg-surface-1"><TimelineTools /></li>
         {mode === 'value' && curves.length > 0 && (
           <li>
             <button type="button" data-testid="anim-link-handles" aria-pressed={linkHandles} title={t('anim.quick.linkHint')}
@@ -361,6 +397,16 @@ export function GraphEditor() {
               onClick={() => setLinkHandles(!linkHandles)}>
               {linkHandles ? <LinkSimple size={ICON.xs} /> : <LinkBreak size={ICON.xs} />}
               {t('anim.quick.link')}
+            </button>
+          </li>
+        )}
+        {curves.length > 0 && (
+          <li>
+            <button type="button" data-testid="anim-graph-separate" aria-pressed={separate} title={t('anim.graph.separateHint')}
+              className="flex h-6 w-full items-center gap-1.5 rounded-sm px-1 text-xs text-fg-muted hover:bg-control aria-pressed:bg-control-hi aria-pressed:text-foreground"
+              onClick={() => useAnimationUi.getState().setGraphSeparate(!separate)}>
+              <ArrowsVertical size={ICON.xs} />
+              {t('anim.graph.separate')}
             </button>
           </li>
         )}
@@ -452,6 +498,7 @@ export function GraphEditor() {
           <line x1={xOf(time)} x2={xOf(time)} y1={0} y2={h} data-testid="anim-graph-playhead" stroke={recording ? 'var(--danger)' : 'var(--primary)'} strokeWidth={1} pointerEvents="none" />
           {box && <rect x={Math.min(box.x0, box.x1)} y={Math.min(box.y0, box.y1)} width={Math.abs(box.x1 - box.x0)} height={Math.abs(box.y1 - box.y0)} fill="var(--primary-soft)" pointerEvents="none" data-testid="anim-graph-box" />}
         </svg>
+      </div>
       </div>
     </div>
   );
