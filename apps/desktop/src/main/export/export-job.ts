@@ -7,10 +7,11 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { replaceByRename } from '../atomic-write';
 import { AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, readWavInfo, type ExportErrorCode, type ExportFailure, type ExportPreset } from '../../shared/export';
 import { ffmpegArgs } from './ffmpeg-args';
 
@@ -332,7 +333,7 @@ export class ExportJob {
   /** 把 .partial 改名到最终位置；目标已经存在时不覆盖，加 “ (2)”、“ (3)”…（5.2） */
   private async place(): Promise<string> {
     const final = await uniquePath(this.opts.target, false);
-    await rename(this.partial, final);
+    await replaceByRename(this.partial, final);
     return final;
   }
 }
