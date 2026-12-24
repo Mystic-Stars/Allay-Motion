@@ -69,6 +69,40 @@ test('T-ENG-PT-2 影子里的地面比照得到的暗；没有登记灯光的卡
   expect(luma(lit!) / luma(f!.realtime[2]!)).toBeLessThan(1.35);
 });
 
+test('T-ENG-PT-11 聚光灯、面光：照到的地方和实时的亮度相近，圈外都是黑的', async () => {
+  test.setTimeout(120_000);
+  const points: [number, number][] = [[140, 118], [160, 122], [178, 98], [205, 128], [60, 100]];
+  for (const name of ['spot', 'area']) {
+    const [f] = await call('tracedFrames', CODE, name, OUT, [0], 64, points);
+    expect(f!.reason, f!.message).toBeNull();
+    const pairs = points.map((_, i) => [Math.round(luma(f!.traced[i]!)), Math.round(luma(f!.realtime[i]!))]);
+    console.log(`[path-trace] ${name} ${JSON.stringify(pairs)}`);
+    const bright = pairs.filter(([, r]) => r! > 40);
+    expect(bright.length).toBeGreaterThan(1);
+    // 追踪的还有方块之间反弹的光，会亮一点
+    for (const [t, r] of bright) {
+      expect(t! / r!).toBeGreaterThan(0.8);
+      expect(t! / r!).toBeLessThan(1.35);
+    }
+  }
+});
+
+test('T-ENG-PT-12 反光地面和水面：高质量渲染是真的倒影，和实时的亮度相近', async () => {
+  test.setTimeout(120_000);
+  // 方块前面的地面（照出方块）、旁边的地面、右边远处；水面同样几处
+  const points: [number, number][] = [[140, 122], [150, 130], [205, 128], [240, 110], [40, 150]];
+  for (const name of ['gloss', 'water']) {
+    const [f] = await call('tracedFrames', CODE, name, OUT, [0], 64, points);
+    expect(f!.reason, f!.message).toBeNull();
+    const pairs = points.map((_, i) => [Math.round(luma(f!.traced[i]!)), Math.round(luma(f!.realtime[i]!))]);
+    console.log(`[path-trace] ${name} ${JSON.stringify(pairs)}`);
+    for (const [t, r] of pairs) if (r! > 40) {
+      expect(t! / r!).toBeGreaterThan(0.7);
+      expect(t! / r!).toBeLessThan(1.4);
+    }
+  }
+});
+
 test('T-ENG-PT-3 不透明时空的地方是底色', async () => {
   test.setTimeout(120_000);
   const [f] = await call('tracedFrames', CODE, 'box', OUT, [0], 8, [EMPTY], { key: '#204060' });

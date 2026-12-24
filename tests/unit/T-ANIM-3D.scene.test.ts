@@ -13,7 +13,7 @@ import { animationManifest } from '../../apps/desktop/src/shared/animation/compi
 import { bindTo, exposeAsParam } from '../../apps/desktop/src/shared/animation/params';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { addScene, blockPatch, formatStateProps, sceneForNew, sceneOf } from '../../apps/desktop/src/shared/animation/scene3d';
-import { AnimationDocSchema, ANIMATION_FORMAT_VERSION, MAX_SCENE_LIGHTS, MAX_SHADOW_LIGHTS, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocSchema, ANIMATION_FORMAT_VERSION, MAX_SCENE_LAMPS, MAX_SCENE_LIGHTS, MAX_SHADOW_LIGHTS, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { hitTest, layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { pos, runAnimation, scaleOf } from './helpers/anim-runtime';
 
@@ -56,7 +56,8 @@ describe('T-ANIM-3D-1 格式第 3 版', () => {
   });
 
   it('灯的数量上限与引擎相同；投影子的灯一个场景最多一盏平行光、四盏点光源', () => {
-    expect(MAX_SCENE_LIGHTS).toEqual({ ambient: LIGHT_LIMITS.ambient, directional: LIGHT_LIMITS.directional, point: LIGHT_LIMITS.point });
+    expect(MAX_SCENE_LIGHTS).toEqual({ ambient: LIGHT_LIMITS.ambient, directional: LIGHT_LIMITS.directional, point: LIGHT_LIMITS.point, spot: LIGHT_LIMITS.point, area: LIGHT_LIMITS.area });
+    expect(MAX_SCENE_LAMPS).toBe(LIGHT_LIMITS.point);
     expect(MAX_SHADOW_LIGHTS.point).toBe(LIGHT_LIMITS.point);
     const many = (n: number) => [scene(), ...Array.from({ length: n }, (_, i) => light(`l${i}`, 'point'))];
     expect(errorsOf(many(16))).toEqual([]);
@@ -65,6 +66,28 @@ describe('T-ANIM-3D-1 格式第 3 版', () => {
     const lamps = (n: number) => [scene(), light('sun', 'directional', { castShadow: true }), ...Array.from({ length: n }, (_, i) => light(`p${i}`, 'point', { castShadow: true }))];
     expect(errorsOf(lamps(MAX_SHADOW_LIGHTS.point))).toEqual([]);
     expect(errorsOf(lamps(MAX_SHADOW_LIGHTS.point + 1)).join()).toContain('at most 16 point light');
+  });
+
+  it('T-ANIM-3D-L1 聚光灯、面光：按图层的位置、旋转、缩放给引擎；没写的字段用缺省值，也不写回文档', async () => {
+    const lamps = [light('a', 'spot', { castShadow: true, props: { x: 10, y: 20, z: 30, rotZ: 90, scale: 2 } }), light('b', 'area', { width: 300, props: { y: 50, scale: 2 } })];
+    const doc = AnimationDocSchema.parse(raw([scene(), ...lamps]));
+    expect(doc.layers[1]).not.toHaveProperty('angle');
+    expect(doc.layers[2]).not.toHaveProperty('height');
+    const run = await runAnimation(doc);
+    run.instance.update(0);
+    const { spot, area } = run.compositions[0]!.lighting!;
+    expect(spot![0]).toMatchObject({ range: 1600, angle: 45, softness: 0.3, castShadow: true });
+    [10, 20, 30].forEach((v, i) => expect(spot![0]!.position[i]).toBeCloseTo(v));
+    // 绕 Z 转 90°：原来朝下的变成朝右
+    [2, 0, 0].forEach((v, i) => expect(spot![0]!.direction[i]).toBeCloseTo(v));
+    expect(area![0]).toMatchObject({ width: 600, height: 800 });
+    expect(area![0]!.direction[1]).toBeLessThan(0);
+    expect(area![0]!.right[0]).toBeGreaterThan(0);
+    // 点光源和聚光灯合计 16 盏，面光 4 盏
+    const many = (n: number, kind: string) => Array.from({ length: n }, (_, i) => light(`${kind}${i}`, kind));
+    expect(errorsOf([scene(), ...many(8, 'point'), ...many(8, 'spot'), ...many(4, 'area')])).toEqual([]);
+    expect(errorsOf([scene(), ...many(9, 'point'), ...many(8, 'spot')]).join()).toContain('point and spot lights together');
+    expect(errorsOf([scene(), ...many(5, 'area')]).join()).toContain('at most 4 area lights');
   });
 
   it('场景里的角色、结构不另占整幅合成；场景外的各占一份', () => {
