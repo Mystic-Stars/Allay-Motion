@@ -432,8 +432,28 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
   for (let i = 0; i < light.pointCount; i++) {
     const p = light.point[i]!;
     // 实时渲染是 (1 − x²)²（x = 距离 / 范围）；库能给的是不按平方衰减、只在边缘收到零的 (1 − x⁴)²，范围缩到 0.75 倍后两条曲线最接近
-    const l = new THREE.PointLight(new THREE.Color(...light.pointColor[i]!.toArray()), Math.PI, p.w * 0.75, 0);
+    const color = new THREE.Color(...light.pointColor[i]!.toArray());
+    const cone = light.cone[i]!;
+    if (cone.w > -1.5) {
+      const angle = Math.acos(cone.w);
+      const l = new THREE.SpotLight(color, Math.PI, p.w * 0.75, angle, 1 - Math.acos(light.inner[i]!) / angle, 0);
+      l.position.set(p.x, p.y, p.z);
+      l.target.position.set(p.x + cone.x * 100, p.y + cone.y * 100, p.z + cone.z * 100);
+      scene.add(l, l.target);
+      continue;
+    }
+    const l = new THREE.PointLight(color, Math.PI, p.w * 0.75, 0);
     l.position.set(p.x, p.y, p.z);
+    scene.add(l);
+  }
+  for (let i = 0; i < light.areaCount; i++) {
+    // 发光面的亮度就是颜色 × 强度，和实时渲染的解析解同一个量；发光面自己不画出来，也同实时
+    const a = light.area[i]!;
+    const l = new THREE.RectAreaLight(new THREE.Color(...a.color.toArray()), 1, a.u.length() * 2, a.v.length() * 2);
+    const x = a.u.clone().normalize();
+    const z = a.direction.clone().negate();
+    l.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z));
+    l.position.copy(a.position);
     scene.add(l);
   }
   const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;

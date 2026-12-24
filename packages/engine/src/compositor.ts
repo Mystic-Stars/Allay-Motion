@@ -345,7 +345,7 @@ export class Compositor {
   /** 全部带灯光的合成共用的阴影贴图；这一轮没人用就放掉 */
   private shadow: { rt: WebGLRenderTarget; stamp: number } | null = null;
   /** 点光源的阴影贴图，每盏一行；只增不减，没人用了一起放掉 */
-  private pointShadow: { rt: WebGLRenderTarget; rows: number; pixels: number; stamp: number } | null = null;
+  private readonly cubes: Record<'point' | 'area', { rt: WebGLRenderTarget; rows: number; pixels: number; stamp: number } | null> = { point: null, area: null };
   /** 天空、雾、景深这些的缓冲，画完一个合成就能给下一个用 */
   private looks: { rig: LookRig; stamp: number } | null = null;
   /** 半透明分几遍画时累加用的缓冲，同尺寸的合成共用 */
@@ -938,7 +938,14 @@ export class Compositor {
     rig.patchScene(n.scene);
     n.camera.updateMatrixWorld();
     const camera = rig.apply(state, n.camera, n.look);
-    if (state.on && state.pointShadows > 0) this.pointShadows(n, state);
+    if (state.on && state.pointShadows > 0) {
+      const { map, rows } = this.cubeShadows(n, 'point', state.pointShadows, (i, face) => rig.pointCamera(state, i, face));
+      rig.endPointShadow(state, map, rows);
+    }
+    if (state.on && state.areaShadows > 0) {
+      const { map, rows } = this.cubeShadows(n, 'area', state.areaShadows, (i, face) => rig.areaCamera(state, i, face));
+      rig.endAreaShadow(state, map, rows);
+    }
     if (!camera) return;
     if (!this.shadow) {
       this.reserve(SHADOW_PIXELS, n);
@@ -964,18 +971,17 @@ export class Compositor {
     rig.endShadow(state, rt.depthTexture!);
   }
 
-  /** 每盏投影子的点光源画六个面，都在一张贴图里 */
-  private pointShadows(n: Node, state: LightState): void {
+  /** 每盏投影子的灯画六个面，都在一张贴图里：点光源和聚光灯一张，面光一张 */
+  private cubeShadows(n: Node, kind: 'point' | 'area', count: number, camera: (i: number, face: number) => Camera | null): { map: Texture; rows: number } {
     const rig = this.rig!;
-    const count = state.pointShadows;
-    if (!this.pointShadow || this.pointShadow.rows < count) {
-      this.freePointShadow();
+    let shadow = this.cubes[kind];
+    if (!shadow || shadow.rows < count) {
+      this.freeCube(kind);
       const pixels = Math.ceil((pointShadowPixels(count) * SHADOW_BYTES_PER_PIXEL) / BYTES_PER_PIXEL);
       this.reserve(pixels, n);
-      this.pointShadow = { rt: createShadowTarget(POINT_SHADOW_TILE * 6, POINT_SHADOW_TILE * count), rows: count, pixels, stamp: this.pass };
+      shadow = this.cubes[kind] = { rt: createShadowTarget(POINT_SHADOW_TILE * 6, POINT_SHADOW_TILE * count, kind === 'point'), rows: count, pixels, stamp: this.pass };
       this.allocated += pixels;
     }
-    const shadow = this.pointShadow;
     shadow.stamp = this.pass;
     const { rt } = shadow;
     const renderer = this.renderer;
@@ -989,9 +995,11 @@ export class Compositor {
     try {
       for (let i = 0; i < count; i++) {
         for (let face = 0; face < 6; face++) {
+          const cam = camera(i, face);
+          if (!cam) continue;
           rt.viewport.set(face * T, i * T, T, T);
           renderer.setRenderTarget(rt);
-          renderer.render(n.scene, rig.pointCamera(state, i, face));
+          renderer.render(n.scene, cam);
         }
       }
     } catch (error) {
@@ -1000,7 +1008,7 @@ export class Compositor {
     } finally {
       this.shadowPass = false;
     }
-    rig.endPointShadow(state, rt.depthTexture!, shadow.rows);
+    return { map: rt.depthTexture!, rows: shadow.rows };
   }
 
   /** 把 from × weight 写进（add 时加进）to */
@@ -1051,17 +1059,18 @@ export class Compositor {
   private freeStale(): void {
     for (const n of this.nodes) if (n.rt && this.pass - n.stamp > IDLE_PASSES) this.freeTarget(n);
     if (this.shadow && this.shadow.stamp !== this.pass) this.freeShadow();
-    if (this.pointShadow && this.pointShadow.stamp !== this.pass) this.freePointShadow();
+    for (const kind of ['point', 'area'] as const) if (this.cubes[kind] && this.cubes[kind].stamp !== this.pass) this.freeCube(kind);
     if (this.looks && this.looks.stamp !== this.pass) this.looks.rig.free();
     if (this.sum && this.sum.stamp !== this.pass) this.freeSum();
   }
 
-  private freePointShadow(): void {
-    if (!this.pointShadow) return;
-    this.pointShadow.rt.depthTexture?.dispose();
-    this.pointShadow.rt.dispose();
-    this.allocated -= this.pointShadow.pixels;
-    this.pointShadow = null;
+  private freeCube(kind: 'point' | 'area'): void {
+    const shadow = this.cubes[kind];
+    if (!shadow) return;
+    shadow.rt.depthTexture?.dispose();
+    shadow.rt.dispose();
+    this.allocated -= shadow.pixels;
+    this.cubes[kind] = null;
   }
 
   private freeShadow(): void {
@@ -1267,7 +1276,7 @@ export class Compositor {
     for (const n of [...this.nodes]) this.release(n);
     this.freeUnusedBackdrops(true);
     this.freeShadow();
-    this.freePointShadow();
+    for (const kind of ['point', 'area'] as const) this.freeCube(kind);
     this.freeSum();
     this.looks?.rig.dispose();
     this.looks = null;

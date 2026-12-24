@@ -982,8 +982,14 @@
       "kinds": {
         "ambient": "Ambient light",
         "directional": "Directional light",
-        "point": "Point light"
+        "point": "Point light",
+        "spot": "Spotlight",
+        "area": "Area light"
       },
+      "angle": "Cone angle",
+      "softness": "Edge softness",
+      "width": "Width",
+      "height": "Height",
       "colorTo": "Mix to",
       "range": "Range",
       "castShadow": "Cast shadows",
@@ -998,7 +1004,9 @@
       "lightHints": {
         "ambient": "Lights the whole scene evenly.",
         "directional": "Shines from one direction like the sun; straight down when not rotated. Only one per scene can cast shadows.",
-        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Only the four nearest to the camera cast shadows at any moment."
+        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Only the four nearest to the camera cast shadows at any moment, counted together with spotlights.",
+        "spot": "Shines a cone from the layer position, straight down when not rotated; rotate to aim. Only the four nearest to the camera cast shadows at any moment, counted together with point lights.",
+        "area": "A glowing rectangle that lights only its front, straight down when not rotated. A bigger panel gives softer shadows. The panel itself is not drawn. Only the two nearest to the camera cast shadows at any moment."
       },
       "presetLights": {
         "key": "Key light",
