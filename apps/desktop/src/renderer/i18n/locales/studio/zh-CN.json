@@ -503,6 +503,7 @@
       "ao": "缝隙压暗",
       "edge": "边缘亮边",
       "shine": "高光",
+      "reflect": "倒影",
       "exposure": "曝光",
       "warmth": "色温",
       "vignette": "暗角"
@@ -1047,6 +1048,23 @@
         "edge": "边缘亮边",
         "edgeWidth": "宽度",
         "shine": "盔甲和物品的高光",
+        "reflect": "倒影",
+        "reflectKind": "种类",
+        "reflectHeight": "所在高度",
+        "roughness": "粗糙",
+        "ripple": "波纹",
+        "rippleSize": "波纹大小",
+        "rippleSpeed": "流动速度",
+        "waterColor": "水的颜色",
+        "clarity": "清澈深度",
+        "reflectKinds": {
+          "ground": "反光地面",
+          "water": "水面"
+        },
+        "reflectHints": {
+          "ground": "让正好在这个高度的地面反光，高度填地面方块的顶面。镜头要在它上面。",
+          "water": "在这个高度铺一片望不到边的水，露出水面的东西照常看得见。镜头要在水面上。"
+        },
         "cloudStyle": "云的样子",
         "cloudColor": "云的颜色",
         "cloudSpeed": "云的速度",

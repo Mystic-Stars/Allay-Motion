@@ -7,13 +7,13 @@ import { Switch } from '@allay/ui/components/switch';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { focusTargets, SCENE_PRESETS } from '../../../shared/animation/scene3d';
-import { MAX_MOTES, SceneLookSchema, type AnimationDoc, type Layer, type SceneLook } from '../../../shared/animation/schema';
+import { MAX_MOTES, REFLECT_DEFAULTS, SceneLookSchema, type AnimationDoc, type Layer, type SceneLook } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { patchLayer, Row } from './InspectorFields';
 
 /** 没选对焦目标。图层 id 里不会有下划线 */
 const ORIGIN = '__origin__';
-type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine';
+type Part = 'sky' | 'fog' | 'focus' | 'bloom' | 'motes' | 'ao' | 'edge' | 'shine' | 'reflect';
 
 export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'group' }> }) {
   const { t } = useTranslation();
@@ -48,6 +48,7 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
   );
   const sky = look?.sky;
   const fog = look?.fog;
+  const reflect = look?.reflect;
   const motesDrift = look?.motes?.drift ?? { x: 0, y: 0, z: 0 };
   const second = !!sky && (sky.topTo !== undefined || sky.horizonTo !== undefined || sky.groundTo !== undefined);
 
@@ -178,6 +179,21 @@ export function LookFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
           {part('ao', look.ao && number('aoRadius', look.ao.radius, { min: 1, max: 10_000, step: 1 }, (radius) => patch('ao', { radius })))}
           {part('edge', look.edge && number('edgeWidth', look.edge.width, { min: 0.1, max: 200, step: 0.1 }, (width) => patch('edge', { width })))}
           {part('shine', null)}
+          {part('reflect', reflect && (
+            <>
+              <Row label={label('reflectKind')}>
+                <EnumField value={reflect.kind} label={label('reflectKind')} testId="anim-look-reflectKind" options={(['ground', 'water'] as const).map((v) => ({ value: v, label: label(`reflectKinds.${v}`) }))} onChange={(v) => patch('reflect', { kind: v === 'water' ? 'water' : 'ground' })} />
+              </Row>
+              {number('reflectHeight', reflect.height, { min: -100_000, max: 100_000, step: 1 }, (height) => patch('reflect', { height }))}
+              {number('roughness', reflect.roughness ?? REFLECT_DEFAULTS[reflect.kind].roughness, { min: 0, max: 1, step: 0.01 }, (roughness) => patch('reflect', { roughness }))}
+              {number('ripple', reflect.ripple ?? REFLECT_DEFAULTS[reflect.kind].ripple, { min: 0, max: 1, step: 0.01 }, (ripple) => patch('reflect', { ripple }))}
+              {number('rippleSize', reflect.rippleSize, { min: 1, max: 100_000, step: 10 }, (rippleSize) => patch('reflect', { rippleSize }))}
+              {number('rippleSpeed', reflect.rippleSpeed, { min: -20, max: 20, step: 0.05 }, (rippleSpeed) => patch('reflect', { rippleSpeed }))}
+              {reflect.kind === 'water' && color('waterColor', reflect.color, (v) => patch('reflect', { color: v }))}
+              {reflect.kind === 'water' && number('clarity', reflect.clarity, { min: 1, max: 100_000, step: 10 }, (clarity) => patch('reflect', { clarity }))}
+              <p className="pb-1 text-xs leading-snug text-fg-subtle">{label(`reflectHints.${reflect.kind}`)}</p>
+            </>
+          ))}
           <Row label={label('tone')}>
             <BooleanField value={look.tone === 'soft'} label={label('tone')} testId="anim-look-tone" onChange={(on) => save({ ...look, tone: on ? 'soft' : 'clip' })} />
           </Row>

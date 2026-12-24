@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { litKindOf, surfaceOf, type LightState } from '../lighting';
 import type { LookState } from '../look';
+import { GROUND_BAND, GROUND_MIRROR, rippleSlope, rippleTile, WATER_F0, WATER_FLOOR } from '../reflect';
 import { layerOf } from '../shaders/scene';
 
 export interface TraceView {
@@ -224,6 +225,10 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
   const glints = meshes.filter((m) => isGlint(m.material as THREE.Material));
   const glintFor = (m: THREE.Mesh) => glints.find((g) => g.matrixWorld.equals(m.matrixWorld) && (g.geometry === m.geometry || samePositions(g.geometry, m.geometry)));
 
+  const mirror = look?.on && look.reflect && new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld).y > look.reflectHeight ? look : null;
+  /** 反光地面：落在那个高度上的顶面，另铺一层镜子 */
+  const ground: number[] = [];
+
   let triangles = 0;
   for (const mesh of meshes) {
     if (isGlint(mesh.material as THREE.Material)) continue;
@@ -382,6 +387,7 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
             o.matrixWorld.copy(mesh.matrixWorld);
           }
           scene.add(o);
+          if (mirror?.reflect === 'ground' && kind.kind !== 'unlit') collectGround(shape, matrices?.map((m) => m.clone().premultiply(mesh.matrixWorld)) ?? null, mirror.reflectHeight, ground);
           triangles += (shape.index!.count / 3) * (matrices?.length ?? 1);
           return o;
         };
@@ -414,6 +420,7 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
     }
   }
 
+  if (mirror) for (const o of reflective(mirror, ground, camera)) scene.add(o);
   const sun = sunOf(light);
   scene.environment = env;
   for (let i = 0; i < light.dirCount; i++) {
@@ -469,6 +476,94 @@ export function buildTraceScene(source: THREE.Scene, camera: THREE.PerspectiveCa
   return { scene, view, triangles };
 }
 
+/** 高度正好、朝上的三角形的 x、z */
+function collectGround(g: THREE.BufferGeometry, matrices: THREE.Matrix4[] | null, height: number, out: number[]): void {
+  const position = g.getAttribute('position');
+  const index = g.index!;
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+  for (const m of matrices ?? [null])
+    for (let i = 0; i < index.count; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        v[k]!.fromBufferAttribute(position, index.getX(i + k));
+        if (m) v[k]!.applyMatrix4(m);
+      }
+      if (v.some((p) => Math.abs(p.y - height) > GROUND_BAND)) continue;
+      const [a, b, c] = v;
+      const up = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+      if (Math.abs(up) < 1e-6) continue;
+      for (const p of up > 0 ? [a, b, c] : [a, c, b]) out.push(p.x, p.z);
+    }
+}
+
+const RIPPLE_SIZE = 512;
+/** 和实时渲染同一组波纹烤成的法线贴图：u 朝 +x，v 朝 +z */
+function rippleMap(look: LookState): THREE.DataTexture {
+  const data = new Uint8Array(RIPPLE_SIZE * RIPPLE_SIZE * 4);
+  const step = rippleTile(look) / RIPPLE_SIZE;
+  for (let j = 0; j < RIPPLE_SIZE; j++)
+    for (let i = 0; i < RIPPLE_SIZE; i++) {
+      const [sx, sz] = rippleSlope(look, (i + 0.5) * step, (j + 0.5) * step);
+      const l = 1 / Math.hypot(sx, sz, 1);
+      data.set([Math.round((0.5 - (sx * l) / 2) * 255), Math.round((0.5 - (sz * l) / 2) * 255), Math.round((0.5 + l / 2) * 255), 255], (j * RIPPLE_SIZE + i) * 4);
+    }
+  const t = new THREE.DataTexture(data, RIPPLE_SIZE, RIPPLE_SIZE);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** 水面铺多大（离镜头），水里分几层 */
+const WATER_REACH = 100_000;
+const WATER_LAYERS = 8;
+
+/**
+ * 反光面：地面是抬高一点点的一层半透明镜子；水是一层只反射、透光的薄面，底下一叠越深越多的水色，最底下不透明。
+ * 都只有朝上的一面，也不挡灯光：底下的东西照样亮，和实时渲染一样
+ */
+function reflective(look: LookState, ground: number[], camera: THREE.Camera): THREE.Mesh[] {
+  const tile = rippleTile(look);
+  const sheet = (xz: ArrayLike<number>, y: number, material: THREE.MeshPhysicalMaterial): THREE.Mesh => {
+    const n = xz.length / 2;
+    const pos = new Float32Array(n * 3);
+    const uv = new Float32Array(n * 2);
+    const normal = new Float32Array(n * 3);
+    const tangent = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      pos.set([xz[i * 2]!, y, xz[i * 2 + 1]!], i * 3);
+      uv.set([xz[i * 2]! / tile, xz[i * 2 + 1]! / tile], i * 2);
+      normal[i * 3 + 1] = 1;
+      tangent.set([1, 0, 0, -1], i * 4);
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [name, data, size] of [['position', pos, 3], ['uv', uv, 2], ['normal', normal, 3], ['tangent', tangent, 4]] as const) g.setAttribute(name, new THREE.BufferAttribute(data, size));
+    g.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: n }, (_, i) => i), 1));
+    return Object.assign(new THREE.Mesh(g, material), { visibleToShadowRays: false });
+  };
+  const normalMap = look.reflectRipple > 0 ? rippleMap(look) : null;
+  const h = look.reflectHeight;
+  if (look.reflect === 'ground') {
+    if (!ground.length) return [];
+    const opacity = Math.min(1, look.reflectAmount * GROUND_MIRROR);
+    return [sheet(ground, h + GROUND_BAND / 2, new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: look.reflectRoughness, normalMap, opacity, transparent: opacity < 1 }))];
+  }
+  const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+  const [x0, x1, z0, z1] = [eye.x - WATER_REACH, eye.x + WATER_REACH, eye.z - WATER_REACH, eye.z + WATER_REACH];
+  const square = [x0, z0, x0, z1, x1, z1, x0, z0, x1, z1, x1, z0];
+  const root = Math.sqrt(WATER_F0);
+  const out = [sheet(square, h, new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: look.reflectRoughness, normalMap, transmission: 1, ior: (1 + root) / (1 - root), specularIntensity: Math.min(1, look.reflectAmount) }))];
+  const water = new THREE.Color(...look.reflectColor.toArray());
+  let before = 0;
+  for (let i = 1; i <= WATER_LAYERS; i++) {
+    // 越深隔得越开；每层补上这一段水该挡住的
+    const depth = look.reflectClarity * WATER_FLOOR * (i / WATER_LAYERS) ** 2;
+    const opacity = i === WATER_LAYERS ? 1 : 1 - Math.exp(-(depth - before) / look.reflectClarity);
+    out.push(sheet(square, h - (depth + before) / 2, new THREE.MeshPhysicalMaterial({ color: water, metalness: 0, roughness: 1, specularIntensity: 0, opacity, transparent: opacity < 1 })));
+    before = depth;
+  }
+  return out;
+}
+
 function samePositions(a: THREE.BufferGeometry, b: THREE.BufferGeometry): boolean {
   const p = a.getAttribute('position');
   const q = b.getAttribute('position');
@@ -492,7 +587,7 @@ function fixOrder(scene: THREE.Scene): void {
     id(o.geometry as THREE.BufferGeometry);
     const m = o.material as THREE.MeshStandardMaterial;
     id(m);
-    for (const t of [m.map, m.emissiveMap]) {
+    for (const t of [m.map, m.emissiveMap, m.normalMap]) {
       id(t);
       id(t?.source);
     }
@@ -508,6 +603,7 @@ export function disposeTraceScene({ scene }: TraceScene): void {
     const m = o.material as THREE.MeshStandardMaterial;
     m.map?.dispose();
     m.emissiveMap?.dispose();
+    m.normalMap?.dispose();
     m.dispose();
   });
 }
