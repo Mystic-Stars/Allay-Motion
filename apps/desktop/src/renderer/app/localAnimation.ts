@@ -22,6 +22,7 @@ import { updateLayer } from '../features/animation/commands-edit';
 import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
+import { useModelTool } from '../features/models/modelTool';
 import { madeByClient, sweepClientModels } from '../features/models/clientModels';
 import { previewEngine } from '../features/preview/previewEngine';
 import { saveProject } from '../features/project/actions';
@@ -167,7 +168,7 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
     const layer = doc.layers.find((l) => l.id === id);
     if (layer?.type !== 'model') return invalid('id', layer ? 'is not a model layer' : `unknown layer "${id}"`);
     // 用户正在界面上改这个模型
-    if (usePaintSession.getState().session?.layer === id) return { error: 'busy' };
+    if (usePaintSession.getState().session?.layer === id || useModelTool.getState().session?.layer === id) return { error: 'busy' };
     name = layer.name;
   }
   const built = modelFromSpec({ boxes, ...(palette && { palette }), ...(bones && { bones }) });

@@ -142,7 +142,7 @@ export function startExportTask(input: ExportTaskStartInput): string {
   const preset: ExportPreset = input?.preset ?? saved.preset;
   const quality = input?.quality ?? saved.quality;
   const shutterAngle = input?.shutterAngle ?? saved.shutterAngle;
-  const render = renderMode(input?.render ?? saved.render, project.shader);
+  const render = renderMode(input?.render ?? saved.render, project.shader, template);
   const key = (input?.key ?? saved.key).toUpperCase();
   const fileName = input?.fileName ?? defaultFileName();
   const id = crypto.randomUUID();
