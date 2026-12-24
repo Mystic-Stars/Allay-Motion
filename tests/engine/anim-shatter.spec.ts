@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { robotModel } from '../unit/helpers/bbmodel-fixtures';
 import type { Harness } from './harness/harness';
 import { probeRenderTargets, type RtProbeVerdict } from './rt-probe';
 
@@ -10,6 +11,8 @@ const ELECTRON = createRequire(join(ROOT, 'apps/desktop/package.json'))('electro
 const N1 = { subframes: 1, shutterAngle: 180 };
 const N8 = { subframes: 8, shutterAngle: 180 };
 const OUT = { width: 640, height: 360, fps: 30 };
+
+const BOT = 'a'.repeat(64);
 
 let app: ElectronApplication;
 let page: Page;
@@ -22,6 +25,7 @@ test.beforeAll(async () => {
   page = await app.firstWindow();
   await page.waitForFunction(() => window.harnessReady === true);
   rt = await probeRenderTargets(app, page);
+  await call('setFakeModels', { [BOT]: JSON.stringify(robotModel()) });
 });
 
 test.afterAll(async () => {
@@ -94,4 +98,44 @@ test('T-ANIM-108 反光面里有碎块和特效的倒影', async () => {
   expect(await reflected({ id: 'cube', type: 'block', block: 'test:brick', size: 220, shatter: { at: 0.2, gravity: 0, lift: 0 }, props: {} }), '碎块').toBeGreaterThan(20);
   expect(await reflected({ id: 'smoke', type: 'fx', kind: 'smoke', speed: 0, gravity: 0, radius: 60, size: 120, prewarm: true, props: {} }), '烟').toBeGreaterThan(20);
   expect(await reflected({ id: 'beam', type: 'fx', kind: 'beam', size: 80, reach: 200, props: { x: -100, rotZ: -90 } }), '光束').toBeGreaterThan(10);
+  expect(await reflected({ id: 'bot', type: 'model', model: BOT, size: 140, shatter: { at: 0.2, gravity: 0, lift: 0 }, props: { y: -110 } }), '模型').toBeGreaterThan(20);
+});
+
+const bot = (shatter: object | null, where: object) => [
+  { id: 'bot', name: 'bot', type: 'model', model: BOT, size: 260, animation: 'walk', ...where, ...(shatter && { shatter }), props: { y: -220, rotY: 25 } },
+  { id: 'arm', name: 'arm', type: 'bone', bone: 'armR', parent: 'bot', props: { rotZ: { keys: [{ t: 0, v: 0 }, { t: 0.4, v: 160 }] } } },
+];
+const floor = { id: 'floor', name: 'floor', type: 'block', block: 'test:brick', size: 1600, ...inScene, props: { y: -1020 } };
+const drawn = { ...scene, look: { lines: {} } };
+
+for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带影子和描边', [drawn, ...lights, floor], inScene]] as const) {
+  test(`T-ANIM-108 模型在${where}碎裂：那一刻和没碎的一样（姿势、受光），乱序逐字节一致，预览与导出一致`, async () => {
+    test.skip(!rt.stable, rt.summary);
+    const code = await call('animCode', [...base, ...bot({ at: 0.2, ground: -220 }, parent)], extra);
+    const r = await call('compFrames', code, '', OUT, N8, [3, 24, 12, 3, 12, 24], []);
+    expect(r.phase, r.message).toBe('ok');
+    const h = r.frames.map((x) => x.hash);
+    expect(new Set(h).size).toBe(3);
+    expect([h[3], h[4], h[5]]).toEqual([h[0], h[2], h[1]]);
+    for (const p of await call('compPreviewVsExport', code, '', OUT, [12])) expect(Math.max(p.alpha, p.premul)).toBeLessThanOrEqual(1);
+    const [before, moment, after] = await call('compCompareCode', code, await call('animCode', [...base, ...bot(null, parent)], extra), OUT, N1, [3, 6, 12]);
+    expect(before!.differing, '碎开以前').toBe(0);
+    expect(moment!.differing, '碎开那一刻').toBeLessThan(200);
+    expect(after!.differing, '碎开以后').toBeGreaterThan(5000);
+  });
+}
+
+test('T-ANIM-108 高质量渲染里模型的碎块照常：碎开那一刻和没碎的一样，之后散开', async () => {
+  test.setTimeout(120_000);
+  test.skip(!rt.stable, rt.summary);
+  const points = Array.from({ length: 80 }, (_, i): [number, number] => [265 + (i % 10) * 12, 95 + Math.floor(i / 10) * 18]);
+  const traced = async (shatter: object | null, index: number) => {
+    const [f] = await call('tracedFrames', await call('animCode', [scene, ...lights, floor, ...bot(shatter, inScene)], extra), '', OUT, [index], 16, points);
+    expect(f!.reason, f!.message).toBeNull();
+    return f!.traced;
+  };
+  const far = (a: number[][], b: number[][]) => a.filter((p, i) => Math.max(...p.map((v, k) => Math.abs(v - b[i]![k]!))) > 40).length;
+  const [whole, moment, later] = [await traced(null, 6), await traced({ at: 0.2 }, 6), await traced({ at: 0.2 }, 15)];
+  expect(far(moment, whole)).toBeLessThan(5);
+  expect(far(later, whole)).toBeGreaterThan(20);
 });
