@@ -119,6 +119,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
   if (saving) return pending(owner);
   if (animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
   let ids: string[] | undefined;
+  let notes: string[] | undefined;
   if (action.name === 'set_canvas') {
     const { width, height, fps } = action.args;
     project.setOutput({ width, height, fps });
@@ -145,12 +146,13 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
       if (!edited.ok) return rejected(edited.issues);
       next = edited.doc;
       ids = edited.ids;
+      notes = edited.notes;
     }
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
     if (error) return rejected(fieldIssues(error));
   }
-  return { revision: useProjectStore.getState().revision, ...(ids && { ids }) };
+  return { revision: useProjectStore.getState().revision, ...(ids && { ids }), ...(notes && { notes }) };
 }
 
 /**

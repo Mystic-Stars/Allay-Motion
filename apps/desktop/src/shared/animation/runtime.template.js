@@ -873,7 +873,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim, pivot };
   }
   const pivotM = new THREE.Matrix4();
   const goalAt = new THREE.Vector3();
@@ -2211,6 +2211,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       content: built.content || [],
       addBone: built.addBone,
       aim: built.aim,
+      pivot: built.pivot,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       pinned: false,
       flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
@@ -2308,6 +2309,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   if (target) target.anchored = true;
   for (const o of owned) if (o.target) o.target.anchored = true;
   // 手脚的目标：看不见时位置也要算
+  // 编辑器量骨骼末端用（packages/engine/src/rig.ts）：模型图层里的坐标 → 它父级的坐标
+  for (const l of layers) if (l.pivot) l.pivot.userData.local = () => {
+    const m = new THREE.Matrix4().multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit));
+    return l.parent >= 0 ? m.premultiply(layers[l.parent].world.clone().invert()) : m;
+  };
   const reachers = layers.filter((l) => l.aim);
   for (const l of layers) {
     if (!l.def.ik) continue;

@@ -9,6 +9,7 @@ import { compositionOf } from '../../../shared/animation/limbs';
 import { LIMB_NAMES, LIMBS, type Limb } from '../../../shared/animation/roles';
 import type { Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
+import { boneTip } from './BoneOverlay';
 import { useEditDoc } from './composition';
 import { Row } from './InspectorFields';
 
@@ -33,16 +34,19 @@ function AimFields({ layer, limb, aim, lead, children }: AimProps) {
     const box = compositionOf(doc, own ?? layer.id);
     return layerTree(doc).filter(({ layer: l }) => l.id !== own && l.type !== 'adjust' && l.type !== 'bone' && compositionOf(doc, l.id) === box);
   }, [doc, own, layer.id]);
-  const set = (patch: Record<string, unknown>) => trigger('animSetLimb', { layer: layer.id, ...(limb && { limb }), ...patch });
+  const set = async (patch: Record<string, unknown>) => {
+    const point = layer.type === 'bone' && patch.on !== false ? await boneTip(layer.parent!, layer.bone) : null;
+    trigger('animSetLimb', { layer: layer.id, ...(limb && { limb }), ...(point && { point }), ...patch });
+  };
   const nameOf = (id: string) => (id === POINT ? t('anim.limbs.point') : (targets.find((x) => x.layer.id === id)?.layer.name ?? id));
   return (
     <>
       <Row label={t('anim.limbs.on')} lead={lead}>
-        <BooleanField value={!!aim} label={t('anim.limbs.on')} testId="anim-limb-on" onChange={(on) => set({ on })} />
+        <BooleanField value={!!aim} label={t('anim.limbs.on')} testId="anim-limb-on" onChange={(on) => void set({ on })} />
       </Row>
       {aim && <>
         <Row label={t('anim.limbs.target')} lead={lead}>
-          <Select value={aim.target ?? POINT} onValueChange={(v) => (v === NEW ? set({ create: true }) : typeof v === 'string' && set({ target: v === POINT ? null : v }))}>
+          <Select value={aim.target ?? POINT} onValueChange={(v) => void (v === NEW ? set({ create: true }) : typeof v === 'string' && set({ target: v === POINT ? null : v }))}>
             <SelectTrigger className="w-full" aria-label={t('anim.limbs.target')} data-testid="anim-limb-target">
               <SelectValue>{(v: unknown) => <span className="truncate">{nameOf(String(v))}</span>}</SelectValue>
             </SelectTrigger>

@@ -230,6 +230,10 @@ describe('T-DEV-4 读写当前动画', () => {
     ] as const) expect(await edit([operation])).toMatchObject({ error: 'invalid', issues: [{ path: `operations.0.${path}` }] });
     undo();
     expect(doc().layers).toEqual([]);
+    // 骨骼的末端在哪里这边不知道：目标点放在模型图层的位置，返回里说明；换到一个图层时不用说
+    const bone = await edit([{ op: 'add', layer: { type: 'model', id: 'm' } }, { op: 'add', layer: { type: 'bone', id: 'b', parent: 'm', bone: 'arm' } }, { op: 'setIk', id: 'b' }]);
+    expect(bone).toMatchObject({ ids: ['m', 'b'], notes: [expect.stringContaining('goalX')] });
+    expect(await edit([{ op: 'add', layer: { type: 'null', id: 'n' } }, { op: 'setIk', id: 'b', target: 'n' }])).not.toHaveProperty('notes');
   });
 
   it('整份写入、改顶层字段、改画布；类型和图层不能从顶层改', async () => {
