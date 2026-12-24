@@ -137,6 +137,125 @@ test('T-MDL-63 右键模型给骨骼加动作：骨骼是模型下面的一行�
   expect(await hash(page)).toBe(still);
 });
 
+test('T-MDL-68 在画面上摆姿势：双击模型、点关节、拖转环和箭头；第一次拖动连同骨骼图层是一步撤销，录制时落关键帧', async () => {
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew', { name: 'Pose', blank: true });
+  const saved = await page.evaluate(async (text) => window.allay.models!.save('robot', new TextEncoder().encode(text)), JSON.stringify(robotModel()));
+  if (!('ok' in saved) || !saved.ok) throw new Error(JSON.stringify(saved));
+  const bot = (await dispatch(page, 'animAddModel', { model: saved.model.id, name: 'robot' })) as string;
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await ready(page);
+  const bones = async () => (await layers(page)).filter((l) => l.type === 'bone') as unknown as { id: string; bone: string; props: Record<string, unknown> }[];
+  const joint = (name: string) => page.locator(`[data-testid="anim-stage-bone"][data-bone="${name}"]`);
+
+  await dispatch(page, 'animPoseModel', { layer: bot });
+  await expect(page.getByTestId('anim-stage-bone')).toHaveCount(6);
+  await joint('armR').click();
+  await expect(joint('armR')).toHaveAttribute('data-selected', 'true');
+  expect(await bones()).toHaveLength(0);
+  if (process.env.ALLAY_MODEL_SHOT) await archiveShot(page, process.env.ALLAY_MODEL_SHOT.replace('.png', '-pose.png'));
+
+  // 正面看，rotZ 的环是正圆：从正下方拖到正右方，是逆时针 90 度
+  const drag = async (from: [number, number], to: [number, number], shift = false) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    if (shift) await page.keyboard.down('Shift');
+    const mid = [(from[0] + to[0]) / 2 + 8, (from[1] + to[1]) / 2 + 8] as const;
+    await page.mouse.move(...mid, { steps: 4 });
+    await page.mouse.move(...to, { steps: 4 });
+    await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+    await ready(page);
+  };
+  const centre = async (name: string): Promise<[number, number]> => {
+    const b = (await joint(name).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  const [x, y] = await centre('armR');
+  const r = 62;
+  await drag([x + r * Math.SQRT1_2, y + r * Math.SQRT1_2], [x + r * Math.SQRT1_2, y - r * Math.SQRT1_2], true);
+  const [made] = await bones();
+  expect(made).toMatchObject({ bone: 'armR' });
+  expect(Math.abs(made!.props.rotZ as number)).toBe(90);
+  await expect(joint('armR')).toHaveAttribute('data-selected', 'true');
+  // 一步撤销：骨骼图层也没了；重做回来
+  await dispatch(page, 'undo');
+  expect(await bones()).toHaveLength(0);
+  await dispatch(page, 'redo');
+  await ready(page);
+
+  // 已经有关键帧的照常落关键帧；往上的箭头只改 y
+  await joint('head').click();
+  await page.waitForTimeout(100);
+  const tip = (await page.getByTestId('anim-bone-y').boundingBox())!;
+  const at: [number, number] = [tip.x + tip.width / 2, tip.y + tip.height / 2];
+  await drag(at, [at[0], at[1] - 40]);
+  const head = (await bones()).find((b) => b.bone === 'head')!;
+  expect(head.props.y as number).toBeGreaterThan(0);
+  expect(Object.keys(head.props)).toEqual(['y']);
+  await page.getByTestId('anim-key-toggle-y').click();
+  await page.evaluate(() => window.__allayTest!.setTime(2));
+  await ready(page);
+  const again = (await page.getByTestId('anim-bone-y').boundingBox())!;
+  await drag([again.x + again.width / 2, again.y + again.height / 2], [again.x + again.width / 2, again.y + 60]);
+  expect(((await bones()).find((b) => b.bone === 'head')!.props.y as { keys: { t: number }[] }).keys.map((k) => k.t)).toEqual([1, 2]);
+
+  // 点身体选那块骨骼；点空白处退出
+  const [lx, ly] = await centre('legL');
+  await page.mouse.click(lx, ly + 25);
+  await expect(joint('legL')).toHaveAttribute('data-selected', 'true');
+  const stage = (await page.getByTestId('anim-stage-overlay').boundingBox())!;
+  await page.mouse.click(stage.x + 12, stage.y + 12);
+  await expect(page.getByTestId('anim-stage-bones')).toHaveCount(0);
+});
+
+test('T-MDL-69 拼的模型加骨骼：给方块加骨骼、改名、挪轴心、设父级；改名后做好的骨骼图层跟着改', async () => {
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew', { name: 'Rig', blank: true });
+  await dispatch(page, 'animNewModel');
+  const panel = page.getByTestId('skin-paint-panel');
+  await expect(panel).toBeVisible();
+  const type = async (testId: string, value: string) => {
+    const field = page.getByTestId(testId);
+    const box = (await field.evaluate((e) => e.tagName)) === 'INPUT' ? field : field.getByRole('textbox');
+    await box.fill(value);
+    await box.press('Enter');
+  };
+  await page.getByTestId('model-bone-add').click();
+  await type('model-bone-name', 'base');
+  await page.getByTestId('model-box-copy').click();
+  await page.getByTestId('model-bone-add').click();
+  await type('model-bone-name', 'arm');
+  await type('model-bone-pivot-y', '8');
+  if (process.env.ALLAY_MODEL_SHOT) await archiveShot(page, process.env.ALLAY_MODEL_SHOT.replace('.png', '-rig.png'));
+  await page.getByTestId('skin-paint-done').click();
+  await expect(panel).toHaveCount(0);
+  await ready(page);
+  const model = async () => (await layers(page)).find((l) => l.type === 'model')!;
+  const file = async () => {
+    const id = (await model()).model!;
+    return JSON.parse(await page.evaluate(async (m) => new TextDecoder().decode((await window.allay.models!.read(m))!), id)) as { outliner: { name: string; children: unknown[] }[] };
+  };
+  const [base] = (await file()).outliner;
+  expect(base).toMatchObject({ name: 'base', children: [expect.any(String), { name: 'arm', origin: [0, 8, 0] }] });
+
+  const id = (await model()).id;
+  await dispatch(page, 'animAddBone', { layer: id, bone: 'arm' });
+  await page.locator(`[data-testid="anim-layer"][data-layer="${id}"]`).click({ button: 'right' });
+  await page.getByTestId('anim-menu-edit-model').click();
+  await expect(panel).toBeVisible();
+  await page.getByTestId('model-bone-pick').click();
+  await page.getByText('arm', { exact: true }).last().click();
+  await type('model-bone-name', 'lid');
+  await page.getByTestId('skin-paint-done').click();
+  await expect(panel).toHaveCount(0);
+  expect((await layers(page)).find((l) => l.type === 'bone')).toMatchObject({ bone: 'lid', parent: id });
+});
+
 test('T-MDL-53 画到一半取消、改去画别的、关窗口都先问；没画过不问；编辑时收起素材卡片', async () => {
   launched = await launchApp(dir, { ALLAY_E2E_CLOSE_GUARD: '1' });
   const { page, app } = launched;

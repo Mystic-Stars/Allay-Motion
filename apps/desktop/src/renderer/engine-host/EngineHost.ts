@@ -10,6 +10,9 @@ import {
   PaintHitsSchema,
   type PaintHits,
   type PaintPick,
+  type Rig,
+  type RigRequest,
+  RigSchema,
   PaintSourceSchema,
   type PaintAt,
   type PaintSource,
@@ -222,6 +225,11 @@ export class EngineHost {
   /** 画面上的点落在贴图的哪些像素上 */
   async pickPaint(pick: PaintPick): Promise<PaintHits> {
     return PaintHitsSchema.parse(await this.call('pickPaint', this.limit('previewFrame'), () => this.api.pickPaint(pick)));
+  }
+
+  /** 模型图层的骨骼在画面上的位置（docs/model-editor.md“骨骼动作”） */
+  async rig(request: RigRequest): Promise<Rig> {
+    return RigSchema.parse(await this.call('rig', this.limit('previewFrame'), () => this.api.rig(request)));
   }
 
   /** 模板标出的内容各有多大 */
