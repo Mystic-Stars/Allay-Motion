@@ -224,6 +224,8 @@ export interface EditorHost {
 - 场景外的图层、雾、景深和浮尘不画，免得挡住。场景自己的淡入淡出照样起作用。
 - 只影响这几张画面：在取帧的 Worker 里换一份临时文档，工程、修订号、撤销历史和应用里的预览都不变（T-ANIM-113、T-DEV-4、T-MCP）。
 
+`render_frames` 画到一半遇到显卡中断或 Worker 崩溃时，自动换新的 Worker 重画一次；还不行才报错，`issues` 写原因。应用一直没有答复时报 `timeout`。高质量渲染不自动重画。
+
 `render_frames` 的 `quality` 缺省是 `realtime`；`high` 走应用里现成的高质量渲染（`docs/path-tracing.md`），可以和 `view`、`motionBlur`、`background` 一起用：
 
 - 一次最多 2 个时刻，最长边不超过 1024，每像素合计 64 个采样（和高质量视频一样），不能由客户端加大。

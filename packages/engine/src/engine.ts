@@ -406,7 +406,7 @@ export class Engine implements EngineApi {
     const params = cleanParams(parsed.manifest, parsed.params, locale);
     this.loaded = { module, moduleUrl, code: parsed.code, manifest: parsed.manifest, locale, output: parsed.output, stage, params, cachePreview: parsed.cachePreview === true, shader: parsed.shader };
     if (this.mode !== 'preview') this.pipeline!.setSize(parsed.output.width, parsed.output.height);
-    const result = await this.setup();
+    const result = await this.setup().catch((error: unknown) => { throw this.lost(undefined, error) ?? error; });
     this.shaderApplied(revision);
     return result;
   }
@@ -777,15 +777,22 @@ export class Engine implements EngineApi {
     }
   }
 
+  /** 显卡上下文没了：这时别的报错都是它引起的 */
+  private lost(t?: number, cause?: unknown): TemplateError | null {
+    return this.renderer!.getContext().isContextLost() ? renderFailure('device-lost', 'the graphics card stopped rendering', t, cause) : null;
+  }
+
   private async pixels(options: ReturnType<Engine['passOptions']>, mode: 'opaque' | 'straight', background: readonly [number, number, number]): Promise<Uint8Array<ArrayBuffer>> {
     const pipeline = this.pipeline!;
     const gl = this.renderer!.getContext();
     // 以前留下的错误不算在这一帧头上
     drainErrors(gl);
-    const pixels = await this.exclusive(() => this.whenReady(this.requireActive(), () => (pipeline.world.remoted ? pipeline.renderToPixelsAsync(options, mode, background) : pipeline.renderToPixels(options, mode, background))));
-    // 显存不够时 WebGL 不抛错，只是少画东西
     const t = options.times[0];
-    if (gl.isContextLost()) throw renderFailure('device-lost', 'the graphics card stopped rendering', t);
+    const pixels = await this.exclusive(() => this.whenReady(this.requireActive(), () => (pipeline.world.remoted ? pipeline.renderToPixelsAsync(options, mode, background) : pipeline.renderToPixels(options, mode, background))))
+      .catch((error: unknown) => { throw this.lost(t, error) ?? error; });
+    // 显存不够、上下文没了时 WebGL 不抛错，只是少画东西
+    const lost = this.lost(t);
+    if (lost) throw lost;
     if (drainErrors(gl)) throw renderFailure('out-of-memory', 'the graphics card ran out of memory', t);
     return pixels;
   }
