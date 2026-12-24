@@ -65,7 +65,7 @@ import { RepeatSection } from './RepeatSection';
 import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
-import { CompositionFields } from './CompositionFields';
+import { CompositionFields, PinnedField } from './CompositionFields';
 import { MaskSection } from './MaskSection';
 import { LinkFields } from './LinkFields';
 import { BlockStateRow, LightFields, StructureFields } from './SceneFields';
@@ -466,6 +466,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       {layer.type !== 'bone' && <Row label={t('anim.props.parent')}>
         <ParentSelect doc={doc} layer={layer} />
       </Row>}
+      <PinnedField doc={doc} layer={layer} />
       <CompositionFields doc={doc} layer={layer} />
       <Row label={t('anim.props.visible')}>
         <div className="grid grid-cols-2 gap-[5px]">

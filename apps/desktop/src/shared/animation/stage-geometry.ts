@@ -9,6 +9,7 @@ import { ROLES } from './roles';
 // （中日韩文字 9 个字体像素宽，其余 6 个，高 9 个）。结构按量出的盒子的八个角投影。这些都写进 10.9。
 import { basis, cameraPlane, type Basis, type Projection } from './camera-plane';
 import { cameraViewAt, type CameraView } from './camera-math';
+import { pinnedLayers } from './scene3d';
 import { linkedFrame } from './property-links';
 import { childTime } from './composition-time';
 import type { EaseEval } from './edit';
@@ -269,31 +270,38 @@ export function layerFrames(source: ResolvedDoc, outer: number, ease: EaseEval, 
   const frames = out as LayerFrame[];
   const camera = doc.camera;
   let project: Project = projector(null, cameraDistance(doc, stageHeight));
+  const pinned = pinnedLayers(doc);
+  let still: CameraView | null = null;
   if (camera.type === 'perspective' && camera.motion) {
     const motion = camera.motion;
     const target = planes[byId.get(motion.target ?? '') ?? -1]?.origin;
     const view = cameraViewAt({ ...camera, motion }, outer, stageHeight, target?.x ?? 0, target?.y ?? 0, target?.z ?? 0, {});
     project = projector(view, null);
+    // 固定在画面上的按不动的镜头投影（位置、视角都是镜头轨起作用之前的）
+    const D = cameraDistance(doc, stageHeight)!;
+    still = { ...view, x: 0, y: 0, z: D, pitch: 0, yaw: 0, roll: 0, focal: D };
     for (const f of frames) {
+      const lens = pinned.has(f.id) ? still : view;
       const plane = planes[f.index]!;
       const layer = doc.layers[f.index]!;
       // 方块有厚度，用计入自身旋转后的包围框作近似。
       const bounds = layer.type === 'block' || layer.type === 'entity' || layer.type === 'player' ? basis(parents[f.index], { x: f.offset.x + f.onPath.x, y: f.offset.y + f.onPath.y, z: 0 }, 0, 0,
         Math.atan2(f.world.b, f.world.a) - Math.atan2(f.parent.b, f.parent.a), Math.hypot(f.world.a, f.world.b) / (Math.hypot(f.parent.a, f.parent.b) || 1)) : plane;
-      f.plane = cameraPlane(view, bounds);
-      f.movement = cameraPlane(view, parents[f.index]!);
+      f.plane = cameraPlane(lens, bounds);
+      f.movement = cameraPlane(lens, parents[f.index]!);
       f.origin = plane.origin;
       f.z = plane.origin.z;
       f.visible &&= f.plane.visible;
-      f.k = view.focal / Math.max(view.near, f.plane.depth);
+      f.k = lens.focal / Math.max(lens.near, f.plane.depth);
       const origin = f.plane.project(0, 0), x = f.plane.project(1, 0), y = f.plane.project(0, 1);
       f.screen = { a: x.x - origin.x, b: x.y - origin.y, c: y.x - origin.x, d: y.y - origin.y, e: origin.x, f: origin.y };
     }
   }
   if (boxed) {
+    const fixed = still && projector(still, null);
     for (const f of frames) {
       const b = box(doc.layers[f.index]!);
-      if (b) f.outline = boxOutline(planes[f.index]!, b.min, b.max, project) ?? undefined;
+      if (b) f.outline = boxOutline(planes[f.index]!, b.min, b.max, fixed && pinned.has(f.id) ? fixed : project) ?? undefined;
     }
   }
   return frames;
