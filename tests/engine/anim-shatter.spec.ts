@@ -49,8 +49,7 @@ const all = (at: number | null, where: object) => {
   return [
     { id: 'cube', name: 'cube', type: 'block', block: 'test:brick', size: 260, ...where, ...broken, props: { x: -550, rotY: 30 } },
     { id: 'gem', name: 'gem', type: 'item', item: 'minecraft:diamond', size: 260, ...where, ...broken, props: { x: -150 } },
-    // 三维场景里不能放文字
-    ...('parent' in where ? [] : [{ id: 'word', name: 'word', type: 'text', text: 'AB', size: 24, ...broken, props: { x: 200 } }]),
+    { id: 'word', name: 'word', type: 'text', text: 'AB', size: 24, ...where, ...broken, props: { x: 200 } },
     { id: 'row', name: 'row', type: 'structure', structure: 'minecraft:test/row', size: 90, ...where, ...broken, props: { x: 600, rotY: 20 } },
   ];
 };
@@ -78,6 +77,39 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里', 
     expect(moment!.differing / moment!.nonEmpty, '碎开那一刻').toBeLessThan(0.02);
   });
 }
+
+test('T-ANIM-114 场景里的立体字碎开：碎块有厚度、受光、投影子', async () => {
+  test.skip(!rt.stable, rt.summary);
+  await call('setFakeVanillaFont', true);
+  try {
+    const grid = Array.from({ length: 160 * 90 }, (_, i): [number, number] => [(i % 160) * 4 + 2, Math.floor(i / 160) * 4 + 2]);
+    const wall = { id: 'wall', name: 'wall', type: 'block', block: 'test:brick', size: 1400, ...inScene, props: { z: -900 } };
+    const shot = async (layers: object[]) => {
+      const r = await call('compFrames', await call('animCode', [scene, ...layers], extra), '', OUT, N1, [15], grid);
+      expect(r.phase, r.message).toBe('ok');
+      expect(r.warnings).toEqual([]);
+      return r.frames[0]!.pixels;
+    };
+    // 不往外飞、不转、不掉：碎了还在原地，侧着看才分得出厚薄
+    const word = (depth: number, props: object = {}, shatter: object = {}) => ({ id: 'word', name: 'word', type: 'text', text: 'ABCD', size: 40, depth, ...inScene, shatter: { at: 0.1, speed: 0, lift: 0, gravity: 0, spin: 0, ...shatter }, props: { z: 200, ...props } });
+    const inked = (px: number[][]) => px.filter((p) => p[3]! > 128).length;
+    const [flat, thick] = [await shot([...lights, word(0, { rotY: 60 })]), await shot([...lights, word(6, { rotY: 60 })])];
+    expect(inked(flat)).toBeGreaterThan(100);
+    expect(inked(thick), '厚度').toBeGreaterThan(inked(flat) * 1.15);
+    // 炸开的样子：和没碎时不同，灯暗了跟着暗
+    const flying = (sun: number) => shot([{ id: 'sun', name: 'sun', type: 'light', kind: 'directional', ...inScene, props: { rotX: 90, intensity: sun } }, word(4, {}, { speed: 500, spin: 360 })]);
+    const [bright, dim] = [await flying(1), await flying(0.2)];
+    const total = (px: number[][]) => px.reduce((a, p) => a + (p[3]! > 128 ? p[1]! : 0), 0);
+    expect(inked(bright)).toBeGreaterThan(100);
+    expect(total(bright), '受光').toBeGreaterThan(total(dim) * 1.5);
+    // 影子落在后面的墙上，字没盖住的地方变暗
+    const alone = await shot([...lights, word(4, {}, { speed: 300 })]);
+    const [bare, shaded] = [await shot([...lights, wall]), await shot([...lights, wall, word(4, {}, { speed: 300 })])];
+    expect(bare.filter((p, i) => alone[i]![3] === 0 && p[1]! - shaded[i]![1]! > 8).length, '影子').toBeGreaterThan(20);
+  } finally {
+    await call('setFakeVanillaFont', false);
+  }
+});
 
 test('T-ANIM-108 反光面里有碎块和特效的倒影', async () => {
   test.skip(!rt.stable, rt.summary);

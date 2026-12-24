@@ -1662,6 +1662,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { parts, thin: Math.min(...size) < longest * 0.2, thinAxis: size.indexOf(Math.min(...size)), pieces: bounds.map((b) => ({ center: b.getCenter(new THREE.Vector3()), half: b.getSize(new THREE.Vector3()).multiplyScalar(0.5) })), center: box.getCenter(new THREE.Vector3()), radius: Math.hypot(...size) / 2 };
   }
 
+  /** 场景里的立体字：受光、投影子，和物品一样按深度前后遮挡。逐字时 char 是那一个字 */
+  function solidText(def, char) {
+    return ctx.text.create({ ...textOptions(def, char === undefined ? def.text : char), shadow: false, depth: def.depth === undefined ? 1 : def.depth, ...(char === undefined ? { align: def.align } : {}) });
+  }
+
   /** 方块、物品、文字：碎开以前照常画，碎开以后换成碎块 */
   async function shatterDraw(def, index, destination, stage, tracks) {
     const sh = def.shatter;
@@ -1670,7 +1675,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     holder.matrixAutoUpdate = false;
     let present = null;
     let setOpacity = null;
-    if (def.type === 'text') {
+    if (def.type === 'text' && stage) {
+      holder.add(solidText(def).object);
+      present = presenter(def, null, stage, tracks, holder);
+    } else if (def.type === 'text') {
       const text = ctx.text.create({ ...textOptions(def, def.text), align: def.align });
       blendObject(text.object, def.blend);
       holder.add(text.object);
@@ -1907,9 +1915,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       let setOpacity;
       let setDraw = () => undefined;
       let maskBox = null;
-      if (def.type === 'item' && stage) {
-        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }));
-        holder.add(obj);
+      if (def.type === 'text' && stage) {
+        const char = copies[i].char;
+        holder.add(solidText(def, char).object);
+        if (char !== undefined) content.push({ object: holder, offset: copies[i].offset });
+        else if (i === 0) content.push({ object: holder });
+      } else if (def.type === 'item' && stage) holder.add(paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit })));
+      if ((def.type === 'item' || def.type === 'text') && stage) {
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
         destination.add(holder);

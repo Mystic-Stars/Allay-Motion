@@ -7,6 +7,7 @@
 import type { TextBitmap, TextObject, TextOptions } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { makeDataTexture, type Warn } from './resources';
+import { readTextDepth, solidTextObject } from './solid-text';
 import { strokeRgba } from './stroke-text';
 import { outlineOffsets, parseRgb, readTextOptions, textRuns, type ResolvedStyle, type Run } from './text';
 
@@ -216,7 +217,10 @@ function paintVector(opts: TextOptions, css: string, style: ResolvedStyle, kOf: 
 export function createVectorText(opts: TextOptions, css: string /* CSS 的 font-family 值 */, style: ResolvedStyle, env: VectorTextEnv, warn: Warn, owned: THREE.Texture[]): TextObject {
   // 粗描边（outlineWidth）：只画正文，再按输出像素加一圈连续的描边（stroke-text.ts）
   const thick = !!(style.outline && style.outlineWidth);
-  const p = paintVector(opts, css, style, (size) => Math.max(0.25, size * (Number.isFinite(env.pixelScale) && env.pixelScale > 0 ? env.pixelScale : 1)), warn, thick);
+  // 立体字的边是像素的边，镜头又可能凑近看：画细一倍。落影由灯投，不画
+  const depth = readTextDepth(opts.depth);
+  const fine = depth === null ? 1 : 2;
+  const p = paintVector(opts, css, depth === null ? style : { ...style, shadow: false }, (size) => Math.max(0.25, size * fine * (Number.isFinite(env.pixelScale) && env.pixelScale > 0 ? env.pixelScale : 1)), warn, thick);
   if (!p) return emptyText();
   const { width, height, k, size, align } = p;
   const stroked = thick ? strokeRgba({ data: p.data, W: p.W, H: p.H }, parseRgb(style.outline!), style.outlineWidth! * k) : null;
@@ -224,17 +228,18 @@ export function createVectorText(opts: TextOptions, css: string /* CSS 的 font-
   const H = stroked ? stroked.H : p.H;
   // 描边伸出的部分按字体像素并进 pad
   const pad = p.pad + (stroked ? (stroked.W - p.W) / 2 / k : 0);
-  const tex = makeDataTexture(W, H, stroked ? stroked.data : p.data);
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  owned.push(tex);
-
   const w = width * size;
   const h = height * size;
   const gw = (W / k) * size;
   const gh = (H / k) * size;
   const x0 = align === 'left' ? 0 : align === 'center' ? -w / 2 : -w;
+  const pixels = stroked ? stroked.data : p.data;
+  if (depth !== null) return solidTextObject(pixels, W, H, [{ x0: 0, y0: 0, x1: W, y1: H, at: (x, y) => [x0 + (x / k - pad) * size, h / 2 - (y / k - pad) * size] }], depth * size, w, h, owned, true);
+  const tex = makeDataTexture(W, H, pixels);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  owned.push(tex);
   const geometry = new THREE.PlaneGeometry(gw, gh);
   // 贴图左上角在内容框左上角再往外 pad
   geometry.translate(x0 - pad * size + gw / 2, h / 2 + pad * size - gh / 2, 0);
