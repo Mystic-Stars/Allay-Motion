@@ -203,6 +203,10 @@ export interface EditorHost {
 | `set_canvas` | 改画布 | 宽、高、帧率 |
 | `create_model` | 用方块拼一个小模型，加成图层 | 最多 256 个方块，整面一种颜色或逐像素画，颜色可以带透明度。坐标和画面一致：右、上、朝观众。模型存进本机的模型库，加图层是一步撤销。没存成的、被换下来的旧版本，动画和撤销记录里都没有了就删掉；存进过文件或模板的不删 |
 | `update_model` | 换掉一个模型图层的方块 | 要给整份方块；图层的位置、大小、关键帧不变 |
+| `create_structure` | 用游戏里的方块搭一个结构 | 存进本机的结构库，返回能写进结构图层的编号，动画不动。按步骤写：`place` 放几格，`fill` 填长方体、椭球、圆柱、圆锥（可只要外壳），`rows` 一层层写字符，`copy` 复制一段（可重复、镜像、转向），`replace` 换方块。每边最多 256 格，共 200 万格、256 种方块状态 |
+| `update_structure` | 在自己写的结构上接着做几步 | 存成新的一份，动画里用到旧编号的图层一起换过去，一步撤销。带修订号。大的结构分几次写也用它 |
+| `get_structure` | 读回自己写的结构 | 写法和 `rows` 一样，另有每种方块的数量。可只读一块，一次最多 20 万格 |
+| `list_structures` | 列出结构 | 只有客户端写的和当前动画用到的：编号、名字、尺寸、方块数。`editable` 是能读能改的 |
 | `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、游戏里的结构、缓动。按编号和中英文名搜索，每页最多 200 条 |
 | `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊 |
 | `seek_preview` | 定位应用内的预览 | 只返回秒数 |
@@ -235,18 +239,18 @@ export interface EditorHost {
 
 ### 编辑器里有、这里还没有的
 
-- 新增本机图片、导入字体、导入音效、皮肤、视频，以及导入的和自己搭的结构：只能由用户在应用里选，客户端只看得到占位，可以沿用已有的。
+- 新增本机图片、导入字体、导入音效、皮肤、视频，以及用户导入的和自己搭的结构：只能由用户在应用里选，客户端只看得到占位，可以沿用已有的。
 - 转为模板、封面导出、光影设置、导出预设和画质：仍在应用里操作。
 - 听声音：能加音效、调时间和音量，不能试听。
 
 ### 接口与授权边界
 
 - `packages/optional/mcp/src/service.json` 提供双语说明，主进程按目录发现 `service.ts`，确认后才加载。只允许主窗口主框架通过 `host.services()` 和 `host.serviceAction(id, action)` 获取状态或请求启停、断开、复制配置和授权。令牌不传给渲染进程。删除 `packages/optional/mcp`，刷新工作区锁文件后重新构建即可移除该功能。
-- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers`、`create_model`、`update_model` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录 512 KiB，格式说明 1 MiB，文档 5 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
+- 支持有状态 MCP `2025-11-25` 的上述子集和 `ping`。每行一条 UTF-8 JSON-RPC 2.0 消息。客户端发来的消息最多 64 KiB，只有 `set_animation`、`update_animation`、`edit_layers`、`create_model`、`update_model`、`create_structure`、`update_structure` 在握手完成后放宽到 960 KiB。返回的结果按工具限长：缺省 64 KiB，素材目录和结构列表 512 KiB，格式说明和结构内容 1 MiB，文档 5 MiB，画面 18 MiB（单张不超过 2 MiB，PNG 超过时改用 WebP）。
 - 动画操作经 H11 命令 `local.animation` 在界面端执行，入参和结果在 MCP 模块、主进程、界面三处各自校验。没有执行代码、联网、读写任意路径的工具。动画文档里没有放代码的字段，出现多余字段一律拒绝。
 - 本机引用不外传：文档交给客户端之前，本机图片（`file:`、`asset:`）、导入的字体和音效、皮肤和视频库、用户的结构的编号都换成 `local:image-1` 这样的占位，写回时还原。哪些字段是引用从 schema 里看：能写任意文字的字段（图层名、文字内容、标记名等）原样进出，写着占位的样子也不会被换。编造的占位和直接写入的本机引用会被拒绝。
 - 保存：写进文件的是开始保存时的那一份。选位置、写盘期间工程又被改过或换掉时，不清“已修改”、不换文件句柄（界面上的保存也一样）。客户端的保存没结束时，它的其他写入和新建返回 `waiting`。对话框开着时收回授权，选完位置也不写；已经开始写盘的那一次写完，文件是整份替换，不会留半个。
-- 只读工具带 `readOnlyHint`；改动画、改模型、新建、保存的八个工具带 `destructiveHint`，客户端可据此先问用户。
+- 只读工具带 `readOnlyHint`；改动画、改模型、改结构、新建、保存的十个工具带 `destructiveHint`，客户端可据此先问用户。
 - 取帧在独立的杂务 Worker 里走 `openStill`，和预览、导出是同一份引擎代码，带上工程的光影。
 - 客户端使用独立 Node 启动 `out/main/bridges/mcp.cjs`（安装后在 `app.asar.unpacked` 内）。桥从环境变量 `LOCAL_MCP_PORT`、`LOCAL_MCP_TOKEN` 读取本次配置，地址写死为 `127.0.0.1`，不接受其他地址。应用只绑定 `127.0.0.1` 上由系统分配的随机端口（不用 `localhost`、`0.0.0.0` 或 IPv6），并拒绝非回环来源的连接；另用 256 位随机令牌认证（定长比较），3 秒内须完成认证和握手。每次只允许一个客户端，没有 UDP。两个平台做法相同。令牌不进入命令行、日志或应用的设置文件。
 - 运行 `pnpm exec vitest run packages/optional/mcp/src/service.test.ts tests/unit/T-DEV-4 tests/unit/MD-b.host-commands.test.ts tests/unit/ipc.test.ts` 做针对性验证。构建后运行 `pnpm exec playwright test tests/e2e/local-services.spec.ts tests/e2e/ipc.spec.ts` 验证桌面接线。测试仅使用自建模拟客户端，端到端测试使用隔离的空模板目录，替换确认框与系统剪贴板，不接入任何真实外部客户端。

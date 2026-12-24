@@ -394,6 +394,7 @@
       "placeClip": "Place motion clip",
       "saveClip": "Save motion clip",
       "removeClip": "Delete motion clip",
+      "structure": "Edit structure",
       "loop": "Loop keyframes",
       "model": "Edit model",
       "bone": "Add bone",
