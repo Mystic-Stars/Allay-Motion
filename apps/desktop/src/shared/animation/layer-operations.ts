@@ -13,6 +13,7 @@ import type { LocalRefs } from './local-refs';
 import { setPropValues } from './params';
 import { docDuration, resolveDoc } from './resolve';
 import { applyScenePreset, isScene, type PresetLight } from './scene3d';
+import { smoothTracks } from './smooth';
 import type { MeasuredBounds } from './stage-geometry';
 import { ANIM_PROPS, isKeyed, LayerSchema, type AnimProp, type AnimationDoc, type Layer } from './schema';
 
@@ -186,6 +187,11 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         next = doc;
         break;
       }
+      case 'smoothKeys':
+        if (layer.locked) return fail(['id'], 'the layer is locked');
+        next = smoothTracks(doc, keysIn(layer, op), op.ends ?? 'stop', opts.ease);
+        if (!next) return fail(['id'], 'nothing to smooth here: no linear stretch between keyframes with different values, or it is smooth already, or the property is linked');
+        break;
       case 'setEase':
       case 'shiftKeys':
       case 'scaleKeys': {

@@ -434,6 +434,7 @@
       "stepBack": "Previous frame (←, Shift for 10)",
       "stepForward": "Next frame (→, Shift for 10)",
       "setLoop": "Set keyframe loop",
+      "smoothTracks": "Smooth whole tracks",
       "setKeysEase": "Set keyframe easing",
       "enterComposition": "Open composition",
       "exitComposition": "Go to parent composition",
@@ -1870,6 +1871,11 @@
       "more": "Ease",
       "common": "Common",
       "openGraph": "Fine-tune in the curve view",
+      "smoothTracks": {
+        "stop": "Smooth track, ease the ends",
+        "keep": "Smooth track, keep end speed"
+      },
+      "nothingToSmooth": "There are no linear stretches to smooth here.",
       "shapes": {
         "In": "In",
         "Out": "Out",

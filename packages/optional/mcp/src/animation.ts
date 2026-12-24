@@ -40,6 +40,8 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step'),
   z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
   z.strictObject({ op: z.literal('setEase'), ...keys, ease }).describe('Set the easing of many keyframes at once. Each easing shapes the way to the next keyframe'),
+  z.strictObject({ op: z.literal('smoothKeys'), ...keys, ends: z.enum(['stop', 'keep']).optional().describe('stop (default): start and finish at rest. keep: keep the speed at both ends, for motion already going when the shot starts') })
+    .describe('Turn the linear stretches of whole tracks into one smooth curve through every keyframe, without speed jumps or overshoot. Holds, equal values and keyframes with their own easing stay. Run it again after moving keyframes. props picks tracks; from and to limit it to stretches fully inside'),
   z.strictObject({ op: z.literal('shiftKeys'), ...keys, by: z.number().min(-MAX_SECONDS).max(MAX_SECONDS) }).describe('Move keyframes in time by seconds'),
   z.strictObject({ op: z.literal('scaleKeys'), ...keys, factor: z.number().positive().max(100), pivot: t.optional() }).describe('Stretch or squeeze keyframes in time around pivot (default: the first of them)'),
   z.strictObject({ op: z.literal('group'), ids, name: z.string().trim().min(1).max(60).optional(), composite: z.boolean().optional().describe('true draws the group as one picture with its own time (precompose)') }),

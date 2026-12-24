@@ -7,13 +7,16 @@ import { editDuration, editTime, seekEditTime, timelineDoc } from './composition
 import i18next from 'i18next';
 import { z } from 'zod';
 import { addMarker, adjacentTime, moveMarker, removeMarker, renameMarker, setTagColor, setWorkArea } from '../../../shared/animation/markers';
-import { closeLoop, layerKeyTimes, setKeysEase, setTrackLoop } from '../../../shared/animation/edit';
+import { closeLoop, keysOf, layerKeyTimes, setKeysEase, setTrackLoop, type KeyRef } from '../../../shared/animation/edit';
+import { SMOOTH_ENDS, smoothTracks } from '../../../shared/animation/smooth';
 import { docDuration } from '../../../shared/animation/resolve';
 import { MAX_ANIMATION_DURATION, MAX_LAYERS, AnimEasingSchema, TAG_COLORS, ANIM_PROPS, LOOP_MODES, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { useUiStore } from '../../stores/uiStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { stepFrames } from '../commands/commands';
+import { notify } from '../../stores/noticeStore';
+import { easeEval } from './easeEval';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
 import { useAnimationUi } from './uiState';
 
@@ -57,6 +60,13 @@ function jump(times: number[], dir: 1 | -1, local = false): boolean {
   if (local) seekEditTime(t);
   else useTransportStore.getState().setTime(t);
   return true;
+}
+
+/** 要平滑的关键帧：选中的关键帧所在轨道的全部，没选关键帧时是选中图层的全部 */
+function smoothRefs(): KeyRef[] {
+  const doc = currentAnimation()?.doc;
+  const { keys, layers } = useAnimationUi.getState();
+  return (doc?.layers ?? []).flatMap((l) => ANIM_PROPS.flatMap((prop) => (keys.length > 0 ? keys.some((k) => k.layer === l.id && k.prop === prop) : layers.includes(l.id)) ? keysOf(l.props[prop]).map((k) => ({ layer: l.id, prop, t: k.t })) : []));
 }
 
 export const TIMELINE_COMMANDS: AnyCommand[] = [
@@ -140,6 +150,22 @@ export const TIMELINE_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ keys: z.array(z.strictObject({ layer: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS), t: Time })).min(1).max(4096), ease: AnimEasingSchema.optional() }),
     output: z.boolean(),
     run: ({ keys, ease }) => apply((doc) => setKeysEase(doc, keys, ease)),
+  }),
+  defineCommand({
+    id: 'animSmoothTracks',
+    titleKey: 'anim.commands.smoothTracks',
+    category: 'edit',
+    effect: 'write',
+    undoLabelKey: 'anim.history.keyframe',
+    enabled: () => isAnimationActive() && smoothRefs().length > 0,
+    // 选中的关键帧所在的整条轨道；没选关键帧时是选中图层的全部轨道
+    input: z.strictObject({ ends: z.enum(SMOOTH_ENDS).optional() }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const ok = apply((doc) => smoothTracks(doc, smoothRefs(), input?.ends ?? 'stop', easeEval));
+      if (!ok) notify('info', i18next.t('anim.ease.nothingToSmooth'));
+      return ok;
+    },
   }),
   defineCommand({
     id: 'animAddMarker',

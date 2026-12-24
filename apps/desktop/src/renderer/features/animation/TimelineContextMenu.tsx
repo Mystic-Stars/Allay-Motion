@@ -12,6 +12,7 @@ import { useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, t
 import { useTranslation } from 'react-i18next';
 import { resolveDoc } from '../../../shared/animation/resolve';
 import { sameKey, type KeyRef } from '../../../shared/animation/edit';
+import { SMOOTH_ENDS } from '../../../shared/animation/smooth';
 import { useTimeUnits } from './TimeField';
 import { TagDialog, type TagTarget } from './TimelineTools';
 import { ANIM_PROPS, type AnimEasing, type AnimProp } from '../../../shared/animation/schema';
@@ -138,6 +139,9 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                   <Item key={e.key} {...(e.key === 'smooth' && { command: 'animSmoothKeys' })} testId={`anim-menu-ease-${e.key}`} onClick={() => e.key === 'smooth' ? trigger('animSmoothKeys') : trigger('animSetKeysEase', { keys: useAnimationUi.getState().keys, ...(e.ease !== undefined ? { ease: e.ease } : {}) })}>
                     {t(`anim.menu.eases.${e.key}`)}
                   </Item>
+                ))}
+                {SMOOTH_ENDS.map((ends) => (
+                  <Item key={ends} testId={`anim-menu-smooth-${ends}`} onClick={() => trigger('animSmoothTracks', { ends })}>{t(`anim.ease.smoothTracks.${ends}`)}</Item>
                 ))}
                 <ContextMenuSeparator />
                 <Item danger command="animDeleteSelection" onClick={() => trigger('animDeleteSelection')}>
