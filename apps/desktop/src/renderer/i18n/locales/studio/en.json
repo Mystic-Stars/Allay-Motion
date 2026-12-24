@@ -110,6 +110,17 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "loop": {
+      "before": "Before first key",
+      "after": "After last key",
+      "modes": {
+        "none": "Hold",
+        "repeat": "Repeat",
+        "pingpong": "Ping-pong",
+        "accumulate": "Accumulate",
+        "mixed": "Mixed"
+      }
+    },
     "quick": {
       "link": "Link handles",
       "linkHint": "Keep the same slope on both sides of a key. Hold Alt to adjust one side.",
@@ -295,6 +306,7 @@
       "nextMarker": "Next marker",
       "stepBack": "Previous frame (←, Shift for 10)",
       "stepForward": "Next frame (→, Shift for 10)",
+      "setLoop": "Set keyframe loop",
       "setKeysEase": "Set keyframe easing",
       "enterComposition": "Open composition",
       "exitComposition": "Go to parent composition",
@@ -303,6 +315,8 @@
       "ground": "Put on ground"
     },
     "history": {
+      "structure": "Edit structure",
+      "loop": "Loop keyframes",
       "model": "Edit model",
       "bone": "Add bone",
       "newModel": "New model",
