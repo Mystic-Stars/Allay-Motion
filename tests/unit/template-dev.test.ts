@@ -1,7 +1,8 @@
 // 模板开发模式的主进程部分（docs/08-milestones.md MD-a；docs/code-editing-and-mcp-plan.md H8、H10）：
 // 监视服务（防抖、内容哈希去重、忽略临时文件、自己写入不触发、原子保存只触发一次、目录外的路径被拒绝）、
 // 复制内置模板、写入类型定义与 jsconfig.json、打开文件夹。用临时目录和真实的文件系统事件，模板是测试时生成的。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
@@ -164,6 +165,7 @@ describe('H10 模板目录的监视服务', () => {
 
 describe('模板开发模式：复制内置模板、写类型定义、打开文件夹', () => {
   let base: string;
+  let userData: string;
   let svc: TemplateService;
   let dev: TemplateDevService;
   let opened: string[];
@@ -177,7 +179,7 @@ describe('模板开发模式：复制内置模板、写类型定义、打开文�
   afterAll(() => rmSync(base, { recursive: true, force: true }));
 
   beforeEach(async () => {
-    const userData = mkdtempSync(join(base, 'user-'));
+    userData = mkdtempSync(join(base, 'user-'));
     svc = await makeService(userData, join(base, 'builtin'));
     opened = [];
     changes = [];
@@ -271,6 +273,47 @@ describe('模板开发模式：复制内置模板、写类型定义、打开文�
     expect(readFileSync(join(dir, 'assets', 'image-pic.png'))).toEqual(readFileSync(img));
     expect(JSON.parse(readFileSync(join(dir, 'animation.json'), 'utf8')).layers[0].image).toBe('asset:image-pic.png');
     expect(await svc.readAsset({ id: r.entry.id, version: '1.0.0' }, 'image-pic.png')).not.toBeNull();
+  });
+
+  it('更新时有文件正被读取：读完就更新成功；一直占着就报 io，三个文件和图片都是原来的，日志有错误码、没有路径', async () => {
+    const { AnimationDocSchema, newAnimationDoc, serializeAnimation } = await import('../../apps/desktop/src/shared/animation/schema');
+    const warned: unknown[] = [];
+    const quiet = new TemplateDevService({
+      templates: svc, watcher: new TemplateWatcher({ root: join(userData, 'templates'), log, debounceMs: DEBOUNCE }), templateApiDts: TEMPLATE_API_DTS,
+      openFolder: async () => '', log: { ...log, warn: (...args) => void warned.push(args) },
+    });
+    const r = await quiet.createFromAnimation(serializeAnimation(newAnimationDoc('Busy')));
+    if (!r.ok) throw new Error(r.error);
+    const ref = { id: r.entry.id, version: r.entry.version };
+    const dir = svc.userTemplateDir(ref.id, ref.version)!;
+    const files = () => Object.fromEntries((readdirSync(dir, { recursive: true }) as string[]).filter((f) => statSync(join(dir, f)).isFile()).sort().map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
+    const image = join(userData, 'busy.png');
+    writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 1, 2, 3]));
+    const file = 'file:3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const doc = newAnimationDoc('Busy 2');
+    const text = serializeAnimation(AnimationDocSchema.parse({ ...doc, layers: [...doc.layers, { id: 'pic', name: 'pic', type: 'image', image: file, props: {} }] }));
+    const update = () => quiet.updateFromAnimation({ ...ref, text }, () => image);
+    const before = files();
+
+    // 排在最后换的 animation.json 被占着：前面换过的都要改回去
+    let held = await open(join(dir, 'animation.json'), 'r');
+    try {
+      const result = await update();
+      if (process.platform === 'win32') {
+        expect(result).toEqual({ ok: false, error: 'io' });
+        expect(files()).toEqual(before);
+        expect(warned).toEqual([['templates', 'update from animation failed', { id: ref.id, error: 'EPERM rename' }]]);
+      }
+    } finally {
+      await held.close();
+    }
+
+    held = await open(join(dir, 'template.js'), 'r');
+    const releasing = new Promise((resolve) => setTimeout(resolve, 200)).then(() => held.close());
+    expect(await update()).toMatchObject({ ok: true, entry: { manifest: { name: 'Busy 2' } } });
+    await releasing;
+    expect(await quiet.readAnimation(ref)).toMatchObject({ ok: true, inSync: true });
+    expect(Object.keys(files())).toEqual([...Object.keys(before), join('assets', 'image-pic.png')].sort());
   });
 
   it('T-ANIM-33 转出来的模板可以重新打开：读 animation.json（template.js 被外部改过时 inSync 为 false），用改过的动画更新原模板（id、版本不变）', async () => {
