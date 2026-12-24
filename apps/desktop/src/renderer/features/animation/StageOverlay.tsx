@@ -1,6 +1,8 @@
 // 预览画面上的选择与变换（docs/animation-editor.md 6.10）：动画工作区里盖在预览上的一层。
 // - 点画面选中图层（画在最前面的、可见、没锁定的），Shift / Ctrl 加选；点空白处取消选择。
 // - 选中的图层画出外框；最后点中的那个有四角的缩放手柄和上方的旋转手柄。拖框内移动，拖角缩放（等比），拖上方手柄旋转（Shift 按 15° 吸附）。
+// - 左边的工具换成移动、旋转、缩放时，在画面上按住拖就是那种变换；G / R / S 不用按住（StageTransform.tsx，6.25）。
+// - 从侧面、上面看三维场景时（stageTools.ts）选框跟着换过的镜头走，拖动改的是那个角度看得见的两个方向。
 // - 焦点在画面上（点过画面，或用 Tab 走到）时，方向键挪选中的图层：1 像素，按住 Shift 10 像素；按住不放算一步撤销。
 // - 右键图层：和图层面板同一份菜单。
 // - 移动时图层中心吸附到舞台中线、四边和别的图层的中心（6 像素内），吸住时画参考线；按住 Alt 不吸附。
@@ -16,7 +18,11 @@ import { useTranslation } from 'react-i18next';
 import { recordingContext } from './commands-edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { resolveShared } from '../../../shared/animation/resolve';
-import { projectLocal, projectParent, parentPoint, localPoint, apply, corners, hitTest, layerFrames, snapPoint, stageSize, type LayerFrame } from '../../../shared/animation/stage-geometry';
+import { projectLocal, projectParent, parentPoint, localPoint, apply, corners, hitTest, layerBoxes, layerFrames, snapPoint, stageSize, type LayerFrame } from '../../../shared/animation/stage-geometry';
+import { trigger } from '../../app/registry';
+import { startTransform, useStage, viewed } from './stageTools';
+import { projectBox } from '../../../shared/animation/view-from';
+import { StageTransform } from './StageTransform';
 import { cameraTargets } from '../../../shared/animation/scene3d';
 import { round } from '../../../shared/animation/edit';
 import { moveHandle, pathPolyline, toggleSmooth, type PathPoint } from '../../../shared/animation/path';
@@ -99,10 +105,30 @@ function SelectOverlay() {
   const primary = useAnimationUi((s) => s.layer);
   const shapePoint = useAnimationUi((s) => s.shapePoint);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
-  const resolved = useMemo(() => (doc ? resolveShared(doc) : null), [doc]);
+  const tool = useStage((s) => s.tool);
+  const view = useStage((s) => s.view);
+  const overlays = useStage((s) => s.overlays);
+  const original = useMemo(() => (doc ? resolveShared(doc) : null), [doc]);
+  const resolved = useMemo(() => (doc && view ? resolveShared(viewed(doc, view)) : original), [doc, view, original]);
   const stageH = stageSize(output).height;
   const measured = usePreviewStore((s) => s.contentBounds);
-  const frames = useMemo(() => (resolved ? layerFrames(resolved, time, easeEval, stageH, true, measured) : []), [resolved, time, stageH, measured]);
+  const frames = useMemo(() => {
+    if (!resolved) return [];
+    const flat = layerFrames(resolved, time, easeEval, stageH, true, measured);
+    if (!view || resolved === original) return flat;
+    // 换了角度：图层自己的平面可能正好侧着（一条线），改用立体外框点选和画框
+    const boxes = layerBoxes(resolved, time, easeEval, new Set(resolved.layers.map((l) => l.id)), measured);
+    // 场景组摆在外层的位置：组的 screen 里含着它自己的镜头，换成不动的镜头就只剩摆放
+    const plain = { ...resolved, layers: resolved.layers.map((l) => (l.id === view.scene && l.type === 'group' ? { ...l, camera: { type: 'perspective' as const, fov: 30 } } : l)) };
+    const scene = layerFrames(plain, time, easeEval, stageH, true, measured).find((f) => f.id === view.scene);
+    return flat.map((f) => {
+      const box = projectBox(boxes.get(f.id) ?? [], view.pose, stageH);
+      if (!box || !scene) return f;
+      const a = apply(scene.screen, box.x0, box.y0);
+      const b = apply(scene.screen, box.x1, box.y1);
+      return { ...f, outline: { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) } };
+    });
+  }, [resolved, original, view, time, stageH, measured]);
   const pose = usePose(doc);
   const nudging = useRef(false);
   const endNudge = () => {
@@ -111,7 +137,7 @@ function SelectOverlay() {
     endGesture();
   };
   useEffect(() => endNudge, []);
-  if (!doc || !resolved || !box) return <div ref={hostRef} className="hidden" />;
+  if (!doc || !resolved || !original || !box) return <div ref={hostRef} className="hidden" />;
   const stage = stageSize(output);
   const k = box.width / stage.width;
   const toScreen = (p: { x: number; y: number }) => ({ x: (p.x + stage.width / 2) * k, y: (stage.height / 2 - p.y) * k });
@@ -271,8 +297,15 @@ function SelectOverlay() {
       });
       return;
     }
+    const plain = !e.shiftKey && !e.ctrlKey && !e.metaKey;
+    // 换了工具，或从侧面看：按住拖交给 StageTransform。换了工具时按在空白处拖，动的是已经选中的
+    if (plain && (tool !== 'select' ? hit || ui.layers.length > 0 : hit && view)) {
+      if (hit && !ui.layers.includes(hit)) ui.selectLayers([hit]);
+      startTransform(tool === 'select' ? 'move' : tool, { drag: true, x: e.clientX, y: e.clientY, empty: !hit });
+      return;
+    }
     if (!hit) {
-      if (!e.shiftKey && !e.ctrlKey && !e.metaKey) ui.selectLayers([]);
+      if (plain) ui.selectLayers([]);
       return;
     }
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
@@ -344,18 +377,18 @@ function SelectOverlay() {
   };
 
   const primaryFrame = primary ? frameOf(primary) : undefined;
-  const handles = !pose && primaryFrame && primaryFrame.visible && !primaryFrame.locked && doc.layers[primaryFrame.index]?.type !== 'group' && doc.layers[primaryFrame.index]?.type !== 'adjust' ? corners(primaryFrame).map(toScreen) : null;
+  const handles = overlays && !view && !pose && primaryFrame && primaryFrame.visible && !primaryFrame.locked && doc.layers[primaryFrame.index]?.type !== 'group' && doc.layers[primaryFrame.index]?.type !== 'adjust' ? corners(primaryFrame).map(toScreen) : null;
   const top = handles ? { x: (handles[0]!.x + handles[1]!.x) / 2, y: (handles[0]!.y + handles[1]!.y) / 2 } : null;
   const c = primaryFrame ? toScreen(centerOf(primaryFrame)) : null;
   const rotHandle = top && c ? { x: top.x + ((top.x - c.x) / (Math.hypot(top.x - c.x, top.y - c.y) || 1)) * 24, y: top.y + ((top.y - c.y) / (Math.hypot(top.x - c.x, top.y - c.y) || 1)) * 24 } : null;
 
   // 主选中图层的路径（没锁定、可见时）
   const activeLayer = primaryFrame && !primaryFrame.locked ? doc.layers[primaryFrame.index] : undefined;
-  const path = activeLayer?.path;
+  const path = overlays && !view ? activeLayer?.path : undefined;
 
   // 遮罩外框按图层局部坐标画，拖动边线改中心，拖动两个圆点以中心为基准改宽高。
   // 只有边线和圆点接收指针，框内仍可正常选图层、穿透透明区域。
-  const mask = activeLayer && 'mask' in activeLayer ? activeLayer.mask : undefined;
+  const mask = overlays && !view && activeLayer && 'mask' in activeLayer ? activeLayer.mask : undefined;
   const maskOverlay = (f: LayerFrame) => {
     if (!mask || !f.visible || Math.hypot(f.screen.a, f.screen.b) < 1e-9) return null;
     const point = (x: number, y: number) => toScreen(projectLocal(f, f.halfW * (2 * mask.x + mask.width * x) / 100, f.halfH * (2 * mask.y + mask.height * y) / 100));
@@ -412,7 +445,7 @@ function SelectOverlay() {
       </g>
     );
   };
-  const shape = activeLayer?.type === 'shape' && primaryFrame?.visible ? activeLayer : undefined;
+  const shape = overlays && !view && activeLayer?.type === 'shape' && primaryFrame?.visible ? activeLayer : undefined;
   const shapeToScreen = (x: number, y: number) => toScreen(projectLocal(primaryFrame!, x, y));
   /** 双击形状的点：角点 ↔ 平滑点（一步撤销） */
   const toggleShapePoint = (index: number) => {
@@ -442,7 +475,7 @@ function SelectOverlay() {
       aria-label={t('anim.stage.region')}
     >
       <svg width={box.width} height={box.height} className="pointer-events-none absolute inset-0 overflow-visible">
-        {frames.map((f) => {
+        {overlays && frames.map((f) => {
           // 看不见实体的东西画个十字框标出位置：空对象、有位置的灯、特效
           const mark = doc.layers[f.index]!;
           if (!(mark.type === 'null' || mark.type === 'fx' || (mark.type === 'light' && placedLight(mark.kind))) || !f.visible || (scope && !scope.has(f.id))) return null;
@@ -458,7 +491,7 @@ function SelectOverlay() {
             </g>
           );
         })}
-        {selected.map((id) => {
+        {overlays && selected.map((id) => {
           const f = frameOf(id);
           if (!f || !f.visible) return null;
           if (doc.layers[f.index]?.type === 'adjust') return (
@@ -636,5 +669,15 @@ function SelectOverlay() {
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
     return hit ? { kind: 'layer', layer: hit, point: stagePoint(e) } : { kind: 'stage' };
   };
-  return <><TimelineContextMenu resolve={menuTarget}>{overlay}</TimelineContextMenu>{cameraPath && <CameraPath doc={resolved} time={time} height={stageH} />}</>;
+  return <><TimelineContextMenu resolve={menuTarget}>{overlay}</TimelineContextMenu>
+    <div className="pointer-events-none absolute z-30" style={{ left: box.left, top: box.top, width: box.width }}>
+      {view && (
+        <p className="pointer-events-auto absolute top-2 left-2 flex items-center gap-2 rounded-lg bg-surface-2 py-1 pr-1 pl-2.5 text-xs text-fg-muted shadow-float" role="status" data-testid="stage-view-note">
+          {t('anim.stage.viewNote', { side: t(`anim.stage.views.${view.side}`) })}
+          <button type="button" className="rounded-md bg-control px-2 py-0.5 text-foreground hover:bg-control-hi" onClick={() => trigger('animViewCamera')}>{t('anim.stage.backToCamera')}</button>
+        </p>
+      )}
+      <StageTransform host={hostRef} />
+    </div>
+    {cameraPath && <CameraPath doc={original} time={time} height={stageH} />}</>;
 }

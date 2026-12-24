@@ -787,7 +787,7 @@ function linkedValue(doc: AnimationDoc, time: number, id: string, prop: AnimProp
   return layer ? propValue(layer, prop, time, easeEval) : 0;
 }
 
-function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc; layer: Layer; resolvedLayer: ResolvedLayer; prop: AnimProp }) {
+export function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc; layer: Layer; resolvedLayer: ResolvedLayer; prop: AnimProp }) {
   const { t } = useTranslation();
   const time = useEditTime();
   const editAt = useRef(time);

@@ -432,7 +432,14 @@
       "toggleTracks": "Collapse or expand the timeline",
       "resetLayout": "Reset layout",
       "skyFog": "Toggle sky and fog",
-      "focus": "Toggle depth of field"
+      "focus": "Toggle depth of field",
+      "move": "Move selected layers",
+      "rotate": "Rotate selected layers",
+      "scale": "Scale selected layers",
+      "viewSelected": "Look at the selected layer",
+      "searchCommands": "Search commands",
+      "insertKeys": "Insert keyframes here",
+      "toggleHidden": "Hide or show selected layers"
     },
     "history": {
       "limb": "Limb goal",
@@ -962,7 +969,49 @@
       "pathPoint": "Path point",
       "pathHandle": "Path handle",
       "shapePoint": "Shape point",
-      "shapeHandle": "Shape handle"
+      "shapeHandle": "Shape handle",
+      "toolbar": "Canvas tools",
+      "nothing": "Select a visible, unlocked layer first.",
+      "tools": {
+        "select": "Select",
+        "move": "Move",
+        "rotate": "Rotate",
+        "scale": "Scale"
+      },
+      "toolHints": {
+        "select": "Click a layer to select it, drag to move",
+        "move": "Drag on the canvas to move the selection",
+        "rotate": "Drag on the canvas to rotate the selection",
+        "scale": "Drag on the canvas to scale the selection"
+      },
+      "transformHint": "X / Y / Z lock axis · type a number · click to confirm · Esc cancels",
+      "view": "View from",
+      "views": {
+        "camera": "Camera",
+        "front": "Front",
+        "back": "Back",
+        "right": "Right",
+        "left": "Left",
+        "top": "Top",
+        "bottom": "Bottom"
+      },
+      "viewHints": {
+        "camera": "Back to the camera",
+        "front": "View the 3D scene from the front",
+        "back": "View the 3D scene from the back",
+        "right": "View the 3D scene from the right",
+        "left": "View the 3D scene from the left",
+        "top": "View the 3D scene from the top",
+        "bottom": "View the 3D scene from below"
+      },
+      "viewNeedsScene": "Views need a 3D scene. If there are several, select one first.",
+      "viewNote": "{{side}} view — not in the final video",
+      "backToCamera": "Back to camera",
+      "overlays": "Outlines and markers",
+      "overlaysHint": "Show or hide outlines, handles and markers",
+      "numbers": "Number panel",
+      "numbersHint": "Type position, rotation and scale beside the canvas",
+      "closeNumbers": "Close number panel"
     },
     "repeat": {
       "title": "Replicator",
@@ -1737,8 +1786,6 @@
       },
       "act": {
         "animNewModel": "New model",
-        "animDuplicateSelection": "Duplicate",
-        "animGroupSelection": "Group",
         "animToggleRecord": "Auto key",
         "animAddMarker": "Add marker",
         "animEditModel": "Edit model",
@@ -1751,7 +1798,9 @@
         "animAddScene": "3D scene",
         "animToggleSkyFog": "Sky and fog",
         "animToggleFocus": "Depth of field"
-      }
+      },
+      "search": "Commands",
+      "add": "Add"
     },
     "areas": {
       "maximize": "Maximize this area",
@@ -1805,7 +1854,25 @@
         "elastic": "Elastic",
         "bounce": "Bounce",
         "hold": "Hold"
-      }
+      },
+      "more": "Ease",
+      "common": "Common",
+      "openGraph": "Fine-tune in the curve view",
+      "shapes": {
+        "In": "In",
+        "Out": "Out",
+        "InOut": "In-out"
+      },
+      "families": {
+        "quad": "Gentle",
+        "cubic": "Standard",
+        "quart": "Strong",
+        "quint": "Stronger",
+        "expo": "Snappy",
+        "circ": "Circular",
+        "back": "Overshoot"
+      },
+      "rest": "More"
     }
   },
   "cover": {

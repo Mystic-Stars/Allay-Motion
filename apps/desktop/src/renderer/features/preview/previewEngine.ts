@@ -139,6 +139,20 @@ export class PreviewEngine {
     });
   }
 
+  /** 换个角度看（features/animation/stageTools.ts）：装载前改一下交给引擎的参数。工程、导出和给外部取的画面都不经过这里 */
+  private view: (params: ParamValues) => ParamValues = (params) => params;
+  private viewSeq = 0;
+  private loadedView = 0;
+  private loadingView = 0;
+  setView(view: (params: ParamValues) => ParamValues): void {
+    this.view = view;
+  }
+
+  viewChanged(): void {
+    this.viewSeq++;
+    this.reload();
+  }
+
   /** 高质量预览开关 */
   setQuality(quality: { subframes: number; shutterAngle: number } | undefined): void {
     this.quality = quality;
@@ -436,8 +450,10 @@ export class PreviewEngine {
     // 模板列表还没取到：等 projectStore 里有了模板再装
     if (!template) return;
     const stamp = loadStamp(template.assets);
-    if ((revision === this.loadingRevision && stamp === this.loadingStamp) || (revision === this.loadedRevision && stamp === this.loadedStamp)) return;
+    const view = this.viewSeq;
+    if ((revision === this.loadingRevision && stamp === this.loadingStamp && view === this.loadingView) || (revision === this.loadedRevision && stamp === this.loadedStamp && view === this.loadedView)) return;
     this.loadingRevision = revision;
+    this.loadingView = view;
     this.loadingStamp = stamp;
     // 只改了参数（模板、输出、资源栈都没变，上一次装载成功）：setParams，不重新装载代码，也不进入“装载中”
     const paramsOnly = this.hasLoaded && structureRevision === this.loadedStructure && stamp === this.loadedStamp && usePreviewStore.getState().status.kind === 'ready';
@@ -455,11 +471,11 @@ export class PreviewEngine {
           shaderIssue = await host.setShader(next, data);
           if (data !== undefined) hasShaderData = !!data;
         }
-        if (params !== this.loadedParams) result = await host.setParams(params);
+        if (params !== this.loadedParams || view !== this.loadedView) result = await host.setParams(this.view(params));
       } else {
         const input = await loadShader(shader);
         hasShaderData = !!input?.data;
-        result = await host.load({ cachePreview: !!template.animation, manifest: template.manifest, code: template.code, params, output, resourceStamp: stamp, shader: input });
+        result = await host.load({ cachePreview: !!template.animation, manifest: template.manifest, code: template.code, params: this.view(params), output, resourceStamp: stamp, shader: input });
       }
     } catch (error) {
       // 装载期间这个 Worker 已经被换掉（热重载）：它的失败与当前状态无关
@@ -480,11 +496,12 @@ export class PreviewEngine {
     usePreviewStore.setState({ shaderIssue: result ? result.shaderIssue : shaderIssue });
     this.hasLoaded = true;
     this.loadedRevision = revision;
+    this.loadedView = view;
     this.loadedStructure = structureRevision;
     this.loadedStamp = stamp;
     if (this.paintDirty || (this.paint && this.paintHost !== host)) this.setPaint(this.paint);
     // 装载期间工程又变了：再来一次（这一次的结果照样画出来）
-    if (revision !== useProjectStore.getState().revision) this.again = true;
+    if (revision !== useProjectStore.getState().revision || view !== this.viewSeq) this.again = true;
     // 装载期间资源栈又变了：再装一次
     if (stamp !== loadStamp(useProjectStore.getState().template?.assets ?? null)) queueMicrotask(() => this.reload());
     if (result) {

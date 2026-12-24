@@ -423,8 +423,9 @@ export function corners(f: LayerFrame): { x: number; y: number }[] {
 
 /** 点选只区分全透明、部分透明和不透明。图片、文字、模型仍以外框估算，不回读 GPU。 */
 function coverage(f: LayerFrame, layer: ResolvedLayer, x: number, y: number): number {
-  if (!f.visible || !f.opacity || Math.abs(f.screen.a * f.screen.d - f.screen.b * f.screen.c) < 1e-18) return 0;
+  if (!f.visible || !f.opacity) return 0;
   if (f.outline) return x >= f.outline.x0 && x <= f.outline.x1 && y >= f.outline.y0 && y <= f.outline.y1 ? f.opacity : 0;
+  if (Math.abs(f.screen.a * f.screen.d - f.screen.b * f.screen.c) < 1e-18) return 0;
   const at = localPoint(f, x, y);
   if (!at) return 0;
   const local = { x: at.x - f.midX, y: at.y - f.midY };
@@ -551,8 +552,13 @@ function copyRange(r: NonNullable<ResolvedLayer['repeat']>): { min: Point3; max:
 
 /** t 时刻看得见的这些图层，外框的角在它们所在合成里的位置。组、空对象、灯和没量出大小的结构不算 */
 export function layerCorners(source: ResolvedDoc, t: number, ease: EaseEval, ids: ReadonlySet<string>, measured?: MeasuredBounds): Point3[] {
+  return [...layerBoxes(source, t, ease, ids, measured).values()].flat();
+}
+
+/** 同上，按图层分开 */
+export function layerBoxes(source: ResolvedDoc, t: number, ease: EaseEval, ids: ReadonlySet<string>, measured?: MeasuredBounds): Map<string, Point3[]> {
   const { doc, planes, parents, visit } = frameSampler(source, t, ease, 1080, true, undefined, true, measured);
-  return doc.layers.flatMap((l, i): Point3[] => {
+  return new Map(doc.layers.flatMap((l, i): [string, Point3[]][] => {
     if (!ids.has(l.id) || l.type === 'group' || l.type === 'null' || l.type === 'light' || l.type === 'bone') return [];
     const frame = visit(i, 0);
     if (!frame.visible || frame.opacity <= 0) return [];
@@ -577,6 +583,6 @@ export function layerCorners(source: ResolvedDoc, t: number, ease: EaseEval, ids
       const [x, y, z] = [pick(1, 0), pick(2, 1), pick(4, 2)];
       out.push({ x: axis('x', x, y, z, move), y: axis('y', x, y, z, move), z: axis('z', x, y, z, move) });
     }
-    return out;
-  });
+    return [[l.id, out]];
+  }));
 }

@@ -431,7 +431,14 @@
       "toggleTracks": "收起或展开时间轴",
       "resetLayout": "恢复默认布局",
       "skyFog": "开关天空和雾",
-      "focus": "开关景深"
+      "focus": "开关景深",
+      "move": "移动选中的图层",
+      "rotate": "旋转选中的图层",
+      "scale": "缩放选中的图层",
+      "viewSelected": "从侧面看选中的图层",
+      "searchCommands": "搜索命令",
+      "insertKeys": "在当前时刻打关键帧",
+      "toggleHidden": "隐藏或显示选中的图层"
     },
     "history": {
       "limb": "手脚目标",
@@ -956,7 +963,49 @@
       "pathPoint": "路径上的点",
       "pathHandle": "路径手柄",
       "shapePoint": "形状上的点",
-      "shapeHandle": "形状手柄"
+      "shapeHandle": "形状手柄",
+      "toolbar": "画面工具",
+      "nothing": "先选中一个看得见、没锁定的图层。",
+      "tools": {
+        "select": "选择",
+        "move": "移动",
+        "rotate": "旋转",
+        "scale": "缩放"
+      },
+      "toolHints": {
+        "select": "点选图层，按住拖动",
+        "move": "在画面上按住拖，移动选中的图层",
+        "rotate": "在画面上按住拖，旋转选中的图层",
+        "scale": "在画面上按住拖，缩放选中的图层"
+      },
+      "transformHint": "X / Y / Z 锁方向 · 打数字 · 点一下确定 · Esc 取消",
+      "view": "从哪一面看",
+      "views": {
+        "camera": "镜头",
+        "front": "正面",
+        "back": "背面",
+        "right": "右面",
+        "left": "左面",
+        "top": "顶面",
+        "bottom": "底面"
+      },
+      "viewHints": {
+        "camera": "回到镜头画面",
+        "front": "从正面看三维场景",
+        "back": "从背面看三维场景",
+        "right": "从右面看三维场景",
+        "left": "从左面看三维场景",
+        "top": "从顶上看三维场景",
+        "bottom": "从底下看三维场景"
+      },
+      "viewNeedsScene": "要有三维场景才能换角度看。有好几个场景时先选中一个。",
+      "viewNote": "正在看{{side}}，不影响成片",
+      "backToCamera": "回到镜头",
+      "overlays": "选框和标记",
+      "overlaysHint": "显示或隐藏画面上的选框、手柄和标记",
+      "numbers": "数值栏",
+      "numbersHint": "在画面旁边填位置、旋转和缩放",
+      "closeNumbers": "收起数值栏"
     },
     "repeat": {
       "title": "复制器",
@@ -1729,8 +1778,6 @@
       },
       "act": {
         "animNewModel": "新建模型",
-        "animDuplicateSelection": "复制",
-        "animGroupSelection": "成组",
         "animToggleRecord": "自动记录",
         "animAddMarker": "加标记",
         "animEditModel": "编辑模型",
@@ -1743,7 +1790,9 @@
         "animAddScene": "三维场景",
         "animToggleSkyFog": "天空雾",
         "animToggleFocus": "景深"
-      }
+      },
+      "search": "搜索命令",
+      "add": "添加"
     },
     "areas": {
       "maximize": "最大化这一块",
@@ -1797,7 +1846,25 @@
         "elastic": "弹性",
         "bounce": "弹跳",
         "hold": "保持"
-      }
+      },
+      "more": "缓动",
+      "common": "常用",
+      "openGraph": "在曲线视图里细调",
+      "shapes": {
+        "In": "缓入",
+        "Out": "缓出",
+        "InOut": "缓入缓出"
+      },
+      "families": {
+        "quad": "柔和",
+        "cubic": "标准",
+        "quart": "明显",
+        "quint": "强烈",
+        "expo": "急速",
+        "circ": "圆弧",
+        "back": "回弹"
+      },
+      "rest": "更多"
     }
   },
   "cover": {
