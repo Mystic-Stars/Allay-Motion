@@ -109,6 +109,8 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   colorMix: { step: 0.01, min: 0, max: 1 },
   sky: { step: 0.01, min: 0, max: 1 },
   skyMix: { step: 0.01, min: 0, max: 1 },
+  halo: { step: 0.01, min: 0, max: 8 },
+  haloMix: { step: 0.01, min: 0, max: 1 },
   clouds: { step: 0.01, min: 0, max: 1 },
   cloudShift: { step: 0.01 },
   fog: { step: 0.01, min: 0, max: 1 },
@@ -396,6 +398,9 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
           </Row>
+          <Row label={t('anim.props.dye')} bind={bind('color', t('anim.props.dye'))}>
+            <ColorField value={r.color ?? '#FFFFFF'} onChange={(v) => setBindable(doc, { kind: 'field', layer: layer.id, field: 'color' }, v, () => set({ color: v.toUpperCase() === '#FFFFFF' ? null : v }))} label={t('anim.props.dye')} testId="anim-layer-dye" />
+          </Row>
           <TextureRow layer={r} />
         </>
       )}
@@ -406,6 +411,9 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           </Row>
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
+          </Row>
+          <Row label={t('anim.props.dye')} bind={bind('color', t('anim.props.dye'))}>
+            <ColorField value={r.color ?? '#FFFFFF'} onChange={(v) => setBindable(doc, { kind: 'field', layer: layer.id, field: 'color' }, v, () => set({ color: v.toUpperCase() === '#FFFFFF' ? null : v }))} label={t('anim.props.dye')} testId="anim-layer-dye" />
           </Row>
           <TextureRow layer={r} />
         </>

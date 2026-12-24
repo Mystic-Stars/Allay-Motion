@@ -202,6 +202,8 @@ export function lookProps(look: SceneLook | undefined): AnimProp[] {
   return [
     ...(look.sky ? (['sky', 'clouds', 'cloudShift'] as const) : []),
     ...(mix ? (['skyMix'] as const) : []),
+    ...(look.sky && look.sky.sunGlow > 0 ? (['halo'] as const) : []),
+    ...(look.sky?.glowColor !== undefined && look.sky.glowColorTo !== undefined ? (['haloMix'] as const) : []),
     ...(look.fog ? (['fog'] as const) : []),
     ...(look.focus ? (['focus', 'aperture'] as const) : []),
     ...(look.bloom ? (['bloom'] as const) : []),

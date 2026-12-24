@@ -141,6 +141,23 @@ describe('T-ANIM-3D-LOOK 运行时', () => {
     expect(plain.compositions[0]!.look).toBeUndefined();
   });
 
+  it('T-ANIM-118 太阳光晕的强度和颜色各自打关键帧，不跟着天色过渡；不写时和原来一样；检查器只在用得到时列出', async () => {
+    const key = (a: number, b: number) => ({ keys: [{ t: 0, v: a }, { t: 1, v: b }] });
+    const sky = { top: '#102030', topTo: '#FFFFFF', sunGlow: 0.8, glowColor: '#000000', glowColorTo: '#FFFFFF' };
+    const d = make([scene({ look: { sky }, props: { halo: key(0, 2), haloMix: key(0, 1) } })], { camera: lens });
+    const run = await runAnimation(d);
+    const at = (t: number) => { run.instance.update(t); return structuredClone(run.compositions[0]!.look!.sky!); };
+    expect(at(0.5)).toMatchObject({ top: 0x102030, sunGlow: 0.8, glowColor: 0x808080 });
+    expect(at(1)).toMatchObject({ sunGlow: 1.6, glowColor: 0xffffff });
+    expect(at(0)).toMatchObject({ sunGlow: 0, glowColor: 0 });
+    const plain = await runAnimation(make([scene({ look: { sky } })], { camera: lens }));
+    plain.instance.update(0.5);
+    expect(plain.compositions[0]!.look!.sky).toMatchObject({ sunGlow: 0.8, glowColor: 0 });
+    expect(shownProps(d.layers[0]!)).toEqual(expect.arrayContaining(['halo', 'haloMix']));
+    const { glowColorTo: _to, ...one } = sky;
+    expect(shownProps(make([scene({ look: { sky: one } })]).layers[0]!)).not.toContain('haloMix');
+  });
+
   it('对焦：到目标图层的深度加偏移，目标走远就跟着变；没有目标时对着场景原点', async () => {
     const doc = (focus: object) => make([
       scene({ look: { focus }, props: { focus: 10 } }),
