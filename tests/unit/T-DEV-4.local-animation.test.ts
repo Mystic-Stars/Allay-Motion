@@ -377,6 +377,43 @@ describe('T-DEV-4 读写当前动画', () => {
     for (const view of [{}, { from: 'above' }, { from: { yaw: 0, pitch: 91 } }, { from: 'top', zoom: 0 }, { from: 'top', path: 'x' }]) expect(AnimationAction.safeParse({ name: 'render_frames', args: { times: [0], view } }).success).toBe(false);
   });
 
+  it('高质量取帧：张数更少，开着光影包时说明原因；接着等、取消、换工程都不影响工程', async () => {
+    open();
+    await grant();
+    const frames = (args: object) => invoke(AnimationAction.parse({ name: 'render_frames', args: { times: [0], quality: 'high', ...args } }));
+    const cancel = () => invoke({ name: 'cancel_render', args: {} });
+    vi.mocked(renderFrames).mockClear();
+    expect(await frames({ times: [0, 0.5, 1] })).toMatchObject({ error: 'invalid', issues: [{ path: 'times' }] });
+    expect(await cancel()).toEqual({ error: 'unavailable' });
+    useProjectStore.setState({ shader: { enabled: true } as ReturnType<typeof project>['shader'] });
+    expect(await frames({})).toMatchObject({ error: 'unsupported', issues: [{ path: 'quality', message: expect.stringContaining('shader pack') }] });
+    expect(renderFrames).not.toHaveBeenCalled();
+    useProjectStore.setState({ shader: undefined });
+    const before = [JSON.stringify(doc()), project().revision];
+    expect(await frames({ times: [0, 1] })).toMatchObject({ revision: project().revision, frames: [{ t: 0 }] });
+    const [, , options, , high] = vi.mocked(renderFrames).mock.lastCall!;
+    expect(options).not.toHaveProperty('quality');
+    expect(high?.signal.aborted).toBe(false);
+    // 实时画面不走这条路
+    await invoke({ name: 'render_frames', args: { times: [0] } });
+    expect(vi.mocked(renderFrames).mock.lastCall![4]).toBeUndefined();
+
+    const never = () => new Promise<never>(() => undefined);
+    vi.mocked(renderFrames).mockImplementationOnce(never);
+    const canceled = frames({});
+    await vi.waitFor(() => expect(renderFrames).toHaveBeenCalledTimes(3));
+    expect(await cancel()).toEqual({ ok: true });
+    expect(await canceled).toEqual({ error: 'unavailable' });
+    expect([JSON.stringify(doc()), project().revision]).toEqual(before);
+    vi.mocked(renderFrames).mockImplementationOnce(never);
+    const dropped = frames({});
+    await vi.waitFor(() => expect(renderFrames).toHaveBeenCalledTimes(4));
+    open('Other');
+    expect(await dropped).toEqual({ error: 'inactive' });
+    expect(vi.mocked(renderFrames).mock.lastCall![4]?.signal.aborted).toBe(true);
+    expect(AnimationAction.safeParse({ name: 'render_frames', args: { times: [0], quality: 'best' } }).success).toBe(false);
+  });
+
   it('保存位置由用户选：第一次总是另存为，之后写回同一个文件，带上授权编号', async () => {
     open('Local', {}, randomUUID());
     await grant();

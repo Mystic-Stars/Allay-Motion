@@ -2,7 +2,7 @@
 // 授权针对用户在确认框里点过的那一条动画：同一条动画里用户自己改、保存都不撤销，靠修订号防止覆盖；
 // 换成别的工程就撤销。没授权时不读工程的任何字段（只有确认框要写的动画名交给主进程，不交给客户端）。
 import i18next from 'i18next';
-import { AnimationResult, LocalAnimationRequest, type AnimationAction } from '../../shared/local-animation';
+import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, type AnimationAction } from '../../shared/local-animation';
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { StructureIdSchema } from '../../shared/structures';
@@ -30,6 +30,8 @@ import { letGo } from '../features/structure-editor/clientStructures';
 import { previewEngine } from '../features/preview/previewEngine';
 import { saveProject } from '../features/project/actions';
 import { listAssets } from './localAssets';
+import { renderHigh, SHADER_ON, stopHigh } from './localTraced';
+import type { HighFrames } from './localFrames';
 import { listStructures, readStructure, structureIdsIn, swapStructure, writeStructure } from './localStructures';
 import { defineCommand, dispatch } from './registry';
 
@@ -61,6 +63,7 @@ function release(owner: Access) {
   if (access !== owner) return;
   access = undefined;
   owner.unsubscribe?.();
+  stopHigh(owner);
   letGo();
   if (owner.taskId) void dispatch('exportTask.cancel', { taskId: owner.taskId }, { source: 'main' }).catch(() => undefined);
 }
@@ -333,14 +336,25 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       const duration = docDuration(template.animation.doc);
       const late = action.args.times.findIndex((t) => t > duration);
       if (late >= 0) return invalid(`times.${late}`, 'must not be after the end');
-      const { view } = action.args;
+      const { view, quality, ...rest } = action.args;
+      const high = quality === 'high';
+      if (high && rest.times.length > MAX_HIGH_FRAMES) return invalid('times', `high quality renders at most ${MAX_HIGH_FRAMES} times in one call`);
       if (view && viewScene(template.animation.doc, view.target) === null) return invalid('view.target', view.target === undefined ? 'needs the id of a 3D scene or of a layer in one, because the animation does not have exactly one 3D scene' : 'is not a 3D scene or a layer in one');
       if (exportTaskActive()) return { error: 'busy' };
+      if (high && project.shader?.enabled) return SHADER_ON;
       const { renderFrames } = await import('./localFrames');
-      const out = await renderFrames({ ...project, template }, i18next.language, action.args, held);
-      if (!out || !held()) return { error: 'inactive' };
-      return out === 'too-large' ? { error: 'tooLarge' } : { revision: project.revision, ...out };
+      const render = async (...more: [] | [HighFrames]): Promise<AnimationResult> => {
+        const out = await renderFrames({ ...project, template }, i18next.language, { ...rest, view }, held, ...more);
+        if (!out || !held()) return { error: 'inactive' };
+        return out === 'too-large' ? { error: 'tooLarge' } : { revision: project.revision, ...out };
+      };
+      if (!high) return render();
+      // 工程一改就是另一次渲染：画出来的总是答复里那个修订号的样子
+      const result = await renderHigh(owner, JSON.stringify([project.revision, action.args]), exportTaskActive, (signal, progress) => render({ signal, progress }));
+      return held() ? result : { error: 'inactive' };
     }
+    case 'cancel_render':
+      return stopHigh(owner) ? { ok: true } : { error: 'unavailable' };
     case 'save_animation': {
       // 上一次还在等用户选位置：接着等同一次，不再弹一个窗口
       saving ??= { owner, result: saveFor(owner, project).finally(() => { saving = null; }) };
