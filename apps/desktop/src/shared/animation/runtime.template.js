@@ -851,10 +851,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (!reaching || !holder.visible) return;
       place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).invert();
       play.reach = {};
+      // 编辑器在画面上拖目标时用（packages/engine/src/rig.ts）
+      const goals = (pivot.userData.goals = {});
       for (const b of bones) {
         const e = b.timed ? 1e-9 : 0;
         if (!b.def.ik || b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
         const v = (p) => sample(b.tracks[p], b.time);
+        goals[b.def.bone] = { layer: b.def.id, base: goalBase(l, b.def.ik), point: [v('goalX'), v('goalY'), v('goalZ')] };
         play.reach[b.def.bone] = { point: goalIn(place, l, b.def.ik, v('goalX'), v('goalY'), v('goalZ')), weight: v('ik'), pole: v('pole'), ...(b.def.ik.tip ? { tip: b.def.ik.tip } : {}) };
       }
       handle.setPose(play);
@@ -875,10 +878,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const pivotM = new THREE.Matrix4();
   const goalAt = new THREE.Vector3();
   /** 手脚的目标点换到 handle.object 所在的坐标里：inverse 是角色这一层的逆矩阵；没有目标图层时从角色的父级算起 */
+  function goalBase(l, aim) {
+    return aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)].world : l.parent >= 0 ? layers[l.parent].world : null;
+  }
   function goalIn(inverse, l, aim, x, y, z) {
-    const base = aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)] : l.parent >= 0 ? layers[l.parent] : null;
+    const base = goalBase(l, aim);
     goalAt.set(x, y, z);
-    if (base) goalAt.applyMatrix4(base.world);
+    if (base) goalAt.applyMatrix4(base);
     return goalAt.applyMatrix4(inverse).toArray();
   }
   async function roleDraw(def, surface, stage, tracks) {
