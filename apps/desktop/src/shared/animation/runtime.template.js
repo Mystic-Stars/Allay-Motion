@@ -1052,7 +1052,33 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return mesh;
   }
   const fxColor = new THREE.Color();
-  /** 三维场景里的灯照在一点上有多亮（线性）：粒子没有朝向，平行光按一半算，不看影子 */
+  const areaCorners = Array.from({ length: 4 }, () => new THREE.Vector3());
+  const areaTo = new THREE.Vector3();
+  const areaDir = new THREE.Vector3();
+  const areaU = new THREE.Vector3();
+  const areaV = new THREE.Vector3();
+  const areaSum = new THREE.Vector3();
+  /** 面光正对着 p 时照到多少（0–1）：和引擎同一个多边形照度的式子；在发光面背后是 0 */
+  function areaForm(light, p) {
+    areaDir.fromArray(light.direction).normalize();
+    areaTo.fromArray(light.position).sub(p);
+    if (areaDir.dot(areaTo) >= 0) return 0;
+    areaU.fromArray(light.right).normalize();
+    areaV.crossVectors(areaDir, areaU).multiplyScalar(light.height / 2);
+    areaU.multiplyScalar(light.width / 2);
+    areaCorners.forEach((c, i) => c.copy(areaTo).addScaledVector(areaU, i === 1 || i === 2 ? 1 : -1).addScaledVector(areaV, i > 1 ? 1 : -1).normalize());
+    areaSum.set(0, 0, 0);
+    for (let i = 0; i < 4; i++) {
+      const a = areaCorners[i];
+      const b = areaCorners[(i + 1) % 4];
+      const x = a.dot(b);
+      const y = Math.abs(x);
+      const v = (0.8543985 + (0.4965155 + 0.0145206 * y) * y) / (3.417594 + (4.1616724 + y) * y);
+      areaSum.addScaledVector(areaV.crossVectors(a, b), x > 0 ? v : 0.5 / Math.sqrt(Math.max(1 - x * x, 1e-7)) - v);
+    }
+    return areaSum.length();
+  }
+  /** 三维场景里的灯照在一点上有多亮（线性）：粒子没有朝向，除环境光外都按正对着时的一半算，不看影子 */
   function fxLight(lighting, p, out) {
     out.setRGB(0, 0, 0);
     const add = (light, k) => {
@@ -1066,6 +1092,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const x = Math.hypot(p.x - light.position[0], p.y - light.position[1], p.z - light.position[2]) / light.range;
       if (x < 1) add(light, 0.5 * (1 - x * x) ** 2);
     }
+    for (const light of lighting.spot) {
+      areaTo.copy(p).sub(areaV.fromArray(light.position));
+      const x = areaTo.length() / light.range;
+      if (x >= 1) continue;
+      const half = (light.angle / 2) * DEG;
+      const edge = x > 0 ? areaTo.normalize().dot(areaDir.fromArray(light.direction).normalize()) : 1;
+      add(light, 0.5 * (1 - x * x) ** 2 * THREE.MathUtils.smoothstep(edge, Math.cos(half), Math.cos(half * (1 - Math.max(0.01, light.softness)))));
+    }
+    for (const light of lighting.area) if (light.intensity > 0) add(light, 0.5 * areaForm(light, p));
     return out;
   }
   /** 粒子和光束都画在这个矩阵下：所在合成此刻的变换，固定在画面上的再抵消镜头 */

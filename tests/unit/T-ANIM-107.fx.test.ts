@@ -22,7 +22,7 @@ function particles(run: Run, t: number): Drawn {
     const mesh = o as InstanceType<typeof THREE.Mesh>;
     const place = mesh.isMesh ? mesh.geometry.getAttribute('fxPlace') : undefined;
     if (!place || !mesh.parent?.visible) return;
-    mesh.onBeforeRender(null as never, null as never, run.compositions[0]?.scene && mesh.parent.parent === run.compositions[0].scene ? (run.cameras.at(-1) ?? null as never) : null as never, null as never, null as never, null as never);
+    mesh.onBeforeRender(null as never, null as never, (run.cameras.at(-1) ?? run.defaultCamera) as never, null as never, null as never, null as never);
     const n = (mesh.geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount;
     const color = mesh.geometry.getAttribute('fxColor')!;
     for (let i = 0; i < n; i++) {
@@ -83,6 +83,23 @@ describe('T-ANIM-107 特效图层', () => {
     const side = await at({ gravity: 0 }, { rotZ: -90 });
     expect(mean(side, 0)).toBeGreaterThan(20);
     expect(Math.abs(mean(side, 1))).toBeLessThan(0.01);
+  });
+
+  it('场景里的烟受聚光灯和面光照亮：圈外、发光面背后照不到；大面板贴着时接近正对着的一半', async () => {
+    const at = async (light: object, x: number, y = 0) => {
+      const run = await start([group('s', { composite: true, scene3d: true, camera: { type: 'perspective', fov: 40 } }), { id: 'l', name: 'l', type: 'light', parent: 's', ...light }, fx({ kind: 'smoke', parent: 's', speed: 0, gravity: 0, radius: 0, size: 10, prewarm: true }, { x, y })]);
+      const { color } = particles(run, 1);
+      expect(color.length).toBeGreaterThan(5);
+      return mean(color, 0);
+    };
+    const full = await at({ kind: 'ambient', props: { intensity: 1 } }, 0);
+    const spot = { kind: 'spot', range: 1000, angle: 40, props: { y: 300 } };
+    expect(await at(spot, 0) / full).toBeCloseTo(0.5 * (1 - 0.3 ** 2) ** 2, 2);
+    expect(await at(spot, 400)).toBe(0);
+    const area = (y: number) => ({ kind: 'area', width: 4000, height: 4000, props: { y } });
+    expect(await at(area(20), 0) / full).toBeCloseTo(0.5, 1);
+    expect(await at(area(2000), 0)).toBeLessThan(await at(area(20), 0) * 0.7);
+    expect(await at(area(-20), 0)).toBe(0);
   });
 
   it('缺省贴图来自资源栈，换了贴图只用那一张', async () => {

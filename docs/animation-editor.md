@@ -710,7 +710,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `texture` | 换成别的贴图，爆炸就不再有中间那几团火光 |
 | `color`、`colorTo` | 乘在贴图上的颜色；消失时变成的颜色。`color` 可以绑定参数 |
 | `prewarm` | 图层一出现空中就已经有粒子 |
-| `lit` | 受不受三维场景的灯影响。不写时烟和爆炸的烟尘受，火光、火花、拖尾不受 |
+| `lit` | 受不受三维场景的灯影响。不写时烟和爆炸的烟尘受，火光、火花、拖尾不受。五种灯都算，除环境光外按正对着时的一半，不看影子 |
 | `seed` | 随机种子 |
 
 - 粒子从图层**那一刻**所在的地方出来，之后不再跟着图层动，所以移动的烟和拖尾会在身后留下痕迹。
@@ -722,7 +722,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 - 第 i 颗的出生时刻只由序号定；出生的地方和速度只由出生时刻和种子定（目标、父级、路径、属性链接都按出生那一刻求值）；之后的位置是时间的闭式，不逐帧累加。倒着拖、跳着放、只画一帧都一样。
 - 贴图从资源栈取原版的粒子贴图，资源包能换。没装原版素材时是黑紫占位图，不画替代品。带 `.mcmeta` 的贴图照样播放。
-- 一个图层一次绘制，粒子始终朝着镜头，从远到近画。场景里按深度被方块挡住，不投影子。
+- 一个图层一次绘制，粒子始终朝着镜头，从远到近画。场景里按深度被方块挡住，反光地面和水面里有倒影，不投影子。
 - 光路追踪预览和光影包里，特效按原来的样子叠在画面上，不参与它们的光照。
 
 ### 13.3 验收
@@ -773,6 +773,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 |---|---|---|
 | T-ANIM-108 | 碎开那一刻拼起来是原样；倒放、跳放、单独一帧一样；停在地面上；消失；校验和时长伸缩 | `tests/unit/T-ANIM-108.shatter.test.ts` |
 | T-ANIM-108 | 四种图层在平面上、三种在场景里乱序逐字节一致，预览与导出一致，碎开以前和不碎时一样 | `tests/engine/anim-shatter.spec.ts` |
+| T-ANIM-108 | 水面里有碎块、烟和光束的倒影 | `tests/engine/anim-shatter.spec.ts` |
 | T-ANIM-108 | 打开、落地、撤销，和复制器互斥 | `tests/e2e/anim-shatter.spec.ts` |
 
 用本机的原版素材看过方块、物品、文字和一座村庄小屋（截图不进仓库）。没有验证的：几万个方块的结构碎开时的帧率、光路追踪和光影包里的样子。
