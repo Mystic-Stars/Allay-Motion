@@ -84,3 +84,32 @@ test('T-ANIM-164 客户端改动后写着改了几个图层，大纲和画面标
   await expect(page.getByTestId('anim-ws-light')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-testid="anim-layer"][data-layer="cube"]')).toHaveAttribute('data-selected', 'true');
 });
+
+test('T-ANIM-164 用户按了 G 还没动鼠标时，客户端写不进去，也不能另建动画；取消后能写，改动不会被盖掉', async () => {
+  const page = await open();
+  const connection = randomUUID();
+  const send = async (action: unknown) => ((await page.evaluate((input) => window.__allayTest!.dispatch('local.animation', input), { connection, action })) as { output: Record<string, unknown> }).output;
+  expect(await send({ grant: (await send('describe')).target })).toEqual({ ok: true });
+  const state = () => send({ name: 'get_editor_state', args: {} });
+  const widen = async () => send({ name: 'edit_layers', args: { revision: (await state()).revision, operations: [{ op: 'update', id: 'card', fields: { width: 400 } }] } });
+  const before = await doc(page);
+  const stage = (await page.getByTestId('anim-stage-overlay').boundingBox())!;
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+
+  await page.keyboard.press('g');
+  await expect(page.getByTestId('stage-transform')).toHaveAttribute('data-kind', 'move');
+  expect(await state()).toMatchObject({ busy: true });
+  expect(await widen()).toEqual({ error: 'busy' });
+  expect(await send({ name: 'create_animation', args: { duration: 1 } })).toEqual({ error: 'busy' });
+  expect(await doc(page)).toEqual(before);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('stage-transform')).toHaveCount(0);
+  expect(await widen()).toHaveProperty('revision');
+  // 写进去之后再按 G 移动：两边的改动都在
+  await page.keyboard.press('g');
+  await page.keyboard.press('x');
+  await page.keyboard.type('10');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await doc(page)).layers.find((l) => l.id === 'card')).toMatchObject({ width: 400, props: { x: -490 } });
+});
