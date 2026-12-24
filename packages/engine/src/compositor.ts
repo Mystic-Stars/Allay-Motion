@@ -848,8 +848,16 @@ export class Compositor {
         renderer.setRenderTarget(rt);
         renderer.setClearColor(0x000000, 0);
         renderer.clear(true, true, false);
-        renderer.render(n.scene, n.camera);
-        if (picture) this.place(n, rt, picture);
+        const lined = look && look.lines > 0 ? look : null;
+        // 描边画在世界上面、文字和图片下面
+        const line = lined && (() => this.lookRig().drawLines(rt, n.camera, lined, rt.width / n.width, picture !== null, () => this.rig!.drawLineIds(() => this.drawPart(n, true, false))));
+        if (line && !picture) {
+          this.drawPart(n, true, n.scene.background !== null);
+          line();
+          renderer.setRenderTarget(rt);
+          this.drawPart(n, false, false);
+        } else renderer.render(n.scene, n.camera);
+        if (picture) this.place(n, rt, picture, line);
         if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, picture !== null);
         if (look) this.lookRig().render(rt, rt.depthTexture!, n.camera, look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
@@ -887,27 +895,38 @@ export class Compositor {
     });
   }
 
-  /** 把追踪好的颜色盖上去（深度留着），再叠上没有追踪的东西：文字、图片、嵌套的合成 */
-  private place(n: Node, rt: WebGLRenderTarget, picture: Texture): void {
-    const u = this.placeMaterial.uniforms;
-    u.tMap!.value = picture;
-    u.uInvSize!.value = [1 / rt.width, 1 / rt.height];
-    this.effectMesh.material = this.placeMaterial;
+  /** 只画世界里的东西（登记过灯光的，路径追踪也认它们），或者只画其余的：文字、图片、嵌套的合成 */
+  private drawPart(n: Node, world: boolean, withBackground: boolean): void {
     const masks: [Object3D, number][] = [];
     const background = n.scene.background;
     try {
-      this.renderer.setRenderTarget(rt);
-      this.renderer.render(this.effectScene, this.bakeCamera);
       n.scene.traverse((o) => {
-        if (!(o instanceof Mesh) || !isTraced(o)) return;
+        const kind = o as { isMesh?: boolean; isLine?: boolean; isPoints?: boolean; isSprite?: boolean };
+        if (!(kind.isMesh || kind.isLine || kind.isPoints || kind.isSprite) || (o instanceof Mesh && isTraced(o)) === world) return;
         masks.push([o, o.layers.mask]);
         o.layers.mask = 0;
       });
-      n.scene.background = null;
+      if (!withBackground) n.scene.background = null;
       this.renderer.render(n.scene, n.camera);
     } finally {
       for (const [o, mask] of masks) o.layers.mask = mask;
       n.scene.background = background;
+    }
+  }
+
+  /** 把追踪好的颜色盖上去（深度留着），再叠上没有追踪的东西：文字、图片、嵌套的合成 */
+  private place(n: Node, rt: WebGLRenderTarget, picture: Texture, line: (() => void) | null): void {
+    const u = this.placeMaterial.uniforms;
+    u.tMap!.value = picture;
+    u.uInvSize!.value = [1 / rt.width, 1 / rt.height];
+    this.effectMesh.material = this.placeMaterial;
+    try {
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.effectScene, this.bakeCamera);
+      line?.();
+      this.renderer.setRenderTarget(rt);
+      this.drawPart(n, false, false);
+    } finally {
       u.tMap!.value = null;
       this.effectMesh.material = this.blurMaterial;
     }
