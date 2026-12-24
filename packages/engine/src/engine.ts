@@ -897,8 +897,10 @@ export class Engine implements EngineApi {
 
     const warnings: string[] = [];
     const late: string[] = [];
+    /** 装载结果已经交出去：之后的警告只能等 warnings() 来取 */
+    let reported = false;
     const warn = (message: string) => {
-      if (setupDone) {
+      if (reported) {
         const text = String(message).slice(0, 500);
         if (late.length < MAX_WARNINGS && !late.includes(text)) late.push(text);
       } else if (warnings.length < MAX_WARNINGS) warnings.push(String(message).slice(0, 500));
@@ -1045,6 +1047,7 @@ export class Engine implements EngineApi {
       this.shaderWarn = null;
     }
     const audioCues = await this.pickVariants(cues, seed);
+    reported = true;
     return { duration: instance.duration, cutTime, audioCues, warnings, shaderIssue: this.pipeline!.world.issue };
   }
 
