@@ -7,6 +7,7 @@ import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULT
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
+import { FX_KINDS, MAX_FX_PARTICLES } from './fx';
 import { PathPointSchema, PathSchema } from './path';
 
 export const ANIMATION_KIND = 'allay-animation';
@@ -273,9 +274,9 @@ const LayerBase = {
   path: PathSchema.optional(),
 };
 
-export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'group', 'adjust', 'null'] as const;
+export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'adjust', 'null'] as const;
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
-export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'group', 'null'];
+export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'null'];
 /** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
 export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
@@ -561,6 +562,37 @@ export const LayerSchema = z.discriminatedUnion('type', [
     shadowDistance: finite.min(100).max(100_000).default(4000),
     range: bindable(finite.min(1).max(100_000)).default(800),
   }),
+  /**
+   * 特效（docs/animation-editor.md 第 13 节）：爆炸、烟、火花、拖尾、光束。每颗粒子的位置由出生时刻、种子和时间直接算出来。
+   * 数值不写时用这种特效的缺省值（fx.ts 的 FX_DEFAULTS），单位也写在那里。粒子从图层所在的位置朝自己的 +Y 冒出来，出来以后不再跟着图层动。
+   * target 是同一合成里的另一个图层：粒子从它身上冒出来（图层自己的 x、y、z 是相对它的偏移），光束则指向它
+   */
+  z.strictObject({
+    ...LayerBase,
+    type: z.literal('fx'),
+    kind: z.enum(FX_KINDS).default('explosion'),
+    texture: textureRef.optional(),
+    color: bindable(hex).default('#FFFFFF'),
+    /** 粒子消失时的颜色；不写时不变色。光束不用 */
+    colorTo: hex.optional(),
+    count: z.int().min(1).max(MAX_FX_PARTICLES).optional(),
+    size: finite.min(1).max(4000).optional(),
+    speed: finite.min(0).max(20_000).optional(),
+    life: finite.min(0.05).max(60).optional(),
+    emit: finite.min(0).max(MAX_ANIMATION_DURATION).optional(),
+    spread: finite.min(0).max(360).optional(),
+    radius: finite.min(0).max(20_000).optional(),
+    gravity: finite.min(-20_000).max(20_000).optional(),
+    drag: finite.min(0).max(20).optional(),
+    reach: finite.min(1).max(100_000).optional(),
+    target: z.string().regex(LAYER_ID_RE).optional(),
+    /** 一开始空中就已经有粒子了，不从零冒起；爆炸和光束不用 */
+    prewarm: z.boolean().optional(),
+    /** 受不受三维场景的灯影响；不写时烟受影响，火光、火花、拖尾不受 */
+    lit: z.boolean().optional(),
+    seed: z.int().min(0).max(2 ** 31 - 1).default(1),
+    blend,
+  }),
   /** 空对象只传递变换和可见性，不绘制也不创建合成。 */
   z.strictObject({ ...LayerBase, type: z.literal('null') }),
   /** 组：只有变换，不画任何东西；子图层用 parent 指向它 */
@@ -710,7 +742,7 @@ export const AnimationDocShape = z
     if (doc.cutTime !== null && duration !== null && doc.cutTime > duration) ctx.addIssue({ code: 'custom', path: ['cutTime'], message: 'cutTime must not exceed duration' });
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
-      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light' || l.type === 'fx')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
       if (l.type === 'bone') {
         if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
@@ -820,6 +852,10 @@ export const AnimationDocShape = z
           }
         }
       }
+      if (l.type === 'fx' && l.target !== undefined) {
+        const target = byId.get(l.target);
+        if (!target || target === l || ['adjust', 'bone'].includes(target.type) || container(target.id) !== box) ctx.addIssue({ code: 'custom', path: ['layers', i, 'target'], message: 'target must be another layer in the same composition' });
+      }
       if (scene !== null) {
         // 三维场景里的东西直接画进场景的深度里，压平之后才能做的混合、遮罩、嵌套合成都不适用
         if (!SCENE_LAYER_TYPES.includes(l.type) || (l.type === 'group' && l.composite)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: `a ${l.type === 'group' ? 'composite group' : l.type} layer cannot be inside a 3D scene` });
@@ -906,6 +942,7 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
       at([...base, 'color'], l.color, 'color');
       at([...base, 'font'], l.font, 'font');
     }
+    if (l.type === 'fx') at([...base, 'color'], l.color, 'color');
     if (l.type === 'rect' || l.type === 'ellipse' || l.type === 'line') {
       at([...base, 'color'], l.color, 'color');
       at([...base, 'width'], l.width, 'number');

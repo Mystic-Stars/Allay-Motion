@@ -66,6 +66,7 @@ import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields, PinnedField } from './CompositionFields';
+import { FxFields } from './FxFields';
 import { MaskSection } from './MaskSection';
 import { LinkFields } from './LinkFields';
 import { BlockStateRow, LightFields, StructureFields } from './SceneFields';
@@ -402,6 +403,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       {r.type === 'model' && layer.type === 'model' && <ModelFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'bone' && layer.type === 'bone' && <BoneFields doc={doc} layer={layer} set={set} />}
       {r.type === 'light' && layer.type === 'light' && <LightFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
+      {r.type === 'fx' && layer.type === 'fx' && <FxFields doc={doc} layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
         <SkinField value={r.skin} onChange={(v) => field('skin', v)} label={t('anim.props.skin')} testId="anim-player-skin" />
         <Button variant="secondary" size="sm" className="mt-1.5" onClick={() => trigger('animEditSkin', { layer: layer.id })} data-testid="anim-edit-skin">

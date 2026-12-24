@@ -86,6 +86,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
         (tex as unknown as { image: unknown }).image = { width: 16, height: 16 };
         return tex;
       },
+      animation: () => null,
       // 结构的替身：4 × 3 × 2 格；user:0… 的没有装
       structure: async (id: string, opts?: { shading?: boolean }) => {
         requests.push({ kind: 'structure', id, shading: opts?.shading });
