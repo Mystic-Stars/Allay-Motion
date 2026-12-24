@@ -10,7 +10,8 @@ import { parentPoint, corners, layerFrames, stageSize, type MeasuredBounds } fro
 export const ALIGNMENTS = ['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY'] as const;
 export type Alignment = (typeof ALIGNMENTS)[number];
 
-type LayerEdit = { doc: AnimationDoc; ids: string[] } | { error: 'interval' | 'limit' | 'copies' | 'selection' | 'cameraTarget' | 'projection' | 'bound' | 'linked' | 'matteSource' };
+export type LayerEditError = 'interval' | 'limit' | 'copies' | 'selection' | 'cameraTarget' | 'projection' | 'bound' | 'linked' | 'matteSource';
+type LayerEdit = { doc: AnimationDoc; ids: string[] } | { error: LayerEditError };
 
 export function selectedRoots(doc: AnimationDoc, ids: readonly string[]): Layer[] {
   const selected = new Set(ids);

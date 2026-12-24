@@ -1873,6 +1873,17 @@
         "back": "Overshoot"
       },
       "rest": "More"
+    },
+    "client": {
+      "changed_one": "AI changed {{count}} layer",
+      "changed_other": "AI changed {{count}} layers",
+      "removed_one": "AI removed {{count}} layer",
+      "removed_other": "AI removed {{count}} layers",
+      "settings": "AI changed the animation settings",
+      "undo": "Undo",
+      "undoCommand": "Undo the last AI change",
+      "show": "Select the layers the AI just changed",
+      "dismiss": "Dismiss"
     }
   },
   "cover": {
