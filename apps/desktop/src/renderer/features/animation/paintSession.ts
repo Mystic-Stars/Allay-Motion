@@ -4,7 +4,7 @@ import { parseBbmodel, type ModelData } from '@allay/assets';
 import type { PaintAt, SkinValue } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { create } from 'zustand';
-import { addBox, boxModelData, boxPaintSheet, editBox, MODEL_TEXTURE_PREFIX, outlined, pngUrl, readBoxes, removeBox, starterSheet, writeBoxes, type Box, type BoxSheet, type Face } from '../../../shared/animation/box-model';
+import { addBone, addBox, attachBox, boxModelData, boxPaintSheet, editBone, editBox, MODEL_TEXTURE_PREFIX, outlined, pngUrl, readBoxes, removeBone, removeBox, starterSheet, writeBoxes, type Box, type BoxBone, type BoxSheet, type Face } from '../../../shared/animation/box-model';
 import { resolveDoc, type ResolvedLayer } from '../../../shared/animation/resolve';
 import { blankSkin, fill, isOuter, readPixel, SKIN_BYTES, SKIN_SHEET, SKIN_SIZE, stamp, textureSheet, toHex, fromHex, withoutOuter, type Pixel, type Sheet, type SkinTool } from '../../../shared/animation/skin-paint';
 import { dispatch } from '../../app/registry';
@@ -40,20 +40,25 @@ export interface EditedImage {
   sheet: Sheet;
 }
 
+/** 能改的形状：长方体、骨骼，和原样带着的动作 */
+type Shape = Pick<BoxSheet, 'boxes' | 'bones' | 'animations'>;
+
 interface Step {
   images: EditedImage[];
-  boxes: Box[] | null;
+  shape: Shape | null;
 }
 
 export interface ModelEdit {
   id: string;
   /** 开始编辑时的 .bbmodel */
   text: string;
-  /** 能改形状时是长方体；null 是只能画像素（有骨骼、网格这些） */
-  boxes: Box[] | null;
+  /** null 是只能画像素（有网格、好几张贴图这些） */
+  shape: Shape | null;
   /** 开始时的形状，看有没有改过 */
-  base: Box[] | null;
+  base: Shape | null;
   selected: number;
+  /** 正在改哪块骨骼，−1 是没有 */
+  bone: number;
   /** 新建的：加上这个图层之后的工程。取消时退掉，完成时和加图层并成一步 */
   created: TemplateSource | null;
 }
@@ -101,25 +106,25 @@ function patchQuiet(patch: Partial<PaintState>): void {
   if (s) usePaintSession.setState({ session: { ...s, ...patch } });
 }
 
-const snapshot = (s: PaintState): Step => ({ images: s.images, boxes: s.model?.boxes ?? null });
-const restored = (s: PaintState, { images, boxes }: Step): Partial<PaintState> => ({
+const snapshot = (s: PaintState): Step => ({ images: s.images, shape: s.model?.shape ?? null });
+const restored = (s: PaintState, { images, shape }: Step): Partial<PaintState> => ({
   images,
-  ...(s.model ? { model: { ...s.model, boxes, selected: Math.min(s.model.selected, Math.max(0, (boxes?.length ?? 1) - 1)) } } : {}),
+  ...(s.model ? { model: { ...s.model, shape, selected: Math.min(s.model.selected, Math.max(0, (shape?.boxes.length ?? 1) - 1)), bone: Math.min(s.model.bone, (shape?.bones.length ?? 0) - 1) } } : {}),
 });
 const samePixels = (a: Uint8Array, b: Uint8Array) => a === b || (a.length === b.length && a.every((v, i) => v === b[i]));
-const sameStep = (a: Step, b: Step) => a.boxes === b.boxes && a.images.every((i, k) => samePixels(i.pixels, b.images[k]!.pixels));
+const sameStep = (a: Step, b: Step) => a.shape === b.shape && a.images.every((i, k) => samePixels(i.pixels, b.images[k]!.pixels));
 
 /** 能改形状的模型：长方体和它们的贴图 */
 export function sheetOf(s: PaintState): BoxSheet | null {
   const image = s.images[0];
-  return s.model?.boxes && image ? { boxes: s.model.boxes, width: image.width, height: image.height, pixels: image.pixels } : null;
+  return s.model?.shape && image ? { ...s.model.shape, width: image.width, height: image.height, pixels: image.pixels } : null;
 }
 
 /** 形状没变就不重算 */
-let shape: { boxes: Box[]; data: ModelData } | null = null;
-function shapeOf(sheet: BoxSheet): ModelData {
-  if (shape?.boxes !== sheet.boxes) shape = { boxes: sheet.boxes, data: boxModelData(sheet) };
-  return shape.data;
+let drawn: { boxes: Box[]; bones: BoxBone[]; data: ModelData } | null = null;
+function dataOf(sheet: BoxSheet): ModelData {
+  if (drawn?.boxes !== sheet.boxes || drawn.bones !== sheet.bones) drawn = { boxes: sheet.boxes, bones: sheet.bones, data: boxModelData(sheet) };
+  return drawn.data;
 }
 
 function show(): void {
@@ -128,7 +133,7 @@ function show(): void {
   const sheet = sheetOf(s);
   const marked = sheet && (s.tool === 'select' || s.tool === 'add') ? outlined(sheet, s.model!.selected, OUTLINE) : null;
   const images = s.images.map(({ id, width, height, pixels }) => ({ id, width, height, pixels: marked ?? (s.skin && !s.showOuter ? withoutOuter(pixels) : new Uint8Array(pixels)) }));
-  previewEngine.setPaint({ layers: s.all ? [s.layer, ...s.sharers.filter((id) => id !== s.layer)] : [s.layer], yaw: s.yaw, pitch: s.pitch, images, ...(sheet ? { model: shapeOf(sheet) } : {}) });
+  previewEngine.setPaint({ layers: s.all ? [s.layer, ...s.sharers.filter((id) => id !== s.layer)] : [s.layer], yaw: s.yaw, pitch: s.pitch, images, ...(sheet ? { model: dataOf(sheet) } : {}) });
 }
 
 const sameSkin = (a: SkinValue, b: SkinValue) => a.source === b.source && a.model === b.model && (a.source !== 'user' || (b.source === 'user' && a.id === b.id));
@@ -188,6 +193,7 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
   }
   const text = file ? new TextDecoder().decode(file) : '';
   const sheet = modelId !== null && source.length === 1 ? readBoxes(text, source[0]!) : null;
+  const shape = sheet && shapeOf(sheet);
   const names = modelId !== null ? parseBbmodel(text).data.textures.map((x) => x.name) : [];
   const images = sheet ? [imageOf(sheet)] : source.map(({ id, width, height, pixels }): EditedImage => {
     const label = names[Number(id.slice(MODEL_TEXTURE_PREFIX.length))];
@@ -202,7 +208,7 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
   usePaintSession.setState({
     session: {
       layer, project, skin, sharers, images, active: 0, undo: [], redo: [], tool: sheet ? 'select' : 'brush',
-      model: modelId === null ? null : { id: modelId, text, boxes: sheet?.boxes ?? null, base: sheet?.boxes ?? null, selected: 0, created },
+      model: modelId === null ? null : { id: modelId, text, shape, base: shape, selected: 0, bone: shape?.boxes[0]!.bone ?? -1, created },
       color: '#3CB7F4', size: 1, outer: false, showOuter: true, yaw: 0, pitch: 0, all: false, saving: false,
     },
   });
@@ -210,15 +216,16 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
   return true;
 }
 
+const shapeOf = ({ boxes, bones, animations }: Shape): Shape => ({ boxes, bones, animations });
 const imageOf = (sheet: BoxSheet, base = sheet.pixels): EditedImage => ({ id: `${MODEL_TEXTURE_PREFIX}0`, width: sheet.width, height: sheet.height, base, pixels: sheet.pixels, sheet: boxPaintSheet(sheet) });
 
-/** 换成改过形状的一份；selected 不写时选中的不变 */
-function reshape(next: BoxSheet, selected?: number): void {
+/** 换成改过形状的一份；选中的方块、骨骼不写时不变 */
+function reshape(next: BoxSheet, picked: { selected?: number; bone?: number } = {}): void {
   const s = get();
   if (!s?.model || s.saving) return;
   const image = s.images[0]!;
   const same = next.width === image.width && next.height === image.height && next.pixels === image.pixels;
-  patchPaint({ model: { ...s.model, boxes: next.boxes, ...(selected === undefined ? {} : { selected }) }, ...(same ? {} : { images: [imageOf(next, image.base)] }) });
+  patchPaint({ model: { ...s.model, shape: shapeOf(next), ...picked }, ...(same ? {} : { images: [imageOf(next, image.base)] }) });
 }
 
 /** 改选中的长方体；一次拖动开始时由数字框调用 beginStroke */
@@ -238,7 +245,7 @@ export function addToModel(index: number, face?: Face): void {
     return;
   }
   beginStroke();
-  reshape(next, next.boxes.length - 1);
+  reshape(next, { selected: next.boxes.length - 1 });
 }
 export function removeSelected(): void {
   const s = get();
@@ -246,11 +253,52 @@ export function removeSelected(): void {
   if (!sheet || s.saving || sheet.boxes.length < 2) return;
   beginStroke();
   const at = s.model!.selected;
-  reshape(removeBox(sheet, at), Math.min(at, sheet.boxes.length - 2));
+  reshape(removeBox(sheet, at), { selected: Math.min(at, sheet.boxes.length - 2) });
 }
 export function selectBox(selected: number): void {
   const s = get();
-  if (s?.model) patchPaint({ model: { ...s.model, selected } });
+  if (!s?.model) return;
+  // 骨骼那一组跟着换到这个方块的骨骼；没有骨骼的方块不动它，好接着分给它
+  const bone = s.model.shape?.boxes[selected]?.bone ?? -1;
+  patchPaint({ model: { ...s.model, selected, ...(bone >= 0 ? { bone } : {}) } });
+}
+export function selectModelBone(bone: number): void {
+  const s = get();
+  if (s?.model) patchQuiet({ model: { ...s.model, bone } });
+}
+/** 给选中的方块加一块骨骼 */
+export function addModelBone(): void {
+  const s = get();
+  const sheet = s && sheetOf(s);
+  if (!sheet || s.saving) return;
+  const next = addBone(sheet, s.model!.selected, i18next.t('anim.modelEdit.boneName'));
+  if (!next) return;
+  beginStroke();
+  reshape(next, { bone: next.bones.length - 1 });
+}
+/** 改正在改的骨骼；拖数字框时一次拖动开始由它调用 beginStroke */
+export function editModelBone(patch: Partial<Pick<BoxBone, 'name' | 'origin' | 'parent'>>): void {
+  const s = get();
+  const sheet = s && sheetOf(s);
+  if (!sheet) return;
+  if (!('origin' in patch)) beginStroke();
+  reshape(editBone(sheet, s.model!.bone, patch));
+}
+export function removeModelBone(): void {
+  const s = get();
+  const sheet = s && sheetOf(s);
+  const at = s?.model?.bone ?? -1;
+  if (!sheet || s.saving || at < 0) return;
+  beginStroke();
+  reshape(removeBone(sheet, at), { bone: Math.min(at, sheet.bones.length - 2) });
+}
+/** 选中的方块跟着哪块骨骼 */
+export function attachSelected(bone: number): void {
+  const s = get();
+  const sheet = s && sheetOf(s);
+  if (!sheet || s.saving) return;
+  beginStroke();
+  reshape(attachBox(sheet, s.model!.selected, bone), bone >= 0 ? { bone } : {});
 }
 
 /** 一笔开始：记下现在的像素和形状 */
@@ -312,7 +360,7 @@ function cancelPaint(): void {
   if (created) dropStep(created);
 }
 
-const edited = (s: PaintState) => s.images.some((i) => !samePixels(i.pixels, i.base)) || s.model?.boxes !== s.model?.base;
+const edited = (s: PaintState) => s.images.some((i) => !samePixels(i.pixels, i.base)) || s.model?.shape !== s.model?.base;
 /** 画过、还没完成：关窗口、换工程、改去画别的会丢 */
 export function hasUnsavedPaint(): boolean {
   const s = get();
@@ -378,7 +426,12 @@ async function saveAsModel(s: PaintState, model: ModelEdit): Promise<Parameters<
     text = JSON.stringify(raw);
   }
   const id = await saveModel(name, text);
-  return id === null ? null : ['animSetModel', { layers: s.all ? s.sharers : [s.layer], model: id }];
+  // 骨骼改了名：做好的骨骼图层跟着改，不然会失效
+  const renamed = Object.fromEntries((model.base?.bones ?? []).flatMap((old) => {
+    const now = model.shape?.bones.find((b) => b.uuid === old.uuid)?.name;
+    return now === undefined || now === old.name ? [] : [[old.name, now]];
+  }));
+  return id === null ? null : ['animSetModel', { layers: s.all ? s.sharers : [s.layer], model: id, bones: renamed }];
 }
 
 /** 新建模型：起点先存进模型库，加成图层，接着就地编辑 */

@@ -56,6 +56,7 @@ function BoneMenu({ layer, model }: { layer: string; model: string }) {
   const bones = useModelBones(model);
   if (bones.length === 0) return null;
   return (
+    <><ContextMenuItem data-testid="anim-menu-pose" onClick={() => trigger('animPoseModel', { layer })}>{t('anim.commands.poseModel')}</ContextMenuItem>
     <ContextMenuSub>
       <ContextMenuSubTrigger data-testid="anim-menu-bones">{t('anim.commands.addBone')}</ContextMenuSubTrigger>
       <ContextMenuContent className="max-h-80 overflow-y-auto">
@@ -65,7 +66,7 @@ function BoneMenu({ layer, model }: { layer: string; model: string }) {
           </ContextMenuItem>
         ))}
       </ContextMenuContent>
-    </ContextMenuSub>
+    </ContextMenuSub></>
   );
 }
 

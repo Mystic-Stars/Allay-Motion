@@ -2,10 +2,11 @@
 // 只在预览里用，不进模板接口，也不改模板的状态：清掉以后画面和原来一样。
 // 图层靠模板写在物体上的 userData.layer 认，能画的材质靠引擎写在材质上的 userData.paint（贴图的 ID）认：材质 clone 之后还在。
 import { ModelDataSchema } from '@allay/assets';
-import type { LivePaint, PaintHits, PaintImage, PaintPick, PaintSource } from '@allay/template-sdk';
+import type { LivePaint, PaintHits, PaintImage, PaintPick, PaintSource, Rig, RigRequest } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { atlasTexture, writeAtlasSlot } from './structure-mesh';
-import { facesGeometry, gather, modelTextureId, type Faces } from './model-geometry';
+import { facesGeometry, restFaces, modelTextureId, type Faces } from './model-geometry';
+import { boneOf, describeBones, outsideBones } from './rig';
 import { flipRowsInto, makeDataTexture, textureInfo, wholeTexture } from './resources';
 
 /** 离屏合成在画面里的一块：命中它的点换到它自己的场景里接着找 */
@@ -87,10 +88,13 @@ function shown(o: THREE.Object3D): boolean {
 
 export class PaintSession {
   private live: LivePaint | null = null;
-  /** 编辑中的形状：新建、拼方块的模型只有一块骨骼（根）、一张贴图 */
+  /** 编辑中的形状：只有一张贴图；骨骼是静止的姿势，全在一个网格里 */
   private shape: Faces | null = null;
   /** 编辑中的贴图，按 ID */
   private readonly textures = new Map<string, THREE.DataTexture>();
+  /** 编辑形状时从骨骼里拿出来的网格和它原来的地方；藏起来的其余网格 */
+  private readonly lifted = new Map<THREE.Mesh, THREE.Object3D>();
+  private readonly hidden = new Set<THREE.Mesh>();
   /** 换下来的贴图、几何；实例重建后旧的随之回收 */
   private readonly before = new Map<THREE.Material, THREE.Texture | null>();
   /** 编辑中的图集：原来的 → 换了几格的一份 */
@@ -108,9 +112,9 @@ export class PaintSession {
     return out;
   }
 
-  private meshes(scenes: readonly THREE.Scene[], layer: string): THREE.Mesh[] {
+  private meshes(scenes: readonly THREE.Scene[], layer: string, usable = canPaint): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
-    for (const holder of this.holders(scenes, layer)) holder.traverse((o) => o instanceof THREE.Mesh && listOf(o as THREE.Mesh).some(canPaint) && out.push(o as THREE.Mesh));
+    for (const holder of this.holders(scenes, layer)) holder.traverse((o) => o instanceof THREE.Mesh && listOf(o as THREE.Mesh).some(usable) && out.push(o as THREE.Mesh));
     return out;
   }
 
@@ -180,7 +184,7 @@ export class PaintSession {
   set(scenes: readonly THREE.Scene[], live: LivePaint | null): void {
     this.restore();
     this.live = live;
-    this.shape = live?.model === undefined ? null : (gather(ModelDataSchema.parse(live.model)).get(-1)?.get(0) ?? null);
+    this.shape = live?.model === undefined ? null : restFaces(ModelDataSchema.parse(live.model));
     const keep = new Set(live?.images.map((i) => i.id));
     for (const [id, tex] of this.textures)
       if (!keep.has(id)) {
@@ -213,7 +217,8 @@ export class PaintSession {
   apply(scenes: readonly THREE.Scene[]): void {
     const live = this.live;
     if (!live) return;
-    for (const layer of live.layers)
+    for (const layer of live.layers) {
+      let shaped = false;
       for (const mesh of this.meshes(scenes, layer))
         for (const material of listOf(mesh)) {
           const id = paintId(material);
@@ -235,12 +240,27 @@ export class PaintSession {
             texture.repeat = whole.repeat;
           }
           setMap(material, texture);
-          if (this.shape && id === modelTextureId(0)) this.swap(mesh, facesGeometry(this.shape));
+          if (this.shape && id === modelTextureId(0)) {
+            // 整个形状画在一个网格里，放到最外面，不跟着动作和骨骼图层动
+            if (shaped) {
+              mesh.visible = false;
+              this.hidden.add(mesh);
+            } else {
+              this.swap(mesh, facesGeometry(this.shape));
+              const top = outsideBones(mesh);
+              if (top !== mesh.parent) {
+                this.lifted.set(mesh, mesh.parent!);
+                top.add(mesh);
+              }
+            }
+            shaped = true;
+          }
           const build = shapes.get(mesh);
           const image = live.images.find((i) => i.id === id);
           const info = original ? textureInfo(wholeTexture(original)) : null;
           if (build && image && info?.width === image.width && info.height === image.height) this.swap(mesh, build(image.pixels));
         }
+    }
     const yaw = THREE.MathUtils.degToRad(live.yaw);
     const pitch = THREE.MathUtils.degToRad(live.pitch);
     for (const holder of this.holders(scenes, live.layers[0]!)) {
@@ -295,6 +315,8 @@ export class PaintSession {
       setGeometry(mesh, geometry);
       discard(temporary);
     }
+    for (const [mesh, home] of this.lifted) home.add(mesh);
+    for (const mesh of this.hidden) mesh.visible = true;
     for (const holder of this.turned) holder.rotation.set(0, 0, 0);
     this.forget();
   }
@@ -303,13 +325,15 @@ export class PaintSession {
   forget(): void {
     this.before.clear();
     this.geometries.clear();
+    this.lifted.clear();
+    this.hidden.clear();
     this.turned.clear();
   }
 
   /** 画面上的点 → 依次穿过这个图层的哪些面，由近到远 */
-  private cast(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string): (point: readonly [number, number]) => THREE.Intersection[] {
+  private cast(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string, usable = canPaint): (point: readonly [number, number]) => THREE.Intersection[] {
     const scenes = [root, ...surfaces.map((s) => s.scene)];
-    const meshes = this.meshes(scenes, layer).filter(shown);
+    const meshes = this.meshes(scenes, layer, usable).filter(shown);
     if (meshes.length === 0) return () => [];
     for (const s of scenes) s.updateMatrixWorld(true);
     for (const c of [camera, ...surfaces.map((s) => s.camera)]) c.updateMatrixWorld();
@@ -331,6 +355,16 @@ export class PaintSession {
       return [];
     };
     return ([x, y]) => find(root, camera, new THREE.Vector2(x * 2 - 1, 1 - y * 2), 8);
+  }
+
+  /** 模型图层的骨骼（rig.ts）；点中的骨骼不管有没有贴图 */
+  rig(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], { layer, point }: RigRequest): Rig {
+    const scenes = [root, ...surfaces.map((s) => s.scene)];
+    const [holder] = this.holders(scenes, layer);
+    const cast = this.cast(root, camera, surfaces, layer, () => true);
+    for (const s of scenes) s.updateMatrixWorld(true);
+    for (const c of [camera, ...surfaces.map((s) => s.camera)]) c.updateMatrixWorld();
+    return { bones: holder ? describeBones(holder, root, camera, surfaces) : [], hit: point ? boneOf(cast(point)[0]?.object) : null };
   }
 
   pick(root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[], layer: string, points: PaintPick['points']): PaintHits {

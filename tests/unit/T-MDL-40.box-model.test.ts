@@ -71,7 +71,7 @@ describe('T-MDL-40 拼方块', () => {
     expect(boxAt(s.boxes, [Math.floor(u * s.width), Math.floor(v * s.height)])).toEqual({ index: 0, face: 'north' });
   });
 
-  it('写回去会丢东西的不让改形状：骨骼、动作、镜像、小数大小', () => {
+  it('写回去会丢东西的不让改形状：对不上的骨骼、镜像、小数大小', () => {
     const s = starterSheet('a');
     const change = (f: (raw: { elements: Record<string, unknown>[]; [k: string]: unknown }) => void) => {
       const raw = JSON.parse(file(s)) as { elements: Record<string, unknown>[] };
@@ -82,7 +82,6 @@ describe('T-MDL-40 拼方块', () => {
     expect(readBoxes(JSON.stringify(robotModel()), s)).toBeNull();
     expect(readBoxes('{', s)).toBeNull();
     expect(change((r) => { r.groups = [{ uuid: 'g' }]; })).toBeNull();
-    expect(change((r) => { r.animations = [{ name: 'x' }]; })).toBeNull();
     expect(change((r) => { r.elements[0]!.mirror_uv = true; })).toBeNull();
     expect(change((r) => { r.elements[0]!.to = [4, 8.5, 4]; })).toBeNull();
     expect(change((r) => { r.elements[0]!.inflate = 0.5; })).toBeNull();

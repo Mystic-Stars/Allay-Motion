@@ -293,12 +293,14 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.model',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layers: LayerIds, model: ModelIdSchema }),
+    // bones：旧名字 → 新名字，跟着改骨骼图层
+    input: z.strictObject({ layers: LayerIds, model: ModelIdSchema, bones: z.record(z.string(), z.string()).optional() }),
     output: z.boolean(),
-    run: ({ layers, model }) =>
+    run: ({ layers, model, bones = {} }) =>
       apply((doc) => {
         const next = structuredClone(doc);
         for (const l of next.layers) if (layers.includes(l.id) && l.type === 'model') l.model = model;
+          else if (l.type === 'bone' && l.parent && layers.includes(l.parent) && Object.hasOwn(bones, l.bone)) l.bone = bones[l.bone]!;
         return next;
       }),
   }),
