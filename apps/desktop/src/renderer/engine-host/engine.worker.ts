@@ -21,6 +21,7 @@ const api: EngineApi & Pick<Engine, 'setShader' | 'renderTraced'> = {
   paintSource: (layer, at) => engine.paintSource(layer, at),
   setPaint: (paint) => engine.setPaint(paint),
   pickPaint: (pick) => engine.pickPaint(pick),
+  rig: (request) => engine.rig(request),
   resize: (w, h) => engine.resize(w, h),
   render: (t, quality) => engine.render(t, quality),
   // 像素缓冲零拷贝传回（2.3）

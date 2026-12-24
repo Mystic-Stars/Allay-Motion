@@ -29,7 +29,7 @@ function targetOf(s: PaintState, hits: PaintHits[number], tool: SkinTool): { ind
 function shapeClick(s: PaintState, hits: PaintHits[number]): void {
   const image = s.images[0]!;
   const at = hits.find(([id]) => id === image.id);
-  const box = at && boxAt(s.model?.boxes ?? [], [at[1], at[2]]);
+  const box = at && boxAt(s.model?.shape?.boxes ?? [], [at[1], at[2]]);
   if (!box) return;
   if (s.tool === 'add') addToModel(box.index, box.face);
   else selectBox(box.index);

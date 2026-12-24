@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
+import { PlaceOptionsShape } from './animation/clips';
 import { ModelSpecSchema } from './animation/model-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
@@ -11,6 +12,8 @@ import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DU
 export const MAX_FRAMES = 6;
 export const MAX_FRAME_EDGE = 1024;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+/** 换角度取画面：从哪一面看三维场景 */
+export const VIEW_SIDES = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
 export const ASSET_KINDS = ['block', 'item', 'entity', 'sound', 'font', 'texture', 'structure', 'easing'] as const;
 export const MAX_ASSET_PAGE = 200;
 /** 一次 edit_layers 最多几步 */
@@ -32,6 +35,8 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('move'), id, index: z.int().min(0).max(MAX_LAYERS) }),
   z.strictObject({ op: z.literal('setKey'), id, prop, t: time, v: z.number(), ease: AnimEasingSchema.optional() }),
   z.strictObject({ op: z.literal('removeKey'), id, prop, t: time }),
+  z.strictObject({ op: z.literal('placeClip'), id, clip: id, at: time, ...PlaceOptionsShape }),
+  z.strictObject({ op: z.literal('saveClip'), id, name: z.string().trim().min(1).max(60), from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setLoop'), id, prop, before: z.enum(LOOP_MODES).nullable().optional(), after: z.enum(LOOP_MODES).nullable().optional() }),
 ]);
 export type LayerOperation = z.infer<typeof LayerOperation>;
@@ -65,6 +70,11 @@ export const AnimationAction = z.discriminatedUnion('name', [
     args: z.strictObject({
       times: z.array(time).min(1).max(MAX_FRAMES), maxEdge: z.int().min(64).max(MAX_FRAME_EDGE).optional(),
       background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional(),
+      /** 换一个角度看三维场景：只影响这几张画面 */
+      view: z.strictObject({
+        from: z.union([z.enum(VIEW_SIDES), z.strictObject({ yaw: z.number().min(-360).max(360), pitch: z.number().min(-90).max(90) })]),
+        target: id.optional(), zoom: z.number().min(0.1).max(20).optional(),
+      }).optional(),
     }),
   }),
   z.strictObject({ name: z.literal('seek_preview'), args: z.strictObject({ t: time }) }),
