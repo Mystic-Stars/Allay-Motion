@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DEFAULT_ANIM_AREAS } from '../../shared/anim-layout';
 import { DEFAULT_LAYOUT, TIMELINE_HEIGHT } from '../../shared/settings';
+import { setAreas, useAnimArea, useWorkspaceId } from '../features/animation/areas';
 import { useUiStore } from '../stores/uiStore';
 
 // 动画时间轴上沿的分隔条（docs/06-ui-design.md 6.3）：往上拖变高，高度记进设置。
@@ -16,15 +18,26 @@ const subscribe = (f: () => void) => {
 const maxHeight = () => Math.max(TIMELINE_HEIGHT.min, Math.min(TIMELINE_HEIGHT.max, window.innerHeight - RESERVED));
 const clamp = (h: number, max: number) => Math.round(Math.min(max, Math.max(TIMELINE_HEIGHT.min, h)));
 
+/** 没拖过的时间轴最多占窗口的四成：小窗口里画面才不会只剩一条 */
+const untouchedHeight = () => Math.round(window.innerHeight * 0.4);
+
 export function useTimelineHeight(): number {
+  const natural = useSyncExternalStore(subscribe, untouchedHeight);
   const max = useSyncExternalStore(subscribe, maxHeight);
-  return clamp(useUiStore((s) => s.settings.layout.timeline), max);
+  // “布局”工作区沿用原来的高度，其他工作区各记各的
+  const workspace = useWorkspaceId();
+  const first = workspace === 'layout';
+  const base = useUiStore((s) => s.settings.layout.timeline);
+  const own = useAnimArea('timeline');
+  return clamp(first ? base : own === DEFAULT_ANIM_AREAS[workspace].timeline ? Math.min(own, natural) : own, max);
 }
 
 export function TimelineHandle({ onDragging }: { onDragging(on: boolean): void }) {
   const { t } = useTranslation();
   const height = useTimelineHeight();
-  const set = (h: number) => useUiStore.getState().setTimelineHeight(clamp(h, maxHeight()));
+  const workspace = useWorkspaceId();
+  const first = workspace === 'layout';
+  const set = (h: number) => (first ? useUiStore.getState().setTimelineHeight(clamp(h, maxHeight())) : setAreas({ timeline: clamp(h, maxHeight()) }));
   return (
     <div
       role="separator"
@@ -54,7 +67,7 @@ export function TimelineHandle({ onDragging }: { onDragging(on: boolean): void }
         el.addEventListener('pointermove', move);
         el.addEventListener('lostpointercapture', end, { once: true });
       }}
-      onDoubleClick={() => set(DEFAULT_LAYOUT.timeline)}
+      onDoubleClick={() => set(first ? DEFAULT_LAYOUT.timeline : DEFAULT_ANIM_AREAS[workspace].timeline)}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 50 : 10;
         const next = { ArrowUp: height + step, ArrowDown: height - step, Home: TIMELINE_HEIGHT.min, End: maxHeight() }[e.key];

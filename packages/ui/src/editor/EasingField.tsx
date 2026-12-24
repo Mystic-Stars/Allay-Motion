@@ -24,7 +24,8 @@ export interface EasingFieldProps {
 const NAMES = Object.keys(EASING_FUNCTIONS);
 const CUSTOM = '__custom';
 
-function MiniCurve({ value }: { value: EasingValue }) {
+/** 一条缓动曲线的小图 */
+export function MiniCurve({ value }: { value: EasingValue }) {
   return (
     <svg width="28" height="16" viewBox="0 0 28 16" aria-hidden="true" className="shrink-0 text-primary">
       <path d={easingPath(value, 28, 16)} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

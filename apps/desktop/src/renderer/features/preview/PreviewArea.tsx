@@ -1,5 +1,6 @@
 import { onModelsChanged } from '../../engine-host/resource-client';
 import { CAMERA_PATH_RESERVE } from '../animation/CameraPath';
+import { MaximizeButton } from '../../app/Area';
 import { StageOverlay } from '../animation/StageOverlay';
 import { useAnimationUi } from '../animation/uiState';
 import { Allay, AllayLoader } from '@allay/mascot';
@@ -33,21 +34,24 @@ import { copyText } from '../../app/diagnostics';
 // 上面让出标题行、下面让出悬浮工具条（PREVIEW_INSET）。工具条悬浮在画面下方居中：缩放、背景、参考线、高质量预览。
 // 引擎装载超过 180 ms 时出现悦灵的加载编排；模板出错时显示错误卡片（一句说明、“重置参数”、“复制诊断信息”）。
 
-/** 悬浮在画面下方居中的预览工具条：缩放、三种背景、参考线、高质量预览 */
-function Toolbar({ zoomPct }: { zoomPct: number | null }) {
+/** 动画编辑器里预览够宽就把工具条并进标题行，省下的高度给画面；窄了（如“代码”工作区）放不下，仍悬浮在下面 */
+const INLINE_FROM = 600;
+
+/** 预览工具条：缩放、三种背景、参考线、高质量预览。inline 时在标题行里，不要底色和阴影 */
+function Toolbar({ zoomPct, inline }: { zoomPct: number | null; inline: boolean }) {
   const { t } = useTranslation();
   const editor = useUiStore((s) => s.settings.editor);
   const set = useUiStore.getState().setEditor;
   const item = (on: boolean) =>
     cn('inline-flex h-7 min-w-7 shrink-0 items-center whitespace-nowrap justify-center gap-1.5 rounded-lg px-[7px] text-fg-muted transition-colors duration-(--dur-1) hover:text-foreground', on && 'bg-control-hi text-foreground');
   return (
-    <div role="toolbar" aria-label={t('preview.toolbar')} className="flex h-9 items-center gap-0.5 rounded-xl bg-surface-2 px-1 shadow-float" data-testid="preview-toolbar">
+    <div role="toolbar" aria-label={t('preview.toolbar')} className={cn('flex items-center gap-0.5', inline ? 'h-7' : 'h-9 rounded-xl bg-surface-2 px-1 shadow-float')} data-testid="preview-toolbar">
       <DropdownMenu>
         <DropdownMenuTrigger render={<button type="button" className={cn(item(false), 'num text-foreground')} aria-label={t('preview.zoom')} data-testid="preview-zoom" />}>
           {editor.zoom === '100' ? '100%' : zoomPct !== null ? `${zoomPct}%` : t('preview.zoomFit')}
           <CaretDown size={ICON.xs - 1} className="text-fg-subtle" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" className="w-44">
+        <DropdownMenuContent side={inline ? 'bottom' : 'top'} className="w-44">
           <DropdownMenuRadioGroup value={editor.zoom} onValueChange={(v) => set({ zoom: v as 'fit' | '100' })}>
             <DropdownMenuRadioItem value="fit">{t('preview.zoomFit')}</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="100">{t('preview.zoom100')}</DropdownMenuRadioItem>
@@ -76,7 +80,7 @@ function Toolbar({ zoomPct }: { zoomPct: number | null }) {
           <PopoverTrigger aria-label={t('preview.solidColor')} className={item(false)}>
             <span className="size-3.5 rounded-[4px]" style={{ background: editor.solidColor }} />
           </PopoverTrigger>
-          <PopoverContent side="top" align="center" className="allay-colorful w-[200px]">
+          <PopoverContent side={inline ? 'bottom' : 'top'} align="center" className="allay-colorful w-[200px]">
             <HexColorPicker color={editor.solidColor} onChange={(c) => set({ solidColor: c.toUpperCase() })} />
           </PopoverContent>
         </Popover>
@@ -193,6 +197,7 @@ export function PreviewArea() {
   const onboarding = useShowOnboarding();
   const debugLoading = useDebugLoading();
   const [size, setSize] = useState<{ width: number; height: number; left: number }>({ width: 0, height: 0, left: PREVIEW_INSET.left });
+  const [inline, setInline] = useState(false);
   const template = useProjectStore((s) => s.template);
   const templateName = template ? localize(template.manifest.name, i18n.language) : null;
   // 适应窗口时的实际缩放比例（画布 CSS 宽度 × 设备像素比 / 输出宽度）
@@ -209,6 +214,8 @@ export function PreviewArea() {
     const area = areaRef.current;
     if (!area) return;
     const update = () => {
+      const one = animation && area.clientWidth >= INLINE_FROM;
+      setInline(one);
       const dpr = window.devicePixelRatio || 1;
       if (editor.zoom === '100') {
         const vp = { cssWidth: Math.round(output.width / dpr), cssHeight: Math.round(output.height / dpr), pixelWidth: output.width, pixelHeight: output.height };
@@ -216,7 +223,7 @@ export function PreviewArea() {
         previewEngine.setViewport(vp);
         return;
       }
-      const fitted = fitPreview(area.clientWidth, area.clientHeight, output.width, output.height, dpr, reserveLeft);
+      const fitted = fitPreview(area.clientWidth, area.clientHeight, output.width, output.height, dpr, reserveLeft, one);
       if (!fitted) return;
       const { left, ...vp } = fitted;
       setSize({ width: vp.cssWidth, height: vp.cssHeight, left });
@@ -226,7 +233,7 @@ export function PreviewArea() {
     const ro = new ResizeObserver(update);
     ro.observe(area);
     return () => ro.disconnect();
-  }, [output.width, output.height, editor.zoom, reserveLeft]);
+  }, [output.width, output.height, editor.zoom, reserveLeft, animation]);
 
   // 模板或参数变了 → 重新装载或改参数（首次由 mount 触发）
   useEffect(() => {
@@ -281,11 +288,15 @@ export function PreviewArea() {
         </>
       }
       info={
-        <span className="num" data-testid="preview-info">
-          {output.width} × {output.height} · {output.fps} fps
+        <span className="flex items-center gap-1.5">
+          <span className="num" data-testid="preview-info">
+            {output.width} × {output.height} · {output.fps} fps
+          </span>
+          {animation && <MaximizeButton area="preview" className="-my-1 -mr-1.5" />}
         </span>
       }
-      toolbar={<Toolbar zoomPct={zoomPct} />}
+      toolbar={<Toolbar zoomPct={zoomPct} inline={inline} />}
+      toolbarInline={inline}
     >
       {/* 加载编排：视口中央的骨架块 + 飞舞，下方一行状态字（7.5 第 3 项）。整层不接收指针（T-ALY-5） */}
       <div className="pointer-events-none absolute inset-0 z-10" data-testid="preview-loading-layer">

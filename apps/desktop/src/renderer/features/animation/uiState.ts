@@ -17,7 +17,7 @@ export interface KeySelection {
   t: number;
 }
 
-export type TimelineView = 'keys' | 'graph';
+export type TimelineView = 'keys' | 'graph' | 'clips';
 export type GraphMode = 'value' | 'speed';
 
 interface AnimationUiState {
@@ -35,6 +35,8 @@ interface AnimationUiState {
   sound: string | null;
   codeOpen: boolean;
   expanded: Record<string, boolean>;
+  /** 大纲里折起来的图层 */
+  folded: Record<string, boolean>;
   view: TimelineView;
   graphMode: GraphMode;
   cameraPath: boolean;
@@ -58,6 +60,7 @@ interface AnimationUiState {
   selectLayers(ids: readonly string[], mode?: 'replace' | 'toggle' | 'range', order?: readonly string[]): void;
   setCodeOpen(open: boolean): void;
   toggleExpanded(layer: string): void;
+  toggleFolded(layer: string): void;
   setView(view: TimelineView): void;
   setGraphMode(mode: GraphMode): void;
   setGraphSeparate(on: boolean): void;
@@ -75,6 +78,7 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
   sound: null,
   codeOpen: false,
   expanded: {},
+  folded: {},
   view: 'keys',
   graphMode: 'value',
   cameraPath: false,
@@ -119,6 +123,7 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
   selectSound: (sound) => set({ sound, key: null, keys: [] }),
   setCodeOpen: (codeOpen) => set({ codeOpen }),
   toggleExpanded: (layer) => set((s) => ({ expanded: { ...s.expanded, [layer]: !s.expanded[layer] } })),
+  toggleFolded: (layer) => set((s) => ({ folded: { ...s.folded, [layer]: !s.folded[layer] } })),
   setView: (view) => set({ view }),
   setGraphMode: (graphMode) => set({ graphMode }),
   setGraphSeparate: (graphSeparate) => set({ graphSeparate }),

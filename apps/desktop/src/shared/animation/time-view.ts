@@ -54,3 +54,17 @@ export function fracOf(range: TimeView, t: number): number {
   const span = range.end - range.start;
   return span > 0 ? (t - range.start) / span : 0;
 }
+
+/**
+ * 打开曲线视图时对准关键帧：times 是要看的关键帧。它们已经占了现在范围的三分之一以上（或一个都没有）就不动，
+ * 否则换成刚好装下它们的范围，两边留一点空；只有一个时刻时前后各看一秒。
+ */
+export function frameTimes(view: TimeView | null, duration: number, times: readonly number[]): TimeView | null {
+  if (times.length === 0) return view;
+  const from = Math.min(...times);
+  const to = Math.max(...times);
+  const cur = viewRange(view, duration);
+  if (from >= cur.start && to <= cur.end && to - from >= (cur.end - cur.start) / 3) return view;
+  const pad = to > from ? Math.max((to - from) * 0.12, 0.05) : 1;
+  return clampView({ start: Math.max(0, from - pad), end: Math.min(duration, to + pad) }, duration);
+}

@@ -1,4 +1,5 @@
-// 右栏的“动画”标签页（docs/animation-editor.md 6.3、3.4、3.5）。
+// 属性编辑器（docs/animation-editor.md 6.3、3.4、3.5、6.24）：左边一竖排标签页，右边是选中那一页；只列当前对象有的类别。
+// “全部”页是把当前对象的设置排成一长条，和分页之前一样。搜索按行名和组名过滤，跨页。
 // - 没选图层：整段动画的设置（名字、类别、时长、剪辑点、相机）、参数表、“转为模板”。
 // - 选了图层：内容（方块、物品、文字、字体、色块）和可动画属性；属性行左边的菱形是“在当前时刻加或删关键帧”，
 //   有关键帧的属性改数值时自动在当前时刻落一个关键帧（After Effects 的做法）。
@@ -12,7 +13,7 @@ import { CameraFields } from './CameraFields';
 import { TimeField } from './TimeField';
 import { Button } from '@allay/ui/components/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
-import { ScrollArea } from '@allay/ui/components/misc';
+import { Input, ScrollArea } from '@allay/ui/components/misc';
 import { Switch } from '@allay/ui/components/switch';
 import {
   BlockPicker,
@@ -35,7 +36,7 @@ import {
 } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowsClockwise, Code, PaintBrush, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
+import { ArrowsOutCardinal, Export, FilmSlate, ListBullets, MagnifyingGlass, Palette, PersonSimpleRun, SpeakerHigh, StackSimple, SlidersHorizontal, TextAlignLeft, VideoCamera, X, type Icon, ArrowsClockwise, PaintBrush, Diamond, PlugsConnected, LinkSimple, LinkBreak, Lock, Plus, Trash, TreeStructure } from '@phosphor-icons/react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +46,7 @@ import { resolveShared, type ResolvedDoc, type ResolvedLayer } from '../../../sh
 import { splitSegment } from '../../../shared/animation/path';
 import { canParent } from './parenting';
 import { PickWhip } from './PickWhip';
-import { MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { EFFECT_PROPS, LOOK_PROPS, MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
 import { linkedFrame } from '../../../shared/animation/property-links';
 import { useTransportStore } from '../../stores/transportStore';
@@ -57,7 +58,6 @@ import { toggleKey } from './commands';
 import { easeEval } from './easeEval';
 import { useEditDoc, useEditTime, editTime, editDuration } from './composition';
 import { useAnimationUi } from './uiState';
-import { useCodeWindow } from './codeWindow';
 import { TextureRow } from './TextureRow';
 import { PaintPanel } from './PaintPanel';
 import { usePaintSession } from './paintSession';
@@ -66,7 +66,14 @@ import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { ClipFields } from './ClipFields';
 import { LoopFields } from './LoopFields';
-import { gripLabel, limbLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
+import { showTab, useAnimArea, useAreas } from './areas';
+import { MaximizeButton } from '../../app/Area';
+import { usePanels } from '../../app/registry';
+import { DOCUMENT_TABS, type LayerTab, type PropertyTab } from '../../../shared/anim-layout';
+import { EffectFields } from './EffectFields';
+import { LookFields } from './LookFields';
+import { layerIcon } from './LayersPanel';
+import { InspectorQuery, gripLabel, limbLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields, PinnedField } from './CompositionFields';
 import { FxFields } from './FxFields';
 import { MaskSection } from './MaskSection';
@@ -305,7 +312,8 @@ function ParamsSection({ doc }: { doc: AnimationDoc }) {
   );
 }
 
-function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: ResolvedDoc }) {
+function DocumentSettings({ doc, resolved, tab }: { doc: AnimationDoc; resolved: ResolvedDoc; tab: PropertyTab }) {
+  const on = (t: PropertyTab) => tab === 'all' || tab === t;
   const { t, i18n } = useTranslation();
   const output = useProjectStore((s) => s.output);
   const { fps } = output;
@@ -316,6 +324,7 @@ function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: Reso
   const duration = resolved.duration;
   return (
     <>
+      {on('document') && <>
       <Group id="doc" title={t('anim.props.document')}>
         <Row label={t('anim.props.name')}>
           <TextField value={doc.name} maxLength={60} label={t('anim.props.name')} testId="anim-doc-name" onChange={(v) => v.trim() && trigger('animUpdateDoc', { name: v.trim() })} />
@@ -353,7 +362,9 @@ function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: Reso
           </Row>
         )}
       </Group>
-      <CameraFields doc={doc} />
+      </>}
+      {on('camera') && <CameraFields doc={doc} />}
+      {on('params') && <>
       <ParamsSection doc={doc} />
       <Group id="template" title={t('anim.props.asTemplate')}>
         <p className="pb-2 text-xs leading-snug text-fg-subtle">{origin ? t('anim.props.fromTemplateHint', { name: originName ? localized(originName, i18n.language) : origin.id }) : t('anim.props.asTemplateHint')}</p>
@@ -370,11 +381,12 @@ function DocumentSettings({ doc, resolved }: { doc: AnimationDoc; resolved: Reso
           </Button>
         </div>
       </Group>
+      </>}
     </>
   );
 }
 
-function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationDoc; layer: Layer; resolvedLayer: ResolvedLayer; duration: number }) {
+function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: AnimationDoc; layer: Layer; resolvedLayer: ResolvedLayer; duration: number; look: boolean }) {
   const { t } = useTranslation();
   const set = (patch: Record<string, unknown>) => patchLayer(layer.id, patch);
   const fps = useProjectStore((s) => s.output.fps);
@@ -498,12 +510,12 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
         <ParentSelect doc={doc} layer={layer} />
       </Row>}
       <PinnedField doc={doc} layer={layer} />
-      <CompositionFields doc={doc} layer={layer} />
+      <CompositionFields doc={doc} layer={layer} look={look} />
       <Row label={t('anim.props.visible')}>
-        <div className="grid grid-cols-2 gap-[5px]">
+        <div className="@container"><div className="grid gap-[5px] @[190px]:grid-cols-2">
           <TimeField value={layer.from ?? 0} min={0} max={Math.min(layer.to ?? duration, duration)} step={1 / fps} decimals={4} minDecimals={2} lead={t('anim.props.from')} label={t('anim.props.from')} onChange={(from) => setEnd('from', from)} />
           <TimeField value={Math.min(layer.to ?? duration, duration)} min={Math.min(layer.from ?? 0, duration)} max={duration} step={1 / fps} decimals={4} minDecimals={2} lead={t('anim.props.to')} label={t('anim.props.to')} onChange={(to) => setEnd('to', to)} />
-        </div>
+        </div></div>
       </Row>
     </Group>
   );
@@ -975,16 +987,114 @@ function SoundSettings({ doc, resolved, id }: { doc: AnimationDoc; resolved: Res
   );
 }
 
-export function AnimPropsActions() {
+const LOOK_SET = new Set<AnimProp>([...EFFECT_PROPS, ...LOOK_PROPS, 'emission']);
+const TAB_ICONS: Record<PropertyTab, Icon> = {
+  all: ListBullets, document: FilmSlate, camera: VideoCamera, params: SlidersHorizontal, output: Export,
+  content: TextAlignLeft, transform: ArrowsOutCardinal, action: PersonSimpleRun, look: Palette, modify: StackSimple, keys: Diamond, sound: SpeakerHigh,
+};
+
+/** 灯没有别的画面设置，亮度和颜色跟它的内容放在一页 */
+const isLook = (layer: Layer, p: AnimProp) => LOOK_SET.has(p) || (layer.type === 'adjust' && p === 'opacity');
+const isLightProp = (p: AnimProp) => p === 'intensity' || p === 'colorMix';
+
+/** 这个图层有哪几页 */
+function layerTabs(layer: Layer, props: readonly AnimProp[]): LayerTab[] {
+  const out: LayerTab[] = ['content'];
+  if (props.some((p) => !isLook(layer, p) && !isLightProp(p))) out.push('transform');
+  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'model') out.push('action');
+  if (props.some((p) => isLook(layer, p)) || (layer.type === 'group' && layer.composite)) out.push('look');
+  if (layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone') out.push('modify');
+  return out;
+}
+
+function TabStrip({ tabs, current }: { tabs: readonly (readonly PropertyTab[])[]; current: PropertyTab }) {
   const { t } = useTranslation();
-  const dock = useAnimationUi((s) => s.codeOpen);
-  const win = useCodeWindow((s) => s.open);
-  const open = dock || win;
+  // 面板矮得放不下带字的标签时只留图标，名字在悬停提示里
+  const many = tabs.flat().length > 9;
+  const small = many ? '[@container_tabs_(max-height:424px)]:h-6' : '[@container_tabs_(max-height:350px)]:h-6';
+  const noText = many ? '[@container_tabs_(max-height:424px)]:hidden' : '[@container_tabs_(max-height:350px)]:hidden';
   return (
-    <Button variant="secondary" size="sm" title={t('anim.commands.editCode')} aria-pressed={open} data-testid="anim-toggle-code" onClick={() => trigger('animEditCode')}>
-      <Code size={ICON.sm} weight={open ? 'fill' : 'regular'} />
-      {t('anim.code.short')}
-    </Button>
+    <div role="tablist" aria-orientation="vertical" aria-label={t('anim.tabs.title')} className="flex w-14 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-divider px-1 pt-1 pb-2 [scrollbar-width:none]" data-testid="props-tabs"
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        const next = all[(all.indexOf(e.target as HTMLButtonElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length];
+        next?.focus();
+        next?.click();
+      }}>
+      {tabs.map((group, i) => group.length > 0 && (
+        <div key={i} role="presentation" className={cn('flex flex-col gap-0.5', i > 0 && 'mt-1 border-t border-divider pt-1')}>
+          {group.map((id) => {
+            const TabIcon = TAB_ICONS[id];
+            const on = id === current;
+            return (
+              <button key={id} type="button" role="tab" id={`props-tab-${id}`} aria-selected={on} aria-controls="props-page" tabIndex={on ? 0 : -1} aria-label={t(`anim.tabs.${id}`)} title={`${t(`anim.tabs.${id}`)}\n${t(`anim.tabs.hints.${id}`)}`}
+                className={cn(small, 'flex h-[34px] shrink-0 flex-col items-center justify-center gap-px rounded-md transition-colors duration-(--dur-1)', on ? 'bg-control-hi text-foreground' : 'text-fg-subtle hover:bg-control hover:text-foreground')}
+                data-testid={id === 'output' ? 'right-tab-output' : `props-tab-${id}`} onClick={() => showTab(id)}>
+                <TabIcon size={ICON.sm} weight={on ? 'fill' : 'regular'} aria-hidden="true" />
+                <span className={cn(noText, 'max-w-full truncate text-[11px] leading-[13px]')}>{t(`anim.tabs.${id}`)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function LayerPages({ doc, layer, resolvedLayer, tab }: { doc: AnimationDoc; layer: Layer; resolvedLayer: ResolvedLayer; tab: PropertyTab }) {
+  const { t } = useTranslation();
+  const on = (id: PropertyTab) => tab === 'all' || tab === id;
+  const all = tab === 'all';
+  const inScene = sceneOf(doc, layer.id) !== null;
+  const role = resolvedLayer.type === 'player' || resolvedLayer.type === 'entity' ? resolvedLayer : null;
+  const row = (prop: AnimProp) => <PropRow key={`${layer.id}.${prop}`} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />;
+  const props = shownProps(layer, inScene).filter((prop) => !isRoleProp(prop));
+  const place = props.filter((p) => !isLook(layer, p) && !isLightProp(p));
+  const look = props.filter((p) => isLook(layer, p));
+  const light = props.filter(isLightProp);
+  return (
+    <>
+      {on('keys') && <MultiKeySettings doc={doc} />}
+      {layer.locked && (
+        <div className="mx-3.5 mb-2 flex items-center gap-2 rounded-md bg-control px-2.5 py-1.5 text-xs text-fg-subtle" data-testid="anim-layer-locked">
+          <Lock size={ICON.sm} weight="fill" className="shrink-0" />
+          <span className="min-w-0 flex-1">{t('anim.layers.lockedHint')}</span>
+          <Button variant="ghost" size="sm" onClick={() => trigger('animSetLayerFlags', { layer: layer.id, locked: false })}>
+            {t('anim.layers.unlock')}
+          </Button>
+        </div>
+      )}
+      {/* 锁定的图层：内容照常显示，但不能改（inert 让里面的控件都不接收输入） */}
+      <div {...(layer.locked ? { inert: true } : {})} className={cn(layer.locked && 'opacity-60')} data-testid="anim-layer-editor">
+        {on('content') && <LayerContent doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} look={all} />}
+        {tab === 'content' && light.length > 0 && <Group id="light" title={t('anim.tabs.look')}>{light.map(row)}</Group>}
+        {on('action') && role && <>
+          <PoseFields key={layer.id} layer={role} inScene={inScene} track={row} />
+          {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
+          <GearFields key={`gear-${layer.id}`} layer={role} track={row} />
+        </>}
+        {on('action') && layer.type === 'model' && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
+        {/* progress 只在图层有路径时有意义 */}
+        {all ? <Group id="transform" title={t('anim.props.transform')}>{props.map(row)}</Group> : tab === 'transform' && <Group id="transform" title={t('anim.props.transform')}>{place.map(row)}</Group>}
+        {tab === 'look' && (
+          <Group id="look" title={t('anim.tabs.lookTitle')}>
+            {layer.type === 'group' && layer.scene3d && <LookFields doc={doc} layer={layer} />}
+            {((layer.type === 'group' && layer.composite) || layer.type === 'adjust') && <EffectFields layer={layer} />}
+            {look.map(row)}
+          </Group>
+        )}
+        {on('keys') && <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />}
+        {on('modify') && <>
+          {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
+          {canShatter(layer) && <ShatterSection layer={layer} resolved={resolvedLayer} />}
+          <RepeatSection doc={doc} layer={layer} />
+          {layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone' && <PathSection doc={doc} layer={layer} />}
+        </>}
+      </div>
+    </>
   );
 }
 
@@ -992,71 +1102,88 @@ export function AnimPropsPanel() {
   const { t } = useTranslation();
   const docs = useDocs();
   const selected = useAnimationUi((s) => s.layer);
-  const sound = useAnimationUi((s) => s.sound);
+  const soundId = useAnimationUi((s) => s.sound);
+  const hasKeys = useAnimationUi((s) => s.keys.length > 0);
   const painting = usePaintSession((s) => s.session !== null);
+  const query = useAreas((s) => s.query);
+  const shown = useAreas((s) => s.tab);
+  const layerTab = useAnimArea('layerTab');
+  const documentTab = useAnimArea('documentTab');
+  const Output = usePanels('right').find((p) => p.id === 'output')?.component;
   if (!docs) return null;
-  if (painting) return <PaintPanel />;
   const { doc, resolved } = docs;
   const index = doc.layers.findIndex((l) => l.id === selected);
   const layer = doc.layers[index] ?? null;
   const resolvedLayer = resolved.layers[index] ?? null;
-  const back = (
-    <div className="flex items-center gap-2 px-3.5 pb-2">
-      <Button variant="ghost" size="sm" onClick={() => useAnimationUi.getState().select({ layer: null, key: null })} data-testid="anim-back-to-doc">
-        {t('anim.props.backToDocument')}
-      </Button>
-    </div>
-  );
+  const sound = soundId && doc.sounds.some((s) => s.id === soundId) ? soundId : null;
+  const own: PropertyTab[] = sound ? ['sound'] : layer ? [...layerTabs(layer, shownProps(layer, sceneOf(doc, layer.id) !== null).filter((p) => !isRoleProp(p))), ...(hasKeys ? ['keys' as const] : [])] : hasKeys ? ['keys'] : [];
+  const groups: PropertyTab[][] = sound ? [own, [...DOCUMENT_TABS]] : layer ? [['all', ...own], [...DOCUMENT_TABS]] : [['all', ...DOCUMENT_TABS], own];
+  const tabs = groups.flat();
+  const wanted = shown ?? (sound ? 'sound' : layer ? layerTab : documentTab);
+  const tab: PropertyTab = tabs.includes(wanted) ? wanted : sound ? 'sound' : layer ? 'content' : 'document';
+  const q = query.trim().toLowerCase();
+  const onDocument = !layer || (DOCUMENT_TABS as readonly string[]).includes(tab);
+  const TitleIcon = layer && !sound && !onDocument ? layerIcon(layer) : null;
   return (
-    <EditorServicesProvider>
-      <ScrollArea className="min-h-0 flex-1" data-testid="anim-props">
-        {sound && doc.sounds.some((s) => s.id === sound) ? (
-          <>
-            {back}
-            <SoundSettings doc={doc} resolved={resolved} id={sound} />
-          </>
-        ) : layer && resolvedLayer ? (
-          <>
-            {back}
-            <MultiKeySettings doc={doc} />
-            {layer.locked && (
-              <div className="mx-3.5 mb-2 flex items-center gap-2 rounded-md bg-control px-2.5 py-1.5 text-xs text-fg-subtle" data-testid="anim-layer-locked">
-                <Lock size={ICON.sm} weight="fill" className="shrink-0" />
-                <span className="min-w-0 flex-1">{t('anim.layers.lockedHint')}</span>
-                <Button variant="ghost" size="sm" onClick={() => trigger('animSetLayerFlags', { layer: layer.id, locked: false })}>
-                  {t('anim.layers.unlock')}
-                </Button>
-              </div>
+    <section aria-label={t('anim.tabs.title')} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl bg-surface-1" data-testid="panel-properties">
+      <div className="flex h-panel-head shrink-0 items-center gap-1 pr-2 pl-3.5">
+        <h2 className="mr-1.5 shrink-0 text-base font-semibold">{t('anim.tabs.title')}</h2>
+        {painting ? <span className="flex-1" /> : (
+          <label className="relative min-w-0 flex-1">
+            <MagnifyingGlass size={ICON.xs} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
+            <Input value={query} className="pl-6 text-sm" aria-label={t('anim.tabs.search')} placeholder={t('anim.tabs.search')} data-testid="props-search" onChange={(e) => useAreas.setState({ query: e.currentTarget.value })}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape' || !query) return;
+                e.stopPropagation();
+                useAreas.setState({ query: '' });
+              }} />
+            {query && (
+              <button type="button" className="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded-sm text-fg-subtle hover:text-foreground" aria-label={t('anim.areas.clearSearch')} onClick={() => useAreas.setState({ query: '' })}>
+                <X size={ICON.xs} />
+              </button>
             )}
-            {/* 锁定的图层：内容照常显示，但不能改（inert 让里面的控件都不接收输入） */}
-            <div {...(layer.locked ? { inert: true } : {})} className={cn(layer.locked && 'opacity-60')} data-testid="anim-layer-editor">
-              <LayerContent doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
-              {(resolvedLayer.type === 'player' || resolvedLayer.type === 'entity') && <>
-                <PoseFields key={layer.id} layer={resolvedLayer} inScene={sceneOf(doc, layer.id) !== null} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
-                {(layer.type === 'player' || layer.type === 'entity') && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
-                <GearFields key={`gear-${layer.id}`} layer={resolvedLayer} track={(prop) => <PropRow key={prop} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={prop} />} />
-              </>}
-              {layer.type === 'model' && <ClipFields key={`clips-${layer.id}`} doc={doc} layer={layer} />}
-              <Group id="transform" title={t('anim.props.transform')}>
-                {/* progress 只在图层有路径时有意义 */}
-                {shownProps(layer, sceneOf(doc, layer.id) !== null).filter((prop) => !isRoleProp(prop)).map((p) => (
-                  <PropRow key={`${layer.id}.${p}`} doc={doc} layer={layer} resolvedLayer={resolvedLayer} prop={p} />
-                ))}
-              </Group>
-              <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
-              {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
-              {canShatter(layer) && <ShatterSection layer={layer} resolved={resolvedLayer} />}
-              <RepeatSection doc={doc} layer={layer} />
-              {layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone' && <PathSection doc={doc} layer={layer} />}
-            </div>
-          </>
-        ) : (
-          <>
-            <MultiKeySettings doc={doc} />
-            <DocumentSettings doc={doc} resolved={resolved} />
-          </>
+          </label>
         )}
-      </ScrollArea>
-    </EditorServicesProvider>
+        <MaximizeButton area="properties" />
+      </div>
+      <EditorServicesProvider>
+        {painting ? <PaintPanel /> : (
+          <div className="[container:tabs/size] flex min-h-0 flex-1">
+            <TabStrip tabs={groups} current={q ? 'all' : tab} />
+            <ScrollArea key={layer?.id ?? ''} className="min-h-0 min-w-0 flex-1" data-testid="anim-props" id="props-page" role="tabpanel" aria-labelledby={`props-tab-${tab}`} data-tab={tab}>
+              {(layer || sound) && (
+                <div className="flex h-8 items-center gap-1.5 pr-2 pl-3.5 text-sm text-fg-muted">
+                  {TitleIcon && <TitleIcon size={ICON.sm} className="shrink-0" aria-hidden="true" />}
+                  <span className="min-w-0 flex-1 truncate" data-testid="props-subject">{TitleIcon && layer ? layer.name : sound && tab === 'sound' ? t('anim.sounds.one') : doc.name}</span>
+                  <Button variant="ghost" size="sm" className="shrink-0" onClick={() => useAnimationUi.getState().select({ layer: null, key: null })} data-testid="anim-back-to-doc">
+                    {t('anim.props.backToDocument')}
+                  </Button>
+                </div>
+              )}
+              {q ? (
+                <InspectorQuery.Provider value={q}>
+                  <div className="group/find">
+                    {sound ? <SoundSettings doc={doc} resolved={resolved} id={sound} /> : layer && resolvedLayer && <LayerPages doc={doc} layer={layer} resolvedLayer={resolvedLayer} tab="all" />}
+                    <DocumentSettings doc={doc} resolved={resolved} tab="all" />
+                    <p className="px-3.5 py-3 text-xs text-fg-subtle group-has-[[data-row]]/find:hidden">{t('anim.tabs.noMatch')}</p>
+                  </div>
+                </InspectorQuery.Provider>
+              ) : tab === 'sound' && sound ? (
+                <SoundSettings doc={doc} resolved={resolved} id={sound} />
+              ) : tab === 'output' ? (
+                Output && <Output />
+              ) : layer && resolvedLayer && !(DOCUMENT_TABS as readonly string[]).includes(tab) ? (
+                <LayerPages doc={doc} layer={layer} resolvedLayer={resolvedLayer} tab={tab} />
+              ) : (
+                <>
+                  {(tab === 'keys' || tab === 'all') && <MultiKeySettings doc={doc} />}
+                  {tab !== 'keys' && <DocumentSettings doc={doc} resolved={resolved} tab={tab} />}
+                </>
+              )}
+            </ScrollArea>
+          </div>
+        )}
+      </EditorServicesProvider>
+    </section>
   );
 }

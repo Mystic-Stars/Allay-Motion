@@ -182,7 +182,13 @@
         "linked": "要动的属性都链接着别的图层，先解除链接。",
         "tooMany": "关键帧或片段超过上限，减少重复次数再试。",
         "empty": "这一段里没有可以存的关键帧。"
-      }
+      },
+      "libraryFor": "点一下，放到“{{name}}”的播放头处；也可以拖到轨道上。",
+      "libraryHint": "拖到一条轨道上，或先选中角色再点。",
+      "libraryItem": "点一下放到播放头，或拖到轨道上",
+      "noRoles": "还没有能用动作的图层。先添加玩家、生物或模型。",
+      "libraryShort": "点一下放到播放头",
+      "libraryPick": "先选中一个角色"
     },
     "loop": {
       "before": "首键之前",
@@ -261,13 +267,21 @@
       "choose": "选择图层",
       "pick": "拖到一个图层上选为来源",
       "mode": "算法",
-      "modes": { "scale": "倍数和偏移", "formula": "算式" },
+      "modes": {
+        "scale": "倍数和偏移",
+        "formula": "算式"
+      },
       "formula": "算式",
       "input": "输入 {{name}}",
       "addInput": "加输入 {{name}}",
       "removeInput": "去掉输入 {{name}}",
       "inputUsed": "算式里还在用 {{name}}",
-      "examples": { "limit": "限制范围", "map": "区间映射", "follow": "延迟跟随", "wave": "来回摆动" },
+      "examples": {
+        "limit": "限制范围",
+        "map": "区间映射",
+        "follow": "延迟跟随",
+        "wave": "来回摆动"
+      },
       "formulaHint": "可以用数字、+ - * / 和括号、输入的名字、t（本层时间，秒）、pi。sin、cos、tan 用弧度。函数：{{functions}}。",
       "errors": {
         "long": "算式太长，最多 {{max}} 个字符",
@@ -412,7 +426,12 @@
       "exitComposition": "返回上一级合成",
       "addScene": "添加三维场景",
       "scenePreset": "布置灯光",
-      "ground": "落到地面"
+      "ground": "落到地面",
+      "maximizeArea": "最大化或还原指针所在的区域",
+      "toggleTracks": "收起或展开时间轴",
+      "resetLayout": "恢复默认布局",
+      "skyFog": "开关天空和雾",
+      "focus": "开关景深"
     },
     "history": {
       "limb": "手脚目标",
@@ -490,7 +509,11 @@
       "rename": "图层名称",
       "selected_other": "已选 {{count}} 个图层",
       "ungroupHasTransform": "这个组自己有位置、旋转、缩放或不透明度：解组会让里面的图层跳位。先把组的变换归零再解组。",
-      "pickParent": "拖到一个图层上设为父级"
+      "pickParent": "拖到一个图层上设为父级",
+      "search": "搜索图层",
+      "noMatch": "没有找到图层。",
+      "fold": "折起“{{name}}”",
+      "unfold": "展开“{{name}}”"
     },
     "props": {
       "glowRadius": "发光半径",
@@ -747,7 +770,21 @@
       "zoomHint": "放大（Ctrl + 滚轮在指针处缩放，Shift + 滚轮左右滚动）",
       "scroll": "左右滚动时间轴",
       "workArea": "工作区：预览在这一段里循环播放（不影响导出）",
-      "barHint": "拖动整条平移，关键帧一起走；按住 Ctrl 只移动出现区间"
+      "barHint": "拖动整条平移，关键帧一起走；按住 Ctrl 只移动出现区间",
+      "clips": "动作",
+      "clipsHint": "动作片段：把现成的动作放到角色身上",
+      "rows": {
+        "title": "时间轴列哪些图层",
+        "all": "全部图层",
+        "keyed": "有关键帧",
+        "selected": "只看选中",
+        "hint": "选中的图层始终列出来。",
+        "show": "列出全部图层",
+        "none": {
+          "keyed": "还没有图层带关键帧。",
+          "selected": "还没有选中图层。"
+        }
+      }
     },
     "code": {
       "title": "动画代码",
@@ -828,7 +865,9 @@
       "valueHint": "拖方块改时刻和数值（Shift 只改数值，Alt 只改时刻），拖手柄改缓动",
       "speedHint": "速度曲线：数值每秒的变化，只看",
       "separate": "各自的纵轴",
-      "separateHint": "每条曲线用自己的纵轴范围（量程差很大的属性叠在一起时小量程的不会被压平）；读数跟着最后点中的那条"
+      "separateHint": "每条曲线用自己的纵轴范围（量程差很大的属性叠在一起时小量程的不会被压平）；读数跟着最后点中的那条",
+      "frame": "对准关键帧",
+      "frameHint": "把选中属性的关键帧铺满曲线图"
     },
     "modelEdit": {
       "region": "在画面上改模型：点一下选方块、加方块或画，在空的地方拖动转动它",
@@ -1655,6 +1694,109 @@
         "collar": "项圈",
         "baseColor": "底色",
         "patternColor": "花纹颜色"
+      }
+    },
+    "workspaces": {
+      "title": "界面布局",
+      "actions": "常用操作",
+      "layout": "布局",
+      "animate": "动画",
+      "model": "建模",
+      "light": "灯光与渲染",
+      "code": "代码",
+      "addLight": "加灯",
+      "hints": {
+        "layout": "摆放图层、改内容和属性",
+        "animate": "时间轴更高，调关键帧、缓动和动作",
+        "model": "做模型、画皮肤和贴图、摆姿势",
+        "light": "布置场景、灯光和画面效果，检查成片",
+        "code": "左边看画面，右边改动画代码"
+      },
+      "go": {
+        "layout": "界面布局：布局",
+        "animate": "界面布局：动画",
+        "model": "界面布局：建模",
+        "light": "界面布局：灯光与渲染",
+        "code": "界面布局：代码"
+      },
+      "need": {
+        "layer": "先选中一个图层",
+        "keys": "先在时间轴上选中关键帧",
+        "model": "先选中一个模型图层",
+        "player": "先选中一个玩家图层",
+        "textured": "先选中一个有贴图的图层，如方块、玩家、生物",
+        "scene": "先添加或选中一个三维场景"
+      },
+      "act": {
+        "animNewModel": "新建模型",
+        "animDuplicateSelection": "复制",
+        "animGroupSelection": "成组",
+        "animToggleRecord": "自动记录",
+        "animAddMarker": "加标记",
+        "animEditModel": "编辑模型",
+        "animPoseModel": "摆姿势",
+        "animEditSkin": "画皮肤",
+        "animEditTextures": "改贴图",
+        "structureEditor": "结构编辑器",
+        "animOpenCodeWindow": "独立窗口",
+        "animOpenExternal": "外部编辑器",
+        "animAddScene": "三维场景",
+        "animToggleSkyFog": "天空雾",
+        "animToggleFocus": "景深"
+      }
+    },
+    "areas": {
+      "maximize": "最大化这一块",
+      "restore": "还原",
+      "library": "模板库",
+      "clearSearch": "清除搜索",
+      "outlineHandle": "调整图层和属性的高度",
+      "collapseTracks": "收起时间轴",
+      "expandTracks": "展开时间轴"
+    },
+    "tabs": {
+      "title": "属性",
+      "search": "搜索设置",
+      "noMatch": "没有找到这项设置。",
+      "all": "全部",
+      "document": "整段",
+      "camera": "相机",
+      "params": "参数",
+      "output": "输出",
+      "content": "内容",
+      "transform": "变换",
+      "action": "动作",
+      "look": "画面",
+      "lookTitle": "画面与效果",
+      "modify": "修改器",
+      "keys": "关键帧",
+      "sound": "音效",
+      "hints": {
+        "all": "全部设置排成一列",
+        "document": "整段动画：名称、时长、画布",
+        "camera": "相机和镜头运动",
+        "params": "参数，以及转为模板",
+        "output": "输出尺寸、帧率和背景",
+        "content": "这个图层是什么、长什么样",
+        "transform": "位置、旋转、缩放和不透明度",
+        "action": "姿势、动作片段和装备",
+        "look": "灯光预设、天空、发光、调色等效果",
+        "modify": "复制、沿路径移动、碎裂和蒙版",
+        "keys": "选中的关键帧：时刻、数值和缓动",
+        "sound": "选中的音效"
+      }
+    },
+    "ease": {
+      "title": "缓动",
+      "names": {
+        "linear": "线性",
+        "smooth": "缓入缓出",
+        "out": "缓出",
+        "in": "缓入",
+        "back": "回弹",
+        "elastic": "弹性",
+        "bounce": "弹跳",
+        "hold": "保持"
       }
     }
   },
