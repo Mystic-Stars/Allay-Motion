@@ -1,5 +1,5 @@
 // 生物图层能放哪些生物、每种有什么（docs/animation-editor.md 6.21）。引擎的模型在 packages/engine/src/entity-models.ts，
-// 这里只写编辑器要知道的：部件名、变种、动作、姿势、开关和能带的东西。和引擎对不上时 T-ANIM-117 会失败。
+// 这里只写编辑器要知道的：部件名、变种、动作、姿势、开关和能带的东西。和引擎对不上时 T-ANIM-120 会失败。
 
 /** 能单独转的部件。每种生物只有其中几个，见 Rig.parts */
 export const JOINTS = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg', 'rightWing', 'leftWing', 'tail', 'jaw'] as const;
@@ -281,7 +281,7 @@ const TABLE = table({
 export type Creature = keyof typeof TABLE;
 export const CREATURES = Object.keys(TABLE) as [Creature, ...Creature[]];
 
-/** 静止时量出来的大小，成年和幼年（T-ANIM-117 对着引擎的模型核对）。前六种是估的，改了会挪动旧工程的画面 */
+/** 静止时量出来的大小，成年和幼年（T-ANIM-120 对着引擎的模型核对）。前六种是估的，改了会挪动旧工程的画面 */
 const BOXES: Readonly<Record<Creature, readonly [adult: Box, baby?: Box]>> = {
   'minecraft:pig': [[0.7, 1, 1.6], [0.45, 0.63, 0.85]],
   'minecraft:cow': [[0.9, 1.5, 1.75], [0.55, 1, 1]],

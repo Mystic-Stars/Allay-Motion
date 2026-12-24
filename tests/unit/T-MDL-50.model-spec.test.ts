@@ -77,6 +77,17 @@ describe('T-MDL-50 描述里的位置、颜色和朝向', () => {
   });
 });
 
+describe('T-MDL-74 半透明盒子的先后', () => {
+  it('不透明的在前，半透明的从后往前，写的顺序不影响；都不透明时照写的顺序；问题仍指到写的那一个', () => {
+    const box = (name: string, z: number, extra: object) => ({ name, from: [0, 0, z], size: [2, 2, 2], ...extra });
+    const palette = { g: '#FF000040', w: '#FFFFFF' };
+    const list = [box('near', 8, { color: '#FF000040' }), box('far', -8, { faces: { front: ['gg', 'gw'] } }), box('solid', 0, { color: '#00FF00' }), box('full', 2, { color: '#00FF00FF' })];
+    expect(sheetOf({ palette, boxes: list }).boxes.map((b) => b.name)).toEqual(['solid', 'full', 'far', 'near']);
+    expect(sheetOf({ boxes: [...list.slice(2)].reverse() }).boxes.map((b) => b.name)).toEqual(['full', 'solid']);
+    expect(build({ palette, boxes: [list[0], { ...list[2], faces: { top: ['x'] } }] })).toMatchObject({ issues: [{ path: 'boxes.1.faces.top' }] });
+  });
+});
+
 describe('T-MDL-51 新建、修改模型图层', () => {
   let connection: string;
   const save = vi.fn();
@@ -88,6 +99,8 @@ describe('T-MDL-51 新建、修改模型图层', () => {
   const invoke = (action: LocalAnimationRequest['action']) => dispatch('local.animation', { connection, action }, { source: 'main' });
   const run = (name: string, args: object) => invoke(AnimationAction.parse({ name, args: { revision: project().revision, ...args } }));
   const boxes = [{ from: [-2, 0, -2], size: [4, 6, 4], color: '#AADDFF80' }];
+  /** 这几个编号里，现在记着退出时删的。别的用例留下的不管 */
+  const onQuit = (...ids: string[]) => ids.filter((x) => (removeOnQuit.mock.lastCall as string[][] | undefined)?.[0]?.includes(x));
 
   beforeAll(async () => {
     await initI18n('en');
@@ -180,20 +193,20 @@ describe('T-MDL-51 新建、修改模型图层', () => {
     ] as const) expect(await run('create_model', { name: 'A', ...spec }), path).toMatchObject({ error: 'invalid', issues: [{ path }] });
   });
 
-  it('反复改不堆旧版本：撤销记录还用得到的留到退出，用不到的马上删；存过文件的、库里本来就有的不动', async () => {
+  it('反复改不堆旧版本：撤销记录还用得到的、最后一版留到退出，换掉的用不到就删；存过文件的、库里本来就有的不动', async () => {
     const id = (n: number) => `${n}`.repeat(64);
     await run('create_model', { name: 'A', boxes, layer: { id: 'a' } });
     await run('update_model', { id: 'a', boxes });
     await run('update_model', { id: 'a', boxes });
-    expect(removeOnQuit).toHaveBeenLastCalledWith([id(1), id(2)]);
+    expect(onQuit(id(1), id(2), id(3))).toEqual([id(1), id(2)]);
     expect(remove).not.toHaveBeenCalled();
-    // 撤销两步再改：重做记录里的第 3 个没有别处用了
+    // 撤销两步再改：第 2 个没有别处用了；第 3 个没被换掉，客户端还拿着编号，留到退出
     undo();
     undo();
     await run('update_model', { id: 'a', boxes });
     await Promise.resolve();
-    expect(remove.mock.calls).toEqual(expect.arrayContaining([[id(2)], [id(3)]]));
-    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove.mock.calls).toEqual([[id(2)]]);
+    expect(onQuit(id(1), id(2), id(3), id(4))).toEqual([id(1), id(3)]);
     // 现在的第 4 个存进了文件；之后换成库里本来就有的第 5 个，再换第 6 个
     keepModels();
     list.mockResolvedValueOnce([{ id: id(5) }]);
@@ -203,7 +216,32 @@ describe('T-MDL-51 新建、修改模型图层', () => {
     project().reset({ template: sourceFromDoc(draftRef(), newAnimationDoc('Next', undefined, { blank: true, duration: 2 })), name: null, handle: null });
     clearHistory();
     await Promise.resolve();
-    expect(new Set(remove.mock.calls.map(([x]: unknown[]) => x))).toEqual(new Set([id(1), id(6)]));
+    expect(remove.mock.calls).toEqual([[id(1)]]);
+    expect(onQuit(id(1), id(3), id(4), id(5), id(6))).toEqual([id(3), id(6)]);
+  });
+
+  it('T-MDL-73 只存模型不加图层：动画和撤销记录不动，返回的编号能用在几个图层上；没用到、图层删了都留到退出；没写进去的马上删', async () => {
+    const id = (n: number) => `${n}`.repeat(64);
+    const before = project();
+    const made = z.object({ revision: z.number(), model: z.string() }).strict().parse(await run('create_model', { name: 'Cup', boxes, insert: false }));
+    expect(made.revision).toBe(before.revision);
+    expect(made.model).toMatch(/^local:/);
+    expect(project().template).toBe(before.template);
+    expect(undoInfo().undo).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+    expect(onQuit(id(1), id(2))).toEqual([id(1)]);
+    const add = (name: string) => ({ op: 'add', layer: { id: name, type: 'model', model: made.model } });
+    expect(await run('edit_layers', { operations: [add('a'), add('b')] })).toMatchObject({ ids: ['a', 'b'] });
+    expect(layers()).toMatchObject([{ model: id(1) }, { model: id(1) }]);
+    await Promise.resolve();
+    expect(onQuit(id(1))).toEqual([]);
+    await run('edit_layers', { operations: [{ op: 'remove', id: 'a' }, { op: 'remove', id: 'b' }] });
+    clearHistory();
+    expect(await run('create_model', { name: 'A', boxes, layer: { size: -1 } })).toMatchObject({ error: 'invalid' });
+    expect(remove.mock.calls).toEqual([[id(2)]]);
+    expect(onQuit(id(1), id(2))).toEqual([id(1)]);
+    expect(await run('edit_layers', { operations: [add('again')] })).toMatchObject({ ids: ['again'] });
+    expect(await run('create_model', { name: 'A', boxes, insert: false, layer: {} })).toMatchObject({ error: 'invalid', issues: [{ path: 'layer' }] });
   });
 
   it('用户正在界面上改这个模型时不换', async () => {

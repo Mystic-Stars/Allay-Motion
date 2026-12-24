@@ -97,6 +97,35 @@ test('T-ANIM-3D-5 场景里按深度遮挡，交换图层顺序画面逐字节�
   expect(q, '玩家在上面').toEqual(f);
 });
 
+test('T-ANIM-119 方块和物品的染色：场景内外、有灯没灯、复制器和碎裂都乘上颜色，不写或白色时逐字节不变', async () => {
+  const at: [number, number][] = [[320, 180]];
+  const lamp = { id: 'l', name: 'l', type: 'light', kind: 'ambient', parent: 's', props: {} };
+  const s = { id: 's', name: 'S', type: 'group', composite: true, scene3d: true, props: {} };
+  const kinds: Record<string, object> = {
+    block: { type: 'block', block: 'test:brick', size: 400 },
+    item: { type: 'item', item: 'test:brick', size: 400 },
+    flat: { type: 'item', item: 'minecraft:diamond', size: 600 },
+    copies: { type: 'block', block: 'test:brick', size: 400, repeat: { mode: 'grid', cols: 1, rows: 1, layers: 2, spacing: { x: 0, y: 0, z: -500 } } },
+    broken: { type: 'block', block: 'test:brick', size: 400, shatter: { at: 0.5 } },
+  };
+  const shot = async (layers: unknown[]) => {
+    const r = await call('compFrames', await call('animCode', layers), '', { width: 640, height: 360, fps: 30 }, N1, [0], at);
+    expect(r.phase, r.message).toBe('ok');
+    return { hash: r.frames[0]!.hash, pixel: r.frames[0]!.pixels[0]! as readonly number[] };
+  };
+  for (const [name, fields] of Object.entries(kinds)) {
+    for (const [place, wrap] of Object.entries({ outside: (l: object) => [l], scene: (l: object) => [s, { ...l, parent: 's' }], lit: (l: object) => [s, { ...l, parent: 's' }, lamp] })) {
+      const layer = (extra: object = {}) => wrap({ id: 'a', name: 'a', props: {}, ...fields, ...extra });
+      const plain = await shot(layer());
+      const red = await shot(layer({ color: '#FF0000' }));
+      expect(plain.pixel[3], `${name} ${place}`).toBe(255);
+      expect(Math.abs(red.pixel[0]! - plain.pixel[0]!), `${name} ${place}`).toBeLessThanOrEqual(1);
+      expect([red.pixel[1], red.pixel[2], red.pixel[3]], `${name} ${place}`).toEqual([0, 0, 255]);
+      if (rt.stable) expect((await shot(layer({ color: '#FFFFFF' }))).hash, `${name} ${place}`).toBe(plain.hash);
+    }
+  }
+});
+
 test('T-ANIM-110 三个方向的复制器：上千份方块在场景里前后挡住，两个图层共用随机，乱序和多个子帧逐字节一致', async () => {
   const repeat = { mode: 'grid', cols: 12, rows: 2, layers: 60, spacing: { x: 160, y: 160, z: 80 }, stagger: 0.005, order: 'random', randomGroup: 'trees', jitter: { x: 50, y: 0, rot: 6, scale: 0.4, z: 30, rotY: 180 } };
   const trunk = { ...cube('trunk', 'test:brick', { z: -2400, y: { keys: [{ t: 0, v: -400 }, { t: 1, v: -100 }] } }, { parent: 's', repeat }), size: 60 };

@@ -58,7 +58,7 @@ const WHEN_MOVING = ['swim', 'search', 'layEgg'];
 const TIMES = [0.05, 0.35, 0.8, 1.7, 2.9];
 const ages = (id: Creature) => (CREATURE_RIGS[id].baby ? [false, true] : [false]);
 
-describe('T-ANIM-117 生物图层', () => {
+describe('T-ANIM-120 生物图层', () => {
   it('引擎有模型的生物都在，变种和引擎的一样', () => {
     expect([...CREATURES].sort()).toEqual(ENTITY_IDS.filter((id) => !NOT_CREATURES.includes(id)).sort());
     for (const id of CREATURES) {

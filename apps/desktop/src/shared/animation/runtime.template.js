@@ -75,8 +75,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -148,6 +148,22 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     pivot.userData.layer = def.id;
     pivot.add(object);
     return pivot;
+  }
+
+  /** 图层的染色：乘在贴图和面明暗上，和游戏给皮革、草地上色一样。每次取的方块、物品都有自己的材质 */
+  function dye(def, object) {
+    if (typeof def.color !== 'string') return object;
+    const color = new THREE.Color(def.color);
+    const [r, g, b] = [16, 8, 0].map((s) => ((parseInt(def.color.slice(1), 16) >> s) & 255) / 255);
+    object.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        const tint = m.uniforms && m.uniforms.tint;
+        if (tint && tint.value) tint.value.set(tint.value.x * r, tint.value.y * g, tint.value.z * b);
+        else if (m.color) m.color.multiply(color);
+      }
+    });
+    return object;
   }
 
   /** 把对象里的材质换成自己的副本并打开透明，按图层单独改不透明度（不碰引擎缓存里的共享材质） */
@@ -1857,7 +1873,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     } else {
       const lit = { shading: !(stage && stage.lit) };
       const object = def.type === 'block' ? (await ctx.resources.block(def.block + stateSuffix(def.state), { ...lit, textures: def.textures })).single() : (await ctx.resources.item(def.item, { textures: def.textures })).single(lit);
-      holder.add(paintable(def, object));
+      holder.add(paintable(def, dye(def, object)));
       if (stage) present = presenter(def, null, stage, tracks, holder);
       else {
         const mats = ownMaterials(object);
@@ -2059,7 +2075,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const inst = (await ctx.resources.block(id, { shading: !(stage && stage.lit), textures: def.textures })).instanced(members.length);
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
-        holder.add(inst.object);
+        holder.add(dye(def, inst.object));
         if (!stage) orderLayer(holder, index, false);
         holder.userData.layer = def.id;
         destination.add(holder);
@@ -2103,7 +2119,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         holder.add(solidText(def, char).object);
         if (char !== undefined) content.push({ object: holder, offset: copies[i].offset });
         else if (i === 0) content.push({ object: holder });
-      } else if (def.type === 'item' && stage) holder.add(paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit })));
+      } else if (def.type === 'item' && stage) holder.add(paintable(def, dye(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }))));
       if ((def.type === 'item' || def.type === 'text') && stage) {
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
@@ -2118,7 +2134,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         });
         continue;
       } else if (def.type === 'item') {
-        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single());
+        const obj = paintable(def, dye(def, (await ctx.resources.item(def.item, { textures: def.textures })).single()));
         const mats = ownMaterials(obj);
         for (const m of mats) applyBlend(m.material, def.blend);
         holder.add(obj);
@@ -2303,7 +2319,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (sky) {
       out.sky = {
         top: mixHex(sky.top, sky.topTo, k), horizon: mixHex(sky.horizon, sky.horizonTo, k), ground: mixHex(sky.ground, sky.groundTo, k),
-        opacity: v('sky'), sunSize: sky.sunSize, sunGlow: sky.sunGlow, glowSize: sky.glowSize, curve: sky.curve, ...(sky.glowColor ? { glowColor: mixHex(sky.glowColor) } : {}), clouds: v('clouds'), cloudColor: mixHex(sky.cloudColor), cloudStyle: sky.cloudStyle,
+        opacity: v('sky'), sunSize: sky.sunSize, sunGlow: Math.min(4, sky.sunGlow * Math.max(0, v('halo'))), glowSize: sky.glowSize, curve: sky.curve, ...(sky.glowColor ? { glowColor: mixHex(sky.glowColor, sky.glowColorTo, Math.min(1, Math.max(0, v('haloMix')))) } : {}), clouds: v('clouds'), cloudColor: mixHex(sky.cloudColor), cloudStyle: sky.cloudStyle,
         cloudShift: [v('cloudShift') + sky.cloudSpeed * l.childT, 0],
       };
     }

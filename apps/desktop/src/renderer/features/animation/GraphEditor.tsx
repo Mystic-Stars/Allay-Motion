@@ -57,6 +57,8 @@ const COLORS: Record<AnimProp, string> = {
   colorMix: 'var(--cue)',
   sky: 'var(--stage-enter)',
   skyMix: 'var(--cue)',
+  halo: 'var(--warning)',
+  haloMix: 'var(--cue)',
   clouds: 'var(--fg-muted)',
   cloudShift: 'var(--primary)',
   fog: 'var(--fg-subtle)',
