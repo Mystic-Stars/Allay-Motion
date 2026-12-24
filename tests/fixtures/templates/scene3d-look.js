@@ -117,6 +117,21 @@ export default {
       const sky = { top: 0xff0000, horizon: 0xff0000 };
       return still((t) => c.setLook({ tone: 'clip', time: t, sky, ...(has('none') ? {} : { reflection: has('water') ? { kind: 'water', ripple: has('still') ? 0 : 0.3 } : { kind: 'ground', amount: has('off') ? 0 : 2, roughness: has('rough') ? 0.5 : 0 } }) }));
     }
+    // 描边：两块贴图不同的方块并排（一个平面），旁边一块转了 45°，竖棱正对镜头。正面都在 z = 100，1 单位 = 1 设计单位
+    if (name === 'lines') {
+      const [a, b] = [await ctx.resources.block('test:cube_a', { shading: false }), await ctx.resources.block('test:cube_b', { shading: false })];
+      const turned = at(a.single(), 500, 0, 100 - 100 * Math.SQRT2, 200);
+      turned.rotation.y = Math.PI / 4;
+      c.scene.add(at(a.single(), -100, 0, 0, 200), at(b.single(), 100, 0, 0, 200), turned);
+      if (has('card')) {
+        const card = new ctx.THREE.Mesh(new ctx.THREE.PlaneGeometry(80, 80), new ctx.THREE.MeshBasicMaterial({ color: 0x0000ff }));
+        card.position.set(0, 0, 100.5);
+        c.scene.add(card);
+      }
+      c.setCamera(lens(40, 0, 0, 1583.6, 0, 0, 0));
+      c.setLighting({ ambient: [{ intensity: 0.5 }] });
+      return still(() => c.setLook({ tone: 'clip', ...(has('none') ? {} : { lines: { width: 40, color: 0x00ff00, amount: has('off') ? 0 : 1, silhouette: !has('nooutline'), crease: !has('nocrease'), material: !has('nomaterial') } }) }));
+    }
     // 地板上立着一块方块，只有环境光
     if (name === 'corner') {
       const block = await ctx.resources.block('test:cube_a', { shading: false });

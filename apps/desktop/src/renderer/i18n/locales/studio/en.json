@@ -506,6 +506,7 @@
       "edge": "Edge light",
       "shine": "Shine",
       "reflect": "Reflection",
+      "lines": "Line art",
       "exposure": "Exposure",
       "warmth": "Warmth",
       "vignette": "Vignette"
@@ -1060,6 +1061,17 @@
         "edge": "Edge light",
         "edgeWidth": "Width",
         "shine": "Armor and item shine",
+        "lines": "Line art",
+        "lineWidth": "Line width",
+        "lineColor": "Line color",
+        "lineKinds": {
+          "silhouette": "Silhouettes",
+          "crease": "Creases",
+          "material": "Material borders"
+        },
+        "lineAngle": "Crease angle",
+        "lineFade": "Thin out beyond",
+        "linesHint": "Draws lines on blocks, structures, models and characters. Text and images get none. Lines farther than the last distance get thinner; 0 keeps them all the same.",
         "reflect": "Reflection",
         "reflectKind": "Kind",
         "reflectHeight": "Surface height",

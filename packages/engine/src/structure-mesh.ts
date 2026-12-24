@@ -7,6 +7,7 @@
 // 确定性（硬性规则 2）：遍历顺序固定（y、z、x），变体按坐标哈希挑，半透明面按距离排序、距离相同按面序号；只取决于输入和相机。
 import { PLACEHOLDER_TEXTURE, FACES, positionHash, pickWeighted, type BakedBlock, type BakedQuad, type Face } from '@allay/assets';
 import * as THREE from 'three';
+import { lineIdOf } from './look-lines';
 import { FACE_SHADE, makeMaterial } from './blocks';
 import { registerLit } from './lighting';
 import { markPaintable } from './paint';
@@ -349,6 +350,7 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   const col = new Float32Array(quads * 12);
   const shades = new Float32Array(quads * 4);
   const ids = new Float32Array(quads * 4);
+  const lines = new Uint16Array(quads * 4);
   const lum = groups.some((g) => g.luminance) ? new Float32Array(quads * 4) : null;
   let o = 0;
   for (const g of groups) {
@@ -357,6 +359,8 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
     shades.set(g.shades, o);
     ids.set(g.blockIds, o);
     if (lum && g.luminance) lum.set(g.luminance, o);
+    // 描边的材质编号；叠在侧面上的一层（草方块）不参与
+    lines.fill(g.texture.endsWith('_overlay') ? 0 : lineIdOf(g.texture), o, o + g.quadCount * 4);
     for (let i = 0; i < g.quadCount * 4; i++) {
       const u = g.uvs[i * 2]!;
       const v = g.uvs[i * 2 + 1]!;
@@ -373,6 +377,7 @@ function geometryOf(groups: readonly PlanGroup[], uvMap?: (g: PlanGroup, u: numb
   geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geom.setAttribute('blockId', new THREE.BufferAttribute(ids, 1));
+  geom.setAttribute('lineId', new THREE.BufferAttribute(lines, 1));
   if (lum) geom.setAttribute('luminance', new THREE.BufferAttribute(lum, 1));
   geom.setIndex(new THREE.BufferAttribute(index, 1));
   geom.computeBoundingSphere();
@@ -488,7 +493,7 @@ export function buildStructureObject(plan: StructurePlan, textures: ReadonlyMap<
     // 半透明的面写深度：全透明的像素要丢掉，不然它挡住后画的、离得更远的面（旗帜的图案层按贴图 ID 分组画，
     // 后一层的透明处会盖掉前一层）。游戏的半透明着色器同样丢掉 alpha 很低的像素
     if (render === 'translucent') material.alphaTest = TRANSLUCENT_DISCARD;
-    if (geom.hasAttribute('luminance')) registerLit(material, { kind: 'surface', luminance: true });
+    registerLit(material, { kind: 'surface', tiles: true, ...(geom.hasAttribute('luminance') ? { luminance: true } : {}) });
     const mesh = new THREE.Mesh(geom, material);
     // 同一个结构里组的绘制顺序固定（renderOrder 按加入的顺序），透明队列不靠包围球排
     mesh.renderOrder = group.children.length;

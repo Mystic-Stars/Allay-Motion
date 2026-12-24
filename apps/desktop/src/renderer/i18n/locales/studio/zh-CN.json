@@ -504,6 +504,7 @@
       "edge": "边缘亮边",
       "shine": "高光",
       "reflect": "倒影",
+      "lines": "描边",
       "exposure": "曝光",
       "warmth": "色温",
       "vignette": "暗角"
@@ -1052,6 +1053,17 @@
         "edge": "边缘亮边",
         "edgeWidth": "宽度",
         "shine": "盔甲和物品的高光",
+        "lines": "描边",
+        "lineWidth": "线宽",
+        "lineColor": "线的颜色",
+        "lineKinds": {
+          "silhouette": "轮廓",
+          "crease": "折边",
+          "material": "材质交界"
+        },
+        "lineAngle": "折边角度",
+        "lineFade": "多远开始变细",
+        "linesHint": "给方块、结构、模型和角色画线，文字和图片不画。比最后一项更远的线逐渐变细，填 0 则一样粗。",
         "reflect": "倒影",
         "reflectKind": "种类",
         "reflectHeight": "所在高度",

@@ -172,6 +172,23 @@ test('T-ENG-LOOK-18 倒影：镜面地面上照出方块原来的颜色，旁边
   expect(r!.differing).toBe(0);
 });
 
+test('T-ENG-LOOK-20 描边：轮廓、折边、材质交界各画各的，盖不到文字和图片，浓淡 0 和没开逐字节相同', async () => {
+  // 两块方块的交界、左边的轮廓里外、转过的方块的竖棱、面的中间
+  const points = [at(0, 60), at(-190, 0), at(-215, 0), at(500, 0), at(-100, 0)];
+  const green = [0, 255, 0, 255];
+  const [all, outline, crease, material] = [await pixels('lines', 0, points), await pixels('lines nocrease nomaterial', 0, points), await pixels('lines nooutline nomaterial', 0, points), await pixels('lines nooutline nocrease', 0, points)];
+  const drawn = (p: number[][]) => p.map((c) => c.every((v, i) => Math.abs(v - green[i]!) <= 3));
+  expect(drawn(all)).toEqual([true, true, false, true, false]);
+  expect(all[2]![3]).toBe(0);
+  expect(drawn(outline)).toEqual([false, true, false, false, false]);
+  expect(drawn(crease)).toEqual([false, false, false, true, false]);
+  expect(drawn(material)).toEqual([true, false, false, false, false]);
+  const [card] = await pixels('lines card', 0, [at(0, 0)]);
+  near(card!, [0, 0, 255, 255], 3);
+  const [r] = await call('compCompare', CODE, 'lines off', 'lines none', OUT, N8, [0]);
+  expect(r!.differing).toBe(0);
+});
+
 test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，同一刻画两次相同', async () => {
   const points = Array.from({ length: 24 }, (_, i) => at(-300 + i * 25, -150));
   const calm = await pixels('mirror water still', 0, [at(0, -150), at(400, -150)]);
