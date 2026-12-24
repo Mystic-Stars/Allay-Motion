@@ -25,6 +25,19 @@ export default {
       card.position.set(-250, 90, 420);
       c.scene.add(card);
     }
+    // 没有追踪的一片绿，竖在反光面上方
+    if (flags.includes('sign')) {
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(160, 120), new THREE.MeshBasicMaterial({ color: 0x00ff00 }));
+      sign.position.set(250, 160, -200);
+      c.scene.add(sign);
+    }
+    // 没有追踪的一片暗紫，挡住天空，下半截在水面以下
+    if (flags.includes('dip')) {
+      const dip = new THREE.Mesh(new THREE.PlaneGeometry(200, 160), new THREE.MeshBasicMaterial({ color: 0x600060 }));
+      dip.position.set(250, 70, -200);
+      c.scene.add(dip);
+    }
+    if (flags.includes('dusk')) c.setLook({ sky: { top: 0x80b0ff, horizon: 0xa0c0ff, ground: 0x6080a0 } });
     // 特效那样的半透明片，都写深度：三片前后叠在天上，一片绿的躲在方块后面
     if (name === 'smoke') {
       const pane = (size, color, opacity, at) => {

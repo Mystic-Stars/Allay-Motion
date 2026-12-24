@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { shaderOptionsSchema, shaderPackIdSchema, SkinIdSchema, SkinModelSchema, VideoIdSchema } from '@allay/template-sdk';
 import { VideoEdgeSchema, VideoNameSchema } from './videos';
 import { TextureBytesSchema, TextureIdSchema } from './textures';
-import { SkinBytesSchema, SkinNameSchema } from './skins';
+import { MAX_SKINS, SkinBytesSchema, SkinNameSchema } from './skins';
 import { ModelToolActionSchema, ModelToolBoundsSchema, ModelToolOpenSchema } from './model-tool';
 import { MAX_MODELS, ModelBytesSchema, ModelIdSchema, ModelNameSchema } from './models';
 import { AudioWavSchema, DiagnosticsTextSchema, ExportJobIdSchema, ExportStartSchema, FramePixelsSchema } from './export';
@@ -215,6 +215,7 @@ export const IPC_ARGS = {
   [IPC.skins.read]: z.tuple([SkinIdSchema]),
   [IPC.skins.readDefault]: z.tuple([SkinModelSchema]),
   [IPC.skins.remove]: z.tuple([SkinIdSchema]),
+  [IPC.skins.removeOnQuit]: z.tuple([z.array(SkinIdSchema).max(MAX_SKINS)]),
   [IPC.skins.rename]: z.tuple([SkinIdSchema, SkinNameSchema]),
   [IPC.models.import]: z.tuple([]),
   [IPC.models.replace]: z.tuple([ModelIdSchema]),
