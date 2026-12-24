@@ -239,6 +239,7 @@ export function EditorServicesProvider({ children }: { children: ReactNode }) {
       hasAssets,
       resourceStamp: stamp,
       thumbnail: async (kind, id) => (await thumbnails.get(kind, id, 64))?.url ?? null,
+      thumbnailNow: (kind, id) => thumbnails.peek(kind, id, 64),
       texturePreview,
       textureIds: TEXTURE_IDS,
       sounds: { library: soundEvents, common: SOUND_EVENTS, loading: soundsLoading },
