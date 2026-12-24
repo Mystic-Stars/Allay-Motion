@@ -6,7 +6,7 @@
 // - {"$param": 键} 换成参数的值（模板用户在属性面板里取的值；没有就是参数的默认值）。
 // - 整段时长绑定到 duration 参数时，所有时刻按“取值 ÷ 默认值”等比伸缩：关键帧的 t、图层的 from / to、音效的 at、剪辑点。
 import { SkinValueSchema } from '@allay/template-sdk';
-import type { AnimationDoc, AnimParam, Layer, ParamRef } from './schema';
+import type { AnimationDoc, AnimParam, CameraMotion, Layer, ParamRef } from './schema';
 import { isParamRef } from './schema';
 
 /** 去掉类型里的参数引用：绑定的值换成它的取值之后的形状 */
@@ -62,7 +62,13 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
     const st = (t: number) => t * scale;
     out.cutTime = out.cutTime === null ? null : st(out.cutTime);
     for (const s of out.sounds) s.at = st(s.at);
-    if (out.camera.type === 'perspective' && out.camera.motion) for (const key of out.camera.motion.keys) key.t = st(key.t);
+    const stretch = (motion: CameraMotion | undefined) => {
+      if (!motion) return;
+      for (const key of motion.keys) key.t = st(key.t);
+      const d = motion.drift;
+      if (d) for (const k of ['from', 'to', 'fadeIn', 'fadeOut'] as const) if (d[k] !== undefined) d[k] = st(d[k]);
+    };
+    if (out.camera.type === 'perspective') stretch(out.camera.motion);
     for (const l of out.layers) {
       if (l.from !== undefined) l.from = st(l.from);
       if (l.to !== undefined) l.to = st(l.to);
@@ -70,7 +76,7 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
       if (l.type === 'group') {
         if (l.offset !== undefined) l.offset = st(l.offset);
         if (l.length !== undefined) l.length = st(l.length);
-        for (const k of l.camera?.motion?.keys ?? []) k.t = st(k.t);
+        stretch(l.camera?.motion);
         if (l.remap) for (const k of l.remap.keys) [k.t, k.v] = [st(k.t), st(k.v)];
       }
       for (const track of Object.values(l.props)) if (track !== undefined && typeof track === 'object') for (const k of track.keys) k.t = st(k.t);

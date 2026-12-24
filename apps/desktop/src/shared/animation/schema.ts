@@ -517,7 +517,29 @@ const CameraPoseSchema = z.strictObject({
   fov: finite.min(5).max(120),
   /** 看向目标的程度：1 对准目标，0 只用自己的俯仰和偏航；没有目标时不起作用 */
   aim: finite.min(0).max(1).optional(),
+  /** 慢漂移的强度：1 是镜头轨设定的幅度，0 不漂；镜头轨没有漂移时不起作用 */
+  drift: finite.min(0).max(1).optional(),
 });
+/**
+ * 慢速手持漂移：位置和角度都缓慢游走，是时间和种子的纯函数。时刻用镜头关键帧的时钟；
+ * 不写 from / to 时一直漂，fadeIn 从 from（没写是 0）算起，fadeOut 到 to 为止
+ */
+export const CameraDriftSchema = z.strictObject({
+  /** 位置最多偏多少（设计单位，沿镜头的左右和上下；前后是六成） */
+  amount: finite.min(0).max(500).default(8),
+  /** 俯仰和偏航最多偏多少度；滚转是一半 */
+  angle: finite.min(0).max(45).default(0.6),
+  /** 快慢（赫兹） */
+  speed: finite.min(0.05).max(2).default(0.3),
+  seed: z.int().min(0).max(2 ** 31 - 1).default(1),
+  from: finite.min(0).max(MAX_ANIMATION_DURATION).optional(),
+  to: finite.min(0).max(MAX_ANIMATION_DURATION).optional(),
+  fadeIn: finite.min(0).max(MAX_ANIMATION_DURATION).default(0),
+  fadeOut: finite.min(0).max(MAX_ANIMATION_DURATION).default(0),
+})
+  .refine((d) => d.to === undefined || d.to > (d.from ?? 0), { path: ['to'], message: 'must be later than from' })
+  .refine((d) => d.fadeOut === 0 || d.to !== undefined, { path: ['fadeOut'], message: 'needs to, the time the drift ends' });
+export type CameraDrift = z.infer<typeof CameraDriftSchema>;
 export const CAMERA_CURVES = ['linear', 'smooth', 'hermite'] as const;
 const CameraKeySchema = CameraPoseSchema.extend({ t: finite.min(0).max(MAX_ANIMATION_DURATION) });
 const PerspectiveSchema = z.strictObject({
@@ -531,6 +553,7 @@ const PerspectiveSchema = z.strictObject({
     /** 跟着目标走：关键帧里的位置从目标算起，不从舞台原点算起 */
     follow: z.boolean().optional(),
     shake: finite.min(0).max(200).default(0),
+    drift: CameraDriftSchema.optional(),
   }).optional(),
 });
 
