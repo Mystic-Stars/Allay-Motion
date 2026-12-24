@@ -39,11 +39,12 @@ const LIMB_ERRORS: Record<LimbError, [path: string, message: string]> = {
   tooMany: ['id', 'this would need more keyframes or layers than allowed; use a shorter range'],
 };
 
-export type LayerEdit = { ok: true; doc: AnimationDoc; ids: string[] } | { ok: false; issues: FieldIssue[] };
+export type LayerEdit = { ok: true; doc: AnimationDoc; ids: string[]; notes?: string[] } | { ok: false; issues: FieldIssue[] };
 
 export function applyLayerOperations(source: AnimationDoc, operations: readonly LayerOperation[], opts: LayerEditOptions): LayerEdit {
   let doc = structuredClone(source);
   const ids: string[] = [];
+  const notes: string[] = [];
   for (const [i, op] of operations.entries()) {
     const at = ['operations', i];
     const fail = (path: PropertyKey[], message: string): LayerEdit => ({ ok: false, issues: [{ path: [...at, ...path].join('.'), message }] });
@@ -119,6 +120,7 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
               : setLimb(doc, op.id, op.limb!, op, op.at ?? 0, opts.ease);
         if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], LIMB_ERRORS[set.error][1]);
         ids.push(...set.added);
+        if (op.op === 'setIk' && layer.type === 'bone' && op.on !== false && (op.create !== undefined || (!op.target && (!layer.ik || op.target === null)))) notes.push(`operations.${i}: the goal of "${op.id}" starts at the origin of its model layer, not at the end of the bone, because the shape of the model is not known here. ${op.create === undefined ? 'Set goalX, goalY and goalZ of this layer' : `Move layer "${set.added[0]!}"`} to where the end of the bone should be`);
         next = set.doc;
         break;
       }
@@ -161,5 +163,5 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
     if (!next) return fail([], 'this change is not possible');
     doc = next;
   }
-  return { ok: true, doc, ids };
+  return { ok: true, doc, ids, ...(notes.length > 0 && { notes }) };
 }
