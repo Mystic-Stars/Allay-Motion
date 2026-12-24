@@ -188,6 +188,31 @@ test('T-ANIM-19 曲线视图：显示有关键帧的属性的曲线；选中关�
   await expect(page.locator('[data-testid="anim-graph-handle"]')).toHaveCount(0);
 });
 
+test('T-ANIM-110 关键帧循环：检查器里选末键之后来回，时间轴和曲线画出循环的部分，一步撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  await page.getByTestId('anim-layer').first().click();
+  await page.getByTestId('anim-track-expand').first().click();
+  await page.locator('[data-testid="anim-key"][data-key-prop="y"]').last().click();
+  await expect(page.getByTestId('anim-loop-key')).toHaveCount(0);
+  // 中文界面里四个短标签排成一排按钮：保持、重复、来回、累加
+  await page.getByTestId('anim-loop-after').getByRole('button').nth(2).click();
+  expect((await docJson(page)).layers[0]!.props.y).toMatchObject({ loop: { after: 'pingpong' } });
+  await expect(page.getByTestId('anim-loop-range')).toHaveCount(1);
+  // y 的键在 0 和 0.6 秒，时长 2 秒：后面的键落在 1.2 和 1.8 秒
+  await expect(page.getByTestId('anim-loop-key')).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath('loop-timeline.png') });
+  await page.getByTestId('anim-view-graph').click();
+  await expect(page.getByTestId('anim-graph-loop')).toHaveCount(1);
+  await expect(page.getByTestId('anim-graph-path')).toHaveCount(3);
+  await page.screenshot({ path: test.info().outputPath('loop-graph.png') });
+  await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('anim-graph-loop')).toHaveCount(0);
+  expect((await docJson(page)).layers[0]!.props.y).not.toHaveProperty('loop');
+});
+
 test('T-ANIM-20 曲线视图的“各自的纵轴”：量程差很大的属性（y 几百、不透明度 0–1）叠在一起时，小量程的那条不再被压平', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);
