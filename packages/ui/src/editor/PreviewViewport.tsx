@@ -56,7 +56,7 @@ export const PreviewViewport = forwardRef(function PreviewViewport(
 ) {
   const inset = toolbarInline ? PREVIEW_INSET_INLINE : PREVIEW_INSET;
   return (
-    <section ref={ref} aria-label={label} className="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl bg-viewer">
+    <section ref={ref} aria-label={label} className="@container/preview relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl bg-viewer">
       {toolbarInline ? (
         <div className="absolute inset-x-0 top-0 z-20 flex h-11 items-center gap-3 pr-3.5 pl-3.5">
           <div className="flex min-w-0 items-baseline gap-2.5">{title}</div>

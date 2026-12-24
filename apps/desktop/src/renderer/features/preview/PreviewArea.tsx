@@ -1,6 +1,7 @@
 import { onModelsChanged } from '../../engine-host/resource-client';
 import { CAMERA_PATH_RESERVE } from '../animation/CameraPath';
 import { MaximizeButton } from '../../app/Area';
+import { StageAddMenu, StageNumbers, StageTools, StageViewControls, STAGE_TOOLS_RESERVE } from '../animation/StageControls';
 import { StageOverlay } from '../animation/StageOverlay';
 import { useAnimationUi } from '../animation/uiState';
 import { Allay, AllayLoader } from '@allay/mascot';
@@ -188,7 +189,7 @@ export function PreviewArea() {
   const showPath = useAnimationUi((s) => s.cameraPath);
   const reserveLeft = useProjectStore((s) => {
     const camera = s.template?.animation?.doc.camera;
-    return showPath && camera?.type === 'perspective' && camera.motion ? CAMERA_PATH_RESERVE : 0;
+    return showPath && camera?.type === 'perspective' && camera.motion ? CAMERA_PATH_RESERVE : s.template?.animation ? STAGE_TOOLS_RESERVE : 0;
   });
   const revision = useProjectStore((s) => s.revision);
   const status = usePreviewStore((s) => s.status);
@@ -288,9 +289,10 @@ export function PreviewArea() {
       }
       info={
         <span className="flex items-center gap-1.5">
-          <span className="num" data-testid="preview-info">
+          <span className={cn('num', animation && '@max-[860px]/preview:hidden')} data-testid="preview-info">
             {output.width} × {output.height} · {output.fps} fps
           </span>
+          {animation && <StageViewControls />}
           {animation && <MaximizeButton area="preview" className="-my-1 -mr-1.5" />}
         </span>
       }
@@ -314,6 +316,9 @@ export function PreviewArea() {
       {/* 动画工作区：在预览里直接选中、拖动、缩放、旋转图层 */}
       {/* 改动后预览会重新装载：装载中也不卸下这一层，免得拖到一半断掉 */}
       {animation && !failed && <StageOverlay />}
+      {animation && !failed && <StageTools />}
+      {animation && !failed && <StageNumbers />}
+      {animation && <StageAddMenu />}
     </PreviewViewport>
   );
 }

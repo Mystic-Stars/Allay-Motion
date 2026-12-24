@@ -1,0 +1,109 @@
+// 预览区的工具、正在进行的变换、看三维场景的角度（docs/animation-editor.md 6.25）。都是界面状态：不进动画、不进撤销历史、不影响导出。
+import { create } from 'zustand';
+import { resolveShared } from '../../../shared/animation/resolve';
+import { isScene } from '../../../shared/animation/scene3d';
+import { DOC_PARAM, type AnimationDoc, type CameraPose } from '../../../shared/animation/schema';
+import type { TransformKind } from '../../../shared/animation/stage-transform';
+import { applyView, viewPose, viewScene, type ViewSide } from '../../../shared/animation/view-from';
+import { usePreviewStore } from '../../stores/previewStore';
+import { useProjectStore } from '../../stores/projectStore';
+import { useTransportStore } from '../../stores/transportStore';
+import { previewEngine } from '../preview/previewEngine';
+import { easeEval } from './easeEval';
+import { useAnimationUi } from './uiState';
+
+export type StageTool = 'select' | TransformKind;
+
+export interface ActiveTransform {
+  kind: TransformKind;
+  /** 按着指针拖（松手确定）；false 是按键开始的（点一下或回车确定） */
+  drag: boolean;
+  /** 指针的起点（视口坐标） */
+  x: number;
+  y: number;
+  /** 按在空白处、没拖动就松手：取消选择 */
+  empty?: boolean;
+}
+
+interface SceneView {
+  scene: string;
+  side: ViewSide;
+  pose: CameraPose;
+  /** 换了工程就作废 */
+  project: string;
+}
+
+interface StageState {
+  tool: StageTool;
+  active: ActiveTransform | null;
+  view: SceneView | null;
+  /** 选框、手柄、空对象的标记画不画 */
+  overlays: boolean;
+  /** 右边的数值栏 */
+  numbers: boolean;
+  /** 在这一点打开“添加”菜单（视口坐标） */
+  addAt: { x: number; y: number } | null;
+  /** 缓动面板 */
+  easeMenu: boolean;
+}
+export const useStage = create<StageState>(() => ({ tool: 'select', active: null, view: null, overlays: true, numbers: false, addAt: null, easeMenu: false }));
+
+/** 指针最后在哪：按键开始的变换、添加菜单从这里起 */
+export const pointer = { x: 0, y: 0 };
+if (typeof window !== 'undefined') window.addEventListener('pointermove', (e) => Object.assign(pointer, { x: e.clientX, y: e.clientY }), { capture: true, passive: true });
+
+export function startTransform(kind: TransformKind, from: Omit<ActiveTransform, 'kind'> = { drag: false, ...pointer }): void {
+  useStage.setState({ active: { kind, ...from } });
+}
+
+const projectId = () => useProjectStore.getState().template?.ref.id ?? '';
+
+/** 现在看的那份文档：换了角度时是一份临时的，图层的次序和原来一样 */
+export function viewed(doc: AnimationDoc, view = useStage.getState().view): AnimationDoc {
+  if (!view || view.project !== projectId() || !isScene(doc.layers.find((l) => l.id === view.scene))) return doc;
+  return applyView(doc, view.scene, view.pose);
+}
+
+/** 能换角度看的场景：选中的那个场景（或它里面的图层），或唯一的那个 */
+export function sceneToView(): string | null {
+  const doc = useProjectStore.getState().template?.animation?.doc;
+  if (!doc) return null;
+  const { layer } = useAnimationUi.getState();
+  return (layer ? viewScene(doc, layer) : null) ?? viewScene(doc);
+}
+
+/** 从一面看场景；null 回到镜头。focus 时只对准选中的图层 */
+export function setView(side: ViewSide | null, focus = false): boolean {
+  const { template, output } = useProjectStore.getState();
+  const doc = template?.animation?.doc;
+  const scene = sceneToView();
+  if (side === null) useStage.setState({ view: null });
+  else {
+    if (!doc || !scene) return false;
+    const { layer } = useAnimationUi.getState();
+    const target = focus && layer && layer !== scene && viewScene(doc, layer) === scene ? layer : undefined;
+    const pose = viewPose(doc, resolveShared(doc), scene, { from: side, target }, [useTransportStore.getState().time], output, easeEval, usePreviewStore.getState().contentBounds);
+    useStage.setState({ view: { scene, side, pose, project: projectId() } });
+  }
+  return true;
+}
+
+let started = false;
+/** 启动时调用一次：预览画的是换过角度的那份文档 */
+export function startStageView(): void {
+  if (started) return;
+  started = true;
+  previewEngine.setView((params) => {
+    const doc = useProjectStore.getState().template?.animation?.doc;
+    const seen = doc && viewed(doc);
+    return seen && seen !== doc ? { ...params, [DOC_PARAM]: JSON.stringify(seen) } : params;
+  });
+  useStage.subscribe((s, prev) => {
+    if (s.view !== prev.view) previewEngine.viewChanged();
+  });
+  // 换了工程、场景没了：回到镜头
+  useProjectStore.subscribe((s) => {
+    const { view } = useStage.getState();
+    if (view && (view.project !== (s.template?.ref.id ?? '') || !isScene(s.template?.animation?.doc.layers.find((l) => l.id === view.scene)))) useStage.setState({ view: null });
+  });
+}

@@ -9,6 +9,9 @@ import { useUiStore } from '../../stores/uiStore';
 /** 其他快捷键写法（只用于按键匹配，不显示）：Ctrl+Y 也是重做。用户把 Ctrl+Y 绑给别的命令时以用户的为准 */
 export const SHORTCUT_ALIASES: Record<string, string> = { 'Ctrl+Y': 'redo' };
 
+/** 按键的主人现在用不了时轮到的命令：动画里没有随机种子，R 是旋转（docs/decisions.md） */
+export const FALLBACK_SHORTCUTS: Record<string, string> = { R: 'animRotate' };
+
 function overrides(): ShortcutOverrides {
   return useUiStore.getState().settings.shortcuts;
 }

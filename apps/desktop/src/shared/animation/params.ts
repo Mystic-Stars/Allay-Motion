@@ -262,25 +262,33 @@ export function isAnimProp(x: string): x is AnimProp {
  * 有关键帧的自动落关键帧（同检查器），常量直接改。一次返回一份新文档（一步撤销）。
  */
 export function setPropValues(doc: AnimationDoc, layerId: string, values: Partial<Record<AnimProp, number>>, t: number, record?: { inside: string | null }): AnimationDoc | null {
+  return setLayersPropValues(doc, [[layerId, values]], t, record);
+}
+
+/** 同上，一次改几个图层（只复制一次文档）。有一个图层找不到就整个不改 */
+export function setLayersPropValues(doc: AnimationDoc, edits: readonly (readonly [string, Partial<Record<AnimProp, number>>])[], t: number, record?: { inside: string | null }): AnimationDoc | null {
   // 时间轴视图里的局部零点包含未进入的父组合偏移。新轨先保留原值，避免录制覆盖先前的画面。
-  const shift = record ? timeShifts(doc, record.inside).get(layerId) ?? 0 : undefined;
+  const shifts = record && timeShifts(doc, record.inside);
   let next = structuredClone(doc);
-  const layer = next.layers.find((l) => l.id === layerId);
-  if (!layer) return null;
-  for (const [prop, value] of Object.entries(values) as [AnimProp, number][]) {
-    if (!Number.isFinite(value) || layer.links?.[prop]) continue;
-    const track = layer.props[prop];
-    if (isParamRef(track)) {
-      next = updateParam(next, track.$param, { default: value } as never) ?? next;
-      continue;
+  for (const [layerId, values] of edits) {
+    const layer = next.layers.find((l) => l.id === layerId);
+    if (!layer) return null;
+    const shift = shifts ? shifts.get(layerId) ?? 0 : undefined;
+    for (const [prop, value] of Object.entries(values) as [AnimProp, number][]) {
+      if (!Number.isFinite(value) || layer.links?.[prop]) continue;
+      const track = layer.props[prop];
+      if (isParamRef(track)) {
+        next = updateParam(next, track.$param, { default: value } as never) ?? next;
+        continue;
+      }
+      const i = keyIndexAt(track, t);
+      if (i >= 0 && isKeyed(track) && isParamRef(track.keys[i]!.v)) {
+        next = updateParam(next, (track.keys[i]!.v as { $param: string }).$param, { default: value } as never) ?? next;
+        continue;
+      }
+      const l = next.layers.find((x) => x.id === layerId)!;
+      writeNumericTrack(l, prop, value, t, shift);
     }
-    const i = keyIndexAt(track, t);
-    if (i >= 0 && isKeyed(track) && isParamRef(track.keys[i]!.v)) {
-      next = updateParam(next, (track.keys[i]!.v as { $param: string }).$param, { default: value } as never) ?? next;
-      continue;
-    }
-    const l = next.layers.find((x) => x.id === layerId)!;
-    writeNumericTrack(l, prop, value, t, shift);
   }
   return next;
 }
