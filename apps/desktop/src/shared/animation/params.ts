@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { KEY_EPSILON, keyIndexAt, round, setValueAt } from './edit';
 import { resolveDoc, timeShifts } from './resolve';
 import { isRoleProp } from './roles';
-import { MAX_ANIMATION_DURATION, PROP_DEFAULTS, ANIM_PROPS, BINDABLE_TYPES, isKeyed, isParamRef, LAYER_ID_RE, type AnimationDoc, type AnimParam, type AnimParamType, type AnimProp, type AnimSound, type BindingKind } from './schema';
+import { MAX_ANIMATION_DURATION, PROP_DEFAULTS, ANIM_PROPS, BINDABLE_TYPES, BONE_IK_PROPS, isKeyed, isParamRef, LAYER_ID_RE, type AnimationDoc, type AnimParam, type AnimParamType, type AnimProp, type AnimSound, type BindingKind } from './schema';
 
 /** 能绑定到参数的地方 */
 export const BindTargetSchema = z.discriminatedUnion('kind', [
@@ -50,6 +50,7 @@ export function readTarget(doc: AnimationDoc, target: BindTarget): unknown {
     if (isKeyed(track) || layer.links?.[target.prop]) return undefined;
     // 新角色未写入姿势轨时，直接暴露为参数也要保留检查器里的默认值（例如步幅为 1）。
     if (isRoleProp(target.prop) && (layer.type === 'player' || layer.type === 'entity')) return track ?? PROP_DEFAULTS[target.prop];
+    if (layer.type === 'bone' && BONE_IK_PROPS.some((p) => p === target.prop)) return track ?? PROP_DEFAULTS[target.prop];
     return track;
   }
   const i = keyIndexAt(track, target.t);
