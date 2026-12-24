@@ -314,6 +314,7 @@
       "ground": "落到地面"
     },
     "history": {
+      "structure": "改结构",
       "loop": "循环关键帧",
       "model": "改模型",
       "bone": "加骨骼",

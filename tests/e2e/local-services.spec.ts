@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -8,10 +8,11 @@ import { z } from 'zod';
 import { SdkMetadataSchema } from '../../apps/desktop/src/shared/local-services';
 import { decodeFrame } from '../export/ffmpeg';
 import { shaderFixture } from '../fixtures/shader-pack';
+import { makeCatalogGame, solidPng } from '../unit/helpers/resource-fixtures';
 import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
 
 const TOOLS = [
-  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model',
+  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
   'list_assets', 'render_frames', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
@@ -443,6 +444,56 @@ test('T-MDL-52 用方块拼一个酒杯放进动画，取帧看得到，再改�
     expect(text).not.toMatch(/[0-9a-f]{64}/);
   } finally {
     await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-STR-MCP-4 用方块搭一个结构放进动画：左右前后和写的一致，再改一格画面跟着变', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const faces = Object.fromEntries(['up', 'down', 'north', 'south', 'east', 'west'].map((f) => [f, { texture: '#all', cullface: f }]));
+  makeCatalogGame(join(dir, 'game', '.minecraft'), '1.21.1', '2024-08-08T00:00:00+00:00', Object.entries({ red: '#FF0000', green: '#00FF00', blue: '#0000FF' }).flatMap(([name, color]) => [
+    { name: `assets/minecraft/textures/block/${name}_wool.png`, data: solidPng(color) },
+    { name: `assets/minecraft/blockstates/${name}_wool.json`, data: JSON.stringify({ variants: { '': { model: `minecraft:block/${name}_wool` } } }) },
+    { name: `assets/minecraft/models/block/${name}_wool.json`, data: JSON.stringify({ textures: { all: `minecraft:block/${name}_wool` }, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces }] }) },
+  ]));
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, resources: { vanilla: { consent: true, enabled: true, dir: null }, packs: [] } }));
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates'), ALLAY_E2E_GAME_APPDATA: join(dir, 'game') });
+  try {
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) return;
+    const { client: { call, write, frames }, act } = await grantedClient(app, page, entries[0]!.id);
+    await expect.poll(() => page.evaluate(() => { const s = window.__allayTest!.resourceState(); return s?.detecting === false && s.hasAssets; }), { timeout: 30_000 }).toBe(true);
+    await write('create_animation', { duration: 1 });
+    const Made = z.object({ structure: z.string(), revision: z.number().optional() });
+    const build = (name: string, args: object) => call(name, args).then((r) => Made.parse(r));
+    // 左后红（两格高）、右后蓝、左前绿：绿的挡住红的下面一格
+    const { structure } = await build('create_structure', { name: 'Test', size: [2, 2, 2], palette: { r: 'red_wool', b: 'blue_wool', g: 'green_wool' }, steps: [{ op: 'rows', at: [0, 0, 0], layers: [['rb', 'g.'], ['r.', '..']] }] });
+    const { revision } = await write('edit_layers', { revision: Number((await call('get_animation') as { revision: number }).revision), operations: [{ op: 'add', layer: { id: 's', type: 'structure', structure, size: 300, props: { y: -300 } } }] });
+    const colors = async () => {
+      const [image] = await frames({ times: [0], maxEdge: 480 });
+      return page.evaluate(async ({ data, mimeType }) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: mimeType }));
+        const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+        g.drawImage(bitmap, 0, 0);
+        const unit = Math.min(bitmap.width, bitmap.height) / 1080;
+        const at = (x: number, y: number) => {
+          const [r, gr, b, a] = g.getImageData(Math.round(bitmap.width / 2 + x * unit), Math.round(bitmap.height / 2 - y * unit), 1, 1).data;
+          if (a! < 200) return 'none';
+          return r! > gr! && r! > b! ? 'red' : gr! > b! ? 'green' : 'blue';
+        };
+        return [at(-150, 150), at(150, 150), at(-150, -150), at(150, -150)];
+      }, image!);
+    };
+    expect(await colors()).toEqual(['red', 'none', 'green', 'blue']);
+    await build('update_structure', { revision, structure, steps: [{ op: 'place', block: 'blue_wool', at: [[0, 0, 1]] }, { op: 'place', block: 'green_wool', at: [[1, 1, 0]] }] });
+    expect(await colors()).toEqual(['red', 'green', 'blue', 'blue']);
+    expect(await call('list_structures')).toMatchObject({ structures: [{ blocks: 5, editable: true, used: true }, { blocks: 4, editable: true, used: false }] });
+    // 没存过文件的：正常退出后库里不剩
+    await act('revoke');
+  } finally {
+    await app.close();
+    expect(existsSync(join(dir, 'structures', 'index.json')) ? readFileSync(join(dir, 'structures', 'index.json'), 'utf8').includes('draft') : false).toBe(false);
     removeUserDataDir(dir);
   }
 });

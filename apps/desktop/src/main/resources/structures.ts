@@ -45,6 +45,7 @@ const IndexSchema = z.array(
     unknown: z.int().min(1).max(MAX_STRUCTURE_VOLUME).optional(),
     importedAt: z.string().max(40),
     inventory: StructureInventorySchema.optional(),
+    client: z.enum(['draft', 'kept']).optional(),
   }).refine((s) => {
     const volume = s.size[0] * s.size[1] * s.size[2];
     return volume <= MAX_STRUCTURE_VOLUME && s.solid <= volume;
@@ -231,6 +232,9 @@ export class UserStructureStore {
     if (bytes.byteLength > MAX_STRUCTURE_FILE_BYTES) return { ok: false, error: 'too-large' };
     const hash = createHash('sha256').update(bytes).digest('hex');
     const id = `user:${hash.slice(0, 32)}`;
+    // 客户端写出和库里一模一样的：用原来那条，不改名字，也不改它归谁
+    const same = req.draft ? list.find((s) => s.id === id) : undefined;
+    if (same) return { ok: true, structure: same };
     let data: StructureData;
     try {
       data = decodeStructureFile(bytes, { id, name: req.name });
@@ -238,6 +242,7 @@ export class UserStructureStore {
       return { ok: false, error: errorKind(err) === 'too-large' ? 'too-large' : 'corrupt' };
     }
     const info: UserStructureInfo = { id, name: req.name, format: 'nbt', size: data.size, solid: data.stats.solid, importedAt: new Date().toISOString() };
+    if (req.draft) info.client = 'draft';
     if (req.inventory !== undefined) info.inventory = StructureInventorySchema.parse(req.inventory);
     try {
       // 拼装可能排在其他写操作后面，发布前再次检查原版授权和版本。
@@ -258,10 +263,27 @@ export class UserStructureStore {
       const list = await this.list();
       const entry = list.find((s) => s.id === id);
       if (!entry) return null;
-      const updated = { ...entry, name };
+      // 用户起了名字就是要留着
+      const updated: UserStructureInfo = { ...entry, name, ...(entry.client && { client: 'kept' }) };
       await this.saveIndex(list.map((s) => s.id === id ? updated : s));
       this.changed([id]);
       return updated;
+    });
+  }
+
+  /** 这些存进了工程、模板或预设：不再是草稿 */
+  keep(ids: readonly string[]): Promise<void> {
+    return this.mutate(async () => {
+      const list = await this.list();
+      const hit = (s: UserStructureInfo) => s.client === 'draft' && ids.includes(s.id);
+      if (list.some(hit)) await this.saveIndex(list.map((s) => (hit(s) ? { ...s, client: 'kept' } : s)));
+    });
+  }
+
+  /** 删掉没用上的草稿；不写 ids 时是全部（正常退出时）。用户导入、自己存的和已经留下的一律不碰 */
+  removeDrafts(ids?: readonly string[]): Promise<void> {
+    return this.mutate(async () => {
+      for (const s of await this.list()) if (s.client === 'draft' && (!ids || ids.includes(s.id))) await this.removeFromLibrary(s.id);
     });
   }
 

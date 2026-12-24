@@ -315,6 +315,7 @@
       "ground": "Put on ground"
     },
     "history": {
+      "structure": "Edit structure",
       "loop": "Loop keyframes",
       "model": "Edit model",
       "bone": "Add bone",
