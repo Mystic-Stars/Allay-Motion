@@ -229,9 +229,9 @@ function frameSampler(doc: ResolvedDoc, outer: number, ease: EaseEval, stageHeig
       planes[i] = basis(base, pos, v('rotX') * rad, v('rotY') * rad, (v('rotZ') + (on && l.path?.orient ? on.angle : 0)) * rad, [s * axes[0], s * axes[1], s * axes[2]]);
     }
     const { hw, hh, mx = 0, my = 0 } = layerExtent(l, v('rotX'), v('rotY'), measured, axes);
-    const depth = parentFrame ? depths.get(parentFrame.id)! : 1;
-    depths.set(l.id, depth * Math.abs(s * axes[2]));
-    const z = (parentFrame ? parentFrame.z : 0) + depth * v('z');
+    const unitZ = parentFrame ? depths.get(parentFrame.id)! : 1;
+    depths.set(l.id, unitZ * Math.abs(s * axes[2]));
+    const z = (parentFrame ? parentFrame.z : 0) + unitZ * v('z');
     // 透视：越近越大；到了相机后面（z ≥ D）就不画了，这里钳住免得除以零
     const k = D === null ? 1 : D / Math.max(D * 0.02, D - z);
     const inside = t >= (l.from ?? 0) - (clock ? 1e-9 : 0) && t < (l.to ?? Infinity) - (clock ? 1e-9 : 0) && l.hidden !== true && clock?.ok !== false;
