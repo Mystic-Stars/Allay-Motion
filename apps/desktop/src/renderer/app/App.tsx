@@ -22,6 +22,8 @@ import { DiscoveryDialog, useShowDiscovery } from '../features/resources/Discove
 import { useDropPacks } from '../features/resources/useDropPacks';
 import { SettingsDialog } from '../features/settings/SettingsDialog';
 import { StructureEditor } from '../features/structure-editor/StructureEditor';
+import { finishWorldImport } from '../features/world-import/store';
+import { WorldImportHost } from '../features/world-import/WorldImportDialog';
 import { closeStructureEditor } from '../features/structure-editor/store';
 import { useUpdateNotifications } from '../features/updates/UpdateToast';
 import { Onboarding } from '../features/onboarding/Onboarding';
@@ -182,6 +184,9 @@ export function App() {
           {/* 结构编辑器（docs/structures.md 13.3）：盖在工作区上面的一整页，对话框仍在它上面 */}
           <ErrorBoundary scope="structureEditor" variant="overlay" onClose={closeStructureEditor}>
             <StructureEditor />
+          </ErrorBoundary>
+          <ErrorBoundary scope="dialog.worldImport" variant="overlay" onClose={() => finishWorldImport(null)}>
+            <WorldImportHost />
           </ErrorBoundary>
           <ErrorBoundary scope="dialog.confirm" variant="overlay">
             <ConfirmHost />

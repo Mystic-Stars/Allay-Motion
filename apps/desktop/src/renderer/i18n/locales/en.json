@@ -1087,6 +1087,7 @@
       "groupUser": "Imported",
       "groupOther": "Other",
       "import": "Import structure…",
+      "importWorld": "Import from world…",
       "dropHint": "You can also drop .litematic, .schem or .nbt files here",
       "size": "{{x}} × {{y}} × {{z}}, {{count}} blocks",
       "unknown_one": ", 1 not recognized",

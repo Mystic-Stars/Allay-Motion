@@ -187,6 +187,14 @@ export const IPC = {
   },
   /** 结构（docs/structures.md 4.3）：原版结构和用户导入的 .litematic、.schem、.nbt */
   recipes: { list: 'recipes:list' },
+  /** 从 Java 版存档取一块区域（docs/structures.md 第 15 节） */
+  worlds: {
+    open: 'worlds:open',
+    tile: 'worlds:tile',
+    inspect: 'worlds:inspect',
+    import: 'worlds:import',
+    close: 'worlds:close',
+  },
   structures: {
     vanillaPools: 'structures:vanillaPools',
     assemble: 'structures:assemble',
@@ -398,6 +406,11 @@ export const INVOKE_CHANNELS = [
   IPC.updates.cancel,
   IPC.updates.install,
   IPC.recipes.list,
+  IPC.worlds.open,
+  IPC.worlds.tile,
+  IPC.worlds.inspect,
+  IPC.worlds.import,
+  IPC.worlds.close,
   IPC.structures.vanillaPools,
   IPC.structures.assemble,
   IPC.structures.list,

@@ -1082,6 +1082,7 @@
       "groupUser": "我导入的",
       "groupOther": "其他",
       "import": "导入结构…",
+      "importWorld": "从存档导入…",
       "dropHint": "也可以把 .litematic、.schem、.nbt 拖到这里",
       "size": "{{x}} × {{y}} × {{z}}，{{count}} 个方块",
       "unknown_other": "，{{count}} 个认不出",
