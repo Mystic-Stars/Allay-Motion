@@ -20,6 +20,23 @@ export function sceneOf(doc: Layers, id: string): string | null {
   return null;
 }
 
+/** 固定在画面上的图层：自己或上层打开了 pinned。三维场景里的跟着场景走，自己打开不算 */
+export function pinnedLayers(doc: { layers: readonly { id: string; parent?: string | undefined; pinned?: boolean | undefined }[] } & Layers): ReadonlySet<string> {
+  const byId = new Map(doc.layers.map((l) => [l.id, l]));
+  const out = new Set<string>();
+  if (!doc.layers.some((l) => l.pinned)) return out;
+  for (const l of doc.layers) {
+    const scene = sceneOf(doc, l.id);
+    for (let p: string | undefined = scene ?? l.id, i = 0; p && i <= doc.layers.length; p = byId.get(p)?.parent, i++) {
+      if (byId.get(p)?.pinned) {
+        out.add(l.id);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * 新图层该放进哪个场景：打开着的场景 → 选中的场景 → 选中的图层所在的场景；灯光只能放在场景里，
  * 没选时整份文档只有一个场景就用它。放不进场景的类型、找不到时为 null

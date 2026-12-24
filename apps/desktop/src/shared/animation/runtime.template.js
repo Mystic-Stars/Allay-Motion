@@ -1112,6 +1112,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     return !!def && def.composite === true && (!!def.remap || (typeof def.offset === 'number' && def.offset !== 0));
   }
   const indexOf = new Map(doc.layers.map((l, i) => [l.id, i]));
+  /** 固定在画面上（字段 pinned）：自己或上层打开了。三维场景里的跟着场景走，自己打开不算 */
+  function pinnedDef(def) {
+    const box = containerOf(def);
+    for (let p = box !== null && definitions.get(box).scene3d ? definitions.get(box) : def; p; p = definitions.get(p.parent)) if (p.pinned) return true;
+    return false;
+  }
   /**
    * 图层的画面放进哪个场景：同一合成里画在它上面、离它最近的调整层（调整层把下面的图层压平后再做效果），
    * 没有时是所在合成的场景
@@ -1234,6 +1240,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       content: built.content || [],
       addBone: built.addBone,
       light: def.type === 'light' ? lightOf(def, stage) : null,
+      pinned: false,
       flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
       unit: built.unit,
       from: typeof def.from === 'number' ? def.from : 0,
@@ -1262,8 +1269,26 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const motion = lens && doc.camera.motion;
   const target = motion && motion.target ? layers[byId.get(motion.target)] : null;
   const view = {};
-  const screens = motion ? Array.from(surfaces.values()) : [];
-  for (const surface of screens) surface.setCamera(lens);
+  // 固定在画面上的：单独占一份合成的，那份合成用不动的镜头；所在合成的镜头不动时什么都不用做；
+  // 其余的直接画在会动的镜头前面，矩阵先乘上 pin 抵消镜头
+  const pin = new THREE.Matrix4();
+  const pinScale = new THREE.Matrix4();
+  const pinBack = new THREE.Matrix4();
+  let pins = false;
+  const screens = [];
+  for (const l of motion ? layers : []) {
+    const box = definitions.get(containerOf(l.def));
+    const boxStill = !!box && pinnedDef(box);
+    const still = l.def.type === 'adjust' ? boxStill : pinnedDef(l.def);
+    if (l.surface) {
+      if (!still) l.surface.setCamera(lens);
+      // 显示平面放在外层的镜头前；外层的镜头不动时，原位就恰好铺满
+      if (!boxStill) screens.push(l.surface);
+    } else if (still && !boxStill) {
+      l.pinned = true;
+      pins = true;
+    }
+  }
   function updateCamera(t) {
     const p = target && target.world.elements;
     cameraViewAt(doc.camera, t, ctx.stage.height, p ? p[12] : 0, p ? p[13] : 0, p ? p[14] : 0, view);
@@ -1278,6 +1303,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       plane.position.copy(lens.position);
       plane.quaternion.copy(lens.quaternion);
       plane.translateZ(-view.focal);
+    }
+    if (pins) {
+      const still = ctx.stage.height / 2 / Math.tan(doc.camera.fov * DEG / 2);
+      lens.updateMatrixWorld();
+      pin.copy(lens.matrixWorld).multiply(pinScale.makeScale(still / view.focal, still / view.focal, 1)).multiply(pinBack.makeTranslation(0, 0, -still));
     }
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
@@ -1298,6 +1328,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const l = layers[order[k]];
     if (l.anchored && l.parent >= 0) layers[l.parent].anchored = true;
   }
+  /** 镜头跟踪的目标和它的上层，上层在前：有固定在画面上的图层时，镜头要先于图层算好 */
+  const chain = [];
+  for (let l = target; l; l = l.parent >= 0 ? layers[l.parent] : null) chain.unshift(l);
   // 独显：自己或某个祖先独显
   for (const i of order) {
     const l = layers[i];
@@ -1400,6 +1433,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const value = sample(link.from, link.source.time) * link.factor + link.offset;
         link.track.linked = Number.isFinite(value) ? value : 0;
       }
+      if (motion) {
+        for (const l of chain) {
+          localAt(l, l.time, l.world);
+          if (l.parent >= 0) l.world.premultiply(layers[l.parent].world);
+        }
+        updateCamera(outer);
+      }
       for (const i of order) {
         const l = layers[i];
         const parent = l.parent >= 0 ? layers[l.parent] : null;
@@ -1449,6 +1489,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           copyM.multiplyMatrices(c.offset, local);
           if (parent) copyM.premultiply(parent.world);
           matrix.multiplyMatrices(copyM, unitM);
+          if (l.pinned) matrix.premultiply(pin);
           const drawn = inside && opacity > 0 && shown;
           any = any || drawn;
           l.draws[i].apply(drawn, opacity, matrix, sample(l.tracks.draw, tt), tt);
@@ -1460,7 +1501,6 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       }
       // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）
       for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
-      if (motion) updateCamera(outer);
       for (const [id, stage] of stages) {
         const l = layers[byId.get(id)];
         if (l.def.look && (!started || l.visible)) stage.comp.setLook(lookAt(l, stage.comp));
