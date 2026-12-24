@@ -233,9 +233,36 @@ test('T-MDL-70 够目标的骨骼在画面上拖：目标点跟着指针、开�
   const bone = async () => (await layers(page)).find((l) => l.type === 'bone') as unknown as { id: string; props: Record<string, number> };
   const id = (await bone()).id;
   await expect(goal).toHaveCount(0);
-  await dispatch(page, 'animSetLimb', { layer: id, on: true });
+  // 打开的那一下不动：目标点就在末端现在的位置，两块骨骼都没有转
+  await dispatch(page, 'animSetPropValues', { layer: id, values: { rotX: -40, rotZ: 30 } });
+  await dispatch(page, 'animSetPropValues', { layer: bot, values: { rotY: 25, x: 60 } });
   await ready(page);
+  const seen = async (name: string): Promise<[number, number]> => {
+    const b = (await joint(name).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  // 关节点是问过引擎才画的，比画面晚一点：等它停下来再量
+  const settled = async (): Promise<[number, number][]> => {
+    let last = '';
+    let now: [number, number][] = [];
+    await expect.poll(async () => {
+      now = [await seen('head'), await seen('armR')];
+      const same = JSON.stringify(now) === last;
+      last = JSON.stringify(now);
+      return same;
+    }, { intervals: [300] }).toBe(true);
+    return now;
+  };
+  const was = await settled();
+  await page.getByTestId('anim-limb-on').click();
   await expect(goal).toBeVisible();
+  await ready(page);
+  for (const [i, now] of (await settled()).entries()) {
+    expect(Math.hypot(now[0] - was[i]![0], now[1] - was[i]![1]), `${i}`).toBeLessThan(0.5);
+  }
+  const tip = await middle('anim-bone-goal');
+  const pivot = await seen('armR');
+  expect(Math.hypot(tip[0] - pivot[0], tip[1] - pivot[1])).toBeGreaterThan(5);
   await expect(page.getByTestId('anim-bone-rotX')).toHaveCount(0);
 
   // 目标点跟着指针：刚过起拖的几个像素不跳，松手时落在指针下面；一次一步撤销
@@ -252,7 +279,6 @@ test('T-MDL-70 够目标的骨骼在画面上拖：目标点跟着指针、开�
   await ready(page);
   await near(start[0] - 60, start[1] - 40);
   expect(await hash(page)).not.toBe(still);
-  await page.screenshot({ path: test.info().outputPath('bone-goal.png') });
   const moved = (await bone()).props;
   await dispatch(page, 'undo');
   await ready(page);

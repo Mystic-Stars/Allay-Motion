@@ -2,7 +2,7 @@
 // 纯函数，界面和类型化命令共用。doc.layers 的顺序就是画的顺序（后面的画在前面）；层级只由 parent 表示。
 import { cloneJson } from './share';
 import { LIMB_NAMES } from './roles';
-import { ANIM_PROPS, limbAims, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
+import { ANIM_PROPS, limbAims, linkSources, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
 
 export interface TreeEntry {
   layer: Layer;
@@ -61,7 +61,7 @@ export function uniqueLayerId(doc: Pick<AnimationDoc, 'layers'>, prefix: string,
 
 /** 复制或拆分时，副本之间的链接跟随新 id，外部来源不变。 */
 export function remapLinks(layer: Layer, ids: ReadonlyMap<string, string>): void {
-  for (const link of Object.values(layer.links ?? {})) if (link) link.source = ids.get(link.source) ?? link.source;
+  for (const link of Object.values(layer.links ?? {})) if (link) for (const from of linkSources(link)) from.source = ids.get(from.source) ?? from.source;
   for (const { aim } of limbAims(layer)) if (aim.target) aim.target = ids.get(aim.target) ?? aim.target;
   if (layer.type === 'fx' && layer.target) layer.target = ids.get(layer.target) ?? layer.target;
   if (layer.type !== 'group') return;
@@ -169,7 +169,10 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
     if (l.matte?.source === id) delete l.matte;
     if (l.type === 'fx' && l.target === id) delete l.target;
     if (l.links) {
-      for (const prop of ANIM_PROPS) if (gone.has(l.links[prop]?.source ?? '')) delete l.links[prop];
+      for (const prop of ANIM_PROPS) {
+        const link = l.links[prop];
+        if (link && linkSources(link).some((from) => gone.has(from.source))) delete l.links[prop];
+      }
       if (!Object.keys(l.links).length) delete l.links;
     }
     if (l.parent !== id) continue;

@@ -2,6 +2,7 @@
 // 可视化编辑和代码编辑改的都是它；预览、导出、“转为模板”都从它生成一份普通的模板代码（compile.ts），
 // 经与内置模板、用户模板同一条装载路径交给引擎 Worker（AGENTS.md 硬性规则 2、3、5）。
 // 文件、进程、线程边界都用这里的 zod schema 校验。
+import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
 import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
@@ -267,8 +268,42 @@ export const PropertyLinkSchema = z.strictObject({
 });
 export type PropertyLink = z.infer<typeof PropertyLinkSchema>;
 
+const FORMULA_ERRORS: Record<FormulaErrorCode, string> = {
+  long: `the formula is longer than ${FORMULA_MAX.chars} characters`,
+  complex: `the formula has more than ${FORMULA_MAX.nodes} parts or ${FORMULA_MAX.depth} levels of brackets`,
+  empty: 'the formula is empty',
+  char: 'this character is not allowed in a formula',
+  end: 'the formula ends too early; something is missing at the end',
+  syntax: 'unexpected here',
+  name: 'unknown name; use t, pi or a name from inputs',
+  call: `unknown function; use ${FORMULA_NAMES.join(', ')}`,
+  args: 'wrong number of arguments for this function',
+  delay: 'the first argument of delay must be a name from inputs',
+  zero: 'division by zero',
+};
+const FormulaInputSchema = z.strictObject({ source: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS) });
+/** 用算式代替倍数和偏移。只存文字，求值只认 formula.js 里列出的运算；输入记图层 id，不写在算式里，复制、删除图层时照样跟着改 */
+export const FormulaLinkSchema = z
+  .strictObject({
+    formula: z.string().max(FORMULA_MAX.chars, FORMULA_ERRORS.long),
+    inputs: z.record(z.string().refine(isInputName, 'input names are letters and digits, start with a letter and differ from t, pi and the functions'), FormulaInputSchema).default({}),
+  })
+  .superRefine((l, ctx) => {
+    if (Object.keys(l.inputs).length > FORMULA_MAX.inputs) ctx.addIssue({ code: 'custom', path: ['inputs'], message: `a formula has at most ${FORMULA_MAX.inputs} inputs` });
+    const parsed = parseFormula(l.formula, Object.keys(l.inputs));
+    if (!parsed.ok) ctx.addIssue({ code: 'custom', path: ['formula'], message: `${FORMULA_ERRORS[parsed.code]}${parsed.token && ` ("${parsed.token}")`}, at character ${parsed.at + 1}` });
+  });
+export type FormulaLink = z.infer<typeof FormulaLinkSchema>;
+export type AnyLink = PropertyLink | FormulaLink;
+
+/** 一条链接读哪些图层的哪些属性；是原对象，可以直接改 source */
+export const linkSources = (link: AnyLink): { source: string; prop: AnimProp }[] => ('formula' in link ? Object.values(link.inputs) : [link]);
+
+/** 链接一个接一个最多接多长 */
+const MAX_LINK_CHAIN = 1000;
+
 const LayerBase = {
-  links: z.partialRecord(z.enum(ANIM_PROPS), PropertyLinkSchema).optional(),
+  links: z.partialRecord(z.enum(ANIM_PROPS), z.union([PropertyLinkSchema, FormulaLinkSchema])).optional(),
   id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'),
   name: z.string().trim().min(1).max(60),
   /** 图层在 [from, to) 秒内可见；缺省是整段 */
@@ -499,7 +534,7 @@ const PerspectiveSchema = z.strictObject({
 export const ShatterSchema = z.strictObject({
   /** 图层入点之后多少秒碎开 */
   at: finite.min(0).max(MAX_ANIMATION_DURATION).default(1),
-  /** 沿最长的一边切几块；总数超过 1000 时自动少切。结构不用（一个方块一块） */
+  /** 沿最长的一边切几块；总数超过 1000 时自动少切。模型按盒子裂开，盒子大过一块的再切。结构不用（一个方块一块） */
   pieces: z.int().min(1).max(30).default(4),
   /** 往外飞的初速度；往上抛的初速度 */
   speed: finite.min(0).max(20_000).default(500),
@@ -631,6 +666,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     animation: z.string().min(1).max(256).optional(),
     loop: z.enum(MODEL_LAYER_LOOPS).default('file'),
     speed: finite.min(0).max(8).default(1),
+    shatter: ShatterSchema.optional(),
   }),
   /**
    * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势
@@ -913,34 +949,44 @@ export const AnimationDocShape = z
       const path = doc.camera.type === 'ortho' ? ['camera', 'saved', 'motion', 'target'] : ['camera', 'motion', 'target'];
       ctx.addIssue({ code: 'custom', path, message: 'invalid camera target' });
     }
-    // 每个属性只有一个上游。按属性查环，允许两层的不同属性互相引用。
-    const checked = new Set<string>();
-    doc.layers.forEach((layer, i) => {
-      for (const start of ANIM_PROPS) {
-        if (!layer.links?.[start]) continue;
-        const path = ['layers', i, 'links', start];
-        const chain = new Set<string>();
-        let current = layer;
-        let prop: AnimProp = start;
-        while (current.links?.[prop]) {
-          const key = `${current.id}.${prop}`;
-          if (checked.has(key)) break;
-          if (chain.has(key)) {
-            ctx.addIssue({ code: 'custom', path, message: 'property links form a cycle' });
-            break;
-          }
-          chain.add(key);
-          const link: PropertyLink = current.links[prop]!;
-          const source = byId.get(link.source);
-          if (!source || (ROLE_PROPS.some((p) => p === link.prop) && source.type !== 'player' && source.type !== 'entity')) {
-            ctx.addIssue({ code: 'custom', path, message: 'unknown property source' });
-            break;
-          }
-          current = source;
-          prop = link.prop;
+    // 按属性查环，允许两层的不同属性互相引用。算式可以读几个属性，延迟读取时没有缓存，所以另外限制一共读多少次
+    const checked = new Map<string, { reads: number; depth: number }>();
+    const open = new Set<string>();
+    const leaf = { reads: 1, depth: 0 };
+    const follow = (layer: Layer, prop: AnimProp, path: PropertyKey[], level: number): { reads: number; depth: number } => {
+      const link = layer.links?.[prop];
+      if (!link) return leaf;
+      const key = `${layer.id}.${prop}`;
+      const known = checked.get(key);
+      if (known) return known;
+      const fail = (message: string) => {
+        ctx.addIssue({ code: 'custom', path, message });
+        return leaf;
+      };
+      if (open.has(key)) return fail('property links form a cycle');
+      if (level > MAX_LINK_CHAIN) return fail(`property links are chained more than ${MAX_LINK_CHAIN} deep`);
+      open.add(key);
+      const parsed = 'formula' in link ? parseFormula(link.formula, Object.keys(link.inputs)) : null;
+      const from = 'formula' in link ? Object.entries(link.inputs).map(([name, input]) => ({ ...input, times: parsed?.ok ? (parsed.reads.get(name) ?? 0) : 0 })) : [{ ...link, times: 1 }];
+      const out = { reads: 1, depth: 0 };
+      for (const { source: id, prop: read, times } of from) {
+        const source = byId.get(id);
+        if (!source || (ROLE_PROPS.some((p) => p === read) && source.type !== 'player' && source.type !== 'entity')) {
+          fail(`unknown property source "${id}.${read}"`);
+          continue;
         }
-        for (const key of chain) checked.add(key);
+        const next = follow(source, read, path, level + 1);
+        out.reads = Math.min(1e9, out.reads + next.reads * times);
+        out.depth = Math.max(out.depth, next.depth + 1);
       }
+      if (parsed && out.reads > FORMULA_MAX.reads) fail(`this formula reads more than ${FORMULA_MAX.reads} values, counting the formulas it depends on`);
+      if (out.depth > MAX_LINK_CHAIN) fail(`property links are chained more than ${MAX_LINK_CHAIN} deep`);
+      open.delete(key);
+      checked.set(key, out);
+      return out;
+    };
+    doc.layers.forEach((layer, i) => {
+      for (const prop of ANIM_PROPS) if (layer.links?.[prop]) follow(layer, prop, ['layers', i, 'links', prop], 0);
     });
     const offscreen = new Set<string>();
     const container = (id: string) => {

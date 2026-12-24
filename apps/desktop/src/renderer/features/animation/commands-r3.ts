@@ -389,8 +389,8 @@ export const ANIMATION_R3_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.limb',
     hideInPalette: true,
     enabled: isAnimationActive,
-    // 角色要写 limb，骨骼图层不写。target 是图层，null 是固定的点；create 在手脚现在的位置新建空对象当目标；on: false 去掉
-    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), limb: z.enum(LIMB_NAMES).optional(), on: z.boolean().optional(), target: z.string().regex(LAYER_ID_RE).nullable().optional(), create: z.boolean().optional() }),
+    // 角色要写 limb，骨骼图层不写；骨骼图层另外给 point（末端现在的位置），打开时就不跳。target 是图层，null 是固定的点；create 在手脚现在的位置新建空对象当目标；on: false 去掉
+    input: z.strictObject({ layer: z.string().regex(LAYER_ID_RE), limb: z.enum(LIMB_NAMES).optional(), on: z.boolean().optional(), target: z.string().regex(LAYER_ID_RE).nullable().optional(), create: z.boolean().optional(), point: z.tuple([z.number(), z.number(), z.number()]).optional() }),
     output: z.boolean(),
     run: ({ layer, limb, create, ...set }) => limbWrite((doc) => {
       const l = doc.layers.find((x) => x.id === layer);
