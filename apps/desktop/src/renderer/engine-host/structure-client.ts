@@ -1,8 +1,9 @@
 // 宿主一侧的结构（docs/structures.md 5.1）：向主进程要 StructureData，再把调色板里的方块状态烘焙成面
 // （方块状态和模型 JSON 经 resources.readMany 批量读，范围 B：和贴图一样走整个资源栈）。
 // 结果按（结构 ID、resourceStamp）缓存；资源栈一变就清空。交给引擎 Worker 的通道在 S3 接（ctx.resources.structure）。
-import { bakeBlockStates, blockstatePath, createBatchedJsonReader, modelPath, resolveItemModel, StructureDataSchema, type BakedBlock, type ReadJson, type ResolvedItemModel, type StructureData, type StructureInventory } from '@allay/assets';
+import { bakeBlockStates, bakedTextures, blockstatePath, buildBlockReport, createBatchedJsonReader, modelPath, resolveItemModel, StructureDataSchema, PLACEHOLDER_TEXTURE, type BakedBlock, type BlockReport, type ReadJson, type ResolvedItemModel, type StructureData, type StructureInventory } from '@allay/assets';
 import { currentStamp } from '../stores/resourceStore';
+import { MAX_HAS_TEXTURES } from '../../shared/resources';
 
 export interface EngineStructure {
   data: StructureData;
@@ -39,6 +40,7 @@ function checkStamp(): void {
     cacheStamp = stamp;
     cache.clear();
     itemCache.clear();
+    reports.clear();
     reader = null;
   }
 }
@@ -77,6 +79,42 @@ export function loadItemModelForEngine(id: string): Promise<ResolvedItemModel | 
     p = resolveItemModel(id, jsonReader()).catch(() => null);
     itemCache.set(id, p);
     while (itemCache.size > 256) itemCache.delete(itemCache.keys().next().value!);
+  }
+  return p;
+}
+
+/**
+ * 哪些方块画不出来、各有多少、为什么（docs/structures.md 5.7.1）。palette 是方块状态文字，counts 是各项的格数；
+ * 还没存成结构的选区也能查
+ */
+export async function reportBlocks(palette: readonly string[], counts: ArrayLike<number>): Promise<BlockReport> {
+  checkStamp();
+  const baked = await bakeBlockStates(palette, jsonReader());
+  const textures = [...new Set(baked.blocks.flatMap((b) => (b ? bakedTextures(b) : [])))].filter((t) => t !== PLACEHOLDER_TEXTURE);
+  const missingTextures = new Set<string>();
+  for (let i = 0; i < textures.length; i += MAX_HAS_TEXTURES) {
+    const ids = textures.slice(i, i + MAX_HAS_TEXTURES);
+    (await window.allay.resources.hasTextures(ids)).forEach((has, k) => !has && missingTextures.add(ids[k]!));
+  }
+  return buildBlockReport({ palette, counts, blocks: baked.blocks, issues: baked.issues, untinted: baked.untinted, missingTextures });
+}
+
+const reports = new Map<string, Promise<BlockReport | null>>();
+
+/** 已经有的结构（导入的、原版的）的同一份查询；不存在或读不了时为 null。按资源栈缓存 */
+export function reportStructure(id: string): Promise<BlockReport | null> {
+  checkStamp();
+  let p = reports.get(id);
+  if (!p) {
+    p = (async () => {
+      const s = await loadStructureForEngine(id);
+      if (!s) return null;
+      const counts = new Uint32Array(s.data.palette.length);
+      for (const index of s.data.blocks) counts[index]!++;
+      return reportBlocks(s.data.palette, counts);
+    })().catch(() => null);
+    reports.set(id, p);
+    while (reports.size > 32) reports.delete(reports.keys().next().value!);
   }
   return p;
 }

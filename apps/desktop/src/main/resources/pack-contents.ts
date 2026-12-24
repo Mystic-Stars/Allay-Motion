@@ -52,6 +52,22 @@ export function rebase(src: PackSource, root: string): PackSource {
   };
 }
 
+/** 模组 jar：有加载器的说明文件，或者普通的 jar 清单 */
+export function isModJar(src: PackSource): boolean {
+  return ['META-INF/MANIFEST.MF', 'fabric.mod.json', 'quilt.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml'].some((path) => src.has(path));
+}
+
+/** 模组 jar 只露出资源：assets/ 和包的说明、图标。class、内嵌的 jar、数据包这些查不到也读不到（docs/03-assets.md 3.5.1） */
+export function assetsOnly(src: PackSource): PackSource {
+  const open = (path: string) => path.startsWith('assets/') || path === 'pack.mcmeta' || path === 'pack.png';
+  return {
+    has: (path) => open(path) && src.has(path),
+    read: async (path) => (open(path) ? src.read(path) : null),
+    list: (prefix) => src.list(prefix).filter(open),
+    warnings: src.warnings,
+  };
+}
+
 /** 能安全打开，但不是资源包 */
 export class NotAPackError extends Error {
   override name = 'NotAPackError';

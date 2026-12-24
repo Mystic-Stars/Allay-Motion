@@ -4,8 +4,11 @@ import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parsePackFormatRange, parsePackMeta, readPngHeader, type PackFormatRange, type ResourceLayer } from '@allay/assets';
 import { scanDirectory } from './directory';
-import { inspectPack, rebase, type PackContents, type PackSource } from './pack-contents';
+import { assetsOnly, inspectPack, isModJar, rebase, type PackContents, type PackSource } from './pack-contents';
 import { openZip } from './zip';
+
+/** 能当资源包添加的文件：zip，和模组的 jar（只读里面的 assets/） */
+export const PACK_FILE_RE = /\.(?:zip|jar)$/i;
 
 export const BUILTIN_LAYER_ID = 'builtin';
 
@@ -99,12 +102,12 @@ export async function openZipPack(file: string, id: string, displayName?: string
   try {
     const st = await stat(file);
     const contents = inspectPack(zip);
-    const src = rebase(zip, contents.root);
+    const src = isModJar(zip) ? assetsOnly(zip) : rebase(zip, contents.root);
     const info = await packInfo(src);
     return {
       id,
       kind: 'pack',
-      name: displayName ?? basename(file).replace(/\.zip$/i, ''),
+      name: displayName ?? basename(file).replace(PACK_FILE_RE, ''),
       enabled: true,
       revision: `${st.size}:${Math.round(st.mtimeMs)}`,
       warnings: zip.warnings,

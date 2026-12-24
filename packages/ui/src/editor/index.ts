@@ -18,6 +18,7 @@ export { TemplateCard, type TemplateCardProps } from './TemplateCard';
 export { TimelineTrack, segmentsMatch, timelineFrameLabel, type TimelineLane, type TimelineMenuTarget, type TimelineSegment, type TimelineTrackProps } from './TimelineTrack';
 export { PREVIEW_INSET, PreviewViewport, type PreviewBackground, type PreviewViewportProps } from './PreviewViewport';
 export { ResourceStackList, type ResourceStackListProps, type StackRow } from './ResourceStackList';
+export { BlockReportList, StructureReport } from './BlockReportList';
 export { StructureField, type StructureFieldProps } from './StructurePicker';
 export { CameraPathField, type CameraPathFieldProps, type CameraPathPoint } from './CameraPathField';
 export { groupStructures, matchesStructure, userEntry, vanillaEntry, KNOWN_STRUCTURE_GROUPS, type StructureEntry, type StructureGroupView, type UserStructureView } from './structureList';
