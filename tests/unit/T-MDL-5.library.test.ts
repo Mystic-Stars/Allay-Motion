@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserModelStore } from '../../apps/desktop/src/main/resources/models';
 import { duplicateLayers, groupLayers, removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { LocalRefs } from '../../apps/desktop/src/shared/animation/local-refs';
-import { AnimationDocSchema, LayerSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocSchema, LayerSchema, MAX_LIVE_COMPOSITIONS, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { IPC_ARGS } from '../../apps/desktop/src/shared/ipc-contract';
 import { ImportModelResultSchema, ModelListSchema, type UserModelInfo } from '../../apps/desktop/src/shared/models';
 import { referenceModel, robotModel, type BbFile } from './helpers/bbmodel-fixtures';
@@ -142,12 +142,12 @@ describe('T-MDL-6 模型图层的文档', () => {
     expect(groupLayers(made, ['b'], 'g')).toBeNull();
   });
 
-  it('能放进三维场景；场景外每个占一份离屏画面，照样受 8 份的上限管', () => {
+  it('能放进三维场景；场景外每个占一份离屏画面，照样受上限管', () => {
     const scene = { id: 's', name: 's', type: 'group', composite: true, scene3d: true, props: {} };
-    const many = (parent?: string) => Array.from({ length: 9 }, (_, i) => layer({ id: `m${i}`, ...(parent ? { parent } : {}) }));
+    const many = (parent?: string) => Array.from({ length: MAX_LIVE_COMPOSITIONS + 1 }, (_, i) => layer({ id: `m${i}`, ...(parent ? { parent } : {}) }));
     expect(AnimationDocSchema.safeParse(doc([scene, ...many('s')])).success).toBe(true);
     expect(AnimationDocSchema.safeParse(doc(many())).success).toBe(false);
-    expect(AnimationDocSchema.safeParse(doc(many().slice(0, 8))).success).toBe(true);
+    expect(AnimationDocSchema.safeParse(doc(many().slice(1))).success).toBe(true);
   });
 
   it('交给外部客户端时模型的 ID 换成占位，写回时换回来；客户端不能自己指定', () => {
