@@ -101,11 +101,14 @@ export function waterLight(light: LightState | null, out: Vector3): Vector3 {
 
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
 
-/** 接在天空那一段（look.ts 的 SKY）后面 */
-export const REFLECT_MAIN = /* glsl */ `
+/**
+ * 接在天空那一段（look.ts 的 SKY）后面。added：画面是路径追踪的，里面已经有世界的倒影，只补上没有追踪的东西（特效、文字、图片）：
+ * 倒影取两遍，tMirror 里什么都有，tBare 里只有世界，把两者的差加上去
+ */
+export const REFLECT_MAIN = (added: boolean) => /* glsl */ `
 uniform sampler2D tMirror;
 uniform sampler2D tMirrorDepth;
-uniform mat4 uToMap;
+${added ? 'uniform sampler2D tBare;\nuniform sampler2D tBareDepth;\n' : ''}uniform mat4 uToMap;
 uniform mat4 uFromMap;
 uniform mat4 uViewProj;
 uniform vec4 uMirror; // 高度、多少、粗糙、是不是水
@@ -122,18 +125,55 @@ ${WAVES.map(([x, z, w], i) => `  s += vec2(${f(x)}, ${f(z)}) * ${f(w / Math.hypo
   return s * uRipple.x;
 }
 // 从 p 朝 r 看出去的场景（预乘），d 是那边的东西大约多远
-vec4 mirrored(vec3 p, vec3 r, float d) {
+vec4 mirrored(sampler2D map, vec3 p, vec3 r, float d) {
   vec4 q = uToMap * vec4(p + r * d, 1.0);
   if (q.w <= 0.0) return vec4(0.0);
-  return textureLod(tMirror, clamp(q.xy / q.w * 0.5 + 0.5, 0.001, 0.999), 0.0);
+  return textureLod(map, clamp(q.xy / q.w * 0.5 + 0.5, 0.001, 0.999), 0.0);
 }
-float reach(vec3 p, vec3 r) {
+float reach(sampler2D deep, vec3 p, vec3 r) {
   vec4 q = uToMap * vec4(p, 1.0);
   vec2 uv = clamp(q.xy / q.w * 0.5 + 0.5, 0.001, 0.999);
-  float depth = textureLod(tMirrorDepth, uv, 0.0).r;
+  float depth = textureLod(deep, uv, 0.0).r;
   if (depth >= 1.0) return 1e5;
   vec4 w = uFromMap * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
   return max(1.0, distance(w.xyz / w.w, p));
+}
+// 站在 p 朝 dir 看，镜子里是什么颜色
+vec3 glance(sampler2D map, sampler2D deep, ivec2 at, vec3 eye, vec3 p, vec3 dir, vec3 n, float dist) {
+  float d = reach(deep, p, reflect(dir, vec3(0.0, 1.0, 0.0)));
+  vec3 r = reflect(dir, n);
+  r = normalize(vec3(r.x, max(r.y, 0.004), r.z));
+  vec4 m = vec4(0.0);
+  float rough = uMirror.z * uMirror.z;
+  if (rough > 1e-4) {
+    float spin0 = rnd(at, 5);
+    for (int i = 0; i < 20; i++) {
+      float u = (float(i) + rnd(at, 6)) / 20.0;
+      float a = (float(i) * 0.61803399 + spin0) * 6.28318530718;
+      vec3 h = normalize(n + vec3(cos(a), 0.0, sin(a)) * rough * sqrt(u / max(1.0 - u, 0.05)));
+      vec3 q = reflect(dir, h);
+      m += mirrored(map, p, normalize(vec3(q.x, max(q.y, 0.004), q.z)), d);
+    }
+    m /= 20.0;
+  } else m = mirrored(map, p, r, d);
+  float mu = dot(r, uSunDir);
+  vec3 sky = uAround;
+  if (uHasSky > 0.5) {
+    vec4 cl = clouds(r, mu);
+    sky = gradient(r, mu) + halo(mu);
+    sky = mix(sky, cl.rgb + halo(mu) * 0.7, cl.a);
+    if (uFog > 0.0) sky = mix(sky, fogTone(r, mu), uFog * exp(-r.y * 9.0));
+  }
+  if (uFog > 0.0) {
+    // 倒影里的东西比水面远：多走的那一段也有雾
+    float first = fogAt(dist, eye.y, p.y);
+    float more = 1.0 - (1.0 - fogAt(dist + d, eye.y, p.y + r.y * d)) / max(1.0 - first, 0.01);
+    m.rgb = mix(m.rgb, fogTone(r, mu) * m.a, clamp(more, 0.0, 1.0));
+  }
+  vec3 mirror = m.rgb + sky * (1.0 - m.a);
+  // 太阳在水面上的闪光
+  if (uMirror.w > 0.5 && uSun.w > 0.5) mirror += uSunLight * 60.0 * smoothstep(0.99955, 0.9999, mu) * (1.0 - m.a);
+  return mirror;
 }
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
@@ -159,46 +199,18 @@ void main() {
   float wide = dist * uRipple.w / max(0.02, -dir.y) / (uRipple.y * 0.12);
   vec2 s = uRipple.x > 0.0 ? slope(p.xz) / (1.0 + wide * wide) : vec2(0.0);
   vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
-  float d = reach(p, reflect(dir, vec3(0.0, 1.0, 0.0)));
-  vec3 r = reflect(dir, n);
-  r = normalize(vec3(r.x, max(r.y, 0.004), r.z));
-  vec4 m = vec4(0.0);
-  float rough = uMirror.z * uMirror.z;
-  if (rough > 1e-4) {
-    float spin0 = rnd(at, 5);
-    for (int i = 0; i < 20; i++) {
-      float u = (float(i) + rnd(at, 6)) / 20.0;
-      float a = (float(i) * 0.61803399 + spin0) * 6.28318530718;
-      vec3 h = normalize(n + vec3(cos(a), 0.0, sin(a)) * rough * sqrt(u / max(1.0 - u, 0.05)));
-      vec3 q = reflect(dir, h);
-      m += mirrored(p, normalize(vec3(q.x, max(q.y, 0.004), q.z)), d);
-    }
-    m /= 20.0;
-  } else m = mirrored(p, r, d);
-  float mu = dot(r, uSunDir);
-  vec3 sky = uAround;
-  if (uHasSky > 0.5) {
-    vec4 cl = clouds(r, mu);
-    sky = gradient(r, mu) + halo(mu);
-    sky = mix(sky, cl.rgb + halo(mu) * 0.7, cl.a);
-    if (uFog > 0.0) sky = mix(sky, fogTone(r, mu), uFog * exp(-r.y * 9.0));
-  }
-  if (uFog > 0.0) {
-    // 倒影里的东西比水面远：多走的那一段也有雾
-    float first = fogAt(dist, eye.y, p.y);
-    float more = 1.0 - (1.0 - fogAt(dist + d, eye.y, p.y + r.y * d)) / max(1.0 - first, 0.01);
-    m.rgb = mix(m.rgb, fogTone(r, mu) * m.a, clamp(more, 0.0, 1.0));
-  }
-  vec3 mirror = m.rgb + sky * (1.0 - m.a);
+  vec3 mirror = glance(tMirror, tMirrorDepth, at, eye, p, dir, n, dist);
   if (!water) {
     float k = min(1.0, uMirror.y * ${f(GROUND_MIRROR)});
-    outColor = vec4(mix(c.rgb, mirror * c.a, k), c.a);
+${added ? '    outColor = vec4(max(c.rgb + (mirror - glance(tBare, tBareDepth, at, eye, p, dir, n, dist)) * c.a * k, 0.0), c.a);' : '    outColor = vec4(mix(c.rgb, mirror * c.a, k), c.a);'}
     gl_FragDepth = depth;
     return;
   }
-  // 太阳在水面上的闪光
-  if (uSun.w > 0.5) mirror += uSunLight * 60.0 * smoothstep(0.99955, 0.9999, mu) * (1.0 - m.a);
-  // 水底按波纹错开一点取；错到水面上头的东西时还用原来的
+  float F = ${f(WATER_F0)} + ${f(1 - WATER_F0)} * pow(1.0 - clamp(dot(-dir, n), 0.0, 1.0), 5.0);
+  vec4 clip = uViewProj * vec4(p, 1.0);
+  gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 0.9999999);
+${added ? `  outColor = vec4(max(c.rgb + (mirror - glance(tBare, tBareDepth, at, eye, p, dir, n, dist)) * F * min(1.0, uMirror.y), 0.0), c.a);
+}` : `  // 水底按波纹错开一点取；错到水面上头的东西时还用原来的
   float deep = hit ? uMirror.x - world.y : 1e6;
   vec2 shift = uv + n.xz * min(deep, uRipple.z) / dist * vec2(0.4, 0.4);
   float d2 = textureLod(tDepth, shift, 0.0).r;
@@ -209,8 +221,5 @@ void main() {
   }
   float clear = deep >= uRipple.z * ${f(WATER_FLOOR)} ? 0.0 : exp(-deep / uRipple.z) * c.a;
   vec3 body = uWater * (1.0 - clear) + (c.a > 0.0 ? c.rgb / c.a : vec3(0.0)) * clear;
-  float F = ${f(WATER_F0)} + ${f(1 - WATER_F0)} * pow(1.0 - clamp(dot(-dir, n), 0.0, 1.0), 5.0);
   outColor = vec4(mix(body, mirror, F * min(1.0, uMirror.y)), 1.0);
-  vec4 clip = uViewProj * vec4(p, 1.0);
-  gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 0.9999999);
-}`;
+}`}`;
