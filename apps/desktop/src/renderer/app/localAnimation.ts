@@ -105,8 +105,9 @@ const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: '
 const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
 
 /**
- * 用户正在拖动，或者按了 G / R / S 还没动鼠标：后一种还没开始记撤销，但已经记下了开始时的整份动画，
- * 一动就拿它替换，这时写进去的会被盖掉。画皮肤、改模型不算，它们只管自己那个图层
+ * 用户正在拖动，或者变换已经开始、还没记撤销：用工具按住画面还没拖动，或刚按下 G / R / S 的那一帧。
+ * 后一种已经记下了开始时的整份动画，一动就拿它替换，这时写进去的会被盖掉。
+ * 画皮肤、改模型不算，它们只管自己那个图层
  */
 const userEditing = () => useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
 
