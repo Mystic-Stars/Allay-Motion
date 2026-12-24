@@ -74,8 +74,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'exposure', 'warmth', 'vignette'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, exposure: 0, warmth: 0, vignette: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'exposure', 'warmth', 'vignette'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, exposure: 0, warmth: 0, vignette: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -168,8 +168,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
    * 方块排列（第三轮复制器）：网格的每一格放方块列表里的第几项。与模板 block-wipe / block-fall 的 arrangement.ts 规则相同
    * （T-ANIM-26 核对），这里不能 import，只好再写一份。
    */
-  function arrangeCells(arrangement, entries, cols, rows, rng) {
-    const count = cols * rows;
+  function arrangeCells(arrangement, entries, cols, rows, rng, floors = 1) {
+    const count = cols * rows * floors;
     const out = new Array(count).fill(0);
     const n = entries.length;
     if (arrangement === 'random') {
@@ -191,7 +191,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     if (n <= 1) return out;
     if (arrangement === 'checker') {
       const shift = Math.floor(n / 2);
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out[r * cols + c] = (c + r * shift) % n;
+      for (let i = 0; i < count; i++) out[i] = ((i % cols) + (Math.floor(i / cols) % rows) * shift + Math.floor(i / (cols * rows)) * shift) % n;
       return out;
     }
     const total = entries.reduce((a, e) => a + e.weight, 0);
@@ -206,15 +206,18 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     };
     const cc = (cols - 1) / 2;
     const rc = (rows - 1) / 2;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        let band;
-        if (arrangement === 'columns') band = c;
-        else if (arrangement === 'rows') band = r;
-        else if (arrangement === 'diagonal') band = c + r;
-        else band = Math.floor(Math.hypot(c - cc, r - rc) + 1e-9);
-        out[r * cols + c] = bandEntry(band);
-      }
+    // 第三个方向：斜向和同心环把层也算进去，按列、按行时每一层相同
+    const fc = (floors - 1) / 2;
+    for (let i = 0; i < count; i++) {
+      const c = i % cols;
+      const r = Math.floor(i / cols) % rows;
+      const f = Math.floor(i / (cols * rows));
+      let band;
+      if (arrangement === 'columns') band = c;
+      else if (arrangement === 'rows') band = r;
+      else if (arrangement === 'diagonal') band = c + r + f;
+      else band = Math.floor((floors > 1 ? Math.hypot(c - cc, r - rc, f - fc) : Math.hypot(c - cc, r - rc)) + 1e-9);
+      out[i] = bandEntry(band);
     }
     return out;
   }
@@ -311,25 +314,39 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     if (def.type === 'text' && def.chars) return charCopies(def);
     const rep = def.repeat;
     if (!rep) return [{ offset: new THREE.Matrix4(), delay: 0, block: 0 }];
-    const rng = ctx.random(`repeat:${def.id}:${rep.seed}`);
+    // 共用随机的图层用同一个名字和最前面那个图层的种子。z 和 rotY 另取一串，老工程取到的数不变
+    const lead = rep.randomGroup ? doc.layers.find((l) => l.repeat && l.repeat.randomGroup === rep.randomGroup) : def;
+    const source = `${rep.randomGroup || def.id}:${lead.repeat.seed}`;
+    const rng = ctx.random(`repeat:${source}`);
+    const depth = ctx.random(`repeat-depth:${source}`);
     const cols = rep.mode === 'grid' ? rep.cols : rep.count;
     const rows = rep.mode === 'grid' ? rep.rows : 1;
-    const n = cols * rows;
+    const floors = (rep.mode === 'grid' && rep.layers) || 1;
+    const stepZ = rep.spacing.z || 0;
+    const n = cols * rows * floors;
     const list = [];
     for (let i = 0; i < n; i++) {
       const c = i % cols;
-      const r = Math.floor(i / cols);
+      const r = Math.floor(i / cols) % rows;
       let x;
       let y;
+      let z = 0;
       let rot = 0;
+      let rotY = 0;
       let dist;
       if (rep.mode === 'grid') {
         x = (c - (cols - 1) / 2) * rep.spacing.x;
         y = ((rows - 1) / 2 - r) * rep.spacing.y;
         dist = Math.hypot(c - (cols - 1) / 2, r - (rows - 1) / 2);
+        if (floors > 1) {
+          const f = Math.floor(i / (cols * rows)) - (floors - 1) / 2;
+          z = f * stepZ;
+          dist = Math.hypot(dist, f);
+        }
       } else if (rep.mode === 'linear') {
         x = i * rep.spacing.x;
         y = i * rep.spacing.y;
+        z = i * stepZ;
         dist = Math.abs(i - (n - 1) / 2);
       } else {
         // 一圈：整圈时均匀分 n 份；不到整圈时首尾都放一份
@@ -346,13 +363,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         y += (rng.next() * 2 - 1) * rep.jitter.y;
         rot += (rng.next() * 2 - 1) * rep.jitter.rot;
         s *= 1 + (rng.next() * 2 - 1) * rep.jitter.scale;
+        z += (depth.next() * 2 - 1) * (rep.jitter.z || 0);
+        rotY = (depth.next() * 2 - 1) * (rep.jitter.rotY || 0);
       }
-      const offset = new THREE.Matrix4().compose(new THREE.Vector3(x, y, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rot * DEG), new THREE.Vector3(s, s, s));
+      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rot * DEG);
+      if (rotY !== 0) turn.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY * DEG));
+      const offset = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(s, s, s));
       list.push({ offset, delay: 0, block: 0, dist, i });
     }
     rankCopies(list, rep.order, rep.stagger, rng);
     if (def.type === 'block' && rep.blocks) {
-      const cells = arrangeCells(rep.arrangement || 'random', rep.blocks, cols, rows, rng);
+      const cells = arrangeCells(rep.arrangement || 'random', rep.blocks, cols, rows, rng, floors);
       for (let i = 0; i < n; i++) list[i].block = cells[i];
     }
     return list;
@@ -1127,7 +1148,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
       const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
-      stages.set(def.id, { scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [] } : null });
+      stages.set(def.id, { scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [], spot: [], area: [] } : null });
     }
   }
   // 整组合成给子层一个自己的时间轴（同 composition-time.ts 的 childTime）：组内时刻 = 组的时刻 − offset，
@@ -1170,7 +1191,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const v = (p) => sample(l.tracks[p], t);
     const k = Math.min(1, Math.max(0, v('skyMix')));
     const out = { time: l.childT, exposure: v('exposure'), warmth: v('warmth'), vignette: v('vignette'), tone: look.tone };
-    const { sky, fog, focus, bloom, motes, ao, edge, shine } = look;
+    const { sky, fog, focus, bloom, motes, ao, edge, shine, reflect } = look;
     if (sky) {
       out.sky = {
         top: mixHex(sky.top, sky.topTo, k), horizon: mixHex(sky.horizon, sky.horizonTo, k), ground: mixHex(sky.ground, sky.groundTo, k),
@@ -1191,6 +1212,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     if (ao) out.occlusion = { strength: v('ao'), radius: ao.radius };
     if (edge) out.edge = { strength: v('edge'), width: edge.width };
     if (shine) out.shine = v('shine');
+    if (reflect) out.reflection = { ...reflect, amount: v('reflect'), color: mixHex(reflect.color) };
     if (bloom) out.bloom = { strength: v('bloom'), threshold: bloom.threshold, radius: bloom.radius };
     if (motes) out.motes = { brightness: v('motes'), count: motes.count, size: motes.size, spread: motes.spread, color: mixHex(motes.color), drift: [motes.drift.x, motes.drift.y, motes.drift.z], seed: motes.seed, shape: motes.shape, stretch: motes.stretch, near: motes.near };
     return out;
@@ -1201,6 +1223,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const entry = { color: from, intensity: 0 };
     if (def.kind === 'directional') Object.assign(entry, { direction: [0, -1, 0], castShadow: def.castShadow === true, shadowDistance: def.shadowDistance });
     if (def.kind === 'point') Object.assign(entry, { position: [0, 0, 0], range: def.range, castShadow: def.castShadow === true });
+    if (def.kind === 'spot') Object.assign(entry, { position: [0, 0, 0], direction: [0, -1, 0], range: def.range, angle: def.angle ?? 45, softness: def.softness ?? 0.3, castShadow: def.castShadow === true });
+    if (def.kind === 'area') Object.assign(entry, { position: [0, 0, 0], direction: [0, -1, 0], right: [1, 0, 0], width: 0, height: 0, castShadow: def.castShadow === true });
     stage.lighting[def.kind].push(entry);
     return { entry, from, to: typeof def.colorTo === 'string' ? parseInt(def.colorTo.slice(1), 16) : from };
   }
@@ -1224,7 +1248,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       entry.position[0] = e[12];
       entry.position[1] = e[13];
       entry.position[2] = e[14];
-      entry.range = l.def.range * Math.hypot(e[0], e[1], e[2]);
+      const size = Math.hypot(e[0], e[1], e[2]);
+      if (entry.right) {
+        for (let i = 0; i < 3; i++) entry.right[i] = e[i];
+        entry.width = (l.def.width ?? 400) * size;
+        entry.height = (l.def.height ?? 400) * size;
+      } else entry.range = l.def.range * size;
     }
   }
   /** 方块状态写在方块 ID 后面：[facing=north,half=top]，键按字母序（同结构的调色板） */
@@ -1515,13 +1544,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         }
         unitM.makeScale(l.unit, l.unit, l.unit);
         let any = false;
+        let last = NaN;
+        let opacity = 0;
+        let inside = false;
+        let draw = 1;
         for (let i = 0; i < l.copies.length; i++) {
           const c = l.copies[i];
-          // 每一份晚 delay 秒播放图层自己的动画；它的可见区间也跟着晚
+          // 每一份晚 delay 秒播放图层自己的动画；它的可见区间也跟着晚。和上一份同时开始的不重算
           const tt = t - c.delay;
-          const opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, tt))) * parentOpacity;
-          const inside = tt >= l.from - e && tt < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
-          localAt(l, tt, local);
+          if (tt !== last) {
+            last = tt;
+            opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, tt))) * parentOpacity;
+            inside = tt >= l.from - e && tt < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+            draw = sample(l.tracks.draw, tt);
+            localAt(l, tt, local);
+          }
           // 世界 = 父级 · 复制器偏移 · 图层自己 · 大小
           copyM.multiplyMatrices(c.offset, local);
           if (parent) copyM.premultiply(parent.world);
@@ -1529,7 +1566,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           if (l.pinned) matrix.premultiply(pin);
           const drawn = inside && opacity > 0 && shown;
           any = any || drawn;
-          l.draws[i].apply(drawn, opacity, matrix, sample(l.tracks.draw, tt), tt);
+          l.draws[i].apply(drawn, opacity, matrix, draw, tt);
         }
         // 为混合或遮罩单独占一份合成的图层：什么都没画时不画那份空的合成（角色、结构自己处理）
         if (l.flat) l.surface.object.visible = any;

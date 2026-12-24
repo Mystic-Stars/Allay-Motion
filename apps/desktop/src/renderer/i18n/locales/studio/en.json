@@ -546,6 +546,7 @@
       "ao": "Crease shading",
       "edge": "Edge light",
       "shine": "Shine",
+      "reflect": "Reflection",
       "exposure": "Exposure",
       "warmth": "Warmth",
       "vignette": "Vignette"
@@ -874,6 +875,10 @@
       "scale": "Scale",
       "blocks": "Block list",
       "arrangement": "Arrangement",
+      "layers": "Layers",
+      "randomWith": "Scatter with",
+      "alone": "On its own",
+      "rotY": "Turn",
       "arrangements": {
         "random": "Random",
         "columns": "Columns",
@@ -882,7 +887,7 @@
         "checker": "Checker",
         "rings": "Rings"
       },
-      "hint": "Each copy plays this layer’s own animation, starting later by its place in the order. Random offsets, random order and random arrangement all come from the seed, so the same seed gives the same result."
+      "hint": "Each copy plays this layer’s own animation, starting later by its place in the order. Random offsets, random order and random arrangement all come from the seed, so the same seed gives the same result. Layers that scatter together move copy by copy, like a trunk and the snow on it."
     },
     "path": {
       "title": "Path",
@@ -1037,8 +1042,14 @@
       "kinds": {
         "ambient": "Ambient light",
         "directional": "Directional light",
-        "point": "Point light"
+        "point": "Point light",
+        "spot": "Spotlight",
+        "area": "Area light"
       },
+      "angle": "Cone angle",
+      "softness": "Edge softness",
+      "width": "Width",
+      "height": "Height",
       "colorTo": "Mix to",
       "range": "Range",
       "castShadow": "Cast shadows",
@@ -1053,7 +1064,9 @@
       "lightHints": {
         "ambient": "Lights the whole scene evenly.",
         "directional": "Shines from one direction like the sun; straight down when not rotated. Only one per scene can cast shadows.",
-        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Only the four nearest to the camera cast shadows at any moment."
+        "point": "Shines in all directions up to its range. Without shadows it passes through walls. Only the four nearest to the camera cast shadows at any moment, counted together with spotlights.",
+        "spot": "Shines a cone from the layer position, straight down when not rotated; rotate to aim. Only the four nearest to the camera cast shadows at any moment, counted together with point lights.",
+        "area": "A glowing rectangle that lights only its front, straight down when not rotated. A bigger panel gives softer shadows. The panel itself is not drawn. Only the two nearest to the camera cast shadows at any moment."
       },
       "presetLights": {
         "key": "Key light",
@@ -1088,6 +1101,23 @@
         "edge": "Edge light",
         "edgeWidth": "Width",
         "shine": "Armor and item shine",
+        "reflect": "Reflection",
+        "reflectKind": "Kind",
+        "reflectHeight": "Surface height",
+        "roughness": "Roughness",
+        "ripple": "Ripples",
+        "rippleSize": "Ripple size",
+        "rippleSpeed": "Flow speed",
+        "waterColor": "Water color",
+        "clarity": "Clarity depth",
+        "reflectKinds": {
+          "ground": "Glossy ground",
+          "water": "Water"
+        },
+        "reflectHints": {
+          "ground": "Makes ground exactly at this height reflective. Set it to the top of the floor blocks. The camera must be above it.",
+          "water": "Lays an endless sheet of water at this height; anything taller sticks out of it. The camera must be above the water."
+        },
         "cloudStyle": "Cloud style",
         "cloudColor": "Cloud colour",
         "cloudSpeed": "Cloud speed",

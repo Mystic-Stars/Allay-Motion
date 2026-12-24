@@ -187,7 +187,7 @@ export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
  * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、云量、云的平移、
  * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
-export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'exposure', 'warmth', 'vignette'] as const;
+export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'exposure', 'warmth', 'vignette'] as const;
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
 export const MAX_MOTES = 20_000;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
@@ -198,7 +198,7 @@ export const PROP_DEFAULTS: Record<AnimProp, number> = {
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
   emission: 0, intensity: 1, colorMix: 0,
-  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, exposure: 0, warmth: 0, vignette: 0,
+  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, exposure: 0, warmth: 0, vignette: 0,
 };
 
 const PropsSchema = z
@@ -213,11 +213,15 @@ export const LAYER_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const ARRANGEMENT_NAMES = ['random', 'columns', 'rows', 'diagonal', 'checker', 'rings'] as const;
 export const REPEAT_MODES = ['grid', 'linear', 'radial'] as const;
 export const REPEAT_ORDERS = ['index', 'reverse', 'center', 'random'] as const;
-export const MAX_COPIES = 256;
+/** 方块的各份共用一组实例；其他图层每一份各画一次，上限低得多（docs/decisions.md“复制器的第三个方向和份数”） */
+export const MAX_COPIES = 4096;
+export const MAX_DRAWN_COPIES = 256;
+export const MAX_GRID_SIDE = 256;
+export const copyCount = (r: { mode: string; count: number; cols: number; rows: number; layers: number }): number => (r.mode === 'grid' ? r.cols * r.rows * r.layers : r.count);
 
 /**
  * 复制器：把这个图层复制成一组（网格、一条线、一圈），每一份按序号错开 stagger 秒播放这个图层自己的动画。
- * 随机（抖动、random 顺序、random 方块排列）都来自 ctx.random('repeat:<图层 id>:<seed>')，画面只取决于 t（硬性规则 2）。
+ * 随机（抖动、random 顺序、random 方块排列）都来自 ctx.random('repeat:<图层 id 或 randomGroup>:<seed>')，画面只取决于 t（硬性规则 2）。
  * blocks + arrangement 只对方块图层有效：每一份放方块列表里的哪一种，规则同模板的“方块排列”。
  */
 export const RepeatSchema = z
@@ -225,11 +229,12 @@ export const RepeatSchema = z
     mode: z.enum(REPEAT_MODES),
     /** 一条线、一圈的份数 */
     count: z.int().min(1).max(MAX_COPIES).default(8),
-    /** 网格的列数、行数 */
-    cols: z.int().min(1).max(64).default(4),
-    rows: z.int().min(1).max(64).default(3),
+    /** 网格的列数（x）、行数（y，第一行在最上面）、层数（z，第一层离镜头最远） */
+    cols: z.int().min(1).max(MAX_GRID_SIDE).default(4),
+    rows: z.int().min(1).max(MAX_GRID_SIDE).default(3),
+    layers: z.int().min(1).max(MAX_GRID_SIDE).default(1),
     /** 网格的格距；一条线时是每一份相对上一份的位移（设计单位） */
-    spacing: z.strictObject({ x: finite.min(-4000).max(4000), y: finite.min(-4000).max(4000) }).default({ x: 200, y: 200 }),
+    spacing: z.strictObject({ x: finite.min(-4000).max(4000), y: finite.min(-4000).max(4000), z: finite.min(-4000).max(4000).default(0) }).default({ x: 200, y: 200, z: 0 }),
     /** 一圈的半径、展开的角度（度，360 是整圈）、每一份是否朝外转 */
     radius: finite.min(0).max(4000).default(300),
     arc: finite.min(1).max(360).default(360),
@@ -238,12 +243,14 @@ export const RepeatSchema = z
     stagger: finite.min(0).max(5).default(0),
     order: z.enum(REPEAT_ORDERS).default('index'),
     seed: z.int().min(0).max(2 ** 31 - 1).default(1),
-    /** 每一份的随机偏移的幅度：位置（设计单位）、旋转（度）、缩放（比例，0.2 是 ±20%） */
-    jitter: z.strictObject({ x: finite.min(0).max(4000), y: finite.min(0).max(4000), rot: finite.min(0).max(180), scale: finite.min(0).max(1) }).optional(),
+    /** 名字相同的几个图层共用同一份随机，第几份就和别的图层的第几份一样；种子用其中排在最前的图层的 */
+    randomGroup: z.string().regex(LAYER_ID_RE).optional(),
+    /** 每一份的随机偏移的幅度：位置（设计单位）、旋转（度，rot 绕 Z、rotY 绕 Y）、缩放（比例，0.2 是 ±20%） */
+    jitter: z.strictObject({ x: finite.min(0).max(4000), y: finite.min(0).max(4000), rot: finite.min(0).max(180), scale: finite.min(0).max(1), z: finite.min(0).max(4000).default(0), rotY: finite.min(0).max(180).default(0) }).optional(),
     blocks: z.array(z.strictObject({ id: resourceId, weight: finite.min(0).max(1000) })).min(1).max(16).optional(),
     arrangement: z.enum(ARRANGEMENT_NAMES).optional(),
   })
-  .refine((r) => r.mode !== 'grid' || r.cols * r.rows <= MAX_COPIES, { message: `a grid may have at most ${MAX_COPIES} copies`, path: ['cols'] });
+  .refine((r) => r.mode !== 'grid' || copyCount(r) <= MAX_COPIES, { message: `a grid may have at most ${MAX_COPIES} copies`, path: ['cols'] });
 export type Repeat = z.infer<typeof RepeatSchema>;
 
 /** 图层属性链接只描述数值运算。原轨道留在 props 中，断开链接后恢复。 */
@@ -289,11 +296,18 @@ export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player
 export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
 export const MODEL_LAYER_LOOPS = ['file', 'once', 'loop', 'hold'] as const;
-export const LIGHT_KINDS = ['ambient', 'directional', 'point'] as const;
+export const LIGHT_KINDS = ['ambient', 'directional', 'point', 'spot', 'area'] as const;
+export type LightKind = (typeof LIGHT_KINDS)[number];
+/** 有位置的灯：可以拖、可以走路径 */
+export const placedLight = (kind: LightKind): boolean => kind === 'point' || kind === 'spot' || kind === 'area';
+/** 聚光灯、面光自己的字段没写时的值（字段缺省不写进文档，旧文档读写不变） */
+export const LIGHT_DEFAULTS = Object.freeze({ angle: 45, softness: 0.3, width: 400, height: 400 });
 /** 一个三维场景里每种灯最多几个（同引擎的上限） */
-export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16 };
-/** 一个三维场景里投影子的灯最多几盏。点光源不限：同一刻引擎取离镜头最近的 4 盏 */
-export const MAX_SHADOW_LIGHTS = { directional: 1, point: MAX_SCENE_LIGHTS.point } as const;
+export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16, spot: 16, area: 4 };
+/** 点光源和聚光灯合计 */
+export const MAX_SCENE_LAMPS = 16;
+/** 一个三维场景里投影子的灯最多几盏。只有平行光有限制：点光源和聚光灯同一刻由引擎取离镜头最近的 4 盏，面光取 2 盏 */
+export const MAX_SHADOW_LIGHTS = { directional: 1, point: MAX_SCENE_LIGHTS.point, spot: MAX_SCENE_LIGHTS.spot, area: MAX_SCENE_LIGHTS.area } as const;
 
 // ---- 形状的填充、描边，和混合方式（第三轮）----
 
@@ -381,10 +395,26 @@ export const SceneLookSchema = z.strictObject({
   ao: z.strictObject({ radius: finite.min(1).max(10_000).default(60) }).optional(),
   edge: z.strictObject({ width: finite.min(0.1).max(200).default(3) }).optional(),
   shine: z.strictObject({}).optional(),
+  /**
+   * 倒影：ground 让 height 这个高度上已有的地面反光，water 在这个高度铺一片望不到边的水。镜头要在它上面。
+   * 粗糙和波纹不写时按种类取（REFLECT_DEFAULTS）；color 是水的颜色，clarity 是看得见多深
+   */
+  reflect: z.strictObject({
+    kind: z.enum(['ground', 'water']).default('ground'),
+    height: finite.min(-100_000).max(100_000).default(0),
+    roughness: finite.min(0).max(1).optional(),
+    ripple: finite.min(0).max(1).optional(),
+    rippleSize: finite.min(1).max(100_000).default(200),
+    rippleSpeed: finite.min(-20).max(20).default(1),
+    color: hex.default('#3F76E4'),
+    clarity: finite.min(1).max(100_000).default(300),
+  }).optional(),
   /** soft 压住过亮的高光，clip 直接截断 */
   tone: z.enum(['soft', 'clip']).default('soft'),
 });
 export type SceneLook = z.infer<typeof SceneLookSchema>;
+/** 和引擎的同名常量相同（T-ANIM-3D-R1 核对） */
+export const REFLECT_DEFAULTS = Object.freeze({ ground: Object.freeze({ roughness: 0.15, ripple: 0 }), water: Object.freeze({ roughness: 0, ripple: 0.3 }) });
 
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
@@ -556,7 +586,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...LayerBase, type: z.literal('bone'), bone: z.string().max(256).default('') }),
   /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
-   * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止。颜色 color（有 colorTo 时按 colorMix 过渡），亮度是属性 intensity
+   * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止；spot 聚光灯，在图层的位置朝平行光同样的方向照出一个锥；
+   * area 面光，width × height 的矩形，朝同样的方向发光，不转时宽沿左右、高沿前后。颜色 color（有 colorTo 时按 colorMix 过渡），亮度是属性 intensity
    */
   z.strictObject({
     ...LayerBase,
@@ -564,11 +595,18 @@ export const LayerSchema = z.discriminatedUnion('type', [
     kind: z.enum(LIGHT_KINDS).default('point'),
     color: bindable(hex).default('#FFFFFF'),
     colorTo: hex.optional(),
-    /** 环境光不投影子。一个场景里最多一盏平行光投影子；点光源不限，同一刻引擎取离镜头最近的 4 盏 */
+    /** 环境光不投影子。一个场景里最多一盏平行光投影子；点光源和聚光灯同一刻取离镜头最近的 4 盏，面光（软影）取 2 盏 */
     castShadow: z.boolean().default(false),
     /** 影子画到离镜头多远（设计单位）：越远影子的边越粗 */
     shadowDistance: finite.min(100).max(100_000).default(4000),
     range: bindable(finite.min(1).max(100_000)).default(800),
+    /** 聚光灯的整个张角（度），缺省 45 */
+    angle: bindable(finite.min(1).max(170)).optional(),
+    /** 聚光灯边缘多软：0 是硬边，1 从中心就开始变暗，缺省 0.3 */
+    softness: bindable(finite.min(0).max(1)).optional(),
+    /** 面光的宽和高（设计单位，乘上图层的缩放），缺省 400。越大影子越软 */
+    width: bindable(finite.min(1).max(20_000)).optional(),
+    height: bindable(finite.min(1).max(20_000)).optional(),
   }),
   /** 空对象只传递变换和可见性，不绘制也不创建合成。 */
   z.strictObject({ ...LayerBase, type: z.literal('null') }),
@@ -743,6 +781,7 @@ export const AnimationDocShape = z
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
       if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if (l.repeat && l.type !== 'block' && copyCount(l.repeat) > MAX_DRAWN_COPIES) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: `only block layers may have more than ${MAX_DRAWN_COPIES} copies` });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
       if (l.type === 'bone') {
         if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
@@ -823,7 +862,7 @@ export const AnimationDocShape = z
       return undefined;
     };
     const lights = new Map<string, Record<(typeof LIGHT_KINDS)[number], number>>();
-    const shadowed = new Map<string, { directional: number; point: number }>();
+    const shadowed = new Map<string, Record<Exclude<LightKind, 'ambient'>, number>>();
     doc.layers.forEach((l, i) => {
       const box = container(l.id);
       const parentBox = box === undefined ? undefined : byId.get(box);
@@ -842,11 +881,12 @@ export const AnimationDocShape = z
       if (l.type === 'light') {
         if (scene === null) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a light must be inside a 3D scene' });
         else {
-          const n = lights.get(scene) ?? { ambient: 0, directional: 0, point: 0 };
+          const n = lights.get(scene) ?? { ambient: 0, directional: 0, point: 0, spot: 0, area: 0 };
           lights.set(scene, n);
           if (++n[l.kind] > MAX_SCENE_LIGHTS[l.kind]) ctx.addIssue({ code: 'custom', path: ['layers', i, 'kind'], message: `at most ${MAX_SCENE_LIGHTS[l.kind]} ${l.kind} lights in a 3D scene` });
+          else if ((l.kind === 'point' || l.kind === 'spot') && n.point + n.spot > MAX_SCENE_LAMPS) ctx.addIssue({ code: 'custom', path: ['layers', i, 'kind'], message: `at most ${MAX_SCENE_LAMPS} point and spot lights together in a 3D scene` });
           if (l.kind !== 'ambient' && l.castShadow) {
-            const used = shadowed.get(scene) ?? { directional: 0, point: 0 };
+            const used = shadowed.get(scene) ?? { directional: 0, point: 0, spot: 0, area: 0 };
             shadowed.set(scene, used);
             if (++used[l.kind] > MAX_SHADOW_LIGHTS[l.kind]) ctx.addIssue({ code: 'custom', path: ['layers', i, 'castShadow'], message: `at most ${MAX_SHADOW_LIGHTS[l.kind]} ${l.kind} light(s) in a 3D scene can cast shadows` });
           }
@@ -954,6 +994,7 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
     if (l.type === 'light') {
       at([...base, 'color'], l.color, 'color');
       at([...base, 'range'], l.range, 'number');
+      for (const k of ['angle', 'softness', 'width', 'height'] as const) at([...base, k], l[k], 'number');
     }
     if (l.type === 'block' || l.type === 'item' || l.type === 'text' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model') at([...base, 'size'], l.size, 'number');
     for (const [prop, track] of Object.entries(l.props)) {
