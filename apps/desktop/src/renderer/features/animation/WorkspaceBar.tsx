@@ -15,6 +15,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { layout } from '../commands/commands';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
 import { switchWorkspace, useAnimArea, useWorkspaceId } from './areas';
+import { ClientEditNote } from './ClientEditNote';
 import { lookScene } from './commands';
 import { useEditDoc } from './composition';
 import { EASE_PRESETS, EaseGlyph } from './easePresets';
@@ -190,6 +191,7 @@ export function WorkspaceBar() {
         {current !== 'light' && current !== 'layout' && ACTIONS[current].map((a) => <Action key={a.command} {...a} />)}
         {current === 'animate' && <EasePresets />}
       </div>
+      <ClientEditNote />
       <Button variant="ghost" size="sm" className="text-fg-muted" title={`${t('anim.commands.searchCommands')}${search ? ` (${shortcutLabel(search)})` : ''}`} data-testid="search-commands" onClick={() => trigger('animSearchCommands')}>
         <MagnifyingGlass size={ICON.sm} />
         {t('anim.workspaces.search')}

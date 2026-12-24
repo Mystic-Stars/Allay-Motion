@@ -20,6 +20,7 @@ import { setPropValues } from '../../../shared/animation/params';
 import { resolveShared } from '../../../shared/animation/resolve';
 import { projectLocal, projectParent, parentPoint, localPoint, apply, corners, hitTest, layerBoxes, layerFrames, snapPoint, stageSize, type LayerFrame } from '../../../shared/animation/stage-geometry';
 import { trigger } from '../../app/registry';
+import { useClientEdits } from './clientEdits';
 import { startTransform, useStage, viewed } from './stageTools';
 import { projectBox } from '../../../shared/animation/view-from';
 import { StageTransform } from './StageTransform';
@@ -108,6 +109,7 @@ function SelectOverlay() {
   const tool = useStage((s) => s.tool);
   const view = useStage((s) => s.view);
   const overlays = useStage((s) => s.overlays);
+  const touched = useClientEdits((s) => s.flash);
   const original = useMemo(() => (doc ? resolveShared(doc) : null), [doc]);
   const resolved = useMemo(() => (doc && view ? resolveShared(viewed(doc, view)) : original), [doc, view, original]);
   const stageH = stageSize(output).height;
@@ -491,6 +493,9 @@ function SelectOverlay() {
             </g>
           );
         })}
+        {touched.size > 0 && frames.map((f) => (touched.has(f.id) && f.visible && doc.layers[f.index]?.type !== 'group' ? (
+          <polygon key={`touched-${f.id}`} points={corners(f).map(toScreen).map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--mark)" strokeWidth={2} data-testid="anim-stage-touched" data-layer={f.id} />
+        ) : null))}
         {overlays && selected.map((id) => {
           const f = frameOf(id);
           if (!f || !f.visible) return null;

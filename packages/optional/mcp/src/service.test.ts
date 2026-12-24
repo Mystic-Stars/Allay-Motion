@@ -110,6 +110,7 @@ describe('T-MCP 本地只读连接', () => {
       ['create_animation', { duration: 2, path: 'private' }], ['save_animation', { path: 'private' }], ['start_export', { path: 'private' }],
       ['cancel_export', { taskId: 'other' }], ['get_export', { taskId: 'other' }], ['seek_preview', { t: 301 }], ['list_assets', { kind: 'file' }], ['list_assets', { kind: 'block', limit: 201 }],
       ['render_frames', { times: [] }], ['render_frames', { times: [0, 0, 0, 0, 0, 0, 0] }], ['render_frames', { times: [0], maxEdge: 1025 }], ['render_frames', { times: [0], view: { from: 'above' } }], ['render_frames', { times: [0], quality: 'best' }], ['cancel_render', { id: 1 }],
+      ['get_editor_state', { path: 'private' }], ['select_layers', { ids: ['a'], workspace: 'files' }], ['undo_last_edit', {}], ['undo_last_edit', { revision: 1, steps: 9 }],
       ['set_animation', { animation: {} }], ['edit_layers', { revision: 1, operations: [{ op: 'eval', code: '1' }] }],
     ] as const) {
       const text = JSON.stringify(await tool(name, args));
@@ -125,8 +126,8 @@ describe('T-MCP 本地只读连接', () => {
 
   it('只读工具标成只读，会改动画或写文件的标成可能破坏', () => {
     const hint = (key: 'readOnlyHint' | 'destructiveHint') => animationTools.filter((t) => t.annotations[key]).map((t) => t.name).sort();
-    expect(hint('readOnlyHint')).toEqual(['get_animation', 'get_animation_format', 'get_export', 'get_structure', 'list_assets', 'list_structures', 'render_frames']);
-    expect(hint('destructiveHint')).toEqual(['create_animation', 'create_model', 'create_skin', 'create_structure', 'edit_layers', 'save_animation', 'set_animation', 'set_canvas', 'update_animation', 'update_model', 'update_skin', 'update_structure']);
+    expect(hint('readOnlyHint')).toEqual(['get_animation', 'get_animation_format', 'get_editor_state', 'get_export', 'get_structure', 'list_assets', 'list_structures', 'render_frames']);
+    expect(hint('destructiveHint')).toEqual(['create_animation', 'create_model', 'create_skin', 'create_structure', 'edit_layers', 'save_animation', 'set_animation', 'set_canvas', 'undo_last_edit', 'update_animation', 'update_model', 'update_skin', 'update_structure']);
   });
 
   it('画面按图片返回；宿主的冲突带上修订号；结果超过上限时报 tooLarge', async () => {

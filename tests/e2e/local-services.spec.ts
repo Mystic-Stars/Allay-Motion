@@ -15,7 +15,7 @@ import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinn
 const WEBGPU_ARGS = process.env.ALLAY_ENGINE_WEBGPU === 'headless' ? ['--disable-gpu-compositing', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [];
 const TOOLS = [
   'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
-  'list_assets', 'render_frames', 'cancel_render', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
+  'list_assets', 'render_frames', 'cancel_render', 'seek_preview', 'get_editor_state', 'select_layers', 'undo_last_edit', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
 const POSE = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, orbit: 0, fov: 40 };

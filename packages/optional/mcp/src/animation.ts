@@ -13,13 +13,18 @@ const canvas = { width: z.int().min(16).max(4096), height: z.int().min(16).max(4
 const prop = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/).describe('Animatable property name, see get_animation_format');
 const loopMode = z.enum(['repeat', 'pingpong', 'accumulate']).nullable();
 const limb = z.enum(['rightHand', 'leftHand', 'rightFoot', 'leftFoot']);
+const ease = z.union([z.string().max(32), z.tuple([z.number(), z.number(), z.number(), z.number()])]);
+const ids = z.array(layer).min(1).max(200);
+/** 一个图层的一段关键帧 */
+const keys = { id: layer, props: z.array(prop).min(1).optional().describe('Default: every property'), from: t.optional(), to: t.optional() };
+const workspace = z.enum(['layout', 'animate', 'model', 'light', 'code']);
 const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), layer: fields.describe('Layer object. id and name are optional'), index: index.optional() }),
   z.strictObject({ op: z.literal('update'), id: layer, fields: fields.describe('Changed fields only. null removes a field. props merge one by one. parent: null detaches') }),
   z.strictObject({ op: z.literal('remove'), id: layer }),
   z.strictObject({ op: z.literal('duplicate'), id: layer }),
   z.strictObject({ op: z.literal('move'), id: layer, index }),
-  z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: z.union([z.string().max(32), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional().describe('How the value moves from this key to the next: an easing name from list_assets, "hold", or a cubic bezier [x1,y1,x2,y2]. Without it a new key copies the ease of the key before it, or moves at constant speed (linear) when that has none') }),
+  z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: ease.optional().describe('How the value moves from this key to the next: an easing name from list_assets, "hold", or a cubic bezier [x1,y1,x2,y2]. Without it a new key copies the ease of the key before it, or moves at constant speed (linear) when that has none') }),
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
   z.strictObject({
     op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format'), at: t,
@@ -34,6 +39,15 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('holdLimb'), id: layer, limb, at: t, to: t.optional() }).describe('Keep a hand or foot where it is at this time, however the character moves'),
   z.strictObject({ op: z.literal('plantFeet'), id: layer, from: t.optional(), to: t.optional() }).describe('Walking or running character: keep each foot still on the ground during its step'),
   z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
+  z.strictObject({ op: z.literal('setEase'), ...keys, ease }).describe('Set the easing of many keyframes at once. Each easing shapes the way to the next keyframe'),
+  z.strictObject({ op: z.literal('shiftKeys'), ...keys, by: z.number().min(-MAX_SECONDS).max(MAX_SECONDS) }).describe('Move keyframes in time by seconds'),
+  z.strictObject({ op: z.literal('scaleKeys'), ...keys, factor: z.number().positive().max(100), pivot: t.optional() }).describe('Stretch or squeeze keyframes in time around pivot (default: the first of them)'),
+  z.strictObject({ op: z.literal('group'), ids, name: z.string().trim().min(1).max(60).optional(), composite: z.boolean().optional().describe('true draws the group as one picture with its own time (precompose)') }),
+  z.strictObject({ op: z.literal('ungroup'), id: layer }),
+  z.strictObject({ op: z.literal('split'), ids, t }).describe('Cut layers in two at t. ids of the result are the later halves'),
+  z.strictObject({ op: z.literal('align'), ids, to: z.enum(['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY']), t: t.optional() }).describe('One layer aligns to the canvas, several to each other. Uses what is seen at t'),
+  z.strictObject({ op: z.literal('ground'), id: layer, t: t.optional(), path: z.boolean().optional().describe('Follow the ground the whole time instead of only at t') }).describe('Stand a character on the structure below it'),
+  z.strictObject({ op: z.literal('scenePreset'), id: layer.describe('A 3D scene'), preset: z.enum(['sunset', 'day', 'night']), look: z.boolean().optional().describe('false changes only the lights, not sky, fog and depth of field') }).describe('Light a 3D scene'),
 ]);
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
@@ -134,7 +148,7 @@ const tools = {
     input: z.strictObject({ revision, changes: fields }), reply: Written, destructive: true, largeInput: true,
   },
   edit_layers: {
-    description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers and of saved clips, and notes about things to check.',
+    description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers, new groups, the later halves of split layers and saved clips, and notes about things to check.',
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
   set_canvas: { description: 'Set output size in pixels and frame rate. Stage units stay the same (the short side is 1080), so layers keep their place relative to the short side; a different aspect ratio shows more or less at the edges. Check the framing with render_frames afterwards. One undo step.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
@@ -190,6 +204,22 @@ const tools = {
   },
   cancel_render: { description: 'Stop the high quality render_frames call that is still rendering. Returns "unavailable" when there is none.', input: empty, reply: Ok },
   seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },
+  get_editor_state: {
+    description: 'See what the user is looking at in the app: selected layers and keyframes, the preview time, the workspace, and the composite group that is open. Use it when the user says "this layer" or "here". busy means the user is dragging, painting or modelling. canUndo means undo_last_edit would work.',
+    input: empty, readOnly: true,
+    reply: z.strictObject({
+      revision, time: z.number(), playing: z.boolean(), workspace, timeline: z.enum(['keys', 'graph', 'clips', 'closed']), composition: z.strictObject({ id: layer, time: z.number() }).nullable(),
+      selected: z.array(layer).max(200), selectedCount: z.int(), keys: z.array(z.strictObject({ id: layer, prop, t: z.number() })).max(200), busy: z.boolean(), canUndo: z.boolean(),
+    }),
+  },
+  select_layers: {
+    description: 'Select layers in the app so the user sees which ones you mean. Changes nothing in the animation. workspace switches the panels to a task, t pauses the preview and moves it to a time of the whole animation. An empty ids clears the selection.',
+    input: z.strictObject({ ids: z.array(layer).max(200), workspace: workspace.optional(), t: t.optional() }), reply: z.strictObject({ selectedCount: z.int(), time: z.number() }),
+  },
+  undo_last_edit: {
+    description: 'Undo the last change made by this connection. Works only while nothing was changed after it, so the edits of the user are never undone. Can be repeated.',
+    input: z.strictObject({ revision }), reply: Written, destructive: true,
+  },
   save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
   start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app. Waits for the answer, then returns ok as soon as the export has started, not when it is done: follow it with get_export. Fails with "unavailable" when the user declines and with "busy" while another export runs. The file and its path are not returned.', input: empty, reply: Ok },
   get_export: { description: 'Read status and progress (0 to 1) of the last export started by this connection. done, failed and canceled are final. Fails with "unavailable" when this connection has not started one. The reason of a failed export is only shown in the app.', input: empty, reply: Export, readOnly: true },
