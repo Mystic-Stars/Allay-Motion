@@ -174,6 +174,28 @@ test('T-ANIM-115 场景里的立体字：有厚度、受光、投影子、和方
   }
 });
 
+test('T-ANIM-116 场景描边画得到立体字：正反面和侧壁之间有折边，外圈有轮廓', async () => {
+  requireStableRenderTargets();
+  await call('setFakeVanillaFont', true);
+  try {
+    const grid: [number, number][] = Array.from({ length: 320 * 180 }, (_, i) => [(i % 320) * 2 + 1, Math.floor(i / 320) * 2 + 1]);
+    const word = { id: 'word', name: 'word', type: 'text', text: 'ABCD', size: 40, color: '#FFFFFF', depth: 5, parent: 's', props: { z: 200, rotY: -35 } };
+    const sky = { id: 'sky', name: 'sky', type: 'light', kind: 'ambient', parent: 's', props: { intensity: 1 } };
+    // 全白、只有环境光：发红的点只能是线
+    const lined = async (lines: object | null) => {
+      const s = lines ? { ...scene, look: { lines: { color: '#FF0000', width: 6, ...lines } } } : scene;
+      const r = await call('compFrames', await call('animCode', [s, word, sky], { camera: { type: 'perspective', fov: 40 } }), '', OUT_S, N1, [0], grid);
+      expect(r.phase, r.message).toBe('ok');
+      return r.frames[0]!.pixels.filter((q) => q[3]! > 200 && q[0]! - q[1]! > 100).length;
+    };
+    expect(await lined(null)).toBe(0);
+    expect(await lined({ crease: false, material: false }), '轮廓').toBeGreaterThan(200);
+    expect(await lined({ silhouette: false, material: false }), '折边').toBeGreaterThan(100);
+  } finally {
+    await call('setFakeVanillaFont', false);
+  }
+});
+
 test('T-ANIM-105 场景外谁盖住谁只看图层顺序：文字、物品不会因为远近或镜头被下面的图层盖住', async () => {
   requireStableRenderTargets();
   const rect = { id: 'rect', name: 'rect', type: 'rect', width: 1800, height: 1000, color: '#204080', props: { z: 40 } };

@@ -619,6 +619,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - `depth`：厚度，按字体像素算（0–64，不写是 1）。0 是没有厚度的一片，两面都看得见。场景外的文字忽略它。
 - 字体、颜色、描边、对齐、复制器和逐字动画照旧；描边跟着变厚。落影（`shadow`）在场景里不画，影子由灯投。
 - 边是硬的，没有半透明像素。
+- 场景的描边线稿（`look.lines`）画得到立体字和它的碎块。
 
 ### 12.4 方块状态
 
@@ -804,6 +805,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 编号 | 内容 | 测试 |
 |---|---|---|
 | T-ANIM-108 | 碎开那一刻拼起来是原样；倒放、跳放、单独一帧一样；停在地面上；消失；校验和时长伸缩 | `tests/unit/T-ANIM-108.shatter.test.ts` |
+| T-ANIM-116 | 场景描边画得到立体字：轮廓和折边 | `tests/engine/anim-scene3d.spec.ts` |
 | T-ANIM-114 | 场景里的立体字碎开：碎块有厚度、受光、投影子 | `tests/engine/anim-shatter.spec.ts` |
 | T-ANIM-108 | 四种图层在平面上、在场景里乱序逐字节一致，预览与导出一致，碎开以前和不碎时一样 | `tests/engine/anim-shatter.spec.ts` |
 | T-ANIM-108 | 水面里有碎块、烟和光束的倒影 | `tests/engine/anim-shatter.spec.ts` |
