@@ -291,6 +291,47 @@ test('T-ANIM-112 手脚目标：在检查器里打开、建目标、按住、松
   expect(await me()).not.toHaveProperty('ik');
 });
 
+test('T-ANIM-117 算式：选输入、写算式，写错不存并说明，算不出来的时刻有提示，每一步都能撤销', async () => {
+  dir = makeUserDataDir();
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await newAnimation(page);
+  const ball = String(await dispatch(page, 'animAddLayer', { type: 'rect' }));
+  await dispatch(page, 'animSetKeyframe', { layer: ball, prop: 'x', t: 0, v: 0 });
+  await dispatch(page, 'animSetKeyframe', { layer: ball, prop: 'x', t: 1, v: 100 });
+  const id = String(await dispatch(page, 'animAddLayer', { type: 'rect' }));
+  const link = async () => (JSON.parse(((await dispatch(page, 'animGet')) as { text: string }).text) as { layers: { id: string; links?: Record<string, unknown> }[] }).layers.find((l) => l.id === id)!.links?.x;
+  await page.getByTestId('anim-link-x').click();
+  await page.getByTestId('anim-link-mode-x').getByText('算式', { exact: true }).click();
+  await expect.poll(link).toEqual({ formula: '0', inputs: {} });
+  await page.getByTestId('anim-source-x-new').click();
+  await page.getByTestId(`anim-source-option-${ball}`).click();
+  await expect.poll(link).toEqual({ formula: '0', inputs: { a: { source: ball, prop: 'x' } } });
+  const text = page.getByTestId('anim-formula-x');
+  const status = page.getByTestId('anim-formula-status-x');
+  await text.fill('a * 2 +');
+  await text.press('Enter');
+  await expect(status).toHaveText('算式没有写完');
+  await expect.poll(link).toMatchObject({ formula: '0' });
+  await text.fill('delay(a, 0.25) * 2');
+  await text.press('Enter');
+  await expect.poll(link).toMatchObject({ formula: 'delay(a, 0.25) * 2' });
+  await expect(status).toHaveCount(0);
+  await page.evaluate(() => window.__allayTest!.setTime(0.75));
+  await expect(page.getByTestId('anim-linked-x')).toHaveText('100');
+  await text.fill('10 / (a - 50)');
+  await text.press('Enter');
+  await expect(status).toContainText('0.50');
+  await text.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('formula.png') });
+  await dispatch(page, 'undo');
+  await expect(text).toHaveValue('delay(a, 0.25) * 2');
+  await page.getByTestId('anim-formula-limit-x').click();
+  await expect.poll(link).toMatchObject({ formula: 'clamp(a, 0, 100)' });
+  await page.getByTestId('anim-unlink-x').click();
+  await expect.poll(link).toBeUndefined();
+});
+
 test('T-ANIM-20 曲线视图的“各自的纵轴”：量程差很大的属性（y 几百、不透明度 0–1）叠在一起时，小量程的那条不再被压平', async () => {
   dir = makeUserDataDir();
   launched = await launchApp(dir);

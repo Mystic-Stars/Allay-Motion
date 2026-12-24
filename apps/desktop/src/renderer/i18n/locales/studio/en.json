@@ -260,7 +260,33 @@
       "offset": "Offset",
       "unlink": "Unlink",
       "choose": "Select a layer",
-      "pick": "Drag to a layer to pick the source"
+      "pick": "Drag to a layer to pick the source",
+      "mode": "Method",
+      "modes": { "scale": "Multiply and offset", "formula": "Formula" },
+      "formula": "Formula",
+      "input": "Input {{name}}",
+      "addInput": "Add input {{name}}",
+      "removeInput": "Remove input {{name}}",
+      "inputUsed": "The formula still uses {{name}}",
+      "examples": { "limit": "Limit range", "map": "Map range", "follow": "Follow late", "wave": "Swing" },
+      "formulaHint": "Use numbers, + - * / and brackets, input names, t (time of this layer in seconds) and pi. sin, cos and tan take radians. Functions: {{functions}}.",
+      "errors": {
+        "long": "The formula is too long. The limit is {{max}} characters",
+        "complex": "The formula is too complex. Split it over several layers",
+        "empty": "Enter a formula",
+        "char": "Character {{at}}, “{{token}}”, is not allowed in a formula",
+        "end": "The formula is not finished",
+        "syntax": "“{{token}}” does not belong at character {{at}}",
+        "name": "Unknown name “{{token}}”. Use {{names}}",
+        "call": "There is no function “{{token}}”. Use {{functions}}",
+        "args": "“{{token}}” has the wrong number of arguments",
+        "delay": "The first argument of delay is the name of an input, as in delay(a, 0.2)",
+        "zero": "Division by zero at character {{at}}"
+      },
+      "problems": {
+        "zero": "Divides by zero at {{t}} s. The property keeps its own value while there is no result",
+        "number": "No result at {{t}} s, such as the square root of a negative number. The property keeps its own value there"
+      }
     },
     "addMenu": {
       "content": "Content",
@@ -1142,7 +1168,8 @@
       "noRepeat": "Turn off the replicator or per-character animation to shatter",
       "off": "Turn off shatter first",
       "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
-      "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity."
+      "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity.",
+      "modelHint": "“Breaks at” counts from the layer's in point. A model breaks into its boxes, and big boxes are cut further; “Pieces per side” is along the longest side of the model. Once broken, the pieces keep the pose of that moment and ignore keyframes and bones, except opacity."
     },
     "scene3d": {
       "name": "3D scene",

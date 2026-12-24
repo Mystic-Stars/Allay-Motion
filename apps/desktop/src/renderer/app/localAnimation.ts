@@ -2,7 +2,7 @@
 // 授权针对用户在确认框里点过的那一条动画：同一条动画里用户自己改、保存都不撤销，靠修订号防止覆盖；
 // 换成别的工程就撤销。没授权时不读工程的任何字段（只有确认框要写的动画名交给主进程，不交给客户端）。
 import i18next from 'i18next';
-import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, type AnimationAction } from '../../shared/local-animation';
+import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, MAX_OPERATIONS, type AnimationAction } from '../../shared/local-animation';
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { StructureIdSchema } from '../../shared/structures';
@@ -11,7 +11,8 @@ import { pngUrl, writeBoxes } from '../../shared/animation/box-model';
 import { modelFromSpec } from '../../shared/animation/model-spec';
 import { ModelIdSchema } from '../../shared/models';
 import { LocalRefs } from '../../shared/animation/local-refs';
-import { docDuration } from '../../shared/animation/resolve';
+import { formulaProblems } from '../../shared/animation/property-links';
+import { docDuration, resolveShared } from '../../shared/animation/resolve';
 import { AnimationDocShape, migrateAnimation, newAnimationDoc } from '../../shared/animation/schema';
 import { viewScene } from '../../shared/animation/view-from';
 import { ServicesSchema } from '../../shared/local-services';
@@ -122,6 +123,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
   if (saving) return pending(owner);
   if (animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
   let ids: string[] | undefined;
+  let notes: string[] | undefined;
   if (action.name === 'set_canvas') {
     const { width, height, fps } = action.args;
     project.setOutput({ width, height, fps });
@@ -148,12 +150,19 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
       if (!edited.ok) return rejected(edited.issues);
       next = edited.doc;
       ids = edited.ids;
+      notes = edited.notes;
     }
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
     if (error) return rejected(fieldIssues(error));
   }
-  return { revision: useProjectStore.getState().revision, ...(ids && { ids }) };
+  const now = useProjectStore.getState();
+  // 除以零之类只在某些时刻出现，校验看不出来：写完按帧查一遍，告诉客户端
+  if (now.template?.animation) {
+    const wrong = formulaProblems(resolveShared(now.template.animation.doc), easeEval, now.output.fps);
+    if (wrong.length > 0) notes = [...(notes ?? []), ...wrong.map((w) => `the formula on ${w.layer}.${w.prop} ${w.problem === 'zero' ? 'divides by zero' : 'has no result'} at ${w.t.toFixed(3)} s; the property keeps its own value there`)].slice(0, MAX_OPERATIONS);
+  }
+  return { revision: now.revision, ...(ids && { ids }), ...(notes && { notes }) };
 }
 
 /**
