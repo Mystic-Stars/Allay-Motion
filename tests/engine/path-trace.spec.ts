@@ -166,6 +166,24 @@ test('T-ENG-PT-17 没有追踪的东西（特效、文字）在反光地面和�
   }
 });
 
+test('T-ENG-PT-17 暗的东西挡住天空的倒影时不偏色；水面以下看得到的那一截还是它自己的颜色', async () => {
+  test.setTimeout(120_000);
+  const points = Array.from({ length: 80 * 45 }, (_, i): [number, number] => [(i % 80) * 4 + 2, Math.floor(i / 80) * 4 + 2]);
+  const shot = async (name: string) => (await call('tracedFrames', CODE, name, OUT, [0], 16, points))[0]!;
+  const own = (p: number[]) => p[0] === 0x60 && p[1] === 0 && p[2] === 0x60 && p[3] === 255;
+  const where = (list: number[][]) => list.flatMap((p, i) => (own(p) ? [i] : []));
+  const [plain, dip] = [await shot('gloss dusk'), await shot('gloss dusk dip')];
+  expect(dip.reason, dip.message).toBeNull();
+  const seen = points.flatMap((_, i) => (!own(dip.realtime[i]!) && Math.min(...[0, 1, 2].map((k) => dip.realtime[i]![k]! - plain.realtime[i]![k]!)) < -15 ? [i] : []));
+  const off = [0, 1, 2].map((k) => seen.map((i) => Math.abs(dip.traced[i]![k]! - dip.realtime[i]![k]!)).sort((a, b) => a - b)[Math.floor(seen.length * 0.9)]!);
+  const direct = [where((await shot('dusk dip')).traced), where((await shot('water dusk dip')).traced)];
+  console.log(`[path-trace] dip ${seen.length} ${JSON.stringify(off)} ${direct.map((d) => d.length).join()}`);
+  expect(seen.length).toBeGreaterThan(15);
+  expect(Math.max(...off)).toBeLessThan(30);
+  expect(direct[0]!.length).toBeGreaterThan(30);
+  expect(direct[1]).toEqual(direct[0]);
+});
+
 test('T-ENG-PT-3 不透明时空的地方是底色', async () => {
   test.setTimeout(120_000);
   const [f] = await call('tracedFrames', CODE, 'box', OUT, [0], 8, [EMPTY], { key: '#204060' });

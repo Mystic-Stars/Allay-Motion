@@ -1001,7 +1001,7 @@ export class LookRig {
   }
 
   /** 画完场景、做画面处理之前：把倒影合到地面或水面上，水面的深度也写进去。traced：颜色已经由路径追踪画好，只写深度；
-   * 'added' 时另外补上没有追踪的东西的倒影（drawMirror 要给过 bare） */
+   * 'added'：只在追踪好的颜色上补没有追踪的东西的倒影，不写深度（drawMirror 要给过 bare） */
   applyMirror(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, traced: boolean | 'added'): void {
     const { map, copy, bare } = this.mirrors!;
     const added = traced === 'added';
@@ -1009,7 +1009,8 @@ export class LookRig {
     const sun = this.aim(light);
     this.invProj.copy(camera.projectionMatrixInverse);
     const m = this.material(added ? 'reflectAdded' : 'reflect', () => REFLECT_FRAGMENT(added));
-    m.depthTest = m.depthWrite = true;
+    m.depthTest = true;
+    m.depthWrite = !added;
     m.depthFunc = AlwaysDepth;
     m.colorWrite = traced !== true;
     this.pass(rt, m, {
