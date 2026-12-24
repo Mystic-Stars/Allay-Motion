@@ -2,21 +2,12 @@
 // 随机抖动；方块图层还有方块列表和方块排列（同方块擦除模板的“方块排列”）。改动都经 animSetRepeat 命令。
 import { TimeField } from './TimeField';
 import { Switch } from '@allay/ui/components/switch';
-import { BlockListField, BooleanField, EnumField, ParamGroup, ScrubNumberField, SeedField } from '@allay/ui/editor';
-import { useState, type ReactNode } from 'react';
+import { BlockListField, BooleanField, EnumField, ScrubNumberField, SeedField } from '@allay/ui/editor';
 import { useTranslation } from 'react-i18next';
 import { ARRANGEMENT_NAMES, REPEAT_MODES, REPEAT_ORDERS, copyCount, MAX_COPIES, MAX_DRAWN_COPIES, MAX_GRID_SIDE, type AnimationDoc, type Layer, type Repeat } from '../../../shared/animation/schema';
 import { randomMates } from '../../../shared/animation/repeat';
 import { trigger } from '../../app/registry';
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid min-h-row grid-cols-[minmax(72px,30%)_1fr] items-center gap-2.5">
-      <span className="min-w-0 truncate text-fg-muted">{label}</span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
+import { Group, Row } from './InspectorFields';
 
 const DEFAULT: Repeat = { mode: 'grid', count: 8, cols: 4, rows: 3, layers: 1, spacing: { x: 200, y: 200, z: 0 }, radius: 300, arc: 360, orient: true, stagger: 0.05, order: 'index', seed: 1 };
 /** 不和别的图层共用。图层 id 里不会有下划线 */
@@ -25,7 +16,6 @@ type Side = 'cols' | 'rows' | 'layers';
 
 export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
-  const [collapsed, setCollapsed] = useState(false);
   if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'bone' || layer.type === 'light' || layer.type === 'fx') return null;
   const r = layer.repeat;
   const set = (patch: Partial<Repeat> | null) => trigger('animSetRepeat', { layer: layer.id, repeat: patch === null ? null : { ...(r ?? DEFAULT), ...patch } });
@@ -45,7 +35,7 @@ export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer 
   const others = doc.layers.filter((l) => l.id !== layer.id && l.repeat);
   const mate = randomMates(doc, layer.id)[0] ?? ALONE;
   return (
-    <ParamGroup id="anim-repeat" title={t('anim.repeat.title')} collapsed={collapsed} onToggle={setCollapsed} extra={r ? t('anim.repeat.copies', { count: copies }) : undefined}>
+    <Group id="repeat" title={t('anim.repeat.title')} extra={r ? t('anim.repeat.copies', { count: copies }) : undefined}>
       <Row label={t('anim.repeat.on')}>
         <Switch checked={!!r} disabled={!r && ((layer.type === 'text' && !!layer.chars) || ('shatter' in layer && !!layer.shatter))} onCheckedChange={(on) => set(on ? {} : null)} aria-label={t('anim.repeat.on')} data-testid="anim-repeat-on" />
       </Row>
@@ -146,6 +136,6 @@ export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer 
           <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.repeat.hint')}</p>
         </>
       )}
-    </ParamGroup>
+    </Group>
   );
 }

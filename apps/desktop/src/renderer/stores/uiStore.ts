@@ -11,6 +11,7 @@ import {
   type UiSettings,
   type UiSettingsPatch,
 } from '../../shared/settings';
+import type { AnimLayout } from '../../shared/anim-layout';
 import type { ExportPreset } from '../../shared/export';
 import type { CategoryTab, GroupFilter } from '../features/gallery/library';
 
@@ -56,6 +57,8 @@ interface UiState {
   setPanel(side: Side, state: PanelState): void;
   /** 动画时间轴的高度（像素） */
   setTimelineHeight(height: number): void;
+  /** 动画编辑器的工作区和各区域大小 */
+  setAnimLayout(patch: Partial<AnimLayout>): void;
   setEditor(patch: Partial<Omit<EditorPrefs, 'groups' | 'recent'>>): void;
   /** 记下全局光影设定（跨重启保持，null 是不用光影）。拖滑块时会连续变，合并后再写 */
   setShader(shader: UiSettings['shader']): void;
@@ -160,6 +163,12 @@ export const useUiStore = create<UiState>((set, get) => ({
     if (current.layout.timeline === timeline) return;
     set({ settings: { ...current, layout: { ...current.layout, timeline } } });
     saveLayout({ timeline });
+  },
+  setAnimLayout: (patch) => {
+    const current = get().settings;
+    const anim = { ...current.layout.anim, ...patch };
+    set({ settings: { ...current, layout: { ...current.layout, anim } } });
+    saveLayout({ anim });
   },
   setEditor: (patch) => {
     const current = get().settings;

@@ -2,26 +2,16 @@
 // 首尾相接、自动朝向；加点、删点。点和手柄在预览里拖（StageOverlay）。改动都经 animSetPath 命令。
 import { Button } from '@allay/ui/components/button';
 import { Switch } from '@allay/ui/components/switch';
-import { BooleanField, ParamGroup } from '@allay/ui/editor';
-import { useState, type ReactNode } from 'react';
+import { BooleanField } from '@allay/ui/editor';
 import { useTranslation } from 'react-i18next';
 import { defaultPath, type AnimPath } from '../../../shared/animation/path';
 import { docDuration } from '../../../shared/animation/resolve';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid min-h-row grid-cols-[minmax(72px,30%)_1fr] items-center gap-2.5">
-      <span className="min-w-0 truncate text-fg-muted">{label}</span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
+import { Group, Row } from './InspectorFields';
 
 export function PathSection({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
-  const [collapsed, setCollapsed] = useState(false);
   const p = layer.path;
   const set = (path: AnimPath | null, progress?: unknown) => trigger('animSetPath', { layer: layer.id, path, ...(progress !== undefined ? { progress } : {}) });
   const addPoint = () => {
@@ -32,7 +22,7 @@ export function PathSection({ doc, layer }: { doc: AnimationDoc; layer: Layer })
     set({ ...p, points: [...p.points, { x: last.x + (last.x - prev.x), y: last.y + (last.y - prev.y) }] });
   };
   return (
-    <ParamGroup id="anim-path" title={t('anim.path.title')} collapsed={collapsed} onToggle={setCollapsed} extra={p ? t('anim.path.points', { count: p.points.length }) : undefined}>
+    <Group id="path" title={t('anim.path.title')} extra={p ? t('anim.path.points', { count: p.points.length }) : undefined}>
       <Row label={t('anim.path.on')}>
         <Switch
           checked={!!p}
@@ -60,6 +50,6 @@ export function PathSection({ doc, layer }: { doc: AnimationDoc; layer: Layer })
           <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.path.hint')}</p>
         </>
       )}
-    </ParamGroup>
+    </Group>
   );
 }

@@ -6,11 +6,11 @@ import { BooleanField, EnumField, ScrubNumberField } from '@allay/ui/editor';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clipDefaults, clipRange } from '../../../shared/animation/clips';
-import { BUILTIN_CLIP_IDS, isBuiltinClip } from '../../../shared/animation/clip-library';
-import { isHumanoid, jointsOf } from '../../../shared/animation/roles';
+import { isBuiltinClip } from '../../../shared/animation/clip-library';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { useModelBones } from '../models/modelBones';
+import { builtinClips } from './ClipLibrary';
 import { Group, Row } from './InspectorFields';
 import { useAnimationUi } from './uiState';
 
@@ -19,8 +19,7 @@ const NEUTRAL = { speed: 1, repeat: 1, mirror: false, hold: 0 };
 export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'player' | 'entity' | 'model' }> }) {
   const { t } = useTranslation();
   const saved = doc.clips ?? [];
-  // 动物只有头能用自带动作，没有头的一个都用不了
-  const builtin = layer.type !== 'entity' || isHumanoid(layer.entity) ? BUILTIN_CLIP_IDS : jointsOf(layer).includes('head') ? (['look'] as const) : [];
+  const builtin = builtinClips(layer);
   const [picked, pick] = useState<string>(builtin[0] ?? '');
   const clip = [...saved.map((c) => c.id), ...builtin].includes(picked) ? picked : builtin[0] ?? saved[0]?.id ?? '';
   const [options, setOptions] = useState({ ...NEUTRAL, ...clipDefaults(clip) });

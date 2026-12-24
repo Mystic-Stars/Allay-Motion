@@ -1,7 +1,7 @@
 import { isGrip, isIk, isRoleProp, isRotation, jointsOf, LIMB_NAMES, rigOf } from '../../../shared/animation/roles';
 import type { Joint } from '../../../shared/animation/creatures';
 import { ParamGroup } from '@allay/ui/editor';
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { ANIM_PROPS, BONE_IK_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, placedLight, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { lookProps } from '../../../shared/animation/scene3d';
@@ -30,9 +30,14 @@ export function propLabel(t: (key: string) => string, layer: Layer, prop: AnimPr
   return t(`anim.propNames.${prop}`);
 }
 
+/** 属性编辑器的搜索词（小写）；空串是没在搜。对不上的行不画，一行都不剩的分组整个收起来 */
+export const InspectorQuery = createContext('');
+
 export function Row({ label, children, testId, lead, bind }: { label: string; children: ReactNode; testId?: string; lead?: ReactNode; bind?: ReactNode }) {
+  const query = useContext(InspectorQuery);
+  if (query && !label.toLowerCase().includes(query)) return null;
   return (
-    <div className="grid min-h-row grid-cols-[minmax(72px,30%)_1fr] items-center gap-2.5" data-testid={testId}>
+    <div className="grid min-h-row grid-cols-[minmax(72px,30%)_1fr] items-center gap-2.5" data-testid={testId} data-row="">
       <div className="flex min-w-0 items-center gap-1 text-fg-muted">
         {lead}
         <span className="truncate">{label}</span>
@@ -45,12 +50,19 @@ export function Row({ label, children, testId, lead, bind }: { label: string; ch
   );
 }
 
-export function Group({ id, title, children, extra }: { id: string; title: string; children: ReactNode; extra?: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+export function Group({ id, title, children, extra, startCollapsed = false }: { id: string; title: string; children: ReactNode; extra?: ReactNode; startCollapsed?: boolean }) {
+  const [collapsed, setCollapsed] = useState(startCollapsed);
+  const query = useContext(InspectorQuery);
+  // 搜到的是组名：整组都列出来
+  const whole = query !== '' && title.toLowerCase().includes(query);
   return (
-    <ParamGroup id={`anim-${id}`} title={title} collapsed={collapsed} onToggle={setCollapsed} extra={extra}>
-      {children}
-    </ParamGroup>
+    <div className={query && !whole ? '[&:not(:has([data-row]))]:hidden' : 'contents'}>
+      <InspectorQuery.Provider value={whole ? '' : query}>
+        <ParamGroup id={`anim-${id}`} title={title} collapsed={collapsed && !query} onToggle={setCollapsed} extra={extra}>
+          {children}
+        </ParamGroup>
+      </InspectorQuery.Provider>
+    </div>
   );
 }
 

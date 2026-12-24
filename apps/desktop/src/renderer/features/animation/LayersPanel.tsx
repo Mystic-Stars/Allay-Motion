@@ -1,15 +1,16 @@
-// “图层”标签页（docs/animation-editor.md 6.2、4.3）：动画里的对象，最上面的画在最前面，子图层缩进排在父级下面。
+// 大纲（docs/animation-editor.md 6.2、4.3、6.24）：动画里的对象，最上面的画在最前面，子图层缩进排在父级下面，能折起来。
+// 最上面一行是整段动画和镜头，点了在下面的属性编辑器里改；标题行能按名字、种类搜索图层。
 // - 点选；Ctrl 点击加选或取消；Shift 点击连选。双击整组合成进入组内。Enter 或 F2 重命名，Enter 确定、Esc 取消。
 // - 每行右边的开关：隐藏（眼睛）、独显（耳机）、锁定（锁）；开着的一直显示，关着的悬停时显示。
 // - 拖动排序：拖到两行之间是挪位置，拖到组那一行的中间是放进组里（成为它的子图层）。锁定的图层不能拖。
 // - 标题行右侧的 + 加图层；底部一行是成组、解组、复制、删除（与快捷键 Ctrl+G、Ctrl+Shift+G、Ctrl+D、Delete 同一组命令）。
 import { Button } from '@allay/ui/components/button';
 import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIcon, DropdownMenuTrigger } from '@allay/ui/components/dropdown-menu';
-import { ScrollArea } from '@allay/ui/components/misc';
-import { ICON } from '@allay/ui/lib/icons';
+import { Input, ScrollArea } from '@allay/ui/components/misc';
+import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { BezierCurve, Bone, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
-import { memo, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { CaretRight, FilmSlate, MagnifyingGlass, VideoCamera, X, BezierCurve, Bone, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
 import { ALIGNMENTS } from '../../../shared/animation/layer-edit';
@@ -25,12 +26,17 @@ import { useAnimationUi } from './uiState';
 import { canParent } from './parenting';
 import { currentAnimation } from './source';
 import { PickWhip } from './PickWhip';
+import { MaximizeButton } from '../../app/Area';
+import { showTab, useAreas } from './areas';
+import { useRowWindow } from './rowWindow';
 
 export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, bone: Bone, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
 export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : LAYER_ICONS[layer.type]);
 
-const ROW_H = 32;
+const ROW_H = 28;
+/** 一行连同行间的缝 */
+const STEP = ROW_H + 2;
 const INDENT = 14;
 
 /** 加图层菜单的分组；灯和三维场景单独一组。新增图层种类要放进其中一组（T-ANIM-95 核对） */
@@ -137,6 +143,11 @@ interface DropTarget {
 
 interface RowProps {
   entry: TreeEntry;
+  /** 有没有子图层；有的话是不是折着 */
+  fold: 'none' | 'open' | 'closed';
+  /** 在第几行、一共几行（只画了看得见的那些时，读屏要靠它） */
+  row: number;
+  total: number;
   /** 没有主选图层时，第一行接 Tab 焦点 */
   first: boolean;
   dragging: boolean;
@@ -144,14 +155,13 @@ interface RowProps {
 }
 
 /** entry 每次都是新建的，看里面的东西变没变；act 一直是同一个对象 */
-const sameRow = (a: RowProps, b: RowProps) => a.entry.layer === b.entry.layer && a.entry.depth === b.entry.depth && a.entry.index === b.entry.index && a.first === b.first && a.dragging === b.dragging && a.act === b.act;
+const sameRow = (a: RowProps, b: RowProps) => a.entry.layer === b.entry.layer && a.entry.depth === b.entry.depth && a.entry.index === b.entry.index && a.fold === b.fold && a.row === b.row && a.total === b.total && a.first === b.first && a.dragging === b.dragging && a.act === b.act;
 
-const Row = memo(function Row({ entry, first, act, dragging }: RowProps) {
+const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }: RowProps) {
   const { t } = useTranslation();
   const { layer, depth } = entry;
   const selected = useAnimationUi((s) => s.layers.includes(layer.id));
   const primary = useAnimationUi((s) => s.layer === layer.id);
-  const nothing = useAnimationUi((s) => !s.layer);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(layer.name);
   const LayerIcon = layerIcon(layer);
@@ -172,7 +182,7 @@ const Row = memo(function Row({ entry, first, act, dragging }: RowProps) {
         layer.hidden && 'opacity-60',
         dragging && 'opacity-40',
       )}
-      style={{ height: ROW_H, paddingLeft: 8 + depth * INDENT }}
+      style={{ height: ROW_H, paddingLeft: 2 + depth * INDENT }}
       onPointerDown={(e) => {
         if (e.button !== 0 || editing) return;
         e.currentTarget.focus({ preventScroll: true });
@@ -181,7 +191,7 @@ const Row = memo(function Row({ entry, first, act, dragging }: RowProps) {
         else useAnimationUi.setState({ layer: layer.id });
         if (mode === 'replace' && !layer.locked) act.startDrag(e, entry);
       }}
-      tabIndex={primary || (nothing && first) ? 0 : -1}
+      tabIndex={primary || first ? 0 : -1}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === 'Enter' || e.key === 'F2') {
@@ -201,8 +211,26 @@ const Row = memo(function Row({ entry, first, act, dragging }: RowProps) {
       aria-selected={selected}
       aria-current={primary || undefined}
       role="option"
+      aria-posinset={row + 1}
+      aria-setsize={total}
       aria-label={layer.tagColor ? `${layer.name} · ${t(`anim.tag.${layer.tagColor}`)}` : layer.name}
     >
+      {fold === 'none' ? (
+        <span className="w-4 shrink-0" />
+      ) : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-expanded={fold === 'open'}
+          aria-label={t(fold === 'open' ? 'anim.layers.fold' : 'anim.layers.unfold', { name: layer.name })}
+          className="-mr-0.5 grid h-6 w-[18px] shrink-0 place-items-center rounded-sm text-fg-subtle hover:text-foreground"
+          data-testid="anim-layer-fold"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => useAnimationUi.getState().toggleFolded(layer.id)}
+        >
+          <CaretRight size={ICON.xs - 1} weight={ICON_WEIGHT.active} className={cn('transition-transform duration-(--dur-2)', fold === 'open' && 'rotate-90')} />
+        </button>
+      )}
       {layer.tagColor && <span className="size-3 shrink-0 rounded-sm" title={t(`anim.tag.${layer.tagColor}`)} style={{ backgroundColor: tagInk[layer.tagColor] }} />}
       <LayerIcon size={ICON.sm} weight={selected ? 'fill' : 'regular'} className="shrink-0" />
       {editing ? (
@@ -284,13 +312,79 @@ function Footer() {
   );
 }
 
+/** 搜索时留下的行：名字或种类对得上的，加上它们的上级（看得出在哪个组里） */
+export function matchLayers(tree: readonly TreeEntry[], match: (layer: Layer) => boolean): TreeEntry[] {
+  const keep = new Set<string>();
+  const byId = new Map(tree.map((e) => [e.layer.id, e.layer]));
+  for (const { layer } of tree) {
+    if (!match(layer)) continue;
+    for (let l: Layer | undefined = layer; l && !keep.has(l.id); l = l.parent ? byId.get(l.parent) : undefined) keep.add(l.id);
+  }
+  return tree.filter((e) => keep.has(e.layer.id));
+}
+
+/** 整段动画、镜头：不是图层，但也是场景里能改的东西 */
+function DocumentRow({ name }: { name: string }) {
+  const { t } = useTranslation();
+  const layer = useAnimationUi((s) => s.layer);
+  const tab = useAreas((s) => s.tab);
+  const open = (to: 'document' | 'camera') => {
+    useAnimationUi.getState().select({ layer: null, key: null });
+    showTab(to);
+  };
+  return (
+    <div className="flex h-8 shrink-0 items-center gap-1 px-1.5">
+      <button type="button" className={cn('flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-left text-sm', !layer ? 'text-foreground' : 'text-fg-muted hover:bg-control hover:text-foreground')} title={t('anim.props.document')} data-testid="outliner-document" onClick={() => open('document')}>
+        <FilmSlate size={ICON.sm} className="shrink-0" />
+        <span className="truncate">{name}</span>
+      </button>
+      <button type="button" aria-pressed={tab === 'camera'} className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-fg-muted hover:bg-control hover:text-foreground" data-testid="outliner-camera" onClick={() => open('camera')}>
+        <VideoCamera size={ICON.sm} className="shrink-0" />
+        {t('anim.props.camera')}
+      </button>
+    </div>
+  );
+}
+
 export function LayersPanel() {
   const { t } = useTranslation();
   const doc = useEditDoc();
   const inside = useAnimationUi((s) => s.inside);
+  const folded = useAnimationUi((s) => s.folded);
+  const primary = useAnimationUi((s) => s.layer);
+  const [query, setQuery] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<{ id: string; target: DropTarget | null } | null>(null);
-  const tree = useMemo(() => (doc ? layerTree(doc, inside) : []), [doc, inside]);
+  const full = useMemo(() => (doc ? layerTree(doc, inside) : []), [doc, inside]);
+  const parents = useMemo(() => new Set(full.map((e) => e.layer.parent)), [full]);
+  const q = query.trim().toLowerCase();
+  const tree = useMemo(() => {
+    if (q) return matchLayers(full, (l) => l.name.toLowerCase().includes(q) || t(isScene(l) ? 'anim.scene3d.name' : `anim.layerTypes.${l.type}`).toLowerCase().includes(q));
+    // 折起来的图层：跳过后面缩进比它深的
+    let hide = Infinity;
+    return full.filter((e) => {
+      if (e.depth > hide) return false;
+      hide = folded[e.layer.id] ? e.depth : Infinity;
+      return true;
+    });
+  }, [full, folded, q, t]);
+  const offsets = useMemo(() => Array.from({ length: tree.length + 1 }, (_, i) => i * STEP), [tree.length]);
+  const rows = useRowWindow(listRef, offsets);
+  // 在画面、时间轴上选中（或外部工具选中）的图层：展开它的上级，滚到看得见
+  const reveal = useRef<(id: string) => void>(() => undefined);
+  useLayoutEffect(() => {
+    reveal.current = (id) => rows.reveal(tree.findIndex((e) => e.layer.id === id));
+  });
+  useEffect(() => {
+    if (!primary) return;
+    const cur = currentAnimation()?.doc;
+    const ui = useAnimationUi.getState();
+    const up: string[] = [];
+    for (let p = cur?.layers.find((l) => l.id === primary)?.parent; p && up.length < 32; p = cur?.layers.find((l) => l.id === p)?.parent) if (ui.folded[p]) up.push(p);
+    if (up.length > 0) useAnimationUi.setState({ folded: { ...ui.folded, ...Object.fromEntries(up.map((id) => [id, false])) } });
+    const frame = requestAnimationFrame(() => reveal.current(primary));
+    return () => cancelAnimationFrame(frame);
+  }, [primary]);
   const actions = useRef<RowProps['act']>(null);
   const [act] = useState<RowProps['act']>(() => ({ order: () => actions.current?.order() ?? [], startDrag: (...a) => actions.current?.startDrag(...a) }));
   useLayoutEffect(() => {
@@ -301,18 +395,15 @@ export function LayersPanel() {
   /** 指针在列表里的位置 → 落点。显示顺序第 r 行之上是 doc.layers 里它后面一位（画在它前面），之下是它这一位 */
   const targetAt = (clientY: number, dragged: string): DropTarget | null => {
     const ul = listRef.current;
-    if (!ul) return null;
-    const rows = [...ul.querySelectorAll<HTMLElement>('[data-testid="anim-layer"]')];
-    for (let r = 0; r < rows.length; r++) {
-      const rect = rows[r]!.getBoundingClientRect();
-      if (clientY > rect.bottom) continue;
-      const entry = tree[r]!;
-      if (entry.layer.id === dragged) return null;
-      const y = (clientY - rect.top) / rect.height;
-      if ((entry.layer.type === 'group' || entry.layer.type === 'null') && y > 0.3 && y < 0.7) return { index: entry.index, into: entry.layer.id, row: r, edge: 'into' };
-      return y < 0.5 ? { index: entry.index + 1, into: null, row: r, edge: 'above' } : { index: entry.index, into: null, row: r, edge: 'below' };
-    }
-    return rows.length > 0 ? { index: 0, into: null, row: rows.length - 1, edge: 'below' } : null;
+    if (!ul || tree.length === 0) return null;
+    const at = clientY - ul.getBoundingClientRect().top;
+    if (at > tree.length * STEP) return { index: 0, into: null, row: tree.length - 1, edge: 'below' };
+    const r = Math.min(tree.length - 1, Math.max(0, Math.floor((at + STEP - ROW_H) / STEP)));
+    const entry = tree[r]!;
+    if (entry.layer.id === dragged) return null;
+    const y = (at - r * STEP) / ROW_H;
+    if ((entry.layer.type === 'group' || entry.layer.type === 'null') && y > 0.3 && y < 0.7) return { index: entry.index, into: entry.layer.id, row: r, edge: 'into' };
+    return y < 0.5 ? { index: entry.index + 1, into: null, row: r, edge: 'above' } : { index: entry.index, into: null, row: r, edge: 'below' };
   };
 
   function startDrag(e: ReactPointerEvent, entry: TreeEntry) {
@@ -342,11 +433,32 @@ export function LayersPanel() {
   }
 
   const indicator = drag?.target;
+  const focusable = rows.start + Math.max(0, tree.slice(rows.start, rows.end).findIndex((e) => e.layer.id === primary));
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <section aria-label={t('anim.layers.title')} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl bg-surface-1" data-testid="panel-outliner">
+      <div className="flex h-panel-head shrink-0 items-center gap-1 pr-2 pl-3.5">
+        <h2 className="mr-1.5 shrink-0 text-base font-semibold">{t('anim.layers.title')}</h2>
+        <label className="relative min-w-0 flex-1">
+          <MagnifyingGlass size={ICON.xs} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
+          <Input value={query} className="pl-6 text-sm" aria-label={t('anim.layers.search')} placeholder={t('anim.layers.search')} data-testid="outliner-search" onChange={(e) => setQuery(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !query) return;
+              e.stopPropagation();
+              setQuery('');
+            }} />
+          {query && (
+            <button type="button" className="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded-sm text-fg-subtle hover:text-foreground" aria-label={t('anim.areas.clearSearch')} data-testid="outliner-search-clear" onClick={() => setQuery('')}>
+              <X size={ICON.xs} />
+            </button>
+          )}
+        </label>
+        <LayersActions />
+        <MaximizeButton area="outliner" />
+      </div>
+      {!inside && <DocumentRow name={doc.name} />}
       <ScrollArea className="min-h-0 flex-1" data-testid="anim-layers">
         {tree.length === 0 ? (
-          <p className="px-3.5 py-2 text-xs leading-snug text-fg-subtle">{t('anim.layers.empty')}</p>
+          <p className="px-3.5 py-2 text-xs leading-snug text-fg-subtle">{t(q ? 'anim.layers.noMatch' : 'anim.layers.empty')}</p>
         ) : (
           <TimelineContextMenu resolve={(e) => {
             const layer = (e.target as Element).closest<HTMLElement>('[data-testid="anim-layer"]')?.dataset.layer;
@@ -354,9 +466,12 @@ export function LayersPanel() {
             return layer ? { kind: 'layer', layer } : { kind: 'stage' };
           }}>
             <ul data-anim-layers="" ref={listRef} className="relative flex flex-col gap-0.5 px-1.5 pb-2" role="listbox" aria-multiselectable aria-label={t('anim.layers.title')}>
-              {tree.map((entry, i) => (
-                <Row key={entry.layer.id} entry={entry} first={i === 0} act={act} dragging={drag?.id === entry.layer.id} />
+              {rows.before > 0 && <li role="presentation" aria-hidden="true" style={{ height: rows.before - 2 }} />}
+              {tree.slice(rows.start, rows.end).map((entry, i) => (
+                <Row key={entry.layer.id} entry={entry} row={rows.start + i} total={tree.length} fold={!parents.has(entry.layer.id) ? 'none' : folded[entry.layer.id] && !q ? 'closed' : 'open'}
+                  first={rows.start + i === focusable} act={act} dragging={drag?.id === entry.layer.id} />
               ))}
+              {rows.after > 0 && <li role="presentation" aria-hidden="true" style={{ height: rows.after - 2 }} />}
               {indicator && (
                 <span
                   aria-hidden="true"
@@ -364,8 +479,8 @@ export function LayersPanel() {
                   className={cn('pointer-events-none absolute right-1.5 left-1.5 rounded-md', indicator.edge === 'into' ? 'bg-primary-soft' : 'h-0.5 bg-primary')}
                   style={
                     indicator.edge === 'into'
-                      ? { top: indicator.row * (ROW_H + 2), height: ROW_H }
-                      : { top: (indicator.edge === 'above' ? indicator.row : indicator.row + 1) * (ROW_H + 2) - 1 }
+                      ? { top: indicator.row * STEP, height: ROW_H }
+                      : { top: (indicator.edge === 'above' ? indicator.row : indicator.row + 1) * STEP - 1 }
                   }
                 />
               )}
@@ -374,6 +489,6 @@ export function LayersPanel() {
         )}
       </ScrollArea>
       <Footer />
-    </div>
+    </section>
   );
 }

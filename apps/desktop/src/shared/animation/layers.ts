@@ -17,9 +17,12 @@ export interface TreeEntry {
  */
 export function layerTree(doc: Pick<AnimationDoc, 'layers'>, inside: string | null = null): TreeEntry[] {
   const children = new Map<string | undefined, number[]>();
+  const ids = new Set(doc.layers.map((l) => l.id));
   doc.layers.forEach((l, i) => {
-    const p = l.parent !== undefined && doc.layers.some((x) => x.id === l.parent) ? l.parent : undefined;
-    children.set(p, [...(children.get(p) ?? []), i]);
+    const p = l.parent !== undefined && ids.has(l.parent) ? l.parent : undefined;
+    const list = children.get(p);
+    if (list) list.push(i);
+    else children.set(p, [i]);
   });
   const out: TreeEntry[] = [];
   const walk = (parent: string | undefined, depth: number) => {
