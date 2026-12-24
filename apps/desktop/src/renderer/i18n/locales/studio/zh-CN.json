@@ -433,6 +433,7 @@
       "stepBack": "上一帧（←，Shift 十帧）",
       "stepForward": "下一帧（→，Shift 十帧）",
       "setLoop": "设置关键帧循环",
+      "smoothTracks": "平滑整条轨道",
       "setKeysEase": "设置关键帧的缓动",
       "enterComposition": "进入子合成",
       "exitComposition": "返回上一级合成",
@@ -1862,6 +1863,11 @@
       "more": "缓动",
       "common": "常用",
       "openGraph": "在曲线视图里细调",
+      "smoothTracks": {
+        "stop": "整条平滑，首尾停稳",
+        "keep": "整条平滑，首尾不减速"
+      },
+      "nothingToSmooth": "这里没有可以平滑的匀速段。",
       "shapes": {
         "In": "缓入",
         "Out": "缓出",
