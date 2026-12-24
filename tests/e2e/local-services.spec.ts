@@ -272,6 +272,37 @@ test('T-MCP 连接、授权、新建、加方块物品文字和镜头、取帧�
     })), lit);
     expect(peak[0]).toEqual({ bright: 0, alpha: 255 });
     expect(peak[1]!.bright).toBeGreaterThan(60);
+
+    // 换角度看这个场景：前后叠在一起的两块，正面是一块，右边和上面看得出是分开的；工程不变
+    ({ revision } = await write('edit_layers', { revision, operations: [
+      { op: 'add', layer: { id: 'far', type: 'block', block: 'minecraft:stone', size: 300, parent: 'scene', props: { x: -400, z: -1500 } } },
+    ] }));
+    const before = await call('get_animation');
+    const columns = async (view: object) => (await page.evaluate(async (list) => Promise.all(list.map(async ({ data, mimeType }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: mimeType }));
+      const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+      g.drawImage(bitmap, 0, 0);
+      const { width, height } = bitmap;
+      const px = g.getImageData(0, 0, width, height).data;
+      const on = (x: number, y: number) => px[(y * width + x) * 4 + 3]! > 128;
+      const runs = (n: number, m: number, at: (i: number, j: number) => boolean) => {
+        let count = 0;
+        for (let i = 0, was = false; i < n; i++) {
+          const now = Array.from({ length: m }, (_, j) => at(i, j)).some(Boolean);
+          if (now && !was) count++;
+          was = now;
+        }
+        return count;
+      };
+      const edge = Array.from({ length: width }, (_, x) => on(x, 0) || on(x, height - 1)).some(Boolean) || Array.from({ length: height }, (_, y) => on(0, y) || on(width - 1, y)).some(Boolean);
+      return { across: runs(width, height, on), down: runs(height, width, (y, x) => on(x, y)), edge };
+    })), await frames({ times: [1], maxEdge: 320, view })))[0];
+    expect(await columns({ from: 'front' })).toEqual({ across: 1, down: 1, edge: false });
+    expect(await columns({ from: 'right' })).toEqual({ across: 2, down: 1, edge: false });
+    expect(await columns({ from: 'top' })).toEqual({ across: 1, down: 2, edge: false });
+    expect(await columns({ from: 'left', target: 'far', zoom: 0.5 })).toMatchObject({ down: 1 });
+    expect(await call('render_frames', { times: [0], view: { from: 'top', target: 'title' } })).toBe('invalid');
+    expect(await call('get_animation')).toEqual(before);
     expect(await call('create_animation', { duration: 1 })).toBe('unsaved');
     expect(await call('save_animation')).toEqual({ saved: true, unsaved: false });
     expect(existsSync(join(dir, 'mcp.allay'))).toBe(true);

@@ -1,10 +1,14 @@
 // 本地连接的取帧：和预览、导出同一份引擎代码，在独立的杂务 Worker 里按工程现在的样子画，画完就销毁。
 import type { FrameQuality } from '@allay/template-sdk';
+import { resolveShared } from '../../shared/animation/resolve';
+import { DOC_PARAM } from '../../shared/animation/schema';
+import { viewedFrom, viewScene, type SceneView } from '../../shared/animation/view-from';
 import { MAX_FRAME_EDGE, MAX_IMAGE_BYTES } from '../../shared/local-animation';
 import { EngineHost } from '../engine-host/EngineHost';
 import { createResolver } from '../engine-host/resource-client';
 import { loadShader } from '../engine-host/shaders';
 import { openStill, STILL_FAST } from '../engine-host/still';
+import { easeEval } from '../features/animation/easeEval';
 import { QUALITY_SUBFRAMES, renderMode } from '../features/export/exportRunner';
 import type { useProjectStore } from '../stores/projectStore';
 import type { TemplateSource } from '../templates/catalog';
@@ -15,6 +19,8 @@ export interface FrameOptions {
   maxEdge?: number | undefined;
   background?: string | undefined;
   motionBlur?: boolean | undefined;
+  /** 换一个角度看三维场景 */
+  view?: SceneView | undefined;
 }
 interface Frame { t: number; mimeType: 'image/png' | 'image/webp'; data: string }
 
@@ -49,10 +55,18 @@ export async function renderFrames(project: Project, locale: string, opts: Frame
   // 停掉之后，正在等的调用以“引擎已停止”失败
   const timer = setTimeout(() => host.dispose(), RENDER_TIMEOUT_MS);
   try {
-    const session = await openStill(host, {
-      source: template, params, ...output, maxEdge: Math.min(MAX_FRAME_EDGE, opts.maxEdge ?? 640), locale,
+    const open = (values: typeof params) => openStill(host, {
+      source: template, params: values, ...output, maxEdge: Math.min(MAX_FRAME_EDGE, opts.maxEdge ?? 640), locale,
       ...(shader && { shader }), ...(opts.background && { opaque: { key: opts.background } }),
     });
+    let session = await open(params);
+    const doc = template.animation?.doc;
+    const scene = opts.view && doc ? viewScene(doc, opts.view.target) : null;
+    if (opts.view && doc && scene) {
+      // 先按原样装一次，量出结构和文字有多大，再换成对准它们的临时文档。只换这个 Worker 里的参数，工程不动
+      const seen = viewedFrom(doc, resolveShared(doc), scene, opts.view, opts.times, output, easeEval, await host.contentBounds());
+      session = await open({ ...params, [DOC_PARAM]: JSON.stringify(seen) });
+    }
     const frames: Frame[] = [];
     for (const t of opts.times) {
       if (!alive()) return null;
