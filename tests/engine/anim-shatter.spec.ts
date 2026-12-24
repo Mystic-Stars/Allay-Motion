@@ -78,3 +78,20 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里', 
     expect(moment!.differing / moment!.nonEmpty, '碎开那一刻').toBeLessThan(0.02);
   });
 }
+
+test('T-ANIM-108 反光面里有碎块和特效的倒影', async () => {
+  test.skip(!rt.stable, rt.summary);
+  const water = { ...scene, look: { sky: {}, reflect: { kind: 'water', height: -200, ripple: 0 } } };
+  // 画面最下面一截只有水面：东西都在它上方，这里变了就是倒影
+  const points = Array.from({ length: 200 }, (_, i): [number, number] => [220 + (i % 20) * 10, 262 + Math.floor(i / 20) * 9]);
+  const shown = async (layers: object[]) => {
+    const r = await call('compFrames', await call('animCode', [water, ...lights, ...layers], extra), '', OUT, N1, [9], points);
+    expect(r.phase, r.message).toBe('ok');
+    return r.frames[0]!.pixels.map(String);
+  };
+  const empty = await shown([]);
+  const reflected = async (layer: object) => (await shown([{ name: 'x', ...inScene, ...layer }])).filter((p, i) => p !== empty[i]).length;
+  expect(await reflected({ id: 'cube', type: 'block', block: 'test:brick', size: 220, shatter: { at: 0.2, gravity: 0, lift: 0 }, props: {} }), '碎块').toBeGreaterThan(20);
+  expect(await reflected({ id: 'smoke', type: 'fx', kind: 'smoke', speed: 0, gravity: 0, radius: 60, size: 120, prewarm: true, props: {} }), '烟').toBeGreaterThan(20);
+  expect(await reflected({ id: 'beam', type: 'fx', kind: 'beam', size: 80, reach: 200, props: { x: -100, rotZ: -90 } }), '光束').toBeGreaterThan(10);
+});
