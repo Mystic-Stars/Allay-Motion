@@ -306,6 +306,8 @@ export interface PlayerOptions {
   items?: HeldItems;
   /** 给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样 */
   bend?: boolean;
+  /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */
+  textures?: TextureSwaps;
 }
 
 /**
@@ -357,6 +359,8 @@ export interface EntityOptions {
    * pattern 是图案名（'stripe_bottom'、'creeper'…，贴图在 entity/banner/ 或 entity/shield/ 下），color 是 16 种染料的名字（'red'、'light_blue'…）
    */
   patterns?: readonly { pattern: string; color: string }[];
+  /** 换掉本体、各层、盔甲、手里和头上物品的几张贴图；物品自己写了 textures 时以它的为准 */
+  textures?: TextureSwaps;
   /** 玩家头（minecraft:player_head）的皮肤，取值和 player() 的一样；不写是默认的粗手臂皮肤。别的实体不认这一项 */
   skin?: PlayerSkin;
   /**
@@ -464,6 +468,8 @@ export interface StructureOptions {
    * 只加在会发光的方块上，按等级 ÷ 15 折算；不开时加在整个结构上
    */
   luminance?: boolean;
+  /** 换掉其中几张贴图：用到它们的方块都跟着变 */
+  textures?: TextureSwaps;
 }
 
 /** 结构（导入的 .litematic、.schem、.nbt 或原版结构；docs/structures.md 6.2） */
@@ -671,7 +677,7 @@ export interface SpriteObject {
 
 /** 离屏合成的上限（docs/02-engine.md 2.12） */
 export interface CompositionLimits {
-  /** 一个模板实例同时存在的合成数 */
+  /** 一个模板实例里的合成总数。没画到的合成不占缓冲，限制同一刻画多少的是 maxPixels */
   readonly maxCount: number;
   /**
    * 嵌套层数：显示在 ctx.scene 里的合成是第 1 层，它的 scene 里的合成是第 2 层，依此类推；
@@ -686,7 +692,7 @@ export interface CompositionLimits {
    * 同一个子帧里画到的合成，缓冲像素（含 2 × 2 超采样）之和的上限。一个合成在导出时约占
    * round(width × pixelScale × 2) × round(height × pixelScale × 2) 个像素（每像素 12 字节：RGBA16F 加深度），
    * 所以能同时画几个舞台大小的合成取决于输出分辨率（1080p 约 11 个，4K 2 个）。超出时不降低分辨率，
-   * 那一帧是 update 诊断 composition-memory；setup 后估算全部合成都画时超出的，装载结果里有一条警告
+   * 那一帧是 update 诊断 composition-memory；总面积不到 8 个舞台、但全部同时画会超出的，装载结果里有一条警告
    */
   readonly maxPixels: number;
 }

@@ -13,7 +13,7 @@ function shiftLayer(layer: Layer, by: number): void {
   if (layer.to !== undefined) layer.to += by;
   for (const track of Object.values(layer.props)) if (isKeyed(track)) for (const k of track.keys) k.t += by;
   // 重映射键的 t 在组所在的时间轴上，跟组自己的关键帧一起平移；v 是组内时刻，不动
-  if (layer.type === 'group' && layer.remap) for (const k of layer.remap.keys) k.t += by;
+  if (layer.type === 'group') for (const track of [layer.remap, layer.camera?.motion]) for (const k of track?.keys ?? []) k.t += by;
 }
 
 const views = new WeakMap<AnimationDoc, Map<string | null, AnimationDoc>>();
@@ -74,10 +74,11 @@ export function toLocalTime(edited: AnimationDoc, previous: AnimationDoc, inside
     const stored = seen && before.get(l.id);
     if (l.from !== undefined) l.from = restore(shift, l.from, seen?.from, stored ? stored.from : undefined);
     if (l.to !== undefined) l.to = restore(shift, l.to, seen?.to, stored ? stored.to : undefined);
-    if (l.type === 'group' && l.remap) {
-      const seenKeys = seen?.type === 'group' ? (seen.remap?.keys ?? []) : [];
-      const storedKeys = stored && stored.type === 'group' ? (stored.remap?.keys ?? []) : [];
-      for (const k of l.remap.keys) {
+    const tracks = (x: Layer | undefined) => (x?.type === 'group' ? [x.remap?.keys ?? [], x.camera?.motion?.keys ?? []] : [[], []]);
+    for (const [n, keys] of tracks(l).entries()) {
+      const seenKeys = tracks(seen)[n]!;
+      const storedKeys = tracks(stored)[n]!;
+      for (const k of keys) {
         const i = seenKeys.findIndex((x) => x.t === k.t);
         k.t = restore(shift, k.t, seenKeys[i]?.t, storedKeys[i]?.t);
       }
