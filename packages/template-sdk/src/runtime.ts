@@ -754,6 +754,16 @@ export interface CompositionLighting {
   directional?: readonly { direction: readonly [number, number, number]; color?: number; intensity?: number; castShadow?: boolean; shadowDistance?: number }[];
   /** 点光源，最多 16 个：在 position 处最亮，到 range 外为 0（(1 − (d / range)²)²）。castShadow 投影子，同一刻最多 4 个：再多时取离镜头最近的 4 个 */
   point?: readonly { position: readonly [number, number, number]; range: number; color?: number; intensity?: number; castShadow?: boolean }[];
+  /**
+   * 聚光灯：从 position 朝 direction 照出一个锥，和点光源合计最多 16 个，衰减、影子的规则也相同。angle 是整个张角（度，1–170，缺省 45），
+   * softness 是边缘多软（0–1，缺省 0.3：从锥边往里三成的地方渐变）
+   */
+  spot?: readonly { position: readonly [number, number, number]; direction: readonly [number, number, number]; range: number; angle?: number; softness?: number; color?: number; intensity?: number; castShadow?: boolean }[];
+  /**
+   * 面光：中心在 position、朝 direction 一面发光的矩形，最多 4 个。right 是宽的方向，width、height 是舞台单位。贴着发光面最亮（intensity），
+   * 越远按看上去的大小减弱，没有范围；面越大光越柔。castShadow 投软影，同一刻最多 2 个（取离镜头最近的）。发光面自己不画出来
+   */
+  area?: readonly { position: readonly [number, number, number]; direction: readonly [number, number, number]; right: readonly [number, number, number]; width: number; height: number; color?: number; intensity?: number; castShadow?: boolean }[];
 }
 
 /**
@@ -810,6 +820,12 @@ export interface CompositionLook {
   occlusion?: { strength: number; radius?: number };
   /** 边缘亮边：朝太阳的棱角和轮廓被照亮一条。strength 0–8，width 是宽度（设计单位，缺省 3）。要有平行光 */
   edge?: { strength: number; width?: number };
+  /**
+   * 倒影，画在水平面 height 上，镜头要在它上面。'ground' 让这个高度上已有的地面反光；'water' 在这个高度铺一片望不到边的水，露出水面的东西照常看得见。
+   * amount 0–2，缺省 1（地面反光一半，水按看的角度）；roughness 0–1 越大越糊（缺省地面 0.15、水 0）；ripple 是波纹的强弱 0–1（缺省地面 0、水 0.3），
+   * rippleSize 是波纹的大小（缺省 200），rippleSpeed 是快慢（缺省 1），随 time 流动；color 是水的颜色，clarity 是看得见多深（缺省 300）
+   */
+  reflection?: { kind: 'ground' | 'water'; amount?: number; height?: number; roughness?: number; ripple?: number; rippleSize?: number; rippleSpeed?: number; color?: number; clarity?: number };
   /** 盔甲、金属和附魔物品的高光和天空倒影 0–4，缺省 0 */
   shine?: number;
   /** 曝光（档，±8）、色温（−1 冷 – 1 暖）、暗角（0–1），缺省 0 */

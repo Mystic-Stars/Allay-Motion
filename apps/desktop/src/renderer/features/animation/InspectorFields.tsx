@@ -1,7 +1,7 @@
 import { isGrip, isHumanoid, isIk, isRoleProp, isRotation, LIMB_NAMES } from '../../../shared/animation/roles';
 import { ParamGroup } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
-import { ANIM_PROPS, BONE_IK_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { ANIM_PROPS, BONE_IK_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, placedLight, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { lookProps } from '../../../shared/animation/scene3d';
 
@@ -70,8 +70,9 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   if (layer.type === 'adjust') return ['opacity', ...EFFECT_PROPS];
   if (layer.type === 'bone') return layer.ik ? [...BONE_PROPS, ...BONE_IK_PROPS] : [...BONE_PROPS];
   if (layer.type === 'light') {
-    const place: AnimProp[] = layer.kind === 'point' ? ['x', 'y', 'z'] : layer.kind === 'directional' ? ['rotX', 'rotY', 'rotZ'] : [];
-    return [...place, ...(layer.path && layer.kind === 'point' ? ['progress' as const] : []), 'intensity', ...(layer.colorTo ? ['colorMix' as const] : [])];
+    const placed = placedLight(layer.kind);
+    const place: AnimProp[] = [...(placed ? (['x', 'y', 'z'] as const) : []), ...(layer.kind !== 'ambient' && layer.kind !== 'point' ? (['rotX', 'rotY', 'rotZ'] as const) : [])];
+    return [...place, ...(layer.path && placed ? ['progress' as const] : []), 'intensity', ...(layer.colorTo ? ['colorMix' as const] : [])];
   }
   const effect = new Set<AnimProp>(EFFECT_PROPS);
   const light = new Set<AnimProp>([...LIGHT_PROPS, ...LOOK_PROPS]);

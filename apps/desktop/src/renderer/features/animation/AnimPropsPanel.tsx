@@ -117,6 +117,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   ao: { step: 0.01, min: 0, max: 4 },
   edge: { step: 0.01, min: 0, max: 8 },
   shine: { step: 0.01, min: 0, max: 4 },
+  reflect: { step: 0.01, min: 0, max: 2 },
   exposure: { step: 0.05, min: -8, max: 8 },
   warmth: { step: 0.01, min: -1, max: 1 },
   vignette: { step: 0.01, min: 0, max: 1 },
@@ -1022,7 +1023,7 @@ export function AnimPropsPanel() {
               </Group>
               <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
               {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
-              <RepeatSection layer={layer} />
+              <RepeatSection doc={doc} layer={layer} />
               {layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone' && <PathSection doc={doc} layer={layer} />}
             </div>
           </>

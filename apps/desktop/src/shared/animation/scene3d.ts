@@ -157,7 +157,7 @@ const PRESETS: Record<ScenePreset, Preset> = {
 export function applyScenePreset(doc: AnimationDoc, scene: string, preset: ScenePreset, names: Record<PresetLight, string>, look = true): AnimationDoc | null {
   if (!isScene(doc.layers.find((l) => l.id === scene))) return null;
   let next = structuredClone(doc);
-  for (const l of doc.layers) if (l.type === 'light' && l.kind !== 'point' && sceneOf(doc, l.id) === scene) next = removeLayer(next, l.id) ?? next;
+  for (const l of doc.layers) if (l.type === 'light' && (l.kind === 'ambient' || l.kind === 'directional') && sceneOf(doc, l.id) === scene) next = removeLayer(next, l.id) ?? next;
   if (next.layers.length + PRESET_LIGHTS.length > MAX_LAYERS) return null;
   const p = PRESETS[preset];
   for (const role of PRESET_LIGHTS) {
@@ -198,6 +198,7 @@ export function lookProps(look: SceneLook | undefined): AnimProp[] {
     ...(look.ao ? (['ao'] as const) : []),
     ...(look.edge ? (['edge'] as const) : []),
     ...(look.shine ? (['shine'] as const) : []),
+    ...(look.reflect ? (['reflect'] as const) : []),
     'exposure', 'warmth', 'vignette',
   ];
 }
