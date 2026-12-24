@@ -843,12 +843,15 @@ export class Compositor {
     try {
       for (let i = 0; !shaded && i < (passes?.length ?? 1); i++) {
         if (passes) this.rig!.setFade(passes[i]!);
+        const look = n.look?.on ? n.look : null;
+        const mirrored = !!look?.reflect && this.lookRig().drawMirror(rt, n.camera, look, (camera) => renderer.render(n.scene, camera));
         renderer.setRenderTarget(rt);
         renderer.setClearColor(0x000000, 0);
         renderer.clear(true, true, false);
         renderer.render(n.scene, n.camera);
         if (picture) this.place(n, rt, picture);
-        if (n.look?.on) this.lookRig().render(rt, rt.depthTexture!, n.camera, n.look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
+        if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, picture !== null);
+        if (look) this.lookRig().render(rt, rt.depthTexture!, n.camera, look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
       }
       if (sum) this.addTo(rt, sum, 1, false);
