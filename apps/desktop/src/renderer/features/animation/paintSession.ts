@@ -1,7 +1,7 @@
 // 就地画玩家的皮肤、物品和方块的纹理，改模型的形状（docs/model-editor.md 1）：一次编辑的状态。画的过程不碰动画文档，像素直接交给预览引擎；
 // 完成时存成新的皮肤、纹理或模型，动画里只换引用，是一步撤销。编辑中有自己的撤销，一笔一步。
 import { parseBbmodel, type ModelData } from '@allay/assets';
-import type { SkinValue } from '@allay/template-sdk';
+import type { PaintAt, SkinValue } from '@allay/template-sdk';
 import i18next from 'i18next';
 import { create } from 'zustand';
 import { addBox, boxModelData, boxPaintSheet, editBox, MODEL_TEXTURE_PREFIX, outlined, pngUrl, readBoxes, removeBox, starterSheet, writeBoxes, type Box, type BoxSheet, type Face } from '../../../shared/animation/box-model';
@@ -133,11 +133,15 @@ function show(): void {
 
 const sameSkin = (a: SkinValue, b: SkinValue) => a.source === b.source && a.model === b.model && (a.source !== 'user' || (b.source === 'user' && a.id === b.id));
 const heldIds = (l: ResolvedLayer) => (l.type === 'player' || l.type === 'entity' ? [l.items?.mainHand, l.items?.offHand].flatMap((i) => (i ? [typeof i === 'string' ? i : i.id] : [])) : []);
-/** 图层上能改纹理的是什么：方块、物品，或角色手里的东西；没有时为 null */
+/** 图层上能改纹理的是什么：方块、物品、建筑、生物，或玩家的盔甲和手里的东西；没有时为 null */
 export function texturedContent(l: ResolvedLayer): string | null {
   if (l.type === 'block') return `block ${l.repeat?.blocks?.map((b) => b.id).join(' ') ?? l.block}`;
   if (l.type === 'item') return `item ${l.item}`;
-  const held = heldIds(l);
+  if (l.type === 'structure') return l.structure ? `structure ${l.structure}` : null;
+  // 同一种生物算同样的，不管手里拿着什么：没用到的贴图写进去也不影响画面
+  if (l.type === 'entity') return `entity ${l.entity} ${l.variant ?? ''} ${l.baby}`;
+  const worn = l.type === 'player' ? Object.values(l.armor ?? {}).flatMap((p) => (p ? [typeof p === 'string' ? p : 'item' in p ? JSON.stringify(p.item) : p.material] : [])) : [];
+  const held = [...heldIds(l), ...worn];
   return held.length > 0 ? `held ${held.join(' ')}` : null;
 }
 const sameTextures = (a: ResolvedLayer, b: ResolvedLayer) => {
@@ -146,9 +150,9 @@ const sameTextures = (a: ResolvedLayer, b: ResolvedLayer) => {
 };
 
 /** 图层刚加上时预览还在装载：等它画出来 */
-async function sourceOf(layer: string, wait: boolean): Promise<Awaited<ReturnType<typeof previewEngine.paintSource>>> {
+async function sourceOf(layer: string, wait: boolean, at?: PaintAt): Promise<Awaited<ReturnType<typeof previewEngine.paintSource>>> {
   for (let left = wait ? 100 : 1; left > 0; left--) {
-    const found = await previewEngine.paintSource(layer).catch(() => []);
+    const found = await previewEngine.paintSource(layer, at).catch(() => []);
     if (found.length > 0 || left === 1) return found;
     await new Promise((done) => setTimeout(done, 100));
   }
@@ -157,9 +161,10 @@ async function sourceOf(layer: string, wait: boolean): Promise<Awaited<ReturnTyp
 
 /**
  * 开始画：skin 是玩家的皮肤，textures 是方块、物品或手里东西的纹理，model 是模型图层的形状和贴图。
+ * point 是画面上右键的位置（左上角 0、右下角 1）：建筑只画那里的那种方块，不写时是用到的全部（最多 64 张）。
  * 图层不对、锁着、预览还没好时返回 false。created 是刚为它加了图层的工程（新建模型）
  */
-export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'model', created: TemplateSource | null = null): Promise<boolean> {
+export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'model', created: TemplateSource | null = null, point?: [number, number]): Promise<boolean> {
   const open = get();
   if (open?.saving) return false;
   if (open?.layer === layer && kind === (open.skin ? 'skin' : open.model ? 'model' : 'textures')) return true;
@@ -174,7 +179,7 @@ export async function startPaint(layer: string, kind: 'skin' | 'textures' | 'mod
   if (!skin && modelId === null && (kind !== 'textures' || texturedContent(target) === null)) return false;
   useTransportStore.getState().setPlaying(false);
   const project = cur.source.ref.id;
-  const [all, file] = await Promise.all([sourceOf(layer, created !== null), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
+  const [all, file] = await Promise.all([sourceOf(layer, created !== null, point && { t: useTransportStore.getState().time, point }), modelId === null ? null : (window.allay.models?.read(modelId).catch(() => null) ?? null)]);
   if (useProjectStore.getState().template?.ref.id !== project) return false;
   const source = all.filter((i) => (i.id === 'skin') === (skin !== null));
   if (source.length === 0 || (modelId !== null && !file)) {

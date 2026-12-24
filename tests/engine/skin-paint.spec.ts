@@ -58,6 +58,8 @@ const grid = (x0: number, x1: number): [number, number][] => {
 
 const block = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'block', block: 'test:brick', size: 260, props, ...more });
 const item = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'item', item: 'minecraft:diamond', size: 420, props, ...more });
+const entity = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'entity', entity: 'minecraft:pig', action: 'still', size: 300, props, ...more });
+const structure = (id: string, props: object, more: object = {}) => ({ id, name: id, type: 'structure', structure: 'minecraft:test/row', size: 150, props, ...more });
 const armed = { items: { mainHand: 'minecraft:diamond' } };
 
 const cases: [string, object[], Record<string, unknown>, number, number?][] = [
@@ -71,6 +73,11 @@ const cases: [string, object[], Record<string, unknown>, number, number?][] = [
   ['T-MDL-30 物品，三维场景', [scene, sky, item('a', { x: -300, rotY: 30 }, { parent: 's' }), item('b', { x: 500 }, { parent: 's' })], lens, 0],
   ['T-MDL-42 模型，摆着动作、转着看', [model('a', { x: -300 }, { animation: 'walk' }), model('b', { x: 500 })], {}, 40, 15],
   ['T-MDL-30 手里的物品', [player('a', { x: -300, rotY: 50 }, armed), player('b', { x: 500 }, armed)], {}, 0],
+  ['T-MDL-70 玩家的盔甲', [player('a', { x: -300, rotY: 30 }, { armor: { head: 'iron', chest: 'diamond', legs: 'iron', feet: 'iron' } }), player('b', { x: 500 })], {}, 0],
+  ['T-MDL-70 生物，带鞍，转着看', [entity('a', { x: -300 }, { controls: { saddle: true } }), entity('b', { x: 500 })], {}, 40, 10],
+  ['T-MDL-70 穿着盔甲、拿着东西的怪，三维场景', [scene, sky, entity('a', { x: -300 }, { entity: 'minecraft:zombie', size: 420, parent: 's', armor: { chest: 'iron' }, ...armed }), entity('b', { x: 500 }, { entity: 'minecraft:zombie', size: 420, parent: 's' })], lens, 0],
+  ['T-MDL-71 建筑，转着看', [structure('a', { x: -300, y: -80 }), structure('b', { x: 500, y: -80 })], {}, 20, 20],
+  ['T-MDL-71 贴图很多、拼成图集的建筑，三维场景', [scene, sky, structure('a', { x: -300, y: -300, rotY: 15 }, { structure: 'minecraft:test/many', size: 75, parent: 's' }), structure('b', { x: 500, y: -80 }, { parent: 's' })], lens, 0],
 ];
 
 for (const [name, layers, extra, yaw, pitch = 0] of cases)
@@ -101,6 +108,37 @@ test('T-MDL-31 图层换了纹理：只有它变，手里的物品也能换；�
   expect((await compare(same, [block('a', { x: -300 }, gem), item('c', { x: 300 }, swapped)])).maxDiff).toBe(0);
   await page.evaluate((id) => window.harness.setFakeMissingTextures([id]), TEX);
   expect((await compare(same, [block('a', { x: -300 }, swapped), item('c', { x: 300 }, gem)])).maxDiff).toBe(0);
+});
+
+test('T-MDL-70 T-MDL-71 生物、盔甲、建筑换了纹理：画面变；用不到的不影响；没有这张纹理时和原来一样', async () => {
+  const q = { subframes: 1, shutterAngle: 180 };
+  const diff = async (a: object, b: object) => (await call('compCompareCode', await call('animCode', [a]), await call('animCode', [b]), OUT, q, [0]))[0]!.maxDiff;
+  const source = async (layer: object) => (await call('compPaint', await call('animCode', [layer]), OUT, 'a', 0, [], [0, 0])).source.map((i) => i.id);
+  const pig = entity('a', {});
+  const [skin] = await source(pig);
+  const dressed = player('a', {}, { armor: { chest: 'diamond' } });
+  const armor = (await source(dressed)).find((id) => id !== 'skin')!;
+  const cases: [object, Record<string, string>][] = [
+    [pig, { [skin!]: TEX }],
+    [dressed, { [armor]: TEX }],
+    [structure('a', {}), { 'test:block/cube_b': TEX }],
+    [structure('a', { y: -300 }, { structure: 'minecraft:test/many', size: 75 }), { 'test:block/many_40': TEX }],
+  ];
+  await page.evaluate(() => window.harness.setFakeMissingTextures([]));
+  for (const [layer, textures] of cases) {
+    expect(await diff(layer, { ...layer, textures }), JSON.stringify(textures)).toBeGreaterThan(10);
+    expect(await diff(layer, { ...layer, textures: { 'test:unused': TEX } })).toBe(0);
+  }
+  await page.evaluate((id) => window.harness.setFakeMissingTextures([id]), TEX);
+  for (const [layer, textures] of cases) expect(await diff(layer, { ...layer, textures })).toBe(0);
+});
+
+test('T-MDL-71 在建筑上右键：只拿到点中的那种方块的贴图，大建筑也一样；点在外面时是全部', async () => {
+  const row = await call('compPaintKinds', await call('animCode', [structure('a', { y: -75 })]), OUT, 'a', [[245, 180], [295, 180], [5, 5]]);
+  expect(row).toEqual({ kinds: [['test:block/cube_a'], ['test:block/cube_b'], ['test:block/cube_a', 'test:block/cube_b']], all: 2 });
+  // 75 单位一格、画面缩到 1/3：左下角那格中心在 (320 − 100, 280 − 12)
+  const many = await call('compPaintKinds', await call('animCode', [structure('a', { y: -300 }, { structure: 'minecraft:test/many', size: 75 })]), OUT, 'a', [[220, 268], [245, 243]]);
+  expect(many).toEqual({ kinds: [['test:block/many_0'], ['test:block/many_10']], all: 64 });
 });
 
 test('T-MDL-43 编辑中的形状和存下来再装载的画面逐字节相同，点得到新加的方块，放弃后还原：场景外、三维场景', async () => {

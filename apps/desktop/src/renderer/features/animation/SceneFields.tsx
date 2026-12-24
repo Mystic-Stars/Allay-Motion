@@ -13,6 +13,7 @@ import { useResourceStore } from '../../stores/resourceStore';
 import { blockPropSpec, defaultProps, type PropSpec } from '../structure-editor/states';
 import type { FieldName } from './AnimPropsPanel';
 import { Row } from './InspectorFields';
+import { TextureRow } from './TextureRow';
 
 interface Editing {
   field(name: FieldName, value: unknown): void;
@@ -29,6 +30,7 @@ export function StructureFields({ resolved: r, field, bind }: { resolved: Extrac
       <Row label={t('anim.scene3d.blockSize')} bind={bind('size', t('anim.scene3d.blockSize'))}>
         <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.scene3d.blockSize')} testId="anim-structure-size" onChange={(v) => field('size', v)} />
       </Row>
+      <TextureRow layer={r} />
       <p className="pt-1 text-xs leading-snug text-fg-subtle">{t('anim.scene3d.structureHint')}</p>
     </>
   );

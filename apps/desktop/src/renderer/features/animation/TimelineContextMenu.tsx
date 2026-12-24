@@ -24,7 +24,7 @@ import { texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 /** 右键点中的东西 */
-export type MenuTarget = { kind: 'key'; refs: KeyRef[] } | { kind: 'layer'; layer: string } | { kind: 'marker'; id: string; t: number; label: string } | { kind: 'time'; t: number } | { kind: 'stage' };
+export type MenuTarget = { kind: 'key'; refs: KeyRef[] } | { kind: 'layer'; layer: string; /** 在画面上右键的位置，左上角 0、右下角 1 */ point?: [number, number] } | { kind: 'marker'; id: string; t: number; label: string } | { kind: 'time'; t: number } | { kind: 'stage' };
 
 const EASES: { ease: AnimEasing | undefined; key: string }[] = [
   { ease: undefined, key: 'linear' },
@@ -148,7 +148,7 @@ export function TimelineContextMenu({ resolve, children }: { resolve(e: ReactMou
                 {!layer.locked && (layer.type === 'player' || textured || (layer.type === 'model' && layer.model !== '')) && (
                   <>
                     {layer.type === 'player' && <Item testId="anim-menu-edit-skin" onClick={() => trigger('animEditSkin', { layer: layer.id })}>{t('anim.commands.editSkin')}…</Item>}
-                    {textured && <Item testId="anim-menu-edit-textures" onClick={() => trigger('animEditTextures', { layer: layer.id })}>{t(layer.type === 'block' || layer.type === 'item' ? 'anim.commands.editTextures' : 'anim.commands.editHeldTextures')}…</Item>}
+                    {textured && <Item testId="anim-menu-edit-textures" onClick={() => trigger('animEditTextures', { layer: layer.id, ...(target.point ? { point: target.point } : {}) })}>{t(layer.type === 'structure' && target.point ? 'anim.commands.editBlockTextures' : layer.type === 'player' ? 'anim.commands.editHeldTextures' : 'anim.commands.editTextures')}…</Item>}
                     {layer.type === 'model' && <Item testId="anim-menu-edit-model" onClick={() => trigger('animEditModel', { layer: layer.id })}>{t('anim.commands.editModel')}…</Item>}
                     {layer.type === 'model' && <BoneMenu layer={layer.id} model={layer.model} />}
                     <ContextMenuSeparator />
