@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { shortcutFromEvent } from '../../../shared/shortcuts';
 import { commandEnabled, getCommand, trigger } from '../../app/registry';
 import { stepFrames } from './commands';
-import { commandForShortcut } from './shortcutState';
+import { commandForShortcut, FALLBACK_SHORTCUTS } from './shortcutState';
 import { modelToolOpen } from '../models/modelTool';
 import { onboardingVisible, startPageVisible, tourVisible, useUiStore } from '../../stores/uiStore';
 
@@ -64,7 +64,8 @@ export function useShortcuts(): void {
       const shortcut = shortcutFromEvent(e);
       if (!shortcut) return;
       const id = commandForShortcut(shortcut);
-      const cmd = id ? getCommand(id) : undefined;
+      const owner = id ? getCommand(id) : undefined;
+      const cmd = owner && commandEnabled(owner) ? owner : getCommand(FALLBACK_SHORTCUTS[shortcut] ?? '');
       if (!cmd || !commandEnabled(cmd) || (start && !START_PAGE_COMMANDS.has(cmd.id))) return;
       e.preventDefault();
       trigger(cmd.id);

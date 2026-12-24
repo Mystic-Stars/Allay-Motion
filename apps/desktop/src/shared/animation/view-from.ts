@@ -72,18 +72,53 @@ export function framePoints(points: readonly { x: number; y: number; z: number }
   return { x: at('x'), y: at('y'), z: at('z', stage.height / 2 / tanV), pitch: -pitch, yaw, roll: 0, orbit: 0, fov: FOV };
 }
 
-/** 临时文档：times 里几个时刻的内容都装得下，几张画面的镜头相同，好比较 */
-export function viewedFrom(doc: AnimationDoc, resolved: ResolvedDoc, scene: string, view: SceneView, times: readonly number[], output: { width: number; height: number }, ease: EaseEval, measured?: MeasuredBounds): AnimationDoc {
+/** 换了角度时一组点在画面上的外框（舞台坐标，y 向上）；有点落到镜头后面时为 null */
+export function projectBox(points: readonly { x: number; y: number; z: number }[], pose: CameraPose, stageHeight: number): { x0: number; y0: number; x1: number; y1: number } | null {
+  const focal = stageHeight / 2 / Math.tan((FOV * RAD) / 2);
+  const [sy, cy, sp, cp] = [Math.sin(pose.yaw * RAD), Math.cos(pose.yaw * RAD), Math.sin(-pose.pitch * RAD), Math.cos(-pose.pitch * RAD)];
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const p of points) {
+    const d = { x: p.x - pose.x, y: p.y - pose.y, z: p.z - pose.z - focal };
+    const depth = -(d.x * sy * cp + d.y * sp + d.z * cy * cp);
+    if (depth <= 1e-6) return null;
+    const x = ((d.x * cy - d.z * sy) * focal) / depth;
+    const y = ((-d.x * sy * sp + d.y * cp - d.z * cy * sp) * focal) / depth;
+    box.x0 = Math.min(box.x0, x);
+    box.x1 = Math.max(box.x1, x);
+    box.y0 = Math.min(box.y0, y);
+    box.y1 = Math.max(box.y1, y);
+  }
+  return points.length > 0 ? box : null;
+}
+
+/** 图层是不是 id 自己或在它里面 */
+function ancestry(doc: AnimationDoc): (l: Layer, id: string) => boolean {
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
-  const under = (l: Layer, id: string) => {
+  return (l, id) => {
     for (let p: Layer | undefined = l; p; p = p.parent === undefined ? undefined : byId.get(p.parent)) if (p.id === id) return true;
     return false;
   };
+}
+
+/** 看这个场景的镜头：times 里几个时刻的内容都装得下 */
+export function viewPose(doc: AnimationDoc, resolved: ResolvedDoc, scene: string, view: SceneView, times: readonly number[], output: { width: number; height: number }, ease: EaseEval, measured?: MeasuredBounds): CameraPose {
+  const under = ancestry(doc);
   const focus = view.target ?? scene;
   const wanted = new Set(doc.layers.filter((l) => l.id !== scene && under(l, focus)).map((l) => l.id));
   const points = times.flatMap((t) => layerCorners(resolved, t, ease, wanted, measured));
   const { yaw, pitch } = typeof view.from === 'string' ? ANGLES[view.from] : view.from;
-  const pose = framePoints(points, yaw, pitch, stageSize(output), view.zoom);
+  return framePoints(points, yaw, pitch, stageSize(output), view.zoom);
+}
+
+/** 临时文档：times 里几个时刻的内容都装得下，几张画面的镜头相同，好比较 */
+export function viewedFrom(doc: AnimationDoc, resolved: ResolvedDoc, scene: string, view: SceneView, times: readonly number[], output: { width: number; height: number }, ease: EaseEval, measured?: MeasuredBounds): AnimationDoc {
+  return applyView(doc, scene, viewPose(doc, resolved, scene, view, times, output, ease, measured));
+}
+
+/** 临时文档：场景换成这个镜头。图层的次序和 id 不变 */
+export function applyView(doc: AnimationDoc, scene: string, pose: CameraPose): AnimationDoc {
+  const under = ancestry(doc);
+  const root = doc.layers.find((l) => l.id === scene)!;
   const layers = doc.layers.map((l): Layer => {
     if (l.id === scene && l.type === 'group') {
       // 雾、景深、浮尘按原来的镜头调的，换了远近会把东西盖住
@@ -96,7 +131,7 @@ export function viewedFrom(doc: AnimationDoc, resolved: ResolvedDoc, scene: stri
     }
     if (under(l, scene)) return l;
     // 场景外画得出来的都不画；装着场景的组留着，免得场景跟着没了
-    if (under(byId.get(scene)!, l.id)) {
+    if (under(root, l.id)) {
       const { matte: _matte, ...rest } = l;
       return rest as Layer;
     }
