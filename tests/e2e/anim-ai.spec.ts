@@ -64,7 +64,6 @@ test('T-ANIM-164 客户端改动后写着改了几个图层，大纲和画面标
   await edit([{ op: 'update', id: 'card', fields: { width: 400 } }, { op: 'setKey', id: 'line', prop: 'y', t: 0, v: 0 }]);
   await expect(page.locator('[data-testid="anim-layer"][data-touched]')).toHaveCount(2);
   await expect(page.getByTestId('anim-stage-touched')).toHaveCount(2);
-  if (process.env.TMP_P) await page.screenshot({ path: join(process.env.TMP_P, 'shots/ai.png') });
   await expect(page.getByTestId('client-edit-show')).toHaveText('AI 改了 2 个图层');
   await page.getByTestId('client-edit-show').click();
   await expect(page.locator('[data-testid="anim-layer"][data-selected="true"]')).toHaveCount(2);
