@@ -233,6 +233,9 @@ describe('T-EXP-6 FFmpeg 失败', () => {
       'ffmpeg-failed': 'ffmpegFailed',
       'frame-mismatch': 'frameMismatch',
       'shader-failed': 'shaderFailed',
+      'render-no-gpu': 'renderNoGpu',
+      'render-out-of-memory': 'renderOutOfMemory',
+      'render-device-lost': 'renderDeviceLost',
       'template-failed': 'templateFailed',
       'template-unresponsive': 'templateUnresponsive',
     };

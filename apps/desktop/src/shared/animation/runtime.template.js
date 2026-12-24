@@ -92,22 +92,39 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       values: keys.map((k) => k.v),
       eases: keys.map((k) => (k.ease === undefined || k.ease === 'hold' ? null : ctx.ease.from(k.ease))),
       hold: keys.map((k) => k.ease === 'hold'),
+      loop: track.loop && keys.length > 1 && keys[keys.length - 1].t > keys[0].t ? track.loop : null,
     };
   }
 
-  /** 按 t 求一条轨道的值（关键帧之前取第一个值，之后取最后一个值） */
+  /** 离一轮的接缝这么近（秒）就算在接缝上（同 edit.ts） */
+  const LOOP_SEAM = 2e-4;
+
+  /** 按 t 求一条轨道的值（首键之前取第一个值，末键之后取最后一个值；有 loop 的一侧折回首尾之间，规则同 edit.ts 的 loopPoint） */
   function sample(tr, t) {
     if (tr.linked !== undefined) return tr.linked;
     const n = tr.times.length;
-    if (n === 1 || t <= tr.times[0]) return tr.values[0];
-    if (t >= tr.times[n - 1]) return tr.values[n - 1];
+    let add = 0;
+    if (tr.loop) {
+      const first = tr.times[0];
+      const span = tr.times[n - 1] - first;
+      const after = t > first + span;
+      const mode = after ? tr.loop.after : t < first ? tr.loop.before : undefined;
+      if (mode) {
+        const turn = after ? Math.ceil((t - first - LOOP_SEAM) / span) - 1 : Math.floor((t - first + LOOP_SEAM) / span);
+        const at = Math.min(span, Math.max(0, t - first - turn * span));
+        t = first + (mode === 'pingpong' && turn % 2 !== 0 ? span - at : at);
+        if (mode === 'accumulate') add = turn * (tr.values[n - 1] - tr.values[0]);
+      }
+    }
+    if (n === 1 || t <= tr.times[0]) return tr.values[0] + add;
+    if (t >= tr.times[n - 1]) return tr.values[n - 1] + add;
     let i = 0;
     while (i < n - 2 && t >= tr.times[i + 1]) i++;
-    const a = tr.values[i];
+    const a = tr.values[i] + add;
     if (tr.hold[i]) return a;
     const p = (t - tr.times[i]) / (tr.times[i + 1] - tr.times[i]);
     const e = tr.eases[i];
-    return a + (tr.values[i + 1] - a) * (e ? e(p) : p);
+    return a + (tr.values[i + 1] - tr.values[i]) * (e ? e(p) : p);
   }
 
   const position = new THREE.Vector3();
@@ -1175,7 +1192,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     if (edge) out.edge = { strength: v('edge'), width: edge.width };
     if (shine) out.shine = v('shine');
     if (bloom) out.bloom = { strength: v('bloom'), threshold: bloom.threshold, radius: bloom.radius };
-    if (motes) out.motes = { brightness: v('motes'), count: motes.count, size: motes.size, spread: motes.spread, color: mixHex(motes.color), drift: [motes.drift.x, motes.drift.y, motes.drift.z], seed: motes.seed };
+    if (motes) out.motes = { brightness: v('motes'), count: motes.count, size: motes.size, spread: motes.spread, color: mixHex(motes.color), drift: [motes.drift.x, motes.drift.y, motes.drift.z], seed: motes.seed, shape: motes.shape, stretch: motes.stretch, near: motes.near };
     return out;
   }
   /** 灯光图层在 setLighting 的参数里占的那一项（每帧改它，不分配）；颜色按 colorMix 从 color 过渡到 colorTo */

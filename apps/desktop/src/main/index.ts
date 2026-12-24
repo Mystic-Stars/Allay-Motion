@@ -44,6 +44,8 @@ import { CloseGuard } from './close-guard';
 import { RecoveryStore } from './project/recovery';
 import { CodeWindowService } from './code-window';
 import { ExternalEditorService } from './external-editor';
+import { discoverModelTool, ModelToolService } from './model-tool';
+import { createModelToolView } from './model-tool-view';
 import { startup } from './startup-timing';
 import { UpdateService } from './updates/service';
 
@@ -375,6 +377,21 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     app.on('before-quit', () => externalEditor.close());
+    const modelTool = new ModelToolService({
+      found: testSwitches.modelTool ? { id: 'test', tool: testSwitches.modelTool } : discoverModelTool(),
+      dir: join(userData, 'model-tool'),
+      log,
+      models,
+      view: createModelToolView({ getMainWindow: () => mainWindow, log, muted: hiddenForTests }),
+      onChanged: (state) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.modelTool.changed, state);
+      },
+      onCrashed: (reason) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.modelTool.crashed, reason);
+      },
+      testOrigin: testSwitches.modelTool?.origin ?? null,
+    });
+    app.on('before-quit', () => modelTool.close());
     const registrar = createIpcRegistrar({ getMainWindow: () => mainWindow, getCodeWindow: () => codeWindow.registered(), devOrigin, log });
     // 模板列表在注册 IPC 之前准备好：渲染进程第一次 templates.list 就能拿到内置模板
     if (splash) await splash.firstFrame(SPLASH_FIRST_FRAME_WAIT_MS);
@@ -421,6 +438,7 @@ if (!app.requestSingleInstanceLock()) {
       getMainWindow: () => mainWindow,
       codeWindow,
       externalEditor,
+      modelTool,
     });
     // 资源栈：内置层和资源包先打开，原版层在后台离线探测（3.4），结果经 resources:changed 推给渲染进程
     void resources.init();

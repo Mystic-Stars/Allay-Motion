@@ -237,6 +237,19 @@ export const IPC = {
     rename: 'models:rename',
     changed: 'models:changed',
   },
+  /** 内嵌的建模组件（docs/model-editor.md 第 6 节） */
+  modelTool: {
+    state: 'modelTool:state',
+    act: 'modelTool:act',
+    open: 'modelTool:open',
+    place: 'modelTool:place',
+    dirty: 'modelTool:dirty',
+    finish: 'modelTool:finish',
+    close: 'modelTool:close',
+    /** 主进程 → 主窗口的事件：状态变了；组件自己崩溃了 */
+    changed: 'modelTool:changed',
+    crashed: 'modelTool:crashed',
+  },
   /** 代码窗口（2026-11 第二轮反馈）：两个窗口之间的消息都经主进程转发 */
   codeWindow: {
     open: 'codeWindow:open',
@@ -417,6 +430,13 @@ export const INVOKE_CHANNELS = [
   IPC.models.remove,
   IPC.models.removeOnQuit,
   IPC.models.rename,
+  IPC.modelTool.state,
+  IPC.modelTool.act,
+  IPC.modelTool.open,
+  IPC.modelTool.place,
+  IPC.modelTool.dirty,
+  IPC.modelTool.finish,
+  IPC.modelTool.close,
   IPC.fonts.import,
   IPC.fonts.remove,
   IPC.fonts.read,

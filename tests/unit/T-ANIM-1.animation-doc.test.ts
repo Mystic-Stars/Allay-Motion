@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseManifest, type SetupContext, type TemplateInstance, type TemplateModule } from '../../packages/template-sdk/src/index';
 import { animationManifest, animationTemplateCode, animationTemplateFiles, GENERATED_MARKER } from '../../apps/desktop/src/shared/animation/compile';
+import { sampleTrack } from '../../apps/desktop/src/shared/animation/edit';
 import { AnimationDocSchema, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { analyzeTemplateCode } from '../../apps/desktop/src/shared/template-code';
 import { ProjectDataSchema, ProjectFileSchema } from '../../apps/desktop/src/shared/project';
@@ -202,6 +203,18 @@ describe('T-ANIM-2 生成的模板在 Worker 契约下运行', () => {
     expect(pos(probe.matrices[0]!).x).toBeCloseTo(100);
     // 方块边长 = size × scale
     expect(new THREE.Vector3().setFromMatrixScale(probe.matrices[0]!).x).toBeCloseTo(100);
+  });
+
+  it('T-ANIM-110 首尾键之外的循环与编辑器里的求值一致', async () => {
+    const keys = [{ t: 0.4, v: 10, ease: 'quadIn' as const }, { t: 0.7, v: 60 }, { t: 1.1, v: 30 }];
+    const tracks = { x: { keys, loop: { before: 'repeat' as const, after: 'pingpong' as const } }, y: { keys, loop: { before: 'pingpong' as const, after: 'accumulate' as const } }, z: { keys, loop: { after: 'repeat' as const } } };
+    const { inst, probe } = await run(doc({ duration: 10, layers: [{ id: 'b', name: 'B', type: 'block', block: 'minecraft:stone', size: 100, props: tracks }] }));
+    const ease = (e: unknown) => (x: number) => (e === 'quadIn' ? x * x : x);
+    for (let f = 0; f < 300; f++) {
+      inst.update(f / 30);
+      const p = pos(probe.matrices[0]!);
+      for (const axis of ['x', 'y', 'z'] as const) expect(p[axis], `${axis} @${f}`).toBeCloseTo(sampleTrack(tracks[axis], 0, f / 30, ease), 3);
+    }
   });
 
   it('画面只取决于 t：乱序取帧与顺序取帧结果相同', async () => {

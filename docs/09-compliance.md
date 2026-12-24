@@ -129,6 +129,7 @@
 - 允许：MIT、BSD、ISC、Apache-2.0、0BSD、Zlib、CC0。字体允许 OFL。
 - 不允许进入应用包：GPL、AGPL、SSPL，以及任何带“禁止某类用途”条款的许可。
 - LGPL 只允许一处：以独立进程调用的 FFmpeg。
+- Blockbench（GPL-3.0-or-later）不是依赖，是单独发布的组件，由用户点“下载”取到（`docs/model-editor.md` 第 6 节）。界限：它的代码不在仓库和安装包里；它在自己的隔离视图里运行，和应用只交换一个 `.bbmodel`；对接代码和它放在一起，同样是 GPL；组件包和对应源码包、许可、改动说明在同一处发布。这是写明做法，不是法律结论。
 - `scripts/check-licenses.ts` 在 CI 里扫描生产依赖，遇到不在允许列表里的许可就失败。
 
 两个已知的坑，都不要用：
@@ -147,7 +148,7 @@
 
 ## 9.10 隐私与网络
 
-- v1 没有账号、遥测、崩溃上报、在线素材。联网的例外只有两处：用户触发的原版素材下载（`docs/decisions.md` M2a）和自动更新（`docs/decisions.md`“自动更新”：只读本仓库 GitHub / GitCode 的 Release，不带用户信息，可在设置里关闭）。
+- v1 没有账号、遥测、崩溃上报、在线素材。联网的例外只有三处：用户触发的原版素材下载（`docs/decisions.md` M2a）和自动更新（`docs/decisions.md`“自动更新”：只读本仓库 GitHub / GitCode 的 Release，不带用户信息，可在设置里关闭），以及用户点“下载”后从 GitHub 取内嵌的 Blockbench 组件（`docs/decisions.md`“由用户下载、内嵌的 Blockbench”）。组件运行时不能联网。
 - 渲染进程的网络访问在会话层被拦截（`01-product-architecture.md` 1.6）。
 - 日志只写在本机的应用数据目录。“复制诊断信息”由用户自己决定发给谁。
 

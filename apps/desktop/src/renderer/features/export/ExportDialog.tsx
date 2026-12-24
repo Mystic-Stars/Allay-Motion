@@ -31,7 +31,7 @@ import { PRESET_KEY, PRESET_STATE_KEYS, presetState, useEnsureExportInfo, useExp
 import { ExportAllay, ExportProgressPage, ExportResultPage, formatEta } from './ExportPages';
 import { formatEstimate } from './labels';
 import { ShaderIssue } from '../shaders/ShaderIssue';
-import { coverCheck, QUALITY_SUBFRAMES, renderMode, type CoverResult, type QualityLevel } from './exportRunner';
+import { coverCheck, QUALITY_SUBFRAMES, renderMode, traceable, type CoverResult, type QualityLevel } from './exportRunner';
 import { defaultFileName, useExportTasks } from './exportTasks';
 
 // 导出对话框（docs/06-ui-design.md 6.4，720×520）：设置页、进度页、完成页。
@@ -128,7 +128,8 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
   useEffect(() => void window.allay.export.outputFolder().then(setFolder), []);
 
   const shader = useProjectStore((s) => s.shader);
-  const render = renderMode(saved.render, shader);
+  const trace = traceable(template, shader);
+  const render = renderMode(saved.render, shader, template);
   const frames = duration === null ? null : frameCount(duration, output.fps);
   const estimate = frames === null ? null : estimateBytes(preset, output.width, output.height, frames);
   const cover = useCoverCheck(saved.quality, saved.shutterAngle, render);
@@ -226,8 +227,8 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
               ))}
             </ToggleGroup>
           </Row>
-          {shader?.enabled && (
-            <Row label={t('export.render')} hint={t(`export.renderHints.${render}`)}>
+          {(shader?.enabled || trace) && (
+            <Row label={t('export.render')} hint={t(`export.renderHints.${trace && render === 'high' ? 'traced' : render}`)}>
               <ToggleGroup value={[render]} onValueChange={(v) => v[0] && set({ render: v[0] === 'high' ? 'high' : undefined })} aria-label={t('export.render')} className="w-full" data-testid="export-render">
                 {RENDER_MODES.map((mode) => (
                   <ToggleGroupItem key={mode} value={mode} data-testid={`export-render-${mode}`} className="flex-1">
@@ -275,7 +276,7 @@ function SettingsPage({ onClose, onStarted, name, setName }: { onClose(): void; 
       <div className="flex h-14 shrink-0 items-center gap-3 border-t border-divider px-5">
         <span className="num min-w-0 flex-1 truncate text-xs text-fg-subtle" data-testid="export-estimate">
           {estimate !== null && frames !== null ? t('export.estimate', { max: formatEstimate(estimate.max), frames }) : ''}
-          {shader?.enabled && cover === 'checking' && <span data-testid="export-duration" data-state="checking"> · {t('export.durationChecking')}</span>}
+          {(shader?.enabled || (trace && render === 'high')) && cover === 'checking' && <span data-testid="export-duration" data-state="checking"> · {t('export.durationChecking')}</span>}
           {frameMs !== null && frames !== null && <span data-testid="export-duration" data-state="ready"> · {t('export.duration', { time: formatEta((frameMs * frames) / 1000) })}</span>}
         </span>
         {error && (

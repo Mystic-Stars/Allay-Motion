@@ -241,3 +241,18 @@ export interface OptionalModule {
   id: string;
   activate(host: EditorHost): Disposable;
 }
+
+/**
+ * 由用户下载、内嵌在动画编辑器里的建模组件：packages/optional/<名字>/src/model-tool.ts 的默认导出（docs/model-editor.md 第 6 节）。
+ * 只有说明。下载、校验、隔离的视图和模型的进出都由主程序做，地址另过主程序的白名单
+ */
+export interface ModelTool {
+  name: string;
+  version: string;
+  /** 原作者 */
+  publisher: string;
+  license: string;
+  homepage: string;
+  /** 组件包（zip）。还没有发布时为 null，这时应用里看不到这个功能 */
+  download: { url: string; size: number; sha256: string } | null;
+}
