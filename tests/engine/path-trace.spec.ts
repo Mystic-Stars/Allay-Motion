@@ -85,6 +85,18 @@ test('T-ENG-PT-14 透明背景：盖满的地方不透明度全是 255，空的�
   expect(alphas.slice(solid.length).filter((a) => a !== 0)).toEqual([]);
 });
 
+test('T-ENG-PT-16 特效那样写深度的半透明片：前后几层都叠上，和实时画的一样；躲在方块后面的被挡住', async () => {
+  test.setTimeout(120_000);
+  const [f] = await call('tracedFrames', CODE, 'smoke', OUT, [0], 64, [[160, 16], [143, 84]]);
+  expect(f!.reason, f!.message).toBeNull();
+  const [stack, hidden] = f!.traced;
+  // 三层 50% 叠起来是 87.5%
+  expect(Math.abs(f!.realtime[0]![3]! - 223)).toBeLessThanOrEqual(1);
+  expect(stack).toEqual(f!.realtime[0]);
+  expect(hidden![3]).toBe(255);
+  expect(hidden![1]!).toBeLessThan(hidden![0]! * 1.3);
+});
+
 test('T-ENG-PT-11 聚光灯、面光：照到的地方和实时的亮度相近，圈外都是黑的', async () => {
   test.setTimeout(120_000);
   const points: [number, number][] = [[140, 118], [160, 122], [178, 98], [205, 128], [60, 100]];
