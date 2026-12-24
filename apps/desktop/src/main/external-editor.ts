@@ -10,8 +10,9 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { replaceByRename } from './atomic-write';
 import { AnimationFileKeySchema, type AnimationFileChange, type CodeEditorKind, type EditorInfo, type OpenExternalResult } from '../shared/code-window';
 import { MAX_ANIMATION_CHARS } from '../shared/animation/schema';
 import type { Logger } from './logger';
@@ -131,7 +132,7 @@ export class ExternalEditorService {
     try {
       await writeFile(tmp, text, 'utf8');
       this.written.set(key, sha(text));
-      await rename(tmp, file);
+      await replaceByRename(tmp, file);
     } catch (error) {
       await rm(tmp, { force: true });
       throw error;

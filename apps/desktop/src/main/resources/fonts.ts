@@ -7,11 +7,12 @@
 // 3. 用户导入的字体文件：复制进 userData/fonts/<sha256>.<扩展名>，字体族 ID 是 user:<sha256 前 32 位>。
 //    渲染进程只拿到 ID；读文件时主进程按 ID 在这个目录里找，ID 的格式由正则限定，拼不出目录外的路径（01 1.6 第 6 条）。
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { isSafeRelativePath, parseBdf, parseUnifontOtfChunked, parseUnihex, type BitmapFontTables, type UnihexOverride, type UnihexTables } from '@allay/assets';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 import { z } from 'zod';
+import { replaceByRename } from '../atomic-write';
 
 /** unifont.zip 里的条目数、单个 .hex 的大小上限（原版的 .hex 约 3–10 MB） */
 const MAX_HEX_ENTRIES = 64;
@@ -219,7 +220,7 @@ export class UserFontStore {
     await mkdir(this.dir, { recursive: true });
     const tmp = join(this.dir, `index.${randomUUID()}.tmp`);
     await writeFile(tmp, JSON.stringify(list, null, 2));
-    await rename(tmp, join(this.dir, 'index.json'));
+    await replaceByRename(tmp, join(this.dir, 'index.json'));
   }
 
   /** 导入一个字体文件（路径来自主进程自己的对话框）：先复制成临时文件，对副本校验、算哈希，再改名 */
@@ -244,7 +245,7 @@ export class UserFontStore {
       if (format === 'bdf') parseBdf(bytes.toString('utf8'));
       const id = `user:${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}`;
       const file = this.fileOf(id, format)!;
-      await rename(tmp, file);
+      await replaceByRename(tmp, file);
       const font: UserFontInfo = { id, name: basename(src).slice(0, 200), format };
       const list = (await this.list()).filter((f) => f.id !== id);
       await this.saveIndex([...list, font]);

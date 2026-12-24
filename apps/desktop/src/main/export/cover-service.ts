@@ -1,8 +1,9 @@
 // 封面的保存（docs/cover-maker.md 6）：渲染进程交来编码好的 PNG / JPEG 字节（已由 CoverSaveSchema 校验文件头和大小），
 // 主进程弹保存对话框、原子写入（先写 .partial 再改名）。渲染进程拿不到路径，只拿到保存 ID，用来“在文件夹中显示”。
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
+import { replaceByRename } from '../atomic-write';
 import type { CoverFormat, CoverSaveRequest, CoverSaveResult } from '../../shared/cover';
 
 export class UnknownCoverError extends Error {
@@ -49,7 +50,7 @@ export class CoverService {
     const partial = `${target}.partial`;
     try {
       await writeFile(partial, req.bytes);
-      await rename(partial, target);
+      await replaceByRename(partial, target);
     } catch (error) {
       await rm(partial, { force: true }).catch(() => undefined);
       this.opts.log?.(`cover save failed: ${error instanceof Error ? error.message : String(error)}`);

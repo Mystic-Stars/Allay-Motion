@@ -38,6 +38,7 @@
     "exportPackage": "Export template package…",
     "exported": "Template package exported.",
     "remove": "Delete template",
+    "removeFailed": "Couldn’t delete this template. Another program may be using its files. Nothing was changed; try again later.",
     "tabsLabel": "Library",
     "searchToggle": "Search templates",
     "presetsEmpty": "This template has no presets yet. Save one from “Presets” in the properties panel.",
@@ -977,6 +978,7 @@
       "removeHint": "Delete “{{name}}”? Animations that use it switch to the default skin.",
       "renameFailed": "Couldn’t rename this skin. It may no longer be in the library.",
       "removeFailed": "Couldn’t delete this skin.",
+      "sweepFailed": "An unused skin couldn’t be deleted. Another program may be using its files. It’s still in the skin library and will be removed when you quit.",
       "defaultWide": "Default (classic arms)",
       "defaultSlim": "Default (slim arms)",
       "defaultHint": "The game's default skin, read from the vanilla assets in your resource stack; it can't be drawn without them",
@@ -1110,6 +1112,7 @@
       "loading": "Reading structures…",
       "none": "No structures yet. Import one, or add vanilla assets.",
       "remove": "Remove “{{name}}”",
+      "removeFailed": "Couldn’t delete this structure. Another program may be using its files. Nothing was changed; try again later.",
       "missing": "This structure isn't on this computer. Switched back to the default.",
       "importError": {
         "unsupported": "This file type isn't supported. You can import .litematic, .schem or .nbt.",

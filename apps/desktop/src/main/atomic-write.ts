@@ -1,7 +1,7 @@
 // 替换磁盘上的文件：先写临时文件，再改名盖上去。
 // Windows 上，目标正被读取时（自己的模板监视器、杀毒、索引）改名会报 EPERM，读完就好（docs/decisions.md“更新模板时偶发 io 错误”）。
 import { randomBytes } from 'node:crypto';
-import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /** 目标被短暂占用时隔多久再试（毫秒），一共不到 2 秒。真的没有权限时也只多等这么久 */
@@ -76,6 +76,55 @@ export async function replaceFiles(dir: string, files: Iterable<readonly [string
   } finally {
     for (const { next, old } of items) {
       for (const file of [next, old]) if (file !== null && !keep.has(file)) await rm(file, { force: true, maxRetries: 5, retryDelay: 50 }).catch(() => undefined);
+    }
+  }
+}
+
+/**
+ * 用准备好的文件夹 next 换掉 target（可以还没有）。原来的先挪到 aside 再删，换不进去就挪回来。
+ * next、target、aside 要在同一个盘上
+ */
+export async function replaceDir(next: string, target: string, aside: string): Promise<void> {
+  if (!(await lstat(target).catch(() => null))) return replaceByRename(next, target);
+  await replaceByRename(target, aside);
+  try {
+    await replaceByRename(next, target);
+  } catch (error) {
+    await replaceByRename(aside, target);
+    throw error;
+  }
+  await rm(aside, { recursive: true, force: true }).catch(() => undefined);
+}
+
+/**
+ * 读和挪动互相等：文件夹里有文件开着时 Windows 不让改名，读的人也会撞上文件夹不在的那一瞬间。
+ * 挪动等正在读的读完，之后来读的等它挪完。read 里不能再套 read
+ */
+export class MoveGate {
+  private readonly reading = new Set<Promise<unknown>>();
+  private moving: Promise<void> | null = null;
+
+  async read<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.moving) await this.moving;
+    const run = fn();
+    this.reading.add(run);
+    try {
+      return await run;
+    } finally {
+      this.reading.delete(run);
+    }
+  }
+
+  async move<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.moving) await this.moving;
+    let done!: () => void;
+    this.moving = new Promise((resolve) => { done = resolve; });
+    try {
+      await Promise.allSettled(this.reading);
+      return await fn();
+    } finally {
+      this.moving = null;
+      done();
     }
   }
 }

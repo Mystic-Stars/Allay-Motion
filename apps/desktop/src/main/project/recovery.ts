@@ -1,10 +1,11 @@
 // 崩溃恢复（docs/decisions.md“关窗口不丢工作”）：有改动没保存时，工程的一份副本放在 userData/recovery/。
 // current.json 是这次运行写的；previous.json 是上次没有正常退出留下的，等用户决定要不要恢复。
 // 两份分开放，用户还没回答时新的改动也不会盖掉旧的。写入先落盘到临时文件再改名，断电、强杀都不会留下半个文件。
-import { readFile, rename, rm, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { MAX_PROJECT_BYTES } from '../../shared/project';
+import { replaceByRename } from '../atomic-write';
 import type { Logger } from '../logger';
 import { writeJsonAtomic } from '../settings-store';
 
@@ -41,7 +42,7 @@ export class RecoveryStore {
   /** 页面（重新）开始加载：现有的 current 是上一个页面没来得及清掉的，转成等用户决定的那份 */
   rotate(): Promise<void> {
     return this.serial(async () => {
-      await rename(this.current, this.previous).catch((error: NodeJS.ErrnoException) => {
+      await replaceByRename(this.current, this.previous).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') this.log.warn('recovery', 'rotate failed', { error: String(error) });
       });
     });

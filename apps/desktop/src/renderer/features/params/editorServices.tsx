@@ -159,6 +159,7 @@ function useStructureServices(stamp: string): StructureServices {
       remove: async (id) => {
         const user = await window.allay.structures.remove(id).catch(() => null);
         if (user) setList((prev) => (prev ? { ...prev, user } : prev));
+        else notify('error', t('editor.structure.removeFailed'));
       },
       // 改名：宿主有这个接口时才提供（library.ts）；改完重新取列表
       ...(structureLibrary.supports().rename
@@ -171,7 +172,7 @@ function useStructureServices(stamp: string): StructureServices {
         : {}),
       openEditor: (id) => void openStructureEditor(id),
     }),
-    [list, loading, settle, refresh],
+    [list, loading, settle, refresh, t],
   );
 }
 

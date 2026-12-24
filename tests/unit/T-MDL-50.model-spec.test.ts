@@ -7,14 +7,16 @@ import { initI18n } from '../../apps/desktop/src/renderer/i18n';
 import { localAnimationCommand } from '../../apps/desktop/src/renderer/app/localAnimation';
 import { dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { usePaintSession } from '../../apps/desktop/src/renderer/features/animation/paintSession';
-import { keepModels } from '../../apps/desktop/src/renderer/features/models/clientModels';
+import { keepModels, sweepClientModels } from '../../apps/desktop/src/renderer/features/models/clientModels';
 import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
+import { notify } from '../../apps/desktop/src/renderer/stores/noticeStore';
 import { clearHistory, undo, undoInfo, useProjectStore } from '../../apps/desktop/src/renderer/stores/projectStore';
 import { boxModelData } from '../../apps/desktop/src/shared/animation/box-model';
 import { modelFromSpec, ModelSpecSchema, SPEC_FACES } from '../../apps/desktop/src/shared/animation/model-spec';
 import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { AnimationAction, type LocalAnimationRequest } from '../../apps/desktop/src/shared/local-animation';
 
+vi.mock('../../apps/desktop/src/renderer/stores/noticeStore', async (original) => ({ ...(await original<object>()), notify: vi.fn() }));
 vi.mock('../../apps/desktop/src/renderer/features/preview/previewEngine', () => ({ previewEngine: { retry: vi.fn(), requestRender: vi.fn(), setPaint: vi.fn() } }));
 
 const build = (spec: object) => modelFromSpec(ModelSpecSchema.parse(spec));
@@ -91,7 +93,7 @@ describe('T-MDL-74 半透明盒子的先后', () => {
 describe('T-MDL-51 新建、修改模型图层', () => {
   let connection: string;
   const save = vi.fn();
-  const remove = vi.fn(async () => true);
+  const remove = vi.fn(async (_id: string) => true);
   const removeOnQuit = vi.fn(async (_ids: string[]) => undefined);
   const list = vi.fn();
   const project = useProjectStore.getState;
@@ -143,6 +145,23 @@ describe('T-MDL-51 新建、修改模型图层', () => {
     expect(layers()).toMatchObject([{ model: '1'.repeat(64) }]);
     undo();
     expect(layers()).toHaveLength(0);
+  });
+
+  it('旧版本删不掉：提示一次，不反复试，记着退出时再删', async () => {
+    vi.mocked(notify).mockClear();
+    remove.mockRejectedValueOnce(new Error('internal error'));
+    // 没删掉的会一直记着，编号不和别的用例重复
+    const id = 'e'.repeat(64);
+    save.mockResolvedValueOnce({ ok: true, model: { id, name: 'Stuck' } });
+    await run('create_model', { name: 'Stuck', boxes, layer: { id: 'stuck' } });
+    await run('update_model', { id: 'stuck', boxes: [...boxes, ...boxes] });
+    // 撤销记录清空，换下来的那个没有地方再用到
+    clearHistory();
+    sweepClientModels();
+    await vi.waitFor(() => expect(onQuit(id)).toEqual([id]));
+    sweepClientModels();
+    expect(remove.mock.calls.filter(([x]) => x === id)).toHaveLength(1);
+    expect(vi.mocked(notify).mock.calls).toEqual([['error', expect.stringContaining('removed when you quit')]]);
   });
 
   it('不成立时动画不动，问题指到字段', async () => {

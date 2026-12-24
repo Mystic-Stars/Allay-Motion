@@ -38,6 +38,7 @@
     "exportPackage": "导出模板包…",
     "exported": "模板包已导出。",
     "remove": "删除模板",
+    "removeFailed": "没能删除这个模板，文件可能正被别的程序占用。模板没有变，稍后再试。",
     "tabsLabel": "模板库",
     "searchToggle": "搜索模板",
     "presetsEmpty": "当前模板还没有预设。可以在属性面板的“预设”里保存。",
@@ -970,6 +971,7 @@
       "removeHint": "删除“{{name}}”？用到它的动画会换成默认皮肤。",
       "renameFailed": "没能改名。这个皮肤可能已经不在皮肤库里了。",
       "removeFailed": "没能删除这个皮肤。",
+      "sweepFailed": "有一张不再用到的皮肤没能删掉，文件可能正被别的程序占用。它还在皮肤库里，退出时会再删一次。",
       "defaultWide": "默认（粗手臂）",
       "defaultSlim": "默认（细手臂）",
       "defaultHint": "游戏的默认皮肤，从资源栈里的原版素材读取；没有原版素材时画不出来",
@@ -1102,6 +1104,7 @@
       "loading": "正在读取结构列表…",
       "none": "还没有结构。导入一个，或者添加原版素材。",
       "remove": "删除“{{name}}”",
+      "removeFailed": "没能删除这个结构，文件可能正被别的程序占用。结构没有变，稍后再试。",
       "missing": "这个结构不在这台电脑上，已换回默认。",
       "importError": {
         "unsupported": "不支持这种文件。可以导入 .litematic、.schem 或 .nbt。",
