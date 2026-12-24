@@ -36,6 +36,7 @@ import { HostCommandChannel } from './host-commands';
 import { discoverServices, LocalServices } from './local-services';
 import { SdkMetadataSchema } from '../shared/local-services';
 import { AnimationResult, LocalAnimationRequest } from '../shared/local-animation';
+import { withoutPaths } from '../shared/without-paths';
 import { MAX_HOST_COMMAND_OUTPUT } from '../shared/host-commands';
 import { filesFromArgv, filesFromOpenEvent, OpenFileQueue } from './open-files';
 import { Splash } from './splash';
@@ -286,7 +287,11 @@ if (!app.requestSingleInstanceLock()) {
         // 保存、开始导出时应用里可能有对话框在等用户
         : name === 'save_animation' || name === 'start_export' ? { timeoutMs: 600_000 } : { timeoutMs: 60_000 });
       if (result.ok) return AnimationResult.parse(result.output);
-      return { error: result.error === 'no-window' ? 'inactive' : 'failed' };
+      if (result.error === 'no-window') return { error: 'inactive' };
+      log.warn('local-services', 'animation command failed', { action: name, error: result.error, message: withoutPaths(result.message) });
+      const slow = result.error === 'timeout';
+      const message = slow ? 'The app did not answer in time. It may still be loading or be busy with something heavy.' : 'The app ran into an unexpected error. Its log has the details.';
+      return { error: slow && name === 'render_frames' ? 'timeout' : 'failed', issues: [{ path: name === 'render_frames' ? 'times' : '', message }] };
     },
     copy: (id, env) => {
       const base = app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked', 'out', 'main') : __dirname;
