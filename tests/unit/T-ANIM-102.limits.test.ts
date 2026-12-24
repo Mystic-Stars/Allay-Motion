@@ -9,7 +9,7 @@ const doc = (layers: unknown[], fields: object = {}): AnimationDoc => AnimationD
 const problem = (layers: unknown[]) => AnimationDocSchema.safeParse(raw(layers)).error?.issues[0]?.message ?? null;
 const rect = (id: string, fields: object = {}) => ({ id, name: id, type: 'rect', width: 100, height: 50, props: {}, ...fields });
 const scene = (id: string, from: number, to: number, fields: object = {}) => ({ id, name: id, type: 'group', composite: true, scene3d: true, props: {}, from, to, ...fields });
-const over = /8 full-stage compositions at the same time/;
+const over = new RegExp(`${MAX_LIVE_COMPOSITIONS} full-stage compositions at the same time`);
 
 describe('T-ANIM-102 长片的上限', () => {
   it('27 个首尾相接的三维场景、上千个图层能存能读，超过总数才拒绝', () => {

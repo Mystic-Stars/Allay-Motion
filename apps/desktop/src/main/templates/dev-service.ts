@@ -2,13 +2,14 @@
 // 监视用户模板目录并通知界面、把内置模板复制成可编辑的用户模板、往模板文件夹写类型定义和 jsconfig.json、
 // 在系统文件管理器里打开模板文件夹。界面接线（热重载、错误浮层、命令）在 MD-b。
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ANIMATION_FILE_NAME, animationTemplateFiles } from '../../shared/animation/compile';
 import { MAX_ANIMATION_CHARS, parseAnimation, type AnimationDoc } from '../../shared/animation/schema';
 import { analyzeTemplateCode, TemplateCodeError } from '../../shared/template-code';
 import { TEMPLATE_API_DTS_NAME, TEMPLATE_JSCONFIG_NAME, templateJsconfigText } from '../../shared/template-dev';
 import type { CreateFromAnimationResult, ReadAnimationResult, ReadSourceResult, UpdateFromAnimationRequest, TemplateDevChange, TemplateDevResult, WriteSourceRequest, WriteSourceResult } from '../../shared/templates';
+import { errorCode, replaceFiles, RollbackError } from '../atomic-write';
 import type { Logger } from '../logger';
 import { hashTemplateDir, type TemplateWatcher } from './dev-watcher';
 import { readImageFile, type TemplateService } from './service';
@@ -45,18 +46,6 @@ export function annotateBundledTemplate(code: string): string {
   if (!decl) return code;
   const note = "/** @type {import('./template-api').TemplateModule} */\n";
   return code.slice(0, decl.index) + note + code.slice(decl.index);
-}
-
-/** 先写临时文件再改名 */
-async function writeFileAtomic(file: string, text: string): Promise<void> {
-  const tmp = join(file, '..', `.${randomBytes(6).toString('hex')}.tmp`);
-  try {
-    await writeFile(tmp, text, 'utf8');
-    await rename(tmp, file);
-  } catch (error) {
-    await rm(tmp, { force: true });
-    throw error;
-  }
 }
 
 export class TemplateDevService {
@@ -105,8 +94,7 @@ export class TemplateDevService {
     const dir = await this.userDir(req.id, req.version);
     if (!dir.ok) return dir;
     await this.opts.watcher.ownWrite(req.id, req.version, async () => {
-      await writeFileAtomic(join(dir.path, TEMPLATE_API_DTS_NAME), this.opts.templateApiDts);
-      await writeFileAtomic(join(dir.path, TEMPLATE_JSCONFIG_NAME), templateJsconfigText());
+      await replaceFiles(dir.path, [[TEMPLATE_API_DTS_NAME, this.opts.templateApiDts], [TEMPLATE_JSCONFIG_NAME, templateJsconfigText()]]);
     });
     return { ok: true };
   }
@@ -163,9 +151,9 @@ export class TemplateDevService {
     if (current === null) return { ok: false, error: 'not-user' };
     if (current !== req.baseVersion) return { ok: false, error: 'conflict', currentVersion: current };
     try {
-      await writeFileAtomic(join(dir.path, 'template.js'), req.source);
+      await replaceFiles(dir.path, [['template.js', req.source]]);
     } catch (error) {
-      this.opts.log.warn('templates', 'could not write template source', { id: req.id, version: req.version, error: String(error) });
+      this.opts.log.warn('templates', 'could not write template source', { id: req.id, version: req.version, error: errorCode(error) });
       return { ok: false, error: 'io' };
     }
     const version = await hashTemplateDir(dir.path);
@@ -230,13 +218,11 @@ export class TemplateDevService {
       return { ok: false, error: 'invalid', detail: error instanceof Error ? error.message.slice(0, 2000) : 'invalid code' };
     }
     try {
-      if (assets.length > 0) {
-        await mkdir(join(dir.path, 'assets'), { recursive: true });
-        for (const a of assets) await writeFile(join(dir.path, 'assets', a.name), a.bytes);
-      }
-      for (const [name, text] of Object.entries(files)) await writeFileAtomic(join(dir.path, name), text);
+      // 一起换：中途失败时原来的模板完好
+      await replaceFiles(dir.path, [...assets.map((a) => [`assets/${a.name}`, a.bytes] as const), ...Object.entries(files)]);
     } catch (error) {
-      this.opts.log.warn('templates', 'update from animation failed', { id: req.id, error: String(error) });
+      const rollback = error instanceof RollbackError;
+      this.opts.log.warn('templates', 'update from animation failed', { id: req.id, error: errorCode(rollback ? error.cause : error), ...(rollback && { notRestored: error.files }) });
       return { ok: false, error: 'io' };
     }
     const entry = await this.opts.templates.refreshUser(req.id, req.version);

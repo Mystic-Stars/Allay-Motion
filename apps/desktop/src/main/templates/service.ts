@@ -8,7 +8,7 @@
 // 渲染进程交来的只有暂存 ID 和试运行的警告，路径都由主进程决定（1.6 第 6 条）。
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   DeriveError,
@@ -39,6 +39,7 @@ import {
   type TrialWarning,
 } from '../../shared/templates';
 import type { Logger } from '../logger';
+import { replaceByRename, replaceDir } from '../atomic-write';
 import { writeJsonAtomic } from '../settings-store';
 import { hashTemplateDir, hashTemplateFiles } from './dev-watcher';
 import { PackageError, readPackage } from './package-reader';
@@ -242,9 +243,9 @@ export class TemplateService {
       const { id, version } = st.manifest;
       const dir = this.versionDir(id, version);
       await this.guard(id, version, async () => {
-        await rm(dir, { recursive: true, force: true });
         await mkdir(dirname(dir), { recursive: true });
-        await rename(st.dir, dir);
+        // 换不进去时原来那份还在
+        await replaceDir(st.dir, dir, join(this.stagingDir, randomUUID()));
       });
       const warnings = InstallReportSchema.parse(report).warnings;
       // 静态规则发现了 Math.random 之类（H12）：和试运行的确定性自检一样记为“预览与导出可能不一致”。
@@ -276,8 +277,14 @@ export class TemplateService {
     return this.serial(async () => {
       const s = this.templates.get(key(id, version));
       if (!s || s.source !== 'user') return false;
+      // 先整个挪走再删：删到一半失败会留下残缺的模板。挪不动就抛出去，模板还是原样
+      const trash = join(this.stagingDir, randomUUID());
+      await mkdir(this.stagingDir, { recursive: true });
+      await this.guard(id, version, () => replaceByRename(this.versionDir(id, version), trash).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      }));
       this.templates.delete(key(id, version));
-      await this.guard(id, version, () => rm(this.versionDir(id, version), { recursive: true, force: true }));
+      await rm(trash, { recursive: true, force: true }).catch(() => undefined);
       await rm(this.metaFile(id, version), { force: true });
       // 这个 id 的最后一个版本：把空目录也删掉
       const idDir = join(this.userDir, id);

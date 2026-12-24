@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { VideoIdSchema } from '@allay/template-sdk';
 import { MAX_VIDEO_BYTES, VideoNameSchema, type ImportVideoResult, type UserVideoInfo } from '../../shared/videos';
 import { exeName } from '../export/ffmpeg-locate';
+import { MoveGate, replaceByRename } from '../atomic-write';
 import { writeJsonAtomic } from '../settings-store';
 import { VideoDecoder } from './video-decoder';
 import { probeVideo, VideoFileSchema, type VideoFile } from './video-probe';
@@ -20,6 +21,8 @@ export class UserVideoStore {
   private writes: Promise<unknown> = Promise.resolve();
   private reads: Promise<unknown> = Promise.resolve();
   private pending = 0;
+  /** 列表和查有没有不排队，靠它和挪动错开 */
+  private readonly gate = new MoveGate();
   private readonly abort = new AbortController();
   private readonly decoder = new VideoDecoder(undefined, this.abort.signal);
 
@@ -48,9 +51,13 @@ export class UserVideoStore {
     } catch { return null; }
   }
 
-  async has(id: string) { return Boolean(await this.entry(id)); }
+  async has(id: string) { return Boolean(await this.gate.read(() => this.entry(id))); }
 
-  async list(): Promise<UserVideoInfo[]> {
+  list(): Promise<UserVideoInfo[]> {
+    return this.gate.read(() => this.entries());
+  }
+
+  private async entries(): Promise<UserVideoInfo[]> {
     const dirs = await readdir(this.dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -108,7 +115,7 @@ export class UserVideoStore {
         await writeFile(join(tmp, 'meta.json'), JSON.stringify(file));
         const target = join(this.dir, id);
         if (await lstat(target).catch(() => null)) await this.discard(id);
-        await rename(tmp, target);
+        await replaceByRename(tmp, target);
         this.changed([id]);
         return { ok: true, video: file.video };
       } catch { return { ok: false, error: 'write-failed' }; }
@@ -134,7 +141,7 @@ export class UserVideoStore {
       const normalized = VideoNameSchema.parse(name);
       if (file.video.name !== normalized) {
         file.video.name = normalized;
-        await writeJsonAtomic(join(this.dir, id, 'meta.json'), file);
+        await this.gate.move(() => writeJsonAtomic(join(this.dir, id, 'meta.json'), file));
         this.changed([id]);
       }
       return file.video;
@@ -145,7 +152,7 @@ export class UserVideoStore {
     const trash = join(this.dir, `.remove-${randomUUID()}`);
     await this.serial('reads', async () => {
       await this.decoder.forget(id);
-      await rename(join(this.dir, id), trash);
+      await this.gate.move(() => replaceByRename(join(this.dir, id), trash));
     });
     await rm(trash, { recursive: true, force: true }).catch(() => undefined);
   }

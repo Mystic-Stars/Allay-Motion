@@ -2,10 +2,11 @@
 // 授权针对用户在确认框里点过的那一条动画：同一条动画里用户自己改、保存都不撤销，靠修订号防止覆盖；
 // 换成别的工程就撤销。没授权时不读工程的任何字段（只有确认框要写的动画名交给主进程，不交给客户端）。
 import i18next from 'i18next';
-import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, MAX_OPERATIONS, type AnimationAction } from '../../shared/local-animation';
+import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, MAX_OPERATIONS, type AnimationAction, type LayerOperation } from '../../shared/local-animation';
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { StructureIdSchema } from '../../shared/structures';
+import { compositionLimitError } from '../../shared/animation/schema';
 import { applyLayerOperations } from '../../shared/animation/layer-operations';
 import { pngUrl, writeBoxes } from '../../shared/animation/box-model';
 import { modelFromSpec } from '../../shared/animation/model-spec';
@@ -15,7 +16,7 @@ import { skinValue } from '../../shared/animation/skin-spec';
 import { LocalRefs } from '../../shared/animation/local-refs';
 import { formulaProblems } from '../../shared/animation/property-links';
 import { docDuration, resolveShared } from '../../shared/animation/resolve';
-import { AnimationDocShape, migrateAnimation, newAnimationDoc } from '../../shared/animation/schema';
+import { AnimationDocShape, migrateAnimation, newAnimationDoc, type AnimationDoc } from '../../shared/animation/schema';
 import { viewScene } from '../../shared/animation/view-from';
 import { ServicesSchema } from '../../shared/local-services';
 import { easeEval } from '../features/animation/easeEval';
@@ -24,7 +25,8 @@ import { useTransportStore } from '../stores/transportStore';
 import { usePaintSession } from '../features/animation/paintSession';
 import { encodePng } from '../features/cover/png';
 import { updateLayer } from '../features/animation/commands-edit';
-import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
+import { canvasOverload, commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
+import { useStage } from '../features/animation/stageTools';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { useModelTool } from '../features/models/modelTool';
@@ -34,6 +36,12 @@ import { useSkinLibrary } from '../features/skins/skinLibrary';
 import { letGo } from '../features/structure-editor/clientStructures';
 import { previewEngine } from '../features/preview/previewEngine';
 import { saveProject } from '../features/project/actions';
+import { recordClientStep, undoClientStep } from '../features/animation/clientEdits';
+import { loadStructureForEngine } from '../engine-host/structure-client';
+import { groundStructures, type GroundStructure } from '../../shared/animation/ground';
+import { PRESET_LIGHTS, type PresetLight } from '../../shared/animation/scene3d';
+import { usePreviewStore } from '../stores/previewStore';
+import { editorState, selectForUser, userBusy } from './localEditor';
 import { listAssets } from './localAssets';
 import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { ExportErrorCode } from '../../shared/export';
@@ -96,9 +104,16 @@ const invalid = (path: string, message: string): AnimationResult => ({ error: 'i
 const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: 'invalid', issues: issues.map((i) => ({ path: i.path.slice(0, 300), message: i.message.slice(0, 500) })).slice(0, 20) });
 const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
 
+/**
+ * 用户正在拖动，或者变换已经开始、还没记撤销：用工具按住画面还没拖动，或刚按下 G / R / S 的那一帧。
+ * 后一种已经记下了开始时的整份动画，一动就拿它替换，这时写进去的会被盖掉。
+ * 画皮肤、改模型不算，它们只管自己那个图层
+ */
+const userEditing = () => useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
+
 function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
   if (saving) return pending(owner);
-  if (exportTaskActive()) return { error: 'busy' };
+  if (userEditing() || exportTaskActive()) return { error: 'busy' };
   if (isDirty(useProjectStore.getState())) return { error: 'unsaved' };
   // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
   // 这里从校验到 reset 全程同步，中间没有让出事件循环。
@@ -119,20 +134,35 @@ function create(owner: Access, args: Extract<AnimationAction, { name: 'create_an
   return { revision: useProjectStore.getState().revision };
 }
 
+const NO_STRUCTURES: ReadonlyMap<string, GroundStructure> = new Map();
+
+/** 落地要踩的结构先读进来：写入本身是同步的 */
+async function structuresFor(doc: AnimationDoc, operations: readonly LayerOperation[]): Promise<ReadonlyMap<string, GroundStructure>> {
+  const ids = operations.flatMap((op) => (op.op === 'ground' ? groundStructures(resolveShared(doc), op.id).map((s) => s.structure) : []));
+  const out = new Map<string, GroundStructure>();
+  for (const id of new Set(ids)) {
+    const structure = await loadStructureForEngine(id);
+    if (structure) out.set(id, structure);
+  }
+  return out;
+}
+
 type Write = Extract<AnimationAction, { name: 'set_animation' | 'update_animation' | 'edit_layers' | 'set_canvas' }>;
 
 /** 写入：全程同步，撤销记录才标得上来源，也不会和用户的操作交错 */
-function write(owner: Access, project: Project, action: Write): AnimationResult {
+function write(owner: Access, project: Project, action: Write, structures = NO_STRUCTURES): AnimationResult {
   const animation = project.template!.animation!;
   if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
   // 代码视图里有没改完的文本、正在拖动、正在导出：写入会丢掉用户的输入或打乱这一步撤销
   if (saving) return pending(owner);
-  if (animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
+  if (animation.issues.length > 0 || userEditing() || exportTaskActive()) return { error: 'busy' };
   let ids: string[] | undefined;
   let notes: string[] | undefined;
   if (action.name === 'set_canvas') {
     const { width, height, fps } = action.args;
     project.setOutput({ width, height, fps });
+    const over = canvasOverload();
+    if (over) notes = [`up to ${over.peak} full-stage compositions are visible at the same time, but this canvas has memory for about ${over.max}; those frames will fail to render. Put characters, structures and models inside a 3D scene, or set from and to so that fewer are visible together`];
   } else {
     let next: unknown;
     if (action.name === 'set_animation') {
@@ -152,16 +182,22 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
       }
       next = doc;
     } else {
-      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, ease: easeEval, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
+      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, ease: easeEval, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer,
+        output: project.output, measured: usePreviewStore.getState().contentBounds, splitSuffix: i18next.t('anim.layers.splitSuffix'), structures,
+        lightNames: Object.fromEntries(PRESET_LIGHTS.map((k) => [k, i18next.t(`anim.scene3d.presetLights.${k}`)])) as Record<PresetLight, string>,
+      });
       if (!edited.ok) return rejected(edited.issues);
       next = edited.doc;
-      ids = edited.ids;
+      ids = edited.ids.slice(0, MAX_OPERATIONS);
       notes = edited.notes;
+      if (edited.ids.length > ids.length) notes = [...(notes ?? []), `ids lists the first ${MAX_OPERATIONS} of ${edited.ids.length} new layers`];
     }
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
+    if (error && 'compositions' in error) return invalid('layers', compositionLimitError(error.compositions));
     if (error) return rejected(fieldIssues(error));
   }
+  recordClientStep(owner.connection, project);
   const now = useProjectStore.getState();
   // 除以零之类只在某些时刻出现，校验看不出来：写完按帧查一遍，告诉客户端
   if (now.template?.animation) {
@@ -408,9 +444,26 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return read(owner, project, action.args);
     case 'set_animation':
     case 'update_animation':
-    case 'edit_layers':
     case 'set_canvas':
       return write(owner, project, action);
+    case 'edit_layers': {
+      const { operations } = action.args;
+      if (!operations.some((op) => op.op === 'ground')) return write(owner, project, action);
+      const structures = await structuresFor(template.animation.doc, operations);
+      if (!held()) return { error: 'inactive' };
+      // 等的时候用户改过就是 conflict；撤销记录的来源要重新标
+      return withOrigin({ labelKey: localAnimationCommand.titleKey, source: 'main' }, () => write(owner, useProjectStore.getState(), action, structures));
+    }
+    case 'get_editor_state':
+      return editorState(owner.connection);
+    case 'select_layers':
+      return exportTaskActive() ? { error: 'busy' } : selectForUser(template.animation.doc, action.args);
+    case 'undo_last_edit': {
+      if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
+      if (saving) return pending(owner);
+      if (userBusy() || exportTaskActive()) return { error: 'busy' };
+      return undoClientStep(owner.connection) ? { revision: useProjectStore.getState().revision } : invalid('revision', 'the latest change was not made by this connection, so nothing was undone. Change it back with edit_layers instead');
+    }
     case 'create_model':
     case 'update_model':
       return buildModel(owner, project, action);

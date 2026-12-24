@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HostCallbacks } from '@allay/engine';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError, PROGRESS_LIMIT, WATCHDOG_MS } from './EngineHost';
 import { reading, ReadFailure } from './read-failure';
-import { missingAssetsOf, renderFailureOf, withoutPaths } from './render-failure';
+import { missingAssetsOf, renderFailureOf } from './render-failure';
+import { withoutPaths } from '../../shared/without-paths';
 
 const engine = vi.hoisted(() => ({ callbacks: undefined as unknown }));
 vi.mock('./create-worker', () => ({
