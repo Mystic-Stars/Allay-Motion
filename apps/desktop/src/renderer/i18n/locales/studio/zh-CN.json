@@ -490,6 +490,7 @@
       "shadowRadiusShort": "柔",
       "outline": "描边",
       "outlineColor": "描边颜色",
+      "textDepth": "厚度",
       "outlineWidth": "描边宽度",
       "sky": "天空",
       "skyMix": "天色过渡",

@@ -492,6 +492,7 @@
       "shadowRadiusShort": "S",
       "outline": "Outline",
       "outlineColor": "Outline color",
+      "textDepth": "Thickness",
       "outlineWidth": "Outline width",
       "sky": "Sky",
       "skyMix": "Sky mix",

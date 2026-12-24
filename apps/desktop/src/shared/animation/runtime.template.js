@@ -994,9 +994,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       let setOpacity;
       let setDraw = () => undefined;
       let maskBox = null;
-      if (def.type === 'item' && stage) {
-        const obj = paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit }));
-        holder.add(obj);
+      if (def.type === 'text' && stage) {
+        // 场景里的立体字：受光、投影子，和物品一样按深度前后遮挡。逐字时每个字各是一份
+        const char = copies[i].char;
+        const text = ctx.text.create({ ...textOptions(def, char === undefined ? def.text : char), shadow: false, depth: def.depth === undefined ? 1 : def.depth, ...(char === undefined ? { align: def.align } : {}) });
+        holder.add(text.object);
+        if (char !== undefined) content.push({ object: holder, offset: copies[i].offset });
+        else if (i === 0) content.push({ object: holder });
+      } else if (def.type === 'item' && stage) holder.add(paintable(def, (await ctx.resources.item(def.item, { textures: def.textures })).single({ shading: !stage.lit })));
+      if ((def.type === 'item' || def.type === 'text') && stage) {
         const present = presenter(def, null, stage, tracks, holder);
         holder.matrixAutoUpdate = false;
         destination.add(holder);
