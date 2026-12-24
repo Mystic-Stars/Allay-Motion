@@ -400,6 +400,32 @@ const effectFields = {
 };
 export type LayerType = (typeof LAYER_TYPES)[number];
 
+/** 透视镜头的 z 是相对初始相机的位移。全片镜头的关键帧用主合成时钟，场景自己的镜头用场景这一层的时钟。 */
+const cameraOffset = finite.min(-100000).max(100000).default(0);
+const cameraAngle = finite.min(-3600).max(3600).default(0);
+const CameraPoseSchema = z.strictObject({
+  x: cameraOffset, y: cameraOffset, z: cameraOffset,
+  pitch: cameraAngle, yaw: cameraAngle, roll: cameraAngle, orbit: cameraAngle,
+  fov: finite.min(5).max(120),
+  /** 看向目标的程度：1 对准目标，0 只用自己的俯仰和偏航；没有目标时不起作用 */
+  aim: finite.min(0).max(1).optional(),
+});
+export const CAMERA_CURVES = ['linear', 'smooth', 'hermite'] as const;
+const CameraKeySchema = CameraPoseSchema.extend({ t: finite.min(0).max(MAX_ANIMATION_DURATION) });
+const PerspectiveSchema = z.strictObject({
+  type: z.literal('perspective'), fov: finite.min(5).max(120),
+  motion: z.strictObject({
+    keys: z.array(CameraKeySchema).min(1).max(MAX_KEYS).refine((keys) => keys.every((k, i) => !i || k.t > keys[i - 1]!.t), 'camera keys must be strictly ordered'),
+    curve: z.enum(CAMERA_CURVES).default('linear'),
+    target: z.string().regex(LAYER_ID_RE).optional(),
+    /** 看向目标原点旁边的一点（设计单位，世界方向）：角色的原点在身体中间，看脸就往上挪 */
+    targetOffset: z.strictObject({ x: cameraOffset.default(0), y: cameraOffset.default(0), z: cameraOffset.default(0) }).optional(),
+    /** 跟着目标走：关键帧里的位置从目标算起，不从舞台原点算起 */
+    follow: z.boolean().optional(),
+    shake: finite.min(0).max(200).default(0),
+  }).optional(),
+});
+
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
   /** 方块：边长 size 设计单位的立方体。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
@@ -540,6 +566,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     scene3d: z.boolean().optional(),
     /** 三维场景的画面处理：天空、雾、景深、泛光、微粒、曝光 */
     look: SceneLookSchema.optional(),
+    /** 场景自己的镜头（docs/animation-editor.md 12.10）：有它时场景不用全片的镜头。关键帧的 t 和组自己的关键帧用同一条时间轴 */
+    camera: PerspectiveSchema.optional(),
     offset: finite.min(-MAX_ANIMATION_DURATION).max(MAX_ANIMATION_DURATION).optional(),
     /** 整组合成自己的时长（秒，组内时刻）：组内时刻落在 [0, length) 之外时子层不画 */
     length: finite.min(1 / 240).max(MAX_ANIMATION_DURATION).optional(),
@@ -610,31 +638,6 @@ export function migrateAnimation(raw: unknown): unknown {
   return migrateAnimation({ ...doc, formatVersion: 2, ...(sounds !== undefined ? { sounds } : {}) });
 }
 
-/** 透视镜头的 z 是相对初始相机的位移。镜头关键帧始终使用主合成时钟。 */
-const cameraOffset = finite.min(-100000).max(100000).default(0);
-const cameraAngle = finite.min(-3600).max(3600).default(0);
-const CameraPoseSchema = z.strictObject({
-  x: cameraOffset, y: cameraOffset, z: cameraOffset,
-  pitch: cameraAngle, yaw: cameraAngle, roll: cameraAngle, orbit: cameraAngle,
-  fov: finite.min(5).max(120),
-  /** 看向目标的程度：1 对准目标，0 只用自己的俯仰和偏航；没有目标时不起作用 */
-  aim: finite.min(0).max(1).optional(),
-});
-export const CAMERA_CURVES = ['linear', 'smooth', 'hermite'] as const;
-const CameraKeySchema = CameraPoseSchema.extend({ t: finite.min(0).max(MAX_ANIMATION_DURATION) });
-const PerspectiveSchema = z.strictObject({
-  type: z.literal('perspective'), fov: finite.min(5).max(120),
-  motion: z.strictObject({
-    keys: z.array(CameraKeySchema).min(1).max(MAX_KEYS).refine((keys) => keys.every((k, i) => !i || k.t > keys[i - 1]!.t), 'camera keys must be strictly ordered'),
-    curve: z.enum(CAMERA_CURVES).default('linear'),
-    target: z.string().regex(LAYER_ID_RE).optional(),
-    /** 看向目标原点旁边的一点（设计单位，世界方向）：角色的原点在身体中间，看脸就往上挪 */
-    targetOffset: z.strictObject({ x: cameraOffset.default(0), y: cameraOffset.default(0), z: cameraOffset.default(0) }).optional(),
-    /** 跟着目标走：关键帧里的位置从目标算起，不从舞台原点算起 */
-    follow: z.boolean().optional(),
-    shake: finite.min(0).max(200).default(0),
-  }).optional(),
-});
 export const CameraSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ortho'), saved: PerspectiveSchema.optional() }),
   PerspectiveSchema,
@@ -792,6 +795,9 @@ export const AnimationDocShape = z
       // 关掉画面处理时关键帧留着，所以组上没有 look 也合法，只是不起作用
       if (l.type !== 'group' && LOOK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${LOOK_PROPS.join(', ')} belong on a 3D scene` });
       if (look?.focus?.target && ['adjust', 'bone'].includes(byId.get(look.focus.target)?.type ?? 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'focus', 'target'], message: 'invalid focus target' });
+      const lens = l.type === 'group' ? l.camera : undefined;
+      if (lens && !(l.type === 'group' && l.scene3d)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'camera'], message: 'a camera of its own needs a 3D scene' });
+      if (lens?.motion?.target && ['adjust', 'bone'].includes(byId.get(lens.motion.target)?.type ?? 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'camera', 'motion', 'target'], message: 'invalid camera target' });
       if (look?.fog && look.fog.far <= look.fog.near) ctx.addIssue({ code: 'custom', path: ['layers', i, 'look', 'fog', 'far'], message: 'fog.far must be greater than fog.near' });
       if (l.type !== 'light' && LIGHT_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'intensity and colorMix require a light' });
       if (l.type === 'light') {

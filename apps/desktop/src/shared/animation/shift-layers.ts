@@ -40,7 +40,7 @@ export function shiftTargets(doc: Pick<AnimationDoc, 'layers'>, ids: readonly st
 
 const trackTimes = (l: Layer): number[] => [
   ...Object.values(l.props).flatMap((p) => (isKeyed(p) ? p.keys.map((k) => k.t) : [])),
-  ...(l.type === 'group' && l.remap ? l.remap.keys.map((k) => k.t) : []),
+  ...(l.type === 'group' ? [...(l.remap?.keys ?? []), ...(l.camera?.motion?.keys ?? [])].map((k) => k.t) : []),
 ];
 
 /**
@@ -86,6 +86,7 @@ export function shiftLayers(doc: AnimationDoc, targets: readonly string[], dt: n
     if (!options.contents) continue;
     for (const p of Object.values(l.props)) if (isKeyed(p)) for (const k of p.keys) k.t += by;
     if (l.type !== 'group' || !l.composite) continue;
+    for (const k of l.camera?.motion?.keys ?? []) k.t += by;
     if (l.remap) for (const k of l.remap.keys) k.t += by;
     else {
       const offset = (l.offset ?? 0) + by;
