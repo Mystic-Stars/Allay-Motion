@@ -30,6 +30,30 @@ export function gather(data: ModelData): Map<number, Map<number, Faces>> {
   return bones;
 }
 
+/** 编辑中的形状（只有一张贴图）：骨骼按静止的姿势直接算进顶点，合成一份 */
+export function restFaces(data: ModelData): Faces {
+  const out: Faces = { pos: [], nor: [], uv: [], idx: [] };
+  for (const [bone, sets] of gather(data)) {
+    const f = sets.get(0);
+    if (!f) continue;
+    const base = out.pos.length / 3;
+    for (let i = 0; i < f.pos.length; i += 3) {
+      let at = f.pos.slice(i, i + 3) as Triple;
+      let n = f.nor.slice(i, i + 3) as Triple;
+      for (let b = bone; b >= 0; b = data.bones[b]!.parent) {
+        const { origin, rotation } = data.bones[b]!;
+        at = rotateZyx(at, rotation).map((v, k) => v + origin[k]!) as Triple;
+        n = rotateZyx(n, rotation);
+      }
+      out.pos.push(...at);
+      out.nor.push(...n);
+    }
+    out.uv.push(...f.uv);
+    for (const i of f.idx) out.idx.push(base + i);
+  }
+  return out;
+}
+
 export function facesGeometry(f: Faces): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3));

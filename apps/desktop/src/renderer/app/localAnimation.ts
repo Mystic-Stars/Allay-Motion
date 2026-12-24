@@ -13,7 +13,9 @@ import { ModelIdSchema } from '../../shared/models';
 import { LocalRefs } from '../../shared/animation/local-refs';
 import { docDuration } from '../../shared/animation/resolve';
 import { AnimationDocShape, migrateAnimation, newAnimationDoc } from '../../shared/animation/schema';
+import { viewScene } from '../../shared/animation/view-from';
 import { ServicesSchema } from '../../shared/local-services';
+import { easeEval } from '../features/animation/easeEval';
 import { clearHistory, isDirty, useProjectStore, withOrigin } from '../stores/projectStore';
 import { useTransportStore } from '../stores/transportStore';
 import { usePaintSession } from '../features/animation/paintSession';
@@ -139,7 +141,7 @@ function write(owner: Access, project: Project, action: Write): AnimationResult 
       }
       next = doc;
     } else {
-      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
+      const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, ease: easeEval, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer });
       if (!edited.ok) return rejected(edited.issues);
       next = edited.doc;
       ids = edited.ids;
@@ -177,7 +179,7 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
   const built = modelFromSpec({ boxes, ...(palette && { palette }), ...(bones && { bones }) });
   if ('issues' in built) return rejected(built.issues);
   const { sheet } = built;
-  const file = writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height)), built.bones);
+  const file = writeBoxes(sheet, name, pngUrl(await encodePng(new Uint8Array(sheet.pixels), sheet.width, sheet.height)));
   const before = (await window.allay.models?.list())?.map((m) => m.id) ?? [];
   const saved = await window.allay.models?.save(name, new TextEncoder().encode(file));
   if (!saved || !('ok' in saved) || !saved.ok) return { error: access === owner ? 'failed' : 'inactive' };
@@ -331,6 +333,8 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       const duration = docDuration(template.animation.doc);
       const late = action.args.times.findIndex((t) => t > duration);
       if (late >= 0) return invalid(`times.${late}`, 'must not be after the end');
+      const { view } = action.args;
+      if (view && viewScene(template.animation.doc, view.target) === null) return invalid('view.target', view.target === undefined ? 'needs the id of a 3D scene or of a layer in one, because the animation does not have exactly one 3D scene' : 'is not a 3D scene or a layer in one');
       if (exportTaskActive()) return { error: 'busy' };
       const { renderFrames } = await import('./localFrames');
       const out = await renderFrames({ ...project, template }, i18next.language, action.args, held);

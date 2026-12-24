@@ -110,6 +110,44 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "clips": {
+      "title": "Motion clips",
+      "clip": "Motion",
+      "repeat": "Repeat",
+      "mirror": "Mirror",
+      "fadeIn": "Ease in",
+      "hold": "Hold",
+      "fadeOut": "Return",
+      "place": "Place at playhead",
+      "save": "Save as clip",
+      "saveKeys": "Save selected keys",
+      "remove": "Delete this clip",
+      "name": "Clip name",
+      "hint": "A clip is placed as ordinary keyframes you can keep editing. Parts it does not cover keep their motion. With Return at 0 the character stays in the last pose.",
+      "modelHint": "Matches the bones of the model by name, such as head, right_arm or left_leg. Other bones stay still.",
+      "names": {
+        "swing": "Swing sword",
+        "bow": "Draw bow",
+        "mine": "Mine",
+        "jump": "Jump",
+        "crouch": "Crouch",
+        "sit": "Sit down",
+        "wave": "Wave",
+        "hit": "Get hit",
+        "fall": "Fall down",
+        "toast": "Raise a glass",
+        "look": "Look around"
+      },
+      "errors": {
+        "layer": "This kind of layer cannot use motion clips.",
+        "locked": "The layer or one of its bones is locked. Unlock it first.",
+        "clip": "This clip no longer exists.",
+        "target": "Nothing in this clip fits this layer.",
+        "linked": "The properties it moves are linked to other layers. Unlink them first.",
+        "tooMany": "Too many keyframes or clips. Try fewer repeats.",
+        "empty": "There are no keyframes to save in this range."
+      }
+    },
     "loop": {
       "before": "Before first key",
       "after": "After last key",
@@ -230,6 +268,7 @@
       "newModel": "New model",
       "editModel": "Edit model",
       "addBone": "Animate a bone",
+      "poseModel": "Pose on the canvas",
       "setModel": "Set model",
       "editTextures": "Edit textures",
       "editHeldTextures": "Edit armor and held item textures",
@@ -315,6 +354,9 @@
       "ground": "Put on ground"
     },
     "history": {
+      "placeClip": "Place motion clip",
+      "saveClip": "Save motion clip",
+      "removeClip": "Delete motion clip",
       "structure": "Edit structure",
       "loop": "Loop keyframes",
       "model": "Edit model",
@@ -737,7 +779,7 @@
       "region": "Edit the model on the canvas: click to select or add a cube, or paint; drag empty space to turn it",
       "title": "Edit model",
       "hint": "Click a cube to select it. With Add cube, click a face to attach a new cube to it. Switch to the brush to paint. Drag the empty space next to the model to turn it.",
-      "paintOnly": "This model has bones, meshes or other content, so only its textures can be edited here; its shape stays the same. Hold and draw on the model, or drag the empty space next to it to turn it.",
+      "paintOnly": "This model has meshes, several textures or other content, so only its textures can be edited here; its shape stays the same. Hold and draw on the model, or drag the empty space next to it to turn it.",
       "saveHint": "Saved as a new model; the original stays",
       "notReady": "This model can't be read yet. Try again once the preview has drawn it.",
       "newName": "New model",
@@ -747,6 +789,17 @@
       "copy": "Duplicate this cube",
       "remove": "Delete this cube",
       "fields": { "from": "Position", "size": "Size", "rotation": "Rotation" },
+      "follows": "Follows bone",
+      "noBone": "None",
+      "bones": "Bones ({{n}})",
+      "bonesHint": "With a bone, cubes can turn around a pivot and be animated on the timeline. Select a cube, then click the plus sign.",
+      "bone": "Bone",
+      "boneName": "Bone",
+      "boneLabel": "Name",
+      "boneParent": "Parent",
+      "pivot": "Pivot",
+      "addBone": "Add a bone to the selected cube",
+      "removeBone": "Delete this bone and keep its cubes",
       "tools": { "select": "Select cube", "add": "Add cube" }
     },
     "texturePaint": {
@@ -795,6 +848,7 @@
       "notReady": "This player's skin can't be read yet. Try again once the preview is ready."
     },
     "stage": {
+      "boneLocked": "This layer is locked. Unlock it to pose its bones.",
       "region": "Layers on the canvas: click to select, drag to move, drag a corner to scale, drag the dot above to rotate",
       "scale": "Scale",
       "rotate": "Rotate",

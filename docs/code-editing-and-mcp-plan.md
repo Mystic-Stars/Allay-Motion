@@ -199,7 +199,7 @@ export interface EditorHost {
 | `create_animation` | 新建空白动画 | 同一连接可以建多条。当前动画有未保存修改时返回 `unsaved` |
 | `set_animation` | 换整份文档 | 带修订号 |
 | `update_animation` | 改顶层字段 | 名字、时长、分类、镜头、音效、标记、参数等；`null` 去掉一个字段 |
-| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`，最多 200 步。任一步不成立则整批不做，成功是一步撤销 |
+| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`，最多 200 步。任一步不成立则整批不做，成功是一步撤销 |
 | `set_canvas` | 改画布 | 宽、高、帧率 |
 | `create_model` | 用方块拼一个小模型，加成图层 | 最多 256 个方块，整面一种颜色或逐像素画，颜色可以带透明度。坐标和画面一致：右、上、朝观众。模型存进本机的模型库，加图层是一步撤销。没存成的、被换下来的旧版本，动画和撤销记录里都没有了就删掉；存进过文件或模板的不删 |
 | `update_model` | 换掉一个模型图层的方块 | 要给整份方块；图层的位置、大小、关键帧不变 |
@@ -208,10 +208,18 @@ export interface EditorHost {
 | `get_structure` | 读回自己写的结构 | 写法和 `rows` 一样，另有每种方块的数量。可只读一块，一次最多 20 万格 |
 | `list_structures` | 列出结构 | 只有客户端写的和当前动画用到的：编号、名字、尺寸、方块数。`editable` 是能读能改的 |
 | `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、游戏里的结构、缓动。按编号和中英文名搜索，每页最多 200 条 |
-| `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊 |
+| `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，见下 |
 | `seek_preview` | 定位应用内的预览 | 只返回秒数 |
 | `save_animation` | 保存 | 每次授权后的第一次由用户在对话框里选位置，之后写回同一个文件。45 秒还没选好先返回 `waiting`。返回 `saved` 和 `unsaved`（保存期间用户又改过时为真） |
 | `start_export`、`get_export`、`cancel_export` | 导出 | 每次由用户确认；只返回本连接最近一次任务的状态和进度 |
+
+`render_frames` 的 `view` 用来检查三维场景的前后关系，例如 `{"from": "top", "target": "house", "zoom": 2}`：
+
+- `from`：`front`、`back`、`left`、`right`、`top`、`bottom`，或 `{ yaw, pitch }`（度；`yaw` 90 是从右边看，`pitch` 90 是俯视）。
+- `target`：对准哪个场景或场景里的哪个图层。只有一个场景时可以不写；有好几个却没写、或写的不在场景里，返回 `invalid`。
+- 镜头自动退到装得下目标的外框，几个时刻用同一个镜头；`zoom` 再放大或缩小。
+- 场景外的图层、雾、景深和浮尘不画，免得挡住。场景自己的淡入淡出照样起作用。
+- 只影响这几张画面：在取帧的 Worker 里换一份临时文档，工程、修订号、撤销历史和应用里的预览都不变（T-ANIM-113、T-DEV-4、T-MCP）。
 
 典型顺序：`get_animation_format` → `create_animation`（或 `get_animation`）→ `list_assets` → `edit_layers` → `render_frames` → 再改 → `save_animation`。写入的例子：
 
