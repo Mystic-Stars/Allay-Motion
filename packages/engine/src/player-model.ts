@@ -153,9 +153,15 @@ varying vec2 vUv;
 varying vec3 vNormal;
 void main() {
   vUv = uv + uvOffset;
+  vec4 at = vec4(position, 1.0);
+  vec3 n = normal;
+#ifdef USE_INSTANCING
+  at = instanceMatrix * at;
+  n = mat3(instanceMatrix) * n;
+#endif
   // 法线按模型矩阵转到 object 的父坐标系（只有转动、等比缩放和翻转，不用逆转置）
-  vNormal = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vNormal = normalize(mat3(modelMatrix) * n);
+  gl_Position = projectionMatrix * modelViewMatrix * at;
 }`;
 
 const FRAGMENT = /* glsl */ `

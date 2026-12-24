@@ -4,7 +4,7 @@ import type { BakedBlock, StructureData } from '@allay/assets';
 import type { Basis } from './camera-plane';
 import { sampleTrack, type EaseEval } from './edit';
 import type { ResolvedDoc } from './resolve';
-import { ROLES } from './roles';
+import { roleSize } from './roles';
 import { sceneOf } from './scene3d';
 import { MAX_KEYS, PROP_DEFAULTS, type AnimationDoc } from './schema';
 import { layerPlanes } from './stage-geometry';
@@ -59,7 +59,7 @@ export function groundY(doc: ResolvedDoc, layer: string, t: number, ease: EaseEv
   const { planes, parents } = layerPlanes(doc, t, ease);
   const [own, parent] = [planes[index]!, parents[index]!];
   if (!upright(own) || !upright(parent)) return null;
-  const height = (role.type === 'player' ? ROLES.player.size : ROLES[role.entity][role.baby ? 'baby' : 'size'])[1]! * Math.max(1, Math.min(4000, role.size));
+  const height = roleSize(role)[1] * Math.max(1, Math.min(4000, role.size));
   const foot = own.origin.y - (own.up.y * height) / 2;
   let best: number | null = null;
   let bestAbove: number | null = null;

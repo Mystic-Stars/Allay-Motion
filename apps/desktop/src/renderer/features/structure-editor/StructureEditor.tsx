@@ -17,6 +17,7 @@ import type { TFunction } from 'i18next';
 import { askConfirm } from '../project/confirm';
 import { notify } from '../../stores/noticeStore';
 import { useUiStore } from '../../stores/uiStore';
+import { keepSkins } from '../skins/clientSkins';
 import { BlockPalette } from './BlockPalette';
 import { registerIconRenderer, registerItemIconRenderer } from './icons';
 import { registerPlayerProbe, registerProjector } from './debug';
@@ -749,7 +750,7 @@ function Viewport() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72 p-3" data-testid="structure-editor-skin-panel">
               <p className="mb-2 text-xs text-fg-muted">{t('structureEditor.firstPerson.skinHint')}</p>
-              <SkinField value={skin} onChange={(v) => useInventory.setState({ skin: v })} label={t('structureEditor.firstPerson.skin')} testId="structure-editor-skin-field" />
+              <SkinField value={skin} onChange={(v) => { if (v.source === 'user') keepSkins([v.id]); useInventory.setState({ skin: v }); }} label={t('structureEditor.firstPerson.skin')} testId="structure-editor-skin-field" />
             </PopoverContent>
           </Popover>
         )}
