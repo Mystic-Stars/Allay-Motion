@@ -1,4 +1,4 @@
-// 俯视图的方块颜色，以及哪些方块画不出来（docs/structures.md 第 15 节）。颜色取资源栈里方块顶面贴图的平均色，不带任何颜色表。
+// 俯视图的方块颜色（docs/structures.md 第 15 节）：资源栈里方块顶面贴图的平均色，不带任何颜色表。
 import { AIR, textureIdToPath, type BakedBlock } from '@allay/assets';
 import { bakeStatesForEditor } from '../../engine-host/structure-client';
 
@@ -11,12 +11,6 @@ async function bake(states: readonly string[]): Promise<(BakedBlock | null)[]> {
   const out: (BakedBlock | null)[] = [];
   for (let i = 0; i < states.length; i += BATCH) out.push(...(await bakeStatesForEditor([AIR, ...states.slice(i, i + BATCH)])).baked.slice(1));
   return out;
-}
-
-/** 当前的资源画不出来的方块状态：没有模型（会画成占位方块），或者只会是空的 */
-export async function unsupportedBlocks(states: readonly string[]): Promise<string[]> {
-  const baked = await bake(states);
-  return states.filter((_, i) => !baked[i] || baked[i].fallback === 'placeholder' || baked[i].fallback === 'hidden');
 }
 
 /** 没有贴图的方块：按名字定一个暗淡的颜色，同一种方块总是一样 */
