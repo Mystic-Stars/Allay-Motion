@@ -215,6 +215,7 @@ const api = {
     read: invoke(IPC.skins.read),
     readDefault: invoke(IPC.skins.readDefault),
     remove: invoke(IPC.skins.remove),
+    removeOnQuit: invoke(IPC.skins.removeOnQuit),
     rename: invoke(IPC.skins.rename),
     onChanged: subscribe<[string]>(IPC.skins.changed),
   },
