@@ -2,7 +2,8 @@
 // 对焦跟着目标、灯光预设、引用跟着复制和删除走、时长上限。画面由 tests/engine/scene3d-look.spec.ts 检查。
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MAX_DURATION_SECONDS } from '../../packages/template-sdk/src/index';
-import { LOOK_LIMITS } from '../../packages/engine/src/look';
+import { LOOK_LIMITS, LookState } from '../../packages/engine/src/look';
+import { REFLECT_DEFAULTS as ENGINE_REFLECT, rippleSlope, rippleTile } from '../../packages/engine/src/reflect';
 import { dispatch, registerCommand } from '../../apps/desktop/src/renderer/app/registry';
 import { shownProps } from '../../apps/desktop/src/renderer/features/animation/InspectorFields';
 import { draftRef, sourceFromDoc } from '../../apps/desktop/src/renderer/features/animation/source';
@@ -13,7 +14,7 @@ import { clearHistory, undo, useProjectStore } from '../../apps/desktop/src/rend
 import { removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { splitLayers } from '../../apps/desktop/src/shared/animation/layer-edit';
 import { applyScenePreset, focusTargets, lookProps, SCENE_PRESETS } from '../../apps/desktop/src/shared/animation/scene3d';
-import { AnimationDocSchema, LOOK_PROPS, MAX_ANIMATION_DURATION, MAX_MOTES, newAnimationDoc, parseAnimation, PROP_DEFAULTS, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocSchema, LOOK_PROPS, MAX_ANIMATION_DURATION, MAX_MOTES, newAnimationDoc, parseAnimation, PROP_DEFAULTS, REFLECT_DEFAULTS, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { MAX_AUDIO_BYTES, MAX_EXPORT_FRAMES } from '../../apps/desktop/src/shared/export';
 import { runAnimation } from './helpers/anim-runtime';
 
@@ -27,6 +28,36 @@ const scene = (extra: Record<string, unknown> = {}) => ({ id: 's', name: 'S', ty
 const block = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, type: 'block', block: 'minecraft:stone', size: 100, parent: 's', props: {}, ...extra });
 const lens = { type: 'perspective', fov: 50 };
 const NAMES = { key: 'Key', sky: 'Sky', bounce: 'Bounce', rim: 'Rim' };
+
+describe('T-ANIM-3D-R 倒影', () => {
+  it('T-ANIM-3D-R1 没写的粗糙和波纹按种类取，编辑器显示的和引擎用的一样；强度能打关键帧', async () => {
+    expect(REFLECT_DEFAULTS).toEqual(ENGINE_REFLECT);
+    const d = make([scene({ look: { reflect: { kind: 'water', height: 20 } }, props: { reflect: { keys: [{ t: 0, v: 0 }, { t: 1, v: 2 }] } } })]);
+    expect(lookProps((d.layers[0] as Extract<AnimationDoc['layers'][number], { type: 'group' }>).look)).toContain('reflect');
+    const run = await runAnimation(d);
+    run.instance.update(0.5);
+    const look = run.compositions[0]!.look!;
+    expect(look.reflection).toMatchObject({ kind: 'water', height: 20, color: 0x3f76e4, clarity: 300 });
+    expect(look.reflection!.amount).toBeGreaterThan(0);
+    const s = new LookState();
+    s.set(look);
+    expect([s.reflect, s.reflectHeight, s.reflectRoughness, s.reflectRipple]).toEqual(['water', 20, 0, 0.3]);
+    s.set({ reflection: { kind: 'ground', amount: 0 } });
+    expect(s.reflect).toBeNull();
+  });
+
+  it('T-ANIM-3D-R2 波纹一个周期一重复，只看位置和时间', () => {
+    const at = (time: number, x: number, z: number) => {
+      const s = new LookState();
+      s.set({ time, reflection: { kind: 'water' } });
+      return { slope: rippleSlope(s, x, z), tile: rippleTile(s) };
+    };
+    const { slope, tile } = at(2, 123, 45);
+    for (const [i, v] of at(2, 123 + tile, 45 - tile).slope.entries()) expect(v).toBeCloseTo(slope[i]!);
+    expect(at(2, 123, 45).slope).toEqual(slope);
+    expect(at(2.5, 123, 45).slope).not.toEqual(slope);
+  });
+});
 
 describe('T-ANIM-3D-LOOK 格式', () => {
   it('只有三维场景能有画面处理；写了哪一部分就补哪一部分的默认值，存盘再读一样', () => {

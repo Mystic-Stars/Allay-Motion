@@ -26,6 +26,12 @@ export default {
       c.scene.add(card);
     }
     if (name !== 'flat') c.setLighting({ ambient: [{ color: 0x8090c0, intensity: 0.5 }], directional: [{ direction: [0.7, -0.8, -0.2], color: 0xffe0b0, intensity: 2.2, castShadow: true, shadowDistance: 3000 }] });
+    // 换成聚光灯、面光：和实时画的比亮度
+    if (name === 'spot') c.setLighting({ spot: [{ position: [100, 700, 300], direction: [-0.2, -1, -0.3], range: 2400, angle: 50, softness: 0.4, color: 0xffe0b0, intensity: 1, castShadow: true }] });
+    if (name === 'area') c.setLighting({ area: [{ position: [300, 500, 100], direction: [-0.4, -1, 0], right: [0, 0, 1], width: 500, height: 400, color: 0xffe0b0, intensity: 2, castShadow: true }] });
+    // 地面当镜子；水漫过方块的下半截
+    if (name === 'gloss') c.setLook({ reflection: { kind: 'ground', amount: 1.4, roughness: 0.1 } });
+    if (name === 'water') c.setLook({ reflection: { kind: 'water', height: 60, ripple: 0, clarity: 100 } });
     if (flags.includes('sky')) c.setLook({ sky: { top: 0x3060c0, horizon: 0xf0a060, ground: 0x304020 }, fog: { amount: 0.5, near: 800, far: 6000 }, dof: { aperture: 3, focus: 1400 } });
     return { duration: 1, cutTime: null, update: (t) => { box.rotation.y = t; } };
   },

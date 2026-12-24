@@ -294,7 +294,7 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
     // parent 不写时放进当前打开的合成；选中了三维场景时放进那个场景。light 是灯的种类，只用于灯光图层
     input: z.strictObject({ type: z.enum(LAYER_TYPES), parent: z.string().regex(LAYER_ID_RE).optional(), light: z.enum(LIGHT_KINDS).optional() }).refine((v) => v.light === undefined || v.type === 'light', 'light needs type "light"'),
     output: z.string().nullable(),
-    run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light !== 'point' && { props: light === 'directional' ? { rotX: 40, rotZ: 30 } : { intensity: 0.4 } }) }) }),
+    run: ({ type, parent, light }) => addLayer(type, { ...(parent !== undefined && { parent }), ...(light !== undefined && { kind: light, name: t(`anim.scene3d.kinds.${light}`), ...(light === 'directional' && { props: { rotX: 40, rotZ: 30 } }), ...(light === 'ambient' && { props: { intensity: 0.4 } }), ...((light === 'spot' || light === 'area') && { castShadow: true }) }) }),
   }),
   defineCommand({
     id: 'animAddModel',

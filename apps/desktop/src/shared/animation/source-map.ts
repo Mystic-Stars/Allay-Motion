@@ -4,7 +4,7 @@
 // 文本位置来自一个记录位置的 JSON 解析（用户自己排版的文本也能定位），不依赖 serializeAnimation 的格式。
 import { loopPoint } from './edit';
 import type { ResolvedDoc } from './resolve';
-import { bindingSites, isKeyed, offsetToLineColumn, type AnimationDoc } from './schema';
+import { bindingSites, copyCount, isKeyed, offsetToLineColumn, type AnimationDoc } from './schema';
 
 export interface JsonSpan {
   /** 值开始、结束的偏移（结束不含） */
@@ -128,7 +128,7 @@ export function liveMarks(doc: ResolvedDoc, text: string, t: number, spans = loc
     // 复制器（第三轮）：可见时标出整个 repeat，说明写份数和错开
     const rs = layer.repeat ? spans.get(`layers.${li}.repeat`) : undefined;
     if (rs && layer.repeat) {
-      const n = layer.repeat.mode === 'grid' ? layer.repeat.cols * layer.repeat.rows : layer.repeat.count;
+      const n = copyCount(layer.repeat);
       marks.push({ kind: 'param', line: lineOf(text, rs.start), endLine: lineOf(text, rs.end), label: `${layer.name} · repeat ×${n}${layer.repeat.stagger > 0 ? ` · +${layer.repeat.stagger}s` : ''}` });
     }
     // 逐字动画（第三轮）：可见时标出整个 chars，说明写字数和错开

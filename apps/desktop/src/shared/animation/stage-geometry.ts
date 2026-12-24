@@ -9,6 +9,7 @@ import { ROLES } from './roles';
 // （中日韩文字 9 个字体像素宽，其余 6 个，高 9 个）。结构按量出的盒子的八个角投影。这些都写进 10.9。
 import { basis, cameraPlane, type Basis, type Projection } from './camera-plane';
 import { cameraViewAt, type CameraView } from './camera-math';
+import { placedLight } from './schema';
 import type { Perspective } from './schema';
 import { pinnedLayers } from './scene3d';
 import { linkedFrame } from './property-links';
@@ -450,7 +451,7 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     // 调整层不画东西，点不到；它下面的图层照常可选
     if (layer.type === 'adjust' || layer.type === 'bone') continue;
     // 环境光、平行光没有位置，不挡住别的东西
-    if (layer.type === 'light' && layer.kind !== 'point') continue;
+    if (layer.type === 'light' && !placedLight(layer.kind)) continue;
     if (layer.type === 'group' ? !layer.composite : f.locked || (anySolo && !f.solo)) continue;
     let parent = layer.parent;
     while (parent) {

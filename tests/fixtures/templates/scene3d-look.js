@@ -91,8 +91,31 @@ export default {
       wall.scale.set(40, 200, 400);
       c.scene.add(floor, wall);
       c.setCamera(lens(40, 0, 1500, 0.01, 0, 0, 0));
+      // 从上方照下来的聚光灯：圈里亮、圈外黑，墙后面有影子
+      if (has('spot')) {
+        c.setLighting({ spot: [{ position: [0, 500, 0], direction: [0.6, -1, 0], range: 3000, angle: 30, softness: 0.1, intensity: 1, castShadow: !has('through') }] });
+        return still();
+      }
+      // 墙左上方的面光；small 时面小得多，影子的边就硬
+      if (has('area')) {
+        const wide = has('small') ? 20 : 400;
+        c.setLighting({ area: [{ position: [-300, 500, 0], direction: [0.5, -1, 0], right: [0, 0, 1], width: wide, height: wide, intensity: has('small') ? 64 : 1, castShadow: !has('through') }] });
+        return still();
+      }
       c.setLighting({ point: [{ position: [0, 100, 0], range: 900, intensity: 1, castShadow: !has('through') }, { position: [-600, 100, 0], range: 200, intensity: 1 }] });
       return still();
+    }
+    // 平视一块立着的方块：地面反光（water 时没有地面，铺水）
+    if (name === 'mirror') {
+      const floor = (await ctx.resources.block('test:cube_a', { shading: false })).single();
+      floor.scale.set(6000, 100, 6000);
+      floor.position.set(0, -50, 0);
+      if (!has('water')) c.scene.add(floor);
+      c.scene.add(at((await ctx.resources.block('test:cube_b', { shading: false })).single(), 0, 50, -50, 100));
+      c.setCamera(lens(40, 0, 100, 1483.6, 0, 100, 0));
+      c.setLighting({ ambient: [{ intensity: 0.5 }] });
+      const sky = { top: 0xff0000, horizon: 0xff0000 };
+      return still((t) => c.setLook({ tone: 'clip', time: t, sky, ...(has('none') ? {} : { reflection: has('water') ? { kind: 'water', ripple: has('still') ? 0 : 0.3 } : { kind: 'ground', amount: has('off') ? 0 : 2, roughness: has('rough') ? 0.5 : 0 } }) }));
     }
     // 地板上立着一块方块，只有环境光
     if (name === 'corner') {
