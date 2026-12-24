@@ -111,7 +111,7 @@ describe('T-ANIM-117 生物图层', () => {
         const changed = !TIMES.every((t, i) => at(t) === before[i]);
         if (!changed) problems.push(`${name}: ${what} 没有变化`);
       };
-      for (const joint of jointsOf({ type: 'entity', entity: id })) await same(joint, { props: { [`${joint}Z`]: 20 } }, rig.poses?.[0]?.key === 'armsCrossed' ? { controls: { pose: 1 } } : {});
+      for (const joint of jointsOf({ type: 'entity', entity: id, baby })) await same(joint, { props: { [`${joint}Z`]: 20 } }, rig.poses?.[0]?.key === 'armsCrossed' ? { controls: { pose: 1 } } : {});
       for (let i = 1; i < (rig.poses?.length ?? 0); i++) await same(`姿势 ${rig.poses![i]!.key}`, { controls: { pose: i } }, WHEN_MOVING.includes(rig.poses![i]!.key) && rig.gait && !rig.poses![i]!.mode ? { action: 'walk' } : {});
       if (rig.gait) for (const action of ['walk', 'run']) await same(action, { action });
       if (baby) continue;

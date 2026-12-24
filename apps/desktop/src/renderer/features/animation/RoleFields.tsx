@@ -123,7 +123,7 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
       </Row>}
       {joint && AXES.map((axis) => track(`${joint}${axis}`))}
       {bend && track(bend)}
-      {bend && hasLimbs(layer) && <LimbFields layer={layer} joint={joint} lead={<KeySpacer />} track={track} />}
+      {joint && bend && hasLimbs(layer) && <LimbFields layer={layer} joint={joint} lead={<KeySpacer />} track={track} />}
     </Group>
   );
 }
