@@ -105,6 +105,35 @@ test('T-ANIM-167 画布改大以后已经超过的动画仍能改、能减，不
   expect(notice()).toContain('8');
 });
 
+test('T-ANIM-167 本来就超过的动画里，加不占整幅合成的图层照常放，不缩短、不挪进场景、不提示', async () => {
+  open([...actors(LIMIT - 1, { from: 2 }), world()]);
+  project().setOutput({ width: 3840, height: 2160, fps: 30 });
+  vi.mocked(notify).mockClear();
+  // 0 秒有空位，3 秒是满的：两种都不挪
+  for (const time of [0, 3]) {
+    useTransportStore.setState({ time });
+    for (const type of ['text', 'block', 'rect']) {
+      useAnimationUi.getState().select({ layer: null, key: null });
+      const id = (await dispatch('animAddLayer', { type })) as string;
+      for (const key of ['from', 'to', 'parent']) expect(layer(id), `${type} ${time}`).not.toHaveProperty(key);
+    }
+  }
+  expect(notify).not.toHaveBeenCalled();
+});
+
+test('T-ANIM-167 画布改大后放不下现有内容时立即提示，改小、放得下、打开工程时不提示', () => {
+  open(actors(5));
+  expect(notify).not.toHaveBeenCalled();
+  project().setOutput({ width: 2560, height: 1440, fps: 30 });
+  expect(notify).not.toHaveBeenCalled();
+  project().setOutput({ width: 3840, height: 2160, fps: 30 });
+  expect(notice()).toMatch(/about 3 .*up to 5/);
+  vi.mocked(notify).mockClear();
+  project().setOutput({ width: 3840, height: 2160, fps: 60 });
+  project().setOutput(HD);
+  expect(notify).not.toHaveBeenCalled();
+});
+
 test('T-ANIM-167 外部客户端：超过时报这个画布的上限和办法，放进场景的能加', async () => {
   open([...actors(LIMIT - 1), world()]);
   const connection = randomUUID();
@@ -114,6 +143,7 @@ test('T-ANIM-167 外部客户端：超过时报这个画布的上限和办法，
   const add = (extra: object) => raw(AnimationAction.parse({ name: 'edit_layers', args: { revision: project().revision, operations: [{ op: 'add', layer: actor('new', extra) }] } }));
   expect(await add({})).toMatchObject({ error: 'invalid', issues: [{ path: 'layers', message: expect.stringMatching(new RegExp(`at most ${LIMIT} .*3D scene`)) }] });
   expect(await add({ parent: 'world' })).toMatchObject({ ids: ['new'] });
+  expect(await raw(AnimationAction.parse({ name: 'set_canvas', args: { revision: project().revision, width: 3840, height: 2160, fps: 30 } }))).toMatchObject({ notes: [expect.stringMatching(new RegExp(`up to ${LIMIT} .*about 3;`))] });
   await raw('revoke');
 });
 

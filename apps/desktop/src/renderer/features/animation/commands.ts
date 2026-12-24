@@ -152,7 +152,9 @@ function fitNew(cur: NonNullable<ReturnType<typeof currentAnimation>>, layer: La
   const { layers } = cur.source.animation!.doc;
   const limit = compositionLimit(useProjectStore.getState().output);
   const added = { ...layer, ...(inside && { parent: inside }) };
-  if (compositionPeak([...layers, added]) <= limit) return null;
+  // 和提交时同一条规则：没超过，或者本来就超过、这次没有变多，都照常放
+  const peak = compositionPeak([...layers, added]);
+  if (peak <= limit || peak <= compositionPeak(layers)) return null;
   const time = useTransportStore.getState().time;
   const room = inside ? null : compositionRoom(layers, time, limit);
   if (room) {
