@@ -736,10 +736,18 @@ void main() {
   outColor = texelFetch(tColor, ivec2(gl_FragCoord.xy), 0);
   outDepth = vec4(texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r);
 }`;
-const REFLECT_FRAGMENT = () => /* glsl */ `${HEAD}
+const MIRROR_OPTIONS = { type: HalfFloatType, format: RGBAFormat, stencilBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter } as const;
+/** 倒影贴图，带深度 */
+function mirrorMap(w: number, h: number): WebGLRenderTarget {
+  const map = new WebGLRenderTarget(w, h, MIRROR_OPTIONS);
+  map.depthTexture = new DepthTexture(w, h, UnsignedIntType);
+  map.depthTexture.minFilter = map.depthTexture.magFilter = NearestFilter;
+  return map;
+}
+const REFLECT_FRAGMENT = (added: boolean) => /* glsl */ `${HEAD}
 uniform sampler2D tColor;
 ${VIEW}${HASH}${SKY_UNIFORMS}layout(location = 0) out vec4 outColor;
-${SKY}${REFLECT_MAIN}`;
+${SKY}${REFLECT_MAIN(added)}`;
 
 export class LookRig {
   private readonly scene = new Scene();
@@ -752,7 +760,7 @@ export class LookRig {
   private targets: Targets | null = null;
   private blank: WebGLRenderTarget | null = null;
   private readonly mirror = new MirrorView();
-  private mirrors: { map: WebGLRenderTarget; copy: WebGLRenderTarget; pixels: number } | null = null;
+  private mirrors: { map: WebGLRenderTarget; copy: WebGLRenderTarget; bare: WebGLRenderTarget | null; pixels: number } | null = null;
   private lineTarget: { rt: WebGLRenderTarget; pixels: number } | null = null;
   private readonly invProj = new Matrix4();
   private readonly sunDir = new Vector3();
@@ -958,7 +966,7 @@ export class LookRig {
    * 画场景之前：从镜面里看过去画一遍。draw 用给的镜头画场景。没有反光面、镜头在它底下时返回 false。
    * 倒影的边长是缓冲的一半（超采样 2 倍时正好是输出的大小）
    */
-  drawMirror(rt: WebGLRenderTarget, camera: Camera, s: LookState, draw: (camera: Camera) => void): boolean {
+  drawMirror(rt: WebGLRenderTarget, camera: Camera, s: LookState, draw: (camera: Camera) => void, bare: ((camera: Camera) => void) | null = null): boolean {
     const cam = s.reflect ? this.mirror.aim(camera, s.reflectHeight) : null;
     if (!cam) return false;
     const { width: w, height: h } = rt;
@@ -966,36 +974,48 @@ export class LookRig {
       this.freeMirror();
       const pixels = Math.ceil((w * h * 12 + halfOf(w) * halfOf(h) * 12) / 12);
       this.budget.reserve(pixels);
-      const options = { type: HalfFloatType, format: RGBAFormat, stencilBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter } as const;
-      const map = new WebGLRenderTarget(halfOf(w), halfOf(h), options);
-      map.depthTexture = new DepthTexture(map.width, map.height, UnsignedIntType);
-      map.depthTexture.minFilter = map.depthTexture.magFilter = NearestFilter;
-      const copy = new WebGLRenderTarget(w, h, { ...options, depthBuffer: false, count: 2 });
+      const copy = new WebGLRenderTarget(w, h, { ...MIRROR_OPTIONS, depthBuffer: false, count: 2 });
       Object.assign(copy.textures[1]!, { type: FloatType, format: RedFormat, minFilter: NearestFilter, magFilter: NearestFilter });
-      this.mirrors = { map, copy, pixels };
+      this.mirrors = { map: mirrorMap(halfOf(w), halfOf(h)), copy, bare: null, pixels };
       this.budget.add(pixels);
     }
-    this.renderer.setRenderTarget(this.mirrors!.map);
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.clear(true, true, false);
-    draw(cam);
+    const m = this.mirrors;
+    const into = (target: WebGLRenderTarget, paint: (camera: Camera) => void) => {
+      this.renderer.setRenderTarget(target);
+      this.renderer.setClearColor(0x000000, 0);
+      this.renderer.clear(true, true, false);
+      paint(cam);
+    };
+    if (bare) {
+      if (!m.bare) {
+        const pixels = m.map.width * m.map.height;
+        this.budget.reserve(pixels);
+        m.bare = mirrorMap(m.map.width, m.map.height);
+        m.pixels += pixels;
+        this.budget.add(pixels);
+      }
+      into(m.bare, bare);
+    }
+    into(m.map, draw);
     return true;
   }
 
-  /** 画完场景、做画面处理之前：把倒影合到地面或水面上，水面的深度也写进去。traced：颜色已经由路径追踪画好，只写深度 */
-  applyMirror(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, traced: boolean): void {
-    const { map, copy } = this.mirrors!;
+  /** 画完场景、做画面处理之前：把倒影合到地面或水面上，水面的深度也写进去。traced：颜色已经由路径追踪画好，只写深度；
+   * 'added' 时另外补上没有追踪的东西的倒影（drawMirror 要给过 bare） */
+  applyMirror(rt: WebGLRenderTarget, depth: Texture, camera: Camera, s: LookState, light: LightState | null, traced: boolean | 'added'): void {
+    const { map, copy, bare } = this.mirrors!;
+    const added = traced === 'added';
     this.pass(copy, this.material('reflectCopy', () => COPY_FRAGMENT), { tColor: rt.texture, tDepth: depth });
     const sun = this.aim(light);
     this.invProj.copy(camera.projectionMatrixInverse);
-    const m = this.material('reflect', REFLECT_FRAGMENT);
+    const m = this.material(added ? 'reflectAdded' : 'reflect', () => REFLECT_FRAGMENT(added));
     m.depthTest = m.depthWrite = true;
     m.depthFunc = AlwaysDepth;
-    m.colorWrite = !traced;
+    m.colorWrite = traced !== true;
     this.pass(rt, m, {
       tColor: copy.textures[0], tDepth: copy.textures[1], uInvProj: this.invProj, uCamWorld: camera.matrixWorld, uOrtho: camera.projectionMatrix.elements[15] === 1 ? 1 : 0, uSize: new Vector2(rt.width, rt.height),
       ...this.air(s, sun), uFog: s.fog,
-      tMirror: map.texture, tMirrorDepth: map.depthTexture, uToMap: this.mirror.toMap, uFromMap: this.mirror.fromMap,
+      tMirror: map.texture, tMirrorDepth: map.depthTexture, ...(added && { tBare: bare!.texture, tBareDepth: bare!.depthTexture }), uToMap: this.mirror.toMap, uFromMap: this.mirror.fromMap,
       uViewProj: new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       uMirror: new Vector4(s.reflectHeight, s.reflectAmount, s.reflectRoughness, s.reflect === 'water' ? 1 : 0),
       uRipple: new Vector4(s.reflectRipple, rippleTile(s), s.reflectClarity, 2 / (camera.projectionMatrix.elements[5]! * rt.height)),
@@ -1053,6 +1073,8 @@ export class LookRig {
     this.mirrors.map.depthTexture?.dispose();
     this.mirrors.map.dispose();
     this.mirrors.copy.dispose();
+    this.mirrors.bare?.depthTexture?.dispose();
+    this.mirrors.bare?.dispose();
     this.budget.add(-this.mirrors.pixels);
     this.mirrors = null;
   }

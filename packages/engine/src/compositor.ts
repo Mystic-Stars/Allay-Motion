@@ -310,6 +310,12 @@ function fullscreenTriangle(): BufferGeometry {
 }
 
 /** 释放场景里的几何体和材质（同引擎的 disposeScene；贴图归引擎缓存或模板） */
+/** 自己会画出东西的对象（不是组） */
+function drawable(o: Object3D): boolean {
+  const kind = o as { isMesh?: boolean; isLine?: boolean; isPoints?: boolean; isSprite?: boolean };
+  return !!(kind.isMesh || kind.isLine || kind.isPoints || kind.isSprite);
+}
+
 function disposeContents(scene: Scene): void {
   scene.traverse((obj) => {
     const mesh = obj as Partial<Mesh>;
@@ -844,7 +850,9 @@ export class Compositor {
       for (let i = 0; !shaded && i < (passes?.length ?? 1); i++) {
         if (passes) this.rig!.setFade(passes[i]!);
         const look = n.look?.on ? n.look : null;
-        const mirrored = !!look?.reflect && this.lookRig().drawMirror(rt, n.camera, look, (camera) => renderer.render(n.scene, camera));
+        // 追踪好的画面里已经有世界的倒影，没有追踪的东西（特效、文字、图片）要另外补
+        const extra = !!picture && !!look?.reflect && this.hasUntraced(n);
+        const mirrored = !!look?.reflect && this.lookRig().drawMirror(rt, n.camera, look, (camera) => renderer.render(n.scene, camera), extra ? (camera) => this.drawPart(n, true, true, camera) : null);
         renderer.setRenderTarget(rt);
         renderer.setClearColor(0x000000, 0);
         renderer.clear(true, true, false);
@@ -861,7 +869,7 @@ export class Compositor {
           renderer.setRenderTarget(rt);
           this.drawPart(n, false, false);
         } else renderer.render(n.scene, n.camera);
-        if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, picture !== null);
+        if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, extra ? 'added' : picture !== null);
         if (look) this.lookRig().render(rt, rt.depthTexture!, n.camera, look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
       }
@@ -898,19 +906,25 @@ export class Compositor {
     });
   }
 
+  /** 有没有要画、又不参加追踪的东西 */
+  private hasUntraced(n: Node): boolean {
+    let found = false;
+    n.scene.traverseVisible((o) => { found ||= drawable(o) && !(o instanceof Mesh && isTraced(o)); });
+    return found;
+  }
+
   /** 只画世界里的东西（登记过灯光的，路径追踪也认它们），或者只画其余的：文字、图片、嵌套的合成 */
-  private drawPart(n: Node, world: boolean, withBackground: boolean): void {
+  private drawPart(n: Node, world: boolean, withBackground: boolean, camera = n.camera): void {
     const masks: [Object3D, number][] = [];
     const background = n.scene.background;
     try {
       n.scene.traverse((o) => {
-        const kind = o as { isMesh?: boolean; isLine?: boolean; isPoints?: boolean; isSprite?: boolean };
-        if (!(kind.isMesh || kind.isLine || kind.isPoints || kind.isSprite) || (o instanceof Mesh && isTraced(o)) === world) return;
+        if (!drawable(o) || (o instanceof Mesh && isTraced(o)) === world) return;
         masks.push([o, o.layers.mask]);
         o.layers.mask = 0;
       });
       if (!withBackground) n.scene.background = null;
-      this.renderer.render(n.scene, n.camera);
+      this.renderer.render(n.scene, camera);
     } finally {
       for (const [o, mask] of masks) o.layers.mask = mask;
       n.scene.background = background;
