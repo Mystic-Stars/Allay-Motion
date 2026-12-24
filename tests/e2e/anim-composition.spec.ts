@@ -291,11 +291,13 @@ test('T-ANIM-46 时间轴多选、对齐、裁切、缓动快捷键与单步撤�
     const plot = page.getByTestId('anim-graph-plot');
     const key = page.getByTestId('anim-graph-key').first();
     // 切到曲线视图后先等布局落定：CI 上慢，按过渡中的位置按下会落空，关键帧一动不动
-    const width = (await settledBox(plot)).width;
+    await settledBox(plot);
     const box = await settledBox(key);
+    // 曲线会自动铺开到关键帧的范围：按两个关键帧（相隔 0.6 秒）的距离算出 0.2 秒有多长
+    const step = ((await settledBox(page.getByTestId('anim-graph-key').nth(1))).x - box.x) / 3;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + width / 10, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.move(box.x + box.width / 2 + step, box.y + box.height / 2, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => (await doc(page)).layers[1]?.props.y).toMatchObject({ keys: [{ t: 0.602 }, { t: 1 }] });
     await dispatch(page, 'undo');
