@@ -25,6 +25,7 @@ import { usePaintSession } from '../features/animation/paintSession';
 import { encodePng } from '../features/cover/png';
 import { updateLayer } from '../features/animation/commands-edit';
 import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
+import { useStage } from '../features/animation/stageTools';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { useModelTool } from '../features/models/modelTool';
@@ -102,9 +103,15 @@ const invalid = (path: string, message: string): AnimationResult => ({ error: 'i
 const rejected = (issues: readonly FieldIssue[]): AnimationResult => ({ error: 'invalid', issues: issues.map((i) => ({ path: i.path.slice(0, 300), message: i.message.slice(0, 500) })).slice(0, 20) });
 const invoke = (id: string, input?: unknown) => dispatch(id, input, { source: 'main' });
 
+/**
+ * 用户正在拖动，或者按了 G / R / S 还没动鼠标：后一种还没开始记撤销，但已经记下了开始时的整份动画，
+ * 一动就拿它替换，这时写进去的会被盖掉。画皮肤、改模型不算，它们只管自己那个图层
+ */
+const userEditing = () => useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
+
 function create(owner: Access, args: Extract<AnimationAction, { name: 'create_animation' }>['args']): AnimationResult {
   if (saving) return pending(owner);
-  if (exportTaskActive()) return { error: 'busy' };
+  if (userEditing() || exportTaskActive()) return { error: 'busy' };
   if (isDirty(useProjectStore.getState())) return { error: 'unsaved' };
   // 不走 animNew：它先 await 放弃修改对话框，间隔里撤权或换工程时仍会覆盖工程，且自带示例图层。
   // 这里从校验到 reset 全程同步，中间没有让出事件循环。
@@ -146,7 +153,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
   if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
   // 代码视图里有没改完的文本、正在拖动、正在导出：写入会丢掉用户的输入或打乱这一步撤销
   if (saving) return pending(owner);
-  if (animation.issues.length > 0 || !useProjectStore.temporal.getState().isTracking || exportTaskActive()) return { error: 'busy' };
+  if (animation.issues.length > 0 || userEditing() || exportTaskActive()) return { error: 'busy' };
   let ids: string[] | undefined;
   let notes: string[] | undefined;
   if (action.name === 'set_canvas') {
