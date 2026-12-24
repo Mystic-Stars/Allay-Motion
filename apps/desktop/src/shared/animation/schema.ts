@@ -700,6 +700,27 @@ export type CameraPose = z.infer<typeof CameraPoseSchema>;
 export type Perspective = Extract<z.infer<typeof CameraSchema>, { type: 'perspective' }>;
 export type CameraMotion = NonNullable<Perspective['motion']>;
 
+/** 动作片段能带的整个角色的运动：都是相对开头的变化，位移按格算，z 是往角色的正面，x 是往角色的左边 */
+export const CLIP_ROOT_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ'] as const;
+export const MAX_CLIPS = 64;
+const ClipKeysSchema = z
+  .array(z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION), v: finite, ease: AnimEasingSchema.optional() }))
+  .min(1)
+  .max(MAX_KEYS)
+  .refine((keys) => keys.every((k, i) => i === 0 || k.t > keys[i - 1]!.t), 'keys must be sorted by t without duplicates');
+export type ClipKey = z.infer<typeof ClipKeysSchema>[number];
+/** 动作片段（docs/animation-editor.md 6.22）：存下来的一段关键帧，t 从 0 起。画面不用它，放到图层上时烘成关键帧 */
+export const ClipSchema = z.strictObject({
+  id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'),
+  name: z.string().trim().min(1).max(60),
+  length: finite.positive().max(MAX_ANIMATION_DURATION),
+  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...ROLE_PROPS]), ClipKeysSchema),
+  /** 模型的骨骼：按名字对应 */
+  bones: z.record(z.string().min(1).max(256), z.partialRecord(z.enum(BONE_PROPS), ClipKeysSchema)).optional(),
+});
+export type Clip = z.infer<typeof ClipSchema>;
+export type ClipTracks = Clip['tracks'];
+
 export const AnimationDocShape = z
   .strictObject({
     kind: z.literal(ANIMATION_KIND),
@@ -727,6 +748,8 @@ export const AnimationDocShape = z
       .strictObject({ from: finite.min(0).max(MAX_ANIMATION_DURATION), to: finite.min(0).max(MAX_ANIMATION_DURATION) })
       .refine((w) => w.to > w.from, { message: 'workArea.to must be after workArea.from' })
       .optional(),
+    /** 存下来的动作片段（只是编辑用，画面不用） */
+    clips: z.array(ClipSchema).max(MAX_CLIPS).refine((clips) => new Set(clips.map((c) => c.id)).size === clips.length, 'duplicate clip id').optional(),
     /** 封面（docs/cover-maker.md）：有它时这份文档是一张封面，导出封面取 t 这一刻（秒）。画面本身不用它 */
     cover: z.strictObject({ t: finite.min(0).max(MAX_ANIMATION_DURATION) }).optional(),
   })

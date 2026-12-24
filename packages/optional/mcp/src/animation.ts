@@ -20,6 +20,12 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('move'), id: layer, index }),
   z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: z.union([z.string().max(32), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional() }),
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
+  z.strictObject({
+    op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format'), at: t,
+    speed: z.number().min(0.1).max(10).optional(), repeat: z.int().min(1).max(100).optional(), mirror: z.boolean().optional(),
+    fadeIn: z.number().min(0).max(10).optional(), hold: z.number().min(0).max(MAX_SECONDS).optional(), fadeOut: z.number().min(0).max(10).optional(),
+  }).describe('Write a motion clip as keyframes on a character or model'),
+  z.strictObject({ op: z.literal('saveClip'), id: layer, name: z.string().trim().min(1).max(60), from: t.optional(), to: t.optional() }).describe('Store the keyframes of a character or model as a reusable clip'),
   z.strictObject({ op: z.literal('setLoop'), id: layer, prop, before: loopMode.optional(), after: loopMode.optional() }).describe('Repeat the keyframes of a track before its first key or after its last key. null stops it'),
 ]);
 
@@ -109,7 +115,7 @@ const tools = {
     input: z.strictObject({ revision, changes: fields }), reply: Written, destructive: true, largeInput: true,
   },
   edit_layers: {
-    description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers.',
+    description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers and of saved clips.',
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
   set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
