@@ -1,6 +1,7 @@
 // 一帧没画出来的原因：预览、导出、封面、本地连接用同一套分类，界面各自给出文案。
 import { diagnosticOf } from '@allay/template-sdk';
 import type { AnimationDoc } from '../../shared/animation/schema';
+import { withoutPaths } from '../../shared/without-paths';
 import { EngineCrashedError, EngineUnresponsiveError } from './EngineHost';
 import { TracedRenderError } from './path-trace';
 
@@ -10,14 +11,6 @@ export interface RenderFailure {
   reason: RenderFailureReason;
   /** 引擎或模板给的英文细节，已去掉本机路径 */
   detail: string;
-}
-
-/** 去掉文字里的本机路径，文件名也不留 */
-export function withoutPaths(text: string): string {
-  return text
-    .replace(/(["'`])(?:file:\/\/|[a-z]:[\\/]|\\\\)[^"'`\n]*\1/gi, '$1…$1')
-    .replace(/(?:file:\/\/|(?<![a-z])[a-z]:[\\/]|\\\\)[^\n"'`<>|)]*/gi, '…')
-    .replace(/(?<![\w./:-])\/(?:home|Users|tmp|var|private)\/[^\n"'`)]*/g, '…');
 }
 
 const CODES: Partial<Record<string, RenderFailureReason>> = {
