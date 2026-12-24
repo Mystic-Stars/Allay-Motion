@@ -143,6 +143,23 @@ test('T-ENG-LOOK-7 点光源投影子：墙后面照不到，关掉投影就穿�
   near(f[1]!, through[1]!, 2);
 });
 
+test('T-ENG-LOOK-17 聚光灯：圈外照不到，墙后面有影子；面光：离墙越远影子的边越软，面小时边是硬的', async () => {
+  // 地面沿 x 一排点（z = 0），墙的右边 x = 220 起
+  const row = Array.from({ length: 90 }, (_, i): [number, number] => [97 + i, 54]);
+  const line = async (scenario: string) => (await pixels(scenario, 0, row)).map(sum);
+  const [spot, open] = [await line('lamp spot'), await line('lamp spot through')];
+  const lit = open.filter((v) => v > 60).length;
+  expect(lit).toBeGreaterThan(10);
+  expect(open.at(-1)).toBe(0);
+  expect(spot.filter((v) => v > 60).length).toBeLessThan(lit);
+  const [soft, hard, none] = [await line('lamp area'), await line('lamp area small'), await line('lamp area through')];
+  // 照到的比例：半影里在 0 和 1 之间
+  const partial = (a: number[], b: number[]) => a.filter((v, i) => b[i]! > 20 && v / b[i]! > 0.1 && v / b[i]! < 0.9).length;
+  const smallOpen = await line('lamp area small through');
+  console.log(`[lights] spot ${lit}, soft ${partial(soft, none)}, hard ${partial(hard, smallOpen)}`);
+  expect(partial(soft, none)).toBeGreaterThan(partial(hard, smallOpen) + 3);
+});
+
 test('T-ENG-LOOK-8 附魔光效按受光后的颜色加：暗处和亮处加的量一样（游戏的规则），不会在暗处过曝', async () => {
   const points = [at(100, 0), at(60, 100), at(150, -120)];
   const extra = async (dark: string) => {
