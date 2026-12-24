@@ -69,6 +69,22 @@ test('T-ENG-PT-2 影子里的地面比照得到的暗；没有登记灯光的卡
   expect(luma(lit!) / luma(f!.realtime[2]!)).toBeLessThan(1.35);
 });
 
+test('T-ENG-PT-14 透明背景：盖满的地方不透明度全是 255，空的地方全是 0，降噪不改它们', async () => {
+  test.setTimeout(120_000);
+  const grid = (x0: number, x1: number, y0: number, y1: number) => {
+    const out: [number, number][] = [];
+    for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 3) out.push([x, y]);
+    return out;
+  };
+  // 地面上（避开左边的卡片）、画面上方空的一片，都离轮廓几个像素以上
+  const [solid, empty] = [grid(118, 205, 98, 128), grid(4, 316, 2, 36)];
+  const [f] = await call('tracedFrames', CODE, 'box', OUT, [0], 64, [...solid, ...empty]);
+  expect(f!.reason, f!.message).toBeNull();
+  const alphas = f!.traced.map((p) => p[3]!);
+  expect(alphas.slice(0, solid.length).filter((a) => a !== 255)).toEqual([]);
+  expect(alphas.slice(solid.length).filter((a) => a !== 0)).toEqual([]);
+});
+
 test('T-ENG-PT-11 聚光灯、面光：照到的地方和实时的亮度相近，圈外都是黑的', async () => {
   test.setTimeout(120_000);
   const points: [number, number][] = [[140, 118], [160, 122], [178, 98], [205, 128], [60, 100]];
