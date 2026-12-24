@@ -707,7 +707,7 @@ export interface SpriteObject {
 
 /** 离屏合成的上限（docs/02-engine.md 2.12） */
 export interface CompositionLimits {
-  /** 一个模板实例同时存在的合成数 */
+  /** 一个模板实例里的合成总数。没画到的合成不占缓冲，限制同一刻画多少的是 maxPixels */
   readonly maxCount: number;
   /**
    * 嵌套层数：显示在 ctx.scene 里的合成是第 1 层，它的 scene 里的合成是第 2 层，依此类推；
@@ -722,7 +722,7 @@ export interface CompositionLimits {
    * 同一个子帧里画到的合成，缓冲像素（含 2 × 2 超采样）之和的上限。一个合成在导出时约占
    * round(width × pixelScale × 2) × round(height × pixelScale × 2) 个像素（每像素 12 字节：RGBA16F 加深度），
    * 所以能同时画几个舞台大小的合成取决于输出分辨率（1080p 约 11 个，4K 2 个）。超出时不降低分辨率，
-   * 那一帧是 update 诊断 composition-memory；setup 后估算全部合成都画时超出的，装载结果里有一条警告
+   * 那一帧是 update 诊断 composition-memory；总面积不到 8 个舞台、但全部同时画会超出的，装载结果里有一条警告
    */
   readonly maxPixels: number;
 }

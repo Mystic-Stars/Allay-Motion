@@ -1234,10 +1234,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       content: built.content || [],
       addBone: built.addBone,
       light: def.type === 'light' ? lightOf(def, stage) : null,
+      flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
       unit: built.unit,
       from: typeof def.from === 'number' ? def.from : 0,
       to: typeof def.to === 'number' ? def.to : Infinity,
       parent: -1,
+      /** 最晚开始的那一份晚多少秒；这一帧不用算；看不见时也要算位置（灯、镜头或对焦的目标和它们的上层） */
+      lag: copies.reduce((max, c) => Math.max(max, c.delay), 0),
+      idle: false,
+      anchored: def.type === 'light',
       /** 自己的关键帧、出入点用的时刻；子层用的时刻；是否在所有上层整组合成的时长之内 */
       childT: 0,
       childOk: true,
@@ -1287,6 +1292,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     order.push(i);
   };
   for (let i = 0; i < layers.length; i++) place(i, 0);
+  if (target) target.anchored = true;
+  for (const l of layers) if (l.def.look && l.def.look.focus && byId.has(l.def.look.focus.target)) layers[byId.get(l.def.look.focus.target)].anchored = true;
+  for (let k = order.length - 1; k >= 0; k--) {
+    const l = layers[order[k]];
+    if (l.anchored && l.parent >= 0) layers[l.parent].anchored = true;
+  }
   // 独显：自己或某个祖先独显
   for (const i of order) {
     const l = layers[i];
@@ -1345,6 +1356,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       shadowRadius: typeof s.radius === 'number' ? s.radius : 12,
     };
   }
+  let started = false;
   function localAt(l, tt, out) {
     const tr = l.tracks;
     const s = sample(tr.scale, tt);
@@ -1397,11 +1409,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const e = l.timed ? 1e-9 : 0;
         const parentOpacity = parent ? parent.opacity : 1;
         const parentVisible = parent ? parent.visible : true;
+        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+        // 哪一份都看不见时：刚变成看不见的那一帧照常走完（把画面关掉），之后跳过，直到又看得见
+        const live = l.def.hidden !== true && parentVisible && clipOk && t >= l.from - 1e-6 && t < l.to + l.lag + 1e-6;
+        const skip = !live && l.idle;
+        l.idle = !live;
+        if (skip && !l.anchored) continue;
         // 子图层接在图层本身（第 0 份、不晚开始、不加复制器偏移）的变换后面
         localAt(l, t, l.world);
         if (parent) l.world.premultiply(parent.world);
         l.opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, t))) * parentOpacity;
-        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+        if (skip) {
+          if (l.light) lightAt(l, t);
+          continue;
+        }
         const shown = !anySolo || l.solo || sources.has(l.def.id);
         if (l.def.composite) {
           l.surface.setOpacity(l.opacity);
@@ -1416,6 +1437,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           l.surface.setEffects(effectsAt(l, t, k));
         }
         unitM.makeScale(l.unit, l.unit, l.unit);
+        let any = false;
         for (let i = 0; i < l.copies.length; i++) {
           const c = l.copies[i];
           // 每一份晚 delay 秒播放图层自己的动画；它的可见区间也跟着晚
@@ -1427,17 +1449,23 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
           copyM.multiplyMatrices(c.offset, local);
           if (parent) copyM.premultiply(parent.world);
           matrix.multiplyMatrices(copyM, unitM);
-          l.draws[i].apply(inside && opacity > 0 && shown, opacity, matrix, sample(l.tracks.draw, tt), tt);
+          const drawn = inside && opacity > 0 && shown;
+          any = any || drawn;
+          l.draws[i].apply(drawn, opacity, matrix, sample(l.tracks.draw, tt), tt);
         }
+        // 为混合或遮罩单独占一份合成的图层：什么都没画时不画那份空的合成（角色、结构自己处理）
+        if (l.flat) l.surface.object.visible = any;
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
-      for (const stage of stages.values()) stage.comp.setLighting(stage.lighting);
+      // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）
+      for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
       if (motion) updateCamera(outer);
       for (const [id, stage] of stages) {
         const l = layers[byId.get(id)];
-        if (l.def.look) stage.comp.setLook(lookAt(l, stage.comp));
+        if (l.def.look && (!started || l.visible)) stage.comp.setLook(lookAt(l, stage.comp));
       }
+      started = true;
     },
     // 编辑器画选框用：文字、结构的大小要等字体和文件读进来才知道
     *content() {

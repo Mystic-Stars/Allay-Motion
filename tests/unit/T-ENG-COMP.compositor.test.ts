@@ -62,8 +62,9 @@ describe('T-ENG-COMP-10 创建：只在 setup 里、数量面积单边有上限�
     expect(() => api.create({ width: stage.width * (COMPOSITION_LIMITS.maxSide + 0.1) })).toThrow(RangeError);
     expect(() => api.create({ width: -1 })).toThrow(TypeError);
     expect(() => api.create({ camera: 'fisheye' as never })).toThrow(TypeError);
-    // 面积：已有 1 个舞台面积，再加 4 × 2 个舞台超过 8
-    expect(() => api.create({ width: stage.width * 4, height: stage.height * 2 })).toThrow(/area/);
+    // 总面积：每个 16 个舞台，加到上限为止
+    const most = { width: stage.width * COMPOSITION_LIMITS.maxSide, height: stage.height * COMPOSITION_LIMITS.maxSide };
+    expect(() => { for (let i = 0; i <= COMPOSITION_LIMITS.maxArea / 16; i++) api.create(most); }).toThrow(/area/);
     close();
     expect(() => api.create()).toThrow(/only be called during setup/);
   });
@@ -237,6 +238,25 @@ describe('T-ENG-COMP-12 显存：按这一轮画到的合成算，不够时腾�
     // 四个同时：不论之前分配了什么，都报错
     for (const c of cs) c.object.visible = true;
     expect(() => compositor.render(root, 0)).toThrow(expect.objectContaining({ code: 'composition-memory' }));
+  });
+
+  it('很久没画到的合成放掉缓冲，再画到时照常；几百个轮流画也不超过正在画的那些', () => {
+    const { api, root, compositor } = setup();
+    const cs = Array.from({ length: 300 }, () => api.create());
+    for (const c of cs) root.add(c.object);
+    const only = (k: number) => {
+      cs.forEach((c, i) => (c.object.visible = i === k));
+      compositor.render(root, 0);
+    };
+    only(0);
+    const one = compositor.allocatedPixels;
+    only(1);
+    expect(compositor.allocatedPixels).toBe(one * 2);
+    for (let i = 0; i < 300; i++) only(1);
+    expect(compositor.allocatedPixels).toBe(one);
+    only(0);
+    expect(shown(cs[0]!)).toBe(true);
+    expect(compositor.allocatedPixels).toBe(one * 2);
   });
 
   it('装载时的估算、超出显卡尺寸报 composition-size、预览改尺寸后按新的密度重新分配', () => {

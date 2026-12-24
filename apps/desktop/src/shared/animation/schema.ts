@@ -24,9 +24,94 @@ export const MAX_PARAMS = 32;
  */
 export const DOC_PARAM = 'animationSource';
 /** 文本上限：正常的动画不过几十 KB */
-export const MAX_ANIMATION_CHARS = 512 * 1024;
-export const MAX_LAYERS = 64;
-export const COMPOSITION_LIMIT_ERROR = 'at most 8 full-stage compositions';
+export const MAX_ANIMATION_CHARS = 4 * 1024 * 1024;
+/** 整条动画的图层总数。够 300 秒的片子用；画不画得动看同一刻有多少，不看总数 */
+export const MAX_LAYERS = 1000;
+/** 同一刻可见的整幅离屏合成最多几份（compositionPeak）；整条动画里的总数不限 */
+export const MAX_LIVE_COMPOSITIONS = 8;
+export const COMPOSITION_LIMIT_ERROR = `at most ${MAX_LIVE_COMPOSITIONS} full-stage compositions at the same time`;
+
+/** 算占用时用到的字段；出入点、时间偏移可能绑定了参数，那时不是数字 */
+interface TimedLayer {
+  id: string;
+  type: string;
+  parent?: string | undefined;
+  hidden?: boolean | undefined;
+  from?: unknown;
+  to?: unknown;
+  repeat?: unknown;
+  chars?: unknown;
+  composite?: boolean | undefined;
+  offset?: unknown;
+  length?: unknown;
+  remap?: unknown;
+  matte?: { source: string } | undefined;
+}
+
+type Span = readonly [from: number, to: number];
+
+/**
+ * ids 这些离屏合成里，同一刻最多有几份要画。只看出入点、隐藏和上层合成的时间，不看不透明度；
+ * 算不准的（绑定了参数、时间重映射、错开播放的份）按一直可见算，所以只会多算，不会漏算
+ */
+export function compositionPeak(layers: readonly TimedLayer[], ids: ReadonlySet<string>): number {
+  if (ids.size <= MAX_LIVE_COMPOSITIONS) return ids.size;
+  const byId = new Map(layers.map((l) => [l.id, l]));
+  const own = (l: TimedLayer): Span => [typeof l.from === 'number' ? l.from : -Infinity, l.repeat || l.chars || typeof l.to !== 'number' ? Infinity : l.to];
+  const window = (start: TimedLayer): Span | null => {
+    if (start.hidden) return null;
+    let [from, to] = own(start);
+    let p = start.parent === undefined ? undefined : byId.get(start.parent);
+    for (let i = 0; p && i < layers.length; i++) {
+      if (p.hidden) return null;
+      if (p.composite) {
+        // 组内的时刻换算成组所在时间轴的时刻
+        if (typeof p.length === 'number') [from, to] = [Math.max(from, 0), Math.min(to, p.length)];
+        if (from >= to) return null;
+        const shift = p.offset === undefined ? 0 : p.offset;
+        [from, to] = p.remap || typeof shift !== 'number' ? [-Infinity, Infinity] : [from + shift, to + shift];
+      }
+      const [a, b] = own(p);
+      [from, to] = [Math.max(from, a), Math.min(to, b)];
+      p = p.parent === undefined ? undefined : byId.get(p.parent);
+    }
+    return from < to ? [from, to] : null;
+  };
+  // 遮罩源不单独画：用它的图层画的时候它才画
+  const users = new Map<string, TimedLayer[]>();
+  for (const l of layers) if (l.matte) users.set(l.matte.source, [...(users.get(l.matte.source) ?? []), l]);
+  const collect = (id: string, seen: Set<string>, out: Span[]): Span[] => {
+    if (seen.has(id)) return out;
+    seen.add(id);
+    const by = users.get(id);
+    if (by) for (const u of by) collect(u.id, seen, out);
+    else {
+      const l = byId.get(id);
+      const span = l && window(l);
+      if (span) out.push(span);
+    }
+    return out;
+  };
+  const edges: [at: number, step: 1 | -1][] = [];
+  for (const id of ids) {
+    let open: [number, number] | null = null;
+    for (const [from, to] of collect(id, new Set(), []).sort((a, b) => a[0] - b[0])) {
+      if (open && from <= open[1]) open[1] = Math.max(open[1], to);
+      else {
+        if (open) edges.push([open[0], 1], [open[1], -1]);
+        open = [from, to];
+      }
+    }
+    if (open) edges.push([open[0], 1], [open[1], -1]);
+  }
+  // 首尾相接的不算重叠；换算带来的浮点误差按 1e-6 秒让开
+  const key = ([at, step]: [number, number]) => (step < 0 ? at - 1e-6 : at);
+  edges.sort((a, b) => (key(a) === key(b) ? a[1] - b[1] : key(a) - key(b)));
+  let live = 0;
+  let peak = 0;
+  for (const [, step] of edges) peak = Math.max(peak, (live += step));
+  return peak;
+}
 export const MAX_KEYS = 256;
 /** 时间轴标记和图层共用语义色名，主题切换不改文档。 */
 export const TAG_COLORS = ['green', 'blue', 'amber', 'violet', 'rose'] as const;
@@ -753,7 +838,7 @@ export const AnimationDocShape = z
         visited.add(id);
       }
     });
-    if (offscreen.size > 8) ctx.addIssue({ code: 'custom', path: ['layers'], message: COMPOSITION_LIMIT_ERROR });
+    if (compositionPeak(doc.layers, offscreen) > MAX_LIVE_COMPOSITIONS) ctx.addIssue({ code: 'custom', path: ['layers'], message: COMPOSITION_LIMIT_ERROR });
     const soundIds = new Set<string>();
     doc.sounds.forEach((snd, i) => {
       if (snd.id === undefined) return;

@@ -857,6 +857,8 @@ export class Engine implements EngineApi {
 
   /** 全部合成同时画时，在输出分辨率下超过显存上限：装载时给一条警告（真正画到超出的帧是 composition-memory 诊断） */
   private warnCompositionMemory(compositor: Compositor, output: LoadRequest['output'], warn: (message: string) => void): void {
+    // 超过 8 个舞台面积的是长片：各段轮流出现，全加起来没有意义。真画多了的那一帧照样报 composition-memory
+    if (compositor.coverage > 8 + 1e-9) return;
     const gl = this.renderer!.getContext();
     const maxSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
     const scale = Math.max(output.width, output.height) * SUPERSAMPLE <= maxSize ? SUPERSAMPLE : 1;
