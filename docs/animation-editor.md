@@ -841,4 +841,4 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 用本机的原版素材看过方块、物品、文字和一座村庄小屋（截图不进仓库），模型看过脚本生成的酒杯和机器人。光路追踪里看过方块、物品、染色玻璃的碎块：位置和实时的一致，影子、半透明都有。没有验证的：几万个方块的结构碎开时的帧率。
 
-已知问题：Java 光影包里，方块、物品、文字、模型的碎块没有图层标记，不受包的光照，直接叠在画面上（`packages/engine/src/shaders/scene.ts` 的 `splitScene`）。
+光影包里，方块、物品、模型的碎块和碎开以前一样由包来画、受它的光照（方块、物品在 Sildur's Vibrant、Super Duper Vanilla 里看过，模型只有引擎测试）；文字本来就不归包画。会发光的方块碎开后，照亮别处的光从整团碎块的中间发出来，不是一块一盏。
