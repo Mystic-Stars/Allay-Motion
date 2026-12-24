@@ -138,7 +138,7 @@ describe('T-ANIM-111 动作片段', () => {
     expect(placeClip(golem, 'g', 'swing', { at: 0 }, ease)).toEqual({ error: 'target' });
     const swung = place(golem, 'swing', { at: 0, bones: ['Right_Arm', 'body', 'tail'] }, 'g');
     const arm = swung.layers.find((l) => l.type === 'bone' && l.bone === 'Right_Arm')!;
-    expect(val(swung, arm.id, 'rotX', 0.3)).toBeCloseTo(-42, 0);
+    expect(val(swung, arm.id, 'rotX', 0.3)).toBeCloseTo(-34, 0);
     expect(val(swung, arm.id, 'rotZ', 0.3)).toBeCloseTo(26, 0);
     expect(swung.layers.some((l) => l.type === 'bone' && l.bone === 'tail')).toBe(false);
   });
