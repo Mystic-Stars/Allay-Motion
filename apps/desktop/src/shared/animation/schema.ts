@@ -330,7 +330,7 @@ const LayerBase = {
 
 export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'adjust', 'null'] as const;
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
-export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'null'];
+export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'text', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'null'];
 /** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
 export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
@@ -533,7 +533,7 @@ const PerspectiveSchema = z.strictObject({
 export const ShatterSchema = z.strictObject({
   /** 图层入点之后多少秒碎开 */
   at: finite.min(0).max(MAX_ANIMATION_DURATION).default(1),
-  /** 沿最长的一边切几块；总数超过 1000 时自动少切。结构不用（一个方块一块） */
+  /** 沿最长的一边切几块；总数超过 1000 时自动少切。模型按盒子裂开，盒子大过一块的再切。结构不用（一个方块一块） */
   pieces: z.int().min(1).max(30).default(4),
   /** 往外飞的初速度；往上抛的初速度 */
   speed: finite.min(0).max(20_000).default(500),
@@ -590,6 +590,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     /** 描边的宽度（字体像素，0.25–16）：给了就是连续、圆滑的粗描边（引擎的 TextOptions.outlineWidth），不给是原版式的一像素八方向描边 */
     outlineWidth: finite.min(0.25).max(16).optional(),
     align: z.enum(['left', 'center', 'right']).default('center'),
+    /** 三维场景里的厚度（字体像素，0 是一片平面，不写是 1）；场景外不起作用 */
+    depth: finite.min(0).max(64).optional(),
     font: bindable(FontDefaultSchema).optional(),
     blend,
     shatter: ShatterSchema.optional(),
@@ -658,6 +660,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
     animation: z.string().min(1).max(256).optional(),
     loop: z.enum(MODEL_LAYER_LOOPS).default('file'),
     speed: finite.min(0).max(8).default(1),
+    shatter: ShatterSchema.optional(),
   }),
   /**
    * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势

@@ -46,7 +46,8 @@ describe('T-ANIM-3D-1 格式第 3 版', () => {
     expect(errorsOf([{ ...light('l', 'point'), parent: undefined }])).toEqual(['layers.0.parent: a light must be inside a 3D scene']);
     expect(errorsOf([scene({ scene3d: undefined }), light('l', 'point')]).join()).toContain('a light must be inside a 3D scene');
     expect(errorsOf([scene({ composite: undefined })]).join()).toContain('a 3D scene needs a composite group');
-    for (const type of ['text', 'rect', 'adjust']) expect(errorsOf([scene(), { id: 'x', name: 'x', type, parent: 's', props: {}, ...(type === 'text' ? { text: 'A' } : {}) }]).join(), type).toContain('cannot be inside a 3D scene');
+    expect(errorsOf([scene(), { id: 'x', name: 'x', type: 'text', text: 'A', depth: 0, parent: 's', props: {} }])).toEqual([]);
+    for (const type of ['rect', 'adjust']) expect(errorsOf([scene(), { id: 'x', name: 'x', type, parent: 's', props: {} }]).join(), type).toContain('cannot be inside a 3D scene');
     expect(errorsOf([scene(), { id: 'g', name: 'g', type: 'group', composite: true, parent: 's', props: {} }]).join()).toContain('composite group layer cannot be inside');
     expect(errorsOf([scene(), { id: 'i', name: 'i', type: 'item', item: 'minecraft:diamond', blend: 'add', parent: 's', props: {} }]).join()).toContain('blend modes');
     expect(errorsOf([scene(), block('b', { parent: 's', matte: { source: 'c', mode: 'alpha' } }), block('c', { parent: 's' })]).join()).toContain('track mattes');
@@ -239,7 +240,8 @@ describe('T-ANIM-3D-4 编辑器', () => {
     expect(sceneForNew(d, 'block', null, 'b')).toBe('s');
     expect(sceneForNew(d, 'block', null, 'r')).toBeNull();
     expect(sceneForNew(d, 'light', null, 'r')).toBe('s');
-    expect(sceneForNew(d, 'text', null, 's')).toBeNull();
+    expect(sceneForNew(d, 'text', null, 's')).toBe('s');
+    expect(sceneForNew(d, 'rect', null, 's')).toBeNull();
     const two = AnimationDocSchema.parse(addScene(d, 'Two', null).doc);
     expect(sceneForNew(two, 'light', null, null)).toBeNull();
   });
@@ -271,7 +273,7 @@ describe('T-ANIM-3D-4 编辑器', () => {
       expect(await dispatch('animUpdateLayer', { layer: cube, fields: { state: { axis: 'x y' } } })).toBe(false);
       // 场景里还有灯：不能关掉三维场景
       expect(await dispatch('animUpdateLayer', { layer: id, fields: { scene3d: null } })).toBe(false);
-      expect(await dispatch('animAddLayer', { type: 'text', parent: id })).toBeNull();
+      expect(await dispatch('animAddLayer', { type: 'rect', parent: id })).toBeNull();
       await expect(dispatch('animAddLayer', { type: 'block', light: 'point' })).rejects.toThrow();
       expect(doc().layers.find((l) => l.id === cube)).toMatchObject({ state: { axis: 'x' } });
       const n = doc().layers.length;
