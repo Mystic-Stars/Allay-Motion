@@ -25,7 +25,7 @@ import { useTransportStore } from '../stores/transportStore';
 import { usePaintSession } from '../features/animation/paintSession';
 import { encodePng } from '../features/cover/png';
 import { updateLayer } from '../features/animation/commands-edit';
-import { commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
+import { canvasOverload, commitDocument, draftRef, sourceFromDoc } from '../features/animation/source';
 import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { useModelTool } from '../features/models/modelTool';
@@ -153,6 +153,8 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
   if (action.name === 'set_canvas') {
     const { width, height, fps } = action.args;
     project.setOutput({ width, height, fps });
+    const over = canvasOverload();
+    if (over) notes = [`up to ${over.peak} full-stage compositions are visible at the same time, but this canvas has memory for about ${over.max}; those frames will fail to render. Put characters, structures and models inside a 3D scene, or set from and to so that fewer are visible together`];
   } else {
     let next: unknown;
     if (action.name === 'set_animation') {

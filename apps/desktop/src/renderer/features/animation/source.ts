@@ -7,7 +7,7 @@ import i18next from 'i18next';
 import type { z } from 'zod';
 import { draftManifest, draftTemplateCode } from '../../../shared/animation/compile';
 import { toLocalTime, toOuterTime } from '../../../shared/animation/composition-time';
-import { AnimationDocSchema, compositionLimit, compositionLimitError, compositionPeak, DOC_PARAM, MAX_ANIMATION_CHARS, MAX_LIVE_COMPOSITIONS, parseAnimation, serializeAnimation, type AnimationDoc } from '../../../shared/animation/schema';
+import { AnimationDocSchema, compositionCapacity, compositionLimit, compositionLimitError, compositionPeak, DOC_PARAM, MAX_ANIMATION_CHARS, MAX_LIVE_COMPOSITIONS, parseAnimation, serializeAnimation, type AnimationDoc } from '../../../shared/animation/schema';
 import { cloneJson, serializeShared, shareWith } from '../../../shared/animation/share';
 import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -70,6 +70,23 @@ function overCompositionLimit(before: AnimationDoc, after: AnimationDoc): number
   const peak = compositionPeak(after.layers);
   return peak > limit && peak > compositionPeak(before.layers) ? limit : null;
 }
+
+/** 画布放不下现有的整幅合成时，同一刻最多有几份、放得下几份；放得下时为 null */
+export function canvasOverload(): { peak: number; max: number } | null {
+  const { template, output } = useProjectStore.getState();
+  if (!template?.animation) return null;
+  const peak = compositionPeak(template.animation.doc.layers);
+  const max = compositionCapacity(output);
+  return peak > max ? { peak, max } : null;
+}
+
+// 改画布的入口有好几处（画布设置、输出设置、导出对话框、外部客户端），在这里统一提醒，不等画到那一帧才报错
+useProjectStore.subscribe((now, before) => {
+  if (now.output === before.output || now.template?.ref.id !== before.template?.ref.id) return;
+  if (now.output.width * now.output.height <= before.output.width * before.output.height) return;
+  const over = canvasOverload();
+  if (over) notify('error', i18next.t('anim.notices.canvasOverload', over));
+});
 
 /** 校验并提交一份改过的文档。校验会产生全新的对象，next 之后怎么改都不影响工程 */
 function submitDoc(next: AnimationDoc, basis?: AnimationDoc): boolean {

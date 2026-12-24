@@ -485,6 +485,7 @@
       "ground": "Put on ground"
     },
     "notices": {
+      "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
       "fitTime": "Other moments already have all {{max}} full-frame compositions, so the new layer only appears in this free stretch.",
       "fitScene": "This moment already has all {{max}} full-frame compositions, so the new layer went into the 3D scene “{{name}}”."
     },

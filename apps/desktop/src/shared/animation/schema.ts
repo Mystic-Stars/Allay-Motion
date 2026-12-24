@@ -39,9 +39,11 @@ export const MAX_LIVE_COMPOSITIONS = 32;
 const MIN_LIVE_COMPOSITIONS = 8;
 /** 引擎给合成缓冲的像素上限（packages/engine 的 COMPOSITION_LIMITS.maxPixels，T-ANIM-167 核对两边一致）；缓冲按两倍边长超采样 */
 export const COMPOSITION_PIXELS = 120_000_000;
-/** 这个画布同一刻放得下几份整幅合成：1920 × 1080 是 14，1280 × 720 是 32，2560 × 1440 以上是 8 */
+/** 引擎在这个画布上同一刻真正画得出几份（没开投影子、模糊这些时）。3840 × 2160 是 3，比编辑时的上限还小 */
+export const compositionCapacity = (canvas: { width: number; height: number }): number => Math.max(1, Math.floor(COMPOSITION_PIXELS / (canvas.width * canvas.height * 4)));
+/** 编辑时这个画布同一刻最多几份整幅合成：1920 × 1080 是 14，1280 × 720 是 32，2560 × 1440 以上是 8 */
 export const compositionLimit = (canvas: { width: number; height: number }): number =>
-  Math.min(MAX_LIVE_COMPOSITIONS, Math.max(MIN_LIVE_COMPOSITIONS, Math.floor(COMPOSITION_PIXELS / (canvas.width * canvas.height * 4))));
+  Math.min(MAX_LIVE_COMPOSITIONS, Math.max(MIN_LIVE_COMPOSITIONS, compositionCapacity(canvas)));
 export const compositionLimitError = (limit: number): string =>
   `at most ${limit} full-stage compositions at the same time. Put characters, structures and models inside a 3D scene (they share one), or set from and to so that fewer are visible together`;
 
