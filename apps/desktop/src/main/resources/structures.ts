@@ -7,7 +7,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzipSync, gzip, gzipSync } from 'node:zlib';
 import {
   DEFAULT_STRUCTURE_DATA_VERSION,
   encodeStructureNbt,
@@ -252,6 +253,24 @@ export class UserStructureStore {
       return { ok: false, error: 'corrupt' };
     }
     return { ok: true, structure: info };
+  }
+
+  /**
+   * 存从存档里取出的一块（docs/structures.md 第 15 节）。写成 .litematic：.nbt 一格一个节点，大结构会超过节点数上限。
+   * 时间写 0，同一块导入两次是同一条
+   */
+  async importData(source: StructureData, name: string): Promise<ImportStructureResult> {
+    return this.mutate(async (): Promise<ImportStructureResult> => {
+      const data = { ...source, name };
+      const version = await this.resolveDataVersion(data.dataVersion, !!data.blockEntities?.length);
+      const bytes = new Uint8Array(await promisify(gzip)(encodeLitematicV6(data, version, 0)));
+      if (bytes.byteLength > MAX_STRUCTURE_FILE_BYTES) return { ok: false, error: 'too-large' };
+      const id = `user:${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}`;
+      const saved = decodeStructureFile(bytes, { id, name });
+      const info: UserStructureInfo = { id, name, format: 'litematic', size: saved.size, solid: saved.stats.solid, importedAt: new Date().toISOString() };
+      await this.register(info, (file) => writeAtomic(file, bytes), await this.list());
+      return { ok: true, structure: info };
+    }).catch((err: unknown) => ({ ok: false, error: errorKind(err) }));
   }
 
   async remove(id: string): Promise<boolean> {

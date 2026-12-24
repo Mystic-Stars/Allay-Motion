@@ -31,6 +31,7 @@ import { HostCommandResultSchema } from './host-commands';
 import { ServiceAction, ServiceId } from './local-services';
 import { CoverSaveIdSchema, CoverSaveSchema } from './cover';
 import { AssembleRequestSchema, ModelJsonPathsSchema, SaveStructureRequestSchema, StructureNameSchema, StructureExportFormatSchema, StructureIdSchema, UserStructureIdSchema } from './structures';
+import { WorldBoxRequestSchema, WorldIdSchema, WorldImportRequestSchema, WorldKindSchema, WorldTileRequestSchema } from './worlds';
 import { CodeEditorKindSchema, CodeWindowDownSchema, CodeWindowUpSchema, OpenExternalSchema, SyncFileSchema } from './code-window';
 import { ProjectDataSchema, ProjectHandleSchema } from './project';
 import { UiSettingsPatchSchema } from './settings';
@@ -188,6 +189,11 @@ export const IPC_ARGS = {
   [IPC.updates.cancel]: z.tuple([]),
   [IPC.updates.install]: z.tuple([]),
   [IPC.recipes.list]: z.tuple([]),
+  [IPC.worlds.open]: z.tuple([WorldKindSchema]),
+  [IPC.worlds.tile]: z.tuple([WorldTileRequestSchema]),
+  [IPC.worlds.inspect]: z.tuple([WorldBoxRequestSchema]),
+  [IPC.worlds.import]: WorldImportRequestSchema,
+  [IPC.worlds.close]: z.tuple([WorldIdSchema]),
   [IPC.structures.vanillaPools]: z.tuple([]),
   [IPC.structures.assemble]: z.tuple([AssembleRequestSchema]),
   [IPC.structures.list]: z.tuple([]),
