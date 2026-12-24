@@ -406,7 +406,8 @@
       "structure": "Structure",
       "model": "Model",
       "bone": "Bone",
-      "light": "Light"
+      "light": "Light",
+      "fx": "Effect"
     },
     "layers": {
       "splitSuffix": " (split)",
@@ -1045,6 +1046,59 @@
         "unreadable": "The file cannot be opened",
         "write-failed": "Could not save the model. Check the free disk space."
       }
+    },
+    "fx": {
+      "kind": "Kind",
+      "kinds": {
+        "explosion": "Explosion",
+        "smoke": "Smoke",
+        "sparks": "Sparks",
+        "trail": "Trail",
+        "beam": "Beam"
+      },
+      "target": "Follow layer",
+      "aim": "Aim at layer",
+      "noTarget": "None",
+      "count": "Count",
+      "alive": "In the air",
+      "size": "Size",
+      "width": "Width",
+      "speed": "Speed",
+      "scroll": "Flow speed",
+      "life": "Lifetime",
+      "emit": "Emit for",
+      "spread": "Spread angle",
+      "radius": "Emit radius",
+      "gravity": "Gravity",
+      "drag": "Drag",
+      "reach": "Length",
+      "colorTo": "Fade to color",
+      "texture": "Texture",
+      "prewarm": "Start filled",
+      "lit": "Affected by lights",
+      "hints": {
+        "explosion": "Goes off at the layer's in point. “Emit for” is how long it takes for every particle to appear.",
+        "smoke": "Rises from the layer and stays behind when the layer moves. With “Emit for” at 0 it keeps going until the layer ends. Negative gravity makes it rise.",
+        "sparks": "Shoot upward from the layer; rotate the layer to change direction. With “Emit for” at 0 they keep going until the layer ends.",
+        "trail": "Leaves particles behind as the layer moves. With “Follow layer” set, they come from that layer, and this layer's position is an offset from it.",
+        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow."
+      }
+    },
+    "shatter": {
+      "title": "Shatter",
+      "at": "Breaks at",
+      "pieces": "Pieces per side",
+      "speed": "Outward speed",
+      "lift": "Upward speed",
+      "gravity": "Gravity",
+      "spin": "Spin",
+      "ground": "Land at height",
+      "bounce": "Bounce",
+      "life": "Vanish after",
+      "noRepeat": "Turn off the replicator or per-character animation to shatter",
+      "off": "Turn off shatter first",
+      "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
+      "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity."
     },
     "scene3d": {
       "name": "3D scene",
