@@ -5,7 +5,7 @@
 // 解析：gzip 用 zlib 解（maxOutputLength 防解压炸弹）→ NBT → StructureData（@allay/assets）。解析是同步的：
 // 最大的原版结构约 50 ms，导入的上限结构估算约 0.3 s（docs/decisions.md“结构与方块模型”S1 一节）。
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync, gzip, gzipSync } from 'node:zlib';
@@ -27,6 +27,7 @@ import {
   type StructureData,
   type StructureFormat,
 } from '@allay/assets';
+import { replaceByRename } from '../atomic-write';
 import type { JigsawArchive } from './jigsaw';
 import { z } from 'zod';
 import { sanitizeFileName } from '../../shared/export';
@@ -85,7 +86,7 @@ async function writeAtomic(file: string, content: string | Uint8Array): Promise<
   const tmp = join(dirname(file), `${randomUUID()}.tmp`);
   try {
     await writeFile(tmp, content, { flag: 'wx' });
-    await rename(tmp, file);
+    await replaceByRename(tmp, file);
   } finally {
     await rm(tmp, { force: true });
   }
@@ -203,7 +204,7 @@ export class UserStructureStore {
         return { ok: false, error: errorKind(err) };
       }
       const info: UserStructureInfo = { id, name: data.name || fileName, format: data.format, size: data.size, solid: data.stats.solid, ...(data.stats.unknown ? { unknown: data.stats.unknown } : {}), importedAt: new Date().toISOString() };
-      await this.register(info, (file) => rename(tmp, file), await this.list());
+      await this.register(info, (file) => replaceByRename(tmp, file), await this.list());
       return { ok: true, structure: info };
     } catch {
       return { ok: false, error: 'corrupt' };

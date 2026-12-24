@@ -1,8 +1,9 @@
 // 模型库和“模型”图层的文档格式（docs/model-editor.md，T-MDL-5、T-MDL-6）
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { errorCode } from '../../apps/desktop/src/main/atomic-write';
 import { UserModelStore } from '../../apps/desktop/src/main/resources/models';
 import { duplicateLayers, groupLayers, removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { LocalRefs } from '../../apps/desktop/src/shared/animation/local-refs';
@@ -66,6 +67,37 @@ describe('T-MDL-5 模型库', () => {
     expect(await swapping).toMatchObject({ ok: true });
     expect(results.every(Boolean)).toBe(true);
   });
+
+  it('一边列、一边读，一边连着删：都删得掉', async () => {
+    const store = new UserModelStore(dir);
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) ids.push((await imported(store, await save(`m${i}.bbmodel`, robotModel({ body: [i, 7, 9] })))).id);
+    let busy = true;
+    const readers = [() => store.list(), () => Promise.all(ids.map((id) => store.read(id)))].map(async (read) => {
+      while (busy) await read();
+    });
+    for (const id of ids) expect(await store.remove(id)).toBe(true);
+    busy = false;
+    await Promise.all(readers);
+    expect(await readdir(join(dir, 'models'))).toEqual([]);
+  });
+
+  // 文件夹里有文件开着时改名会失败，是 Windows 才有的
+  it.runIf(process.platform === 'win32')('被别的程序占着：放开了就删掉；一直占着就报错，模型原样', async () => {
+    const changed = vi.fn();
+    const store = new UserModelStore(dir, changed);
+    const robot = await imported(store, await save('robot.bbmodel', robotModel()));
+    changed.mockClear();
+    const held = await open(join(dir, 'models', robot.id, 'model.bbmodel'), 'r');
+    expect(await store.remove(robot.id).then(() => null, errorCode)).toBe('EPERM rename');
+    expect(await store.replaceFile(robot.id, await save('v2.bbmodel', referenceModel()))).toMatchObject({ ok: false, error: 'write-failed' });
+    expect(changed).not.toHaveBeenCalled();
+    expect(await store.list()).toEqual([robot]);
+    expect(JSON.parse(new TextDecoder().decode((await store.read(robot.id))!))).toEqual(robotModel());
+    expect(await readdir(join(dir, 'models'))).toEqual([robot.id]);
+    setTimeout(() => void held.close(), 200);
+    expect(await store.remove(robot.id)).toBe(true);
+  }, 15_000);
 
   it('换成坏文件时原来的留着；文件在库里被改坏时当作没有', async () => {
     const store = new UserModelStore(dir);
