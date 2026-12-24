@@ -29,6 +29,7 @@ import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
 import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
 import { loadStructureForEngine } from '../../engine-host/structure-client';
+import { FX_COLORS } from '../../../shared/animation/fx';
 import { ModelIdSchema } from '../../../shared/models';
 import { useAnimationUi } from './uiState';
 import { codeWindowAvailable, editCode, openCodeWindow, openExternal } from './codeWindow';
@@ -71,6 +72,8 @@ export function defaultLayer(type: LayerType, id: string): Layer {
       return LayerSchema.parse({ id, name, type, props: {} });
     case 'light':
       return LayerSchema.parse({ id, name, type, props: { x: -200, y: 300, z: 300 } });
+    case 'fx':
+      return LayerSchema.parse({ id, name, type, ...FX_COLORS.explosion, props: {} });
     case 'null':
     case 'group':
       return LayerSchema.parse({ id, name, type, props: {} });

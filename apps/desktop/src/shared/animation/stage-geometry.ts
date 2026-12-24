@@ -136,6 +136,7 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
     case 'structure':
     case 'model':
     case 'bone':
+    case 'fx':
       return { hw: 40, hh: 40 };
     case 'shape':
       return shapeHalf(layer.points);
@@ -442,7 +443,7 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     const m = src ? alpha(src) : 0;
     return a * (layer.matte.mode === 'alpha' ? m : 1 - m);
   };
-  const active = primary && (sources.has(primary) || doc.layers.some((l) => l.id === primary && (l.type === 'null' || l.type === 'light'))) && byId.get(primary);
+  const active = primary && (sources.has(primary) || doc.layers.some((l) => l.id === primary && (l.type === 'null' || l.type === 'light' || l.type === 'fx'))) && byId.get(primary);
   if (active && !active.locked && alpha(active)) return active.id;
   const scenes = new Map<string | undefined, LayerFrame[]>();
   for (const f of frames) {

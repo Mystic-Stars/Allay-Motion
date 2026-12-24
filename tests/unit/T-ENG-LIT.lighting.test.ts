@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { blockLuminance } from '../../packages/assets/src/index';
 import { makeMaterial } from '../../packages/engine/src/blocks';
 import { fadePasses, fitShadowCamera, LightRig, LightState, originalCompile, sceneOpacities, setSurface } from '../../packages/engine/src/lighting';
+import { groupLines, lineIdFor, lineIdOf, numberLines } from '../../packages/engine/src/look-lines';
 import { createEntityMaterial } from '../../packages/engine/src/player-model';
 import { createStageCamera } from '../../packages/engine/src/stage';
 import type { SetupContext } from '../../packages/template-sdk/src/index';
@@ -16,6 +17,27 @@ type Shader = { uniforms: object; vertexShader: string; fragmentShader: string }
 const STAGE = { width: 1920, height: 1080, aspect: 16 / 9, fps: 60, pixelScale: 1 };
 
 describe('T-ENG-LIT 灯光', () => {
+  it('T-ENG-LIT-17 描边的材质编号只看这个场景：先画过别的也一样，和贴图名算的不撞；几层算一种，叠加层不参与，镂空的是负的', () => {
+    const texture = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const [stone, leaf, overlay] = [makeMaterial(texture(), 'opaque', false, false), makeMaterial(texture(), 'cutout', false, true), makeMaterial(texture(), 'cutout', true, false)];
+    const layers = [new THREE.MeshBasicMaterial({ map: texture() }), new THREE.MeshBasicMaterial({ map: texture(), polygonOffset: true })];
+    for (const m of layers) groupLines(layers, m);
+    const scene = [stone, leaf, overlay, ...layers];
+    const ids = () => {
+      numberLines(scene);
+      return scene.map(lineIdFor);
+    };
+    const first = ids();
+    numberLines(Array.from({ length: 50 }, () => new THREE.MeshBasicMaterial()));
+    expect(ids()).toEqual(first);
+    expect(first[1]).toBeLessThan(0);
+    expect(first[2]).toBe(0);
+    expect(first[4]).toBe(first[3]);
+    expect(new Set(first).size).toBe(4);
+    for (const id of first) if (id !== 0) expect(Math.abs(id)).toBeGreaterThanOrEqual(2048);
+    expect(lineIdOf('minecraft:block/stone')).toBeLessThan(2048);
+  });
+
   it('T-ENG-LIT-8 阴影相机罩住镜头到 shadowDistance 的整段视野，镜头平移、转动时格子大小不变、按格子对齐', () => {
     const view = createStageCamera(STAGE, 40);
     const toLight = new THREE.Vector3(0.5, 1, 0.4).normalize();

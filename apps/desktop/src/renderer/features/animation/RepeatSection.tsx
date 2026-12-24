@@ -26,7 +26,7 @@ type Side = 'cols' | 'rows' | 'layers';
 export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
-  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'structure' || layer.type === 'model' || layer.type === 'bone' || layer.type === 'light') return null;
+  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'structure' || layer.type === 'model' || layer.type === 'bone' || layer.type === 'light' || layer.type === 'fx') return null;
   const r = layer.repeat;
   const set = (patch: Partial<Repeat> | null) => trigger('animSetRepeat', { layer: layer.id, repeat: patch === null ? null : { ...(r ?? DEFAULT), ...patch } });
   const copies = r ? copyCount(r) : 1;
@@ -47,7 +47,7 @@ export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer 
   return (
     <ParamGroup id="anim-repeat" title={t('anim.repeat.title')} collapsed={collapsed} onToggle={setCollapsed} extra={r ? t('anim.repeat.copies', { count: copies }) : undefined}>
       <Row label={t('anim.repeat.on')}>
-        <Switch checked={!!r} disabled={!r && layer.type === 'text' && !!layer.chars} onCheckedChange={(on) => set(on ? {} : null)} aria-label={t('anim.repeat.on')} data-testid="anim-repeat-on" />
+        <Switch checked={!!r} disabled={!r && ((layer.type === 'text' && !!layer.chars) || ('shatter' in layer && !!layer.shatter))} onCheckedChange={(on) => set(on ? {} : null)} aria-label={t('anim.repeat.on')} data-testid="anim-repeat-on" />
       </Row>
       {r && (
         <>
