@@ -310,6 +310,12 @@ function fullscreenTriangle(): BufferGeometry {
 }
 
 /** 释放场景里的几何体和材质（同引擎的 disposeScene；贴图归引擎缓存或模板） */
+/** 自己会画出东西的对象（不是组） */
+function drawable(o: Object3D): boolean {
+  const kind = o as { isMesh?: boolean; isLine?: boolean; isPoints?: boolean; isSprite?: boolean };
+  return !!(kind.isMesh || kind.isLine || kind.isPoints || kind.isSprite);
+}
+
 function disposeContents(scene: Scene): void {
   scene.traverse((obj) => {
     const mesh = obj as Partial<Mesh>;
@@ -844,7 +850,9 @@ export class Compositor {
       for (let i = 0; !shaded && i < (passes?.length ?? 1); i++) {
         if (passes) this.rig!.setFade(passes[i]!);
         const look = n.look?.on ? n.look : null;
-        const mirrored = !!look?.reflect && this.lookRig().drawMirror(rt, n.camera, look, (camera) => renderer.render(n.scene, camera));
+        // 追踪好的画面里已经有世界的倒影，没有追踪的东西（特效、文字、图片）要另外补
+        const extra = !!picture && !!look?.reflect && this.hasUntraced(n);
+        const mirrored = !!look?.reflect && this.lookRig().drawMirror(rt, n.camera, look, (camera) => renderer.render(n.scene, camera), extra ? (camera) => this.drawPart(n, true, true, camera) : null);
         renderer.setRenderTarget(rt);
         renderer.setClearColor(0x000000, 0);
         renderer.clear(true, true, false);
@@ -854,7 +862,8 @@ export class Compositor {
         if (picture) {
           // 颜色马上要换成追踪的，这一遍只为了深度：没追踪的东西不能先画，不然半透明的特效叠上去时，后面几层会被自己前面的挡掉
           this.drawPart(n, true, false);
-          this.place(n, rt, picture, line);
+          // 补的倒影要在特效叠上去之前加：晚了会改到特效自己的像素
+          this.place(n, rt, picture, extra ? () => this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, 'added') : null, line);
         } else if (line) {
           this.drawPart(n, true, n.scene.background !== null);
           line();
@@ -898,19 +907,25 @@ export class Compositor {
     });
   }
 
+  /** 有没有要画、又不参加追踪的东西 */
+  private hasUntraced(n: Node): boolean {
+    let found = false;
+    n.scene.traverseVisible((o) => { found ||= drawable(o) && !(o instanceof Mesh && isTraced(o)); });
+    return found;
+  }
+
   /** 只画世界里的东西（登记过灯光的，路径追踪也认它们），或者只画其余的：文字、图片、嵌套的合成 */
-  private drawPart(n: Node, world: boolean, withBackground: boolean): void {
+  private drawPart(n: Node, world: boolean, withBackground: boolean, camera = n.camera): void {
     const masks: [Object3D, number][] = [];
     const background = n.scene.background;
     try {
       n.scene.traverse((o) => {
-        const kind = o as { isMesh?: boolean; isLine?: boolean; isPoints?: boolean; isSprite?: boolean };
-        if (!(kind.isMesh || kind.isLine || kind.isPoints || kind.isSprite) || (o instanceof Mesh && isTraced(o)) === world) return;
+        if (!drawable(o) || (o instanceof Mesh && isTraced(o)) === world) return;
         masks.push([o, o.layers.mask]);
         o.layers.mask = 0;
       });
       if (!withBackground) n.scene.background = null;
-      this.renderer.render(n.scene, n.camera);
+      this.renderer.render(n.scene, camera);
     } finally {
       for (const [o, mask] of masks) o.layers.mask = mask;
       n.scene.background = background;
@@ -918,7 +933,7 @@ export class Compositor {
   }
 
   /** 把追踪好的颜色盖上去（深度留着），再叠上没有追踪的东西：文字、图片、嵌套的合成 */
-  private place(n: Node, rt: WebGLRenderTarget, picture: Texture, line: (() => void) | null): void {
+  private place(n: Node, rt: WebGLRenderTarget, picture: Texture, reflect: (() => void) | null, line: (() => void) | null): void {
     const u = this.placeMaterial.uniforms;
     u.tMap!.value = picture;
     u.uInvSize!.value = [1 / rt.width, 1 / rt.height];
@@ -926,6 +941,7 @@ export class Compositor {
     try {
       this.renderer.setRenderTarget(rt);
       this.renderer.render(this.effectScene, this.bakeCamera);
+      reflect?.();
       line?.();
       this.renderer.setRenderTarget(rt);
       this.drawPart(n, false, false);
