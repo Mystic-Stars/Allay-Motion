@@ -2,16 +2,17 @@
 import { CornersOut, FileZip, FolderOpen, Hand, MagnifyingGlassMinus, MagnifyingGlassPlus, Selection } from '@phosphor-icons/react';
 import { Button } from '@allay/ui/components/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@allay/ui/components/dialog';
+import { BlockReportList } from '@allay/ui/editor';
 import { Input, Spinner, ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@allay/ui/components/select';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { boxSize } from '@allay/assets';
+import { boxSize, type BlockReport } from '@allay/assets';
+import { reportBlocks } from '../../engine-host/structure-client';
 import { MAX_STRUCTURE_AXIS, MAX_STRUCTURE_VOLUME, overLimit, type OpenWorldResult, type WorldBoxRequest, type WorldSummary } from '../../../shared/worlds';
 import { blockName } from '../structure-editor/blocks';
 import { useGameLangTables } from '../structure-editor/item-names';
 import { notifyStructureSaved } from '../structure-editor/shared-state';
-import { unsupportedBlocks } from './block-info';
 import { finishWorldImport, useWorldImport } from './store';
 import { boxOf, countByName, FIELDS, parseCoordinate, startAt, zoomAt, type Field, type Fields, type MapView } from './view';
 import { WorldMap } from './WorldMap';
@@ -49,7 +50,7 @@ function WorldImportDialog() {
   const [tool, setTool] = useState<'box' | 'pan'>('box');
   const [busy, setBusy] = useState<'open' | 'inspect' | 'import' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [checked, setChecked] = useState<{ key: string; request: WorldBoxRequest; summary: WorldSummary; missing: { name: string; count: number }[] } | null>(null);
+  const [checked, setChecked] = useState<{ key: string; request: WorldBoxRequest; summary: WorldSummary; report: BlockReport } | null>(null);
   const [name, setName] = useState('');
 
   // 关掉对话框就关掉存档，不占着文件
@@ -104,8 +105,8 @@ function WorldImportDialog() {
     try {
       const summary = await api!.inspect(request);
       if (!summary.ok) return failed(summary.error);
-      const bad = new Set(await unsupportedBlocks(summary.states.map((s) => s.state)));
-      setChecked({ key, request, summary, missing: countByName(summary.states.filter((s) => bad.has(s.state))) });
+      const report = await reportBlocks(summary.states.map((s) => s.state), summary.states.map((s) => s.count));
+      setChecked({ key, request, summary, report });
     } catch {
       failed('failed');
     } finally {
@@ -283,11 +284,15 @@ function WorldImportDialog() {
               )}
               {result && (
                 <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 text-xs" tabIndex={0} role="region" aria-label={t('worldImport.blocks')} data-testid="world-summary">
-                  {result.missing.length > 0 && (
-                    <section className="flex flex-col gap-1 rounded-md bg-control p-2">
-                      <p className="text-warning">{t('worldImport.unsupported', { kinds: result.missing.length, blocks: result.missing.reduce((n, r) => n + r.count, 0).toLocaleString() })}</p>
-                      <p className="text-fg-subtle">{t('worldImport.unsupportedHint')}</p>
-                      {list(result.missing, 'world-unsupported')}
+                  {(result.report.problems.length > 0 || result.report.untinted.length > 0) && (
+                    <section className="flex flex-col gap-1 rounded-md bg-control p-2" data-testid="world-unsupported">
+                      {result.report.problems.length > 0 && (
+                        <>
+                          <p className="text-warning">{t('worldImport.unsupported', { kinds: result.report.problems.length, blocks: result.report.problems.reduce((n, r) => n + r.count, 0).toLocaleString() })}</p>
+                          <p className="text-fg-subtle">{t('worldImport.unsupportedHint')}</p>
+                        </>
+                      )}
+                      <BlockReportList report={result.report} />
                     </section>
                   )}
                   {result.summary.bad.length > 0 && (

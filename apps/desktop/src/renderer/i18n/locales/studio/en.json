@@ -1806,8 +1806,8 @@
     "all": "All blocks",
     "total": "{{blocks}} blocks of {{kinds}} kinds",
     "more": "{{count}} more",
-    "unsupported": "{{kinds}} kinds of block cannot be drawn ({{blocks}} blocks)",
-    "unsupportedHint": "The current assets have no models for them. They will appear as placeholder blocks.",
+    "unsupported": "{{kinds}} kinds of block cannot be drawn fully ({{blocks}} blocks)",
+    "unsupportedHint": "For missing assets, add the mod jar that provides them as a resource pack, now or after importing. Shapes made by mod code cannot be drawn fully.",
     "bad": "{{chunks}} chunks could not be read and will be left empty",
     "badChunk": "Chunk {{cx}}, {{cz}} (from X {{x}}, Z {{z}}): {{reason}}",
     "badReason": {
