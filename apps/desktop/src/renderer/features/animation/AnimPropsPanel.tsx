@@ -7,7 +7,7 @@
 // 改它就是改参数的默认值（转成模板后模板用户在属性面板里改）。
 // 界面显示的都是解析过参数的值（resolve.ts），修改写回文档里的原样位置。控件和排版沿用属性面板，不另起样式。
 import { CreatureFields, PoseFields, GearFields } from './RoleFields';
-import { BENDS, GRIPS, ROTATIONS, isGrip, isRoleProp, isRotation } from '../../../shared/animation/roles';
+import { BENDS, GRIPS, IK_PROPS, ROTATIONS, isGrip, isIk, isRoleProp, isRotation } from '../../../shared/animation/roles';
 import { CameraFields } from './CameraFields';
 import { TimeField } from './TimeField';
 import { Button } from '@allay/ui/components/button';
@@ -66,7 +66,7 @@ import { PathSection } from './PathSection';
 import { BoneFields, ModelFields } from './ModelFields';
 import { ClipFields } from './ClipFields';
 import { LoopFields } from './LoopFields';
-import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
+import { gripLabel, limbLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields, PinnedField } from './CompositionFields';
 import { FxFields } from './FxFields';
 import { MaskSection } from './MaskSection';
@@ -79,6 +79,12 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   ...Object.fromEntries(ROTATIONS.map((prop) => [prop, { step: 1, unit: '°' }])) as Record<typeof ROTATIONS[number], { step: number; unit: string }>,
   ...Object.fromEntries(BENDS.map((prop) => [prop, { step: 1, unit: '°', min: 0, max: 150 }])) as Record<typeof BENDS[number], { step: number; unit: string; min: number; max: number }>,
   ...Object.fromEntries(GRIPS.map((prop) => [prop, prop.endsWith('Scale') ? { step: 0.01, min: 0, max: 20 } : prop.includes('Rot') ? { step: 1, unit: '°' } : { step: 0.1 }])) as Record<typeof GRIPS[number], { step: number }>,
+  ...Object.fromEntries(IK_PROPS.map((prop) => [prop, prop.endsWith('Ik') ? { step: 0.01, min: 0, max: 1 } : prop.endsWith('Pole') ? { step: 1, unit: '°' } : { step: 1 }])) as Record<typeof IK_PROPS[number], { step: number }>,
+  ik: { step: 0.01, min: 0, max: 1 },
+  goalX: { step: 1 },
+  goalY: { step: 1 },
+  goalZ: { step: 1 },
+  pole: { step: 1, unit: '°' },
   stride: { step: 0.01, min: 0, max: 1 },
   x: { step: 1 },
   y: { step: 1 },
@@ -434,9 +440,15 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           <Row label={t('anim.props.color')} bind={bind('color', t('anim.props.color'))}>
             <ColorField value={r.color} onChange={(v) => field('color', v)} label={t('anim.props.color')} palette="chat" />
           </Row>
-          <Row label={t('anim.props.shadow')}>
-            <BooleanField value={r.shadow} onChange={(v) => set({ shadow: v })} label={t('anim.props.shadow')} />
-          </Row>
+          {inScene ? (
+            <Row label={t('anim.props.textDepth')}>
+              <ScrubNumberField value={r.depth ?? 1} min={0} max={64} step={0.25} label={t('anim.props.textDepth')} testId="anim-text-depth" onChange={(v) => set({ depth: v })} />
+            </Row>
+          ) : (
+            <Row label={t('anim.props.shadow')}>
+              <BooleanField value={r.shadow} onChange={(v) => set({ shadow: v })} label={t('anim.props.shadow')} />
+            </Row>
+          )}
           <Row label={t('anim.props.outline')}>
             <div className="flex h-7 items-center gap-2">
               <Switch checked={!!r.outline} onCheckedChange={(on) => set(on ? { outline: '#000000', outlineWidth: 1 } : { outline: undefined, outlineWidth: undefined })} aria-label={t('anim.props.outline')} data-testid="anim-text-outline" />
@@ -771,7 +783,7 @@ function PropRow({ doc, layer, resolvedLayer, prop }: { doc: AnimationDoc; layer
   return (
     <>
       <Row
-        label={isRotation(prop) ? prop.slice(-1) : isGrip(prop) ? gripLabel(t, prop) : label}
+        label={isRotation(prop) ? prop.slice(-1) : isGrip(prop) ? gripLabel(t, prop) : isIk(prop) ? limbLabel(t, prop) : label}
         testId={`anim-prop-${prop}`}
         lead={
           <button

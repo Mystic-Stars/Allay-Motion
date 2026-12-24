@@ -60,31 +60,64 @@ export function outsideBones(mesh: THREE.Object3D): THREE.Object3D {
 /** 量方向用的一小步（模型像素） */
 const STEP = 0.01;
 
+/** 动画运行时记在图层物体上的：骨骼 → 正在够的目标，点在 base 的坐标里（base 是 null 时就是场景的） */
+type Goals = Record<string, { layer: string; base: THREE.Matrix4 | null; point: [number, number, number] } | undefined>;
+
 /** 世界矩阵要先更新过 */
 export function describeBones(holder: THREE.Object3D, root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[]): Rig['bones'] {
   const project = projector(rootOf(holder), root, camera, surfaces);
   const bones: THREE.Object3D[] = [];
   holder.traverse((o) => void (isBone(o) && bones.push(o)));
+  /** 从世界里的一点沿一个方向，在画面上每单位走多少 */
+  const slope = (from: THREE.Vector3, d: THREE.Vector3): Point => {
+    const step = d.clone().multiplyScalar(STEP);
+    const [a, b] = [project?.(from.clone().add(step)), project?.(from.clone().sub(step))];
+    return a && b ? [(a[0] - b[0]) / (2 * STEP), (a[1] - b[1]) / (2 * STEP)] : [0, 0];
+  };
+  /** 绕 axis 正转的一圈，用和它垂直的两根轴表示 */
+  const around = (axis: THREE.Vector3) => {
+    const u = new THREE.Vector3(...(Math.abs(axis.x) < 0.9 ? [1, 0, 0] : [0, 1, 0]) as [number, number, number]).cross(axis).normalize();
+    return { u, v: axis.clone().cross(u) };
+  };
+  const goalOf = (bone: THREE.Object3D): Rig['bones'][number]['goal'] => {
+    const goal = bone.userData.reach === true ? (holder.userData.goals as Goals | undefined)?.[bone.name] : undefined;
+    if (!goal) return undefined;
+    const base = goal.base ?? new THREE.Matrix4();
+    const to = new THREE.Vector3(...goal.point).applyMatrix4(base);
+    const basis = new THREE.Matrix3().setFromMatrix4(base);
+    const line = to.clone().sub(new THREE.Vector3().setFromMatrixPosition(bone.parent!.matrixWorld));
+    // 目标正好在上段的轴心上时没有连线：随便取一根轴，手柄还在
+    const { u, v } = around(line.lengthSq() < 1e-9 ? line.set(0, 0, 1) : line.normalize());
+    return {
+      layer: goal.layer,
+      at: project?.(to) ?? null,
+      move: [0, 1, 2].map((i) => slope(to, new THREE.Vector3().setComponent(i, 1).applyMatrix3(basis))) as [Point, Point, Point],
+      turn: { u: slope(to, u), v: slope(to, v) },
+    };
+  };
+  const local = (holder.userData.local as (() => THREE.Matrix4) | undefined)?.();
+  const inner = holder.matrixWorld.clone().invert();
+  const tipOf = (bone: THREE.Object3D): [number, number, number] | undefined => {
+    const tip = local && (bone.userData.tip as (() => THREE.Vector3 | null) | undefined)?.();
+    return tip ? tip.clone().applyMatrix4(bone.matrixWorld).applyMatrix4(inner).applyMatrix4(local).toArray() : undefined;
+  };
   return bones.map((bone) => {
     const parent = bone.parent!;
     const pivot = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
     const at = project?.(pivot) ?? null;
     /** 父级坐标里的一个方向，在画面上每单位走多少 */
-    const along = (d: THREE.Vector3): Point => {
-      const step = d.applyMatrix3(new THREE.Matrix3().setFromMatrix4(parent.matrixWorld)).multiplyScalar(STEP);
-      const [a, b] = [project?.(pivot.clone().add(step)), project?.(pivot.clone().sub(step))];
-      return a && b ? [(a[0] - b[0]) / (2 * STEP), (a[1] - b[1]) / (2 * STEP)] : [0, 0];
-    };
+    const along = (d: THREE.Vector3): Point => slope(pivot, d.applyMatrix3(new THREE.Matrix3().setFromMatrix4(parent.matrixWorld)));
     // 属性的方向按画面给，文件的坐标绕竖轴差半圈：x、z 反号（同 setPose）
     const move = [new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)].map((d) => along(d));
     // ZYX 的三个角各自绕哪根轴转：z 绕父级的，y 跟着 z 转，x 跟着 z、y 转。只改一个角时轴不动，所以一个环正好是一个属性
     const { y, z } = bone.rotation;
     const axes = [new THREE.Vector3(-1, 0, 0).applyEuler(new THREE.Euler(0, y, z, 'ZYX')), new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(0, 0, z, 'ZYX')), new THREE.Vector3(0, 0, -1)];
     const turn = axes.map((axis): { u: Point; v: Point } => {
-      const u = new THREE.Vector3(...(Math.abs(axis.x) < 0.9 ? [1, 0, 0] : [0, 1, 0]) as [number, number, number]).cross(axis).normalize();
-      const v = axis.clone().cross(u);
+      const { u, v } = around(axis);
       return { u: along(u), v: along(v) };
     });
-    return { name: bone.name, parent: bones.indexOf(parent), at, move: move as [Point, Point, Point], turn: turn as Rig['bones'][number]['turn'] };
+    const goal = goalOf(bone);
+    const tip = tipOf(bone);
+    return { name: bone.name, parent: bones.indexOf(parent), ...(goal && { goal }), ...(tip && { tip }), at, move: move as [Point, Point, Point], turn: turn as Rig['bones'][number]['turn'] };
   });
 }

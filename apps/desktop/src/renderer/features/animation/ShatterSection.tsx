@@ -1,4 +1,4 @@
-// 检查器里的“碎裂”一组（docs/animation-editor.md 第 14 节）：方块、物品、文字、结构在某一刻碎开。
+// 检查器里的“碎裂”一组（docs/animation-editor.md 第 14 节）：方块、物品、文字、结构、模型在某一刻碎开。
 import { ScrubNumberField, SeedField } from '@allay/ui/editor';
 import { Switch } from '@allay/ui/components/switch';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,7 @@ import { ShatterSchema, type Layer, type Shatter } from '../../../shared/animati
 import { easeEval } from './easeEval';
 import { Group, patchLayer, Row } from './InspectorFields';
 
-type Shatterable = Extract<Layer, { type: 'block' | 'item' | 'text' | 'structure' }>;
+type Shatterable = Extract<Layer, { type: 'block' | 'item' | 'text' | 'structure' | 'model' }>;
 type NumberKey = 'at' | 'pieces' | 'speed' | 'lift' | 'gravity' | 'spin' | 'bounce' | 'ground' | 'life';
 const RANGE: Record<NumberKey, { min: number; max: number; step: number }> = {
   at: { min: 0, max: 300, step: 0.05 },
@@ -23,13 +23,14 @@ const RANGE: Record<NumberKey, { min: number; max: number; step: number }> = {
 };
 
 export function canShatter(layer: Layer): layer is Shatterable {
-  return layer.type === 'block' || layer.type === 'item' || layer.type === 'text' || layer.type === 'structure';
+  return layer.type === 'block' || layer.type === 'item' || layer.type === 'text' || layer.type === 'structure' || layer.type === 'model';
 }
 
 /** 打开“落地”时地面先放在图层碎开那一刻的底边 */
 function bottom(at: number, resolved: ResolvedLayer): number {
   const y = propValue(resolved, 'y', (resolved.from ?? 0) + at, easeEval);
-  if (resolved.type === 'structure') return Math.round(y);
+  // 结构和模型的原点通常就在底面
+  if (resolved.type === 'structure' || resolved.type === 'model') return Math.round(y);
   if (resolved.type === 'text') return Math.round(y - (resolved.size * 9 * resolved.text.split('\n').length) / 2);
   return Math.round(y - ('size' in resolved && typeof resolved.size === 'number' ? resolved.size : 0) / 2);
 }
@@ -71,7 +72,7 @@ export function ShatterSection({ layer, resolved }: { layer: Shatterable; resolv
           <Row label={t('anim.repeat.seed')}>
             <SeedField value={s.seed} onChange={(v) => patch({ seed: v })} label={t('anim.repeat.seed')} />
           </Row>
-          <p className="pt-1 text-xs leading-snug text-fg-subtle">{label(layer.type === 'structure' ? 'structureHint' : 'hint')}</p>
+          <p className="pt-1 text-xs leading-snug text-fg-subtle">{label(layer.type === 'structure' ? 'structureHint' : layer.type === 'model' ? 'modelHint' : 'hint')}</p>
         </>
       )}
     </Group>

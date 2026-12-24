@@ -211,6 +211,118 @@ test('T-MDL-68 在画面上摆姿势：双击模型、点关节、拖转环和�
   await expect(page.getByTestId('anim-stage-bones')).toHaveCount(0);
 });
 
+test('T-MDL-70 够目标的骨骼在画面上拖：目标点跟着指针、开头不跳，转环改弯曲朝向，上一层的骨骼也有反应', async () => {
+  launched = await launchApp(dir);
+  const { page } = launched;
+  await ready(page);
+  await dispatch(page, 'animNew', { name: 'Reach', blank: true });
+  const saved = await page.evaluate(async (text) => window.allay.models!.save('robot', new TextEncoder().encode(text)), JSON.stringify(robotModel()));
+  if (!('ok' in saved) || !saved.ok) throw new Error(JSON.stringify(saved));
+  const bot = (await dispatch(page, 'animAddModel', { model: saved.model.id, name: 'robot' })) as string;
+  await dispatch(page, 'animPoseModel', { layer: bot });
+  const joint = (name: string) => page.locator(`[data-testid="anim-stage-bone"][data-bone="${name}"]`);
+  await expect(page.getByTestId('anim-stage-bone')).toHaveCount(6);
+  await joint('armR').click();
+  const middle = async (id: string): Promise<[number, number]> => {
+    const b = (await page.getByTestId(id).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  const goal = page.getByTestId('anim-bone-goal');
+  await dispatch(page, 'animAddBone', { layer: bot, bone: 'armR' });
+  await ready(page);
+  const bone = async () => (await layers(page)).find((l) => l.type === 'bone') as unknown as { id: string; props: Record<string, number> };
+  const id = (await bone()).id;
+  await expect(goal).toHaveCount(0);
+  // 打开的那一下不动：目标点就在末端现在的位置，两块骨骼都没有转
+  await dispatch(page, 'animSetPropValues', { layer: id, values: { rotX: -40, rotZ: 30 } });
+  await dispatch(page, 'animSetPropValues', { layer: bot, values: { rotY: 25, x: 60 } });
+  await ready(page);
+  const seen = async (name: string): Promise<[number, number]> => {
+    const b = (await joint(name).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  // 关节点是问过引擎才画的，比画面晚一点：等它停下来再量
+  const settled = async (): Promise<[number, number][]> => {
+    let last = '';
+    let now: [number, number][] = [];
+    await expect.poll(async () => {
+      now = [await seen('head'), await seen('armR')];
+      const same = JSON.stringify(now) === last;
+      last = JSON.stringify(now);
+      return same;
+    }, { intervals: [300] }).toBe(true);
+    return now;
+  };
+  const was = await settled();
+  await page.getByTestId('anim-limb-on').click();
+  await expect(goal).toBeVisible();
+  await ready(page);
+  for (const [i, now] of (await settled()).entries()) {
+    expect(Math.hypot(now[0] - was[i]![0], now[1] - was[i]![1]), `${i}`).toBeLessThan(0.5);
+  }
+  const tip = await middle('anim-bone-goal');
+  const pivot = await seen('armR');
+  expect(Math.hypot(tip[0] - pivot[0], tip[1] - pivot[1])).toBeGreaterThan(5);
+  await expect(page.getByTestId('anim-bone-rotX')).toHaveCount(0);
+
+  // 目标点跟着指针：刚过起拖的几个像素不跳，松手时落在指针下面；一次一步撤销
+  const start = await middle('anim-bone-goal');
+  const still = await hash(page);
+  const near = async (x: number, y: number) => expect.poll(async () => { const [gx, gy] = await middle('anim-bone-goal'); return Math.hypot(gx - x, gy - y); }).toBeLessThan(3);
+  await page.mouse.move(...start);
+  await page.mouse.down();
+  await page.mouse.move(start[0] - 5, start[1], { steps: 2 });
+  await ready(page);
+  await near(start[0] - 5, start[1]);
+  await page.mouse.move(start[0] - 60, start[1] - 40, { steps: 6 });
+  await page.mouse.up();
+  await ready(page);
+  await near(start[0] - 60, start[1] - 40);
+  expect(await hash(page)).not.toBe(still);
+  const moved = (await bone()).props;
+  await dispatch(page, 'undo');
+  await ready(page);
+  expect(await hash(page)).toBe(still);
+  await dispatch(page, 'redo');
+  await ready(page);
+
+  // 剩下的一个环改弯曲朝向；选上一层的骨骼时也是它
+  const turn = async () => {
+    const [x, y] = await page.getByTestId('anim-bone-pole').evaluate((o) => {
+      const line = o as SVGPolylineElement;
+      const p = line.points[3]!;
+      const at = new DOMPoint(p.x, p.y).matrixTransform(line.getScreenCTM()!);
+      return [at.x, at.y] as [number, number];
+    });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 25, y + 25, { steps: 5 });
+    await page.mouse.up();
+    await ready(page);
+  };
+  let before = await hash(page);
+  await turn();
+  const pole = (await bone()).props.pole!;
+  expect(Math.abs(pole)).toBeGreaterThan(1);
+  expect(await hash(page)).not.toBe(before);
+  expect((await bone()).props).toMatchObject({ goalX: moved.goalX, goalY: moved.goalY });
+  await joint('root').click();
+  await expect(joint('root')).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByTestId('anim-bone-rotX')).toHaveCount(0);
+  before = await hash(page);
+  await turn();
+  expect((await bone()).props.pole).not.toBe(pole);
+  expect(await hash(page)).not.toBe(before);
+  expect((await layers(page)).filter((l) => l.type === 'bone')).toHaveLength(1);
+
+  // 强度为 0 时照常摆姿势
+  await dispatch(page, 'animSetPropValues', { layer: id, values: { ik: 0 } });
+  await ready(page);
+  await joint('armR').click();
+  await expect(page.getByTestId('anim-bone-rotX')).toHaveCount(1);
+  await expect(goal).toHaveCount(0);
+});
+
 test('T-MDL-69 拼的模型加骨骼：给方块加骨骼、改名、挪轴心、设父级；改名后做好的骨骼图层跟着改', async () => {
   launched = await launchApp(dir);
   const { page } = launched;

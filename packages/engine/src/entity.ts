@@ -477,12 +477,12 @@ export async function createEntityHandle(
   let bend: ReturnType<typeof addLimbBends> | null = null;
   if (opts?.bend === true) {
     const [rightArm, leftArm, rightLeg, leftLeg] = ['right_arm', 'left_arm', 'right_leg', 'left_leg'].map((n) => model.parts.get(n));
-    if (rightArm && leftArm && rightLeg && leftLeg && !def.copies) bend = addLimbBends({ rightArm, leftArm, rightLeg, leftLeg });
+    if (rightArm && leftArm && rightLeg && leftLeg && !def.copies) bend = addLimbBends({ rightArm, leftArm, rightLeg, leftLeg }, model.object);
     else warn(`${id} has no elbows and knees`);
   }
   const setPose = (p: EntityPose) => {
     model.setPose(p);
-    bend?.(p.bends);
+    bend?.(p.bends, p.reach);
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
   setPose(opts?.pose ?? {});
