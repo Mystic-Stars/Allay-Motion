@@ -97,6 +97,22 @@ test('T-ANIM-3D-5 场景里按深度遮挡，交换图层顺序画面逐字节�
   expect(q, '玩家在上面').toEqual(f);
 });
 
+test('T-ANIM-110 三个方向的复制器：上千份方块在场景里前后挡住，两个图层共用随机，乱序和多个子帧逐字节一致', async () => {
+  const repeat = { mode: 'grid', cols: 12, rows: 2, layers: 60, spacing: { x: 160, y: 160, z: 80 }, stagger: 0.005, order: 'random', randomGroup: 'trees', jitter: { x: 50, y: 0, rot: 6, scale: 0.4, z: 30, rotY: 180 } };
+  const trunk = { ...cube('trunk', 'test:brick', { z: -2400, y: { keys: [{ t: 0, v: -400 }, { t: 1, v: -100 }] } }, { parent: 's', repeat }), size: 60 };
+  const eave = { ...cube('eave', 'test:grass', { z: -2400, y: { keys: [{ t: 0, v: -340 }, { t: 1, v: -40 }] } }, { parent: 's', repeat }), size: 90 };
+  const code = await call('animCode', [scene, trunk, eave, ...lights], { camera });
+  const flat = await call('animCode', [scene, { ...trunk, repeat: { ...repeat, layers: 1 } }, { ...eave, repeat: { ...repeat, layers: 1 } }, ...lights], { camera });
+  requireStableRenderTargets();
+  const r = await call('compFrames', code, '', OUT_S, N8, [3, 24, 12, 3, 12, 24], []);
+  expect(r.phase, r.message).toBe('ok');
+  const h = r.frames.map((x) => x.hash);
+  expect(new Set(h).size).toBe(3);
+  expect([h[3], h[4], h[5]]).toEqual([h[0], h[2], h[1]]);
+  const [deep] = await call('compCompareCode', code, flat, OUT_S, N1, [24]);
+  expect(deep!.differing).toBeGreaterThan(10_000);
+});
+
 test('T-ANIM-105 场景外谁盖住谁只看图层顺序：文字、物品不会因为远近或镜头被下面的图层盖住', async () => {
   requireStableRenderTargets();
   const rect = { id: 'rect', name: 'rect', type: 'rect', width: 1800, height: 1000, color: '#204080', props: { z: 40 } };
