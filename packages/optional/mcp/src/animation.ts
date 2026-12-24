@@ -5,10 +5,10 @@ const empty = z.strictObject({});
 const layer = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 /** 和应用里动画的时长上限一致；更长的由宿主拒绝 */
 const MAX_SECONDS = 300;
-const t = z.number().min(0).max(MAX_SECONDS);
+const t = z.number().min(0).max(MAX_SECONDS).describe('Seconds');
 const revision = z.int().min(0).describe('Revision returned by the last read or write');
 const fields = z.record(z.string().max(64), z.json());
-const index = z.int().min(0).max(1000);
+const index = z.int().min(0).max(1000).describe('Place in the layers array, 0 is the back. Later layers are drawn in front');
 const canvas = { width: z.int().min(16).max(4096), height: z.int().min(16).max(4096), fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]) };
 const prop = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/).describe('Animatable property name, see get_animation_format');
 const loopMode = z.enum(['repeat', 'pingpong', 'accumulate']).nullable();
@@ -19,7 +19,7 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('remove'), id: layer }),
   z.strictObject({ op: z.literal('duplicate'), id: layer }),
   z.strictObject({ op: z.literal('move'), id: layer, index }),
-  z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: z.union([z.string().max(32), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional() }),
+  z.strictObject({ op: z.literal('setKey'), id: layer, prop, t, v: z.number(), ease: z.union([z.string().max(32), z.tuple([z.number(), z.number(), z.number(), z.number()])]).optional().describe('How the value moves from this key to the next: an easing name from list_assets, "hold", or a cubic bezier [x1,y1,x2,y2]. Without it a new key copies the ease of the key before it, or moves at constant speed (linear) when that has none') }),
   z.strictObject({ op: z.literal('removeKey'), id: layer, prop, t }),
   z.strictObject({
     op: z.literal('placeClip'), id: layer, clip: layer.describe('Built-in clip or an id from clips, see get_animation_format'), at: t,
@@ -137,7 +137,7 @@ const tools = {
     description: 'Run layer operations in order as one undo step. If any fails, nothing changes. Returns ids of added and duplicated layers and of saved clips, and notes about things to check.',
     input: z.strictObject({ revision, operations: z.array(operation).min(1).max(200) }), reply: Written, destructive: true, largeInput: true,
   },
-  set_canvas: { description: 'Set output size in pixels and frame rate.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
+  set_canvas: { description: 'Set output size in pixels and frame rate. Stage units stay the same (the short side is 1080), so layers keep their place relative to the short side; a different aspect ratio shows more or less at the edges. Check the framing with render_frames afterwards. One undo step.', input: z.strictObject({ revision, ...canvas }), reply: Written, destructive: true },
   create_model: {
     description: 'Build a small model from coloured boxes, such as a glass, a syringe or a pair of glasses, and add it as a model layer. One undo step. Units are model pixels, 16 to a block: +x right, +y up, +z toward the viewer. The layer position is the point 0,0,0, so build around it. Alpha makes glass. A box shows its near and its far side, so alpha 80 (half) looks about three quarters solid, and boxes seen through each other add up; alpha below 1A (10%) is not drawn at all. Boxes with alpha are drawn after the solid ones and from back to front as seen from the front; from other sides a clear box can hide the clear boxes behind it. For a glow use few layers with low alpha, or bloom, or a light, instead of many nested boxes. Give parts that move a bone and animate them with bone layers under the model layer. layer sets other layer fields such as id, parent, size (stage units per 16 model pixels, default 400) and props. insert false only stores the model and leaves the animation alone: put the returned model value in the model field of layers you add with edit_layers. Returns the layer id and the model value. Models you made stay until the app closes even when no layer uses them. Check it with render_frames from several angles.',
     input: z.strictObject({ revision, name: z.string().trim().min(1).max(60), ...model, layer: fields.optional(), insert: z.boolean().optional().describe('Default true. false stores the model without adding a layer; do not give layer then') }), reply: Written, destructive: true, largeInput: true,
@@ -191,9 +191,9 @@ const tools = {
   cancel_render: { description: 'Stop the high quality render_frames call that is still rendering. Returns "unavailable" when there is none.', input: empty, reply: Ok },
   seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },
   save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
-  start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app.', input: empty, reply: Ok },
-  get_export: { description: 'Read progress of the last export started by this connection.', input: empty, reply: Export, readOnly: true },
-  cancel_export: { description: 'Cancel the last export started by this connection.', input: empty, reply: Export },
+  start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app. Waits for the answer, then returns ok as soon as the export has started, not when it is done: follow it with get_export. Fails with "unavailable" when the user declines and with "busy" while another export runs. The file and its path are not returned.', input: empty, reply: Ok },
+  get_export: { description: 'Read status and progress (0 to 1) of the last export started by this connection. done, failed and canceled are final. Fails with "unavailable" when this connection has not started one. The reason of a failed export is only shown in the app.', input: empty, reply: Export, readOnly: true },
+  cancel_export: { description: 'Cancel the last export started by this connection and return its status. Exports started by the user are not affected.', input: empty, reply: Export },
 } as const satisfies Record<string, Tool>;
 
 export type ToolName = keyof typeof tools;

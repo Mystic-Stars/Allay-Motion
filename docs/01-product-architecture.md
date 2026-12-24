@@ -30,14 +30,15 @@ Allay Motion（悦灵动画）是一个桌面应用，给 Minecraft 视频创作
 
 - 封面制作：视频封面（缩略图这类静态图）是一种单帧的动画合成，用动画编辑器编辑，导出 PNG（可透明）和 JPG（用户于 2026-12-19 经主控要求加入，`docs/cover-maker.md`、`docs/decisions.md`“封面制作”）。
 
+- 动画编辑器（“新建动画”）：通用关键帧时间轴、多图层合成，和模板工程同级（由用户要求加入，`docs/animation-editor.md`）。原来“v1 不做”里有“通用关键帧时间轴”和“多图层合成”。
+
 - 动画编辑器的三维场景：方块、物品、角色和结构共用一个有灯光和影子的三维空间（用户于 2026-12-22 经主控要求加入，`docs/animation-editor.md` 第 12 节、`docs/decisions.md`“动画编辑器的三维场景”）。
 
 **v1 不做**
 
 | 不做 | 原因 |
 |---|---|
-| 通用关键帧时间轴、可视化模板编辑器 | 工作量相当于再做一个产品。v1 的“自定义”由预设、派生模板、脚本模板承担。结构编辑器和搭建动画（只有镜头路径点，不是通用时间轴）由用户 2026-11-30 要求加入，见 `docs/structures.md` 13 |
-| 多图层合成 | 同上。一个工程只有一个模板 |
+| 可视化模板编辑器 | 工作量相当于再做一个产品。模板的“自定义”由预设、派生模板、脚本模板承担 |
 | 导入用户的视频并对画面本身做变形 | 需要视频解码和合成。v1 只输出盖在上面的叠加层 |
 | 账号、云同步、在线模板市场、遥测 | v1 不联网（例外只有用户触发的原版素材下载、自动更新和用户点击后下载 Blockbench 组件，`docs/decisions.md` M2a、“自动更新”、“由用户下载、内嵌的 Blockbench”）。可选的 MCP 本地连接只监听 `127.0.0.1`，由用户启动并逐次授权，不算联网（`docs/decisions.md`“2026-12-22 MCP 能读写整个动画、能看画面”）。原来这一行还写着“自动更新” |
 | Linux 安装包 | 代码保持可移植，但 v1 只在 Windows 和 macOS 上构建。macOS 的 dmg、zip 由仓库所有者于 2026-11-14 要求加入（`docs/decisions.md`“macOS 构建”），原来这一行写的是“macOS、Linux 安装包” |
@@ -274,7 +275,7 @@ logs/
 | `pnpm dist` | 按当前机器打包并跑打包后的检查：Windows 上生成 x64 安装包，macOS 上生成本机架构的 dmg 和 zip |
 
 - TypeScript 严格模式，不用 `any`；跨进程和跨线程的边界都有 schema。
-- CI（`.github/workflows/ci.yml`，Windows）跑 `pnpm check`，内置模板的引擎测试默认跑抽样验收、分成 2 份：第 1 份随 `pnpm check` 跑，第 2 份另由“模板引擎测试”作业并行跑；全量压力测试不在 CI 里。`pnpm dist` 在发版工作流（`release.yml`）里跑，Windows 和 macOS 各自打包。CI 上的 WebGL 是软件渲染，基准图比较按 `04-templates.md` 4.11 放宽。
+- CI（`.github/workflows/ci.yml`，Windows）只跑 `pnpm check:ci`；要渲染画面的 `pnpm check:gpu` 在有显卡的开发机上跑（`docs/decisions.md` 2026-12-19）。内置模板的引擎测试默认是抽样验收，全量压力测试按需手动跑。`pnpm dist` 在发版工作流（`release.yml`）里跑，Windows 和 macOS 各自打包。
 - 找不到 WebGL2 时，应用显示一个说明页（显卡或驱动不支持）并附诊断信息，不白屏。
 
 ## 1.11 验收测试
