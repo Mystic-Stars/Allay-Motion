@@ -47,6 +47,7 @@ export function creatureEntry({ id, name, nameZh }: ReturnType<typeof creatureNa
     ...(joints.length > 0 && { joints }),
     ...(gear.length > 0 && { gear }),
     ...(isHumanoid(id) && { humanoid: true }),
+    ...(ROLES[id].reach && { ik: true }),
   };
 }
 

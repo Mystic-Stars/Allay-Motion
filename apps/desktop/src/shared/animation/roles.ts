@@ -28,12 +28,23 @@ export const HANDS = ['mainHand', 'offHand'] as const;
 export const GRIP_PARTS = ['X', 'Y', 'Z', 'RotX', 'RotY', 'RotZ', 'Scale'] as const;
 /** 手里东西的微调：两只手各七条，绕握着的地方，在游戏的放法之后加 */
 export const GRIPS = HANDS.flatMap((hand) => GRIP_PARTS.map((part) => `${hand}${part}` as const));
+/** 能指定目标的手脚 → 它属于哪个关节 */
+export const LIMBS = { rightHand: 'rightArm', leftHand: 'leftArm', rightFoot: 'rightLeg', leftFoot: 'leftLeg' } as const;
+export type Limb = keyof typeof LIMBS;
+export const LIMB_NAMES = Object.keys(LIMBS) as [Limb, ...Limb[]];
+/** 每只手脚五条：够到目标的强度（0–1）、目标点、肘或膝绕连线转多少度 */
+export const IK_PARTS = ['Ik', 'GoalX', 'GoalY', 'GoalZ', 'Pole'] as const;
+export const IK_PROPS = LIMB_NAMES.flatMap((limb) => IK_PARTS.map((part) => `${limb}${part}` as const));
+export const isIk = (p: string): p is typeof IK_PROPS[number] => IK_PROPS.some((k) => k === p);
 export const ROLE_DEFAULTS = {
+  ...Object.fromEntries(IK_PROPS.map((key) => [key, key.endsWith('Ik') ? 1 : 0])) as Record<typeof IK_PROPS[number], number>,
   ...Object.fromEntries([...ROTATIONS, ...BENDS].map((key) => [key, 0])) as Record<typeof ROTATIONS[number] | typeof BENDS[number], number>,
   ...Object.fromEntries(GRIPS.map((key) => [key, key.endsWith('Scale') ? 1 : 0])) as Record<typeof GRIPS[number], number>,
   stride: 1,
 };
-export const ROLE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
+/** 姿势：动作片段存、放的是这些 */
+export const POSE_PROPS = [...ROTATIONS, ...BENDS, ...GRIPS, 'stride'] as const;
+export const ROLE_PROPS = [...POSE_PROPS, ...IK_PROPS] as const;
 export const isRotation = (p: string): p is typeof ROTATIONS[number] => ROTATIONS.some((r) => r === p);
 export const isGrip = (p: string): p is typeof GRIPS[number] => GRIPS.some((g) => g === p);
 export const isRoleProp = (p: string): p is typeof ROLE_PROPS[number] => Object.hasOwn(ROLE_DEFAULTS, p);
@@ -56,6 +67,7 @@ export interface CreatureFields {
   controls?: Partial<Record<Flag, boolean> & Record<Pick | 'pose', number>>;
   items?: { mainHand?: unknown; offHand?: unknown };
   armor?: { head?: unknown };
+  ik?: unknown;
 }
 
 /** 这个控制量能不能写、写这个值对不对。幼年的只有姿势和攻击姿势 */
@@ -85,7 +97,7 @@ export const actionsOf = (layer: { type: 'player' } | { type: 'entity'; entity: 
 
 /**
  * 换成另一种生物（或改年龄）后，去掉新种类不支持的字段，其余保留：
- * 都有手的保留手里的东西，都能穿盔甲的保留盔甲；换到用嘴叼的只留主手物品；变种、开关只在新种类也有时保留；
+ * 都有手的保留手里的东西，都能穿盔甲的保留盔甲；都能指定手脚目标的保留目标；换到用嘴叼的只留主手物品；变种、开关只在新种类也有时保留；
  * 姿势和几选一的编号在每种生物里意思不同，换种类就去掉；羊毛颜色只给羊；不会走的把行走、奔跑换成待机。
  * 命令层（animUpdateLayer）在改 entity 或 baby 时调用，检查器也只传 { entity }。纯函数，不改入参。
  */
@@ -106,6 +118,7 @@ export function retargetCreature<T extends CreatureFields>(layer: T, entity: Cre
     if (rig.mouth && next.items.mainHand !== undefined) next.items = { mainHand: next.items.mainHand };
     else drop('items');
   }
+  if (!rig.reach) drop('ik');
   if (next.armor && !allowsArmor(entity, next.armor)) {
     const { head, ...rest } = next.armor;
     const kept = { ...(rig.armor && rest), ...(head !== undefined && allowsArmor(entity, { head }) && { head }) };
@@ -136,7 +149,7 @@ export function fitCreaturePatch(before: CreatureFields, next: Record<string, un
   if (!CREATURES.some((c) => c === next.entity)) return;
   const from = { ...next, entity: before.entity } as unknown as CreatureFields;
   const fitted = retargetCreature(from, next.entity as Creature) as unknown as Record<string, unknown>;
-  for (const k of ['variant', 'color', 'action', 'controls', 'items', 'armor']) {
+  for (const k of ['variant', 'color', 'action', 'controls', 'items', 'armor', 'ik']) {
     if (k in fields) continue;
     if (fitted[k] === undefined) delete next[k];
     else next[k] = fitted[k];
