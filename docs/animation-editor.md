@@ -682,6 +682,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-3D-3 | Worker 里的场景、灯的位置和方向、隐藏和独显、缺结构的警告、方块状态的 ID | 同上 |
 | T-ANIM-3D-4 | 场景里点选最近的；新图层放进哪个场景；命令和撤销 | 同上 |
 | T-ANIM-3D-5 | 场景里按深度遮挡，交换图层顺序逐字节不变；场景外只看图层顺序，不比远近 | `tests/engine/anim-scene3d.spec.ts` |
+| T-ANIM-105 | 场景外的文字、物品不会因为远近或镜头被下面的图层盖住 | 同上 |
 | T-ANIM-3D-6 | 结构、方块、物品、玩家、灯、运镜：乱序逐字节一致，预览与导出一致 | 同上 |
 | T-ANIM-3D-7 | 场景外的方块、物品、玩家、结构逐字节不变 | 同上 |
 | T-ANIM-3D-8 | 方块状态选中对应的模型 | 同上 |

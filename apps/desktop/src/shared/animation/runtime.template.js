@@ -146,13 +146,6 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     return pivot;
   }
 
-  /** 手里的东西带上图层自己的纹理 */
-  function heldItems(def) {
-    if (!def.items || !def.textures) return def.items;
-    const dress = (item) => (item ? { ...(typeof item === 'string' ? { id: item } : item), textures: def.textures } : undefined);
-    return { mainHand: dress(def.items.mainHand), offHand: dress(def.items.offHand) };
-  }
-
   /** 把对象里的材质换成自己的副本并打开透明，按图层单独改不透明度（不碰引擎缓存里的共享材质） */
   function ownMaterials(object) {
     const mats = [];
@@ -463,6 +456,17 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     }
     material.needsUpdate = true;
   }
+  /**
+   * 场景外谁盖住谁只看图层顺序。Three.js 不看父级的 renderOrder（Group 除外），顺序相同时按远近排，所以写到每个网格上；
+   * 网格原来的先后（填充、描边）留在小数里。平面图层不写深度，也不和方块、物品比深度；方块和物品之间照旧比
+   */
+  function orderLayer(holder, index, flat) {
+    holder.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.renderOrder < index) o.renderOrder = index + o.renderOrder / 1000;
+      if (flat) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.depthTest = false;
+    });
+  }
   function blendObject(object, mode) {
     if (!mode || mode === 'normal') return;
     object.traverse((o) => {
@@ -740,7 +744,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
   }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, surface, stage, tracks) {
-    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage }) : null;
+    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures }) : null;
     if (!handle) {
       if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
@@ -750,7 +754,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
-    holder.add(mesh.object);
+    holder.add(paintable(def, mesh.object));
     (surface || stage).scene.add(holder);
     const present = presenter(def, surface, stage, tracks, holder);
     const apply = (visible, opacity, m, _draw, t) => {
@@ -834,7 +838,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
       }
     }
-    const opts = { armor: def.armor, items: heldItems(def), ...(bendTracks.length > 0 ? { bend: true } : {}) };
+    const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(bendTracks.length > 0 ? { bend: true } : {}) };
     const handle = player ? await ctx.resources.player(def.skin, opts)
       : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
@@ -931,6 +935,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         const holder = new THREE.Object3D();
         holder.renderOrder = index;
         holder.add(inst.object);
+        if (!stage) orderLayer(holder, index, false);
         holder.userData.layer = def.id;
         destination.add(holder);
         // 这一组里有没有可见的份：没有时整组不画（commit 时写到 object.visible）
@@ -1021,6 +1026,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
         setDraw = shape.draw;
       }
       applyMask(holder, maskBox ? { ...def, ...maskBox } : def);
+      if (!stage) orderLayer(holder, index, def.type !== 'item');
       holder.matrixAutoUpdate = false;
       destination.add(holder);
       draws.push({
@@ -1237,6 +1243,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const destination = sceneFor(def);
     if (surface) {
       surface.object.renderOrder = index;
+      surface.object.material.depthTest = false;
       if (!sources.has(def.id)) destination.add(surface.object);
       if (def.matte) surface.setMatte(surfaces.get(def.matte.source), def.matte.mode);
       if (def.blend) surface.setBlend(def.blend);

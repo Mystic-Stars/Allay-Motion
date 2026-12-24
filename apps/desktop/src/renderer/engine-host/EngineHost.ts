@@ -11,6 +11,7 @@ import {
   type PaintHits,
   type PaintPick,
   PaintSourceSchema,
+  type PaintAt,
   type PaintSource,
   shaderIssueSchema,
   shaderProgramSchema,
@@ -209,8 +210,8 @@ export class EngineHost {
   }
 
   /** 图层现在用的贴图（在画面上画贴图用，docs/model-editor.md 1） */
-  async paintSource(layer: string): Promise<PaintSource> {
-    return PaintSourceSchema.parse(await this.call('paintSource', this.limit('previewFrame'), () => this.api.paintSource(layer)));
+  async paintSource(layer: string, at?: PaintAt): Promise<PaintSource> {
+    return PaintSourceSchema.parse(await this.call('paintSource', this.limit('previewFrame'), () => this.api.paintSource(layer, at)));
   }
 
   /** 临时换上编辑中的贴图；null 换回原来的 */
