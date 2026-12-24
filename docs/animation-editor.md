@@ -431,6 +431,25 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 放在循环着的轨道上时，循环先摊成普通关键帧，片段以外的样子不变。弹性、弹跳的一段被切开时换成一串直线。
 - 文档：`clips: [{ id, name, length, tracks: { 属性: [{ t, v, ease? }] }, bones?: { 骨骼名: { 属性: [...] } } }]`。时刻从 0 起；`x`、`y`、`z` 以格为单位、相对开头。
 
+### 6.23 手脚够到目标
+
+选中玩家或人形生物，“动作与姿势”里选手臂或腿，打开“够到目标”。肘和膝自己弯，手掌（手臂末端的中心）或脚底落在目标上。
+
+| 项 | 说明 |
+|---|---|
+| 目标 | “固定的点”用目标 X、Y、Z，和角色自己的 X、Y、Z 在同一个坐标里；选一个图层时，目标 X、Y、Z 是离它原点的偏移，手脚跟着它走，它隐藏着也算。“新建空对象”在手脚现在的位置建一个来当目标。目标要和角色在同一个合成里，不能是调整层或骨骼 |
+| 强度 | 0 是手打的姿势，1 是够到目标，中间混合。能打关键帧 |
+| 弯曲朝向 | 肘或膝绕“肩到手、胯到脚”的连线转多少度 |
+| 按住、踩住 | 从播放头起固定在那时的位置，角色走开也不跟；“松开”从播放头起回到姿势 |
+| 踩实步伐 | 动作是走路或跑步、角色在移动时：按步态和位移算出每一步，着地时脚不滑，抬脚时划一道弧到下一步。改了位移、速度后再点一次 |
+
+- 打开时目标就在手脚现在的位置，画面不跳（按标准体型估，差一两个像素）。五条都是普通属性：能打关键帧、改曲线、连属性。
+- 够不着时手脚伸直指过去。脚够不着地时身体往下沉（`settle`），最多半格。
+- 求解是余弦定理直接算的两段，不看上一帧：任何顺序取画面都一样。它在步态、关节、手里拿东西的抬手之后算。
+- **骨骼图层**也有“够到目标”：这块骨骼的末端去够，它和上一层的骨骼一起弯。末端按形状自动取，JSON 的 `tip` 可以自己定。没有上一层骨骼时不起作用。伸直的骨骼看不出往哪边弯：名字含 leg、knee、foot 之类的往前，其余往后，用“弯曲朝向”改。
+- 四足动物没有这一项。动作片段不存、不改这些属性。
+- 文档：`ik: { rightHand?: { target? }, leftHand?, rightFoot?, leftFoot?, settle? }`，写了哪只就用它的 `rightHandIk`、`rightHandGoalX`、`rightHandGoalY`、`rightHandGoalZ`、`rightHandPole`。骨骼图层是 `ik: { target?, tip? }` 和 `ik`、`goalX`、`goalY`、`goalZ`、`pole`。
+
 ## 7. 命令
 
 全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。MCP 本地连接（`docs/code-editing-and-mcp-plan.md` 第 10 节）经 `local.animation` 提交整份文档或一批图层操作，规则复用同一批纯函数。
@@ -440,7 +459,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -546,6 +565,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 加图层菜单分组、方块状态提示、皮肤库改名和删除 | T-ANIM-97（端到端） | 是 | 没有 |
 | 关键帧在首尾键之外循环：重复、来回、累加，时间轴和曲线视图画出来 | T-ANIM-110（单元、端到端） | 是 | 没有 |
 | 动作片段：自带动作，存、放、速度、重复、镜像、过渡，模型骨骼按名字对应 | T-ANIM-111（单元、端到端）、T-DEV-4 | 是 | 没有 |
+| 手脚够到目标：落点、混合、弯曲朝向、按住、踩实步伐，角色和模型骨骼 | T-ANIM-112（单元、端到端）、T-DEV-4 | 是 | 模型骨骼只在单元测试里量过 |
 | 最小窗口两种语言下角色检查器不溢出、没有漏翻的文案键 | T-UI-4（动画编辑器的角色检查器，两种语言各一条） | 是 | 没有 |
 
 第四轮回归用例见 `tests/unit/T-ANIM-42.composition.test.ts`、`tests/unit/T-ANIM-40.commands.test.ts` 和 `tests/e2e/anim-composition.spec.ts`。T-ANIM-42 至 44、48、49 覆盖合成、剪辑、对齐、吸附、遮罩与撤销。T-ANIM-45 操作桌面应用并回读独立 Worker 渲染的 PNG，T-ANIM-46 验证时间轴、快捷键与曲线吸附，T-ANIM-50 验证画布调整、九宫格图片的遮罩拖动、撤销和点选。T-ANIM-51 检查轨道遮罩的引用、预算和点选，T-ANIM-52 回读整组合成与正反遮罩的透明度并操作舞台点选。T-ANIM-47 用固定版 FFmpeg 解码实际导出的 PNG，分别采样重叠区、单层区、两种遮罩外和仅有遮罩源的区域。T-ANIM-53 至 56 分别验证偏移、组内点选与落键、独立时长、冻结和倒放。用例覆盖撤销、保存重开、独立 Worker 乱序回读，时长用例另核对实际 PNG，重映射用例核对倒序逐帧哈希。
@@ -580,7 +600,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 - 整组合成（6.15）加上 `scene3d: true` 就是三维场景。对外仍是一个图层，局部时钟、`remap`、效果、混合方式和占一份离屏合成都不变。
 - 子孙里的方块、物品、玩家、生物、结构画进同一个场景，按深度互相遮挡，和图层顺序无关。角色和结构在场景里不再各占一份合成。
-- 场景里能放：方块、物品、玩家、生物、结构、灯光、空对象和普通的组。文字、形状、图片、调整层、整组合成，以及混合方式、轨道遮罩，由 schema 报错。
+- 场景里能放：方块、物品、文字、玩家、生物、结构、灯光、空对象和普通的组。形状、图片、调整层、整组合成，以及混合方式、轨道遮罩，由 schema 报错。
 - 不透明度在场景里用 4 × 4 有序抖动表现，影子也跟着变淡。
 - 镜头是整个动画的镜头（6.20）。场景没有自己的镜头。
 - 没有灯时保留烘在方块、物品、角色上的明暗；有任何一盏灯（包括暂时熄灭的）时明暗全由灯决定。
@@ -611,6 +631,15 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 预览里点光源、聚光灯、面光有一个十字标记可以拖，环境光和平行光从图层面板选。
 
 `emission`（0–64，缺省 0）是方块、物品、玩家、生物、结构在场景里的自发光属性，可做关键帧。结构图层只加在会发光的方块上，按游戏里的发光等级 ÷ 15 折算（荧石、灯笼、点着的熔炉……）。自发光只让自己变亮，不照亮旁边。
+
+### 12.3.1 场景里的文字
+
+文字图层放进场景就是立体字：文字的像素沿 Z 挤出厚度，受光、投影子、有自发光，和别的东西按深度前后遮挡。
+
+- `depth`：厚度，按字体像素算（0–64，不写是 1）。0 是没有厚度的一片，两面都看得见。场景外的文字忽略它。
+- 字体、颜色、描边、对齐、复制器和逐字动画照旧；描边跟着变厚。落影（`shadow`）在场景里不画，影子由灯投。
+- 边是硬的，没有半透明像素。
+- 场景的描边线稿（`look.lines`）画得到立体字和它的碎块。
 
 ### 12.4 方块状态
 
@@ -694,6 +723,8 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-3D-3 | Worker 里的场景、灯的位置和方向、隐藏和独显、缺结构的警告、方块状态的 ID | 同上 |
 | T-ANIM-3D-4 | 场景里点选最近的；新图层放进哪个场景；命令和撤销 | 同上 |
 | T-ANIM-3D-5 | 场景里按深度遮挡，交换图层顺序逐字节不变；场景外只看图层顺序，不比远近 | `tests/engine/anim-scene3d.spec.ts` |
+| T-ANIM-115 | 场景里的立体字：厚度、受光、投影子、和方块前后遮挡、逐字和描边，乱序和多个子帧逐字节一致 | 同上 |
+| T-ANIM-112 | 界面上把文字加进场景、改厚度、撤销 | 端到端 |
 | T-ANIM-105 | 场景外的文字、物品不会因为远近或镜头被下面的图层盖住 | 同上 |
 | T-ANIM-3D-6 | 结构、方块、物品、玩家、灯、运镜：乱序逐字节一致，预览与导出一致 | 同上 |
 | T-ANIM-3D-7 | 场景外的方块、物品、玩家、结构逐字节不变 | 同上 |
@@ -784,9 +815,9 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 ### 14.2 怎么做
 
 - 轨迹在碎开那一刻定好：抛物线、第几次落地、弹多高、停在哪里都是解析式，不逐帧模拟。所以倒着拖、跳着放、只画一帧都一样。
-- 停下时转到最近的一个摆正的朝向；薄片躺平。场景外的薄片（物品、文字）只在画面里转，立着停，否则会侧成一条线。
+- 停下时转到最近的一个摆正的朝向；薄片躺平。场景外的薄片（物品、文字）只在画面里转，立着停，否则会侧成一条线。场景里的文字碎的是立体字，碎块带着原来的厚度，受光、投影子。
 - 方块按立方体切，每块都是完整的小方块，里面的面用外面同一方向的贴图。物品、文字和不是立方体的方块按形状切开，切口处不补面。
-- 模型先摆成碎开那一刻的姿势（动作加骨骼图层），再沿每个盒子自己的三条边切，转过的盒子切出来也是方正的小块。盒子缺的面，里面几层照对面补上，最外面仍缺着。缩成 0 的骨骼上的盒子不出碎块。引擎把每个顶点属于第几个盒子放在几何的 `userData.part` 里。
+- 模型先摆成碎开那一刻的姿势（动作、骨骼图层、手脚目标，目标图层的位置也按那一刻算），再沿每个盒子自己的三条边切，转过的盒子切出来也是方正的小块。盒子缺的面，里面几层照对面补上，最外面仍缺着。缩成 0 的骨骼上的盒子不出碎块。引擎把每个顶点属于第几个盒子放在几何的 `userData.part` 里。
 - 碎块和碎开以前用同一份材质，所以光照、影子、混合方式、附魔光效都不变，碎开那一刻拼起来就是原来的样子。
 - 碎块之间不碰撞，也不会撞到别的图层，停下时可能叠在一起。
 
@@ -795,7 +826,9 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 编号 | 内容 | 测试 |
 |---|---|---|
 | T-ANIM-108 | 碎开那一刻拼起来是原样；倒放、跳放、单独一帧一样；停在地面上；消失；校验和时长伸缩 | `tests/unit/T-ANIM-108.shatter.test.ts` |
-| T-ANIM-108 | 四种图层在平面上、三种在场景里乱序逐字节一致，预览与导出一致，碎开以前和不碎时一样 | `tests/engine/anim-shatter.spec.ts` |
+| T-ANIM-116 | 场景描边画得到立体字：轮廓和折边 | `tests/engine/anim-scene3d.spec.ts` |
+| T-ANIM-114 | 场景里的立体字碎开：碎块有厚度、受光、投影子 | `tests/engine/anim-shatter.spec.ts` |
+| T-ANIM-108 | 四种图层在平面上、在场景里乱序逐字节一致，预览与导出一致，碎开以前和不碎时一样 | `tests/engine/anim-shatter.spec.ts` |
 | T-ANIM-108 | 水面里有碎块、烟和光束的倒影 | `tests/engine/anim-shatter.spec.ts` |
 | T-ANIM-108 | 模型：按盒子裂开、保留那一刻的姿势、之后不受骨骼影响、缺的面 | `tests/unit/T-ANIM-108.shatter.test.ts` |
 | T-ANIM-108 | 模型：碎开那一刻和没碎的一样（带影子和描边；高质量渲染里也是），乱序逐字节一致，水面里有倒影 | `tests/engine/anim-shatter.spec.ts` |

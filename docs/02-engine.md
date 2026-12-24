@@ -315,6 +315,8 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 
 `player()`、`entity()` 的选项 `bend: true` 给四肢加上肘和膝盖，每帧用 `pose.bends` 摆。只有人形的实体能用，别的记一条警告。实现在 `packages/engine/src/limb-bend.ts`：创建时把挂在手臂和腿上的长方体在正中间切开，摆姿势时在 CPU 上改顶点；切口上的点放在两截夹角的平分面上，离中线最远放大到 √2 倍，弯过 90° 时外角不再变尖。不写 `bend` 时几何不变。
 
+`pose.reach` 让手脚够到 `handle.object` 坐标系里的点，肘和膝自己弯；同样要 `bend: true`。两段直接用余弦定理解（`packages/engine/src/two-bone.ts`），在部件都摆好以后算，按 `weight` 和原来的姿势混合。`settle` 让够不着地的角色往下沉，最多 8 个模型像素。模型的 `ModelPlayback.reach` 对骨骼做同样的事：这块骨骼和上一层的骨骼一起转。
+
 `pose.grip` 在游戏的放法之后再挪、转、放大手里的东西，绕手臂末端。叼在嘴里、抱在爪子里的不认。
 
 ### 2.12.4 遮蔽、边缘亮边和高光

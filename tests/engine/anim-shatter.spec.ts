@@ -53,8 +53,7 @@ const all = (at: number | null, where: object) => {
   return [
     { id: 'cube', name: 'cube', type: 'block', block: 'test:brick', size: 260, ...where, ...broken, props: { x: -550, rotY: 30 } },
     { id: 'gem', name: 'gem', type: 'item', item: 'minecraft:diamond', size: 260, ...where, ...broken, props: { x: -150 } },
-    // 三维场景里不能放文字
-    ...('parent' in where ? [] : [{ id: 'word', name: 'word', type: 'text', text: 'AB', size: 24, ...broken, props: { x: 200 } }]),
+    { id: 'word', name: 'word', type: 'text', text: 'AB', size: 24, ...where, ...broken, props: { x: 200 } },
     { id: 'row', name: 'row', type: 'structure', structure: 'minecraft:test/row', size: 90, ...where, ...broken, props: { x: 600, rotY: 20 } },
   ];
 };
@@ -83,6 +82,39 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里', 
   });
 }
 
+test('T-ANIM-114 场景里的立体字碎开：碎块有厚度、受光、投影子', async () => {
+  test.skip(!rt.stable, rt.summary);
+  await call('setFakeVanillaFont', true);
+  try {
+    const grid = Array.from({ length: 160 * 90 }, (_, i): [number, number] => [(i % 160) * 4 + 2, Math.floor(i / 160) * 4 + 2]);
+    const wall = { id: 'wall', name: 'wall', type: 'block', block: 'test:brick', size: 1400, ...inScene, props: { z: -900 } };
+    const shot = async (layers: object[]) => {
+      const r = await call('compFrames', await call('animCode', [scene, ...layers], extra), '', OUT, N1, [15], grid);
+      expect(r.phase, r.message).toBe('ok');
+      expect(r.warnings).toEqual([]);
+      return r.frames[0]!.pixels;
+    };
+    // 不往外飞、不转、不掉：碎了还在原地，侧着看才分得出厚薄
+    const word = (depth: number, props: object = {}, shatter: object = {}) => ({ id: 'word', name: 'word', type: 'text', text: 'ABCD', size: 40, depth, ...inScene, shatter: { at: 0.1, speed: 0, lift: 0, gravity: 0, spin: 0, ...shatter }, props: { z: 200, ...props } });
+    const inked = (px: number[][]) => px.filter((p) => p[3]! > 128).length;
+    const [flat, thick] = [await shot([...lights, word(0, { rotY: 60 })]), await shot([...lights, word(6, { rotY: 60 })])];
+    expect(inked(flat)).toBeGreaterThan(100);
+    expect(inked(thick), '厚度').toBeGreaterThan(inked(flat) * 1.15);
+    // 炸开的样子：和没碎时不同，灯暗了跟着暗
+    const flying = (sun: number) => shot([{ id: 'sun', name: 'sun', type: 'light', kind: 'directional', ...inScene, props: { rotX: 90, intensity: sun } }, word(4, {}, { speed: 500, spin: 360 })]);
+    const [bright, dim] = [await flying(1), await flying(0.2)];
+    const total = (px: number[][]) => px.reduce((a, p) => a + (p[3]! > 128 ? p[1]! : 0), 0);
+    expect(inked(bright)).toBeGreaterThan(100);
+    expect(total(bright), '受光').toBeGreaterThan(total(dim) * 1.5);
+    // 影子落在后面的墙上，字没盖住的地方变暗
+    const alone = await shot([...lights, word(4, {}, { speed: 300 })]);
+    const [bare, shaded] = [await shot([...lights, wall]), await shot([...lights, wall, word(4, {}, { speed: 300 })])];
+    expect(bare.filter((p, i) => alone[i]![3] === 0 && p[1]! - shaded[i]![1]! > 8).length, '影子').toBeGreaterThan(20);
+  } finally {
+    await call('setFakeVanillaFont', false);
+  }
+});
+
 test('T-ANIM-108 反光面里有碎块和特效的倒影', async () => {
   test.skip(!rt.stable, rt.summary);
   const water = { ...scene, look: { sky: {}, reflect: { kind: 'water', height: -200, ripple: 0 } } };
@@ -101,15 +133,18 @@ test('T-ANIM-108 反光面里有碎块和特效的倒影', async () => {
   expect(await reflected({ id: 'bot', type: 'model', model: BOT, size: 140, shatter: { at: 0.2, gravity: 0, lift: 0 }, props: { y: -110 } }), '模型').toBeGreaterThan(20);
 });
 
-const bot = (shatter: object | null, where: object) => [
+/** 右手跟着一个会动的目标（goalSpeed 是一秒走多远），左手由骨骼图层直接转 */
+const bot = (shatter: object | null, where: object, goalSpeed = 1500) => [
+  { id: 'goal', name: 'goal', type: 'null', ...where, props: { x: 150, y: { keys: [{ t: 0, v: -200, ease: 'linear' }, { t: 1, v: goalSpeed - 200 }] }, z: 60 } },
   { id: 'bot', name: 'bot', type: 'model', model: BOT, size: 260, animation: 'walk', ...where, ...(shatter && { shatter }), props: { y: -220, rotY: 25 } },
-  { id: 'arm', name: 'arm', type: 'bone', bone: 'armR', parent: 'bot', props: { rotZ: { keys: [{ t: 0, v: 0 }, { t: 0.4, v: 160 }] } } },
+  { id: 'reach', name: 'reach', type: 'bone', bone: 'armR', parent: 'bot', ik: { target: 'goal' }, props: {} },
+  { id: 'arm', name: 'arm', type: 'bone', bone: 'armL', parent: 'bot', props: { rotZ: { keys: [{ t: 0, v: 0 }, { t: 0.4, v: 160 }] } } },
 ];
 const floor = { id: 'floor', name: 'floor', type: 'block', block: 'test:brick', size: 1600, ...inScene, props: { y: -1020 } };
 const drawn = { ...scene, look: { lines: {} } };
 
 for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带影子和描边', [drawn, ...lights, floor], inScene]] as const) {
-  test(`T-ANIM-108 模型在${where}碎裂：那一刻和没碎的一样（姿势、受光），乱序逐字节一致，预览与导出一致`, async () => {
+  test(`T-ANIM-108 模型在${where}碎裂：那一刻和没碎的一样（动作、骨骼、手脚目标、受光），乱序逐字节一致，预览与导出一致`, async () => {
     test.skip(!rt.stable, rt.summary);
     const code = await call('animCode', [...base, ...bot({ at: 0.2, ground: -220 }, parent)], extra);
     const r = await call('compFrames', code, '', OUT, N8, [3, 24, 12, 3, 12, 24], []);
@@ -118,6 +153,8 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带
     expect(new Set(h).size).toBe(3);
     expect([h[3], h[4], h[5]]).toEqual([h[0], h[2], h[1]]);
     for (const p of await call('compPreviewVsExport', code, '', OUT, [12])) expect(Math.max(p.alpha, p.premul)).toBeLessThanOrEqual(1);
+    const still = await call('compCompareCode', code, await call('animCode', [...base, ...bot(null, parent, 0)], extra), OUT, N1, [6]);
+    expect(still[0]!.differing, '目标不动时手在别的地方').toBeGreaterThan(400);
     const [before, moment, after] = await call('compCompareCode', code, await call('animCode', [...base, ...bot(null, parent)], extra), OUT, N1, [3, 6, 12]);
     expect(before!.differing, '碎开以前').toBe(0);
     expect(moment!.differing, '碎开那一刻').toBeLessThan(200);
@@ -125,17 +162,18 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带
   });
 }
 
-test('T-ANIM-108 高质量渲染里模型的碎块照常：碎开那一刻和没碎的一样，之后散开', async () => {
+test('T-ANIM-108 高质量渲染里模型的碎块照常：碎开那一刻和没碎的一样，散开以后和实时画的一致', async () => {
   test.setTimeout(120_000);
   test.skip(!rt.stable, rt.summary);
   const points = Array.from({ length: 80 }, (_, i): [number, number] => [265 + (i % 10) * 12, 95 + Math.floor(i / 10) * 18]);
   const traced = async (shatter: object | null, index: number) => {
     const [f] = await call('tracedFrames', await call('animCode', [scene, ...lights, floor, ...bot(shatter, inScene)], extra), '', OUT, [index], 16, points);
     expect(f!.reason, f!.message).toBeNull();
-    return f!.traced;
+    return f!;
   };
   const far = (a: number[][], b: number[][]) => a.filter((p, i) => Math.max(...p.map((v, k) => Math.abs(v - b[i]![k]!))) > 40).length;
   const [whole, moment, later] = [await traced(null, 6), await traced({ at: 0.2 }, 6), await traced({ at: 0.2 }, 15)];
-  expect(far(moment, whole)).toBeLessThan(5);
-  expect(far(later, whole)).toBeGreaterThan(20);
+  expect(far(moment.traced, whole.traced), '碎开那一刻').toBeLessThan(5);
+  expect(far(later.traced, later.realtime), '散开以后和实时画的一致').toBeLessThan(5);
+  expect(far(later.traced, whole.traced), '确实散开了').toBeGreaterThan(8);
 });

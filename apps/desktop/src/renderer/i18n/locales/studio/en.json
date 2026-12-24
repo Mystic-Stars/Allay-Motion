@@ -110,6 +110,42 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "limbs": {
+      "on": "Reach a goal",
+      "target": "Target",
+      "point": "Fixed point",
+      "create": "New null object",
+      "targetName": "{{name}} target",
+      "hold": "Hold",
+      "release": "Release",
+      "plant": "Plant",
+      "walk": "Plant steps",
+      "holdHint": "Keep it where it is from the playhead on, however the character moves",
+      "releaseHint": "Let go from the playhead on and return to the pose",
+      "walkHint": "Follow the steps of the whole walk so a foot never slides while it is down. Run it again after changing the movement or speed",
+      "names": {
+        "rightHand": "Right hand",
+        "leftHand": "Left hand",
+        "rightFoot": "Right foot",
+        "leftFoot": "Left foot"
+      },
+      "parts": {
+        "Ik": "strength",
+        "GoalX": "goal X",
+        "GoalY": "goal Y",
+        "GoalZ": "goal Z",
+        "Pole": "bend direction"
+      },
+      "errors": {
+        "layer": "This layer has no hands or feet to aim.",
+        "locked": "The layer is locked. Unlock it first.",
+        "target": "Pick another layer as the target.",
+        "linked": "The goal is linked to another layer. Remove the link first.",
+        "gait": "Set the action to walk or run with a speed above 0 first.",
+        "still": "The character does not move in this range. Keyframe its position first.",
+        "tooMany": "Too many keyframes or layers."
+      }
+    },
     "clips": {
       "title": "Motion clips",
       "clip": "Motion",
@@ -354,6 +390,8 @@
       "ground": "Put on ground"
     },
     "history": {
+      "limb": "Limb goal",
+      "plantFeet": "Plant steps",
       "placeClip": "Place motion clip",
       "saveClip": "Save motion clip",
       "removeClip": "Delete motion clip",
@@ -535,6 +573,7 @@
       "shadowRadiusShort": "S",
       "outline": "Outline",
       "outlineColor": "Outline color",
+      "textDepth": "Thickness",
       "outlineWidth": "Outline width",
       "sky": "Sky",
       "skyMix": "Sky mix",
@@ -662,6 +701,11 @@
       "emission": "Emission",
       "intensity": "Intensity",
       "colorMix": "Color mix",
+      "ik": "Goal strength",
+      "goalX": "Goal X",
+      "goalY": "Goal Y",
+      "goalZ": "Goal Z",
+      "pole": "Bend direction",
       "rightElbow": "Right elbow",
       "leftElbow": "Left elbow",
       "rightKnee": "Right knee",

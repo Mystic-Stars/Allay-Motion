@@ -755,6 +755,79 @@
           "optional": true,
           "signature": "grip?: HeldGrip;",
           "doc": "手里的东西在原来的放法上再挪、再转、再放大"
+        },
+        {
+          "name": "reach",
+          "kind": "property",
+          "optional": true,
+          "signature": "reach?: LimbGoals;",
+          "doc": "手和脚要够到的地方：在别的姿势都摆好以后，肘和膝自己弯过去；创建时要写 bend: true，否则不起作用"
+        }
+      ]
+    },
+    "LimbGoal": {
+      "doc": "手（手臂末端的中心）或脚（脚底的中心）要够到的一点",
+      "members": [
+        {
+          "name": "point",
+          "kind": "property",
+          "optional": false,
+          "signature": "point: readonly [number, number, number];",
+          "doc": "在 handle.object 所在的坐标系里；object 没动过时单位是格，和 object 的坐标一样"
+        },
+        {
+          "name": "weight",
+          "kind": "property",
+          "optional": true,
+          "signature": "weight?: number;",
+          "doc": "0 是原来的姿势，1 是够到目标（默认 1），中间混合"
+        },
+        {
+          "name": "pole",
+          "kind": "property",
+          "optional": true,
+          "signature": "pole?: number;",
+          "doc": "肘或膝绕“肩到手、胯到脚”的连线转多少度"
+        }
+      ]
+    },
+    "LimbGoals": {
+      "doc": "",
+      "members": [
+        {
+          "name": "rightHand",
+          "kind": "property",
+          "optional": true,
+          "signature": "rightHand?: LimbGoal;",
+          "doc": ""
+        },
+        {
+          "name": "leftHand",
+          "kind": "property",
+          "optional": true,
+          "signature": "leftHand?: LimbGoal;",
+          "doc": ""
+        },
+        {
+          "name": "rightFoot",
+          "kind": "property",
+          "optional": true,
+          "signature": "rightFoot?: LimbGoal;",
+          "doc": ""
+        },
+        {
+          "name": "leftFoot",
+          "kind": "property",
+          "optional": true,
+          "signature": "leftFoot?: LimbGoal;",
+          "doc": ""
+        },
+        {
+          "name": "settle",
+          "kind": "property",
+          "optional": true,
+          "signature": "settle?: boolean;",
+          "doc": "脚伸直了还够不到时，身体往下沉到够得着（最多半格）"
         }
       ]
     },
@@ -1122,6 +1195,13 @@
           "optional": true,
           "signature": "grip?: HeldGrip;",
           "doc": "手里的东西的微调，同 PlayerPose.grip（叼在嘴里、抱在爪子里的不认）"
+        },
+        {
+          "name": "reach",
+          "kind": "property",
+          "optional": true,
+          "signature": "reach?: LimbGoals;",
+          "doc": "手和脚要够到的地方，同 PlayerPose.reach"
         }
       ]
     },
@@ -1202,6 +1282,25 @@
           "optional": true,
           "signature": "bones?: Readonly<Record<string, ModelBonePose>>;",
           "doc": "按骨骼名加在动作（没有动作时是静止姿势）上的姿势；重名的骨骼一起动"
+        },
+        {
+          "name": "reach",
+          "kind": "property",
+          "optional": true,
+          "signature": "reach?: Readonly<Record<string, ModelBoneGoal>>;",
+          "doc": "骨骼名 → 它的末端要够到的地方：这块骨骼和上一层的骨骼一起转过去，在动作和 bones 都算好以后。骨骼没有上一层骨骼时不起作用"
+        }
+      ]
+    },
+    "ModelBoneGoal": {
+      "doc": "",
+      "members": [
+        {
+          "name": "tip",
+          "kind": "property",
+          "optional": true,
+          "signature": "tip?: readonly [number, number, number];",
+          "doc": "末端在哪里：从骨骼的轴心算起，模型像素，方向同 ModelBonePose。不写时是这块骨骼的形状离轴心最远那一面的中心"
         }
       ]
     },
@@ -1735,6 +1834,13 @@
           "optional": true,
           "signature": "crisp?: boolean;",
           "doc": "true 时每个输出像素只按它的中心取一次样（游戏的画法）：字边落在半个输出像素上时\n（奇数界面缩放下的 Unifont、半个字体像素的阴影和粗体、位置不在整像素上）是硬边，不被抗锯齿成半透明，\n笔画宽度会像游戏里一样 2、3 个像素不均匀。默认 false（边缘按覆盖面积抗锯齿）"
+        },
+        {
+          "name": "depth",
+          "kind": "property",
+          "optional": true,
+          "signature": "depth?: number;",
+          "doc": "立体字的厚度（字体像素，0–64；换算成设计单位再乘 size），以文字所在的平面为中心前后各一半。0 是没有厚度的一片，正反面都看得见。\n写了就是立体字：放进带灯光的合成（compositions.create({ lighting: true })）时受光、投影子，不透明度和自发光用 setSurface 设。\n描边跟着变厚；shadow 不画（影子由灯投），crisp 不起作用；有乱码字的分段会抛 TypeError。不写时是平面文字"
         }
       ]
     },

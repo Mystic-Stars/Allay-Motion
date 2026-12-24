@@ -5,6 +5,7 @@ import { clipRange, placeClip, saveClip, type ClipError } from './clips';
 import { keyIndexAt, removeKey, setKeyEase, setTrackLoop, setValueAt, type EaseEval } from './edit';
 import { fieldIssues, type FieldIssue } from './issues';
 import { duplicateLayers, moveLayer, removeLayer, uniqueLayerId } from './layers';
+import { hasLimbs, holdLimb, plantFeet, setBoneAim, setLimb, type LimbError } from './limbs';
 import type { LocalRefs } from './local-refs';
 import { isKeyed, LayerSchema, type AnimationDoc, type Layer } from './schema';
 
@@ -26,6 +27,16 @@ const CLIP_ERRORS: Record<ClipError, [path: string, message: string]> = {
   linked: ['id', 'every property this clip moves is linked to another layer'],
   tooMany: ['repeat', 'this would need more keyframes or clips than allowed'],
   empty: ['from', 'there are no keyframes to save in this range'],
+};
+
+const LIMB_ERRORS: Record<LimbError, [path: string, message: string]> = {
+  layer: ['id', 'only players and humanoid entities have hands and feet to aim; use a bone layer for a model'],
+  locked: ['id', 'the layer is locked'],
+  target: ['target', 'the target must be another existing layer'],
+  linked: ['id', 'the goal of this limb is linked to another layer; remove the link first'],
+  gait: ['id', 'planting feet needs action walk or run with a speed above 0'],
+  still: ['id', 'the character does not move in this range, so there are no steps to plant. Keyframe x, z or progress first'],
+  tooMany: ['id', 'this would need more keyframes or layers than allowed; use a shorter range'],
 };
 
 export type LayerEdit = { ok: true; doc: AnimationDoc; ids: string[] } | { ok: false; issues: FieldIssue[] };
@@ -95,6 +106,20 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         if ('error' in saved) return fail([CLIP_ERRORS[saved.error][0]], CLIP_ERRORS[saved.error][1]);
         ids.push(saved.id);
         next = saved.doc;
+        break;
+      }
+      case 'setIk':
+      case 'holdLimb':
+      case 'plantFeet': {
+        if (op.op === 'setIk' && layer.type !== 'bone' && !op.limb) return fail(['limb'], 'name the limb: rightHand, leftHand, rightFoot or leftFoot');
+        if (op.op !== 'setIk' && !hasLimbs(layer)) return fail(['id'], LIMB_ERRORS.layer[1]);
+        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease)
+          : op.op === 'holdLimb' ? holdLimb(doc, op.id, op.limb, op.at, op.to, opts.ease)
+            : layer.type === 'bone' ? setBoneAim(doc, op.id, op)
+              : setLimb(doc, op.id, op.limb!, op, op.at ?? 0, opts.ease);
+        if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], LIMB_ERRORS[set.error][1]);
+        ids.push(...set.added);
+        next = set.doc;
         break;
       }
       case 'setLoop': {
