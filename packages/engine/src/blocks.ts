@@ -133,6 +133,7 @@ export function makeMaterial(map: THREE.Texture, render: RenderType, overlay: bo
   m.transparent = instanced || render === 'translucent';
   // 光影按它区分“贴图本身半透明”和“只为逐实例淡出才走透明队列”
   m.userData.render = render;
+  if (overlay) m.userData.overlay = true;
   return registerLit(patchBlockShader(m, instanced));
 }
 

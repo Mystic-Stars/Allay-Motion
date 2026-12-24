@@ -113,6 +113,89 @@ test('T-ANIM-110 三个方向的复制器：上千份方块在场景里前后挡
   expect(deep!.differing).toBeGreaterThan(10_000);
 });
 
+test('T-ANIM-115 场景里的立体字：有厚度、受光、投影子、和方块前后遮挡；逐字和描边能用，乱序和多个子帧逐字节一致', async () => {
+  requireStableRenderTargets();
+  // 主要用位图字体（游戏字体的画法）；矢量字体另有一段
+  await call('setFakeVanillaFont', true);
+  try {
+    const word = (extra: Record<string, unknown> = {}, props: Record<string, unknown> = {}) => ({ id: 'word', name: 'word', type: 'text', text: 'ABCD', size: 40, color: '#FFFFFF', parent: 's', props: { z: 200, ...props }, ...extra });
+    const wall = { ...cube('wall', 'test:brick', { z: -700 }, { parent: 's' }), size: 1400 };
+    const side = { camera: { type: 'perspective', fov: 40, motion: { keys: [{ ...pose, t: 0, orbit: 35 }, { ...pose, t: 1, orbit: 50 }] } } };
+    const lit = (rotX: number, rotY = 0) => [{ id: 'sky', name: 'sky', type: 'light', kind: 'ambient', parent: 's', props: { intensity: 0.3 } }, { id: 'sun', name: 'sun', type: 'light', kind: 'directional', castShadow: true, parent: 's', props: { rotX, rotY } }];
+    const grid: [number, number][] = Array.from({ length: 160 * 90 }, (_, i) => [(i % 160) * 4 + 2, Math.floor(i / 160) * 4 + 2]);
+    const shot = async (layers: unknown[], extra: Record<string, unknown> = side) => {
+      const r = await call('compFrames', await call('animCode', layers, extra), '', OUT_S, N1, [0], grid);
+      expect(r.phase, r.message).toBe('ok');
+      expect(r.warnings.filter((w) => /shader|light/i.test(w))).toEqual([]);
+      return r.frames[0]!.pixels;
+    };
+    const inked = (px: number[][]) => px.filter((p) => p[3]! > 128).length;
+    // 斜着看：越厚盖住的越多，0 是一片，仍然看得见
+    const [flat, thick, thicker] = [await shot([scene, word({ depth: 0 }), ...lit(-90)]), await shot([scene, word({ depth: 2 }), ...lit(-90)]), await shot([scene, word({ depth: 5 }), ...lit(-90)])];
+    expect(inked(flat)).toBeGreaterThan(100);
+    expect(inked(thick)).toBeGreaterThan(inked(flat) * 1.1);
+    expect(inked(thicker)).toBeGreaterThan(inked(thick) * 1.1);
+
+    // 矢量字体（系统字体）走另一条画法，同样有厚度，正文还是正的
+    const vector = { text: 'HELLO', size: 24, font: { family: 'system:sans' } };
+    const [sheet, block] = [await shot([scene, word({ ...vector, depth: 0 }), ...lit(-90)]), await shot([scene, word({ ...vector, depth: 5 }), ...lit(-90)])];
+    expect(inked(sheet)).toBeGreaterThan(100);
+    expect(inked(block)).toBeGreaterThan(inked(sheet) * 1.1);
+
+    // 受光：光从前面照和从背后照，正面的亮度不同
+    const front = { camera: { type: 'perspective', fov: 40 } };
+    const bright = (px: number[][]) => Math.max(...px.filter((p) => p[3]! > 200).map((p) => p[1]!));
+    const [day, back] = [await shot([scene, word(), ...lit(-90)], front), await shot([scene, word(), ...lit(90)], front)];
+    expect(Math.abs(bright(day) - bright(back))).toBeGreaterThan(40);
+
+    // 投影子：墙上变暗的点，在字没有盖住的地方
+    const sun = lit(70);
+    const [bare, shaded, alone] = [await shot([scene, wall, ...sun], front), await shot([scene, wall, word({}, { y: 100 }), ...sun], front), await shot([scene, word({}, { y: 100 }), ...sun], front)];
+    const oblique = lit(45);
+    const [bare2, shaded2] = [await shot([scene, wall, ...oblique], front), await shot([scene, wall, word({}, { y: 100 }), ...oblique], front)];
+    const darker = (a: number[][], b: number[][]) => a.filter((p, i) => alone[i]![3] === 0 && p[1]! - b[i]![1]! > 8).length;
+    expect(Math.max(darker(bare, shaded), darker(bare2, shaded2))).toBeGreaterThan(20);
+
+    // 前后遮挡：近处的大方块挡住字，图层顺序无关
+    const cover = { ...cube('cover', 'test:brick', { z: 500 }, { parent: 's' }), size: 600 };
+    const [a, b] = await Promise.all([call('animCode', [scene, cover, word(), ...lit(-90)], front), call('animCode', [scene, word(), cover, ...lit(-90)], front)]);
+    for (const r of await call('compCompareCode', a, b, OUT_S, N8, [0, 15])) expect(r.differing).toBe(0);
+    expect(await shot([scene, cover, word(), ...lit(-90)], front)).toEqual(await shot([scene, cover, ...lit(-90)], front));
+
+    // 逐字、描边、半透明、自发光一起
+    const busy = word({ text: 'AB CD', font: { family: 'minecraft:default', italic: true }, chars: { stagger: 0.05, order: 'center' }, outline: '#202020', outlineWidth: 1, depth: 3 }, { rotY: { keys: [{ t: 0, v: 0 }, { t: 1, v: 180 }] }, opacity: { keys: [{ t: 0, v: 0.4 }, { t: 1, v: 1 }] }, emission: 0.2 });
+    const r = await call('compFrames', await call('animCode', [scene, wall, busy, ...lit(45)], side), '', OUT_S, N8, [3, 24, 12, 3, 12, 24], []);
+    expect(r.phase, r.message).toBe('ok');
+    const h = r.frames.map((x) => x.hash);
+    expect(new Set(h).size).toBe(3);
+    expect([h[3], h[4], h[5]]).toEqual([h[0], h[2], h[1]]);
+  } finally {
+    await call('setFakeVanillaFont', false);
+  }
+});
+
+test('T-ANIM-116 场景描边画得到立体字：正反面和侧壁之间有折边，外圈有轮廓', async () => {
+  requireStableRenderTargets();
+  await call('setFakeVanillaFont', true);
+  try {
+    const grid: [number, number][] = Array.from({ length: 320 * 180 }, (_, i) => [(i % 320) * 2 + 1, Math.floor(i / 320) * 2 + 1]);
+    const word = { id: 'word', name: 'word', type: 'text', text: 'ABCD', size: 40, color: '#FFFFFF', depth: 5, parent: 's', props: { z: 200, rotY: -35 } };
+    const sky = { id: 'sky', name: 'sky', type: 'light', kind: 'ambient', parent: 's', props: { intensity: 1 } };
+    // 全白、只有环境光：发红的点只能是线
+    const lined = async (lines: object | null) => {
+      const s = lines ? { ...scene, look: { lines: { color: '#FF0000', width: 6, ...lines } } } : scene;
+      const r = await call('compFrames', await call('animCode', [s, word, sky], { camera: { type: 'perspective', fov: 40 } }), '', OUT_S, N1, [0], grid);
+      expect(r.phase, r.message).toBe('ok');
+      return r.frames[0]!.pixels.filter((q) => q[3]! > 200 && q[0]! - q[1]! > 100).length;
+    };
+    expect(await lined(null)).toBe(0);
+    expect(await lined({ crease: false, material: false }), '轮廓').toBeGreaterThan(200);
+    expect(await lined({ silhouette: false, material: false }), '折边').toBeGreaterThan(100);
+  } finally {
+    await call('setFakeVanillaFont', false);
+  }
+});
+
 test('T-ANIM-105 场景外谁盖住谁只看图层顺序：文字、物品不会因为远近或镜头被下面的图层盖住', async () => {
   requireStableRenderTargets();
   const rect = { id: 'rect', name: 'rect', type: 'rect', width: 1800, height: 1000, color: '#204080', props: { z: 40 } };

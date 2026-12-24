@@ -216,6 +216,7 @@ export interface TextOptions {
   bold?: boolean; italic?: boolean; underline?: boolean; strikethrough?: boolean; outline?: string | null;
   outlineDirections?: 4 | 8;                   // 描边方向：8（默认）周围一圈，发光墨囊告示牌；4 上下左右，外角缺一个像素，经验等级数字。别的值抛 RangeError
   crisp?: boolean;                             // true：每个输出像素按中心取一次样（游戏的画法），字边落在半个输出像素上时是硬边、不抗锯齿成半透明（奇数界面缩放下的 Unifont 等）。默认 false
+  depth?: number;                              // 立体字的厚度（字体像素，0–64，0 是一片）：写了就受光、投影子；不画落影，不能有乱码字。不写是平面文字
 }
 // 一段：没写的字段取整段的（TextOptions 和 font 对象里的样式）。阴影、描边只能整段设，阴影颜色按各段自己的颜色 × 1/4。
 // obfuscated 是乱码字（§k）：每个游戏刻（floor(t × 20)）把每个字换成同前进宽度的字形（在可见 ASCII 里按模板种子挑），t 的纯函数，

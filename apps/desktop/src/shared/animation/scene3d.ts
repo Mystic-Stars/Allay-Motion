@@ -184,6 +184,17 @@ export function focusTargets(doc: AnimationDoc, scene: string): Layer[] {
   return doc.layers.filter((l) => l.type !== 'light' && sceneOf(doc, l.id) === scene);
 }
 
+/** 特效能跟着（光束能指向）的图层：同一合成里除了调整层、骨骼和它自己以外的 */
+export function fxTargets(doc: Pick<AnimationDoc, 'layers'>, id: string): Layer[] {
+  const byId = new Map(doc.layers.map((l) => [l.id, l]));
+  const boxOf = (l: Layer | undefined) => {
+    for (let p = byId.get(l?.parent ?? ''), i = 0; p && i <= doc.layers.length; p = byId.get(p.parent ?? ''), i++) if (p.type === 'group' && p.composite) return p.id;
+    return null;
+  };
+  const box = boxOf(byId.get(id));
+  return doc.layers.filter((l) => l.id !== id && l.type !== 'adjust' && l.type !== 'bone' && boxOf(l) === box);
+}
+
 /** 画面处理里现在起作用的属性：只列开着的部分的 */
 export function lookProps(look: SceneLook | undefined): AnimProp[] {
   if (!look) return [];
@@ -199,6 +210,7 @@ export function lookProps(look: SceneLook | undefined): AnimProp[] {
     ...(look.edge ? (['edge'] as const) : []),
     ...(look.shine ? (['shine'] as const) : []),
     ...(look.reflect ? (['reflect'] as const) : []),
+    ...(look.lines ? (['lines'] as const) : []),
     'exposure', 'warmth', 'vignette',
   ];
 }
