@@ -143,7 +143,6 @@ test('T-ANIM-161 换角度看：只换预览，右面看时左右拖是远近；
   const p = await props(page, 'cube');
   expect(Number(p.z)).toBeLessThan(-10);
   expect(p.x ?? 0).toBe(0);
-  if (process.env.TMP_P) await page.screenshot({ path: join(process.env.TMP_P, 'shots/side.png') });
   await page.keyboard.press('0');
   await expect(page.getByTestId('stage-view-note')).toHaveCount(0);
   await undone(page);
