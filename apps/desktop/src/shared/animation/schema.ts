@@ -213,11 +213,15 @@ export const LAYER_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const ARRANGEMENT_NAMES = ['random', 'columns', 'rows', 'diagonal', 'checker', 'rings'] as const;
 export const REPEAT_MODES = ['grid', 'linear', 'radial'] as const;
 export const REPEAT_ORDERS = ['index', 'reverse', 'center', 'random'] as const;
-export const MAX_COPIES = 256;
+/** 方块的各份共用一组实例；其他图层每一份各画一次，上限低得多（docs/decisions.md“复制器的第三个方向和份数”） */
+export const MAX_COPIES = 4096;
+export const MAX_DRAWN_COPIES = 256;
+export const MAX_GRID_SIDE = 256;
+export const copyCount = (r: { mode: string; count: number; cols: number; rows: number; layers: number }): number => (r.mode === 'grid' ? r.cols * r.rows * r.layers : r.count);
 
 /**
  * 复制器：把这个图层复制成一组（网格、一条线、一圈），每一份按序号错开 stagger 秒播放这个图层自己的动画。
- * 随机（抖动、random 顺序、random 方块排列）都来自 ctx.random('repeat:<图层 id>:<seed>')，画面只取决于 t（硬性规则 2）。
+ * 随机（抖动、random 顺序、random 方块排列）都来自 ctx.random('repeat:<图层 id 或 randomGroup>:<seed>')，画面只取决于 t（硬性规则 2）。
  * blocks + arrangement 只对方块图层有效：每一份放方块列表里的哪一种，规则同模板的“方块排列”。
  */
 export const RepeatSchema = z
@@ -225,11 +229,12 @@ export const RepeatSchema = z
     mode: z.enum(REPEAT_MODES),
     /** 一条线、一圈的份数 */
     count: z.int().min(1).max(MAX_COPIES).default(8),
-    /** 网格的列数、行数 */
-    cols: z.int().min(1).max(64).default(4),
-    rows: z.int().min(1).max(64).default(3),
+    /** 网格的列数（x）、行数（y，第一行在最上面）、层数（z，第一层离镜头最远） */
+    cols: z.int().min(1).max(MAX_GRID_SIDE).default(4),
+    rows: z.int().min(1).max(MAX_GRID_SIDE).default(3),
+    layers: z.int().min(1).max(MAX_GRID_SIDE).default(1),
     /** 网格的格距；一条线时是每一份相对上一份的位移（设计单位） */
-    spacing: z.strictObject({ x: finite.min(-4000).max(4000), y: finite.min(-4000).max(4000) }).default({ x: 200, y: 200 }),
+    spacing: z.strictObject({ x: finite.min(-4000).max(4000), y: finite.min(-4000).max(4000), z: finite.min(-4000).max(4000).default(0) }).default({ x: 200, y: 200, z: 0 }),
     /** 一圈的半径、展开的角度（度，360 是整圈）、每一份是否朝外转 */
     radius: finite.min(0).max(4000).default(300),
     arc: finite.min(1).max(360).default(360),
@@ -238,12 +243,14 @@ export const RepeatSchema = z
     stagger: finite.min(0).max(5).default(0),
     order: z.enum(REPEAT_ORDERS).default('index'),
     seed: z.int().min(0).max(2 ** 31 - 1).default(1),
-    /** 每一份的随机偏移的幅度：位置（设计单位）、旋转（度）、缩放（比例，0.2 是 ±20%） */
-    jitter: z.strictObject({ x: finite.min(0).max(4000), y: finite.min(0).max(4000), rot: finite.min(0).max(180), scale: finite.min(0).max(1) }).optional(),
+    /** 名字相同的几个图层共用同一份随机，第几份就和别的图层的第几份一样；种子用其中排在最前的图层的 */
+    randomGroup: z.string().regex(LAYER_ID_RE).optional(),
+    /** 每一份的随机偏移的幅度：位置（设计单位）、旋转（度，rot 绕 Z、rotY 绕 Y）、缩放（比例，0.2 是 ±20%） */
+    jitter: z.strictObject({ x: finite.min(0).max(4000), y: finite.min(0).max(4000), rot: finite.min(0).max(180), scale: finite.min(0).max(1), z: finite.min(0).max(4000).default(0), rotY: finite.min(0).max(180).default(0) }).optional(),
     blocks: z.array(z.strictObject({ id: resourceId, weight: finite.min(0).max(1000) })).min(1).max(16).optional(),
     arrangement: z.enum(ARRANGEMENT_NAMES).optional(),
   })
-  .refine((r) => r.mode !== 'grid' || r.cols * r.rows <= MAX_COPIES, { message: `a grid may have at most ${MAX_COPIES} copies`, path: ['cols'] });
+  .refine((r) => r.mode !== 'grid' || copyCount(r) <= MAX_COPIES, { message: `a grid may have at most ${MAX_COPIES} copies`, path: ['cols'] });
 export type Repeat = z.infer<typeof RepeatSchema>;
 
 /** 图层属性链接只描述数值运算。原轨道留在 props 中，断开链接后恢复。 */
@@ -751,6 +758,7 @@ export const AnimationDocShape = z
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
       if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if (l.repeat && l.type !== 'block' && copyCount(l.repeat) > MAX_DRAWN_COPIES) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: `only block layers may have more than ${MAX_DRAWN_COPIES} copies` });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
       if (l.type === 'bone') {
         if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });

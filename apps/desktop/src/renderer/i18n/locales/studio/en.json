@@ -834,6 +834,10 @@
       "scale": "Scale",
       "blocks": "Block list",
       "arrangement": "Arrangement",
+      "layers": "Layers",
+      "randomWith": "Scatter with",
+      "alone": "On its own",
+      "rotY": "Turn",
       "arrangements": {
         "random": "Random",
         "columns": "Columns",
@@ -842,7 +846,7 @@
         "checker": "Checker",
         "rings": "Rings"
       },
-      "hint": "Each copy plays this layer’s own animation, starting later by its place in the order. Random offsets, random order and random arrangement all come from the seed, so the same seed gives the same result."
+      "hint": "Each copy plays this layer’s own animation, starting later by its place in the order. Random offsets, random order and random arrangement all come from the seed, so the same seed gives the same result. Layers that scatter together move copy by copy, like a trunk and the snow on it."
     },
     "path": {
       "title": "Path",
