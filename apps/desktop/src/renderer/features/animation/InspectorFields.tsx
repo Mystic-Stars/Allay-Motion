@@ -1,4 +1,5 @@
-import { isGrip, isHumanoid, isIk, isRoleProp, isRotation, LIMB_NAMES } from '../../../shared/animation/roles';
+import { isGrip, isIk, isRoleProp, isRotation, jointsOf, LIMB_NAMES, rigOf } from '../../../shared/animation/roles';
+import type { Joint } from '../../../shared/animation/creatures';
 import { ParamGroup } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
 import { ANIM_PROPS, BONE_IK_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, placedLight, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
@@ -7,7 +8,7 @@ import { lookProps } from '../../../shared/animation/scene3d';
 
 // 同一条旋转轨随模型切换名称，轨道 ID 和已有关键帧保持不变。
 export function jointName(layer: Layer, joint: string): string {
-  if (layer.type === 'entity' && !isHumanoid(layer.entity)) return joint.replace('Arm', 'Front').replace('Leg', 'Hind');
+  if (layer.type === 'entity' && /front|hind/.test(rigOf(layer).parts[joint as Joint] ?? '')) return joint.replace('Arm', 'Front').replace('Leg', 'Hind');
   return joint;
 }
 
@@ -78,8 +79,10 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const light = new Set<AnimProp>([...LIGHT_PROPS, ...LOOK_PROPS]);
   const glows = inScene && layer.type !== 'group' && layer.type !== 'null' && SCENE_LAYER_TYPES.includes(layer.type);
   const look = layer.type === 'group' && layer.scene3d ? lookProps(layer.look) : [];
-  // 手脚目标的五条只在开了那只手脚时列出
-  const aims = layer.type === 'player' || layer.type === 'entity' ? LIMB_NAMES.filter((l) => layer.ik?.[l]) : [];
-  const base = ANIM_PROPS.filter((p) => !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  // 手脚目标的五条只在开了那只手脚时列出；角色没有的部件不列
+  const role = layer.type === 'player' || layer.type === 'entity' ? layer : null;
+  const aims = role ? LIMB_NAMES.filter((l) => role.ik?.[l]) : [];
+  const joints = role ? jointsOf(role) : [];
+  const base = ANIM_PROPS.filter((p) => !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isRoleProp(p) || (isRotation(p) ? joints.some((j) => j === p.slice(0, -1)) : role !== null)) && (p !== 'scaleZ' || SCENE_LAYER_TYPES.includes(layer.type)) && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
   return look.length > 0 ? [...base, ...look] : base;
 }

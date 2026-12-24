@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { ImportSkinResult, UserSkinInfo } from '../../../shared/skins';
 import { decodeImage } from '../../engine-host/resource-client';
 import { currentStamp } from '../../stores/resourceStore';
+import { keepSkins } from './clientSkins';
 
 export const useSkinLibrary = create<{ list: UserSkinInfo[]; loaded: boolean }>(() => ({ list: [], loaded: false }));
 
@@ -55,6 +56,7 @@ export async function saveSkin(name: string, png: Uint8Array): Promise<{ id: str
 
 /** 改名；false 是没改成（已经不在库里、写不进磁盘） */
 export async function renameSkin(id: string, name: string): Promise<boolean> {
+  keepSkins([id]);
   const done = (await window.allay.skins?.rename(id, name).catch(() => null)) ?? null;
   await refreshSkins();
   return done !== null;

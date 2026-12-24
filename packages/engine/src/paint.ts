@@ -266,6 +266,8 @@ export class PaintSession {
     for (const holder of this.holders(scenes, live.layers[0]!)) {
       const batches: THREE.InstancedMesh[] = [];
       holder.traverse((o) => o instanceof THREE.InstancedMesh && batches.push(o as THREE.InstancedMesh));
+      // 复制出来的其余各份不转，转的是第一份（object-copies.ts）
+      if (holder.userData.copies === true) continue;
       if (batches.length === 0) {
         holder.rotation.set(pitch, yaw, 0, 'XYZ');
         this.turned.add(holder);

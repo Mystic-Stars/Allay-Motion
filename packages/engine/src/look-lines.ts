@@ -28,12 +28,13 @@ export function groupLines(key: object, material: Material): void {
 }
 
 let numbers = new Map<object, number>();
-const keyOf = (m: Material): object => groups.get(m) ?? (m as Material & { map?: Texture | null }).map ?? m;
+/** 描边按它分材质 */
+export const lineKeyOf = (m: Material): object => groups.get(m) ?? (m as Material & { map?: Texture | null }).map ?? m;
 /** 按给的顺序编号；同一组、同一张贴图的是同一个 */
 export function numberLines(materials: Iterable<Material>): void {
   numbers = new Map();
   for (const m of materials) {
-    const key = keyOf(m);
+    const key = lineKeyOf(m);
     if (!numbers.has(key)) numbers.set(key, 2048 + 2 * (numbers.size % COUNTED));
   }
 }
@@ -41,7 +42,7 @@ export function numberLines(materials: Iterable<Material>): void {
 /** 光晕、草方块侧面的叠加层不参与描边（0）；镂空的方块贴图是负的 */
 export const drawsLines = (m: Material): boolean => m.blending !== AdditiveBlending && m.userData.overlay !== true;
 export function lineIdFor(m: Material): number {
-  return drawsLines(m) ? (numbers.get(keyOf(m)) ?? 0) * (m.userData.render === 'cutout' ? -1 : 1) : 0;
+  return drawsLines(m) ? (numbers.get(lineKeyOf(m)) ?? 0) * (m.userData.render === 'cutout' ? -1 : 1) : 0;
 }
 
 /**

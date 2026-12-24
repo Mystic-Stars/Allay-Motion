@@ -774,13 +774,73 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       stage.setSurface(object, state);
     };
   }
+  /**
+   * 复制结构、模型：第一份就是 holder 里原来那个物体（选框、画贴图、摆骨骼都认它），其余由 make 建的一组实例画。
+   * pose(i) 把物体摆成第 i 份的姿势，不动的不给。场景外整幅按最不透明的那份合成，其余各份按和它的比例抖动。
+   */
+  function repeated(def, count, surface, stage, tracks, holder, make, pose) {
+    let copies;
+    try {
+      copies = make(count);
+    } catch (error) {
+      throw new Error(`layer ${def.id}: ${error.message}`, { cause: error });
+    }
+    // 原来那份不在 copies 里；场景外它要变淡时也由 copies 画，所以每一份都留了位置
+    copies.object.userData.layer = def.id;
+    (surface || stage).scene.add(copies.object);
+    const drawn = Array.from({ length: count }, () => ({ visible: false, opacity: 0, matrix: new THREE.Matrix4(), t: 0 }));
+    const own = { opacity: 1, emission: 0 };
+    const rest = { opacity: 1, emission: 0 };
+    const draws = drawn.map((c) => ({
+      apply: (visible, opacity, m, _draw, t) => {
+        c.visible = visible;
+        c.opacity = opacity;
+        c.matrix.copy(m);
+        c.t = t;
+      },
+    }));
+    const first = drawn[0];
+    const flush = () => {
+      let top = 0;
+      for (const c of drawn) if (c.visible) top = Math.max(top, c.opacity);
+      const whole = stage ? 1 : top || 1;
+      const alone = first.visible && (!!stage || first.opacity === top);
+      // 倒着来：物体最后停在第一份的姿势上
+      for (let i = count - 1; i >= 0; i--) {
+        const c = drawn[i];
+        if (c.visible && pose) pose(i, c.t);
+        const here = c.visible && (i > 0 || !alone);
+        copies.set(i, c.matrix, here ? c.opacity / whole : 0);
+      }
+      copies.commit();
+      holder.visible = alone;
+      if (alone) {
+        holder.matrix.copy(first.matrix);
+        holder.matrixWorldNeedsUpdate = true;
+      }
+      return top;
+    };
+    const commit = (t) => {
+      const top = flush();
+      if (surface) {
+        surface.object.visible = top > 0;
+        surface.setOpacity(top);
+        return;
+      }
+      own.opacity = first.opacity;
+      own.emission = rest.emission = Math.max(0, sample(tracks.emission, t));
+      if (first.visible) stage.setSurface(holder, own);
+      if (top > 0) stage.setSurface(copies.object, rest);
+    };
+    return { draws, commit, flush };
+  }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
-  async function structureDraw(def, index, surface, stage, tracks) {
+  async function structureDraw(def, index, surface, stage, tracks, layerCopies) {
     const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}) }) : null;
     if (!handle) {
       if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
-      return { draws: [{ apply: () => undefined }], commit: () => undefined, unit: 1 };
+      return { draws: layerCopies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     }
     const mesh = handle.mesh();
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
@@ -788,6 +848,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     holder.matrixAutoUpdate = false;
     holder.add(paintable(def, mesh.object));
     (surface || stage).scene.add(holder);
+    if (def.repeat) return { ...repeated(def, layerCopies.length, surface, stage, tracks, holder, mesh.copies), unit: def.size, content: [{ object: holder }] };
     const present = presenter(def, surface, stage, tracks, holder);
     const broken = def.shatter ? shatterBlocks(def, index, handle, mesh) : null;
     if (broken) {
@@ -809,12 +870,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
   }
   /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
-  async function modelDraw(def, index, surface, stage, tracks) {
+  async function modelDraw(def, index, surface, stage, tracks, layerCopies) {
     const handle = def.model ? await ctx.resources.model(def.model, { optional: true }) : null;
     if (!handle) {
       if (def.model) ctx.warn(`model ${def.model} is not available`);
       if (surface) surface.object.visible = false;
-      return { draws: [{ apply: () => undefined }], commit: () => undefined, unit: 1 };
+      return { draws: layerCopies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     }
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
@@ -861,9 +922,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     let reaching = false;
     const place = new THREE.Matrix4();
-    /** 有手脚目标的骨骼往哪儿够，写进 play。at 不写时是这一帧；写了是模型所在合成的那个时刻，返回的 goals 只有这一帧的才给编辑器用 */
-    const reach = (l, at) => {
-      if (at === undefined) place.copy(l.world);
+    /**
+     * 有手脚目标的骨骼往哪儿够，写进 play。at 不写时是这一帧；写了是模型所在合成的那个时刻，返回的 goals 只有这一帧的才给编辑器用。
+     * 复制出来的一份给 world（它自己的变换）：动作晚开始，但目标取它现在的位置
+     */
+    const reach = (l, at, world) => {
+      if (world) place.copy(world);
+      else if (at === undefined) place.copy(l.world);
       else chainAt(l, at, place);
       place.multiply(pivotM.makeScale(l.unit, l.unit, l.unit)).invert();
       play.reach = {};
@@ -873,7 +938,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const time = at === undefined ? b.time : at;
         if (!b.def.ik || b.def.hidden === true || time < b.from - e || time >= b.to - e) continue;
         const v = (p) => (at === undefined ? sample(b.tracks[p], time) : linkAt(b, p, at));
-        const base = goalBase(l, b.def.ik, at);
+        const base = goalBase(l, b.def.ik, world ? undefined : at);
         goals[b.def.bone] = { layer: b.def.id, base, point: [v('goalX'), v('goalY'), v('goalZ')] };
         play.reach[b.def.bone] = { point: goalIn(place, base, v('goalX'), v('goalY'), v('goalZ')), weight: v('ik'), pole: v('pole'), ...(b.def.ik.tip ? { tip: b.def.ik.tip } : {}) };
       }
@@ -901,6 +966,41 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       handle.setPose(play);
     };
     if (def.shatter) return { ...(await shatterDraw(def, index, (surface || stage).scene, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim, pivot };
+    if (def.repeat) {
+      let last;
+      const turned = new THREE.Matrix4();
+      /** 每一份按自己晚开始的时刻摆姿势；和上一份同时的不重摆，有手脚目标的每份都不同 */
+      const pose = (i, t) => {
+        if (!def.animation && bones.length === 0) return;
+        const l = layers[index];
+        const { delay, offset } = layerCopies[i];
+        if (!reaching && t === last) return;
+        last = t;
+        const at = delay === 0 ? undefined : l.time - delay;
+        play.seconds = (t - from) * speed;
+        if (bones.length > 0) play.bones = posed(at);
+        if (reaching) {
+          turned.multiplyMatrices(offset, localAt(l, t, copyLocal));
+          if (l.parent >= 0) turned.premultiply(layers[l.parent].world);
+          const goals = reach(l, at, turned);
+          if (i === 0) pivot.userData.goals = goals;
+        }
+        handle.setPose(play);
+      };
+      const { draws, commit, flush } = repeated(def, layerCopies.length, surface, stage, tracks, holder, handle.copies, pose);
+      return {
+        draws,
+        commit,
+        unit: def.size,
+        content: [{ object: holder }],
+        addBone,
+        pivot,
+        // 目标可能排在后面：所有图层都摆好以后再摆一遍
+        aim: () => {
+          if (reaching) flush();
+        },
+      };
+    }
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
       holder.matrix.copy(m);
@@ -911,6 +1011,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim, pivot };
   }
   const pivotM = new THREE.Matrix4();
+  const copyLocal = new THREE.Matrix4();
   const goalAt = new THREE.Vector3();
   /** 手脚的目标点换到 handle.object 所在的坐标里：inverse 是角色这一层的逆矩阵；没有目标图层时从角色的父级算起 */
   function goalBase(l, aim, at) {
@@ -931,8 +1032,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const rig = roles[player ? 'player' : def.entity];
     // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
     const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined);
-    const human = player || rig.parts.rightArm === 'right_arm';
-    const bendTracks = human ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
+    const human = player || rig.hands;
+    const bendTracks = player || rig.limbs ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
     const bends = {};
     const grip = {};
     const gripTracks = [];
@@ -943,16 +1044,19 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
       }
     }
-    const limbs = human && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
+    const limbs = (player || rig.reach) && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
     const opts = { armor: def.armor, items: def.items, textures: def.textures, ...(bendTracks.length + limbs.length > 0 ? { bend: true } : {}) };
+    const mode = (!player && rig.poses && rig.poses[def.controls?.pose || 0]) || {};
     const handle = player ? await ctx.resources.player(def.skin, opts)
-      : await ctx.resources.entity(def.entity, { ...opts, variant: def.entity === 'minecraft:fox' && def.controls?.pose === 2 ? (def.variant || 'red') + '_sleeping' : def.variant, baby: def.baby, color: def.color });
+      : await ctx.resources.entity(def.entity, { ...opts, variant: mode.suffix ? (def.variant || rig.variant) + mode.suffix : def.variant, baby: def.baby, color: def.color });
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
     const pivot = new THREE.Object3D();
     // 编辑器在画面上画贴图时按它找到这个图层（packages/engine/src/paint.ts），也转它来看背面
     pivot.userData.layer = def.id;
-    pivot.position.y = -(def.baby ? rig.baby : rig.size)[1] / 2;
+    // 原点在身体中心；飞着的、泡在水里的最低点不在 0
+    const box = (def.baby && rig.baby) || (rig.sized && rig.sized[def.variant]) || rig.size;
+    pivot.position.y = -(box[3] || 0) - box[1] / 2;
     pivot.add(handle.object);
     holder.add(pivot);
     (surface || stage).scene.add(holder);
@@ -964,13 +1068,28 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       return { rotation, x: tracks[name + 'X'], y: tracks[name + 'Y'], z: tracks[name + 'Z'] };
     });
     const controls = {};
-    for (const [key, value] of Object.entries(def.controls || {})) controls[key] = Number(value);
+    for (const [key, value] of Object.entries(def.controls || {})) if (key !== 'pose') controls[key] = Number(value);
     const pose = { ...(player ? { parts, crouch: def.crouch, elytraSpread: def.elytraSpread } : { parts, controls }), ...(bendTracks.length > 0 ? { bends } : {}), ...(gripTracks.length > 0 ? { grip } : {}) };
-    // 狐狸坐下、睡觉时不播放步态，动作和速度也不起作用（检查器同时禁用这两项）
-    const resting = !player && def.entity === 'minecraft:fox' && (def.controls?.pose === 1 || def.controls?.pose === 2);
-    const action = resting ? 'still' : def.action;
-    const run = action === 'run';
-    const moving = run || action === 'walk';
+    // 坐下、睡觉这类姿势完全不动，动作和速度也不起作用（检查器同时禁用这两项）；吃草、打滚这类只是不走
+    const action = mode.mode === 'hold' ? 'still' : def.action;
+    const walks = player || (rig.gait && mode.mode !== 'act');
+    const run = walks && action === 'run';
+    const moving = run || (walks && action === 'walk');
+    const gait = (!player && rig.gait) || {};
+    const [rate, amount] = mode.gait || [gait.rate || 1, gait.amount || 1];
+    const nods = rig.nod || gait.kind === 'walk';
+    const look = !player && rig.look && !(rig.look === 'adult' && def.baby);
+    // 控制量随时间变的写法见 shared/animation/creatures.ts 的 Drive。动画从 0 刻开始才算在播，所以垫一点点
+    const from = typeof def.from === 'number' ? def.from : 0;
+    const drive = (set, ticks, t) => {
+      for (const key in set) {
+        const d = set[key];
+        if (typeof d === 'number') controls[key] = d;
+        else if (d.wave) controls[key] = d.wave[0] + d.wave[1] * Math.sin(ticks * d.wave[2]);
+        else if (d.down) controls[key] = d.down - (ticks % d.down);
+        else controls[key] = 1e-3 + (d.loop ? ticks % d.loop : d.once ? (action === 'still' ? 0 : Math.max(0, t - from) * def.speed * 20) : ticks * d.every);
+      }
+    };
     const hasAge = !player && handle.controls.includes('age');
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
@@ -1004,16 +1123,23 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       } else {
         if (hasAge) controls.age = age;
         // 这批模型的 walk 由 cos(0.6662 × walk) 驱动。没有 age 的四足模型用头部的微动待机。
-        controls.walk = moving ? phase / 0.6662 : 0;
-        controls.walkAmount = stride;
-        if (action === 'idle') parts.head.x += 2 * Math.sin(seconds * Math.PI);
-        // 成年狐狸的叼物挂点和骷髅端弓姿势从控制量读取转头角度。坐、站时模型本身也会应用这两个角度。
-        if ((def.entity === 'minecraft:fox' && !def.baby) || def.entity === 'minecraft:skeleton') {
-          controls.headPitch = parts.head.x;
-          controls.headYaw = parts.head.y;
-          if (controls.pose !== 2 && controls.pose !== 3) {
-            parts.head.x = 0;
-            parts.head.y = 0;
+        controls.walk = moving ? (phase / 0.6662) * rate : 0;
+        controls.walkAmount = stride * amount;
+        drive(rig.always, age, t);
+        if (!moving && !(def.controls && def.controls.pose)) drive(rig.waiting, age, t);
+        for (const set of [gait.move, gait.run]) for (const key in set) controls[key] = 0;
+        if (moving) drive(gait.move, age * (run ? 1.65 : 1), t);
+        if (run) drive(gait.run, age, t);
+        drive(mode.set, age, t);
+        const head = parts[rig.parts.head];
+        if (action === 'idle' && nods && !mode.mode && head) head.x += 2 * Math.sin(seconds * Math.PI);
+        // 叼物的挂点、端弓端弩的手臂从控制量读取转头角度，模型本身也会应用这两个角度。姿势自己定头的方向时除外
+        if (look) {
+          controls.headPitch = head.x;
+          controls.headYaw = head.y;
+          if (!mode.ownHead) {
+            head.x = 0;
+            head.y = 0;
           }
         }
       }
@@ -1023,7 +1149,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     /** 有手脚目标时：等所有图层都摆好以后再摆姿势（目标可能排在后面） */
     const aim = (l, t) => {
       if (limbs.length === 0 || !holder.visible) return;
-      place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, -(def.baby ? rig.baby : rig.size)[1] / 2, 0)).invert();
+      place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, pivot.position.y, 0)).invert();
       pose.reach = { settle: def.ik.settle === true };
       for (const name of limbs) {
         const v = (part) => sample(tracks[name + part], t);
@@ -1865,6 +1991,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const broken = new THREE.Object3D();
     broken.matrixAutoUpdate = false;
     broken.visible = false;
+    // 碎块是新建的网格，要和碎开以前一样交给光影包；文字本来就不归它画
+    if (def.type === 'block') ctx.setShaderLayer(broken, 'terrain', def.block + stateSuffix(def.state));
+    else if (def.type === 'item') ctx.setShaderLayer(broken, 'hand', def.item);
+    else if (model) ctx.setShaderLayer(broken, 'entities');
     destination.add(broken);
     // 场景外的薄片只在画面里转，不然会侧过来只剩一条线。模型在自己的画面里有前后，不用
     let flat = false;
@@ -2417,8 +2547,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const drawing = surface && def.blend ? { ...def, blend: 'normal' } : def;
     const stage = stages.get(containerOf(def)) || null;
     const built = isRole(def) ? await roleDraw(def, surface, stage, tracks)
-      : def.type === 'structure' ? await structureDraw(def, index, surface, stage, tracks)
-        : def.type === 'model' ? await modelDraw(def, index, surface, stage, tracks)
+      : def.type === 'structure' ? await structureDraw(def, index, surface, stage, tracks, copies)
+        : def.type === 'model' ? await modelDraw(def, index, surface, stage, tracks, copies)
         : def.type === 'fx' ? await fxDraw(drawing, index, surface ? surface.scene : destination, stage)
         : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);
     layers.push({
@@ -2532,7 +2662,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   // 手脚的目标：看不见时位置也要算
   // 编辑器量骨骼末端用（packages/engine/src/rig.ts）：模型图层里的坐标 → 它父级的坐标
   for (const l of layers) if (l.pivot) l.pivot.userData.local = () => {
-    const m = new THREE.Matrix4().multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit));
+    // 复制器：编辑器认第一份，它的位置带着偏移和自己的时刻
+    const m = l.def.repeat ? l.pivot.parent.matrix.clone() : new THREE.Matrix4().multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit));
     return l.parent >= 0 ? m.premultiply(layers[l.parent].world.clone().invert()) : m;
   };
   const reachers = layers.filter((l) => l.aim);

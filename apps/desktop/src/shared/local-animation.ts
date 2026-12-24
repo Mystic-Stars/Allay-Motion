@@ -3,6 +3,7 @@ import { ExportStartSchema } from './export';
 import { PlaceOptionsShape } from './animation/clips';
 import { LIMB_NAMES } from './animation/roles';
 import { ModelSpecSchema } from './animation/model-spec';
+import { CreateSkinArgs, SkinWritten, UpdateSkinArgs } from './animation/skin-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
@@ -61,6 +62,8 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('set_canvas'), args: Canvas.extend({ revision }) }),
   z.strictObject({ name: z.literal('create_model'), args: ModelSpecSchema.extend({ revision, name: z.string().trim().min(1).max(60), layer: fields.optional() }) }),
   z.strictObject({ name: z.literal('update_model'), args: ModelSpecSchema.extend({ revision, id }) }),
+  z.strictObject({ name: z.literal('create_skin'), args: CreateSkinArgs }),
+  z.strictObject({ name: z.literal('update_skin'), args: UpdateSkinArgs }),
   z.strictObject({ name: z.literal('create_structure'), args: CreateStructureArgs }),
   z.strictObject({ name: z.literal('update_structure'), args: UpdateStructureArgs }),
   z.strictObject({ name: z.literal('get_structure'), args: GetStructureArgs }),
@@ -104,7 +107,21 @@ export type AnimationTarget = z.infer<typeof AnimationTarget>;
 export const AnimationIssue = z.strictObject({ path: z.string().max(300), message: z.string().max(500) });
 export type AnimationIssue = z.infer<typeof AnimationIssue>;
 export const ANIMATION_ERRORS = ['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge'] as const;
-export const AssetEntry = z.strictObject({ id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(), variants: z.array(z.string().max(64)).max(64).optional(), baby: z.boolean().optional() });
+const names = z.array(z.string().max(64)).max(64);
+export const AssetEntry = z.strictObject({
+  id: z.string().max(256), name: z.string().max(300).optional(), nameZh: z.string().max(300).optional(),
+  // 以下只有生物有（shared/animation/creatures.ts）
+  variants: names.optional(),
+  /** 变种太多时不逐个列：每一段各取一个接起来 */
+  variantParts: z.array(names).max(4).optional(),
+  baby: z.boolean().optional(),
+  /** 成年的宽、高、深（格） */
+  size: z.array(z.number()).length(3).optional(),
+  gait: z.string().max(16).optional(),
+  poses: names.optional(), flags: names.optional(), picks: z.record(z.string().max(32), names).optional(), joints: names.optional(), gear: names.optional(),
+  humanoid: z.boolean().optional(),
+  ik: z.boolean().optional(),
+});
 export type AssetEntry = z.infer<typeof AssetEntry>;
 
 // 不用 z.base64()：它的正则在几百万字符的画面上回溯太深
@@ -118,6 +135,7 @@ export const AnimationResult = z.union([
   z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
   z.strictObject({ format: z.json() }),
+  SkinWritten,
   StructureWritten,
   StructureItems,
   StructureContent,

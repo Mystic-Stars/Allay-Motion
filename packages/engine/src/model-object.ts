@@ -6,6 +6,7 @@ import type { ModelBoneGoal, ModelHandle, ModelPlayback } from '@allay/template-
 import * as THREE from 'three';
 import { registerLit } from './lighting';
 import { facesGeometry, gather, modelTextureId } from './model-geometry';
+import { createObjectCopies } from './object-copies';
 import { markPaintable } from './paint';
 import { createEntityMaterial } from './player-model';
 import { makeDataTexture, type EngineResources, type Warn } from './resources';
@@ -152,7 +153,9 @@ export async function createModelHandle(resources: EngineResources, id: string, 
   };
 
   let unknown = false;
+  let poses = 0;
   const setPose = (play: ModelPlayback = {}) => {
+    poses++;
     const name = play.animation;
     if (name !== undefined && !animator.names.includes(name) && !unknown) {
       unknown = true;
@@ -190,5 +193,6 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     animations: data.animations.map((a) => ({ name: a.name, length: a.length, loop: a.loop })),
     bounds: { min: [-max[0] / 16, min[1] / 16, -max[2] / 16], max: [-min[0] / 16, max[1] / 16, -min[2] / 16] },
     setPose,
+    copies: (n) => createObjectCopies(object, n, `model ${id}`, () => poses),
   };
 }

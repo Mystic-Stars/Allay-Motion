@@ -7,7 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clipDefaults, clipRange } from '../../../shared/animation/clips';
 import { BUILTIN_CLIP_IDS, isBuiltinClip } from '../../../shared/animation/clip-library';
-import { isHumanoid } from '../../../shared/animation/roles';
+import { isHumanoid, jointsOf } from '../../../shared/animation/roles';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { useModelBones } from '../models/modelBones';
@@ -19,10 +19,10 @@ const NEUTRAL = { speed: 1, repeat: 1, mirror: false, hold: 0 };
 export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<Layer, { type: 'player' | 'entity' | 'model' }> }) {
   const { t } = useTranslation();
   const saved = doc.clips ?? [];
-  // 动物只有头能用自带动作
-  const builtin = layer.type === 'entity' && !isHumanoid(layer.entity) ? (['look'] as const) : BUILTIN_CLIP_IDS;
-  const [picked, pick] = useState<string>(builtin[0]!);
-  const clip = [...saved.map((c) => c.id), ...builtin].includes(picked) ? picked : builtin[0]!;
+  // 动物只有头能用自带动作，没有头的一个都用不了
+  const builtin = layer.type !== 'entity' || isHumanoid(layer.entity) ? BUILTIN_CLIP_IDS : jointsOf(layer).includes('head') ? (['look'] as const) : [];
+  const [picked, pick] = useState<string>(builtin[0] ?? '');
+  const clip = [...saved.map((c) => c.id), ...builtin].includes(picked) ? picked : builtin[0] ?? saved[0]?.id ?? '';
   const [options, setOptions] = useState({ ...NEUTRAL, ...clipDefaults(clip) });
   const [name, setName] = useState<string | null>(null);
   const bones = useModelBones(layer.type === 'model' ? layer.model : '');
@@ -44,14 +44,14 @@ export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
   );
   return (
     <Group id="clips" title={t('anim.clips.title')}>
-      <Row label={t('anim.clips.clip')}>
+      {clip && <Row label={t('anim.clips.clip')}>
         <EnumField value={clip} label={t('anim.clips.clip')} testId="anim-clip"
           options={[...saved.map((c) => ({ value: c.id, label: c.name })), ...builtin.map((id) => ({ value: id, label: t(`anim.clips.names.${id}`) }))]}
           onChange={(id) => {
             pick(id);
             set(clipDefaults(id));
           }} />
-      </Row>
+      </Row>}
       <Row label={t('anim.role.speed')}>
         <ScrubNumberField value={options.speed} min={0.1} max={10} step={0.05} unit="×" label={t('anim.role.speed')} testId="anim-clip-speed" onChange={(speed) => set({ speed })} />
       </Row>
@@ -65,7 +65,7 @@ export function ClipFields({ doc, layer }: { doc: AnimationDoc; layer: Extract<L
       {seconds('hold', 300)}
       {seconds('fadeOut', 10)}
       <div className="grid grid-cols-2 gap-[5px] py-1">
-        <Button variant="secondary" disabled={layer.locked} data-testid="anim-clip-place" onClick={() => trigger('animPlaceClip', { layer: layer.id, clip, ...options, ...(bones.length > 0 && { bones: bones.map((b) => b.name) }) })}>{t('anim.clips.place')}</Button>
+        <Button variant="secondary" disabled={layer.locked || !clip} data-testid="anim-clip-place" onClick={() => trigger('animPlaceClip', { layer: layer.id, clip, ...options, ...(bones.length > 0 && { bones: bones.map((b) => b.name) }) })}>{t('anim.clips.place')}</Button>
         <Button variant="secondary" disabled={!some && !clipRange(doc, layer.id)} data-testid="anim-clip-save" onClick={() => setName('')}>{t(some ? 'anim.clips.saveKeys' : 'anim.clips.save')}…</Button>
       </div>
       {own && <Button size="sm" variant="ghost" className="text-danger" data-testid="anim-clip-remove" onClick={() => trigger('animRemoveClip', { id: own.id })}>{t('anim.clips.remove')}</Button>}
