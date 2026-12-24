@@ -3,7 +3,7 @@
 // 求值（sampleTrack）用解析过参数的轨道（resolve.ts），修改用文档里的原样轨道（关键帧的值可能绑定到参数）。
 import { cloneJson } from './share';
 import type { ResolvedDoc } from './resolve';
-import { ANIM_PROPS, MAX_KEYS, isKeyed, isParamRef, PROP_DEFAULTS, type AnimEasing, type AnimationDoc, type AnimProp, type Keyframe, type Track } from './schema';
+import { ANIM_PROPS, MAX_KEYS, isKeyed, isParamRef, PROP_DEFAULTS, type AnimEasing, type AnimationDoc, type AnimProp, type Keyframe, type LoopMode, type Track, type TrackLoop } from './schema';
 
 /** 两个时刻算同一个关键帧的容差（秒）：小于 60 fps 的半帧 */
 export const KEY_EPSILON = 1 / 240;
@@ -11,13 +11,74 @@ export const KEY_EPSILON = 1 / 240;
 export type EaseEval = (ease: AnimEasing | undefined) => (x: number) => number;
 
 /** 解析过参数的轨道：值都是数 */
-export type ResolvedTrack = number | { keys: readonly { t: number; v: number; ease?: AnimEasing | undefined }[] };
+export type ResolvedTrack = number | { keys: readonly { t: number; v: number; ease?: AnimEasing | undefined }[]; loop?: TrackLoop | undefined };
+
+/** 离一轮的接缝这么近（秒）就算在接缝上：关键帧的时刻只存四位小数，和整帧的时刻差一点 */
+const LOOP_SEAM = 2e-4;
+
+/**
+ * 首尾键之外的 t 折回首尾之间：t 是折回的时刻，turn 是第几轮（原来那一轮是 0，首键之前为负）。
+ * 接缝归离原来那一轮近的一侧，所以末键之后的每个接缝都取到末键的值，和停在末键上看到的一样。没有循环或就在首尾之间时返回 null。
+ */
+export function loopPoint(track: { keys: readonly { t: number }[]; loop?: TrackLoop | undefined }, t: number): { t: number; turn: number; mode: LoopMode } | null {
+  const first = track.keys[0]!.t;
+  const span = track.keys.at(-1)!.t - first;
+  if (!(span > 0)) return null;
+  const after = t > first + span;
+  const mode = after ? track.loop?.after : t < first ? track.loop?.before : undefined;
+  if (!mode) return null;
+  const turn = after ? Math.ceil((t - first - LOOP_SEAM) / span) - 1 : Math.floor((t - first + LOOP_SEAM) / span);
+  const at = Math.min(span, Math.max(0, t - first - turn * span));
+  return { t: first + (mode === 'pingpong' && turn % 2 !== 0 ? span - at : at), turn, mode };
+}
+
+/** 换掉关键帧，循环方式留着 */
+const withKeys = (track: Track | undefined, keys: Keyframe[]): Track => (isKeyed(track) && track.loop ? { keys, loop: track.loop } : { keys });
+
+/** 改一条轨道的循环：没给的一侧不动，null 去掉。没有关键帧的轨道不能循环，返回 null */
+export function setTrackLoop(track: Track | undefined, patch: { before?: LoopMode | null | undefined; after?: LoopMode | null | undefined }): Track | null {
+  if (!isKeyed(track)) return null;
+  const before = patch.before === undefined ? track.loop?.before : patch.before;
+  const after = patch.after === undefined ? track.loop?.after : patch.after;
+  return before || after ? { keys: track.keys, loop: { ...(before && { before }), ...(after && { after }) } } : { keys: track.keys };
+}
+
+/** 循环出来的关键帧落在 [from, to] 里的时刻（不含原来那一轮的），时间轴上画成浅色的菱形；多于 max 个时返回 null */
+export function loopKeyTimes(track: ResolvedTrack | Track | undefined, from: number, to: number, max: number): number[] | null {
+  if (!isKeyed(track as Track) || !(track as { loop?: TrackLoop }).loop) return [];
+  const { keys, loop } = track as { keys: readonly { t: number }[]; loop: TrackLoop };
+  const first = keys[0]!.t;
+  const last = keys.at(-1)!.t;
+  const span = last - first;
+  if (!(span > 0)) return [];
+  const out: number[] = [];
+  const turns = (mode: LoopMode | undefined, n0: number, n1: number, side: 1 | -1): boolean => {
+    if (!mode) return true;
+    if ((n1 - n0 + 1) * keys.length > max * 2 + keys.length * 4) return false;
+    for (let n = n0; n <= n1; n++) {
+      // 每一轮靠原来那一侧的端点已经由上一轮画了
+      for (const k of keys) {
+        const local = mode === 'pingpong' && n % 2 !== 0 ? last - k.t : k.t - first;
+        if (side > 0 ? local <= 0 : local >= span) continue;
+        const at = round(first + n * span + local);
+        if (at >= from && at <= to) out.push(at);
+      }
+    }
+    return true;
+  };
+  // 从前一轮算起：正好落在 from 上的接缝是前一轮画的
+  if (!turns(loop.after, Math.max(1, Math.floor((from - first) / span) - 1), Math.floor((to - first) / span), 1)) return null;
+  if (!turns(loop.before, Math.floor((from - first) / span), Math.min(-1, Math.floor((to - first) / span)), -1)) return null;
+  return out.length > max ? null : out.sort((a, b) => a - b);
+}
 
 /** 按 t 求值；与 runtime.template.js 的 sample 是同一套规则（T-ANIM-2 核对两边一致） */
 export function sampleTrack(track: ResolvedTrack | undefined, fallback: number, t: number, ease: EaseEval): number {
   if (track === undefined) return fallback;
   if (typeof track === 'number') return track;
   const k = track.keys;
+  const turned = track.loop ? loopPoint(track, t) : null;
+  if (turned) return sampleTrack({ keys: k }, fallback, turned.t, ease) + (turned.mode === 'accumulate' ? turned.turn * (k.at(-1)!.v - k[0]!.v) : 0);
   if (k.length === 1 || t <= k[0]!.t) return k[0]!.v;
   if (t >= k[k.length - 1]!.t) return k[k.length - 1]!.v;
   let i = 0;
@@ -54,12 +115,12 @@ export function setValueAt(track: Track | undefined, t: number, v: number): Trac
   const i = keyIndexAt(track, t);
   if (i >= 0) {
     keys[i]!.v = value;
-    return { keys };
+    return withKeys(track, keys);
   }
   const at = round(t);
   const before = keys.filter((k) => k.t < at).at(-1);
   const key: Keyframe = before?.ease !== undefined ? { t: at, v: value, ease: before.ease } : { t: at, v: value };
-  return { keys: [...keys, key].sort((a, b) => a.t - b.t) };
+  return withKeys(track, [...keys, key].sort((a, b) => a.t - b.t));
 }
 
 /** 切换 t 处的关键帧：有就删（删到只剩常量时变回常量），没有就以当前值加一个 */
@@ -68,11 +129,11 @@ export function toggleKeyAt(track: Track | undefined, t: number, current: number
   const i = keyIndexAt(track, t);
   if (i >= 0) {
     const rest = keys.filter((_, j) => j !== i);
-    return rest.length === 0 ? round(current) : { keys: rest.map((k) => ({ ...k })) };
+    return rest.length === 0 ? round(current) : withKeys(track, rest.map((k) => ({ ...k })));
   }
   const key: Keyframe = { t: round(t), v: round(current) };
   if (keys.length === 0) return { keys: [key] };
-  return { keys: [...keys.map((k) => ({ ...k })), key].sort((a, b) => a.t - b.t) };
+  return withKeys(track, [...keys.map((k) => ({ ...k })), key].sort((a, b) => a.t - b.t));
 }
 
 /** 把第 index 个关键帧挪到 t（夹在 [0, 上限] 里）；会和别的关键帧重合时不动，返回 null */
@@ -82,19 +143,17 @@ export function moveKey(track: Track | undefined, index: number, t: number, max:
   const at = round(Math.min(max, Math.max(0, t)));
   if (keys.some((k, j) => j !== index && Math.abs(k.t - at) < KEY_EPSILON)) return null;
   const next = keys.map((k, j) => (j === index ? { ...k, t: at } : { ...k }));
-  return { keys: next.sort((a, b) => a.t - b.t) };
+  return withKeys(track, next.sort((a, b) => a.t - b.t));
 }
 
 export function setKeyEase(track: Track | undefined, index: number, ease: AnimEasing | undefined): Track | null {
   const keys = keysOf(track);
   if (!keys[index]) return null;
-  return {
-    keys: keys.map((k, j) => {
-      if (j !== index) return { ...k };
-      const { ease: _old, ...rest } = k;
-      return ease === undefined || ease === 'linear' ? rest : { ...rest, ease };
-    }),
-  };
+  return withKeys(track, keys.map((k, j) => {
+    if (j !== index) return { ...k };
+    const { ease: _old, ...rest } = k;
+    return ease === undefined || ease === 'linear' ? rest : { ...rest, ease };
+  }));
 }
 
 /** 一组关键帧的缓动（到下一个关键帧的那一段）一起改；绑定到参数的、找不到的跳过。一个都没改到时 null */
@@ -118,7 +177,7 @@ export function removeKey(track: Track | undefined, index: number): Track | unde
   const keys = keysOf(track);
   if (!keys[index]) return track;
   const rest = keys.filter((_, j) => j !== index);
-  if (rest.length > 0) return { keys: rest.map((k) => ({ ...k })) };
+  if (rest.length > 0) return withKeys(track, rest.map((k) => ({ ...k })));
   const v = keys[index]!.v;
   return v;
 }
@@ -187,7 +246,7 @@ function transformKeys(doc: AnimationDoc, refs: readonly KeyRef[], f: (t: number
     }
     const sorted = [...keys].sort((a, b) => a.t - b.t);
     if (sorted.some((k, i) => i > 0 && k.t - sorted[i - 1]!.t < KEY_EPSILON)) return null;
-    layer.props[list[0]!.prop] = { keys: sorted };
+    layer.props[list[0]!.prop] = withKeys(track, sorted);
     for (const i of selected) moved.push({ layer: list[0]!.layer, prop: list[0]!.prop, t: keys[i]!.t });
   }
   return { doc: next, refs: moved };
@@ -202,7 +261,7 @@ export function deleteKeys(doc: AnimationDoc, refs: readonly KeyRef[]): Animatio
       if (l.links?.[prop] || !isKeyed(track)) continue;
       const rest = track.keys.filter((k) => !refs.some((r) => r.layer === l.id && r.prop === prop && Math.abs(r.t - k.t) < KEY_EPSILON));
       if (rest.length === track.keys.length) continue;
-      l.props[prop] = rest.length > 0 ? { keys: rest } : track.keys.at(-1)!.v;
+      l.props[prop] = rest.length > 0 ? withKeys(track, rest) : track.keys.at(-1)!.v;
     }
   }
   return next;
@@ -252,7 +311,7 @@ export function pasteKeys(doc: AnimationDoc, clip: KeyClipboard, at: number, dur
       const track = layer.props[prop];
       const keys = isKeyed(track) ? track.keys.filter((x) => Math.abs(x.t - t) >= KEY_EPSILON).map((x) => ({ ...x })) : [];
       keys.push({ t, v: k.v, ...(k.ease !== undefined ? { ease: k.ease } : {}) });
-      layer.props[prop] = { keys: keys.sort((a, b) => a.t - b.t) };
+      layer.props[prop] = withKeys(track, keys.sort((a, b) => a.t - b.t));
       refs.push({ layer: layerId, prop, t });
     }
   }
@@ -386,7 +445,7 @@ export function closeLoop(track: Track | undefined, duration: number): Track | n
   if (!out || !incoming) return null;
   first.ease = [out[0] || 1 / 3, 0, out[2], out[3]];
   end.ease = [incoming[0], incoming[1], incoming[2] === 1 ? 2 / 3 : incoming[2], 1];
-  return { keys };
+  return withKeys(track, keys);
 }
 
 /** 曲线的导数（速度曲线用）：数值差分，h 是步长（秒） */
