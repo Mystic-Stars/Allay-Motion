@@ -1147,6 +1147,7 @@
         "display": "Display settings for hands and slots"
       },
       "importDetail": "{{reason}} ({{detail}})",
+      "removeFailed": "An unused model couldn’t be deleted. Another program may be using its files. It’s still in the model library and will be removed when you quit.",
       "importError": {
         "too-large": "The file is too large",
         "not-json": "The file is damaged and cannot be read",

@@ -1139,6 +1139,7 @@
         "display": "手持、物品栏等显示设置"
       },
       "importDetail": "{{reason}}（{{detail}}）",
+      "removeFailed": "有一个不再用到的模型没能删掉，文件可能正被别的程序占用。它还在模型库里，退出时会再删一次。",
       "importError": {
         "too-large": "文件太大",
         "not-json": "文件内容损坏，读不出来",
