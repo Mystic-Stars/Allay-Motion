@@ -75,6 +75,8 @@ export const ExportTaskSnapshotSchema = z.strictObject({
       audio: z.boolean(),
       /** 混音峰值超过 0 dBFS，整体压到了 −1 dBFS */
       peakNormalized: z.boolean(),
+      /** 有几个模型、结构不在库里，没有画出来 */
+      missing: z.int().min(0),
     })
     .nullable(),
   error: z.strictObject({ code: z.enum(EXPORT_ERROR_CODES), detail: z.string(), frame: z.int().nullable(), shaderIssue: shaderIssueSchema.optional() }).nullable(),

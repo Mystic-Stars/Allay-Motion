@@ -6,10 +6,13 @@ import { loadShader, readShader } from '../../engine-host/shaders';
 import type { AnimationDoc } from '../../../shared/animation/schema';
 import type { LivePaint, LoadResult, PaintAt, PaintHits, PaintPick, PaintSource, ParamValues, Rig, RigRequest, ShaderSettings } from '@allay/template-sdk';
 import { EngineCrashedError, EngineHost, EngineUnresponsiveError, type EngineHostOptions, type WatchdogTimeouts } from '../../engine-host/EngineHost';
+import { layersUsing, missingAssetsOf, renderFailureOf } from '../../engine-host/render-failure';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { AssetSource, TemplateSource } from '../../templates/catalog';
 import { TemplateCodeError } from '../../../shared/template-code';
-import { usePreviewStore } from '../../stores/previewStore';
+import i18next from 'i18next';
+import { notify } from '../../stores/noticeStore';
+import { usePreviewStore, type PreviewStatus } from '../../stores/previewStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { previewActivity } from './activity';
@@ -56,6 +59,8 @@ export class PreviewEngine {
   /** 高质量预览（6.4 播放条右侧的开关）：预览也做子帧累积 */
   quality: { subframes: number; shutterAngle: number } | undefined = undefined;
   private rendering = false;
+  /** 画某一刻出错之前的状态：换个时刻画成功了就回到它 */
+  private beforeFailure: PreviewStatus | null = null;
   private pendingTime: number | null = null;
   /** 看门狗之后不自动重新装载同一个模板，等用户点“重试” */
   private holdLoad = false;
@@ -223,7 +228,11 @@ export class PreviewEngine {
         const host = this.host;
         if (!host || this.loadedRevision < 0) break;
         try {
-          const { shaderIssue } = await host.render(t, this.quality);
+          const { shaderIssue, installed } = await host.render(t, this.quality);
+          if (host === this.host && this.beforeFailure && usePreviewStore.getState().status.kind === 'error') usePreviewStore.getState().setStatus(this.beforeFailure);
+          this.beforeFailure = null;
+          if (installed) void this.reportMissing(host);
+          if (installed && !useTransportStore.getState().playing) this.remeasure(host);
           if (host === this.host && this.loadedRevision === useProjectStore.getState().revision && !this.busy) {
             const prior = usePreviewStore.getState().shaderIssue;
             if (prior?.code !== shaderIssue?.code || prior?.detail !== shaderIssue?.detail) usePreviewStore.setState({ shaderIssue });
@@ -232,6 +241,8 @@ export class PreviewEngine {
           if (shaderIssue?.code === 'draw') this.hasShaderData = false;
           this.countFrame();
         } catch (error) {
+          const { status } = usePreviewStore.getState();
+          this.beforeFailure = status.kind === 'ready' ? status : this.beforeFailure;
           this.handleError(error);
           break;
         }
@@ -376,6 +387,7 @@ export class PreviewEngine {
   }
 
   private onDead(error: EngineUnresponsiveError | EngineCrashedError): void {
+    console.error(`[preview] ${renderFailureOf(error).reason}: ${renderFailureOf(error).detail}`);
     this.host = null;
     if (error instanceof EngineUnresponsiveError) {
       this.holdLoad = true;
@@ -496,6 +508,31 @@ export class PreviewEngine {
     this.requestRender(useTransportStore.getState().time);
   }
 
+  /** 已经说过不在库里的素材，同一个只说一次 */
+  private readonly told = new Set<string>();
+  /** 画到的图层用的模型、结构不在库里：画面里没有它，要说出来 */
+  private async reportMissing(host: EngineHost): Promise<void> {
+    const warnings = await host.warnings().catch(() => []);
+    const doc = useProjectStore.getState().template?.animation?.doc;
+    if (host !== this.host || !doc || warnings.length === 0) return;
+    const { status, setStatus } = usePreviewStore.getState();
+    if (status.kind === 'ready') setStatus({ kind: 'ready', warnings: [...status.warnings, ...warnings].slice(0, 50) });
+    const fresh = missingAssetsOf(warnings).filter(({ id }) => !this.told.has(id));
+    for (const { id } of fresh) this.told.add(id);
+    const names = fresh.flatMap((asset) => layersUsing(doc, asset).map((l) => l.name));
+    if (names.length === 0) return;
+    const shown = names.slice(0, 3).join(i18next.t('templates.listSeparator'));
+    notify('error', i18next.t('preview.missingAssets', { count: names.length, names: names.length > 3 ? `${shown}…` : shown }));
+  }
+
+  /** 又装好了一些图层：它们的大小现在才量得到 */
+  private remeasure(host: EngineHost): void {
+    const { template } = useProjectStore.getState();
+    if (!template?.animation || !this.hasLoaded) return;
+    this.measured = null;
+    void this.measureContent(host, template.animation.doc, this.loadedStamp);
+  }
+
   /** 文字、结构、模型的内容变了才重新量；拖动位置这类改动不量 */
   private async measureContent(host: EngineHost, doc: AnimationDoc, stamp: string): Promise<void> {
     const layers = doc.layers.flatMap(({ props: _props, ...l }) => (l.type === 'text' || l.type === 'structure' || l.type === 'model' ? [l] : []));
@@ -512,9 +549,19 @@ export class PreviewEngine {
     // 看门狗和崩溃由 onDead 处理
     if (error instanceof EngineUnresponsiveError || error instanceof EngineCrashedError) return;
     useTransportStore.getState().setPlaying(false);
-    const text = error instanceof TemplateCodeError ? `${error.problem}: ${error.message}` : message(error);
+    const { reason, detail } = renderFailureOf(error);
+    const text = error instanceof TemplateCodeError ? `${error.problem}: ${error.message}` : detail;
+    // 主进程把它写进日志
+    console.error(`[preview] ${reason}: ${text}`);
+    if (reason === 'device-lost') {
+      // 这个 Worker 的显卡上下文已经没了，换一个新的，等用户点“重试”
+      this.holdLoad = true;
+      usePreviewStore.getState().setStatus({ kind: 'crashed', message: text, reason });
+      void this.recreate();
+      return;
+    }
     const issues = loadIssuesOf(error);
-    usePreviewStore.getState().setStatus(issues ? { kind: 'error', message: text, issues } : { kind: 'error', message: text });
+    usePreviewStore.getState().setStatus({ kind: 'error', message: text, ...(issues && { issues }), ...(reason !== 'template' && { reason }) });
   }
 }
 

@@ -15,6 +15,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { localized } from '../../templates/catalog';
 import { TracedRenderError } from '../../engine-host/path-trace';
+import { renderFailureOf } from '../../engine-host/render-failure';
 import { encodeCover, renderCover } from './render';
 import { CoverSizeFields, validCoverSize } from './SizeFields';
 
@@ -92,8 +93,8 @@ export function CoverExportDialog({ onClose }: { onClose(): void }) {
       else setPhase({ kind: 'failed', message: t('cover.errors.write') });
     } catch (error) {
       if (abort.signal.aborted) return setPhase({ kind: 'idle' });
-      console.error('[cover] export failed', error);
-      setPhase({ kind: 'failed', message: error instanceof TracedRenderError ? t(`cover.traceErrors.${error.reason}`) : t('cover.errors.render') });
+      console.error(`[cover] ${renderFailureOf(error).reason}: ${renderFailureOf(error).detail}`);
+      setPhase({ kind: 'failed', message: error instanceof TracedRenderError ? t(`cover.traceErrors.${error.reason}`) : t(`preview.reasons.${renderFailureOf(error).reason}`) });
     }
   };
 

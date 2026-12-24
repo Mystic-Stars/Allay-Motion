@@ -5,8 +5,8 @@ import { addScene, hasLitScene } from '../../apps/desktop/src/shared/animation/s
 import { videoSamples } from '../../apps/desktop/src/renderer/engine-host/path-trace';
 import { coverCheck, ExportRun, renderMode, type ExportRequest } from '../../apps/desktop/src/renderer/features/export/exportRunner';
 
-const host = vi.hoisted(() => ({ load: vi.fn(), renderFrame: vi.fn(), renderTraced: vi.fn(), dispose: vi.fn() }));
-vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => ({ EngineUnresponsiveError: class extends Error {}, EngineHost: { create: async () => host } }));
+const host = vi.hoisted(() => ({ load: vi.fn(), renderFrame: vi.fn(), renderTraced: vi.fn(), warnings: vi.fn(), dispose: vi.fn() }));
+vi.mock('../../apps/desktop/src/renderer/engine-host/EngineHost', () => ({ EngineUnresponsiveError: class extends Error {}, EngineCrashedError: class extends Error {}, EngineHost: { create: async () => host } }));
 vi.mock('../../apps/desktop/src/renderer/engine-host/resource-client', () => ({ createResolver: () => () => null, loadStamp: () => 'stamp' }));
 vi.mock('../../apps/desktop/src/renderer/audio/app-audio', () => ({ soundBank: {}, reportMissingSounds: vi.fn() }));
 vi.mock('../../apps/desktop/src/renderer/audio/mix', () => ({ mixFrames: () => 0, mixOffline: async () => ({ wav: null, missing: [] }) }));
@@ -25,7 +25,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal('window', { allay: { export: jobs } });
   vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(8)));
-  host.load.mockResolvedValue({ duration: 1, cutTime: null, audioCues: [] });
+  host.load.mockResolvedValue({ duration: 1, cutTime: null, audioCues: [], warnings: [] });
+  host.warnings.mockResolvedValue([]);
   host.renderFrame.mockResolvedValue(pixels(1));
   host.renderTraced.mockResolvedValue({ ok: true, pixels: pixels(2) });
   jobs.start.mockResolvedValue({ ok: true, job: { jobId: 'fixture', encoder: null } });
