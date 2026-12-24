@@ -7,7 +7,7 @@ import { canLink, formulaProblems, linkedFrame } from '../../apps/desktop/src/sh
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
-import { pos, runAnimation } from './helpers/anim-runtime';
+import { pos, runAnimation, THREE } from './helpers/anim-runtime';
 
 const layer = (id: string, patch: Record<string, unknown> = {}) => ({ id, name: id, type: 'rect', props: {}, ...patch });
 const raw = (...layers: unknown[]) => ({ ...newAnimationDoc('Formula'), duration: 1, layers });
@@ -111,6 +111,44 @@ describe('T-ANIM-117 属性链接的算式', () => {
       }
       expect(pos(run.drawn[0]!.matrix()).y).toBeCloseTo(y);
       expect(frames[0]!.offset.y).toBeCloseTo(y);
+    }
+  });
+
+  it('碎裂取碎开那一刻的骨骼姿势：算式、延迟、来源在别的子合成里，都和那一刻照常画的一样', async () => {
+    const poses: Record<string, { rotation: number[] }>[] = [];
+    const open = async (shatter: object | null, extra: Record<string, unknown>[], links: Record<string, unknown>, parent?: string) => {
+      poses.length = 0;
+      const model = async () => ({
+        object: new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial())), bones: ['arm'], animations: [],
+        setPose: (p: { bones?: (typeof poses)[number] }) => void (p.bones && poses.push(structuredClone({ ...p.bones }))),
+      });
+      const layers = [
+        layer('m', { type: 'model', model: 'c'.repeat(64), size: 100, ...(parent && { parent }), ...(shatter && { shatter }) }),
+        layer('b', { type: 'bone', bone: 'arm', parent: 'm', links }), layer('ball', { props: { x: ramp } }), ...extra,
+      ];
+      return runAnimation(doc(...layers), {}, undefined, { model: model as never });
+    };
+    const last = () => poses.at(-1)!.arm!.rotation;
+    const links = { rotX: formula('delay(a, 0.25) * 2 + t', { a: ['ball', 'x'] }), rotY: formula('clamp(a, 0, 30)', { a: ['deep', 'x'] }), rotZ: { source: 'deep', prop: 'x', factor: 1, offset: 5 } };
+    const deep = layer('deep', { parent: 'g', props: { x: ramp } });
+    const reversed = layer('g', { type: 'group', composite: true, remap: { keys: [{ t: 0, v: 1 }, { t: 1, v: 0 }] } });
+    const cases: [number, Record<string, unknown>[], string | undefined, number, number[]][] = [
+      // 模型在最外面，来源在倒着放的子合成里
+      [0.6, [deep, reversed], undefined, 0.6, [70.6, 30, 45]],
+      // 模型在晚 0.2 秒开始的合成里：里面的 0.5 秒是整段的 0.7 秒
+      [0.5, [deep, reversed, layer('late', { type: 'group', composite: true, offset: 0.2 })], 'late', 0.7, [90.5, 30, 35]],
+      // 模型自己也在倒着放的合成里：里面的 0.4 秒是整段的 0.6 秒
+      [0.4, [deep, reversed], 'g', 0.6, [70.4, 30, 45]],
+    ];
+    for (const [at, extra, parent, outer, want] of cases) {
+      await open({ at }, extra, links, parent);
+      const broken = last();
+      const whole = await open(null, extra, links, parent);
+      whole.instance.update(outer);
+      for (const k of [0, 1, 2]) {
+        expect(broken[k], `${outer} ${k}`).toBeCloseTo(want[k]!);
+        expect(last()[k], `${outer} ${k}`).toBeCloseTo(want[k]!);
+      }
     }
   });
 

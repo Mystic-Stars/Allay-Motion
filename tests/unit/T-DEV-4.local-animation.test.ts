@@ -331,7 +331,7 @@ describe('T-DEV-4 读写当前动画', () => {
     const before = doc();
     for (const [operation, path] of [
       [{ op: 'add', layer: { type: 'light', kind: 'point' } }, 'layers.6.parent'],
-      [{ op: 'add', layer: { type: 'text', text: 'x', parent: 's' } }, 'layers.6.parent'],
+      [{ op: 'add', layer: { type: 'rect', parent: 's' } }, 'layers.6.parent'],
       [{ op: 'add', layer: { type: 'light', kind: 'directional', castShadow: true, parent: 's' } }, 'layers.6.castShadow'],
       [{ op: 'update', id: 's', fields: { look: { focus: { target: 'nobody' } } } }, 'layers.1.look.focus.target'],
       [{ op: 'update', id: 'town', fields: { structure: mine } }, 'operations.0.fields.structure'],
