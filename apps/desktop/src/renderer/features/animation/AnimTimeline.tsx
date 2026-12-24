@@ -18,7 +18,7 @@ import { cn } from '@allay/ui/lib/utils';
 import { ArrowsOutLineHorizontal, CaretRight, MagnetStraight, MagnifyingGlassMinus, MagnifyingGlassPlus, Pause, Play, Plus, Repeat, SkipBack, SkipForward, SpeakerHigh } from '@phosphor-icons/react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KEY_EPSILON, keysOf, layerKeyTimes, sameKey, scaleKeys, shiftKeys, SNAP_PX, snapTime, timelineSnapPoints, type KeyRef } from '../../../shared/animation/edit';
+import { KEY_EPSILON, keysOf, layerKeyTimes, loopKeyTimes, sameKey, scaleKeys, shiftKeys, SNAP_PX, snapTime, timelineSnapPoints, type KeyRef, type ResolvedTrack } from '../../../shared/animation/edit';
 import { compositionPath } from '../../../shared/animation/composition-time';
 import { fracOf, panBy, revealTime, viewRange, zoomAt, type TimeView } from '../../../shared/animation/time-view';
 import { shiftLayers, shiftTargets } from '../../../shared/animation/shift-layers';
@@ -100,6 +100,25 @@ function RemapPoint({ at, ...props }: ComponentProps<'button'> & { at: number })
   return <button type="button" aria-pressed={Math.abs(at - time) < KEY_EPSILON} {...props} />;
 }
 
+/** 循环出来的部分：虚线加浅色的菱形，只看不能点。太密时只画虚线 */
+function LoopGhosts({ track, start, span, duration }: { track: ResolvedTrack | undefined; start: number; span: number; duration: number }) {
+  if (typeof track !== 'object' || !track.loop || track.keys.length < 2) return null;
+  const from = Math.max(0, start);
+  const to = Math.min(duration, start + span);
+  const pct = (tt: number) => `${((tt - start) / span) * 100}%`;
+  const first = track.keys[0]!.t;
+  const last = track.keys.at(-1)!.t;
+  const sides = [...(track.loop.before ? [[from, Math.min(to, first)] as const] : []), ...(track.loop.after ? [[Math.max(from, last), to] as const] : [])];
+  return (
+    <>
+      {sides.map(([a, b]) => b > a && <span key={a} className="pointer-events-none absolute top-1/2 -translate-y-1/2 border-t border-dashed border-fg-subtle" style={{ left: pct(a), width: `${((b - a) / span) * 100}%` }} data-testid="anim-loop-range" />)}
+      {(loopKeyTimes(track, from, to, MAX_GHOSTS) ?? []).map((tt) => (
+        <span key={tt} className="pointer-events-none absolute top-1/2 size-[7px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] border border-fg-subtle bg-surface-1" style={{ left: pct(tt) }} data-testid="anim-loop-key" />
+      ))}
+    </>
+  );
+}
+
 /** 图层行要用的操作。对象本身一直是同一个，行才能只在自己的数据变了时重画 */
 interface RowActions {
   dragBar(id: string, e: ReactPointerEvent): void;
@@ -126,6 +145,8 @@ interface TrackRowProps {
   act: RowActions;
 }
 
+/** 一条轨道最多画多少个循环出来的菱形 */
+const MAX_GHOSTS = 120;
 const NO_KEYS: readonly KeyRef[] = [];
 
 function sameRow(a: TrackRowProps, b: TrackRowProps): boolean {
@@ -234,6 +255,7 @@ const TrackRow = memo(function TrackRow({ layer, r: rl, depth, open, selected, k
             </span>
             <div className={cn('relative h-full flex-1', zoomed && 'overflow-x-clip')}>
               <span className="absolute top-1/2 h-px w-full bg-divider" />
+              <LoopGhosts track={rl.props[prop]} start={start} span={span} duration={duration} />
               {keysOf(rl.props[prop]).map((k) => {
                 const ref = { layer: layer.id, prop, t: k.t };
                 return (

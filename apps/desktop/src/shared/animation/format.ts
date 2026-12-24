@@ -12,6 +12,7 @@ const NOTES = [
   'Stage units: the short side of the canvas is 1080, origin at the centre, +x right, +y up. Rotation in degrees, time in seconds.',
   'layers are painted in array order: later layers are drawn in front. Inside a 3D scene depth decides instead.',
   'A track in props is a constant, or {"keys":[{t,v,ease}]} sorted by t. ease applies from that key to the next. "hold" keeps the value until the next key.',
+  'Before the first key and after the last key a track holds the end value. Add loop to a keyed track to continue it instead: {"keys":[...],"loop":{"after":"repeat"}}. repeat starts over, pingpong goes back and forth, accumulate starts each round where the last one ended (steps, spins, a walk that moves on). before does the same ahead of the first key. The setLoop operation of edit_layers changes it without rewriting the keys. Key one cycle and loop it rather than copying keys. For a seamless repeat give the last key the value of the first.',
   'A layer is visible in [from, to). parent chains transforms. A group with composite:true renders its children offscreen on its own clock.',
   'progress moves a layer along its path (0 to 1). draw reveals a stroke. blur, glow and colour props only work on composite groups and adjust layers.',
   'A composite group with scene3d:true is a 3D scene. Its blocks, items, players, creatures, structures and models share one space seen by the document camera. It may also hold lights, plain groups and nulls, nothing else, and no blend modes or mattes.',
