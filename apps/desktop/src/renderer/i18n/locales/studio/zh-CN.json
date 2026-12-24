@@ -1005,7 +1005,16 @@
         "size": "大小",
         "spread": "范围",
         "color": "颜色",
-        "drift": "飘动",
+        "shape": "形状",
+        "shapes": {
+          "round": "圆点",
+          "square": "方块"
+        },
+        "driftX": "横向速度",
+        "driftY": "纵向速度",
+        "driftZ": "前后速度",
+        "stretch": "拖长（秒）",
+        "nearFade": "近处淡出",
         "tone": "压住高光",
         "cloudStyles": {
           "soft": "薄云",

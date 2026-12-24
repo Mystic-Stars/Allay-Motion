@@ -1175,7 +1175,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     if (edge) out.edge = { strength: v('edge'), width: edge.width };
     if (shine) out.shine = v('shine');
     if (bloom) out.bloom = { strength: v('bloom'), threshold: bloom.threshold, radius: bloom.radius };
-    if (motes) out.motes = { brightness: v('motes'), count: motes.count, size: motes.size, spread: motes.spread, color: mixHex(motes.color), drift: [motes.drift.x, motes.drift.y, motes.drift.z], seed: motes.seed };
+    if (motes) out.motes = { brightness: v('motes'), count: motes.count, size: motes.size, spread: motes.spread, color: mixHex(motes.color), drift: [motes.drift.x, motes.drift.y, motes.drift.z], seed: motes.seed, shape: motes.shape, stretch: motes.stretch, near: motes.near };
     return out;
   }
   /** 灯光图层在 setLighting 的参数里占的那一项（每帧改它，不分配）；颜色按 colorMix 从 color 过渡到 colorTo */

@@ -13,7 +13,7 @@ import { clearHistory, undo, useProjectStore } from '../../apps/desktop/src/rend
 import { removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { splitLayers } from '../../apps/desktop/src/shared/animation/layer-edit';
 import { applyScenePreset, focusTargets, lookProps, SCENE_PRESETS } from '../../apps/desktop/src/shared/animation/scene3d';
-import { AnimationDocSchema, LOOK_PROPS, MAX_ANIMATION_DURATION, newAnimationDoc, parseAnimation, PROP_DEFAULTS, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocSchema, LOOK_PROPS, MAX_ANIMATION_DURATION, MAX_MOTES, newAnimationDoc, parseAnimation, PROP_DEFAULTS, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { MAX_AUDIO_BYTES, MAX_EXPORT_FRAMES } from '../../apps/desktop/src/shared/export';
 import { runAnimation } from './helpers/anim-runtime';
 
@@ -40,8 +40,11 @@ describe('T-ANIM-3D-LOOK 格式', () => {
     expect(errorsOf([block('b', { parent: undefined, props: { fog: 1 } })])).toContain('belong on a 3D scene');
     expect(errorsOf([scene({ look: { fog: { near: 500, far: 400 } } })])).toContain('fog.far must be greater');
     expect(errorsOf([scene({ look: { focus: { target: 'nobody' } } })])).toContain('invalid focus target');
-    expect(errorsOf([scene({ look: { motes: { count: 601 } } })])).toContain('count');
-    expect(LOOK_LIMITS.motes).toBe(600);
+    expect(errorsOf([scene({ look: { motes: { count: MAX_MOTES + 1 } } })])).toContain('count');
+    expect(LOOK_LIMITS.motes).toBe(MAX_MOTES);
+    // 旧工程没有这三项：读进来还是不拖长、不淡出的圆点
+    const old = make([scene({ look: { motes: { count: 600 } } })]).layers[0]!;
+    expect(old.type === 'group' && old.look?.motes).toMatchObject({ shape: 'round', stretch: 0, near: 0 });
   });
 
   it('遮蔽、亮边、高光不写就是关：不列属性，也不交给引擎', async () => {
@@ -69,13 +72,13 @@ describe('T-ANIM-3D-LOOK 格式', () => {
 describe('T-ANIM-3D-LOOK 运行时', () => {
   it('每一帧交给引擎的值按关键帧来，乱序求值相同；没有 look 的场景不调用 setLook', async () => {
     const d = make([scene({
-      look: { sky: { top: '#000000', topTo: '#FFFFFF', cloudSpeed: 0.1, glowColor: '#FFCF8A' }, fog: {}, bloom: {}, motes: {}, ao: {}, edge: { width: 5 }, shine: {} },
+      look: { sky: { top: '#000000', topTo: '#FFFFFF', cloudSpeed: 0.1, glowColor: '#FFCF8A' }, fog: {}, bloom: {}, motes: { shape: 'square', stretch: 0.05, near: 300 }, ao: {}, edge: { width: 5 }, shine: {} },
       props: { skyMix: { keys: [{ t: 0, v: 0 }, { t: 1, v: 1 }] }, exposure: { keys: [{ t: 0, v: -1 }, { t: 1, v: 1 }] }, fog: 0.3, ao: { keys: [{ t: 0, v: 0 }, { t: 1, v: 2 }] } },
     })], { camera: lens });
     const run = await runAnimation(d);
     run.instance.update(0.5);
     const look = structuredClone(run.compositions[0]!.look!);
-    expect(look).toMatchObject({ time: 0.5, exposure: 0, sky: { top: 0x808080, opacity: 1, clouds: PROP_DEFAULTS.clouds, cloudShift: [0.05, 0] }, fog: { amount: 0.3, near: 600 }, bloom: { strength: PROP_DEFAULTS.bloom }, motes: { brightness: PROP_DEFAULTS.motes, count: 200 }, occlusion: { strength: 1, radius: 60 }, edge: { strength: 1, width: 5 }, shine: 1, tone: 'soft' });
+    expect(look).toMatchObject({ time: 0.5, exposure: 0, sky: { top: 0x808080, opacity: 1, clouds: PROP_DEFAULTS.clouds, cloudShift: [0.05, 0] }, fog: { amount: 0.3, near: 600 }, bloom: { strength: PROP_DEFAULTS.bloom }, motes: { brightness: PROP_DEFAULTS.motes, count: 200, shape: 'square', stretch: 0.05, near: 300 }, occlusion: { strength: 1, radius: 60 }, edge: { strength: 1, width: 5 }, shine: 1, tone: 'soft' });
     expect(look.sky).toMatchObject({ glowColor: 0xffcf8a, glowSize: 0.5, curve: 0.55 });
     // 不写雾的颜色：跟着天空，由引擎取
     expect(look.fog).not.toHaveProperty('color');

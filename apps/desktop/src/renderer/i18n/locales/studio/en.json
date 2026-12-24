@@ -1013,7 +1013,16 @@
         "size": "Size",
         "spread": "Area",
         "color": "Colour",
-        "drift": "Drift",
+        "shape": "Shape",
+        "shapes": {
+          "round": "Round",
+          "square": "Square"
+        },
+        "driftX": "Drift X",
+        "driftY": "Drift Y",
+        "driftZ": "Drift Z",
+        "stretch": "Streak (s)",
+        "nearFade": "Fade near camera",
         "tone": "Soft highlights",
         "cloudStyles": {
           "soft": "Wispy",
