@@ -68,6 +68,7 @@ import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './Insp
 import { CompositionFields, PinnedField } from './CompositionFields';
 import { FxFields } from './FxFields';
 import { MaskSection } from './MaskSection';
+import { canShatter, ShatterSection } from './ShatterSection';
 import { LinkFields } from './LinkFields';
 import { BlockStateRow, LightFields, StructureFields } from './SceneFields';
 import { blockPatch, formatStateProps, isScene, sceneOf } from '../../../shared/animation/scene3d';
@@ -490,10 +491,10 @@ function CharsFields({ layer, set }: { layer: Extract<Layer, { type: 'text' }>; 
       <Row label={t('anim.props.chars')}>
         <Switch
           checked={!!c}
-          disabled={!c && !!layer.repeat}
+          disabled={!c && (!!layer.repeat || !!layer.shatter)}
           onCheckedChange={(on) => (on ? patch({}) : set({ chars: undefined }))}
           aria-label={t('anim.props.chars')}
-          title={!c && layer.repeat ? t('anim.props.charsNoRepeat') : undefined}
+          title={!c && layer.repeat ? t('anim.props.charsNoRepeat') : !c && layer.shatter ? t('anim.shatter.off') : undefined}
           data-testid="anim-text-chars"
         />
       </Row>
@@ -1011,6 +1012,7 @@ export function AnimPropsPanel() {
               </Group>
               <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
               {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
+              {canShatter(layer) && <ShatterSection layer={layer} resolved={resolvedLayer} />}
               <RepeatSection layer={layer} />
               {layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone' && <PathSection doc={doc} layer={layer} />}
             </div>

@@ -1010,6 +1010,22 @@
         "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow."
       }
     },
+    "shatter": {
+      "title": "Shatter",
+      "at": "Breaks at",
+      "pieces": "Pieces per side",
+      "speed": "Outward speed",
+      "lift": "Upward speed",
+      "gravity": "Gravity",
+      "spin": "Spin",
+      "ground": "Land at height",
+      "bounce": "Bounce",
+      "life": "Vanish after",
+      "noRepeat": "Turn off the replicator or per-character animation to shatter",
+      "off": "Turn off shatter first",
+      "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
+      "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity."
+    },
     "scene3d": {
       "name": "3D scene",
       "hint": "Blocks, items, players, creatures and structures in a scene share one space: nearer things hide farther ones, and the lights in the scene light them. Without lights they keep their usual shading.",
