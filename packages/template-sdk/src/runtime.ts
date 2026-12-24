@@ -468,6 +468,22 @@ export interface ModelHandle {
   /** 静止时的范围（格） */
   readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
   setPose(playback?: ModelPlayback): void;
+  /** 画很多份：每次 set 用 object 那一刻的姿势，所以各份的姿势可以不同 */
+  copies(count: number): ObjectCopies;
+}
+
+/**
+ * 同一个结构或模型的很多份，网格和贴图只有一份。只在 setup 里建；最多 256 份，三角形、半透明的面太多时抛错。
+ * 各份不可见时传不透明度 0。StructureMesh.object、ModelHandle.object 本身照旧，不在这些份里
+ */
+export interface ObjectCopies {
+  /** 加到场景里 */
+  object: THREE.Object3D;
+  count: number;
+  /** 第 index 份放在哪儿、不透明度（0–1，默认 1；没设过的不画） */
+  set(index: number, matrix: THREE.Matrix4, opacity?: number): void;
+  /** 一帧里改完所有份后调用一次 */
+  commit(): void;
 }
 
 /** 即时结构。使用与导入结构相同的尺寸、状态、方块实体和绘制预算。 */
@@ -529,6 +545,8 @@ export interface StructureMesh {
   /** 整体不透明度（0–1） */
   setOpacity(opacity: number): void;
   commit(): void;
+  /** 画很多份；不能和 setBlock、setOpacity 一起用 */
+  copies(count: number): ObjectCopies;
   /** 释放这个网格自己的逐方块数据（几何体和贴图归引擎管） */
   dispose(): void;
 }

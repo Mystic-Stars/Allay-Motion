@@ -1,4 +1,4 @@
-import { ROLES } from './roles';
+import { roleSize } from './roles';
 // 预览里直接选中、变换图层用的平面几何（docs/animation-editor.md 6.10）。除了文字和结构有多大要引擎量（MeasuredBounds），都由编辑器自己算：
 // 每个图层在舞台平面上的位置、旋转、缩放（沿父级相乘），以及它在自己坐标里的半宽半高。
 // 坐标是舞台的设计单位（原点在中心、+y 向上），与 ctx.stage 和动画文档一致。
@@ -157,8 +157,8 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
       return { hw: layer.size / 2, hh: layer.size / 2 };
     case 'player':
     case 'entity': {
-      const dimensions = layer.type === 'player' ? ROLES.player.size : ROLES[layer.entity][layer.baby ? 'baby' : 'size'];
-      const c = solid(dimensions);
+      const dimensions = roleSize(layer);
+      const c = solid([dimensions[0], dimensions[1], dimensions[2]]);
       const size = Math.max(1, Math.min(4000, layer.size));
       return { hw: c.hw * size, hh: c.hh * size };
     }

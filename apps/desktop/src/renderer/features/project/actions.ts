@@ -13,6 +13,7 @@ import { confirmDropPaint } from '../animation/paintSession';
 import { leaveModelTool } from '../models/modelTool';
 import { sourceFromDoc } from '../animation/source';
 import { keepModels } from '../models/clientModels';
+import { keepSkins } from '../skins/clientSkins';
 import { keepStructures } from '../structure-editor/clientStructures';
 import { previewEngine } from '../preview/previewEngine';
 import { askChoice } from './confirm';
@@ -192,6 +193,7 @@ export async function saveProject(as = false, grant?: string): Promise<{ handle:
   if (!data) return null;
   keepModels();
   keepStructures();
+  keepSkins();
   const { handle, epoch, revision } = useProjectStore.getState();
   const r = as ? await window.allay.project.saveAs(data, grant) : await window.allay.project.save(handle, data, grant);
   if (r.canceled) return null;
