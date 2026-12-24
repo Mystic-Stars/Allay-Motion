@@ -7,6 +7,7 @@ import { createPlayerModel } from '../../packages/engine/src/player-model';
 import { sampleTrack, type EaseEval, type ResolvedTrack } from '../../apps/desktop/src/shared/animation/edit';
 import { duplicateLayers, removeLayer } from '../../apps/desktop/src/shared/animation/layers';
 import { holdLimb, limbAt, plantFeet, releaseLimb, setBoneAim, setLimb, type LimbResult } from '../../apps/desktop/src/shared/animation/limbs';
+import { exposeAsParam } from '../../apps/desktop/src/shared/animation/params';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import type { Limb } from '../../apps/desktop/src/shared/animation/roles';
 import { AnimationDocSchema, newAnimationDoc, PROP_DEFAULTS, type AnimationDoc, type AnimProp } from '../../apps/desktop/src/shared/animation/schema';
@@ -236,5 +237,7 @@ describe('T-ANIM-112 手脚够到目标', () => {
     expect(made.layers.find((l) => l.id === 'b')).toMatchObject({ ik: { target: made.layers.at(-1)!.id } });
     expect(ok(setBoneAim(made, 'b', { on: false })).layers.find((l) => l.id === 'b')).not.toHaveProperty('ik');
     expect(val(made, 'b', 'ik', 0)).toBe(1);
+    // 没写过的强度暴露为参数时，默认值和检查器里看到的一样
+    expect(exposeAsParam(made, { kind: 'prop', layer: 'b', prop: 'ik' }, 'Reach', 'reach')!.doc.params).toMatchObject([{ type: 'number', default: 1 }]);
   });
 });
