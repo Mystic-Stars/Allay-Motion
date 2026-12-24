@@ -95,6 +95,8 @@ test('T-MDL-11 导入模型、选动作、更新文件后预览跟着变，撤�
       await ready(page);
       return hash(page, 0);
     }).toBe(empty);
+    // 预览也提示，写出图层名（docs/02-engine.md 2.14）
+    await expect(page.getByText(/不在库里，没有画出来|not in the library/).first()).toBeVisible();
   } finally {
     await app.close();
     removeUserDataDir(dir);

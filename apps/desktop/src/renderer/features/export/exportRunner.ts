@@ -6,8 +6,9 @@ import { frameCount } from '@allay/engine/frames';
 import { loadShader } from '../../engine-host/shaders';
 import { shaderIssueOf, type ShaderIssue, type ShaderSettings, type FrameQuality, type RenderMode, type OutputSettings, type ParamValues } from '@allay/template-sdk';
 import { hasLitScene } from '../../../shared/animation/scene3d';
-import type { ExportFailure, ExportPreset, ExportStepResult } from '../../../shared/export';
-import { EngineHost, EngineUnresponsiveError } from '../../engine-host/EngineHost';
+import type { ExportErrorCode, ExportFailure, ExportPreset, ExportStepResult } from '../../../shared/export';
+import { EngineHost } from '../../engine-host/EngineHost';
+import { missingAssetsOf, renderFailureOf, type RenderFailureReason } from '../../engine-host/render-failure';
 import { denoiserWeights, TracedRenderError, videoSamples } from '../../engine-host/path-trace';
 import { createResolver, loadStamp } from '../../engine-host/resource-client';
 import type { TemplateSource } from '../../templates/catalog';
@@ -88,7 +89,18 @@ export interface ExportDone {
   audio: boolean;
   /** 混音峰值超过 0 dBFS，整体压到了 −1 dBFS */
   peakNormalized: boolean;
+  /** 有几个模型、结构不在库里，画面里没有画出来 */
+  missing: number;
 }
+
+const FAILURE_CODES: Record<RenderFailureReason, ExportErrorCode> = {
+  timeout: 'template-unresponsive',
+  asset: 'asset-failed',
+  'out-of-memory': 'render-out-of-memory',
+  'device-lost': 'render-device-lost',
+  crashed: 'template-failed',
+  template: 'template-failed',
+};
 
 export type ExportOutcome = ExportDone | { kind: 'canceled' } | { kind: 'failed'; error: ExportFailure; frame: number | null; shaderIssue?: ShaderIssue };
 
@@ -279,6 +291,7 @@ export class ExportRun {
         throw renderFailure.error;
       }
       frame = null;
+      const missing = missingAssetsOf([...loaded.warnings, ...(await host.warnings())]).length;
 
       // 4. 封装
       this.onProgress({ stage: 'muxing', written: total, total, etaSeconds: 0 });
@@ -298,16 +311,18 @@ export class ExportRun {
         seconds: (performance.now() - started) / 1000,
         audio: mix.wav !== null,
         peakNormalized: mix.peakNormalized,
+        missing,
       };
     } catch (error) {
       if (this.canceled) return { kind: 'canceled' };
       if (this.jobId) await window.allay.export.cancel(this.jobId).catch(() => undefined);
       const issue = shaderIssueOf(error);
       if (issue) return { kind: 'failed', error: { code: 'shader-failed', detail: JSON.stringify(issue) }, frame, shaderIssue: issue };
-      const reason = error instanceof TracedRenderError ? error.reason : null;
-      if (reason === 'no-gpu' || reason === 'out-of-memory' || reason === 'device-lost') return { kind: 'failed', error: { code: `render-${reason}`, detail: String(error) }, frame };
-      const code = error instanceof EngineUnresponsiveError ? 'template-unresponsive' : 'template-failed';
-      return { kind: 'failed', error: { code, detail: error instanceof Error ? error.message : String(error) }, frame };
+      const { reason, detail } = renderFailureOf(error);
+      // 主进程把它写进日志
+      console.error(`[export] ${reason}: ${detail}`);
+      const code = error instanceof TracedRenderError && error.reason === 'no-gpu' ? 'render-no-gpu' : FAILURE_CODES[reason];
+      return { kind: 'failed', error: { code, detail }, frame };
     } finally {
       this.host?.dispose();
       this.host = null;

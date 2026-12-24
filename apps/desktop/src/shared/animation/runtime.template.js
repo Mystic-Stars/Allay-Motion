@@ -794,7 +794,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
    * 复制结构、模型：第一份就是 holder 里原来那个物体（选框、画贴图、摆骨骼都认它），其余由 make 建的一组实例画。
    * pose(i) 把物体摆成第 i 份的姿势，不动的不给。场景外整幅按最不透明的那份合成，其余各份按和它的比例抖动。
    */
-  function repeated(def, count, surface, stage, tracks, holder, make, pose) {
+  function repeated(def, count, surface, stage, tracks, holder, into, make, pose) {
     let copies;
     try {
       copies = make(count);
@@ -803,7 +803,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     // 原来那份不在 copies 里；场景外它要变淡时也由 copies 画，所以每一份都留了位置
     copies.object.userData.layer = def.id;
-    (surface || stage).scene.add(copies.object);
+    into.add(copies.object);
     const drawn = Array.from({ length: count }, () => ({ visible: false, opacity: 0, matrix: new THREE.Matrix4(), t: 0 }));
     const own = { opacity: 1, emission: 0 };
     const rest = { opacity: 1, emission: 0 };
@@ -851,20 +851,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { draws, commit, flush };
   }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
-  async function structureDraw(def, index, surface, stage, tracks, layerCopies) {
+  async function structureDraw(def, index, surface, stage, tracks, layerCopies, into) {
     const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}) }) : null;
     if (!handle) {
       if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
-      return { draws: layerCopies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+      return { draws: layerCopies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: def.size };
     }
     const mesh = handle.mesh();
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
     holder.add(paintable(def, mesh.object));
-    (surface || stage).scene.add(holder);
-    if (def.repeat) return { ...repeated(def, layerCopies.length, surface, stage, tracks, holder, mesh.copies), unit: def.size, content: [{ object: holder }] };
+    into.add(holder);
+    if (def.repeat) return { ...repeated(def, layerCopies.length, surface, stage, tracks, holder, into, mesh.copies), unit: def.size, content: [{ object: holder }] };
     const present = presenter(def, surface, stage, tracks, holder);
     const broken = def.shatter ? shatterBlocks(def, index, handle, mesh) : null;
     if (broken) {
@@ -886,12 +886,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
   }
   /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
-  async function modelDraw(def, index, surface, stage, tracks, layerCopies) {
+  async function modelDraw(def, index, surface, stage, tracks, layerCopies, into) {
     const handle = def.model ? await ctx.resources.model(def.model, { optional: true }) : null;
     if (!handle) {
       if (def.model) ctx.warn(`model ${def.model} is not available`);
       if (surface) surface.object.visible = false;
-      return { draws: layerCopies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+      return { draws: layerCopies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: def.size };
     }
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
@@ -900,7 +900,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     pivot.userData.layer = def.id;
     pivot.add(handle.object);
     holder.add(pivot);
-    (surface || stage).scene.add(holder);
+    into.add(holder);
     const present = presenter(def, surface, stage, tracks, holder);
     const from = typeof def.from === 'number' ? def.from : 0;
     const play = { animation: def.animation, seconds: 0, ...(def.loop && def.loop !== 'file' ? { loop: def.loop } : {}) };
@@ -981,7 +981,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (reaching) reach(layers[index], at);
       handle.setPose(play);
     };
-    if (def.shatter) return { ...(await shatterDraw(def, index, (surface || stage).scene, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim, pivot };
+    if (def.shatter) return { ...(await shatterDraw(def, index, into, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim, pivot };
     if (def.repeat) {
       let last;
       const turned = new THREE.Matrix4();
@@ -1003,7 +1003,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         }
         handle.setPose(play);
       };
-      const { draws, commit, flush } = repeated(def, layerCopies.length, surface, stage, tracks, holder, handle.copies, pose);
+      const { draws, commit, flush } = repeated(def, layerCopies.length, surface, stage, tracks, holder, into, handle.copies, pose);
       return {
         draws,
         commit,
@@ -1043,7 +1043,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (base) goalAt.applyMatrix4(base);
     return goalAt.applyMatrix4(inverse).toArray();
   }
-  async function roleDraw(def, surface, stage, tracks) {
+  async function roleDraw(def, surface, stage, tracks, into) {
     const player = def.type === 'player';
     const rig = roles[player ? 'player' : def.entity];
     // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
@@ -1075,7 +1075,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     pivot.position.y = -(box[3] || 0) - box[1] / 2;
     pivot.add(handle.object);
     holder.add(pivot);
-    (surface || stage).scene.add(holder);
+    into.add(holder);
     const present = presenter(def, surface, stage, tracks, holder);
     const parts = {};
     const joints = Object.entries(rig.parts).map(([name, part]) => {
@@ -2542,6 +2542,50 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return keys.length > 0 ? `[${keys.map((k) => `${k}=${state[k]}`).join(',')}]` : '';
   }
   const layers = [];
+  // ---- 用到才装（docs/02-engine.md 2.14）----
+  // 角色、结构、模型的素材大，长动画里有几百个，全装完要十几秒。它们第一次要画出来的那一帧才装：
+  // update 遇到没装好的先记下，引擎从 pending() 拿到要等的，等完把同一时刻重来一遍再画。
+  /** 这一帧要画、还没装好的 */
+  const wanted = new Set();
+  const unitOf = (def) => (isRole(def) ? Math.max(1, Math.min(4000, def.size)) : def.size);
+  /** 几个图层重合时谁在后面画：看图层顺序，不看谁先装好（packages/engine/src/draw-order.ts） */
+  const ranked = (object, index) => object.traverse((o) => (o.userData.rank = index));
+  function installLazily(def, index, surface, stage, tracks, copies) {
+    // 位置先占好：装好的先后不影响场景里的顺序
+    const into = new THREE.Object3D();
+    into.matrixAutoUpdate = false;
+    (surface || stage).scene.add(into);
+    let l = null;
+    let loading = null;
+    const load = () => (loading ||= (isRole(def) ? roleDraw(def, surface, stage, tracks, into)
+      : def.type === 'structure' ? structureDraw(def, index, surface, stage, tracks, copies, into)
+        : modelDraw(def, index, surface, stage, tracks, copies, into)).then((built) => {
+      if (stage) ranked(into, index);
+      l.draws = built.draws;
+      l.commit = built.commit;
+      l.content = built.content || [];
+      l.pivot = built.pivot;
+      // 看不见时也要走一遍，把刚放进场景的关掉
+      l.idle = false;
+      if (built.addBone) for (const bone of l.bones) built.addBone(bone);
+      if (l.pivot) l.pivot.userData.local = () => localOf(l);
+      if (built.ready) built.ready();
+      l.aim = built.aim;
+    }).catch((error) => {
+      // 半途出错：清掉放了一半的，下次用到时重新装
+      into.clear();
+      loading = null;
+      throw error;
+    }));
+    const apply = (visible) => {
+      if (surface) surface.object.visible = false;
+      if (visible) wanted.add(l);
+    };
+    return { draws: copies.map(() => ({ apply })), commit: () => undefined, unit: unitOf(def), lazy: (layer) => {
+      l = layer;
+      l.load = load;
+    } };
+  }
   /** 等图层和镜头都算完再做的事（特效要按镜头排远近、按灯算亮度） */
   const late = [];
   for (let index = 0; index < doc.layers.length; index++) {
@@ -2562,12 +2606,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     // 非普通混合必须作用于最终输出，不能在透明的离屏底色上先混合。
     const drawing = surface && def.blend ? { ...def, blend: 'normal' } : def;
     const stage = stages.get(containerOf(def)) || null;
-    const built = isRole(def) ? await roleDraw(def, surface, stage, tracks)
-      : def.type === 'structure' ? await structureDraw(def, index, surface, stage, tracks, copies)
-        : def.type === 'model' ? await modelDraw(def, index, surface, stage, tracks, copies)
+    const before = stage ? stage.scene.children.length : 0;
+    const built = isRole(def) || def.type === 'structure' || def.type === 'model' ? installLazily(def, index, surface, stage, tracks, copies)
         : def.type === 'fx' ? await fxDraw(drawing, index, surface ? surface.scene : destination, stage)
         : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);
-    layers.push({
+    if (stage) for (const o of stage.scene.children.slice(before)) ranked(o, index);
+    const layer = {
       def,
       surface,
       tracks,
@@ -2575,10 +2619,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       draws: built.draws,
       commit: built.commit,
       content: built.content || [],
-      addBone: built.addBone,
-      ready: built.ready,
-      aim: built.aim,
-      pivot: built.pivot,
+      /** 接在模型上的骨骼图层；装好以后才有的：手脚够向目标、编辑器认的物体 */
+      bones: [],
+      load: null,
+      aim: undefined,
+      pivot: undefined,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       pinned: false,
       flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
@@ -2601,7 +2646,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       opacity: 1,
       solo: def.solo === true,
       path: def.path ? pathTable(def.path) : null,
-    });
+    };
+    layers.push(layer);
+    if (built.lazy) built.lazy(layer);
   }
 
   // 父子层级：父级先算。按依赖排一个顺序（schema 已经保证没有环、父级存在）
@@ -2662,7 +2709,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
-  for (const l of layers) if (l.def.type === 'bone' && l.parent >= 0 && layers[l.parent].addBone) layers[l.parent].addBone(l);
+  for (const l of layers) if (l.def.type === 'bone' && l.parent >= 0) layers[l.parent].bones.push(l);
   const order = [];
   const placed = new Array(layers.length).fill(false);
   const place = (i, depth) => {
@@ -2677,12 +2724,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   for (const o of owned) if (o.target) o.target.anchored = true;
   // 手脚的目标：看不见时位置也要算
   // 编辑器量骨骼末端用（packages/engine/src/rig.ts）：模型图层里的坐标 → 它父级的坐标
-  for (const l of layers) if (l.pivot) l.pivot.userData.local = () => {
+  function localOf(l) {
     // 复制器：编辑器认第一份，它的位置带着偏移和自己的时刻
     const m = l.def.repeat ? l.pivot.parent.matrix.clone() : new THREE.Matrix4().multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit));
     return l.parent >= 0 ? m.premultiply(layers[l.parent].world.clone().invert()) : m;
-  };
-  const reachers = layers.filter((l) => l.aim);
+  }
   for (const l of layers) {
     if (!l.def.ik) continue;
     for (const goal of l.def.type === 'bone' ? [l.def.ik] : Object.values(l.def.ik)) if (goal && byId.has(goal.target)) layers[byId.get(goal.target)].anchored = true;
@@ -2771,12 +2817,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return out.compose(position, quaternion, stretched((p) => sample(tr[p], tt), scaleV));
   }
 
-  for (const l of layers) if (l.ready) l.ready();
-
   return {
     duration,
     cutTime: doc.cutTime === undefined ? null : doc.cutTime,
+    pending() {
+      if (wanted.size === 0) return null;
+      const jobs = Array.from(wanted, (l) => l.load());
+      wanted.clear();
+      // 全部有结果才返回，不留着还在装的去画下一遍
+      return Promise.allSettled(jobs).then((done) => {
+        const failed = done.find((r) => r.status === 'rejected');
+        if (failed) throw failed.reason;
+      });
+    },
     update(outer) {
+      wanted.clear();
       for (let k = 0; k < order.length; k++) {
         const l = layers[order[k]];
         const parent = l.parent >= 0 ? layers[l.parent] : null;
@@ -2869,7 +2924,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
-      for (const l of reachers) l.aim(l, l.time);
+      for (const l of layers) if (l.aim) l.aim(l, l.time);
       for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
       for (const finish of late) finish();
       // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）

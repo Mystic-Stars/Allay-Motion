@@ -44,6 +44,9 @@ import { parseStructurePayload, type LoadedStructure, type PlanCache, type Plann
 export type ResolveResource = (kind: ResourceKind, id: string) => Promise<ResourcePayload | null>;
 export type Warn = (message: string) => void;
 
+/** 取素材时出错（读文件失败、解码的线程坏了）。和“没有这个素材”是两回事：没有时用占位或不画，出错时这一帧不能画 */
+export class AssetError extends Error {}
+
 /** 贴图上挂的 CPU 侧信息（物品挤出、文字、九宫格要用） */
 export interface TextureInfo {
   id: string;
@@ -277,6 +280,22 @@ export class EngineResources {
     private readonly log: (level: 'debug' | 'warn' | 'error', message: string) => void,
   ) {}
 
+  /** 向宿主要素材。null 是没有；出错时抛 AssetError */
+  private async ask(kind: ResourceKind, id: string): Promise<ResourcePayload | null> {
+    try {
+      return await this.resolve(kind, id);
+    } catch (error) {
+      throw new AssetError(`${kind} ${id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** 取的时候出错的不留在缓存里，下次再取；错误照样往外抛 */
+  private retryLater(cache: Map<string, unknown>, key: string, error: unknown): void {
+    if (!(error instanceof AssetError)) return;
+    cache.delete(key);
+    throw error;
+  }
+
   /** 资源栈变了：清空贴图和资源栈字体（兜底字体不随资源栈变） */
   setStamp(stamp: string): void {
     if (stamp === this.stamp) return;
@@ -315,14 +334,14 @@ export class EngineResources {
   model(id: string): Promise<LoadedModel | null> {
     let p = this.models.get(id);
     if (!p) {
-      p = this.resolve('model', id)
-        .catch(() => null)
+      p = this.ask('model', id)
         .then((raw) => {
           if (!raw) return null;
           if (raw.kind !== 'model') throw new TypeError('expected a model payload');
           return parseModelPayload(raw);
         })
         .catch((error: unknown) => {
+          this.retryLater(this.models, id, error);
           this.log('warn', `model ${id} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
           return null;
         });
@@ -335,15 +354,13 @@ export class EngineResources {
   structure(id: string): Promise<LoadedStructure | null> {
     let p = this.structures.get(id);
     if (!p) {
-      p = this.resolve('structure', id).then(
-        (raw) => {
-          if (!raw) return null;
-          if (raw.kind !== 'structure') throw new TypeError('expected a structure payload');
-          return parseStructurePayload(raw);
-        },
-        () => null,
-      );
+      p = this.ask('structure', id).then((raw) => {
+        if (!raw) return null;
+        if (raw.kind !== 'structure') throw new TypeError('expected a structure payload');
+        return parseStructurePayload(raw);
+      });
       p = p.catch((error: unknown) => {
+        this.retryLater(this.structures, id, error);
         this.log('warn', `structure ${id} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
         return null;
       });
@@ -358,14 +375,14 @@ export class EngineResources {
   blockModel(state: string): Promise<BakedBlock | null> {
     let p = this.blockModels.get(state);
     if (!p) {
-      p = this.resolve('block-model', state)
-        .catch(() => null)
+      p = this.ask('block-model', state)
         .then((raw) => {
           if (!raw) return null;
           if (raw.kind !== 'block-model') throw new TypeError('expected a block-model payload');
           return (BakedBlocksSchema.parse([raw.data])[0] ?? null) as BakedBlock | null;
         })
         .catch((error: unknown) => {
+          this.retryLater(this.blockModels, state, error);
           this.log('warn', `block model ${state} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
           return null;
         });
@@ -380,14 +397,14 @@ export class EngineResources {
   itemModel(id: string): Promise<ResolvedItemModel | null> {
     let p = this.itemModels.get(id);
     if (!p) {
-      p = this.resolve('item-model', id)
-        .catch(() => null)
+      p = this.ask('item-model', id)
         .then((raw) => {
           if (!raw) return null;
           if (raw.kind !== 'item-model') throw new TypeError('expected an item-model payload');
           return ResolvedItemModelSchema.parse(raw.data) as ResolvedItemModel;
         })
         .catch((error: unknown) => {
+          this.retryLater(this.itemModels, id, error);
           this.log('warn', `item model ${id} payload rejected: ${error instanceof Error ? error.message : String(error)}`);
           return null;
         });
@@ -477,6 +494,7 @@ export class EngineResources {
     let p = this.textures.get(key);
     if (!p) {
       const fetched = this.fetchTexture(id, filter).catch((error: unknown) => {
+        this.retryLater(this.textures, key, error);
         this.log('warn', `texture ${id} failed: ${error instanceof Error ? error.message : String(error)}`);
         return null;
       });
@@ -523,7 +541,7 @@ export class EngineResources {
     let p = this.textures.get(key);
     if (!p) {
       p = (async () => {
-        const [raw, original] = await Promise.all([this.resolve('texture', swap).catch(() => null), this.texture(id, () => undefined)]);
+        const [raw, original] = await Promise.all([this.ask('texture', swap), this.texture(id, () => undefined)]);
         const payload = raw === null ? null : TexturePayloadSchema.parse(raw);
         if (!payload) return this.placeholderTexture();
         const info = textureInfo(original);
@@ -532,7 +550,10 @@ export class EngineResources {
       })();
       this.textures.set(key, p);
     }
-    const tex = await p;
+    const tex = await p.catch((error: unknown) => {
+      this.retryLater(this.textures, key, error);
+      throw error;
+    });
     if (!textureInfo(tex)?.missing) return tex;
     this.textures.delete(key);
     warn(`texture ${swap} is missing; ${id} keeps its original texture`);
@@ -551,7 +572,7 @@ export class EngineResources {
   private async fetchTexture(id: string, filter: TextureFilter): Promise<THREE.Texture | null> {
     // 实体贴图在各版本之间改过名、换过布局：按资源栈里实际有的取（entity-textures.ts）
     const payload = await loadWithOlderNames(id, async (name) => {
-      const raw = await this.resolve('texture', name);
+      const raw = await this.ask('texture', name);
       return raw === null ? null : TexturePayloadSchema.parse(raw);
     });
     if (payload === null) return null;

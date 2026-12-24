@@ -1011,6 +1011,12 @@ export interface TemplateInstance {
   /** 把画面摆到时刻 t（秒）。只能依赖 t 和 setup 时建立的状态；引擎可能按任意顺序、多次调用 */
   update(t: number): void;
   /**
+   * 用到才装的内容（可选，docs/02-engine.md 2.14）。引擎在每次 update(t) 之后调用：这个时刻要画的都装好了就返回 null；
+   * 还有没装好的，返回一个装好时兑现的 Promise，引擎等它、把同一时刻的 update 重来一遍，再画。装不上时让它拒绝，这一帧就报错。
+   * 装没装好不能影响同一时刻的画面
+   */
+  pending?(): Promise<void> | null;
+  /**
    * 编辑器要在画面上标出的内容（可选，不影响画面）。引擎只在宿主问起时调用，量出每个 id 的包围盒。
    * 量的是 object 的子物体在 object 自己坐标里的范围，object 自己的位置和旋转不算
    */
