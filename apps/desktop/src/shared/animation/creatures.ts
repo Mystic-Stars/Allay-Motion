@@ -147,7 +147,7 @@ const TABLE = table({
   },
   'minecraft:armadillo': {
     parts: { ...ANIMAL, tail: 'tail' }, baby: true, gait: { kind: 'walk', rate: 0.13 },
-    poses: [stand, { key: 'hide', set: { hiding: 1 }, mode: 'hold' }, { key: 'peek', set: { hiding: 1, peek: { loop: 60 } }, mode: 'act' }],
+    poses: [stand, { key: 'hide', set: { hiding: 1, peek: 50 }, mode: 'hold' }, { key: 'peek', set: { hiding: 1, peek: { loop: 60 } }, mode: 'act' }],
   },
   'minecraft:axolotl': {
     parts: { ...ANIMAL, tail: 'tail' }, baby: true, variants: [['lucy', 'wild', 'gold', 'cyan', 'blue']], gait: { kind: 'swim', move: { moving: 1 } },

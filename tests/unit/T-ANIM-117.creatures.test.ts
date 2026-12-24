@@ -12,6 +12,8 @@ import { ALL_ENTITY_MODELS } from '../../packages/engine/src/entity-models';
 import type { EntityOptions } from '../../packages/template-sdk/src/index';
 import { runAnimation, THREE } from './helpers/anim-runtime';
 
+type Three<K extends 'Object3D' | 'ShaderMaterial' | 'Vector3' | 'Texture' | 'Material'> = InstanceType<(typeof THREE)[K]>;
+
 /** 引擎有模型、但不是生物的 */
 const NOT_CREATURES = [
   'banner', 'bed', 'bell', 'chest', 'conduit', 'copper_golem_statue', 'creeper_head', 'decorated_pot', 'double_chest', 'dragon_head', 'piglin_head', 'player_head',
@@ -29,15 +31,15 @@ const doc = (l: object) => AnimationDocSchema.parse({ ...newAnimationDoc('Test')
 const valid = (l: object) => AnimationDocSchema.safeParse({ ...newAnimationDoc('Test'), layers: [l] }).success;
 
 /** 看得见的每一块：在哪、用哪张贴图、什么颜色 */
-function snapshot(root: THREE.Object3D): string {
+function snapshot(root: Three<'Object3D'>): string {
   root.updateMatrixWorld(true);
   const out: string[] = [];
-  const visit = (o: THREE.Object3D) => {
+  const visit = (o: Three<'Object3D'>) => {
     if (!o.visible) return;
     if (o instanceof THREE.Mesh) {
-      const m = o.material as THREE.ShaderMaterial;
-      const tint = m.uniforms?.tint?.value as THREE.Vector3 | undefined;
-      if (m.visible) out.push(`${(m.uniforms?.map?.value as THREE.Texture | undefined)?.name ?? ''} ${tint?.toArray().map((v) => v.toFixed(3)).join(' ') ?? ''} ${o.matrixWorld.elements.map((v) => v.toFixed(4)).join(' ')}`);
+      const m = o.material as Three<'ShaderMaterial'>;
+      const tint = m.uniforms?.tint?.value as Three<'Vector3'> | undefined;
+      if (m.visible) out.push(`${(m.uniforms?.map?.value as Three<'Texture'> | undefined)?.name ?? ''} ${tint?.toArray().map((v) => v.toFixed(3)).join(' ') ?? ''} ${o.matrixWorld.elements.map((v) => v.toFixed(4)).join(' ')}`);
     }
     o.children.forEach(visit);
   };
@@ -77,13 +79,13 @@ describe('T-ANIM-117 生物图层', () => {
       handle.setPose({});
       const box = new THREE.Box3();
       const v = new THREE.Vector3();
-      const visit = (o: THREE.Object3D) => {
+      const visit = (o: Three<'Object3D'>) => {
         if (!o.visible) return;
-        if (o instanceof THREE.Mesh && (o.material as THREE.Material).visible) for (let i = 0, p = o.geometry.getAttribute('position'); i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
+        if (o instanceof THREE.Mesh && (o.material as Three<'Material'>).visible) for (let i = 0, p = o.geometry.getAttribute('position'); i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
         o.children.forEach(visit);
       };
       handle.object.updateMatrixWorld(true);
-      visit(handle.object as unknown as THREE.Object3D);
+      visit(handle.object as unknown as Three<'Object3D'>);
       const [w, h, d, base = 0] = roleSize({ type: 'entity', entity: id, baby, ...(variant && { variant }) });
       const name = `${id} ${baby ? 'baby' : ''} ${variant ?? ''}`;
       expect(Math.abs(w - 2 * Math.max(-box.min.x, box.max.x)), `${name} 宽`).toBeLessThan(0.02);
