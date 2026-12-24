@@ -346,6 +346,22 @@ describe('T-DEV-4 读写当前动画', () => {
     for (const args of [{ times: [] }, { times: [0, 0, 0, 0, 0, 0, 0] }, { times: [0], maxEdge: 1025 }]) expect(AnimationAction.safeParse({ name: 'render_frames', args }).success).toBe(false);
   });
 
+  it('换角度取画面要说得清看哪个三维场景；工程和修订号不变', async () => {
+    const layers = ['a', 'b'].flatMap((id) => [{ id, name: id, type: 'group', composite: true, scene3d: true, props: {} }, { id: `${id}-cube`, name: id, type: 'block', block: 'minecraft:stone', parent: id, props: {} }]);
+    open('Local', { layers: [...layers, { id: 'flat', name: 'flat', type: 'rect', props: {} }] } as unknown as Partial<AnimationDoc>);
+    await grant();
+    const before = JSON.stringify(doc());
+    const { revision } = project();
+    const look = (view: object) => invoke(AnimationAction.parse({ name: 'render_frames', args: { times: [0], view } }));
+    vi.mocked(renderFrames).mockClear();
+    for (const view of [{ from: 'top' }, { from: 'top', target: 'flat' }, { from: 'top', target: 'none' }]) expect(await look(view)).toMatchObject({ error: 'invalid', issues: [{ path: 'view.target' }] });
+    expect(renderFrames).not.toHaveBeenCalled();
+    expect(await look({ from: { yaw: 30, pitch: 45 }, target: 'b-cube', zoom: 2 })).toMatchObject({ revision, frames: [{ t: 0 }] });
+    expect(vi.mocked(renderFrames).mock.lastCall![2]).toMatchObject({ view: { from: { yaw: 30, pitch: 45 }, target: 'b-cube', zoom: 2 } });
+    expect([JSON.stringify(doc()), project().revision]).toEqual([before, revision]);
+    for (const view of [{}, { from: 'above' }, { from: { yaw: 0, pitch: 91 } }, { from: 'top', zoom: 0 }, { from: 'top', path: 'x' }]) expect(AnimationAction.safeParse({ name: 'render_frames', args: { times: [0], view } }).success).toBe(false);
+  });
+
   it('保存位置由用户选：第一次总是另存为，之后写回同一个文件，带上授权编号', async () => {
     open('Local', {}, randomUUID());
     await grant();
