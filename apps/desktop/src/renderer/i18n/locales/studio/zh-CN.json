@@ -1865,6 +1865,15 @@
         "back": "回弹"
       },
       "rest": "更多"
+    },
+    "client": {
+      "changed_other": "AI 改了 {{count}} 个图层",
+      "removed_other": "AI 删了 {{count}} 个图层",
+      "settings": "AI 改了动画设置",
+      "undo": "撤销",
+      "undoCommand": "撤销 AI 的上一步",
+      "show": "选中 AI 刚改过的图层",
+      "dismiss": "收起提示"
     }
   },
   "cover": {

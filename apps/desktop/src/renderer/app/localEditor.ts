@@ -1,0 +1,68 @@
+// 本地连接看和动编辑器界面的两个操作（docs/animation-editor.md 6.26）：读界面停在哪、选中图层给用户看。
+// 只有当前动画里的编号和时刻；不改动画，不进撤销历史。
+import { docDuration } from '../../shared/animation/resolve';
+import type { AnimationDoc } from '../../shared/animation/schema';
+import { MAX_SELECTION, type AnimationAction, type AnimationResult } from '../../shared/local-animation';
+import { currentAreas, switchWorkspace, useAreas } from '../features/animation/areas';
+import { flashLayers, lastClientStep } from '../features/animation/clientEdits';
+import { editTime } from '../features/animation/composition';
+import { usePaintSession } from '../features/animation/paintSession';
+import { useStage } from '../features/animation/stageTools';
+import { useAnimationUi } from '../features/animation/uiState';
+import { useModelTool } from '../features/models/modelTool';
+import { useProjectStore } from '../stores/projectStore';
+import { useTransportStore } from '../stores/transportStore';
+import { useUiStore } from '../stores/uiStore';
+
+/** 用户正在画皮肤、改模型、拖东西：这时换掉他眼前的东西会打断他 */
+export const userBusy = () => usePaintSession.getState().session !== null || useModelTool.getState().session !== null || useStage.getState().active !== null || !useProjectStore.temporal.getState().isTracking;
+
+export function editorState(connection: string): AnimationResult {
+  const project = useProjectStore.getState();
+  const ui = useAnimationUi.getState();
+  const known = new Set(project.template?.animation?.doc.layers.map((l) => l.id));
+  const selected = ui.layers.filter((id) => known.has(id));
+  const transport = useTransportStore.getState();
+  return {
+    revision: project.revision,
+    time: transport.time,
+    playing: transport.playing,
+    workspace: useUiStore.getState().settings.layout.anim.workspace,
+    timeline: currentAreas().tracks ? ui.view : 'closed',
+    composition: ui.inside && known.has(ui.inside) ? { id: ui.inside, time: editTime() } : null,
+    selected: selected.slice(0, MAX_SELECTION),
+    selectedCount: selected.length,
+    keys: ui.keys.filter((k) => known.has(k.layer)).slice(0, MAX_SELECTION).map(({ layer, prop, t }) => ({ id: layer, prop, t })),
+    busy: userBusy(),
+    canUndo: lastClientStep()?.by === connection,
+  };
+}
+
+/** 选中图层：在别的合成里就先进去，折起来的上级打开。给了时刻就跳过去（整段动画的秒数） */
+export function selectForUser(doc: AnimationDoc, { ids, workspace, t }: Extract<AnimationAction, { name: 'select_layers' }>['args']): AnimationResult {
+  const byId = new Map(doc.layers.map((l) => [l.id, l]));
+  const missing = ids.findIndex((id) => !byId.has(id));
+  if (missing >= 0) return { error: 'invalid', issues: [{ path: `ids.${missing}`, message: 'unknown layer' }] };
+  if (t !== undefined && t > docDuration(doc)) return { error: 'invalid', issues: [{ path: 't', message: 'must not be after the end' }] };
+  if (userBusy()) return { error: 'busy' };
+  const ui = useAnimationUi.getState();
+  const parents = (id: string) => {
+    const out: string[] = [];
+    for (let p = byId.get(id)?.parent; p !== undefined && out.length < doc.layers.length; p = byId.get(p)?.parent) out.push(p);
+    return out;
+  };
+  // 不在现在打开的合成里：退回最外层，那里列得出全部图层
+  if (ui.inside && ids.some((id) => !parents(id).includes(ui.inside!))) ui.setInside(null);
+  const open = new Set(ids.flatMap(parents));
+  useAnimationUi.setState((s) => ({ folded: Object.fromEntries(Object.entries(s.folded).filter(([id]) => !open.has(id))) }));
+  useAnimationUi.getState().selectLayers(ids);
+  useAreas.setState({ max: null });
+  if (workspace) switchWorkspace(workspace);
+  const transport = useTransportStore.getState();
+  if (t !== undefined) {
+    transport.setPlaying(false);
+    transport.setTime(t);
+  }
+  flashLayers(ids);
+  return { selectedCount: ids.length, time: useTransportStore.getState().time };
+}

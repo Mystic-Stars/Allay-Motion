@@ -199,7 +199,7 @@ export interface EditorHost {
 | `create_animation` | 新建空白动画 | 同一连接可以建多条。当前动画有未保存修改时返回 `unsaved` |
 | `set_animation` | 换整份文档 | 带修订号 |
 | `update_animation` | 改顶层字段 | 名字、时长、分类、镜头、音效、标记、参数等；`null` 去掉一个字段 |
-| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`，最多 200 步。任一步不成立则整批不做，成功是一步撤销 |
+| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`；一段关键帧的 `setEase`、`shiftKeys`、`scaleKeys`；`group`（`composite` 为真是预合成）、`ungroup`、`split`、`align`；`ground`（落到脚下的结构）、`scenePreset`。最多 200 步。时刻都是图层自己的时间。任一步不成立则整批不做，成功是一步撤销 |
 | `set_canvas` | 改画布 | 宽、高、帧率 |
 | `create_model` | 用方块拼一个小模型，加成图层；`insert: false` 时只存，返回的编号自己放进图层 | 最多 256 个方块，整面一种颜色或逐像素画，颜色可以带透明度。坐标和画面一致：右、上、朝观众。模型存进本机的模型库，加图层是一步撤销。没写进动画的、被换下来的旧版本，动画和撤销记录里都没有了就删掉；别的即使没有图层用也留到退出；存进过文件或模板的不删 |
 | `update_model` | 换掉一个模型图层的方块 | 要给整份方块；图层的位置、大小、关键帧不变 |
@@ -213,6 +213,9 @@ export interface EditorHost {
 | `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，`quality` 用高质量渲染，都见下。有图层因为素材不在本机没画出来时写在 `notes`；画不了时 `issues` 写原因 |
 | `cancel_render` | 停掉高质量取帧 | 没有在画的返回 `unavailable` |
 | `seek_preview` | 定位应用内的预览 | 只返回秒数 |
+| `get_editor_state` | 用户在看什么 | 选中的图层和关键帧（各最多列 200 个）、预览停在哪一刻、在哪个工作区、打开了哪个合成、用户是不是正在拖动或画画（`busy`）、能不能撤自己的上一步 |
+| `select_layers` | 选中图层给用户看 | 不改动画。折起来的上级会打开，图层短暂标出来；可以顺带换工作区、跳到某一刻。用户正在拖动、画皮肤、改模型时返回 `busy` |
+| `undo_last_edit` | 撤掉这个连接的上一步 | 用户在那之后改过、撤销过就不撤，返回 `invalid`；可以接着往前撤。带修订号 |
 | `save_animation` | 保存 | 每次授权后的第一次由用户在对话框里选位置，之后写回同一个文件。45 秒还没选好先返回 `waiting`。返回 `saved` 和 `unsaved`（保存期间用户又改过时为真） |
 | `start_export`、`get_export`、`cancel_export` | 导出 | 每次由用户确认；只返回本连接最近一次任务的状态和进度，失败时 `reason` 写原因，不带本机路径 |
 
@@ -269,7 +272,7 @@ export interface EditorHost {
 - 动画操作经 H11 命令 `local.animation` 在界面端执行，入参和结果在 MCP 模块、主进程、界面三处各自校验。没有执行代码、联网、读写任意路径的工具。动画文档里没有放代码的字段，出现多余字段一律拒绝。
 - 本机引用不外传：文档交给客户端之前，本机图片（`file:`、`asset:`）、导入的字体和音效、皮肤和视频库、用户的结构的编号都换成 `local:image-1` 这样的占位，写回时还原。哪些字段是引用从 schema 里看：能写任意文字的字段（图层名、文字内容、标记名等）原样进出，写着占位的样子也不会被换。编造的占位和直接写入的本机引用会被拒绝。
 - 保存：写进文件的是开始保存时的那一份。选位置、写盘期间工程又被改过或换掉时，不清“已修改”、不换文件句柄（界面上的保存也一样）。客户端的保存没结束时，它的其他写入和新建返回 `waiting`。对话框开着时收回授权，选完位置也不写；已经开始写盘的那一次写完，文件是整份替换，不会留半个。
-- 只读工具带 `readOnlyHint`；改动画、改模型、改皮肤、改结构、新建、保存的十二个工具带 `destructiveHint`，客户端可据此先问用户。
+- 只读工具带 `readOnlyHint`；改动画、改模型、改皮肤、改结构、新建、保存、撤销的十三个工具带 `destructiveHint`，客户端可据此先问用户。
 - 取帧在独立的杂务 Worker 里走 `openStill`，和预览、导出是同一份引擎代码，带上工程的光影。
 - 客户端使用独立 Node 启动 `out/main/bridges/mcp.cjs`（安装后在 `app.asar.unpacked` 内）。桥从环境变量 `LOCAL_MCP_PORT`、`LOCAL_MCP_TOKEN` 读取本次配置，地址写死为 `127.0.0.1`，不接受其他地址。应用只绑定 `127.0.0.1` 上由系统分配的随机端口（不用 `localhost`、`0.0.0.0` 或 IPv6），并拒绝非回环来源的连接；另用 256 位随机令牌认证（定长比较），3 秒内须完成认证和握手。每次只允许一个客户端，没有 UDP。两个平台做法相同。令牌不进入命令行、日志或应用的设置文件。
 - 运行 `pnpm exec vitest run packages/optional/mcp/src/service.test.ts tests/unit/T-DEV-4 tests/unit/MD-b.host-commands.test.ts tests/unit/ipc.test.ts` 做针对性验证。构建后运行 `pnpm exec playwright test tests/e2e/local-services.spec.ts tests/e2e/ipc.spec.ts` 验证桌面接线。测试仅使用自建模拟客户端，端到端测试使用隔离的空模板目录，替换确认框与系统剪贴板，不接入任何真实外部客户端。

@@ -93,13 +93,15 @@ export function commitDocument(raw: unknown): z.ZodError | 'too-large' | null {
   if (!cur?.animation) throw new Error('no animation');
   const parsed = AnimationDocSchema.safeParse(raw);
   if (!parsed.success) return parsed.error;
-  const text = serializeAnimation(parsed.data);
+  // 没变的图层沿用原来的对象：界面只重画改了的，提示里也据此数出改了几个
+  const doc = shareWith(cur.animation.doc, parsed.data);
+  const text = serializeAnimation(doc);
   if (text.length > MAX_ANIMATION_CHARS) return 'too-large';
   if (text === cur.animation.text) return null;
   // 正在编辑的合成被删掉时退回主时间轴
   const { inside } = useAnimationUi.getState();
   if (inside && !parsed.data.layers.some((l) => l.id === inside)) useAnimationUi.setState({ inside: null });
-  commitSource(cur, sourceFromDoc(cur.ref, parsed.data, text, undefined, cur.animation.origin));
+  commitSource(cur, sourceFromDoc(cur.ref, doc, text, undefined, cur.animation.origin));
   return null;
 }
 
