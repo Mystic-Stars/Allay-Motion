@@ -1,6 +1,6 @@
 // 动画文档的格式说明：全部从 schema.ts 生成，新的图层类型、字段、属性自动出现在这里（docs/code-editing-and-mcp-plan.md 第 10 节）。
 import { z } from 'zod';
-import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_LAYERS, PROP_DEFAULTS } from './schema';
+import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_LAYERS, MAX_LIVE_COMPOSITIONS, PROP_DEFAULTS } from './schema';
 
 type Json = z.core.util.JSONType;
 const convert = (schema: z.ZodType) => z.toJSONSchema(schema, { target: 'draft-7', io: 'input', reused: 'ref', unrepresentable: 'any' }) as Record<string, Json>;
@@ -20,11 +20,13 @@ const NOTES = [
   'For a back-lit sunset: a low shadow-casting directional light from behind the subject (rotX -78, warm, intensity 2 to 3), a violet ambient light around 0.5, a weak warm directional light from below in front as bounce, and look with sky, fog, focus on the subject, bloom and motes.',
   'Humanoid characters (player, zombie, skeleton) also bend at rightElbow, leftElbow, rightKnee and leftKnee (0 to 150 degrees). mainHandX/Y/Z (in 1/16 block: character left, up, forward), mainHandRotX/RotY/RotZ and mainHandScale adjust the held item around the grip; offHand likewise.',
   'camera.motion.target aims the camera at a layer. follow:true makes the key positions relative to that layer, so the camera travels with it. targetOffset aims beside its origin (a character origin is mid-body). aim on a key (0 to 1) blends between free rotation and aiming.',
+  'A 3D scene may have its own camera: put camera:{type:"perspective",fov,motion} on the scene group, same shape as the document camera. That scene then ignores the document camera (which may stay ortho) and is shown full frame. Its key times are on the same timeline as the scene group\'s own keyframes, so it keeps moving while the scene is frozen by remap. Without it the scene uses the document camera.',
+  'pinned:true keeps a layer (or everything in a group) in place on screen while the camera moves: captions, full-screen flashes, frames. It is laid out as if the camera stood still. Inside a 3D scene set it on the scene group.',
   'emission makes a layer in a 3D scene glow without lighting its surroundings; add a point light for that. On a structure only light-emitting blocks glow.',
   'A structure stands on its origin (centre of the bottom face); size is stage units per block. Build your own with create_structure, which returns the id for the structure field. Block layers take state such as {"facing":"north","lit":"true"}; values are always strings.',
   'A model layer shows a .bbmodel the user imported; size is stage units per 16 model pixels, and its origin is the origin of the model. Build small props from coloured boxes with create_model and change them with update_model. animation is one of the clip names in that file and starts at the layer in point, sped up by speed. loop "file" follows the file. model itself is set by those tools or by the user, so keep it as it is; duplicate the layer to use a model again.',
   'A bone layer poses one bone of the model layer that is its parent. bone is the name of the bone in the model. x, y, z (model pixels, right, up, toward the front of the model), rotX, rotY, rotZ and scale are keyframed like any other layer and are added to the rest pose, or to the clip the model is playing. Child bones follow. It draws nothing itself and has no other props. For your own models, list bones in create_model; for a model the user imported, ask for the bone names.',
-  'At most 8 layers may need a full-stage buffer: composite groups, adjust layers, players, creatures, structures and models outside a 3D scene, mattes and overlay, softLight or difference blending.',
+  'At most 8 layers may need a full-stage buffer at the same moment (judged by from, to and hidden, not opacity), any number over the whole film. These need one each: composite groups, adjust layers, players, creatures, structures and models outside a 3D scene, mattes and overlay, softLight or difference blending.',
   'Values like local:image-1 stand for something the user picked on this computer. Keep them as they are; new ones can only be added by the user in the app.',
   'The document is data only. There is no field for code, file paths or URLs.',
 ];
@@ -41,7 +43,7 @@ export function animationFormat(layer?: string): Json | null {
     notes: NOTES,
     layerTypes: FORMAT_LAYER_TYPES,
     layerTypesHint: 'Call this tool again with {"layer": type} for the fields of one layer type.',
-    limits: { layers: MAX_LAYERS, keysPerTrack: MAX_KEYS, durationSeconds: MAX_ANIMATION_DURATION },
+    limits: { layers: MAX_LAYERS, fullStageCompositionsAtOnce: MAX_LIVE_COMPOSITIONS, documentChars: MAX_ANIMATION_CHARS, keysPerTrack: MAX_KEYS, durationSeconds: MAX_ANIMATION_DURATION },
     propDefaults: { ...PROP_DEFAULTS },
     document: convert(z.strictObject({ ...AnimationDocShape.shape, layers: layerOutline })),
   };

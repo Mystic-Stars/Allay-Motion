@@ -13,7 +13,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { easeEval } from './easeEval';
-import { MAX_ANIMATION_DURATION, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
+import { MAX_ANIMATION_DURATION, MAX_LAYERS, LAYER_ID_RE, type AnimationDoc } from '../../../shared/animation/schema';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
@@ -23,7 +23,7 @@ import { newModel, startPaint, texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 const LayerId = z.string().regex(LAYER_ID_RE);
-const LayerIds = z.array(LayerId).min(1).max(64);
+const LayerIds = z.array(LayerId).min(1).max(MAX_LAYERS);
 
 function apply(fn: (doc: AnimationDoc) => AnimationDoc | null): boolean {
   const cur = currentAnimation();
@@ -232,11 +232,11 @@ export const LAYER_COMMANDS: AnyCommand[] = [
       const { layer } = useAnimationUi.getState();
       return cur !== null && resolveDoc(cur.doc).layers.some((l) => l.id === layer && !l.locked && texturedContent(l) !== null);
     },
-    input: z.strictObject({ layer: LayerId }).optional(),
+    input: z.strictObject({ layer: LayerId, point: z.tuple([z.number(), z.number()]).optional() }).optional(),
     output: z.boolean(),
     run: (input) => {
       const layer = input?.layer ?? useAnimationUi.getState().layer;
-      return layer ? startPaint(layer, 'textures') : false;
+      return layer ? startPaint(layer, 'textures', null, input?.point) : false;
     },
   }),
   defineCommand({
@@ -253,7 +253,7 @@ export const LAYER_COMMANDS: AnyCommand[] = [
       apply((doc) => {
         const next = structuredClone(doc);
         for (const l of next.layers) {
-          if (!layers.includes(l.id) || (l.type !== 'block' && l.type !== 'item' && l.type !== 'player' && l.type !== 'entity')) continue;
+          if (!layers.includes(l.id) || (l.type !== 'block' && l.type !== 'item' && l.type !== 'player' && l.type !== 'entity' && l.type !== 'structure')) continue;
           if (textures) l.textures = { ...l.textures, ...textures };
           else delete l.textures;
         }
@@ -364,7 +364,7 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     undoLabelKey: 'anim.history.layer',
     hideInPalette: true,
     enabled: isAnimationActive,
-    input: z.strictObject({ layer: LayerId, to: z.int().min(0).max(64) }),
+    input: z.strictObject({ layer: LayerId, to: z.int().min(0).max(MAX_LAYERS) }),
     output: z.boolean(),
     run: ({ layer, to }) => apply((doc) => moveLayer(doc, layer, to)),
   }),

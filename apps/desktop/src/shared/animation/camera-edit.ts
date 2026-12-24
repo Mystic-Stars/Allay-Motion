@@ -4,6 +4,13 @@ import { resolveDoc } from './resolve';
 import { targetOrigin } from './stage-geometry';
 import { MAX_KEYS, type AnimationDoc, type CameraMotion, type CameraPose, type Perspective } from './schema';
 
+/** 全片的透视镜头（scene 为 null）或某个三维场景自己的镜头 */
+export function lensAt(doc: Pick<AnimationDoc, 'camera' | 'layers'>, scene: string | null): Perspective | null {
+  if (!scene) return doc.camera.type === 'perspective' ? doc.camera : null;
+  const group = doc.layers.find((l) => l.id === scene);
+  return (group?.type === 'group' && group.camera) || null;
+}
+
 export function cameraKeyAt(motion: CameraMotion, time: number) {
   let nearest = -1;
   let distance = KEY_EPSILON;
@@ -52,15 +59,15 @@ export function moveCameraKey(camera: Perspective, i: number, to: number, durati
   return { ...camera, motion: { ...motion, keys } };
 }
 
-/** 打开或关掉“跟着目标走”：每个镜头键按那一刻目标的位置换算，键上的画面不变。没有目标、没有变化时返回 null */
-export function setCameraFollow(doc: AnimationDoc, follow: boolean, ease: Parameters<typeof targetOrigin>[2]): Perspective | null {
+/** 打开或关掉“跟着目标走”：每个镜头键按那一刻目标的位置换算，键上的画面不变。at 把镜头键的时刻换成主时间轴的（场景自己的镜头用）。没有目标、没有变化时返回 null */
+export function setCameraFollow(doc: AnimationDoc, follow: boolean, ease: Parameters<typeof targetOrigin>[2], at = (t: number) => t): Perspective | null {
   const camera = doc.camera;
   if (camera.type !== 'perspective' || !camera.motion?.target || (camera.motion.follow ?? false) === follow) return null;
   const resolved = resolveDoc(doc);
   const sign = follow ? -1 : 1;
   const clamp = (v: number) => Math.min(100000, Math.max(-100000, v));
   const keys = camera.motion.keys.map((k) => {
-    const o = targetOrigin(resolved, k.t, ease, new Map());
+    const o = targetOrigin(resolved, at(k.t), ease, new Map());
     return o ? { ...k, x: clamp(k.x + sign * o.x), y: clamp(k.y + sign * o.y), z: clamp(k.z + sign * o.z) } : k;
   });
   const { follow: _, ...rest } = camera.motion;
@@ -68,13 +75,13 @@ export function setCameraFollow(doc: AnimationDoc, follow: boolean, ease: Parame
 }
 
 /** 换跟踪目标：跟随打开时，镜头键按新旧目标的位置换算；去掉目标时跟随、看向偏移一起去掉，镜头留在原来的位置 */
-export function setCameraTarget(doc: AnimationDoc, target: string | undefined, ease: Parameters<typeof targetOrigin>[2]): Perspective | null {
+export function setCameraTarget(doc: AnimationDoc, target: string | undefined, ease: Parameters<typeof targetOrigin>[2], at = (t: number) => t): Perspective | null {
   const camera = doc.camera;
   if (camera.type !== 'perspective' || !camera.motion) return null;
   const follow = camera.motion.follow === true;
-  const base = (follow ? setCameraFollow(doc, false, ease) : null) ?? camera;
+  const base = (follow ? setCameraFollow(doc, false, ease, at) : null) ?? camera;
   const { target: _, targetOffset, ...motion } = base.motion!;
   if (target === undefined) return { ...base, motion };
   const next: Perspective = { ...base, motion: { ...motion, target, ...(targetOffset ? { targetOffset } : {}) } };
-  return follow ? setCameraFollow({ ...doc, camera: next }, true, ease) : next;
+  return follow ? setCameraFollow({ ...doc, camera: next }, true, ease, at) : next;
 }

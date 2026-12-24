@@ -28,6 +28,7 @@ import {
   type SoundMetaVariant,
   type BitmapFontPayload,
   type FontPayload,
+  type HeldItem,
   type ResourceKind,
   type ResourcePayload,
   type TextureAnimation,
@@ -656,4 +657,10 @@ export class EngineResources {
     return v?.kind === 'stack' ? v.payload : null;
   }
 
+}
+
+/** 角色换掉几张贴图的资源视图。物品自己写了 textures 的以它自己的为准，不叠着换 */
+export function dressed(resources: EngineResources, swaps: unknown): { own: EngineResources; of(item: HeldItem): EngineResources } {
+  const own = resources.withTextures(swaps);
+  return { own, of: (item) => (typeof item === 'object' && item.textures !== undefined ? resources : own) };
 }

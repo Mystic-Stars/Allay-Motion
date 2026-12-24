@@ -8,8 +8,8 @@ import { DEFAULT_KEY_COLOR, ExportPresetSchema, KeyColorSchema } from './export'
 
 export const PROJECT_FORMAT_VERSION = 1;
 export const PROJECT_EXTENSION = 'allay';
-/** 工程文件大小上限（纯 JSON，正常不过几 KB） */
-export const MAX_PROJECT_BYTES = 2 * 1024 * 1024;
+/** 工程文件大小上限（纯 JSON，正常不过几 KB）。动画文档展开排版后最多大几倍，要比 MAX_ANIMATION_CHARS 宽得多 */
+export const MAX_PROJECT_BYTES = 32 * 1024 * 1024;
 export const MAX_RECENTS = 10;
 
 const ParamKey = z.string().regex(/^[a-z][a-zA-Z0-9]*$/).max(64);

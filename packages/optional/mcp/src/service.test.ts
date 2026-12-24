@@ -136,7 +136,7 @@ describe('T-MCP 本地只读连接', () => {
     const parse = (r: unknown) => JSON.parse((r as { result: { content: [{ text: string }] } }).result.content[0].text) as unknown;
     animation.mockResolvedValueOnce({ error: 'conflict', revision: 8 });
     expect(parse(await tool('set_animation', { revision: 7, animation: {} }))).toMatchObject({ error: 'conflict', revision: 8 });
-    const huge = { revision: 1, canvas: { width: 64, height: 64, fps: 30 }, duration: 1, unsaved: false, codeEditPending: false, animation: 'x'.repeat(2 * 1024 * 1024) };
+    const huge = { revision: 1, canvas: { width: 64, height: 64, fps: 30 }, duration: 1, unsaved: false, codeEditPending: false, animation: 'x'.repeat(5 * 1024 * 1024) };
     animation.mockResolvedValueOnce(huge);
     expect(parse(await tool('get_animation'))).toMatchObject({ error: 'tooLarge' });
   });

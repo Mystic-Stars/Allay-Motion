@@ -97,6 +97,31 @@ test('T-ANIM-3D-5 场景里按深度遮挡，交换图层顺序画面逐字节�
   expect(q, '玩家在上面').toEqual(f);
 });
 
+test('T-ANIM-105 场景外谁盖住谁只看图层顺序：文字、物品不会因为远近或镜头被下面的图层盖住', async () => {
+  requireStableRenderTargets();
+  const rect = { id: 'rect', name: 'rect', type: 'rect', width: 1800, height: 1000, color: '#204080', props: { z: 40 } };
+  const text = { id: 'text', name: 'text', type: 'text', text: 'MMMM', size: 30, color: '#FFFFFF', props: { y: -30, z: -400 } };
+  const gem = { id: 'gem', name: 'gem', type: 'item', item: 'minecraft:diamond', size: 300, props: { y: 60, z: -400 } };
+  const aim = { id: 'aim', name: 'aim', type: 'null', props: {} };
+  const wide = { ...cube('wide', 'test:brick', { z: 200 }, { parent: 's' }), size: 900 };
+  const loose = { ...cube('loose', 'test:brick', { z: 200 }), size: 900 };
+  const moving = { type: 'perspective', fov: 40, motion: { keys: [{ ...pose, t: 0, y: 60, yaw: 3 }, { ...pose, t: 1, y: 200 }] } };
+  /** 最上面那层改变了多少个通道值；底下不透明时透明通道不变，所以约是单独画时的四分之三 */
+  const shown = async (below: unknown[], top: object) => {
+    const [a, b] = await Promise.all([call('animCode', [...below, top], { camera: moving }), call('animCode', below, { camera: moving })]);
+    return (await call('compCompareCode', a, b, OUT_S, N1, [0]))[0]!.differing;
+  };
+  const textAlone = await shown([aim], text);
+  const gemAlone = await shown([aim], gem);
+  expect(Math.min(textAlone, gemAlone)).toBeGreaterThan(5000);
+  for (const below of [[rect], [aim, rect], [scene, wide], [aim, scene, wide]]) {
+    expect(await shown(below, text)).toBeGreaterThan(textAlone * 0.7);
+    expect(await shown(below, gem)).toBeGreaterThan(gemAlone * 0.7);
+  }
+  // 散放的方块写深度，上面的文字仍要盖住它
+  expect(await shown([aim, loose], text)).toBeGreaterThan(textAlone * 0.7);
+});
+
 test('T-ANIM-3D-6 结构、方块、物品、玩家、灯和镜头运动：乱序逐字节一致，预览与导出一致', async () => {
   requireStableRenderTargets();
   const code = await call('animCode', full, { camera });
@@ -110,6 +135,21 @@ test('T-ANIM-3D-6 结构、方块、物品、玩家、灯和镜头运动：乱�
     expect(p.alpha).toBeLessThanOrEqual(1);
     expect(p.premul).toBeLessThanOrEqual(1);
   }
+});
+
+test('T-ANIM-106 开了亮边、平行光不投影子时，场景照常画出来', async () => {
+  requireStableRenderTargets();
+  const sun = { id: 'sun', name: 'sun', type: 'light', kind: 'directional', parent: 's', props: { rotX: 40 } };
+  const code = (look?: object) => call('animCode', [{ ...scene, ...(look && { look }) }, cube('stone', 'test:brick', {}, { parent: 's' }), lights[0], sun]);
+  const pixel = async (c: string) => {
+    const r = await call('compFrames', c, '', OUT_S, N1, [0], [[320, 180]]);
+    expect(r.phase, r.message).toBe('ok');
+    return r.frames[0]!.pixels[0]!;
+  };
+  const [plain, edged] = [await pixel(await code()), await pixel(await code({ edge: {} }))];
+  expect(plain[3]).toBe(255);
+  // 方块正中间没有亮边，颜色和不开时一样
+  edged.forEach((v, i) => expect(Math.abs(v - plain[i]!)).toBeLessThanOrEqual(2));
 });
 
 test('T-ANIM-3D-7 灯只照自己的场景：场景外的方块、物品、玩家、结构逐字节不变', async () => {
@@ -129,4 +169,39 @@ test('T-ANIM-3D-8 方块图层的方块状态选中对应的模型', async () =>
   const [on, off, plank] = await Promise.all([code('test:lamp', { lit: 'true' }), code('test:lamp', { lit: 'false' }), code('test:plank')]);
   expect((await call('compCompareCode', off, plank, OUT_S, N1, [0]))[0]).toMatchObject({ differing: 0 });
   expect((await call('compCompareCode', on, off, OUT_S, N1, [0]))[0]!.differing).toBeGreaterThan(1000);
+});
+
+test('T-ANIM-103 不受镜头影响：运镜时画面和镜头不动时一样，没打开的照常变', async () => {
+  requireStableRenderTargets();
+  const caption = { id: 'caption', name: 'caption', type: 'rect', width: 700, height: 160, color: '#F0C040', props: { x: -300, y: -300, rotZ: 6 } };
+  const steve = { id: 'steve2', name: 'steve2', type: 'player', skin: { source: 'default', model: 'wide' }, action: 'still', size: 160, props: { x: 700 } };
+  const pin = (l: object) => ({ ...l, pinned: true });
+  const layers = [{ ...scene, pinned: true }, ...full.slice(1), pin(caption), pin(steve)];
+  const still = { type: 'perspective', fov: 40 };
+  const [a, b, free] = await Promise.all([call('animCode', layers, { camera }), call('animCode', layers, { camera: still }), call('animCode', [...layers.slice(0, -2), caption, steve], { camera })]);
+  for (const r of await call('compCompareCode', a, b, OUT_S, N1, [0, 15, 29])) {
+    console.log('[T-ANIM-103]', JSON.stringify(r));
+    expect(r.nonEmpty).toBeGreaterThan(20000);
+    // 平面图层经过两次矩阵换算，边缘像素可能差一点；整份合成的逐字节相同
+    expect(r.differing / r.nonEmpty).toBeLessThan(0.01);
+  }
+  for (const r of await call('compCompareCode', free, b, OUT_S, N1, [15])) expect(r.differing).toBeGreaterThan(5000);
+});
+
+test('T-ANIM-104 三维场景自己的镜头：和全片用同样的镜头时画面逐字节一致，全片的镜头不影响它，乱序一致', async () => {
+  requireStableRenderTargets();
+  const own = [{ ...scene, camera: { ...camera, motion: { ...camera.motion, target: 'steve' } } }, ...full.slice(1)];
+  const shared = await call('animCode', full, { camera: { ...camera, motion: { ...camera.motion, target: 'steve' } } });
+  const other = { type: 'perspective', fov: 70, motion: { keys: [{ ...pose, t: 0 }, { ...pose, t: 1, x: 900, roll: 40, fov: 90 }] } };
+  const [ortho, moving] = await Promise.all([call('animCode', own), call('animCode', own, { camera: other })]);
+  for (const code of [ortho, moving]) {
+    for (const r of await call('compCompareCode', code, shared, OUT_S, N8, [0, 15, 29])) {
+      expect(r.nonEmpty).toBeGreaterThan(5000);
+      expect(r.differing).toBe(0);
+    }
+  }
+  const r = await call('compFrames', moving, '', OUT_S, N8, [3, 24, 3], []);
+  expect(r.phase, r.message).toBe('ok');
+  expect(r.frames[2]!.hash).toBe(r.frames[0]!.hash);
+  expect(r.frames[1]!.hash).not.toBe(r.frames[0]!.hash);
 });

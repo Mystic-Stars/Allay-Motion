@@ -8,7 +8,7 @@ const MAX_SECONDS = 300;
 const t = z.number().min(0).max(MAX_SECONDS);
 const revision = z.int().min(0).describe('Revision returned by the last read or write');
 const fields = z.record(z.string().max(64), z.json());
-const index = z.int().min(0).max(256);
+const index = z.int().min(0).max(1000);
 const canvas = { width: z.int().min(16).max(4096), height: z.int().min(16).max(4096), fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]) };
 const prop = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/).describe('Animatable property name, see get_animation_format');
 const operation = z.discriminatedUnion('op', [
@@ -90,16 +90,16 @@ const tools = {
     input: z.strictObject({ layer: z.string().max(32).optional() }), reply: z.strictObject({ format: z.json() }), readOnly: true, maxReply: 1024 * KIB,
   },
   get_animation: {
-    description: 'Read the open animation: document, canvas, duration, revision and whether it has unsaved changes. outline lists layers without their contents. layers limits the result to some layer ids.',
-    input: z.strictObject({ outline: z.boolean().optional(), layers: z.array(layer).min(1).max(256).optional() }),
-    reply: z.strictObject({ revision, canvas: z.strictObject(canvas), duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }), readOnly: true, maxReply: 2048 * KIB,
+    description: 'Read the open animation: document, canvas, duration, revision and whether it has unsaved changes. outline lists layers without their contents. layers limits the result to some layer ids; use both for long films.',
+    input: z.strictObject({ outline: z.boolean().optional(), layers: z.array(layer).min(1).max(1000).optional() }),
+    reply: z.strictObject({ revision, canvas: z.strictObject(canvas), duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }), readOnly: true, maxReply: 5 * 1024 * KIB,
   },
   create_animation: {
     description: 'Create a blank animation and open it in the app. Fails with "unsaved" while the current one has unsaved changes. Duration in seconds.',
     input: z.strictObject({ name: z.string().trim().min(1).max(60).optional(), duration: z.number().min(0.1).max(MAX_SECONDS), category: z.enum(['overlay', 'transition', 'title']).optional(), canvas: z.strictObject(canvas).optional() }), reply: Written, destructive: true,
   },
   set_animation: {
-    description: 'Replace the whole animation document. One undo step.',
+    description: 'Replace the whole animation document. One undo step. A request holds up to 960 KiB; build longer films by adding layers with several edit_layers calls.',
     input: z.strictObject({ revision, animation: fields }), reply: Written, destructive: true, largeInput: true,
   },
   update_animation: {
@@ -179,7 +179,7 @@ const HINTS: Record<ErrorCode, string> = {
   conflict: 'The animation changed since you read it. Read it again, then redo the edit with the new revision.',
   unsaved: 'The current animation has unsaved changes. Save it first, or ask the user.',
   failed: 'The app could not finish this. Check the state before retrying.',
-  tooLarge: 'The result or document is too large. Use fewer or smaller frames, or a smaller document.',
+  tooLarge: 'The result or document is too large. Use fewer or smaller frames, read fewer layers at once, or split the edit into several calls.',
 };
 
 const failure = (error: ErrorCode, more: { issues?: z.infer<typeof Issues> | undefined; revision?: number | undefined } = {}) => ({
