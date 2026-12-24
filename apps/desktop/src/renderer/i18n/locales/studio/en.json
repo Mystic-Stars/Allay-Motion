@@ -110,6 +110,44 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "clips": {
+      "title": "Motion clips",
+      "clip": "Motion",
+      "repeat": "Repeat",
+      "mirror": "Mirror",
+      "fadeIn": "Ease in",
+      "hold": "Hold",
+      "fadeOut": "Return",
+      "place": "Place at playhead",
+      "save": "Save as clip",
+      "saveKeys": "Save selected keys",
+      "remove": "Delete this clip",
+      "name": "Clip name",
+      "hint": "A clip is placed as ordinary keyframes you can keep editing. Parts it does not cover keep their motion. With Return at 0 the character stays in the last pose.",
+      "modelHint": "Matches the bones of the model by name, such as head, right_arm or left_leg. Other bones stay still.",
+      "names": {
+        "swing": "Swing sword",
+        "bow": "Draw bow",
+        "mine": "Mine",
+        "jump": "Jump",
+        "crouch": "Crouch",
+        "sit": "Sit down",
+        "wave": "Wave",
+        "hit": "Get hit",
+        "fall": "Fall down",
+        "toast": "Raise a glass",
+        "look": "Look around"
+      },
+      "errors": {
+        "layer": "This kind of layer cannot use motion clips.",
+        "locked": "The layer or one of its bones is locked. Unlock it first.",
+        "clip": "This clip no longer exists.",
+        "target": "Nothing in this clip fits this layer.",
+        "linked": "The properties it moves are linked to other layers. Unlink them first.",
+        "tooMany": "Too many keyframes or clips. Try fewer repeats.",
+        "empty": "There are no keyframes to save in this range."
+      }
+    },
     "loop": {
       "before": "Before first key",
       "after": "After last key",
@@ -230,6 +268,7 @@
       "newModel": "New model",
       "editModel": "Edit model",
       "addBone": "Animate a bone",
+      "poseModel": "Pose on the canvas",
       "setModel": "Set model",
       "editTextures": "Edit textures",
       "editHeldTextures": "Edit armor and held item textures",
@@ -315,6 +354,9 @@
       "ground": "Put on ground"
     },
     "history": {
+      "placeClip": "Place motion clip",
+      "saveClip": "Save motion clip",
+      "removeClip": "Delete motion clip",
       "structure": "Edit structure",
       "loop": "Loop keyframes",
       "model": "Edit model",
@@ -364,7 +406,8 @@
       "structure": "Structure",
       "model": "Model",
       "bone": "Bone",
-      "light": "Light"
+      "light": "Light",
+      "fx": "Effect"
     },
     "layers": {
       "splitSuffix": " (split)",
@@ -507,6 +550,7 @@
       "edge": "Edge light",
       "shine": "Shine",
       "reflect": "Reflection",
+      "lines": "Line art",
       "exposure": "Exposure",
       "warmth": "Warmth",
       "vignette": "Vignette"
@@ -734,7 +778,7 @@
       "region": "Edit the model on the canvas: click to select or add a cube, or paint; drag empty space to turn it",
       "title": "Edit model",
       "hint": "Click a cube to select it. With Add cube, click a face to attach a new cube to it. Switch to the brush to paint. Drag the empty space next to the model to turn it.",
-      "paintOnly": "This model has bones, meshes or other content, so only its textures can be edited here; its shape stays the same. Hold and draw on the model, or drag the empty space next to it to turn it.",
+      "paintOnly": "This model has meshes, several textures or other content, so only its textures can be edited here; its shape stays the same. Hold and draw on the model, or drag the empty space next to it to turn it.",
       "saveHint": "Saved as a new model; the original stays",
       "notReady": "This model can't be read yet. Try again once the preview has drawn it.",
       "newName": "New model",
@@ -744,6 +788,17 @@
       "copy": "Duplicate this cube",
       "remove": "Delete this cube",
       "fields": { "from": "Position", "size": "Size", "rotation": "Rotation" },
+      "follows": "Follows bone",
+      "noBone": "None",
+      "bones": "Bones ({{n}})",
+      "bonesHint": "With a bone, cubes can turn around a pivot and be animated on the timeline. Select a cube, then click the plus sign.",
+      "bone": "Bone",
+      "boneName": "Bone",
+      "boneLabel": "Name",
+      "boneParent": "Parent",
+      "pivot": "Pivot",
+      "addBone": "Add a bone to the selected cube",
+      "removeBone": "Delete this bone and keep its cubes",
       "tools": { "select": "Select cube", "add": "Add cube" }
     },
     "texturePaint": {
@@ -792,6 +847,7 @@
       "notReady": "This player's skin can't be read yet. Try again once the preview is ready."
     },
     "stage": {
+      "boneLocked": "This layer is locked. Unlock it to pose its bones.",
       "region": "Layers on the canvas: click to select, drag to move, drag a corner to scale, drag the dot above to rotate",
       "scale": "Scale",
       "rotate": "Rotate",
@@ -992,6 +1048,59 @@
         "write-failed": "Could not save the model. Check the free disk space."
       }
     },
+    "fx": {
+      "kind": "Kind",
+      "kinds": {
+        "explosion": "Explosion",
+        "smoke": "Smoke",
+        "sparks": "Sparks",
+        "trail": "Trail",
+        "beam": "Beam"
+      },
+      "target": "Follow layer",
+      "aim": "Aim at layer",
+      "noTarget": "None",
+      "count": "Count",
+      "alive": "In the air",
+      "size": "Size",
+      "width": "Width",
+      "speed": "Speed",
+      "scroll": "Flow speed",
+      "life": "Lifetime",
+      "emit": "Emit for",
+      "spread": "Spread angle",
+      "radius": "Emit radius",
+      "gravity": "Gravity",
+      "drag": "Drag",
+      "reach": "Length",
+      "colorTo": "Fade to color",
+      "texture": "Texture",
+      "prewarm": "Start filled",
+      "lit": "Affected by lights",
+      "hints": {
+        "explosion": "Goes off at the layer's in point. “Emit for” is how long it takes for every particle to appear.",
+        "smoke": "Rises from the layer and stays behind when the layer moves. With “Emit for” at 0 it keeps going until the layer ends. Negative gravity makes it rise.",
+        "sparks": "Shoot upward from the layer; rotate the layer to change direction. With “Emit for” at 0 they keep going until the layer ends.",
+        "trail": "Leaves particles behind as the layer moves. With “Follow layer” set, they come from that layer, and this layer's position is an offset from it.",
+        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow."
+      }
+    },
+    "shatter": {
+      "title": "Shatter",
+      "at": "Breaks at",
+      "pieces": "Pieces per side",
+      "speed": "Outward speed",
+      "lift": "Upward speed",
+      "gravity": "Gravity",
+      "spin": "Spin",
+      "ground": "Land at height",
+      "bounce": "Bounce",
+      "life": "Vanish after",
+      "noRepeat": "Turn off the replicator or per-character animation to shatter",
+      "off": "Turn off shatter first",
+      "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
+      "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity."
+    },
     "scene3d": {
       "name": "3D scene",
       "hint": "Blocks, items, players, creatures and structures in a scene share one space: nearer things hide farther ones, and the lights in the scene light them. Without lights they keep their usual shading.",
@@ -1061,6 +1170,17 @@
         "edge": "Edge light",
         "edgeWidth": "Width",
         "shine": "Armor and item shine",
+        "lines": "Line art",
+        "lineWidth": "Line width",
+        "lineColor": "Line color",
+        "lineKinds": {
+          "silhouette": "Silhouettes",
+          "crease": "Creases",
+          "material": "Material borders"
+        },
+        "lineAngle": "Crease angle",
+        "lineFade": "Thin out beyond",
+        "linesHint": "Draws lines on blocks, structures, models and characters. Text and images get none. Lines farther than the last distance get thinner; 0 keeps them all the same.",
         "reflect": "Reflection",
         "reflectKind": "Kind",
         "reflectHeight": "Surface height",

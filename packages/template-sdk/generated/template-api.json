@@ -2407,6 +2407,71 @@
           ]
         },
         {
+          "name": "lines",
+          "kind": "property",
+          "optional": true,
+          "signature": "lines: { … };",
+          "doc": "描边线稿：世界里的东西的轮廓、折边、材质交界处画线。amount 是浓淡 0–1（缺省 1），width 是线宽（设计单位，缺省 2，不随远近变），color 缺省黑色；\nangle 是两个面夹角多少度以上才算折边（缺省 40）；silhouette、crease、material 分别关掉三种线（缺省都画）；离镜头比 fade 远的线逐渐变细（缺省 4000，0 是不变细）",
+          "members": [
+            {
+              "name": "amount",
+              "kind": "property",
+              "optional": true,
+              "signature": "amount?: number;",
+              "doc": ""
+            },
+            {
+              "name": "width",
+              "kind": "property",
+              "optional": true,
+              "signature": "width?: number;",
+              "doc": ""
+            },
+            {
+              "name": "color",
+              "kind": "property",
+              "optional": true,
+              "signature": "color?: number;",
+              "doc": ""
+            },
+            {
+              "name": "angle",
+              "kind": "property",
+              "optional": true,
+              "signature": "angle?: number;",
+              "doc": ""
+            },
+            {
+              "name": "silhouette",
+              "kind": "property",
+              "optional": true,
+              "signature": "silhouette?: boolean;",
+              "doc": ""
+            },
+            {
+              "name": "crease",
+              "kind": "property",
+              "optional": true,
+              "signature": "crease?: boolean;",
+              "doc": ""
+            },
+            {
+              "name": "material",
+              "kind": "property",
+              "optional": true,
+              "signature": "material?: boolean;",
+              "doc": ""
+            },
+            {
+              "name": "fade",
+              "kind": "property",
+              "optional": true,
+              "signature": "fade?: number",
+              "doc": ""
+            }
+          ]
+        },
+        {
           "name": "shine",
           "kind": "property",
           "optional": true,

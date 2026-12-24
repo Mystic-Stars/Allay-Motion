@@ -136,6 +136,7 @@ export function layerExtent(layer: ResolvedLayer, rotX: number, rotY: number, me
     case 'structure':
     case 'model':
     case 'bone':
+    case 'fx':
       return { hw: 40, hh: 40 };
     case 'shape':
       return shapeHalf(layer.points);
@@ -442,7 +443,7 @@ export function hitTest(frames: readonly LayerFrame[], doc: ResolvedDoc, x: numb
     const m = src ? alpha(src) : 0;
     return a * (layer.matte.mode === 'alpha' ? m : 1 - m);
   };
-  const active = primary && (sources.has(primary) || doc.layers.some((l) => l.id === primary && (l.type === 'null' || l.type === 'light'))) && byId.get(primary);
+  const active = primary && (sources.has(primary) || doc.layers.some((l) => l.id === primary && (l.type === 'null' || l.type === 'light' || l.type === 'fx'))) && byId.get(primary);
   if (active && !active.locked && alpha(active)) return active.id;
   const scenes = new Map<string | undefined, LayerFrame[]>();
   for (const f of frames) {
@@ -512,4 +513,51 @@ export function snapPoint(p: { x: number; y: number }, targets: readonly { x: nu
 export function stageSize(output: { width: number; height: number }): { width: number; height: number } {
   const k = 1080 / Math.min(output.width, output.height);
   return { width: output.width * k, height: output.height * k };
+}
+
+// ---- 换角度看场景（view-from.ts）用的外框 ----
+
+/** 复制器的每一份离图层最多偏多少：每个方向的最小、最大（同运行时的 copiesOf，抖动按最大算，不算每份自己转的角度） */
+function copyRange(r: NonNullable<ResolvedLayer['repeat']>): { min: Point3; max: Point3 } {
+  const span = (step: number, n: number, centred: boolean) => {
+    const w = step * (n - 1);
+    return centred ? [-Math.abs(w) / 2, Math.abs(w) / 2] : [Math.min(0, w), Math.max(0, w)];
+  };
+  const ring = [-r.radius, r.radius];
+  const grid = r.mode === 'grid';
+  const [x, y, z] = r.mode === 'radial' ? [ring, ring, [0, 0]] : [span(r.spacing.x, grid ? r.cols : r.count, grid), span(r.spacing.y, grid ? r.rows : r.count, grid), span(r.spacing.z, grid ? r.layers : r.count, grid)];
+  const j = r.jitter ?? { x: 0, y: 0, z: 0 };
+  return { min: { x: x![0]! - j.x, y: y![0]! - j.y, z: z![0]! - j.z }, max: { x: x![1]! + j.x, y: y![1]! + j.y, z: z![1]! + j.z } };
+}
+
+/** t 时刻看得见的这些图层，外框的角在它们所在合成里的位置。组、空对象、灯和没量出大小的结构不算 */
+export function layerCorners(source: ResolvedDoc, t: number, ease: EaseEval, ids: ReadonlySet<string>, measured?: MeasuredBounds): Point3[] {
+  const { doc, planes, parents, visit } = frameSampler(source, t, ease, 1080, true, undefined, true, measured);
+  return doc.layers.flatMap((l, i): Point3[] => {
+    if (!ids.has(l.id) || l.type === 'group' || l.type === 'null' || l.type === 'light' || l.type === 'bone') return [];
+    const frame = visit(i, 0);
+    if (!frame.visible || frame.opacity <= 0) return [];
+    let box: { min: readonly number[]; max: readonly number[] } | null;
+    if (l.type === 'structure' || l.type === 'model') box = solidBox(source, l, measured);
+    else {
+      const { hw, hh, mx = 0, my = 0 } = layerExtent(l, 0, 0, measured);
+      // 方块、玩家、生物有厚度：转 90° 之后的宽就是它
+      const hd = l.type === 'block' || l.type === 'player' || l.type === 'entity' ? layerExtent(l, 0, 90, measured).hw : 0;
+      box = { min: [mx - hw, my - hh, -hd], max: [mx + hw, my + hh, hd] };
+    }
+    if (!box) return [];
+    const { min, max } = box;
+    const at = planes[i]!;
+    const up = parents[i]!;
+    const moves = l.repeat ? copyRange(l.repeat) : { min: ZERO, max: ZERO };
+    const out: Point3[] = [];
+    const axis = (k: keyof Point3, x: number, y: number, z: number, m: Point3) => at.origin[k] + x * at.right[k] + y * at.up[k] + z * at.back[k] + m.x * up.right[k] + m.y * up.up[k] + m.z * up.back[k];
+    for (let c = 0; c < (l.repeat ? 64 : 8); c++) {
+      const pick = (bit: number, k: number) => (c & bit ? max[k]! : min[k]!);
+      const move = { x: (c & 8 ? moves.max : moves.min).x, y: (c & 16 ? moves.max : moves.min).y, z: (c & 32 ? moves.max : moves.min).z };
+      const [x, y, z] = [pick(1, 0), pick(2, 1), pick(4, 2)];
+      out.push({ x: axis('x', x, y, z, move), y: axis('y', x, y, z, move), z: axis('z', x, y, z, move) });
+    }
+    return out;
+  });
 }

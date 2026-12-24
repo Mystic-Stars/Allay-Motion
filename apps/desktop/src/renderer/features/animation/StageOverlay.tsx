@@ -32,6 +32,7 @@ import { currentAnimation, editDoc, replaceDoc } from './source';
 import { editTime } from './composition';
 import { TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
 import { useAnimationUi } from './uiState';
+import { boneAt, BoneOverlay, selectBone, usePose } from './BoneOverlay';
 import { PaintOverlay } from './PaintOverlay';
 import { usePaintSession } from './paintSession';
 
@@ -102,6 +103,7 @@ function SelectOverlay() {
   const stageH = stageSize(output).height;
   const measured = usePreviewStore((s) => s.contentBounds);
   const frames = useMemo(() => (resolved ? layerFrames(resolved, time, easeEval, stageH, true, measured) : []), [resolved, time, stageH, measured]);
+  const pose = usePose(doc);
   const nudging = useRef(false);
   const endNudge = () => {
     if (!nudging.current) return;
@@ -259,6 +261,16 @@ function SelectOverlay() {
     const p = toStage(e.clientX, e.clientY);
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
     const ui = useAnimationUi.getState();
+    if (pose && !e.shiftKey && !e.ctrlKey && !e.metaKey && (!hit || hit === pose.model)) {
+      // 摆姿势时点模型是选那块骨骼；点在模型外面就退出
+      const from = ui.layer;
+      void boneAt(pose.model, stagePoint(e)).then((r) => {
+        if (useAnimationUi.getState().layer !== from) return;
+        if (r.hit !== null) selectBone(pose.model, r.hit);
+        else ui.selectLayers(hit ? [hit] : []);
+      });
+      return;
+    }
     if (!hit) {
       if (!e.shiftKey && !e.ctrlKey && !e.metaKey) ui.selectLayers([]);
       return;
@@ -272,8 +284,30 @@ function SelectOverlay() {
     startDrag(e, 'move', hit);
   };
 
+  const stagePoint = (e: { clientX: number; clientY: number }): [number, number] => {
+    const r = hostRef.current!.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  };
+  /** 双击有骨骼的模型：开始摆姿势，选中点到的那块 */
+  const onDouble = (e: ReactMouseEvent) => {
+    const p = toStage(e.clientX, e.clientY);
+    const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
+    const layer = doc.layers.find((l) => l.id === hit);
+    if (pose || layer?.type !== 'model' || layer.locked) return;
+    void boneAt(layer.id, stagePoint(e)).then((r) => {
+      if (useAnimationUi.getState().layer !== layer.id || r.bones === 0) return;
+      if (r.hit !== null) selectBone(layer.id, r.hit);
+      else useAnimationUi.setState({ pose: { layer: layer.id, bone: null } });
+    });
+  };
+
   /** 焦点在画面上时方向键挪选中的图层：画面上 1 像素，按住 Shift 10 像素。按住不放算一步撤销 */
   const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape' && pose) {
+      e.preventDefault();
+      useAnimationUi.getState().selectLayers([pose.model]);
+      return;
+    }
     const dir = ARROWS[e.key];
     if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
     const cur = currentAnimation();
@@ -310,7 +344,7 @@ function SelectOverlay() {
   };
 
   const primaryFrame = primary ? frameOf(primary) : undefined;
-  const handles = primaryFrame && primaryFrame.visible && !primaryFrame.locked && doc.layers[primaryFrame.index]?.type !== 'group' && doc.layers[primaryFrame.index]?.type !== 'adjust' ? corners(primaryFrame).map(toScreen) : null;
+  const handles = !pose && primaryFrame && primaryFrame.visible && !primaryFrame.locked && doc.layers[primaryFrame.index]?.type !== 'group' && doc.layers[primaryFrame.index]?.type !== 'adjust' ? corners(primaryFrame).map(toScreen) : null;
   const top = handles ? { x: (handles[0]!.x + handles[1]!.x) / 2, y: (handles[0]!.y + handles[1]!.y) / 2 } : null;
   const c = primaryFrame ? toScreen(centerOf(primaryFrame)) : null;
   const rotHandle = top && c ? { x: top.x + ((top.x - c.x) / (Math.hypot(top.x - c.x, top.y - c.y) || 1)) * 24, y: top.y + ((top.y - c.y) / (Math.hypot(top.x - c.x, top.y - c.y) || 1)) * 24 } : null;
@@ -398,6 +432,7 @@ function SelectOverlay() {
       className="absolute z-[15] outline-none focus-visible:ring-1 focus-visible:ring-ring"
       style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
       onPointerDown={onDown}
+      onDoubleClick={onDouble}
       onKeyDown={onKeyDown}
       onKeyUp={endNudge}
       onBlur={endNudge}
@@ -408,9 +443,9 @@ function SelectOverlay() {
     >
       <svg width={box.width} height={box.height} className="pointer-events-none absolute inset-0 overflow-visible">
         {frames.map((f) => {
-          // 看不见实体的东西画个十字框标出位置：空对象、有位置的灯
+          // 看不见实体的东西画个十字框标出位置：空对象、有位置的灯、特效
           const mark = doc.layers[f.index]!;
-          if (!(mark.type === 'null' || (mark.type === 'light' && placedLight(mark.kind))) || !f.visible || (scope && !scope.has(f.id))) return null;
+          if (!(mark.type === 'null' || mark.type === 'fx' || (mark.type === 'light' && placedLight(mark.kind))) || !f.visible || (scope && !scope.has(f.id))) return null;
           const point = toScreen(centerOf(f));
           return (
             <g key={f.id} stroke="var(--primary)" strokeWidth={1} opacity={primary === f.id ? 1 : 0.7} data-testid="anim-stage-null" data-layer={f.id}>
@@ -482,6 +517,7 @@ function SelectOverlay() {
         {primaryFrame && maskOverlay(primaryFrame)}
         {top && rotHandle && <line x1={top.x} y1={top.y} x2={rotHandle.x} y2={rotHandle.y} stroke="var(--primary)" strokeWidth={1} />}
       </svg>
+      {pose && frameOf(pose.model)?.visible && <BoneOverlay pose={pose} width={box.width} height={box.height} />}
       {handles &&
         primary &&
         handles.map((p, i) => (
@@ -598,8 +634,7 @@ function SelectOverlay() {
   const menuTarget = (e: ReactMouseEvent): MenuTarget | null => {
     const p = toStage(e.clientX, e.clientY);
     const hit = hitTest(frames, resolved, p.x, p.y, primary, inside);
-    const r = hostRef.current!.getBoundingClientRect();
-    return hit ? { kind: 'layer', layer: hit, point: [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] } : { kind: 'stage' };
+    return hit ? { kind: 'layer', layer: hit, point: stagePoint(e) } : { kind: 'stage' };
   };
   return <><TimelineContextMenu resolve={menuTarget}>{overlay}</TimelineContextMenu>{cameraPath && <CameraPath doc={resolved} time={time} height={stageH} />}</>;
 }

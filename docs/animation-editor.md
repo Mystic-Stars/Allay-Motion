@@ -62,6 +62,8 @@
 
 ### 3.2 图层
 
+碎裂（`shatter`）只有方块、物品、文字、结构有，见第 14 节。
+
 所有图层共有：`id`（小写字母、数字、连字符）、`name`、`type`、`props`（3.3）、`from` / `to`（可见区间 `[from, to)`）、`parent`（父图层的 id，4.3）、`hidden`、`solo`、`locked`（6.2）、`repeat`（复制器，3.6）、`path`（路径，3.7）、`matte`（轨道遮罩，6.15）、`links`（属性链接，6.16）。`doc.layers` 的顺序就是画的顺序（后面的画在前面）。
 
 | 类型 | 内容字段 | 说明 |
@@ -78,6 +80,7 @@
 | `image` | `image`（贴图 ID、`asset:`、`file:` 或空）、`width`、`height`、`nineSlice`、`pixelSize` | 原版贴图、GUI 精灵、模板包里的图片、本机图片；九宫格边框按贴图像素 |
 | `structure` | `structure`、`size`（一格多少设计单位） | 结构，原点在底面中心（12.2） |
 | `light` | `kind`、`color`、`colorTo`、`castShadow`、`shadowDistance`、`range` | 灯光，只能在三维场景里（12.3） |
+| `fx` | `kind`、`target`、`texture`、`color`、`colorTo`、`seed` 和各种数值 | 特效：爆炸、烟、火花、拖尾、光束（第 13 节） |
 | `group` | `composite`、`scene3d`（12.1）、`offset`、`length`、`remap`、`glowRadius`、`tintColor`、`shadowStyle` | 普通组传递变换，整组合成另有局部时钟和离屏效果（6.15） |
 | `adjust` | `glowRadius`、`tintColor`、`shadowStyle` | 调整层处理同合成下方画面（4.6） |
 | `null` | 无 | 空对象只传递变换、可见性和不透明度，可加运动路径，禁止复制器与遮罩（6.16） |
@@ -85,7 +88,7 @@
 - `gradient`：`{ type: linear | radial, from, to, angle }`，linear 沿 `angle`（0 是从左到右，90 是从下到上），radial 从中心到外框边缘。
 - `stroke`：`{ color, width }`，矩形、椭圆画在形状里面（外框不变）；自由形状以曲线为中心线，两侧各一半。
 - `shadowStyle`：`{ color, distance, angle, radius }`，缺省黑色、16、135°、12（4.6）。
-- `blend`：normal / add / multiply / screen / overlay / softLight / difference（4.6），用于物品、玩家、生物、文字、图片和形状。
+- `blend`：normal / add / multiply / screen / overlay / softLight / difference（4.6），用于物品、玩家、生物、文字、图片、形状和特效。
 
 #### 3.2.1 图层自己的皮肤和纹理
 
@@ -408,6 +411,26 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - 静止、待机、行走、奔跑可叠加头、躯干和四肢的 XYZ 旋转，单位为度。先选部件，再点轴旁边的菱形设键。四足动物的前腿对应手臂轨，后腿对应腿轨。行走和奔跑还可为步幅设键，范围 0–1。步态不移动图层，前进距离由位置或路径决定。狐狸坐下或睡觉时不播放步态，动作和速度也不起作用（运行时按静止处理），检查器把这两项变暗并禁用，下面在值那一列说明原因；切回站立或蹲下即可看到步态。合成的局部时间统一驱动步态和关键帧，支持停帧和倒放。
 - 每个角色占用一个整幅离屏合成，与整组合成、调整层、需要离屏的混合和遮罩共享同一刻 8 份的上限。同一角色兼作遮罩只计一次。各角色按图层顺序合成，不与其他图层逐像素比较三维深度；要互相遮挡就放进三维场景（第 12 节），在场景里不另占合成。可用数量还受输出尺寸和引擎像素预算限制。角色不支持复制器。
 
+### 6.22 动作片段
+
+选中玩家、生物或模型，检查器有“动作片段”一组。选一个动作，按“放到播放头”，它就变成这个角色的一段普通关键帧，之后照常改。整次放置是一步撤销。
+
+自带十一个动作，都是自己写的：挥剑、拉弓、挖掘、跳、蹲下、坐下、挥手、受击、倒下、举杯、转头看。它们以右手为主手，要左手就开“左右镜像”。
+
+| 选项 | 说明 |
+|---|---|
+| 速度、重复次数 | 0.1–10 倍，1–100 次。每一轮关节从头来，整个角色的位移接着上一轮往前走 |
+| 左右镜像 | 左右手脚对调，左右方向的转角和位移变号 |
+| 过渡进入 | 从放之前的姿势混合进来用多少秒。放在另一段的末尾之前，就是两段之间的过渡 |
+| 停留、回到原姿势 | 做完以后停多久，再用多少秒回到放之前的动作。“回到原姿势”为 0 时停在最后的姿势，直到这条轨道的下一个键 |
+
+- **动哪些属性**：片段写了的部位在这段时间里换成片段的动作，没写的部位保持原样。整个角色的位移和转向（跳起、倒下、坐低）加在原来的移动上，按角色的大小换算，按放的那一刻的朝向转。属性链接着别的图层时跳过。
+- **存为片段**：把这个角色已有的关键帧存下来；选中了它的几个关键帧时，只存那几条轨道、那一段时间。名字存在文档顶层的 `clips`，最多 64 个，跟着工程走，换一个工程要重新存。删掉片段不影响已经放上去的关键帧。
+- **模型**：存和放都连同它的骨骼图层（`bone`）；另一个模型缺的骨骼图层按骨骼名补上。自带的动作和从角色存的片段按名字对应：`head`、`body`、`right_arm`、`left_leg` 等，不分大小写；对不上的骨骼不动。
+- 四足动物只提供“转头看”。
+- 放在循环着的轨道上时，循环先摊成普通关键帧，片段以外的样子不变。弹性、弹跳的一段被切开时换成一串直线。
+- 文档：`clips: [{ id, name, length, tracks: { 属性: [{ t, v, ease? }] }, bones?: { 骨骼名: { 属性: [...] } } }]`。时刻从 0 起；`x`、`y`、`z` 以格为单位、相对开头。
+
 ## 7. 命令
 
 全部经注册表的 `dispatch`，入参、返回值都有 zod schema，write 命令进撤销历史并标明来源。MCP 本地连接（`docs/code-editing-and-mcp-plan.md` 第 10 节）经 `local.animation` 提交整份文档或一批图层操作，规则复用同一批纯函数。
@@ -417,7 +440,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -522,6 +545,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 方向键微移、画面上的右键菜单、对齐到画面中心 | T-ANIM-96（端到端） | 是 | 没有 |
 | 加图层菜单分组、方块状态提示、皮肤库改名和删除 | T-ANIM-97（端到端） | 是 | 没有 |
 | 关键帧在首尾键之外循环：重复、来回、累加，时间轴和曲线视图画出来 | T-ANIM-110（单元、端到端） | 是 | 没有 |
+| 动作片段：自带动作，存、放、速度、重复、镜像、过渡，模型骨骼按名字对应 | T-ANIM-111（单元、端到端）、T-DEV-4 | 是 | 没有 |
 | 最小窗口两种语言下角色检查器不溢出、没有漏翻的文案键 | T-UI-4（动画编辑器的角色检查器，两种语言各一条） | 是 | 没有 |
 
 第四轮回归用例见 `tests/unit/T-ANIM-42.composition.test.ts`、`tests/unit/T-ANIM-40.commands.test.ts` 和 `tests/e2e/anim-composition.spec.ts`。T-ANIM-42 至 44、48、49 覆盖合成、剪辑、对齐、吸附、遮罩与撤销。T-ANIM-45 操作桌面应用并回读独立 Worker 渲染的 PNG，T-ANIM-46 验证时间轴、快捷键与曲线吸附，T-ANIM-50 验证画布调整、九宫格图片的遮罩拖动、撤销和点选。T-ANIM-51 检查轨道遮罩的引用、预算和点选，T-ANIM-52 回读整组合成与正反遮罩的透明度并操作舞台点选。T-ANIM-47 用固定版 FFmpeg 解码实际导出的 PNG，分别采样重叠区、单层区、两种遮罩外和仅有遮罩源的区域。T-ANIM-53 至 56 分别验证偏移、组内点选与落键、独立时长、冻结和倒放。用例覆盖撤销、保存重开、独立 Worker 乱序回读，时长用例另核对实际 PNG，重映射用例核对倒序逐帧哈希。
@@ -627,6 +651,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
 | `shine` | 无 | `shine` 盔甲、金属和附魔物品的高光（1） |
 | `reflect` | `kind`（`ground` 反光地面、`water` 水面）、`height` 所在高度、`roughness`、`ripple`、`rippleSize`、`rippleSpeed`；水另有 `color`、`clarity`（看得见多深） | `reflect` 倒影的强度（1，0–2） |
+| `lines` | `width` 线宽、`color`、`angle` 折边角度、`silhouette` / `crease` / `material` 轮廓、折边、材质交界的开关、`fade` 多远开始变细 | `lines` 描边的浓淡（1，0–1） |
 | 总是有 | `tone`（`soft` / `clip`） | `exposure` 曝光，单位是档（0）、`warmth` 色温（0）、`vignette` 暗角（0） |
 
 - 只能写在三维场景上。属性写在场景这个图层的 `props` 里，和别的属性一样打关键帧、经 MCP 读写。关掉某一部分时它的关键帧留着，只是不起作用。
@@ -677,7 +702,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-3D-3 | Worker 里的场景、灯的位置和方向、隐藏和独显、缺结构的警告、方块状态的 ID | 同上 |
 | T-ANIM-3D-4 | 场景里点选最近的；新图层放进哪个场景；命令和撤销 | 同上 |
 | T-ANIM-3D-5 | 场景里按深度遮挡，交换图层顺序逐字节不变；场景外只看图层顺序，不比远近 | `tests/engine/anim-scene3d.spec.ts` |
-| T-ANIM-111 | 场景里的立体字：厚度、受光、投影子、和方块前后遮挡、逐字和描边，乱序和多个子帧逐字节一致 | 同上 |
+| T-ANIM-115 | 场景里的立体字：厚度、受光、投影子、和方块前后遮挡、逐字和描边，乱序和多个子帧逐字节一致 | 同上 |
 | T-ANIM-112 | 界面上把文字加进场景、改厚度、撤销 | 端到端 |
 | T-ANIM-105 | 场景外的文字、物品不会因为远近或镜头被下面的图层盖住 | 同上 |
 | T-ANIM-3D-6 | 结构、方块、物品、玩家、灯、运镜：乱序逐字节一致，预览与导出一致 | 同上 |
@@ -693,3 +718,95 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-3D-10 | 倒着拖、跳着拖和顺着放逐字节一致；连续两次导出逐字节一致；预览与导出一致 | 同上 |
 
 夹具只用拼出来的方块和现画的贴图。用本机 1.21.1 的原版素材手动画过一个村庄场景（截图不进仓库）。旧动画与改动前的逐帧对照见 `decisions.md`。没有验证的：真实剪辑软件、大型结构在低端显卡上的帧率。
+
+## 13. 特效
+
+图层类型 `fx`，`kind` 有五种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
+
+### 13.1 字段
+
+不写的数值用这种特效的缺省值。长度是设计单位，时间是秒，角度是度。
+
+| 字段 | 含义 |
+|---|---|
+| `count` | 爆炸一共放出几颗，其余是同时在空中的大约几颗，最多 2000 |
+| `size` | 一颗的边长；光束的粗细 |
+| `speed` | 初速度；光束是花纹每秒流动多远 |
+| `life` | 一颗存在多久，每颗上下浮动三成 |
+| `emit` | 喷多久。0 是一直喷到图层结束（爆炸是一下子全出来） |
+| `spread` | 朝图层自己的 +Y 张开多大的角，360 是四面八方 |
+| `radius` | 从多大的一团里冒出来 |
+| `gravity`、`drag` | 每秒往下加速多少（负的往上飘）；空气阻力 |
+| `reach` | 光束的长度，有 `target` 时不用。伸长、收回用 `draw` 的关键帧 |
+| `target` | 同一合成里的另一个图层。粒子从它身上冒出来，图层自己的位置是相对它的偏移；光束指向它 |
+| `texture` | 换成别的贴图，爆炸就不再有中间那几团火光 |
+| `color`、`colorTo` | 乘在贴图上的颜色；消失时变成的颜色。`color` 可以绑定参数 |
+| `prewarm` | 图层一出现空中就已经有粒子 |
+| `lit` | 受不受三维场景的灯影响。不写时烟和爆炸的烟尘受，火光、火花、拖尾不受。五种灯都算，除环境光外按正对着时的一半，不看影子 |
+| `seed` | 随机种子 |
+
+- 粒子从图层**那一刻**所在的地方出来，之后不再跟着图层动，所以移动的烟和拖尾会在身后留下痕迹。
+- 爆炸从图层的入点开始，在时间轴上拖图层条就是改爆炸的时刻。
+- `emission`（自发光）在场景里把特效照亮，配合泛光。特效本身不照亮别的东西，要照亮就加一盏点光源。
+- 不能做复制器。目标图层被删时解除，一起复制时指向副本。
+
+### 13.2 怎么画
+
+- 第 i 颗的出生时刻只由序号定；出生的地方和速度只由出生时刻和种子定（目标、父级、路径、属性链接都按出生那一刻求值）；之后的位置是时间的闭式，不逐帧累加。倒着拖、跳着放、只画一帧都一样。
+- 贴图从资源栈取原版的粒子贴图，资源包能换。没装原版素材时是黑紫占位图，不画替代品。带 `.mcmeta` 的贴图照样播放。
+- 一个图层一次绘制，粒子始终朝着镜头，从远到近画。场景里按深度被方块挡住，反光地面和水面里有倒影，不投影子。
+- 光路追踪预览和光影包里，特效按原来的样子叠在画面上，不参与它们的光照。
+
+### 13.3 验收
+
+| 编号 | 内容 | 测试 |
+|---|---|---|
+| T-ANIM-107 | 倒放、跳放、单独一帧和顺着放一样；数量、寿命、喷发时间、预先冒出；粒子留在原处；重力和方向；贴图；校验；删除和复制 | `tests/unit/T-ANIM-107.fx.test.ts` |
+| T-ANIM-107 | 五种特效在平面上和场景里乱序逐字节一致，预览与导出一致；被近处的方块挡住，不投影子 | `tests/engine/anim-fx.spec.ts` |
+| T-ANIM-107 | 从菜单加、换种类、跟着图层、撤销 | `tests/e2e/anim-fx.spec.ts` |
+
+用本机的原版素材看过五种特效（截图不进仓库）。没有验证的：真实剪辑软件、几千颗大粒子在低端显卡上的帧率。
+
+## 14. 碎裂
+
+方块、物品、文字、结构图层上的 `shatter`：到某一刻碎成小块飞开。平面上和三维场景里都能用，检查器里单独一组。
+
+### 14.1 字段
+
+长度是设计单位，时间是秒，角度是度。
+
+| 字段 | 缺省 | 含义 |
+|---|---|---|
+| `at` | 1 | 图层入点之后多少秒碎开。拖动图层条时跟着走，改时长参数时一起伸缩 |
+| `pieces` | 4 | 沿最长的一边切几块，1–30；总数超过 1000 时自动少切。结构不用：一个方块就是一块 |
+| `speed`、`lift` | 500、400 | 往外飞、往上抛的初速度。离中心越远的飞得越快 |
+| `gravity` | 1800 | 每秒往下加速多少 |
+| `spin` | 360 | 每秒最多转多少度。结构里的方块不转 |
+| `ground` | 不写 | 地面在所在合成里的高度（`y`）。不写时一直往下掉 |
+| `bounce` | 0.3 | 落地弹起来时剩下几成速度，0 是不弹 |
+| `life` | 不写 | 碎开以后多久缩小消失 |
+| `seed` | 1 | 随机种子 |
+
+- 碎开那一刻图层在哪里，碎块就从哪里飞出去。之后图层的位置、旋转、缩放、路径、父级都不再影响碎块，只有不透明度、自发光和出现时间照旧起作用。
+- 不能和复制器、逐字动画一起用。
+- 不会自动带爆炸，要的话在同一刻放一个爆炸特效（第 13 节）。
+
+### 14.2 怎么做
+
+- 轨迹在碎开那一刻定好：抛物线、第几次落地、弹多高、停在哪里都是解析式，不逐帧模拟。所以倒着拖、跳着放、只画一帧都一样。
+- 停下时转到最近的一个摆正的朝向；薄片躺平。场景外的薄片（物品、文字）只在画面里转，立着停，否则会侧成一条线。场景里的文字碎的是立体字，碎块带着原来的厚度，受光、投影子。
+- 方块按立方体切，每块都是完整的小方块，里面的面用外面同一方向的贴图。物品、文字和不是立方体的方块按形状切开，切口处不补面。
+- 碎块和碎开以前用同一份材质，所以光照、影子、混合方式、附魔光效都不变，碎开那一刻拼起来就是原来的样子。
+- 碎块之间不碰撞，也不会撞到别的图层，停下时可能叠在一起。
+
+### 14.3 验收
+
+| 编号 | 内容 | 测试 |
+|---|---|---|
+| T-ANIM-108 | 碎开那一刻拼起来是原样；倒放、跳放、单独一帧一样；停在地面上；消失；校验和时长伸缩 | `tests/unit/T-ANIM-108.shatter.test.ts` |
+| T-ANIM-114 | 场景里的立体字碎开：碎块有厚度、受光、投影子 | `tests/engine/anim-shatter.spec.ts` |
+| T-ANIM-108 | 四种图层在平面上、在场景里乱序逐字节一致，预览与导出一致，碎开以前和不碎时一样 | `tests/engine/anim-shatter.spec.ts` |
+| T-ANIM-108 | 水面里有碎块、烟和光束的倒影 | `tests/engine/anim-shatter.spec.ts` |
+| T-ANIM-108 | 打开、落地、撤销，和复制器互斥 | `tests/e2e/anim-shatter.spec.ts` |
+
+用本机的原版素材看过方块、物品、文字和一座村庄小屋（截图不进仓库）。没有验证的：几万个方块的结构碎开时的帧率、光路追踪和光影包里的样子。

@@ -66,6 +66,7 @@ export function resolveDoc(doc: AnimationDoc, values: ParamValueMap = {}): Resol
     for (const l of out.layers) {
       if (l.from !== undefined) l.from = st(l.from);
       if (l.to !== undefined) l.to = st(l.to);
+      if ('shatter' in l && l.shatter) l.shatter.at = st(l.shatter.at);
       if (l.type === 'group') {
         if (l.offset !== undefined) l.offset = st(l.offset);
         if (l.length !== undefined) l.length = st(l.length);
