@@ -29,7 +29,7 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
-import { lineIdFor } from './look-lines';
+import { drawsLines, lineIdFor, numberLines } from './look-lines';
 import type { CompositionLighting, CompositionSurface } from '@allay/template-sdk';
 
 /** 一个合成里同时亮着的灯的上限（固定长度的统一变量数组） */
@@ -399,7 +399,7 @@ const FRAGMENT_LINE = (tiles: boolean) => /* glsl */ `
 uniform float uLitLine;
 ${tiles ? 'flat varying float vLitLineId;\n' : ''}void litLine() {
   float id = ${tiles ? 'sign(uLitLine) * vLitLineId' : 'uLitLine'};
-  if (id == 0.0 || gl_FragColor.a < 0.5) discard;
+  if (id == 0.0 || gl_FragColor.a < 0.25) discard;
   highp vec3 c = cross(dFdx(vLitPos), dFdy(vLitPos));
   highp float len = abs(c.x) + abs(c.y) + abs(c.z);
   c = len > 0.0 ? c / len : vec3(0.0, 0.0, 1.0);
@@ -525,8 +525,8 @@ export class LightRig {
     const lit = kind.kind === 'surface' || glint;
     const line = kind.kind === 'surface';
     const tiles = line && kind.tiles === true;
-    // 不写深度的、贴在别的面上的叠加层（草方块侧面）不参与描边；镂空的编号是负的
-    const lineId = { get value() { return !m.depthWrite || m.polygonOffset ? 0 : lineIdFor(m) * (m.alphaTest > 0 && !m.transparent ? -1 : 1); } };
+    // 每次上传时现取：编号在画之前才定（drawLineIds）
+    const lineId = { get value() { return lineIdFor(m); } };
     const { compile: prevCompile, key: prevKey } = originalCompile(m);
     originals.set(m, { compile: prevCompile, key: prevKey });
     const shaderMaterial = m instanceof ShaderMaterial;
@@ -712,14 +712,22 @@ ${kind.luminance ? '  vLitLuminance = luminance;\n' : ''}${tiles ? '  vLitLineId
     this.uniforms.uLitArRows!.value = rows;
   }
 
-  /** draw 里画的东西只写面法线和材质编号（描边） */
-  drawLineIds(draw: () => void): void {
+  /** draw 里画的东西只写面法线和材质编号（描边）。悦灵、史莱姆外壳这种平时不写深度的半透明层，这一遍也写，不然身后的线会透过来 */
+  drawLineIds(scene: Object3D, draw: () => void): void {
     const mode = this.uniforms.uLitMode!;
     const before = mode.value as number;
+    const materials = new Set<Material>();
+    eachMaterial(scene, (m) => {
+      if (registry.get(m)?.kind === 'surface') materials.add(m);
+    });
+    numberLines(materials);
+    const flat = [...materials].filter((m) => !m.depthWrite && drawsLines(m));
+    for (const m of flat) m.depthWrite = true;
     mode.value = 5;
     try {
       draw();
     } finally {
+      for (const m of flat) m.depthWrite = false;
       mode.value = before;
     }
   }

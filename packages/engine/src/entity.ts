@@ -3,6 +3,7 @@
 import { markLayer } from './shaders/scene';
 import type { ItemModelPart } from '@allay/assets';
 import type { EntityHandle, EntityOptions, EntityPose } from '@allay/template-sdk';
+import { groupLines } from './look-lines';
 import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { markPaintable } from './paint';
@@ -174,6 +175,7 @@ export function createEntityModel(
     if (layer.scroll) scrolled.push({ scroll: layer.scroll, texture: tex, material: m });
     if (m instanceof THREE.ShaderMaterial) setEntityLights(m, lights[0], lights[1]);
     materials.push(m);
+    groupLines(material, m);
     if (layer.opacity) faded.push({ layer, material: m });
     if (layer.tintOf && m instanceof THREE.ShaderMaterial) tinted.push({ of: layer.tintOf.bind(layer), material: m });
     for (const [name, boxes] of Object.entries(layer.boxes)) {
