@@ -1,4 +1,4 @@
-// 整个物体画很多份（packages/engine/src/object-copies.ts，T-ANIM-117）：共用网格、姿势各自不同、上限。
+// 整个物体画很多份（packages/engine/src/object-copies.ts，T-ANIM-120）：共用网格、姿势各自不同、上限。
 import { describe, expect, it } from 'vitest';
 import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { createObjectCopies } from '../../packages/engine/src/object-copies';
@@ -23,7 +23,7 @@ const xOf = (m: InstancedMesh, i: number) => {
   return local.premultiply(m.matrix).elements[12];
 };
 
-describe('T-ANIM-117 整个物体画很多份', () => {
+describe('T-ANIM-120 整个物体画很多份', () => {
   it('不透明的一次画完，半透明的一份一次；顶点都和原来的共用', () => {
     const { object, solid, glass } = thing();
     const c = createObjectCopies(object, 5, 'thing');
@@ -78,5 +78,17 @@ describe('T-ANIM-117 整个物体画很多份', () => {
     const heavy = model({ repeat }).data!;
     const handle = { object: new THREE.Group(), bones: [], animations: [], setPose: () => undefined, copies: () => { throw new RangeError('256 copies of model x are too much to draw'); } };
     await expect(runAnimation(heavy, {}, undefined, { model: async () => handle as never })).rejects.toThrow(/layer a: 256 copies of model x/);
+  });
+
+  it('编辑器量骨骼末端时，第一份的位置带着复制器的偏移和自己的时刻', async () => {
+    const doc = AnimationDocSchema.parse({ ...newAnimationDoc('R', 'B'), layers: [{ id: 'm', name: 'M', type: 'model', model: 'a'.repeat(64), size: 10, props: { x: { keys: [{ t: 0, v: 0, ease: 'linear' }, { t: 1, v: 100 }] } }, repeat: { mode: 'grid', cols: 3, rows: 1, spacing: { x: 200, y: 0 }, stagger: 0.25, order: 'reverse' } }] });
+    const { object } = thing();
+    const handle = { object, bones: [], animations: [], setPose: () => undefined, copies: (n: number) => createObjectCopies(object, n, 'thing') };
+    const run = await runAnimation(doc, {}, undefined, { model: async () => handle as never });
+    run.instance.update(1);
+    const local = (object.parent!.userData.local as () => InstanceType<typeof THREE.Matrix4>)().elements;
+    // 倒序：第一份晚 0.5 秒；三份居中，第一份在 −200
+    expect(local[12]).toBeCloseTo(-150);
+    expect(local[0]).toBeCloseTo(10);
   });
 });

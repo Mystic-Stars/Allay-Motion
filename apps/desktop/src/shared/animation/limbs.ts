@@ -109,6 +109,8 @@ export interface LimbSettings {
   on?: boolean | undefined;
   /** 目标图层；null 是固定的点 */
   target?: string | null | undefined;
+  /** 骨骼图层：末端现在的位置，用模型图层父级的坐标。只有引擎知道，没有画面时不给 */
+  point?: Vec | undefined;
   /** 在手脚现在的位置新建一个空对象当目标 */
   create?: string | undefined;
 }
@@ -284,7 +286,7 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
   return { doc, added: [] };
 }
 
-/** 骨骼图层：开关、换目标。编辑器不知道模型的形状，打开时目标点放在模型图层的位置 */
+/** 骨骼图层：开关、换目标。打开时目标点放在末端现在的位置，画面不跳；不知道末端在哪里时放在模型图层的位置 */
 export function setBoneAim(source: AnimationDoc, id: string, set: LimbSettings): LimbResult {
   const doc = structuredClone(source);
   const layer = doc.layers.find((l) => l.id === id);
@@ -296,7 +298,7 @@ export function setBoneAim(source: AnimationDoc, id: string, set: LimbSettings):
     return { doc, added: [] };
   }
   const model = resolveDoc(source).layers.find((l) => l.id === layer.parent);
-  const home = (['x', 'y', 'z'] as const).map((p) => propValue(model ?? { props: {} }, p, 0, () => (x) => x)) as unknown as Vec;
+  const home = (set.point?.map((n) => round(n, 2)) ?? (['x', 'y', 'z'] as const).map((p) => propValue(model ?? { props: {} }, p, 0, () => (x) => x))) as unknown as Vec;
   const added: string[] = [];
   let target = set.target === undefined ? layer.ik?.target : (set.target ?? undefined);
   if (set.create !== undefined) {
