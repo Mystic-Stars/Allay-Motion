@@ -175,7 +175,11 @@ vec3 glance(sampler2D map, sampler2D deep, ivec2 at, vec3 eye, vec3 p, vec3 dir,
   if (uMirror.w > 0.5 && uSun.w > 0.5) mirror += uSunLight * 60.0 * smoothstep(0.99955, 0.9999, mu) * (1.0 - m.a);
   return mirror;
 }
-void main() {
+${added ? `// c 里已经有 bare 那份倒影，换成 full 的。追踪的倒影比实时的暗时会减过头，至少留下 full 那一份，免得偏色
+vec4 add(vec4 c, vec3 full, vec3 bare, float k) {
+  return vec4(max(c.rgb + (full - bare) * k, min(c.rgb, full * k)), c.a);
+}
+` : ''}void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / uSize;
   vec4 c = texelFetch(tColor, at, 0);
@@ -202,14 +206,14 @@ void main() {
   vec3 mirror = glance(tMirror, tMirrorDepth, at, eye, p, dir, n, dist);
   if (!water) {
     float k = min(1.0, uMirror.y * ${f(GROUND_MIRROR)});
-${added ? '    outColor = vec4(max(c.rgb + (mirror - glance(tBare, tBareDepth, at, eye, p, dir, n, dist)) * c.a * k, 0.0), c.a);' : '    outColor = vec4(mix(c.rgb, mirror * c.a, k), c.a);'}
+${added ? '    outColor = add(c, mirror, glance(tBare, tBareDepth, at, eye, p, dir, n, dist), c.a * k);' : '    outColor = vec4(mix(c.rgb, mirror * c.a, k), c.a);'}
     gl_FragDepth = depth;
     return;
   }
   float F = ${f(WATER_F0)} + ${f(1 - WATER_F0)} * pow(1.0 - clamp(dot(-dir, n), 0.0, 1.0), 5.0);
   vec4 clip = uViewProj * vec4(p, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 0.9999999);
-${added ? `  outColor = vec4(max(c.rgb + (mirror - glance(tBare, tBareDepth, at, eye, p, dir, n, dist)) * F * min(1.0, uMirror.y), 0.0), c.a);
+${added ? `  outColor = add(c, mirror, glance(tBare, tBareDepth, at, eye, p, dir, n, dist), F * min(1.0, uMirror.y));
 }` : `  // 水底按波纹错开一点取；错到水面上头的东西时还用原来的
   float deep = hit ? uMirror.x - world.y : 1e6;
   vec2 shift = uv + n.xz * min(deep, uRipple.z) / dist * vec2(0.4, 0.4);

@@ -862,14 +862,15 @@ export class Compositor {
         if (picture) {
           // 颜色马上要换成追踪的，这一遍只为了深度：没追踪的东西不能先画，不然半透明的特效叠上去时，后面几层会被自己前面的挡掉
           this.drawPart(n, true, false);
-          this.place(n, rt, picture, line);
+          // 补的倒影要在特效叠上去之前加：晚了会改到特效自己的像素
+          this.place(n, rt, picture, extra ? () => this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, 'added') : null, line);
         } else if (line) {
           this.drawPart(n, true, n.scene.background !== null);
           line();
           renderer.setRenderTarget(rt);
           this.drawPart(n, false, false);
         } else renderer.render(n.scene, n.camera);
-        if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, extra ? 'added' : picture !== null);
+        if (mirrored) this.lookRig().applyMirror(rt, rt.depthTexture!, n.camera, look!, n.light, picture !== null);
         if (look) this.lookRig().render(rt, rt.depthTexture!, n.camera, look, n.light, rt.width / n.width, this.rig!.sun, false, picture !== null);
         if (sum) this.addTo(sum, rt, passes![i]!.weight, i > 0);
       }
@@ -932,7 +933,7 @@ export class Compositor {
   }
 
   /** 把追踪好的颜色盖上去（深度留着），再叠上没有追踪的东西：文字、图片、嵌套的合成 */
-  private place(n: Node, rt: WebGLRenderTarget, picture: Texture, line: (() => void) | null): void {
+  private place(n: Node, rt: WebGLRenderTarget, picture: Texture, reflect: (() => void) | null, line: (() => void) | null): void {
     const u = this.placeMaterial.uniforms;
     u.tMap!.value = picture;
     u.uInvSize!.value = [1 / rt.width, 1 / rt.height];
@@ -940,6 +941,7 @@ export class Compositor {
     try {
       this.renderer.setRenderTarget(rt);
       this.renderer.render(this.effectScene, this.bakeCamera);
+      reflect?.();
       line?.();
       this.renderer.setRenderTarget(rt);
       this.drawPart(n, false, false);
