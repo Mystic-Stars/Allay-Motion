@@ -83,7 +83,7 @@
       "prev": "Previous camera keyframe",
       "next": "Next camera keyframe",
       "stop": "Remove only key",
-      "stopHint": "Removing this key turns off the camera track and clears interpolation, tracking and shake settings.",
+      "stopHint": "Removing this key turns off the camera track and clears interpolation, tracking, shake and drift settings.",
       "dragTarget": "Turn off camera tracking before dragging its target or a parent layer.",
       "remove": "Remove key",
       "add": "Add key",
@@ -103,6 +103,18 @@
       "target": "Track layer",
       "none": "None",
       "shake": "Shake",
+      "drift": {
+        "title": "Hand-held drift",
+        "amount": "Drift distance",
+        "angle": "Drift angle",
+        "speed": "Drift speed",
+        "strength": "Drift strength",
+        "from": "Drift start",
+        "to": "Drift end",
+        "fadeIn": "Drift fade in",
+        "fadeOut": "Drift fade out",
+        "seed": "Drift seed"
+      },
       "point": "Camera at {{time}}",
       "showPath": "Show 3D path",
       "path": "Camera path",
@@ -422,6 +434,7 @@
       "stepBack": "Previous frame (←, Shift for 10)",
       "stepForward": "Next frame (→, Shift for 10)",
       "setLoop": "Set keyframe loop",
+      "smoothTracks": "Smooth whole tracks",
       "setKeysEase": "Set keyframe easing",
       "enterComposition": "Open composition",
       "exitComposition": "Go to parent composition",
@@ -471,9 +484,14 @@
       "scenePreset": "Set up lighting",
       "ground": "Put on ground"
     },
+    "notices": {
+      "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
+      "fitTime": "Other moments already have all {{max}} full-frame compositions, so the new layer only appears in this free stretch.",
+      "fitScene": "This moment already has all {{max}} full-frame compositions, so the new layer went into the 3D scene “{{name}}”."
+    },
     "errors": {
       "invalidEdit": "That change isn't valid and wasn't applied: {{reason}}",
-      "compositionLimit": "At most 8 full-frame compositions can be visible at the same time. Stagger the characters, 3D scenes, adjustment layers or composited groups in time, or remove some.",
+      "compositionLimit": "This canvas fits at most {{max}} full-frame compositions at the same time. Put characters, structures and models inside a 3D scene, where they don't count separately, or stagger them in time.",
       "documentLimit": "This edit would make the animation too large. Reduce the number of layers or keyframes first.",
       "convert": "Couldn't convert to a template: {{reason}}",
       "noAnimationFile": "This template has no animation.json; it wasn't made from an animation.",
@@ -1858,6 +1876,11 @@
       "more": "Ease",
       "common": "Common",
       "openGraph": "Fine-tune in the curve view",
+      "smoothTracks": {
+        "stop": "Smooth track, ease the ends",
+        "keep": "Smooth track, keep end speed"
+      },
+      "nothingToSmooth": "There are no linear stretches to smooth here.",
       "shapes": {
         "In": "In",
         "Out": "Out",

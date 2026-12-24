@@ -7,6 +7,7 @@ import { CreateSkinArgs, SkinWritten, UpdateSkinArgs } from './animation/skin-sp
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { ALIGNMENTS } from './animation/layer-edit';
 import { SCENE_PRESETS } from './animation/scene3d';
+import { SMOOTH_ENDS } from './animation/smooth';
 import { ANIM_WORKSPACES } from './anim-layout';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
@@ -54,6 +55,7 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('plantFeet'), id, from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setLoop'), id, prop, before: z.enum(LOOP_MODES).nullable().optional(), after: z.enum(LOOP_MODES).nullable().optional() }),
   z.strictObject({ op: z.literal('setEase'), ...keys, ease: AnimEasingSchema }),
+  z.strictObject({ op: z.literal('smoothKeys'), ...keys, ends: z.enum(SMOOTH_ENDS).optional() }),
   z.strictObject({ op: z.literal('shiftKeys'), ...keys, by: z.number().min(-MAX_ANIMATION_DURATION).max(MAX_ANIMATION_DURATION) }),
   z.strictObject({ op: z.literal('scaleKeys'), ...keys, factor: z.number().positive().max(100), pivot: time.optional() }),
   z.strictObject({ op: z.literal('group'), ids, name: z.string().trim().min(1).max(60).optional(), composite: z.boolean().optional() }),

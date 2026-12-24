@@ -3,7 +3,7 @@ import { animationTemplateCode, draftTemplateCode } from '../../apps/desktop/src
 import { exposeAsParam, unbind } from '../../apps/desktop/src/shared/animation/params';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { ROLE_PROPS, ROLES } from '../../apps/desktop/src/shared/animation/roles';
-import { AnimationDocSchema, DOC_PARAM, newAnimationDoc, serializeAnimation } from '../../apps/desktop/src/shared/animation/schema';
+import { AnimationDocSchema, DOC_PARAM, newAnimationDoc, serializeAnimation, compositionPeak, MAX_LIVE_COMPOSITIONS } from '../../apps/desktop/src/shared/animation/schema';
 import { layerExtent } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { createEntityHandle } from '../../packages/engine/src/entity';
 import { createPlayerHandle } from '../../packages/engine/src/player-model';
@@ -102,9 +102,9 @@ describe('T-ANIM-85 角色图层', () => {
       { ...player, skin: { $param: 'missing' } }, { ...player, speed: -1 }, { ...player, repeat: { mode: 'grid' } }, { ...mob, repeat: { mode: 'linear' } },
       { ...player, type: 'rect', props: { headZ: 5 } }, { ...player, type: 'rect', links: { x: { source: 'actor', prop: 'headZ' } } },
     ]) expect(() => doc(layer)).toThrow();
-    const layers = Array.from({ length: 9 }, (_, i) => ({ ...player, id: `p${i}` }));
+    const layers = Array.from({ length: MAX_LIVE_COMPOSITIONS + 1 }, (_, i) => ({ ...player, id: `p${i}` }));
     expect(() => doc(...layers)).toThrow();
-    expect(doc(...layers.slice(0, 8)).layers).toHaveLength(8);
+    expect(doc(...layers.slice(1)).layers).toHaveLength(MAX_LIVE_COMPOSITIONS);
   });
 
   it('幼狐睡姿选择雪狐睡眠贴图，叼物跟随链接的头部旋转，乱序恢复与新实例一致', async () => {
@@ -160,7 +160,10 @@ describe('T-ANIM-85 角色图层', () => {
     const actors = Array.from({ length: 8 }, (_, i) => ({ ...player, id: `p${i}` }));
     const masked = { ...actors[0], matte: { source: 'p1', mode: 'alpha' } };
     expect(doc(masked, ...actors.slice(1)).layers).toHaveLength(8);
-    expect(() => doc(masked, ...actors.slice(1), { id: 'group', type: 'group', name: 'Group', composite: true })).toThrow(/8 full-stage/);
+    expect(() => doc(masked, ...actors.slice(1), { id: 'group', type: 'group', name: 'Group', composite: true })).not.toThrow();
+    // 角色一份、遮罩源不另算：八份，加上整组合成是九份
+    expect(compositionPeak(doc(masked, ...actors.slice(1)).layers)).toBe(8);
+    expect(compositionPeak(doc(masked, ...actors.slice(1), { id: 'group', type: 'group', name: 'Group', composite: true }).layers)).toBe(9);
   });
 
   it('外框跟随格大小、侧转和幼年模型，镜头跟踪原点在身体中心', async () => {

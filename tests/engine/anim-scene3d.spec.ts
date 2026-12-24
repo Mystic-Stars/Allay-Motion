@@ -333,3 +333,30 @@ test('T-ANIM-104 三维场景自己的镜头：和全片用同样的镜头时画
   expect(r.frames[2]!.hash).toBe(r.frames[0]!.hash);
   expect(r.frames[1]!.hash).not.toBe(r.frames[0]!.hash);
 });
+
+test('T-ANIM-167 1080p 同一刻 14 份整幅合成都画得出来，没有超出缓冲上限', async () => {
+  const boxes = Array.from({ length: 14 }, (_, i) => [
+    { id: `g${i}`, name: `g${i}`, type: 'group', composite: true, scene3d: true, props: {} },
+    cube(`c${i}`, 'test:brick', { x: -780 + i * 120 }, { size: 80, parent: `g${i}` }),
+  ]).flat();
+  const r = await call('compFrames', await call('animCode', boxes), '', { width: 1920, height: 1080, fps: 30 }, N1, [0], Array.from({ length: 14 }, (_, i): [number, number] => [180 + i * 120, 540]));
+  expect(r.phase, r.message).toBe('ok');
+  expect(r.frames[0]!.pixels.map((p) => p[3])).toEqual(Array.from({ length: 14 }, () => 255));
+});
+
+test('T-ANIM-165 手持漂移：乱序渲染逐字节一致，画面确实在动', async () => {
+  requireStableRenderTargets();
+  const drift = { amount: 40, angle: 3, speed: 0.6, seed: 3, fadeIn: 0.3 };
+  const code = await call('animCode', full, { camera: { ...camera, motion: { ...camera.motion, drift } } });
+  const still = await call('animCode', full, { camera });
+  const r = await call('compFrames', code, '', OUT_S, N8, [3, 24, 12, 3, 12, 24], []);
+  expect(r.phase, r.message).toBe('ok');
+  const h = r.frames.map((x) => x.hash);
+  expect(new Set(h).size).toBe(3);
+  expect([h[3], h[4], h[5]]).toEqual([h[0], h[2], h[1]]);
+  for (const p of await call('compPreviewVsExport', code, '', OUT_S, [13])) {
+    expect(p.alpha).toBeLessThanOrEqual(1);
+    expect(p.premul).toBeLessThanOrEqual(1);
+  }
+  for (const d of await call('compCompareCode', code, still, OUT_S, N1, [24])) expect(d.differing).toBeGreaterThan(2000);
+});

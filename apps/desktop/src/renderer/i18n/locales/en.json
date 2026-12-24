@@ -1273,6 +1273,7 @@
       "bad-instance": "setup() returned the wrong shape",
       "update-threw": "update(t) threw an error",
       "audio-cue-outside-setup": "Sound cues can only be declared in setup()",
+      "composition-memory": "Too many full-frame compositions at once; they don't fit in memory",
       "asset-failed": "An asset could not be read",
       "out-of-memory": "Not enough video memory",
       "device-lost": "The graphics card stopped rendering",
