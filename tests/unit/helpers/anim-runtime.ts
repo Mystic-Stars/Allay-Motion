@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import type { CompositionLighting, CompositionLook, CompositionOptions, CompositionSurface, SetupContext, TemplateInstance, TemplateModule } from '../../../packages/template-sdk/src/index';
 import { animationTemplateCode } from '../../../apps/desktop/src/shared/animation/compile';
 import type { AnimationDoc } from '../../../apps/desktop/src/shared/animation/schema';
+import { createObjectCopies } from '../../../packages/engine/src/object-copies';
 import { createRng } from '../../../packages/engine/src/random';
 
 export const THREE = (await import(pathToFileURL(createRequire(new URL('../../../packages/engine/package.json', import.meta.url)).resolve('three')).href)) as SetupContext['THREE'];
@@ -100,7 +101,7 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
           mesh: () => {
             const object = new THREE.Object3D();
             tracked('structure', id, object, () => 1);
-            return { object };
+            return { object, copies: (n: number) => createObjectCopies(object, n, id) };
           },
         };
       },

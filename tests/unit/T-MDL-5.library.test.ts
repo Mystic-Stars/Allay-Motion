@@ -97,11 +97,14 @@ describe('T-MDL-6 模型图层的文档', () => {
   const layer = (extra: Record<string, unknown> = {}) => ({ id: 'm', name: 'm', type: 'model', props: {}, ...extra });
   const doc = (layers: unknown[]) => ({ ...newAnimationDoc('m', 'b', { blank: true }), layers });
 
-  it('缺省值、动作和循环；ID 写错、场景里用混合方式、复制器都不收', () => {
+  it('缺省值、动作和循环；ID 写错不收；能用复制器，最多 256 份，不能同时碎裂', () => {
     expect(LayerSchema.parse(layer())).toMatchObject({ model: '', size: 80, loop: 'file', speed: 1 });
     expect(AnimationDocSchema.safeParse(doc([layer({ model: id, animation: 'walk', loop: 'hold', speed: 0.5 })])).success).toBe(true);
     for (const bad of [{ model: 'C:/x.bbmodel' }, { model: id.toUpperCase() }, { loop: 'pingpong' }, { speed: -1 }, { code: 'x' }]) expect(LayerSchema.safeParse(layer(bad)).success, JSON.stringify(bad)).toBe(false);
-    expect(AnimationDocSchema.safeParse(doc([layer({ repeat: { mode: 'grid', count: 2 } })])).success).toBe(false);
+    const repeated = (repeat: object, extra: object = {}) => AnimationDocSchema.safeParse(doc([layer({ model: id, repeat, ...extra })]));
+    expect(repeated({ mode: 'grid', cols: 16, rows: 4, layers: 4, stagger: 0.1 }).data?.layers[0]).toMatchObject({ type: 'model', repeat: { mode: 'grid', cols: 16, rows: 4, layers: 4, stagger: 0.1 } });
+    expect(repeated({ mode: 'linear', count: 257 }).success).toBe(false);
+    expect(repeated({ mode: 'linear', count: 2 }, { shatter: { at: 1 } }).success).toBe(false);
   });
 
   it('T-MDL-60 骨骼：只能直接挂在模型上，只有位置、旋转、缩放；跟着模型删和复制，不能成组', () => {
