@@ -363,6 +363,13 @@ const MALFORMED: Record<string, unknown[][]> = {
   'folders.reset': [[], [null], [42], ['C:\\Windows'], ['downloads'], ['project', 'extra']],
   // 自动更新：全部无参数；合法的 check/download 会联网、install 会重启，这里只发畸形参数
   'gl.connect': [[], [1], [0, 'a'.repeat(64), {}], [1, '../pack', {}], [1, 'a'.repeat(64)], [1, 'a'.repeat(64), { 'X\n#error': '1' }], [1, 'a'.repeat(64), { X: '1\n#error' }], [1, 'a'.repeat(64), { X: 1 }], [1, 'a'.repeat(64), {}, 'extra'], [null, null, null]],
+  'modelTool.state': [[1], [null]],
+  'modelTool.act': [[], ['launch'], ['download', 'C:/x.exe'], [{ action: 'download' }]],
+  'modelTool.open': [[], ['L1'], [{ model: '../x', language: 'en' }], [{ model: '0'.repeat(64), language: 'xx' }], [{ model: '0'.repeat(64), language: 'en', url: 'https://x' }]],
+  'modelTool.place': [[], [{ x: -1, y: 0, width: 1, height: 1 }], [{ x: 0, y: 0, width: 1 }]],
+  'modelTool.dirty': [[1]],
+  'modelTool.finish': [[1], [{}]],
+  'modelTool.close': [[1]],
   'updates.state': [[1], ['x'], [null]],
   'updates.check': [[1], [true], ['force']],
   'updates.download': [[1], [null], [{}]],
