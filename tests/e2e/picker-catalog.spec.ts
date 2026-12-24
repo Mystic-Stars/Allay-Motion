@@ -302,3 +302,85 @@ test('T-PICK-E2E-5 没有原版素材：原版条目显示黑紫缺失贴图，�
     { vanilla: false },
   );
 });
+
+test('T-PICK-E2E-6 取过的缩略图翻走再翻回、改搜索词时一直有图：没有一帧退回骨架块，占位也不撑出横向滚动条', async () => {
+  await pickerScenario(async (page) => {
+    await dispatch(page, 'animAddLayer', { type: 'item' });
+    await page.getByTestId('anim-layer-item').click();
+    const list = pickerList(page);
+    await expect(list.getByRole('option').first()).toBeVisible();
+    /** 可见范围里还没有图的格子数（真格子没有 img，或占位里有骨架块）；没有行时是 -1 */
+    const blanks = () =>
+      list.evaluate((box) => {
+        const view = box.getBoundingClientRect();
+        const seen = (e: Element) => e.getBoundingClientRect().bottom > view.top && e.getBoundingClientRect().top < view.bottom;
+        const cells = [...box.querySelectorAll('[role=option]')].filter(seen);
+        const rows = [...box.querySelectorAll('[data-row-placeholder]')].filter(seen);
+        if (cells.length + rows.length === 0) return -1;
+        return cells.filter((c) => !c.querySelector('img')).length + rows.filter((r) => getComputedStyle(r).backgroundImage.includes('linear-gradient')).length;
+      });
+    await expect.poll(blanks, { timeout: 60_000 }).toBe(0);
+    await search(page).fill('Filler Item 10');
+    await expect.poll(blanks, { timeout: 60_000 }).toBe(0);
+    // 翻到别处后回收一次：没人留着的图会从浏览器的图片缓存里掉，再用就要重新加载，那几帧是空的
+    await search(page).fill('');
+    await list.evaluate((box) => (box.scrollTop = 6000));
+    await page.waitForTimeout(500);
+    const cdp = await page.context().newCDPSession(page);
+    for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
+    // 从这里起两个画面里的图都取过了：逐帧记，来回换搜索词、翻走再翻回
+    // 只看 DOM 里有没有图不够：地址要重新加载的话，那一帧屏幕上是空的，所以查图当场能不能画（complete）
+    const frames = await list.evaluate(async (box) => {
+      const drawable = (url: string) => {
+        const img = new Image();
+        img.src = url;
+        return img.complete && img.naturalWidth > 0;
+      };
+      const rowBlank = (r: Element) => {
+        const bg = getComputedStyle(r).backgroundImage;
+        return bg.includes('linear-gradient') || [...bg.matchAll(/url\("([^"]+)"\)/g)].some((m) => !drawable(m[1]!));
+      };
+      const cellBlank = (c: Element) => {
+        const img = c.querySelector('img');
+        return !img?.complete || img.naturalWidth === 0;
+      };
+      const input = box.closest('[data-slot=popover-content]')!.querySelector('input')!;
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      const type = (q: string) => {
+        setValue.call(input, q);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      const out = { frames: 0, placeholders: 0, blank: 0, overflow: 0 };
+      const watch = async (count: number, check: boolean) => {
+        for (let i = 0; i < count; i++) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const view = box.getBoundingClientRect();
+          const seen = (e: Element) => e.getBoundingClientRect().bottom > view.top && e.getBoundingClientRect().top < view.bottom;
+          const rows = [...box.querySelectorAll('[data-row-placeholder]')].filter(seen);
+          const cells = [...box.querySelectorAll('[role=option]')].filter(seen);
+          out.frames++;
+          out.placeholders += rows.length;
+          if (box.scrollWidth > box.clientWidth) out.overflow++;
+          if (check && (rows.some(rowBlank) || cells.some(cellBlank))) out.blank++;
+        }
+      };
+      box.scrollTop = 0;
+      for (let i = 0; i < 3; i++) {
+        type('');
+        await watch(20, true);
+        box.scrollTop = 4000;
+        await watch(10, false);
+        box.scrollTop = 0;
+        // 滚动事件之后才换行，第一帧还是空的（虚拟滚动本来如此），从有行起算
+        await watch(20, true);
+        type('Filler Item 10');
+        await watch(20, true);
+      }
+      return out;
+    });
+    test.info().annotations.push({ type: 'perf', description: JSON.stringify(frames) });
+    // 占位确实出现过，不是没测到
+    expect(frames.placeholders).toBeGreaterThan(0);
+    expect(frames).toMatchObject({ blank: 0, overflow: 0 });
+  });
+});
