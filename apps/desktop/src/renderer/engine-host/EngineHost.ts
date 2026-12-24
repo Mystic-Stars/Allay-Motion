@@ -1,6 +1,6 @@
 // 宿主一侧的引擎封装（docs/02-engine.md 2.3）：创建 Worker、Comlink 调用、看门狗、资源回调。
 // 看门狗：load 10 秒，预览单帧 5 秒，导出单帧 30 秒没有进展就 terminate()，交给调用方重建 Worker。取素材的时间不算（PROGRESS_LIMIT）。
-import type { Engine, EngineApi, HostCallbacks, TraceProgress } from '@allay/engine';
+import type { HostCallbacks, TraceProgress } from '@allay/engine';
 import {
   ContentBoundsSchema,
   FrameStatsSchema,
@@ -42,6 +42,7 @@ import { hasGlHost, openShaderPort } from './gl-port';
 import { createEngineWorker } from './create-worker';
 import { payloadBuffers } from './payload-buffers';
 import { analyzeTemplateCode } from '../../shared/template-code';
+import type { EngineWorkerApi } from './worker-api';
 
 export const WATCHDOG_MS = { load: 10_000, previewFrame: 5_000, exportFrame: 30_000 } as const;
 /**
@@ -112,7 +113,7 @@ export class EngineHost {
   readonly mode: EngineMode;
   private readonly worker: Worker;
   private readonly port: MessagePort;
-  private readonly api: Comlink.Remote<EngineApi & Pick<Engine, 'setShader' | 'renderTraced' | 'warnings'>>;
+  private readonly api: Comlink.Remote<EngineWorkerApi>;
   private timeouts: WatchdogTimeouts;
   /** 用户现在开着的光影包和选项 */
   private program?: ShaderProgram;
@@ -143,7 +144,7 @@ export class EngineHost {
     const { port1, port2 } = new MessageChannel();
     this.port = port1;
     this.port.addEventListener('messageerror', () => this.die(new EngineCrashedError('engine worker sent an unreadable message')));
-    this.api = Comlink.wrap<EngineApi & Pick<Engine, 'setShader' | 'renderTraced' | 'warnings'>>(this.port);
+    this.api = Comlink.wrap<EngineWorkerApi>(this.port);
     this.worker.postMessage(port2, [port2]);
   }
 
@@ -289,6 +290,13 @@ export class EngineHost {
     const bitmap = await this.call('renderThumbnail', this.limit('exportFrame'), () => this.api.renderThumbnail(req));
     if (!(bitmap instanceof ImageBitmap)) throw new EngineCrashedError('renderThumbnail returned no image');
     return bitmap;
+  }
+
+  /** 同上，在 Worker 里编码成 PNG 再交回来，界面线程不做编码 */
+  async renderThumbnailPng(req: ThumbRequest): Promise<Uint8Array<ArrayBuffer>> {
+    const png = await this.call('renderThumbnailPng', this.limit('exportFrame'), () => this.api.renderThumbnailPng(req));
+    if (!(png instanceof ArrayBuffer)) throw new EngineCrashedError('renderThumbnailPng returned no image');
+    return new Uint8Array(png);
   }
 
   /** 诊断与测试用：画一帧预览并读回画布像素（预乘 alpha） */
