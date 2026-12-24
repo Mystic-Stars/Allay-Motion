@@ -6,7 +6,7 @@ import { Button } from '../components/ui/button';
 import { Input, Skeleton } from '../components/ui/misc';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { ICON } from '../lib/icons';
-import { useEditor, type CatalogEntry } from './context';
+import { useEditor, type CatalogEntry, type EditorServices } from './context';
 import { createFillQueue, postTask, type FillQueue } from './fill-queue';
 
 // BlockPicker / ItemPicker（6.5）：弹层网格，可搜索（ID、中文名、英文名），分组，最近使用，虚拟滚动；
@@ -51,21 +51,25 @@ const MISSING_TEXTURE = 'repeating-conic-gradient(#000000 0 25%, #f800f8 0 50%)'
 /** 画不出来时的样子：选择器里是游戏的黑紫缺失贴图，其他地方（引导、导出页的装饰）是“图片坏了”图标 */
 type ThumbFallback = 'icon' | 'missing';
 
+/** 不用等就知道的结果：取到过的图、画不出来（null）；还要去取是 undefined */
+function knownThumb(editor: EditorServices, kind: Kind, id: string, local: boolean): string | null | undefined {
+  if (!editor.hasAssets && !local) return null;
+  return editor.thumbnailNow(kind, id);
+}
+
 /**
  * 一张缩略图：取到之前是骨架块，像素化显示。
  * 没有素材层时只有 local（默认包里的，不靠原版素材）的去取；其余直接按 fallback 显示画不出来
  */
 export function ResourceThumb({ kind, id, size = 32, className, local = false, fallback = 'icon' }: { kind: Kind; id: string; size?: number; className?: string; local?: boolean; fallback?: ThumbFallback }) {
   const editor = useEditor();
-  const [url, setUrl] = useState<string | null | undefined>(undefined);
+  const [url, setUrl] = useState<string | null | undefined>(() => knownThumb(editor, kind, id, local));
   const report = useContext(PendingThumbs);
   useEffect(() => {
     let alive = true;
-    setUrl(undefined);
-    if (!editor.hasAssets && !local) {
-      setUrl(null);
-      return;
-    }
+    const known = knownThumb(editor, kind, id, local);
+    setUrl(known);
+    if (known !== undefined) return;
     let pending = true;
     report?.(1);
     const settle = () => {
@@ -91,7 +95,8 @@ export function ResourceThumb({ kind, id, size = 32, className, local = false, f
         <ImageBroken size={ICON.sm} />
       </span>
     );
-  return <img src={url} alt="" width={size} height={size} draggable={false} className={cn('pixelated shrink-0', className)} />;
+  // 同步解码：换上来的那一帧就有图，不空一帧
+  return <img src={url} alt="" decoding="sync" width={size} height={size} draggable={false} className={cn('pixelated shrink-0', className)} />;
 }
 
 /** 条目是否不靠原版素材也画得出来（默认包的） */
@@ -126,7 +131,7 @@ const PickerCell = memo(function PickerCell({ kind, entry, name, source, selecte
       title={[name, entry.id, ...(source ? [source] : [])].join('\n')}
       data-source={source}
       data-testid={`pick-${entry.id}`}
-      className={cn('flex size-10 items-center justify-center rounded-md hover:bg-control', selected && 'bg-primary-soft shadow-[inset_0_0_0_1.5px_var(--primary)]')}
+      className={cn('flex h-10 items-center justify-center rounded-md hover:bg-control', selected && 'bg-primary-soft shadow-[inset_0_0_0_1.5px_var(--primary)]')}
       onClick={() => onPick(entry.id)}
     >
       <ResourceThumb kind={kind} id={entry.id} local={isLocalEntry(entry)} fallback="missing" />
@@ -134,15 +139,27 @@ const PickerCell = memo(function PickerCell({ kind, entry, name, source, selecte
   );
 });
 
-/** 还没轮到填的行：一格一块的静态占位，只有一个元素（格子 40、间距 2、缩略图 32，和真的格子对齐） */
-const ROW_PLACEHOLDER = 'repeating-linear-gradient(to right, transparent 0 4px, var(--color-skeleton) 4px 36px, transparent 36px 42px)';
+/** 占位里的一格：32 px，画在第 col 列正中。和格子同一套 7 列网格：列距是（行宽 + 2 px 间距）/ 7，背景位置的 100% 是行宽减 32 px */
+const placeholderAt = (col: number): string => `calc((100% + 34px) * ${(col + 0.5) / COLS} - 17px) 4px / 32px 32px no-repeat`;
+
+/** 还没轮到填的行：只有一个元素，用背景画出每一格——取到过的图直接画上，没取到的是骨架块，换成真的格子时画面不变 */
+function rowPlaceholder(editor: EditorServices, kind: Kind, entries: readonly CatalogEntry[]): string {
+  return entries
+    .map((e, col) => {
+      const known = knownThumb(editor, kind, e.id, isLocalEntry(e));
+      const image = known === undefined ? 'linear-gradient(var(--color-skeleton), var(--color-skeleton))' : known === null ? MISSING_TEXTURE : `url("${known}")`;
+      return `${image} ${placeholderAt(col)}`;
+    })
+    .join(', ');
+}
 
 /** 一行格子：先占位，轮到了再挂上真的格子（fill-queue.ts） */
-function PickerRow({ queue, count, children }: { queue: FillQueue; count: number; children(): ReactNode }) {
+function PickerRow({ queue, kind, entries, children }: { queue: FillQueue; kind: Kind; entries: readonly CatalogEntry[]; children(): ReactNode }) {
+  const editor = useEditor();
   const [filled, setFilled] = useState(false);
   useEffect(() => queue.add(() => setFilled(true)), [queue]);
-  if (!filled) return <div className="my-1 h-8" style={{ width: count * (CELL + 2), background: ROW_PLACEHOLDER }} aria-hidden="true" />;
-  return <div className="flex gap-0.5">{children()}</div>;
+  if (!filled) return <div className="pixelated h-10" style={{ background: rowPlaceholder(editor, kind, entries) }} data-row-placeholder="" aria-hidden="true" />;
+  return <div className="grid grid-cols-7 gap-0.5">{children()}</div>;
 }
 
 /** 列表里的行：分组、搜索、虚拟滚动 */
@@ -210,7 +227,7 @@ function PickerRows({ kind, value, onPick, q, scrollRef }: { kind: Kind; value: 
               {row.kind === 'header' ? (
                 <div className="flex h-6 items-end px-0.5 pb-1 text-xs text-fg-subtle">{row.label}</div>
               ) : (
-                <PickerRow queue={queue} count={row.entries.length}>
+                <PickerRow queue={queue} kind={kind} entries={row.entries}>
                   {() => row.entries.map((e) => <PickerCell key={e.id} kind={kind} entry={e} name={entryName(e, e.id, editor.locale)} source={sourceOf.get(e.group)} selected={value === e.id} onPick={pick} />)}
                 </PickerRow>
               )}

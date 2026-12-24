@@ -35,6 +35,11 @@ class ThumbnailService {
   private chain: Promise<unknown> = Promise.resolve();
   private stamp = '';
   private readonly memory = new Map<string, Promise<string | null>>();
+  /**
+   * 已经加载好、当场就能画的。要留着图片对象：浏览器的图片缓存只弱引用，回收后同一个 blob 地址得重新加载，
+   * 用到它的那几帧是空的（T-PICK-E2E-6）
+   */
+  private readonly ready = new Map<string, HTMLImageElement>();
   /** 要过的缩略图，资源栈变了以后按新的重建 */
   private readonly wanted = new Map<string, { kind: ThumbKind; id: string; size: ThumbSize }>();
   rendered = 0;
@@ -54,7 +59,13 @@ class ThumbnailService {
   private resetMemory(): void {
     for (const p of this.memory.values()) void p.then((url) => url && URL.revokeObjectURL(url));
     this.memory.clear();
+    this.ready.clear();
     this.stamp = currentStamp();
+  }
+
+  /** 当前资源栈下已经取到的图；没有就是 undefined，不会去取 */
+  peek(kind: ThumbKind, id: string, size: ThumbSize): string | undefined {
+    return this.stamp === currentStamp() ? this.ready.get(thumbKey(kind, id, size))?.src : undefined;
   }
 
   /** 一张缩略图：先看内存，再看磁盘缓存，都没有就交给杂务 Worker 画 */
@@ -85,7 +96,17 @@ class ThumbnailService {
     });
     this.memory.set(key, p);
     const url = await p;
+    if (url) this.keep(key, url, p);
     return url ? { url, source } : null;
+  }
+
+  private keep(key: string, url: string, from: Promise<string | null>): void {
+    const img = new Image();
+    img.onload = () => {
+      // 等的时候资源栈可能变过，那时这张已经作废
+      if (this.memory.get(key) === from) this.ready.set(key, img);
+    };
+    img.src = url;
   }
 
   /** 批量：按顺序在同一个杂务 Worker 里画 */
