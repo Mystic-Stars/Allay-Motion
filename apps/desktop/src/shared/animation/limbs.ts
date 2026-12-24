@@ -8,6 +8,7 @@ import { docDuration, resolveDoc, type ResolvedLayer } from './resolve';
 import type { Creature } from './creatures';
 import { IK_PARTS, LIMBS, ROLES, roleSize, type Limb } from './roles';
 import { BONE_IK_PROPS, isKeyed, MAX_KEYS, MAX_LAYERS, type AnimationDoc, type AnimProp, type ClipKey, type Layer, type Track } from './schema';
+import { stretchOf } from './stage-geometry';
 
 export type LimbError = 'layer' | 'locked' | 'target' | 'linked' | 'gait' | 'still' | 'tooMany';
 export type LimbResult = { doc: AnimationDoc; added: string[] } | { error: LimbError };
@@ -52,16 +53,22 @@ const pixel = (l: Role) => (l.type === 'player' ? 0.9375 : ROLES[l.entity].reach
 const phaseRate = (l: Role) => l.speed * (l.action === 'run' ? 1.65 : 1) * Math.PI * 2;
 const moving = (l: Role) => l.action === 'walk' || l.action === 'run';
 
+/** 角色自己的左右、上下、前后，一格各有多长（含分轴缩放和挤压拉伸） */
+function unitsOf(l: Role, t: number, solve: EaseEval): Vec {
+  const k = propValue(l, 'scale', t, solve) * l.size;
+  const [x, y, z] = stretchOf((p) => propValue(l, p, t, solve));
+  return [k * x, k * y, k * z];
+}
 /** 角色这一层：格（y 从脚底算起，+z 朝前）→ 它父级的坐标 */
 function placer(l: Role, t: number, solve: EaseEval): (p: Vec) => Vec {
   const v = (p: AnimProp) => propValue(l, p, t, solve);
   const on = l.path ? pathAt(l.path, pathTable(l.path), v('progress')) : null;
   const m = mul(mul(turn(1, v('rotY')), turn(0, v('rotX'))), turn(2, v('rotZ') + (on && l.path?.orient ? on.angle : 0)));
-  const k = v('scale') * l.size;
+  const k = unitsOf(l, t, solve);
   const at: Vec = [v('x') + (on?.x ?? 0), v('y') + (on?.y ?? 0), v('z')];
   const [, height, , base = 0] = roleSize(l);
   const half = base + height / 2;
-  return (p) => apply(m, [p[0] * k, (p[1] - half) * k, p[2] * k]).map((n, i) => n + at[i]!) as unknown as Vec;
+  return (p) => apply(m, [p[0] * k[0], (p[1] - half) * k[1], p[2] * k[2]]).map((n, i) => n + at[i]!) as unknown as Vec;
 }
 /** 模型像素 → 格 */
 const blocks = (l: Role, p: Vec): Vec => [p[0] * pixel(l), (24 - p[1]) * pixel(l), -p[2] * pixel(l)];
@@ -230,7 +237,8 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
   if (!(to - from > 0.05)) return { error: 'still' };
   const rate = phaseRate(l);
   const half = Math.PI / rate / 2; // 着地最多占半个周期，前后各四分之一
-  const unit = l.size * propValue(l, 'scale', from, solve);
+  // 步幅按前后方向的一格算，抬脚按上下方向的
+  const [, rise, unit] = unitsOf(l, from, solve).map((n) => Math.max(1e-6, Math.abs(n))) as unknown as Vec;
   const ground = (limb: Limb, t: number) => placer(l, t, solve)(blocks(l, [RIG[limb].pivot[0], 24, 0]));
   let moved = 0;
   for (const limb of feet) {
@@ -246,7 +254,7 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
       const t = back ? a + Math.PI / rate : a;
       if (t - half > to) break;
       if (t + half < from) continue;
-      const speed = Math.hypot(...([0, 1, 2] as const).map((i) => q[i]! - p[i]!)) / 0.04 / Math.max(1e-6, unit);
+      const speed = Math.hypot(...([0, 1, 2] as const).map((i) => q[i]! - p[i]!)) / 0.04 / unit;
       moved = Math.max(moved, speed);
       // 离胯最多半格：再远腿就够不着了，提前离地
       const last = steps.at(-1);
@@ -256,7 +264,7 @@ export function plantFeet(source: AnimationDoc, id: string, range: { from?: numb
     if (steps.length === 0) return { error: 'still' };
     const lift = (i: number) => {
       const [a, b] = [steps[i]!, steps[i + 1]!];
-      return Math.min(0.16, Math.hypot(b.at[0] - a.at[0], b.at[2] - a.at[2]) / unit * 0.25) * unit;
+      return Math.min(0.16, Math.hypot(b.at[0] - a.at[0], b.at[2] - a.at[2]) / unit * 0.25) * rise;
     };
     for (const [axis, p] of goals(limb).entries()) {
       let keys: ClipKey[] = [];

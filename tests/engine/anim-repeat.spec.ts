@@ -86,6 +86,22 @@ for (const [where, base, parent] of [['平面上', [], {}], ['三维场景里带
   });
 }
 
+test('T-ANIM-156 分轴缩放、挤压拉伸、镜像过的结构和模型：每一份和单独一个图层的一样，各按自己的时刻', async () => {
+  test.skip(!rt.stable, rt.summary);
+  for (const scaleX of [1.3, -1.3]) {
+    // 每一份的拉伸按自己晚开始的时刻取
+    const squash = (l: { id: string; type: string; props: object }) => {
+      const d = Number(l.id.slice(-1)) * GAP;
+      return l.type === 'structure' || l.type === 'model' ? { ...l, props: { ...l.props, scaleX, scaleZ: 0.7, stretch: keys(d, [0, 0.7], [1, 1.5]) } } : l;
+    };
+    const [copies, apart] = [repeated, separate].map((f) => [scene, ...lights, ...f(inScene).map((l) => squash(l as never))]);
+    const frames = await call('compCompareCode', await code(copies!), await code(apart!), OUT, N1, [12, 24]);
+    for (const f of frames) expect(f.differing, `${scaleX} 第 ${f.index} 帧`).toBeLessThan(400);
+    const [plain] = await call('compCompareCode', await code(copies!), await code([scene, ...lights, ...repeated(inScene)]), OUT, N1, [12]);
+    expect(plain!.differing, '拉伸了').toBeGreaterThan(5000);
+  }
+});
+
 test('T-ANIM-120 高质量渲染里复制的结构和模型照常：和实时画的位置一致', async () => {
   test.setTimeout(120_000);
   test.skip(!rt.stable, rt.summary);

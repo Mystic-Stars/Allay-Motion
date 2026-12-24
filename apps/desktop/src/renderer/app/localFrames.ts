@@ -5,6 +5,7 @@ import { DOC_PARAM } from '../../shared/animation/schema';
 import { viewedFrom, viewScene, type SceneView } from '../../shared/animation/view-from';
 import { MAX_FRAME_EDGE, MAX_IMAGE_BYTES } from '../../shared/local-animation';
 import { EngineHost } from '../engine-host/EngineHost';
+import { denoiserWeights, videoSamples } from '../engine-host/path-trace';
 import { createResolver } from '../engine-host/resource-client';
 import { loadShader } from '../engine-host/shaders';
 import { openStill, STILL_FAST } from '../engine-host/still';
@@ -12,6 +13,7 @@ import { easeEval } from '../features/animation/easeEval';
 import { QUALITY_SUBFRAMES, renderMode } from '../features/export/exportRunner';
 import type { useProjectStore } from '../stores/projectStore';
 import type { TemplateSource } from '../templates/catalog';
+import type { HighProgress } from './localTraced';
 
 type Project = ReturnType<typeof useProjectStore.getState> & { template: TemplateSource };
 export interface FrameOptions {
@@ -46,15 +48,24 @@ async function encode(image: ImageData): Promise<Omit<Frame, 't'> | null> {
 /** 比主进程等结果的时限（180 秒）短：到时间就停掉 Worker，不留没人要的渲染 */
 const RENDER_TIMEOUT_MS = 150_000;
 
-/** alive 返回 false（授权没了）时停下，返回 null；画面太大时返回 'too-large' */
-export async function renderFrames(project: Project, locale: string, opts: FrameOptions, alive: () => boolean) {
+/** 高质量渲染：时限和取消由 localTraced.ts 管，signal 取消时 Worker 连同显卡上的东西一起结束 */
+export interface HighFrames { signal: AbortSignal; progress: HighProgress }
+/** 降噪排在采样之后，进度里给它留的份额 */
+const TRACE_SHARE = 0.95;
+
+/** alive 返回 false（授权没了）时停下，返回 null；画面太大时返回 'too-large'。给了 high 就用路径追踪，画不了时抛错 */
+export async function renderFrames(project: Project, locale: string, opts: FrameOptions, alive: () => boolean, high?: HighFrames) {
   const { template, params, output, exportSettings } = project;
   const quality: FrameQuality = opts.motionBlur ? { subframes: QUALITY_SUBFRAMES[exportSettings.quality], shutterAngle: exportSettings.shutterAngle, render: renderMode(exportSettings.render, project.shader) } : STILL_FAST;
   const shader = await loadShader(project.shader);
+  high?.signal.throwIfAborted();
   const host = await EngineHost.create({ mode: 'utility', resolveResource: createResolver(() => template.assets) });
   // 停掉之后，正在等的调用以“引擎已停止”失败
-  const timer = setTimeout(() => host.dispose(), RENDER_TIMEOUT_MS);
+  const stop = () => host.dispose();
+  const timer = high ? undefined : setTimeout(stop, RENDER_TIMEOUT_MS);
+  high?.signal.addEventListener('abort', stop);
   try {
+    high?.signal.throwIfAborted();
     const open = (values: typeof params) => openStill(host, {
       source: template, params: values, ...output, maxEdge: Math.min(MAX_FRAME_EDGE, opts.maxEdge ?? 640), locale,
       ...(shader && { shader }), ...(opts.background && { opaque: { key: opts.background } }),
@@ -67,16 +78,21 @@ export async function renderFrames(project: Project, locale: string, opts: Frame
       const seen = viewedFrom(doc, resolveShared(doc), scene, opts.view, opts.times, output, easeEval, await host.contentBounds());
       session = await open({ ...params, [DOC_PARAM]: JSON.stringify(seen) });
     }
+    const weights = high && await denoiserWeights();
+    const draw = (t: number, at: number) => high && weights
+      ? session.traced(t, { ...videoSamples(quality), weights, quality, onProgress: (stage, done) => high.progress(stage, (at + (stage === 'trace' ? done * TRACE_SHARE : stage === 'denoise' ? TRACE_SHARE : 0)) / opts.times.length) })
+      : session.at(t, quality);
     const frames: Frame[] = [];
-    for (const t of opts.times) {
+    for (const [at, t] of opts.times.entries()) {
       if (!alive()) return null;
-      const image = await encode(await session.at(t, quality));
+      const image = await encode(await draw(t, at));
       if (!image) return 'too-large' as const;
       frames.push({ t, ...image });
     }
     return { width: session.width, height: session.height, frames };
   } finally {
     clearTimeout(timer);
+    high?.signal.removeEventListener('abort', stop);
     host.dispose();
   }
 }
