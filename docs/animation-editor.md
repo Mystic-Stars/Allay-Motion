@@ -640,6 +640,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `edge` | `width`：亮边的宽度（3） | `edge` 朝太阳的棱角和轮廓亮一条（1） |
 | `shine` | 无 | `shine` 盔甲、金属和附魔物品的高光（1） |
 | `reflect` | `kind`（`ground` 反光地面、`water` 水面）、`height` 所在高度、`roughness`、`ripple`、`rippleSize`、`rippleSpeed`；水另有 `color`、`clarity`（看得见多深） | `reflect` 倒影的强度（1，0–2） |
+| `lines` | `width` 线宽、`color`、`angle` 折边角度、`silhouette` / `crease` / `material` 轮廓、折边、材质交界的开关、`fade` 多远开始变细 | `lines` 描边的浓淡（1，0–1） |
 | 总是有 | `tone`（`soft` / `clip`） | `exposure` 曝光，单位是档（0）、`warmth` 色温（0）、`vignette` 暗角（0） |
 
 - 只能写在三维场景上。属性写在场景这个图层的 `props` 里，和别的属性一样打关键帧、经 MCP 读写。关掉某一部分时它的关键帧留着，只是不起作用。
