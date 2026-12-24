@@ -5,6 +5,7 @@ import i18next from 'i18next';
 import { AnimationResult, LocalAnimationRequest, type AnimationAction } from '../../shared/local-animation';
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
+import { StructureIdSchema } from '../../shared/structures';
 import { applyLayerOperations } from '../../shared/animation/layer-operations';
 import { pngUrl, writeBoxes } from '../../shared/animation/box-model';
 import { modelFromSpec } from '../../shared/animation/model-spec';
@@ -23,9 +24,11 @@ import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { useModelTool } from '../features/models/modelTool';
 import { madeByClient, sweepClientModels } from '../features/models/clientModels';
+import { letGo } from '../features/structure-editor/clientStructures';
 import { previewEngine } from '../features/preview/previewEngine';
 import { saveProject } from '../features/project/actions';
 import { listAssets } from './localAssets';
+import { listStructures, readStructure, structureIdsIn, swapStructure, writeStructure } from './localStructures';
 import { defineCommand, dispatch } from './registry';
 
 type Project = ReturnType<typeof useProjectStore.getState>;
@@ -56,6 +59,7 @@ function release(owner: Access) {
   if (access !== owner) return;
   access = undefined;
   owner.unsubscribe?.();
+  letGo();
   if (owner.taskId) void dispatch('exportTask.cancel', { taskId: owner.taskId }, { source: 'main' }).catch(() => undefined);
 }
 
@@ -193,6 +197,47 @@ async function buildModel(owner: Access, project: Project, action: Extract<Anima
   return 'error' in result && result.issues ? { ...result, issues: result.issues.map((i) => ({ ...i, path: i.path.replace(/^operations\.0\./, '') })) } : result;
 }
 
+/**
+ * 新建结构只存进结构库，动画不动；改结构是存一份新的，把动画里用到旧的地方换过去，一步撤销。
+ * 等主进程期间用户改过动画就是 conflict，动画不动
+ */
+async function buildStructure(owner: Access, action: Extract<AnimationAction, { name: 'create_structure' | 'update_structure' }>): Promise<AnimationResult> {
+  const { revision, structure } = action.name === 'update_structure' ? action.args : { revision: undefined, structure: undefined };
+  const stale = (): AnimationResult | null => {
+    const now = useProjectStore.getState();
+    if (access !== owner) return { error: 'inactive' };
+    if (revision !== undefined && revision !== now.revision) return { error: 'conflict', revision: now.revision };
+    if (saving) return pending(owner);
+    return exportTaskActive() ? { error: 'busy' } : null;
+  };
+  const refused = stale();
+  if (refused) return refused;
+  let old: string | undefined;
+  if (structure !== undefined) {
+    const restored = owner.refs.restore(structure, StructureIdSchema, 'structure');
+    if (restored.issues.length > 0) return rejected(restored.issues);
+    old = restored.value;
+  }
+  const saved = await writeStructure(action.args, old);
+  if ('issues' in saved) return rejected(saved.issues);
+  if ('error' in saved) return access === owner ? saved : { error: 'inactive' };
+  const { id, size, solid } = saved;
+  let result = stale();
+  const now = useProjectStore.getState();
+  const doc = now.template?.animation?.doc;
+  if (!result && old !== undefined && old !== id && doc && structureIdsIn(doc).includes(old)) {
+    const animation = owner.refs.hide(JSON.parse(JSON.stringify(swapStructure(doc, old, id))), AnimationDocShape) as Record<string, never>;
+    const written = withOrigin({ labelKey: 'anim.history.structure', source: 'main' }, () => write(owner, now, { name: 'set_animation', args: { revision: now.revision, animation } }));
+    if ('error' in written) result = written;
+  }
+  if (result) {
+    letGo(id);
+    return result;
+  }
+  if (old !== undefined && old !== id) letGo(old);
+  return { structure: owner.refs.hide(id, StructureIdSchema), size, blocks: solid, ...(revision !== undefined && { revision: useProjectStore.getState().revision }) };
+}
+
 function read(owner: Access, project: Project, { outline, layers }: Extract<AnimationAction, { name: 'get_animation' }>['args']): AnimationResult {
   const { doc, issues } = project.template!.animation!;
   const missing = layers?.findIndex((id) => !doc.layers.some((l) => l.id === id)) ?? -1;
@@ -255,6 +300,18 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     const page = await listAssets(action.args);
     return held() ? page : { error: 'inactive' };
   }
+  if (action.name === 'create_structure') return buildStructure(owner, action);
+  if (action.name === 'get_structure') {
+    const restored = owner.refs.restore(action.args.structure, StructureIdSchema, 'structure');
+    if (restored.issues.length > 0) return rejected(restored.issues);
+    const out = await readStructure(restored.value, action.args);
+    if (!held()) return { error: 'inactive' };
+    return 'issues' in out ? rejected(out.issues) : { structure: action.args.structure, ...out };
+  }
+  if (action.name === 'list_structures') {
+    const found = await listStructures(project.template?.animation?.doc);
+    return held() ? { structures: found.map(({ id, ...s }) => ({ structure: owner.refs.hide(id, StructureIdSchema), ...s })) } : { error: 'inactive' };
+  }
   const template = project.template;
   if (!template?.animation) return { error: 'unavailable' };
   switch (action.name) {
@@ -268,6 +325,8 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     case 'create_model':
     case 'update_model':
       return buildModel(owner, project, action);
+    case 'update_structure':
+      return buildStructure(owner, action);
     case 'render_frames': {
       const duration = docDuration(template.animation.doc);
       const late = action.args.times.findIndex((t) => t > duration);

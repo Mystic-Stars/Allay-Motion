@@ -1,5 +1,6 @@
 // 预设（docs/04-templates.md 4.7）的界面动作：保存当前参数、套用一个预设。
 // 保存时只留与默认值不同的参数；套用时缺的补默认值、多的丢弃（template-sdk 的 createPreset / applyPreset）。
+import { keepStructures } from '../structure-editor/clientStructures';
 import { applyPreset, compareVersionStrings, createPreset, localize } from '@allay/template-sdk';
 import type { PresetEntry } from '../../../shared/templates';
 import { useProjectStore } from '../../stores/projectStore';
@@ -27,6 +28,7 @@ export function builtinPresets(source: TemplateSource | null, locale: string): P
 export async function saveCurrentPreset(name: string, locale: string): Promise<PresetEntry | null> {
   const { template, params } = useProjectStore.getState();
   if (!template) return null;
+  keepStructures();
   const preset = createPreset(template.ref, name, template.params, params, new Date(), { locale });
   return window.allay.presets.save({ template: preset.template, name: preset.name, params: preset.params });
 }
