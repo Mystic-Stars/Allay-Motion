@@ -437,7 +437,7 @@ export async function createPlayerHandle(
       slots = await attachHeldItems(items, { right: { arm: model.parts.rightArm, shift: [s, 0, 0] }, left: { arm: model.parts.leftArm, shift: [-s, 0, 0] } }, held);
     }
   }
-  const bend = opts?.bend === true ? addLimbBends(model.parts) : null;
+  const bend = opts?.bend === true ? addLimbBends(model.parts, model.object) : null;
   const raised = { right: items?.mainHand !== undefined, left: items?.offHand !== undefined };
   const setPose = (p: PlayerPose) => {
     model.setPose(p);
@@ -446,7 +446,7 @@ export async function createPlayerHandle(
     if (raised.left) model.parts.leftArm.rotation.x -= Math.PI / 10;
     poseElytra(model.parts, p.elytraSpread ?? 0, p.crouch === true);
     syncHandSlots(slots);
-    bend?.(p.bends);
+    bend?.(p.bends, p.reach);
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
   setPose(opts?.pose ?? {});

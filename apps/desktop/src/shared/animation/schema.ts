@@ -3,10 +3,11 @@
 // 经与内置模板、用户模板同一条装载路径交给引擎 Worker（AGENTS.md 硬性规则 2、3、5）。
 // 文件、进程、线程边界都用这里的 zod schema 校验。
 import { ModelIdSchema } from '../models';
-import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
+import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
+import { FX_KINDS, MAX_FX_PARTICLES } from './fx';
 import { PathPointSchema, PathSchema } from './path';
 
 export const ANIMATION_KIND = 'allay-animation';
@@ -187,7 +188,9 @@ export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
  * 三维场景的画面处理（字段 look，docs/animation-editor.md 12.7）里能做关键帧的：天空的不透明度、天空和雾换到第二组颜色、云量、云的平移、
  * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
-export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'exposure', 'warmth', 'vignette'] as const;
+export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'] as const;
+/** 骨骼图层的 ik（手脚目标，docs/animation-editor.md 6.23）用的：够到目标的强度、目标点、肘或膝转多少度 */
+export const BONE_IK_PROPS = ['ik', 'goalX', 'goalY', 'goalZ', 'pole'] as const;
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
 export const MAX_MOTES = 20_000;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
@@ -196,14 +199,15 @@ export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 's
  * stretch 是挤压拉伸：高乘它，宽和厚除以它的平方根，体积不变；1 是不变，小于 1 压扁
  */
 export const STRETCH_PROPS = ['scaleX', 'scaleY', 'scaleZ', 'stretch'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS, 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS, 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS, ...BONE_IK_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
+  ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0,
   emission: 0, intensity: 1, colorMix: 0,
-  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, exposure: 0, warmth: 0, vignette: 0,
+  sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0,
 };
 
 const PropsSchema = z
@@ -294,9 +298,9 @@ const LayerBase = {
   path: PathSchema.optional(),
 };
 
-export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'group', 'adjust', 'null'] as const;
+export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'adjust', 'null'] as const;
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
-export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'group', 'null'];
+export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'text', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'null'];
 /** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
 export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', ...STRETCH_PROPS] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
@@ -414,12 +418,25 @@ export const SceneLookSchema = z.strictObject({
     color: hex.default('#3F76E4'),
     clarity: finite.min(1).max(100_000).default(300),
   }).optional(),
+  /** 描边线稿：轮廓、折边、材质交界。width 是线宽（设计单位）；夹角大过 angle 度才算折边；离镜头比 fade 远的线逐渐变细，0 是不变细 */
+  lines: z.strictObject({
+    width: finite.min(0.1).max(64).default(2),
+    color: hex.default('#000000'),
+    angle: finite.min(1).max(180).default(40),
+    silhouette: z.boolean().default(true),
+    crease: z.boolean().default(true),
+    material: z.boolean().default(true),
+    fade: finite.min(0).max(1_000_000).default(4000),
+  }).optional(),
   /** soft 压住过亮的高光，clip 直接截断 */
   tone: z.enum(['soft', 'clip']).default('soft'),
 });
 export type SceneLook = z.infer<typeof SceneLookSchema>;
 /** 和引擎的同名常量相同（T-ANIM-3D-R1 核对） */
 export const REFLECT_DEFAULTS = Object.freeze({ ground: Object.freeze({ roughness: 0.15, ripple: 0 }), water: Object.freeze({ roughness: 0, ripple: 0.3 }) });
+
+/** 手脚的目标：给了 target 时目标点从那个图层的原点算起、跟着它走；不给时和这个角色自己的 X、Y、Z 在同一个坐标里 */
+const LimbAimSchema = z.strictObject({ target: z.string().regex(LAYER_ID_RE).optional() });
 
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
@@ -439,6 +456,8 @@ const roleFields = {
   items: HeldItemsSchema.optional(),
   /** 生物本体、盔甲、手里和头上东西的纹理（玩家的皮肤用 skin） */
   textures,
+  /** 手脚够到目标（docs/animation-editor.md 6.23）：写了哪只就用它的 Ik、GoalX… 属性。settle：脚够不着时身体往下沉 */
+  ik: z.strictObject({ rightHand: LimbAimSchema.optional(), leftHand: LimbAimSchema.optional(), rightFoot: LimbAimSchema.optional(), leftFoot: LimbAimSchema.optional(), settle: z.boolean().optional() }).optional(),
 };
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -477,12 +496,37 @@ const PerspectiveSchema = z.strictObject({
   }).optional(),
 });
 
+/**
+ * 碎裂（docs/animation-editor.md 第 14 节）：图层在 at 碎成小块飞开。轨迹是时间的闭式，随机来自 ctx.random('shatter:<id>:<seed>')。
+ * 长度是设计单位，时间是秒，角度是度
+ */
+export const ShatterSchema = z.strictObject({
+  /** 图层入点之后多少秒碎开 */
+  at: finite.min(0).max(MAX_ANIMATION_DURATION).default(1),
+  /** 沿最长的一边切几块；总数超过 1000 时自动少切。结构不用（一个方块一块） */
+  pieces: z.int().min(1).max(30).default(4),
+  /** 往外飞的初速度；往上抛的初速度 */
+  speed: finite.min(0).max(20_000).default(500),
+  lift: finite.min(0).max(20_000).default(400),
+  gravity: finite.min(0).max(20_000).default(1800),
+  /** 每秒最多转多少度。结构不用 */
+  spin: finite.min(0).max(3600).default(360),
+  /** 地面在所在合成里的高度（y）；不写时一直往下掉 */
+  ground: finite.min(-100_000).max(100_000).optional(),
+  /** 落地弹起来时剩下几成速度，0 是不弹 */
+  bounce: finite.min(0).max(0.9).default(0.3),
+  /** 碎开以后多久消失；不写时一直在 */
+  life: finite.min(0.1).max(MAX_ANIMATION_DURATION).optional(),
+  seed: z.int().min(0).max(2 ** 31 - 1).default(1),
+});
+export type Shatter = z.infer<typeof ShatterSchema>;
+
 // 内容字段都可以绑定到参数（第 2 版）：方块、物品、文字、颜色、字体、大小
 export const LayerSchema = z.discriminatedUnion('type', [
   /** 方块：边长 size 设计单位的立方体。state 是方块状态（{ "facing": "north" }，校验同结构的调色板），不写时用默认状态 */
-  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), textures, size: bindable(finite.min(1).max(4000)).default(160) }),
+  z.strictObject({ ...LayerBase, type: z.literal('block'), block: bindable(resourceId), state: BlockStatePropsSchema.optional(), textures, size: bindable(finite.min(1).max(4000)).default(160), shatter: ShatterSchema.optional() }),
   /** 物品：高 size 设计单位 */
-  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), textures, size: bindable(finite.min(1).max(4000)).default(200), blend }),
+  z.strictObject({ ...LayerBase, type: z.literal('item'), item: bindable(resourceId), textures, size: bindable(finite.min(1).max(4000)).default(200), blend, shatter: ShatterSchema.optional() }),
   z.strictObject({
     ...roleFields, type: z.literal('player'),
     skin: bindable(SkinValueSchema).default({ source: 'default', model: 'wide' }),
@@ -516,8 +560,11 @@ export const LayerSchema = z.discriminatedUnion('type', [
     /** 描边的宽度（字体像素，0.25–16）：给了就是连续、圆滑的粗描边（引擎的 TextOptions.outlineWidth），不给是原版式的一像素八方向描边 */
     outlineWidth: finite.min(0.25).max(16).optional(),
     align: z.enum(['left', 'center', 'right']).default('center'),
+    /** 三维场景里的厚度（字体像素，0 是一片平面，不写是 1）；场景外不起作用 */
+    depth: finite.min(0).max(64).optional(),
     font: bindable(FontDefaultSchema).optional(),
     blend,
+    shatter: ShatterSchema.optional(),
     /** 逐字动画（第三轮）：每个字一份，按名次晚 stagger 秒播放这个图层自己的动画（随机名次来自 ctx.random('chars:<id>:<seed>')）；不能和复制器同时用 */
     chars: z.strictObject({ stagger: finite.min(0).max(5).default(0.05), order: z.enum(REPEAT_ORDERS).default('index'), seed: z.int().min(0).max(2 ** 31 - 1).default(1) }).optional(),
   }),
@@ -569,7 +616,7 @@ export const LayerSchema = z.discriminatedUnion('type', [
    * 结构（第 3 版）：导入的、在应用里搭的或原版的结构，一格 size 设计单位，原点在底面中心，当一个整体做动画。
    * 工程里只记结构的 ID（同结构参数）：没选、这台电脑上没有时不画。不能复制
    */
-  z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), textures, size: bindable(finite.min(1).max(4000)).default(80) }),
+  z.strictObject({ ...LayerBase, type: z.literal('structure'), structure: bindable(z.string().max(256).refine((v) => v === '' || isStructureId(v), 'must be a structure id or empty')).default(''), textures, size: bindable(finite.min(1).max(4000)).default(80), shatter: ShatterSchema.optional() }),
   /**
    * 用户的模型（docs/model-editor.md）：模型库里的一个 .bbmodel，一格（16 个模型像素）size 设计单位，原点是模型文件的原点。
    * 工程里只记 ID：没选、这台电脑上没有时不画；库里的模型换了内容，这里跟着变。animation 是动作名，不写时是静止姿势；
@@ -588,7 +635,13 @@ export const LayerSchema = z.discriminatedUnion('type', [
    * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势
    * （静止的样子，或模型正在放的动作）上。同一块骨骼可以有几个，依次叠加。模型里没有这个名字的骨骼时不起作用
    */
-  z.strictObject({ ...LayerBase, type: z.literal('bone'), bone: z.string().max(256).default('') }),
+  z.strictObject({
+    ...LayerBase,
+    type: z.literal('bone'),
+    bone: z.string().max(256).default(''),
+    /** 让这块骨骼的末端够到目标，上一层的骨骼跟着弯。tip 是末端离轴心的位置（模型像素），不写时按形状算 */
+    ik: LimbAimSchema.extend({ tip: z.tuple([finite, finite, finite]).optional() }).optional(),
+  }),
   /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
    * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止；spot 聚光灯，在图层的位置朝平行光同样的方向照出一个锥；
@@ -612,6 +665,37 @@ export const LayerSchema = z.discriminatedUnion('type', [
     /** 面光的宽和高（设计单位，乘上图层的缩放），缺省 400。越大影子越软 */
     width: bindable(finite.min(1).max(20_000)).optional(),
     height: bindable(finite.min(1).max(20_000)).optional(),
+  }),
+  /**
+   * 特效（docs/animation-editor.md 第 13 节）：爆炸、烟、火花、拖尾、光束。每颗粒子的位置由出生时刻、种子和时间直接算出来。
+   * 数值不写时用这种特效的缺省值（fx.ts 的 FX_DEFAULTS），单位也写在那里。粒子从图层所在的位置朝自己的 +Y 冒出来，出来以后不再跟着图层动。
+   * target 是同一合成里的另一个图层：粒子从它身上冒出来（图层自己的 x、y、z 是相对它的偏移），光束则指向它
+   */
+  z.strictObject({
+    ...LayerBase,
+    type: z.literal('fx'),
+    kind: z.enum(FX_KINDS).default('explosion'),
+    texture: textureRef.optional(),
+    color: bindable(hex).default('#FFFFFF'),
+    /** 粒子消失时的颜色；不写时不变色。光束不用 */
+    colorTo: hex.optional(),
+    count: z.int().min(1).max(MAX_FX_PARTICLES).optional(),
+    size: finite.min(1).max(4000).optional(),
+    speed: finite.min(0).max(20_000).optional(),
+    life: finite.min(0.05).max(60).optional(),
+    emit: finite.min(0).max(MAX_ANIMATION_DURATION).optional(),
+    spread: finite.min(0).max(360).optional(),
+    radius: finite.min(0).max(20_000).optional(),
+    gravity: finite.min(-20_000).max(20_000).optional(),
+    drag: finite.min(0).max(20).optional(),
+    reach: finite.min(1).max(100_000).optional(),
+    target: z.string().regex(LAYER_ID_RE).optional(),
+    /** 一开始空中就已经有粒子了，不从零冒起；爆炸和光束不用 */
+    prewarm: z.boolean().optional(),
+    /** 受不受三维场景的灯影响；不写时烟受影响，火光、火花、拖尾不受 */
+    lit: z.boolean().optional(),
+    seed: z.int().min(0).max(2 ** 31 - 1).default(1),
+    blend,
   }),
   /** 空对象只传递变换和可见性，不绘制也不创建合成。 */
   z.strictObject({ ...LayerBase, type: z.literal('null') }),
@@ -719,7 +803,7 @@ export const ClipSchema = z.strictObject({
   id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'),
   name: z.string().trim().min(1).max(60),
   length: finite.positive().max(MAX_ANIMATION_DURATION),
-  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...ROLE_PROPS]), ClipKeysSchema),
+  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...POSE_PROPS]), ClipKeysSchema),
   /** 模型的骨骼：按名字对应 */
   bones: z.record(z.string().min(1).max(256), z.partialRecord(z.enum(BONE_PROPS), ClipKeysSchema)).optional(),
 });
@@ -785,14 +869,15 @@ export const AnimationDocShape = z
     if (doc.cutTime !== null && duration !== null && doc.cutTime > duration) ctx.addIssue({ code: 'custom', path: ['cutTime'], message: 'cutTime must not exceed duration' });
     doc.layers.forEach((l, i) => {
       if (l.repeat && l.type === 'text' && l.chars) ctx.addIssue({ code: 'custom', path: ['layers', i, 'chars'], message: 'per-character animation cannot be combined with a replicator' });
-      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if (l.repeat && (l.type === 'group' || l.type === 'null' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model' || l.type === 'bone' || l.type === 'light' || l.type === 'fx')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: 'this layer cannot be repeated' });
+      if ('shatter' in l && l.shatter && (l.repeat || (l.type === 'text' && l.chars))) ctx.addIssue({ code: 'custom', path: ['layers', i, 'shatter'], message: 'shatter cannot be combined with a replicator or per-character animation' });
       if (l.repeat && l.type !== 'block' && copyCount(l.repeat) > MAX_DRAWN_COPIES) ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat'], message: `only block layers may have more than ${MAX_DRAWN_COPIES} copies` });
       if (l.type === 'adjust' && (l.repeat || l.path)) ctx.addIssue({ code: 'custom', path: ['layers', i], message: 'an adjustment layer cannot have a replicator or a path' });
       if (l.type === 'bone') {
         if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
         if (l.path) ctx.addIssue({ code: 'custom', path: ['layers', i, 'path'], message: 'a bone cannot follow a path' });
-        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
-        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${BONE_PROPS.join(', ')}` });
+        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && !BONE_IK_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
+        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${[...BONE_PROPS, ...BONE_IK_PROPS].join(', ')}` });
       }
       if (l.repeat?.blocks && l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat', 'blocks'], message: 'only block layers can use a block list' });
     });
@@ -897,6 +982,10 @@ export const AnimationDocShape = z
           }
         }
       }
+      if (l.type === 'fx' && l.target !== undefined) {
+        const target = byId.get(l.target);
+        if (!target || target === l || ['adjust', 'bone'].includes(target.type) || container(target.id) !== box) ctx.addIssue({ code: 'custom', path: ['layers', i, 'target'], message: 'target must be another layer in the same composition' });
+      }
       if (scene !== null) {
         // 三维场景里的东西直接画进场景的深度里，压平之后才能做的混合、遮罩、嵌套合成都不适用
         if (!SCENE_LAYER_TYPES.includes(l.type) || (l.type === 'group' && l.composite)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: `a ${l.type === 'group' ? 'composite group' : l.type} layer cannot be inside a 3D scene` });
@@ -906,6 +995,12 @@ export const AnimationDocShape = z
       // 场景外的角色、结构、模型各自压平成一层；场景里的共用场景那一份缓冲
       if (scene === null && (l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model')) offscreen.add(l.id);
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
+      if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
+      if (l.type === 'entity' && l.ik && !isHumanoid(l.entity)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
+      for (const { path, aim } of limbAims(l)) {
+        const goal = aim.target === undefined ? undefined : byId.get(aim.target);
+        if (aim.target !== undefined && (!goal || goal.id === l.id || goal.type === 'adjust' || goal.type === 'bone' || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a limb target must be another layer in the same composition, not a bone or adjustment layer' });
+      }
       if ('blend' in l && (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference')) offscreen.add(l.id);
       if ((l.type === 'group' && l.composite) || l.type === 'adjust') offscreen.add(l.id);
       if (l.type === 'group' && l.offset && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'offset'], message: 'offset needs a composite group' });
@@ -938,6 +1033,14 @@ export const AnimationDocShape = z
       soundIds.add(snd.id);
     });
   });
+
+/** 图层上写着的手脚目标，和它们在图层里的位置 */
+export function limbAims(l: { type: string; ik?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {
+  const ik = l.ik as Record<string, unknown> | undefined;
+  if (!ik) return [];
+  if (l.type === 'bone') return [{ path: ['ik'], aim: ik }];
+  return LIMB_NAMES.flatMap((limb) => (ik[limb] ? [{ path: ['ik', limb], aim: ik[limb] as { target?: string } }] : []));
+}
 
 /** 读入时先逐版迁移旧版本，再校验 */
 export const AnimationDocSchema = z.preprocess(migrateAnimation, AnimationDocShape);
@@ -983,6 +1086,7 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
       at([...base, 'color'], l.color, 'color');
       at([...base, 'font'], l.font, 'font');
     }
+    if (l.type === 'fx') at([...base, 'color'], l.color, 'color');
     if (l.type === 'rect' || l.type === 'ellipse' || l.type === 'line') {
       at([...base, 'color'], l.color, 'color');
       at([...base, 'width'], l.width, 'number');

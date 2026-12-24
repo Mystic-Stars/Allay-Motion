@@ -3,6 +3,7 @@
 import { markLayer } from './shaders/scene';
 import type { ItemModelPart } from '@allay/assets';
 import type { EntityHandle, EntityOptions, EntityPose } from '@allay/template-sdk';
+import { groupLines } from './look-lines';
 import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { markPaintable } from './paint';
@@ -174,6 +175,7 @@ export function createEntityModel(
     if (layer.scroll) scrolled.push({ scroll: layer.scroll, texture: tex, material: m });
     if (m instanceof THREE.ShaderMaterial) setEntityLights(m, lights[0], lights[1]);
     materials.push(m);
+    groupLines(material, m);
     if (layer.opacity) faded.push({ layer, material: m });
     if (layer.tintOf && m instanceof THREE.ShaderMaterial) tinted.push({ of: layer.tintOf.bind(layer), material: m });
     for (const [name, boxes] of Object.entries(layer.boxes)) {
@@ -475,12 +477,12 @@ export async function createEntityHandle(
   let bend: ReturnType<typeof addLimbBends> | null = null;
   if (opts?.bend === true) {
     const [rightArm, leftArm, rightLeg, leftLeg] = ['right_arm', 'left_arm', 'right_leg', 'left_leg'].map((n) => model.parts.get(n));
-    if (rightArm && leftArm && rightLeg && leftLeg && !def.copies) bend = addLimbBends({ rightArm, leftArm, rightLeg, leftLeg });
+    if (rightArm && leftArm && rightLeg && leftLeg && !def.copies) bend = addLimbBends({ rightArm, leftArm, rightLeg, leftLeg }, model.object);
     else warn(`${id} has no elbows and knees`);
   }
   const setPose = (p: EntityPose) => {
     model.setPose(p);
-    bend?.(p.bends);
+    bend?.(p.bends, p.reach);
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
   setPose(opts?.pose ?? {});
