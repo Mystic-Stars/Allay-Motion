@@ -4,9 +4,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@allay/ui/components/po
 import { MiniCurve, type EasingValue } from '@allay/ui/editor';
 import { ICON } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { CaretDown, ChartLine } from '@phosphor-icons/react';
+import { CaretDown, ChartLine, WaveSine } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { keyIndexAt, keysOf } from '../../../shared/animation/edit';
+import { SMOOTH_ENDS } from '../../../shared/animation/smooth';
 import type { AnimEasing } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { shortcutLabel, useShortcutFor } from '../commands/shortcutState';
@@ -74,6 +75,18 @@ export function EaseMenu({ tabIndex, onFocus, label }: { tabIndex: number; onFoc
             ))}
           </tbody>
         </table>
+        <div className="mt-2 grid gap-0.5 border-t border-divider pt-1.5" role="group" aria-label={t('anim.commands.smoothTracks')}>
+          {SMOOTH_ENDS.map((ends) => (
+            <button key={ends} type="button" className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-control" data-testid={`anim-ease-smooth-${ends}`}
+              onClick={() => {
+                trigger('animSmoothTracks', { ends });
+                useStage.setState({ easeMenu: false });
+              }}>
+              <WaveSine size={ICON.sm} />
+              {t(`anim.ease.smoothTracks.${ends}`)}
+            </button>
+          ))}
+        </div>
         <button type="button" className="mt-1.5 flex h-8 w-full items-center gap-2 rounded-md border-t border-divider px-2 text-sm hover:bg-control" data-testid="anim-ease-graph"
           onClick={() => {
             useStage.setState({ easeMenu: false });

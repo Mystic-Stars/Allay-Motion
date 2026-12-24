@@ -1,5 +1,5 @@
 // 预览区的命令（docs/animation-editor.md 6.25）：移动、旋转、缩放、换角度看、打关键帧、显隐、添加菜单。
-import { ArrowsClockwise, ArrowsOutCardinal, BezierCurve, Eye, Key, MagnifyingGlass, Plus, Resize, SelectionAll, Sliders, VideoCamera } from '@phosphor-icons/react';
+import { ArrowUUpLeft, ArrowsClockwise, ArrowsOutCardinal, BezierCurve, Eye, Key, MagnifyingGlass, Plus, Resize, SelectionAll, Sliders, VideoCamera } from '@phosphor-icons/react';
 import { z } from 'zod';
 import { keyIndexAt, propValue, toggleKeyAt } from '../../../shared/animation/edit';
 import { selectedRoots } from '../../../shared/animation/layer-edit';
@@ -10,7 +10,9 @@ import type { ViewSide } from '../../../shared/animation/view-from';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { useWorkspaceMode } from '../../app/workspaceMode';
 import { useUiStore } from '../../stores/uiStore';
+import { descendants } from '../../../shared/animation/layers';
 import { currentAreas } from './areas';
+import { flashLayers, lastClientStep, undoClientStep } from './clientEdits';
 import { editTime } from './composition';
 import { easeEval } from './easeEval';
 import { shownProps } from './InspectorFields';
@@ -50,6 +52,18 @@ export const STAGE_COMMANDS: AnyCommand[] = [
   defineCommand({ id: 'animAddMenu', titleKey: 'anim.layers.add', shortcut: 'Shift+A', category: 'edit', icon: Plus, effect: 'read', enabled: shown, run: openAddMenu }),
   defineCommand({ id: 'animSearchCommands', titleKey: 'anim.commands.searchCommands', shortcut: 'F3', category: 'view', icon: MagnifyingGlass, effect: 'read', hideInPalette: true, enabled: shown, run: () => useUiStore.getState().openDialog('palette') }),
   defineCommand({ id: 'animEaseMenu', titleKey: 'anim.ease.title', shortcut: 'T', category: 'edit', icon: BezierCurve, effect: 'read', enabled: () => shown() && useAnimationUi.getState().keys.length > 0 && currentAreas().tracks && useAnimationUi.getState().view !== 'clips', run: () => useStage.setState({ easeMenu: true }) }),
+  defineCommand({ id: 'animUndoClientEdit', titleKey: 'anim.client.undoCommand', category: 'edit', icon: ArrowUUpLeft, effect: 'read', enabled: () => shown() && lastClientStep() !== null, output: z.boolean(), run: () => undoClientStep() }),
+  defineCommand({
+    id: 'animShowClientEdit', titleKey: 'anim.client.show', category: 'edit', icon: Eye, effect: 'read', enabled: () => clientLayers().length > 0,
+    run: () => {
+      const doc = currentAnimation()?.doc;
+      const ids = clientLayers().filter((id) => doc?.layers.some((l) => l.id === id));
+      const { inside, setInside } = useAnimationUi.getState();
+      if (doc && inside && ids.some((id) => !descendants(doc, inside).includes(id))) setInside(null);
+      useAnimationUi.getState().selectLayers(ids);
+      flashLayers(ids);
+    },
+  }),
   defineCommand({
     id: 'animInsertKeys',
     titleKey: 'anim.commands.insertKeys',
@@ -105,6 +119,9 @@ export const STAGE_COMMANDS: AnyCommand[] = [
     },
   }),
 ];
+
+/** 客户端最后那一步改过、现在还在的图层 */
+const clientLayers = () => (shown() ? lastClientStep()?.changed ?? [] : []);
 
 /** 绑定到参数的常量不打关键帧：写进去会改掉参数 */
 function isBound(track: unknown): boolean {

@@ -8,12 +8,13 @@
 // - 测试注入：testOrigins 把白名单主机映射到本机的假服务器，只在未打包的构建里允许；packaged 为 true 时传入就报错。
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { expandSoundEvent, mergeSoundDefinitions, parseSoundsJson, soundNameToPaths } from '@allay/assets';
+import { replaceByRename } from '../atomic-write';
 import type { VanillaInstall } from './vanilla';
 
 export const MOJANG_HOSTS = ['piston-meta.mojang.com', 'piston-data.mojang.com', 'resources.download.minecraft.net'] as const;
@@ -211,7 +212,7 @@ export function createVanillaDownloader(options: DownloaderOptions) {
       if (signal?.aborted) throw new DownloadError('已取消', 'aborted');
       if (expect.size !== undefined && received !== expect.size) throw new DownloadError(`大小不符（${received} ≠ ${expect.size}）：${raw}`, 'size');
       if (expect.sha1 !== undefined && hash.digest('hex') !== expect.sha1) throw new DownloadError(`sha1 不符：${raw}`, 'hash');
-      await rename(tmp, dest);
+      await replaceByRename(tmp, dest);
     } catch (err) {
       await rm(tmp, { force: true });
       if (signal?.aborted && !(err instanceof DownloadError && err.code === 'aborted')) throw new DownloadError('已取消', 'aborted');
@@ -364,7 +365,7 @@ export function createVanillaDownloader(options: DownloaderOptions) {
       const tmp = join(dir, `version.json.${randomUUID()}.part`);
       try {
         await writeFile(tmp, bytes, { flag: 'wx' });
-        await rename(tmp, join(dir, 'version.json'));
+        await replaceByRename(tmp, join(dir, 'version.json'));
       } catch (err) {
         await rm(tmp, { force: true });
         throw err;

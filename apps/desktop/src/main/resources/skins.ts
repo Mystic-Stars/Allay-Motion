@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { SkinIdSchema } from '@allay/template-sdk';
 import { z } from 'zod';
 import { MAX_SKIN_BYTES, MAX_SKINS, SkinNameSchema, UserSkinInfoSchema, type ImportSkinResult, type UserSkinInfo } from '../../shared/skins';
+import { MoveGate, replaceByRename, replaceDir } from '../atomic-write';
 import { writeJsonAtomic } from '../settings-store';
 import { inspectPng, readBounded } from './png-file';
 
@@ -22,6 +23,8 @@ export class UserSkinStore {
   constructor(userData: string, private readonly changed: (ids: [string]) => void = () => undefined) {
     this.dir = join(userData, 'skins');
   }
+
+  private readonly gate = new MoveGate();
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.then(fn);
@@ -43,7 +46,11 @@ export class UserSkinStore {
     }
   }
 
-  async list(): Promise<UserSkinInfo[]> {
+  list(): Promise<UserSkinInfo[]> {
+    return this.gate.read(() => this.entries());
+  }
+
+  private async entries(): Promise<UserSkinInfo[]> {
     const entries = await readdir(this.dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -58,7 +65,11 @@ export class UserSkinStore {
     return skins.sort((a, b) => b.importedAt.localeCompare(a.importedAt) || a.id.localeCompare(b.id));
   }
 
-  async read(id: string): Promise<Uint8Array | null> {
+  read(id: string): Promise<Uint8Array | null> {
+    return this.gate.read(() => this.open(id));
+  }
+
+  private async open(id: string): Promise<Uint8Array | null> {
     if (!(await this.info(id))) return null;
     const bytes = await readBounded(join(this.dir, id, 'skin.png'), MAX_SKIN_BYTES).catch(() => null);
     return bytes && createHash('sha256').update(bytes).digest('hex') === id ? new Uint8Array(bytes) : null;
@@ -87,19 +98,19 @@ export class UserSkinStore {
     if (typeof size === 'string') return { ok: false, error: size };
     const id = createHash('sha256').update(bytes).digest('hex');
     const existing = await this.info(id);
-    if (existing && (await this.read(id))) return { ok: true, skin: existing };
+    if (existing && (await this.open(id))) return { ok: true, skin: existing };
     const skin = existing ?? UserSkinInfoSchema.parse({ id, name: name.trim().slice(0, 200).trim() || id, ...size, importedAt: new Date().toISOString() });
     let tmp: string | undefined;
     try {
-      if (!existing && (await this.list()).length >= MAX_SKINS) return { ok: false, error: 'library-full' };
+      if (!existing && (await this.entries()).length >= MAX_SKINS) return { ok: false, error: 'library-full' };
       await mkdir(this.dir, { recursive: true });
       tmp = await mkdtemp(join(this.dir, '.import-'));
       await writeFile(join(tmp, 'skin.png'), bytes);
       await writeFile(join(tmp, 'meta.json'), JSON.stringify({ formatVersion: 1, skin }));
       const target = join(this.dir, id);
       // 原条目若被外部删掉一半或改坏，先移出库，再用完整副本恢复同一个哈希。
-      if (await lstat(target).catch(() => null)) await this.discard(target);
-      await rename(tmp, target);
+      const next = tmp;
+      await this.gate.move(() => replaceDir(next, target, join(this.dir, `.remove-${randomUUID()}`)));
     } catch {
       return { ok: false, error: 'write-failed' };
     } finally {
@@ -109,19 +120,16 @@ export class UserSkinStore {
     return { ok: true, skin };
   }
 
-  private async discard(target: string): Promise<void> {
-    const trash = join(this.dir, `.remove-${randomUUID()}`);
-    await rename(target, trash);
-    // 改名即完成对外删除；临时目录即使被系统暂时占用也不可列、不可读。
-    await rm(trash, { recursive: true, force: true }).catch(() => undefined);
-  }
-
   remove(id: string): Promise<boolean> {
     return this.serial(async () => {
       if (!SkinIdSchema.safeParse(id).success) return false;
       const target = join(this.dir, id);
       if (!(await lstat(target).catch(() => null))) return false;
-      await this.discard(target);
+      const trash = join(this.dir, `.remove-${randomUUID()}`);
+      // 挪不动就抛出去，皮肤还是原样
+      await this.gate.move(() => replaceByRename(target, trash));
+      // 改名即完成对外删除；临时目录即使被系统暂时占用也不可列、不可读。
+      await rm(trash, { recursive: true, force: true }).catch(() => undefined);
       this.changed([id]);
       return true;
     });
@@ -142,7 +150,7 @@ export class UserSkinStore {
       if (!info) return null;
       const updated = { ...info, name: SkinNameSchema.parse(name) };
       if (updated.name !== info.name) {
-        await writeJsonAtomic(join(this.dir, id, 'meta.json'), { formatVersion: 1, skin: updated });
+        await this.gate.move(() => writeJsonAtomic(join(this.dir, id, 'meta.json'), { formatVersion: 1, skin: updated }));
         this.changed([id]);
       }
       return updated;

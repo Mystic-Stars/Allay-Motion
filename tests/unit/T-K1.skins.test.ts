@@ -80,8 +80,10 @@ it('T-K1-3 原子发布：最终改名失败时 PNG 和元数据都不可见，�
   const src = join(dir, 'sample.png');
   await writeFile(src, bytes);
   const observed = vi.fn();
+  // 同一个库的读取会等改名结束；换一个实例，看改名途中磁盘上是什么样
+  const beside = new UserSkinStore(dir);
   vi.mocked(rename).mockImplementationOnce(async (from, to) => {
-    observed(to, (await readdir(String(from))).sort(), await store.list(), await store.read(id));
+    observed(to, (await readdir(String(from))).sort(), await beside.list(), await beside.read(id));
     throw new Error('模拟提交失败');
   });
   expect(await store.importFile(src)).toEqual({ ok: false, error: 'write-failed' });

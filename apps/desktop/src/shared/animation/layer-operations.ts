@@ -2,12 +2,20 @@
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
 import { clipRange, placeClip, saveClip, type ClipError } from './clips';
-import { keyIndexAt, removeKey, setKeyEase, setTrackLoop, setValueAt, type EaseEval } from './edit';
+import { compositionPath, outerForInside } from './composition-time';
+import { KEY_EPSILON, keyIndexAt, keysOf, removeKey, round, scaleKeys, setKeyEase, setKeysEase, setTrackLoop, setValueAt, shiftKeys, type EaseEval, type KeyRef } from './edit';
+import { groundPath, groundStructures, groundY, type GroundStructure } from './ground';
 import { fieldIssues, type FieldIssue } from './issues';
-import { duplicateLayers, moveLayer, removeLayer, uniqueLayerId } from './layers';
+import { alignLayers, splitLayers, type LayerEditError } from './layer-edit';
+import { duplicateLayers, groupLayers, moveLayer, removeLayer, ungroup, uniqueLayerId } from './layers';
 import { hasLimbs, holdLimb, plantFeet, setBoneAim, setLimb, type LimbError } from './limbs';
 import type { LocalRefs } from './local-refs';
-import { isKeyed, LayerSchema, type AnimationDoc, type Layer } from './schema';
+import { setPropValues } from './params';
+import { docDuration, resolveDoc } from './resolve';
+import { applyScenePreset, isScene, type PresetLight } from './scene3d';
+import { smoothTracks } from './smooth';
+import type { MeasuredBounds } from './stage-geometry';
+import { ANIM_PROPS, isKeyed, LayerSchema, type AnimProp, type AnimationDoc, type Layer } from './schema';
 
 export interface LayerEditOptions {
   /** 没给名字的新图层叫什么 */
@@ -16,6 +24,13 @@ export interface LayerEditOptions {
   ease: EaseEval;
   /** 客户端给的占位换回本机引用；schema 决定哪些位置是引用 */
   refs: LocalRefs;
+  /** 画布和量出来的内容大小：对齐用 */
+  output: { width: number; height: number; fps: number };
+  measured?: MeasuredBounds | undefined;
+  splitSuffix: string;
+  lightNames: Record<PresetLight, string>;
+  /** 已经读进来的结构：落地用 */
+  structures: ReadonlyMap<string, GroundStructure>;
   updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<Record<string, unknown>>): AnimationDoc | null;
 }
 
@@ -39,6 +54,25 @@ const LIMB_ERRORS: Record<LimbError, [path: string, message: string]> = {
   tooMany: ['id', 'this would need more keyframes or layers than allowed; use a shorter range'],
 };
 
+const EDIT_ERRORS: Record<LayerEditError, [path: string, message: string]> = {
+  interval: ['t', 'must be inside the time every one of these layers is visible, not at its start or end'],
+  limit: ['ids', 'the animation would have too many layers'],
+  copies: ['ids', 'layers with a repeater or per-character animation cannot be split'],
+  selection: ['ids', 'none of these layers can be used: they are locked, not visible at this time, or too few (distribute needs three)'],
+  cameraTarget: ['ids', 'the camera follows one of these layers, so moving it would move the view'],
+  projection: ['ids', 'the camera angle does not allow this alignment'],
+  bound: ['ids', 'the position is bound to a parameter'],
+  linked: ['ids', 'the position is linked to another layer; remove the link first'],
+  matteSource: ['ids', 'a layer uses one of these as its matte; split both together'],
+};
+
+/** 选出一个图层的一段关键帧 */
+function keysIn(layer: Layer, { props, from = 0, to = Infinity }: { props?: readonly AnimProp[] | undefined; from?: number | undefined; to?: number | undefined }): KeyRef[] {
+  return ANIM_PROPS.filter((p) => !props || props.includes(p)).flatMap((prop) => keysOf(layer.props[prop]).filter((k) => k.t >= from - KEY_EPSILON && k.t <= to + KEY_EPSILON).map((k) => ({ layer: layer.id, prop, t: k.t })));
+}
+
+const compositionOf = (doc: AnimationDoc, id: string) => compositionPath(doc, doc.layers.find((l) => l.id === id)?.parent ?? null).at(-1);
+
 export type LayerEdit = { ok: true; doc: AnimationDoc; ids: string[]; notes?: string[] } | { ok: false; issues: FieldIssue[] };
 
 export function applyLayerOperations(source: AnimationDoc, operations: readonly LayerOperation[], opts: LayerEditOptions): LayerEdit {
@@ -57,6 +91,27 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
       if (doc.layers.some((l) => l.id === parsed.data.id)) return fail(['layer', 'id'], `layer "${parsed.data.id}" already exists`);
       doc.layers.splice(op.index ?? doc.layers.length, 0, parsed.data);
       ids.push(parsed.data.id);
+      continue;
+    }
+    if ('ids' in op) {
+      const unknown = op.ids.findIndex((x) => !doc.layers.some((l) => l.id === x));
+      if (unknown >= 0) return fail(['ids', unknown], `unknown layer "${op.ids[unknown]!}"`);
+      const inside = compositionOf(doc, op.ids[0]!);
+      if (op.op === 'group') {
+        const made = groupLayers(doc, op.ids, op.name ?? opts.nameOf('group'), op.composite);
+        if (!made) return fail(['ids'], op.composite ? 'a composite group needs unlocked layers with the same parent, and no bones' : 'bones cannot be grouped');
+        doc = made.doc;
+        ids.push(made.id);
+        continue;
+      }
+      if (op.ids.some((x) => compositionOf(doc, x) !== inside)) return fail(['ids'], 'these layers are in different composite groups, which have their own time');
+      const t = op.t ?? 0;
+      const edited = op.op === 'split'
+        ? splitLayers(doc, op.ids, t, opts.splitSuffix, inside?.length ?? docDuration(doc))
+        : alignLayers(doc, op.ids, op.to, t, opts.output, opts.ease, { raw: doc, outer: outerForInside(inside ? compositionPath(doc, inside.id) : [], t, docDuration(doc), opts.output.fps, opts.ease, t), ...(opts.measured && { measured: opts.measured }) });
+      if ('error' in edited) return fail([EDIT_ERRORS[edited.error][0]], EDIT_ERRORS[edited.error][1]);
+      doc = edited.doc;
+      if (op.op === 'split') ids.push(...edited.ids);
       continue;
     }
     const layer = doc.layers.find((l) => l.id === op.id);
@@ -130,6 +185,50 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         if (!set) return fail(['prop'], `"${op.prop}" has no keyframes to loop`);
         layer.props[op.prop] = set;
         next = doc;
+        break;
+      }
+      case 'smoothKeys':
+        if (layer.locked) return fail(['id'], 'the layer is locked');
+        next = smoothTracks(doc, keysIn(layer, op), op.ends ?? 'stop', opts.ease);
+        if (!next) return fail(['id'], 'nothing to smooth here: no linear stretch between keyframes with different values, or it is smooth already, or the property is linked');
+        break;
+      case 'setEase':
+      case 'shiftKeys':
+      case 'scaleKeys': {
+        if (layer.locked) return fail(['id'], 'the layer is locked');
+        const keys = keysIn(layer, op);
+        if (keys.length === 0) return fail(['id'], 'there are no keyframes in this selection');
+        const length = compositionOf(doc, op.id)?.length ?? docDuration(doc);
+        next = op.op === 'setEase' ? setKeysEase(doc, keys, op.ease)
+          : (op.op === 'shiftKeys' ? shiftKeys(doc, keys, op.by, length) : scaleKeys(doc, keys, op.pivot ?? Math.min(...keys.map((k) => k.t)), op.factor, length))?.doc ?? null;
+        if (!next) return fail([op.op === 'setEase' ? 'id' : op.op === 'shiftKeys' ? 'by' : 'factor'], op.op === 'setEase' ? 'these keyframes are linked or bound and cannot be changed' : 'the keyframes would leave the animation or land on other keyframes of the same track');
+        break;
+      }
+      case 'ungroup':
+        next = ungroup(doc, op.id);
+        if (!next) return fail(['id'], layer.type === 'group' ? 'the group has its own position, rotation, scale or opacity; set them back to the defaults first' : 'is not a group');
+        break;
+      case 'scenePreset':
+        next = isScene(layer) ? applyScenePreset(doc, op.id, op.preset, opts.lightNames, op.look) : null;
+        if (!next) return fail(['id'], 'is not a 3D scene (a composite group with scene3d true and a perspective camera)');
+        break;
+      case 'ground': {
+        if (layer.locked) return fail(['id'], 'the layer is locked');
+        if (!op.path && layer.links?.y) return fail(['id'], '"y" is linked to another layer; remove the link first');
+        const resolved = resolveDoc(doc);
+        const under = groundStructures(resolved, op.id);
+        if (under.some((s) => !opts.structures.has(s.structure))) return fail(['id'], 'the structure was added in this same call; call edit_layers again for ground');
+        const loaded = new Map(under.map((s) => [s.layer, opts.structures.get(s.structure)!]));
+        const role = resolved.layers.find((l) => l.id === op.id)!;
+        const end = compositionOf(doc, op.id)?.length ?? docDuration(doc);
+        const path = op.path ? groundPath(resolved, op.id, Math.max(0, role.from ?? 0), Math.min(end, role.to ?? Infinity), opts.ease, loaded) : null;
+        const y = op.path ? null : groundY(resolved, op.id, op.t ?? 0, opts.ease, loaded);
+        if (!path && y === null) return fail(['id'], 'there is no structure under this character to stand on');
+        if (path) {
+          layer.props.y = path.length > 1 && path.some((k) => k.v !== path[0]!.v) ? { keys: path } : path[0]!.v;
+          if (layer.links) delete layer.links.y;
+          next = doc;
+        } else next = setPropValues(doc, op.id, { y: round(y!, 2) }, op.t ?? 0) ?? doc;
         break;
       }
       case 'update': {

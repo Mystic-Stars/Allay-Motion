@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, renameSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { replaceByRename } from './atomic-write';
 import {
   SETTINGS_FORMAT_VERSION,
   applyUiPatch,
@@ -34,7 +35,7 @@ export async function writeJsonAtomic(file: string, value: unknown, opts: { dura
   const tmp = join(dirname(file), `.${randomBytes(6).toString('hex')}.tmp`);
   try {
     await writeFile(tmp, jsonText(value), { encoding: 'utf8', flush: opts.durable ?? false });
-    await rename(tmp, file);
+    await replaceByRename(tmp, file);
   } catch (error) {
     await rm(tmp, { force: true });
     throw error;

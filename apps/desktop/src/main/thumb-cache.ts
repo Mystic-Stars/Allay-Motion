@@ -4,9 +4,10 @@
 // 总量有上限（MAX_CACHE_BYTES）：写入后超过就按最近用到的先后删掉最久没用的，删到上限的 80%。“最近用到”记在文件的修改时间上
 // （读到一次就更新），重启后照样认得出（docs/decisions.md“模板库撑到一百个模板”）。单个文件的上限在 IPC 的 schema 里（MAX_THUMB_BYTES）。
 import { randomBytes } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { readPngHeader } from '@allay/assets';
+import { replaceByRename } from './atomic-write';
 import type { CacheUsage } from '../shared/resources';
 
 /**
@@ -86,7 +87,7 @@ export class ThumbCache {
     const tmp = join(dir, `.${randomBytes(6).toString('hex')}.tmp`);
     try {
       await writeFile(tmp, png);
-      await rename(tmp, target);
+      await replaceByRename(tmp, target);
     } catch (error) {
       await rm(tmp, { force: true });
       throw error;

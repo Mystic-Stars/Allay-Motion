@@ -2,12 +2,16 @@
 // 被换下来、没有别处再用到的旧版本在这里清掉，不堆在皮肤库里。
 // 用户导入的、自己画的一律不碰；客户端新建的留在库里，由用户决定删不删；存进过文件、用户改过名或选用过的旧版本也不删。
 import type { SkinValue } from '@allay/template-sdk';
+import i18next from 'i18next';
+import { notify } from '../../stores/noticeStore';
 import { useProjectStore } from '../../stores/projectStore';
 
 type Snapshot = Pick<ReturnType<typeof useProjectStore.getState>, 'template' | 'params'>;
 const made = new Map<string, SkinValue['model']>();
 const kept = new Set<string>();
 const loose = new Set<string>();
+/** 没删掉的：不反复试，退出时再删 */
+const stuck = new Set<string>();
 const cache = new WeakMap<object, readonly string[]>();
 const find = (value: unknown) => JSON.stringify(value ?? null).match(/[0-9a-f]{64}/g) ?? [];
 
@@ -56,11 +60,18 @@ function sweep(): void {
   const later: string[] = [];
   for (const id of loose) {
     if (current.has(id)) continue;
-    if (history.has(id)) later.push(id);
+    if (stuck.has(id) || history.has(id)) later.push(id);
     else {
+      const model = made.get(id);
       loose.delete(id);
       made.delete(id);
-      void api.remove(id).catch(() => undefined);
+      void api.remove(id).catch(() => {
+        if (model) made.set(id, model);
+        loose.add(id);
+        stuck.add(id);
+        notify('error', i18next.t('editor.skin.sweepFailed'));
+        sweep();
+      });
     }
   }
   void api.removeOnQuit(later).catch(() => undefined);

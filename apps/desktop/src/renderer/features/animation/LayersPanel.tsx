@@ -22,6 +22,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { trackPointer } from './pointer';
 import { useEditDoc } from './composition';
 import { TimelineContextMenu } from './TimelineContextMenu';
+import { useClientEdits } from './clientEdits';
 import { useAnimationUi } from './uiState';
 import { canParent } from './parenting';
 import { currentAnimation } from './source';
@@ -171,6 +172,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
   const { layer, depth } = entry;
   const selected = useAnimationUi((s) => s.layers.includes(layer.id));
   const primary = useAnimationUi((s) => s.layer === layer.id);
+  const touched = useClientEdits((s) => s.flash.has(layer.id));
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(layer.name);
   const LayerIcon = layerIcon(layer);
@@ -188,6 +190,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
       className={cn(
         'group flex cursor-default items-center gap-1.5 rounded-md pr-1 text-sm',
         selected ? 'bg-control-hi text-foreground' : 'text-fg-muted hover:bg-control hover:text-foreground',
+        touched && 'ring-1 ring-mark ring-inset',
         layer.hidden && 'opacity-60',
         dragging && 'opacity-40',
       )}
@@ -217,6 +220,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
       data-layer={layer.id}
       data-depth={depth}
       data-selected={selected}
+      data-touched={touched || undefined}
       aria-selected={selected}
       aria-current={primary || undefined}
       role="option"

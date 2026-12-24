@@ -4,7 +4,7 @@ import { snapTime, timelineSnapPoints } from '../../apps/desktop/src/shared/anim
 import { alignLayers, splitLayers, trimLayers } from '../../apps/desktop/src/shared/animation/layer-edit';
 import { duplicateLayers, removeLayer, setLayerInterval } from '../../apps/desktop/src/shared/animation/layers';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
-import { MAX_LAYERS, AnimationDocSchema, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
+import { MAX_LAYERS, MAX_LIVE_COMPOSITIONS, AnimationDocSchema, newAnimationDoc, parseAnimation, serializeAnimation, type AnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
 import { corners, hitTest, layerFrames } from '../../apps/desktop/src/shared/animation/stage-geometry';
 import { pos, runAnimation } from './helpers/anim-runtime';
 
@@ -130,7 +130,7 @@ describe('T-ANIM-51 整组合成和轨道遮罩', () => {
     expect(() => doc(target)).toThrow();
     expect(() => doc(target, rect('b', { matte: { source: 'a' } }))).toThrow();
     expect(() => doc(target, rect('b', { parent: 'g' }), group)).toThrow();
-    expect(() => doc(...Array.from({ length: 9 }, (_, i) => ({ ...group, id: `g-${i}` })))).toThrow();
+    expect(() => doc(...Array.from({ length: MAX_LIVE_COMPOSITIONS + 1 }, (_, i) => ({ ...group, id: `g-${i}` })))).toThrow();
     const d = doc(group, { ...target, parent: 'g' }, rect('b', { parent: 'g' }));
     expect(parseAnimation(serializeAnimation(d))).toMatchObject({ ok: true, doc: d });
   });

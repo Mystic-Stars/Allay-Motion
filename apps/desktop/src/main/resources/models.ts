@@ -1,13 +1,14 @@
 // 模型库（docs/model-editor.md）：userData/models/<id>/ 里一份 model.bbmodel 原文件和 meta.json。
 // ID 是随机的，换内容（重新导入、以后在编辑器里保存）时不变，工程和动画只记 ID。
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { inflate } from 'node:zlib';
 import { decodePng, MAX_MODEL_BYTES, ModelFileError, parseBbmodel, readPngHeader, type ParsedModel } from '@allay/assets';
 import { z } from 'zod';
 import { MAX_MODELS, ModelIdSchema, ModelNameSchema, UserModelInfoSchema, type ImportModelResult, type UserModelInfo } from '../../shared/models';
+import { MoveGate, replaceByRename, replaceDir } from '../atomic-write';
 import { writeJsonAtomic } from '../settings-store';
 import { readBounded } from './png-file';
 
@@ -44,7 +45,7 @@ const failure = (error: unknown): ImportModelResult =>
 export class UserModelStore {
   private readonly dir: string;
   private queue: Promise<unknown> = Promise.resolve();
-  private writing = 0;
+  private readonly gate = new MoveGate();
   private expendable: readonly string[] = [];
 
   constructor(userData: string, private readonly changed: (ids: [string]) => void = () => undefined) {
@@ -52,8 +53,7 @@ export class UserModelStore {
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
-    this.writing++;
-    const run = this.queue.then(fn).finally(() => this.writing--);
+    const run = this.queue.then(fn);
     this.queue = run.catch(() => undefined);
     return run;
   }
@@ -74,7 +74,11 @@ export class UserModelStore {
     }
   }
 
-  async list(): Promise<UserModelInfo[]> {
+  list(): Promise<UserModelInfo[]> {
+    return this.gate.read(() => this.entries());
+  }
+
+  private async entries(): Promise<UserModelInfo[]> {
     const entries = await readdir(this.dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -89,10 +93,8 @@ export class UserModelStore {
   }
 
   /** 原文件。内容和登记的哈希对不上（写到一半断电、被别的程序改坏）时当作没有 */
-  async read(id: string): Promise<Uint8Array | null> {
-    // 正在换内容或导入：文件夹有一瞬间不在，等写完再读，不能当成没有
-    while (this.writing > 0) await this.queue;
-    return this.open(id);
+  read(id: string): Promise<Uint8Array | null> {
+    return this.gate.read(() => this.open(id));
   }
 
   private async open(id: string): Promise<Uint8Array | null> {
@@ -134,7 +136,7 @@ export class UserModelStore {
   }
 
   private async add(name: string, file: { bytes: Buffer; model: ParsedModel }): Promise<ImportModelResult> {
-    const models = await this.list();
+    const models = await this.entries();
     const hash = sha256(file.bytes);
     for (const m of models) if (m.hash === hash && (await this.open(m.id).catch(() => null))) return { ok: true, model: m };
     if (models.length >= MAX_MODELS) return { ok: false, error: 'library-full', detail: '' };
@@ -180,17 +182,8 @@ export class UserModelStore {
       tmp = await mkdtemp(join(this.dir, '.import-'));
       await writeFile(join(tmp, 'model.bbmodel'), bytes);
       await writeFile(join(tmp, 'meta.json'), JSON.stringify({ formatVersion: 1, model: info }));
-      if (await lstat(target).catch(() => null)) {
-        const old = join(this.dir, `.remove-${randomUUID()}`);
-        await rename(target, old);
-        try {
-          await rename(tmp, target);
-        } catch (error) {
-          await rename(old, target);
-          throw error;
-        }
-        await rm(old, { recursive: true, force: true }).catch(() => undefined);
-      } else await rename(tmp, target);
+      const next = tmp;
+      await this.gate.move(() => replaceDir(next, target, join(this.dir, `.remove-${randomUUID()}`)));
     } catch {
       return { ok: false, error: 'write-failed', detail: '' };
     } finally {
@@ -206,7 +199,8 @@ export class UserModelStore {
       const target = join(this.dir, id);
       if (!(await lstat(target).catch(() => null))) return false;
       const trash = join(this.dir, `.remove-${randomUUID()}`);
-      await rename(target, trash);
+      // 挪不动就抛出去，模型还是原样
+      await this.gate.move(() => replaceByRename(target, trash));
       await rm(trash, { recursive: true, force: true }).catch(() => undefined);
       this.changed([id]);
       return true;
@@ -228,7 +222,7 @@ export class UserModelStore {
       if (!info) return null;
       const updated = { ...info, name: ModelNameSchema.parse(name) };
       if (updated.name !== info.name) {
-        await writeJsonAtomic(join(this.dir, id, 'meta.json'), { formatVersion: 1, model: updated });
+        await this.gate.move(() => writeJsonAtomic(join(this.dir, id, 'meta.json'), { formatVersion: 1, model: updated }));
         this.changed([id]);
       }
       return updated;
