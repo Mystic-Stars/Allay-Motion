@@ -255,6 +255,11 @@ describe('T-ANIM-112 手脚够到目标', () => {
     expect(warnings).toEqual([]);
     await (await play(doc(props, {}, 'thigh')))(0);
     expect(warnings).toHaveLength(1);
+    // 打开时目标点就在给的末端上；固定的点和新建的空对象都一样
+    const bare = make([{ id: 'm', name: 'M', type: 'model', model: `${'0'.repeat(64)}`, size: 160, props: { x: 10 } }, { id: 'b', name: 'B', type: 'bone', parent: 'm', bone: 'shin', props: {} }]);
+    expect(ok(setBoneAim(bare, 'b', { on: true, point: [1.234, 2, 3] })).layers[1]!.props).toMatchObject({ goalX: 1.23, goalY: 2, goalZ: 3 });
+    expect(ok(setBoneAim(bare, 'b', { create: 'Goal', point: [1, 2, 3] })).layers[2]!.props).toMatchObject({ x: 1, y: 2, z: 3 });
+    expect(ok(setBoneAim(bare, 'b', { on: true })).layers[1]!.props).toMatchObject({ goalX: 10, goalY: 0, goalZ: 0 });
     const made = ok(setBoneAim(doc({}), 'b', { create: 'Goal' }));
     expect(made.layers.find((l) => l.id === 'b')).toMatchObject({ ik: { target: made.layers.at(-1)!.id } });
     expect(ok(setBoneAim(made, 'b', { on: false })).layers.find((l) => l.id === 'b')).not.toHaveProperty('ik');
