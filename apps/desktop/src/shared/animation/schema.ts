@@ -30,9 +30,20 @@ export const DOC_PARAM = 'animationSource';
 export const MAX_ANIMATION_CHARS = 4 * 1024 * 1024;
 /** 整条动画的图层总数。够 300 秒的片子用；画不画得动看同一刻有多少，不看总数 */
 export const MAX_LAYERS = 1000;
-/** 同一刻可见的整幅离屏合成最多几份（compositionPeak）；整条动画里的总数不限 */
-export const MAX_LIVE_COMPOSITIONS = 8;
-export const COMPOSITION_LIMIT_ERROR = `at most ${MAX_LIVE_COMPOSITIONS} full-stage compositions at the same time`;
+/**
+ * 同一刻可见的整幅离屏合成最多几份（compositionPeak），任何画布都不超过这个数；整条动画里的总数不限。
+ * 编辑时按画布算的上限更小，见 compositionLimit
+ */
+export const MAX_LIVE_COMPOSITIONS = 32;
+/** 任何画布都至少放得下的份数：以前一律是 8，那时的工程都在这个数以内 */
+const MIN_LIVE_COMPOSITIONS = 8;
+/** 引擎给合成缓冲的像素上限（packages/engine 的 COMPOSITION_LIMITS.maxPixels，T-ANIM-167 核对两边一致）；缓冲按两倍边长超采样 */
+export const COMPOSITION_PIXELS = 120_000_000;
+/** 这个画布同一刻放得下几份整幅合成：1920 × 1080 是 14，1280 × 720 是 32，2560 × 1440 以上是 8 */
+export const compositionLimit = (canvas: { width: number; height: number }): number =>
+  Math.min(MAX_LIVE_COMPOSITIONS, Math.max(MIN_LIVE_COMPOSITIONS, Math.floor(COMPOSITION_PIXELS / (canvas.width * canvas.height * 4))));
+export const compositionLimitError = (limit: number): string =>
+  `at most ${limit} full-stage compositions at the same time. Put characters, structures and models inside a 3D scene (they share one), or set from and to so that fewer are visible together`;
 
 /** 算占用时用到的字段；出入点、时间偏移可能绑定了参数，那时不是数字 */
 interface TimedLayer {
@@ -45,6 +56,8 @@ interface TimedLayer {
   repeat?: unknown;
   chars?: unknown;
   composite?: boolean | undefined;
+  scene3d?: boolean | undefined;
+  blend?: string | undefined;
   offset?: unknown;
   length?: unknown;
   remap?: unknown;
@@ -53,12 +66,57 @@ interface TimedLayer {
 
 type Span = readonly [from: number, to: number];
 
+/** 各占一份整幅离屏合成的图层：场景外的角色、结构、模型，整组合成，调整层，要离屏的混合，遮罩的两边 */
+export function offscreenLayers(layers: readonly TimedLayer[]): Set<string> {
+  const byId = new Map(layers.map((l) => [l.id, l]));
+  const inScene = (l: TimedLayer) => {
+    let p = l.parent === undefined ? undefined : byId.get(l.parent);
+    for (let i = 0; p && i < layers.length; i++) {
+      if (p.type === 'group' && p.composite) return p.scene3d === true;
+      p = p.parent === undefined ? undefined : byId.get(p.parent);
+    }
+    return false;
+  };
+  const out = new Set<string>();
+  for (const l of layers) {
+    if (['player', 'entity', 'structure', 'model'].includes(l.type) && !inScene(l)) out.add(l.id);
+    if (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference') out.add(l.id);
+    if ((l.type === 'group' && l.composite) || l.type === 'adjust') out.add(l.id);
+    if (l.matte) out.add(l.id).add(l.matte.source);
+  }
+  return out;
+}
+
 /**
  * ids 这些离屏合成里，同一刻最多有几份要画。只看出入点、隐藏和上层合成的时间，不看不透明度；
  * 算不准的（绑定了参数、时间重映射、错开播放的份）按一直可见算，所以只会多算，不会漏算
  */
-export function compositionPeak(layers: readonly TimedLayer[], ids: ReadonlySet<string>): number {
-  if (ids.size <= MAX_LIVE_COMPOSITIONS) return ids.size;
+export function compositionPeak(layers: readonly TimedLayer[], ids: ReadonlySet<string> = offscreenLayers(layers)): number {
+  if (ids.size <= MIN_LIVE_COMPOSITIONS) return ids.size;
+  let live = 0;
+  let peak = 0;
+  for (const [, step] of compositionEdges(layers, ids)) peak = Math.max(peak, (live += step));
+  return peak;
+}
+
+/** at 前后还能再放一份的一段时间；at 那一刻已经满了时返回 null。没有边界的一侧是无穷 */
+export function compositionRoom(layers: readonly TimedLayer[], at: number, limit: number): Span | null {
+  let live = 0;
+  let from = -Infinity;
+  for (const [t, step] of compositionEdges(layers, offscreenLayers(layers))) {
+    const was = live;
+    live += step;
+    if (was < limit && live >= limit && t > at) return [from, t];
+    if (was >= limit && live < limit) {
+      if (t > at) return null;
+      from = t;
+    }
+  }
+  return live < limit ? [from, Infinity] : null;
+}
+
+/** 每份合成出现和消失的时刻，按时间排好；同一刻先消失后出现 */
+function compositionEdges(layers: readonly TimedLayer[], ids: ReadonlySet<string>): [at: number, step: 1 | -1][] {
   const byId = new Map(layers.map((l) => [l.id, l]));
   const own = (l: TimedLayer): Span => [typeof l.from === 'number' ? l.from : -Infinity, l.repeat || l.chars || typeof l.to !== 'number' ? Infinity : l.to];
   const window = (start: TimedLayer): Span | null => {
@@ -109,11 +167,7 @@ export function compositionPeak(layers: readonly TimedLayer[], ids: ReadonlySet<
   }
   // 首尾相接的不算重叠；换算带来的浮点误差按 1e-6 秒让开
   const key = ([at, step]: [number, number]) => (step < 0 ? at - 1e-6 : at);
-  edges.sort((a, b) => (key(a) === key(b) ? a[1] - b[1] : key(a) - key(b)));
-  let live = 0;
-  let peak = 0;
-  for (const [, step] of edges) peak = Math.max(peak, (live += step));
-  return peak;
+  return edges.sort((a, b) => (key(a) === key(b) ? a[1] - b[1] : key(a) - key(b)));
 }
 export const MAX_KEYS = 256;
 /** 时间轴标记和图层共用语义色名，主题切换不改文档。 */
@@ -1018,7 +1072,6 @@ export const AnimationDocShape = z
     doc.layers.forEach((layer, i) => {
       for (const prop of ANIM_PROPS) if (layer.links?.[prop]) follow(layer, prop, ['layers', i, 'links', prop], 0);
     });
-    const offscreen = new Set<string>();
     const container = (id: string) => {
       let parent = parentOf.get(id);
       for (let i = 0; parent && i < doc.layers.length; i++) {
@@ -1069,8 +1122,6 @@ export const AnimationDocShape = z
         if ('blend' in l && l.blend !== undefined && l.blend !== 'normal') ctx.addIssue({ code: 'custom', path: ['layers', i, 'blend'], message: 'layers inside a 3D scene cannot use blend modes' });
         if (l.matte) ctx.addIssue({ code: 'custom', path: ['layers', i, 'matte'], message: 'layers inside a 3D scene cannot use track mattes' });
       }
-      // 场景外的角色、结构、模型各自压平成一层；场景里的共用场景那一份缓冲
-      if (scene === null && (l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model')) offscreen.add(l.id);
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
       if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
       if (l.type === 'entity' && l.ik && !ROLES[l.entity].reach) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
@@ -1078,8 +1129,6 @@ export const AnimationDocShape = z
         const goal = aim.target === undefined ? undefined : byId.get(aim.target);
         if (aim.target !== undefined && (!goal || goal.id === l.id || goal.type === 'adjust' || goal.type === 'bone' || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a limb target must be another layer in the same composition, not a bone or adjustment layer' });
       }
-      if ('blend' in l && (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference')) offscreen.add(l.id);
-      if ((l.type === 'group' && l.composite) || l.type === 'adjust') offscreen.add(l.id);
       if (l.type === 'group' && l.offset && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'offset'], message: 'offset needs a composite group' });
       if (l.type === 'group' && l.length !== undefined && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'length'], message: 'length needs a composite group' });
       if (l.type === 'group' && l.remap && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'remap'], message: 'time remapping needs a composite group' });
@@ -1091,8 +1140,6 @@ export const AnimationDocShape = z
         ctx.addIssue({ code: 'custom', path, message: 'matte needs a drawing layer in the same composition' });
         return;
       }
-      offscreen.add(l.id);
-      offscreen.add(src.id);
       const visited = new Set([l.id]);
       for (let id: string | undefined = src.id; id; id = byId.get(id)?.matte?.source) {
         if (visited.has(id)) {
@@ -1102,7 +1149,7 @@ export const AnimationDocShape = z
         visited.add(id);
       }
     });
-    if (compositionPeak(doc.layers, offscreen) > MAX_LIVE_COMPOSITIONS) ctx.addIssue({ code: 'custom', path: ['layers'], message: COMPOSITION_LIMIT_ERROR });
+    if (compositionPeak(doc.layers) > MAX_LIVE_COMPOSITIONS) ctx.addIssue({ code: 'custom', path: ['layers'], message: compositionLimitError(MAX_LIVE_COMPOSITIONS) });
     const soundIds = new Set<string>();
     doc.sounds.forEach((snd, i) => {
       if (snd.id === undefined) return;

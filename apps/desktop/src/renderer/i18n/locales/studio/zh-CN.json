@@ -483,9 +483,13 @@
       "scenePreset": "布置灯光",
       "ground": "落到地面"
     },
+    "notices": {
+      "fitTime": "整幅合成在别的时刻已经满了（最多 {{max}} 份），新图层只在有空位的这一段出现。",
+      "fitScene": "此刻的整幅合成已经满了（最多 {{max}} 份），新图层放进了三维场景“{{name}}”。"
+    },
     "errors": {
       "invalidEdit": "这个修改不合规，没有生效：{{reason}}",
-      "compositionLimit": "同一时刻最多有 8 份整幅合成。请把角色、三维场景、调整层或整组合成的出现时间错开，或减少几个。",
+      "compositionLimit": "这个画布同一时刻最多有 {{max}} 份整幅合成。请把角色、结构和模型放进三维场景（场景里的不另算），或把出现的时间错开。",
       "documentLimit": "这次修改会让动画超出大小限制。请先减少图层或关键帧。",
       "convert": "没能转为模板：{{reason}}",
       "noAnimationFile": "这个模板里没有 animation.json，不是由动画转出来的。",

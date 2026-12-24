@@ -1244,6 +1244,7 @@
       "bad-instance": "setup() 的返回值不对",
       "update-threw": "update(t) 抛出了错误",
       "audio-cue-outside-setup": "音效只能在 setup() 里声明",
+      "composition-memory": "同一时刻画的整幅合成太多，显存放不下",
       "unresponsive": "没有在时限内返回（可能是死循环）",
       "forbidden-api": "调用了会让画面不确定的接口",
       "render-mismatch": "同一时刻渲染两次结果不同",

@@ -6,6 +6,7 @@ import { AnimationResult, LocalAnimationRequest, MAX_HIGH_FRAMES, MAX_OPERATIONS
 import { animationFormat } from '../../shared/animation/format';
 import { fieldIssues, type FieldIssue } from '../../shared/animation/issues';
 import { StructureIdSchema } from '../../shared/structures';
+import { compositionLimitError } from '../../shared/animation/schema';
 import { applyLayerOperations } from '../../shared/animation/layer-operations';
 import { pngUrl, writeBoxes } from '../../shared/animation/box-model';
 import { modelFromSpec } from '../../shared/animation/model-spec';
@@ -182,6 +183,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
     }
     const error = commitDocument(next);
     if (error === 'too-large') return { error: 'tooLarge' };
+    if (error && 'compositions' in error) return invalid('layers', compositionLimitError(error.compositions));
     if (error) return rejected(fieldIssues(error));
   }
   recordClientStep(owner.connection, project);
