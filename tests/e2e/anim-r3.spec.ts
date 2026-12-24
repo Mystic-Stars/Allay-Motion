@@ -358,6 +358,11 @@ test('T-ANIM-27 复制器：在检查器里打开，画面变成一组；换成�
   await ready(page);
   const grid = await hash(page, 1);
   expect(grid).not.toBe(single);
+  // 第三个方向：第一次加层时自动给间距
+  await page.evaluate(() => window.__allayTest!.setTime(1));
+  await page.getByTestId('anim-repeat-layers').getByRole('textbox').fill('3');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => { const r = ((await docJson(page)).layers[0] as { repeat?: { layers: number; spacing: { z: number } } }).repeat; return [r?.layers, r?.spacing.z]; }).toEqual([3, 200]);
   await page.getByTestId('anim-repeat-mode').getByText(/一圈|Circle/).click();
   await expect.poll(async () => ((await docJson(page)).layers[0] as { repeat?: { mode: string } }).repeat?.mode).toBe('radial');
   await ready(page);

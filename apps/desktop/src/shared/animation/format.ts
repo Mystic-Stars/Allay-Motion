@@ -1,6 +1,6 @@
 // 动画文档的格式说明：全部从 schema.ts 生成，新的图层类型、字段、属性自动出现在这里（docs/code-editing-and-mcp-plan.md 第 10 节）。
 import { z } from 'zod';
-import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_LAYERS, MAX_LIVE_COMPOSITIONS, PROP_DEFAULTS } from './schema';
+import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_COPIES, MAX_DRAWN_COPIES, MAX_LAYERS, MAX_LIVE_COMPOSITIONS, PROP_DEFAULTS } from './schema';
 
 type Json = z.core.util.JSONType;
 const convert = (schema: z.ZodType) => z.toJSONSchema(schema, { target: 'draft-7', io: 'input', reused: 'ref', unrepresentable: 'any' }) as Record<string, Json>;
@@ -22,6 +22,7 @@ const NOTES = [
   'camera.motion.target aims the camera at a layer. follow:true makes the key positions relative to that layer, so the camera travels with it. targetOffset aims beside its origin (a character origin is mid-body). aim on a key (0 to 1) blends between free rotation and aiming.',
   'A 3D scene may have its own camera: put camera:{type:"perspective",fov,motion} on the scene group, same shape as the document camera. That scene then ignores the document camera (which may stay ortho) and is shown full frame. Its key times are on the same timeline as the scene group\'s own keyframes, so it keeps moving while the scene is frozen by remap. Without it the scene uses the document camera.',
   'pinned:true keeps a layer (or everything in a group) in place on screen while the camera moves: captions, full-screen flashes, frames. It is laid out as if the camera stood still. Inside a 3D scene set it on the scene group.',
+  `repeat copies a layer: grid is cols (x) by rows (y) by layers (z), centred on the layer, so a forest floor is rows 1 with layers > 1 and spacing.z set. Up to ${MAX_COPIES} copies on a block layer, ${MAX_DRAWN_COPIES} on others. Copy offsets apply around the parent, so layers with the same parent, grid, spacing, jitter and randomGroup stay together copy by copy: give a trunk and the snow on it the same randomGroup name to scatter them as one. jitter.rotY turns copies about the vertical axis.`,
   'emission makes a layer in a 3D scene glow without lighting its surroundings; add a point light for that. On a structure only light-emitting blocks glow.',
   'A structure stands on its origin (centre of the bottom face); size is stage units per block. Block layers take state such as {"facing":"north","lit":"true"}; values are always strings.',
   'A model layer shows a .bbmodel the user imported; size is stage units per 16 model pixels, and its origin is the origin of the model. Build small props from coloured boxes with create_model and change them with update_model. animation is one of the clip names in that file and starts at the layer in point, sped up by speed. loop "file" follows the file. model itself is set by those tools or by the user, so keep it as it is; duplicate the layer to use a model again.',
