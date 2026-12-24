@@ -55,6 +55,22 @@ describe('T-ANIM-120 整个物体画很多份', () => {
     expect([xOf(each[0]!, 0), xOf(each[2]!, 0)]).toEqual([1, 23]);
   });
 
+  it('T-ANIM-156 镜像的：位置不变，翻转放在整组上，正反面才对', () => {
+    const c = createObjectCopies(thing().object, 3, 'thing');
+    const all = instances(c.object)[0]!;
+    const put = (sx: number) => {
+      for (let i = 0; i < 3; i++) c.set(i, at(i * 10 + 5).scale(new THREE.Vector3(sx, 2, 1)));
+      c.commit();
+      expect([0, 1, 2].map((i) => xOf(all, i))).toEqual([5, 15, 25]);
+      const one = new THREE.Matrix4();
+      all.getMatrixAt(1, one);
+      expect(one.determinant()).toBeGreaterThan(0);
+      expect(Math.sign(all.matrix.determinant())).toBe(Math.sign(sx));
+      expect(one.premultiply(all.matrix).elements[0]).toBeCloseTo(sx);
+    };
+    for (const sx of [-1.5, 1.5, -1]) put(sx);
+  });
+
   it('太多时报错，说出多少、上限是多少', () => {
     const big = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 200, 200), new THREE.MeshBasicMaterial());
     expect(() => createObjectCopies(big, 40, 'structure x')).not.toThrow();

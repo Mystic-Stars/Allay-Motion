@@ -171,6 +171,7 @@ export function createObjectCopies(object: THREE.Object3D, count: number, what: 
     commit() {
       for (const s of sources) {
         let n = 0;
+        let flip = false;
         for (let i = 0; i < count; i++) {
           const drawn = opacities[i]! > 0 && s.shown[i] === 1;
           if (s.sorted) {
@@ -183,7 +184,15 @@ export function createObjectCopies(object: THREE.Object3D, count: number, what: 
             opacity.needsUpdate = true;
           } else if (drawn) {
             const { mesh, opacity } = s.batches[0]!;
-            (mesh.instanceMatrix.array as Float32Array).set(s.matrices.subarray(i * 16, i * 16 + 16), n * 16);
+            const to = mesh.instanceMatrix.array as Float32Array;
+            to.set(s.matrices.subarray(i * 16, i * 16 + 16), n * 16);
+            // 镜像放在整组上：正反面按整组判断，写进实例里会画成里外翻转。以画出来的第一份为准，各份正负应当相同
+            if (n === 0) {
+              flip = tmp.fromArray(s.matrices, i * 16).determinant() < 0;
+              mesh.matrix.makeScale(flip ? -1 : 1, 1, 1);
+              mesh.matrixWorldNeedsUpdate = true;
+            }
+            if (flip) for (let k = 0; k < 16; k += 4) to[n * 16 + k] = -to[n * 16 + k]!;
             opacity.array[n++] = opacities[i]!;
           }
         }

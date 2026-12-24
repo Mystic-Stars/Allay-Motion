@@ -132,6 +132,28 @@ test('T-MDL-61 骨骼图层：方向和画面一致，加在动作上，带着�
   expect(await hashes([walk, bone('head', nod, { hidden: true })], [21])).toEqual([plain21]);
 });
 
+test('T-ANIM-151 分轴缩放和挤压拉伸画出来的位置；写成默认值和没写逐字节一致', async () => {
+  const rect = (props: Record<string, unknown>) => ({ id: 'r', name: 'r', type: 'rect', width: 300, height: 300, color: '#FFFFFF', props });
+  const px = (x: number, y: number): [number, number] => [320 + x, 180 - y];
+  const filled = async (props: Record<string, unknown>, points: [number, number][]) => (await frames([rect(props)], [0], points)).frames[0]!.pixels.map((p) => p[3] === 255);
+  expect(await filled({ scaleX: 2, scaleY: 0.5 }, [px(95, 0), px(0, 22), px(0, 30), px(95, 30)])).toEqual([true, true, false, false]);
+  expect(await filled({ stretch: 3, rotZ: 90 }, [px(145, 0), px(155, 0), px(0, 26), px(0, 32)])).toEqual([true, false, true, false]);
+
+  const at = (x: number, y: number): [number, number] => [Math.round(320 + (x / 16) * 260 / 3), Math.round(180 - ((y / 16) * 260 - 220) / 3)];
+  const glows = (p: readonly number[]) => [120, 255, 210, 255].every((v, i) => Math.abs(p[i]! - v) <= 2);
+  const eyes = async (layers: unknown[], points: [number, number][]) => (await frames(layers, [0], points.map(([x, y]) => at(x, y)))).frames[0]!.pixels.map(glows);
+  const bone = (props: Record<string, unknown>) => ({ id: 'b', name: 'b', type: 'bone', parent: 'bot', bone: 'head', props });
+  expect(await eyes([model({}, { scaleX: 2, scaleY: 0.5 })], [[4, 11], [-4, 11], [2, 22]])).toEqual([true, true, false]);
+  // 头的轴心在 18，眼睛在它上面 4
+  expect(await eyes([model(), bone({ scaleY: 2 })], [[2, 26], [2, 22]])).toEqual([true, false]);
+  expect(await eyes([model(), bone({ scaleX: 2 }), { ...bone({ scaleY: 2 }), id: 'c' }], [[4, 26], [-4, 26]])).toEqual([true, true]);
+
+  test.skip(!rt.stable, rt.summary);
+  const one = { scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1 };
+  const hash = async (props: Record<string, unknown>) => (await frames([scene, floor, sun, model({ animation: 'walk', parent: 's' }, { rotY: 30, scale: 1.37, ...props }), bone({ rotX: 20, scale: 1.1, ...props })], [7], [], camera)).frames[0]!.hash;
+  expect(await hash(one)).toBe(await hash({}));
+});
+
 test('T-ANIM-102 跳过看不见的图层后骨骼照常：模型和骨骼反复进出可见区间，倒着放、跳着放逐字节一致', async () => {
   test.skip(!rt.stable, rt.summary);
   const bone = { id: 'nod', name: 'nod', type: 'bone', parent: 'bot', bone: 'head', from: 0.4, to: 0.8, props: { rotX: { keys: [{ t: 0, v: 0 }, { t: 1, v: 60 }] } } };

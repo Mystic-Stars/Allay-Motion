@@ -109,7 +109,7 @@ describe('T-MCP 本地只读连接', () => {
     for (const [name, args] of [
       ['create_animation', { duration: 2, path: 'private' }], ['save_animation', { path: 'private' }], ['start_export', { path: 'private' }],
       ['cancel_export', { taskId: 'other' }], ['get_export', { taskId: 'other' }], ['seek_preview', { t: 301 }], ['list_assets', { kind: 'file' }], ['list_assets', { kind: 'block', limit: 201 }],
-      ['render_frames', { times: [] }], ['render_frames', { times: [0, 0, 0, 0, 0, 0, 0] }], ['render_frames', { times: [0], maxEdge: 1025 }], ['render_frames', { times: [0], view: { from: 'above' } }],
+      ['render_frames', { times: [] }], ['render_frames', { times: [0, 0, 0, 0, 0, 0, 0] }], ['render_frames', { times: [0], maxEdge: 1025 }], ['render_frames', { times: [0], view: { from: 'above' } }], ['render_frames', { times: [0], quality: 'best' }], ['cancel_render', { id: 1 }],
       ['set_animation', { animation: {} }], ['edit_layers', { revision: 1, operations: [{ op: 'eval', code: '1' }] }],
     ] as const) {
       const text = JSON.stringify(await tool(name, args));
@@ -134,6 +134,11 @@ describe('T-MCP 本地只读连接', () => {
     animation.mockResolvedValueOnce({ revision: 3, width: 64, height: 36, frames: [{ t: 0.5, mimeType: 'image/png', data: 'AAAA' }] });
     expect(await tool('render_frames', { times: [0.5] })).toMatchObject({ result: { content: [{ type: 'text', text: '{"revision":3,"width":64,"height":36,"times":[0.5]}' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] } });
     const parse = (r: unknown) => JSON.parse((r as { result: { content: [{ text: string }] } }).result.content[0].text) as unknown;
+    // 高质量还没画完：给进度和下一步怎么办，不带图片
+    animation.mockResolvedValueOnce({ rendering: { stage: 'trace', progress: 0.4 } });
+    expect(parse(await tool('render_frames', { times: [0.5], quality: 'high' }))).toMatchObject({ rendering: { stage: 'trace', progress: 0.4 }, hint: expect.stringContaining('same arguments') });
+    animation.mockResolvedValueOnce({ error: 'unsupported', issues: [{ path: 'quality', message: 'why' }] });
+    expect(parse(await tool('render_frames', { times: [0.5], quality: 'high' }))).toMatchObject({ error: 'unsupported', issues: [{ message: 'why' }] });
     animation.mockResolvedValueOnce({ error: 'conflict', revision: 8 });
     expect(parse(await tool('set_animation', { revision: 7, animation: {} }))).toMatchObject({ error: 'conflict', revision: 8 });
     const huge = { revision: 1, canvas: { width: 64, height: 64, fps: 30 }, duration: 1, unsaved: false, codeEditPending: false, animation: 'x'.repeat(5 * 1024 * 1024) };

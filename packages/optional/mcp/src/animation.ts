@@ -104,6 +104,10 @@ const Frames = z.strictObject({
   frames: z.array(z.strictObject({ t, mimeType: z.enum(['image/png', 'image/webp']), data: z.string().max(2_800_000).refine((v) => !/[^A-Za-z0-9+/=]/.test(v)) })).min(1).max(6),
 });
 
+/** 高质量渲染还没画完 */
+const Rendering = z.strictObject({ rendering: z.strictObject({ stage: z.enum(['prepare', 'trace', 'denoise']), progress: z.number().min(0).max(1) }) });
+const STILL_RENDERING = 'Not finished yet. Call render_frames again with exactly the same arguments to keep waiting for this render, or cancel_render to stop it. It is dropped when nobody asks for 60 seconds, and starts over if the animation was changed meanwhile.';
+
 interface Tool { description: string; input: z.ZodType; reply: z.ZodType; readOnly?: boolean; destructive?: boolean; largeInput?: boolean; maxReply?: number }
 
 // 固定白名单。每个工具只认自己的结果形状，多出来的字段（路径、任务快照、内部错误）一律不转发。
@@ -177,12 +181,14 @@ const tools = {
     readOnly: true, maxReply: 512 * KIB,
   },
   render_frames: {
-    description: 'Render 1 to 6 moments with the same engine as preview and export, returned as images. maxEdge limits the longest side (default 640, at most 1024). Frames are transparent unless background is set. motionBlur uses the export quality and is slower. view looks at one 3D scene from another side, to check what is in front of what: from is a side or { yaw, pitch } in degrees (yaw 90 is the right side, pitch 90 looks straight down). It frames everything visible in the scene at these times, or only target (a layer id); with several scenes target is required. zoom 2 shows it twice as large. Layers outside the scene, fog, focus blur and motes are left out. The document and the preview in the app do not change.',
+    description: 'Render 1 to 6 moments with the same engine as preview and export, returned as images. maxEdge limits the longest side (default 640, at most 1024). Frames are transparent unless background is set. motionBlur uses the export quality and is slower. view looks at one 3D scene from another side, to check what is in front of what: from is a side or { yaw, pitch } in degrees (yaw 90 is the right side, pitch 90 looks straight down). It frames everything visible in the scene at these times, or only target (a layer id); with several scenes target is required. zoom 2 shows it twice as large. Layers outside the scene, fog, focus blur and motes are left out. quality high path traces lit 3D scenes like the high quality setting of cover and video export: real reflections, soft shadows and bounced light. It allows at most 2 times per call, needs a perspective camera and a light layer, and takes from seconds to minutes. After 20 seconds it answers {rendering: {stage, progress}} instead of images; call again with the same arguments until the images come. It never falls back to realtime: when it cannot be done, such as with a shader pack on, it fails with "unsupported" and the reason. Lower maxEdge is faster. The document and the preview in the app do not change.',
     input: z.strictObject({ times: z.array(t).min(1).max(6), maxEdge: z.int().min(64).max(1024).optional(), background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), motionBlur: z.boolean().optional(),
+      quality: z.enum(['realtime', 'high']).optional().describe('Default realtime'),
       view: z.strictObject({ from: z.union([z.enum(['front', 'back', 'left', 'right', 'top', 'bottom']), z.strictObject({ yaw: z.number().min(-360).max(360), pitch: z.number().min(-90).max(90) })]), target: layer.optional(), zoom: z.number().min(0.1).max(20).optional() }).optional(),
     }),
-    reply: Frames, readOnly: true, maxReply: 18 * 1024 * KIB,
+    reply: z.union([Frames, Rendering]), readOnly: true, maxReply: 18 * 1024 * KIB,
   },
+  cancel_render: { description: 'Stop the high quality render_frames call that is still rendering. Returns "unavailable" when there is none.', input: empty, reply: Ok },
   seek_preview: { description: 'Pause the preview in the app and move it to t seconds. Use render_frames to see the picture.', input: z.strictObject({ t }), reply: z.strictObject({ time: t }) },
   save_animation: { description: 'Save the animation. The user picks the file in the app the first time after granting access. unsaved is true when the user kept editing meanwhile. Returns "waiting" after 45 seconds if the save window is still open; call it again to keep waiting for the same save.', input: empty, reply: z.strictObject({ saved: z.boolean(), unsaved: z.boolean() }), destructive: true },
   start_export: { description: 'Ask the user in the app to export this animation with the export settings of the app.', input: empty, reply: Ok },
@@ -200,7 +206,7 @@ export const animationTools = Object.entries<Tool>(tools).map(([name, tool]) => 
 }));
 
 const Issues = z.array(z.strictObject({ path: z.string().max(300), message: z.string().max(500) })).max(20);
-const Failure = z.strictObject({ error: z.enum(['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge']), issues: Issues.optional(), revision: revision.optional() });
+const Failure = z.strictObject({ error: z.enum(['inactive', 'busy', 'waiting', 'unavailable', 'invalid', 'conflict', 'unsaved', 'failed', 'tooLarge', 'unsupported', 'timeout']), issues: Issues.optional(), revision: revision.optional() });
 type ErrorCode = z.infer<typeof Failure>['error'];
 
 /** 客户端看到错误码之外还要知道下一步怎么办 */
@@ -214,6 +220,8 @@ const HINTS: Record<ErrorCode, string> = {
   unsaved: 'The current animation has unsaved changes. Save it first, or ask the user.',
   failed: 'The app could not finish this. Check the state before retrying.',
   tooLarge: 'The result or document is too large. Use fewer or smaller frames, read fewer layers at once, or split the edit into several calls.',
+  unsupported: 'This cannot be rendered in high quality and nothing was rendered. See issues for the reason.',
+  timeout: 'The render took too long and was stopped. See issues for what to try.',
 };
 
 const failure = (error: ErrorCode, more: { issues?: z.infer<typeof Issues> | undefined; revision?: number | undefined } = {}) => ({
@@ -229,7 +237,9 @@ export async function callTool(name: ToolName, args: unknown, animation: (action
   if (failed.success) return failure(failed.data.error, { issues: failed.data.issues, revision: failed.data.revision });
   const reply = tool.reply.parse(raw);
   let content: object[];
-  if (name === 'render_frames') {
+  const waiting = Rendering.safeParse(reply);
+  if (waiting.success) content = [{ type: 'text', text: JSON.stringify({ ...waiting.data, hint: STILL_RENDERING }) }];
+  else if (name === 'render_frames') {
     const { frames, ...info } = Frames.parse(reply);
     content = [{ type: 'text', text: JSON.stringify({ ...info, times: frames.map((f) => f.t) }) }, ...frames.map((f) => ({ type: 'image', data: f.data, mimeType: f.mimeType }))];
   } else content = [{ type: 'text', text: JSON.stringify(reply) }];

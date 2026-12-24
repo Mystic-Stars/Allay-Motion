@@ -483,7 +483,8 @@ export interface ModelBonePose {
   position?: readonly [number, number, number];
   /** 度，绕骨骼自己的轴心 */
   rotation?: readonly [number, number, number];
-  scale?: number;
+  /** 一个数是等比；三个数是骨骼自己的左右、上下、前后 */
+  scale?: number | readonly [number, number, number];
 }
 
 /** 用户的模型：object 加进场景（1 格 = 16 个模型像素 = 1 单位，模型的原点在原点，y 朝上，正面朝 +z，和 entity() 一样） */
