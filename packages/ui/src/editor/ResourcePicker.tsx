@@ -1,12 +1,13 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from 'cn';
 import { ImageBroken, MagnifyingGlass } from '@phosphor-icons/react';
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { Button } from '../components/ui/button';
 import { Input, Skeleton } from '../components/ui/misc';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { ICON } from '../lib/icons';
 import { useEditor, type CatalogEntry } from './context';
+import { createFillQueue, postTask, type FillQueue } from './fill-queue';
 
 // BlockPicker / ItemPicker（6.5）：弹层网格，可搜索（ID、中文名、英文名），分组，最近使用，虚拟滚动；
 // 缩略图来自当前资源栈（引擎的缩略图服务）。没有素材层时显示占位和引导。
@@ -111,7 +112,8 @@ export function matchesEntry(entry: CatalogEntry, q: string): boolean {
 const COLS = 7;
 const CELL = 40;
 
-type Row = { kind: 'header'; label: string } | { kind: 'cells'; entries: CatalogEntry[] };
+/** key：内容不变的行（搜索词变了、位置挪了）键不变，格子留着不重画 */
+type Row = { kind: 'header'; key: string; label: string } | { kind: 'cells'; key: string; entries: CatalogEntry[] };
 
 /** 一格；滚动时已有的格子不重渲染 */
 const PickerCell = memo(function PickerCell({ kind, entry, name, source, selected, onPick }: { kind: Kind; entry: CatalogEntry; name: string; source: string | undefined; selected: boolean; onPick(id: string): void }) {
@@ -132,9 +134,20 @@ const PickerCell = memo(function PickerCell({ kind, entry, name, source, selecte
   );
 });
 
-function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null; onPick(id: string): void }) {
+/** 还没轮到填的行：一格一块的静态占位，只有一个元素（格子 40、间距 2、缩略图 32，和真的格子对齐） */
+const ROW_PLACEHOLDER = 'repeating-linear-gradient(to right, transparent 0 4px, var(--color-skeleton) 4px 36px, transparent 36px 42px)';
+
+/** 一行格子：先占位，轮到了再挂上真的格子（fill-queue.ts） */
+function PickerRow({ queue, count, children }: { queue: FillQueue; count: number; children(): ReactNode }) {
+  const [filled, setFilled] = useState(false);
+  useEffect(() => queue.add(() => setFilled(true)), [queue]);
+  if (!filled) return <div className="my-1 h-8" style={{ width: count * (CELL + 2), background: ROW_PLACEHOLDER }} aria-hidden="true" />;
+  return <div className="flex gap-0.5">{children()}</div>;
+}
+
+/** 列表里的行：分组、搜索、虚拟滚动 */
+function PickerRows({ kind, value, onPick, q, scrollRef }: { kind: Kind; value: string | null; onPick(id: string): void; q: string; scrollRef: RefObject<HTMLDivElement | null> }) {
   const editor = useEditor();
-  const [q, setQ] = useState('');
   const entries = kind === 'block' ? editor.blocks : editor.items;
   const groups = kind === 'block' ? editor.blockGroups : editor.itemGroups;
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
@@ -142,10 +155,10 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
   const sourceOf = useMemo(() => new Map(groups.filter((g) => g.source).map((g) => [g.key, g.label])), [groups]);
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
-    const push = (label: string, list: CatalogEntry[]) => {
+    const push = (group: string, label: string, list: CatalogEntry[]) => {
       if (list.length === 0) return;
-      out.push({ kind: 'header', label });
-      for (let i = 0; i < list.length; i += COLS) out.push({ kind: 'cells', entries: list.slice(i, i + COLS) });
+      out.push({ kind: 'header', key: `h:${group}`, label });
+      for (let i = 0; i < list.length; i += COLS) out.push({ kind: 'cells', key: `${group}:${list[i]!.id}`, entries: list.slice(i, i + COLS) });
     };
     if (!q) {
       const recent = editor
@@ -153,7 +166,7 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
         .map((id) => byId.get(id))
         .filter((e): e is CatalogEntry => !!e)
         .slice(0, COLS);
-      push(editor.t('picker.recent'), recent);
+      push('recent', editor.t('picker.recent'), recent);
     }
     // 一趟分桶，不按组各扫一遍
     const buckets = new Map<string, CatalogEntry[]>();
@@ -163,10 +176,9 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
       if (b) b.push(e);
       else buckets.set(e.group, [e]);
     }
-    for (const g of groups) push(g.label, buckets.get(g.key) ?? []);
+    for (const g of groups) push(g.key, g.label, buckets.get(g.key) ?? []);
     return out;
   }, [q, entries, groups, editor, kind, byId]);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -174,7 +186,7 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
     overscan: 6,
   });
   const anyMatch = rows.some((r) => r.kind === 'cells');
-  const [counter] = useState(createPendingCounter);
+  const [queue] = useState(() => createFillQueue());
   // 格子拿到的回调保持不变（memo 才有用），调用时取最新的 editor 和 onPick
   const pickRef = useRef((id: string) => {
     editor.addRecent(kind, id);
@@ -187,6 +199,43 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
     };
   });
   const [pick] = useState(() => (id: string) => pickRef.current(id));
+  return (
+    <>
+      {!anyMatch && <p className="py-6 text-center text-xs text-fg-muted">{editor.t('picker.empty', { q })}</p>}
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((vi) => {
+          const row = rows[vi.index]!;
+          return (
+            <div key={row.key} className="absolute inset-x-0" style={{ transform: `translateY(${vi.start}px)`, height: vi.size }}>
+              {row.kind === 'header' ? (
+                <div className="flex h-6 items-end px-0.5 pb-1 text-xs text-fg-subtle">{row.label}</div>
+              ) : (
+                <PickerRow queue={queue} count={row.entries.length}>
+                  {() => row.entries.map((e) => <PickerCell key={e.id} kind={kind} entry={e} name={entryName(e, e.id, editor.locale)} source={sourceOf.get(e.group)} selected={value === e.id} onPick={pick} />)}
+                </PickerRow>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null; onPick(id: string): void }) {
+  const editor = useEditor();
+  const [q, setQ] = useState('');
+  // 点开的那个任务只挂弹层、搜索框和定高的空列表（弹层定位要反复读布局，本身就不便宜）；行在之后的任务里挂
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    postTask(() => alive && setReady(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [counter] = useState(createPendingCounter);
   return (
     <div className="flex flex-col gap-2">
       <div className="relative">
@@ -206,27 +255,9 @@ function PickerGrid({ kind, value, onPick }: { kind: Kind; value: string | null;
       <PendingThumbs.Provider value={counter.report}>
       <div className="relative">
       <div ref={scrollRef} className="h-[300px] overflow-y-auto" role="listbox" aria-label={editor.t(kind === 'block' ? 'picker.blocks' : 'picker.items')}>
-        {!anyMatch && <p className="py-6 text-center text-xs text-fg-muted">{editor.t('picker.empty', { q })}</p>}
-        <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-          {virtualizer.getVirtualItems().map((vi) => {
-            const row = rows[vi.index]!;
-            return (
-              <div key={vi.key} className="absolute inset-x-0" style={{ transform: `translateY(${vi.start}px)`, height: vi.size }}>
-                {row.kind === 'header' ? (
-                  <div className="flex h-6 items-end px-0.5 pb-1 text-xs text-fg-subtle">{row.label}</div>
-                ) : (
-                  <div className="flex gap-0.5">
-                    {row.entries.map((e) => (
-                      <PickerCell key={e.id} kind={kind} entry={e} name={entryName(e, e.id, editor.locale)} source={sourceOf.get(e.group)} selected={value === e.id} onPick={pick} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        {ready && <PickerRows kind={kind} value={value} onPick={onPick} q={q} scrollRef={scrollRef} />}
       </div>
-      <PickerLoaderSlot counter={counter} />
+      {ready && <PickerLoaderSlot counter={counter} />}
       </div>
       </PendingThumbs.Provider>
     </div>
