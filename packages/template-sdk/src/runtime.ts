@@ -306,6 +306,8 @@ export interface PlayerOptions {
   items?: HeldItems;
   /** 给四肢加上肘和膝盖（pose.bends）。默认 false，几何和游戏一样 */
   bend?: boolean;
+  /** 换掉盔甲、鞘翅、手里和头上物品的几张贴图（皮肤用 skin）；物品自己写了 textures 时以它的为准 */
+  textures?: TextureSwaps;
 }
 
 /**
@@ -357,6 +359,8 @@ export interface EntityOptions {
    * pattern 是图案名（'stripe_bottom'、'creeper'…，贴图在 entity/banner/ 或 entity/shield/ 下），color 是 16 种染料的名字（'red'、'light_blue'…）
    */
   patterns?: readonly { pattern: string; color: string }[];
+  /** 换掉本体、各层、盔甲、手里和头上物品的几张贴图；物品自己写了 textures 时以它的为准 */
+  textures?: TextureSwaps;
   /** 玩家头（minecraft:player_head）的皮肤，取值和 player() 的一样；不写是默认的粗手臂皮肤。别的实体不认这一项 */
   skin?: PlayerSkin;
   /**
@@ -464,6 +468,8 @@ export interface StructureOptions {
    * 只加在会发光的方块上，按等级 ÷ 15 折算；不开时加在整个结构上
    */
   luminance?: boolean;
+  /** 换掉其中几张贴图：用到它们的方块都跟着变 */
+  textures?: TextureSwaps;
 }
 
 /** 结构（导入的 .litematic、.schem、.nbt 或原版结构；docs/structures.md 6.2） */

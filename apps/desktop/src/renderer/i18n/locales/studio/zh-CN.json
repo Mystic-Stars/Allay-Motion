@@ -220,7 +220,8 @@
       "addBone": "给骨骼做动作",
       "setModel": "换模型",
       "editTextures": "编辑纹理",
-      "editHeldTextures": "编辑手里东西的纹理",
+      "editHeldTextures": "编辑盔甲和手里东西的纹理",
+      "editBlockTextures": "编辑这种方块的纹理",
       "setTextures": "换纹理",
       "canvas": "画布设置",
       "new": "新建动画",
@@ -726,7 +727,7 @@
     "texturePaint": {
       "region": "在对象上画纹理：按住画，在空的地方拖动转动它",
       "title": "画纹理",
-      "hint": "在画面里的对象上按住就能画，在旁边空的地方拖动可以转着看。下面的平面图也能画。",
+      "hint": "在画面里的对象上按住就能画，在旁边空的地方拖动可以转着看。下面的平面图也能画。用到同一张纹理的地方会一起变。",
       "map": "纹理平面图",
       "textures": "用到的纹理",
       "row": "纹理",
