@@ -86,8 +86,8 @@ test('T-STR-E2E-2 从存档导入：俯视图上框、坐标跟着变、看方�
 
     // 出生点在正中：从左上往右下拖，框住整片石头
     const map = page.getByTestId('world-map');
+    await expect.poll(async () => Number(await map.getAttribute('data-tiles'))).toBeGreaterThan(0);
     await expect(map).toHaveAttribute('data-loading', 'false');
-    expect(Number(await map.getAttribute('data-tiles'))).toBeGreaterThan(0);
     const rect = (await map.boundingBox())!;
     const at = (x: number, z: number) => [rect.x + rect.width / 2 + (x + 0.5 - 12), rect.y + rect.height / 2 + (z + 0.5 - 5)] as const;
     await page.mouse.move(...at(0, 0));
