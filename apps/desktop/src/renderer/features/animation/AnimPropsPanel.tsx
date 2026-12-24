@@ -429,9 +429,15 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
           <Row label={t('anim.props.color')} bind={bind('color', t('anim.props.color'))}>
             <ColorField value={r.color} onChange={(v) => field('color', v)} label={t('anim.props.color')} palette="chat" />
           </Row>
-          <Row label={t('anim.props.shadow')}>
-            <BooleanField value={r.shadow} onChange={(v) => set({ shadow: v })} label={t('anim.props.shadow')} />
-          </Row>
+          {inScene ? (
+            <Row label={t('anim.props.textDepth')}>
+              <ScrubNumberField value={r.depth ?? 1} min={0} max={64} step={0.25} label={t('anim.props.textDepth')} testId="anim-text-depth" onChange={(v) => set({ depth: v })} />
+            </Row>
+          ) : (
+            <Row label={t('anim.props.shadow')}>
+              <BooleanField value={r.shadow} onChange={(v) => set({ shadow: v })} label={t('anim.props.shadow')} />
+            </Row>
+          )}
           <Row label={t('anim.props.outline')}>
             <div className="flex h-7 items-center gap-2">
               <Switch checked={!!r.outline} onCheckedChange={(on) => set(on ? { outline: '#000000', outlineWidth: 1 } : { outline: undefined, outlineWidth: undefined })} aria-label={t('anim.props.outline')} data-testid="anim-text-outline" />

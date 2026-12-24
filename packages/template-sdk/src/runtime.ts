@@ -621,6 +621,12 @@ export interface TextOptions {
    * 笔画宽度会像游戏里一样 2、3 个像素不均匀。默认 false（边缘按覆盖面积抗锯齿）
    */
   crisp?: boolean;
+  /**
+   * 立体字的厚度（字体像素，0–64；换算成设计单位再乘 size），以文字所在的平面为中心前后各一半。0 是没有厚度的一片，正反面都看得见。
+   * 写了就是立体字：放进带灯光的合成（compositions.create({ lighting: true })）时受光、投影子，不透明度和自发光用 setSurface 设。
+   * 描边跟着变厚；shadow 不画（影子由灯投），crisp 不起作用；有乱码字的分段会抛 TypeError。不写时是平面文字
+   */
+  depth?: number;
 }
 
 export interface TextRasterOptions extends TextOptions {
