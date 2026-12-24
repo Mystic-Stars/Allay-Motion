@@ -798,4 +798,4 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-108 | 水面里有碎块、烟和光束的倒影 | `tests/engine/anim-shatter.spec.ts` |
 | T-ANIM-108 | 打开、落地、撤销，和复制器互斥 | `tests/e2e/anim-shatter.spec.ts` |
 
-用本机的原版素材看过方块、物品、文字和一座村庄小屋（截图不进仓库）。没有验证的：几万个方块的结构碎开时的帧率、光影包里的样子。光路追踪里看过方块、物品、染色玻璃的碎块：位置和实时的一致，影子、半透明都有。
+用本机的原版素材看过方块、物品、文字和一座村庄小屋（截图不进仓库）。没有验证的：几万个方块的结构碎开时的帧率。光影包（Sildur's Vibrant、Super Duper Vanilla）里，碎块和碎开以前一样由包来画、受它的光照；会发光的方块碎开后，照亮别处的光从整团碎块的中间发出来，不是一块一盏。光路追踪里看过方块、物品、染色玻璃的碎块：位置和实时的一致，影子、半透明都有。

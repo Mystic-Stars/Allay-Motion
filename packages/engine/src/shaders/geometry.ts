@@ -23,6 +23,8 @@ export function mappedId(map: Map<string, number>, name = '') {
 
 const toSrgb = (c: number) => c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 const blockLight = (id = '') => blockLuminance(id.includes(':') ? id : `minecraft:${id}`);
+/** 顶点改过几次。大于 0 的是每帧重写的网格（碎块、弯肘），由位置算出来的东西要跟着重算 */
+const movedOf = (g: THREE.BufferGeometry) => { const p = g.getAttribute('position'); return p instanceof THREE.BufferAttribute ? p.version : 0; };
 const EMITS = new Set(['terrain', 'block', 'water']);
 interface Emitter { cell: number; at: THREE.Vector3; level: number }
 
@@ -41,7 +43,8 @@ export class Geometry {
   private room = { vertices: Infinity, instances: Infinity };
   /** 最近绑定的缓冲有多少字节 */
   private filled = 0;
-  private derived = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+  private derived = new WeakMap<THREE.BufferGeometry, { of: number; g: THREE.BufferGeometry }>();
+  private readonly boxes = new WeakMap<THREE.BufferGeometry, { of: number; middle: [number, number, number] }>();
   constructor(private readonly device: Device, private readonly ids: Pack['config']['ids']) { }
   /**
    * 忘掉旧场景的缓冲和派生几何。GL 对象由调用方随 scene 组一起释放。
@@ -108,7 +111,8 @@ export class Geometry {
           }
           continue;
         }
-        const p = at.clone();
+        // 碎块散开以后，光从整团的中间发出来
+        const p = movedOf(mesh.geometry as THREE.BufferGeometry) > 0 ? new THREE.Vector3(...this.middle(mesh.geometry as THREE.BufferGeometry)) : at.clone();
         let visible = 1;
         if (data) {
           const j = cell * 8;
@@ -169,24 +173,45 @@ export class Geometry {
   }
   /** 补上缺少的法线和切线 */
   private tangents(g: THREE.BufferGeometry) {
-    let derived = this.derived.get(g);
+    const known = this.derived.get(g);
+    const of = movedOf(g);
     // 顶点数变了要重算，长度对不上会读出界
-    if (derived && derived.getAttribute('position').count === g.getAttribute('position').count) return derived;
+    if (known?.of === of && known.g.getAttribute('position').count === g.getAttribute('position').count) return known.g;
     const uv = g.getAttribute('uv');
-    derived = new THREE.BufferGeometry();
-    derived.setIndex(g.index);
+    const derived = new THREE.BufferGeometry();
+    // 切线要有索引才能算；碎块没有，补一份逐个顶点的
+    derived.setIndex(g.index ?? (of > 0 ? Array.from({ length: g.getAttribute('position').count }, (_, i) => i) : null));
     derived.setAttribute('position', g.getAttribute('position'));
     if (uv) derived.setAttribute('uv', uv);
     if (g.hasAttribute('normal')) derived.setAttribute('normal', g.getAttribute('normal'));
     else derived.computeVertexNormals();
-    if (g.index && uv) derived.computeTangents();
-    this.derived.set(g, derived);
+    if (derived.index && uv) {
+      derived.computeTangents();
+      // 贴图坐标没有面积的面（物品薄片的侧边）算出来是零，包里归一化会变成 NaN：随便给一个和法线垂直的
+      const tangent = derived.getAttribute('tangent');
+      const n = new THREE.Vector3(), t = new THREE.Vector3();
+      for (let i = 0; i < tangent.count; i++) {
+        if (t.fromBufferAttribute(tangent, i).lengthSq() > 0.25) continue;
+        n.fromBufferAttribute(derived.getAttribute('normal'), i);
+        t.set(Math.abs(n.x) < 0.7 ? 1 : 0, Math.abs(n.x) < 0.7 ? 0 : 1, 0).cross(n).normalize();
+        tangent.setXYZW(i, t.x, t.y, t.z, 1);
+      }
+    }
+    this.derived.set(g, { of, g: derived });
     return derived;
   }
   /** 单个方块的中心。模型可以比整格小（按钮、半砖），这时取包围盒中心所在的那一格 */
   middle(g: THREE.BufferGeometry): [number, number, number] {
-    if (!g.boundingBox) g.computeBoundingBox();
-    return g.boundingBox!.getCenter(new THREE.Vector3()).toArray();
+    const of = movedOf(g);
+    if (of === 0) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      return g.boundingBox!.getCenter(new THREE.Vector3()).toArray();
+    }
+    const known = this.boxes.get(g);
+    if (known?.of === of) return known.middle;
+    const middle = new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute).getCenter(new THREE.Vector3()).toArray();
+    this.boxes.set(g, { of, middle });
+    return middle;
   }
   /**
    * 体素光照按“世界坐标取整”把方块放进格子，要求方块中心落在 .5 上。模板里的方块可以摆在任意位置，
@@ -208,7 +233,8 @@ export class Geometry {
       else votes.set(key, { n: 1, delta });
     };
     for (const { mesh, info } of draws) {
-      if (!EMITS.has(info.layer)) continue;
+      // 碎块到处飞，跟着它对齐世界会每帧晃
+      if (!EMITS.has(info.layer) || movedOf(mesh.geometry as THREE.BufferGeometry) > 0) continue;
       const middle = this.middle(mesh.geometry as THREE.BufferGeometry);
       if (mesh instanceof THREE.InstancedMesh) {
         for (let i = 0; i < Math.min(mesh.count, 256); i++) { mesh.getMatrixAt(i, m); p.fromArray(middle).applyMatrix4(m).applyMatrix4(mesh.matrixWorld); vote(); }
@@ -276,7 +302,7 @@ export class Geometry {
         if (!g.hasAttribute('normal') || name === 'at_tangent') {
           const attr = this.tangents(g).getAttribute(name === 'normal' ? 'normal' : 'tangent');
           if (!attr) { gl.vertexAttrib4f(loc, 1, 0, 0, 1); continue; }
-          this.upload(id + name, gl.ARRAY_BUFFER, attr.array as Float32Array, 0);
+          this.upload(id + name, gl.ARRAY_BUFFER, attr.array as Float32Array, movedOf(g));
           this.stream(loc, attr.itemSize);
           continue;
         }
@@ -285,7 +311,7 @@ export class Geometry {
         const size = name === 'position' ? 3 : name === 'mc_midTexCoord' || name === 'amLight' ? 2 : 4;
         const key = id + name + (name === 'amColor' ? `${material.id}${unshade ? '/flat' : ''}` : name === 'amLight' || name === 'mc_Entity' ? `/${info.layer}/${this.paletteOf(draw)}` : '');
         const stamp = name === 'amColor' || name === 'position'
-          ? transform ? `epoch ${this.epoch}` : `${color instanceof THREE.BufferAttribute ? color.version : 0} ${tint.join()} ${material.opacity}` : '';
+          ? transform ? `epoch ${this.epoch}` : `${color instanceof THREE.BufferAttribute ? color.version : 0} ${tint.join()} ${material.opacity}` : name === 'at_midBlock' ? `moved ${movedOf(g)}` : '';
         const cached = this.buffers.get(key);
         if (cached && cached.stamp === stamp && cached.length === pos.count * size * 4) {
           gl.bindBuffer(gl.ARRAY_BUFFER, cached.buffer);
@@ -320,8 +346,10 @@ export class Geometry {
                 data[k + a] = (pos.getComponent(i, a) - c) * transform[j + 3]! + c + transform[j + a]!;
               }
             } else if (uv) {
-              const first = i - i % 4;
-              const n = Math.min(4, pos.count - first);
+              // 有索引的四个顶点一个面，没有的三个一个三角形
+              const face = g.index ? 4 : 3;
+              const first = i - i % face;
+              const n = Math.min(face, pos.count - first);
               let u = 0, v = 0;
               for (let a = 0; a < n; a++) { u += uv.getX(first + a); v += uv.getY(first + a); }
               data[k] = u / n; data[k + 1] = v / n;

@@ -95,3 +95,27 @@ test('T-ANIM-108 反光面里有碎块和特效的倒影', async () => {
   expect(await reflected({ id: 'smoke', type: 'fx', kind: 'smoke', speed: 0, gravity: 0, radius: 60, size: 120, prewarm: true, props: {} }), '烟').toBeGreaterThan(20);
   expect(await reflected({ id: 'beam', type: 'fx', kind: 'beam', size: 80, reach: 200, props: { x: -100, rotZ: -90 } }), '光束').toBeGreaterThan(10);
 });
+
+test('T-ANIM-108 开光影包时碎块和碎开以前一样由包来画，法线、切线跟着每一块转', async () => {
+  test.skip(!rt.stable, rt.summary);
+  // 只有几何程序的小光影：方块写绿，物品写蓝；切线和法线不垂直的地方写红
+  const vertex = '#version 120\nattribute vec4 at_tangent;\nvarying float skew;\nvoid main(){skew=abs(dot(normalize(at_tangent.xyz),normalize(gl_Normal)));gl_Position=ftransform();}';
+  const fragment = (color: string) => `#version 120\nvarying float skew;\nvoid main(){gl_FragData[0]=skew<0.05?vec4(${color},1.):vec4(1.,0.,0.,1.);}`;
+  const shader = {
+    settings: { enabled: true, packId: 'e'.repeat(64), name: 'Shards', options: {} },
+    data: { mcVersion: 12101, textures: {}, files: { 'gbuffers_terrain.vsh': vertex, 'gbuffers_terrain.fsh': fragment('0.,1.,0.'), 'gbuffers_hand.vsh': vertex, 'gbuffers_hand.fsh': fragment('0.,0.,1.') } },
+  };
+  const points = Array.from({ length: 64 * 36 }, (_, i): [number, number] => [(i % 64) * 10 + 5, Math.floor(i / 64) * 10 + 5]);
+  const layers = { cube: { type: 'block', block: 'test:brick' }, gem: { type: 'item', item: 'minecraft:diamond' } };
+  for (const [id, color] of [['cube', '0,255,0,255'], ['gem', '0,0,255,255']] as const) {
+    const code = await call('animCode', [scene, ...lights, { id, name: id, ...layers[id], size: 400, ...inScene, shatter: { at: 0.2, gravity: 0, lift: 0 }, props: { rotY: 30 } }], extra);
+    // 第 3 帧还没碎，第 12 帧已经散开
+    const r = await call('compFrames', code, '', OUT, N1, [3, 12], points, [], false, undefined, shader);
+    expect(r.phase, r.message).toBe('ok');
+    for (const f of r.frames) {
+      const solid = f.pixels.filter((p) => p[3] === 255).map(String);
+      expect(solid.length, `${id} 第 ${f.index} 帧`).toBeGreaterThan(20);
+      expect(solid.filter((p) => p !== color), `${id} 第 ${f.index} 帧`).toEqual([]);
+    }
+  }
+});

@@ -1649,6 +1649,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     broken.matrixAutoUpdate = false;
     broken.visible = false;
     if (cut) for (const part of cut.parts) broken.add(part.mesh);
+    // 碎块是新建的网格，要和碎开以前一样交给光影包；文字本来就不归它画
+    if (def.type === 'block') ctx.setShaderLayer(broken, 'terrain', def.block + stateSuffix(def.state));
+    else if (def.type === 'item') ctx.setShaderLayer(broken, 'hand', def.item);
     destination.add(broken);
     // 场景外的薄片只在画面里转，不然会侧过来只剩一条线
     const flat = !stage && !!cut && cut.thin;
