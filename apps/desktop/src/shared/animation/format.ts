@@ -1,6 +1,6 @@
 // 动画文档的格式说明：全部从 schema.ts 生成，新的图层类型、字段、属性自动出现在这里（docs/code-editing-and-mcp-plan.md 第 10 节）。
 import { z } from 'zod';
-import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_LAYERS, PROP_DEFAULTS } from './schema';
+import { AnimationDocShape, ANIMATION_FORMAT_VERSION, LayerSchema, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, MAX_KEYS, MAX_LAYERS, MAX_LIVE_COMPOSITIONS, PROP_DEFAULTS } from './schema';
 
 type Json = z.core.util.JSONType;
 const convert = (schema: z.ZodType) => z.toJSONSchema(schema, { target: 'draft-7', io: 'input', reused: 'ref', unrepresentable: 'any' }) as Record<string, Json>;
@@ -24,7 +24,7 @@ const NOTES = [
   'A structure stands on its origin (centre of the bottom face); size is stage units per block. Block layers take state such as {"facing":"north","lit":"true"}; values are always strings.',
   'A model layer shows a .bbmodel the user imported; size is stage units per 16 model pixels, and its origin is the origin of the model. Build small props from coloured boxes with create_model and change them with update_model. animation is one of the clip names in that file and starts at the layer in point, sped up by speed. loop "file" follows the file. model itself is set by those tools or by the user, so keep it as it is; duplicate the layer to use a model again.',
   'A bone layer poses one bone of the model layer that is its parent. bone is the name of the bone in the model. x, y, z (model pixels, right, up, toward the front of the model), rotX, rotY, rotZ and scale are keyframed like any other layer and are added to the rest pose, or to the clip the model is playing. Child bones follow. It draws nothing itself and has no other props. For your own models, list bones in create_model; for a model the user imported, ask for the bone names.',
-  'At most 8 layers may need a full-stage buffer: composite groups, adjust layers, players, creatures, structures and models outside a 3D scene, mattes and overlay, softLight or difference blending.',
+  'At most 8 layers may need a full-stage buffer at the same moment (judged by from, to and hidden, not opacity), any number over the whole film. These need one each: composite groups, adjust layers, players, creatures, structures and models outside a 3D scene, mattes and overlay, softLight or difference blending.',
   'Values like local:image-1 stand for something the user picked on this computer. Keep them as they are; new ones can only be added by the user in the app.',
   'The document is data only. There is no field for code, file paths or URLs.',
 ];
@@ -41,7 +41,7 @@ export function animationFormat(layer?: string): Json | null {
     notes: NOTES,
     layerTypes: FORMAT_LAYER_TYPES,
     layerTypesHint: 'Call this tool again with {"layer": type} for the fields of one layer type.',
-    limits: { layers: MAX_LAYERS, keysPerTrack: MAX_KEYS, durationSeconds: MAX_ANIMATION_DURATION },
+    limits: { layers: MAX_LAYERS, fullStageCompositionsAtOnce: MAX_LIVE_COMPOSITIONS, documentChars: MAX_ANIMATION_CHARS, keysPerTrack: MAX_KEYS, durationSeconds: MAX_ANIMATION_DURATION },
     propDefaults: { ...PROP_DEFAULTS },
     document: convert(z.strictObject({ ...AnimationDocShape.shape, layers: layerOutline })),
   };

@@ -1,6 +1,7 @@
 // 模板与预设在主进程和渲染进程之间传的数据（docs/04-templates.md 4.7、4.8；01-product-architecture.md 1.8）。
 import { TemplateIdSchema, type ParamValues, type ResolvedTemplate, type TemplateDiagnostic, type TemplateManifest } from '@allay/template-sdk';
 import { z } from 'zod';
+import { MAX_ANIMATION_CHARS } from './animation/schema';
 
 /** 模板包大小上限（4.8 第 1 步） */
 export const MAX_PACKAGE_BYTES = 50 * 1024 * 1024;
@@ -198,7 +199,7 @@ export type WriteSourceResult =
 
 /** templates.createFromAnimation 的入参：动画文档的原文（主进程自己解析、校验、生成代码） */
 export const CreateFromAnimationSchema = z.strictObject({
-  text: z.string().min(1).max(512 * 1024),
+  text: z.string().min(1).max(MAX_ANIMATION_CHARS),
 });
 
 export type CreateFromAnimationResult = { ok: true; entry: TemplateEntry } | { ok: false; error: 'invalid' | 'io'; detail?: string };
@@ -213,6 +214,6 @@ export type ReadAnimationResult = { ok: true; text: string; inSync: boolean } | 
 export const UpdateFromAnimationSchema = z.strictObject({
   id: TemplateIdArgSchema,
   version: TemplateVersionArgSchema,
-  text: z.string().min(1).max(512 * 1024),
+  text: z.string().min(1).max(MAX_ANIMATION_CHARS),
 });
 export type UpdateFromAnimationRequest = z.infer<typeof UpdateFromAnimationSchema>;
