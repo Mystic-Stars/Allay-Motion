@@ -145,6 +145,45 @@ test('T-ENG-PT-13 描边：高质量渲染和实时画在同样的地方', async
   }
 });
 
+test('T-ENG-PT-17 没有追踪的东西（特效、文字）在反光地面和水面里也有倒影，和实时的一样亮', async () => {
+  test.setTimeout(120_000);
+  const points = Array.from({ length: 80 * 45 }, (_, i): [number, number] => [(i % 80) * 4 + 2, Math.floor(i / 80) * 4 + 2]);
+  for (const name of ['gloss', 'water']) {
+    const [[plain], [sign]] = [await call('tracedFrames', CODE, name, OUT, [0], 16, points), await call('tracedFrames', CODE, `${name} sign`, OUT, [0], 16, points)];
+    expect(sign!.reason, sign!.message).toBeNull();
+    const direct = (p: number[]) => p[0]! < 5 && p[2]! < 5;
+    // 绿比红多出多少：直接看到的那片不算
+    const gain = (kind: 'traced' | 'realtime', i: number) => sign![kind][i]![1]! - sign![kind][i]![0]! - (plain![kind][i]![1]! - plain![kind][i]![0]!);
+    const seen = points.flatMap((_, i) => (!direct(sign!.realtime[i]!) && gain('realtime', i) > 12 ? [i] : []));
+    const mean = (kind: 'traced' | 'realtime') => seen.reduce((n, i) => n + gain(kind, i), 0) / seen.length;
+    console.log(`[path-trace] mirror ${name} ${seen.length} ${mean('realtime').toFixed(1)} ${mean('traced').toFixed(1)}`);
+    expect(seen.length, name).toBeGreaterThan(15);
+    expect(mean('traced') / mean('realtime'), name).toBeGreaterThan(0.75);
+    expect(mean('traced') / mean('realtime'), name).toBeLessThan(1.3);
+    // 别处一点不变
+    const far = points.flatMap((p, i) => (p[0] < 100 ? [i] : []));
+    expect(far.map((i) => sign!.traced[i]), name).toEqual(far.map((i) => plain!.traced[i]));
+  }
+});
+
+test('T-ENG-PT-17 暗的东西挡住天空的倒影时不偏色；水面以下看得到的那一截还是它自己的颜色', async () => {
+  test.setTimeout(120_000);
+  const points = Array.from({ length: 80 * 45 }, (_, i): [number, number] => [(i % 80) * 4 + 2, Math.floor(i / 80) * 4 + 2]);
+  const shot = async (name: string) => (await call('tracedFrames', CODE, name, OUT, [0], 16, points))[0]!;
+  const own = (p: number[]) => p[0] === 0x60 && p[1] === 0 && p[2] === 0x60 && p[3] === 255;
+  const where = (list: number[][]) => list.flatMap((p, i) => (own(p) ? [i] : []));
+  const [plain, dip] = [await shot('gloss dusk'), await shot('gloss dusk dip')];
+  expect(dip.reason, dip.message).toBeNull();
+  const seen = points.flatMap((_, i) => (!own(dip.realtime[i]!) && Math.min(...[0, 1, 2].map((k) => dip.realtime[i]![k]! - plain.realtime[i]![k]!)) < -15 ? [i] : []));
+  const off = [0, 1, 2].map((k) => seen.map((i) => Math.abs(dip.traced[i]![k]! - dip.realtime[i]![k]!)).sort((a, b) => a - b)[Math.floor(seen.length * 0.9)]!);
+  const direct = [where((await shot('dusk dip')).traced), where((await shot('water dusk dip')).traced)];
+  console.log(`[path-trace] dip ${seen.length} ${JSON.stringify(off)} ${direct.map((d) => d.length).join()}`);
+  expect(seen.length).toBeGreaterThan(15);
+  expect(Math.max(...off)).toBeLessThan(30);
+  expect(direct[0]!.length).toBeGreaterThan(30);
+  expect(direct[1]).toEqual(direct[0]);
+});
+
 test('T-ENG-PT-3 不透明时空的地方是底色', async () => {
   test.setTimeout(120_000);
   const [f] = await call('tracedFrames', CODE, 'box', OUT, [0], 8, [EMPTY], { key: '#204060' });

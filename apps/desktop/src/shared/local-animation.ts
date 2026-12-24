@@ -3,6 +3,7 @@ import { ExportStartSchema } from './export';
 import { PlaceOptionsShape } from './animation/clips';
 import { LIMB_NAMES } from './animation/roles';
 import { ModelSpecSchema } from './animation/model-spec';
+import { CreateSkinArgs, SkinWritten, UpdateSkinArgs } from './animation/skin-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
 
@@ -61,6 +62,8 @@ export const AnimationAction = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('set_canvas'), args: Canvas.extend({ revision }) }),
   z.strictObject({ name: z.literal('create_model'), args: ModelSpecSchema.extend({ revision, name: z.string().trim().min(1).max(60), layer: fields.optional(), insert: z.boolean().optional() }) }),
   z.strictObject({ name: z.literal('update_model'), args: ModelSpecSchema.extend({ revision, id }) }),
+  z.strictObject({ name: z.literal('create_skin'), args: CreateSkinArgs }),
+  z.strictObject({ name: z.literal('update_skin'), args: UpdateSkinArgs }),
   z.strictObject({ name: z.literal('create_structure'), args: CreateStructureArgs }),
   z.strictObject({ name: z.literal('update_structure'), args: UpdateStructureArgs }),
   z.strictObject({ name: z.literal('get_structure'), args: GetStructureArgs }),
@@ -132,6 +135,7 @@ export const AnimationResult = z.union([
   z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional(), model: z.string().max(60).optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
   z.strictObject({ format: z.json() }),
+  SkinWritten,
   StructureWritten,
   StructureItems,
   StructureContent,

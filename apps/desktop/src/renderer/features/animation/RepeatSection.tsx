@@ -26,7 +26,7 @@ type Side = 'cols' | 'rows' | 'layers';
 export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
-  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'structure' || layer.type === 'model' || layer.type === 'bone' || layer.type === 'light' || layer.type === 'fx') return null;
+  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'bone' || layer.type === 'light' || layer.type === 'fx') return null;
   const r = layer.repeat;
   const set = (patch: Partial<Repeat> | null) => trigger('animSetRepeat', { layer: layer.id, repeat: patch === null ? null : { ...(r ?? DEFAULT), ...patch } });
   const copies = r ? copyCount(r) : 1;
