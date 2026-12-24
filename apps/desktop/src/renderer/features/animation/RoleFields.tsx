@@ -6,6 +6,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ACTIONS, ARMOR, AXES, BEND_OF, CREATURES, GRIP_PARTS, isHumanoid, isResting, JOINTS, ROLES, WOOL_COLORS, type ROLE_PROPS } from '../../../shared/animation/roles';
 import { trigger } from '../../app/registry';
+import { LimbFields } from './LimbFields';
 import { TextureRow } from './TextureRow';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { Group, jointName, patchLayer, Row } from './InspectorFields';
@@ -86,6 +87,7 @@ export function PoseFields({ layer, inScene, track }: { layer: Role; inScene: bo
       </Row>
       {AXES.map((axis) => track(`${joint}${axis}`))}
       {bend && track(bend)}
+      {bend && <LimbFields layer={layer} joint={joint} lead={<KeySpacer />} track={track} />}
     </Group>
   );
 }

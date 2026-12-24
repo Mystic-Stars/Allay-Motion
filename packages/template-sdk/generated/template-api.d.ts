@@ -294,6 +294,26 @@ export interface PlayerPose {
   bends?: LimbBends;
   /** 手里的东西在原来的放法上再挪、再转、再放大 */
   grip?: HeldGrip;
+  /** 手和脚要够到的地方：在别的姿势都摆好以后，肘和膝自己弯过去；创建时要写 bend: true，否则不起作用 */
+  reach?: LimbGoals;
+}
+
+/** 手（手臂末端的中心）或脚（脚底的中心）要够到的一点 */
+export interface LimbGoal {
+  /** 在 handle.object 所在的坐标系里；object 没动过时单位是格，和 object 的坐标一样 */
+  point: readonly [number, number, number];
+  /** 0 是原来的姿势，1 是够到目标（默认 1），中间混合 */
+  weight?: number;
+  /** 肘或膝绕“肩到手、胯到脚”的连线转多少度 */
+  pole?: number;
+}
+export interface LimbGoals {
+  rightHand?: LimbGoal;
+  leftHand?: LimbGoal;
+  rightFoot?: LimbGoal;
+  leftFoot?: LimbGoal;
+  /** 脚伸直了还够不到时，身体往下沉到够得着（最多半格） */
+  settle?: boolean;
 }
 
 /** 弯肘、弯膝（度，0–150）：前臂往前弯，小腿往后弯。游戏的模型没有关节，这是把手臂和腿从中间切开做的 */
@@ -424,6 +444,8 @@ export interface EntityPose {
   bends?: LimbBends;
   /** 手里的东西的微调，同 PlayerPose.grip（叼在嘴里、抱在爪子里的不认） */
   grip?: HeldGrip;
+  /** 手和脚要够到的地方，同 PlayerPose.reach */
+  reach?: LimbGoals;
 }
 
 /** 实体模型：object 加进场景（1 格 = 1 单位，底面中心在原点，y 朝上，正面朝 +z，和 player() 一样） */
@@ -446,6 +468,13 @@ export interface ModelPlayback {
   loop?: 'once' | 'loop' | 'hold';
   /** 按骨骼名加在动作（没有动作时是静止姿势）上的姿势；重名的骨骼一起动 */
   bones?: Readonly<Record<string, ModelBonePose>>;
+  /** 骨骼名 → 它的末端要够到的地方：这块骨骼和上一层的骨骼一起转过去，在动作和 bones 都算好以后。骨骼没有上一层骨骼时不起作用 */
+  reach?: Readonly<Record<string, ModelBoneGoal>>;
+}
+
+export interface ModelBoneGoal extends LimbGoal {
+  /** 末端在哪里：从骨骼的轴心算起，模型像素，方向同 ModelBonePose。不写时是这块骨骼的形状离轴心最远那一面的中心 */
+  tip?: readonly [number, number, number];
 }
 
 /** 一块骨骼的增量，方向和 handle.object 一致：+x 右、+y 上、+z 是模型的正面 */
