@@ -86,10 +86,9 @@ test('T-UX-12 启动先显示；两条路都是两次点击；打开它不动工
   await expect(page.getByTestId('project-kind')).toHaveAttribute('data-kind', 'animation');
 
   // 动画里模板库还在：一次点击回去；点模板先问，取消不动动画
-  await expect(page.getByTestId('left-tab-anim-layers')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('panel-outliner')).toBeVisible();
   await page.keyboard.press('Control+KeyF');
   await expect(page.locator('#gallery-search')).toBeFocused();
-  await page.getByTestId('left-tab-anim-layers').click();
   await page.getByTestId('left-tab-templates').click();
   const card = page.getByTestId('template-allay.builtin.block-wipe');
   await card.scrollIntoViewIfNeeded();

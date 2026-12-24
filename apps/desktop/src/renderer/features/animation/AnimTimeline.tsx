@@ -1,5 +1,5 @@
 // 动画的时间轴（docs/animation-editor.md 6.4–6.6）：动画工作区里替代模板的阶段时间轴（不碰 TimelineTrack）。
-// 上面是播放条和视图切换（关键帧 / 曲线）；关键帧视图里左侧是图层名（可展开成各属性），右侧是刻度、可见区间条、
+// 上面是播放条和视图切换（关键帧 / 曲线 / 动作片段）；关键帧视图里左侧是图层名（可展开成各属性），右侧是刻度、可见区间条、
 // 关键帧菱形、音效轨和播放头；曲线视图见 GraphEditor。
 //
 // 关键帧：点选；Shift / Ctrl 点击加选或取消；在空白处拖出框选；拖选中的任意一个，整组一起挪（吸附到帧、播放头、
@@ -15,7 +15,7 @@ import { Button } from '@allay/ui/components/button';
 import { ToggleGroup, ToggleGroupItem } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { ArrowsOutLineHorizontal, CaretRight, MagnetStraight, MagnifyingGlassMinus, MagnifyingGlassPlus, Pause, Play, Plus, Repeat, SkipBack, SkipForward, SpeakerHigh } from '@phosphor-icons/react';
+import { ArrowsOutLineHorizontal, CaretDown, CaretRight, CaretUp, MagnetStraight, MagnifyingGlassMinus, MagnifyingGlassPlus, Pause, Play, Plus, Repeat, SkipBack, SkipForward, SpeakerHigh } from '@phosphor-icons/react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KEY_EPSILON, keysOf, layerKeyTimes, loopKeyTimes, sameKey, scaleKeys, shiftKeys, SNAP_PX, snapTime, timelineSnapPoints, type KeyRef, type ResolvedTrack } from '../../../shared/animation/edit';
@@ -39,7 +39,11 @@ import { layerIcon } from './LayersPanel';
 import { currentAnimation, replaceDoc } from './source';
 import { trackPointer } from './pointer';
 import { useEditDoc, useEditTime, seekEditTime, timelineDoc, editTime } from './composition';
-import { useAnimationUi } from './uiState';
+import { useAnimationUi, type TimelineView } from './uiState';
+import { MaximizeButton } from '../../app/Area';
+import { ClipLibrary, takesClips } from './ClipLibrary';
+import { useAnimArea } from './areas';
+import { useRowWindow } from './rowWindow';
 import { useTimeUnits } from './TimeField';
 import { TimelineTools, tagInk } from './TimelineTools';
 import { moveRemapKey } from '../../../shared/animation/remap';
@@ -49,6 +53,8 @@ import { moveMarker, setWorkArea } from '../../../shared/animation/markers';
 
 export const NAME_W = 168;
 const ROW_H = 24;
+/** 播放条的高度：时间轴收起时只留它 */
+export const TRANSPORT_H = 48;
 const DEFAULT_SOUND = 'minecraft:ui.button.click';
 
 /** 缩放按钮、Ctrl+滚轮每一下的倍数 */
@@ -299,6 +305,8 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   const zoom = useAnimationUi((s) => s.zoom);
   const laneRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const tracksRef = useRef<HTMLDivElement>(null);
+  const open = useAnimArea('tracks');
   const actions = useRef<RowActions>(null);
   const [act] = useState<RowActions>(() => ({
     dragBar: (...a) => actions.current?.dragBar(...a),
@@ -334,7 +342,7 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [durationNow, view]);
+  }, [durationNow, view, open]);
   // 工作区（第 11 项）：预览在这一段里循环播放；离开动画工作区时清掉
   const workArea = resolved.workArea;
   useEffect(() => {
@@ -762,7 +770,15 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   for (let n = Math.ceil((range.start * fps) / step - 1e-6) * step; n <= range.end * fps + 1e-6; n += step) ticks.push(n);
   // 显示顺序与图层面板相同：画在最前面的在最上面，子图层缩进排在父级下面
   const byId = new Map(resolved.layers.map((l) => [l.id, l]));
-  const layers = layerTree(doc, inside).map((e) => ({ l: e.layer, r: byId.get(e.layer.id)!, depth: e.depth }));
+  const tree = layerTree(doc, inside).map((e) => ({ l: e.layer, r: byId.get(e.layer.id)!, depth: e.depth }));
+  // “动作片段”视图只列能用片段的图层
+  const layers = view === 'clips' ? tree.filter(({ l }) => takesClips(l)) : tree;
+  const offsets = [0];
+  for (const { l, r } of layers) {
+    const extra = (l.type === 'group' && l.remap ? 1 : 0) + (expanded[l.id] ? ANIM_PROPS.filter((p) => keysOf(r.props[p]).length > 0).length : 0);
+    offsets.push(offsets.at(-1)! + ROW_H + extra * (ROW_H - 2));
+  }
+  const rows = useRowWindow(tracksRef, offsets, zoom ? 32 : 24);
   const path = inside ? compositionPath(doc, inside) : [];
   const insideGroup = path.at(-1);
   // 选中的三维场景（或选中的东西所在的场景）有自己的镜头时，把它的镜头轨也列出来
@@ -785,7 +801,7 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
   const selTimes = selKeys.map((k) => k.t);
   const minT = selTimes.length > 1 ? Math.min(...selTimes) : 0;
   const maxT = selTimes.length > 1 ? Math.max(...selTimes) : 0;
-  const showScale = selKeys.length > 1 && maxT - minT > KEY_EPSILON && view === 'keys';
+  const showScale = selKeys.length > 1 && maxT - minT > KEY_EPSILON && view !== 'graph';
 
   return (
     <section aria-label={t('anim.timeline.region')} className="flex h-full shrink-0 flex-col rounded-xl bg-surface-1" data-testid="anim-timeline" data-view={view}>
@@ -831,6 +847,7 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
             {t('anim.keys.selected', { count: selKeys.length })}
           </span>
         )}
+        {open && <>
         {view === 'graph' && (
           <Button
             variant="ghost"
@@ -864,12 +881,15 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
         <Button variant="ghost" size="icon" aria-label={t('anim.timeline.zoomFit')} title={t('anim.timeline.zoomFit')} disabled={!zoom} data-testid="anim-zoom-fit" onClick={() => useAnimationUi.getState().setZoom(null)}>
           <ArrowsOutLineHorizontal size={ICON.md} />
         </Button>
-        <ToggleGroup value={[view]} onValueChange={(v: string[]) => v[0] && useAnimationUi.getState().setView(v[0] as 'keys' | 'graph')} aria-label={t('anim.timeline.view')}>
+        <ToggleGroup value={[view]} onValueChange={(v: string[]) => v[0] && useAnimationUi.getState().setView(v[0] as TimelineView)} aria-label={t('anim.timeline.view')}>
           <ToggleGroupItem value="keys" data-testid="anim-view-keys">
             {t('anim.timeline.keys')}
           </ToggleGroupItem>
           <ToggleGroupItem value="graph" data-testid="anim-view-graph">
             {t('anim.timeline.graph')}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="clips" title={t('anim.timeline.clipsHint')} data-testid="anim-view-clips">
+            {t('anim.timeline.clips')}
           </ToggleGroupItem>
         </ToggleGroup>
         <Button
@@ -884,12 +904,19 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
         >
           <MagnetStraight size={ICON.md} />
         </Button>
+        </>}
         <CoverCollapseButton />
+        <Button variant="ghost" size="icon-sm" className="text-fg-subtle" aria-label={t(open ? 'anim.areas.collapseTracks' : 'anim.areas.expandTracks')} title={t(open ? 'anim.areas.collapseTracks' : 'anim.areas.expandTracks')} aria-expanded={open} data-testid="anim-toggle-tracks" onClick={() => trigger('animToggleTracks')}>
+          {open ? <CaretDown size={ICON.sm} /> : <CaretUp size={ICON.sm} />}
+        </Button>
+        <MaximizeButton area="timeline" />
       </div>
-      {view === 'graph' ? (
+      {!open ? null : view === 'graph' ? (
         <GraphEditor />
       ) : (
         <TimelineContextMenu resolve={menuTarget}>
+        <div className="flex min-h-0 flex-1">
+        {view === 'clips' && <ClipLibrary doc={doc} timeAt={timeAt} />}
         <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-2" onKeyDown={nudge} data-testid="anim-timeline-body">
           {/* 刻度行 */}
           <div className="sticky top-0 z-10 flex h-6 bg-surface-1">
@@ -975,16 +1002,18 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
             <CameraTrack key={lensScene.id} scene={lensScene} camera={lensScene.camera} motion={lensScene.camera.motion} nameWidth={NAME_W} duration={duration} fps={fps}
               fx={fx} span={span} targets={markers.map((m) => m.t)} />
           )}
-          <div id="anim-tracks" onPointerDown={startBox} data-testid="anim-tracks">
+          <div id="anim-tracks" ref={tracksRef} onPointerDown={startBox} data-testid="anim-tracks">
             {layers.length === 0 && (
               <p className="py-3 text-xs text-fg-subtle" style={{ paddingLeft: NAME_W }}>
-                {t('anim.layers.empty')}
+                {t(view === 'clips' ? 'anim.clips.noRoles' : 'anim.layers.empty')}
               </p>
             )}
-            {layers.map(({ l, r, depth }) => (
+            {rows.before > 0 && <div style={{ height: rows.before }} />}
+            {layers.slice(rows.start, rows.end).map(({ l, r, depth }) => (
               <TrackRow key={l.id} layer={l} r={r} depth={depth} open={!!expanded[l.id]} selected={selectedLayers.includes(l.id)}
                 keys={selByLayer.get(l.id) ?? NO_KEYS} start={range.start} span={span} duration={duration} zoomed={!!zoom} act={act} />
             ))}
+            {rows.after > 0 && <div style={{ height: rows.after }} />}
             {/* 音效轨 */}
             {!inside && <div className="mt-1 flex items-center border-t border-divider pt-1" style={{ height: ROW_H + 4 }} data-testid="anim-sound-track">
               <div className="flex shrink-0 items-center gap-1.5 pr-2 text-xs text-fg-muted" style={{ width: NAME_W }}>
@@ -1025,6 +1054,7 @@ function Timeline({ doc }: { doc: AnimationDoc }) {
             />
           )}
           <Playhead lane={laneRef} zoom={zoom} duration={duration} recording={recording} />
+        </div>
         </div>
         </TimelineContextMenu>
       )}

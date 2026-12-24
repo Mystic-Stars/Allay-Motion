@@ -1,5 +1,6 @@
 import { onModelsChanged } from '../../engine-host/resource-client';
 import { CAMERA_PATH_RESERVE } from '../animation/CameraPath';
+import { MaximizeButton } from '../../app/Area';
 import { StageOverlay } from '../animation/StageOverlay';
 import { useAnimationUi } from '../animation/uiState';
 import { Allay, AllayLoader } from '@allay/mascot';
@@ -280,8 +281,11 @@ export function PreviewArea() {
         </>
       }
       info={
-        <span className="num" data-testid="preview-info">
-          {output.width} × {output.height} · {output.fps} fps
+        <span className="flex items-center gap-1.5">
+          <span className="num" data-testid="preview-info">
+            {output.width} × {output.height} · {output.fps} fps
+          </span>
+          {animation && <MaximizeButton area="preview" className="-my-1 -mr-1.5" />}
         </span>
       }
       toolbar={<Toolbar zoomPct={zoomPct} />}

@@ -8,6 +8,7 @@ import { Code } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import { defineCommand, registerPanel, type AnyCommand, type MenuItemComponentProps } from '../../app/registry';
 import { useUiStore } from '../../stores/uiStore';
+import { layout } from '../commands/commands';
 import { DevPanel } from './DevPanel';
 
 export function devModeOn(): boolean {
@@ -60,7 +61,10 @@ export function DevModeIndicator() {
       className="flex items-center gap-1.5 text-primary-text hover:text-foreground"
       data-testid="status-dev-mode"
       title={t('devMode.indicatorHint')}
-      onClick={() => useUiStore.setState({ leftTab: 'dev' })}
+      onClick={() => {
+        layout.showLeft();
+        useUiStore.setState({ leftTab: 'dev' });
+      }}
     >
       <Code size={ICON.sm - 1} weight="bold" />
       {t('devMode.indicator')}
@@ -85,6 +89,9 @@ export function startDevMode(): void {
     if (s.settings.devMode === prev.settings.devMode) return;
     apply(s.settings.devMode);
     // 刚打开时切到“开发”页，让人看到它在哪
-    if (s.settings.devMode) useUiStore.setState({ leftTab: 'dev' });
+    if (s.settings.devMode) {
+      layout.showLeft();
+      useUiStore.setState({ leftTab: 'dev' });
+    }
   });
 }

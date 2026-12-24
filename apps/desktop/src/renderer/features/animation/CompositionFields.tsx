@@ -23,7 +23,7 @@ export function PinnedField({ doc, layer }: { doc: AnimationDoc; layer: Layer })
 }
 
 /** 轨道遮罩按合成内的图层 id 绑定。排除自己与会形成环的来源。 */
-export function CompositionFields({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
+export function CompositionFields({ doc, layer, look = true }: { doc: AnimationDoc; layer: Layer; /** 画面处理和效果是不是也列在这里（分页显示时在“画面”页） */ look?: boolean }) {
   const { t } = useTranslation();
   if (layer.type === 'group') return (
     <>
@@ -37,13 +37,13 @@ export function CompositionFields({ doc, layer }: { doc: AnimationDoc; layer: La
       )}
       {layer.scene3d && <p className="pb-1 text-xs leading-snug text-fg-subtle">{t(doc.camera.type === 'ortho' ? 'anim.scene3d.hintOrtho' : 'anim.scene3d.hint')}</p>}
       {layer.scene3d && <SceneCameraFields doc={doc} layer={layer} />}
-      {layer.scene3d && <LookFields doc={doc} layer={layer} />}
+      {look && layer.scene3d && <LookFields doc={doc} layer={layer} />}
       {layer.composite && <GroupClockFields doc={doc} layer={layer} />}
-      {layer.composite && <EffectFields layer={layer} />}
+      {look && layer.composite && <EffectFields layer={layer} />}
     </>
   );
   if (layer.type === 'null' || layer.type === 'light' || layer.type === 'bone' || sceneOf(doc, layer.id) !== null) return null;
-  if (layer.type === 'adjust') return <EffectFields layer={layer} />;
+  if (layer.type === 'adjust') return look ? <EffectFields layer={layer} /> : null;
   const byId = new Map(doc.layers.map((l) => [l.id, l]));
   const container = (l: Layer) => {
     for (let p = l.parent; p; p = byId.get(p)?.parent) {

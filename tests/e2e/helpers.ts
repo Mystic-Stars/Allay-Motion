@@ -47,7 +47,8 @@ export function seedSettings(userDataDir: string): void {
   const file = join(userDataDir, 'settings.json');
   if (existsSync(file)) return;
   mkdirSync(userDataDir, { recursive: true });
-  writeFileSync(file, JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true } }));
+  // 属性停在“全部”页：各功能的测试直接找字段；分页本身由 anim-layout.spec.ts 测
+  writeFileSync(file, JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, layout: { anim: { layerTab: 'all', documentTab: 'all' } } } }));
 }
 
 /** 测试进程的环境变量，加上测试开关（launchApp 和直接起第二个实例的测试共用） */
