@@ -333,6 +333,8 @@ export interface AllayApi {
     read(id: string): Promise<Uint8Array | null>;
     readDefault(model: SkinValue['model']): Promise<Uint8Array | null>;
     remove(id: string): Promise<boolean>;
+    /** 这些现在只有撤销记录还用得到，退出时再删；每次给全部 */
+    removeOnQuit(ids: string[]): Promise<void>;
     rename(id: string, name: string): Promise<UserSkinInfo | null>;
     onChanged(callback: (ids: [string]) => void): () => void;
   };

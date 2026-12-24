@@ -139,7 +139,7 @@ const readStructureJson: ReadJson = async (path) => STRUCTURE_FILES[path] ?? nul
 
 // 三维场景（tests/fixtures/templates/scene3d.js）：几种有花纹的整方块。荧石只借它的 ID（发光等级按 ID 认），贴图是下面现画的
 const SCENE_FILES: Record<string, unknown> = Object.fromEntries(
-  ['test:grass', 'test:brick', 'test:plank', 'test:leaf', 'minecraft:glowstone'].flatMap((id) => {
+  ['test:grass', 'test:brick', 'test:plank', 'test:leaf', 'test:glass', 'minecraft:glowstone'].flatMap((id) => {
     const [ns, name] = id.split(':');
     return [
       [`assets/${ns}/blockstates/${name}.json`, { variants: { '': { model: `${ns}:block/${name}` } } }],
@@ -158,6 +158,7 @@ function scenePixel(name: string, x: number, y: number): [number, number, number
   if (name === 'grass') return mul([112, 160, 72], 0.86 + n * 0.28);
   if (name === 'brick') return y % 4 === 3 || (x + (y >> 2) * 4) % 8 === 7 ? [178, 166, 152, 255] : mul([164, 82, 62], 0.88 + n * 0.24);
   if (name === 'plank') return y % 4 === 3 ? [96, 68, 40, 255] : mul([170, 126, 76], 0.92 + n * 0.16);
+  if (name === 'glass') return x % 15 === 0 || y % 15 === 0 ? [220, 240, 250, 255] : [90, 170, 220, 110];
   if (name === 'leaf') return n < 0.28 ? [0, 0, 0, 0] : mul([70, 128, 52], 0.7 + n * 0.5);
   return mul([255, 208, 120], 0.85 + n * 0.15);
 }
@@ -212,7 +213,20 @@ async function manyStructure(id: string): Promise<ResourcePayload> {
 }
 
 /** minecraft:test/row：沿 x 排的 4 格：cube_a、cube_b、half、cube_a（y = 0、z = 0） */
+/** minecraft:test/hut：3 × 3 × 3 的小屋：砖、镂空的叶子、半透明的玻璃、发光的荧石都有 */
+async function hutStructure(id: string): Promise<ResourcePayload> {
+  const palette = ['minecraft:air', 'test:brick', 'test:leaf', 'test:glass', 'minecraft:glowstone'];
+  const baked = await bakeBlockStates(palette, readBlockJson);
+  const blocks = Uint16Array.from({ length: 27 }, (_, i) => {
+    const [x, z, y] = [i % 3, Math.floor(i / 3) % 3, Math.floor(i / 9)];
+    if (x === 1 && z === 1) return y === 0 ? 4 : 0;
+    return y === 2 ? 2 : x === 1 || z === 1 ? 3 : 1;
+  });
+  const data = { formatVersion: 1, id, format: 'nbt', name: 'hut', size: [3, 3, 3], palette, blocks, dataVersion: null, stats: { solid: 25, distinctStates: 4 }, warnings: [] };
+  return { kind: 'structure', data, baked: baked.blocks, warnings: baked.warnings };
+}
 async function fakeStructure(id: string): Promise<ResourcePayload | null> {
+  if (id === 'minecraft:test/hut') return hutStructure(id);
   if (id === 'minecraft:test/many') return manyStructure(id);
   if (id !== 'minecraft:test/row') return null;
   const palette = ['minecraft:air', 'test:cube_a', 'test:cube_b', 'test:half'];

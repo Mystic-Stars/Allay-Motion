@@ -17,6 +17,7 @@ async function inspectSkin(bytes: Buffer): Promise<Pick<UserSkinInfo, 'width' | 
 export class UserSkinStore {
   private readonly dir: string;
   private queue: Promise<unknown> = Promise.resolve();
+  private expendable: readonly string[] = [];
 
   constructor(userData: string, private readonly changed: (ids: [string]) => void = () => undefined) {
     this.dir = join(userData, 'skins');
@@ -124,6 +125,15 @@ export class UserSkinStore {
       this.changed([id]);
       return true;
     });
+  }
+
+  /** 只有撤销记录还用得到的：退出时再删。每次给的是全部，换掉上一次的；异常退出时不删 */
+  removeOnQuit(ids: readonly string[]): void {
+    this.expendable = [...ids];
+  }
+
+  async close(): Promise<void> {
+    for (const id of this.expendable) await this.remove(id).catch(() => false);
   }
 
   rename(id: string, name: string): Promise<UserSkinInfo | null> {

@@ -244,6 +244,7 @@ export function registerHandlers({ registrar, settings, grants, exports, covers,
   handle(IPC.skins.read, async (_event, id) => SkinReadResultSchema.parse(await skins.read(id)));
   handle(IPC.skins.readDefault, async (_event, model) => SkinReadResultSchema.parse(await resources.readDefaultSkin(model)));
   handle(IPC.skins.remove, async (_event, id) => SkinRemoveResultSchema.parse(await skins.remove(id)));
+  handle(IPC.skins.removeOnQuit, (_event, ids) => skins.removeOnQuit(ids));
   handle(IPC.skins.rename, async (_event, id, name) => SkinRenameResultSchema.parse(await skins.rename(id, name)));
 
   // ---- models：模型库（docs/model-editor.md）----

@@ -176,6 +176,14 @@ export interface BlockHandle {
   faceTexture(face: 'up' | 'down' | 'north' | 'south' | 'east' | 'west'): THREE.Texture;
                                                // 这个面的贴图（不含叠加层、不带着色），引擎缓存里的，模板不释放
 }
+/** 整个结构（StructureMesh.copies）或模型（ModelHandle.copies）画很多份，最多 256 份；太多时抛错。没设过、不透明度为 0 的不画 */
+export interface ObjectCopies {
+  object: THREE.Object3D;
+  count: number;
+  set(index: number, matrix: THREE.Matrix4, opacity?: number): void;   // 模型用 set 那一刻的姿势
+  commit(): void;
+}
+
 export interface BlockInstances {
   object: THREE.Object3D;                      // 加到场景里
   count: number;

@@ -2016,20 +2016,20 @@ test('T-ANIM-87 生物切换、幼年、姿势、挂件、前腿设键与装备�
     await expect(page.getByTestId('anim-role-saddle')).toHaveCount(0);
     expect(await mob()).not.toHaveProperty('controls');
     expect(await readGroupFrames(page, [0])).not.toEqual(adult);
-    await select(/牛|Cow/);
+    await select(/^(牛|Cow)$/);
     await roleOption(page, 'anim-entity-variant', /热带|Warm/);
     expect(await mob()).toMatchObject({ entity: 'minecraft:cow', variant: 'warm', baby: true });
     await ready(page);
-    await select(/羊|Sheep/);
+    await select(/^(绵羊|Sheep)$/);
     expect(await mob()).toMatchObject({ entity: 'minecraft:sheep' });
     await ready(page);
     await page.getByTestId('anim-entity-baby').click();
-    await select(/僵尸|Zombie/);
+    await select(/^(僵尸|Zombie)$/);
     await roleOption(page, 'anim-role-head', /铁|Iron/);
-    await select(/骷髅|Skeleton/);
+    await select(/^(骷髅|Skeleton)$/);
     expect(await mob()).toMatchObject({ entity: 'minecraft:skeleton', armor: { head: 'iron' } });
     await ready(page);
-    await select(/狐狸|Fox/);
+    await select(/^(狐狸|Fox)$/);
     expect(await mob()).not.toHaveProperty('armor');
     await roleOption(page, 'anim-entity-variant', /雪狐|Snow/);
     await roleOption(page, 'anim-role-action', /奔跑|Run/);
@@ -2037,14 +2037,14 @@ test('T-ANIM-87 生物切换、幼年、姿势、挂件、前腿设键与装备�
     await page.getByTestId('anim-key-toggle-rightArmX').click();
     await page.getByTestId('anim-role-mainHand-add').click();
     await expect(page.getByTestId('anim-role-offHand-add')).toHaveCount(0);
-    await roleOption(page, 'anim-fox-pose', /坐下|Sit/);
+    await roleOption(page, 'anim-role-pose', /坐下|Sit/);
     const sitting = await readGroupFrames(page, [0]);
-    await roleOption(page, 'anim-fox-pose', /睡觉|Sleep/);
+    await roleOption(page, 'anim-role-pose', /睡觉|Sleep/);
     expect(await mob()).toMatchObject({ entity: 'minecraft:fox', controls: { pose: 2 }, items: { mainHand: 'minecraft:apple' } });
     expect(await readGroupFrames(page, [0])).not.toEqual(sitting);
     await roleShot(page, 'fox-sleep');
     await page.getByTestId('anim-entity-baby').click();
-    await roleOption(page, 'anim-fox-pose', /站立|Stand/);
+    await roleOption(page, 'anim-role-pose', /站立|Stand/);
     await setNumericField(page, 'anim-role-size', '760');
     await roleShot(page, 'fox-kit');
     await reopenGroup(page, 'role-mob');
@@ -2057,7 +2057,7 @@ test('T-ANIM-89 切换生物经命令层清理装备与控制量，撤销重做�
     await page.getByTestId('anim-add-entity').click();
     const mob = async () => (await doc(page)).layers[0]!;
     const select = (name: RegExp) => roleOption(page, 'anim-entity-id', name);
-    await select(/僵尸|Zombie/);
+    await select(/^(僵尸|Zombie)$/);
     await page.getByTestId('anim-role-mainHand-add').click();
     await page.getByTestId('anim-role-offHand-add').click();
     await roleOption(page, 'anim-role-head', /铁|Iron/);
@@ -2066,7 +2066,7 @@ test('T-ANIM-89 切换生物经命令层清理装备与控制量，撤销重做�
     const zombie = await mob();
     expect(zombie).toMatchObject({ entity: 'minecraft:zombie', items: { mainHand: 'minecraft:iron_sword', offHand: 'minecraft:shield' }, armor: { head: 'iron' }, controls: { aggressive: true } });
 
-    await select(/狐狸|Fox/);
+    await select(/^(狐狸|Fox)$/);
     const fox = await mob();
     expect(fox).toMatchObject({ entity: 'minecraft:fox', items: { mainHand: 'minecraft:iron_sword' } });
     expect(fox).not.toHaveProperty('armor');
@@ -2076,11 +2076,11 @@ test('T-ANIM-89 切换生物经命令层清理装备与控制量，撤销重做�
     // 坐下、睡觉：动作和速度仍显示当前值但不可操作，提示在值那一列、与上一行留出间距
     const gait = page.getByTestId('anim-role-gait');
     await expect(gait).not.toHaveAttribute('aria-disabled');
-    await roleOption(page, 'anim-fox-pose', /睡觉|Sleep/);
+    await roleOption(page, 'anim-role-pose', /睡觉|Sleep/);
     await expect(gait).toHaveAttribute('aria-disabled', 'true');
     expect(await gait.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
     const hint = page.getByTestId('anim-role-resting');
-    await expect(hint).toHaveText(/坐下或睡觉时不播放步态/);
+    await expect(hint).toHaveText(/这个姿势不播放步态/);
     const control = (await page.getByTestId('anim-role-action').boundingBox())!;
     const text = (await hint.boundingBox())!;
     const block = (await gait.boundingBox())!;
@@ -2090,15 +2090,15 @@ test('T-ANIM-89 切换生物经命令层清理装备与控制量，撤销重做�
     expect(sleeping[6]).toEqual(sleeping[0]);
     await roleShot(page, 'fox-sleep');
     await page.evaluate(() => window.allay.settings.set({ language: 'en' }));
-    await expect(hint).toHaveText("Gait doesn't play while sitting or sleeping, so Action and Speed have no effect. Switch to Stand or Crouch to see it.");
+    await expect(hint).toHaveText("Gait doesn't play in this pose, so Action and Speed have no effect. Switch to another pose to see it.");
     await expect(page.getByTestId('anim-role-gait')).toContainText('Action');
     await roleShot(page, 'fox-sleep-en');
-    await roleOption(page, 'anim-fox-pose', /Stand/);
+    await roleOption(page, 'anim-role-pose', /Stand/);
     await expect(gait).not.toHaveAttribute('aria-disabled');
     await expect(hint).toHaveCount(0);
     await page.evaluate(() => window.allay.settings.set({ language: 'zh-CN' }));
 
-    await select(/猪|Pig/);
+    await select(/^(猪|Pig)$/);
     const pig = await mob();
     expect(pig).toMatchObject({ entity: 'minecraft:pig' });
     for (const key of ['items', 'armor', 'controls', 'variant']) expect(pig).not.toHaveProperty(key);
@@ -2132,7 +2132,7 @@ test('T-ANIM-89 切换生物经命令层清理装备与控制量，撤销重做�
     expect(await mob()).toEqual(zombie);
 
     // 羊毛只有 16 种染料色
-    await select(/羊|Sheep/);
+    await select(/^(绵羊|Sheep)$/);
     const wool = page.getByTestId('anim-entity-color');
     await expect(wool.getByRole('radio')).toHaveCount(16);
     await wool.getByRole('radio', { name: /^(蓝色|Blue)$/ }).click();

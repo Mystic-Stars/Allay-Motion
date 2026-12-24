@@ -10,6 +10,8 @@ import { applyLayerOperations } from '../../shared/animation/layer-operations';
 import { pngUrl, writeBoxes } from '../../shared/animation/box-model';
 import { modelFromSpec } from '../../shared/animation/model-spec';
 import { ModelIdSchema } from '../../shared/models';
+import { SkinIdSchema } from '@allay/template-sdk';
+import { skinValue } from '../../shared/animation/skin-spec';
 import { LocalRefs } from '../../shared/animation/local-refs';
 import { formulaProblems } from '../../shared/animation/property-links';
 import { docDuration, resolveShared } from '../../shared/animation/resolve';
@@ -27,6 +29,8 @@ import { useAnimationUi } from '../features/animation/uiState';
 import { exportTaskActive, type getExportTask } from '../features/export/exportTasks';
 import { useModelTool } from '../features/models/modelTool';
 import { madeByClient, sweepClientModels } from '../features/models/clientModels';
+import { clientSkin, dropSkin } from '../features/skins/clientSkins';
+import { useSkinLibrary } from '../features/skins/skinLibrary';
 import { letGo } from '../features/structure-editor/clientStructures';
 import { previewEngine } from '../features/preview/previewEngine';
 import { saveProject } from '../features/project/actions';
@@ -34,6 +38,7 @@ import { listAssets } from './localAssets';
 import { renderHigh, SHADER_ON, stopHigh } from './localTraced';
 import type { HighFrames } from './localFrames';
 import { listStructures, readStructure, structureIdsIn, swapStructure, writeStructure } from './localStructures';
+import { NOT_MY_SKIN, swapSkin, writeSkin } from './localSkins';
 import { defineCommand, dispatch } from './registry';
 
 type Project = ReturnType<typeof useProjectStore.getState>;
@@ -252,6 +257,56 @@ async function buildStructure(owner: Access, action: Extract<AnimationAction, { 
   return { structure: owner.refs.hide(id, StructureIdSchema), size, blocks: solid, ...(revision !== undefined && { revision: useProjectStore.getState().revision }) };
 }
 
+/**
+ * 新建皮肤只存进皮肤库，动画不动；改皮肤是存一张新的，把动画里用到旧的地方换过去，一步撤销。
+ * 等主进程期间用户改过动画就是 conflict，动画不动
+ */
+async function buildSkin(owner: Access, action: Extract<AnimationAction, { name: 'create_skin' | 'update_skin' }>): Promise<AnimationResult> {
+  const { palette, pixels } = action.args;
+  const change = action.name === 'update_skin' ? action.args : null;
+  const stale = (): AnimationResult | null => {
+    const now = useProjectStore.getState();
+    if (access !== owner) return { error: 'inactive' };
+    if (change && change.revision !== now.revision) return { error: 'conflict', revision: now.revision };
+    if (saving) return pending(owner);
+    if (exportTaskActive()) return { error: 'busy' };
+    // 用户正在画的那个玩家穿着这张
+    const painting = usePaintSession.getState().session?.layer;
+    const layer = painting && old !== undefined ? now.template?.animation?.doc.layers.find((l) => l.id === painting) : undefined;
+    return layer?.type === 'player' && 'id' in layer.skin && layer.skin.id === old ? { error: 'busy' } : null;
+  };
+  let old: string | undefined;
+  if (change) {
+    const restored = owner.refs.restore(change.skin, SkinIdSchema, 'skin');
+    if (restored.issues.length > 0) return rejected(restored.issues);
+    old = restored.value;
+    if (clientSkin(old) === undefined) return invalid('skin', NOT_MY_SKIN);
+  }
+  const refused = stale();
+  if (refused) return refused;
+  const model = action.args.model ?? (old === undefined ? undefined : clientSkin(old)) ?? 'wide';
+  const name = action.name === 'create_skin' ? action.args.name : action.args.name ?? useSkinLibrary.getState().list.find((s) => s.id === old)?.name ?? i18next.t('anim.props.skin');
+  const saved = await writeSkin(name, model, { palette, pixels });
+  if ('error' in saved) return access === owner ? saved : { error: 'inactive' };
+  if ('issues' in saved) return rejected(saved.issues);
+  const { id } = saved;
+  let result = stale();
+  const now = useProjectStore.getState();
+  const doc = now.template?.animation?.doc;
+  const next = !result && doc && old !== undefined ? swapSkin(doc, old, id, action.args.model) : null;
+  if (next) {
+    const animation = owner.refs.hide(JSON.parse(JSON.stringify(next)), AnimationDocShape) as Record<string, never>;
+    const written = withOrigin({ labelKey: 'anim.history.skin', source: 'main' }, () => write(owner, now, { name: 'set_animation', args: { revision: now.revision, animation } }));
+    if ('error' in written) result = written;
+  }
+  if (result) {
+    if (id !== old) dropSkin(id);
+    return result;
+  }
+  if (old !== undefined && old !== id) dropSkin(old);
+  return { skin: { ...skinValue(id, model), source: 'user', id: owner.refs.hide(id, SkinIdSchema) }, ...(change && { revision: useProjectStore.getState().revision }) };
+}
+
 function read(owner: Access, project: Project, { outline, layers }: Extract<AnimationAction, { name: 'get_animation' }>['args']): AnimationResult {
   const { doc, issues } = project.template!.animation!;
   const missing = layers?.findIndex((id) => !doc.layers.some((l) => l.id === id)) ?? -1;
@@ -314,6 +369,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     const page = await listAssets(action.args);
     return held() ? page : { error: 'inactive' };
   }
+  if (action.name === 'create_skin') return buildSkin(owner, action);
   if (action.name === 'create_structure') return buildStructure(owner, action);
   if (action.name === 'get_structure') {
     const restored = owner.refs.restore(action.args.structure, StructureIdSchema, 'structure');
@@ -339,6 +395,8 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     case 'create_model':
     case 'update_model':
       return buildModel(owner, project, action);
+    case 'update_skin':
+      return buildSkin(owner, action);
     case 'update_structure':
       return buildStructure(owner, action);
     case 'render_frames': {

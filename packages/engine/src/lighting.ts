@@ -52,6 +52,9 @@ export interface LitKind {
   tiles?: boolean;
 }
 
+/** 整个物体画很多份时（object-copies.ts）每一份的不透明度；带灯光的合成里和别的合在一起抖动 */
+export const COPY_FADE_LINE = 'copyFade(vCopyOpacity);';
+
 const registry = new WeakMap<Material, LitKind>();
 /** 逐方块、逐实例的不透明度：材质 → 这时候的全部取值 */
 const partOpacities = new WeakMap<Material, (visit: (opacity: number) => boolean) => void>();
@@ -540,16 +543,19 @@ export class LightRig {
       const head = FRAGMENT_COMMON + (lit ? FRAGMENT_LIGHT : '') + (gloss > 0 ? FRAGMENT_GLOSS : '') + (line ? FRAGMENT_LINE(tiles) : '') + (kind.luminance ? 'varying float vLitLuminance;\n' : '');
       let v = shader.vertexShader;
       let f = shader.fragmentShader;
+      const copies = f.includes(COPY_FADE_LINE);
+      if (copies) f = swap(f, COPY_FADE_LINE, `if (uLitMode == 0) ${COPY_FADE_LINE}`);
+      const each = copies ? ' * vCopyOpacity' : '';
       const skip = line ? '' : '\n  if (uLitMode == 5) discard;';
       if (shaderMaterial) {
-        f = swap(head + f, 'void main() {', `void main() {${skip}\n  if (uLitMode != 0) litDither(uLitSurface.x);`);
+        f = swap(head + f, 'void main() {', `void main() {${skip}\n  if (uLitMode != 0) litDither(uLitSurface.x${each});`);
         if (glint) {
           // 光效按底下那层受光以后的颜色加：暗处的光效跟着暗，亮处同没有灯时
           v = swap(VARYING + v, 'void main() {', 'void main() {\n  vLitPos = (modelMatrix * vec4(position, 1.0)).xyz;');
           f = swap(f, GLINT_BASE_LINE, `${GLINT_BASE_LINE}\n  if (uLitMode >= 2) b = toSrgb((hasMask > 0.5 ? base.rgb : vec3(0.21404114)) * litLight(uLitSurface.y));`);
           f = swap(f, GLINT_ADD_LINE, `${GLINT_ADD_LINE}\n  if (uLitMode >= 2) gl_FragColor.rgb = max(toLinear(b + s * s) - toLinear(b), vec3(0.0));`);
         } else if (lit) {
-          v = swap(VARYING + v, 'void main() {', 'void main() {\n  vLitPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+          v = swap(VARYING + v, 'void main() {', 'void main() {\n  vec4 litAt = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n  litAt = instanceMatrix * litAt;\n#endif\n  vLitPos = (modelMatrix * litAt).xyz;');
           f = swap(f, ENTITY_SHADE_LINE, `${ENTITY_SHADE_LINE}\n  if (uLitMode >= 2) l = 1.0;`);
           f = swap(f, '#include <colorspace_fragment>', `if (uLitMode != 0) ${gloss > 0 ? `{ vec3 litBase = gl_FragColor.rgb; gl_FragColor.rgb *= litLight(${emission}); gl_FragColor.rgb += litGloss(litBase); }` : `gl_FragColor.rgb *= litLight(${emission});`}\n  #include <colorspace_fragment>\n  if (uLitMode == 5) litLine();`);
         }
@@ -565,8 +571,8 @@ export class LightRig {
         f = swap(
           f,
           '#include <alphahash_fragment>',
-          `${skip}if (uLitMode == 4) litDither(uLitSurface.x${blocks ? ' * vBlockOpacity * uStructOpacity' : ''});
-else if (uLitMode != 0) litDither(opacity * uLitSurface.x${instanced ? ' * vInstanceOpacity' : ''}${blocks ? ' * vBlockOpacity * uStructOpacity' : ''} * (uLitMode == 3 ? diffuseColor.a : 1.0));\n#include <alphahash_fragment>`,
+          `${skip}if (uLitMode == 4) litDither(uLitSurface.x${each}${blocks ? ' * vBlockOpacity * uStructOpacity' : ''});
+else if (uLitMode != 0) litDither(opacity * uLitSurface.x${each}${instanced ? ' * vInstanceOpacity' : ''}${blocks ? ' * vBlockOpacity * uStructOpacity' : ''} * (uLitMode == 3 ? diffuseColor.a : 1.0));\n#include <alphahash_fragment>`,
         );
         if (lit) {
           v = swap(v, '#include <common>', `#include <common>\n${VARYING}${kind.luminance ? 'attribute float luminance;\nvarying float vLitLuminance;\n' : ''}${tiles ? 'attribute float lineId;\nflat varying float vLitLineId;\n' : ''}`);
