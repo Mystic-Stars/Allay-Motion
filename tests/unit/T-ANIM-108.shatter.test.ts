@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveDoc } from '../../apps/desktop/src/shared/animation/resolve';
 import { AnimationDocSchema, newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
-import { runAnimation, type Run, type THREE } from './helpers/anim-runtime';
+import { runAnimation, THREE, type Run } from './helpers/anim-runtime';
 
 const raw = (layers: unknown[], extra: object = {}) => ({ ...newAnimationDoc('T'), duration: 6, layers, ...extra });
 const doc = (layers: unknown[], extra?: object) => AnimationDocSchema.parse(raw(layers, extra));
@@ -79,6 +79,65 @@ describe('T-ANIM-108 碎裂', () => {
     expect(debris(run, 1.4)).not.toBeNull();
     expect(debris(run, 1.5)).toBeNull();
     expect(whole(run)).toBe(false);
+  });
+
+  it('模型按盒子裂开，保留碎开那一刻的骨骼姿势，之后不受骨骼影响', async () => {
+    // 两个盒子：底座 2 × 1 × 1 格，杆 0.25 × 2 × 0.25 格，杆绕底座顶面的骨骼转。底座没有顶面
+    const makeModel = () => {
+      const bones = { base: new THREE.Group(), stem: new THREE.Group() };
+      const add = (bone: InstanceType<typeof THREE.Group>, part: number, size: [number, number, number], y: number, faces: number[]) => {
+        const box = new THREE.BoxGeometry(...size).translate(0, y, 0);
+        box.setIndex(faces.flatMap((f) => Array.from(box.index!.array).slice(f * 6, f * 6 + 6)));
+        box.clearGroups();
+        box.userData.part = new Uint32Array(24).fill(part);
+        bone.add(new THREE.Mesh(box, new THREE.MeshBasicMaterial()));
+      };
+      add(bones.base, 0, [2, 1, 1], 0.5, [0, 1, 3, 4, 5]);
+      add(bones.stem, 1, [0.25, 2, 0.25], 1, [0, 1, 2, 3, 4, 5]);
+      bones.stem.position.y = 1;
+      const object = new THREE.Group().add(bones.base, bones.stem);
+      return {
+        object, bones: ['base', 'stem'], animations: [],
+        setPose: (p: { bones?: Record<string, { rotation: number[] }> }) => void (bones.stem.rotation.z = ((p.bones?.stem?.rotation[2] ?? 0) * Math.PI) / 180),
+      };
+    };
+    const layers = (shatter: object) => [
+      scene,
+      { id: 'cup', name: 'cup', type: 'model', model: 'c'.repeat(64), size: 100, parent: 's', shatter, props: {} },
+      { id: 'b', name: 'b', type: 'bone', bone: 'stem', parent: 'cup', props: { rotZ: { keys: [{ t: 0, v: 0, ease: 'linear' }, { t: 2, v: 180 }] } } },
+    ];
+    const open = (shatter: object) => runAnimation(resolveDoc(doc(layers(shatter))) as never, {}, undefined, { model: (async () => makeModel()) as never });
+    const all = (run: Run, t: number) => {
+      run.instance.update(t);
+      const out: number[][] = [];
+      run.scene.traverse((o) => {
+        const mesh = o as InstanceType<typeof THREE.Mesh>;
+        if (mesh.isMesh && mesh.frustumCulled === false && mesh.parent?.visible) out.push(Array.from(mesh.geometry.getAttribute('position').array));
+      });
+      return out;
+    };
+    const run = await open({ at: 1, pieces: 6, ground: 0 });
+    expect(all(run, 0.9)).toEqual([]);
+    // 一秒时杆转了 90°，朝 −x 横着：长 200，粗 25
+    const [base, stem] = all(run, 1) as [number[], number[]];
+    const span = (v: number[], k: number) => [Math.min(...axis(v, k)), Math.max(...axis(v, k))].map((x) => Math.round(x) + 0);
+    expect([span(stem, 0), span(stem, 1), span(stem, 2)]).toEqual([[-200, 0], [88, 113], [-12, 13]]);
+    expect([span(base, 0), span(base, 1), span(base, 2)]).toEqual([[-100, 100], [0, 100], [-50, 50]]);
+    // 底座缺顶面：最上面一层仍缺着，下面几层补上了
+    const tops = new Set<number>();
+    for (let i = 0; i < base.length; i += 9) if (Math.abs(base[i + 1]! - base[i + 4]!) < 1e-3 && Math.abs(base[i + 1]! - base[i + 7]!) < 1e-3) tops.add(Math.round(base[i + 1]!));
+    expect(tops.has(100)).toBe(false);
+    expect(tops.size).toBeGreaterThan(1);
+    // 之后骨骼接着转，碎块不受影响；倒着拖一样；停下时都在地面上
+    const later = all(run, 1.5);
+    expect(all(run, 0.5)).toEqual([]);
+    expect(all(run, 1.5)).toEqual(later);
+    expect(all(await open({ at: 1, pieces: 6, ground: 0 }), 1.5)).toEqual(later);
+    const rest = all(run, 5.9);
+    expect(rest).toEqual(all(run, 5.5));
+    expect(Math.min(...rest.flatMap((v) => axis(v, 1)))).toBeCloseTo(0, 2);
+    // 切得再细，大小也不会超过总数上限；粗切时一个盒子至少一块
+    expect(all(await open({ at: 1, pieces: 1 }), 1)).toHaveLength(2);
   });
 
   it('不能和复制器、逐字动画一起用；时长伸缩时碎开时刻跟着走', () => {

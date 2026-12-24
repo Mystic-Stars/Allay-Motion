@@ -1,11 +1,11 @@
-// 生物、变种和各种选项在界面上叫什么（anim.creatures.*）。
+// 生物、变种和各种选项在界面上叫什么（anim.creatures.*）。和吉祥物同名的那一种，名字在品牌目录里（硬性规则 9）。
 import { CREATURES, type Creature } from '../../../shared/animation/creatures';
 import { resources } from '../../i18n';
 
 const { en, 'zh-CN': zh } = resources;
 /** 两种语言的名称：选择器两种都能搜，本地连接的素材目录两种都给 */
 export function creatureNames(): { id: Creature; name: string; nameZh: string }[] {
-  const names = (table: typeof en | typeof zh): Record<string, string> => table.translation.anim.creatures.names;
+  const names = (table: typeof en | typeof zh): Record<string, string> => ({ ...table.translation.anim.creatures.names, allay: table.translation.brand.creature });
   return CREATURES.map((id) => ({ id, name: names(en)[id.slice(10)]!, nameZh: names(zh)[id.slice(10)]! }));
 }
 

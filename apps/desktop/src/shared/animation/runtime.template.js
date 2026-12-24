@@ -72,7 +72,7 @@ function resolveAnimation(doc, values) {
  * @param {any} doc 已按 AnimationDocSchema 校验过的动画文档
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx) {
+async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
   const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
@@ -102,7 +102,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
 
   /** 按 t 求一条轨道的值（首键之前取第一个值，末键之后取最后一个值；有 loop 的一侧折回首尾之间，规则同 edit.ts 的 loopPoint） */
   function sample(tr, t) {
-    if (tr.linked !== undefined) return tr.linked;
+    return tr.linked !== undefined ? tr.linked : sampleOwn(tr, t);
+  }
+  /** 轨道自己的值，不管链接 */
+  function sampleOwn(tr, t) {
     const n = tr.times.length;
     let add = 0;
     if (tr.loop) {
@@ -799,7 +802,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
   }
   /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
-  async function modelDraw(def, surface, stage, tracks) {
+  async function modelDraw(def, index, surface, stage, tracks) {
     const handle = def.model ? await ctx.resources.model(def.model, { optional: true }) : null;
     if (!handle) {
       if (def.model) ctx.warn(`model ${def.model} is not available`);
@@ -827,12 +830,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
       else if (bone.def.bone) ctx.warn(`model layer ${def.id} has no bone named ${JSON.stringify(bone.def.bone)}`);
     };
-    function posed() {
+    /** at 不写时是这一帧；写了是模型所在合成的那个时刻 */
+    function posed(at) {
       const out = Object.create(null);
       for (const b of bones) {
         const e = b.timed ? 1e-9 : 0;
-        if (b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
-        const v = (p) => sample(b.tracks[p], b.time);
+        const time = at === undefined ? b.time : at;
+        if (b.def.hidden === true || time < b.from - e || time >= b.to - e) continue;
+        const v = (p) => (at === undefined ? sample(b.tracks[p], time) : linkAt(b, p, at));
         const p = out[b.def.bone] || (out[b.def.bone] = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 });
         p.position[0] += v('x');
         p.position[1] += v('y');
@@ -846,43 +851,67 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     let reaching = false;
     const place = new THREE.Matrix4();
-    /** 有手脚目标的骨骼：等所有图层都摆好以后再算（目标可能排在后面） */
-    const aim = (l) => {
-      if (!reaching || !holder.visible) return;
-      place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).invert();
+    /** 有手脚目标的骨骼往哪儿够，写进 play。at 不写时是这一帧；写了是模型所在合成的那个时刻，返回的 goals 只有这一帧的才给编辑器用 */
+    const reach = (l, at) => {
+      if (at === undefined) place.copy(l.world);
+      else chainAt(l, at, place);
+      place.multiply(pivotM.makeScale(l.unit, l.unit, l.unit)).invert();
       play.reach = {};
-      // 编辑器在画面上拖目标时用（packages/engine/src/rig.ts）
-      const goals = (pivot.userData.goals = {});
+      const goals = {};
       for (const b of bones) {
         const e = b.timed ? 1e-9 : 0;
-        if (!b.def.ik || b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
-        const v = (p) => sample(b.tracks[p], b.time);
-        goals[b.def.bone] = { layer: b.def.id, base: goalBase(l, b.def.ik), point: [v('goalX'), v('goalY'), v('goalZ')] };
-        play.reach[b.def.bone] = { point: goalIn(place, l, b.def.ik, v('goalX'), v('goalY'), v('goalZ')), weight: v('ik'), pole: v('pole'), ...(b.def.ik.tip ? { tip: b.def.ik.tip } : {}) };
+        const time = at === undefined ? b.time : at;
+        if (!b.def.ik || b.def.hidden === true || time < b.from - e || time >= b.to - e) continue;
+        const v = (p) => (at === undefined ? sample(b.tracks[p], time) : linkAt(b, p, at));
+        const base = goalBase(l, b.def.ik, at);
+        goals[b.def.bone] = { layer: b.def.id, base, point: [v('goalX'), v('goalY'), v('goalZ')] };
+        play.reach[b.def.bone] = { point: goalIn(place, base, v('goalX'), v('goalY'), v('goalZ')), weight: v('ik'), pole: v('pole'), ...(b.def.ik.tip ? { tip: b.def.ik.tip } : {}) };
       }
+      return goals;
+    };
+    /** 所有图层都摆好以后再算（目标可能排在后面） */
+    const aim = (l) => {
+      if (!reaching || !holder.visible) return;
+      // 编辑器在画面上拖目标时用（packages/engine/src/rig.ts）
+      pivot.userData.goals = reach(l);
       handle.setPose(play);
     };
+    const setPose = (t) => {
+      if (!def.animation && bones.length === 0) return;
+      play.seconds = (t - from) * speed;
+      if (bones.length > 0) play.bones = posed();
+      if (!reaching) handle.setPose(play);
+    };
+    /** 摆成 at 那一刻的姿势，不看这一帧（碎裂用） */
+    const poseAt = (at) => {
+      if (!def.animation && bones.length === 0) return;
+      play.seconds = (at - from) * speed;
+      if (bones.length > 0) play.bones = posed(at);
+      if (reaching) reach(layers[index], at);
+      handle.setPose(play);
+    };
+    if (def.shatter) return { ...(await shatterDraw(def, index, (surface || stage).scene, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim, pivot };
     const apply = (visible, opacity, m, _draw, t) => {
       holder.visible = visible;
       holder.matrix.copy(m);
       holder.matrixWorldNeedsUpdate = true;
-      if (visible && (def.animation || bones.length > 0)) {
-        play.seconds = (t - from) * speed;
-        if (bones.length > 0) play.bones = posed();
-        if (!reaching) handle.setPose(play);
-      }
+      if (visible) setPose(t);
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim, pivot };
   }
   const pivotM = new THREE.Matrix4();
   const goalAt = new THREE.Vector3();
   /** 手脚的目标点换到 handle.object 所在的坐标里：inverse 是角色这一层的逆矩阵；没有目标图层时从角色的父级算起 */
-  function goalBase(l, aim) {
+  function goalBase(l, aim, at) {
+    if (at !== undefined) {
+      // 过去的时刻：只算到所在的合成，角色那边也是
+      const from = aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)] : l.parent >= 0 ? layers[l.parent] : null;
+      return from && from.def.id !== containerOf(l.def) ? chainAt(from, at, new THREE.Matrix4()) : null;
+    }
     return aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)].world : l.parent >= 0 ? layers[l.parent].world : null;
   }
-  function goalIn(inverse, l, aim, x, y, z) {
-    const base = goalBase(l, aim);
+  function goalIn(inverse, base, x, y, z) {
     goalAt.set(x, y, z);
     if (base) goalAt.applyMatrix4(base);
     return goalAt.applyMatrix4(inverse).toArray();
@@ -1013,7 +1042,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       pose.reach = { settle: def.ik.settle === true };
       for (const name of limbs) {
         const v = (part) => sample(tracks[name + part], t);
-        pose.reach[name] = { point: goalIn(place, l, def.ik[name], v('GoalX'), v('GoalY'), v('GoalZ')), weight: v('Ik'), pole: v('Pole') };
+        pose.reach[name] = { point: goalIn(place, goalBase(l, def.ik[name]), v('GoalX'), v('GoalY'), v('GoalZ')), weight: v('Ik'), pole: v('Pole') };
       }
       handle.setPose(pose);
     };
@@ -1027,13 +1056,72 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   /** 图层在自己所在合成里、t 时刻的变换（不含合成自己的变换），写进 out。t 是那个合成的时刻，可以不是现在 */
   const chainM = new THREE.Matrix4();
   function linkAt(l, prop, t) {
-    const link = l.def.links && l.def.links[prop];
-    const track = l.tracks[prop];
-    if (link) {
-      const v = linkAt(layers[byId.get(link.source)], link.prop, t) * link.factor + link.offset;
+    const home = containerOf(l.def);
+    let outer = null;
+    return readAt(l, prop, (from, back) => {
+      if (back === 0 && containerOf(from.def) === home) return t;
+      // 来源在别的合成里，或者要更早的值：换算成整段动画的时刻再取，和 update 里取的一样
+      if (outer === null) outer = outerOf(l, t);
+      return clockOf(from, outer - back);
+    }, 0);
+  }
+  /** clockOf 反过来：这一层所在合成的 t 是整段动画的哪一刻。重映射经过这里几次时取第一次，从没经过时取最接近的一头 */
+  function outerOf(l, t) {
+    for (let p = l.parent >= 0 ? layers[l.parent] : null; p; p = p.parent >= 0 ? layers[p.parent] : null) {
+      if (p.def.composite) t = p.remap ? firstAt(p.remap, t) : t + (typeof p.def.offset === 'number' ? p.def.offset : 0);
+    }
+    return t;
+  }
+  function firstAt(tr, v) {
+    const { times, values, hold } = tr;
+    const n = times.length;
+    for (let i = 0; i < n; i++) {
+      if (values[i] === v) return times[i];
+      if (i === n - 1 || hold[i] || (values[i] - v) * (values[i + 1] - v) > 0) continue;
+      let a = times[i];
+      let b = times[i + 1];
+      for (let k = 0; k < 50; k++) {
+        const m = (a + b) / 2;
+        if ((values[i] - v) * (sampleOwn(tr, m) - v) > 0) a = m;
+        else b = m;
+      }
+      return b;
+    }
+    return Math.abs(values[0] - v) <= Math.abs(values[n - 1] - v) ? times[0] : times[n - 1];
+  }
+  const formulas = new Map();
+  const reported = new Set();
+  /** 一条链接的值。time 是这一层自己的时刻；read(图层, 属性, 几秒以前) 取来源。算式算不出来（除以零、负数开方）时用这条轨道原来的值 */
+  function solveLink(l, prop, link, time, read) {
+    if (link.formula === undefined) {
+      const v = read(layers[byId.get(link.source)], link.prop, 0) * link.factor + link.offset;
       return Number.isFinite(v) ? v : 0;
     }
-    return sample(track, t);
+    if (!formulas.has(link)) formulas.set(link, parseFormula(link.formula, Object.keys(link.inputs)));
+    const parsed = formulas.get(link);
+    const from = (name, back) => read(layers[byId.get(link.inputs[name].source)], link.inputs[name].prop, back);
+    const v = parsed.ok
+      ? evalFormula(parsed.root, time, from, (kind) => {
+          if (reported.has(link)) return;
+          reported.add(link);
+          ctx.warn(`the formula on ${l.def.id}.${prop} ${kind === 'zero' ? 'divides by zero' : 'has no result'} at ${time.toFixed(3)} s; its own value is used there`);
+        })
+      : NaN;
+    return Number.isFinite(v) ? v : sampleOwn(l.tracks[prop], time);
+  }
+  /** back 秒以前的属性值，链接重新算。clock(图层, 几秒以前) 给出那一层自己的时刻 */
+  function readAt(l, prop, clock, back) {
+    const link = l.def.links && l.def.links[prop];
+    const time = clock(l, back);
+    return link ? solveLink(l, prop, link, time, (s, p, more) => readAt(s, p, clock, back + more)) : sampleOwn(l.tracks[prop], time);
+  }
+  /** 整段动画的 outer 时刻，在这一层自己的时钟上是几秒 */
+  function clockOf(l, outer) {
+    const parent = l.parent >= 0 ? layers[l.parent] : null;
+    if (!parent) return outer;
+    const t = clockOf(parent, outer);
+    if (!parent.def.composite) return t;
+    return parent.remap ? sampleOwn(parent.remap, t) : t - (typeof parent.def.offset === 'number' ? parent.def.offset : 0);
   }
   /** localAt 用的链接值是这一帧的；这里按 t 重新取 */
   function localThen(l, t, out) {
@@ -1534,23 +1622,49 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return out;
   }
 
+  /** 模型的一个盒子：按第一个面的一条边和朝向定出它自己的坐标，顶点和法线都换进去 */
+  function orient(part, eps) {
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (const { v } of part.tris) {
+      a.fromArray(v[0]);
+      b.fromArray(v[1]).sub(a);
+      c.fromArray(v[2]).sub(a);
+      if (b.length() < eps || c.cross(b).length() < eps * eps) continue;
+      b.normalize();
+      c.normalize();
+      part.turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(b, c, a.crossVectors(b, c)));
+      break;
+    }
+    if (!part.turn) return;
+    const back = part.turn.clone().invert();
+    for (const { v, normal } of part.tris) for (const p of v) {
+      a.fromArray(p).applyQuaternion(back).toArray(p);
+      if (normal >= 0) a.fromArray(p, normal).applyQuaternion(back).toArray(p, normal);
+    }
+  }
+
   /**
    * 把 object 里的网格按格子切成碎块。每个原来的网格对应一个新网格（材质共用），顶点每帧按所在的那一块重写。
    * 正好是一个长方体的（方块）每块都补成完整的小方块，里面的面用外面同一方向的贴图；别的形状切开处不补面。
-   * root 是图层的外层对象，返回的坐标都在它里面
+   * 模型的每个盒子各切各的，沿盒子自己的三条边：piece.turn 是盒子的朝向，这一块的顶点、中心、大小都在盒子的坐标里。
+   * 盒子缺的面，里面几层照对面补上，最外面仍然缺着，碎开那一刻看起来不变。
+   * root 是图层的外层对象，返回的坐标（除了转过的盒子）都在它里面
    */
   function cutPieces(root, wanted) {
     root.updateMatrixWorld(true);
     const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
     const box = new THREE.Box3().makeEmpty();
     const meshes = [];
-    root.traverse((o) => {
+    /** 每个盒子一项；不是模型时只有一项，turn 是 null */
+    const boxes = new Map();
+    root.traverseVisible((o) => {
       if (!o.isMesh || !o.geometry.attributes.position || o.geometry.attributes.position.count === 0) return;
       const g = o.geometry;
       const toRoot = new THREE.Matrix4().multiplyMatrices(inverse, o.matrixWorld);
       const normals = new THREE.Matrix3().getNormalMatrix(toRoot);
       const names = Object.keys(g.attributes).filter((n) => n !== 'position');
       const shades = g.userData.faceShade;
+      const partOf = g.userData.part;
       const n = g.index ? g.index.count : g.attributes.position.count;
       const p = new THREE.Vector3();
       const corner = (i) => {
@@ -1569,47 +1683,70 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         return out;
       };
       const groups = g.groups.length > 0 ? g.groups : [{ start: 0, count: n, materialIndex: 0 }];
-      meshes.push({ mesh: o, names, sizes: names.map((name) => g.attributes[name].itemSize), shades: !!shades, groups: groups.map((gr) => ({ material: gr.materialIndex || 0, tris: Array.from({ length: Math.floor(Math.min(gr.count, n - gr.start) / 3) }, (_, i) => [0, 1, 2].map((k) => corner(gr.start + i * 3 + k))) })) });
+      meshes.push({ mesh: o, names, sizes: names.map((name) => g.attributes[name].itemSize), shades: !!shades, groups: groups.map((gr) => ({ material: gr.materialIndex || 0, tris: Array.from({ length: Math.floor(Math.min(gr.count, n - gr.start) / 3) }, (_, i) => {
+        const v = [0, 1, 2].map((k) => corner(gr.start + i * 3 + k));
+        const id = partOf ? partOf[g.index ? g.index.getX(gr.start + i * 3) : gr.start + i * 3] : -1;
+        let part = boxes.get(id);
+        if (!part) boxes.set(id, (part = { turn: null, back: null, tris: [], model: !!partOf }));
+        const tri = { v, part, side: null, inner: false, normal: names.includes('normal') ? 3 + names.slice(0, names.indexOf('normal')).reduce((sum, name) => sum + g.attributes[name].itemSize, 0) : -1 };
+        part.tris.push(tri);
+        return tri;
+      }) })) });
     });
     if (meshes.length === 0) return null;
-    const lo = box.min.toArray();
     const size = box.getSize(new THREE.Vector3()).toArray();
     const longest = Math.max(...size, 1e-9);
     const eps = longest * 1e-5;
-    let cells;
-    for (let n = wanted; ; n--) {
-      cells = size.map((x) => Math.max(1, Math.round((x / longest) * n)));
-      if (n <= 1 || cells[0] * cells[1] * cells[2] <= MAX_PIECES) break;
-    }
-    const step = size.map((x, k) => x / cells[k]);
-    /** 面整个贴在长方体的哪一面上：[轴, 朝外的方向] */
-    const sideOf = (tri) => {
-      for (let k = 0; k < 3; k++) {
-        if (tri.every((v) => Math.abs(v[k] - lo[k]) < eps)) return [k, -1];
-        if (tri.every((v) => Math.abs(v[k] - lo[k] - size[k]) < eps)) return [k, 1];
+    const p = new THREE.Vector3();
+    for (const part of boxes.values()) {
+      if (part.model) orient(part, eps);
+      const own = new THREE.Box3().makeEmpty();
+      for (const tri of part.tris) for (const v of tri.v) own.expandByPoint(p.fromArray(v));
+      part.lo = own.min.toArray();
+      part.size = own.getSize(p).toArray();
+      part.ids = new Map();
+      /** 面整个贴在长方体的哪一面上：[轴, 朝外的方向] */
+      for (const tri of part.tris) for (let k = 0; k < 3 && !tri.side; k++) {
+        if (tri.v.every((v) => Math.abs(v[k] - part.lo[k]) < eps)) tri.side = [k, -1];
+        else if (tri.v.every((v) => Math.abs(v[k] - part.lo[k] - part.size[k]) < eps)) tri.side = [k, 1];
       }
-      return null;
-    };
-    const solid = size.every((x) => x > longest * 0.2) && meshes.every((m) => m.groups.every((gr) => gr.tris.every((tri) => sideOf(tri) !== null)));
-    const ids = new Map();
+      part.solid = part.tris.every((tri) => tri.side !== null) && part.size.every((x) => x > (part.model ? eps : longest * 0.2));
+    }
+    for (let n = wanted; ; n--) {
+      let total = 0;
+      for (const part of boxes.values()) {
+        part.cells = part.size.map((x) => Math.max(1, Math.round((x / longest) * n)));
+        total += part.cells[0] * part.cells[1] * part.cells[2];
+      }
+      if (n <= 1 || total <= MAX_PIECES) break;
+    }
+    for (const part of boxes.values()) part.step = part.size.map((x, k) => x / part.cells[k]);
+    for (const m of meshes) for (const gr of m.groups) for (const tri of gr.tris.slice()) {
+      const { part, side } = tri;
+      if (!part.model || !part.solid || part.cells[side[0]] < 2 || part.tris.some((o) => o.side[0] === side[0] && o.side[1] === -side[1])) continue;
+      // 对面缺着：翻过去补一份，只给里面几层
+      const v = tri.v.map((from) => from.map((x, k) => (tri.normal >= 0 && k >= tri.normal && k < tri.normal + 3 ? -x : x))).reverse();
+      gr.tris.push({ ...tri, v, side: [side[0], -side[1]], inner: true });
+    }
     const bounds = [];
-    const pieceAt = (c) => {
-      const key = (c[2] * cells[1] + c[1]) * cells[0] + c[0];
-      let id = ids.get(key);
+    const owners = [];
+    const pieceAt = (part, c) => {
+      const key = (c[2] * part.cells[1] + c[1]) * part.cells[0] + c[0];
+      let id = part.ids.get(key);
       if (id === undefined) {
         id = bounds.length;
-        ids.set(key, id);
+        part.ids.set(key, id);
         bounds.push(new THREE.Box3().makeEmpty());
+        owners.push(part);
       }
       return id;
     };
-    const p = new THREE.Vector3();
     const parts = meshes.map((m) => {
       const verts = [];
       const owner = [];
       const groups = [];
-      const emit = (poly, c) => {
-        const id = pieceAt(c);
+      const emit = (part, poly, c) => {
+        const id = pieceAt(part, c);
         for (const v of poly) bounds[id].expandByPoint(p.fromArray(v));
         for (let i = 1; i + 1 < poly.length; i++) for (const v of [poly[0], poly[i], poly[i + 1]]) {
           verts.push(v);
@@ -1619,13 +1756,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       for (const gr of m.groups) {
         const start = verts.length;
         for (const tri of gr.tris) {
-          const side = sideOf(tri);
+          const { part, side } = tri;
+          const { cells, step, lo, solid } = part;
           const cut = (poly, axis, c) => {
-            if (axis === 3) return emit(poly, c);
+            if (axis === 3) return emit(part, poly, c);
             if (side && side[0] === axis) {
               // 贴在外面的面：长方体里每一层都来一份，别的只归最外面那一块
               for (let i = 0; i < cells[axis]; i++) {
-                if (!solid && i !== (side[1] > 0 ? cells[axis] - 1 : 0)) continue;
+                const outer = i === (side[1] > 0 ? cells[axis] - 1 : 0);
+                if (solid ? tri.inner && outer : !outer) continue;
                 const at = lo[axis] + step[axis] * (side[1] > 0 ? i + 1 : i);
                 c[axis] = i;
                 cut(solid ? poly.map((v) => v.map((x, k) => (k === axis ? at : x))) : poly, axis + 1, c);
@@ -1647,7 +1786,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
             }
             return undefined;
           };
-          cut(tri, 0, [0, 0, 0]);
+          cut(tri.v, 0, [0, 0, 0]);
         }
         groups.push([start, verts.length - start, gr.material]);
       }
@@ -1673,8 +1812,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (many) for (const [s, n, material] of groups) geometry.addGroup(s, n, material);
       disposables.push(geometry);
       const list = many ? m.mesh.material : [m.mesh.material];
-      if (!solid) for (const x of list) {
-        // 切开的薄片会翻过来，背面也要画
+      if (!m.mesh.geometry.userData.part && !boxes.get(-1).solid) for (const x of list) {
+        // 切开的薄片会翻过来，背面也要画（模型的材质本来就画两面）
         x.side = THREE.DoubleSide;
         x.forceSinglePass = true;
       }
@@ -1684,7 +1823,13 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       Object.assign(mesh.userData, m.mesh.userData);
       return { mesh, position, normal, base: Float32Array.from({ length: verts.length * 3 }, (_, k) => verts[Math.floor(k / 3)][k % 3]), owner };
     });
-    return { parts, thin: Math.min(...size) < longest * 0.2, thinAxis: size.indexOf(Math.min(...size)), pieces: bounds.map((b) => ({ center: b.getCenter(new THREE.Vector3()), half: b.getSize(new THREE.Vector3()).multiplyScalar(0.5) })), center: box.getCenter(new THREE.Vector3()), radius: Math.hypot(...size) / 2 };
+    /** 三边是 s 的东西最薄的那条轴；不薄是 −1 */
+    const thinnest = (s, k) => (Math.min(...s) < Math.max(...s) * k ? s.indexOf(Math.min(...s)) : -1);
+    const thin = thinnest(size, 0.2);
+    return { parts, thin: thin >= 0, pieces: bounds.map((b, i) => {
+      const half = b.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+      return { center: b.getCenter(new THREE.Vector3()), half, turn: owners[i].turn, thin: owners[i].model ? thinnest(half.toArray(), 0.4) : thin };
+    }), center: box.getCenter(new THREE.Vector3()), radius: Math.hypot(...size) / 2 };
   }
 
   /** 场景里的立体字：受光、投影子，和物品一样按深度前后遮挡。逐字时 char 是那一个字 */
@@ -1692,15 +1837,16 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return ctx.text.create({ ...textOptions(def, char === undefined ? def.text : char), shadow: false, depth: def.depth === undefined ? 1 : def.depth, ...(char === undefined ? { align: def.align } : {}) });
   }
 
-  /** 方块、物品、文字：碎开以前照常画，碎开以后换成碎块 */
-  async function shatterDraw(def, index, destination, stage, tracks) {
+  /** 方块、物品、文字、模型：碎开以前照常画，碎开以后换成碎块。model 是模型图层已经放好的那一份 */
+  async function shatterDraw(def, index, destination, stage, tracks, model) {
     const sh = def.shatter;
-    const holder = new THREE.Object3D();
+    const holder = model ? model.holder : new THREE.Object3D();
     holder.renderOrder = index;
     holder.matrixAutoUpdate = false;
     let present = null;
     let setOpacity = null;
-    if (def.type === 'text' && stage) {
+    if (model) present = model.present;
+    else if (def.type === 'text' && stage) {
       holder.add(solidText(def).object);
       present = presenter(def, null, stage, tracks, holder);
     } else if (def.type === 'text') {
@@ -1721,16 +1867,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         };
       }
     }
-    if (!stage) orderLayer(holder, index, def.type === 'text');
+    if (!stage && !model) orderLayer(holder, index, def.type === 'text');
     destination.add(holder);
-    const cut = cutPieces(holder, sh.pieces);
+    let cut = null;
     const broken = new THREE.Object3D();
     broken.matrixAutoUpdate = false;
     broken.visible = false;
-    if (cut) for (const part of cut.parts) broken.add(part.mesh);
     destination.add(broken);
-    // 场景外的薄片只在画面里转，不然会侧过来只剩一条线
-    const flat = !stage && !!cut && cut.thin;
+    // 场景外的薄片只在画面里转，不然会侧过来只剩一条线。模型在自己的画面里有前后，不用
+    let flat = false;
     const begin = shatterStart(def);
     const at = new THREE.Vector3();
     const q = new THREE.Quaternion();
@@ -1747,13 +1892,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       const origin = cut.center.clone().applyMatrix4(M);
       const rng = ctx.random(`shatter:${def.id}:${sh.seed}`);
       const up = new THREE.Vector3();
-      const upright = UPRIGHT.filter((o) => {
+      const uprights = [-1, 0, 1, 2].map((thin) => UPRIGHT.filter((o) => {
         up.set(0, 1, 0).applyQuaternion(q.copy(o).invert());
         // 薄片停下时躺平；场景外的只在画面里转，立着停
-        return !cut.thin ? true : flat ? Math.abs(o.x) + Math.abs(o.y) < 1e-6 : Math.abs(up.getComponent(cut.thinAxis)) > 0.5;
-      });
+        return thin < 0 ? true : flat ? Math.abs(o.x) + Math.abs(o.y) < 1e-6 : Math.abs(up.getComponent(thin)) > 0.5;
+      }));
       const moves = cut.pieces.map((piece) => {
-        const start = piece.center.clone().applyMatrix4(M);
+        const start = piece.center.clone();
+        if (piece.turn) start.applyQuaternion(piece.turn);
+        start.applyMatrix4(M);
         burst(sh, rng, at.copy(start).sub(origin), cut.radius * k, flat, v);
         const axis = new THREE.Vector3(rng.next() * 2 - 1, rng.next() * 2 - 1, rng.next() * 2 - 1);
         const speed = sh.spin * DEG * (0.4 + 0.6 * rng.next()) * (rng.next() < 0.5 ? -1 : 1);
@@ -1762,13 +1909,23 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           up.set(0, 1, 0).applyQuaternion(new THREE.Quaternion().copy(o).invert());
           return Math.max((Math.abs(up.x) * piece.half.x + Math.abs(up.y) * piece.half.y + Math.abs(up.z) * piece.half.z) * k, cut.radius * k * 0.004);
         };
-        return flight(sh, start, v.clone(), turn, { axis: axis.normalize(), speed }, half, upright);
+        return flight(sh, start, v.clone(), piece.turn ? turn.clone().multiply(piece.turn) : turn, { axis: axis.normalize(), speed }, half, uprights[piece.thin + 1]);
       });
       return { k, moves };
     };
     const posed = new THREE.Matrix4();
     const size3 = new THREE.Vector3();
-    const matrices = cut ? cut.pieces.map(() => new Float64Array(12)) : [];
+    let matrices = [];
+    /** 模型要等骨骼图层都接上，先摆成碎开那一刻的姿势再切；别的现在就切 */
+    const ready = () => {
+      if (model) model.poseAt(begin);
+      cut = cutPieces(holder, sh.pieces);
+      if (!cut) return;
+      for (const part of cut.parts) broken.add(part.mesh);
+      flat = !stage && !model && cut.thin;
+      matrices = cut.pieces.map(() => new Float64Array(12));
+    };
+    if (!model) ready();
     const pose = (s) => {
       plan ||= planned();
       const k = plan.k * shatterScale(def, s);
@@ -1819,11 +1976,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       } else {
         holder.matrix.copy(m);
         holder.matrixWorldNeedsUpdate = true;
+        if (model && holder.visible) model.setPose(t);
       }
       if (present) present(visible, opacity, t);
       else setOpacity(opacity);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.type === 'text' ? 1 : def.size, content: def.type === 'text' ? [{ object: holder }] : [] };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.type === 'text' ? 1 : def.size, content: def.type === 'text' || model ? [{ object: holder }] : [], ready: model ? ready : undefined };
   }
 
   /** 结构：每个方块是一块，只移动、不转（引擎的逐方块变换没有旋转） */
@@ -2235,7 +2393,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const stage = stages.get(containerOf(def)) || null;
     const built = isRole(def) ? await roleDraw(def, surface, stage, tracks)
       : def.type === 'structure' ? await structureDraw(def, index, surface, stage, tracks)
-        : def.type === 'model' ? await modelDraw(def, surface, stage, tracks)
+        : def.type === 'model' ? await modelDraw(def, index, surface, stage, tracks)
         : def.type === 'fx' ? await fxDraw(drawing, index, surface ? surface.scene : destination, stage)
         : await drawsOf(drawing, index, copies, surface ? surface.scene : destination, stage, tracks);
     layers.push({
@@ -2247,7 +2405,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       commit: built.commit,
       content: built.content || [],
       addBone: built.addBone,
+      ready: built.ready,
       aim: built.aim,
+      pivot: built.pivot,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       pinned: false,
       flat: !!surface && !def.composite && def.type !== 'adjust' && def.type !== 'structure' && def.type !== 'model' && !isRole(def),
@@ -2345,6 +2505,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   if (target) target.anchored = true;
   for (const o of owned) if (o.target) o.target.anchored = true;
   // 手脚的目标：看不见时位置也要算
+  // 编辑器量骨骼末端用（packages/engine/src/rig.ts）：模型图层里的坐标 → 它父级的坐标
+  for (const l of layers) if (l.pivot) l.pivot.userData.local = () => {
+    const m = new THREE.Matrix4().multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit));
+    return l.parent >= 0 ? m.premultiply(layers[l.parent].world.clone().invert()) : m;
+  };
   const reachers = layers.filter((l) => l.aim);
   for (const l of layers) {
     if (!l.def.ik) continue;
@@ -2374,9 +2539,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const track = l.tracks[prop];
     if (!link || visited.has(track)) return;
     visited.add(track);
-    const source = layers[byId.get(link.source)];
-    placeLink(source, link.prop);
-    linked.push({ track, source, from: source.tracks[link.prop], factor: link.factor, offset: link.offset });
+    for (const from of link.formula === undefined ? [link] : Object.values(link.inputs)) placeLink(layers[byId.get(from.source)], from.prop);
+    linked.push({ track, l, prop, link });
   }
   for (const l of layers) if (l.def.links) for (const prop of Object.keys(l.def.links)) placeLink(l, prop);
 
@@ -2437,6 +2601,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return out.compose(position, quaternion, scaleV);
   }
 
+  for (const l of layers) if (l.ready) l.ready();
+
   return {
     duration,
     cutTime: doc.cutTime === undefined ? null : doc.cutTime,
@@ -2456,10 +2622,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           l.childOk = clipOk;
         }
       }
-      for (const link of linked) {
-        const value = sample(link.from, link.source.time) * link.factor + link.offset;
-        link.track.linked = Number.isFinite(value) ? value : 0;
-      }
+      const past = (l, back) => clockOf(l, outer - back);
+      const now = (l, prop, back) => (back === 0 ? sample(l.tracks[prop], l.time) : readAt(l, prop, past, back));
+      for (const { track, l, prop, link } of linked) track.linked = solveLink(l, prop, link, l.time, now);
       if (motion) {
         for (const l of chain) {
           localAt(l, l.time, l.world);

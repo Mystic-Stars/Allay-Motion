@@ -209,7 +209,6 @@ describe('T-ANIM-117 生物图层', () => {
       for (const id of CREATURES) {
         const rig = CREATURE_RIGS[id];
         const short = id.slice(10);
-        need('names', short);
         for (const axis of rig.variants) if (axis.length > 1) axis.forEach((v) => option(short, v));
         expect(rig.axes?.length ?? 0, id).toBe(rig.variants.length - 1);
         rig.axes?.forEach((a) => need('axes', a));
@@ -223,6 +222,7 @@ describe('T-ANIM-117 生物图层', () => {
       }
       expect(missing, language).toEqual([]);
     }
+    expect(creatureNames().filter((c) => !c.name || !c.nameZh)).toEqual([]);
     expect(new Set(creatureNames().map((c) => c.nameZh)).size).toBe(CREATURES.length);
   });
 });
