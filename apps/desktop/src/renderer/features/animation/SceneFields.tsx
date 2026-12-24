@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { formatStateProps } from '../../../shared/animation/scene3d';
-import { LIGHT_KINDS, type Layer } from '../../../shared/animation/schema';
+import { LIGHT_DEFAULTS, LIGHT_KINDS, type Layer } from '../../../shared/animation/schema';
 import { readBlockstateJson } from '../../engine-host/structure-client';
 import { useResourceStore } from '../../stores/resourceStore';
 import { blockPropSpec, defaultProps, type PropSpec } from '../structure-editor/states';
@@ -38,6 +38,11 @@ export function StructureFields({ resolved: r, field, bind }: { resolved: Extrac
 
 export function LightFields({ layer, resolved: r, field, bind, set }: { layer: Extract<Layer, { type: 'light' }>; resolved: Extract<ResolvedLayer, { type: 'light' }>; set(patch: Record<string, unknown>): void } & Editing) {
   const { t } = useTranslation();
+  const number = (name: 'angle' | 'softness' | 'width' | 'height', min: number, max: number, step: number) => (
+    <Row label={t(`anim.scene3d.${name}`)} bind={bind(name, t(`anim.scene3d.${name}`))}>
+      <ScrubNumberField value={r[name] ?? LIGHT_DEFAULTS[name]} min={min} max={max} step={step} label={t(`anim.scene3d.${name}`)} testId={`anim-light-${name}`} onChange={(v) => field(name, v)} />
+    </Row>
+  );
   return (
     <>
       <Row label={t('anim.scene3d.kind')}>
@@ -52,10 +57,22 @@ export function LightFields({ layer, resolved: r, field, bind, set }: { layer: E
           {r.colorTo && <ColorField value={r.colorTo} onChange={(v) => set({ colorTo: v })} label={t('anim.scene3d.colorTo')} />}
         </div>
       </Row>
-      {r.kind === 'point' && (
+      {(r.kind === 'point' || r.kind === 'spot') && (
         <Row label={t('anim.scene3d.range')} bind={bind('range', t('anim.scene3d.range'))}>
           <ScrubNumberField value={r.range} min={1} max={100000} step={10} label={t('anim.scene3d.range')} testId="anim-light-range" onChange={(v) => field('range', v)} />
         </Row>
+      )}
+      {r.kind === 'spot' && (
+        <>
+          {number('angle', 1, 170, 1)}
+          {number('softness', 0, 1, 0.05)}
+        </>
+      )}
+      {r.kind === 'area' && (
+        <>
+          {number('width', 1, 20000, 10)}
+          {number('height', 1, 20000, 10)}
+        </>
       )}
       {r.kind !== 'ambient' && (
         <>

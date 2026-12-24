@@ -91,6 +91,17 @@ export default {
       wall.scale.set(40, 200, 400);
       c.scene.add(floor, wall);
       c.setCamera(lens(40, 0, 1500, 0.01, 0, 0, 0));
+      // 从上方照下来的聚光灯：圈里亮、圈外黑，墙后面有影子
+      if (has('spot')) {
+        c.setLighting({ spot: [{ position: [0, 500, 0], direction: [0.6, -1, 0], range: 3000, angle: 30, softness: 0.1, intensity: 1, castShadow: !has('through') }] });
+        return still();
+      }
+      // 墙左上方的面光；small 时面小得多，影子的边就硬
+      if (has('area')) {
+        const wide = has('small') ? 20 : 400;
+        c.setLighting({ area: [{ position: [-300, 500, 0], direction: [0.5, -1, 0], right: [0, 0, 1], width: wide, height: wide, intensity: has('small') ? 64 : 1, castShadow: !has('through') }] });
+        return still();
+      }
       c.setLighting({ point: [{ position: [0, 100, 0], range: 900, intensity: 1, castShadow: !has('through') }, { position: [-600, 100, 0], range: 200, intensity: 1 }] });
       return still();
     }

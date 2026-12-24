@@ -289,11 +289,18 @@ export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player
 export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
 export const MODEL_LAYER_LOOPS = ['file', 'once', 'loop', 'hold'] as const;
-export const LIGHT_KINDS = ['ambient', 'directional', 'point'] as const;
+export const LIGHT_KINDS = ['ambient', 'directional', 'point', 'spot', 'area'] as const;
+export type LightKind = (typeof LIGHT_KINDS)[number];
+/** 有位置的灯：可以拖、可以走路径 */
+export const placedLight = (kind: LightKind): boolean => kind === 'point' || kind === 'spot' || kind === 'area';
+/** 聚光灯、面光自己的字段没写时的值（字段缺省不写进文档，旧文档读写不变） */
+export const LIGHT_DEFAULTS = Object.freeze({ angle: 45, softness: 0.3, width: 400, height: 400 });
 /** 一个三维场景里每种灯最多几个（同引擎的上限） */
-export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16 };
-/** 一个三维场景里投影子的灯最多几盏。点光源不限：同一刻引擎取离镜头最近的 4 盏 */
-export const MAX_SHADOW_LIGHTS = { directional: 1, point: MAX_SCENE_LIGHTS.point } as const;
+export const MAX_SCENE_LIGHTS: Readonly<Record<(typeof LIGHT_KINDS)[number], number>> = { ambient: 8, directional: 4, point: 16, spot: 16, area: 4 };
+/** 点光源和聚光灯合计 */
+export const MAX_SCENE_LAMPS = 16;
+/** 一个三维场景里投影子的灯最多几盏。只有平行光有限制：点光源和聚光灯同一刻由引擎取离镜头最近的 4 盏，面光取 2 盏 */
+export const MAX_SHADOW_LIGHTS = { directional: 1, point: MAX_SCENE_LIGHTS.point, spot: MAX_SCENE_LIGHTS.spot, area: MAX_SCENE_LIGHTS.area } as const;
 
 // ---- 形状的填充、描边，和混合方式（第三轮）----
 
@@ -556,7 +563,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...LayerBase, type: z.literal('bone'), bone: z.string().max(256).default('') }),
   /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
-   * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止。颜色 color（有 colorTo 时按 colorMix 过渡），亮度是属性 intensity
+   * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止；spot 聚光灯，在图层的位置朝平行光同样的方向照出一个锥；
+   * area 面光，width × height 的矩形，朝同样的方向发光，不转时宽沿左右、高沿前后。颜色 color（有 colorTo 时按 colorMix 过渡），亮度是属性 intensity
    */
   z.strictObject({
     ...LayerBase,
@@ -564,11 +572,18 @@ export const LayerSchema = z.discriminatedUnion('type', [
     kind: z.enum(LIGHT_KINDS).default('point'),
     color: bindable(hex).default('#FFFFFF'),
     colorTo: hex.optional(),
-    /** 环境光不投影子。一个场景里最多一盏平行光投影子；点光源不限，同一刻引擎取离镜头最近的 4 盏 */
+    /** 环境光不投影子。一个场景里最多一盏平行光投影子；点光源和聚光灯同一刻取离镜头最近的 4 盏，面光（软影）取 2 盏 */
     castShadow: z.boolean().default(false),
     /** 影子画到离镜头多远（设计单位）：越远影子的边越粗 */
     shadowDistance: finite.min(100).max(100_000).default(4000),
     range: bindable(finite.min(1).max(100_000)).default(800),
+    /** 聚光灯的整个张角（度），缺省 45 */
+    angle: bindable(finite.min(1).max(170)).optional(),
+    /** 聚光灯边缘多软：0 是硬边，1 从中心就开始变暗，缺省 0.3 */
+    softness: bindable(finite.min(0).max(1)).optional(),
+    /** 面光的宽和高（设计单位，乘上图层的缩放），缺省 400。越大影子越软 */
+    width: bindable(finite.min(1).max(20_000)).optional(),
+    height: bindable(finite.min(1).max(20_000)).optional(),
   }),
   /** 空对象只传递变换和可见性，不绘制也不创建合成。 */
   z.strictObject({ ...LayerBase, type: z.literal('null') }),
@@ -800,7 +815,7 @@ export const AnimationDocShape = z
       return undefined;
     };
     const lights = new Map<string, Record<(typeof LIGHT_KINDS)[number], number>>();
-    const shadowed = new Map<string, { directional: number; point: number }>();
+    const shadowed = new Map<string, Record<Exclude<LightKind, 'ambient'>, number>>();
     doc.layers.forEach((l, i) => {
       const box = container(l.id);
       const parentBox = box === undefined ? undefined : byId.get(box);
@@ -819,11 +834,12 @@ export const AnimationDocShape = z
       if (l.type === 'light') {
         if (scene === null) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a light must be inside a 3D scene' });
         else {
-          const n = lights.get(scene) ?? { ambient: 0, directional: 0, point: 0 };
+          const n = lights.get(scene) ?? { ambient: 0, directional: 0, point: 0, spot: 0, area: 0 };
           lights.set(scene, n);
           if (++n[l.kind] > MAX_SCENE_LIGHTS[l.kind]) ctx.addIssue({ code: 'custom', path: ['layers', i, 'kind'], message: `at most ${MAX_SCENE_LIGHTS[l.kind]} ${l.kind} lights in a 3D scene` });
+          else if ((l.kind === 'point' || l.kind === 'spot') && n.point + n.spot > MAX_SCENE_LAMPS) ctx.addIssue({ code: 'custom', path: ['layers', i, 'kind'], message: `at most ${MAX_SCENE_LAMPS} point and spot lights together in a 3D scene` });
           if (l.kind !== 'ambient' && l.castShadow) {
-            const used = shadowed.get(scene) ?? { directional: 0, point: 0 };
+            const used = shadowed.get(scene) ?? { directional: 0, point: 0, spot: 0, area: 0 };
             shadowed.set(scene, used);
             if (++used[l.kind] > MAX_SHADOW_LIGHTS[l.kind]) ctx.addIssue({ code: 'custom', path: ['layers', i, 'castShadow'], message: `at most ${MAX_SHADOW_LIGHTS[l.kind]} ${l.kind} light(s) in a 3D scene can cast shadows` });
           }
@@ -931,6 +947,7 @@ export function bindingSites(doc: Pick<AnimationDoc, 'duration' | 'layers' | 'so
     if (l.type === 'light') {
       at([...base, 'color'], l.color, 'color');
       at([...base, 'range'], l.range, 'number');
+      for (const k of ['angle', 'softness', 'width', 'height'] as const) at([...base, k], l[k], 'number');
     }
     if (l.type === 'block' || l.type === 'item' || l.type === 'text' || l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model') at([...base, 'size'], l.size, 'number');
     for (const [prop, track] of Object.entries(l.props)) {

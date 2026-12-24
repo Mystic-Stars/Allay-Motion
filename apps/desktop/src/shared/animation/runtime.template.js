@@ -1127,7 +1127,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     if (def.scene3d) {
       const comp = surfaces.get(def.id);
       const lights = doc.layers.filter((l) => l.type === 'light' && containerOf(l) === def.id);
-      stages.set(def.id, { scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [] } : null });
+      stages.set(def.id, { scene: comp.scene, setSurface: comp.setSurface, comp, lit: lights.length > 0, lighting: lights.length > 0 ? { ambient: [], directional: [], point: [], spot: [], area: [] } : null });
     }
   }
   // 整组合成给子层一个自己的时间轴（同 composition-time.ts 的 childTime）：组内时刻 = 组的时刻 − offset，
@@ -1201,6 +1201,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
     const entry = { color: from, intensity: 0 };
     if (def.kind === 'directional') Object.assign(entry, { direction: [0, -1, 0], castShadow: def.castShadow === true, shadowDistance: def.shadowDistance });
     if (def.kind === 'point') Object.assign(entry, { position: [0, 0, 0], range: def.range, castShadow: def.castShadow === true });
+    if (def.kind === 'spot') Object.assign(entry, { position: [0, 0, 0], direction: [0, -1, 0], range: def.range, angle: def.angle ?? 45, softness: def.softness ?? 0.3, castShadow: def.castShadow === true });
+    if (def.kind === 'area') Object.assign(entry, { position: [0, 0, 0], direction: [0, -1, 0], right: [1, 0, 0], width: 0, height: 0, castShadow: def.castShadow === true });
     stage.lighting[def.kind].push(entry);
     return { entry, from, to: typeof def.colorTo === 'string' ? parseInt(def.colorTo.slice(1), 16) : from };
   }
@@ -1224,7 +1226,12 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults) {
       entry.position[0] = e[12];
       entry.position[1] = e[13];
       entry.position[2] = e[14];
-      entry.range = l.def.range * Math.hypot(e[0], e[1], e[2]);
+      const size = Math.hypot(e[0], e[1], e[2]);
+      if (entry.right) {
+        for (let i = 0; i < 3; i++) entry.right[i] = e[i];
+        entry.width = (l.def.width ?? 400) * size;
+        entry.height = (l.def.height ?? 400) * size;
+      } else entry.range = l.def.range * size;
     }
   }
   /** 方块状态写在方块 ID 后面：[facing=north,half=top]，键按字母序（同结构的调色板） */
