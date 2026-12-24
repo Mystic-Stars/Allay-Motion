@@ -52,6 +52,21 @@ describe('T-MDL-5 模型库', () => {
     expect(await readdir(join(dir, 'models'))).toEqual([robot.id]);
   });
 
+  it('T-ENG-LAZY-8 换内容的那一刻来读，读到旧的或新的，不会当成没有', async () => {
+    const store = new UserModelStore(dir);
+    const robot = await imported(store, await save('robot.bbmodel', robotModel()));
+    const other = await save('v2.bbmodel', referenceModel());
+    const swapping = store.replaceFile(robot.id, other);
+    const results: boolean[] = [];
+    for (let i = 0; i < 40; i++) {
+      const reading = store.read(robot.id);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      results.push((await reading) !== null);
+    }
+    expect(await swapping).toMatchObject({ ok: true });
+    expect(results.every(Boolean)).toBe(true);
+  });
+
   it('换成坏文件时原来的留着；文件在库里被改坏时当作没有', async () => {
     const store = new UserModelStore(dir);
     const robot = await imported(store, await save('robot.bbmodel', robotModel()));
