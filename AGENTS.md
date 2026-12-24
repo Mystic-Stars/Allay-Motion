@@ -11,13 +11,16 @@
 | 文档 | 内容 | 什么时候读 |
 |---|---|---|
 | `docs/01-product-architecture.md` | 产品范围、技术栈、仓库结构、进程模型、安全基线、IPC | 开工前通读 |
-| `docs/08-milestones.md` | 九个里程碑和各自的验收条件 | 开工前通读；每个里程碑开始时重读对应一节 |
-| `docs/02-engine.md` | 渲染引擎、帧管线、确定性 | M1 |
-| `docs/05-export.md` | 导出流程、实测过的 FFmpeg 命令行 | M1、M7 |
-| `docs/03-assets.md` | 三层资源栈、内置素材、方块目录 | M2 |
-| `docs/04-templates.md` | 模板格式、参数类型、运行时接口、六个内置模板 | M3、M6 |
-| `docs/06-ui-design.md` | 设计变量、布局、组件、文案 | M0（设计变量）、M4 |
-| `docs/07-allay-mascot.md` | 悦灵的形象、组件、出场编排 | M4（接口）、M5 |
+| `docs/08-milestones.md` | 各里程碑（M0–M8、MD）和验收条件 | 开工前通读；做某个里程碑里的事之前重读对应一节 |
+| `docs/02-engine.md` | 渲染引擎、帧管线、确定性 | 改引擎、渲染 |
+| `docs/05-export.md` | 导出流程、实测过的 FFmpeg 命令行 | 改导出 |
+| `docs/03-assets.md` | 三层资源栈、内置素材、方块目录 | 改素材、资源包、选择器 |
+| `docs/04-templates.md` | 模板格式、参数类型、运行时接口、六个内置模板 | 改模板或模板接口 |
+| `docs/06-ui-design.md` | 设计变量、布局、组件、文案 | 改界面 |
+| `docs/07-allay-mascot.md` | 悦灵的形象、组件、出场编排 | 改悦灵 |
+| `docs/animation-editor.md` | 动画文档格式、动画编辑器、三维场景、特效 | 改动画编辑器或 MCP 的动画工具（篇幅长，读相关的节） |
+| `docs/structures.md`、`docs/entity-models.md` | 结构导入与编辑、生物和玩家模型 | 改结构、存档导入、实体（篇幅长，读相关的节） |
+| `docs/model-editor.md`、`docs/cover-maker.md` | 建模编辑与 Blockbench 组件、封面制作 | 改对应功能 |
 | `docs/09-compliance.md` | 素材与品牌的规则、许可、需要人确认的事项 | 开工前通读；引入任何素材或依赖之前 |
 
 ## 硬性规则

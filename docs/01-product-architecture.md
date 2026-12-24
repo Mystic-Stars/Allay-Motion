@@ -274,7 +274,7 @@ logs/
 | `pnpm dist` | 按当前机器打包并跑打包后的检查：Windows 上生成 x64 安装包，macOS 上生成本机架构的 dmg 和 zip |
 
 - TypeScript 严格模式，不用 `any`；跨进程和跨线程的边界都有 schema。
-- CI（`.github/workflows/ci.yml`，Windows）跑 `pnpm check`，内置模板的引擎测试默认跑抽样验收、分成 2 份：第 1 份随 `pnpm check` 跑，第 2 份另由“模板引擎测试”作业并行跑；全量压力测试不在 CI 里。`pnpm dist` 在发版工作流（`release.yml`）里跑，Windows 和 macOS 各自打包。CI 上的 WebGL 是软件渲染，基准图比较按 `04-templates.md` 4.11 放宽。
+- CI（`.github/workflows/ci.yml`，Windows）只跑 `pnpm check:ci`；要渲染画面的 `pnpm check:gpu` 在有显卡的开发机上跑（`docs/decisions.md` 2026-12-19）。内置模板的引擎测试默认是抽样验收，全量压力测试按需手动跑。`pnpm dist` 在发版工作流（`release.yml`）里跑，Windows 和 macOS 各自打包。
 - 找不到 WebGL2 时，应用显示一个说明页（显卡或驱动不支持）并附诊断信息，不白屏。
 
 ## 1.11 验收测试
