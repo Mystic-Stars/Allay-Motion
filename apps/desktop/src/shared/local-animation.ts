@@ -115,7 +115,7 @@ export const AnimationResult = z.union([
   z.strictObject({ error: z.enum(ANIMATION_ERRORS), issues: z.array(AnimationIssue).max(20).optional(), revision: revision.optional() }),
   AnimationTarget,
   z.strictObject({ ok: z.literal(true) }),
-  z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional() }),
+  z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
   z.strictObject({ format: z.json() }),
   StructureWritten,
