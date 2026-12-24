@@ -147,7 +147,7 @@ describe('T-STR-BE 结构里的方块实体', () => {
     expect(out[2]).toBe(other);
   });
 
-  it('宿主：原版的方块实体（含告示牌）给空的部件、fallback entity；模组的告示牌不画', async () => {
+  it('宿主：原版的方块实体（含告示牌）给空的部件、fallback entity；模组的告示牌用粒子贴图画成整方块', async () => {
     const files: Record<string, unknown> = {
       'assets/minecraft/blockstates/red_banner.json': { variants: { '': { model: 'minecraft:block/banner' } } },
       'assets/minecraft/blockstates/player_wall_head.json': { variants: { '': { model: 'minecraft:block/skull' } } },
@@ -162,11 +162,12 @@ describe('T-STR-BE 结构里的方块实体', () => {
     };
     const read: ReadJson = async (p) => files[p] ?? null;
     const r = await bakeBlockStates(['minecraft:air', 'minecraft:red_banner[rotation=3]', 'minecraft:player_wall_head[facing=west]', 'minecraft:blue_shulker_box[facing=up]', 'minecraft:oak_sign[rotation=0]', 'test:willow_sign[rotation=0]'], read);
-    expect(r.blocks.map((b) => b?.fallback)).toEqual([undefined, 'entity', 'entity', 'entity', 'entity', 'hidden']);
-    expect(r.blocks.slice(1).every((b) => b!.parts.length === 0)).toBe(true);
+    expect(r.blocks.map((b) => b?.fallback)).toEqual([undefined, 'entity', 'entity', 'entity', 'entity', 'particle']);
+    expect(r.blocks.slice(1, 5).every((b) => b!.parts.length === 0)).toBe(true);
     const drawn = withBlockEntities(r.blocks);
     expect(drawn.slice(1, 5).every((b) => b!.parts[0]!.choices[0]!.quads.length > 0)).toBe(true);
-    expect(drawn[5]!.parts).toEqual([]);
+    expect(drawn[5]!.parts).toEqual(r.blocks[5]!.parts);
+    expect(drawn[5]!.parts[0]!.choices[0]!.quads).toHaveLength(6);
   });
 
   it('潮涌核心：6 × 6 × 6 的壳在格子正中；钟身挂在 (8, 12, 8)，口在 y = 4', () => {
