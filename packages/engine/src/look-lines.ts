@@ -4,27 +4,44 @@
 // 实时画面和高质量渲染用的是同一步：路径追踪的颜色盖上去以后，深度和编号仍是实时画的，线正好落在同样的位置。
 //
 // 取样的位置一律偏移偶数个像素，原因同 look-surface.ts：半透明的东西按 2 × 2 个像素分段取舍。
-import type { Material, Texture } from 'three';
+import { AdditiveBlending, type Material, type Texture } from 'three';
 
 /** 线最多分几圈找边；更粗时每圈隔得更开 */
 const RINGS = 6;
 
-/** 材质编号放在半浮点里，2048 以内的整数是准的 */
-const IDS = 2039;
+/**
+ * 材质编号放在半浮点里。结构图集里的贴图按名字算，1–2039（2048 以内的整数是准的）；别的材质每次画之前按场景里的顺序现编，
+ * 从 2048 起的偶数（4096 以内偶数是准的）。两段不重叠，也不看以前画过什么，预览和导出才一样
+ */
+const HASHES = 2039;
+const COUNTED = 1024;
 export function lineIdOf(name: string): number {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (Math.imul(h, 31) + name.charCodeAt(i)) >>> 0;
-  return (h % IDS) + 1;
+  return (h % HASHES) + 1;
 }
 
-const ids = new WeakMap<object, number>();
-let next = 0;
-/** 同一张贴图的材质是同一个编号；没有贴图的各算各的 */
-export function lineIdFor(material: Material): number {
-  const key = (material as Material & { map?: Texture | null }).map ?? material;
-  let id = ids.get(key);
-  if (!id) ids.set(key, (id = (next++ % IDS) + 1));
-  return id;
+const groups = new WeakMap<Material, object>();
+/** 叠在一起的几层（生物的花纹、物品的各层）算同一种材质，层与层之间不画线 */
+export function groupLines(key: object, material: Material): void {
+  groups.set(material, key);
+}
+
+let numbers = new Map<object, number>();
+const keyOf = (m: Material): object => groups.get(m) ?? (m as Material & { map?: Texture | null }).map ?? m;
+/** 按给的顺序编号；同一组、同一张贴图的是同一个 */
+export function numberLines(materials: Iterable<Material>): void {
+  numbers = new Map();
+  for (const m of materials) {
+    const key = keyOf(m);
+    if (!numbers.has(key)) numbers.set(key, 2048 + 2 * (numbers.size % COUNTED));
+  }
+}
+
+/** 光晕、草方块侧面的叠加层不参与描边（0）；镂空的方块贴图是负的 */
+export const drawsLines = (m: Material): boolean => m.blending !== AdditiveBlending && m.userData.overlay !== true;
+export function lineIdFor(m: Material): number {
+  return drawsLines(m) ? (numbers.get(keyOf(m)) ?? 0) * (m.userData.render === 'cutout' ? -1 : 1) : 0;
 }
 
 /**
@@ -55,7 +72,9 @@ void main() {
   vec3 n = normalOf(mine.xy);
   float dist = uOrtho > 0.5 ? 1.0 : max(-p.z, 1.0);
   float foot = dist / uScale;
-  float width = uLine.x * (uLine.w > 0.0 ? min(1.0, uLine.w / max(-p.z, 1.0)) : 1.0);
+  // 镂空贴图的洞边线很密，早一些开始变细；正交相机里东西不随远近变小，线也不变
+  float fade = uLine.w * (mine.z < 0.0 ? 0.25 : 1.0);
+  float width = uLine.x * (fade > 0.0 && uOrtho < 0.5 ? min(1.0, fade / dist) : 1.0);
   float ring = max(2.0, width / ${RINGS}.0);
   float k = 0.0;
   for (int i = 1; i <= ${RINGS}; i++) {

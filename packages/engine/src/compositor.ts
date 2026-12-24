@@ -850,7 +850,7 @@ export class Compositor {
         renderer.clear(true, true, false);
         const lined = look && look.lines > 0 ? look : null;
         // 描边画在世界上面、文字和图片下面
-        const line = lined && (() => this.lookRig().drawLines(rt, n.camera, lined, rt.width / n.width, picture !== null, () => this.rig!.drawLineIds(() => this.drawPart(n, true, false))));
+        const line = lined && (() => this.lookRig().drawLines(rt, n.camera, lined, rt.width / n.width, picture !== null, () => this.rig!.drawLineIds(n.scene, () => this.drawPart(n, true, false))));
         if (line && !picture) {
           this.drawPart(n, true, n.scene.background !== null);
           line();

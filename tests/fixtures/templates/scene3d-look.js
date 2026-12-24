@@ -132,6 +132,25 @@ export default {
       c.setLighting({ ambient: [{ intensity: 0.5 }] });
       return still(() => c.setLook({ tone: 'clip', ...(has('none') ? {} : { lines: { width: 40, color: 0x00ff00, amount: has('off') ? 0 : 1, silhouette: !has('nooutline'), crease: !has('nocrease'), material: !has('nomaterial') } }) }));
     }
+    // 描边：两种方块拼的一面墙前面站一只悦灵；leaf 是一块树叶（inst 用实例化的画）
+    if (name === 'linelayers') {
+      if (has('leaf')) {
+        const leaf = await ctx.resources.block('test:leaf', { shading: false });
+        if (has('inst')) {
+          const batch = leaf.instanced(1);
+          batch.setMatrix(0, new ctx.THREE.Matrix4());
+          batch.commit();
+          c.scene.add(at(batch.object, 0, 0, 0, 600));
+        } else c.scene.add(at(leaf.single(), 0, 0, 0, 600));
+      } else {
+        const [a, b] = [await ctx.resources.block('test:cube_a', { shading: false }), await ctx.resources.block('test:cube_b', { shading: false })];
+        c.scene.add(at(a.single(), -400, 0, -500, 800), at(b.single(), 400, 0, -500, 800));
+        if (!has('empty')) c.scene.add(at((await ctx.resources.entity('minecraft:allay')).object, 0, -150, 200, 500));
+      }
+      c.setCamera(lens(40, 0, 0, 1583.6, 0, 0, 0));
+      c.setLighting({ ambient: [{ intensity: 0.5 }] });
+      return still(() => c.setLook({ tone: 'clip', lines: { width: 20, color: 0x00ff00, silhouette: !has('nooutline'), crease: false, material: !has('nomaterial') } }));
+    }
     // 地板上立着一块方块，只有环境光
     if (name === 'corner') {
       const block = await ctx.resources.block('test:cube_a', { shading: false });
