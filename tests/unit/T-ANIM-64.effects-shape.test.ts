@@ -1,7 +1,7 @@
 // AE 缺口“部分”项的第二批（docs/animation-editor.md 6.18）：调色与投影效果的参数（运行时 → setEffects，合成器钳值、
 // 额外缓冲与读取边界）、自由贝塞尔形状（schema、外框与点选、拆段与角点平滑、运行时网格和描边绘制）、拾取父级的候选。
 import { describe, expect, it } from 'vitest';
-import { canParent } from '../../apps/desktop/src/renderer/features/animation/parenting';
+import { canParent, parentOptions } from '../../apps/desktop/src/renderer/features/animation/parenting';
 import { compositionPath, insideClock } from '../../apps/desktop/src/shared/animation/composition-time';
 import { keyIndexAt, KEY_EPSILON } from '../../apps/desktop/src/shared/animation/edit';
 import { moveHandle, pathPolyline, shapeHalf, splitSegment, toggleSmooth } from '../../apps/desktop/src/shared/animation/path';
@@ -122,6 +122,11 @@ it('T-ANIM-66 拾取父级：排除自己、子孙和调整层，整组合成内
   expect(canParent(d, 'k', 'p', 'p')).toBe(true);
   expect(canParent(d, 'k', 'o', 'p')).toBe(false);
   expect(canParent(undefined, 'k', 'o', null)).toBe(false);
+  // 下拉框一次列出的，和拾取时逐个判断的一致：自己和子孙不在里面，不会成环
+  expect(parentOptions(d, 'c', null).map((l) => l.id)).not.toContain('k');
+  for (const layer of d.layers) for (const inside of [null, 'p']) {
+    expect(parentOptions(d, layer.id, inside).map((l) => l.id)).toEqual(d.layers.filter((l) => canParent(d, layer.id, l.id, inside)).map((l) => l.id));
+  }
 });
 
 it('T-ANIM-56 嵌套重映射的局部时间落在容差内时仍定位到原键', () => {
