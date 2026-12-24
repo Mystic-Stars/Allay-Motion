@@ -44,6 +44,7 @@ import type {
 import type { ProjectData, ProjectOpenResult, ProjectRecoverResult, ProjectSaveResult, RecentProject, RecoveryInfo } from '../shared/project';
 import type { UiSettings, UiSettingsPatch } from '../shared/settings';
 import type { FolderChooseResult, FolderInfo, FolderKind, FoldersInfo } from '../shared/folders';
+import type { ModelToolAction, ModelToolBounds, ModelToolFinishResult, ModelToolOpenResult, ModelToolState } from '../shared/model-tool';
 import type { UpdateState } from '../shared/updates';
 import type {
   CreateFromAnimationResult,
@@ -346,6 +347,22 @@ export interface AllayApi {
     removeOnQuit(ids: string[]): Promise<void>;
     rename(id: string, name: string): Promise<UserModelInfo | null>;
     onChanged(callback: (ids: [string]) => void): () => void;
+  };
+  /** 内嵌的建模组件（docs/model-editor.md 第 6 节）；下载、隔离的视图都在主进程。官网没有 */
+  modelTool?: {
+    /** 这次构建没有带、或组件还没有发布时为 null */
+    state(): Promise<ModelToolState | null>;
+    act(action: ModelToolAction): Promise<ModelToolState | null>;
+    /** 在主窗口里打开模型库里的一个模型；装载好了才返回，这时还没有显示 */
+    open(request: { model: string; language: 'zh-CN' | 'en' }): Promise<ModelToolOpenResult>;
+    /** 放在窗口里的哪一块（CSS 像素）；null 是先藏起来，让对话框露出来 */
+    place(bounds: ModelToolBounds | null): Promise<void>;
+    dirty(): Promise<boolean>;
+    /** 取回改好的模型并存成模型库里新的一个；组件还开着，由 close 关 */
+    finish(): Promise<ModelToolFinishResult>;
+    close(): Promise<void>;
+    onChanged(callback: (state: ModelToolState) => void): () => void;
+    onCrashed(callback: (reason: string) => void): () => void;
   };
   /** 用户导入的字体（复制在应用数据目录里，按内容哈希登记） */
   fonts: {
