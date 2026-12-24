@@ -10,6 +10,7 @@ import type { BitmapFontPayload, FontPayload, FontProviderPayload, FontStyle, Te
 import * as THREE from 'three';
 import { flipRowsInto, makeDataTexture, type Warn } from './resources';
 import { outputPixelUniform } from './pipeline';
+import { readTextDepth, solidTextObject, type SolidRegion } from './solid-text';
 import { scaleNearest, strokeMargin, strokeRgba } from './stroke-text';
 
 /** 一个字体像素的子像素数 */
@@ -686,6 +687,37 @@ export const italicShift = (yFromBaseline: number): number => -0.75 - 0.25 * yFr
  * 原点：水平方向按 align（内容框的左边、中点、右边），垂直方向在内容框的中线。
  */
 export function textGeometry(raster: RasterText, unit: number, align: 'left' | 'center' | 'right', italic: boolean): THREE.BufferGeometry {
+  const W = raster.width + 2 * raster.pad;
+  const H = raster.height + 2 * raster.pad;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (const r of textRegions(raster, unit, align, italic)) {
+    const base = pos.length / 3;
+    // 左上、左下、右下、右上
+    const corners: [number, number][] = [
+      [r.x0, r.y0],
+      [r.x0, r.y1],
+      [r.x1, r.y1],
+      [r.x1, r.y0],
+    ];
+    for (const [sx, sy] of corners) {
+      const [x, y] = r.at(sx, sy);
+      pos.push(x, y, 0);
+      // 贴图第一行是顶部（makeDataTexture 在 CPU 上翻过，v = 1 是顶部）
+      uv.push(sx / W, 1 - sy / H);
+    }
+    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** 上面说的那几块四边形：贴图里的子像素范围，和子像素的角在设计单位里的位置 */
+function textRegions(raster: RasterText, unit: number, align: 'left' | 'center' | 'right', italic: boolean): SolidRegion[] {
   const { width, height, pad } = raster;
   const W = width + 2 * pad;
   const H = height + 2 * pad;
@@ -706,33 +738,12 @@ export function textGeometry(raster: RasterText, unit: number, align: 'left' | '
       bands.push({ y0, y1, baseline: pad + l.baseline, spans: italics[i] ?? [{ x0: 0, x1: W, italic: true }] });
     });
   }
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  for (const b of bands) {
-    for (const s of b.spans) {
+  return bands.flatMap((b) =>
+    b.spans.map((s) => {
       const shift = (sy: number) => (s.italic ? italicShift((sy - b.baseline) / SUB) * unit : 0);
-      const base = pos.length / 3;
-      // 左上、左下、右下、右上
-      const corners: [number, number][] = [
-        [s.x0, b.y0],
-        [s.x0, b.y1],
-        [s.x1, b.y1],
-        [s.x1, b.y0],
-      ];
-      for (const [sx, sy] of corners) {
-        pos.push(X(sx) + shift(sy), Y(sy), 0);
-        // 贴图第一行是顶部（makeDataTexture 在 CPU 上翻过，v = 1 是顶部）
-        uv.push(sx / W, 1 - sy / H);
-      }
-      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  return geometry;
+      return { x0: s.x0, x1: s.x1, y0: b.y0, y1: b.y1, at: (sx: number, sy: number) => [X(sx) + shift(sy), Y(sy)] as const };
+    }),
+  );
 }
 
 /** 文字对象的公共部分：一张贴图、一个网格，不透明度改材质 */
@@ -887,11 +898,15 @@ export function createText(opts: TextOptions, source: GlyphSource, warn: Warn, o
   const runs = textRuns(opts.text, st, color);
 
   const laid = layoutWithWarnings(runs, source, maxWidthPx, align, st.italic, warn);
-  if (st.outline && st.outlineWidth) return strokedBitmapText(laid, runs, st, size, align, pixelScale, owned, source, env?.seed ?? 0);
+  const depth = readTextDepth(opts.depth);
   const obfuscated = runs.some((r) => r.obfuscated);
+  if (depth !== null && obfuscated) throw new TypeError('text with depth cannot have obfuscated spans');
+  if (st.outline && st.outlineWidth) return strokedBitmapText(laid, runs, st, size, align, pixelScale, owned, source, env?.seed ?? 0, depth);
   const seed = env?.seed ?? 0;
   const W = laid.width + 2 * laid.pad;
   const H = laid.height + 2 * laid.pad;
+  const raster: RasterText = { width: laid.width, height: laid.height, pad: laid.pad, pixels: new Uint8Array(0), lines: laid.layout, italics: laid.italics };
+  if (depth !== null) return solidTextObject(paintText(laid, runs, { ...st, shadow: false }), W, H, textRegions(raster, size, align, st.italic), depth * size, (laid.width / SUB) * size, (laid.height / SUB) * size, owned);
   const tex = makeDataTexture(W, H, paintText(laid, runs, st, obfuscated ? obfuscationPicker(source, seed, 0) : undefined));
   // 文字一律最近邻，缩小也不平滑（2.8“像素对齐，不做平滑”）
   tex.minFilter = THREE.NearestFilter;
@@ -907,7 +922,6 @@ export function createText(opts: TextOptions, source: GlyphSource, warn: Warn, o
       tex.needsUpdate = true;
     });
   }
-  const raster: RasterText = { width: laid.width, height: laid.height, pad: laid.pad, pixels: new Uint8Array(0), lines: laid.layout, italics: laid.italics };
   const geometry = textGeometry(raster, size, align, st.italic);
   return textObjectFrom(tex, geometry, (laid.width / SUB) * size, (laid.height / SUB) * size);
 }
@@ -919,7 +933,7 @@ const MAX_STROKE_SIDE = 4096;
  * 粗描边的位图文字（TextOptions.outlineWidth）：正文按字体像素画好后最近邻放大到输出像素（像素感不变），
  * 再用 stroke-text.ts 画一圈连续、圆滑的描边；贴图线性取样。不画阴影；斜体不错切；乱码字取第 0 刻的字形、不随时间变。
  */
-function strokedBitmapText(laid: LaidText, runs: readonly Run[], st: ResolvedStyle, size: number, align: 'left' | 'center' | 'right', pixelScale: number, owned: THREE.Texture[], source: GlyphSource, seed: number): TextObject {
+function strokedBitmapText(laid: LaidText, runs: readonly Run[], st: ResolvedStyle, size: number, align: 'left' | 'center' | 'right', pixelScale: number, owned: THREE.Texture[], source: GlyphSource, seed: number, depth: number | null): TextObject {
   const W = laid.width + 2 * laid.pad;
   const H = laid.height + 2 * laid.pad;
   const obfuscated = runs.some((r) => r.obfuscated);
@@ -932,11 +946,6 @@ function strokedBitmapText(laid: LaidText, runs: readonly Run[], st: ResolvedSty
   const scaled = scaleNearest({ data: fill, W, H }, k / SUB);
   const stroked = strokeRgba(scaled, parseRgb(st.outline!), st.outlineWidth! * k);
   const m = (stroked.W - scaled.W) / 2;
-  const tex = makeDataTexture(stroked.W, stroked.H, stroked.data);
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  owned.push(tex);
   // 每个贴图像素的设计单位（横向按放大后的实际宽度算，纵向同）
   const upp = ((W / SUB) * size) / scaled.W;
   const w = (laid.width / SUB) * size;
@@ -945,6 +954,12 @@ function strokedBitmapText(laid: LaidText, runs: readonly Run[], st: ResolvedSty
   const gw = stroked.W * upp;
   const gh = stroked.H * upp;
   const x0 = align === 'left' ? 0 : align === 'center' ? -w / 2 : -w;
+  if (depth !== null) return solidTextObject(stroked.data, stroked.W, stroked.H, [{ x0: 0, y0: 0, x1: stroked.W, y1: stroked.H, at: (x, y) => [x0 - padU + x * upp, h / 2 + padU - y * upp] }], depth * size, w, h, owned, true);
+  const tex = makeDataTexture(stroked.W, stroked.H, stroked.data);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  owned.push(tex);
   const geometry = new THREE.PlaneGeometry(gw, gh);
   geometry.translate(x0 - padU + gw / 2, h / 2 + padU - gh / 2, 0);
   return textObjectFrom(tex, geometry, w, h);

@@ -217,6 +217,34 @@ describe('T-DEV-4 读写当前动画', () => {
     expect(doc().layers).toEqual([]);
   });
 
+  it('手脚目标：开、按住、踩实步伐都写成普通的字段和关键帧，出错时指出是哪一项', async () => {
+    open();
+    await grant();
+    expect(await edit([
+      { op: 'add', layer: { type: 'player', id: 'a', action: 'walk', props: { z: { keys: [{ t: 0, v: 0 }, { t: 1, v: 200 }] } } } },
+      { op: 'setIk', id: 'a', limb: 'rightHand', create: 'Goal' }, { op: 'holdLimb', id: 'a', limb: 'leftHand', at: 0.5 }, { op: 'plantFeet', id: 'a' },
+    ])).toMatchObject({ ids: ['a', 'target-1'] });
+    expect(doc().layers[0]).toMatchObject({ ik: { rightHand: { target: 'target-1' }, leftHand: {}, rightFoot: {}, leftFoot: {}, settle: true }, props: { leftHandIk: { keys: [{}, {}] }, rightFootIk: 1 } });
+    for (const [operation, path] of [
+      [{ op: 'setIk', id: 'a' }, 'limb'], [{ op: 'setIk', id: 'a', limb: 'leftHand', target: 'zz' }, 'target'], [{ op: 'holdLimb', id: 'target-1', limb: 'leftHand', at: 0 }, 'id'],
+    ] as const) expect(await edit([operation])).toMatchObject({ error: 'invalid', issues: [{ path: `operations.0.${path}` }] });
+    undo();
+    expect(doc().layers).toEqual([]);
+    // 骨骼的末端在哪里这边不知道：目标点放在模型图层的位置，返回里说明；换到一个图层时不用说
+    const bone = await edit([{ op: 'add', layer: { type: 'model', id: 'm' } }, { op: 'add', layer: { type: 'bone', id: 'b', parent: 'm', bone: 'arm' } }, { op: 'setIk', id: 'b' }]);
+    expect(bone).toMatchObject({ ids: ['m', 'b'], notes: [expect.stringContaining('goalX')] });
+    expect(await edit([{ op: 'add', layer: { type: 'null', id: 'n' } }, { op: 'setIk', id: 'b', target: 'n' }])).not.toHaveProperty('notes');
+  });
+
+  it('属性链接的算式：写得进去，写错指到算式；某些时刻除以零时在返回里说', async () => {
+    open();
+    await grant();
+    const link = (formula: string) => ({ x: { formula, inputs: { a: { source: 'b', prop: 'x' } } } });
+    expect(await edit([{ op: 'add', layer: { type: 'null', id: 'b', props: { x: { keys: [{ t: 0, v: 0 }, { t: 1, v: 60 }] } } } }, { op: 'add', layer: { type: 'null', id: 'a', links: link('clamp(a, 0, 5)') } }])).not.toHaveProperty('notes');
+    expect(await edit([{ op: 'update', id: 'a', fields: { links: link('eval(a)') } }])).toMatchObject({ error: 'invalid', issues: [{ message: expect.stringContaining('unknown function') }] });
+    expect(await edit([{ op: 'update', id: 'a', fields: { links: link('1 / a') } }])).toMatchObject({ notes: [expect.stringContaining('a.x divides by zero at 0.000')] });
+  });
+
   it('整份写入、改顶层字段、改画布；类型和图层不能从顶层改', async () => {
     open();
     await grant();
@@ -303,7 +331,7 @@ describe('T-DEV-4 读写当前动画', () => {
     const before = doc();
     for (const [operation, path] of [
       [{ op: 'add', layer: { type: 'light', kind: 'point' } }, 'layers.6.parent'],
-      [{ op: 'add', layer: { type: 'text', text: 'x', parent: 's' } }, 'layers.6.parent'],
+      [{ op: 'add', layer: { type: 'rect', parent: 's' } }, 'layers.6.parent'],
       [{ op: 'add', layer: { type: 'light', kind: 'directional', castShadow: true, parent: 's' } }, 'layers.6.castShadow'],
       [{ op: 'update', id: 's', fields: { look: { focus: { target: 'nobody' } } } }, 'layers.1.look.focus.target'],
       [{ op: 'update', id: 'town', fields: { structure: mine } }, 'operations.0.fields.structure'],

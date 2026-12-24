@@ -1,5 +1,6 @@
 // 在画面上摆骨骼（docs/model-editor.md“骨骼动作”）：关节是圆点，点一下选中；选中的有三个转环和三支移动箭头，中间的圆点随便拖。
-// 一个环、一支箭头正好改一个属性。拖一次是一步撤销，按图层的老规矩落关键帧；还没有骨骼图层时第一次拖动顺带加上。
+// 一个环、一支箭头正好改一个属性。骨骼正在够目标时，姿势由目标决定：拖的是目标点，转环只留一个，改肘或膝的朝向；它上一层的骨骼也只留这个环。
+// 拖一次是一步撤销，按图层的老规矩落关键帧；还没有骨骼图层时第一次拖动顺带加上。
 import type { Rig } from '@allay/template-sdk';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +8,7 @@ import { boneFrame, follow, ringPoints, slide, turner, type Point } from '../../
 import { propValue, round } from '../../../shared/animation/edit';
 import { setPropValues } from '../../../shared/animation/params';
 import { resolveShared } from '../../../shared/animation/resolve';
-import type { AnimationDoc, BONE_PROPS } from '../../../shared/animation/schema';
+import type { AnimationDoc, BONE_IK_PROPS, BONE_PROPS } from '../../../shared/animation/schema';
 import { notify } from '../../stores/noticeStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
@@ -52,6 +53,12 @@ export async function boneAt(model: string, point: [number, number]): Promise<{ 
   return { bones: rig?.bones.length ?? 0, hit: rig?.hit || null };
 }
 
+/** 骨骼的末端现在在哪里，用模型图层父级的坐标；没有画面时为 null */
+export async function boneTip(model: string, bone: string): Promise<[number, number, number] | null> {
+  const rig = await previewEngine.rig({ layer: model, t: useTransportStore.getState().time }).catch(() => null);
+  return rig?.bones.find((b) => b.name === bone)?.tip ?? null;
+}
+
 /** 骨骼现在在画面上的位置：时刻、文档变了重新问引擎，连着变时只问最新的 */
 function useRig(model: string): Rig['bones'] {
   const time = useTransportStore((s) => s.time);
@@ -79,24 +86,28 @@ function useRig(model: string): Rig['bones'] {
 }
 
 const AXES = [
-  { axis: 0, color: 'var(--danger)', move: 'x', turn: 'rotX' },
-  { axis: 1, color: 'var(--success)', move: 'y', turn: 'rotY' },
-  { axis: 2, color: 'var(--primary)', move: 'z', turn: 'rotZ' },
+  { axis: 0, color: 'var(--danger)', move: 'x', turn: 'rotX', goal: 'goalX' },
+  { axis: 1, color: 'var(--success)', move: 'y', turn: 'rotY', goal: 'goalY' },
+  { axis: 2, color: 'var(--primary)', move: 'z', turn: 'rotZ', goal: 'goalZ' },
 ] as const;
 const ARROW = 44;
-type BoneProp = (typeof BONE_PROPS)[number];
+type BoneProp = (typeof BONE_PROPS | typeof BONE_IK_PROPS)[number];
 
 export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number; height: number }) {
   const { t } = useTranslation();
   const bones = useRig(pose.model);
-  const locked = useProjectStore((s) => s.template?.animation?.doc.layers.some((l) => l.locked && (l.id === pose.model || l.id === pose.layer)) === true);
   const svg = useRef<SVGSVGElement>(null);
   const at = (p: Point): Point => [p[0] * width, p[1] * height];
   const chosen = bones.find((b) => b.name === pose.bone);
-  const frame = chosen ? boneFrame(chosen, width, height) : null;
+  const goal = chosen?.goal;
+  // 自己不够目标、下一层的在够：转它也会被目标盖过去，所以同样改朝向
+  const bend = goal ?? (chosen && bones.find((b) => b.goal && bones[b.parent] === chosen)?.goal);
+  const locked = useProjectStore((s) => s.template?.animation?.doc.layers.some((l) => l.locked && (l.id === pose.model || l.id === (goal?.layer ?? pose.layer) || l.id === bend?.layer)) === true);
+  const frame = chosen ? boneFrame({ ...chosen, ...(goal && { at: goal.at, move: goal.move }), ...(bend && { turn: [bend.turn, bend.turn, bend.turn] }) }, width, height) : null;
+  const rings: { axis: 0 | 1 | 2; color: string; turn: BoneProp }[] = bend ? [{ axis: 0, color: 'var(--cue)', turn: 'pole' }] : [...AXES];
 
-  /** 从按下时的文档和位置算：一次拖动一步撤销 */
-  const drag = (e: ReactPointerEvent, prepare: (start: Point) => ((p: Point, snap: boolean) => Partial<Record<BoneProp, number>> | null) | null) => {
+  /** 从按下时的文档和位置算：一次拖动一步撤销。target 是改哪个图层，null 时先给这块骨骼加一个 */
+  const drag = (e: ReactPointerEvent, target: string | null, prepare: (start: Point) => ((p: Point, snap: boolean) => Partial<Record<BoneProp, number>> | null) | null) => {
     e.stopPropagation();
     const cur = currentAnimation();
     if (e.button !== 0 || !cur || pose.bone === null) return;
@@ -111,7 +122,7 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
     if (!change) return;
     useTransportStore.getState().setPlaying(false);
     const time = editTime();
-    const made = pose.layer ? { doc: cur.doc, id: pose.layer } : withBoneLayer(cur.doc, pose.model, pose.bone);
+    const made = target ? { doc: cur.doc, id: target } : withBoneLayer(cur.doc, pose.model, pose.bone);
     const own = resolveShared(made.doc).layers.find((l) => l.id === made.id);
     if (!own) return;
     let started = false;
@@ -128,7 +139,7 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
         const values: Partial<Record<BoneProp, number>> = {};
         for (const [k, v] of Object.entries(add) as [BoneProp, number][]) values[k] = round(propValue(own, k, time, easeEval) + v, 2);
         const next = setPropValues(made.doc, made.id, values, time, recordingContext());
-        if (next && replaceDoc(next, cur.doc) && !pose.layer && useAnimationUi.getState().layer !== made.id) useAnimationUi.getState().select({ layer: made.id, key: null });
+        if (next && replaceDoc(next, cur.doc) && !target && useAnimationUi.getState().layer !== made.id) useAnimationUi.getState().select({ layer: made.id, key: null });
       },
       up: () => {
         if (started) endGesture();
@@ -144,7 +155,10 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
         const [p, q] = [at(from), at(b.at)];
         return <line key={i} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke="var(--mark)" strokeWidth={1.5} strokeOpacity={0.7} />;
       })}
-      {frame && !locked && AXES.map(({ axis, color, turn }) => (
+      {chosen?.at && goal?.at && (
+        <line x1={at(chosen.at)[0]} y1={at(chosen.at)[1]} x2={at(goal.at)[0]} y2={at(goal.at)[1]} stroke="var(--mark)" strokeWidth={1.5} strokeDasharray="4 4" strokeOpacity={0.7} />
+      )}
+      {frame && !locked && rings.map(({ axis, color, turn }) => (
         <g key={turn} fill="none" stroke={color}>
           <polyline points={ringPoints(frame.at, frame.turn[axis]).map((p) => p.join(',')).join(' ')} strokeWidth={1.5} />
           <polyline
@@ -154,7 +168,7 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
             pointerEvents="stroke"
             className="cursor-grab"
             data-testid={`anim-bone-${turn}`}
-            onPointerDown={(e) => drag(e, (start) => {
+            onPointerDown={(e) => drag(e, bend?.layer ?? pose.layer, (start) => {
               const turned = turner(frame, axis, start);
               return (p, snap) => {
                 const v = turned(p);
@@ -162,11 +176,12 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
               };
             })}
           >
-            <title>{t(`anim.props.${turn}`)}</title>
+            <title>{t(`anim.propNames.${turn}`)}</title>
           </polyline>
         </g>
       ))}
-      {frame && !locked && AXES.map(({ axis, color, move }) => {
+      {frame && !locked && AXES.map(({ axis, color, ...own }) => {
+        const move: BoneProp = goal ? own.goal : own.move;
         const along = slide(frame, axis);
         if (!along) return null;
         const m = frame.move[axis];
@@ -183,9 +198,9 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
               strokeOpacity={0.01}
               className="cursor-move"
               data-testid={`anim-bone-${move}`}
-              onPointerDown={(e) => drag(e, (start) => (p) => ({ [move]: along([p[0] - start[0], p[1] - start[1]]) }))}
+              onPointerDown={(e) => drag(e, goal?.layer ?? pose.layer, (start) => (p) => ({ [move]: along([p[0] - start[0], p[1] - start[1]]) }))}
             >
-              <title>{t(`anim.props.${move}`)}</title>
+              <title>{t(`anim.propNames.${move}`)}</title>
             </polygon>
           </g>
         );
@@ -204,7 +219,7 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
             stroke="var(--mark)"
             strokeWidth={2}
             pointerEvents="all"
-            className={on && !locked ? 'cursor-move' : 'cursor-pointer'}
+            className={on && !locked && !goal ? 'cursor-move' : 'cursor-pointer'}
             data-testid="anim-stage-bone"
             data-bone={b.name}
             data-selected={on}
@@ -215,7 +230,11 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
                 selectBone(pose.model, b.name);
                 return;
               }
-              drag(e, (start) => (p) => {
+              if (goal) {
+                e.stopPropagation();
+                return;
+              }
+              drag(e, pose.layer, (start) => (p) => {
                 const d = follow(frame, [p[0] - start[0], p[1] - start[1]]);
                 return d && { x: d[0], y: d[1], z: d[2] };
               });
@@ -225,6 +244,26 @@ export function BoneOverlay({ pose, width, height }: { pose: Pose; width: number
           </circle>
         );
       })}
+      {goal && frame && !locked && (
+        <rect
+          x={frame.at[0] - 6}
+          y={frame.at[1] - 6}
+          width={12}
+          height={12}
+          fill="var(--mark)"
+          stroke="var(--surface-1)"
+          strokeWidth={2}
+          pointerEvents="all"
+          className="cursor-move"
+          data-testid="anim-bone-goal"
+          onPointerDown={(e) => drag(e, goal.layer, (start) => (p) => {
+            const d = follow(frame, [p[0] - start[0], p[1] - start[1]]);
+            return d && { goalX: d[0], goalY: d[1], goalZ: d[2] };
+          })}
+        >
+          <title>{t('anim.limbs.target')}</title>
+        </rect>
+      )}
     </svg>
   );
 }

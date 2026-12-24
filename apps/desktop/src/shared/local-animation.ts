@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ExportStartSchema } from './export';
 import { PlaceOptionsShape } from './animation/clips';
+import { LIMB_NAMES } from './animation/roles';
 import { ModelSpecSchema } from './animation/model-spec';
 import { CreateStructureArgs, GetStructureArgs, StructureContent, StructureItems, StructureWritten, UpdateStructureArgs } from './structure-spec';
 import { AnimEasingSchema, ANIM_PROPS, LAYER_ID_RE, LOOP_MODES, MAX_ANIMATION_DURATION, MAX_LAYERS } from './animation/schema';
@@ -37,6 +38,9 @@ export const LayerOperation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('removeKey'), id, prop, t: time }),
   z.strictObject({ op: z.literal('placeClip'), id, clip: id, at: time, ...PlaceOptionsShape }),
   z.strictObject({ op: z.literal('saveClip'), id, name: z.string().trim().min(1).max(60), from: time.optional(), to: time.optional() }),
+  z.strictObject({ op: z.literal('setIk'), id, limb: z.enum(LIMB_NAMES).optional(), on: z.boolean().optional(), target: id.nullable().optional(), create: z.string().trim().min(1).max(60).optional(), at: time.optional() }),
+  z.strictObject({ op: z.literal('holdLimb'), id, limb: z.enum(LIMB_NAMES), at: time, to: time.optional() }),
+  z.strictObject({ op: z.literal('plantFeet'), id, from: time.optional(), to: time.optional() }),
   z.strictObject({ op: z.literal('setLoop'), id, prop, before: z.enum(LOOP_MODES).nullable().optional(), after: z.enum(LOOP_MODES).nullable().optional() }),
 ]);
 export type LayerOperation = z.infer<typeof LayerOperation>;
@@ -111,7 +115,7 @@ export const AnimationResult = z.union([
   z.strictObject({ error: z.enum(ANIMATION_ERRORS), issues: z.array(AnimationIssue).max(20).optional(), revision: revision.optional() }),
   AnimationTarget,
   z.strictObject({ ok: z.literal(true) }),
-  z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional() }),
+  z.strictObject({ revision, ids: z.array(id).max(MAX_OPERATIONS).optional(), notes: z.array(z.string().max(500)).max(MAX_OPERATIONS).optional() }),
   z.strictObject({ revision, canvas: Canvas, duration: z.number(), unsaved: z.boolean(), codeEditPending: z.boolean(), animation: z.json() }),
   z.strictObject({ format: z.json() }),
   StructureWritten,

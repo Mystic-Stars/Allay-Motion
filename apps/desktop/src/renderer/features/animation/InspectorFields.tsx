@@ -1,7 +1,7 @@
-import { isGrip, isHumanoid, isRoleProp, isRotation } from '../../../shared/animation/roles';
+import { isGrip, isHumanoid, isIk, isRoleProp, isRotation, LIMB_NAMES } from '../../../shared/animation/roles';
 import { ParamGroup } from '@allay/ui/editor';
 import { useState, type ReactNode } from 'react';
-import { ANIM_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, placedLight, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { ANIM_PROPS, BONE_IK_PROPS, BONE_PROPS, EFFECT_PROPS, LIGHT_PROPS, LOOK_PROPS, placedLight, SCENE_LAYER_TYPES, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { trigger } from '../../app/registry';
 import { lookProps } from '../../../shared/animation/scene3d';
 
@@ -17,9 +17,15 @@ export function gripLabel(t: (key: string) => string, prop: string): string {
   return t(`anim.propNames.${part[0]!.toLowerCase()}${part.slice(1)}`);
 }
 
+/** 手脚目标的一条在自己那组里的短名：强度、目标 X、肘膝朝向 */
+export function limbLabel(t: (key: string) => string, prop: string): string {
+  return t(`anim.limbs.parts.${prop.replace(/^(right|left)(Hand|Foot)/, '')}`);
+}
+
 export function propLabel(t: (key: string) => string, layer: Layer, prop: AnimProp): string {
   if (isRotation(prop)) return `${t(`anim.role.${jointName(layer, prop.slice(0, -1))}`)} ${prop.slice(-1)}`;
   if (isGrip(prop)) return `${t(`anim.role.${prop.startsWith('mainHand') ? 'mainHand' : 'offHand'}`)} ${gripLabel(t, prop)}`;
+  if (isIk(prop)) return `${t(`anim.limbs.names.${LIMB_NAMES.find((l) => prop.startsWith(l))!}`)} ${limbLabel(t, prop)}`;
   return t(`anim.propNames.${prop}`);
 }
 
@@ -62,7 +68,7 @@ function drawable(layer: Layer): boolean {
 export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const effects = layer.type === 'adjust' || (layer.type === 'group' && layer.composite === true);
   if (layer.type === 'adjust') return ['opacity', ...EFFECT_PROPS];
-  if (layer.type === 'bone') return [...BONE_PROPS];
+  if (layer.type === 'bone') return layer.ik ? [...BONE_PROPS, ...BONE_IK_PROPS] : [...BONE_PROPS];
   if (layer.type === 'light') {
     const placed = placedLight(layer.kind);
     const place: AnimProp[] = [...(placed ? (['x', 'y', 'z'] as const) : []), ...(layer.kind !== 'ambient' && layer.kind !== 'point' ? (['rotX', 'rotY', 'rotZ'] as const) : [])];
@@ -72,6 +78,8 @@ export function shownProps(layer: Layer, inScene = false): AnimProp[] {
   const light = new Set<AnimProp>([...LIGHT_PROPS, ...LOOK_PROPS]);
   const glows = inScene && layer.type !== 'group' && layer.type !== 'null' && SCENE_LAYER_TYPES.includes(layer.type);
   const look = layer.type === 'group' && layer.scene3d ? lookProps(layer.look) : [];
-  const base = ANIM_PROPS.filter((p) => (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
+  // 手脚目标的五条只在开了那只手脚时列出
+  const aims = layer.type === 'player' || layer.type === 'entity' ? LIMB_NAMES.filter((l) => layer.ik?.[l]) : [];
+  const base = ANIM_PROPS.filter((p) => !BONE_IK_PROPS.some((b) => b === p) && (!isIk(p) || aims.some((l) => p.startsWith(l))) && (!isRoleProp(p) || layer.type === 'player' || layer.type === 'entity') && (p !== 'progress' || layer.path) && (p !== 'draw' || drawable(layer)) && (!effect.has(p) || effects) && !light.has(p) && (p !== 'emission' || glows));
   return look.length > 0 ? [...base, ...look] : base;
 }

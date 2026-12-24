@@ -406,6 +406,37 @@ test('T-ANIM-3D-12 弯肘、手持物微调、镜头跟随、落地：界面操�
   }
 });
 
+test('T-ANIM-112 场景里放文字：放进去变成立体字，厚度能改能撤销', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await ready(page);
+    await dispatch(page, 'animNew', { blank: true, duration: 1, output: { width: 320, height: 180, fps: 24 } });
+    const scene = (await dispatch(page, 'animAddScene', {})) as string;
+    const id = (await dispatch(page, 'animAddLayer', { type: 'text', parent: scene })) as string;
+    const text = async () => (await doc(page)).layers.find((l) => l.id === id)!;
+    expect(await text()).toMatchObject({ type: 'text', parent: scene });
+    await dispatch(page, 'animUpdateLayer', { layer: id, fields: { text: 'HI', size: 40 } });
+    await dispatch(page, 'animSetPropValues', { layer: id, values: { rotY: 50 } });
+    await page.getByTestId('anim-layer').filter({ hasText: /文字|Text/ }).first().click();
+    await ready(page);
+    const one = await hash(page, 0.5);
+    await page.getByTestId('anim-text-depth').getByRole('textbox').fill('6');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => { const l = await text(); return l.type === 'text' && l.depth; }).toBe(6);
+    await ready(page);
+    expect(await hash(page, 0.5)).not.toBe(one);
+    await dispatch(page, 'undo');
+    await expect.poll(async () => { const l = await text(); return l.type === 'text' && l.depth; }).toBeUndefined();
+    await ready(page);
+    expect(await hash(page, 0.5)).toBe(one);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
 test('T-ANIM-104 三维场景自己的镜头：打开、打关键帧、时间轴里挪动、关掉和撤销，保存的文档一致', async () => {
   test.setTimeout(90_000);
   const dir = makeUserDataDir();

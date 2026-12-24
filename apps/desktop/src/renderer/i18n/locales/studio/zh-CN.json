@@ -110,6 +110,42 @@
       "aim": "对准程度",
       "targetOffset": "看向偏移 {{axis}}"
     },
+    "limbs": {
+      "on": "够到目标",
+      "target": "目标",
+      "point": "固定的点",
+      "create": "新建空对象",
+      "targetName": "{{name}} 的目标",
+      "hold": "按住",
+      "release": "松开",
+      "plant": "踩住",
+      "walk": "踩实步伐",
+      "holdHint": "从播放头起固定在现在的位置，角色移动时不跟着走",
+      "releaseHint": "从播放头起放开，回到姿势里的位置",
+      "walkHint": "按整段走路的步伐，每一步着地时脚都不滑。改了位移或速度后再点一次",
+      "names": {
+        "rightHand": "右手",
+        "leftHand": "左手",
+        "rightFoot": "右脚",
+        "leftFoot": "左脚"
+      },
+      "parts": {
+        "Ik": "强度",
+        "GoalX": "目标 X",
+        "GoalY": "目标 Y",
+        "GoalZ": "目标 Z",
+        "Pole": "弯曲朝向"
+      },
+      "errors": {
+        "layer": "这个图层没有能指定目标的手脚。",
+        "locked": "图层锁定着，先解锁。",
+        "target": "目标要选另一个图层。",
+        "linked": "目标的属性链接着别的图层，先解除链接。",
+        "gait": "先把动作设成走路或跑步，速度大于 0。",
+        "still": "角色在这一段没有移动，先给位置加关键帧。",
+        "tooMany": "关键帧或图层超过上限。"
+      }
+    },
     "clips": {
       "title": "动作片段",
       "clip": "动作",
@@ -223,7 +259,33 @@
       "offset": "偏移",
       "unlink": "解除链接",
       "choose": "选择图层",
-      "pick": "拖到一个图层上选为来源"
+      "pick": "拖到一个图层上选为来源",
+      "mode": "算法",
+      "modes": { "scale": "倍数和偏移", "formula": "算式" },
+      "formula": "算式",
+      "input": "输入 {{name}}",
+      "addInput": "加输入 {{name}}",
+      "removeInput": "去掉输入 {{name}}",
+      "inputUsed": "算式里还在用 {{name}}",
+      "examples": { "limit": "限制范围", "map": "区间映射", "follow": "延迟跟随", "wave": "来回摆动" },
+      "formulaHint": "可以用数字、+ - * / 和括号、输入的名字、t（本层时间，秒）、pi。sin、cos、tan 用弧度。函数：{{functions}}。",
+      "errors": {
+        "long": "算式太长，最多 {{max}} 个字符",
+        "complex": "算式太复杂，请拆到几个图层上",
+        "empty": "请写一个算式",
+        "char": "第 {{at}} 个字符“{{token}}”不能用在算式里",
+        "end": "算式没有写完",
+        "syntax": "第 {{at}} 个字符“{{token}}”放在这里不对",
+        "name": "不认识“{{token}}”，可以用 {{names}}",
+        "call": "没有函数“{{token}}”，可以用 {{functions}}",
+        "args": "“{{token}}”的参数个数不对",
+        "delay": "delay 的第一个参数要写输入的名字，例如 delay(a, 0.2)",
+        "zero": "第 {{at}} 个字符处除以零"
+      },
+      "problems": {
+        "zero": "第 {{t}} 秒除以零，算不出的时候用这个属性原来的值",
+        "number": "第 {{t}} 秒没有结果（例如负数开平方），那时用这个属性原来的值"
+      }
     },
     "addMenu": {
       "content": "素材",
@@ -353,6 +415,8 @@
       "ground": "落到地面"
     },
     "history": {
+      "limb": "手脚目标",
+      "plantFeet": "踩实步伐",
       "placeClip": "放置动作片段",
       "saveClip": "存为动作片段",
       "removeClip": "删除动作片段",
@@ -533,6 +597,7 @@
       "shadowRadiusShort": "柔",
       "outline": "描边",
       "outlineColor": "描边颜色",
+      "textDepth": "厚度",
       "outlineWidth": "描边宽度",
       "sky": "天空",
       "skyMix": "天色过渡",
@@ -660,6 +725,11 @@
       "emission": "自发光",
       "intensity": "亮度",
       "colorMix": "颜色过渡",
+      "ik": "目标强度",
+      "goalX": "目标 X",
+      "goalY": "目标 Y",
+      "goalZ": "目标 Z",
+      "pole": "弯曲朝向",
       "rightElbow": "右肘弯曲",
       "leftElbow": "左肘弯曲",
       "rightKnee": "右膝弯曲",
@@ -1090,7 +1160,8 @@
       "noRepeat": "先关掉复制器或逐字动画才能用碎裂",
       "off": "先关掉碎裂",
       "hint": "碎开时刻从图层的入点算起。“切几块”是沿最长的一边。碎开以后，小块不再跟着图层的关键帧动，只跟不透明度。",
-      "structureHint": "碎开时刻从图层的入点算起，每个方块是一块。碎开以后，方块不再跟着图层的关键帧动，只跟不透明度。"
+      "structureHint": "碎开时刻从图层的入点算起，每个方块是一块。碎开以后，方块不再跟着图层的关键帧动，只跟不透明度。",
+      "modelHint": "碎开时刻从图层的入点算起。模型按盒子裂开，大的盒子再切小，“切几块”是沿模型最长的一边。碎开以后，小块保持那一刻的姿势，不再跟着关键帧和骨骼动，只跟不透明度。"
     },
     "scene3d": {
       "name": "三维场景",

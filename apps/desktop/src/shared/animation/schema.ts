@@ -2,8 +2,9 @@
 // 可视化编辑和代码编辑改的都是它；预览、导出、“转为模板”都从它生成一份普通的模板代码（compile.ts），
 // 经与内置模板、用户模板同一条装载路径交给引擎 Worker（AGENTS.md 硬性规则 2、3、5）。
 // 文件、进程、线程边界都用这里的 zod schema 校验。
+import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
-import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
+import { ACTIONS, ARMOR, CREATURES, isHumanoid, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -189,15 +190,18 @@ export const LIGHT_PROPS = ['intensity', 'colorMix'] as const;
  * 雾的浓度、对焦的前后偏移（设计单位）、景深糊开的半径、泛光强度、微粒亮度、环境光遮蔽、边缘亮边、盔甲和物品的高光、曝光（档）、色温、暗角。只有 look 里开了对应的部分才起作用
  */
 export const LOOK_PROPS = ['sky', 'skyMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette'] as const;
+/** 骨骼图层的 ik（手脚目标，docs/animation-editor.md 6.23）用的：够到目标的强度、目标点、肘或膝转多少度 */
+export const BONE_IK_PROPS = ['ik', 'goalX', 'goalY', 'goalZ', 'pole'] as const;
 /** 微粒最多几颗：和引擎的 LOOK_LIMITS.motes 相同，按 1050 Ti 上的耗时定（docs/decisions.md“微粒的形状和数量”） */
 export const MAX_MOTES = 20_000;
 export const EFFECT_PROPS = ['blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow'] as const;
-export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS] as const;
+export const ANIM_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'opacity', 'progress', 'draw', ...EFFECT_PROPS, 'emission', ...LIGHT_PROPS, ...LOOK_PROPS, ...ROLE_PROPS, ...BONE_IK_PROPS] as const;
 export type AnimProp = (typeof ANIM_PROPS)[number];
 export const PROP_DEFAULTS: Record<AnimProp, number> = {
   ...ROLE_DEFAULTS,
   x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, opacity: 1, progress: 0, draw: 1,
   blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0,
+  ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0,
   emission: 0, intensity: 1, colorMix: 0,
   sky: 1, skyMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0,
 };
@@ -263,8 +267,42 @@ export const PropertyLinkSchema = z.strictObject({
 });
 export type PropertyLink = z.infer<typeof PropertyLinkSchema>;
 
+const FORMULA_ERRORS: Record<FormulaErrorCode, string> = {
+  long: `the formula is longer than ${FORMULA_MAX.chars} characters`,
+  complex: `the formula has more than ${FORMULA_MAX.nodes} parts or ${FORMULA_MAX.depth} levels of brackets`,
+  empty: 'the formula is empty',
+  char: 'this character is not allowed in a formula',
+  end: 'the formula ends too early; something is missing at the end',
+  syntax: 'unexpected here',
+  name: 'unknown name; use t, pi or a name from inputs',
+  call: `unknown function; use ${FORMULA_NAMES.join(', ')}`,
+  args: 'wrong number of arguments for this function',
+  delay: 'the first argument of delay must be a name from inputs',
+  zero: 'division by zero',
+};
+const FormulaInputSchema = z.strictObject({ source: z.string().regex(LAYER_ID_RE), prop: z.enum(ANIM_PROPS) });
+/** 用算式代替倍数和偏移。只存文字，求值只认 formula.js 里列出的运算；输入记图层 id，不写在算式里，复制、删除图层时照样跟着改 */
+export const FormulaLinkSchema = z
+  .strictObject({
+    formula: z.string().max(FORMULA_MAX.chars, FORMULA_ERRORS.long),
+    inputs: z.record(z.string().refine(isInputName, 'input names are letters and digits, start with a letter and differ from t, pi and the functions'), FormulaInputSchema).default({}),
+  })
+  .superRefine((l, ctx) => {
+    if (Object.keys(l.inputs).length > FORMULA_MAX.inputs) ctx.addIssue({ code: 'custom', path: ['inputs'], message: `a formula has at most ${FORMULA_MAX.inputs} inputs` });
+    const parsed = parseFormula(l.formula, Object.keys(l.inputs));
+    if (!parsed.ok) ctx.addIssue({ code: 'custom', path: ['formula'], message: `${FORMULA_ERRORS[parsed.code]}${parsed.token && ` ("${parsed.token}")`}, at character ${parsed.at + 1}` });
+  });
+export type FormulaLink = z.infer<typeof FormulaLinkSchema>;
+export type AnyLink = PropertyLink | FormulaLink;
+
+/** 一条链接读哪些图层的哪些属性；是原对象，可以直接改 source */
+export const linkSources = (link: AnyLink): { source: string; prop: AnimProp }[] => ('formula' in link ? Object.values(link.inputs) : [link]);
+
+/** 链接一个接一个最多接多长 */
+const MAX_LINK_CHAIN = 1000;
+
 const LayerBase = {
-  links: z.partialRecord(z.enum(ANIM_PROPS), PropertyLinkSchema).optional(),
+  links: z.partialRecord(z.enum(ANIM_PROPS), z.union([PropertyLinkSchema, FormulaLinkSchema])).optional(),
   id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'),
   name: z.string().trim().min(1).max(60),
   /** 图层在 [from, to) 秒内可见；缺省是整段 */
@@ -292,7 +330,7 @@ const LayerBase = {
 
 export const LAYER_TYPES = ['block', 'item', 'player', 'entity', 'text', 'rect', 'ellipse', 'line', 'shape', 'image', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'adjust', 'null'] as const;
 /** 三维场景里能放的图层（docs/animation-editor.md 12.2）：有厚度的东西、灯，和只传递变换的组、空对象 */
-export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'null'];
+export const SCENE_LAYER_TYPES: readonly LayerType[] = ['block', 'item', 'text', 'player', 'entity', 'structure', 'model', 'bone', 'light', 'fx', 'group', 'null'];
 /** 骨骼图层起作用的属性：位置（模型像素）、旋转（度）、缩放，都加在原来的姿势上 */
 export const BONE_PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale'] as const;
 /** 模型图层的动作怎么循环：file 照 .bbmodel 里的设置 */
@@ -427,6 +465,9 @@ export type SceneLook = z.infer<typeof SceneLookSchema>;
 /** 和引擎的同名常量相同（T-ANIM-3D-R1 核对） */
 export const REFLECT_DEFAULTS = Object.freeze({ ground: Object.freeze({ roughness: 0.15, ripple: 0 }), water: Object.freeze({ roughness: 0, ripple: 0.3 }) });
 
+/** 手脚的目标：给了 target 时目标点从那个图层的原点算起、跟着它走；不给时和这个角色自己的 X、Y、Z 在同一个坐标里 */
+const LimbAimSchema = z.strictObject({ target: z.string().regex(LAYER_ID_RE).optional() });
+
 /** 角色图层复用 template-sdk 的公开资源句柄，文档只保存可校验的描述。 */
 const armorPiece = (materials: readonly string[]) => {
   const material = z.enum(materials);
@@ -445,6 +486,8 @@ const roleFields = {
   items: HeldItemsSchema.optional(),
   /** 生物本体、盔甲、手里和头上东西的纹理（玩家的皮肤用 skin） */
   textures,
+  /** 手脚够到目标（docs/animation-editor.md 6.23）：写了哪只就用它的 Ik、GoalX… 属性。settle：脚够不着时身体往下沉 */
+  ik: z.strictObject({ rightHand: LimbAimSchema.optional(), leftHand: LimbAimSchema.optional(), rightFoot: LimbAimSchema.optional(), leftFoot: LimbAimSchema.optional(), settle: z.boolean().optional() }).optional(),
 };
 
 /** 整组合成和调整层的效果字段：发光半径、着色颜色、投影样式 */
@@ -490,7 +533,7 @@ const PerspectiveSchema = z.strictObject({
 export const ShatterSchema = z.strictObject({
   /** 图层入点之后多少秒碎开 */
   at: finite.min(0).max(MAX_ANIMATION_DURATION).default(1),
-  /** 沿最长的一边切几块；总数超过 1000 时自动少切。结构不用（一个方块一块） */
+  /** 沿最长的一边切几块；总数超过 1000 时自动少切。模型按盒子裂开，盒子大过一块的再切。结构不用（一个方块一块） */
   pieces: z.int().min(1).max(30).default(4),
   /** 往外飞的初速度；往上抛的初速度 */
   speed: finite.min(0).max(20_000).default(500),
@@ -547,6 +590,8 @@ export const LayerSchema = z.discriminatedUnion('type', [
     /** 描边的宽度（字体像素，0.25–16）：给了就是连续、圆滑的粗描边（引擎的 TextOptions.outlineWidth），不给是原版式的一像素八方向描边 */
     outlineWidth: finite.min(0.25).max(16).optional(),
     align: z.enum(['left', 'center', 'right']).default('center'),
+    /** 三维场景里的厚度（字体像素，0 是一片平面，不写是 1）；场景外不起作用 */
+    depth: finite.min(0).max(64).optional(),
     font: bindable(FontDefaultSchema).optional(),
     blend,
     shatter: ShatterSchema.optional(),
@@ -615,12 +660,19 @@ export const LayerSchema = z.discriminatedUnion('type', [
     animation: z.string().min(1).max(256).optional(),
     loop: z.enum(MODEL_LAYER_LOOPS).default('file'),
     speed: finite.min(0).max(8).default(1),
+    shatter: ShatterSchema.optional(),
   }),
   /**
    * 模型的一块骨骼（docs/model-editor.md）：父级是模型图层，自己不画东西，只在可见区间里把 BONE_PROPS 加在这块骨骼原来的姿势
    * （静止的样子，或模型正在放的动作）上。同一块骨骼可以有几个，依次叠加。模型里没有这个名字的骨骼时不起作用
    */
-  z.strictObject({ ...LayerBase, type: z.literal('bone'), bone: z.string().max(256).default('') }),
+  z.strictObject({
+    ...LayerBase,
+    type: z.literal('bone'),
+    bone: z.string().max(256).default(''),
+    /** 让这块骨骼的末端够到目标，上一层的骨骼跟着弯。tip 是末端离轴心的位置（模型像素），不写时按形状算 */
+    ik: LimbAimSchema.extend({ tip: z.tuple([finite, finite, finite]).optional() }).optional(),
+  }),
   /**
    * 灯光（第 3 版）：只能放在三维场景里，只照亮那个场景。ambient 环境光；directional 平行光，不转时从正上方往下照，按图层的旋转转向；
    * point 点光源，在图层的位置，照到 range（设计单位，乘上图层的缩放）为止；spot 聚光灯，在图层的位置朝平行光同样的方向照出一个锥；
@@ -782,7 +834,7 @@ export const ClipSchema = z.strictObject({
   id: z.string().regex(LAYER_ID_RE, 'id must be lower-case letters, digits and dashes'),
   name: z.string().trim().min(1).max(60),
   length: finite.positive().max(MAX_ANIMATION_DURATION),
-  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...ROLE_PROPS]), ClipKeysSchema),
+  tracks: z.partialRecord(z.enum([...CLIP_ROOT_PROPS, ...POSE_PROPS]), ClipKeysSchema),
   /** 模型的骨骼：按名字对应 */
   bones: z.record(z.string().min(1).max(256), z.partialRecord(z.enum(BONE_PROPS), ClipKeysSchema)).optional(),
 });
@@ -855,8 +907,8 @@ export const AnimationDocShape = z
       if (l.type === 'bone') {
         if (doc.layers.find((p) => p.id === l.parent)?.type !== 'model') ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'the parent of a bone must be a model layer' });
         if (l.path) ctx.addIssue({ code: 'custom', path: ['layers', i, 'path'], message: 'a bone cannot follow a path' });
-        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
-        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${BONE_PROPS.join(', ')}` });
+        const extra = ANIM_PROPS.find((p) => !BONE_PROPS.some((b) => b === p) && !BONE_IK_PROPS.some((b) => b === p) && (l.props[p] !== undefined || l.links?.[p]));
+        if (extra) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props', extra], message: `a bone only has ${[...BONE_PROPS, ...BONE_IK_PROPS].join(', ')}` });
       }
       if (l.repeat?.blocks && l.type !== 'block') ctx.addIssue({ code: 'custom', path: ['layers', i, 'repeat', 'blocks'], message: 'only block layers can use a block list' });
     });
@@ -891,34 +943,44 @@ export const AnimationDocShape = z
       const path = doc.camera.type === 'ortho' ? ['camera', 'saved', 'motion', 'target'] : ['camera', 'motion', 'target'];
       ctx.addIssue({ code: 'custom', path, message: 'invalid camera target' });
     }
-    // 每个属性只有一个上游。按属性查环，允许两层的不同属性互相引用。
-    const checked = new Set<string>();
-    doc.layers.forEach((layer, i) => {
-      for (const start of ANIM_PROPS) {
-        if (!layer.links?.[start]) continue;
-        const path = ['layers', i, 'links', start];
-        const chain = new Set<string>();
-        let current = layer;
-        let prop: AnimProp = start;
-        while (current.links?.[prop]) {
-          const key = `${current.id}.${prop}`;
-          if (checked.has(key)) break;
-          if (chain.has(key)) {
-            ctx.addIssue({ code: 'custom', path, message: 'property links form a cycle' });
-            break;
-          }
-          chain.add(key);
-          const link: PropertyLink = current.links[prop]!;
-          const source = byId.get(link.source);
-          if (!source || (ROLE_PROPS.some((p) => p === link.prop) && source.type !== 'player' && source.type !== 'entity')) {
-            ctx.addIssue({ code: 'custom', path, message: 'unknown property source' });
-            break;
-          }
-          current = source;
-          prop = link.prop;
+    // 按属性查环，允许两层的不同属性互相引用。算式可以读几个属性，延迟读取时没有缓存，所以另外限制一共读多少次
+    const checked = new Map<string, { reads: number; depth: number }>();
+    const open = new Set<string>();
+    const leaf = { reads: 1, depth: 0 };
+    const follow = (layer: Layer, prop: AnimProp, path: PropertyKey[], level: number): { reads: number; depth: number } => {
+      const link = layer.links?.[prop];
+      if (!link) return leaf;
+      const key = `${layer.id}.${prop}`;
+      const known = checked.get(key);
+      if (known) return known;
+      const fail = (message: string) => {
+        ctx.addIssue({ code: 'custom', path, message });
+        return leaf;
+      };
+      if (open.has(key)) return fail('property links form a cycle');
+      if (level > MAX_LINK_CHAIN) return fail(`property links are chained more than ${MAX_LINK_CHAIN} deep`);
+      open.add(key);
+      const parsed = 'formula' in link ? parseFormula(link.formula, Object.keys(link.inputs)) : null;
+      const from = 'formula' in link ? Object.entries(link.inputs).map(([name, input]) => ({ ...input, times: parsed?.ok ? (parsed.reads.get(name) ?? 0) : 0 })) : [{ ...link, times: 1 }];
+      const out = { reads: 1, depth: 0 };
+      for (const { source: id, prop: read, times } of from) {
+        const source = byId.get(id);
+        if (!source || (ROLE_PROPS.some((p) => p === read) && source.type !== 'player' && source.type !== 'entity')) {
+          fail(`unknown property source "${id}.${read}"`);
+          continue;
         }
-        for (const key of chain) checked.add(key);
+        const next = follow(source, read, path, level + 1);
+        out.reads = Math.min(1e9, out.reads + next.reads * times);
+        out.depth = Math.max(out.depth, next.depth + 1);
       }
+      if (parsed && out.reads > FORMULA_MAX.reads) fail(`this formula reads more than ${FORMULA_MAX.reads} values, counting the formulas it depends on`);
+      if (out.depth > MAX_LINK_CHAIN) fail(`property links are chained more than ${MAX_LINK_CHAIN} deep`);
+      open.delete(key);
+      checked.set(key, out);
+      return out;
+    };
+    doc.layers.forEach((layer, i) => {
+      for (const prop of ANIM_PROPS) if (layer.links?.[prop]) follow(layer, prop, ['layers', i, 'links', prop], 0);
     });
     const offscreen = new Set<string>();
     const container = (id: string) => {
@@ -974,6 +1036,12 @@ export const AnimationDocShape = z
       // 场景外的角色、结构、模型各自压平成一层；场景里的共用场景那一份缓冲
       if (scene === null && (l.type === 'player' || l.type === 'entity' || l.type === 'structure' || l.type === 'model')) offscreen.add(l.id);
       if (l.type !== 'player' && l.type !== 'entity' && ROLE_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: 'pose tracks require a character' });
+      if (l.type !== 'bone' && BONE_IK_PROPS.some((p) => l.props[p] !== undefined || l.links?.[p])) ctx.addIssue({ code: 'custom', path: ['layers', i, 'props'], message: `${BONE_IK_PROPS.join(', ')} belong on a bone` });
+      if (l.type === 'entity' && l.ik && !isHumanoid(l.entity)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'ik'], message: `unsupported ik for ${l.entity}` });
+      for (const { path, aim } of limbAims(l)) {
+        const goal = aim.target === undefined ? undefined : byId.get(aim.target);
+        if (aim.target !== undefined && (!goal || goal.id === l.id || goal.type === 'adjust' || goal.type === 'bone' || container(goal.id) !== box)) ctx.addIssue({ code: 'custom', path: ['layers', i, ...path, 'target'], message: 'a limb target must be another layer in the same composition, not a bone or adjustment layer' });
+      }
       if ('blend' in l && (l.blend === 'overlay' || l.blend === 'softLight' || l.blend === 'difference')) offscreen.add(l.id);
       if ((l.type === 'group' && l.composite) || l.type === 'adjust') offscreen.add(l.id);
       if (l.type === 'group' && l.offset && !l.composite) ctx.addIssue({ code: 'custom', path: ['layers', i, 'offset'], message: 'offset needs a composite group' });
@@ -1006,6 +1074,14 @@ export const AnimationDocShape = z
       soundIds.add(snd.id);
     });
   });
+
+/** 图层上写着的手脚目标，和它们在图层里的位置 */
+export function limbAims(l: { type: string; ik?: unknown }): { path: string[]; aim: { target?: string | undefined } }[] {
+  const ik = l.ik as Record<string, unknown> | undefined;
+  if (!ik) return [];
+  if (l.type === 'bone') return [{ path: ['ik'], aim: ik }];
+  return LIMB_NAMES.flatMap((limb) => (ik[limb] ? [{ path: ['ik', limb], aim: ik[limb] as { target?: string } }] : []));
+}
 
 /** 读入时先逐版迁移旧版本，再校验 */
 export const AnimationDocSchema = z.preprocess(migrateAnimation, AnimationDocShape);
