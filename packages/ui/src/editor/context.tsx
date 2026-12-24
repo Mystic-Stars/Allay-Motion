@@ -56,6 +56,12 @@ export interface FontFamilyOption {
 
 export type RecentKind = 'color' | 'block' | 'item' | 'texture';
 
+/** signal：不要了（格子滚走、弹层关了），还没开始取的就不取了；inView：此刻看不看得见，看得见的先取 */
+export interface ThumbnailOptions {
+  signal?: AbortSignal;
+  inView?: () => boolean;
+}
+
 export interface EditorServices {
   /** 翻译：键是相对 editor. 的路径 */
   t(key: string, vars?: Record<string, string | number>): string;
@@ -71,7 +77,7 @@ export interface EditorServices {
   /** 资源栈的版本：变了以后缩略图重新取 */
   resourceStamp: string;
   /** 方块或物品的缩略图（blob: URL）；没有素材或失败时为 null */
-  thumbnail(kind: 'block' | 'item', id: string): Promise<string | null>;
+  thumbnail(kind: 'block' | 'item', id: string, options?: ThumbnailOptions): Promise<string | null>;
   /** 已经取到过的缩略图，立刻能用；没取到过是 undefined（选择器翻回来、改搜索词时不再闪骨架块） */
   thumbnailNow(kind: 'block' | 'item', id: string): string | undefined;
   /** 贴图的预览（资源 ID、asset:、file:）；拿不到时为 null */

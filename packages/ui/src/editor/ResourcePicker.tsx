@@ -36,6 +36,9 @@ function createPendingCounter() {
 }
 type PendingCounter = ReturnType<typeof createPendingCounter>;
 
+/** 格子所在的行此刻在不在可见范围里（预先挂上的行不在）；不在选择器里的缩略图没有，算看得见 */
+const RowInView = createContext<(() => boolean) | undefined>(undefined);
+
 function PickerLoaderSlot({ counter }: { counter: PendingCounter }) {
   const editor = useEditor();
   const busy = useSyncExternalStore(counter.subscribe, counter.busy);
@@ -65,6 +68,7 @@ export function ResourceThumb({ kind, id, size = 32, className, local = false, f
   const editor = useEditor();
   const [url, setUrl] = useState<string | null | undefined>(() => knownThumb(editor, kind, id, local));
   const report = useContext(PendingThumbs);
+  const inView = useContext(RowInView);
   useEffect(() => {
     let alive = true;
     const known = knownThumb(editor, kind, id, local);
@@ -76,16 +80,18 @@ export function ResourceThumb({ kind, id, size = 32, className, local = false, f
       if (pending) report?.(-1);
       pending = false;
     };
-    void editor.thumbnail(kind, id).then((u) => {
+    const leave = new AbortController();
+    void editor.thumbnail(kind, id, { signal: leave.signal, inView }).then((u) => {
       settle();
       if (alive) setUrl(u);
     });
     return () => {
       alive = false;
+      leave.abort();
       settle();
     };
     // resourceStamp 变了要重新取
-  }, [kind, id, local, editor, editor.hasAssets, editor.resourceStamp, report]);
+  }, [kind, id, local, editor, editor.hasAssets, editor.resourceStamp, report, inView]);
   if (url === undefined) return <Skeleton className={cn('shrink-0 rounded-[4px]', className)} style={{ width: size, height: size }} />;
   if (url === null && fallback === 'missing')
     return <span className={cn('inline-block shrink-0', className)} style={{ width: size, height: size, background: MISSING_TEXTURE }} aria-hidden="true" data-missing-texture="" />;
@@ -154,12 +160,22 @@ function rowPlaceholder(editor: EditorServices, kind: Kind, entries: readonly Ca
 }
 
 /** 一行格子：先占位，轮到了再挂上真的格子（fill-queue.ts） */
-function PickerRow({ queue, kind, entries, children }: { queue: FillQueue; kind: Kind; entries: readonly CatalogEntry[]; children(): ReactNode }) {
+function PickerRow({ queue, kind, entries, index, visible, children }: { queue: FillQueue; kind: Kind; entries: readonly CatalogEntry[]; index: number; visible(index: number): boolean; children(): ReactNode }) {
   const editor = useEditor();
   const [filled, setFilled] = useState(false);
   useEffect(() => queue.add(() => setFilled(true)), [queue]);
+  // 交给缩略图的函数保持不变（格子不重画），行挪了位置时改它看的行号
+  const at = useRef(index);
+  useEffect(() => {
+    at.current = index;
+  });
+  const [inView] = useState(() => () => visible(at.current));
   if (!filled) return <div className="pixelated h-10" style={{ background: rowPlaceholder(editor, kind, entries) }} data-row-placeholder="" aria-hidden="true" />;
-  return <div className="grid grid-cols-7 gap-0.5">{children()}</div>;
+  return (
+    <RowInView.Provider value={inView}>
+      <div className="grid grid-cols-7 gap-0.5">{children()}</div>
+    </RowInView.Provider>
+  );
 }
 
 /** 列表里的行：分组、搜索、虚拟滚动 */
@@ -204,6 +220,10 @@ function PickerRows({ kind, value, onPick, q, scrollRef }: { kind: Kind; value: 
   });
   const anyMatch = rows.some((r) => r.kind === 'cells');
   const [queue] = useState(() => createFillQueue());
+  const [visible] = useState(() => (index: number) => {
+    const range = virtualizer.range;
+    return !!range && index >= range.startIndex && index <= range.endIndex;
+  });
   // 格子拿到的回调保持不变（memo 才有用），调用时取最新的 editor 和 onPick
   const pickRef = useRef((id: string) => {
     editor.addRecent(kind, id);
@@ -227,7 +247,7 @@ function PickerRows({ kind, value, onPick, q, scrollRef }: { kind: Kind; value: 
               {row.kind === 'header' ? (
                 <div className="flex h-6 items-end px-0.5 pb-1 text-xs text-fg-subtle">{row.label}</div>
               ) : (
-                <PickerRow queue={queue} kind={kind} entries={row.entries}>
+                <PickerRow queue={queue} kind={kind} entries={row.entries} index={vi.index} visible={visible}>
                   {() => row.entries.map((e) => <PickerCell key={e.id} kind={kind} entry={e} name={entryName(e, e.id, editor.locale)} source={sourceOf.get(e.group)} selected={value === e.id} onPick={pick} />)}
                 </PickerRow>
               )}
