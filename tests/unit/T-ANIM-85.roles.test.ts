@@ -171,6 +171,6 @@ describe('T-ANIM-85 角色图层', () => {
     expect(layerExtent(b!, 0, 0).hh).toBeLessThan(layerExtent(a!, 0, 0).hh);
     const run = await runAnimation(d, {}, undefined, roles);
     run.instance.update(0);
-    expect(run.scene.children[0]!.children[0]!.children[0]!.children[0]!.position.y).toBe(-1);
+    expect(run.scene.children[0]!.children[0]!.children[0]!.children[0]!.children[0]!.position.y).toBe(-1);
   });
 });

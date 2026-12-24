@@ -23,6 +23,7 @@ import {
   type ShaderPackData,
   type ShaderProgram,
   type ShaderIssue,
+  clipDiagnosticMessage,
   LoadRequestSchema,
   OpaqueSchema,
   ParamValuesSchema,
@@ -57,6 +58,7 @@ import { pickSoundVariant } from '@allay/assets';
 import { createBlockHandle } from './blocks';
 import { bakedBlockObject } from './block-object';
 import { contentBounds } from './content-bounds';
+import { useStableOrder } from './draw-order';
 import { PaintSession } from './paint';
 import { createEntityHandle } from './entity';
 import { createHeadItemObject, createHeldItemObject } from './held-item-object';
@@ -72,7 +74,7 @@ import { createItemHandle } from './items';
 import { FramePipeline } from './pipeline';
 import { SceneControls } from './shaders/scene';
 import { createRng } from './random';
-import { dressed, EngineResources, textureAnimation } from './resources';
+import { AssetError, dressed, EngineResources, textureAnimation } from './resources';
 import { createSprite } from './sprite';
 import { computeStage, createDefaultCamera, createStageCamera } from './stage';
 import { FontRegistry, fontFamiliesIn } from './fonts';
@@ -133,8 +135,8 @@ export interface EngineApi {
    * 一致时返回 null，不一致时返回 determinism 类诊断。杂务和导出引擎可用；像素不出 Worker。
    */
   checkDeterminism(probe: number, others: number[], quality: FrameQuality): Promise<TemplateDiagnostic | null>;
-  /** 模板标出的内容各有多大（TemplateInstance.content）；没装载、模板没提供时是空的 */
-  contentBounds(): ContentBounds;
+  /** 模板标出的内容各有多大（TemplateInstance.content）；没装载、模板没提供时是空的。给了 times 时先把这些时刻要用的装好 */
+  contentBounds(times?: readonly number[]): Promise<ContentBounds>;
   /** 在画面上画贴图（paint.ts，docs/model-editor.md 1）；预览专用。这个图层现在用的贴图，没有能画的时是空的 */
   paintSource(layer: string, at?: PaintAt): Promise<PaintSource>;
   /** 临时换上编辑中的贴图；null 换回原来的 */
@@ -163,6 +165,22 @@ export class TemplateError extends Error {
 /** 由诊断生成错误；message 沿用原来的写法（前缀 + 抛出的内容） */
 function templateError(prefix: string, diagnostic: TemplateDiagnostic, cause: unknown): TemplateError {
   return new TemplateError(`${prefix}: ${diagnostic.message}`, diagnostic, { cause });
+}
+
+/** 画面没能画完整 */
+function renderFailure(code: 'asset-failed' | 'out-of-memory' | 'device-lost', message: string, t?: number, cause?: unknown): TemplateError {
+  return new TemplateError(message, { kind: 'render', severity: 'error', code, message: clipDiagnosticMessage(message), ...(t !== undefined && { t }) }, { cause });
+}
+
+/** 清掉积着的 WebGL 错误；里面有显存不足时为 true */
+function drainErrors(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  let full = false;
+  for (let i = 0; i < 32; i++) {
+    const e = gl.getError();
+    if (e === gl.NO_ERROR || e === gl.CONTEXT_LOST_WEBGL) break;
+    full ||= e === gl.OUT_OF_MEMORY;
+  }
+  return full;
 }
 
 /** 契约不符（导出、返回值不对）：没有对应的源码位置 */
@@ -204,7 +222,24 @@ interface Active {
   cutTime: number | null;
   /** 离屏合成（ctx.compositions，2.12）：每个子帧在 update(t) 之后画；实例销毁时释放 */
   compositor?: Compositor;
+  /** setup 之后才出现的警告（用到才装的内容缺素材），等 warnings() 取走 */
+  warnings: string[];
+  /** 有内容刚装好，还没在 FrameStats 里报告 */
+  installed: boolean;
+  /** 已经提前看过的时刻（LOOK_AHEAD_STEP 的倍数） */
+  seen: Set<number>;
 }
+
+/** 这个时刻要画的内容还没装好（TemplateInstance.pending）：等 ready 兑现后重画 */
+class NotReady extends Error {
+  constructor(readonly ready: Promise<void>) {
+    super('this frame is not ready');
+  }
+}
+
+/** 预览停下来的时候，提前装好接下来这么多秒要用的内容 */
+const LOOK_AHEAD_SECONDS = 4;
+const LOOK_AHEAD_STEP = 0.5;
 
 /** sRGB 编码的 #RRGGBB → 线性 RGB */
 function hexToLinear(hex: string): [number, number, number] {
@@ -250,6 +285,7 @@ function validateInstance(value: unknown): Active['instance'] {
     throw bad(`instance.cutTime must be within [0, duration], got ${String(cut)}`);
   }
   if (inst.content !== undefined && typeof inst.content !== 'function') throw bad('instance.content must be a function');
+  if (inst.pending !== undefined && typeof inst.pending !== 'function') throw bad('instance.pending must be a function');
   if (inst.dispose !== undefined && typeof inst.dispose !== 'function') throw bad('instance.dispose must be a function');
   return inst as TemplateInstance;
 }
@@ -286,6 +322,9 @@ export class Engine implements EngineApi {
   private readonly paint = new PaintSession();
   /** 正在等独立进程画光影的一帧。期间不能换模板、改尺寸或画别的 */
   private drawing: Promise<unknown> | null = null;
+  /** 正在提前装后面的内容；预览最近一次画的是哪一刻 */
+  private looking = false;
+  private turn = 0;
   /** 收到过几次 load() / setShader()；在入口同步加一，和宿主发出的次数对得上 */
   private shaderCalls = 0;
   /** 已经生效的是第几次；reported 是已经告诉宿主画过的那一次 */
@@ -333,6 +372,7 @@ export class Engine implements EngineApi {
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0x000000, 0);
+    useStableOrder(renderer);
     // 着色器编译、链接失败：Three 默认只打到控制台，画面就是空的。改成记一条模板警告（装载时预编译能抓到的进
     // LoadResult.warnings，之后渲染时才出现的经 host.log 报出），见 docs/decisions.md M6b
     renderer.debug.onShaderError = (glc, _program, vertexShader, fragmentShader) => {
@@ -425,7 +465,7 @@ export class Engine implements EngineApi {
     const active = this.active;
     if (!active) return [];
     const tc = Math.min(active.duration, Math.max(0, t));
-    this.guard.run(() => active.instance.update(tc));
+    await this.settle(active, tc);
     return this.paint.source(this.paintScenes(), layer, { root: active.scene, camera: active.camera(), surfaces: active.compositor?.surfaces() ?? [], point });
   }
 
@@ -442,12 +482,73 @@ export class Engine implements EngineApi {
     const active = this.active;
     if (!active) return null;
     const tc = Math.min(active.duration, Math.max(0, t));
-    try {
-      this.guard.run(() => active.instance.update(tc));
-    } catch (error) {
-      throw this.updateFailure(error, tc);
-    }
+    await this.settle(active, tc);
     return active;
+  }
+
+  /** 摆到 t 时刻，这一刻要用的都装好 */
+  private async settle(active: Active, t: number): Promise<void> {
+    for (;;) {
+      let ready: Promise<void> | null;
+      try {
+        this.guard.run(() => active.instance.update(t));
+        ready = active.instance.pending?.() ?? null;
+      } catch (error) {
+        throw this.updateFailure(error, t);
+      }
+      if (!ready) return;
+      await this.install(active, ready, t);
+    }
+  }
+
+  /** 等内容装好。装不上就报错，不画缺东西的画面 */
+  private async install(active: Active, ready: Promise<void>, t?: number): Promise<void> {
+    try {
+      await ready;
+    } catch (error) {
+      if (error instanceof TemplateError) throw error;
+      throw renderFailure('asset-failed', `an asset could not be loaded: ${error instanceof Error ? error.message : String(error)}`, t, error);
+    }
+    if (this.active !== active) throw new Error('the animation was replaced while this frame was being prepared');
+    active.installed = true;
+    this.paint.apply(this.paintScenes());
+  }
+
+  /** 画一帧。遇到没装好的内容，等它装好再从头画这一帧 */
+  private async whenReady<T>(active: Active, draw: () => T | Promise<T>): Promise<T> {
+    for (;;) {
+      try {
+        return await draw();
+      } catch (error) {
+        if (!(error instanceof NotReady)) throw error;
+        await this.install(active, error.ready);
+      }
+    }
+  }
+
+  /** 预览停下来时提前装好接下来几秒的内容，播放到那里就不用停下来等。装不上的不在这里报，画到那一刻再报 */
+  private async lookAhead(t: number): Promise<void> {
+    const active = this.active;
+    if (!active?.instance.pending || this.looking) return;
+    this.looking = true;
+    try {
+      const first = Math.floor(t / LOOK_AHEAD_STEP);
+      for (let i = first; i <= first + LOOK_AHEAD_SECONDS / LOOK_AHEAD_STEP; i++) {
+        const at = i * LOOK_AHEAD_STEP;
+        if (active.seen.has(i) || at > active.duration) continue;
+        // 让排着的调用先走
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (this.active !== active || this.drawing || this.turn !== t) return;
+        this.guard.run(() => active.instance.update(at));
+        const ready = active.instance.pending();
+        if (ready) await this.install(active, ready, at);
+        active.seen.add(i);
+      }
+    } catch {
+      // 见上
+    } finally {
+      this.looking = false;
+    }
   }
 
   async rig(request: RigRequest): Promise<Rig> {
@@ -463,7 +564,14 @@ export class Engine implements EngineApi {
     return this.paint.pick(active.scene, active.camera(), active.compositor?.surfaces() ?? [], layer, points);
   }
 
-  contentBounds(): ContentBounds {
+  /** 取走 setup 之后才出现的警告 */
+  warnings(): string[] {
+    return this.active?.warnings.splice(0) ?? [];
+  }
+
+  async contentBounds(times: readonly number[] = []): Promise<ContentBounds> {
+    if (times.length > 64 || !times.every((t) => Number.isFinite(t))) throw new TypeError('invalid times');
+    for (const t of times) await this.poseAt(t);
     const parts = this.active?.instance.content?.();
     return parts ? contentBounds(parts) : {};
   }
@@ -495,9 +603,14 @@ export class Engine implements EngineApi {
     const key = cache ? `${tc}/${q.subframes}/${q.shutterAngle}/${q.render ?? ''}` : undefined;
     const pipeline = this.pipeline!;
     const options = this.passOptions(active, tc, q);
-    const cached = pipeline.world.remoted ? await this.exclusive(() => pipeline.renderToCanvasAsync(options, key)) : pipeline.renderToCanvas(options, key);
+    this.turn = tc;
+    const cached = await this.exclusive(() => this.whenReady(active, () => (pipeline.world.remoted ? pipeline.renderToCanvasAsync(options, key) : pipeline.renderToCanvas(options, key))));
+    if (this.renderer!.getContext().isContextLost()) throw renderFailure('device-lost', 'the graphics card stopped rendering', tc);
     if (!cached) this.reportShader();
-    return { t: tc, ms: performance.now() - start, ...(loaded.cachePreview && { cached }), shaderIssue: pipeline.world.issue };
+    const { installed } = active;
+    active.installed = false;
+    void this.lookAhead(tc);
+    return { t: tc, ...(installed && { installed }), ms: performance.now() - start, ...(loaded.cachePreview && { cached }), shaderIssue: pipeline.world.issue };
   }
 
   async renderFrame(index: number, quality: FrameQuality, opaque?: Opaque): Promise<ArrayBuffer> {
@@ -530,7 +643,7 @@ export class Engine implements EngineApi {
     // 没有快门时各个子帧是同一刻，画一次就够
     const times = subframeTimes(t, active.motionBlur === false || q.shutterAngle === 0 ? 1 : q.subframes, q.shutterAngle, fps, active.duration);
     const n = times.length;
-    const draw = (at: number) => this.pipeline!.renderToPixels(this.passOptions(active, at, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]);
+    const draw = (at: number) => this.whenReady(active, () => this.pipeline!.renderToPixels(this.passOptions(active, at, { subframes: 1, shutterAngle: 0 }), o ? 'opaque' : 'straight', o ? hexToLinear(o.key) : [0, 0, 0]));
     let sum: LinearMean | null = null;
     const skies = new FrameSky();
     let session = new TraceSession(skies);
@@ -541,11 +654,11 @@ export class Engine implements EngineApi {
       let traced = 0;
       for (const [k, at] of times.entries()) {
         active.compositor.tracing = session;
-        let pixels = draw(at);
+        let pixels = await draw(at);
         try {
           // 种子只看帧号和子帧号：从哪一帧开始渲染都一样
           await session.run(() => (this.tracer ??= this.loadTracer!().then((open) => open(request.weights))), request.samples, index * n + k + 1, (stage, done) => progress(stage, (k + done) / n));
-          pixels = draw(at);
+          pixels = await draw(at);
           traced++;
         } catch (error) {
           // 场景在这一帧中途才出现或消失：没有它的子帧照常画
@@ -666,7 +779,15 @@ export class Engine implements EngineApi {
 
   private async pixels(options: ReturnType<Engine['passOptions']>, mode: 'opaque' | 'straight', background: readonly [number, number, number]): Promise<Uint8Array<ArrayBuffer>> {
     const pipeline = this.pipeline!;
-    return pipeline.world.remoted ? this.exclusive(() => pipeline.renderToPixelsAsync(options, mode, background)) : pipeline.renderToPixels(options, mode, background);
+    const gl = this.renderer!.getContext();
+    // 以前留下的错误不算在这一帧头上
+    drainErrors(gl);
+    const pixels = await this.exclusive(() => this.whenReady(this.requireActive(), () => (pipeline.world.remoted ? pipeline.renderToPixelsAsync(options, mode, background) : pipeline.renderToPixels(options, mode, background))));
+    // 显存不够时 WebGL 不抛错，只是少画东西
+    const t = options.times[0];
+    if (gl.isContextLost()) throw renderFailure('device-lost', 'the graphics card stopped rendering', t);
+    if (drainErrors(gl)) throw renderFailure('out-of-memory', 'the graphics card ran out of memory', t);
+    return pixels;
   }
 
   private passOptions(active: Active, t: number, q: FrameQuality) {
@@ -688,7 +809,10 @@ export class Engine implements EngineApi {
             active.instance.update(tk);
             this.pipeline!.world.scene = active.controls.at(tk);
           });
+          const ready = active.instance.pending?.();
+          if (ready) throw new NotReady(ready);
         } catch (error) {
+          if (error instanceof NotReady) throw error;
           // 只在出错时分配：正常路径的零分配预算不变
           throw this.updateFailure(error, tk);
         }
@@ -772,8 +896,14 @@ export class Engine implements EngineApi {
     const loaded = this.loaded!;
 
     const warnings: string[] = [];
+    const late: string[] = [];
+    /** 装载结果已经交出去：之后的警告只能等 warnings() 来取 */
+    let reported = false;
     const warn = (message: string) => {
-      if (warnings.length < MAX_WARNINGS) warnings.push(String(message).slice(0, 500));
+      if (reported) {
+        const text = String(message).slice(0, 500);
+        if (late.length < MAX_WARNINGS && !late.includes(text)) late.push(text);
+      } else if (warnings.length < MAX_WARNINGS) warnings.push(String(message).slice(0, 500));
     };
     const cues: AudioCue[] = [];
     let setupDone = false;
@@ -891,6 +1021,7 @@ export class Engine implements EngineApi {
       compositor.dispose();
       for (const t of owned) t.dispose();
       if (error instanceof TemplateError) throw error;
+      if (error instanceof AssetError) throw renderFailure('asset-failed', `an asset could not be loaded: ${error.message}`, undefined, error);
       throw templateError('template setup() failed', diagnosticFromError('setup', 'setup-threw', error, loaded.moduleUrl), error);
     } finally {
       setupDone = true;
@@ -898,7 +1029,7 @@ export class Engine implements EngineApi {
     const cutTime = instance.cutTime ?? null;
     const control = loaded.manifest.params?.find((p) => p.type === 'boolean' && p.controlsMotionBlur);
     const motionBlur = control ? loaded.params[control.key] === true : undefined;
-    this.active = { controls, instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime };
+    this.active = { controls, instance, motionBlur, scene, owned, tickers, camera: () => camera, duration: instance.duration, cutTime, warnings: late, installed: false, seen: new Set() };
     if (compositor.count > 0) {
       this.active.compositor = compositor;
       this.warnCompositionMemory(compositor, loaded.output, warn);
@@ -916,6 +1047,7 @@ export class Engine implements EngineApi {
       this.shaderWarn = null;
     }
     const audioCues = await this.pickVariants(cues, seed);
+    reported = true;
     return { duration: instance.duration, cutTime, audioCues, warnings, shaderIssue: this.pipeline!.world.issue };
   }
 

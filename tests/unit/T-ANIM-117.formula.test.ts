@@ -176,8 +176,9 @@ describe('T-ANIM-117 属性链接的算式', () => {
       [0.4, [deep, reversed], 'g', 0.6, [70.4, 30, 45]],
     ];
     for (const [at, extra, parent, outer, want] of cases) {
+      // 装好时先摆成碎开那一刻的姿势再切
       await open({ at }, extra, links, parent);
-      const broken = last();
+      const broken = poses[0]!.arm!.rotation;
       const whole = await open(null, extra, links, parent);
       whole.instance.update(outer);
       for (const k of [0, 1, 2]) {

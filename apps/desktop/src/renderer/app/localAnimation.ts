@@ -41,7 +41,8 @@ import { PRESET_LIGHTS, type PresetLight } from '../../shared/animation/scene3d'
 import { usePreviewStore } from '../stores/previewStore';
 import { editorState, selectForUser, userBusy } from './localEditor';
 import { listAssets } from './localAssets';
-import { renderHigh, SHADER_ON, stopHigh } from './localTraced';
+import { drawFailure, renderHigh, SHADER_ON, stopHigh } from './localTraced';
+import type { ExportErrorCode } from '../../shared/export';
 import type { HighFrames } from './localFrames';
 import { listStructures, readStructure, structureIdsIn, swapStructure, writeStructure } from './localStructures';
 import { NOT_MY_SKIN, swapSkin, writeSkin } from './localSkins';
@@ -474,7 +475,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
         if (!out || !held()) return { error: 'inactive' };
         return out === 'too-large' ? { error: 'tooLarge' } : { revision: project.revision, ...out };
       };
-      if (!high) return render();
+      if (!high) return render().catch(drawFailure);
       // 工程一改就是另一次渲染：画出来的总是答复里那个修订号的样子
       const result = await renderHigh(owner, JSON.stringify([project.revision, action.args]), exportTaskActive, (signal, progress) => render({ signal, progress }));
       return held() ? result : { error: 'inactive' };
@@ -495,7 +496,7 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       if (action.name === 'cancel_export') await invoke('exportTask.cancel', input);
       const task = await invoke('exportTask.get', input) as ReturnType<typeof getExportTask>;
       // 不能转发任务快照。它包含路径、文件名和详细错误。
-      return task ? { status: task.status, progress: task.progress } : { error: 'unavailable' };
+      return task ? { status: task.status, progress: task.progress, ...(task.error && { reason: EXPORT_REASONS[task.error.code] }) } : { error: 'unavailable' };
     }
     case 'seek_preview':
     case 'start_export': {
@@ -522,6 +523,23 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
     }
   }
 }
+
+/** 导出失败的原因：只用固定的句子，详细错误里可能有路径 */
+const EXPORT_REASONS: Record<ExportErrorCode, string> = {
+  'ffmpeg-missing': 'The video encoder is missing or cannot start.',
+  'output-not-writable': 'The chosen folder cannot be written to.',
+  'disk-full': 'The disk is full.',
+  'encoder-unavailable': 'No encoder is available for this format.',
+  'ffmpeg-failed': 'The video encoder stopped with an error.',
+  'frame-mismatch': 'The frames do not match the export settings.',
+  'shader-failed': 'The shader pack failed to load or draw.',
+  'render-no-gpu': 'The graphics card of this computer cannot do high quality rendering.',
+  'render-out-of-memory': 'The graphics card ran out of memory. A lower resolution or a simpler scene helps.',
+  'render-device-lost': 'The graphics card stopped rendering.',
+  'asset-failed': 'A model, structure or texture could not be read, so the export was stopped rather than leaving it out.',
+  'template-failed': 'The animation failed while drawing a frame.',
+  'template-unresponsive': 'A frame took too long and the export was stopped.',
+};
 
 export const localAnimationCommand = defineCommand({
   id: 'local.animation', titleKey: 'command.items.localAnimation', effect: 'write', hideInPalette: true,
