@@ -152,6 +152,8 @@ test('T-ANIM-3 新建动画、加图层、打关键帧、预览更新、撤销�
 
 test('T-ANIM-4 转为模板：模板库里出现一个普通的用户模板，选中它渲染出的画面与动画相同', async () => {
   dir = makeUserDataDir();
+  // 预览按原尺寸画：两种模式的面板宽度不同，适应窗口时画布大小不一样，逐像素比不了
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ formatVersion: 1, ui: { onboardingCompleted: true, editor: { zoom: '100' } } }));
   launched = await launchApp(dir);
   const { page } = launched;
   await ready(page);
@@ -184,8 +186,12 @@ test('T-ANIM-9 进入动画编辑器时界面原地变形：预设、模板参�
   await expect(page.getByTestId('panel-outliner')).toBeVisible();
   await expect(page.getByTestId('workspace-bar')).toBeVisible();
   // 模板库收着，点一下就打开；点一个模板是用它新建工程（docs/06-ui-design.md 6.17）
-  await expect(page.getByTestId('left-tab-templates')).not.toBeVisible();
+  // 收起的面板里的东西被裁掉，但仍算“可见”，所以看宽度
+  const library = async () => (await page.getByTestId('panel-left').boundingBox())?.width ?? 0;
+  await expect(page.getByTestId('toggle-library')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(library).toBeLessThan(2);
   await page.getByTestId('toggle-library').click();
+  await expect.poll(library).toBeGreaterThan(200);
   await expect(page.getByTestId('left-tab-templates')).toBeVisible();
   await expect(page.getByTestId('left-tab-presets')).toHaveCount(0);
   await expect(page.getByTestId('right-tab-props')).toHaveCount(0);
