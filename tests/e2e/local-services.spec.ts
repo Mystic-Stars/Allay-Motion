@@ -12,7 +12,7 @@ import { makeCatalogGame, solidPng } from '../unit/helpers/resource-fixtures';
 import { launchApp, makeUserDataDir, readMainLog, removeUserDataDir, requirePinnedFfmpeg, ROOT } from './helpers';
 
 const TOOLS = [
-  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
+  'get_animation_format', 'get_animation', 'create_animation', 'set_animation', 'update_animation', 'edit_layers', 'set_canvas', 'create_model', 'update_model', 'create_skin', 'update_skin', 'create_structure', 'update_structure', 'get_structure', 'list_structures',
   'list_assets', 'render_frames', 'seek_preview', 'save_animation', 'start_export', 'get_export', 'cancel_export',
 ];
 /** 透视镜头推近：两个关键帧 */
@@ -561,6 +561,61 @@ test('T-MCP 开着光影取帧：和关着时不同，连续取两次一致', as
     await page.getByTestId('shader-enabled').click();
     await expect(page.getByTestId('shaders-button')).not.toHaveAttribute('data-state-on', 'true');
     expect(await shot()).toEqual(off);
+  } finally {
+    await app.close();
+    removeUserDataDir(dir);
+  }
+});
+
+test('T-MCP-SKIN-3 画一张皮肤给玩家穿上，取帧看得到，重画跟着变；皮肤库里有，右键能接着画', async () => {
+  test.setTimeout(90_000);
+  const dir = makeUserDataDir();
+  const { page, app } = await launchApp(dir, { ALLAY_E2E_TEMPLATES_DIR: join(dir, 'empty-templates') });
+  try {
+    const entries = await page.evaluate(() => window.allay.host.services());
+    if (!entries.length) return;
+    const { client: { call, write, frames } } = await grantedClient(app, page, entries[0]!.id);
+    const start = await write('create_animation', { duration: 1 });
+    // 全身一种颜色，脸另一种，外层不画
+    const outer = (x: number, y: number) => (y < 16 ? x >= 32 : (y >= 32 && y < 48) || (y >= 48 && (x < 16 || x >= 48)));
+    const pixels = Array.from({ length: 64 }, (_, y) => Array.from({ length: 64 }, (_, x) => (outer(x, y) ? '.' : x >= 8 && x < 16 && y >= 8 && y < 16 ? 'f' : 'b')).join(''));
+    const Skin = z.object({ skin: z.object({ source: z.literal('user'), id: z.string().regex(/^local:/), model: z.literal('wide') }), revision: z.number().optional() });
+    const made = Skin.parse(await call('create_skin', { name: 'Robot hero', palette: { f: '#F0D000', b: '#C02030' }, pixels }));
+    const { revision } = await write('edit_layers', { revision: start.revision, operations: [{ op: 'add', layer: { id: 'hero', type: 'player', action: 'still', size: 420, skin: made.skin } }] });
+    const colors = async () => {
+      const [image] = await frames({ times: [0], maxEdge: 480 });
+      if (process.env.ALLAY_SKIN_SHOT) writeFileSync(process.env.ALLAY_SKIN_SHOT, Buffer.from(image!.data, 'base64'));
+      return page.evaluate(async ({ data, mimeType }) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: mimeType }));
+        const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+        g.drawImage(bitmap, 0, 0);
+        const px = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        const out = { face: 0, red: 0, blue: 0 };
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3]! < 200) continue;
+          const [r, gr, b] = [px[i]!, px[i + 1]!, px[i + 2]!];
+          if (r > b + 60 && gr > b + 60) out.face++;
+          else if (r > b + 60) out.red++;
+          else if (b > r + 60) out.blue++;
+        }
+        return out;
+      }, image!);
+    };
+    const first = await colors();
+    expect(first.face).toBeGreaterThan(100);
+    expect(first.red).toBeGreaterThan(first.face);
+    expect(first.blue).toBe(0);
+    Skin.parse(await call('update_skin', { revision, skin: made.skin.id, palette: { f: '#F0D000', b: '#2030C0' }, pixels }));
+    const second = await colors();
+    expect(second.blue).toBeGreaterThan(second.face);
+    expect(second.red).toBe(0);
+    expect(new Set((await page.evaluate(() => window.allay.skins!.list())).map((s) => s.name))).toEqual(new Set(['Robot hero']));
+
+    const box = (await page.getByTestId('anim-stage-overlay').boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+    await page.getByTestId('anim-menu-edit-skin').click();
+    await expect(page.getByTestId('skin-paint-panel')).toBeVisible();
+    expect(await page.getByTestId('skin-paint-map').evaluate((el) => [...(el as HTMLCanvasElement).getContext('2d')!.getImageData(20, 20, 1, 1).data])).toEqual([32, 48, 192, 255]);
   } finally {
     await app.close();
     removeUserDataDir(dir);
