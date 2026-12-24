@@ -29,15 +29,6 @@ export function thumbKey(kind: ThumbKind, id: string, size: ThumbSize): string {
   return `${KIND_TAG[kind]}_${size}_${id.toLowerCase().replace(/[:/]/g, '~').replace(/[^a-z0-9_.~-]/g, '_')}`.slice(0, 200);
 }
 
-async function encodePng(bitmap: ImageBitmap): Promise<Uint8Array> {
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-  const g = canvas.getContext('2d');
-  if (!g) throw new Error('2d context unavailable');
-  g.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
-}
-
 class ThumbnailService {
   private host: Promise<EngineHost> | null = null;
   private idle: ReturnType<typeof setTimeout> | null = null;
@@ -114,7 +105,7 @@ class ThumbnailService {
         throw error;
       }
       try {
-        const png = await encodePng(await host.renderThumbnail(req));
+        const png = await host.renderThumbnailPng(req);
         this.rendered++;
         return png;
       } catch (error) {
