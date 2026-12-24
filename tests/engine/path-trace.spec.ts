@@ -119,6 +119,20 @@ test('T-ENG-PT-12 反光地面和水面：高质量渲染是真的倒影，和�
   }
 });
 
+test('T-ENG-PT-13 描边：高质量渲染和实时画在同样的地方', async () => {
+  test.setTimeout(120_000);
+  // 方块正面上沿的棱（三个像素里总有一个压在线上）、正面中间
+  const points: [number, number][] = [[141, 70], [141, 71], [141, 72], [141, 90]];
+  const [f] = await call('tracedFrames', CODE, 'lines', OUT, [0], 32, points);
+  expect(f!.reason, f!.message).toBeNull();
+  const [traced, realtime] = [f!.traced.map(luma), f!.realtime.map(luma)];
+  console.log(`[path-trace] lines ${JSON.stringify([traced, realtime].map((l) => l.map(Math.round)))}`);
+  for (const l of [traced, realtime]) {
+    expect(Math.min(l[0]!, l[1]!, l[2]!)).toBeLessThan(12);
+    expect(l[3]!).toBeGreaterThan(30);
+  }
+});
+
 test('T-ENG-PT-3 不透明时空的地方是底色', async () => {
   test.setTimeout(120_000);
   const [f] = await call('tracedFrames', CODE, 'box', OUT, [0], 8, [EMPTY], { key: '#204060' });

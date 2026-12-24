@@ -68,7 +68,9 @@ import { ClipFields } from './ClipFields';
 import { LoopFields } from './LoopFields';
 import { gripLabel, propLabel, Row, Group, patchLayer, shownProps } from './InspectorFields';
 import { CompositionFields, PinnedField } from './CompositionFields';
+import { FxFields } from './FxFields';
 import { MaskSection } from './MaskSection';
+import { canShatter, ShatterSection } from './ShatterSection';
 import { LinkFields } from './LinkFields';
 import { BlockStateRow, LightFields, StructureFields } from './SceneFields';
 import { blockPatch, formatStateProps, isScene, sceneOf } from '../../../shared/animation/scene3d';
@@ -112,6 +114,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   edge: { step: 0.01, min: 0, max: 8 },
   shine: { step: 0.01, min: 0, max: 4 },
   reflect: { step: 0.01, min: 0, max: 2 },
+  lines: { step: 0.01, min: 0, max: 1 },
   exposure: { step: 0.05, min: -8, max: 8 },
   warmth: { step: 0.01, min: -1, max: 1 },
   vignette: { step: 0.01, min: 0, max: 1 },
@@ -405,6 +408,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration }: { doc: AnimationD
       {r.type === 'model' && layer.type === 'model' && <ModelFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'bone' && layer.type === 'bone' && <BoneFields doc={doc} layer={layer} set={set} />}
       {r.type === 'light' && layer.type === 'light' && <LightFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
+      {r.type === 'fx' && layer.type === 'fx' && <FxFields doc={doc} layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
         <SkinField value={r.skin} onChange={(v) => field('skin', v)} label={t('anim.props.skin')} testId="anim-player-skin" />
         <Button variant="secondary" size="sm" className="mt-1.5" onClick={() => trigger('animEditSkin', { layer: layer.id })} data-testid="anim-edit-skin">
@@ -491,10 +495,10 @@ function CharsFields({ layer, set }: { layer: Extract<Layer, { type: 'text' }>; 
       <Row label={t('anim.props.chars')}>
         <Switch
           checked={!!c}
-          disabled={!c && !!layer.repeat}
+          disabled={!c && (!!layer.repeat || !!layer.shatter)}
           onCheckedChange={(on) => (on ? patch({}) : set({ chars: undefined }))}
           aria-label={t('anim.props.chars')}
-          title={!c && layer.repeat ? t('anim.props.charsNoRepeat') : undefined}
+          title={!c && layer.repeat ? t('anim.props.charsNoRepeat') : !c && layer.shatter ? t('anim.shatter.off') : undefined}
           data-testid="anim-text-chars"
         />
       </Row>
@@ -1017,6 +1021,7 @@ export function AnimPropsPanel() {
               </Group>
               <KeyframeSettings doc={doc} layer={layer} resolvedLayer={resolvedLayer} duration={editDuration(doc)} />
               {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
+              {canShatter(layer) && <ShatterSection layer={layer} resolved={resolvedLayer} />}
               <RepeatSection doc={doc} layer={layer} />
               {layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone' && <PathSection doc={doc} layer={layer} />}
             </div>

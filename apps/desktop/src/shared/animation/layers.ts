@@ -61,6 +61,7 @@ export function uniqueLayerId(doc: Pick<AnimationDoc, 'layers'>, prefix: string,
 /** 复制或拆分时，副本之间的链接跟随新 id，外部来源不变。 */
 export function remapLinks(layer: Layer, ids: ReadonlyMap<string, string>): void {
   for (const link of Object.values(layer.links ?? {})) if (link) link.source = ids.get(link.source) ?? link.source;
+  if (layer.type === 'fx' && layer.target) layer.target = ids.get(layer.target) ?? layer.target;
   if (layer.type !== 'group') return;
   // 场景的对焦目标、镜头跟踪目标也跟着换成副本里的
   for (const aim of [layer.look?.focus, layer.camera?.motion]) if (aim?.target) aim.target = ids.get(aim.target) ?? aim.target;
@@ -158,6 +159,7 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
   for (const l of next.layers) if (l.type === 'group') for (const aim of [l.look?.focus, l.camera?.motion]) if (aim?.target === id) delete aim.target;
   for (const l of next.layers) {
     if (l.matte?.source === id) delete l.matte;
+    if (l.type === 'fx' && l.target === id) delete l.target;
     if (l.links) {
       for (const prop of ANIM_PROPS) if (gone.has(l.links[prop]?.source ?? '')) delete l.links[prop];
       if (!Object.keys(l.links).length) delete l.links;

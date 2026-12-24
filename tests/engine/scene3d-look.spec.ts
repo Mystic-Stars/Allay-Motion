@@ -172,6 +172,37 @@ test('T-ENG-LOOK-18 倒影：镜面地面上照出方块原来的颜色，旁边
   expect(r!.differing).toBe(0);
 });
 
+test('T-ENG-LOOK-20 描边：轮廓、折边、材质交界各画各的，盖不到文字和图片，浓淡 0 和没开逐字节相同', async () => {
+  // 两块方块的交界、左边的轮廓里外、转过的方块的竖棱、面的中间
+  const points = [at(0, 60), at(-190, 0), at(-215, 0), at(500, 0), at(-100, 0)];
+  const green = [0, 255, 0, 255];
+  const [all, outline, crease, material] = [await pixels('lines', 0, points), await pixels('lines nocrease nomaterial', 0, points), await pixels('lines nooutline nomaterial', 0, points), await pixels('lines nooutline nocrease', 0, points)];
+  const drawn = (p: number[][]) => p.map((c) => c.every((v, i) => Math.abs(v - green[i]!) <= 3));
+  expect(drawn(all)).toEqual([true, true, false, true, false]);
+  expect(all[2]![3]).toBe(0);
+  expect(drawn(outline)).toEqual([false, true, false, false, false]);
+  expect(drawn(crease)).toEqual([false, false, false, true, false]);
+  expect(drawn(material)).toEqual([true, false, false, false, false]);
+  const [card] = await pixels('lines card', 0, [at(0, 0)]);
+  near(card!, [0, 0, 255, 255], 3);
+  const [r] = await call('compCompare', CODE, 'lines off', 'lines none', OUT, N8, [0]);
+  expect(r!.differing).toBe(0);
+});
+
+test('T-ENG-LOOK-21 描边：悦灵这种半透明的生物有自己的轮廓，身后的线透不过来；树叶单块画和实例化画一样', async () => {
+  const drawn = (p: number[][]) => p.filter((c) => c[1]! > 200 && c[0]! < 40 && c[2]! < 40).length;
+  const seam = Array.from({ length: 31 }, (_, i) => at(0, -150 + i * 10));
+  const wall = await pixels('linelayers empty nooutline', 0, seam);
+  expect(drawn(wall)).toBe(seam.length);
+  expect(drawn(await pixels('linelayers nooutline', 0, seam))).toBeLessThan(seam.length - 8);
+  const grid = Array.from({ length: 31 * 31 }, (_, i) => at(-300 + (i % 31) * 20, -300 + Math.floor(i / 31) * 20));
+  expect(drawn(await pixels('linelayers empty nomaterial', 0, grid))).toBe(0);
+  expect(drawn(await pixels('linelayers nomaterial', 0, grid))).toBeGreaterThan(20);
+  const [single, batch] = [await pixels('linelayers leaf', 0, grid), await pixels('linelayers leaf inst', 0, grid)];
+  expect(drawn(single)).toBeGreaterThan(0);
+  expect(drawn(batch)).toBe(drawn(single));
+});
+
 test('T-ENG-LOOK-19 水面：平静时照出方块，波纹只跟着时间走，同一刻画两次相同', async () => {
   const points = Array.from({ length: 24 }, (_, i) => at(-300 + i * 25, -150));
   const calm = await pixels('mirror water still', 0, [at(0, -150), at(400, -150)]);
