@@ -3845,7 +3845,7 @@ K4 并入后看过 C101（`pocket-find`）能不能默认画拼出来的整间�
   - 立着、挂墙：`translate(0.5, 0.5, 0.5) · rotate(Y, −angle)`，挂墙的再 `translate(0, −0.3125, −0.4375)`，然后 `scale(2/3, −2/3, −2/3)`。
   - 悬挂：`translation(0.5, 0.9375, 0.5) · rotate(Y, −angle) · translate(0, −0.3125, 0) · scale(1, −1, −1)`。
   - 插地、吊顶的 angle = rotation × 22.5°，挂墙的 angle = facing.toYRot。
-- **宿主**：原版十二种木头的告示牌并进 `BLOCK_ENTITY_RE`，交给引擎；模组的告示牌（引擎没有它的贴图位置）照旧 `hidden`。
+- **宿主**：原版十二种木头的告示牌并进 `BLOCK_ENTITY_RE`，交给引擎；模组的告示牌（引擎没有它的贴图位置）照旧 `hidden`（2026-12-24 改成整方块，见“模组 jar 和模组方块”）。
 
 ## 2026-12-10 结构里的告示牌：文字（F5）
 
