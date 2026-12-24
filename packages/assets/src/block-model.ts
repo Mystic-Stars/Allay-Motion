@@ -136,8 +136,11 @@ const ModelSchema = z.looseObject({
 });
 type ModelJson = z.infer<typeof ModelSchema>;
 
-/** 自定义加载器的模型没有 elements 时，按顺序从这些字段里找一个普通模型（ID 或内嵌的），画出它静止的部分 */
-const LOADER_PARTS = ['model', 'base', 'base_model', 'box', 'knot', 'frame', 'overlay'] as const;
+/**
+ * 自定义加载器的模型没有 elements 时，从它自己的字段里找第一个普通模型（ID 或内嵌的），画出这一部分。字段名各个模组不同；
+ * 这几个不是部件，液体默认是空的
+ */
+const NOT_LOADER_PARTS = new Set(['loader', 'parent', 'textures', 'elements', 'display', 'fluid', 'liquid']);
 
 // ---- 方块状态的匹配（5.2） ----
 
@@ -323,6 +326,12 @@ export function defaultUv(face: Face, from: readonly number[], to: readonly numb
 
 type Vec = [number, number, number];
 
+/** 这个面的长或宽是零（薄片的侧面） */
+function flatFace(face: Face, from: readonly number[], to: readonly number[]): boolean {
+  const normal = DIR_VEC[face].findIndex((v) => v !== 0);
+  return [0, 1, 2].some((k) => k !== normal && from[k] === to[k]);
+}
+
 /** 绕轴旋转（右手，度），绕 origin */
 function rotateAround(p: Vec, axis: 'x' | 'y' | 'z', deg: number, origin: Vec, rescale: number): Vec {
   const r = (deg * Math.PI) / 180;
@@ -462,8 +471,8 @@ export class ModelLibrary {
   /** 自定义加载器的模型里第一个有元素的普通模型；都没有时为 null */
   private async loaderPart(m: ModelJson, id: string, chain: string[]): Promise<ResolvedModel | null> {
     if (chain.length >= MAX_PARENT_DEPTH) return null;
-    for (const key of LOADER_PARTS) {
-      const v = m[key];
+    for (const [key, v] of Object.entries(m).slice(0, 32)) {
+      if (NOT_LOADER_PARTS.has(key)) continue;
       let part: ResolvedModel | null = null;
       if (typeof v === 'string') {
         const pid = normalizeId(v);
@@ -517,6 +526,8 @@ export function bakeModel(model: ResolvedModel, ref: { x?: number; y?: number; u
       let forced = false;
       const texture = resolveTexture(f.texture, model.textures, model.translucent, () => (forced = true));
       if (!texture) {
+        // 薄片的侧面厚度是零，Blockbench 导出时写成 #missing：看不见，不算缺贴图
+        if (flatFace(face, from, to)) continue;
         warn.add(`贴图变量解析不到：${f.texture}`);
       }
       // 角的位置
@@ -849,6 +860,12 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
         return finish([], 'entity');
       }
       if (vanilla && HIDDEN_ENTITY_RE.test(short)) {
+        note('hidden', state.name);
+        issues[index] = { problem: 'code-rendered', drawn: 'nothing', missing: [] };
+        return finish([], 'hidden');
+      }
+      // 世界里看不见的方块：粒子贴图取的是物品图标（原版的光源、屏障和照它们写的模组方块都这样）。画成方块会挡住后面的东西
+      if (!vanilla && particle && /^[^:]+:item\//.test(particle)) {
         note('hidden', state.name);
         issues[index] = { problem: 'code-rendered', drawn: 'nothing', missing: [] };
         return finish([], 'hidden');
