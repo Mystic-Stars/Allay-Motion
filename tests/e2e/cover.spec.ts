@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { decodePng } from '../../packages/assets/src/png-decode';
-import { launchApp, makeUserDataDir, removeUserDataDir } from './helpers';
+import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir } from './helpers';
 
 const ready = (page: Page) => page.waitForFunction(() => window.__allayTest?.previewUpToDate() === true, undefined, { timeout: 30_000 });
 const hash = (page: Page, t: number) => page.evaluate((x) => window.__allayTest!.previewHash(x), t);
@@ -111,6 +111,7 @@ test('T-COVER-4 从当前帧新建封面：封面在 cover.t 的预览画面与�
     await page.getByTestId('anim-composition-apply').click();
     await expect(page.getByTestId('anim-timeline')).toBeVisible();
     await ready(page);
+    await layoutSettled(page);
     const t = 0.5;
     const before = await hash(page, t);
     await page.evaluate((x) => window.__allayTest!.setTime(x), t);
@@ -121,6 +122,7 @@ test('T-COVER-4 从当前帧新建封面：封面在 cover.t 的预览画面与�
     await expect(page.getByTestId('cover-strip')).toHaveCount(0);
     const doc = (await dispatch(page, 'animGet')) as { text: string };
     expect(JSON.parse(doc.text).cover).toEqual({ t });
+    await layoutSettled(page);
     expect(await hash(page, t)).toBe(before);
     // 顶栏的“导出”现在打开的是“导出封面”，取的是 cover.t
     await page.getByTestId('topbar-export').click();

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
-import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
 
 // T-ANIM-185：代码面板的“脚本”页（docs/animation-editor.md 15.7）。从例子开始、边改边看、调参数、标记、撤销、代码窗口。
 
@@ -48,6 +48,7 @@ test('T-ANIM-185 从例子开始写脚本：边改边看，参数在检查器里
   // 面板打开后预览变小：基准在这之后取
   await expect(page.getByTestId('script-examples')).toBeVisible();
   await ready(page);
+  await layoutSettled(page);
   const plain = await hash(page, 1);
   await expect(page.getByTestId('script-example-orbit')).toBeDisabled();
   await page.getByTestId('script-example-swarm').click();
@@ -124,6 +125,7 @@ test('T-ANIM-187 100 份副本转成关键帧：换成普通图层，能手调�
   await dispatch(page, 'animSetText', { text: JSON.stringify({ ...doc, script: { code } }) });
   await dispatch(page, 'animOpenScript');
   await ready(page);
+  await layoutSettled(page);
   const scripted = await hash(page, 1);
   await shot(page, 'bake-before');
   await page.getByTestId('script-bake').click();
