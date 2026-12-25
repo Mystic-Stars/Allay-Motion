@@ -9,14 +9,14 @@ import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenu, DropdownMenuContent
 import { Input, ScrollArea } from '@allay/ui/components/misc';
 import { ICON, ICON_WEIGHT } from '@allay/ui/lib/icons';
 import { cn } from '@allay/ui/lib/utils';
-import { CaretRight, FilmSlate, MagnifyingGlass, VideoCamera, X, BezierCurve, Bone, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, type Icon } from '@phosphor-icons/react';
+import { CaretRight, FilmSlate, MagnifyingGlass, VideoCamera, X, BezierCurve, Bone, CastleTurret, Crosshair, CubeFocus, CubeTransparent, Lightbulb, StackPlus, AlignLeft, Circle, Copy, Cube, Image, LineSegment, Eye, EyeSlash, Fire, FolderSimple, FolderSimpleMinus, FolderSimplePlus, Headphones, Lock, LockOpen, PencilSimple, Plus, SlidersHorizontal, Square, Sword, TextT, User, PawPrint, Trash, SelectionAll, type Icon } from '@phosphor-icons/react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tagInk } from './TimelineTools';
 import { ALIGNMENTS } from '../../../shared/animation/layer-edit';
 import { layerTree, type TreeEntry } from '../../../shared/animation/layers';
 import { isScene, sceneForNew } from '../../../shared/animation/scene3d';
-import { LIGHT_KINDS, SCENE_LAYER_TYPES, type Layer, type LayerType } from '../../../shared/animation/schema';
+import { isPartLayer, LIGHT_KINDS, SCENE_LAYER_TYPES, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
 import { useProjectStore } from '../../stores/projectStore';
 import { trackPointer } from './pointer';
@@ -31,7 +31,7 @@ import { MaximizeButton } from '../../app/Area';
 import { showTab, useAreas } from './areas';
 import { useRowWindow } from './rowWindow';
 
-export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, bone: Bone, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
+export const LAYER_ICONS: Record<LayerType, Icon> = { block: Cube, item: Sword, player: User, entity: PawPrint, text: TextT, rect: Square, ellipse: Circle, line: LineSegment, shape: BezierCurve, image: Image, structure: CastleTurret, model: CubeTransparent, bone: Bone, cell: SelectionAll, light: Lightbulb, fx: Fire, group: FolderSimple, null: Crosshair, adjust: SlidersHorizontal };
 /** 三维场景是整组合成的一种，图标单独给 */
 export const layerIcon = (layer: Layer): Icon => (isScene(layer) ? CubeFocus : LAYER_ICONS[layer.type]);
 
@@ -266,7 +266,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
       ) : (
         <span className="min-w-0 flex-1 truncate">{layer.name}</span>
       )}
-      {!layer.locked && layer.type !== 'adjust' && layer.type !== 'bone' && (
+      {!layer.locked && layer.type !== 'adjust' && !isPartLayer(layer.type) && (
         <span className={cn('flex', !primary && 'invisible group-hover:visible')}>
           <PickWhip
             label={t('anim.layers.pickParent')}
@@ -278,7 +278,7 @@ const Row = memo(function Row({ entry, fold, row, total, first, act, dragging }:
         </span>
       )}
       <Flag on={!!layer.hidden} label={t(layer.hidden ? 'anim.layers.show' : 'anim.layers.hide')} icon={EyeSlash} off={Eye} testId="anim-layer-hide" onToggle={() => trigger('animSetLayerFlags', { layer: layer.id, hidden: !layer.hidden })} />
-      {layer.type !== 'bone' && <Flag on={!!layer.solo} label={t('anim.layers.solo')} icon={Headphones} testId="anim-layer-solo" onToggle={() => trigger('animSetLayerFlags', { layer: layer.id, solo: !layer.solo })} />}
+      {!isPartLayer(layer.type) && <Flag on={!!layer.solo} label={t('anim.layers.solo')} icon={Headphones} testId="anim-layer-solo" onToggle={() => trigger('animSetLayerFlags', { layer: layer.id, solo: !layer.solo })} />}
       <Flag on={!!layer.locked} label={t(layer.locked ? 'anim.layers.unlock' : 'anim.layers.lock')} icon={Lock} off={LockOpen} testId="anim-layer-lock" onToggle={() => trigger('animSetLayerFlags', { layer: layer.id, locked: !layer.locked })} />
     </li>
   );

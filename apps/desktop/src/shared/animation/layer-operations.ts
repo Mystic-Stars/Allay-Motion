@@ -1,6 +1,7 @@
 // 一批图层修改（外部客户端的 edit_layers）：在文档的副本上依次做，任何一步不成立就整批不做，返回能定位的问题。
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
+import { applyBlockMotion, type BlockMotionError } from './cells';
 import { clipRange, placeClip, saveClip, type ClipError } from './clips';
 import { compositionPath, outerForInside } from './composition-time';
 import { KEY_EPSILON, keyIndexAt, keysOf, removeKey, round, scaleKeys, setKeyEase, setKeysEase, setTrackLoop, setValueAt, shiftKeys, type EaseEval, type KeyRef } from './edit';
@@ -52,6 +53,17 @@ const LIMB_ERRORS: Record<LimbError, [path: string, message: string]> = {
   gait: ['id', 'planting feet needs action walk or run with a speed above 0'],
   still: ['id', 'the character does not move in this range, so there are no steps to plant. Keyframe x, z or progress first'],
   tooMany: ['id', 'this would need more keyframes or layers than allowed; use a shorter range'],
+};
+
+const MOTION_ERRORS: Record<BlockMotionError, [path: string, message: string]> = {
+  layer: ['id', 'only structure, cell and block layers have blocks to move'],
+  locked: ['id', 'the layer is locked'],
+  at: ['at', 'say which block of the structure: [x, y, z] from its lowest corner'],
+  cell: ['at', 'there is no block here, or the structure was added in this same call; then call edit_layers again'],
+  repeat: ['id', 'the blocks of a repeated structure cannot be animated one by one'],
+  opens: ['motion', 'this block does not open. Doors, trapdoors, fence gates, chests, shulker boxes, barrels, levers and buttons do'],
+  linked: ['id', 'this property is linked to another layer; remove the link first'],
+  limit: ['id', 'this would need more keyframes or layers than allowed, or the property is bound to a parameter'],
 };
 
 const EDIT_ERRORS: Record<LayerEditError, [path: string, message: string]> = {
@@ -208,6 +220,15 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         next = ungroup(doc, op.id);
         if (!next) return fail(['id'], layer.type === 'group' ? 'the group has its own position, rotation, scale or opacity; set them back to the defaults first' : 'is not a group');
         break;
+      case 'blockMotion': {
+        const home = layer.type === 'cell' ? layer.parent : op.id;
+        const resolved = resolveDoc(doc).layers.find((l) => l.id === home);
+        const moved = applyBlockMotion(doc, op.id, op, opts.ease, resolved?.type === 'structure' ? (opts.structures.get(resolved.structure)?.data ?? null) : null, (state) => state.replace(/^.*?:|\[.*$/g, ''));
+        if ('error' in moved) return fail([MOTION_ERRORS[moved.error][0]], MOTION_ERRORS[moved.error][1]);
+        if (moved.added) ids.push(moved.id);
+        next = moved.doc;
+        break;
+      }
       case 'scenePreset':
         next = isScene(layer) ? applyScenePreset(doc, op.id, op.preset, opts.lightNames, op.look) : null;
         if (!next) return fail(['id'], 'is not a 3D scene (a composite group with scene3d true and a perspective camera)');

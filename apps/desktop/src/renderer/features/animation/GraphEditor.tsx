@@ -47,6 +47,7 @@ const COLORS: Record<AnimProp, string> = {
   scaleZ: 'var(--stage-exit)',
   stretch: 'var(--amethyst)',
   opacity: 'var(--fg-muted)',
+  open: 'var(--stage-enter)',
   progress: 'var(--stage-hold)',
   draw: 'var(--primary-text)',
   blur: 'var(--fg-subtle)',

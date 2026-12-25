@@ -25,6 +25,8 @@ interface AnimationUiState {
   shapePoint: { layer: string; index: number } | null;
   /** 在画面上摆这个模型的骨骼（BoneOverlay）；换了选中的就作废 */
   pose: { layer: string; bone: string | null } | null;
+  /** 正在画面上挑这个结构图层里的一格（CellOverlay）；换了选中的就作废 */
+  picking: string | null;
   /** 选中的全部图层（多选；layer 是其中最后点中的那个） */
   layers: string[];
   /** 最后点中的那个关键帧（右栏显示它的数值和缓动） */
@@ -72,6 +74,7 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
   layer: null,
   shapePoint: null,
   pose: null,
+  picking: null,
   layers: [],
   key: null,
   keys: [],
@@ -88,9 +91,9 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
   clipboard: null,
   zoom: null,
   inside: null,
-  setInside: (inside) => set({ inside, pose: null, shapePoint: null, zoom: null, layer: null, layers: [], key: null, keys: [], sound: null }),
+  setInside: (inside) => set({ inside, pose: null, picking: null, shapePoint: null, zoom: null, layer: null, layers: [], key: null, keys: [], sound: null }),
   setZoom: (zoom) => set({ zoom }),
-  select: (sel) => set({ ...sel, pose: null, layers: sel.layer ? [sel.layer] : [], keys: sel.key ? [sel.key] : [], sound: null }),
+  select: (sel) => set({ ...sel, pose: null, picking: null, layers: sel.layer ? [sel.layer] : [], keys: sel.key ? [sel.key] : [], sound: null }),
   selectLayers: (ids, mode = 'replace', order = []) =>
     set((s) => {
       let next: string[];
@@ -102,7 +105,7 @@ export const useAnimationUi = create<AnimationUiState>((set) => ({
         next = order.slice(a!, b! + 1);
       } else next = [...ids];
       const last = mode === 'range' ? (ids[0] ?? null) : (next.at(-1) ?? null);
-      return { pose: null, layers: next, layer: last, key: null, keys: [], sound: null };
+      return { pose: null, picking: null, layers: next, layer: last, key: null, keys: [], sound: null };
     }),
   selectKeys: (keys, mode = 'replace') =>
     set((s) => {

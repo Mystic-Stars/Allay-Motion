@@ -2,7 +2,7 @@
 // 纯函数，界面和类型化命令共用。doc.layers 的顺序就是画的顺序（后面的画在前面）；层级只由 parent 表示。
 import { cloneJson } from './share';
 import { LIMB_NAMES } from './roles';
-import { ANIM_PROPS, limbAims, linkSources, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
+import { ANIM_PROPS, isPartLayer, limbAims, linkSources, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
 
 export interface TreeEntry {
   layer: Layer;
@@ -156,8 +156,8 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
   const target = doc.layers.find((l) => l.id === id);
   if (!target) return null;
   const next = cloneJson(doc);
-  // 骨骼离开模型没有意义，跟着模型一起删
-  const gone = new Set([id, ...doc.layers.flatMap((l) => (l.type === 'bone' && l.parent === id ? [l.id] : []))]);
+  // 骨骼离开模型、方块格离开结构没有意义，跟着一起删
+  const gone = new Set([id, ...doc.layers.flatMap((l) => (isPartLayer(l.type) && l.parent === id ? [l.id] : []))]);
   next.layers = next.layers.filter((l) => !gone.has(l.id));
   const lens = next.camera.type === 'perspective' ? next.camera : next.camera.saved;
   if (lens?.motion?.target === id) delete lens.motion.target;
@@ -236,7 +236,7 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
 export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: string, composite = false): { doc: AnimationDoc; id: string } | null {
   const picked = ids.filter((id) => doc.layers.some((l) => l.id === id));
   const roots = picked.filter((id) => !picked.some((other) => other !== id && descendants(doc, other).includes(id)));
-  if (roots.length === 0 || doc.layers.some((l) => l.type === 'bone' && roots.includes(l.id))) return null;
+  if (roots.length === 0 || doc.layers.some((l) => isPartLayer(l.type) && roots.includes(l.id))) return null;
   const parents = new Set(roots.map((id) => doc.layers.find((l) => l.id === id)!.parent));
   // 预合成不能把不同父级的变换直接丢掉，也不能在进入子合成后把层移到组外。
   if (composite && (parents.size > 1 || doc.layers.some((l) => roots.includes(l.id) && l.locked))) return null;

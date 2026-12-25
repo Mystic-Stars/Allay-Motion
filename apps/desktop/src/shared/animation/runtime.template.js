@@ -81,8 +81,8 @@ function resolveAnimation(doc, values) {
 async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, fx, parseFormula, evalFormula) {
   const { THREE, scene } = ctx;
   const doc = resolveAnimation(source, ctx.params || {});
-  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole'];
-  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0 };
+  const PROPS = ['x', 'y', 'z', 'rotX', 'rotY', 'rotZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'stretch', 'opacity', 'progress', 'draw', 'blur', 'glow', 'brightness', 'contrast', 'hue', 'saturation', 'tint', 'shadow', 'emission', 'intensity', 'colorMix', 'sky', 'skyMix', 'halo', 'haloMix', 'clouds', 'cloudShift', 'fog', 'focus', 'aperture', 'bloom', 'motes', 'ao', 'edge', 'shine', 'reflect', 'lines', 'exposure', 'warmth', 'vignette', 'ik', 'goalX', 'goalY', 'goalZ', 'pole', 'open'];
+  const DEFAULTS = { x: 0, y: 0, z: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1, scaleX: 1, scaleY: 1, scaleZ: 1, stretch: 1, opacity: 1, progress: 0, draw: 1, blur: 0, glow: 0, brightness: 0, contrast: 0, hue: 0, saturation: 0, tint: 0, shadow: 0, emission: 0, intensity: 1, colorMix: 0, sky: 1, skyMix: 0, halo: 1, haloMix: 0, clouds: 0.4, cloudShift: 0, fog: 0.8, focus: 0, aperture: 8, bloom: 0.5, motes: 4, ao: 1, edge: 1, shine: 1, reflect: 1, lines: 1, exposure: 0, warmth: 0, vignette: 0, ik: 1, goalX: 0, goalY: 0, goalZ: 0, pole: 0, open: 0 };
   const DEG = Math.PI / 180;
   const duration = doc.duration;
 
@@ -153,7 +153,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const unitM = new THREE.Matrix4();
   const disposables = [];
   // 有图层独显时只画独显的图层和它们的子图层（父级的变换照常起作用）
-  const anySolo = doc.layers.some((l) => l.solo === true && l.type !== 'bone');
+  const anySolo = doc.layers.some((l) => l.solo === true && l.type !== 'bone' && l.type !== 'cell');
 
   /** 编辑器在画面上画贴图时按 userData.layer 找到这个图层，也转它来看背面；多包一层，不动物品自己的变换 */
   function paintable(def, object) {
@@ -856,9 +856,80 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
     return { draws, commit, flush };
   }
+  /** 开合写在文档里才算：没写的照方块原来的状态 */
+  const writes = (def, prop) => def.props[prop] !== undefined || (def.links !== undefined && def.links[prop] !== undefined);
+  /** 方块格图层换成的样子：只换状态时写 [open=true]，引擎接到原来的方块上 */
+  const cellState = (def) => (def.block || '') + stateSuffix(def.state);
+  /**
+   * 结构里单独动的格子：把方块格图层的属性加到各自那一格上。同一格（门的上下两半算一个）可以有几个，按图层顺序叠加：
+   * 位置、旋转相加，缩放、不透明度相乘，换样子和开合以后面的为准。只在图层的可见区间里起作用，出了区间回到原样
+   */
+  function cellPoser(def, defs, handle, mesh) {
+    const cells = new Map();
+    defs.forEach((d, i) => {
+      const cell = mesh.cells[i];
+      if (!cell) {
+        ctx.warn(`structure layer ${def.id} has no block at ${d.at.join(', ')}`);
+        return;
+      }
+      if (!cells.has(cell)) cells.set(cell, { cell, layers: [], ids: [] });
+      cells.get(cell).layers.push(d.id);
+    });
+    const groups = [...cells.values()];
+    // 碎裂时整个结构的网格里也有这些格子：没碎的时候藏起来
+    if (def.shatter)
+      for (const g of groups)
+        for (let i = 0; i < handle.blockCount; i++) {
+          const b = handle.block(i);
+          if (g.cell.cells.some(([x, y, z]) => b.x === x && b.y === y && b.z === z)) g.ids.push(i);
+        }
+    // 半透明要用的数据在 setup 里就建好，update 里不建对象
+    for (const g of groups)
+      if (def.shatter || defs.some((d) => g.layers.includes(d.id) && writes(d, 'opacity'))) {
+        g.cell.set({ opacity: 0.5 });
+        g.cell.set();
+      }
+    const own = new Map();
+    const still = [0, 0, 0];
+    return {
+      add: (layer) => own.set(layer.def.id, layer),
+      pose(flying) {
+        for (const g of groups) {
+          const o = g.cell.object;
+          o.position.set(0, 0, 0);
+          euler.set(0, 0, 0, 'YXZ');
+          o.scale.set(1, 1, 1);
+          const look = { state: '', open: null, opacity: 1 };
+          for (const id of g.layers) {
+            const b = own.get(id);
+            if (!b) continue;
+            const e = b.timed ? 1e-9 : 0;
+            if (b.def.hidden === true || b.time < b.from - e || b.time >= b.to - e) continue;
+            const v = (p) => sample(b.tracks[p], b.time);
+            o.position.x += v('x');
+            o.position.y += v('y');
+            o.position.z += v('z');
+            euler.x += v('rotX') * DEG;
+            euler.y += v('rotY') * DEG;
+            euler.z += v('rotZ') * DEG;
+            o.scale.multiply(stretched(v, scaleV));
+            look.opacity *= Math.min(1, Math.max(0, v('opacity')));
+            if (cellState(b.def)) look.state = cellState(b.def);
+            if (writes(b.def, 'open')) look.open = v('open');
+          }
+          o.quaternion.setFromEuler(euler);
+          for (const i of g.ids) if (!flying || look.opacity === 0) mesh.setBlock(i, still, 1, 0);
+          if (flying) look.opacity = 0;
+          g.cell.set(look);
+        }
+        if (def.shatter) mesh.commit();
+      },
+    };
+  }
   /** 结构：一格 size 设计单位，原点在底面中心。没选、装不上时不画 */
   async function structureDraw(def, index, surface, stage, tracks, layerCopies, into) {
-    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}) }) : null;
+    const cellDefs = doc.layers.filter((d) => d.type === 'cell' && d.parent === def.id);
+    const handle = def.structure ? await ctx.resources.structure(def.structure, { optional: true, shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, ...(def.shatter ? { cutaway: true } : {}), ...(cellDefs.length > 0 ? { movable: cellDefs.map((d) => ({ at: d.at, ...(cellState(d) ? { states: [cellState(d)] } : {}) })) } : {}) }) : null;
     if (!handle) {
       if (def.structure) ctx.warn(`structure ${def.structure} is not available`);
       if (surface) surface.object.visible = false;
@@ -866,6 +937,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
     const mesh = handle.mesh();
     mesh.object.position.set(-handle.size[0] / 2, 0, -handle.size[2] / 2);
+    const cells = cellDefs.length > 0 ? cellPoser(def, cellDefs, handle, mesh) : null;
     const holder = new THREE.Object3D();
     holder.matrixAutoUpdate = false;
     holder.add(paintable(def, mesh.object));
@@ -883,13 +955,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const apply = (visible, opacity, m, _draw, t) => {
       const flying = broken && visible ? broken(t, mesh.object.matrix) : null;
       if (flying && flying.gone) visible = false;
+      if (cells && visible) cells.pose(flying);
       holder.visible = visible;
       if (flying) holder.matrix.multiplyMatrices(fxBase(layers[index], holder.matrix), flying.frozen);
       else holder.matrix.copy(m);
       holder.matrixWorldNeedsUpdate = true;
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }] };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], ...(cells ? { addBone: cells.add } : {}) };
   }
   /** 用户的模型：16 个模型像素 size 设计单位，原点是模型文件的原点。动作从图层的入点开始放。没选、装不上时不画 */
   async function modelDraw(def, index, surface, stage, tracks, layerCopies, into) {
@@ -2213,9 +2286,42 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
   }
 
+  /** 能开合的单独一个方块：每一份各画各的，开合晚开始的份跟着晚 */
+  async function openingDraw(def, index, ids, copies, destination, stage, tracks) {
+    const handles = await Promise.all(ids.map((id) => ctx.resources.buildStructure({ size: [1, 1, 1], palette: ['minecraft:air', id], blocks: [1] }, { shading: !(stage && stage.lit), luminance: !!stage, textures: def.textures, movable: [{ at: [0, 0, 0] }] })));
+    const surface = { opacity: 1, emission: 0 };
+    const draws = copies.map((c) => {
+      const mesh = (handles[c.block] || handles[0]).mesh();
+      const holder = new THREE.Object3D();
+      holder.matrixAutoUpdate = false;
+      holder.renderOrder = index;
+      mesh.object.position.set(-0.5, -0.5, -0.5);
+      if (mesh.cells[0]) mesh.cells[0].set({ opacity: 0.5 });
+      holder.add(dye(def, mesh.object));
+      if (!stage) orderLayer(holder, index, false);
+      holder.userData.layer = def.id;
+      destination.add(holder);
+      const look = { open: 0, opacity: 1 };
+      return {
+        apply: (visible, opacity, m, _draw, t) => {
+          holder.visible = visible;
+          if (!visible) return;
+          holder.matrix.copy(m);
+          holder.matrixWorldNeedsUpdate = true;
+          look.open = sample(tracks.open, t);
+          look.opacity = opacity;
+          if (mesh.cells[0]) mesh.cells[0].set(look);
+          surface.emission = Math.max(0, sample(tracks.emission, t));
+          if (stage) stage.setSurface(holder, surface);
+        },
+      };
+    });
+    return { draws, commit: () => undefined, unit: def.size };
+  }
+
   /** 每一份的画法：apply(可见, 不透明度, 矩阵) */
   async function drawsOf(def, index, copies, destination, stage, tracks) {
-    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
+    if (def.type === 'group' || def.type === 'adjust' || def.type === 'null' || def.type === 'light' || def.type === 'bone' || def.type === 'cell') return { draws: copies.map(() => ({ apply: () => undefined })), commit: () => undefined, unit: 1 };
     if (def.shatter) return shatterDraw(def, index, destination, stage, tracks);
     if (def.type === 'block') {
       const ids = def.repeat && def.repeat.blocks ? def.repeat.blocks.map((b) => b.id) : [def.block + stateSuffix(def.state)];
@@ -2226,6 +2332,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (!groups.has(id)) groups.set(id, []);
         groups.get(id).push(i);
       });
+      if (writes(def, 'open')) return openingDraw(def, index, ids, copies, destination, stage, tracks);
       const draws = new Array(copies.length);
       const insts = [];
       const FLIP_X = new THREE.Matrix4().makeScale(-1, 1, 1);
@@ -2715,7 +2822,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     }
   }
   for (const l of layers) l.parent = typeof l.def.parent === 'string' && byId.has(l.def.parent) ? byId.get(l.def.parent) : -1;
-  for (const l of layers) if (l.def.type === 'bone' && l.parent >= 0) layers[l.parent].bones.push(l);
+  for (const l of layers) if ((l.def.type === 'bone' || l.def.type === 'cell') && l.parent >= 0) layers[l.parent].bones.push(l);
   const order = [];
   const placed = new Array(layers.length).fill(false);
   const place = (i, depth) => {

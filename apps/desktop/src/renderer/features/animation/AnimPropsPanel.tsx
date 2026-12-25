@@ -46,7 +46,7 @@ import { resolveShared, type ResolvedDoc, type ResolvedLayer } from '../../../sh
 import { splitSegment } from '../../../shared/animation/path';
 import { canParent, parentOptions } from './parenting';
 import { PickWhip } from './PickWhip';
-import { EFFECT_PROPS, LOOK_PROPS, MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
+import { EFFECT_PROPS, LOOK_PROPS, MAX_ANIMATION_DURATION, BLEND_MODES, isParamRef, isPartLayer, REPEAT_ORDERS, type AnimationDoc, type AnimEasing, type AnimParam, type AnimProp, type Layer } from '../../../shared/animation/schema';
 import { commandEnabled, trigger, useRegistry } from '../../app/registry';
 import { linkedFrame } from '../../../shared/animation/property-links';
 import { useTransportStore } from '../../stores/transportStore';
@@ -78,6 +78,7 @@ import { CompositionFields, PinnedField } from './CompositionFields';
 import { FxFields } from './FxFields';
 import { MaskSection } from './MaskSection';
 import { canShatter, ShatterSection } from './ShatterSection';
+import { CellFields, MotionRow, PickCellRow } from './CellFields';
 import { LinkFields } from './LinkFields';
 import { BlockStateRow, LightFields, StructureFields } from './SceneFields';
 import { blockPatch, formatStateProps, isScene, sceneOf } from '../../../shared/animation/scene3d';
@@ -105,6 +106,7 @@ const PROP_META: Record<AnimProp, { step: number; unit?: string; min?: number; m
   scaleZ: { step: 0.01, min: -20, max: 20 },
   stretch: { step: 0.01, min: 0.1, max: 10 },
   opacity: { step: 0.01, min: 0, max: 1 },
+  open: { step: 0.01, min: -0.2, max: 1.2 },
   progress: { step: 0.001, min: 0, max: 1 },
   draw: { step: 0.001, min: 0, max: 1 },
   blur: { step: 1, min: 0, max: 512 },
@@ -428,6 +430,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
             <BlockPicker value={r.block} onChange={(v) => setBindable(doc, { kind: 'field', layer: layer.id, field: 'block' }, v, () => set(blockPatch(layer, v)))} label={t('anim.layerTypes.block')} testId="anim-layer-block" />
           </Row>
           {layer.type === 'block' && <BlockStateRow block={r.block} key={`${layer.id}.${formatStateProps(layer.state)}`} state={layer.state} set={set} />}
+          {layer.type === 'block' && <MotionRow layer={layer} />}
           <Row label={t('anim.props.size')} bind={bind('size', t('anim.props.size'))}>
             <ScrubNumberField value={r.size} min={1} max={4000} step={1} label={t('anim.props.size')} onChange={(v) => field('size', v)} />
           </Row>
@@ -452,8 +455,10 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
         </>
       )}
       {r.type === 'structure' && <StructureFields resolved={r} field={field} bind={bind} />}
+      {layer.type === 'structure' && <PickCellRow layer={layer} />}
       {r.type === 'model' && layer.type === 'model' && <ModelFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'bone' && layer.type === 'bone' && <BoneFields doc={doc} layer={layer} set={set} />}
+      {layer.type === 'cell' && <CellFields doc={doc} layer={layer} set={set} />}
       {r.type === 'light' && layer.type === 'light' && <LightFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'fx' && layer.type === 'fx' && <FxFields doc={doc} layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'player' && <Row label={t('anim.props.skin')} bind={bind('skin', t('anim.props.skin'))}>
@@ -512,7 +517,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
       )}
       {r.type === 'shape' && layer.type === 'shape' && <FreeShapeFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
       {r.type === 'image' && layer.type === 'image' && <ImageFields layer={layer} resolved={r} field={field} bind={bind} set={set} />}
-      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && r.type !== 'structure' && r.type !== 'model' && r.type !== 'bone' && r.type !== 'light' && !inScene && (
+      {r.type !== 'block' && r.type !== 'group' && r.type !== 'null' && r.type !== 'adjust' && r.type !== 'structure' && r.type !== 'model' && !isPartLayer(r.type) && r.type !== 'light' && !inScene && (
         <Row label={t('anim.props.blend')}>
           <EnumField
             value={(layer as { blend?: string }).blend ?? 'normal'}
@@ -523,7 +528,7 @@ function LayerContent({ doc, layer, resolvedLayer, duration, look }: { doc: Anim
           />
         </Row>
       )}
-      {layer.type !== 'bone' && <Row label={t('anim.props.parent')}>
+      {!isPartLayer(layer.type) && <Row label={t('anim.props.parent')}>
         <ParentSelect doc={doc} layer={layer} />
       </Row>}
       <PinnedField doc={doc} layer={layer} />
@@ -1020,7 +1025,7 @@ function layerTabs(layer: Layer, props: readonly AnimProp[]): LayerTab[] {
   if (props.some((p) => !isLook(layer, p) && !isLightProp(p))) out.push('transform');
   if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'model') out.push('action');
   if (props.some((p) => isLook(layer, p)) || (layer.type === 'group' && layer.composite)) out.push('look');
-  if (layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone') out.push('modify');
+  if (layer.type !== 'group' && layer.type !== 'adjust' && !isPartLayer(layer.type)) out.push('modify');
   return out;
 }
 
@@ -1108,7 +1113,7 @@ function LayerPages({ doc, layer, resolvedLayer, tab }: { doc: AnimationDoc; lay
           {(layer.type === 'image' || layer.type === 'rect' || layer.type === 'ellipse' || layer.type === 'line' || layer.type === 'shape') && <MaskSection layer={layer} />}
           {canShatter(layer) && <ShatterSection layer={layer} resolved={resolvedLayer} />}
           <RepeatSection doc={doc} layer={layer} />
-          {layer.type !== 'group' && layer.type !== 'adjust' && layer.type !== 'bone' && <PathSection doc={doc} layer={layer} />}
+          {layer.type !== 'group' && layer.type !== 'adjust' && !isPartLayer(layer.type) && <PathSection doc={doc} layer={layer} />}
         </>}
       </div>
     </>

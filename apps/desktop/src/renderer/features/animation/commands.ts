@@ -11,7 +11,7 @@ import { defaultShape } from '../../../shared/animation/path';
 import { compositionLimit, compositionPeak, compositionRoom, SCENE_LAYER_TYPES, MAX_ANIMATION_CHARS, MAX_ANIMATION_DURATION, AnimEasingSchema, ANIM_PROPS, isKeyed, LAYER_ID_RE, LAYER_TYPES, LIGHT_KINDS, LayerSchema, newAnimationDoc, parseAnimation, SceneLookSchema, type AnimationDoc, type Layer, type LayerType } from '../../../shared/animation/schema';
 import { ExportStartSchema } from '../../../shared/export';
 import { useUiStore } from '../../stores/uiStore';
-import { docDuration, resolveDoc } from '../../../shared/animation/resolve';
+import { docDuration, resolveDoc, resolveShared } from '../../../shared/animation/resolve';
 import { keyIndexAt, moveKey, propValue, removeKey, setKeyEase, setValueAt } from '../../../shared/animation/edit';
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
@@ -28,6 +28,8 @@ import { previewEngine } from '../preview/previewEngine';
 import { currentAnimation, draftRef, editDoc, isAnimationActive, nextLayerId, replaceDoc, setAnimationText, sourceFromDoc } from './source';
 import { removeLayer } from '../../../shared/animation/layers';
 import { addScene, applyScenePreset, isScene, PRESET_LIGHTS, SCENE_PRESETS, sceneForNew, sceneOf, type PresetLight, type ScenePreset } from '../../../shared/animation/scene3d';
+import { applyBlockMotion, CELL_MOTIONS, withCell, type CellMotion } from '../../../shared/animation/cells';
+import { blockDisplayName, blockName, isRegisteredBlock } from '../structure-editor/blocks';
 import { groundPath, groundStructures, groundY, type GroundStructure } from '../../../shared/animation/ground';
 import { loadStructureForEngine } from '../../engine-host/structure-client';
 import { FX_COLORS } from '../../../shared/animation/fx';
@@ -106,6 +108,8 @@ export function defaultLayer(type: LayerType, id: string): Layer {
     case 'model':
       return LayerSchema.parse({ id, name, type, props: { y: -200, rotY: -25 } });
     case 'bone':
+      return LayerSchema.parse({ id, name, type, props: {} });
+    case 'cell':
       return LayerSchema.parse({ id, name, type, props: {} });
     case 'light':
       return LayerSchema.parse({ id, name, type, props: { x: -200, y: 300, z: 300 } });
@@ -263,6 +267,34 @@ export async function groundRole(layer: string, path = false): Promise<number | 
   return ok ? (keys?.length ?? 1) : null;
 }
 
+/** 图层所在（或就是）的那个结构的 ID；没选结构、不是这类图层时为 null */
+export function structureOfLayer(doc: AnimationDoc, layer: string): string | null {
+  const { layers } = resolveShared(doc);
+  const own = layers.find((l) => l.id === layer);
+  const home = own?.type === 'cell' ? layers.find((l) => l.id === own.parent) : own;
+  return home?.type === 'structure' && home.structure ? home.structure : null;
+}
+/** 方块的名字，给新图层用 */
+export const blockTitle = (state: string) => {
+  const id = state.replace(/\[.*$/, '');
+  return (isRegisteredBlock(id) ? blockDisplayName(id, i18next.language) : blockName(id, null, i18next.language.startsWith('zh') ? 'zh-CN' : 'en')).replace(/^.*:/, '');
+};
+
+/** 一键打开、关上、隐藏、出现（12.12）。结构要先读进来，读的时候动画改过就不写 */
+export async function moveBlock(layer: string, motion: CellMotion): Promise<boolean> {
+  const before = currentAnimation()?.doc;
+  if (!before) return false;
+  const id = structureOfLayer(before, layer);
+  const structure = id ? await loadStructureForEngine(id) : null;
+  if (currentAnimation()?.doc !== before) return false;
+  const moved = applyBlockMotion(before, layer, { motion, t: editTime() }, easeEval, structure?.data ?? null, blockTitle);
+  if ('error' in moved) {
+    notify('error', t(`anim.cells.errors.${moved.error}`));
+    return false;
+  }
+  return withOrigin({ labelKey: 'anim.history.blockMotion', source: 'command' }, () => replaceDoc(moved.doc));
+}
+
 function layerIndex(id: string): number {
   return currentAnimation()?.doc.layers.findIndex((l) => l.id === id) ?? -1;
 }
@@ -408,6 +440,63 @@ export const ANIMATION_COMMANDS: AnyCommand[] = [
       useAnimationUi.setState((s) => ({ expanded: { ...s.expanded, [id]: true } }));
       return id;
     },
+  }),
+  defineCommand({
+    id: 'animAddCell',
+    titleKey: 'anim.commands.addCell',
+    effect: 'write',
+    undoLabelKey: 'anim.history.cell',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // 结构图层的一格，加成它下面的方块格图层；已经有了就选中那一个。state 是那一格的方块状态，用来取名
+    input: z.strictObject({ layer: LayerIdInput, at: z.tuple([z.int().min(0).max(1023), z.int().min(0).max(1023), z.int().min(0).max(1023)]), state: z.string().max(4096).optional() }),
+    output: z.string().nullable(),
+    run: ({ layer, at, state }) => {
+      useAnimationUi.setState({ picking: null });
+      const doc = currentAnimation()?.doc;
+      const home = doc?.layers.find((l) => l.id === layer);
+      if (!doc || home?.type !== 'structure' || home.locked) return null;
+      if (home.repeat) {
+        notify('error', t('anim.cells.errors.repeat'));
+        return null;
+      }
+      const made = withCell(doc, layer, at, state ? blockTitle(state) : t('anim.layerTypes.cell'));
+      if (!made || (made.doc !== doc && !replaceDoc(made.doc))) return null;
+      useAnimationUi.getState().select({ layer: made.id, key: null });
+      useAnimationUi.setState((s) => ({ expanded: { ...s.expanded, [made.id]: true } }));
+      return made.id;
+    },
+  }),
+  defineCommand({
+    id: 'animPickCell',
+    titleKey: 'anim.commands.pickCell',
+    category: 'edit',
+    effect: 'read',
+    enabled: () => {
+      const { layer } = useAnimationUi.getState();
+      return currentAnimation()?.doc.layers.some((l) => l.id === layer && l.type === 'structure' && l.structure !== '' && !l.locked && !l.repeat) === true;
+    },
+    // 接下来在画面上点一格：给它加方块格图层。再来一次取消
+    input: z.strictObject({ layer: LayerIdInput }).optional(),
+    output: z.boolean(),
+    run: (input) => {
+      const { picking, layer: selected } = useAnimationUi.getState();
+      const layer = input?.layer ?? selected;
+      const on = layer !== null && picking !== layer;
+      useAnimationUi.setState({ picking: on ? layer : null });
+      return on;
+    },
+  }),
+  defineCommand({
+    id: 'animBlockMotion',
+    titleKey: 'anim.commands.blockMotion',
+    effect: 'write',
+    undoLabelKey: 'anim.history.blockMotion',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    input: z.strictObject({ layer: LayerIdInput, motion: z.enum(CELL_MOTIONS) }),
+    output: z.boolean(),
+    run: ({ layer, motion }) => moveBlock(layer, motion),
   }),
   defineCommand({
     id: 'animPoseModel',

@@ -1503,6 +1503,13 @@
           "optional": true,
           "signature": "textures?: TextureSwaps;",
           "doc": "换掉其中几张贴图：用到它们的方块都跟着变"
+        },
+        {
+          "name": "movable",
+          "kind": "property",
+          "optional": true,
+          "signature": "movable?: readonly { at: readonly [number, number, number]; states?: readonly string[] }[];",
+          "doc": "能单独动的格子（docs/structures.md 6.6），最多 256 个：从整个结构的网格里拿出来单独画，用 StructureMesh.cells 控制，\n露出来的邻居照常有面。at 是格坐标（可以是空气，那时要给 states）；states 是除了原来的样子以外要换成的方块状态，\n和原来是同一种方块时可以只写变了的状态。门的上下两半、床、大箱子按一个算。和 copies() 不能一起用；\n和 cutaway 一起用时，这些格子也留在整个结构的网格里"
         }
       ]
     },
@@ -1592,11 +1599,65 @@
           "doc": "画很多份；不能和 setBlock、setOpacity 一起用"
         },
         {
+          "name": "cells",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly cells: readonly (StructureCell | null)[];",
+          "doc": "次序同 StructureOptions.movable；不在结构里、什么都没有的为 null。同一扇门的两半是同一个对象"
+        },
+        {
           "name": "dispose",
           "kind": "method",
           "optional": false,
           "signature": "dispose(): void;",
           "doc": "释放这个网格自己的逐方块数据（几何体和贴图归引擎管）"
+        }
+      ]
+    },
+    "StructureCell": {
+      "doc": "结构里能单独动的一格（或成对的两格）",
+      "members": [
+        {
+          "name": "object",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly object: THREE.Object3D;",
+          "doc": "改它的 position、rotation、scale 就是动这一格：单位是格，原点在格子（成对时是两格）的中心，方向同结构"
+        },
+        {
+          "name": "cells",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly cells: readonly (readonly [number, number, number])[];",
+          "doc": "占着结构里的哪几格（一格，或门、床、大箱子的两格）"
+        },
+        {
+          "name": "center",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly center: readonly [number, number, number];",
+          "doc": "中心在结构里的坐标"
+        },
+        {
+          "name": "state",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly state: string;",
+          "doc": "结构里原来的方块状态，空气为空串"
+        },
+        {
+          "name": "opens",
+          "kind": "property",
+          "optional": false,
+          "signature": "readonly opens: boolean;",
+          "doc": "原来的方块能不能开合"
+        },
+        {
+          "name": "set",
+          "kind": "method",
+          "optional": false,
+          "signature": "set(look?: { state?: string; open?: number | null; opacity?: number }): void;",
+          "doc": "换样子，没写的回到原样。state 是 movable 里写过的一个；open 是打开到几成（0 合着、1 全开，可以稍微过头，−0.5 到 1.5）：\n箱子、潜影盒、门、活板门、栅栏门、拉杆、按钮平滑地动，木桶过半时换成打开的样子，不能开合的方块不变，null 照方块原来的状态；\nopacity 0 时不画。update 里会改 opacity 的，先在 setup 里用 0 到 1 之间的 opacity 调一次：逐方块的数据那时才建"
         }
       ]
     },

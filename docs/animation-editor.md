@@ -595,7 +595,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath` |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animBlockMotion { layer, motion }`（12.12）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -885,6 +885,27 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-3D-10 | 倒着拖、跳着拖和顺着放逐字节一致；连续两次导出逐字节一致；预览与导出一致 | 同上 |
 
 夹具只用拼出来的方块和现画的贴图。用本机 1.21.1 的原版素材手动画过一个村庄场景（截图不进仓库）。旧动画与改动前的逐帧对照见 `decisions.md`。没有验证的：真实剪辑软件、大型结构在低端显卡上的帧率。
+
+### 12.12 结构里的单个方块
+
+图层类型 `cell`（界面上叫“单个方块”），父级是结构图层，做法同模型的骨骼图层：自己不画，只改父级里的一格，在 `[from, to)` 里起作用，出了区间回到原样。
+
+| 字段 | 含义 |
+|---|---|
+| `at` | 格坐标 `[x, y, z]`，从结构最小角数起。门、床、大箱子的两格算一个，写哪一格都行 |
+| `block`、`state` | 换成别的方块，空的格子也能放。只写 `state` 是只换那几个状态，别的照原来的 |
+
+能动的属性是 `CELL_PROPS`：`x`、`y`、`z`（单位是格）、旋转、缩放和拉伸（绕方块中心，成对的绕两格中间）、`opacity`、`open`。同一格可以有几个图层，位置和旋转相加，缩放和不透明度相乘，开合和换方块以后面的为准。
+
+- `open`：0 合着，1 全开，可以稍微过头。门、活板门、栅栏门绕合页转，箱子和潜影盒掀盖，拉杆扳动，按钮陷进去，木桶过半时换成打开的样子。没写轨道时照方块原来的状态。单独的方块图层也有这条属性。
+- 一键“打开、关上、隐藏、出现”在播放头处写好关键帧（`shared/animation/cells.ts`）：门 0.36 秒推开、过头不到一成再稳住，关上时越来越快、碰到框弹一下；箱盖起步慢；按钮按住 1 秒自己弹回。开到一半又关时，从当时的位置接着走。
+- 挑方块：结构的内容页点“选一个方块做动画”再点画面，或直接在画面上双击方块。选中后画面上有线框跟着它。
+- 有复制器的结构不能单独动里面的方块；一个结构最多 256 个。不能当父级、目标、遮罩，不能走路径。
+- 结构碎裂时，碎开以前照样动，碎开以后按原来的样子飞。
+- 光路追踪预览照画。画在平面上（场景外）时，面的明暗是按原来的朝向定的，门转过去以后不变；场景里按灯光算。
+- 命令：`animPickCell`、`animAddCell { layer, at, state? }`、`animBlockMotion { layer, motion }`。MCP 是 `edit_layers` 的 `blockMotion { id, motion, t, at? }`。
+
+引擎一侧见 `docs/structures.md` 6.6。验收 T-ANIM-CELL：`tests/unit/T-ANIM-CELL.cells.test.ts`、`tests/engine/anim-cells.spec.ts`、`tests/e2e/anim-cells.spec.ts`。
 
 ## 13. 特效
 
