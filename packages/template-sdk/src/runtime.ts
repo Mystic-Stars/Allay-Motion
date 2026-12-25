@@ -108,6 +108,11 @@ export interface SetupContext {
     /** 方块目录里的方块；不认识的 ID 用占位贴图的立方体并记一条警告。textures 换掉其中几张贴图 */
     block(id: string, opts?: { shading?: boolean; textures?: TextureSwaps }): Promise<BlockHandle>;
     /**
+     * 这个方块掉碎屑时用的贴图（模型里的 particle，没有时用方块底面的），color 是要乘上的颜色。
+     * state 可以带方块状态。没有素材时是占位贴图
+     */
+    blockParticle(state: string, opts?: { textures?: TextureSwaps }): Promise<BlockParticle>;
+    /**
      * 可选物品：物品目录和方块目录里都没有这个 ID，或者它用到的贴图（物品按物品目录的那一张，方块 ID 按方块的全部贴图）
      * 在资源栈里不全时返回 null，不记警告
      */
@@ -221,6 +226,13 @@ export interface TextureFrame {
 
 /** 方块的六个面：上、下、北（-z）、南（+z，朝向默认相机）、东（+x）、西（-x） */
 export type BlockFace = 'up' | 'down' | 'north' | 'south' | 'east' | 'west';
+
+/** 方块碎屑的样子：在 texture 上随便裁一小块。贴图是引擎缓存里的，模板不要释放 */
+export interface BlockParticle {
+  texture: THREE.Texture;
+  /** #RRGGBB */
+  color: string;
+}
 
 export interface BlockHandle {
   /** 边长为 1 的方块，中心在原点，模板自己缩放 */
@@ -604,6 +616,13 @@ export interface StructureOptions {
   luminance?: boolean;
   /** 换掉其中几张贴图：用到它们的方块都跟着变 */
   textures?: TextureSwaps;
+  /**
+   * 能单独动的格子（docs/structures.md 6.6），最多 256 个：从整个结构的网格里拿出来单独画，用 StructureMesh.cells 控制，
+   * 露出来的邻居照常有面。at 是格坐标（可以是空气，那时要给 states）；states 是除了原来的样子以外要换成的方块状态，
+   * 和原来是同一种方块时可以只写变了的状态。门的上下两半、床、大箱子按一个算。和 copies() 不能一起用；
+   * 和 cutaway 一起用时，这些格子也留在整个结构的网格里
+   */
+  movable?: readonly { at: readonly [number, number, number]; states?: readonly string[] }[];
 }
 
 /** 结构（导入的 .litematic、.schem、.nbt 或原版结构；docs/structures.md 6.2） */
@@ -622,6 +641,8 @@ export interface StructureHandle {
    * step 是在结构编辑器里搭的第几步（从 1 起，同一步放下的方块步号相同）；导入的、原版的结构不知道，为 0
    */
   block(i: number): { x: number; y: number; z: number; name: string; step: number };
+  /** 从正上方看下来每一柱的最高表面有多高（格）：第 z · size[0] + x 个；那一柱上没有朝上的面时是 −1。花草不算 */
+  tops(): Float32Array;
 }
 
 /** 结构的网格。逐方块的变换和 BlockInstances 一样：改完一帧里所有的方块后调用一次 commit */
@@ -635,8 +656,30 @@ export interface StructureMesh {
   commit(): void;
   /** 画很多份；不能和 setBlock、setOpacity 一起用 */
   copies(count: number): ObjectCopies;
+  /** 次序同 StructureOptions.movable；不在结构里、什么都没有的为 null。同一扇门的两半是同一个对象 */
+  readonly cells: readonly (StructureCell | null)[];
   /** 释放这个网格自己的逐方块数据（几何体和贴图归引擎管） */
   dispose(): void;
+}
+
+/** 结构里能单独动的一格（或成对的两格） */
+export interface StructureCell {
+  /** 改它的 position、rotation、scale 就是动这一格：单位是格，原点在格子（成对时是两格）的中心，方向同结构 */
+  readonly object: THREE.Object3D;
+  /** 占着结构里的哪几格（一格，或门、床、大箱子的两格） */
+  readonly cells: readonly (readonly [number, number, number])[];
+  /** 中心在结构里的坐标 */
+  readonly center: readonly [number, number, number];
+  /** 结构里原来的方块状态，空气为空串 */
+  readonly state: string;
+  /** 原来的方块能不能开合 */
+  readonly opens: boolean;
+  /**
+   * 换样子，没写的回到原样。state 是 movable 里写过的一个；open 是打开到几成（0 合着、1 全开，可以稍微过头，−0.5 到 1.5）：
+   * 箱子、潜影盒、门、活板门、栅栏门、拉杆、按钮平滑地动，木桶过半时换成打开的样子，不能开合的方块不变，null 照方块原来的状态；
+   * opacity 0 时不画。update 里会改 opacity 的，先在 setup 里用 0 到 1 之间的 opacity 调一次：逐方块的数据那时才建
+   */
+  set(look?: { state?: string; open?: number | null; opacity?: number }): void;
 }
 
 export interface BlockInstances {

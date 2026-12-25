@@ -267,6 +267,8 @@ export interface BakedBlock {
   fallback: BakedFallback;
   /** 方块目录里写的渲染类型（目录退路时）；null 由引擎按贴图透明度判断 */
   render: 'opaque' | 'cutout' | 'translucent' | null;
+  /** 模型里写的粒子贴图（挖掉时的碎屑用） */
+  particle?: string | undefined;
 }
 
 export const PLACEHOLDER_TEXTURE = 'allay:missing';
@@ -786,6 +788,7 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
     const tint = blockTint(state);
     const waterlogged = state.props.waterlogged === 'true';
     const extra = waterlogged ? fluidQuads('water', 0) : [];
+    let particle: string | null = null;
     const finish = (parts: BakedPart[], fallback: BakedFallback, render: BakedBlock['render'] = null, fluid: BakedBlock['fluid'] = null): BakedBlock => {
       if (extra.length) parts = [...parts, { choices: [{ weight: 1, quads: extra }] }];
       const first = parts.flatMap((p) => p.choices[0]?.quads ?? []);
@@ -794,7 +797,7 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
       parts.forEach((p, pi) => {
         for (const c of p.choices.slice(1)) full &= computeFullFaces(parts.flatMap((q, qi) => (qi === pi ? c.quads : (q.choices[0]?.quads ?? []))));
       });
-      return { ...base, parts, fullFaces: fluid ? 0 : full, fluid: fluid ?? (waterlogged ? 'water' : null), fallback, render };
+      return { ...base, parts, fullFaces: fluid ? 0 : full, fluid: fluid ?? (waterlogged ? 'water' : null), fallback, render, ...(particle ? { particle } : {}) };
     };
     if (state.name === 'minecraft:water' || state.name === 'minecraft:lava') {
       const kind = state.name === 'minecraft:water' ? 'water' : 'lava';
@@ -827,7 +830,6 @@ export async function bakeBlockStates(palette: readonly string[], read: ReadJson
     const parts: BakedPart[] = [];
     const missing: string[] = [];
     let loader = false;
-    let particle: string | null = null;
     for (const group of refs) {
       const choices: BakedPart['choices'] = [];
       for (const ref of group) {
@@ -921,6 +923,7 @@ const BakedBlockSchema = z.strictObject({
   fluid: z.enum(['water', 'lava']).nullable(),
   fallback: z.enum(['catalog', 'entity', 'fluid', 'particle', 'placeholder', 'hidden']).nullable(),
   render: z.enum(['opaque', 'cutout', 'translucent']).nullable(),
+  particle: z.string().min(1).max(256).optional(),
 });
 /** 烘焙结果（和调色板同长，空气是 null） */
 export const BakedBlocksSchema = z.array(BakedBlockSchema.nullable()).max(65_535);

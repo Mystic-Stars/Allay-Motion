@@ -255,7 +255,7 @@ function dirOf(n: THREE.Vector3): Face {
 
 const DUMMY = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 
-function modelQuads(p: Placed): BakedQuad[] {
+function modelQuads(p: Placed, only?: (part: string) => boolean): BakedQuad[] {
   // 每层一张占位贴图，画完按材质上的贴图认出是哪一层
   const layerTex = (p.layers ?? []).map((layer) => ({ layer, texture: new THREE.DataTexture(new Uint8Array(4), 1, 1) }));
   const byTexture = new Map<THREE.Texture, { id: string; tint: [number, number, number] | null; k: number }>(layerTex.map((l, k) => [l.texture, { id: l.layer.texture as string, tint: l.layer.tint ? hexRgb(l.layer.tint) : null, k: k + 1 }]));
@@ -271,6 +271,7 @@ function modelQuads(p: Placed): BakedQuad[] {
   const normal = new THREE.Matrix3();
   model.object.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
+    if (only && !only([...model.parts].find(([, part]) => part === o.parent)?.[0] ?? '')) return;
     const geom = o.geometry as THREE.BufferGeometry;
     const pos = geom.getAttribute('position');
     const uv = geom.getAttribute('uv');
@@ -345,6 +346,33 @@ export function spawnerMob(entity: string): Placed | null {
     matrix: mul(S(1 / vs, 1 / vs, 1 / vs), T(0.5, 0.4, 0.5), T(0, -0.2, 0), RX(-30 * D), S(s, s, s), modelMatrix(def.space), S(vs, vs, vs)),
     layers,
   };
+}
+
+/** 能打开的方块实体拆成不动的和会动的两部分；at(k) 是打开到 k（0 合着、1 全开，可以稍微过头）时会动部分在方块内坐标里的变换 */
+export interface OpeningQuads {
+  still: BakedQuad[];
+  moving: BakedQuad[];
+  at(k: number): THREE.Matrix4;
+}
+
+/**
+ * 箱子（含大箱子的一半）和潜影盒：盖子绕后边转 90°；壳往上升半格、同时转 270°（同 entity-models.ts 的 apply）。
+ * 箱盖的角度和 k 成正比：快慢由关键帧的缓动定，不再套一层游戏的缓动。不是这两种时为 null
+ */
+export function blockEntityOpening(state: string): OpeningQuads | null {
+  const parsed = parseBlockState(state);
+  const name = parsed?.name.replace(/^minecraft:/, '') ?? '';
+  const shell = SHULKER_RE.test(name);
+  if (!parsed || (!shell && !/(^|_)chest$/.test(name))) return null;
+  const placed = place(name, parsed.props);
+  if (!placed) return null;
+  const { matrix } = placed;
+  const back = matrix.clone().invert();
+  const lid = (part: string) => part === 'lid' || part === 'lock';
+  const at = shell
+    ? (k: number) => mul(matrix, T(0, 24 - k * 8, 0), RY(270 * k * D), T(0, -24, 0), back)
+    : (k: number) => mul(matrix, T(0, 9, 1), RX((-k * Math.PI) / 2), T(0, -9, -1), back);
+  return { still: modelQuads(placed, (part) => !lid(part)), moving: modelQuads(placed, lid), at };
 }
 
 const cache = new Map<string, BakedQuad[] | null>();

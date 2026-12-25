@@ -491,9 +491,9 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - **导入导出**：文件扩展名 `.allaymotion`，一个文件可以装一个或整个库。导入时名字和内容都一样的跳过。
 - **上限**：500 个动作，每个存成文件不超过 4 MB。
 
-文件：`{ kind: "allay-motions", formatVersion: 1, motions: [{ name, category, createdAt, length, tracks, bones? }] }`，`length`、`tracks`、`bones` 与文档的 `clips` 相同。库里每个动作一个这样的文件，在用户数据的 `motions` 文件夹里。读入一律按格式校验，坏的跳过，不删。
+文件：`{ kind: "allay-motions", formatVersion: 1, motions: [{ name, category, createdAt, length, tracks, bones? }] }`，`length`、`tracks`、`bones` 与文档的 `clips` 相同。库里每个动作一个这样的文件，在用户数据的 `motions` 文件夹里；外部客户端存的那些最外层多一个 `client: true`，用户改了名也还在，导出时去掉，导入时不认。读入一律按格式校验，坏的跳过，不删。
 
-外部客户端用 `list_motions`、`save_motion`、`update_motion`，`placeClip` 的 `clip` 可以写库里的编号。它不能删除动作。
+外部客户端用 `save_motion` 存动作，`list_motions` 和 `update_motion` 只管它自己存的（以前连接时存的也算），`placeClip`、`addOverlay` 的 `clip` 可以写这些编号。用户自己存的和导入的动作它看不到、用不了、改不了，写了编号也只得到“没有这个动作”。它不能删除动作。
 
 #### 6.22.2 动作叠加层
 
@@ -780,7 +780,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | 文档 | `animNewComposition`、`animNew { name?, blank?, category?, duration?, output? }`、`animCanvasSettings`、`animSetCanvas { width, height, fps }`、`animGet`、`animSetText { text, baseRevision? }`（修订号对不上就拒绝）、`animUpdateDoc { name?, category?, duration?, cutTime?, camera? }` |
 | 导航 | `animEnterComposition`（选中的整组合成）、`animExitComposition`（上一级） |
 | 图层 | `animAddLayer { type, parent?, light? }`、`animAddScene { name?, lights? }`（12.5）、`animRemoveLayer`、`animUpdateLayer { layer, fields }`（内容字段，null 去掉；id、type、props、parent 不能改）、`animSetLayerFlags`、`animRenameLayer`、`animDuplicateLayers`、`animGroupLayers`、`animPrecompose`（作用于选中图层）、`animUngroup`、`animSetParent`、`animMoveLayer`、`animMoveLayerRelative`、`animSetLayerInterval`、`animSetRepeat`、`animSetPath`、`animSetFacing { layer, face }`（6.21.1，null 关掉） |
-| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animStrike { layer, kind, at? }`（6.31）、`animSetGaze { layer, on?, target?, create?, limit?, body?, delay? }`（6.28）、`animAttachLayer { layer, to, part?, split?, snap?, … }`（6.27）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
+| 属性和关键帧 | `animSetPropValues { layer, values, t?, record? }`（同预览里的拖动）、`animPlaceClip { layer, clip, at?, speed?, repeat?, mirror?, fadeIn?, hold?, fadeOut? }`、`animSaveClip { layer, name, keys? }`、`animRemoveClip { id }`、`animSetLimb { layer, limb?, on?, target?, create? }`、`animHoldLimb { layer, limb, at?, to?, release? }`、`animPlantFeet { layer, from?, to? }`、`animStrike { layer, kind, at? }`（6.31）、`animSetGaze { layer, on?, target?, create?, limit?, body?, delay? }`（6.28）、`animAttachLayer { layer, to, part?, split?, snap?, … }`（6.27）、`animBlockMotion { layer, motion }`（12.12）、`animCloseLoop { layer, prop }`、`animSetLoop { tracks, before?, after? }`、`animSetKeyframe`、`animRemoveKeyframe`、`animMoveKeyframe`、`animMoveKeys`、`animScaleKeys`、`animAlignKeys`、`animDeleteKeys`、`animCopyKeys`、`animPasteKeys`、`animSetSegmentCurve`、`animSetKeysEase` |
 | 参数和音效 | `animAddParam`、`animUpdateParam`、`animRemoveParam`、`animExposeParam`、`animBindParam`、`animUnbindParam`、`animAddSound`、`animUpdateSound`、`animRemoveSound` |
 | 时间轴 | `animToggleRecord`、`animToggleFrames`、`animTagColor { kind, id, color, layers? }`、`animAddMarker`、`animMoveMarker`、`animRenameMarker`、`animRemoveMarker`、`animSetWorkArea`、`animWorkAreaStart`、`animWorkAreaEnd`、`animClearWorkArea`、`animPrevKey`、`animNextKey`、`animPrevMarker`、`animNextMarker`、`animStepBack`、`animStepForward` |
 | 作用于当前选择（带快捷键） | `animCopySelection`、`animPasteSelection`、`animDeleteSelection`、`animSelectAllKeys`、`animAlignSelectionToPlayhead`、`animSnapSelectionToFrames`、`animDuplicateSelection`、`animGroupSelection`、`animPrecompose`、`animUngroupSelection`、`animToggleSnap`、`animToggleGraph`、`animTrimIn`、`animTrimOut`、`animSplitSelection`、`animAlignLayers { alignment }`、`animSmoothKeys` |
@@ -1078,9 +1078,54 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 夹具只用拼出来的方块和现画的贴图。用本机 1.21.1 的原版素材手动画过一个村庄场景（截图不进仓库）。旧动画与改动前的逐帧对照见 `decisions.md`。没有验证的：真实剪辑软件、大型结构在低端显卡上的帧率。
 
+### 12.12 结构里的单个方块
+
+图层类型 `cell`（界面上叫“单个方块”），父级是结构图层，做法同模型的骨骼图层：自己不画，只改父级里的一格，在 `[from, to)` 里起作用，出了区间回到原样。
+
+| 字段 | 含义 |
+|---|---|
+| `at` | 格坐标 `[x, y, z]`，从结构最小角数起。门、床、大箱子的两格算一个，写哪一格都行 |
+| `block`、`state` | 换成别的方块，空的格子也能放。只写 `state` 是只换那几个状态，别的照原来的 |
+
+能动的属性是 `CELL_PROPS`：`crack`（12.13）、`x`、`y`、`z`（单位是格）、旋转、缩放和拉伸（绕方块中心，成对的绕两格中间）、`opacity`、`open`。同一格可以有几个图层，位置和旋转相加，缩放和不透明度相乘，开合和换方块以后面的为准。
+
+- `open`：0 合着，1 全开，可以稍微过头。门、活板门、栅栏门绕合页转，箱子和潜影盒掀盖，拉杆扳动，按钮陷进去，木桶过半时换成打开的样子。没写轨道时照方块原来的状态。单独的方块图层也有这条属性。
+- 一键“打开、关上、隐藏、出现”在播放头处写好关键帧（`shared/animation/cells.ts`）：门 0.36 秒推开、过头不到一成再稳住，关上时越来越快、碰到框弹一下；箱盖起步慢；按钮按住 1 秒自己弹回。开到一半又关时，从当时的位置接着走。
+- 挑方块：结构的内容页点“选一个方块做动画”再点画面，或直接在画面上双击方块。选中后画面上有线框跟着它。
+- 有复制器的结构不能单独动里面的方块；一个结构最多 256 个。不能当父级、目标、遮罩，不能走路径。
+- 结构碎裂时，碎开以前照样动，碎开以后按原来的样子飞。
+- 光路追踪预览照画。画在平面上（场景外）时，面的明暗是按原来的朝向定的，门转过去以后不变；场景里按灯光算。
+- 命令：`animPickCell`、`animAddCell { layer, at, state? }`、`animBlockMotion { layer, motion }`。MCP 是 `edit_layers` 的 `blockMotion { id, motion, t, at?, duration? }`。
+
+引擎一侧见 `docs/structures.md` 6.6。验收 T-ANIM-CELL：`tests/unit/T-ANIM-CELL.cells.test.ts`、`tests/engine/anim-cells.spec.ts`、`tests/e2e/anim-cells.spec.ts`。
+
+### 12.13 挖掘和放置
+
+- **裂纹**：属性 `crack`，方块图层和单个方块图层都有。0 是没有，每 0.1 深一级，1 是第十级。贴图是资源栈里原版的 `block/destroy_stage_0` 到 `9`，资源包能换，没有原版素材时是黑紫占位图。画法同游戏：按面的朝向平铺，方块颜色 × 裂纹 × 2，不改方块自己的贴图。写了 `crack` 的方块图层做复制器时最多 256 份（同 `open`）；和碎裂一起用时不画裂纹。
+- **碎屑**：特效图层的 `debris`（第 13 节）。取方块自己的粒子贴图，每颗随机裁四分之一宽的一小块，方块带颜色的（树叶）跟着带。`emit` 为 0 时在入点一下子崩开，大于 0 时边敲边从表面掉。`rest` 是掉到图层下面多远停住。
+- **一键“挖掉”**：在播放头处写好裂纹（默认 1.2 秒匀速加深）、碎开那一刻的隐藏，加两层碎屑（敲的时候、碎开的时候）。碎屑的大小、速度按方块的大小折算；结构里的格子下面空几格就掉几格，单独的方块掉到自己的底面。
+- **一键“放上”**：从播放头起出现，0.24 秒里从 0.72 倍涨到稍微过头再稳住，裂纹已经清掉。
+- 光路追踪预览里裂纹和碎屑叠在追踪的画面上。
+- MCP：`blockMotion` 的 `dig { duration? }` 和 `place`。
+
+验收 T-ANIM-DIG：`tests/unit/T-ANIM-DIG.dig.test.ts`、`tests/engine/anim-dig.spec.ts`。
+
+### 12.14 物体、抛出和乘坐
+
+- **物体**：箭、三叉戟、船、矿车、盔甲架、展示框、点燃的 TNT、经验球都是生物图层里的一种，选择器里另成一组（`OBJECTS`），添加菜单有“物体”一项。变种、姿势、装备、父级、特效目标都和生物一样用。模型见 `docs/entity-models.md`。
+- 船的姿势有“划桨”。TNT 默认是点燃的，从图层入点起 4 秒，每 0.25 秒闪一次，最后半秒鼓起来；爆炸自己加特效图层。盔甲架的手臂默认显示，姿势用手臂、腿、身体、头的旋转摆。经验球总是正对镜头。
+- **物品的放法**（物品图层的 `mode`）：`dropped` 掉在地上，慢慢转、上下浮，`amount`（1–64）多了叠成 2–5 份；`thrown` 扔出去，总是正对镜头，雪球、末影珍珠、鸡蛋、药水都用它。不能和碎裂同时用。
+- **扔出去**（`shared/animation/flight.ts`）：箭、三叉戟和 `thrown` 的物品，检查器里选一个目标点“扔出”，从播放头处飞过去。横着匀速，竖着是准确的抛物线（贝塞尔缓动能精确表示二次曲线，顶点在途中时分两段）。默认每秒 22 格，弧高按重力算；瞄准目标在落下那一刻的位置。箭和三叉戟跟着速度转，停在目标表面里面一点，扎住后抖几下；从来没转过的，扔之前就瞄着。写出来的都是普通关键帧。
+- 飞的时候不看中间有没有挡着的东西；目标后来再动，扎住的箭不跟着，要跟着就把它的父级设成目标。
+- **坐进船和矿车**：角色检查器“动作”页的“乘坐”。父级设成那辆车，位置归到座位上（原来的位置关键帧去掉），人形的摆成坐姿，动物站在里面。没有箱子的船坐两个，别的坐一个。整个图层都坐着；要先走过来再上车，在上车那一刻把图层切成两段。
+- 命令：`animThrowLayer { layer, target, duration?, height? }`、`animRideLayer { layer, on }`，`animAddLayer` 的 `entity`。MCP 是 `edit_layers` 的 `throw { id, t, to, duration?, height? }`（`to` 是图层或一个点）和 `ride { id, on }`。
+- 光路追踪预览照画；TNT 的闪白和经验球是自发光的，叠在追踪的画面上。
+
+验收 T-ANIM-OBJ：`tests/unit/T-ANIM-OBJ.objects.test.ts`、`tests/engine/anim-objects.spec.ts`；模型的大小、姿势、开关归 T-ANIM-121。
+
 ## 13. 特效
 
-图层类型 `fx`，`kind` 有五种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
+图层类型 `fx`，`kind` 有二十二种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）、`rope`（绳子，13.4）、`rain`、`snow`、`lightning`（天气，13.5），以及 13.6 的十二种常用粒子。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
 
 ### 13.1 字段
 
@@ -1097,6 +1142,8 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | `radius` | 从多大的一团里冒出来 |
 | `gravity`、`drag` | 每秒往下加速多少（负的往上飘）；空气阻力 |
 | `reach` | 光束的长度，有 `target` 时不用。伸长、收回用 `draw` 的关键帧 |
+| `block`、`state` | 碎屑是哪种方块的 |
+| `rest` | 碎屑掉到图层下面多远停住，0 是一直往下掉 |
 | `target` | 同一合成里的另一个图层。粒子从它身上冒出来，图层自己的位置是相对它的偏移；光束指向它 |
 | `texture` | 换成别的贴图，爆炸就不再有中间那几团火光 |
 | `color`、`colorTo` | 乘在贴图上的颜色；消失时变成的颜色。`color` 可以绑定参数 |
@@ -1125,6 +1172,75 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 | T-ANIM-107 | 从菜单加、换种类、跟着图层、撤销 | `tests/e2e/anim-fx.spec.ts` |
 
 用本机的原版素材看过五种特效（截图不进仓库）。没有验证的：真实剪辑软件、几千颗大粒子在低端显卡上的帧率。
+
+### 13.4 绳子
+
+`kind` 是 `rope`。添加菜单里有“绳子”，选中了角色或方块时直接接在它身上。
+
+| 字段 | 含义 |
+|---|---|
+| `rope` | `lead` 拴绳（默认）、`line` 钓鱼线、`chain` 锁链。锁链的贴图取自方块 `block`（默认铁锁链，能换铜锁链），也能用 `texture` 换 |
+| `start` | 起点接在哪个图层上，图层自己的 `x`、`y`、`z` 是相对它的偏移。不写时从图层自己的位置开始（也就跟着父级） |
+| `target` | 另一头接在哪个图层上。不写时从起点垂下来，长 `reach` |
+| `size` | 一格多大，粗细和链环按它算；和角色的大小一致就对得上 |
+| `color` | `#FFFFFF` 是原来的颜色（拴绳的棕、钓鱼线的黑）；拴绳和锁链是乘上去 |
+
+- **松紧**是属性 `slack`：绳子比两头的直线长多少，0 是绷直，默认 0.1，能打关键帧。形状是悬链线，每段一样长，链环不会拉伸。`draw` 是放出来多少。
+- **摆动**：两头动时中间跟不上，停下后荡过头再停住。做法是把绳子当成一个摆，取它对过去几秒两头位置的响应，所以只由时刻决定，乱序取帧一样。下垂越浅荡得越快、幅度越小，绷直就不荡。
+- 要接在手、脖子这种地方：放一个空对象当角色的子图层，摆到那里，再把绳子接在空对象上。图层能挂在部位上以后，把空对象（或起点这一头的绳子）挂上去就跟着手摆。
+- 绳子不认地面和方块，太松时会穿过去；不投影子。光路追踪预览和光影包里叠在画面上。
+- 命令是 `animAddLayer` 的 `fx`；MCP 里就是 `fx` 图层。
+
+验收 T-ANIM-ROPE：`tests/unit/T-ANIM-ROPE.rope.test.ts`、`tests/engine/anim-rope.spec.ts`。
+
+### 13.5 天气
+
+添加菜单里有“雨”“雪”“雷暴”，点一下就加到打开着的（或选中的）三维场景里：雷暴是一层大雨加一层远处的闪电。命令是 `animAddWeather`；MCP 里就是 `fx` 图层。
+
+**雨和雪**（`rain`、`snow`）下在镜头周围的一个大箱子里，镜头走到哪里都有；平面上铺满画面。
+
+| 字段 | 含义 |
+|---|---|
+| `count` | 一共几滴，最多 20000 |
+| `size` | 一格多大，雨丝、雪片、水花按它算 |
+| `speed`、`radius` | 落得多快；下到镜头周围多远 |
+| `splash` | 雨：同时有几处溅起水花，贴图是 `particle/splash_0` 到 `splash_3`，跟着资源包换 |
+| `overcast` | 下得最大时天有多阴（0–1）：天空（12.8 的 `look.sky`）发灰、云变多、平行光变弱 |
+| `ground` | 图层自己的高度也当作地面，雨在那里溅起来。没有结构时用 |
+
+- **大小**是属性 `amount`（0–1），能打关键帧；雨滴一颗颗淡进淡出，天阴的程度跟着它变。
+- **斜着下**：转动图层，雨朝图层自己的 −Y 落。风向打关键帧也不会跳。
+- **屋顶下面不下**：按结构图层每一柱最高的朝上的面算，雨滴到了那个高度以下就不画，所以斜雨能飘进屋檐。最多认 4 个结构（大的优先）；方块、模型、角色不挡雨，花草不算；用复制器排开的结构、正在动的单格不算。
+- 每滴的位置由序号、种子和时刻在显卡上直接算出来，乱序取帧一样。
+
+**闪电**（`lightning`）从 `reach` 高的地方打到图层的位置（有 `target` 时打在那个图层上），闪两三下后消失，`life` 是一道多久。`every` 为 0 时只在入点打一道；大于 0 时大约每隔这么多秒一道，每道形状不同，落点散在 `radius` 以内。`flash` 是整个场景闪得多亮：加一份环境光，天空一起变白；没有灯光图层的场景只有天空变白。
+
+光路追踪预览和光影包里，雨、雪、闪电和其他特效一样叠在画面上；天空和灯的变化光路追踪里照样算进去。都不投影子，雨不会把地面打湿。
+
+验收 T-ANIM-WEATHER：`tests/unit/T-ANIM-WEATHER.weather.test.ts`、`tests/engine/anim-weather.spec.ts`。
+
+### 13.6 常用粒子
+
+都是 `fx` 图层的 `kind`，字段同粒子特效，缺省的数值按一格 160 配。贴图取原版的，跟着资源包换；没有时显示占位图。
+
+| `kind` | 样子 | 怎么用 |
+|---|---|---|
+| `step` | 脚下的碎屑和尘土 | `target` 选走路的角色，`y` 放到脚底，`block` 是踩的方块。角色在水平方向上动的时候才有，站住就停 |
+| `heart` | 爱心 | 慢慢往上飘 |
+| `crit` | 暴击 | 入点迸开 |
+| `enchant` | 附魔台的字符 | 从 `radius` 远的地方飞到图层的位置 |
+| `portal` | 传送门的紫色粒子 | 从周围聚到图层的位置 |
+| `flame` | 火把的火 | 往上烧；照亮周围要自己加点光源 |
+| `splash` | 水花 | 入点溅起来 |
+| `note` | 音符 | 每个颜色不同 |
+| `spell` | 药水的旋涡 | `color` 是哪种药水 |
+| `happy` | 绿色星星 | 催熟、交易成功 |
+| `petals` | 落花 | 图层放在画面上方，打开 `prewarm` |
+| `totem` | 不死图腾 | 入点喷出黄绿色 |
+
+`crit`、`splash`、`totem` 和爆炸一样在入点放一次，`emit` 是全部冒出来要多久；其余的一直冒。
+
+验收在 T-ANIM-107 里。
 
 ## 14. 碎裂
 

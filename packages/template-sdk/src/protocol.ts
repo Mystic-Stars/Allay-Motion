@@ -191,8 +191,9 @@ export const PaintHitsSchema = z.array(z.array(z.tuple([z.string(), z.number().i
 export type PaintHits = z.infer<typeof PaintHitsSchema>;
 
 const ScreenPoint = z.tuple([z.number(), z.number()]);
-/** 模型图层的骨骼在画面上的什么地方；给了 point 时另外说点中的是哪一块，给了 anchors 时另外说这几个部位在哪里 */
-export const RigRequestSchema = z.strictObject({ layer: PaintLayerId, t: z.number(), point: ScreenPoint.optional(), anchors: z.array(z.string().max(256)).max(256).optional() });
+const GridCell = z.tuple([z.int(), z.int(), z.int()]);
+/** 模型图层的骨骼在画面上的什么地方；给了 point 时另外说点中的是哪一块骨骼、结构里的哪一格；cell 是要量的结构的一格；给了 anchors 时另外说这几个部位在哪里 */
+export const RigRequestSchema = z.strictObject({ layer: PaintLayerId, t: z.number(), point: ScreenPoint.optional(), cell: GridCell.optional(), anchors: z.array(z.string().max(256)).max(256).optional() });
 export type RigRequest = z.infer<typeof RigRequestSchema>;
 export const RigSchema = z.strictObject({
   bones: z.array(z.strictObject({
@@ -213,6 +214,10 @@ export const RigSchema = z.strictObject({
   hit: z.string().nullable(),
   /** 和请求里的次序相同：部位在这个图层坐标里的矩阵（列优先）；没有这个部位、还没装好时为 null */
   anchors: z.array(z.array(z.number()).length(16).nullable()).max(256).optional(),
+  /** 点中的是结构里的哪一格、什么方块状态 */
+  block: z.strictObject({ at: GridCell, state: z.string() }).optional(),
+  /** 要量的那一格现在的八个角（0 是最小角，下标的三位依次是 x、y、z）；在镜头后面时为 null。图层没画出来时不给 */
+  box: z.array(ScreenPoint.nullable()).length(8).optional(),
 });
 export type Rig = z.infer<typeof RigSchema>;
 

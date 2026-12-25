@@ -8,7 +8,7 @@ import type { Logger } from './logger';
 import { readBounded } from './resources/png-file';
 import { jsonText, writeJsonAtomic } from './settings-store';
 
-const fileOf = (motions: readonly Motion[]) => ({ kind: 'allay-motions', formatVersion: 1, motions });
+const fileOf = (motions: readonly Motion[], client?: true) => ({ kind: 'allay-motions', formatVersion: 1, motions, ...(client && { client }) });
 /** 除了名字、分类和时间，动作本身一样 */
 const sameMotion = (a: Motion, b: Motion) => a.name === b.name && JSON.stringify([a.length, a.tracks, a.bones]) === JSON.stringify([b.length, b.tracks, b.bones]);
 
@@ -43,7 +43,7 @@ export class MotionStore {
       if (!MotionIdSchema.safeParse(id).success || out.size >= MAX_MOTIONS) continue;
       const found = await this.parse(this.file(id), MAX_MOTION_BYTES);
       const motion = 'motions' in found ? found.motions[0] : undefined;
-      if (motion) out.set(id, { id, ...motion });
+      if (motion) out.set(id, { id, ...motion, ...('client' in found && found.client && { client: found.client }) });
       else this.log.warn('motions', 'skipped unreadable motion', { name });
     }
     this.known = out;
@@ -55,10 +55,10 @@ export class MotionStore {
     return this.serial(async () => [...(await this.entries()).values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)));
   }
 
-  save(motion: SaveMotion): Promise<SaveMotionResult> {
+  save({ client, ...motion }: SaveMotion): Promise<SaveMotionResult> {
     return this.serial(async (): Promise<SaveMotionResult> => {
       if ((await this.entries()).size >= MAX_MOTIONS) return { ok: false, error: 'library-full' };
-      return this.write(randomBytes(16).toString('hex'), { ...motion, createdAt: this.now().toISOString() });
+      return this.write(randomBytes(16).toString('hex'), { ...motion, createdAt: this.now().toISOString() }, client);
     });
   }
 
@@ -67,8 +67,8 @@ export class MotionStore {
     return this.serial(async () => {
       const old = (await this.entries()).get(id);
       if (!old) return null;
-      const { id: _id, ...motion } = old;
-      return this.write(id, { ...motion, ...patch });
+      const { id: _id, client, ...motion } = old;
+      return this.write(id, { ...motion, ...patch }, client);
     });
   }
 
@@ -103,12 +103,12 @@ export class MotionStore {
       const all = await this.entries();
       const motions = [...new Set(ids)].map((id) => all.get(id));
       if (!motions.every((m) => m !== undefined)) return null;
-      return `${JSON.stringify(fileOf(motions.map(({ id: _id, ...m }) => m)), null, 2)}\n`;
+      return `${JSON.stringify(fileOf(motions.map(({ id: _id, client: _client, ...m }) => m)), null, 2)}\n`;
     });
   }
 
-  private async write(id: string, motion: Motion): Promise<SaveMotionResult> {
-    const file = fileOf([motion]);
+  private async write(id: string, motion: Motion, client?: true): Promise<SaveMotionResult> {
+    const file = fileOf([motion], client);
     if (Buffer.byteLength(jsonText(file)) > MAX_MOTION_BYTES) return { ok: false, error: 'too-large' };
     try {
       await writeJsonAtomic(this.file(id), file);
@@ -116,12 +116,12 @@ export class MotionStore {
       this.log.warn('motions', 'could not write motion', { error: String(error) });
       return { ok: false, error: 'write-failed' };
     }
-    const entry = { id, ...motion };
+    const entry: MotionEntry = { id, ...motion, ...(client && { client }) };
     this.known?.set(id, entry);
     return { ok: true, motion: entry };
   }
 
-  private async parse(path: string, max: number): Promise<{ motions: Motion[] } | { error: 'unreadable' | 'too-large' | 'invalid' }> {
+  private async parse(path: string, max: number): Promise<{ motions: Motion[]; client?: true | undefined } | { error: 'unreadable' | 'too-large' | 'invalid' }> {
     let bytes: Buffer | null;
     try {
       bytes = await readBounded(path, max);
@@ -131,7 +131,7 @@ export class MotionStore {
     if (!bytes) return { error: 'too-large' };
     try {
       const parsed = MotionFileSchema.safeParse(JSON.parse(bytes.toString('utf8')));
-      return parsed.success ? { motions: parsed.data.motions } : { error: 'invalid' };
+      return parsed.success ? { motions: parsed.data.motions, client: parsed.data.client } : { error: 'invalid' };
     } catch {
       return { error: 'invalid' };
     }

@@ -72,6 +72,26 @@ const STEP = 0.01;
 /** 动画运行时记在图层物体上的：骨骼 → 正在够的目标，点在 base 的坐标里（base 是 null 时就是场景的） */
 type Goals = Record<string, { layer: string; base: THREE.Matrix4 | null; point: [number, number, number] } | undefined>;
 
+/** 结构里一格现在的八个角在画面上的位置（世界矩阵要先更新过）：单独动着的格子跟着它走，成对的两格是一个框 */
+export function describeCell(holder: THREE.Object3D, cell: readonly [number, number, number], root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[]): Rig['box'] {
+  let grid: THREE.Object3D | null = null;
+  let moved: { object: THREE.Object3D; cells: Cells } | null = null;
+  holder.traverse((o) => {
+    if (o.userData.grid === true) grid ??= o;
+    const cells = o.userData.cells as Cells | undefined;
+    if (cells?.some((c) => c.every((v, k) => v === cell[k]))) moved ??= { object: o, cells };
+  });
+  const found = moved as { object: THREE.Object3D; cells: Cells } | null;
+  const base = found?.object ?? (grid as THREE.Object3D | null);
+  const project = base && projector(rootOf(holder), root, camera, surfaces);
+  if (!base || !project) return undefined;
+  const cells: Cells = found?.cells ?? [cell];
+  const box = new THREE.Box3();
+  for (const [x, y, z] of cells) box.expandByPoint(new THREE.Vector3(x, y, z)).expandByPoint(new THREE.Vector3(x + 1, y + 1, z + 1));
+  return Array.from({ length: 8 }, (_, i) => project(new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(base.matrixWorld)));
+}
+type Cells = readonly (readonly [number, number, number])[];
+
 /** 世界矩阵要先更新过 */
 export function describeBones(holder: THREE.Object3D, root: THREE.Scene, camera: THREE.Camera, surfaces: readonly PaintSurface[]): Rig['bones'] {
   const project = projector(rootOf(holder), root, camera, surfaces);

@@ -5,7 +5,7 @@
 import { registerLit } from './lighting';
 import { markLayer } from './shaders/scene';
 import { blockRequiredTextures, FACES, getBlock, PLACEHOLDER_TEXTURE, resolveBlockFaces, tintRgb, type BakedQuad, type Face, type FaceTexture, type RenderType, type ResolvedBlockFaces } from '@allay/assets';
-import type { BlockHandle, BlockInstances, TextureSwaps } from '@allay/template-sdk';
+import type { BlockHandle, BlockInstances, BlockParticle, TextureSwaps } from '@allay/template-sdk';
 import * as THREE from 'three';
 import { bakedBlockQuads } from './block-object';
 import { textureRenderClass } from './structure-mesh';
@@ -244,6 +244,20 @@ async function loadParts(resources: EngineResources, id: string, shading: boolea
     render: faces.render,
     faceTextures,
   };
+}
+
+/** ctx.resources.blockParticle(state)：模型里写的粒子贴图；没写、没有素材时按方块目录取底面的 */
+export async function blockParticle(resources: EngineResources, state: string, opts: { textures?: TextureSwaps } | undefined, warn: Warn): Promise<BlockParticle> {
+  if (typeof state !== 'string' || state.length === 0 || state.length > 4096) throw new TypeError('invalid block state');
+  resources = resources.withTextures(opts?.textures);
+  const baked = await resources.blockModel(state).catch(() => null);
+  const quads = baked && baked.fallback !== 'placeholder' ? bakedBlockQuads(baked) : [];
+  const def = getBlock(state.replace(/\[.*$/, ''));
+  const down = def && resolveBlockFaces(def).faces.down;
+  const id = baked?.particle ?? down?.texture ?? (quads.find((q) => q.dir === 'down') ?? quads[0])?.texture ?? PLACEHOLDER_TEXTURE;
+  const tint = quads.find((q) => q.texture === id && q.tint)?.tint ?? (down?.texture === id && down.tint ? tintRgb(down.tint) : [1, 1, 1]);
+  const texture = id === PLACEHOLDER_TEXTURE ? resources.placeholderTexture() : await resources.texture(id, warn);
+  return { texture, color: `#${tint.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}` };
 }
 
 function partMaterials(parts: BlockParts, instanced: boolean): THREE.MeshBasicMaterial[] {

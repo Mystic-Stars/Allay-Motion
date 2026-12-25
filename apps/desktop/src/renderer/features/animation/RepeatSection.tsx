@@ -4,7 +4,7 @@ import { TimeField } from './TimeField';
 import { Switch } from '@allay/ui/components/switch';
 import { BlockListField, BooleanField, EnumField, ScrubNumberField, SeedField } from '@allay/ui/editor';
 import { useTranslation } from 'react-i18next';
-import { ARRANGEMENT_NAMES, REPEAT_MODES, REPEAT_ORDERS, copyCount, MAX_COPIES, MAX_DRAWN_COPIES, MAX_GRID_SIDE, type AnimationDoc, type Layer, type Repeat } from '../../../shared/animation/schema';
+import { ARRANGEMENT_NAMES, REPEAT_MODES, REPEAT_ORDERS, copyCount, isPartLayer, MAX_COPIES, MAX_DRAWN_COPIES, MAX_GRID_SIDE, type AnimationDoc, type Layer, type Repeat } from '../../../shared/animation/schema';
 import { randomMates } from '../../../shared/animation/repeat';
 import { trigger } from '../../app/registry';
 import { Group, Row } from './InspectorFields';
@@ -16,7 +16,7 @@ type Side = 'cols' | 'rows' | 'layers';
 
 export function RepeatSection({ doc, layer }: { doc: AnimationDoc; layer: Layer }) {
   const { t } = useTranslation();
-  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || layer.type === 'bone' || layer.type === 'light' || layer.type === 'fx') return null;
+  if (layer.type === 'player' || layer.type === 'entity' || layer.type === 'group' || layer.type === 'null' || layer.type === 'adjust' || isPartLayer(layer.type) || layer.type === 'light' || layer.type === 'fx') return null;
   const r = layer.repeat;
   const set = (patch: Partial<Repeat> | null) => trigger('animSetRepeat', { layer: layer.id, repeat: patch === null ? null : { ...(r ?? DEFAULT), ...patch } });
   const copies = r ? copyCount(r) : 1;

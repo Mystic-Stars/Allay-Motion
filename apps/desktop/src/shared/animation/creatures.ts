@@ -28,9 +28,9 @@ export interface Pose {
   suffix?: string;
 }
 
-export const FLAGS = ['aggressive', 'saddle', 'ridden', 'chest', 'holding', 'egg', 'leftHorn', 'rightHorn', 'stinger', 'eyesGlowing', 'shaking'] as const;
+export const FLAGS = ['aggressive', 'saddle', 'ridden', 'chest', 'holding', 'egg', 'leftHorn', 'rightHorn', 'stinger', 'eyesGlowing', 'shaking', 'arms', 'basePlate'] as const;
 export type Flag = typeof FLAGS[number];
-export const PICKS = ['armor', 'markings', 'collar', 'baseColor', 'patternColor'] as const;
+export const PICKS = ['armor', 'markings', 'collar', 'baseColor', 'patternColor', 'turn'] as const;
 export type Pick = typeof PICKS[number];
 
 export interface Rig {
@@ -62,6 +62,10 @@ export interface Rig {
   reach?: number;
   hands?: true;
   mouth?: true;
+  /** 总是正对镜头（经验球） */
+  billboard?: true;
+  /** 能坐进去的：坐着的人的髋部、站着的动物的脚离原点（身体中心）多高（格） */
+  seat?: { readonly hip: number; readonly floor: number };
   armor?: true;
   /** 头上能戴物品 */
   hat?: true;
@@ -128,6 +132,12 @@ const villagerVariants = [
   ['', '/1', '/2', '/3', '/4', '/5'],
 ];
 const slimeSizes = sizes('small', 'medium', 'big');
+
+/** 船和筏子的木头 */
+const BOATS = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak', 'poplar', 'bamboo'];
+/** 不是生物的，选择器里另放一组 */
+export const OBJECTS = ['minecraft:arrow', 'minecraft:trident', 'minecraft:boat', 'minecraft:minecart', 'minecraft:armor_stand', 'minecraft:item_frame', 'minecraft:tnt', 'minecraft:experience_orb'] as const;
+export const isObject = (id: string): id is typeof OBJECTS[number] => OBJECTS.some((o) => o === id);
 
 const table = <K extends string>(rows: Readonly<Record<K, Entry>>) => rows;
 const TABLE = table({
@@ -276,6 +286,19 @@ const TABLE = table({
   'minecraft:zombie_nautilus': { ...nautilus, variants: [['temperate', 'warm']] },
   'minecraft:zombie_villager': { ...undead, variants: villagerVariants, axes: ['profession', 'level'] },
   'minecraft:zombified_piglin': undead,
+
+  // 物体
+  'minecraft:arrow': { parts: {}, variants: [['normal', 'spectral', 'tipped']] },
+  'minecraft:trident': { parts: {} },
+  'minecraft:boat': {
+    parts: {}, variants: [BOATS, ['', '/chest']], axes: ['cargo'], seat: { hip: -0.12, floor: -0.22 },
+    poses: [stand, { key: 'row', set: { rowLeft: { every: Math.PI / 8 }, rowRight: { every: Math.PI / 8 } } }],
+  },
+  'minecraft:minecart': { parts: {}, variants: [['empty', 'chest', 'furnace', 'hopper', 'tnt']], seat: { hip: -0.085, floor: -0.19 } },
+  'minecraft:armor_stand': { parts: HUMAN, variants: [['normal', 'small']], hands: true, armor: true, hat: true, flags: { arms: true, basePlate: true } },
+  'minecraft:item_frame': { parts: {}, variants: [['normal', 'glow']], mouth: true, picks: { turn: [['0', '45', '90', '135', '180', '225', '270', '315'], 0] } },
+  'minecraft:tnt': { parts: {}, poses: [{ key: 'lit', set: { lit: { once: true } } }, { key: 'unlit' }] },
+  'minecraft:experience_orb': { parts: {}, variants: [['small', 'medium', 'large', 'huge']], always: { age: { every: 1 } }, billboard: true },
 });
 
 export type Creature = keyof typeof TABLE;
@@ -372,6 +395,14 @@ const BOXES: Readonly<Record<Creature, readonly [adult: Box, baby?: Box]>> = {
   'minecraft:zombie_nautilus': [[0.88, 1.13, 2.16]],
   'minecraft:zombie_villager': [[1.05, 2.16, 1.31], [0.52, 1.08, 0.65]],
   'minecraft:zombified_piglin': [[1.08, 2.02, 1.34], [0.54, 1.01, 0.67]],
+  'minecraft:arrow': [[0.32, 0.32, 1.35, -0.16]],
+  'minecraft:trident': [[0.06, 0.31, 3.38, -0.16]],
+  'minecraft:boat': [[2.56, 1.01, 2, -0.09]],
+  'minecraft:minecart': [[1, 0.63, 1.25, 0.06]],
+  'minecraft:armor_stand': [[0.88, 1.875, 0.75]],
+  'minecraft:item_frame': [[0.75, 0.75, 0.06]],
+  'minecraft:tnt': [[1, 1, 1]],
+  'minecraft:experience_orb': [[0.3, 0.3, 0.01, -0.15]],
 };
 
 /** 变种大小不一样的 */
@@ -379,6 +410,7 @@ const VARIANT_BOXES: Readonly<Partial<Record<Creature, Readonly<Record<string, B
   'minecraft:slime': { medium: [1, 1, 1], big: [2, 2, 2] },
   'minecraft:magma_cube': { medium: [1, 1, 1], big: [2, 2, 2] },
   'minecraft:pufferfish': { mid: [0.56, 0.45, 0.4, 0.12], big: [0.75, 0.62, 0.59, 0.14] },
+  'minecraft:armor_stand': { small: [0.44, 0.9375, 0.375] },
   'minecraft:salmon': { small: [0.18, 0.23, 0.93], large: [0.55, 0.7, 2.78, 0.1] },
 };
 
