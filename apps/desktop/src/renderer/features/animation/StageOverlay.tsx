@@ -28,7 +28,6 @@ import { cameraTargets } from '../../../shared/animation/scene3d';
 import { round } from '../../../shared/animation/edit';
 import { moveHandle, pathPolyline, toggleSmooth, type PathPoint } from '../../../shared/animation/path';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
-import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { descendants } from '../../../shared/animation/layers';
 import { selectedRoots } from '../../../shared/animation/layer-edit';
@@ -38,6 +37,7 @@ import { trackPointer } from './pointer';
 import { currentAnimation, editDoc, replaceDoc } from './source';
 import { editTime } from './composition';
 import { TimelineContextMenu, type MenuTarget } from './TimelineContextMenu';
+import { useMeasured } from './sockets';
 import { useAnimationUi } from './uiState';
 import { boneAt, BoneOverlay, selectBone, usePose } from './BoneOverlay';
 import { PaintOverlay } from './PaintOverlay';
@@ -113,7 +113,7 @@ function SelectOverlay() {
   const original = useMemo(() => (doc ? resolveShared(doc) : null), [doc]);
   const resolved = useMemo(() => (doc && view ? resolveShared(viewed(doc, view)) : original), [doc, view, original]);
   const stageH = stageSize(output).height;
-  const measured = usePreviewStore((s) => s.contentBounds);
+  const measured = useMeasured(doc);
   const frames = useMemo(() => {
     if (!resolved) return [];
     const flat = layerFrames(resolved, time, easeEval, stageH, true, measured);

@@ -14,7 +14,6 @@ import type { AnimProp } from '../../../shared/animation/schema';
 import { apply, layerFrames, parentPoint, stageSize, type LayerFrame } from '../../../shared/animation/stage-geometry';
 import { transformValues, typeDigit, typedNumber, type Axis, type TransformInput, type TransformKind, type TransformStart, type Vec } from '../../../shared/animation/stage-transform';
 import { notify } from '../../stores/noticeStore';
-import { usePreviewStore } from '../../stores/previewStore';
 import { beginGesture, endGesture, useProjectStore } from '../../stores/projectStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { recordingContext } from './commands-edit';
@@ -23,6 +22,7 @@ import { easeEval } from './easeEval';
 import { propLabel, shownProps } from './InspectorFields';
 import { currentAnimation, replaceDoc } from './source';
 import { useStage, viewed, type ActiveTransform } from './stageTools';
+import { measuredNow } from './sockets';
 import { useAnimationUi } from './uiState';
 
 const AXES: readonly Axis[] = ['x', 'y', 'z'];
@@ -47,7 +47,7 @@ function measure(kind: TransformKind): { targets: Target[]; error?: string } {
   const at = editTime();
   const time = useTransportStore.getState().time;
   const stageH = stageSize(useProjectStore.getState().output).height;
-  const measured = usePreviewStore.getState().contentBounds;
+  const measured = measuredNow();
   const edited = resolveShared(cur.doc);
   const seen = resolveShared(viewed(toLocalTime(cur.doc, stored, inside)));
   const ids = new Set(roots.map((l) => l.id));

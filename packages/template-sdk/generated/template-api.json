@@ -1066,6 +1066,13 @@
           "optional": false,
           "signature": "idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation };",
           "doc": "站着时手臂的轻微摆动（游戏的样子），age 是 tick 数（t × 20）；返回的转动可以放进 pose.parts"
+        },
+        {
+          "name": "anchor",
+          "kind": "method",
+          "optional": false,
+          "signature": "anchor(part: PlayerPartName, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;",
+          "doc": "这个部位现在在哪里（按最近一次 setPose，含弯肘弯膝和 reach）：在 object 的父坐标里的矩阵，写进 out 并返回。\n朝向从静止姿势算起，站直时就是 object 自己的朝向。at 默认 'pivot'；没有这个部位时返回 null"
         }
       ]
     },
@@ -1249,6 +1256,13 @@
           "optional": false,
           "signature": "setPose(pose: EntityPose): void;",
           "doc": ""
+        },
+        {
+          "name": "anchor",
+          "kind": "method",
+          "optional": false,
+          "signature": "anchor(part: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;",
+          "doc": "部件（见 parts）现在在哪里，同 PlayerHandle.anchor"
         }
       ]
     },
@@ -1390,6 +1404,13 @@
           "optional": false,
           "signature": "setPose(playback?: ModelPlayback): void;",
           "doc": ""
+        },
+        {
+          "name": "anchor",
+          "kind": "method",
+          "optional": false,
+          "signature": "anchor(bone: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;",
+          "doc": "骨骼（见 bones，重名时取第一块）现在在哪里，同 PlayerHandle.anchor；骨骼放大时矩阵也放大"
         },
         {
           "name": "copies",
@@ -3044,6 +3065,10 @@
     "ArmorPiece": {
       "doc": "一件盔甲：材质名，或带染色、附魔的写法（color 是 #RRGGBB，只对皮革有效，默认 #A06540；enchanted 为真时有附魔光效）",
       "text": "ArmorMaterial | { material: ArmorMaterial; color?: string; enchanted?: boolean }"
+    },
+    "AnchorAt": {
+      "doc": "部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底）",
+      "text": "'pivot' | 'center' | 'end'"
     },
     "CompositionBlend": {
       "doc": "合成显示时的混合方式，在线性、预乘 alpha 的画面上算：相加 src + dst，相乘 src·dst + dst·(1 − a)，滤色 src·(1 − dst) + dst；叠加、柔光、差值按 W3C 的可分离混合公式，另用一张背景缓冲；alpha 一律按普通叠加",

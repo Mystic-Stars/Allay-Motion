@@ -319,6 +319,8 @@ resolve 着色器里可以加 ±0.5 LSB 的有序抖动，减轻辉光的色带�
 
 `pose.grip` 在游戏的放法之后再挪、转、放大手里的东西，绕手臂末端。叼在嘴里、抱在爪子里的不认。
 
+**部位在哪里**（`anchor.ts`，2026-12-25）：`PlayerHandle`、`EntityHandle`、`ModelHandle` 的 `anchor(part, at?, out?)` 返回部件（模型是骨骼）在 `object` 父坐标里的矩阵，按最近一次 `setPose` 算，弯肘弯膝和 `reach` 都在里面。`at` 是量哪一点：`pivot` 关节，`center` 正中，`end` 离关节最远那一面的中心（手掌、脚底；弯起来的四肢取下半截的）。朝向从静止姿势算起。只读，不改姿势。
+
 ### 2.12.4 遮蔽、边缘亮边和高光
 
 `setLook` 的 `occlusion`、`edge`、`shine`，都缺省关。前两样在 `packages/engine/src/look-surface.ts`，只看深度，排在雾之前；高光在 `lighting.ts` 的 `litGloss`，画物体时就算。

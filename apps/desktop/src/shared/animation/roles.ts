@@ -18,6 +18,11 @@ export const jointsOf = (layer: RoleLayer): Joint[] => {
   const { parts, babyLacks } = rigOf(layer);
   return JOINTS.filter((j) => parts[j] !== undefined && !(layer.type === 'entity' && layer.baby && babyLacks?.includes(j)));
 };
+/** 这个角色有哪些部位能挂东西 */
+export const socketsOf = (layer: RoleLayer): Socket[] => {
+  const joints = jointsOf(layer);
+  return (Object.keys(SOCKETS) as Socket[]).filter((s) => joints.includes(SOCKETS[s][0]));
+};
 export const AXES = ['X', 'Y', 'Z'] as const;
 export const ROTATIONS = JOINTS.flatMap((joint) => AXES.map((axis) => `${joint}${axis}` as const));
 /** 弯肘、弯膝（度，0–150）：只对人形的角色起作用 */
@@ -31,6 +36,12 @@ export const GRIPS = HANDS.flatMap((hand) => GRIP_PARTS.map((part) => `${hand}${
 /** 能指定目标的手脚 → 它属于哪个关节 */
 export const LIMBS = { rightHand: 'rightArm', leftHand: 'leftArm', rightFoot: 'rightLeg', leftFoot: 'leftLeg' } as const;
 export type Limb = keyof typeof LIMBS;
+/** 图层能挂在哪些部位上（docs/animation-editor.md 6.27）→ 它属于哪个关节、量关节上的哪一点 */
+export const SOCKETS = {
+  head: ['head', 'center'], body: ['body', 'center'], rightHand: ['rightArm', 'end'], leftHand: ['leftArm', 'end'], rightFoot: ['rightLeg', 'end'], leftFoot: ['leftLeg', 'end'],
+  tail: ['tail', 'end'], rightWing: ['rightWing', 'end'], leftWing: ['leftWing', 'end'], jaw: ['jaw', 'end'],
+} as const satisfies Record<string, readonly [Joint, 'center' | 'end']>;
+export type Socket = keyof typeof SOCKETS;
 export const LIMB_NAMES = Object.keys(LIMBS) as [Limb, ...Limb[]];
 /** 每只手脚五条：够到目标的强度（0–1）、目标点、肘或膝绕连线转多少度 */
 export const IK_PARTS = ['Ik', 'GoalX', 'GoalY', 'GoalZ', 'Pole'] as const;

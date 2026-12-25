@@ -10,8 +10,9 @@
 // - 部件的转动：先移到枢轴，再按 Z、Y、X 的顺序转（角度为弧度时 rotation = Rz·Ry·Rx）。
 // - 整个人：缩放 0.9375，模型空间往上挪 1.501 格后翻转到 y 朝上（脚底在原点），身体朝向 0 时正面朝 +z（南）。
 // - 明暗：两个方向光，亮度 = min(1, (max(0, L0·n) + max(0, L1·n)) × 0.6 + 0.4)，在 sRGB 里乘；贴图透明度 < 0.1 的像素不画（外套的空处）。
+import { createAnchors } from './anchor';
 import { markLayer } from './shaders/scene';
-import type { PartRotation, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
+import type { PartRotation, PlayerHandle, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
 import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { markPaintable } from './paint';
@@ -418,13 +419,14 @@ export async function createPlayerHandle(
   warn: (m: string) => void,
   held?: HeldItemSource,
   headItems?: HeadItemSource,
-): Promise<{ object: THREE.Group; setPose(pose: PlayerPose): void; idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation } } | null> {
+): Promise<PlayerHandle | null> {
   const loaded = opts?.hideBody === true
     ? { texture: null, slim: opts.slim ?? (typeof skin === 'object' && skin?.model === 'slim') }
     : await loadSkin(resources, skin, opts?.slim, opts?.optional === true, warn);
   if (!loaded) return null;
   const model = buildPlayerRig(loaded.texture, loaded.slim);
   model.setLights(LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
+  const anchor = createAnchors(model.object, Object.entries(model.parts), true);
   // 头上戴的物品（armor.head 写 { item }，CustomHeadLayer 的 DEFAULT）；其余的照盔甲
   const { armor, headItem } = splitHeadItem(opts?.armor);
   if (armor) await attachArmor(resources, model.parts, armor, warn);
@@ -456,5 +458,5 @@ export async function createPlayerHandle(
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
   setPose(opts?.pose ?? {});
-  return { object: markLayer(model.object, 'entities', 'minecraft:player'), setPose, idleArms };
+  return { object: markLayer(model.object, 'entities', 'minecraft:player'), setPose, idleArms, anchor };
 }

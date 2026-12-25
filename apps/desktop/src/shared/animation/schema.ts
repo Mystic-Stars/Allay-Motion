@@ -5,7 +5,7 @@
 import { FORMULA_MAX, FORMULA_NAMES, isInputName, parseFormula, type FormulaErrorCode } from './formula';
 import { ModelIdSchema } from '../models';
 import { FLAGS, PICKS } from './creatures';
-import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS } from './roles';
+import { ACTIONS, allowsArmor, allowsControl, ARMOR, CREATURES, hasVariant, isWoolColor, LIMB_NAMES, POSE_PROPS, ROLES, ROLE_DEFAULTS, ROLE_PROPS, socketsOf } from './roles';
 import { BlockStatePropsSchema } from '@allay/assets';
 import { HeadItemSchema, HeldItemsSchema, EASING_NAMES, FILE_REF_RE, FontDefaultSchema, isAssetRef, isResourceId, USER_TEXTURE_RE, isStructureId, LocalizedStringSchema, MAX_DURATION_SECONDS, PARAM_KEY_RE, SkinValueSchema, VideoValueSchema } from '@allay/template-sdk';
 import { z } from 'zod';
@@ -374,6 +374,8 @@ const LayerBase = {
   props: PropsSchema,
   /** 父级图层的 id（第三轮）：这个图层的变换接在父级的变换后面，不透明度乘以父级的，父级不可见时它也不可见 */
   parent: z.string().regex(LAYER_ID_RE).optional(),
+  /** 挂在父级的哪个部位上（docs/animation-editor.md 6.27）：父级是玩家、生物时写部位名，是模型时写骨骼名。不写时跟着整个父级走 */
+  attach: z.string().min(1).max(256).optional(),
   /** 轨道遮罩取同一合成内另一层的最终透明度。源层不再单独绘制。 */
   matte: z.strictObject({ source: z.string().regex(LAYER_ID_RE), mode: z.enum(['alpha', 'alphaInverted']).default('alpha') }).optional(),
   /** 隐藏：不画（预览和导出都不画） */
@@ -1020,9 +1022,17 @@ export const AnimationDocShape = z
     // 父级：要存在，不能是自己，不能成环
     const parentOf = new Map(doc.layers.map((l) => [l.id, l.parent]));
     doc.layers.forEach((l, i) => {
-      if (l.parent === undefined) return;
+      if (l.parent === undefined) {
+        if (l.attach !== undefined) ctx.addIssue({ code: 'custom', path: ['layers', i, 'attach'], message: 'attach needs a player, entity or model as parent' });
+        return;
+      }
       if (doc.layers.some((p) => p.id === l.parent && p.type === 'adjust')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'an adjustment layer cannot be a parent' });
       if (doc.layers.some((p) => p.id === l.parent && p.type === 'bone')) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a bone cannot be a parent' });
+      if (l.attach !== undefined) {
+        const on = doc.layers.find((p) => p.id === l.parent);
+        const known = on?.type === 'model' || ((on?.type === 'player' || on?.type === 'entity') && socketsOf(on).some((s) => s === l.attach));
+        if (l.type === 'bone' || l.type === 'adjust' || !known) ctx.addIssue({ code: 'custom', path: ['layers', i, 'attach'], message: on?.type === 'player' || on?.type === 'entity' ? `unknown part "${l.attach}"; this character has ${socketsOf(on).join(', ')}` : 'attach needs a player, entity or model as parent' });
+      }
       if (!parentOf.has(l.parent)) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: `unknown parent layer "${l.parent}"` });
       else if (l.parent === l.id) ctx.addIssue({ code: 'custom', path: ['layers', i, 'parent'], message: 'a layer cannot be its own parent' });
       else {

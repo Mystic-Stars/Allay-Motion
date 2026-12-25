@@ -35,6 +35,10 @@ import { clientSkin, dropSkin } from '../features/skins/clientSkins';
 import { useSkinLibrary } from '../features/skins/skinLibrary';
 import { letGo } from '../features/structure-editor/clientStructures';
 import { previewEngine } from '../features/preview/previewEngine';
+import { measuredNow, readSockets, withSockets } from '../features/animation/sockets';
+import { compositionOf } from '../../shared/animation/limbs';
+import { compositionPath, outerForInside } from '../../shared/animation/composition-time';
+import type { MeasuredBounds, SocketMatrix } from '../../shared/animation/stage-geometry';
 import { saveProject } from '../features/project/actions';
 import { recordClientStep, undoClientStep } from '../features/animation/clientEdits';
 import { loadStructureForEngine } from '../engine-host/structure-client';
@@ -147,10 +151,25 @@ async function structuresFor(doc: AnimationDoc, operations: readonly LayerOperat
   return out;
 }
 
+type OperationSockets = Parameters<typeof applyLayerOperations>[2]['sockets'];
+/** 挂接要知道部位现在在哪里：按写入前的画面先问引擎。时刻是图层所在合成的 */
+async function socketsFor(doc: AnimationDoc, operations: readonly LayerOperation[]): Promise<OperationSockets> {
+  const out = new Map<number, { measured: MeasuredBounds; socket: SocketMatrix | null }>();
+  for (const [i, op] of operations.entries()) {
+    if (op.op !== 'attach' || op.snap) continue;
+    const box = compositionOf(doc, op.id);
+    const t = op.at ?? 0;
+    const outer = outerForInside(box === null ? [] : compositionPath(doc, box), t, docDuration(doc), useProjectStore.getState().output.fps, easeEval, t);
+    const { sockets, extra } = await readSockets(doc, outer, op.to && op.part ? { host: op.to, part: op.part } : undefined);
+    out.set(i, { measured: withSockets(usePreviewStore.getState().contentBounds, sockets), socket: extra });
+  }
+  return out;
+}
+
 type Write = Extract<AnimationAction, { name: 'set_animation' | 'update_animation' | 'edit_layers' | 'set_canvas' }>;
 
 /** 写入：全程同步，撤销记录才标得上来源，也不会和用户的操作交错 */
-function write(owner: Access, project: Project, action: Write, structures = NO_STRUCTURES): AnimationResult {
+function write(owner: Access, project: Project, action: Write, structures = NO_STRUCTURES, sockets?: OperationSockets): AnimationResult {
   const animation = project.template!.animation!;
   if (action.args.revision !== project.revision) return { error: 'conflict', revision: project.revision };
   // 代码视图里有没改完的文本、正在拖动、正在导出：写入会丢掉用户的输入或打乱这一步撤销
@@ -183,7 +202,7 @@ function write(owner: Access, project: Project, action: Write, structures = NO_S
       next = doc;
     } else {
       const edited = applyLayerOperations(animation.doc, action.args.operations, { refs: owner.refs, ease: easeEval, nameOf: (type) => i18next.t(`anim.layerTypes.${type}`), copySuffix: i18next.t('anim.layers.copySuffix'), updateLayer,
-        output: project.output, measured: usePreviewStore.getState().contentBounds, splitSuffix: i18next.t('anim.layers.splitSuffix'), structures,
+        output: project.output, measured: measuredNow(), splitSuffix: i18next.t('anim.layers.splitSuffix'), structures, sockets,
         lightNames: Object.fromEntries(PRESET_LIGHTS.map((k) => [k, i18next.t(`anim.scene3d.presetLights.${k}`)])) as Record<PresetLight, string>,
       });
       if (!edited.ok) return rejected(edited.issues);
@@ -448,11 +467,12 @@ async function run({ connection, action }: LocalAnimationRequest): Promise<Anima
       return write(owner, project, action);
     case 'edit_layers': {
       const { operations } = action.args;
-      if (!operations.some((op) => op.op === 'ground')) return write(owner, project, action);
+      if (!operations.some((op) => op.op === 'ground' || op.op === 'attach')) return write(owner, project, action);
       const structures = await structuresFor(template.animation.doc, operations);
+      const sockets = await socketsFor(template.animation.doc, operations);
       if (!held()) return { error: 'inactive' };
       // 等的时候用户改过就是 conflict；撤销记录的来源要重新标
-      return withOrigin({ labelKey: localAnimationCommand.titleKey, source: 'main' }, () => write(owner, useProjectStore.getState(), action, structures));
+      return withOrigin({ labelKey: localAnimationCommand.titleKey, source: 'main' }, () => write(owner, useProjectStore.getState(), action, structures, sockets));
     }
     case 'get_editor_state':
       return editorState(owner.connection);

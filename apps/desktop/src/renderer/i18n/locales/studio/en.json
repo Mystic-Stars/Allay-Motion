@@ -122,6 +122,25 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "attach": {
+      "to": "Attach to",
+      "hint": "Follow a hand, head, foot or model bone. Nothing moves when you attach or take it off",
+      "part": "Part",
+      "snap": "Snap",
+      "snapHint": "Move it onto the part: offset and rotation back to zero",
+      "later": "From playhead only",
+      "laterHint": "Changing Attach to or Part cuts the layer at the playhead and changes only the later half. Use it to pick up or put down things",
+      "errors": {
+        "layer": "This layer can't be attached.",
+        "host": "Attach to a player, creature or model in the same composition.",
+        "part": "Choose a part. A model without bones has none.",
+        "locked": "The layer is locked. Unlock it first.",
+        "unready": "Can't tell where this part is yet. Try again once the preview shows it.",
+        "projection": "A parent has a scale of 0 at this time. Try another time.",
+        "bound": "Position, rotation or scale is bound to a parameter. Unbind it first.",
+        "linked": "Position, rotation or scale is linked to another layer. Unlink it first."
+      }
+    },
     "limbs": {
       "on": "Reach a goal",
       "target": "Target",
@@ -456,6 +475,7 @@
       "toggleHidden": "Hide or show selected layers"
     },
     "history": {
+      "attach": "Attach",
       "limb": "Limb goal",
       "plantFeet": "Plant steps",
       "facing": "Turn while moving",

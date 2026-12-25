@@ -948,19 +948,23 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
      * 有手脚目标的骨骼往哪儿够，写进 play。at 不写时是这一帧；写了是模型所在合成的那个时刻，返回的 goals 只有这一帧的才给编辑器用。
      * 复制出来的一份给 world（它自己的变换）：动作晚开始，但目标取它现在的位置
      */
-    const reach = (l, at, world) => {
+    const reach = (l, at, world, only) => {
+      // 目标可能挂在这个模型自己的骨骼上，算它们时会用到下面的 place：先都算好
+      const aims = [];
+      for (const b of bones) {
+        const e = b.timed ? 1e-9 : 0;
+        const time = at === undefined ? b.time : at;
+        if (!b.def.ik || b.def.hidden === true || time < b.from - e || time >= b.to - e || (only && !only.includes(b.def.id))) continue;
+        aims.push({ b, time, base: goalBase(l, b.def.ik, world ? undefined : at) });
+      }
       if (world) place.copy(world);
       else if (at === undefined) place.copy(l.world);
       else chainAt(l, at, place);
       place.multiply(pivotM.makeScale(l.unit, l.unit, l.unit)).invert();
       play.reach = {};
       const goals = {};
-      for (const b of bones) {
-        const e = b.timed ? 1e-9 : 0;
-        const time = at === undefined ? b.time : at;
-        if (!b.def.ik || b.def.hidden === true || time < b.from - e || time >= b.to - e) continue;
+      for (const { b, time, base } of aims) {
         const v = (p) => (at === undefined ? sample(b.tracks[p], time) : linkAt(b, p, at));
-        const base = goalBase(l, b.def.ik, world ? undefined : at);
         goals[b.def.bone] = { layer: b.def.id, base, point: [v('goalX'), v('goalY'), v('goalZ')] };
         play.reach[b.def.bone] = { point: goalIn(place, base, v('goalX'), v('goalY'), v('goalZ')), weight: v('ik'), pole: v('pole'), ...(b.def.ik.tip ? { tip: b.def.ik.tip } : {}) };
       }
@@ -987,7 +991,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (reaching) reach(layers[index], at);
       handle.setPose(play);
     };
-    if (def.shatter) return { ...(await shatterDraw(def, index, into, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim, pivot };
+    /** 骨骼在哪里（docs/animation-editor.md 6.27）。at 不写时是这一帧；needs 是要先够到的目标 */
+    const anchor = (l, bone, at, needs, out) => {
+      if (reaching) reach(l, at, undefined, needs);
+      play.seconds = ((at === undefined ? l.time : at) - from) * speed;
+      if (bones.length > 0) play.bones = posed(at);
+      handle.setPose(play);
+      return handle.anchor(bone, 'pivot', out);
+    };
+    /** 量完以后摆回这一帧的姿势 */
+    const restore = (l) => {
+      if (holder.visible === false && !def.repeat) return;
+      setPose(l.time);
+      aim(l);
+    };
+    if (def.shatter) return { ...(await shatterDraw(def, index, into, stage, tracks, { holder, present, setPose, poseAt })), addBone, aim, pivot, anchor, restore };
     if (def.repeat) {
       let last;
       const turned = new THREE.Matrix4();
@@ -1003,7 +1021,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (bones.length > 0) play.bones = posed(at);
         if (reaching) {
           turned.multiplyMatrices(offset, localAt(l, t, copyLocal));
-          if (l.parent >= 0) turned.premultiply(layers[l.parent].world);
+          if (l.parent >= 0) turned.premultiply(baseOf(l));
           const goals = reach(l, at, turned);
           if (i === 0) pivot.userData.goals = goals;
         }
@@ -1021,6 +1039,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         aim: () => {
           if (reaching) flush();
         },
+        anchor,
+        restore: () => {
+          last = undefined;
+          flush();
+        },
       };
     }
     const apply = (visible, opacity, m, _draw, t) => {
@@ -1030,7 +1053,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (visible) setPose(t);
       present(visible, opacity, t);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim, pivot };
+    return { draws: [{ apply }], commit: () => undefined, unit: def.size, content: [{ object: holder }], addBone, aim, pivot, anchor, restore };
   }
   const pivotM = new THREE.Matrix4();
   const copyLocal = new THREE.Matrix4();
@@ -1040,9 +1063,10 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (at !== undefined) {
       // 过去的时刻：只算到所在的合成，角色那边也是
       const from = aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)] : l.parent >= 0 ? layers[l.parent] : null;
+      if (from && from === layers[l.parent] && aim.target === undefined && l.def.attach) return baseThen(l, at, new THREE.Matrix4());
       return from && from.def.id !== containerOf(l.def) ? chainAt(from, at, new THREE.Matrix4()) : null;
     }
-    return aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)].world : l.parent >= 0 ? layers[l.parent].world : null;
+    return aim.target !== undefined && byId.has(aim.target) ? layers[byId.get(aim.target)].world : baseOf(l);
   }
   function goalIn(inverse, base, x, y, z) {
     goalAt.set(x, y, z);
@@ -1055,7 +1079,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     // 弯曲、微调只在文档里写了才加：没写的动画，几何和放法和原来一样
     const has = (name) => def.props[name] !== undefined || (def.links !== undefined && def.links[name] !== undefined);
     const human = player || rig.hands;
-    const bendTracks = player || rig.limbs ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has).map((name) => ({ name, track: tracks[name] })) : [];
+    const bendTracks = player || rig.limbs ? ['rightElbow', 'leftElbow', 'rightKnee', 'leftKnee'].filter(has) : [];
     const bends = {};
     const grip = {};
     const gripTracks = [];
@@ -1063,7 +1087,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       for (const [part, key] of [['X', 'x'], ['Y', 'y'], ['Z', 'z'], ['RotX', 'rotX'], ['RotY', 'rotY'], ['RotZ', 'rotZ'], ['Scale', 'scale']]) {
         if (!has(hand + part)) continue;
         if (!grip[hand]) grip[hand] = {};
-        gripTracks.push({ to: grip[hand], key, track: tracks[hand + part] });
+        gripTracks.push({ to: grip[hand], key, name: hand + part });
       }
     }
     const limbs = (player || rig.reach) && def.ik ? ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((name) => def.ik[name]) : [];
@@ -1087,7 +1111,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const joints = Object.entries(rig.parts).map(([name, part]) => {
       const rotation = { x: 0, y: 0, z: 0 };
       parts[part] = rotation;
-      return { rotation, x: tracks[name + 'X'], y: tracks[name + 'Y'], z: tracks[name + 'Z'] };
+      return { rotation, x: name + 'X', y: name + 'Y', z: name + 'Z' };
     });
     const controls = {};
     for (const [key, value] of Object.entries(def.controls || {})) if (key !== 'pose') controls[key] = Number(value);
@@ -1113,22 +1137,19 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       }
     };
     const hasAge = !player && handle.controls.includes('age');
-    const apply = (visible, opacity, m, _draw, t) => {
-      holder.visible = visible;
-      present(visible, opacity, t);
-      holder.matrix.copy(m);
-      holder.matrixWorldNeedsUpdate = true;
+    /** 把 t 时刻的步态、关节写进 pose；v 按名字取那一刻的属性 */
+    const fill = (t, v) => {
       const seconds = t * def.speed;
       const age = action === 'still' ? 0 : seconds * 20;
       const phase = seconds * (run ? 1.65 : 1) * Math.PI * 2;
-      const stride = moving ? Math.min(1, Math.max(0, sample(tracks.stride, t))) * (run ? 0.9 : 0.55) : 0;
+      const stride = moving ? Math.min(1, Math.max(0, v('stride'))) * (run ? 0.9 : 0.55) : 0;
       for (const j of joints) {
-        j.rotation.x = sample(j.x, t);
-        j.rotation.y = sample(j.y, t);
-        j.rotation.z = sample(j.z, t);
+        j.rotation.x = v(j.x);
+        j.rotation.y = v(j.y);
+        j.rotation.z = v(j.z);
       }
-      for (const b of bendTracks) bends[b.name] = sample(b.track, t);
-      for (const g of gripTracks) g.to[g.key] = sample(g.track, t);
+      for (const name of bendTracks) bends[name] = v(name);
+      for (const g of gripTracks) g.to[g.key] = v(g.name);
       if (player) {
         if (action !== 'still') {
           const idle = handle.idleArms(age);
@@ -1165,21 +1186,58 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           }
         }
       }
+    };
+    const now = (t) => (p) => sample(tracks[p], t);
+    const apply = (visible, opacity, m, _draw, t) => {
+      holder.visible = visible;
+      present(visible, opacity, t);
+      holder.matrix.copy(m);
+      holder.matrixWorldNeedsUpdate = true;
+      fill(t, now(t));
       if (limbs.length === 0) handle.setPose(pose);
     };
     const place = new THREE.Matrix4();
+    /** 这几只手脚往哪儿够。at 不写时是这一帧；写了是角色所在合成的那个时刻 */
+    const reach = (l, names, v, at) => {
+      // 目标可能挂在这个角色自己手上，算它们时会用到 place：先都算好
+      const bases = names.map((name) => goalBase(l, def.ik[name], at));
+      if (at === undefined) place.copy(l.world);
+      else chainAt(l, at, place);
+      place.multiply(pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, pivot.position.y, 0)).invert();
+      const out = { settle: def.ik.settle === true };
+      names.forEach((name, i) => {
+        out[name] = { point: goalIn(place, bases[i], v(name + 'GoalX'), v(name + 'GoalY'), v(name + 'GoalZ')), weight: v(name + 'Ik'), pole: v(name + 'Pole') };
+      });
+      return out;
+    };
     /** 有手脚目标时：等所有图层都摆好以后再摆姿势（目标可能排在后面） */
     const aim = (l, t) => {
       if (limbs.length === 0 || !holder.visible) return;
-      place.multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit)).multiply(pivotM.makeTranslation(0, pivot.position.y, 0)).invert();
-      pose.reach = { settle: def.ik.settle === true };
-      for (const name of limbs) {
-        const v = (part) => sample(tracks[name + part], t);
-        pose.reach[name] = { point: goalIn(place, goalBase(l, def.ik[name]), v('GoalX'), v('GoalY'), v('GoalZ')), weight: v('Ik'), pole: v('Pole') };
-      }
+      pose.reach = reach(l, limbs, now(t));
       handle.setPose(pose);
     };
-    return { draws: [{ apply }], commit: () => undefined, unit: Math.max(1, Math.min(4000, def.size)), aim };
+    /** 部位在哪里（docs/animation-editor.md 6.27）。at 不写时是这一帧；needs 是要先够到的手脚 */
+    const anchor = (l, part, at, needs, out) => {
+      const [joint, where] = SOCKETS[part] || [];
+      const name = rig.parts[joint];
+      if (!name) return null;
+      const v = at === undefined ? now(l.time) : (p) => linkAt(l, p, at);
+      const goals = needs.length > 0 ? reach(l, needs, v, at) : undefined;
+      fill(at === undefined ? l.time : at, v);
+      if (limbs.length > 0) pose.reach = goals || {};
+      handle.setPose(pose);
+      const m = handle.anchor(name, where, out);
+      if (m) m.elements[13] += pivot.position.y;
+      return m;
+    };
+    /** 量完以后摆回这一帧的姿势 */
+    const restore = (l) => {
+      if (!holder.visible) return;
+      fill(l.time, now(l.time));
+      if (limbs.length > 0) aim(l, l.time);
+      else handle.setPose(pose);
+    };
+    return { draws: [{ apply }], commit: () => undefined, unit: Math.max(1, Math.min(4000, def.size)), aim, anchor, restore, pivot };
   }
 
   // ---- 特效（docs/animation-editor.md 第 13 节）----
@@ -1269,8 +1327,91 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   function chainAt(l, t, out) {
     out.identity();
     const box = containerOf(l.def);
-    for (let p = l; p && p.def.id !== box; p = p.parent >= 0 ? layers[p.parent] : null) out.premultiply(localThen(p, t, chainM));
+    for (let p = l; p && p.def.id !== box; p = p.parent >= 0 ? layers[p.parent] : null) {
+      out.premultiply(localThen(p, t, chainM));
+      const on = p.def.attach && anchorOf(p, t, new THREE.Matrix4());
+      if (on) out.premultiply(on);
+    }
     return out;
+  }
+
+  // ---- 挂在部位上（docs/animation-editor.md 6.27）----
+  // 图层的父级是角色或模型、写了 attach 时，变换从那个部位算起：世界 = 父级 · 部位 · 图层自己。
+  // 部位在哪里由引擎的 handle.anchor 量：先把角色摆成那一刻的样子（步态、关节、弯肘、要先够到的目标），量完再摆回来。
+
+  /** 部位 → 关节、量关节上的哪一点（同 roles.ts 的 SOCKETS，T-ANIM-200 核对） */
+  const SOCKETS = { head: ['head', 'center'], body: ['body', 'center'], rightHand: ['rightArm', 'end'], leftHand: ['leftArm', 'end'], rightFoot: ['rightLeg', 'end'], leftFoot: ['leftLeg', 'end'], tail: ['tail', 'end'], rightWing: ['rightWing', 'end'], leftWing: ['leftWing', 'end'], jaw: ['jaw', 'end'] };
+  const anchorM = new THREE.Matrix4();
+  const parentOf = (l) => (l.parent >= 0 ? layers[l.parent] : null);
+  const targetOf = (aim) => (byId.has(aim.target) ? layers[byId.get(aim.target)] : null);
+  /** 部位在哪里由 on 的哪些目标定。手脚只看自己那只；脚够不着时整个身体会沉，所以还要看脚。模型不知道骨骼的上下级，全都算 */
+  function aimsOf(on, part) {
+    const ik = on.def.ik;
+    if (on.def.type === 'model') return on.bones.filter((b) => b.def.ik).map((b) => ({ name: b.def.id, target: targetOf(b.def.ik) }));
+    if (!ik) return [];
+    return ['rightHand', 'leftHand', 'rightFoot', 'leftFoot'].filter((n) => ik[n] && (n === part || (ik.settle === true && n.endsWith('Foot')))).map((name) => ({ name, target: targetOf(ik[name]) }));
+  }
+  /** 算 l 的位置要不要先知道 host 的目标 name */
+  function uses(l, host, name, seen) {
+    for (let p = l; p; p = parentOf(p)) {
+      const on = parentOf(p);
+      if (!on || !p.def.attach) continue;
+      const key = `${on.def.id}/${p.def.attach}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const a of aimsOf(on, p.def.attach)) if ((on === host && a.name === name) || (a.target && uses(a.target, host, name, seen))) return true;
+    }
+    return false;
+  }
+  const firm = new Map();
+  /** 量 on 的这个部位以前要先够到的目标。目标自己又挂在这个部位上的不算，不然没有头 */
+  function firmAims(on, part) {
+    const key = `${on.def.id}/${part}`;
+    if (!firm.has(key)) firm.set(key, aimsOf(on, part).filter((a) => !a.target || !uses(a.target, on, a.name, new Set())));
+    return firm.get(key);
+  }
+  /** l 挂着的部位在它父级坐标里的矩阵（设计单位）；还没装好、没有这个部位时为 null */
+  function anchorOf(l, at, out) {
+    const on = parentOf(l);
+    if (!on || !on.anchor) {
+      if (on && on.load) wanted.add(on);
+      return null;
+    }
+    return partOf(on, l.def.attach, at, out);
+  }
+  /** 摆成了别的样子、还没摆回来的 */
+  const moved = new Set();
+  function partOf(on, part, at, out) {
+    const m = on.anchor(on, part, at, firmAims(on, part).map((a) => a.name), out);
+    // 这一帧的姿势不用摆回来：有目标的后面还要整个摆一遍（aim）
+    if (at !== undefined || on.def.repeat) moved.add(on);
+    if (!m) return null;
+    const e = m.elements;
+    e[12] *= on.unit;
+    e[13] *= on.unit;
+    e[14] *= on.unit;
+    return m;
+  }
+  /** 量过部位的角色摆回这一帧的姿势 */
+  function restorePoses() {
+    for (const on of moved) on.restore(on);
+    moved.clear();
+  }
+  /** 图层的变换从哪里算起：父级，挂在部位上的再乘上那个部位。最外层是 null */
+  function baseOf(l) {
+    return l.parent < 0 ? null : l.def.attach ? l.base : layers[l.parent].world;
+  }
+  function setBase(l) {
+    if (!l.def.attach || l.parent < 0) return;
+    l.base.copy(layers[l.parent].world);
+    if (anchorOf(l, undefined, anchorM)) l.base.multiply(anchorM);
+  }
+  /** baseOf 在所在合成 t 时刻的样子 */
+  function baseThen(l, t, out) {
+    const on = anchorOf(l, t, new THREE.Matrix4());
+    if (parentOf(l).def.id === containerOf(l.def)) out.identity();
+    else chainAt(parentOf(l), t, out);
+    return on ? out.multiply(on) : out;
   }
 
   const FX_ROWS = 4096;
@@ -1565,7 +1706,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       b[10] = ids.indexOf(P.frames[Math.min(P.frames.length - 1, Math.floor(r(6) * P.frames.length))]);
       b[11] = P.by === 'pick' ? Math.floor(r(3) * 4) * (Math.PI / 2) : 0;
       b[12] = P.shade + (1 - P.shade) * r(9);
-      births.set(i, b);
+      // 挂着的角色还没装好：这一帧会重来，先不记
+      if (wanted.size === 0) births.set(i, b);
       return b;
     }
     const frameIndex = parts.map((part) => part.frames.map((id) => ids.indexOf(id)));
@@ -2026,6 +2168,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const v = new THREE.Vector3();
     /** 碎开那一刻的变换和每块的轨迹，第一次用到时算 */
     let plan = null;
+    /** 算 plan 时挂着的角色还没装好：下一遍重算 */
+    let early = false;
     const planned = () => {
       const l = layers[index];
       const M = new THREE.Matrix4().multiplyMatrices(chainAt(l, begin, new THREE.Matrix4()), new THREE.Matrix4().makeScale(l.unit, l.unit, l.unit));
@@ -2089,7 +2233,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     };
     if (!model) ready();
     const pose = (s) => {
+      if (early) plan = null;
       plan ||= planned();
+      early = wanted.size > 0;
       const left = shatterScale(def, s);
       const k = plan.k * left;
       plan.moves.forEach((move, i) => {
@@ -2166,6 +2312,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const at = new THREE.Vector3();
     const offset = [0, 0, 0];
     let plan = null;
+    /** 算 plan 时挂着的角色还没装好：下一遍重算 */
+    let early = false;
     let whole = true;
     const planned = (local) => {
       const l = layers[index];
@@ -2201,7 +2349,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         return null;
       }
       whole = false;
+      if (early) plan = null;
       plan ||= planned(local);
+      early = wanted.size > 0;
       const k = shatterScale(def, s);
       plan.moves.forEach((p, i) => {
         p.move(s, at, q);
@@ -2571,10 +2721,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       l.commit = built.commit;
       l.content = built.content || [];
       l.pivot = built.pivot;
+      l.anchor = built.anchor || (() => null);
+      l.restore = built.restore || (() => undefined);
       // 看不见时也要走一遍，把刚放进场景的关掉
       l.idle = false;
       if (built.addBone) for (const bone of l.bones) built.addBone(bone);
-      if (l.pivot) l.pivot.userData.local = () => localOf(l);
+      if (l.pivot) {
+        l.pivot.userData.local = () => localOf(l);
+        l.pivot.userData.anchor = (part) => {
+          const m = partOf(l, part, undefined, new THREE.Matrix4());
+          moved.add(l);
+          restorePoses();
+          return m;
+        };
+      }
       if (built.ready) built.ready();
       l.aim = built.aim;
     }).catch((error) => {
@@ -2629,6 +2789,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       bones: [],
       load: null,
       aim: undefined,
+      anchor: undefined,
+      restore: undefined,
       pivot: undefined,
       light: def.type === 'light' ? lightOf(def, stage) : null,
       pinned: false,
@@ -2648,6 +2810,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       remap: def.composite && def.remap ? compileTrack(def.remap, 0) : null,
       /** 世界变换（不含图层自己的大小、不含复制器的偏移）、可见、不透明度：子图层从这里接着算 */
       world: new THREE.Matrix4(),
+      base: def.attach ? new THREE.Matrix4() : null,
       visible: false,
       opacity: 1,
       solo: def.solo === true,
@@ -2724,6 +2887,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     if (placed[i] || depth > layers.length) return;
     const pi = layers[i].parent;
     if (pi >= 0) place(pi, depth + 1);
+    // 挂在部位上的：那个部位要够的目标先算
+    if (layers[i].def.attach) for (const a of firmAims(layers[pi], layers[i].def.attach)) if (a.target) place(byId.get(a.target.def.id), depth + 1);
+    if (placed[i]) return;
     placed[i] = true;
     order.push(i);
   };
@@ -2735,7 +2901,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   function localOf(l) {
     // 复制器：编辑器认第一份，它的位置带着偏移和自己的时刻
     const m = l.def.repeat ? l.pivot.parent.matrix.clone() : new THREE.Matrix4().multiplyMatrices(l.world, pivotM.makeScale(l.unit, l.unit, l.unit));
-    return l.parent >= 0 ? m.premultiply(layers[l.parent].world.clone().invert()) : m;
+    return l.parent >= 0 ? m.premultiply(baseOf(l).clone().invert()) : m;
   }
   for (const l of layers) {
     if (!l.def.ik) continue;
@@ -2748,7 +2914,15 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   }
   /** 镜头跟踪的目标和它的上层，上层在前：有固定在画面上的图层时，镜头要先于图层算好 */
   const chain = [];
-  for (let l = target; l; l = l.parent >= 0 ? layers[l.parent] : null) chain.unshift(l);
+  const before = new Set();
+  const gather = (l) => {
+    if (!l || before.has(l)) return;
+    before.add(l);
+    gather(parentOf(l));
+    if (l.def.attach) for (const a of firmAims(parentOf(l), l.def.attach)) gather(a.target);
+  };
+  gather(target);
+  for (const i of order) if (before.has(layers[i])) chain.push(layers[i]);
   // 独显：自己或某个祖先独显
   for (const i of order) {
     const l = layers[i];
@@ -2886,7 +3060,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       if (motion) {
         for (const l of chain) {
           localAt(l, l.time, l.world);
-          if (l.parent >= 0) l.world.premultiply(layers[l.parent].world);
+          setBase(l);
+          if (l.parent >= 0) l.world.premultiply(baseOf(l));
         }
         updateCamera(outer);
       }
@@ -2907,7 +3082,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         if (skip && !l.anchored) continue;
         // 子图层接在图层本身（第 0 份、不晚开始、不加复制器偏移）的变换后面
         localAt(l, t, l.world);
-        if (parent) l.world.premultiply(parent.world);
+        setBase(l);
+        if (parent) l.world.premultiply(baseOf(l));
         l.opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, t))) * parentOpacity;
         if (skip) {
           if (l.light) lightAt(l, t);
@@ -2945,7 +3121,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           }
           // 世界 = 父级 · 复制器偏移 · 图层自己 · 大小
           copyM.multiplyMatrices(c.offset, local);
-          if (parent) copyM.premultiply(parent.world);
+          if (parent) copyM.premultiply(baseOf(l));
           matrix.multiplyMatrices(copyM, unitM);
           if (l.pinned) matrix.premultiply(pin);
           const drawn = inside && opacity > 0 && shown;
@@ -2957,9 +3133,11 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         l.commit(t);
         if (l.light) lightAt(l, t);
       }
+      restorePoses();
       for (const l of layers) if (l.aim) l.aim(l, l.time);
       for (const o of owned) if (!started || o.l.visible) aimLens(o.lens, o.l.def.camera, o.l.time, o.target);
       for (const finish of late) finish();
+      restorePoses();
       // 看不见的场景不更新灯和画面处理（第一帧全部设一遍）
       for (const [id, stage] of stages) if (!started || layers[byId.get(id)].visible) stage.comp.setLighting(stage.lighting);
       for (const [id, stage] of stages) {

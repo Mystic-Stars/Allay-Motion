@@ -358,12 +358,20 @@ export interface PlayerArmor {
   feet?: ArmorPiece;
 }
 
+/** 部位上的哪一点：pivot 是关节（骨骼的轴心），center 是这个部位的正中，end 是它离关节最远那一面的中心（手掌、脚底） */
+export type AnchorAt = 'pivot' | 'center' | 'end';
+
 /** 玩家模型：object 加进场景（1 格 = 1 单位，脚底中心在原点，y 朝上）；setPose 随时改姿势（在 update 里按 t 算） */
 export interface PlayerHandle {
   readonly object: THREE.Group;
   setPose(pose: PlayerPose): void;
   /** 站着时手臂的轻微摆动（游戏的样子），age 是 tick 数（t × 20）；返回的转动可以放进 pose.parts */
   idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation };
+  /**
+   * 这个部位现在在哪里（按最近一次 setPose，含弯肘弯膝和 reach）：在 object 的父坐标里的矩阵，写进 out 并返回。
+   * 朝向从静止姿势算起，站直时就是 object 自己的朝向。at 默认 'pivot'；没有这个部位时返回 null
+   */
+  anchor(part: PlayerPartName, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
 }
 
 /** ctx.resources.entity() 的选项 */
@@ -427,6 +435,8 @@ export interface EntityHandle {
   readonly parts: readonly string[];
   readonly controls: readonly string[];
   setPose(pose: EntityPose): void;
+  /** 部件（见 parts）现在在哪里，同 PlayerHandle.anchor */
+  anchor(part: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
 }
 
 /** 模型播放到哪里：模板在 update(t) 里按 t 算好再给。不写 animation 时是静止姿势 */
@@ -468,6 +478,8 @@ export interface ModelHandle {
   /** 静止时的范围（格） */
   readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
   setPose(playback?: ModelPlayback): void;
+  /** 骨骼（见 bones，重名时取第一块）现在在哪里，同 PlayerHandle.anchor；骨骼放大时矩阵也放大 */
+  anchor(bone: string, at?: AnchorAt, out?: THREE.Matrix4): THREE.Matrix4 | null;
   /** 画很多份：每次 set 用 object 那一刻的姿势，所以各份的姿势可以不同 */
   copies(count: number): ObjectCopies;
 }

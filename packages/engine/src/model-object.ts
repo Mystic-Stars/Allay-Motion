@@ -4,6 +4,7 @@
 import { createModelAnimator, type ModelData } from '@allay/assets';
 import type { ModelBoneGoal, ModelHandle, ModelPlayback } from '@allay/template-sdk';
 import * as THREE from 'three';
+import { createAnchors } from './anchor';
 import { registerLit } from './lighting';
 import { facesGeometry, gather, modelTextureId } from './model-geometry';
 import { createObjectCopies } from './object-copies';
@@ -185,6 +186,7 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     for (const [bone, goal] of Object.entries(play.reach ?? {})) reach(bone, goal);
   };
   setPose();
+  const anchor = createAnchors(object, bones.map((b) => [b.name, b] as const), false);
   const { min, max } = data.bounds;
   return {
     id,
@@ -193,6 +195,7 @@ export async function createModelHandle(resources: EngineResources, id: string, 
     animations: data.animations.map((a) => ({ name: a.name, length: a.length, loop: a.loop })),
     bounds: { min: [-max[0] / 16, min[1] / 16, -max[2] / 16], max: [-min[0] / 16, max[1] / 16, -min[2] / 16] },
     setPose,
+    anchor,
     copies: (n) => createObjectCopies(object, n, `model ${id}`, () => poses),
   };
 }

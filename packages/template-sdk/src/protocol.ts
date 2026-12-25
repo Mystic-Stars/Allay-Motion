@@ -191,8 +191,8 @@ export const PaintHitsSchema = z.array(z.array(z.tuple([z.string(), z.number().i
 export type PaintHits = z.infer<typeof PaintHitsSchema>;
 
 const ScreenPoint = z.tuple([z.number(), z.number()]);
-/** 模型图层的骨骼在画面上的什么地方；给了 point 时另外说点中的是哪一块 */
-export const RigRequestSchema = z.strictObject({ layer: PaintLayerId, t: z.number(), point: ScreenPoint.optional() });
+/** 模型图层的骨骼在画面上的什么地方；给了 point 时另外说点中的是哪一块，给了 anchors 时另外说这几个部位在哪里 */
+export const RigRequestSchema = z.strictObject({ layer: PaintLayerId, t: z.number(), point: ScreenPoint.optional(), anchors: z.array(z.string().max(256)).max(256).optional() });
 export type RigRequest = z.infer<typeof RigRequestSchema>;
 export const RigSchema = z.strictObject({
   bones: z.array(z.strictObject({
@@ -211,6 +211,8 @@ export const RigSchema = z.strictObject({
     goal: z.strictObject({ layer: PaintLayerId, at: ScreenPoint.nullable(), move: z.tuple([ScreenPoint, ScreenPoint, ScreenPoint]), turn: z.strictObject({ u: ScreenPoint, v: ScreenPoint }) }).optional(),
   })).max(4096),
   hit: z.string().nullable(),
+  /** 和请求里的次序相同：部位在这个图层坐标里的矩阵（列优先）；没有这个部位、还没装好时为 null */
+  anchors: z.array(z.array(z.number()).length(16).nullable()).max(256).optional(),
 });
 export type Rig = z.infer<typeof RigSchema>;
 
