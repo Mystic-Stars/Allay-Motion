@@ -1,7 +1,7 @@
 // 新建模型：拼方块、画像素，做好就是当前动画的图层（docs/model-editor.md，T-MDL-44、T-MDL-45）
 import { expect, test, type Page } from '@playwright/test';
 import { robotModel } from '../unit/helpers/bbmodel-fixtures';
-import { archiveShot, launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { archiveShot, launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
 
 let dir: string;
 let launched: Launched | null = null;
@@ -109,6 +109,7 @@ test('T-MDL-63 右键模型给骨骼加动作：骨骼是模型下面的一行�
   const bot = (await dispatch(page, 'animAddModel', { model: saved.model.id, name: 'robot' })) as string;
   await page.evaluate(() => window.__allayTest!.setTime(1));
   await ready(page);
+  await layoutSettled(page);
   const still = await hash(page);
 
   const open = async () => {

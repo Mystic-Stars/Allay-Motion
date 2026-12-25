@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchApp, makeUserDataDir, removeUserDataDir, rendererOf, ROOT, type Launched } from './helpers';
+import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, rendererOf, ROOT, type Launched } from './helpers';
 import { isSoftwareRenderer } from '../engine/software';
 
 // 动画代码面板（docs/animation-editor.md 6.11）：不需要开发模式；打字的手感——光标不跳、组字不被打断、写错保留画面、停手很快生效。
@@ -119,6 +119,7 @@ test('T-ANIM-98 不开开发模式也能改动画代码：有“代码”工作�
 
   // 写错：说出哪里错，画面还是上一份；改对了错误就没了
   await ready(page);
+  await layoutSettled(page);
   const good = await page.evaluate(() => window.__allayTest!.previewHash(0.5));
   await caretAfter(page, '"duration": 2.75');
   await page.keyboard.type(' oops');
