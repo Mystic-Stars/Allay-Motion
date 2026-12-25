@@ -7,7 +7,7 @@ import { easeToBezier, KEY_EPSILON, loopPoint, round, sampleTrack, type EaseEval
 import { facingYaw } from './facing';
 import { uniqueLayerId } from './layers';
 import { resolveDoc, type ResolvedLayer } from './resolve';
-import { isGrip, isHumanoid, isIk, isRoleProp, POSE_PROPS, ROLE_DEFAULTS, ROLES, roleSize } from './roles';
+import { isGrip, isHumanoid, isIk, isRoleProp, jointsOf, POSE_PROPS, ROLE_DEFAULTS, ROLES, roleSize } from './roles';
 import { BONE_PROPS, CLIP_ROOT_PROPS, isKeyed, isParamRef, MAX_ANIMATION_DURATION, MAX_CLIPS, MAX_KEYS, PROP_DEFAULTS, type AnimationDoc, type AnimEasing, type AnimProp, type Clip, type ClipKey, type ClipTracks, type Keyframe, type KeyedTrack, type Layer, type Track } from './schema';
 
 export interface PlaceOptions {
@@ -356,6 +356,8 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
   const resolved = resolveDoc(source);
   const shown = resolved.layers.find((l) => l.id === layerId)!;
   const human = isRole(shown) && (shown.type === 'player' || isHumanoid(shown.entity));
+  // 动物只写它有的部件：尾巴、翅膀不是都能转
+  const joints = isRole(shown) ? jointsOf(shown) : [];
   const builtin = builtinOf(source, clipId);
   if (builtin && !builtinClipsFor(isRole(shown) ? shown : { type: 'model' }).some((id) => id === clipId)) return { error: 'target' };
 
@@ -398,7 +400,7 @@ export function placeClip(source: AnimationDoc, layerId: string, clipId: string,
   };
   for (const [prop, keys] of Object.entries(tracks) as [keyof ClipTracks, ClipKey[]][]) {
     const root = isRoot(prop);
-    if (!root && (!isRole(shown) || (!human && !/^(head|body|rightArm|leftArm|rightLeg|leftLeg)[XYZ]$|^stride$/.test(prop)))) continue;
+    if (!root && (!isRole(shown) || (!human && prop !== 'stride' && !joints.some((j) => prop.slice(0, -1) === j)))) continue;
     const own = prop === 'x' || prop === 'y' || prop === 'z' ? keys.map((k) => ({ ...k, v: k.v * unit })) : keys;
     const error = put(layer, shown, prop, own, root);
     if (error) return { error };
