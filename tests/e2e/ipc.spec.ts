@@ -233,7 +233,7 @@ const MALFORMED: Record<string, unknown[][]> = {
     [{ id: 'user.abc.x', version: '1.0.0', source: 'x', baseVersion: 'a', path: 'C:\\x.js' }],
     [{ id: 'user.abc.x', version: '1.0.0', source: 'x'.repeat(1024 * 1024 + 1), baseVersion: 'a' }],
   ],
-  'templates.createFromAnimation': [[], [null], ['{}'], [{ text: '' }], [{ text: '{}', path: 'C:\\x' }], [{ text: 'x'.repeat(512 * 1024 + 1) }]],
+  'templates.createFromAnimation': [[], [null], ['{}'], [{ text: '' }], [{ text: '{}', path: 'C:\\x' }], [{ text: 'x'.repeat(4 * 1024 * 1024 + 1) }]],
   // 第三轮：重新打开转出来的模板、用动画更新它——只认 id 和版本，路径一律不收
   'templates.readAnimation': [[], ['C:\\Windows\\win.ini'], ['user.abc.x'], ['..', '..'], ['user.abc.x', '1.0.0', 'animation.json']],
   'templates.updateFromAnimation': [
@@ -243,7 +243,7 @@ const MALFORMED: Record<string, unknown[][]> = {
     [{ id: '../x', version: '1.0.0', text: '{}' }],
     [{ id: 'user.abc.x', version: '1.0.0', text: '' }],
     [{ id: 'user.abc.x', version: '1.0.0', text: '{}', path: 'C:\\x' }],
-    [{ id: 'user.abc.x', version: '1.0.0', text: 'x'.repeat(512 * 1024 + 1) }],
+    [{ id: 'user.abc.x', version: '1.0.0', text: 'x'.repeat(4 * 1024 * 1024 + 1) }],
   ],
   // 代码窗口与外部编辑器（第二轮反馈）：主窗口发 codeWindow.send 被拒（只收代码窗口的）；路径一律不收
   'codeWindow.open': [[1], ['C:\\x']],
@@ -357,6 +357,20 @@ const MALFORMED: Record<string, unknown[][]> = {
   'skins.readDefault': [[], ['steve'], ['C:\\x.png'], [42]],
   'skins.remove': [[], ['../x'], ['C:\\x.png'], [42]],
   'skins.rename': [[], ['a'.repeat(64)], ['a'.repeat(64), ''], ['../x', 'y']],
+  'resources.hasTextures': [[], [42], ['minecraft:block/stone'], [[42]], [['']], [['x'.repeat(600)]]],
+  'skins.removeOnQuit': [[], [['../x']], ['a'.repeat(64)]],
+  'motions.list': [[1]],
+  'motions.save': [[], [null], [{}], [{ name: 'x', path: 'C:\\x.allaymotion' }]],
+  'motions.update': [[], ['a'.repeat(32)], ['../x', { name: 'y' }], ['a'.repeat(32), { name: '' }], ['a'.repeat(32), { path: 'C:\\x' }]],
+  'motions.remove': [[], ['../x'], ['C:\\x.allaymotion'], [42]],
+  // 合法调用会弹出对话框
+  'motions.importFile': [[1], ['C:\\x.allaymotion']],
+  'motions.exportFile': [[], [[]], [['../x']], ['a'.repeat(32)]],
+  'worlds.open': [[], [42], ['C:\\saves\\x'], ['../x']],
+  'worlds.tile': [[], [null], [{}], [{ path: 'C:\\x' }]],
+  'worlds.inspect': [[], [null], [{}], [{ path: 'C:\\x' }]],
+  'worlds.import': [[], [null], [{}], ['C:\\x']],
+  'worlds.close': [[], [42], ['../x'], ['C:\\x']],
   'cache.getThumb': [[], ['zz', 'k'], ['0123456789abcdef', '../x'], ['0123456789abcdef', 'a/b'], ['0123456789ABCDEF', 'k']],
   'cache.putThumb': [['0123456789abcdef', 'k'], ['0123456789abcdef', 'k', 'png'], ['0123456789abcdef', 'k', [137, 80, 78, 71]], ['../x', 'k', {}]],
   'cache.clear': [[1]],
@@ -435,7 +449,7 @@ test('T-ARC-6 每个 IPC 方法都拒绝畸形参数，未授权的路径读不�
         const expected = method === 'codeWindow.send'
           ? /^rejected: .*untrusted sender$/
           : /^rejected: .*(invalid arguments|unknown file reference|unknown export job|unknown cover|unknown project handle|expected a File)/;
-        expect(outcome, `${method}(${JSON.stringify(args).slice(0, 80)})`).toMatch(expected);
+        expect.soft(outcome, `${method}(${JSON.stringify(args).slice(0, 80)})`).toMatch(expected);
       }
     }
 
