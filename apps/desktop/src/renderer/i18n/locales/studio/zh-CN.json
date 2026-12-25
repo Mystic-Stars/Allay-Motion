@@ -1129,6 +1129,13 @@
       "viewNote": "正在看{{side}}，不影响成片",
       "backToCamera": "回到镜头",
       "overlays": "选框和标记",
+      "onion": "洋葱皮",
+      "onionHint": "画出选中角色前后几个关键姿势的残影，只在编辑时显示，不进导出",
+      "onionSettings": "洋葱皮设置",
+      "onionRange": {
+        "before": "往前几个姿势",
+        "after": "往后几个姿势"
+      },
       "overlaysHint": "显示或隐藏画面上的选框、手柄和标记",
       "numbers": "数值栏",
       "numbersHint": "在画面旁边填位置、旋转和缩放",

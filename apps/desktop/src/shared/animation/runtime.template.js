@@ -2891,6 +2891,20 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     return out.compose(position, quaternion, stretched((p) => sample(tr[p], tt), scaleV));
   }
 
+  /** 残影（只在编辑预览里有，docs/animation-editor.md 6.25.1）：现在往前或往后数第几个关键姿势的时刻；没有那么多时是负数，不画 */
+  function ghostTime(ghost, t) {
+    const { times, step } = ghost;
+    // 正好停在一个姿势上时，它自己不算
+    const near = 1 / 240;
+    if (step > 0) {
+      const i = times.findIndex((x) => x > t + near);
+      return i >= 0 && times[i + step - 1] !== undefined ? times[i + step - 1] : -1;
+    }
+    let i = times.length - 1;
+    while (i >= 0 && times[i] >= t - near) i--;
+    return i >= 0 && times[i + step + 1] !== undefined ? times[i + step + 1] : -1;
+  }
+
   return {
     duration,
     cutTime: doc.cutTime === undefined ? null : doc.cutTime,
@@ -2920,6 +2934,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           l.childT = t;
           l.childOk = clipOk;
         }
+        if (l.def.ghost) l.time = ghostTime(l.def.ghost, t);
       }
       const past = (l, back) => clockOf(l, outer - back);
       const now = (l, prop, back) => (back === 0 ? sample(l.tracks[prop], l.time) : readAt(l, prop, past, back));
@@ -2940,7 +2955,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const e = l.timed ? 1e-9 : 0;
         const parentOpacity = parent ? parent.opacity : 1;
         const parentVisible = parent ? parent.visible : true;
-        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+        l.visible = t >= l.from - e && t < l.to - e && l.def.hidden !== true && parentVisible && clipOk && (!l.def.ghost || t >= 0);
         // 哪一份都看不见时：刚变成看不见的那一帧照常走完（把画面关掉），之后跳过，直到又看得见
         const live = l.def.hidden !== true && parentVisible && clipOk && t >= l.from - 1e-6 && t < l.to + l.lag + 1e-6;
         const skip = !live && l.idle;
@@ -2979,8 +2994,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
           const tt = t - c.delay;
           if (tt !== last) {
             last = tt;
-            opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, tt))) * parentOpacity;
-            inside = tt >= l.from - e && tt < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
+            opacity = Math.min(1, Math.max(0, sample(l.tracks.opacity, tt))) * parentOpacity * (l.def.ghost ? l.def.ghost.opacity : 1);
+            inside = (!l.def.ghost || tt >= 0) && tt >= l.from - e && tt < l.to - e && l.def.hidden !== true && parentVisible && clipOk;
             draw = sample(l.tracks.draw, tt);
             localAt(l, tt, local);
           }

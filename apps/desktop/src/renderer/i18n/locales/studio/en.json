@@ -1138,6 +1138,13 @@
       "viewNote": "{{side}} view — not in the final video",
       "backToCamera": "Back to camera",
       "overlays": "Outlines and markers",
+      "onion": "Onion skin",
+      "onionHint": "Show ghosts of the key poses before and after the playhead for the selected character. Only while editing, never in exports",
+      "onionSettings": "Onion skin settings",
+      "onionRange": {
+        "before": "Poses before",
+        "after": "Poses after"
+      },
       "overlaysHint": "Show or hide outlines, handles and markers",
       "numbers": "Number panel",
       "numbersHint": "Type position, rotation and scale beside the canvas",
