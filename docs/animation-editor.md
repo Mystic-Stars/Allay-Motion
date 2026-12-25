@@ -491,9 +491,9 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 - **导入导出**：文件扩展名 `.allaymotion`，一个文件可以装一个或整个库。导入时名字和内容都一样的跳过。
 - **上限**：500 个动作，每个存成文件不超过 4 MB。
 
-文件：`{ kind: "allay-motions", formatVersion: 1, motions: [{ name, category, createdAt, length, tracks, bones? }] }`，`length`、`tracks`、`bones` 与文档的 `clips` 相同。库里每个动作一个这样的文件，在用户数据的 `motions` 文件夹里。读入一律按格式校验，坏的跳过，不删。
+文件：`{ kind: "allay-motions", formatVersion: 1, motions: [{ name, category, createdAt, length, tracks, bones? }] }`，`length`、`tracks`、`bones` 与文档的 `clips` 相同。库里每个动作一个这样的文件，在用户数据的 `motions` 文件夹里；外部客户端存的那些最外层多一个 `client: true`，用户改了名也还在，导出时去掉，导入时不认。读入一律按格式校验，坏的跳过，不删。
 
-外部客户端用 `list_motions`、`save_motion`、`update_motion`，`placeClip` 的 `clip` 可以写库里的编号。它不能删除动作。
+外部客户端用 `save_motion` 存动作，`list_motions` 和 `update_motion` 只管它自己存的（以前连接时存的也算），`placeClip`、`addOverlay` 的 `clip` 可以写这些编号。用户自己存的和导入的动作它看不到、用不了、改不了，写了编号也只得到“没有这个动作”。它不能删除动作。
 
 #### 6.22.2 动作叠加层
 
