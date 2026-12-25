@@ -38,14 +38,30 @@ const mean = (list: number[][], k: number) => list.reduce((n, p) => n + p[k]!, 0
 describe('T-ANIM-107 特效图层', () => {
   it('倒着拖、跳着放、只画一帧，和顺着放的完全一样；换种子才变', async () => {
     for (const kind of FX_KINDS.filter(hasParticles)) {
-      const layers = [mover, fx({ kind, target: 'm' }, { y: 40, rotZ: 20 })];
+      const layers = [mover, fx({ kind, target: 'm', prewarm: true, count: 40 }, { y: 40, rotZ: 20 })];
       const run = await start(layers);
       const forward = [0.1, 0.4, 0.9, 1.1].map((t) => particles(run, t));
       expect(forward[1]!.place.length, kind).toBeGreaterThan(5);
       for (const i of [3, 1, 0, 2]) expect(particles(run, [0.1, 0.4, 0.9, 1.1][i]!), kind).toEqual(forward[i]);
       expect(particles(await start(layers), 0.9), kind).toEqual(forward[2]);
-      expect(particles(await start([mover, fx({ kind, target: 'm', seed: 9 }, { y: 40, rotZ: 20 })]), 0.9), kind).not.toEqual(forward[2]);
+      expect(particles(await start([mover, fx({ kind, target: 'm', prewarm: true, count: 40, seed: 9 }, { y: 40, rotZ: 20 })]), 0.4), kind).not.toEqual(forward[1]);
     }
+  });
+
+  it('常用粒子：站着不动不扬尘；附魔的字符聚到图层；暴击、水花、图腾在入点迸开', async () => {
+    const still = { ...mover, props: { x: 0 } };
+    expect(particles(await start([still, fx({ kind: 'step', target: 'm' })]), 1).place).toHaveLength(0);
+    expect(particles(await start([mover, fx({ kind: 'step', target: 'm' })]), 1).place.length).toBeGreaterThan(8);
+    const glyphs = particles(await start([fx({ kind: 'enchant', count: 200, radius: 300, prewarm: true })]), 1).place.map((p) => Math.hypot(p[0]!, p[1]!, p[2]!));
+    expect(Math.max(...glyphs)).toBeLessThanOrEqual(300);
+    expect(Math.min(...glyphs)).toBeLessThan(30);
+    for (const kind of ['crit', 'splash', 'totem'] as const) {
+      const run = await start([fx({ kind, from: 1, emit: 0, count: 40 })]);
+      expect(particles(run, 0.9).place, kind).toHaveLength(0);
+      expect(particles(run, 1).place, kind).toHaveLength(40);
+    }
+    const notes = particles(await start([fx({ kind: 'note', count: 30, prewarm: true })]), 1).color.map((c) => c.slice(0, 3).join());
+    expect(new Set(notes).size).toBeGreaterThan(notes.length / 2);
   });
 
   it('爆炸从入点开始，数量照填，寿命过了就没有了', async () => {

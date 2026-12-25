@@ -1493,16 +1493,16 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
   const FX_BIRTH = 16;
   const fxTextures = (n) => Array.from({ length: n }, (_, i) => `uniform sampler2D uTex${i};`).join('\n');
   const fxSample = (n) => Array.from({ length: n }, (_, i) => `${i > 0 ? 'else ' : ''}if (vFrame == ${i}) c = textureGrad(uTex${i}, uv, dx, dy);`).join('\n  ');
-  const FX_VERTEX = `
+  const fxVertex = (n) => `
     attribute vec4 fxPlace;
     attribute vec4 fxColor;
     attribute vec4 fxLook;
-    uniform float uCrop;
+    uniform float uCrop[${n}];
     varying vec2 vUv;
     varying vec4 vColor;
     flat varying int vFrame;
     void main() {
-      vUv = fxLook.zw + (position.xy + 0.5) * uCrop;
+      vUv = fxLook.zw + (position.xy + 0.5) * uCrop[int(fxLook.x + 0.5)];
       vColor = fxColor;
       vFrame = int(fxLook.x + 0.5);
       float c = cos(fxLook.y), s = sin(fxLook.y);
@@ -2220,17 +2220,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
 
     // 自己选了贴图时每批都用它，爆炸就不要中间那几团火光了
     const debris = def.kind === 'debris';
-    const chip = debris ? def.texture || (def.block || 'minecraft:stone') + stateSuffix(def.state) : null;
-    const parts = def.texture || debris ? [{ ...fx.parts[def.kind].at(-1), share: 1, frames: [chip || def.texture] }] : fx.parts[def.kind];
+    const step = def.kind === 'step';
+    const chip = debris || step ? def.texture || (def.block || (step ? 'minecraft:grass_block' : 'minecraft:stone')) + stateSuffix(def.state) : null;
+    const parts = def.texture || debris ? [{ ...(debris ? fx.parts.debris[0] : fx.parts[def.kind].at(-1)), share: 1, frames: [chip || def.texture] }] : fx.parts[def.kind].map((part) => (part.bits ? { ...part, frames: [chip] } : part));
     const ids = [...new Set(parts.flatMap((part) => part.frames))];
+    /** 方块贴图自己的颜色（草、树叶），只乘在碎屑上 */
+    const chipColor = new THREE.Color(1, 1, 1);
     const frames = await Promise.all(
       ids.map(async (id) => {
-        if (!debris || def.texture) return ctx.resources.texture(id);
+        if (id !== chip || def.texture) return ctx.resources.texture(id);
         const particle = await ctx.resources.blockParticle(id);
-        color.multiply(new THREE.Color(particle.color));
+        chipColor.set(particle.color);
         return particle.texture;
       }),
     );
+    if (debris) color.multiply(chipColor);
     const cells = frames.map(() => new THREE.Vector4(0, 0, 1, 1));
     const strips = frames.map((tex) => ctx.resources.animation(tex));
     strips.forEach((a, i) => a && cells[i].set(...a.offset(0), a.repeat[0], a.repeat[1]));
@@ -2240,7 +2244,7 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     // 寿命最长的比 life 长三成，多留出这些位置
-    const burst = def.kind === 'explosion' || (debris && v.emit === 0);
+    const burst = fx.bursts.includes(def.kind) || (debris && v.emit === 0);
     const room = burst ? count : Math.ceil(count * 1.3) + 2;
     const attribute = (name, n) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(room * n), n);
@@ -2253,9 +2257,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const looks = attribute('fxLook', 4);
     let shown = 0;
     // 碎屑只取贴图上的一小块
-    const uniforms = { uCells: { value: cells }, uCrop: { value: debris ? 0.25 : 1 } };
+    const uniforms = { uCells: { value: cells }, uCrop: { value: ids.map((id) => (id === chip ? 0.25 : 1)) } };
     frames.forEach((tex, i) => (uniforms[`uTex${i}`] = { value: tex }));
-    holder.add(fxMesh(geometry, material(FX_VERTEX, fxFragment(frames.length), uniforms, true), () => shown, stage, index));
+    holder.add(fxMesh(geometry, material(fxVertex(frames.length), fxFragment(frames.length), uniforms, true), () => shown, stage, index));
 
     const rng = ctx.random(`fx:${def.id}:${def.seed}`);
     const table = Float32Array.from({ length: FX_ROWS * FX_RANDOMS }, () => rng.next());
@@ -2300,8 +2304,30 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
       b[8] = at;
       b[9] = part;
       b[10] = ids.indexOf(P.frames[Math.min(P.frames.length - 1, Math.floor(r(6) * P.frames.length))]);
-      b[11] = P.by === 'pick' ? Math.floor(r(3) * 4) * (Math.PI / 2) : 0;
+      b[11] = P.by === 'pick' && !P.upright ? Math.floor(r(3) * 4) * (Math.PI / 2) : 0;
       b[12] = P.shade + (1 - P.shade) * r(9);
+      if (P.gather) {
+        // 记住往哪里聚（出生时的中心）和从哪里来
+        q.set(p.x, p.y, p.z);
+        p.setFromMatrixPosition(emitter);
+        q.sub(p).toArray(b, 3);
+        p.toArray(b, 0);
+      }
+      if (step) {
+        // 站着不动时脚下不扬尘
+        const back = byId.has(def.target) ? layers[byId.get(def.target)] : self();
+        chainAt(back, at - 0.05, emitter);
+        own.copy(emitter);
+        chainAt(back, at, emitter);
+        if (Math.hypot(emitter.elements[12] - own.elements[12], emitter.elements[14] - own.elements[14]) < v.size * scale * 0.1) b[7] = 0;
+        if (source) emitter.multiply(localThen(self(), at, own));
+      }
+      if (P.bits) {
+        // 按像素对齐地裁一小块
+        b[13] = Math.floor(((r(7) * 71) % 1) * 13) / 16;
+        b[14] = Math.floor(((r(8) * 67) % 1) * 13) / 16;
+        b[11] = 0;
+      }
       if (debris) {
         // 从方块里各处往外崩；边敲边掉的从表面出来
         q.set(r(1) * 2 - 1, r(2) * 2 - 1, r(3) * 2 - 1);
@@ -2313,10 +2339,8 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         q.transformDirection(emitter).multiplyScalar(v.speed * scale * (0.35 + 0.65 * r(6)));
         p.toArray(b, 0);
         q.toArray(b, 3);
-        // 按像素对齐地裁一小块
-        b[13] = Math.floor(((r(7) * 71) % 1) * 13) / 16;
-        b[14] = Math.floor(((r(8) * 67) % 1) * 13) / 16;
-        b[11] = 0;
+      }
+      if (P.bits) {
         // 落地的时刻：高度先升后降，落过地面以后不会再上来，二分就行
         b[15] = Infinity;
         if (v.rest > 0 && v.gravity > 0) {
@@ -2340,6 +2364,14 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
     const order = Array.from({ length: room }, () => ({ i: 0, x: 0, y: 0, z: 0, depth: 0 }));
     const alive = [];
     const light = new THREE.Color();
+    const tints = parts.map((part) => (part.tint ? new THREE.Color(part.tint) : null));
+    const hueTmp = new THREE.Color();
+    const hueOf = (hue, i) => {
+      const row = (((i % FX_ROWS) + FX_ROWS) % FX_ROWS) * FX_RANDOMS;
+      const [x, y] = [(table[row + 9] * 71) % 1, (table[row + 7] * 67) % 1];
+      if (hue === 'rainbow') return hueTmp.setHSL(x, 0.95, 0.55);
+      return x < 0.25 ? hueTmp.setRGB(0.6 + y * 0.2, 0.6 + y * 0.3, y * 0.2, THREE.SRGBColorSpace) : hueTmp.setRGB(0.1 + y * 0.2, 0.4 + y * 0.3, y * 0.2, THREE.SRGBColorSpace);
+    };
     const finish = () => {
       shown = 0;
       if (!now.visible) return;
@@ -2364,10 +2396,21 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         const b = birth(i);
         const s = t - b[8];
         if (s < -1e-9 || s >= b[7]) continue;
-        const flown = debris ? Math.min(s, b[15]) : s;
+        const P = parts[b[9]];
+        const flown = P.bits ? Math.min(s, b[15]) : s;
         const e = fxReach(v.drag, flown);
-        const fall = fxFall(v, flown);
-        p.set(b[0] + b[3] * e, b[1] + b[4] * e - fall, b[2] + b[5] * e).applyMatrix4(base);
+        const fall = fxFall(v, flown) * (P.fall === undefined ? 1 : P.fall);
+        if (P.gather) {
+          // 起步慢，越近越快，同原版
+          const k = 1 - (s / b[7]) ** 2;
+          p.set(b[0] + b[3] * k, b[1] + b[4] * k, b[2] + b[5] * k);
+        } else p.set(b[0] + b[3] * e, b[1] + b[4] * e - fall, b[2] + b[5] * e);
+        if (P.sway) {
+          const wide = b[6] * P.sway;
+          p.x += wide * (Math.sin(s * (1.3 + b[12]) + b[8] * 7) - Math.sin(b[8] * 7));
+          p.z += wide * (Math.cos(s * (1.1 + b[12]) + b[8] * 5) - Math.cos(b[8] * 5));
+        }
+        p.applyMatrix4(base);
         const o = order[alive.length];
         o.i = i;
         o.x = p.x;
@@ -2388,6 +2431,9 @@ async function createAnimation(ctx, source, cameraViewAt, roles, roleDefaults, f
         looks.setXYZW(shown, P.by === 'age' ? f[Math.min(f.length - 1, Math.floor(age * f.length))] : b[10], b[11], b[13], b[14]);
         fxColor.copy(color);
         if (colorTo) fxColor.lerp(colorTo, age);
+        if (P.bits && step) fxColor.multiply(chipColor);
+        if (P.hue) fxColor.multiply(hueOf(P.hue, o.i));
+        if (tints[b[9]]) fxColor.multiply(tints[b[9]]);
         let { r, g, b: blue } = fxColor.multiplyScalar(b[12] ** 2.2);
         if (stage && stage.lit && (typeof def.lit === 'boolean' ? def.lit : P.lit)) {
           fxLight(stage.lighting, o, light);

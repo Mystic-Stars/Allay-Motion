@@ -3,7 +3,7 @@ import { BlockPicker, BooleanField, ColorField, EnumField, ScrubNumberField, See
 import { Switch } from '@allay/ui/components/switch';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FX_COLORS, FX_DEFAULTS, FX_FIELDS, FX_KINDS, FX_PARTS, fxNumbers, hasParticles, isRainfall, MAX_FX_PARTICLES, MAX_SPLASHES, MAX_WEATHER_DROPS, ROPE_STYLES, type FxKind, type FxNumbers } from '../../../shared/animation/fx';
+import { FX_COLORS, FX_DEFAULTS, FX_FIELDS, FX_KINDS, FX_PARTS, fxNumbers, hasParticles, isBurst, isRainfall, MAX_FX_PARTICLES, MAX_SPLASHES, MAX_WEATHER_DROPS, ROPE_STYLES, usesBlock, type FxKind, type FxNumbers } from '../../../shared/animation/fx';
 import type { ResolvedLayer } from '../../../shared/animation/resolve';
 import { fxTargets, sceneOf } from '../../../shared/animation/scene3d';
 import type { AnimationDoc, Layer } from '../../../shared/animation/schema';
@@ -54,10 +54,10 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
     if (beam && (k === 'speed' || k === 'size')) return k === 'speed' ? 'scroll' : 'width';
     return k === 'count' && !burst ? 'alive' : k;
   };
-  const burst = layer.kind === 'explosion' || (layer.kind === 'debris' && !layer.emit);
+  const burst = isBurst(layer);
   const values = fxNumbers(layer);
   // 换种类时回到那种特效的缺省值：烟的重力、大小放到光束上没有意义
-  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, rope: undefined, start: undefined, ground: undefined, block: kind === 'debris' ? 'minecraft:stone' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
+  const pick = (kind: FxKind) => set({ kind, texture: undefined, lit: undefined, rope: undefined, start: undefined, ground: undefined, block: kind === 'debris' ? 'minecraft:stone' : kind === 'step' ? 'minecraft:grass_block' : undefined, state: undefined, ...Object.fromEntries(Object.keys(FX_DEFAULTS[kind]).map((k) => [k, undefined])), color: FX_COLORS[kind].color, colorTo: FX_COLORS[kind].colorTo });
   const targets = weather ? [] : fxTargets(doc, layer.id);
   const fields = FX_FIELDS[layer.kind].filter((k) => (k !== 'reach' || bolt || !layer.target) && ((k !== 'splash' && k !== 'overcast' && k !== 'flash') || sceneOf(doc, layer.id) !== null));
   const lit = layer.lit ?? (rope || weather || (hasParticles(layer.kind) && FX_PARTS[layer.kind].at(-1)!.lit));
@@ -66,7 +66,7 @@ export function FxFields({ doc, layer, resolved: r, field, bind, set }: {
       <Row label={label('kind')}>
         <EnumField value={layer.kind} label={label('kind')} testId="anim-fx-kind" options={FX_KINDS.map((k) => ({ value: k, label: label(`kinds.${k}`) }))} onChange={(v) => pick(FX_KINDS.find((k) => k === v) ?? 'explosion')} />
       </Row>
-      {layer.kind === 'debris' && (
+      {usesBlock(layer.kind) && (
         <Row label={label('block')}>
           <BlockPicker value={layer.block ?? 'minecraft:stone'} onChange={(v) => set({ block: v, state: undefined })} label={label('block')} testId="anim-fx-block" />
         </Row>

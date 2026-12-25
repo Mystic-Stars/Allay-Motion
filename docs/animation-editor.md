@@ -946,7 +946,7 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 
 ## 13. 特效
 
-图层类型 `fx`，`kind` 有十种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）、`rope`（绳子，13.4）、`rain`、`snow`、`lightning`（天气，13.5）。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
+图层类型 `fx`，`kind` 有二十二种：`explosion`（爆炸）、`smoke`（烟）、`sparks`（火花）、`trail`（拖尾）、`beam`（光束）、`debris`（方块的碎屑，12.13）、`rope`（绳子，13.4）、`rain`、`snow`、`lightning`（天气，13.5），以及 13.6 的十二种常用粒子。平面上和三维场景里都能用。种类、缺省值、用哪些贴图都在 `apps/desktop/src/shared/animation/fx.ts` 一处，解释器、检查器和 MCP 的格式说明从那里取。
 
 ### 13.1 字段
 
@@ -1039,6 +1039,29 @@ export default { setup(ctx) { return createAnimation(ctx, ANIMATION, cameraViewA
 光路追踪预览和光影包里，雨、雪、闪电和其他特效一样叠在画面上；天空和灯的变化光路追踪里照样算进去。都不投影子，雨不会把地面打湿。
 
 验收 T-ANIM-WEATHER：`tests/unit/T-ANIM-WEATHER.weather.test.ts`、`tests/engine/anim-weather.spec.ts`。
+
+### 13.6 常用粒子
+
+都是 `fx` 图层的 `kind`，字段同粒子特效，缺省的数值按一格 160 配。贴图取原版的，跟着资源包换；没有时显示占位图。
+
+| `kind` | 样子 | 怎么用 |
+|---|---|---|
+| `step` | 脚下的碎屑和尘土 | `target` 选走路的角色，`y` 放到脚底，`block` 是踩的方块。角色在水平方向上动的时候才有，站住就停 |
+| `heart` | 爱心 | 慢慢往上飘 |
+| `crit` | 暴击 | 入点迸开 |
+| `enchant` | 附魔台的字符 | 从 `radius` 远的地方飞到图层的位置 |
+| `portal` | 传送门的紫色粒子 | 从周围聚到图层的位置 |
+| `flame` | 火把的火 | 往上烧；照亮周围要自己加点光源 |
+| `splash` | 水花 | 入点溅起来 |
+| `note` | 音符 | 每个颜色不同 |
+| `spell` | 药水的旋涡 | `color` 是哪种药水 |
+| `happy` | 绿色星星 | 催熟、交易成功 |
+| `petals` | 落花 | 图层放在画面上方，打开 `prewarm` |
+| `totem` | 不死图腾 | 入点喷出黄绿色 |
+
+`crit`、`splash`、`totem` 和爆炸一样在入点放一次，`emit` 是全部冒出来要多久；其余的一直冒。
+
+验收在 T-ANIM-107 里。
 
 ## 14. 碎裂
 
