@@ -6,22 +6,23 @@
 // - 手里的东西和前臂垂直，前臂抬高时会往后倒：mainHandRotX 正是往前转。
 // - 整个角色：y 往上、z 往前，单位是格，都相对开头；rotX 负是往后仰。绕角色中心转，倒下时脚不离地靠 y、z 补。
 // 腿的比例：大腿、小腿各 6 像素、粗 4 像素。大腿抬 a、屈膝 2a 时脚在胯正下方，最低的脚沿离胯 12cos a + 2sin a，重心就降 (12 − 它) / 16 格。
-import type { AnimEasing, ClipKey, ClipTracks } from './schema';
+import { ANIMALS } from './clip-animals';
+import { IN, IO, OUT, type Built, type Row } from './clip-build';
+import { MOVES } from './clip-moves';
+import { isHumanoid, jointsOf, type RoleLayer } from './roles';
+import type { ClipKey, ClipTracks } from './schema';
 
-type Row = readonly [t: number, v: number, ease?: AnimEasing];
 type Rows = Partial<Record<keyof ClipTracks, readonly Row[]>>;
 
-const clip = (length: number, rows: Rows, stay = false): { length: number; tracks: ClipTracks; stay: boolean } => ({
+const clip = (length: number, rows: Rows, stay = false): Built => ({
   length,
   stay,
+  loop: false,
+  keep: [],
   tracks: Object.fromEntries(Object.entries(rows).map(([p, list]) => [p, list.map(([t, v, ease]): ClipKey => (ease === undefined ? { t, v } : { t, v, ease }))])) as ClipTracks,
 });
 
-const IO = 'quadInOut';
-const IN = 'quadIn';
-const OUT = 'quadOut';
-
-export const BUILTIN_CLIPS = {
+const BASICS = {
   /** 挥剑：举过肩，斜着劈下来 */
   swing: clip(0.6, {
     rightArmX: [[0, 0, OUT], [0.16, -165, IN], [0.3, -34, OUT], [0.38, -20, IO], [0.6, 0]],
@@ -125,7 +126,7 @@ export const BUILTIN_CLIPS = {
   /** 往后倒下，躺平 */
   fall: clip(1, {
     rotX: [[0, 0, IN], [0.3, -22], [0.45, -46], [0.6, -72], [0.7, -90, OUT], [0.78, -86, IN], [0.86, -90]],
-    y: [[0, 0, IN], [0.3, -0.073], [0.45, -0.28], [0.6, -0.61], [0.7, -0.85, OUT], [0.78, -0.825, IN], [0.86, -0.85]],
+    y: [[0, 0, IN], [0.3, -0.073], [0.45, -0.28], [0.6, -0.64], [0.7, -0.75, OUT], [0.78, -0.72, IN], [0.86, -0.75]],
     z: [[0, 0, IN], [0.3, -0.375], [0.45, -0.719], [0.6, -0.951], [0.7, -1]],
     headX: [[0, 0, OUT], [0.2, -18, IO], [0.6, 16, IN], [0.74, 8]],
     rightArmX: [[0, 0, OUT], [0.3, -72, IO], [0.72, -8]],
@@ -156,6 +157,24 @@ export const BUILTIN_CLIPS = {
   }),
 } as const satisfies Record<string, ReturnType<typeof clip>>;
 
+export const BUILTIN_CLIPS = { ...BASICS, mine: { ...BASICS.mine, loop: true }, ...MOVES, ...ANIMALS } as const satisfies Record<string, Built>;
 export type BuiltinClip = keyof typeof BUILTIN_CLIPS;
-export const BUILTIN_CLIP_IDS = Object.keys(BUILTIN_CLIPS) as [BuiltinClip, ...BuiltinClip[]];
+/** 面板里分成几组，也是列出来的顺序 */
+export const CLIP_GROUPS = {
+  move: ['walk', 'sneak', 'limp', 'tired', 'sprint', 'jump', 'crouch', 'climb', 'swim'],
+  fight: ['swing', 'combo', 'bow', 'block', 'dodge', 'hit', 'launch', 'roll', 'fall', 'getup'],
+  mood: ['talk', 'nod', 'headshake', 'think', 'surprise', 'scared', 'laugh', 'angry', 'clap', 'wave', 'look'],
+  daily: ['sit', 'wake', 'door', 'place', 'mine', 'eat', 'pickup', 'toast'],
+  animal: ['pounce', 'shake', 'animal-sit', 'animal-rise', 'paw', 'sniff'],
+} as const satisfies Record<string, readonly BuiltinClip[]>;
+export const BUILTIN_CLIP_IDS = Object.values(CLIP_GROUPS).flat() as readonly BuiltinClip[];
+const isAnimalClip = (id: BuiltinClip) => Object.hasOwn(ANIMALS, id);
+
+/** 这个角色能用哪些自带动作。人形的用人的；四条腿的用动物的；别的只要有头就能转头看 */
+export function builtinClipsFor(layer: RoleLayer | { type: 'model' }): readonly BuiltinClip[] {
+  if (layer.type !== 'entity' || isHumanoid(layer.entity)) return BUILTIN_CLIP_IDS.filter((id) => !isAnimalClip(id));
+  const joints = jointsOf(layer) as readonly string[];
+  if (!joints.includes('head')) return [];
+  return BUILTIN_CLIP_IDS.filter((id) => id === 'look' || (isAnimalClip(id) && ['rightArm', 'leftArm', 'rightLeg', 'leftLeg'].every((j) => joints.includes(j))));
+}
 export const isBuiltinClip = (id: string): id is BuiltinClip => Object.hasOwn(BUILTIN_CLIPS, id);

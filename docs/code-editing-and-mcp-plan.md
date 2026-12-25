@@ -199,7 +199,7 @@ export interface EditorHost {
 | `create_animation` | 新建空白动画 | 同一连接可以建多条。当前动画有未保存修改时返回 `unsaved` |
 | `set_animation` | 换整份文档 | 带修订号 |
 | `update_animation` | 改顶层字段 | 名字、时长、分类、镜头、音效、标记、参数等；`null` 去掉一个字段 |
-| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`；一段关键帧的 `setEase`、`smoothKeys`（匀速段换成连续的曲线）、`shiftKeys`、`scaleKeys`；`group`（`composite` 为真是预合成）、`ungroup`、`split`、`align`；`ground`（落到脚下的结构）、`scenePreset`。最多 200 步。时刻都是图层自己的时间。任一步不成立则整批不做，成功是一步撤销 |
+| `edit_layers` | 一批图层操作 | `add`、`update`、`remove`、`duplicate`、`move`、`setKey`、`removeKey`、`setLoop`、`placeClip`、`saveClip`、`setIk`、`holdLimb`、`plantFeet`、`attach`、`setGaze`、`strike`；一段关键帧的 `setEase`、`smoothKeys`（匀速段换成连续的曲线）、`shiftKeys`、`scaleKeys`；`group`（`composite` 为真是预合成）、`ungroup`、`split`、`align`；`ground`（落到脚下的结构）、`scenePreset`。最多 200 步。时刻都是图层自己的时间。任一步不成立则整批不做，成功是一步撤销 |
 | `get_script_guide` | 动画脚本怎么写 | 规则、能用的函数、例子、上限；和编辑器的补全取自同一份说明 |
 | `get_script` | 读脚本 | 代码、参数和现在的取值、控制了哪些属性、`log()` 的输出、错在哪一行。`status` 是 `waiting` 时，脚本是文件里带来的，用户还没允许它运行 |
 | `set_script` | 写、试跑、去掉脚本 | 写之前总要先把整段动画跑一遍，跑不起来就不写，`issues` 带行列。`dryRun` 只试跑；只给 `values` 就只调参数；`code: null` 去掉。带修订号，一步撤销 |
@@ -213,6 +213,9 @@ export interface EditorHost {
 | `update_structure` | 在自己写的结构上接着做几步 | 存成新的一份，动画里用到旧编号的图层一起换过去，一步撤销。带修订号。大的结构分几次写也用它 |
 | `get_structure` | 读回自己写的结构 | 写法和 `rows` 一样，另有每种方块的数量。可只读一块，一次最多 20 万格 |
 | `list_structures` | 列出结构 | 只有客户端写的和当前动画用到的：编号、名字、尺寸、方块数。`editable` 是能读能改的 |
+| `save_motion` | 把一段关键帧存进动作库 | 动画不动。换一个工程也能用，留到用户删掉为止 |
+| `list_motions` | 列出动作 | 只有客户端用 `save_motion` 存的：编号、名字、分类、长度、动了哪些属性。用户自己的不列，也不说有多少 |
+| `update_motion` | 给动作改名、改分类 | 只认客户端自己存的，不能撤销。别的编号和不存在的一样，回 `invalid` |
 | `list_assets` | 查素材编号 | 方块、物品、生物（带变种）、音效、字体、贴图、游戏里的结构、缓动。按编号和中英文名搜索，每页最多 200 条 |
 | `render_frames` | 看画面 | 1 至 6 个时刻，最长边不超过 1024（缺省 640）。可以垫底色、开运动模糊。`view` 换一个角度看三维场景，`quality` 用高质量渲染，都见下。有图层因为素材不在本机没画出来时写在 `notes`；画不了时 `issues` 写原因 |
 | `cancel_render` | 停掉高质量取帧 | 没有在画的返回 `unavailable` |
@@ -268,6 +271,7 @@ export interface EditorHost {
 ### 编辑器里有、这里还没有的
 
 - 新增本机图片、导入字体、导入音效、导入皮肤、视频，以及用户导入的和自己搭的结构：只能由用户在应用里选，客户端只看得到占位，可以沿用已有的。
+- 用户动作库里自己的动作：由用户在应用里放到角色上。放好以后就是普通关键帧，客户端能接着改。
 - 转为模板、封面导出、光影设置、导出预设和画质：仍在应用里操作。
 - 听声音：能加音效、调时间和音量，不能试听。
 

@@ -10,12 +10,17 @@
 // - 部件的转动：先移到枢轴，再按 Z、Y、X 的顺序转（角度为弧度时 rotation = Rz·Ry·Rx）。
 // - 整个人：缩放 0.9375，模型空间往上挪 1.501 格后翻转到 y 朝上（脚底在原点），身体朝向 0 时正面朝 +z（南）。
 // - 明暗：两个方向光，亮度 = min(1, (max(0, L0·n) + max(0, L1·n)) × 0.6 + 0.4)，在 sRGB 里乘；贴图透明度 < 0.1 的像素不画（外套的空处）。
+import { createAnchors } from './anchor';
+import { fallMatrix, hurtAlpha } from './fall';
 import { markLayer } from './shaders/scene';
-import type { PartRotation, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
+import type { PartRotation, PlayerHandle, PlayerOptions, PlayerPartName, PlayerPose, PlayerSkin } from '@allay/template-sdk';
 import { registerLit } from './lighting';
 import * as THREE from 'three';
 import { markPaintable } from './paint';
 import { attachArmor, poseElytra } from './player-armor';
+import { attachCape } from './player-cape';
+import { attachFace } from './player-face';
+import { applySwings } from './swing';
 import { makeDataTexture, textureInfo } from './resources';
 import { HEAD_DEFAULT } from './entity-models';
 import { addLimbBends, setHandGrip } from './limb-bend';
@@ -284,6 +289,10 @@ function buildPlayerRig(texture: THREE.Texture | null, slim: boolean): PlayerMod
         // 整个人往下 2 像素（世界里的格，在模型的缩放之外）
         model.matrix.premultiply(new THREE.Matrix4().makeTranslation(0, -CROUCH.drop, 0));
       }
+      const fallen = fallMatrix(pose.fall);
+      if (fallen) model.matrix.premultiply(fallen);
+      model.matrixWorldNeedsUpdate = true;
+      if (material) (material.uniforms.overlay!.value as THREE.Vector4).w = hurtAlpha(pose.hurt);
       // 头：模型空间里低头是 x 正（y 朝下的坐标系里）
       parts.head.rotation.x += rad(pose.headPitch ?? 0);
       parts.head.rotation.y += rad(pose.headYaw ?? 0);
@@ -418,13 +427,14 @@ export async function createPlayerHandle(
   warn: (m: string) => void,
   held?: HeldItemSource,
   headItems?: HeadItemSource,
-): Promise<{ object: THREE.Group; setPose(pose: PlayerPose): void; idleArms(age: number): { rightArm: PartRotation; leftArm: PartRotation } } | null> {
+): Promise<PlayerHandle | null> {
   const loaded = opts?.hideBody === true
     ? { texture: null, slim: opts.slim ?? (typeof skin === 'object' && skin?.model === 'slim') }
     : await loadSkin(resources, skin, opts?.slim, opts?.optional === true, warn);
   if (!loaded) return null;
   const model = buildPlayerRig(loaded.texture, loaded.slim);
   model.setLights(LEVEL_LIGHTS[0], LEVEL_LIGHTS[1]);
+  const anchor = createAnchors(model.object, Object.entries(model.parts), true);
   // 头上戴的物品（armor.head 写 { item }，CustomHeadLayer 的 DEFAULT）；其余的照盔甲
   const { armor, headItem } = splitHeadItem(opts?.armor);
   if (armor) await attachArmor(resources, model.parts, armor, warn);
@@ -443,6 +453,9 @@ export async function createPlayerHandle(
       slots = await attachHeldItems(items, { right: { arm: model.parts.rightArm, shift: [s, 0, 0] }, left: { arm: model.parts.leftArm, shift: [-s, 0, 0] } }, held);
     }
   }
+  const face = opts?.face && loaded.texture ? attachFace(model.parts.head, loaded.texture, opts.face, LEVEL_LIGHTS) : null;
+  const chest = typeof armor?.chest === 'object' ? armor.chest.material : armor?.chest;
+  const cape = opts?.cape && loaded.texture && chest !== 'elytra' ? await attachCape(model.parts.body, opts.cape, chest !== undefined, resources, LEVEL_LIGHTS, warn) : null;
   const bend = opts?.bend === true ? addLimbBends(model.parts, model.object) : null;
   const raised = { right: items?.mainHand !== undefined, left: items?.offHand !== undefined };
   const setPose = (p: PlayerPose) => {
@@ -452,9 +465,13 @@ export async function createPlayerHandle(
     if (raised.left) model.parts.leftArm.rotation.x -= Math.PI / 10;
     poseElytra(model.parts, p.elytraSpread ?? 0, p.crouch === true);
     syncHandSlots(slots);
+    applySwings(model.object, Object.entries(model.parts), p.swing);
     bend?.(p.bends, p.reach);
+    cape?.(p.cape);
+    face?.setPose(p.face);
+    for (const m of face?.materials ?? []) (m.uniforms.overlay!.value as THREE.Vector4).w = hurtAlpha(p.hurt);
     for (const s of slots) setHandGrip(s, s.hand, s.hand === 'right' ? p.grip?.mainHand : p.grip?.offHand);
   };
   setPose(opts?.pose ?? {});
-  return { object: markLayer(model.object, 'entities', 'minecraft:player'), setPose, idleArms };
+  return { object: markLayer(model.object, 'entities', 'minecraft:player'), setPose, idleArms, anchor };
 }

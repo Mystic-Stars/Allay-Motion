@@ -1,20 +1,24 @@
 // 一批图层修改（外部客户端的 edit_layers）：在文档的副本上依次做，任何一步不成立就整批不做，返回能定位的问题。
 // 每一步都复用编辑器自己的纯函数，规则（删父级、复制子孙、切换生物清字段……）和界面一致。
 import type { LayerOperation } from '../local-animation';
-import { clipRange, placeClip, saveClip, type ClipError } from './clips';
+import { attachLayer, type AttachError } from './attach';
+import { applyBlockMotion, type BlockMotionError } from './cells';
+import { clipRange, placeClip, saveClip, type ClipContent, type ClipError } from './clips';
 import { compositionPath, outerForInside } from './composition-time';
 import { KEY_EPSILON, keyIndexAt, keysOf, removeKey, round, scaleKeys, setKeyEase, setKeysEase, setTrackLoop, setValueAt, shiftKeys, type EaseEval, type KeyRef } from './edit';
-import { groundPath, groundStructures, groundY, type GroundStructure } from './ground';
+import { groundPath, groundStructures, groundUnder, groundY, type GroundStructure } from './ground';
+import { seatLayer, throwLayer, type FlightError, type RideError } from './flight';
 import { fieldIssues, type FieldIssue } from './issues';
 import { alignLayers, splitLayers, type LayerEditError } from './layer-edit';
 import { duplicateLayers, groupLayers, moveLayer, removeLayer, ungroup, uniqueLayerId } from './layers';
-import { hasLimbs, holdLimb, plantFeet, setBoneAim, setLimb, type LimbError } from './limbs';
+import { hasLimbs, holdLimb, plantFeet, setBoneAim, setGaze, setLimb, strike, type LimbError } from './limbs';
 import type { LocalRefs } from './local-refs';
+import { addOverlay, mergeOverlay, removeOverlay, setOverlay, type OverlayError } from './overlays';
 import { setPropValues } from './params';
 import { docDuration, resolveDoc } from './resolve';
 import { applyScenePreset, isScene, type PresetLight } from './scene3d';
 import { smoothTracks } from './smooth';
-import type { MeasuredBounds } from './stage-geometry';
+import type { MeasuredBounds, SocketMatrix } from './stage-geometry';
 import { ANIM_PROPS, isKeyed, LayerSchema, type AnimProp, type AnimationDoc, type Layer } from './schema';
 
 export interface LayerEditOptions {
@@ -31,13 +35,17 @@ export interface LayerEditOptions {
   lightNames: Record<PresetLight, string>;
   /** 已经读进来的结构：落地用 */
   structures: ReadonlyMap<string, GroundStructure>;
+  /** 挂接用：第几步 → 那一刻引擎量出来的部位（写入前先问好） */
+  sockets?: ReadonlyMap<number, { measured: MeasuredBounds; socket: SocketMatrix | null }> | undefined;
+  /** 个人动作库里的动作；不是库里的编号返回 null */
+  motion?: ((id: string) => ClipContent | null) | undefined;
   updateLayer(doc: AnimationDoc, layer: string, fields: Readonly<Record<string, unknown>>): AnimationDoc | null;
 }
 
 const CLIP_ERRORS: Record<ClipError, [path: string, message: string]> = {
   layer: ['id', 'only player, entity and model layers can use clips'],
   locked: ['id', 'the layer or one of its bones is locked'],
-  clip: ['clip', 'unknown clip; use a built-in one or an id from clips in the document'],
+  clip: ['clip', 'unknown clip; use a built-in one, an id from clips in the document or a motion from list_motions'],
   target: ['clip', 'this clip has nothing that fits this layer. Built-in clips other than look need a humanoid; a model needs bone layers with matching names'],
   linked: ['id', 'every property this clip moves is linked to another layer'],
   tooMany: ['repeat', 'this would need more keyframes or clips than allowed'],
@@ -54,6 +62,31 @@ const LIMB_ERRORS: Record<LimbError, [path: string, message: string]> = {
   tooMany: ['id', 'this would need more keyframes or layers than allowed; use a shorter range'],
 };
 
+const MOTION_ERRORS: Record<BlockMotionError, [path: string, message: string]> = {
+  layer: ['id', 'only structure, cell and block layers have blocks to move'],
+  locked: ['id', 'the layer is locked'],
+  at: ['at', 'say which block of the structure: [x, y, z] from its lowest corner'],
+  cell: ['at', 'there is no block here, or the structure was added in this same call; then call edit_layers again'],
+  repeat: ['id', 'the blocks of a repeated structure cannot be animated one by one'],
+  opens: ['motion', 'this block does not open. Doors, trapdoors, fence gates, chests, shulker boxes, barrels, levers and buttons do'],
+  linked: ['id', 'this property is linked to another layer; remove the link first'],
+  limit: ['id', 'this would need more keyframes or layers than allowed, or the property is bound to a parameter'],
+};
+
+const FLIGHT_ERRORS: Record<FlightError | RideError, [path: string, message: string]> = {
+  layer: ['id', 'this layer cannot be thrown or seated. Parts, adjust layers, composite groups and layers with a path do not fly; only players and creatures ride'],
+  locked: ['id', 'the layer is locked'],
+  attached: ['id', 'it follows a part of a character. Take it off first: attach with to null, at the time it leaves the hand and split true'],
+  linked: ['id', 'its position or rotation is linked, bound to a parameter, or follows a path; remove that first'],
+  target: ['to', 'the target must be another existing layer in the same composite group'],
+  here: ['to', 'the layer already is at the target'],
+  time: ['duration', 'the flight would end after the animation; start earlier or make it shorter'],
+  limit: ['id', 'this would need more keyframes than allowed'],
+  seat: ['on', 'only boats and minecarts (entity layers in the same composite group) have seats'],
+  full: ['on', 'every seat is taken'],
+  loop: ['on', 'the vehicle is already attached to this character'],
+};
+
 const EDIT_ERRORS: Record<LayerEditError, [path: string, message: string]> = {
   interval: ['t', 'must be inside the time every one of these layers is visible, not at its start or end'],
   limit: ['ids', 'the animation would have too many layers'],
@@ -64,6 +97,32 @@ const EDIT_ERRORS: Record<LayerEditError, [path: string, message: string]> = {
   bound: ['ids', 'the position is bound to a parameter'],
   linked: ['ids', 'the position is linked to another layer; remove the link first'],
   matteSource: ['ids', 'a layer uses one of these as its matte; split both together'],
+};
+
+const ATTACH_ERRORS: Record<Exclude<AttachError, LayerEditError>, [path: string, message: string]> = {
+  layer: ['id', 'this layer cannot be attached, or it is not attached to anything'],
+  host: ['to', 'must be a player, entity or model layer in the same composition, and not inside this layer'],
+  part: ['part', 'name a part: head, body, rightHand, leftHand, rightFoot, leftFoot, tail, rightWing, leftWing or jaw, as far as the creature has it; for a model, a bone name'],
+  locked: ['id', 'the layer is locked'],
+  unready: ['to', 'where this part is could not be measured. The character must have been added in an earlier call and the model must have this bone; or pass snap true, which does not need it'],
+};
+const attachError = (e: AttachError): [path: string, message: string] => {
+  if (e === 'bound') return ['id', 'its position, rotation or scale is bound to a parameter'];
+  if (e === 'linked') return ['id', 'its position, rotation or scale is linked to another layer; remove the link first'];
+  if (e === 'projection') return ['to', 'one of the parents has a scale of 0 at this time'];
+  if (e === 'interval') return ['at', 'must be inside the time this layer is visible, not at its start or end'];
+  return Object.hasOwn(ATTACH_ERRORS, e) ? ATTACH_ERRORS[e as keyof typeof ATTACH_ERRORS] : ['id', EDIT_ERRORS[e as LayerEditError][1]];
+};
+
+const OVERLAY_ERRORS: Record<OverlayError, [string, string]> = {
+  clip: ['clip', 'unknown motion; use a built-in clip, an id from clips, or a motion from list_motions'],
+  layer: ['id', 'only player and entity layers have motion overlays'],
+  locked: ['id', 'the layer is locked'],
+  full: ['id', 'the character already has four overlays; merge or remove one'],
+  parts: ['parts', 'the motion moves none of these parts on this character'],
+  slot: ['slot', 'there is no active overlay in this slot'],
+  linked: ['slot', 'the strength or a property to write is linked to another layer; remove the link first'],
+  tooMany: ['clip', 'too many keyframes; use fewer repeats'],
 };
 
 /** 选出一个图层的一段关键帧 */
@@ -150,10 +209,22 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
       }
       case 'placeClip': {
         const { op: _op, id: _id, clip, ...rest } = op;
-        const placed = placeClip(doc, op.id, clip, rest, opts.ease);
+        const placed = placeClip(doc, op.id, opts.motion?.(clip) ?? clip, rest, opts.ease);
         if ('error' in placed) return fail([CLIP_ERRORS[placed.error][0]], CLIP_ERRORS[placed.error][1]);
         ids.push(...placed.added);
         next = placed.doc;
+        break;
+      }
+      case 'addOverlay':
+      case 'setOverlay':
+      case 'removeOverlay':
+      case 'mergeOverlay': {
+        const { op: _op, id: _id, ...rest } = op;
+        const changed = 'clip' in rest ? addOverlay(doc, op.id, opts.motion?.(rest.clip) ?? rest.clip, { ...rest, name: rest.name ?? rest.clip })
+          : op.op === 'setOverlay' ? setOverlay(doc, op.id, op.slot, op)
+            : op.op === 'mergeOverlay' ? mergeOverlay(doc, op.id, op.slot, opts.ease) : removeOverlay(doc, op.id, rest.slot);
+        if ('error' in changed) return fail([OVERLAY_ERRORS[changed.error][0]], OVERLAY_ERRORS[changed.error][1]);
+        next = changed.doc;
         break;
       }
       case 'saveClip': {
@@ -169,13 +240,42 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
       case 'plantFeet': {
         if (op.op === 'setIk' && layer.type !== 'bone' && !op.limb) return fail(['limb'], 'name the limb: rightHand, leftHand, rightFoot or leftFoot');
         if (op.op !== 'setIk' && !hasLimbs(layer)) return fail(['id'], LIMB_ERRORS.layer[1]);
-        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease)
+        const resolved = resolveDoc(doc);
+        const under = op.op === 'plantFeet' ? groundStructures(resolved, op.id) : [];
+        if (under.some((s) => !opts.structures.has(s.structure))) return fail(['id'], 'the structure was added in this same call; call edit_layers again for plantFeet');
+        const set = op.op === 'plantFeet' ? plantFeet(doc, op.id, op, opts.ease, groundUnder(resolved, op.id, opts.ease, new Map(under.map((s) => [s.layer, opts.structures.get(s.structure)!]))))
           : op.op === 'holdLimb' ? holdLimb(doc, op.id, op.limb, op.at, op.to, opts.ease)
             : layer.type === 'bone' ? setBoneAim(doc, op.id, op)
               : setLimb(doc, op.id, op.limb!, op, op.at ?? 0, opts.ease);
         if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], LIMB_ERRORS[set.error][1]);
         ids.push(...set.added);
         if (op.op === 'setIk' && layer.type === 'bone' && op.on !== false && (op.create !== undefined || (!op.target && (!layer.ik || op.target === null)))) notes.push(`operations.${i}: the goal of "${op.id}" starts at the origin of its model layer, not at the end of the bone, because the shape of the model is not known here. ${op.create === undefined ? 'Set goalX, goalY and goalZ of this layer' : `Move layer "${set.added[0]!}"`} to where the end of the bone should be`);
+        next = set.doc;
+        break;
+      }
+      case 'setGaze': {
+        const { op: _op, id: _id, at: when, ...settings } = op;
+        const set = setGaze(doc, op.id, settings, when ?? 0, opts.ease);
+        if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], set.error === 'layer' ? 'only players and entities with a head can look at something' : LIMB_ERRORS[set.error][1]);
+        ids.push(...set.added);
+        next = set.doc;
+        break;
+      }
+      case 'strike': {
+        const set = strike(doc, op.id, op.kind, op.at, opts.ease);
+        if ('error' in set) return fail([LIMB_ERRORS[set.error][0]], set.error === 'layer' ? 'only players and entities can be struck' : LIMB_ERRORS[set.error][1]);
+        next = set.doc;
+        break;
+      }
+      case 'attach': {
+        const known = opts.sockets?.get(i);
+        const length = compositionOf(doc, op.id)?.length ?? docDuration(doc);
+        const set = attachLayer(doc, op.id, { to: op.to, part: op.part, t: op.at ?? 0, snap: op.snap, measured: known?.measured, socket: known?.socket, ...(op.split && { split: { suffix: opts.splitSuffix, duration: length } }) }, opts.ease);
+        if ('error' in set) {
+          const [path, message] = attachError(set.error);
+          return fail([path], message);
+        }
+        if (set.id !== op.id) ids.push(set.id);
         next = set.doc;
         break;
       }
@@ -208,6 +308,28 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         next = ungroup(doc, op.id);
         if (!next) return fail(['id'], layer.type === 'group' ? 'the group has its own position, rotation, scale or opacity; set them back to the defaults first' : 'is not a group');
         break;
+      case 'blockMotion': {
+        const home = layer.type === 'cell' ? layer.parent : op.id;
+        const resolved = resolveDoc(doc).layers.find((l) => l.id === home);
+        const moved = applyBlockMotion(doc, op.id, op, opts.ease, resolved?.type === 'structure' ? (opts.structures.get(resolved.structure)?.data ?? null) : null, (state) => state.replace(/^.*?:|\[.*$/g, ''));
+        if ('error' in moved) return fail([MOTION_ERRORS[moved.error][0]], MOTION_ERRORS[moved.error][1]);
+        if (moved.added) ids.push(moved.id);
+        next = moved.doc;
+        break;
+      }
+      case 'throw': {
+        const to = typeof op.to === 'string' ? { layer: op.to } : { x: op.to[0], y: op.to[1], z: op.to[2] };
+        const flown = throwLayer(doc, op.id, { t: op.t, to, duration: op.duration, height: op.height }, opts.ease);
+        if ('error' in flown) return fail([FLIGHT_ERRORS[flown.error][0]], FLIGHT_ERRORS[flown.error][1]);
+        next = flown.doc;
+        break;
+      }
+      case 'ride': {
+        const seated = seatLayer(doc, op.id, op.on);
+        if ('error' in seated) return fail([FLIGHT_ERRORS[seated.error][0]], FLIGHT_ERRORS[seated.error][1]);
+        next = seated.doc;
+        break;
+      }
       case 'scenePreset':
         next = isScene(layer) ? applyScenePreset(doc, op.id, op.preset, opts.lightNames, op.look) : null;
         if (!next) return fail(['id'], 'is not a 3D scene (a composite group with scene3d true and a perspective camera)');
@@ -240,6 +362,7 @@ export function applyLayerOperations(source: AnimationDoc, operations: readonly 
         next = opts.updateLayer(doc, op.id, fields);
         const target = next?.layers.find((l) => l.id === op.id) as (Layer & Record<string, unknown>) | undefined;
         if (!next || !target) break;
+        if (parent !== undefined && parent !== (layer.parent ?? null) && !('attach' in fields)) delete target.attach;
         if (parent === null) delete target.parent;
         else if (parent !== undefined) Object.assign(target, { parent });
         // props 逐条合并：只写要改的属性，null 去掉那一条（回到默认值）

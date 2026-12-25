@@ -83,6 +83,12 @@ export async function runAnimation(doc: AnimationDoc, params: Record<string, unk
       return camera;
     },
     resources: {
+      blockParticle: async (state: string) => {
+        textures.push(state);
+        const tex = new THREE.Texture();
+        (tex as unknown as { image: unknown }).image = { width: 16, height: 16 };
+        return { texture: tex, color: '#ffffff' };
+      },
       texture: async (id: string) => {
         textures.push(id);
         const tex = new THREE.Texture();

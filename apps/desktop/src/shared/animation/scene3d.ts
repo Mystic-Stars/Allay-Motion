@@ -2,7 +2,7 @@
 // 场景就是打开了 scene3d 的整组合成；灯光是场景里的图层，用图层自己的位置、旋转和关键帧。
 import type { z } from 'zod';
 import { removeLayer, uniqueLayerId } from './layers';
-import { isParamRef, LayerSchema, LOOK_PROPS, MAX_LAYERS, SCENE_LAYER_TYPES, SceneLookSchema, type AnimationDoc, type AnimProp, type Layer, type LayerType, type SceneLook } from './schema';
+import { isParamRef, isPartLayer, LayerSchema, LOOK_PROPS, MAX_LAYERS, SCENE_LAYER_TYPES, SceneLookSchema, type AnimationDoc, type AnimProp, type Layer, type LayerType, type SceneLook } from './schema';
 
 type Layers = Pick<AnimationDoc, 'layers'>;
 
@@ -192,7 +192,7 @@ export function fxTargets(doc: Pick<AnimationDoc, 'layers'>, id: string): Layer[
     return null;
   };
   const box = boxOf(byId.get(id));
-  return doc.layers.filter((l) => l.id !== id && l.type !== 'adjust' && l.type !== 'bone' && boxOf(l) === box);
+  return doc.layers.filter((l) => l.id !== id && l.type !== 'adjust' && !isPartLayer(l.type) && boxOf(l) === box);
 }
 
 /** 画面处理里现在起作用的属性：只列开着的部分的 */

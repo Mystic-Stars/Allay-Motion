@@ -2,7 +2,7 @@
 // 纯函数，界面和类型化命令共用。doc.layers 的顺序就是画的顺序（后面的画在前面）；层级只由 parent 表示。
 import { cloneJson } from './share';
 import { LIMB_NAMES } from './roles';
-import { ANIM_PROPS, limbAims, linkSources, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
+import { ANIM_PROPS, isPartLayer, limbAims, linkSources, PROP_DEFAULTS, type AnimationDoc, type Layer } from './schema';
 
 export interface TreeEntry {
   layer: Layer;
@@ -67,6 +67,7 @@ export function remapLinks(layer: Layer, ids: ReadonlyMap<string, string>): void
   for (const link of Object.values(layer.links ?? {})) if (link) for (const from of linkSources(link)) from.source = ids.get(from.source) ?? from.source;
   for (const { aim } of limbAims(layer)) if (aim.target) aim.target = ids.get(aim.target) ?? aim.target;
   if (layer.type === 'fx' && layer.target) layer.target = ids.get(layer.target) ?? layer.target;
+  if (layer.type === 'fx' && layer.start) layer.start = ids.get(layer.start) ?? layer.start;
   if (layer.type !== 'group') return;
   // 场景的对焦目标、镜头跟踪目标也跟着换成副本里的
   for (const aim of [layer.look?.focus, layer.camera?.motion]) if (aim?.target) aim.target = ids.get(aim.target) ?? aim.target;
@@ -146,8 +147,11 @@ export function setParent(doc: AnimationDoc, id: string, parent: string | null):
   if (i < 0) return null;
   if (parent !== null && (parent === id || !doc.layers.some((l) => l.id === parent) || descendants(doc, id).includes(parent))) return null;
   const next = cloneJson(doc);
-  if (parent === null) delete next.layers[i]!.parent;
-  else next.layers[i]!.parent = parent;
+  const layer = next.layers[i]!;
+  // 挂着的部位是原来那个父级的
+  if ((layer.parent ?? null) !== parent) delete layer.attach;
+  if (parent === null) delete layer.parent;
+  else layer.parent = parent;
   return next;
 }
 
@@ -156,8 +160,8 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
   const target = doc.layers.find((l) => l.id === id);
   if (!target) return null;
   const next = cloneJson(doc);
-  // 骨骼离开模型没有意义，跟着模型一起删
-  const gone = new Set([id, ...doc.layers.flatMap((l) => (l.type === 'bone' && l.parent === id ? [l.id] : []))]);
+  // 骨骼离开模型、方块格离开结构没有意义，跟着一起删
+  const gone = new Set([id, ...doc.layers.flatMap((l) => (isPartLayer(l.type) && l.parent === id ? [l.id] : []))]);
   next.layers = next.layers.filter((l) => !gone.has(l.id));
   const lens = next.camera.type === 'perspective' ? next.camera : next.camera.saved;
   if (lens?.motion?.target === id) delete lens.motion.target;
@@ -168,9 +172,11 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
       for (const limb of LIMB_NAMES) if (l.ik[limb]?.target === id) delete l.ik[limb];
       if (Object.keys(l.ik).length === 0) delete l.ik;
     }
+    if ((l.type === 'player' || l.type === 'entity') && l.gaze?.target === id) delete l.gaze;
     if (l.type === 'bone' && l.ik?.target === id) delete l.ik;
     if (l.matte?.source === id) delete l.matte;
     if (l.type === 'fx' && l.target === id) delete l.target;
+    if (l.type === 'fx' && l.start === id) delete l.start;
     if (l.links) {
       for (const prop of ANIM_PROPS) {
         const link = l.links[prop];
@@ -181,6 +187,9 @@ export function removeLayer(doc: AnimationDoc, id: string): AnimationDoc | null 
     if (l.parent !== id) continue;
     if (target.parent === undefined) delete l.parent;
     else l.parent = target.parent;
+    // 组挂在部位上时，里面的接着挂
+    if (target.attach === undefined || l.type === 'bone') delete l.attach;
+    else l.attach = target.attach;
     // 解组、删掉上层后，里面的仍留在画面原位
     if (target.pinned) l.pinned = true;
   }
@@ -236,17 +245,21 @@ export function duplicateLayers(doc: AnimationDoc, ids: readonly string[], suffi
 export function groupLayers(doc: AnimationDoc, ids: readonly string[], name: string, composite = false): { doc: AnimationDoc; id: string } | null {
   const picked = ids.filter((id) => doc.layers.some((l) => l.id === id));
   const roots = picked.filter((id) => !picked.some((other) => other !== id && descendants(doc, other).includes(id)));
-  if (roots.length === 0 || doc.layers.some((l) => l.type === 'bone' && roots.includes(l.id))) return null;
+  if (roots.length === 0 || doc.layers.some((l) => isPartLayer(l.type) && roots.includes(l.id))) return null;
   const parents = new Set(roots.map((id) => doc.layers.find((l) => l.id === id)!.parent));
+  const parts = new Set(roots.map((id) => doc.layers.find((l) => l.id === id)!.attach));
   // 预合成不能把不同父级的变换直接丢掉，也不能在进入子合成后把层移到组外。
-  if (composite && (parents.size > 1 || doc.layers.some((l) => roots.includes(l.id) && l.locked))) return null;
+  if (composite && (parents.size > 1 || parts.size > 1 || doc.layers.some((l) => roots.includes(l.id) && l.locked))) return null;
   const commonParent = parents.size === 1 ? [...parents][0] : undefined;
   const gid = uniqueLayerId(doc, 'group');
   const top = Math.max(...roots.map((id) => doc.layers.findIndex((l) => l.id === id)));
-  const group: Layer = { id: gid, name: name.trim().slice(0, 60) || 'Group', type: 'group', props: {}, ...(commonParent !== undefined ? { parent: commonParent } : {}) };
+  const group: Layer = { id: gid, name: name.trim().slice(0, 60) || 'Group', type: 'group', props: {}, ...(commonParent !== undefined ? { parent: commonParent } : {}), ...(commonParent !== undefined && parts.size === 1 && [...parts][0] !== undefined ? { attach: [...parts][0]! } : {}) };
   const next = cloneJson(doc);
   if (composite) group.composite = true;
-  for (const l of next.layers) if (roots.includes(l.id)) l.parent = gid;
+  for (const l of next.layers) if (roots.includes(l.id)) {
+    l.parent = gid;
+    delete l.attach;
+  }
   next.layers.splice(top + 1, 0, group);
   return { doc: next, id: gid };
 }

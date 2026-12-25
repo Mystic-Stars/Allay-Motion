@@ -474,3 +474,53 @@ test('T-ANIM-104 三维场景自己的镜头：打开、打关键帧、时间轴
     removeUserDataDir(dir);
   }
 });
+
+test('T-ANIM-FEET 踩实步伐：从结构的台阶上走过，两只脚各踩一级、Y 换成关键帧，一步撤销，乱序逐字节一致', async () => {
+  test.setTimeout(120_000);
+  const dir = makeUserDataDir();
+  const { app, page } = await launchApp(dir);
+  try {
+    await ready(page);
+    // 走向 +z：平地 3 格，抬高一格 3 格，再下来
+    const id = await page.evaluate(async () => {
+      const [X, Y, Z] = [3, 2, 9];
+      const blocks = Uint16Array.from({ length: X * Y * Z }, (_, i) => (i < X * Z || Math.floor((i - X * Z) / X / 3) === 1 ? 1 : 0));
+      const r = await window.allay.structures.save({ name: 'E2E steps', size: [X, Y, Z], palette: ['minecraft:air', 'minecraft:stone'], blocks, order: null, dataVersion: null });
+      if (!r.ok) throw new Error(r.error);
+      return r.structure.id;
+    });
+    await dispatch(page, 'animNew', { blank: true, duration: 3, output: { width: 320, height: 180, fps: 24 } });
+    const scene = (await dispatch(page, 'animAddScene', {})) as string;
+    const steps = (await dispatch(page, 'animAddLayer', { type: 'structure', parent: scene })) as string;
+    await dispatch(page, 'animUpdateLayer', { layer: steps, fields: { structure: id, size: 100 } });
+    await dispatch(page, 'animSetPropValues', { layer: steps, values: { y: 0 } });
+    const low = 100 + (ROLES.player.size[1] * 100) / 2;
+    const hero = (await dispatch(page, 'animAddLayer', { type: 'player', parent: scene })) as string;
+    await dispatch(page, 'animUpdateLayer', { layer: hero, fields: { size: 100, action: 'walk', speed: 1.5 } });
+    await dispatch(page, 'animSetPropValues', { layer: hero, values: { y: low } });
+    await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'z', t: 0, v: -400 });
+    await dispatch(page, 'animSetKeyframe', { layer: hero, prop: 'z', t: 3, v: 400 });
+    const before = await doc(page);
+    const layer = async () => (await doc(page)).layers.find((l) => l.id === hero)!;
+    await page.getByTestId('anim-role-joint').click();
+    await page.getByRole('option', { name: /右腿|Right leg/i }).click();
+    await page.getByTestId('anim-limb-walk').click();
+    await expect.poll(async () => typeof (await layer()).props.y).toBe('object');
+    const values = ((await layer()).props.y as { keys: { v: number }[] }).keys.map((k) => k.v);
+    expect(Math.min(...values)).toBeCloseTo(low, 0);
+    expect(Math.max(...values)).toBeCloseTo(low + 100, 0);
+    await ready(page);
+    const frames = [0.5, 1.5, 2.5];
+    const forward: string[] = [];
+    for (const t of frames) forward.push(await hash(page, t));
+    expect(new Set(forward).size).toBe(3);
+    const back: string[] = [];
+    for (const t of [...frames].reverse()) back.unshift(await hash(page, t));
+    expect(back).toEqual(forward);
+    await dispatch(page, 'undo');
+    expect(await doc(page)).toEqual(before);
+  } finally {
+    await app.close().catch(() => undefined);
+    removeUserDataDir(dir);
+  }
+});

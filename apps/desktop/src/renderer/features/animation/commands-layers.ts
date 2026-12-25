@@ -9,7 +9,6 @@ import { duplicateLayers, groupLayers, moveLayer, moveLayerRelative, renameLayer
 import { recordingContext } from './commands-edit';
 import { toLocalTime } from '../../../shared/animation/composition-time';
 import { ALIGNMENTS, alignLayers, selectedRoots, splitLayers, trimLayers } from '../../../shared/animation/layer-edit';
-import { usePreviewStore } from '../../stores/previewStore';
 import { useTransportStore } from '../../stores/transportStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { easeEval } from './easeEval';
@@ -19,12 +18,18 @@ import { MAX_ANIMATION_DURATION, MAX_LAYERS, LAYER_ID_RE, isKeyed, type Animatio
 import { defineCommand, type AnyCommand } from '../../app/registry';
 import { notify } from '../../stores/noticeStore';
 import { resolveDoc } from '../../../shared/animation/resolve';
+import { attachLayer } from '../../../shared/animation/attach';
+import { measuredNow, withSockets } from './sockets';
+import { usePreviewStore } from '../../stores/previewStore';
 import { currentAnimation, isAnimationActive, replaceDoc } from './source';
 import { ModelIdSchema } from '../../../shared/models';
 import { newModel, startPaint, texturedContent } from './paintSession';
 import { useAnimationUi } from './uiState';
 
 const LayerId = z.string().regex(LAYER_ID_RE);
+const Matrix = z.array(z.number()).length(16);
+/** 挂接自己的说法；别的沿用拆分、对齐的 */
+const ATTACH_OWN = new Set<string>(['layer', 'host', 'part', 'locked', 'unready', 'projection', 'bound', 'linked']);
 const LayerIds = z.array(LayerId).min(1).max(MAX_LAYERS);
 
 function apply(fn: (doc: AnimationDoc) => AnimationDoc | null): boolean {
@@ -86,7 +91,7 @@ function editSelection(action: 'from' | 'to' | 'split' | (typeof ALIGNMENTS)[num
     ? splitLayers(cur.doc, ids, t, i18next.t('anim.layers.splitSuffix'), editDuration(cur.doc))
     : action === 'from' || action === 'to'
       ? trimLayers(cur.doc, ids, action, t, editDuration(cur.doc))
-      : alignLayers(cur.doc, ids, action, t, useProjectStore.getState().output, easeEval, { raw: cur.source.animation!.doc, outer: useTransportStore.getState().time, measured: usePreviewStore.getState().contentBounds }, recordingContext());
+      : alignLayers(cur.doc, ids, action, t, useProjectStore.getState().output, easeEval, { raw: cur.source.animation!.doc, outer: useTransportStore.getState().time, measured: measuredNow() }, recordingContext());
   if ('error' in result) {
     notify('error', i18next.t(`anim.layerEdit.${result.error}`));
     return false;
@@ -105,7 +110,7 @@ function centerInFrame(): boolean {
   let raw = cur.source.animation!.doc;
   for (const layer of selectedRoots(doc, selectedLayers())) {
     for (const axis of ['centerX', 'centerY'] as const) {
-      const r = alignLayers(doc, [layer.id], axis, time, useProjectStore.getState().output, easeEval, { raw, outer: useTransportStore.getState().time, measured: usePreviewStore.getState().contentBounds }, recordingContext());
+      const r = alignLayers(doc, [layer.id], axis, time, useProjectStore.getState().output, easeEval, { raw, outer: useTransportStore.getState().time, measured: measuredNow() }, recordingContext());
       if ('error' in r) {
         notify('error', i18next.t(`anim.layerEdit.${r.error}`));
         return false;
@@ -303,6 +308,7 @@ export const LAYER_COMMANDS: AnyCommand[] = [
         const next = structuredClone(doc);
         for (const l of next.layers) if (layers.includes(l.id) && l.type === 'model') l.model = model;
           else if (l.type === 'bone' && l.parent && layers.includes(l.parent) && Object.hasOwn(bones, l.bone)) l.bone = bones[l.bone]!;
+          else if (l.attach !== undefined && l.parent && layers.includes(l.parent) && Object.hasOwn(bones, l.attach)) l.attach = bones[l.attach]!;
         return next;
       }),
   }),
@@ -360,6 +366,30 @@ export const LAYER_COMMANDS: AnyCommand[] = [
     input: z.strictObject({ layer: LayerId, parent: LayerId.nullable() }),
     output: z.boolean(),
     run: ({ layer, parent }) => apply((doc) => setParent(doc, layer, parent)),
+  }),
+  defineCommand({
+    id: 'animAttachLayer',
+    titleKey: 'anim.attach.to',
+    effect: 'write',
+    undoLabelKey: 'anim.history.attach',
+    hideInPalette: true,
+    enabled: isAnimationActive,
+    // to 是角色或模型，null 是取下来；part 是部位或骨骼名。split 只改播放头以后；snap 贴到部位上，不保持原位。
+    // sockets、socket 是引擎量的（sockets.ts 的 readSockets）：已经挂着的各个图层的部位、要挂的那个部位现在在哪里
+    input: z.strictObject({ layer: LayerId, to: LayerId.nullable(), part: z.string().min(1).max(256).optional(), split: z.boolean().optional(), snap: z.boolean().optional(), sockets: z.record(z.string(), Matrix), socket: Matrix.nullable() }),
+    output: z.boolean(),
+    run: ({ layer, split, sockets, ...set }) => {
+      const cur = currentAnimation();
+      if (!cur) return false;
+      const r = attachLayer(cur.doc, layer, { ...set, t: editTime(), measured: withSockets(usePreviewStore.getState().contentBounds, sockets), ...(split && { split: { suffix: i18next.t('anim.layers.splitSuffix'), duration: editDuration(cur.doc) } }) }, easeEval);
+      if ('error' in r) {
+        notify('error', i18next.t(ATTACH_OWN.has(r.error) ? `anim.attach.errors.${r.error}` : `anim.layerEdit.${r.error}`));
+        return false;
+      }
+      if (!replaceDoc(r.doc)) return false;
+      if (r.id !== layer) useAnimationUi.getState().selectLayers([r.id]);
+      return true;
+    },
   }),
   defineCommand({
     id: 'animMoveLayer',

@@ -11,6 +11,7 @@
 // 这里不发任何网络请求（AGENTS.md 硬性规则 10）。
 import type { AllayApi } from '../../../desktop/src/preload/api';
 import { EXPORT_PRESETS, type ExportPreset, type FfmpegInfo, type H264Probe, type PresetBlocker } from '../../../desktop/src/shared/export';
+import type { MotionEntry } from '../../../desktop/src/shared/motions';
 import type { ResourceState } from '../../../desktop/src/shared/resources';
 import { UiSettingsPatchSchema, applyUiPatch, defaultUiSettings, type UiSettings, type UiSettingsPatch } from '../../../desktop/src/shared/settings';
 import type { PresetEntry } from '../../../desktop/src/shared/templates';
@@ -90,6 +91,7 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
   // 缩略图缓存只在内存里：和桌面版一样只留当前 stamp 的，总量有上限（按放进去的先后淘汰）
   const thumbs = new Map<string, Uint8Array>();
   let thumbBytes = 0;
+  const motions: MotionEntry[] = [];
   const presets: PresetEntry[] = [];
   const jobs = new Map<string, { preset: ExportPreset; frames: number }>();
 
@@ -423,6 +425,35 @@ export function createBrowserHost(opts: BrowserHostOptions): { api: AllayApi; ap
       },
       exportFile: async () => {
         desktopOnly('presets');
+        return { canceled: true };
+      },
+    },
+    // 动作库只在内存里，关掉页面就没了；导入导出要读写本机文件
+    motions: {
+      list: async () => structuredClone(motions),
+      save: async (motion) => {
+        const entry: MotionEntry = { ...structuredClone(motion), id: randomHex(16), createdAt: new Date().toISOString() };
+        motions.push(entry);
+        return { ok: true, motion: structuredClone(entry) };
+      },
+      update: async (id, patch) => {
+        const entry = motions.find((m) => m.id === id);
+        if (!entry) return null;
+        Object.assign(entry, patch);
+        return { ok: true, motion: structuredClone(entry) };
+      },
+      remove: async (id) => {
+        const i = motions.findIndex((m) => m.id === id);
+        if (i < 0) return false;
+        motions.splice(i, 1);
+        return true;
+      },
+      importFile: async () => {
+        desktopOnly('files');
+        return { canceled: true };
+      },
+      exportFile: async () => {
+        desktopOnly('files');
         return { canceled: true };
       },
     },

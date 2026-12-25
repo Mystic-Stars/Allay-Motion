@@ -61,7 +61,7 @@ import {
   type TemplateDiagnostic,
 } from '@allay/template-sdk';
 import { pickSoundVariant } from '@allay/assets';
-import { createBlockHandle } from './blocks';
+import { blockParticle, createBlockHandle } from './blocks';
 import { bakedBlockObject } from './block-object';
 import { contentBounds } from './content-bounds';
 import { useStableOrder } from './draw-order';
@@ -1014,6 +1014,7 @@ export class Engine implements EngineApi {
         texture: ((id: string, opts?: { optional?: boolean; filter?: 'nearest' | 'linear' }) => resources.texture(id, warn, opts?.optional === true, opts?.filter ?? 'nearest')) as SetupContext['resources']['texture'],
         block: ((id: string, opts?: { shading?: boolean; optional?: boolean; textures?: TextureSwaps }) => createBlockHandle(resources, id, opts, warn)) as SetupContext['resources']['block'],
         item: ((id: string, opts?: { optional?: boolean; textures?: TextureSwaps }) => createItemHandle(resources, id, warn, opts?.optional === true, opts?.textures)) as SetupContext['resources']['item'],
+        blockParticle: (state, opts) => blockParticle(resources, state, opts, warn),
         animation: (texture) => textureAnimation(texture),
         buildStructure: createStructureBuilder(resources, warn, (texture) => owned.push(texture), () => setupDone),
         structure: ((id: string, opts?: { shading?: boolean; hide?: readonly string[]; cutaway?: boolean; optional?: boolean }) => createStructureHandle(resources, id, opts, warn, (t) => owned.push(t))) as SetupContext['resources']['structure'],

@@ -122,6 +122,97 @@
       "aim": "Aim amount",
       "targetOffset": "Look offset {{axis}}"
     },
+    "attach": {
+      "to": "Attach to",
+      "hint": "Follow a hand, head, foot or model bone. Nothing moves when you attach or take it off",
+      "part": "Part",
+      "snap": "Snap",
+      "snapHint": "Move it onto the part: offset and rotation back to zero",
+      "later": "From playhead only",
+      "laterHint": "Changing Attach to or Part cuts the layer at the playhead and changes only the later half. Use it to pick up or put down things",
+      "errors": {
+        "layer": "This layer can't be attached.",
+        "host": "Attach to a player, creature or model in the same composition.",
+        "part": "Choose a part. A model without bones has none.",
+        "locked": "The layer is locked. Unlock it first.",
+        "unready": "Can't tell where this part is yet. Try again once the preview shows it.",
+        "projection": "A parent has a scale of 0 at this time. Try another time.",
+        "bound": "Position, rotation or scale is bound to a parameter. Unbind it first.",
+        "linked": "Position, rotation or scale is linked to another layer. Unlink it first."
+      }
+    },
+    "sway": {
+      "on": "Follow with delay",
+      "hint": "Trails behind the motion so hair, tails and pendants sway",
+      "amount": "Amount",
+      "lag": "Lag",
+      "bounce": "Bounce",
+      "hang": "Hang down",
+      "limit": "Max bend"
+    },
+    "cape": {
+      "on": "Cape",
+      "texture": "Cape texture",
+      "color": "Cape color",
+      "amount": "Cape motion"
+    },
+    "hit": {
+      "to": "Fall toward",
+      "sides": {
+        "right": "Right",
+        "left": "Left",
+        "back": "Back",
+        "front": "Front"
+      },
+      "quick": "Damage",
+      "hit": "Hit",
+      "hitHint": "Red for half a second from the playhead",
+      "death": "Death",
+      "deathHint": "Turns red and falls over from the playhead, then stays down"
+    },
+    "face": {
+      "title": "Face",
+      "on": "Animated face",
+      "quick": "Quick look",
+      "quickHint": "Applies at the playhead; animated values get keyframes",
+      "map": "Feature positions",
+      "mapHint": "Drag a box on the face, or move it with the arrow keys and resize with Shift",
+      "reset": "Reset positions",
+      "brows": "Draw brows",
+      "over": "In front of outer layer",
+      "overHint": "For skins with eyes painted on the outer layer",
+      "blink": "Auto blink",
+      "every": "Blink every",
+      "fromSkin": "From skin",
+      "clear": "Take from skin again",
+      "default": "Default color",
+      "parts": {
+        "rightEye": "Right eye",
+        "leftEye": "Left eye",
+        "mouth": "Mouth"
+      },
+      "colors": {
+        "iris": "Iris color",
+        "white": "Eye white color",
+        "lid": "Eyelid color",
+        "brow": "Brow color",
+        "mouth": "Mouth color"
+      },
+      "expressions": {
+        "neutral": "Neutral",
+        "happy": "Smile",
+        "laugh": "Laugh",
+        "surprised": "Surprised",
+        "angry": "Angry",
+        "sad": "Sad"
+      }
+    },
+    "gaze": {
+      "on": "Look at target",
+      "limit": "Max turn",
+      "body": "Body share",
+      "delay": "Lag"
+    },
     "limbs": {
       "on": "Reach a goal",
       "target": "Target",
@@ -134,7 +225,7 @@
       "walk": "Plant steps",
       "holdHint": "Keep it where it is from the playhead on, however the character moves",
       "releaseHint": "Let go from the playhead on and return to the pose",
-      "walkHint": "Follow the steps of the whole walk so a foot never slides while it is down. Run it again after changing the movement or speed",
+      "walkHint": "Follow the steps of the whole walk so a foot never slides while it is down. On stairs or slopes of a structure each foot steps on its own level and the body rises with it (writes Y). Run it again after changing the movement or speed",
       "names": {
         "rightHand": "Right hand",
         "leftHand": "Left hand",
@@ -184,7 +275,40 @@
         "hit": "Get hit",
         "fall": "Fall down",
         "toast": "Raise a glass",
-        "look": "Look around"
+        "look": "Look around",
+        "walk": "Walk",
+        "sneak": "Sneak",
+        "limp": "Limp",
+        "tired": "Tired walk",
+        "sprint": "Sprint",
+        "climb": "Climb",
+        "swim": "Swim",
+        "combo": "Combo",
+        "block": "Block",
+        "dodge": "Dodge",
+        "launch": "Knocked back",
+        "roll": "Landing roll",
+        "getup": "Get up",
+        "talk": "Talk",
+        "nod": "Nod",
+        "headshake": "Shake head",
+        "think": "Think",
+        "surprise": "Surprised",
+        "scared": "Scared",
+        "laugh": "Laugh",
+        "angry": "Angry",
+        "clap": "Clap",
+        "wake": "Wake up",
+        "door": "Push door",
+        "place": "Place block",
+        "eat": "Eat",
+        "pickup": "Pick up",
+        "pounce": "Pounce",
+        "shake": "Shake off",
+        "animal-sit": "Sit (animal)",
+        "animal-rise": "Stand up (animal)",
+        "paw": "Paw the ground",
+        "sniff": "Sniff"
       },
       "errors": {
         "layer": "This kind of layer cannot use motion clips.",
@@ -200,7 +324,79 @@
       "libraryItem": "Click to place at the playhead, or drag onto a track",
       "noRoles": "No layer here can use motions yet. Add a player, mob or model.",
       "libraryShort": "Click to add at playhead",
-      "libraryPick": "Select a character first"
+      "libraryPick": "Select a character first",
+      "groups": {
+        "saved": "In this project",
+        "move": "Moving",
+        "fight": "Combat",
+        "mood": "Talk and mood",
+        "daily": "Daily",
+        "animal": "Animals"
+      },
+      "inPlace": "In place"
+    },
+    "overlays": {
+      "title": "Motion overlays",
+      "add": "Overlay at playhead",
+      "addHint": "Adds a motion on top of the existing one and leaves its keyframes alone. By default only the upper body is affected, such as waving while walking.",
+      "strength": "Strength",
+      "at": "Start",
+      "mode": "Blend",
+      "modes": {
+        "replace": "Replace",
+        "add": "Add"
+      },
+      "parts": "Body parts",
+      "on": "On",
+      "remove": "Delete overlay",
+      "merge": "Merge into keyframes",
+      "mergeHint": "Writes this overlay and the active ones below it into the keyframes of the character. The picture stays the same.",
+      "hint": "Strength can be keyframed. Movement and turning of the whole character are not overlaid.",
+      "errors": {
+        "clip": "This motion no longer exists.",
+        "layer": "Only characters and mobs can have motion overlays.",
+        "locked": "The layer is locked. Unlock it first.",
+        "full": "A character can have four overlays. Merge or delete one first.",
+        "parts": "This motion moves none of the parts of this character.",
+        "slot": "This overlay is off or no longer exists.",
+        "linked": "The strength or a property to write is linked to another layer. Remove the link first.",
+        "tooMany": "Too many keyframes. Use fewer repeats."
+      }
+    },
+    "motions": {
+      "title": "My motions",
+      "group": "My motions · {{name}}",
+      "search": "Search motions",
+      "clearSearch": "Clear search",
+      "noResults": "No motions found.",
+      "save": "Save to my motions",
+      "saved": "\"{{name}}\" is saved to your motions and can be used in other projects.",
+      "edit": "Rename and categorize",
+      "export": "Export this motion…",
+      "exportAll": "Export all my motions…",
+      "import": "Import a motion file",
+      "remove": "Delete",
+      "removeTitle": "Delete \"{{name}}\"?",
+      "removeHint": "This removes it from your motions and cannot be undone. Keyframes already placed on characters stay.",
+      "to": "Save to",
+      "toProject": "This project",
+      "toLibrary": "My motions",
+      "category": "Category",
+      "categoryHint": "Category (optional)",
+      "previewHint": "Point here to play",
+      "exported_one": "Exported 1 motion.",
+      "exported_other": "Exported {{count}} motions.",
+      "imported_one": "Imported 1 motion.",
+      "imported_other": "Imported {{count}} motions.",
+      "importedSome_one": "Imported 1 motion; {{skipped}} already in the library.",
+      "importedSome_other": "Imported {{count}} motions; {{skipped}} already in the library.",
+      "errors": {
+        "unreadable": "This file cannot be read.",
+        "too-large": "The motion is too large. Shorten it or use fewer keyframes.",
+        "invalid": "This is not a motion file, or it is damaged.",
+        "library-full": "Your motion library is full. Delete some first.",
+        "write-failed": "Could not write to disk."
+      }
     },
     "loop": {
       "before": "Before first key",
@@ -355,6 +551,9 @@
       "setSkin": "Set skin",
       "newModel": "New model",
       "editModel": "Edit model",
+      "addCell": "Animate a block of the structure",
+      "pickCell": "Pick a block on the canvas",
+      "blockMotion": "Open, close or hide a block",
       "addBone": "Animate a bone",
       "poseModel": "Pose on the canvas",
       "setModel": "Set model",
@@ -457,18 +656,30 @@
       "setScript": "Edit animation script",
       "setScriptValue": "Adjust script parameter",
       "openScript": "Edit animation script",
-      "bakeScript": "Convert script to keyframes"
+      "bakeScript": "Convert script to keyframes",
+      "throw": "Throw at target",
+      "ride": "Sit in a boat or minecart",
+      "weather": "Add weather"
     },
     "history": {
+      "strike": "Damage",
+      "gaze": "Look at target",
+      "attach": "Attach",
       "limb": "Limb goal",
       "plantFeet": "Plant steps",
       "facing": "Turn while moving",
       "placeClip": "Place motion clip",
+      "addOverlay": "Add motion overlay",
+      "overlay": "Edit motion overlay",
+      "removeOverlay": "Delete motion overlay",
+      "mergeOverlay": "Merge motion overlay",
       "saveClip": "Save motion clip",
       "removeClip": "Delete motion clip",
       "structure": "Edit structure",
       "loop": "Loop keyframes",
       "model": "Edit model",
+      "blockMotion": "Open, close or hide a block",
+      "cell": "Animate a block",
       "bone": "Add bone",
       "newModel": "New model",
       "skin": "Change skin",
@@ -491,7 +702,10 @@
       "ground": "Put on ground",
       "script": "Edit animation script",
       "scriptValue": "Adjust script parameter",
-      "bakeScript": "Convert script to keyframes"
+      "bakeScript": "Convert script to keyframes",
+      "throw": "Throw at target",
+      "ride": "Sit in a boat or minecart",
+      "weather": "Add weather"
     },
     "notices": {
       "canvasOverload": "This canvas fits about {{max}} full-frame compositions at the same time, but the animation has up to {{peak}}, and those moments won't render. Put characters, structures and models inside a 3D scene, stagger them in time, or use a smaller canvas.",
@@ -523,6 +737,7 @@
       "structure": "Structure",
       "model": "Model",
       "bone": "Bone",
+      "cell": "Single block",
       "light": "Light",
       "fx": "Effect"
     },
@@ -677,7 +892,8 @@
       "lines": "Line art",
       "exposure": "Exposure",
       "warmth": "Warmth",
-      "vignette": "Vignette"
+      "vignette": "Vignette",
+      "amount": "Rainfall"
     },
     "role": {
       "pose": "Pose",
@@ -736,9 +952,26 @@
       "groundNow": "This frame",
       "groundPath": "Whole path",
       "groundHint": "Put the feet on the structure below",
-      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes."
+      "groundPathHint": "Keep the feet on the structure along the whole path. Replaces the Y keyframes.",
+      "framed": "In the frame"
     },
     "propNames": {
+      "hurt": "Hurt tint",
+      "fall": "Fall over",
+      "eyeX": "Eyes sideways",
+      "eyeY": "Eyes up/down",
+      "lidRight": "Right eyelid",
+      "lidLeft": "Left eyelid",
+      "browRight": "Right brow",
+      "browLeft": "Left brow",
+      "browTilt": "Frown",
+      "mouthOpen": "Mouth open",
+      "mouthWide": "Mouth width",
+      "smile": "Smile",
+      "gaze": "Look strength",
+      "gazeX": "Look at X",
+      "gazeY": "Look at Y",
+      "gazeZ": "Look at Z",
       "headX": "Head X",
       "headY": "Head Y",
       "headZ": "Head Z",
@@ -779,6 +1012,8 @@
       "intensity": "Intensity",
       "colorMix": "Color mix",
       "ik": "Goal strength",
+      "open": "Open",
+      "crack": "Cracks",
       "goalX": "Goal X",
       "goalY": "Goal Y",
       "goalZ": "Goal Z",
@@ -786,7 +1021,8 @@
       "rightElbow": "Right elbow",
       "leftElbow": "Left elbow",
       "rightKnee": "Right knee",
-      "leftKnee": "Left knee"
+      "leftKnee": "Left knee",
+      "slack": "Slack"
     },
     "timeline": {
       "region": "Animation timeline",
@@ -1044,6 +1280,13 @@
       "viewNote": "{{side}} view — not in the final video",
       "backToCamera": "Back to camera",
       "overlays": "Outlines and markers",
+      "onion": "Onion skin",
+      "onionHint": "Show ghosts of the key poses before and after the playhead for the selected character. Only while editing, never in exports",
+      "onionSettings": "Onion skin settings",
+      "onionRange": {
+        "before": "Poses before",
+        "after": "Poses after"
+      },
       "overlaysHint": "Show or hide outlines, handles and markers",
       "numbers": "Number panel",
       "numbersHint": "Type position, rotation and scale beside the canvas",
@@ -1262,7 +1505,24 @@
         "smoke": "Smoke",
         "sparks": "Sparks",
         "trail": "Trail",
-        "beam": "Beam"
+        "beam": "Beam",
+        "debris": "Debris",
+        "rope": "Rope",
+        "rain": "Rain",
+        "snow": "Snow",
+        "lightning": "Lightning",
+        "step": "Footsteps",
+        "heart": "Hearts",
+        "crit": "Critical hit",
+        "enchant": "Enchanting",
+        "portal": "Portal",
+        "flame": "Flames",
+        "splash": "Splash",
+        "note": "Notes",
+        "spell": "Potion",
+        "happy": "Green sparkles",
+        "petals": "Petals",
+        "totem": "Totem"
       },
       "target": "Follow layer",
       "aim": "Aim at layer",
@@ -1280,6 +1540,8 @@
       "gravity": "Gravity",
       "drag": "Drag",
       "reach": "Length",
+      "rest": "Drop height",
+      "block": "Block",
       "colorTo": "Fade to color",
       "texture": "Texture",
       "prewarm": "Start filled",
@@ -1289,8 +1551,44 @@
         "smoke": "Rises from the layer and stays behind when the layer moves. With “Emit for” at 0 it keeps going until the layer ends. Negative gravity makes it rise.",
         "sparks": "Shoot upward from the layer; rotate the layer to change direction. With “Emit for” at 0 they keep going until the layer ends.",
         "trail": "Leaves particles behind as the layer moves. With “Follow layer” set, they come from that layer, and this layer's position is an offset from it.",
-        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow."
-      }
+        "beam": "Shoots up from the layer. Rotate the layer to change direction, or pick a layer to aim at. Keyframe “Stroke draw” to make the beam grow.",
+        "debris": "Bits that fall off a block. With emit time 0 they burst out at the in point, above 0 they keep chipping off. Drop height is how far below the layer they land; 0 lets them fall forever.",
+        "rope": "Tie each end to a layer. The rope hangs between them and swings when they move. Slack is how much longer it is than the straight line between the ends: 0 is taut, and you can keyframe it. With a start layer, the position of this layer is an offset from it.",
+        "rain": "Falls around the camera, stays out from under the roofs of structures and splashes where it lands on them. Turn the layer to slant the rain. Keyframe Rainfall to start and stop it; the sky follows. Without a structure, turn on Land at layer height to use the layer as the ground.",
+        "snow": "Falls around the camera and stays out from under the roofs of structures. Turn the layer to slant the snow. Keyframe Rainfall to start and stop it; the sky follows.",
+        "lightning": "Strikes the position of the layer and lights up the whole scene. With 0 seconds between it strikes once at the in point, above 0 it keeps striking, and Scatter radius is how far apart the strikes land.",
+        "step": "Set Follow layer to a walking character and put the y of this layer at its feet. The dust only comes while the character moves. Pick the block it walks on.",
+        "heart": "Hearts drift up around the layer, for breeding and affection.",
+        "crit": "Bursts at the in point. Place it at the moment and the spot of the hit.",
+        "enchant": "Glyphs fly from all around to the position of the layer. Scatter radius is how far away they start.",
+        "portal": "Purple particles gather at the position of the layer, for endermen and teleporting.",
+        "flame": "Burns upward from the position of the layer, like a torch. In a 3D scene add a point light to light the surroundings.",
+        "splash": "Splashes at the in point. Place it at the moment something hits the water.",
+        "note": "Notes rise from the position of the layer, each in its own colour, for note blocks and jukeboxes.",
+        "spell": "Potion swirls rise around the layer. Change the colour for another potion.",
+        "happy": "Green sparkles around the layer, for bone meal and good trades.",
+        "petals": "Petals drift down from a wide area around the layer. Put the layer above the picture and turn on Prewarm.",
+        "totem": "Bursts of yellow and green at the in point, for a totem of undying."
+      },
+      "style": "Style",
+      "ropes": {
+        "lead": "Lead",
+        "line": "Fishing line",
+        "chain": "Chain"
+      },
+      "start": "Start",
+      "end": "End",
+      "itself": "Position of this layer",
+      "block1": "Size of a block",
+      "drops": "Density",
+      "around": "Reach around camera",
+      "high": "Height",
+      "splash": "Splashes",
+      "overcast": "Overcast",
+      "flash": "Flash",
+      "every": "Seconds between",
+      "strike": "Strike layer",
+      "ground": "Land at layer height"
     },
     "shatter": {
       "title": "Shatter",
@@ -1308,6 +1606,38 @@
       "hint": "“Breaks at” counts from the layer's in point. “Pieces per side” is along the longest side. Once broken, the pieces ignore the layer's keyframes except opacity.",
       "structureHint": "“Breaks at” counts from the layer's in point, and every block is one piece. Once broken, the blocks ignore the layer's keyframes except opacity.",
       "modelHint": "“Breaks at” counts from the layer's in point. A model breaks into its boxes, and big boxes are cut further; “Pieces per side” is along the longest side of the model. Once broken, the pieces keep the pose of that moment and ignore keyframes and bones, except opacity."
+    },
+    "cells": {
+      "at": "Position",
+      "block": "Block there",
+      "empty": "Nothing here",
+      "outside": "Outside the structure",
+      "pick": "Pick a block to animate",
+      "picking": "Click a block in the picture. Esc cancels.",
+      "pickHint": "Pick a block to open a chest or door, move it, swap it or hide it. You can also double-click it in the picture.",
+      "motion": "At playhead",
+      "motions": {
+        "open": "Open",
+        "close": "Close",
+        "hide": "Hide",
+        "show": "Show",
+        "dig": "Dig out",
+        "place": "Place"
+      },
+      "debris": "Debris",
+      "replace": "Replace block",
+      "missed": "No block of this structure here",
+      "hint": "X, Y and Z are in blocks and turn around the middle of the block. Outside the visible time the block goes back to how it was built.",
+      "errors": {
+        "layer": "This layer has no block to move",
+        "locked": "This layer is locked",
+        "at": "Pick a block first",
+        "cell": "There is no block here",
+        "repeat": "Turn off the repeater of the structure first",
+        "opens": "This block does not open",
+        "linked": "This property is linked to another layer",
+        "limit": "Too many keyframes or layers, or the property is bound to a parameter"
+      }
     },
     "scene3d": {
       "name": "3D scene",
@@ -1539,7 +1869,15 @@
         "zombie_horse": "Zombie Horse",
         "zombie_nautilus": "Zombie Nautilus",
         "zombie_villager": "Zombie Villager",
-        "zombified_piglin": "Zombified Piglin"
+        "zombified_piglin": "Zombified Piglin",
+        "arrow": "Arrow",
+        "trident": "Trident",
+        "boat": "Boat",
+        "minecart": "Minecart",
+        "armor_stand": "Armor Stand",
+        "item_frame": "Item Frame",
+        "tnt": "Primed TNT",
+        "experience_orb": "Experience Orb"
       },
       "variants": {
         "common": {
@@ -1696,13 +2034,60 @@
         },
         "salmon": {
           "medium": "Medium"
+        },
+        "arrow": {
+          "normal": "Normal",
+          "spectral": "Spectral",
+          "tipped": "Tipped"
+        },
+        "boat": {
+          "oak": "Oak",
+          "spruce": "Spruce",
+          "birch": "Birch",
+          "jungle": "Jungle",
+          "acacia": "Acacia",
+          "dark_oak": "Dark oak",
+          "mangrove": "Mangrove",
+          "cherry": "Cherry",
+          "pale_oak": "Pale oak",
+          "poplar": "Poplar",
+          "bamboo": "Bamboo raft",
+          "none": "None",
+          "chest": "Chest"
+        },
+        "minecart": {
+          "empty": "Empty",
+          "chest": "Chest",
+          "furnace": "Furnace",
+          "hopper": "Hopper",
+          "tnt": "TNT"
+        },
+        "armor_stand": {
+          "normal": "Normal",
+          "small": "Small"
+        },
+        "item_frame": {
+          "normal": "Normal",
+          "glow": "Glow",
+          "0": "0°",
+          "45": "45°",
+          "90": "90°",
+          "135": "135°",
+          "180": "180°",
+          "225": "225°",
+          "270": "270°",
+          "315": "315°"
+        },
+        "experience_orb": {
+          "huge": "Huge"
         }
       },
       "axes": {
         "profession": "Profession",
         "level": "Level",
         "carpet": "Carpet",
-        "mood": "Mood"
+        "mood": "Mood",
+        "cargo": "Cargo"
       },
       "poses": {
         "stand": "Stand",
@@ -1765,7 +2150,10 @@
         "happy": "Happy",
         "layEgg": "Lay eggs",
         "charge": "Charge",
-        "listen": "Tendrils twitch"
+        "listen": "Tendrils twitch",
+        "row": "Row",
+        "lit": "Lit",
+        "unlit": "Unlit"
       },
       "moves": {
         "walk": "Walk",
@@ -1788,15 +2176,21 @@
         "rightHorn": "Right horn",
         "stinger": "Stinger",
         "eyesGlowing": "Glowing eyes",
-        "shaking": "Shivering"
+        "shaking": "Shivering",
+        "arms": "Arms",
+        "basePlate": "Base plate"
       },
       "picks": {
         "armor": "Armor",
         "markings": "Markings",
         "collar": "Collar",
         "baseColor": "Body color",
-        "patternColor": "Pattern color"
-      }
+        "patternColor": "Pattern color",
+        "turn": "Rotation"
+      },
+      "object": "Object",
+      "objects": "Objects",
+      "living": "Creatures"
     },
     "workspaces": {
       "title": "Workspaces",
@@ -1976,6 +2370,39 @@
         "arranged": "The replicator of \"{{layer}}\" rotates or scales its copies, so it cannot be converted. Declare the copies with copies() instead",
         "script": "Could not convert to keyframes: {{message}}"
       }
+    },
+    "flight": {
+      "mode": "Behavior",
+      "modes": {
+        "plain": "Plain",
+        "dropped": "Dropped",
+        "thrown": "Thrown"
+      },
+      "amount": "Amount",
+      "target": "Target",
+      "throw": "Throw",
+      "throwHint": "Fly to the target along an arc, from the playhead",
+      "noTarget": "Add another layer to throw this at.",
+      "ride": "Riding",
+      "standing": "Not riding",
+      "errors": {
+        "layer": "This layer cannot do that",
+        "locked": "This layer is locked",
+        "attached": "It is attached to a character. Take it off first",
+        "linked": "Its position or rotation is linked, bound or follows a path",
+        "target": "The target has to be in the same composite",
+        "here": "It is already at the target",
+        "time": "It would land after the animation ends. Move the playhead earlier",
+        "limit": "Too many keyframes",
+        "seat": "Only boats and minecarts in the same composite have seats",
+        "full": "Every seat is taken",
+        "loop": "It is attached to this character"
+      }
+    },
+    "weather": {
+      "rain": "Rain",
+      "snow": "Snow",
+      "thunder": "Thunderstorm"
     }
   },
   "cover": {
