@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { newAnimationDoc } from '../../apps/desktop/src/shared/animation/schema';
-import { launchApp, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
+import { launchApp, layoutSettled, makeUserDataDir, removeUserDataDir, type Launched } from './helpers';
 
 // 动画脚本（docs/animation-editor.md 第 15 节）在真实界面里：同意之前不跑，写错保留画面，死循环停得下来。
 
@@ -41,6 +41,8 @@ test('T-ANIM-183 打开别人的动画：脚本先不跑，其余照常显示；
     await page.getByTestId('project-open').click();
     await expect(page.getByTestId('anim-timeline')).toBeVisible();
     await ready(page);
+    // 哈希连尺寸一起比：时间轴长高时预览框在缩小，要等它停
+    await layoutSettled(page);
   };
   writeFileSync(file, project(RIGHT));
   launched = await launchApp(dir, { ALLAY_E2E_PROJECT_PATH: file });
@@ -81,6 +83,7 @@ test('T-ANIM-183 自己写的不打扰；写错、出错、死循环都保留上
   await dispatch(page, 'animNew', { name: 'Mine' });
   await setScript(page, RIGHT);
   await ready(page);
+  await layoutSettled(page);
   const notice = page.getByTestId('script-notice');
   await expect(notice).toHaveCount(0);
   const right = await hash(page, 1);
