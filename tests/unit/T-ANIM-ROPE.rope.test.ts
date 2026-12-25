@@ -10,13 +10,14 @@ const nul = (id: string, props: object, more: object = {}) => ({ id, name: id, t
 const rope = (props: object = {}, more: object = {}) => ({ id: 'r', name: 'r', type: 'fx', kind: 'rope', start: 'a', target: 'b', props, ...more });
 
 /** 每一刻绳子中心线上的点（从起点到终点） */
-async function line(d: AnimationDoc) {
+async function line(d: AnimationDoc, scene = false) {
   const run = await runAnimation(d);
   return (t: number) => {
     run.instance.update(t);
-    run.scene.updateMatrixWorld(true);
+    const root = scene ? run.compositions[0]!.scene : run.scene;
+    root.updateMatrixWorld(true);
     const out: InstanceType<typeof THREE.Vector3>[] = [];
-    run.scene.traverse((o) => {
+    root.traverse((o) => {
       const g = (o as { geometry?: { attributes: Record<string, { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number }> } }).geometry;
       if (!g?.attributes.fxColor || !g.attributes.uv) return;
       const at = g.attributes.position!;
@@ -72,6 +73,35 @@ describe('T-ANIM-ROPE 绳子', () => {
     near((await line(doc(a, rope({}, { target: undefined, reach: 240 }))))(0).at(-1)!, [-100, -190, 0]);
     const half = (await line(doc(a, b, rope({ draw: 0.5, slack: 0 }))))(0);
     near(half.at(-1)!, [50, 25, 0]);
+  });
+
+  it('场景里碰到结构的地面就贴着走，屋顶不算；两头不动；没碰到、没有结构时一点不变；乱序取帧一样', async () => {
+    const at = { parent: 's' };
+    const scene = { id: 's', name: 's', type: 'group', composite: true, scene3d: true, props: {} };
+    // 4 × 3 × 2 格，一格 200：地面在 y = -300，x > 0 那半边的屋顶在 -100 到 100
+    const land = (more: object = {}) => ({ id: 'land', name: 'land', type: 'structure', structure: 'minecraft:test', size: 200, ...at, props: { y: -500 }, ...more });
+    const x = { keys: [{ t: 0, v: -350 }, { t: 1, v: -250 }] };
+    const ends = [nul('a', { x, y: -100 }, at), nul('b', { x: 350, y: -150 }, at)];
+    const lay = (slack: number, ...more: object[]) => line(doc(scene, ...more, ...ends, rope({ slack }, { size: 200, ...at })), true);
+    const [free, laid] = [await lay(0.4), await lay(0.4, land())];
+    const thick = (0.06 * 200) / 2;
+    expect(Math.min(...free(0).map((p) => p.y))).toBeLessThan(-320);
+    const p = laid(0);
+    expect(p.filter((q) => Math.abs(q.y - (-300 + thick)) < 0.01).length).toBeGreaterThan(8);
+    expect(Math.min(...p.map((q) => q.y))).toBeGreaterThan(-300);
+    expect(Math.max(...p.map((q) => q.y))).toBeLessThan(-99);
+    near(p[0]!, [-350, -100, 0]);
+    near(p.at(-1)!, [350, -150, 0]);
+    const plain = (list: { toArray(): number[] }[]) => list.map((q) => q.toArray());
+    expect(plain((await lay(0.02, land()))(0))).toEqual(plain((await lay(0.02))(0)));
+    expect(plain((await lay(0.4, land({ hidden: true })))(0))).toEqual(plain(free(0)));
+    const times = [0.4, 0.9, 1.2];
+    const first = times.map((t) => plain(laid(t)));
+    expect([...times].reverse().map((t) => plain(laid(t))).reverse()).toEqual(first);
+    // 挂在天花板里的吊链照样垂下来，拖到地上为止
+    const lamp = (reach: number) => line(doc(scene, land(), nul('a', { x: 200, y: 0 }, at), rope({}, { target: undefined, reach, size: 200, ...at })), true);
+    near((await lamp(200))(0).at(-1)!, [200, -200, 0]);
+    near((await lamp(900))(0).at(-1)!, [200, -300 + thick, 0]);
   });
 
   it('接着的图层被删掉就松开，一起复制时接到副本上；用错地方写不进去', () => {

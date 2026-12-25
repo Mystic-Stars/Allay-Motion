@@ -674,6 +674,13 @@ export interface StructureHandle {
   block(i: number): { x: number; y: number; z: number; name: string; step: number };
   /** 从正上方看下来每一柱的最高表面有多高（格）：第 z · size[0] + x 个；那一柱上没有朝上的面时是 −1。花草不算 */
   tops(): Float32Array;
+  /**
+   * 从点 (x, y, z)（格，原点在最小角）往下看到的第一个朝上的面有多高，正好在面上也算；没有时是 −1。
+   * 花草、水不算；点在整块的方块里面时看到的是它下面的
+   */
+  surface(x: number, y: number, z: number): number;
+  /** 点 (x, y, z)（格）在不在一个整块的方块里面 */
+  solid(x: number, y: number, z: number): boolean;
 }
 
 /** 结构的网格。逐方块的变换和 BlockInstances 一样：改完一帧里所有的方块后调用一次 commit */
